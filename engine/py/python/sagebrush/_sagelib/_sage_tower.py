@@ -2,6 +2,7 @@
 symbolic coefficients. The outer degree and coefficient parent survive
 arithmetic. Conversion, polynomial gcd and factorization can use a flat ring.
 """
+import re as _re
 import operator
 
 import _sage_frac as _frac
@@ -161,9 +162,15 @@ class _TowerRing(_poly.PolynomialRing_):
         return f
 
 
+def _several(x):
+    """Whether x is a list, a tuple, a vector or a matrix: no element of a ring."""
+    return isinstance(x, (list, tuple)) or hasattr(x, "nrows") or getattr(x, "_is_ffvector", False) or type(x).__name__ == "FFVector"
+
+
 class _TowerPolynomial:
     """Coefficients in ascending degree, with no trailing zeros."""
     __slots__ = ("_ring", "_c")
+    _sb_ring_element = True  # (an entry of a matrix, never one of its rows)
 
     def __init__(self, R, coeffs):
         self._ring = R
@@ -232,6 +239,10 @@ class _TowerPolynomial:
             if not c:
                 continue
             s = str(c)
+            if self._ring._symbolic and not (i and (" + " in s or " - " in s)):
+                # (a coefficient 1.00000000000000*x prints as x, as Sage)
+                m = _re.match(r"(-?)1\.0+\*", s)
+                s = s if m is None else m[1] + s[m.end():]
             if i:
                 v = self.variable_name() + ("^%d" % i if i > 1 else "")
                 if c == 1 or (s.startswith("-") and c == -1):
@@ -329,6 +340,8 @@ class _TowerPolynomial:
         return _poly.poly_hash({((R._name, i),) if i else (): c for i, c in self.dict().items()})
 
     def __eq__(self, other):
+        if _several(other):
+            return NotImplemented if hasattr(other, "nrows") else False
         try:
             if not self._ring._symbolic and isinstance(other, _multi.MFraction) and other.parent().ring() != self._ring._inner:
                 return self._flat_value() == other
@@ -348,8 +361,18 @@ class _TowerPolynomial:
         return self
 
     def __add__(self, other):
-        if type(other).__name__ == "Series":
-            return NotImplemented  # (a series over this ring: y*t)
+        """The sum; a vector or a matrix is no polynomial (it was read as a
+        list of coefficients).
+
+        EXAMPLES::
+
+            sage: t = SR['t'].gen(); t + 1, t + SR.var('x')
+            (t + 1, t + x)
+            sage: t*vector([1, 2]), vector([t, t + 1])*t == vector([t^2, t^2 + t])
+            ((t, 2*t), True)
+        """
+        if type(other).__name__ == "Series" or _several(other):  # (a series over this ring: y*t)
+            return NotImplemented
         a, b = self._pair(other)
         if not isinstance(a, _TowerPolynomial):
             return a + b
@@ -358,14 +381,14 @@ class _TowerPolynomial:
     __radd__ = __add__
 
     def __sub__(self, other):
-        return self + (-other)
+        return NotImplemented if _several(other) else self + (-other)
 
     def __rsub__(self, other):
-        return (-self) + other
+        return NotImplemented if _several(other) else (-self) + other
 
     def __mul__(self, other):
-        if type(other).__name__ == "Series":
-            return NotImplemented  # (a series over this ring: y*t)
+        if type(other).__name__ == "Series" or _several(other):  # (a series over this ring: y*t)
+            return NotImplemented
         a, b = self._pair(other)
         if not isinstance(a, _TowerPolynomial):
             return a * b

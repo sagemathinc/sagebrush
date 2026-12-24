@@ -545,6 +545,8 @@ class IntegerModRing_(_ParentMethods):
                     raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
                 raise TypeError("cannot convert non-integral float to integer")
             return self(i)
+        if _has_coefficients(x) and type(x).__name__ != "Series" and x.degree() <= 0:
+            return self(x.list()[0] if x else 0)  # (a constant polynomial)
         try:
             return self(int(x))
         except Exception:
@@ -2947,6 +2949,13 @@ class FiniteField_ext(_ParentMethods):
             # look like a polynomial, and SR(1/2) became 2)
             raise TypeError("unable to convert %r to %r" % (x, self))
         if _has_coefficients(x):
+            # (coefficients in ZZ, QQ or Z/n with p | n, as Sage: the power basis; over this field itself a constant
+            # only; the generator t of GF(4)['t'], GF(5)['t'] or RR['t'] became the field's own)
+            B = x.parent().base_ring()
+            if B is self and x.degree() <= 0:
+                return self(x.list()[0]) if x else self.zero()
+            if type(x).__name__ == "Series" or not (B is _sa().ZZ or B is _sa().QQ or isinstance(B, IntegerModRing_) and B._n % self._p == 0):
+                raise TypeError("unable to convert %r to %r" % (x, self))
             return self._reduce([int(GF(self._p)(c)) for c in x.list()])
         if isinstance(x, str):
             r = _eval_str(x, self._name, self.gen(), lambda n: self._make([n]))

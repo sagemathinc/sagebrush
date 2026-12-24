@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=28 runner=bun chrome
+// ci: web-runner-sync.1 order=51 runner=bun chrome
 // An agent's questions beside its chat, in the Agents page's next UI (page/questions.ts), in headless Chromium against
 // the assembled host with stand-ins for its agents: asked while another chat is shown, the list says who waits and
 // nothing opens by itself; a click there shows the chat with a box for each question beside the log, which is never
@@ -96,6 +96,8 @@ try {
   // (what each reply quotes is what the stand-in agent was given)
   const client = async (c) => H.chats.get(c).after(0, 2000, 1e7);
   const given = () => readFileSync(process.env.STUB_REQUESTS, "utf8").trim().split("\n").map((l) => JSON.parse(l).text);
+  /** (what's sent is with the agent a moment after the page let it go) */
+  const gave = async (re, ms = 15000) => { for (const t = Date.now(); !re.test(given().at(-1)) && Date.now() - t < ms;) await sleep(50); return re.test(given().at(-1)); };
   const into = async (q, t) => {
     await ev(`(document.querySelector(${JSON.stringify(ask(q))}).scrollIntoView({ block: "nearest" }), true)`);
     const [x, y] = await ev(`(() => { const r = (document.querySelector(${JSON.stringify(ask(q) + " .ask-ed .mb-block, " + ask(q) + " .ask-ed textarea")}) ?? document.querySelector(${JSON.stringify(ask(q) + " .ask-ed")})).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
@@ -365,7 +367,7 @@ try {
   ok("HQ-choice-back", await seen(`document.querySelectorAll(${JSON.stringify(ask(a) + " .ask-opt")}).length === 2`, 10000), "…the others once it's reached", await chosen());
   await click(ask(a) + " .ask-send");
   await until(`!document.querySelector(${JSON.stringify(ask(a))})`, 10000);
-  ok("HQ-choice-sent", await seen(`!/Working|Thinking…/.test(${log})`, 15000) && /do not publish/.test(given().at(-1)) && !/^Publish$/m.test(given().at(-1)), "what's sent is what was shown", given().at(-1));
+  ok("HQ-choice-sent", await gave(/do not publish/) && await seen(`!/Working|Thinking…/.test(${log})`, 15000) && !/^Publish$/m.test(given().at(-1)), "what's sent is what was shown", given().at(-1));
 
   [a] = await askThem({ question: "Two tabs again?" });
   await put(`${A}/${a}`, { text: "still being typed there", picks: [], asked: "Two tabs again?", at: Date.now() });

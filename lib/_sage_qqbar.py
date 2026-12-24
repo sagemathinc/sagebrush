@@ -1141,13 +1141,37 @@ class AlgebraicNumber:
         a, b = (P(v), P(self)) if rev else (P(self), P(v))
         return _sa().SR(a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else a / b)
 
+    def _beside_symbol(self, o, op, rev):
+        """self op o (o op self when rev) for a symbolic expression o that is
+        no algebraic number (pi, x) and self of degree 2 over QQ, written as
+        r + sqrt(d) or r - sqrt(d) in SR; else NotImplemented.
+
+        TESTS::
+
+            sage: s = AA(2).sqrt(); x*s, s*x, x/s, QQbar(-3).sqrt() + x
+            (sqrt(2)*x, sqrt(2)*x, 1/2*sqrt(2)*x, x + I*sqrt(3))
+        """
+        if type(o).__name__ != "Expression" or o.is_relational():
+            return NotImplemented
+        f = self.minpoly()
+        if f.degree() != 2:
+            return NotImplemented
+        from _sage_expr import SR
+        r = -_F(f[1]) / 2
+        d = r * r - _F(f[0])
+        z = QQbar(self) - r
+        w = SR(d).sqrt()
+        e = SR(r) + w if (z.real() if d > 0 else z.imag()) > 0 else SR(r) - w
+        a, b = (o, e) if rev else (e, o)
+        return a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else a / b
+
     def _binop(self, o, op, rev=False):
         r = self._inexact_symbolic(o, op, rev)
         if r is not NotImplemented:
             return r
-        o = self._coerce(o)
+        c, o = o, self._coerce(o)
         if o is None:
-            return NotImplemented
+            return self._beside_symbol(c, op, rev)
         a, b = (o, self) if rev else (self, o)
         T = a._result_type(b)
         civ = {"+": lambda: a._civ + b._civ, "-": lambda: a._civ - b._civ,
