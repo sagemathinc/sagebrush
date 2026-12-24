@@ -390,11 +390,33 @@ async function create(host: string) {
   if (state.current === d.thread.id) editor.focus();
 }
 
+/** The most a message to a host may be (host/src/chats/chats.ts MAX_MESSAGE). */
+const MESSAGE_MAX = 64_000;
+/** A message longer than that: a file of it, and its line in the box in its place. */
+async function asFile(id: string, text: string) {
+  // (sent, it had no blanks at its ends: the file has it as it was typed)
+  const now = unsentIn(nowId(id)), whole = now.trim() === text.trim() ? now : text;
+  // (the chat stays in the list till the file's line is in its box, though nothing else is)
+  hostAgents.attaching(id, true);
+  try {
+    // (a new chat may have been made on its host since)
+    const put = attachTo(nowId(id));
+    if (!put) throw new Error("its host isn't in this browser any more.");
+    const path = await put("message.md", new TextEncoder().encode(whole)), at = nowId(id), have = unsentIn(at);
+    // (written on meanwhile: that stays, the line after it)
+    setUnsent(at, have === whole || !have.trim() ? `File: \`${path}\`` : `${have}\n\nFile: \`${path}\``);
+  } catch (e) { toast(`Not attached: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 6000); }
+  finally { hostAgents.attaching(id, false); }
+}
 /** The person's message in a chat on a host. */
 function submit(id: string, text: string, mode: UserEntry["mode"]): boolean {
   if (mode === "note") { toast("A chat on a host has no notes of its own yet.", 4000); return false; }
   const d = drafts.get(id), l = d ? live.get(d.host) : hostOf(id);
   if (!l) return false;
+  if (text.length > MESSAGE_MAX) {
+    toast(`This message has ${text.length.toLocaleString("en")} characters; at most ${MESSAGE_MAX.toLocaleString("en")} can be sent.`, 12_000, { label: "Attach it as a file", run: () => void asFile(id, text) });
+    return false;
+  }
   if (d?.making) { toast(`The chat is still being made on ${l.record.name}: send this once it is.`, 4000); return false; }
   // (nor while it's still read what the host has since the last message without an answer: that one may be in the box)
   // (nor to one that updates: it takes none till it's done)
@@ -909,6 +931,8 @@ if (typeof window !== "undefined" && uiNext()) {
     has(id, mid) { const l = hostOf(id); return l?.chats.thread(id)?.entries.some((e) => e.kind === "user" && e.id === mid) || (l?.link.client && !l.catching && l.gen === l.link.gen && looked.has(id) && !loads.has(id) ? false : undefined); },
     redraw,
   });
+  // (a chat there has no notes: none offered)
+  hooks.threadRender.push((t) => { const n = document.querySelector<HTMLElement>("#note"); if (n) n.hidden = drafts.has(t.id) || !!hostOf(t.id); });
   hooks.threadRender.push((t) => { if (!up) { up = true; queueMicrotask(goWanted); } asks(t); });
   // (a file opened beside a host's chat is a tab of it, kept with it here)
   hooks.paneShown.push(() => { if (!fileMode && drafts.has(state.current)) keepDrafts(); const l = !fileMode && openArtifact !== undefined ? hostOf(state.current) : undefined; if (l) keep(l, state.current); });
