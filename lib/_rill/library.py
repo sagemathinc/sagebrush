@@ -5,13 +5,13 @@ import collections
 
 from .apply import _own_errors
 from .conditions import MESSAGE, Handler, ask_message, error_condition, established, make, own_method, text
-from .eval import (PLAIN, UNFORCED, Callback, Catching, Caught, LazyArg, NotSupported, RError, _dot_index, _Promise,
-                   argument_expr, plain_error)
+from .eval import (EMPTY_DOT, PLAIN, UNFORCED, Callback, Catching, Caught, LazyArg, NotSupported, RError, _condition,
+                   _dot_index, _Promise, argument_expr, plain_error)
 from .factors import is_factor
-from .packages import DEFAULT, OTHER_BASE, PACKAGES, is_attached
+from .packages import DEFAULT, OTHER_BASE, PACKAGES, QUALIFIED, is_attached
 from .s3 import _of_class
 from .strings import _as_chars
-from .values import MISSING, NULL, Lang, RBuiltin, RVector, Sym, lgl, sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, lgl, sym
 
 
 class Namespace:
@@ -141,7 +141,7 @@ def attach(sess, name, quietly=False):
             lines.append(attach(sess, d, quietly))
         ns = namespace(sess, name)
         sess.attached.insert(0, name)
-        key = {n: name + "::" + n for n in ns.entries}
+        key = {n: QUALIFIED % (name, n) for n in ns.entries}
         sess.builtins = _with(sess.builtins, {key[n]: f for n, f in ns.entries.items()})
         sess.formals = _with(sess.formals, {key[n]: ns.formals[n] for n in ns.entries if n in ns.formals})
         sess.preflight = _with(sess.preflight, {key[n]: ns.preflight[n] for n in ns.entries if n in ns.preflight})
@@ -175,10 +175,11 @@ def _refuse(call, what):
 
 
 def _given(args, name):
-    """The expression of argument `name`, or None."""
+    """The expression of argument `name`, None without one and for an empty one."""
     for formal, v in args:
         if formal == name:
-            return v.expr if isinstance(v, LazyArg) else v
+            expr = v.expr if isinstance(v, LazyArg) else v
+            return None if expr is EMPTY_DOT or expr is MISSING else expr
     return None
 
 
@@ -216,26 +217,61 @@ def _warn_partial(sess, call, args, name):
         return
     tags = []
     for tag, v in call.args:
-        # (the call is as written: the names given through ... are the calling function's)
+        # (the call is as written: the names given through ... are the calling function's; an empty argument's counts)
         tags += [t for t, _ in sess._dots(sess.frame) or ()] if v is sym("...") else [tag]
-    given = {formal: tag for tag, (formal, _) in zip(tags, args)}
-    for formal in sess.formals[name].formals:
-        if given.get(formal) not in (None, formal):
-            sess.warn("partial argument match of '%s' to '%s'" % (given[formal], formal), call)
+    formals = sess.formals[name].formals
+    for formal in formals:
+        tag = None if formal in tags else next(
+            (t for t in tags if t and t not in formals and formal.startswith(t)), None)
+        if tag:
+            sess.warn("partial argument match of '%s' to '%s'" % (tag, formal), call)
 
 
-def _truth(call, name, v):
-    """An argument's value as a condition: a number is TRUE unless it is 0 (R 4.5.3)."""
-    if (isinstance(v, RVector) and v.type in ("logical", "integer", "double") and len(v.data) == 1
-            and "class" not in (v.attrs or ()) and v.data[0] is not None and v.data[0] == v.data[0]):
-        return bool(v.data[0])
-    _refuse(call, "%s = other than TRUE, FALSE or a number" % name)
+# (R's classes with a ! of their own, some an error, some with a warning)
+_OWN_NOT = frozenset(("factor", "ordered", "Date", "POSIXct", "POSIXlt", "POSIXt", "difftime", "data.frame", "roman",
+                      "numeric_version", "package_version", "hexmode", "octmode"))
+_NUMBERS = ("logical", "integer", "double", "complex")
 
 
-def _flag(call, args, name, default=False):
-    """Steps: argument `name`, evaluated here."""
+def _truth(sess, call, name, v, use):
+    """An argument's value as TRUE or FALSE, or R's error (R 4.5.3).  use: how R takes it: "if", a condition; "and", an
+    operand of &&; "not", its negation as a condition; "and not", its negation as an operand of &&."""
+    kind = v.type if isinstance(v, RVector) else None
+    if kind == "raw" or v is not NULL and not isinstance(v, (RVector, RList, RClosure, RBuiltin, Sym, Lang)):
+        _refuse(call, "%s = this kind of value" % name)
+    if use == "if":
+        try:
+            return _condition(v, None)
+        except RError as err:
+            raise plain_error(err.message)
+    if use == "and":
+        if kind not in _NUMBERS or is_factor(v):
+            raise plain_error("invalid 'x' type in 'x && y'")
+        return _operand(v)
+    attrs = getattr(v, "attrs", None) or {}
+    classes = attrs["class"].data if "class" in attrs else ()
+    if any(c in _OWN_NOT or _of_class(sess, "!", c, sess.frame) for c in classes):
+        _refuse(call, "%s = a value of a class with a ! of its own" % name)
+    if kind not in _NUMBERS and (not isinstance(v, (RVector, RList)) or v.data):
+        raise plain_error("invalid argument type")
+    if use == "not" and len(v.data) != 1:
+        raise plain_error("the condition has length > 1" if v.data else "argument is of length zero")
+    return _operand(v)
+
+
+def _operand(v):
+    """An operand of && as TRUE or FALSE, or R's error."""
+    if len(v.data) > 1:
+        raise plain_error("'length = %d' in coercion to 'logical(1)'" % len(v.data))
+    if not v.data or v.data[0] is None or v.data[0] != v.data[0]:
+        raise plain_error("missing value where TRUE/FALSE needed")
+    return bool(v.data[0])
+
+
+def _flag(sess, call, args, name, use="not"):
+    """Steps: argument `name`, FALSE by default, evaluated here."""
     expr = _given(args, name)
-    return default if expr is None else _truth(call, name, (yield expr))
+    return False if expr is None else _truth(sess, call, name, (yield expr), use)
 
 
 def _texts(sess, call, v):
@@ -270,10 +306,14 @@ def _package(sess, call, args, callback=None):
     """Steps: the package's names, one in a right call, and whether they are a factor's; character.only is evaluated
     first.  callback: require()'s."""
     expr = _given(args, "package")
-    if expr is None:
+    if expr is None and callback is None:
         _refuse(call, "an empty package")
-    if not (yield from _flag(call, args, "character.only")):
-        return _written(sess, call, expr), False
+    if not (yield from _flag(sess, call, args, "character.only")):
+        # (none is an empty name to require(): R 4.5.3)
+        return [""] if expr is None else _written(sess, call, expr), False
+    if expr is None:
+        # (R's error that it is missing: the call it names isn't known)
+        _refuse(call, "an empty package and character.only = TRUE")
     if callback is not None:
         # (R 4.5.3: a function called in require()'s package is in frame 4; the call an error there names isn't known)
         callback.frame_call, callback.frame_names, callback.depth = PLAIN, ("require",), 3
@@ -308,16 +348,18 @@ def _no_package(sess, name):
     return "there is no package called %s" % _quote(sess, name)
 
 
-def _conflicts_arg(sess, call, args, name):
+def _conflicts_arg(sess, args):
     """warn.conflicts' expression, None for its default, which one the caller wasn't given has too (R 4.5.3; the other
     arguments are an error then)."""
     expr = _given(args, "warn.conflicts")
-    if expr is None or _not_given(sess, expr):
-        return None
-    if name == "tidyverse" and not isinstance(expr, RVector):
+    return None if expr is None or _not_given(sess, expr) else expr
+
+
+def _check_tidyverse(call, name, expr):
+    if name == "tidyverse" and expr is not None and not (
+            isinstance(expr, RVector) and expr.type == "logical" and expr.data[0] is not None):
         # (an error in it takes away lubridate, the last package R's tidyverse attaches: R 4.5.3; Rill hasn't got it)
         _refuse(call, "tidyverse and warn.conflicts = other than TRUE or FALSE")
-    return expr
 
 
 def _report_conflicts(sess, call, name, expr, catching=False):
@@ -334,7 +376,7 @@ def _report_conflicts(sess, call, name, expr, catching=False):
                     return v.condition
             else:
                 v = yield expr
-        if expr is None or _truth(call, "warn.conflicts", v):
+        if expr is None or _truth(sess, call, "warn.conflicts", v, "and"):
             _write_startup(sess, _text(sess, PACKAGES[name].conflicts))
         done = True
     finally:
@@ -347,6 +389,8 @@ def _library(sess, call, args):
     if _not_given(sess, _given(args, "package")):
         # (R 4.5.3 lists the installed packages, as library() does)
         _refuse(call, "a package the caller wasn't given")
+    # (whether warn.conflicts was given is asked before any argument is evaluated: R 4.5.3)
+    conflicts = _conflicts_arg(sess, args)
     names, factor = yield from _package(sess, call, args)
     error = _name_error(names)
     if error:
@@ -359,18 +403,18 @@ def _library(sess, call, args):
             raise plain_error(_FACTOR)
         # (attached before logical.return is evaluated; quietly only where a dependency's line may be written: R 4.5.3
         # doesn't evaluate it otherwise, and it hides none of the package's own text)
-        conflicts = _conflicts_arg(sess, call, args, name)
+        _check_tidyverse(call, name, conflicts)
         quietly = False
         if not all(is_attached(sess, d) for d in PACKAGES[name].depends):
-            quietly = yield from _flag(call, args, "quietly")
+            quietly = yield from _flag(sess, call, args, "quietly")
             if is_attached(sess, name):
                 _refuse(call, "a quietly that attaches the package")
         _write_startup(sess, attach(sess, name, quietly))
-    logical = yield from _flag(call, args, "logical.return")
+    logical = yield from _flag(sess, call, args, "logical.return", "if" if installed else "and not")
     if not installed:
         if not logical:
             raise RError(_no_package(sess, name), call)
-        if not (yield from _flag(call, args, "quietly")):
+        if not (yield from _flag(sess, call, args, "quietly")):
             sess.warn(_no_package(sess, name), call)
     elif not attached:
         yield from _report_conflicts(sess, call, name, conflicts)
@@ -397,8 +441,7 @@ def _require(sess, call, args, callback):
         return lgl([True])
     error = _name_error(names)
     installed = not error and _installed(call, name)
-    conflicts = _conflicts_arg(sess, call, args, name) if installed else None
-    quietly = yield from _flag(call, args, "quietly")
+    quietly = yield from _flag(sess, call, args, "quietly")
     if not quietly:
         _write_startup(sess, "Loading required package: %s\n" % name if names else "character(0)\n")
     if not error and is_attached(sess, name):
@@ -406,6 +449,9 @@ def _require(sess, call, args, callback):
         sess.visible = False
         return lgl([True])
     if installed:
+        # (whether warn.conflicts was given is asked only now: R 4.5.3)
+        conflicts = _conflicts_arg(sess, args)
+        _check_tidyverse(call, name, conflicts)
         # (a function called in warn.conflicts is in frame 7: R 4.5.3)
         callback.depth = 6
         try:
@@ -415,14 +461,15 @@ def _require(sess, call, args, callback):
             error = yield from _report_conflicts(sess, call, name, conflicts, catching=True)
         except RError as err:
             error = _own_condition(sess, err)
-    elif error:
+    elif error is not None:
         error = _own_condition(sess, plain_error(error))
     elif not quietly:
         sess.warn(_no_package(sess, name), PLAIN)
-    if error and not quietly:
+    # (a condition can be an empty list)
+    if error is not None and not quietly:
         yield from _write_failure(sess, error)
     sess.visible = False
-    return lgl([installed and not error])
+    return lgl([installed and error is None])
 
 
 def _own_condition(sess, err):
@@ -435,8 +482,10 @@ def _own_condition(sess, err):
 def _write_failure(sess, condition):
     """Steps: the line for an error require() caught, no message() in R 4.5.3 but written to stderr, with the program's
     own conditionMessage(); and the warnings raised before it, headed as after try()'s error (tries.py)."""
-    message = text((yield from ask_message(sess, condition)))
-    line = "Failed with error:  %s\n" % _quote(sess, message)
+    message = yield from ask_message(sess, condition)
+    # (none, or no string: nothing is written for it)
+    none = message is NULL or isinstance(message, RVector) and message.type == "character" and not message.data
+    line = "Failed with error:  %s\n" % ("" if none else _quote(sess, text(message)))
     if sess.warnings:
         from .errors import _warning_lines
         line += "In addition: " + _warning_lines(sess)

@@ -11,6 +11,8 @@
   "rill-tests/pkgs/test_5.R",
   "rill-tests/pkgs/test_6.R",
   "rill-tests/pkgs/test_7.R",
+  "rill-tests/pkgs/test_8.R",
+  "rill-tests/pkgs/test_9.R",
   "rill-tests/dplyr/test_7789.R",
   "rill-tests/access/test_4.R",
   "rill-tests/access/test_5.R",
