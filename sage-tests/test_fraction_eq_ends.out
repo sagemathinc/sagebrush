@@ -1,0 +1,9 @@
+SR[x] 1/x [False, False, False, False, False, False, False, False, False, False, False, False] [False, False, False, False, False, False, False, False, False, False, False, False] True False
+SR[x] x [False, False, False, False, False, False, False, False, False, False, False, False] [False, False, False, False, False, False, False, False, False, False, False, False] True False
+SR[y] 1/y [False, False, False, False, False, False, False, False, False, False, False, False] [False, False, False, False, False, False, False, False, False, False, False, False] True False
+QQ[x][y] 1/y [False, False, False, False, False, False, False, False, False, False, False, False] [False, False, False, False, False, False, False, False, False, False, False, False] True False
+QQ[x][y] x/y [False, True, False, False, False, True, False, False, False, False, False, False] [False, True, False, False, False, True, False, False, False, False, False, False] True True
+QQ[x][y] (x + 1)/(y + 2) [False, False, True, False, False, False, True, False, False, False, False, False] [False, False, True, False, False, False, True, False, False, False, False, False] True True
+QQ[x][y] 1 [False, False, False, True, False, False, False, True, False, False, False, False] [False, False, False, True, False, False, False, True, False, False, False, False] True True
+QQ[x][y] y [False, False, False, False, False, False, False, False, False, False, False, False] [False, False, False, False, False, False, False, False, False, False, False, False] True False
+QQ[z] 1/z [False, False, False, False, False, False, False, False, False, False, False, False] [False, False, False, False, False, False, False, False, False, False, False, False] True False
