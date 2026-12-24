@@ -8,8 +8,6 @@ from _sage_nf import (NumberField_absolute, NumberFieldElement, CyclotomicField,
                       _cyclotomic, _inexact_number, _is_algebraic, _is_expression, _is_rational_polynomial, _nf_embedded,
                       _prime_divisors, _refuse_inexact, _sa)
 
-_RATIONAL_KINDS = ("FractionFieldElement", "MFraction")
-
 
 def _with_inexact(a, b, op, rev=False):
     """a op b (b op a when rev) of an element a and an inexact number b.  A rational
@@ -35,9 +33,9 @@ def _common_pair(a, b):
     if type(a._K) is NumberField_absolute and _is_rational_polynomial(b):
         f = a._K[b.variable_name()](b.list())
         return f.parent()(a), f
-    if type(a._K) is NumberField_absolute and type(b).__name__ in _RATIONAL_KINDS and a._is_rational() and b.parent().base_ring() in (_sa().ZZ, _sa().QQ):
-        # (a rational function times 3 in K, over QQ as Sage; u^2 + K(-2) in QQ[u, v] is over K in Sage, where it
-        # factors, so polynomials in several variables and series are refused)
+    if type(a._K) is NumberField_absolute and type(b).__name__ == "FractionFieldElement" and a._is_rational() and b.parent().base_ring() in (_sa().ZZ, _sa().QQ):
+        # (a rational function of one variable times 3 in K, over QQ as Sage; one of several variables answers
+        # itself, over K; series are refused)
         return _sa().QQ(a._c[0]), b
     return _cyclo_pushout(a, b)
 
