@@ -602,8 +602,8 @@ export type Outcome = { ok: true; value: any } | { ok: false; why: string; /** N
 export function invoke(comp: Compiled, args: any[], counters?: { bigints: number; exact?: boolean }, spec?: Spec, hold?: Hold): Outcome {
   const c = newCtx(), start = spec?.wide ? performance.now() : 0;
   if (start) c.timed = true;
-  // (it can be undone after its last store: exactNaN, a check)
-  if (counters?.exact) c.deep = true;
+  // (it can be undone after its last store: exactNaN, a check, wide.ts)
+  if (start || counters?.exact) c.deep = true;
   try {
     const { keys, run } = comp, xs: any[] = [];
     for (let k = 0; k < keys.length; k++) {
