@@ -416,7 +416,10 @@ def _adds_in_place():
         frame = frame.f_back
     code, i = frame.f_code.co_code, frame.f_lasti
     name = dis.opname[code[i]] if 0 <= i < len(code) - 1 else ""
-    return name == "INPLACE_ADD" or name == "BINARY_OP" and dis._nb_ops[code[i + 1]][0] == "NB_INPLACE_ADD"
+    if name == "BINARY_OP":
+        return dis._nb_ops[code[i + 1]][0] == "NB_INPLACE_ADD"
+    # (or a call of operator.iadd)
+    return name == "INPLACE_ADD" or name.startswith("CALL") and any(n in ("iadd", "__iadd__") for n in frame.f_code.co_names)
 
 
 def _exact_in(base, x):
@@ -478,6 +481,7 @@ class _FixedLength(list):
     """
 
     _immutable = False
+    _is_vector = True
 
     def _absent(name):
         def get(self):
@@ -531,8 +535,10 @@ class _FixedLength(list):
                 raise IndexError("vector index out of range")
             at, x = (i,), (x,)
         # (all converted before any is stored)
+        cpython = _sys.implementation.name == "cpython"
         for k, y in zip(at, self._converted(x)):
-            list.__setitem__(self, k, y)
+            # (CPython's int has no Sage methods, and 1/3 of two is a float: Sage's Integer, as vector() keeps)
+            list.__setitem__(self, k, _sa().Integer(y) if cpython and type(y) is int else y)
 
     def __radd__(self, o):
         if isinstance(o, list):
@@ -679,6 +685,8 @@ class Vector(_FixedLength):
             w = Vector(x)
             if self._ring is not None:
                 w._ring = self._ring
+            elif self._is_symbolic():
+                w._ring = _sa().SR  # (the slice may keep no symbolic entry)
             return w
         # (an integral entry of a QQ vector is stored as an int: Sage hands
         # it out with parent QQ)
@@ -2099,7 +2107,7 @@ class Matrix:
             (0, 2)
             (0, 4)
         """
-        return iter([self._vector(r) for r in self._rows])
+        return (self._vector(self._rows[i]) for i in range(len(self._rows)))
 
     def set_column(self, col, v):
         """Replace column col by the entries of v.
@@ -4705,7 +4713,10 @@ class _AmbientZZ(FreeModule_):
             sage: vector([1, 2]).parent()([3, 4])
             (3, 4)
         """
-        return Vector(_norm(t) for t in _bounded_list(x, self._degree))
+        w = Vector(_norm(t) for t in _bounded_list(x, self._degree))
+        if all(isinstance(t, int) for t in list.__iter__(w)):
+            w._ring = self._base
+        return w
 
 
 class _AmbientOther:
@@ -5103,7 +5114,15 @@ class SeriesVector(Vector):
         self._ring = R
 
     def _converted(self, xs):
-        return [_series_entry(self._ring, 0 if x is None else x, True) for x in xs]
+        R = self._ring
+        out = []
+        for x in xs:
+            if isinstance(x, str):
+                x = R._base(x)
+            elif type(x).__name__ in ("Polynomial", "MPolynomial") and x.degree() <= 0:
+                x = x.constant_coefficient()  # (a constant of any polynomial ring)
+            out.append(_series_entry(R, 0 if x is None else x, True))
+        return out
 
     def _same(self, other):
         if not isinstance(other, SeriesVector) or other._ring is not self._ring:

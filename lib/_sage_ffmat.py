@@ -1642,6 +1642,7 @@ class FFVector:
     """
 
     __slots__ = ("_base", "_e", "_space", "_immutable")
+    _is_vector = True
 
     def __init__(self, base, entries):
         self._base = base
@@ -2600,7 +2601,7 @@ class FFMatrix:
 
     def __iter__(self):
         """The rows, one after the other, as vectors that may be changed (M[i] and M.rows() are immutable)."""
-        return iter([FFVector(self._base, r) for r in self._rows])
+        return (FFVector(self._base, self._rows[i]) for i in range(len(self._rows)))
 
     def __setitem__(self, ij, v):
         from _sage_matrix import _set_matrix_entries
