@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -14,6 +14,9 @@ import { requestCtrlC } from "../src/runtime/interrupt";
 // pin Rill's boundary: gated file reads and writes, no network or process access, the memory discipline, and
 // Stop never swallowed.
 const ROOT = join(__dirname, "..", "..");
+// A module's first import compiles it, up to 4.7 MB beside what a memory test measures: compiled before the tests, for a
+// fresh checkout.
+before(() => { spawnSync("python3", ["-I", "-m", "compileall", "-q", "lib/_rill"], { cwd: ROOT }); });
 const CLI = join(__dirname, "..", "src", "cli.js");
 // (the names R exports, catalog/rill/upstream.txt)
 const R_NAMES = new Set(readFileSync(join(ROOT, "catalog", "rill", "upstream.txt"), "utf8").split("\n").filter((l) => !l.startsWith("#") && l.includes("::")).map((l) => l.slice(l.indexOf("::") + 2).trim()));
