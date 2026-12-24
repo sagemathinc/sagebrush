@@ -44,6 +44,8 @@ def grid_bbox(nrows, ncols, row, col, pars=None):
 def _uses_grid(ax, bounds=True):
     """whether an Axes is placed by its grid (the subplot parameters); bounds=False: whether it was before
     set_position gave it a box (its grid cell kept)"""
+    if getattr(ax, "_spec", None) is not None:  # (on a GridSpec's grid)
+        return not bounds or getattr(ax, "_bounds", None) is None
     if not bounds and getattr(ax, "_bounds", None) is not None:
         kept = getattr(ax, "_grid_cell", None)
         return getattr(ax, "_grid", None) is not None and kept is not None and not kept[1]
@@ -57,6 +59,8 @@ def _cell(ax, bounds=True):
     outside a grid)."""
     if bounds and getattr(ax, "_bounds", None) is not None:
         return Bbox.from_bounds(*ax._bounds)
+    if getattr(ax, "_spec", None) is not None:
+        return ax._spec_box  # (where its spec put it when it was made, or last moved)
     rect = getattr(ax, "_cb_rect", None) or ax._rect
     grid = _uses_grid(ax, bounds)
     if not bounds and getattr(ax, "_bounds", None) is not None:
@@ -195,12 +199,13 @@ def root(ax):
     return ax
 
 
-def position(ax, original=False):
+def position(ax, original=False, peek=False):
     """Axes.get_position: from the bounds given, the subplot parameters, or
     the rect (one made outside a grid), less the room colorbars took from
     it (a colorbar's own: its share of that room); then, as matplotlib's
     apply_aspect, shrunk to a colorbar's box aspect, or with an aspect and
-    adjustable 'box' to the data's shape, and placed by its anchor."""
+    adjustable 'box' to the data's shape, and placed by its anchor.  peek:
+    its limits seen without counting as a read of them."""
     ax = root(ax)
     owner = getattr(ax, "_cb_of", None)
     parent, k = owner if owner else (ax, None)
@@ -244,15 +249,14 @@ def position(ax, original=False):
         # (an explicit cax's extensions: its box shortened alike, its aspect its own)
         extend, vertical, frac = ax._cb_extend
         return extend_box(ax, pb, extend, vertical, frac)[0]
-    # (the last colorbar's panchor; panchor=False keeps the one before it, as matplotlib leaves the anchor alone; else
-    # set_anchor's)
-    anchor = next((g["panchor"] for g in reversed(cbs) if g["panchor"] is not False), ax._anchor_xy() or (0.5, 0.5))
+    # (set_anchor's, or a later colorbar's panchor)
+    anchor = ax._anchor_xy() or (0.5, 0.5)
     ar = ax._opts.get("aspect_ratio")
     if ar is None or ax.get_adjustable() != "box":
         if ax.__dict__.get("_box_aspect") is not None:
             return _anchored(_shrunk_to_aspect(pb, ax._box_aspect, fig_aspect), anchor, pb)
         return pb
-    (x0, x1), (y0, y1) = ax._xlim(), ax._ylim()
+    (x0, x1), (y0, y1) = (ax._view_now("x"), ax._view_now("y")) if peek else (ax._xlim(), ax._ylim())
     tx = math.log10 if ax.get_xscale() == "log" else (lambda v: v)
     ty = math.log10 if ax.get_yscale() == "log" else (lambda v: v)
     xsize, ysize = abs(tx(x1) - tx(x0)), abs(ty(y1) - ty(y0))
@@ -450,13 +454,11 @@ def _log_decades(vmin, vmax, n_request):
 def _tick_space(ax, a):
     """matplotlib's Axis.get_tick_space: how many tick labels fit along the
     axis (its length in points over 3 label sizes for x, 2 for y), 2 to 9."""
-    from matplotlib.pyplot import _size_px, PT
-    p = position(ax)
+    ax = ax._tick_owner(a)
+    p = ax._aspect_box()
     w, h = ax.figure._size
     length = (p.width * w if a == "x" else p.height * h) * 72
-    # (the axis's own label size, tick_params(labelsize=)'s, else rcParams')
-    size = (ax._opts.get("_%stick_size" % a) or _size_px(rcParams.get(a + "tick.labelsize", "medium"), 10)) / PT
-    return max(2, min(9, int(math.floor(length / (size * (3 if a == "x" else 2))))))
+    return max(2, min(9, int(math.floor(length / (ax._tick_size(a) * (3 if a == "x" else 2))))))
 
 
 def ticklabels(ax, a):
@@ -553,7 +555,8 @@ class FigureCanvas:
 
     def get_width_height(self, physical=False):
         w, h = self.figure._size
-        return (int(round(w * self.figure.dpi)), int(round(h * self.figure.dpi)))
+        # (a size just under a whole pixel that whole pixel, as matplotlib's: 2.3 inches at 100 dpi, 229.99999999999997)
+        return (int(w * self.figure.dpi + 1e-8), int(h * self.figure.dpi + 1e-8))
 
 
 def set_aspect(ax, aspect, adjustable=None):
@@ -689,13 +692,14 @@ def set_position(ax, pos):
         l, b, w, h = (float(v) for v in pos)
     ax = root(ax)
     # (a grid subplot's cell kept, so subplots_adjust can put it back there, as matplotlib's does)
-    if getattr(ax, "_grid", None) is not None and getattr(ax, "_grid_cell", None) is None:
+    if (getattr(ax, "_grid", None) or getattr(ax, "_spec", None)) is not None and getattr(ax, "_grid_cell", None) is None:
         ax._grid_cell = (ax._rect, ax._opts.get("exact"))
     ax._rect = (l, 1 - b - h, w, h)
     ax._bounds = (l, b, w, h)
     # (the colorbars made before: their room taken from the box this replaces)
     ax._bounds_cbs = len(getattr(ax, "_cbs", []))
     ax._opts["exact"] = True
+    ax._active_box = None
 
 
 def _autoscale_now(ax, a):

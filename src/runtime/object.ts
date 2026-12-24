@@ -169,7 +169,9 @@ export function objectType(name: string, bases: PyType[], dict: Map<string, any>
     new Ctor().$warm = 0;
   }
   cls.$ctor = Ctor;
-  cls.$jsBase = layout === null ? null : layout === ListLayout || layout === TupleLayout ? layout : Ctor;
+  // (a layout marked $joins, _random.Random's, stays the builtin's own: two classes over it are bases together, as
+  // CPython's best_base finds one solid base for both)
+  cls.$jsBase = layout === null ? null : layout === ListLayout || layout === TupleLayout || layout.$joins === true ? layout : Ctor;
   finishType(cls, name, bases, dict, module);
   if (layout !== null && layout.prototype instanceof PrimBox) {
     const i = cls.$mro.findIndex((c) => c.$ctor === null && c.$jsBase !== undefined && c.$jsBase !== null);
@@ -817,7 +819,7 @@ export function abstractCheck(cls: PyType, excess: boolean): void {
   const what = names.length === 1 ? `abstract method '${names[0]}'` : `abstract methods ${names.map((n) => `'${n}'`).join(", ")}`;
   raise(T.TypeError, `Can't instantiate abstract class ${cls.$qualname ?? cls.$name} without an implementation for ${what}`);
 }
-export const objectNew = pyfn(function __new__(cls: PyType, ...args: any[]) {
+export const objectNew = builtin(function __new__(cls: PyType, ...args: any[]) {
   if (cls === undefined) raise(T.TypeError, "object.__new__(): not enough arguments");
   if (!isType(cls)) raise(T.TypeError, `object.__new__(X): X is not a type object (${typeName(cls)})`);
   if (cls.$ctor === null) raise(T.TypeError, `object.__new__(${(cls as any).$tpName ?? cls.$name}) is not safe, use ${(cls as any).$tpName ?? cls.$name}.__new__()`);
@@ -830,7 +832,7 @@ objectNew.$static = true; // (a builtin __new__ is static: never bound to an ins
 // it makes only the type's subtypes ("dict.__new__(object): object is not a
 // subtype of dict", as CPython's), through the next __new__ in its MRO
 function inheritedNew(owner: PyType): any {
-  const nw: any = pyfn(function __new__(cls: any, ...args: any[]) {
+  const nw: any = builtin(function __new__(cls: any, ...args: any[]) {
     if (cls === undefined) raise(T.TypeError, `${owner.$name}.__new__(): not enough arguments`);
     if (!isType(cls)) raise(T.TypeError, `${owner.$name}.__new__(X): X is not a type object (${typeName(cls)})`);
     if (!cls.$mro.includes(owner)) raise(T.TypeError, `${owner.$name}.__new__(${cls.$name}): ${cls.$name} is not a subtype of ${owner.$name}`);
@@ -927,7 +929,7 @@ function descrGet(d: any, o: any, t: PyType): any {
   if (typeof d === "function") return d.$pyfn === true && (o !== null || none) && d.$static !== true ? bindMethod(d, o) : d;
   if (d !== null && typeof d === "object") {
     if (none && typeOf(d) === T.getset_descriptor) {
-      if (!isinstance(o, d.owner)) raise(T.TypeError, `descriptor '${d.name}' for '${d.owner.$name}' objects doesn't apply to a 'NoneType' object`);
+      if (!isinstance(o, d.owner)) raise(T.TypeError, `descriptor '${d.name}' for '${d.owner.$tpName ?? d.owner.$name}' objects doesn't apply to a 'NoneType' object`);
       return d.get(o);
     }
     const g = lookupType(typeOf(d), "__get__");
@@ -1209,7 +1211,7 @@ export function selfChecked(f: any): any {
   const slot = f.$slotWrapper === true;
   const check = (self: any) => {
     if (self === undefined) raise(T.TypeError, slot ? `descriptor '${f.__name__}' of '${cls.$name}' object needs an argument` : `unbound method ${cls.$name}.${f.__name__}() needs an argument`);
-    if (!isinstance(self, cls)) raise(T.TypeError, slot ? `descriptor '${f.__name__}' requires a '${cls.$name}' object but received a '${typeName(self)}'` : `descriptor '${f.__name__}' for '${cls.$name}' objects doesn't apply to a '${typeName(self)}' object`);
+    if (!isinstance(self, cls)) raise(T.TypeError, slot ? `descriptor '${f.__name__}' requires a '${(cls as any).$tpName ?? cls.$name}' object but received a '${typeName(self)}'` : `descriptor '${f.__name__}' for '${(cls as any).$tpName ?? cls.$name}' objects doesn't apply to a '${typeName(self)}' object`);
   };
   // (int's, float's and str's own methods take a subclass instance, a box,
   // as self by its value, as CPython's: str.__eq__(K('ab'), 'ab'), or a
@@ -1426,6 +1428,7 @@ export function genericDelattr(o: any, name: string, t: PyType, key: any = name)
   if (key !== name) attrKeyCheck(key);
   if (reservedName(name)) reservedAttr(o, name);
   if (name === "__dict__" && hasInstanceDict(o) && lookupType(t, "__dict__") === lookupType(T.object, "__dict__") && !t.$mro.some((c: any) => c.$dictDescrCleared === true)) {
+    if (isinstance(o, T.module)) raise(T.AttributeError, "readonly attribute");
     detachInstanceDict(o);
     for (const k of attrNames(o)) delete o[k];
     return;
@@ -2093,7 +2096,7 @@ export class AttrMap {
   // (what it held when the instance got another dict: its iterators go on in that, as CPython's on the old dict)
   frozen: Map<string, any> | null = null;
   constructor(public o: any) {}
-  private names(): string[] {
+  protected names(): string[] {
     return attrNames(this.o);
   }
   get(k: any): any {
@@ -2178,8 +2181,12 @@ function forgetKeyObject(o: any, name: string): void {
 export function instanceDict(o: any): PyDict {
   let d = instanceDicts.get(o);
   if (d === undefined) {
-    d = new PyDict();
-    (d as any).$m = new AttrMap(o);
+    // (a module's: the one dict its code's globals() gives, as CPython's)
+    if (isinstance(o, T.module) && o[NS_DICT] === undefined && o[NS_GLOBALS] === undefined) d = globalsDict(o);
+    else {
+      d = new PyDict();
+      (d as any).$m = new AttrMap(o);
+    }
     instanceDicts.set(o, d);
   }
   return d;
@@ -2203,7 +2210,7 @@ export function detachInstanceDict(o: any): void {
 export function adoptInstanceDict(o: any, d: PyDict): string | null {
   if (instanceDicts.get(o) === d) return null;
   if (typeOf(d) !== T.dict) return "it is a dict subclass";
-  if (d.$m instanceof AttrMap) return "it is already another object's attribute dict";
+  if (d.$m instanceof AttrMap && !((d.$m as any) instanceof ObjMap)) return "it is already another object's attribute dict";
   if (d.$m.constructor !== Map) return "it is a namespace's dict";
   if (d.$it !== null && d.$it.shared) return "it is already another object's attribute dict";
   if (d.$it !== null) return "it has been iterated (an iterator over it would not follow the attributes)";
@@ -2603,48 +2610,30 @@ export function checkArity(f: any, name: string, self: boolean, range?: [number,
   return w;
 }
 
+/** Marks a module one of whose attributes is a getter, made at its first read (src/limits.ts). */
+export const LAZY_ATTR = Symbol("a module attribute made at its first read");
 // A Map-like view over an object's own properties, so a PyDict can be a
 // live view of a module namespace (globals()).
-export class ObjMap {
-  constructor(public o: any) {}
-  get size(): number {
-    return this.names().length;
-  }
-  names(): string[] {
-    return Object.keys(this.o).filter((k) => k[0] !== "$" && this.o[k] !== undefined);
-  }
-  keys(): IterableIterator<string> {
-    return this.names().values();
+export class ObjMap extends AttrMap {
+  protected names(): string[] {
+    // (a module with an attribute made at its first read, sys's: listing its names doesn't read it)
+    if (this.o[LAZY_ATTR] === true) return attrNames(this.o);
+    const own = Object.keys(this.o).filter((k) => k[0] !== "$" && this.o[k] !== undefined);
+    // (an instance of a module subclass: no slot of its layout is a name)
+    return this.o.$cls === undefined || this.o.$cls === T.module ? own : own.filter((k) => isAttrKey(this.o, k));
   }
   // (the runtime's own slots, `$...`, are no names: design/security.md rule 6)
   get(k: any): any {
     return typeof k === "string" && !reservedName(k) && Object.prototype.hasOwnProperty.call(this.o, k) ? this.o[k] : undefined;
   }
   has(k: any): boolean {
-    return this.get(k) !== undefined;
+    return this.o[LAZY_ATTR] === true ? super.has(k) : this.get(k) !== undefined;
   }
   set(k: any, v: any): this {
     if (typeof k !== "string") raise(T.TypeError, "module namespace keys must be strings");
     if (reservedName(k)) raise(T.TypeError, `namespace key '${k}' is reserved: names starting with '$' belong to the runtime`);
     putAttr(this.o, k, v);
     return this;
-  }
-  delete(k: any): boolean {
-    if (!this.has(k)) return false;
-    delete this.o[k];
-    return true;
-  }
-  clear() {
-    for (const k of this.names()) delete this.o[k];
-  }
-  values(): IterableIterator<any> {
-    return this.names().map((k) => this.o[k]).values();
-  }
-  entries(): IterableIterator<any[]> {
-    return this.names().map((k) => [k, this.o[k]]).values();
-  }
-  [Symbol.iterator]() {
-    return this.entries();
   }
 }
 export function globalsDict(g: any): PyDict {

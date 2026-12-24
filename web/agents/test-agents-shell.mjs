@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { devtoolsPort, startServe } from "../test-port.mjs";
+import { devtoolsPort, pageError, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -45,7 +45,7 @@ try {
       else if (m.method === "Runtime.exceptionThrown") T.exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     };
     T.send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
-    T.ev = async (expression) => { const r = await T.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+    T.ev = async (expression) => { const r = await T.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw pageError(r.exceptionDetails, expression); return r.result?.value; };
     T.until = async (expr, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await T.ev(expr).catch(() => false)) return true; await sleep(50); } return false; };
     T.size = (width, height = 900) => T.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
     T.go = async (path, ready) => { await T.send("Page.navigate", { url: origin + path }); if (ready && !(await T.until(`location.pathname === ${JSON.stringify(path.split("?")[0])} && document.readyState === 'complete' && (${ready})`))) throw new Error("the page didn't load: " + path); };
@@ -55,7 +55,9 @@ try {
     await T.size(1400);
     return T;
   };
-  const AGENTS = "/agents/?speed=20&ui=next&chat", READY = `!!document.querySelector('#editor .mb')`, BLANK = "/agents/connect/";
+  // (ready: the composer there, and the chats' list drawn, which comes with the page's next frame: a page whose tab is
+  //  hidden by a new one before it has no frame, and its list stays empty until it is shown)
+  const AGENTS = "/agents/?speed=20&ui=next&chat", READY = `!!document.querySelector('#editor .mb') && !!document.querySelector('#threads [data-thread]')`, BLANK = "/agents/connect/";
   const DB = "sagebrush-agents-chats";
   /** A chat put in the store by a page of the site that opens no database of its own, everything else cleared. */
   const seed = async (T, ids) => {
@@ -70,8 +72,13 @@ try {
   };
   const chats = (T) => T.ev(`[...document.querySelectorAll('#threads [data-thread]')].map((b) => b.dataset.thread)`);
 
-  // ---- a chat deleted in another tab, between this page's early read and its bundle
   const A = await newTab();
+  {
+    const said = await A.ev(`(() => {\n  const none = null;\n  return none.closest('.x');\n})()`).then(() => "", (e) => e.message);
+    ok("SH-page-error", said.includes("TypeError: Cannot read properties of null (reading 'closest')") && said.includes("at line 3, column 15") && said.includes(">>> closest('.x')"), "an expression that throws in the page: its message, and where", said);
+  }
+
+  // ---- a chat deleted in another tab, between this page's early read and its bundle
   {
     await seed(A, ["keep", "gone"]);
     await A.go(AGENTS, READY);
@@ -179,6 +186,6 @@ try {
   chrome.kill();
   server.kill();
   await sleep(300);
-  try { rmSync(profile, { recursive: true, force: true }); } catch {}
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}
 }
 process.exit(code);

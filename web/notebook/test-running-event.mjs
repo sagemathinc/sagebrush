@@ -185,6 +185,7 @@ try {
     check(!v.copy && v.look.state === "stale" && v.look.stale && v.look.label === "stale" && v.next === "7" && v.exported.execution_count === 8 &&
       [v.live, v.record, v.reopened].every((c) => c.code === "1+1" && c.n === "8" && c.outputs[0]?.text === "[1] 2\n"),
       `${kind}: a late result is shown in a notebook reopened with another interpreter or none, and the next edit keeps it`, v);
+    check(v.look.kept.includes("[1] 2") && v.look.deleted === (kind.startsWith("otherLive") ? true : undefined), `${kind}: …and stays shown when the interpreter that ran it restarts${v.look.deleted ? ", its cell deleted before and restored after" : ""}`, v);
   }
   for (const kind of ["otherSilent", "otherSilentNone", "otherSilentJournal"]) {
     const v = r.late[kind];
@@ -280,20 +281,29 @@ try {
       const u = r.late[kind + suffix];
       check(!u.copy && [u.record, u.reopened].every(([a, b, c]) => a.n === "8" && c.n === "9" &&
         b.code.replace(/\r\n/g, "\n") === (kind === "blankCRLF" ? " \n" : "") && b.n === null &&
-        b.outputs.length === 0 && b.metadata?.tags?.[0] === "keep" && !b.metadata.sagebrush),
+        b.outputs.length === 0 && b.metadata?.tags?.[0] === "keep" &&
+        // (nothing of the run's left; the line endings of its file noted)
+        JSON.stringify(b.metadata.sagebrush_source) === (kind === "blankCRLF" ? '[" \\r\\n"]' : undefined)),
         `${kind}${suffix}: clear an imported blank with its original count and line endings`, u);
     }
   }
   for (const [kind, code] of Object.entries({ busy: "42", refused: "45", reopen: "46", leaveAgain: "46" })) {
     const v = r.late[kind];
-    if (kind === "reopen" || kind === "leaveAgain")
-      check(!v.superseded && boom(v.autosaved[0], "1") && v.autosaved[1].code === code && v.autosaved[2].code === "43",
-        `${kind}: autosave committed the new edit and R error before retry`, v);
-    check(v.failure.includes(kind === "refused" ? "open for editing in another tab" : "busy") && v.pending.every((n) => n === 1) && v.stillFailed, `${kind}: the late result leaves the failed edit outstanding until saved()`, v);
+    // (opened again: with the text of the save that failed, so the next autosave stores that too)
+    const again = kind === "reopen" || kind === "leaveAgain";
+    if (again)
+      check(!v.superseded && boom(v.autosaved[0], "1") && v.autosaved[1].code === code && v.autosaved[2].code === "44",
+        `${kind}: autosave committed the new edit, the failed one and the R error, with no retry asked for`, v);
+    check(v.failure.includes(kind === "refused" ? "open for editing in another tab" : "busy") && (again ? /^1+0+$/.test(v.pending.join("")) && !v.stillFailed : v.pending.every((n) => n === 1) && v.stillFailed), `${kind}: the late result leaves the failed edit outstanding until ${again ? "it is stored" : "saved()"}`, v);
     const recovered = v.recoveredEdit === "44" && v.files.length === 1 && v.files[0] === v.copy;
     check(!v.error && !v.outstanding && [v.record, v.reopened].every((cs) => boom(cs[0], "1") &&
       cs[1].code === code && (cs[2].code === "44" || recovered)),
       `${kind}: the stored error survives retry and the edit survives in the original or a recovery copy`, { record: v.record, recovered, error: v.error });
+  }
+  {
+    const v = r.late.resent;
+    check(v.opened && v.end !== "waits" && v.letGo && v.output.length === 1 && (v.record[1] === "3" || v.copy?.[1] === "3"),
+      "a failed save sent again behind a late result's: both end, both are stored, and the store lets go", v);
   }
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
@@ -304,7 +314,7 @@ try {
   server?.stop(true);
   await sleep(100);
   rmSync(site, { recursive: true, force: true });
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

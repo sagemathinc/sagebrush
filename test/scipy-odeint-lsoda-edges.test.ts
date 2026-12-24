@@ -117,3 +117,18 @@ except Exception as e:
     "error Incorrect value for mxordn.",
   ]);
 });
+
+test("odeint: a first step of 0 (an infinite derivative) is illegal input whatever tcrit is", () => {
+  // Where tcrit is at or after the only output left, SciPy 1.18.1 calls this successful, without a warning, and gives
+  // the start's values for the end: [1.0, nan] for slopes [1, inf], though the first component is 1.125 there.
+  const out = run(`
+from scipy.integrate import odeint
+import math, warnings
+f = lambda y, t: [1., math.inf]
+for t, tcrit in (([0., .125], [1.]), ([0., .125], [.125]), ([0., .125], [.0625, 1.]), ([.125, 0.], [0.]), ([0., .125], [.0625])):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        y, i = odeint(f, [1., 2.], t, tcrit=tcrit, full_output=True)
+    print(i["message"], [x.category.__name__ for x in w])`);
+  assert.deepEqual(out.trim().split("\n"), Array(5).fill("Illegal input detected (internal error). ['ODEintWarning']"));
+});
