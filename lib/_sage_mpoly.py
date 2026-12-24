@@ -5686,6 +5686,12 @@ def _quotient(a, b):
     return _sa().QQ(_F(a) / _F(b))
 
 
+def _over_symbols(o):
+    """Whether o is in SR[x] or its fraction field."""
+    p = o._num if type(o).__name__ == "FractionFieldElement" else o
+    return type(p).__name__ == "_TowerPolynomial" and p.parent()._symbolic
+
+
 class MFraction:
     """A quotient of multivariate polynomials, in lowest terms.
 
@@ -5866,8 +5872,10 @@ class MFraction:
         return MFraction(self._num ** n, self._den ** n, False)
 
     def __eq__(self, o):
+        if _over_symbols(o):
+            return _frac_more()._symbolic_compared(self, o)
         if type(o).__name__ == "FractionFieldElement" and type(o._num).__name__ == "_TowerPolynomial":
-            return o == self
+            return o.__eq__(self)  # (not o == self: without a common ring that asks here again)
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner != self._num.parent():
             return o == self
         t = self._pair(o, "==")
@@ -5879,6 +5887,12 @@ class MFraction:
         if not isinstance(a, MFraction):
             return a == b
         return a._num * b._den == b._num * a._den
+
+    def __ne__(self, o):
+        if _over_symbols(o):
+            return _frac_more()._symbolic_compared(self, o, ne=True)
+        r = self.__eq__(o)
+        return r if r is NotImplemented else not r
 
     def __lt__(self, o):
         t = self._pair(o, "<")
