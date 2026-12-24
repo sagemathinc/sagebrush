@@ -29,9 +29,11 @@ device from the host, ends them at once. The shell isn't ended when a device is 
 
 ## Output and input
 
-- Each terminal keeps its last 256 KiB of output, in memory only. Every piece says the byte it starts at, so a page
+- Each terminal keeps its last 1 MiB of output, in memory only. Every piece says the byte it starts at, so a page
   that was cut off asks for the rest from the byte it has: nothing is lost or repeated while it's still kept, and a gap shows.
-- A page is sent at most 512 KiB more than it said it has taken (`term.ack`). One that stops reading holds up no other.
+- A page is sent at most 384 KiB more than it said it has taken (`term.ack`). One that stops reading holds up no other.
+- A program that writes faster than the connection carries isn't slowed: the page misses the middle of such a flood, sees
+  that it did, and has the last of it whole.
 - Calls on a connection are taken in the order they come, so a page may send the next keys before the last answer.
 - When a program doesn't read, at most 1 MiB of typing waits; more is refused, and nothing of that call is typed.
 

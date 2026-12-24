@@ -209,19 +209,18 @@ const B2 = await again(D2);
   const P = await again(D1);
   await P.call("term.open", { id: "main", ...S });
   const sP = screen(P, "main"); sP.ack = false;
-  sA.take();
-  await type(A, "main", "yes 0123456789 | head -c 6000000; echo; echo fl''ood-over\n");
-  ok(await until(() => sA.text().includes("flood-over"), 20_000), "six megabytes of output reach a page that takes them");
+  // (numbered lines, so what comes can be held against what was written, byte by byte)
+  const base = sA.take().at, N = 900_000, lines = Buffer.from(Array.from({ length: N }, (_, i) => `${i + 1}\r\n`).join(""));
+  const right = (s) => s.parts.every((d, i) => { const from = s.ats[i] - base; return from + d.length <= 0 || from < 0 || from >= lines.length || d.subarray(0, lines.length - from).equals(lines.subarray(from, from + d.length)); });
+  await type(A, "main", `seq ${N}; echo fl''ood-over\n`);
+  ok(await until(() => sA.text().includes("flood-over"), 20_000) && right(sA), `${(lines.length / 1e6).toFixed(1)} million bytes at once: a page gets their end, and each piece is what stands at the byte it names`, { skipped: sA.skipped });
+  ok(sA.at - (sA.ats.findLast((x, i) => i === 0 || x > sA.ats[i - 1] + sA.parts[i - 1].length) ?? 0) >= KEEP - (64 << 10), "…and the last of it whole, as much as is kept");
   await sleep(100);
   const got = sP.bytes().length;
   ok(got >= WINDOW && got < WINDOW + (64 << 10), "a page that takes nothing is sent its window and no more", got);
   sP.ack = true;
   await P.call("term.ack", { id: "main", at: sP.at });
-  ok(await until(() => sP.text().includes("flood-over")) && sP.skipped > 0 && sP.bytes().length - got <= KEEP, "once it does, it goes on from what's still kept, and can tell what it missed", { skipped: sP.skipped });
-  // (A lacks nothing, so a byte's place in what A has is its number)
-  await until(() => sP.take().at === sA.take().at);
-  const whole = sA.bytes();
-  ok(!sA.skipped && !sA.odd && sP.parts.every((d, i) => d.equals(whole.subarray(sP.ats[i], sP.ats[i] + d.length))) && sP.at === whole.length, "…each piece at the byte it says, up to the last");
+  ok(await until(() => sP.text().includes("flood-over")) && sP.skipped > 0 && right(sP) && sP.bytes().length - got <= KEEP, "once it does, it goes on from what's still kept, and can tell what it missed", { skipped: sP.skipped });
   P.close();
 }
 
@@ -231,8 +230,18 @@ const B2 = await again(D2);
   await G.call("term.open", { id: "bye", ...S, cwd: home });
   const s = screen(G, "bye");
   await type(G, "bye", "head -c 700000 /dev/zero | tr '\\0' z; echo la''st; exit 7\n");
-  ok(await until(() => exits(G, "bye").length) && exits(G, "bye")[0].code === 7 && s.text().trimEnd().endsWith("last"), "exit: its code, after the last of its output", exits(G, "bye"));
+  ok(await until(() => { s.take(); return exits(G, "bye").length; }) && exits(G, "bye")[0].code === 7 && s.text().trimEnd().endsWith("last"), "exit: its code, after the last of its output", exits(G, "bye"));
   ok(G.notes.findLastIndex((n) => n.method === "term.data" && n.params.id === "bye") < G.notes.findIndex((n) => n.method === "term.exit" && n.params.id === "bye"), "…and no output after it");
+  // (ended while its page had taken nothing: no more than the window at once, then the rest as it takes it, then the end)
+  await G.call("term.open", { id: "tail", ...S, cwd: home });
+  const st = screen(G, "tail"); st.ack = false;
+  await type(G, "tail", "head -c 900000 /dev/zero | tr '\\0' z; echo la''st; exit 4\n");
+  await until(() => st.take().at >= WINDOW);
+  await sleep(500);
+  ok(st.bytes().length < WINDOW + (64 << 10) && !exits(G, "tail").length, "a page that hasn't taken the output isn't flooded with it at the end", st.bytes().length);
+  st.ack = true;
+  await G.call("term.ack", { id: "tail", at: st.at });
+  ok(await until(() => { st.take(); return exits(G, "tail")[0]?.code === 4; }) && !st.skipped && st.text().trimEnd().endsWith("last"), "…it gets the rest as it takes it, then the end", exits(G, "tail"));
   // (one that ended while its page was away: told when it comes back)
   await G.call("term.open", { id: "away", ...S, cwd: home });
   await type(G, "away", "sleep 0.3; echo res''ult; exit 3\n");

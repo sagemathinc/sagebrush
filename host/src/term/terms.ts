@@ -9,6 +9,9 @@
 // Output is kept in memory only (the last KEEP bytes), and is never logged; neither is input, a folder or a sign-in's id.
 //   - A connection is sent at most WINDOW bytes past what it said it has taken (ack). Past that it gets nothing, and goes
 //     on later from the oldest byte still kept: a page that stops reading costs no memory and slows no other page.
+//     (A program can write faster than any link carries, and Bun's terminal can't be paused: a page then misses the
+//     middle of a flood, and can tell, from the byte each piece starts at. What's kept is more than a page scrolls
+//     back; the window is well under what a relay holds for a slow reader before it closes the pipe.)
 //   - Input a program hasn't read is held for it by Bun, without a limit of its own: so at most INPUT_WAITING here.
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -18,7 +21,7 @@ import type { Place } from "../files/place.ts";
 import { fingerprint } from "../sessions.ts";
 
 export const MAIN = "main";
-export const KEEP = 256 << 10, WINDOW = 512 << 10, PIECE = 48 << 10, INPUT_WAITING = 1 << 20, OWN_MAX = 4, ALL_MAX = 16;
+export const KEEP = 1 << 20, WINDOW = 384 << 10, PIECE = 48 << 10, INPUT_WAITING = 1 << 20, OWN_MAX = 4, ALL_MAX = 16;
 /** Output is sent this often at most, so a program that writes in small bits doesn't make a message of each. */
 const FLUSH_MS = 5;
 
@@ -185,7 +188,7 @@ export class Terms {
     this.terms.set(this.at(dev, id), t);
     this.log(`${kind} opened by ${fingerprint(dev)}`);
     // (its last output comes before its end is said; something it left running may hold the terminal open: not waited for)
-    void p.exited.then(async (code) => { await Promise.race([read, new Promise((r) => setTimeout(r, 200))]); this.finish(t, { code: p.signalCode ? -1 : code }); });
+    void p.exited.then(async (code) => { await Promise.race([read, new Promise((r) => setTimeout(r, 200))]); this.exited(t, p.signalCode ? -1 : code); });
     return t;
   }
 
@@ -199,15 +202,20 @@ export class Terms {
     t.total += d.length;
     t.flush ??= setTimeout(() => { t.flush = undefined; for (const s of t.subs.values()) this.pump(t, s); }, FLUSH_MS);
   }
-  /** Send `s` what it lacks, as far as its window goes (`all`: to the end; it's at most KEEP). */
-  private pump(t: Term, s: Sub, all = false) {
-    while (s.sent < t.total && (all || s.sent - s.acked < WINDOW)) {
+  /** Send `s` what it lacks, as far as its window goes; and once it has the last of it, that it's over. */
+  private pump(t: Term, s: Sub) {
+    while (s.sent < t.total && s.sent - s.acked < WINDOW) {
       // (what it lacks and isn't kept any more is skipped, and doesn't count against its window)
       const gap = Math.max(0, t.total - KEEP - s.sent);
       s.sent += gap; s.acked += gap;
       const at = s.sent, from = at % KEEP, n = Math.min(PIECE, t.total - at, KEEP - from);
       s.sent += n;
       if (!s.v.notify("term.data", { id: t.id, run: t.run, at, data: t.ring.subarray(from, from + n).toString("base64") })) return;
+    }
+    if (t.over && s.sent === t.total && t.subs.get(s.v.id) === s) {
+      t.subs.delete(s.v.id);
+      s.v.notify("term.exit", { id: t.id, run: t.run, ...t.over });
+      if (!t.subs.size) this.drop(this.at(t.dev, t.id), t);
     }
   }
 
@@ -222,49 +230,51 @@ export class Terms {
     }
     // (the answer to the call goes first)
     setTimeout(() => {
-      if (t.subs.get(v.id) !== s) return;
-      if (t.over) this.sayOver(t); else this.pump(t, s);
+      if (t.subs.get(v.id) === s) this.pump(t, s);
     }, 0);
     return { id: t.id, run: t.run, total: t.total, ...t.size, joined: true };
   }
-  /** No page shows it now: the shell goes on; another waits for its device, then ends. */
+  /** No page shows it now: the shell goes on; another waits for its device, then ends (or, ended already, is forgotten). */
   private alone(t: Term) {
-    if (t.kind === "shell" || t.subs.size) return;
+    if (t.subs.size) return;
+    if (t.kind === "shell") { if (t.over) this.drop(MAIN, t); return; }
     clearTimeout(t.detached);
     t.detached = setTimeout(() => (t.over ? this.drop(this.at(t.dev, t.id)) : this.end(t, "no page came back to it")), this.o.detachedMs ?? 10 * 60_000);
   }
 
+  /** End it now: its pages are told why at once, whatever of its output they still lack. */
   private end(t: Term, why: string) {
     if (!t.over) {
       // (closing the terminal is a hang-up, as when an ssh connection ends; then, what ignores it is killed)
-      try { t.pty?.close(); } catch {}
       const kill = setTimeout(() => { try { process.kill(-t.p.pid, "SIGKILL"); } catch {} }, this.o.graceMs ?? 3000);
       void t.p.exited.then(() => clearTimeout(kill));
       this.finish(t, { code: -1, why });
     }
     this.drop(this.at(t.dev, t.id), t);
   }
-  /** It's over: its pages are told, after the last of its output. One that ended with no page is kept for its device. */
-  private finish(t: Term, over: { code: number; why?: string }) {
+  /** It exited: each of its pages is told once it has the last of its output. With no page, it's kept for its device. */
+  private exited(t: Term, code: number) {
     if (t.over) return;
+    this.finish(t, { code });
+    if (!t.subs.size) { if (!t.detached) this.alone(t); return; }
+    for (const s of [...t.subs.values()]) this.pump(t, s);
+  }
+  private finish(t: Term, over: { code: number; why?: string }) {
     t.over = over;
     clearTimeout(t.flush);
     try { t.pty?.close(); } catch {}
     t.pty = null;
     this.log(`${t.kind} of ${fingerprint(t.dev)} ended after ${Math.round((Date.now() - t.since) / 1000)} s${over.why ? `: ${over.why}` : ` (${over.code})`}`);
     if (t.signIn) try { this.o.signInEnded?.(t.signIn.agent, t.signIn.id); } catch (e) { this.log(`a sign-in's status wasn't read again: ${(e as Error)?.name ?? "error"}`); }
-    if (t.subs.size || t.kind === "shell") this.sayOver(t); else if (!t.detached) this.alone(t);
   }
-  private sayOver(t: Term) {
-    for (const s of t.subs.values()) { this.pump(t, s, true); s.v.notify("term.exit", { id: t.id, run: t.run, ...t.over }); }
-    this.drop(this.at(t.dev, t.id), t);
-  }
-  /** Forget one, its output with it (`t`: only if it's still that one). */
+  /** Forget one, its output with it (`t`: only if it's still that one). A page still on it is told that it's over. */
   private drop(key: string, t = this.terms.get(key)) {
     if (!t || this.terms.get(key) !== t) return;
     clearTimeout(t.detached); clearTimeout(t.flush);
-    t.subs.clear();
     this.terms.delete(key);
+    const subs = [...t.subs.values()];
+    t.subs.clear();
+    for (const s of subs) s.v.notify("term.exit", { id: t.id, run: t.run, ...(t.over ?? { code: -1 }) });
   }
 }
 
