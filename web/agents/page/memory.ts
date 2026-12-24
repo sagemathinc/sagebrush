@@ -4,6 +4,7 @@
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, HOSTS_KEY } from "../../workspace/hostlink/sign-out";
 import { openMemory } from "../memory/data";
+import type { UserEntry } from "../../workspace/agent-chat/events";
 import { toast } from "./dom";
 import { hooks } from "./hooks";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
@@ -28,22 +29,35 @@ async function load(): Promise<View | null> {
   }, () => { opening = null; return null; });
   return opening;
 }
+/** how often the computers were forgotten: what was asked for before that isn't shown after */
+let forgotten = 0;
 export async function openMemoryWindow(where?: Parameters<View["open"]>[0]) {
-  const v = await load();
+  const at = forgotten, v = await load();
+  if (at !== forgotten) return;
   if (v) v.open(where); else toast("This couldn't be loaded. Check your connection, then try again.", 5000);
 }
 
 if (typeof window !== "undefined" && uiNext()) {
+  window.addEventListener(HOSTS_FORGOTTEN, () => { forgotten++; });
   hooks.hostPanel.push({ label: "Memory…", run: (id) => void openMemoryWindow({ host: id }) });
   hooks.entryNode.push((node, thread, e) => {
-    if (e.kind !== "user" || e.marker || e.mode === "note" || !node.matches(".user")) return;
     const host = hostAgents?.about(thread.id)?.host;
     if (!host) return;
-    const b = Object.assign(document.createElement("button"), { type: "button", className: "copy-msg remember-msg", textContent: "Remember", title: "Keep this, or the part of it you selected, for the agents there" });
-    let part = "";
-    // (the selection goes as the button is pressed)
-    b.onpointerdown = () => { const s = getSelection(), r = s?.rangeCount ? s.getRangeAt(0) : null; part = r && node.contains(r.commonAncestorContainer) ? s!.toString().trim() : ""; };
-    b.onclick = () => { const text = part || e.text; part = ""; void openMemoryWindow({ fresh: { host, text } }); };
-    node.append(b);
+    if (e.kind === "user") { if (node.matches(".user")) remember(node, host, e); return; }
+    // (what they said while a turn ran is shown inside it)
+    for (const el of node.querySelectorAll<HTMLElement>(".inline-steer[data-steer]")) {
+      const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === el.dataset.steer);
+      if (u) remember(el, host, u);
+    }
   });
+  const remember = (node: HTMLElement, host: string, e: UserEntry) => {
+    if (e.marker || e.mode === "note") return;
+    const b = Object.assign(document.createElement("button"), { type: "button", className: "copy-msg remember-msg", textContent: "Remember", title: "Keep this, or the part of it you selected, for the agents there" });
+    const selected = () => { const s = getSelection(), r = s?.rangeCount ? s.getRangeAt(0) : null; return r && node.contains(r.commonAncestorContainer) ? s!.toString().trim() : ""; };
+    // (a pointer's press takes the selection away: read before; pressed from the keyboard, it's there still)
+    let part: string | null = null;
+    b.onpointerdown = () => { part = selected(); };
+    b.onclick = (x) => { const text = (x.detail && part !== null ? part : selected()) || e.text; part = null; void openMemoryWindow({ fresh: { host, text } }); };
+    node.append(b);
+  };
 }

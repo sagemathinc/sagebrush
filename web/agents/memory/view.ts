@@ -5,10 +5,12 @@
 //
 // - A note's text may be an agent's: it's text, never markup, and what doesn't show in it is written out. What puts it in
 //   every agent's instructions (confirm, approve, pin) is pressed under the whole of it, by the person and not a script.
-// - Words being typed stay till they're kept or thrown away: through a change of the list, and the window closed.
+// - What is confirmed, approved or changed is the version that is read here: one that changed since is said, not done.
+// - Words being typed stay till they're kept or thrown away: through a change of the list, a save under way, and the window
+//   closed. A note changed elsewhere meanwhile: what they didn't touch is as it is now, and of what they did they see both.
 import { cut, el, type Kid, makeWindow, type Props, when, ago, whole, written } from "../window/window";
 import type { Answer } from "../window/computers";
-import { current, type Entry, type Host, type Memory, type Note, waits } from "./data";
+import { approvedNow, current, type Entry, type Host, type Memory, type Note, replaced, waits } from "./data";
 import css from "./memory.css" with { type: "text" };
 
 export type ViewOptions = { memory: Memory };
@@ -18,25 +20,36 @@ export type View = { open(where?: { host?: string; fresh?: Fresh }): void; chang
 
 const KINDS: [string, string, string][] = [["decision", "decision", "Decisions"], ["profile", "about you", "About you"], ["fact", "fact", "Facts"], ["lesson", "lesson", "Lessons"], ["procedure", "how-to", "How-tos"], ["task", "task", "Tasks"], ["handoff", "handoff", "Handoffs"], ["brief", "brief", "Briefs"]];
 const kindOf = (k: string) => KINDS.find((x) => x[0] === k)?.[1] ?? k;
-type Draft = { description: string; body: string; kind?: string; scope?: string; replaces?: string };
+type Words = { description: string; body: string };
+/** base: the note as these words were begun from, or last seen beside them; theirs: what it says now where both were
+ *  changed; sent: the words a save under way has. */
+type Draft = Words & { kind?: string; scope?: string; replaces?: string; base?: Words; theirs?: Partial<Words>; sent?: Words };
+const FIELDS = ["description", "body"] as const;
+/** a note's words as its computer keeps them */
+const kept = (f: (typeof FIELDS)[number], s: string) => (f === "body" ? s : s.replace(/\s+/g, " ")).trim();
 const SHOWN = 200;
 
 export function mountMemory(o: ViewOptions): View {
   const { memory } = o;
   if (!document.getElementById("memory-css")) document.head.append(el("style", "", { id: "memory-css" }, css));
   let query = "", kind = "", only = "", old = false, opened = "", edits: "note" | "new" | "" = "", log = false, said = "", more = SHOWN, freshOn = "";
-  /** what's typed: a note's new words by "<computer>/<id>", a new one's by "new" */
-  const drafts = new Map<string, Draft>(), busy = new Set<string>(), tags = new Map<string, string[]>();
+  /** what's typed: a note's new words by "<computer>/<id>", a new one's by "new <computer>" */
+  const drafts = new Map<string, Draft>(), busy = new Set<string>(), tags = new Map<string, string[]>(), asking = new Set<string>(), logged = new Set<string>();
+  const fresh = (host = freshOn) => drafts.get(`new ${host}`);
 
   const button = (label: string, key: string, run: (e: MouseEvent) => unknown, cls = "btn", props: Props = {}) => { const b = el("button", cls, { type: "button", "data-key": key, disabled: busy.has(key), ...props }, label); b.onclick = (e) => { e.stopPropagation(); void run(e); }; return b; };
-  async function ask<T>(host: string, key: string, method: string, params: unknown, done: (r: T) => string) {
+  async function ask<T>(host: string, key: string, method: string, params: Record<string, unknown>, done: (r: T) => string | Promise<string>, version?: number) {
     if (busy.has(key)) return;
     busy.add(key); said = ""; draw();
     let r: Answer<T>;
-    try { r = await memory.call<T>(host, method, params); } finally { busy.delete(key); }
+    try {
+      r = await memory.call<T>(host, method, version === undefined ? params : { ...params, version });
+      // (an older computer, which takes no version: asked without it)
+      if (version !== undefined && "no" in r && /no field version/.test(r.no)) r = await memory.call<T>(host, method, params);
+    } finally { busy.delete(key); }
     // (what the computer changed comes by itself, memory.note; no answer: it's read again)
     // (forgotten meanwhile: nothing more of it is said)
-    if (!memory.get(host)) said = ""; else if ("ok" in r) said = done(r.ok); else { said = r.no; if (r.unsure) void memory.load(host); }
+    if (!memory.get(host)) said = ""; else if ("ok" in r) said = await done(r.ok); else { said = /changed since it was shown/.test(r.no) ? "It was changed meanwhile, so nothing was done: read it as it is now, then press again." : r.no; if (r.unsure) void memory.load(host); }
     if (memory.get(host)?.log) void memory.log(host);
     draw();
   }
@@ -44,106 +57,177 @@ export function mountMemory(o: ViewOptions): View {
   const who = (n: Note) => (n.untrusted ? "not written by its host" : n.author.by === "person" ? "you" : n.from ? `@${n.from}` : "an agent");
   const field = (label: string, input: HTMLElement) => el("label", "mem-field", {}, el("span", "", {}, label), input);
 
+  /** What a pin does, by what the computer puts in its agents' instructions (host/src/memory/store.ts, standingPart). */
+  const pinned = (n: Note) => (n.kind === "brief" ? "Pinned: it's first in this list. Agents are given a brief once you approve it." : n.kind === "handoff" ? "Pinned: it's first in this list." : n.kind === "profile" && n.provenance !== "confirmed" ? "Pinned: it's first in this list. Agents have it once you confirm it." : "Pinned: it's in the instructions of the agents it's for, while there's room.");
+
   // ---- a note
   function words(key: string, d: Draft): HTMLElement[] {
     const line = el("input", "", { type: "text", value: d.description, maxLength: 200, "data-key": `line ${key}` }), text = el("textarea", "", { value: d.body, rows: 7, "data-key": `text ${key}`, "data-scroll": `text ${key}` });
+    const theirs = (f: (typeof FIELDS)[number]) => (d.theirs?.[f] === undefined ? [] : [el("div", "mem-theirs", {}, el("p", "", {}, "Changed elsewhere meanwhile. Save puts yours in its place:"), el("div", "mem-text", { tabIndex: 0, "data-scroll": `theirs ${f} ${key}` }, ...whole([["", d.theirs[f]!]])))]);
     line.oninput = () => { d.description = line.value; }; text.oninput = () => { d.body = text.value; };
-    return [field("In one line", line), field("The rest", text)];
+    return [field("In one line", line), ...theirs("description"), field("The rest", text), ...theirs("body")];
+  }
+  /** What a note says now, beside the words being typed for it. */
+  function beside(d: Draft, n: Note) {
+    const base = (d.base ??= { description: n.description, body: n.body });
+    for (const f of FIELDS) {
+      if (n[f] === base[f]) continue;
+      if (d[f] === base[f]) d[f] = n[f];
+      else if (kept(f, d[f]) === n[f]) delete d.theirs?.[f];
+      else if (!d.sent || kept(f, d.sent[f]) !== n[f]) d.theirs = { ...d.theirs, [f]: n[f] };
+      base[f] = n[f];
+    }
+  }
+  /** Those words saved as this note: gone, but for what was typed since they were sent. */
+  function saved(d: Draft, n: Note): boolean {
+    const sent = d.sent!, more = FIELDS.some((f) => d[f] !== sent[f]);
+    for (const f of FIELDS) if (d[f] === sent[f]) d[f] = n[f];
+    d.base = { description: n.description, body: n.body };
+    d.sent = d.theirs = undefined;
+    return !more;
   }
   function row(h: Host, n: Note): HTMLElement {
     const key = `${h.id}/${n.id}`, open = opened === key, wait = waits(h, n);
     const head = button("", `note ${key}`, () => { opened = open ? "" : key; edits = ""; said = ""; draw(); }, "mem-row", { "aria-expanded": String(open) });
-    head.append(el("span", "mem-kind", {}, kindOf(n.kind)), el("span", "mem-t", {}, ...whole([["", n.description]])), el("span", "mem-when", {}, [n.pinned && "pinned", n.superseded_by ? "replaced" : n.archived && "put away", memory.all().length > 1 && h.name, ago(n.updated)].filter(Boolean).join(" · ")));
+    head.append(el("span", "mem-kind", {}, kindOf(n.kind)), el("span", "mem-t", {}, ...whole([["", n.description]])), el("span", "mem-when", {}, [n.pinned && "pinned", replaced(h, n) ? "replaced" : n.archived && "put away", memory.all().length > 1 && h.name, ago(n.updated)].filter(Boolean).join(" · ")));
     if (!open) return head;
     const d = edits === "note" ? drafts.get(key) : undefined;
     const box = el("div", "mem-more");
     if (d) {
+      beside(d, n);
       box.append(...words(key, d), el("div", "mem-acts", {},
         button("Save", `save ${key}`, () => {
-          const patch = { ...(d.description.trim() !== n.description ? { description: d.description.trim() } : {}), ...(d.body.trim() !== n.body ? { body: d.body } : {}) };
+          const patch = Object.fromEntries(FIELDS.filter((f) => kept(f, d[f]) !== n[f]).map((f) => [f, d[f].trim()]));
           if (!Object.keys(patch).length) { drafts.delete(key); edits = ""; return draw(); }
           if (!d.description.trim()) { said = "Say it in one line first."; return draw(); }
-          return ask<{ warn?: string }>(h.id, `save ${key}`, "memory.edit", { id: n.id, ...patch }, (r) => { drafts.delete(key); edits = ""; return `Saved.${r.warn ? ` ${r.warn[0].toUpperCase()}${r.warn.slice(1)}.` : ""}`; });
+          d.sent = { description: d.description, body: d.body };
+          return ask<{ note: Note; warn?: string }>(h.id, `save ${key}`, "memory.edit", { id: n.id, ...patch }, async (r) => {
+            await memory.took(h.id, r.note);
+            if (saved(d, r.note)) { if (drafts.get(key) === d) drafts.delete(key); if (opened === key && edits === "note") edits = ""; } else return "Saved, but for what you typed since: save that too.";
+            return `Saved.${r.warn ? ` ${r.warn[0].toUpperCase()}${r.warn.slice(1)}.` : ""}`;
+          }, n.version).finally(() => { d.sent = undefined; });
         }, "btn primary", { disabled: !h.on || busy.has(`save ${key}`) }),
-        button("Cancel", `cancel ${key}`, () => { drafts.delete(key); edits = ""; draw(); })));
+        button("Cancel", `cancel ${key}`, () => { drafts.delete(key); edits = ""; draw(); }, "btn", { disabled: busy.has(`save ${key}`) })));
       return el("div", "mem-open", {}, head, box);
     }
-    const before = n.replaces ? h.notes.get(n.replaces) : undefined, hidden = [...written(n.description), ...written(n.body)].filter((x) => x.hidden).length;
-    const facts = [n.kind === "brief" && n.name ? `brief “${n.name}”${n.approved ? ", approved" : ", not approved"}` : "", `for ${n.to ? `@${n.to}` : scopeWords(h, n.scope)}`, `by ${who(n)}`, when(n.updated), n.private ? "stays on that computer" : "", n.pr ? `${n.pr.repo}#${n.pr.number}` : "", n.triggers?.length ? `shown with: ${n.triggers.join(", ")}` : ""].filter(Boolean).join(" · ");
-    const change = (label: string, what: Record<string, boolean>, done: string, cls = "btn", real = false) => { const k = `${Object.keys(what)[0]} ${key}`; return button(label, k, (e) => { if (!real || e.isTrusted) return ask(h.id, k, "memory.change", { id: n.id, ...what }, () => done); }, cls, { disabled: !h.on || busy.has(k) }); };
-    const now = current(n);
+    const before = n.replaces ? h.notes.get(n.replaces) : undefined, hidden = [...written(n.description), ...written(n.body), ...written((n.triggers ?? []).join(" "))].filter((x) => x.hidden).length;
+    const facts = [n.kind === "brief" && n.name ? `brief “${n.name}”${approvedNow(n) ? ", approved" : n.approved ? ", changed since you approved it" : ", not approved"}` : "", `for ${n.to ? `@${n.to}` : scopeWords(h, n.scope)}`, `by ${who(n)}`, when(n.updated), n.private ? "stays on that computer" : "", n.pr ? `${n.pr.repo}#${n.pr.number}` : "", n.triggers?.length ? `shown with: ${n.triggers.join(", ")}` : ""].filter(Boolean).join(" · ");
+    // (an older computer does it to the note as it is then: other words than those read here, a brief's approval is taken
+    //  back at once)
+    const sure = async (x: Note, what: Record<string, boolean>, done: string) => {
+      if (x.description === n.description && x.body === n.body || !(what.approve || what.confirm)) return done;
+      if (what.approve) await memory.call(h.id, "memory.change", { id: n.id, approve: false });
+      return `It was changed just before${what.approve ? ", so it isn't approved" : ""}: read it as it is now.`;
+    };
+    const change = (label: string, what: Record<string, boolean>, done: string, cls = "btn", real = false) => { const k = `${Object.keys(what)[0]} ${key}`; return button(label, k, (e) => { if (!real || e.isTrusted) return ask(h.id, k, "memory.change", { id: n.id, ...what }, async (r: { note: Note }) => { await memory.took(h.id, r.note); return sure(r.note, what, done); }, n.version); }, cls, { disabled: !h.on || busy.has(k) }); };
+    const now = current(h, n);
     box.append(
       n.untrusted ? el("p", "", {}, `${h.name} didn't write this file: something else on it did. Agents don't take it as your word.`) : "",
-      wait === "confirm" ? el("p", "", {}, before && !before.superseded_by ? `An agent wants this to replace “${cut(before.description, 100)}”. That one holds until you confirm this.` : "An agent says you said this. Confirm it, and agents there follow it as your word.") : wait === "approve" ? el("p", "", {}, "Agents aren't given this brief until you approve it as it is.") : "",
+      wait === "confirm" ? el("p", "", {}, ...(before && !before.superseded_by ? ["An agent wants this to replace “", cut(before.description, 100), "”. That one holds until you confirm this."] : ["An agent says you said this. Confirm it, and agents there follow it as your word."]).flatMap((x) => whole([["", x]]))) : wait === "approve" ? el("p", "", {}, n.approved ? "Its words changed since you approved it: agents aren't given it until you approve it as it is now." : "Agents aren't given this brief until you approve it as it is.") : "",
       hidden ? el("p", "", {}, "Characters in it that don't show are written out here, like U+202E.") : "",
       n.body ? el("div", "mem-text", { tabIndex: 0, "data-scroll": `body ${key}`, "data-key": `body ${key}`, role: "region", "aria-label": "The note" }, ...whole([["", n.body]])) : "",
-      el("div", "mem-facts", {}, facts),
+      el("div", "mem-facts", {}, ...whole([["", facts]])),
       el("div", "mem-acts", {},
         wait === "confirm" && change("Confirm", { confirm: true }, "Confirmed: agents there follow it as your word.", "btn primary", true),
         wait === "approve" && change("Approve", { approve: true }, "Approved.", "btn primary", true),
-        n.kind === "brief" && now && n.approved && change("Take back the approval", { approve: false }, "Agents aren't given it any more."),
+        n.kind === "brief" && now && approvedNow(n) && change("Take back the approval", { approve: false }, "Agents aren't given it any more."),
         now && button("Edit", `edit ${key}`, () => { if (!drafts.has(key)) drafts.set(key, { description: n.description, body: n.body }); edits = "note"; draw(); win.find(`[data-key="line ${CSS.escape(key)}"]`)?.focus(); }, "btn", { disabled: !h.on }),
-        now && !n.untrusted && change(n.pinned ? "Unpin" : "Pin", { pinned: !n.pinned }, n.pinned ? "Unpinned." : "Pinned: agents there always have it.", "btn", !n.pinned),
+        now && !n.untrusted && change(n.pinned ? "Unpin" : "Pin", { pinned: !n.pinned }, n.pinned ? "Unpinned." : pinned(n), "btn", !n.pinned),
         !n.superseded_by && change(n.archived ? "Bring back" : "Put away", { archived: !n.archived }, n.archived ? "Back." : "Put away: agents don't see it, and you can bring it back.")));
     return el("div", "mem-open", {}, head, box);
   }
 
   // ---- a new one
   async function groups(host: string) {
-    if (tags.has(host)) return;
-    tags.set(host, []);
+    // (asked each time: groups come and go; the ones known are offered meanwhile)
+    if (asking.has(host)) return;
+    asking.add(host);
     const a = await memory.call<{ agents: { tags?: string[] }[] }>(host, "messages.list");
-    if ("ok" in a) tags.set(host, [...new Set(a.ok.agents.flatMap((x) => x.tags ?? []))].sort()); else tags.delete(host);
+    if ("ok" in a) tags.set(host, [...new Set(a.ok.agents.flatMap((x) => x.tags ?? []))].sort());
+    asking.delete(host);
     draw();
   }
   function start(host: string, text = "") {
     const first = text.split("\n").find((l) => l.trim())?.trim() ?? "";
     // (words already begun are kept: they're put after)
-    const was = drafts.get("new");
+    const was = fresh(host);
     if (was && text && was.body !== text) was.body = was.body ? `${was.body}\n\n${text}` : text;
-    else if (!was) drafts.set("new", { description: cut(first, 160), body: first === text ? "" : text, kind: "decision", scope: "host", replaces: "" });
+    else if (!was) drafts.set(`new ${host}`, { description: first.length > 200 ? cut(first, 160) : first, body: first === text && first.length <= 200 ? "" : text, kind: "decision", scope: "host", replaces: "" });
     freshOn = host; edits = "new"; opened = "";
     void groups(host);
   }
-  function compose(): HTMLElement {
-    const d = drafts.get("new")!, hosts = memory.all().filter((h) => h.has !== false), h = hosts.find((x) => x.id === freshOn) ?? hosts[0];
+  /** The words begun, for another computer: they go there, but not over ones begun for it. */
+  function moveTo(host: string) {
+    const d = fresh();
+    if (!d || host === freshOn) return;
+    if (fresh(host)) said = `This is what you began for ${memory.get(host)?.name}. The other is still there, for ${memory.get(freshOn)?.name}.`;
+    else { drafts.delete(`new ${freshOn}`); drafts.set(`new ${host}`, Object.assign(d, { scope: "host", replaces: "" })); said = ""; }
+    freshOn = host;
+    void groups(host);
+  }
+  function compose(d: Draft): HTMLElement {
+    const hosts = memory.all(), h = memory.get(freshOn);
     if (!h) return el("p", "mem-none", {}, "None of your computers can keep it.");
-    const pick = (key: string, value: string, opts: [string, string][], set: (v: string) => void) => { const s = el("select", "", { "data-key": key }, ...opts.map(([v, l]) => el("option", "", { value: v }, l))); s.value = value; s.onchange = () => { set(s.value); draw(); }; return s; };
-    const mine = [...h.notes.values()].filter((n) => current(n) && n.kind === d.kind && n.scope === d.scope).sort((a, b) => b.updated - a.updated);
+    const key = `new ${h.id}`, saving = busy.has("keep new"), old = h.has === false;
+    const pick = (k: string, value: string, opts: [string, string][], set: (v: string) => void) => { const s = el("select", "", { "data-key": k, disabled: saving }, ...opts.map(([v, l]) => el("option", "", { value: v }, l))); s.value = value; s.onchange = () => { set(s.value); draw(); }; return s; };
+    const mine = [...h.notes.values()].filter((n) => current(h, n) && n.kind === d.kind && n.scope === d.scope).sort((a, b) => b.updated - a.updated);
     if (d.replaces && !mine.some((n) => n.id === d.replaces)) d.replaces = "";
+    // (a group none is in any more: still what was chosen, and said)
+    const groupsThere = tags.get(h.id) ?? [], was = d.scope!.startsWith("group:") && !groupsThere.includes(d.scope!.slice(6)) ? d.scope!.slice(6) : "";
     const save = () => {
       if (!d.description.trim()) { said = "Say it in one line first."; draw(); win.find('[data-key="line new"]')?.focus(); return; }
-      return ask<{ warn?: string }>(h.id, "keep new", "memory.write", { kind: d.kind, scope: d.scope, description: d.description.trim(), body: d.body, ...(d.replaces ? { replaces: d.replaces } : {}) }, (r) => { drafts.delete("new"); edits = ""; return `Kept on ${h.name}.${r.warn ? ` Note: ${r.warn}.` : ""}`; });
+      d.sent = { description: d.description, body: d.body };
+      return ask<{ note: Note; warn?: string }>(h.id, "keep new", "memory.write", { kind: d.kind, scope: d.scope, description: d.description.trim(), body: d.body, ...(d.replaces ? { replaces: d.replaces } : {}) }, async (r) => {
+        await memory.took(h.id, r.note);
+        const all = saved(d, r.note), here = edits === "new" && freshOn === h.id;
+        drafts.delete(key);
+        if (here) edits = "";
+        if (all) return `Kept on ${h.name}.${r.warn ? ` Note: ${r.warn}.` : ""}`;
+        // (typed while it was being kept: a change to the note it is now)
+        const id = `${h.id}/${r.note.id}`;
+        drafts.set(id, { description: d.description, body: d.body, base: d.base });
+        if (here) { edits = "note"; opened = id; query = kind = ""; if (only !== h.id) only = ""; }
+        return `Kept on ${h.name}, but for what you typed since: save that too.`;
+      }).finally(() => { d.sent = undefined; });
     };
     return el("section", "mem-new", {}, ...words("new", d),
       el("div", "mem-picks", {},
         field("What it is", pick("kind new", d.kind!, [["decision", "A decision of mine"], ["profile", "About me"], ["fact", "A fact"]], (v) => { d.kind = v; })),
-        hosts.length > 1 && field("Computer", pick("host new", h.id, hosts.map((x) => [x.id, x.name]), (v) => { freshOn = v; d.scope = "host"; void groups(v); })),
-        field("For", pick("scope new", d.scope!, [["host", `Every agent on ${h.name}`], ...(tags.get(h.id) ?? []).map((t): [string, string] => [`group:${t}`, `Group ${t}`])], (v) => { d.scope = v; })),
-        mine.length > 0 && field("Instead of", pick("replaces new", d.replaces!, [["", "Nothing: it's new"], ...mine.slice(0, 200).map((n): [string, string] => [n.id, cut(n.description, 80)])], (v) => { d.replaces = v; }))),
-      el("div", "mem-acts", {}, button("Remember", "keep new", save, "btn primary"), button("Throw away", "drop new", () => { drafts.delete("new"); edits = ""; draw(); })));
+        (hosts.length > 1 || old) && field("Computer", pick("host new", h.id, hosts.map((x) => [x.id, x.has === false ? `${x.name} (needs an update)` : x.name]), moveTo)),
+        field("For", pick("scope new", d.scope!, [["host", `Every agent on ${h.name}`], ...groupsThere.map((t): [string, string] => [`group:${t}`, `Group ${t}`]), ...(was ? [[d.scope!, `Group ${was} (no agent is in it now)`] as [string, string]] : [])], (v) => { d.scope = v; })),
+        mine.length > 0 && field("Instead of", pick("replaces new", d.replaces!, [["", "Nothing: it's new"], ...mine.map((n): [string, string] => [n.id, written(cut(n.description, 80)).map((x) => x.text).join("")])], (v) => { d.replaces = v; }))),
+      el("div", "mem-acts", {}, button("Remember", "keep new", save, "btn primary", { disabled: old || saving }), button("Throw away", "drop new", () => { drafts.delete(key); edits = ""; draw(); }, "btn", { disabled: saving })));
   }
 
   // ---- what changed
   function entry(h: Host, e: Entry): HTMLElement {
     const key = `${h.id}/${e.id}`, lines = e.changes.flatMap((c) => (["description", "body"] as const).flatMap((f) => (c.before && c.after && c.before[f] !== c.after[f] ? [el("div", "mem-text", { "data-scroll": `log ${key} ${f}`, tabIndex: 0 }, el("del", "", {}, ...whole([["", c.before[f]]])), "\n", el("ins", "", {}, ...whole([["", c.after[f]]])))] : [])));
     const line = e.changes.map((c) => c.after?.description ?? c.before?.description).filter(Boolean).join("; ");
-    return el("div", "mem-log", {}, el("div", "", {}, el("span", "mem-t", {}, cut(line || e.summary, 140)), el("span", "mem-when", {}, `${e.action === "undo" ? "put back" : e.by === "gardener" ? "tidied" : "edited"}${e.undone ? ", undone" : ""} · ${memory.all().length > 1 ? `${h.name} · ` : ""}${ago(e.at)}`)), ...lines,
+    return el("div", "mem-log", {}, el("div", "", {}, el("span", "mem-t", {}, ...whole([["", cut(line || e.summary, 140)]])), el("span", "mem-when", {}, `${e.action === "undo" ? "put back" : e.by === "gardener" ? "tidied" : "edited"}${e.undone ? ", undone" : ""} · ${memory.all().length > 1 ? `${h.name} · ` : ""}${ago(e.at)}`)), ...lines,
       !e.undone && !e.undoes && el("div", "mem-acts", {}, button("Undo", `undo ${key}`, () => ask(h.id, `undo ${key}`, "memory.undo", { entry: e.id }, () => "Put back as it was."), "btn", { disabled: !h.on || busy.has(`undo ${key}`) })));
   }
 
   function found(): { h: Host; n: Note }[] {
     const w = query.toLowerCase().split(/\s+/).filter(Boolean);
     return memory.all().filter((h) => !only || h.id === only).flatMap((h) => [...h.notes.values()].map((n) => ({ h, n })))
-      .filter(({ n }) => (!kind || n.kind === kind) && (old || current(n)) && (!w.length || (() => { const t = `${n.description}\n${n.body}\n${n.scope}\n${n.name ?? ""}\n${n.id}`.toLowerCase(); return w.every((x) => t.includes(x)); })()))
+      .filter(({ h, n }) => (!kind || n.kind === kind) && (old || current(h, n)) && (!w.length || (() => { const t = `${n.description}\n${n.body}\n${n.scope}\n${n.name ?? ""}\n${n.id}`.toLowerCase(); return w.every((x) => t.includes(x)); })()))
       .sort((a, b) => Number(!!b.n.pinned) - Number(!!a.n.pinned) || b.n.updated - a.n.updated);
   }
   /** What a computer that can't show its notes says. */
   const trouble = (h: Host) => (h.has === false ? `${h.name} runs an older host program, which has no memory to show. Update it there.` : !h.on ? `${h.name} isn't connected${h.failed ? ` (${h.failed})` : ""}.${h.has ? " Its notes are as they last were." : ""}` : h.failed ? `${h.name} didn't answer: ${h.failed}.` : h.has === undefined ? `Reading ${h.name}…` : null);
   function body(): Kid[] {
-    const hosts = memory.all(), say = hosts.map(trouble).filter((x): x is string => !!x).map((x) => el("p", "mem-none", {}, x));
-    if (log) return [...say, ...hosts.flatMap((h) => (h.log ?? []).map((e) => ({ h, e }))).sort((a, b) => b.e.at - a.e.at).map(({ h, e }) => entry(h, e)), hosts.every((h) => h.log && !h.log.length) && el("p", "mem-none", {}, "No note's words were changed.")];
-    if (edits === "new" && drafts.has("new")) return [...say, compose()];
+    const hosts = memory.all(), say = hosts.flatMap((h) => { const x = trouble(h); return x ? [el("p", "mem-none", {}, x, h.on && h.failed && h.has !== false && button("Try again", `again ${h.id}`, () => { h.failed = undefined; void memory.load(h.id); draw(); }, "mem-again"))] : []; });
+    const showMore = (n: number) => n > more && button(`Show more (${(n - more).toLocaleString("en")})`, "more", () => { more += SHOWN; draw(); });
+    // (words begun, each with its computer; and new ones, for the computer shown)
+    const begun = hosts.filter((h) => fresh(h.id)), next = only || (hosts.find((h) => h.on && h.has) ?? hosts[0])?.id || "";
+    const begin = (host: string) => { start(host); draw(); win.find('[data-key="line new"]')?.focus(); };
+    if (log) {
+      const all = hosts.flatMap((h) => (h.log ?? []).map((e) => ({ h, e }))).sort((a, b) => b.e.at - a.e.at);
+      return [...say, ...hosts.filter((h) => h.on && h.has && !h.log).map((h) => el("p", "mem-none", {}, h.logFailed ? `${h.name} didn't answer: ${h.logFailed}` : `Reading what changed on ${h.name}…`)), ...all.slice(0, more).map(({ h, e }) => entry(h, e)), showMore(all.length),
+        all.length <= more && hosts.filter((h) => h.older).map((h) => `${h.name} has older changes than these, which aren't shown.`).map((x) => el("p", "mem-none", {}, x)), hosts.every((h) => h.log && !h.log.length) && el("p", "mem-none", {}, "No note's words were changed.")].flat();
+    }
+    const d = edits === "new" ? fresh() : undefined;
+    if (d) return [...say, compose(d)];
     const find = el("input", "", { type: "search", placeholder: "Find a note", value: query, "aria-label": "Find a note", "data-key": "find" });
     find.oninput = () => { query = find.value; more = SHOWN; draw(); };
     const kinds = el("select", "", { "aria-label": "Kind", "data-key": "kind" }, el("option", "", { value: "" }, "Every kind"), ...KINDS.map(([v, , l]) => el("option", "", { value: v }, l)));
@@ -155,11 +239,13 @@ export function mountMemory(o: ViewOptions): View {
     const all = found(), asks = all.filter(({ h, n }) => waits(h, n)), rest = all.filter(({ h, n }) => !waits(h, n));
     return [
       el("div", "mem-tools", {}, find, kinds, place, el("label", "", {}, box, "Also replaced and put away")),
-      el("div", "mem-acts", {}, button(drafts.has("new") ? "Go on with what you began" : "Remember something…", "new", () => { if (drafts.has("new")) { edits = "new"; opened = ""; } else start(only || (hosts.find((h) => h.on && h.has) ?? hosts[0])?.id || ""); draw(); win.find('[data-key="line new"]')?.focus(); }), button("What changed", "log", () => { log = true; said = ""; for (const h of hosts) if (h.on && h.has) void memory.log(h.id); draw(); win.top(); })),
+      el("div", "mem-acts", {}, !fresh(next) && button("Remember something…", "new", () => begin(next)),
+        ...begun.map((h) => button(`Go on with what you began${hosts.length > 1 ? ` for ${h.name}` : ""}`, `go ${h.id}`, () => begin(h.id))),
+        button("What changed", "log", () => { log = true; said = ""; more = SHOWN; logged.clear(); readLogs(); draw(); win.top(); })),
       ...say,
       asks.length > 0 && el("section", "", {}, el("h4", "", {}, "Waiting for you"), ...asks.map(({ h, n }) => row(h, n))),
       rest.length > 0 && el("section", "", {}, asks.length > 0 && el("h4", "", {}, "Kept"), ...rest.slice(0, more).map(({ h, n }) => row(h, n))),
-      rest.length > more && button(`Show more (${(rest.length - more).toLocaleString("en")})`, "more", () => { more += SHOWN; draw(); }),
+      showMore(rest.length),
       !all.length && hosts.some((h) => h.has) && el("p", "mem-none", {}, query || kind || only ? "No note matches." : "No notes yet. Agents keep them as they work; Remember on one of your messages keeps your own words."),
     ];
   }
@@ -169,18 +255,21 @@ export function mountMemory(o: ViewOptions): View {
   function left() {
     const now = memory.all().map((h) => h.id), gone = drawnHosts.filter((id) => !now.includes(id));
     if (gone.length) said = "";
-    for (const m of [drafts, tags]) for (const k of [...m.keys()]) if (gone.some((id) => k === id || k.startsWith(`${id}/`))) m.delete(k);
+    for (const m of [drafts, tags]) for (const k of [...m.keys()]) if (gone.some((id) => k === id || k === `new ${id}` || k.startsWith(`${id}/`))) m.delete(k);
+    if (edits === "new" && !fresh()) edits = "";
     drawnHosts = now;
   }
   const win = makeWindow({
     label: "Memory",
-    sig: () => { left(); return JSON.stringify([query, kind, only, old, opened, edits, log, said, more, freshOn, drafts.has("new"), drafts.get("new")?.kind, drafts.get("new")?.scope, drafts.get("new")?.replaces, [...busy], [...tags], Math.floor(Date.now() / 60_000),
-      memory.all().map((h) => [h.id, h.name, h.on, h.has, h.failed, h.log?.map((e) => [e.id, e.undone]), [...h.notes.values()].map((n) => `${n.id} ${n.version}`)])]); },
-    title: () => (log || edits === "new" ? [button("‹ All", "all", () => { log = false; edits = ""; said = ""; draw(); win.find("[data-key='find']")?.focus(); }, "win-back", { "aria-label": "All notes" }), el("span", "", {}, log ? "What changed" : "Remember")] : ["Memory"]),
+    sig: () => { left(); return JSON.stringify([query, kind, only, old, opened, edits, log, said, more, freshOn, [...drafts].map(([k, d]) => [k, d.kind, d.scope, d.replaces]), [...busy], [...tags], Math.floor(Date.now() / 60_000),
+      memory.all().map((h) => [h.id, h.name, h.on, h.has, h.failed, h.logFailed, h.log?.map((e) => [e.id, e.undone]), [...h.notes.values()].map((n) => `${n.id} ${n.version}`)])]); },
+    title: () => (log || edits === "new" ? [button("‹ All", "all", () => { log = false; edits = ""; said = ""; more = SHOWN; draw(); win.find("[data-key='find']")?.focus(); }, "win-back", { "aria-label": "All notes" }), el("span", "", {}, log ? "What changed" : "Remember")] : ["Memory"]),
     body, said: () => said,
     closed: () => { said = ""; },
   });
   const draw = win.draw;
+  /** What changed, asked of each computer once it's there (and once again after it was away). */
+  function readLogs() { for (const h of memory.all()) if (!h.on) logged.delete(h.id); else if (h.has && !logged.has(h.id)) { logged.add(h.id); void memory.log(h.id); } }
   return {
     open(w) {
       only = w?.host ?? ""; log = false; said = ""; query = kind = ""; old = false; more = SHOWN; edits = "";
@@ -189,7 +278,7 @@ export function mountMemory(o: ViewOptions): View {
       win.open();
       if (w?.fresh) win.find('[data-key="line new"]')?.focus();
     },
-    changed: draw,
-    gone() { drafts.clear(); tags.clear(); opened = query = said = ""; edits = ""; win.close(); },
+    changed() { if (log) readLogs(); draw(); },
+    gone() { drafts.clear(); tags.clear(); logged.clear(); opened = query = said = ""; edits = ""; win.close(); },
   };
 }

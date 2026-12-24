@@ -13,9 +13,12 @@
 .win .mem-more { padding: 0 0 10px 72px; }
 .win .mem-more p { margin: 2px 0 8px; }
 .win .mem-text { max-height: 40vh; overflow-y: auto; white-space: break-spaces; overflow-wrap: anywhere; padding: 8px 10px; background: var(--code); border-radius: 8px; margin: 2px 0 6px; }
-.win :is(.mem-text, .mem-t) mark { background: #fbe3a4; color: #5c3b00; border-radius: 3px; padding: 0 2px; font-weight: 600; font-size: 12px; }
+.win :is(.mem-text, .mem-t, .mem-facts, .mem-more p) mark { background: #fbe3a4; color: #5c3b00; border-radius: 3px; padding: 0 2px; font-weight: 600; font-size: 12px; }
 .win .mem-facts, .win .mem-none { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .win .mem-none { margin: 8px 0; }
+.win .mem-again { margin-left: 8px; }
+.win .mem-theirs { margin: -2px 0 10px; }
+.win .mem-theirs p { margin: 0; color: var(--muted); font-size: 13px; }
 .win .mem-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .win .mem-field { display: block; margin: 8px 0; }
 .win .mem-field > span { display: block; color: var(--muted); font-size: 13px; margin-bottom: 3px; }
