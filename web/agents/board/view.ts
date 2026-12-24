@@ -378,17 +378,24 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       main.replaceChildren(head, pane.posts);
     }
     const p = pane;
-    const r = await boards.call<{ thread: Head; posts: Post[]; more: boolean }>(host, "board.thread", { thread: id, max: 100 });
+    // (as many as are shown now, and what came since: one of theirs, or a rule, may have changed anywhere in them)
+    type Page = { thread: Head; posts: Post[]; more: boolean };
+    const r = await boards.call<Page>(host, "board.thread", { thread: id, max: Math.min(500, Math.max(100, p.all.length + 50)) });
     if (mine !== drawing || pane !== p) return;
+    while ("ok" in r && r.ok.more && r.ok.posts.length && p.all.length && r.ok.posts[0].n > p.all[0].n) {
+      const o1 = await boards.call<Page>(host, "board.thread", { thread: id, max: 500, before: r.ok.posts[0].id });
+      if (mine !== drawing || pane !== p) return;
+      // (no answer: those are left out, with the button that asks for them again)
+      if (!("ok" in o1) || !o1.ok.posts.length) break;
+      r.ok.posts.unshift(...o1.ok.posts); r.ok.more = o1.ok.more;
+    }
     if (!("ok" in r)) {
       if (!p.all.length) p.posts.replaceChildren(none(r.no), button("Try again", () => void drawThread(host, id), "btn"));
       else if (!fresh) o.toast(r.no, 4000);
       return;
     }
     const end = p.posts.scrollHeight - p.posts.scrollTop - p.posts.clientHeight < 60, first = !p.all.length;
-    // (what was read before them stays, as it was)
-    const from = r.ok.posts[0]?.n ?? 0, before = p.all.filter((x) => x.n < from), joined = before.length && r.ok.more;
-    p.all = [...(joined ? before : []), ...r.ok.posts]; if (!joined) p.more = r.ok.more;
+    p.all = r.ok.posts; p.more = r.ok.more;
     p.t = r.ok.thread;
     drawHead(p); drawPosts(p);
     if (!main.querySelector(".reply")) main.append(replyBox(p)); else if (fresh) void p.wake?.draw();
@@ -417,9 +424,11 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     const t = p.t!, out: HTMLElement[] = [], next = new Map<string, { key: string; el: HTMLElement }>(), at = document.activeElement as HTMLElement | null, card0 = at?.closest<HTMLElement>("[data-post]");
     if (p.more) out.push(button("Show earlier posts", async (b) => {
       b.disabled = true;
-      const r = await boards.call<{ posts: Post[]; more: boolean }>(p.host, "board.thread", { thread: p.id, max: 100, before: p.all[0].id });
+      const first = p.all[0].id, r = await boards.call<{ posts: Post[]; more: boolean }>(p.host, "board.thread", { thread: p.id, max: 100, before: first });
       if (pane !== p) return;
       if (!("ok" in r)) { b.disabled = false; o.toast(r.no, 4000); return; }
+      // (they were read again meanwhile, from further back)
+      if (p.all[0].id !== first) return;
       p.all = [...r.ok.posts, ...p.all]; p.more = r.ok.more;
       const h = p.posts.scrollHeight - p.posts.scrollTop; drawPosts(p); p.posts.scrollTop = p.posts.scrollHeight - h;
     }, "btn b-more"));
@@ -451,10 +460,11 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   /** Run a call from a card: its buttons wait, what went wrong is said in it, and the thread is read again. */
   async function act(p: Pane, card: HTMLElement, method: string, params: unknown, done?: (r: any) => string | void) {
     if (acting.has(card)) return false;
-    const bs = [...card.querySelectorAll("button")];
-    acting.add(card); for (const b of bs) b.disabled = true;
+    // (its boxes stay as they were sent: words typed while it's saved would go with the draft)
+    const bs = [...card.querySelectorAll<HTMLButtonElement | HTMLInputElement>("button, input")], ts = [...card.querySelectorAll("textarea")];
+    acting.add(card); for (const b of bs) b.disabled = true; for (const t of ts) t.readOnly = true;
     const r = await boards.call(p.host, method, params);
-    acting.delete(card); for (const b of bs) b.disabled = false;
+    acting.delete(card); for (const b of bs) b.disabled = false; for (const t of ts) t.readOnly = false;
     if (!("ok" in r)) { let s = card.querySelector<HTMLElement>(".say"); if (!s) card.append((s = el("p", "say", { role: "alert" }))); s.textContent = why(r); s.hidden = false; if (pane !== p) o.toast(why(r), 6000); else if (!r.unsure) { await drawThread(p.host, p.id, true); if (pane === p && !card.isConnected) o.toast(r.no, 6000); } return false; }
     const m = done?.(r.ok);
     if (m) o.toast(m, 5000);
@@ -472,7 +482,10 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     const kind = x.doubt ? "is this yours?" : x.ended ? (x.ended.how === "done" ? "ended: you marked the thread done" : `withdrawn ${when(x.ended.at)}`) : !x.holds ? "ended: its date has passed" : "instruction";
     const by = el("div", "by", {}, el("span", "", {}, el("b", "", {}, "You"), ` · ${kind} · ${forWhom(host, x.scope!, x.to).replace(/^for /, "")}${x.until && x.holds ? ` · until ${day(x.until)}` : ""}`), el("span", "grow"));
     if (x.holds) by.append(button("Withdraw", () => act(p, c, "board.withdraw", { post: x.id }, () => "Withdrawn. Agents that had it are told.")), button("Edit", () => edit(p, x, c)));
-    c.append(by, quote(x.text, "text"));
+    // (one to say yes or no to: its words as they are, whole, never as Markdown, which can leave some out)
+    const asks = !!x.doubt || (!!x.unpaired && !!x.holds), reads = x.reads ?? x.text;
+    c.append(by, asks ? el("div", "text words", {}, reads) : quote(x.text, "text"));
+    if (asks && reads !== x.text) c.append(el("p", "seen", {}, "Characters that don't show are written out here (such as <U+202E>), and long gaps are cut."));
     if (x.doubt) {
       // (the host can't vouch for it: the person says whose it is, one at a time, never all at once)
       c.append(el("p", "ask", {}, `${host} can't be sure you wrote this as it stands, so no agent follows it.${x.ended ? ` It's marked as ${x.ended.how === "done" ? "ended with its thread" : "withdrawn"} on ${day(x.ended.at)}.` : ""}`),
@@ -520,9 +533,10 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   function rule(p: Pane, x: Post): HTMLElement {
     const t = p.t!, host = nameHere(p), all = groupOf(t.scope) ? `every agent of group ${groupOf(t.scope)} on ${host}` : `every agent on ${host}`, d = x.decided, keeps = x.keeps ?? x.text, key = `${p.host}/${p.id}/${x.id}/own`;
     // (kept in other words: those are the rule, over what the agent suggested)
-    const words = d?.how === "kept" && d.holds && d.words && d.words !== keeps ? d.words : null;
+    //  (also once it's dropped, or its note archived: they are what keeping it again brings back)
+    const words = d?.words && d.words !== keeps && ((d.how === "kept" && d.holds) || (!!d.note && d.now === d.note)) ? d.words : null;
     const c = el("article", `rule${d ? " settled" : ""}`, { "data-post": x.id }, el("div", "by", {}, el("b", "", {}, words ? `Rule in your words, after one suggested by ${nameOf(x.by)}` : `Rule suggested by ${nameOf(x.by)}`), el("span", "", {}, !d ? "not in force" : d.how === "kept" && d.holds ? (d.noRoom ? "in force, but not given" : "in force") : "not in force"), time(x.at, when(x.at))), el("div", "text", {}, words ?? keeps));
-    const keep = (text?: string) => act(p, c, "board.decide", { post: x.id, keep: true, ...(text === undefined ? { seen: keeps } : { text }) }, (r) => (draft(key, ""), r.post?.decided?.noRoom ? "Kept, but there's no room left for it in what agents are given: they only find it by searching memory." : r.warn ? `Kept. ${r.warn}` : `Kept: ${all} is given it.`));
+    const keep = (text?: string) => act(p, c, "board.decide", { post: x.id, keep: true, ...(text === undefined ? { seen: words ?? keeps } : { text }) }, (r) => (draft(key, ""), r.post?.decided?.noRoom ? "Kept, but there's no room left for it in what agents are given: they only find it by searching memory." : r.warn ? `Kept. ${r.warn}` : `Kept: ${all} is given it.`));
     const drop = () => act(p, c, "board.decide", { post: x.id, keep: false }, () => (d?.how === "kept" ? "Dropped: agents no longer follow it." : "Dropped."));
     const acts = (...bs: (HTMLElement | string)[]) => el("div", "acts", {}, ...bs);
     function own(focus = true) {

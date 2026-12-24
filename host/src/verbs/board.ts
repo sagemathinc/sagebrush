@@ -26,6 +26,8 @@
 //   board.done {thread, done}             -> {thread}   (done: its instructions end; false: open again, without them)
 // seen: the text the person read when they said yes to it: refused if it reads differently now.
 // A post of the person's: {id, n, at, by: {person: true}, text, to, until?, version, holds, device, unpaired?, ended?, doubt?}, and
+// one in doubt, or by a device no longer paired, has reads too: its text whole with what doesn't show written out, which is what
+// the page shows, as plain text, over the button that keeps it;
 // in board.thread, one that holds: seen: {n, of} (of the agents it's for, how many were given it as it is now).
 // A proposal: {id, n, at, by, kind, text, keeps, long?, decided?}. keeps: the exact text that keeping it keeps, which is what
 // the page shows over the button, whole; long: only the person's own, shorter words can be kept. decided: {how, at, device,
@@ -36,7 +38,7 @@
 // Notification to every paired client: board.changed {thread} (a thread's id).
 import { ERR } from "../protocol.ts";
 import type { Device, PersonPost } from "../board/person.ts";
-import { FROM, KEEP_MAX, keepable, keptNote, wordsOf } from "../board/kept.ts";
+import { FROM, KEEP_MAX, keepable, keptNote } from "../board/kept.ts";
 import type { Memory } from "../memory/store.ts";
 import { type Board, isPerson, line, nameOf, type Post, type State, type Thread, THREAD_RE, SCOPE_RE } from "../board/store.ts";
 import { type CallContext, CLIENT_KINDS, obj, str, VerbError, type VerbTable } from "../verbs.ts";
@@ -92,9 +94,9 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
     for (const chat of w.reach(x).wakes) { if (gave.has(chat)) { n.had++; continue; } const r = w.wake(chat, `[the message board] The person posted ${x.id} in thread ${x.thread} and asks you to act on it now. It comes with this message, unless you were given it before or it no longer holds: then there's nothing more to do for it.`, wakeKey(x, chat)); if (r) n[r === "had" ? "had" : "wakes"]++; }
     return n;
   }
-  const mine = (x: PersonPost) => ({ id: x.id, thread: x.thread, title: x.title, scope: x.scope, n: x.n, at: x.at, by: { person: true }, text: x.text, to: x.to, version: x.version, device: x.device, holds: board.person!.holds(x), ...(x.until !== undefined ? { until: x.until } : {}), ...(x.changed ? { changed: x.changed } : {}), ...(x.ended ? { ended: x.ended } : {}), ...(x.doubt ? { doubt: true } : {}), ...(paired(x.changed?.device ?? x.device) ? {} : { unpaired: true }) });
+  const mine = (x: PersonPost) => ({ id: x.id, ...(x.doubt || !paired(x.changed?.device ?? x.device) ? { reads: keepable(x.text) } : {}), thread: x.thread, title: x.title, scope: x.scope, n: x.n, at: x.at, by: { person: true }, text: x.text, to: x.to, version: x.version, device: x.device, holds: board.person!.holds(x), ...(x.until !== undefined ? { until: x.until } : {}), ...(x.changed ? { changed: x.changed } : {}), ...(x.ended ? { ended: x.ended } : {}), ...(x.doubt ? { doubt: true } : {}), ...(paired(x.changed?.device ?? x.device) ? {} : { unpaired: true }) });
   /** A proposal: with the text that would be kept, or with what its note in memory is now. */
-  const offered = (p: Post) => { const keeps = keepable(p.text), k = p.decided && keptNote(w.memory, p); return { ...p, keeps, ...(keeps.length > KEEP_MAX ? { long: true } : {}), ...(p.decided ? { decided: { ...p.decided, holds: !!k?.holds, ...(k?.holds && !w.memory.given(k.now) ? { noRoom: true } : {}), ...(k ? { now: k.now.id, words: wordsOf(k.now) } : {}) } } : {}) }; };
+  const offered = (p: Post) => { const keeps = keepable(p.text), k = p.decided && keptNote(w.memory, p); return { ...p, keeps, ...(keeps.length > KEEP_MAX ? { long: true } : {}), ...(p.decided ? { decided: { ...p.decided, holds: !!k?.holds, ...(k?.holds && !w.memory.given(k.now) ? { noRoom: true } : {}), ...(k ? { now: k.now.id, words: k.words } : {}) } } : {}) }; };
   const shown = (th: Thread, p: Post) => { if (p.kind === "proposal") return offered(p); if (!isPerson(p.by)) return p; const x = board.theirs(th, p); return x ? mine(x) : { ...p, doubt: true, holds: false }; };
   /** of the conversations one of the person's posts is for, how many were given it, as it is now */
   const seenBy = (id: string) => { const x = board.person!.get(id)!, gave = new Set(board.gaveTo(x)), of = w.reach(x).agents; return { n: of.filter((c) => gave.has(c)).length, of: of.length }; };
@@ -207,8 +209,10 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
     params: (raw) => { const o = only(raw, ["post", "keep", "text", "seen"]); if (typeof o.keep !== "boolean") refused("keep: true or false"); if (!o.keep && o.text !== undefined) refused("text goes with keep: true"); return { post: postId(o), keep: o.keep as boolean, text: o.text === undefined ? undefined : str(o, "text", { max: 100_000 }), seen: seen(o) }; },
     handler: (p, ctx) => {
       const by = deviceOf(ctx), { thread, post } = taken(board.proposal(p.post)), was = post.decided;
-      if (p.keep) same(p.seen, keepable(post.text));
       let k = keptNote(w.memory, post), note = k?.note;
+      // (kept before: what it was kept as comes back, so that is what they must have read. A note made just before a stop,
+      //  its thread not yet saying so, is in force already: this only writes that down)
+      if (p.keep) same(p.seen, note && (was || note.archived) ? k!.words : keepable(post.text));
       if (!p.keep) {
         // (one the person replaced with a newer one since: those are their own words, never archived by this, only named)
         if (note && !k!.replaced && !note.archived) note = taken(w.memory.change(note.id, { archived: true }, { by: "person" })).note;
@@ -224,7 +228,7 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
         if (!text) refused("a decision needs a text");
         if (p.text === undefined && text.length > KEEP_MAX) refused(`it has ${text.length.toLocaleString("en-US")} characters, and your decisions share the room there is in what every agent is given: keep it in your own words, in at most some ${KEEP_MAX.toLocaleString("en-US")}`);
         // (its line is the first words; all of it, and where it's from, are the note's text)
-        const first = [...line(text)], made = w.memory.write({ kind: "decision", scope: thread.scope, description: first.length > 200 ? `${first.slice(0, 199).join("")}…` : first.join(""), body: `${first.length > 200 || text.includes("\n") ? `${text}\n\n` : ""}${FROM(post.id)} thread ${thread.id}, proposed by ${nameOf(post.by)}.)` }, { by: "person" });
+        const first = [...line(text)], made = w.memory.write({ kind: "decision", scope: thread.scope, description: first.length > 200 ? `${first.slice(0, 199).join("")}…` : first.join(""), body: `${first.length > 200 || first.join("") !== text ? `${text}\n\n` : ""}${FROM(post.id)} thread ${thread.id}, proposed by ${nameOf(post.by)}.)` }, { by: "person" });
         if (!made.ok) {
           // (a note with the same first words: whose it is decides what the person can do about it)
           const id = /^that's already kept as ([^\s;]+);/.exec(made.why)?.[1], n = id === undefined ? undefined : w.memory.get(id);

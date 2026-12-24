@@ -29,7 +29,7 @@ export const FROM = (post: string) => `(Kept from the message board: post ${post
 const theirs = (n: Note | undefined): n is Note => !!n && !n.untrusted && n.author.by === "person" && n.provenance === "confirmed";
 /** What a proposal was kept as. now: the note that has the person's word on it today (the same, or the one that replaced
  *  it); holds: whether agents are given that one; replaced: whether it's another than the one kept here. */
-export type KeptNote = { note: Note; now: Note; replaced: boolean; holds: boolean };
+export type KeptNote = { note: Note; now: Note; replaced: boolean; holds: boolean; /** what that one says, hidden characters written out */ words: string; /** other words than the proposal's */ other: boolean };
 export function keptNote(memory: Pick<Memory, "all" | "get">, post: Post): KeptNote | undefined {
   // (by the id in the thread, which is under its MAC; else by the note's last line, which is the host's, never by a
   //  proposal's own words above it. Only ever the person's own, confirmed: never one an agent wrote that says so)
@@ -42,7 +42,8 @@ export function keptNote(memory: Pick<Memory, "all" | "get">, post: Post): KeptN
     if (!next || been.has(next.id)) { lost = true; break; }
     now = next;
   }
-  return { note, now, replaced: now !== note, holds: !lost && !now.archived && !now.untrusted && (now.provenance === "confirmed" || !!now.pinned) };
+  const words = keepable(wordsOf(now));
+  return { note, now, words, other: words !== keepable(post.text), replaced: now !== note, holds: !lost && !now.archived && !now.untrusted && (now.provenance === "confirmed" || !!now.pinned) };
 }
 /** What a decision says: its text, or its one line where it has no other, without the line that says where it's from. */
 export const wordsOf = (n: Note) => n.body.replace(/(^|\n)\(Kept from the message board: post [^\n]*\)$/, "").trim() || n.description;

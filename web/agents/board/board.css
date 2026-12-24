@@ -64,6 +64,8 @@ body.side-hidden #board-page .toggle { display: inline-grid; }
 #board-page .posts > * { flex: none; }
 #board-page .instr { background: var(--mine); border: 1px solid var(--mine-line); border-left: 4px solid var(--accent2); border-radius: 4px 12px 12px 4px; padding: 10px 14px 11px; }
 #board-page .instr.over { background: none; border-color: var(--line); border-left-color: #c9c5b8; }
+/* (words to say yes or no to: their own lines and blanks) */
+#board-page .instr .words { white-space: pre-wrap; }
 #board-page .instr.over .text { color: var(--muted); }
 #board-page .instr.doubt { background: #fdf6e6; border-color: #e5b567; }
 #board-page .instr .by { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: #3b583a; margin-bottom: 6px; }

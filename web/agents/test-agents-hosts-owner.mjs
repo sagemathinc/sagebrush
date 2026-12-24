@@ -197,6 +197,27 @@ try {
     answer();
     await go();
     ok(await seen(P, `(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "").includes("words for the lab box\\\\n\\\\nseen from elsewhere") && !localStorage.getItem("sb-host-early-v1")`), "the page opened at another chat: that chat's draft has them", (await left()).drafts);
+    // (two tabs, both without an answer: one gets its own, while the other's words are still being written)
+    await seed();
+    const a1 = hold();
+    await typed("unfinis", async (T) => {
+      const wait1 = held, a2 = hold();
+      await typed("whole", async (U) => {
+        held = null; a2();
+        ok(await seen(U, `/words for the lab box\\s+whole/.test(document.querySelector("#editor").innerText)`), "two tabs without an answer: the one that gets it has its words after the draft", await box(U));
+        await new Promise((r) => setTimeout(r, 500));
+        const k = JSON.parse((await early()) || "[]");
+        ok(!(await left()).drafts.includes("unfinis") && k.length === 1 && k[0].text === "unfinis", "…and leaves the other's, still being written, to that one", { k, drafts: (await left()).drafts });
+      });
+      await T.send("Input.insertText", { text: "hed no more" }); await new Promise((r) => setTimeout(r, 300));
+      a1(); await wait1;
+      ok(await seen(T, `document.querySelector("#editor").innerText.replace(/\\s*\\n\\s*/g, "|").trim() === "words for the lab box|whole|unfinished no more"`) && (await early()) === "", "…which then has both, each once", { box: await box(T), early: await early() });
+    });
+    // (an account that never comes back)
+    const old = (at) => P.ev(`(localStorage.setItem("sb-host-early-v1", JSON.stringify([{ chat: ${JSON.stringify(CHAT)}, page: "gone", of: "acct-9", at: Date.now() - ${at} * 86400000, text: "long ago" }])), true)`);
+    await old(29); await go(); const young = await early();
+    await old(31); await go();
+    ok(young.includes("long ago") && (await early()) === "", "another account's words go from the storage after 30 days, when a page opens", [young, await early()]);
   }
   {
     who = "acct-1"; held = null;
@@ -215,6 +236,10 @@ try {
     await new Promise((r) => setTimeout(r, 500));
     const k = JSON.parse((await early()) || "[]");
     ok(!HERS.test(await words()) && k.length === 1 && k[0].of === "acct-1" && k[0].text === "the vault on the right", "…nor after a reload; it stays kept for the first one", k);
+    // (typed by whoever is there when the answer comes, which is another account's: kept for nobody)
+    await seed();
+    { const a3 = hold(); await typed("the attic", async (T) => { a3(); await seen(T, `!document.body.classList.contains("host-opening")`); await new Promise((r) => setTimeout(r, 700)); }); }
+    ok(!(await early()).includes("attic") && (await early()).includes("vault") && !(await left()).drafts.includes("attic") && !/attic/.test(await words()), "typed in a page that's open when another account's answer comes: kept for neither", { early: await early(), drafts: (await left()).drafts });
     // (the same host paired by the other account too, the same chat opened: theirs, without the first one's words)
     await seed();
     await P.ev(`(localStorage.setItem("sb-hosts-owner", "acct-2"), true)`);

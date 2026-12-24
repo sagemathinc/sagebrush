@@ -16,6 +16,8 @@ export type Post = {
   /** a proposal: the exact text that would be kept, and what the person made of it */
   keeps?: string; long?: boolean; decided?: { how: "kept" | "dropped"; at: number; note?: string; holds: boolean; noRoom?: boolean; now?: string; words?: string };
   /** the person's */
+  /** one to say yes or no to: its text with what doesn't show written out */
+  reads?: string;
   thread?: string; title?: string; scope?: string; to?: string[]; until?: number; version?: number; holds?: boolean; unpaired?: boolean; doubt?: boolean; changed?: { at: number }; ended?: { at: number; how: "withdrawn" | "done" }; seen?: { n: number; of: number };
 };
 export const isPerson = (w: Who): w is { person: true } => "person" in w;

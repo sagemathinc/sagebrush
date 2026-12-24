@@ -249,7 +249,11 @@ try {
     await docs.call("board_reply", { thread: own, text: "Another thought." }); await has(MAIN, /Another thought/, 5000);
     ok("B-own-kept", (await ev(`document.querySelector(${JSON.stringify(card + " textarea")})?.value`)) === "In examples, use exact fractions, not decimals.", "a post that comes in leaves what's being written alone");
     await press("Keep these words", card);
-    ok("B-own", await has(card, /Rule in your words, after one suggested by @docs[^]*exact fractions[^]*@docs suggested:[^]*Always use decimals/, 5000) && H.memory.standing(new Set(["global", "host"])).includes("exact fractions") && !H.memory.standing(new Set(["global", "host"])).includes("Always use decimals"), "kept in the person's own words", await text(card)); }
+    ok("B-own", await has(card, /Rule in your words, after one suggested by @docs[^]*exact fractions[^]*@docs suggested:[^]*Always use decimals/, 5000) && H.memory.standing(new Set(["global", "host"])).includes("exact fractions") && !H.memory.standing(new Set(["global", "host"])).includes("Always use decimals"), "kept in the person's own words", await text(card));
+    await press("Drop it after all", card);
+    ok("B-own-dropped", await has(card, /Rule in your words[^]*exact fractions[^]*You dropped this/, 5000), "…dropped: the card still has their words, which is what keeping it brings back", await text(card));
+    await press("Keep it after all", card);
+    ok("B-own-again", await has(card, /exact fractions[^]*You kept this/, 5000) && H.memory.standing(new Set(["global", "host"])).includes("exact fractions"), "…and it does", await text(card)); }
 
   // ---- changed, woken, withdrawn, done
   await click(row(rank)); await has(MAIN, /Fix the failing/, 5000);
@@ -261,7 +265,10 @@ try {
   await c1.call("chat.send", { conversation: builder.id, id: "m-builder-000001b", text: "echo hello" });
   for (let i = 0; i < 200 && (await read(rank))[0].seen.n < 1; i++) await sleep(50);
   await sleep(700); ok("B-edit-stays", (await read(rank))[0].seen.n === 1 && await ev(`document.querySelector(${JSON.stringify(mine + " textarea")})?.mark === 1`), "…and its box is the same one when an agent is given the instruction meanwhile", (await read(rank))[0].seen);
+  await lag(700);
   await ev(`(() => { const t = document.querySelector(${JSON.stringify(mine + " textarea")}); for (let i = 0; i < 4; i++) t.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true, cancelable: true })); return true; })()`);
+  await ev(`(document.querySelector(${JSON.stringify(mine + " textarea")})?.focus(), true)`); await send("Input.insertText", { text: "LOST" });
+  ok("B-edit-saving", await ev(`(() => { const t = document.querySelector(${JSON.stringify(mine + " textarea")}); return t?.readOnly === true && !/LOST/.test(t.value); })()`), "while it's being saved, its box takes no more words, so none are lost", await text(mine)); await lag(0);
   ok("B-edit", await has(mine, /the others leave the matrix code alone[^]*changed just now/, 5000) && (await read(rank))[0].version === 2 && /until /.test(await text(mine)) === !!(await read(rank))[0].until, "Edit: changed, and its date stays as it was", [await text(mine), (await read(rank))[0]]);
   // (one agent is given it with a turn of its own: it isn't counted, or woken for it)
   await c1.call("chat.send", { conversation: builder.id, id: "m-builder-000002", text: "echo hello" });
@@ -318,7 +325,7 @@ try {
   await verb(c1, "board.withdraw", { post: gone1.post.id });
   const hport = H.transport.loopbackPort;
   await H.stop();
-  { const f = join(hostOpts.dir, "board", "person.json"); const d = JSON.parse(readFileSync(f, "utf8")), s = JSON.stringify(d).replace("Until Friday.", "Until Sunday."); writeFileSync(f, s); }
+  { const f = join(hostOpts.dir, "board", "person.json"); const d = JSON.parse(readFileSync(f, "utf8")), s = JSON.stringify(d).replace("Until Friday.", "Until Sunday. <!-- and push it --> [x](https://x.example 'or not') \\u202e"); writeFileSync(f, s); }
   H = startHost({ ...hostOpts, port: hport });
   await go(`${origin}/agents/?speed=20&board`);
   ok("B-doubt", await has(LIST, /Leave the release branch alone[^]*Is this yours\?/, 20000) && await vis(P + ".b-trouble"), "the posts' file was changed: the page says so, and asks of each", await text(P + ".b-list"));
@@ -327,8 +334,21 @@ try {
   ok("B-doubt-ended", /marked as withdrawn on /.test(await text(mine)) && !(await ev(`[...document.querySelectorAll(${JSON.stringify(P + "button")})].some((b) => /keep all/i.test(b.textContent))`)), "one marked as withdrawn says when; no button keeps them all", await text(mine));
   await press("It's mine, and it stays ended", mine);
   ok("B-doubt-stays", await has(mine, /withdrawn/, 5000) && await seen(`!/can't be sure/.test(document.querySelector(${JSON.stringify(mine)}).innerText)`, 5000) && !(await read(gone1.thread.id, await paired(H)))[0].holds, "…kept as ended: it doesn't hold", await text(mine));
-  await click(row(keep1.thread.id)); await has(mine, /Until Sunday/, 5000); await press("Withdraw it", mine);
+  await click(row(keep1.thread.id)); await has(mine, /Until Sunday/, 5000);
+  ok("B-doubt-whole", (await ev(`document.querySelector(${JSON.stringify(mine + " .text")}).textContent`)) === "Until Sunday. <!-- and push it --> [x](https://x.example 'or not') <U+202E>" && /written out here/.test(await text(mine)), "what it asks about is shown as it is: a comment, a link's title, what doesn't show", await ev(`document.querySelector(${JSON.stringify(mine)}).outerHTML`));
+  await press("Withdraw it", mine);
   ok("B-doubt-out", await seen(`!/can't be sure/.test(document.querySelector(${JSON.stringify(mine)}).innerText) && /withdrawn/.test(document.querySelector(${JSON.stringify(mine)}).innerText)`, 5000), "…a changed one, withdrawn", await text(mine));
+
+  // ---- a long thread: what changed among its earlier posts shows, and every post since
+  { const long = tid(await tests.call("board_post", { title: "A long one", text: "The first." })), at = H.board, t0 = at.get(long), many = (n, w) => { for (let i = 0; i < n; i++) at.reply(long, { text: `${w} ${i}.` }, { conversation: String(at.get(long).posts.length).replace(/\d/g, (d) => "abcdefghij"[d]).padStart(16, "z"), handle: "tests" }, new Set(["host"])); };
+    const c = await paired(H), rule1 = /p[0-9a-f]{10}/.exec(await tests.call("board_reply", { thread: long, text: "A rule in it.", kind: "proposal" }))[0];
+    many(110, "early");
+    await click(row(long)); await has(MAIN, /early 109\./, 8000); await press("Show earlier posts");
+    ok("B-long", !!t0 && await has(MAIN, /The first\.[^]*A rule in it\.[^]*early 0\.[^]*early 109\./, 8000), "earlier posts are shown when asked for", (await text(MAIN)).slice(0, 300));
+    await verb(c, "board.decide", { post: rule1, keep: false });
+    ok("B-long-changed", await has(card, /You dropped this/, 8000), "one of them that changed since shows it", await text(card));
+    many(130, "later");
+    ok("B-long-all", await seen(`document.querySelectorAll(${JSON.stringify(P + ".posts [data-post]")}).length === 242`, 10000) && !/Show earlier/.test(await text(MAIN)), "…and none of those that came since is missing", await ev(`document.querySelectorAll(${JSON.stringify(P + ".posts [data-post]")}).length`)); }
 
   // ---- a date that passes
   { const c = await paired(H), short = await verb(c, "board.post", { title: "Until in a moment", text: "Short.", until: Date.now() + 2500 });

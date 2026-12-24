@@ -102,7 +102,7 @@ export type BoardOptions = {
   /** the person's posts */
   person?: Person;
   /** what a kept proposal's note is now (board/kept.ts) */
-  kept?: (p: Post) => { now: { id: string }; replaced: boolean; holds: boolean } | undefined;
+  kept?: (p: Post) => { now: { id: string }; replaced: boolean; holds: boolean; /** in the person's own words, not the proposal's */ other: boolean } | undefined;
   /** whether a handle is an agent's that a post in this scope reaches */
   reaches?: (handle: string, scope: string) => boolean;
   /** the host's own secrets: a post carrying one is refused */
@@ -145,6 +145,8 @@ export function openBoard(o: BoardOptions) {
   const toldMac = () => createHmac("sha256", Buffer.from(o.macKey)).update(JSON.stringify(["board told, v1", Object.keys(told).sort().map((c) => [c, told[c].n, told[c].as ?? null, Object.keys(told[c].p).sort().map((id) => [id, told[c].p[id]])])])).digest("hex");
   try {
     toldLost = !existsSync(toldPath);
+    // (a board where the person has posted nothing yet: nobody was told of anything, so nothing is lost)
+    if (toldLost && !o.person?.all().length && !o.person?.trouble()) { writeState(toldPath, TOLD_STATE, { told, mac: toldMac() }); toldLost = false; }
     const f = readState(toldPath, TOLD_STATE);
     told = f.told;
     if (!toldLost && !same(toldMac(), f.mac)) throw new Error(`${toldPath} was changed outside this host`);
@@ -183,7 +185,8 @@ export function openBoard(o: BoardOptions) {
   const claimOf = (t: Thread): (Claim & { until: number }) | undefined => {
     if (!t.claim || t.done) return undefined;
     let last = t.claim.at;
-    for (const p of t.posts) if (convOf(p.by) === t.claim.by.conversation && p.at > last) last = p.at;
+    // (a post renews one that still held; none brings back one that had lapsed)
+    for (const p of t.posts) if (convOf(p.by) === t.claim.by.conversation && p.at > last && p.at < last + CLAIM_MS) last = p.at;
     return last + CLAIM_MS > now() ? { ...t.claim, until: last + CLAIM_MS } : undefined;
   };
   const stateOf = (t: Thread): State => (t.done ? "done" : claimOf(t) ? "claimed" : t.updated + QUIET_DAYS * 86_400_000 <= now() ? "quiet" : "open");
@@ -222,7 +225,7 @@ export function openBoard(o: BoardOptions) {
   const make = (who: Author, kind: PostKind, text: string): Post => ({ id: newId("p"), n: seq + 1, at: now(), by: { conversation: who.conversation, ...(who.handle ? { handle: who.handle } : {}) }, kind, text });
   const recent = (at: number) => { const d = now() - at; return d >= 0 && d < DEDUPE_MS; };
   /** The same words again from the same conversation within seconds: a retried call, not a second post. */
-  const again = (t: Thread, who: Author, text: string) => t.posts.find((p) => convOf(p.by) === who.conversation && p.text === text && recent(p.at));
+  const again = (t: Thread, who: Author, text: string, kind: PostKind) => t.posts.find((p) => convOf(p.by) === who.conversation && p.text === text && p.kind === kind && recent(p.at));
 
   const full = `the board holds its ${THREADS_MAX.toLocaleString("en-US")} threads: reply in one there is`;
   /** Room for one more thread: when there's none, the one that has been done or quiet longest is put in the board's old
@@ -244,7 +247,7 @@ export function openBoard(o: BoardOptions) {
     if (typeof scope !== "string" || !SCOPE_RE.test(scope)) return no("scope is host (every agent on this computer), or group:<tag>");
     if (!scopes.has(scope)) return no(`you aren't in ${scope} (the person gives a conversation its tags)`);
     const title = typeof input.title === "string" ? line(input.title) : input.title;
-    const before = typeof title === "string" ? [...threads.values()].find((t) => t.title === title && t.scope === scope && t.posts[0].text === input.text && again(t, who, t.posts[0].text)) : undefined;
+    const before = typeof title === "string" ? [...threads.values()].find((t) => t.title === title && t.scope === scope && t.posts[0].text === input.text && t.posts[0].kind === kind && again(t, who, t.posts[0].text, kind)) : undefined;
     if (before) return { ok: true, thread: before, like: [] };
     const why = refusal(who, input.text, input.title);
     if (why) return no(why);
@@ -269,10 +272,11 @@ export function openBoard(o: BoardOptions) {
     if (!t) return noThread(id);
     if (!kind) return no(`kind is one of ${POST_KINDS.join(", ")}`);
     if (t.untrusted) return no(changed);
-    const before = typeof input.text === "string" ? again(t, who, input.text) : undefined;
+    const before = typeof input.text === "string" ? again(t, who, input.text, kind) : undefined;
     if (before) return { ok: true, thread: t, post: before };
     const why = refusal(who, input.text);
     if (why) return no(why);
+    // (its result, board_done's, still goes in a full one)
     if (t.posts.length >= POSTS_MAX) return no(`that thread has its ${POSTS_MAX} posts: start a new one that sums it up`);
     const p = make(who, kind, input.text as string), next = { ...t, updated: p.at, posts: [...t.posts, p] };
     save(next);
@@ -368,7 +372,7 @@ export function openBoard(o: BoardOptions) {
     const k = o.kept?.(p);
     if (p.decided.how === "dropped") return `a proposal the person dropped: don't follow it${k?.holds ? `, though what their memory note ${k.now.id} says holds` : ""}`;
     if (!k?.holds) return "a proposal the person kept, but it's no longer in force: don't follow it";
-    return k.replaced ? `a proposal the person kept and has replaced since: their decision is memory note ${k.now.id}, not this` : `a proposal the person kept: it's their decision now, as memory note ${k.now.id} has it`;
+    return k.replaced ? `a proposal the person kept and has replaced since: their decision is memory note ${k.now.id}, not this` : k.other ? `a proposal the person kept in other words: their decision is what memory note ${k.now.id} says, not this text` : `a proposal the person kept: it's their decision now, as memory note ${k.now.id} has it`;
   }
   /** A thread for an agent: its first post, then the latest that fit (or, with `before`, those before that post). */
   function render(t: Thread, before?: string, reader?: Reader): R<{ text: string }> {
@@ -408,8 +412,10 @@ export function openBoard(o: BoardOptions) {
     for (const id of Object.keys(had)) {
       const x = o.person?.get(id);
       if (x && o.person!.holds(x) && isFor(x, r)) continue;
+      // (its words only to one that was given them, or that it's for)
+      const knew = had[id] > 0 || (!!x && isFor(x, r));
       delete had[id];
-      over.push(`- ${id}${x ? ` ${words1(x.text, 80)}: ${x.ended?.how === "done" ? "the person marked its thread done" : x.ended ? "the person withdrew it" : x.doubt ? "this host can't vouch for it now" : isFor(x, r) ? "its date has passed" : "it's no longer for you"}` : ""}`);
+      over.push(`- ${id}${x ? `${knew ? ` ${words1(x.text, 80)}` : ""}: ${x.ended?.how === "done" ? "the person marked its thread done" : x.ended ? "the person withdrew it" : x.doubt ? "this host can't vouch for it now" : isFor(x, r) ? "its date has passed" : "it's no longer for you"}` : ""}`);
     }
     const due = all.filter((x) => o.person!.holds(x) && isFor(x, r) && had[x.id] !== x.version).sort((a, b) => a.at - b.at);
     const mark = `m${randomBytes(6).toString("hex")}`, mine = marks.get(chat) ?? new Map<string, string>();
