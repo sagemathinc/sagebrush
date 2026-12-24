@@ -686,6 +686,11 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
     x3.state.unsure = true;
     await x3.d.sweep();
     ok(saved(B.local).length === 3, "a tab that can't tell what it may still restore: a grant's updates that an earlier version saved here stay");
+    B.local.set("ws:news:" + "f".repeat(32), "{}");
+    B.grants.set("over", { grant: { id: "f".repeat(32), expires: Date.now() - 1000 } });
+    await x3.d.sweep();
+    ok(!B.local.has("ws:news:" + "f".repeat(32)) && saved(B.local).length === 3, "...but not those of a remembered grant past its own end");
+    B.grants.delete("over");
     x3.state.unsure = false;
     await x3.d.sweep();
     ok(B.local.has("ws:news:" + G2) && saved(T1.session).join() === p1.grant.id, "a new tab: both other tabs' updates kept");

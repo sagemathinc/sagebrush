@@ -67,15 +67,25 @@ export function openFilesOf(t: Thread): Artifact[] {
  *  still waiting in the queue (neither was sent), nor anything from before the last "Context cleared" line. */
 export function lastExchanges(t: Thread, n: number): string {
   // (a turn goes with the message it says it answers, one queued behind others too; one that says none, with the last. In
-  //  the order they were answered: a message sent before one that waited is answered before it)
+  //  the order they were answered: a message sent before one that waited is answered before it.
+  //  A message may stand below its first turn here, stopped before others ran and tried again after them (sinceClear))
   type Ex = { said: string[]; order: number };
-  const ex: Ex[] = [], of = new Map<string, Ex>();
+  const es = sinceClear(t.entries), ex: Ex[] = [], of = new Map<string, Ex>();
+  const said = new Map(es.flatMap((e) => (e.kind === "user" && e.mode !== "note" && e.mode !== "queued" && e.text.trim() ? [[messageKey(e.id), e as UserEntry & { from?: { handle: string } }] as const] : [])));
+  const begin = (k: string, order: number): Ex | undefined => {
+    const e = said.get(k);
+    if (!e || of.has(k)) return of.get(k);
+    const x: Ex = { said: [`**${e.from ? `@${e.from.handle}` : "Person"}:** ${e.text}`], order };
+    ex.push(x);
+    of.set(k, x);
+    return x;
+  };
   let i = 0;
-  for (const e of sinceClear(t.entries)) {
+  for (const e of es) {
     i++;
-    if (e.kind === "user") { const from = (e as UserEntry & { from?: { handle: string } }).from; if (e.mode !== "note" && e.mode !== "queued" && e.text.trim()) { const x: Ex = { said: [`**${from ? `@${from.handle}` : "Person"}:** ${e.text}`], order: i }; ex.push(x); of.set(messageKey(e.id), x); } continue; }
-    const text = (e as Turn).parts.filter((p): p is Extract<typeof p, { kind: "message" }> => p.kind === "message").map((p) => p.text).join("\n\n").trim();
-    if (text) { const x = of.get(messageKey((e as Turn).answers ?? "")) ?? ex.at(-1) ?? (ex[0] = { said: [], order: i }); x.said.push(`**Agent:** ${text}`); x.order = i; }
+    if (e.kind === "user") { begin(messageKey(e.id), i); continue; }
+    const text = e.parts.filter((p): p is Extract<typeof p, { kind: "message" }> => p.kind === "message").map((p) => p.text).join("\n\n").trim();
+    if (text) { const x = begin(messageKey(e.answers ?? ""), i) ?? ex.at(-1) ?? (ex[0] = { said: [], order: i }); x.said.push(`**Agent:** ${text}`); x.order = i; }
   }
   ex.sort((a, b) => a.order - b.order);
   const s = ex.slice(-Math.max(1, n)).map((x) => x.said.join("\n\n")).join("\n\n");
