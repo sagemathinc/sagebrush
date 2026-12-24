@@ -3,7 +3,9 @@
 // has no accounts. The control itself is the notebook page's and the board's (web/workspace/account.ts), in its side
 // panel form (`side`, the prototype's): its menu opens upward.
 import { mountAccount } from "../../workspace/account";
+import { typedDrafts } from "./drafts";
 import { setAccount } from "./my-files";
+import { typedAnswers } from "./questions";
 
 let mounted = false, signedInName: string | null = null;
 /** The account in the sidebar's foot (#acctslot), once. */
@@ -16,7 +18,7 @@ export function mountSideAccount(beforeNavigate: () => Promise<boolean>) {
   //  My files starts once it can, with what was made here meanwhile)
   let wait = RETRY_MS;
   const read = () => {
-    const m = mountAccount(slot, { side: true, beforeNavigate });
+    const m = mountAccount(slot, { side: true, beforeNavigate, typed: () => ({ drafts: typedDrafts(), answers: typedAnswers() }) });
     void m.ready.then((a) => {
       signedInName = a.state === "in" ? a.name : null;
       if (a.state === "in" && a.id) setAccount(a.id);

@@ -227,6 +227,12 @@ export function putDraft(id: string, text: string, now = false) {
 }
 /** What's typed in a chat and not sent: in the box, if it's the one shown there, else its draft. */
 export const unsentIn = (id: string): string => (draftOf === id ? editor.value : waits(id) ? early : draftsPending.get(id) ?? readDrafts()[id] ?? "");
+/** The drafts as they are in this page, where one may be ahead of the record: with another tab's words, if it has any there. */
+export function typedDrafts(): Record<string, string> {
+  const d = readDrafts(), out: Record<string, string> = {};
+  for (const [id, t] of draftsPending) { const theirs = d[id] ?? ""; out[id] = theirs.trim() && theirs !== had.get(id) && !t.startsWith(theirs) ? below(theirs, [t]) : t; }
+  return out;
+}
 /** Another text there, kept at once. */
 export function setUnsent(id: string, text: string) { if (draftOf === id && editor.value !== text) editor.value = text; putDraft(id, text, true); }
 /** The chat shown's draft in the composer, when another chat's was there. */

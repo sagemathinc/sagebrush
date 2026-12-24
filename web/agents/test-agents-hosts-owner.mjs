@@ -282,6 +282,34 @@ try {
     await go(`&chat=${CHAT}`);
     ok(await seen(P, `/words for the lab box\\s+the vault on the right/.test(document.querySelector("#editor").innerText)`) && (await early()) === "", "…who gets it back", await box(P));
   }
+  // (Sign out, with words typed there a moment ago: asked first, the open page's own words counted; Cancel leaves the chat
+  //  as it is)
+  {
+    who = "acct-1"; held = null;
+    await seed();
+    await go(`&chat=${CHAT}`);
+    await seen(P, `/words for the lab box/.test(document.querySelector("#editor").innerText) && !!document.querySelector("#acctslot .sbacct-btn")`);
+    const ASK = `document.querySelector("#acctslot dialog.sbacct-dlg[open]")`, loads = P.loads, hosts = () => P.ev(`JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length`);
+    const out = `(document.querySelector("#acctslot .sbacct-btn").click(), [...document.querySelectorAll("#acctslot [role=menuitem]")].find((b) => b.textContent === "Sign out").click(), true)`;
+    const press = (label) => P.ev(`([...(${ASK}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === ${JSON.stringify(label)})?.click(), true)`);
+    await P.ev(`(document.querySelector("#editor .mb-block")?.click(), document.querySelector("#editor textarea")?.focus(), true)`);
+    await P.ev(`(() => { const t = document.querySelector("#editor textarea"); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
+    await P.send("Input.insertText", { text: ", typed just now" });
+    await P.ev(out);
+    await seen(P, `!!${ASK}`, 5000);
+    const d = await P.ev(`(() => { const d = ${ASK}; return d && { text: d.innerText, box: d.querySelector("textarea")?.value ?? "" }; })()`);
+    ok(/forgets your paired host\./.test(d?.text ?? "") && /4 unsent messages/.test(d.text) && ["words for the lab box, typed just now", "the vault on the left", "a secret reply", "a secret order"].every((w) => d.box.includes(w)), "Sign out on the page: asked first, naming the host and what's unsent to it (a message, an answer, two board posts), to copy", d);
+    if (process.env.SHOTS) await Bun.write(join(process.env.SHOTS, "sign-out.png"), Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
+    await press("Cancel");
+    await new Promise((r) => setTimeout(r, 600));
+    const l = await left();
+    ok(P.loads === loads && !(await P.ev(`!!${ASK}`)) && (await hosts()) === 1 && /typed just now/.test(await box(P)) && l.drafts.includes("typed just now") && (await P.ev(`new URLSearchParams(location.search).get("chat")`)) === CHAT, "…Cancel: the host, its chat and the words in its box as they were", { box: await box(P), drafts: l.drafts });
+    await P.ev(out); await seen(P, `!!${ASK}`, 5000); await press("Sign out");
+    for (const t = Date.now(); P.loads === loads && Date.now() - t < 15_000; ) await new Promise((r) => setTimeout(r, 50));
+    await seen(P, `document.readyState === "complete"`);
+    ok(P.loads > loads && (await hosts()) === 0 && !(await left()).drafts.includes("typed just now"), "…Sign out there: signed out, the host forgotten", await hosts());
+    await seed();
+  }
   // (the site gives no answer: this browser's hosts are shown all the same)
   held = Promise.reject(new Error("no answer")); held.catch(() => {});
   await go();

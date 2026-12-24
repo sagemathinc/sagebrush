@@ -120,8 +120,11 @@ try {
   answer = false;
   await a.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); return true; })()`);
   await a.until(`true`).then(() => new Promise((r) => setTimeout(r, 200)));
-  for (let i = 0; i < 100 && !dialogs.length; i++) await new Promise((r) => setTimeout(r, 100));
-  ok(dialogs.length === 1 && /^1 change in My files hasn't reached Cloud yet/.test(dialogs[0]), "a: Sign out offline with a change not in Cloud: asked first", dialogs);
+  const ASK = `document.querySelector("#acctslot dialog.sbacct-dlg[open]")`;
+  await a.until(`!!${ASK}`, 15000).catch(() => {});
+  const asks = await a.ev(`[...(${ASK}?.querySelectorAll("p") ?? [])].map((p) => p.textContent)`);
+  ok(asks.length === 1 && /^1 change in My files hasn't reached Cloud yet/.test(asks[0]) && !dialogs.length, "a: Sign out offline with a change not in Cloud: asked first", { asks, dialogs });
+  await a.ev(`([...(${ASK}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Cancel")?.click(), true)`);
   await new Promise((r) => setTimeout(r, 500));
   ok(a.loads === loads && (await get(a, "/unsent.txt")) === "not in Cloud yet", "a: …staying: the page stays signed in, the change kept");
   await offline(a, false);

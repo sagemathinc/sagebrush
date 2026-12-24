@@ -4,7 +4,7 @@
 // them, Sign out); for any other answer (another status, a parse or network
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { signInUrl, type ShareStatus } from "../share-client/upload";
-import { askOwner, deleteDb, forgetHosts, ownerAsked, ownerKnown, type Whose } from "./hostlink/sign-out";
+import { askOwner, deleteDb, forgetHosts, ownerAsked, ownerKnown, signOutTakes, type Typed, type Whose } from "./hostlink/sign-out";
 import { accountAsked, filesLocked, forgetPassphrases, setSignedInHere, SIGNED_IN_KEY } from "./signed-in";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
@@ -50,6 +50,8 @@ const signedIn = (a: { name?: unknown; email?: unknown; account_id?: unknown } |
 export const accountFrom = (s: ShareStatus): AccountState => (!s.enabled ? { state: "none" } : s.me ? signedIn(s.me) : { state: "out" });
 
 export interface AccountHost {
+  /** What's typed in the page for the paired hosts' chats, for the question before a sign-out. */
+  typed?: () => Typed;
   /** Finish pending edits before leaving this page for sign-in or starting sign-out. False cancels both. */
   beforeNavigate?: () => Promise<boolean>;
   /** Sync and storage: the page's Storage panel (its sync section first), where the page has one */
@@ -95,6 +97,10 @@ const CSS = `
 @media (max-width: 520px) { .sbacct-row code { white-space: normal; word-break: break-all; } }
 .sbacct-dlg .sbacct-foot { display: flex; justify-content: flex-end; padding-top: 6px; }
 .sbacct-dlg .sbacct-foot button { border-color: var(--accent, var(--board-accent, #4a6b49)); background: var(--accent, var(--board-accent, #4a6b49)); color: var(--on-accent, var(--board-on-accent, #fff)); }
+.sbacct-dlg .sbacct-foot.sbacct-ask { gap: 8px; }
+.sbacct-dlg .sbacct-ask button { border-color: var(--line, var(--board-border, #d4d4cb)); background: none; color: inherit; }
+.sbacct-dlg p { margin: 0 0 10px; }
+.sbacct-dlg textarea { display: block; box-sizing: border-box; width: 100%; margin: 0 0 8px; padding: 6px 8px; border: 1px solid var(--line, var(--board-border, #d4d4cb)); border-radius: 7px; background: none; color: inherit; font: inherit; resize: vertical; }
 .sbacct.sbacct-side:not([hidden]) { display: flex; width: 100%; }
 .sbacct-side .sbacct-in { flex: 1; justify-content: center; padding: 7px 11px; }
 .sbacct-side .sbacct-btn { width: 100%; height: auto; border-radius: 9px; padding: 6px 8px; display: flex; align-items: center; gap: 9px; justify-content: flex-start;
@@ -163,6 +169,12 @@ export function openAccountDialog(a: { email: string; id: string }, opts: { pare
   done.onclick = () => dlg.close();
   foot.append(done);
   dlg.append(foot);
+  showDialog(dlg, done, opts);
+  return dlg;
+}
+
+/** `dlg` shown, the focus on `first`: Escape or a click on the backdrop closes it, and it's removed then. */
+function showDialog(dlg: HTMLDialogElement, first: HTMLElement, opts: { parent?: HTMLElement; returnFocus?: HTMLElement | null }) {
   // (a click on the backdrop, outside the dialog's box, closes it; one inside its padding doesn't)
   dlg.addEventListener("click", (e) => {
     const r = dlg.getBoundingClientRect();
@@ -176,8 +188,39 @@ export function openAccountDialog(a: { email: string; id: string }, opts: { pare
   dlg.addEventListener("close", () => { dlg.remove(); opts.returnFocus?.focus(); });
   (opts.parent ?? document.body).append(dlg);
   dlg.showModal();
-  done.focus();
-  return dlg;
+  first.focus();
+}
+
+/** The one question before a sign-out: `text`, a paragraph a line, and the unsent `words` that go, to copy. Cancel, which
+ *  has the focus, Escape and the backdrop stay signed in. */
+function askSignOut(text: string, words: string[], opts: { parent?: HTMLElement; returnFocus?: HTMLElement | null }): Promise<boolean> {
+  return new Promise((resolve) => {
+    const dlg = document.createElement("dialog");
+    dlg.className = "sbacct-dlg";
+    dlg.setAttribute("aria-labelledby", "sbacct-out-title");
+    const h = document.createElement("h2");
+    h.id = "sbacct-out-title";
+    h.textContent = "Sign out?";
+    dlg.append(h, ...text.split("\n").map((t) => { const p = document.createElement("p"); p.textContent = t; return p; }));
+    const button = (label: string, run: () => void) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.onclick = run; return b; };
+    if (words.length) {
+      const box = document.createElement("textarea");
+      box.readOnly = true; box.rows = 5; box.value = words.join("\n\n"); box.setSelectionRange(0, 0);
+      box.setAttribute("aria-label", "Your unsent messages");
+      const copy = button("Copy", async () => {
+        try { await navigator.clipboard.writeText(box.value); copy.textContent = "Copied"; } catch { box.focus(); box.select(); copy.textContent = "Selected"; }
+        setTimeout(() => (copy.textContent = "Copy"), 1500);
+      });
+      dlg.append(box, copy);
+    }
+    const foot = document.createElement("div"), stay = button("Cancel", () => { resolve(false); dlg.close(); });
+    foot.className = "sbacct-foot sbacct-ask";
+    foot.append(stay, button("Sign out", () => { resolve(true); dlg.close(); }));
+    dlg.append(foot);
+    // (after the buttons' own answer: in a tab in the background this event can be long in coming)
+    dlg.addEventListener("close", () => resolve(false));
+    showDialog(dlg, stay, opts);
+  });
 }
 
 // (this browser's files are My files' of one account, open only while it is signed in here (signed-in.ts): whether they
@@ -222,10 +265,11 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 10_000);
   let gone = false, offDoc: (() => void) | null = null;
   let leaving = false;
-  const navigate = async (go: () => void | Promise<void>) => {
+  const navigate = async (go: () => void | Promise<void>, may?: () => Promise<boolean>) => {
     if (leaving || gone) return;
     leaving = true;
     try {
+      if (may && !(await may())) return;
       if (host.beforeNavigate && !(await host.beforeNavigate())) return;
       if (!gone) await go();
     } finally {
@@ -293,7 +337,14 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     };
     item("Account…", () => void openAccountDialog(a, { parent: slot, returnFocus: btn }));
     if (host.storage) item("Sync and storage…", host.storage);
-    item("Sign out", () => void navigate(signOut));
+    item("Sign out", () => {
+      // (asked before the page's open files are closed, so Cancel leaves everything as it is; then once more what that
+      //  has saved is sent, and only what nobody was asked about is asked)
+      let asked = false;
+      const guard = (o: GuardOptions) => signOutGuard({ typed: host.typed, confirm: (t, words) => { asked = true; return askSignOut(t, words, { parent: slot, returnFocus: btn }); }, ...o });
+      const closes = !!host.beforeNavigate;
+      void navigate(async () => { if (!closes || (await guard(asked ? { ms: 3000, again: true } : {}))) await signOut(); }, () => guard(closes ? { unsaved: () => 0 } : {}));
+    });
     btn.onclick = () => {
       if (!menu.hidden) return close();
       menu.hidden = false;
@@ -355,38 +406,50 @@ const pageHooks = (): PageHooks => ((globalThis as { __sbAccountHooks?: PageHook
 const flushPage = (ms: number) => { const f = pageHooks().flush; return f ? Promise.race([f().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve(); };
 const unsavedOpen = () => { try { return pageHooks().unsaved?.() ?? 0; } catch { return 0; } };
 
+/** What a sign-out asks of the paired hosts it forgets, and of what was written for them. */
+const hostsQuestion = (hosts: number, words: number) => [
+  hosts === 1 ? "This browser forgets your paired host. To reach it again, pair it with a new link from it. Its chats and files stay on it."
+    : hosts ? `This browser forgets your ${hosts} paired hosts. To reach them again, pair each with a new link from it. Their chats and files stay on them.` : "",
+  words ? `${words === 1 ? "1 unsent message" : `${words} unsent messages`} you wrote for ${hosts === 1 ? "it" : hosts ? "them" : "a paired host"} will be lost. Copy ${words === 1 ? "it" : "them"} first to keep ${words === 1 ? "it" : "them"}:` : "",
+];
+
 /** What leaving asks when an open file's edits aren't saved. */
 export const unsavedQuestion = (n: number, then = "Sign out anyway?") =>
   `${n === 1 ? "An open file has" : `${n} open files have`} changes that aren't saved (changed elsewhere meanwhile, or the save failed). ` +
-  `Leaving this page drops ${n === 1 ? "them" : "those changes"}: stay to copy or keep them. ${then}`;
+  `Leaving this page drops ${n === 1 ? "them" : "those changes"}: stay to copy or keep them. ${then}`.trim();
 
 /** What a sign-out asks when changes haven't reached Cloud. */
 export const unsentQuestion = (n: number) =>
   `${n} change${n === 1 ? "" : "s"} in My files ${n === 1 ? "hasn't" : "haven't"} reached Cloud yet (this browser is offline, or still saving). ` +
-  `${n === 1 ? "It stays" : "They stay"} in this browser and ${n === 1 ? "goes" : "go"} up the next time you're signed in here. Sign out anyway?`;
+  `${n === 1 ? "It stays" : "They stay"} in this browser and ${n === 1 ? "goes" : "go"} up the next time you're signed in here.`;
 
+type GuardOptions = { flush?: () => Promise<unknown>; unsent?: () => Promise<number>; unsaved?: () => number; typed?: () => Typed; confirm?: (text: string, words: string[]) => boolean | Promise<boolean>; ms?: number; /** asked already: only about an edit the page would drop */ again?: boolean };
 /** Before a sign-out: the page's edits saved and My files' changes sent (at most 8 s); then, if some still haven't
- *  reached Cloud, the person asked. Whether to sign out. Nothing is dropped either way: what wasn't sent stays here. */
-export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?: () => Promise<number>; unsaved?: () => number; confirm?: (text: string) => boolean; ms?: number } = {}): Promise<boolean> {
+ *  reached Cloud, or this browser has hosts to forget (hostlink/sign-out.ts) or words unsent to them, the person is
+ *  asked, once, about all of it. Whether to sign out. What wasn't sent to Cloud stays here either way. */
+export async function signOutGuard(o: GuardOptions = {}): Promise<boolean> {
   const hooks = pageHooks();
   const flush = o.flush ?? hooks.flush, unsent = o.unsent ?? hooks.unsent, unsaved = o.unsaved ?? hooks.unsaved;
-  const ask = o.confirm ?? ((t: string) => confirm(t));
+  const ask = o.confirm ?? ((t: string, words: string[]) => askSignOut(t, words, {}));
   if (flush) await Promise.race([flush().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, o.ms ?? 8000))]);
   // (an open file's edit the flush couldn't save (refused: changed elsewhere since) is lost by the reload: asked first)
   let k = 0;
   try { k = unsaved ? unsaved() : 0; } catch {}
-  if (k > 0 && !ask(unsavedQuestion(k))) return false;
-  const n = unsent ? await unsent().catch(() => 0) : 0;
-  if (!(n > 0)) return true;
-  return ask(unsentQuestion(n));
+  const n = unsent && !o.again ? await unsent().catch(() => 0) : 0;
+  // (whose the hosts are is known first: none of somebody else's are named, nor their words shown)
+  if (!o.again) await ownerKnown();
+  let typed: Typed | undefined;
+  try { typed = o.typed?.(); } catch {}
+  const { hosts, words } = o.again ? { hosts: 0, words: [] } : signOutTakes(typed);
+  const said = [k > 0 ? unsavedQuestion(k, "") : "", n > 0 ? unsentQuestion(n) : "", ...hostsQuestion(hosts, words.length)].filter(Boolean);
+  return !said.length || ask(said.join("\n"), words);
 }
 
-/** Sign out: this browser's paired hosts forgotten first (hostlink/sign-out.ts: their records, the device key, every
+/** Sign out, asked about already (signOutGuard): this browser's paired hosts forgotten first (hostlink/sign-out.ts: their records, the device key, every
  *  open host connection in every tab of this site), so the next person to sign in here can't reach them; then the
  *  server's sign-out, the site keys, and the reload. The records and connections are gone as forgetHosts returns; the
  *  server is asked at once, not after the key's deletion, which a browser's storage can leave unanswered. */
 async function signOut(): Promise<void> {
-  if (!(await signOutGuard())) return;
   // (nobody is signed in here from now: no file made meanwhile is the account's (signed-in.ts))
   await setSignedInHere(null);
   const forgotten = forgetHosts();

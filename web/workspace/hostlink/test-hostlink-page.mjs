@@ -6,7 +6,8 @@
 // (the account menu's Sign out) forgets this browser's hosts: the records, the device key and every open host link, in
 // this tab and the site's others; signed in again, no hosts, and the old record can't reach the host. Pairings and
 // connections under way at a sign-out stop there: no socket, no new key, no dialog left to press; and two tabs' first
-// pairings at once aren't a sign-out.
+// pairings at once aren't a sign-out. Before it, one question names what goes (the hosts, the unsent messages, files not
+// in Cloud), only if something does; Cancel changes nothing.
 //   CHROME=google-chrome bun web/workspace/hostlink/test-hostlink-page.mjs
 import { connect as tcp, createServer } from "node:net";
 import { join } from "node:path";
@@ -233,6 +234,11 @@ try {
     ok(classic.header === "Hosts" && classic.files === "" && classic.home === "", "W-6: the classic UI: Hosts in the header, as before", classic);
     ok(P.errors.length === 0, "W-7: no exceptions", P.errors);
   }
+  // (Sign out in the account menu; then, the question it asks answered)
+  const ASK = `document.querySelector("dialog.sbacct-dlg[open]")`;
+  const press = (P, label) => P.ev(`([...(${ASK}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === ${JSON.stringify(label)})?.click(), true)`);
+  const choose = (P) => P.ev(`(() => { document.querySelector(".sbacct-btn").click(); [...document.querySelectorAll(".sbacct-menu [role=menuitem]")].find((b) => b.textContent === "Sign out").click(); })()`);
+  const signOut = async (P) => { await choose(P); await seen(P, `!!${ASK}`, 3000); await press(P, "Sign out"); };
   // ---- signing out forgets this browser's hosts, in every tab
   {
     signedIn = true;
@@ -253,8 +259,7 @@ try {
     // (Sign out, from the account menu)
     ok(await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000), "S-1: the account menu, signed in");
     const n = A.loads;
-    await A.ev(`(() => { document.querySelector(".sbacct-btn").click(); [...document.querySelectorAll(".sbacct-menu [role=menuitem]")].find((b) => b.textContent === "Sign out").click(); })()`);
-    await settle(A, n);
+    await signOut(A); await settle(A, n);
     ok(logouts === 1 && A.loads > n, "S-1: Sign out asks the server to sign out, and the page reloads", { logouts });
     const after = await A.ev(`(async () => ({ kept: localStorage.getItem("sb-hosts-v1"), records: h.records().length, db: await h.hasDeviceDb() }))()`);
     ok(after.kept === null && after.records === 0 && after.db === false, "S-2: signed out, this browser keeps no host records (no pinned host keys) and no device key", after);
@@ -275,6 +280,52 @@ try {
     ok(again?.failed && (await A.ev(`h.publicKey()`)) !== key && H.sessions.list().devices.length === before, "S-5: …can't reach the host: this browser's device key is new, and the host doesn't know it", again);
     await A.ev(`h.forget()`);
     ok(A.errors.length === 0 && T.errors.length === 0, "S-6: no exceptions in either tab through the sign-out", [A.errors, T.errors]);
+  }
+  // ---- what a sign-out asks first: once, only with something to lose; Cancel changes nothing
+  {
+    signedIn = true; acct = "acct-1";
+    const A = await B.tab(); await go(A, site + "/agents/"); await A.ev(`h.forget()`);
+    // (every question counted, over a reload too)
+    await A.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const said = (t) => sessionStorage.setItem("said", JSON.stringify([...JSON.parse(sessionStorage.getItem("said") ?? "[]"), t])), show = HTMLDialogElement.prototype.showModal; HTMLDialogElement.prototype.showModal = function () { said(this.innerText || this.textContent); return show.call(this); }; window.confirm = (t) => (said(t), true); }` });
+    const said = () => A.ev(`JSON.parse(sessionStorage.getItem("said") ?? "[]")`);
+    const rec = (id, name) => A.ev(`h.plant(${JSON.stringify({ id, name, key: "A".repeat(43), port: 9, paired: 1 })})`);
+    const fill = async () => {
+      signedIn = true; await go(A, site + "/agents/"); await seen(A, `!!document.querySelector(".sbacct-btn") && localStorage.getItem("sb-hosts-owner") === "acct-1"`, 5000);
+      await rec(H.keys.id, "lab box"); await rec(H2.keys.id, "box two"); await A.ev(`h.publicKey()`);
+      await A.ev(`(localStorage.setItem("sagebrush-agents-drafts-v1", JSON.stringify({ abcdefghijklmnop: "words for the lab", mine1: "words of this browser's chat" })), localStorage.setItem("sb-host-early-v1", JSON.stringify([{ chat: "abcdefghijklmnop", page: "p", of: "acct-1", at: Date.now(), text: "typed beside them" }, { chat: "bcdefghijklmnopq", page: "p", of: "acct-9", at: Date.now(), text: "somebody else's" }])), localStorage.setItem("sb-host-answers-v1", JSON.stringify({ "abcdefghijklmnop/q1": { text: "the second one", picks: ["B"], asked: "Which?", at: Date.now() }, "abcdefghijklmnop/q2": { text: "had it", picks: [], asked: "And?", at: Date.now(), sent: { id: "m1", text: "had it", went: true } } })), sessionStorage.removeItem("said"), true)`);
+    };
+    const now = () => A.ev(`(async () => JSON.stringify([Object.entries(localStorage).sort(), await h.publicKey(), h.epoch()]))()`);
+    await fill();
+    const was = await now(), n = A.loads, l0 = logouts;
+    await choose(A);
+    const asks = await seen(A, `!!${ASK}`, 3000);
+    const d = await A.ev(`(() => { const d = ${ASK}; return d && { ps: [...d.querySelectorAll("p")].map((p) => p.textContent), box: d.querySelector("textarea")?.value, on: document.activeElement?.textContent }; })()`);
+    ok(asks && d.ps.length === 2 && /forgets your 2 paired hosts\..*pair each/.test(d.ps[0]) && /^2 unsent messages .*lost/.test(d.ps[1]) && d.on === "Cancel", "Q-1: Sign out with two hosts paired and messages to them unsent: asked first, with how many of each, on Cancel", d);
+    ok(d?.box === "words for the lab\n\ntyped beside them\n\nB\n\nthe second one", "Q-1: …the unsent words there to copy: none of this browser's own chats, which stay, nor another account's, nor an answer that went", d?.box);
+    const copied = await A.ev(`(async () => { let got = null; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { got = t; } } }); const b = [...(${ASK}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Copy"); await b?.onclick(); return { got, says: b?.textContent }; })()`);
+    ok(!!d && copied.got === d.box && copied.says === "Copied", "Q-1: …Copy takes them", copied);
+    for (const how of ["Cancel", "Escape"]) {
+      if (how === "Cancel") await press(A, how);
+      else { await choose(A).catch(() => {}); await seen(A, `!!${ASK}`, 3000); for (const type of ["keyDown", "keyUp"]) await A.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); }
+      await new Promise((r) => setTimeout(r, 300));
+      ok(A.loads === n && logouts === l0 && (await now()) === was && (await A.ev(`!document.querySelector("dialog") && document.activeElement?.className === "sbacct-btn"`)), `Q-2: ${how}: still signed in, the hosts, this browser's key and every draft as they were`, { loads: A.loads - n, logouts: logouts - l0 });
+    }
+    // (files not in Cloud, and an open one not saved: in the same question)
+    await fill();
+    await A.ev(`(window.__sbAccountHooks = { flush: async () => {}, unsent: async () => 3, unsaved: () => 1 }, true)`);
+    const m = A.loads, l1 = logouts;
+    await signOut(A); await settle(A, m).catch(() => {});
+    const one = await said();
+    ok(one.length === 1 && /An open file has/.test(one[0]) && /3 changes in My files/.test(one[0]) && /2 paired hosts/.test(one[0]) && /2 unsent messages/.test(one[0]), "Q-3: with files not in Cloud too: one question for all of it", one);
+    ok(logouts === l1 + 1 && A.loads > m && (await A.ev(`h.records().length`)) === 0 && (await A.ev(`localStorage.getItem("sagebrush-agents-drafts-v1")`)) === JSON.stringify({ mine1: "words of this browser's chat" }), "Q-3: …Sign out there signs out: the hosts forgotten, this browser's own chat's words kept", await A.ev(`({ ...localStorage })`));
+    // (nothing to lose: this browser's own chats' words stay)
+    signedIn = true; await go(A, site + "/agents/"); await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000);
+    await A.ev(`(sessionStorage.removeItem("said"), true)`);
+    const k = A.loads, l2 = logouts;
+    await choose(A); await settle(A, k).catch(() => {});
+    ok(logouts === l2 + 1 && A.loads > k && (await said()).length === 0, "Q-4: nothing to lose: signed out with no question", await said());
+    ok(A.errors.length === 0, "Q-5: no exceptions", A.errors);
+    await A.ev(`(localStorage.removeItem("sagebrush-agents-drafts-v1"), localStorage.removeItem("sb-host-early-v1"), h.forget())`);
   }
   // ---- a sign-in that ends by itself, and then somebody else signs in here (ownerSeen)
   {
@@ -469,7 +520,6 @@ try {
     const twice = await P.ev(`(async () => { try { await h.forget(); await h.forget(); return { ok: true, records: h.records().length, db: await h.hasDeviceDb() }; } catch (e) { return { ok: false, e: String(e) }; } })()`);
     ok(twice.ok && twice.records === 0 && twice.db === false && P.errors.length === 0, "F-2: with nothing paired, and called again: nothing thrown, nothing left", twice);
   }
-  const signOut = (P) => P.ev(`(() => { document.querySelector(".sbacct-btn").click(); [...document.querySelectorAll(".sbacct-menu [role=menuitem]")].find((b) => b.textContent === "Sign out").click(); })()`);
   // ---- two tabs, each pairing a first host at once: neither is a sign-out
   {
     const A = await B.tab(); await go(A, site + "/agents/"); await A.ev(`h.forget()`);

@@ -474,11 +474,14 @@ export function bar(chat: string): { text: string; button: string } | null {
   return orphans(chat, open).length || [...boxes.values()].some((b) => b.chat === chat && b.closed && textOf(b)) ? { text: "An answer you wrote here wasn't sent: its question was answered or dismissed elsewhere.", button: "Show" } : null;
 }
 
-/** The words written for the chat's questions and not sent: in its boxes, and those kept that have none. */
-export function answersIn(chat: string): string[] {
-  const its = [...boxes.values()].filter((b) => b.chat === chat), of = (text: string, sent?: Sent) => (A && arrived(chat, text, sent) ? "" : text);
-  return [...its.map((b) => of(textOf(b), b.sent)), ...Object.entries(kept()).filter(([k]) => k.startsWith(`${chat}/`) && !boxes.has(k)).map(([, v]) => of(answerText(v.picks, v.text), v.sent))].filter(Boolean);
+/** The words written for questions and not sent, by chat and question: in the boxes, and those kept that have none; ""
+ *  where the chat has them. */
+export function typedAnswers(): Record<string, string> {
+  const of = (k: string, text: string, sent?: Sent) => [k, A && arrived(k.split("/")[0], text, sent) ? "" : text];
+  return Object.fromEntries([...[...boxes.values()].map((b) => of(b.key, textOf(b), b.sent)), ...Object.entries(kept()).filter(([k]) => !boxes.has(k)).map(([k, v]) => of(k, answerText(v.picks, v.text), v.sent))]);
 }
+/** The chat's. */
+export const answersIn = (chat: string): string[] => Object.entries(typedAnswers()).filter(([k, t]) => t && k.startsWith(`${chat}/`)).map(([, t]) => t);
 /** A chat goes from this page: its boxes too. `forever`: what's kept as well. */
 export function forgetAnswers(chat: string, forever = false) {
   for (const b of [...boxes.values()].filter((x) => x.chat === chat)) { clearTimeout(b.timer); b.late.length = 0; boxes.delete(b.key); b.el.remove(); }

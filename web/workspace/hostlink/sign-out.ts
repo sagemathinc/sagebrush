@@ -104,6 +104,37 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
     for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) { let p: unknown; try { p = JSON.parse(k.slice(UNSAVED_PREFIX.length))[0]; } catch {} if (at(p)) sessionStorage.removeItem(k); }
   } catch {}
 }
+/** What's typed in this page for the hosts' chats, which may be ahead of what's stored: the drafts by chat, and the
+ *  answers by "<chat>/<question>" ("": none unsent there). */
+export type Typed = { drafts: Record<string, string>; answers: Record<string, string> };
+/** What a sign-out takes from here for good, to ask before it: how many hosts are forgotten, and the words written for
+ *  them and not sent, each chat's draft, answer and board post one. None till it's known whose the hosts are, nor any of
+ *  another account's: they aren't this person's to see. */
+export function signOutTakes(typed?: Typed): { hosts: number; words: string[] } {
+  if (!ownerSettled()) return { hosts: 0, words: [] };
+  const read = (k: string, s: () => Storage = () => localStorage): any => { try { const v = JSON.parse(s().getItem(k) ?? "null"); return v && typeof v === "object" ? v : {}; } catch { return {}; } };
+  const list = (k: string): any[] => { const v = read(k); return Array.isArray(v) ? v : []; };
+  const drafts: Record<string, unknown> = { ...read(DRAFTS_KEY), ...typed?.drafts }, chats = new Map<string, string>();
+  // (each chat's words once: another page's may be in its draft already)
+  const add = (id: unknown, t: unknown) => {
+    if (typeof id !== "string" || typeof t !== "string" || !t.trim() || !(isNewHostChat(id) || isHostChat(id))) return;
+    const had = chats.get(id);
+    if (!had) chats.set(id, t); else if (!`\n\n${had}\n\n`.includes(`\n\n${t}\n\n`)) chats.set(id, `${had}\n\n${t}`);
+  };
+  for (const [id, t] of Object.entries(drafts)) add(id, t);
+  for (const e of list(HOST_EARLY)) if (e?.of === "" || e?.of === ownerNow()) add(e?.chat, e?.text);
+  // (a message with no answer yet is in its chat's draft too, but for one too long for it)
+  for (const x of list(HOST_SENT)) if (x?.alone) add(x.chat, x.text);
+  const answers: Record<string, unknown> = {};
+  for (const [k, a] of Object.entries<any>(read(HOST_ANSWERS))) {
+    const p = Array.isArray(a?.picks) ? a.picks : [], text = [p.length > 1 ? p.map((x: unknown) => `- ${x}`).join("\n") : p[0], typeof a?.text === "string" ? a.text.trim() : ""].filter(Boolean).join("\n\n");
+    if (!(a?.sent?.went && a.sent.text === text)) answers[k] = text;
+  }
+  // (the board's: the texts, not the choices beside them)
+  const board = read(BOARD_DRAFTS, () => sessionStorage), post = [board["new/title"], board["new/text"]].filter(Boolean).join("\n\n");
+  const posts = Object.entries(board).filter(([k]) => !/^(new|last)\/|\/(to|until|was)$/.test(k)).map(([, t]) => t);
+  return { hosts: list(HOSTS_KEY).length, words: [...chats.values(), ...Object.values({ ...answers, ...typed?.answers }), post, ...posts].filter((t): t is string => typeof t === "string" && !!t.trim()) };
+}
 /** Where a sign-out tells this site's other tabs. */
 export const FORGET_CHANNEL = "sagebrush-hosts-forget";
 /** The localStorage key a sign-out sets for a moment, for a tab that doesn't hear the channel. */
