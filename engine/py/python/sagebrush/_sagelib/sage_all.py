@@ -2667,6 +2667,15 @@ def _nearest_arg(x):
     if _real_kind(x) is not None:
         q = _real_qq(x)
         return int(round(_Fraction(q.numerator, q.denominator)))
+    if hasattr(x, "_s") and hasattr(x, "is_relational"):
+        # (a symbolic number: its real value, prime_range(sqrt(50)))
+        try:
+            return _int_arg(x)
+        except TypeError:
+            if repr(x) in ("+Infinity", "-Infinity"):
+                raise OverflowError("cannot convert float infinity to integer") from None
+            q = _real_qq(RealField(200)(x))
+            return int(round(_Fraction(q.numerator, q.denominator)))
     return _int_arg(x)
 
 
@@ -3200,8 +3209,8 @@ def prime_range(start, stop=None):
         [2, 3, 5, 7, 11, 13, 17, 19]
         sage: prime_range(100, 130)
         [101, 103, 107, 109, 113, 127]
-        sage: prime_range(11/4), prime_range(5/2, 7.5)
-        ([2], [2, 3, 5, 7])
+        sage: prime_range(11/4), prime_range(5/2, 7.5), prime_range(3, sqrt(50))
+        ([2], [2, 3, 5, 7], [3, 5])
     """
     if stop is None:
         start, stop = 2, start

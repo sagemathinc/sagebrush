@@ -754,6 +754,9 @@ def _converts_to_equal(R, x):
         return False
     try:
         y = R(x)
+        # (a polynomial over ZZ that converts reduces to the constant y: 6*u + 3 is 1 in GF(4))
+        if type(x).__name__ == "Polynomial" and x.base_ring() is _sa().ZZ:
+            return all(R(c) == (0 if i else y) for i, c in enumerate(x.list()))
         return (y == x) is True
     except (TypeError, ValueError, ArithmeticError, NotImplementedError):
         return False

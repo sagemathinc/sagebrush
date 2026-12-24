@@ -1798,7 +1798,7 @@ def _eigenvalue_options(M, args, kwds):
     algorithm, tol = kwds.get("algorithm", "default"), kwds.get("tol")
     if algorithm not in ("default", "symmetric", "hermitian"):
         raise ValueError("algorithm must be 'default', 'symmetric', or 'hermitian', not %s" % (algorithm,))
-    if algorithm == "symmetric" and M._base is CDF:
+    if algorithm == "symmetric" and M._base is CDF and M.is_square() and any(complex(x).imag for r in M._rows for x in r):
         raise TypeError("cannot apply symmetric algorithm to matrix with complex entries")
     if tol is not None:
         try:

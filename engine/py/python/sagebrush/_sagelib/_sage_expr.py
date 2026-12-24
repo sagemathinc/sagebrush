@@ -7138,6 +7138,10 @@ def log(v, b=None, base=None):
             return v.log(b)
         if isinstance(b, ff.IntegerMod):
             b = b.lift()
+            real = type(v).__name__ == "RealDoubleElement" or _is_mp_real(v)
+            if not real and not (isinstance(v, (int, _Fraction)) and v >= 0 and b > 1):
+                # (log(8, Mod(0, 12)) was 0; an integer or a rational has a logarithm to a representative > 1)
+                raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
         elif isinstance(b, ff.FiniteFieldElement):
             raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
     if isinstance(v, int) and isinstance(b, int) and v > 0 and b > 1:
