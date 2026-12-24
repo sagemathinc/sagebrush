@@ -224,7 +224,10 @@ function sameItems(a: PyMemoryView, b: PyMemoryView): boolean {
   if (a.zeroDim !== b.zeroDim || a.n !== b.n) return false;
   if (a.fmt !== b.fmt || !INTEGERS.has(a.fmt)) return O.seqCmp(a.items(), b.items(), "__eq__", false);
   const bytes = (m: PyMemoryView) => (m.step === 1 ? m.raw().subarray(m.start, m.start + m.n * m.itemsize) : m.bytes());
-  return Buffer.compare(bytes(a), bytes(b)) === 0;
+  // (a loop, not Buffer.compare: the browser's Buffer, web/shims/process.ts, has no compare)
+  const x = bytes(a), y = bytes(b);
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
+  return x.length === y.length;
 }
 
 const MV = Ty.builtinTypeFor("memoryview", PyMemoryView, "builtins", make);
