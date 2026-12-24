@@ -68,7 +68,7 @@ type Sent = {
 };
 /** What a browser's pages know together of these (sent-record.ts): what became of them; whether this page may give
  *  one back (undefined: yes); and what became of one here. Without: this page is the only one. */
-type Shared = { fates(): Map<string, Fate>; claim(id: string): Promise<Fate | undefined>; share(p: { conversation: string; id: string; text: string }, fate: Fate): void };
+type Shared = { fates(): Map<string, Fate>; claim(id: string, asked?: true): Promise<Fate | undefined>; share(p: { conversation: string; id: string; text: string }, fate: Fate): void };
 /** What a host said of one taken back. "back": it won't run it; "later": it can't be asked now, and is told first of all
  *  when it can; "begun": it runs already (its event shows it); "old": its program is too old to be told, so it may still
  *  run. */
@@ -434,8 +434,10 @@ export class HostChats {
   /** The person takes back a message in doubt: its words are theirs at once (on.back), and the host is told. */
   async takeBack(conversation: string, id: string): Promise<{ was: Told; text: string } | null> {
     const p = this.sent.get(id);
-    if (p?.at === undefined) return null;
-    const how = await this.on.shared?.claim(id).catch(() => undefined);
+    if (p?.at === undefined || p.giving) return null;
+    if (this.on.shared) p.giving = true; // (it doesn't go again meanwhile)
+    const how = await this.on.shared?.claim(id, true).catch(() => undefined);
+    p.giving = false;
     if (this.sent.get(id) !== p || p.at === undefined) return null;
     if (how && how !== "there") { this.elsewhere(id, how); return null; }
     this.take(p);

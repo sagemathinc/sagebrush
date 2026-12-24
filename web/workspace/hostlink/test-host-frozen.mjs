@@ -390,6 +390,17 @@ try {
       for (const T of l) T.drop();
     }
   }
+  // (the line is back in the moment between the person's click and the record's answer)
+  {
+    const M = await page(), c = (await M.chats.create("claude")).id, asked = []; M.drop();
+    const answers = [], T = await page({ kept: [], on: { shared: { fates: () => new Map(), claim: (id, by) => { asked.push(by); return new Promise((r) => void answers.push(r)); }, share() {} } } });
+    T.chats.unanswered(c, "just in time", "m-click", Date.now());
+    const back = T.chats.takeBack(c, "m-click"), twice = T.chats.takeBack(c, "m-click");
+    await up(T, c); await sleep(200); for (const r of answers) r(undefined);
+    ok((await back)?.was === "back" && (await twice) === null && !said(c).length && T.boxed.join() === "just in time", "taken back as the line comes back: it isn't sent, and its words are in the box once", [said(c), T.boxed]);
+    ok(asked.join() === "true", "…and a tab that asks for the person doesn't wait for the others", asked);
+    T.drop();
+  }
   // (a record that lost it, two pages having written at once; and one that keeps nothing)
   {
     const { l: [A, B], c, id } = await tabs(2, "lost and found");
@@ -401,6 +412,14 @@ try {
     await up(B, c); await until(() => said(c).length, 3000);
     ok(said(c).join() === "lost and found", "a record that says nothing of one (cleared, or full): the page's own copy counts", said(c));
     await idle(c); A.drop(); B.drop();
+  }
+  // (asked at the same moment, before either has written: the browser's lock decides)
+  {
+    const locks = new Set(), was = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+    Object.defineProperty(globalThis, "navigator", { configurable: true, value: { locks: { request: async (name, _o, f) => { const mine = !locks.has(name); if (mine) locks.add(name); try { return await f(mine ? { name } : null); } finally { if (mine) locks.delete(name); } } } } });
+    const got = await Promise.all(Array.from({ length: 10 }, () => claim("m-ten")));
+    ok(got.filter((x) => x === undefined).length === 1 && got.filter((x) => x === "taken").length === 9, "ten pages ask at once to give the same one back: one does", got);
+    if (was) Object.defineProperty(globalThis, "navigator", was); else delete globalThis.navigator;
   }
   delete globalThis.localStorage;
   // ---- a second connection (another tab, another device) brings the message, waiting behind a turn, after it was taken back here

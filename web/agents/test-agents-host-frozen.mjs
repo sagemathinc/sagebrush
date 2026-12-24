@@ -241,7 +241,8 @@ try {
     frozen = true;
     if (how === "sent while nothing is reached") { await until(`!document.querySelector("#threads .thost .conn.on")`, 40000); await next(); }
     await type(words); await click("#send");
-    if (how === "the page as it was") await until(inDoubt(words), 20000); else await sleep(400);
+    // (as it was: until the page has seen that the line is gone)
+    if (how === "the page as it was") { await until(inDoubt(words), 20000); await until(`!document.querySelector("#threads .thost .conn.on")`, 40000); } else await sleep(400);
     held.splice(0); // (that line never delivers it)
     if (how !== "sent while nothing is reached") await next();
     if (how === "the page loaded again") await go(`${origin}/agents/?speed=20&chat=${A}`);
@@ -267,20 +268,22 @@ try {
       await new Promise((r) => (ws.onopen = r));
       ws.onmessage = (e) => { const m = JSON.parse(e.data); w.get(m.id)?.(m.result); w.delete(m.id); };
       const run = (expression) => new Promise((r) => { w.set(++k, (x) => r(x?.result?.value)); ws.send(JSON.stringify({ id: k, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } })); });
-      return { id: targetId, run, until: async (expr, ms = 60000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await run(`!!(${expr})`)) return true; await sleep(100); } return false; } };
+      // (`front`: the tab looked at; the others aren't drawn meanwhile)
+      return { id: targetId, run, front: () => send("Target.activateTarget", { targetId }), until: async (expr, ms = 60000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await run(`!!(${expr})`)) return true; await sleep(100); } return false; } };
     };
     for (const [n, gone] of [[2, true], [2, false], [10, true]]) {
-      const words = `not in any of ${n} tabs${gone ? ", the first gone" : ""}`, n0 = count(), w0 = withdrawn(), how = `taken back in one of ${n} tabs${gone ? ", which goes" : ""}`;
+      const words = `${gone ? "first tab gone" : "first tab kept"}, not in any of ${n} tabs`, n0 = count(), w0 = withdrawn(), how = `taken back in one of ${n} tabs${gone ? ", which goes" : ""}`;
       frozen = true;
       await say(words);
       await until(inDoubt(words), 20000);
       await go(`${origin}/agents/?speed=20&chat=${A}`); // (now it's in the browser's record)
       await until(inDoubt(words), 8000);
       for (let i = 1; i < n; i++) others.push(await tab(i === 1 ? A : B));
-      ok("HZ-tabs-there", (await Promise.all(others.map((t) => t.until(`document.querySelector('#editor .mb')`)))).every(Boolean) && await others[0].until(inDoubt(words), 10000), `(${n - 1} more, one showing it, in doubt)`);
+      ok("HZ-tabs-there", (await Promise.all(others.map((t) => t.until(`document.querySelector('#editor .mb')`)))).every(Boolean) && (await others[0].front(), await others[0].until(inDoubt(words), 10000)), `(${n - 1} more, one showing it, in doubt)`);
       await press(words, "Take back");
+      await others[0].front();
       ok("HZ-tabs-heard", await others[0].until(`!${row(words)}`, 5000) && !String(await others[0].run(inBox)).includes(words) && (await ev(inBox)).includes(words), `${how}, nothing reached: gone from the other's chat too, and its words are in the first's box only`, { other: await others[0].run(log), box: await others[0].run(inBox) });
-      if (gone) await send("Page.navigate", { url: "about:blank" });
+      if (gone) await send("Page.navigate", { url: `${origin}/robots.txt` });
       held.splice(0); // (that line never delivers it)
       thaw();
       const up = await Promise.all(others.map((t) => t.until(`document.querySelector("#threads .thost .conn.on")`)));
@@ -297,16 +300,20 @@ try {
     frozen = true;
     await say(words);
     await until(inDoubt(words), 20000);
-    await go(`${origin}/agents/?speed=20&setup=1`);
+    // (from a page that isn't this one, which would write what it knows as it goes)
+    await send("Page.navigate", { url: `${origin}/robots.txt` }); await until(`location.pathname === "/robots.txt" && document.readyState === "complete"`);
     await ev(`(() => { const k = "sb-host-sent-v1"; localStorage.setItem(k, JSON.stringify(JSON.parse(localStorage.getItem(k)).map((x) => (x.doubt ? { ...x, doubt: x.doubt - 600000 } : x)))); })()`);
-    await send("Page.navigate", { url: "about:blank" });
+    await send("Page.navigate", { url: `${origin}/robots.txt` });
     for (let i = 0; i < 6; i++) others.push(await tab(A));
-    await Promise.all(others.map((t) => t.until(inDoubt(words))));
+    const each = async (expr) => { const l = []; for (const t of others) { await t.front(); l.push(await t.until(expr)); } return l; };
+    const doubts = await each(inDoubt(words));
     held.splice(0); thaw();
-    const gone = await Promise.all(others.map((t) => t.until(`document.querySelector("#threads .thost .conn.on") && !${row(words)}`)));
+    // (a page that never reached its host tries again when it's looked at: its first try is over by then)
+    await Promise.all(others.map((t) => t.until(`document.querySelector("#threads .thost .conn.on, #threads .thost .conn.off")`)));
+    const gone = await each(`document.querySelector("#threads .thost .conn.on") && !${row(words)}`);
     await sleep(1500);
     const boxes = await Promise.all(others.map((t) => t.run(inBox)));
-    ok("HZ-tabs-one-box", gone.every(Boolean) && boxes.filter((x) => String(x).includes(words)).length === 1 && !once(words) && count() === n0, "one given back, six tabs connected at once: its words are in one box", { gone, boxes, said: said(A).slice(-2) });
+    ok("HZ-tabs-one-box", doubts.every(Boolean) && gone.every(Boolean) && boxes.filter((x) => String(x).includes(words)).length === 1 && !once(words) && count() === n0, "one given back, six tabs connected at once: its words are in one box", { doubts, gone, boxes, said: said(A).slice(-2) });
     for (const t of others.splice(0)) await send("Target.closeTarget", { targetId: t.id });
     await go(`${origin}/agents/?speed=20&chat=${A}`); await connected();
     await until(`${inBox}.includes(${JSON.stringify(words)})`, 5000);
