@@ -4032,7 +4032,7 @@
   },
   "rill-tests/env/test_18.R#review-8d": {
    "class": "internal-call",
-   "reason": "R's Calls: line also lists mean(), whose argument is being evaluated, after f; the header matches R",
+   "reason": "R's Calls: line also lists mean(), whose argument is being evaluated, after f; Rill names only the program's (clean room); the header matches R",
    "sha256": "0e1cd7fc006b735552911467253452aa528c813847b14163c7becd3a7b7335d4"
   },
   "rill-tests/env/test_18.R#review-8g": {
