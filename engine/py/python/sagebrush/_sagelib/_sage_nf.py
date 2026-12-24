@@ -594,6 +594,12 @@ class NumberField_absolute(_ParentMethods):
                     or x._K != self and _nf_embedded(self) and _more()._embedded_image(x, self) is not None)
         if isinstance(x, (int, _F, _sa().Rational)):
             return True
+        if type(x).__name__ == "Expression" and _nf_embedded(self):
+            try:
+                self(x)
+                return True
+            except (TypeError, ValueError):
+                return False
         if _is_algebraic(x) and _nf_embedded(self):
             try:
                 # (an element of AA is in no field with a complex embedding, as Sage)
