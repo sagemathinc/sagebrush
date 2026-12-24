@@ -50,6 +50,11 @@ def _value_beside(a, b):
     return F(_algebraic(a))
 
 
+def _is_complex_number(b):
+    import _sage_ffmat
+    return type(b) is complex or type(b) is not float and _sage_ffmat._complexified(b.parent()) is b.parent()
+
+
 def _algebraic(x):
     """The element x of an embedded field as an element of QQbar."""
     import _sage_qqbar
@@ -435,17 +440,44 @@ def _cyclo_convert(x, K):
     return _cyclo_embed(d, c, K) if (n if n % 2 == 0 else 2 * n) % d == 0 else None
 
 
+def _real_sign(x):
+    """The sign, 1 or -1, of the nonzero element x of a field with an embedding, None if its number is not real."""
+    n = _cyclo_order(x._K)
+    if n is None:
+        z = _algebraic(x)
+        return z._cmp(0) if z._is_real() else None
+    c, _ = _over_denominator(x._c)
+    if _cyclo_fold([(-k % n, a) for k, a in enumerate(c) if a], n) != c:
+        return None  # (not its own conjugate)
+    # (a sum of cosines, in floating point where its error is certainly smaller: each term is off by less than
+    # 2^-45 |a|, the angle's rounding included)
+    import math
+    size = sum(map(abs, c))
+    if size < 2 ** 53:
+        v = math.fsum(a * math.cos(2 * math.pi * k / n) for k, a in enumerate(c) if a)
+        if abs(v) > size * 2.0 ** -44:
+            return 1 if v > 0 else -1
+    return _algebraic(x)._cmp(0)
+
+
 def _compare_numbers(a, b):
-    """-1, 0 or 1 for elements of two fields with embeddings, b's not in a's: compared in b's field where a's is
-    in that, or in a common cyclotomic one, else as real numbers."""
+    """-1, 0 or 1 for elements of two fields, by their numbers: the elements need embeddings and a common field, or
+    to be real.  Two that are not real go by real part, then imaginary part, as in QQbar."""
     c = _common_pair(a, b)
     if c is not None:
-        return c[0]._compare(c[1])
-    if a == b:
-        return 0
-    if not (_nf_embedded(a._K) and _nf_embedded(b._K) and _nf_real(a._K) and _nf_real(b._K)):
+        a, b = c
+        if a == b:
+            return 0
+    if not (_nf_embedded(a._K) and _nf_embedded(b._K)):
+        if a == b:
+            return 0
         raise TypeError("no coercion between different number fields")
-    return _algebraic(a)._cmp(_algebraic(b))
+    if c is not None and (s := _real_sign(a - b)):
+        return s
+    a, b = _algebraic(a), _algebraic(b)
+    if c is None and not (a._is_real() and b._is_real() or a == b):
+        raise TypeError("no coercion between different number fields")
+    return a._cmp(b)
 
 
 def _cyclo_pushout(a, b):
@@ -695,6 +727,8 @@ class RationalValueMethods:
         """
         if _is_a_polynomial(other):
             return self._polynomial_op(other, "gcd")
+        if _is_algebraic(other) and _nf_embedded(self._K):
+            return (self + other).parent()(1 if self or other else 0)
         a, b = self._common(other)
         return a.parent()(1 if a or b else 0)
 
@@ -894,7 +928,12 @@ class ElementMethods:
         if _inexact_number(other):
             if self._is_rational():
                 return f(_sa().QQ(self._c[0]), other)
-            return f(_value_beside(self, other), other) if _nf_real(self._K) else NotImplemented
+            if _nf_real(self._K):
+                return f(_value_beside(self, other), other)
+            if _is_complex_number(other) or not _real_sign(self):
+                return NotImplemented
+            # (a real number of a cyclotomic field)
+            return f((_sa().RDF if type(other) is float else other.parent())(_algebraic(self)), other)
         if _is_expression(other):
             if _nf_real(self._K) and repr(other) in ("+Infinity", "-Infinity"):
                 return f(0, 1 if repr(other)[0] == "+" else -1)

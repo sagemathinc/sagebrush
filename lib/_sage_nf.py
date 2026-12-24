@@ -1977,6 +1977,7 @@ class NumberFieldElement(_RationalValue):
     def _compare(self, other):
         if not isinstance(other, (int, NumberFieldElement, _sa().Rational)):
             raise TypeError("cannot order these elements")
+        mixed = isinstance(other, NumberFieldElement) and other._K is not self._K and other._K != self._K
         try:
             other = self._coerce(other)
         except TypeError:
@@ -1993,10 +1994,21 @@ class NumberFieldElement(_RationalValue):
             diff = self - other
             c = self._K._to_user(diff._c)
             return q._embed_nf(c, self._K._chosen_root())._cmp(0)
-        # Without a real embedding, general absolute elements have no strict less-than
+        if self._c == other._c:
+            return 0
+        if _nf_embedded(self._K):
+            # (the embedded numbers' difference is real: by its sign.  1/2*(z + 1/z) < 1 for z = zeta8, while Sage says
+            # that each is greater than the other)
+            s = _more()._real_sign(self - other)
+            if s:
+                return s
+            if mixed:
+                # (z < QuadraticField(2).gen(): by real part, then imaginary part, from both sides)
+                return _more()._algebraic(self)._cmp(_more()._algebraic(other))
+        # Otherwise general absolute elements have no strict less-than
         # relation. Distinct values compare greater in both directions,
         # so sorting preserves the input order.
-        return int(self._c != other._c)
+        return 1
 
     def __lt__(self, other):
         if _is_number_beside(other):
