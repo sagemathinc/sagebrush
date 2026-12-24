@@ -1,0 +1,52 @@
+{
+ "lib/_sage_groups.py :: GL.gens :: raise NotImplementedError(\"GL.gens outside GL(2,2)\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups"
+ },
+ "lib/_sage_groups.py :: MatrixGroup.conjugacy_classes_representatives :: raise NotImplementedError(\"MatrixGroup.conjugacy_classes_representatives for these generators\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups"
+ },
+ "lib/_sage_groups.py :: Sp.gens :: raise NotImplementedError(\"Sp.gens outside Sp(2,2)\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups"
+ },
+ "lib/_sage_groups.py :: _MatrixParent.__eq__ :: raise NotImplementedError(\"comparison with classical matrix group generators\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups"
+ },
+ "lib/_sage_groups.py :: _admit :: budget = heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage groups"
+ },
+ "lib/_sage_groups.py :: _admit :: if size > budget: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage groups"
+ },
+ "lib/_sage_groups.py :: _admit :: raise memory_guard(what, size, budget, \"one group\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage groups"
+ },
+ "lib/_sage_groups.py :: _field :: raise NotImplementedError(\"matrix groups require a finite field\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups"
+ }
+}

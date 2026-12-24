@@ -10,7 +10,7 @@ from .values import NULL, Lang, RVector, sym
 def _shown(n):
     """How many of a vector's elements its deparse can show on an error's one line: R prints only the call's first
     line, and each element takes at least three characters ("1, "), so the rest are never built."""
-    from .fmt import DEPARSE_CUTOFF
+    from .deparse import DEPARSE_CUTOFF
     return min(n, DEPARSE_CUTOFF // 3 + 2)
 
 
@@ -137,7 +137,7 @@ def _codes_dput(codes):
     step = codes[1] - codes[0] if codes[0] is not None and codes[1] is not None else 0
     if step in (1, -1) and all(codes[i] is not None and codes[i + 1] is not None and codes[i + 1] - codes[i] == step
                                for i in range(n - 1)):
-        from .fmt import RunEnd
+        from .deparse import RunEnd
         return Lang(sym(":"), [(None, RunEnd("integer", [codes[0]])), (None, RunEnd("integer", [codes[-1]]))])
     return Lang(sym("c"), [(None, RVector("integer", [e]) if e is not None else RVector("logical", [None]))
                            for e in codes[:_CALL_CODES]])
@@ -188,7 +188,7 @@ def _vector_expr(t, data, budget, names=None):
         return Lang(sym(EMPTY_CALLS[t]), [(None, RVector("double", [0.0]))])
     if _is_run(t, data):
         budget[0] -= 1
-        from .fmt import RunEnd
+        from .deparse import RunEnd
         return Lang(sym(":"), [(None, RunEnd("integer", [data[0]])), (None, RunEnd("integer", [data[-1]]))])
     if n == 1 and names is None:
         budget[0] -= 1

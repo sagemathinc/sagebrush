@@ -15,7 +15,7 @@ import re
 
 from . import mem
 from .eval import PLAIN, NotSupported, RError
-from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_parts, has_class, sym, unmatched
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_parts, has_class, sym, unmatched
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -106,6 +106,12 @@ def names_(sess, call, args):
 def index(sess, call, args):
     """x[i], read-only (`[<-` is A1.5's)."""
     from .frames import index_df, is_df
+    if not args:
+        # (`[`() with no argument at all, R 4.5.3)
+        return NULL
+    if isinstance(args[0][1], (RClosure, RBuiltin)):
+        from .callfns import not_subsettable
+        raise not_subsettable(sess, args[0][1], call)
     if isinstance(args[0][1], REnv):
         raise RError("object of type 'environment' is not subsettable", call)
     if len(args) == 2 and args[1][0] == "drop":
@@ -528,6 +534,9 @@ def dollar(sess, call, args):
         return NULL
     if isinstance(x, RVector):
         raise RError("$ operator is invalid for atomic vectors", call)
+    if isinstance(x, (RClosure, RBuiltin)):
+        from .callfns import not_subsettable
+        raise not_subsettable(sess, x, call)
     if isinstance(x, REnv):
         f = call.args[1][1]
         name = getattr(f, "name", None) or (f.data[0] if isinstance(f, RVector) and f.type == "character" and len(f.data) == 1 else None)
@@ -711,7 +720,12 @@ def _coercion(to):
     def conv(sess, call, args):
         if not args:
             return RVector(to, [])
-        v = _atomic(args[0][1], "as.%s()" % to)
+        v = args[0][1]
+        if to == "character" and isinstance(v, RList) and v.attrs and "class" in v.attrs and \
+                "condition" in v.attrs["class"].data:
+            from .conditions import as_text
+            return RVector("character", [as_text(v)])
+        v = _atomic(v, "as.%s()" % to)
         if v is NULL:
             return RVector(to, [])
         if to == "character" and has_class(v, "Date"):
@@ -881,6 +895,7 @@ def options(sess, call, args):
         if name is None:
             raise NotSupported("options() with an unnamed argument")
         if name == "digits":
+            sess.digits_set = True
             sess.options["digits"] = _digits_option(v, call, sess)
         elif name == "expressions":
             from .base import _integer_scalar
@@ -911,6 +926,7 @@ def options(sess, call, args):
             used = 0 if k is None else max(-9, min(9999, k))
             if used != k:
                 sess.warn("invalid 'scipen' %d, used %d" % (-2147483648 if k is None else k, used), call)
+            sess.digits_set = True
             sess.options["scipen"] = used
         elif name in ("width", "max.print"):
             if v is NULL:

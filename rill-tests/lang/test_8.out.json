@@ -1,0 +1,223 @@
+{
+ "cases": [
+  {
+   "id": "lang-filter-expression",
+   "status": 0,
+   "stderr": "",
+   "stdout": "expression(b(c))\nexpression(p = a, r = z)\n[1] \"expression\"\nexpression(a, NULL)\n"
+  },
+  {
+   "id": "lang-filter-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(x)\ng(a = x, c = y)\nNULL\n"
+  },
+  {
+   "id": "lang-lengths",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3 1\np q \n2 1 \n[1] 2\ninteger(0)\n[1] 3 1\n[1] 1 3 4\n[1] 4 1\n"
+  },
+  {
+   "id": "lang-as-name-of-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'language' object cannot be coerced to type 'symbol'\"\n[1] \"'list' object cannot be coerced to type 'symbol'\"\n[1] \"'list' object cannot be coerced to type 'symbol'\"\n[1] \"'language' object cannot be coerced to type 'symbol'\"\nx\n`a b`\n`3`\n[1] \"invalid data of mode 'double' (too short)\"\n[1] \"as.call(<character>) not feasible; consider str2lang(<char.>)\"\n"
+  },
+  {
+   "id": "lang-as-name-of-call-uncaught",
+   "status": 1,
+   "stderr": "Error in as.symbol(quote(f(x))) : \n  'language' object cannot be coerced to type 'symbol'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-formals-changed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] TRUE\n$a\n[1] 3\n\n$b\n[1] 2\n\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "lang-not-subsettable",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"notSubsettableError\" \"error\"               \"condition\"          \n[1] \"notSubsettableError\" \"error\"               \"condition\"          \n[1] \"notSubsettableError\" \"error\"               \"condition\"          \n[1] \"notSubsettableError\" \"error\"               \"condition\"          \n[1] \"notSubsettableError\" \"error\"               \"condition\"          \n[1] \"notSubsettableError\" \"error\"               \"condition\"          \n[1] \"object of type 'closure' is not subsettable\"\n"
+  },
+  {
+   "id": "lang-function-subset",
+   "status": 1,
+   "stderr": "Error in f[print(\"i\")] : object of type 'closure' is not subsettable\nExecution halted\n",
+   "stdout": "[1] \"object of type 'closure' is not subsettable\"\n[1] \"object of type 'closure' is not subsettable\"\n[1] \"object of type 'closure' is not subsettable\"\n[1] \"object of type 'closure' is not subsettable\"\n[1] \"object of type 'builtin' is not subsettable\"\n[1] \"object of type 'closure' is not subsettable\"\n[1] \"object of type 'special' is not subsettable\"\n[1] \"object of type 'builtin' is not subsettable\"\n[1] \"object of type 'closure' is not subsettable\"\n[1] \"object of type 'special' is not subsettable\"\n[1] \"i\"\n"
+  },
+  {
+   "id": "lang-function-subset-uncaught",
+   "status": 1,
+   "stderr": "Error in df$height : object of type 'closure' is not subsettable\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-stop-texts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"simpleError\" \"error\"       \"condition\"  \n[1] \"simpleError\" \"error\"       \"condition\"  \n[1] \"simpleError\" \"error\"       \"condition\"  \n[1] \"simpleError\" \"error\"       \"condition\"  \n[1] \"subscriptOutOfBoundsError\" \"error\"                    \n[3] \"condition\"                \n[1] \"simpleError\" \"error\"       \"condition\"  \n[1] \"right\"\n"
+  },
+  {
+   "id": "lang-get-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"getMissingError\" \"missingArgError\" \"error\"           \"condition\"      \n[1] \"getMissingError\" \"missingArgError\" \"error\"           \"condition\"      \n[1] \"getMissingError\" \"missingArgError\" \"error\"           \"condition\"      \n[1] \"evalError\"       \"missingArgError\" \"error\"           \"condition\"      \n"
+  },
+  {
+   "id": "lang-missing-function-uncaught",
+   "status": 1,
+   "stderr": "Error in fun(v) : argument \"fun\" is missing, with no default\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-error-field-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "lang-missing-function-loop",
+   "status": 1,
+   "stderr": "Error in f() : argument \"sum\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-missing-function-loop-closure",
+   "status": 1,
+   "stderr": "Error in paste(i) : argument \"paste\" is missing, with no default\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-missing-function-nested",
+   "status": 1,
+   "stderr": "Error in f() : argument \"sum\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-function-no-subscript",
+   "status": 1,
+   "stderr": "Error in f[[]] : object of type 'closure' is not subsettable\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-missing-function-eval",
+   "status": 1,
+   "stderr": "Error in sum(1) : argument \"sum\" is missing, with no default\nCalls: f -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-missing-function-eval-loop",
+   "status": 1,
+   "stderr": "Error in sum(1) : argument \"sum\" is missing, with no default\nCalls: f -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-missing-function-eval-outside",
+   "status": 1,
+   "stderr": "Error in sum(1) : argument \"sum\" is missing, with no default\nCalls: eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-missing-function-eval-made",
+   "status": 1,
+   "stderr": "Error in sum(1) : argument \"sum\" is missing, with no default\nCalls: f -> eval -> eval -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-missing-function-exit",
+   "status": 1,
+   "stderr": "Error in sum(1) : argument \"sum\" is missing, with no default\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-missing-function-default",
+   "status": 1,
+   "stderr": "Error in sum(1) : argument \"sum\" is missing, with no default\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-missing-function-delayed",
+   "status": 1,
+   "stderr": "Error in sum(1) : argument \"sum\" is missing, with no default\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-missing-function-argument",
+   "status": 1,
+   "stderr": "Error in g(sum(1)) : argument \"sum\" is missing, with no default\nCalls: f -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-missing-function-made",
+   "status": 1,
+   "stderr": "Error in g() : argument \"sum\" is missing, with no default\nCalls: f -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-no-index",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no index specified\"\n[1] \"no index specified\"\n[1] \"no index specified\"\n[1] \"no index specified\"\n[1] \"no index specified\"\n[1] \"no index specified\"\n[1] \"no index specified\"\n[1] \"no index specified\"\n[1] \"no index specified\"\n[1] \"missing subscript\"\n[1] \"object of type 'builtin' is not subsettable\"\n"
+  },
+  {
+   "id": "lang-empty-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 3\n[1] 4\n[1] 1\n[[1]]\n`[`\n\n[[2]]\nx\n\n[[3]]\n\n\n[1] FALSE\nx[]\nx[]\nx[[]] <- 1\n"
+  },
+  {
+   "id": "lang-empty-argument-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 3\n[1] 3\n"
+  },
+  {
+   "id": "lang-empty-argument-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] 0 0 0\n  a b\n1 1 3\n2 2 4\n  a b\n1 0 0\n2 0 0\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n[1] a b\nLevels: a b\n"
+  },
+  {
+   "id": "lang-if-expression-long",
+   "status": 1,
+   "stderr": "Error in if (expression(a, b, 3)) 1 : the condition has length > 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-dots-of-no-function",
+   "status": 1,
+   "stderr": "Error in f(1, ...) : could not find function \"f\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-no-index-more",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] \"no index specified\"\nNULL\n[1] \"argument is of length zero\"\n"
+  },
+  {
+   "id": "lang-everyday-functions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"union(a, b)[]\"\n[1] 1 2 3 4\na \nb \na \nb \n[1] \"argument \\\"union\\\" is missing, with no default\"\n"
+  },
+  {
+   "id": "lang-everyday-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'data' must be of a vector type, was 'pairlist'\"\n[1] \"comparison of these types is not implemented\"\n"
+  },
+  {
+   "id": "lang-no-index-exact",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no index specified\"\n[1] \"no index specified\"\n[1] \"no index specified\"\na\n[1] \"no index specified\"\n"
+  }
+ ],
+ "file": "rill-tests/lang/test_8.R",
+ "format": "rill-out",
+ "v": 1
+}

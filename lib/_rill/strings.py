@@ -20,7 +20,7 @@ import re
 
 from . import fmt, mem
 from .eval import PLAIN, NotSupported, RError
-from .values import MISSING, NULL, RVector, cplx_na, has_class
+from .values import MISSING, NULL, RList, RVector, cplx_na, has_class
 
 # the bytes reserved for each character of a string built here, as for the names c() builds (base.py): a string's
 # character takes up to 4 bytes in the host
@@ -33,6 +33,11 @@ def _as_chars(v, what):
     if v is NULL:
         return []
     if not isinstance(v, RVector):
+        if what != "nchar()" and isinstance(v, RList) and v.attrs and "class" in v.attrs and \
+                "condition" in v.attrs["class"].data:
+            # (as.character() dispatches: a condition's text, conditions.py)
+            from .conditions import as_text
+            return [as_text(v)]
         raise NotSupported("%s of this kind of value" % what)
     if v.type == "character":
         return v.data
@@ -915,6 +920,8 @@ def _scipen(v, sess, call):
 
 def format_(sess, call, args):
     x = _arg(args, "x")
+    if _arg(args, "digits") is not MISSING:
+        sess.digits_set = True
     if isinstance(x, RVector) and has_class(x, "summaryDefault"):
         from .dispatch import refuse_own_method
         refuse_own_method(sess, "format", x.attrs["class"].data)

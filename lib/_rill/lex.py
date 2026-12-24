@@ -13,6 +13,7 @@ token at its place (followed by EOF), so Rscript's statement-at-a-time loop
 still runs what comes first.
 """
 
+
 KEYWORDS = {
     "if": "IF", "else": "ELSE", "repeat": "REPEAT", "while": "WHILE", "function": "FUNCTION",
     "for": "FOR", "in": "IN", "next": "NEXT", "break": "BREAK",
@@ -45,6 +46,7 @@ INT_MAX = 2147483647
 # nest-parens-50 and -51, nest-braces-50 and -51)
 CONTEXT_DEPTH = 50
 HEX = "0123456789abcdefABCDEF"
+DIGITS = "0123456789"
 
 
 class Tok:
@@ -90,11 +92,12 @@ class Tok:
 
 
 def _ident_start(c):
-    return c.isalpha() or c == "."
+    return c.isalpha() or c == "." or c > "\x7f" and c.isdecimal()
 
 
 def _ident_char(c):
-    return c.isalnum() or c in "._"
+    # (another script's decimal digits are letters here, a superscript or a fraction is no part of a name, R 4.5.3)
+    return c.isalpha() or c in "._" or c.isdecimal()
 
 
 class _Lexer:
@@ -164,7 +167,7 @@ class _Lexer:
                     i += 1
                 continue
             line, col = self.line, i - self.line_start + 1
-            if c.isdigit() or (c == "." and i + 1 < n and src[i + 1].isdigit()):
+            if c in DIGITS or (c == "." and i + 1 < n and src[i + 1] in DIGITS):
                 j, value = number(src, i)
                 if value is None:
                     return self.error(i, j, None)
@@ -277,6 +280,11 @@ def lex(src):
     return _Lexer(src).run()
 
 
+def _past(src, k):
+    """The end of a malformed number read up to k: R's error shows the character that ended it, on its line."""
+    return k + 1 if k < len(src) and src[k] != "\n" else k
+
+
 def number(src, i):
     """The numeric constant at i: (end, value), where value is (type, python value,
     warning or None), or None for malformed input (R's "unexpected input")."""
@@ -297,17 +305,17 @@ def number(src, i):
                 j += 1
             frac = src[k:j]
         if not mant and not frac:
-            return j, None
+            return _past(src, j), None
         exp = ""
         if j < n and src[j] in "pP":
             k = j + 1
             if k < n and src[k] in "+-":
                 k += 1
-            if not (k < n and src[k].isdigit()):
-                return k, None
+            if not (k < n and src[k] in DIGITS):
+                return _past(src, k), None
             e0 = j + 1
             j = k
-            while j < n and src[j].isdigit():
+            while j < n and src[j] in DIGITS:
                 j += 1
             exp = src[e0:j]
         # (as as.numeric() reads it: rill-tests/arith/test_10.R)
@@ -315,20 +323,20 @@ def number(src, i):
         val = _hex_value(mant, frac, _hex_exponent(exp))
         has_dot = False
     else:
-        while j < n and src[j].isdigit():
+        while j < n and src[j] in DIGITS:
             j += 1
         if j < n and src[j] == ".":
             j += 1
-            while j < n and src[j].isdigit():
+            while j < n and src[j] in DIGITS:
                 j += 1
         if j < n and src[j] in "eE":
             k = j + 1
             if k < n and src[k] in "+-":
                 k += 1
-            if not (k < n and src[k].isdigit()):
-                return k, None
+            if not (k < n and src[k] in DIGITS):
+                return _past(src, k), None
             j = k
-            while j < n and src[j].isdigit():
+            while j < n and src[j] in DIGITS:
                 j += 1
         # (as access._parse_number reads a decimal string: the nearest double)
         val = float(src[i:j])
@@ -341,7 +349,7 @@ def number(src, i):
             if has_dot:
                 return j + 1, ("integer", int(val), "integer literal %s contains unnecessary decimal point" % text)
             return j + 1, ("integer", int(val), None)
-        if has_dot and not integral:
+        if has_dot and finite and not integral:
             return j + 1, ("double", float(val), "integer literal %s contains decimal; using numeric value" % text)
         return j + 1, ("double", float(val), "non-integer value %s qualified with L; using numeric value" % text)
     if j < n and src[j] == "i":
