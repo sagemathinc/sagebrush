@@ -18,7 +18,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browser } from "../../agents/a14-cases.mjs";
 import { startCloud } from "./test-harness.mjs";
-import { startTerminal } from "./cli-terminal.mjs";
+import { startTerminal } from "./test-cli-terminal-harness.mjs";
 
 const ws = join(dirname(fileURLToPath(import.meta.url)), "../../workspace"), J = JSON.stringify;
 let failures = 0, count = 0;

@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browser } from "../../agents/a14-cases.mjs";
 import { startCloud } from "./test-harness.mjs";
-import { startTerminal } from "./cli-terminal.mjs";
+import { startTerminal } from "./test-cli-terminal-harness.mjs";
 import { b64 as b64u, newId, random } from "../../workspace/fleet/core/bytes.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)), ws = join(here, "../../workspace"), J = JSON.stringify;

@@ -1,3 +1,4 @@
+// ci: none (the helper test-cli-join-page and test-sign-out-everywhere-page import)
 // The terminal's side of adding a command-line device, as `sb cloud login` goes, for the browser tests of the page's side
 // (test-cli-join-page.mjs, test-sign-out-everywhere-page.mjs): its own keys, the exchange under the pasted code, its own
 // check of the key chain, then a token by its signature.
