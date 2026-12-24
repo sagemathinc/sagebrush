@@ -26,7 +26,7 @@ class Natbib {
     const F = this.cls === "elsarticle" ? ELS : FIELDS, d = { style: null, ay: true }, seen = new Set(), title = new Map();
     // (a citation, its keys' first ones marked)
     const cite = (n) => { const first = n.key.split(",").map((k) => k.trim()).filter((k) => k && !seen.has(k)); for (const k of first) seen.add(k); if (first.length) n.first = first; };
-    // (late: null where text is set; a title's field when it is given, false, read for its lists and style only; when it
+    // (late: null where text is set; a title's field when it is given, false, read for its lists only; when it
     //  is printed, a list, of the \thanks notes met, set after the whole title)
     // (the title block: its fields' citations, then their notes')
     const block = () => {
@@ -34,10 +34,11 @@ class Natbib {
       for (const a of fields) walk(a, notes);
       for (const k of notes) walk(k, []);
     };
+    // (a hook's code, \AddToHook{cmd/maketitle/after}{...}, isn't run here: not read)
     const walk = (nodes, late = null) => {
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i], cs = this.csName(n);
-        if (cs === "bibliographystyle") d.style ??= this.str(this.arg(nodes, i)[0]).trim();
+        if (cs === "AddToHook") i = this.arg(nodes, this.opt(nodes, this.arg(nodes, i)[1])[1])[1]; else if (cs === "bibliographystyle" && late !== false) d.style ??= this.str(this.arg(nodes, i)[0]).trim();
         else if (late === null && F.includes(cs)) {
           const [a, j] = this.arg(nodes, this.opt(nodes, i)[1]);
           walk(a, false);
@@ -73,6 +74,8 @@ class Natbib {
       supBr: br, supSep: comma ? "," : ";", br: br || (num ? "[]" : "()"), sep: comma ? ", " : "; ", aysep: aas ? " " : ", ", dot: false, citep: rmp, noted: raised };
     if (!br && !semi && !comma && !sup && !aas && !set && this.cls !== "elsarticle") Object.assign(nat, STYLES[doc.style]);
     nat.ay = !nat.numbers && doc.ay;
+    // (for a .bbl made from a .bib, bib.ts: the style that ran, AASTeX's own where none did, and whether by number)
+    this.natFor = { style: doc.style || (/^aastex(?:631|701)$/.test(this.cls) ? "aasjournal" : ""), numbers: num || sup };
   }
   // (a \bibitem's natbib label, its parts as HTML; null if it isn't natbib's. keys: the code items (\sage) of each part,
   //  shown only where a citation prints that part: one the reader never sees is never run)
