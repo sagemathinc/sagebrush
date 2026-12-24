@@ -1,5 +1,6 @@
 // The Agents page (web/agents/page.ts): sending.
 import type { Thread, UserEntry } from "../../workspace/agent-chat/events";
+import { toast } from "./dom";
 import { putDraft } from "./drafts";
 import { hooks } from "./hooks";
 import { chooseLinuxAgent } from "./linux";
@@ -7,6 +8,8 @@ import { renderAll, renderThread, scrollToEnd } from "./render";
 import { current, live, session } from "./session";
 import { LINUX_PROTO, hostAgents, dictation, draftOf, editor, linuxOf, pageAgent, setPendingFirst } from "./state";
 import { clearContext } from "./chat-polish";
+import { filesOnWay } from "./md-composer";
+import { fitComposer } from "./composer-size";
 import { uiNext } from "./ui-flag";
 
 // ---------------------------------------------------------------------------
@@ -18,6 +21,8 @@ export function submit(mode: UserEntry["mode"]) {
   //  tab, say) never has them sent to the chat shown after it)
   if (uiNext() && draftOf && draftOf !== current().id) { renderAll(); return; }
   if (hostAgents?.opening(current().id)) return;
+  // (a file on its way into the message: it goes with it, so the message waits)
+  if (filesOnWay(draftOf || current().id, (c) => hostAgents?.nowId(c) ?? c)) { toast("A file is still being added: send again in a moment.", 3000); return; }
   // (the next UI: "/clear", the agent starts fresh after the confirm (page/chat-polish.ts); the command isn't sent)
   if (uiNext() && mode !== "note" && editor.value.trim() === "/clear") { editor.value = ""; putDraft(draftOf || current().id, "", true); void clearContext(current()); return; }
   // (a chat with no agent yet: choose one first; an open model's chat (the next UI) has its agent)
@@ -34,6 +39,7 @@ export function submit(mode: UserEntry["mode"]) {
   if (!session.submit(editor.value, mode)) return;
   for (const f of hooks.sent) f(current());
   editor.value = "";
+  fitComposer();
   putDraft(draftOf || current().id, "", true);
   renderAll();
   scrollToEnd(true);
