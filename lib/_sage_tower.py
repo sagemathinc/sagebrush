@@ -7,6 +7,7 @@ import operator
 import _sage_frac as _frac
 import _sage_mpoly as _multi
 import _sage_poly as _poly
+from _parents import polynomial_order as _polynomial_order
 from _parents import FactorizationOrder as _FactorizationOrder
 from _sage_rpoly import _admit
 
@@ -319,6 +320,8 @@ class _TowerPolynomial:
             return hash(self._flat_value())
         return _poly.poly_hash({((R._name, i),) if i else (): c for i, c in self.dict().items()})
 
+    __lt__, __le__, __gt__, __ge__ = _polynomial_order()
+
     def __eq__(self, other):
         try:
             if not self._ring._symbolic and isinstance(other, _multi.MFraction) and other.parent().ring() != self._ring._inner:
@@ -353,6 +356,8 @@ class _TowerPolynomial:
         return (-self) + other
 
     def __mul__(self, other):
+        if type(other).__name__ in ("Vector", "FFVector"):
+            return NotImplemented  # (entry by entry)
         a, b = self._pair(other)
         if not isinstance(a, _TowerPolynomial):
             return a * b

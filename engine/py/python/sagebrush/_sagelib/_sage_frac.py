@@ -36,6 +36,7 @@ def FractionField_(R):
     return _FIELDS[k]
 
 
+from _parents import polynomial_order as _polynomial_order
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
 class _FractionField(_ParentMethods):
     """The field of fractions of a univariate polynomial ring.
@@ -519,8 +520,8 @@ class FractionFieldElement:
             # a rational number in Frac(ZZ[x]): F(x) + 1/2 is (2*x + 1)/2
             q = _F(o)
             return FractionFieldElement(R(q.numerator), R(q.denominator), False)
-        if _foreign_nf_operand(o, R):
-            return None
+        if _foreign_nf_operand(o, R) or isinstance(o, list):
+            return None  # (a vector is no list of coefficients)
         try:
             return FractionFieldElement(R(o), R(1), False)
         except (TypeError, ValueError, ArithmeticError):
@@ -602,6 +603,8 @@ class FractionFieldElement:
         n, a = self._num._clear_denominators()
         d, b = self._den._clear_denominators()
         return F.fraction_field()(F(n) * F(b), F(d) * F(a))
+
+    __lt__, __le__, __gt__, __ge__ = _polynomial_order()
 
     def __eq__(self, o):
         if type(o).__name__ == "ndarray":

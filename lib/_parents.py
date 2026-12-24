@@ -1574,3 +1574,74 @@ def pushout(R, S):
         if not isinstance(P, Parent):
             raise NotImplementedError("pushout with %r is not available in sagebrush yet" % (P,))
     return coercion_model.pushout(R, S)
+
+
+def _polynomial_order(a, b):
+    """-1, 0 or 1 for the polynomials or fractions a and b (b may be a number), in the ring where they meet, None when
+    there is none: by the degree, then by the coefficients from the leading one down; fractions by the products with
+    the other denominator, as Sage. NaN, for which every test is False, when two symbolic coefficients can't be
+    compared: Sage's relation between them isn't true either.
+
+    EXAMPLES::
+
+        sage: t = QQ['t'].gen(); sorted([t^2, 1 - t, t, QQ['t'](3), -t^2]), max(t, 5), t/2 < t
+        ([3, -t + 1, t, -t^2, t^2], t, True)
+        sage: F = Frac(QQ['t']); 1/F(t) < F(t), F(t) < F(1), sorted([GF(5)['t'](4), GF(5)['t'](2)])
+        (True, False, [2, 4])
+        sage: s = SR['s'].gen(); max(s, x*s), max(s, 2*s)
+        (s, 2*s)
+    """
+    import _sage_matrix_sr as m
+    from _sage_ffmat import _scalar_parent
+    S = _scalar_parent(b)
+    if S is None or type(S).__name__ == "SeriesRing_":
+        return None
+    try:
+        P = m._meet(a.parent(), S)
+        if P is None:
+            return None
+        a, b = m._into(P, a), m._into(P, b)
+    except NotImplementedError:
+        return None
+    if hasattr(a, "_num"):
+        if not m._parts(P)[1].characteristic():
+            a, b = a._num * b._den, b._num * a._den
+        elif a == b:
+            return 0
+        else:
+            # (mod p Sage compares numerators, then denominators, over monic denominators)
+            n, d, k, e = a._num, a._den, b._num, b._den
+            if hasattr(d, "monic"):
+                n, d, k, e = n / d.leading_coefficient(), d.monic(), k / e.leading_coefficient(), e.monic()
+            a, b = (d, e) if n == k else (n, k)
+    if not hasattr(a, "list") or hasattr(a, "_d") and hasattr(a, "_cmp"):
+        return -1 if a < b else int(not a == b)
+    if a == b:
+        return 0
+    d, e = max(a.degree(), 0), max(b.degree(), 0)
+    if d != e:
+        return -1 if d < e else 1
+    for x, y in ((a[i], b[i]) for i in range(int(d), -1, -1)):
+        if x == y:
+            continue
+        try:
+            less = bool(x < y)
+        except TypeError:
+            # (complex numbers, by the real part first)
+            less = (x.real(), x.imag()) < (y.real(), y.imag())
+        if less:
+            return -1
+        if type(x).__name__ != "Expression" or bool(x > y):
+            return 1
+        break
+    return float("nan")
+
+
+def polynomial_order():
+    """The methods __lt__, __le__, __gt__ and __ge__ of a class of polynomials or fractions (_polynomial_order)."""
+    def method(test):
+        def compare(self, other):
+            c = _polynomial_order(self, other)
+            return NotImplemented if c is None else test(c)
+        return compare
+    return method(lambda c: c < 0), method(lambda c: c <= 0), method(lambda c: c > 0), method(lambda c: c >= 0)

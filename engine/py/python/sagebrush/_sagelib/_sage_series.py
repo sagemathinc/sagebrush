@@ -1623,6 +1623,8 @@ class Series:
         return o + (-self)
 
     def __mul__(self, o):
+        if isinstance(o, list):
+            return NotImplemented  # (a vector is no list of coefficients)
         self._check_var(o, "*")
         lifted = self._lift_base(o, "*")
         if lifted is not self:

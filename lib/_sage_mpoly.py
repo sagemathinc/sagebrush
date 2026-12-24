@@ -379,6 +379,7 @@ def MPolynomialRing(base, n=None, names=None, order="degrevlex"):
     return _RINGS[key]
 
 
+from _parents import polynomial_order as _polynomial_order
 from _parents import FactorizationOrder as _FactorizationOrder
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
 class MPolynomialRing_(_ParentMethods):
@@ -2127,6 +2128,37 @@ class MPolynomial:
         if p is None:
             raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (self._ring, _sa().parent(o)))
         return p
+
+    def _symbolic_(self):
+        """This polynomial in SR, where it meets a symbolic expression; None
+        over a ring of characteristic p, and over SR, whose expressions are
+        constants here.
+
+        EXAMPLES::
+
+            sage: u, v = QQ['u, v'].gens(); y = var('y'); y*(u + v/2), y + u/v, vector([y, 1])*u
+            (1/2*(2*u + v)*y, y + u/v, (u*y, u))
+        """
+        sr, K = _sa().SR, self._ring
+        while K is not sr and hasattr(K, "variable_name") and K.base_ring() is not K:
+            K = K.base_ring()
+        if K is sr or self._ring.characteristic():
+            return None
+        g = [sr.var(n) for n in self._ring._names]
+        terms = []
+        for e, c in self._d.items():
+            try:
+                c = sr(c)
+            except TypeError:
+                return None  # (in a number field without an embedding)
+            for x, k in zip(g, e):
+                if k:
+                    c = c * x ** int(k)
+            terms.append(c)
+        while len(terms) > 1:
+            # (in pairs: each term is copied log2(n) times, not n)
+            terms = [a + b for a, b in zip(terms[::2], terms[1::2])] + terms[len(terms) & ~1:]
+        return terms[0] if terms else sr(0)
 
     def __add__(self, o):
         o0, o = o, self._coerce(o)
@@ -5371,6 +5403,11 @@ class MFraction:
         S, c = p[0]._ring, p[1]
         return MFraction(S(self._num), S(self._den)), MFraction(c, S.one(), False)
 
+    def _symbolic_(self):
+        """This fraction in SR (None over a ring of characteristic p)."""
+        a, b = self._num._symbolic_(), self._den._symbolic_()
+        return None if a is None or b is None else a / b
+
     def __add__(self, o):
         self, o = self._meet(o)
         if o is None:
@@ -5421,15 +5458,18 @@ class MFraction:
             return MFraction(self._den ** (-n), self._num ** (-n), False)
         return MFraction(self._num ** n, self._den ** n, False)
 
+    __lt__, __le__, __gt__, __ge__ = _polynomial_order()
+
     def __eq__(self, o):
         if type(o).__name__ == "FractionFieldElement" and type(o._num).__name__ in ("Polynomial", "_TowerPolynomial"):
             return o == self
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner != self._num.parent():
             return o == self
-        self, o = self._meet(o)
-        if o is None:
-            return False
-        return self._num * o._den == o._num * self._den
+        a, b = self._meet(o)
+        if b is None:
+            # (a symbolic expression compares this fraction in SR)
+            return NotImplemented if type(o).__name__ == "Expression" else False
+        return a._num * b._den == b._num * a._den
 
     def __hash__(self):
         # (in _sage_frac_more, loaded on first use: not at Sage's start)

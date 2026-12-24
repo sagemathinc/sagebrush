@@ -8,6 +8,7 @@ import re as _re
 import _parents
 # (Sage's sage.structure.coerce_exceptions.CoercionException and
 # sage.categories.pushout.pushout, served to Sage's module paths)
+from _parents import polynomial_order as _polynomial_order
 from _parents import CoercionException, pushout
 import sys as _sys
 
@@ -1890,6 +1891,8 @@ class Polynomial:
                 raise ValueError("cannot take even root of negative number")
             return self if p % 2 else Polynomial(self._ring, [1])
         raise NotImplementedError("a polynomial to a fractional power (an n-th root) is not implemented in Sagebrush")
+
+    __lt__, __le__, __gt__, __ge__ = _polynomial_order()
 
     def __eq__(self, other):
         try:

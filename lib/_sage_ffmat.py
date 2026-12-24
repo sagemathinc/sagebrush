@@ -1244,7 +1244,7 @@ def _shape(x):
     if isinstance(x, FFVector):
         return ("vector", x._base, (x._e,), len(x._e))
     if isinstance(x, _sage_matrix.Vector) and not isinstance(x, _sage_matrix.SeriesVector):
-        return ("vector", x.base_ring(), (x,), list.__len__(x))
+        return ("vector", x._entry_base(), (x,), list.__len__(x))
     S = _scalar_parent(x)
     if S is not None or type(x) is float:
         return ("scalar", S, None, None)
@@ -1287,6 +1287,10 @@ def _coerced_eq(x, y):
             if y.degree() > 0:
                 return False
             y = y[0]
+    if type(x) is not FFVector or type(y) is not FFVector:
+        if isinstance(x, (_sage_matrix.Vector, FFVector)) and (
+                _sage_matrix._either_tracked(x, y) or isinstance(y, (_sage_matrix.Vector, FFVector)) and not len(x) and not len(y)):
+            return _sage_matrix._sr_module()._ring_eq(x, y)
     a, b = _shape(x), _shape(y)
     # Python has no reflected equality operator. Pass the original order
     # to a linear tensor when a vector is the left side of its equation.
@@ -1383,8 +1387,17 @@ def _vec_base(v):
         return v._base
     import _sage_matrix
     if isinstance(v, _sage_matrix.Vector) and not isinstance(v, _sage_matrix.SeriesVector):
-        return v.base_ring()
+        return v._entry_base()
     return None
+
+
+def _sage_matrix_of(v):
+    """The module of the vectors that remember a ring other than ZZ, QQ and SR when v is one, else None."""
+    if type(v) is FFVector or getattr(v, "_ring", None) is None:
+        return None
+    import _sage_matrix
+    m = _sage_matrix._sr_module()
+    return m if m._tracked(v) else None
 
 
 def _vector_op(u, v, op):
@@ -1395,6 +1408,10 @@ def _vector_op(u, v, op):
     "unsupported operand parent(s)" naming the vector spaces (the base
     rings for dot and cross products), ArithmeticError for dot products of
     different degrees."""
+    if type(u) is not FFVector or type(v) is not FFVector:
+        import _sage_matrix
+        if _sage_matrix._either_tracked(u, v) or not len(u) and not len(v):
+            return _sage_matrix._sr_module()._ring_op(u, v, op)
     if _nf_ring(_vec_base(u)) or _nf_ring(_vec_base(v)):
         u, v, r = _nf()._nf_vector_op(u, v, op)
         if r is not None:
@@ -1783,7 +1800,7 @@ class FFVector:
     # a vector, as in Sage)
     def __add__(self, o):
         if _vec_base(o) is None:
-            return NotImplemented
+            return self._kept(FFVector(self._base, self._e)) if type(o).__name__ in ("int", "Integer") and o == 0 else NotImplemented
         return self._kept(_vector_op(self, o, "+"), o)
 
     def _kept(self, v, o=None):
@@ -1796,20 +1813,23 @@ class FFVector:
 
     def __radd__(self, o):
         if _vec_base(o) is None:
-            return NotImplemented
+            return FFVector(self._base, self._e) if type(o).__name__ in ("int", "Integer") and o == 0 else NotImplemented
         return _vector_op(o, self, "+")
+
+    def __pos__(self):
+        return self._kept(FFVector(self._base, self._e))
 
     def __neg__(self):
         return self._kept(FFVector(self._base, [-a for a in self._e]))
 
     def __sub__(self, o):
         if _vec_base(o) is None:
-            return NotImplemented
+            return self._kept(FFVector(self._base, self._e)) if type(o).__name__ in ("int", "Integer") and o == 0 else NotImplemented
         return self._kept(_vector_op(self, o, "-"), o)
 
     def __rsub__(self, o):
         if _vec_base(o) is None:
-            return NotImplemented
+            return -self if type(o).__name__ in ("int", "Integer") and o == 0 else NotImplemented
         return _vector_op(o, self, "-")
 
     def _inexact_meet(self, o):
@@ -1823,6 +1843,8 @@ class FFVector:
         when either field is not one of these, or K is self's field and o
         already in it."""
         P, B = _sa().parent(o), self._base
+        if _ring_class(P) == "mod" and _ring_class(B) not in ("mod", None):
+            raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), P))
         kb, kp = _inexact_kind(B), _inexact_kind(P)
         if kb is None or kp is None:
             return None
@@ -1885,8 +1907,12 @@ class FFVector:
         return P is not None and _ring_class(P) is None
 
     def __mul__(self, o):
+        import _sage_matrix
+        if _sage_matrix._takes_ring(o):
+            w = _sage_matrix._where_tracked(self, o, "*")
+            if w is not None:
+                return w
         if _nf_base(self._base):
-            import _sage_matrix
             if _sage_matrix._poly_scalar(o):
                 return _sage_matrix.Vector.__mul__(self, o)
             v = self._in_tower(o)
@@ -1900,9 +1926,9 @@ class FFVector:
             return _over(K, [a * c for a in v])
         if isinstance(o, FFMatrix):
             return o._vecmat(self)
-        import _sage_matrix
         if isinstance(o, _sage_matrix.Matrix):
-            return _matrix_times_vector(o, self, True)
+            w = _sage_matrix._loose_product(o, self, True)
+            return _matrix_times_vector(o, self, True) if w is None else w
         c = _admit(self._base, o)
         if c is None:
             if isinstance(o, _F) or type(o).__name__ == "Rational":
@@ -1927,6 +1953,11 @@ class FFVector:
             ...
             TypeError: unsupported operand parent(s) for *: 'Rational Field' and 'Vector space of dimension 2 over Finite Field of size 5'
         """
+        import _sage_matrix
+        if _sage_matrix._takes_ring(o):
+            w = _sage_matrix._where_tracked(self, o, "*")
+            if w is not None:
+                return w
         if _nf_base(self._base):
             import _sage_matrix
             if _sage_matrix._poly_scalar(o):
@@ -1965,6 +1996,13 @@ class FFVector:
             ...
             TypeError: unsupported operand parent(s) for *: 'Vector space of dimension 2 over Finite Field of size 5' and 'Rational Field'
         """
+        import _sage_matrix
+        if _vec_base(o) is not None:
+            return _sage_matrix._sr_module()._ring_quotient(self, o)
+        if _sage_matrix._takes_ring(o):
+            w = _sage_matrix._where_tracked(self, o, "/")
+            if w is not None:
+                return w
         r = _nf_divide(self, o)
         if r is not None:
             return r
@@ -2877,6 +2915,9 @@ class FFMatrix:
         rings meets this one where Sage's coercion meets them (_meet,
         FFMatrix's examples).
         """
+        m = _sage_matrix_of(o)
+        if m is not None:
+            return m._ring_matvec(self, o, False)
         p = self._beside(o)
         if p is not None:
             return p * (o if hasattr(o, "nrows") else _nf()._plain(o))
@@ -2961,6 +3002,9 @@ class FFMatrix:
         return A, (v if isinstance(v, FFVector) and B is P else FFVector(P, _in_ring(P, v, B)))
 
     def _vecmat(self, v):
+        m = _sage_matrix_of(v)
+        if m is not None:
+            return m._ring_matvec(self, v, True)
         p = self._beside(v)
         if p is not None:
             return _nf()._plain(v) * p
@@ -3417,7 +3461,8 @@ class FFMatrix:
             sage: matrix(GF(5), [[1], [1]]).solve_right(vector(GF(5), [1, 2]), check=False)
             (1)
         """
-        from _sage_matrix import Matrix
+        from _sage_matrix import Matrix, _numbers
+        b = _numbers(b)
         S = b.base_ring() if isinstance(b, (FFMatrix, Matrix)) else _vec_base(b)
         # (the right-hand side's size first, as Sage: zip dropped equations,
         # so a short b was solved as if the missing entries did not exist)
@@ -4465,6 +4510,8 @@ class FFVectorSpace:
             sage: VectorSpace(GF(3), 2)([4, 5])
             (1, 2)
         """
+        from _sage_matrix import _numbers
+        x = _numbers(x)
         if x == 0 and not isinstance(x, (list, tuple, FFVector)):
             _admit_vector(self._base, self._n)
             return FFVector(self._base, [0] * self._n)
@@ -5161,7 +5208,7 @@ _MORE_SPACE = frozenset([
 ])
 _MORE_VECTOR = frozenset([
     "inner_product", "pairwise_product", "outer_product", "monic", "normalized", "lift", "lift_centered", "concatenate",
-    "numerical_approx", "n", "N", "dict", "subs",
+    "numerical_approx", "n", "N", "dict", "subs", "row", "column", "change_ring", "apply_map",
 ])
 
 

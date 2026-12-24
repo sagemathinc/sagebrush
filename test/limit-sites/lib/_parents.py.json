@@ -105,6 +105,11 @@
   "owner": "coercion model",
   "reason": "a catch around bringing two factorizations' values into one parent: without a conversion their own comparison decides; no cap"
  },
+ "lib/_parents.py :: _polynomial_order :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "vectors and their rings",
+  "reason": "polynomials whose rings aren't known to meet have no order here: Python's TypeError; refuses nothing for size"
+ },
  "lib/_parents.py :: _same_value :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "coercion model",

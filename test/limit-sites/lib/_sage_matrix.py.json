@@ -260,10 +260,20 @@
   "owner": "Sage kernel",
   "reason": "Unsupported parent or enumeration, independent of size"
  },
+ "lib/_sage_matrix.py :: Vector.__add__ :: raise TypeError(\"unsupported operand parent(s) for +: '%s' and '%s'\" % (self.parent(), _sa().parent(other))) #0": {
+  "class": "none",
+  "owner": "vectors",
+  "reason": "a type refusal, not a resource limit: a polynomial is not a vector, as Sage"
+ },
  "lib/_sage_matrix.py :: Vector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), other.parent())) #0": {
   "class": "none",
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's TypeError for a sum, difference or product of matrices and vectors of incompatible shapes (Sage's parent wording); it was zipped or truncated, a wrong answer; refuses nothing Sage computes"
+ },
+ "lib/_sage_matrix.py :: Vector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '<class 'list'>'\" % self.parent()) #0": {
+  "class": "none",
+  "owner": "symbolic vectors and matrices",
+  "reason": "a symbolic vector times a Python list: a TypeError, as in Sage"
  },
  "lib/_sage_matrix.py :: Vector.__rpow__ :: raise TypeError(\"unsupported operand parent(s) for ^: '%s' and '%s'\" % (_sa().parent(b), self.parent())) #0": {
   "class": "none",
@@ -274,6 +284,16 @@
   "class": "none",
   "owner": "sage kernel",
   "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
+ },
+ "lib/_sage_matrix.py :: Vector.__sub__ :: raise TypeError(\"unsupported operand parent(s) for -: '%s' and '%s'\" % (self.parent(), _sa().parent(other))) #0": {
+  "class": "none",
+  "owner": "vectors",
+  "reason": "a type refusal, not a resource limit: a polynomial is not a vector, as Sage"
+ },
+ "lib/_sage_matrix.py :: _AmbientOther.__repr__ :: except (AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "vectors",
+  "reason": "only the printed name: a ring that can't tell whether it is a domain is printed without the word"
  },
  "lib/_sage_matrix.py :: _HnfPairsAdmit.__init__ :: self.limit = _capacity.heap_figure() // 4 #0": {
   "class": "2",

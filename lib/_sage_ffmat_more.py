@@ -1336,6 +1336,65 @@ class FFMatrixMethods:
         return inv * c
 
 
+def _products(u, v, outer=False):
+    """The products of the entries of the vectors u and v in the ring where
+    they meet: a vector, or for outer the matrix of all of them.  TypeError
+    where there is none, for v no vector and for different lengths.
+
+    EXAMPLES::
+
+        sage: vector([1, 2]).pairwise_product(vector(GF(5), [3, 4])), vector([1, 2]).outer_product(vector(GF(5), [3, 4, 0]))
+        (
+                [3 4 0]
+        (3, 3), [1 3 0]
+        )
+    """
+    from _sage_matrix import Vector, SeriesVector
+    for w in (u, v):
+        if not isinstance(w, (Vector, FFVector)) or isinstance(w, SeriesVector):
+            raise TypeError("%s is not a vector over a ring that has products here" % (w,))
+    sa = _sa()
+    if not outer and len(u) != len(v):
+        raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (u.parent(), v.parent()))
+    if type(u) is FFVector and type(v) is FFVector and u._base is v._base:
+        P, a, b = u._base, u._e, v._e
+        if not outer:
+            return FFVector(P, [x * y for x, y in zip(a, b)])
+        return FFMatrix(P, [[x * y for y in b] for x in a], len(b))
+    from _sage_ffmat import _is_ff, _ring_class, _vector_pushout
+    from _sage_matrix import Matrix, _shape, _sr_module
+    if outer:
+        _shape(len(u), len(v))
+    m = _sr_module()
+    R, S = m._ring_of(u), m._ring_of(v)
+
+    def refused():
+        if not (m._tracked(u) or m._tracked(v)):
+            _vector_pushout(R, S)  # (it raises when it doesn't know where they meet)
+        return TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (u.parent(), v.parent()))
+    closed = [_ring_class(B) for A, B in ((R, S), (S, R)) if type(A).__name__ == m._ENCLOSING]
+    if "num" in closed:
+        raise refused()
+    try:
+        met = m._met(R, S, u, v, outer)
+    except NotImplementedError:
+        a, b = m._both_demoted(u, v)
+        if (a is not u or b is not v) and "nf" not in closed:
+            return _products(a, b, outer)
+        if not (m._tracked(u) or m._tracked(v)) or closed:
+            raise refused() from None
+        met = None, list(u), list(v)
+    if met is None:
+        raise refused()
+    P, a, b = met
+    if not outer:
+        return Vector(m._plain(x * y) for x, y in zip(a, b)) if P is None else m._in_ring(P, [x * y for x, y in zip(a, b)])
+    if P is not None and (P is sa.ZZ or P is sa.QQ or P is sa.SR or _is_ff(P)):
+        return sa.matrix(P, len(a), len(b), [x * y for x in a for y in b])
+    # (a matrix of polynomials doesn't record their ring)
+    return Matrix(sa.SR, [[x * y for y in b] for x in a], len(b))
+
+
 class FFVectorMethods:
     """FFVector's methods loaded on first use (copied onto FFVector)."""
 
@@ -1389,10 +1448,7 @@ class FFVectorMethods:
             sage: vector(GF(101), [1, 0, 3]).pairwise_product(vector(GF(101), [2, 5, 7]))
             (2, 0, 21)
         """
-        o = _vec_base(other)
-        if o is not self._base or len(other) != len(self):
-            raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self.parent(), other.parent()))
-        return FFVector(self._base, [a * b for a, b in zip(self._e, other)])
+        return _products(self, other)
 
     def outer_product(self, other):
         """The matrix with entries self[i] * other[j].
@@ -1403,8 +1459,48 @@ class FFVectorMethods:
             [ 2  5]
             [ 6 15]
         """
-        o = [self._base(x) for x in other]
-        return FFMatrix(self._base, [[a * b for b in o] for a in self._e], len(o))
+        return _products(self, other, True)
+
+    def row(self):
+        """The matrix with this vector as its row.
+
+        EXAMPLES::
+
+            sage: v = vector(GF(5), [1, 2]); v.row(), v.column()
+            (
+                   [1]
+            [1 2], [2]
+            )
+        """
+        return FFMatrix(self._base, [self._e], len(self._e))
+
+    def column(self):
+        """The matrix with this vector as its column (see row)."""
+        return FFMatrix(self._base, [[a] for a in self._e], 1)
+
+    def change_ring(self, R):
+        """The vector with its entries converted to the ring R.
+
+        EXAMPLES::
+
+            sage: vector(GF(5), [1, 2]).change_ring(GF(25, 'a')).parent()
+            Vector space of dimension 2 over Finite Field in a of size 5^2
+        """
+        from _sage_matrix import _sr_module
+        to = _sr_module()._to
+        # (into ZZ and QQ a residue by its lift, as vector() has it)
+        return _sa().vector(R, [to(R, x) for x in self._e])
+
+    def apply_map(self, phi, R=None):
+        """The vector of the values phi(a) for the entries a (over R).
+
+        EXAMPLES::
+
+            sage: vector(GF(5), [1, 2]).apply_map(lambda a: a^2), vector(GF(5), [1, 2]).apply_map(lambda a: ZZ(a) + 7, ZZ)
+            ((1, 4), (8, 9))
+        """
+        from _sage_matrix import _sr_module
+        return _sr_module()._mapped(self, phi, R) if self._e else self
 
     def monic(self):
         """self divided by its first nonzero entry (the zero vector as it is).

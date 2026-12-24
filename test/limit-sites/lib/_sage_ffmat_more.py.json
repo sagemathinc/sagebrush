@@ -49,6 +49,11 @@
   "owner": "Sage kernel",
   "reason": "a case Sagebrush does not compute yet, refused with an error or passed on to another method; not a cap"
  },
+ "lib/_sage_ffmat_more.py :: _products :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "vectors and their rings",
+  "reason": "rings whose meeting isn't known: the numbers in the vectors are used, or the products of the entries, or Sage's TypeError; refuses nothing for size"
+ },
  "lib/_sage_ffmat_more.py :: _solve_ring :: GF(5)'s).  NotImplementedError where sagebrush doesn't know it.\"\"\" #0": {
   "class": "coverage",
   "owner": "Sage kernel",

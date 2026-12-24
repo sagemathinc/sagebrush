@@ -1,0 +1,192 @@
+ZZ ZZ: (6, 4) in ZZ | (-2, 0) in ZZ | 13 in ZZ | True | True | (9, 4) in ZZ | (9, 6) in ZZ
+ZZ QQ: (7/2, 4) in QQ | (1/2, 0) in QQ | 11/2 in QQ | False | True | (3/2, 4) in QQ | (3/2, 1) in QQ
+ZZ RR: (6.00000000000000, 4.00000000000000) in RR | (-2.00000000000000, 0.000000000000000) in RR | 13.0000000000000 in RR | True | True | (9.00000000000000, 4.00000000000000) in RR | (9.00000000000000, 6.00000000000000) in RR
+ZZ SR: (x + 3, 4) in SR | (-x + 1, 0) in SR | 3*x + 4 in SR | False | True | (3*x, 4) in SR | (3*x, 2*x) in SR
+ZZ F5: (1, 4) in F5 | (3, 0) in F5 | 3 in F5 | True | True | (4, 4) in F5 | (4, 1) in F5
+ZZ Zt: (t + 3, 4) in Ut/ZZ | (-t + 1, 0) in Ut/ZZ | 3*t + 4 in Ut/ZZ | False | True | (3*t, 4) in Ut/ZZ | (3*t, 2*t) in Ut/ZZ
+ZZ Qt: (t + 3, 4) in Ut/QQ | (-t + 1, 0) in Ut/QQ | 3*t + 4 in Ut/QQ | False | True | (3*t, 4) in Ut/QQ | (3*t, 2*t) in Ut/QQ
+ZZ Frac: ((3*t + 1)/t, 4) in Frac Ut/QQ | ((t - 1)/t, 0) in Frac Ut/QQ | (4*t + 3)/t in Frac Ut/QQ | False | True | (3/t, 4) in Frac Ut/QQ | (3/t, 2/t) in Frac Ut/QQ
+ZZ F5t: (t + 3, 4) in Ut/F5 | (4*t + 1, 0) in Ut/F5 | 3*t + 4 in Ut/F5 | False | True | (3*t, 4) in Ut/F5 | (3*t, 2*t) in Ut/F5
+ZZ Qtw: (w + 3, 4) in Uw/Ut/QQ | (-w + 1, 0) in Uw/Ut/QQ | 3*w + 4 in Uw/Ut/QQ | False | True | (3*w, 4) in Uw/Ut/QQ | (3*w, 2*w) in Uw/Ut/QQ
+ZZ Quv: (u + 3, 4) in Mu, v/QQ | (-u + 1, 0) in Mu, v/QQ | 3*u + 4 in Mu, v/QQ | False | True | (3*u, 4) in Mu, v/QQ | (3*u, 2*u) in Mu, v/QQ
+ZZ SRs: (s + 3, 4) in Us/SR | (-s + 1, 0) in Us/SR | 3*s + 4 in Us/SR | False | True | (3*s, 4) in Us/SR | (3*s, 2*s) in Us/SR
+QQ ZZ: (7/2, 4) in QQ | (-2, 0) in QQ | 11/2 in QQ | False | True | (3/2, 4) in QQ | (3/2, 6) in QQ
+QQ QQ: (1, 4) in QQ | (1/2, 0) in QQ | 17/4 in QQ | True | True | (1/4, 4) in QQ | (1/4, 1) in QQ
+QQ RR: (3.50000000000000, 4.00000000000000) in RR | (-2.00000000000000, 0.000000000000000) in RR | 5.50000000000000 in RR | False | True | (1.50000000000000, 4.00000000000000) in RR | (1.50000000000000, 6.00000000000000) in RR
+QQ SR: (x + 1/2, 4) in SR | (-x + 1, 0) in SR | 1/2*x + 4 in SR | False | True | (1/2*x, 4) in SR | (1/2*x, 2*x) in SR
+QQ F5: TypeError | TypeError | TypeError | False | False | TypeError | (4, 1) in F5
+QQ Zt: (t + 1/2, 4) in Ut/QQ | (-t + 1, 0) in Ut/QQ | 1/2*t + 4 in Ut/QQ | False | True | (1/2*t, 4) in Ut/QQ | (1/2*t, 2*t) in Ut/QQ
+QQ Qt: (t + 1/2, 4) in Ut/QQ | (-t + 1, 0) in Ut/QQ | 1/2*t + 4 in Ut/QQ | False | True | (1/2*t, 4) in Ut/QQ | (1/2*t, 2*t) in Ut/QQ
+QQ Frac: ((1/2*t + 1)/t, 4) in Frac Ut/QQ | ((t - 1)/t, 0) in Frac Ut/QQ | (4*t + 1/2)/t in Frac Ut/QQ | False | True | (1/2/t, 4) in Frac Ut/QQ | (1/2/t, 2/t) in Frac Ut/QQ
+QQ F5t: TypeError | TypeError | TypeError | False | False | TypeError | (3*t, 2*t) in Ut/F5
+QQ Qtw: (w + 1/2, 4) in Uw/Ut/QQ | (-w + 1, 0) in Uw/Ut/QQ | 1/2*w + 4 in Uw/Ut/QQ | False | True | (1/2*w, 4) in Uw/Ut/QQ | (1/2*w, 2*w) in Uw/Ut/QQ
+QQ Quv: (u + 1/2, 4) in Mu, v/QQ | (-u + 1, 0) in Mu, v/QQ | 1/2*u + 4 in Mu, v/QQ | False | True | (1/2*u, 4) in Mu, v/QQ | (1/2*u, 2*u) in Mu, v/QQ
+QQ SRs: (s + 1/2, 4) in Us/SR | (-s + 1, 0) in Us/SR | 1/2*s + 4 in Us/SR | False | True | (1/2*s, 4) in Us/SR | (1/2*s, 2*s) in Us/SR
+RR ZZ: (6.00000000000000, 4.00000000000000) in RR | (-2.00000000000000, 0.000000000000000) in RR | 13.0000000000000 in RR | True | True | (9.00000000000000, 4.00000000000000) in RR | (9.00000000000000, 6.00000000000000) in RR
+RR QQ: (3.50000000000000, 4.00000000000000) in RR | (0.500000000000000, 0.000000000000000) in RR | 5.50000000000000 in RR | False | True | (1.50000000000000, 4.00000000000000) in RR | (1.50000000000000, 1.00000000000000) in RR
+RR RR: (6.00000000000000, 4.00000000000000) in RR | (-2.00000000000000, 0.000000000000000) in RR | 13.0000000000000 in RR | True | True | (9.00000000000000, 4.00000000000000) in RR | (9.00000000000000, 6.00000000000000) in RR
+RR SR: (x + 3.00000000000000, 4.00000000000000) in SR | (-x + 1.00000000000000, 0.000000000000000) in SR | 3.00000000000000*x + 4.00000000000000 in SR | False | True | (3.00000000000000*x, 4.00000000000000) in SR | (3.00000000000000*x, 2.00000000000000*x) in SR
+RR F5: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+RR Zt: (t + 3.00000000000000, 4.00000000000000) in Ut/RR | (-t + 1.00000000000000, 0) in Ut/RR | 3.00000000000000*t + 4.00000000000000 in Ut/RR | False | True | (3.00000000000000*t, 4.00000000000000) in Ut/RR | (3.00000000000000*t, 2.00000000000000*t) in Ut/RR
+RR Qt: (t + 3.00000000000000, 4.00000000000000) in Ut/RR | (-t + 1.00000000000000, 0) in Ut/RR | 3.00000000000000*t + 4.00000000000000 in Ut/RR | False | True | (3.00000000000000*t, 4.00000000000000) in Ut/RR | (3.00000000000000*t, 2.00000000000000*t) in Ut/RR
+RR Frac: ((3.00000000000000*t + 1.00000000000000)/t, 4.00000000000000) in Frac Ut/RR | ((t - 1.00000000000000)/t, 0) in Frac Ut/RR | (4.00000000000000*t + 3.00000000000000)/t in Frac Ut/RR | False | True | (3.00000000000000/t, 4.00000000000000) in Frac Ut/RR | (3.00000000000000/t, 2.00000000000000/t) in Frac Ut/RR
+RR F5t: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+RR Qtw: (w + 3.00000000000000, 4.00000000000000) in Uw/Ut/RR | (-w + 1.00000000000000, 0) in Uw/Ut/RR | 3.00000000000000*w + 4.00000000000000 in Uw/Ut/RR | False | True | (3.00000000000000*w, 4.00000000000000) in Uw/Ut/RR | (3.00000000000000*w, 2.00000000000000*w) in Uw/Ut/RR
+RR Quv: (u + 3.00000000000000, 4.00000000000000) in Mu, v/RR | (-u + 1.00000000000000, 0) in Mu, v/RR | 3.00000000000000*u + 4.00000000000000 in Mu, v/RR | False | True | (3.00000000000000*u, 4.00000000000000) in Mu, v/RR | (3.00000000000000*u, 2.00000000000000*u) in Mu, v/RR
+RR SRs: (s + 3.00000000000000, 4.00000000000000) in Us/SR | (-s + 1.00000000000000, 0) in Us/SR | 3.00000000000000*s + 4.00000000000000 in Us/SR | False | True | (3.00000000000000*s, 4.00000000000000) in Us/SR | (3.00000000000000*s, 2.00000000000000*s) in Us/SR
+SR ZZ: (x + 3, 4) in SR | (-2, 0) in SR | 3*x + 4 in SR | False | True | (3*x, 4) in SR | (3*x, 6) in SR
+SR QQ: (x + 1/2, 4) in SR | (1/2, 0) in SR | 1/2*x + 4 in SR | False | True | (1/2*x, 4) in SR | (1/2*x, 1) in SR
+SR RR: (x + 3.00000000000000, 4.00000000000000) in SR | (-2.00000000000000, 0.000000000000000) in SR | 3.00000000000000*x + 4.00000000000000 in SR | False | True | (3.00000000000000*x, 4.00000000000000) in SR | (3.00000000000000*x, 6.00000000000000) in SR
+SR SR: (2*x, 4) in SR | (-x + 1, 0) in SR | x^2 + 4 in SR | True | True | (x^2, 4) in SR | (x^2, 2*x) in SR
+SR F5: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+SR Zt: (t + x, 4) in SR | (-t + 1, 0) in SR | t*x + 4 in SR | False | True | (t*x, 4) in SR | (t*x, 2*t) in SR
+SR Qt: (t + x, 4) in SR | (-t + 1, 0) in SR | t*x + 4 in SR | False | True | (t*x, 4) in SR | (t*x, 2*t) in SR
+SR Frac: (x + 1/t, 4) in SR | (-1/t + 1, 0) in SR | x/t + 4 in SR | False | True | (x/t, 4) in SR | (x/t, 2/t) in SR
+SR F5t: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+SR Qtw: (w + x, 4) in SR | (-w + 1, 0) in SR | w*x + 4 in SR | False | True | (w*x, 4) in SR | (w*x, 2*w) in SR
+SR Quv: (u + x, 4) in SR | (-u + 1, 0) in SR | u*x + 4 in SR | False | True | (u*x, 4) in SR | (u*x, 2*u) in SR
+SR SRs: (s + x, 4) in Us/SR | (-s + 1, 0) in Us/SR | x*s + 4 in Us/SR | False | True | (x*s, 4) in Us/SR | (x*s, 2*s) in Us/SR
+F5 ZZ: (1, 4) in F5 | (3, 0) in F5 | 3 in F5 | True | True | (4, 4) in F5 | (4, 1) in F5
+F5 QQ: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+F5 RR: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+F5 SR: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+F5 F5: (1, 4) in F5 | (3, 0) in F5 | 3 in F5 | True | True | (4, 4) in F5 | (4, 1) in F5
+F5 Zt: (t + 3, 4) in Ut/F5 | (4*t + 1, 0) in Ut/F5 | 3*t + 4 in Ut/F5 | False | True | (3*t, 4) in Ut/F5 | (3*t, 2*t) in Ut/F5
+F5 Qt: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+F5 Frac: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+F5 F5t: (t + 3, 4) in Ut/F5 | (4*t + 1, 0) in Ut/F5 | 3*t + 4 in Ut/F5 | False | True | (3*t, 4) in Ut/F5 | (3*t, 2*t) in Ut/F5
+F5 Qtw: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+F5 Quv: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+F5 SRs: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+Zt ZZ: (t + 3, 4) in Ut/ZZ | (-2, 0) in Ut/ZZ | 3*t + 4 in Ut/ZZ | False | True | (3*t, 4) in Ut/ZZ | (3*t, 6) in Ut/ZZ
+Zt QQ: (t + 1/2, 4) in Ut/QQ | (1/2, 0) in Ut/QQ | 1/2*t + 4 in Ut/QQ | False | True | (1/2*t, 4) in Ut/QQ | (1/2*t, 1) in Ut/QQ
+Zt RR: (t + 3.00000000000000, 4.00000000000000) in Ut/RR | (-2.00000000000000, 0) in Ut/RR | 3.00000000000000*t + 4.00000000000000 in Ut/RR | False | True | (3.00000000000000*t, 4.00000000000000) in Ut/RR | (3.00000000000000*t, 6.00000000000000) in Ut/RR
+Zt SR: (t + x, 4) in SR | (-x + 1, 0) in SR | t*x + 4 in SR | False | True | (t*x, 4) in SR | (t*x, 2*x) in SR
+Zt F5: (t + 3, 4) in Ut/F5 | (3, 0) in Ut/F5 | 3*t + 4 in Ut/F5 | False | True | (3*t, 4) in Ut/F5 | (3*t, 1) in Ut/F5
+Zt Zt: (2*t, 4) in Ut/ZZ | (-t + 1, 0) in Ut/ZZ | t^2 + 4 in Ut/ZZ | True | True | (t^2, 4) in Ut/ZZ | (t^2, 2*t) in Ut/ZZ
+Zt Qt: (2*t, 4) in Ut/QQ | (-t + 1, 0) in Ut/QQ | t^2 + 4 in Ut/QQ | True | True | (t^2, 4) in Ut/QQ | (t^2, 2*t) in Ut/QQ
+Zt Frac: ((t^2 + 1)/t, 4) in Frac Ut/QQ | ((t - 1)/t, 0) in Frac Ut/QQ | 5 in Frac Ut/QQ | False | True | (1, 4) in Frac Ut/QQ | (1, 2/t) in Frac Ut/QQ
+Zt F5t: (2*t, 4) in Ut/F5 | (4*t + 1, 0) in Ut/F5 | t^2 + 4 in Ut/F5 | True | True | (t^2, 4) in Ut/F5 | (t^2, 2*t) in Ut/F5
+Zt Qtw: (w + t, 4) in Uw/Ut/QQ | (-w + 1, 0) in Uw/Ut/QQ | t*w + 4 in Uw/Ut/QQ | False | True | (t*w, 4) in Uw/Ut/QQ | (t*w, 2*w) in Uw/Ut/QQ
+Zt Quv: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+Zt SRs: (s + t, 4) in Us/SR | (-s + 1, 0) in Us/SR | t*s + 4 in Us/SR | False | True | (t*s, 4) in Us/SR | (t*s, 2*s) in Us/SR
+Qt ZZ: (t + 3, 4) in Ut/QQ | (-2, 0) in Ut/QQ | 3*t + 4 in Ut/QQ | False | True | (3*t, 4) in Ut/QQ | (3*t, 6) in Ut/QQ
+Qt QQ: (t + 1/2, 4) in Ut/QQ | (1/2, 0) in Ut/QQ | 1/2*t + 4 in Ut/QQ | False | True | (1/2*t, 4) in Ut/QQ | (1/2*t, 1) in Ut/QQ
+Qt RR: (t + 3.00000000000000, 4.00000000000000) in Ut/RR | (-2.00000000000000, 0) in Ut/RR | 3.00000000000000*t + 4.00000000000000 in Ut/RR | False | True | (3.00000000000000*t, 4.00000000000000) in Ut/RR | (3.00000000000000*t, 6.00000000000000) in Ut/RR
+Qt SR: (t + x, 4) in SR | (-x + 1, 0) in SR | t*x + 4 in SR | False | True | (t*x, 4) in SR | (t*x, 2*x) in SR
+Qt F5: TypeError | TypeError | TypeError | False | False | TypeError | (3*t, 1) in Ut/F5
+Qt Zt: (2*t, 4) in Ut/QQ | (-t + 1, 0) in Ut/QQ | t^2 + 4 in Ut/QQ | True | True | (t^2, 4) in Ut/QQ | (t^2, 2*t) in Ut/QQ
+Qt Qt: (2*t, 4) in Ut/QQ | (-t + 1, 0) in Ut/QQ | t^2 + 4 in Ut/QQ | True | True | (t^2, 4) in Ut/QQ | (t^2, 2*t) in Ut/QQ
+Qt Frac: ((t^2 + 1)/t, 4) in Frac Ut/QQ | ((t - 1)/t, 0) in Frac Ut/QQ | 5 in Frac Ut/QQ | False | True | (1, 4) in Frac Ut/QQ | (1, 2/t) in Frac Ut/QQ
+Qt F5t: TypeError | TypeError | TypeError | False | False | TypeError | (t^2, 2*t) in Ut/F5
+Qt Qtw: (w + t, 4) in Uw/Ut/QQ | (-w + 1, 0) in Uw/Ut/QQ | t*w + 4 in Uw/Ut/QQ | False | True | (t*w, 4) in Uw/Ut/QQ | (t*w, 2*w) in Uw/Ut/QQ
+Qt Quv: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+Qt SRs: (s + t, 4) in Us/SR | (-s + 1, 0) in Us/SR | t*s + 4 in Us/SR | False | True | (t*s, 4) in Us/SR | (t*s, 2*s) in Us/SR
+Frac ZZ: ((3*t + 1)/t, 4) in Frac Ut/QQ | (-2, 0) in Frac Ut/QQ | (4*t + 3)/t in Frac Ut/QQ | False | True | (3/t, 4) in Frac Ut/QQ | (3/t, 6) in Frac Ut/QQ
+Frac QQ: ((1/2*t + 1)/t, 4) in Frac Ut/QQ | (1/2, 0) in Frac Ut/QQ | (4*t + 1/2)/t in Frac Ut/QQ | False | True | (1/2/t, 4) in Frac Ut/QQ | (1/2/t, 1) in Frac Ut/QQ
+Frac RR: ((3.00000000000000*t + 1.00000000000000)/t, 4.00000000000000) in Frac Ut/RR | (-2.00000000000000, 0) in Frac Ut/RR | (4.00000000000000*t + 3.00000000000000)/t in Frac Ut/RR | False | True | (3.00000000000000/t, 4.00000000000000) in Frac Ut/RR | (3.00000000000000/t, 6.00000000000000) in Frac Ut/RR
+Frac SR: (x + 1/t, 4) in SR | (-x + 1, 0) in SR | x/t + 4 in SR | False | True | (x/t, 4) in SR | (x/t, 2*x) in SR
+Frac F5: TypeError | TypeError | TypeError | False | False | TypeError | (3/t, 1) in Frac Ut/F5
+Frac Zt: ((t^2 + 1)/t, 4) in Frac Ut/QQ | (-t + 1, 0) in Frac Ut/QQ | 5 in Frac Ut/QQ | False | True | (1, 4) in Frac Ut/QQ | (1, 2*t) in Frac Ut/QQ
+Frac Qt: ((t^2 + 1)/t, 4) in Frac Ut/QQ | (-t + 1, 0) in Frac Ut/QQ | 5 in Frac Ut/QQ | False | True | (1, 4) in Frac Ut/QQ | (1, 2*t) in Frac Ut/QQ
+Frac Frac: (2/t, 4) in Frac Ut/QQ | ((t - 1)/t, 0) in Frac Ut/QQ | (4*t^2 + 1)/t^2 in Frac Ut/QQ | True | True | (1/t^2, 4) in Frac Ut/QQ | (1/t^2, 2/t) in Frac Ut/QQ
+Frac F5t: TypeError | TypeError | TypeError | False | False | TypeError | (1, 2*t) in Frac Ut/F5
+Frac Qtw: (w + 1/t, 4) in Uw/Frac Ut/QQ | (-w + 1, 0) in Uw/Frac Ut/QQ | 1/t*w + 4 in Uw/Frac Ut/QQ | False | True | (1/t*w, 4) in Uw/Frac Ut/QQ | (1/t*w, 2*w) in Uw/Frac Ut/QQ
+Frac Quv: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+Frac SRs: (s + 1/t, 4) in Us/SR | (-s + 1, 0) in Us/SR | 1/t*s + 4 in Us/SR | False | True | (1/t*s, 4) in Us/SR | (1/t*s, 2*s) in Us/SR
+F5t ZZ: (t + 3, 4) in Ut/F5 | (3, 0) in Ut/F5 | 3*t + 4 in Ut/F5 | False | True | (3*t, 4) in Ut/F5 | (3*t, 1) in Ut/F5
+F5t QQ: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+F5t RR: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+F5t SR: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+F5t F5: (t + 3, 4) in Ut/F5 | (3, 0) in Ut/F5 | 3*t + 4 in Ut/F5 | False | True | (3*t, 4) in Ut/F5 | (3*t, 1) in Ut/F5
+F5t Zt: (2*t, 4) in Ut/F5 | (4*t + 1, 0) in Ut/F5 | t^2 + 4 in Ut/F5 | True | True | (t^2, 4) in Ut/F5 | (t^2, 2*t) in Ut/F5
+F5t Qt: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+F5t Frac: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+F5t F5t: (2*t, 4) in Ut/F5 | (4*t + 1, 0) in Ut/F5 | t^2 + 4 in Ut/F5 | True | True | (t^2, 4) in Ut/F5 | (t^2, 2*t) in Ut/F5
+F5t Qtw: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+F5t Quv: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+F5t SRs: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+Qtw ZZ: (w + 3, 4) in Uw/Ut/QQ | (-2, 0) in Uw/Ut/QQ | 3*w + 4 in Uw/Ut/QQ | False | True | (3*w, 4) in Uw/Ut/QQ | (3*w, 6) in Uw/Ut/QQ
+Qtw QQ: (w + 1/2, 4) in Uw/Ut/QQ | (1/2, 0) in Uw/Ut/QQ | 1/2*w + 4 in Uw/Ut/QQ | False | True | (1/2*w, 4) in Uw/Ut/QQ | (1/2*w, 1) in Uw/Ut/QQ
+Qtw RR: (w + 3.00000000000000, 4.00000000000000) in Uw/Ut/RR | (-2.00000000000000, 0) in Uw/Ut/RR | 3.00000000000000*w + 4.00000000000000 in Uw/Ut/RR | False | True | (3.00000000000000*w, 4.00000000000000) in Uw/Ut/RR | (3.00000000000000*w, 6.00000000000000) in Uw/Ut/RR
+Qtw SR: (w + x, 4) in SR | (-x + 1, 0) in SR | w*x + 4 in SR | False | True | (w*x, 4) in SR | (w*x, 2*x) in SR
+Qtw F5: TypeError | TypeError | TypeError | False | False | TypeError | (3*w, 1) in Uw/Ut/F5
+Qtw Zt: (w + t, 4) in Uw/Ut/QQ | (-t + 1, 0) in Uw/Ut/QQ | t*w + 4 in Uw/Ut/QQ | False | True | (t*w, 4) in Uw/Ut/QQ | (t*w, 2*t) in Uw/Ut/QQ
+Qtw Qt: (w + t, 4) in Uw/Ut/QQ | (-t + 1, 0) in Uw/Ut/QQ | t*w + 4 in Uw/Ut/QQ | False | True | (t*w, 4) in Uw/Ut/QQ | (t*w, 2*t) in Uw/Ut/QQ
+Qtw Frac: (w + 1/t, 4) in Uw/Frac Ut/QQ | ((t - 1)/t, 0) in Uw/Frac Ut/QQ | 1/t*w + 4 in Uw/Frac Ut/QQ | False | True | (1/t*w, 4) in Uw/Frac Ut/QQ | (1/t*w, 2/t) in Uw/Frac Ut/QQ
+Qtw F5t: TypeError | TypeError | TypeError | False | False | TypeError | (t*w, 2*t) in Uw/Ut/F5
+Qtw Qtw: (2*w, 4) in Uw/Ut/QQ | (-w + 1, 0) in Uw/Ut/QQ | w^2 + 4 in Uw/Ut/QQ | True | True | (w^2, 4) in Uw/Ut/QQ | (w^2, 2*w) in Uw/Ut/QQ
+Qtw Quv: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+Qtw SRs: (s + w, 4) in Us/SR | (-s + 1, 0) in Us/SR | w*s + 4 in Us/SR | False | True | (w*s, 4) in Us/SR | (w*s, 2*s) in Us/SR
+Quv ZZ: (u + 3, 4) in Mu, v/QQ | (-2, 0) in Mu, v/QQ | 3*u + 4 in Mu, v/QQ | False | True | (3*u, 4) in Mu, v/QQ | (3*u, 6) in Mu, v/QQ
+Quv QQ: (u + 1/2, 4) in Mu, v/QQ | (1/2, 0) in Mu, v/QQ | 1/2*u + 4 in Mu, v/QQ | False | True | (1/2*u, 4) in Mu, v/QQ | (1/2*u, 1) in Mu, v/QQ
+Quv RR: (u + 3.00000000000000, 4.00000000000000) in Mu, v/RR | (-2.00000000000000, 0) in Mu, v/RR | 3.00000000000000*u + 4.00000000000000 in Mu, v/RR | False | True | (3.00000000000000*u, 4.00000000000000) in Mu, v/RR | (3.00000000000000*u, 6.00000000000000) in Mu, v/RR
+Quv SR: (u + x, 4) in SR | (-x + 1, 0) in SR | u*x + 4 in SR | False | True | (u*x, 4) in SR | (u*x, 2*x) in SR
+Quv F5: TypeError | TypeError | TypeError | False | False | TypeError | (-2*u, 1) in Mu, v/F5
+Quv Zt: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+Quv Qt: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+Quv Frac: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+Quv F5t: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+Quv Qtw: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+Quv Quv: (2*u, 4) in Mu, v/QQ | (-u + 1, 0) in Mu, v/QQ | u^2 + 4 in Mu, v/QQ | True | True | (u^2, 4) in Mu, v/QQ | (u^2, 2*u) in Mu, v/QQ
+Quv SRs: (s + u, 4) in Us/SR | (-s + 1, 0) in Us/SR | u*s + 4 in Us/SR | False | True | (u*s, 4) in Us/SR | (u*s, 2*s) in Us/SR
+SRs ZZ: (s + 3, 4) in Us/SR | (-2, 0) in Us/SR | 3*s + 4 in Us/SR | False | True | (3*s, 4) in Us/SR | (3*s, 6) in Us/SR
+SRs QQ: (s + 1/2, 4) in Us/SR | (1/2, 0) in Us/SR | 1/2*s + 4 in Us/SR | False | True | (1/2*s, 4) in Us/SR | (1/2*s, 1) in Us/SR
+SRs RR: (s + 3.00000000000000, 4.00000000000000) in Us/SR | (-2.00000000000000, 0) in Us/SR | 3.00000000000000*s + 4.00000000000000 in Us/SR | False | True | (3.00000000000000*s, 4.00000000000000) in Us/SR | (3.00000000000000*s, 6.00000000000000) in Us/SR
+SRs SR: (s + x, 4) in Us/SR | (-x + 1, 0) in Us/SR | x*s + 4 in Us/SR | False | True | (x*s, 4) in Us/SR | (x*s, 2*x) in Us/SR
+SRs F5: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+SRs Zt: (s + t, 4) in Us/SR | (-t + 1, 0) in Us/SR | t*s + 4 in Us/SR | False | True | (t*s, 4) in Us/SR | (t*s, 2*t) in Us/SR
+SRs Qt: (s + t, 4) in Us/SR | (-t + 1, 0) in Us/SR | t*s + 4 in Us/SR | False | True | (t*s, 4) in Us/SR | (t*s, 2*t) in Us/SR
+SRs Frac: (s + 1/t, 4) in Us/SR | (-1/t + 1, 0) in Us/SR | 1/t*s + 4 in Us/SR | False | True | (1/t*s, 4) in Us/SR | (1/t*s, 2/t) in Us/SR
+SRs F5t: TypeError | TypeError | TypeError | False | False | TypeError | TypeError
+SRs Qtw: (s + w, 4) in Us/SR | (-w + 1, 0) in Us/SR | w*s + 4 in Us/SR | False | True | (w*s, 4) in Us/SR | (w*s, 2*w) in Us/SR
+SRs Quv: (s + u, 4) in Us/SR | (-u + 1, 0) in Us/SR | u*s + 4 in Us/SR | False | True | (u*s, 4) in Us/SR | (u*s, 2*u) in Us/SR
+SRs SRs: (2*s, 4) in Us/SR | (-s + 1, 0) in Us/SR | s^2 + 4 in Us/SR | True | True | (s^2, 4) in Us/SR | (s^2, 2*s) in Us/SR
+False False False True
+False False False True
+-x + x in Ux/SR | (x + x, x + x) in Ux/SR
+(t + 1, 3) in Us/SR | (u + 1, v + 2) in Mu, v/SR
+(u + 1, v + 2) in Mu, v/QQ | (2, 4) in Mu, v, z/QQ
+1 in F5 | ArithmeticError | TypeError | TypeError | t in Frac Ut/F5 | 2 in QQ | TypeError
+TypeError | TypeError | TypeError | TypeError | 0 in Ut/F5
+(2*t, 2) in Ut/F5 | (2, 4) in Ut/F5 | (2, 4) in Ut/F5 | (3, 1) in F5 | TypeError
+TypeError | (3*t) in Frac Ut/F5 | (3*t) in Ut/F5 | (1, 2) in Ut/QQ | (1, 2) in Frac Ut/ZZ | (1, 2) in Frac Ut/QQ
+(1, 2) in Mu, v/QQ | (1/2*s, 1) in Frac Us/SR | (0.500000000000000, 1.00000000000000) in Frac Ut/RR | (1/2, 1) in Frac Ut/ZZ
+(1, 2) in F5 | (1, 2) in QQ | (1.00000000000000, 2.00000000000000) in RR | (1, 2) in F5 | (1.00000000000000, 2.00000000000000) in RR | (1, 2) in ZZ
+TypeError | (1/x) in Frac Ux/QQ | (1/x) in Frac Ux/QQ
+(1/x) in Frac Ux/QQ | (1/2) in QQ | (1/2) in QQ
+(t, 2*t) in Ut/QQ | (1, 2) in QQ | (t, t) in Ut/F5 | (x, x) in SR
+Ut/QQ -> Ut/SR: (t, t + 1) False
+Ut/QQ -> Mx, y/SR: (t, t + 1) False
+Mu, v/QQ -> Mu, v/SR: (u, u + 1) False
+Mu, v/QQ -> Mx, y/SR: (u, u + 1) False
+Uw/Ut/QQ -> Ut/SR: (w, w + 1) False
+Uw/Ut/QQ -> Uw/SR: (w, w + 1) False
+Ut/SR -> Ut/QQ: (t, t + 1) True
+Ux/SR -> Mx, y/SR: (x, x + 1) True
+Mx, y/SR -> Ux/SR: (x, x + 1) True
+Mx, y/SR -> Ut/SR: TypeError
+Mx, y/SR -> Mu, v/QQ: (u, u + 1) True
+Mu, v/SR -> Mv, u/QQ: (u, u + 1) False
+Ux/SR -> Ut/F5: (t, t + 1) True
+Ux/SR -> Mx, y/QQ: (x, x + 1) True
+Mu, v/QQ -> Mv, u/QQ: (u, u + 1) False
+Mu, v/QQ -> Frac Mx, y/SR: (u, u + 1) False
+Frac Mu, v/SR -> Frac Mu, v/QQ: (u, u + 1) True
+Frac Mu, v/SR -> Mu, v/QQ: (u, u + 1) True
+Frac Mx, y/SR -> Mu, v/QQ: TypeError
+Frac Mu, v/QQ -> Mu, v/SR: (u, u + 1) False
+Frac Ut/QQ -> Ut/F5: (t, t + 1) True
+Frac Ut/QQ -> Ut/SR: (t, t + 1) False
+(1, 2) in F5 | (1, 2) in Ut/F5 | (2, 2) in F5 | (2, 2) in Ut/F5 | (1, 2) in Mu, v/QQ | (0.500000000000000, 1.00000000000000) in RR
+1 2 [1, 2] t^2 - 1 [3, t, 2*t] 1/t
+True True True True True True True
+() in SR | 0 in SR | True | () in SR | () in SR | () in Ut/F5 | () in Ut/F5
+() in SR | 0 in SR | True | () in SR | () in SR | () in F5 | () in F5
+() in SR | 0 in SR | True | () in SR | () in SR | () in Ut/ZZ | () in Ut/ZZ
+() in Us/SR | 0 in Us/SR | True | () in Us/SR | () in Us/SR | () in Us/SR | () in Us/SR
+() in SR | 0 in SR | True | () in SR | () in SR | () in Frac Ut/QQ | () in Frac Ut/QQ
+() in ZZ | () in ZZ | TypeError
+(0, 2) (2, 0)
+TypeError | ValueError | TypeError | TypeError | TypeError | (0, 0) in QQ
+[0, 0, 1] [x, 0, 1]

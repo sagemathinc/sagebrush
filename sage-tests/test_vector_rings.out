@@ -1,0 +1,93 @@
+change_ring [(1, 3), (1, 2), (t, 2), (t, 2)]
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+vector(R) [(2, 4), (0, 0), (0, 0, 0), (1/2, 0, 3), (2, 1), (1/2, 1), (0, 0)]
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+refused TypeError
+parent ((t, 2), Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in t over Rational Field, Univariate Polynomial Ring in t over Rational Field, Univariate Polynomial Ring in t over Rational Field)
+parent ((1, 2), Ambient free module of rank 2 over the integral domain Univariate Polynomial Ring in t over Integer Ring, Univariate Polynomial Ring in t over Integer Ring, Univariate Polynomial Ring in t over Integer Ring)
+parent ((u, 2), Ambient free module of rank 2 over the integral domain Multivariate Polynomial Ring in u, v over Rational Field, Multivariate Polynomial Ring in u, v over Rational Field, Multivariate Polynomial Ring in u, v over Rational Field)
+parent ((1/t, 2), Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Rational Field, Fraction Field of Univariate Polynomial Ring in t over Rational Field, Fraction Field of Univariate Polynomial Ring in t over Rational Field)
+parent ((1, 2), Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in t over Finite Field of size 5, Univariate Polynomial Ring in t over Finite Field of size 5, Univariate Polynomial Ring in t over Finite Field of size 5)
+parent ((1, 1), Ambient free module of rank 2 over Univariate Polynomial Ring in t over Ring of integers modulo 6, Univariate Polynomial Ring in t over Ring of integers modulo 6, Univariate Polynomial Ring in t over Ring of integers modulo 6)
+parent ((0, 0), Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in t over Rational Field, Univariate Polynomial Ring in t over Rational Field, Univariate Polynomial Ring in t over Rational Field)
+parent ((1, 2), Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in t over Rational Field, Univariate Polynomial Ring in t over Rational Field, Univariate Polynomial Ring in t over Rational Field)
+arithmetic ([t 2], [t];[2])
+arithmetic (2*t, 4)
+arithmetic (t^2, 2*t)
+arithmetic (1/2*t, 1)
+arithmetic (1, 2/t)
+arithmetic t^2 + 4
+arithmetic (t^2, 4)
+arithmetic [t^2 2*t];[2*t   4]
+arithmetic (t^2 + 2, t + 4)
+arithmetic (t^2 + 2, t + 4)
+arithmetic (True, True, False, True)
+arithmetic (1.5*t, 3.0)
+arithmetic (3, 2)
+arithmetic (2*t, 4)
+v + p TypeError
+v + p TypeError
+v + p TypeError
+v + p TypeError
+v + p TypeError
+v + p TypeError
+v + p TypeError
+v + p TypeError
+v + p TypeError
+v + p TypeError
+v + p TypeError
+v + p TypeError
+v + p TypeError
+v + p TypeError
+v + p TypeError
+v + p TypeError
+v + p TypeError
+v + p TypeError
+v + p TypeError
+v + p TypeError
+v + p TypeError
+v + p TypeError
+v + p TypeError
+v + p TypeError
+float 4
+float 4
+float 4
+float 4
+float 4
+float [True, True, True, True, True]
+float 4
+float 4
+float 4
+float 4
+float 4
+float [True, True, True, True, True]
+fraction (True, True, False, False)
+fraction (True, True, False, False)
+fraction (True, True, False, False)
