@@ -2206,10 +2206,12 @@ export function createNotebook(root, opts = {}) {
     if (cell.problem) sayProblem(cell);
   }
   // The page changed outside the scheduler (cells moved, deleted elsewhere, a document loaded).
-  function reactiveSync() {
+  // (`hold`: by nobody here, where that may run nothing (opts.holdRemote: its code has a computer's files): what it
+  // affects is stale, till a Run)
+  function reactiveSync(hold = false) {
     if (!reactive() || !kernel.reactive) return;
     // (with page-order scoping, a move can change what a cell reads: those rerun)
-    kernel.reactive.reordered();
+    kernel.reactive.reordered({ hold });
     for (const c of cells()) if (c.type === "code") markEdited(c);
   }
   const interrupt = () => kernel?.interrupt(STOP_MESSAGE);
@@ -4303,7 +4305,7 @@ export function createNotebook(root, opts = {}) {
     lastJson = dirty ? null : JSON.stringify(snapshot()); // a merged change still has to be saved
     Promise.resolve().then(() => { loading = false; if (dirty) schedule(); });
     // (a mode from there that the reactive notebook takes, out of R, with no scheduler yet: started, as load does it)
-    if (reactive() && !kernel.reactive) reactiveLoad(); else reactiveSync();
+    if (reactive() && !kernel.reactive) reactiveLoad(); else reactiveSync(!!opts.holdRemote?.());
     seedTimes(); // (cells new from there)
     emit("remote", doc);
   }
