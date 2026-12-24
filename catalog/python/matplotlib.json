@@ -430,6 +430,23 @@
     "upstream_version": "Matplotlib 3.11.1"
   },
   {
+    "name": "matplotlib.axes.Axes.margins",
+    "kind": "method",
+    "signature": "(self, *margins, x=None, y=None, tight=True)",
+    "summary": "The margins, as fractions of the data's range: margins(m) and margins(xm, ym) set them and autoscale again; without arguments, the two margins.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.plot([0, 10], [0, 1])\nprint(ax.margins())\nax.margins(0.5)\nprint(tuple(float(v) for v in ax.get_xlim()))\nplt.close('all')",
+        "expected": "(0.05, 0.05)\n(-5.0, 15.0)\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
     "name": "matplotlib.axes.Axes.get_xticklabels",
     "kind": "method",
     "signature": "(self, minor=False, which=None)",
