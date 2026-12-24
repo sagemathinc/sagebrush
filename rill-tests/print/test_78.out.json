@@ -1,0 +1,25 @@
+{
+ "cases": [
+  {
+   "id": "negative-zero-fixed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 0.00 1.25\n[1] \"  0\" \"100\"\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      0       0       0   41152   61728  123456 \n[1] \"0\"\n"
+  },
+  {
+   "id": "negative-zero-scientific",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0e+00 1e+10 1e-10\n[1]  0e+00 1e+300\n[1] \"0e+00\"\n      [,1] [,2]\n[1,] 0e+00    1\n[2,] 1e-20    2\n      a\n1 0e+00\n2 1e-20\n"
+  },
+  {
+   "id": "small-negative-beside-large",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -1.00e-05  1.23e+05\n[1] -4e-04\n[1] \"-1e-04\"\n"
+  }
+ ],
+ "file": "rill-tests/print/test_78.R",
+ "format": "rill-out",
+ "v": 1
+}
