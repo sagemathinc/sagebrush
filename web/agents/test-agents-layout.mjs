@@ -160,6 +160,40 @@ try {
     ok(`S-open-${ui.slice(0, 7)}-${width}`, open.length > 4 && openRead >= 2 && x === 0 && on === "menu", "…opened, all of it is there; closed again from in it, the focus is on the button that opens it", { open, openRead, x, on });
   }
 
+  // ---- closed by Ctrl+B, by a narrower window, while it slides, or by a file that covers the page: the keyboard is never
+  //  left in it, nor on what can't be seen
+  {
+    const key = async (k, vk, modifiers = 0) => { for (const type of ["rawKeyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: vk === 66 ? "KeyB" : k, windowsVirtualKeyCode: vk, modifiers }); };
+    const on = () => ev(`(() => { const e = document.activeElement; return e.closest("nav.side") ? "in the list: " + (e.id || e.className) : e.id || e.tagName; })()`), openNow = () => ev(`document.body.classList.contains("nav-open")`);
+    // (the page has the person's focus, as a window in front does)
+    await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await fresh(390, { query: "&ui=next&chat" });
+    await ev(`(document.querySelector("#menu").focus(), true)`);
+    await key("b", 66, 2); await sleep(250);
+    const o1 = [await openNow(), await on()];
+    await ev(`(document.querySelector("#new").focus(), true)`); await key("b", 66, 2); await sleep(250);
+    ok("S-key-ctrl-b", o1[0] && /^in the list/.test(o1[1]) && !(await openNow()) && (await on()) === "menu", "Ctrl+B opens the narrow window's list, the keyboard in it, and closes it, the keyboard back where it was", { o1, on: await on() });
+    await ev(`(document.querySelector("#menu").focus(), document.querySelector("#menu").click(), true)`); await sleep(250);
+    await ev(`(document.querySelector("#sidetoggle").focus(), document.querySelector("#sidetoggle").click(), true)`); await sleep(60);
+    await key("Tab", 9, 8);
+    const mid = await on(); await sleep(400);
+    ok("S-key-sliding", !/^in the list/.test(mid) && !/^in the list/.test(await on()), "Shift+Tab as it slides out: not into it", { mid, after: await on() });
+    await fresh(901, { query: "&ui=next&chat" });
+    await ev(`(document.querySelector("#new").focus(), true)`);
+    await send("Emulation.setDeviceMetricsOverride", { width: 900, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(500);
+    ok("S-key-resize", (await on()) === "menu", "a window made narrower, the list gone: the keyboard on the button that opens it", await on());
+    // (a file that covers the page, opened from the list: the pane of one opened before, put away and shown again)
+    await fresh(1400, { query: "&ui=next&chat" });
+    await openPane();
+    await ev(`(document.body.classList.remove("has-artifact"), true)`);
+    await size(390); await sleep(300);
+    await ev(`(document.querySelector("#menu").focus(), document.querySelector("#menu").click(), document.querySelector("#new").focus(), true)`); await sleep(250);
+    await ev(`(document.body.classList.remove("nav-open"), document.body.classList.add("has-artifact"), true)`); await sleep(400);
+    const under = await ev(`(() => { const e = document.activeElement, b = e.getBoundingClientRect(), t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return [e.id || e.className || e.tagName, !!e.closest("#artifacts"), !!t && (e.contains(t) || t.contains(e))]; })()`);
+    ok("S-key-under-file", under[1] && under[2], "a file over the whole window: the keyboard in it, not on what it covers", under);
+    await send("Emulation.setFocusEmulationEnabled", { enabled: false });
+  }
+
   // ---- the chat's scrollbar beside an open pane is the chat's, not the divider's (William, Dec 20: "if you click to drag
   //  the scrollbar you also switch to the move the divider mode"): the separator lies over the pane's side of the
   //  border, so a press on the chat's right edge reaches the chat's scroller, and a drag there scrolls it
