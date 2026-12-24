@@ -27,7 +27,7 @@ import _graphics
 
 from . import fmt, mem
 from .args import Closure, DOTS, match
-from .eval import MISSING, PLAIN, NotSupported, RError
+from .eval import MISSING, PLAIN, NotSupported, RError, ended
 from .values import NULL, Lang, RList, RVector, Sym, has_class, sym
 
 # the page size, in pixels: R's default device is 7 inches square
@@ -2575,11 +2575,11 @@ def _curve(sess, call, expr, vals, fn_value):
             # (R calls it as f(x): curve(cbind) has a column "x", R 4.5.3)
             y = yield Callback.call(fn_value, [(None, xv)], written=(Sym("x"),))
         else:
-            sess.scopes.append(({"x": xv}, len(sess.stacks)))
+            sess.scopes.append([{"x": xv}, len(sess.stacks)])
             try:
                 y = sess.evaluate(expr)
             finally:
-                sess.scopes.pop()
+                ended(sess.scopes.pop())
         ys = _numbers(y, "curve() of this kind of value")
         if len(ys) != n:
             raise RError("'expr' did not evaluate to an object of length 'n'", call)
@@ -3307,7 +3307,7 @@ def _in_formula(sess, call, x, expr, fn, scope=None, here=False):
     if isinstance(expr, LazyArg):
         expr = expr.expr
     own = here or _own_formula(call, x)
-    held = sess.frame, sess.scopes, sess.data_columns, sess.visible
+    held, entry = (sess.frame, sess.scopes, sess.data_columns, sess.visible), None
     if isinstance(expr, _Promise):
         # (an argument the calling function was given in its `...`: a constant, or else evaluated where it was written,
         # without the data: boxplot-forwarded-subset, plot-forwarded-ylim, plot-callback-subset-in-with. A formula from
@@ -3331,7 +3331,8 @@ def _in_formula(sess, call, x, expr, fn, scope=None, here=False):
             # (a copy: an assignment in one argument isn't seen in the next, plot-formula-assign-in-argument)
             scope = dict(scope)
             sess.note_bindings(scope)
-            sess.scopes = sess.scopes + [(scope, len(sess.stacks))]
+            entry = [scope, len(sess.stacks)]
+            sess.scopes = sess.scopes + [entry]
         value = sess.evaluate(expr)
     except _LoopJump:
         raise NotSupported("break or next in an argument of %s()" % fn)
@@ -3344,6 +3345,8 @@ def _in_formula(sess, call, x, expr, fn, scope=None, here=False):
             err.call = PLAIN
         raise
     finally:
+        if entry is not None:
+            ended(entry)
         sess.frame, sess.scopes, sess.data_columns, sess.visible = held
         if written is not None:
             frame.call = written

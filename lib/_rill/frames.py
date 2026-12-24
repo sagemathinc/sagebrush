@@ -774,6 +774,8 @@ def index_df(df, args, call):
     single row of several columns is a list of their values."""
     drop = None
     pos = []
+    if sum(name == "drop" for name, _ in args[1:]) > 1:
+        raise RError('formal argument "drop" matched by multiple actual arguments')  # (drop-data-frame)
     for name, v in args[1:]:
         if name == "drop":
             drop = _flag(v, "[ (drop =)")
@@ -784,6 +786,9 @@ def index_df(df, args, call):
     if pos in ([], [MISSING]) and drop is None:
         # (d[] is d itself, R 4.5.3, #3107)
         return df
+    if not pos:
+        # (R 4.5.3: d itself, with a warning)
+        raise NotSupported("`[` of a data frame with drop = alone")
     if len(pos) not in (1, 2):
         raise RError("incorrect number of dimensions", call)
     j = pos[-1]

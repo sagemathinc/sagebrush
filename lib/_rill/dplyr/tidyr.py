@@ -21,15 +21,6 @@ def _missing_at(col):
     return [x is None for x in col.data]
 
 
-def _sliced(col, rows):
-    """A column's rows, its element names kept with them (vctrs slices names too)."""
-    out = take(col, rows)
-    names = col.attrs.get("names") if isinstance(col, RVector) and col.attrs else None
-    if names is not None:
-        out.attrs = {**(out.attrs or {}), "names": RVector("character", [names.data[r] for r in rows])}
-    return out
-
-
 @_trampolined
 def drop_na_(sess, call, args):
     """drop_na(data, ...): data without the rows that have a missing value in any of the columns ... selects (all of
@@ -64,7 +55,7 @@ def drop_na_(sess, call, args):
         for i in chosen:
             keep = [k and not m for k, m in zip(keep, _missing_at(cols[i][1]))]
         rows = [r for r in range(n) if keep[r]]
-        out = like(data, [(k, _sliced(c, rows)) for k, c in cols], len(rows), rows)
+        out = like(data, [(k, take(c, rows)) for k, c in cols], len(rows), rows)
     if classed(data, "grouped_df"):
         from .groups import regroup_like
         out = regroup_like(data, out)

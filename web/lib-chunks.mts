@@ -100,6 +100,7 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // routing from A1's first file, so no later phase renames or removes a group, design/rill.md §6.1)
   if (top === "_rill") {
     if (/^_rill\/ggplot2\//.test(path)) return "rill-ggplot2";
+    if (path === "_rill/dplyr/across.py") return "rill-dplyr-more"; // across, pick, if_any, if_all, where, cur_column, group_modify, group_map, group_walk
     if (/^_rill\/(dplyr\/|tibble\.py$)/.test(path)) return "rill-dplyr";
     if (/^_rill\/data\//.test(path)) return "rill-data";
     if (path === "_rill/graphics.py") return "rill-graphics";
@@ -115,7 +116,8 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
     if (/^_rill\/(listops|framecol|listassign)\.py$/.test(path)) return "rill-lists"; // lists as operands and as columns
     // calls, symbols and expressions as values, eval(); an error or a warning, its handlers, its call's text
     if (/^_rill\/(conditions|deparse|errors|evalenv|jumps|language|messages|tries|warnings)\.py$/.test(path)) return "rill-language";
-    if (/^_rill\/(arrayfns|combn|everyday|moretext|noquote|onneed|runs|setops|timing|tri|writetab)\.py$/.test(path)) return "rill-everyday"; // union, noquote and other everyday functions
+    if (/^_rill\/(arrayfns|combn|everyday|moretext|noquote|onneed|runs|setops|tri|writetab)\.py$/.test(path)) return "rill-everyday"; // union, noquote and other everyday functions
+    if (path === "_rill/timing.py") return "rill-timing"; // system.time, proc.time, Sys.sleep
     return "rill-more";
   }
   // (Sprig's files no start uses, the same way: plotting is its own group, anything else sprig-more, never mod-sprig;

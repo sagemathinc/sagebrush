@@ -51,6 +51,9 @@ NAN = float("nan")
 INF = float("inf")
 # (a digits beyond the integer range: its own marker, an int, since round and signif treat it differently from Inf)
 BIG = 2 ** 31
+# (digits that round to 0 but aren't 0: 10^NEAR0 is 1, NEAR0 == 0 is False)
+NEAR0 = 1e-300
+LOG10_2 = math.log10(2)
 
 
 def _arg(args, formal):
@@ -168,10 +171,7 @@ def _log2(e):
 
 
 def _exp(e):
-    return math.exp(e) if e < 709.7 else (INF if e > 710 else _exp_edge(e))
-
-
-def _exp_edge(e):
+    # (past the largest double Python raises, IEEE 754 arithmetic gives Inf)
     try:
         return math.exp(e)
     except OverflowError:
@@ -406,25 +406,33 @@ def _digit_list(d, default):
             out.append(e)
         else:
             k = math.floor(e + 0.5)
+            if k == 0 and e != 0:
+                # (digits between -0.5 and 0.5 but not 0: the limit on the number of digits holds as for other digits,
+                # round(1500000000000000.5, 0.2) stays as it is and round(1500000000000000.5, 0) doesn't:
+                # "round-fractional-digits")
+                k = NEAR0
+            elif e < -308:
+                # ("round-fractional-digits": round(1e308, -308.1) is 0, round(1e308, -308) 1e308)
+                k = min(k, -309)
             if abs(k) > 2147483647:
                 # (beyond the integer range: R 4.5.3's round(1.23, 2147483648) is 1.23 and round(1.23, -2147483648)
                 # is 0, as for infinite digits; signif's is one digit, signif(1.23, 2147483648) is 1)
                 out.append(BIG if k > 0 else -BIG)
             else:
-                out.append(int(k))
+                out.append(k)
     return out
-
-
-def _ndec(x, sig):
-    """How many decimals x's sig-significant-digit decimal has (negative for tens, hundreds...)."""
-    m, e = ("%.*e" % (sig - 1, abs(x))).split("e")
-    digs = m.replace(".", "").rstrip("0") or "0"
-    return len(digs) - 1 - int(e)
 
 
 def _short(x, sig):
     """Whether x is the double nearest its sig-significant-digit decimal."""
     return float("%.*e" % (sig - 1, x)) == x
+
+
+def _decimal(k, d):
+    """k / 10^d as a double. Up to 22 places either way by the double 10^d, as R 4.5.3 ("round-negative-digits-bits":
+    round(-394782.2, -5) is a last bit beside -4e5). Beyond, 10^d's own error would show (round(1e39, -24) would not be
+    1e39): there it is the double nearest the decimal, read from its text."""
+    return k / 10.0 ** d if abs(d) <= 22 else float("%de%d" % (k, -d))
 
 
 def _round1(x, d):
@@ -435,37 +443,42 @@ def _round1(x, d):
         return x if d > 0 else 0.0
     if d == 0:
         return _signed(float(round(x)), x)
-    sig = d + math.floor(math.log10(abs(x))) + 1
-    if sig > 16:
+    # x stays as it is where it has 15 or more digits before the last place asked for, counted by its binary exponent e
+    # (2^e <= |x| < 2^(e+1)) at the middle of that interval: d + (e + 1/2) log10(2) > 15. Cases "round-limit-in-E" and
+    # "round-limit-out-E": the numbers of places on either side of the limit; the decade of x, or e or e + 1, fail
+    if d + (math.frexp(x)[1] - 0.5) * LOG10_2 > 15:
         return x
-    if sig >= 13:
-        if d >= _ndec(x, 12) and _short(x, 12):
-            return x
-        raise NotSupported("round() to 13 to 16 significant digits of a number with more digits")
     if d < -308:
         # (10^digits underflows: R 4.5.3's round(-12345, -309) is 0, not -0; from -308 up a zero keeps x's sign)
         return 0.0
-    if d > 308:
-        # (R's answer for subnormal x here isn't fitted: round(1e-320, 330) is x but round(1e-310, 309) is 0)
-        raise NotSupported("round() to more than 308 decimals")
-    p = 10.0 ** d
-    y = x * p
-    if math.isinf(y):
-        return x
+    # (|x| * 10^d stays below 10^16 here, by the limit above; 10^d itself overflows above 308, where x is below 1e-293:
+    # x * 10^200 is exact enough there, a normal number)
+    y = x * 10.0 ** d if d <= 308 else x * 1e200 * 10.0 ** (d - 200)
     if y == 0:
         # (x * 10^digits underflowed: x lies strictly between 0 and one unit, R 4.5.3's round(1e-320, -10) is 0)
         lo, hi = (0, 1) if x > 0 else (-1, 0)
     else:
+        # (y whole: x is that decimal or a double beside it: round(1.1 * 3, 1) is 3.3, "round-beside-a-decimal")
         lo, hi = math.floor(y), math.ceil(y)
-        if lo == hi:
-            return x
-    clo, chi = lo / p, hi / p
+    clo, chi = _decimal(lo, d), _decimal(hi, d)
+    # The nearer of the two neighbouring decimals, both as doubles; at the same distance the one with the even last
+    # digit (help(Round): "go to the even digit"; since R 4.0.0 the algorithm is to "measure and round 'to nearest
+    # even'"). What is measured shows where the next digit is a 5. Distances between doubles: round(1.05, 1) is 1,
+    # round(6.55, 1) 6.6 ("round-near-tie-above", "round-near-tie-below"; the exact values of these doubles would give
+    # 1.1 and 6.5). The digits of the text don't decide: round(0.15, 1) is 0.1 ("round-not-by-text"). A tie:
+    # "round-exact-tie"
+    # Beyond 22 places the candidates' own rounding is as large as the difference: there x is a tie if it is the double of
+    # the decimal half way, and goes to the even digit (R's answers there differ either way: design/rill.md)
     dl, dh = abs(x - clo), abs(chi - x)
+    # A candidate past the largest double isn't one: round(1.5e308, -308) is 1e308, not Inf ("round-largest-doubles")
+    if abs(d) > 22 and not math.isinf(clo) and not math.isinf(chi) and x == _decimal(10 * lo + 5, d + 1):
+        dl = dh
     r = clo if dl < dh else chi if dh < dl else (clo if lo % 2 == 0 else chi)
     return _signed(r, x)
 
 
 def _nbi(v):
+    """The nearest whole number, the even one in a tie (IEEE 754-2019, 4.3.1: roundTiesToEven)."""
     k = math.floor(v)
     fr = v - k
     if fr > 0.5 or (fr == 0.5 and k % 2):
@@ -477,10 +490,15 @@ def _signif1(x, d):
     if x != x or math.isinf(x) or x == 0:
         return x
     d = 22 if d == INF else 1 if d == -INF or abs(d) == BIG else min(max(d, 1), 22)
+    # (help(Round): "the recognized values of digits are 1...22". From 14 digits on and outside 1e-10...1e20 nothing was
+    # measured: Rill's own limits)
     if d >= 14 or not 1e-10 <= abs(x) < 1e20:
         if d >= 14 and _short(x, 13):
             return x
         raise NotSupported("signif() to 14 or more digits, or of a number below 1e-10 or from 1e20 up")
+    # x times or over a power of ten, rounded to a whole number, and back. Where the next digit is a 5 it shows that the
+    # product decides, not the exact value of the double: signif(0.45, 1) is 0.4 and signif(0.35, 1) 0.4
+    # ("signif-near-tie-above", "signif-near-tie-below"; exactly 0.5 and 0.3). A tie: "signif-exact-tie"
     e = d - math.ceil(math.log10(abs(x)))
     if e > 0:
         p = 10.0 ** e

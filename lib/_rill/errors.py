@@ -170,8 +170,8 @@ def _as_method(e, err):
 def warn(sess, message, call, caller):
     """Session.warn(), of a warning suppressWarnings() doesn't drop."""
     if caller is not False and call is None and sess.scopes:
-        from .withdata import warning_call
-        call = warning_call(sess)
+        from .withdata import in_function, warning_call
+        call = None if in_function(sess, sess.scopes) else warning_call(sess)
     if caller is not False and call is None:
         call = context_call(sess, explicit=caller)
         if call is INSIDE_R:
@@ -354,8 +354,9 @@ def context_call(sess, explicit=False, body=True):
         for k in reversed(konts):
             if explicit is not False and k[0] == "environment" and k[2] and inner == "promise":
                 # (a promise forced inside with(): a warning in it is under the call one beside it would be)
-                from .withdata import warning_call
-                return warning_call(sess, k[2])
+                from .withdata import in_function, warning_call
+                if not in_function(sess, k[2]):
+                    return warning_call(sess, k[2])
             inner = k[0]
             if k[0] in ("closure", "closure_exit"):
                 # (the call as written: f(), (function() x)(), fs$f(), (h)(), mk()(); a call a builtin made
