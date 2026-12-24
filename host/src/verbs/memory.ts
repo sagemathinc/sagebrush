@@ -11,7 +11,8 @@
 //                                                                     (version: the note as the person read it; one that
 //                                                                      changed since is refused, not changed)
 //   memory.undo {entry}                         -> {entry}
-//   memory.import {notes: [{kind, scope?, description, body?, triggers?, name?, confirmed?}], confirmed?, entry?}
+//   memory.import {notes: [{kind, scope?, description, body?, triggers?, name?, private?, confirmed?}],
+//                  confirmed?, entry?}
 //                                               -> {made: [ids], same, confirmed, refused: [{at, why}], entry?}
 //                                                                     (from a file: at most 200 notes at a time; a larger
 //                                                                      one in several calls, each with the entry the first
@@ -20,7 +21,8 @@
 //                                                                      profile note the file marks confirmed, and a brief
 //                                                                      it marks so, is their word here; without it none
 //                                                                      is, whatever the file says, and none is ever
-//                                                                      pinned. same: how many were there already;
+//                                                                      pinned. private: true stays so, and is refused in
+//                                                                      the global scope. same: how many were there already;
 //                                                                      confirmed: how many are the person's word by this)
 //   memory.confirm {notes: [{id, version}]}     -> {confirmed: [ids], refused: [{at, why}]}
 //                                                                     (at most 200 at a time; a brief: approved; each as the

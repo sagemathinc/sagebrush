@@ -21,13 +21,21 @@ The person's agents keep notes in **memory**: decisions, lessons, procedures, fa
 **Refused**
 - What looks like a credential.
 - A note over 16,000 characters.
-- A private note in the global scope.
+- A private note in the global scope: a global note is on every host and in the page ([global.md](global.md)).
 - An agent's writes past 120 an hour. The person is told; past 30 an hour, the write is kept with a warning.
 
 **Briefs**
 - A brief is given to an agent exactly as the person approved it: its fingerprint.
 - An edited brief isn't given until it's approved again.
 - A newer draft waits, and the brief says so.
+
+**Many notes at once**
+- `memory.import` takes notes from a file the person chose: 200 a call, a larger file in several calls with the same `entry`, which one `memory.undo` puts away again. One that is there already is skipped.
+- What the file says of who confirmed a note counts only if the person says so as they upload it (`confirmed: true`, off by default). Then its confirmed decisions and profile notes, and its approved briefs, are theirs here. Nothing is ever pinned by a file.
+- A note the file marks `private` stays private, on the one host it's uploaded to. With the global scope it's refused.
+- `memory.confirm` confirms many that wait, each in the version the person was shown.
+- Both of these need a paired device's channel. No agent's tool does either.
+- 5,000 notes are kept for this host and 5,000 for every host, not counting those put away or replaced.
 
 **What an agent sees**
 

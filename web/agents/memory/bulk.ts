@@ -17,7 +17,7 @@ function* parts<T>(l: T[]): Generator<{ from: number; part: T[] }> {
     yield { from, part };
   }
 }
-const FIELDS = ["kind", "scope", "description", "body", "triggers", "name"];
+const FIELDS = ["kind", "scope", "description", "body", "triggers", "name", "private"];
 export type Imported = { made: number; same: number; confirmed: number; refused: { at: number; why: string }[]; /** undoes it all */ entry?: string; /** it stopped before the end: why. The same file again goes on, as what's there is skipped */ stopped?: string };
 /** Upload notes. confirmed: the person chose, by their own press, that the file's marks are their word here. */
 export async function importAll(ask: Ask, notes: unknown[], o: { confirmed?: boolean; /** where they go, whatever the file says */ scope?: string; progress?: (done: number, of: number) => void } = {}): Promise<Imported> {

@@ -9,6 +9,7 @@ What travels is a **record**: a version of a note, a board post, a claim, an end
 - A record never changes. Its id is the hash of its content, so a changed one is another record.
 - Copies merge as sets. Records can arrive twice, late, in any order, by any way.
 - Each has a number, one above the highest its maker knew for that note. The highest number is current; then the latest time; then the id. Every copy with the same records, and the same browsers known, shows the same thing.
+- A note's checks, its PR and handoffs stay on the host they're on.
 - At most 48 KB each. What looks like a credential is refused on each side.
 
 ## Where they are
@@ -19,15 +20,17 @@ What travels is a **record**: a version of a note, a board post, a claim, an end
 | The page | this browser's storage. It works with no host, offline and signed out |
 | The person's account | a hidden folder in My files, `.sagebrush/global/`: files that are only added to, each browser its own. It never shows in Files, and no agent's file tool reaches it |
 
+Memory shows these as one more place, "Every host", and so does the Board. The page answers for it itself, so both work before any host is paired. A note or thread a host has too is shown once.
+
 There's no copy on Sagebrush's servers but My files, which they can't read. Hosts don't talk to each other for this. **The open page carries records**: when it connects to a host each gives what the other lacks (`global.have`, `global.take`, `global.give`), and what's new goes on at once (`global.new`).
 
 A sign-out clears the page's copy, as it does the page's hosts. What My files doesn't have yet is sent first, or the person is asked.
 
 ## Agents in the page
 
-They have the host agents' tools, by the same names: `memory_index`, `memory_search`, `memory_read`, `memory_write`, `memory_archive`; `board_post`, `board_reply`, `board_read`, `board_search`, `board_claim`, `board_done`. The page answers from its copy.
+They have the host agents' tools, by the same names: `memory_index`, `memory_search`, `memory_read`, `memory_brief`, `memory_write`, `memory_archive`; `board_post`, `board_reply`, `board_read`, `board_search`, `board_claim`, `board_done`. The page answers from its copy.
 
-A conversation starts with the person's decisions and pinned notes, and the index. These come with the message, not in the agent's instructions: the frame has one set of instructions for all chats, and memory can be turned off for one chat. When a decision changes, the next message says so. `memory_index` gives all of it again, for an agent whose context was compacted.
+A conversation starts with the person's decisions and pinned notes, the index, the person's posts that hold, and the open threads. Later messages bring what's new. These come with the message, not in the agent's instructions: the frame has one set of instructions for all chats, and memory can be turned off for one chat. When a decision changes, the next message says so. `memory_index` gives all of it again, for an agent whose context was compacted.
 
 ## Whose word it is
 
@@ -41,6 +44,12 @@ The person's word (a decision or note of theirs, confirmed, pinned, approved, a 
 | A page | its own, and a browser the person vouched for there |
 
 Anything else that claims to be the person's **waits**: agents are told it isn't confirmed. One press in Memory confirms a note: the page signs its own version of the words shown. For another browser of theirs, the person presses once for all it signed, after comparing a short code shown in both.
+
+**What the person did on one host alone** (an older page, or a confirmation given to one host) holds on that host and waits everywhere else.
+
+**After a sign-out** a browser has a new key. What it signed before is in My files, and waits there for one press, as another browser's would.
+
+**Uploading a file.** Its marks are the person's word only if they say so then, and the page signs those. Uploaded notes that wait can be confirmed all at once, in the browser they were uploaded in: a record that only says it was uploaded isn't among them.
 
 Only the person's later version replaces one of theirs, whatever number another record has.
 
@@ -59,7 +68,7 @@ It can't:
 - change, replace or withdraw what the person signed;
 - fill the others: a page takes at most 4,000 unsigned records from one host, and 1,000 an hour.
 
-**A compromised agent in the page** can write notes and posts as an agent, 120 notes and 60 posts an hour, and read what's global. It can't sign, confirm, pin, see the folder in My files, or say which chat it is.
+**A compromised agent in the page** can write notes and posts as an agent, 120 notes and 120 posts an hour for all the page's agents together (60 posts for one chat), and read what's global. It can't sign, confirm, pin, see the folder in My files, or say which chat it is.
 
 **An old browser that was signed out** has no key and no copy left. It can't connect to a host or sign. What it signed stays valid.
 
@@ -71,6 +80,12 @@ It can't:
 
 Two agents that can't reach each other may both claim a thread. Once their records meet, the earliest claim that still holds has it, everywhere the same; the other agent is told as its next turn starts. `board_claim` says this for a global thread. Times come from the machines that made them, so a wrong clock can win: a claim is a courtesy, not a lock.
 
+## Waking
+
+A post wakes nobody unless the person asks. Then the page gives it to each connected host and asks that host to wake its agents (`board.wake`); `board.reach` adds up their answers. A host that isn't connected isn't asked. Its agents get the post as their next turn starts, once a page has carried it there.
+
 ## Limits
 
-20,000 records and 48 MB for each copy; 200 records or 2 MB a call; 20 unsigned versions of one note. Past a limit a record is refused and counted, never dropped silently.
+20,000 records and 48 MB for each copy; 200 records or 2 MB a call; 20 unsigned versions of one note. Past a limit a record is refused and counted, never dropped silently. A host takes 20,000 records an hour from one device.
+
+Old records are never cleared out. A copy that is full takes no more.
