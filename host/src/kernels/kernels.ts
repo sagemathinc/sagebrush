@@ -1,0 +1,322 @@
+// Notebooks on this host, run here (P5): a notebook opened from the host's files has its code run on this computer, in
+// the notebook's folder, by the sagebrush program's own notebook server (`sagebrush notebook`, src/notebook.ts). One
+// server process per open notebook, on 127.0.0.1 with a random token of its own; this host is its only client (the
+// token never leaves this process) and carries its messages to the page on the page's own encrypted connection
+// (verbs/kernel.ts has the verbs; docs/notebooks.md the whole of it).
+//   - A kernel belongs to the device that started it. When its last connection closes it waits detachedMs for that
+//     device, keeping its latest messages (keepBytes), then ends (or sooner, the oldest first, when the host is at its limit
+//     and another notebook starts). A device that comes back for one that ended is told why.
+//   - It ends at once, with every process it started that stayed in its process group, on a stop, when its server ends,
+//     and when the host stops. A host that was killed outright ends what it left at its next start: a server is known by
+//     its process id and that process's start time together, so a process id used again is never ended.
+//   - What runs is the person's own code as the person's own user. The path's check (files/place.ts) keeps a mistaken
+//     path out of the host's own folder; it doesn't confine the code.
+//   - Requests to the server are made with node:http, never fetch: fetch sends even a loopback request to the proxy an
+//     HTTP_PROXY names, and with it the token and the person's code.
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import http from "node:http";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { StringDecoder } from "node:string_decoder";
+import { agentEnv } from "../agents/turn.ts";
+import { absOf, FsError, type Place } from "../files/place.ts";
+import { MAX_TEXT } from "../link/channel.mjs";
+import { readState, writeState, type StateFormat } from "../state-file.ts";
+
+export const LIMITS = {
+  /** kernels one connection may have, and the host */
+  perConn: 4, perHost: 12,
+  /** messages kept for a page that comes back, in bytes of JSON */
+  keepBytes: 8 << 20,
+  /** one message for the interpreter, and all that wait for it */
+  sendBytes: 4 << 20, queueBytes: 32 << 20,
+  /** one message from the interpreter: what fits the channel with its envelope; a larger one is told by its size */
+  messageBytes: MAX_TEXT - 4096,
+  /** how long the server may take to say where it listens */
+  startMs: 90_000,
+  /** how long a kernel no page is with waits for its device: a laptop closed for the night, or over lunch, keeps its work */
+  detachedMs: 12 * 3600_000,
+  /** ended kernels whose reason is remembered for their device */
+  remembered: 100,
+};
+
+export type Reason = "not_running" | "exists" | "limit" | "no_program" | "not_a_notebook" | "too_large" | "restarting";
+export class KernelError extends Error { constructor(message: string, readonly reason: Reason) { super(message); } }
+
+/** A connection a kernel is with: its id, the device's key, and how to tell it something. */
+export type Page = { id: string; device: string; notify(method: string, params: unknown): boolean };
+
+type Kept = { n: number; bytes: number; m?: unknown; dropped?: number };
+type Kernel = {
+  id: string; path: string; device: string; pages: Map<string, Page>;
+  proc: ChildProcess | null; port: number; token: string; session: string;
+  ready: Promise<void>; queue: Promise<void>; queued: number; stream: http.ClientRequest | null;
+  kept: Kept[]; keptBytes: number; n: number;
+  /** it was given something to run: it may hold variables */
+  used: boolean;
+  timer?: ReturnType<typeof setTimeout>; ended: boolean;
+};
+
+export const NO_PROGRAM = "Notebooks need the sagebrush program on this host, and it isn't installed. In a terminal on the host, run: curl -fsSL https://get.sagebrush.space/install.sh | sh   Then run the cell again.";
+
+/** The command that runs a kernel: SB_SAGEBRUSH (a command, or a JSON list of its words), else <host folder>/bin/sagebrush,
+ *  else sagebrush on the PATH, else where its installer puts it (~/.local/bin: a service's PATH may not have it); null
+ *  when there's none. Looked for at each start, so one installed meanwhile is found without a restart. */
+export function sagebrushCommand(dir: string, env: Record<string, string | undefined> = process.env, which: (n: string) => string | null = (n) => Bun.which(n), home = homedir()): string[] | null {
+  const v = env.SB_SAGEBRUSH?.trim();
+  if (v) {
+    if (!v.startsWith("[")) return v.split(/\s+/);
+    try { const a = JSON.parse(v); return Array.isArray(a) && a.length && a.every((x) => typeof x === "string" && x) ? a : null; } catch { return null; }
+  }
+  const mine = join(dir, "bin", "sagebrush");
+  if (existsSync(mine)) return [mine];
+  const w = which("sagebrush"), local = join(home, ".local", "bin", "sagebrush");
+  return w ? [w] : existsSync(local) ? [local] : null;
+}
+
+// ---- the servers running, on disk, for the next start of a host that was killed
+
+type Server = { pid: number; started: string };
+const SERVERS: StateFormat<{ servers: Server[] }> = {
+  name: "kernels", version: 1, initial: () => ({ servers: [] }),
+  check(d) {
+    const f = d as { servers: Server[] };
+    if (!Array.isArray(f?.servers) || !f.servers.every((s) => Number.isSafeInteger(s?.pid) && s.pid > 1 && typeof s.started === "string" && s.started)) throw new Error("servers: a list of processes");
+    return f;
+  },
+};
+/** When process `pid` started, as this system tells it (with the boot it was in, on Linux); null: no such process, or
+ *  the system doesn't say. Two processes with the same id never have the same one. */
+export function startedAt(pid: number): string | null {
+  try {
+    if (process.platform === "linux") {
+      const s = readFileSync(`/proc/${pid}/stat`, "utf8");
+      // (after the name, which may hold spaces and parentheses: the 22nd field, starttime, is the 20th from there)
+      const t = s.slice(s.lastIndexOf(")") + 2).split(" ")[19];
+      return t ? `${readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim()} ${t}` : null;
+    }
+    const r = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 5000 });
+    return r.status === 0 ? r.stdout.trim() || null : null;
+  } catch { return null; }
+}
+/** The server and what it started (it leads a process group of its own). */
+const killGroup = (pid: number) => { try { process.kill(-pid, "SIGKILL"); } catch {} };
+
+/** What a program that failed said: its own lines first, without stack frames; else its last lines. */
+function saidBy(text: string): string {
+  const lines = text.trim().split("\n").map((x) => x.trim()).filter(Boolean);
+  const said = lines.filter((x) => !/^at\s/.test(x) && !/^(Bun|Node\.js) v\d/.test(x) && !/^\d+\s*\|/.test(x) && !/^\^+$/.test(x));
+  return (said.length ? said.slice(0, 4) : lines.slice(-3)).join(" ").slice(0, 400);
+}
+
+export type KernelsOptions = {
+  /** the host's own folder */
+  dir: string;
+  place: Place;
+  log: (s: string) => void;
+  /** the person's home folder */
+  home?: string;
+  /** the sagebrush command (default: sagebrushCommand) */
+  command?: () => string[] | null;
+  /** why no kernel starts now (an upgrade is about to restart the host), or null */
+  paused?: () => string | null;
+  limits?: Partial<typeof LIMITS>;
+};
+
+export function openKernels(o: KernelsOptions) {
+  const L = { ...LIMITS, ...o.limits }, command = o.command ?? (() => sagebrushCommand(o.dir, process.env, undefined, o.home));
+  const kernels = new Map<string, Kernel>(), file = join(o.dir, "kernels.json");
+  const servers = new Map<number, string>();
+  /** why each of the latest ended kernels did, for the device it was of */
+  const over = new Map<string, { device: string; why: string }>();
+  // (a list this host can't read, a newer host's say, is left as it is, and nothing is ended by it)
+  let keeps = true;
+  const save = () => { if (keeps) try { writeState(file, SERVERS, { servers: [...servers].map(([pid, started]) => ({ pid, started })) }); } catch (e) { o.log(`[notebooks] the list of running kernels wasn't written: ${(e as Error).message}`); } };
+  try {
+    const left = readState(file, SERVERS).servers;
+    for (const s of left) if (startedAt(s.pid) === s.started) { killGroup(s.pid); o.log(`[notebooks] ended a kernel left from before (process ${s.pid})`); }
+    if (left.length) save();
+  } catch (e) { keeps = false; o.log(`[notebooks] ${(e as Error).message}`); }
+
+  const tell = (k: Kernel, method: string, params: unknown) => { for (const p of k.pages.values()) p.notify(method, params); };
+  const said = (k: Kernel, x: Kept) => ({ id: k.id, n: x.n, ...(x.dropped === undefined ? { m: x.m } : { dropped: x.dropped }) });
+
+  function end(k: Kernel, why: string) {
+    if (k.ended) return;
+    k.ended = true;
+    kernels.delete(k.id);
+    clearTimeout(k.timer);
+    k.stream?.destroy();
+    const pid = k.proc?.pid;
+    if (pid) { killGroup(pid); servers.delete(pid); save(); }
+    tell(k, "kernel.exit", { id: k.id, why });
+    over.delete(k.id); over.set(k.id, { device: k.device, why });
+    if (over.size > L.remembered) over.delete(over.keys().next().value!);
+    k.pages.clear(); k.kept = [];
+    // (never what it printed: that's the person's)
+    o.log(`[notebooks] ${k.path}: kernel ${k.id} ended`);
+  }
+
+  function deliver(k: Kernel, x: { m: unknown; bytes: number } | { dropped: number }) {
+    const kept: Kept = "dropped" in x ? { n: ++k.n, bytes: 0, dropped: x.dropped } : { n: ++k.n, bytes: x.bytes, m: x.m };
+    k.kept.push(kept); k.keptBytes += kept.bytes;
+    while (k.kept.length > 1 && k.keptBytes > L.keepBytes) k.keptBytes -= k.kept.shift()!.bytes;
+    tell(k, "kernel.msg", said(k, kept));
+  }
+
+  /** The server's address and token, from the line it prints once it listens. */
+  function serve(k: Kernel, cmd: string[], folder: string) {
+    return new Promise<void>((resolve, reject) => {
+      // (a port to try first: the server takes the first free one from there)
+      const port = 20000 + Math.floor(Math.random() * 40000);
+      const p = spawn(cmd[0], [...cmd.slice(1), "notebook", folder, "--no-browser", "--port", String(port)], { cwd: folder, stdio: ["ignore", "pipe", "pipe"], detached: true, env: agentEnv() as NodeJS.ProcessEnv });
+      k.proc = p;
+      const started = p.pid ? startedAt(p.pid) : null;
+      if (p.pid && started) { servers.set(p.pid, started); save(); }
+      let out = "", err = "", serving = false;
+      const timer = setTimeout(() => reject(new Error("its server didn't start in time")), L.startMs);
+      p.stderr!.on("data", (b: Buffer) => { err = (err + b.toString()).slice(-4000); });
+      p.stdout!.on("data", (b: Buffer) => {
+        if (serving) return; // (read and dropped, so the pipe never fills)
+        out = (out + b.toString()).slice(-4000);
+        const m = /http:\/\/127\.0\.0\.1:(\d+)\/\?token=([0-9a-f]{16,})\s/.exec(out);
+        if (!m) return;
+        serving = true; out = "";
+        clearTimeout(timer);
+        k.port = Number(m[1]); k.token = m[2];
+        resolve();
+      });
+      p.on("error", (e) => { clearTimeout(timer); reject(new Error(`${cmd[0]} couldn't be run (${(e as NodeJS.ErrnoException).code ?? "error"})`)); });
+      // (a moment after: what it printed last is read by then; not "close", which waits for whatever it started)
+      p.on("exit", (code, signal) => setTimeout(() => {
+        clearTimeout(timer);
+        const s = [saidBy(err), serving ? "" : saidBy(out)].filter(Boolean).join(" | "), how = signal ? `by ${signal}` : `with status ${code}`;
+        end(k, serving ? `the kernel's process ended ${how}${s ? `: ${s}` : ""}` : `it didn't start: ${cmd.join(" ")} ended ${how}${s ? `: ${s}` : ", and it printed nothing"}`);
+        reject(new Error("ended"));
+      }, 100));
+    });
+  }
+
+  const request = (k: Kernel, method: string, what: string) => http.request({ host: "127.0.0.1", port: k.port, method, path: `/nb/notebook.ipynb/api/session/${k.session}/${what}`, headers: { cookie: `sagebrush_token=${k.token}` }, agent: false });
+
+  /** The session's messages (it starts as this stream opens), each an event "data: JSON\n\n". */
+  function listen(k: Kernel) {
+    return new Promise<void>((resolve, reject) => {
+      const r = (k.stream = request(k, "GET", "events"));
+      // (a moment first: when the server itself ended, that says why)
+      const lost = () => { setTimeout(() => { reject(new Error("its server closed the connection")); end(k, "the kernel's connection to its server ended"); }, 1000); };
+      r.on("error", lost);
+      r.on("response", (res) => {
+        if (res.statusCode !== 200) { res.resume(); reject(new Error(`its server refused the session (${res.statusCode})`)); return; }
+        resolve();
+        // (buf: the event so far; at: where to look for its end; skipped: the bytes of one too large to keep)
+        const dec = new StringDecoder("utf8");
+        let buf = "", at = 0, skipped = 0;
+        res.on("data", (b: Buffer) => {
+          buf += dec.write(b);
+          for (let i: number; (i = buf.indexOf("\n\n", at)) >= 0; at = 0) {
+            const ev = buf.slice(0, i); buf = buf.slice(i + 2);
+            if (skipped) { deliver(k, { dropped: skipped + Buffer.byteLength(ev) - 6 }); skipped = 0; continue; }
+            if (!ev.startsWith("data: ")) continue;
+            const text = ev.slice(6), bytes = Buffer.byteLength(text);
+            if (bytes > L.messageBytes) { deliver(k, { dropped: bytes }); continue; }
+            let m: unknown;
+            try { m = JSON.parse(text); } catch { continue; }
+            deliver(k, { m, bytes });
+          }
+          if (buf.length > L.messageBytes + 6) { const keep = buf.endsWith("\n") ? 1 : 0; skipped += Buffer.byteLength(buf) - keep; buf = keep ? "\n" : ""; }
+          at = Math.max(0, buf.length - 1);
+        });
+        res.on("close", lost); res.on("error", lost);
+      });
+      r.end();
+    });
+  }
+
+  /** One request after the ones before it (a run's message, then its interrupt: in that order). */
+  function post(k: Kernel, what: "send" | "interrupt", body: string) {
+    const bytes = Buffer.byteLength(body);
+    if (k.queued + bytes > L.queueBytes) throw new KernelError("too much is waiting for this kernel: wait for it to catch up", "limit");
+    k.queued += bytes;
+    k.queue = k.queue.then(() => k.ready).then(() => new Promise<void>((resolve) => {
+      if (k.ended) return resolve();
+      const r = request(k, "POST", what);
+      r.on("error", () => resolve());
+      r.on("response", (res) => {
+        if (res.statusCode !== 200) o.log(`[notebooks] ${k.path}: kernel ${k.id} refused a message (${res.statusCode})`);
+        res.resume(); res.on("close", resolve);
+      });
+      r.end(body);
+    })).catch(() => {}).finally(() => { k.queued -= bytes; });
+  }
+
+  /** Not running (or another device's, which is said the same way); why it ended, to the device it was of. */
+  const gone = (page: Page, id: string): never => {
+    const e = over.get(id);
+    throw new KernelError(`this kernel isn't running on the host any more${e && e.device === page.device ? `: ${e.why}` : ""}`, "not_running");
+  };
+  /** The kernel, for a connection that is with it. */
+  const mine = (page: Page, id: string): Kernel => { const k = kernels.get(id); return k?.pages.has(page.id) ? k : gone(page, id); };
+
+  return {
+    start(page: Page, id: string, path: string) {
+      const why = o.paused?.();
+      if (why) throw new KernelError(why, "restarting");
+      if (kernels.has(id)) throw new KernelError("a kernel with that id is already running", "exists");
+      const abs = absOf(path), no = o.place.whyNot(abs);
+      if (no) throw new FsError(no, "denied");
+      if (!/[^/]\.ipynb$/i.test(abs)) throw new KernelError("not a notebook: its name ends in .ipynb", "not_a_notebook");
+      // (the notebook itself may not be written yet; its folder is there)
+      const folder = realpathSync(dirname(abs));
+      if (!statSync(folder).isDirectory()) throw new FsError("its folder isn't a folder", "not_a_folder");
+      if ([...kernels.values()].filter((k) => k.pages.has(page.id)).length >= L.perConn) throw new KernelError(`at most ${L.perConn} notebooks run at once from one page: close one first`, "limit");
+      const cmd = command();
+      if (!cmd) throw new KernelError(NO_PROGRAM, "no_program");
+      // (at the host's limit: the oldest that no page is with makes room)
+      if (kernels.size >= L.perHost) { const old = [...kernels.values()].find((k) => !k.pages.size); if (old) end(old, "no page was open on it, and it made room for another notebook"); }
+      if (kernels.size >= L.perHost) throw new KernelError(`this host runs at most ${L.perHost} notebooks at once: close one first`, "limit");
+      const k: Kernel = { id, path: abs, device: page.device, pages: new Map([[page.id, page]]), proc: null, port: 0, token: "", session: randomBytes(12).toString("hex"), ready: Promise.resolve(), queue: Promise.resolve(), queued: 0, stream: null, kept: [], keptBytes: 0, n: 0, used: false, ended: false };
+      kernels.set(id, k);
+      o.log(`[notebooks] ${abs}: kernel ${id} starting`);
+      k.ready = (async () => { await serve(k, cmd, folder); if (!k.ended) await listen(k); })();
+      k.ready.catch((e) => end(k, `it didn't start: ${(e as Error).message}`));
+      return { id, path: abs };
+    },
+    send(page: Page, id: string, m: unknown) {
+      const k = mine(page, id), body = JSON.stringify(m);
+      if (Buffer.byteLength(body) > L.sendBytes) throw new KernelError(`too large for the kernel (at most ${L.sendBytes >> 20} MB)`, "too_large");
+      post(k, "send", body);
+      if ((m as { code?: unknown }).code !== undefined) k.used = true;
+      return {};
+    },
+    interrupt(page: Page, id: string, upTo: number) { post(mine(page, id), "interrupt", JSON.stringify({ upTo })); return {}; },
+    /** The same device back: the messages after `have` go first, then the answer (so once it's here, nothing is missing
+     *  but what `lost` says). Another device's: as if it weren't running. */
+    attach(page: Page, id: string, have: number) {
+      const k = kernels.get(id);
+      if (!k || k.device !== page.device) return gone(page, id);
+      clearTimeout(k.timer);
+      k.pages.set(page.id, page);
+      const first = k.kept[0]?.n ?? k.n + 1;
+      for (const x of k.kept) if (x.n > have) page.notify("kernel.msg", said(k, x));
+      return { id, n: k.n, ...(have < first - 1 ? { lost: true } : {}) };
+    },
+    stop(page: Page, id: string) {
+      const k = kernels.get(id);
+      if (!k?.pages.has(page.id)) return { stopped: false };
+      end(k, "stopped");
+      return { stopped: true };
+    },
+    /** A connection closed: its kernels that no other is with wait for the device. */
+    closed(connId: string) {
+      for (const k of kernels.values()) if (k.pages.delete(connId) && !k.pages.size) { clearTimeout(k.timer); k.timer = setTimeout(() => end(k, "its page didn't come back"), L.detachedMs); }
+    },
+    /** kernels that were given something to run, so a restart would lose their variables (release/admin.ts waits for them) */
+    holding: () => [...kernels.values()].filter((k) => k.used).length,
+    count: () => kernels.size,
+    stopAll(why = "the host stopped") { for (const k of [...kernels.values()]) end(k, why); },
+  };
+}
+export type Kernels = ReturnType<typeof openKernels>;
