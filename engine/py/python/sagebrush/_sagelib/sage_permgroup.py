@@ -77,12 +77,13 @@ def _named_degree(n):
     """n as Integer(n) converts it (2.5 and 3/2 are refused, '3' and 3.0 are
     3), as Sage's named groups take it."""
     import sage_all
-    value = sage_all._int_value(n)
     if hasattr(n, "_op") and n._op()[0] != "rational":
         value = _symbolic_degree(n)
         if value is None:
             raise TypeError("%s is not an integer" % (n,))
-    elif n is not None and not isinstance(n, (str, bytes)) and not bool(n == value):
+        return value
+    value = sage_all._int_value(n)
+    if n is not None and not isinstance(n, (str, bytes)) and not bool(n == value):
         # (the symbolic 1/2 is 0 to int())
         raise TypeError("%s is not an integer" % (n,))
     return value
