@@ -13005,6 +13005,12 @@ newBuiltinModule("_numpy", (m) => {
       loops[Math.min(i, 2)](...xs.map((a) => a.data), len);
       return null;
     });
+  fn("_upfirdn_loop", (h: NDArray, x: NDArray, lead: number, n: number, up: number, down: number) => {
+    if (!dense(h, x.dt) || !dense(x, x.dt) || !(x.dt.kind === "f" || x.dt.kind === "c")) raise(T.TypeError, "_upfirdn_loop requires dense arrays of one inexact dtype");
+    const out = empty([...x.shape.slice(0, -1), n], x.dt);
+    if (out.size) SG.upfirdn(h.data, x.data, out.data, x.dt.cplx, x.shape[x.ndim - 1], lead, n, up, down);
+    return out;
+  });
   fn("_running_median", (x: NDArray, width: number) => {
     if (!dense(x, x.dt) || x.dt.cplx || width > x.size) raise(T.TypeError, "_running_median requires a dense real array");
     const out = empty([x.size - width + 1], x.dt);

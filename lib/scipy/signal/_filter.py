@@ -8,7 +8,7 @@ import warnings
 from math import prod as _prod
 
 import numpy as np
-from _numpy import _admit_work, _lfilter, _running_median, _sosfilt
+from _numpy import _admit_work, _lfilter, _running_median, _sosfilt, _upfirdn_loop
 from numpy import fft as sp_fft
 
 from scipy import linalg
@@ -1764,8 +1764,12 @@ def _upfirdn(h, x, up, down, mode, cval, taps, out):
     # samples, the earliest first; the last taps of a short phase are zeros.
     phases = np.zeros(taps * up, dtype=h.dtype)
     phases[: len(h)] = h
-    phases = phases.reshape(taps, up)[::-1]
     n, n_x = out.shape[-1], x.shape[-1]
+    if (n * down + taps * up) < 2**53 and (mode != "constant" or cval != 0 or np.all(np.isfinite(h))):
+        x = _extend(x, taps - 1, max((n - 1) * down // up - n_x + 1, 0), mode, cval)
+        out[...] = _upfirdn_loop(phases, np.ascontiguousarray(x), taps - 1, n, up, down)
+        return
+    phases = phases.reshape(taps, up)[::-1]
     position = np.arange(n) * down
     end, phase = position // up, position % up
     x = _extend(x, taps - 1, max(int(end[-1]) - n_x + 1, 0), mode, cval)

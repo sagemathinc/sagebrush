@@ -1,6 +1,6 @@
 // Per-sample loops of numpy.convolve and scipy.signal (lfilter, sosfilt,
-// medfilt) over typed arrays, following SciPy 1.18.1's compiled signal
-// kernels (BSD-3-Clause, see NOTICE.md). Complex arrays interleave the real and
+// upfirdn, medfilt) over typed arrays, following SciPy 1.18.1's compiled
+// signal kernels (BSD-3-Clause, see NOTICE.md). Complex arrays interleave the real and
 // imaginary parts. numpy.ts checks the arrays and allocates the results.
 import { pollInterrupt } from "./ops";
 
@@ -201,6 +201,29 @@ export function sosfiltComplex(sos: Floats, x: Floats, z: Floats, len: number): 
       z[q + 1] = z0i;
       z[q + 2] = z1r;
       z[q + 3] = z1i;
+    }
+}
+
+// Upsample by up, filter by h and keep every down-th sample, on rows of length
+// len of the extended signal x, whose first `lead` samples precede sample 0.
+// Each output sums over the samples in order, rounding as the dtype does.
+export function upfirdn(h: Floats, x: Floats, out: Floats, cplx: boolean, len: number, lead: number, n: number, up: number, down: number): void {
+  const f = x instanceof Float32Array ? Math.fround : (t: number) => t;
+  const w = cplx ? 2 : 1, taps = h.length / w, rows = out.length / w / n;
+  let work = 0;
+  for (let r = 0; r < rows; r++)
+    for (let i = 0; i < n; i++) {
+      const end = i * down, first = Math.floor((end - taps) / up) + 1, stop = Math.floor(end / up);
+      if ((work += 1 + Math.max(0, stop - first + 1) * w * w) > POLL) work = 0, pollInterrupt();
+      let re = 0, im = 0, p = (end - first * up) * w, q = (r * len + lead + first) * w;
+      for (let j = first; j <= stop; j++, p -= up * w, q += w) {
+        if (cplx) {
+          re = f(re + f(f(h[p] * x[q]) - f(h[p + 1] * x[q + 1])));
+          im = f(im + f(f(h[p] * x[q + 1]) + f(h[p + 1] * x[q])));
+        } else re = f(re + f(h[p] * x[q]));
+      }
+      out[(r * n + i) * w] = re;
+      if (cplx) out[(r * n + i) * w + 1] = im;
     }
 }
 
