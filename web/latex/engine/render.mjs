@@ -1626,7 +1626,7 @@ class Renderer {
   }
   // (tocdepth as the class sets it, unless the document does: LaTeX's lists of figures and tables go by it too; llncs's
   //  is 0, no sections and no figures, and its parts are listed at any depth)
-  tocDepth() { const l = this.cls === "llncs", d = this.tocdepth ?? (l ? 0 : /^(amsproc|amsbook|memoir)$/.test(this.cls) ? 1 : this.book || /^(amsart|acmart|mnras)$/.test(this.cls) ? 2 : 3); return l && d < 0 ? 0 : d; }
+  tocDepth() { const d = this.tocdepth ?? (/^(amsproc|amsbook|memoir)$/.test(this.cls) ? 1 : this.book || /^(amsart|acmart|mnras)$/.test(this.cls) ? 2 : 3); return this.cls === "llncs" && d < 0 ? 0 : d; }
   // (such lists' citations go here, those at most `depth` deep: with the title's, before the keys cited after)
   citeHere(list, depth = this.tocDepth()) { const q = this.cites.seq; q.set("\n" + q.size, [list, depth]); }
   // (the keys in the order LaTeX's last run writes them, and where \nocite{*} comes among them, as BibTeX adds the .bib's
