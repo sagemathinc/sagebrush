@@ -279,4 +279,5 @@ which publish refuses once an executable of that version is there: use the next 
 Key statements are signed offline with the recovery key (`sign.sh keys keys.json`), never in CI. To publish one, put
 `keys.json` and `keys.sig` in `host/release/keys/`: the next release carries them, if the statement is newer than the one
 published. Otherwise the published one is left as it is. A release signed by a new active key needs one: publish refuses a
-release that the hosts installed from that folder wouldn't accept.
+release that the hosts installed from that folder wouldn't accept. The recovery key can't be changed yet: hosts stop at a
+statement theirs didn't sign, so publish refuses a release with another one.

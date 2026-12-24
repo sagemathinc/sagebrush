@@ -8,7 +8,8 @@
 //   install.sh is this commit's, with its signature and sha256.
 // - Checked before any write: the version published there is older (or this very release: a run being finished); no
 //   object of this version's executables is there with other bytes; and the hosts installed from there accept this
-//   release's key (the published install.sh says which keys they have: a new active key needs a key statement).
+//   release's key (the published install.sh says which keys they have: a new active key needs a key statement, and a new
+//   recovery key is refused: there's no path for that yet).
 // - Executables are named by version (sagebrush-host-<version>-<platform>), written only where nothing is, and never
 //   replaced or deleted: an earlier manifest's stay, and a reader holding that manifest still gets its bytes.
 // - The order: executables, a key statement if one is given, install.sh and what checks it, then manifest.sig and
@@ -110,6 +111,10 @@ export async function publish({ dir, channel, version, s3, statement = null, key
   };
   const there = new Map();
   for (const n of ["keys.json", "keys.sig", ...SMALL, ...PLATFORMS.map((p) => exeName(version, p))]) there.set(n, await read(n));
+  // (the hosts installed from there have the keys of the install.sh there. They stop at a key statement their own recovery
+  //  key didn't sign, before they look at the manifest: one signed by another would end their updates for good)
+  const theirs = there.get("manifest.json") && there.get("install.sh") ? keysIn(there.get("install.sh")) : null;
+  if (theirs && theirs.recovery !== keys.recovery) throw new Error(`the hosts installed from ${key("")} have another recovery key than this release: changing the recovery key has no path yet`);
   // (the statement hosts will see: the given one, unless the published one is as new)
   let effective = given && { ...statement, active: given.active }, putKeys = !!given;
   const pub = { json: there.get("keys.json"), sig: there.get("keys.sig") };
@@ -138,12 +143,9 @@ export async function publish({ dir, channel, version, s3, statement = null, key
     const c = compareVersions(version, m.version);
     if (c < 0) throw new Error(`${version} is older than ${m.version}, published in ${key("")}`);
     if (c === 0 && !same(there.get("manifest.json"), files.get("manifest.json"))) throw new Error(`${version} is published already, with another manifest`);
-    // (the hosts installed from there: their own keys, and that statement if their recovery key signed it)
-    if (!there.get("install.sh")) throw new Error(`${key("")} has a manifest.json but no install.sh, which says which keys its hosts have`);
-    const theirs = keysIn(there.get("install.sh"));
-    const st = effective && verifyKeyStatement(effective.json, effective.sig.toString("utf8"), theirs.recovery);
-    try { checkSigned(files, { channel, accepted: st?.ok ? st.statement.active : [theirs.active], now }); }
-    catch (e) { throw new Error(`the hosts installed from ${key("")} wouldn't accept this release's key: a new active key needs a key statement, signed by the recovery key they have (${e.message})`); }
+    if (!theirs) throw new Error(`${key("")} has a manifest.json but no install.sh, which says which keys its hosts have`);
+    // (they accept the statement's keys, checked above, or with no statement the active key they have)
+    if (!effective && theirs.active !== keys.active) throw new Error(`the hosts installed from ${key("")} wouldn't accept this release's key: a new active key needs a key statement, signed by the recovery key`);
   }
   // (a manifest.sig with no manifest.json is a first release that stopped before its last write: nothing is published yet)
   for (const p of PLATFORMS) {

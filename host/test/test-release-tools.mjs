@@ -287,7 +287,17 @@ ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence numb
   const R2 = keyOf(), r2File = join(dir, "r2.pem");
   writeFileSync(r2File, R2.pem, { mode: 0o600 });
   const C2 = { active: K2.raw, recovery: R2.raw };
-  await unwritten("…or with one signed by a recovery key those hosts don't have", release("0.1.2", { key: k2File, ks: C2 }), "0.1.2", old.objects, /needs a key statement/, { keys: C2, statement: statement(3, [K2.raw], [], r2File) });
+  await unwritten("…or with one signed by a recovery key those hosts don't have", release("0.1.2", { key: k2File, ks: C2 }), "0.1.2", old.objects, /changing the recovery key has no path/, { keys: C2, statement: statement(3, [K2.raw], [], r2File) });
+  // (the recovery key changed, the active key kept: a host stops at a statement its own recovery key didn't sign, so
+  //  publishing would end its updates; with or without a statement there or given, on both channels)
+  const S = { active: A.raw, recovery: R2.raw };
+  for (const channel of ["dev", "stable"]) for (const [was, given] of [[S2, statement(3, [A.raw], [], r2File)], [null, statement(3, [A.raw], [], r2File)], [S2, null], [null, null]]) {
+    const b = bucket();
+    await go(release("0.1.1", { channel }), b, "0.1.1", { channel, statement: was });
+    await unwritten(`${channel}: a new recovery key, ${was ? "a" : "no"} statement there, ${given ? "one" : "none"} given`, release("0.1.2", { channel, ks: S }), "0.1.2", b.objects, /changing the recovery key has no path/, { channel, keys: S, statement: given });
+    await go(release("0.1.2", { channel }), b, "0.1.2", { channel });
+    ok(JSON.parse(b.objects[`host/${channel}/manifest.json`]).version === "0.1.2", "…and an ordinary release still goes there");
+  }
   await go(byB("0.1.2"), old, "0.1.2", { keys: B, statement: S3 });
   ok(hostTakes(old.objects, "0.1.1", K2.raw) && old.objects[at("keys.json")].equals(S3.json), "…with the recovery key's statement: published");
   await go(byB("0.1.3"), old, "0.1.3", { keys: B });
