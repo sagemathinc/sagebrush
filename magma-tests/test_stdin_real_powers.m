@@ -17,3 +17,14 @@ Maximum(2, 1.0), Minimum(3, 7/2), Max(1/2, 1/3), Max(3, RealField(10)!2.5);
 Parent(Max(1, 0.5));
 Max(RealField(10)!1.5, 2.5);
 Norm(-1.5), Norm(2), Norm(-2/3), Norm(RealField(10)!-0.25);
+// exact and half-way results, precisions near the largest, and the ends of the range
+R := RealField(2); Round((R!9)^(R!(5/2)));
+R := RealField(980); (R!4)^(R!(1/2)) eq 2;
+0.0009765625^1e9;
+0.5^1200000000.0;
+2^999800.5 gt 0;
+2^999999.75 gt 0;
+(1/2)^1.5; 10^-20.5; 0^1.5; (-3)^-2.0; (-2.0)^3.0; (-2.0)^(4/2); 2.0^0.0; 0.0^0.0; 1.5^2.0; 2^0.5; 2.5^(1/3); 1.0^1e50; 1.0000001^1e6; (-1.0)^1e12; (-1.5)^-3.0; 0.0^2;
+Max(2, 1.5); Norm(-1.5); 100.0^(1/2); 4^(-1/2); RealField(10)!2^1.5; 2.0^(RealField(10)!0.5); 3^2.0; Type(3^2.0); (2/3)^2.5; 7.0^-1.0;
+R := RealField(3); [Round((R!(2*k+1)^2)^(R!1.5)) : k in [4..20]];
+R := RealField(2); [Round((R!k^2)^(R!2.5)) : k in [3..11]];

@@ -7334,30 +7334,87 @@ def _real_pow(a, n):
     or, where n is a real of a lower precision, in n's, as Magma's."""
     p = min(a.prec, n.prec) if isinstance(n, MReal) else a.prec
     a, n = MReal.of(a, p), MReal.of(n, p)
-    odd = False
-    if n.e >= 0 or not n.m & ((1 << -n.e) - 1):
-        # (an integral exponent, of a negative base too)
-        if n.m.bit_length() + n.e <= 30:
-            return a ** (n.m << n.e if n.e >= 0 else n.m >> -n.e)
-        odd = n.e <= 0 and (n.m >> -n.e) & 1
-    elif a.m < 0:
+    whole = n.e >= 0 or not n.m & ((1 << -n.e) - 1)
+    odd = whole and n.e <= 0 and (n.m >> -n.e) & 1
+    if a.m < 0 and not whole:
         # (no real number: Magma's is @NaN@)
         raise MagmaError("a power of a negative number that is not real (@NaN@ in Magma) is not supported yet")
+    if n.m == 0:
+        return MReal(1, 0, p)
     if a.m == 0:
         if n.m < 0:
             raise MagmaError("Division by zero")
         return a
-    # e^|n log a|, inverted where n log a is negative (Exp's error is
-    # absolute), each with 20 digits more than the result's
-    g = p + 20
-    x = MReal.of(n, g) * Log(MReal.of(abs(a), g))
-    if x < -(1 << 30):
-        return MReal(0, 0, p)  # (below Magma's least real, about 2^-2^30)
-    if abs(x) > _REAL_EXP_BITS * 693147 // 10 ** 6:  # (log 2 is 0.693147...)
+    m, e = _pow_rounded(abs(a.m), a.e, n.m, n.e, _bits(p))
+    r = MReal(0, 0, p)
+    r.m, r.e = (-m if odd and a.m < 0 else m), e
+    return r
+
+
+def _pow_rounded(m, e, u, k, bits):
+    """(m*2^e)^(u*2^k), m > 0 and u nonzero, rounded once to `bits` bits, ties
+    to even: (q, l) for q*2^l, or (0, 0) below Magma's least real."""
+    t = (m & -m).bit_length() - 1
+    m, e = m >> t, e + t
+    t = (u & -u).bit_length() - 1
+    u, k = u >> t, k + t
+    # An exact power first: only one can be halfway between two reals (the
+    # odd part of the base is then a perfect 2^-k-th power).
+    r, l, h = m, e, k
+    while h < 0 and not l & 1 and (l or r > 1):
+        q = _math.isqrt(r)
+        if q * q != r:
+            break
+        r, l, h = q, l >> 1, h + 1
+    if h >= 0 or r == 1 and l == 0:
+        h = max(h, 0)
+        if r == 1:
+            l = l * u << h if not l or (l * u).bit_length() + h <= 64 else (1 if l * u > 0 else -1) << 64
+            return _real_in_range(1 << bits - 1, l - bits + 1)
+        if u > 0 and u.bit_length() + h <= 32 and (u << h) * (r.bit_length() - 1) <= 2 * bits + 64:
+            q, c = _round_bits(r ** (u << h), 1, bits)
+            return _real_in_range(q, l * (u << h) + c)
+    # Else 2^q * e^x with x = n*log(a) - q*log(2), between bounds, until both
+    # round to the same number.
+    n = m.bit_length() - 1
+    # (4*bits: with a larger exponent the power is out of range, however near 1 the base is)
+    work = bits + 32 + abs(n + e).bit_length() + min(max(u.bit_length() + k, 0), 4 * bits + 64)
+    while True:
+        one = 1 << work
+        lo, hi = (2 * b for b in _atanh_bounds(_Fraction(1, 3), one))  # log 2
+        z = (0, 0) if m == 1 else _atanh_bounds(_Fraction(m - (1 << n), m + (1 << n)), one)
+        c = n + e
+        x = sorted((u * (min(c * lo, c * hi) + 2 * z[0]), u * (max(c * lo, c * hi) + 2 * z[1])))
+        x = [v << k for v in x] if k >= 0 else [x[0] >> -k, -(-x[1] >> -k)]
+        q = x[0] // hi if x[0] >= 0 else x[0] // lo
+        if q > 4 * _REAL_EXP_BITS or x[1] < -(lo << 30):
+            return _real_in_range(1, q)
+        # (x between a and b, in units of 1/one; b - a is small)
+        a, b = x[0] - q * (hi if q >= 0 else lo), x[1] - q * (lo if q >= 0 else hi)
+        if a < 0 or b - a > one >> bits + 4:
+            work = 2 * work
+            continue
+        term = total = one
+        i = 0
+        while term:
+            i += 1
+            term = term * a // (one * i)
+            total += term
+        # (each term is low by less than 2 units; e^b <= e^a * (1 + 2*(b - a)), e^a < 2.1)
+        top = total + 2 * i + 4 + 5 * (b - a)
+        v, w = _round_bits(total, 1, bits), _round_bits(top, 1, bits)
+        if v == w:
+            return _real_in_range(v[0], v[1] - work + q)
+        work = 2 * work
+
+
+def _real_in_range(m, e):
+    """m*2^e as (m, e); (0, 0) below Magma's least real, about 2^-2^30."""
+    if e + m.bit_length() <= -(1 << 30):
+        return 0, 0
+    if abs(e) > _REAL_EXP_BITS:
         raise _real_range()
-    y = Exp(abs(x))
-    r = MReal.of(MReal(1, 0, g) / y if x.m < 0 else y, p)
-    return -r if odd and a.m < 0 else r
+    return m, e
 
 
 def _real_range():
