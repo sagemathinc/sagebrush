@@ -309,7 +309,7 @@ try {
   await P.draft("   ");
   ok(await available(false), "whitespace keeps Task disabled");
   await P.ev(`document.querySelector('#threads .thread:not(.on)').click()`);
-  // (the new chat, empty, may be gone from the list once it's left)
+  // (an empty new chat may leave the list once left)
   await P.until(`document.querySelector('#threads .thread.on')?.textContent.includes('First paragraph')`);
   ok((await P.composer()) === "Draft for first chat" && await available(true), "restored draft: Task enabled and hint updated without hover or focus");
   await P.ev(`document.querySelector('#note').click()`);

@@ -549,10 +549,11 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
   // (a tab: its storage lasts over its pages. page(): a page loaded in it, `state.held` the grant its reload code is
   //  trying or offering; the page's own returning() is run by test-agents-delegate.mjs)
   const tab = (B, session = new Map()) => ({ B, session, page() {
-    const state = { held: null, grantsFail: false };
+    const state = { held: null, grantsFail: false, unsure: false };
     const d = new DelegateTasks({ changed() {}, closeMs: 300 });
     const store = { agentGrants: async () => { if (state.grantsFail) throw new Error("no database"); return Object.fromEntries(B.grants); }, putAgentGrant: async (id, g) => void (g === null ? B.grants.delete(id) : B.grants.set(id, structuredClone(g))) };
     d.keepIn(storageOf(B.local), "ws", { tab: storageOf(session), remembered: store.agentGrants, returning: () => {
+      if (state.unsure) return null;
       return [parseReloadRecord(session.get(RELOAD_KEY) ?? null)?.grant, state.held].filter((g) => g && (g.expires === null || Date.now() < g.expires)).map((g) => ({ id: g.id, expires: g.expires }));
     } });
     void d.sweep();
@@ -682,6 +683,10 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
     await settle();
     ok(saved(B.local).length === 3, "a new tab that can't read the grants: nothing removed");
     x3.state.grantsFail = false;
+    x3.state.unsure = true;
+    await x3.d.sweep();
+    ok(saved(B.local).length === 3, "a tab that can't tell what it may still restore: a grant's updates that an earlier version saved here stay");
+    x3.state.unsure = false;
     await x3.d.sweep();
     ok(B.local.has("ws:news:" + G2) && saved(T1.session).join() === p1.grant.id, "a new tab: both other tabs' updates kept");
     ok(!B.local.has("ws:news:" + "e".repeat(32)) && B.local.has("other:news:" + "e".repeat(32)), "and what no grant is left for removed, this workspace's only");

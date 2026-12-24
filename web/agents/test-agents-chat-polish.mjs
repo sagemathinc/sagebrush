@@ -50,6 +50,8 @@ const ok = (id, cond, msg, detail) => {
   const turn = (id, answers, text) => ({ kind: "turn", turn_id: id, answers, parts: [{ kind: "message", id: "m" + id, revision: 1, text }], tools: {}, attention: {} });
   const q3 = { ...t, entries: [u("a", "ASK-A"), turn("1", "a", "SAID-A"), u("b", "ASK-B"), u("c", "ASK-C"), turn("2", "b", "SAID-B"), turn("3", "c", "SAID-C")] };
   ok("CL-summary-queued", /ASK-C[^]*SAID-C/.test(clonePreamble(q3, 1)) && !/ASK-B|SAID-B|SAID-A/.test(clonePreamble(q3, 1)) && /ASK-B[^]*SAID-B[^]*ASK-C[^]*SAID-C/.test(clonePreamble(q3, 2)), "messages queued behind one another: each exchange its own message and answer", clonePreamble(q3, 1));
+  const marked = { ...q3, entries: q3.entries.map((e) => (e.answers ? { ...e, answers: "sbp.6." + e.answers } : e)) };
+  ok("CL-summary-marked", clonePreamble(marked, 1) === clonePreamble(q3, 1) && clonePreamble(marked, 2) === clonePreamble(q3, 2), "…also where a message is still under the id it had before it went out with a note", clonePreamble(marked, 1));
   // (C sent with Send now while B waited: answered before it)
   const now = { ...t, entries: [u("a", "ASK-A"), turn("1", "a", "SAID-A"), u("b", "ASK-B"), u("c", "ASK-C"), turn("2", "c", "SAID-C"), turn("3", "b", "SAID-B")] };
   ok("CL-summary-now", /ASK-B[^]*SAID-B/.test(clonePreamble(now, 1)) && !/ASK-C|SAID-C/.test(clonePreamble(now, 1)) && /ASK-C[^]*SAID-C[^]*ASK-B[^]*SAID-B/.test(clonePreamble(now, 2)), "…a message sent ahead of one waiting: the exchanges in the order they were answered", clonePreamble(now, 2));

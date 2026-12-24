@@ -315,7 +315,8 @@ export class DelegateTasks {
   /** Remove the saved updates of grants that are over: at page start, as this page's connection moves, and at the end of
    * each grant found here, connected or not (a page may load, and stay, with its agent out of reach). Kept: the
    * grant in force here; in this tab's storage, one a return may still restore (`returning`); in this browser's, every
-   * remembered grant until its own end, whichever tab it is in. While either can't be told, nothing of it is removed. */
+   * remembered grant until its own end, whichever tab it is in. While either can't be told, nothing of it is removed (nor, while the first can't, one not
+   * remembered that an earlier version saved in this browser's). */
   async sweep(): Promise<void> {
     // (after the listeners of the change that asked for it, so the page's own records have moved too)
     await null;
@@ -345,7 +346,7 @@ export class DelegateTasks {
     for (const id of saved) {
       const g = kept.find((x) => x.id === id);
       if (g) this.forgetAt(id, g.expires);
-      else if (id !== live() && !back?.some((x) => x.id === id)) this.forget(id);
+      else if (id !== live() && back !== null && !back?.some((x) => x.id === id)) this.forget(id);
     }
   }
 
