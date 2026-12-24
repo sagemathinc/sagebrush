@@ -43,3 +43,12 @@ for K in (QQ, QQbar, CyclotomicField(8)):
     x = K['x'].gen()
     for b in (I, 2*I + 1, p, SR(2)):
         P(lambda: b^(1/x))
+# products and quotients that are equal, their radicals written over different numbers
+p, q = var('p q')
+for K in (AA, QQbar):
+    x = K['x'].gen()
+    for d in (2*x + K(sqrt(2)), K(sqrt(2))*x + 1, 3*x + K(sqrt(1/2)), 2*x + K((1 + sqrt(5))/2), 2*x^2 + K(sqrt(3))*x + 1):
+        print(bool(p*(1/d) == p/d), bool(SR(1/d) == 1/SR(d)), bool(p*(1/d) == p/(d + 1)), bool(p*(x/d) - p*x/d == 0))
+print(bool(p/(2*q + sqrt(2)) == 1/2*p/(q + sqrt(1/2))), bool(p/(2*q + sqrt(2)) == 1/2*p/(q + sqrt(1/3))))
+print(bool(p*q/(q + sqrt(6)) == p*q*(q - sqrt(2)*sqrt(3))/(q^2 - 6)), bool(sqrt(6)*q == sqrt(2)*sqrt(3)*q), bool(sqrt(6)*q == sqrt(2)*sqrt(5)*q))
+print(bool(6^(1/3)*q == 2^(1/3)*3^(1/3)*q), bool(sqrt(-6)*q == sqrt(-2)*sqrt(3)*q), bool(sqrt(-6)*q == sqrt(-2)*sqrt(-3)*q), bool(sqrt(q + sqrt(1/2)) == sqrt(q + sqrt(2)/2)))

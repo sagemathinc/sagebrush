@@ -1332,7 +1332,7 @@ class Expression:
                         equal = None
                 if equal is not None:
                     return equal if kind == "==" else not equal
-                z = _call("is_zero", (a - b)._s)[0] == "1"
+                z = _is_zero_expr(a - b)
                 # (a constant the enclosure cannot separate from 0: exactly,
                 # when it is algebraic)
                 xs = _exact_sign(a - b) if not z and not (a - b).variables() and _call("const_sign", (a - b)._s)[0] == "" else None
@@ -1620,7 +1620,7 @@ class Expression:
         """
         self = _release(self, True)
         proved = _log_form(self)
-        return proved if proved is not None else _call("is_zero", self._s)[0] == "1"
+        return proved if proved is not None else _is_zero_expr(self)
 
     def _zero_status(self):
         """True when the expression is proved identically zero, False when it is proved not to be (it takes a nonzero
@@ -8613,7 +8613,14 @@ def _same_solution(a, b):
 
 
 def _is_zero_expr(z):
-    return _call("is_zero", z._s)[0] == "1"
+    """Whether z is zero, by the engine; with roots of numbers beside a variable (sqrt(1/2) and sqrt(2), sqrt(6) and
+    sqrt(2)*sqrt(3)), by the engine on z with those written over coprime integers too."""
+    if _call("is_zero", z._s)[0] == "1":
+        return True
+    if "P{n" not in z._s or not z.variables():
+        return False
+    from _sage_expr_more import _zero_by_radicals
+    return _zero_by_radicals(z)
 
 
 class _SearchBudget(Exception):
