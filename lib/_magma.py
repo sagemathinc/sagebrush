@@ -248,7 +248,7 @@ def _kw_check(f, nargs, kw, pos=None, stmt=True):
             raise MagmaError("Parameter '%s' is not defined for this function" % _spelled(k), where, not stmt, pos)
 
 
-_UNASSIGNED = object()  # (a parameter deleted in the body: <unassigned>, as Magma's frame shows it)
+_UNASSIGNED = object()  # (a variable without a value: passed by reference, or deleted in the body: <unassigned> in Magma's frame)
 
 
 def _frame(e, f, loc, pos):
@@ -677,6 +677,17 @@ def _aliased(mal, k, refs):
     passed the same variable at (mal: each one's first position) take its value; the others keep theirs (every one
     but the k-th, in order)."""
     return [refs[k] if mal[j] == mal[k] else v for j, v in enumerate(refs) if j != k]
+
+
+def _ref_value(names, name, session=None):
+    """The variable `name` of names (locals()), passed by reference: its value, or _UNASSIGNED when it has none, as
+    Magma's P(~x) before x := ... (at the top level: as `assigned x` has it, _assigned_name)."""
+    v = names.get(name, _UNASSIGNED)
+    if v is _NOVAL:
+        return _UNASSIGNED
+    if session is None or name in session or v is _UNASSIGNED or _assigned_name(lambda: v, name, session):
+        return v
+    return _UNASSIGNED
 
 
 def _ref1(r):
@@ -8794,7 +8805,9 @@ _TYPE_MEMO = []
 def _ext_type(x):
     """x's type as Magma's "Argument types given" shows it: a sequence or
     set with the type of its elements (SeqEnum[RngIntElt], SeqEnum[Any]
-    when empty), a univariate polynomial with its coefficient ring."""
+    when empty), a univariate polynomial with its coefficient ring; *nothing for a variable without a value."""
+    if x is _UNASSIGNED:
+        return "*nothing"
     if isinstance(x, (MSeq, MRange, MSet)):
         # (while one message is made, _TYPE_MEMO: a collection held many times, at any depth and in any of its
         # arguments, is typed once, by its identity; the arguments keep every one alive meanwhile)
@@ -9820,6 +9833,14 @@ def _refcall(*args, **kw):
     old = _REFCALL[0]
     _REFCALL[0] = (f, tuple(refs))
     try:
+        prog = _program_of(f)
+        if _user_fn(prog):
+            for i in refs:
+                if i not in getattr(prog, "_mrefs", ()) and i < len(prog._mparams):
+                    raise MagmaError("Argument %d must be a value (not a variable reference)" % (i + 1), "procedure call", False, at)
+        elif any(a is _UNASSIGNED for a in args):
+            # (an intrinsic given a variable without a value)
+            raise _bad_types(getattr(f, "__name__", "procedure call"), args)
         return f(*args, **kw)
     finally:
         _REFCALL[0] = old

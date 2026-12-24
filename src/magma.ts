@@ -1314,8 +1314,13 @@ class Parser {
       for (const r of names) if (r.kind === "name") this.declareGlobal(r.py);
       const tmp = this.fresh();
       this.emit(`${tmp} = ${e.code}`);
-      if (names.length === 1) this.store(names[0], `_m._ref1(${tmp})`);
-      else names.forEach((r, k) => this.store(r, `_m._refk(${tmp}, ${k})`));
+      names.forEach((r, k) => {
+        const val = names.length === 1 ? `_m._ref1(${tmp})` : `_m._refk(${tmp}, ${k})`;
+        if (r.kind !== "name") return this.store(r, `_m._present(${val})`);
+        this.store(r, val);
+        // (one that the procedure left without a value is unassigned, as in Magma, the calling procedure's own too)
+        if (r.mayBeUnassigned) this.emit(`if ${r.py} is _m._NOVAL: ${this.atTop() ? `_m._unset(globals(), [${JSON.stringify(r.py)}])` : `del ${r.py}`}`);
+      });
     } else {
       // (a call that is the whole statement, f(3);, names its bad argument types after the application, '@', as
       // Magma 2.18-5 does: _m._call_bare)
@@ -1722,7 +1727,9 @@ class Parser {
   }
 
   procReturn(fn: Fn) {
-    return fn.refs.length === 0 ? "None" : fn.refs.length === 1 ? `_m.Ref1(${fn.refs[0]})` : `_m.RefK([${fn.refs.join(", ")}])`;
+    // (one that has no value now: _NOVAL, and the caller's variable has none either)
+    const vals = fn.refs.map((v) => `locals().get(${JSON.stringify(v)}, _m._NOVAL)`);
+    return vals.length === 0 ? "None" : vals.length === 1 ? `_m.Ref1(${vals[0]})` : `_m.RefK([${vals.join(", ")}])`;
   }
 
   printList(kind: "print" | "vprint") {
@@ -1972,6 +1979,8 @@ class Parser {
         this.block(() => {
           // value semantics: arguments are the callee's own copies
           for (const v of p.py) if (!p.refs.includes(v)) this.emit(`${v} = _m._own(${v})`);
+          // (a reference to a variable that has no value yet: none here either)
+          for (const v of p.refs) this.emit(`if ${v} is _m._UNASSIGNED: del ${v}`);
           // (an optional parameter not given: its default, read now)
           this.readDefaults(p.later, true, bad, (n, v) => {
             this.emit(`if ${n} is _m._DFLT:`);
@@ -2049,6 +2058,8 @@ class Parser {
     // (what its frame shows, and how it prints: function(x) ... end function)
     lines.push(`_m._fninfo(${name}, ${frameLabel(frame)}, ${frame.line}, ${paramNames(p.names)}, ${fn.procedure ? "True" : "False"}, ${JSON.stringify(p.optNames.join(","))})`);
     if (mal.length) lines.push(`${name}._mal_ok = True`);
+    // (which of its parameters are references: _m._refcall refuses a ~x given to another)
+    if (fn.refs.length) lines.push(`${name}._mrefs = (${fn.refs.map((v) => `${p.py.indexOf(v)}, `).join("")})`);
     if (checks.length) lines = [...checks, ...lines];
     this.assigned.length = a0;
     if (!this.capturing && !this.compRead) this.uses.length = 0;
@@ -2383,7 +2394,8 @@ class Parser {
     return b;
   }
 
-  args(close: string): { code: string; refs: Target[]; refPos: number[]; refAt?: Tok; kwc?: string; kwNames: string[]; nPos: number } {
+  /** A call's arguments; `inPlace`: of an intrinsic that changes its first argument, which has a value (IN_PLACE). */
+  args(close: string, inPlace = false): { code: string; refs: Target[]; refPos: number[]; refAt?: Tok; kwc?: string; kwNames: string[]; nPos: number } {
     const pos: string[] = [], opts: string[] = [], refs: Target[] = [], refPos: number[] = [];
     let refAt: Tok | undefined;
     const kw: [string, string][] = [];
@@ -2395,6 +2407,11 @@ class Parser {
           const t = this.tryLhs();
           if (!t) this.fail("expected a variable after '~'");
           if (t.kind === "name" && this.refSink) this.loopWrite(t.py, tilde, `Illegal reference to loop variable '${magmaName(t.py)}'`);
+          // (P(~x) before x has a value: the procedure may give it one, _m._ref_value)
+          if (t.kind === "name" && !(inPlace && !refs.length)) {
+            t.mayBeUnassigned = true;
+            t.read = `_m._ref_value(locals(), ${JSON.stringify(t.read)}${this.atTop() ? ", _msess" : ""})`;
+          }
           refs.push(t);
           refPos.push(pos.length);
           pos.push(t.read);
@@ -2446,7 +2463,7 @@ class Parser {
       if (this.at("(")) {
         const lp = this.next();
         this.callsParsed++;
-        const a = this.args(")");
+        const a = this.args(")", oneName && links === 1 && IN_PLACE.has(head.v) && !this.bindings.some((b) => b.has(pyName(head.v))));
         this.expect(")");
         if (a.refs.length) {
           if (!this.refSink) this.reject(a.refAt!, "References are only allowed as procedure call arguments (function call attempted)");
@@ -3312,6 +3329,10 @@ interface ChainMark {
   c: number;
 }
 
+// Intrinsics that change their first argument, P(~S, ...), so that it has a value before the call (Magma's own error
+// otherwise); any other procedure may be the one that gives its reference argument one
+const IN_PLACE = new Set("Append AssignNames ChangeUniverse Exclude ExtractRep Include Insert Prune Remove Reverse Rotate Sort Undefine".split(" "));
+
 interface Target {
   kind: "name" | "path" | "gens";
   py: string;
@@ -3321,6 +3342,7 @@ interface Target {
   gens?: string[];
   sequence?: boolean; // R<[t]> binds one sequence of generators
   names?: string[];
+  mayBeUnassigned?: boolean; // passed by reference, read as _m._ref_value: it may have no value
   name?: string;
   at?: Tok[]; // a gens target's < and its names' tokens
 }
