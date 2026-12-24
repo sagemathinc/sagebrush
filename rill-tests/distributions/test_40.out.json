@@ -1,0 +1,103 @@
+{
+ "cases": [
+  {
+   "id": "d40-qnorm-far-mean",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-Inf\" \"Inf\" \n[1] \"Inf\"\n"
+  },
+  {
+   "id": "d40-qnorm-far-mean-log",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-7.9769e+307\" \"7.9769e+307\"  \"-Inf\"        \n"
+  },
+  {
+   "id": "d40-qnorm-overflow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf  Inf\n[1] -Inf\n[1] \"-7.0816102048322818e+307\"\n"
+  },
+  {
+   "id": "d40-pnorm-wide",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"    \"0\"    \"-Inf\"\n[1] 1\n"
+  },
+  {
+   "id": "d40-pnorm-wide-certain",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 0\n[1] 1\n[1] 0.5\n"
+  },
+  {
+   "id": "d40-unif-wide",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0\"    \"1\"    \"0\"    \"-Inf\"\n[1] 0\n[1] -Inf\n"
+  },
+  {
+   "id": "d40-unif-not-wide",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.5\"                     \"6.2499999999999982e-309\"\n[3] \"-709.66621227141184\"    \n[1] 0 1\n[1] 0\n[1] -Inf\n"
+  },
+  {
+   "id": "d40-qunif-half",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.000000e+00 9.881313e-324\n[1]  0.000000e+00 9.881313e-324\n[1] -4.940656e-324\n"
+  },
+  {
+   "id": "d40-qunif-half-tails",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE TRUE TRUE TRUE TRUE TRUE\n"
+  },
+  {
+   "id": "d40-qunif-half-log",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 0\n"
+  },
+  {
+   "id": "d40-qunif-subnormal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.000000e+00 9.881313e-324\n[1] 9.881313e-324  0.000000e+00\n[1] 4.940656e-324  0.000000e+00\n"
+  },
+  {
+   "id": "d40-pexp-tiny",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-Inf\"                \"-743.74692474082133\" \"-Inf\"               \n[4] \"-725.31430429464274\"\n"
+  },
+  {
+   "id": "d40-pexp-round-trip",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"NaN\"\n"
+  },
+  {
+   "id": "d40-pexp-not-tiny",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-708.39641853226408\" \"-707.70327135170419\"\n[1] -Inf\n[1] 0\n[1] 0\n"
+  },
+  {
+   "id": "d40-qnorm-infinite-mean",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NaN Inf Inf\n[1] Inf Inf\n[1] NaN\n"
+  },
+  {
+   "id": "d40-qnorm-infinite-mean-far",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  NaN  Inf -Inf  NaN  NaN\n"
+  }
+ ],
+ "file": "rill-tests/distributions/test_40.R",
+ "format": "rill-out",
+ "v": 1
+}

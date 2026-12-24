@@ -22,11 +22,12 @@ What R does, observed with the corpus oracle (R 4.5.3 on x86-64 glibc 2.43) as a
 Refused: a list or factor data, an extent of 0 past the second (R prints a summary
 line), and printing past the second dimension of more than 100000 values.
 
-array()'s length is the product of its extents as a double, an NA counting as -2^31 (_length_of); its dim strings
-are read as as.integer reads them (access._parse_number: hex too).
+array()'s length is the product of its extents (_length_of); its dim strings are read as as.integer
+reads them (access._parse_number: hex too).
 """
 
 import itertools
+import math
 
 from . import mem
 from .eval import NotSupported, RError
@@ -137,29 +138,32 @@ def _dimnames(dn, dims, call):
                  {"names": RVector("character", list(titles.data) + [""] * (len(dims) - len(dn.data)))})
 
 
-_XLEN_MAX = 2.0 ** 52  # (R's longest vector)
+# (the most elements a vector can have, ?LongVectors: 2^52)
+_MOST = 2 ** 52
 
 
 def _length_of(sess, call, v):
-    """array()'s length from its extents, as R 4.5.3 decides it: the product of the extents as a double, an NA
-    counting as the integer it is stored as (-2^31). Negative or past 2^63 is "negative length vectors are not
-    allowed"; past 2^52, "vector is too large"; otherwise the first NA or negative extent, in order, is `dim<-`'s
-    error (array(1, c(NA, NA)) is "vector is too large", array(1, c(NA, -1)) "the dims contain missing values")."""
-    count, coerced, p, bad = 0, False, 1.0, None
+    """array()'s length from its extents: their product, in doubles (c(2^27 - 1, 2^27 + 1, 512) is 2^63).  Its errors are R 4.5.3's, each limit with
+    recorded cases on both sides (rill-tests/arr/test_2.R, test_4.R): "negative length vectors are not allowed" for a
+    product below 0 or from 2^63 on, "vector is too large" for the others above 2^52, else the message about the first
+    extent that is NA or negative.  In the product an NA counts as -2^31 (c(NA, NA) is too large, as 2^62 is, and
+    c(NA, NA, 2) negative, as 2^63), and one that passes a double's range before a 0 comes stays past it."""
+    count, coerced, p, past, bad = 0, False, 1.0, False, None
     for d, c in _extent_values(v, "array(dim =)"):
         count += 1
         coerced = coerced or c
-        p *= -2147483648.0 if d is None else float(d)
+        if not past:
+            p *= -2.0 ** 31 if d is None else float(d)
+            past = math.isinf(p)
         if bad is None and (d is None or d < 0):
             bad = "the dims contain missing values" if d is None else "the dims contain negative values"
     if coerced:
         sess.warn("NAs introduced by coercion", call)
     if not count:
         raise RError("'dims' cannot be of length 0", call)
-    if not p >= 0 or p >= 2.0 ** 63:
-        # (NaN, an overflowing product times 0, counts as negative too: R 4.5.3)
+    if past or p < 0 or p >= 2 ** 63:
         raise RError("negative length vectors are not allowed", call)
-    if p > _XLEN_MAX:
+    if p > _MOST:
         raise RError("vector is too large", call)
     if bad is not None:
         raise RError(bad, call)

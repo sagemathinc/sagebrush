@@ -84,4 +84,6 @@ def marked(attrs):
     if any(k not in INTERNAL_ATTRS for k in attrs):
         return True
     cls = attrs.get("class")
-    return cls is not None and any(c not in INTERNAL_CLASSES and c not in R_METHOD_CLASSES for c in getattr(cls.data, "known", cls.data))
+    # (a proc_time, timing.py, reaches only the builtins checked on one, as a class of the user's does)
+    return cls is not None and any(c not in INTERNAL_CLASSES and c not in R_METHOD_CLASSES or c == "proc_time"
+                                   for c in getattr(cls.data, "known", cls.data))

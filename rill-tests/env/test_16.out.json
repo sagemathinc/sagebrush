@@ -1,0 +1,73 @@
+{
+ "cases": [
+  {
+   "id": "list2env-100",
+   "status": 0,
+   "stderr": "",
+   "stdout": "99 v99 v98 v97 v96 v95 v94 v93 v92 v91 v90 v89 v88 v87 v86 v85 v84 v83 v82 v81 v80 v79 v78 v77 v76 v75 v74 v73 v72 v71 v70 v69 v68 v67 v66 v65 v64 v63 v62 v61 v60 v59 v58 v57 v56 v55 v54 v53 v52 v51 v50 v49 v48 v47 v46 v45 v44 v43 v42 v41 v40 v39 v38 v37 v36 v35 v34 v33 v32 v31 v30 v29 v28 v27 v26 v25 v24 v23 v22 v21 v20 v19 v18 v17 v16 v15 v14 v13 v12 v11 v10 v9 v8 v7 v6 v5 v4 v3 v2 v1 \n100 v100 v99 v98 v97 v96 v95 v94 v93 v92 v91 v90 v89 v88 v87 v86 v85 v84 v83 v82 v81 v80 v79 v78 v77 v76 v75 v74 v73 v72 v71 v70 v69 v68 v67 v66 v65 v64 v63 v62 v61 v60 v59 v58 v57 v56 v55 v54 v53 v52 v51 v50 v49 v48 v47 v46 v45 v44 v43 v42 v41 v40 v39 v38 v37 v36 v35 v34 v33 v32 v31 v30 v29 v28 v27 v26 v25 v24 v23 v22 v21 v20 v19 v18 v17 v16 v15 v14 v13 v12 v11 v10 v9 v8 v7 v6 v5 v4 v3 v2 v1 \n"
+  },
+  {
+   "id": "as-environment-100",
+   "status": 0,
+   "stderr": "",
+   "stdout": "99 v99 v98 v97 v96 v95 v94 v93 v92 v91 v90 v89 v88 v87 v86 v85 v84 v83 v82 v81 v80 v79 v78 v77 v76 v75 v74 v73 v72 v71 v70 v69 v68 v67 v66 v65 v64 v63 v62 v61 v60 v59 v58 v57 v56 v55 v54 v53 v52 v51 v50 v49 v48 v47 v46 v45 v44 v43 v42 v41 v40 v39 v38 v37 v36 v35 v34 v33 v32 v31 v30 v29 v28 v27 v26 v25 v24 v23 v22 v21 v20 v19 v18 v17 v16 v15 v14 v13 v12 v11 v10 v9 v8 v7 v6 v5 v4 v3 v2 v1 \n100 v100 v99 v98 v97 v96 v95 v94 v93 v92 v91 v90 v89 v88 v87 v86 v85 v84 v83 v82 v81 v80 v79 v78 v77 v76 v75 v74 v73 v72 v71 v70 v69 v68 v67 v66 v65 v64 v63 v62 v61 v60 v59 v58 v57 v56 v55 v54 v53 v52 v51 v50 v49 v48 v47 v46 v45 v44 v43 v42 v41 v40 v39 v38 v37 v36 v35 v34 v33 v32 v31 v30 v29 v28 v27 v26 v25 v24 v23 v22 v21 v20 v19 v18 v17 v16 v15 v14 v13 v12 v11 v10 v9 v8 v7 v6 v5 v4 v3 v2 v1 \n"
+  },
+  {
+   "id": "list2env-101",
+   "status": 0,
+   "stderr": "",
+   "stdout": "v56 v57 v58 v59 v60 v61 v62 v63 v64 v65 v66 v67 v68 v69 v100 v70 v101 v71 v72 v73 v74 v75 v76 v77 v78 v79 v80 v81 v82 v83 v84 v85 v86 v87 v88 v89 v10 v11 v12 v13 v14 v15 v90 v16 v91 v17 v92 v18 v93 v19 v94 v95 v96 v97 v98 v99 v20 v21 v22 v23 v24 v25 v26 v27 v28 v29 v30 v31 v32 v33 v34 v35 v36 v37 v38 v39 v40 v41 v42 v43 v44 v45 v46 v47 v1 v48 v2 v49 v3 v4 v5 v6 v7 v8 v9 v50 v51 v52 v53 v54 v55 \nv56 v57 v58 v59 v60 v61 v62 v63 v64 v65 v66 v67 v68 v69 v100 v70 v101 v71 v72 v73 v74 v75 v76 v77 v78 v79 v80 v81 v82 v83 v84 v85 v86 v87 v88 v89 v10 v11 v12 v13 v14 v15 v90 v16 v91 v17 v92 v18 v93 v19 v94 v95 v96 v97 v98 v99 v20 v21 v22 v23 v24 v25 v26 v27 v28 v29 v30 v31 v32 v33 v34 v35 v36 v37 v38 v39 v40 v41 v42 v43 v44 v45 v46 v47 v1 v48 v2 v49 v3 v4 v5 v6 v7 v8 v9 v50 v51 v52 v53 v54 v55 \n"
+  },
+  {
+   "id": "list2env-hash",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"  \"b\"  \"zz\"\n[1] \"a\"  \"zz\" \"b\" \n"
+  },
+  {
+   "id": "order-after-rm",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\"  \"zz\" \"q\" \n[1] \"a\"  \"b\"  \"zz\" \"q\" \n    a     b    zz     q \n TRUE FALSE FALSE  TRUE \n"
+  },
+  {
+   "id": "order-global-after-rm",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"  \"b\"  \"zz\"\n[1] \"a\"  \"b\"  \"zz\"\n"
+  },
+  {
+   "id": "order-attached",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] \"v20\" \"v21\" \"v22\" \"v23\" \"v24\" \"v25\" \"v26\" \"v27\" \"v28\" \"v29\" \"v1\"  \"v2\" \n[13] \"v3\"  \"v10\" \"v4\"  \"v11\" \"v5\"  \"v30\" \"v12\" \"v6\"  \"v13\" \"v7\"  \"v14\" \"v8\" \n[25] \"v15\" \"v9\"  \"v16\" \"v17\" \"v18\" \"v19\"\n [1] \"v20\" \"v21\" \"v22\" \"v23\" \"v24\" \"v25\" \"v26\" \"v27\" \"v28\" \"v29\" \"v1\"  \"v2\" \n[13] \"v10\" \"v4\"  \"v11\" \"v5\"  \"v30\" \"v12\" \"v6\"  \"v13\" \"v7\"  \"v14\" \"v8\"  \"v15\"\n[25] \"v9\"  \"v16\" \"v17\" \"v18\" \"v19\"\n"
+  },
+  {
+   "id": "attached-twice",
+   "status": 0,
+   "stderr": "The following object is masked from x:\n\n    a\n\nThe following object is masked from x:\n\n    b\n\n",
+   "stdout": "[1] 3\na b b \n2 3 1 \n[1] 6\n[1] 3\n[1] 3\n[1] 1\n[1] 3\n[1] 3 4\n[1] 3 4\n[1] 2 1\n[1] 9 1\n"
+  },
+  {
+   "id": "attached-again",
+   "status": 0,
+   "stderr": "The following objects are masked from l:\n\n    a, b, b, b\n\nThe following objects are masked from two:\n\n    a, b\n\nThe following objects are masked from l:\n\n    a, b, b\n\nThe following objects are masked from three:\n\n    a, b\n\nThe following objects are masked from two:\n\n    a, b\n\nThe following objects are masked from l:\n\n    a, b, b\n\nThe following objects are masked from m:\n\n    a, b, b\n\nThe following objects are masked from three:\n\n    a, b\n\nThe following objects are masked from two:\n\n    a, b\n\nThe following objects are masked from l:\n\n    a, b, b\n\nThe following objects are masked from four:\n\n    a, b\n\nThe following objects are masked from m:\n\n    a, b\n\nThe following objects are masked from three:\n\n    a, b\n\nThe following objects are masked from two:\n\n    a, b\n\nThe following objects are masked from l:\n\n    a, b, b\n\n",
+   "stdout": "[1] 1\n[1] 1\n[1] \"a\" \"b\"\n[1] 1\n[1] 1\n[1] 8\n"
+  },
+  {
+   "id": "order-attached-made-again",
+   "status": 0,
+   "stderr": "The following objects are masked from l (pos = 3):\n\n    a, b\n\n",
+   "stdout": "[1] \"a\" \"b\"\n[1] \"a\" \"b\" \"b\"\n"
+  },
+  {
+   "id": "sorted",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  }
+ ],
+ "file": "rill-tests/env/test_16.R",
+ "format": "rill-out",
+ "v": 1
+}

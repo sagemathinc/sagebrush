@@ -245,6 +245,10 @@ def _expand(e, style, braces=False, follow=None):
             # (z <- quote(function(x) x); z[[4]] <- 1; eval(z) works as a function, and R 4.5.3 shows the 1 in its place)
             from .eval import NotSupported
             raise NotSupported("showing a function made from a call with a fourth part")
+        from .base import BASE_CODE
+        if e.enclosing is BASE_CODE:
+            from .eval import NotSupported
+            raise NotSupported("showing one of R's own functions")
         formals, body = (value for _, value in e.definition.args)
         return ["function (", GROUP] + _formal_parts(formals.items, style) + [END, ") ", NEWLINE, body]
     if isinstance(e, REnv):

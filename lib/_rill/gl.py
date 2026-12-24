@@ -27,9 +27,9 @@ def _number(v, what):
     return e
 
 
-# (R 4.5.3 builds the whole pattern, n codes each k times, before cutting it to length: a pattern too long to build
-# is its error, "invalid 'times' value" for gl(2, 1e20, 3) or an allocation failure for gl(2, 1e15, 3), where
-# gl(2, 3e9, 3) is 1 1 1.  Rill refuses a count or a pattern past this bound rather than answer where R errors)
+# (Rill's own limit, not R's.  R 4.5.3 answers gl(2, 3e9, 3) and gives errors for longer patterns, one that depends on
+# the memory there is for gl(2, 1e15, 3) and "invalid 'times' value" for gl(2, 1e20, 3): Rill refuses a count or a
+# pattern past this bound rather than answer where R has an error)
 _LONGEST = 2 ** 33
 
 

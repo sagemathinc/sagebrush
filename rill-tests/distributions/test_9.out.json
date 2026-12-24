@@ -1,0 +1,85 @@
+{
+ "cases": [
+  {
+   "id": "d9-dnorm-edges",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN\n [1] NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN\n [1] NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN\n [1] NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN\n [1] NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN\n [1] NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN\n [1]  NaN    0    0    0    0    0  NaN -Inf -Inf -Inf -Inf -Inf\n [1]    0    0  Inf  Inf    0    0 -Inf -Inf  Inf  Inf -Inf -Inf\n [1]    0    0    0    0    0  NaN -Inf -Inf -Inf -Inf -Inf  NaN\n [1]  NaN    0    0    0    0    0  NaN -Inf -Inf -Inf -Inf -Inf\n [1]    0    0  Inf  Inf    0    0 -Inf -Inf  Inf  Inf -Inf -Inf\n [1]    0    0    0    0    0  NaN -Inf -Inf -Inf -Inf -Inf  NaN\n [1]  NaN    0    0    0    0    0  NaN -Inf -Inf -Inf -Inf -Inf\n [1]   0.0000   0.0000      Inf      Inf   0.0000   0.0000     -Inf     -Inf\n [9] 743.5211 743.5211     -Inf     -Inf\n [1]    0    0    0    0    0  NaN -Inf -Inf -Inf -Inf -Inf  NaN\n [1]  NaN    0    0    0    0    0  NaN -Inf -Inf -Inf -Inf -Inf\n [1]  0.0000000  0.2419707  0.3989423  0.3989423  0.2419707  0.0000000\n [7]       -Inf -1.4189385 -0.9189385 -0.9189385 -1.4189385       -Inf\n [1]    0    0    0    0    0  NaN -Inf -Inf -Inf -Inf -Inf  NaN\n [1]    0    0    0    0    0    0 -Inf -Inf -Inf -Inf -Inf -Inf\n [1]    0    0    0    0    0    0 -Inf -Inf -Inf -Inf -Inf -Inf\n [1]    0    0    0    0    0    0 -Inf -Inf -Inf -Inf -Inf -Inf\n"
+  },
+  {
+   "id": "d9-dnorm-log",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-1.0439385332046727\"      \"-2.1989385332046729\"     \n[3] \"-13.418938533204672\"      \"-722.91893853320471\"     \n[5] \"-5e+19\"                   \"-1.7860500000000001e+308\"\n[7] \"-Inf\"                    \n[1] \"-11.674508487225125\"  \"-0.60307991579655262\"\n"
+  },
+  {
+   "id": "d9-dnorm-log-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-5.2705212844342935\" \"-2.1552292650788281\"\n"
+  },
+  {
+   "id": "d9-dnorm-tail",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1.9010815379079602e-16\" \"1.5931111327009723e-25\" \"7.5097287724965395e-31\"\n[4] \"4.4247795833161628e-43\"\n"
+  },
+  {
+   "id": "d9-dnorm-deep",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1.9910361904838423e-109\" \"9.7398467938213717e-111\"\n[3] \"1.0412380948721083e-112\"\n[1] 0\n"
+  },
+  {
+   "id": "d9-dnorm-scaled",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2.1052087641119867e-196\" \"6.5290760602082269e-141\"\n[3] \"5.124465523838849e-228\" \n[1] \"8.2739674116675329e-79\" \"3.0192835958753894e-19\"\n"
+  },
+  {
+   "id": "d9-dnorm-small-sd",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]           Inf 1.734532e+308 2.346719e-309\n[1] 743.5211\n"
+  },
+  {
+   "id": "d9-dnorm-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 0\n"
+  },
+  {
+   "id": "d9-dnorm-end",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"4.9981821019718192e-53\" \"0\"                      \"0\"                     \n[4] \"0\"                     \n[1] 0 0 0\n"
+  },
+  {
+   "id": "d9-dnorm-smallest-sd",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Inf\"\n"
+  },
+  {
+   "id": "d9-dnorm-near-mean",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.11092083467945554\"  \"0.065615814774676595\"\n"
+  },
+  {
+   "id": "d9-dnorm-last",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4.940656e-324  0.000000e+00  0.000000e+00\n"
+  },
+  {
+   "id": "d9-dnorm-wide",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] -Inf\n"
+  }
+ ],
+ "file": "rill-tests/distributions/test_9.R",
+ "format": "rill-out",
+ "v": 1
+}

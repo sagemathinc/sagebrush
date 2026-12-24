@@ -108,6 +108,7 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
     if (/^_rill\/(gl|vecops)\.py$/.test(path)) return "rill-vectors"; // sort, order, which, range, cumsum, %in%, any, all, gl
     if (/^_rill\/(textfns|regex|rxfollow|rxread|rxsame)\.py$/.test(path)) return "rill-text"; // grepl, sub, gsub, strsplit, strtoi, ...: regular expressions
     if (/^_rill\/(rare|seqs)\.py$/.test(path)) return "rill-seqs"; // seq, rep in full; the rare forms of stop, [[ and complex
+    if (/^_rill\/(_distmath|dist|rng)\.py$/.test(path)) return "rill-dist"; // dnorm, pt, qf, ...; rnorm, runif, sample, set.seed
     if (path === "_rill/group.py") return "rill-group"; // split, tapply, by, ave, rowsum, interaction
     if (/^_rill\/(alleq|dfassign|dfbind|dfops|merge)\.py$/.test(path)) return "rill-df"; // what works on data frames: cbind, rbind, merge, stack, [<-, all.equal
     if (/^_rill\/(ftables|margins|tablefns)\.py$/.test(path)) return "rill-tables"; // tables and margins: xtabs, addmargins, sweep, ftable
@@ -116,7 +117,8 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
     if (/^_rill\/(listops|framecol|listassign)\.py$/.test(path)) return "rill-lists"; // lists as operands and as columns
     // calls, symbols and expressions as values, eval(); an error or a warning, its handlers, its call's text
     if (/^_rill\/(conditions|deparse|errors|evalenv|jumps|language|messages|tries|warnings)\.py$/.test(path)) return "rill-language";
-    if (/^_rill\/(combn|everyday|noquote|onneed|runs|setops|tri|writetab)\.py$/.test(path)) return "rill-everyday"; // union, noquote and other everyday functions
+    if (/^_rill\/(arrayfns|combn|everyday|moretext|noquote|onneed|runs|setops|tri|writetab)\.py$/.test(path)) return "rill-everyday"; // union, noquote and other everyday functions
+    if (path === "_rill/timing.py") return "rill-timing"; // system.time, proc.time, Sys.sleep
     return "rill-more";
   }
   // (Sprig's files no start uses, the same way: plotting is its own group, anything else sprig-more, never mod-sprig;
