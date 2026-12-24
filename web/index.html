@@ -2205,7 +2205,10 @@ function restoreNotebookView(view) {
   const cs = nb.cells(), selected = cs.find((c) => c.id === view.selected);
   if (selected) nb.select(selected);
   const at = cs.findIndex((c) => c.id === view.cell);
-  if (at >= 0 && Number.isFinite(view.dy)) restoreAnchor(nb, { id: cs[at].id, index: at, top: -view.dy });
+  // (left at its top: at its top again. Its first cell kept where it was would scroll the page when the toolbar takes
+  // another row as the notebook opens (Run stale shown), and Run all move from under a press)
+  if (view.frac === 0) restoreFraction(nb, 0);
+  else if (at >= 0 && Number.isFinite(view.dy)) restoreAnchor(nb, { id: cs[at].id, index: at, top: -view.dy });
   else if (Number.isFinite(view.frac)) restoreFraction(nb, view.frac);
 }
 addEventListener("scroll", () => notebookView?.changed(), { passive: true });
