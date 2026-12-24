@@ -2592,7 +2592,7 @@ def _banded(x):
     which is neither triangular nor banded"""
     if type(x) is Sparse:
         return bandwidths(x)
-    if not _m._isnumlike(x):
+    if not _m._isnumlike(x) or type(x) is _m.Char:
         raise _err("The matrix must be numeric or logical, not %s." % _m.class_(x))
     a = _m._arr(x)
     if a.ndim > 2:
@@ -2606,16 +2606,21 @@ def _banded(x):
 def _bandwidth_b(nargout, x, which=None):
     if len(_m._dims(x)) > 2:
         raise _err("bandwidth: the matrix must have two dimensions.")
+    w = None if which is None else _m._text(which).lower()
+    if w not in (None, "lower", "upper"):
+        raise _err("bandwidth: the type must be 'lower' or 'upper'.")
     kl, ku = _banded(x)
-    if which is not None:
-        w = _m._text(which).lower()
+    if w is not None:
         return float(kl if w == "lower" else ku)
     return [float(kl), float(ku)] if nargout > 1 else float(kl)
 
 
 def _isbanded_b(nargout, x, lower, upper):
+    kl, ku = _m._int_arg(lower, "lower bandwidth"), _m._int_arg(upper, "upper bandwidth")
+    if kl < 0 or ku < 0:
+        raise _err("isbanded: the bandwidths must be nonnegative integers.")
     b = _banded(x)
-    return b is not None and b[0] <= _m._scalar(lower) and b[1] <= _m._scalar(upper)
+    return b is not None and b[0] <= kl and b[1] <= ku
 
 
 def _istril_b(nargout, x):

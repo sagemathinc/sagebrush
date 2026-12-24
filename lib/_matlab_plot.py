@@ -2632,35 +2632,39 @@ def hist_(nargout, args):
     y = args[0]
     d = _m._dims(y)
     if len(d) > 2:
-        raise _err("hist: the data must be a vector or a matrix.")
+        raise _m._err("hist: the data must be a vector or a matrix.")
     data = _vec(y)
-    # (a matrix: a histogram of each column, over the same bins)
-    cols = [data] if min(d) <= 1 else [data[k:k + d[0]] for k in range(0, len(data), d[0])]
+    # (a matrix: a histogram of each column, over the same bins; 0-by-n too, but [] has the one of an empty vector)
+    many = 1 not in d and d != (0, 0)
+    cols = [data[k * d[0]:(k + 1) * d[0]] for k in range(d[1])] if many else [data]
     finite = [v for v in data if math.isfinite(v)]
     lo, hi = (min(finite), max(finite)) if finite else (0.0, 1.0)
     if len(args) > 1 and _m._numel(args[1]) > 1:
         centers = _vec(args[1])
-        if not all(a < b for a, b in zip(centers, centers[1:])):
-            raise _m._err("hist: the bin centers must be increasing.")
-        edges = [-math.inf] + [(a + b) / 2 for a, b in zip(centers, centers[1:])] + [math.inf]
+        if len(_m._dims(args[1])) > 2 or min(_m._dims(args[1])) > 1:
+            raise _m._err("hist: the bin centers must be a vector.")
+        if not all(map(math.isfinite, centers)) or not all(a < b for a, b in zip(centers, centers[1:])):
+            raise _m._err("hist: the bin centers must be finite and increasing.")
+        edges = [-math.inf] + [(a + b) / 2 if math.isfinite(a + b) else a / 2 + b / 2 for a, b in zip(centers, centers[1:])] + [math.inf]
     else:
         n = int(_f(args[1])) if len(args) > 1 else 10
         if n < 1:
             raise _m._err("hist: the number of bins must be a positive integer.")
         if lo == hi:
             lo, hi = lo - n / 2, hi + n / 2
-        w = (hi - lo) / n
-        centers = [lo + w * (k + 0.5) for k in range(n)]
-        edges = [-math.inf] + [lo + w * k for k in range(1, n)] + [math.inf]
+        # (a range past realmax is divided at a quarter of its size)
+        s = 1.0 if math.isfinite(hi - lo) else 4.0
+        w = (hi / s - lo / s) / n
+        centers = [s * (lo / s + w * (k + 0.5)) for k in range(n)]
+        edges = [-math.inf] + [s * (lo / s + w * k) for k in range(1, n)] + [math.inf]
     inner = np.array(edges[1:-1])
     counts = np.zeros((len(cols), len(centers)))
     for row, c in zip(counts, cols):
         c = np.array(c, dtype=np.float64)
         row[:] = np.bincount(np.searchsorted(inner, c[c == c], side="right"), minlength=len(centers))
     if nargout >= 1:
-        many = len(cols) > 1
         N = _m._box(counts if many else counts.reshape((-1, 1)))
-        return N if nargout == 1 else [N, _m._box(np.array(centers).reshape((1, -1) if many else (-1, 1)))]
+        return N if nargout == 1 else [N, _m._box(np.array(centers).reshape((-1, 1)))]
     ax = gca()
     ax.newplot()
     for row in counts:

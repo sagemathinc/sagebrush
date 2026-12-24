@@ -56,6 +56,30 @@ show([issparse(repelem([1 2 3], sparse([1 0 2]))) issparse(fftshift([1 2 3 4], s
 refused(@() numel(hist([1 2 3 4], -2)));
 refused(@() numel(hist([1 2 3 4], [3 2 1])));
 show(hist([1 2 2 5 NaN Inf], [1 2 3]));
+% hist: 0-by-n is a matrix of n columns; ranges past realmax; what the page refuses
+show(hist(zeros(0, 3), [1 2 3 4])); show(hist(zeros(0, 1), [1 2])); show(hist([], [1 2]));
+[n, c] = hist([-1e308 -1e308; 1e308 1e308], 2); show(n); show(c);
+[n, c] = hist([-1.5e308 1.5e308], 1); show(n); show(c);
+show(hist([1e308 1.5e308], [1e308 1.5e308]));
+refused(@() numel(hist(ones(2, 2, 2))));
+refused(@() numel(hist([0 1], [-Inf 0 Inf])));
+refused(@() numel(hist([0 1], [1 3; 2 4])));
+try
+  hist(ones(2, 2, 2));
+catch e
+  show(strcmp(e.identifier, 'MATLAB:UndefinedFunction'));
+end
+% one logical or complex value is a set of one choice, one number a count
+show(nchoosek(false, 1)); show(nchoosek(true, 1)); show(nchoosek(true, 0)); show(nchoosek(1+2i, 1)); show(nchoosek(single(1+2i), 1));
+show(nchoosek(5, 1)); show(nchoosek(int8(5), 2));
+refused(@() nchoosek([1 2; 3 4], 1)); refused(@() nchoosek([1 2 3], -1));
+% bandwidth and isbanded check their arguments for every class
+refused(@() bandwidth('ab', 'upper')); refused(@() isbanded('ab', 0, 1)); refused(@() istril('ab'));
+refused(@() bandwidth(int8([0 1; 0 0]), 'sideways')); refused(@() bandwidth([0 1; 0 0], 'sideways'));
+refused(@() isbanded(int8(eye(2)), 0, [0 1])); refused(@() isbanded(eye(2), 0, [0 1]));
+refused(@() isbanded(eye(2), -1, 0)); refused(@() isbanded(sparse(eye(2)), 0, 0.5));
+show([isbanded(int8([1 2; 0 1]), 0, 1) isbanded([1 2; 0 1], 0, 0) isbanded(sparse([1 2; 0 1]), int8(0), 1)]);
+show([bandwidth(int8([0 1; 0 0]), 'upper') bandwidth(single([0 0; 1 0]), 'Lower') bandwidth(true(3))]);
 function refused(f)
   try
     f(); fprintf('answered\n');
