@@ -529,7 +529,19 @@ fn principal_factors(b: &Expr, signs: &Signs) -> Vec<(Expr, Expr)> {
 }
 
 fn factors_of(b: &Expr, signs: &Signs) -> Vec<(Expr, Expr)> {
-    let mut parts = Parts { signs, out: vec![], joined: vec![], negative: false, flipped: None, free: None };
+    // (beside a sum with I, taken as if positive, |g| for g^2 would break what the two cancel)
+    let factors = match &b.kind {
+        Kind::Mul(v) => v.as_slice(),
+        _ => std::slice::from_ref(b),
+    };
+    let nonreal_sum = factors.iter().any(|f| {
+        let g = match &f.kind {
+            Kind::Pow(g, _) => g,
+            _ => f,
+        };
+        matches!(g.kind, Kind::Add(_)) && has_imaginary(g)
+    });
+    let mut parts = Parts { signs, out: vec![], joined: vec![], negative: false, flipped: None, free: None, nonreal_sum };
     parts.take(b);
     parts.finish(b)
 }
@@ -545,6 +557,8 @@ struct Parts<'a> {
     flipped: Option<usize>,
     /// the factor of `out` of unknown sign, to the first power, that a factor -1 goes into, with its root
     free: Option<(usize, Option<crate::num::Q>)>,
+    /// whether a factor of the base is a sum with I, or a power of one
+    nonreal_sum: bool,
 }
 
 impl Parts<'_> {
@@ -609,6 +623,13 @@ impl Parts<'_> {
                 _ => whole(self),
             };
         };
+        if let Kind::Mul(fs) = &g.kind {
+            // (exact for an integer p: each factor by its own sign, ((1 - x^2)*(sqrt(2) - 3))^2)
+            if r.is_integer() {
+                fs.iter().for_each(|h| self.take(&pow(h, p)));
+                return;
+            }
+        }
         if !r.is_integer() {
             // |p| < 1 stays inside the branch for every g
             let small = r.numer().abs() < *r.denom();
@@ -619,12 +640,16 @@ impl Parts<'_> {
             };
         }
         let odd = r.numer() % BigInt::from(2) != BigInt::zero();
+        // (a sum under an even power with its leading sign positive, as the whole base is factored)
+        if known == Known::Nothing && !odd && matches!(g.kind, Kind::Add(_)) && looks_negative(g) && !free_symbols(g).is_empty() && !has_imaginary(g) {
+            return self.scaled(&neg(g), p);
+        }
         match known {
             Known::Positive | Known::Nothing => self.scaled(g, p),
             Known::Unsure => whole(self),
             Known::Negative if odd => self.flip(g, p.clone()),
             Known::Negative => self.out.push((neg(g), p.clone())),
-            Known::Real if !odd => self.out.push((absolute(g), p.clone())),
+            Known::Real if !odd && !self.nonreal_sum => self.out.push((absolute(g), p.clone())),
             // (an odd power of a real g is taken apart as of one nothing is known of: with |g| split off, sqrt(-x^3)
             // came out as -1 at x = -1)
             Known::Real => self.scaled(g, p),
@@ -632,11 +657,16 @@ impl Parts<'_> {
     }
 
     fn finish(mut self, b: &Expr) -> Vec<(Expr, Expr)> {
-        // a constant not certified real stays with a factor -1 and with another one: taken apart they may pass the
-        // cut, sqrt(-e^I) is not I*sqrt(e^I)
-        let unsure = self.out.iter().filter(|(g, _)| free_symbols(g).is_empty() && self.signs.known(g) == Known::Unsure).count()
-            + self.joined.len();
-        if unsure > 1 || unsure == 1 && self.negative && self.flipped.is_none() {
+        // a constant not certified real stays with a factor -1 and with any constant not certified positive: taken
+        // apart they may pass the cut, sqrt(-e^I) is not I*sqrt(e^I)
+        let consts: Vec<Known> = self.out.iter().filter(|(g, _)| free_symbols(g).is_empty()).map(|(g, _)| self.signs.known(g)).collect();
+        let unsure = !self.joined.is_empty() || consts.contains(&Known::Unsure);
+        let nonpositive = consts.iter().filter(|k| **k != Known::Positive).count()
+            + self.joined.len()
+            + usize::from(self.negative);
+        // (the same for -1 beside a nonreal factor in variables, e^(I - x))
+        let nonreal = self.out.iter().any(|(g, _)| !free_symbols(g).is_empty() && has_imaginary(g));
+        if unsure && nonpositive > 1 || nonreal && self.negative {
             return vec![(b.clone(), one())];
         }
         if self.negative {

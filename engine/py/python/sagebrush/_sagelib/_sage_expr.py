@@ -3042,7 +3042,10 @@ def _real_imag(e, k):
                 return t if sign else Expression("n0/1;")
     try:
         # (arcsin and arccos at 100 bits, which keeps the side of the cut: as doubles 2 + I/10^400 is 2)
-        c = complex(e.n(100) if e._op()[0] in ("fun:arcsin", "fun:arccos") else e)
+        try:
+            c = complex(e.n(100) if e._op()[0] in ("fun:arcsin", "fun:arccos") else e)
+        except NotImplementedError:
+            c = complex(e)  # (erf inside has 53 bits only)
     except (ValueError, TypeError):
         if p is None:
             raise
