@@ -88,7 +88,7 @@ check(LATEX_CAPS.raw === 400000 && LATEX_CAPS.gzip === 140000, "the group's ceil
 // (one chunk a line, sorted by name: a new chunk adds its line, and no count is written anywhere below, so two changes
 //  that each add a chunk don't conflict)
 const lazyPinned = {
-  AGENT: [71996, 24544],
+  AGENT: [71996, 24576],
   ALGORITHMS: [9046, 3612],
   BEAMER: [14777, 6199],
   BIB: [14158, 5765],
@@ -104,7 +104,7 @@ const lazyPinned = {
   JOURNALS: [2064, 858],
   MATH: [3363, 1521],
   NAMES: [96791, 36027],
-  NATBIB: [7523, 3467],
+  NATBIB: [8388, 3770],
   PRESENT: [16384, 6144],
   PYTHONTEX: [5120, 2304],
   REFNAMES: [3359, 1650],

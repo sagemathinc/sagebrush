@@ -51,8 +51,13 @@ export interface Ctx {
   /** The tag (a type key) of a union-typed return value. */
   rk: string;
   bigints: number;
+  /** When the first of them came, if `timed`. */
+  timed: boolean;
+  since: number;
 }
-export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, gens: null, intr: false, rk: "", bigints: 0 });
+/** One operation past 2**53 more. */
+export const wider = (c: Ctx) => { if (c.bigints++ === 0 && c.timed) c.since = performance.now(); };
+export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, gens: null, intr: false, rk: "", bigints: 0, timed: false, since: 0 });
 
 export function rollback(c: Ctx): void {
   if (c.snaps !== null) for (const [d, copy] of c.snaps) d.set(copy);
@@ -240,7 +245,7 @@ export const H = {
       if (r <= SAFE && r >= -SAFE) return r + 0;
       if (b !== 0 && (op === "mod" || op === "fdiv")) return op === "mod" ? O.mod(a, b) : O.floordiv(a, b);
     }
-    c.bigints++;
+    wider(c);
     const x = BigInt(a), y = BigInt(b);
     switch (op) {
       case "add": return O.normBig(x + y);
@@ -254,7 +259,7 @@ export const H = {
   },
   power(c: Ctx, x: number | bigint, y: number | bigint) {
     const r = O.pow(x, y);
-    if (typeof r === "bigint") c.bigints++;
+    if (typeof r === "bigint") wider(c);
     c.rk = y < 0 ? "f64:py" : "int:py";
     return r instanceof Obj.FloatBox ? r.v : r;
   },
@@ -276,7 +281,7 @@ export const H = {
   exactWide(c: Ctx, a: number | bigint, b: number | bigint) {
     if (typeof a === "number" && typeof b === "number") return H.exact(a, b);
     if (b === 0) return bail("rational division by zero");
-    c.bigints++;
+    wider(c);
     const x = BigInt(a), y = BigInt(b), q = x / y;
     return q * y === x ? O.normBig(q) : bail("a quotient that is not whole");
   },
@@ -284,7 +289,7 @@ export const H = {
     if ((op === "shl" || op === "shr") && b < 0) return bail("a negative shift count");
     const r = op === "band" ? O.and(a, b) : op === "bor" ? O.or(a, b) : op === "bxor" ? O.xor(a, b) :
       op === "shl" ? O.lshift(a, b) : O.rshift(a, b);
-    if (typeof r === "bigint") c.bigints++;
+    if (typeof r === "bigint") wider(c);
     return r;
   },
   /** a << b, past the exact range only as large as it is: compiled code then does it again on integers. */
@@ -449,6 +454,29 @@ export const H = {
   copy(a: NDArray): NDArray {
     return ndCopy(a);
   },
+  /**
+   * Whether NumPy's iterator runs down the columns of these operands: it then keeps their result in column order, and
+   * a later sum adds in that order (numpy.ts iterAxisOrder, for two axes).
+   */
+  columns(shape: number[], xs: NDArray[]): boolean {
+    let down = false;
+    if (shape.length === 2) for (const x of xs) {
+      const across = x.shape[x.ndim - 1] === 1 ? 0 : Math.abs(x.strides[x.ndim - 1]);
+      const below = x.ndim < 2 || x.shape[0] === 1 ? 0 : Math.abs(x.strides[0]);
+      if (!across || !below) continue;
+      if (across <= below) return false;
+      down = true;
+    }
+    return down;
+  },
+  /** Its elements follow each other in memory, by rows or by columns: a sum of it runs through memory. */
+  packed: (a: NDArray): boolean => a.isC() || (a.ndim === 2 && a.strides[0] === 1 && a.strides[1] === a.shape[0]),
+  /** An array allocated with its axes exchanged, as one in column order. */
+  turned(a: NDArray): NDArray {
+    a.shape.reverse();
+    a.strides.reverse();
+    return a;
+  },
   /** The shape two operands broadcast to (NumPy's rule), or a deopt where NumPy raises. */
   bshape(a: number[], b: number[]): number[] {
     const n = Math.max(a.length, b.length), out: number[] = [];
@@ -461,7 +489,7 @@ export const H = {
   },
   /** A contiguous sum with a float64 accumulator (including integer means): the runtime's pairwise sum, in its order. */
   sumF(a: NDArray): number {
-    if (!(a.ndim === 1 && a.strides[0] > 0) && !a.isC()) bail("a strided sum");
+    if (!(a.ndim === 1 && a.strides[0] > 0) && !H.packed(a)) bail("a strided sum");
     // (0 + the pairwise sum, as the interpreter's fold from 0: pairwise starts from -0, so an empty or all -0.0 array
     //  would give -0.0 where NumPy gives 0.0)
     const r = 0 + NS.pairwise(a.data, a.offset, a.size, a.ndim === 1 ? a.strides[0] : 1);
@@ -486,7 +514,7 @@ export const H = {
   },
   /** np.sum of an int64 or bool array, exact within ±(2^53-1); Stop polled every 2^16 elements. */
   sumI(c: Ctx, a: NDArray): number {
-    if (!a.isC()) bail("a strided sum");
+    if (!H.packed(a)) bail("a strided sum");
     const d = a.data, o = a.offset, n = a.size;
     let r = 0;
     for (let k = 0; k < n; k++) {

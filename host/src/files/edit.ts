@@ -1,0 +1,41 @@
+// An agent's edit or write of a file, as the host's file tools (tools/file-tools.ts) do it; the page's in-tab tools
+// follow the same rules (web/workspace/file-edit.ts).
+// A file's revision is its bytes' SHA-256, the first 16 hex digits: "sha256:0123456789abcdef". read gives it; edit and
+// write take it as expected_revision and refuse, with the file's revision now, if the file isn't that version any
+// more, so an agent never writes over a change it hasn't read (the person's, or another agent's).
+import { createHash } from "node:crypto";
+
+export class EditError extends Error {}
+
+/** A revision of these bytes. */
+export const revisionOf = (bytes: Uint8Array) => `sha256:${createHash("sha256").update(bytes).digest("hex").slice(0, 16)}`;
+
+export const REVISION_HELP = "read gives each file's revision (sha256:…); give it as expected_revision and the change is made only if the file is still that version, else it's refused with the revision it has now (read it again, then redo the change).";
+
+/** Refused unless the file is the version the agent read: `now` its revision (null: no such file). Without an
+ *  expected revision, only a new file may be made (`mayOverwrite` false); `required`: a revision must be given. */
+export function checkRevision(addr: string, now: string | null, expected: unknown, o: { mayOverwrite: boolean; required?: boolean }) {
+  if (o.required && (expected === undefined || expected === null || expected === "")) throw new EditError(`give expected_revision: read ${addr} first, and pass the revision it gives, so a change you haven't seen is never edited over`);
+  if (expected !== undefined && expected !== null && expected !== "") {
+    if (typeof expected !== "string" || !/^sha256:[0-9a-f]{16}$/.test(expected)) throw new EditError("expected_revision must be a revision as read gives it (sha256: and 16 hex digits)");
+    if (now === null) throw new EditError(`${addr} isn't there (any more): expected_revision ${expected} was for a file that's gone`);
+    if (now !== expected) throw new EditError(`${addr} changed since you read it: it's at revision ${now} now, not ${expected}. Read it again, then make your change to what's there now.`);
+    return;
+  }
+  if (now !== null && !o.mayOverwrite) throw new EditError(`${addr} is there already (revision ${now}): to replace it, read it and give its revision as expected_revision; for a change to part of it, use edit`);
+}
+
+/** old_string replaced by new_string in `text`: exactly, and only where it's unique (or everywhere, replace_all). */
+export function applyEdit(addr: string, text: string, a: { old_string?: unknown; new_string?: unknown; replace_all?: unknown }): { next: string; n: number; line: number } {
+  if (typeof a.old_string !== "string" || typeof a.new_string !== "string") throw new EditError("give old_string and new_string");
+  if (!a.old_string) throw new EditError("old_string is empty: use write for a new file");
+  if (a.old_string === a.new_string) throw new EditError("old_string and new_string are the same");
+  const n = text.split(a.old_string).length - 1;
+  if (!n) throw new EditError(`old_string isn't in ${addr} (it must match exactly, whitespace too)`);
+  // (unique means unique, overlaps counted: "aa" is in "aaa" twice)
+  let overlapping = 0; for (let i = text.indexOf(a.old_string); i >= 0 && overlapping < 2; i = text.indexOf(a.old_string, i + 1)) overlapping++;
+  if ((n > 1 || overlapping > 1) && a.replace_all !== true) throw new EditError(`old_string is in ${addr} ${Math.max(n, overlapping)} times${n === 1 ? " (overlapping)" : ""}: give more context to make it unique, or replace_all: true`);
+  const next = a.replace_all === true ? text.split(a.old_string).join(a.new_string) : text.replace(a.old_string, () => a.new_string as string);
+  const line = text.slice(0, text.indexOf(a.old_string)).split("\n").length;
+  return { next, n: a.replace_all === true ? n : 1, line };
+}

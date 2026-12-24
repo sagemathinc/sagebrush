@@ -8,7 +8,7 @@ import { type Ty, arr, tuple, tyKey } from "./ir";
 import { refuse } from "./infer";
 import { PY_BOOL, PY_INT } from "./contract-python";
 import { QQ_INT, integral } from "./contract-sage";
-import { type Ctx, bail } from "./rt";
+import { type Ctx, bail, wider } from "./rt";
 import type { Direct, Kernel, Resolution } from "./python-ops";
 
 const library = () => Obj.dictGet(R.sysModules, "sage_all");
@@ -174,7 +174,7 @@ export function sageCall(name: string, value: any, ts: Ty[]): Resolution {
   const plain = !method && (name === "gcd" || name === "lcm") ? library()._math?.[name] : undefined;
   const call: Direct = (c: Ctx, ...xs: any[]) => {
     const r = checked(ty, method ? Obj.callObj(Obj.getattr(xs[0], name), xs.slice(1)) : Obj.callObj(plain && xs.every(small) ? plain : value, xs));
-    if (typeof r === "bigint") c.bigints++;
+    if (typeof r === "bigint") wider(c);
     return r;
   };
   call.kernel = KERNELS[`${name}/${ts.length}`];
@@ -199,7 +199,7 @@ export function quotient(how: string, ts: Ty[]): Resolution {
       const up = r !== 0 && (r < 0) === (b < 0);
       return (r === 0 || how === "int" ? q : how === "floor" ? (up ? q : q - 1) : up ? q + 1 : q) + 0;
     }
-    c.bigints++;
+    wider(c);
     const x = BigInt(a), y = BigInt(b), q = x / y, r = x - q * y;
     const up = r !== 0n && r < 0n === y < 0n;
     return O.normBig(r === 0n || how === "int" ? q : how === "floor" ? (up ? q : q - 1n) : up ? q + 1n : q);
@@ -213,7 +213,7 @@ export const power: Direct = (c: Ctx, a: any, b: any) => {
   if (b < 0) return bail("a negative power");
   if (a === -1 && typeof b === "number") return b % 2 ? -1 : 1;
   const r = O.pow(a, b);
-  if (typeof r === "bigint") c.bigints++;
+  if (typeof r === "bigint") wider(c);
   return r;
 };
 

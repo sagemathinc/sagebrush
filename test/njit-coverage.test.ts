@@ -7,19 +7,31 @@ import { execFileSync } from "node:child_process";
 const NOT_YET = `total_enumerate dot_zip cumsum_like life trace_flat window_max smooth normalize_rows mandel_complex calls_unmarked
   rmse gaussian power_iteration where_mask list_append comprehension default_argument random_walk total_f32 total_i32 checked`.split(/\s+/);
 
+// A time on a busy machine is only an upper bound: what is too slow is measured again, and fails when it is so each time.
+function measured(program: string[], slow: (out: string) => string[]): string {
+  let out = "", late: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    out = execFileSync(process.execPath, ["dist/src/cli.js", ...program], { encoding: "utf8" });
+    const now = slow(out);
+    late = i ? late.filter(x => now.includes(x)) : now;
+    if (!late.length) return out;
+  }
+  assert.fail(`slower each time: ${late.join(", ")}\n${out}`);
+}
+
 test("marking a function never makes it slower, and its result is the same", () => {
-  const out = execFileSync(process.execPath, ["dist/src/cli.js", "bench/njit/coverage.py", "--check"], { encoding: "utf8" });
+  const out = measured(["bench/njit/coverage.py", "--check"], out => out.trim().split("\n").map(l => l.split(" ")).filter(r => r[3] !== "fine").map(r => r[0]));
   const rows = out.trim().split("\n").map(line => line.split(" "));
-  assert.equal(rows.length, 58, out);
+  assert.equal(rows.length, 61, out);
   assert.deepEqual(rows.filter(r => r[2] !== "same").map(r => r[0]), []);
-  assert.deepEqual(rows.filter(r => r[3] !== "fine").map(r => r.join(" ")), []);
   assert.deepEqual(rows.filter(r => r[1] !== "compiled").map(r => r[0]), NOT_YET);
 });
 
 test("the smallest marked functions cost no more than a fraction of a microsecond a call", () => {
   // Without a loop there is nothing to gain: such a call has to cost next to nothing. (Codex measured 0.23 microseconds.)
-  const out = execFileSync(process.execPath, ["dist/src/cli.js", "bench/njit/small_calls.py"], { encoding: "utf8" });
-  const rows = out.trim().split("\n").slice(2).map(line => line.split("|").map(x => x.trim()));
-  assert.equal(rows.length, 10, out);
-  for (const [, name, loop, plain, marked] of rows) assert.ok(Number(marked) - Number(plain) < (loop === "yes" ? 1500 : 300), `${name}\n${out}`);
+  measured(["bench/njit/small_calls.py"], out => {
+    const rows = out.trim().split("\n").slice(2).map(line => line.split("|").map(x => x.trim()));
+    assert.equal(rows.length, 10, out);
+    return rows.filter(([, , loop, plain, marked]) => !(Number(marked) - Number(plain) < (loop === "yes" ? 1500 : 300))).map(r => r[1]);
+  });
 });
