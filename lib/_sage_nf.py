@@ -324,7 +324,7 @@ class NumberField_absolute(_ParentMethods):
 
         EXAMPLES::
 
-            sage: QuadraticField(5).gen_embedding(), QuadraticField(-5, embedding=-I).gen_embedding()
+            sage: QuadraticField(5).gen_embedding(), QuadraticField(-5, embedding=CC(0, -1)).gen_embedding()
             (2.236067977499790?, -2.236067977499790?*I)
             sage: QuadraticField(5, embedding=None).gen_embedding() is None
             True
@@ -1837,7 +1837,7 @@ class NumberFieldElement(_RationalValue):
     def _is_rational(self):
         return not any(self._c[1:])
 
-    def _integer_(self):
+    def _integer_(self, Z=None):
         """The element as an integer, for ZZ(self) (refused unless it is one).
 
         EXAMPLES::
@@ -1946,13 +1946,10 @@ class NumberFieldElement(_RationalValue):
         if isinstance(other, NumberFieldElement):
             if other._K is self._K or other._K == self._K:
                 return other._c == self._c
-            # (elements of cyclotomic fields are complex numbers, compared as such, also when neither
-            # field holds the other: zeta6^2 == zeta3, zeta9^3 == zeta12^4; audit B1356)
-            m, n = _cyclo_order(self._K), _cyclo_order(other._K)
-            if m is not None and n is not None:
-                return self._c == other._c if m == n else _more()._cyclo_lowest(m, self._c) == _more()._cyclo_lowest(n, other._c)
-            # in different fields only rational numbers compare, as the
-            # rationals they are (K(1) == 1 == L(1); hashes agree)
+            # Cyclotomic generators have compatible standard embeddings.
+            if hasattr(self._K, "_cyclotomic_order") and hasattr(other._K, "_cyclotomic_order"):
+                return _cyclotomic_coordinates(self) == _cyclotomic_coordinates(other)
+            # Otherwise only rationals compare across different fields.
             if all(c == 0 for c in self._c[1:]) and all(c == 0 for c in other._c[1:]):
                 return self._c[0] == other._c[0]
             return type(self) is type(other) and _nf_embedded(self._K) and _nf_embedded(other._K) and _more()._same_number(self, other)
@@ -2708,11 +2705,8 @@ def CyclotomicField(n, name=None, names=None):
     return _unique(K)
 
 
-def _cyclotomic_disc(n):
-    """The discriminant of Q(zeta_n), by its closed form: for m = n (or n/2 when n is 2 mod 4,
-    the same field) and phi = phi(m), (-1)^(phi/2) * m^phi / prod_{p | m} p^(phi/(p-1));
-    1 when phi is 1 (Washington, Introduction to Cyclotomic Fields, Proposition 2.7)."""
-    m = n // 2 if n % 4 == 2 else n
+def _prime_divisors(m):
+    """The primes dividing m > 0, increasing, by trial division (m is a cyclotomic field's order)."""
     ps, k, p = [], m, 2
     while p * p <= k:
         if k % p == 0:
@@ -2722,6 +2716,61 @@ def _cyclotomic_disc(n):
         p += 1
     if k > 1:
         ps.append(k)
+    return ps
+
+
+def _cyclotomic_coordinates(x):
+    """Coefficients in a root-of-unity basis at the smallest conductor.
+
+    In each prime-power factor omit one exponent from each p-term
+    relation. Use the centered omitted interval at odd primes and
+    the upper half at 2. CRT keeps the reductions independent.
+    """
+    if not any(x._c[1:]):
+        return (x._c[0],)
+    n = x._K._cyclotomic_order
+    c = x._c + [0]*(n-len(x._c))
+    primes = _prime_divisors(n)
+    for p in primes:
+        q = p
+        while n % (p*q) == 0:
+            q *= p
+        step = n//p
+        unit = pow(n//q, -1, q)
+        for i in range(n):
+            r = i*unit % q
+            omit = r >= q//2 if p == 2 else min(r, q-r) <= (q//p)//2
+            if omit and c[i]:
+                a = c[i]
+                for j in range(i % step, n, step):
+                    c[j] -= a
+
+    # For p^2 | n the smaller field uses just the multiples of p.
+    # For p exactly dividing n, all p-1 nonzero residues must have
+    # equal coefficients. Their roots sum to minus the omitted one.
+    for p in primes:
+        while n % p == 0:
+            m = n//p
+            if m % p == 0:
+                if any(a for i, a in enumerate(c) if i % p):
+                    break
+                c = c[::p]
+            elif p == 2:
+                c = c[::2]
+            else:
+                if any(c[(i*p+j*m)%n] != c[(i*p+m)%n] for i in range(m) for j in range(2,p)):
+                    break
+                c = [-c[(i*p+m)%n] for i in range(m)]
+            n = m
+    return tuple(c)
+
+
+def _cyclotomic_disc(n):
+    """The discriminant of Q(zeta_n), by its closed form: for m = n (or n/2 when n is 2 mod 4,
+    the same field) and phi = phi(m), (-1)^(phi/2) * m^phi / prod_{p | m} p^(phi/(p-1));
+    1 when phi is 1 (Washington, Introduction to Cyclotomic Fields, Proposition 2.7)."""
+    m = n // 2 if n % 4 == 2 else n
+    ps = _prime_divisors(m)
     phi = m
     for p in ps:
         phi = phi // p * (p - 1)
@@ -2731,18 +2780,6 @@ def _cyclotomic_disc(n):
     for p in ps:
         d //= p ** (phi // (p - 1))
     return -d if (phi // 2) % 2 else d
-
-
-def _prime_divisors(n):
-    """The primes dividing n > 0, increasing, by trial division (n is a cyclotomic field's order)."""
-    ps, p = [], 2
-    while p * p <= n:
-        if n % p == 0:
-            ps.append(p)
-            while n % p == 0:
-                n //= p
-        p += 1
-    return ps + [n] if n > 1 else ps
 
 
 _CYCLOTOMIC = {}  # (the last few cyclotomic polynomials: mixed arithmetic reduces by them)
