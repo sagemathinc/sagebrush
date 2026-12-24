@@ -87,9 +87,10 @@ def _among(sess, find, *args):
         sess.scopes = saved
 
 
-def find_method(sess, name, frame):
-    """The function bound to name from frame outwards, or None: not one attach()ed (R 4.5.3 passes it over)."""
-    if any(isinstance(scope.get(name), (RClosure, RBuiltin)) for scope, _ in sess.scopes):
+def find_method(sess, name, frame, data=True):
+    """The function bound to name from frame outwards, or None: not one attach()ed (R 4.5.3 passes it over).  data:
+    whether the call is written where with()'s data is seen; a function of R's called there doesn't see it."""
+    if data and any(isinstance(scope.get(name), (RClosure, RBuiltin)) for scope, _ in sess.scopes):
         # (R would find it there: with(list(length.foo = sum), length(x)))
         raise NotSupported("the method %s() among with()'s data" % name)
     while True:
@@ -193,10 +194,10 @@ def unmatched_at(name, e, err):
     return at
 
 
-def _of_class(sess, generic, c, frame, grouped=True):
+def _of_class(sess, generic, c, frame, grouped=True, data=True):
     """The user's method of generic for class c, or its group's (unless grouped is False): (function, name), or None."""
     for g in (generic, GROUP.get(generic) if grouped else None):
-        f = None if g is None else find_method(sess, g + "." + c, frame)
+        f = None if g is None else find_method(sess, g + "." + c, frame, data)
         if f is not None:
             return f, g + "." + c
     return None
@@ -216,7 +217,7 @@ def _users(sess, generic, v, inside=False):
     for i, c in enumerate(classes):
         if inside and generic in SHOWN and c in _RS_METHODS[generic]:
             return None
-        found = _of_class(sess, generic, c, frame)
+        found = _of_class(sess, generic, c, frame, data=not inside)
         if found is not None:
             if passed is not None:
                 raise NotSupported("%s() of a %s that is also a %s" % (generic, passed, c))
@@ -251,7 +252,8 @@ def shown_method(sess, generic, v, inside=False):
     classed = "class" in (getattr(v, "attrs", None) or ())
     classes, unknown, frame = dispatch_class(v), None, None if inside else sess.frame
     for i, c in enumerate(classes):
-        f = None if inside and c in _RS_METHODS[generic] else find_method(sess, generic + "." + c, frame)
+        f = None if inside and c in _RS_METHODS[generic] else \
+            find_method(sess, generic + "." + c, frame, not inside)
         if f is not None:
             if unknown is not None:
                 raise NotSupported("%s() of a %s that is also a %s" % (generic, unknown, c))
@@ -330,7 +332,7 @@ def reached(generic, v):
     elif "summaryDefault" in classes:
         if generic == "format":
             return []
-        return ["print.character"] + ([] if "Date" in classes or "difftime" in classes else
+        return ["print.character"] + ([] if "Date" in classes else
                                       _all(("format",), ("double", "numeric") if v.type != "character" else _types(v)))
     elif "Date" in classes:
         return ["print.character"] if n and generic == "print" else []
@@ -360,7 +362,7 @@ def refuse_basic(sess, generic, v):
             classes[0] in ("formula", "function", "restart", "warnings"):
         return
     for name in reached(generic, v):
-        if find_method(sess, name, None) is not None:
+        if find_method(sess, name, None, False) is not None:
             raise NotSupported("%s() of a %s with the program's own %s()" % (generic, classes[0], name))
 
 
@@ -691,6 +693,18 @@ def _dispatched(frame, generic):
     return v, None if value is MISSING else value
 
 
+def _replacing(generic, actuals, added):
+    """The one of actuals that generic looks for a method on where NextMethod()'s own arguments, added, gave it, as
+    NextMethod(x = y) does; else None."""
+    if not added:
+        return None
+    try:
+        a = actuals[position(generic, Lang(sym(generic), actuals))][1]
+    except RError:
+        return None
+    return a if any(a is b or getattr(a, "expr", None) is b for _, b in added) else None
+
+
 def refuse_fun(sess, caller, name, values):
     """Refuse caller's FUN, the builtin name that Rill calls itself, where the program has a method of it that R's own
     caller finds for one of values."""
@@ -751,6 +765,11 @@ def next_method(sess, call):
         err.frames = ["NextMethod"]
         raise err
     f, name, rest = found
+    if m.generic in SHOWN and isinstance(f, RBuiltin) and name == m.generic:
+        given = _replacing(m.generic, actuals, added)
+        if given is not None and (any(c in _RS_METHODS[m.generic] for c in _classes(v)) or _classes((yield given))):
+            # (R's own method for the old value's class gets the new value: rill-tests/s3/test_3.R next-replaced-*)
+            raise NotSupported("NextMethod() with another %s" % GENERICS[m.generic].formals[0])
     if m.inside and name == m.generic + ".default":
         # (R's own default comes first there)
         f, name = RBuiltin(m.generic), m.generic

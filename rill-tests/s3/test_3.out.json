@@ -1859,6 +1859,90 @@
    "status": 0,
    "stderr": "",
    "stdout": "    a \n\"1.2\" \n"
+  },
+  {
+   "id": "next-dots-chain",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 6\n"
+  },
+  {
+   "id": "next-formals-reordered-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n"
+  },
+  {
+   "id": "next-replaced-by-difftime-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2\"\n"
+  },
+  {
+   "id": "next-replaced-by-numbers-refused",
+   "status": 0,
+   "stderr": "Warning message:\nIn print.factor(x = ordered(\"a\")) : factor levels must be \"character\"\n",
+   "stdout": "[1] 1 2 3\nLevels: \n"
+  },
+  {
+   "id": "next-replaced-by-factor-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "next-replaced-plain",
+   "status": 0,
+   "stderr": "",
+   "stdout": "e [1] 2\ne [1] 2\n[1] \"b\"\n[1] 1\n"
+  },
+  {
+   "id": "summary-difftime-format-numeric-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in secs\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      X       X       X       X       X       X \n"
+  },
+  {
+   "id": "summary-difftime-format-double-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in mins\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      X       X       X       X       X       X \n"
+  },
+  {
+   "id": "summary-difftime-other-methods",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\nTime differences in mins\n[1] 1 2 3\nTime differences in mins\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n"
+  },
+  {
+   "id": "outer-method-of-the-second",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] \"1\" \n     [,1]  [,2] \n[1,] \"1.0\" \"1.0\"\n"
+  },
+  {
+   "id": "outer-method-of-the-first-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] \"L\" \n"
+  },
+  {
+   "id": "data-methods-unseen-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\"\n[[1]]\n[1] \"1\"\n\n[[2]]\n[1] \"2\"\n\n[1] \"1\" \"2\"\n  x\n1 1\n2 2\n[1] 1\n[1] 2\n[[1]]\n[1] 1\n\n        [,1]\nMin.    1.00\n1st Qu. 1.25\nMedian  1.50\nMean    1.50\n3rd Qu. 1.75\nMax.    2.00\n       x       \n Min.   :1.00  \n 1st Qu.:1.25  \n Median :1.50  \n Mean   :1.50  \n 3rd Qu.:1.75  \n Max.   :2.00  \n     [,1] [,2]\n[1,] \"1\"  \"1\" \n[2,] \"2\"  \"2\" \n"
+  },
+  {
+   "id": "data-methods-own-class-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\nattr(,\"class\")\n[1] \"foo\"\n\n[1] 1\nattr(,\"class\")\n[1] \"foo\"\n\n1 2 \n1 1 \n[1] a\nLevels: a\n"
+  },
+  {
+   "id": "data-method-called-there-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "P\n"
   }
  ],
  "file": "rill-tests/s3/test_3.R",

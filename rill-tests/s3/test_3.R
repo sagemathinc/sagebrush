@@ -742,3 +742,39 @@ print.foo <- function(...) { cat("foo "); NextMethod() }; print.numeric <- funct
 print.numeric <- function(...) { cat("m "); NextMethod() }; n <- 0; print(digits = { n <- n + 1; 3 }, { cat("x "); 1.23456 }); n
 #-- next-dots-data-frame
 format.data.frame <- function(...) NextMethod(); format(digits = 2, data.frame(a = 1.234))
+#-- next-dots-chain
+print.integer <- function(x, ...) NextMethod(); print.numeric <- function(...) NextMethod(); print(1L)
+summary.integer <- function(object, ...) NextMethod(); summary.numeric <- function(...) NextMethod(); sum(summary(1L))
+#-- next-formals-reordered-refused
+format.factor <- function(trim = FALSE, x, ...) NextMethod(); format(x = factor("b"))
+#-- next-replaced-by-difftime-refused
+format.ordered <- function(x, ...) NextMethod(x = as.difftime(2, units = "secs")); format(x = ordered("a"))
+#-- next-replaced-by-numbers-refused
+print.ordered <- function(x, ...) NextMethod(x = 1:3); print(x = ordered("a"))
+#-- next-replaced-by-factor-refused
+print.foo <- function(x, ...) NextMethod(x = factor("b")); print(x = structure(1, class = "foo"))
+#-- next-replaced-plain
+print.numeric <- function(x, ...) NextMethod(x = {cat("e "); 2}); print(x = 1); print(digits = 3, pi)
+format.integer <- function(x, ...) NextMethod(x = "b"); format(x = 1L)
+print.foo <- function(x, ...) NextMethod(x = unclass(x)); print(x = structure(1, class = "foo"))
+#-- summary-difftime-format-numeric-refused
+format.numeric <- function(x, ...) rep("X", length(x)); summary(as.difftime(1, units = "secs"))
+#-- summary-difftime-format-double-refused
+format.double <- function(x, ...) rep("X", length(x)); summary(as.difftime(1:3, units = "mins"))
+#-- summary-difftime-other-methods
+format.numeric <- function(x, ...) rep("X", length(x)); length(summary(as.difftime(1, units = "secs"))); as.difftime(1:3, units = "mins")
+rm(format.numeric); print.numeric <- function(x, ...) cat("N\n"); format.default <- function(x, ...) "D"; summary(as.difftime(1:3, units = "mins"))
+#-- outer-method-of-the-second
+format.logical <- function(x, ...) "L"; outer(1, TRUE, format); outer(1, c(TRUE, NA), format, nsmall = 1)
+#-- outer-method-of-the-first-refused
+format.logical <- function(x, ...) "L"; outer(TRUE, 1, format)
+#-- data-methods-unseen-inside
+d <- list(format.numeric = function(x, ...) "D", print.numeric = function(x, ...) cat("P\n"), summary.numeric = function(object, ...) 7)
+with(d, sapply(1:2, format)); with(d, lapply(1:2, format)); with(d, aggregate(1:2, list(1:2), format)[[2]])
+with(d, print(data.frame(x = 1:2))); with(d, invisible(lapply(1:2, print))); with(d, print(list(1)))
+with(d, sapply(list(1:2), summary)); with(d, summary(data.frame(x = 1:2))); with(d, outer(1:2, 1:2, format))
+#-- data-methods-own-class-inside
+d <- list(print.foo = function(x, ...) cat("D\n"), print.table = function(x, ...) cat("T\n"), print.factor = function(x, ...) cat("F\n"))
+x <- structure(1, class = "foo"); with(d, print(list(x))); with(d, invisible(lapply(list(x, table(1:2), factor("a")), print)))
+#-- data-method-called-there-refused
+with(list(print.numeric = function(x, ...) cat("P\n")), print(1))

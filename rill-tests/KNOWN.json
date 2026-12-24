@@ -2709,6 +2709,46 @@
    "class": "not-implemented",
    "reason": "NextMethod() from the program's method for a class of R's to R's own: refused (A3: S3 methods; design/rill.md section 14)",
    "sha256": "04586b99b5b947b89735e3a3652816ce2b4a329d900b97bfe28cac160ac91429"
+  },
+  "rill-tests/s3/test_3.R#next-formals-reordered-refused": {
+   "class": "not-implemented",
+   "reason": "NextMethod() from the program's method for a class of R's to R's own: refused (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "aeaed7f2d4dc3ca688587b1865d9a32fac80ded271bf25b417b897497a68f255"
+  },
+  "rill-tests/s3/test_3.R#next-replaced-by-difftime-refused": {
+   "class": "not-implemented",
+   "reason": "NextMethod(x = y) where R's own method for a class is next, or y has a class: refused (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "7657000828115a79cf24f05bd4d9cdcdf6a3e9c5e670463bf3bde3573bc0127e"
+  },
+  "rill-tests/s3/test_3.R#next-replaced-by-numbers-refused": {
+   "class": "not-implemented",
+   "reason": "NextMethod(x = y) where R's own method for a class is next, or y has a class: refused (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "7657000828115a79cf24f05bd4d9cdcdf6a3e9c5e670463bf3bde3573bc0127e"
+  },
+  "rill-tests/s3/test_3.R#next-replaced-by-factor-refused": {
+   "class": "not-implemented",
+   "reason": "NextMethod(x = y) where R's own method for a class is next, or y has a class: refused (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "7657000828115a79cf24f05bd4d9cdcdf6a3e9c5e670463bf3bde3573bc0127e"
+  },
+  "rill-tests/s3/test_3.R#summary-difftime-format-numeric-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own method for a basic type that R's method for a class calls: refused by name (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "9fc730a87b2cda2f0e3db7bd4b409826afa24f854d8acc06acf015641c2c5e74"
+  },
+  "rill-tests/s3/test_3.R#summary-difftime-format-double-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own method for a basic type that R's method for a class calls: refused by name (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "996c96a09f28b320acc18d329a546ba671f4f1de404093cde7a795d39996add8"
+  },
+  "rill-tests/s3/test_3.R#outer-method-of-the-first-refused": {
+   "class": "not-implemented",
+   "reason": "outer() with FUN = print, format or summary and the program's own method for X: refused by name (A3: S3 methods)",
+   "sha256": "add013b8f9ba649f23cf7e9d0b2e364786a063908e81ed15908a7c9c0466609b"
+  },
+  "rill-tests/s3/test_3.R#data-method-called-there-refused": {
+   "class": "not-implemented",
+   "reason": "a method among with()'s data: refused by name (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "e85fc71feee5933ba387157542969faac31a73898b31ac704e54d2138c6b1583"
   }
  },
  "format": 1
