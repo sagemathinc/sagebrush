@@ -443,7 +443,7 @@ try {
       // (one field put the same elsewhere, then changed again there: it's the note's own by then)
       await press(`edit ${ID}/${m}`); await type("line ", "My title"); await type("text ", "Second");
       edit(m, { description: "Other title", body: "Second" }); await has(D + ".mem-theirs", /Other title/);
-      edit(m, { body: "Third" }); await seen(`document.querySelector(${JSON.stringify(D + '[data-key^="text "]')})?.value === "Third"`);
+      edit(m, { body: "Third" }); await seen(`${valueOf("text ")} === "Third"`);
       await go2("third"); await openMem(); await show(m); await press(`edit ${ID}/${m}`);
       ok("M-third", await value("text ") === "Third" && await value("line ") === "My title" && await ev(`document.querySelectorAll("dialog.win .mem-theirs").length`) === 1, "a field that is as the note has it isn't kept as typed: what it says later is shown", [await value("text "), await value("line "), await kept()]);
       await press("cancel");
@@ -467,7 +467,7 @@ try {
     const free = !(await asks());
     await type("text new", "x".repeat(70000));
     ok("M-too-long", free && await asks() && (await kept()).length < 1000, "words longer than are kept: leaving the page asks first", (await kept()).length);
-    await ev(`(() => { const e = document.querySelector(${JSON.stringify(key("text new"))}); e.value = "漢".repeat(25000); e.oninput(); })()`);
+    await type("text new", "漢".repeat(25000));
     ok("M-too-many-bytes", await asks() && (await kept()).length < 1000, "…measured in bytes", (await kept()).length);
     await press("drop new");
     ok("M-dropped", !(await asks()) && !(await kept()).includes(`new ${ID}"`), "thrown away: nothing is kept, and leaving asks nothing", await kept());
