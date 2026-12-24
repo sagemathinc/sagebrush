@@ -238,21 +238,31 @@ try {
     hd.writeUInt32LE(0x04034b50, 0); hd.writeUInt16LE(20, 4); hd.writeUInt32LE(tex.length, 18); hd.writeUInt32LE(tex.length, 22); hd.writeUInt16LE(name.length, 26);
     const zip64 = Buffer.concat([hd, name, tex]).toString("base64");
     const catalog = JSON.stringify({ examples: [{ id: "latex/stub", kind: "latex", title: "Stub LaTeX", summary: "", main: "stub.tex", files_sha256: sha(fj) }] });
-    await go(base); await until(`!!${W} && !!document.querySelector("#filemenu [data-item=examples]")`, 60000);
-    await ev(`(() => { const f0 = window.fetch, at = { "/examples/index.json": ${JSON.stringify(catalog)}, "/examples/latex/stub/files.json": ${JSON.stringify(fj)} };
-      window.fetch = (u, o) => { const p = new URL(String(u?.url ?? u), location.href).pathname;
-        if (p === "/examples/latex/stub/stub.zip") return Promise.resolve(new Response(Uint8Array.from(atob(${JSON.stringify(zip64)}), (c) => c.charCodeAt(0))));
-        return p in at ? Promise.resolve(new Response(at[p], { headers: { "content-type": "application/json" } })) : f0(u, o); };
-      document.querySelector("#filemenu [data-item=examples]").click(); return 1; })()`);
-    const listed = await until(`!!document.querySelector("dialog.sb-examples[open] button[data-kind=latex]")`, 20000);
-    await ev(`(() => { document.querySelector("dialog.sb-examples button[data-kind=latex]").click(); return 1; })()`);
-    await until(`[...document.querySelectorAll("dialog.sb-examples [role=option]")].some((b) => b.textContent.includes("Stub LaTeX"))`, 10000);
-    await ev(`(() => { [...document.querySelectorAll("dialog.sb-examples [role=option]")].find((b) => b.textContent.includes("Stub LaTeX")).click(); return 1; })()`);
-    await sleep(300);
-    await ev(`(() => { [...document.querySelectorAll("dialog.sb-examples button")].find((b) => b.textContent === "Open a copy").click(); return 1; })()`);
-    const opened = await until(`/^\\?tex=[0-9a-f]+$/.test(location.search) && /A copied stub/.test(document.querySelector(".tex-preview")?.textContent ?? "")`, 30000);
-    const at = await ev(`(async () => { const fid = new URLSearchParams(location.search).get("tex"); return { url: location.pathname + location.search, path: (await ${W}.list("/", { recursive: true })).find((e) => e.fid === fid)?.path ?? null }; })()`).catch((e) => String(e));
-    check(listed && opened && at?.path === "/Examples/Stub LaTeX/stub.tex", "the notebook page's File ▸ Examples…, a LaTeX example's Open a copy: the copy opens in the LaTeX editor", at);
+    // (from a page, its gallery opened by its own File menu's item (`item`), once the page is up (`ready`); the copy made
+    //  in Examples/Stub LaTeX, or a free name beside it for a later copy)
+    const copyFrom = async (what, url, ready, item) => {
+      await go(url); await until(ready, 60000);
+      await ev(`(() => { const f0 = window.fetch, at = { "/examples/index.json": ${JSON.stringify(catalog)}, "/examples/latex/stub/files.json": ${JSON.stringify(fj)} };
+        window.fetch = (u, o) => { const p = new URL(String(u?.url ?? u), location.href).pathname;
+          if (p === "/examples/latex/stub/stub.zip") return Promise.resolve(new Response(Uint8Array.from(atob(${JSON.stringify(zip64)}), (c) => c.charCodeAt(0))));
+          return p in at ? Promise.resolve(new Response(at[p], { headers: { "content-type": "application/json" } })) : f0(u, o); };
+        document.querySelector(${JSON.stringify(item)}).click(); return 1; })()`);
+      const listed = await until(`!!document.querySelector("dialog.sb-examples[open] button[data-kind=latex]")`, 20000);
+      await ev(`(() => { document.querySelector("dialog.sb-examples button[data-kind=latex]").click(); return 1; })()`);
+      await until(`[...document.querySelectorAll("dialog.sb-examples [role=option]")].some((b) => b.textContent.includes("Stub LaTeX"))`, 10000);
+      await ev(`(() => { [...document.querySelectorAll("dialog.sb-examples [role=option]")].find((b) => b.textContent.includes("Stub LaTeX")).click(); return 1; })()`);
+      await sleep(300);
+      await ev(`(() => { [...document.querySelectorAll("dialog.sb-examples button")].find((b) => b.textContent === "Open a copy").click(); return 1; })()`);
+      const opened = await until(`/^\\?tex=[0-9a-f]+$/.test(location.search) && /A copied stub/.test(document.querySelector(".tex-preview")?.textContent ?? "")`, 30000);
+      const at = await ev(`(async () => { const fid = new URLSearchParams(location.search).get("tex"); return { url: location.pathname + location.search, path: (await ${W}.list("/", { recursive: true })).find((e) => e.fid === fid)?.path ?? null }; })()`).catch((e) => String(e));
+      check(listed && opened && /^\/Examples\/Stub LaTeX( \(\d+\))?\/stub\.tex$/.test(at?.path ?? ""), `the ${what}'s File ▸ Examples…, a LaTeX example's Open a copy: the copy opens in the LaTeX editor`, { at, url: await ev("location.href").catch(() => null) });
+    };
+    await copyFrom("notebook page", base, `!!${W} && !!document.querySelector("#filemenu [data-item=examples]")`, "#filemenu [data-item=examples]");
+    // (from a board, #18167: the copy went to a notebook's address; from a code file's page, #18168: nothing opened)
+    await copyFrom("board page", base + "board/?new=python", `!!document.querySelector('[data-sbb="filemenu"] [data-sbb="examples"]:not([disabled])')`, '[data-sbb="filemenu"] [data-sbb="examples"]');
+    await go(base); await until(`!!${W}`, 60000);
+    const pyFid = await mk("/gallery-from.py", Array.from(new TextEncoder().encode("x = 1\n")));
+    await copyFrom("code page", base + "?code=" + pyFid, `!!document.querySelector('[data-f="c-examples"]:not([disabled])')`, '[data-f="c-examples"]');
   }
   // ---- every LaTeX example of the corpus opened in the editor (its files made in a folder of its own, as a copy from the
   // gallery is: scripts/latex-examples.mjs reads them): each renders in the preview,
