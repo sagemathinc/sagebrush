@@ -31,7 +31,8 @@ def run(f, args, on):
     old = sys.stdout
     capture = io.StringIO()
     sys.stdout = capture
-    errors, sys.stderr = sys.stderr, capture
+    # (a warning that is printed goes to sys.__stderr__)
+    errors, real, sys.stderr, sys.__stderr__ = sys.stderr, sys.__stderr__, capture, capture
     try:
         # (warnings too: one given before a rollback would come twice)
         with warnings.catch_warnings(record=True) as given:
@@ -46,7 +47,7 @@ def run(f, args, on):
         rng = [np.random.get_state()] if f.__name__ != "other_stream" else []
         np.random._global._g = stream
         rng.append(np.random.get_state())
-        sys.stdout, sys.stderr = old, errors
+        sys.stdout, sys.stderr, sys.__stderr__ = old, errors, real
         _njit.enable(True)
     return value, err, capture.getvalue(), rng
 cases = []
