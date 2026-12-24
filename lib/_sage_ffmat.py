@@ -400,7 +400,7 @@ def _sr_entry(x):
     nf, kind = _sys.modules.get("_sage_nf"), type(x).__name__
     if kind in ("PolynomialInexact", "FractionFieldElement") and _inexact_product(x.parent()):
         try:
-            return _sa().SR(x) if kind == "PolynomialInexact" else _sa().SR(x._num) / _sa().SR(x._den)
+            return _sa().SR(x)
         except TypeError:
             return x
     return _sa().SR(x) if nf is not None and isinstance(x, nf.NumberFieldElement) and nf._nf_embedded(x._K) else x

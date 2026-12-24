@@ -610,7 +610,8 @@ class Polynomial_nf:
     def _coerce(self, b):
         R = self._ring
         import _sage_nf
-        if _sage_nf._is_container(b):
+        if _sage_nf._is_container(b) or type(b).__name__ == "Expression":
+            # (a symbolic number meets the polynomial in SR, a symbol is never the variable)
             return None
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)

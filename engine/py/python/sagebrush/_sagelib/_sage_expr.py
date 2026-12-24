@@ -1037,6 +1037,8 @@ class Expression:
             # (I with a polynomial over an inexact field is over its complex field:
             # I*t in RR[t] is in CC[t], as Sage)
             return NotImplemented
+        if type(other).__name__ == "Polynomial_ff" and other._over_residues():
+            return NotImplemented  # (0 in GF(5)[x] too)
         o = _to_s(other)
         if o is None:
             return NotImplemented
@@ -1127,6 +1129,8 @@ class Expression:
                 if equal is not None:
                     return equal == (op == "==")
             return NotImplemented
+        if op in ("==", "!=") and (self._s[:1] == "R") != (o[:1] == "R"):
+            return op == "!="  # (a relation is no number and no polynomial, as in Sage)
         relation = _one("rel", op, o, self._s) if left else _one("rel", op, self._s, o)
         if op in ("==", "!="):
             # Keep the actual keys, including any cached hash from before

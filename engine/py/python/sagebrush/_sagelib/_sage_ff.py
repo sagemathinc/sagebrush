@@ -5199,8 +5199,8 @@ class Polynomial_ff:
     # ---- arithmetic
     def _coerce(self, b):
         R = self._ring
-        if _inexact_polynomial(b):
-            # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
+        if _inexact_polynomial(b) or type(b).__name__ == "Expression":
+            # (the polynomial over RR, CC, ... decides, refusing the pair as Sage; so does the symbolic expression, in SR)
             return None
         if type(b).__name__ == "FFVector" or isinstance(b, list) and hasattr(b, "base_ring"):
             return None  # (a vector's entries are no coefficients: the vector decides)

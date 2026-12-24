@@ -195,6 +195,12 @@ def _pair(a, b, op, reverse=False):
             return a, b
         if type(a._S) is QuotientRing_ and type(b._S) is QuotientRing_:
             return _quotient_pair(a, b, op, reverse)
+    if type(b).__name__ == "Expression" and (fraction or type(a._S) is QuotientRing_):
+        # (a fraction meets a symbolic expression in SR, where the expression computes; a quotient ring has no map to
+        # SR, nor SR one back: a symbol p is not the class of x)
+        if fraction and not a._num.parent().characteristic():
+            return a, None
+        return _no_common_parent(a, b, op, reverse)
     if _is_vector_or_matrix(b):
         return a, None  # (no polynomial's coefficients: the vector or matrix multiplies its entries, or refuses)
     if not fraction and isinstance(b, FractionFieldElement) and _is_number_field(a.parent()):
@@ -892,6 +898,12 @@ class FractionFieldElement:
         if not self._num:
             return "0"
         return "\\frac{%s}{%s}" % (latex(self._num), latex(self._den))
+
+    def _symbolic_(self):
+        if self._num.parent().characteristic():
+            return None
+        SR = _sa().SR
+        return SR(self._num) / SR(self._den)
 
     def _coerce(self, o):
         # (_fraction_pair has decided fractions, residues, polynomials over

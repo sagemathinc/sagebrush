@@ -109,6 +109,8 @@ for f in [lambda: 1/r + NumberField(x^2 + 1, 'j').gen(), lambda: 1/r + NumberFie
         print("computed", f())
     except TypeError as e:
         print("TypeError:", e)
+A = AA['x'].gen(); J = SR(I)
+print(J*(2/(3*A)), J + A/A, J*(0/A), (J*(2/(3*A))).parent())
 `);
     const zero = "ZeroDivisionError: fraction field element division by zero";
     assert.deepEqual(sage(file), [zero, zero, zero,
@@ -117,7 +119,7 @@ for f in [lambda: 1/r + NumberField(x^2 + 1, 'j').gen(), lambda: 1/r + NumberFie
       ...Array(8).fill("refused"), "(w*x + 1)/x (w*x - 1)/x w*x False Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?",
       "(v*x + 1)/x [True, True, True] True True", "[False, False, True, False, False, False]", "[False, False, True]",
       "(I*x + 1.00000000000000)/x (I*x + 1.00000000000000)/x I/x (t, a*t) t + a 0 True",
-      ...[1, -2].map((c) => `TypeError: unsupported operand parent(s) for +: 'Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision' and 'Number Field in j with defining polynomial x^2 ${c < 0 ? "-" : "+"} ${Math.abs(c)}'`)]);
+      ...[1, -2].map((c) => `TypeError: unsupported operand parent(s) for +: 'Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision' and 'Number Field in j with defining polynomial x^2 ${c < 0 ? "-" : "+"} ${Math.abs(c)}'`), "2/3*I/x I + 1 0 Symbolic Ring"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
