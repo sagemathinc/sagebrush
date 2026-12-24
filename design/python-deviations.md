@@ -476,3 +476,22 @@ With `s = scipy.sparse`, `R = s.csr_array` and `D = s.dok_array`. Ours is what N
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts` and `test/scipy_sparse_right.py`.
+
+## SciPy: moments of Booleans, and of narrow truncated normal distributions
+
+| Input | SciPy | Sagebrush |
+|---|---|---|
+| `skew(x)`, `kurtosis(x)` with `x = [True, False, True, True, False, False, True, False, True, True]` | `212216861.4...`, `4.5e+16` | `-0.40824829...`, `-1.83333333...` |
+| `skewtest(x).pvalue`, `kurtosistest(x).pvalue` | `0.0`, `4.5e-25` | `0.4677...`, `0.0057...` |
+| `truncnorm.stats(-30, -20, moments="k")` | `5.8836...` | `5.8842...` |
+| `truncnorm.stats(100, np.inf, moments="sk")` | `2.17...`, `-1732...` | `1.9994...`, `5.9952...` |
+
+SciPy casts the exponents 3 and 4 to Boolean, which makes them 1, and divides rounding errors. Sagebrush's numbers are
+those of the same data as the numbers 0 and 1, which SciPy gives too: with $p = 6/10$ the skewness is
+$(1-2p)/\sqrt{p(1-p)}$ and the excess kurtosis $(1-6p(1-p))/(p(1-p))$. For `truncnorm` SciPy adds terms at the two ends
+that cancel; Sagebrush integrates the central moments.
+
+The reference is SciPy 1.18.1.
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.

@@ -20,6 +20,7 @@
   "test_optimize_memory.py",
   "test_optimize_newton.py",
   "test_optimize_partial_callback.py",
+  "test_overflow_bool_moments.py",
   "test_quad.py",
   "test_roots_edges.py",
   "test_roots_linalg.py",

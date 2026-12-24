@@ -2278,6 +2278,9 @@ class _gamma_gen(rv_continuous):
     def _isf(self, q, a):
         return _sc.gammainccinv(a, q)
 
+    def _munp(self, n, a):
+        return _sc.poch(a, n)
+
     def _stats(self, a):
         return a, a, 2 / np.sqrt(a), 6 / a
 
@@ -2312,7 +2315,30 @@ class _truncnorm_gen(rv_continuous):
         mu = pa - pb
         with np.errstate(invalid="ignore"):
             var = 1 + (np.where(pa == 0, 0., (a-mu)*pa) - np.where(pb == 0, 0., (b-mu)*pb))
-        return mu, var, None, None
+        # (the central moments of the density itself: these terms would cancel in them on a narrow interval)
+        x, p = self._mass(a, b)
+        d = x - np.sum(x*p, axis=-1, keepdims=True)
+        m2, m3, m4 = (np.sum(d**k*p, axis=-1) for k in (2, 3, 4))
+        return mu, var, np.where(a == -b, 0., m3 / m2**1.5), m4 / m2**2 - 3
+
+    def _mass(self, a, b):
+        """Points of the interval, on a last axis, and their probabilities: Gauss's rule of 20 points on 50 parts of
+        it, cut where the density is below the doubles' part of its largest value."""
+        a, b = np.broadcast_arrays(np.asarray(a, dtype=float), np.asarray(b, dtype=float))
+        near = np.where(a > 0, a, np.where(b < 0, b, 0.))
+        far = 1490. / (np.sqrt(near**2 + 1490.) + np.abs(near))  # (from near: x**2/2 is larger by 745)
+        lo, hi = np.maximum(a, near - far)[..., None], np.minimum(b, near + far)[..., None]
+        from numpy.polynomial.legendre import leggauss
+        nodes, weights = leggauss(20)
+        t = ((np.arange(50)[:, None] + (nodes + 1) / 2) / 50).ravel()
+        near = near[..., None]
+        d = (lo - near) + (hi - lo)*t
+        p = np.exp(-d*(near + d/2)) * np.tile(weights, 50)
+        return near + d, p / np.sum(p, axis=-1, keepdims=True)
+
+    def _munp(self, n, a, b):
+        x, p = self._mass(a, b)
+        return np.where((a == -b) & (n % 2 == 1), 0., np.sum(x**n*p, axis=-1))
 
     def _ppf(self, q, a, b):
         from _scipy_rv import map_scalar

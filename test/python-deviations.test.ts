@@ -234,3 +234,18 @@ test("scipy.sparse: the dense answer where SciPy loses it", () => {
     "[[1.5, 2.0], [0.0, 3.5]] [[0.0, 0.0], [0.0, 0.0]]", // SciPy: UFuncTypeError and RuntimeError
   ]);
 });
+
+test("SciPy: moments of Booleans, and of narrow truncated normal distributions", () => {
+  const out = run([
+    "from scipy import stats; import numpy as np",
+    "x = [True, False, True, True, False, False, True, False, True, True]; y = [float(v) for v in x]",
+    "print(float(stats.skew(x))); print(float(stats.kurtosis(x)))",
+    "print([bool(getattr(stats, f)(x) == getattr(stats, f)(y)) for f in ('skew', 'kurtosis', 'skewtest', 'kurtosistest', 'normaltest')])",
+    "for a, b in ((-30, -20), (100, np.inf)):",
+    "    for v in stats.truncnorm.stats(a, b, moments='sk'): print(float(v))",
+  ].join("\n")).split("\n");
+  assert.equal(out.splice(2, 1)[0], "[True, True, True, True, True]");
+  // the exact values: (1 - 2p)/sqrt(pq) and (1 - 6pq)/(pq) with p = 0.6, and integrals to 40 digits
+  const exact = [-0.2 / Math.sqrt(0.24), -0.44 / 0.24, -1.98541603870586363, 5.88423949707414076, 1.99940068898673495, 5.99520706756855766];
+  out.map(Number).forEach((v, i) => assert.ok(Math.abs(v - exact[i]) < 1e-9 * Math.abs(exact[i]), `${i}: ${v}`));
+});
