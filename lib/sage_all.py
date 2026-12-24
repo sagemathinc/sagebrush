@@ -261,6 +261,7 @@ __all__ = [
     "isqrt",
     "sqrt",
     "srange",
+    "sxrange",
     "xsrange",
     "prod",
     "continued_fraction",
@@ -3957,6 +3958,12 @@ def is_squarefree(n):
 
         sage: is_squarefree(30), is_squarefree(12)
         (True, False)
+
+    A fraction in lowest terms is not squarefree, as in Sage: a prime of its
+    denominator has a negative exponent::
+
+        sage: is_squarefree(5/2), is_squarefree(-6/1)
+        (False, True)
     """
     if _inexact_number(n):
         # (a unit of its field is squarefree, 12.0 too; 0, NaN and the infinities aren't units)
@@ -3964,6 +3971,20 @@ def is_squarefree(n):
             return not factor(n)
         except ArithmeticError:
             return False
+    if isinstance(n, _Fraction) and n.denominator != 1:
+        return False
+    kind = type(n).__name__
+    if kind in ("AlgebraicReal", "AlgebraicNumber"):
+        return bool(n)  # (a unit of its field, as an inexact number)
+    if kind == "NumberFieldElement" and n._is_rational():
+        # (as Sage, by the ideal it generates: refused where a prime may ramify, else that of the rational)
+        n = _q(n._rational_())
+        if n.denominator != 1:
+            return False
+    if kind == "Expression":
+        if n == 0:
+            return False
+        ZZ(n)  # (int() truncated sqrt(10): a TypeError)
     n = abs(int(n))
     if n == 0:
         return False
@@ -4039,13 +4060,34 @@ def valuation(n, p):
 
     EXAMPLES::
 
-        sage: valuation(48, 2), valuation(3/8, 2), valuation(50, 5)
-        (4, -3, 2)
+        sage: valuation(48, 2), valuation(3/8, 2), valuation(50, 5), valuation(12.0, 2)
+        (4, -3, 2, 2)
+        sage: valuation(2.5, 2)
+        Traceback (most recent call last):
+        ...
+        TypeError: Attempt to coerce non-integral RealNumber to Integer
     """
     p = _valuation_base(p)
     if isinstance(n, _Fraction) and n.denominator != 1:
         return valuation(n.numerator, p) - valuation(n.denominator, p)
-    n, v = int(n), 0
+    # (an integer or a TypeError, as Sage: int() truncated 2.5 and sqrt(10), so valuation(2.5, 2) was 1; but int()
+    # first, it refuses what is no number's value, a 5-adic number)
+    m, v = int(n), 0
+    if type(n).__name__ == "Expression":
+        try:
+            n = n.pyobject()  # (SR(12.0), as 12.0)
+        except TypeError:
+            pass
+    if isinstance(n, int):
+        n = m
+    elif isinstance(n, float):  # (RR's, RDF's and NumPy's 64 bit numbers too)
+        if m != n:
+            raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
+        n = m
+    elif type(n).__module__ == "numpy" and m != n:
+        raise TypeError("unable to convert %r to an integer" % (n,))
+    else:
+        n = int(ZZ(n)) if type(n).__module__ != "numpy" else m
     if n == 0:
         raise ValueError("valuation of 0 is infinite")
     while n % p == 0:
@@ -5130,6 +5172,8 @@ def binomial(n, k):
 
         sage: binomial(10, 3), binomial(-3, 2), binomial(1/2, 2)
         (120, 6, -1/8)
+        sage: binomial(5, pi), binomial(5, SR(2))
+        (binomial(5, pi), 10)
     """
     from _sage_ff import IntegerMod, FiniteFieldElement
     if isinstance(n, (IntegerMod, FiniteFieldElement)):
@@ -5138,6 +5182,11 @@ def binomial(n, k):
         n = _q(n._rational_())
     if _symbolic(n) or _symbolic(k):
         return _symbolic_fun("binomial", n, k)
+    k0 = k
+    if type(k).__name__ in _CONSTANTS:
+        k = _binomial_order(n, k)
+        if k is None:
+            return _symbolic_fun("binomial", n, k0)
     if isinstance(n, int) and type(n) not in (int, _Integer):
         # (a Python int subclass, bool: an int with a Python k, an int, float
         # or text, else an Integer, as Sage's binomial(True, -1),
@@ -5174,6 +5223,61 @@ def binomial(n, k):
     if isinstance(n, int) and isinstance(k, int) and n >= 0 and k >= 0:
         return _int_kind(n, k)(_math.comb(n, k))
     return _binom_general(n, k)
+
+
+# (the types whose int() cuts a number that is not an integer)
+_CONSTANTS = ("Expression", "AlgebraicReal", "AlgebraicNumber", "NumberFieldElement")
+
+
+def _binomial_order(n, k):
+    """binomial's order k, a symbolic constant or an algebraic number, as the number it is; None: the binomial stays
+    symbolic.  Never truncated: binomial(5, pi) was 10.  A constant that is no number, as pi, is an order only when
+    n - k is a whole number d: binomial(n, d)."""
+    if type(k).__name__ == "Expression":
+        try:
+            k = k.pyobject()
+        except TypeError:
+            if isinstance(n, str):
+                raise TypeError("no binomial of %s and %s" % (n, k)) from None
+            z = CC(k)
+            if z.imag() != 0:
+                raise TypeError("either m or x-m must be an integer") from None
+            if type(n).__name__ in ("AlgebraicReal", "AlgebraicNumber"):
+                raise ValueError("unable to represent %s as an algebraic number" % k) from None
+            if abs(z.real()) == _math.inf:
+                if not isinstance(n, (int, _Fraction)) and not _real_kind(n) and (
+                        type(n).__name__ != "Expression" or abs(CC(n)) == _math.inf):
+                    raise TypeError("no binomial of %s and %s" % (n, k)) from None
+                return None
+            if type(n).__name__ == "Expression":
+                try:
+                    return ZZ(n - k)
+                except (TypeError, ValueError):
+                    pass
+            return None
+    if type(k).__name__ == "AlgebraicNumber" and _real_kind(n):
+        return k  # (refused below, as Sage; an algebraic real is not)
+    given = k
+    if type(k).__name__ in _CONSTANTS:
+        k = _q(QQ(k))  # (an irrational one: QQ's error)
+        if isinstance(k, _Fraction) and k.denominator != 1 and isinstance(n, int):
+            ZZ(given)  # (an algebraic number's ValueError, as Sage's)
+    whole = k.denominator == 1 if isinstance(k, _Fraction) else not _real_kind(k) or abs(k) == _math.inf or k == int(k)
+    if not whole and type(n).__name__ in _CONSTANTS:
+        if type(n).__name__ == "Expression":
+            try:
+                n = n.pyobject()  # (SR(12) as 12)
+            except TypeError:
+                pass
+        d = n - k
+        try:
+            return ZZ(d)
+        except (TypeError, ValueError):
+            pass
+        if type(n).__name__ == "Expression":
+            return None
+        raise TypeError("either m or x-m must be an integer")
+    return k
 
 
 def _int_kind(n, k=None):
@@ -5747,46 +5851,56 @@ def sqrt(x):
     return r
 
 
-def srange(start, stop=None, step=1):
-    """range() that also accepts Rationals.
+def srange(start, end=None, step=1, universe=None, *, coerce=True, include_endpoint=False, endpoint_tolerance=1e-5):
+    """The list start, start + step, ... of the numbers before end (with
+    include_endpoint, end too if a step hits it).  They all have one type,
+    that of the arguments together or universe (coerce=False: as they are,
+    universe unused).
+    For real numbers a step hits end if it is within endpoint_tolerance steps
+    of it.
 
     EXAMPLES::
 
         sage: srange(5), srange(1, 10, 3), srange(0, 1, 1/4)
         ([0, 1, 2, 3, 4], [1, 4, 7], [0, 1/4, 1/2, 3/4])
+        sage: len(srange(0, 1, 0.1)), srange(1, 3, 0.5, include_endpoint=True)
+        (10, [1.00000000000000, 1.50000000000000, 2.00000000000000, 2.50000000000000, 3.00000000000000])
+        sage: srange(10, 3, 0)
+        Traceback (most recent call last):
+        ...
+        ValueError: step argument must not be zero
     """
-    if stop is None:
-        start, stop = 0, start
-    return list(xsrange(start, stop, step))
+    from _sage_lang import _Room
+    return list(_progression(start, end, step, universe, coerce, include_endpoint, _Room(), endpoint_tolerance))
 
 
-def xsrange(start, stop=None, step=1):
-    """srange as an iterator (a generator, as in Sage), for loops that shouldn't build a list.
+def _progression(start, end, step, universe, coerce, endpoint, room, tolerance):
+    from _sage_lang import _common, progression
+    if end is None:
+        start, end = 0, start
+    if coerce and universe is not None:
+        start, end, step = universe(start), universe(end), universe(step)
+    elif not step:
+        step = 0  # (progression refuses it)
+    elif coerce:
+        convert = _common([start, end, step])
+        start, end, step = convert(start), convert(end), convert(step)
+    return progression(start, end, step, endpoint, room, tolerance)
+
+
+def xsrange(start, end=None, step=1, universe=None, *, coerce=True, include_endpoint=False, endpoint_tolerance=1e-5):
+    """srange as an iterator (a generator, as in Sage), for loops that shouldn't build a list.  sxrange is another name
+    for it.
 
     EXAMPLES::
 
         sage: list(xsrange(10, 20)), list(xsrange(11, 31, 2)), list(xsrange(5)), list(xsrange(10, 0, -3))
         ([10, 11, 12, 13, 14, 15, 16, 17, 18, 19], [11, 13, 15, 17, 19, 21, 23, 25, 27, 29], [0, 1, 2, 3, 4], [10, 7, 4, 1])
     """
-    if stop is None:
-        start, stop = 0, start
-    if step == 0:
-        raise ValueError("step must not be 0")
-    x = start
-    values = (start, stop, step)
-    if any(isinstance(v, float) for v in values) and all(isinstance(v, (int, float, _Fraction)) for v in values):
-        # Sage counts in step units, with a default endpoint tolerance
-        # of 1e-5. Keep exact ranges out of this rounding rule.
-        zero = 0 * next(v for v in values if isinstance(v, float))
-        x, end, step = start + zero, stop + zero, step + zero
-        count = (end - x) / step
-        for _ in range(_math.ceil(float(count) - 1e-5)):
-            yield x
-            x = x + step
-        return
-    while (x < stop) if step > 0 else (x > stop):
-        yield x
-        x = x + step
+    yield from _progression(start, end, step, universe, coerce, include_endpoint, None, endpoint_tolerance)
+
+
+sxrange = xsrange
 
 
 def prod(x, z=None, recursion_cutoff=5):
@@ -6632,7 +6746,7 @@ def _load_file(path, g):
         raise NotImplementedError("load() of a Cython file (%s) is not available in Sagebrush" % ext)
     # (UTF-8 text, a coding declaration a comment, as Sage's load() reads a file)
     with open(path) as fh:
-        src = fh.read()
+        src = fh.read().removeprefix("\ufeff")  # (a file's byte order mark, which a str source may not have)
     if ext == ".sage":
         code = builtins.__pyjs_compile_sage__(src + "\n", path, "exec")
     else:

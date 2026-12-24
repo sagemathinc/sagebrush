@@ -172,12 +172,14 @@ with `NotImplementedError` rather than read from its str value, which would be a
 whose `__getitem__` merely forwards to `str.__getitem__` is refused too, as Sagebrush can't tell the two apart.  The
 class's own `__getitem__` is found along its MRO, as type lookup finds it (a metaclass's attribute access and a
 descriptor's `__get__` unused).  A template without a backslash is a literal, as in CPython, and `str(template)` reads
-the value.
+the value.  `Match.expand` reads every template that way in CPython, with a backslash or without, so there any template of
+such a class is refused.
 
 | Input, with `class T(str): def __getitem__(self, i): ...` | CPython | Sagebrush |
 |---|---|---|
 | `re.sub('a', T(r'\g<0>'), 'a')` | what `T.__getitem__` returns, item by item (or a cached template's result) | `NotImplementedError` |
 | `re.sub('a', T('lit'), 'a')` | `'lit'` | the same |
+| `re.match('a', 'a').expand(T('lit'))` | what `T.__getitem__` returns, item by item | `NotImplementedError` |
 
 Ruling: December 11, 2026 (refuse with a clear error and a documented difference, never a silent one; audit B2037).
 Pinned by `test/python-deviations.test.ts`.
@@ -490,6 +492,53 @@ than the other; Sagebrush's doesn't depend on the CPU.
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
+
+## scipy.special and scipy.stats at the edges of the doubles
+
+SciPy's formulas overflow, underflow or cancel at some extreme arguments.  Sagebrush gives the value of the function
+there, rounded, or its limit at an infinite argument.  Each value below was checked against mpmath at 400 digits.
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `binom.logpmf(1, 1e15, 5e-324)` | `-712.44` | `-709.9012955264706` |
+| `binom.logpmf(1, 1e308, 0.5)`, `chi2.logpdf(1e308, 1e308)` | `nan`, `nan` | `-6.931471805599452e+307`, `-355.86361644456764` |
+| `betainc(1e-313, 1e-313, 0.3)` | `0.0` | `0.5` |
+| `binom(1e5, 2.5)` | `951515020864.0624` | `951515020755.3062` |
+| `binom(-0.5, 1e300)`, `binom(0, 1e300)` | `-5.09e-151`, `-2.87e-301` | `5.6418958354775615e-151`, `0.0` |
+| `poch(0, -1e5)`, `poch(-1e5, 1e5)`, `poch(inf, -3)` | `nan`, `nan`, `nan` | `0.0`, `inf`, `0.0` |
+| `eval_legendre(3.0, inf)`, `eval_legendre(2.0, -inf)` | `nan`, `-inf` | `inf`, `inf` |
+| `erf(1e-310 + 27j)`, `erfc(1e-310 + 27j)` | `inf+infj`, `inf-infj` | `4499169.622955824+infj`, `-4499168.622955824-infj` |
+
+- $e^{y^2}$ is past the doubles at $y = 27$, but its product with $x = 10^{-310}$ is not: the real part of the error
+  function is about $2 x e^{y^2} / \sqrt{\pi}$ beside the imaginary axis.  The imaginary part, $8.3 \cdot 10^{314}$, is
+  past them.
+- `poch(0, nan)` is NaN; SciPy gives 0.
+
+Pinned by `test/scipy-deviations.test.ts`.
+
+## scipy.integrate.trapezoid keeps a complex path's imaginary part
+
+SciPy returns the integral in the samples' own type, so real samples at complex points lose the imaginary part of
+$\sum (x_{i+1} - x_i)(y_i + y_{i+1}) / 2$, with a `ComplexWarning`.  Sagebrush returns the sum.  Complex samples keep
+their type, as SciPy's do.
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `trapezoid([1.0, 2.0, 3.0], x=[0j, 1j, 2j])` | `0.0` | `4j` |
+
+Pinned by `test/scipy-deviations.test.ts`.
+
+## scipy.integrate.simpson: narrow integers do not wrap around
+
+For an even number of samples SciPy multiplies the spacing by itself in the common type of the samples and the spacing,
+so `int8` and `int16` products wrap around (with a RuntimeWarning).  Sagebrush gives the integral.
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `simpson([True] * 4, dx=np.int8(100))` | 541.0909... | 300.0 |
+| `simpson(np.int16([0, 1, 2, 3]), dx=np.int16(100))` | 296.0251... | 450.0 |
+
+Pinned by `test/scipy-deviations.test.ts`.
 
 ## scipy.sparse: the dense answer where SciPy loses it
 
