@@ -27,6 +27,7 @@
   #threads { overflow: auto; display: flex; flex-direction: column; gap: 2px; }
   nav.side .side-sec { display: flex; flex-direction: column; min-height: 0; gap: 6px; }
   nav.side .side-sec .sec-h { all: unset; cursor: pointer; font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 4px 6px; display: flex; align-items: center; gap: 6px; }
+  nav.side .side-sec .sec-h:focus-visible { outline: 2px solid var(--accent2); outline-offset: -1px; border-radius: 6px; }
   nav.side .side-sec .sec-h::before { content: "▾"; font-size: 10px; transition: transform .1s; }
   nav.side .side-sec:not(.open) .sec-h::before { transform: rotate(-90deg); }
   nav.side .side-sec:not(.open) .sec-b { display: none; }
