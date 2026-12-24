@@ -92,6 +92,7 @@ process.env.STUB_LOG = join(home, "stub.log");
   // (upgrades, from a paired device: the status, and an upgrade refused when the host isn't under a service)
   const hs = await client.call("host.status", {});
   ok(hs.result?.version === "0.1.0-dev" && hs.result?.service === false && hs.result?.installed === false, "host.status: the version, not under a service, not installed", hs);
+  ok(hs.result?.turns === 0 && (await client.call("host.check", {})).result?.version === "0.1.0-dev", "…how many turns run; host.check answers the same, at once", hs);
   const hu = await client.call("host.upgrade", { when: "now" });
   ok(hu.result?.ok === false && /service/.test(hu.result?.error), "host.upgrade not under a service: refused, saying why", hu);
   ok((await client.call("host.upgrade", { when: "soon" })).error?.code === -32602, "host.upgrade: when is idle or now");

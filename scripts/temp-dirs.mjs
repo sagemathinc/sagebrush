@@ -48,6 +48,8 @@ export const UNPLACED = {
   "web/test-port-devtools.mjs :: mkdirSync(process.argv[2])": "a fake Chrome's source; its argv[2] is a profile under the suite's mkdtempSync(join(tmpdir(), ...)) dir",
   "web/test-port-devtools.mjs :: mkdirSync(locked)": "a launchChrome driver's source; locked is a dir inside the profile launchChrome made with mkdtempSync(join(tmpdir(), prefix))",
   "web/workspace/test-workspace-pages.mjs :: mkdirSync(${JSON.stringify(profile)})": "a watchdog's source; profile is the suite's Chrome profile under tmpdir()",
+  "web/agents/test-agents-host-update.mjs :: mkdirSync(dirname(exeOf(dir, v)))": "a version's folder in the test's host folder, under its tempHome(...) in tmpdir()",
+  "web/agents/test-agents-host-update.mjs :: mkdirSync(process.env.SHOTS)": "$SHOTS, the screenshots' dir the person running it names",
   "web/agents/om/test-file-tools.mjs :: mkdir()": "a stand-in location's method (it throws): not a call, no dir",
   "web/agents/om/test-om-python.mjs :: mkdir()": "a stand-in location's method (it throws): not a call, no dir",
   "web/agents/om/test-om-requests.mjs :: mkdir()": "a stand-in location's method (it does nothing): not a call, no dir",
