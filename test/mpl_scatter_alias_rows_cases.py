@@ -355,7 +355,7 @@ def scattered(label, x, **kw):
 
 
 for name in ("lw", "linewidth", "linewidths"):
-    for marker in "x+|_o":
+    for marker in "x+|_o14":
         for w in (0, 3, -2, [1, 2], [0, 2], [np.nan, 2], [np.inf, 2], np.array([2.0, np.nan]), [3]):
             scattered("%s=%s, marker %s" % (name, w, marker), [1, 5], c=["#ff0000", "#0000ff"], marker=marker, **{name: w})
 for n in (1, 2, 3):

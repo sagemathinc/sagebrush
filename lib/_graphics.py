@@ -1162,7 +1162,7 @@ def _swatch_marker(p, m, x, y, r):
     # (scatter's edge width, the first point's: a marker of lines is stroked in it)
     lw = o.get("linewidth")
     lw = (lw[0] if lw else None) if isinstance(lw, list) else lw
-    if lw is not None and m in ("+", "x", "_", "|") and p.kind == "points" and "marker_edge_width" not in o:
+    if lw is not None and (m in ("+", "x", "_", "|") or m in _TRI_ARMS) and p.kind == "points" and "marker_edge_width" not in o:
         s = _marker(m, x, y, r, face, edge, abs(lw), None, True)
     else:
         s = _marker(m, x, y, r, face, edge, o.get("marker_edge_width", 0.8), _line_stroke(o, edge))
@@ -1200,7 +1200,7 @@ def _marker(m, x, y, r, color, edge=None, ew=0.8, line_stroke=None, ew_given=Fal
     in its color, ew wide (scatter's linewidths)"""
     if not math.isfinite(ew):
         ew = 0.0  # (no stroke: matplotlib writes inf or nan, which is no SVG width)
-    if ew_given and line_stroke is None and m in ("+", "x", "_", "|"):
+    if ew_given and line_stroke is None and (m in ("+", "x", "_", "|") or m in _TRI_ARMS):
         line_stroke = (color, ew)
     c = _esc(color)
     if m in ("None", "none", "", " "):
