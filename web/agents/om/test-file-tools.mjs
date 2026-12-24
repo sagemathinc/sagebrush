@@ -1083,6 +1083,9 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
   const v = (closed) => fileTools({ ...AS, locations: () => [L], closed }).call("volumes", {}).then((r) => r.text);
   const shut = await v(() => ({ labels: ["lite", "My \"x\"\nfiles"], how: "The person can." }));
   ok(/\nNot open to this chat: "lite", .*\. The person can\.$/.test(shut) && shut.split("\n").filter((l) => /^Not open/.test(l)).length === 1 && !/\nfiles/.test(shut), "volumes: the places not open to this chat, on one line", shut);
+  // (the characters that break a line though JSON leaves them as they are)
+  const seps = await v(() => ({ labels: ["A\u2028B", "A\u2029B", "A\u0085B"], how: "The person can." }));
+  ok(seps.endsWith('\nNot open to this chat: "A\\u2028B", "A\\u2029B", "A\\u0085B". The person can.') && !/[\u0085\u2028\u2029]/.test(seps), "volumes: a label with a Unicode line separator stays on that line, the separator escaped", seps);
   ok(!/Not open/.test(await v(() => ({ labels: [], how: "x" }))) && !/Not open/.test(await v(undefined)), "volumes: nothing said where nothing is closed");
 }
 
