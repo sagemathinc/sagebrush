@@ -512,7 +512,10 @@ try {
     ["line-start", "x = 1\ny = 2\n", [0, 0], "import os\nx = 5\ny = 2\n", "my_", "import os\nmy_x = 5\ny = 2\n"],
     ["selection-line", "read()\n", [0, 4], "import data\ndata.read()\n", "load", "import data\ndata.load()\n"],
     ["swapped", "total = quantity*price + tax\n", [22, 22], "total = price*quantity + tax\n", "s", "total = prices*quantity + tax\n"],
-    ["swapped-selection", "total = quantity*price + tax\n", [17, 22], "total = price*quantity + tax\n", "cost", "total = cost*quantity + tax\n"],
+    ["swapped-selection", "total = quantity*price + tax\n", [17, 22], "total = price*quantity + tax\n", "s", "total = prices*quantity + tax\n"],
+    ["reordered-selection", "f(red, green, blue)\n", [2, 12], "f(green, red, blue)\n", "s", "f(greens, red, blue)\n"],
+    ["moved-lines-selection", "alpha\nbeta\ngamma\n", [0, 10], "alpha\ngamma\nbeta\n", "s", "alpha\ngamma\nbetas\n"],
+    ["selection-inside", "pick one now\n", [5, 12], "pick one just now\n", "two", "pick two\n"],
     ["swapped-inside", "total = quantity*price + tax\n", [19, 19], "total = price*quantity + tax\n", "X", "total = prXice*quantity + tax\n"],
     ["moved", "total = price * count\n", [13, 13], "total = base + price\n", "s", "total = base + prices\n"],
   ]) for (const p of ["/z.py", "/z.md"]) {
