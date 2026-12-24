@@ -687,6 +687,10 @@ def best(f, g, make, budget):
     return tf, tg
 
 
+# (loops of array reads and integers past 2**53, about twice as fast compiled: test/njit-coverage.test.ts wants 1.25)
+GAINS = ("sum_of_cubes", "rolling_hash")
+
+
 def main(names, check):
     rows = []
     for group, f, make in CASES:
@@ -706,9 +710,10 @@ def main(names, check):
             (_njit.report().split(name + ":")[-1].split("as ordinary Python: ")[1].split("\n")[0] if deopts else
              _njit.report().split(name + ":")[-1].split(" where ")[1].split("\n")[0])
         tp, tm = best(f, g, make, 0.04 if check else 0.5)
-        # A busy machine can make either one look slow: a marked function is slower only if it always is.
+        # A busy machine can make either one look slow: a marked function is slower, or without its gain, only if it
+        # always is. (With one free processor the first 0.04 s can end before V8 has optimized the compiled loop.)
         for budget in (0.1, 0.3, 1.0) if check else ():
-            if tm <= 1.25 * tp:
+            if tm <= 1.25 * tp and (name not in GAINS or tp > 1.25 * tm):
                 break
             tp, tm = best(f, g, make, budget)
         rows.append((what, tp / tm, ok))
