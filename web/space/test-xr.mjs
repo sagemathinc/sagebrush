@@ -44,10 +44,10 @@ const cleanup = async () => {
   cleaned = true;
   chrome?.kill("SIGKILL"); server.kill("SIGKILL");
   await Promise.race([chromeGone, sleep(5000)]);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 };
 const finish = async (code) => { await cleanup().catch(() => {}); process.exit(code); };
-process.on("exit", () => { chrome?.kill("SIGKILL"); server.kill("SIGKILL"); if (!cleaned) try { rmSync(profile, { recursive: true, force: true }); } catch {} });
+process.on("exit", () => { chrome?.kill("SIGKILL"); server.kill("SIGKILL"); if (!cleaned) try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {} });
 // (Chrome's start, shared: up to 60 s for its DevTools port, one retry, and a failure that says why: web/test-port.mjs)
 const { port: cdpPort } = await startChrome(profile, () => (chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
   "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1400,900", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] })));

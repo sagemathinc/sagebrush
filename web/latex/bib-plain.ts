@@ -703,7 +703,8 @@ export function plainBbl(chosen: Entry[], all: Map<string, Entry>, keyOf: (lower
     let of = f, label = "";
     if (l) {
       const n = letters.get(i);
-      const letter = n !== undefined && (!numbers || style!.bareLetter) ? `{\\natexlab{${n < 26 ? String.fromCharCode(97 + n) : "z" + (n - 24)}}}` : "";
+      // (by number natbib's \natexlab prints nothing: a style's bare letter is written bare there)
+      const l1 = n === undefined ? "" : n < 26 ? String.fromCharCode(97 + n) : "z" + (n - 24), letter = !l1 ? "" : !numbers ? `{\\natexlab{${l1}}}` : style!.bareLetter ? l1 : "";
       if (letter) of = (name) => name === "year" ? f("year") + letter : f(name);
       label = `[${/[\[\]]/.test(l.short + l.long + l.year) ? `{${l.short}(${l.year}${letter})${l.long}}` : style?.comma && !l.year && !letter && !numbers ? l.short : `${l.short}(${l.year}${letter})${l.long}`}]`;
     }

@@ -138,7 +138,7 @@ const run = async (b) => {
   while (!(seen.some((s) => s.path.startsWith("/result")) && said.length > n) && Date.now() - t1 < BOUND + 3000) await new Promise((r) => setTimeout(r, 100));
   try { process.kill(-chrome.pid, "SIGKILL"); } catch {}
   server.close();
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   const r = said.length > n ? JSON.parse(said.at(-1)) : {};
   return { paths: seen.map((s) => s.path), before: before ?? seen.map((s) => s.path), held: r.held ?? null, refused: r.refused ?? null, url };
 };

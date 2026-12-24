@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { execFile, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync as wfs } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cfApi, siteState, prior, after, verify, VERIFY_WAIT_MS, VERIFY_POLL_MS, recover, settle, within, runSmoke, parseStamp, sameStamp, artifactStamp, reportedVersion, DEV_SECRETS, SITE, WORKER } from "./dev-state.mjs";
@@ -567,10 +568,10 @@ test("runSmoke: a run that doesn't end is killed and has failed; every request o
   assert.ok(performance.now() - t0 < 20000);
   assert.equal(runSmoke({ script: script("good.sh", "exit 0\n") }), true);
   assert.equal(runSmoke({ script: script("bad.sh", "exit 1\n") }), false);
-  // (a curl that only notes how it was called)
+  // (a curl that only notes how it was called; SECONDS: a run at its limit, which reads nothing again)
   mkdirSync(join(dir, "bin"));
   wfs(join(dir, "bin/curl"), `#!/bin/sh\necho "$@" >> "${dir}/calls"\nprintf 000\n`, { mode: 0o755 });
-  const s = spawnSync("bash", [new URL("./smoke-dev.sh", import.meta.url).pathname, "--removed"], { env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}` }, encoding: "utf8" });
+  const s = spawnSync("bash", [new URL("./smoke-dev.sh", import.meta.url).pathname, "--removed"], { env: { ...process.env, SECONDS: "90", PATH: `${dir}/bin:${process.env.PATH}` }, encoding: "utf8" });
   assert.equal(s.status, 1);
   const calls = readFileSync(join(dir, "calls"), "utf8").trim().split("\n");
   assert.ok(calls.length === 11 && calls.every((c) => /--max-time 15 /.test(c)), calls.join("\n"));
@@ -594,14 +595,14 @@ test("smoke-dev.sh: an answer that stalls or breaks off after its status and fir
   const run = (what, limit) => {
     how = what; asked = 0;
     wfs(join(dir, "curl"), `#!/bin/bash\na=("\${@/#https:\\/\\/dev.sagebrush.space/http://127.0.0.1:${server.address().port}}")\nexec "${curl}" "\${a[@]}" --noproxy '*' --max-time ${limit}\n`, { mode: 0o755 });
-    return new Promise((done) => execFile("bash", [new URL("./smoke-dev.sh", import.meta.url).pathname], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } }, (e, out) => done({ code: e ? e.code : 0, asked, ok: out.match(/^smoke ok/gm)?.length ?? 0, out })));
+    return new Promise((done) => execFile("bash", [new URL("./smoke-dev.sh", import.meta.url).pathname], { env: { ...process.env, SECONDS: "90", PATH: `${dir}:${process.env.PATH}` } }, (e, out) => done({ code: e ? e.code : 0, asked, ok: out.match(/^smoke ok/gm)?.length ?? 0, out })));
   };
   try {
     const good = await run("whole", 15);
     assert.deepEqual([good.code, good.asked, good.ok], [0, 6, 6], good.out);
     for (const [what, limit, rc] of [["stalled", 0.5, 28], ["broken", 15, 18]]) {
       const r = await run(what, limit);
-      assert.deepEqual([r.code, r.ok, r.out.match(new RegExp(`curl exited ${rc}\\)`, "g"))?.length], [1, 0, 6], r.out);
+      assert.deepEqual([r.code, r.ok, r.out.match(new RegExp(`^SMOKE FAILED: .*curl exited ${rc}\\)`, "gm"))?.length], [1, 0, 6], r.out);
     }
   } finally {
     server.closeAllConnections();
@@ -685,6 +686,55 @@ test("engine present: the manifest deep-equal and every object exact, with or wi
   assert.match((await engineProblems(SITE, man, { latest: false, fetchImpl: site({ [`/engine/${man.id}/manifest.json`]: new Response(JSON.stringify({ ...man, x: 1 }), { status: 200 }) }) }))[0], /isn't this build's/);
   assert.match((await engineProblems(SITE, man, { latest: false, fetchImpl: site({ [`/engine/${man.id}/a.wasm`]: new Response("other", { status: 200 }) }) }))[0], /1 of 1 engine objects/);
   assert.match((await engineProblems(SITE, { ...man, id: "x" }, { latest: false, fetchImpl: site() }))[0], /no engine id/);
+});
+
+test("smoke-dev.sh: a static file still the version before's is read again, up to one limit for all, by when the last read has ended; the Worker's own answers once", () => {
+  // (curl and sleep stand-ins first on PATH: `stale` lines "<path> <n>": wrong for its first n reads; `cut`: a path whose
+  //  first read ends half way, as curl's --max-time ends it; `start`: the seconds bash counts from)
+  const run = (stale, args = ["--removed"], { cut = "", start = 0 } = {}) => {
+    const d = mkdtempSync(join(tmpdir(), "smoke-"));
+    wfs(join(d, "stale"), Object.entries(stale).map(([p, n]) => `${p} ${n}\n`).join(""));
+    wfs(join(d, "curl"), `#!/bin/bash
+while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift 2;; -w) shift 2;; --max-time) max=$2; shift 2;; -s) shift;; *) url=$1; shift;; esac; done
+p=/\${url#https://*/}; echo "$p" >> "$D/reads"; echo "$p \${max:-none}" >> "$D/max"; k=$(grep -cxF -- "$p" "$D/reads")
+n=$(awk -v p="$p" '$1 == p { print $2 }' "$D/stale")
+if [ "$k" -le "\${n:-0}" ]; then printf old > "$out"; printf 299; exit; fi
+case "$p" in /s/*) b='<!doctype html>' c=200;; /pkgset/*) b='no such package file' c=404;; /katex/*) b=katex c=200;; /icons/*) b=PNG c=200;; /api/share/me) b='sign in first' c=401;; /api/*) b='cross-site request' c=403;; *) b=none c=404;; esac
+printf '%s' "$b" > "$out"; printf '%s' "$c"
+if [ "$p" = "$CUT" ] && [ "$k" = 1 ]; then exit 28; fi
+`, { mode: 0o755 });
+    wfs(join(d, "sleep"), `#!/bin/bash\necho "$1" >> "$D/slept"\n`, { mode: 0o755 });
+    wfs(join(d, "slept"), "");
+    const r = spawnSync("bash", [fileURLToPath(new URL("./smoke-dev.sh", import.meta.url)), ...args], { encoding: "utf8", env: { ...process.env, PATH: `${d}:${process.env.PATH}`, D: d, CUT: cut, SECONDS: String(start) } });
+    const lines = (f) => readFileSync(join(d, f), "utf8").split("\n").filter(Boolean);
+    return { status: r.status, out: r.stdout, reads: (p) => lines("reads").filter((l) => l === p).length, slept: lines("slept"), max: (p) => lines("max").filter((l) => l.startsWith(p + " ")).map((l) => l.split(" ")[1]) };
+  };
+  let r = run({});
+  assert.deepEqual([r.status, r.slept, r.out.match(/^smoke ok/gm).length], [0, [], 11], r.out);
+  r = run({ "/katex/katex.min.css": 2, "/atlas/": 1 });
+  assert.deepEqual([r.status, r.slept, r.reads("/katex/katex.min.css"), r.reads("/atlas/")], [0, ["5", "5"], 3, 2], r.out);
+  assert.match(r.out, /smoke ok: \/katex\/katex\.min\.css 200 \(round 2, /);
+  assert.deepEqual([r.max("/katex/katex.min.css"), r.max("/api/share/me")], [["15", "15", "15"], ["15"]]);
+  // (never right: failed with the same line as ever, the limit one for all)
+  r = run({ "/atlas/": 999, "/icons/icon-192.png": 999 });
+  assert.deepEqual([r.status, r.slept.length, r.reads("/atlas/"), r.reads("/icons/icon-192.png")], [1, 18, 19, 19], r.out);
+  assert.match(r.out, /^SMOKE FAILED: \/atlas\/ answered 299, wanted 404 with "-": old \(still so \d+ s after the start\)$/m);
+  assert.match(r.out, /FAILED: 2 smoke checks/);
+  // (near the limit: a read again gets only the seconds left; past it, none is made, and a first read still is)
+  r = run({ "/katex/katex.min.css": 1 }, [], { start: 79 });
+  assert.equal(r.status, 0, r.out);
+  assert.ok(r.max("/katex/katex.min.css")[0] === "15" && Number(r.max("/katex/katex.min.css")[1]) <= 10, r.max("/katex/katex.min.css").join());
+  r = run({ "/katex/katex.min.css": 1 }, [], { start: 85 });
+  assert.deepEqual([r.status, r.reads("/katex/katex.min.css"), r.reads("/icons/icon-192.png")], [1, 1, 1], r.out);
+  // (cut off half way: not an answer, though its status and text look right)
+  r = run({}, [], { cut: "/katex/katex.min.css" });
+  assert.deepEqual([r.status, r.reads("/katex/katex.min.css")], [0, 2], r.out);
+  assert.match(r.out, /not yet: \/katex\/katex\.min\.css answered 200 \(curl exited 28\)/);
+  r = run({}, [], { cut: "/api/share/me" });
+  assert.deepEqual([r.status, r.reads("/api/share/me")], [1, 1], r.out);
+  // (the Worker's own answer: asked once)
+  r = run({ "/api/share/me": 1 }, []);
+  assert.deepEqual([r.status, r.slept, r.reads("/api/share/me"), r.reads("/atlas/")], [1, [], 1, 0], r.out);
 });
 
 // ---- the one auto-dev issue
