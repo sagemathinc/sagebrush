@@ -478,6 +478,9 @@ try {
   await until(`!!document.querySelector("#sb-hosts-btn")`, 8000);
   await click("#sb-hosts-btn");
   await until(`!!document.querySelector("dialog.sb-hosts-dlg .sb-forget")`, 5000);
+  // (text of two files typed in tabs closed since: asked here too, each file told apart, and nothing gone on Cancel)
+  const asks = await ev(`(async () => { const ks = ["/a/report.txt", "/b/report.txt"].map((p) => "sb-host-file-kept:" + JSON.stringify([JSON.parse(localStorage.getItem("sb-hosts-v1"))[0].id, p, "closed"].map((x, i) => (i ? x : "machine:" + x)))); for (const k of ks) localStorage.setItem(k, JSON.stringify({ text: "x", base: null, at: Date.now() })); const f = window.confirm; let q = ""; window.confirm = (t) => { q = t; return false; }; document.querySelector("dialog.sb-hosts-dlg .sb-forget").click(); await new Promise((r) => setTimeout(r, 500)); window.confirm = f; const left = ks.filter((k) => localStorage.getItem(k)).length, hosts = JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length; for (const k of ks) localStorage.removeItem(k); return { q, left, hosts }; })()`);
+  ok("HM-forget-list", /\/a\/report\.txt, \/b\/report\.txt isn't saved there yet/.test(asks.q) && asks.left === 2 && asks.hosts === 1, "Forget in the hosts' list: asked where text would go with it, and Cancel keeps both", asks);
   await click("dialog.sb-hosts-dlg .sb-forget");
   await until(`JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length === 0`, 15000);
   await sleep(800);

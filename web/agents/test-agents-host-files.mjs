@@ -416,6 +416,8 @@ try {
     writeFileSync(at("base6.txt"), "base"); writeFileSync(at("base7.ipynb"), book("x = 1"));
     await leaveAll();
     T = await typedElsewhere("base6.txt", " moved draft"); T.again();
+    // (and two other tabs' of the same file, closed since too)
+    for (const [i, text] of ["base second draft", "base third draft"].entries()) await ev(`(localStorage.setItem("sb-host-file-kept:" + ${JSON.stringify(JSON.stringify([LOC, "/proj/base6.txt", "gone" + i]))}, JSON.stringify({ text: "${text}", base: null, at: Date.now() - ${60000 * (i + 1)} })), true)`);
     T = await typedElsewhere("base7.ipynb", " # renamed draft"); T.again();
     // (neither is a tab of Home's: shown, its text would be saved before the file is moved)
     await go(`${origin}/agents/?speed=20&chat`); await ev(`(localStorage.removeItem("sb-home-tabs-v1"), true)`);
@@ -433,7 +435,7 @@ try {
     if (await seen(`!!${row("base6.txt", "browser")}`, 5000)) await press(row("base6.txt", "browser"));
     await seen(`/base/.test(${shown})`, 8000);
     const pane6 = await ev(shown), kept6 = await keptHere();
-    ok("HF-moved-browser", !existsSync(at("base6.txt")) && (/base moved draft/.test(JSON.stringify(inBrowser)) || /base moved draft/.test(pane6)) && !/browser|base6/.test(kept6), "a closed tab's text, its file moved to this browser: there, in its view or as a copy, and kept no more under the host", { inBrowser, pane6, kept6 });
+    ok("HF-moved-browser", !existsSync(at("base6.txt")) && (/base moved draft/.test(JSON.stringify(inBrowser)) || /base moved draft/.test(pane6)) && ["second", "third"].every((x) => JSON.stringify(inBrowser).includes(`base ${x} draft`)) && !/browser|base6/.test(kept6), "three closed tabs' texts, its file moved to this browser: there, in its view or as a copy, and kept no more under the host", { inBrowser, pane6, kept6 });
     const kept7 = (await keptHere()).slice(0, 600);
     await ev(`(${row("base7.ipynb")}.focus(), true)`); await keys("F2", "F2", 113);
     await until(`!!document.querySelector("#side-files-body input")`, 5000);

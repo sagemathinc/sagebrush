@@ -13,7 +13,7 @@ import { hostRecords } from "../../workspace/hostlink/hosts";
 import { FILE_KEPT_PREFIX, UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
 import type { Kept } from "./location-file";
 
-const page = Math.random().toString(36).slice(2), DAYS = 30, ONE = 512 * 1024, ALL = 1024 * 1024;
+const page = Math.random().toString(36).slice(2), DAYS = 30, ONE = 512 * 1024, ALL = 1024 * 1024, MARKS = 32;
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 /** `at`: when the text was typed; `on`, without locks: when its page was last known to be open, 0 once it's closed */
 type Row = Kept & { at: number; on?: number };
@@ -60,12 +60,12 @@ function flush() {
     const row = { text: v.text, base: v.base, ...(v.as ? { as: v.as } : {}), ...(v.old ? { old: v.old } : {}), ...(v.place ? { place: v.place } : {}), at: Date.now() };
     const room = ALL - rows().reduce((n, r) => n + (r.key === key ? 0 : r.size), 0);
     let kept = false;
-    // (no room for the write on its way beside the text: the text alone)
-    for (const s of [...(v.sent ? [JSON.stringify({ ...row, sent: v.sent })] : []), JSON.stringify(row)]) if (!kept && bytes(s) <= Math.min(ONE, room)) try { localStorage.setItem(key, s); kept = true; } catch {}
+    // (no room for the write on its way beside the text: the text alone; room left for what's added to it later: `old`, `on`)
+    for (const s of [...(v.sent ? [JSON.stringify({ ...row, sent: v.sent })] : []), JSON.stringify(row)]) if (!kept && bytes(s) + MARKS <= Math.min(ONE, room)) try { localStorage.setItem(key, s); kept = true; } catch {}
     // (what's kept there is an earlier text then)
     const was = kept ? undefined : rows().find((r) => r.key === key);
     if (was && !was.row.old) try { localStorage.setItem(key, JSON.stringify({ ...was.row, old: true })); } catch { localStorage.removeItem(key); }
-    say(k, kept ? "" : bytes(JSON.stringify(row)) > ONE ? "This text is too long to be kept if the page is closed before it's saved." : "This browser has no room to keep this text if the page is closed before it's saved.");
+    say(k, kept ? "" : bytes(JSON.stringify(row)) + MARKS > ONE ? "This text is too long to be kept if the page is closed before it's saved." : "This browser has no room to keep this text if the page is closed before it's saved.");
   }
 }
 const unkept = new Map<string, string>();
@@ -114,23 +114,30 @@ function take(r: Left, to = keyOf(r.place, r.path)): Kept {
   try { localStorage.removeItem(r.key); localStorage.setItem(to, JSON.stringify(kept)); } catch { try { localStorage.setItem(r.key, JSON.stringify(r.row)); } catch {} }
   return asked(row);
 }
-/** The names of the files on host `id` with text kept from pages other than this: a forgetting of it lets that go. */
-export const leftOn = (id: string) => [...new Set(rows().filter((r) => r.place === `machine:${id}` && r.page !== page).map((r) => r.path.split("/").pop()!))];
+/** What a question before host `id` is forgotten says of its files with text kept from pages other than this, which goes
+ *  with it; "": none. Each by its name, two of one name by their paths. */
+export function leftSaid(id: string): string {
+  const paths = [...new Set(rows().filter((r) => r.place === `machine:${id}` && r.page !== page).map((r) => r.path))], last = (p: string) => p.split("/").pop()!;
+  if (!paths.length) return "";
+  const names = paths.map((p) => (paths.some((q) => q !== p && last(q) === last(p)) ? p : last(p)));
+  // (a tab that has one open still shows it, to copy)
+  return ` What you typed in ${names.slice(0, 5).join(", ")}${names.length > 5 ? ` and ${names.length - 5} more` : ""} isn't saved there yet: it goes too, unless a tab still has the file open.`;
+}
 /** One that isn't the last text typed: no version is said to be its own, so the person is asked before it's saved. */
 const asked = (v: Kept): Kept => (v.old ? { ...v, base: null, sent: null } : v);
 /** A file or folder was renamed or moved: the text closed pages left of what's under it goes with it. `other`: where the
- *  file is now has no view for that text; it's `other`'s then, kept here no more. */
-export function moveLeft(from: { place: string; path: string }, to: { place: string; path: string }, fits: (path: string, view: "text" | "notebook") => boolean, other: (path: string, v: Kept) => Promise<void>) {
+ *  file is now has no view for that text, or it's another place's; it's `other`'s then, one text after another, the newest
+ *  first, and kept here no more once `other` has it. */
+export function moveLeft(from: { place: string; path: string }, to: { place: string; path: string }, fits: (path: string, view: "text" | "notebook") => boolean, other: (path: string, v: Kept) => Promise<boolean>) {
   const under = (r: Left) => r.place === from.place && r.page !== page && (r.path === from.path || r.path.startsWith(from.path === "/" ? "/" : from.path + "/"));
   if (!rows().some(under)) return;
   during((async () => {
     const gone = await closed();
-    for (const r of rows()) if (under(r) && gone(r)) {
+    for (const r of rows().sort((a, b) => b.row.at - a.row.at)) if (under(r) && gone(r)) {
       const path = to.path + r.path.slice(from.path.length);
       if (to.place.startsWith("machine:") && fits(path, r.row.as ?? "text")) { take(r, keyOf(to.place, path, r.page)); continue; }
-      const v = take(r);
-      await other(path, v);
-      try { localStorage.removeItem(keyOf(r.place, r.path)); } catch {}
+      const { on, at, ...v } = r.row;
+      if (await other(path, asked(v))) try { localStorage.removeItem(r.key); } catch {}
     }
   })());
 }
