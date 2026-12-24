@@ -16,6 +16,18 @@ const INTR_FLUSH = 16, FLUSH_MS = 200;
 // keep a run's done, and every message after it, from arriving: a cell that never finished, #4894)
 const HOLD_MS = 10000;
 
+// Reading ahead (readAhead): how long nothing must have been asked before the first step after a run, and before each
+// later one (a test may set less: globalThis.__sbAheadMs)
+const AHEAD_MS = 2000, AHEAD_STEP_MS = 250;
+/** Whether this device and page may read ahead: 4 GB of memory or more, where the browser says how much there is;
+ * elsewhere (Safari, Firefox) not on a phone or tablet. Not in a hidden tab, offline, on a slow connection or with
+ * Save-Data on. */
+function aheadFits() {
+  const nav = globalThis.navigator, c = nav?.connection;
+  if (!nav || globalThis.document?.visibilityState === "hidden" || nav.onLine === false || c?.saveData || /^(slow-2g|2g|3g)$/.test(c?.effectiveType ?? "")) return false;
+  return typeof nav.deviceMemory === "number" ? nav.deviceMemory >= 4 : !(nav.maxTouchPoints > 0);
+}
+
 // A fast 53-bit hash of a run's output messages (cyrb53, fed incrementally),
 // for TimeTravel replay to check that a replayed run printed the same.
 function hashInit() { return [0xdeadbeef, 0x41c6ce57]; }
@@ -75,6 +87,15 @@ export const OUT_HASH_VERSION = 2;
 // TODO(2026-11-29, one release): drop canonOld and outOld. They carry the old format's hash beside the new one, so the
 // runs journals recorded before OUT_HASH_VERSION 2 (no outv) still replay as they did.
 const canonOld = (o) => JSON.stringify(o, Object.keys(o ?? {}).sort());
+// (a control as its output hash has it: a Password's value as "", an upload's files without their bytes: the hash is
+// kept in the journal, and a hash of a known description with a password in it can be tested against a dictionary)
+const unkeptControl = (c) => {
+  if (!c || typeof c !== "object") return c;
+  if (c.password) return { ...c, value: "" };
+  if (c.kind === "upload" && Array.isArray(c.value)) return { ...c, value: c.value.map((f) => (f && typeof f === "object" ? { ...f, content: "" } : f)) };
+  return c;
+};
+const unkeptSpec = (s) => (s && typeof s === "object" && Array.isArray(s.controls) ? { ...s, controls: s.controls.map(unkeptControl) } : s);
 
 // input(): the answer to a worker's {input, buffer} (web/worker.ts's stdin),
 // given at most once: reply(text) writes the line, reply(null) end of input.
@@ -239,6 +260,10 @@ export class WorkerKernel {
     this.modeState = new Map();
     this.modeClaims = new Map();
     this.modeToken = 0;
+    this.aheadTimer = null;
+    this.aheadOn = false; // reading ahead goes on: whatever ends starts its wait again
+    this.aheadGot = false; // the page has the files the next step needs (the runner's: need, got, web/worker.ts)
+    this.aheadOver = null; // the last interpreter that has nothing left to read ahead (its generation)
     this.readyInfo = null; // the worker's ready message (seeded, startup clock)
     // input() questions shown and not yet answered: reply -> its run's id
     this.inputs = new Map();
@@ -283,6 +308,7 @@ export class WorkerKernel {
     this.libShown = false;
     this.emit("status", "loading…");
     this.generation++;
+    this.aheadOn = this.aheadGot = false;
     this.modeState.clear();
     this.modeClaims.clear();
     const t0 = performance.now();
@@ -401,8 +427,8 @@ export class WorkerKernel {
       }
       // (a request's one terminal message settles the language entry it was sent with)
       if (p.reply || m.skipped || m.done) this.settleMode(m.id, m.modeReady === true);
-      if (p.reply) { this.pending.delete(m.id); return p.reply(m); }
-      if (m.skipped) { this.pending.delete(m.id); this.runs.delete(m.id); return p.skipped ? p.skipped() : p.stopped(""); }
+      if (p.reply) { this.pending.delete(m.id); if (this.aheadOn && !p.ahead) this.readAhead(); return p.reply(m); }
+      if (m.skipped) { this.pending.delete(m.id); this.runs.delete(m.id); if (this.aheadOn) this.readAhead(); return p.skipped ? p.skipped() : p.stopped(""); }
       const r = this.runs.get(m.id);
       if (r) {
         if (m.start) r.t = Date.now(), r.t0 = performance.now();
@@ -410,10 +436,15 @@ export class WorkerKernel {
         if (m.stream) { hashStream(r, `${at}stream:${m.stream}`, String(m.text ?? "")); oldStream(r, `${at}${m.stream}`, String(m.text ?? ""), !!m.joins); }
         else if (m.display || m.interact || m.clear) r.oldLast = null;
         if (m.display) { hashEvent(r, `${at}display`, canon({ data: m.display, metadata: m.metadata && Object.keys(m.metadata).length ? m.metadata : null })); hashAdd(r.hOld, `${at}display:${canonOld(m.display)}`); }
-        if (m.interact) { hashEvent(r, `${at}interact`, canon(m.interact)); hashAdd(r.hOld, `${at}interact:${canonOld(m.interact)}`); }
+        if (m.interact) { const s = unkeptSpec(m.interact); hashEvent(r, `${at}interact`, canon(s)); hashAdd(r.hOld, `${at}interact:${canonOld(s)}`); }
         if (m.clear) { hashEvent(r, `${at}clear`); hashAdd(r.hOld, `${at}clear`); }
+        // (a widget's redraws: the last of each control in the run is part of what it shows, hashed at its end, in
+        //  order of their keys (their timing, which coalescing changes, is not))
+        if (m.update?.controls && typeof m.update.controls === "object") for (const [name, c] of Object.entries(m.update.controls)) (r.updates ??= new Map()).set(`${m.update.id}\u0000${name}`, canon(unkeptControl(c)));
       }
       if (m.start) { this.startedId = m.id; p.start?.(); }
+      // (a widget changed from Python: its drawn controls redrawn, wherever they are: the page's interactUpdate)
+      if (m.update) this.interactUpdate?.(m.update);
       // output of an @interact's function goes to that interact's area
       const dest = m.target != null ? this.targetSink(m.target) : p;
       // input(): the worker waits on m.buffer for a line (web/worker.ts's stdin);
@@ -445,6 +476,8 @@ export class WorkerKernel {
         const interrupted = this.interrupted.has(m.id) && !!m.error;
         if (r) this.finishRun(m, r);
         else this.interrupted.delete(m.id);
+        // (a run that a Stop reached doesn't begin it again)
+        if (this.aheadOn || (r?.mode === "magma" && m.modeReady === true && m.id > this.stoppedThrough)) this.readAhead();
         p.done(m.ms, { error: !!m.error, ...(interrupted ? { interrupted: true } : {}), ...(m.exited === true ? { exited: true } : {}), ...(m.files ? { files: m.files } : {}), ...(m.names ? { names: m.names } : {}), ...(typeof m.evaluated === "string" ? { evaluated: m.evaluated } : {}), ...(typeof m.shown === "boolean" ? { shown: m.shown } : {}) });
       }
     };
@@ -535,9 +568,10 @@ export class WorkerKernel {
   }
   finishRun(m, r) {
     this.runs.delete(m.id);
+    if (r.updates) for (const k of [...r.updates.keys()].sort()) hashEvent(r, "update:" + k, r.updates.get(k));
     hashClose(r);
     const rec = { ...r, ms: r.t0 ? performance.now() - r.t0 : m.ms, out: hashEnd(r.h), outv: OUT_HASH_VERSION, outOld: hashEnd(r.hOld) };
-    delete rec.h; delete rec.hOld; delete rec.oldLast; delete rec.hOpen; delete rec.t0;
+    delete rec.h; delete rec.hOld; delete rec.oldLast; delete rec.hOpen; delete rec.t0; delete rec.updates;
     if (m.clock?.length) rec.clock = m.clock;
     if (m.overflow) rec.overflow = true;
     if (m.extra) rec.extra = m.extra;
@@ -585,6 +619,35 @@ export class WorkerKernel {
     return this.ask({ warm: true }, mode, { warmed: null, restarted: true }, r.e);
   }
 
+  /** After a Magma run: import what its first elliptic curve or number field would wait for (src/notebook-session.ts
+   * READ_AHEAD), a step a request, each only when nothing is in flight and nothing has ended for `ms`. Never before the
+   * first run, whose wait it would add to; a Stop ends it until the next Magma run. */
+  readAhead(ms = Number(globalThis.__sbAheadMs) || AHEAD_MS) {
+    this.stopAhead();
+    const gen = this.generation;
+    if (this.aheadOver === gen) return;
+    this.aheadOn = true;
+    const timer = this.aheadTimer = setTimeout(async () => {
+      if (gen !== this.generation) return;
+      if (!this.worker || !aheadFits()) return this.stopAhead();
+      if (this.pending.size) return this.readAhead();
+      const got = this.aheadGot;
+      this.aheadGot = false;
+      const r = await this.ask({ warm: true, ahead: true, ...(got ? { got } : {}) }, "magma", {});
+      if (gen !== this.generation || r.interrupted || !this.aheadOn) return;
+      this.aheadGot = !!r.need;
+      if (!(r.ahead > 0)) {
+        this.stopAhead();
+        this.aheadOver = gen;
+      } else if (timer === this.aheadTimer) this.readAhead(this.pending.size ? undefined : Math.min(ms, AHEAD_STEP_MS));
+      // (else something ended meanwhile, and its wait holds)
+    }, ms);
+  }
+  stopAhead() {
+    clearTimeout(this.aheadTimer);
+    this.aheadOn = false;
+  }
+
   /** Ask the interpreter a question ({complete: text}, {check: source} or {warm: true}); resolves to its reply, or `fallback` if it restarts. */
   ask(msg, mode, fallback, entry0 = null) {
     return new Promise((resolve) => {
@@ -592,7 +655,7 @@ export class WorkerKernel {
       if (!this.worker || ((msg.complete !== undefined || msg.check !== undefined) && WorkerKernel.cantRun(mode))) return resolve(fallback);
       this.retryStart();
       const id = this.nextId++;
-      const entry = { reply: resolve, stopped: () => resolve(fallback) };
+      const entry = { reply: resolve, stopped: () => resolve(fallback), ahead: !!msg.ahead };
       this.pending.set(id, entry);
       if (entry0) this.modeClaims.set(id, { mode, e: entry0 });
       else if (msg.complete !== undefined || msg.check !== undefined) this.claim(id, mode);
@@ -600,15 +663,28 @@ export class WorkerKernel {
     });
   }
 
-  /** Rerun an @interact's function with new values (opts.clock: TimeTravel replay). */
+  /** Rerun an @interact's function with new values (opts.clock: TimeTravel replay; opts.unkept: its controls whose
+   *  values the journal never keeps in full, {name: "password" | "upload"}). */
   interact(iid, values, sink, opts = {}) {
     if (!this.worker) return sink.stopped?.("\nThe interpreter was stopped.\n");
     this.retryStart();
     const id = this.nextId++;
     this.pending.set(id, sink);
-    // (a copy: the journal's document freezes what it is given, and the
-    // notebook keeps changing its own values object)
-    this.track(id, { kind: "interact", iid, values: JSON.parse(JSON.stringify(values)), ...(opts.figures ? { figures: opts.figures } : {}) });
+    // (a copy: the journal's document freezes what it is given, and the notebook keeps changing its own values
+    // object.  A password is journaled as "" (William, Dec 12 2026: "we definitely should not save passwords in the
+    // history"), an uploaded file without its bytes (up to 10 MB, again with each run of its group): named in
+    // `unkept`, so a replay says it can differ)
+    const kept = JSON.parse(JSON.stringify(values ?? {}));
+    const unkept = Object.create(null); // (a control may be named __proto__)
+    for (const [n, kind] of Object.entries(opts.unkept && typeof opts.unkept === "object" ? opts.unkept : {})) {
+      if (!(n in kept)) continue;
+      if (kind === "password" && kept[n] !== "") { kept[n] = ""; unkept[n] = kind; }
+      else if (kind === "upload" && Array.isArray(kept[n]) && kept[n].some((f) => f?.content)) {
+        kept[n] = kept[n].map((f) => (f && typeof f === "object" ? { ...f, content: "" } : f));
+        unkept[n] = kind;
+      }
+    }
+    this.track(id, { kind: "interact", iid, values: kept, ...(Object.keys(unkept).length ? { unkept } : {}), ...(opts.figures ? { figures: opts.figures } : {}) });
     this.whenStarted(id, sink, () => this.worker.postMessage({ id, interact: iid, values, ...(opts.clock ? { clock: opts.clock } : {}), ...(opts.figures ? { figures: opts.figures } : {}) }));
   }
 
@@ -736,6 +812,9 @@ export class WorkerKernel {
     this.stoppedThrough = Math.max(this.stoppedThrough, this.nextId - 1);
     this.retireAsks();
     if ((!this.interruptFlag && !this.worker.interrupt) || this.pending.size === 0) return this.restart(message);
+    // (a step read ahead is over for the page now: its download may outlast the 2 s below, and nobody waits for it)
+    this.stopAhead();
+    for (const [id, p] of this.pending) if (p.ahead) { this.pending.delete(id); p.reply({ interrupted: true }); }
     const waiting = [...this.pending.keys()];
     for (const id of waiting) if (this.runs.has(id)) this.interrupted.add(id); // (the journal: not exactly replayable)
     if (this.interruptFlag) {

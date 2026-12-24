@@ -818,7 +818,10 @@ class Convert {
   // (code compiled by a call of compile, exec or eval inherits its caller's `from __future__ import annotations`, as
   // CPython's PyEval_MergeCompilerFlags: only the compiler knows which code calls)
   inheriting(c: Extract<A.Expr, { k: "Call" }>): A.Expr {
-    if (!this.futureAnnotations || c.func.k !== "Name") return c;
+    if (!this.futureAnnotations) return c;
+    // (builtins.compile and the like: the builtins found by an attribute's name, any other function left as it is)
+    if (c.func.k === "Attribute" && ["compile", "exec", "eval"].includes(c.func.attr)) return { ...c, func: this.intrinsic("future_compile", [c.func], c.line) };
+    if (c.func.k !== "Name") return c;
     if (c.func.id === "compile") return { ...c, func: this.intrinsic("future_compile", [c.func], c.line) };
     return c.func.id === "exec" || c.func.id === "eval" ? { ...c, future: true } : c;
   }
@@ -828,7 +831,7 @@ class Convert {
     switch (e._type) {
       case "Name":
         if (this.optimize > 0 && e.id === "__debug__" && e.ctx._type === "Load") return { k: "Const", line, value: { t: "bool", v: false } };
-        return { k: "Name", line, id: this.m(e.id) };
+        return { k: "Name", line, id: this.m(e.id), ...(e.alt === undefined ? {} : { alt: e.alt }) };
       case "Constant":
         return { k: "Const", line, value: this.constant(e.value) };
       case "JoinedStr":
