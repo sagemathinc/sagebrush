@@ -1343,3 +1343,26 @@ print(json.dumps([null, given, far]))
   // (T is in R's file for the first and the last, where par(mex =) is still 1e-300, and for none of the others)
   assert.deepEqual(got[2], [[true, 0], [false, 0], [false, 0], [false, 0], [false, 0], [false, 0], [true, 0]]);
 });
+
+test("R graphics: barplot() of a formula and more spaces than bars refused, and the program's own default method looked for first", () => {
+  const got = run(SHOW + `
+D = 'd <- data.frame(y = c(3, 1), g = c("a", "b")); x <- table(c("a", "b", "b", "c")); m <- matrix(1:6, 3); plot(1:3); '
+err = lambda src: _rill.run_cases([["a", D + src]])[0]["stderr"]
+formula = [err(s) for s in ("barplot(y ~ g, d)", "barplot(~ g, d)", "barplot(formula = y ~ g, data = d)", "barplot(data = d, y ~ g)",
+    "f <- function(...) barplot(...); f(formula = y ~ g, data = d)", "f <- y ~ g; barplot(formula = f, data = d)")]
+spaces = [err(s) for s in ("barplot(1:2, space = x)", "barplot(m, space = x)", "barplot(1, space = x)", "barplot(m, beside = TRUE, space = x)")]
+own = [err('%s.default <- function(...) cat("mine"); %s' % (s.split("(")[0], s)) for s in ('text(1:3, col = stop("m"))',
+    'text(1:3, srt = stop("m"))', 'text(col = stop("m"), x = 1:3)', 'hist(1:3, axes = stop("m"))', 'hist(1:3, las = stop("m"))',
+    'barplot(1:3, log = stop("m"))', 'barplot(1:3, las = stop("m"))')]
+factors = err("hist(1:3, freq = factor(1:2), probability = factor(2:3), plot = FALSE)")
+print(json.dumps([formula, spaces, own, factors]))
+`);
+  const refusal = (what: string) => `Error: Sagebrush's R doesn't support ${what} yet\n`;
+  // (R 4.5.3 draws the first six; more spaces than bars give it more places than bars, without an error)
+  assert.deepEqual(got[0], Array(6).fill(refusal("barplot() of a formula")));
+  assert.deepEqual(got[1], [...Array(3).fill(refusal("barplot() with more spaces than bars")), refusal("barplot(space =) of this length")]);
+  // (R 4.5.3 runs the program's method, which never reads the argument that stops)
+  assert.deepEqual(got[2], ["text", "text", "text", "hist", "hist", "barplot", "barplot"].map((name) => refusal(`calling ${name}.default as the program defines it`)));
+  // (an error in R 4.5.3 when the levels differ)
+  assert.equal(got[3], refusal("hist() with freq = and probability = of these kinds"));
+});

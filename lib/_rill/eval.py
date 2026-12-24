@@ -81,7 +81,10 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get
 LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "det", "as.table", "aggregate", "plot", "boxplot",
              "seq",
              # (graphics.py evaluates type before y, and the others once the device is open: graphics/test_14 points-order)
-             "points", "lines"} | CALLBACK_DOTS
+             "points", "lines",
+             # (all but the first argument: the program's own text.default is looked for before they are read,
+             # test/rill-graphics)
+             "text", "hist", "barplot"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
 # (as.difftime of numbers never reads format and tz, and units only once tim is known to be numbers, R 4.5.3)
@@ -91,9 +94,11 @@ LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime":
                 # graphics/test_15 unused-barplot, unused-hist, unused-boxplot)
                 "barplot": {"width", "space", "names.arg", "beside", "horiz", "density", "angle", "col", "border", "main",
                             "sub", "xlab", "ylab", "xlim", "ylim", "xpd", "axes", "axisnames", "cex.axis", "cex.names",
-                            "plot", "axis.lty", "add", "ann", "args.legend"},
+                            "plot", "axis.lty", "add", "ann", "args.legend", "legend.text", "log", "inside", "offset"},
                 "hist": {"breaks", "freq", "probability", "include.lowest", "right", "col", "border", "main", "xlim",
-                         "ylim", "xlab", "ylab", "plot"},
+                         "ylim", "xlab", "ylab", "plot", "fuzz", "density", "angle", "axes", "labels", "nclass",
+                         "warn.unused"},
+                "text": {"y", "labels", "adj", "pos", "offset", "vfont", "cex", "col", "font"},
                 "boxplot": {"range", "width", "varwidth", "notch", "outline", "names", "plot", "border", "col", "log",
                             "pars", "ann", "horizontal", "add", "at", "data"}}
 # builtins (closures in R) that get every argument as a promise and force it when R would: match.fun looks the

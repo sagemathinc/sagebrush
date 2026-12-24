@@ -77,6 +77,66 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 5.00000000000000e+16 5.00000000000000e+16 5.66319444444444e-01\n[1] 5e+16 1e+17 5e+16\n[1] 5.000000000e+15 1.000000000e+16 5.000000000e+15 3.449609375e+00\n[1] 5.000000e+16 5.000000e+16 5.646875e-01 1.279375e+00\n"
+  },
+  {
+   "id": "barplot-formula-not-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: argument \"height\" is missing, with no default \n| error: m \n| error: argument \"height\" is missing, with no default \n| error: argument \"height\" is missing, with no default \n"
+  },
+  {
+   "id": "text-nothing-colour",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: invalid color name 'bad' \n| error: invalid color name 'bad' \n| error: numerical color values must be >= 0, found -1 \n| error: invalid color name 'bad' \n| error: no coordinates were supplied \n| error: no coordinates were supplied \n| error: invalid color name 'bad' \n| error: invalid color name 'bad' \n| error: numerical color values must be >= 0, found -1 \n| error: invalid color name 'bad' \n| error: no coordinates were supplied \n| error: no coordinates were supplied \n| error: invalid color specification \n| error: zero-length 'labels' specified \n| error: zero-length 'labels' specified \n"
+  },
+  {
+   "id": "mtext-nothing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: plot.new has not been called yet \n| error: zero-length 'text' specified \n| error: zero-length 'text' specified \n| error: zero-length 'text' specified \n| done \n| error: zero-length 'text' specified \n| error: zero-length 'text' specified \n| error: invalid color name 'bad' \n| done \n"
+  },
+  {
+   "id": "mtext-nothing-stops",
+   "status": 1,
+   "stderr": "Error in mtext(character(0)) : zero-length 'text' specified\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hist-freq-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'probability' is an alias for '!freq', however they differ. \ndone \ndone \n'probability' is an alias for '!freq', however they differ. \n'probability' is an alias for '!freq', however they differ. \ndone \n'probability' is an alias for '!freq', however they differ. \nmissing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \n'probability' is an alias for '!freq', however they differ. \n'probability' is an alias for '!freq', however they differ. \n'probability' is an alias for '!freq', however they differ. \ndone \nmissing value where TRUE/FALSE needed \ndone \ninvalid 'x' type in 'x && y' \n"
+  },
+  {
+   "id": "barplot-stops-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| done \n| error: argument \"a\" is missing, with no default \n| error: argument \"a\" is missing, with no default \n| done \n| done \n| done \n| error: argument \"a\" is missing, with no default \n| error: argument \"a\" is missing, with no default \n| done \n| done \naxisnames names col legend log offset xpd add | error: foo \n| error: m \n| error: 'height' must be a vector or a matrix \n| error: 'height' must be a vector or a matrix \n"
+  },
+  {
+   "id": "hist-stops-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: m \n| error: argument \"a\" is missing, with no default \n| error: argument \"a\" is missing, with no default \n| error: argument \"a\" is missing, with no default \n| done \nnclass lowest freq fuzz right plot ylim xlim | error: foo \nfuzz right lowest | error: labels \n"
+  },
+  {
+   "id": "text-stops-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: m \n| error: argument \"a\" is missing, with no default \n| error: argument \"a\" is missing, with no default \n| error: m \nx y labels adj cex col | done \n"
+  },
+  {
+   "id": "barplot-space-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a   b \n0.6 2.0 \n  p   q \n1.5 4.5 \n   a    b \n0.65 2.75 \n[1] 0.8 2.6\n  p   q \n1.5 4.5 \n  a   b \n0.6 2.0 \n[1] 0.6 1.7\n  a \n0.6 \n[1] 0.6 2.0\n[1] 0.6 2.0\n   a <NA> \n 0.6  2.0 \n     [,1] [,2]\n[1,]  0.9  4.5\n[2,]  2.0  5.6\n[3,]  3.1  6.7\n     [,1]\n[1,]  0.6\n[2,]  2.0\n[1] 0.6 2.0 3.1 4.5\n"
+  },
+  {
+   "id": "sapply-other-form",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n     [,1]\n[1,]  0.7\n[2,]  1.9\n[3,]  3.1\n\n[[2]]\n     [,1]\n[1,]  0.7\n[2,]  1.9\n\n     [,1]\n[1,]  0.7\n[2,]  1.9\n[3,]  3.1\n     [,1]\n[1,]  0.7\n[2,]  1.9\n[3,]  3.1\n[1] 3 0 0 1\n     [,1]\n[1,]    1\n[2,]    2\n[3,]    3\n[4,]    4\n[5,]    5\n| done \n| error: m \n| done \n"
   }
  ],
  "file": "rill-tests/graphics/test_16.R",

@@ -1208,7 +1208,7 @@ _BARPLOT_ARGS = ("height", "width", "space", "names.arg", "beside", "horiz", "co
 
 # (those that R 4.5.3 doesn't read with plot = FALSE, whatever they are: graphics/test_15 unused-barplot)
 _BARPLOT_UNREAD = ("names.arg", "density", "angle", "border", "main", "sub", "xlab", "ylab", "xpd", "axes", "axisnames",
-                   "cex.axis", "cex.names", "axis.lty", "add", "ann", "args.legend")
+                   "cex.axis", "cex.names", "axis.lty", "add", "ann", "args.legend", "inside")
 
 
 def _bar_plotted(v, fn="barplot"):
@@ -1395,6 +1395,18 @@ def _bar_positions(sess, args, n, shape, beside):
                 for at, w in zip(_long_sums(steps), itertools.cycle(own))]
 
 
+def _named_by_space(mids, space):
+    """The midpoints of stacked bars, with the names of space = when there is one for each bar; width's names don't count
+    (R 4.5.3: graphics/test_16 barplot-space-names)."""
+    attrs = getattr(space, "attrs", None) or {}
+    names = attrs.get("names", NULL)
+    if len(attrs["dim"].data if "dim" in attrs else ()) == 1 and isinstance(attrs.get("dimnames"), RList):
+        names = attrs["dimnames"].data[0]  # (a table's)
+    if names is NULL or len(names.data) != len(mids.data):
+        return mids
+    return _dbl(mids.data, {"names": RVector("character", names.data)})
+
+
 def _bar_ends(values, shape, beside):
     """Each bar's (base, end) on the value axis, None where missing: from 0, or from the end of the one below."""
     if shape is None or beside:
@@ -1454,6 +1466,9 @@ def barplot(sess, call, args):
     """barplot() as a program calls it. (plot() of a factor goes to _barplot: R 4.5.3 calls no barplot.default of the
     program's there.)"""
     _refuse_own(sess, "barplot", _arg(args, "height"), call)
+    from .formula import is_formula
+    if is_formula(_arg(args, "height")):
+        raise NotSupported("barplot() of a formula")
     return _barplot(sess, call, args)
 
 
@@ -1463,7 +1478,7 @@ def _barplot(sess, call, args):
     height = _arg(args, "height")
     # (these of the caller's own arguments may be passed on without having been given: graphics/test_16
     # not-given-passed-on)
-    args = _without_unpassed(sess, args, "angle", "cex.names", "axis.lty")
+    args = _without_unpassed(sess, args, "angle", "inside", "args.legend")
     if not (isinstance(height, RVector) and height.attrs and "dim" in height.attrs and len(height.attrs["dim"].data) == 2):
         # (R 4.5.3 reads it for a matrix only, not for a vector, test_15 unused-barplot, a table or array of one extent, or
         # an array of three, whose error comes below)
@@ -1477,16 +1492,30 @@ def _barplot(sess, call, args):
     # (in the order R 4.5.3 reads them; without drawing col, horiz, xlim and ylim are read and the others not:
     # graphics/test_15 unused-barplot)
     if drawn:
-        args = _force_each(sess, args, ("names.arg",))
+        args = _force_each(sess, args, ("axisnames", "names.arg"))
     _bar_height_kind(height, call)  # (before the colours and all that follows: test_16 barplot-height-error-first)
-    args = _force_each(sess, args, ("col",), () if drawn else _BARPLOT_UNREAD)
+    # (also those that aren't implemented, refused below: an argument that stops, or that the caller's own call left out,
+    # is R's error first: graphics/test_16 barplot-stops-first)
+    args = _force_each(sess, args, ("col", "legend.text", "log"), () if drawn else _BARPLOT_UNREAD)
+    if isinstance(height, RVector) and height.type != "character":
+        args = _force_each(sess, args, ("beside",))
+    args = _force_each(sess, args, ("offset",))
     if isinstance(height, RList) or height.type == "character":
         _bar_heights(height, call)  # (refused; R 4.5.3's error for them comes here)
-    args = _force_each(sess, args, ("beside", "horiz", "xlim", "ylim"))
+    args = _force_each(sess, args, ("horiz", "xlim", "ylim"))
     if not height.data or height.type not in ("logical", "integer", "double"):
         _bar_heights(height, call)  # (refused; R's error for these comes here)
     if drawn:
-        args = _force_each(sess, args, ("border", "main", "xlab", "ylab"))
+        from .base import FORMALS
+        dots = [n for n, _ in args if n not in FORMALS["barplot"].formals]
+        # (these two are read only when there are names to draw: graphics/test_16 barplot-stops-first)
+        own = height.attrs or {}
+        own = own["dimnames"].data[-1] if isinstance(own.get("dimnames"), RList) else own.get("names", NULL)
+        of_names = ("cex.names", "axis.lty")
+        if _arg(args, "names.arg") in (MISSING, NULL) and own is NULL:
+            args, of_names = _without_unpassed(sess, args, *of_names), ()
+        args = _force_each(sess, args, ("xpd", "add", *dots, "density", "border", *of_names, "ann", "main", "sub", "xlab", "ylab",
+                                        "axes", "cex.axis"))
     _only(args, _BARPLOT_ARGS, "barplot")
     _refuse(args, "barplot", ("width",))
     beside, horiz = _yes(args, "beside", "barplot", False), _yes(args, "horiz", "barplot", False)
@@ -1503,6 +1532,8 @@ def _barplot(sess, call, args):
             # group's places don't fill them: graphics/test_3 barplot-beside-one-space)
             from .mat import matrix
             mids = matrix(sess, PLAIN, [("data", mids), ("ncol", _iv(1 if shape is None else shape[1]))])
+        else:
+            mids = _named_by_space(mids, _arg(args, "space"))
         ends = _bar_ends(values, shape, beside)
         # (the range of a stacked bar's ends has its base, 0, in it: a matrix of NA draws an empty plot, a vector of NA
         # has these warnings, without plotting too, and then the window's error. graphics/test_8 barplot-nothing)

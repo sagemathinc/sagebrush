@@ -1853,6 +1853,12 @@ def _preflight_drawn(call, plan, sess=None):
     if sess is not None and FORMALS[call.fn.name].required[0] not in plan:
         from .dispatch import refuse_own_method
         refuse_own_method(sess, call.fn.name, ["default"])
+        if call.fn.name == "barplot" and call.args and call.args[0][0] == "formula":
+            # (R 4.5.3 draws barplot(formula = y ~ g, data = d), the formula standing first; with another value there
+            # height is missing: graphics/test_16 barplot-formula-not-one)
+            from .formula import is_formula
+            if is_formula(sess.evaluate(call.args[0][1])):
+                raise NotSupported("barplot() of a formula")
 
 
 _preflight_drawn.with_session = True

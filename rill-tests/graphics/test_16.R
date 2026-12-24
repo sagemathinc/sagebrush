@@ -82,3 +82,86 @@ for (s in list(c(2^64, 0.5, -2^64), c(2^64, 2^-52, -2^64), c(2^64, -0.25, -2^64)
 for (w in list(c(0.1, 0.2, 0.4), c(1e308, 1e308, -1e308), 1:5, c(2147483647L, 2147483647L, 2147483647L))) print(as.vector(barplot(seq_along(w), width = w, plot = FALSE)), digits = 15)
 #-- barplot-widths-cancel
 for (w in list(c(1e17, -1e17, 1), c(1e17, 1, -1e17), c(1e16, 1.5, -1e16, 3), c(1e17, -1e17, 1, 0.3))) print(as.vector(barplot(seq_along(w), width = w, plot = FALSE)), digits = 15)
+#-- barplot-formula-not-one
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "\n") }
+d <- data.frame(y = c(3, 1), g = c("a", "b"))
+z(barplot(formula = 1:3)); z(barplot(formula = stop("m"))); z(barplot(data = d, formula = y ~ g)); z(barplot(data = d))
+#-- text-nothing-colour
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "\n") }
+plot(1:3)
+for (l in list(NULL, "a")) { z(text(numeric(0), numeric(0), labels = l, col = "bad")); z(text(numeric(0), labels = l, col = "bad")); z(text(numeric(0), numeric(0), l, col = -1)); z(text(numeric(0), numeric(0), l, col = c("red", "bad"))); z(text(numeric(0), numeric(0), l, col = c("red", "blue"))); z(text(numeric(0), numeric(0), l, col = factor("a"))) }
+z(text(1:3, labels = NULL, col = factor("a"))); z(text(numeric(0), numeric(0), character(0), col = "bad")); z(text(numeric(0), numeric(0), col = "bad"))
+#-- mtext-nothing
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "\n") }
+z(mtext(character(0))); plot(1:3)
+z(mtext(character(0))); z(mtext(numeric(0))); z(mtext(factor(character(0)))); z(mtext(NULL)); z(mtext(character(0), side = 7)); z(mtext(character(0), col = "bad")); z(mtext(NULL, col = "bad")); z(mtext(NULL, side = 7))
+#-- mtext-nothing-stops
+plot(1:3)
+mtext(character(0))
+#-- hist-freq-factor
+z <- function(f, p) cat(tryCatch({ suppressWarnings(hist(c(1, 2, 2, 5), freq = f, probability = p, plot = FALSE)); "done" }, error = function(e) conditionMessage(e)), "\n")
+z(factor(1), 1); z(factor(1), 2); z(factor(1), TRUE); z(factor(TRUE), TRUE); z(1, factor(1)); z(TRUE, factor(2)); z(factor(c(1, 2)), 2); z(factor(NA), 1); z(factor(1), NA); z(factor(1), "1"); z(factor(0.1 + 0.2), 0.3); z(ordered(1), 1); z(ordered(1), 2); z(factor("NA"), NA); z(factor(1), logical(0))
+cat(tryCatch(hist(c(1, 2, 2, 5), freq = factor(1), probability = 2), error = function(e) conditionMessage(e)), "\n")
+#-- barplot-stops-first
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "\n") }
+F <- function(a) barplot(1:3, add = a); z(F()); z(barplot(1:3, add = stop("m")))
+F <- function(a) barplot(1:3, xpd = a); z(F()); z(barplot(1:3, xpd = stop("m")))
+F <- function(a) barplot(1:3, axisnames = a); z(F()); z(barplot(1:3, axisnames = stop("m")))
+F <- function(a) barplot(1:3, legend.text = a); z(F()); z(barplot(1:3, legend.text = stop("m")))
+F <- function(a) barplot(1:3, log = a); z(F()); z(barplot(1:3, log = stop("m")))
+F <- function(a) barplot(1:3, offset = a); z(F()); z(barplot(1:3, offset = stop("m")))
+F <- function(a) barplot(1:3, axes = a); z(F()); z(barplot(1:3, axes = stop("m")))
+F <- function(a) barplot(1:3, ann = a); z(F()); z(barplot(1:3, ann = stop("m")))
+F <- function(a) barplot(1:3, sub = a); z(F()); z(barplot(1:3, sub = stop("m")))
+F <- function(a) barplot(1:3, cex.axis = a); z(F()); z(barplot(1:3, cex.axis = stop("m")))
+F <- function(a) barplot(1:3, density = a); z(F()); z(barplot(1:3, density = stop("m")))
+F <- function(a) barplot(1:3, las = a); z(F()); z(barplot(1:3, las = stop("m")))
+F <- function(a) barplot(1:3, border = a); z(F()); z(barplot(1:3, border = stop("m")))
+F <- function(a) barplot(1:3, main = a); z(F()); z(barplot(1:3, main = stop("m")))
+F <- function(a) barplot(1:3, xlab = a); z(F()); z(barplot(1:3, xlab = stop("m")))
+F <- function(a) barplot(1:3, col = a); z(F()); z(barplot(1:3, col = stop("m")))
+F <- function(a) barplot(1:3, inside = a, args.legend = a, angle = a, cex.names = a, axis.lty = a); z(F())
+F <- function(a) barplot(c(a = 1), cex.names = a); z(F()); F <- function(a) barplot(1:3, names.arg = 1:3, axis.lty = a); z(F())
+F <- function(a) barplot(1:3, add = a, plot = FALSE); z(F())
+F <- function(a) barplot(1:3, xpd = a, plot = FALSE); z(F())
+F <- function(a) barplot(1:3, axisnames = a, plot = FALSE); z(F())
+F <- function(a) barplot(1:3, log = a, plot = FALSE); z(F())
+F <- function(a) barplot(1:3, offset = a, plot = FALSE); z(F())
+F <- function(a) barplot(1:3, ann = a, plot = FALSE); z(F())
+F <- function(a) barplot(1:3, density = a, plot = FALSE); z(F())
+r <- function(n, v) { cat(n, ""); v }
+z(barplot(1:3, foo = stop("foo"), xpd = r("xpd", TRUE), offset = r("offset", 0), log = r("log", ""), axisnames = r("axisnames", TRUE), names.arg = r("names", 1:3), col = r("col", 1), legend.text = r("legend", NULL), add = r("add", FALSE)))
+z(barplot(NULL, axisnames = stop("m"))); z(barplot(NULL, log = stop("m"))); z(barplot(NULL, add = stop("m")))
+#-- hist-stops-first
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "\n") }
+F <- function(a) hist(c(1, 2, 2, 5), fuzz = a); z(F()); z(hist(c(1, 2, 2, 5), fuzz = stop("m")))
+F <- function(a) hist(c(1, 2, 2, 5), nclass = a); z(F()); z(hist(c(1, 2, 2, 5), nclass = stop("m")))
+F <- function(a) hist(c(1, 2, 2, 5), density = a); z(F()); z(hist(c(1, 2, 2, 5), density = stop("m")))
+F <- function(a) hist(c(1, 2, 2, 5), axes = a); z(F()); z(hist(c(1, 2, 2, 5), axes = stop("m")))
+F <- function(a) hist(c(1, 2, 2, 5), labels = a); z(F()); z(hist(c(1, 2, 2, 5), labels = stop("m")))
+F <- function(a) hist(c(1, 2, 2, 5), las = a); z(F()); z(hist(c(1, 2, 2, 5), las = stop("m")))
+F <- function(a) hist(c(1, 2, 2, 5), xlab = a); z(F()); z(hist(c(1, 2, 2, 5), xlab = stop("m")))
+F <- function(a) hist(c(1, 2, 2, 5), main = a); z(F()); z(hist(c(1, 2, 2, 5), main = stop("m")))
+F <- function(a) hist(c(1, 2, 2, 5), col = a); z(F()); z(hist(c(1, 2, 2, 5), col = stop("m")))
+F <- function(a) hist(c(1, 2, 2, 5), border = a); z(F()); z(hist(c(1, 2, 2, 5), border = stop("m")))
+F <- function(a) hist(c(1, 2, 2, 5), fuzz = a, plot = FALSE); z(F())
+F <- function(a) hist(c(1, 2, 2, 5), nclass = a, plot = FALSE); z(F())
+F <- function(a) hist(c(1, 2, 2, 5), warn.unused = a, plot = FALSE); z(F())
+F <- function(a) hist(1:3, angle = a); z(F())
+r <- function(n, v) { cat(n, ""); v }
+z(suppressWarnings(hist(c(1, 2, 2, 5), foo = stop("foo"), xlim = r("xlim", 0:1), right = r("right", TRUE), fuzz = r("fuzz", 1e-7), nclass = r("nclass", NULL), include.lowest = r("lowest", TRUE), ylim = r("ylim", 0:1), plot = r("plot", TRUE), freq = r("freq", TRUE))))
+z(suppressWarnings(hist(c(1, 2, 2, 5), breaks = 0:6, include.lowest = r("lowest", TRUE), right = r("right", TRUE), fuzz = r("fuzz", 1e-7), nclass = r("nclass", NULL), labels = stop("labels"))))
+#-- text-stops-first
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "\n") }
+r <- function(n, v) { cat(n, ""); v }
+z(text(1:3, col = stop("m"))); plot(1:3)
+F <- function(a) text(1:3, col = a); z(F()); F <- function(a) text(1:3, pos = a); z(F()); z(text(1:3, srt = stop("m")))
+z(text(col = r("col", 1), cex = r("cex", 1), adj = r("adj", 0), labels = r("labels", 1:3), y = r("y", 1:3), x = r("x", 1:3)))
+#-- barplot-space-names
+m <- matrix(1:6, 3); s <- c(a = 0.1, b = 0.4); w <- c(p = 1, q = 2); x <- table(g = c("p", "q", "q"))
+for (b in list(barplot(m, space = s), barplot(m, space = x), barplot(m, space = s, width = w), barplot(m, width = w), barplot(m, space = x, plot = FALSE), barplot(m, space = s, horiz = TRUE), barplot(m, space = c(a = 0.1)), barplot(m[, 1, drop = FALSE], space = c(a = 0.1)), barplot(m, space = array(c(0.1, 0.4))), barplot(m, space = matrix(c(0.1, 0.4), 1, dimnames = list("r", c("u", "v")))), barplot(m, space = structure(c(0.1, 0.4), names = c("a", NA))), barplot(m, space = s, beside = TRUE), barplot(1:2, space = s), barplot(cbind(m, m), space = s))) print(b)
+#-- sapply-other-form
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "\n") }
+for (r in list(sapply(FUN = barplot, X = list(1:3, 1:2)), sapply(list(1:3), "barplot"), sapply(FUN = barplot, plot = FALSE, X = list(1:3)))) print(r)
+h <- sapply(FUN = hist, plot = FALSE, simplify = FALSE, X = list(c(1, 2, 2, 5))); print(h[[1]]$counts); b <- sapply(FUN = "boxplot", plot = FALSE, simplify = FALSE, X = list(1:5)); print(b[[1]]$stats)
+z(sapply(FUN = plot, X = list(1:3))); z(sapply(X = list(1:3), FUN = barplot, col = stop("m"))); barplot.default <- function(...) cat("own\n"); z(sapply(FUN = barplot, X = list(1:3)))

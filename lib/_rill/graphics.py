@@ -2282,6 +2282,10 @@ def _only(args, allowed, fn):
 def text(sess, call, args):
     """text(x, y, labels): labels at the points."""
     _refuse_own(sess, "text", _arg(args, "x"), call)
+    from .plots import _force_each
+    # (in the order R 4.5.3 reads them, before it looks for a plot; those of ... last)
+    first = ("y", "labels", "vfont", "adj", "pos", "offset", "cex", "col", "font")
+    args = _force_each(sess, args, first + tuple(n for n, _ in args if n not in first))
     _only(args, ("x", "y", "labels", "adj", "col", "cex"), "text")
     # (R's error names text.default, the method the call reached, under text)
     from .values import Lang, sym
@@ -2300,9 +2304,20 @@ def text(sess, call, args):
     # (NULL with points to label: no text, though the colour is still looked at, R 4.5.3: test_16 text-null-labels)
     unlabelled = labels is NULL
     if not xs and (labels is NULL or isinstance(labels, RVector) and labels.data):
-        # (labels but no points: R 4.5.3, graphics/test_15 text-nothing)
-        raise _error("no coordinates were supplied", fmt.deparse(Lang(sym("text.default"), call.args)),
-                     ["text", "text.default"])
+        # (labels but no points: R 4.5.3, graphics/test_15 text-nothing; an invalid colour's error comes before, a factor
+        # is none here: test_16 text-nothing-colour)
+        where = fmt.deparse(Lang(sym("text.default"), call.args)), ["text", "text.default"]
+        for name in ("adj", "cex"):
+            v = _arg(args, name)
+            if v not in (MISSING, NULL):
+                if None in _numbers(v, "text(%s =)" % name) and name == "adj":
+                    raise NotSupported("text(adj =) with an NA")
+        col = _arg(args, "col")
+        if isinstance(col, RVector):
+            for e in col.data:
+                if e is not None:
+                    _colour(RVector(col.type, [e]), "text", *where)
+        raise _error("no coordinates were supplied", *where)
     if labels in (MISSING, NULL):
         labels = [str(i) for i in range(1, len(xs) + 1)]
     else:
@@ -2316,8 +2331,10 @@ def text(sess, call, args):
     pts = [p for p in pts if p[2] is not None and not unlabelled]
     cex = _number1(_arg(args, "cex"), "text(cex =)", 1.0)
     adj = _numbers(_arg(args, "adj"), "text(adj =)") if _arg(args, "adj") not in (MISSING, NULL) else []
+    if None in adj:
+        raise NotSupported("text(adj =) with an NA")  # (an error in R 4.5.3)
     # (an empty adj is the default, centred, as R's)
-    adj = [a for a in adj if a is not None] or [0.5]
+    adj = adj or [0.5]
     # (adj's second value places the text's box vertically: 0 its bottom at y, 1 its top, 0.5 centred, the default;
     # other fractions aren't drawn yet, so refused rather than drawn at the nearest)
     vadj = adj[1] if len(adj) > 1 else 0.5
@@ -2330,7 +2347,11 @@ def mtext(sess, call, args):
     """mtext(text, side, line, adj): text in a margin of the current plot."""
     _only(args, ("text", "side", "line", "adj", "col", "at"), "mtext")
     page = _current(sess, call)
-    words = _strings(_arg(args, "text"), "mtext(text =)", na=None) if _arg(args, "text") is not MISSING else []
+    given = _arg(args, "text")
+    if isinstance(given, (RVector, RList)) and not given.data:
+        # (before the other arguments are looked at; NULL draws nothing: graphics/test_16 mtext-nothing)
+        raise _error("zero-length 'text' specified", fmt.deparse(call), ["mtext"])
+    words = _strings(given, "mtext(text =)", na=None) if given not in (MISSING, NULL) else []
     side = _side(sess, call, _one(_arg(args, "side"), "mtext(side =)", 3.0))
     line = _number1(_arg(args, "line"), "mtext(line =)", 0.0)
     adj = _number1(_arg(args, "adj"), "mtext(adj =)", 0.5)
@@ -3128,9 +3149,22 @@ def _hist_equidist(widths):
     return None if spread != spread else spread < 1e-7 * sum(w / len(widths) for w in widths)
 
 
-def _hist_checks(args):
+def _hist_checks(sess, args):
     """Refuse the arguments and values of ?hist that aren't implemented."""
     _refuse(args, "hist", ("breaks", "xlim", "probability", "plot"))
+    if any(n not in _HIST_ARGS for n, _ in args):
+        # (an argument that stops, or that the caller's own call left out, is R's error before the refusal; in the order
+        # R 4.5.3 reads them: graphics/test_16 hist-stops-first)
+        from .base import FORMALS
+        from .plots import _force_each
+        args = _force_each(sess, args, ("plot",))
+        plot = _arg(args, "plot")
+        if plot is MISSING or _flag(plot, call_text="hist(plot =)"):
+            dots = [n for n, _ in args if n not in FORMALS["hist"].formals]
+            _force_each(sess, args, ("ylim", "xlim", *dots, "main", "xlab", "ylab", "axes", "density", "col", "border",
+                                     "labels"))
+        else:
+            _force_each(sess, args, ("warn.unused",))
     _only(args, _HIST_ARGS, "hist")
     for name in ("include.lowest", "right"):
         if not _yes(args, name, "hist", True):
@@ -3157,8 +3191,12 @@ def _hist_conflict(args, call):
     from .factors import is_factor
     freq, prob = (_arg(args, k) for k in ("freq", "probability"))
     if not all(isinstance(v, RVector) and v.type in ("logical", "integer", "double", "complex", "character")
-               and not (is_factor(v) or has_class(v, "Date") or has_class(v, "difftime")) for v in (freq, prob)):
+               and not (has_class(v, "Date") or has_class(v, "difftime")) for v in (freq, prob)) \
+            or is_factor(freq) and is_factor(prob):
         raise NotSupported("hist() with freq = and probability = of these kinds")
+    # (a factor is compared by its levels' text: graphics/test_16 hist-freq-factor)
+    freq, prob = (RVector("character", [None if k is None else v.attrs["levels"].data[k - 1] for k in v.data])
+                  if is_factor(v) else v for v in (freq, prob))
     # (the values themselves are compared, the shorter one recycled, as freq == probability has them: 2 differs from TRUE, "T"
     # from TRUE. One equal pair is the conflict, else an NA is the other error. R 4.5.3 for 25 x 25 pairs of values, also
     # with plot = FALSE: graphics/test_15 hist-both-na, test_16 hist-freq-and-probability)
@@ -3324,17 +3362,19 @@ def hist(sess, call, args):
     _refuse_own(sess, "hist", _arg(args, "x"), call)
     from .plots import _force_each, _without_unpassed
     _hist_numeric(_arg(args, "x"), call)
-    # (these two of the caller's own arguments may be passed on without having been given: test_16 not-given-passed-on)
-    args = _without_unpassed(sess, args, "probability", "ylab")
+    # (these of the caller's own arguments may be passed on without having been given: test_16 not-given-passed-on)
+    args = _without_unpassed(sess, args, "probability", "ylab", "angle")
     # (in the order R 4.5.3 reads them, include.lowest last when the breaks are given as a vector: test_16
     # hist-reading-order. plot comes after the counting, those of the drawing only when it draws: test_15 unused-hist)
     args = _force_each(sess, args, ("breaks",))
     breaks = _arg(args, "breaks")
     if isinstance(breaks, RVector) and len(breaks.data) > 1:
-        args = _force_each(sess, args, ("freq", "probability", "right", "include.lowest"))
+        args = _force_each(sess, args, ("freq", "probability", "fuzz", "right", "include.lowest"))
     else:
-        args = _force_each(sess, args, ("include.lowest", "freq", "probability", "right"))
-    _hist_checks(args)
+        if breaks is MISSING:
+            args = _force_each(sess, args, ("nclass",))
+        args = _force_each(sess, args, ("include.lowest", "freq", "probability", "fuzz", "right"))
+    _hist_checks(sess, args)
     x = _arg(args, "x")
     xname = _hist_xname(call)
     with mem.reserve(len(x.data), "double"):
