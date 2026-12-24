@@ -35,6 +35,8 @@ const SHOWN = 200, RECENT = 7 * 86_400_000;
  *  written only the marks of a heading, an item, bold and code may be missing there, each where it's drawn so; anything
  *  else (a link's address, a comment, a formula, another number before an item) is a difference. */
 function saysMore(text: string, e: HTMLElement): boolean {
+  // (a formula: typeset a moment later, when its source is gone from the drawing)
+  if (e.querySelector(".math[data-tex]")) return true;
   const seen = e.cloneNode(true) as HTMLElement, bare = (s: string) => s.replace(/\s+/g, "");
   for (const l of seen.querySelectorAll("ol, ul")) [...l.children].forEach((x, i) => x.prepend(l.tagName === "OL" ? `${((l as HTMLOListElement).start ?? 1) + i}.` : "\u2022"));
   for (const x of seen.querySelectorAll("strong")) { x.prepend("\ue000"); x.append("\ue000"); }
@@ -294,7 +296,8 @@ export function mountMemory(o: ViewOptions): View {
   /** The notes as a file of the person's own: a backup, or to take to another site. Everything of them, the replaced and
    *  hidden too, each with its host; `recent`: what was made or changed in the last week. */
   async function download(recent: boolean) {
-    const which = () => memory.all().filter((h) => !only || h.id === only), what = recent ? "download recent" : "download all";
+    // (the hosts shown as it's pressed, whichever are by the time their notes are read)
+    const on = only, which = () => memory.all().filter((h) => !on || h.id === on), what = recent ? "download recent" : "download all";
     // (one whose notes are being read, as just after it was away: with those)
     if (busy.has(what)) return;
     const reading = which().filter((h) => h.reading);
