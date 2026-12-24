@@ -516,7 +516,7 @@ def _refresh(state):
         raise NotSupported("reading on in a file that was changed and then removed")
     lines, pos = state.lines, state.pos
     if state.at:
-        with mem.reserve(0, "character", extra_bytes=4 * len(lines[pos])):
+        with mem.reserve(0, "character", extra_bytes=_size(lines[pos], state.at, len(lines[pos]))):
             lines[pos], state.at = lines[pos][state.at:], 0
     if state.returns and state.begun and (pos < len(lines) or state.returns == 2 and state.begun == 1):
         # gate: a file with a carriage return changed while it is partly read refused
@@ -623,19 +623,25 @@ def readLines(sess, call, args):
         state = _input(sess, con, call)
     end = len(state.lines) if count < 0 else min(len(state.lines), state.pos + count)
     # (the lines are reserved before any is taken, and consumed only once that is admitted: a refusal leaves them
-    # to be read again)
-    with mem.reserve(end - state.pos, "character", extra_bytes=sum(len(state.lines[i]) for i in range(state.pos, end))
-                     + (4 * len(state.lines[state.pos]) if state.pos < end else 0)):
+    # to be read again; of the first only what is left is new text: each read drops a byte-order mark it starts with,
+    # R 4.5.3)
+    text = sum(len(state.lines[i]) for i in range(state.pos + 1, end))
+    if state.pos < end:
+        first = state.lines[state.pos]
+        start = state.at + first.startswith(_BOM, state.at)
+        text += _size(first, start, len(first))
+    with mem.reserve(end - state.pos, "character", extra_bytes=text):
         rest = state.lines[state.pos:end]
         if rest:
-            # (each read drops a byte-order mark it starts with, R 4.5.3)
-            rest[0] = rest[0][state.at + rest[0].startswith(_BOM, state.at):]
+            rest[0] = first[start:]
             state.at = 0
-        if isinstance(state, _FileIn) and state.incomplete and state.pos < end == len(state.lines) and flags["warn"]:
-            sess.warn("incomplete final line found on '%s'" % state.path, call)
+        unfinished = isinstance(state, _FileIn) and state.incomplete and state.pos < end == len(state.lines)
         if isinstance(state, _FileIn) and (rest or count):
             state.begun, state.peeked = 2 if len(rest) != count else 1, False
         state.pos = end
+        # (the lines are read by then, also where a handler takes the warning, R 4.5.3)
+        if unfinished and flags["warn"]:
+            sess.warn("incomplete final line found on '%s'" % state.path, call)
         if not flags["ok"] and (count < 0 or len(rest) < count):
             raise RError("too few lines read in readLines", call)
         return RVector("character", rest)
@@ -921,12 +927,16 @@ _LOGICAL = {"T": True, "TRUE": True, "true": True, "True": True, "F": False, "FA
 _BLANKS = re.compile(r"[ \t]*")
 _WORD = re.compile(r"[^ \t]*")
 _WIDE = re.compile(r"[^\x00-\x7f]")
-_INTEGER = re.compile(r"[\f\v]*([+-]?)0*([0-9]*)\Z")
+_INTEGER = re.compile(r"[\f\v]*([+-]?)([0-9]+)\Z")
+# (the longest start of a field that is a decimal number)
+_DECIMAL = re.compile(r"[ \t\n\v\f\r]*[+-]?(?!0[xX])(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 _EXPECTED = {"double": "a real", "integer": "an integer", "logical": "a logical"}
 # (a string object and its slot in a list, without the characters)
 _PIECE_BYTES = 88
 # (an element's slots in the result's list, the old and the new one while it grows)
 _SLOT_BYTES = 16
+# (a component of what: its type's slot, its column's list, the result's vector and their slots)
+_COLUMN_BYTES = 400
 # (an element of na.strings in a set, at most, while the set grows)
 _SET_BYTES = 160
 
@@ -1050,7 +1060,7 @@ class _Fields:
             stop = m.start() if m else len(line)
             start, end = self.at, stop
             if kind == "NULL":
-                start = _BLANKS.match(line, start).end()
+                start = _BLANKS.match(line, start, stop).end()
                 while end > start and line[end - 1] in " \t":
                     end -= 1
             self._piece(parts, start, end)
@@ -1129,8 +1139,11 @@ def _convert(kind, field, na, call):
     if kind == "character":
         return field
     if kind == "double":
-        from .access import _parse_number
-        x = _parse_number(field)
+        from .access import _TRAIL_SPACE, _parse_number
+        # (a long field with something behind its number is told here, in one pass: _parse_number tries every split of
+        # the digits then)
+        m = _DECIMAL.match(field) if len(field) > 100 else None
+        x = False if m and field[m.end():].strip(_TRAIL_SPACE) else _parse_number(field)
         if x is not False:
             return x
     elif kind == "logical":
@@ -1139,8 +1152,9 @@ def _convert(kind, field, na, call):
     else:
         # (out of range is an error too, R 4.5.3)
         m = _INTEGER.match(field)
-        if m and len(m.group(2)) <= 10 and (m.group(2) or field[-1] == "0"):
-            x = int(m.group(1) + (m.group(2) or "0"))
+        digits = m.group(2).lstrip("0") if m else ""
+        if m and len(digits) <= 10:
+            x = int(m.group(1) + (digits or "0"))
             if abs(x) < 2 ** 31:
                 return x
     raise _unexpected(kind, field, call)
@@ -1203,10 +1217,12 @@ def _limit(sess, v, call):
 
 def _separator(v, call):
     """(sep, the quote characters): the default of quote depends on sep."""
-    if v is MISSING or v is NULL or isinstance(v, RVector) and not v.data:
+    if v is MISSING or v is NULL:
         return "", "\"'"
     if not isinstance(v, RVector) or v.type != "character":
         raise RError("invalid 'sep' argument", call)
+    if not v.data:
+        return "", "\"'"
     sep = v.data[0]
     if sep is None or len(sep) > 1 or not sep.isascii():
         raise RError("invalid 'sep' value: must be one byte", call)
@@ -1282,14 +1298,13 @@ def scan(sess, call, args):
     sep, quotes = _separator(values.get("sep", MISSING), call)
     if state is None:
         state = _input(sess, con, call)
-    kinds = _kinds(what, call)
     records = isinstance(what, RList)
-    if "character" not in kinds and "NULL" not in kinds:
-        quotes = ""
     with _Charge() as charge:
+        charge.add((len(what.data) if records else 1) * _COLUMN_BYTES)
+        kinds = _kinds(what, call)
+        if "character" not in kinds and "NULL" not in kinds:
+            quotes = ""
         na = _na_set(values.get("na.strings", MISSING), charge)
-        # (a list for each column)
-        charge.add(len(kinds) * 128)
         fields = _Fields(state, skip, sep, quotes, charge)
         whole = True
         try:

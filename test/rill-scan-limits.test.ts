@@ -83,3 +83,48 @@ for make, call in calls:
 `;
   assert.deepEqual(run(src), ["40000 1 0 0 0", "40000 1 0 0 0", "100000 1 0 0 0", "2 1 0 0 0"]);
 });
+
+// (a skipped field of blanks once ran on over all the blanks behind it, and a number with a wrong end was tried at every
+// split of its digits: both took time by the square of the length)
+test("scan() passes over blank columns and long wrong numbers in one go", { timeout: 300000 }, () => {
+  const src = `
+import time, _rill
+def seconds(make, code):
+    _rill.reset()
+    assert _rill.run_cell(make) == 0
+    best = 1e9
+    for _ in range(3):
+        t = time.perf_counter()
+        assert _rill.run_cell(code) == 0
+        best = min(best, time.perf_counter() - t)
+    return best
+code = 'r <- scan(text = x, sep = " ", what = list(NULL, ""), quiet = TRUE)'
+short, long = seconds('x <- strrep("  \\\\n", 64000)', code), seconds('x <- strrep("  ", 64000)', code)
+print("ok" if long < 4 * short + 0.05 else "skipped columns: long line %.3f s, short lines %.3f s" % (long, short))
+for what in ("0L", "0"):
+    code = 'r <- tryCatch(scan(text = x, what = %s, quiet = TRUE), error = function(e, ...) nchar(conditionMessage(e))); stopifnot(r == 999)' % what
+    short, long = [seconds('x <- paste0(strrep("0", %d), "x")' % n, code) for n in (32000, 256000)]
+    print("ok" if long < 16 * short + 0.05 else "%s: 256000 zeros %.3f s, 32000 zeros %.3f s" % (what, long, short))
+`;
+  assert.deepEqual(run(src), ["ok", "ok", "ok"]);
+});
+
+test("readLines() reserves what is left of a line, scan() its columns", { timeout: 300000 }, () => {
+  const src = `
+import _rill
+from _rill import mem
+def ran(make, call, room):
+    _rill.reset()
+    mem._allowance = lambda: ((1 << 30) - mem.open_bytes(), None)
+    assert _rill.run_cell(make) == 0
+    mem._allowance = lambda: (max(0, room - mem.open_bytes()), None)
+    return _rill.run_cell(call), mem.open_bytes()
+rest = 'f <- textConnection(paste0(strrep("a", 600000), " b")); invisible(scan(f, "", n = 1, quiet = TRUE))'
+print(*ran(rest, 'stopifnot(readLines(f) == "b")', 2200000))
+line = 'f <- textConnection(paste0("b ", strrep("a", 600000))); invisible(scan(f, "", n = 1, quiet = TRUE))'
+print(*ran(line, 'x <- readLines(f)', 500000))
+for room in (5000000, 1 << 30):
+    print(*ran('w <- rep(list(0), 20000)', 'r <- scan(text = "", what = w, quiet = TRUE)', room))
+`;
+  assert.deepEqual(run(src), ["0 0", "1 0", "1 0", "0 0"]);
+});
