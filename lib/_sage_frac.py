@@ -349,8 +349,8 @@ def _wider_coefficients(R, b):
     if not (B is ZZ or B is QQ or _algebraic_rank(B)) or isinstance(b, (int, _F, QuotientElement)):
         return None
     poly = type(b).__name__.startswith("Polynomial")
-    if not _is_inexact(b) and not (poly and b.parent().base_ring() not in (ZZ, QQ) and b.parent().base_ring().characteristic() == 0):
-        return None  # (a polynomial over a p-adic field too)
+    if not _is_inexact(b) and not (poly and "-adic Field" in repr(b.parent().base_ring())):
+        return None
     if poly:
         if b.parent().variable_name() != R.variable_name():
             return None
