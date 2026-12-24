@@ -13,6 +13,7 @@ import { type Def, type Binding, lower } from "./python";
 import { bail, typeOf, unboxValue } from "./rt";
 import { always, known, dispatchers, withDefaults, type Dispatcher, type Guard, type Spec } from "./state";
 import { gain, LONG_ROW } from "./arrays";
+import { settle } from "./wide";
 
 const parsed = new WeakMap<object, { mod: Module; scope: Scope }>();
 function definition(f: any) {
@@ -208,7 +209,8 @@ export function tryCall(d: Dispatcher, args: any[]) {
   if (s.rest) { s.rest--; return; }
   const r = invoke(s.code, args, d, s);
   if (r.ok) { d.jit++; s.undone = 0; return r; }
-  if (r.repeat !== undefined) { d.repeat = { s, ms: r.repeat }; return; }
+  const { repeat } = r;
+  if (repeat !== undefined) { d.repeat = ms => settle(s, repeat, ms); return; }
   s.undone = (s.undone ?? 0) + 1;
   if (s.undone >= PATIENCE) s.rest = 2 ** Math.min(10, s.undone - PATIENCE + 1) - 1;
   d.deopts++;
