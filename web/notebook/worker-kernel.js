@@ -16,6 +16,18 @@ const INTR_FLUSH = 16, FLUSH_MS = 200;
 // keep a run's done, and every message after it, from arriving: a cell that never finished, #4894)
 const HOLD_MS = 10000;
 
+// Reading ahead (readAhead): how long nothing must have been asked before the first step after a run, and before each
+// later one (a test may set less: globalThis.__sbAheadMs)
+const AHEAD_MS = 2000, AHEAD_STEP_MS = 250;
+/** Whether this device and page may read ahead: 4 GB of memory or more, where the browser says how much there is;
+ * elsewhere (Safari, Firefox) not on a phone or tablet. Not in a hidden tab, offline, on a slow connection or with
+ * Save-Data on. */
+function aheadFits() {
+  const nav = globalThis.navigator, c = nav?.connection;
+  if (!nav || globalThis.document?.visibilityState === "hidden" || nav.onLine === false || c?.saveData || /^(slow-2g|2g|3g)$/.test(c?.effectiveType ?? "")) return false;
+  return typeof nav.deviceMemory === "number" ? nav.deviceMemory >= 4 : !(nav.maxTouchPoints > 0);
+}
+
 // A fast 53-bit hash of a run's output messages (cyrb53, fed incrementally),
 // for TimeTravel replay to check that a replayed run printed the same.
 function hashInit() { return [0xdeadbeef, 0x41c6ce57]; }
@@ -239,6 +251,10 @@ export class WorkerKernel {
     this.modeState = new Map();
     this.modeClaims = new Map();
     this.modeToken = 0;
+    this.aheadTimer = null;
+    this.aheadOn = false; // reading ahead goes on: whatever ends starts its wait again
+    this.aheadGot = false; // the page has the files the next step needs (the runner's: need, got, web/worker.ts)
+    this.aheadOver = null; // the last interpreter that has nothing left to read ahead (its generation)
     this.readyInfo = null; // the worker's ready message (seeded, startup clock)
     // input() questions shown and not yet answered: reply -> its run's id
     this.inputs = new Map();
@@ -283,6 +299,7 @@ export class WorkerKernel {
     this.libShown = false;
     this.emit("status", "loading…");
     this.generation++;
+    this.aheadOn = this.aheadGot = false;
     this.modeState.clear();
     this.modeClaims.clear();
     const t0 = performance.now();
@@ -401,8 +418,8 @@ export class WorkerKernel {
       }
       // (a request's one terminal message settles the language entry it was sent with)
       if (p.reply || m.skipped || m.done) this.settleMode(m.id, m.modeReady === true);
-      if (p.reply) { this.pending.delete(m.id); return p.reply(m); }
-      if (m.skipped) { this.pending.delete(m.id); this.runs.delete(m.id); return p.skipped ? p.skipped() : p.stopped(""); }
+      if (p.reply) { this.pending.delete(m.id); if (this.aheadOn && !p.ahead) this.readAhead(); return p.reply(m); }
+      if (m.skipped) { this.pending.delete(m.id); this.runs.delete(m.id); if (this.aheadOn) this.readAhead(); return p.skipped ? p.skipped() : p.stopped(""); }
       const r = this.runs.get(m.id);
       if (r) {
         if (m.start) r.t = Date.now(), r.t0 = performance.now();
@@ -445,6 +462,8 @@ export class WorkerKernel {
         const interrupted = this.interrupted.has(m.id) && !!m.error;
         if (r) this.finishRun(m, r);
         else this.interrupted.delete(m.id);
+        // (a run that a Stop reached doesn't begin it again)
+        if (this.aheadOn || (r?.mode === "magma" && m.modeReady === true && m.id > this.stoppedThrough)) this.readAhead();
         p.done(m.ms, { error: !!m.error, ...(interrupted ? { interrupted: true } : {}), ...(m.exited === true ? { exited: true } : {}), ...(m.files ? { files: m.files } : {}), ...(m.names ? { names: m.names } : {}), ...(typeof m.evaluated === "string" ? { evaluated: m.evaluated } : {}), ...(typeof m.shown === "boolean" ? { shown: m.shown } : {}) });
       }
     };
@@ -582,6 +601,35 @@ export class WorkerKernel {
     return this.ask({ warm: true }, mode, { warmed: null, restarted: true }, r.e);
   }
 
+  /** After a Magma run: import what its first elliptic curve or number field would wait for (src/notebook-session.ts
+   * READ_AHEAD), a step a request, each only when nothing is in flight and nothing has ended for `ms`. Never before the
+   * first run, whose wait it would add to; a Stop ends it until the next Magma run. */
+  readAhead(ms = Number(globalThis.__sbAheadMs) || AHEAD_MS) {
+    this.stopAhead();
+    const gen = this.generation;
+    if (this.aheadOver === gen) return;
+    this.aheadOn = true;
+    const timer = this.aheadTimer = setTimeout(async () => {
+      if (gen !== this.generation) return;
+      if (!this.worker || !aheadFits()) return this.stopAhead();
+      if (this.pending.size) return this.readAhead();
+      const got = this.aheadGot;
+      this.aheadGot = false;
+      const r = await this.ask({ warm: true, ahead: true, ...(got ? { got } : {}) }, "magma", {});
+      if (gen !== this.generation || r.interrupted || !this.aheadOn) return;
+      this.aheadGot = !!r.need;
+      if (!(r.ahead > 0)) {
+        this.stopAhead();
+        this.aheadOver = gen;
+      } else if (timer === this.aheadTimer) this.readAhead(this.pending.size ? undefined : Math.min(ms, AHEAD_STEP_MS));
+      // (else something ended meanwhile, and its wait holds)
+    }, ms);
+  }
+  stopAhead() {
+    clearTimeout(this.aheadTimer);
+    this.aheadOn = false;
+  }
+
   /** Ask the interpreter a question ({complete: text}, {check: source} or {warm: true}); resolves to its reply, or `fallback` if it restarts. */
   ask(msg, mode, fallback, entry0 = null) {
     return new Promise((resolve) => {
@@ -589,7 +637,7 @@ export class WorkerKernel {
       if (!this.worker || ((msg.complete !== undefined || msg.check !== undefined) && WorkerKernel.cantRun(mode))) return resolve(fallback);
       this.retryStart();
       const id = this.nextId++;
-      const entry = { reply: resolve, stopped: () => resolve(fallback) };
+      const entry = { reply: resolve, stopped: () => resolve(fallback), ahead: !!msg.ahead };
       this.pending.set(id, entry);
       if (entry0) this.modeClaims.set(id, { mode, e: entry0 });
       else if (msg.complete !== undefined || msg.check !== undefined) this.claim(id, mode);
@@ -733,6 +781,9 @@ export class WorkerKernel {
     this.stoppedThrough = Math.max(this.stoppedThrough, this.nextId - 1);
     this.retireAsks();
     if ((!this.interruptFlag && !this.worker.interrupt) || this.pending.size === 0) return this.restart(message);
+    // (a step read ahead is over for the page now: its download may outlast the 2 s below, and nobody waits for it)
+    this.stopAhead();
+    for (const [id, p] of this.pending) if (p.ahead) { this.pending.delete(id); p.reply({ interrupted: true }); }
     const waiting = [...this.pending.keys()];
     for (const id of waiting) if (this.runs.has(id)) this.interrupted.add(id); // (the journal: not exactly replayable)
     if (this.interruptFlag) {
