@@ -47,6 +47,21 @@ def _join(R, *others):
     return z.parent()
 
 
+def _rings(v):
+    """The rings in which v is met: its base ring, or its entries' own for a vector or matrix of polynomials that
+    records none (it says SR)."""
+    sa = _sa()
+    entries = [x for row in v.rows() for x in row] if isinstance(v, Matrix) else list(list.__iter__(v))
+    if v.base_ring() is not sa.SR or _sr_operand(v) or not entries:
+        return [v.base_ring()]
+    out = []
+    for x in entries:
+        P = sa.parent(x)
+        if not any(P is Q for Q in out):
+            out.append(P)
+    return out
+
+
 def _base_zero(R):
     """The zero of the coefficients of R, a series ring, a polynomial ring or its fractions."""
     if hasattr(R, "ring"):
@@ -130,9 +145,10 @@ def vector_op(u, v, op):
             return (u + v if op == "+" else u - v if op == "-" else u.cross_product(v) if op == "cross" else
                     _symbolic_over(Vector(x * y for x, y in zip(u, v))) if op == "each" else u * v)
     try:
-        P = _join(a._ring, b.base_ring())
+        P = _join(a._ring, *_rings(b))
         if type(P).__name__ == "_FractionField":
-            _keep_digits(P, b.base_ring()(0))
+            for S in _rings(b):
+                _keep_digits(P, S(0))
         z = P(0)
         # (each entry in P: 0 + x is the coercion, where P's conversion reads a list as coefficients)
         x, y = ([z + e for e in w] for w in (u, v))
@@ -228,8 +244,11 @@ class _RingVector(Vector):
             return False if isinstance(o, (list, tuple)) else NotImplemented
         if len(o) != len(self):
             return False
+        if isinstance(self, FractionVector) and _sr_operand(o):
+            v = self._over_sr()
+            return False if v is None else v == o
         try:
-            z = _join(self._ring, o.base_ring())(0)
+            z = _join(self._ring, *_rings(o))(0)
             return all(bool(z + a == z + b) for a, b in zip(self, o))
         except (TypeError, AttributeError):
             return False
@@ -261,9 +280,10 @@ class _RingVector(Vector):
         if length != len(self):
             _refuse(*((M, self) if left else (self, M)), "*")
         try:
-            P = _join(self._ring, M.base_ring())
+            P = _join(self._ring, *_rings(M))
             if type(P).__name__ == "_FractionField":
-                _keep_digits(P, M.base_ring()(0))
+                for S in _rings(M):
+                    _keep_digits(P, S(0))
             z = P(0)
             v = [z + a for a in self]
             return ring_vector([sum(((z + b) * a if left else a * (z + b) for a, b in zip(v, r)), z) for r in lines()], P)
