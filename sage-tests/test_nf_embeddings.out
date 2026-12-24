@@ -17,8 +17,8 @@
 5 QQbar(I) Number Field in a with defining polynomial x^2 - 5 with a = -2.236067977499790?
 5 RealField(100)(-2) Number Field in a with defining polynomial x^2 - 5 with a = -2.236067977499790?
 5 CDF(3,-1) Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
-5 I -2.23606797749979
-5 -I -2.23606797749979
+5 I ValueError
+5 -I ValueError
 5 symbolic sqrt 2.23606797749979
 5 minus it -2.23606797749979
 5 sqrt(7) ValueError
@@ -48,8 +48,8 @@
 12 QQbar(I) Number Field in a with defining polynomial x^2 - 12 with a = -3.464101615137755?
 12 RealField(100)(-2) Number Field in a with defining polynomial x^2 - 12 with a = -3.464101615137755?
 12 CDF(3,-1) Number Field in a with defining polynomial x^2 - 12 with a = 3.464101615137755?
-12 I -3.46410161513775
-12 -I -3.46410161513775
+12 I ValueError
+12 -I ValueError
 12 symbolic sqrt 3.46410161513775
 12 minus it -3.46410161513775
 12 sqrt(7) ValueError
@@ -110,8 +110,8 @@
 -3 QQbar(I) Number Field in a with defining polynomial x^2 + 3 with a = 1.732050807568878?*I
 -3 RealField(100)(-2) ValueError
 -3 CDF(3,-1) Number Field in a with defining polynomial x^2 + 3 with a = -1.732050807568878?*I
--3 I 1.73205080756888*I
--3 -I -1.73205080756888*I
+-3 I ValueError
+-3 -I ValueError
 -3 symbolic sqrt 1.73205080756888*I
 -3 minus it -1.73205080756888*I
 -3 sqrt(7) ValueError
@@ -141,8 +141,8 @@
 -4 QQbar(I) Number Field in a with defining polynomial x^2 + 4 with a = 2*I
 -4 RealField(100)(-2) ValueError
 -4 CDF(3,-1) Number Field in a with defining polynomial x^2 + 4 with a = -2*I
--4 I 2.00000000000000*I
--4 -I -2.00000000000000*I
+-4 I ValueError
+-4 -I ValueError
 -4 symbolic sqrt 2.00000000000000*I
 -4 minus it -2.00000000000000*I
 -4 sqrt(7) ValueError

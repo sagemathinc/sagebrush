@@ -1740,9 +1740,9 @@ def _more():
 
 
 _MORE = frozenset((
-    "_in_field", "_number", "_order", "_polynomial_op", "_sign", "abs", "ceil", "conjugate", "divides", "factor", "floor",
+    "_common", "_in_field", "_number", "_order", "_polynomial_op", "_sign", "abs", "ceil", "conjugate", "divides", "factor", "floor",
     "gcd", "is_integer", "is_one", "is_prime", "is_square", "is_unit", "lcm", "n", "numerical_approx", "round", "sign", "xgcd"))
-_MORE_ELEMENT = _MORE | {"_symbolic_", "denominator", "numerator", "sqrt"}  # (an absolute field's elements only)
+_MORE_ELEMENT = _MORE | {"_principal", "_symbolic_", "denominator", "numerator", "sqrt"}  # (an absolute field's elements only)
 _LATE = frozenset(("__float__", "__complex__", "__int__", "__round__", "__abs__", "__floordiv__", "__rfloordiv__", "__rpow__", "__lt__",
                    "__le__", "__gt__", "__ge__"))
 
@@ -1980,7 +1980,10 @@ class NumberFieldElement(_RationalValue):
     def _compare(self, other):
         if not isinstance(other, (int, NumberFieldElement, _sa().Rational)):
             raise TypeError("cannot order these elements")
-        other = self._coerce(other)
+        try:
+            other = self._coerce(other)
+        except TypeError:
+            return _more()._compare_numbers(self, other)
         if self._c[1:] == other._c[1:]:
             # (two elements whose difference is rational: by it, in every field; Sage answers False
             # to both N(1) < 5 and N(1) > 5 in N = NumberField(x^3 - 2))
@@ -2497,8 +2500,9 @@ def NumberField(polynomial, name=None, names=None, **kwds):
         sage: NumberField([x^2 - 2, x^2 - 3], 'a')
         Number Field in a0 with defining polynomial x^2 - 2 over its base field
 
-    With embedding=z the generator stands for the root nearest to the number z (among the real roots for a
-    real z), so its elements have numerical values, an order (of real numbers) and coerce into RR or CC::
+    With embedding=z the generator stands for the root nearest to the number z (among the real roots for a z
+    of a real field; an expression z must be a root), so its elements have numerical values, an order (of real
+    numbers) and coerce into RR or CC::
 
         sage: K.<c> = NumberField(x^3 - 2, embedding=1.2); K, RR(c), c^2 > 3/2
         (Number Field in c with defining polynomial x^3 - 2 with c = 1.259921049894873?, 1.25992104989487, True)
@@ -2508,7 +2512,12 @@ def NumberField(polynomial, name=None, names=None, **kwds):
         Traceback (most recent call last):
         ...
         ValueError: no real root for this embedding
+        sage: NumberField(x^2 - 2, 'c', embedding=SR(1))
+        Traceback (most recent call last):
+        ...
+        ValueError: 1 is not a root of x^2 - 2
     """
+    _check_keywords(kwds)
     if isinstance(polynomial, (list, tuple)):
         from _sage_nf_relative import _tower
         return _tower(polynomial, name if names is None else names, kwds.get("embedding"))
@@ -2517,6 +2526,13 @@ def NumberField(polynomial, name=None, names=None, **kwds):
         raise ValueError("var must be one of the generators of the parent polynomial ring")
     K = NumberField_absolute(polynomial, _generator_name(name, names))
     return _named_field(K, kwds.get("latex_name"), kwds.get("embedding"))
+
+
+def _check_keywords(kwds):
+    """A TypeError for a keyword that NumberField does not have (embeding=1 chose no root, without a word)."""
+    for k in kwds:
+        if k not in ("embedding", "latex_name", "latex_names", "check", "assume_disc_small", "maximize_at_primes", "structure", "implementation"):
+            raise TypeError("NumberField() got an unexpected keyword argument %r" % k)
 
 
 # one field per (defining polynomial, name, embedding), as in Sage: two calls
@@ -2562,6 +2578,7 @@ def QuadraticField(D, name="a", names=None, **kwds):
         sage: QuadraticField(5/2).gen()^2
         5/2
     """
+    _check_keywords(kwds)
     name = _generator_name(name, names)
     if isinstance(D, str):
         raise TypeError("expected a rational radicand")

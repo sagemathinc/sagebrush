@@ -121,6 +121,11 @@
   "owner": "number fields",
   "reason": "An uncertified lower bound does not determine the roots of unity."
  },
+ "lib/_sage_nf.py :: _check_keywords :: if k not in (\"embedding\", \"latex_name\", \"latex_names\", \"check\", \"assume_disc_small\", \"maximize_at_primes\", \"structure\", \"implementation\"): #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "The names of the keywords of NumberField, as Sage has them; nothing is refused by size."
+ },
  "lib/_sage_nf.py :: _real_to_q :: except (TypeError, ValueError, NotImplementedError): #0": {
   "class": "none",
   "owner": "number fields",

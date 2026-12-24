@@ -5670,6 +5670,11 @@ def continued_fraction(x, nterms=20):
             qs.pop()
         return _ContinuedFraction(qs)
     a = __import__("_sage_real")._embedded_value(x)
+    if a is None:
+        if type(x).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
+            a = x
+        elif type(x).__name__ == "NumberFieldElement" and x._is_rational():
+            x = _q(_Fraction(x._rational_()))
     if a is not None and not a._is_real():
         raise TypeError("the continued fraction of %r, which is not real" % (x,))
     if a is not None or isinstance(x, _Expr):
@@ -5962,12 +5967,14 @@ class _ContinuedFractionReal:
         return isinstance(other, _ContinuedFractionReal) and (other is self or bool(self._x == other._x))
 
     def __hash__(self):
-        return hash(self._x)
+        # (of the number, not of how it was given: continued_fraction(sqrt(2)) is equal to that of
+        # QuadraticField(2).gen(); a quotient that cannot be computed is a NotImplementedError)
+        return hash(tuple(int(self.quotient(k)) for k in range(8)))
 
     def __repr__(self):
         if self._periodic is None and not self._qs:
             self.quotient(0)
-        if self._periodic is not None and not hasattr(self._x, "_s"):
+        if self._periodic is not None and type(self._x).__name__ == "NumberFieldElement":
             # (an element of a quadratic field, as Sage: the period in parentheses)
             pre, per = ([str(a) for a in p] for p in self._periodic)
             if pre:

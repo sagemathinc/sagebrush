@@ -70,7 +70,10 @@ def _embedded_real(K):
     if n is not None:
         return n <= 2
     e = getattr(K, "_emb", None)
-    return None if not e else "I" not in str(e)
+    if not e:
+        return None
+    # (the text of the image can be another field's generator, named I or i)
+    return "I" not in str(e) if K._embedding_key is None else K._real_embedding()
 
 
 def _complexified(F):

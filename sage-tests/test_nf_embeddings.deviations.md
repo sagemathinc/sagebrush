@@ -4,7 +4,9 @@
 | --- | --- | --- |
 | `RR(a)`, `a.n()`, `float(a)`, `a + 1.5`, ... for `a` in `QuadraticField(2)`, `NumberField(x^3 - 2, 'b', embedding=1)`, ... | often the neighbor of the nearest number: `RR(a)` is 1.41421356237309, `(1/b).n()` for `b` near -3.146 loses four digits | the nearest number of the field (1.41421356237310). The test's last lines of part 3 prove it: $(v-h)^n < c < (v+h)^n$ for half an ulp $h$ |
 | `RR(g^10)`, `g` the root -0.618... of `x^2 - x - 1` | 0.00813061875577858 | 0.00813061875578335, the nearest: $g^{10} = 0.0081306187557833487...$ |
-| `embedding=I`, `-I`, `sqrt(5)`, `QQbar(I)`, an interval | printed as given: `a = I`, `a = sqrt(5)` | printed as the root's digits: `a = 1*I`, `a = 2.236067977499790?`; two fields with one polynomial, one name and one root are equal, however the root was given |
+| `embedding=I`, `-I` for a polynomial that does not have that root | the nearest root: `I` is there the generator of `QuadraticField(-1)`, and only `SR(I)` is a `ValueError` | `ValueError`: `I` is `SR(I)` here, and an expression must be a root (as `CC(0, 1)` or `QQbar(I)` it chooses the nearest) |
+| an interval | the text of the interval: `a = -2.3?` | the root's digits: `a = -2.236067977499790?` |
+| `NumberField(x^2 - 5, 'a', embedding=z)` for `z = 1`, `2.2` and `AA(5).sqrt()` | three unequal fields | one field: the root is the same |
 | `embedding=-sqrt(SR(-1))` | the generator's value is `+I` | `-I` |
 | `embedding=sqrt(SR(5))`, `RIF(-2.3, -2.2)`, and a value asked for | `RecursionError` | the root |
 | `embedding=RR('nan')` | the smallest root | `ValueError` |

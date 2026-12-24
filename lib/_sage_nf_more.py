@@ -435,6 +435,19 @@ def _cyclo_convert(x, K):
     return _cyclo_embed(d, c, K) if (n if n % 2 == 0 else 2 * n) % d == 0 else None
 
 
+def _compare_numbers(a, b):
+    """-1, 0 or 1 for elements of two fields with embeddings, b's not in a's: compared in b's field where a's is
+    in that, or in a common cyclotomic one, else as real numbers."""
+    c = _common_pair(a, b)
+    if c is not None:
+        return c[0]._compare(c[1])
+    if a == b:
+        return 0
+    if not (_nf_embedded(a._K) and _nf_embedded(b._K) and _nf_real(a._K) and _nf_real(b._K)):
+        raise TypeError("no coercion between different number fields")
+    return _algebraic(a)._cmp(_algebraic(b))
+
+
 def _cyclo_pushout(a, b):
     """a and b of cyclotomic fields where b's does not map into a's, both in b's field when a's maps into it
     (Python does not reflect an operation between two elements of one class), else in Q(zeta_lcm), as
@@ -618,6 +631,21 @@ class RationalValueMethods:
             return self.parent()(other)
         raise TypeError("cannot coerce %r into %r" % (other, self.parent()))
 
+    def _common(self, other):
+        """(self, other) in their common field."""
+        try:
+            return self, self._in_field(other)
+        except TypeError:
+            if not (isinstance(self, NumberFieldElement) and isinstance(other, NumberFieldElement)):
+                raise
+        try:
+            return self, self._coerce(other)
+        except TypeError:
+            c = _common_pair(self, other)
+            if c is None:
+                raise
+            return c
+
     def _polynomial_op(self, other, name):
         """The operation of self's polynomial and the polynomial other."""
         f = _common_pair(self, other) if isinstance(self, NumberFieldElement) else None
@@ -626,12 +654,17 @@ class RationalValueMethods:
 
     def __floordiv__(self, other):
         # (in a field the quotient itself, as Sage)
+        if _is_algebraic(other) and isinstance(self, NumberFieldElement) and _nf_embedded(self._K):
+            return self / other
         try:
-            return self / self._in_field(other)
+            a, b = self._common(other)
         except TypeError:
             return NotImplemented
+        return a / b
 
     def __rfloordiv__(self, other):
+        if _is_algebraic(other) and isinstance(self, NumberFieldElement) and _nf_embedded(self._K):
+            return other / self
         try:
             return self._in_field(other) / self
         except TypeError:
@@ -662,8 +695,8 @@ class RationalValueMethods:
         """
         if _is_a_polynomial(other):
             return self._polynomial_op(other, "gcd")
-        o = self._in_field(other)
-        return self.parent()(1 if self or o else 0)
+        a, b = self._common(other)
+        return a.parent()(1 if a or b else 0)
 
     def lcm(self, other):
         """0 for a zero element, the least common multiple of two integers, else 1.
@@ -675,10 +708,10 @@ class RationalValueMethods:
         """
         if _is_a_polynomial(other):
             return self._polynomial_op(other, "lcm")
-        o = self._in_field(other)
-        if self.is_integer() and o.is_integer():
-            return self.parent()(_sa().lcm(int(self), int(o)))
-        return self.parent()(1 if self and o else 0)
+        a, b = self._common(other)
+        if a.is_integer() and b.is_integer():
+            return a.parent()(_sa().lcm(int(a), int(b)))
+        return a.parent()(1 if a and b else 0)
 
     def xgcd(self, other):
         """(g, s, t) with g = s*self + t*other: that of two integers, else g is 1, or 0 for two zeros.
@@ -690,10 +723,11 @@ class RationalValueMethods:
         """
         if _is_a_polynomial(other):
             return self._polynomial_op(other, "xgcd")
-        K, o = self.parent(), self._in_field(other)
-        if self.is_integer() and o.is_integer():
-            return tuple(K(c) for c in _sa().xgcd(int(self), int(o)))
-        return (K(1), 1 / self, K(0)) if self else (K(1), K(0), 1 / o)
+        a, b = self._common(other)
+        K = a.parent()
+        if a.is_integer() and b.is_integer():
+            return tuple(K(c) for c in _sa().xgcd(int(a), int(b)))
+        return (K(1), 1 / a, K(0)) if a else (K(1), K(0), 1 / b)
 
     def is_square(self, root=False):
         """Whether the element is a square in the field; with root=True also a square root, or None.
@@ -814,10 +848,10 @@ class ElementMethods:
             r = _expr(abs(D)) ** _F(1, 2)
             return _expr(p) + _expr(q) * (r if D > 0 else _expr(I) * r)
         n = _cyclo_order(K)
-        if n is None and not any(K._f[1:-1]) and K._f[0] < 0 and _nf_real(K) and not K._emb.startswith("-"):
-            # (the model's root is a positive radical, 2^(1/3))
-            r = _expr(-int(K._f[0]))
-            return sum((_expr(c) * r ** _F(k, K._n) for k, c in enumerate(self._c) if c), _expr(0))
+        if n is None and not any(K._f[1:-1]) and K._chosen_root()._is_real():
+            # (the model's root is a positive radical, 2^(1/3), or the negative of one)
+            r, s = _expr(abs(int(K._f[0]))), 1 if _algebraic(K.gen())._cmp(0) > 0 else -1
+            return sum((_expr(c * s ** k) * r ** _F(k, K._n) for k, c in enumerate(self._c) if c), _expr(0))
         if n is None:
             raise NotImplementedError("%r of %r as a symbolic expression is not available in sagebrush yet" % (self, K))
         s = _expr(0)
@@ -889,6 +923,8 @@ class ElementMethods:
 
             sage: K.<a> = QuadraticField(2); sqrt(K(9/4)), sqrt(K(2)), sqrt(K(3)), sqrt(3 + 2*a)
             (3/2, a, sqrt(3), a + 1)
+            sage: x = polygen(QQ, 'x'); H.<h> = NumberField(x^4 - 10*x^2 + 1, embedding=3); H(2).sqrt() + h
+            1/2*h^3 - 7/2*h
         """
         K = self._K
         if self._is_rational():
@@ -902,16 +938,25 @@ class ElementMethods:
                 r = _rational_root(c / D)
                 if r is not None:
                     return (g - K(p)) * K(r / q)
+            r = self.is_square(root=True)[1] if K._n % 2 == 0 and K._n > 2 and _cyclo_order(K) is None else None
             if not _nf_embedded(K):
-                raise ValueError("%r not a square in %r" % (self, K))
-            return _sa().sqrt(_sa().QQ(c))
+                if r is None:
+                    raise ValueError("%r not a square in %r" % (self, K))
+                return r
+            if r is None:
+                return _sa().sqrt(_sa().QQ(c))
+            return self._principal(r)
         if (K._n == 2 or _cyclo_order(K) is None) and _nf_embedded(K):
             r = self.is_square(root=True)[1]
             if r is not None:
-                if _nf_real(K):
-                    return abs(r)
-                z = _algebraic(r)
-                re = z.real()
-                return -r if re < 0 or re == 0 and z.imag() < 0 else r
+                return self._principal(r)
         from _sage_expr import _expr
         return _expr(self).sqrt()
+
+    def _principal(self, r):
+        """r or -r, the one with a positive real part, or on the upper half of the imaginary axis."""
+        if _nf_real(self._K):
+            return abs(r)
+        z = _algebraic(r)
+        re = z.real()
+        return -r if re < 0 or re == 0 and z.imag() < 0 else r

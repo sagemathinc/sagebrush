@@ -85,77 +85,192 @@ def _interval_approx(z, prec):
 
 def _set_embedding(K, embedding):
     """Select a root of the given polynomial, before interning the field: the
-    one nearest to the number embedding, among the real roots for a real
-    number.  At equal distances the first one, the real roots before the
-    others, each by real part, then by imaginary part (as Sage)."""
+    one nearest to the number embedding (_nearest), among the real roots for
+    a number of a real field.  A number of SR must be a root."""
     import _sage_qqbar as q
     import _sage_real
-    from _sage_nf import NumberFieldElement, _nf_embedded, _sa
+    from _sage_nf import NumberFieldElement, _more, _nf_embedded, _repr_poly, _sa
     if isinstance(embedding, bool):
         raise AttributeError("expected an embedding into a field")
     roots = K._algebraic_roots()
 
-    def chosen(kind, i, text=None):
-        K._embedding_key = (kind, i)
+    def chosen(real, i, text=None):
+        K._embedding_key = ("real" if real else "complex", i)
         K._emb = text or _image_text(roots[i])
 
     if isinstance(embedding, _sage_real.RealIntervalElement):
         inside = [i for i, z in enumerate(roots) if z._is_real() and _sa().AA(z) in embedding]
         if len(inside) != 1:
             raise ValueError("%d roots of the defining polynomial in the interval" % len(inside))
-        return chosen("real", inside[0])
+        return chosen(True, inside[0])
     z = embedding
+    symbolic = hasattr(z, "_s")
     if isinstance(z, NumberFieldElement):
         if not _nf_embedded(z._K):
             raise TypeError("the field of %r has no embedding" % (z,))
-        z = q._convert(z)
-    elif hasattr(z, "_s"):
+        real, z = _more()._nf_real(z._K), q._convert(z)
+    elif symbolic:
         try:
             z = q.QQbar(z)
         except (TypeError, ValueError, ArithmeticError):
-            raise ValueError("the image must be a root of the defining polynomial") from None
-    if isinstance(z, q.AlgebraicNumber):
-        for i, root in enumerate(roots):
-            if root == z:
-                return chosen(type(embedding).__name__, i, str(embedding))
-        if hasattr(embedding, "_s") and not (z.real()._is_rational() and z.imag()._is_rational()):
-            # (a number of QQ[I], as I itself, need only be near a root)
-            raise ValueError("the image must be a root of the defining polynomial")
-        complex_target = not (isinstance(z, q.AlgebraicReal) or z._is_real())
-        center = z._ball
+            z = None
     else:
-        def coordinate(x):
-            a = q._exact_of_inexact(x)
-            if a is False:
-                raise ValueError("nonfinite embedding")
-            return _F(x) if a is None else a._q()
-        if type(z).__name__.endswith("Infinity"):
+        real = isinstance(z, q.AlgebraicReal)
+    if symbolic or isinstance(z, q.AlgebraicNumber):
+        i = next((i for i, root in enumerate(roots) if z is not None and root == z), None)
+        if i is not None:
+            return chosen(z._is_real() if symbolic else real, i, str(embedding))
+        if symbolic:
+            raise ValueError("%s is not a root of %s" % (embedding, _repr_poly(K._uf, K._var)))
+        return chosen(real, _nearest(K, roots, z, real))
+
+    def coordinate(x):
+        a = q._exact_of_inexact(x)
+        if a is False:
             raise ValueError("nonfinite embedding")
-        complex_target = isinstance(z, complex) or type(z).__name__.startswith("Complex")
-        if complex_target:
-            re, im = z.real, z.imag
-            u, v = coordinate(re() if callable(re) else re), coordinate(im() if callable(im) else im)
-        elif isinstance(z, str) or not isinstance(z, (int, float, _F)) and q._exact_of_inexact(z) is None:
-            raise TypeError("the embedding must be a number, not %r" % (z,))
-        else:
-            u, v = coordinate(z), _F(0)
-        center = lambda digits: (u, v, _F(0))
-    near = sorted((i for i, r in enumerate(roots) if complex_target or r._is_real()), key=lambda i: (not roots[i]._is_real(), i))
+        return _F(x) if a is None else a._q()
+    if type(z).__name__.endswith("Infinity"):
+        raise ValueError("nonfinite embedding")
+    real = not (isinstance(z, complex) or type(z).__name__.startswith("Complex"))
+    if not real:
+        re, im = z.real, z.imag
+        t = coordinate(re() if callable(re) else re), coordinate(im() if callable(im) else im)
+    elif isinstance(z, str) or not isinstance(z, (int, float, _F)) and q._exact_of_inexact(z) is None:
+        raise TypeError("the embedding must be a number, not %r" % (z,))
+    else:
+        t = coordinate(z), _F(0)
+    chosen(real, _nearest(K, roots, t, real))
+
+
+def _nearest(K, roots, t, real):
+    """The index of the root nearest to t, an algebraic number or the pair of
+    its rational parts, among the real roots when real is true.  At equal
+    distances the first one, the real roots before the others, each by real
+    part, then by imaginary part.
+
+    Distances that enclosures do not separate are proved equal, by a symmetry
+    of the roots or by _tie_bits, or enclosed more narrowly.
+
+    EXAMPLES::
+
+        sage: QuadraticField(2, embedding=1/10^300).gen() > 0, QuadraticField(2, embedding=-1/10^300).gen() > 0
+        (True, False)
+        sage: x = polygen(QQ, 'x'); NumberField(x^4 - 2, 'a', embedding=CC(1, 1)).gen().n()
+        1.18920711500272
+    """
+    near = sorted((i for i, r in enumerate(roots) if not real or r._is_real()), key=lambda i: (not roots[i]._is_real(), i))
     if not near:
         raise ValueError("no real root for this embedding")
-    bits = sum(c.numerator.bit_length() + c.denominator.bit_length() for c in map(_F, K._uf))
-    for digits in (40, 200 + bits):
-        # (squared distances, enclosed; the same ones to that many digits are equal)
-        if len(near) > 1:
-            cx, cy, ce = center(digits)
-            bounds = []
-            for i in near:
-                x, y, e = roots[i]._ball(digits)
-                a, b, e = abs(x - cx), abs(y - cy), e + ce
-                bounds.append((max(0, a - e)**2 + max(0, b - e)**2, (a + e)**2 + (b + e)**2, i))
-            cutoff = min(t[1] for t in bounds)
-            near = [i for lo, hi, i in bounds if lo <= cutoff]
-    chosen("complex" if complex_target else "real", near[0])
+    if len(near) == 1:
+        return near[0]
+    if not isinstance(t, tuple):
+        # (a rational or Gaussian rational number by its two parts)
+        c = [t._q(), _F(0)] if t._gen is None else t._gaussian_coords()
+        t = t if c is None else tuple(c)
+    exact = isinstance(t, tuple)
+    needed, digits = None, 40
+    while True:
+        cx, cy, ce = (*t, _F(0)) if exact else t._ball(digits)
+        bounds = []
+        for i in near:
+            x, y, e = roots[i]._ball(digits)
+            a, b, e = abs(x - cx), abs(y - cy), e + ce
+            bounds.append((max(0, a - e)**2 + max(0, b - e)**2, (a + e)**2 + (b + e)**2, i))
+        cutoff = min(b[1] for b in bounds)
+        bounds = [b for b in bounds if b[0] <= cutoff]
+        near = [b[2] for b in bounds]
+        if len(near) == 1:
+            return near[0]
+        if needed is None:
+            if set(near) <= _symmetric(roots, K._uf, near[0], t, t[1] == 0 if exact else t._is_real()):
+                return near[0]
+            needed = _tie_bits(K, roots, t)
+        if all(hi - lo < _F(1, 2 ** (needed + 1)) for lo, hi, i in bounds):
+            return near[0]
+        digits *= 4
+
+
+def _symmetric(roots, f, i, t, real):
+    """Indices of roots at the same distance as roots[i] from t: its images under symmetries of the set of roots
+    that keep t.  These are the conjugation for a real t and, where the set goes to itself by the rotation of
+    2 pi/k about the rational point s (f(x + s) is a polynomial in x^k), the reflection in the line through s and
+    t if (t - s)^k is real, that is, the reflection maps z to s + w (z - s)' with w = (t - s)/(t - s)' a k-th root
+    of unity; all of them for t = s.  Roots of unity of order k count with s = 0."""
+    import math
+    from _sage_qqbar import _unity_disk
+    exact = isinstance(t, tuple)
+    f = [_F(c) for c in f]
+    n = len(f) - 1
+    phase = roots[0]._gen.phase if roots[0]._gen is not None else None
+    if phase is not None:
+        s, k = _F(0), phase.denominator
+    else:
+        s = -f[n - 1] / (n * f[n])
+        for j in range(n):
+            for k in range(n - 1, j - 1, -1):
+                f[k] += s * f[k + 1]
+        k = math.gcd(*[j for j in range(1, n + 1) if f[j]])
+    balls = [r._ball(40) for r in roots]
+    maps = [lambda x, y: (x, -y)] if real else []
+    if k > 1:
+        if t == (s, 0):
+            if phase is not None:
+                return set(range(n))
+            p, q, _ = _unity_disk(_F(1, k), 40)
+            maps.append(lambda x, y: (s + p * (x - s) - q * y, q * (x - s) + p * y))
+        else:
+            if exact:
+                a, b = t[0] - s, t[1]
+                u, v = _F(1), _F(0)
+                for _ in range(k):
+                    u, v = u * a - v * b, u * b + v * a
+                on_line = v == 0
+            else:
+                d = t - s
+                on_line = (d ** k)._is_real()
+                a, b, _ = d._ball(80)
+            if on_line:
+                m = a * a + b * b
+                p, q = (a * a - b * b) / m, 2 * a * b / m
+                maps.append(lambda x, y: (s + p * (x - s) + q * y, q * (x - s) - p * y))
+    orbit, new = {i}, [i]
+    while new:
+        x, y, e = balls[new.pop()]
+        for m in maps:
+            a, b = m(x, y)
+            r = 2 * e + (abs(x) + abs(y) + abs(s)) / _F(10) ** 30
+            # (the image is a root, or for roots of unity another one: the root whose disk it can only be in)
+            hits = [j for j, (p, q, c) in enumerate(balls) if (p - a)**2 + (q - b)**2 <= (r + c)**2]
+            if len(hits) == 1 and hits[0] not in orbit:
+                orbit.add(hits[0])
+                new.append(hits[0])
+    return orbit
+
+
+def _tie_bits(K, roots, t):
+    """b such that the squares of the distances of two roots from t are equal or differ by 2^-b at least.
+
+    With a the leading coefficient of f and c that of t's polynomial, a^2 c times the difference
+    r r' - s s' - t'(r - s) - t(r' - s') (' the conjugate) is an algebraic integer.  Its conjugates are at most
+    a^2 c (2 R^2 + 4 R T), R and T bounds for the conjugates of r and t, and their product is 1 at least."""
+    import math
+    from _sage_qqbar import _primitive
+    n = len(roots)
+    lead = _primitive(K._uf)[-1]
+    if isinstance(t, tuple):
+        c, e = math.lcm(t[0].denominator, t[1].denominator), 2 if t[1] else 1
+        T = abs(t[0]) + abs(t[1])
+    else:
+        g = _primitive(t.minpoly().list())
+        c, T = abs(g[-1]), 1 + max(_F(abs(b), abs(g[-1])) for b in g[:-1])
+        e = len(g) - 1
+        e = e if t._is_real() else e * (e - 1)
+    R = max(abs(x) + abs(y) + d for x, y, d in (r._ball(40) for r in roots))
+    degree = e
+    for k in range(4):
+        degree *= max(1, n - k)
+    size = lead ** 2 * c * (2 * R ** 2 + 4 * R * T + 2)
+    return degree * (size.numerator // size.denominator).bit_length()
 
 
 def _embeddings(self, K):

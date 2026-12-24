@@ -2195,6 +2195,8 @@ class Matrix:
         if getattr(other, "_is_ffmatrix", False) and self._base is _sa().SR:
             p = other._beside(self)
             return other if p is None else p
+        if (type(other) is float or type(other) is complex) and self._base is _sa().SR and _ffmat()._nf()._nf_view(self) is not self:
+            return other  # (over a number field: _scalar_lift)
         return _sa().SR(other) if (type(other) is float or type(other) is complex) and self._base is _sa().SR else other
 
     def __truediv__(self, other):
