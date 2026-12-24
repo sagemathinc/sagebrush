@@ -1,6 +1,6 @@
 // The Agents page (web/agents/page.ts): the artifact pane, its tabs and its hosts' lives.
 import type { Thread } from "../../workspace/agent-chat/events";
-import { artifactIcon, artifactLabel } from "../../workspace/agent-chat/view";
+import { artifactIcon, artifactIconName, artifactLabel } from "../../workspace/agent-chat/view";
 import type { NotebookHost, NotebookUi } from "../notebook-artifact";
 import { applyPaneClasses, relayout } from "../layout";
 import { entryUrl } from "../../workspace/entry-url";
@@ -18,6 +18,7 @@ import { current, save } from "./session";
 import { moveTab, pinOnUse, pinTab, type TabArt } from "./tabs";
 import { noteStale } from "./page-version";
 import { sidebarPressed } from "./sidebar";
+import { icon } from "../../workspace/icons";
 import { fullscreen, headKey, hosts, openArtifact, setArtifactsPending, setFullscreen, setHeadKey, setOpenArtifact, workspace } from "./state";
 
 // The pane: a head (tabs and buttons, redrawn when what it shows changes) and one host per artifact, kept while
@@ -325,8 +326,10 @@ export function artifactBrowser() {
   for (const x of t.artifacts.filter((a) => !(oldForm(a) && t.artifacts.some((b) => b.id === a.path)))) {
     const b = Object.assign(document.createElement("button"), { type: "button", className: "arts-item" + (x.id === openArtifact ? " on" : "") });
     b.dataset.art = x.id;
+    const ai = Object.assign(document.createElement("span"), { className: "ai" });
+    ai.append(icon(artifactIconName(x)));
     b.append(
-      Object.assign(document.createElement("span"), { className: "ai", textContent: artifactIcon(x) }),
+      ai,
       Object.assign(document.createElement("span"), { className: "t", textContent: x.title }),
       Object.assign(document.createElement("small"), { textContent: [artifactLabel(x).replace(/&[a-z]+;|&#\d+;/g, ""), closed.has(x.id) ? "closed" : x.id === openArtifact ? "shown" : ""].filter(Boolean).join(" · ") }),
     );
