@@ -10,8 +10,10 @@
 // folder, and what it runs on (an open model has only what the person switched on for it). A request states all of
 // them, and:
 //   - its facts are the host's own, worked out when it's asked; the agent's words (reason) stand apart from them;
-//   - approval names the sha256 of the facts the person saw. Approving works them out again: anything different (a tag,
-//     the model, a switch, a conversation gone, the handle taken) and the request is void, and the agent asks again;
+//   - approval names the sha256 of the facts the person saw. A tag is a fact; who else has it isn't: other agents get
+//     and lose tags as the person says, before a clone is made as after, and it can write to those who have it then.
+//     Approving works them out again: anything different (a tag, the model, a switch, a conversation gone, the handle
+//     taken) and the request is void, and the agent asks again;
 //   - the person can only narrow it: fewer tags, no summary, no sensors. What reaches beyond the agent that asked goes in
 //     only when the approval names it: a tag that agent hasn't, a summary of another agent's conversation;
 //   - it's decided once: "approving" is on disk before the clone is made, so neither a second approval nor a restart
@@ -26,7 +28,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:f
 import { join } from "node:path";
 import type { ChatAgent } from "../agents/programs.ts";
 import type { Chats } from "../chats/chats.ts";
-import { CHAT_ID_RE } from "../chats/log.ts";
+import { CHAT_ID_RE, type LogEvent } from "../chats/log.ts";
 import { WORK } from "../chats/questions.ts";
 import { quote } from "../checks/checks.ts";
 import { HANDLE_RE } from "../memory/store.ts";
@@ -86,6 +88,18 @@ const text = (x: unknown) => JSON.stringify(canon(x));
 /** What the person approves: the request, its reason and every fact, by one sha256. */
 export const shaOfRequest = (r: Pick<CloneRequest, "id" | "at" | "reason" | "facts">) => createHash("sha256").update(text({ v: 1, id: r.id, at: r.at, reason: r.reason, facts: r.facts })).digest("hex");
 
+/** Whether the agent did anything in a turn it was given the summary with: any but a command's own ("/context" goes
+ *  alone, with nothing added to it, and what it prints shows nothing of the summary). */
+function hadIt(events: readonly LogEvent[]): boolean {
+  const commands = new Set<unknown>(), alone = new Set<unknown>();
+  for (const { method, params: p } of events) {
+    if (method === "chat.message" && p.command === true) { commands.add(p.id); if (p.turn_id) alone.add(p.turn_id); }
+    else if (method === "chat.receipt" && p.state === "started" && commands.has(p.id)) alone.add(p.turn_id);
+    else if (method === "turn.event" && !alone.has(p.turn_id) && WORK.has(String((p.event as { type?: unknown } | undefined)?.type))) return true;
+  }
+  return false;
+}
+
 export type ClonesOptions = {
   dir: string;
   chats: Pick<Chats, "create" | "remove" | "set" | "get" | "exists" | "list" | "notice" | "openModelsOf" | "paused">;
@@ -132,6 +146,8 @@ export function openClones(o: ClonesOptions) {
   const oneLine = (s: string, n: number) => cleanText(s, o.known?.() ?? []).replace(/\s+/g, " ").trim().slice(0, n);
   /** (a title is said without the host's secrets, as everything a clone is given) */
   const titleOf = (chat: string) => oneLine(metaOf(chat)?.title ?? "", 200);
+  /** The same for every text of a value. */
+  const said = <T>(x: T): T => (typeof x === "string" ? cleanText(x, o.known?.() ?? []) : Array.isArray(x) ? x.map(said) : isObj(x) ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, said(v)])) : x) as T;
   const party = (conversation: string): Party => ({ conversation, title: titleOf(conversation), handle: o.messages.handleOf(conversation) ?? null, tags: [...o.messages.tagsOf(conversation)].sort() });
   type Asked = Pick<Facts, "handle" | "tags" | "summary"> & { sensors: boolean };
   function factsNow(requester: string, source: string, a: Asked): Outcome<{ facts: Facts }> {
@@ -141,7 +157,7 @@ export function openClones(o: ClonesOptions) {
     const m = metaOf(source);
     if (!m) return { ok: false, why: "the conversation to clone is gone" };
     const model = m.model ?? null;
-    return { ok: true, facts: { requester: party(requester), source: { ...party(source), agent: m.agent, model, effort: m.effort ?? null, ...o.reach(m.agent, model) }, handle: a.handle, tags: [...a.tags].sort(), summary: a.summary, sensors: a.sensors ? o.sensors.specs(source).map((x) => ({ title: x.title, kind: x.kind, sha: shaOf(x) })) : null } };
+    return { ok: true, facts: { requester: party(requester), source: { ...party(source), agent: m.agent, model, effort: m.effort ?? null, ...said(o.reach(m.agent, model)) }, handle: a.handle, tags: [...a.tags].sort(), summary: a.summary, sensors: a.sensors ? o.sensors.specs(source).map((x) => ({ title: oneLine(x.title, 200), kind: x.kind, sha: shaOf(x) })) : null } };
   }
   /** The next free handle after `handle`: lite-test, then lite-test-2. Never one another request waits for. */
   function nextHandle(handle: string): string | null {
@@ -362,7 +378,7 @@ export function openClones(o: ClonesOptions) {
      *  turn's end, or, the host stopped in the middle, anything the agent did in it. */
     brief(chat: string): string {
       if (!existsSync(briefPath(chat))) return "";
-      if (o.chats.get(chat)?.after(0, 1e9).some((e) => e.method === "turn.event" && WORK.has(String((e.params.event as { type?: unknown } | undefined)?.type)))) { rmSync(briefPath(chat), { force: true }); return ""; }
+      if (hadIt(o.chats.get(chat)?.after(0, 1e9) ?? [])) { rmSync(briefPath(chat), { force: true }); return ""; }
       const s = readFileSync(briefPath(chat), "utf8");
       given.add(chat);
       return s;
