@@ -40,6 +40,9 @@ export function toolWords(name: string, input: unknown): [string, string] {
   return r;
 }
 
+/** Whether a tool's output says that a command in it was killed (memory running out does that: share.ts says if it was). */
+export const wasKilled = (text: string) => /\bexit(?:ed with)? (?:code|status) 137\b|^(?:.*: .*\b)?Killed\b|\bSIGKILL\b/im.test(text);
+
 /** A tool's result in a few words: a failure's first line; for a success, its first informative line of output, or
  *  nothing (the row then says what was done, to what); never JSON. */
 export function toolOutcome(_name: string, text: string, ok: boolean): string {

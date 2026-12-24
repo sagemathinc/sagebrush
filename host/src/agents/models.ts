@@ -11,7 +11,8 @@ export type Models = { claude: { models: ModelChoice[]; efforts: string[] }; cod
 export const CLAUDE_CHOICES: ModelChoice[] = claudeModelList().map((m, i) => ({ slug: m.id, name: m.label, ...(i ? {} : { isDefault: true }) }));
 export const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const MAX_CODEX_MODELS = 40;
-const CATALOG_MS = 15_000;
+/** how long Codex may take to list its models, and how long a menu waits for that (it has them the next time it asks) */
+const CATALOG_MS = 180_000, MENU_MS = 15_000;
 const CATALOG_BYTES = 1 << 20;
 
 /** Codex's catalog from its own output (`codex debug models`): the listed models, by its priority, each with its
@@ -36,14 +37,13 @@ export function codexCatalog(out: string): ModelChoice[] {
 /** The host's choices: Claude's fixed list, and Codex's catalog, asked of `codexBin` until it gives a non-empty one (a
  *  host without Codex, or a Codex without a catalog, offers its default model only: an empty list, asked again next
  *  time). */
-export function modelChoices(o: { codexBin: () => string; env?: () => Record<string, string | undefined>; log?: (s: string) => void }) {
+export function modelChoices(o: { codexBin: () => string | Promise<string>; env?: () => Record<string, string | undefined>; log?: (s: string) => void; menuMs?: number }) {
   let codex: Promise<ModelChoice[]> | null = null;
   const read = async (): Promise<ModelChoice[]> => {
     try {
-      const p = Bun.spawn([o.codexBin(), "debug", "models"], { stdout: "pipe", stderr: "ignore", stdin: "ignore", env: o.env?.() });
+      const p = Bun.spawn([await o.codexBin(), "debug", "models"], { stdout: "pipe", stderr: "ignore", stdin: "ignore", env: o.env?.() });
       const timer = setTimeout(() => p.kill(9), CATALOG_MS);
-      const out = await new Response(p.stdout).text();
-      clearTimeout(timer);
+      const out = await new Response(p.stdout).text().finally(() => clearTimeout(timer));
       return out.length > CATALOG_BYTES ? [] : codexCatalog(out);
     } catch (e) {
       o.log?.(`models: no Codex catalog (${(e as Error).message})`);
@@ -52,10 +52,11 @@ export function modelChoices(o: { codexBin: () => string; env?: () => Record<str
   };
   return {
     async get(): Promise<Models> {
-      codex ??= read();
-      const models = await codex;
       // (an empty catalog isn't kept: Codex may be installed, or log in, after the first ask)
-      if (!models.length) codex = null;
+      if (!codex) { const c = (codex = read()); void c.then((m) => { if (!m.length && codex === c) codex = null; }); }
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const models = await Promise.race([codex, new Promise<ModelChoice[]>((r) => { timer = setTimeout(() => r([]), o.menuMs ?? MENU_MS); })]);
+      clearTimeout(timer);
       return { claude: { models: CLAUDE_CHOICES, efforts: CLAUDE_EFFORTS }, codex: { models } };
     },
   };

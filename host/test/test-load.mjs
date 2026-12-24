@@ -1,0 +1,146 @@
+// The host under load: its share of the machine and its programs' (host/src/share.ts), and slow taken for slow, never for
+// failed (agents/claude.ts, codex.ts, models.ts). The last part runs the host in a
+// small box of its own (a systemd user unit, as release/service.ts writes one), where one of its agents' commands takes
+// all the memory; without a systemd user manager it's skipped. How fast a host answers under load, before and after a
+// change, is measure-load.mjs's: a time depends on the machine, so none is asserted here.
+//   bun host/test/test-load.mjs
+// ci: checks.1 order=90 runner=bun
+import { spawn, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { ClaudeDriver } from "../src/agents/claude.ts";
+import { CodexDriver } from "../src/agents/codex.ts";
+import { modelChoices } from "../src/agents/models.ts";
+import { toolOutcome, wasKilled } from "../src/agents/tools.ts";
+import { adminCall } from "../src/release/ask.ts";
+import { systemdUnit } from "../src/release/service.ts";
+import { DELEGATED_ENV, divide, isBusy, placeFor } from "../src/share.ts";
+import { newDevice, pairedClient } from "./client.mjs";
+import { check, freePort, tempHome, until } from "./kit.mjs";
+
+const { ok, done } = check("load");
+const home = tempHome(), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const STUBS = new URL("./stubs/", import.meta.url).pathname, linux = process.platform === "linux";
+const script = (name, text) => { const f = join(home, name); writeFileSync(f, `#!/bin/sh\n${text}\n`); chmodSync(f, 0o755); return f; };
+const read = (f) => { try { return readFileSync(f, "utf8").trim(); } catch { return null; } };
+
+// ================= the host's cgroup divided (on a folder of files, as the kernel's are)
+{
+  const root = join(home, "cg"), at = join(root, "user.slice", "host.service"), G = 2 ** 30;
+  const make = (files) => { spawnSync("rm", ["-rf", root]); mkdirSync(at, { recursive: true }); for (const [n, v] of Object.entries({ "cgroup.procs": "77\n", "cgroup.controllers": "cpu memory pids\n", "pids.max": "max\n", "memory.max": "max\n", ...files })) writeFileSync(join(at, n), v); };
+  make({});
+  let d = divide(at, { root, pid: 77, total: 64 * G });
+  ok(d?.programs === join(at, "programs") && read(join(at, "host", "cgroup.procs")) === "77" && Number(read(join(at, "host", "cpu.weight"))) >= 50 * Number(read(join(at, "programs", "cpu.weight"))), "its service's cgroup divided: the host in a part of its own, with nearly all the CPU when it wants it", d);
+  ok(d.memoryMax === 62 * G && read(join(at, "programs", "memory.max")) === String(62 * G) && read(join(at, "programs", "pids.max")) === null, "…its programs together get all the memory but 2 GB, on a big machine", d);
+  make({ "memory.max": `${8 * G}\n`, "pids.max": "1000\n" });
+  d = divide(at, { root, pid: 77, total: 64 * G });
+  ok(d.memoryMax === 8 * G - Math.floor((8 * G) / 20) && Number(read(join(at, "programs", "pids.max"))) < 1000, "…all but a twentieth where something above allows less, and not every process there may be", d);
+  make({ "memory.max": `${300 * 2 ** 20}\n` });
+  d = divide(at, { root, pid: 77, total: 64 * G });
+  ok(d && d.memoryMax === null, "…and no such limit where there's too little to divide", d);
+  make({ "cgroup.procs": "77\n78\n" });
+  ok(divide(at, { root, pid: 77 }) === null && !existsSync(join(at, "programs")), "another process in it: nothing is touched");
+  const unit = systemdUnit({ exec: "/x", args: [], env: {}, dir: "/d", name: "sagebrush-host" });
+  ok(/^Delegate=yes$/m.test(unit) && /^OOMPolicy=continue$/m.test(unit) && unit.includes(`Environment=${DELEGATED_ENV}=1`), "the unit an install writes gives the host its cgroup, and doesn't stop it when one of its programs runs out of memory");
+}
+
+// ================= a program in its place, without a cgroup of its own
+{
+  const nice = spawnSync("nice", { encoding: "utf8" }).stdout.trim();
+  const p = placeFor(["sh", "-c", 'echo $$; nice; cat /proc/self/oom_score_adj 2>/dev/null; echo "$1"; exit 7', "sh", "it's  a $x"]);
+  const r = spawn(p.argv[0], p.argv.slice(1)); let out = ""; r.stdout.on("data", (b) => { out += b; });
+  const code = await new Promise((f) => r.on("close", f)), [pid, n, ...rest] = out.trim().split("\n");
+  ok(Number(pid) === r.pid && code === 7 && rest.at(-1) === "it's  a $x", "a program in its place: the same process, its arguments and its end as they are", [out, code]);
+  ok(Number(n) > Number(nice), "…it gives way to the host for the CPU", [n, nice]);
+  ok(!linux || Number(rest[0]) > Number(read("/proc/self/oom_score_adj")), "…and is ended before the host when the memory is full", rest[0]);
+  ok(!p.outOfMemory(), "…nothing was ended for memory"); p.over();
+  const none = ["/no/such/program", "x"];
+  ok(placeFor(none).argv === none && placeFor(["no-such-program"], { PATH: "/usr/bin" }).argv.length === 1, "one that isn't there is left as it is: starting it fails as it did");
+  ok(wasKilled("Exit code 137\nKilled") && wasKilled("bash: line 1: 4242 Killed   ./big") && !wasKilled("Exit code 1\nthe Killed list is empty") && toolOutcome("Bash", "Exit code 137", false) === "Exit code 137", "a command that was killed is known by its output");
+}
+
+// ================= a machine with no room for another process just now: the turn starts late
+{
+  const work = join(home, "work"), events = [], emit = (e) => events.push(e);
+  const busy = (name, times) => { let n = 0; return () => { if (n++ < times) throw Object.assign(new Error("EAGAIN: resource temporarily unavailable, posix_spawn"), { code: "EAGAIN" }); return join(STUBS, name); }; };
+  const claude = (bin) => new ClaudeDriver({ cwd: work, bin, privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "x", session: () => ({ id: "00000000-0000-4000-8000-000000000001", started: false }), started() {} });
+  const codex = (bin) => new CodexDriver({ cwd: work, bin, overrides: [], thread: () => undefined, setThread() {} });
+  for (const [name, make] of [["claude", claude], ["codex", codex]]) {
+    events.length = 0;
+    const D = make(busy(name, 3)), t = D.turn("c1", "t1", "hello", emit, { id: "default", configDir: join(home, name) });
+    const outcome = await t.done;
+    ok(outcome === "completed" && events.filter((e) => e.type === "turn_started").length === 1 && !events.some((e) => e.type === "turn_error"), `${name}: no room for its process at first: the turn starts late, and completes`, events.filter((e) => e.type === "turn_error"));
+    events.length = 0;
+    const E = make(busy(name, 1e9)), u = E.turn("c1", "t2", "hello", emit, { id: "default", configDir: join(home, name) });
+    await sleep(300);
+    ok(!u.ended, "…it goes on trying");
+    u.interrupt(); ok((await u.done) === "interrupted", "…until it's stopped");
+    const v = E.turn("c2", "t3", "hello", emit, { id: "default", configDir: join(home, name) }); await sleep(50); E.stopAll();
+    ok(["interrupted", "error"].includes(await Promise.race([v.done, sleep(6000)])) , "…or the host stops"); D.stopAll();
+    events.length = 0;
+    const F = make(() => { throw new Error("isn't here"); });
+    ok((await F.turn("c1", "t4", "hello", emit).done) === "error" && events.some((e) => /isn't here/.test(e.message ?? "")), "…any other failure is said at once");
+  }
+  ok(isBusy(new Error("EMFILE: too many open files")) && !isBusy(Object.assign(new Error("ENOENT: no such file"), { code: "ENOENT" })), "what counts as no room");
+}
+
+// ================= Codex slow to say its models
+{
+  // (a menu doesn't wait for Codex for ever, and has its models the next time)
+  const m = modelChoices({ codexBin: async () => { await sleep(200); return join(STUBS, "codex"); } });
+  ok((await m.get()).codex.models.length > 0, "Codex's models, once it's known where it is");
+  const n = modelChoices({ codexBin: async () => { await sleep(1000); return join(STUBS, "codex"); }, menuMs: 50 }), first = await Promise.race([n.get(), sleep(700)]);
+  ok(first?.claude.models.length > 0 && !first.codex.models.length, "a menu asked for while Codex is slow comes without its models", first);
+  ok(await until(async () => (await n.get()).codex.models.length > 0, 10_000), "…and has them once Codex has said them");
+}
+
+// ================= Claude Code slow to take up a message steered into its turn
+{
+  const work = join(home, "work-s"), account = { id: "default", configDir: join(home, "claude-s") };
+  const make = (id, bin, more = {}) => new ClaudeDriver({ cwd: work, bin: () => bin, privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "x", session: () => ({ id, started: false }), started() {}, ...more });
+  // (Claude Code answers the first message, and is slow to take up the one steered in behind it)
+  const said = (id, text) => `echo '${JSON.stringify({ type: "assistant", message: { id, content: [{ type: "text", text }] } })}'; echo '${JSON.stringify({ type: "result", subtype: "success", is_error: false, result: text })}'`;
+  const slow = script("late-claude", `read a; read b; ${said("m1", "first")}; sleep 1.5; ${said("m2", "second")}; cat > /dev/null`);
+  const D = make("00000000-0000-4000-8000-000000000101", slow, { steerIdleMs: 100, steerUnreadMs: 20_000 }), events = [], t = D.turn("late", "t1", "one", (e) => events.push(e), account);
+  ok(await until(() => t.steer("two", () => {}), 5000) && await t.done === "completed" && events.some((e) => e.text === "second") && events.at(-1).type === "turn_finished", "a message steered in that Claude Code takes up late: its turn waits for the answer", events.map((e) => e.text ?? e.type));
+  D.stopAll();
+}
+
+// ================= the host in its own service: one of its agents' commands takes all the memory
+const manager = linux && spawnSync("systemctl", ["--user", "show", "-p", "Version"], { encoding: "utf8" });
+if (!manager || manager.status !== 0 || !existsSync("/sys/fs/cgroup/cgroup.controllers")) ok(true, "the host in a service of its own: skipped (needs a systemd user manager)");
+else {
+  const unit = `sb-test-load-${process.pid}`, dir = join(home, "state"), port = await freePort();
+  const env = { SB_CLAUDE: join(STUBS, "claude"), SB_CODEX: join(STUBS, "codex"), SB_HOST_SERVICE: "1", [DELEGATED_ENV]: "1", PATH: process.env.PATH, HOME: home };
+  const ctl = (...a) => spawnSync("systemctl", ["--user", ...a], { encoding: "utf8" }).stdout.trim();
+  process.on("exit", () => { ctl("stop", unit); ctl("reset-failed", unit); });
+  const run = spawnSync("systemd-run", ["--user", "-q", `--unit=${unit}`, ...["Delegate=yes", "OOMPolicy=continue", "Restart=always", "RestartSec=1", "MemoryMax=1G", "MemorySwapMax=0", "RuntimeMaxSec=120"].flatMap((p) => ["-p", p]), ...Object.entries(env).map(([k, v]) => `--setenv=${k}=${v}`),
+    process.execPath, new URL("../src/cli.ts", import.meta.url).pathname, "run", "--dir", dir, "--work", join(home, "w"), "--port", String(port), "--name", "load"], { encoding: "utf8" });
+  const pid = () => Number(ctl("show", unit, "-p", "MainPID", "--value"));
+  const first = await until(() => adminCall(dir, "status").catch(() => null), 30_000);
+  const cg = `/sys/fs/cgroup${ctl("show", unit, "-p", "ControlGroup", "--value")}`;
+  if (!first || !(read(join(cg, "cgroup.controllers")) ?? "").split(" ").includes("memory")) ok(!!first, "the host in a service of its own: runs, its memory not to be divided here: the rest skipped", [run.stderr, ctl("status", unit).slice(-800)]);
+  else {
+    ok(read(join(cg, "host", "cgroup.procs")).split("\n").includes(String(first.pid)) && Number(read(join(cg, "programs", "memory.max"))) < 2 ** 30, "the host in a service of its own: its cgroup is divided");
+    const link = await adminCall(dir, "pair"), q = new URLSearchParams(link.link.split("#")[1]);
+    const at = { url: `ws://127.0.0.1:${port}/sagebrush`, hostId: q.get("host"), hostKey: new Uint8Array(Buffer.from(q.get("key"), "base64url")), device: newDevice() };
+    const { client: c } = await pairedClient(at, { code: q.get("pair") });
+    const chat = (await c.call("chat.create", { agent: "claude" })).result.conversation.id;
+    const events = () => c.notes.filter((n) => n.method === "chat.event" && n.params.event.params.conversation === chat).map((n) => n.params.event.params.event).filter(Boolean);
+    const ends = (n) => until(() => events().filter((e) => e.type === "turn_finished").length >= n, 30_000);
+    const eat = `${process.execPath} -e 'const a=[];for(;;)a.push(Buffer.alloc(16<<20,1))'`;
+    await c.call("chat.send", { conversation: chat, id: "m1", text: `sh ${eat}` });
+    await ends(1);
+    const row = events().find((e) => e.type === "tool_call_finished");
+    ok(!c.closeInfo && pid() === first.pid && (await c.call("chat.list", {})).result, "one of its agents' commands takes all the memory: the host stays, and answers");
+    ok(/ran out of memory/.test(row?.summary ?? "") && events().find((e) => e.type === "turn_finished").outcome === "completed", "…the command's row says that it was ended for memory, and its turn goes on", row);
+    // (the agent itself, not a command of its: the stand-in told to)
+    await c.call("chat.send", { conversation: chat, id: "m2", text: "eat everything" });
+    await ends(2);
+    const err = events().findLast((e) => e.type === "turn_error");
+    ok(err?.message === "This host ran out of memory, so Claude Code was stopped." && !c.closeInfo && pid() === first.pid, "the agent itself ended for memory: its turn says so", err);
+    c.close();
+  }
+  ctl("stop", unit);
+}
+done();

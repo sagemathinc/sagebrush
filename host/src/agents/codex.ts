@@ -11,8 +11,9 @@ import { spawn, type Subprocess } from "bun";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, relative } from "node:path";
+import { BUSY_FOR_MS, busyWait, isBusy, noMemory, placeFor, type Place } from "../share.ts";
 import { agentEnv, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
-import { toolOutcome, toolWords } from "./tools.ts";
+import { toolOutcome, toolWords, wasKilled } from "./tools.ts";
 
 export const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
 // (what Codex says of a THREAD it doesn't have: only then is a new one started for the conversation; anything else not
@@ -32,7 +33,7 @@ const safely = (f: () => void): string | null => { try { f(); return null; } cat
 type Msg = { method?: string; params?: any; id?: unknown; result?: any; error?: any };
 type Hooks = { onNote(m: Msg): void; end(outcome: string, message?: string): void };
 type Proc = {
-  p: Subprocess<"pipe", "pipe", "pipe">; account: Account; dead: boolean; stale: boolean; wait: Map<number, (m: Msg) => void>;
+  p: Subprocess<"pipe", "pipe", "pipe">; place: Place; account: Account; dead: boolean; stale: boolean; wait: Map<number, (m: Msg) => void>;
   turn: Hooks | null; thread: string | null; errTail: string; ready?: Promise<void>;
   /** turns starting on it (between ensure() and taking it): a drop then lets them finish, as one running does */
   claims: number;
@@ -151,11 +152,26 @@ export class CodexDriver {
       ...(dirs.length ? { PATH: [...dirs, process.env.PATH ?? ""].join(delimiter) } : {}),
     };
     const overrides = typeof this.o.overrides === "function" ? this.o.overrides(chat) : this.o.overrides;
-    const p = spawn([this.o.bin(), ...overrides, "app-server"], { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env });
+    // (a machine with no room for another process just now has some later: the turn starts late)
+    let p!: Proc["p"], place!: Place | undefined;
+    for (let tries = 0, since = Date.now(); ; tries++) {
+      place = undefined;
+      try { place = placeFor([this.o.bin(), ...overrides, "app-server"], env); p = spawn(place.argv, { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env }); break; }
+      catch (e) {
+        place?.over();
+        if (!isBusy(e) || Date.now() - since > BUSY_FOR_MS || !live() || this.stopped) throw e;
+        await Bun.sleep(busyWait(tries));
+        if (this.stopped || !live()) throw e;
+        // (another turn started one meanwhile)
+        if (this.procs.get(chat)) return this.ensure(chat, account, live);
+      }
+    }
+    const its = place;
+    void p.exited.then(() => its.over());
     let n = 0;
     const send = (m: unknown) => { p.stdin.write(JSON.stringify(m) + "\n"); p.stdin.flush(); };
     const me: Proc = {
-      p, account, dead: false, stale: false, wait: new Map(), turn: null, thread: null, errTail: "", claims: 1, lives: [live],
+      p, place: its, account, dead: false, stale: false, wait: new Map(), turn: null, thread: null, errTail: "", claims: 1, lives: [live],
       req: (method, params) => new Promise((resolve) => {
         if (me.dead) return resolve({ error: { message: "Codex stopped." } });
         const rid = ++n;
@@ -191,7 +207,7 @@ export class CodexDriver {
       for (const r of me.wait.values()) r({ error: { message: "Codex stopped." } });
       me.wait.clear();
       const h = me.turn; me.turn = null;
-      if (!killed) h?.end("error", tailOf(me.errTail, "Codex stopped."));
+      if (!killed && h) h.end("error", await Promise.race([p.exited, Bun.sleep(2000)]) !== undefined && p.signalCode === "SIGKILL" && its.outOfMemory() ? noMemory("Codex") : tailOf(me.errTail, "Codex stopped."));
     })().catch(() => {});
     me.ready = (async () => {
       const init = await me.req("initialize", { clientInfo: { name: "sagebrush-host", version: "1" } });
@@ -278,10 +294,10 @@ export class CodexDriver {
       calls.set(id, { at: Date.now(), tool, on, input });
       emit({ type: "tool_call_started", call: id, tool: what, name: what, summary: on.slice(0, 200), input: input.slice(0, 16384) });
     };
-    const toolFinished = (id: string, ok: boolean, output: string) => {
+    const toolFinished = (id: string, ok: boolean, output: string, killed = wasKilled(output)) => {
       const c = calls.get(id);
       if (!c) return;
-      const line = [c.on, toolOutcome(c.tool, output, ok)].filter(Boolean).join(" → ") || (ok ? "done" : "failed");
+      const line = [c.on, killed && mine?.place.outOfMemory() ? noMemory("it") : toolOutcome(c.tool, output, ok)].filter(Boolean).join(" → ") || (ok ? "done" : "failed");
       emit({ type: "tool_call_finished", call: id, status: ok ? "ok" : "error", summary: line.slice(0, 200), ...toolBody(c.input, output), duration_ms: Date.now() - c.at });
     };
     const text = (id: string, t: string) => { emit({ type: "message_revised", message: id, revision: 1 }); emit({ type: "text_delta", message: id, revision: 1, text: t }); };
@@ -348,7 +364,7 @@ export class CodexDriver {
             toolStarted(it.id, label(it), what(it));
             const ok = !["failed", "declined"].includes(it.status) && !it.error && (it.exitCode === undefined || it.exitCode === null || it.exitCode === 0);
             const out = it.type === "commandExecution" ? it.aggregatedOutput : it.type === "mcpToolCall" ? (it.error?.message ?? (it.result?.content ?? []).map((x: any) => x?.text ?? "").join("")) : what(it);
-            toolFinished(it.id, ok, String(out ?? ""));
+            toolFinished(it.id, ok, String(out ?? ""), it.exitCode === 137 || wasKilled(String(out ?? "")));
           }
         } else if (m.method === "thread/tokenUsage/updated" && pr.tokenUsage?.last) {
           usedAny = true;

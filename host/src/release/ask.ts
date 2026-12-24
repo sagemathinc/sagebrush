@@ -121,7 +121,7 @@ const CHECKS = { status: checkStatus, check: checkStatus, pair: checkPair, resta
 type Answers = { [K in keyof typeof CHECKS]: ReturnType<(typeof CHECKS)[K]> };
 
 /** The host running on `dir`, asked; null: none answers there, or not as one would. */
-export async function adminCall<K extends keyof Answers>(dir: string, path: K, body: unknown = {}, timeoutMs = 10_000): Promise<Answers[K] | null> {
+export async function adminCall<K extends keyof Answers>(dir: string, path: K, body: unknown = {}, timeoutMs = 30_000): Promise<Answers[K] | null> {
   const a = adminFile(dir), p = a?.socket;
   if (!a || typeof p !== "string" || typeof a.token !== "string" || !isAbsolute(p)) return null;
   const s = lstat(p);
