@@ -5933,6 +5933,15 @@ class Polynomial_ff:
             sage: d = f*f.inverse_mod(m) - 1; d in [m*c for c in (0, 2, 4, 6, 4*v, 4*v + 4)]
             True
 
+        Modulo a unit everything is 0, which has no inverse otherwise::
+
+            sage: T = Zmod(12)['x']; T(0).inverse_mod(6*T.gen() + 5)
+            0
+            sage: Zmod(4)['x'](0).inverse_mod(Zmod(4)['x'](2))
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: element is non-invertible
+
         Over an extension field a modulus with denominators is reduced too.
         (Sage 10.10 gives 0 for the last one, which is no inverse: 5*f = 1
         modulo x/3 + 1 = 5*x + 1)::
@@ -5967,6 +5976,9 @@ class Polynomial_ff:
         except ZeroDivisionError:
             if not isinstance(B, IntegerModRing_):
                 raise
+            return self._inverse_mod_composite(m)
+        if not B.is_field() and not (len(g._c) == 1 and g._c[0] == 1):
+            # (xgcd with a zero operand gives the other one: 2 is no unit, and 6*x + 5 is one of Z/12[x])
             return self._inverse_mod_composite(m)
         if len(g._c) != 1:
             raise ArithmeticError("element is non-invertible")
