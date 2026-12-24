@@ -1032,6 +1032,38 @@ Refs: \ref{a}, \ref{b}, \ref{c}, \ref{d}.`),
     const g = new Engine().update("\\documentclass{amsart}\\title{T}\\author{A}\\address{A1}\\email{e1}\\address{A2}\\author{B}\\email{e2}\\begin{document}\\maketitle X\\end{document}").chunks.join("");
     const ps = g.slice(g.indexOf('class="amsaddr"')).split('<div class="p">').slice(1).map((x) => x.replace(/<br>/g, "|").replace(/<[^>]+>/g, ""));
     check("amsart-address-paragraphs", ps.join("/") === "A1|Email address: e1/A2/Email address: e2", ps);
+    // (a \\ in one is a comma, the space before it gone, two are two; a \newline ends the line; amsart's \dedicatory prints no \thanks)
+    const adr = (c, a) => /class="amsaddr"[^>]*><div class="p">([\s\S]*?)<\/div>/.exec(new Engine().update("\\documentclass{" + c + "}\\title{T}\\author{A}" + a + "\\begin{document}\\maketitle X\\end{document}").chunks.join(""))[1].replace(/<br>/g, "|").replace(/<[^>]+>/g, "").replace(/ ?\| ?/g, "|");
+    const ad = ["\\address{P \\\\ Q}", "\\address{P~\\\\Q}", "\\address{P\\\\Q}", "\\email{P~ \\\\ Q}", "\\address{P \\\\ \\\\ Q}", "\\address{P \\newline Q}"].flatMap((a) => ["amsart", "amsbook"].map((c) => adr(c, a)));
+    check("ams-address-commas", JSON.stringify(ad) === JSON.stringify(["P, Q", "P, Q", "P, Q", "Email address: P, Q", "P,, Q", "P|Q"].flatMap((x) => [x, x])), ad);
+    const dth = ["amsart", "amsproc", "amsbook"].map((c) => new Engine().update("\\documentclass{" + c + "}\\title{T}\\author{A}\\dedicatory{Ded\\thanks{Note}}\\begin{document}\\maketitle X\\end{document}").chunks.join("").includes("Note"));
+    check("ams-dedicatory-thanks", dth.join() === "false,false,true", dth);
+    const bare = new Engine().update("\\documentclass{amsart}\\title{}\\address{Lab}\\begin{document}\\maketitle X\\end{document}").chunks.join("");
+    check("amsart-address-alone-no-title", !bare.includes("titleblock") && bare.includes("Lab"), bare);
+    // (the whole page's text as pdfLaTeX prints it (a class's small capitals apart), and the citations' order)
+    const T1 = "\\title{Sky}\\author{Robin}";
+    for (const [name, c, p, b, want, ck, pre = ""] of [
+      ["titling-date", "amsart", "\\usepackage{titling}" + T1 + "\\date{May \\cite{a}}", "Body.", "Sky/May [?]/Body.", "a"],
+      ["titling-title-only", "amsbook", "\\usepackage{titling}" + T1 + "\\date{May}\\keywords{K \\cite{k}}\\thanks{N \\cite{x}}\\dedicatory{D \\cite{b}}\\address{L}\\translator{J \\cite{e}}", "Body.", "Sky/May/Body.", ""],
+      ["empty-title", "amsbook", "\\title{}\\address{Lab}\\dedicatory{Ded}\\translator{Kim}", "Body.", "Lab/Ded/Translated by: Kim/Body.", ""],
+      ["empty-title-ded", "amsproc", "\\title{}\\dedicatory{Ded}", "Body.", "Ded/Body.", ""],
+      ["empty-email", "amsart", T1 + "\\email[R \\cite{b}]{}\\curraddr[R \\cite{e}]{}", "Body.", "Sky/Robin/Body.", ""],
+      ["named-empty-address", "amsart", T1 + "\\address[Robin \\cite{a}]{}\\address{Two}", "Body.", "Sky/Robin/Body./(Robin [?])/Two", "a"],
+      ["translators", "amsart", T1 + "\\translator{Kim \\and Max}\\translator{Jo}", "Body.", "Sky/Robin/Body./Translated by Kim, Max, and Jo", ""],
+      ["and", "amsbook", T1 + "\\dedicatory{John \\and Mary}\\address{East \\and West}", "Body.", "Sky/Robin/East and West/John and Mary/Body.", ""],
+      ["translator-thanks", "amsbook", T1 + "\\translator{Kim\\thanks{Note}}", "Body.", "Sky/Robin/Translated by: Kim/Note./Body.", ""],
+      ["notes-order", "amsbook", "\\title{Sky\\thanks{Tn}}\\author{Robin\\thanks{An}}\\address{Lab\\thanks{Ad}}\\translator{Kim\\thanks{Tr}}\\dedicatory{Ded\\thanks{Dn}}\\thanks{Loose}", "Body.", "Sky/Robin/Lab/Ded/Translated by: Kim/Loose./Tn./An./Ad./Dn./Tr./Body.", ""],
+      ["address-star", "amsart", T1 + "\\address{Lab\\\\[3pt]Road}", "Body.", "Sky/Robin/Body./Lab, [3pt]Road", ""],
+      ["email-nocite", "amsart", T1 + "\\email{\\nocite{a}}", "Body.", "Sky/Robin/Body./Email address:", "a"],
+      ["translator-thanks-text", "amsart", T1 + "\\translator{Kim\\thanks{Note}}", "Body.", "Sky/Robin/Body./Translated by KimNote", ""],
+      ["only-address", "amsbook", "\\title{}\\address{Lab \\cite{b}}", "Body \\cite{c}.", "Lab [?]/Body [?].", "b,c"],
+      ["title-footnote", "amsbook", "\\title{Sky\\footnote{Note}}\\author{Robin}", "Body\\footnote{Two}.", "Sky1/Robin/1 Note/Body1./1 Two", ""],
+      ["footnote-before", "amsbook", "", "Body.", "Front1./1 Pre/Sky2/Robin/2 Note/Body.", "", "Front\\footnote{Pre}.\\title{Sky\\footnote{Note}}\\author{Robin}"],
+    ]) {
+      const r = new Engine().update("\\documentclass{" + c + "}" + p + "\\begin{document}" + pre + "\\maketitle " + b + "\\end{document}", { cold: true });
+      const t = r.chunks.join("").replace(/<\/(?:div|p)>/g, "/").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/\[[^\]3]*\]/g, "[?]").replace(/\s+/g, " ").replace(/ ?\/[ /]*/g, "/").replace(/^\/|\/$/g, ""), k = (r.cites?.keys ?? []).join();
+      check("ams-page-" + name, t === want && k === ck, [t, k]);
+    }
     const u = new Engine().update("\\documentclass{article}\\begin{document}\\dedicatory{D} \\translator{K}\\end{document}");
     check("ams-commands-elsewhere", ["dedicatory", "translator"].every((n) => u.problems.some((x) => x.kind === "command" && x.name === n)), u.problems);
   }
@@ -3234,6 +3266,8 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["ams-ded-addr", "amsbook", "\\title{T}\\author{A}\\dedicatory{X \\cite{b}}\\address{X \\cite{c}}", "\\maketitle A \\cite{a}\n\\bibliographystyle{unsrt}", "c,b,a"],
       ["ams-no-date", "article", "\\title{T}\\date{X \\cite{b}}\\author{A \\cite{c}}", "\\maketitle A \\cite{a}\n\\bibliographystyle{unsrt}", "c,b,a"],
       ["ams-addr", "amsbook", "\\title{T}\\author{A \\cite{c}}\\address{X \\cite{b}}", "\\maketitle A \\cite{a}\n\\bibliographystyle{unsrt}", "c,b,a"],
+      ["ams-addr-name", "amsbook", "\\title{T}\\author{A}\\address[N \\cite{b}]{X \\cite{c}}", "\\maketitle A \\cite{a}\n\\bibliographystyle{unsrt}", "b,c,a"],
+      ["ams-ded-thanks", "amsart", "\\title{T}\\author{A}\\dedicatory{D\\thanks{N \\cite{b}}}", "\\maketitle A \\cite{a}\n\\bibliographystyle{unsrt}", "a"],
       ["ams-all", "amsbook", "\\title{T}\\author{A}\\thanks{X \\cite{b}}\\translator{$x\\nocite{a}$}\\keywords{K \\cite{d}}\\dedicatory{X \\cite{c}}", "\\maketitle A\n\\bibliographystyle{unsrt}", "c,d,a,b"],
       ["ams-notes", "amsbook", "\\title{T\\thanks{\\cite{a}}}\\author{A}\\thanks{X \\cite{b}}\\subjclass{\\cite{c}}", "\\maketitle A \\cite{d}\n\\bibliographystyle{unsrt}", "c,b,a,d"],
       ["ams-date", "amsbook", "\\title{T}\\date{X \\cite{b}}", "\\maketitle A \\cite{a}\n\\bibliographystyle{unsrt}", "a"],
