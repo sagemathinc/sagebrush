@@ -127,7 +127,7 @@ def _IntegerMod_log(self, b=None, order=None, check=False):
     actual = _order_mod(b._v, n)
     if check and order is not None and _Integer(order) != actual:
         raise ValueError("base does not have the provided order")
-    k = _dlog(self._v, b._v, n, actual, lambda x, y: x * y % n, 1)
+    k = _dlog(self._v, b._v, n, actual, lambda x, y: x * y % n, 1, prime_modulus=K.is_field())
     if k is None:
         raise ValueError("no logarithm of %s found to base %s modulo %d" % (self, b, n))
     return _Integer(k)

@@ -63,6 +63,14 @@ def mixed_block(n):
     return np.block([[x(np.uint16), x(np.int16)], [x(np.float32), x(np.float32)]]).dtype.name
 
 
+def ix_buffer():
+    data = bytearray(range(6))
+    a, = np.ix_(memoryview(data)[::-2])
+    data[5] = 9
+    a[1] = 7
+    return a.strides, a.tolist(), list(data)
+
+
 class Dims(int):
     def __getitem__(self, i):
         return (2, 3)[i]
@@ -284,6 +292,7 @@ cases = [
     "np.empty(LateFailure(4)).shape",
     "np.ix_(memoryview(b'1234').cast('H'))",
     "np.ix_(memoryview(b'123')[::-1])[0].strides",
+    "ix_buffer()",
     "np.r_[0:np.complex64(2j)]",
     "np.r_[0:1:np.array([])]",
     "np.c_[b.T,np.ones((3,2),order='F')].strides",

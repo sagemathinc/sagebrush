@@ -130,6 +130,16 @@ class PolynomialRing_nf_:
         """
         return self._base
 
+    def change_ring(self, R):
+        """The polynomial ring over R in the same variable.
+
+        EXAMPLES::
+
+            sage: QuadraticField(2, 'a')['t'].change_ring(CC)
+            Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+        """
+        return _sa().PolynomialRing(R, self._name)
+
     base = base_ring
 
     def characteristic(self):
@@ -261,9 +271,26 @@ class PolynomialRing_nf_:
             import _sage_ff
             K = self._base
             return self(_sage_ff._eval_str(x, self._name, self.gen(), K, {K._name: K.gen()}, decimals=True))
+        if type(x).__name__ == "MPolynomial":
+            from _sage_poly import _dict_coeffs, _mpoly_coeffs
+            return Polynomial_nf(self, _dict_coeffs(self._base, _mpoly_coeffs(x, self._name), indexed=True))
         if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, _nfe()):
             return Polynomial_nf(self, x.list())
         return Polynomial_nf(self, [x])
+
+    def __contains__(self, x):
+        """Whether x equals an element of this ring: its conversion there.
+
+        EXAMPLES::
+
+            sage: K.<a> = NumberField(polygen(QQ, 'x')^2 - 5); R = K['x']
+            sage: QQ['x'].gen() in R, QQ['y'].gen() in R, a in R, QQ['x']['y'].gen() in R, 1/R.gen() in R, K['x,y'].gen() + a in R
+            (True, False, True, False, False, True)
+        """
+        try:
+            return bool(self(x) == x)
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError, NameError, SyntaxError):
+            return False
 
     def is_integral_domain(self, proof=None):
         """A polynomial ring over a number field is a domain.
@@ -609,6 +636,9 @@ class Polynomial_nf:
     # ---- arithmetic
     def _coerce(self, b):
         R = self._ring
+        import _sage_nf
+        if _sage_nf._is_container(b):
+            return None
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
             return None
@@ -624,7 +654,6 @@ class Polynomial_nf:
         # (an element of another number field doesn't coerce, though K(x)
         # converts a rational one: mixed arithmetic is coercion, as Sage;
         # an element of a cyclotomic field inside R's does)
-        import _sage_nf
         if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base and not _sage_nf._cyclo_maps(b._K, R._base):
             return None
         try:
@@ -793,8 +822,11 @@ class Polynomial_nf:
         # anything else by the ring's conversion, as before: u / L['u'].gen()
         # with u a series over QQ is 1, in the fraction field)
         import _sage_nf
-        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base:
+        if _sage_nf._is_container(b):
             return NotImplemented
+        from _sage_poly import Polynomial
+        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base or isinstance(b, Polynomial) and self._coerce(b) is None:
+            return NotImplemented  # (y/(a*x), for y of QQ['y']: the conversion renames y)
         # (nor anything over another number field, a series over K say: its
         # rational coefficients would convert, as master never did)
         try:
@@ -831,8 +863,12 @@ class Polynomial_nf:
 
             sage: x = polygen(QQ, 'x')
             sage: K.<a> = NumberField(x^2 - 5)
-            sage: R.<y> = K[]; (y^2 + a*y + 1)(a), (y + a)(y^2)
-            (11, y^2 + a)
+            sage: R.<y> = K[]; (y^2 + a*y + 1)(a), (y + a)(y^2), (y + a)(QQ['t'].gen() + 1/2)
+            (11, y^2 + a, t + a + 1/2)
+            sage: (y^2 + 10)(GF(7)['t'].gen())
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Number Field in a with defining polynomial x^2 - 5' and 'Univariate Polynomial Ring in t over Finite Field of size 7'
         """
         if args:
             # (a value given by position wins over a keyword, as Sage: f(2, x=None)
@@ -848,6 +884,11 @@ class Polynomial_nf:
         _refuse_inexact(self, x, "call")
         if _inexact_polynomial(x):
             _sys.modules["_sage_rpoly"].refuse_value(self, x)
+        B = self._ring._base
+        if type(x) is not int and not (isinstance(x, Polynomial_nf) and x._ring is self._ring):
+            # (x + 1/2 in QQ[x]: its x is not the generator of the field)
+            import _sage_mpoly
+            x = _sage_mpoly._value_over(B, x)[0]
         if len(self._c) <= 1:
             # (a constant: c0 x^0, in the common parent of the field and the
             # argument's ring, as Sage's: R(1)(x) is R's one, not a field
@@ -939,6 +980,9 @@ class Polynomial_nf:
             return sa.PolynomialRing(R, self._ring._name, _internal=True)([R(_rational(c)) for c in self._c])
         if is_number_field(R):
             return PolynomialRing_nf(R, self._ring._name)(self._c)
+        if R is sa.AA or R is sa.QQbar or getattr(R, "_numeric", False):
+            # (by the field's embedding)
+            return sa.PolynomialRing(R, self._ring._name, _internal=True)([R(c) for c in self.list()])
         # a polynomial ring
         return R(self._c)
 
@@ -1229,6 +1273,10 @@ def _element_key(K):
     # coefficients h_i (-1)^(n - i).)
     s = -1 if K._uf[-1] < 0 else 1
     n = len(K._f) - 1
+    if n == 2 and K._embedding_key is not None:
+        # The chosen image supersedes the default root. The algebraic
+        # roots are ordered by real part, then by imaginary part.
+        s = 1 if K._embedding_key[1] else -1
     f = [_F(t) * s ** (n - i) for i, t in enumerate(K._f)]
 
     def co(x):

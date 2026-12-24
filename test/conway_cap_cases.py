@@ -42,3 +42,7 @@ for p, n in ((3, 4), (5, 3), (7, 2), (3, 6), (5, 4), (11, 2), (13, 3), (3, 5), (
     fast = sff._conway(p, n)
     sff._CONWAY.clear()
     print("same", p, n, fast == sff._conway(p, n, [10 ** 15]))
+# a cubic over a large prime: the constant term is all that C_{p,1} fixes, so
+# few candidates are tried and the field is not out of reach
+for p in (257, 1009, 1000003, 10 ** 9 + 7, 2 ** 31 - 1, 10 ** 12 + 39):
+    attempt("cubic %d" % p, CAP, lambda: list(GF(p ** 3, "a").modulus()))

@@ -25,3 +25,9 @@ same 3 5 True
 same 7 3 True
 same 5 6 True
 same 3 8 True
+cubic 257 admitted [254, 6, 0, 1]
+cubic 1009 admitted [998, 3, 0, 1]
+cubic 1000003 admitted [1000001, 5, 0, 1]
+cubic 1000000007 admitted [1000000002, 1, 0, 1]
+cubic 2147483647 admitted [2147483640, 4, 0, 1]
+cubic 1000000000039 admitted [1000000000036, 3, 0, 1]

@@ -878,6 +878,14 @@ class RealNumber(float):
         from _sage_poly import _norm
         return _norm(Fraction(float(self)))
 
+    def frac(self):
+        """The fractional part, with the sign of self even for zero."""
+        return _rr_from_mp(_rr_operand(self).frac())
+
+    def nearby_rational(self, max_error=None, max_denominator=None):
+        """Approximate self with an error bound or a denominator bound."""
+        return _rr_operand(self).nearby_rational(max_error, max_denominator)
+
     def simplest_rational(self):
         """Return the simplest rational that rounds to this real number.
 
@@ -972,7 +980,7 @@ class RealNumber(float):
         return _m.isnan(self)
 
     def str(self, base=10, digits=0, *args, no_sci=None, e=None, truncate=False, skip_zeroes=False):
-        """The decimal string (with digits significant digits).
+        """The binary or decimal string (with digits significant digits).
 
         EXAMPLES::
 
@@ -981,6 +989,8 @@ class RealNumber(float):
         """
         import _sage_real
         from fractions import Fraction
+        if base == 2:
+            return _rr_operand(self).str(base, digits, *args, no_sci=no_sci, e=e, truncate=truncate, skip_zeroes=skip_zeroes)
         _sage_real._str_supported("RR", base, e, skip_zeroes, args)
         _sage_real._str_digits(digits, truncate)
         D = int(digits) if digits else (_sage_real._digits(53) if truncate else 17)
@@ -2326,7 +2336,7 @@ def _integer_class(sa, methods):
     import operator
     for name in ("__lt__", "__le__", "__gt__", "__ge__"):
         def c(a, b, _g=getattr(int, name), _n=name, _op=getattr(operator, name)):
-            v = sa._padic_left(a, b)
+            v = sa._scalar_cmp_left(a, b)
             if v is not None:
                 return _op(v, 0)
             r = _g(a, b)

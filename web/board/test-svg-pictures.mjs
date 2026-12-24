@@ -131,7 +131,7 @@ try {
   rmSync(file, { force: true });
   rmSync(out, { recursive: true, force: true });
   await sleep(300);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 if (fails.length) {
   console.log(`FAIL\n  ${fails.join("\n  ")}`);
