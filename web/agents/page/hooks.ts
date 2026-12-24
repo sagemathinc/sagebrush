@@ -31,6 +31,8 @@ export const hooks = {
   headerRender: [] as ((thread: Thread) => void)[],
   /** Once, as the page starts, after the composer and its attachments are mounted: the composer's element. */
   composerExtras: [] as ((composer: HTMLElement) => void)[],
+  /** Whenever the chat list may have changed (renderSidebar), before it's drawn. */
+  sideRender: [] as (() => void)[],
   /** A chat's ⋯ menu's items. */
   sideMenuItems: [] as SideMenuItem[],
   /** After the person opened a file beside a chat (its tab, its card in the log, the Files tree), with the artifact's id. */
