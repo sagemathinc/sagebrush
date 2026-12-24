@@ -10,7 +10,6 @@ const CASES = join(ROOT, "test/random_b186_cases.py");
 const oracleRows = readFileSync(join(ROOT, "test/random_b186_cases.out"), "utf8").trimEnd().split("\n");
 
 const refusals = new Map([
-  ["04-permutation-byte-order", `('NotImplementedError', "non-native byte order dtype '>i4' is not supported yet")`],
   ["05-permutation-exact-shape", `('NotImplementedError', "the dimension 9007199254740993 is past 2**53 and not a double's integer: exact 64-bit dimensions are not supported yet (the int64 storage project, #2637)")`],
   ["07-multivariate-basis", `('NotImplementedError', "multivariate_normal: method='svd' requires a diagonal covariance")`],
 ]);
