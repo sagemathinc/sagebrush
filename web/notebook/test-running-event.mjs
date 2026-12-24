@@ -297,6 +297,11 @@ try {
       cs[1].code === code && (cs[2].code === "44" || recovered)),
       `${kind}: the stored error survives retry and the edit survives in the original or a recovery copy`, { record: v.record, recovered, error: v.error });
   }
+  {
+    const v = r.late.resent;
+    check(v.opened && v.end !== "waits" && v.letGo && v.output.length === 1 && (v.record[1] === "3" || v.copy?.[1] === "3"),
+      "a failed save sent again behind a late result's: both end, both are stored, and the store lets go", v);
+  }
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
@@ -306,7 +311,7 @@ try {
   server?.stop(true);
   await sleep(100);
   rmSync(site, { recursive: true, force: true });
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

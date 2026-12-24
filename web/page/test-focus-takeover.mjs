@@ -653,18 +653,19 @@ try {
     check(took && deleted && got.length === 1 && keptAll(got[0], c1, "r") && after === before + 1, "8g. the cell a key was kept for deleted before it could be typed in: that key counted and said; a key typed next in another cell typed in at once", { took, deleted, cells: got.length, len: got[0]?.length, want: c1.length + 1, before, after });
   }
 
-  // ---- 8i. a takeover that fails (its reload refused, injected): said; with nothing kept, no input counted (the
+  // ---- 8i. a takeover that fails (its reload refused, injected): said, with what can be done; with nothing kept, no input counted (the
   // control); with two keys kept, the bar counts them too. The follower reloaded after each
   {
     const failOnce = `(() => { const n = ${N}; const real = n.attach; n.attach = () => { n.attach = real; return Promise.reject(new Error("injected: the takeover's reload refused")); }; return 1; })()`;
-    const failedBar = `(() => { const b = document.querySelector("#writerbar"); return b && !b.hidden && /couldn't be opened for editing here/.test(b.textContent) ? b.textContent : null; })()`;
+    const failedBar = `(() => { const b = document.querySelector("#writerbar"); return b && !b.hidden && /couldn't be opened \\(injected: /.test(b.textContent) && [...b.querySelectorAll("button")].map((x) => x.textContent).join() === "Try again,Keep it as a new notebook" ? b.textContent : null; })()`;
     const reloadF = async (F) => { await F.send("Page.reload", {}); await sleep(300); await F.until(`${follows} || ${writes(F)}`, 30000); };
     let [W, F] = await wf();
     await settle(W, F);
+    const n0 = await notApplied(F); // (what the checks above left counted: said on)
     await F.ev(failOnce);
     await F.clickCell();
     const failed0 = await F.until(`!!${failedBar}`, 10000);
-    const bar0 = await F.ev(failedBar);
+    const bar0 = await F.ev(failedBar), same0 = (await notApplied(F)) === n0;
     await reloadF(F);
     [W, F] = await wf();
     await settle(W, F);
@@ -677,7 +678,7 @@ try {
     const failed2 = await F.until(`!!${failedBar}`, 10000);
     const bar2 = await F.ev(failedBar);
     await reloadF(F);
-    check(failed0 && !/input action/.test(bar0 ?? "") && failed2 && /2 input actions made here while this tab was taking over weren't applied: enter that input again\./.test(bar2 ?? ""), "8i. a takeover that fails: said; with nothing kept, no input counted; with two keys kept, the bar counts them", { failed0, bar0, failed2, bar2 });
+    check(failed0 && same0 && failed2 && /2 input actions made here while this tab was taking over weren't applied: enter that input again\./.test(bar2 ?? ""), "8i. a takeover that fails: said; with nothing kept, no input counted; with two keys kept, the bar counts them", { failed0, n0, bar0, failed2, bar2 });
   }
 
   // ---- 9. a reload: nothing said at any moment; the reloaded page writes
