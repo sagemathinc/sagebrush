@@ -48,15 +48,16 @@ def _is_proved(x):
 
 
 def _whole(n):
-    """Integer(n), and a symbolic constant as int() reads it, if its double
-    is whole: Integer refuses Zmod(SR(5.0))'s modulus and what a rounding
-    error may have changed."""
+    """Integer(n), and as int() reads it a symbolic constant with a float in
+    it, or an integer by its form (a floor), if its double is whole: Integer
+    refuses SR(5.0) and what a rounding error may have changed."""
     try:
         return _Integer(n)
     except TypeError:
         if isinstance(n, _sa()._Expr) and not n.variables():
-            k = int(n)
-            if abs(float(n) - k) <= 2.0 ** -40 * max(1, abs(k)):
+            from _sage_constants import _from_double
+            k = _from_double(n)
+            if k is not None and abs(float(n) - k) <= 2.0 ** -40 * max(1, abs(k)):
                 return _Integer(k)
         raise
 

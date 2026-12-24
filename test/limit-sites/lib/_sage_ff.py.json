@@ -73,6 +73,11 @@
   "owner": "finite fields + configuration",
   "reason": "domain refusals: the unit-group and roots-of-unity methods of Z/n with n composite (Sage's values there are not modelled), and lift_centered of a vector over a non-prime field; not a size or work limit"
  },
+ "lib/_sage_ff.py :: Mod :: raise NotImplementedError(\"a negative modulus that only a double shows is not available here\") #0": {
+  "class": "none",
+  "owner": "Sage finite rings",
+  "reason": "domain refusal, as before: a symbolic modulus whose rounded double is negative (a floor of the zero part of a complex constant is -1.0) gives no residue; not a size or work limit"
+ },
  "lib/_sage_ff.py :: PolynomialRing_ff_.irreducible_element :: raise NotImplementedError(\"irreducible_element with algorithm=%r is not supported yet (only 'first_lexicographic')\" % algorithm) #0": {
   "class": "none",
   "owner": "finite fields + configuration",
