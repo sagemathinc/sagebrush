@@ -367,9 +367,9 @@ def subsref_(nargout, A, S):
         elif not last:
             # (x.name(args): a method uncalled, which the arguments call)
             A = _m.brace_b(A, arg) if kind == "b" else _m.mfield(A, arg) if path[k + 1][0] == "p" else _m.field_b(A, arg)
-        elif kind == "f" and type(A) in (_m.Obj, _m.ObjArr, MapObj) and arg in (A.methods if type(A) is MapObj else A.cls.methods):
+        elif kind == "f" and _m._is_method(A, arg):
             # (a method, called once, with the whole array)
-            r = _m.mfield(A, arg).call(nargout, [])
+            r = _m.field_n(A, arg, nargout)
             return [cp(x) for x in r] if type(r) is list else cp(r)
         elif nargout > 1:
             vals = _m.brace_cs(A, arg) if kind == "b" else _m.field_cs(A, arg)

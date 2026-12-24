@@ -2589,6 +2589,26 @@ def cps(vals):
     return [cp(v) for v in vals]
 
 
+def _is_method(obj, name):
+    """whether obj.name is a method (a property of that name comes first), a class's static method or a namespace's
+    function, which obj.name calls"""
+    t = type(obj)
+    if t is MapObj:
+        return name in obj.methods
+    if t is Namespace:
+        return type(obj.member(name)) in (Builtin, Function)
+    cd = obj.cls if t is Obj or t is ObjArr else _CD_CTORS.get(obj) if t is Builtin else None
+    return cd is not None and name in cd.methods and name not in cd.props and name not in cd.consts
+
+
+def field_n(obj, name, nargout, ctx=None):
+    """[v1, ..., vn] = obj.name: a method called once for its outputs, or a list's values, each copied"""
+    if _is_method(obj, name):
+        m = mfield(obj, name, ctx)
+        return m.call(nargout, [])
+    return cps(field_cs(obj, name) if ctx is None else field_cs(obj, name, ctx))
+
+
 def cp_def(v):
     """cp of an argument or an output, which may not have a value: left out of the call, or not assigned"""
     return v if type(v) is Undef else cp(v)
@@ -3628,17 +3648,15 @@ def _quoted_colons(args):
 
 def index(obj, args):
     """obj(args)"""
-    if not args:
-        return obj
     t = type(obj)
     if t is Obj:
         # (one object: obj(1) is itself; obj([1 1 1]) an array of it)
         if _cd()._ones(args):
-            return obj
+            return cp(obj)
         obj = ObjArr(obj.cls, [obj], (1, 1))
         t = ObjArr
     # fast paths: one or two scalar subscripts of an array
-    if t is np.ndarray and len(args) <= 2 and type(args[0]) is float and (len(args) == 1 or type(args[1]) is float):
+    if t is np.ndarray and args and len(args) <= 2 and type(args[0]) is float and (len(args) == 1 or type(args[1]) is float):
         if len(args) == 1:
             a0 = args[0]
             k = int(a0) if 1 <= a0 <= obj.size else _NOIX
@@ -3678,7 +3696,7 @@ def index(obj, args):
         items = [cp(obj.a[int(k)]) for k in pos.reshape(-1)]
         return obj._like(items, out)
     if t is Sparse:
-        return _sp.index(obj, args)
+        return _sp.index(obj, args) if args else cp(obj)
     if isinstance(obj, HandleObj):
         pos, out = _positions((1, 1), args)
         return obj if pos.size == 1 else HandleArr([obj] * pos.size, out)

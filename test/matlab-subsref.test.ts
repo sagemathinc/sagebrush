@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -59,7 +59,9 @@ test("lists, shared maps and object arrays: one value where one is needed, and n
     "try, m.values{1} = 9; ck(false, 88); catch, end, try, m.keys{1} = 'b'; ck(false, 89); catch, end, try, m.KeyType(1) = 'x'; ck(false, 90); catch, end, ck(isequal(m.keys(), {'a'}) && m('a') == 3 && strcmp(m.KeyType, 'char'), 91);",
     "s = struct('m', containers.Map({':','a'}, {17,99})); ck(getfield(s, 'm', {':'}) == 17 && s.m(':') == 17 && subsref(s, substruct('.', 'm', '()', {':'})) == 17, 92); s = setfield(s, 'm', {':'}, 5); ck(s.m(':') == 5, 93);",
     "no(94, @() subsref(struct('abcd', 42), substruct('.', ['ab';'cd']))); no(95, @() substruct('.', '')); no(96, @() substruct(['(';')'], {1}));",
-    "A = 1:3; ck(isequal(A(), A) && isequal(subsref(A, substruct('()', {})), A), 97);",
+    "A = 1:3; ck(isequal(A(), A) && isequal(subsref(A, substruct('()', {})), A), 97); B = A(); B(1) = 99; ck(isequal(A, 1:3), 98); C = {1,2}; D = C(); D{1} = 9; ck(isequal(C, {1,2}), 99); s = struct('a', {1,2}); u = s(); u(1).a = 9; ck(s(1).a == 1, 100); S = sparse(eye(3)); T = S(); T(1,1) = 5; ck(S(1,1) == 1, 101); z = 5; ck(z() == 5, 102);",
+    "no(103, @() testfn()); clear A; try, A(); ck(false, 104); catch, end",
+    "function testfn(callback), callback(); disp('continued'), end",
     "function probe(), error('called'); end",
     "function no(n, f), try, f(); fprintf('FAIL %d\\n', n); catch, end, end",
   ]), "");
@@ -67,18 +69,26 @@ test("lists, shared maps and object arrays: one value where one is needed, and n
 
 test("subsref on an array of objects: a method is called once, a property is a list", () => {
   const dir = mkdtempSync(join(tmpdir(), "sb-subsref-"));
-  writeFileSync(join(dir, "Pair.m"), ["classdef Pair", "properties", "x = [4 5]", "end", "methods", "function [a, b] = parts(obj)", "a = numel(obj); b = 99;", "end", "end", "end"].join("\n") + "\n");
+  writeFileSync(join(dir, "Pair.m"), ["classdef Pair", "properties", "x = [4 5]", "end", "methods", "function [a, b] = parts(obj)", "a = numel(obj); b = 99;", "end", "end", "methods (Static)", "function [a, b] = two(), a = 7; b = 8; end", "function r = f(), r = 20; end", "end", "end"].join("\n") + "\n");
+  mkdirSync(join(dir, "@Box"));
+  writeFileSync(join(dir, "@Box", "Box.m"), "classdef Box\nproperties\nf = 10\nend\nend\n");
+  writeFileSync(join(dir, "@Box", "f.m"), "function r = f(obj)\nr = 20;\nend\n");
+  mkdirSync(join(dir, "+geom"));
+  writeFileSync(join(dir, "+geom", "pair.m"), "function [a, b] = pair()\na = 3; b = 4;\nend\n");
   writeFileSync(join(dir, "main.m"), [
     "q = Pair(); p = Pair(); p(2) = Pair();",
     "[a, b] = subsref(p, substruct('.', 'parts')); [c, d] = subsref(p, substruct('.', 'parts', '()', {})); [e, f] = subsref(q, substruct('.', 'parts')); disp([a b c d e f])",
     "[a, b] = subsref(p, substruct('.', 'x')); disp([a b subsref(q, substruct('.', 'x', '()', {2})) subsref(p, substruct('()', {2}, '.', 'x', '()', {2}))])",
     "try, subsref(p, substruct('.', 'x', '()', {2})), catch, disp('refused'), end",
     "try, p.x(2), catch, disp('refused'), end",
+    "[a, b] = p.parts; [c, d] = q.parts; n = 'parts'; [e, f] = p.(n); [g, h] = Pair.two; [k, l] = geom.pair; [t, u] = p.x; fprintf('%d ', a, b, c, d, e, f, g, h, k, l, t, u); disp(' ')",
+    "o = Box(); o.f = @() 42; v = subsref(o, substruct('.', 'f')); [w] = o.f; disp(class(v)), disp(class(w))",
+    "r = q(); r.x = 1; r2 = q(1); r2.x = 1; r3 = p(); r3(1).x = 1; disp([q.x p(1).x])",
     "[a] = p.parts; disp([a numel({p.parts}) numel({p.x})])",
   ].join("\n") + "\n");
   const r = spawnSync(process.execPath, [cli, "--matlab", "main.m"], { cwd: dir, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(r.stdout.trim().split(/\s+/), "2 99 2 99 1 99 4 5 4 5 5 5 refused refused 2 1 2".split(" "));
+  assert.deepEqual(r.stdout.trim().split(/\s+/), "2 99 2 99 1 99 4 5 4 5 5 5 refused refused 2 99 1 99 2 99 7 8 3 4 4 5 4 5 function_handle function_handle 4 5 4 5 2 1 2".split(" "));
 });
 
 test("what these refuse", () => {
