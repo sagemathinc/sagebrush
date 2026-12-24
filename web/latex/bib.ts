@@ -5,7 +5,7 @@
 // bundled. Plain's style only (sorted by author, year and title; numbered labels); fields it has no place for are left
 // out, but a doi, an eprint and a url are shown, simply. Pure: test-latex-units.mjs checks it.
 
-import { PLAIN_MACROS, labelStyle, nameParts, plainBbl, titleCase, wrapLine } from "./bib-plain";
+import { PLAIN_MACROS, labelStyle, listsAsCited, nameParts, plainBbl, titleCase, wrapLine } from "./bib-plain";
 type Entry = import("./bib-plain").Entry;
 type LabelStyle = import("./bib-plain").LabelStyle;
 /** `preamble`: each @preamble's text. */
@@ -159,6 +159,11 @@ export function citedKeys(texts: string[]): Cited {
     for (const k of m[1].split(",").map((x) => x.trim()).filter(Boolean)) { if (k === "*") { all = true; allAt ??= keys.length; } else keys.push(k); }
   return allAt !== undefined ? { all, keys, allAt } : { all, keys };
 }
+/** The style the texts' first \bibliographystyle names, "" for none: the first render's, before what ran is known. */
+export function bibStyle(texts: string[]): string {
+  for (const t of texts) { const m = /\\bibliographystyle\s{0,20}\{([^{}]{0,200})\}/.exec(uncomment(t)); if (m) return m[1].trim(); }
+  return "";
+}
 /** The .bib names a document's \bibliography gives (".bib" added where it isn't written), in order. */
 export function bibNames(texts: string[]): string[] {
   const out: string[] = [];
@@ -227,21 +232,23 @@ export function bibToBbl(bibs: string[], cited: Cited, style?: LabelStyle, numbe
   // (the @preambles' text comes first, as BibTeX writes it: often a \newcommand the entries use. If a group in it is left
   //  open, those whose own groups are closed, or none)
   const pre = [bib.preamble, bib.preamble.filter((p) => closed(bblLines(p)))].map((ps) => bblLines(ps.join(""))).find(closed);
-  return (pre ? pre + "\n" : "") + plainBbl(entries, bib.entries, (lk) => asCited.get(lk) ?? bib.entries.get(lk)!.key, style, numbers);
+  return (pre ? pre + "\n" : "") + plainBbl(entries, bib.entries, (lk) => asCited.get(lk) ?? bib.entries.get(lk)!.key, listsAsCited(cited.bst ?? ""), style, numbers);
 }
 
 /** The .bbl for a document's texts (its own and its included files'), the .bib files its \bibliography names read by
  * `read` (undefined for one not read; `crlfEnd`: its bytes end with CRLF, which its text, LF only, doesn't show): null if
  * none is. inputs.ts's engineInputs takes it as its `makeBbl`. */
 // (allAt: with all (\\nocite{*}), how many of keys come before it; none, all of them)
-export type Cited = { all: boolean; keys: string[]; over?: boolean; allAt?: number; nat?: { style: string; numbers: boolean; whole?: boolean } | null };
-/** `cited`: the keys a render cited (render.mjs's cites, \cite's through macros included), and natbib's style there, else those the texts show. */
+// (bst: the \bibliographystyle, its first, as BibTeX takes it; "" for none; undefined where the render didn't say, a
+//  worker from before it)
+export type Cited = { all: boolean; keys: string[]; over?: boolean; allAt?: number; bst?: string; nat?: { style: string; numbers: boolean; whole?: boolean } | null };
+/** `cited`: the keys a render cited (render.mjs's cites, \cite's through macros included), the style and natbib's part there, else those the texts show. */
 export function bblFor(texts: string[], read: (name: string) => string | { text: string; crlfEnd?: boolean } | undefined, cited?: Cited): { bbl: string; cited: Cited } | null {
   // (a final CRLF put back: BibTeX reads the LF after the last CR as a line of its own, so the CR's line isn't the last;
   //  a text alone is what a worker from before #5734 reads, still open when this chunk is fetched after a deploy)
   const bibs = bibNames(texts).map(read).filter((k) => k !== undefined).map((k) => typeof k === "string" ? k : k.crlfEnd ? k.text.replace(/\n$/, "\r\n") : k.text);
   // (natbib's part: the render's, not known before its chunk is there)
-  const nat = cited?.nat !== undefined ? cited.nat : natGuess(texts), c = { ...(cited ?? citedKeys(texts)), nat };
+  const nat = cited?.nat !== undefined ? cited.nat : natGuess(texts), c = { ...(cited ?? citedKeys(texts)), bst: cited?.bst ?? bibStyle(texts), nat };
   // (by number the labels are for \citet's names, whatever a \citestyle says; REVTeX's whole years, and rmp's list then by full first names)
   const base = nat && (nat.numbers || !numberedElsewhere(texts)) ? labelStyle(nat.style.replace(/\.bst$/, "")) : undefined, style = base?.rev && nat?.whole ? { ...base, year4: undefined, first: "full" as const } : base;
   return bibs.length ? { bbl: bibToBbl(bibs, c, style, nat?.numbers), cited: c } : null;

@@ -566,6 +566,11 @@ function formatEntry(type: string, f: Field, cite: string, bare: boolean): strin
   return item.finish();
 }
 
+// (the styles that list the entries as they are cited, not by author: each of TeX Live's that gave four entries, none of
+//  whose fields is in their order, back in the order cited (its .bst run by bibtex, never read). A path before the name, or .bst after it, is as good)
+const CITED = /^(?:(?:a|(?:dk|is|iran|iranlatin)-|bab|ger|jur|pl|swe)?unsrt|unsrt(?:-f[ar]|url|din|nm|nat(?:-fr)?)|babunsrt-[fl][lf]|mbunsrtdin|j?IEEEtran(?:M?N|M)?|IEEJtran|ieeetr(?:-f[ar])?|ieeepes|elsarticle-num(?:-names)?|vancouver|naturemag(?:doi)?|apsrev(?:M|4-[12])?|aipnum4-[12]|aapmrev4-2|iopart-num|quantum|spiebib|pnas2009|achemso|angew|rsc|biochem|bjnano|biolett|revcompchem|ChemCommun|ChemEurJ|InorgChem|JAmChemSoc(?:_all)?|jcc|jpc|pccp|nar|cmpj|fbs|ijqc|prtec|aiaa|aichej|asmeconf|asmejour|aunsnot|chetref|cv|imac|listbib|lion-msc|tufte|SFEE|abntex2-num|cqunumerical|gbt7714(?:-2005)?-numerical|u?gost(?:2003|2008[ln]?)|hithesis|hitsz(?:beamer|thesis)|nxuthesis-(?:bachelor|numeric)|seuthesi(?:s|x)|stb-bib-eng-n|thubeamer|thuthesis-(?:bachelor|numeric)|uestcthesis|usmeg-n)$/;
+export const listsAsCited = (style: string): boolean => CITED.test(style.replace(/^.*\/|\.bst$/g, ""));
+
 /** An author-year style. The list: as cited (`sort` false), or by authors, year and then `tie` (the citation key, the title,
  * or as cited). Its labels: "&" for "and" (`amp`), the short form with initials (`initials`). How authors sort: `first`
  * names in full, by initials or not at all; "van der" before the surname or not at all (`noVon`); "others" after
@@ -677,11 +682,12 @@ function labelParts(type: string, f: Field, key: string, style: LabelStyle): { s
  * @param chosen entries in BibTeX's reading order, including parents selected by bib.ts
  * @param all database entries by lower-case key in database order, for field inheritance
  * @param keyOf spelling of a lower-case key in the document
+ * @param asCited the list in `chosen`'s order, not by author (listsAsCited), when no `style` says
  * @param style an author-year style's labels, for natbib: \\bibitem[Jones et~al.(1990)Jones, Baker, and Fox]{key}, its
  *   list's order, and a letter for each entry of the same authors and year; the entries' text stays plain's
  * @param numbers natbib cites by number: the label's authors are for \\citet, its letters dropped
  */
-export function plainBbl(chosen: Entry[], all: Map<string, Entry>, keyOf: (lowerKey: string) => string, style?: LabelStyle, numbers = false): string {
+export function plainBbl(chosen: Entry[], all: Map<string, Entry>, keyOf: (lowerKey: string) => string, asCited = false, style?: LabelStyle, numbers = false): string {
   const listed = new Set(chosen.map(({ key }) => key.toLowerCase()));
   const position = new Map([...all.keys()].map((key, i) => [key, i]));
   const entries = chosen.map(({ key, type, fields }) => {
@@ -696,7 +702,7 @@ export function plainBbl(chosen: Entry[], all: Map<string, Entry>, keyOf: (lower
     const sort = [sortAuthor(type, f, style), sortText(f("year")), tie].join("    ").slice(0, 500);
     return { key: keyOf(lowerKey), type, f, cite, sort };
   });
-  if (!style || style.sort) entries.sort((a, b) => a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0);
+  if (style ? style.sort : !asCited) entries.sort((a, b) => a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0);
   // With equal-width labels, the first one supplies the bibliography's label width.
   const widest = entries.length ? "1" + "0".repeat(String(entries.length).length - 1) : "";
   const bbl = [`\\begin{thebibliography}{${widest}}\n${style ? "\\providecommand{\\natexlab}[1]{#1}\n" : ""}\n`];

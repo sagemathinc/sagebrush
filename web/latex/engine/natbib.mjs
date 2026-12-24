@@ -35,11 +35,11 @@ class Natbib {
       for (const a of fields) walk(a, notes);
       for (const k of notes) walk(k, []);
     };
-    // (a hook's code, \AddToHook{cmd/maketitle/after}{...}, isn't run here: not read, \begin{document}'s aside)
+    // (a hook's code, \AddToHook{cmd/maketitle/after}{...}, isn't run here: not read)
     const walk = (nodes, late = null) => {
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i], cs = this.csName(n);
-        if (cs === "AddToHook" && !/^\s*begindocument/.test(this.str(this.arg(nodes, i)[0]))) i = this.arg(nodes, this.opt(nodes, this.arg(nodes, i)[1])[1])[1]; else if (cs === "bibliographystyle" && late !== false) d.style ??= this.str(this.arg(nodes, i)[0]).trim();
+        if (cs === "AddToHook") i = this.arg(nodes, this.opt(nodes, this.arg(nodes, i)[1])[1])[1]; else if (cs === "bibliographystyle" && late !== false) d.style ??= this.str(this.arg(nodes, i)[0]).trim();
         else if (late === null && F.includes(cs)) {
           const [a, j] = this.arg(nodes, this.opt(nodes, i)[1]);
           walk(a, false);
