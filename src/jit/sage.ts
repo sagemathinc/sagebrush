@@ -45,6 +45,7 @@ const METHODS: Record<string, Sig> = {
   is_power_of: [PY_BOOL, 1], is_even: [PY_BOOL, 0], is_odd: [PY_BOOL, 0], is_one: [PY_BOOL, 0], is_zero: [PY_BOOL, 0], is_unit: [PY_BOOL, 0],
   divides: [PY_BOOL, 1],
 };
+export const isIntMethod = (name: string) => Object.hasOwn(METHODS, name);
 // Lists of integers a for loop can go through. (primes() makes them one at a time, perhaps without an end.)
 const LISTS = new Set(["prime_range", "divisors", "prime_divisors"]);
 const LIST_METHODS = new Set(["divisors", "prime_divisors", "digits", "bits"]);

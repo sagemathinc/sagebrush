@@ -110,7 +110,8 @@ function classify(x: any, depth: number): Ty | null {
         return els.every((t): t is Ty => t !== null) ? { k: "tuple", els } : null;
       }
       if (x instanceof NDArray) {
-        if ((x as any).$cls !== (NDArray.prototype as any).$cls || x.ro) return null;
+        // (elements that are not aligned, or of the other byte order, are read through a DataView: the interpreter's)
+        if ((x as any).$cls !== (NDArray.prototype as any).$cls || x.ro || !ArrayBuffer.isView(x.data)) return null;
         const nd = x.shape.length;
         if (nd < 1 || nd > 2) return null;
         const el = x.dt === D.float64 ? NP_FLOAT : x.dt === D.int64 ? NP_INT : x.dt === D.bool ? NP_BOOL : null;

@@ -71,14 +71,18 @@ function arrays(x: any): NDArray[] {
 }
 /** Whether every NaN counts as the same. */
 let anyNaN = false;
-const plainNaN = (d: any) => { if (d.some((v: any) => v !== v)) for (let i = 0; i < d.length; i++) if (d[i] !== d[i]) d[i] = NaN; return d; };
+/** The memory of an array's data. (An unaligned array's is a DataView, `raw`, and its elements are not at whole indices.) */
+function bytesOf(d: any): Buffer {
+  const v = d.raw ?? d;
+  return Buffer.from(v.buffer, v.byteOffset, v.byteLength);
+}
 function snapshot(x: any): unknown {
   if (x instanceof NDArray) {
-    const from = anyNaN && x.dt.kind === "f" ? plainNaN(x.data.slice()) : x.data;
-    const bytes = Buffer.from(from.buffer, from.byteOffset, from.byteLength);
+    const bytes = bytesOf(x.data);
+    const nan = (i: number) => anyNaN && x.dt.kind === "f" && x.data[i] !== x.data[i];
     const w = x.data.BYTES_PER_ELEMENT;
     // (the order in memory too: a later sum adds in it)
-    return [Obj.typeName(x), x.dt.name, x.shape, x.shape.map((n, d) => n > 1 && x.size ? x.strides[d] : 0), positions(x).map(i => bytes.toString("hex", w * i, w * (i + 1))).join("")];
+    return [Obj.typeName(x), x.dt.name, x.shape, x.shape.map((n, d) => n > 1 && x.size ? x.strides[d] : 0), positions(x).map(i => nan(i) ? "nan" : bytes.toString("hex", w * i, w * (i + 1))).join("")];
   }
   if (Array.isArray(x)) return [Obj.typeName(x), x.map(snapshot)];
   if (x instanceof Obj.FloatBox) return ["FloatBox", anyNaN && x.v !== x.v ? "nan" : floatBits(x, x.v)];
@@ -91,7 +95,7 @@ function snapshot(x: any): unknown {
 // argument aliases either view. Reset the argument storage between runs.
 function observe(m: any, f: any, args: any[], on: boolean) {
   const inputs = arrays(args);
-  const saved = inputs.map(a => a.data.slice());
+  const saved = inputs.map(a => Buffer.from(bytesOf(a.data)));
   try {
     const [r, error, output, rng] = m.run(f, args, on);
     const results = arrays(r);
@@ -113,7 +117,7 @@ function observe(m: any, f: any, args: any[], on: boolean) {
     }
     return { before, writes };
   } finally {
-    inputs.forEach((a, i) => a.data.set(saved[i]));
+    inputs.forEach((a, i) => bytesOf(a.data).set(saved[i]));
   }
 }
 const refusals = new Map<string, number>();
@@ -553,7 +557,8 @@ function hostile(n: number, seed: number): Row[] {
         `np.resize(np.array([0.1, 0.7, -0.3], dtype=np.float32), ${size})`]) :
       kind === "?" ? `np.arange(${size}) % 3 == ${pick([0, 1])}` : `np.resize(np.array([3, -4, 0, ${pick(["7", "2**31-1", "-2**31"])}], dtype=np.${kind === "i4" ? "int32" : "int64"}), ${size})`;
     const w = kind === "?" ? 1 : +kind[1];
-    return pick([v, v, `moved(${v}, 1)`, `moved(${v}, ${w})`, `moved(${v}, 3)`, `(${v})[::-1]`, `np.repeat(${v}, 2)[::2]`,
+    // (an array that is not aligned is the interpreter's: one of them now and then)
+    return pick([v, v, `moved(${v}, ${pick([1, 3])})`, `moved(${v}, ${w})`, `(${v})[1:]`, `(${v})[::-1]`, `np.repeat(${v}, 2)[::2]`,
       ...size % 4 ? [] : [`(${v}).reshape(-1, 4)`, `(${v}).reshape(4, -1).T`, `np.asfortranarray((${v}).reshape(-1, 4))`, `moved(${v}, 1).reshape(-1, 4)`]]);
   };
   const number = () => pick(["np.True_", "np.False_", "True", "np.float64(1.5)", "np.float64('nan')", "np.int64(3)", "np.int64(0)", "np.float32(0.5)", "np.int32(-2)", "2", "0", "0.5", "-0.0", "float('nan')", "2**53 + 1", "(1, 2.5)", "None"]);
