@@ -83,6 +83,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "0 \nnegative length vectors are not allowed \n"
+  },
+  {
+   "id": "length-product-in-doubles",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"negative length vectors are not allowed\"\n[1] \"vector is too large\"\n[1] 0\n[1] \"negative length vectors are not allowed\"\n"
   }
  ],
  "file": "rill-tests/arr/test_4.R",

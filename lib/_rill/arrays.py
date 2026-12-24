@@ -27,6 +27,7 @@ reads them (access._parse_number: hex too).
 """
 
 import itertools
+import math
 
 from . import mem
 from .eval import NotSupported, RError
@@ -142,18 +143,18 @@ _MOST = 2 ** 52
 
 
 def _length_of(sess, call, v):
-    """array()'s length from its extents: their product, in whole numbers.  Its errors are R 4.5.3's, each limit with
+    """array()'s length from its extents: their product, in doubles (c(2^27 - 1, 2^27 + 1, 512) is 2^63).  Its errors are R 4.5.3's, each limit with
     recorded cases on both sides (rill-tests/arr/test_2.R, test_4.R): "negative length vectors are not allowed" for a
     product below 0 or from 2^63 on, "vector is too large" for the others above 2^52, else the message about the first
     extent that is NA or negative.  In the product an NA counts as -2^31 (c(NA, NA) is too large, as 2^62 is, and
     c(NA, NA, 2) negative, as 2^63), and one that passes a double's range before a 0 comes stays past it."""
-    count, coerced, p, past, bad = 0, False, 1, False, None
+    count, coerced, p, past, bad = 0, False, 1.0, False, None
     for d, c in _extent_values(v, "array(dim =)"):
         count += 1
         coerced = coerced or c
         if not past:
-            p *= -2 ** 31 if d is None else int(d)
-            past = abs(p) >= 2 ** 1024
+            p *= -2.0 ** 31 if d is None else float(d)
+            past = math.isinf(p)
         if bad is None and (d is None or d < 0):
             bad = "the dims contain missing values" if d is None else "the dims contain negative values"
     if coerced:
@@ -166,7 +167,7 @@ def _length_of(sess, call, v):
         raise RError("vector is too large", call)
     if bad is not None:
         raise RError(bad, call)
-    return count, p
+    return count, int(p)
 
 
 def array(sess, call, args):

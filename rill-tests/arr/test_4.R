@@ -36,3 +36,5 @@ f(2^26, 2^26, 2); f(-1, -1, 2^26, 2^26, 2)
 #-- product-past-double
 f <- function(...) tryCatch(cat(length(array(1, c(...))), "\n"), error = function(e, ...) cat(conditionMessage(e), "\n"))
 do.call(f, as.list(c(rep(2^30, 34), 0))); do.call(f, as.list(c(rep(2^30, 35), 0)))
+#-- length-product-in-doubles
+f <- function(d) tryCatch(length(array(1, d)), error = conditionMessage); f(c(2^27 - 1, 2^27 + 1, 512)); f(c(2^27 - 1, 2^27 + 1, 511)); f(c(2^27 - 1, 2^27 + 1, 512, 0)); f(c(2^27 - 1, 2^27 + 1, rep(2^30, 32), 1024, 0))

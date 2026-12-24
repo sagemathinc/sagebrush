@@ -53,6 +53,78 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 2\n"
+  },
+  {
+   "id": "promises-global-order-shows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "promises-global-eapply-order-shows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "promises-global-quiet",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 3\n $ a: num 1\n $ b: num 2\n $ x: num 1\n"
+  },
+  {
+   "id": "promises-through-another-order-shows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "promises-through-another-quiet",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ a: num 2\n $ b: num 1\n"
+  },
+  {
+   "id": "promises-constant-beside-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n2 1 \n"
+  },
+  {
+   "id": "promises-error-beside-constant",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\"\n"
+  },
+  {
+   "id": "promises-two-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid argument to unary operator\"\n"
+  },
+  {
+   "id": "promises-own-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "abs\nList of 2\n $ a: num 2\n $ b: num 1\n"
+  },
+  {
+   "id": "attached-repeated-25-removed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n"
+  },
+  {
+   "id": "attached-repeated-25-removed-copy",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "attached-repeated-24-removed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
   }
  ],
  "file": "rill-tests/env/test_11.R",

@@ -13,7 +13,7 @@ from .r_names import NAMES
 from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, INNER, MISSING, NULL, ExitFunction, HiddenCall, Lang, PathFrame,
                      check_name,
                      RBuiltin, RClosure, REnv, RList, RPairlist,
-                     RVector, SpecialFrame, Sym, sym)
+                     RVector, SpecialFrame, Sym, sym, user_marked)
 
 
 # (the refusal of what reaches lapply's own frame, evalenv.py)
@@ -78,20 +78,29 @@ class AttachedFrame(EnvFrame):
     evaluated in it finds the names past it through _Past.
     older: for a list with a name more than once, the name's earlier values, oldest first, which R keeps under the
     last one: ls() lists each and rm() uncovers the one before; given, that list's names in order; places, how often
-    each stands in it, less the times rm() took it."""
-    __slots__ = ("name", "older", "given", "places")
+    each stands in it, less the times rm() took it; most, the most names it had when rm() took one; added, whether
+    rm() took one the list hadn't."""
+    __slots__ = ("name", "older", "given", "places", "most", "added")
 
     def __init__(self, sess, name, bindings, older=None, given=()):
         EnvFrame.__init__(self, _PastFrame(sess, self), True)
         self.name, self.bindings, self.older, self.given, self.places = name, bindings, older, given, {}
+        self.most, self.added = 0, False
         for n in given:
             self.places[n] = self.places.get(n, 0) + 1
 
     def check_repeated(self, what):
-        """Refuse the value of a name the list repeats once names were added and there are more than SETTLED: with 24
-        R 4.5.3 still gives the newest value, with 25 it can give the older one (rill-tests/env/test_11.R)."""
-        if self.older and len(self.bindings) > SETTLED and len(self.bindings) > len(set(self.given)):
+        """Refuse the value of a name the list repeats once names were added and there were more than SETTLED: with 24
+        R 4.5.3 still gives the newest value, with 25 it can give the older one, after rm() of some too
+        (rill-tests/env/test_11.R)."""
+        if self.older and max(self.most, len(self.bindings)) > SETTLED and \
+                (self.added or any(n not in self.places for n in self.bindings)):
             raise NotSupported("%s of an attached list that repeats a name, with so many names added" % what)
+
+    def removing(self, name):
+        """rm() takes name: what check_repeated() has to know of the names before."""
+        self.most = max(self.most, len(self.bindings))
+        self.added = self.added or name not in self.places
 
     def values_of(self, names, values):
         """values, of names as order() gives them, a repeated name's newest value first, the one get() finds (R 4.5.3:
@@ -114,6 +123,8 @@ def names_of(frame, bindings):
 def unbind(sess, frame, bindings, name):
     """rm() of a name bindings has; frame is False for with()'s environment."""
     older = getattr(frame, "older", None)
+    if older:
+        frame.removing(name)
     if older and frame.places.get(name):
         frame.places[name] -= 1  # (with none left, the name made again comes after the others)
     if older and older.get(name):
@@ -1199,32 +1210,58 @@ def _values(sess, frame, every, what):
         raise NotSupported("%s of an environment with a missing argument" % what)
     if isinstance(frame, AttachedFrame):
         frame.check_repeated(what)
-    if getattr(frame, "hashed", False):
+    if frame is None or getattr(frame, "hashed", False):
         # (R forces promises in the order of its listing, which is arbitrary: Rill's own order would show)
-        waiting = [v.expr for v in map(bindings.get, names) if isinstance(v, _Promise) and v.value is UNFORCED]
-        if len(waiting) > 1 and not all(map(_quiet, waiting)):
-            raise NotSupported("%s of an environment with several promises whose order could show" % what)
+        waiting = [v for v in map(bindings.get, names) if isinstance(v, _Promise) and v.value is UNFORCED and
+                   isinstance(v.expr, (Lang, Sym))]
+        if len(waiting) > 1:
+            _force_quiet(sess, waiting, what)
     return names, bindings
 
 
 # (functions whose calls change nothing and write nothing)
-_QUIET = frozenset(("(", "+", "-", "*", "/", "^", "%%", "%/%", ":", "==", "!=", "<", ">", "<=", ">=", "&", "|", "!", "c",
-                    "list", "function", "[", "[[", "$", "rep", "seq", "sum", "length", "sqrt", "exp", "paste", "paste0",
-                    "numeric", "character", "matrix", "data.frame", "quote"))
+_QUIET = frozenset((
+    "(", "+", "-", "*", "/", "^", "%%", "%/%", ":", "==", "!=", "<", ">", "<=", ">=", "&", "|", "!", "c", "list",
+    "function", "[", "[[", "$", "rep", "seq", "seq_len", "seq_along", "sum", "prod", "max", "min", "mean", "median",
+    "range", "abs", "sqrt", "exp", "log", "floor", "ceiling", "trunc", "round", "sign", "sin", "cos", "tan", "length",
+    "names", "nchar", "toupper", "tolower", "rev", "sort", "unique", "paste", "paste0", "numeric", "character",
+    "logical", "integer", "vector", "matrix", "data.frame", "quote", "is.na", "any", "all", "as.character",
+    "as.numeric", "as.integer", "as.logical", "nrow", "ncol", "dim", "t"))
 
 
-def _quiet(expr):
-    """Whether the value of a promise's expression doesn't depend on when it is forced: constants, names and calls of
-    _QUIET."""
-    todo = [expr]
+def _force_quiet(sess, waiting, what):
+    """Force several promises of an environment whose order R's listing makes, when no order of them can show: each is
+    made of _QUIET functions and constants, of names bound to values, and of other such promises.  Refused where one
+    may do more, or raises an error or a warning: the first would be seen."""
+    def refuse(*_, **__):
+        raise NotSupported("%s of an environment with several promises whose order could show" % what)
+    todo, seen = [(v.expr, v.env) for v in waiting], set()
     while todo:
-        e = todo.pop()
+        e, env = todo.pop()
         if isinstance(e, Lang):
-            if not isinstance(e.fn, Sym) or e.fn.name not in _QUIET:
-                return False
-            if e.fn.name not in ("function", "quote"):
-                todo += [v for _, v in e.args]
-    return True
+            f = e.fn.name if isinstance(e.fn, Sym) else None
+            if f not in _QUIET or sess._binding(f, env)[0] is not None:
+                refuse()
+            if f == "$":
+                todo.append((e.args[0][1], env))
+            elif f not in ("function", "quote"):
+                todo += [(v, env) for _, v in e.args]
+        elif isinstance(e, Sym):
+            v, _ = sess._binding(e.name, env)
+            if v is MISSING or user_marked(v):
+                refuse()
+            if isinstance(v, _Promise) and v.value is UNFORCED and id(v) not in seen:
+                seen.add(id(v))
+                todo.append((v.expr, v.env))
+    sess.warn = refuse
+    try:
+        for v in waiting:
+            if v.value is UNFORCED:
+                sess.evaluate(v)
+    except RError:
+        refuse()
+    finally:
+        del sess.warn
 
 
 def as_list(sess, call, args):
@@ -1244,7 +1281,7 @@ def as_list(sess, call, args):
     with mem.reserve(n, "list", (n, "character"), *order_temps(total), (n, "character")):
         names, bindings = _values(sess, frame, every, "as.list()")
         # (promises forced in order()'s order, then sorted: R 4.5.3)
-        method = Lang(sym("as.list.environment"), [call.args[0]]) if call is not None and call.args else None
+        method = Lang(sym("as.list.environment"), list(call.args)) if call is not None and call.args else None
         values = [_forced_member(sess, bindings, k, method, ["as.list", "as.list.environment"], "as.list()")
                   for k in names]
         if getattr(frame, "older", None):

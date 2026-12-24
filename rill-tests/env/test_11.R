@@ -17,3 +17,27 @@ e <- attach(list(a = 1, a = 2, b = 3)); for (i in 1:22) assign(paste0("c", i), i
 e <- attach(list(a = 1, a = 2, b = 3)); for (i in 1:23) assign(paste0("c", i), i, envir = e); as.list(e, sorted = TRUE)$a
 #-- attached-repeated-25-copy
 e <- attach(list(a = 1, a = 2, b = 3)); for (i in 1:23) assign(paste0("c", i), i, envir = e); attach(e, name = "copy", warn.conflicts = FALSE); get("a", "copy")
+#-- promises-global-order-shows
+x <- 1; delayedAssign("b", x); delayedAssign("a", {x <- 2; x}); as.list(.GlobalEnv, sorted = TRUE)$b
+#-- promises-global-eapply-order-shows
+x <- 1; delayedAssign("b", x); delayedAssign("a", {x <- 2; x}); eapply(.GlobalEnv, identity)$b
+#-- promises-global-quiet
+x <- 1; delayedAssign("b", x + 1); delayedAssign("a", x); str(as.list(.GlobalEnv, sorted = TRUE))
+#-- promises-through-another-order-shows
+e <- new.env(); x <- 1; delayedAssign("y", {x <- 2; x}); delayedAssign("b", x, assign.env = e); delayedAssign("a", y, assign.env = e); as.list(e, sorted = TRUE)$b
+#-- promises-through-another-quiet
+e <- new.env(); x <- 1; delayedAssign("y", x + 1); delayedAssign("b", x, assign.env = e); delayedAssign("a", y, assign.env = e); str(as.list(e, sorted = TRUE))
+#-- promises-constant-beside-call
+e <- new.env(); delayedAssign("b", abs(-1), assign.env = e); delayedAssign("a", 2, assign.env = e); unlist(as.list(e, sorted = TRUE))
+#-- promises-error-beside-constant
+e <- new.env(); delayedAssign("b", stop("b"), assign.env = e); delayedAssign("a", 2, assign.env = e); tryCatch(as.list(e, sorted = TRUE), error = conditionMessage)
+#-- promises-two-errors
+e <- new.env(); delayedAssign("b", abs("b"), assign.env = e); delayedAssign("a", -"a", assign.env = e); tryCatch(as.list(e, sorted = TRUE), error = conditionMessage)
+#-- promises-own-function
+e <- new.env(); abs <- function(x) { cat("abs\n"); x }; delayedAssign("b", abs(1), assign.env = e); delayedAssign("a", 1 + 1, assign.env = e); str(as.list(e, sorted = TRUE))
+#-- attached-repeated-25-removed
+e <- attach(list(a = 1, a = 2, b = 3)); for (i in 1:23) assign(paste0("c", i), i, envir = e); rm(c1, envir = e); c(as.list(e, sorted = TRUE)$a, eapply(e, identity)$a)
+#-- attached-repeated-25-removed-copy
+e <- attach(list(a = 1, a = 2, b = 3)); for (i in 1:23) assign(paste0("c", i), i, envir = e); rm(c1, envir = e); attach(e, name = "copy", warn.conflicts = FALSE); get("a", "copy")
+#-- attached-repeated-24-removed
+e <- attach(list(a = 1, a = 2, b = 3)); for (i in 1:22) assign(paste0("c", i), i, envir = e); rm(c1, envir = e); as.list(e, sorted = TRUE)$a

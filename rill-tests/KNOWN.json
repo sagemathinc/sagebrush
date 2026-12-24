@@ -1794,6 +1794,41 @@
    "class": "not-implemented",
    "reason": "an attached list that repeats a name, grown past 24 names: R can give the older value, Rill refuses the reading (A3: environments; design/rill.md section 5.9)",
    "sha256": "5eaf15ed321ce3f078007e94aebfcceb2f5da84b755550ac91a0e25675e0c38d"
+  },
+  "rill-tests/env/test_11.R#promises-global-order-shows": {
+   "class": "refused",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the promises' order shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_11.R#promises-global-eapply-order-shows": {
+   "class": "refused",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the promises' order shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "330df200172b59b5272f3b4f34a3000663bebe3f6350367fc7857cbe0c4cb6ed"
+  },
+  "rill-tests/env/test_11.R#promises-through-another-order-shows": {
+   "class": "refused",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the promises' order shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_11.R#promises-two-errors": {
+   "class": "refused",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the promises' order shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_11.R#promises-own-function": {
+   "class": "refused",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the promises' order shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_11.R#attached-repeated-25-removed": {
+   "class": "refused",
+   "reason": "an attached list that repeats a name, grown past 24 names: R can give the older value, Rill refuses the reading (A3: environments; design/rill.md section 5.9)",
+   "sha256": "8c74bb49b2a485f4b320d5a179f5f93a2066694a3df59d5d8b0da69a72aa01da"
+  },
+  "rill-tests/env/test_11.R#attached-repeated-25-removed-copy": {
+   "class": "refused",
+   "reason": "an attached list that repeats a name, grown past 24 names: R can give the older value, Rill refuses the reading (A3: environments; design/rill.md section 5.9)",
+   "sha256": "5eaf15ed321ce3f078007e94aebfcceb2f5da84b755550ac91a0e25675e0c38d"
   }
  },
  "format": 1
