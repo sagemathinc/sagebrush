@@ -698,7 +698,7 @@
   "rill-tests/stats/test_921.R#r10-own-rev-refused": {
    "class": "not-implemented",
    "reason": "a method of the program's own that R calls for a summary: refused (A3)",
-   "sha256": "5c1e47b5c3782ddb36a22a03675b26adc64091aa22f37736eb012015eeeb5e94"
+   "sha256": "5ce7c092877c1d5a39294ebae95baa886b6049030ea7aa8c5f97c54e95209ca0"
   },
   "rill-tests/stats/test_921.R#r11-own-finite-print-refused": {
    "class": "not-implemented",
@@ -729,6 +729,36 @@
    "class": "not-implemented",
    "reason": "a method of the program's own that R calls in summary(): refused (A3)",
    "sha256": "beec37950673d37991865dccd25a83545a0308e90d8e685aa351410a73bea655"
+  },
+  "rill-tests/stats/test_921.R#r12-own-rev-local-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "5ce7c092877c1d5a39294ebae95baa886b6049030ea7aa8c5f97c54e95209ca0"
+  },
+  "rill-tests/stats/test_921.R#r12-own-rev-print-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "564adb8d56fb0b06f763060f9fbfd679101e5b6ab7975a611c29a07f1abd77d8"
+  },
+  "rill-tests/stats/test_921.R#r12-own-count-print-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "39680cdb5f1a6d96038b44efc83ea10202f3b1ad10a63b28782fcf5178a85502"
+  },
+  "rill-tests/stats/test_921.R#r12-own-difftime-format-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "eb3b329b3b075c97e49024a7e66dc036fe28068e43a820420fb9167d31350afd"
+  },
+  "rill-tests/stats/test_921.R#r12-own-difftime-names-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "69de79eb1d66bf4009d0a566a8889bcb22d445a0655b282231935d9c5b51dbfa"
+  },
+  "rill-tests/stats/test_921.R#r12-own-date-names-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "b0765d0a3fc5f7dc39d91cfad152fe7604318517990b2ed7b52e02518818fb27"
   },
   "rill-tests/vec/test_4.R#match-incomparables": {
    "class": "r-inexact",

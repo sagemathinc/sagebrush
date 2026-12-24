@@ -1180,8 +1180,10 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         from .dispatch import refuse_own_method
         # (the generics R's print.table() was seen to call, as tables.CONSULTED's)
         for g in ("dim", "is.na", "is.numeric"):
-            # (the default too for a frame's summary, which is text: "r10-own-frame-print-refused")
-            refuse_own_method(sess, g, [*v.attrs["class"].data, *["default"] * (v.type == "character")], True)
+            # (the default too for a frame's summary, which is text, and a reversed one: "r10-own-frame-print-refused",
+            # "r12-own-rev-print-refused")
+            refuse_own_method(sess, g, [*v.attrs["class"].data,
+                                        *["default"] * (v.type == "character" or "dim" not in v.attrs)], True)
         if not v.data and "names" in v.attrs and "dim" not in v.attrs:
             # (whatever its type: "r8-rev-uses")
             sess.write_out("named character(0)\n")

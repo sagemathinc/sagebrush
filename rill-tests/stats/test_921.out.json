@@ -287,6 +287,48 @@
    "status": 1,
    "stderr": "Error: called\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "r12-own-rev-local-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "r12-own-rev-print-refused",
+   "status": 1,
+   "stderr": "Error in is.na.default(x) : called\nCalls: print -> print.table -> is.na -> is.na.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "r12-own-count-print-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] own\n"
+  },
+  {
+   "id": "r12-own-difftime-format-refused",
+   "status": 1,
+   "stderr": "Error: 'names' attribute [6] must be the same length as the vector [1]\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "r12-own-difftime-names-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in mins\n    a     b  <NA>  <NA>  <NA>  <NA> \n1.000 1.375 1.750 1.750 2.125 2.500 \n"
+  },
+  {
+   "id": "r12-own-date-names-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"2020-01-01\" \"2020-01-01\" \"2020-01-02\" \"2020-01-02\" \"2020-01-03\" \"2020-01-04\" \n"
+  },
+  {
+   "id": "r12-own-passed-over",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n      5       5       5       5       5       5       1 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n    \"5\"     \"5\"     \"5\"     \"5\"     \"5\"     \"5\"     \"1\" \nTime differences in mins\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  1.000   1.375   1.750   1.750   2.125   2.500 \n        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"2020-01-01\" \"2020-01-01\" \"2020-01-02\" \"2020-01-02\" \"2020-01-03\" \"2020-01-04\" \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n    \"5\"     \"5\"     \"5\"     \"5\"     \"5\"     \"5\"     \"1\" \n"
   }
  ],
  "file": "rill-tests/stats/test_921.R",

@@ -1529,12 +1529,14 @@ def _own_more(x, column):
 
 def refuse_own_shown(sess, v, what):
     """Refuses print() or format() (what) of a summary v where R was seen to call a method of the program's own on the
-    way ("r10-own-..."): by the kind of its values, and beside a count of NAs."""
+    way ("r10-own-...", "r12-own-..."): by the kind of its values, and beside a count of NAs."""
     every, few = _SUMMARY, _SUMMARY[:2]
     if has_class(v, "Date") or has_class(v, "difftime"):
-        ask = {"is.numeric": every[2:], "names": every if what == "format" else ()}
-        if has_class(v, "difftime"):
-            ask["length"] = ("default", "difftime")
+        own = "Date" if has_class(v, "Date") else "difftime"
+        ask = {"is.numeric": every[2:], "names": ("default", "summaryDefault", own) if what == "format" else ()}
+        if own == "difftime":
+            ask["length"] = ("default", own)
+            ask.update({"format": ("numeric", "double")} if what == "format" else {"names": ("default", own)})
     else:
         ask = {"is.numeric": every, "names": every if what == "format" else few}
         if v.type == "double":
@@ -1542,6 +1544,8 @@ def refuse_own_shown(sess, v, what):
                         **dict.fromkeys(("abs", "round", "max", "Math", "Summary"), every[1:2])})
             if "NA's" in (v.attrs["names"].data if "names" in v.attrs else ()):
                 ask.update({"as.vector": few, "as.character": every[1:2]})
+                if what == "print":
+                    ask["format"] = ("character",)
         elif what == "print":
             ask.update({"dim": few, "is.na": few})
     refuse_own(sess, [g + "." + k for g, kinds in ask.items() for k in kinds], what + "() of a summary")

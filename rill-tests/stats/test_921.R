@@ -128,3 +128,18 @@ s <- summary(c(1.5, 2)); d <- summary(as.Date(c("2020-01-01", "2020-01-04"))); a
 length.default <- is.finite.default <- `[<-.default` <- function(...) stop("called"); print(d); print(format(d))
 #-- r11-own-frame-assign-refused
 v <- data.frame(a = c(1.5, 2, 9)); `[<-.summaryDefault` <- function(x, i, value) stop("called"); summary(v)
+#-- r12-own-rev-local-refused
+f <- function(s) { rev.summaryDefault <- function(x, ...) "mine"; rev(s) }; print(f(summary(c(1, 2, 4))))
+#-- r12-own-rev-print-refused
+s <- rev(summary(c(1, 2, 4))); is.na.default <- function(x) stop("called"); print(s)
+#-- r12-own-count-print-refused
+s <- summary(c(5L, NA)); format.character <- function(x, ...) "own"; print(s)
+#-- r12-own-difftime-format-refused
+s <- summary(as.difftime(c(1, 2.5), units = "mins")); format.numeric <- function(x, ...) "own"; print(format(s))
+#-- r12-own-difftime-names-refused
+s <- summary(as.difftime(c(1, 2.5), units = "mins")); names.difftime <- function(x) c("a", "b"); print(s)
+#-- r12-own-date-names-refused
+s <- summary(as.Date(c("2020-01-01", "2020-01-04"))); names.Date <- function(x) c("a", "b"); print(format(s))
+#-- r12-own-passed-over
+s <- summary(c(5L, NA)); t <- summary(as.difftime(c(1, 2.5), units = "mins")); d <- summary(as.Date(c("2020-01-01", "2020-01-04"))); names.Date <- names.numeric <- function(...) stop("called")
+print(s); print(format(s)); print(t); print(d); format.character <- function(...) stop("called"); print(format(s))
