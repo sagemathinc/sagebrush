@@ -94,6 +94,30 @@ try {
   await twice(await word("here")); await inNew(); await sleep(100);
   eq("its pictures", await ev(() => [[...document.querySelectorAll(".board-editing .me img")].filter((i) => i.getAttribute("src")).map((i) => i.src.slice(0, 15)), document.querySelectorAll(".board-editing .me-held button").length]), [["data:image/png;"], 1]);
   await press("Escape"); await left();
+  // the caret at the letter that was double-clicked, though the editor lays code, formulas and quotes out otherwise
+  let k0 = 0; const one = (text, more = {}) => load({ ...DOC, title: "One " + ++k0, nodes: [{ id: "a", text, x: 0, y: 0, w: 320, ...more }] });
+  for (const before of ["~~~\nabc\n~~~", "$$\nx^2 + \\frac{1}{2}\n$$", "> quoted\n\n> more", "a [link](https://e.invalid) **b** &amp; `c`\n\n| a | b |\n|--|--|\n| c | d |", "# Big\n\n- [ ] do\n- x\n\n<b>raw</b>\n\n---"]) {
+    await one(before + "\n\nlast"); if (before[0] === "$") await pg.waitForFunction(() => !!document.querySelector(".board-note .katex")); await twice(await word("last")); await inNew(); await sleep(60); await press("~X", "Escape"); await left();
+    const t = (await node("a")).text; eq("clicked in the middle of the last word, under " + JSON.stringify(before.slice(0, 12)), t, before + "\n\nlaXst");
+  }
+  await one("~~~\nabc def\n~~~\n\nlast"); await twice(await word("abc")); await inNew(); await press("~X"); await sleep(30); eq("...in the code", /a[X]?b?X?c def/.test(await ev(() => document.querySelector(".board-editing .me pre").textContent)), true); await press("Escape"); await left();
+  // the source view: one text, its colored copy exactly under it
+  await one("simple\n\n" + "some words ".repeat(12)); await twice(await word("simple")); await inNew(); await press("Control+Shift+m"); await sleep(80);
+  eq("its source: one readable text, the caret at it", await ev(() => { const t = document.querySelector(".board-editing .me-rawt"), l = document.querySelector(".board-editing .me-rawh"), a = getComputedStyle(t), b = getComputedStyle(l), p = t.getBoundingClientRect(), q = l.getBoundingClientRect();
+    return [a.color, a.caretColor !== "rgba(0, 0, 0, 0)", b.color !== "rgba(0, 0, 0, 0)", ["fontFamily", "fontSize", "lineHeight", "paddingTop", "paddingLeft", "marginTop", "letterSpacing", "whiteSpace", "overflowWrap", "tabSize"].filter((k) => a[k] !== b[k]), Math.abs(p.left - q.left) + Math.abs(p.top - q.top) + Math.abs(p.width - q.width) < 1, t.scrollHeight <= q.height + 1]; }), ["rgba(0, 0, 0, 0)", true, true, [], true, true]);
+  // Escape with the focus in its small button: the menu if it is open, else the note is left
+  await ev(() => document.activeElement.focus()); await press("Tab"); eq("Tab: its button", await ev(() => document.activeElement.className), "me-more");
+  await press("Enter"); await sleep(30); await press("Escape"); eq("Escape: the menu", await ev(() => [document.querySelectorAll(".me-menu").length, window.board.editing]), [0, "a"]);
+  await ev(() => document.querySelector(".board-editing .me-more").focus()); await press("Escape"); await sleep(50); eq("Escape in its button: left", await ev(() => window.board.editing ?? null), null);
+  // a note taller than the window, written in at its end: the board stays, so the caret is where it was clicked
+  const many = Array.from({ length: 40 }, (_, i) => "paragraph " + (i + 1)).join("\n\n"); await one(many); await ev(() => { const b = window.board; b.setCamera({ ...b.camera, z: 1 }); b.render(); return 1; }); await sleep(100);
+  await ev(() => { const w = document.createTreeWalker(document.querySelector(".board-note"), 4); let y; while (w.nextNode()) if (w.currentNode.data.includes("paragraph 40")) y = w.currentNode.parentElement.getBoundingClientRect().top; window.board.panBy(0, y - 460); window.board.render(); return 1; }); await sleep(200);
+  const p40 = await word("paragraph 40"); await twice(p40); await inNew(); await sleep(250); const n40 = await word("paragraph 40", ".board-editing");
+  eq("a tall note: opened at its end, nothing moves", [Math.abs(p40.y - 460) < 5, near(n40, p40, 3) || [n40, p40]], [true, true]); await press("Control+End", "~Y"); await sleep(50); eq("...what is typed is in view", await ev(() => { const r = getSelection().getRangeAt(0).getBoundingClientRect(); return r.top > 100 && r.bottom < 780; }), true); await press("Escape"); await left(); eq("...and kept", (await node("a")).text, many + "Y");
+  // turned off in another tab, once it is there: the blocks, and an input method's work stays in place
+  await one("sample"); await ev(() => localStorage.removeItem("sagebrush-md-editor")); await twice(await word("sample")); await pg.waitForFunction(() => !!document.querySelector(".board-editing .mb textarea")); await press("Home", "ArrowRight");
+  await pg.cdp("Input.imeSetComposition", { text: "あ", selectionStart: 1, selectionEnd: 1 }); await pg.cdp("Input.insertText", { text: "愛" }); await sleep(80); await press("~X"); eq("turned off elsewhere: the blocks", (await state()).mb, true); await press("Escape"); await left();
+  eq("...composed in them", (await node("a")).text, "s愛Xample"); await ev(() => localStorage.setItem("sagebrush-md-editor", "1"));
   // the option off: the blocks, and nothing fetched
   await go("?editor=plain"); await load({ ...DOC, title: "Off" });
   await twice(await word("last")); await pg.waitForFunction(() => !!document.querySelector(".board-editing .mb")); await sleep(300);
@@ -103,6 +127,12 @@ try {
   await pg.cdp("Network.enable"); await pg.cdp("Network.setCacheDisabled", { cacheDisabled: true }); await pg.cdp("Network.emulateNetworkConditions", { offline: false, latency: 1500, downloadThroughput: -1, uploadThroughput: -1 });
   await twice(await word("last")); await pg.waitForFunction(() => !!document.querySelector(".board-editing :is(.mb, .me)")); eq("the blocks meanwhile", (await state()).mb, true); await press("End", "~ fi"); await inNew(); await press("~rst"); await outside();
   eq("the file late: nothing typed is lost", (await node("a")).text, MD + " first");
+  // ...after lines that end as on Windows; and Undo goes back through what was typed in the blocks
+  const latency = (ms) => pg.cdp("Network.emulateNetworkConditions", { offline: false, latency: ms, downloadThroughput: -1, uploadThroughput: -1 });
+  for (const [md, word1, keys, then, want] of [["# Header\r\nsecond", "second", ["Home", "ArrowRight"], ["~X"], "# Header\r\nsXecond"], ["abc", "abc", ["End", "~y"], ["Control+z"], "abc"]]) {
+    await latency(0); await go("?editor=new&k=" + k0); await one(md); await latency(1200); await twice(await word(word1)); await pg.waitForFunction(() => !!document.querySelector(".board-editing :is(.mb, .me)")); const mb = (await state()).mb; await press(...keys); await inNew(); await sleep(50); await press(...then, "Escape"); await left();
+    eq("late: " + JSON.stringify(md), [mb, (await node("a")).text], [true, want]);
+  }
   eq("no page errors", errs, []);
 } catch (e) { bad++; console.log("FAIL " + (e?.stack ?? e)); }
 console.log(`${n - bad}/${n} checks passed`);

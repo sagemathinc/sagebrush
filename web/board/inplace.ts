@@ -71,6 +71,7 @@ export class InPlace {
   private title!: HTMLTextAreaElement;
   private text!: BlockEditor | MdText;
   private composing = false; // (an input method at work in it)
+  private past: string[] = []; // (what its text was in the blocks, as it was typed while the new editor's file came: for its Undo)
   private passed: KeyboardEvent | null = null; // (the last key the new editor left to the item)
   private code: HTMLTextAreaElement | null = null;
   private codePart: HTMLElement | null = null;
@@ -113,6 +114,8 @@ export class InPlace {
     this.el = el;
     // (the caret where it was double-clicked: in its title or code as shown, before they become fields)
     const p = at && this.toClient(at), shown = p ? caretIn(el, p.x, p.y) : null;
+    // (in its text too, for the new editor, which may lay it out otherwise)
+    const words = p && !shown && mdModule && el.querySelector(":scope > .board-text"), spot = words ? mdModule!.spotIn(words, p.x, p.y) : null;
     this.group = n.kind === "group";
     const note = n as DocNote;
     this.color = n.color;
@@ -128,9 +131,9 @@ export class InPlace {
     // the field to write in: the one double-clicked, where it was; else a
     // code item's code, a new or untitled note's title, or the end of its text
     let first: HTMLElement;
-    const hit = shown?.part === "title" ? this.title : shown?.part === "code" ? this.code : p ? this.fieldAt(p.x, p.y) : null;
+    const hit = shown?.part === "title" ? this.title : shown?.part === "code" ? this.code : spot && !(this.text instanceof BlockEditor) ? "text" : p ? this.fieldAt(p.x, p.y) : null;
     if (hit === "text" || (!hit && !(this.hasCode && !this.hideCode) && !this.fresh && note.text)) {
-      this.text.focus(hit === "text" && p ? p : "end");
+      if (hit !== "text" || !p) this.text.focus("end"); else if (this.text instanceof BlockEditor) this.text.focus(p); else this.text.focus({ ...p, spot });
       first = this.writing()!;
     } else {
       let f = (hit as HTMLTextAreaElement | HTMLInputElement | null) ?? (this.hasCode && !this.hideCode ? this.code! : this.title);
@@ -209,14 +212,15 @@ export class InPlace {
 
   // Its text's editor: the blocks, or, with the option on (mdedit/option.ts), the new Markdown editor, once its file is
   // there: it is fetched when an item is first written in, and takes over what is being written in the blocks meanwhile.
-  private textEditor(value: string): BlockEditor | MdText {
+  private textEditor(value: string, past?: string[]): BlockEditor | MdText {
     const { board } = this.host, placeholder = this.group ? "Text (Markdown)" : "Text: Markdown, with math: $x^2$";
     const wanted = !!this.host.mdEditor && mdWanted(), changed = () => { this.fit(); this.place(); };
     if (wanted && !mdModule) this.host.mdEditor!().then((m) => { mdModule = m; this.takeOver(); }, () => {}); // (offline: the blocks stay)
+    this.past = [value];
     let t: BlockEditor | MdText;
     if (wanted && mdModule) {
       t = mdModule.open({
-        value, placeholder, label: "Text",
+        value, past, placeholder, label: "Text",
         onChange: changed,
         onCaret() {},
         // (the keys that leave the item, or make another: listen()'s, which has them next)
@@ -225,21 +229,20 @@ export class InPlace {
         picture: (src) => this.host.picture(src), remote: this.host.remotePictures(),
         typeset: (el) => this.host.typeset(el as HTMLElement),
       });
-    } else t = new BlockEditor(value, { render: (s) => board.markdown?.(s) ?? esc(s), typeset: board.typeset, placeholder, onChange: changed });
+    } else t = new BlockEditor(value, { render: (s) => board.markdown?.(s) ?? esc(s), typeset: board.typeset, placeholder, onChange: (v) => { if (wanted && !mdModule) { this.past.push(v); if (this.past.length > 200) this.past.shift(); } changed(); } });
     t.el.classList.add("be-text");
     return t;
   }
   // (what is being written goes on in the new editor, the caret and the focus too; never under an input method's work)
   private takeOver() {
     const was = this.text;
-    if (this.ended || this.composing || !mdModule || !(was instanceof BlockEditor)) return;
-    const f = was.field, on = f && document.activeElement === f, back = on && f.selectionDirection === "backward";
-    const at = on && [f.selectionStart, f.selectionEnd].map((k) => was.fieldOffset + k);
-    const now = this.textEditor(was.value) as MdText;
+    if (this.ended || this.composing || !mdModule || !mdWanted() || !(was instanceof BlockEditor)) return;
+    const f = was.field, text = was.value, at = f && document.activeElement === f && was.caretIn(text);
+    const now = this.textEditor(text, this.past) as MdText;
     now.el.hidden = was.el.hidden;
     this.text = now;
     was.el.replaceWith(now.el);
-    if (at) now.focus({ a: at[back ? 1 : 0], f: at[back ? 0 : 1] });
+    if (at) now.focus(at);
     this.fit();
     this.place();
   }
@@ -802,7 +805,8 @@ export class InPlace {
     on(this.el, "keydown", keys);
     on(this.bar, "keydown", keys);
     on(this.el, "input", () => { this.fit(); this.place(); });
-    on(this.el, "focusin", () => this.reveal());
+    // (the new editor puts its caret just after it has the focus)
+    on(this.el, "focusin", (e: FocusEvent) => { if ((e.target as Element).closest(".me")) requestAnimationFrame(() => this.reveal()); else this.reveal(); });
     for (const t of ["compositionstart", "compositionend"]) on(this.el, t, () => { this.composing = t === "compositionstart"; if (!this.composing) setTimeout(() => this.takeOver(), 0); });
     const vv = window.visualViewport;
     if (vv) for (const t of ["resize", "scroll"]) on(vv, t, () => { this.place(); this.reveal(); });
@@ -863,7 +867,8 @@ export class InPlace {
     const vv = window.visualViewport, top = Math.max((vv?.offsetTop ?? 0) + 48, clearTop(), phone() ? this.bar.getBoundingClientRect().bottom + 6 : 0);
     const bottom = (vv ? vv.offsetTop + vv.height : innerHeight) - 8;
     const left = (vv?.offsetLeft ?? 0) + 8, right = (vv ? vv.offsetLeft + vv.width : innerWidth) - 8;
-    const r = a.getBoundingClientRect(), need = Math.min(r.height, 48);
+    // (the new editor is one field, as tall as the whole text: its caret, up and down)
+    const f = a.getBoundingClientRect(), c = this.text instanceof BlockEditor || !this.text.el.contains(a) ? null : this.text.caret(), r = c ? new DOMRect(f.left, c.top, f.width, c.height) : f, need = Math.min(r.height, 48);
     const dy = r.top < top ? r.top - top : r.top + need > bottom ? r.top + need - bottom : 0;
     const dx = r.left < left ? r.left - left : r.right > right && r.width <= right - left ? r.right - right : 0;
     if (dx || dy) this.host.board.panBy(dx, dy);

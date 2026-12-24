@@ -103,7 +103,11 @@ try {
   await told("- [ ] a"); await ev(() => __D.querySelector(".me-ck").click()); eq("a task ticked", await said().then((l) => l.filter((x) => !x.startsWith("cursor"))), ["insertReplacementText 1"]); await done();
   await told("one two"); await ev(() => __m.focus({ a: 4, f: 7 })); await said(); await ev(() => __D.querySelector(".me-more").click()); await sleep(20); await ev(() => document.querySelector(".me-menu [data-k=strong]").click()); eq("a command of the menu: one entry", (await said()).filter((x) => !x.startsWith("cursor")), ["insertReplacementText 7"]); await done();
   await told("a "); await ev(() => { const d = new DataTransfer(); d.setData("text/plain", "x\ny"); __m.editor.c.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }); const pasted = await said(); await ev(() => [...__D.querySelectorAll(".me-bar button")].find((b) => b.textContent === "Code block").click()); const other = await said();
-  eq("a paste, and another way for it", [pasted[0], other.filter((x) => !x.startsWith("cursor")).every((x) => x.startsWith("insertReplacementText")) && other.length > 0], ["insertFromPaste 3", true]); await done();
+  eq("a paste, and another way for it: one change each", [pasted[0], other.filter((x) => !x.startsWith("cursor")).map((x) => x.split(" ")[0]), await ev(() => __m.value.includes("```\nx\ny\n```"))], ["insertFromPaste 3", ["insertReplacementText"], true]); await done();
+  // a paste in the source view, over what it shares letters with: all that was pasted
+  const clipboard = (c) => pg.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", key: c[0].toLowerCase(), windowsVirtualKeyCode: c === "copy" ? 67 : 86, modifiers: 2, commands: [c] });
+  await told("abcde"); await press("Control+Shift+m"); await ev(() => __m.editor.ta.setSelectionRange(0, 5)); await clipboard("copy"); await ev(() => __m.editor.ta.setSelectionRange(0, 2)); await said(); await clipboard("paste");
+  eq("pasted in the source", [(await said()).filter((x) => !x.startsWith("cursor")), await ev(() => __m.value)], [["insertFromPaste 5"], "abcdecde"]); await done();
   // Escape: the bar under a paste goes first, then the cell is left
   await three("first"); await write(); await sleep(50); await press("End"); await ev(() => { const d = new DataTransfer(); d.setData("text/plain", "x\ny"); document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }); await sleep(50);
   const under = () => ev(() => [!!sagebrush.notebook.cells()[1].blocks?.editor?.bar, sagebrush.notebook.cells()[1].el.contains(document.activeElement) && document.activeElement.isContentEditable]);
@@ -114,9 +118,42 @@ try {
     const e = m.open({ value: "![p](/blobs/a.png?uuid=u) ![q](https://pics.invalid/q.png) ![r](r.png)", placeholder: "", remote: true, picture: (s) => (s.startsWith("/blobs/") ? "https://hub.invalid" + s : s === "r.png" ? "data:image/png;base64,AA==" : null), typeset() {}, onKey() {}, onEdge() {}, onChange() {}, onCaret() {} });
     e.destroy(); Object.defineProperty(HTMLImageElement.prototype, "src", set); });
   eq("pictures of a site: no referrer; CoCalc's: no cookies", await ev(() => [...new Set(__asked)]), ["https://hub.invalid/blobs/a.png?uuid=u anonymous no-referrer", "https://pics.invalid/q.png  no-referrer", "data:image/png;base64,AA==  "]);
+  // composed while read-only, and still at it when that ends: not taken
+  for (const raw of [false, true]) {
+    await three("abc"); await write(); await made(); await ev(() => sagebrush.notebook.cells()[1].blocks.focus("end")); if (raw) await press("Control+Shift+m");
+    await ev(() => sagebrush.notebook.setReadOnly(true)); await compose("か"); await ev(() => sagebrush.notebook.setReadOnly(false)); await press("Escape"); await ev(() => document.activeElement.blur()); await sleep(50);
+    eq("composed while read-only" + (raw ? ", in the source" : ""), [(await cell(1)).text, await ev(() => sagebrush.notebook.cells()[1].blocks?.value ?? "abc")], ["abc", "abc"]);
+  }
+  // the arrows at the two ends: Shift selects and stays in the cell; without it they leave, from the source view too
+  const texts = () => ev(() => sagebrush.notebook.cells().map((c) => c.ta.value)), begin = async (md, raw, where) => { await three(md); await write(); await made(); if (raw) { await press("Control+Shift+m"); await sleep(30); } await ev((w) => sagebrush.notebook.cells()[1].blocks.focus(w), where); };
+  for (const [key, where, want] of [["Shift+ArrowRight", "end", "abcX"], ["Shift+ArrowLeft", "start", "Xabc"], ["Shift+ArrowDown", "end", "abcX"]]) { await begin("abc", false, where); await press(key, "~X"); eq(key + " at the " + where, await texts(), ["x = 1", want, "y = 2"]); }
+  for (const [key, where, to] of [["ArrowDown", "end", 2], ["ArrowRight", "end", 2], ["ArrowUp", "start", 0], ["ArrowLeft", "start", 0]]) { await begin("abc", true, where); await press(key, "~X"); const t = await texts(); eq("the source: " + key + " at the " + where, [t[1], t[to].includes("X")], ["abc", true]); }
+  await begin("one\n" + "word ".repeat(80) + "\nlast", true, "start"); await press("ArrowDown", "ArrowDown"); eq("the source: down a line of several rows, still in it", [(await cell(1)).focus, await ev(() => { const p = document.querySelector(".cell .me-rawt").selectionStart; return p > 4 && p < 400; })], [true, true]);
+  await begin("one\nlast", true, "start"); await press("ArrowDown", "ArrowRight", "ArrowDown"); eq("...from the middle of its last line, to the next cell", (await cell(2)).focus, true);
+  // a picture pasted: in a paragraph of its own
+  const picture = async (md, raw, at) => { await begin(md, raw, "end"); if (at !== undefined) await ev((a) => { const b = sagebrush.notebook.cells()[1].blocks; b.focus({ a, f: a }); }, at); await ev(() => sagebrush.notebook.cells()[1].blocks.insert("![image](attachment:a.png)")); return (await cell(1)).text.replace("![image](attachment:a.png)", "@"); };
+  eq("a picture after a backslash, a heading, in one, before one, in a list, in text, alone", [await picture("text\\"), await picture("# Title"), await picture("# Title\nmore", false, 7), await picture("# Title", false, 2), await picture("- item"), await picture("one two", false, 3), await picture("")],
+    ["text\\\n\n@", "# Title\n\n@", "# Title\n\n@\n\nmore", "@\n\n# Title", "- item\n\n  @", "one\n\n@\n\ntwo", "@"].map((x) => x));
+  eq("...in the source", [await picture("text\\", true), await picture("# Title", true)], ["text\\\n\n@", "# Title\n\n@"]);
+  // its cell removed by somebody else as its menu is open: the menu goes, nothing more is written
+  await begin("abc", false, { a: 0, f: 3 }); await pg.click(".cell .me-more"); const open = await menus();
+  eq("removed elsewhere", [open, await ev(async () => { const nb = sagebrush.notebook, c = nb.cells()[1], b = c.blocks, said = []; c.ta.addEventListener("input", () => said.push(c.ta.value)); const bold = document.querySelector(".me-menu [data-k=strong]"), d = nb.snapshot(); nb.applyRemote({ ...d, cells: d.cells.filter((x) => x.id !== c.id) }, false); await new Promise((r) => setTimeout(r, 50)); bold.click(); b.editor.act("strong"); return [c.el.isConnected, document.querySelectorAll(".me-menu").length, said, c.ta.value]; })], [1, [false, 0, [], "abc"]]);
   // typed while its file is on the way: an empty paragraph at the end stays
   await three("first"); await ev(() => { const c = sagebrush.notebook.cells()[1]; localStorage.removeItem("sagebrush-md-editor"); }); await write(); await sleep(50); await press("End", "Enter", "Enter"); const was = (await cell(1)).text; await ev(() => { localStorage.setItem("sagebrush-md-editor", "1"); document.querySelector(".sbnb").dispatchEvent(new CompositionEvent("compositionend", { bubbles: true })); }); await sleep(100);
   eq("taken over at an empty last line", [(await cell(1)).made, (await cell(1)).text], [true, was]);
+  // its file late: the caret stays where it is after blank lines at the start, and Undo goes back through what was typed
+  // (each in a page of its own, side by side)
+  await Promise.all([["\n\nabc", ["End"], ["~X"], /^\n*abcX$/], ["abc", ["End", "~y"], ["Control+z"], /^abc$/], ["abc", ["End", "~ one two"], ["Control+z", "~Z"], /^abc one ?Z$/]].map(async ([md, keys, then, want]) => {
+    const { pg, errs, close } = await openPage(url + "?editor=new"), now = () => pg.evaluate(() => { const c = sagebrush.notebook.cells()[0]; return [!!c.blocks?.editor, c.ta.value]; }), press = async (ks) => { for (const k of ks) await (k[0] === "~" ? pg.keyboard.type(k.slice(1)) : pg.keyboard.press(k)); };
+    try {
+      await pg.waitForFunction(() => document.querySelector("#status")?.textContent.startsWith("ready") && document.querySelectorAll(".cell").length > 0);
+      await pg.evaluate((md) => { const nb = sagebrush.notebook, was = nb.cells(), m = nb.addCell(md, { first: true }, false, "markdown"); for (const c of was) c.el.remove(); return nb.renderMd(m); }, md); await sleep(100);
+      await pg.cdp("Network.enable"); await pg.cdp("Network.emulateNetworkConditions", { offline: false, latency: 1500, downloadThroughput: -1, uploadThroughput: -1 });
+      const p = await pg.evaluate(() => { const r = document.querySelector(".cell .mdout > :first-child").getBoundingClientRect(); return [r.left + 2, r.top + 8]; }); await pg.mouse.click(...p, { clickCount: 2 }); await sleep(50);
+      await press(keys); const early = await now(); await pg.waitForFunction(() => !!sagebrush.notebook.cells()[0].blocks?.editor); await sleep(50); await press(then); await sleep(30); const t = (await now())[1];
+      eq("late: " + JSON.stringify(md) + " " + keys, [early[0], want.test(t) || t, errs], [false, true, []]);
+    } finally { await close(); }
+  }));
   // turned off: the blocks, and nothing fetched
   await ev(() => localStorage.removeItem("sagebrush-md-editor")); await three("plain"); await write(); await sleep(100); eq("off", [(await cell(1)).blocks, (await cell(1)).made], [true, false]);
 } catch (e) { bad++; console.log("FAIL", e.stack); }

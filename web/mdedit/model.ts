@@ -962,7 +962,7 @@ export class Model {
   /* ---- pasting ---- */
 
   /** Markdown put in at the caret: in the line if it is one line, as blocks of its own if it is blocks. */
-  paste(md) {
+  paste(md, own = false) { // (`own`: a paragraph of its own, whatever it is)
     this.fill();
     md = md.replace(/\r\n?/g, "\n").replace(/\u0000/g, "");
     if (this.a !== this.f) this.erase();
@@ -970,14 +970,17 @@ export class Model {
     const L = this.leafAt(this.a), pre = this.prefix(L);
     if (L.type === "code") return this.insertCode(L, md);
     if (flows(L)) md = closed(md);
-    if (!md.includes("\n") && !(BLOCK.test(md) && !L.empty)) return this.insert(md);
+    if (!md.includes("\n") && !(own && flows(L)) && !(BLOCK.test(md) && !L.empty)) return this.insert(md);
     md = trimLines(md);
     if (!md) return;
     if (!flows(L)) return this.insert(md);
-    const blocky = BLOCK.test(md) || /\n[ \t]*\n/.test(md) || /\n[ \t]*(?:```|~~~|\$\$|#{1,6} |[-*+] |>)/.test(md);
+    const blocky = own || BLOCK.test(md) || /\n[ \t]*\n/.test(md) || /\n[ \t]*(?:```|~~~|\$\$|#{1,6} |[-*+] |>)/.test(md);
     const put = md.replace(/\n/g, "\n" + pre);
     if (!blocky) return this.cut([[this.a, this.a, put]], this.a + put.length);
     const sep = "\n" + pre.trimEnd() + "\n" + pre, p = this.a, head = p === this.cs(L), tail = p === this.ce(L);
+    // (beside a heading, not in it: above it from its start, below all of it from its end)
+    if (own && L.type === "h" && head && !tail) return this.cut([[L.s, L.s, put + sep]], L.s + put.length);
+    if (own && L.type === "h" && tail) return this.cut([[L.e, L.e, sep + put + (L.parent.kids[L.index + 1] && !/^\n[ \t>]*\n/.test(this.T.slice(L.e)) ? "\n" + pre.trimEnd() : "")]], L.e + sep.length + put.length);
     const li = head && L.empty && L.parent.type === "item" && /^[ \t]*(?:[-*+]|\d+[.)]) /.test(md);
     if (li) { // (items pasted in an empty item: in its place)
       const it = L.parent, at = it.mark;
