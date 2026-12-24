@@ -4922,7 +4922,9 @@ def _complex_compare(z, o, op):
     else:
         C = _cc_mp()
         t = (z if kind == "ComplexNumberMP" else C(z))._pair(
-            o if _parents.is_exact_number(o) or isinstance(o, (RealNumberMP, ComplexNumberMP)) else C(o))
+            o if _parents.is_exact_number(o) or isinstance(o, (RealNumberMP, ComplexNumberMP))
+            # (an algebraic number at z's own precision; a float or an element of RDF or CC has 53 bits)
+            else z._C(o) if kind == "ComplexNumberMP" and name in ("AlgebraicNumber", "AlgebraicReal") else C(o))
         if t is None:
             return NotImplemented
         a, b = ((x._re, x._im) for x in t)

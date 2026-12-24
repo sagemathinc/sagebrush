@@ -143,3 +143,693 @@
 12 True True False False | False False True True
 True True True
 False False True False False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 True True False False | False False True True
+20 False False True True | True True False False
+20 False False True True | True True False False
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 True True False False | False False True True
+20 False False True True | True True False False
+20 False False True True | True True False False
+20 False False True True | True True False False
+20 True True False False | False False True True
+20 True True False False | False False True True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 True True False False | False False True True
+20 False False True True | True True False False
+20 False False True True | True True False False
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 True True False False | False False True True
+20 False False True True | True True False False
+20 False False True True | True True False False
+20 False False True True | True True False False
+20 True True False False | False False True True
+20 True True False False | False False True True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 True True False False | False False True True
+20 False False True True | True True False False
+20 False False True True | True True False False
+20 True True False False | False False True True
+20 False False True True | True True False False
+20 False False True True | True True False False
+20 True True False False | False False True True
+20 False False True True | True True False False
+20 False False True True | True True False False
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 True True False False | False False True True
+20 False False True True | True True False False
+20 False False True True | True True False False
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 True True False False | False False True True
+20 False False True True | True True False False
+20 False False True True | True True False False
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+20 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 True True False False | False False True True
+53 False False True True | True True False False
+53 False False True True | True True False False
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 True True False False | False False True True
+53 False False True True | True True False False
+53 False False True True | True True False False
+53 False False True True | True True False False
+53 True True False False | False False True True
+53 True True False False | False False True True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 True True False False | False False True True
+53 False False True True | True True False False
+53 False False True True | True True False False
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 True True False False | False False True True
+53 False False True True | True True False False
+53 False False True True | True True False False
+53 False False True True | True True False False
+53 True True False False | False False True True
+53 True True False False | False False True True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 True True False False | False False True True
+53 False False True True | True True False False
+53 False False True True | True True False False
+53 True True False False | False False True True
+53 False False True True | True True False False
+53 False False True True | True True False False
+53 True True False False | False False True True
+53 False False True True | True True False False
+53 False False True True | True True False False
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 True True False False | False False True True
+53 False False True True | True True False False
+53 False False True True | True True False False
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 True True False False | False False True True
+53 False False True True | True True False False
+53 False False True True | True True False False
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+53 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 True True False False | False False True True
+54 False False True True | True True False False
+54 False False True True | True True False False
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 True True False False | False False True True
+54 False False True True | True True False False
+54 False False True True | True True False False
+54 False False True True | True True False False
+54 True True False False | False False True True
+54 True True False False | False False True True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 True True False False | False False True True
+54 False False True True | True True False False
+54 False False True True | True True False False
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 True True False False | False False True True
+54 False False True True | True True False False
+54 False False True True | True True False False
+54 False False True True | True True False False
+54 True True False False | False False True True
+54 True True False False | False False True True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 True True False False | False False True True
+54 False False True True | True True False False
+54 False False True True | True True False False
+54 True True False False | False False True True
+54 False False True True | True True False False
+54 False False True True | True True False False
+54 True True False False | False False True True
+54 False False True True | True True False False
+54 False False True True | True True False False
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 True True False False | False False True True
+54 False False True True | True True False False
+54 False False True True | True True False False
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 True True False False | False False True True
+54 False False True True | True True False False
+54 False False True True | True True False False
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+54 False True False True | False True False True
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 True True False False | False False True True
+100 False False True True | True True False False
+100 False False True True | True True False False
+100 True True False False | False False True True
+100 False False True True | True True False False
+100 False False True True | True True False False
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 True True False False | False False True True
+100 False False True True | True True False False
+100 False False True True | True True False False
+100 False False True True | True True False False
+100 True True False False | False False True True
+100 True True False False | False False True True
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 True True False False | False False True True
+100 False False True True | True True False False
+100 False False True True | True True False False
+100 True True False False | False False True True
+100 False False True True | True True False False
+100 False False True True | True True False False
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 True True False False | False False True True
+100 False False True True | True True False False
+100 False False True True | True True False False
+100 False False True True | True True False False
+100 True True False False | False False True True
+100 True True False False | False False True True
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 True True False False | False False True True
+100 False False True True | True True False False
+100 False False True True | True True False False
+100 True True False False | False False True True
+100 False False True True | True True False False
+100 False False True True | True True False False
+100 True True False False | False False True True
+100 False False True True | True True False False
+100 False False True True | True True False False
+100 True True False False | False False True True
+100 False False True True | True True False False
+100 False False True True | True True False False
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 True True False False | False False True True
+100 False False True True | True True False False
+100 False False True True | True True False False
+100 True True False False | False False True True
+100 False False True True | True True False False
+100 False False True True | True True False False
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 True True False False | False False True True
+100 False False True True | True True False False
+100 False False True True | True True False False
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 True True False False | False False True True
+100 False False True True | True True False False
+100 False False True True | True True False False
+100 True True False False | False False True True
+100 False False True True | True True False False
+100 False False True True | True True False False
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 True True False False | False False True True
+100 False False True True | True True False False
+100 False False True True | True True False False
+100 False True False True | False True False True
+100 False True False True | False True False True
+100 False True False True | False True False True
+200 False True False True | False True False True
+200 False True False True | False True False True
+200 False True False True | False True False True
+200 True True False False | False False True True
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 True True False False | False False True True
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 True True False False | False False True True
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 True True False False | False False True True
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 True True False False | False False True True
+200 True True False False | False False True True
+200 False True False True | False True False True
+200 False True False True | False True False True
+200 False True False True | False True False True
+200 True True False False | False False True True
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 True True False False | False False True True
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 True True False False | False False True True
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 True True False False | False False True True
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 True True False False | False False True True
+200 True True False False | False False True True
+200 False True False True | False True False True
+200 False True False True | False True False True
+200 False True False True | False True False True
+200 True True False False | False False True True
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 True True False False | False False True True
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 True True False False | False False True True
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 True True False False | False False True True
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 True True False False | False False True True
+200 True True False False | False False True True
+200 False True False True | False True False True
+200 False True False True | False True False True
+200 False True False True | False True False True
+200 True True False False | False False True True
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 True True False False | False False True True
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 True True False False | False False True True
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 True True False False | False False True True
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 True True False False | False False True True
+200 True True False False | False False True True
+200 False True False True | False True False True
+200 False True False True | False True False True
+200 False True False True | False True False True
+200 True True False False | False False True True
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 True True False False | False False True True
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 True True False False | False False True True
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 True True False False | False False True True
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 False False True True | True True False False
+200 True True False False | False False True True
+200 True True False False | False False True True
+20 float 0 FTFFTF
+20 float 1 FTFFTF
+20 float 2 FTFFTF
+20 float 3 FTFFTF
+20 RDF 0 FTFFTF
+20 RDF 1 FTFFTF
+20 RDF 2 FTFFTF
+20 RDF 3 FTFFTF
+20 RR 0 FTFFTF
+20 RR 1 FTFFTF
+20 RR 2 FTFFTF
+20 RR 3 FTFFTF
+20 CDF 0 FTFFTF
+20 CDF 1 FTFFTF
+20 CDF 2 FTFFTF
+20 CDF 3 FTFFTF
+20 CC 0 FTFFTF
+20 CC 1 FTFFTF
+20 CC 2 FTFFTF
+20 CC 3 FTFFTF
+20 R20 0 FTFFTF
+20 R20 1 FTFFTF
+20 R20 2 FTFFTF
+20 R20 3 FTFFTF
+20 R200 0 FTFFTF
+20 R200 1 FTFFTF
+20 R200 2 FTFFTF
+20 R200 3 FTFFTF
+20 int 0 FFTTTF
+20 int 1 FTFFTF
+20 int 2 FFTTTF
+20 int 3 FFTTTF
+20 q 0 FFTTTF
+20 q 1 FTFFTF
+20 q 2 FFTTTF
+20 q 3 FFTTTF
+20 complex 0 FTFFTF
+20 complex 1 FTFFTF
+20 complex 2 FTFFTF
+20 complex 3 FTFFTF
+53 float 0 FTFFTF
+53 float 1 FTFFTF
+53 float 2 FTFFTF
+53 float 3 FTFFTF
+53 RDF 0 FTFFTF
+53 RDF 1 FTFFTF
+53 RDF 2 FTFFTF
+53 RDF 3 FTFFTF
+53 RR 0 FTFFTF
+53 RR 1 FTFFTF
+53 RR 2 FTFFTF
+53 RR 3 FTFFTF
+53 CDF 0 FTFFTF
+53 CDF 1 FTFFTF
+53 CDF 2 FTFFTF
+53 CDF 3 FTFFTF
+53 CC 0 FTFFTF
+53 CC 1 FTFFTF
+53 CC 2 FTFFTF
+53 CC 3 FTFFTF
+53 R20 0 FTFFTF
+53 R20 1 FTFFTF
+53 R20 2 FTFFTF
+53 R20 3 FTFFTF
+53 R200 0 FTFFTF
+53 R200 1 FTFFTF
+53 R200 2 FTFFTF
+53 R200 3 FTFFTF
+53 int 0 FFTTTF
+53 int 1 FTFFTF
+53 int 2 FFTTTF
+53 int 3 FFTTTF
+53 q 0 FFTTTF
+53 q 1 FTFFTF
+53 q 2 FFTTTF
+53 q 3 FFTTTF
+53 complex 0 FTFFTF
+53 complex 1 FTFFTF
+53 complex 2 FTFFTF
+53 complex 3 FTFFTF
+54 float 0 TTFFFT
+54 float 1 FTFFTF
+54 float 2 FTFFTF
+54 float 3 FTFFTF
+54 RDF 0 TTFFFT
+54 RDF 1 FTFFTF
+54 RDF 2 FTFFTF
+54 RDF 3 FTFFTF
+54 RR 0 TTFFFT
+54 RR 1 FTFFTF
+54 RR 2 FTFFTF
+54 RR 3 FTFFTF
+54 CDF 0 TTFFFT
+54 CDF 1 FTFFTF
+54 CDF 2 FTFFTF
+54 CDF 3 FTFFTF
+54 CC 0 TTFFFT
+54 CC 1 FTFFTF
+54 CC 2 FTFFTF
+54 CC 3 FTFFTF
+54 R20 0 FTFFTF
+54 R20 1 FTFFTF
+54 R20 2 FTFFTF
+54 R20 3 FTFFTF
+54 R200 0 FTFFTF
+54 R200 1 FTFFTF
+54 R200 2 FFTTTF
+54 R200 3 FFTTTF
+54 int 0 FFTTTF
+54 int 1 FTFFTF
+54 int 2 FFTTTF
+54 int 3 FFTTTF
+54 q 0 FFTTTF
+54 q 1 FTFFTF
+54 q 2 FFTTTF
+54 q 3 FFTTTF
+54 complex 0 EEEEEE
+54 complex 1 EEEEEE
+54 complex 2 EEEEEE
+54 complex 3 EEEEEE
+64 float 0 FTFFTF
+64 float 1 FTFFTF
+64 float 2 FTFFTF
+64 float 3 FTFFTF
+64 RDF 0 FTFFTF
+64 RDF 1 FTFFTF
+64 RDF 2 FTFFTF
+64 RDF 3 FTFFTF
+64 RR 0 FTFFTF
+64 RR 1 FTFFTF
+64 RR 2 FTFFTF
+64 RR 3 FTFFTF
+64 CDF 0 FTFFTF
+64 CDF 1 FTFFTF
+64 CDF 2 FTFFTF
+64 CDF 3 FTFFTF
+64 CC 0 FTFFTF
+64 CC 1 FTFFTF
+64 CC 2 FTFFTF
+64 CC 3 FTFFTF
+64 R20 0 FTFFTF
+64 R20 1 FTFFTF
+64 R20 2 FTFFTF
+64 R20 3 FTFFTF
+64 R200 0 FTFFTF
+64 R200 1 FTFFTF
+64 R200 2 FFTTTF
+64 R200 3 FFTTTF
+64 int 0 FFTTTF
+64 int 1 FTFFTF
+64 int 2 FFTTTF
+64 int 3 FFTTTF
+64 q 0 FFTTTF
+64 q 1 FTFFTF
+64 q 2 FFTTTF
+64 q 3 FFTTTF
+64 complex 0 EEEEEE
+64 complex 1 EEEEEE
+64 complex 2 EEEEEE
+64 complex 3 EEEEEE
+100 float 0 FTFFTF
+100 float 1 FTFFTF
+100 float 2 FTFFTF
+100 float 3 FTFFTF
+100 RDF 0 FTFFTF
+100 RDF 1 FTFFTF
+100 RDF 2 FTFFTF
+100 RDF 3 FTFFTF
+100 RR 0 FTFFTF
+100 RR 1 FTFFTF
+100 RR 2 FTFFTF
+100 RR 3 FTFFTF
+100 CDF 0 FTFFTF
+100 CDF 1 FTFFTF
+100 CDF 2 FTFFTF
+100 CDF 3 FTFFTF
+100 CC 0 FTFFTF
+100 CC 1 FTFFTF
+100 CC 2 FTFFTF
+100 CC 3 FTFFTF
+100 R20 0 FTFFTF
+100 R20 1 FTFFTF
+100 R20 2 FTFFTF
+100 R20 3 FTFFTF
+100 R200 0 FTFFTF
+100 R200 1 FTFFTF
+100 R200 2 FFTTTF
+100 R200 3 FFTTTF
+100 int 0 FFTTTF
+100 int 1 FTFFTF
+100 int 2 FFTTTF
+100 int 3 FFTTTF
+100 q 0 FFTTTF
+100 q 1 FTFFTF
+100 q 2 FFTTTF
+100 q 3 FFTTTF
+100 complex 0 EEEEEE
+100 complex 1 EEEEEE
+100 complex 2 EEEEEE
+100 complex 3 EEEEEE
+200 float 0 FTFFTF
+200 float 1 FTFFTF
+200 float 2 FTFFTF
+200 float 3 FTFFTF
+200 RDF 0 FTFFTF
+200 RDF 1 FTFFTF
+200 RDF 2 FTFFTF
+200 RDF 3 FTFFTF
+200 RR 0 FTFFTF
+200 RR 1 FTFFTF
+200 RR 2 FTFFTF
+200 RR 3 FTFFTF
+200 CDF 0 FTFFTF
+200 CDF 1 FTFFTF
+200 CDF 2 FTFFTF
+200 CDF 3 FTFFTF
+200 CC 0 FTFFTF
+200 CC 1 FTFFTF
+200 CC 2 FTFFTF
+200 CC 3 FTFFTF
+200 R20 0 FTFFTF
+200 R20 1 FTFFTF
+200 R20 2 FTFFTF
+200 R20 3 FTFFTF
+200 R200 0 FTFFTF
+200 R200 1 FTFFTF
+200 R200 2 FFTTTF
+200 R200 3 FFTTTF
+200 int 0 FFTTTF
+200 int 1 FTFFTF
+200 int 2 FFTTTF
+200 int 3 FFTTTF
+200 q 0 FFTTTF
+200 q 1 FTFFTF
+200 q 2 FFTTTF
+200 q 3 FFTTTF
+200 complex 0 EEEEEE
+200 complex 1 EEEEEE
+200 complex 2 EEEEEE
+200 complex 3 EEEEEE
