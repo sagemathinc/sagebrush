@@ -794,8 +794,9 @@ does. Pinned by `sage-tests/test_nf_embeddings_order.sage`, whose deviations fil
 
 ## Radicals and logarithms under assumptions
 
-`canonicalize_radical` takes the principal branch wherever a sign is known. Sage uses an assumption in some of these and
-not in others: with `assume(x < 0)` it has `sqrt(x^2)` right, `-x`, and `sqrt(x^2 - 2*x + 1)` wrong, `x - 1`.
+`canonicalize_radical` takes the principal branch where the assumptions give the signs that every step needs, and
+otherwise answers as without assumptions (a logarithm of something negative too). Sage uses an assumption in some of these
+and not in others: with `assume(x < 0)` it has `sqrt(x^2)` right, `-x`, and `sqrt(x^2 - 2*x + 1)` wrong, `x - 1`.
 
 | Input | Sage 10.10 | Sagebrush | Why |
 |---|---|---|---|

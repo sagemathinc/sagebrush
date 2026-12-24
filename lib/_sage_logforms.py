@@ -695,7 +695,7 @@ def _exp_argument(e):
         return e
     result = _expr(0)
     for part in e.operands() if e._op()[0] == "add" else [e]:
-        num, den = part.numerator_denominator(normalize=False)
+        num, den = part.numerator_denominator()
         if "F3:log" not in den._s and "cp" not in den._s:
             result += part
             continue
@@ -751,14 +751,14 @@ def _decide(e, hashing=False):
     if "P{" in e._s and "}{n-1/1;}" in e._s:
         parts = e.operands() if e._op()[0] == "add" else [e]
         for part in parts:
-            den = part.denominator(normalize=False)
+            den = part.denominator()
             if "F3:log" not in den._s and "cp" not in den._s:
                 continue
             if _normal(den):
                 raise ValueError("zero denominator")
             num = _expr(0)
             for p in parts:
-                d = p.denominator(normalize=False)
+                d = p.denominator()
                 if d._s != den._s and ("F3:log" in d._s or "cp" in d._s):
                     # Clear distinct denominators only when their ratio
                     # is proved algebraic. Cross multiplication alone
@@ -768,7 +768,7 @@ def _decide(e, hashing=False):
                     scale = _scalar(_normal(den, mode="ratio")[0], _normal(d, mode="ratio")[0])
                     if scale is None:
                         raise ValueError("unrelated denominators")
-                    num += p.numerator(normalize=False) * scale
+                    num += p.numerator() * scale
                 else:
                     num += p * den
             return _ratio_hash(e, num, den) if hashing else _normal(num)

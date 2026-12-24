@@ -2716,9 +2716,9 @@ class Expression:
     log_simplify = simplify_log
 
     def canonicalize_radical(self):
-        """Radicals and logs in one canonical form.  The branch is the principal one where the signs are known, of a
-        constant or by assume(); an expression nothing is known of counts as positive, as in Sage (sqrt(x^2) is x:
-        not right for every x).
+        """Radicals and logs in one canonical form.  The branch is the principal one where the signs of constants and
+        of assume() settle every step; anywhere else the answer is as without assumptions, where what nothing is known
+        of counts as positive, as in Sage (sqrt(x^2) is x: not right for every x).
 
         EXAMPLES::
 
@@ -2848,7 +2848,7 @@ class Expression:
         groups = {}
         order = []
         for t in self.operands():
-            n, d = t.numerator_denominator(normalize=False)
+            n, d = t.numerator_denominator()
             k = repr(d)
             if k not in groups:
                 groups[k] = [d, []]
@@ -2863,43 +2863,35 @@ class Expression:
             out = out + (num if repr(d) == "1" else num / d)
         return out
 
-    def numerator(self, normalize=True):
-        """The numerator, a sum of fractions taken as one, or with normalize=False the expression's as it is.
+    def numerator(self):
+        """The numerator.
 
         EXAMPLES::
 
-            sage: ((x + 1)/(x - 1)).numerator(), (1/x + 1/(x + 1)).numerator()
-            (x + 1, 2*x + 1)
-            sage: (1/x + 1/(x + 1)).numerator(normalize=False)
-            1/(x + 1) + 1/x
+            sage: ((x + 1)/(x - 1)).numerator()
+            x + 1
         """
-        return self.numerator_denominator(normalize)[0]
+        return _one("numerator", self._s)
 
-    def denominator(self, normalize=True):
-        """The denominator, a sum of fractions taken as one, or with normalize=False the expression's as it is.
+    def denominator(self):
+        """The denominator.
 
         EXAMPLES::
 
-            sage: ((x + 1)/(x - 1)).denominator(), (x/2 + 1/3).denominator()
-            (x - 1, 6)
-            sage: (x/2 + 1/3).denominator(normalize=False)
-            1
+            sage: ((x + 1)/(x - 1)).denominator()
+            x - 1
         """
-        return self.numerator_denominator(normalize)[1]
+        return _one("denominator", self._s)
 
-    def numerator_denominator(self, normalize=True):
+    def numerator_denominator(self):
         """(numerator, denominator).
 
         EXAMPLES::
 
             sage: ((x + 1)/(x - 1)).numerator_denominator()
             (x + 1, x - 1)
-            sage: (x/(x - 1) - 1/(x - 1)).numerator_denominator(), (e^x + 1/x).numerator_denominator()
-            ((1, 1), (x*e^x + 1, x))
         """
-        if normalize and not self.is_relational():
-            return tuple(Expression(t) for t in _call("numerator", self._s, "fraction"))
-        return _one("numerator", self._s), _one("denominator", self._s)
+        return self.numerator(), self.denominator()
 
     def degree(self, x):
         """The degree in x.
@@ -7703,7 +7695,7 @@ def _sum_binomial(f, v, a, b):
     r = _geom_ratio(q, v)
     r = (q.subs({v: v + 1}) / q if r is None else r).simplify_rational()
     if vn not in r._names():
-        A, B = r.numerator(normalize=False), r.denominator(normalize=False)
+        A, B = r.numerator(), r.denominator()
         q0 = q.subs({v: 0})
         if not B._names():
             return q0 * (r + 1) ** n
@@ -7713,8 +7705,8 @@ def _sum_binomial(f, v, a, b):
         # B^n is not a factor of q0: keep (r + 1)^n only when the k = 1
         # term already divides by B (x^k/y^k), so no domain is lost
         q1 = q.subs({v: 1}).simplify_rational()
-        t = (q1.denominator(normalize=False) / B).simplify_rational()
-        if not t.denominator(normalize=False)._names():
+        t = (q1.denominator() / B).simplify_rational()
+        if not t.denominator()._names():
             return q0 * ((A + B) / B) ** n
     return None
 
@@ -7812,7 +7804,7 @@ def _sum_signed_rational(f, v, a):
                 if rt.is_trivial_zero():
                     return _expr(0)
                 raise ValueError("Sum is divergent.")
-            num, den = rt.numerator(normalize=False), rt.denominator(normalize=False)
+            num, den = rt.numerator(), rt.denominator()
             if num.is_polynomial(v) and den.is_polynomial(v) and num.degree(v) >= den.degree(v):
                 raise NotImplementedError("the sum of an alternating series with a polynomial part is not available in sagebrush yet")
     if sp is None:
@@ -7821,7 +7813,7 @@ def _sum_signed_rational(f, v, a):
     # (over a common denominator: a sum such as 1/k + 1/(k*(k + 1)) is its
     # own numerator, with no denominator, and left this path: XE16)
     rt = r.simplify_rational()
-    num, den = rt.numerator(normalize=False), rt.denominator(normalize=False)
+    num, den = rt.numerator(), rt.denominator()
     if not (num.is_polynomial(v) and den.is_polynomial(v)):
         return None
     if vn not in den._names() and (s == 1 or vn not in num._names()):
@@ -9726,7 +9718,7 @@ def _laplace(f, t, s):
                     if str(ab[0]) != "0":
                         # (Sage's form: the shifted transform over its expanded denominator)
                         G = G.subs({S: S - ab[0]})
-                        G = G.numerator(normalize=False) / G.denominator(normalize=False).expand()
+                        G = G.numerator() / G.denominator().expand()
                     return e**ab[1] * G
             if kop[0] == "fun:heaviside":
                 ab = _lin_in(k.operands()[0], t)

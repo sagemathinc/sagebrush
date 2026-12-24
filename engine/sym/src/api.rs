@@ -637,17 +637,7 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
             Some(c) => c.iter().map(encode).collect(),
             None => crate::err::value_error("not a polynomial"),
         },
-        // the numerator; with a second argument [numerator, denominator], a sum of fractions taken as one
-        "numerator" => {
-            let e = d(arg(0));
-            match a.get(1) {
-                Some(_) => {
-                    let (n, q) = crate::simplify::fraction(&e).unwrap_or_else(|| numer_denom(&e));
-                    vec![encode(&n), encode(&q)]
-                }
-                None => one_(numer_denom(&e).0),
-            }
-        }
+        "numerator" => one_(numer_denom(&d(arg(0))).0),
         "denominator" => one_(numer_denom(&d(arg(0))).1),
         // the certified sign of a real constant: "1", "-1", "0", or "" if not established
         "const_sign" => {

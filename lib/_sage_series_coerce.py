@@ -585,10 +585,10 @@ def from_symbolic(e, B):
         try:
             return B(from_symbolic(e, P))
         except TypeError:
-            d = e.denominator(normalize=False)
+            d = e.denominator()
             if not d._names():
                 raise
-            return B(from_symbolic(e.numerator(normalize=False), P)) / B(from_symbolic(d, P))
+            return B(from_symbolic(e.numerator(), P)) / B(from_symbolic(d, P))
     series = isinstance(B, _s.SeriesRing_)
     if not (series or _is_poly_ring(B) or type(B).__name__ == "_TowerRing"):
         try:
