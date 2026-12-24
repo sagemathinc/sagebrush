@@ -98,7 +98,8 @@ export function makeSocket(fetchAt, SITE, clientOfId, sendBatch) {
        * 2b-3), once each per socket and epoch, and get fgen 0, unless the message says `noClaim` (a test of claims) or
        * names its own fgen.  A claim is always answered, so its answer is awaited up to 30 s while the socket is open (a
        * slower one is logged, SLOW-CLAIM), unless the socket is told `revoked`; the request's own answer up to `o.wait` ms
-       * (default 3 s, then null).
+       * (then null): by default 30 s for a batch or a snapshot, which a loaded host can take seconds to commit, and 3 s
+       * for anything else.  A bound for a failure: an answer that comes sooner returns at once.
        */
       async ask(m, o = {}) {
         const answer = async (r, ms) => {
@@ -140,7 +141,7 @@ export function makeSocket(fetchAt, SITE, clientOfId, sendBatch) {
         const send = () => {
           const r = ++req;
           s.send({ ...out, req: r });
-          return answer(r, o.wait ?? 3000);
+          return answer(r, o.wait ?? (out.t === "batch" || out.t === "snapshot" ? 30_000 : 3000));
         };
         return out.t === "batch" && sendBatch ? sendBatch(send) : send();
       },
@@ -167,6 +168,14 @@ export class SyncVolume extends Volume {
   // (the next put whose key ends with \`suffix\` throws, as a transient bucket failure; or its bytes are altered in
   // transit, its options (a checksum) kept)
   async testFailPut(a) { this.failPut = a.suffix; }
+  /** (the next PUT of that key lands, and its answer is lost) */
+  async testLosePut(a) { this.losePut = a.suffix; }
+  /** (the next volume's row can't be written) */
+  async testFailIntent() { this.failIntent = true; }
+  async volumeIntent(a) {
+    if (this.failIntent) { this.failIntent = false; throw new Error("the row failed"); }
+    return super.volumeIntent(a);
+  }
   async testCorruptPut(a) { this.corruptPut = a.suffix; }
   bucket() {
     const b = super.bucket();
@@ -182,6 +191,11 @@ export class SyncVolume extends Volume {
       },
       list: (...a) => b.list(...a), delete: (...a) => b.delete(...a),
       put: async (key, value, options) => {
+        if (this.losePut && key.endsWith(this.losePut)) {
+          this.losePut = null;
+          await b.put(key, value, options);
+          throw new Error("the answer was lost");
+        }
         if (this.failPut && key.endsWith(this.failPut)) {
           this.failPut = null;
           throw new Error("put failed");

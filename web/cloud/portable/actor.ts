@@ -33,12 +33,14 @@
 //   - Construction (its blockConcurrencyWhile included) commits as one unit
 //     or not at all: a constructor that throws is rolled back and refused.
 
+import { Refused } from "./disk-gate";
 import { Database } from "bun:sqlite";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { PortableSqlStorage, type Row } from "./sql";
 import { DiskPoisoned, gate, isDiskError, openDatabase } from "./disk-gate";
+import { writeAll } from "./write-all";
 
 /** Connections dropped by a refusal: never closed (closing checkpoints), kept from the collector until the process ends */
 const kept: Database[] = [];
@@ -99,8 +101,7 @@ export interface RuntimeHooks {
 }
 
 /** An object that can't take requests now; the client may retry later. */
-export class ActorRefused extends Error {
-  readonly retryable = true;
+export class ActorRefused extends Refused {
   constructor(
     readonly actor: string,
     readonly reason: string,
@@ -110,13 +111,16 @@ export class ActorRefused extends Error {
 }
 
 /** A clean, retryable failure: a lock conflict, or an event of an instance that was reset. */
-export class ActorRetry extends Error {
-  readonly retryable = true;
-}
+export class ActorRetry extends Refused {}
 
 /** What the transport gives the runtime for one connected socket. */
 export interface RawSocket {
-  send(data: string | ArrayBuffer | Uint8Array): void;
+  /** false: the transport dropped the message (too much was waiting already) */
+  send(data: string | ArrayBuffer | Uint8Array): boolean | void;
+  /** the bytes sent that wait for the peer to read */
+  buffered?(): number;
+  /** ends the connection at once, with no closing handshake */
+  terminate?(): void;
   close(code?: number, reason?: string): void;
 }
 
@@ -134,8 +138,8 @@ type Txn = { kinds: Set<string>; events: Set<Event>; outputs: Array<() => void>;
 export interface ActorOptions {
   /** The object's name, as idFromName was given it. */
   name: string;
-  /** Its SQLite file, on local block storage. */
-  file: string;
+  /** Its SQLite file, on local block storage; null: in memory, for an object that has nothing to keep past its sockets. */
+  file: string | null;
   /** The runtime's state directory, where refusals are recorded. */
   stateDir: string;
   /** Make the server class's instance, given its state (called again after a reset). */
@@ -161,6 +165,8 @@ export interface ActorOptions {
   groupCommit?: boolean;
   /** count the commits that changed rows (two total_changes() reads per transaction; benchmarks only) */
   countWrites?: boolean;
+  /** its last socket is gone */
+  onSocketsGone?: () => void;
 }
 
 export type ActorState = "opening" | "ready" | "refused" | "closed";
@@ -175,6 +181,22 @@ function fsyncPath(path: string, dir = false): void {
   } finally {
     closeSync(fd);
   }
+}
+
+/**
+ * The runtime's own table in each object's database (its alarm) is `_cf_portable_alarm`.  The server classes leave out
+ * the tables named `_cf_…`, Workers' own, where they list what they hold: SyncAccount drops every other table when an
+ * account's synced data is deleted.  Builds before December 23, 2026 called it `_portable_alarm`: renamed here, on
+ * opening.  Both are there after such a build ran again on a newer one's data; the alarm it left is the later one.
+ */
+function renameAlarm(db: Database): void {
+  const has = (t: string) => !!db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
+  if (!has("_portable_alarm")) return;
+  if (!has("_cf_portable_alarm")) return void db.run("ALTER TABLE _portable_alarm RENAME TO _cf_portable_alarm");
+  db.transaction(() => {
+    db.run("INSERT OR REPLACE INTO _cf_portable_alarm (id, at, retries) SELECT id, at, retries FROM _portable_alarm");
+    db.run("DROP TABLE _portable_alarm");
+  })();
 }
 
 export class PortableActor {
@@ -227,13 +249,21 @@ export class PortableActor {
     }
     this.blockers++;
     try {
+      const file = this.opts.file;
+      if (file === null) {
+        // (in memory: nothing reaches a disk, so neither the disk gate nor a pragma about durability has a part in it)
+        this.db = new Database(":memory:");
+        this.db.run("CREATE TABLE _cf_portable_alarm (id INTEGER PRIMARY KEY CHECK (id = 1), at INTEGER NOT NULL, retries INTEGER NOT NULL DEFAULT 0)");
+        await this.construct();
+        return;
+      }
       // (the site's record armed before anything is created or made durable: the open barrier writes too)
       gate()?.enter("statement", `open ${this.name}`);
-      mkdirSync(dirname(this.opts.file), { recursive: true });
+      mkdirSync(dirname(file), { recursive: true });
       // (what a dead writer may have left in the page cache is made durable, or refused, before anything reads it)
-      for (const f of [this.opts.file + "-wal", this.opts.file]) if (existsSync(f)) fsyncPath(f);
-      fsyncPath(dirname(this.opts.file), true);
-      const db = openDatabase(this.opts.file);
+      for (const f of [file + "-wal", file]) if (existsSync(f)) fsyncPath(f);
+      fsyncPath(dirname(file), true);
+      const db = openDatabase(file);
       this.db = db;
       db.run("PRAGMA journal_mode=WAL");
       db.run("PRAGMA synchronous=FULL");
@@ -242,9 +272,10 @@ export class PortableActor {
       const synchronous = Number((db.query("PRAGMA synchronous").get() as Row).synchronous);
       this.pragmas = { journal_mode: journal, synchronous };
       if (journal !== "wal" || synchronous !== 2) throw new Error(`pragmas not in effect: ${journal}/${synchronous}`);
-      db.run("CREATE TABLE IF NOT EXISTS _portable_alarm (id INTEGER PRIMARY KEY CHECK (id = 1), at INTEGER NOT NULL, retries INTEGER NOT NULL DEFAULT 0)");
-      if (!(db.query("PRAGMA table_info(_portable_alarm)").all() as Row[]).some((c) => c.name === "retries")) db.run("ALTER TABLE _portable_alarm ADD COLUMN retries INTEGER NOT NULL DEFAULT 0");
-      fsyncPath(dirname(this.opts.file), true);
+      renameAlarm(db);
+      db.run("CREATE TABLE IF NOT EXISTS _cf_portable_alarm (id INTEGER PRIMARY KEY CHECK (id = 1), at INTEGER NOT NULL, retries INTEGER NOT NULL DEFAULT 0)");
+      if (!(db.query("PRAGMA table_info(_cf_portable_alarm)").all() as Row[]).some((c) => c.name === "retries")) db.run("ALTER TABLE _cf_portable_alarm ADD COLUMN retries INTEGER NOT NULL DEFAULT 0");
+      fsyncPath(dirname(file), true);
     } catch (e) {
       // (anything may have been written by now: the refusal is recorded, never only remembered)
       this.blockers--;
@@ -408,10 +439,12 @@ export class PortableActor {
     }
     const info = { actor: this.name, kinds: [...txn.kinds], events: txn.events.size, alarm: txn.alarm };
     this.opts.hooks?.fault?.("after-mutation", info);
-    const alarmAt = txn.alarm && this.opts.onAlarm ? this.alarmRow()?.at ?? null : undefined;
-    if (alarmAt !== undefined) {
+    let alarmAt: number | null | undefined;
+    if (txn.alarm && this.opts.onAlarm) {
       try {
-        this.opts.onAlarm!(alarmAt, "widen");
+        // (read in here too: this runs from the event loop, where an error of one object's would end the whole server)
+        alarmAt = this.alarmRow()?.at ?? null;
+        this.opts.onAlarm(alarmAt, "widen");
       } catch (e) {
         this.refuse(`alarm index failed: ${(e as Error).message}`);
         return false;
@@ -489,7 +522,7 @@ export class PortableActor {
   /** The stored alarm, read on this connection. */
   alarmRow(): { at: number; retries: number } | null {
     if (!this.db) return null;
-    const r = this.db.query("SELECT at, retries FROM _portable_alarm WHERE id = 1").get() as Row | null;
+    const r = this.db.query("SELECT at, retries FROM _cf_portable_alarm WHERE id = 1").get() as Row | null;
     return r ? { at: Number(r.at), retries: Number(r.retries) } : null;
   }
 
@@ -522,12 +555,12 @@ export class PortableActor {
           this.lastAlarmError = String((e as Error)?.message ?? e);
           this.statement(gen);
           const next = Date.now() + Math.min(2000 * 2 ** row.retries, 3_600_000);
-          this.database.query("UPDATE _portable_alarm SET at = ?, retries = ? WHERE id = 1 AND at = ? AND retries = ?").run(next, row.retries + 1, row.at, row.retries);
+          this.database.query("UPDATE _cf_portable_alarm SET at = ?, retries = ? WHERE id = 1 AND at = ? AND retries = ?").run(next, row.retries + 1, row.at, row.retries);
           this.noteAlarm();
           throw e;
         }
         this.statement(gen);
-        this.database.query("DELETE FROM _portable_alarm WHERE id = 1 AND at = ? AND retries = ?").run(row.at, row.retries);
+        this.database.query("DELETE FROM _cf_portable_alarm WHERE id = 1 AND at = ? AND retries = ?").run(row.at, row.retries);
         this.noteAlarm();
         this.metrics.alarmRuns++;
       });
@@ -641,7 +674,7 @@ export class PortableActor {
       const tmp = marker + ".tmp";
       const fd = openSync(tmp, "w");
       try {
-        writeSync(fd, JSON.stringify({ actor: this.name, file: this.opts.file, reason, at: new Date().toISOString() }) + "\n");
+        writeAll(fd, JSON.stringify({ actor: this.name, file: this.opts.file, reason, at: new Date().toISOString() }) + "\n");
         fsyncSync(fd);
       } finally {
         closeSync(fd);
@@ -670,6 +703,16 @@ export class PortableActor {
         ev.reject(err);
       }
     }
+  }
+
+  /** One of this object's sockets is gone. */
+  dropSocket(ws: PortableWebSocket): void {
+    this.sockets.delete(ws);
+    if (this.sockets.size === 0) this.opts.onSocketsGone?.();
+  }
+  /** Nothing is connected, running, waiting or uncommitted. */
+  get idle(): boolean {
+    return this.state === "ready" && this.sockets.size === 0 && this.active.size === 0 && this.queue.length === 0 && this.txn === null;
   }
 
   health() {
@@ -722,6 +765,8 @@ function defaultFailStop(why: string): never {
 
 export class PortableWebSocket {
   readyState = 1;
+  /** the connection is gone and the object is hearing of it (webSocketClose) */
+  leaving = false;
   private attachment: unknown = null;
   gen: number;
   /** raw operations released before the transport attached the connection (a WebSocketPair's server end) */
@@ -750,10 +795,25 @@ export class PortableWebSocket {
     if (this.raw) f(this.raw);
     else this.pending.push(f);
   }
+  /** bytes sent that still wait on a commit (or on the connection) */
+  private unsent = 0;
+  private dropped = false;
+  /**
+   * The bytes sent that wait for the peer to read, Infinity once the transport dropped a message.  A Worker's
+   * WebSocket has no such property (there it's undefined): code that runs on both must allow for that.
+   */
+  get bufferedAmount(): number {
+    return this.dropped ? Infinity : this.unsent + (this.raw?.buffered?.() ?? 0);
+  }
   send(data: string | ArrayBuffer | Uint8Array): void {
     if (this.readyState !== 1) throw new Error("WebSocket is not open");
     if (!this.actor) throw new Error("WebSocket is not accepted");
-    this.actor.output(() => this.rawDo((r) => r.send(data)), this.gen);
+    const n = Buffer.byteLength(data as string);
+    this.unsent += n;
+    this.actor.output(() => this.rawDo((r) => {
+      this.unsent -= n;
+      if (r.send(data) === false) this.dropped = true;
+    }), this.gen);
   }
   close(code?: number, reason?: string): void {
     if (this.readyState >= 2) return;
@@ -769,15 +829,22 @@ export class PortableWebSocket {
     this.readyState = 2;
     this.closeRaw(code, reason);
   }
+  /** Let go of the connection at once: a peer that never answers a close would keep it, and what it had sent of an
+   *  unfinished message, for some seconds more.  The peer sees 1006, not a reason. */
+  dropNow(): void {
+    this.readyState = 2;
+    this.closeRaw(1006, "", true);
+  }
   /** whether the underlying socket was closed: once only */
   private rawClosed = false;
-  private closeRaw(code?: number, reason?: string): void {
+  private closeRaw(code?: number, reason?: string, drop = false): void {
     if (this.rawClosed) return;
     this.rawClosed = true;
     this.readyState = 3;
     this.rawDo((r) => {
       try {
-        r.close(code, reason);
+        if (drop && r.terminate) r.terminate();
+        else r.close(code, reason);
       } catch {}
     });
   }
@@ -828,8 +895,9 @@ export class PortableState {
     ws.tags.push(...tags);
     this.actor.sockets.add(ws);
   }
+  /** The open sockets, and those whose close event is being handled (as on Workers: webSocketClose finds its own here) */
   getWebSockets(tag?: string): PortableWebSocket[] {
-    return [...this.actor.sockets].filter((s) => s.readyState <= 1 && (!tag || s.tags.includes(tag)));
+    return [...this.actor.sockets].filter((s) => (s.readyState <= 1 || s.leaving) && (!tag || s.tags.includes(tag)));
   }
   getTags(ws: PortableWebSocket): string[] {
     return ws.tags.slice();
@@ -838,6 +906,12 @@ export class PortableState {
     throw new Error(`abort: ${reason ?? ""}`);
   }
 }
+
+const kvValue = (r: Row): unknown => {
+  if (r.json !== null) return JSON.parse(String(r.json));
+  const b = r.bytes as Uint8Array;
+  return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+};
 
 export class PortableStorage {
   readonly sql: PortableSqlStorage;
@@ -858,28 +932,68 @@ export class PortableStorage {
   }
   async getAlarm(): Promise<number | null> {
     this.actor.statement(this.gen);
-    const row = this.actor.database.query("SELECT at FROM _portable_alarm WHERE id = 1").get() as Row | null;
+    const row = this.actor.database.query("SELECT at FROM _cf_portable_alarm WHERE id = 1").get() as Row | null;
     return row ? Number(row.at) : null;
   }
   setAlarm(at: number | Date): Promise<void> {
     this.actor.statement(this.gen);
     const t = typeof at === "number" ? at : at.getTime();
-    this.actor.database.query("INSERT INTO _portable_alarm (id, at, retries) VALUES (1, ?, 0) ON CONFLICT(id) DO UPDATE SET at = excluded.at, retries = 0").run(t);
+    this.actor.database.query("INSERT INTO _cf_portable_alarm (id, at, retries) VALUES (1, ?, 0) ON CONFLICT(id) DO UPDATE SET at = excluded.at, retries = 0").run(t);
     this.actor.noteAlarm();
     return Promise.resolve();
   }
   deleteAlarm(): Promise<void> {
     this.actor.statement(this.gen);
-    this.actor.database.run("DELETE FROM _portable_alarm WHERE id = 1");
+    this.actor.database.run("DELETE FROM _cf_portable_alarm WHERE id = 1");
     this.actor.noteAlarm();
     return Promise.resolve();
+  }
+  // (the key-value calls of a SQLite-backed Durable Object, as far as the server classes here use them: a value is JSON or
+  // an ArrayBuffer, a list is by prefix, in key order.  Each settles without giving the event loop a turn, so no other
+  // event comes between one and what follows it, as Workers' input gate has it)
+  private kv() {
+    this.actor.statement(this.gen);
+    const db = this.actor.database;
+    db.run("CREATE TABLE IF NOT EXISTS _portable_kv (key TEXT PRIMARY KEY, json TEXT, bytes BLOB) WITHOUT ROWID");
+    return db;
+  }
+  async get<T = unknown>(key: string): Promise<T | undefined> {
+    const r = this.kv().query("SELECT json, bytes FROM _portable_kv WHERE key = ?").get(key) as Row | null;
+    return r ? (kvValue(r) as T) : undefined;
+  }
+  put(entries: Record<string, unknown>): Promise<void>;
+  put(key: string, value: unknown): Promise<void>;
+  async put(a: string | Record<string, unknown>, value?: unknown): Promise<void> {
+    const q = this.kv().query("INSERT INTO _portable_kv (key, json, bytes) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET json = excluded.json, bytes = excluded.bytes");
+    for (const [k, v] of typeof a === "string" ? [[a, value] as const] : Object.entries(a)) {
+      if (v instanceof ArrayBuffer) q.run(k, null, new Uint8Array(v));
+      else {
+        const json = JSON.stringify(v);
+        if (json === undefined || ArrayBuffer.isView(v)) throw new TypeError(`storage.put(${k}): a JSON value or an ArrayBuffer`);
+        q.run(k, json, null);
+      }
+    }
+  }
+  delete(key: string): Promise<boolean>;
+  delete(keys: string[]): Promise<number>;
+  async delete(a: string | string[]): Promise<boolean | number> {
+    const q = this.kv().query("DELETE FROM _portable_kv WHERE key = ?");
+    if (typeof a === "string") return q.run(a).changes > 0;
+    let n = 0;
+    for (const k of a) n += q.run(k).changes;
+    return n;
+  }
+  async list<T = unknown>({ prefix = "", ...rest }: { prefix?: string } = {}): Promise<Map<string, T>> {
+    if (Object.keys(rest).length) throw new Error(`storage.list: only a prefix here, not ${Object.keys(rest)}`);
+    const rows = this.kv().query("SELECT key, json, bytes FROM _portable_kv WHERE key >= ?1 AND substr(key, 1, length(?1)) = ?1 ORDER BY key").all(prefix) as Row[];
+    return new Map(rows.map((r) => [String(r.key), kvValue(r) as T]));
   }
   async deleteAll(): Promise<void> {
     this.actor.statement(this.gen);
     const db = this.actor.database;
-    const tables = (db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != '_portable_alarm'").all() as Row[]).map((r) => String(r.name));
+    const tables = (db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != '_cf_portable_alarm'").all() as Row[]).map((r) => String(r.name));
     for (const t of tables) db.run(`DROP TABLE IF EXISTS "${t.replace(/"/g, '""')}"`);
-    db.run("DELETE FROM _portable_alarm");
+    db.run("DELETE FROM _cf_portable_alarm");
     this.actor.noteAlarm();
   }
 }
