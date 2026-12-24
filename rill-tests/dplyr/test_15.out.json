@@ -10,7 +10,7 @@
    "id": "dot-formula-in-other-places",
    "status": 0,
    "stderr": "",
-   "stdout": "  a b a_f b_f\n1 1 3   7  15\n2 2 4   7  15\n  a b  z\n1 1 3 22\n2 2 4 22\n  a  b\n1 7 15\n# A tibble: 2 × 2\n      k     a\n  <dbl> <dbl>\n1     1     7\n2     2     9\n  a b\n1 1 3\n2 2 4\n[1] a b\n<0 rows> (or 0-length row.names)\n  b\n1 3\n2 4\n"
+   "stdout": "  a b a_f b_f\n1 1 3   7  15\n2 2 4   7  15\n  a  b\n1 7 15\n# A tibble: 2 × 2\n      k     a\n  <dbl> <dbl>\n1     1     7\n2     2     9\n[1] a b\n<0 rows> (or 0-length row.names)\n  b\n1 3\n2 4\n"
   },
   {
    "id": "dot-function-of-another-name",
@@ -22,7 +22,13 @@
    "id": "dot-function-named-dot",
    "status": 0,
    "stderr": "",
-   "stdout": "  a  b\n1 7 15\n2 7 15\n  a b\n1 4 8\n2 4 8\n"
+   "stdout": "  a b\n1 4 8\n2 4 8\n"
+  },
+  {
+   "id": "dot-function-named-dot-at-the-left",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a  b\n1 7 15\n2 7 15\n"
   },
   {
    "id": "dot-formula-called-as-it-stands",
@@ -83,6 +89,42 @@
    "status": 0,
    "stderr": "",
    "stdout": "  a b\n1 4 8\n2 4 8\n"
+  },
+  {
+   "id": "dot-left-as-it-is-predicates",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 3\n2 2 4\n  a b  flag\n1 1 3 FALSE\n2 2 4 FALSE\n   flag\n1 FALSE\n"
+  },
+  {
+   "id": "dot-left-as-it-is-functions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b z\n1 1 3 4\n2 2 4 4\n  a b\n1 1 3\n2 2 4\n   a b\n1 13 3\n2 13 4\n   a b\n1 13 3\n2 13 4\n"
+  },
+  {
+   "id": "dot-left-as-it-is-formulas",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 4 3\n2 4 4\n  a b\n1 4 3\n2 4 4\n  .\n1 3\n2 3\n   a b\n1 10 3\n2 10 4\n   a pick\n1 10    3\n2 10    4\n  a b\n1 7 3\n2 7 4\n"
+  },
+  {
+   "id": "dot-formula-with-the-callers-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 7 3\n2 7 4\n   a b\n1 12 3\n2 12 4\n"
+  },
+  {
+   "id": "dot-formula-with-two-sides",
+   "status": 1,
+   "stderr": "Error in `mutate()`:\nℹ In argument: `across(a, a ~ .x %>% sum(., 1))`.\nCaused by error in `across()`:\n! Can't convert `.fns`, a two-sided formula, to a function.\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dot-as-a-field-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   a b\n1 15 3\n2 15 4\n"
   }
  ],
  "file": "rill-tests/dplyr/test_15.R",

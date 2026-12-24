@@ -20,7 +20,7 @@ from ..errors import stop_call
 from ..eval import Callback, EnvFrame, LazyArg, NotSupported, RError, _Promise
 from ..fmt import deparse_symbol
 from ..frames import is_df, nrow_of
-from ..values import MISSING, NULL, Formals, Lang, RBuiltin, RClosure, RList, RVector, Sym
+from ..values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
 from ..withdata import PRIMITIVES
 from .mask import (ACTIVE, CHOOSING, ColumnFrame, PLANS, SIZES, Quosure, _call_text, _calls, _symbols, caused,
                    column_frame, enclosing, inner_group, jumps, outside, written_in)
@@ -288,44 +288,28 @@ def _inline(sess, e, mask):
             raise NotSupported("assigning a column's name in across()'s function")
 
 
-def _dots_first(e):
-    """e, a formula or a function written in the call, with the column in place of `.` before a %>% in it reads its own
-    `.` there (dplyr 1.2.1: mutate(d, across(a, ~ .x %>% sum(., 1))) gives sum(a, a, 1), as with a function(.), and
-    ~ .x %>% sum(1) %>% sum(., 2) sum(sum(a, 1), a, 2)).  One that dplyr calls as it stands isn't changed, nor one
-    with ..1, ..2 or .y (~ ..1 %>% sum(., 1) gives sum(a, 1)).  Observed as a black box:
-    rill-tests/dplyr/test_15.R."""
-    if not e.args or "%>%" not in _symbols(e) or not _single(e):
+# (beside one of these in the formula the pipe is left as it is: a name of the function's own, code read as written, a
+# selection, a field's name.  test_15.R dot-left-as-it-is)
+_NOT_WITH_DOTS = {".y", "function", "~", "quote", "eval", "evalq", "$", "@"} | _SELECTING | _LOOK_UP
+
+
+def _dots_first(e, mask, call):
+    """e, a formula in an unnamed across() that is mutate()'s or summarise()'s whole argument, with the column in place
+    of `.` before a %>% in it reads its own `.` there (dplyr 1.2.1: mutate(d, across(a, ~ .x %>% sum(., 1))) gives
+    sum(a, a, 1), and ~ .x %>% sum(1) %>% sum(., 2) sum(sum(a, 1), a, 2)).  Any other is left as it is.  Observed as a
+    black box: rill-tests/dplyr/test_15.R."""
+    used = _symbols(e.args[0][1]) if _calls(e, "~") and len(e.args) == 1 and _single(e) else ()
+    if not {"%>%", "."} <= set(used) or not _calls(mask.expr, "across") or not _apart(mask, call) or \
+            mask.verb not in ("mutate", "summarise") or "." in mask.cols or used & _NOT_WITH_DOTS or \
+            any(re.fullmatch(r"\.\.\d+", name) for name in used) or {".", ".x"} & set(_assigned(e, set())):
         return e
-    formula = _calls(e, "~")
-    body = e.args[-1][1] if formula else e.args[1][1]
-    if formula:
-        if _symbols(body) & {"..1", "..2", ".y", "..."}:
-            return e
-    elif [nm for nm, _ in e.args[0][1].items] != ["."]:
-        return e
-    if not _mentions(body, {"."}):
-        return e
-    if {".", ".x"} & set(_assigned(body, set())) or not formula and ".x" in _symbols(body):
-        raise NotSupported("%>% in across()'s function that assigns its argument, or has .x beside it")
-    if _symbols(body) & _SELECTING:
-        # (_mark() and the mask keep the selections they have read by their place in the code)
-        raise NotSupported("a selection beside %>% and `.` in across()'s function")
-    body = _with_x(body)
-    if formula:
-        return Lang(e.fn, [(None, body)])
-    ((_, default),) = e.args[0][1].items
-    return Lang(e.fn, [(e.args[0][0], Formals([(".x", default)])), (e.args[1][0], body)] + e.args[2:])
+    return _with_x(e)
 
 
 def _with_x(e):
-    """e with .x for `.`, but in the functions and formulas it defines."""
-    if isinstance(e, Sym):
-        return Sym(".x") if e.name == "." else e
-    if not isinstance(e, Lang) or _calls(e, "function") or _calls(e, "~"):
-        return e
-    if _calls(e, "quote") and _mentions(e, {"."}):
-        raise NotSupported("quote(.) in across()'s function")
-    return Lang(_with_x(e.fn), [(n, _with_x(a)) for n, a in e.args])
+    if isinstance(e, Lang):
+        return Lang(_with_x(e.fn), [(n, _with_x(a)) for n, a in e.args])
+    return Sym(".x") if isinstance(e, Sym) and e.name == "." else e
 
 
 def _single(e):
@@ -362,7 +346,8 @@ def function_of(sess, e, frame, other=None, mask=None, call=None):
         e = e.args[0][1]
     if mask is not None and (_calls(e, "~") or _calls(e, "function")):
         _inline(sess, e, mask)
-        e = _dots_first(e)
+        if call is not None:
+            e = _dots_first(e, mask, call)
         if e.args and call is not None and _apart(mask, call) and _single(e):
             _mark(sess, e.args[1][1] if _calls(e, "function") else e.args[-1][1], mask)
     if _calls(e, "~") and "~" not in sess.shadowed:
