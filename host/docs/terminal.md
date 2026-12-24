@@ -26,6 +26,9 @@ among them, as it can their files. Separate users or a container are what keep a
 
 The last two are kept 10 minutes for their browser when its connection goes, then ended. Closing them, or removing that
 device from the host, ends them at once. The shell isn't ended when a device is removed.
+Ending one is a hang-up, as when an ssh connection ends; the shell and the program in front in it, if they ignore that, are
+killed 3 seconds later (at once when the host itself stops). What was left to go on in the background (`nohup`, `tmux`)
+goes on.
 
 ## Output and input
 
@@ -46,5 +49,5 @@ typed or shown, the folder, or which sign-in.
 
 ## Limits
 
-Four of its own per browser, sixteen on the host (one place is always the shell's), 10 to 500 columns, 3 to 200 rows. No
+Four of its own per browser (one that ended counts until its page has its last output, at most 10 minutes), sixteen on the host (one place is always the shell's), 10 to 500 columns, 3 to 200 rows. No
 terminal on Windows yet.

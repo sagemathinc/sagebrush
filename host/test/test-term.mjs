@@ -203,13 +203,39 @@ const B2 = await again(D2);
   ok(ins.filter((r) => r.result).length <= 16 && why(ins.at(-1)) === "busy", "typing into a program that doesn't read: at most 1 MiB waits, then refused", ins.filter((r) => r.result).length);
   // (typing with its place: refused, then sent again; what went in order isn't typed before what was refused)
   const at = (c, id, from, text, src = "p1") => c.call("term.input", { id, src, from, data: b64(text) });
-  ok(why(await at(A, "n0", 0, "y".repeat(100))) === "busy" && why(await at(A, "n0", 100, "")) === "busy", "after a refusal, what comes later in the same typing is refused too");
+  ok(why(await at(A, "n0", 0, "y".repeat(64 << 10))) === "busy" && why(await at(A, "n0", 64 << 10, "y")) === "busy", "after a refusal, what comes later in the same typing is refused too");
   await type(A, "n1", "stty raw -echo; echo go''on; head -c 12 > once.txt; echo al''l\n");
   const s1 = screen(A, "n1");
   await until(() => s1.text().includes("goon"));
   const rs1 = [await at(A, "n1", 0, "abcd"), await at(A, "n1", 0, "abcd"), await at(A, "n1", 2, "cdef"), await at(A, "n1", 7, "h"), await at(A, "n1", 6, "gh"), await at(A, "n1", 0, "WXYZ", "p2")];
   ok(await until(() => s1.text().includes("all")) && readFileSync(join(home, "once.txt"), "utf8") === "abcdefghWXYZ" && rs1.map((r) => r.result?.typed ?? why(r)).join() === "4,4,6,busy,8,4", "typing sent again after a lost answer goes in once, in its place; another page's is its own", rs1);
   ok((await A.call("term.input", { id: "n1", data: "", src: "p1" })).error?.code === ERR.BAD_PARAMS, "a name for the typing without a place in it: refused");
+  // (a program that does read may be typed into without end: more than may wait, in pieces of the size Bun says nothing of)
+  await type(A, "n2", "stty raw -echo; echo go''on; exec cat\n");
+  const s2 = screen(A, "n2");
+  await until(() => s2.text().includes("goon"));
+  const from2 = s2.take().at, block = "0123456789abcdef".repeat(256);
+  let took = 0;
+  for (let i = 0; i < 300; i++) { if (!(await type(A, "n2", block)).result) break; took++; await until(() => s2.take().at >= from2 + (i + 1) * 4096, 3000, 1); }
+  ok(took === 300 && s2.at - from2 >= 300 * 4096 && (await type(A, "n2", "!")).result, "1.2 million characters typed into a program that reads them: every call taken, and all of it echoed", { took, at: s2.at - from2 });
+  // (…and what waited for one that didn't, in order once it does)
+  await type(A, "n3", "stty raw -echo; echo go''on; sleep 1; head -c 600000 | cksum; echo al''l\n");
+  const s3 = screen(A, "n3");
+  await until(() => s3.text().includes("goon"));
+  const much = Buffer.from(Array.from({ length: 600_000 }, (_, i) => 33 + (i * 7 + (i >> 9)) % 90));
+  for (let i = 0; i < much.length; i += 60_000) await A.call("term.input", { id: "n3", data: much.subarray(i, i + 60_000).toString("base64") });
+  writeFileSync(join(home, "much"), much);
+  await until(() => s3.text().includes("all"));
+  const sum = Bun.spawnSync(["cksum"], { stdin: readFileSync(join(home, "much")) }).stdout.toString().split(" ")[0];
+  ok(s3.text().includes(sum), "600,000 characters typed before the program read any: it gets them all, as typed", { sum, got: s3.text().slice(-60) });
+  // (a page's place in its typing isn't lost to the pages after it)
+  await type(A, "n1", "stty raw -echo; echo ag''ain; head -c 43 > many.txt; echo do''ne\n");
+  await until(() => s1.text().includes("again"));
+  await at(A, "n1", 0, "A", "q0");
+  for (let i = 1; i <= 40; i++) await at(A, "n1", 0, ".", `q${i}`);
+  const re = await at(A, "n1", 0, "A", "q0");
+  await at(A, "n1", 1, "XY", "q0");
+  ok(re.result?.typed === 1 && await until(() => s1.text().includes("done")) && readFileSync(join(home, "many.txt"), "utf8") === "A" + ".".repeat(40) + "XY", "typing sent again after forty other pages typed: still once");
   for (let i = 0; i < OWN_MAX; i++) await A.call("term.close", { id: `n${i}` });
   ok((await A.call("term.list", {})).result.terminals.length === 1, "closed ones are gone at once");
 }
@@ -226,7 +252,7 @@ const B2 = await again(D2);
   ok(sA.at - (sA.ats.findLast((x, i) => i === 0 || x > sA.ats[i - 1] + sA.parts[i - 1].length) ?? 0) >= KEEP - (64 << 10), "…and the last of it whole, as much as is kept");
   await sleep(100);
   const got = sP.bytes().length;
-  ok(got >= WINDOW && got < WINDOW + (64 << 10), "a page that takes nothing is sent its window and no more", got);
+  ok(got === WINDOW, "a page that takes nothing is sent its window and no more", got);
   sP.ack = true;
   await P.call("term.ack", { id: "main", at: sP.at });
   ok(await until(() => sP.text().includes("flood-over")) && sP.skipped > 0 && right(sP) && sP.bytes().length - got <= KEEP, "once it does, it goes on from what's still kept, and can tell what it missed", { skipped: sP.skipped });
@@ -247,7 +273,7 @@ const B2 = await again(D2);
   await type(G, "tail", "head -c 900000 /dev/zero | tr '\\0' z; echo la''st; exit 4\n");
   await until(() => st.take().at >= WINDOW);
   await sleep(500);
-  ok(st.bytes().length < WINDOW + (64 << 10) && !exits(G, "tail").length, "a page that hasn't taken the output isn't flooded with it at the end", st.bytes().length);
+  ok(st.bytes().length === WINDOW && !exits(G, "tail").length, "a page that hasn't taken the output isn't flooded with it at the end", st.bytes().length);
   st.ack = true;
   await G.call("term.ack", { id: "tail", at: st.at });
   ok(await until(() => { st.take(); return exits(G, "tail")[0]?.code === 4; }) && !st.skipped && st.text().trimEnd().endsWith("last"), "…it gets the rest as it takes it, then the end", exits(G, "tail"));
@@ -270,6 +296,25 @@ const B2 = await again(D2);
   const deaf = Number(/pid=(\d+)\./.exec(s3.text())?.[1]);
   await G2.call("term.end", { id: "deaf" });
   ok(deaf > 1 && await until(() => !alive(deaf)), "a shell that ignores the hang-up is killed", deaf);
+  // (…and so is a program in front in it, in a group of its own, that ignores it; one put in the background to go on does)
+  await G2.call("term.open", { id: "front", ...S, cwd: home });
+  const sf = screen(G2, "front");
+  await type(G2, "front", "stty -echo\nnohup sleep 300 > /dev/null 2>&1 & echo bg=$!.\nsh -c 'trap \"\" HUP; echo fg=$$.; exec sleep 300'\n");
+  await until(() => /fg=\d+\./.test(sf.text()));
+  const [bg, fg] = ["bg", "fg"].map((x) => Number(new RegExp(`${x}=(\\d+)\\.`).exec(sf.text())?.[1]));
+  await G2.call("term.end", { id: "front" });
+  ok(fg > 1 && bg > 1 && await until(() => !alive(fg), 3000) && alive(bg), "a program in front that ignores the hang-up is killed; one left to go on in the background goes on", { fg, bg });
+  try { process.kill(bg); } catch {}
+  // (many that ended, their output not taken: no more of them are kept than may be open, and not for ever)
+  H.terms.o.detachedMs = 1500;
+  for (let i = 0; i < 7; i++) {
+    await G2.call("term.open", { id: `e${i}`, ...S, cwd: home });
+    await type(G2, `e${i}`, "head -c 500000 /dev/zero | tr '\\0' z; exit\n");
+    await until(() => (H.terms.terms.get(`${keyOf(D1)}/e${i}`)?.over));
+  }
+  const kept = () => [...H.terms.terms.values()].filter((t) => t.over).length;
+  ok(kept() > 0 && kept() <= OWN_MAX, "terminals that ended, their output not taken: at most as many kept as may be open", kept());
+  ok(await until(() => kept() === 0, 4000) && exits(G2, "e6").length === 1, "…and not for ever: their page is told they're over", kept());
   // (with no page: kept for its device, then ended)
   H.terms.o.detachedMs = 400;
   await G2.call("term.open", { id: "left", ...S, cwd: home });
@@ -304,6 +349,20 @@ const B2 = await again(D2);
   ok(await until(() => exits(A, "si").length) && s.text().includes("got-pasted-code-123") && ended.length === 1 && ended[0].join() === "claude,work", "when it ends the host reads that sign-in's status again, once", ended);
   const said = logs.slice(n).join("\n");
   ok(/sign-in opened/.test(said) && /ended/.test(said) && !/work|pasted|acct|echo/.test(said), "the log says one opened and ended: not which, nor what it showed or was typed", said);
+  // (closed, or its page gone, while the host still looks it up: nothing starts)
+  let ran = 0;
+  H.terms.o.signIn = async () => { await sleep(150); ran++; return { argv: ["/bin/sh", "-c", "echo sta''rted; sleep 30"] }; };
+  const p1 = A.call("term.open", { id: "shut", ...S, signIn: { agent: "claude", id: "x" } });
+  await sleep(20);
+  await A.call("term.close", { id: "shut" });
+  const Q = await again(D1);
+  void Q.call("term.open", { id: "left2", ...S, signIn: { agent: "claude", id: "x" } });
+  await sleep(20);
+  Q.close();
+  const shut = await p1;
+  await until(() => ran === 2);
+  await sleep(100);
+  ok(why(shut) === "gone" && ![...H.terms.terms.values()].some((t) => ["shut", "left2"].includes(t.id)), "a sign-in closed, or its page gone, before it started: it never does", shut);
   // (its browser removed while the host still looks it up: nothing starts)
   H.terms.o.signIn = async () => { await sleep(200); return { argv: ["/bin/sh", "-c", `touch ${join(home, "started")}; sleep 30`] }; };
   const D3 = newDevice(), R = await pair(D3);
@@ -331,7 +390,15 @@ const B2 = await again(D2);
     if (r.error) refusal = r; else n++;
   }
   ok(n === ALL_MAX - 1 && why(refusal) === "limit", `at most ${ALL_MAX} on the host, one place always the shell's`, { n, refusal });
+  // (the host exits right after stop(): so what ignores the hang-up must be gone when it returns)
+  await A.call("term.open", { id: "main", ...S });
+  const sz = screen(A, "main");
+  await type(A, "main", "sh -c 'trap \"\" HUP; echo last=$$.; exec sleep 300'\n");
+  await until(() => /last=\d+\./.test(sz.text()));
+  const last = Number(/last=(\d+)\./.exec(sz.text())?.[1]), t0 = performance.now();
   H.stop();
+  const ms = performance.now() - t0;
+  ok(last > 1 && !["S", "R", "D"].includes(/\) (\S)/.exec((() => { try { return readFileSync(`/proc/${last}/stat`, "utf8"); } catch { return ""; } })())?.[1]) && ms < 1500, "stop() returns with a program that ignored the hang-up already killed", { last, ms });
   ok(await until(() => !alive(shellPid)), "the host stops: the shell with it");
   ok(await until(() => /host is stopping/.test(exits(A, "main").at(-1)?.why ?? "")), "…and its page is told why", exits(A, "main"));
   ok(!logs.some((l) => /from-b|flood-over|proj/.test(l)), "nothing typed or shown is ever in the log");
