@@ -467,6 +467,13 @@ dead.stop(true);
   // (nothing open, and again: nothing thrown)
   let threw = null; try { await forgetHosts(); await forgetHosts(); } catch (e) { threw = String(e); }
   ok(threw === null, "S: forgetHosts with nothing open, twice: safe", threw);
+  // (this browser's own storage, of what a sign-out leaves: nothing of the hosts, whose they were, nor words typed for a chat there)
+  {
+    const had = Object.getOwnPropertyDescriptor(globalThis, "localStorage"), m = new Map([["sb-hosts-v1", "[]"], ["sb-hosts-owner", "acct-1"], ["sb-host-early-v1", '[{"text":"private words"}]'], ["sb-host-answers-v1", "{}"], ["mine", "kept"]]);
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, String(v)), removeItem: (k) => void m.delete(k) } });
+    try { await forgetHosts(); } finally { if (had) Object.defineProperty(globalThis, "localStorage", had); else delete globalThis.localStorage; }
+    ok([...m.keys()].join() === "mine", "S: a sign-out leaves nothing of the hosts in this browser's storage, words typed early among it", [...m]);
+  }
   // (the record is still usable afterwards here: the stand-in storage and key aren't the page's)
   const c = await openHost(r0, so);
   ok("client" in c, "S: …and a connection opened after it is a new one, not closed by it");
