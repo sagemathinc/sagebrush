@@ -10,7 +10,7 @@
 // the classic UI, no host node (checked with the host still paired); the next UI shows it with or without the preview.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-files.mjs
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readdirSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -203,16 +203,17 @@ try {
     // (this tab leaves the file, and has nothing kept)
     await until(`/Saved/.test(${word})`, 10000);
     ok("HF-kept-none", !/sb-host-file-kept/.test(await keptHere()), "text that is saved isn't kept any more", await keptHere());
-    const typedElsewhere = async (name, words, { alive = false } = {}) => {
+    const typedElsewhere = async (name, words, { alive = false, script = "" } = {}) => {
       const t = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json()), w = new WebSocket(t.webSocketDebuggerUrl), wait = new Map();
       await new Promise((r) => (w.onopen = r));
       let k = 0;
-      w.onmessage = (e) => { const m = JSON.parse(e.data); wait.get(m.id)?.(m.result); if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); };
+      w.onmessage = (e) => { const m = JSON.parse(e.data); wait.get(m.id)?.(m.result); if (m.method === "Page.javascriptDialogOpening") w.send(JSON.stringify({ id: ++k, method: "Page.handleJavaScriptDialog", params: { accept: true } })); if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); };
       const send = (method, params = {}) => new Promise((r) => { wait.set(++k, r); w.send(JSON.stringify({ id: k, method, params })); });
-      const ev = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.value;
+      const ev = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture: true })).result?.value;
       const until = async (expr, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (await ev(expr)) return true; throw new Error("timeout in another tab: " + expr); };
       const die = async () => { void send("Page.crash"); await sleep(300); await fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`); w.close(); await sleep(300); };
-      await send("Runtime.enable");
+      await send("Runtime.enable"); await send("Page.enable");
+      if (script) await send("Page.addScriptToEvaluateOnNewDocument", { source: script });
       await send("Page.navigate", { url: `${origin}/agents/?speed=20&home` });
       await until(`document.readyState === "complete" && !!${row("proj/")} && ${says("connected")}`);
       if (!(await until(`!!${row(name)}`, 4000).catch(() => false))) await ev(`(${row("proj/")}.click(), true)`);
@@ -229,7 +230,7 @@ try {
       await until(`/not connected/.test(${at === cell ? `document.querySelector(".pane-bar")?.textContent` : word})`);
       await sleep(900);
       if (!alive) await die();
-      return { ev, die, again: () => { H = startHost({ ...hostOpts, port: p }); } };
+      return { ev, die, send, reload: async () => { await send("Page.reload"); await sleep(500); await until(`document.readyState === "complete" && !!document.querySelector("#editor .mb")`); }, again: () => { H = startHost({ ...hostOpts, port: p }); } };
     };
     const reopen = async (name, there = `/dead|alive|base/.test(${shown})`) => {
       await go(`${origin}/agents/?speed=20&home`);
@@ -287,6 +288,146 @@ try {
     H = startHost({ ...hostOpts, port: p });
     await reopen("alive.txt");
     ok("HF-alive-later", await on(join(home, "proj", "alive.txt"), "alive short"), "…and put back once that tab is gone", readFileSync(join(home, "proj", "alive.txt"), "utf8"));
+    // ---- what is kept is the last text typed, or said not to be; and whose it is
+    const bar = `(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`, no = `!${bar}`;
+    const fill = (t) => `(() => { const t = ${box}; t.value = ${t}; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`;
+    const at = (n) => join(home, "proj", n), read = (n) => { try { return readFileSync(at(n), "utf8"); } catch { return ""; } };
+    const book = (src) => JSON.stringify({ cells: [{ cell_type: "code", execution_count: null, id: "c1", metadata: {}, outputs: [], source: [src] }], metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 });
+    const forgetAll = () => ev(`(() => { for (const s of [localStorage, sessionStorage]) for (const k of Object.keys(s)) if (/^sb-(host-file-kept|location-unsaved):/.test(k)) s.removeItem(k); return true; })()`);
+    const leaveAll = async () => { await go(`${origin}/agents/?speed=20&chat`); await forgetAll(); await ev(`(localStorage.removeItem("sb-home-tabs-v1"), true)`); await go(`${origin}/agents/?speed=20&home`); };
+
+    // (no locks: the time beside a text says its page is open, not that the text is new)
+    writeFileSync(at("base1.txt"), "base");
+    await leaveAll();
+    T = await typedElsewhere("base1.txt", " and a short draft", { alive: true, script: `Object.defineProperty(Navigator.prototype, "locks", { configurable: true, get: () => undefined })` });
+    await T.ev(fill(`"y".repeat(600000)`));
+    await sleep(22_000);
+    const place1 = JSON.parse((await ev(`Object.keys(localStorage).find((k) => k.startsWith("sb-host-file-kept:") && k.includes("base1.txt"))`)).slice("sb-host-file-kept:".length))[0];
+    await T.reload();
+    T.again();
+    ok("HF-nolocks-reload", await on(at("base1.txt"), "y".repeat(600000), 25000), "no locks, a text too long to be kept over an earlier one, the page loaded again: the later text is saved", read("base1.txt").slice(0, 60));
+    // (…and a closed page's text, its file renamed here: still a closed page's, and this page's once it's opened)
+    writeFileSync(at("base9.txt"), "base");
+    await T.ev(`(localStorage.setItem("sb-host-file-kept:" + ${JSON.stringify(JSON.stringify([place1, "/proj/base9.txt", "gone"]))}, JSON.stringify({ text: "base just left", base: null, at: Date.now(), on: 0 })), true)`);
+    const inT = async (expr, ms) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (await T.ev(expr)) return true; return false; };
+    const key = async (k, vk) => { for (const type of ["rawKeyDown", "keyUp"]) await T.send("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: vk }); };
+    await inT(`!!${row("base9.txt")} && ${says("connected")}`, 15000); await sleep(500);
+    await T.ev(`(${row("base9.txt")}.focus(), true)`); await key("F2", 113);
+    const inp = `document.querySelector("#side-files-body input")`;
+    await inT(`!!${inp}`, 5000); await T.ev(`(${inp}.select(), true)`); await T.send("Input.insertText", { text: "base9b.txt" }); await key("Enter", 13);
+    await inT(`!!${row("base9b.txt")}`, 10000); await sleep(500);
+    await T.ev(`(${row("base9b.txt")}.click(), true)`);
+    const back9 = await inT(`/base just left/.test(${shown})`, 8000), its9 = await T.ev(`Object.keys(localStorage).filter((k) => /base9/.test(k)).map((k) => k + localStorage.getItem(k)).join(" ")`);
+    ok("HF-nolocks-moved", back9 && /base9b/.test(its9) && !/"gone"/.test(its9), "…a closed page's text, its file renamed: put back at once when it's opened, and this page's then", { back9, its9, there: readdirSync(join(home, "proj")).filter((x) => /base9/.test(x)) });
+    await T.die();
+
+    // (an earlier text left, the last one too long: offered, never saved by itself)
+    writeFileSync(at("base2.txt"), "base");
+    await leaveAll();
+    T = await typedElsewhere("base2.txt", " and a short draft", { alive: true });
+    await T.ev(fill(`"z".repeat(600000)`)); await sleep(1500);
+    await T.die(); T.again();
+    await reopen("base2.txt");
+    const early = await seen(`/earlier text of yours/.test(${bar}) && /and a short draft/.test(${shown})`, 8000);
+    await sleep(2000);
+    ok("HF-dead-earlier", early && read("base2.txt") === "base", "a text that isn't the last one typed: shown and said to be an earlier one, not saved by itself", { bar: await ev(bar), file: read("base2.txt") });
+    await press(`[...document.querySelectorAll('.pane-bar button')].find((b) => /Keep mine/.test(b.textContent))`).catch(() => {});
+    ok("HF-dead-earlier-keep", await on(at("base2.txt"), "base and a short draft", 8000) && await seen(no, 5000), "…saved by the person's choice", { bar: await ev(bar), file: read("base2.txt") });
+
+    // (typed on in a notebook while the bar asks, nothing being saved)
+    writeFileSync(at("base3.ipynb"), book("x = 1"));
+    await leaveAll();
+    T = await typedElsewhere("base3.ipynb", " # first");
+    writeFileSync(at("base3.ipynb"), book("x = 2")); T.again();
+    await reopen("base3.ipynb", `/# first/.test(${cell}?.value ?? "") && /changed elsewhere/.test(${bar})`);
+    await ev(`(() => { const t = ${cell}; t.focus(); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
+    await send("Input.insertText", { text: " # second" });
+    await sleep(3000);
+    await reopen("base3.ipynb", `/# first/.test(${cell}?.value ?? "") && /changed elsewhere/.test(${bar})`);
+    ok("HF-notebook-asked", /# first # second/.test(await ev(`${cell}?.value ?? ""`)) && /changed elsewhere/.test(await ev(bar)) && /x = 2/.test(read("base3.ipynb")), "a notebook typed in while the bar asks, the page loaded again: all of it there, and still asked", { cell: await ev(`${cell}?.value`), bar: await ev(bar) });
+
+    // (a notebook saved is kept no more)
+    writeFileSync(at("base4.ipynb"), book("x = 1"));
+    await leaveAll();
+    await reopen("base4.ipynb", `/x = 1/.test(${cell}?.value ?? "")`);
+    await ev(`(() => { const t = ${cell}; t.focus(); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
+    await send("Input.insertText", { text: "0 # saved" });
+    for (let i = 0; i < 100 && !/# saved/.test(read("base4.ipynb")); i++) await sleep(100);
+    await sleep(1500);
+    const still = await keptHere();
+    await go(`${origin}/agents/?speed=20&chat`);
+    writeFileSync(at("base4.ipynb"), book("x = 20 # external"));
+    await reopen("base4.ipynb", `/x = /.test(${cell}?.value ?? "")`); await sleep(1500);
+    ok("HF-notebook-saved", !still.includes("base4") && (await ev(`${cell}?.value`)) === "x = 20 # external" && await ev(no), "a notebook that was saved, changed there since: opened as it is there, nothing asked", { still: still.slice(0, 200), cell: await ev(`${cell}?.value`), bar: await ev(bar) });
+
+    // (a window opened from a tab begins with a copy of its storage: the text stays the tab's)
+    writeFileSync(at("base5.txt"), "base");
+    await leaveAll();
+    T = await typedElsewhere("base5.txt", " a draft", { alive: true });
+    await T.ev(`(window.__w = open(${JSON.stringify(`${origin}/agents/?speed=20&chat`)}), true)`);
+    let copied = ""; for (let i = 0; i < 100 && !/complete true/.test(copied); i++) { await sleep(100); copied = await T.ev(`String(window.__w?.document.readyState) + " " + !!window.__w?.document.querySelector("#editor .mb")`); }
+    await sleep(3500);
+    const its5 = JSON.parse(await ev(`JSON.stringify(Object.keys(localStorage).filter((k) => k.includes("base5.txt")))`)), inCopy = await T.ev(`Object.keys(window.__w.sessionStorage).filter((k) => k.includes("base5.txt")).length`);
+    await T.ev(`(window.__w.close(), true)`); await sleep(500);
+    await T.ev(fill(`"latest"`)); await sleep(900);
+    T.again();
+    const saved5 = await on(at("base5.txt"), "latest", 25000);
+    await sleep(1500);
+    const left5 = await keptHere();
+    await T.reload(); await sleep(3000);
+    ok("HF-opener", /complete true/.test(copied) && inCopy === 0 && its5.length === 1 && saved5 && !left5.includes("base5.txt") && (await T.ev(shown)).includes("latest") && await T.ev(no), "a window opened from a tab with unsaved text doesn't take it: saved by its own tab, nothing left of it", { copied, inCopy, its5, saved5, left5, bar: await T.ev(bar) });
+    await T.die();
+
+    // (moved to where its view can't take it: a copy beside it, or in the view)
+    const keys = async (k, code, vk, modifiers = 0) => { for (const type of ["rawKeyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk, modifiers }); };
+    writeFileSync(at("base6.txt"), "base"); writeFileSync(at("base7.ipynb"), book("x = 1"));
+    await leaveAll();
+    T = await typedElsewhere("base6.txt", " moved draft"); T.again();
+    T = await typedElsewhere("base7.ipynb", " # renamed draft"); T.again();
+    // (neither is a tab of Home's: shown, its text would be saved before the file is moved)
+    await go(`${origin}/agents/?speed=20&chat`); await ev(`(localStorage.removeItem("sb-home-tabs-v1"), true)`);
+    await go(`${origin}/agents/?speed=20&home`);
+    await until(says("connected"), 20000);
+    if (!(await seen(`!!${row("base6.txt")}`, 4000))) await press(row("proj/"));
+    await until(`!!${row("base6.txt")} && !!${row("base7.ipynb")}`, 15000);
+    const mine = `[...document.querySelectorAll('#side-files-body .ft-row.ft-place')].find((r) => r.dataset.place === "browser")`;
+    await ev(`(${row("base6.txt")}.focus(), true)`); await keys("x", "KeyX", 88, 2); await ev(`(${mine}.focus(), true)`); await keys("v", "KeyV", 86, 2);
+    const REG = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
+    for (let i = 0; i < 100 && existsSync(at("base6.txt")); i++) await sleep(100);
+    await sleep(1500);
+    const inBrowser = await ev(`(async () => { const L = ${REG}; const out = {}; for (const e of await L.list("/")) if (/base6/.test(e.path)) out[e.path] = new TextDecoder().decode((await L.read(e.path)).bytes); return out; })()`);
+    if (!(await seen(`!!${row("base6.txt", "browser")}`, 3000))) await press(mine);
+    if (await seen(`!!${row("base6.txt", "browser")}`, 5000)) await press(row("base6.txt", "browser"));
+    await seen(`/base/.test(${shown})`, 8000);
+    const pane6 = await ev(shown), kept6 = await keptHere();
+    ok("HF-moved-browser", !existsSync(at("base6.txt")) && (/base moved draft/.test(JSON.stringify(inBrowser)) || /base moved draft/.test(pane6)) && !/browser|base6/.test(kept6), "a closed tab's text, its file moved to this browser: there, in its view or as a copy, and kept no more under the host", { inBrowser, pane6, kept6 });
+    const kept7 = (await keptHere()).slice(0, 600);
+    await ev(`(${row("base7.ipynb")}.focus(), true)`); await keys("F2", "F2", 113);
+    await until(`!!document.querySelector("#side-files-body input")`, 5000);
+    await ev(`(document.querySelector("#side-files-body input").select(), true)`); await send("Input.insertText", { text: "base7.json" }); await keys("Enter", "Enter", 13);
+    let copy7 = ""; for (let i = 0; i < 100 && !copy7; i++) { await sleep(100); copy7 = read("base7 (copy).json"); }
+    ok("HF-moved-kind", /# renamed draft/.test(copy7), "…a notebook's, renamed to another kind of file: as a copy beside it", { copy7: copy7.slice(0, 200), kept7, inFile: read("base7.json").slice(0, 300), made: readdirSync(join(home, "proj")).filter((x) => /base7/.test(x)) });
+
+    // (the limits are of bytes; a text too long is said while the bar asks too)
+    writeFileSync(at("base8.txt"), "base");
+    await leaveAll();
+    T = await typedElsewhere("base8.txt", " draft", { alive: true });
+    await T.ev(fill(`"界".repeat(400000)`)); await sleep(1500);
+    const wide = await T.ev(bar), wideKept = await keptHere();
+    ok("HF-kept-bytes", /too long to be kept/.test(wide) && !wideKept.includes("界界"), "the limit is of bytes, whatever the script", { wide, n: wideKept.length });
+    await T.ev(fill(`"base draft"`)); await sleep(900);
+    writeFileSync(at("base8.txt"), "theirs"); T.again();
+    for (let i = 0; i < 200 && !/changed elsewhere/.test(await T.ev(bar)); i++) await sleep(100);
+    await T.ev(fill(`"w".repeat(600000)`)); await sleep(1500);
+    const both8 = await T.ev(bar);
+    ok("HF-asked-long", /changed elsewhere/.test(both8) && /too long to be kept/.test(both8), "one too long to be kept is said also while the bar asks", both8);
+    await T.die();
+
+    // (too old: gone as the page starts)
+    await ev(`(localStorage.setItem('sb-host-file-kept:["${LOC}","/proj/base9.txt","gone"]', JSON.stringify({ text: "x", base: null, at: Date.now() - 31 * 86400000 })), true)`);
+    await go(`${origin}/agents/?speed=20&chat`);
+    ok("HF-kept-old", !(await keptHere()).includes("base9"), "text of a month ago goes as the page starts");
+    await leaveAll();
     // (as it was before this: notes.txt shown beside the chat)
     await go(`${origin}/agents/?speed=20&chat`);
     await until(`!!${row("proj/")}`, 15000);
