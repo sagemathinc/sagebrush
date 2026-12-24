@@ -2814,6 +2814,47 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const CRX = "@inproceedings{c1, author={Ann Tan}, title={One}, crossref={proc}, pages={1--2}}\n@inproceedings{c2, author={Bo Tan}, title={Two}, crossref={proc}, pages={3--4}}\n@proceedings{Proc, editor={Eve Tan}, title={The Proceedings}, year=2001, publisher={P}}\n";
   const crx = plain(liveK(new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: CRX }]]), doc("See \\cite{c1,c2}.")).chunks.join(""));
   check("bib-crossref-case", (crx.match(/In Tan \[\d\]/g) || []).length === 2 && !/\?/.test(crx), crx.slice(0, 500));
+  // ---- the list in the order cited, for a style that keeps it (pdfLaTeX and TeX Live's bibtex, each document; a style no one
+  // has, mystyle, by author as before): the first
+  // \bibliographystyle that runs decides, in the preamble too, by a path or with .bst, named by a macro; not one in a
+  // verbatim, in a macro never used or in a comment; and none after the first
+  {
+    const { listsAsCited } = await import("./bib-plain.ts");
+    const ORD = "@misc{a, author={Ann Abel}, title={First}, year=2001}\n@misc{b, author={Bo Berg}, title={Second}, year=2002}\n@misc{c, author={Cy Cole}, title={Third}, year=2003}\n@misc{d, author={Di Dorn}, title={Fourth}, year=2004}\n";
+    const KO = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: ORD }]]);
+    const order = (body, pre = "", cls = "article") => plain(liveK(KO, "\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + body + "\n\\bibliography{refs}\n\\end{document}\n").chunks.join("")).replace(/\s*References/, " |").replace(/\. [A-Z][a-z]+, 200\d\.?/g, "").replace(/\s*(\[\d\]) ?(?=[A-Z])/g, " $1 ").trim();
+    const CB = "C \\cite{c}, A \\cite{a,b}.", BY = "C [1], A [2, 3]. | [1] Cy Cole [2] Ann Abel [3] Bo Berg", SORTED = "C [3], A [1, 2]. | [1] Ann Abel [2] Bo Berg [3] Cy Cole", bst = (s) => "\n\\bibliographystyle{" + s + "}";
+    const rows = [
+      ...["unsrt", "IEEEtran", "ieeetr", "elsarticle-num", "vancouver", "naturemag", "unsrt.bst", "styles/IEEEtran", "./bst/unsrt.bst"].map((s) => ["style-" + s, order(CB + bst(s)), BY]),
+      ...["plain", "abbrv", "siam", "IEEEtranS", "splncs04", "mystyle"].map((s) => ["style-" + s, order(CB + bst(s)), SORTED]),
+      ["preamble", order(CB, bst("unsrt")), BY],
+      ["macro-name", order(CB + bst("\\mybst"), "\\newcommand{\\mybst}{unsrt}"), BY],
+      ["macro-whole", order(CB + "\\refs{ieeetr}", "\\newcommand{\\refs}[1]{\\bibliographystyle{#1}}"), BY],
+      ["first-counts", order(CB + bst("plain") + bst("unsrt")), SORTED],
+      ["first-counts-unsrt", order(CB + bst("unsrt") + bst("plain")), BY],
+      ["never-used", order(CB + bst("plain"), "\\newcommand{\\no}{\\bibliographystyle{unsrt}}"), SORTED],
+      ["commented", order(CB + "\n%\\bibliographystyle{unsrt}" + bst("plain")), SORTED],
+      ["iffalse", order("\\iffalse\\bibliographystyle{unsrt}\\fi " + CB + bst("plain")), SORTED],
+      ["nocite", order("\\nocite{d}" + CB + bst("unsrt")), "C [2], A [3, 4]. | [1] Di Dorn [2] Cy Cole [3] Ann Abel [4] Bo Berg"],
+      ["nocite-all", order("B \\cite{b}. \\nocite{*} D \\cite{d}." + bst("unsrt")), "B [1]. D [4]. | [1] Bo Berg [2] Ann Abel [3] Cy Cole [4] Di Dorn"],
+      ["natbib-numbers", order(CB + bst("unsrtnat"), "\\usepackage[numbers]{natbib}"), BY],
+      ["elsarticle", order(CB + bst("elsarticle-num"), "", "elsarticle"), "C [1], A [2, 3]. | [1] Cy Cole [2] Ann Abel [3] Bo Berg"],
+    ];
+    for (const [n, got, want] of rows) check("bib-order-" + n, got === want, got);
+    // (an edit of the style alone: rendered on the new list, not the old one's)
+    const eng2 = new Engine(), to = (s, cold) => plain(renderInputs((cited) => engineInputs("/ex/paper.tex", KO, false, doc(CB).replace("{plain}", "{" + s + "}"), B.bblFor, cited), (ei) => eng2.update(doc(CB).replace("{plain}", "{" + s + "}"), { cold, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, version: inputsVersion(ei, 3) } })).r.chunks.join(""));
+    const e1 = to("plain", true), e2 = to("unsrt", false), e3 = to("plain", false);
+    check("bib-order-style-edited", /C \[3\], A \[1, 2\]/.test(e1) && /C \[1\], A \[2, 3\]/.test(e2) && e3 === e1, [e1, e2, e3]);
+    // (a render from before the style was said, a worker still open after a deploy: the texts' first)
+    const old = B.bblFor([CB + bst("unsrt") + "\\bibliography{refs}"], () => ORD, { all: false, keys: ["c", "a"] }).bbl, over = B.bblFor([CB + bst("plain") + "\\bibliography{refs}"], () => ORD, { all: false, keys: ["c", "a"], bst: "unsrt" }).bbl;
+    check("bib-order-older-worker", /\{c\}[\s\S]*\{a\}/.test(old) && /\{c\}[\s\S]*\{a\}/.test(over), { old, over });
+    const { citesDiffer, citesWanted } = await import("./inputs.ts"), c0 = { all: false, keys: ["a"] };
+    check("bib-order-style-kept", B.bibStyle(["% \\bibliographystyle{unsrt}\n", "\\bibliographystyle{ plain }\\bibliographystyle{unsrt}"]) === "plain" && B.bibStyle(["x"]) === ""
+      && !citesDiffer({ ...c0, bst: "unsrt" }, c0) && citesDiffer({ ...c0, bst: "unsrt" }, { ...c0, bst: "" }) && citesWanted({ ...c0, over: true, bst: "unsrt" }).bst === "unsrt", null);
+    // (the styles: TeX Live's, each as its .bst listed four entries)
+    const cited = "unsrturl aunsrt babunsrt-lf gerunsrt is-unsrt plunsrt IEEEtranM IEEEtranN IEEEtranMN jIEEEtran apsrev apsrev4-2 aipnum4-1 elsarticle-num-names iopart-num quantum achemso angew rsc naturemagdoi gbt7714-numerical gost2008l ugost2003 thuthesis-numeric ieeetr-fr".split(" "), not = "plain abbrv alpha acm siam amsplain IEEEtranSA IEEEtranSN IEEEtranS splncs04 plainnat apsrmp4-2 aipauth4-1 apalike gost2008s gost2003s ugost2008ls unsrthtml ACM-Reference-Format elsarticle-harv tugboat vancouverx".split(" ");
+    check("bib-order-styles", cited.every(listsAsCited) && !not.some(listsAsCited), [cited.filter((x) => !listsAsCited(x)), not.filter(listsAsCited)]);
+  }
   // (Codex's final review, against BibTeX 0.99d plain and pdfLaTeX: an unused \DeclareMathOperator whose body cites a
   //  doesn't cite it (First [1], only b listed); with \nocite{*}, tied entries keep the cite order (First [1]. Then [2]:
   //  b, a, then c))
