@@ -2012,6 +2012,8 @@ def _patch_prim(p, face_default, proxy=False):
     square no Axes draws"""
     from matplotlib.patches import Rectangle as _PRect
     vs = [(0, 0), (1, 0), (1, 1), (0, 1)] if proxy else p.get_verts()
+    if not getattr(p, "_closed", True) and hasattr(p, "_given_xy") and not proxy:
+        vs = list(p._xy)  # (an open Polygon's outline stops before the vertex that would close it, as matplotlib's)
     def css(c):
         # (a color under the patch's alpha: the alpha replaces its own (even one past 1), as matplotlib's: an RGBA
         # sequence (or a one-row array of one) its RGB, a (color, alpha) pair its color)
@@ -2149,6 +2151,14 @@ def _handle_prim(h):
         p = getattr(h, "_prim", None)
         # (the container's own entry, its label and handle, not its data line's)
         return _eb_entry(p) if p is not None and hasattr(p, "_eb_has_bars") else p
+    if getattr(h, "_bar", None) is not None:
+        return _bars_mod()._bar_swatch(h)
+    if hasattr(type(h), "datavalues"):
+        # (a BarContainer: its first bar's swatch and its own label, as matplotlib's HandlerPatch draws it)
+        p, lab = _bars_mod()._bars_swatch(h), h.get_label()
+        p.options.update(label_given="" if lab is None else lab,
+                         label=None if lab is None or lab.startswith("_") else lab)
+        return p
     p = getattr(h, "_prim", None)
     if p is None and hasattr(h, "get_verts") and hasattr(h, "_face"):
         # (a plain Patch, a legend proxy with no shape of its own: its swatch alone, as matplotlib's legend draws it)
@@ -2283,6 +2293,15 @@ def _text_size_arg(fontdict, kw):
         if k in kw:
             given, size = True, kw[k]
     return given, size
+
+
+def _text_color_arg(fontdict, kw):
+    """the color a title's or label's setter was given (fontdict's, then color= or c=), or None"""
+    color = None
+    for d in (fontdict if isinstance(fontdict, dict) else {}, kw):
+        for k in ("color", "c"):
+            color = d.get(k, color)
+    return color
 
 
 def _text_props(t, kw):
@@ -2468,6 +2487,28 @@ def _text_draw_errors(prim, rotation, ma_error):
     return prim
 
 
+def _text_look(kw):
+    """the options that change how a text is drawn, of text()'s and annotate()'s keywords: visible=, alpha=, the font's
+    style and family, parse_math="""
+    o = {}
+    if not kw.get("visible", True):
+        o["hidden"] = True
+    if kw.get("alpha") is not None:
+        _patches_mod()._check_alpha(kw["alpha"])
+        o["alpha"] = float(kw["alpha"])
+    if not kw.get("parse_math", rcParams.get("text.parse_math", True)):
+        o["parse_math"] = False
+    font = []
+    for css, keys in (("font-style", ("fontstyle", "style")),
+                      ("font-family", ("fontfamily", "fontname", "name", "family"))):
+        v = next((kw[k] for k in keys if kw.get(k) is not None), None)
+        if v is not None and v not in ("normal", "regular"):
+            font.append((css, ", ".join(v) if isinstance(v, (list, tuple)) else str(v)))
+    if font:
+        o["font"] = font
+    return o
+
+
 def _text_weight(kw):
     """ax.text's or ax.annotate's font weight, as matplotlib's Text takes it (rcParams['font.weight'] by default)"""
     from matplotlib.text import _font_weight, _weight_arg
@@ -2482,7 +2523,40 @@ def _weight_opt(weight):
 
 
 class _TextArtist(_Artist):
-    """What ax.text returns: its font weight read and set, as matplotlib's Text"""
+    """What ax.text returns: its string, place, size, rotation, color, alpha and font weight, read and set."""
+
+    def set_text(self, s):
+        _Artist.set_text(self, "" if s is None else s)
+
+    def get_position(self):
+        return (self._prim.x, self._prim.y)
+
+    def get_rotation(self):
+        return self._prim.options.get("rotation", 0.0)
+
+    def set_rotation(self, s):
+        self._prim.options["rotation"] = _text_rotation(s)
+
+    def get_fontsize(self):
+        return round(self._prim.options["fontsize"] / PT, 12)
+
+    def set_fontsize(self, size):
+        self._prim.options["fontsize"] = _text_font_size(size) * PT
+
+    get_size, set_size = get_fontsize, set_fontsize
+
+    def set_color(self, c):
+        self._prim.options["color"] = to_color(c)
+
+    def get_alpha(self):
+        return self._prim.options.get("alpha")
+
+    def set_alpha(self, a):
+        _patches_mod()._check_alpha(a)
+        self._prim.options["alpha"] = None if a is None else float(a)
+
+    def get_visible(self):
+        return not self._prim.options.get("hidden")
 
     def _weighted(self, weight):
         self._weight = weight
@@ -2514,6 +2588,12 @@ class _Annotation(_TextArtist):
     def set_position(self, xy):
         from matplotlib._annotations import set_text_position
         set_text_position(self._prim, xy)
+
+    def get_position(self):
+        # (in textcoords' units, as given)
+        o = self._prim.options
+        x, y = o.get("offset") or (self._prim.x, self._prim.y)
+        return (x / o.get("_tk", 1), y / o.get("_tk", 1))
 
 
 class _FillBetween(_Artist):
@@ -2982,8 +3062,9 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
     def flat(a):
         if isinstance(a, memoryview):
             a = np.asarray(a.tolist(), dtype=np.float32 if a.format == "f" else float)
-        elif isinstance(a, array.array) and a.typecode == "f":
-            a = np.asarray(a.tolist(), dtype=np.float32)
+        elif isinstance(a, array.array):
+            # (its values as they are now: np.asarray would share its memory, and show a later edit undrawn)
+            a = np.asarray(a.tolist(), dtype=np.float32 if a.typecode == "f" else float)
         if isinstance(a, np.ndarray) and a.dtype.kind == "f":
             return a.ravel()
         try:
@@ -3121,8 +3202,37 @@ class ErrorbarContainer(tuple):
         self.lines, self.has_xerr, self.has_yerr = tuple(lines), has_xerr, has_yerr
         return self
 
+    def get_label(self):
+        return self._label
+
     def __repr__(self):
         return "<ErrorbarContainer object of %d artists>" % len(self)
+
+
+def _bars_mod():
+    # (what bar, barh and hist draw and return: loaded with the first bar)
+    from matplotlib import _bars
+    return _bars
+
+
+def _by_zorder(p):
+    """a primitive as the panel draws it: bars given different zorders since, a part for each"""
+    styles = p.options.get("bar_styles")
+    levels = sorted({s["zorder"] for s in styles}) if styles else ()
+    import copy
+    if len(levels) < 2:
+        from _graphics import _z_of
+        if levels and levels[0] != _z_of(p):
+            # (all of them at one since: drawn there, among the others)
+            p = copy.copy(p)
+            p.options = dict(p.options, zorder=levels[0])
+        return [p]
+    parts = []
+    for z in levels:
+        q = copy.copy(p)
+        q.options = dict(p.options, zorder=z, bar_level=z, label=p.options.get("label") if z == levels[0] else None)
+        parts.append(q)
+    return parts
 
 
 def _axes_style():
@@ -3171,6 +3281,8 @@ def _axes_style():
     # theirs when it is made, its title when set_title is called)
     st["_sizes"] = {"tick_size": _rc_size("xtick.labelsize", "medium"), "label_size": _rc_size("axes.labelsize", "medium"),
                     "title_size": _rc_size("axes.titlesize", "large")}
+    if rcParams.get("ytick.labelsize", "medium") != rcParams.get("xtick.labelsize", "medium"):
+        st["_sizes"]["ytick_size"] = _rc_size("ytick.labelsize", "medium")
     st["_tick_weight"] = _rc_weights()
     return st
 
@@ -3199,7 +3311,6 @@ def _dash(ls, width):
 
 def _fmt_num(v):
     return ("%.2f" % v).rstrip("0").rstrip(".")
-
 
 
 def _scalar_lw(v):
@@ -3532,6 +3643,9 @@ class Axes:
         """the a axis's autoscaled limits, in increasing order: over the data limits and sticky edges of every Axes
         sharing it, with this Axes' margin, use_sticky_edges and tight"""
         group = self._group(a)
+        for ax in group:
+            if ax.__dict__.get("_unstuck"):  # (bars removed since the last autoscaling: their bases hold no margin)
+                _bars_mod()._unstick(ax, a)
         margin = self._opts.get(a + "margin")
         o = {a + "margin": self._opts.get("margins", 0.05) if margin is None else margin, a + "autoscale_empty": True,
              a + "ticks": self._opts.get(a + "ticks"), "log_warned": set(),
@@ -3824,6 +3938,8 @@ class Axes:
             ci = self._ci
             color = given = self._color(kw.get("color", kw.get("c", fc)))
             if kw.get("alpha") is not None:
+                from matplotlib.patches import _check_alpha
+                _check_alpha(kw["alpha"])
                 color = _opaque(color)
             ls = kw.get("linestyle", kw.get("ls", fl or rcParams["lines.linestyle"]))
             marker = kw.get("marker", fm)
@@ -4396,6 +4512,23 @@ class Axes:
             # (the norm's bounds as they are now, as matplotlib's get_clim reads its norm)
             art.get_clim = lambda: (nrm.vmin, nrm.vmax)
             art.get_cmap = lambda: _cmap_object(art.cmap)
+            art.norm = nrm
+
+            def recolor(vlo, vhi):
+                # (its faces, and the edges that are their colors, between other limits)
+                nonlocal mapped_t
+                mapped_t = nrm(vals)
+                if late is not None:
+                    return  # (painted as it is drawn)
+                was = p.options["colors"]
+                new = dict(zip(kept, _mapped_css(mapped_t, mapped_cm, None))) if mapped_alpha is None else dict(
+                    enumerate(paint_m(_alpha_values(mapped_alpha))["colors"]))
+                p.options["colors"] = [new.get(i, v) for i, v in enumerate(was)]
+                if face_edges and isinstance(p.options.get("edgecolor"), list):
+                    p.options["edgecolor"] = list(p.options["colors"])
+            if vals.size:
+                art._recolor = recolor
+                _watch_norm(art, p, nrm)
         else:
             # (colors given: the colormap the default was when the points were made, a cmap given ignored, as
             # matplotlib's collection keeps it)
@@ -4406,109 +4539,37 @@ class Axes:
 
     def bar(self, x, height, width=0.8, bottom=None, align="center", color=None, label=None,
             edgecolor=None, tick_label=None, alpha=None, **kw):
-        kw, lw_iter = _lw_once(kw)
-        if kw.pop("log", False):
-            self.set_yscale("log")
-        xs = list(x) if not isinstance(x, (int, float, str)) else [x]
-        hs = _list(height) if not isinstance(height, (int, float)) else [height] * len(xs)
-        bs = _list(bottom) if bottom is not None and not isinstance(bottom, (int, float)) else [bottom or 0]
-        # (x, heights and bottoms broadcast together, as numpy broadcasts them in matplotlib's bar: one of them for
-        # several of another, a bar for each; none of one, no bars; other lengths its shape-mismatch error)
-        # (categories are the x values as given, each a position, 0, 1, ..., in the order first seen, even with no
-        # bars: matplotlib's category axis takes them)
-        cats = list(dict.fromkeys(xs)) if xs and isinstance(xs[0], str) else None
-        args = [("x", xs), ("height", hs), ("y", bs)]
-        # (a list of widths is broadcast with them, as matplotlib's: one for every bar, or one each)
-        lws = _lw_each(kw.get("linewidth", kw.get("lw")))
-        if lws is not None and not lw_iter:
-            args.append(("linewidth", lws))
-        n = 0 if any(len(v) == 0 for _, v in args) else max(len(v) for _, v in args)
-        sized = [(k, v) for k, v in args if len(v) != 1]
-        # (each against the first that gave the shape, as numpy names the pair)
-        for (k1, v1), (k2, v2) in ((sized[0], o) for o in sized[1:]):
-            if len(v1) != len(v2):
-                raise ValueError("shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between "
-                                 "'%s' with shape (%d,) and '%s' with shape (%d,)." % (k1, len(v1), k2, len(v2)))
-        xs, hs, bs = [v * n if len(v) == 1 else v for v in (xs, hs, bs)]
-        if cats is not None:
-            # (a bar at its category's position)
-            xs = [cats.index(v) for v in xs]
-        rects = []
-        for xi, h, b in zip(xs, hs, bs):
-            x0 = float(xi) - width / 2 if align == "center" else float(xi)
-            rects.append((x0, b, width, h) if h >= 0 else (x0, b + h, width, -h))
-        colors = [to_color(c) for c in color] if isinstance(color, (list, tuple)) and color and not isinstance(color[0], (int, float)) else None
-        col = colors[0] if colors else self._color(color, True)
-        if alpha is not None:
-            col, colors = _opaque(col), colors and [_opaque(v) for v in colors]
-        p = Rects(rects, color=col, colors=colors, label=label, alpha=alpha, legend_role="container",
-                  **_bar_edges(edgecolor, kw, alpha))
-        if tick_label is not None:
-            # (matplotlib's bar: set_ticks with the labels, which replace any formatter there was)
-            labels = [str(t) for t in ([tick_label] if isinstance(tick_label, str) else tick_label)]
-            if len(labels) == 1:  # (one label for every bar, as matplotlib broadcasts it)
-                labels = labels * len(xs)
-            elif len(labels) != len(xs):
-                # (refused before the ticks, their labels or the view change: numpy's broadcast error, as matplotlib's)
-                raise ValueError("operands could not be broadcast together with remapped shapes [original->remapped]: "
-                                 "(%d,)  and requested shape (%d,)" % (len(labels), len(xs)))
-        if cats is not None:
-            # (categories: ticks at 0, 1, ... labelled with them)
-            self._opts["xticks"] = list(range(len(cats)))
-            self._opts["xticklabels"] = cats
-        self._opts.setdefault("_bars", True)
-        # (each bar's base a sticky y value, as matplotlib's bar sets sticky_edges.y)
-        self._opts.setdefault("_ysticky", []).extend(float(b) for b in bs)
-        self._add(_zed(p, kw), kw=kw)
-        if tick_label is not None:
-            # (after the bars, as matplotlib's: the view autoscaled to them first, with the ticks there were)
-            self._set_ticks("x", [float(v) for v in xs], labels, {})
-        return _Artist(p, "container.BarContainer")
+        """Vertical bars, height high from bottom, at x (numbers or categories).  Returns the
+        matplotlib.container.BarContainer of their Rectangles, as matplotlib's."""
+        return _bars_mod().bar_draw(self, False, x, height, width, bottom, align, color, label, edgecolor, tick_label,
+                                    alpha, kw)
 
     def barh(self, y, width, height=0.8, left=None, color=None, label=None, edgecolor=None, alpha=None, **kw):
-        kw, lw_iter = _lw_once(kw)
-        if kw.pop("log", False):
-            self.set_xscale("log")
-        ys = list(y) if not isinstance(y, (int, float, str)) else [y]
-        ws = _list(width) if not isinstance(width, (int, float)) else [width] * len(ys)
-        if ys and isinstance(ys[0], str):
-            self._opts["yticks"] = list(range(len(ys)))
-            self._opts["yticklabels"] = ys
-            ys = list(range(len(ys)))
-        ls_ = _list(left) if left is not None and not isinstance(left, (int, float)) else [left or 0] * len(ys)
-        rects = [(l, float(yi) - height / 2, w, height) if w >= 0 else (l + w, float(yi) - height / 2, -w, height)
-                 for yi, w, l in zip(ys, ws, ls_)]
-        lws = _lw_each(kw.get("linewidth", kw.get("lw")))
-        sized = [(k, v) for k, v in (("width", ws if not isinstance(width, (int, float)) else [width]), ("y", ys))
-                 if len(v) != 1]
-        if lws is not None and not lw_iter and len(lws) != 1 and sized and len(lws) != len(sized[0][1]):
-            raise ValueError("shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between "
-                             "'%s' with shape (%d,) and 'linewidth' with shape (%d,)." % (sized[0][0], len(sized[0][1]), len(lws)))
-        if lws == []:  # (an empty list with one bar broadcasts it away, as bar's)
-            rects = []
-        col = self._color(color, True)
-        p = Rects(rects, color=col if alpha is None else _opaque(col), label=label, alpha=alpha, legend_role="container",
-                  **_bar_edges(edgecolor, kw, alpha))
-        tick_label = kw.pop("tick_label", None)
-        if tick_label is not None:
-            labels = [str(t) for t in ([tick_label] if isinstance(tick_label, str) else tick_label)]
-            if len(labels) == 1:
-                labels = labels * len(ys)
-            elif len(labels) != len(ys):
-                raise ValueError("operands could not be broadcast together with remapped shapes [original->remapped]: "
-                                 "(%d,)  and requested shape (%d,)" % (len(labels), len(ys)))
-        self._opts.setdefault("_barsh", True)
-        self._opts.setdefault("_xsticky", []).extend(float(v) for v in ls_)
-        self._add(_zed(p, kw), kw=kw)
-        if tick_label is not None:
-            # (after the bars, as bar's: the view autoscaled to them first, with the ticks there were)
-            self._set_ticks("y", list(ys), labels, {})
-        return _Artist(p, "container.BarContainer")
+        """Horizontal bars, width long from left, at y (numbers or categories).  Returns the
+        matplotlib.container.BarContainer of their Rectangles, as matplotlib's."""
+        align, tick_label = kw.pop("align", "center"), kw.pop("tick_label", None)
+        return _bars_mod().bar_draw(self, True, y, width, height, left, align, color, label, edgecolor, tick_label,
+                                    alpha, kw)
 
     def hist(self, x, bins=10, range=None, density=False, color=None, alpha=None, label=None,
              edgecolor=None, histtype="bar", cumulative=False, weights=None, **kw):
-        stacked = kw.pop("stacked", False)
+        stacked, data = kw.pop("stacked", False), kw.pop("data", None)
+        if data is not None:
+            # (data=: x and weights by the name of an entry, x's name the label without one, as matplotlib's)
+            named, x, weights = x, _bars_mod()._from_data(data, x), _bars_mod()._from_data(data, weights)
+            if label is None:
+                label = getattr(x, "name", named if isinstance(named, str) else None)
+        bars = histtype in ("bar", "barstacked")
         kw, lw_iter = _lw_once(kw)
+        kw = {_bars_mod()._BAR_ALIASES.get(k, k): v for k, v in kw.items()}
+        if edgecolor is None:
+            edgecolor = kw.get("edgecolor")
+        kw.pop("edgecolor", None)
+        # (refused before anything is drawn; hist's own options not read here yet are left as they were)
+        _patches_mod()._check_alpha(alpha)
+        _bars_mod()._bar_check({k: v for k, v in kw.items() if k not in ("align", "bottom", "facecolor", "linewidth", "log",
+                                                                         "orientation", "rwidth")},
+                               "hist()", "Rectangle" if bars else "Polygon")
         log = kw.pop("log", False)
         if label is not None:
             # (matplotlib's np.atleast_1d(np.asarray(label, str)): one label a dataset, each a string)
@@ -4539,18 +4600,33 @@ class Axes:
             # (one dataset in a list, as matplotlib's [[...]]: its weights unwrapped by _hist_weights)
             x = sets[0]
         counts, edges = self._hist_counts(x, bins, range, density, cumulative, weights)
-        col = self._color(color) if alpha is None else _opaque(self._color(color))
-        self._hist_draw(counts, edges, col, alpha, label[0] if label else None, edgecolor, histtype, kw=kw)
+        if color is not None and not isinstance(color, (str, dict)) and not _color_like(color) and hasattr(color, "__len__") \
+                and not (isinstance(color, tuple) and len(color) == 2 and not _color_list(color)):
+            # (a list of colors: one for each dataset)
+            if len(color) != 1:
+                raise ValueError("The 'color' keyword argument must have one color per dataset, but 1 datasets "
+                                 "and %d colors were provided" % len(color))
+            color = color[0]
+        col = self._color(color)
+        if bars and kw.get("facecolor") is not None:  # (over color=, which still took the cycle's)
+            color = _bars_mod()._bar_colors(kw["facecolor"])
+            color = color[0] if color else "none"
+            col = to_color(color)
+        col = col if alpha is None else _opaque(col)
+        self._hist_draw(counts, edges, col, alpha, label[0] if label else None, edgecolor, histtype, kw=kw, face=color)
         import sys
         np = sys.modules.get("numpy")
         if np is not None:  # as matplotlib: arrays (without making numpy a dependency)
             counts, edges = np.array(counts), np.array(edges)
-        return counts, edges, _Artist(self._prims[-1], "container.BarContainer")
+        # (the bars, matplotlib's BarContainer of Rectangles)
+        return counts, edges, _bars_mod()._hist_artist(self._prims[-1])
 
-    def _hist_draw(self, counts, edges, col, alpha, label, edgecolor, histtype, rects=None, base=None, kw=None):
+    def _hist_draw(self, counts, edges, col, alpha, label, edgecolor, histtype, rects=None, base=None, kw=None, face=None,
+                   first=True):
         """a histogram's bars (rects as (x, y, width, height), the full bins unless given), its step outline, or
         its filled step (stepfilled); base: the heights a stacked step stands on (the previous dataset's tops); kw:
-        one dataset's keywords, its bars' edges then as bar's (_bar_edges, a list one per dataset, _hist_edges)"""
+        one dataset's keywords, its bars' edges then as bar's (_bar_edges, a list one per dataset, _hist_edges); face: the
+        color given for col, read back by the bars exactly; first: whether this is the first dataset"""
         nb = len(counts)
         if histtype in ("step", "stepfilled"):
             # (matplotlib's step path: from the base at the first edge, along the tops, down to the base at the
@@ -4576,14 +4652,32 @@ class Axes:
                                        edge_alpha=alpha if edge else None), kw))
         else:
             if rects is None:
-                rects = [(edges[i], 0, edges[i + 1] - edges[i], counts[i]) for i in builtin_range(nb)]
+                rects = _bars_mod()._hist_boxes(edges, 0.5, 1.0, 1, 0, [0.0] * nb, counts)
             # (matplotlib's: the label on the first bar, and a BarContainer)
             edge = (_bar_edges(*_hist_edges(edgecolor, kw), alpha) if kw is not None
                     else {"edgecolor": to_color(edgecolor), "linewidth": _patch_lw() * PT})
-            self._add(_zed(Rects(rects, color=col, alpha=alpha, label=label,
-                                 legend_role="both" if label is not None else "container", **edge), kw))
+            prim = _zed(Rects(_bars_mod()._bar_drawn(rects), color=col, alpha=alpha, label=label,
+                              legend_role="both" if label is not None else "container", **edge), kw)
+            prim._mpl_bars = True
+            self._add(prim)
+            ec, kw1 = _hist_edges(edgecolor, kw or {})
+            c = _bars_mod()._bar_container(
+                self, prim, rects, False, [col if face is None else face], None if ec is None else [ec],
+                [_scalar_lw(kw1.get("linewidth", kw1.get("lw")))], alpha,
+                None if label is None else [label] + ["_nolegend_"] * (nb - 1), [r[3] for r in rects], None, kw1)
+            self._hold_container(c, prim)
+            if kw1.get("linestyle") is not None:
+                _bars_mod()._hist_linestyle(c, kw1["linestyle"])
+            if first:
+                # (each bar's base a sticky value, as bar's; those of the datasets after the first aren't, as
+                # matplotlib's hist)
+                prim._sticky_of = "_ysticky", [float(b[1]) for b in rects]
+                self._opts.setdefault("_ysticky", []).extend(prim._sticky_of[1])
+        if kw and histtype in ("step", "stepfilled") and not kw.get("visible", True):
+            self._prims[-1].options["hidden"] = True
         self._opts.setdefault("_bars", True)
-        self._opts.setdefault("_ysticky", []).append(0.0)
+        if histtype in ("step", "stepfilled"):
+            self._opts.setdefault("_ysticky", []).append(0.0)
 
     def _hist_many(self, sets, bins, range, density, cumulative, weights, color, alpha, label, edgecolor,
                    histtype, stacked, kw=None):
@@ -4599,11 +4693,17 @@ class Axes:
         if color is None:
             cols = [self._color() for _ in sets]
         else:
-            given = [color] if isinstance(color, str) or _color_like(color) else list(color)
-            cols = [to_color(c) for c in given] * (nx if len(given) == 1 and _color_like(color) else 1)
+            # (a (color, alpha) pair one color too)
+            whole = _color_like(color) or isinstance(color, tuple) and len(color) == 2 and not _color_list(color)
+            faces = [color] if whole else list(color)
+            cols = [to_color(c) for c in faces] * (nx if whole else 1)
             if len(cols) != nx:
                 raise ValueError("The 'color' keyword argument must have one color per dataset, but %d datasets "
                                  "and %d colors were provided" % (nx, len(cols)))
+        if histtype in ("bar", "barstacked") and kw.get("facecolor") is not None:
+            # (over color=, one for all the datasets or one each, cycled)
+            color = faces = _bars_mod()._bar_colors(kw["facecolor"]) or ["none"]
+            cols = [to_color(faces[k % len(faces)]) for k in builtin_range(nx)]
         # (the bins from every dataset together; with no values at all, the first one's, from the range)
         f32 = all(_hist_is_f32(xi) for xi in sets)
         if any(len(_list(xi)) for xi in sets):
@@ -4674,23 +4774,18 @@ class Axes:
             bottom = [0.0] * nb
             for k in builtin_range(nx):
                 if stacked:
-                    rects = [(edges[i], bottom[i], widths[i], tops[k][i] - bottom[i]) for i in builtin_range(nb)]
+                    rects = _bars_mod()._hist_boxes(edges, 0.5, dr, 1, 0, bottom, [t - b for t, b in zip(tops[k], bottom)])
                     bottom = tops[k]
                 else:
-                    # (each bar dr / nx of its bin, centred at its offset from the bin's left edge)
-                    rects = []
-                    for i in builtin_range(nb):
-                        w = dr * widths[i] / nx
-                        centre = edges[i] + (-0.5 * dr * widths[i] * (1 - 1 / nx) + 0.5 * widths[i]) + k * w
-                        rects.append((centre - w / 2, 0.0, w, tops[k][i]))
+                    rects = _bars_mod()._hist_boxes(edges, 0.5, dr, nx, k, bottom, tops[k])
                 col = cols[k] if alpha is None else _opaque(cols[k])
                 ec, kwk = _hist_dataset_edges(edgecolor, kw or {}, k)
                 self._hist_draw(tops[k], edges, col, alpha, labels[k] if k < len(labels) else None, ec,
-                                histtype, rects, kw=kwk)
+                                histtype, rects, kw=kwk, face=None if color is None else faces[k % len(faces)], first=k == 0)
                 prims.append(self._prims[-1])
         import numpy as np
-        return np.array(tops, dtype=float), np.array(edges, dtype=float), [
-            _Artist(q, "container.BarContainer") for q in prims]
+        return np.array(tops, dtype=float), np.array(edges, dtype=float), _bars_mod()._BarContainers(
+            _bars_mod()._hist_artist(q) for q in prims)
 
     def _hist_counts(self, x, bins, range, density, cumulative, weights, edges32=False, ends32=None):
         """one dataset's counts and its bins, as NumPy's histogram makes them under matplotlib; edges32: the
@@ -4872,10 +4967,22 @@ class Axes:
         from matplotlib.patches import FancyArrowPatch
         if isinstance(p, FancyArrowPatch):
             return p._added(self)
+        if p.axes is not None and p.axes is not self and (getattr(p, "_bar", None) is not None or
+                                                          any(q is getattr(p, "_prim", None) for q in p.axes._prims)):
+            # (drawn by another Axes already: matplotlib's errors)
+            if p.axes.figure is not self.figure:
+                raise RuntimeError("Can not put single artist in more than one figure")
+            raise ValueError("Can not reset the Axes. You are probably trying to reuse an artist in more than one Axes "
+                             "which is not supported")
         p._prim = self._add(_patch_prim(p, p._face_default), request=False, kw=p.__dict__.get("_given_transform", {}))
         p._prim._patch = p  # (Axes.patches' from the shapes drawn: none kept once cleared)
+        if not p.get_visible():
+            p._prim.options["hidden"] = True
         self._lim_prims(True)  # (the data limits: the patch as it is now, as matplotlib's)
         p.axes = self
+        if p.__dict__.get("_sticky") is not None:  # (a bar removed before)
+            self._opts.setdefault(p._sticky[0], []).append(p._sticky[1])
+            p._sticky = None
         if hasattr(p, "_live"):
             p._live()
         return p
@@ -5001,9 +5108,32 @@ class Axes:
         return tab
 
     def _patches(self):
-        if any(isinstance(q, Rects) or q.options.get("wedge") for q in self._prims):
-            raise NotImplementedError("Axes.patches of bars, histograms or pie wedges is not in Sagebrush yet")
-        return [q._patch for q in self._prims if "_patch" in q.__dict__]
+        out = []
+        for q in self._prims:
+            d = q.__dict__
+            if "_bar_artists" in d:
+                out += [r for r in d["_bar_artists"] if r is not None]
+            elif isinstance(q, Rects) or q.options.get("wedge"):
+                raise NotImplementedError("Axes.patches of pie wedges or of bars drawn by seaborn is not in Sagebrush yet")
+            elif "_patch" in d:
+                out.append(d["_patch"])
+        return out
+
+    def _hold_container(self, c, prim):
+        """a container added to Axes.containers (matplotlib's add_container), prim what draws it, if anything does"""
+        held = self.__dict__.setdefault("_containers", [])
+        if not c._label:
+            c._label = "_container%d" % len(held)
+        held.append(c)
+        if prim is not None:
+            c._prim, prim._container = prim, c
+        c._remove_method = self._drop_container
+
+    def _drop_container(self, c):
+        self._containers.remove(c)
+        prim = c.__dict__.get("_prim")
+        if prim is not None:
+            prim.__dict__.pop("_container", None)
 
     def _tables(self):
         return [p.table for p in self._prims if p.kind == "table"]
@@ -5013,6 +5143,14 @@ class Axes:
         """The patches added (add_patch, arrow, fill), as matplotlib's ArtistList: a view, kept up to date."""
         self._patches()
         return _ArtistList(self, "patches")
+
+    @property
+    def containers(self):
+        """The containers of bar, barh, hist and errorbar, in order, as matplotlib's list."""
+        if any(p.options.get("legend_role") == "container" and "_container" not in p.__dict__
+               and "_bar_artists" not in p.__dict__ for p in self._prims):
+            raise NotImplementedError("Axes.containers of a stem plot or of seaborn's bars is not in Sagebrush yet")
+        return self.__dict__.setdefault("_containers", [])
 
     @property
     def tables(self):
@@ -5201,7 +5339,8 @@ class Axes:
         xs, ys = [_elem_float(v) for v in xv], [_elem_float(v) for v in yv]
         none = isinstance(fmt, str) and fmt.lower() == "none"
         fcolor, marker, ls = _parse_fmt(fmt) if not none else (None, None, None)
-        col = self._color(color or fcolor)
+        # (error bars alone, fmt "none", take no color from the cycle: "C0" when none is given)
+        col = self._color(color or fcolor) if not none or color else to_color("C0")
         ecol = to_color(ecolor) if ecolor is not None else col
         # (the data line made first and kept even when an error is refused, as matplotlib adds it before it checks
         # the errors; drawn above the bars, as its zorder puts it)
@@ -5284,8 +5423,11 @@ class Axes:
                 handle._prim._eb_bar_alpha = kw.get("alpha")
                 # (no data line (fmt='none'): the legend draws the bars only)
                 handle._prim._eb_no_data = data is None
-        return ErrorbarContainer((data, tuple(caps), tuple(barlines)), has_xerr=xerr is not None,
+        made = ErrorbarContainer((data, tuple(caps), tuple(barlines)), has_xerr=xerr is not None,
                                  has_yerr=yerr is not None)
+        made._label = None if label is None else str(label)
+        self._hold_container(made, None if handle is None else handle._prim)
+        return made
 
     def _errorbar_bars(self, xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims, xuplims, every, ecol,
                        elinewidth, capsize, kw):
@@ -5389,7 +5531,7 @@ class Axes:
         baseline, = self.plot(ends, level, color=bc, marker=bm, linestyle=bs or rcParams["lines.linestyle"], label="_nolegend_")
         label = kw.get("label")
         if not label:
-            label = "_container%d" % sum(p.options.get("legend_role") in ("container", "both") for p in self._prims)
+            label = "_container%d" % len(self.__dict__.get("_containers", ()))
         container = _StemContainer(markers, stems, baseline)
         container.set_label(label)
         return container
@@ -5507,10 +5649,15 @@ class Axes:
         fp = [kw[k] for k in kw if k in _FONT_KEYS]
         size = kw.get("fontsize", kw.get("size", _font_props(fp[-1], "size") if fp else None))
         size = _text_font_size(size)
-        color, rotation, transform = kw.get("color", kw.get("c")), kw.get("rotation", 0), kw.get("transform")
+        color, rotation, transform = kw.get("color", kw.get("c")), kw.get("rotation"), kw.get("transform")
         # (ax.transAxes: axes fractions, wherever the limits are when it is
         # drawn; as matplotlib's ax.text, not clipped unless clip_on=True)
         coords = "axes fraction" if transform is not None and getattr(transform, "_axes_fraction", False) else None
+        if transform is not None and getattr(transform, "_ax", self) is not self or type(transform).__name__ == "IdentityTransform":
+            raise NotImplementedError("text(transform=): only this Axes' own transData and transAxes are supported by "
+                                      "sagebrush's matplotlib")
+        # (the short name wins where both are given, as matplotlib's Text sets it last)
+        color = kw["c"] if kw.get("c") is not None else color
         if color is None:
             color = rcParams._given("text.color")  # (None: the page's text color)
         box = later = None
@@ -5521,14 +5668,15 @@ class Axes:
             except _Later as e:  # (matplotlib's error when it is drawn)
                 later = e.args
         weight = _text_weight(kw)
-        rot = _text_rotation(rotation)
+        rot = _text_rotation(0 if rotation is None else rotation)
         ma, ma_error = _text_multialignment(kw)
-        return _TextArtist(_text_draw_errors(self._add(Text(s, x, y, fontsize=size * PT, color=to_color(color),
-                       horizontal_alignment=kw.get("horizontalalignment", kw.get("ha", "left")),
-                       vertical_alignment=kw.get("verticalalignment", kw.get("va", "baseline")), rotation=rot, no_bbox=True,
+        return _TextArtist(_text_draw_errors(self._add(Text("" if s is None else s, x, y, fontsize=size * PT, color=to_color(color),
+                       horizontal_alignment=next((kw[k] for k in ("horizontalalignment", "ha") if kw.get(k) is not None), "left"),
+                       vertical_alignment=next((kw[k] for k in ("verticalalignment", "va") if kw.get(k) is not None), "baseline"),
+                       rotation=rot, no_bbox=True,
                        multialignment=ma,
                        rotation_mode=kw.get("rotation_mode") or "default",
-                       coords=coords, clip=bool(kw.get("clip_on", False)), box=box, later=later,
+                       coords=coords, clip=bool(kw.get("clip_on", False)), box=box, later=later, **_text_look(kw),
                        zorder=None if kw.get("zorder") is None else float(kw["zorder"]), weight=_weight_opt(weight),
                        no_layout=not kw.get("in_layout", True))), rot, ma_error), "text.Text")._weighted(weight)
 
@@ -5541,18 +5689,19 @@ class Axes:
     def annotate(self, text, xy, xytext=None, xycoords="data", textcoords=None, arrowprops=None, annotation_clip=None, **kw):
         # (its coordinates, box and arrow: matplotlib._annotations)
         from matplotlib._annotations import annotation
-        size = kw.get("size", kw.get("fontsize", 10))
-        size_pt = _size_px(size, 10) / PT
+        if "size" in kw and "fontsize" in kw:
+            raise TypeError("Got both %r and %r, which are aliases of one another" % tuple(k for k in kw if k in ("size", "fontsize")))
+        size_pt = _text_font_size(kw.get("size", kw.get("fontsize")))
         weight = _text_weight(kw)
         rot = _text_rotation(kw.get("rotation", 0))
         ma, ma_error = _text_multialignment(kw)
         return _Annotation(_text_draw_errors(self._add(annotation(
-            text, xy, xytext, xycoords, textcoords, arrowprops, annotation_clip, kw, size_pt, fontsize=size_pt * PT,
-            color=to_color(kw.get("color")), rotation=rot,
+            "" if text is None else text, xy, xytext, xycoords, textcoords, arrowprops, annotation_clip, kw, size_pt,
+            fontsize=size_pt * PT, color=to_color(kw.get("color", kw.get("c", rcParams._given("text.color")))), rotation=rot,
             horizontal_alignment=kw.get("horizontalalignment", kw.get("ha", "left")),
             vertical_alignment=kw.get("verticalalignment", kw.get("va", "baseline")),
             multialignment=ma, weight=_weight_opt(weight),
-            rotation_mode=kw.get("rotation_mode") or "default")), rot, ma_error), "text.Text")._weighted(weight)
+            rotation_mode=kw.get("rotation_mode") or "default", **_text_look(kw))), rot, ma_error), "text.Text")._weighted(weight)
 
     def pie(self, x, labels=None, colors=None, autopct=None, startangle=0, **kw):
         """A pie of the wedge sizes x, as matplotlib 3.11 draws it: each wedge's fraction of their sum (normalize),
@@ -5841,8 +5990,17 @@ class Axes:
         if live is not None:
             # (its norm, im.norm, the one get_clim reads: a norm assigned later, its bounds)
             art.norm = live
+            _watch_norm(art, prim, live)
         art.get_clim = (lambda: (art.norm.vmin, art.norm.vmax)) if live is not None else (lambda: art._clim)
         art.get_cmap = lambda: _cmap_object(art.cmap)
+
+        def recolor(vlo, vhi):
+            # (its pixels again, between other limits)
+            q = Axes(self.figure, _Cell((0, 0, 1, 1))).imshow(
+                A, cmap=cmap, alpha=alpha, origin=origin, interpolation=interpolation,
+                **({"vmin": vlo, "vmax": vhi} if live is None else {"norm": live}))._prim
+            prim.href, prim._px = q.href, q._px
+        art._recolor = recolor
         # (the extent as given, its integers exact (2**54 + 1), as matplotlib's get_extent; the default one as floats)
         art.get_extent = lambda: list(given_extent) if given_extent is not None else [left, right, bottom, top]
         art.get_array = lambda: A
@@ -5916,6 +6074,14 @@ class Axes:
         y = kw.get("y")
         y = rcParams.get("axes.titley") if y is None else y
         t._y = 1.0 if y is None else y
+        color = _text_color_arg(fontdict, kw)
+        if color is not None:
+            opts.setdefault("_title_colors", {})[loc] = to_color(color)
+        for d in (fontdict if isinstance(fontdict, dict) else {}, kw):
+            if "alpha" in d:
+                _patches_mod()._check_alpha(d["alpha"])
+                t._alpha = d["alpha"]
+            t._visible = bool(d.get("visible", t._visible))
         # (its weight rcParams['axes.titleweight'] again when none is given, as matplotlib's)
         from matplotlib.text import _font_weight, _weight_arg
         heavy, weight = _weight_arg(fontdict, kw, update=False)
@@ -5950,11 +6116,10 @@ class Axes:
             # (s= is not a Text property: matplotlib's error after the label is set, not a second value for the text)
             raise AttributeError("'Text' object has no property 's'")
         if given:
-            # (the size both labels are drawn at only for a size base Sagebrush drew (not None or 0): the drawing
-            # has one size for the two labels, so another one's mustn't change; tight_layout measures each its own)
-            self._opts["_%slabel_size" % a] = pt * PT
-            if size:
-                self._opts["label_size"] = pt * PT
+            self._opts[a + "label_size"] = pt * PT
+        color = _text_color_arg(fontdict, kw)
+        if color is not None:
+            self._opts[a + "label_color"] = to_color(color)
         if labelpad is not None and a == "y":
             self._opts["ylabel_pad"] = float(labelpad) * PT
         t = self._label_texts()[a]
@@ -6041,6 +6206,15 @@ class Axes:
         t = (self.__dict__.get("_texts") or {}).get(a)
         return bool(self._opts.get(a + "label")) and (t is None or (t._visible and t._alpha != 0))
 
+    def _titles_drawn(self):
+        """[(loc, text, size in pixels, color or None, weight, alpha or None)]: the titles there are to draw"""
+        from matplotlib.text import _is_bold
+        o = self._opts
+        texts, colors = o.get("_title_texts", {}), o.get("_title_colors", {})
+        return [(loc, s, texts[loc]._size * PT, colors.get(loc), "bold" if _is_bold(texts[loc]._weight) else "normal", texts[loc]._alpha)
+                for loc, s in o.get("_titles", {}).items()
+                if s and texts[loc]._visible and texts[loc]._alpha != 0]
+
     def get_xlabel(self):
         return self._opts.get("xlabel", "")
 
@@ -6060,12 +6234,13 @@ class Axes:
             raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
         rot = _labelrotation(kw["labelrotation"]) if "labelrotation" in kw else None
         if labelsize is not None:
-            # (each axis's own major size kept too, for the tick count and tight_layout's measure, as matplotlib's; labels
-            # of both kinds are drawn in the one size)
-            self._opts["tick_size"] = _size_px(labelsize, 10)
             for a in ("x", "y"):
-                if which != "minor" and axis in (a, "both"):
-                    self._opts["_%stick_size" % a] = self._opts["tick_size"]
+                if axis in (a, "both"):
+                    self._opts[a + "tick_size"] = _size_px(labelsize, 10)
+                    if which != "minor":
+                        # (the major labels' size kept too, for the tick count, as matplotlib's; labels of both kinds are
+                        # drawn in the one size)
+                        self._opts["_%stick_size" % a] = self._opts[a + "tick_size"]
         # (labelrotation: the major labels', the minor ones' or both, by which, as matplotlib's; one angle mod 360, None
         # upright; kept (_kw) as matplotlib's Axis keeps its tick parameters. reset=True: matplotlib's remakes the ticks
         # of both kinds from those kept, which='s cleared first: a rotation given another way (set_yticks(rotation=))
@@ -6160,6 +6335,9 @@ class Axes:
         return position(self, original=boxed or ax.__dict__.get("_box_aspect") is not None)
 
     def set_position(self, pos, which="both"):
+        if which == "active":
+            # (matplotlib's apply_aspect puts the active position back from the original one before it is read or drawn)
+            return
         from matplotlib._axes_geometry import set_position
         for ax in self._twins():
             set_position(ax, pos)
@@ -6550,6 +6728,15 @@ class Axes:
         children, containers = [], []
         for p in self._prims:
             role = p.options.get("legend_role", "child")
+            if "_bar_artists" in p.__dict__:
+                # (bars: each with a label of its own (hist's first, bar's label=[...]) an entry, then their container's)
+                for r in p._bar_artists:
+                    if r is not None and r._label != "_nolegend_":
+                        children.append((_bars_mod()._bar_swatch(r), r._label))
+                c = p.__dict__.get("_container")
+                if c is not None and c._label != "_nolegend_":
+                    containers.append((_bars_mod()._bars_swatch(c), c._label))
+                continue
             # (a FancyArrowPatch's arrow, drawn as an annotation, is a patch here: option patch_label)
             arrow_patch = p.kind == "text" and p.options.get("patch_label") is not None
             if (p.kind in ("text", "arrow", "image") and not arrow_patch) or role == "none":
@@ -6579,6 +6766,8 @@ class Axes:
         title_fontproperties={'size': ...} the title.  Returns the Legend
         (matplotlib.legend)."""
         handles, labels = kw.pop("handles", None), kw.pop("labels", None)
+        if args and (handles is not None or labels is not None):
+            raise TypeError("When passing handles and labels, they must both be passed positionally or both as keywords.")
         if len(args) == 1:
             labels = args[0]
         elif len(args) == 2:
@@ -6605,7 +6794,7 @@ class Axes:
             entries = [(p, str(s)) for (p, _), s in zip(self._legend_handles(), labels)]
             shown = [p for p, s in entries if not s.startswith("_")]
         else:
-            entries = [(p, str(s)) for p, s in self._legend_handles() if s is not None and not str(s).startswith("_")]
+            entries = [(p, str(s)) for p, s in self._legend_handles() if s and not str(s).startswith("_")]
             shown = [p for p, _ in entries]
         anchor, pad, title = kw.pop("bbox_to_anchor", None), kw.pop("borderaxespad", None), kw.pop("title", None)
         fontsize, prop = kw.pop("fontsize", None), kw.pop("prop", None)
@@ -6705,15 +6894,13 @@ class Axes:
             raise NotImplementedError("twinx of a 3-D or colorbar Axes is not supported by sagebrush's matplotlib")
         tw = Axes(self.figure, _Cell(self._rect))
         # (drawn in the host's plot area, the adjustable of both 'datalim', as matplotlib's)
-        for a in ("_grid", "_bounds"):
+        for a in ("_grid", "_bounds", "_spec", "_spec_box", "_subplot_at"):
             if getattr(self, a, None) is not None:
                 setattr(tw, a, getattr(self, a))
         if self._opts.get("exact"):
             tw._opts["exact"] = self._opts["exact"]
         tw._twin_host = self
         # (its place and options, which plt.subplot compares; and the twins, one list for all of them)
-        if "_spec" in self.__dict__:
-            tw._spec = self._spec
         tw._projection_init = (Axes, {"sharex": self})
         group = self.__dict__.setdefault("_twin_group", [self])
         group.append(tw)
@@ -6729,9 +6916,11 @@ class Axes:
         return tw
 
     def set_aspect(self, aspect, **kw):
-        """'auto', 'equal' or a number; adjustable= 'box' (the default) or 'datalim'."""
+        """'auto', 'equal' or a number; adjustable= 'box' (the default) or 'datalim'; anchor= as set_anchor."""
         from matplotlib._axes_geometry import set_aspect
         set_aspect(self, aspect, kw.get("adjustable"))
+        if kw.get("anchor") is not None:
+            self.set_anchor(kw["anchor"])
 
     def get_aspect(self):
         return self._opts.get("aspect_ratio", "auto")
@@ -7186,6 +7375,12 @@ class Axes:
 
     def cla(self):
         # (the adjustable and the aspect kept, as matplotlib's)
+        for p in self._prims:
+            for r in p.__dict__.get("_bar_artists", ()):
+                if r is not None:
+                    r.axes = r._bar = None  # (cleared: no longer drawn, as matplotlib's cla removes its artists)
+        self._containers = []
+        self.__dict__.pop("_unstuck", None)
         # (the data limits stay until other data replaces them; each view and whether it autoscales until set below)
         panel = Panel(self._lim_prims(True), autoscale="matplotlib", xscale="log", yscale="log")
         box, least = panel.data_bbox(), panel.log_values()
@@ -7238,7 +7433,7 @@ class Axes:
     def _axis_bins(self):
         """How many tick intervals matplotlib's AutoLocator allows on each axis
         (Axis.get_tick_space, at most 9): the axis length in points over 3
-        tick labels' size (x) or 2 (y), the size in pixels.  The length is
+        tick labels' size (x) or 2 (y).  The length is
         that of these axes in matplotlib's layout: on a grid, the figure's
         subplot parameters (rcParams' when it was made, or those
         subplots_adjust or tight_layout set)."""
@@ -7271,8 +7466,8 @@ class Axes:
             w *= nc * (sp["right"] - sp["left"]) / (nc + sp["wspace"] * (nc - 1))
             h *= nr * (sp["top"] - sp["bottom"]) / (nr + sp["hspace"] * (nr - 1))
         # (each axis's own labels' size, as tick_params(axis=) sets it)
-        sizes = self._style["_sizes"]["tick_size"]
-        x, y = (self._opts.get("_%stick_size" % a, sizes) / PT for a in ("x", "y"))
+        sizes = self._style["_sizes"]
+        x, y = (self._opts.get("_%stick_size" % a, sizes.get(a + "tick_size", sizes["tick_size"])) / PT for a in ("x", "y"))
         return {"x": min(9, max(1, int(math.floor(w * W * 72 / (x * 3))))),
                 "y": min(9, max(1, int(math.floor(h * H * 72 / (y * 2)))))}
 
@@ -7387,6 +7582,14 @@ class Axes:
         if self._title_bold():
             o["title_weight"] = "bold"
         o.setdefault("title_weight", "normal")
+        titles = self._titles_drawn()
+        if titles:
+            # (each title at its place; the panel's title, which its room and description go by, the last one set)
+            last = self._opts.get("_title_drawn")
+            o["title"], o["titles"] = next((t[1] for t in titles if t[0] == last), titles[0][1]), titles
+            o["title_size"] = max(t[2] for t in titles)
+        else:
+            o.pop("title", None)
         for a in ("x", "y"):
             if self._label_bold(a):
                 o[a + "label_weight"] = "bold"
@@ -7460,7 +7663,10 @@ class Axes:
             o.update(leg._options())
         if o.get("legend") is None:
             o["legend"] = False  # matplotlib shows a legend only when asked
-        prims = [p for p in self._prims if not p.options.get("hidden")]
+        for p in self._prims:
+            if "_mapped" in p.__dict__:
+                p._mapped()  # (colored again if its norm's limits have changed)
+        prims = [q for p in self._prims if not p.options.get("hidden") for q in _by_zorder(p)]
         # (artists not drawn still count for the data limits, as matplotlib's)
         o["undrawn_prims"] = [p for p in self._prims if p.options.get("hidden")]
         # (set_axis_off, axis('off'): no grid or background patch either, as matplotlib's)
@@ -7898,7 +8104,7 @@ class Figure:
         self._size = (float(fs[0]), float(fs[1]))
         # (the figure's dpi is what savefig uses by default; on screen the
         # SVG has 100 units per inch)
-        self.dpi = float(dpi) if dpi is not None else float(rcParams.get("figure.dpi", 100.0))
+        self.dpi = self._original_dpi = float(dpi) if dpi is not None else float(rcParams.get("figure.dpi", 100.0))
         # (the facecolor as it is when the figure is made, as matplotlib's;
         # given, it also colors the figure's SVG)
         # (or set in rcParams to other than white: the theme's otherwise)
@@ -7921,6 +8127,13 @@ class Figure:
         self._suptitle = self._suptitle_text = None
         self._grid = (1, 1)
         self.legends = []  # (the figure's legends, legend(): drawn in this order, over its Axes)
+        self.number, self._label = None, ""  # (pyplot's number of it, and its label)
+
+    def get_label(self):
+        return self._label
+
+    def set_label(self, s):
+        self._label = "" if s is None else str(s)
 
     def __repr__(self):
         return "<Figure size %dx%d with %d Axes>" % (self._size[0] * 100, self._size[1] * 100, len(self.axes))
@@ -7977,48 +8190,97 @@ class Figure:
     def colorbar(self, mappable=None, cax=None, ax=None, **kw):
         return _colorbar(self, mappable, cax, ax, **kw)
 
-    def _subplot_spec(self, nrows, ncols, index):
-        """a subplot's place, compared by plt.subplot: (grid, first row, last row, first column, last column), the
-        grid a GridSpec, or (nrows, ncols), or the one of that shape the figure has, as matplotlib's SubplotSpec"""
-        if hasattr(nrows, "rowspan"):
-            return (nrows.get_gridspec(), nrows.rowspan[0], nrows.rowspan[-1], nrows.colspan[0], nrows.colspan[-1])
-        from matplotlib.gridspec import GridSpec
-        grid = (nrows, ncols)
-        for ax in self.axes:
-            g = ax.__dict__.get("_spec", (None,))[0]
-            if g == grid or (type(g) is GridSpec and g.get_geometry() == grid):
-                grid = g
-                break
-        if isinstance(index, int) and not 1 <= index <= nrows * ncols:
-            raise ValueError("num must be an integer with 1 <= num <= %d, not %r" % (nrows * ncols, index))
-        r, c = (index - 1) // ncols, (index - 1) % ncols
-        return (grid, r, r, c, c)
-
-    def add_subplot(self, nrows=1, ncols=1, index=1, **kw):
-        """A new Axes at a place of a grid: add_subplot(nrows, ncols, index), add_subplot(211) or add_subplot(gs[i, j]);
-        projection='3d' a 3-D Axes.  Keywords are the Axes' properties (title=, xlim=, facecolor=, ...); sharex= and
-        sharey= an Axes to share an axis with.  An Axes of the figure given alone is made current."""
+    def add_subplot(self, *args, **kw):
+        """A new Axes on a grid of the figure: add_subplot(nrows, ncols, index) (index a pair (first, last) to span),
+        add_subplot(235) or add_subplot(gs[i, j]); projection='3d' a 3-D Axes.  Keywords are the Axes' properties
+        (title=, xlim=, facecolor=, ...); sharex= and sharey= an Axes to share an axis with.  An Axes of the figure
+        given alone is made current."""
         if "figure" in kw:
             raise TypeError("add_subplot() got an unexpected keyword argument 'figure'")
-        if isinstance(nrows, Axes):
-            if "_spec" not in nrows.__dict__:
-                raise ValueError("Single argument to subplot must be a three-digit integer, not %r" % (nrows,))
-            return self._select(nrows)
-        nrows, ncols, index = _subplot_args(nrows, ncols, index)
+        if len(args) == 1 and isinstance(args[0], Axes) and "_subplot_at" in args[0].__dict__:
+            return self._select(args[0])
         cls = _projection_class(kw, "add_subplot")
-        spec = self._subplot_spec(nrows, ncols, index)
-        if hasattr(nrows, "get_position"):  # a SubplotSpec (gs[i, j])
-            rect = nrows.get_position(self)
+        spec = self._subplot_place(args or (1, 1, 1))
+        grid, box = spec.get_gridspec(), None
+        nrows, ncols, k, last = spec.get_geometry()
+        if getattr(grid, "_even", False) and k == last:
+            rect = (k % ncols / ncols, k // ncols / nrows, 1 / ncols, 1 / nrows)
         else:
-            rect = (spec[3] / ncols, spec[1] / nrows, 1 / ncols, 1 / nrows)
+            box = spec.get_position(self)
+            rect = (box.x0, 1 - box.y1, box.width, box.height)
 
         def place(ax):
-            ax._spec = spec
-            if hasattr(nrows, "get_position"):
-                ax._opts["exact"] = True
-            else:
+            ax._subplot_at = spec
+            if box is None:
                 ax._grid = (nrows, ncols)
+            else:
+                ax._spec, ax._spec_box, ax._opts["exact"] = spec, box, True
         return self._construct(cls, kw, rect, place)
+
+    def _subplot_place(self, args):
+        """where add_subplot's positional arguments put an Axes: the SubplotSpec given, or one of the grid of that shape
+        the figure's Axes are on already, else of a new, even one"""
+        from matplotlib.gridspec import SubplotSpec, _count, _even_grid, top_grid
+        import operator
+        if len(args) == 1:
+            if isinstance(args[0], SubplotSpec):
+                return args[0]
+            try:
+                nrows, ncols, index = (int(d) for d in str(operator.index(args[0])))
+            except (TypeError, ValueError):
+                raise ValueError("Single argument to subplot must be a three-digit integer, not %r" % (args[0],)) from None
+        elif len(args) == 3:
+            nrows, ncols, index = args
+        else:
+            raise TypeError("subplot() takes 1 or 3 positional arguments but %d were given" % len(args))
+        nrows, ncols = _count(nrows, "rows"), _count(ncols, "columns")
+        grid = next((g for g in map(top_grid, self.axes) if g is not None and g.get_geometry() == (nrows, ncols)), None)
+        if isinstance(index, tuple) and len(index) == 2:
+            i, j = index
+            if not all(hasattr(v, "__index__") for v in index):
+                raise ValueError("Subplot specifier tuple must contain integers, not %s" % (index,))
+        else:
+            if not hasattr(index, "__index__") or not 1 <= index <= nrows * ncols:
+                raise ValueError("num must be an integer with 1 <= num <= %d, not %r" % (nrows * ncols, index))
+            i = j = int(index)
+        return (grid or _even_grid(self, nrows, ncols))[i - 1:j]
+
+    def subplots(self, nrows=1, ncols=1, *, sharex=False, sharey=False, squeeze=True, width_ratios=None,
+                 height_ratios=None, subplot_kw=None, gridspec_kw=None):
+        """A grid of new Axes on this figure, as matplotlib's Figure.subplots: one Axes, or an array of them."""
+        spec = dict(gridspec_kw or {})
+        for k, v in (("height_ratios", height_ratios), ("width_ratios", width_ratios)):
+            if v is not None:
+                if k in spec:
+                    raise ValueError("'%s' must not be defined both as parameter and as key in 'gridspec_kw'" % k)
+                spec[k] = v
+        from matplotlib.gridspec import _even_grid
+        gs = self.add_gridspec(nrows, ncols, **spec) if spec else _even_grid(self, nrows, ncols)
+        return self._subplots(gs, nrows, ncols, sharex, sharey, squeeze, subplot_kw)
+
+    def _subplots(self, gs, nrows, ncols, sharex, sharey, squeeze, subplot_kw):
+        sharex, sharey = _share_mode(sharex, "sharex"), _share_mode(sharey, "sharey")
+        # (subplot_kw: each Axes a 3-D one for projection='3d', with that Axes' other options)
+        proj = dict(subplot_kw or {})
+        # (shared as matplotlib's: each Axes made sharing with the first of its row, column or grid (None for that one);
+        # and the tick labels a shared axis repeats are left to the bottom row and the first column, its label_outer)
+        rows = [[] for _ in builtin_range(nrows)]
+        lead = {"all": lambda r, c: rows[0][0] if r or c else None, "row": lambda r, c: rows[r][0] if c else None,
+                "col": lambda r, c: rows[0][c] if r else None, "none": lambda r, c: None}
+        for r in builtin_range(nrows):
+            for c in builtin_range(ncols):
+                proj["sharex"], proj["sharey"] = lead[sharex](r, c), lead[sharey](r, c)
+                rows[r].append(self.add_subplot(gs[r, c], **proj))
+        for r in builtin_range(nrows):
+            for c in builtin_range(ncols):
+                ax = rows[r][c]
+                if sharex in ("all", "col") and r < nrows - 1:
+                    ax._opts["xtick_labels"] = False
+                if sharey in ("all", "row") and c > 0:
+                    ax._opts["ytick_labels"] = False
+        if squeeze and nrows == 1 and ncols == 1:
+            return rows[0][0]
+        return _AxesArray(rows, bool(squeeze and (nrows == 1 or ncols == 1)))
 
     def gca(self):
         # (the Axes plt.axes(ax) selected stays current until another is
@@ -8082,9 +8344,10 @@ class Figure:
         would. Keywords as matplotlib's: pad=1.08, h_pad and w_pad in multiples of the font size; rect = (left, bottom,
         right, top), the part of the figure the subplots and their labels fit in."""
         from matplotlib._tight_layout import tight_layout
+        from matplotlib._axes_geometry import _uses_grid
         for ax in self.axes:
             # (the tight box of each one shown with a place in a grid is asked for, one moved by set_position included)
-            if getattr(ax, "_cb_of", None) is None and "_spec" in ax.__dict__ and ax.get_visible():
+            if getattr(ax, "_cb_of", None) is None and _uses_grid(ax, bounds=False) and ax.get_visible():
                 ax._unstale()
         bad = [k for k in kw if k not in ("pad", "h_pad", "w_pad", "rect")]
         if bad:
@@ -8128,6 +8391,9 @@ class Figure:
                         ax._opts.pop("exact", None)
                 if _uses_grid(ax) and not getattr(ax, "_cbs", None) and getattr(ax, "_cb_of", None) is None:
                     position(ax, original=True)
+            if any(getattr(ax, "_spec", None) is not None for ax in self.axes):
+                from matplotlib.gridspec import move_axes
+                move_axes(self)
         except BaseException:
             self._subplotpars = old
             for ax, rect, b, exact, cell in kept:
@@ -8320,8 +8586,9 @@ class Figure:
         # (a figure with a colorbar placed by matplotlib's geometry: its other grid Axes placed by it too, aligned with
         # its parent as matplotlib's subplots are)
         # (and one with a box aspect or an anchor set, which places its box in matplotlib's)
-        geometry = self._subplotpars is not None or any(getattr(a, "_cbs", None) or a._anchor_xy() is not None or
-                                                        a.__dict__.get("_box_aspect") is not None for a in self.axes)
+        geometry = self._subplotpars is not None or any(
+            getattr(a, "_cbs", None) or getattr(a, "_spec", None) is not None or a._anchor_xy() is not None or
+            a.__dict__.get("_box_aspect") is not None for a in self.axes)
         if geometry and not getattr(ax, "_cbs", None) and getattr(ax, "_cb_of", None) is None \
                 and getattr(ax, "name", None) != "3d" and not getattr(ax, "_cb_extend", None):
             from matplotlib._axes_geometry import position, _uses_grid
@@ -8601,7 +8868,7 @@ class Figure:
         if dpi is None:
             dpi = rcParams.get("savefig.dpi", "figure")
         if dpi == "figure":
-            dpi = self.dpi
+            dpi = self._original_dpi  # (the one it was made with, whatever set_dpi set since, as matplotlib's)
         dpi = float(dpi)
         # (the pixel marker ',' is one pixel of this PNG: 100 / dpi SVG units)
         old = _pixel_size(100.0 / dpi) if dpi > 0 and math.isfinite(dpi) else None
@@ -8769,8 +9036,6 @@ def _figure_patch_class():
 
     globals()["_FIGURE_PATCH_CLASS"] = Rectangle
     return Rectangle
-
-
 
 
 def _css_color(color):
@@ -9259,11 +9524,60 @@ _figs = []
 _cur = [None]
 
 
-def figure(num=None, figsize=None, dpi=None, facecolor=None, **kw):
-    f = Figure(figsize, dpi, facecolor, **({"edgecolor": kw["edgecolor"]} if kw.get("edgecolor") is not None else {}))
+def figure(num=None, figsize=None, dpi=None, facecolor=None, *, clear=False, **kw):
+    """A new figure, or the one num names (its number, its label or itself) made current again, as matplotlib's."""
+    import warnings
+    given = any(v is not None for v in (figsize, dpi, facecolor, *kw.values()))
+    f = num if isinstance(num, Figure) else _figure_named(num)
+    if f is None:
+        label = num if isinstance(num, str) else ""
+        if label == "all":
+            warnings.warn("close('all') closes all existing figures.", UserWarning, stacklevel=2)
+        n = max(get_fignums(), default=0) + 1 if num is None or label or num == "" else int(num)
+        f = _figure_named(n) or Figure(figsize, dpi, facecolor, **({"edgecolor": kw["edgecolor"]} if kw.get("edgecolor") is not None else {}))
+        f.number = n
+        if label:
+            f.set_label(label)
+    elif given and f in _figs:
+        warnings.warn("Ignoring specified arguments in this call because figure with num: %s already exists"
+                      % (f.number if isinstance(num, Figure) else num), UserWarning, stacklevel=2)
+    elif given:
+        raise ValueError("You cannot pass figure properties when calling figure() with an existing Figure instance")
+    elif f not in _figs:
+        f.number = max(get_fignums(), default=0) + 1
+    # (the current one last, as matplotlib keeps them: the one before it is current once it is closed)
+    if f in _figs:
+        _figs.remove(f)
     _figs.append(f)
     _cur[0] = f
+    if clear and not isinstance(num, Figure):  # (a figure given: only made current, as matplotlib's)
+        f.clear()
     return f
+
+
+def _figure_named(num):
+    """the open figure of this number or label, or None"""
+    if num is None:
+        return None
+    if isinstance(num, str):  # (of two with one label, the lower number, as matplotlib's)
+        return next((f for f in sorted(_figs, key=lambda f: f.number) if f.get_label() == num), None)
+    n = int(num)
+    return next((f for f in _figs if f.number == n), None)
+
+
+def get_fignums():
+    """The open figures' numbers, sorted."""
+    return sorted(f.number for f in _figs)
+
+
+def get_figlabels():
+    """The open figures' labels, by number."""
+    return [f.get_label() for f in sorted(_figs, key=lambda f: f.number)]
+
+
+def fignum_exists(num):
+    """Whether a figure of this number (or label) is open."""
+    return num in get_fignums() if isinstance(num, int) else num in get_figlabels()
 
 
 def gcf():
@@ -9286,56 +9600,32 @@ def _share_mode(v, name):
     return v
 
 
-def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze=True, dpi=None, facecolor=None, **kw):
-    sharex, sharey = _share_mode(sharex, "sharex"), _share_mode(sharey, "sharey")
-    fig = figure(figsize=figsize, dpi=dpi, facecolor=facecolor,
-                 **({"edgecolor": kw.pop("edgecolor")} if kw.get("edgecolor") is not None else {}))
-    # (subplot_kw: each Axes a 3-D one for projection='3d', with that Axes' other options)
-    proj = dict(kw.get("subplot_kw") or {})
-    # (shared as matplotlib's: each Axes made sharing with the first of its row, column or grid (None for that one);
-    # and the tick labels a shared axis repeats are left to the bottom row and the first column, its label_outer)
-    rows = [[] for _ in builtin_range(nrows)]
-    lead = {"all": lambda r, c: rows[0][0] if r or c else None, "row": lambda r, c: rows[r][0] if c else None,
-            "col": lambda r, c: rows[0][c] if r else None, "none": lambda r, c: None}
-    for r in builtin_range(nrows):
-        for c in builtin_range(ncols):
-            proj["sharex"], proj["sharey"] = lead[sharex](r, c), lead[sharey](r, c)
-            rows[r].append(fig.add_subplot(nrows, ncols, r * ncols + c + 1, **proj))
-    for r in builtin_range(nrows):
-        for c in builtin_range(ncols):
-            ax = rows[r][c]
-            if sharex in ("all", "col") and r < nrows - 1:
-                ax._opts["xtick_labels"] = False
-            if sharey in ("all", "row") and c > 0:
-                ax._opts["ytick_labels"] = False
-    if squeeze and nrows == 1 and ncols == 1:
-        return fig, rows[0][0]
-    if squeeze and (nrows == 1 or ncols == 1):
-        return fig, _AxesArray(rows if nrows > 1 else rows, True)
-    return fig, _AxesArray(rows, False)
+def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze=True, dpi=None, facecolor=None, *,
+             width_ratios=None, height_ratios=None, subplot_kw=None, gridspec_kw=None, num=None, clear=False, **kw):
+    if num is not None and not clear:
+        if isinstance(num, Figure):
+            raise ValueError("num %r cannot be a FigureBase instance. plt.subplots() is for creating new figures. "
+                             "To add to an existing figure, use fig.subplots() instead." % (num,))
+        if fignum_exists(num):
+            raise ValueError("Figure %r already exists. Use plt.figure(%r) to get it or plt.close(%r) to close it. "
+                             "Alternatively, pass 'clear=True' to subplots()." % (num, num, num))
+    fig = figure(num, figsize=figsize, dpi=dpi, facecolor=facecolor, clear=clear, **kw)
+    return fig, fig.subplots(nrows, ncols, sharex=sharex, sharey=sharey, squeeze=squeeze, width_ratios=width_ratios,
+                             height_ratios=height_ratios, subplot_kw=subplot_kw, gridspec_kw=gridspec_kw)
 
 
-def _subplot_args(nrows, ncols, index):
-    # (add_subplot(211) is add_subplot(2, 1, 1))
-    if isinstance(nrows, int) and nrows > 100 and ncols == 1 and index == 1:
-        return nrows // 100, (nrows // 10) % 10, nrows % 10
-    return nrows, ncols, index
-
-
-def subplot(nrows=1, ncols=1, index=1, **kw):
+def subplot(*args, **kw):
     """The Axes at a place of the current figure's grid, made current: one already there when no keyword is given, or
     when it was made with the same ones; else a new one (Figure.add_subplot)."""
     fig = gcf()
-    if isinstance(nrows, Axes):
-        raise ValueError("Single argument to subplot must be a three-digit integer, not %r" % (nrows,))
     if kw.get("polar"):
         _projection_class(dict(kw), "add_subplot")  # (its error)
     kw.pop("polar", None)
-    args = _subplot_args(nrows, ncols, index)
-    spec = fig._subplot_spec(*args)
+    place = fig._subplot_place(args or (1, 1, 1))
     for ax in fig.axes:
         # (one a colorbar took its room from in the grid has a place of its own since, as matplotlib's)
-        if ax.__dict__.get("_spec") != spec or any(g.get("use_gridspec", True) for g in getattr(ax, "_cbs", None) or ()):
+        if ax.__dict__.get("_subplot_at") != place or \
+                any(g.get("use_gridspec", True) for g in getattr(ax, "_cbs", None) or ()):
             continue
         if kw:
             rest = dict(kw)
@@ -9343,7 +9633,7 @@ def subplot(nrows=1, ncols=1, index=1, **kw):
             if ax._projection_init != (cls, rest):
                 continue
         return fig._select(ax)
-    return fig.add_subplot(*args, **kw)
+    return fig.add_subplot(place, **kw)
 
 
 def _axes_options(ax, kw):
@@ -9414,9 +9704,7 @@ def axes(arg=None, **kw):
     if isinstance(arg, Axes):
         # (its keywords ignored, as matplotlib's)
         fig = arg.figure
-        if fig not in _figs:
-            _figs.append(fig)
-        _cur[0] = fig
+        figure(fig)
         return fig._select(arg)
     _projection_class(dict(kw), "plt.axes")  # (an error of its own names plt.axes)
     if arg is None:
@@ -9433,13 +9721,17 @@ def sca(ax):
     fig = ax.figure
     if ax not in fig.axes:
         raise ValueError("Axes has not been added yet")
-    if fig not in _figs:
-        _figs.append(fig)
-    _cur[0] = fig
+    figure(fig)
     fig._ca = (ax, len(fig.axes))
 
 
 def close(fig=None):
+    if fig is not None and not isinstance(fig, (Figure, int, str)):
+        raise TypeError("'fig' must be an instance of matplotlib.figure.Figure, int, str or None, not a %s" % type(fig).__name__)
+    if fig is not None and not isinstance(fig, Figure) and fig != "all":
+        fig = _figure_named(fig)
+        if fig is None:
+            return
     if fig is None or fig == "all":
         if fig == "all":
             _figs.clear()
@@ -9571,7 +9863,6 @@ for _name in ("plot", "bar", "barh", "hist", "fill_between", "fill", "errorbar",
     globals()[_name] = _forward(_name)
 
 
-
 def errorbar(*args, **kw):
     # (pyplot's errorbar names itself and counts without the Axes in its errors, as matplotlib's does)
     return gca().errorbar(*args, _eb_pyplot=True, **kw)
@@ -9657,7 +9948,7 @@ def _pyplot_ticks(a, ticks, labels, kw):
     elif kw.get("fontdict") is not None:
         kw.update(kw["fontdict"])
     if kw.get("fontsize", kw.get("size")) is not None:
-        ax._opts["tick_size"] = _size_px(kw.get("fontsize", kw.get("size")), 10)
+        ax._opts[a + "tick_size"] = _size_px(kw.get("fontsize", kw.get("size")), 10)
 
 
 def colorbar(mappable=None, cax=None, ax=None, **kw):
@@ -10041,6 +10332,29 @@ def _pie_text(t):
     return t
 
 
+def _watch_norm(art, prim, norm):
+    """an artist colored through a norm: colored again when it is drawn, if the norm's limits have changed since (by
+    another artist's colorbar, or set), as matplotlib colors it when it is drawn"""
+    drawn = [(norm.vmin, norm.vmax)]
+
+    def again():
+        now = (norm.vmin, norm.vmax)
+        if now != drawn[0] and None not in now and hasattr(art, "_recolor"):
+            art._recolor(*now)
+        drawn[0] = now
+    prim._mapped = again
+
+
+def _widen_clim(m, lo, hi):
+    """A mappable's limits set to lo and hi by its colorbar, and it drawn with them, as matplotlib's (one value in the
+    colormap's middle, not at its low end)"""
+    norm = getattr(m, "norm", None)
+    if norm is not None and hasattr(norm, "vmin") and m.get_clim() == (norm.vmin, norm.vmax):
+        norm.vmin, norm.vmax = lo, hi
+    m._clim = (lo, hi)
+    if hasattr(m, "_recolor"):
+        m._recolor(lo, hi)
+
 
 class Colorbar:
     """A colorbar in its own axes (cax), ticks and a label on the right: a contour
@@ -10077,8 +10391,10 @@ class Colorbar:
                 mappable._set_clim((lo, hi), colorbar=True)
                 lo, hi = mappable.get_clim()
             elif not hi > lo:
-                # (one value: on a log axis 10% either side of it, as matplotlib's nonsingular)
-                lo, hi = (lo * 0.9, hi * 1.1) if log else (lo - 0.5, hi + 0.5)
+                # (one value: 10% either side of it, as matplotlib's nonsingular, the mappable's limits too)
+                from _graphics import _mpl_nonsingular
+                lo, hi = _mpl_nonsingular(lo, hi, 0.1)
+                _widen_clim(mappable, lo, hi)
             # (256 rows of the colormap, the highest value at the top; across, 256 columns, the lowest at the left)
             cmap = mappable.get_cmap() if hasattr(mappable, "get_cmap") else getattr(mappable, "cmap", None)
             px = np.zeros((1, 256, 4) if across else (256, 1, 4), dtype=np.uint8)
@@ -10263,7 +10579,14 @@ def _colorbar(fig, mappable, cax, ax, **kw):
         # room taken from the axes' right side, as matplotlib does
         # (a twin's (twinx) room its host's: both shrink, as matplotlib's twinned Axes)
         from matplotlib._axes_geometry import colorbar_geometry, root
+        if ax is None and type(mappable).__name__ == "ScalarMappable":
+            raise ValueError("Unable to determine Axes to steal space for Colorbar. Either provide the *cax* argument to "
+                             "use as the Axes for the Colorbar, provide the *ax* argument to steal space from it, or add "
+                             "*mappable* to an Axes.")
         parent = root(ax if ax is not None else fig.gca())
+        # (on the figure its Axes is on, whichever was asked, as matplotlib's)
+        fig = parent.figure
+        current = fig.gca()
         # (get_position reports matplotlib's make_axes geometry: the
         # arguments kept, and the parent's box before any colorbar)
         g = colorbar_geometry(kw)
@@ -10316,6 +10639,8 @@ def _colorbar(fig, mappable, cax, ax, **kw):
             cax._opts["exact"] = cax._cb_exact = True
         parent._cbs = getattr(parent, "_cbs", []) + [g]
         cax._cb_of = (parent, len(parent._cbs) - 1)
+        if g["panchor"] is not False and getattr(parent, "name", None) != "3d":
+            parent.set_anchor(g["panchor"])
         if getattr(parent, "name", None) != "3d":
             # (a 2-D Axes drawn in the box matplotlib's geometry leaves it: _placed; a 3-D one keeps its own square,
             # its _draw_rect)
@@ -10391,7 +10716,6 @@ def __getattr__(name):
         return _pie_wedge_class()
     msg = "module 'matplotlib.pyplot' has no attribute %r" % (name,)
     raise _missing(msg, name, __name__)
-
 
 
 try:

@@ -2564,5 +2564,107 @@
     ],
     "status": "partial",
     "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.figure.Figure.subplots",
+    "kind": "method",
+    "signature": "(self, nrows=1, ncols=1, *, sharex=False, sharey=False, squeeze=True, width_ratios=None, height_ratios=None, subplot_kw=None, gridspec_kw=None)",
+    "summary": "A grid of new Axes on this figure: one Axes, or an array of them.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig = plt.figure()\naxs = fig.subplots(1, 2, width_ratios=[3, 1])\nprint(axs.shape, len(fig.axes), [round(float(a.get_position().width), 4) for a in axs])\nplt.close('all')",
+        "expected": "(2,) 2 [0.5284, 0.1761]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.figure.Figure.get_label",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The figure's label, '' if it was not given one.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nprint(repr(plt.figure().get_label()), repr(plt.figure('data').get_label()))\nplt.close('all')",
+        "expected": "'' 'data'\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.figure.Figure.set_label",
+    "kind": "method",
+    "signature": "(self, s)",
+    "summary": "Set the figure's label; plt.figure(label) then finds the figure by it.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig = plt.figure()\nfig.set_label('data')\nprint(plt.figure('data') is fig)\nplt.close('all')",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.pyplot.get_fignums",
+    "kind": "function",
+    "signature": "()",
+    "summary": "The numbers of the open figures, sorted.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nplt.figure(3)\nplt.figure(1)\nprint(plt.get_fignums())\nplt.close('all')",
+        "expected": "[1, 3]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.pyplot.get_figlabels",
+    "kind": "function",
+    "signature": "()",
+    "summary": "The labels of the open figures, in the order of their numbers.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nplt.figure('a')\nplt.figure()\nprint(plt.get_figlabels())\nplt.close('all')",
+        "expected": "['a', '']\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.pyplot.fignum_exists",
+    "kind": "function",
+    "signature": "(num)",
+    "summary": "Whether a figure with this number or label is open.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nplt.figure(2)\nprint(plt.fignum_exists(2), plt.fignum_exists(5), plt.fignum_exists('a'))\nplt.close('all')",
+        "expected": "True False False\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
   }
 ]

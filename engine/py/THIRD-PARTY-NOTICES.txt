@@ -30,6 +30,11 @@ made: rewritten in plain Python without NumPy, for a vertical z axis and linear 
 `lib/matplotlib/pyplot.py`'s `_hist_many` follows matplotlib 3.11.1's `Axes.hist` for several datasets: one
 set of bins from all of them, the counts stacked as running sums, and the bars side by side in 0.8 of a bin or
 stacked; rewritten in plain Python.
+`lib/matplotlib/_bars.py`'s `bar_draw` (with `_bar_container`, `_bar_sizes` and `_hist_boxes`) and
+`lib/matplotlib/container.py`'s `Container` and `BarContainer` follow matplotlib 3.11.1's `Axes.bar`, `Axes.barh`, the
+bars of `Axes.hist` and `container.py` (ported): the order and names of the checks, each bar's numbers, colors and
+label, and the container's members. The changes made: rewritten for Python lists, the bars drawn together, everything
+refused before anything is drawn, no callbacks, and dates refused (no unit conversion).
 `lib/matplotlib/pyplot.py`'s limits (`Axes._request`, `_unstale`, `autoscale_view`, `_autoscale_axis`, `_set_lim`,
 `margins` and what they use) follow matplotlib 3.11.1's `_AxesBase` (`_request_autoscale_view`, `_unstale_viewLim`,
 `autoscale_view`, `margins`, `set_xmargin`, `cla`) and `Axis._set_lim`, and `lib/_graphics.py`'s
@@ -47,6 +52,8 @@ matplotlib 3.11.1's `Axes.errorbar` and `Axes._errorevery_to_mask` (ported): the
 their checks, each bar's ends as the data plus or minus its errors with a limit's side at the data, the caps
 and carets, and the order of the container's members. The changes made: rewritten for Python lists (NumPy's
 object-array arithmetic done item by item), and strings and dates refused (no unit conversion).
+`lib/matplotlib/gridspec.py` follows matplotlib 3.11.1's `gridspec.py` (`GridSpecBase.get_grid_positions`,
+`SubplotSpec`, `GridSpecFromSubplotSpec`), rewritten in plain Python for Sagebrush's own Axes.
 `lib/matplotlib/_names.py` lists the public names of matplotlib 3.11's
 `Axes`, `Figure` and `pyplot` (written by `test/mpl_names_gen.py`), so that
 an AttributeError can say which of them Sagebrush does not have yet.

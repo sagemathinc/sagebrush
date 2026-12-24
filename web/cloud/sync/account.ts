@@ -292,6 +292,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
         }
       }
       this.alarmAt = await ctx.storage.getAlarm();
+      if (testMode(env)) await this.testKept();
       // (a stored DEV test plan whose guard no longer holds, after a deploy changed the bindings: dropped, CORR-CLOUD26-1)
       if (this.exists()) this.revokeTestPlan();
       if (this.hasMeta()) this.arm();
@@ -1808,7 +1809,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   }
 
   /** Renew a document socket's lease, or release it (LIMIT-D817-4); a lease that has ended can't be renewed. */
-  async lease(a: { socket: string; release?: boolean }): Promise<Result<null>> {
+  async lease(a: { socket: string; session?: string; release?: boolean }): Promise<Result<null>> {
     return attempt(() => {
       if (!this.exists()) throw new SyncError("forbidden", "no account");
       if (a.release) {
@@ -1817,7 +1818,11 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       }
       const now = Date.now();
       const r = this.one("SELECT session_hash FROM doc_sockets WHERE socket = ? AND expires > ?", a.socket, now);
-      if (!r || this.one("SELECT 1 AS x FROM revoked_sessions WHERE session_hash = ?", r.session_hash)) throw new SyncError("forbidden", "this socket's lease ended");
+      // (the socket's own session, when the document names it: a revoke deletes the lease's row, and with it whose it was)
+      const session = r?.session_hash ?? a.session;
+      const revoked = session !== undefined && this.one("SELECT 1 AS x FROM revoked_sessions WHERE session_hash = ?", session);
+      // (`lapsed`: nothing was revoked, the socket was only quiet for longer than its lease; it may connect again)
+      if (!r || revoked) throw new SyncError("forbidden", "this socket's lease ended", { lapsed: !revoked && a.session !== undefined });
       this.sql.exec("UPDATE doc_sockets SET expires = ? WHERE socket = ?", now + this.leaseMs(), a.socket);
       return null;
     });
@@ -2850,10 +2855,13 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       }
     }
   }
-  /** Tests only: R2's delete or HEAD fails, for the alarm's outbox drain and backfill (r2()), as an outage would. */
+  /** Tests only: R2's delete or HEAD fails, for the alarm's outbox drain and backfill (r2()), as an outage would.  Kept through
+   * a restart (testKept), whose first alarm may come before the next call here. */
   private failR2 = { delete: false, head: false };
   async testFailR2(a: { delete?: boolean; head?: boolean }): Promise<void> {
-    if (testMode(this.env)) this.failR2 = { delete: !!a.delete, head: !!a.head };
+    if (!testMode(this.env)) return;
+    this.failR2 = { delete: !!a.delete, head: !!a.head };
+    await this.ctx.storage.put("test:failR2", this.failR2);
   }
   /** The bucket the alarm's outbox work uses: SHARE_BUCKET, behind testFailR2's failures in test mode. */
   private r2(): R2Bucket | undefined {
@@ -3880,9 +3888,15 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   async holdPurge(a: { on: boolean }): Promise<void> {
     if (!testMode(this.env)) return;
     this.purgeHeld = a.on;
+    await this.ctx.storage.put("test:purgeHeld", a.on);
     if (!a.on) this.wakeBy(Date.now());
   }
   private purgeHeld = false;
+  /** Tests only: the switches a restart keeps, as the outage or the hold they stand for would go on through it. */
+  private async testKept(): Promise<void> {
+    this.failR2 = (await this.ctx.storage.get<{ delete: boolean; head: boolean }>("test:failR2")) ?? this.failR2;
+    this.purgeHeld = (await this.ctx.storage.get<boolean>("test:purgeHeld")) ?? false;
+  }
   /** A purge step that stopped at a full page: the next runs at once (LIMIT-445-1). */
   private purgeAgain = false;
   private purgeSteps: number[] = [];
@@ -4105,7 +4119,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   }
 
   /** Append a chain entry with its package (keyring, wrappers), checked and stored together. */
-  async e2eAppend(a: { account: string; bind?: { account?: string; generation?: number }; entry: unknown; keyring?: unknown; wrappers?: unknown }): Promise<Result<{ seq: number; head: string }>> {
+  async e2eAppend(a: { account: string; bind?: { account?: string; generation?: number }; entry: unknown; keyring?: unknown; wrappers?: unknown; fresh?: boolean }): Promise<Result<{ seq: number; head: string }>> {
     return attemptAsync(async () => {
       const store = this.e2e(a.account, a.bind);
       // (a reset never draws on the appends' bucket, which a compromised device can drain: it is charged to its own
@@ -4179,6 +4193,12 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return attempt(() => this.e2e(a.account, a.bind).volumeKeys(a.volume));
   }
 
+  /** A cloud volume of this account's is being deleted for good (volume.ts, before it says "deleted"): its keys go with
+   * it. Called only by the volume's own object, whatever sync's state is, since the chain's rows outlive sync's. */
+  async volumeGone(a: { vid: string }): Promise<void> {
+    if (this.encrypted()) this.ctx.storage.transactionSync(() => E2EStore.volumeGone(this.sql, a.vid, this.e2eNow()));
+  }
+
   /** The enrollment mailbox: post one phase's message. */
   async e2eMailPost(a: { account: string; bind?: { account?: string; generation?: number }; session: unknown; phase: unknown; msg: unknown }): Promise<Result<{ expires: number }>> {
     return attempt(() => {
@@ -4208,7 +4228,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
   /** Tests only: shift or freeze the E2E clock (freeze: true holds it at this moment, false lets it run), and count the
    * E2E rows. */
-  async testE2E(a: { plant?: "reservation" | "manifest"; dropBare?: boolean; sealedCap?: number; sealedHold?: number; shareRefs?: { sha256: string; n: number }; shift?: number; freeze?: boolean; failCommit?: boolean; hold?: number; bounds?: { entries?: number; reserve?: number; pageBytes?: number }; corrupt?: "state_hash" | "hash"; keyrings?: "drop-last" | "swap-last" | "stray-first" }): Promise<Record<string, number> | null> {
+  async testE2E(a: { plant?: "reservation" | "manifest"; dropBare?: boolean; sealedCap?: number; sealedHold?: number; shareRefs?: { sha256: string; n: number }; shift?: number; freeze?: boolean; failCommit?: boolean; hold?: number; bounds?: { entries?: number; reserve?: number; pageBytes?: number; volumeKeys?: number }; corrupt?: "state_hash" | "hash"; keyrings?: "drop-last" | "swap-last" | "stray-first" }): Promise<Record<string, number> | null> {
     if (!testMode(this.env)) return null;
     if (a.sealedCap !== undefined) this.sealedCap = a.sealedCap;
     if (a.sealedHold !== undefined) this.sealedHold = a.sealedHold;
@@ -4234,7 +4254,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (a.keyrings === "swap-last") this.sql.exec("UPDATE e2e_keyrings SET bytes = randomblob(60), hash = 'x' WHERE epoch = (SELECT MAX(epoch) FROM e2e_keyrings)");
     if (a.corrupt === "state_hash" || a.corrupt === "hash") this.sql.exec(`UPDATE e2e_checkpoint SET ${a.corrupt} = 'x' WHERE id = 1`);
     const out: Record<string, number> = {};
-    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_keys"]) {
+    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_wraps", "e2e_volumes_gone"]) {
       const there = this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", t);
       out[t] = there ? Number(this.one(`SELECT COUNT(*) AS n FROM ${t}`)!.n) : -1;
     }
