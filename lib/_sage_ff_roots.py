@@ -546,22 +546,39 @@ def _Polynomial_ff_roots(self, ring=None, multiplicities=True, algorithm=None):
     B = self._ring._base
     if ring is not None and ring is not B and _is_finite_field(ring) and _is_finite_field(B) and _ff_embeds(B, ring):
         return self._roots_in(ring, multiplicities)
+    if ring is not None and not _is_ff_base(ring):
+        # (as Sage: residues mod n through their lifts, the integers of
+        # [0, n), an extension field's only when they are constants; but
+        # QQbar and AA take no residue)
+        sa = _sa()
+        if ring is sa.QQbar or ring is sa.AA:
+            raise TypeError("Illegal initializer for algebraic number") if self._c else ValueError("roots of 0 are not defined")
+        if isinstance(B, IntegerModRing_):
+            return self._lift().change_ring(sa.QQ).roots(ring, multiplicities)
+        if ring is not sa.ZZ:
+            raise NotImplementedError("roots of a polynomial over %r in %r are not available in sagebrush yet" % (B, ring))
+        P = sa.PolynomialRing(ring, self._ring._name, _internal=True)
+        return P([_prime_field_constant(c) for c in self._c]).roots(multiplicities=multiplicities)
     if ring is not None and ring is not B:
-        if isinstance(B, FiniteField_ext) and (ring is _sa().ZZ or isinstance(ring, IntegerModRing_)):
-            if isinstance(ring, IntegerModRing_) and ring._n == B._p:
-                # Roots in the prime subfield can exist even when some coefficients don't descend.
-                roots = [(ring(c), e) for c, e in self.roots() if c.is_in_prime_field()]
-                return roots if multiplicities else [r for r, e in roots]
-            coeffs = [_prime_field_constant(c) for c in self._c]
-        else:
-            coeffs = [c.lift() if isinstance(c, IntegerMod) and not isinstance(ring, IntegerModRing_)
-                      and not _is_finite_field(ring) else c for c in self._c]
-        P = _sa().PolynomialRing(ring, self._ring._name, _internal=True)
-        return P(coeffs).roots(multiplicities=multiplicities)
+        coeffs = self._c
+        if (_is_finite_field(ring) and _is_finite_field(B) and _ff_embeds(ring, B)
+                or isinstance(B, FiniteField_ext) and isinstance(ring, IntegerModRing_) and ring._n == B._p):
+            # (a subfield: those of the roots that lie in it, which can exist
+            # even when some coefficients don't descend)
+            out = []
+            for r, e in self.roots():
+                try:
+                    out.append((ring(r), e))
+                except (TypeError, ValueError):
+                    pass
+            return out if multiplicities else [r for r, e in out]
+        if isinstance(B, FiniteField_ext) and isinstance(ring, IntegerModRing_):
+            coeffs = [_prime_field_constant(c) for c in coeffs]
+        P = PolynomialRing_ff(ring, self._ring._name)
+        return Polynomial_ff(P, [ring(c) for c in coeffs]).roots(multiplicities=multiplicities)
     if isinstance(B, IntegerModRing_) and not B.is_field():
-        if multiplicities:
-            raise NotImplementedError("root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)")
-        return _composite_poly_roots(self, B)
+        from _sage_polyops import _roots_zmod
+        return _roots_zmod(self, multiplicities)
     out = []
     for g, e in self.factor():
         if g.degree() == 1:
@@ -570,54 +587,6 @@ def _Polynomial_ff_roots(self, ring=None, multiplicities=True, algorithm=None):
     if multiplicities:
         return out
     return [r for r, e in out]
-
-def _composite_poly_roots(f, R):
-    """Lift roots over each prime power and combine in CRT order."""
-    n = R._n
-    if not f:
-        _guard_residue_list(n, n, "The polynomial roots")
-        return list(R)
-    coeffs = [int(c) for c in f._c]
-    out, period = [0], 1
-    S = _ffsub()
-    budget = [S.WORK]
-    refuse = lambda: NotImplementedError("polynomial roots over a composite residue ring (work)")
-    for p, e in _factor_int(n):
-        K = GF(p)
-        local = PolynomialRing_ff(K, f._ring._name)(coeffs)
-        if local:
-            roots = [int(r) for r in local.roots(multiplicities=False)]
-        else:
-            _guard_residue_list(p, n, "The polynomial roots")
-            roots = list(range(p))
-        derivative = local.derivative()
-        power = p
-        for _ in range(1, e):
-            next_power = power * p
-            lifted = []
-            S.charge(budget, len(roots) * max(1, len(coeffs)), refuse)
-            for r in roots:
-                # f(r+t*power) = f(r) + t*power*f'(r) modulo next_power.
-                value = 0
-                for c in reversed(coeffs):
-                    value = (value * r + c) % next_power
-                slope = int(derivative(K(r)))
-                digit = -(value // power)
-                if slope:
-                    lifted.append(r + power * (digit * pow(slope, -1, p) % p))
-                elif digit % p == 0:
-                    _guard_residue_list(len(lifted) + p, n, "The polynomial roots")
-                    lifted.extend(range(r, next_power, power))
-            roots, power = lifted, next_power
-            if not roots:
-                break
-        if not roots:
-            return []
-        _guard_residue_list(len(out) * len(roots), n, "The polynomial roots")
-        inv = pow(period, -1, power)
-        out = [x + period * ((r - x) * inv % power) for x in out for r in roots]
-        period *= power
-    return [_elt(R, r) for r in out]
 
 class _FFFactorization(_FactorizationOrder, list):
     """A factorization of a polynomial over a finite field: (factor,

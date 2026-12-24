@@ -34,36 +34,10 @@
   "owner": "finite fields",
   "reason": "factoring over a base ring this module has no factorization for: an unsupported feature, not a cap (moved unchanged from _sage_ff, where it was in the baseline)"
  },
- "lib/_sage_ff_roots.py :: _Polynomial_ff_roots :: raise NotImplementedError(\"root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)\") #0": {
+ "lib/_sage_ff_roots.py :: _Polynomial_ff_roots :: raise NotImplementedError(\"roots of a polynomial over %r in %r are not available in sagebrush yet\" % (B, ring)) #0": {
   "class": "coverage",
-  "owner": "sage"
- },
- "lib/_sage_ff_roots.py :: _composite_poly_roots :: S.charge(budget, len(roots) * max(1, len(coeffs)), refuse) #0": {
-  "class": "3",
-  "disposition": {
-   "3": {
-    "limits": "ff.work"
-   }
-  },
-  "owner": "sage"
- },
- "lib/_sage_ff_roots.py :: _composite_poly_roots :: budget = [S.WORK] #0": {
-  "class": "3",
-  "disposition": {
-   "3": {
-    "limits": "ff.work"
-   }
-  },
-  "owner": "sage"
- },
- "lib/_sage_ff_roots.py :: _composite_poly_roots :: refuse = lambda: NotImplementedError(\"polynomial roots over a composite residue ring (work)\") #0": {
-  "class": "3",
-  "disposition": {
-   "3": {
-    "limits": "ff.work"
-   }
-  },
-  "owner": "sage"
+  "owner": "polynomial rings",
+  "reason": "unsupported features, not caps: exact polynomials with an inexact operand in xgcd, resultant and pseudo_quo_rem; roots of a polynomial over GF(p^k) in a ring of characteristic 0"
  },
  "lib/_sage_ff_roots.py :: _ff_nth_root :: S.charge(budget, (work + (d if all else 0)) * S.mn(p, degree), _ff_work(\"nth_root\", x)) #0": {
   "class": "3",

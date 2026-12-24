@@ -2739,6 +2739,108 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const diff = want.map((x, k) => [x, got[k]]).filter(([x, y]) => x !== y);
     check("bib-plain-differential-" + n, want.length >= 14 && got.length === want.length && diff.length === 0, diff.slice(0, 2));
   }
+  // (natbib's labels, \bibitem[Baker et~al.(2003)Baker, Dunn, and Fox]{three}: my own 73 entries (test/fixtures/latex/
+  //  bibtex/authoryear.bib) as BibTeX (TeX Live 2023) writes them with \nocite{*}: plainnat's, abbrvnat's and unsrtnat's labels, with
+  //  their letters, in order; elsarticle-harv's and apalike's order. Without natbib, or with a numbered style, plain's)
+  {
+    const { labelStyle } = await import("./bib-plain.ts");
+    const dir = new URL("../../test/fixtures/latex/bibtex/", import.meta.url).pathname, AY = readFileSync(dir + "authoryear.bib", "utf8"), rec = JSON.parse(readFileSync(dir + "authoryear.json", "utf8"));
+    const labels = (s) => [...s.matchAll(/\\bibitem\s*\[((?:[^\[\]{}]|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})*)\]\s*\{([^}]*)\}/g)].map((m) => m[2] + " " + m[1].replace(/\s+/g, " "));
+    for (const [st, want] of Object.entries(rec)) {
+      const got = labels(B.bibToBbl([AY], { all: true, keys: [] }, labelStyle(st))), g = typeof want === "string" ? got.map((x) => x.split(" ")[0]).join(" ") : got;
+      const w = typeof want === "string" ? want.split(" ") : want, bad = w.map((x, k) => [x, (typeof g === "string" ? g.split(" ") : g)[k]]).filter(([x, y]) => x !== y);
+      check("bib-author-year-labels-" + st, got.length === 73 && w.length === 73 && bad.length === 0, bad.slice(0, 3));
+    }
+    const S = (...t) => { const g = B.natGuess(t), st = g && !B.numberedElsewhere(t) ? labelStyle(g.style) : undefined, s = st && { style: st, numbers: g.numbers }; return s ? (s.style.sort ? s.style.tie : "cited") + (s.style.amp ? "&" : "") + (s.numbers ? "#" : "") : null; };
+    const styles = [S("\\usepackage[round]{natbib}\n\\bibliographystyle{plainnat}"), S("\\usepackage{amsmath, natbib}", "\\bibliographystyle{unsrtnat}"), S("\\bibliographystyle{plainnat}"), S("%\\usepackage{natbib}\n\\bibliographystyle{plainnat}"),
+      S("\\usepackage{natbib}\\bibliographystyle{plain}"), S("\\usepackage{natbib}\\bibliographystyle{mystyle}"), S("\\documentclass[twocolumn]{aastex631}"), S("\\documentclass[authoryear]{elsarticle}\\bibliographystyle{elsarticle-harv}"), S("\\documentclass{elsarticle}\\bibliographystyle{elsarticle-harv}"), S("\\documentclass{aa}\\usepackage{natbib}\\bibliographystyle{aa}")];
+    check("bib-author-year-only-where-natbib-reads-it", JSON.stringify(styles) === JSON.stringify(["key", "cited", null, null, null, null, "cite&", "title", "title#", "cite&"]), styles);
+    // (cited by number some way the preview doesn't follow: the numbered list, never authors where LaTeX has numbers)
+    const PN = "\\bibliographystyle{plainnat}", NAT = "\\usepackage{natbib}";
+    const nums = [S(NAT + "\\setcitestyle{numbers,square}" + PN), S(NAT + "\\setcitestyle{numbers,open={[},close={]}}" + PN), S(NAT + "\\setcitestyle{super,open={},close={}}" + PN), S(NAT + "\\setcitestyle{square,numbers,citesep={,}}" + PN), S(NAT + "\\bibpunct{[}{]}{,}{n}{}{;}" + PN), S(NAT + "\\citestyle{nature}" + PN)];
+    // (whole documents as the worker renders them, the .bbl made again for the style and numbers the first render found: a
+    //  \\bibliographystyle that never runs, in a macro, or read by one; natbib's options from the class, twice, or both ways;
+    //  an entry whose key is its label. Each line as pdflatex and bibtex set it)
+    {
+      const R = "@misc{a,author={A Young},year=2020,title={Alpha}}\n@misc{b,author={A Young},year=2020,title={Beta}}\n@misc{c,author={A Fox},year=2002,title={Study}}\n", O = "@misc{a,author={others},title={Work},year=2002}\n@misc{b,author={A Fox},title={B},year=2020}\n", K = R.replace("{Alpha}", "{Alpha},key={Young}"), off = [], { renderInputs: settled } = await import("./inputs.ts");
+      for (const [bib, pre, body, want] of [
+      [R, "\\documentclass{article}\\usepackage[numbers]{natbib}\\iffalse\\bibliographystyle{unsrtnat}\\fi", "\\citep{a,c}\\bibliographystyle{plain}", "[2, 1]"],
+      [R, "\\documentclass{article}\\usepackage[numbers]{natbib}", "\n\\begin{verbatim}\n\\bibliographystyle{unsrtnat}\n\\end{verbatim}\n\\citep{a,c}\\bibliographystyle{plain}", "\\bibliographystyle{unsrtnat} [2, 1]"],
+      [O, "\\documentclass{article}", "\\cite{a,b}\\bibliographystyle{plain}", "[1, 2]"],
+      [K, "\\documentclass{article}\\usepackage[round]{natbib}", "\\citep{a} and \\citep{b}\\bibliographystyle{plainnat}", "(Young) and (Young, 2020)"],
+      [K, "\\documentclass{article}\\usepackage[round]{natbib}", "\\citep{a}\\bibliographystyle{abbrvnat}", "(Young)"],
+      [K, "\\documentclass{article}\\usepackage[round]{natbib}", "\\citep{a}\\bibliographystyle{unsrtnat}", "(Young)"],
+      [R, "\\documentclass{article}\\usepackage[numbers,authoryear]{natbib}", "\\citep{a,b} and \\citeyear{b}\\bibliographystyle{plainnat}", "[Young, 2020a,b] and 2020b"],
+      [R, "\\documentclass{article}\\usepackage[numbers]{natbib}\\usepackage{natbib}", "\\citep{a,c} and \\citet{a}\\bibliographystyle{unsrtnat}", "[1, 2] and Young [1]"],
+      [R, "\\documentclass[numbers]{article}\\usepackage{natbib}", "\\citep{a,c} and \\citet{a}\\bibliographystyle{unsrtnat}", "[1, 2] and Young [1]"],
+      [R, "\\documentclass{article}\\usepackage[round]{natbib}\\newcommand{\\bst}{plainnat}", "\\bibliographystyle{\\bst}\\citep{a,b}", "(Young, 2020a,b)"],
+      [R, "\\documentclass{article}\\usepackage[round]{natbib}\\newcommand{\\bst}{plainnat}\\bibliographystyle{\\bst}", "\\citep{a,b}", "(Young, 2020a,b)"],
+      [R, "\\documentclass{article}\\PassOptionsToPackage{numbers,compress}{natbib}\\usepackage{natbib}", "\\citep{a,c} and \\citet{a}\\bibliographystyle{unsrtnat}", "[1, 2] and Young [1]"],
+      [R, "\\documentclass{elsarticle}", "\\citep{a,c} and \\citet{a}\\bibliographystyle{elsarticle-harv}", "[2, 1] and Young [2]"],
+      [R, "\\documentclass{elsarticle}", "\\citep{a,c} and \\citet{a}\\bibliographystyle{unsrtnat}", "[1, 2] and Young [1]"],
+      [R, "\\documentclass[authoryear]{elsarticle}", "\\citep{a,c} and \\citet{a}\\bibliographystyle{elsarticle-harv}", "(Young, 2020; Fox, 2002) and Young (2020)"],
+      [R, "\\documentclass[authoryear,nonatbib]{elsarticle}", "\\cite{a,c}\\bibliographystyle{plain}", "[2, 1]"],
+      [R, "\\documentclass{revtex4-2}\\usepackage{natbib}", "\\citep{a,c} and \\citet{a}\\bibliographystyle{unsrtnat}", "[1, 2] and Young [1]"],
+      [R, "\\documentclass{article}\\usepackage[numbers]{natbib}\\newcommand\\refs[1]{\\bibliographystyle{#1}}", "\\refs{unsrtnat}\\citep{a,c} and \\citet{a}", "[1, 2] and Young [1]"],
+      [R, "\\documentclass{article}\\usepackage{natbib}\\newif\\ifzz\\zztrue\\ifzz\\bibliographystyle{unsrtnat}\\else\\bibliographystyle{plain}\\fi", "\\citep{a,c} and \\citet{a}", "[Young, 2020, Fox, 2002] and Young [2020]"],
+      [R, "\\documentclass{article}\\usepackage{natbib}\\bibliographystyle{plainnat}\\bibliographystyle{plain}", "\\citep{a,c} and \\citet{a}", "[Young, 2020, Fox, 2002] and Young [2020]"],
+      [R, "\\documentclass{article}\\usepackage[authoryear]{natbib}", "\\citep{a,c} and \\citet{a}\\bibliographystyle{plain}", "[2, 1] and (author?) [2]"],
+      [R, "\\documentclass{article}\\usepackage[round]{natbib}", "\\citep{a,b} \\nocite{*}\\bibliographystyle{plainnat.bst}", "(Young, 2020a,b)"],
+      [R, "\\documentclass{article}\\PassOptionsToPackage{numbers}{natbib}\\usepackage{natbib}", "\\citep{a,b}, \\citeyear{a}\\bibliographystyle{plainnat}", "[1, 2], 2020"],
+      [O.replace("A Fox", "E Tam"), "\\documentclass{article}\\usepackage[numbers]{natbib}", "\\citep{a}, \\citep{b}\\bibliographystyle{plainnat}", "[1], [2]"],
+      // (\\bibliographystyle in the preamble runs at \\begin{document}, with its macros as they are then; one in a title counts
+      //  if the title is printed, a hook's not; an option by a macro, the package's or the class's; the command by \\let)
+      [R, "\\documentclass{article}\\usepackage[numbers]{natbib}\\newcommand{\\bst}{unsrtnat}\\bibliographystyle{\\bst}\\renewcommand{\\bst}{plain}", "\\citep{a,c}", "[2, 1]"],
+      ...["\\title{\\bibliographystyle{\\bst}}", "\\AddToHook{cmd/maketitle/after}{\\bibliographystyle{\\bst}}", "\\AddToHook{cmd/maketitle/after}[x]{\\bibliographystyle{\\bst}}"].map((t) => [R, "\\documentclass{article}\\usepackage[numbers]{natbib}\\newcommand{\\bst}{unsrtnat}" + t + "\\bibliographystyle{plain}", "\\citep{a,c}", "[2, 1]"]),
+      [R, "\\documentclass{article}\\usepackage[numbers]{natbib}\\newcommand{\\bst}{unsrtnat}\\title{T\\bibliographystyle{\\bst}}\\author{X}", "\\citep{a,c} QE\\maketitle\\bibliographystyle{plain}", "[1, 2]"],
+      [R, "\\newcommand{\\modeopt}{numbers}\\newcommand{\\bst}{plainnat}\\documentclass{article}\\usepackage[\\modeopt]{natbib}", "\\citep{a,b}\\bibliographystyle{\\bst}", "[1, 2]"],
+      // (apalike's letter is no \natexlab: shown by number too)
+      [R, "\\newcommand{\\modeopt}{numbers}\\documentclass{article}\\usepackage[\\modeopt]{natbib}", "\\citeyearpar{b}; \\citet{a}\\bibliographystyle{apalike}", "[2020b]; Young [1]"],
+      [R, "\\newcommand{\\modeopt}{numbers}\\documentclass[\\modeopt]{article}\\usepackage{natbib}", "\\citep{a,b}\\bibliographystyle{plainnat}", "[1, 2]"],
+      [R, "\\documentclass{article}\\usepackage[numbers]{natbib}\\let\\mybst\\bibliographystyle\\mybst{unsrtnat}", "\\citep{a,c}", "[1, 2]"],
+      [R, "\\documentclass{article}\\usepackage[round]{natbib}\\newcommand{\\bst}{plain}\\bibliographystyle{\\bst}\\AtBeginDocument{\\renewcommand{\\bst}{plainnat}}", "\\citep{a,c}", "(2; 1)"],
+      // (AASTeX not in TeX Live: its own style, as its journals print citations)
+      [R, "\\documentclass{aastex631}", "\\citep{a,b}, \\citet{c}", "(Young 2020a,b), Fox (2002)"],
+      ]) {
+        const main = pre + "\n\\begin{document}\nQQ " + body + " QE\n\\bibliography{refs}\n\\end{document}\n", known = new Map([["/ex/a.bbl", { absent: true }], ["/ex/refs.bib", { text: bib }]]);
+        const { r } = settled((c) => engineInputs("/ex/a.tex", known, false, main, B.bblFor, c), (x) => new Engine().update(main, { cold: true, inputs: { files: x.files, resolve: x.resolve, jobname: x.jobname, version: 1 } }));
+        const got = /QQ([\s\S]*?)QE/.exec(r.chunks.join("\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " "))?.[1].replace(/\s+/g, " ").trim();
+        if (got !== want) off.push([pre, got, want]);
+      }
+      check("bib-author-year-as-the-document-runs", off.length === 0, off);
+      // (the key as the style writes the label: with "&", with an "et al." in a font (jss2), all in one (agu))
+      const Y = (st, author, key) => labels(B.bibToBbl(["@misc{k, title={A}, author={" + author + "}, key={" + key + "}, year=2020}"], { all: true, keys: [] }, labelStyle(st)))[0].slice(2);
+      const ys = [Y("plainnat", "A Fox and B Lee", "Fox and Lee"), Y("worlddev", "A Fox and B Lee", "Fox and Lee"), Y("plainnat", "A One and B Two and C Six", "One et~al."), Y("jss2", "A One and B Two and C Six", "One et~al."), Y("jss2", "A Fox", "Fox"), Y("agu", "A Fox", "Fox"), Y("plainnat", "A Fox", "fox"), Y("mnras", "A Fox", "Fox")];
+      check("bib-author-year-key-as-the-label", JSON.stringify(ys) === JSON.stringify(["Fox and Lee()", "Fox \\& Lee(2020)", "One et~al.()One, Two, and Six", "One et~al.(2020)One, Two, and Six", "Fox()", "Fox(2020)", "Fox(2020)", "Fox(2020)"]), ys);
+    }
+    const ays = [S(NAT + "\\bibpunct{(}{)}{;}{a}{,}{,}" + PN), S(NAT + "\\setcitestyle{round,citesep={;}}" + PN), S("\\usepackage[numbers]{natbib}" + PN), S(NAT + "\\verb|\\bibliographystyle{plain}|" + PN)];
+    check("bib-author-year-not-where-cited-by-number", nums.every((x) => x === null) && JSON.stringify(ays) === JSON.stringify(["key", "key", "key#", "key"]), { nums, ays });
+    // (bounded on text written to be slow: 100,000 options never closed)
+    const t0 = performance.now(); for (const x of ["\\documentclass[", "\\usepackage[", "\\bibliographystyle{ ", "\\verb|"]) { B.natGuess([x.repeat(1e5)]); B.numberedElsewhere([x.repeat(1e5)]); }
+    const slow = performance.now() - t0; check("bib-style-scan-bounded", slow < 8000, Math.round(slow));
+    // (three letters of an organization, its braces closed, as bibtex writes unsrtnat's; elsarticle-harv's the citation
+    //  key's; chicago's whole; and letters: none for chicago where the authors differ, none across plainnat's {Smith})
+    const ORG = (st, o) => labels(B.bibToBbl(["@manual{a1, title={A}, organization={" + o + "}, year=2020}"], { all: true, keys: [] }, labelStyle(st)))[0].slice(3);
+    const orgs = ["{World Health Organization}", "{\\\"E}cole Normale", "The {\\\"E}{\\\"a}{\\\"o}u", "A{B}{C D}E", "The {IEEE} Group", "{The} Org"].map((o) => ORG("unsrtnat", o));
+    check("bib-author-year-organization", JSON.stringify(orgs) === JSON.stringify(["{Wor}(2020)", "{\\\"E}co(2020)", "{\\\"E}{\\\"a}{\\\"o}(2020)", "A{B}{C}(2020)", "{IEE}(2020)", "{The}(2020)"]) && ORG("elsarticle-harv", "{World}") === "a1(2020)" && ORG("chicago", "{World Health}") === "{World Health}(2020)" && ORG("chicago", "The ACM Group") === "The ACM Group(2020)", orgs);
+    const LT = "@misc{k1, author={Al Kim and Bo Lee and C Dow}, title={A}, year=2002}\n@misc{k2, author={Al Kim and Bo Fox and C Gee}, title={B}, year=2002}\n@misc{s1, author={Al Smith}, title={A}, year=2020}\n@misc{s2, author={Al {Smith}}, title={A}, year=2020}\n@misc{s3, author={Zed Smith}, title={A}, year=2020}\n";
+    const lt = (st) => labels(B.bibToBbl([LT], { all: true, keys: [] }, labelStyle(st))).filter((x) => /natexlab/.test(x)).map((x) => x.split(" ")[0]).join(",");
+    check("bib-author-year-letters-as-bibtex", lt("plainnat") === "k2,k1" && !/k/.test(lt("chicago")), [lt("plainnat"), lt("chicago")]);
+    // (a key for want of names: it takes the year's place in plainnat's labels, not in apalike's, chicago's, mnras's; a
+    //  @misc's organization only in IEEEtranN's; three authors' long form not in apalike's and authordate's; as bibtex's)
+    const KO = "@misc{keyone, key={KEYX}, title={B}, year=2020}\n@manual{keyorg, key={KMAN}, organization={Orgman}, title={C}, year=2001}\n@misc{orgmisc, organization={W3C}, title={E}, year=2003}\n@article{three, author={Al Baker and Bo Dunn and Cy Fox}, title={G}, journal={J}, year=2005}\n";
+    const ko = (st) => labels(B.bibToBbl([KO], { all: true, keys: [] }, labelStyle(st))).map((x) => x.slice(x.indexOf(" ") + 1)).sort().join(" | "), L3 = "Baker et al.(2005)", LONG = "Baker, Dunn, and Fox";
+    const kos = Object.fromEntries(["plainnat", "IEEEtranN", "elsarticle-harv", "apalike", "authordate1", "chicago", "mnras", "aasjournal"].map((st) => [st, ko(st).replace(/~/g, " ")]));
+    const koWant = { plainnat: `${L3}${LONG} | KEYX() | KMAN() | org(2003)`, IEEEtranN: `${L3}${LONG} | KEYX() | KMAN() | W3C(2003)`, "elsarticle-harv": `${L3}${LONG} | KEYX() | KMAN() | org(2003)`, apalike: `${L3} | KEYX(2020) | KMAN(2001) | org(2003)`, authordate1: `${L3} | KEYX(2020) | KMAN(2001) | org(2003)`,
+      chicago: `${L3}${LONG} | KEYX(2020) | Orgman(2001) | org(2003)`, mnras: `${L3}Baker, Dunn, \\& Fox | KEYX(2020) | KMAN(2001) | org(2003)`, aasjournal: `${L3}Baker, Dunn, \\& Fox | KEYX(2020) | KMAN(2001) | org(2003)` };
+    check("bib-author-year-keys-and-organizations", JSON.stringify(kos) === JSON.stringify(koWant), kos);
+    // (elsarticle-harv and its kind sort by the surname without its "van", then the first name, year and title: bibtex's order)
+    const VAN = ["Hal Dam", "Hal van Dam", "Zed Dam", "Zed van Dam", "Hal von Dam", "Hal Dama", "Hal A. Dam", "Hal van der Dam"].flatMap((n, i) => [2004, 2005].flatMap((y, j) => ["B", "A"].map((t, k) => `@article{k${String(4 * i + 2 * j + k + 1).padStart(2, "0")}, author={${n}}, title={${t} t}, journal={J}, year=${y}}\n`))).join("");
+    const van = ["elsarticle-harv", "newcastle", "erae", "cas-model2-names", "apsrmp"].map((st) => labels(B.bibToBbl([VAN], { all: true, keys: [] }, labelStyle(st))).map((x) => x.slice(1, 3)).join(" "));
+    check("bib-author-year-order-without-von", van.every((x) => x === "01 05 17 29 02 06 18 30 03 07 19 31 04 08 20 32 25 26 27 28 09 13 10 14 11 15 12 16 21 22 23 24"), van);
+    const numbered = B.bblFor(["\\usepackage[numbers]{natbib}\\cite{s1,s3}" + PN + "\\bibliography{x}"], () => "@misc{s1, author={Al Smith}, title={A}, year=2020}\n@misc{s3, author={Zed Smith}, title={A}, year=2020}\n").bbl;
+    check("bib-numbers-no-letters-in-the-entries", !/natexlab\{[ab]\}/.test(numbered) && /2020\.\n/.test(numbered), numbered);
+  }
   // (the cited ones only, each with the key as cited (BibTeX's keys match whatever their case); one not in the .bib left out)
   const some = B.bibToBbl([FIX], B.citedKeys(["\\cite{Knuth84} \\nocite{tr} % \\cite{thesis}\n\\citep[p.~2]{nosuch, lamport94}"]));
   check("bib-cited-only", JSON.stringify(items(some).map((x) => /^\{([^}]*)\}/.exec(x)[1])) === JSON.stringify(["Knuth84", "lamport94", "tr"]), items(some));
@@ -2964,8 +3066,32 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   // ---- the keys the render cites, as BibTeX reads them from the .aux (inputs.ts renderInputs, the worker's way): a \cite
   // inside a macro gets its entry; a \nocite{*} inside \verb is text, not a citation (pdfLaTeX with BibTeX's plain: [1]
   // and only that entry, each)
-  const { renderInputs, inputsVersion } = await import("./inputs.ts");
+  const { renderInputs, inputsVersion, citesWanted } = await import("./inputs.ts");
   const KNOWN = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: FIX }]]);
+  // (a natbib document whose \bibliography has no .bbl: authors and years, letters in the text and the list, as pdflatex
+  //  and bibtex set the same source; before, numbers whatever the style, "[3]")
+  {
+    const NB = "@article{x1, author={Ann Baker and Carl Dunn and Eve Fox}, title={One}, journal={J}, year=2003}\n@article{x2, author={Zed Young}, title={Two}, journal={J}, year=2005}\n@article{x3, author={Zed Young}, title={Three}, journal={J}, year=2005}\n@article{x4, author={Al Lee and Bo Kim}, title={Four}, journal={J}, year=1999}\n";
+    const doc = (st, pkg = "\\usepackage[round]{natbib}") => "\\documentclass{article}\n" + pkg + "\n\\begin{document}\nA: \\citep{x1}; \\citet{x4}; \\citep{x2,x3}; \\citet[p.~5]{x3}; \\citeauthor*{x1}.\n\\bibliographystyle{" + st + "}\n\\bibliography{nb}\n\\end{document}\n";
+    const go = (main) => { const known = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/nb.bib", { text: NB }]]), ei = engineInputs("/ex/paper.tex", known, false, main, B.bblFor); return new Engine().update(main, { cold: true, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, version: 1 } }).chunks.join("\n").replace(/<li\b[^>]*>/g, " # ").replace(/<[^>]+>/g, "").replace(/&nbsp;|\u00a0/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " "); };
+    const pn = go(doc("plainnat")), pl = go(doc("plain")), no = go(doc("plainnat", ""));
+    check("bib-author-year-cited", pn.includes("A: (Baker et al., 2003); Lee and Kim (1999); (Young, 2005a,b); Young (2005b, p. 5); Baker, Dunn, and Fox.") && /# Ann Baker[^#]*# Al Lee[^#]*# Zed Young\. Two\. J, 2005a\.[^#]*# Zed Young\. Three\. J, 2005b\./.test(pn), pn.slice(0, 700));
+    // (no bracket or separator option: \\bibliographystyle's, as pdflatex: plainnat's "[ ]" and ",", agu's "[ ]", aa's no comma)
+    const bare = ["plainnat", "agu", "aa", "apalike"].map((st) => /A: (.*?) # /.exec(go(doc(st, "\\usepackage{natbib}")).replace(/ ?References/, ""))?.[1].slice(0, 62));
+    const opt = go(doc("plainnat", "\\usepackage[semicolon]{natbib}")).includes("A: (Baker et al., 2003)");
+    check("natbib-brackets-by-style", opt && JSON.stringify(bare) === JSON.stringify(["[Baker et al., 2003]; Lee and Kim [1999]; [Young, 2005a,b]; You", "[Baker et al., 2003]; Lee and Kim [1999]; [Young, 2005a,b]; You", "(Baker et al. 2003); Lee & Kim (1999); (Young 2005a,b); Young (", "(Baker et al., 2003); Lee and Kim (1999); (Young, 2005b,a); You"].map((x) => x.slice(0, 62))), bare);
+    // (whole documents again, each piece as pdflatex and bibtex set it: a parent cited in its child's entry, its authors
+    //  once; apalike with an entry without a year, all by number; \\setcitestyle's numbers with braces inside)
+    {
+      const NC = "@article{b, author={Bo Young}, title={T}, journal={J}, year=2005}\n@misc{n, author={Di Gray}, title={U}}\n@misc{w, key={WHO}, title={V}, year=2020}\n@misc{x, key={WHO}, title={X}, year=2021}\n@inproceedings{c, author={Cy Child}, title={A}, crossref={P}}\n@inbook{i, author={Ey Child}, title={M}, chapter=3, crossref={Q}}\n@book{Q, editor={Ed Quill and Em Quoin}, title={Qbook}, volume=4, booktitle={Qbook}, publisher={Pub}, year=2008}\n@article{l, author={Xi Ray}, title={L}, journal={J}, year=2010}\n@article{m, author={Xi Ray}, title={M}, journal={J}, year=2010}\n@article{g, author={Ty Noy}, title={G}, journal={J}}\n@article{h, author={Ty Noy}, title={H}, journal={J}}\n@proceedings{P, editor={Ed Itor}, title={B}, booktitle={B}, year=2007}\n";
+      const gc = (opt, st, body, pre = "") => { const main = "\\documentclass{article}\n\\usepackage" + opt + "{natbib}" + pre + "\n\\begin{document}\nA: " + body + ".\n\\bibliographystyle{" + st + "}\n\\bibliography{nb}\n\\end{document}\n", known = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/nb.bib", { text: NC }]]), ei = engineInputs("/ex/paper.tex", known, false, main, B.bblFor); return new Engine().update(main, { cold: true, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, version: 1 } }).chunks.join("\n").replace(/<[^>]+>/g, "").replace(/&nbsp;|\u00a0/g, " ").replace(/\s+/g, " "); };
+      const CR = "\\citep{c}; \\citep{P}; \\citet{i}; \\citet{Q}", cr = ["plainnat", "elsarticle-harv", "apalike"].map((st) => gc("[round]", st, CR)), cn = gc("[numbers]", "plainnat", CR);
+      check("bib-author-year-crossref-names-once", cr.every((x) => x.includes("A: (Child, 2007); (Itor, 2007); Child (2008); Quill and Quoin (2008).") && x.includes("In Itor (2007)") && x.includes("Volume 4 of Quill and Quoin (2008)")) && cn.includes("A: [1]; [3]; Child [2]; Quill and Quoin [4].") && cn.includes("In Itor [3]") && cn.includes("of Quill and Quoin [4]"), { cr, cn });
+      const got = [gc("", "apalike", "\\citep{b}; \\citet{b}; \\citep{n}"), gc("", "apalike", "\\citep{w}; \\citet{x}"), gc("", "plainnat", "\\citep{b}", "\\setcitestyle{numbers,open={[},close={]}}"), gc("[numbers]", "plainnat", "\\citeyearpar{m}; \\citeyear{l}; \\citet{m}"), gc("", "apalike", "\\citep{b}; \\citet{g}; \\citep{h}; \\citeyear{h}"), ...["apalike", "elsarticle-harv"].map((st) => gc("[numbers]", st, "\\citeyearpar{m}; \\citeyear{l}; \\citet{m}")), gc("[numbers]", "apalike", "\\citet{h}")].map((x) => /A: (.*?)\. ?Ref/.exec(x)?.[1]);
+      check("bib-author-year-apalike-years-and-keys", JSON.stringify(got) === JSON.stringify(["(2); Young (2); (Gray)", "(WHO, 2020); WHO (2021)", "[1]", "[2010]; 2010; Ray [2]", "(Young, 2005); Noy (a); (Noy, b); b", "[2010b]; 2010a; Ray [2]", "[2010b]; 2010a; Ray [2]", "Noy [1]"]), got);
+    }
+    check("bib-author-year-not-for-plain-or-without-natbib", !/2005a/.test(pl) && /\[1\]/.test(pl) && !/2005a/.test(no) && /\[1\]/.test(no), { pl: pl.slice(0, 300), no: no.slice(0, 300) });
+  }
   const live = (eng, main, version = 1, cold = false) => renderInputs((cited) => engineInputs("/ex/paper.tex", KNOWN, false, main, B.bblFor, cited),
     (ei) => eng.update(main, { cold, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, version: inputsVersion(ei, version) } })).r;
   const doc = (body, pre = "") => "\\documentclass{article}\n" + pre + "\\begin{document}\n" + body + "\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n";
@@ -2985,9 +3111,14 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const ks = (n, from = 1) => Array.from({ length: n }, (_, k) => "k" + (k + from)).join(",");
   const atCap = new Engine().update(doc("\\nocite{" + ks(CITE_KEYS) + "}\\cite{K1,k1,k" + CITE_KEYS + "}"), { cold: true });
   const past = new Engine().update(doc("\\nocite{" + ks(CITE_KEYS + 2) + "}"), { cold: true });
+  const all = new Engine().update(doc("\\nocite{*}\\nocite{" + ks(CITE_KEYS) + "}"), { cold: true }).cites;
+  check("bib-nocite-all-takes-no-place", all.all && all.allAt === 0 && !all.over && all.keys.length === CITE_KEYS, [all.allAt, all.over, all.keys.length]);
+  const star = new Engine().update(doc("\\nocite{" + ks(CITE_KEYS) + "}\\nocite{*}"), { cold: true }).cites;
+  check("bib-nocite-all-past-the-bound", star.all && star.allAt === CITE_KEYS && !star.over, [star.all, star.allAt, star.over]);
   const pastP = past.problems.filter((p) => p.kind === "cites");
   check("bib-cite-keys-bound", CITE_KEYS === 4096 && atCap.cites.keys.length === CITE_KEYS && !atCap.cites.over && !atCap.problems.some((p) => p.kind === "cites")
-    && past.cites.keys.length === CITE_KEYS && past.cites.over && pastP.length === 1 && pastP[0].name === "k" + (CITE_KEYS + 1), { at: atCap.cites.keys.length, past: past.cites.keys.length, pastP });
+    && past.cites.keys.length === CITE_KEYS && past.cites.over && pastP.length === 1 && pastP[0].name === "k" + (CITE_KEYS + 1)
+    && citesWanted({ all: false, keys: [], over: true, nat: { style: "x", numbers: true } }).nat.style === "x", { at: atCap.cites.keys.length, past: past.cites.keys.length, pastP });
   // (latex_check's message for it names the bound, CITE_KEYS written as 4,096 in check.ts)
   const { checkResult: cr2 } = await import("./check.ts");
   const msg = cr2("p.tex", "", { outcome: "ok", beamer: false, problems: past.problems, frames: [], sage: [] }, []).problems.find((p) => p.kind === "cites")?.message ?? "";
@@ -3010,6 +3141,103 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const CRX = "@inproceedings{c1, author={Ann Tan}, title={One}, crossref={proc}, pages={1--2}}\n@inproceedings{c2, author={Bo Tan}, title={Two}, crossref={proc}, pages={3--4}}\n@proceedings{Proc, editor={Eve Tan}, title={The Proceedings}, year=2001, publisher={P}}\n";
   const crx = plain(liveK(new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: CRX }]]), doc("See \\cite{c1,c2}.")).chunks.join(""));
   check("bib-crossref-case", (crx.match(/In Tan \[\d\]/g) || []).length === 2 && !/\?/.test(crx), crx.slice(0, 500));
+  // ---- the list in the order cited, for a style that keeps it (pdfLaTeX and TeX Live's bibtex, each document; a style no one
+  // has, mystyle, by author as before): the first
+  // \bibliographystyle that runs decides, in the preamble too, by a path or with .bst, named by a macro; not one in a
+  // verbatim, in a macro never used or in a comment; and none after the first
+  {
+    const { listsAsCited } = await import("./bib-plain.ts"), { citesDiffer, citesWanted } = await import("./inputs.ts");
+    const ORD = "@misc{a, author={Ann Abel}, title={First}, year=2001}\n@misc{b, author={Bo Berg}, title={Second}, year=2002}\n@misc{c, author={Cy Cole}, title={Third}, year=2003}\n@misc{d, author={Di Dorn}, title={Fourth}, year=2004}\n";
+    const KO = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: ORD }]]);
+    const order = (body, pre = "", cls = "article") => plain(liveK(KO, "\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + body + "\n\\bibliography{refs}\n\\end{document}\n").chunks.join("")).replace(/\s*References/, " |").replace(/\. [A-Z][a-z]+, 200\d\.?/g, "").replace(/\s*(\[\d\]) ?(?=[A-Z])/g, " $1 ").trim();
+    const CB = "C \\cite{c}, A \\cite{a,b}.", BY = "C [1], A [2, 3]. | [1] Cy Cole [2] Ann Abel [3] Bo Berg", SORTED = "C [3], A [1, 2]. | [1] Ann Abel [2] Bo Berg [3] Cy Cole", bst = (s) => "\n\\bibliographystyle{" + s + "}";
+    const rows = [
+      ...["unsrt", "IEEEtran", "ieeetr", "elsarticle-num", "vancouver", "naturemag", "unsrt.bst", "styles/IEEEtran", "./bst/unsrt.bst"].map((s) => ["style-" + s, order(CB + bst(s)), BY]),
+      ...["plain", "abbrv", "siam", "IEEEtranS", "splncs04", "mystyle"].map((s) => ["style-" + s, order(CB + bst(s)), SORTED]),
+      ["preamble", order(CB, bst("unsrt")), BY],
+      ["macro-name", order(CB + bst("\\mybst"), "\\newcommand{\\mybst}{unsrt}"), BY],
+      ["macro-whole", order(CB + "\\refs{ieeetr}", "\\newcommand{\\refs}[1]{\\bibliographystyle{#1}}"), BY],
+      ["first-counts", order(CB + bst("plain") + bst("unsrt")), SORTED],
+      ["first-counts-unsrt", order(CB + bst("unsrt") + bst("plain")), BY],
+      ["never-used", order(CB + bst("plain"), "\\newcommand{\\no}{\\bibliographystyle{unsrt}}"), SORTED],
+      ["commented", order(CB + "\n%\\bibliographystyle{unsrt}" + bst("plain")), SORTED],
+      ["iffalse", order("\\iffalse\\bibliographystyle{unsrt}\\fi " + CB + bst("plain")), SORTED],
+      ["nocite", order("\\nocite{d}" + CB + bst("unsrt")), "C [2], A [3, 4]. | [1] Di Dorn [2] Cy Cole [3] Ann Abel [4] Bo Berg"],
+      ["nocite-all", order("B \\cite{b}. \\nocite{*} D \\cite{d}." + bst("unsrt")), "B [1]. D [4]. | [1] Bo Berg [2] Ann Abel [3] Cy Cole [4] Di Dorn"],
+      ["natbib-numbers", order(CB + bst("unsrtnat"), "\\usepackage[numbers]{natbib}"), BY],
+      ["elsarticle", order(CB + bst("elsarticle-num"), "", "elsarticle"), "C [1], A [2, 3]. | [1] Cy Cole [2] Ann Abel [3] Bo Berg"],
+    ];
+    for (const [n, got, want] of rows) check("bib-order-" + n, got === want, got);
+    // (the keys in the order LaTeX's last run writes them: a contents list's headings and captions where the list is, to its
+    //  depth; a title's fields where \\maketitle prints them, their notes after; \\AtEndDocument's last; what isn't printed, not
+    //  cited. Each list as latex and bibtex, run until nothing changed, make it)
+    const listOf = (cls, pre, body) => { let made; const main = "\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + body + "\n\\bibliography{refs}\n\\end{document}\n"; renderInputs((cited) => engineInputs("/ex/paper.tex", KO, false, main, (...x) => (made = B.bblFor(...x)), cited), (ei) => new Engine().update(main, { cold: true, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, version: inputsVersion(ei, 1) } })); return [...made.bbl.matchAll(/\\bibitem(?:\[[^\n]*\])?\{(\w)\}/g)].map((m) => m[1]).join(); };
+    for (const [n, cls, pre, body, want] of [
+      ["style-in-a-hook-not-run", "article", "\\AddToHook{cmd/maketitle/after}{\\bibliographystyle{unsrt}}\\bibliographystyle{plain}", "\\cite{c,a,b}", "a,b,c"],
+      ["style-natbib-cited", "article", "\\usepackage{natbib}", "\\citep{c,a,b}\n\\bibliographystyle{unsrtnat}", "c,a,b"],
+      ["style-natbib-sorted", "article", "\\usepackage[numbers]{natbib}", "\\citep{c,a,b}\n\\bibliographystyle{plainnat}", "a,b,c"],
+      ["style-natbib-plain-cited", "article", "\\usepackage[numbers]{natbib}", "\\tableofcontents\\citep{c}\\section{\\citep{b}}\n\\bibliographystyle{unsrt}", "b,c"],
+      ["style-in-title", "article", "\\title{T\\bibliographystyle{plain}}", "\\cite{c,a,b}\n\\bibliographystyle{unsrt}", "c,a,b"],
+      ["title-ams-authors", "amsart", "\\title{T}\\author{B \\cite{b}}\\author{A \\cite{a}}", "\\maketitle C \\cite{c}\n\\bibliographystyle{unsrt}", "b,a,c"],
+      ["title-authors-replaced", "article", "\\title{T}\\author{B \\cite{b}}\\author{A \\cite{a}}", "\\maketitle C \\cite{c}\n\\bibliographystyle{unsrt}", "a,c"],
+      ["figures-empty-short", "article", "", "\\listoffigures B \\cite{b}. \\begin{figure}F\\caption[]{C \\cite{c}}\\end{figure}\n\\bibliographystyle{unsrt}", "b,c"],
+      ["tables-empty-short", "article", "", "\\listoftables B \\cite{b}. \\begin{table}F\\caption[]{C \\cite{c}}\\end{table}\n\\bibliographystyle{unsrt}", "b,c"],
+      ["contents-empty-short", "article", "", "\\tableofcontents B \\cite{b}. \\section[]{C \\cite{c}}\n\\bibliographystyle{unsrt}", "b,c"],
+      ["figures-starred", "article", "\\usepackage{caption}", "\\listoffigures B \\cite{b}. \\begin{figure}F\\caption{T}\\caption*{C \\cite{c}}\\end{figure}\n\\bibliographystyle{unsrt}", "b,c"],
+      ["contents-own-line", "article", "", "\\tableofcontents B \\cite{b}. \\section*{C \\cite{c}}\\addcontentsline{toc}{section}{C \\cite{c}}\n\\bibliographystyle{unsrt}", "c,b"],
+      ["contents-own-line-deep", "article", "", "\\tableofcontents\\listoffigures B \\cite{b}. \\addcontentsline{toc}{paragraph}{C \\cite{c}}\\addcontentsline{lof}{figure}{A \\cite{a}}\n\\bibliographystyle{unsrt}", "a,b"],
+      ["contents-and-figures-own-line", "article", "", "\\tableofcontents\\listoffigures\\addcontentsline{lof}{figure}{A \\cite{a}}\\section{S \\cite{c}} B \\cite{b}.\n\\bibliographystyle{unsrt}", "c,a,b"],
+      ["nocite-all-twice", "article", "", "\\tableofcontents\\section{S \\cite{c}}\\addcontentsline{toc}{section}{S \\cite{c}\\protect\\nocite{*}} D \\cite{d}.\\nocite{*}\n\\bibliographystyle{unsrt}", "c,a,b,d"],
+      ["no-contents-own-line", "article", "", "B \\cite{b}. \\addcontentsline{toc}{section}{C \\cite{c}}\n\\bibliographystyle{unsrt}", "b"],
+      ["title-ams-notes", "amsart", "\\title{T}\\author{A \\cite{a}}\\date{B \\cite{b}}\\keywords{D \\cite{d}}\\thanks{C \\cite{c}}", "\\maketitle\n\\bibliographystyle{unsrt}", "b,d,c,a"],
+      ["title-ams-address", "amsart", "\\title{T}\\author{A}\\address{C \\cite{c}}", "\\maketitle B \\cite{b}\n\\bibliographystyle{unsrt}", "b,c"],
+      ["title-thanks-after-author", "article", "\\title{T}\\author{A \\cite{a}}", "\\thanks{B \\cite{b}}\\maketitle\n\\bibliographystyle{unsrt}", "a,b"],
+      ["style-macro-late", "article", "\\newcommand{\\sty}{unsrt}\\bibliographystyle{\\sty}\\renewcommand{\\sty}{plain}", "\\cite{c,a,b}", "a,b,c"],
+      ["style-macro-later", "article", "\\def\\sty{plain}\\bibliographystyle{\\sty}\\def\\sty{unsrt}", "\\cite{c,a,b}", "c,a,b"],
+      ["style-unbraced", "article", "\\def\\sty{unsrt}", "B \\cite{b}. A \\cite{a}. \\bibliographystyle\\sty", "b,a"],
+      ["style-alias", "article", "\\let\\bst\\bibliographystyle", "\\cite{b,a}\\bst{unsrt}", "b,a"],
+      ["contents", "article", "", "\\tableofcontents B \\cite{b}. \\section{A \\cite{a}}\n\\bibliographystyle{unsrt}", "a,b"],
+      ["contents-tocdepth", "article", "\\setcounter{tocdepth}{1}", "\\tableofcontents D \\cite{d}. \\subsection{C \\cite{c}}\\section*{B \\cite{b}}\\section{A \\cite{a}}\n\\bibliographystyle{unsrt}", "a,d,c,b"],
+      ["contents-subsubsection", "article", "", "\\tableofcontents D \\cite{d}. \\subsubsection{A \\cite{a}}\n\\bibliographystyle{unsrt}", "a,d"],
+      ["contents-report", "report", "", "\\tableofcontents D \\cite{d}. \\subsubsection{A \\cite{a}}\\chapter{B \\cite{b}}\n\\bibliographystyle{unsrt}", "b,d,a"],
+      ["contents-memoir", "memoir", "", "\\tableofcontents D \\cite{d}. \\subsection{A \\cite{a}}\\section{B \\cite{b}}\n\\bibliographystyle{unsrt}", "b,d,a"],
+      ["contents-ams", "amsart", "", "\\tableofcontents D \\cite{d}. \\section*{A \\cite{a}}\n\\bibliographystyle{unsrt}", "a,d"],
+      ["contents-amsproc", "amsproc", "", "\\tableofcontents D \\cite{d}. \\subsection{A \\cite{a}}\\section*{B \\cite{b}}\n\\bibliographystyle{unsrt}", "b,d,a"],
+      ["contents-short", "article", "", "\\tableofcontents D \\cite{d}. \\section[S \\cite{b}]{A \\cite{a}}\\section[T]{C \\cite{c}}\n\\bibliographystyle{unsrt}", "b,d,a,c"],
+      ["no-contents-short", "article", "\\pagestyle{empty}", "D \\cite{d}. \\section[S \\cite{b}]{A \\cite{a}}\n\\bibliographystyle{unsrt}", "d,a"],
+      ["figures", "article", "", "\\listoffigures B \\cite{b}. \\begin{table}T\\caption{C \\cite{c}}\\end{table}\\begin{figure}F\\caption{A \\cite{a}}\\end{figure}\n\\bibliographystyle{unsrt}", "a,b,c"],
+      ["tables", "article", "", "\\listoftables B \\cite{b}. \\begin{figure}F\\caption{C \\cite{c}}\\end{figure}\\begin{table}T\\caption{A \\cite{a}}\\end{table}\n\\bibliographystyle{unsrt}", "a,b,c"],
+      ["figures-tocdepth", "article", "\\setcounter{tocdepth}{0}", "\\listoffigures B \\cite{b}. \\begin{figure}F\\caption{A \\cite{a}}\\end{figure}\n\\bibliographystyle{unsrt}", "b,a"],
+      ["figures-memoir", "memoir", "\\setcounter{tocdepth}{0}", "\\listoffigures B \\cite{b}. \\begin{figure}F\\caption{A \\cite{a}}\\end{figure}\n\\bibliographystyle{unsrt}", "a,b"],
+      ["title-fields", "article", "\\author{B \\cite{b}}\\title{A \\cite{a}}", "\\maketitle\n\\bibliographystyle{unsrt}", "a,b"],
+      ["title-thanks", "article", "\\title{T\\thanks{B \\cite{b}}}\\author{A \\cite{a}\\thanks{C \\cite{c}}}", "\\maketitle\n\\bibliographystyle{unsrt}", "a,b,c"],
+      ["title-later", "article", "\\title{B \\cite{b}}\\date{}", "\\section{A \\cite{a}}\\maketitle\n\\bibliographystyle{unsrt}", "a,b"],
+      ["title-replaced", "article", "\\title{B \\cite{b}}\\title{C \\cite{c}}", "\\maketitle A \\cite{a}\n\\bibliographystyle{unsrt}", "c,a"],
+      ["title-unprinted", "article", "\\title{B \\cite{b}}", "A \\cite{a}\n\\bibliographystyle{unsrt}", "a"],
+      ["title-ams-date", "amsart", "\\title{T}\\author{A \\cite{a}}\\date{B \\cite{b}}", "\\maketitle\n\\bibliographystyle{unsrt}", "b,a"],
+      ["end-document", "article", "\\AtEndDocument{\\nocite{b}}\\AtEndDocument{\\nocite{d}}", "A \\cite{a}\n\\bibliographystyle{unsrt}", "a,b,d"],
+      ["end-document-in-text", "article", "", "\\AtEndDocument{\\nocite{b}} A \\cite{a}\n\\bibliographystyle{unsrt}", "a,b"],
+      ["marginpar", "article", "", "\\marginpar[A \\cite{a}]{B \\cite{b}} C \\cite{c}, \\cite{a}.\n\\bibliographystyle{unsrt}", "a,b,c"],
+      ["math-nocite", "article", "", "$x\\nocite{a}$ B \\cite{b}. A \\cite{a}.\n\\bibliographystyle{unsrt}", "a,b"]]) { const got = listOf(cls, pre, body); check("bib-order-" + n, got === want, got); }
+    const ended = plain(liveK(KO, "\\documentclass{article}\n\\AtEndDocument{Last words \\cite{b}.}\n\\begin{document}\nA \\cite{a}.\n\\bibliographystyle{unsrt}\\bibliography{refs}\n\\end{document}\n").chunks.join(""));
+    check("at-end-document-printed-once", /A \[1\]\.[\s\S]*Second[\s\S]*Last words \[2\]\.\s*$/.test(ended) && ended.split("Last words").length === 2, ended);
+    // (more keys than are kept: every entry, \\nocite{*}'s place among them kept)
+    const cw = citesWanted({ all: true, allAt: 0, keys: ["b"], over: true, bst: "unsrt" }), wide = B.bibToBbl([ORD], cw);
+    check("bib-order-over-keeps-nocite-all", cw.allAt === 0 && [...wide.matchAll(/\\bibitem\{(\w)\}/g)].map((m) => m[1]).join() === "a,b,c,d", [cw, wide]);
+    // (an edit of the style alone: rendered on the new list, not the old one's)
+    const eng2 = new Engine(), to = (s, cold) => plain(renderInputs((cited) => engineInputs("/ex/paper.tex", KO, false, doc(CB).replace("{plain}", "{" + s + "}"), B.bblFor, cited), (ei) => eng2.update(doc(CB).replace("{plain}", "{" + s + "}"), { cold, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, version: inputsVersion(ei, 3) } })).r.chunks.join(""));
+    const e1 = to("plain", true), e2 = to("unsrt", false), e3 = to("plain", false);
+    check("bib-order-style-edited", /C \[3\], A \[1, 2\]/.test(e1) && /C \[1\], A \[2, 3\]/.test(e2) && e3 === e1, [e1, e2, e3]);
+    // (a render from before the style was said, a worker still open after a deploy: the texts' first)
+    const old = B.bblFor([CB + bst("unsrt") + "\\bibliography{refs}"], () => ORD, { all: false, keys: ["c", "a"] }).bbl, over = B.bblFor([CB + bst("plain") + "\\bibliography{refs}"], () => ORD, { all: false, keys: ["c", "a"], bst: "unsrt" }).bbl;
+    check("bib-order-older-worker", /\{c\}[\s\S]*\{a\}/.test(old) && /\{c\}[\s\S]*\{a\}/.test(over), { old, over });
+    const c0 = { all: false, keys: ["a"] };
+    check("bib-order-style-kept", B.bibStyle(["% \\bibliographystyle{unsrt}\n", "\\bibliographystyle{ plain }\\bibliographystyle{unsrt}"]) === "plain" && B.bibStyle(["x"]) === ""
+      && !citesDiffer({ ...c0, bst: "unsrt" }, c0) && citesDiffer({ ...c0, bst: "unsrt" }, { ...c0, bst: "" }) && citesWanted({ ...c0, over: true, bst: "unsrt" }).bst === "unsrt", null);
+    // (the styles: TeX Live's, each as its .bst listed four entries)
+    const cited = "unsrturl aunsrt babunsrt-lf gerunsrt is-unsrt plunsrt IEEEtranM IEEEtranN IEEEtranMN jIEEEtran apsrev apsrev4-2 aipnum4-1 elsarticle-num-names iopart-num quantum achemso angew rsc naturemagdoi gbt7714-numerical gost2008l ugost2003 thuthesis-numeric ieeetr-fr".split(" "), not = "plain abbrv alpha acm siam amsplain IEEEtranSA IEEEtranSN IEEEtranS splncs04 plainnat apsrmp4-2 aipauth4-1 apalike gost2008s gost2003s ugost2008ls unsrthtml ACM-Reference-Format elsarticle-harv tugboat vancouverx myunsrt unsrt-sorted".split(" ");
+    check("bib-order-styles", cited.every(listsAsCited) && !not.some(listsAsCited), [cited.filter((x) => !listsAsCited(x)), not.filter(listsAsCited)]);
+  }
   // (Codex's final review, against BibTeX 0.99d plain and pdfLaTeX: an unused \DeclareMathOperator whose body cites a
   //  doesn't cite it (First [1], only b listed); with \nocite{*}, tied entries keep the cite order (First [1]. Then [2]:
   //  b, a, then c))

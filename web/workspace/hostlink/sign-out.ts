@@ -34,6 +34,9 @@ export const HOST_SENT = "sb-host-sent-v1";
 /** What's written for the agents' questions there and not sent, by chat and question ("<chat>/<question>";
  *  agents/page/questions.ts). */
 export const HOST_ANSWERS = "sb-host-answers-v1";
+/** What's written for the computers' message boards and not posted, in the tab's storage, by computer and thread
+ *  ("<host>/<thread>"; agents/board/view.ts). */
+export const BOARD_DRAFTS = "sb-host-board-drafts-v1";
 /** What's typed in a host's chat before the site has said who is signed in (agents/page/drafts.ts): a list of {chat, page,
  *  of, at, text}, `of` the account this browser's hosts were of then ("" for none). Only that account gets them back;
  *  they outlast another one's signing in, and go at a sign-out. */
@@ -73,6 +76,7 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   });
   edit(HOST_CHAT_CHOICE, (v) => without(v, (h) => host === undefined || h === host));
   edit(HOST_DRAFT, (v) => { const l = Array.isArray(v) ? v : []; for (const d of l) if (d?.host === host && typeof d?.id === "string") ids.add(d.id); return host === undefined ? [] : l.filter((d) => d?.host !== host); }, () => sessionStorage);
+  edit(BOARD_DRAFTS, (v) => { const its = v["new/host"] === host; return without(v, (k) => host === undefined || k.split("/")[0] === host || (its && k.startsWith("new/")) || (k === "last/host" && v[k] === host)); }, () => sessionStorage);
   edit(HOST_CHAT_PINS, (v) => without(v, (id) => host === undefined || ids.has(id) || chat(id)));
   // (at a sign-out, by what the id is: one deleted on its host from elsewhere is in no list any more)
   edit(DRAFTS_KEY, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))));
@@ -223,7 +227,7 @@ function forgetNow(id?: string) {
   try { localStorage.removeItem(HOSTS_KEY); } catch {}
   forgetKept();
   for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE, HOST_SENT, HOST_ANSWERS]) { try { localStorage.removeItem(k); } catch {} }
-  try { sessionStorage.removeItem(HOST_DRAFT); } catch {}
+  try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); } catch {}
   if (!other) for (const k of [OWNER_KEY, HOST_EARLY]) { try { localStorage.removeItem(k); } catch {} }
   dropLinks(false, other ? "other" : "signed out");
   const when = `${Date.now()}-${Math.random()}`, word = other ? `other ${when} ${id}` : `forget ${when}`;

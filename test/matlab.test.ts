@@ -472,14 +472,14 @@ test("format's two-word forms (format long g) are its one-word ones; an unknown 
   const dir = mkdtempSync(join(tmpdir(), "format-"));
   writeFileSync(join(dir, "t.m"), [
     "format longG", "disp(pi)", "format long g", "disp(pi)", "format short e", "disp(pi)", "format shortE", "disp(pi)", "format",
-    "try, format foo, catch e, disp(e.message), end", "try, format longEng, catch e, disp('refused'), end",
+    "try, format foo, catch e, disp(e.message), end", "format longEng", "disp(pi)",
   ].join("\n") + "\n");
   const out = execFileSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--matlab", join(dir, "t.m")], { encoding: "utf8" });
   const lines = out.split("\n");
   assert.equal(lines[0], lines[1]);
   assert.equal(lines[2], lines[3]);
   assert.notEqual(lines[0], lines[2]);
-  assert.deepEqual(lines.slice(4, 6), ["Invalid format option 'foo'.", "refused"]);
+  assert.deepEqual(lines.slice(4, 6), ["Invalid format option 'foo'.", "    3.14159265358979e+000"]);
 });
 
 test("data functions: prctile in p's orientation, mov* padding with a numeric Endpoints fill (as Octave, STAT-1016); where Octave differs: sprand's published nonzero count, corrcoef's range and conjugate", () => {
