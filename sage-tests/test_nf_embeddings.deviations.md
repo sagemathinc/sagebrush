@@ -16,7 +16,7 @@
 | Equal elements of `QuadraticField(2)` and `NumberField(x^4 - 2, 'q', embedding=1)` | different hashes | one hash, cyclotomic fields included |
 | Elements of `QuadraticField(2)` beside those of `NumberField(x^4 - 2, 'q', embedding=1)` | in the larger field | `TypeError`: inclusions into fields of degree 3 or more are known for cyclotomic fields only |
 | An element converted to a field that does not hold it | `ValueError` | `TypeError` |
-| `AA(b)`, `RIF(b)` of a number that is not real or has no value | `ValueError` | `TypeError` |
+| `AA(b)`, `RIF(b)` of a number that is not real, `RIF(b)` of one that has no value | `ValueError` | `TypeError` |
 | `abs(5*i)`, `abs(w - 1)` where the norm is no square, but the value is in Sage's real quadratic field | `sqrt3` in `QuadraticField(3, 'sqrt3')` | `sqrt(3)` in SR |
 | `SR(b)`, `2^b` for `b` of degree 3 or more that is no positive radical | an expression in radicals | `NotImplementedError` |
 | Equal expressions | `1/4*sqrt(5) + 1/4*I*sqrt(...)`, `4^(1/3)` | `1/4*I*sqrt(...) + 1/4*sqrt(5)`, `2^(2/3)` |

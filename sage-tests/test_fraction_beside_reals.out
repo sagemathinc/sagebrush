@@ -1,0 +1,475 @@
+1/y 3.00000000000000 Real Field with 53 b: * 3.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+1/y 3.00000000000000 Real Field with 53 b: r* 3.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+1/y 3.00000000000000 Real Field with 53 b: / 0.333333333333333/y | lynomial Ring in y over Real Field with 53 bits of precision
+1/y 3.00000000000000 Real Field with 53 b: r/ 3.00000000000000*y | lynomial Ring in y over Real Field with 53 bits of precision
+1/y 3.00000000000000 Real Field with 53 b: + (3.00000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+1/y 3.00000000000000 Real Field with 53 b: - (-3.00000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+1/y 3.00000000000000 Real Field with 53 b: r- (3.00000000000000*y - 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+1/y 3.00000000000000 Real Field with 53 b: == False | <class 'bool'>
+1/y 1.50000000000000 Real Field with 53 b: * 1.50000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+1/y 1.50000000000000 Real Field with 53 b: r* 1.50000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+1/y 1.50000000000000 Real Field with 53 b: / 0.666666666666667/y | lynomial Ring in y over Real Field with 53 bits of precision
+1/y 1.50000000000000 Real Field with 53 b: r/ 1.50000000000000*y | lynomial Ring in y over Real Field with 53 bits of precision
+1/y 1.50000000000000 Real Field with 53 b: + (1.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+1/y 1.50000000000000 Real Field with 53 b: - (-1.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+1/y 1.50000000000000 Real Field with 53 b: r- (1.50000000000000*y - 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+1/y 1.50000000000000 Real Field with 53 b: == False | <class 'bool'>
+1/y 3.0 Real Double Field: * 3.0/y | ld of Univariate Polynomial Ring in y over Real Double Field
+1/y 3.0 Real Double Field: r* 3.0/y | ld of Univariate Polynomial Ring in y over Real Double Field
+1/y 3.0 Real Double Field: / 0.3333333333333333/y | ld of Univariate Polynomial Ring in y over Real Double Field
+1/y 3.0 Real Double Field: r/ 3.0*y | ld of Univariate Polynomial Ring in y over Real Double Field
+1/y 3.0 Real Double Field: + (3.0*y + 1.0)/y | ld of Univariate Polynomial Ring in y over Real Double Field
+1/y 3.0 Real Double Field: - (-3.0*y + 1.0)/y | ld of Univariate Polynomial Ring in y over Real Double Field
+1/y 3.0 Real Double Field: r- (3.0*y - 1.0)/y | ld of Univariate Polynomial Ring in y over Real Double Field
+1/y 3.0 Real Double Field: == False | <class 'bool'>
+1/y 3.00000000000000 Complex Field with 5: * 3.00000000000000/y | omial Ring in y over Complex Field with 53 bits of precision
+1/y 3.00000000000000 Complex Field with 5: r* 3.00000000000000/y | omial Ring in y over Complex Field with 53 bits of precision
+1/y 3.00000000000000 Complex Field with 5: / 0.333333333333333/y | omial Ring in y over Complex Field with 53 bits of precision
+1/y 3.00000000000000 Complex Field with 5: r/ 3.00000000000000*y | omial Ring in y over Complex Field with 53 bits of precision
+1/y 3.00000000000000 Complex Field with 5: + (3.00000000000000*y + 1.00000000000000)/y | omial Ring in y over Complex Field with 53 bits of precision
+1/y 3.00000000000000 Complex Field with 5: - (-3.00000000000000*y + 1.00000000000000)/y | omial Ring in y over Complex Field with 53 bits of precision
+1/y 3.00000000000000 Complex Field with 5: r- (3.00000000000000*y - 1.00000000000000)/y | omial Ring in y over Complex Field with 53 bits of precision
+1/y 3.00000000000000 Complex Field with 5: == False | <class 'bool'>
+1/y 3.0 <class 'float'>: * 3.0/y | ld of Univariate Polynomial Ring in y over Real Double Field
+1/y 3.0 <class 'float'>: r* 3.0/y | ld of Univariate Polynomial Ring in y over Real Double Field
+1/y 3.0 <class 'float'>: / 0.3333333333333333/y | ld of Univariate Polynomial Ring in y over Real Double Field
+1/y 3.0 <class 'float'>: r/ 3.0*y | ld of Univariate Polynomial Ring in y over Real Double Field
+1/y 3.0 <class 'float'>: + (3.0*y + 1.0)/y | ld of Univariate Polynomial Ring in y over Real Double Field
+1/y 3.0 <class 'float'>: - (-3.0*y + 1.0)/y | ld of Univariate Polynomial Ring in y over Real Double Field
+1/y 3.0 <class 'float'>: r- (3.0*y - 1.0)/y | ld of Univariate Polynomial Ring in y over Real Double Field
+1/y 3.0 <class 'float'>: == False | <class 'bool'>
+1/y 3.0000000000000000000000000000 Real Field with 100 : * 3.0000000000000000000000000000/y | ynomial Ring in y over Real Field with 100 bits of precision
+1/y 3.0000000000000000000000000000 Real Field with 100 : r* 3.0000000000000000000000000000/y | ynomial Ring in y over Real Field with 100 bits of precision
+1/y 3.0000000000000000000000000000 Real Field with 100 : / 0.33333333333333333333333333333/y | ynomial Ring in y over Real Field with 100 bits of precision
+1/y 3.0000000000000000000000000000 Real Field with 100 : r/ 3.0000000000000000000000000000*y | ynomial Ring in y over Real Field with 100 bits of precision
+1/y 3.0000000000000000000000000000 Real Field with 100 : + (3.0000000000000000000000000000*y + 1.0000000000000000000000000000)/y | ynomial Ring in y over Real Field with 100 bits of precision
+1/y 3.0000000000000000000000000000 Real Field with 100 : - (-3.0000000000000000000000000000*y + 1.0000000000000000000000000000)/y | ynomial Ring in y over Real Field with 100 bits of precision
+1/y 3.0000000000000000000000000000 Real Field with 100 : r- (3.0000000000000000000000000000*y - 1.0000000000000000000000000000)/y | ynomial Ring in y over Real Field with 100 bits of precision
+1/y 3.0000000000000000000000000000 Real Field with 100 : == False | <class 'bool'>
+1/y 0.000000000000000 Real Field with 53 b: * 0 | lynomial Ring in y over Real Field with 53 bits of precision
+1/y 0.000000000000000 Real Field with 53 b: r* 0 | lynomial Ring in y over Real Field with 53 bits of precision
+1/y 0.000000000000000 Real Field with 53 b: / ZeroDivisionError
+1/y 0.000000000000000 Real Field with 53 b: r/ 0 | lynomial Ring in y over Real Field with 53 bits of precision
+1/y 0.000000000000000 Real Field with 53 b: + 1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+1/y 0.000000000000000 Real Field with 53 b: - 1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+1/y 0.000000000000000 Real Field with 53 b: r- -1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+1/y 0.000000000000000 Real Field with 53 b: == False | <class 'bool'>
+ZZ 1/y 3.00000000000000 Real Field with 53 b: * 3.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+ZZ 1/y 3.00000000000000 Real Field with 53 b: r* 3.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+ZZ 1/y 3.00000000000000 Real Field with 53 b: / 0.333333333333333/y | lynomial Ring in y over Real Field with 53 bits of precision
+ZZ 1/y 3.00000000000000 Real Field with 53 b: r/ 3.00000000000000*y | lynomial Ring in y over Real Field with 53 bits of precision
+ZZ 1/y 3.00000000000000 Real Field with 53 b: + (3.00000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+ZZ 1/y 3.00000000000000 Real Field with 53 b: - (-3.00000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+ZZ 1/y 3.00000000000000 Real Field with 53 b: r- (3.00000000000000*y - 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+ZZ 1/y 3.00000000000000 Real Field with 53 b: == False | <class 'bool'>
+ZZ 1/y 1.50000000000000 Real Field with 53 b: * 1.50000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+ZZ 1/y 1.50000000000000 Real Field with 53 b: r* 1.50000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+ZZ 1/y 1.50000000000000 Real Field with 53 b: / 0.666666666666667/y | lynomial Ring in y over Real Field with 53 bits of precision
+ZZ 1/y 1.50000000000000 Real Field with 53 b: r/ 1.50000000000000*y | lynomial Ring in y over Real Field with 53 bits of precision
+ZZ 1/y 1.50000000000000 Real Field with 53 b: + (1.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+ZZ 1/y 1.50000000000000 Real Field with 53 b: - (-1.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+ZZ 1/y 1.50000000000000 Real Field with 53 b: r- (1.50000000000000*y - 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+ZZ 1/y 1.50000000000000 Real Field with 53 b: == False | <class 'bool'>
+ZZ 1/y 3.0 Real Double Field: * 3.0/y | ld of Univariate Polynomial Ring in y over Real Double Field
+ZZ 1/y 3.0 Real Double Field: r* 3.0/y | ld of Univariate Polynomial Ring in y over Real Double Field
+ZZ 1/y 3.0 Real Double Field: / 0.3333333333333333/y | ld of Univariate Polynomial Ring in y over Real Double Field
+ZZ 1/y 3.0 Real Double Field: r/ 3.0*y | ld of Univariate Polynomial Ring in y over Real Double Field
+ZZ 1/y 3.0 Real Double Field: + (3.0*y + 1.0)/y | ld of Univariate Polynomial Ring in y over Real Double Field
+ZZ 1/y 3.0 Real Double Field: - (-3.0*y + 1.0)/y | ld of Univariate Polynomial Ring in y over Real Double Field
+ZZ 1/y 3.0 Real Double Field: r- (3.0*y - 1.0)/y | ld of Univariate Polynomial Ring in y over Real Double Field
+ZZ 1/y 3.0 Real Double Field: == False | <class 'bool'>
+ZZ 1/y 3.00000000000000 Complex Field with 5: * 3.00000000000000/y | omial Ring in y over Complex Field with 53 bits of precision
+ZZ 1/y 3.00000000000000 Complex Field with 5: r* 3.00000000000000/y | omial Ring in y over Complex Field with 53 bits of precision
+ZZ 1/y 3.00000000000000 Complex Field with 5: / 0.333333333333333/y | omial Ring in y over Complex Field with 53 bits of precision
+ZZ 1/y 3.00000000000000 Complex Field with 5: r/ 3.00000000000000*y | omial Ring in y over Complex Field with 53 bits of precision
+ZZ 1/y 3.00000000000000 Complex Field with 5: + (3.00000000000000*y + 1.00000000000000)/y | omial Ring in y over Complex Field with 53 bits of precision
+ZZ 1/y 3.00000000000000 Complex Field with 5: - (-3.00000000000000*y + 1.00000000000000)/y | omial Ring in y over Complex Field with 53 bits of precision
+ZZ 1/y 3.00000000000000 Complex Field with 5: r- (3.00000000000000*y - 1.00000000000000)/y | omial Ring in y over Complex Field with 53 bits of precision
+ZZ 1/y 3.00000000000000 Complex Field with 5: == False | <class 'bool'>
+ZZ 1/y 3.0 <class 'float'>: * 3.0/y | ld of Univariate Polynomial Ring in y over Real Double Field
+ZZ 1/y 3.0 <class 'float'>: r* 3.0/y | ld of Univariate Polynomial Ring in y over Real Double Field
+ZZ 1/y 3.0 <class 'float'>: / 0.3333333333333333/y | ld of Univariate Polynomial Ring in y over Real Double Field
+ZZ 1/y 3.0 <class 'float'>: r/ 3.0*y | ld of Univariate Polynomial Ring in y over Real Double Field
+ZZ 1/y 3.0 <class 'float'>: + (3.0*y + 1.0)/y | ld of Univariate Polynomial Ring in y over Real Double Field
+ZZ 1/y 3.0 <class 'float'>: - (-3.0*y + 1.0)/y | ld of Univariate Polynomial Ring in y over Real Double Field
+ZZ 1/y 3.0 <class 'float'>: r- (3.0*y - 1.0)/y | ld of Univariate Polynomial Ring in y over Real Double Field
+ZZ 1/y 3.0 <class 'float'>: == False | <class 'bool'>
+ZZ 1/y 3.0000000000000000000000000000 Real Field with 100 : * 3.0000000000000000000000000000/y | ynomial Ring in y over Real Field with 100 bits of precision
+ZZ 1/y 3.0000000000000000000000000000 Real Field with 100 : r* 3.0000000000000000000000000000/y | ynomial Ring in y over Real Field with 100 bits of precision
+ZZ 1/y 3.0000000000000000000000000000 Real Field with 100 : / 0.33333333333333333333333333333/y | ynomial Ring in y over Real Field with 100 bits of precision
+ZZ 1/y 3.0000000000000000000000000000 Real Field with 100 : r/ 3.0000000000000000000000000000*y | ynomial Ring in y over Real Field with 100 bits of precision
+ZZ 1/y 3.0000000000000000000000000000 Real Field with 100 : + (3.0000000000000000000000000000*y + 1.0000000000000000000000000000)/y | ynomial Ring in y over Real Field with 100 bits of precision
+ZZ 1/y 3.0000000000000000000000000000 Real Field with 100 : - (-3.0000000000000000000000000000*y + 1.0000000000000000000000000000)/y | ynomial Ring in y over Real Field with 100 bits of precision
+ZZ 1/y 3.0000000000000000000000000000 Real Field with 100 : r- (3.0000000000000000000000000000*y - 1.0000000000000000000000000000)/y | ynomial Ring in y over Real Field with 100 bits of precision
+ZZ 1/y 3.0000000000000000000000000000 Real Field with 100 : == False | <class 'bool'>
+ZZ 1/y 0.000000000000000 Real Field with 53 b: * 0 | lynomial Ring in y over Real Field with 53 bits of precision
+ZZ 1/y 0.000000000000000 Real Field with 53 b: r* 0 | lynomial Ring in y over Real Field with 53 bits of precision
+ZZ 1/y 0.000000000000000 Real Field with 53 b: / ZeroDivisionError
+ZZ 1/y 0.000000000000000 Real Field with 53 b: r/ 0 | lynomial Ring in y over Real Field with 53 bits of precision
+ZZ 1/y 0.000000000000000 Real Field with 53 b: + 1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+ZZ 1/y 0.000000000000000 Real Field with 53 b: - 1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+ZZ 1/y 0.000000000000000 Real Field with 53 b: r- -1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+ZZ 1/y 0.000000000000000 Real Field with 53 b: == False | <class 'bool'>
+1/(3y+1) 3.00000000000000 Real Field with 53 b: * 1.00000000000000/(y + 0.333333333333333) | lynomial Ring in y over Real Field with 53 bits of precision
+1/(3y+1) 3.00000000000000 Real Field with 53 b: r* 1.00000000000000/(y + 0.333333333333333) | lynomial Ring in y over Real Field with 53 bits of precision
+1/(3y+1) 3.00000000000000 Real Field with 53 b: / 0.111111111111111/(y + 0.333333333333333) | lynomial Ring in y over Real Field with 53 bits of precision
+1/(3y+1) 3.00000000000000 Real Field with 53 b: r/ 9.00000000000000*y + 3.00000000000000 | lynomial Ring in y over Real Field with 53 bits of precision
+1/(3y+1) 3.00000000000000 Real Field with 53 b: + (3.00000000000000*y + 1.33333333333333)/(y + 0.333333333333333) | lynomial Ring in y over Real Field with 53 bits of precision
+1/(3y+1) 3.00000000000000 Real Field with 53 b: - (-3.00000000000000*y - 0.666666666666667)/(y + 0.333333333333333) | lynomial Ring in y over Real Field with 53 bits of precision
+1/(3y+1) 3.00000000000000 Real Field with 53 b: r- (3.00000000000000*y + 0.666666666666667)/(y + 0.333333333333333) | lynomial Ring in y over Real Field with 53 bits of precision
+1/(3y+1) 3.00000000000000 Real Field with 53 b: == False | <class 'bool'>
+1/(3y+1) 1.50000000000000 Real Field with 53 b: * 0.500000000000000/(y + 0.333333333333333) | lynomial Ring in y over Real Field with 53 bits of precision
+1/(3y+1) 1.50000000000000 Real Field with 53 b: r* 0.500000000000000/(y + 0.333333333333333) | lynomial Ring in y over Real Field with 53 bits of precision
+1/(3y+1) 1.50000000000000 Real Field with 53 b: / 0.222222222222222/(y + 0.333333333333333) | lynomial Ring in y over Real Field with 53 bits of precision
+1/(3y+1) 1.50000000000000 Real Field with 53 b: r/ 4.50000000000000*y + 1.50000000000000 | lynomial Ring in y over Real Field with 53 bits of precision
+1/(3y+1) 1.50000000000000 Real Field with 53 b: + (1.50000000000000*y + 0.833333333333333)/(y + 0.333333333333333) | lynomial Ring in y over Real Field with 53 bits of precision
+1/(3y+1) 1.50000000000000 Real Field with 53 b: - (-1.50000000000000*y - 0.166666666666667)/(y + 0.333333333333333) | lynomial Ring in y over Real Field with 53 bits of precision
+1/(3y+1) 1.50000000000000 Real Field with 53 b: r- (1.50000000000000*y + 0.166666666666667)/(y + 0.333333333333333) | lynomial Ring in y over Real Field with 53 bits of precision
+1/(3y+1) 1.50000000000000 Real Field with 53 b: == False | <class 'bool'>
+1/(3y+1) 3.0 Real Double Field: * 1.0/(y + 0.3333333333333333) | ld of Univariate Polynomial Ring in y over Real Double Field
+1/(3y+1) 3.0 Real Double Field: r* 1.0/(y + 0.3333333333333333) | ld of Univariate Polynomial Ring in y over Real Double Field
+1/(3y+1) 3.0 Real Double Field: / 0.1111111111111111/(y + 0.3333333333333333) | ld of Univariate Polynomial Ring in y over Real Double Field
+1/(3y+1) 3.0 Real Double Field: r/ 9.0*y + 3.0 | ld of Univariate Polynomial Ring in y over Real Double Field
+1/(3y+1) 3.0 Real Double Field: + (3.0*y + 1.3333333333333333)/(y + 0.3333333333333333) | ld of Univariate Polynomial Ring in y over Real Double Field
+1/(3y+1) 3.0 Real Double Field: - (-3.0*y - 0.6666666666666667)/(y + 0.3333333333333333) | ld of Univariate Polynomial Ring in y over Real Double Field
+1/(3y+1) 3.0 Real Double Field: r- (3.0*y + 0.6666666666666667)/(y + 0.3333333333333333) | ld of Univariate Polynomial Ring in y over Real Double Field
+1/(3y+1) 3.0 Real Double Field: == False | <class 'bool'>
+1/(3y+1) 3.00000000000000 Complex Field with 5: * 1.00000000000000/(y + 0.333333333333333) | omial Ring in y over Complex Field with 53 bits of precision
+1/(3y+1) 3.00000000000000 Complex Field with 5: r* 1.00000000000000/(y + 0.333333333333333) | omial Ring in y over Complex Field with 53 bits of precision
+1/(3y+1) 3.00000000000000 Complex Field with 5: / 0.111111111111111/(y + 0.333333333333333) | omial Ring in y over Complex Field with 53 bits of precision
+1/(3y+1) 3.00000000000000 Complex Field with 5: r/ 9.00000000000000*y + 3.00000000000000 | omial Ring in y over Complex Field with 53 bits of precision
+1/(3y+1) 3.00000000000000 Complex Field with 5: + (3.00000000000000*y + 1.33333333333333)/(y + 0.333333333333333) | omial Ring in y over Complex Field with 53 bits of precision
+1/(3y+1) 3.00000000000000 Complex Field with 5: - (-3.00000000000000*y - 0.666666666666667)/(y + 0.333333333333333) | omial Ring in y over Complex Field with 53 bits of precision
+1/(3y+1) 3.00000000000000 Complex Field with 5: r- (3.00000000000000*y + 0.666666666666667)/(y + 0.333333333333333) | omial Ring in y over Complex Field with 53 bits of precision
+1/(3y+1) 3.00000000000000 Complex Field with 5: == False | <class 'bool'>
+1/(3y+1) 3.0 <class 'float'>: * 1.0/(y + 0.3333333333333333) | ld of Univariate Polynomial Ring in y over Real Double Field
+1/(3y+1) 3.0 <class 'float'>: r* 1.0/(y + 0.3333333333333333) | ld of Univariate Polynomial Ring in y over Real Double Field
+1/(3y+1) 3.0 <class 'float'>: / 0.1111111111111111/(y + 0.3333333333333333) | ld of Univariate Polynomial Ring in y over Real Double Field
+1/(3y+1) 3.0 <class 'float'>: r/ 9.0*y + 3.0 | ld of Univariate Polynomial Ring in y over Real Double Field
+1/(3y+1) 3.0 <class 'float'>: + (3.0*y + 1.3333333333333333)/(y + 0.3333333333333333) | ld of Univariate Polynomial Ring in y over Real Double Field
+1/(3y+1) 3.0 <class 'float'>: - (-3.0*y - 0.6666666666666667)/(y + 0.3333333333333333) | ld of Univariate Polynomial Ring in y over Real Double Field
+1/(3y+1) 3.0 <class 'float'>: r- (3.0*y + 0.6666666666666667)/(y + 0.3333333333333333) | ld of Univariate Polynomial Ring in y over Real Double Field
+1/(3y+1) 3.0 <class 'float'>: == False | <class 'bool'>
+1/(3y+1) 3.0000000000000000000000000000 Real Field with 100 : * 1.0000000000000000000000000000/(y + 0.33333333333333333333333333333) | ynomial Ring in y over Real Field with 100 bits of precision
+1/(3y+1) 3.0000000000000000000000000000 Real Field with 100 : r* 1.0000000000000000000000000000/(y + 0.33333333333333333333333333333) | ynomial Ring in y over Real Field with 100 bits of precision
+1/(3y+1) 3.0000000000000000000000000000 Real Field with 100 : / 0.11111111111111111111111111111/(y + 0.33333333333333333333333333333) | ynomial Ring in y over Real Field with 100 bits of precision
+1/(3y+1) 3.0000000000000000000000000000 Real Field with 100 : r/ 9.0000000000000000000000000000*y + 3.0000000000000000000000000000 | ynomial Ring in y over Real Field with 100 bits of precision
+1/(3y+1) 3.0000000000000000000000000000 Real Field with 100 : + (3.0000000000000000000000000000*y + 1.3333333333333333333333333333)/(y + 0.33333333333333333333333333333) | ynomial Ring in y over Real Field with 100 bits of precision
+1/(3y+1) 3.0000000000000000000000000000 Real Field with 100 : - (-3.0000000000000000000000000000*y - 0.66666666666666666666666666667)/(y + 0.33333333333333333333333333333) | ynomial Ring in y over Real Field with 100 bits of precision
+1/(3y+1) 3.0000000000000000000000000000 Real Field with 100 : r- (3.0000000000000000000000000000*y + 0.66666666666666666666666666667)/(y + 0.33333333333333333333333333333) | ynomial Ring in y over Real Field with 100 bits of precision
+1/(3y+1) 3.0000000000000000000000000000 Real Field with 100 : == False | <class 'bool'>
+1/(3y+1) 0.000000000000000 Real Field with 53 b: * 0 | lynomial Ring in y over Real Field with 53 bits of precision
+1/(3y+1) 0.000000000000000 Real Field with 53 b: r* 0 | lynomial Ring in y over Real Field with 53 bits of precision
+1/(3y+1) 0.000000000000000 Real Field with 53 b: / ZeroDivisionError
+1/(3y+1) 0.000000000000000 Real Field with 53 b: r/ 0 | lynomial Ring in y over Real Field with 53 bits of precision
+1/(3y+1) 0.000000000000000 Real Field with 53 b: + 0.333333333333333/(y + 0.333333333333333) | lynomial Ring in y over Real Field with 53 bits of precision
+1/(3y+1) 0.000000000000000 Real Field with 53 b: - 0.333333333333333/(y + 0.333333333333333) | lynomial Ring in y over Real Field with 53 bits of precision
+1/(3y+1) 0.000000000000000 Real Field with 53 b: r- -0.333333333333333/(y + 0.333333333333333) | lynomial Ring in y over Real Field with 53 bits of precision
+1/(3y+1) 0.000000000000000 Real Field with 53 b: == False | <class 'bool'>
+aa + (3.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+aa r+ (3.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+aa * (3.00000000000000*y + 2.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+aa r- (0.500000000000000*y - 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+aa / (0.750000000000000*y + 0.500000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+aa r/ 1.33333333333333*y/(y + 0.666666666666667) | lynomial Ring in y over Real Field with 53 bits of precision
+aa == False | <class 'bool'>
+cst + TypeError
+cst r+ TypeError
+cst * TypeError
+cst r- TypeError
+cst / TypeError
+cst r/ TypeError
+cst == False | <class 'bool'>
+f5 + TypeError
+f5 r+ TypeError
+f5 * TypeError
+f5 r- TypeError
+f5 / TypeError
+f5 r/ TypeError
+f5 == False | <class 'bool'>
+f5y + TypeError
+f5y r+ TypeError
+f5y * TypeError
+f5y r- TypeError
+f5y / TypeError
+f5y r/ TypeError
+f5y == False | <class 'bool'>
+f9 + TypeError
+f9 r+ TypeError
+f9 * TypeError
+f9 r- TypeError
+f9 / TypeError
+f9 r/ TypeError
+f9 == False | <class 'bool'>
+h + (2.00000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+h r+ (2.00000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+h * (0.750000000000000*y + 0.500000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+h r- (-y - 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+h / (3.00000000000000*y + 2.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+h r/ 0.333333333333333*y/(y + 0.666666666666667) | lynomial Ring in y over Real Field with 53 bits of precision
+h == False | <class 'bool'>
+irx + TypeError
+irx r+ TypeError
+irx * TypeError
+irx r- TypeError
+irx / TypeError
+irx r/ TypeError
+irx == False | <class 'bool'>
+ix + TypeError
+ix r+ TypeError
+ix * TypeError
+ix r- TypeError
+ix / TypeError
+ix r/ TypeError
+ix == False | <class 'bool'>
+iy + (1.50000000000000*y^2 + 2.00000000000000*y)/y^2 | lynomial Ring in y over Real Field with 53 bits of precision
+iy r+ (1.50000000000000*y^2 + 2.00000000000000*y)/y^2 | lynomial Ring in y over Real Field with 53 bits of precision
+iy * (1.50000000000000*y + 1.00000000000000)/y^2 | lynomial Ring in y over Real Field with 53 bits of precision
+iy r- -1.50000000000000*y^2/y^2 | lynomial Ring in y over Real Field with 53 bits of precision
+iy / (1.50000000000000*y^2 + y)/y | lynomial Ring in y over Real Field with 53 bits of precision
+iy r/ 0.666666666666667*y/(y^2 + 0.666666666666667*y) | lynomial Ring in y over Real Field with 53 bits of precision
+iy == False | <class 'bool'>
+ky + (y^2 + 1.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+ky r+ (y^2 + 1.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+ky * (1.50000000000000*y^2 + y)/y | lynomial Ring in y over Real Field with 53 bits of precision
+ky r- (y^2 - 1.50000000000000*y - 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+ky / (1.50000000000000*y + 1.00000000000000)/y^2 | lynomial Ring in y over Real Field with 53 bits of precision
+ky r/ 0.666666666666667*y^2/(y + 0.666666666666667) | lynomial Ring in y over Real Field with 53 bits of precision
+ky == False | <class 'bool'>
+n3 + (4.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+n3 r+ (4.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+n3 * (4.50000000000000*y + 3.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+n3 r- (1.50000000000000*y - 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+n3 / (0.500000000000000*y + 0.333333333333333)/y | lynomial Ring in y over Real Field with 53 bits of precision
+n3 r/ 2.00000000000000*y/(y + 0.666666666666667) | lynomial Ring in y over Real Field with 53 bits of precision
+n3 == False | <class 'bool'>
+pf + (3.00000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+pf r+ (3.00000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+pf * (2.25000000000000*y + 1.50000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+pf r- -1.00000000000000/y | lynomial Ring in y over Real Field with 53 bits of precision
+pf / (y + 0.666666666666667)/y | lynomial Ring in y over Real Field with 53 bits of precision
+pf r/ y/(y + 0.666666666666667) | lynomial Ring in y over Real Field with 53 bits of precision
+pf == False | <class 'bool'>
+qx + TypeError
+qx r+ TypeError
+qx * TypeError
+qx r- TypeError
+qx / TypeError
+qx r/ TypeError
+qx == False | <class 'bool'>
+qy + (y^2 + 1.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+qy r+ (y^2 + 1.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+qy * (1.50000000000000*y^2 + y)/y | lynomial Ring in y over Real Field with 53 bits of precision
+qy r- (y^2 - 1.50000000000000*y - 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+qy / (1.50000000000000*y + 1.00000000000000)/y^2 | lynomial Ring in y over Real Field with 53 bits of precision
+qy r/ 0.666666666666667*y^2/(y + 0.666666666666667) | lynomial Ring in y over Real Field with 53 bits of precision
+qy == False | <class 'bool'>
+r100 + (3.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+r100 r+ (3.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+r100 * (3.00000000000000*y + 2.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+r100 r- (0.500000000000000*y - 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+r100 / (0.750000000000000*y + 0.500000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+r100 r/ 1.33333333333333*y/(y + 0.666666666666667) | lynomial Ring in y over Real Field with 53 bits of precision
+r100 == False | <class 'bool'>
+rdf + (3.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+rdf r+ (3.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+rdf * (3.00000000000000*y + 2.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+rdf r- (0.500000000000000*y - 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+rdf / (0.750000000000000*y + 0.500000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+rdf r/ 1.33333333333333*y/(y + 0.666666666666667) | lynomial Ring in y over Real Field with 53 bits of precision
+rdf == False | <class 'bool'>
+rdfy + (y^2 + 1.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+rdfy r+ (y^2 + 1.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+rdfy * (1.50000000000000*y^2 + y)/y | lynomial Ring in y over Real Field with 53 bits of precision
+rdfy r- (y^2 - 1.50000000000000*y - 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+rdfy / (1.50000000000000*y + 1.00000000000000)/y^2 | lynomial Ring in y over Real Field with 53 bits of precision
+rdfy r/ 0.666666666666667*y^2/(y + 0.666666666666667) | lynomial Ring in y over Real Field with 53 bits of precision
+rdfy == False | <class 'bool'>
+rr + (3.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+rr r+ (3.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+rr * (3.00000000000000*y + 2.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+rr r- (0.500000000000000*y - 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+rr / (0.750000000000000*y + 0.500000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+rr r/ 1.33333333333333*y/(y + 0.666666666666667) | lynomial Ring in y over Real Field with 53 bits of precision
+rr == False | <class 'bool'>
+rx + TypeError
+rx r+ TypeError
+rx * TypeError
+rx r- TypeError
+rx / TypeError
+rx r/ TypeError
+rx == False | <class 'bool'>
+ry + (y^2 + 1.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+ry r+ (y^2 + 1.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+ry * (1.50000000000000*y^2 + y)/y | lynomial Ring in y over Real Field with 53 bits of precision
+ry r- (y^2 - 1.50000000000000*y - 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+ry / (1.50000000000000*y + 1.00000000000000)/y^2 | lynomial Ring in y over Real Field with 53 bits of precision
+ry r/ 0.666666666666667*y^2/(y + 0.666666666666667) | lynomial Ring in y over Real Field with 53 bits of precision
+ry == False | <class 'bool'>
+t + (2.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+t r+ (2.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+t * (1.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+t r- (-0.500000000000000*y - 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+t / (1.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+t r/ 0.666666666666667*y/(y + 0.666666666666667) | lynomial Ring in y over Real Field with 53 bits of precision
+t == False | <class 'bool'>
+zy + (y^2 + 1.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+zy r+ (y^2 + 1.50000000000000*y + 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+zy * (1.50000000000000*y^2 + y)/y | lynomial Ring in y over Real Field with 53 bits of precision
+zy r- (y^2 - 1.50000000000000*y - 1.00000000000000)/y | lynomial Ring in y over Real Field with 53 bits of precision
+zy / (1.50000000000000*y + 1.00000000000000)/y^2 | lynomial Ring in y over Real Field with 53 bits of precision
+zy r/ 0.666666666666667*y^2/(y + 0.666666666666667) | lynomial Ring in y over Real Field with 53 bits of precision
+zy == False | <class 'bool'>
+AA 1/(r + 2) + (x^2 + 3.00000000000000*x + 3.00000000000000)/(x + 2.00000000000000)
+AA 1/(r + 2) + (x^2 + 3.00000000000000*x + 3.00000000000000)/(x + 2.00000000000000)
+AA 1/(r + 2) - (x^2 + 3.00000000000000*x + 1.00000000000000)/(x + 2.00000000000000)
+AA 1/(r + 2) - (-x^2 - 3.00000000000000*x - 1.00000000000000)/(x + 2.00000000000000)
+AA 1/(r + 2) * (x + 1.00000000000000)/(x + 2.00000000000000)
+AA 1/(r + 2) * (x + 1.00000000000000)/(x + 2.00000000000000)
+AA 1/(r + 2) / x^2 + 3.00000000000000*x + 2.00000000000000
+AA 1/(r + 2) / 1.00000000000000/(x^2 + 3.00000000000000*x + 2.00000000000000)
+AA 1/(r + 2) == False
+AA 1/(r + 2) == False
+AA (r + 1)/(r^2 + 3) + (x^3 + x^2 + 4.00000000000000*x + 4.00000000000000)/(x^2 + 3.00000000000000)
+AA (r + 1)/(r^2 + 3) + (x^3 + x^2 + 4.00000000000000*x + 4.00000000000000)/(x^2 + 3.00000000000000)
+AA (r + 1)/(r^2 + 3) - (x^3 + x^2 + 2.00000000000000*x + 2.00000000000000)/(x^2 + 3.00000000000000)
+AA (r + 1)/(r^2 + 3) - (-x^3 - x^2 - 2.00000000000000*x - 2.00000000000000)/(x^2 + 3.00000000000000)
+AA (r + 1)/(r^2 + 3) * (x^2 + 2.00000000000000*x + 1.00000000000000)/(x^2 + 3.00000000000000)
+AA (r + 1)/(r^2 + 3) * (x^2 + 2.00000000000000*x + 1.00000000000000)/(x^2 + 3.00000000000000)
+AA (r + 1)/(r^2 + 3) / (x^3 + x^2 + 3.00000000000000*x + 3.00000000000000)/(x + 1.00000000000000)
+AA (r + 1)/(r^2 + 3) / (x + 1.00000000000000)/(x^3 + x^2 + 3.00000000000000*x + 3.00000000000000)
+AA (r + 1)/(r^2 + 3) == False
+AA (r + 1)/(r^2 + 3) == False
+AA constant 1/(r + 2) + (2.00000000000000*x + 5.00000000000000)/(x + 2.00000000000000)
+AA constant 1/(r + 2) + (2.00000000000000*x + 5.00000000000000)/(x + 2.00000000000000)
+AA constant 1/(r + 2) - (2.00000000000000*x + 3.00000000000000)/(x + 2.00000000000000)
+AA constant 1/(r + 2) - (-2.00000000000000*x - 3.00000000000000)/(x + 2.00000000000000)
+AA constant 1/(r + 2) * 2.00000000000000/(x + 2.00000000000000)
+AA constant 1/(r + 2) * 2.00000000000000/(x + 2.00000000000000)
+AA constant 1/(r + 2) / 2.00000000000000*x + 4.00000000000000
+AA constant 1/(r + 2) / 0.500000000000000/(x + 2.00000000000000)
+AA constant 1/(r + 2) == False
+AA constant 1/(r + 2) == False
+AA constant (r + 1)/(r^2 + 3) + (2.00000000000000*x^2 + x + 7.00000000000000)/(x^2 + 3.00000000000000)
+AA constant (r + 1)/(r^2 + 3) + (2.00000000000000*x^2 + x + 7.00000000000000)/(x^2 + 3.00000000000000)
+AA constant (r + 1)/(r^2 + 3) - (2.00000000000000*x^2 - x + 5.00000000000000)/(x^2 + 3.00000000000000)
+AA constant (r + 1)/(r^2 + 3) - (-2.00000000000000*x^2 + x - 5.00000000000000)/(x^2 + 3.00000000000000)
+AA constant (r + 1)/(r^2 + 3) * (2.00000000000000*x + 2.00000000000000)/(x^2 + 3.00000000000000)
+AA constant (r + 1)/(r^2 + 3) * (2.00000000000000*x + 2.00000000000000)/(x^2 + 3.00000000000000)
+AA constant (r + 1)/(r^2 + 3) / (2.00000000000000*x^2 + 6.00000000000000)/(x + 1.00000000000000)
+AA constant (r + 1)/(r^2 + 3) / (0.500000000000000*x + 0.500000000000000)/(x^2 + 3.00000000000000)
+AA constant (r + 1)/(r^2 + 3) == False
+AA constant (r + 1)/(r^2 + 3) == False
+another variable 1/(r + 2) + TypeError
+another variable 1/(r + 2) + TypeError
+another variable 1/(r + 2) - TypeError
+another variable 1/(r + 2) - TypeError
+another variable 1/(r + 2) * TypeError
+another variable 1/(r + 2) * TypeError
+another variable 1/(r + 2) / TypeError
+another variable 1/(r + 2) / TypeError
+another variable 1/(r + 2) == False
+another variable 1/(r + 2) == False
+another variable (r + 1)/(r^2 + 3) + TypeError
+another variable (r + 1)/(r^2 + 3) + TypeError
+another variable (r + 1)/(r^2 + 3) - TypeError
+another variable (r + 1)/(r^2 + 3) - TypeError
+another variable (r + 1)/(r^2 + 3) * TypeError
+another variable (r + 1)/(r^2 + 3) * TypeError
+another variable (r + 1)/(r^2 + 3) / TypeError
+another variable (r + 1)/(r^2 + 3) / TypeError
+another variable (r + 1)/(r^2 + 3) == False
+another variable (r + 1)/(r^2 + 3) == False
+AA 1/(r + 2) + (x^2 + 3.0000000000000000000000000000*x + 3.0000000000000000000000000000)/(x + 2.0000000000000000000000000000)
+AA 1/(r + 2) + (x^2 + 3.0000000000000000000000000000*x + 3.0000000000000000000000000000)/(x + 2.0000000000000000000000000000)
+AA 1/(r + 2) - (x^2 + 3.0000000000000000000000000000*x + 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000)
+AA 1/(r + 2) - (-x^2 - 3.0000000000000000000000000000*x - 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000)
+AA 1/(r + 2) * (x + 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000)
+AA 1/(r + 2) * (x + 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000)
+AA 1/(r + 2) / x^2 + 3.0000000000000000000000000000*x + 2.0000000000000000000000000000
+AA 1/(r + 2) / 1.0000000000000000000000000000/(x^2 + 3.0000000000000000000000000000*x + 2.0000000000000000000000000000)
+AA 1/(r + 2) == False
+AA 1/(r + 2) == False
+AA (r + 1)/(r^2 + 3) + (x^3 + x^2 + 4.0000000000000000000000000000*x + 4.0000000000000000000000000000)/(x^2 + 3.0000000000000000000000000000)
+AA (r + 1)/(r^2 + 3) + (x^3 + x^2 + 4.0000000000000000000000000000*x + 4.0000000000000000000000000000)/(x^2 + 3.0000000000000000000000000000)
+AA (r + 1)/(r^2 + 3) - (x^3 + x^2 + 2.0000000000000000000000000000*x + 2.0000000000000000000000000000)/(x^2 + 3.0000000000000000000000000000)
+AA (r + 1)/(r^2 + 3) - (-x^3 - x^2 - 2.0000000000000000000000000000*x - 2.0000000000000000000000000000)/(x^2 + 3.0000000000000000000000000000)
+AA (r + 1)/(r^2 + 3) * (x^2 + 2.0000000000000000000000000000*x + 1.0000000000000000000000000000)/(x^2 + 3.0000000000000000000000000000)
+AA (r + 1)/(r^2 + 3) * (x^2 + 2.0000000000000000000000000000*x + 1.0000000000000000000000000000)/(x^2 + 3.0000000000000000000000000000)
+AA (r + 1)/(r^2 + 3) / (x^3 + x^2 + 3.0000000000000000000000000000*x + 3.0000000000000000000000000000)/(x + 1.0000000000000000000000000000)
+AA (r + 1)/(r^2 + 3) / (x + 1.0000000000000000000000000000)/(x^3 + x^2 + 3.0000000000000000000000000000*x + 3.0000000000000000000000000000)
+AA (r + 1)/(r^2 + 3) == False
+AA (r + 1)/(r^2 + 3) == False
+AA constant 1/(r + 2) + (2.0000000000000000000000000000*x + 5.0000000000000000000000000000)/(x + 2.0000000000000000000000000000)
+AA constant 1/(r + 2) + (2.0000000000000000000000000000*x + 5.0000000000000000000000000000)/(x + 2.0000000000000000000000000000)
+AA constant 1/(r + 2) - (2.0000000000000000000000000000*x + 3.0000000000000000000000000000)/(x + 2.0000000000000000000000000000)
+AA constant 1/(r + 2) - (-2.0000000000000000000000000000*x - 3.0000000000000000000000000000)/(x + 2.0000000000000000000000000000)
+AA constant 1/(r + 2) * 2.0000000000000000000000000000/(x + 2.0000000000000000000000000000)
+AA constant 1/(r + 2) * 2.0000000000000000000000000000/(x + 2.0000000000000000000000000000)
+AA constant 1/(r + 2) / 2.0000000000000000000000000000*x + 4.0000000000000000000000000000
+AA constant 1/(r + 2) / 0.50000000000000000000000000000/(x + 2.0000000000000000000000000000)
+AA constant 1/(r + 2) == False
+AA constant 1/(r + 2) == False
+AA constant (r + 1)/(r^2 + 3) + (2.0000000000000000000000000000*x^2 + x + 7.0000000000000000000000000000)/(x^2 + 3.0000000000000000000000000000)
+AA constant (r + 1)/(r^2 + 3) + (2.0000000000000000000000000000*x^2 + x + 7.0000000000000000000000000000)/(x^2 + 3.0000000000000000000000000000)
+AA constant (r + 1)/(r^2 + 3) - (2.0000000000000000000000000000*x^2 - x + 5.0000000000000000000000000000)/(x^2 + 3.0000000000000000000000000000)
+AA constant (r + 1)/(r^2 + 3) - (-2.0000000000000000000000000000*x^2 + x - 5.0000000000000000000000000000)/(x^2 + 3.0000000000000000000000000000)
+AA constant (r + 1)/(r^2 + 3) * (2.0000000000000000000000000000*x + 2.0000000000000000000000000000)/(x^2 + 3.0000000000000000000000000000)
+AA constant (r + 1)/(r^2 + 3) * (2.0000000000000000000000000000*x + 2.0000000000000000000000000000)/(x^2 + 3.0000000000000000000000000000)
+AA constant (r + 1)/(r^2 + 3) / (2.0000000000000000000000000000*x^2 + 6.0000000000000000000000000000)/(x + 1.0000000000000000000000000000)
+AA constant (r + 1)/(r^2 + 3) / (0.50000000000000000000000000000*x + 0.50000000000000000000000000000)/(x^2 + 3.0000000000000000000000000000)
+AA constant (r + 1)/(r^2 + 3) == False
+AA constant (r + 1)/(r^2 + 3) == False
+another variable 1/(r + 2) + TypeError
+another variable 1/(r + 2) + TypeError
+another variable 1/(r + 2) - TypeError
+another variable 1/(r + 2) - TypeError
+another variable 1/(r + 2) * TypeError
+another variable 1/(r + 2) * TypeError
+another variable 1/(r + 2) / TypeError
+another variable 1/(r + 2) / TypeError
+another variable 1/(r + 2) == False
+another variable 1/(r + 2) == False
+another variable (r + 1)/(r^2 + 3) + TypeError
+another variable (r + 1)/(r^2 + 3) + TypeError
+another variable (r + 1)/(r^2 + 3) - TypeError
+another variable (r + 1)/(r^2 + 3) - TypeError
+another variable (r + 1)/(r^2 + 3) * TypeError
+another variable (r + 1)/(r^2 + 3) * TypeError
+another variable (r + 1)/(r^2 + 3) / TypeError
+another variable (r + 1)/(r^2 + 3) / TypeError
+another variable (r + 1)/(r^2 + 3) == False
+another variable (r + 1)/(r^2 + 3) == False
+QQbar 1/(r + 2) + (x^2 + 3.4142135623730950488016887242*x + 3.8284271247461900976033774484)/(x + 2.0000000000000000000000000000)
+QQbar 1/(r + 2) + (x^2 + 3.4142135623730950488016887242*x + 3.8284271247461900976033774484)/(x + 2.0000000000000000000000000000)
+QQbar 1/(r + 2) - (x^2 + 3.4142135623730950488016887242*x + 1.8284271247461900976033774484)/(x + 2.0000000000000000000000000000)
+QQbar 1/(r + 2) - (-x^2 - 3.4142135623730950488016887242*x - 1.8284271247461900976033774484)/(x + 2.0000000000000000000000000000)
+QQbar 1/(r + 2) * (x + 1.4142135623730950488016887242)/(x + 2.0000000000000000000000000000)
+QQbar 1/(r + 2) * (x + 1.4142135623730950488016887242)/(x + 2.0000000000000000000000000000)
+QQbar 1/(r + 2) / x^2 + 3.4142135623730950488016887242*x + 2.8284271247461900976033774484
+QQbar 1/(r + 2) / 1.0000000000000000000000000000/(x^2 + 3.4142135623730950488016887242*x + 2.8284271247461900976033774484)
+QQbar 1/(r + 2) == False
+QQbar 1/(r + 2) == False
+QQbar (r + 1)/(r^2 + 3) + (x^3 + 1.4142135623730950488016887242*x^2 + 4.0000000000000000000000000000*x + 5.2426406871192851464050661726)/(x^2 + 3.0000000000000000000000000000)
+QQbar (r + 1)/(r^2 + 3) + (x^3 + 1.4142135623730950488016887242*x^2 + 4.0000000000000000000000000000*x + 5.2426406871192851464050661726)/(x^2 + 3.0000000000000000000000000000)
+QQbar (r + 1)/(r^2 + 3) - (x^3 + 1.4142135623730950488016887242*x^2 + 2.0000000000000000000000000000*x + 3.2426406871192851464050661726)/(x^2 + 3.0000000000000000000000000000)
+QQbar (r + 1)/(r^2 + 3) - (-x^3 - 1.4142135623730950488016887242*x^2 - 2.0000000000000000000000000000*x - 3.2426406871192851464050661726)/(x^2 + 3.0000000000000000000000000000)
+QQbar (r + 1)/(r^2 + 3) * (x^2 + 2.4142135623730950488016887242*x + 1.4142135623730950488016887242)/(x^2 + 3.0000000000000000000000000000)
+QQbar (r + 1)/(r^2 + 3) * (x^2 + 2.4142135623730950488016887242*x + 1.4142135623730950488016887242)/(x^2 + 3.0000000000000000000000000000)
+QQbar (r + 1)/(r^2 + 3) / (x^3 + 1.4142135623730950488016887242*x^2 + 3.0000000000000000000000000000*x + 4.2426406871192851464050661726)/(x + 1.0000000000000000000000000000)
+QQbar (r + 1)/(r^2 + 3) / (x + 1.0000000000000000000000000000)/(x^3 + 1.4142135623730950488016887242*x^2 + 3.0000000000000000000000000000*x + 4.2426406871192851464050661726)
+QQbar (r + 1)/(r^2 + 3) == False
+QQbar (r + 1)/(r^2 + 3) == False
+False True False True x^2 + x -1.0 Univariate Polynomial Ring in x over Complex Field with 53 bits of precision Univariate Polynomial Ring in x over Complex Double Field
+Real Field with 53 bits of precision AA (x + 1.00000000000000)/(x + 2.00000000000000)
+Real Field with 53 bits of precision AA (x + 2.00000000000000)/(x + 1.00000000000000)
+Real Field with 53 bits of precision AA constant 2.00000000000000/(x + 2.00000000000000)
+Real Field with 53 bits of precision AA constant (x + 2.00000000000000)/2.00000000000000
+Real Field with 53 bits of precision another variable TypeError
+Real Field with 53 bits of precision another variable TypeError
+Real Field with 100 bits of precision AA (x + 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000)
+Real Field with 100 bits of precision AA (x + 2.0000000000000000000000000000)/(x + 1.0000000000000000000000000000)
+Real Field with 100 bits of precision AA constant 2.0000000000000000000000000000/(x + 2.0000000000000000000000000000)
+Real Field with 100 bits of precision AA constant (x + 2.0000000000000000000000000000)/2.0000000000000000000000000000
+Real Field with 100 bits of precision another variable TypeError
+Real Field with 100 bits of precision another variable TypeError

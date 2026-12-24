@@ -661,7 +661,13 @@ class IntegerModRing_(_ParentMethods):
 
             sage: GF(23).multiplicative_generator(), Integers(18).multiplicative_generator()
             (5, 11)
+            sage: Zmod(1).multiplicative_generator()
+            Traceback (most recent call last):
+            ...
+            ArithmeticError
         """
+        if self._n == 1:
+            raise ArithmeticError
         return _elt(self, int(primitive_root(self._n)))
 
     def primitive_element(self):
@@ -1000,8 +1006,11 @@ class IntegerMod:
     def _coerce_pair(self, b, op, rev=False):
         """(ring, a, b) for a binary operation, the smaller modulus winning."""
         refuse_inexact(self, b, op, rev)
+        if isinstance(b, IntegerMod) and _field_to_trivial(self._parent, b._parent):
+            _no_coercion(op, self, b)
         if isinstance(b, IntegerMod) and b._parent is not self._parent and self._parent._n % b._parent._n == 0:
-            R = b._parent
+            # At equal modulus the reduction Zmod(p) -> GF(p) is canonical.
+            R = self._parent if self._parent._is_gf and self._parent._n == b._parent._n else b._parent
             return R, self._v % R._n, b._v
         v = self._other(b, op)
         if v is None:
@@ -1141,6 +1150,8 @@ class IntegerMod:
         if getattr(b, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)
         if isinstance(b, IntegerMod) and b._parent is not self._parent:
+            if _field_to_trivial(self._parent, b._parent):
+                return False
             na, nb = self._parent._n, b._parent._n
             if nb % na == 0:
                 return self._v == b._v % na
@@ -1164,6 +1175,8 @@ class IntegerMod:
         return r if r is NotImplemented else not r
 
     def _cmp_value(self, b):
+        if isinstance(b, IntegerMod) and _field_to_trivial(self._parent, b._parent):
+            _no_coercion("<", self, b)
         # (None: b has its say, an array one answer for each value; then Python's TypeError)
         return self._other(b, "<")
 
@@ -4481,6 +4494,10 @@ def _ff_subfields(self, degree=0, name=None):
     return out
 
 
+def _field_to_trivial(A, B):
+    return (A._is_gf and B._n == 1) or (B._is_gf and A._n == 1)
+
+
 def _zmod_has_coerce_map_from(self, S):
     """Whether there is a coercion from S into Z/nZ: from itself, the
     integers, and Z/mZ with n | m; from no extension field (GF(2) has
@@ -4488,7 +4505,7 @@ def _zmod_has_coerce_map_from(self, S):
     if S is self or S is int or repr(S) == "Integer Ring":
         return True
     if isinstance(S, IntegerModRing_):
-        return S._n % self._n == 0
+        return not S._is_gf and S._n % self._n == 0
     return False
 
 

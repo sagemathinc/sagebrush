@@ -299,6 +299,18 @@ _MP_NAMES = {"atan": "arctan", "asin": "arcsin", "acos": "arccos", "asinh": "arc
              "acosh": "arccosh", "atanh": "arctanh"}
 
 
+def _field_compare(op):
+    """Compare a float-backed element with an exact scalar in its field."""
+    def compare(self, other):
+        if isinstance(other, (int, _Fraction)):
+            other = self.parent()(other)
+            if isinstance(other, _RealBig):
+                return getattr(_rr_mp()(self), op.__name__)(other._mp)
+        return op(self, other)
+    compare.__name__ = op.__name__
+    return compare
+
+
 class RealNumber(float):
     """A 53-bit real, printed as Sage prints elements of RR.
 
@@ -574,6 +586,12 @@ class RealNumber(float):
     __rtruediv__ = _r(float.__rtruediv__)
     __pow__ = _r(float.__pow__)
     __rpow__ = _r(float.__rpow__)
+    __eq__ = _field_compare(float.__eq__)
+    __ne__ = _field_compare(float.__ne__)
+    __lt__ = _field_compare(float.__lt__)
+    __le__ = _field_compare(float.__le__)
+    __gt__ = _field_compare(float.__gt__)
+    __ge__ = _field_compare(float.__ge__)
     __neg__ = _r(float.__neg__)
     __pos__ = _r(float.__pos__)
     __abs__ = _r(float.__abs__)
@@ -607,11 +625,34 @@ class RealNumber(float):
             plain = getattr(self, "_lit", None) is None and getattr(self, "_lit_ambiguous", None) is None
             return self if plain else float.__new__(RealNumber, float(self))
         import _sage_real
-        p = _sage_real._approx_prec(_sage_real.digits_to_prec(digits) if digits is not None else prec, 53)
+        p = _sage_real._approx_prec(_sage_real.digits_to_prec(digits) if prec is None and digits is not None else prec, 53)
         mp = getattr(self, "_mp", None)
         return _sage_real.RealField(p)(mp if mp is not None else float(self))
 
     numerical_approx = N = n
+
+    def __invert__(self):
+        return 1 / self
+
+    def conjugate(self):
+        """The number itself.
+
+        EXAMPLES::
+
+            sage: parent(RR(1).conjugate())
+            Real Field with 53 bits of precision
+        """
+        return self
+
+    def trunc(self):
+        """The integer part, rounded towards zero.
+
+        EXAMPLES::
+
+            sage: RR(-1.5).trunc()
+            -1
+        """
+        return _rr_mp()(self).trunc()
 
     # (methods, as Sage's: float's real and imag attributes are not)
     def real(self):
@@ -943,7 +984,13 @@ class RealNumber(float):
 
             sage: RR(5).gamma(), RR(1/2).gamma()
             (24.0000000000000, 1.77245385090552)
+            sage: RR(-oo).gamma(), RR(float('nan')).log_gamma()
+            (NaN, NaN)
         """
+        if self.is_negative_infinity() or self.is_NaN():
+            return RealNumber(_m.nan)
+        if self <= 0 and self.is_integer():
+            return 1 / self if not self else RealNumber(_m.nan)
         g = getattr(_m, "gamma", None)
         if g is not None:
             return _rr_fn(self, g, "gamma")
@@ -967,8 +1014,10 @@ class RealNumber(float):
             # (the principal branch, in CC, as Sage's: _sage_real._log_gamma_neg)
             import _sage_real
             return _sage_real.RealField_(53, "RNDN")(x).log_gamma()
-        if not x > 0:
-            raise NotImplementedError("log_gamma of a real number <= 0 (complex in Sage) is not available for RR elements in sagebrush yet; use log_gamma(x)")
+        if x == 0:
+            return RealNumber(_m.inf)
+        if _m.isnan(x):
+            return RealNumber(_m.nan)
         # (rounded once from the MP value: the C library's loses every digit
         # next to the zeros 1 and 2)
         return _rr_from_mp(_rr_mp()(x).log_gamma())
@@ -1734,6 +1783,10 @@ def _rr_fn(x, fn, mpname, *a):
     xf = float(x)
     try:
         r = fn(xf, *a)
+    except ValueError:
+        if mpname not in ("arcsin", "arccos", "arccosh", "arctanh"):
+            raise
+        r = None
     except OverflowError:
         r = None
     if r is not None:
@@ -2397,7 +2450,7 @@ def _int_n(n, prec=None, digits=None):
     if prec is None and digits is None:
         return RealNumber(n)
     import _sage_real
-    p = _sage_real.digits_to_prec(digits) if digits is not None else prec
+    p = _sage_real.digits_to_prec(digits) if prec is None and digits is not None else prec
     return _sage_real.RealField(p)(int(n))
 
 

@@ -20,7 +20,8 @@ test("board check helpers: verdicts, reasons, bounds and refusals", () => {
     "True True",
     "False 'it is not a number'",
     "True True",
-    "None {'undecided': 'the check could not decide whether these are close'}",
+    // (1 + 1e-12*I is a complex number, as in Sage, not a symbolic expression: its distance to 1 is exact, 1e-12)
+    "True True",
     "ValueError: close: give a tolerance, rel= or abs=",
     "ValueError: close: a tolerance is a finite number, at least 0",
     "TypeError: close: the answer: list is not a number",

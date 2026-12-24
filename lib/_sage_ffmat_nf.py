@@ -15,8 +15,7 @@ def _nf_meet(R, S, a, b):
         return _nf_pushout(R, S)
     # (a number field without an embedding, and a relative one, meets
     # nothing else: Sage's TypeError.  With one, it meets SR, and AA (a
-    # real field) and QQbar, by its embedding, and the numerical fields:
-    # not modelled)
+    # real field), QQbar and the numerical fields, by its embedding)
     import _sage_nf
     K, X, c = (R, S, b) if a in ("nf", "rel") else (S, R, a)
     if not _sage_nf._nf_embedded(K):
@@ -25,16 +24,83 @@ def _nf_meet(R, S, a, b):
         return X
     if c == "AA":
         return X if _sage_nf._more()._nf_real(K) else None
+    if c == "num":
+        from _sage_mpoly import _join
+        J = _join(K, X)
+        if J is not None:
+            return J
     raise NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
+
+
+def _i_of(K):
+    """The square root of -1 above the real axis in the number field K, by K's embedding; None where K has none.
+    Found once for a field."""
+    try:
+        return K._own_i
+    except AttributeError:
+        i = K._own_i = _find_i(K)
+        return i
+
+
+def _find_i(K):
+    import _sage_nf
+    if _rel_base(K):
+        i = _i_of(K.base_field())
+        return None if i is None else K(i)
+    if not _sage_nf._nf_embedded(K):
+        return None
+    n = _sage_nf._cyclo_order(K)
+    if n is not None:
+        return None if n % 4 else K.gen() ** (n // 4)
+    if K.degree() == 2:
+        p, q, D = _sage_nf._more()._quadratic_parts(K.gen())
+        if D >= 0 or not _sa().QQ(-D).is_square():
+            return None
+        return (K.gen() - p) / (q * _sa().QQ(-D).sqrt())
+    if K.degree() % 2 or _sage_nf._more()._nf_real(K):
+        return None
+    # (with i in K, every residue degree at a prime 3 mod 4 is even: a factor of odd degree modulo one, where the
+    # polynomial stays squarefree, shows that K has no i, without factoring over K)
+    for p in (3, 7, 11, 19, 23, 31, 43, 47, 59, 67, 71, 79, 83, 103, 107, 127):
+        if K._f[-1] % p:
+            fs = list(_sa().PolynomialRing(_sa().GF(p), "y")([int(c) for c in K._f]).factor())
+            if all(e == 1 for _, e in fs) and any(g.degree() % 2 for g, _ in fs):
+                return None
+    roots = _sa().PolynomialRing(K, "y")([1, 0, 1]).roots(multiplicities=False)
+    if not roots:
+        return None
+    # (i or -i: a double tells the two apart)
+    try:
+        g = complex(str(K._emb).replace("?", "").replace(" ", "").replace("*I", "j"))
+        z = sum(float(c) * g ** k for k, c in enumerate(roots[0].list()))
+    except (ValueError, OverflowError):
+        z = 0
+    if abs(z * z + 1) > 0.01:
+        raise NotImplementedError("the square root of -1 in %r is not available in sagebrush yet" % (K,))
+    return roots[0] if z.imag > 0 else -roots[0]
+
+
+def _i_scalar(K, o):
+    """The scalar o beside a vector, matrix or element over the number field K. The built-in a + b*I is an element of
+    its own field, Q(I): it is that combination of K's own square root of -1 where K has one, as in Sage, else the
+    symbolic a + b*I (Sage has no product there)."""
+    import _sage_nf
+    if not getattr(o, "_gaussian", False) or not (_rel_base(K) or _sage_nf._nf_embedded(K)):
+        return o
+    i = _i_of(K)
+    if i is None:
+        return _sa().SR(o)
+    a, b = map(_sa().QQ, o._gaussian_parts())
+    return K(a) + K(b) * i
 
 
 def _nf_pushout(R, S):
     """Where two number fields R and S meet, as Sage: the one of two
-    cyclotomic fields the other maps into (R when each does); a relative
-    field, for its base field and the cyclotomic fields inside that; None
-    for fields of which neither holds the other, or without an embedding;
-    NotImplementedError where one holds the other by their embeddings
-    (QuadraticField(5) in CyclotomicField(5)): not modelled."""
+    cyclotomic fields the other maps into (R when each does), or the one
+    that holds the other by their embeddings; a relative field, for its base
+    field and the cyclotomic fields inside that; None for fields of which
+    neither holds the other, or without an embedding; NotImplementedError
+    where the base of a relative field holds the other: not modelled."""
     import _sage_nf
     for L, K in ((R, S), (S, R)):
         if _rel_base(L):
@@ -54,6 +120,10 @@ def _nf_pushout(R, S):
             return None
         if not (_sage_nf._more()._nf_inside(R, S) or _sage_nf._more()._nf_inside(S, R)):
             return None
+        from _sage_mpoly import _join
+        J = _join(R, S)
+        if J is not None:
+            return J
     raise NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
 
 
@@ -144,7 +214,7 @@ def _matrix_ring(R, S, op):
         if _sage_nf._nf_embedded(R) and _sage_nf._nf_embedded(S) and _cyclo_meet(R, S) is None:
             # (QuadraticField(5) in CyclotomicField(5), by their embeddings)
             inside = _sage_nf._more()._nf_inside
-            return S if inside(R, S) else R if inside(S, R) else None
+            return R if inside(S, R) else S if inside(R, S) else None
     if {a, b} == {"nf", "num"}:
         import _sage_nf
         K, N = (R, S) if a == "nf" else (S, R)

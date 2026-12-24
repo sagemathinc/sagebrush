@@ -5,8 +5,8 @@ cyclotomic fields.  Values, errors and printing are the same whenever this loads
 from fractions import Fraction as _F
 
 from _sage_nf import (NumberField_absolute, NumberFieldElement, CyclotomicField, _RationalValue, _cyclo_maps, _cyclo_order,
-                      _cyclotomic, _inexact_number, _is_algebraic, _is_expression, _is_rational_polynomial, _nf_embedded,
-                      _prime_divisors, _refuse_inexact, _sa)
+                      _cyclotomic, _cyclotomic_coordinates, _inexact_number, _is_algebraic, _is_expression, _is_rational_polynomial,
+                      _nf_embedded, _prime_divisors, _refuse_inexact, _sa)
 
 
 def _with_inexact(a, b, op, rev=False):
@@ -250,6 +250,65 @@ def _quadratic_parts(x):
     return x._c[0] - x._c[1] * h1 / 2, x._c[1] * s / 2, D
 
 
+def _gaussian_parts(x):
+    """The rational numbers (a, b) with x = a + b*I in the quadratic field of x, a field with a root of -1 and an
+    embedding; None for another field."""
+    t = _quadratic_parts(x) if _nf_embedded(x._K) else None
+    r = None if t is None or t[2] >= 0 else _rational_root(-t[2])
+    return None if r is None else (t[0], t[1] * r)
+
+
+def _vector_norm(xs, p):
+    """The norm (p = 1, 2 or Infinity) of the elements xs of a field of a + b*I, and the Euclidean one over a
+    quadratic field when its square is rational, in SR; None for any other."""
+    sa = _sa()
+    g = [_gaussian_parts(x) for x in xs]
+    if None in g:
+        t = [_quadratic_parts(x) for x in xs] if _nf_embedded(xs[0]._K) else [None]
+        if p != 2 or None in t:
+            return None
+        # (|p + q*sqrt(D)|^2 = p^2 + q^2*|D|, and 2*p*q*sqrt(D) in a real field)
+        if t[0][2] > 0 and sum(a * b for a, b, D in t):
+            return None
+        return sa.SR(sa.QQ(sum(a * a + b * b * abs(D) for a, b, D in t))).sqrt()
+    q = [a * a + b * b for a, b in g]
+    if p == 2:
+        return sa.SR(sa.QQ(sum(q))).sqrt()
+    if p == 1:
+        return sum((sa.SR(sa.QQ(c)).sqrt() for c in q), sa.SR(0))
+    return sa.SR(sa.QQ(max(q))).sqrt() if p == sa.Infinity else None
+
+
+def _gaussian_of(x):
+    """(a, b), rational, with x = a + b*i for the i of x's field by its embedding (_i_of); None for another x."""
+    from _sage_ffmat_nf import _i_of
+    try:
+        i = _i_of(x._K)
+    except NotImplementedError:
+        return None
+    if i is None:
+        return None
+    c, d = x._c, i._c
+    k = next(k for k in range(1, len(d)) if d[k])
+    b = _F(c[k]) / d[k]
+    return (c[0] - b * d[0], b) if all(u == b * v for u, v in zip(c[1:], d[1:])) else None
+
+
+def _hash(x):
+    """The hash of an irrational element x: equal elements of different cyclotomic fields hash alike, by their
+    coordinates in the smallest cyclotomic field holding them (Sage's zeta9^3 and zeta3 are equal with different
+    hashes, audit B1356), and a + b*i as the built-in a + b*I it equals (I in {j} for j^2 = -1, as in Sage)."""
+    if hasattr(x._K, "_cyclotomic_order") and _cyclo_order(x._K) is None:
+        return hash(_cyclotomic_coordinates(x))  # (Magma mode's cyclotomic fields)
+    g = _gaussian_of(x)
+    if g is not None:
+        from _sage_expr import _gaussian_hash
+        return _gaussian_hash(_F(g[0]), _F(g[1]))
+    if _nf_embedded(x._K) or _cyclo_order(x._K) is not None:
+        return _embedded_hash(x)
+    return hash(tuple(x._c))
+
+
 def _from_expression(e, K):
     """The constant e of SR in the quadratic field K, by its embedding (sqrt(2) in QuadraticField(2) is the
     generator, as Sage), or a rational e in any field; None when K is not quadratic, TypeError when e is not in K."""
@@ -262,9 +321,24 @@ def _from_expression(e, K):
         z = QQbar(e)
     except (TypeError, ValueError, NotImplementedError, ArithmeticError):
         return None
+    return _from_algebraic(z, K, e)
+
+
+def _from_algebraic(z, K, e=None):
+    """The element z of QQbar or AA in the number field K: a rational one in any field, another by the embedding of a
+    quadratic K; None where that is not known here, TypeError (which names e) when z is not in K.
+
+    EXAMPLES::
+
+        sage: K = QuadraticField(2); K(AA(2).sqrt()/3), QuadraticField(-1, 'i')(QQbar(I) + 1), QQbar(I) in K
+        (1/3*a, i + 1, False)
+    """
+    e = z if e is None else e
     m = z.minpoly()
     if m.degree() == 1:
         return K(-_F(m[0]))
+    if K._n != 2:
+        return None
     g = K.gen()
     D = _quadratic_parts(g)[2]
     if m.degree() == 2:
@@ -892,6 +966,44 @@ class ElementMethods:
                 s = s + _expr(c) * exp(_expr(_F(2 * k, n)) * pi * I)
         return s
 
+    def real(self):
+        """The real part of an element a + b*i, in QQ; an element of a field with a real embedding itself.
+
+        EXAMPLES::
+
+            sage: z = parent(I)(3 + 4*I); z.real(), z.imag(), z.log()
+            (3, 4, log(4*I + 3))
+            sage: a = QuadraticField(2).gen(); a.real(), a.imag()
+            (a, 0)
+        """
+        return self._part("real")
+
+    def imag(self):
+        """The imaginary part of an element a + b*i, in QQ; 0 in a field with a real embedding."""
+        return self._part("imag")
+
+    def real_part(self):
+        """The real part of an element a + b*i, in QQ."""
+        return self._part("real_part")
+
+    def imag_part(self):
+        """The imaginary part of an element a + b*i, in QQ."""
+        return self._part("imag_part")
+
+    def _part(self, name):
+        t = _gaussian_parts(self)
+        if t is not None:
+            return _sa().QQ(t[name.startswith("imag")])
+        if len(name) == 4 and _nf_embedded(self._K) and _nf_real(self._K) and self._K._n == 2:
+            return self if name == "real" else _sa().QQ(0)
+        raise AttributeError("'%s' object has no attribute '%s'" % (type(self).__name__, name))
+
+    def log(self, *base):
+        """The logarithm of an element a + b*i, in SR."""
+        if _gaussian_parts(self) is None:
+            raise AttributeError("'%s' object has no attribute 'log'" % type(self).__name__)
+        return _sa().SR(self).log(*base)
+
     def denominator(self):
         """The least positive integer d with integer coordinates of d times the element.
 
@@ -920,8 +1032,8 @@ class ElementMethods:
         """self op other for "<", "<=", ">", ">=" and an operand that is no element of the field: beside a
         field with an embedding, an inexact number (for a rational element), or one of SR, AA or QQbar."""
         import operator
-        if type(self._K) is not NumberField_absolute or not _nf_embedded(self._K):
-            return NotImplemented
+        if type(self._K) is not NumberField_absolute or not _nf_embedded(self._K) or type(other) is complex:
+            return NotImplemented  # (Python's complex numbers have no order)
         f = {"<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge}[op]
         if _inexact_number(other):
             if self._is_rational():
@@ -949,6 +1061,10 @@ class ElementMethods:
                     if u < v or v < u:
                         return f(0, 1 if u < v else -1)
                 raise
+        if _is_algebraic(other):
+            # (by the values, as from the other side: AlgebraicNumber._comparable)
+            x = other._comparable(self)
+            return NotImplemented if x is None else f(x, other)
         import _sage_qqbar
         return f(_sage_qqbar._convert(self), other)
 

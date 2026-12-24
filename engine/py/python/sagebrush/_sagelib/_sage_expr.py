@@ -1086,6 +1086,41 @@ def _ring_roots(f, x, ring):
     return p.roots()
 
 
+def _meet_i(c, f):
+    """The polynomial f and the constant a + b*I as polynomials over a field
+    that has both: f's own, or Q(I) for f over ZZ and QQ; None if there is
+    none."""
+    from _sage_frac import _own_i
+    R = f.parent()
+    B = R.base_ring()
+    if type(f).__name__ == "Polynomial":
+        from _sage_nf import _gaussian_coordinates
+        B = _gaussian_coordinates()
+        R = B[R.variable_name()]
+    i = _own_i(c, B)
+    return None if i is None else (R(f), R(i))
+
+
+def _own(c, f):
+    """The constant c = a + b*I in the ring of coefficients of f, a polynomial in several variables or a fraction of
+    them, when that is QQbar or a number field with a root of -1; else None."""
+    from _sage_frac import _own_i
+    B = (f._num if type(f).__name__ == "MFraction" else f).parent().base_ring()
+    i = _own_i(c, B)
+    return None if i is None or type(i) is Expression else i
+
+
+def _over_qqbar(f):
+    """f is a polynomial in one variable over QQbar."""
+    import sage_all as sa
+    return type(f).__name__ == "Polynomial_ff" and f.base_ring() is sa.QQbar
+
+
+def _gaussian_hash(a, b):
+    """The hash of a + b*I, b != 0, for rational a and b: an element of a number field equal to it hashes so too."""
+    return hash(("I", a, b))
+
+
 class Expression:
     """An element of Sage's symbolic ring.
 
@@ -1097,9 +1132,12 @@ class Expression:
         ((x + 1)^2, 2*x + 2, 1/3*x^3 + x^2 + x, 16)
     """
 
-    __slots__ = ("_s", "_repr", "_fast", "_h", "_sides", "__weakref__")
+    __slots__ = ("_s", "_repr", "_fast", "_h", "_sides", "_gaussian", "__weakref__")
 
-    def __init__(self, s):
+    def __init__(self, s, gaussian=False):
+        # I and its field arithmetic share the symbolic wire representation
+        # of SR(I), but have different coercions before entering SR.
+        self._gaussian = gaussian
         if _SPECIAL_RE.search(s):
             if _FLOAT_RE.search(s):
                 s = _complete_special(s)
@@ -1110,22 +1148,76 @@ class Expression:
         self._s, self._repr, self._fast, self._h = s, None, None, None
 
     def __reduce__(self):
-        return (Expression, (self._s,))
+        return (Expression, (self._s, self._gaussian))
 
     def parent(self):
-        """The symbolic ring SR.
+        """The symbolic ring SR, or the Gaussian field before conversion to SR.
 
         EXAMPLES::
 
             sage: x.parent()
             Symbolic Ring
+            sage: (I^2).parent() == I.parent(), SR(I).parent() == SR
+            (True, True)
         """
+        if self._gaussian:
+            from _sage_nf import _gaussian_coordinates
+            return _gaussian_coordinates()
         return SR_parent
 
     # --- arithmetic
+    def _unit_power(self):
+        # An exact Gaussian exponent leaves the power unevaluated in SR.
+        # Keep its operands for display, but decide relations using one.
+        return self._s.startswith("P{n1/1;}{z")
+
+    def _gaussian_parts(self):
+        parts = self._s[1:-1].split(";")
+        return _Fraction(parts[0]), _Fraction(parts[1]) if len(parts) == 2 else _Fraction(0)
+
+    def _gaussian_pair(self, other):
+        import sage_all as sa
+        from _sage_rdf import RealDoubleElement, ComplexDoubleElement
+        C = sa.CDF if isinstance(other, (RealDoubleElement, ComplexDoubleElement)) else sa.ComplexField(other.prec())
+        return C(*self._gaussian_parts()), C(other)
+
+    def _gaussian_op(self, op, other, rev):
+        import _sage_expr_more
+        return _sage_expr_more._gaussian_op(self, op, other, rev)
+
     def _bin(self, op, other, rev=False):
         if type(other).__name__ == "_TowerPolynomial" and other.base_ring() is SR_parent:
             return NotImplemented
+        if self._gaussian and (_exp_in_own_field(other) or _algebraic(other)):
+            return self._gaussian_op(op, other, rev)
+        if type(other).__name__ == "FractionFieldElement" and (self._gaussian or other._num.parent().base_ring() is SR_parent):
+            return NotImplemented  # (I + 1/t, or 1/t over SR: the fraction's own sum)
+        if self._gaussian and op != "pow" and type(other).__name__ in ("MPolynomial", "MFraction") and _own(self, other) is not None:
+            return NotImplemented  # (a + I for a of K['a, b'], K with a root of -1: the polynomial's own sum)
+        if self._gaussian and op != "pow" and (type(other).__name__ == "Polynomial_nf" or _over_qqbar(other)):
+            # (y over QQbar or a number field with a root i of -1: i + y, a polynomial, as y + I)
+            m = _meet_i(self, other)
+            if m is not None:
+                a, b = m if rev else m[::-1]
+                if op == "div" and rev and b:
+                    return a * a.parent()(1 / b[0])
+                return a + b if op == "add" else a - b if op == "sub" else a * b if op == "mul" else a / b
+        if _algebraic(other) and op != "pow":
+            # (a number of SR and an algebraic number are two numbers: SR(2) + AA(5).sqrt() is 4.236067977499789?,
+            # as Sage; with sqrt(2), pi or x the sum is an expression)
+            if self.is_numeric():
+                r = other._binop(self, {"add": "+", "sub": "-", "mul": "*", "div": "/"}[op], not rev)
+                if r is not NotImplemented:
+                    return r
+            try:
+                other = other._mixed_symbolic()
+            except NotImplementedError:
+                # (AA(2)^(1/3) has no exact expression here: beside an algebraic one, sqrt(2) but not pi or x,
+                # the answer is an algebraic number)
+                e = other._coerce(self)
+                if e is None:
+                    raise
+                return other._binop(e, {"add": "+", "sub": "-", "mul": "*", "div": "/"}[op], not rev)
         if type(other).__name__ == "PolynomialInexact" and self._s == "z0/1;1/1;":
             # (I with a polynomial over an inexact field is over its complex field:
             # I*t in RR[t] is in CC[t], as Sage)
@@ -1139,7 +1231,20 @@ class Expression:
             r = _rel_arith(op, self, Expression(o), rev)
             if r is not None:
                 return r
+        gaussian = self._gaussian and (isinstance(other, (int, _Fraction)) or
+                                       isinstance(other, Expression) and other._gaussian)
+        if op == "pow" and gaussian:
+            exponent = self if rev else other
+            if isinstance(exponent, Expression):
+                a, b = exponent._gaussian_parts()
+                if b:
+                    # This is a symbolic power even when the base is 0 or 1.
+                    return Expression("P{%s}{%s}" % ((o, self._s) if rev else (self._s, o)))
+                if a and a.denominator == 1:
+                    raise NotImplementedError("non-integral exponents not supported")
         r = _one(op, o, self._s) if rev else _one(op, self._s, o)
+        if gaussian and r._s.startswith(("n", "z")):
+            r._gaussian = True
         if r._s == "c?" and op in _SIGN_ERRORS and ("c+" in (o, self._s) or "c-" in (o, self._s)):
             # oo*0, oo - oo: Sage's infinity raises (SignError), where the
             # engine's arithmetic gives NaN
@@ -1158,6 +1263,8 @@ class Expression:
         if mod is not None:
             # (the modulus was ignored: pow(SR(2), 3/2, 5) was 2*sqrt(2)), as Sage
             raise TypeError("the 3-argument version of pow() is not supported")
+        if self._gaussian and self._s == "n0/1;" and isinstance(o, (int, _Fraction)) and o < 0 and o.denominator == 1:
+            raise ZeroDivisionError("division by zero")
         if self._s == "ce" and _exp_in_own_field(o):
             # e^x for an element x of a real or complex field is x.exp() in
             # x's field, as Sage: e^727.95 is past the doubles, 1.39...e316
@@ -1173,9 +1280,48 @@ class Expression:
     def __neg__(self):
         if self._s[:1] == "R":
             return _rel_arith("mul", self, Expression(_to_s(-1)), False)
-        return _one("neg", self._s)
+        r = _one("neg", self._s)
+        r._gaussian = self._gaussian
+        return r
     def __pos__(self): return self
+    def __invert__(self):
+        return 1 / self
+
+    def _gaussian_norm(self):
+        a, b = self._gaussian_parts()
+        from sage_all import QQ
+        return QQ(a*a + b*b)
+
+    @property
+    def norm(self):
+        """The norm method of an element of the Gaussian field.
+
+        EXAMPLES::
+
+            sage: (1+I).norm()
+            2
+        """
+        if not self._gaussian:
+            raise AttributeError("norm")
+        return self._gaussian_norm
+
+    @property
+    def trace(self):
+        """The trace method of an element of the Gaussian field.
+
+        EXAMPLES::
+
+            sage: (2+I).trace()
+            4
+        """
+        if not self._gaussian:
+            raise AttributeError("trace")
+        return lambda: 2 * self.real()
+
     def __abs__(self):
+        if self._gaussian:
+            from sage_all import sqrt
+            return sqrt(self._gaussian_norm())
         r = _one("fun", "abs", self._s)
         if _ASSUMPTIONS and r._op()[0] == "fun:abs":
             sg = _sign_of(self)
@@ -1186,7 +1332,29 @@ class Expression:
     # --- relations: x == 2 is an equation; bool() decides it
     def _rel(self, op, other, left=False):
         """The relation self op other (other op self if left)."""
-        if op not in ("==", "!=") and _algebraic(other) and (not other._is_real() or _nonreal_algebraic(self)):
+        if self._gaussian:
+            if op in ("==", "!=") and type(other).__name__ in ("NumberFieldElement", "_RelativeElement"):
+                return (other == self) == (op == "==")  # (two number field elements: True or False)
+            import operator
+            cmp = {"==": operator.eq, "!=": operator.ne, "<": operator.lt,
+                   "<=": operator.le, ">": operator.gt, ">=": operator.ge}[
+                       {"<": ">", "<=": ">=", ">": "<", ">=": "<="}.get(op, op) if left else op]
+            if op not in ("==", "!=") and type(other) is complex:
+                return NotImplemented  # (Python's complex numbers have no order)
+            if isinstance(other, (int, _Fraction)):
+                return cmp(self._gaussian_parts(), (other, 0))
+            if isinstance(other, Expression) and other._gaussian:
+                return cmp(self._gaussian_parts(), other._gaussian_parts())
+            if _algebraic(other):
+                if not other.parent().has_coerce_map_from(self.parent()):
+                    if op in ("==", "!="):
+                        return op == "!="
+                    raise TypeError("cannot compare elements of these parents")
+                return cmp(other.parent()(self), other)
+            if _exp_in_own_field(other):
+                return cmp(*self._gaussian_pair(other))
+        if op not in ("==", "!=") and _algebraic(other) and not self._unit_power() and (
+                not other._is_real() or _nonreal_algebraic(self)):
             # (an order with a non-real element of QQbar, on either side, is
             # QQbar's own, as before it converted: SR(2) > QQbar(I) and
             # SR(I) < QQbar(2) are True, as in Sage)
@@ -1245,10 +1413,31 @@ class Expression:
         """
         if type(other) in (float, complex, bool):
             return NotImplemented
+        if self._gaussian and type(other).__name__ == "FractionFieldElement" and _DUNDER_REL[op] in ("==", "!="):
+            return self == other if _DUNDER_REL[op] == "==" else self != other
         return self._rel(_DUNDER_REL[op], other, left=True)
 
-    def __eq__(self, o): return self._rel("==", o)
-    def __ne__(self, o): return self._rel("!=", o)
+    def __eq__(self, o):
+        if self._gaussian and type(o).__name__ in ("MPolynomial", "MFraction") and (i := _own(self, o)) is not None:
+            return o == i
+        if self._gaussian and type(o).__name__ == "FractionFieldElement" and o._num.parent().base_ring() is not SR_parent:
+            r = o.__eq__(self)
+            return False if r is NotImplemented else r
+        return self._rel("==", o) if not self._gaussian or type(o).__name__ not in ("Polynomial", "Polynomial_nf") and not _over_qqbar(o) else self._is_constant(o)
+
+    def __ne__(self, o):
+        if self._gaussian and type(o).__name__ in ("MPolynomial", "MFraction") and (i := _own(self, o)) is not None:
+            return o != i
+        if self._gaussian and type(o).__name__ == "FractionFieldElement" and o._num.parent().base_ring() is not SR_parent:
+            r = o.__ne__(self)
+            return True if r is NotImplemented else r
+        return self._rel("!=", o) if not self._gaussian or type(o).__name__ not in ("Polynomial", "Polynomial_nf") and not _over_qqbar(o) else not self._is_constant(o)
+
+    def _is_constant(self, f):
+        # (a + b*I beside a polynomial over a number field, QQbar, ZZ or QQ: True or False, no relation)
+        m = _meet_i(self, f)
+        return m is not None and m[0] == m[1]
+
     def __lt__(self, o): return self._rel("<", o)
     def __le__(self, o): return self._rel("<=", o)
     def __gt__(self, o): return self._rel(">", o)
@@ -1268,6 +1457,11 @@ class Expression:
                 num, den = s[1:-1].split("/")
                 value = _Fraction(int(num), int(den))
                 h = hash(value)
+            except ValueError:
+                pass
+        elif s.startswith("z") and s.count("/") == 2 and "." not in s:
+            try:
+                h = _gaussian_hash(*(_Fraction(int(n), int(d)) for n, d in (t.split("/") for t in s[1:-1].split(";"))))
             except ValueError:
                 pass
         if h is None:
@@ -1363,6 +1557,9 @@ class Expression:
             sage: bool(x^2 - 1 == (x - 1)*(x + 1)), bool(x < x + 1), bool(x == 1)
             (True, True, False)
 
+            sage: parent(1^I), bool(1^I == 1), bool(1 != 1^I)
+            (Symbolic Ring, True, False)
+
         A relation with an infinity: see _infinite_relation.
         """
         op = self._op()
@@ -1376,6 +1573,10 @@ class Expression:
                     self, a, b = _one("rel", kind, u._s, v._s), u, v
                     if not self.is_relational():
                         return bool(self)
+            if a._unit_power():
+                a = Expression("n1/1;")
+            if b._unit_power():
+                b = Expression("n1/1;")
             inf = _infinite_relation(kind, a, b)
             if inf is not None:
                 return inf
@@ -1906,6 +2107,10 @@ class Expression:
 
         EXAMPLES::
 
+            sage: (x + pi).numerical_approx()
+            Traceback (most recent call last):
+            ...
+            TypeError: cannot evaluate symbolic expression numerically
             sage: pi.n(), sqrt(2).n(), (1 + I).n(), exp(1).N()  # sagebrush only
             (3.14159265358979, 1.41421356237310, 1.00000000000000 + 1.00000000000000*I, 2.71828182845905)
             sage: m = integrate(exp(-x^2)*log(x), x, 4, 5)
@@ -1915,9 +2120,24 @@ class Expression:
             Traceback (most recent call last):
             ...
             NotImplementedError: cannot evaluate integrate(e^(-x^2)*log(x), x, 4, 5) at 100 bits
+            sage: N(SR(1.5)), SR(1.5) + x
+            (1.50000000000000, x + 1.50000000000000)
+            sage: y = var('y'); v = integrate(y*sin(sin(x)), x, 0, 1)
+            sage: v.n(80)
+            Traceback (most recent call last):
+            ...
+            TypeError: cannot evaluate symbolic expression numerically
+            sage: N(v, digits=20)
+            Traceback (most recent call last):
+            ...
+            TypeError: cannot evaluate symbolic expression numerically
+            sage: assume(y > 0); w = integrate(sin(sin(x)), x, 0, y)
+            sage: (1 + w).n(80)
+            Traceback (most recent call last):
+            ...
+            TypeError: unable to simplify to float approximation
+            sage: forget()
         """
-        if self.is_relational():
-            return _one("rel", _relop(self._op()[0][4:]), _expr(self.lhs().n())._s, _expr(self.rhs().n())._s)
         if "F9:integrate4{" in self._s:
             from _sage_real import digits_to_prec
             bits = digits_to_prec(digits) if digits is not None else prec
@@ -1931,8 +2151,10 @@ class Expression:
                     if reduced._op()[0] == "float" and bits is not None and bits > 53:
                         return float(reduced)
                     return reduced.n(prec, digits)
-        if self._names():
-            return self._n_partial()
+            # What is left has a free variable: Sage's TypeError here, since
+            # N() hands an integral back to this method.
+            raise TypeError("unable to simplify to float approximation" if _integral_free_bounds(self)
+                            else "cannot evaluate symbolic expression numerically")
         if self._s.startswith("F4:@max") and self._op()[0] == "fun:max":
             return max(t.n(prec, digits) for t in self.operands())
         import _sage_real
@@ -2003,31 +2225,6 @@ class Expression:
             if "F9:conjugate1{" in s:
                 rules.extend((s, Expression(s)._base_conjugates()._s))
         return _one("subs", self._s, *rules)
-
-    def _n_partial(self):
-        # numerical approximation of the constants of an expression with variables
-        ops = self._op()
-        tag = ops[0]
-        if tag in ("symbol",):
-            return self
-        if tag in ("rational", "complex", "float", "constant"):
-            return _expr(self.n())
-        kids = [Expression(s)._n_partial() if Expression(s)._names() else _expr(Expression(s).n()) for s in ops[1:]]
-        if tag == "add":
-            r = kids[0]
-            for k in kids[1:]:
-                r = r + k
-            return r
-        if tag == "mul":
-            r = kids[0]
-            for k in kids[1:]:
-                r = r * k
-            return r
-        if tag == "pow":
-            return kids[0] ** kids[1]
-        if tag.startswith("fun:"):
-            return _one("fun", tag[4:], *[k._s for k in kids])
-        return self
 
     numerical_approx = N = n
 
@@ -2948,6 +3145,9 @@ class Expression:
             sage: (3 + 4*I).real(), (3 + 4*I).real_part()
             (3, 3)
         """
+        if self._gaussian:
+            import sage_all as sa
+            return sa.QQ(self._gaussian_parts()[0])
         return _real_imag(self, 0)
 
     def imag(self):
@@ -2958,6 +3158,9 @@ class Expression:
             sage: (3 + 4*I).imag(), (3 + 4*I).imag_part()
             (4, 4)
         """
+        if self._gaussian:
+            import sage_all as sa
+            return sa.QQ(self._gaussian_parts()[1])
         return _real_imag(self, 1)
 
     real_part, imag_part = real, imag
@@ -2974,7 +3177,9 @@ class Expression:
             # Keep the operation symbolic even when the first rectangle
             # straddles a cut. Conjugate the result of each refinement.
             return _one("fun", "conjugate", self._s)
-        return self.real() - Expression(_call("const", "I")[0]) * self.imag()
+        v = self.real() - Expression(_call("const", "I")[0]) * self.imag()
+        v._gaussian = self._gaussian
+        return v
 
     def abs(self):
         """The absolute value.
@@ -3568,6 +3773,7 @@ class _ObjectExpression(Expression):
     def __init__(self, value):
         self._value = value
         self._fast = self._h = None
+        self._gaussian = False
 
     def __getattr__(self, name):
         # Only serialize a scalar when an engine operation needs it.
@@ -3706,6 +3912,8 @@ class _SymbolicRing:
             sage: SR(AA(2).sqrt()*AA['a,b'].gen())
             1.414213562373095?*a
         """
+        if isinstance(v, Expression) and v._gaussian:
+            return Expression(v._s)
         # A decimal literal keeps its digits for subsequent conversion to QQ.
         if type(v) is complex or (isinstance(v, float) and type(v).__name__ == "_RealLiteral"):
             return _ObjectExpression(v)
@@ -4196,6 +4404,7 @@ def _bare(s):
     """The Expression of the serialization s as it is (no call completed:
     for reading the operator of a call _complete_mp evaluates)."""
     e = Expression.__new__(Expression)
+    e._gaussian = False
     e._s, e._repr, e._fast, e._h = s, None, None, None
     return e
 
@@ -5976,6 +6185,41 @@ def _function(name, numeric=None, cnumeric=None):
         else:
             _check_call(name, args, kw)
             _no_strings(args)
+        if len(args) == 1 and not kw:
+            a = args[0]
+            # Simplify inverse pairs before evaluating their real domains.
+            # Negative rational arguments use pi - arccos(-a) in SR.
+            if name == "arccos" and isinstance(a, (int, _Fraction)) and a < 0:
+                return pi - f(-a)
+            if name in ("sin", "cos", "tan") and isinstance(a, Expression) and a._s.startswith("F6:arccos1{"):
+                u = Expression(a._op()[1])
+                if name == "cos":
+                    return u
+                root = (1 - u**2) ** _Fraction(1, 2)
+                return root if name == "sin" else root / u
+            if isinstance(a, float) and type(a) is not float:
+                from _sage_lang import RealNumber
+                from _sage_rdf import RealDoubleElement
+                if isinstance(a, (RealNumber, RealDoubleElement)):
+                    if name in ("arcsin", "arccos"):
+                        return getattr(a, name)()
+                    if name in ("arccosh", "arctanh"):
+                        if isinstance(a, RealNumber):
+                            return getattr(a, name)()
+                        if name == "arccosh" and (a < 1 or not _m.isfinite(a)):
+                            import cmath
+                            from _sage_rdf import CDF
+                            if not _m.isfinite(a):
+                                return CDF(_m.nan, _m.nan)
+                            return CDF(cmath.acosh(float(a))) if a else I * pi / 2
+                        return RealDoubleElement(getattr(RealNumber(a), name)())
+                    if name in ("cot", "csc"):
+                        if isinstance(a, RealDoubleElement):
+                            if a == 0:
+                                return Expression("cu")
+                            return RealDoubleElement(numeric(float(a)) if _m.isfinite(a) else _m.nan)
+                        if a == 0:
+                            return 1 / a
         if args and all(_numeric_arg(a) or isinstance(a, int) for a in args) and any(_numeric_arg(a) for a in args):
             if numeric is not None and not any(isinstance(a, complex) for a in args):
                 # RR's elements past the doubles (an _RealBig), and values
@@ -6097,6 +6341,34 @@ def _special_function(name, nargs=(1,)):
     floats and complexes where Sage evaluates there, else an expression
     (whose float calls the engine leaves to _complete_special)."""
     def f(*args):
+        if len(args) == 1 and name in ("gamma", "log_gamma", "psi", "zeta") and _exp_in_own_field(args[0]):
+            import _sage_expr_more
+            value = _sage_expr_more._field_special(name, args[0], f)
+            if value is not None:
+                return value
+        from _sage_real import RealNumberMP
+        if len(args) == 1 and isinstance(args[0], RealNumberMP):
+            a = args[0]
+            R = a.parent()
+            if name == "log_gamma":
+                if a < 0 and a.is_integer():
+                    from _sage_real import ComplexField
+                    return ComplexField(a.prec())(_m.nan, _m.nan)
+                return a.log_gamma()
+            if name == "psi" and a.is_integer():
+                if a <= 0:
+                    return R(_m.nan)
+                if a == 1:
+                    return -R.euler_constant()
+                if a == 2:
+                    return 1 - R.euler_constant()
+            if name == "zeta" and a.is_integer():
+                if a == 1:
+                    return R(_m.inf)
+                if a <= 0:
+                    z = f(int(a))
+                    if not isinstance(z, Expression):
+                        return R(z)
         if len(args) not in nargs:
             raise TypeError("%s() takes %s arguments (%d given)" % (name, " or ".join(map(str, nargs)), len(args)))
         _no_strings(args)
@@ -6126,6 +6398,15 @@ def _special_function(name, nargs=(1,)):
             if v is _UnsignedInfinity:
                 return Expression("cu")
             if v is not None:
+                if len(args) == 1 and name in ("gamma", "log_gamma", "psi", "zeta"):
+                    a = args[0]
+                    if type(a).__name__ == "RealDoubleElement":
+                        from _sage_rdf import RDF, CDF
+                        if a == 0 and name == "log_gamma":
+                            return CDF(_m.nan, _m.nan)
+                        return CDF(v) if isinstance(v, complex) else RDF(v)
+                    if type(a).__name__ == "ComplexNumber":
+                        return a.parent()(v)
                 if isinstance(v, complex):
                     from _sage_matrix import ComplexNumber
                     return ComplexNumber(v.real, v.imag)
@@ -6406,10 +6687,10 @@ _FUNCTION_DOCS = {
         gamma(x)*psi(x)
         sage: gamma(CC(-1)), gamma(RR(-1))
         (Infinity, NaN)
-        sage: gamma(-1.0 + 0.0*I)  # the engine keeps -1.0 + 0.0*I as -1.0  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        _sage_expr._AmbiguousPole: gamma(-1.0) is a pole where Sage's value depends on whether the argument is real or complex, which this expression no longer tells; evaluate gamma at a RealNumber or ComplexNumber""",
+        sage: gamma(RR(0)), gamma(-RR(0)), gamma(RDF(0))
+        (+infinity, -infinity, NaN)
+        sage: gamma(-1.0 + 0.0*I)
+        Infinity""",
     'erf': """The error function (numerical values from lib/_special.py, real
     or complex).
 
@@ -7023,6 +7304,8 @@ def log(v, b=None, base=None):
             raise TypeError("log() got both b and base")
         b = base
     if b is None:
+        if type(v).__name__ == "RealDoubleElement":
+            return v.log()
         return _log1(v)
     if isinstance(v, int) and isinstance(b, int) and v > 0 and b > 1:
         # exact when v is a power of b (Sage: log(8, 2) = 3)
@@ -7219,7 +7502,7 @@ def function(name, *, nargs=None, latex_name=None, **kwds):
 
 pi = Expression("cp")
 e = Expression("ce")
-I = Expression(_call("const", "I")[0])
+I = Expression(_call("const", "I")[0], gaussian=True)
 oo = infinity = Infinity = Expression("c+")
 euler_gamma = Expression("cg")
 x = Expression(_sym_s("x"))
@@ -9422,6 +9705,14 @@ def _reduce_maxima(expr):
 
 
 _OPERATORS["max"] = max_symbolic
+
+
+def _integral_free_bounds(expr):
+    """Whether an integral in expr has a bound with a free variable."""
+    if expr._s.startswith("F9:integrate4{"):
+        f, x, a, b = expr.operands()
+        return bool(a._names() or b._names()) or _integral_free_bounds(f)
+    return any(_integral_free_bounds(o) for o in expr.operands() if "F9:integrate4{" in o._s)
 
 
 def _evaluate_integrals(expr, bits):

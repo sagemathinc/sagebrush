@@ -900,18 +900,15 @@ def _vector_pushout(R, S):
     """The ring in which vectors over R and over S meet (their sum, product
     and cross product lie over it), as Sage's coercion finds it; None when
     Sage has none (TypeError); NotImplementedError for rings whose meeting
-    sagebrush does not model (number fields with other fields: their
-    embeddings).
+    sagebrush does not model.
 
     EXAMPLES::
 
         sage: K = QuadraticField(2)
         sage: (vector(QQ, [1, 2]) + vector(K, [1, 1])).parent()
         Vector space of dimension 2 over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
-        sage: vector(RDF, [1, 2]) + vector(K, [1, 1])  # sagebrush only (Sage: (2.0, 3.0))
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: vectors over Real Double Field and Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? are not available together in sagebrush yet
+        sage: vector(RDF, [1, 2]) + vector(K, [1, 1])
+        (2.0, 3.0)
     """
     if R is S or R == S:
         return R
@@ -1451,6 +1448,10 @@ def _scalar_parent(s):
     if isinstance(s, _sage_matrix.Matrix):
         return None
     sa = _sa()
+    if type(s) is sa._Expr:
+        # (I too, whose parent is a field of its own: beside a matrix or a
+        # vector it is in SR, but over a number field, _i_scalar)
+        return sa.SR
     par = getattr(s, "parent", None)
     if callable(par) and not isinstance(s, type):
         try:
@@ -1610,6 +1611,11 @@ def _coerced_eq(x, y):
         return NotImplemented
     kind, R, rows, ncols = a
     if b[0] == "scalar":
+        if _nf_ring(R) and b[1] is _sa().SR:
+            i = _nf()._i_scalar(R, y)
+            if getattr(y, "_gaussian", False) and type(i) is _sa()._Expr:
+                return False  # (Q(I) and a field without I: no common parent, as Sage)
+            y, b = i, _shape(i)
         if kind == "vector" or len(rows) != ncols:
             # (no coercion of a scalar into a free module or a non-square
             # matrix space; an integral zero converts to its zero)
@@ -2217,6 +2223,8 @@ class FFVector:
         return P is not None and _ring_class(P) is None
 
     def __mul__(self, o):
+        if _nf_ring(self._base):
+            o = _nf()._i_scalar(self._base, o)
         if _nf_base(self._base):
             import _sage_matrix
             if _sage_matrix._poly_scalar(o):
@@ -2259,6 +2267,8 @@ class FFVector:
             ...
             TypeError: unsupported operand parent(s) for *: 'Rational Field' and 'Vector space of dimension 2 over Finite Field of size 5'
         """
+        if _nf_ring(self._base):
+            o = _nf()._i_scalar(self._base, o)
         if _nf_base(self._base):
             import _sage_matrix
             if _sage_matrix._poly_scalar(o):
@@ -2297,6 +2307,8 @@ class FFVector:
             ...
             TypeError: unsupported operand parent(s) for *: 'Vector space of dimension 2 over Finite Field of size 5' and 'Rational Field'
         """
+        if _nf_ring(self._base):
+            o = _nf()._i_scalar(self._base, o)
         r = _nf_divide(self, o)
         if r is not None:
             return r
@@ -2374,6 +2386,8 @@ class FFVector:
             1.41421356237310e200
             sage: v = vector(QQbar, [I, 1]).norm(); v, v.parent()
             (1.414213562373095?, Algebraic Real Field)
+            sage: K = parent(I); vector(K, [1, I]).norm(), vector(K, [3 + 4*I, 1]).norm(1), vector(K, [2, I]).norm(oo)
+            (sqrt(2), 6, 2)
             sage: vector(GF(7), [3, 4]).norm()
             Traceback (most recent call last):
             ...
@@ -2400,8 +2414,11 @@ class FFVector:
             return _p_norm(vals, p, lambda s, q: s if q == 1 else s.nth_root(int(q)), check)
         import _sage_nf
         if isinstance(B, _sage_nf.NumberField_absolute):
-            # (Sage's checks of p; the norm itself, an element of K, QQ or
-            # SR by the embedding, is not modelled)
+            # (Sage's checks of p; the norm itself is in SR over a field of a + b*i, or a square root of a rational
+            # number over a quadratic field, and not modelled elsewhere)
+            t = _sage_nf._more()._vector_norm(self._e, p) if self._e else None
+            if t is not None:
+                return t
             if self._e and (_inf_sign(p) > 0 or not p < 1):
                 raise NotImplementedError("the norm of a vector over %r is not available in sagebrush yet" % (B,))
             return _p_norm([], p, None)
@@ -3066,6 +3083,8 @@ class FFMatrix:
     _is_ffmatrix = True
 
     def _scalar(self, c):
+        if _nf_ring(self._base):
+            c = _nf()._i_scalar(self._base, c)
         return _admit(self._base, c)
 
     def _numeric_eq(self, o):

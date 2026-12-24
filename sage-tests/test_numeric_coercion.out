@@ -1,0 +1,306 @@
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, True)
+TypeError cannot evaluate symbolic expression numerically
+TypeError cannot evaluate symbolic expression numerically
+TypeError cannot evaluate symbolic expression numerically
+TypeError cannot evaluate symbolic expression numerically
+1.00000000000000
+(Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision)
+(Symbolic Ring, Symbolic Ring, Symbolic Ring, Symbolic Ring)
+(1.00000000000000 + 1.00000000000000*I, -2.00000000000000 + 1.00000000000000*I, -1.00000000000000*I)
+(Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field)
+(Symbolic Ring, Symbolic Ring, Symbolic Ring, Symbolic Ring)
+(1.0 + 1.0*I, -2.0 + 1.0*I, -1.0*I)
+(Complex Field with 20 bits of precision, Complex Field with 20 bits of precision, Complex Field with 20 bits of precision, Complex Field with 20 bits of precision)
+(Symbolic Ring, Symbolic Ring, Symbolic Ring, Symbolic Ring)
+(1.0000 + 1.0000*I, -2.0000 + 1.0000*I, -1.0000*I)
+(Complex Field with 90 bits of precision, Complex Field with 90 bits of precision, Complex Field with 90 bits of precision, Complex Field with 90 bits of precision)
+(Symbolic Ring, Symbolic Ring, Symbolic Ring, Symbolic Ring)
+(1.0000000000000000000000000 + 1.0000000000000000000000000*I, -2.0000000000000000000000000 + 1.0000000000000000000000000*I, -1.0000000000000000000000000*I)
+(Real Field with 53 bits of precision, Real Field with 53 bits of precision, Integer Ring, Real Field with 53 bits of precision, Real Field with 53 bits of precision)
+(Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Integer Ring, Real Field with 53 bits of precision)
+(-1.50000000000000, -0.500000000000000, -1)
+(Real Double Field, Real Double Field, Real Double Field, Real Double Field, Real Double Field)
+(Real Double Field, Real Double Field, Real Double Field, Real Double Field, Integer Ring, Real Double Field)
+(-1.5, -0.5, -1)
+(Real Field with 25 bits of precision, Real Field with 25 bits of precision, Integer Ring, Real Field with 25 bits of precision, Real Field with 25 bits of precision)
+(Real Field with 25 bits of precision, Real Field with 25 bits of precision, Real Field with 25 bits of precision, Real Field with 25 bits of precision, Integer Ring, Real Field with 25 bits of precision)
+(-1.500000, -0.5000000, -1)
+(Symbolic Ring, Symbolic Ring, Symbolic Ring, Symbolic Ring)
+TypeError
+TypeError
+Algebraic Real Field
+TypeError
+TypeError
+TypeError
+TypeError
+(Symbolic Ring, Symbolic Ring, Symbolic Ring, Symbolic Ring)
+Algebraic Field
+Algebraic Field
+Algebraic Field
+Algebraic Field
+TypeError
+TypeError
+Algebraic Field
+(Symbolic Ring, Algebraic Field)
+(Finite Field of size 5, Finite Field of size 5, Finite Field of size 5, Finite Field of size 5, Finite Field of size 5, 1, 4)
+(Finite Field of size 7, Finite Field of size 7, Finite Field of size 7, Finite Field of size 7, Finite Field of size 7, 1, 6)
+(Finite Field of size 11, Finite Field of size 11, Finite Field of size 11, Finite Field of size 11, Finite Field of size 11, 1, 10)
+Finite Field of size 5
+Finite Field of size 5
+TypeError
+(1.31695789692482*I, 3.1415926535897932384626 - 0.96242365011920689499552*I, 1.81152627246085*I, 1.57079632679490 - 1.31695789692482*I)
+(1.25607396694702e-15*I, 1.2560739669470200475147058975707682208e-15*I)
+0.904556894302381 - 1.06127506190504*I
+(NaN, NaN, NaN, NaN)
+(Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, 3.14159265358979*I, 1.00000000000000*I)
+(NaN, NaN, NaN, NaN)
+(Complex Double Field, Complex Double Field, 3.14159265358979*I, 1.00000000000000*I)
+(NaN, NaN, NaN, NaN)
+(Complex Field with 80 bits of precision, Complex Field with 80 bits of precision, 3.14159265358979*I, 1.00000000000000*I)
+TypeError cannot approximate to a precision of 53 bits, use at most 20 bits
+ValueError number of digits must be positive
+ValueError number of digits must be positive
+(3.1, 0.34, 3.1, 0.333)
+(2.0, 1.0)
+ValueError can only convert signed infinity to RR
+ValueError can only convert signed infinity to RR
+ValueError can only convert signed infinity to RR
+ValueError can only convert signed infinity to RR
+ValueError can only convert signed infinity to RR
+ValueError can only convert signed infinity to RR
+ValueError can only convert signed infinity to RR
+ValueError can only convert signed infinity to RR
+ValueError can only convert signed infinity to RR
+ValueError can only convert signed infinity to RR
+(-infinity, +infinity, +infinity, NaN)
+(NaN, +infinity, NaN)
+ValueError psi_eval(): simple pole
+ArithmeticError
+1
+2
+3
+2
+ValueError
+2
+7
+TypeError
+-1.732050807568878?
+ValueError
+7
+True
+True
+True
+(True, -I)
+True
+(False, False)
+TypeError
+(Number Field in I with defining polynomial x^2 + 1 with I = 1*I, True, Symbolic Ring, Complex Field with 53 bits of precision)
+(2.00000000000000 + 1.00000000000000*I, True, True)
+(Complex Field with 53 bits of precision, Complex Double Field, -I)
+(0.707106781186548 + 0.707106781186547*I, Complex Field with 53 bits of precision, Complex Double Field, Number Field in I with defining polynomial x^2 + 1 with I = 1*I)
+NotImplementedError
+TypeError
+ZeroDivisionError
+(Symbolic Ring, Complex Field with 90 bits of precision)
+(True, False, True)
+(True, True)
+(True, False, True)
+(True, True, True, True)
+True
+TypeError cannot approximate to a precision of 54 bits, use at most 53 bits
+(False, True, False)
+TypeError
+TypeError
+(4.00000000000000, 3.14159265358979)
+(1.73205080756888, 0.866025403784439)
+(-1.73437810227264, -0.759325717500207*I, 1.00000000000000 + 1.31695789692482*I)
+(1.00000000000000 + 1.25607396694702e-15*I, 6.28318530717959 - 2.51214793389404e-15*I)
+(0.9045568943023814 - 1.061275061905036*I, 0.9045568943023814 + 1.061275061905036*I)
+TypeError
+(Symbolic Ring, NaN, +infinity)
+(6.0, Infinity, 0.88622692545275801365)
+(1.24101807021767e309, 8.57817775342843e506, Infinity)
+(NaN, NaN, NaN)
+ValueError
+ValueError
+OverflowError
+(1/2*I*pi, NaN + NaN*I, NaN, NaN)
+(NaN, NaN, 0.0, +infinity)
+(NaN + NaN*I, NaN, 1.0000000000000000000)
+(+infinity, NaN + NaN*I, +infinity)
+(factorial(NaN), psi(NaN))
+TypeError
+ValueError
+ValueError
+NameError
+(True, True, True)
+(False, Complex Field with 53 bits of precision)
+(True, True, True, True, True)
+(Rational Field, Rational Field, -I + 2)
+ZeroDivisionError
+(1.5707963267948966192313 - 7.8886090522101180541173e-31*I, 3.5928595458442839e-61 + 1.3169578969248167*I)
+(7.45058059692383e-9 - 7.45058059692383e-9*I, 9.0949470177292824e-13 - 9.0949470177292824e-13*I, Complex Field with 60 bits of precision)
+(True, True, True, 3.1415926535897932384084 + 5.4210108624275221700373e-20*I)
+(False, False, True)
+TypeError
+TypeError
+(True, True, False)
+True
+True
+(True, True, False)
+False
+False
+(False, False, True)
+TypeError
+TypeError
+TypeError
+True
+(True, True, -1.414213562373095?)
+-1.414213562373095?
+-2.828427124746190?
+(False, True, -1.414213562373095?)
+TypeError
+TypeError
+(False, True, -1.414213562373095?)
+TypeError
+TypeError
+(False, True, -1.414213562373095?)
+TypeError
+TypeError
+(True, True, -1.414213562373095?)
+-1.414213562373095?
+-2.828427124746190?
+ValueError
+ValueError
+1.414213562373095?*I
+1.618033988749895?
+-0.618033988749895?
+1.259921049894873?
+(Symbolic Ring, Symbolic Ring, Symbolic Ring)
+NotImplementedError
+(NaN, Real Field with 67 bits of precision)
+(False, False, True, True)
+TypeError
+TypeError
+(Rational Field, Rational Field, 5, sqrt(2))
+(1, 4, 25)
+ZeroDivisionError
+NotImplementedError
+<class 'bool'>
+TypeError
+TypeError
+NaN
+NaN
+Symbolic Ring
+(True, True)
+NaN + NaN*I
+ValueError
+(+infinity + 1.57079632679490*I, +infinity - 1.57079632679490*I, NaN + NaN*I)
+ValueError
+ValueError
+1.00000000000000
+(True, True, True, True)
+(True, True, True)
+TypeError cannot approximate to a precision of 54 bits, use at most 53 bits
+Complex Field with 40 bits of precision
+(True, True)
+NaN + NaN*I
+ValueError
+(+infinity + 1.5707963267948966192313*I, +infinity - 1.5707963267948966192313*I, NaN + NaN*I)
+ValueError
+ValueError
+1.0000000000000000000000
+(True, True, True, True)
+(True, True, True)
+Complex Field with 54 bits of precision
+Complex Field with 40 bits of precision
+PariError
+PariError
+PariError
+(+infinity + 1.5707963267948966*I, +infinity - 1.5707963267948966*I, NaN + NaN*I)
+PariError
+PariError
+PariError
+(True, True, True, False)
+(True, True, True)
+TypeError cannot approximate to a precision of 54 bits, use at most 53 bits
+Complex Field with 40 bits of precision
+(True, False)
+(False, True)
+(True, False)
+(True, False)
+(False, True)
+(False, True)
+(1.35829852904939e331 + 1.00000000000000*I, 1.35829852904939e331 + 1.00000000000000*I, 7.36215182902286e-332*I)
+(1.35829852904939e331, 7.36215182902286e-332)
+(1.57079632679490, -1.57079632679490 + 2.63391579384963*I)
+(-1.81152627246085 + 3.14159265358979*I, 1.04719755119660*I, 2.09439510239320*I)
+(1.57079632679490*I, -1.31695789692482 + 3.14159265358979*I, 4.11590317489200e-11*I)
+(1.5707963267948966192313, -1.5707963267948966192313 + 2.6339157938496334172501*I)
+(-1.8115262724608531070219 + 3.1415926535897932384626*I, 1.0471975511965977461542*I, 2.0943951023931954923084*I)
+(1.5707963267948966192313*I, -1.3169578969248167086250 + 3.1415926535897932384626*I, 4.1159031748919952916965e-11*I)
+(1.35829852904939e331, 7.36215182902286e-332)
+(2.0000, -1.0000)
+(1.49011611938477e-8, -1.49011611938477e-8 + 3.14159265358979*I)
+(0.500000000000000, 1.78539816339745)
+(0.500000000000000 + 0.866025403784439*I, 0.666666666666667 - 0.745355992499930*I)
+(0.866025403784439, 1.73205080756888)
+(-0.500000000000000 + 0.866025403784439*I, 1.35914091422952 + 2.35410111809115*I)
+(0.50000000000000000000000, 1.7853981633974483096157)
+(0.50000000000000000000000 + 0.86602540378443864676372*I, 0.66666666666666666666667 - 0.74535599249992989880306*I)
+(0.86602540378443864676372, 1.7320508075688772935274)
+(-0.50000000000000000000000 + 0.86602540378443864676372*I, 1.3591409142295226176801 + 2.3541011180911468379870*I)
+-0.98902731655374562884323 - 0.14773275571279728081350*I
+(1^I, Symbolic Ring, True, False)
+(True, False, True)
+(True, True, True, True, False, True)
+(False, True, False, False)
+(True, True, a, a)
+(2*a, 0, 2, 1)
+(True, True, False)
+(True, True, False)
+True
+(4.236067977499789?, 0.2360679774997897?, 1.118033988749895?, 1.118033988749895?, 3*I, 0.8944271909999159?, 2*I, Symbolic Ring, Symbolic Ring)
+(-0.736067977499790, 4.47213595499958, 0.8944271909999159, Symbolic Ring)
+(2.236067977499790?*I, -1.732050807568878? + 1*I)
+(Algebraic Real Field, Algebraic Field)
+ZeroDivisionError
+([4.472135954999579?], [2.236067977499790?*I], 1)
+ZeroDivisionError
+ZeroDivisionError
+ZeroDivisionError
+ZeroDivisionError
+(0.000000000000000, 0, -2, sin(2), Symbolic Ring, -2.236067977499790?)
+(+infinity, +infinity, -infinity, 2.5e+300)
+(2.674134612267968?, 2.674134612267968?, 0.1542925124782219?, -0.1542925124782219?, 1.781797436280679?, 1.781797436280679?, 1.122462048309373?, 0.8908987181403393?)
+(2.182247271943443?, 2.182247271943443?, 3.041718486175552?, 1.259921049894873? - 1.414213562373095?*I, True, 2.182247271943443?, Algebraic Field)
+((2.182247271943443?, sqrt(3)), (2.182247271943443?, sqrt(3)), [2.182247271943443?], [0.7274157573144809?])
+NotImplementedError
+NotImplementedError
+NotImplementedError
+0
+ZeroDivisionError

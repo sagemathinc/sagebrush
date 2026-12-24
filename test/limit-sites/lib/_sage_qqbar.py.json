@@ -14,6 +14,11 @@
   "owner": "algebraic numbers",
   "row": "inv-18"
  },
+ "lib/_sage_qqbar.py :: AlgebraicNumber._mixed_symbolic :: raise NotImplementedError(\"no exact symbolic form for this algebraic number in sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "algebraic numbers",
+  "reason": "The exact symbolic form or number field embedding is unavailable."
+ },
  "lib/_sage_qqbar.py :: AlgebraicNumber._rounded :: d = min(2 * d, _ROUND_MAX_DIGITS) #0": {
   "class": "3",
   "owner": "algebraic numbers",

@@ -824,10 +824,13 @@ class ParentMethods:
     def coerce(self, x):
         """x as an element of this parent, when its parent coerces in (else TypeError).
 
-        Where Sage 10.10 raises, this differs: GF(5) and Zmod(5) are one parent in
-        sagebrush until their family is on the model (M5), and the value is right::
+        GF(5) does not coerce into Zmod(5) (the other way it does), as in Sage::
 
-            sage: Zmod(5).coerce(GF(5)(2))  # sagebrush only
+            sage: Zmod(5).coerce(GF(5)(2))
+            Traceback (most recent call last):
+            ...
+            TypeError: no canonical coercion from Finite Field of size 5 to Ring of integers modulo 5
+            sage: GF(5).coerce(Zmod(5)(2))
             2
         """
         S = parent_of(x)

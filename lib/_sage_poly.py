@@ -1928,6 +1928,8 @@ class Polynomial:
         raise NotImplementedError("a polynomial to a fractional power (an n-th root) is not implemented in Sagebrush")
 
     def __eq__(self, other):
+        if getattr(other, "_gaussian", False):
+            return other._is_constant(self)  # (I: over Q(I), True or False)
         try:
             o = self._coerce(other)
         except TypeError:

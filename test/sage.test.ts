@@ -317,7 +317,7 @@ test("SR() of a rational or Gaussian rational algebraic number is that number; a
   // (SR(AA(1/5)) and SR(QQbar(1/5)) were TypeErrors; Sage 10.10 gives 1/5, and
   // x + AA(1/5) is x + 1/5. Sage keeps an irrational one in SR as a numeric
   // constant printed as its interval, which sagebrush has no form for yet: SR()
-  // refuses it, and arithmetic with an expression still falls to QQbar's own)
+  // refuses it, and arithmetic with an expression takes its square root form)
   const src = "for v in (AA(1/5), QQbar(1/5), AA(-7/3), QQbar(0), QQbar(1 + 2*I), QQbar(-4).sqrt(), 3 - QQbar(-1/4).sqrt(), QQbar(I)^2, AA(2).sqrt()^2):\n" +
     " s = SR(v)\n print(s, s.parent(), bool(s == v))\n" +
     "print(x + AA(1/5), AA(1/5)*x, x*QQbar(I), sin(AA(1/5)))\n" +
@@ -330,7 +330,7 @@ test("SR() of a rational or Gaussian rational algebraic number is that number; a
     "2*I + 1 Symbolic Ring True\n2*I Symbolic Ring True\n-1/2*I + 3 Symbolic Ring True\n-1 Symbolic Ring True\n2 Symbolic Ring True\n" +
     "x + 1/5 1/5*x I*x sin(1/5)\n" +
     refused("1.414213562373095?") + refused("1.414213562373095?") + refused("1.414213562373095?*I") + refused("1.259921049894873?") +
-    "3.146264369941973? False\n");
+    "sqrt(3) + sqrt(2) False\n");
 });
 
 test("algebraic numbers in SR keep orders, floor, ceil and sgn as Sage's; any Gaussian rational converts (#5391 review)", () => {

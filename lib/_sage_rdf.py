@@ -223,6 +223,9 @@ class RealDoubleField_(_ParentMethods):
             return False
 
 
+from _sage_lang import _field_compare
+
+
 class RealDoubleElement(float):
     """An element of RDF.
 
@@ -369,6 +372,19 @@ class RealDoubleElement(float):
         if self._num(o) is None:
             return NotImplemented
         return o / self, _sa().ZZ(0)
+
+    __eq__ = _field_compare(float.__eq__)
+    __ne__ = _field_compare(float.__ne__)
+    __lt__ = _field_compare(float.__lt__)
+    __le__ = _field_compare(float.__le__)
+    __gt__ = _field_compare(float.__gt__)
+    __ge__ = _field_compare(float.__ge__)
+
+    def __pos__(self):
+        return self
+
+    def __invert__(self):
+        return 1 / self
 
     def __neg__(self):
         return RealDoubleElement(-float(self))
@@ -546,7 +562,8 @@ class RealDoubleElement(float):
             sage: RDF(1/2).arcsin()
             0.5235987755982989
         """
-        return RealDoubleElement(math.asin(float(self)))
+        x = float(self)
+        return RealDoubleElement(math.nan if abs(x) > 1 else math.asin(x))
 
     def arccos(self):
         """The arccosine.
@@ -556,7 +573,8 @@ class RealDoubleElement(float):
             sage: RDF(1/2).arccos()
             1.0471975511965979
         """
-        return RealDoubleElement(math.acos(float(self)))
+        x = float(self)
+        return RealDoubleElement(math.nan if abs(x) > 1 else math.acos(x))
 
     def sinh(self):
         """The hyperbolic sine.
@@ -681,6 +699,47 @@ class RealDoubleElement(float):
         """
         return math.isnan(self)
 
+    def trunc(self):
+        """Round towards zero.
+
+        EXAMPLES::
+
+            sage: RDF(-1.5).trunc()
+            -1
+        """
+        return _sa().ZZ(int(self))
+
+    def frac(self):
+        """The signed fractional part.
+
+        EXAMPLES::
+
+            sage: RDF(-1.5).frac()
+            -0.5
+        """
+        x = float(self)
+        return RDF(x - int(x))
+
+    def ulp(self):
+        """The unit in the last place.
+
+        EXAMPLES::
+
+            sage: RDF(1).ulp()
+            2.220446049250313e-16
+        """
+        return RDF(math.ulp(float(self)))
+
+    def sign(self):
+        """The sign.
+
+        EXAMPLES::
+
+            sage: RDF(-2).sign()
+            -1
+        """
+        return 1 if self > 0 else (0 if self == 0 else -1)
+
     def real(self):
         """The number itself.
 
@@ -722,7 +781,7 @@ class RealDoubleElement(float):
         if prec is None and digits is None:
             return _sa().RR(float(self))
         import _sage_real
-        p = _sage_real._approx_prec(_sage_real.digits_to_prec(digits) if digits is not None else prec, 53)
+        p = _sage_real._approx_prec(_sage_real.digits_to_prec(digits) if prec is None and digits is not None else prec, 53)
         return _sage_real.N(float(self), p)
 
     numerical_approx = N = n
@@ -790,7 +849,12 @@ class ComplexDoubleField_(_ParentMethods):
             (0.3333333333333333 - 1.0*I, 1.0*I, 2.0)
         """
         if im is not None:
-            return ComplexDoubleElement(float(re), float(im))
+            return ComplexDoubleElement(_double(re), _double(im))
+        from fractions import Fraction
+        if isinstance(re, str) and re.strip().lower().lstrip("+-") == "nan":
+            raise NameError("name %r is not defined" % re)
+        if isinstance(re, (int, Fraction)):
+            return ComplexDoubleElement(_double(re), 0.0)
         z = complex(re)
         return ComplexDoubleElement(z.real, z.imag)
 
@@ -921,6 +985,8 @@ class ComplexDoubleElement:
 
     EXAMPLES::
 
+        sage: CDF(2) > 1.5, CDF(0, float('nan')) >= 0
+        (True, True)
         sage: z = CDF(1, 2); z^2, z.abs(), z.arg(), z.conjugate()
         (-2.9999999999999987 + 4.0*I, 2.23606797749979, 1.1071487177940904, 1.0 - 2.0*I)
     """
@@ -938,7 +1004,7 @@ class ComplexDoubleElement:
             return "0.0" if re == 0 else _frepr(re)
         si = _frepr(abs(im)) + "*I"
         if re == 0:
-            return ("-" if im < 0 else "") + si
+            return _frepr(im) + "*I"
         return "%s %s %s" % (_frepr(re), "-" if im < 0 else "+", si)
 
     __str__ = __repr__
@@ -1080,9 +1146,19 @@ class ComplexDoubleElement:
     def __rpow__(self, b):
         return CDF(b) ** self
 
+    from _sage_real import _complex_comparison
+    __lt__ = _complex_comparison(int.__lt__)
+    __gt__ = _complex_comparison(int.__gt__)
+    __le__ = _complex_comparison(int.__le__)
+    __ge__ = _complex_comparison(int.__ge__)
+
     def __eq__(self, o):
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
+        from _sage_real import _complex_compare
+        c = _complex_compare(self, o)
+        if c is not None:
+            return c == 0
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
         if type(o).__name__ == "Expression":
@@ -1091,7 +1167,8 @@ class ComplexDoubleElement:
             return NotImplemented  # (the element knows its embedding: CDF(3) == K(3) as K(3) == CDF(3))
         if isinstance(o, (str, bytes)):
             return False  # (a string is never a number: CDF(1) == "1" is False, as Sage's, B1931)
-        v = self._c(o)
+        from fractions import Fraction
+        v = CDF(o)._z if isinstance(o, (int, Fraction)) else self._c(o)
         return v is not None and v == self._z
 
     def __ne__(self, o):
@@ -1311,7 +1388,7 @@ class ComplexDoubleElement:
         if prec is None and digits is None:
             return _sa().CC(self._z.real, self._z.imag)
         import _sage_real
-        p = _sage_real.digits_to_prec(digits) if digits is not None else int(prec)
+        p = _sage_real._approx_prec(_sage_real.digits_to_prec(digits) if prec is None else prec, 53)
         return _sage_real.ComplexField(p)(self._z.real, self._z.imag)
 
 

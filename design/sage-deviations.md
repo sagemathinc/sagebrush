@@ -710,6 +710,7 @@ Sagebrush gives the answer that can be proved, and Sage 10.10 gives an error, an
 | `GF(7)['x']({1: 2^63})` and `Zmod(8)['x']({1: 10^30})` | `OverflowError` | `x` and `0` | $2^{63} = 8^{21} \equiv 1 \pmod 7$, and $8$ divides $10^{30}$ |
 | `GF(65536, 'a')(['1', SR(QQ(1)/3)])` | `TypeError` | `a + 1` | $1/3 = 1$ in characteristic 2 |
 | `x = var('x'); assume(0 < x); x.is_real()` | `False` | `True` | Only a real number is greater than 0; Sage gives `True` for `assume(x > 0)` |
+| `a = QuadraticField(2, 'a', embedding=-sqrt(2)).gen(); a < 0, sorted([a, -a])` | `(False, [-a, a])` | `(True, [a, -a])` | The order follows the number: $a = -\sqrt 2 < 0$; Sage gives this too for `embedding=AA(-sqrt(2))` |
 
 In one case both answers are right. The Jordan form of `[[u, 1], [0, -u]]` with $u^2 = 2$, over a relative extension of
 $\mathbb{Q}(u)$, is diagonal; Sage lists the block of $-u$ first and Sagebrush that of $u$. The order of the blocks
@@ -734,7 +735,6 @@ Ruling: December 22, 2026 (Sagebrush may be better than Sage). Pinned by `test/s
 
 | Input | Sage 10.10 | Sagebrush | Why |
 |---|---|---|---|
-| `arctanh(RR(2))` | `NaN` | `0.549306144334055 + 1.57079632679490*I` | Its tanh is 2, and it is the branch of Sage's own `arctanh(2).n()` (`arctanh(CC(2))` is the conjugate there) |
 | `GF(65536, 'a')(['2', '1'])` | `a^2` | `a` | The element is $2 + a$, and $2 = 0$; Sage's own `GF(4, 'a')([2, 1])` is `a` |
 | `GF(131072, 'a')(['-3', '0'])` | `TypeError` | `1` | $-3 = 1$ in characteristic 2 |
 | `u = var('u', domain='real'); log(1 + sqrt(u^6)).is_real()` | `False` | `True` | $1 + \lvert u \rvert^3 \ge 1$, so its logarithm is real |

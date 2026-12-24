@@ -418,6 +418,8 @@ class NumberField_absolute(_ParentMethods):
             return self._from_model(x._p[0]._c) if base else self(x._p[0])
         if isinstance(x, NumberFieldElement):
             if x._K is not self:
+                if self._same_embedded_root(x._K):
+                    return self._from_model(x._c)
                 y = _more()._cyclo_convert(x, self) if _cyclo_order(self) and _cyclo_order(x._K) else _more()._embedded_image(x, self)
                 if y is not None:
                     return y
@@ -470,19 +472,31 @@ class NumberField_absolute(_ParentMethods):
                 if name != self._name or self._n == 1:
                     raise NameError("unknown generator")
             return self(_eval_str(x, self._name, self.gen(), _sa().QQ))
-        if _is_expression(x) and _nf_embedded(self):
-            y = _more()._from_expression(x, self)
+        if (_is_expression(x) or _is_algebraic(x)) and _nf_embedded(self):
+            y = (_more()._from_expression if _is_expression(x) else _more()._from_algebraic)(x, self)
             if y is not None:
                 return y
         elif _is_expression(x):
             x = _sa().QQ(x)  # (a rational constant, N(SR(3)), as Sage)
         return self._element_class(self, [_real_to_q(x)] + [_F(0)] * (self._n - 1))
 
+    def _same_embedded_root(self, other):
+        # Real and complex targets give distinct parents, but coordinates
+        # in the same generator carry across unchanged in both directions.
+        if _both_q_i(self, other):
+            return True
+        if self._uf != other._uf or self._name != other._name or type(self) is not type(other):
+            return False
+        if not self._emb or not other._emb:
+            return False
+        return self._real_embedding() != other._real_embedding() and self._chosen_root() == other._chosen_root()
+
     def has_coerce_map_from(self, S):
         """Whether there is a canonical map from S: the field itself, ZZ and QQ
-        (and their Python types); for a cyclotomic field, the cyclotomic
-        fields inside it; not another number field, whose elements convert
-        (K(x), when rational) but don't coerce, as in Sage.
+        (and their Python types); a copy of the same embedded field with a
+        different target; for a cyclotomic field, the cyclotomic fields inside
+        it; not another number field, whose elements convert (K(x), when
+        rational) but don't coerce, as in Sage.
 
         EXAMPLES::
 
@@ -497,7 +511,7 @@ class NumberField_absolute(_ParentMethods):
         if S is self or S is sa.ZZ or S is sa.QQ or S is int:
             return True
         if isinstance(S, NumberField_absolute):
-            return _cyclo_maps(S, self) or _more()._embedded_image(S.gen(), self) is not None
+            return self._same_embedded_root(S) or _cyclo_maps(S, self) or _more()._embedded_image(S.gen(), self) is not None
         if _is_tower_field(S) or S in (bool, float, complex, _F):
             return False
         # (no inexact parent, real or complex, and neither QQbar nor AA, maps
@@ -512,11 +526,12 @@ class NumberField_absolute(_ParentMethods):
 
     def coerce(self, x):
         """x by the canonical map into this field: an element of the field, an
-        integer or a rational; an element of another number field is refused
-        (K(x) converts it when it is rational), as in Sage."""
+        integer or a rational, or matching embedded coordinates."""
         if isinstance(x, NumberFieldElement):
             if x._K is self:
                 return x
+            if self._same_embedded_root(x._K):
+                return self(x)
             if _cyclo_maps(x._K, self):
                 return _more()._cyclo_embed(_cyclo_order(x._K), x._c, self)
             y = _more()._embedded_image(x, self)
@@ -575,10 +590,22 @@ class NumberField_absolute(_ParentMethods):
         if _is_tower_element(x):
             return x.parent().base_field() == self and x._p.degree() <= 0
         if isinstance(x, NumberFieldElement):
-            return (x._K is self or bool(_cyclo_order(self) and _cyclo_order(x._K)) and _more()._cyclo_convert(x, self) is not None
+            return (x._K is self or self._same_embedded_root(x._K) or bool(_cyclo_order(self) and _cyclo_order(x._K)) and _more()._cyclo_convert(x, self) is not None
                     or x._K != self and _nf_embedded(self) and _more()._embedded_image(x, self) is not None)
         if isinstance(x, (int, _F, _sa().Rational)):
             return True
+        if type(x).__name__ == "Expression" and _nf_embedded(self):
+            try:
+                self(x)
+                return True
+            except (TypeError, ValueError):
+                return False
+        if _is_algebraic(x) and _nf_embedded(self):
+            try:
+                # (an element of AA is in no field with a complex embedding, as Sage)
+                return _more()._from_algebraic(x, self) is not None and (x.parent() is not _sa().AA or _more()._nf_real(self))
+            except TypeError:
+                return False
         if _inexact_number(x) and (self._emb is not None or hasattr(self, "_cyclotomic_order")):
             if (self._embedding_key is not None and self._embedding_key[0] == "complex"
                     and self._chosen_root()._is_real()):
@@ -1789,7 +1816,8 @@ def _more():
 _MORE = frozenset((
     "_common", "_in_field", "_number", "_order", "_polynomial_op", "_sign", "abs", "ceil", "conjugate", "divides", "factor", "floor",
     "gcd", "is_integer", "is_one", "is_prime", "is_square", "is_unit", "lcm", "n", "numerical_approx", "round", "sign", "xgcd"))
-_MORE_ELEMENT = _MORE | {"_principal", "_symbolic_", "denominator", "numerator", "sqrt"}  # (an absolute field's elements only)
+_MORE_ELEMENT = _MORE | {"_part", "_principal", "_symbolic_", "denominator", "imag", "imag_part", "log", "numerator", "real", "real_part",
+                         "sqrt"}  # (an absolute field's elements only)
 _LATE = frozenset(("__float__", "__complex__", "__int__", "__round__", "__abs__", "__floordiv__", "__rfloordiv__", "__rpow__", "__lt__",
                    "__le__", "__gt__", "__ge__"))
 
@@ -1959,11 +1987,7 @@ class NumberFieldElement(_RationalValue):
     def __hash__(self):
         if all(x == 0 for x in self._c[1:]):
             return hash(self._c[0])
-        if _nf_embedded(self._K) or _cyclo_order(self._K) is not None:
-            # (equal elements of QuadraticField(2), QuadraticField(8) and CyclotomicField(8) hash alike; Sage's
-            # zeta9^3 and zeta3 are equal with different hashes, audit B1356)
-            return _more()._embedded_hash(self)
-        return hash(tuple(self._c))
+        return _more()._hash(self)
 
     def __eq__(self, other):
         if type(other).__name__ == "ndarray":
@@ -1973,20 +1997,29 @@ class NumberFieldElement(_RationalValue):
             return NotImplemented
         if _is_container(other) or _is_nf_polynomial(other):
             return NotImplemented  # let the larger parent compare scalars
+        from _sage_qqbar import AlgebraicNumber
+        if isinstance(other, AlgebraicNumber):
+            return NotImplemented
         if _is_tower_element(other) or _is_unit(other):
             return NotImplemented
         # elements of equal fields compare by coordinates; a nonconstant
         # polynomial is not implicitly a field element. Explicit K(x^2)
         # conversion is allowed, but equality must preserve matching hashes.
         if isinstance(other, NumberFieldElement):
-            if other._K is self._K or other._K == self._K:
+            if other._K is self._K or other._K == self._K or self._K._same_embedded_root(other._K):
                 return other._c == self._c
             # Cyclotomic generators have compatible standard embeddings.
             if hasattr(self._K, "_cyclotomic_order") and hasattr(other._K, "_cyclotomic_order"):
                 return _cyclotomic_coordinates(self) == _cyclotomic_coordinates(other)
-            # Otherwise only rationals compare across different fields.
-            if all(c == 0 for c in self._c[1:]) and all(c == 0 for c in other._c[1:]):
-                return self._c[0] == other._c[0]
+            # in different fields only rational numbers compare, as the
+            # rationals they are (K(1) == 1 == L(1); hashes agree)
+            if all(c == 0 for c in self._c[1:]) or all(c == 0 for c in other._c[1:]):
+                return self._c[0] == other._c[0] and not any(self._c[1:]) and not any(other._c[1:])
+            # (a + b*i in two fields that hold i is one number: they are compared as such)
+            g = _more()._gaussian_of(self)
+            h = None if g is None else _more()._gaussian_of(other)
+            if h is not None:
+                return g == h
             return type(self) is type(other) and _nf_embedded(self._K) and _nf_embedded(other._K) and _more()._same_number(self, other)
         from _sage_poly import Polynomial
         if isinstance(other, Polynomial):
@@ -1997,6 +2030,11 @@ class NumberFieldElement(_RationalValue):
             return NotImplemented  # (N(3) == 3*x/x in Frac(N[x]))
         if _is_expression(other) and not _nf_embedded(self._K):
             return False  # (no common parent, as Sage: also N(3) == SR(3))
+        if _is_expression(other) and other._gaussian:
+            # (a + b*I is an element of its own field, not of SR: j == I is True or False)
+            from _sage_ffmat_nf import _i_scalar
+            i = _i_scalar(self._K, other)
+            return isinstance(i, NumberFieldElement) and self._c == i._c
         if _inexact_number(other) or _nf_embedded(self._K) and (_is_expression(other) or _is_algebraic(other)):
             return _more()._embedded_value_eq(self, other)
         try:
@@ -2077,6 +2115,8 @@ class NumberFieldElement(_RationalValue):
             raise TypeError("explicit conversion required")
         if isinstance(other, NumberFieldElement):
             if other._K is not self._K:
+                if self._K._same_embedded_root(other._K):
+                    return self._K._from_model(other._c)
                 if _cyclo_maps(other._K, self._K):
                     return _more()._cyclo_embed(_cyclo_order(other._K), other._c, self._K)
                 y = _more()._embedded_image(other, self._K)
@@ -2576,6 +2616,12 @@ def NumberField(polynomial, name=None, names=None, **kwds):
         (-1/3, [3/2*b + 1/2, 3*b], -3)
         sage: NumberField(x^2 + 5, 'b')
         Number Field in b with defining polynomial x^2 + 5
+        sage: K = NumberField(x^2-x-1, 't', embedding=1.6)
+        sage: L = NumberField(x^2-x-1, 't', embedding=CC(1.6))
+        sage: K == L, K.gen() == L.gen(), L.gen() - K.gen()
+        (False, True, 0)
+        sage: AA(0) + NumberField(x^2-x-1, 'a', embedding=1.6).gen()
+        1.618033988749895?
         sage: NumberField([x^2 - 2, x^2 - 3], 'a')
         Number Field in a0 with defining polynomial x^2 - 2 over its base field
 
@@ -2635,6 +2681,35 @@ def _unique(K):
         return old
     _FIELDS[key] = K
     return K
+
+
+_COORDINATES = None
+
+
+def _gaussian_coordinates():
+    """The field of I, whose elements a + b*I have coordinates (I itself is an
+    expression that says it is in this field): as in Sage not equal to
+    QuadraticField(-1, 'I').
+
+    EXAMPLES::
+
+        sage: K = parent(I); K, K(I) == I, K.gen() == I, I in K, K == QuadraticField(-1, 'I')
+        (Number Field in I with defining polynomial x^2 + 1 with I = 1*I, True, True, True, False)
+        sage: matrix(K, [[1, I], [3, 4]]).det(), K['a,b'].gen(0) + I, vector(K, [1, I])*I
+        (-3*I + 4, a + I, (I, -1))
+    """
+    global _COORDINATES
+    if _COORDINATES is None:
+        K = NumberField_absolute([1, 0, 1], "I", "1*I", irreducible=True)
+        K._embedding_key = ("complex", 1, "I")
+        _COORDINATES = _unique(K)
+    return _COORDINATES
+
+
+def _both_q_i(K, L):
+    """Whether one of K and L is the field of I and the other
+    QuadraticField(-1, 'I'), which map to each other."""
+    return (K is _COORDINATES or L is _COORDINATES) and (K._uf, K._name, K._emb) == (L._uf, L._name, L._emb)
 
 
 def QuadraticField(D, name="a", names=None, **kwds):

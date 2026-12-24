@@ -974,6 +974,12 @@ def _rational_cmp(name):
         # __complex__: its reflected method never sees a converted operand, as both are compared in RDF
         # or CDF in Sage; an object that only reports float or complex as its __class__ takes the exact
         # comparison below, as on master, never a rounded rational)
+        if t not in (float, complex) and issubclass(t, (float, complex)):
+            from _sage_matrix import ComplexNumber as CCElement
+            from _sage_rdf import RealDoubleElement
+            if issubclass(t, (RealNumber, RealDoubleElement, CCElement)):
+                # Compare in the inexact field, including reflected order.
+                return NotImplemented
         if issubclass(t, float) and _real_kind(b) == "float":
             return cmp(_q_double(a), b if t is float else float.__float__(b))
         if issubclass(t, complex):
@@ -2791,6 +2797,10 @@ def n(x, prec=None, digits=None, algorithm=None):
         3.14159265358979
         sage: n(1/7, digits=20), n(10^30/7, digits=20), n(2/3, digits=3)
         (0.14285714285714285714, 1.4285714285714285714e29, 0.667)
+        sage: N(CC(1), 54)
+        Traceback (most recent call last):
+        ...
+        TypeError: cannot approximate to a precision of 54 bits, use at most 53 bits
         sage: n(pi, digits=5), N(pi, prec=100)
         (3.1416, 3.1415926535897932384626433833)
         sage: N(pi, digits=50)
@@ -2802,11 +2812,15 @@ def n(x, prec=None, digits=None, algorithm=None):
         import _sage_real
         # (the precision as given goes to N, which names it in a refusal:
         # 54.2 bits, not 54)
-        q = _sage_real.digits_to_prec(digits) if digits is not None else prec
+        q = _sage_real.digits_to_prec(digits) if prec is None and digits is not None else prec
         # (converted once: an __int__ is called once, as in Sage)
         p = _sage_real._prec_int(q)
         q = _sage_real._Bits(p, q)
         if p != 53 or getattr(x, "_s", None) is None:
+            from _sage_rdf import ComplexDoubleElement
+            from _sage_matrix import ComplexNumber as CCElement
+            if isinstance(x, (CCElement, ComplexDoubleElement)):
+                return x.n(prec=q)
             if hasattr(x, "n") and not isinstance(x, (int, float, _Fraction)) and getattr(x, "_s", None) is None and not isinstance(x, (_sage_real.RealNumberMP, _sage_real.ComplexNumberMP)):
                 try:
                     return x.n(prec=p)
@@ -5646,9 +5660,26 @@ def factorial(n):
         sage: factorial(SR(20)), factorial(SR(100)) / factorial(SR(98))
         (2432902008176640000, 9900)
     """
-    from _sage_expr import Expression, gamma
+    from _sage_expr import Expression, gamma, _exp_in_own_field
     if type(n).__name__ == "NumberFieldElement" and n._is_rational():
         n = _q(n._rational_())
+    if _exp_in_own_field(n):
+        from _sage_rdf import CDF, RDF
+        from _sage_real import RealNumberMP
+        if isinstance(n, (RealNumber, RealNumberMP)):
+            if n.is_NaN():
+                from _sage_expr import _bare, _to_s
+                return _bare("F9:factorial1{" + _to_s(n) + "}")
+            if n.is_negative_infinity() or (n < -1 and n.is_integer()):
+                return SR(float("nan"))
+        elif n.parent() is not RDF and (n.is_NaN() or n.is_infinity()):
+            if n.parent() is CDF and n.imag() != 0:
+                from _sage_numfun import PariError
+                raise PariError("non-finite argument to factorial")
+            if n.parent() is CDF and n.is_infinity():
+                raise OverflowError("cannot convert infinity to integer")
+            raise ValueError("non-finite argument to factorial")
+        return gamma(n + 1)
     if isinstance(n, Expression):
         try:
             value = n.pyobject()
@@ -5815,6 +5846,9 @@ def sqrt(x):
         True
     """
     if isinstance(x, float):
+        from _sage_rdf import RealDoubleElement
+        if isinstance(x, RealDoubleElement):
+            return x.sqrt()
         if isinstance(x, _RealBig):
             # an element of RR past the doubles: its root in the MP field
             # (CC holds doubles only)

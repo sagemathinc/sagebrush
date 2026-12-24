@@ -38,7 +38,10 @@ def digits_to_prec(d):
     """
     # (a fractional d is not truncated, as Sage: 15.9 digits are 57 bits;
     # d is read as a real number, an int subclass by its value)
-    x = (_real_double(d) + 1) * _LOG2_10
+    d = _real_double(d)
+    if d <= 0:
+        raise ValueError("number of digits must be positive")
+    x = (d + 1) * _LOG2_10
     return int(math.ceil(x - 1e-12))
 
 
@@ -408,6 +411,10 @@ def _layout(N, E, D, neg, no_sci):
             return sign + s + _zeros(E + 1 - D) + "."
         return sign + s[:E + 1] + "." + s[E + 1:]
     return sign + "0." + _zeros(-E - 1) + s
+
+
+def _cmp_float(x, y):
+    return "nan" if x != x or y != y else (x > y) - (x < y)
 
 
 def _cmp_special(s1, s2):
@@ -2080,7 +2087,7 @@ class RealNumberMP:
             sage: RealField(100)(1/3).n(20)
             0.33333
         """
-        if digits is not None:
+        if prec is None and digits is not None:
             prec = digits_to_prec(digits)
         if prec is None:
             prec = 53
@@ -2127,6 +2134,10 @@ class RealNumberMP:
         return self._R._prec > 53 and isinstance(o, float) and (type(o) is float or type(o).__name__ == "RealDoubleElement")
 
     def _binop(self, o, op, rev=False):
+        if self._R._prec < 53 and type(o).__name__ == "ComplexDoubleElement":
+            C = ComplexField(self._R._prec)
+            x, y = (C(o), C(self)) if rev else (C(self), C(o))
+            return x + y if op == "+" else x - y if op == "-" else x * y if op == "*" else x / y
         if self._uses_double(o):
             # (a double against a finer field: the double's arithmetic, a
             # Python float or RDF's, as Sage: RealField(100)(2) + 0.5r is
@@ -2396,6 +2407,9 @@ class RealNumberMP:
             return _cpow(float.__float__(b), float(self))
         return self._R(b) ** self
 
+    def __invert__(self):
+        return 1 / self
+
     # ---- comparison
     def _cmpq(self, o):
         """The sign of self - o, "nan" when unordered, None when o is not a
@@ -2416,10 +2430,27 @@ class RealNumberMP:
             return _cmp_special(self._special, None)
         return _cmp_dyadic(self._m, self._e, b.numerator, 0, b.denominator)
 
+    def _compare(self, o):
+        # Public comparisons use the common parent. Keep _cmpq exact for
+        # internal bounds in transcendental functions and rounding.
+        if isinstance(o, (int, _F)):
+            o = _to_real(self._R, o)
+        elif isinstance(o, RealNumberMP) and self._R is o._R:
+            return self._cmpq(o)
+        elif isinstance(o, (float, RealNumberMP)):
+            if type(o).__name__ == "RealDoubleElement" and self._R._prec >= 53:
+                return _cmp_float(float(self), float(o))
+            b, R = self._other(o)
+            if R is not self._R:
+                return _to_real(R, self)._cmpq(b)
+            if b._R is not R:
+                o = _to_real(R, b)
+        return self._cmpq(o)
+
     def __eq__(self, o):
         if self._special == "nan":
             return False
-        c = self._cmpq(o)
+        c = self._compare(o)
         return NotImplemented if c is None else (c != "nan" and c == 0)
 
     def __ne__(self, o):
@@ -2427,19 +2458,19 @@ class RealNumberMP:
         return r if r is NotImplemented else not r
 
     def __lt__(self, o):
-        c = self._cmpq(o)
+        c = self._compare(o)
         return NotImplemented if c is None else (c != "nan" and c < 0)
 
     def __le__(self, o):
-        c = self._cmpq(o)
+        c = self._compare(o)
         return NotImplemented if c is None else (c != "nan" and c <= 0)
 
     def __gt__(self, o):
-        c = self._cmpq(o)
+        c = self._compare(o)
         return NotImplemented if c is None else (c != "nan" and c > 0)
 
     def __ge__(self, o):
-        c = self._cmpq(o)
+        c = self._compare(o)
         return NotImplemented if c is None else (c != "nan" and c >= 0)
 
     # ---- integer parts
@@ -2935,6 +2966,8 @@ class RealNumberMP:
         """
         if self._special:
             return self._nan()
+        if not self._m:
+            return 1 / self
         (s, c), W = self._trig()
         return self._R(_F(c, s))
 
@@ -3266,7 +3299,11 @@ class RealNumberMP:
         if self._special:
             # Gamma(+infinity) = +infinity; -infinity and NaN give NaN
             return self if self._special == "+inf" else self._nan()
-        if not self._special and self._m and self._mag() < -(R._prec + 40):
+        if not self._m:
+            return 1 / self
+        if self._m < 0 and self.is_integer():
+            return self._nan()
+        if self._mag() < -(R._prec + 40):
             # Gamma(x) = 1/x - euler_gamma + O(x), the O(x) term below 2^-2(p+40)
             # relative.  When 1/x is a power of 2 it is a rounding boundary
             # and the value lies just below it (by about euler_gamma, far
@@ -3351,7 +3388,7 @@ class RealNumberMP:
             return _ziv_eval(R, lambda F: F(self).gamma().log())
         if not self._special and self._m < 0:
             return _log_gamma_neg(self)
-        return self.gamma().log()
+        return RealNumberMP(R, 0, 0, "+inf")
 
     def __round__(self, n=None):
         return round(float(self), n) if n is not None else int(self.round())
@@ -4638,6 +4675,8 @@ class ComplexField_(_ParentMethods):
         if im is not None:
             return ComplexNumberMP(self, R(re), R(im))
         x = re
+        if isinstance(x, str) and x.strip().lower().lstrip("+-") in ("nan", "inf", "infinity"):
+            raise ValueError("given string %r is not a complex number" % x)
         if isinstance(x, ComplexNumberMP):
             return ComplexNumberMP(self, R(x._re), R(x._im))
         if isinstance(x, complex) or type(x).__name__ in ("ComplexNumber", "ComplexDoubleElement"):
@@ -4844,6 +4883,43 @@ def _clog_cr(z):
     return ComplexNumberMP(C, _log_abs_cr(a, b, R), _atan2_cr(b, a))
 
 
+def _complex_compare(a, b):
+    """Compare components in the common field, including its exponent range."""
+    from _sage_rdf import CDF, ComplexDoubleElement
+    p = a.parent().prec()
+    if isinstance(b, (int, _F)):
+        q = p
+    elif isinstance(b, (RealNumberMP, ComplexNumberMP, ComplexDoubleElement, float, complex)):
+        q = b.parent().prec() if hasattr(b, "parent") else 53
+        if type(b) is complex and p > 53:
+            return None
+    else:
+        return None
+    # At equal precision the left complex parent wins. Below 53 bits
+    # even a double is converted to the lower precision MP field.
+    double = (isinstance(a, ComplexDoubleElement) and q >= 53 or
+              isinstance(b, ComplexDoubleElement) and p > 53)
+    C = CDF if double else _complex_mp_field(min(p, q))
+    x, y = C(a), C(b)
+    u, v = x.real(), y.real()
+    # In MP a single real NaN gives a negative comparison in either
+    # order. Two real NaNs tie. Unordered imaginary parts also tie.
+    if not double and u.is_NaN() != v.is_NaN():
+        return -1
+    if u < v or u > v:
+        return 1 if u > v else -1
+    u, v = x.imag(), y.imag()
+    return 1 if u > v else -1 if u < v else 0
+
+
+def _complex_comparison(op):
+    def compare(self, other):
+        c = _complex_compare(self, other)
+        return NotImplemented if c is None else op(c, 0)
+    compare.__name__ = op.__name__
+    return compare
+
+
 def _complex_order(z):
     """Recognize the four exact Gaussian units. Near the unit circle
     the approximate coordinates alone cannot certify an order."""
@@ -4865,6 +4941,9 @@ class ComplexNumberMP:
 
     EXAMPLES::
 
+        sage: C = ComplexField(80)
+        sage: C(2) > 1.5, C(2^-1100) > CDF(0), C(2^1100) == CDF(oo)
+        (True, False, True)
         sage: z = ComplexField(100)(1, 1); z^2, z.abs(), z.arg()
         (2.0000000000000000000000000000*I, 1.4142135623730950488016887242, 0.78539816339744830961566084582)
     """
@@ -4984,6 +5063,8 @@ class ComplexNumberMP:
             return None
         t = type(o).__name__
         if t == "ComplexDoubleElement":
+            if self._C._prec == 53:
+                return _CC_WIDE
             import _sage_rdf
             return _sage_rdf.CDF(complex(self))
         if t == "ComplexNumber" or t == "RealDoubleElement" or isinstance(o, float) or (
@@ -5001,15 +5082,17 @@ class ComplexNumberMP:
     def _cc_wide(self, o, op):
         """op(self, o) in CC for self past the doubles and o a 53-bit number:
         both in CC's 53-bit field (MPFR's exponents, as Sage's CC), the
-        result an element of CC, refused only if it is past the doubles too."""
+        result kept in MP if it too lies outside the doubles."""
         C = _cc_mp()
         x = ComplexNumberMP(C, C._R(self._re), C._R(self._im))
-        return _cc_from_mp(op(x, x._c(o)))
+        return _cc_from_mp(op(x, x._c(o)), allow_wide=True)
 
     def _pair(self, o):
         """(self, o) in their common field, the coarser one, as Sage's
         coercion meets them (a real of RealField(q) as a number of
         ComplexField(q)); None if o is no number."""
+        if type(o).__name__ == "Expression":
+            return None
         if isinstance(o, RealNumberMP) and o._R._prec != 53:
             o = ComplexNumberMP(ComplexField(o._R._prec), o, o._R(0))
         o = self._c(o)
@@ -5142,6 +5225,11 @@ class ComplexNumberMP:
         n = a * a + b * b
         return ComplexNumberMP(self._C, a / n, (-b) / n)
 
+    __lt__ = _complex_comparison(int.__lt__)
+    __gt__ = _complex_comparison(int.__gt__)
+    __le__ = _complex_comparison(int.__le__)
+    __ge__ = _complex_comparison(int.__ge__)
+
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
@@ -5159,6 +5247,11 @@ class ComplexNumberMP:
                 return equal
             if o.variables():
                 return NotImplemented  # (a relation, z == x, as RealField's; it was False, #1634)
+        if getattr(o, "_gaussian", False):
+            return NotImplemented
+        c = _complex_compare(self, o)
+        if c is not None:
+            return c == 0
         o = self._c(o)
         return o is not None and self._re == o._re and self._im == o._im
 
@@ -5558,9 +5651,10 @@ class ComplexNumberMP:
             sage: ComplexField(100)(1, 2).n(20)
             1.0000 + 2.0000*I
         """
-        if digits is not None:
+        if prec is None and digits is not None:
             prec = digits_to_prec(digits)
-        return ComplexField(prec or 53)(self) if (prec or 53) != 53 else _sa().CC(complex(self))
+        p = _approx_prec(53 if prec is None else prec, self._C._prec)
+        return ComplexField(p)(self)
 
     numerical_approx = N = n
 
@@ -5702,6 +5796,12 @@ def evaluate(expr, prec, R=None):
         sage: from _sage_real import evaluate  # sagebrush only
         sage: evaluate(pi + sqrt(2), 100)  # sagebrush only
         4.5558062159628882872643321075
+
+    Sage 10.10 prints 0.00000000000000000 here. Keep the displacement
+    from the branch point in the complex continuation::
+
+        sage: N(arccos(1 + I/2^80), 60)
+        9.0949470177292824e-13 - 9.0949470177292824e-13*I
     """
     if R is None:
         R = RealField(prec) if prec != 53 else RealField_(53, "RNDN")
@@ -5822,6 +5922,15 @@ def _ev(s, R, prec):
             v = _ev_arc_hyp(name, a, op[1], R, prec)
             if v is not None:
                 return v
+        if name == "arccos" and isinstance(a, ComplexNumberMP) and a._im:
+            # For acos(x+iy) = u-iv, t = sin(u) cosh(v) is positive
+            # and t^4 - (1-x^2+y^2)t^2 - (xy)^2 = 0. Rationalize the
+            # smaller root difference to retain tiny components near a cut.
+            x, y = a._re, a._im
+            d, xy = (1 - x) * (1 + x) + y*y, x*y
+            h = (d*d + 4*xy*xy).sqrt()
+            t = ((h + d) / 2).sqrt() if d >= 0 else abs(xy) / ((h - d) / 2).sqrt()
+            return a._C(t._arctan2(x), -(y * (x*x + t*t).sqrt() / t).arcsinh())
         if isinstance(a, ComplexNumberMP):
             # (the evaluator's own versions, at 20 more bits: Sage's
             # step-by-step ones are the operators' and methods')
@@ -5918,11 +6027,28 @@ def _simplify(v):
     return v
 
 
+def _complementary_angles(expr):
+    """Independent enclosures of asin(x) and acos(x) cannot prove their
+    imaginary parts cancel. For identical arguments their sum is pi/2."""
+    from _sage_expr import _bare
+    op = expr._op()
+    if op[0] != "add" or len(op) != 3:
+        return False
+    a, b = (_bare(t)._op() for t in op[1:])
+    return {a[0], b[0]} == {"fun:arcsin", "fun:arccos"} and a[1:] == b[1:]
+
+
 def _certified_n(expr, prec):
     """Round certified component bounds once, or return None for the base evaluator."""
     import _sage_expr
     from _sage_lang import _rr_from_mp, _rr_mp
     R = _rr_mp() if prec == 53 else RealField(prec)
+    if expr._gaussian:
+        return ComplexField(prec)(*expr._gaussian_parts())
+    if expr.is_relational() or expr._names() or "F9:factorial1{" in expr._s:
+        raise TypeError("cannot evaluate symbolic expression numerically")
+    if expr._s == "cu":
+        raise ValueError("can only convert signed infinity to RR")
     # The field's own precision ceiling also bounds the working integers.
     limit = min(_EXACT_BITS, 64 * prec)
     w = min(limit, prec + 24)
@@ -5954,6 +6080,8 @@ def _certified_n(expr, prec):
             # First refine. The next enclosure may already exclude zero,
             # in which case the engine skips the proof for that part.
             if any(ends[i] != ends[i + 1] and ends[i][0] <= 0 <= ends[i + 1][0] for i in (0, 2)):
+                if not proof and ends[2] != ends[3] and _complementary_angles(expr):
+                    expr = _sage_expr.pi / 2
                 proof = "proof"
         if w == limit:
             raise NotImplementedError("cannot certify numerical approximation to %s bits at %s working bits" % (prec, w))
@@ -5991,10 +6119,14 @@ def N(x, prec=None, digits=None):
     EXAMPLES::
 
         sage: from _sage_real import N as _N  # sagebrush only
+        sage: _N(cosh(arccosh(1/2)), 80)  # sagebrush only
+        0.50000000000000000000000
+        sage: _N(exp(arccosh(1/2)))  # sagebrush only
+        0.500000000000000 + 0.866025403784439*I
         sage: _N(pi, digits=30)  # sagebrush only
         3.14159265358979323846264338328
     """
-    if digits is not None:
+    if prec is None and digits is not None:
         prec = digits_to_prec(digits)
     if prec is None:
         prec = 53

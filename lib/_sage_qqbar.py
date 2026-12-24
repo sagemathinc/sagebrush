@@ -683,7 +683,7 @@ class _AlgebraicField(_ParentMethods):
     def has_coerce_map_from(self, S):
         """Whether S coerces in: as the parent defaults decide, and a number
         field with an embedding (QuadraticField, CyclotomicField) too, into
-        QQbar always and into AA when the embedding is real.
+        QQbar for algebraic embeddings and into AA for real embeddings.
 
         EXAMPLES::
 
@@ -691,12 +691,19 @@ class _AlgebraicField(_ParentMethods):
             (True, False)
             sage: AA.has_coerce_map_from(QuadraticField(2, 'a')), QQbar.has_coerce_map_from(NumberField(x^2 - 2, 'b'))
             (True, False)
+            sage: AA.has_coerce_map_from(QuadraticField(2, 'a', embedding=CC(-2)))
+            False
+            sage: AA(1) == NumberField(x^2-2, 'a')(1), AA(0) == I-I
+            (False, False)
         """
         from _sage_nf import NumberField_absolute
         if isinstance(S, NumberField_absolute):
             from _sage_series_coerce import _embedded_real
             real = _embedded_real(S)
-            return real is not None and (self is QQbar or real)
+            if real is None:
+                return False
+            # (a cyclotomic field maps into QQbar alone, also Q(zeta_1) and Q(zeta_2), as in Sage)
+            return self is QQbar or real and getattr(S, "_cyclotomic_order", None) is None
         return _ParentMethods.has_coerce_map_from(self, S)
 
     def base_ring(self):
@@ -1085,9 +1092,26 @@ class AlgebraicNumber:
         return repr(self).replace("*I", " i").replace("?", "?")
 
     # ---- arithmetic
+    def _comparable(self, o):
+        """o as an algebraic number for ==, < and the like, or None: a real element of a cyclotomic field, as
+        zeta + 1/zeta, is compared with an element of AA by its value, though the field doesn't map into AA."""
+        c = self._coerce(o)
+        if c is None:
+            from _sage_nf import NumberFieldElement, _cyclo_order
+            if isinstance(o, NumberFieldElement) and _cyclo_order(o._K) is not None:
+                v = _convert(o)
+                return v if v._is_real() else None
+        return c
+
     def _coerce(self, o):
         if isinstance(o, AlgebraicNumber):
             return o
+        # Arithmetic requires a canonical map even for a rational element.
+        # Explicit AA(o) can accept more inputs, and so do comparisons (_comparable).
+        from _sage_nf import NumberFieldElement
+        if isinstance(o, NumberFieldElement) or getattr(o, "_gaussian", False):
+            if not self.parent().has_coerce_map_from(o.parent()):
+                return None
         try:
             c = _convert(o)
         except (TypeError, ValueError, NotImplementedError):
@@ -1124,9 +1148,15 @@ class AlgebraicNumber:
         P = _inexact_parent(v)
         if P is None:
             return NotImplemented
+        if op == "/" and rev and not self:
+            raise ZeroDivisionError("symbolic division by zero")
         if not v:
             if op in "+-":
-                return -self if rev and op == "-" else self
+                if rev and not self:
+                    return o  # (0.0 - 0 is 0.0, but 0 - 0.0 is 0, as in Sage)
+                r = -self if rev and op == "-" else self
+                q = r._symbolic_()
+                return r if q is None else _sa().SR(q)
             if op == "/" and not rev:
                 raise ZeroDivisionError("symbolic division by zero")
         P = _ffmat()._meet_ring(self.parent(), P)
@@ -1161,9 +1191,26 @@ class AlgebraicNumber:
         r = self._inexact_symbolic(o, op, rev)
         if r is not NotImplemented:
             return r
-        c, o = o, self._coerce(o)
+        # Explicit conversion of a radical is possible, but mixed arithmetic
+        # with SR belongs to SR. Expression also handles the generator I.
+        if not isinstance(o, (AlgebraicNumber, int, _F)):
+            import _sage_expr
+            from _sage_nf import NumberFieldElement
+            if isinstance(o, _sage_expr.Expression):
+                c = None if o._gaussian or not o.is_numeric() else self._coerce(o)
+                if c is None:
+                    return NotImplemented if o._gaussian else self._beside_symbol(o, op, rev)
+                # (over SR as Sage where SR has the number: SR(2)/AA(1) is SR's 2)
+                r = self._binop(c, op, rev)
+                v = r._symbolic_()
+                return r if v is None else _sage_expr._expr(v)
+            if isinstance(o, NumberFieldElement):
+                if not self.parent().has_coerce_map_from(o.parent()):
+                    return NotImplemented
+                o = self.parent()(o)
+        o = self._coerce(o)
         if o is None:
-            return self._beside_symbol(c, op, rev)
+            return NotImplemented
         a, b = (o, self) if rev else (self, o)
         T = a._result_type(b)
         civ = {"+": lambda: a._civ + b._civ, "-": lambda: a._civ - b._civ,
@@ -1224,6 +1271,9 @@ class AlgebraicNumber:
         if mod is not None:
             # (Sage's TypeError: the modulus was dropped, pow(AA(2), 3, 5) was 8; audit B1876)
             raise TypeError("pow() with a modulus is not supported for algebraic numbers")
+        from _sage_expr import Expression
+        if isinstance(e, Expression) and not e._gaussian and e._names():
+            return self._mixed_symbolic() ** e
         r = self._inexact_pow(e)
         if r is not NotImplemented:
             return r
@@ -1312,7 +1362,7 @@ class AlgebraicNumber:
                 same_hash = False
             if same_hash:
                 o = x
-        o = self._coerce(o)
+        o = self._comparable(o)
         if o is None:
             return NotImplemented
         if self._gen is None and o._gen is None:
@@ -1343,8 +1393,17 @@ class AlgebraicNumber:
         return hash(tuple(self._minpoly_coeffs()))
 
     def _cmp(self, o):
-        """-1, 0, 1: by real part, then imaginary part (as Sage orders QQbar)."""
-        o = self._coerce(o)
+        """-1, 0, 1: by real part, then imaginary part (as Sage orders QQbar).
+
+        EXAMPLES::
+
+            sage: bool(AA(1) >= 1^I), bool(QQbar(1) < 1^I)
+            (True, False)
+        """
+        from _sage_expr import Expression
+        if isinstance(o, Expression) and o._unit_power():
+            o = 1
+        o = self._comparable(o)
         if o is None:
             raise TypeError("cannot compare")
         if self == o:
@@ -1369,7 +1428,9 @@ class AlgebraicNumber:
 
     def _foreign(self, o):
         # (a symbolic expression, or what is no algebraic number: it has its say, an array one answer for each value)
-        return _symbolic(o) or self._coerce(o) is None
+        if type(o).__name__ == "Expression" and o._unit_power():
+            return False  # (1^I compares as 1, _cmp)
+        return _symbolic(o) or self._comparable(o) is None
 
     def __lt__(self, o): return NotImplemented if self._foreign(o) else self._cmp(o) < 0
     def __le__(self, o): return NotImplemented if self._foreign(o) else self._cmp(o) <= 0
@@ -1380,7 +1441,10 @@ class AlgebraicNumber:
     def __float__(self):
         if not self._is_real():
             raise TypeError("unable to convert to float: the number is not real")
-        return float(self._rounded(float, 53)[0])
+        try:
+            return float(self._rounded(float, 53)[0])
+        except OverflowError:
+            return float("inf") if self > 0 else -float("inf")  # (past the doubles, as Sage)
 
     def __complex__(self):
         return self._complex()
@@ -1410,7 +1474,7 @@ class AlgebraicNumber:
         # not 4.88017e-17)
         if prec is not None or digits is not None:
             import _sage_real
-            p = _sage_real.digits_to_prec(digits) if digits is not None else int(prec)
+            p = _sage_real.digits_to_prec(digits) if prec is None and digits is not None else int(prec)
             R = sa.RealField(p)
             re, im = self._rounded(R, p)
             if self._is_real() or im == 0:
@@ -1427,6 +1491,27 @@ class AlgebraicNumber:
     def _sym(self):
         re = self._approx(60)[0]
         return _sa().Rational._from_coprime_ints(re.numerator, re.denominator) if re.denominator != 1 else _sa().Integer(re.numerator)
+
+    def _mixed_symbolic(self):
+        """Exact SR operand for mixed arithmetic, including real quadratic radicals."""
+        v = self._symbolic_()
+        if v is not None:
+            return v
+        if self._is_real_gen():
+            g = self._gen.g
+            if len(g) == 3 and not g[1]:
+                root = _sa().sqrt(_sa().QQ(-g[0]) / g[2])
+                if self._gen.z[0] < 0:
+                    root = -root
+                return self._c[0] + self._c[1] * root
+        elif not self._is_real() and self.degree() == 2:
+            # (p + i*sqrt(d), as its trace and norm have it)
+            p, r = self.real(), self.imag()
+            q = r * r
+            if p._is_rational() and q._is_rational():
+                root = _sa().sqrt(_sa().QQ(q._q())) * _sa().SR(_sa().I)
+                return _sa().QQ(p._q()) + (root if r > 0 else -root)
+        raise NotImplementedError("no exact symbolic form for this algebraic number in sagebrush")
 
     def _symbolic_(self, R=None):
         """SR(self): a rational number or a Gaussian rational a + b*I exactly,
@@ -2220,7 +2305,7 @@ def _from_expr(e):
 
 def _from_nf_element(x):
     """The element x of a number field by the field's embedding (QuadraticField(D), CyclotomicField(n));
-    TypeError without one.
+    ValueError without one, as Sage.
 
     EXAMPLES::
 
@@ -2229,11 +2314,11 @@ def _from_nf_element(x):
     """
     import _sage_nf
     K = x.parent()
-    if not _sage_nf._nf_embedded(K):
-        raise TypeError("Illegal initializer for algebraic number")
     if x._is_rational():
         return AlgebraicNumber(None, [x._c[0]], None)
     n = _sage_nf._cyclo_order(K)
+    if not _sage_nf._nf_embedded(K):
+        raise ValueError("need a real or complex embedding to convert a non rational element of a number field into an algebraic number")
     if K._n == 2:
         return _from_expr(_sa().SR(x))
     if n is None:

@@ -326,9 +326,11 @@ DEPS = {
     '_sage_graph_plot': ('_sage_graph', 'sage_plot'),
     '_sage_group_algebra': ('_sage_matrix', '_sage_poly', 'sage_permgroup'),
     '_sage_hmf': ('_sage_lang',),
+    '_sage_matrix': ('_sage_real',),
     '_sage_modular': ('_sage_poly',),
     '_sage_nf_ideal': ('_sage_nf',),
     '_sage_poly': ('_sage_frac',),
+    '_sage_rdf': ('_sage_lang', '_sage_real'),
     'sage_plot_fields': ('sage_plot',),
 }
 
