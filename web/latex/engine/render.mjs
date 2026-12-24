@@ -1615,11 +1615,11 @@ class Renderer {
   titleCites(field, k = 0) { const c = [new Map(), new Map()]; (this.cites.tf[field] ??= []).push(c); return [c[k]]; }
   // (the citations in what LaTeX sets and the preview doesn't show: \marginpar's left-hand text)
   citedIn(nodes) { nodes.forEach((n, i) => { if (n.t === "R") this.cited(n); else if (this.csName(n) === "nocite") this.cited(null, this.str(this.arg(nodes, i)[0])); else if (n.kids) this.citedIn(n.kids); }); }
-  // (a contents list's entry: level, and its citations, the short title's if there is one)
+  // (a contents list's entry: level, and its citations, the short title's if there is one; llncs's lists cite nothing)
   listed(list, level, n, ctx) {
     const m = new Map(), was = this.citeTo ?? [this.cites.seq], h = this.citing(n.short != null ? was : [...was, m], () => this.inline(n.kids, ctx));
     if (n.short) this.citing([m], () => { for (const c of n.short.matchAll(/\\(?:no)?cite[a-z]*\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^{}]*)\}/gi)) this.cited(null, c[1]); });
-    if (m.size) list.push([level, m]);
+    if (m.size && this.cls !== "llncs") list.push([level, m]);
     return h;
   }
   // (tocdepth as the class sets it, unless the document does: LaTeX's lists of figures and tables go by it too)
