@@ -689,6 +689,7 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
     if (rule && !takesQ.has(i) && ts.some(hasRational)) return refuse("a Rational is used where compiled code takes none");
     if (!rule && ts.some(t => t.k === "arr") &&
         ["neg", "abs", "inv", "cmp", "add", "sub", "mul", "div", "fdiv", "mod", "pow", "band", "bor", "bxor", "shl", "shr"].includes(i.op)) {
+      if (ts.some(hasRational)) return refuse("a Rational and an array in one operation");
       const op = i.op === "cmp" ? String(i.imm) : i.op;
       const resolve = (args: Ty[]) => {
         const r = elementwise(op, args), a = args[0];

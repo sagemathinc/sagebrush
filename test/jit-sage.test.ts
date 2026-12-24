@@ -45,8 +45,9 @@ function compare(m: any, f: any, args: any[], label: string) {
   return { how: jit1 > jit ? "compile" : undone1 > undone ? "undo" : "refuse", wide: m._njit.bigints(f) > wide };
 }
 type Row = [body: string, args: string, how?: string];
-async function batch(rows: Row[]) {
-  const m = await moduleOf(rows.map(([body, args], k) =>
+const batch = (rows: Row[]) => batchWith("", rows);
+async function batchWith(before: string, rows: Row[]) {
+  const m = await moduleOf(before + rows.map(([body, args], k) =>
     `@njit\ndef f${k}(x, y, z):\n    ${body.replaceAll("\n", "\n    ")}\ncases.append((f${k}, (${args})))\n`).join(""));
   const count: Record<string, number> = { compile: 0, undo: 0, refuse: 0, wide: 0 };
   for (const [k, [f, args]] of m.cases.entries()) {
@@ -292,4 +293,22 @@ def h(a):
   console.log(`mixed types, ${total} of 2 calls: ${JSON.stringify(count)}`);
   assert.equal(wrong, 0, wrong + " wrong answers");
   assert.ok(count.compile > total / 2, JSON.stringify(count));
+});
+
+test("Sage's integers in enumerate, zip, divmod, defaults and loops over a tuple", async () => {
+  const rows: Row[] = [];
+  for (const [x, y] of [["12", "7"], ["4/2", "3"], ["4/2", "3/1"], ["-9/3", "2"], ["2^60/1", "3"], ["2^60", "7/1"]]) rows.push(
+    ["return divmod(x, y)", `${x}, ${y}, 0`], ["return pow(x, 2), pow(x, 3)", `${x}, ${y}, 0`],
+    ["s = z\nfor t in (x, y, 3):\n    s = s*2 + t\nreturn s", `${x}, ${y}, 0`], ["s = z\nfor i, t in enumerate((x, y)):\n    s += t*i\nreturn s", `${x}, ${y}, 0`],
+    ["if z:\n    w = x\nif z:\n    return w/1\nreturn y", `${x}, ${y}, 1`], ["if z:\n    w = x\nreturn w", `${x}, ${y}, 0`],
+    ["return d(x), d(x, y)", `${x}, ${y}, 0`]);
+  rows.push(["s = 0\nfor i, k in enumerate(range(x), y):\n    s += k.gcd(12)*i\nreturn s, s/1", "20, 7, 0", "compile"],
+    ["s = 0\nfor i, j in zip(range(x), reversed(range(y))):\n    s += gcd(i, j)^2\nreturn s", "20, 17, 0", "compile"],
+    ["s = 0\nfor p in prime_range(x):\n    for i, q in enumerate(range(p)):\n        s += i*q\nreturn s", "30, 0, 0", "compile"],
+    ["s = 0\nfor k in [1..x]:\n    a, b = divmod(k*k, y)\n    s += a - b\nreturn s", "30, 7, 0", "compile"],
+    ["return pow(x, y)", "2, -3, 0"], ["return pow(x, y)", "2/1, 3, 0"], ["return round(x)", "4/2, 0, 0", "refuse"],
+    ["s = 0\nfor i in range(x):\n    s += i\nreturn s", "4/2, 0, 0", "refuse"], ["return np.full(3, x).sum()", "4/2, 0, 0", "refuse"],
+    ["return (np.arange(3.0)*x).sum()", "4/2, 0, 0", "refuse"], ["a = np.ones(3)\nreturn (a/x + a^2 + a*x).sum()", "2, 0, 0", "compile"]);
+  const m = await batchWith("@njit\ndef d(a, b=4/2):\n    return a*b\n", rows);
+  assert.ok(m.compile > 30, JSON.stringify(m));
 });

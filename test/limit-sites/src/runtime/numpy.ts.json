@@ -49,6 +49,21 @@
   "owner": "NumPy shim",
   "reason": "String argmin and argmax compare values by Unicode code point. isMax selects the direction."
  },
+ "src/runtime/numpy.ts :: arrayOf :: M(\"__buffer__\", (_a: NDArray, _flags: any) => raise(T.NotImplementedError, \"NumPy ndarray buffer export is not supported yet\")); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The native ndarray byte layout needed for buffer export and dtype reinterpretation is unsupported."
+ },
+ "src/runtime/numpy.ts :: arrayOf :: const i = normAxis(intNum(x), a.ndim, \"axis1\"), j = normAxis(intNum(y), a.ndim, \"axis2\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
+ },
+ "src/runtime/numpy.ts :: arrayOf :: if (dt.name !== a.dt.name) raise(T.NotImplementedError, \"ndarray.view with a reinterpretation of storage is not supported yet\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The native ndarray byte layout needed for buffer export and dtype reinterpretation is unsupported."
+ },
  "src/runtime/numpy.ts :: arrayTooBig :: if (bytes > INTP_MAX) raise(T.ValueError, \"array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.\"); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -158,6 +173,11 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: a comparison's list of integers past 2**53, which no int64 or uint64 array here holds, is compared exactly as Python integers instead of passing on the array conversion's NotImplementedError"
+ },
+ "src/runtime/numpy.ts :: conj :: if (!(a instanceof NDArray && b instanceof NDArray)) raise(T.NotImplementedError, \"shares_memory requires numeric arrays\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "Exact overlap for these inputs needs a more general stride intersection test."
  },
  "src/runtime/numpy.ts :: conj :: if (rank > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`); #0": {
   "class": "none",
@@ -514,20 +534,60 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: amax/amin, the max/min reduction's names, registered with initial=, the fmax tie flag, and the model/src/mask arguments of the into-out path (B74)"
  },
- "src/runtime/numpy.ts :: arrayOf :: M(\"__buffer__\", (_a: NDArray, _flags: any) => raise(T.NotImplementedError, \"NumPy ndarray buffer export is not supported yet\")); #0": {
-  "class": "coverage",
-  "owner": "NumPy shim",
-  "reason": "The native ndarray byte layout needed for buffer export and dtype reinterpretation is unsupported."
- },
- "src/runtime/numpy.ts :: arrayOf :: const i = normAxis(intNum(x), a.ndim, \"axis1\"), j = normAxis(intNum(y), a.ndim, \"axis2\"); #0": {
+ "src/runtime/numpy.ts :: ost :: fn(\"argmax\", (a: any, axis: any = null) => argminmax(isS(a) ? N(a) : loopArray(asarray(a)), opt(axis), true)); #0": {
   "class": "none",
   "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
+  "reason": "matched text that refuses nothing of a cap: argmax, the reduction's name"
  },
- "src/runtime/numpy.ts :: arrayOf :: if (dt.name !== a.dt.name) raise(T.NotImplementedError, \"ndarray.view with a reinterpretation of storage is not supported yet\"); #0": {
-  "class": "coverage",
+ "src/runtime/numpy.ts :: pick :: const dt = dtypeScope(() => x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (x instanceof FlatIter || typeof x === \"string\" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError) #0": {
+  "class": "none",
   "owner": "NumPy shim",
-  "reason": "The native ndarray byte layout needed for buffer export and dtype reinterpretation is unsupported."
+  "reason": "matched text that refuses nothing itself: a dtype argument read by toDtype, whose own NotImplementedError (float16, longdouble, a non-native byte order) is passed on, not read as float64; keyed afresh as pick"
+ },
+ "src/runtime/numpy.ts :: pick :: fn(\"set_printoptions\", (precision: any, threshold: any, edgeitems: any, linewidth: any, suppress: any, sign: any, floatmode: any, nanstr: any, infstr: any, fb: any, fi: any, ff: any, fc: any, fU: any, overrideRepr: any) => { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
+ },
+ "src/runtime/numpy.ts :: pick :: if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, false, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), false, O.truth(stable)); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "normAxis (an axis argument normalized), matched only by the letters m-a-x inside its name; it refuses nothing; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
+ },
+ "src/runtime/numpy.ts :: pick :: if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, true, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), true, O.truth(stable)); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "normAxis (an axis argument normalized), matched only by the letters m-a-x inside its name; it refuses nothing; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
+ },
+ "src/runtime/numpy.ts :: pick :: if (a instanceof StrArray) return axis === null ? strSort(strReshape(a, [a.size]), 0, false) : strSort(a, normAxis(intNum(axis), a.ndim), false); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
+ },
+ "src/runtime/numpy.ts :: pick :: if (xp.shape[0] < 2 || xp.shape[0] > Number.MAX_SAFE_INTEGER || fp.shape[0] !== xp.shape[0]) return null; #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "interp1d's lookup kernels stay off a view of more knots than a double counts exactly (2**53), whose bisection midpoint can't advance: the general Python path then answers, as master's. A fast-path condition, no limit; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
+ },
+ "src/runtime/numpy.ts :: pick :: printopts.threshold = Number(threshold); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: set_printoptions's threshold, a print option stored; a baseline line, keyed afresh when the enclosing-function heuristic moved it from notIndex to ssize; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
+ },
+ "src/runtime/numpy.ts :: pick :: return sortAxis(x, normAxis(intNum(axis), x.ndim), false); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; the axis read as an index (#1944); keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
+ },
+ "src/runtime/numpy.ts :: pick :: return sortAxis(x, normAxis(intNum(axis), x.ndim), true, O.truth(stable)); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; the axis read as an index (#1944); keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
+ },
+ "src/runtime/numpy.ts :: pick :: return strSort(s, axis === null ? 0 : normAxis(intNum(axis), s.ndim), true, O.truth(stable)); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "normAxis normalizes the argsort axis.; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
  },
  "src/runtime/numpy.ts :: prod :: const INTP_MAX = 2n ** 63n - 1n; #0": {
   "class": "none",
@@ -649,6 +709,11 @@
   "owner": "NumPy shim",
   "reason": "an unsupported feature, not a cap: NotImplementedError where Sagebrush's arrays can't represent what NumPy would (a non-native byte order; a dimension or stride past 2**53 that a double doesn't hold exactly, the int64 storage project, #2637), never a wrong or rounded result"
  },
+ "src/runtime/numpy.ts :: sharedArray :: if (!dt) return raise(T.NotImplementedError, `array from memoryview format '${mv.fmt}' is not supported`); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The option needs an unsupported buffer representation or conversion."
+ },
  "src/runtime/numpy.ts :: simdMinmax :: const ax = axes === null ? a.shape.map((_, i) => i) : [...new Set(axes.map((x) => normAxis(x, nd)))]; #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -663,11 +728,6 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: the vector max/min fold's signature (isMax picks the fold)"
- },
- "src/runtime/numpy.ts :: ssize :: const dt = dtypeScope(() => x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (x instanceof FlatIter || typeof x === \"string\" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError) #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "The dtype conversion passes on errors for a flat iterator, an unknown name or an unsupported dtype."
  },
  "src/runtime/numpy.ts :: ssize :: if (b > INTP_MAX || b < -INTP_MAX - 1n) raise(T.OverflowError, \"Python int too large to convert to C ssize_t\"); #0": {
   "class": "none",
@@ -778,70 +838,5 @@
   "class": "3",
   "owner": "NumPy shim",
   "row": "src-11"
- },
- "src/runtime/numpy.ts :: conj :: if (!(a instanceof NDArray && b instanceof NDArray)) raise(T.NotImplementedError, \"shares_memory requires numeric arrays\"); #0": {
-  "class": "coverage",
-  "owner": "NumPy shim",
-  "reason": "Exact overlap for these inputs needs a more general stride intersection test."
- },
- "src/runtime/numpy.ts :: ost :: fn(\"argmax\", (a: any, axis: any = null) => argminmax(isS(a) ? N(a) : loopArray(asarray(a)), opt(axis), true)); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: argmax, the reduction's name"
- },
- "src/runtime/numpy.ts :: sharedArray :: if (!dt) return raise(T.NotImplementedError, `array from memoryview format '${mv.fmt}' is not supported`); #0": {
-  "class": "coverage",
-  "owner": "NumPy shim",
-  "reason": "The option needs an unsupported buffer representation or conversion."
- },
- "src/runtime/numpy.ts :: pick :: const dt = dtypeScope(() => x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (typeof x === \"string\" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError) #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing itself: a dtype argument read by toDtype, whose own NotImplementedError (float16, longdouble, a non-native byte order) is passed on, not read as float64; keyed afresh as pick"
- },
- "src/runtime/numpy.ts :: pick :: fn(\"set_printoptions\", (precision: any, threshold: any, edgeitems: any, linewidth: any, suppress: any, sign: any, floatmode: any, nanstr: any, infstr: any, fb: any, fi: any, ff: any, fc: any, fU: any, overrideRepr: any) => { #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
- },
- "src/runtime/numpy.ts :: pick :: if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, false, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), false, O.truth(stable)); #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "normAxis (an axis argument normalized), matched only by the letters m-a-x inside its name; it refuses nothing; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
- },
- "src/runtime/numpy.ts :: pick :: if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, true, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), true, O.truth(stable)); #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "normAxis (an axis argument normalized), matched only by the letters m-a-x inside its name; it refuses nothing; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
- },
- "src/runtime/numpy.ts :: pick :: if (a instanceof StrArray) return axis === null ? strSort(strReshape(a, [a.size]), 0, false) : strSort(a, normAxis(intNum(axis), a.ndim), false); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
- },
- "src/runtime/numpy.ts :: pick :: if (xp.shape[0] < 2 || xp.shape[0] > Number.MAX_SAFE_INTEGER || fp.shape[0] !== xp.shape[0]) return null; #0": {
-  "class": "none",
-  "owner": "Python runtime",
-  "reason": "interp1d's lookup kernels stay off a view of more knots than a double counts exactly (2**53), whose bisection midpoint can't advance: the general Python path then answers, as master's. A fast-path condition, no limit; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
- },
- "src/runtime/numpy.ts :: pick :: printopts.threshold = Number(threshold); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing: set_printoptions's threshold, a print option stored; a baseline line, keyed afresh when the enclosing-function heuristic moved it from notIndex to ssize; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
- },
- "src/runtime/numpy.ts :: pick :: return sortAxis(x, normAxis(intNum(axis), x.ndim), false); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; the axis read as an index (#1944); keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
- },
- "src/runtime/numpy.ts :: pick :: return sortAxis(x, normAxis(intNum(axis), x.ndim), true, O.truth(stable)); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; the axis read as an index (#1944); keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
- },
- "src/runtime/numpy.ts :: pick :: return strSort(s, axis === null ? 0 : normAxis(intNum(axis), s.ndim), true, O.truth(stable)); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "normAxis normalizes the argsort axis.; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
  }
 }

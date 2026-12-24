@@ -1,9 +1,4 @@
 {
- "src/jit/python.ts :: call :: if (kind === \"method.amax\" || kind === \"method.amin\") refuse(`an array has no method ${kind.slice(7)}`); #0": {
-  "class": "none",
-  "owner": "jit",
-  "reason": "max and min are names of functions here, or a size that decides how to do the work: no computation is refused"
- },
  "src/jit/python.ts :: call :: const full = kind.replace(/^(np|method)\\./, \"\").replace(/^a(max|min)$/, \"$1\"); #0": {
   "class": "none",
   "owner": "jit",
@@ -15,6 +10,11 @@
   "reason": "max and min are names of functions here, or a size that decides how to do the work: no computation is refused"
  },
  "src/jit/python.ts :: call :: if (e.keywords.length > 1 || (kw && (!kw.arg || kw.arg !== (kind.startsWith(\"np.random.\") ? \"size\" : /\\.(sum|mean|max|min|amax|amin)$/.test(kind) ? \"axis\" : \"dtype\")))) #0": {
+  "class": "none",
+  "owner": "jit",
+  "reason": "max and min are names of functions here, or a size that decides how to do the work: no computation is refused"
+ },
+ "src/jit/python.ts :: call :: if (kind === \"method.amax\" || kind === \"method.amin\") refuse(`an array has no method ${kind.slice(7)}`); #0": {
   "class": "none",
   "owner": "jit",
   "reason": "max and min are names of functions here, or a size that decides how to do the work: no computation is refused"
