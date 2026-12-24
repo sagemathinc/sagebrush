@@ -158,7 +158,7 @@ export function tryCall(d: Dispatcher, args: any[]) {
   if (!s.code) { s.calls = (s.calls ?? 0) + 1; if (s.calls > 100) s.idle = 100; return; }
   if (s.small && !always.on) return;
   if (s.rest) { s.rest--; return; }
-  const r = invoke(s.code, args, d);
+  const r = invoke(s.code, args, d, s);
   if (r.ok) { d.jit++; s.undone = 0; return r; }
   s.undone = (s.undone ?? 0) + 1;
   if (s.undone >= PATIENCE) s.rest = 2 ** Math.min(10, s.undone - PATIENCE + 1) - 1;
@@ -173,8 +173,9 @@ function describe(t: Ty): string {
   return ({ "int:py": "int", "f64:py": "float", "bool:py": "bool", "i64:np": "np.int64",
     "f64:np": "np.float64", "bool:np": "np.bool_", none: "None" } as Record<string, string>)[tyKey(t)] ?? tyKey(t);
 }
+const WIDE = "most of its integers are past 2**53, where compiled code is not faster";
 const SMALL = "it has no loop, so it would not be faster compiled";
 export const signatures = (d: Dispatcher) => [...d.specs.values()].map(s => {
-  const runs = !!s.code && (always.on || !s.small);
-  return Obj.tuple([s.types.map(describe).join(", "), runs, runs ? describe(s.code!.fn.ret!) : s.reason ?? SMALL]);
+  const runs = !!s.code && (always.on || !(s.small || s.slow));
+  return Obj.tuple([s.types.map(describe).join(", "), runs, runs ? describe(s.code!.fn.ret!) : s.reason ?? (s.slow ? WIDE : SMALL)]);
 });
