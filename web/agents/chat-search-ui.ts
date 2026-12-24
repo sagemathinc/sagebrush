@@ -171,8 +171,10 @@ export function mountFindBar(o: FindBarOptions): FindBar {
   const opts: SearchOptions = { matchCase: false, wholeWord: false };
   let hits: Hit[] = [], capped = false, total = 0, idx = -1, ms = 0, query = "", threadId: string | null = null;
   let target: (FindTarget & { until: number }) | null = null;
-  // (till when the turn of the hit gone to is still to be opened: it wasn't drawn yet as the person searched)
+  // (till when the turn of the hit gone to is still to be opened, as it wasn't drawn yet when the person searched: in that
+  //  chat only, and not once they have done anything else on the page)
   let owed = 0;
+  for (const type of ["pointerdown", "click", "keydown", "wheel"]) addEventListener(type, (e) => { if (owed && !bar.contains(e.target as Node)) owed = 0; }, { capture: true, passive: true });
   let domCache = new Map<HTMLElement, Range[]>();
   const opened = new Set<HTMLDetailsElement>();
   let flashEl: HTMLElement | null = null;
@@ -366,9 +368,10 @@ export function mountFindBar(o: FindBarOptions): FindBar {
     refresh() {
       if (bar.hidden || !query) return;
       clearTimeout(soon);
+      if (o.thread()?.id !== threadId) owed = 0;
       // (another chat shown: its hits from what's in view; the same chat drawn again: the same hit kept, and gone to if it
       //  wasn't drawn as it was searched for)
-      soon = setTimeout(() => (o.thread()?.id !== threadId ? run("new") : run("keep", Date.now() < owed)), o.thread()?.id !== threadId ? 0 : 150);
+      soon = setTimeout(() => (o.thread()?.id !== threadId ? run("new") : run("keep", Date.now() < owed)), o.thread()?.id !== threadId || Date.now() < owed ? 0 : 150);
     },
     isOpen: () => !bar.hidden,
     state: () => ({ open: !bar.hidden, query, count: hits.length, capped, index: idx, current: idx >= 0 ? hits[idx] : null, ms, thread: threadId }),

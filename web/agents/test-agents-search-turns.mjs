@@ -35,6 +35,7 @@ const CHATS = [
     user("u2", "fruit?"), turn("t2", [said("m2", "one kiwi")]),
     user("u3", "and then?"), turn("t3", [], { state: "error", outcome: "error", error: { code: "claude_login_expired", message: "RAW ERROR SAMPLE" } }),
   ], { reader: READ }),
+  chat("more", [user("w1", "where?"), turn("tw", [said("mw", "at the goalpost")], { started: 6000, finished: 6005 }), user("w2", "thanks"), turn("tx", [said("mx", "ok")])], { reader: { ...READ, w: 5500 } }),
   chat("split", [user("s1", "go"), turn("ts", [said("ms", "first kiwi"), { kind: "steer", id: "s2" }, said("ms", "second kiwi")]), user("s2", "keep going", { mode: "steer", receipt: "delivered" })]),
   chat("beeps", [user("b1", "beep ".repeat(10_005)), turn("tb", [said("mb", "last beep")])]),
   chat("notes", Array.from({ length: 51 }, (_, i) => user("n" + i, "a mango", { mode: "note" }))),
@@ -148,22 +149,52 @@ try {
   }
 
   // ---- find as the page starts, before the chat is drawn (as on a slow machine: the search at once when the bar is there)
-  {
-    const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `if (location.pathname === '/agents/') { let v; Object.defineProperty(window, '__sbFind', { configurable: true, get: () => v, set: (x) => { v = x; queueMicrotask(() => {
+  const early = async (then = "") => {
+    const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__then = () => {${then}}; if (location.pathname === '/agents/') { let v; Object.defineProperty(window, '__sbFind', { configurable: true, get: () => v, set: (x) => { v = x; queueMicrotask(() => {
       document.querySelector('.sb-find-btn').click();
       const i = document.querySelector('${FIND}'); i.value = 'goalpost'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      window.__then?.();
       window.__early = { count: x.state().count, drawn: document.querySelectorAll('#reader-list .rl-row, #log .turn').length };
     }); } }); }` });
     await open("turns", 1400, true);
     await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
-    const early = await ev("window.__early"), l = await when((l) => l.turn === "u:u1" && l.inView);
-    ok("ST-find-early", !early.drawn && l.turn === "u:u1" && l.label === "1 of 1" && l.inView, "searched before the chat is drawn: its turn opened once it is, and the match in view", { early, l });
+    return ev("window.__early");
+  };
+  {
+    const first = await early(), l = await when((l) => l.turn === "u:u1" && l.inView);
+    ok("ST-find-early", !first.drawn && l.turn === "u:u1" && l.label === "1 of 1" && l.inView, "searched before the chat is drawn: its turn opened once it is, and the match in view", { first, l });
     // (gone to once: back at the list, it stays there as the chat is drawn again)
     await click("#reader-bar .rb-back");
     await when((l) => l.list);
     await sleep(700);
     const back = await look();
     ok("ST-find-early-back", back.list && !back.turn && back.open, "…then back to the list: it stays", back);
+  }
+  {
+    // (…and what the person does meanwhile wins: another chat shown, or another turn opened as the list comes)
+    const act = (when, what) => `const t = setInterval(() => { if (${when}) { clearInterval(t); ${what}; window.__acted = true; } }, 1);`;
+    const rows = "document.querySelectorAll('#reader-list .rl-row').length === 3";
+    const at = (id) => `document.querySelector('#reader-list .rl-row[data-id="u:${id}"]').click()`;
+    const one = await early(act(rows, at("u2")));
+    await until("window.__acted");
+    await sleep(700);
+    const other = await look();
+    ok("ST-find-early-other", !one.drawn && other.turn === "u:u2", "searched before the chat is drawn, then another turn opened: that one stays", { one, other });
+    // (the match's own turn opened, and marked unread at once)
+    const two = await early(act(rows, `${at("u1")}; document.querySelector('#reader-bar .rb-mark').click()`));
+    await until("window.__acted");
+    await sleep(700);
+    const unread = await look();
+    ok("ST-find-early-unread", !two.drawn && unread.list && !unread.turn && unread.unread === 1, "…or the match's turn opened and marked unread: the list, that turn still unread", { two, unread });
+    // (another chat of the list, its own match not read, then drawn again)
+    const three = await early(act(rows, `document.querySelector('#threads .thread[data-thread="more"]').click()`));
+    await until("window.__acted");
+    const shown = await until(`window.__sbFind.state().thread === 'more' && document.querySelectorAll('#reader-list .rl-row').length === 2`);
+    await sleep(300);
+    await ev(`(document.querySelector('#reader-list .rl-row[data-id="u:w2"] .rl-star').click(), true)`);
+    await sleep(700);
+    const more = await look();
+    ok("ST-find-early-chat", !three.drawn && shown && more.list && !more.turn && more.unread === 1, "…or another chat shown: nothing opened there, its match still unread", { three, shown, more });
   }
 
   // ---- the Turns button's keys: j, then o; j, then Enter
