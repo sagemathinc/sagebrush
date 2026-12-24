@@ -11,7 +11,7 @@ import contextlib
 import math
 
 from . import fmt, mem
-from .eval import NotSupported, RError, method_call, plain_error
+from .eval import NotSupported, RError, method_call, pipes_only, plain_error
 from .factors import is_factor, labels_of, levels_of, make
 from .frames import (_auto_rows, _cells, _flag, _is_auto_rows, _is_time_column, _pick, _pick_reservation, _rows_index, _take,
                      class_last, is_df, make_df, make_unique, nrow_of, _repair_names)
@@ -746,7 +746,7 @@ def stack(sess, call, args):
     drop = "drop" in more and _flag(sess.evaluate(more["drop"].expr), "stack(drop =)")
     frame = isinstance(x, RList) and x.attrs and is_df(x)
     if "select" in more:
-        if sess.frame is not None:
+        if not pipes_only(sess.frame):
             raise NotSupported("stack(select =) inside a function")
         if not frame:
             raise NotSupported("stack(select =) of something other than a data frame")

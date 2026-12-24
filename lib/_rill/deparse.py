@@ -248,7 +248,7 @@ def _expand(e, style, braces=False, follow=None):
     if isinstance(e, HiddenCall):
         from .eval import NotSupported
         raise NotSupported("an error or a warning that R reports under a call of its own code")
-    from .eval import _Literal, _Promise
+    from .eval import Piped, _Literal, _Promise
     if isinstance(e, _Literal) and isinstance(e.value, ExitFunction):
         from .eval import NotSupported
         raise NotSupported("showing the argument callCC() passes")
@@ -257,6 +257,8 @@ def _expand(e, style, braces=False, follow=None):
         return [e.value if e.written is None else e.written]
     if isinstance(e, _Promise):
         return [e.expr]
+    if isinstance(e, Piped):
+        return "."
     if isinstance(e, Sym):
         return style.symbol(e.name)
     if isinstance(e, Placeholder):

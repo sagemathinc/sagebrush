@@ -5,7 +5,7 @@ scale(), xtabs(), summary() of a table, as.data.frame.matrix() and append()."""
 import math
 
 from . import mem
-from .eval import PLAIN, Callback, LazyArg, NotSupported, RError, force_arg, method_call, plain_call
+from .eval import PLAIN, Callback, LazyArg, NotSupported, RError, force_arg, method_call, pipes_only, plain_call
 from .tablefns import bare, dim_of, is_array, is_table, marked, titles_of
 from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, chr_, has_class, int_
 
@@ -686,7 +686,7 @@ def xtabs(sess, call, args):
         raise NotSupported("xtabs() with a constant on the left side")
     if data is MISSING:
         data = NULL
-    if sess.frame is not None or sess.scopes:
+    if not pipes_only(sess.frame) or sess.scopes:
         if action != "na.pass":
             raise NotSupported("xtabs(na.action =) inside a function or with()")
         names, cols, response = _own_variables(sess, call, formula, data)
