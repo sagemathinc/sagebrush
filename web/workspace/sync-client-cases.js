@@ -2666,8 +2666,11 @@ async function noCopyFullOnce(what, setup) {
     };
     cb = viewClient(b, ob);
     check(await until(() => refused >= 2, 20_000), `${what}: tried, and tried again`);
+    // (each new connection may say "synced" for a moment: nothing waits here to be sent, and the page isn't read yet.  Once it
+    // can't be kept, the client says "offline", until the next try)
+    check(await until(() => cb.status.state === "offline", 10_000), `${what}: it doesn't stay at "synced": ` + J(cb.status));
     const e = await b.stat(p);
-    check(!e.remote && new TextDecoder().decode(await b.contents(e)) === "B's own" && cb.status.state !== "synced", `${what}: B's text stays, and nothing says synced: ` + J(cb.status));
+    check(!e.remote && new TextDecoder().decode(await b.contents(e)) === "B's own", `${what}: B's text stays`);
     full = false;
     const last = {};
     check(await until(agreeing(a, b, last, (o) => o[p] === "A's own" && J(Object.values(o).sort()) === J(["A's own", "B's own"])), 40_000), `${what}: it goes on once there is room: ` + J([last, cb.status]));
