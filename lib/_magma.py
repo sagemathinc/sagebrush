@@ -5058,6 +5058,10 @@ def _mul(a, b, pos=None, op="*"):
         return _fun_binary("*", a, b, pos)
     if isinstance(a, _MMPoly) or isinstance(b, _MMPoly):
         return _MMPoly.binary("*", a, b, pos)
+    if isinstance(a, _MATRIX_VALUES) != isinstance(b, _MATRIX_VALUES):
+        r = _scaled(a, b, pos, op)
+        if r is not None:
+            return r
     _arith(op, (a, b), pos)
     if isinstance(a, _MFFPoly) or isinstance(b, _MFFPoly):
         return _ffpoly_op("*", a, b, pos)
@@ -5980,7 +5984,7 @@ def _in(x, s, pos=None, op="in"):
     if isinstance(s, (MSeq, MSet)) and (_int(x) or _is_ff(x) or isinstance(x, (_smat.Matrix, _MFFMat))):
         U = _fixed_universe(s)
         if isinstance(U, (_smat.MatrixSpace_, _MFFMatSpace)):
-            r = _matalg().contains(x, s, U)
+            r = _matalg().contains(x, s, U, op, pos)
             if r is not None:
                 return r
     if isinstance(s, (MSeq, MSet)) and (_is_perm_group(s.universe) or isinstance(x, _MPerm)):
@@ -12650,7 +12654,35 @@ def IsZero(x):
         return not x.cs
     if isinstance(x, _MResElt):
         return x.v == 0
+    if isinstance(x, _MVector):
+        return not any(x)
+    if isinstance(x, _MFFVec):
+        return not any(x.v)
+    if isinstance(x, _MFFMat):
+        return not any(v for row in x.M._rows for v in row)
+    if isinstance(x, (MSeq, MRange)):
+        # (a sequence when its elements all are, an empty one too)
+        for v in x:
+            if isinstance(v, (bool, str, MSet, MTuple)) or _is_struct(v) or _is_ring(v):
+                raise MagmaError("Operation not defined on elements of type %s." % _type_of(v), "'IsZero'", True, _call_pos("IsZero"))
+            if not IsZero(v):
+                return False
+        return True
+    _elements_only("IsZero", x)
     return x == 0
+
+
+def _elements_only(name, x):
+    """Magma's Bad argument types for a collection, a ring or a space, where `name` asks about an element."""
+    if isinstance(x, (MSet, MTuple, MList, _MVectorSpace, _MFFMatSpace, _MFFVecSpace, _MModSpace)) or _is_struct(x) or _is_ring(x):
+        raise _bad_types(name, (x,), _call_pos(name))
+
+
+def _one_by_one(name, x):
+    """Magma's error for a vector (a matrix of one row) or matrix that isn't square, where `name` compares with the identity."""
+    m, n = (1, len(x.v if isinstance(x, _MFFVec) else x)) if isinstance(x, (_MVector, _MFFVec)) else (x.nrows(), x.ncols())
+    if m != n:
+        raise MagmaError("Argument 1 is not square", "'%s'" % name, True, _call_pos(name))
 
 
 def IsOne(x):
@@ -12659,6 +12691,15 @@ def IsOne(x):
         return len(x.cs) == 1 and x.cs[0] == 1
     if isinstance(x, _MResElt):
         return x.v == 1 % x.R.m
+    if isinstance(x, (_MVector, _MFFVec, _smat.Matrix, _MFFMat)):
+        _one_by_one("IsOne", x)
+        if isinstance(x, _MFFMat):
+            return x.M == x.M ** 0
+        if isinstance(x, (_MVector, _MFFVec)):
+            return (x.v if isinstance(x, _MFFVec) else x)[0] == 1
+    if isinstance(x, (MSeq, MRange)):
+        raise _bad_types("IsOne", (x,), _call_pos("IsOne"))
+    _elements_only("IsOne", x)
     return x == 1
 
 
@@ -15290,6 +15331,60 @@ class _MModSpace:
         return "Full RMatrixSpace of %d by %d matrices over Integer Ring" % (self.n, self.n)
 
 
+def _into_zq(R, x):
+    """The scalar x as an element of R, the integers or the rationals, or None: by value, as Magma's coercion (4/2 and
+    the polynomial 3 are integers, a residue or a prime field's element the integer it lifts to)."""
+    if isinstance(x, _MResElt) or _is_ff(x):
+        if R is not _sa.ZZ:
+            return None
+        try:
+            return _ZZ(x)
+        except MagmaError:
+            return None
+    if isinstance(x, _sp.Polynomial):
+        if x.degree() > 0:
+            return None
+        x = x.list()[0] if x else 0
+    return None if R is _sa.ZZ and _Fraction(x).denominator != 1 else R(x)
+
+
+def _scaled(a, b, pos, op="*"):
+    """The matrix or vector among a and b, over the integers or the rationals, times the other, a scalar, as Magma
+    2.18-5: over its own ring when the scalar goes into it by value, else, of a matrix algebra, over the scalar's ring
+    when its own goes into that; Magma's error if neither. An algebra's *:= goes by the scalar's ring alone (A *:= 4/2
+    is over the rationals). None for what the shared product does: a Python int, an algebra's matrix
+    times a polynomial that is not of its ring."""
+    M, c = (b, a) if isinstance(b, _MATRIX_VALUES) else (a, b)
+    R, vector = M._base, isinstance(M, _MVector)
+    if R is not _sa.ZZ and R is not _sa.QQ or type(c) is int:
+        return None
+    if any(isinstance(x, _sp.Polynomial) for x in (M if vector else (x for row in M._rows for x in row))):
+        return None  # (t*IdentityMatrix(Q, 2) says it is over Q, and has polynomials)
+    square = not vector and M.is_square() and not isinstance(M, _MModMat)
+    ff, poly = isinstance(c, _MResElt) or _is_ff(c), _zq_poly(c)
+    if not (ff or poly or _num(c) and not isinstance(c, bool)):
+        return None
+    k = _into_zq(R, c)
+    if poly and square and (k is None or op != "*"):
+        return None
+    if op == "*:=" and square and (ff or R is _sa.ZZ and not isinstance(c, int)):
+        if ff and R is _sa.ZZ:
+            raise MagmaError("*:= of an integer matrix by a residue (a matrix over its ring) is not supported yet", "'*:='", True, pos)
+        if ff:
+            raise _bad_types(op, (a, b), pos)
+        k = None
+    if k is None:
+        if square and R is _sa.QQ and _is_ff(c):
+            return None  # (over the finite field, in Magma: refused below)
+        if ff or not square:
+            raise _incompatible("C", op, a, b, pos)
+        R = _sa.QQ
+        k = R(c)
+    if vector:
+        return M._in_space(_MVector((k * x for x in M), R))
+    return (_MModMat if isinstance(M, _MModMat) else _MMatrix)(R, [[k * R(x) for x in row] for row in M._rows], M.ncols())
+
+
 def _mod_like(M, r):
     """r, made from M by Transpose, HermiteForm or EchelonForm: of M's
     module of matrices when M is (as Magma's)."""
@@ -15916,6 +16011,7 @@ class _MFFMatSpace:
         raise MagmaError("comparison of a matrix space over a finite field with this is not supported yet", "'%s'" % op, True)
 
 
+_MATRIX_VALUES = (_smat.Matrix, _MVector)
 _MATRIX_SPACES = (_smat.MatrixSpace_, _MModSpace, _MFFMatSpace)
 
 
@@ -16933,10 +17029,9 @@ _FF_SIGS = {
     "InsertBlock": lambda a: len(a) == 4 and _M2(a[:2]),
     "Roots": lambda a: (1 <= len(a) <= 2 and isinstance(a[0], _MFFPoly) and (len(a) == 1 or _held(1) is None)) or None,
     "Quotrem": _ff_poly_or_scalars, "Resultant": lambda a: len(a) == 2 and _ff_poly_or_scalars(a),
-    # (of a matrix, or of a sequence of them, Magma has these: refused in words)
     "IsMinusOne": _P1,
-    "IsZero": lambda a: _P1(a) or (None if any(isinstance(x, _FFLIN + (MSeq, MTuple)) for x in a) else False),
-    "IsOne": lambda a: _P1(a) or (None if any(isinstance(x, _FFLIN + (MSeq, MTuple)) for x in a) else False),
+    "IsZero": lambda a: _P1(a) or len(a) == 1 and isinstance(a[0], _FFLIN + (MSeq,)),
+    "IsOne": lambda a: _P1(a) or len(a) == 1 and isinstance(a[0], _FFLIN),
     "Characteristic": lambda a: (len(a) == 1 and isinstance(a[0], _MFFPolyRing)) or None,
     "FieldOfFractions": lambda a: len(a) == 1 and isinstance(a[0], _MFFPolyRing),
     "AssignNames": lambda a: len(a) == 2 and isinstance(a[0], _MFFPolyRing),
