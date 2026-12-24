@@ -72,7 +72,7 @@ test("interpn: grids of query vectors, refinement, data sets, four dimensions, i
 test("interpn: what it refuses", () => {
   const bad = [
     "interpn(1)", "interpn([1 2 3],[1 2;3 4],1)", "interpn([1 2;3 4],1:3,1:4)", "interpn([1 1 2],[1 2 3],1)",
-    "interpn(int8([1 2 3]),1.5)", "interpn([1 2;3 4],-1)", "interpn([1 2;3 4],1.5)", "interpn([1 2;3 4],1i,1)",
+    "interpn(int8([1 2 3]),1.5)", "interpn([1 2;3 4],-1)", "interpn([1 2;3 4],1.5)", "interpn([1 2;3 4],1i,1)", "interpn([1 2;3 4],1i)",
     "interpn([1 2;3 4],single(1),1)", "interpn([1 2;3 4],1,1,'foo')", "interpn({1},1)",
     "interpn([1 1 1;2 2 2;3 3 3]',[1 1 1;2 2 2;3 3 3],ones(3),1,1)", "interpn(ones(2,3),2,2,'linear',[1 2])",
   ];
@@ -89,4 +89,31 @@ test("interp3: a grid point beside a NaN or Inf, complex data with an Inf, a com
     "real(interp3(complex(V, Inf(3,3,3)),1.5,1.5,1.5)) == 4.5",
     "interp3(V,9,9,9,'linear',2i) == 2i && interp3(V,9,9,9,'spline',2i) == 2i",
   ]);
+});
+
+test("interpn and interp3: several 1-D data sets, splines of constant and long data, samples and endpoints exact", () => {
+  checks([
+    "V = [1 10;2 20;3 30]; W = reshape(1:8,2,2,2); x = [0 .1 .2 .3 .4]; c = [1 2 3 4 1e16]; e = [-1e308 1e308];",
+    "[p,q] = ndgrid([0 1e-9 2e-9 1], 1:5); [X,Y,Z] = meshgrid(1:5, 1:4, [0 1e-9 2e-9 1]);",
+  ], [
+    "isequal(reshape(interpn(V,[1;1.5;2]),3,2), [1 10;1.5 15;2 20]) && isequal(interpn(V,[1;1.5;2]), interpn(1:3,V,[1;1.5;2]))",
+    "isequal(interpn([0 1e-9 2e-9 1],ones(1,4),[.5 1],'spline'), [1 1]) && interpn(1:4,ones(1,4),1e6,'spline') == 1",
+    "isequal(interpn(p,q,ones(4,5),[.5 1 -3],[2.5 5 9],'spline'), [1 1 1]) && interp3(X,Y,Z,ones(4,5,4),2.5,1.5,.5,'spline') == 1",
+    "isequal(interpn(x,c,x,'cubic'), c) && isequal(interpn(x,[1 2 NaN 4 5],[.1 .3],'cubic'), [2 4])",
+    "interp2(x,1:3,[c;c;c],.3,2,'cubic') == 4 && interp3(x,1:3,1:3,repmat(c,3,1,3),.3,2,2,'cubic') == 4",
+    "interpn(e,[2 8],1e308) == 8 && interpn(e,[2 8],1e308,'nearest') == 8 && interpn(e,[2 8],0) == 5 && interpn(-e,[2 8],1e308) == 2",
+    "interp3(e,1:2,1:2,W,1e308,1,1) == 3 && interp3(e,1:2,1:2,W,1e308,1,1,'nearest') == 3 && interp2(e,1:2,W(:,:,1),1e308,1) == 3",
+    "interpn(e,1:2,[1 2;3 4],1e308,1,'spline') == 3 && isequal(interpn(e,1:2,[1 2;3 4],e,[1;2],'spline'), [1 2;3 4])",
+    "abs(interpn(1:448,1:448,20.5,'spline') - 20.5) < 1e-13 && abs(interpn(1:3000,(1:3000).^2,20.5,'spline') - 420.25) < 1e-9",
+    "isequal(size(interpn(1:2,1:2,int8(zeros(2,2,0)),1,1,'nearest')), [1 1 0]) && isequal(size(interpn(1:2,1:2,zeros(2,2,0),1,1)), [1 1 0])",
+  ]);
+});
+
+test("a complex zero as the fill value: no warning", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-interpn-"));
+  writeFileSync(join(dir, "main.m"), "C = complex(ones(2,2,2),ones(2,2,2)); disp(isequal(interp3(C,[1 3],[1 1],[1 1],'linear',complex(0,0)), [1+1i 0]))\n"
+    + "disp(isequal(interpn(C,[1 3],[1 1],[1 1],'spline',complex(0,0)), [1+1i 0]))\n");
+  const r = spawnSync(process.execPath, [cli, "--matlab", "main.m"], { cwd: dir, encoding: "utf8" });
+  assert.equal(r.stdout.replace(/\s/g, ""), "11");
+  assert.equal(r.stderr, "");
 });
