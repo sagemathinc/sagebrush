@@ -94,9 +94,10 @@ def _lone(e):
     with any operands they are written before: `%o%`() and `%o%`(1, y = 2) (R 4.5.3: 2^(`%o%`(1, y = 2)))."""
     if isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name not in _UNARY:
         f = e.fn.name
-        if len(f) > 1 and f[0] == f[-1] == "%" and (len(e.args) == 1 or f not in _TIGHT and _operator(e) is None):
-            return _OPS["%"]
-        return _OPS.get(f) if len(e.args) == 1 and f != "%" else None
+        if f[:1] == "%":
+            return _OPS["%"] if len(f) > 1 and f[-1] == "%" and (
+                len(e.args) == 1 or f not in _TIGHT and _operator(e) is None) else None
+        return _OPS.get(f) if len(e.args) == 1 else None
     return None
 
 
@@ -209,14 +210,14 @@ def _pieces(e, style):
     whole = style
     while stack:
         x = stack.pop()
-        if isinstance(x, _Bare):
-            bare += x.by
-            style = _Style(whole.scipen, whole.backtick, False, whole.limit, whole.text) if bare else whole
-            continue
         if isinstance(x, str) or any(x is m for m in _MARKS):
             yield x
             if x is INDENT or x is DEDENT:
                 level += 1 if x is INDENT else -1
+            continue
+        if type(x) is _Bare:
+            bare += x.by
+            style = _Style(whole.scipen, whole.backtick, False, whole.limit, whole.text) if bare else whole
             continue
         follow = None
         if isinstance(x, _Within):
@@ -349,7 +350,7 @@ def _expand(e, style, braces=False, follow=None):
             return UNSHOWN
         # (an operator written as a function, `+`(1, 2, 3), is "+"(1, 2, 3) in deparse() of a list; other names keep their
         # backticks: R 4.5.3, rill-tests/lang/test_22.R operators-in-lists)
-        head = [deparse_symbol(f) if style.backtick or f == "%" or f not in _OPS and not f[0] == f[-1] == "%"
+        head = [deparse_symbol(f) if style.backtick or f not in _OPS and not f[:1] == f[-1:] == "%" or f == "%"
                 else '"' + escape_string(f) + '"']
     elif isinstance(fn, RClosure) or isinstance(fn, Lang) and (
             not isinstance(fn.fn, Sym) or fn.fn.name in ("function", "break", "next")):
