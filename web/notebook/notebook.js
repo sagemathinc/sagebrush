@@ -5005,6 +5005,7 @@ export function createNotebook(root, opts = {}) {
       //  there drops it, which is no change of the metadata)
       // (a cell under way here: merged as it was before the run, whose cleared marks are its own until it ends)
       const kept = c.type === "code" && underRun(c) ? c.kept : null, failedMark = sbOf(c).failed === true;
+      const keptMark = !!kept && sbOf(kept).hostOutputs === true;
       if (kept) c.metadata = keptMetadata(c);
       if (named && JSON.stringify(c.metadata ?? null) !== JSON.stringify(rc.metadata ?? null)) {
         const [lm, ln] = splitNote(c.metadata), [rm, rn] = splitNote(rc.metadata), [bm, bn] = b ? splitNote(JSON.parse(b.metadata)) : [];
@@ -5022,7 +5023,12 @@ export function createNotebook(root, opts = {}) {
         kept.after = c.metadata;
         // (its result replaced there meanwhile: that is the one it has until this run's)
         const theirs = outputKey(rc.outputs ?? []);
-        if (theirs !== outputKey(keptOutputs(kept)) && b?.outputs !== theirs) { kept.outputs = rc.outputs ?? []; kept.n = countKey(rc.n ?? null); }
+        let mark = keptMark; // (with the outputs kept, as below)
+        if (theirs === outputKey(keptOutputs(kept))) mark = keptMark || remoteMark;
+        else if (b?.outputs !== theirs) { kept.outputs = rc.outputs ?? []; kept.n = countKey(rc.n ?? null); mark = remoteMark; }
+        const m = { metadata: kept.metadata };
+        setHostOutputs(m, mark);
+        kept.metadata = m.metadata;
       }
       // the last run time (a cache, never a conflict): a change here only is
       // kept; otherwise the incoming one, unless it has none (cleared by a replacement that says so, `ms: null`, or by a
