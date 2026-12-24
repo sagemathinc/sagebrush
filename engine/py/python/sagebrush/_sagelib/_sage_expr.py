@@ -3025,6 +3025,9 @@ def _real_imag(e, k):
     r = _number_real_imag(e, k)
     if r is not None:
         return r
+    h = _arc_hyp_parts(e)
+    if h is not None:
+        return h[k]
     from _sage_expr_const import parts
     p = parts(e)
     # (an exact part is given where it is known to be real and its sign is known.  Another, as arcsin(1/3), is given
