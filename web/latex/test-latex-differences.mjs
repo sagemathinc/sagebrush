@@ -92,7 +92,8 @@ const U = {
 const UNOT = new Set(["\\bibliography", ".bib", "\\cite", "\\usepackage"]);
 const uns = rows(section("Not supported, and what you see instead")).flatMap((l) => ticks(l.split(" | ")[0])).filter((t) => !UNOT.has(t));
 const umiss = uns.filter((t) => !(t in U));
-ok(uns.length > 30 && umiss.length === 0, "Not supported: every name the page lists has a snippet here", { n: uns.length, umiss });
+// (the count only shows that the page's table was read: a name that becomes supported leaves the list)
+ok(uns.length > 25 && umiss.length === 0, "Not supported: every name the page lists has a snippet here", { n: uns.length, umiss });
 for (const [name, snip] of Object.entries(U)) {
   const f = "u-" + name.replace(/\W/g, "") + ".tex";
   writeFileSync(join(dir, f), "\\documentclass{article}\n\\begin{document}\n" + snip + "\n\\end{document}\n");
