@@ -113,3 +113,12 @@ for f in (lambda: matrix([[1, X/Y]]).solve_right(vector([zy])), lambda: matrix([
     except Exception as e: print(type(e).__name__)
 print(Frac(ZZ['z,x'])(1/QQ['x,y'].gen()), Frac(QQ['x,y'])(1/ZZ['z,x'].gen(1)), Frac(K['X,Y'])(1/X).parent())
 print([bool(v) for v in (sqrt(2) == KW(a), sqrt(2) != KW(a), sqrt(3) == KW(a), I == KW(a), I == QQbar['x,y'](QQbar(-1).sqrt()))])
+# a right side over a number field is one of numbers: the solution is over the matrix's field
+K = QuadraticField(2, 'a'); a = K.gen(); z = CyclotomicField(5).gen()
+for F in (QQbar, AA, RR, RDF):
+    M = matrix(F, [[2, 1], [1, 3]])
+    for r in (vector(K, [a, 1]), matrix(K, [[a], [1]]), vector([z, 1]), vector(K, [1, 2])):
+        try:
+            print(M.solve_right(r).base_ring())
+        except TypeError:
+            print("TypeError")

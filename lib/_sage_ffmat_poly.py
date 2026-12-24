@@ -368,9 +368,16 @@ def _solve_beside(M, b, check):
 
 
 def _of_variables(b):
-    """Whether the matrix or vector b is over polynomials, or fractions of them."""
-    from _sage_matrix import _with_variables
-    return _with_variables(b)
+    """Whether the matrix or vector b is over polynomials, or fractions of them, or has such an entry; elements of a
+    number field are numbers.
+
+    TESTS::
+
+        sage: K = QuadraticField(2, 'a'); matrix(QQbar, [[2, 1], [1, 3]]).solve_right(vector(K, [K.gen(), 1])).base_ring()
+        Algebraic Field
+    """
+    return _has_variables(b.base_ring()) or any(
+        _has_variables(getattr(x, "parent", int)()) for r in (b._rows if hasattr(b, "_rows") else [b]) for x in r)
 
 
 def _refuse_unrelated(M, b):

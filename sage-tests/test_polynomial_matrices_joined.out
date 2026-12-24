@@ -885,3 +885,19 @@ Complex Double Field [0.5*t, 0.25]
 [2*t, 1/t, 0, t^2]
 1/x 1/x Fraction Field of Multivariate Polynomial Ring in X, Y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
 [True, False, False, False, True]
+Algebraic Field
+Algebraic Field
+Algebraic Field
+Algebraic Field
+Algebraic Real Field
+Algebraic Real Field
+TypeError
+Algebraic Real Field
+Real Field with 53 bits of precision
+Real Field with 53 bits of precision
+Complex Field with 53 bits of precision
+Real Field with 53 bits of precision
+Real Double Field
+Real Double Field
+Complex Double Field
+Real Double Field
