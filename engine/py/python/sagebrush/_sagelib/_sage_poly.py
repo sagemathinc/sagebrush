@@ -1344,6 +1344,43 @@ def _polynomial_slice(f, s):
     return type(f)(f.parent(), f._c[:_polynomial_slice_stop(f, s)])
 
 
+def _of_expression(R, e):
+    """The symbolic expression e converted into R, a polynomial ring over ZZ, QQ or a number field, as Sage's // converts
+    its right operand: a number, or over ZZ and QQ an expression in R's own variable; TypeError for any other.
+
+    EXAMPLES::
+
+        sage: t = QQ['t'].gen(); (t + 1)//SR(2), (t^2 + 1)//var('t'), CyclotomicField(8)['x'].gen()//sqrt(2)
+        (1/2*t + 1/2, t, (-1/2*zeta8^3 + 1/2*zeta8)*x)
+    """
+    K, names = R.base_ring(), e.variables()
+    for v in names:
+        if str(v) != R.variable_name() or not (K is ZZ or K is QQ):
+            raise TypeError("%s is not a variable of %r" % (v, R))
+    if names:
+        try:
+            cs = e.expand().list(names[0])
+        except ValueError:
+            raise TypeError("unable to convert %r to %r" % (e, R)) from None
+        return R([K(c) for c in cs])
+    if K is ZZ or K is QQ:
+        return R([K(e)])
+    c = R.gen()._coerce(e)
+    if c is not None:
+        return c
+    QQbar = _sa().QQbar
+    try:
+        # (the element of K that is this number under K's embedding; ValueError without one)
+        QQbar(K.gen())
+        z = QQbar(e)
+        rs = [r for r, _ in R(z.minpoly().list()).roots() if QQbar(r) == z]
+    except (TypeError, ValueError):
+        rs = []
+    if rs:
+        return R(rs)
+    raise TypeError("unable to convert %r to %r" % (e, K))
+
+
 class Polynomial:
     """An element of ZZ[x] or QQ[x].
 
@@ -1368,6 +1405,13 @@ class Polynomial:
             ring = ring.change_ring(QQ)
         self._ring = ring
         self._c = c
+
+    def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
+        from _sage_rpoly import _sage_class
+        cls = _sage_class(self) or type(self).__name__
+        raise AttributeError("'%s' object has no attribute '%s'" % (cls, name))
 
     # ---- basic data
     def parent(self):
@@ -1676,8 +1720,10 @@ class Polynomial:
         L = None if op is None else self._over_residues(other, op)
         if L is not None:
             return L, other
-        # (an inexact number moves the polynomial to its field: QQ[t] times RR(1.5) is
-        # over RR, as Sage)
+        ff = _sys.modules.get("_sage_ff")
+        if ff is not None and issubclass(type(other), (ff.IntegerMod, ff.FiniteFieldElement)):
+            return None, other  # (by its class: no attribute of other is read)
+        # (an inexact number moves the polynomial to its field: QQ[t] times RR(1.5) is over RR, as Sage)
         import _sage_rpoly
         return _sage_rpoly.lift(self, other), other
 
@@ -1998,6 +2044,8 @@ class Polynomial:
             sage: (3*t + 5)//2, (-t - 1)//3, divmod(-t - 1, 3)
             (t + 2, -t - 1, (0, -t - 1))
         """
+        if type(other).__name__ == "Expression":
+            other = _of_expression(self._ring, other)
         if self._ring._base is ZZ:
             n = self._floor_divisor(other)
             if n is not None:
@@ -2117,6 +2165,10 @@ class Polynomial:
             sage: f = x^2 + 1
             sage: f(3), f(1/2), f(x + 1)
             (10, 5/4, x^2 + 2*x + 2)
+            sage: ZZ['x']([1, 10])(GF(7)(2)), f(GF(7)(2))
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Rational Field' and 'Finite Field of size 7'
         """
         if args:
             # (a value given by position wins over a keyword, as Sage: f(2, x=None)
@@ -2157,6 +2209,19 @@ class Polynomial:
             if self._ring._base is QQ or t is Q:
                 return Q._from_coprime_ints(int(n, 16), int(d, 16) if d else 1)
             return int(n, 16)
+        S = _sys.modules.get("_sage_series")
+        if S is not None and isinstance(v, S.Series):
+            S._check_point(self._ring._base, v)
+        elif not isinstance(v, (int, _F, float, complex)):
+            # (the coefficients are rational numbers: at an element of GF(7),
+            # or a polynomial or matrix over it, those of QQ[x] would be
+            # reduced)
+            import _sage_frac_more
+            _sage_frac_more._check_values(self._ring._base, [v])
+            if self._ring._base is QQ and type(v).__name__ == "QuotientElement":
+                # (in ZZ[x]/(f), whose elements meet 1/2 over QQ)
+                import _sage_frac
+                v = (_sage_frac._meet_quotient(v, _sa().QQ(1)) or (v,))[0]
         if len(self._c) <= 1 and not isinstance(v, (int, _F)):
             c0 = self._out(self._c[0] if self._c else 0)
             nr, nc = getattr(v, "nrows", None), getattr(v, "ncols", None)
@@ -2532,6 +2597,9 @@ class Polynomial:
         if _is_polynomial(other) or not hasattr(other, "parent"):
             return None
         P = other.parent()
+        if type(other).__name__ == "Series":
+            # (its list is not the whole of a truncated one)
+            raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self._ring, P))
         if not hasattr(P, "variable_name") or not hasattr(P, "base_ring") or not hasattr(other, "list"):
             return None
         B = P.base_ring()

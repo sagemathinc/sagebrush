@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { render } from "../web/markdown";
 import { buildIndex, hook } from "../web/myst";
-import { attach, elsewhere } from "../web/myst/index";
+import { attach, elsewhere, inlineText } from "../web/myst/index";
 import { buildBook, BOUNDS, parseToc, titleOf, type BookCap, type Book } from "../web/myst/book";
 import { bookFolderOf, chapterFile } from "../web/workspace/book-names";
 
@@ -602,13 +602,67 @@ test("#5555 review 6, 7: other targets, comments and a cell break between a targ
   const joined = cells(false);
   assert.ok(joined.ambiguous.has("t"));
   assert.match(render(joined.texts.get("b")!, { myst: hook(joined, "b") }), /<span class="myst-ref-missing">t \(duplicate label\)<\/span>/);
-  // (apart: the target names what comes between (nothing: a bare label, #9232); the table's own name is the duplicate,
-  // the first kept, as before)
-  assert.equal(cells(true).labels.get("t")?.kind, "label");
+  // (apart: the target names what comes between (nothing: a bare label, #9232); the table's own name is the duplicate:
+  // neither resolves, as in jupyter-book)
+  assert.ok(cells(true).ambiguous.has("t") && !cells(true).labels.has("t"));
   assert.equal(cells(true).directives.get("b")![0].dup, "t");
   // (and still numbers the table, which takes the target's label when its own :name: is another)
   const named = buildIndex([{ id: "a", text: "(t)=\n" }, { id: "b", text: TABLE(":name: u") }], 0);
   assert.equal(named.labels.get("t")?.number, "1");
+});
+
+test("#11454: a table's own name that a target naming nothing has too: no reference links to either", () => {
+  // (docutils looks no further than a comment or a paragraph for what a target names; each case read with jupyter-book)
+  for (const gap of ["\n% A comment\n\n", "% A comment\n", "\n% A\n\n% B\n\n", "\nSome text.\n\n"]) for (const what of [TABLE(":name: t"), "```{figure} a.png\n:name: t\n\nCap\n```\n"]) {
+    const { html, idx } = one(`(t)=\n${gap}${what}\n{ref}\`t\` {numref}\`t\` {ref}\`Mine <t>\`\n`);
+    assert.ok(idx.ambiguous.has("t") && !idx.labels.has("t"), gap);
+    assert.equal((html.match(/myst-ref-missing">t \(duplicate label\)</g) ?? []).length, 2, html);
+    assert.match(html, /<span class="myst-ref-other">Mine<\/span>/);
+    assert.doesNotMatch(html, /data-myst-ref="t"/);
+  }
+  // (a name of its own: the target stays, and names nothing)
+  assert.equal(one(`(s)=\n\n% c\n\n${TABLE(":name: t")}`).idx.labels.get("s")?.kind, "label");
+  // (the other way round, the table or figure first; and a label with a space in it)
+  for (const what of [TABLE(":name: a b"), "```{figure} a.png\n:name: a b\n\nCap\n```\n"]) for (const text of [`${what}\n(a b)=\n\nText.\n`, `(a b)=\n\nText.\n\n${what}`]) {
+    const { html, idx } = one(`${text}\n{numref}\`a b\` {ref}\`Mine <a b>\`\n`);
+    assert.ok(idx.ambiguous.has("a b") && !idx.labels.has("a b"), text);
+    assert.match(html, /<span class="myst-ref-other">Mine<\/span>/);
+    assert.doesNotMatch(html, /data-myst-ref|\(a b\)=/);
+  }
+  assert.match(one("(a b)=\n## Head\n\n{ref}`a b`\n").html, /data-myst-ref="a b">Head<\/a>/);
+  // (a heading's label, then a table with its name: the first kept, the second said, as before)
+  assert.equal(one(`(t)=\n## Head\n\n${TABLE(":name: t")}`).idx.labels.get("t")?.display, "Head");
+});
+
+test("#14324: a caption with a picture: its other ** and __ stay, only the emphasis around the picture goes", () => {
+  // (each read with jupyter-book, its caption as {numref}'s {name} shows it)
+  const I = "![Key](p.png)";
+  for (const [caption, name] of [
+    [`${I} before__after`, "before__after"], [`${I} x**2`, "x**2"], [`${I} 2 ** 3 and a__b`, "2 ** 3 and a__b"], [`${I} f(**kw)`, "f(**kw)"],
+    [`**${I}** cap`, "cap"], [`*${I} cap*`, "cap"], [`*cap ${I}*`, "cap"], [`${I}*cap*`, "cap"], [`[*${I}*](u) t`, "t"], [`_${I}_ snake_case`, "snake_case"],
+    [`${I}**a_b**`, "a_b"], [`**a**${I}**b**`, "ab"], [`${I}**foo **bar** baz**`, "foo bar baz"], [`${I}x**2 + y**2`, "x2 + y2"], [`${I}a__b__c`, "a__b__c"],
+    [`${I}f(**kw) and g(**kw)`, "f(**kw) and g(**kw)"], [`${I}x**2 ** 3`, "x**2 ** 3"], [`${I}*a_b*`, "a_b"],
+    [`${I}[3*3](a.png) vs [5*5](b.png)`, "3*3 vs 5*5"], [`${I}[**A**](a.png)[**B**](b.png)`, "AB"], [`a [${I} b](u)`, "a b"],
+  ]) assert.equal(inlineText(caption, true).trim(), name, caption);
+  // (two pictures with a space between them are a caption, so their figure has a number; one alone, or two that touch or have a hard break between, aren't)
+  const next = (caption: string) => one(`\`\`\`{figure} q.png\n:name: a\n\n${caption}\n\`\`\`\n\n\`\`\`{figure} q.png\n:name: b\n\nLast\n\`\`\`\n`, 1).idx.labels.get("b")?.number;
+  for (const c of [`*${I} ${I}*`, `${I} ${I}`, `${I}\n${I}`, `${I} ${I}  \n${I}`, `${I}  \n${I} ${I}`]) assert.equal(next(c), "1.2", c);
+  for (const c of [I, `*${I}*`, `${I}${I}`, `[${I}](u)`, `${I}  \n${I}`, `${I}  \n${I}  \n${I}`]) assert.equal(next(c), "1.1", c);
+  // (that space is the figure's {name})
+  assert.match(one(`\`\`\`{figure} q.png\n:name: pair\n\n${I} ${I}\n\`\`\`\n\n{numref}\`A{name}Z <pair>\`\n`, 1).html, /data-myst-ref="pair">A Z<\/a>/);
+});
+
+test("#14324: emphasis in a title or caption as CommonMark reads it", () => {
+  // (each as the spec's own examples have it)
+  for (const [s, want] of [
+    ["*foo**bar***", "foobar"], ["***foo** bar*", "foo bar"], ["*foo **bar** baz*", "foo bar baz"], ["**foo*bar**", "foo*bar"], ["foo***bar***baz", "foobarbaz"], ["*(**foo**)*", "(foo)"], ["_foo_bar_baz_", "foo_bar_baz"],
+    ["пристаням_стремятся_", "пристаням_стремятся_"], ["C* overview and C* use", "C* overview and C* use"], ["*nix and snake_case", "*nix and snake_case"], ["** not bold **", "** not bold **"], ["****foo****", "foo"], ["*foo__bar_*", "foo__bar_"], ["**`a*b`** c", "a*b c"], ["a*\"foo\"*", "a*\"foo\"*"], ["*$a$*b", "*$a$*b"],
+    // (a link is read on its own, and an escaped character is only itself)
+    ["[3*3](small.png) vs [5*5](large.png) kernels", "3*3 vs 5*5 kernels"], ["[**A**](a.png)[**B**](b.png)", "AB"], ["*[a*](u) b*", "a* b"], ["**[a](u)** [*b*](v)", "a b"], ["*a [b](u)*c", "*a b*c"], ["**a\\*b**", "a*b"], ["snake\\_case\\_name", "snake_case_name"], ["[a\\]b](u) \\[c](u)", "a]b [c](u)"], ["[`a*b`](u)*c*", "a*bc"],
+  ]) assert.equal(inlineText(s), want, s);
+  const t0 = Date.now();
+  for (const u of ["*a ", "a* ", "_a ", "*a_ ", "**a *b", "a**b", "*", "_ *", "a*b_c** "]) inlineText(u.repeat(40000), true);
+  assert.ok(Date.now() - t0 < 8000, `${Date.now() - t0} ms`);
 });
 
 test("#5555 round 2, 1: a long run of targets above a table is read once, not once per target", () => {
@@ -635,9 +689,11 @@ test("#5555 round 2, 3: targets carried through a Markdown cell of nothing else"
   assert.ok(idx.ambiguous.has("t"));
   assert.equal(idx.labels.get("s")?.number, "1");
   assert.match(render(idx.texts.get("c")!, { myst: hook(idx, "c") }), /<span class="myst-ref-missing">t \(duplicate label\)<\/span> <a href="#" class="myst-ref" data-myst-ref="s">Table 1<\/a>/);
-  // (a cell of blank lines or comments only, between: the same; another kind of cell after it: not)
+  // (a cell of blank lines or comments only, between: the same; another kind of cell after it: the target names nothing,
+  // so another name than the table's stays its own, and the table's own is still a duplicate)
   assert.ok(md("(t)=\n", "\n<!-- x -->\n", TABLE(":name: t")).ambiguous.has("t"));
-  assert.equal(md("(t)=\n", "\n", TABLE(":name: t"), true).labels.get("t")?.kind, "label");
+  assert.equal(md("(s)=\n", "\n", TABLE(":name: t"), true).labels.get("s")?.kind, "label");
+  assert.ok(md("(t)=\n", "\n", TABLE(":name: t"), true).ambiguous.has("t"));
 });
 
 test("#5555 round 2, 4: a code cell moved between Markdown cells: the live notebook's index is built again", () => {
@@ -646,14 +702,14 @@ test("#5555 round 2, 4: a code cell moved between Markdown cells: the live noteb
   try {
     const el = () => ({ classList: { contains: () => false } }) as any;
     const md = (id: string, value: string) => ({ id, type: "markdown", el: el(), md: el(), ta: { value } as any });
-    const a = md("a", "Text.\n\n(t)=\n"), b = md("b", TABLE(":name: t") + "\n{numref}`t`\n"), code = { id: "x", type: "code", el: el(), md: el(), ta: { value: "x = 1" } as any };
+    const a = md("a", "Text.\n\n(t)=\n"), b = md("b", "## Head\n\n{ref}`t`\n"), code = { id: "x", type: "code", el: el(), md: el(), ta: { value: "x = 1" } as any };
     let order = [a, code, b];
     const nb = { root: { append() {}, prepend() {}, querySelector: () => null, addEventListener() {}, contains: () => false } as any, cells: () => order, renderMd() {}, h: () => ({ setAttribute() {} }) as any };
     const ui = attach(nb);
     const draw = () => render(b.ta.value, { myst: ui.hookFor(b, false, 0) });
-    assert.doesNotMatch(draw(), /duplicate label/, "apart: the table's own name, the first cell's target kept");
+    assert.doesNotMatch(draw(), /data-myst-ref="t"/, "apart: the target names nothing");
     order = [a, b, code];
-    assert.match(draw(), /<span class="myst-ref-missing">t \(duplicate label\)<\/span>/, "together: a duplicate");
+    assert.match(draw(), /data-myst-ref="t">Head<\/a>/, "together: the heading");
   } finally { g.document = had; }
 });
 

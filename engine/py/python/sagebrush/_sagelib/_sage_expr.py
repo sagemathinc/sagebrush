@@ -281,9 +281,11 @@ def _to_s(v):
         return "g%s,%s;" % (_bits(v.real), _bits(v.imag))
     if _is_poly(v):
         t, r = Expression(_sym_s(v.variable_name())), Expression("n0/1;")
+        if type(v).__name__ == "Polynomial_nf" and not v:
+            _expr(v.base_ring()(1))  # (zero too is in SR only if its coefficients' field is)
         for i, c in enumerate(v._c):
             if c != 0:
-                r = r + _expr(c) * t ** i
+                r = r + _coefficient(c)[0] * t ** i
         return r._s
     sr = getattr(v, "_symbolic_", None)
     if sr is not None:
@@ -720,10 +722,10 @@ def _is_mirror(a, b):
     return a._s[:1] == b._s[:1] == "R" and _hash_form(a._s) == _hash_form(_rel_mirror(b)._s)
 
 
-def _same_assumption(r, a):
-    """Whether the assumption r is the relation a, read from either side:
-    assume(2 < x) is assume(x > 2), and forget(x > 2) forgets it.  Not by the
-    printed text: RR(2) and RR(2) + 2^(-51) print alike."""
+def _same_relation(r, a):
+    """Whether the assumption r is the relation a, read from either side, so
+    that a is true: assume(2 < x) is x > 2.  Not by the printed text: RR(2)
+    and RR(2) + 2^(-51) print alike.  (assume and forget: _same_assumption.)"""
     return isinstance(r, Expression) and isinstance(a, Expression) and (
         _hash_form(r._s) == _hash_form(a._s) or _is_mirror(r, a))
 
@@ -1049,6 +1051,9 @@ class Expression:
             return NotImplemented  # (0 in GF(5)[x] too)
         if self._s[:1] == "z" and _joins(self, other):
             return NotImplemented
+        if type(other).__name__ == "FractionFieldElement" and (other._over_symbols() or op == "pow" and not rev and self._s[:1] == "z"):
+            # (a coefficient of a fraction over SR; and I is an element of Q(i) in Sage, with no fraction for a power)
+            return NotImplemented
         o = _to_s(other)
         if o is None:
             return NotImplemented
@@ -1120,6 +1125,12 @@ class Expression:
             return op == "!="
         if op in ("==", "!=") and self._s[:1] == "z" and _joins(self, other):
             return NotImplemented
+        if op in ("==", "!=") and type(other).__name__ in ("FractionFieldElement", "Polynomial_ff"):
+            if type(other).__name__ == "FractionFieldElement" and other._over_symbols():
+                return NotImplemented
+            c = _algebraic_constant(other)
+            if c is not None and not self.is_relational() and not self._names():
+                return bool(c == self) == (op == "==")
         try:
             o = _to_s(other)
         except NotImplementedError:
@@ -1128,6 +1139,8 @@ class Expression:
                 equal = self._mp_log_equal(other)
                 if equal is not None:
                     return equal == (op == "==")
+            if type(other).__name__ == "NumberFieldElement" and not self.variables():
+                return NotImplemented  # (no form in radicals: compared as real or algebraic numbers there)
             raise
         except TypeError:
             # An element of a number field without an embedding is not in SR, nor is a polynomial over it.
@@ -1338,7 +1351,7 @@ class Expression:
             if (a - b).variables():
                 if _ASSUMPTIONS:
                     for r in _ASSUMPTIONS:
-                        if _same_assumption(r, self):
+                        if _same_relation(r, self):
                             return True
                     # (what the assumptions imply: assume(x > 1) gives x > 0)
                     # (the interval bounds first; then a positive multiple of one assumption, in one variable
@@ -3507,26 +3520,47 @@ class _ObjectExpression(Expression):
 _ObjectExpression.__name__ = "Expression"
 
 
+def _coefficient(c):
+    """(c as an Expression, whether it is written in radicals), for a polynomial's coefficient c. An algebraic number
+    of degree 2 is its exact radical; one of a higher degree is refused."""
+    if not _algebraic(c):
+        return _expr(c), False
+    t = c._symbolic_()
+    if t is not None:
+        return _expr(t), False
+    # Recover a quadratic exactly, choosing the conjugate
+    # by the sign of its real offset or imaginary part.
+    m = c._minpoly_coeffs()
+    if len(m) != 3:
+        raise NotImplementedError("symbolic conversion requires quadratic algebraic coefficients")
+    d, b, a = m
+    mid = _Fraction(-b, 2*a)
+    delta = _expr(mid*mid - _Fraction(d, a)).sqrt()
+    positive = c.real() > mid if c._is_real() else c.imag() > 0
+    return _expr(mid) + (delta if positive else -delta), True
+
+
+def _algebraic_constant(v):
+    """The value of v, a constant polynomial or fraction over AA or QQbar; else None."""
+    if type(v).__name__ == "FractionFieldElement":
+        if type(v._num).__name__ != "Polynomial_ff" or v._num.degree() > 0 or v._den.degree() > 0:
+            return None
+        c = v._num[0] / v._den[0]
+    elif type(v).__name__ == "Polynomial_ff" and v.degree() <= 0:
+        c = v[0]
+    else:
+        return None
+    return c if _algebraic(c) else None
+
+
 def _algebraic_mpoly(v, xs):
     # Algebraic multiplication cannot coerce a free variable.
     # Convert the coefficients before forming symbolic terms.
     total = _expr(0)
     radical = False
     for powers, c in v._terms():
-        t = c._symbolic_()
-        if t is None:
-            # Recover a quadratic exactly, choosing the conjugate
-            # by the sign of its real offset or imaginary part.
-            m = c._minpoly_coeffs()
-            if len(m) != 3:
-                raise NotImplementedError("symbolic conversion requires quadratic algebraic coefficients")
-            d, b, a = m
-            mid = _Fraction(-b, 2*a)
-            delta = _expr(mid*mid - _Fraction(d, a)).sqrt()
-            positive = c.real() > mid if c._is_real() else c.imag() > 0
-            t = _expr(mid) + (delta if positive else -delta)
-            radical = True
-        t = _expr(t)
+        t, r = _coefficient(c)
+        radical = radical or r
         for x, k in zip(xs, powers):
             if k:
                 t *= x ** k
@@ -3620,7 +3654,12 @@ class _SymbolicRing:
                 return _algebraic_mpoly(v, xs)
             return _expr(v(*xs))
         try:
-            return _expr(v)
+            e = _expr(v)
+            p = v if type(v).__name__ == "Polynomial_ff" else v._num if type(v).__name__ == "FractionFieldElement" else None
+            if type(p).__name__ == "Polynomial_ff" and any(_algebraic(c) and c._symbolic_() is None for q in ((v,) if p is v else (p, v._den)) for c in q._c):
+                e = Expression(e._s)
+                e._repr = repr(v)  # (interval notation, as _algebraic_mpoly)
+            return e
         except TypeError:
             # (only rational and Gaussian rational ones convert:
             # AlgebraicNumber._symbolic_; _expr itself keeps the TypeError,
@@ -4670,6 +4709,110 @@ def _implied_bounds(kind, d):
     return None
 
 
+def _inexact_parts(s):
+    """(precision, real part, imaginary part) of a serialized inexact number, None if it isn't finite or is too large to compare."""
+    def dyadic(t):
+        m, _, e = t.partition("p")
+        e = int(e or 0)
+        if abs(e) > 20000:
+            raise OverflowError
+        return _Fraction(int(m, 16)) * _Fraction(2) ** e
+
+    def double(h):
+        import struct
+        return _Fraction(struct.unpack(">d", bytes.fromhex(h.zfill(16)))[0])
+    t = s[1:-1]
+    try:
+        if s[0] in "fd":
+            return 53, double(t), _Fraction(0)
+        if s[0] == "g":
+            re, im = t.split(",")
+            return 53, double(re), double(im)
+        re, _, im = t.partition("|")
+        p, _, v = re.partition(":")
+        return int(p), dyadic(v), dyadic(im.partition(":")[2]) if im else _Fraction(0)
+    except (ValueError, OverflowError):
+        return None
+
+
+def _to_precision(v, p):
+    """The dyadic fraction v rounded to p bits, half to even."""
+    m = abs(v.numerator)
+    k = m.bit_length() - p
+    if k <= 0:
+        return v
+    q, r = divmod(m, 1 << k)
+    h = 1 << (k - 1)
+    if r > h or (r == h and q & 1):
+        q += 1
+    return _Fraction((q << k) * (1 if v > 0 else -1), v.denominator)
+
+
+def _same_number(a, b):
+    """Whether two serialized numbers are one in an assumption: 1 and 1.0
+    are, 1/2 and 0.5 aren't, two inexact ones are if they agree at the lower
+    precision (measured in Sage 10.10)."""
+    if a[0] == "n" and b[0] == "n":
+        return a == b
+    if b[0] == "n":
+        a, b = b, a
+    y = _inexact_parts(b)
+    if y is None:
+        return False
+    if a[0] == "n":
+        n, _, d = a[1:-1].partition("/")
+        return d in ("", "1") and y[1:] == (int(n), 0)
+    x = _inexact_parts(a)
+    if x is None:
+        return False
+    p = min(x[0], y[0])
+    return all(_to_precision(u, p) == _to_precision(v, p) for u, v in zip(x[1:], y[1:]))
+
+
+def _same_side(a, b):
+    """Whether two serialized expressions are equal term by term, their numbers by _same_number."""
+    if a == b:
+        return True
+    p, q = _call("operator", a), _call("operator", b)
+    numbers = ("rational", "float", "mp")
+    if p[0] in numbers and q[0] in numbers:
+        return _same_number(a, b)
+    if p[0] != q[0] or len(p) != len(q) or len(p) == 1:
+        return False
+    if p[0] not in ("add", "mul"):
+        return all(map(_same_side, p[1:], q[1:]))
+    rest = list(q[1:])
+    for u in p[1:]:
+        for i, v in enumerate(rest):
+            if _same_side(u, v):
+                del rest[i]
+                break
+        else:
+            return False
+    return True
+
+
+def _same_assumption(a, b):
+    """Whether two assumptions are the same one to assume(), forget() and the
+    end of a with assuming(...) block, as in Sage: x > y is y < x, and x > 1
+    is x > 1.0, but x > 1/2 isn't x > 0.5, nor is it 2*x > 1."""
+    if isinstance(a, _Feature) or isinstance(b, _Feature):
+        return a == b
+    if not (isinstance(a, Expression) and isinstance(b, Expression)
+            and a.is_relational() and b.is_relational()):
+        return False
+    sides = []
+    for r in (a, b):
+        op, lhs, rhs = r._op()
+        op = _relop(op[4:])
+        sides.append((_FLIP[op], rhs, lhs) if op in ("<", "<=") else (op, lhs, rhs))
+    (o, l, r), (o2, l2, r2) = sides
+    if o != o2:
+        return False
+    return (_same_side(l, l2) and _same_side(r, r2)
+            or o in ("==", "!=") and _same_side(l, r2) and _same_side(r, l2))
+
+
 def assume(*args):
     """Assume relations (x > 0) or properties (assume(n, 'integer');
     'integer', 'real', 'positive', 'even', 'odd', ...); used by abs,
@@ -4794,9 +4937,16 @@ class assuming:
         if self._replace:
             del _ASSUMPTIONS[:]
         assume(*self._args)
+        self._added = [a for a in _ASSUMPTIONS if not any(a is b for b in self._saved)]
 
     def __exit__(self, *exc):
-        _ASSUMPTIONS[:] = self._saved
+        if self._replace:
+            _ASSUMPTIONS[:] = self._saved
+        else:
+            # Only this block's own assumptions end with it: another one made
+            # inside stays, and one forgotten inside stays forgotten.
+            # (An assumption made again after a forget() is the block's too.)
+            _ASSUMPTIONS[:] = [a for a in _ASSUMPTIONS if not any(_same_assumption(a, b) for b in self._added)]
         return False
 
 
@@ -6434,6 +6584,8 @@ def floor(*args, **kwds):
     """
     # (*args, **kwds: the signature the Core API recorded for the registered function; the
     # arguments bind as Sage's Function_floor.__call__(x, **kwds): _floor_ceil_bind)
+    if len(args) == 1 and not kwds and type(args[0]).__name__ == "NumberFieldElement" and args[0]._K._n > 2 and args[0]._K._real_embedding():
+        return args[0].floor()  # (by the field's embedding, NumberField(f, 'a', embedding=z))
     return _integer_if_constant(_floor_sym(*args, **kwds), "floor")
 
 
@@ -6450,6 +6602,8 @@ def ceil(*args, **kwds):
     """
     # (*args, **kwds: the signature the Core API recorded for the registered function; the
     # arguments bind as Sage's Function_ceil.__call__(x, **kwds): _floor_ceil_bind)
+    if len(args) == 1 and not kwds and type(args[0]).__name__ == "NumberFieldElement" and args[0]._K._n > 2 and args[0]._K._real_embedding():
+        return args[0].ceil()  # (by the field's embedding, NumberField(f, 'a', embedding=z))
     return _integer_if_constant(_ceil_sym(*args, **kwds), "ceil")
 
 
