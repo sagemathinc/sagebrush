@@ -63,7 +63,7 @@ try {
   await send("Runtime.enable");
   await send("Page.enable");
   // (the terminal's part of the page, which fills hooks.hostSignIn: stood in for as the page's script is read, by
-  //  window.__sbHostSignIn once this test sets it)
+  //  window.__sbHostSignIn once this test sets it. What the page's own sets there is let go)
   let filled = 0;
   onPaused = async (p) => {
     const got = await send("Fetch.getResponseBody", { requestId: p.requestId }), js = got?.body === undefined ? "" : got.base64Encoded ? Buffer.from(got.body, "base64").toString() : got.body;
@@ -108,11 +108,13 @@ try {
   const own = (who) => ({ id: "default", signedIn: true, who, removable: false, inUse: false });
   let acc = { claude: [own("person@example.com, max")], codex: [own("ChatGPT")] }, extra = {};
   const asked = [];
-  const answer = () => ({ result: { agents: [{ agent: "claude", name: "Claude Code", installed: true, managed: true, accounts: acc.claude, ...extra }, { agent: "codex", name: "Codex", installed: true, managed: true, accounts: acc.codex }] } });
+  const answer = () => { for (const l of Object.values(acc)) for (const s of l) s.key ??= s.id; return ({ result: { agents: [{ agent: "claude", name: "Claude Code", installed: true, managed: true, accounts: acc.claude, ...extra }, { agent: "codex", name: "Codex", installed: true, managed: true, accounts: acc.codex }] } }); };
+  // (as the host has it: signing out and removing name the sign-in's key. One given none here has its id as the key)
+  const keyed = (p) => typeof p.key === "string" && (acc[p.agent].find((x) => x.id === p.id)?.key ?? p.id) === p.key, noKey = { error: { code: -32602, message: "key: a string" } };
   at["accounts.list"] = () => { asked.push(["list"]); return answer(); };
   at["accounts.add"] = (p) => { asked.push(["add", p]); acc.claude.push({ id: p.name, signedIn: false, removable: true, inUse: false }); H.transport.notify("accounts.changed", {}); return { result: { id: p.name } }; };
-  at["accounts.signout"] = (p) => { asked.push(["signout", p]); const s = acc[p.agent].find((x) => x.id === p.id); s.signedIn = false; delete s.who; return { result: { signedOut: true } }; };
-  at["accounts.remove"] = (p) => { asked.push(["remove", p]); acc[p.agent] = acc[p.agent].filter((x) => x.id !== p.id); return { result: { removed: true } }; };
+  at["accounts.signout"] = (p) => { asked.push(["signout", p]); if (!keyed(p)) return noKey; const s = acc[p.agent].find((x) => x.id === p.id); s.signedIn = false; delete s.who; return { result: { signedOut: true } }; };
+  at["accounts.remove"] = (p) => { asked.push(["remove", p]); if (!keyed(p)) return noKey; acc[p.agent] = acc[p.agent].filter((x) => x.id !== p.id); return { result: { removed: true } }; };
   const changes = () => asked.filter((x) => x[0] !== "list");
 
   await go(`${origin}/agents/?speed=20#${H.transport.pairing().query}`);
@@ -160,9 +162,9 @@ try {
   at["accounts.signout"] = real;
   await until(`!document.querySelector("${page} .si.busy")`, 5000);
   await menuOf("claude/work"); await choose("Sign out…");
-  ok("HA-signout", await seen(`/work · not signed in/.test(${list})`, 5000) && JSON.stringify(changes().at(-1)) === '["signout",{"agent":"claude","id":"work"}]', "signed out", [await rows(), changes().at(-1)]);
+  ok("HA-signout", await seen(`/work · not signed in/.test(${list})`, 5000) && JSON.stringify(changes().at(-1)) === '["signout",{"agent":"claude","id":"work","key":"work"}]', "signed out", [await rows(), changes().at(-1)]);
   await menuOf("claude/work"); await choose("Remove…");
-  ok("HA-remove", await seen(`!/work/.test(${list})`, 5000) && JSON.stringify(changes().at(-1)) === '["remove",{"agent":"claude","id":"work"}]', "removed", [await rows(), changes().at(-1)]);
+  ok("HA-remove", await seen(`!/work/.test(${list})`, 5000) && JSON.stringify(changes().at(-1)) === '["remove",{"agent":"claude","id":"work","key":"work"}]', "removed", [await rows(), changes().at(-1)]);
 
   // ---- the menu of one that's gone, and another added since under its name
   acc.claude.push({ id: "work", key: "k1", signedIn: true, removable: true, inUse: false });
@@ -187,6 +189,29 @@ try {
     await close(); H.chats.send(c.id, { id: "m2", text: "slow work" }); await sleep(200); await open();
     ok("HA-use-open", await seen(inUse, 1200) && await seen(`!${inUse}`, 6000), "…and so with the page opened in the middle");
     at["accounts.list"] = plain; acc.claude[0].inUse = false;
+  }
+
+  // ---- a message that waited runs on another sign-in: the chat at work throughout
+  {
+    const c = H.chats.create("claude", "two turns"), plain = at["accounts.list"], turns = () => H.chats.get(c.id).after(0, 1e9).filter((e) => e.method === "turn.event" && e.params.event.type === "turn_started").length;
+    acc.claude.push({ id: "work", signedIn: true, who: "lab", removable: true, inUse: false, key: "k3" });
+    at["accounts.list"] = () => { const on = H.chats.isRunning(c.id) ? turns() : 0; acc.claude[0].inUse = on === 1; acc.claude[1].inUse = on === 2; return answer(); };
+    H.chats.send(c.id, { id: "q1", text: "slow work" }); H.chats.send(c.id, { id: "q2", text: "slow work" });
+    ok("HA-queued-first", await seen(`/own · person@example\\.com, max · in use now/.test(${list}) && !/lab · in use/.test(${list})`, 3000), "a chat works on the computer's own, a message waiting behind it", await rows());
+    ok("HA-queued-next", await seen(`/lab · in use now/.test(${list}) && !/max · in use/.test(${list})`, 6000) && H.chats.isRunning(c.id), "…which runs on another sign-in: that one is in use now, and the first isn't", await rows());
+    ok("HA-queued-end", await seen(`!/in use now/.test(${list})`, 6000), "…and then neither", await rows());
+    at["accounts.list"] = plain; acc.claude.length = 1; acc.claude[0].inUse = false; H.transport.notify("accounts.changed", {}); await until(`!/lab/.test(${list})`, 5000);
+  }
+
+  // ---- another name typed while the first is being added
+  {
+    const real = at["accounts.add"]; let go; const held = new Promise((r) => (go = r));
+    at["accounts.add"] = async (p) => { await held; return real(p); };
+    const type = (v) => ev(`(document.querySelector("${page} [data-key='add-name']").value = ${JSON.stringify(v)}, true)`), submit = () => ev(`(document.querySelector("${page} .si-add").requestSubmit(), true)`);
+    await click(`${page} .si-new`); await type("first"); await submit(); await type("second"); go();
+    ok("HA-add-again", await seen(`/first · not signed in/.test(${list})`, 5000) && await ev(`document.querySelector("${page} [data-key='add-name']")?.value === "second"`), "the first is listed, and what was typed since is still there", await rows());
+    at["accounts.add"] = real; await ev(`([...document.querySelectorAll("${page} .si-add button")].at(-1).click(), true)`);
+    acc.claude.length = 1; H.transport.notify("accounts.changed", {}); await until(`!/first/.test(${list})`, 5000);
   }
 
   // ---- the list can't be asked for again

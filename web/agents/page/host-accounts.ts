@@ -117,9 +117,11 @@ export function signIns(o: { record: HostRecord; client: () => HostClient | null
       e.preventDefault();
       const p = programs.find((x) => x.agent === sel.value);
       if (!p) return;
-      void change("accounts.add", { agent: p.agent, name: name.value }, "Not added").then((r) => {
-        // (cancelled meanwhile, and perhaps another begun: that one is left alone, and this is in the list)
-        if (typeof r?.id !== "string" || form !== mine) return;
+      const was = name.value;
+      void change("accounts.add", { agent: p.agent, name: was }, "Not added").then((r) => {
+        // (cancelled meanwhile, and perhaps another begun, or another typed here since: that one is left alone, and this
+        //  is in the list)
+        if (typeof r?.id !== "string" || form !== mine || name.value !== was || sel.value !== p.agent) return;
         adding = false; draw(); byKey("add")?.focus();
         signInTo(p, r.id);
       });
@@ -183,8 +185,14 @@ export function signIns(o: { record: HostRecord; client: () => HostClient | null
     const chats = (p as { chats?: unknown } | null)?.chats, now = Array.isArray(chats) ? chats.filter((x) => x?.running === true).map((x) => x.id).sort().join() : running;
     if (now === running) return;
     running = now;
-    clearTimeout(timer);
-    timer = window.setTimeout(() => { if (box.isConnected) void load(); }, 300);
+    soon();
   }
-  return { el: box, refresh: () => void load(), told: (m, p) => { if (m === "chat.list") chatsNow(p); else if (m === "accounts.changed" && !busy) void load(); } };
+  /** A turn began or ended: the next one of the same chat, a message that waited, may run on another sign-in, with the chat
+   *  at work throughout. */
+  function turnNow(p: unknown) {
+    const e = (p as { event?: { method?: unknown; params?: { event?: { type?: unknown } } } } | null)?.event, type = e?.method === "turn.event" ? e.params?.event?.type : null;
+    if (type === "turn_started" || type === "turn_finished") soon();
+  }
+  const soon = () => { clearTimeout(timer); timer = window.setTimeout(() => { if (box.isConnected) void load(); }, 300); };
+  return { el: box, refresh: () => void load(), told: (m, p) => { if (m === "chat.list") chatsNow(p); else if (m === "chat.event") turnNow(p); else if (m === "accounts.changed" && !busy) void load(); } };
 }
