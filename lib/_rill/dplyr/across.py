@@ -240,8 +240,12 @@ def _inline(e, mask):
 def _single(e):
     """Whether e, written in the call, is one that dplyr computes as part of the verb's argument: a formula, or a
     function of one parameter (1.2.1: with u <- "x", in across(x, function(v, u = "y") sum(pick(all_of(u)))) and in
-    across(x, function(v, ...) { u <- "y"; sum(pick(all_of(u))) }) the selection reads the function's u)."""
-    return not _calls(e, "function") or len(e.args[0][1].items) == 1
+    across(x, function(v, ...) { u <- "y"; sum(pick(all_of(u))) }) the selection reads the function's u).  One whose
+    body has the name return anywhere, in a function inside it or in quote() too, is called as it stands (1.2.1:
+    across(x, function(v) { u <- "y"; return(sum(pick(all_of(u)))) }) sums y)."""
+    if "return" in _symbols(e.args[-1][1] if _calls(e, "~") else e.args[1][1]):
+        return False
+    return _calls(e, "~") or len(e.args[0][1].items) == 1 or any(e.args[0] is made.args[0] for made in _LAMBDA.values())
 
 
 def _lambda(sess, body, frame, form="function(..., .x = ..1, .y = ..2, . = ..1) NULL"):
@@ -512,7 +516,8 @@ def _computed(sess, fn, col, value, f, name, apart):
         raise failed
     except RError as err:
         own = _own(sess, err, call, f)
-        inline = apart and isinstance(f, RClosure) and isinstance(f.enclosing, ColumnFrame)
+        # (a function that dplyr calls as it stands shows its own code)
+        inline = apart and isinstance(f, RClosure) and isinstance(f.enclosing, ColumnFrame) and _single(f.definition)
         if inline and "stopifnot" in _symbols(f.definition.args[1][1]):
             # (its message shows its condition with the column's name in it)
             raise NotSupported("an error in across()'s function with stopifnot()")
