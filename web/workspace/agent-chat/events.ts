@@ -339,14 +339,28 @@ export function toolInput(tool: unknown, name: unknown, input: unknown): string 
   if (tool !== "run_python" || isWebTool(name) || typeof input !== "string" || !input) return undefined;
   return input.slice(0, TOOL_INPUT_MAX);
 }
-/** Drops from a thread kept from before every tool input toolInput doesn't keep. True if there was one. */
+const keptAs = (t: ToolCall): ToolCall => {
+  const input = t.input === undefined || toolInput(t.tool, t.name, t.input) !== undefined, summary = t.summary == null ? t.summary : webSummary(t.name, t.summary, t.tool);
+  if (input && summary === t.summary) return t;
+  const { input: was, ...rest } = t;
+  return { ...rest, ...(input && was !== undefined ? { input: was } : {}), ...(summary !== undefined ? { summary } : {}) };
+};
+/** Drops from a thread kept from before what a tool was given and isn't kept (toolInput, webSummary). True if there was any. */
 export function dropWithheldInputs(thread: Thread): boolean {
   let dropped = false;
   for (const e of Array.isArray(thread?.entries) ? thread.entries : []) {
-    if (e?.kind !== "turn") continue;
-    for (const t of Object.values(e.tools ?? {})) if (t?.input !== undefined && toolInput(t.tool, t.name, t.input) === undefined) { delete t.input; dropped = true; }
+    if (e?.kind !== "turn" || !e.tools || typeof e.tools !== "object") continue;
+    for (const [k, t] of Object.entries(e.tools)) if (t && typeof t === "object") { const now = keptAs(t); if (now !== t) { put(e.tools, k, now); dropped = true; } }
   }
   return dropped;
+}
+/** The same thread without it: itself if there was none, else a copy (what it's made from stays as it is). */
+export function withoutWithheld(thread: Thread): Thread {
+  const holds = (e: Thread["entries"][number]) => e?.kind === "turn" && !!e.tools && typeof e.tools === "object" && Object.values(e.tools).some((t) => !!t && typeof t === "object" && keptAs(t) !== t);
+  if (!Array.isArray(thread?.entries) || !thread.entries.some(holds)) return thread;
+  const out = { ...thread, entries: thread.entries.map((e) => (holds(e) ? { ...e, tools: { ...(e as Turn).tools } } : e)) } as Thread;
+  dropWithheldInputs(out);
+  return out;
 }
 /** A Python call's row line: its first line of code that says something (not blank, not only a comment), else its
  *  first comment, else none. A model's code may start with a blank line ("\nimport re"), and the row then read "Ran
@@ -431,7 +445,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       break;
     case "tool_call_started": {
       const input = toolInput(e.tool, e.name, e.input);
-      put(turn.tools, e.call, { call: e.call, tool: e.tool, name: e.name, summary: webSummary(e.name, e.summary), ...(input !== undefined ? { input } : {}), status: "running", output: "" });
+      put(turn.tools, e.call, { call: e.call, tool: e.tool, name: e.name, summary: webSummary(e.name, e.summary, e.tool), ...(input !== undefined ? { input } : {}), status: "running", output: "" });
       // (a call started again under the same id (an agent's retry) is a part again, as always; the next UI draws its one
       //  row, where it first came: view.ts)
       turn.parts.push({ kind: "tool", call: e.call });
@@ -446,7 +460,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       const tool = own(turn.tools, e.call);
       if (!tool) break;
       tool.status = oneOf(e.status, TOOL_STATUSES) && e.status !== "running" ? e.status : "unknown";
-      if (e.summary != null) tool.summary = webSummary(tool.name, e.summary);
+      if (e.summary != null) tool.summary = webSummary(tool.name, e.summary, tool.tool);
       if (e.body != null) tool.output = e.body;
       tool.body_cut = e.body_cut;
       tool.duration_ms = count(e.duration_ms);

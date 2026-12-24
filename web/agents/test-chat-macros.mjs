@@ -181,6 +181,11 @@ ok(Object.keys(parseDefinitions(String.raw`\newcommand{\A}{a}\definecolor{x}{rgb
   // (item 8: what's on either side of a definition taken out stays apart)
   for (const tex of [String.raw`\sin\def\other{a}x`, String.raw`\sin\newcommand{\other}{a}x`, String.raw`x\def\other{a}^2`, String.raw`x\newcommand{\other}{a}^2`, String.raw`a\def\other{b}c+\other`])
     ok(mathml(chatTex(tex, chatMacros([`$${tex}$`], defines)), chatMacros([`$${tex}$`], defines)) === mathml(tex, {}), `MR-8: ${tex} is drawn as KaTeX draws it`, chatTex(tex, {}));
+  // (a macro that stands for a script; definitions one after the other: the \def among them still is something there)
+  for (const tex of [String.raw`x^2\def\foo{^3}\foo`, String.raw`x^2\def\foo{a}\newcommand{\barB}{b}^3`, String.raw`x^2\def\foo{a} \newcommand{\barB}{b} ^3`, String.raw`x^2\newcommand{\barB}{b}\def\foo{_3}\foo`, String.raw`\begin{matrix}\def\foo{a}\foo\\\def\bar{b}[2]\end{matrix}`]) {
+    const M = chatMacros([`$${tex}$`], defines), got = mathml(chatTex(tex, M), M), want = mathml(tex, {});
+    ok(got === want && !/katex-error|Double/.test(got), `MR-8: ${tex} is drawn as KaTeX draws it`, [chatTex(tex, M), got.slice(0, 200)]);
+  }
   // (item 10: a steer delivered into a turn, defined again in what follows it: the order shown)
   const steered = { id: "steered", entries: [
     { kind: "turn", turn_id: "t", parts: [{ kind: "message", id: "m", text: "before" }, { kind: "steer", id: "s" }, { kind: "message", id: "m", text: "$\\renewcommand{\\Steered}{Y}$" }] },

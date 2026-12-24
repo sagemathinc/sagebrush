@@ -126,6 +126,8 @@ export function renderThread() {
   for (const [k, r] of rendered) if (!seen.has(k)) (r.node.remove(), rendered.delete(k), (gone = true));
   // (the next UI: a message that went may have held the chat's definitions)
   if (gone && uiNext()) typeset(log, thread);
+  // (nor is one of the chat's not shown now, in the Turns view, drawn: whether its definitions changed is asked anyway)
+  else if (shown && uiNext()) typeset(document.createElement("i"), thread);
   if (nearEnd) scrollToEnd(false);
   for (const f of hooks.threadRender) f(thread);
   if (pressed && !pressed.button.isConnected) focusNext(pressed);

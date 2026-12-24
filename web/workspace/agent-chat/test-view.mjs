@@ -5,7 +5,7 @@
 //   bun web/workspace/agent-chat/test-view.mjs
 const fakeEl = (tagName) => { const e = { tagName, className: "", innerHTML: "", children: [], append: (...x) => void e.children.push(...x), querySelectorAll: () => [] }; return e; };
 globalThis.document = { createElement: fakeEl };
-const { apply, newThread, errorLine, codeLine, dropWithheldInputs, TOOL_INPUT_MAX } = await import("./events.ts");
+const { apply, newThread, errorLine, codeLine, dropWithheldInputs, withoutWithheld, TOOL_INPUT_MAX } = await import("./events.ts");
 const { turnNode, userNode, toolHtml, artifactLabel, liveWords, prepHtml, keepDetails, forgetDetails } = await import("./view.ts");
 
 const results = [];
@@ -364,6 +364,14 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   ot.tools.c.input = "orchid colors";
   check(!/orchid/.test(turnNode(oth, ot, next).innerHTML), "RV-1: a thread kept from before with a search's words: not shown");
   check(dropWithheldInputs(oth) && !/orchid/.test(JSON.stringify(oth)) && !dropWithheldInputs(oth) && !dropWithheldInputs({ id: "x" }), "RV-1: …and dropped as it's read", oth);
+  // (an event may name only the tool: its row's line is withheld too, as it starts and as it ends; one kept so before is)
+  {
+    const [th, t] = run("s3", start, { type: "tool_call_started", call: "c", tool: "WebSearch", summary: "orchid colors", input: "orchid colors" }, { type: "tool_call_finished", call: "c", status: "ok", summary: "orchid colors" });
+    check(!/orchid/.test(turnNode(th, t, hooks).innerHTML + turnNode(th, t, next).innerHTML + JSON.stringify(th)) && t.tools.c.summary === "(search withheld)", "RV-1: a search named only by its tool: its line withheld", t.tools.c);
+    t.tools.c.summary = "orchid colors";
+    const was = JSON.stringify(th), out = withoutWithheld(th);
+    check(!/orchid/.test(JSON.stringify(out)) && JSON.stringify(th) === was && withoutWithheld(out) === out && dropWithheldInputs(th) && JSON.stringify(th) === JSON.stringify(out), "RV-1: …kept so from before: dropped as it's read; a copy without it leaves the thread as it was", out);
+  }
   // (items 2 and 18: the classic view's exact HTML, as commit 2ffb77d1 drew the same events)
   const think = (text) => ({ type: "thinking_delta", text });
   const tool = { type: "tool_call_started", call: "c", tool: "terminal", name: "sh", summary: "ls" };

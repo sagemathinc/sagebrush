@@ -302,12 +302,15 @@ export function withoutDefinitions(tex: string): string {
   //  (\sin\def\o{a}x is \sin x), and a \def, unlike a \newcommand, is something there, so what follows it (a script, a
   //  row's [size]) doesn't go to what came before: \relax in its place)
   const join = (next: string) => {
-    if (gap && /^\s*[\^_'[]/.test(next)) out += "\\relax ";
+    if (!next.trim()) { out += next; return; }
+    // (a command there may stand for a script; one that must come first in its row stays first)
+    if (gap && out.trim() && /^\s*(?:[\^_'[]|\\(?!(?:hline|hdashline|end)(?![A-Za-z@]))[A-Za-z@])/.test(next)) out += "\\relax ";
     else if (/\\[A-Za-z@]+$/.test(out) && /^[A-Za-z@]/.test(next)) out += " ";
     out += next;
+    gap = false;
   };
   let gap = false;
-  for (const [a, b] of spans) { join(tex.slice(at, a)); gap = /^\\g?def/.test(tex.slice(a, a + 5)); at = b; }
+  for (const [a, b] of spans) { join(tex.slice(at, a)); gap ||= /^\\g?def/.test(tex.slice(a, a + 5)); at = b; }
   join(tex.slice(at));
   return out;
 }

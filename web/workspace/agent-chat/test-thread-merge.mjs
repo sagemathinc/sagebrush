@@ -125,6 +125,10 @@ for (const [what, f] of failures) console.log("FAIL", what, `(${f.n} of ${N}, fi
     a: { call: "a", tool: "WebSearch", name: "WebSearch", summary: "", status: "ok", output: input ? "further on" : "", ...(input ? { input } : {}) },
     b: { call: "b", tool: "run_python", name: "run_python", summary: "", status: "ok", output: "", input: "print(1)" } } }] });
   for (const [mine, theirs] of [["orchid colors", ""], ["", "orchid colors"], ["orchid colors", "orchid colors"]]) for (const old of [false, true]) {
+    // (and the copies merged stay as they were)
+    const [x, y] = [copy(mine), copy(theirs)], were = JSON.stringify([x, y]);
+    mergeThread(undefined, x, y, old);
+    if (JSON.stringify([x, y]) !== were) { console.log("FAIL a merge changed what it merged", [mine, theirs, old]); process.exit(1); }
     const got = JSON.stringify(mergeThread(undefined, copy(mine), copy(theirs), old));
     if (/orchid/.test(got) || !/print\(1\)/.test(got)) { console.log("FAIL a search's words came back in a merge", [mine, theirs, old], got); process.exit(1); }
   }
