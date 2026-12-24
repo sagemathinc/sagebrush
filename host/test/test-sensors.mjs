@@ -22,6 +22,9 @@ const { ok, done } = check("sensors");
 const home = tempHome();
 const STUBS = new URL("./stubs/", import.meta.url).pathname;
 const work = join(home, "work");
+// (a script's wait for a file the test makes. It ends by itself if the test is stopped first: once the file's folder is
+//  gone, and after about a minute in any case)
+const waitFor = (gate) => `n=0; while [ ! -e "${gate}" ]; do n=$((n+1)); [ -d "${work}" ] && [ $n -le 1200 ] || exit 1; sleep 0.05; done`;
 mkdirSync(work, { recursive: true });
 let t = Date.parse("2026-12-21T06:59:00Z");
 const now = () => t;
@@ -114,7 +117,7 @@ const due = async (ss) => { ss.tick(); await ss.idle(); await settle(); };
   // (all four slots taken: a scheduled run waiting for one is let go by the pause, for good; one the person asked for isn't)
   {
     const { ws: w2, ss: s2 } = harness("suspend-queued"), gate = join(work, "gate"), slow = [];
-    for (let i = 0; i < 4; i++) { const q = s2.propose("c1", { ...spec, title: `slow ${i}`, script: `while [ ! -e "$SB_WORK/gate" ]; do sleep 0.05; done` }); s2.approve(q.sensor.id, s2.pending()[0].sha); slow.push(q.sensor); }
+    for (let i = 0; i < 4; i++) { const q = s2.propose("c1", { ...spec, title: `slow ${i}`, script: waitFor(gate) }); s2.approve(q.sensor.id, s2.pending()[0].sha); slow.push(q.sensor); }
     const mk = (n) => { const q = s2.propose("c1", { ...spec, title: n, script: `echo x >> "$SB_WORK/${n}.out"` }); s2.approve(q.sensor.id, s2.pending()[0].sha); return q.sensor; };
     const a = mk("let-go"), b = mk("asked-too");
     for (const s of slow) s2.runNow(s.id);
@@ -510,8 +513,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // (the person's "run it now" while the sensor runs, or while it's paused with a run waiting: it runs, after)
   const { ws, ss } = harness("runnow");
   // (each first run ends only once its gate file is there, made when the others are asked for: never by the clock)
-  const gated = (o, w, gate) => `echo start-${w} >> "${o}"; while [ ! -e "${gate}" ]; do sleep 0.05; done; echo end-${w} >> "${o}"`;
-  const started = (o, w) => until(() => existsSync(o) && lines(o).includes(`start-${w}`), 10_000);
+  const gated = (o, w, gate) => `echo start-${w} >> "${o}"; ${waitFor(gate)}; echo end-${w} >> "${o}"`;
+  const started = async (o, w) => ok(await until(() => lines(o).includes(`start-${w}`), 30_000), `the first run (${w}) has started, before the others are asked for`, lines(o));
   const out = join(work, "runnow.out"), gate = join(work, "runnow.gate"), script = (w) => gated(out, w, gate);
   const a = approved(ss, "c1", { kind: "script", title: "a", language: "sh", script: script("old"), schedule: { kind: "interval", minutes: 60 } });
   const first = ss.runNow(a.id); await started(out, "old");
