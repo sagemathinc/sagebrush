@@ -9,11 +9,6 @@
   "owner": "Sage numerics",
   "reason": "The subdivision count and convergence thresholds are quadrature parameters."
  },
- "lib/_sage_quadrature.py :: _adaptive :: if not extrapolate and limit > 1 and math.isinf(area): #0": {
-  "class": "none",
-  "owner": "Sage numerics",
-  "reason": "Quadrature arguments, their reference types and convergence tests."
- },
  "lib/_sage_quadrature.py :: _adaptive :: if use_table and len(parts) < limit: #0": {
   "class": "none",
   "owner": "Sage numerics",
@@ -63,5 +58,15 @@
   "class": "none",
   "owner": "Sage numerics",
   "reason": "Quadrature arguments, their reference types and convergence tests."
+ },
+ "lib/_sage_quadrature.py :: _adaptive :: if limit > 1: #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+ },
+ "lib/_sage_quadrature.py :: _DoubleMath.of.g :: raise NotImplementedError(\"%s of a complex number\" % (name or \"a function\")) #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "caught by the caller, which evaluates the expression itself at the point: not a cap"
  }
 }

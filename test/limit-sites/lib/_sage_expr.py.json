@@ -782,5 +782,20 @@
   "class": "coverage",
   "owner": "Sage-mode symbolic sums",
   "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
+ },
+ "lib/_sage_expr.py :: _held_quadrature :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "an integrand with no complex value here: the error of the real quadrature is raised"
+ },
+ "lib/_sage_expr.py :: _held_quadrature.at :: except (TypeError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "a function the compiled evaluator lacks: the expression is evaluated at the point instead"
+ },
+ "lib/_sage_expr.py :: _integrand.sample :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "a sample 0*oo with no exact value either: it stays NaN, as in C"
  }
 }

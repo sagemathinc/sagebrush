@@ -15,6 +15,7 @@ GK tables give nonnegative nodes in descending order, Gauss weights
 give only new nodes, then weights in order of evaluation, center last.
 """
 
+import cmath
 import math
 
 _GK15 = (
@@ -317,9 +318,13 @@ def _adaptive(f, a, b, eps_abs, eps_rel, limit, rule, extrapolate=False, eps=_EP
     if not math.isfinite(area) or not math.isfinite(err):
         # QAG bisects once before stopping on a nonfinite error. An
         # isolated pole at the midpoint is no longer sampled on either half.
-        if not extrapolate and limit > 1 and math.isinf(area):
+        if limit > 1:
             mid = (a + b) * 0.5
-            area = _pair(f, a, mid, rule, eps)[0] + _pair(f, mid, b, rule, eps)[0]
+            u, e1 = _pair(f, a, mid, rule, eps)[:2]
+            v, e2 = _pair(f, mid, b, rule, eps)[:2]
+            # (QAGS would extrapolate from here on: its value is this one where the halves are smooth)
+            if not extrapolate or e1 + e2 <= max(eps_abs, eps_rel * abs(u + v)):
+                area = u + v
             count *= 3
         return area, math.nan, count, 3
     if limit == 1:
@@ -460,3 +465,143 @@ def _integrate(f, a, b, eps_abs, eps_rel, limit, rule, algorithm, checked=False)
             raise ValueError("numerical integration did not converge")
         return result[0]
     return result[:2]
+
+
+def _in_parts(f, a, b, points):
+    """The integral as a sum over the parts between the points, to 1e-6 or 1e-6 of its value."""
+    cuts = [a, *sorted({t for t in points if a < t < b}), b]
+    n = len(cuts) - 1
+
+    def parts(eps_abs, eps_rel):
+        return [_integrate(f, lo, hi, eps_abs, eps_rel, 87, 6, "qag", checked=True) for lo, hi in zip(cuts, cuts[1:])]
+    values = parts(1e-6 / n, 1e-6)
+    goal = max(1e-6, 1e-6 * abs(math.fsum(values)))
+    if 1e-6 * math.fsum(map(abs, values)) > 1.001 * goal:
+        values = parts(goal / n, 0.0)  # (parts that cancel: each to the sum's tolerance)
+    return math.fsum(values)
+
+
+# ---- C's doubles
+
+class _Double:
+    """A float (or, principal, a complex number) that overflows to an infinity and divides by 0."""
+
+    __slots__ = ("v", "principal")
+
+    def __init__(self, v, principal=False):
+        self.v, self.principal = v, principal
+
+    def _to(self, v):
+        return _Double(v, self.principal)
+
+    def __float__(self):
+        return float(self.v)
+
+    def __complex__(self):
+        return complex(self.v)
+
+    def __abs__(self):
+        return self._to(math.hypot(self.v.real, self.v.imag) if isinstance(self.v, complex) else abs(self.v))
+
+    def __neg__(self):
+        return self._to(-self.v)
+
+    def __gt__(self, o):
+        return self.v > _plain(o)
+
+    def __lt__(self, o):
+        return self.v < _plain(o)
+
+    def __add__(self, o):
+        return self._to(self.v + _plain(o))
+
+    def __sub__(self, o):
+        return self._to(self.v - _plain(o))
+
+    def __rsub__(self, o):
+        return self._to(o - self.v)
+
+    def __mul__(self, o):
+        a, b = self.v, _plain(o)
+        if isinstance(b, complex):
+            a, b = b, a
+        if isinstance(a, complex) and not isinstance(b, complex):
+            return self._to(complex(a.real * b, a.imag * b))
+        return self._to(a * b)
+
+    __radd__, __rmul__ = __add__, __mul__
+
+    def __truediv__(self, o):
+        return self * self._to(_plain(o)) ** -1.0 if isinstance(_plain(o), complex) else self._to(_quotient(self.v, _plain(o)))
+
+    def __rtruediv__(self, o):
+        return self._to(o) / self
+
+    def __pow__(self, n):
+        a, n = self.v, _plain(n)
+        try:
+            if isinstance(a, complex) or isinstance(n, complex) or not (a < 0 and n % 1):
+                return self._to(a ** n)
+            return self._to(complex(a) ** n if self.principal else math.nan)
+        except ZeroDivisionError:
+            return self._to(math.inf)
+        except OverflowError:
+            if isinstance(a, complex) or isinstance(n, complex):
+                return self._to(complex(math.nan, math.nan))
+            return self._to(-math.inf if a < 0 and n % 2 else math.inf)
+
+    def __rpow__(self, a):
+        return self._to(float(a) if not isinstance(a, complex) else a) ** self
+
+
+def _plain(v):
+    return v.v if isinstance(v, _Double) else v
+
+
+def _quotient(a, b):
+    if b:
+        return complex(a.real / b, a.imag / b) if isinstance(a, complex) else a / b
+    if isinstance(a, complex):
+        return complex(math.nan, math.nan)
+    return math.nan if a != a or not a else math.copysign(math.inf, a) * math.copysign(1.0, b)
+
+
+class _DoubleMath:
+    """math's functions on _Double: infinite past the doubles, NaN or the principal value outside the domain."""
+
+    def __init__(self, plain, principal):
+        self._functions, self._principal = plain, principal
+
+    def number(self, re, im=0.0):
+        if not self._principal:
+            raise TypeError("must be real number, not complex")
+        return _Double(complex(re, im), True)
+
+    def of(self, f, name=None):
+        def g(*args):
+            args = [_plain(t) for t in args]
+            special = any(isinstance(t, complex) for t in args)
+            try:
+                if not special:
+                    return _Double(f(*args), self._principal)
+            except OverflowError:
+                odd = name == "sinh" and args[0] < 0 or name == "expm1" and args[0] < 0
+                return _Double(-math.inf if odd else math.inf, self._principal)
+            except ZeroDivisionError:
+                return _Double(math.inf, self._principal)
+            except ValueError:
+                if name == "log" and args == [0]:
+                    return _Double(-math.inf, self._principal)
+                if not self._principal:
+                    return _Double(math.nan, False)
+            if not self._principal or not hasattr(cmath, name or ""):
+                raise NotImplementedError("%s of a complex number" % (name or "a function"))
+            try:
+                return _Double(getattr(cmath, name)(*args), True)
+            except (OverflowError, ValueError):
+                return _Double(complex(math.nan, math.nan), True)
+        return g
+
+    def __getattr__(self, name):
+        f = getattr(self._functions, name)
+        return self.of(f, name) if callable(f) else f

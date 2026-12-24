@@ -26,3 +26,17 @@ print(close(numerical_integral((1 - cos(x))/x^2, -1, 1)[0], 0.97277046))
 print("a singular point inside")
 print(close(integrate(log(abs(x))*cos(x), x, -1, 1).n(), 2*integrate(log(x)*cos(x), x, 0, 1).n()))
 print(close(integrate(x^(-2/3), x, -1, 1).n(), 3/2 - 3*sqrt(3)/2*I, 1e-5))
+
+print("tails, cancelling parts, scales, and C's infinities")
+def refused(f):
+    try:
+        f(); return False
+    except ValueError:
+        return True
+print(refused(lambda: integrate(1/(x + I), x, -oo, oo).n()))
+print(close(integrate(10^6*x^3 + 1/sqrt(abs(x)), x, -1, 1).n(), 4))
+print(close(integrate(1/cosh(x), x, 0, 10^6).n(), pi/2), close(integrate(exp(-x^2)*cosh(x), x, 0, 2000).n(), exp(1/4)*sqrt(pi)/2))
+print(close(integrate(log(x), x, -1, 10).n(), 10*log(10) - 11 + I*pi, 3e-6), close(integrate(exp((I - 1)*x), x, 0, oo).n(), (1 + I)/2))
+print(close(integrate(x/(exp(1.0*x) - 1), x, 0, oo).n(), pi^2/6), close(integrate(I*x*log(x + 1), x, 1, 2).n(), I*integrate(x*log(x + 1), x, 1, 2).n()))
+print(numerical_integral(sin(x)/x, -1, 1, algorithm='qng'), numerical_integral(sin(x)/x, -1, 1, max_points=1))
+print(close(numerical_integral(sin(x)/x, -1, 1, algorithm='qags')[0], 1.89216614073437), close(numerical_integral(x^2/(exp(x) + 1), 0, 2000)[0], 1.8030853547394137, 1e-13))

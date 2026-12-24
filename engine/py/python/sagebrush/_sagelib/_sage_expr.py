@@ -8926,7 +8926,7 @@ def _integral_value(f, x, a, b, bits):
         factors = f.operands()
         constants = [t for t in factors if not t._names()]
         terms = [t for t in factors if t._names()]
-        if len(terms) == 2:
+        if len(terms) == 2 and not any("complex(" in _call("pysrc", c._s)[0] for c in constants):
             scale = 1.0
             for c in constants:
                 scale *= float(c)
@@ -8944,36 +8944,66 @@ def _integral_value(f, x, a, b, bits):
                         return CC(z) if z.imag else _real(z.real)
     # N returns a machine float even for explicit precision requests.
     # Unlike numerical_integral, it has no error channel for a failed run.
+    return _held_quadrature(f, x, a, b)
+
+
+def _held_quadrature(f, x, a, b):
+    from _sage_quadrature import _integrate, _in_parts
+    notes = {}
+    finite = _m.isfinite(a) and _m.isfinite(b)
+    points = [0.0, 0.5 * (a + b)] if finite else [0.0]
     try:
-        return _split_quadrature(_integrand(f, None), a, b)
+        g = _integrand(f, None, notes)
+        try:
+            v = _integrate(g, a, b, 1e-6, 1e-6, 87, 6, "qag", checked=True)
+            if "overflow" in notes and finite:
+                # (1/cosh(x) on [0, 10^6] is 0 at every sample: look at each scale)
+                v = _in_parts(g, a, b, points + [t * 8.0 ** k for k in range(20) for t in (-1, 1)])
+        except ValueError as err:
+            if "converge" not in str(err):
+                raise
+            # A singular point at 0 or in the middle is an endpoint of each part, never a sample.
+            v = _in_parts(g, a, b, points)
+        if "overflow" in notes and abs(v) < 1e-6:
+            raise ValueError("numerical integration did not converge")  # (or a peak that no sample met)
+        return v
     except (TypeError, ValueError) as err:
         # a complex value: exp(I*x), or x^(1/3) and log(x) left of 0
-        values = {}
+        fast, values = _ieee(f, [x._names()[0]], True), {}
 
         def at(t):
             if t not in values:
                 try:
+                    values[t] = complex(fast(t))
+                except (TypeError, NotImplementedError, AttributeError):
                     values[t] = complex(f.subs({x: _real(t)}))
-                except (ValueError, ZeroDivisionError):
-                    values[t] = complex(_INF, _INF)
             return values[t]
-        left = a if _m.isfinite(a) else min(b, 0.0) - 1
-        right = b if _m.isfinite(b) else max(a, 0.0) + 1
-        if isinstance(err, ValueError) and not any(at(left + q * (right - left)).imag for q in (0.1, 0.3, 0.6, 0.9)):
-            raise
+        try:
+            if isinstance(err, ValueError) and not any(_m.isfinite(at(t).imag) and at(t).imag for t in notes.get("domain", ())):
+                raise err
+            parts = []
+            for g in (lambda t: at(t).real, lambda t: at(t).imag):
+                try:
+                    if not finite and a < 0 < b:
+                        raise ValueError  # (each tail by itself: those of 1/(x + I) cancel, and it diverges)
+                    parts.append(_integrate(g, a, b, 1e-6, 1e-6, 87, 6, "qag", checked=True))
+                except ValueError:
+                    parts.append(_in_parts(g, a, b, points))
+        except (TypeError, NotImplementedError):
+            raise err from None
         from sage_all import CC
-        return CC(_split_quadrature(lambda t: at(t).real, a, b), _split_quadrature(lambda t: at(t).imag, a, b))
+        return CC(*parts)
 
 
-def _split_quadrature(g, a, b):
-    # A singular point at 0 is an endpoint of each part, never a sample.
-    from _sage_quadrature import _integrate
-    try:
-        return _integrate(g, a, b, 1e-6, 1e-6, 87, 6, "qag", checked=True)
-    except ValueError:
-        if not a < 0 < b:
-            raise
-    return sum(_integrate(g, l, r, 1e-6, 1e-6, 87, 6, "qag", checked=True) for l, r in ((a, 0.0), (0.0, b)))
+def _ieee(f, names, principal):
+    """f's value at floats by the rules of C's doubles: past them is infinite, so 1/cosh(1000) is 0; outside the
+    domain is NaN or, with principal, the complex principal value."""
+    from _sage_quadrature import _Double, _DoubleMath
+    m = _DoubleMath(_M, principal)
+    env = dict(_FAST_GLOBALS, _m=m, _gamma=m.of(_gamma), _sp=lambda name, *v: m.of(lambda *w: _sp(name, *w))(*v),
+               _sgn=m.of(_sgn), __builtins__={"abs": abs, "float": float, "complex": m.number})
+    fast = eval("lambda %s: %s" % (", ".join("_v_" + n for n in names), _call("pysrc", f._s)[0]), env)
+    return lambda *args: getattr(v := fast(*(_Double(float(t), principal) for t in args)), "v", v)
 
 
 def _quadratic_tail(rate, a, b, sine):
@@ -9077,7 +9107,7 @@ def _compose_fast(expr, names, marker):
     return lambda *args: outer(*args, *(g(*args) for g in functions))
 
 
-def _integrand(f, params):
+def _integrand(f, params, notes=None):
     if _is_symbolic_function(f):
         names = [str(v) for v in f.arguments()]
         f = f.expression()
@@ -9095,20 +9125,27 @@ def _integrand(f, params):
 
         def sample(t):
             try:
-                v = fast(_IntegrationPoint(t), *args)
+                return fast(_IntegrationPoint(t), *args)
             except ZeroDivisionError:
                 return _INF
             except OverflowError:
-                # (x/(e^x - 1) at x = 1000: a part is past the doubles, not
-                # the value)
-                return float(f.subs({Expression(_sym_s(n)): _expr(_Fraction(u)) for n, u in zip(names, (float(t), *args))}).n())
+                # (a part is past the doubles, not always the value: x/(e^x - 1) at x = 1000)
+                v = _ieee(f, names, False)(t, *args)
+                if notes is not None:
+                    notes["overflow"] = t
+                    if v != v:
+                        # (0*oo: exp(-x^2)*cosh(x) at 1000)
+                        try:
+                            v = float(f.subs({Expression(_sym_s(names[0])): _expr(_Fraction(float(t)))}).n())
+                        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+                            pass
+                return v
             except ValueError as err:
                 if "cannot evaluate" in str(err):
                     raise
+                if notes is not None:
+                    notes.setdefault("domain", []).append(t)
                 return _m.nan
-            # one infinite sample drops out when its interval is bisected, as
-            # in GSL; 0*oo (sin(x)/x at 0) and -oo (log(x)) as well
-            return _INF if type(v) is float and not _m.isfinite(v) else v
         return sample
     if hasattr(f, "_fast_callable"):
         return f._fast_callable()
