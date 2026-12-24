@@ -769,6 +769,9 @@ answer is right when it holds for each of them.
 | `f - f` | `O(y^4)` | `O(s^3)*y + O(y^4)` | Two series that `f` stands for can differ by $s^3 y$ |
 | `R([O(s^3), 1], 4)^2` | `O(s^3)*y + y^2 + O(y^5)` | `O(s^6) + O(s^3)*y + y^2 + O(y^4)` | $(s^3 + y)^2$ has the constant term $s^6$; and $(s^3 + y + y^4)^2$ has the term $2s^3y^4$, which $(s^3 + y)^2$ lacks |
 | `1/R([O(s^3), 1], 4)` | `y^-1 + O(y^2)` | `ZeroDivisionError` | $1/(s^3 + y) = s^{-3} - s^{-6}y + \cdots$ has no term $y^{-1}$; no expansion holds for both $s^3 + y$ and $y$ |
+| `D([y, 1], 4)(s)`, `D = PowerSeriesRing(R, 'd')` | `s + O(s^4) + y` | `TypeError` | $y + d + y d^4$ is one of the series meant; at $d = s$ its coefficient of $y$ is $1 + s^4$, not 1. No series in $y$ writes an error $s^4$ in every coefficient |
+| `(1/w + O(w^2))(s)`, `L.<w> = LaurentSeriesRing(S)` | `s^-1 + O(w^3)` | `s^-1 + O(s^2)` | $1/w + w^2$ is one of the series meant, and its value $s^{-1} + s^2$ has a term $s^2$, below any $w^3$ |
+| `L([O(s^4), 1], 0, 1).sqrt()` | `O(w)` | `TypeError` | $s^4 + O(w)$ is one of the series meant; its roots start with $\pm s^2$, a term $w^0$ |
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).
 
@@ -786,7 +789,14 @@ Sagebrush's is proved below.
 | `(1 + 4*m).log(4)` | `ZeroDivisionError` | `4*m + O(m^4)` |
 | `(2*m).exp(3)` | `ZeroDivisionError` | `1 + 2*m + 2*m^2 + O(m^3)` |
 | `1/R([s, 1], 2)` | `ValueError` | `s^-1 + (-s^-2)*y + O(y^2)` |
+| `s/R([s, 1], 2)` | `ValueError` | `1 + (-s^-1)*y + O(y^2)` |
+| `(1/w)(R([s, 1], 2))` | `ValueError` | `s^-1 + (-s^-2)*y + O(y^2)` |
+| `(1/w)(R([0, s]))` | `TypeError` | `(s^-1)*y^-1` |
+| `R([s^2, 1], 2).sqrt()` | `ValueError` | `s + (1/2*s^-1)*y + O(y^2)` |
 | `T([0, 1]).integral()` | `TypeError` | `1/2*y^2` |
+| `T([0, c]).exp(3)`, `c = ZZ[['s']].0` | `TypeError` | `1 + s*y + 1/2*s^2*y^2 + O(y^3)` |
+| `T([1, c]).log(3)` | `TypeError` | `s*y - 1/2*s^2*y^2 + O(y^3)` |
+| `(1 + s + O(s^3))(T.0)` | `TypeError` | `1 + y + O(y^3)` |
 | `(v + O(v^3)).exp()` | `TypeError` | `1 + v + 1/2*v^2 + O(v^3)` |
 
 *Logarithm and exponential over $\mathbb{Z}/n$.* The series is lifted to $\mathbb{Z}$, with constant term 1 for log and 0
@@ -803,9 +813,15 @@ likewise for $n^k/k$. Every term with $k \ge 1$ is therefore 0 modulo $n$, and s
 denominators are prime to $n$. For the first row, $4^k/k$ is divisible by 8 for $k \ge 2$, which leaves $4m$; for the second,
 $\exp(2m) = 1 + 2m + 2m^2 + \cdots$ over $\mathbb{Q}$.
 
-*Inverse.* Over the Laurent series in $s$, a field, $(s + y)(s^{-1} - s^{-2}y) = 1 - s^{-2}y^2 = 1 + O(y^2)$.
+*Inverse and square root.* Over the Laurent series in $s$, a field, $(s + y)(s^{-1} - s^{-2}y) = 1 - s^{-2}y^2 = 1 + O(y^2)$;
+times $s$, this is the next row, and it is the value of $1/w$ at $s + y$. Also $(s\,y)(s^{-1}y^{-1}) = 1$, and
+$(s + \tfrac12 s^{-1}y)^2 = s^2 + y + O(y^2)$.
 
 *Integral and exponential.* The values are over $\mathbb{Q}[[s]]$ and $\mathbb{Q}[u]$, which are the coefficient rings of
-their parents. The derivative of $y^2/2$ is $y$, with constant term 0; and $e^v = 1 + v + v^2/2 + O(v^3)$ by definition.
+their parents. The derivative of $y^2/2$ is $y$, with constant term 0; and $e^x = 1 + x + x^2/2 + \cdots$ and
+$\log(1 + x) = x - x^2/2 + \cdots$ at $x = v$ and $x = sy$, whose powers start at $v^k$ and $y^k$.
+
+*Value at a series over $\mathbb{Z}[[s]]$.* The generator `T.0` is $y$ in $\mathbb{Q}[[s]][[y]]$ too, and there Sage's answer is
+the same: `(1 + s + O(s^3))(y)` is `1 + y + O(y^3)`.
 
 Both sections are pinned by `test/sage-deviations.test.ts`.

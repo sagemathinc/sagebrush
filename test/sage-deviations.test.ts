@@ -212,15 +212,26 @@ test("series whose coefficients are series keep O(s^n), and exp and log over Zmo
     "    except Exception as e: print(type(e).__name__)",
     "S.<s> = QQ[[]]; R.<y> = PowerSeriesRing(S); f = R([1, O(s^3)], 4)",
     "Z.<m> = PowerSeriesRing(Zmod(8)); U.<v> = PowerSeriesRing(ZZ['u']); T = PowerSeriesRing(ZZ[['s']], 'y')",
+    "D = PowerSeriesRing(R, 'd'); L.<w> = LaurentSeriesRing(S); c = ZZ[['s']].0",
     "show(lambda: f)",
     "show(lambda: f - f)",
     "show(lambda: R([O(s^3), 1], 4)^2)",
     "show(lambda: R([s + O(s^3), 1]) == R([s, 1]))",
     "show(lambda: 1/R([O(s^3), 1], 4))",
+    "show(lambda: D([y, 1], 4)(s))",
+    "show(lambda: (1/w + O(w^2))(s))",
+    "show(lambda: L([O(s^4), 1], 0, 1).sqrt())",
     "show(lambda: (1 + 4*m).log(4))",
     "show(lambda: (2*m).exp(3))",
     "show(lambda: 1/R([s, 1], 2))",
+    "show(lambda: s/R([s, 1], 2))",
+    "show(lambda: (1/w)(R([s, 1], 2)))",
+    "show(lambda: (1/w)(R([0, s])))",
+    "show(lambda: R([s^2, 1], 2).sqrt())",
     "show(lambda: T([0, 1]).integral())",
+    "show(lambda: T([0, c]).exp(3))",
+    "show(lambda: T([1, c]).log(3))",
+    "show(lambda: (1 + s + O(s^3))(T.0))",
     "show(lambda: (v + O(v^3)).exp())",
   ].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
@@ -230,12 +241,22 @@ test("series whose coefficients are series keep O(s^n), and exp and log over Zmo
     "O(s^6) + O(s^3)*y + y^2 + O(y^4)",
     "True",
     "ZeroDivisionError",
+    "TypeError",
+    "s^-1 + O(s^2)",
+    "TypeError",
     "4*m + O(m^4)",
     "1 + 2*m + 2*m^2 + O(m^3)",
     "s^-1 + (-s^-2)*y + O(y^2)",
+    "1 + (-s^-1)*y + O(y^2)",
+    "s^-1 + (-s^-2)*y + O(y^2)",
+    "(s^-1)*y^-1",
+    "s + (1/2*s^-1)*y + O(y^2)",
     "1/2*y^2",
+    "1 + s*y + 1/2*s^2*y^2 + O(y^3)",
+    "s*y - 1/2*s^2*y^2 + O(y^3)",
+    "1 + y + O(y^3)",
     "1 + v + 1/2*v^2 + O(v^3)",
   ]);
-  // Sage 10.10: 1 + O(y^4); O(y^4); O(s^3)*y + y^2 + O(y^5); False; y^-1 + O(y^2); ZeroDivisionError twice;
-  // ValueError; TypeError twice.
+  // Sage 10.10: 1 + O(y^4); O(y^4); O(s^3)*y + y^2 + O(y^5); False; y^-1 + O(y^2); s + O(s^4) + y; s^-1 + O(w^3);
+  // O(w^1); ZeroDivisionError twice; ValueError three times; TypeError; ValueError; TypeError five times.
 });

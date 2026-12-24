@@ -111,3 +111,53 @@ for label, K in (("SR", SR), ("RR", RR), ("CC", CC), ("RDF", RDF), ("AA", AA), (
                  ("QuadraticField(5)['z']", QuadraticField(5)['z'])):
     show(label, lambda: (K[['y']], K['y']))
     show("  1/(1 - y)", lambda: 1/(1 - K[['y']].gen()) + O(K[['y']].gen()^3))
+
+print("a series ring over a series ring over a series ring")
+D.<d> = PowerSeriesRing(S); E.<e> = LaurentSeriesRing(B); H.<h> = PowerSeriesRing(GF(5)); f = S([s, 1], 3)
+show("entries of no common ring", lambda: matrix(1, [h])*matrix(1, [1/2]))
+show("a vector", lambda: matrix(1, [h])*vector([1/2]))
+show("zeros", lambda: matrix(2, [y, 0, 0, 1 + O(y^2)])*matrix(2, [1/2, 0, 0, s]))
+show("zeros over ZZ and QQ", lambda: matrix(2, [1 + O(t), 0, 0, ZZ[['t']].0])^2)
+show("a constant", lambda: [ring(GF(5)['x'](c)(h + O(h^3))) for c in (0, 1, 3)])
+show("a constant at a Laurent series", lambda: ring(GF(5)['x'](1)(LaurentSeriesRing(GF(5), 'h').0^-1)))
+for K in (QuadraticField(5, 'r')['u'], QQ['u'], RR['u'], GF(5)['u']):
+    show("exp over %s" % K, lambda: ring((K.0*PowerSeriesRing(K, 'v').0 + O(PowerSeriesRing(K, 'v').0^3)).exp()))
+show("exp over Zmod(9)['u']", lambda: ring((2*PowerSeriesRing(Zmod(9)['u'], 'v').0).exp(3)))
+for label, x in (("t", t), ("t + O(t^2)", t + O(t^2)), ("y over QQ", QQ[['y']].0), ("w", w), ("Q(0)", Q(0)), ("1 + t", 1 + t), ("y^2", y^2),
+                 ("d", d), ("B(0)", B(0)), ("S(0)", S(0)), ("s", s), ("1 + s", 1 + s), ("2", 2)):
+    show("s + y at " + label, lambda: ring(S([s, 1])(x)))
+    show("s + y + O(y^3) at " + label, lambda: ring(f(x)))
+for label, k in (("y=s, s=s^2", dict(y=s, s=s^2)), ("s=2, y=s", dict(s=2, y=s)), ("s=2, y=3", dict(s=2, y=3)), ("s=y, y=s", dict(s=y, y=s)),
+                 ("s=s^2", dict(s=s^2)), ("y=S([0, s]), s=2*s", dict(y=S([0, s]), s=2*s)), ("x=2, y=y^2", dict(x=2, y=y^2))):
+    show("s + y at " + label, lambda: ring(S([s, 1])(**k)))
+    show("s + y + O(y^3) at " + label, lambda: ring(f(**k)))
+show("positional and by name", lambda: (f(y, s=s^2), W([a, 1])(a, a=3), W([a, 1])(b=a, a=a^2)))
+show("three deep", lambda: ring(D([y, S([s]), 1])(s=2, y=3, d=4)))
+show("own name, then the value's", lambda: (1 + t)(t=s, s=y))
+show("coefficients that are fractions", lambda: PowerSeriesRing(Frac(A), 'v')([1/a, 1])(a=a + 1))
+show("a variable called self", lambda: PowerSeriesRing(QQ, 'self').0(self=3))
+show("exact at s", lambda: ring(D([y, 1])(s)))
+show("at y", lambda: ring(D([y, 1], 4)(y)))
+show("quotient by s", lambda: ring(y/s))
+show("exp of it", lambda: (y/s).exp(3))
+show("quotients", lambda: [ring(q) for q in (y/B(2), f/(s + O(s^3)), D([y, 1])/s, D([y, 1], 2)/y, y/ZZ[['s']].0)])
+show("by zero", lambda: y/B(0))
+for label, x in (("B(1)", B(1)), ("1 + s + O(s^3)", 1 + s + O(s^3)), ("s", s), ("1/s", LaurentSeriesRing(QQ, 's').0^-1), ("B(0)", B(0)),
+                 ("O(s^2)", O(s^2)), ("e^2", e^2), ("1/2", 1/2)):
+    show("1/e at " + label, lambda: ring((1/e)(x)))
+show("at the integer 2", lambda: (1/e)(2) == 1/2)
+show("1 + e + O(e^3) at s", lambda: ring(E([1, 1], 0, 3)(s)))
+s5 = PowerSeriesRing(QQ, 's', default_prec=5).0; S5 = PowerSeriesRing(s5.parent(), 'y')
+show("the outer operand's default precision", lambda: [(1/(1 - g[0])).prec() for g in (s5 + y, y + s5, s5*(1 + y), s5 - y, s5/(1 + y), s*S5([1, 1]))])
+show("its ring", lambda: ((s5 + y).parent() == S, (y + s5).parent() == S))
+for label, g in (("O(s^4) + O(y)", S([O(s^4), 1], 1)), ("O(s^4) + y", S([O(s^4), 1])), ("O(s^4)", S([O(s^4)])), ("O(s^4)*y^2 + O(y^3)", S([0, 0, O(s^4)], 3)),
+                 ("1 + O(s^4) + y + O(y^3)", S([1 + O(s^4), 1], 3)), ("y^2 + O(y^3)", S([0, 0, 1], 3))):
+    show("sqrt of " + label, lambda: g.sqrt())
+show("roots", lambda: (S([1 + O(s^3)])^(1/2), S([1 + s + O(s^3)])^(1/2), S([1 + O(s^3), 1], 2)^(1/3), S([4 + s + O(s^2)])^(-1/2)))
+show("the root's coefficient", lambda: (S([1 + O(s^3)])^(1/2))[0][3])
+for label, g in (("s*y", S([0, s], 3)), ("s*y + y^2", S([0, s, 1], 4)), ("(s + O(s^3))*y", S([0, s + O(s^3), 1], 3)), ("O(s^2)*y + y^2", S([0, O(s^2), 1], 4)),
+                 ("(1 + O(s^2))*y + y^2", S([0, 1 + O(s^2), 1], 3)),
+                 ("2*y over ZZ[[s]]", PowerSeriesRing(ZZ[['s']], 'y')([0, 2, 1], 4)), ("2*t over ZZ", ZZ[['t']]([0, 2, 1], 4)), ("a*b", W([0, a, 1], 4))):
+    show("reversion of " + label, lambda: ring(g.reverse()))
+show("to a precision", lambda: ring(S([0, s], 3).reverse(precision=2)))
+show("power and Laurent", lambda: ring(PowerSeriesRing(PowerSeriesRing(A, 's'), 'y')([a, 1]) + LaurentSeriesRing(B, 'y').0))
