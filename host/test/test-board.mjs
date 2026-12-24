@@ -533,7 +533,7 @@ try {
     await dec(e9.post, false); }
   ok(H.tools.list().every((x) => !["wake", "keep", "decided", "decide"].some((k) => k in (x.inputSchema.properties ?? {}))), "no tool of an agent's wakes, keeps or drops");
   { const again = openBoard({ dir: join(home, "state", "board"), macKey: H.transport.keys.derive("message board") });
-    ok(again.proposals(true).length === 15 && again.proposals().length === 0, "what was decided is read back, vouched for by the host");
+    ok(again.proposals(true).length === 17 && again.proposals().length === 0, "what was decided is read back, vouched for by the host");
     const tf = join(home, "state", "board", "threads", `${o5.th}.json`), was = readFileSync(tf, "utf8"), log = [];
     writeFileSync(tf, was.replace('"kept"', '"dropped"'));
     const x = openBoard({ dir: join(home, "state", "board"), macKey: H.transport.keys.derive("message board"), log: (l) => log.push(l) });
@@ -545,6 +545,6 @@ try {
     ok(m === plain1.update(JSON.stringify(["board thread, v1", t.id, t.title, t.scope, t.created, t.updated, t.posts.map((p) => [p.id, p.n, p.at, who(p.by), p.kind, p.text]), t.claim ? [who(t.claim.by), t.claim.at] : null, t.done ? [who(t.done.by), t.done.at] : null])).digest("hex"), "a thread with no decision has the MAC it had before there were any"); }
 
   const { other } = ownEntries(join(home, "state"));
-  ok(readdirSync(join(home, "state", "board", "threads")).length === 23 && other.length === 0, "uninstall knows the board's files for the host's own", other);
+  ok(readdirSync(join(home, "state", "board", "threads")).length === 25 && other.length === 0, "uninstall knows the board's files for the host's own", other);
 } finally { await H.stop(); }
 done();
