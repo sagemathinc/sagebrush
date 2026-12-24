@@ -11,6 +11,7 @@ import { type Contract, atLine, plain, refuse } from "./infer";
 import { type Ctx, Deopt, H, INTR, box, newCtx, rollback, unbox, unboxValue } from "./rt";
 import { structured } from "./structured";
 import { always, type Spec } from "./state";
+import { repeats } from "./wide";
 import { type Direct, drawPlan, gather, median, sample } from "./python-ops";
 import * as Obj from "../runtime/object";
 
@@ -516,22 +517,8 @@ function exactNaN(fn: Fn, r: any, rk: string, args: any[]): void {
     H.bail("an np.float64 NaN that may be the same object as another");
 }
 
-/**
- * Past 2**53 the interpreter's integers are as fast as compiled ones, or faster. A signature that spends most of a call on
- * them is left to the interpreter, for longer each time in a row. (Not where each of them comes with much other work.)
- */
-const WIDE_MS = 0.0004;
-function weigh(s: Spec, c: Ctx, start: number): void {
-  if (!start) { s.wide = c.bigints > 0; return; }
-  const end = performance.now(), wide = end - c.since;
-  if (c.bigints && wide * 2 > end - start && wide < c.bigints * WIDE_MS) {
-    s.slow = (s.slow ?? 0) + 1;
-    s.rest = 4 ** Math.min(4, s.slow) - 1;
-  } else s.slow = 0;
-}
-
 /** The outcome of a compiled call: its value boxed for the interpreter, or the deopt's reason (the call undone). */
-export type Outcome = { ok: true; value: any } | { ok: false; why: string };
+export type Outcome = { ok: true; value: any } | { ok: false; why: string; /** Not a deopt: to be repeated by the interpreter, this many ms. */ repeat?: number };
 
 /**
  * Calls `comp` with interpreter values `args`, of the types its parameters were specialised to: unboxed, run, the
@@ -549,7 +536,14 @@ export function invoke(comp: Compiled, args: any[], counters?: { bigints: number
     }
     const r = xs.length === 1 ? run(c, xs[0]) : xs.length === 2 ? run(c, xs[0], xs[1]) : run(c, ...xs);
     if (counters?.exact) exactNaN(comp.fn, r, c.rk, args);
-    if (spec && !always.on && (c.bigints || spec.slow)) weigh(spec, c, start);
+    if (spec && !always.on && (c.bigints || start)) {
+      const end = start && performance.now();
+      if (!start) spec.wide = true;
+      else if (repeats(spec, end - start, c.bigints > 0 && (end - c.since) * 2 > end - start)) {
+        rollback(c);
+        return { ok: false, why: "", repeat: end - start };
+      }
+    }
     return { ok: true, value: comp.result ? H.boxed(comp.result, r) : box(comp.fn.ret!, r, c.rk) };
   } catch (e) {
     if (c.intr || Obj.isinstance(e, Obj.T.KeyboardInterrupt)) throw e;
