@@ -189,6 +189,6 @@ try {
   if (shot?.data && process.env.SHOT) writeFileSync(process.env.SHOT, Buffer.from(shot.data, "base64"));
   check(errors.length === 0, "no page errors", errors);
 } catch (e) { check(false, "threw: " + String(e?.stack ?? e).slice(0, 500)); }
-finally { ws?.close(); if (chrome) try { process.kill(-chrome.pid, "SIGKILL"); } catch {} server.stop(true); rmSync(site, { recursive: true, force: true }); rmSync(profile, { recursive: true, force: true }); }
+finally { ws?.close(); if (chrome) try { process.kill(-chrome.pid, "SIGKILL"); } catch {} server.stop(true); rmSync(site, { recursive: true, force: true }); rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);
 process.exit(fails.length ? 1 : 0);
