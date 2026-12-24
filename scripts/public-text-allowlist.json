@@ -840,7 +840,6 @@
 {"path":"test/board_checks_cases.sage","hash":"c7007eb9d7ec8a34e8f55566ac8ef266f4cede6bfbc33c0e52461b3344e5a3b6","count":1},
 {"path":"test/board_checks_cases.sage","hash":"e3dd387c522af3a3fdde3fa292b771a601aa0f936fa32d330d208be9466716a9","count":1},
 {"path":"test/builtin-args.test.ts","hash":"a4b694941c25cfa1f96e64bb1c6f2d7900b627683b9d4e4479867fe2e5e3e128","count":1},
-{"path":"test/conway_cold_oracle.json","hash":"12c89d881969552c759bdfb36398d7f19a612ef567841fa0cbd99f5cc75c93ac","count":1},
 {"path":"test/ec_cubic_descent_check.py","hash":"178b9538b17a962391773a11ed18a3fe6dabc7a46539c904b805be286d22b3a2","count":1},
 {"path":"test/ec_cubic_descent_check.py","hash":"95cb5dc70c8a83fd21c6d24197abd71e4cb3384c1a4967a364f96ab73333bd75","count":1},
 {"path":"test/ec_descent_check.py","hash":"178b9538b17a962391773a11ed18a3fe6dabc7a46539c904b805be286d22b3a2","count":1},

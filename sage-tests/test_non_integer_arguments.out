@@ -1,0 +1,86 @@
+('valuation', 2.50000000000000) | TypeError
+('valuation', 2.5) | TypeError
+('valuation', 2.5) | TypeError
+('valuation', -2.50000000000000) | TypeError
+('valuation', 2.5000000000000000000000000000) | TypeError
+('valuation', sqrt(10)) | TypeError
+('valuation', 12.0000000000000) | (2, 1, 1)
+('valuation', 12.0) | (2, 1, 1)
+('valuation', 12.0) | (2, 1, 1)
+('valuation', -12.0000000000000) | (2, 1, 1)
+('valuation', 12) | (2, 1, 1)
+('valuation', 12) | (2, 1, 1)
+('valuation', 12/5) | (2, 1, 1)
+('valuation', 12) | (2, 1, 1)
+('valuation', 1.18059162071741e21) | (70, 0, 0)
+('valuation', '12') | (2, 1, 1)
+valuation by 2.5 | TypeError
+('is_squarefree', 30) | True
+('is_squarefree', 12) | False
+('is_squarefree', -30) | True
+('is_squarefree', 1) | True
+('is_squarefree', 0) | False
+('is_squarefree', 5/2) | False
+('is_squarefree', 7/3) | False
+('is_squarefree', -3/2) | False
+('is_squarefree', 9/2) | False
+('is_squarefree', 6) | True
+('is_squarefree', 12) | False
+('is_squarefree', 0) | False
+('is_squarefree', 2.50000000000000) | True
+('is_squarefree', 12.0000000000000) | True
+is_squarefree(5/2) is that of its factorization | [(2, -1), (5, 1)]
+('binomial', sqrt(10)) | (binomial(5, sqrt(10)), binomial(5/2, sqrt(10)), binomial(5.00000000000000, sqrt(10)))
+('binomial', pi) | (binomial(5, pi), binomial(5/2, pi), binomial(5.00000000000000, pi))
+('binomial', v) | (binomial(5, v), binomial(5/2, v), binomial(5.00000000000000, v))
+('binomial', 2) | (10, 15/8, 10.0000000000000)
+('binomial', -1) | (0, 0, 0.000000000000000)
+('binomial', 7) | (0, 5/2048, 0.000000000000000)
+('binomial', I) | TypeError
+('valuation', 5/2) | ValueError
+('valuation', 5/2) | ValueError
+('valuation', 12) | 2
+('valuation', 1/2) | TypeError
+('valuation', 5/2) | TypeError
+('valuation', 5/2) | TypeError
+('valuation', 12.0000000000000) | 2
+('valuation', 2.50000000000000) | TypeError
+('valuation', 4.0) | 2
+('valuation', 12.000000000000000000000000000) | 2
+('valuation', 2) | 1
+('valuation', pi) | TypeError
+('valuation', np.float32(2.5)) | TypeError
+('valuation', np.float64(2.5)) | TypeError
+('valuation', np.int64(12)) | 2
+('is_squarefree', 5/2) | True
+('is_squarefree', 5/2) | True
+('is_squarefree', 12) | True
+('is_squarefree', 1.414213562373095?) | True
+('is_squarefree', 0) | False
+('is_squarefree', 1/2) | False
+('is_squarefree', 5/2) | False
+('is_squarefree', 0.000000000000000) | False
+('is_squarefree', pi) | TypeError
+('binomial', 5, 5/2) | ValueError
+('binomial', 5, 5/2) | ValueError
+('binomial', 5, 2) | 10
+('binomial', 2.50000000000000, 5/2) | 1.00000000000000
+('binomial', 2.50000000000000, 1/2) | 1.87500000000000
+('binomial', 5/2, 5/2) | 1
+('binomial', 5, pi) | ValueError
+('binomial', pi, pi) | 1
+('binomial', pi, pi + 1) | 0
+('binomial', pi + 1, pi) | pi + 1
+('binomial', sqrt(10), pi) | binomial(sqrt(10), pi)
+('binomial', pi, 1/2) | binomial(pi, 1/2)
+('binomial', pi, 2.50000000000000) | binomial(pi, 2.50000000000000)
+('binomial', 12, pi) | binomial(12, pi)
+('binomial', 5, +Infinity) | binomial(5, +Infinity)
+('binomial', 5/2, +Infinity) | binomial(5/2, +Infinity)
+('binomial', pi, +Infinity) | binomial(pi, +Infinity)
+('binomial', 5, e) | binomial(5, e)
+('binomial', 5, 2.00000000000000) | 10
+TypeError
+TypeError
+TypeError
+TypeError

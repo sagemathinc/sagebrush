@@ -171,7 +171,7 @@ try {
   chrome.kill();
   server.stop(true);
   await sleep(300);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   rmSync(site, { recursive: true, force: true });
 }
 if (fails.length) {
