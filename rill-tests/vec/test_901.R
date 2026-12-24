@@ -110,14 +110,30 @@ nm <- c(k = "a", l = "b")
 tryCatch(setNames(1:2, nm), error = function(e) paste("error:", conditionMessage(e)))
 nm
 #-- own-replacement-method
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 `names<-.ownA` <- function(x, value, ...) { cat("own method, value of type", typeof(value), "length", length(value), "\n"); attr(x, "tag") <- value; x }
 x <- structure(list(1, 2), class = "ownA")
+r <- tryCatch(setNames(x, c("a", "b")), error = e)
+print(tryCatch(attr(r, "tag"), error = e))
+print(is.null(attr(r, "names")))
+r <- tryCatch(setNames(x, NULL), error = e)
+r <- tryCatch(setNames(x, 1:2), error = e)
+print(attr(r, "tag"))
 #-- own-as-character
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 see <- function(x, ...) { print(x); print(typeof(x)); print(names(x)); print(names(attributes(x))) }
 as.character.ownB <- function(x, ...) { cat("own as.character\n"); paste0("<", unclass(x), ">") }
+v <- structure(1:2, class = "ownB")
+tryCatch(see(setNames(3:4, v)), error = e)
+tryCatch(see(setNames(list(1, "a"), v)), error = e)
 #-- own-length
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 see <- function(x, ...) { print(x); print(typeof(x)); print(names(x)); print(names(attributes(x))) }
 length.ownC <- function(x, ...) 5L
+v <- structure(1:2, class = "ownC")
+r <- tryCatch(setNames(v, c("a", "b", "c")), error = e)
+tryCatch(see(unclass(r)), error = e)
+tryCatch(see(setNames(1:3, structure(c("a", "b"), class = "ownC"))), error = e)
 #-- lazy-order
 tryCatch(setNames({cat("object\n"); 1:2}, {cat("nm\n"); c("a", "b")}), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(setNames(nm = {cat("nm\n"); c("a", "b")}, object = {cat("object\n"); 1:2}), error = function(e) paste("error:", conditionMessage(e)))

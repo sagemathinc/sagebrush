@@ -1457,6 +1457,14 @@ def env_names(sess, x):
         return RVector("character", order(sess, frame, True, "names()"))
 
 
+def size_of(x):
+    """The bindings of an environment that is a condition."""
+    if x is GLOBAL_ENV:
+        raise NotSupported("the global environment as a condition")
+    frame = _frame(None, x, None, "length()")
+    return len(names_of(frame, _bindings(None, frame, "length()")))
+
+
 def env_length(sess, x):
     frame = _frame(sess, x, None, "length()")
     return RVector("integer", [len(names_of(frame, _bindings(sess, frame, "length()")))])

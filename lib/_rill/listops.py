@@ -213,10 +213,7 @@ def _tag(v, i, fmt):
     nm = names.data[i]
     if nm is None:
         raise _Keep
-    if len(nm) > 1000:
-        with mem.hold(fmt.escape_bytes(nm)):
-            return fmt.deparse_symbol(nm) + " = "
-    return fmt.deparse_symbol(nm) + " = " if nm else ""
+    return fmt.raw_name(nm) + " = " if nm else ""
 
 
 def _quoted(e, t):
@@ -956,10 +953,10 @@ def _column_text(v):
     if names is not None and not any(names.data):
         raise _Keep
     budget = [_PARTS]
-    if not data or t in ("double", "character", "logical") and (None not in data or t == "logical"):
-        s = _deparsed(RVector(t, data, {"names": names} if names is not None else None), budget)
+    if names is None and (not data or t in ("double", "character", "logical") and (None not in data or t == "logical")):
+        s = _deparsed(RVector(t, data), budget)
     else:
-        whole = {"integer": "NA_integer_", "double": "NA_real_", "character": "NA_character_"}[t]
+        whole = {"integer": "NA_integer_", "double": "NA_real_", "character": "NA_character_"}.get(t, "NA")
         if len(data) > 60 and (t != "integer" or None in data):
             raise _Keep
         s = _deparsed(RVector(t, data), budget) if t == "integer" and len(data) > 1 else ""
@@ -969,7 +966,8 @@ def _column_text(v):
             if names is not None:
                 if None in names.data:
                     raise _Keep
-                each = ["%s = %s" % (fmt.deparse_symbol(nm), x) if nm else x for nm, x in zip(names.data, each)]
+                # (in double quotes, as deparse() has them: r4-raw-names-frame)
+                each = ["%s = %s" % (fmt.raw_name(nm, '"'), x) if nm else x for nm, x in zip(names.data, each)]
             s = each[0] if len(each) == 1 and names is None else "c(%s)" % ", ".join(each)
     more = {k: a for k, a in (v.attrs or {}).items() if k != "names"}
     if more:

@@ -1480,7 +1480,7 @@ print(json.dumps(out))
 
 // (#4087's review) as.vector(<factor>, mode)'s measured peak, the labels a logical result is read from included,
 // stays within its reservation (on the host's CPython, whose tracemalloc counts every allocation)
-test("§8.5: as.vector() of a factor to an atomic mode stays within its reservation (measured)", () => {
+test("§8.5: as.vector() of a factor to an atomic mode, and factor() with one long label, stay within their reservations (measured)", () => {
   const src = `
 import json, sys, tracemalloc
 sys.path.insert(0, "lib")
@@ -1489,6 +1489,9 @@ from _rill.eval import Session
 from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 s.evaluate(parse('f <- factor(rep(c("TRUE", "x"), 80000L))')[0])
+# (factor() with one label for all the levels, as a string and in a list: a copy of it for each numbered level.  The
+# first call loads what the measure must not count.)
+s.evaluate(parse('p <- strrep("p", 2e6)')[0]); s.evaluate(parse('g <- factor(1:3, labels = list("a"))')[0])
 reserved = [0]
 real_enter = mem.Reservation.__enter__
 def spy(self):
@@ -1497,7 +1500,8 @@ def spy(self):
     return r
 mem.Reservation.__enter__ = spy
 out = {}
-for code in ['x <- as.vector(f, "logical")', 'x <- as.vector(f, "double")', 'x <- as.vector(f, "integer")']:
+for code in ['x <- as.vector(f, "logical")', 'x <- as.vector(f, "double")', 'x <- as.vector(f, "integer")',
+        'x <- factor(1:20, labels = p)', 'x <- factor(1:20, labels = list(p))']:
     reserved[0] = 0
     tracemalloc.start()
     s.evaluate(parse(code)[0])

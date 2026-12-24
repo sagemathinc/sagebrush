@@ -2088,7 +2088,7 @@ class Session:
             # The callback generator forces these promises in the function's
             # order, not the syntactic order of its actual arguments.
             return self._apply_now(f, e, _named([(tag, self._argument(value)) for tag, value in args], plan), konts)
-        order = _argument_order(name, sig, self._var_plan(args, plan) if name == "var" else plan, len(args))
+        order = _argument_order(name, sig, self._var_plan(args, plan) if name == "var" else plan, len(args), args)
         if name == "%o%" and ("X" not in plan or args[order[0]][1] is MISSING):
             return self._apply_now(f, e, [], konts)
         if name in LAZY_DOTS and plan is not None or not order:
@@ -2454,9 +2454,14 @@ def _dot_index(name):
 
 
 def _condition(v, call):
-    if v is NULL or isinstance(v, (RVector, RList, RExpr)) and len(v) == 0:
+    size = len(v) if isinstance(v, (RVector, RList, RExpr)) else 1
+    if isinstance(v, REnv):
+        # (its bindings are counted: r4-environment-condition)
+        from .envs import size_of
+        size = size_of(v)
+    if v is NULL or not size:
         raise RError("argument is of length zero", call)
-    if (isinstance(v, (RVector, RList, RExpr)) and len(v) > 1) or (isinstance(v, Lang) and v.args):
+    if size > 1 or isinstance(v, Lang) and v.args:
         raise RError("the condition has length > 1", call)
     if isinstance(v, RVector):
         value = v.data[0]
@@ -2580,7 +2585,7 @@ class _FileOrder(list):
     __slots__ = ()
 
 
-def _argument_order(name, sig, plan, count):
+def _argument_order(name, sig, plan, count, args=None):
     """The actuals to force, in evaluation order, for both direct and forwarded calls."""
     order = list(range(count))
     if plan is not None:
@@ -2618,7 +2623,11 @@ def _argument_order(name, sig, plan, count):
         if name in TEXT_ORDER:
             order.sort(key=lambda j: TEXT_ORDER[name].index(plan[j]))
             for formal in sig.required:
-                if formal not in plan:
+                empty = name == "setNames" and formal in plan and args and args[plan.index(formal)][1] is MISSING
+                if empty:
+                    # (an empty nm is looked at, and object isn't: r4-setnames-empty-nm)
+                    order = order[:1]
+                elif formal not in plan:
                     # (those after a missing one never run: strsplit(fixed = {cat("f"); TRUE}, "a") prints nothing)
                     at = TEXT_ORDER[name].index(formal)
                     order = [j for j in order if TEXT_ORDER[name].index(plan[j]) < at]

@@ -457,6 +457,12 @@ def deparse_symbol(name):
     return name if syntactic(name) else "`" + escape_string(name, "`") + "`"
 
 
+def raw_name(name, quote="`"):
+    """A name in the text of a vector or a list: as it is when syntactic, else in quote with nothing escaped, a tab and
+    a backslash too, unlike a call's tags (r4-raw-names-in-text, r4-raw-names-deparse)."""
+    return name if syntactic(name) else quote + name + quote
+
+
 # (the options of the session running now, which _rill._run sets and restores: scipen reaches every number turned into
 # text, as.character, paste, deparse, names and factor levels alike, R 4.5.3; outside a run it is 0)
 SESSION_OPTIONS = [None]

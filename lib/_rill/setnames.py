@@ -16,9 +16,9 @@ def _made_text(nm):
 
 def _as_names(nm):
     """nm as a value names_assign() takes: a list's elements as text [nm-types]."""
-    if isinstance(nm, (RClosure, REnv)):
-        # [nm-types-language]
-        kind = "closure" if isinstance(nm, RClosure) else "environment"
+    if isinstance(nm, (RClosure, RBuiltin, REnv)):
+        # [nm-types-language, r4-setnames-names-first]
+        kind = "closure" if isinstance(nm, RClosure) else "builtin" if isinstance(nm, RBuiltin) else "environment"
         raise RError("cannot coerce type '%s' to vector of type 'character'" % kind)
     if _made_text(nm):
         # (the parts of a formula or an expression vector as text [nm-types-language, nm-types-19])
@@ -38,17 +38,18 @@ def set_names(sess, call, args):
         x = nm      # [object-missing]
     if nm is NULL and (x is NULL or isinstance(x, (Sym, RClosure, RBuiltin, REnv))):
         return x    # [object-null, object-without-names]
+    if not _made_text(nm):
+        # (what can't be names is an error whatever object is: r4-setnames-names-first)
+        nm = _as_names(nm)
     if x is NULL:
         raise RError("attempt to set an attribute on NULL")     # [object-null]
     if isinstance(x, (Sym, RClosure, RBuiltin, REnv)):
-        if not isinstance(nm, (RVector, RList)):
-            raise NotSupported("setNames() of this kind of value with these names")
         raise RError("names() applied to a non-vector")     # [object-without-names]
     if isinstance(x, Lang):
         raise NotSupported("setNames() of a call")
     # (names<-'s errors come without a call: rill-tests/vec/test_10.R setnames-4)
     if not _made_text(nm):
-        return names_assign(sess, None, [("x", x), ("value", _as_names(nm))])
+        return names_assign(sess, None, [("x", x), ("value", nm)])
     from .listops import text_room
     # (the names' text stays while the value is made)
     with mem.hold(sum(text_room(nm))):

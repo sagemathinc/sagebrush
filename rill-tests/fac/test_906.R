@@ -443,13 +443,12 @@ zz <- tryCatch(suppressWarnings(S(factor(1, levels = c(5, 1, 1), exclude = 5))),
 
 #-- F-frame-nmax
 e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
-S <- function(v, ...) {
-  q <- function(z, ...) cat(ifelse(is.na(z), "NA", paste0("|", z, "|")), "")
-  cat(class(v), "")
-  if (is.factor(v)) { cat("codes", as.integer(v), "levels "); q(levels(v)); if (!is.null(names(v))) { cat("names "); q(names(v)) }; if (!is.null(dim(v))) cat("dim", dim(v)); cat("\n") }
-  else { cat("\n"); print(v) }
-}
-
+S <- function(v, ...) tryCatch({ v <- suppressWarnings(factor(v, ...)); print(as.integer(v)); print(levels(v)) }, error = e)
+d <- data.frame(a = c(1, 1), b = c(2, 2))
+for (m in list(0, 1, 2, 3, 2.9, NA, "a", 1:2)) S(d, nmax = m)
+S(data.frame(a = 1, b = 2, c = 3, d = 4), nmax = 2)
+S(d, levels = c("c(1, 1)", "c(2, 2)"), nmax = 1)
+S(data.frame(), nmax = 2)
 #-- F-argument-names
 e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 S <- function(v, ...) {

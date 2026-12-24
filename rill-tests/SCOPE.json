@@ -478,6 +478,7 @@
   "rill-tests/fac/test_908.R",
   "rill-tests/fac/test_911.R",
   "rill-tests/fac/test_912.R",
+  "rill-tests/fac/test_913.R",
   "rill-tests/vec/test_901.R",
   "rill-tests/vec/test_902.R"
  ],

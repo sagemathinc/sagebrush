@@ -65,16 +65,6 @@
    "reason": "raw vectors, refused before any argument runs; deferred by A1.2's scope (A1.6)",
    "sha256": "b8379960d0c5edf057ff9128fc00ef2d906363154f85b7e4cdf81d15752407bf"
   },
-  "rill-tests/access/test_5.R#drop-factor-error-extra-subscript": {
-   "class": "internal-call",
-   "reason": "R's header names one of its own calls; Rill names the subscript the user wrote, the message the same (design/rill.md §14)",
-   "sha256": "c88b6cbc70536662c8f8b68338bd95df1d4980df6594584364bf2f095b5c800e"
-  },
-  "rill-tests/access/test_5.R#drop-factor-error-negative-first": {
-   "class": "internal-call",
-   "reason": "R's header names one of its own calls; Rill names the subscript the user wrote, the message the same (design/rill.md §14)",
-   "sha256": "34eb8f3d7a0619668427253725bd2294816d26eb0f62afcafb3af0a49c23f1c5"
-  },
   "rill-tests/args/test_1.R#options-old-visible": {
    "class": "not-implemented",
    "reason": "lists: options()'s value printed (A1.6)",
@@ -310,15 +300,15 @@
    "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
    "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
   },
+  "rill-tests/fac/test_901.R#labels-own-class": {
+   "class": "not-implemented",
+   "reason": "a value with a class and methods of the user's own is refused (A3)",
+   "sha256": "0d988b783a3deb4818c64c682b27a19a33b5af873ad72ae61503b2bbb9936d89"
+  },
   "rill-tests/fac/test_902.R#E-ordered-fun": {
    "class": "not-implemented",
    "reason": "ordered(x, ordered = TRUE): the same error with another text (A3)",
    "sha256": "97084a2c0023149e67f20a8b05c204b445265ca1de19571ad9c7f982d854f400"
-  },
-  "rill-tests/fac/test_902.R#F-before-ordered": {
-   "class": "not-implemented",
-   "reason": "factor(list, nmax = 1): two things are wrong, and R reports the other one first (A3)",
-   "sha256": "10bd943a050091ea02630a56caf7be4f0608a93bb1ab96e35ae1a03e9535662d"
   },
   "rill-tests/fac/test_902.R#G-conversion-of-x": {
    "class": "not-implemented",
@@ -334,6 +324,136 @@
    "class": "not-implemented",
    "reason": "factor()'s arguments are evaluated in the order written, R's when each is first used (A3: lazy arguments)",
    "sha256": "0d9ff0d66bb93c6c89bd6fce919ca796bfa7d30ad865d18f27e74c99b6c9ccae"
+  },
+  "rill-tests/fac/test_902.R#A6-codes-outside": {
+   "class": "not-implemented",
+   "reason": "Rill refuses structure() of a malformed or odd factor, so the case stops where its data is made (A3)",
+   "sha256": "61a16844d6dbcb720df812ea9ae0e48f56d9c05fbe81f16ad93a940173a874d8"
+  },
+  "rill-tests/fac/test_902.R#A6-codes-outside-more": {
+   "class": "not-implemented",
+   "reason": "Rill refuses structure() of a malformed or odd factor, so the case stops where its data is made (A3)",
+   "sha256": "61a16844d6dbcb720df812ea9ae0e48f56d9c05fbe81f16ad93a940173a874d8"
+  },
+  "rill-tests/fac/test_902.R#A6-dup-levels": {
+   "class": "not-implemented",
+   "reason": "Rill refuses structure() of a malformed or odd factor, so the case stops where its data is made (A3)",
+   "sha256": "61a16844d6dbcb720df812ea9ae0e48f56d9c05fbe81f16ad93a940173a874d8"
+  },
+  "rill-tests/fac/test_902.R#A6-levels-kinds": {
+   "class": "not-implemented",
+   "reason": "Rill refuses structure() of a malformed or odd factor, so the case stops where its data is made (A3)",
+   "sha256": "61a16844d6dbcb720df812ea9ae0e48f56d9c05fbe81f16ad93a940173a874d8"
+  },
+  "rill-tests/fac/test_902.R#A6-own-class": {
+   "class": "not-implemented",
+   "reason": "Rill refuses these levels on a value of a user's class, so the case stops where its data is made (A3)",
+   "sha256": "33a51acec863d11afcd418f0ce66f493c2bc8a26e252e3a5f63d2e0005aaacb4"
+  },
+  "rill-tests/fac/test_902.R#A8-factor-attributes-own": {
+   "class": "not-implemented",
+   "reason": "Rill refuses these levels on a value of a user's class, so the case stops where its data is made (A3)",
+   "sha256": "33a51acec863d11afcd418f0ce66f493c2bc8a26e252e3a5f63d2e0005aaacb4"
+  },
+  "rill-tests/fac/test_902.R#A9-as-character": {
+   "class": "not-implemented",
+   "reason": "a value with a class and methods of the user's own is refused (A3)",
+   "sha256": "c853f696836c3707e29209975649bbfa83bbbbb54144a55a769867daef7a25ef"
+  },
+  "rill-tests/fac/test_902.R#A9-levels-method": {
+   "class": "not-implemented",
+   "reason": "a value with a class and methods of the user's own is refused (A3)",
+   "sha256": "c853f696836c3707e29209975649bbfa83bbbbb54144a55a769867daef7a25ef"
+  },
+  "rill-tests/fac/test_902.R#A9-methods": {
+   "class": "not-implemented",
+   "reason": "a value with a class and methods of the user's own is refused (A3)",
+   "sha256": "c853f696836c3707e29209975649bbfa83bbbbb54144a55a769867daef7a25ef"
+  },
+  "rill-tests/fac/test_902.R#B-match-date-time": {
+   "class": "not-implemented",
+   "reason": "date-times are not in Rill yet, so the case stops where its data is made (A3)",
+   "sha256": "4438bcff279d86e9c509680028a40d424cb47c4dfefcdaca7c8107c14b46d497"
+  },
+  "rill-tests/fac/test_902.R#B-posixct": {
+   "class": "not-implemented",
+   "reason": "date-times are not in Rill yet, so the case stops where its data is made (A3)",
+   "sha256": "4438bcff279d86e9c509680028a40d424cb47c4dfefcdaca7c8107c14b46d497"
+  },
+  "rill-tests/fac/test_902.R#B-posixct-number": {
+   "class": "not-implemented",
+   "reason": "date-times are not in Rill yet, so the case stops where its data is made (A3)",
+   "sha256": "4438bcff279d86e9c509680028a40d424cb47c4dfefcdaca7c8107c14b46d497"
+  },
+  "rill-tests/fac/test_902.R#C-class-method": {
+   "class": "not-implemented",
+   "reason": "a value with a class and methods of the user's own is refused (A3)",
+   "sha256": "c853f696836c3707e29209975649bbfa83bbbbb54144a55a769867daef7a25ef"
+  },
+  "rill-tests/fac/test_902.R#D-posixct": {
+   "class": "not-implemented",
+   "reason": "date-times are not in Rill yet, so the case stops where its data is made (A3)",
+   "sha256": "4438bcff279d86e9c509680028a40d424cb47c4dfefcdaca7c8107c14b46d497"
+  },
+  "rill-tests/fac/test_902.R#D-posixct-text": {
+   "class": "not-implemented",
+   "reason": "date-times are not in Rill yet, so the case stops where its data is made (A3)",
+   "sha256": "4438bcff279d86e9c509680028a40d424cb47c4dfefcdaca7c8107c14b46d497"
+  },
+  "rill-tests/fac/test_903.R#S3-attribute-order-more": {
+   "class": "not-implemented",
+   "reason": "Rill refuses a factor with attributes of its own, so the case stops where its data is made (A3)",
+   "sha256": "2e4f6329079b6d46d473480889b5ef4bdaee497fc92e1e01e466a5067d6e90ce"
+  },
+  "rill-tests/fac/test_903.R#S3-dim": {
+   "class": "not-implemented",
+   "reason": "Rill has no dim on a factor yet, so the case stops where its data is made (A3)",
+   "sha256": "dab77aed0c444f9900056adbdddbc3fe8a2effe0f9bc99525623704226f39d76"
+  },
+  "rill-tests/fac/test_903.R#S3-dim-drop": {
+   "class": "not-implemented",
+   "reason": "Rill has no dim on a factor yet, so the case stops where its data is made (A3)",
+   "sha256": "dab77aed0c444f9900056adbdddbc3fe8a2effe0f9bc99525623704226f39d76"
+  },
+  "rill-tests/fac/test_903.R#S3-dim-one": {
+   "class": "not-implemented",
+   "reason": "Rill has no dim on a factor yet, so the case stops where its data is made (A3)",
+   "sha256": "dab77aed0c444f9900056adbdddbc3fe8a2effe0f9bc99525623704226f39d76"
+  },
+  "rill-tests/fac/test_903.R#S3-dim-one-more": {
+   "class": "not-implemented",
+   "reason": "Rill has no dim on a factor yet, so the case stops where its data is made (A3)",
+   "sha256": "dab77aed0c444f9900056adbdddbc3fe8a2effe0f9bc99525623704226f39d76"
+  },
+  "rill-tests/fac/test_903.R#S3-dimnames": {
+   "class": "not-implemented",
+   "reason": "Rill has no dim on a factor yet, so the case stops where its data is made (A3)",
+   "sha256": "dab77aed0c444f9900056adbdddbc3fe8a2effe0f9bc99525623704226f39d76"
+  },
+  "rill-tests/fac/test_903.R#S3-own-class": {
+   "class": "not-implemented",
+   "reason": "Rill refuses a factor with a class of the user's own (A3)",
+   "sha256": "f6364d53276e45f6c3c514696376b653cea4d0cac9016dbb1ddf7954b6be509f"
+  },
+  "rill-tests/fac/test_903.R#S4-duplicated-levels": {
+   "class": "not-implemented",
+   "reason": "Rill refuses structure() of a malformed or odd factor, so the case stops where its data is made (A3)",
+   "sha256": "61a16844d6dbcb720df812ea9ae0e48f56d9c05fbe81f16ad93a940173a874d8"
+  },
+  "rill-tests/fac/test_903.R#S4-levels-kinds": {
+   "class": "not-implemented",
+   "reason": "Rill refuses structure() of a malformed or odd factor, so the case stops where its data is made (A3)",
+   "sha256": "61a16844d6dbcb720df812ea9ae0e48f56d9c05fbe81f16ad93a940173a874d8"
+  },
+  "rill-tests/fac/test_903.R#S5-outside": {
+   "class": "not-implemented",
+   "reason": "Rill refuses structure() of a malformed or odd factor, so the case stops where its data is made (A3)",
+   "sha256": "61a16844d6dbcb720df812ea9ae0e48f56d9c05fbe81f16ad93a940173a874d8"
+  },
+  "rill-tests/fac/test_903.R#S8-user-methods": {
+   "class": "not-implemented",
+   "reason": "Rill refuses these levels on a value of a user's class, so the case stops where its data is made (A3)",
+   "sha256": "33a51acec863d11afcd418f0ce66f493c2bc8a26e252e3a5f63d2e0005aaacb4"
   },
   "rill-tests/fac/test_905.R#gl-ordered-factor-times": {
    "class": "not-implemented",
@@ -389,6 +509,11 @@
    "class": "not-implemented",
    "reason": "structure() of codes with the class \"factor\" given before the levels is refused (A3)",
    "sha256": "2e4f6329079b6d46d473480889b5ef4bdaee497fc92e1e01e466a5067d6e90ce"
+  },
+  "rill-tests/fac/test_913.R#r4-gl-several-answered": {
+   "class": "not-implemented",
+   "reason": "gl() with several values of n that repeat k to as many as the levels: R answers, by a rule no help page gives (A3)",
+   "sha256": "521be79a7ac607aa7c830380294d1595ac338ab0b136a442cee78bbb953e9a3a"
   },
   "rill-tests/fuzz/test_2.R#fuzz-14678-match-complex-na-one-incomparable": {
    "class": "r-inexact",
@@ -3904,6 +4029,21 @@
    "class": "r-inexact",
    "reason": "c(1e308, 5e-324, 1, 2): R's sd() is Inf and cor(x, x) NaN; Rill's are the doubles nearest to the exact values (design/rill.md section 14, cor)",
    "sha256": "03c684d9526a18573a0d3444fffdbf2433e16b785fde8eb094ac8cb13dbeb3ae"
+  },
+  "rill-tests/vec/test_901.R#own-replacement-method": {
+   "class": "not-implemented",
+   "reason": "a value with a class and methods of the user's own is refused (A3)",
+   "sha256": "7410a91c630f37afc5b08b2de906e8687bec0f8688a19019f998f89ff9749543"
+  },
+  "rill-tests/vec/test_901.R#own-as-character": {
+   "class": "not-implemented",
+   "reason": "a value with a class and methods of the user's own is refused (A3)",
+   "sha256": "7410a91c630f37afc5b08b2de906e8687bec0f8688a19019f998f89ff9749543"
+  },
+  "rill-tests/vec/test_901.R#own-length": {
+   "class": "not-implemented",
+   "reason": "a value with a class and methods of the user's own is refused (A3)",
+   "sha256": "7410a91c630f37afc5b08b2de906e8687bec0f8688a19019f998f89ff9749543"
   },
   "rill-tests/vec/test_902.R#nm-types-11": {
    "class": "not-implemented",

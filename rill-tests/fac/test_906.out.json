@@ -148,7 +148,7 @@
    "id": "F-frame-nmax",
    "status": 0,
    "stderr": "",
-   "stdout": ""
+   "stdout": "error: cannot xtfrm data frames\nerror: cannot xtfrm data frames\nerror: cannot xtfrm data frames\nerror: cannot xtfrm data frames\nerror: cannot xtfrm data frames\nerror: cannot xtfrm data frames\nerror: cannot xtfrm data frames\nerror: cannot xtfrm data frames\nerror: cannot xtfrm data frames\n[1] 1 2\n[1] \"c(1, 1)\" \"c(2, 2)\"\nerror: cannot xtfrm data frames\n"
   },
   {
    "id": "F-argument-names",
