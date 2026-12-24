@@ -220,6 +220,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     h.unsaved = f.unsaved;
     h.copy = f.text;
     h.flush = f.flush;
+    if (f.unsaved) h.unsaved = f.unsaved;
     h.release = f.release;
     h.dispose = f.dispose;
     h.download = f.download;
