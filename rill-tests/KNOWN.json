@@ -530,6 +530,21 @@
    "reason": "summary(maxsum =) a list with a number past the integers, whose warning holds the call: refused (A3)",
    "sha256": "02edb312a02334aebca6df383572c2dde754bd5e0a48b42142c596ce57e5775f"
   },
+  "rill-tests/stats/test_920.R#r9-digits-null-refused": {
+   "class": "not-implemented",
+   "reason": "format() of a summary of numbers so small or large that R's last bits decide the last digit shown: refused (A3)",
+   "sha256": "31881e53d38201a2835a0964365422a321d1e26bb939276a8c8866dc1498c69e"
+  },
+  "rill-tests/stats/test_920.R#r9-digits-null-six-refused": {
+   "class": "not-implemented",
+   "reason": "format() of a summary of numbers so small or large that R's last bits decide the last digit shown: refused (A3)",
+   "sha256": "31881e53d38201a2835a0964365422a321d1e26bb939276a8c8866dc1498c69e"
+  },
+  "rill-tests/stats/test_920.R#r9-digits-null-vector-refused": {
+   "class": "not-implemented",
+   "reason": "format() of a summary of numbers so small or large that R's last bits decide the last digit shown: refused (A3)",
+   "sha256": "31881e53d38201a2835a0964365422a321d1e26bb939276a8c8866dc1498c69e"
+  },
   "rill-tests/vec/test_4.R#match-incomparables": {
    "class": "r-inexact",
    "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",

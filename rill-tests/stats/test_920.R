@@ -134,3 +134,14 @@ summary(data.frame(x = c(1e-300, 1e300, 3.7e-40, 2.2e150)), digits = 7)
 summary(data.frame(x = c(1.23456789e-15, 7.7e-14)), digits = 15)
 #-- r8-frame-twelve-tie-refused
 summary(data.frame(x = 2.3445e-250))
+#-- r9-digits-null
+x <- c(1.5e-20, 2.25e-20, 7.125e-20, 3.0625e-19); print(summary(data.frame(a = x, b = c(6.02214e35, 1.5e40, 2.25e41, 3e38)), digits = NULL))
+print(summary(data.frame(a = c(1.23456789, 2, 3.5), b = c(1e-3, 20, 3000)), digits = NULL)); options(digits = 5); print(summary(data.frame(a = x), digits = NULL))
+#-- r9-digits-null-refused
+print(summary(data.frame(b = c(7.80879e-242, -4.82354e-242, -3.60763e-242, 4.83254e-242)), digits = NULL))
+#-- r9-digits-null-six-refused
+options(digits = 6); print(summary(data.frame(b = 5.00571499993e-302), digits = NULL))
+#-- r9-digits-null-vector
+print(format(summary(c(1.5e-20, 2.25e-20, 7.125e-20)), digits = NULL)); print(format(summary(c(1.23456789, 2, 3.5)), digits = NULL))
+#-- r9-digits-null-vector-refused
+print(format(summary(c(5.6772e-167, -1.3843275e-166, -5.14665e-167, -4.770343e-166)), digits = NULL))

@@ -269,6 +269,36 @@
    "status": 0,
    "stderr": "",
    "stdout": "       x             \n Min.   :2.344e-250  \n 1st Qu.:2.344e-250  \n Median :2.344e-250  \n Mean   :2.344e-250  \n 3rd Qu.:2.344e-250  \n Max.   :2.344e-250  \n"
+  },
+  {
+   "id": "r9-digits-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       a                    b               \n Min.   :1.5000e-20   Min.   :6.022140e+35  \n 1st Qu.:2.0625e-20   1st Qu.:2.251506e+38  \n Median :4.6875e-20   Median :7.650000e+39  \n Mean   :1.0375e-19   Mean   :6.007515e+40  \n 3rd Qu.:1.3000e-19   3rd Qu.:6.750000e+40  \n Max.   :3.0625e-19   Max.   :2.250000e+41  \n       a                  b            \n Min.   :1.234568   Min.   :   0.0010  \n 1st Qu.:1.617284   1st Qu.:  10.0005  \n Median :2.000000   Median :  20.0000  \n Mean   :2.244856   Mean   :1006.6670  \n 3rd Qu.:2.750000   3rd Qu.:1510.0000  \n Max.   :3.500000   Max.   :3000.0000  \n       a             \n Min.   :1.5000e-20  \n 1st Qu.:2.0625e-20  \n Median :4.6875e-20  \n Mean   :1.0375e-19  \n 3rd Qu.:1.3000e-19  \n Max.   :3.0625e-19  \n"
+  },
+  {
+   "id": "r9-digits-null-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       b                 \n Min.   :-4.823540e-242  \n 1st Qu.:-3.911607e-242  \n Median : 6.124550e-243  \n Mean   : 1.052540e-242  \n 3rd Qu.: 5.576602e-242  \n Max.   : 7.808790e-242  \n"
+  },
+  {
+   "id": "r9-digits-null-six-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       b               \n Min.   :5.00571e-302  \n 1st Qu.:5.00571e-302  \n Median :5.00571e-302  \n Mean   :5.00571e-302  \n 3rd Qu.:5.00571e-302  \n Max.   :5.00571e-302  \n"
+  },
+  {
+   "id": "r9-digits-null-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"1.5000e-20\" \"1.8750e-20\" \"2.2500e-20\" \"3.6250e-20\" \"4.6875e-20\" \"7.1250e-20\" \n      Min.    1st Qu.     Median       Mean    3rd Qu.       Max. \n\"1.234568\" \"1.617284\" \"2.000000\" \"2.244856\" \"2.750000\" \"3.500000\" \n"
+  },
+  {
+   "id": "r9-digits-null-vector-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "            Min.          1st Qu.           Median             Mean \n\"-4.770343e-166\" \"-2.230831e-166\" \"-9.494963e-167\" \"-1.525404e-166\" \n         3rd Qu.             Max. \n\"-2.440688e-167\" \" 5.677200e-167\" \n"
   }
  ],
  "file": "rill-tests/stats/test_920.R",

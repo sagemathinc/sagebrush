@@ -1989,10 +1989,17 @@ def format_summary(sess, call, args, own=True):
     # design/rill.md, section 14; "s5-tiny", "s5-tiny-tie")
     if zapped is not vals and decimals > 22 and top >= 2.0 ** -1022:
         from . import fmt
-        # (a value with no more bits than the decimals keep is left as it is by round_digits, and is exact; 4 units:
-        # 10^decimals and the division each add at most about one unit in the last place, here and in R)
-        texts = [fmt.format_real([z if _missing(z) or z == 0 or math.log10(math.ulp(z) * 6) > -decimals else z + k * math.ulp(z)
-                                  for z in zapped], d, sess.options["scipen"]) for k in (-4, 0, 4)]
+        # (as many digits as are shown, the session's for NULL: "r9-digits-null*")
+        at = sess.options["digits"] if shown is NULL else d
+        # (a value with no more bits than the decimals keep is left as it is by round_digits, and is exact.  32 units, as
+        # LAST_BITS: R's were up to 6 beside ours where 10^decimals is no double; so also of a value beside a tie of
+        # the decimals kept, "r9-digits-null-vector")
+        texts = []
+        for k in (-32, 0, 32):
+            moved = _zapped([v if _missing(v) or not math.isfinite(v) else v + k * math.ulp(v) for v in vals], places)
+            texts.append(fmt.format_real(
+                [z if _missing(z) or z == 0 or math.log10(math.ulp(z) * 6) > -decimals else y + k * math.ulp(y)
+                 for z, y in zip(zapped, moved)], at, sess.options["scipen"]))
         if not texts[0] == texts[1] == texts[2]:
             raise NotSupported("format() of a summary with this many digits")
     shown_vals = zapped[:-1] if count else zapped
