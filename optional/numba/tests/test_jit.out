@@ -1,0 +1,12 @@
+0
+7.5 7.5 total The sum, by a loop. function
+False True 42 3.0
+3.0
+total: 1 specialised calls, 1 Python calls, 0 deopts
+  (array(float64, 1d)) -> np.float64 | float: compiled
+plain: 0 specialised calls, 0 Python calls, 0 deopts
+plain: 0 specialised calls, 0 Python calls, 0 deopts
+plain: 1 specialised calls, 0 Python calls, 0 deopts
+  (int) -> int: compiled
+plain: 1 specialised calls, 0 Python calls, 0 deopts
+  (float) -> float: compiled

@@ -1,7 +1,7 @@
 // memoryview: a one-dimensional view of the bytes of a buffer exporter
 // (bytes, bytearray, array.array), sharing memory with it.
 
-import { T, PyBytes, PyByteArray, NotImplemented, Ellipsis, raise, typeName, typeOf, tuple, isinstance, table, sig, unbox } from "./object";
+import { T, DONE, PyBytes, PyByteArray, NotImplemented, Ellipsis, raise, typeName, typeOf, tuple, isinstance, table, sig, unbox } from "./object";
 import * as O from "./ops";
 import { ssizeArg } from "./argconv";
 import * as Ty from "./types";
@@ -179,6 +179,26 @@ function make(x: any): PyMemoryView {
   raise(T.TypeError, `memoryview: a bytes-like object is required, not '${typeName(x)}'`);
 }
 
+// (each item read when it is asked for; of a view released since, CPython's ValueError at each step)
+class MemoryIter {
+  i = 0;
+  constructor(public m: PyMemoryView | null) {
+    m!.raw();
+  }
+  $next(): any {
+    if (this.m !== null) {
+      if (this.i < this.m.n) {
+        const v = this.m.get(this.i);
+        this.i++;
+        return v;
+      }
+      this.m = null;
+    }
+    return DONE;
+  }
+}
+Ty.iteratorType("memory_iterator", MemoryIter);
+
 // Items of another buffer, for comparisons and slice assignment.
 function otherItems(o: any): [string, any[]] | undefined {
   if (o instanceof PyMemoryView) return [o.fmt, o.items()];
@@ -239,7 +259,7 @@ M("__setitem__", (m: PyMemoryView, k: any, v: any) => {
   m.set(i, v);
   return null;
 });
-M("__iter__", (m: PyMemoryView) => (m.zeroDim ? zeroDimIndex() : new O.ListIter(m.items())));
+M("__iter__", (m: PyMemoryView) => (m.zeroDim ? zeroDimIndex() : new MemoryIter(m)));
 M("__eq__", (m: PyMemoryView, o: any) => {
   if (m === o) return true;
   const b = otherItems(o);
@@ -279,7 +299,7 @@ M("__exit__", (m: PyMemoryView, ..._a: any[]) => release(m));
 M("release", (m: PyMemoryView) => release(m));
 M("tobytes", (m: PyMemoryView, _order: any = null) => new PyBytes(m.bytes()));
 M("tolist", (m: PyMemoryView) => (m.zeroDim ? m.get(0) : m.items()));
-M("hex", (m: PyMemoryView, sep: any = undefined, bps: any = undefined) => Ty.bytesHex(m.bytes(), sep, bps));
+Ty.clinicMethod(MV, "hex", ["sep", "bytes_per_sep"], 0, (m: PyMemoryView, sep: any = undefined, bps: any = undefined) => Ty.bytesHex(m.bytes(), sep, bps));
 M("toreadonly", (m: PyMemoryView) => like(m, true));
 Ty.method(MV, "cast", (m: PyMemoryView, fmt: any, shape: any = undefined) => {
   if (!isinstance(fmt, T.str)) raise(T.TypeError, `cast() argument 'format' must be str, not ${typeName(fmt)}`);

@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=23 runner=bun chrome
+// ci: web-runner-sync.1 order=43 runner=bun chrome
 // The next UI's in-browser models (WebLLM, om/webllm/) in the Agents page, against a stand-in for WebLLM's worker (the
 // same messages worker.ts speaks, served at /agents/webllm-worker.js; WebGPU stood in too): no GPU, no download.
 // - the picker's "This browser (WebLLM)" tab: the pinned models, each with its size, its weights' licence and whether
@@ -209,7 +209,7 @@ try {
   ok("W-ready", t1.prep.length === 1 && /^ready:Qwen3\.5 4B ready \(downloaded 2\.00 GB, [\d.]+ s; context 4,096 tokens\)/.test(t1.prep[0]), "then one quiet line: downloaded, how long, its context (4,096 on a laptop's GPU)", t1.prep);
   ok("W-no-thinking", !/Download|Loading|shader/i.test(t1.thinking), "nothing of it in Thinking");
   ok("W-answer", /local: hello there/.test(t1.text), "the model's answer");
-  ok("W-speeds", /input 40 at 200 tok\/s · output 8 at 6(\.0)? tok\/s/.test(t1.text), "the footer: how fast it read and wrote", t1.text.slice(-300));
+  ok("W-speeds", /input 40 at 200 tok\/s\s+·\s+output 8 at 6(\.0)? tok\/s/.test(t1.text), "the footer: how fast it read and wrote", t1.text.slice(-300));
   ok("W-worker", workerFetches() === 1, "WebLLM's worker fetched once, when the chat first used the model");
   ok("W-kept", /"openModel":\{[^}]*"provider":"webllm"/.test(await stored()), "the chat keeps its model");
 
@@ -299,7 +299,7 @@ try {
   server?.kill("SIGKILL");
   stub.close(); stub.closeAllConnections?.();
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   rmSync(tmp, { recursive: true, force: true });
 }
 process.exit(code);
