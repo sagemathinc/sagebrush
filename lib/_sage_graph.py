@@ -1548,7 +1548,7 @@ class GenericGraph:
             {0: [1, 3], 1: [0, 2], 2: [1, 3], 3: [0, 2]}
         """
         out = {}
-        for v in _sorted(self._adj):
+        for v in self._vertex_order():
             neighbors = self._adj[v]
             vs = _sorted(neighbors)
             if not multiple_edges:
@@ -1706,6 +1706,11 @@ class GenericGraph:
             sage: Graph([(0, 1, 3)]).copy(weighted=True).spanning_trees_count()
             3
         """
+        # (an immutable graph's weighted or hash_labels as it is already: no change, as in Sage)
+        if self._immutable and weighted is not None and bool(weighted) == bool(self._weighted):
+            weighted = None
+        if self._immutable and hash_labels is not None and hash_labels == self._hash_labels:
+            hash_labels = None
         frozen = self._new_immutable(data_structure, sparse, immutable, weighted is not None or hash_labels is not None)
         H = type(self).__new__(type(self))
         GenericGraph.__init__(H, self, weighted=weighted, immutable=frozen, hash_labels=hash_labels)
@@ -1717,6 +1722,17 @@ class GenericGraph:
 
     def __copy__(self):
         return self.copy(immutable=False)
+
+    def __deepcopy__(self, memo):
+        from copy import deepcopy
+        H = object.__new__(type(self))
+        memo[id(self)] = H
+        H.__dict__.update(deepcopy(self.__dict__, memo))
+        # (stored anew, as any other copy: parallel edges are turned round)
+        if not H._immutable:
+            return H.copy()
+        H._adj, H._in = _copied(H._adj, H._in, H._directed)
+        return H
 
     def show(self, **options):
         """Show the graph's picture (plot's options, and the picture's:
@@ -2375,6 +2391,8 @@ class DiGraph(GenericGraph):
         D.add_edges((v, u, label) for u, v, labels in self._edge_buckets() for label in _label_order(labels))
         D._from_vertices = False
         if self._immutable if immutable is None else immutable:
+            if D._multiedges:
+                D._adj, D._in = _copied(D._adj, D._in, True)  # (stored anew)
             D._freeze(D._vertex_order())
         return D
 
