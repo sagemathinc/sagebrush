@@ -192,6 +192,17 @@ const B = relay({ origin: "ws://relay-b.example" });
   const revoked = await registerRaw(at(G), newSigner(), { token: "good-token-0123456789" });
   ok((await revoked.c.closed).code === 4403, "a token taken off the list: refused from then on, without a restart");
   yes.c.close();
+  // (a check that fails says nothing about who asked: come again, never "not admitted", and what's there stays)
+  let away = false;
+  const Q = relay({ admit: () => { if (away) throw new Error("the list can't be read"); return { account: "acct-1" }; } });
+  const sq = newSigner(), up = await registerRaw(at(Q), sq);
+  away = true;
+  const hq = await registerRaw(at(Q), newSigner()), cq = connectRaw(at(Q), idOf(sq.pub), "good-token-0123456789");
+  ok(up.ok?.t === "ok" && hq.ok === null && (await hq.c.closed).code === 4408 && (await cq.closed).code === 4408 && !/not admitted/.test(`${hq.c.closeInfo.reason} ${cq.closeInfo.reason}`), "an admission check that fails: a host and a client are told to try again (4408), not that they aren't admitted", [hq.c.closeInfo, cq.closeInfo]);
+  away = false;
+  const cq2 = connectRaw(at(Q), idOf(sq.pub), "good-token-0123456789");
+  ok((await up.c.json())?.t === "open" && up.c.closeInfo === null, "…the host registered before it still is, and is reached once the check works again");
+  cq2.close(); up.c.close();
   const slowAdmit = relay({ admit: () => new Promise((r) => setTimeout(() => r({ account: "x" }), 600)), limits: { registerMs: 200 } });
   const sa = await registerRaw(at(slowAdmit), newSigner());
   ok((await sa.c.closed).code === 4408, "an admission check slower than the deadline: closed, never registered late");

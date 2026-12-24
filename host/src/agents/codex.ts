@@ -79,6 +79,8 @@ export type CodexOptions = {
   onRateLimit?: (account: string, info: unknown) => void;
   /** a conversation's context was compacted: what its agent was told earlier may be gone from it */
   onCompact?: (chat: string) => void;
+  /** a process of its own started, or ended (the host keeps which run: agents/left.ts) */
+  onProcess?: (pid: number, runs: boolean) => void;
   /** the conversation's chosen model and thinking level (turn/start's model and effort) */
   opts?: (chat: string) => { model?: string; effort?: string };
 };
@@ -164,6 +166,8 @@ export class CodexDriver {
       }),
       note: (method, params) => { try { send({ jsonrpc: "2.0", method, ...(params ? { params } : {}) }); } catch {} },
     };
+    this.o.onProcess?.(p.pid, true);
+    void p.exited.then(() => this.o.onProcess?.(p.pid, false));
     this.procs.set(chat, me);
     this.all.add(me);
     (async () => { for await (const b of p.stderr) me.errTail = (me.errTail + new TextDecoder().decode(b)).slice(-4000); })().catch(() => {});

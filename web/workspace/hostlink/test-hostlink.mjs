@@ -232,6 +232,17 @@ const rec = hostRecords(storage)[0];
   ok(list.result?.devices?.some((d) => d.current && d.name === "test browser" && d.kind === "browser"), "the host lists this browser, kind browser, by its name", list.result);
   ok((await o.client.call("chat.echo", { text: "hi" })).result?.said === "hi", "and a call goes through");
   o.client.close();
+  // (only a no is a no: a host that couldn't answer just now, or a relay that couldn't check, may the next time)
+  const saying = (...rs) => async () => ({ client: { call: async () => rs.length > 1 ? rs.shift() : rs[0], close() {} } });
+  const two = { ...rec, port: H.loopbackPort }, says = async (code) => { let ways = 0; const r = await openHost(two, { ...opts, connect: async (a, o) => ("port" in a.way ? (ways++, connectHost(a, o)) : (ways++, saying({ error: { code, message: "no" } })())) }); r.client?.close(); return [ways, !!r.client]; };
+  const full = await says(-32603), not = await says(-32003);
+  ok(full.join() === "2,true" && not.join() === "1,false", "an error that isn't a no: the host's other way in is tried; its no is a no", { full, not });
+  // (let go at the host only when the host says so: a relay's own "not admitted" isn't that)
+  const letGo = async (reason) => { let n = 0; return (await forgetHost(rec, { ...opts, storage: memStorage(), connect: async () => ({ client: { call: async () => (n++ ? { closed: { code: 4403, reason } } : { result: {} }), close() {} } }) })).removedAtHost; };
+  ok(await letGo("this device was removed") === true && await letGo("not admitted: sign in") === false, "forgetting a host: it let this browser go only if it's the host that says so");
+  const code = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing, st0 = memStorage();
+  const late = await pairFromLink(code, { ...opts, storage: st0, connect: saying({ timeout: true }) });
+  ok(!late.ok && /may have this browser now\. Open the same link again to finish/.test(late.message) && !/refused/.test(late.message), "a pairing that got no answer: not said to be refused", late.message);
   const loop = await openHost({ ...rec, relay: undefined, port: H.loopbackPort }, opts);
   ok("client" in loop && loop.hello.result?.paired === "known", "the same device key over the host's loopback way in", loop);
   if ("client" in loop) loop.client.close();

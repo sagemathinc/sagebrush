@@ -23,6 +23,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathS
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { accountChoice } from "./agents/accounts.ts";
+import { runningPrograms } from "./agents/left.ts";
 import { modelChoices } from "./agents/models.ts";
 import { agentEnv } from "./agents/turn.ts";
 import { agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOptions, type ChatAgent } from "./agents/programs.ts";
@@ -185,6 +186,9 @@ export function startHost(o: HostOptions) {
   };
 
   const tools = new ToolTable(log);
+  // (the agents' programs that a host killed outright left running: ended, before anything runs)
+  const running = runningPrograms(join(o.dir, "programs.json"), log);
+  running.endLeft();
   let chats: Chats | null = null, transport: ReturnType<typeof startTransport> | null = null;
   // (memory (P6): notes as files under the host's folder; checks of a note's PR, run or file through the one checker, a
   //  file's path only under the agents' working folder, its real path too (a link out of it isn't followed))
@@ -251,7 +255,7 @@ export function startHost(o: HostOptions) {
         onTranscript: (chat, f) => keep(chat, f, "claude-transcript.jsonl"),
         kept: (chat) => join(keptDir(chat), "claude-transcript.jsonl"),
         onRateLimit: (account, info) => accounts.report("claude", account, info),
-        onCompact: compacted,
+        onCompact: compacted, onProcess: running.onProcess,
       },
       codex: {
         cwd: o.work, bin: bin("codex"), pathDirs: dirs("codex"),
@@ -265,7 +269,7 @@ export function startHost(o: HostOptions) {
           return rel && rel.length <= 512 && !rel.split(/[\\/]/).includes("..") && !rel.startsWith(sep) && !rel.startsWith("/") ? { file: f, rel } : null;
         },
         onRateLimit: (account, info) => accounts.report("codex", account, info),
-        onCompact: compacted,
+        onCompact: compacted, onProcess: running.onProcess,
       },
       open: {
         models, standing: openText, onTrim: (chat, left) => board.compacted(chat, left), hostName: o.name, strict, maxSteps: o.openModels?.maxSteps, secrets, log,

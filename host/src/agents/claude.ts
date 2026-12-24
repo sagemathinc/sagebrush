@@ -54,6 +54,10 @@ export function findTranscript(session: string, configDir?: string): string | nu
   } catch {}
   return best;
 }
+/** Whether a transcript has anything the person said (its first lines may be Claude Code's own). */
+function hasBegun(file: string | null): boolean {
+  try { return !!file && /"type":\s*"user"/.test(readFileSync(file, "utf8")); } catch { return false; }
+}
 /** The project folder a kept transcript came from (its name only), noted beside the host's copy: for a working folder
  *  longer than Claude Code keeps in a name, that name ends in a hash of Claude Code's own, which a new account can't
  *  find any other way. */
@@ -123,6 +127,8 @@ export type ClaudeOptions = {
   onRateLimit?: (account: string, info: unknown) => void;
   /** a conversation's context was compacted: what its agent was told earlier may be gone from it */
   onCompact?: (chat: string) => void;
+  /** a process of its own started, or ended (the host keeps which run: agents/left.ts) */
+  onProcess?: (pid: number, runs: boolean) => void;
 };
 
 export class ClaudeDriver {
@@ -196,13 +202,17 @@ export class ClaudeDriver {
     if (have) this.drop(chat);
     const s = this.o.session(chat), cwd = this.o.cwd;
     if (s.started && this.o.kept) placeTranscript(this.o.kept(chat), cwd, s.id, account.configDir);
+    // (the host may have been killed before it could note that Claude Code began the session: it goes on, for the same id
+    //  can't begin another; or before Claude Code wrote anything of it: there's nothing to go on with, and it begins again)
+    const file = findTranscript(s.id, account.configDir), began = s.started ? !!file || !existsSync(join(configBase(account.configDir), "projects")) : hasBegun(file);
+    if (s.started && !began) safely(() => this.o.onCompact?.(chat));
     const args = [
       "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--dangerously-skip-permissions",
       "--mcp-config", this.privateFile(chat, "mcp.json", this.o.mcp(chat)),
       ...(this.o.settings ? ["--settings", this.privateFile(chat, "settings.json", this.o.settings(chat))] : []),
       "--append-system-prompt-file", this.privateFile(chat, "system.txt", system),
       ...(this.o.dirs ?? []).flatMap((d) => ["--add-dir", d]),
-      ...(s.started ? ["--resume", s.id] : ["--session-id", s.id]),
+      ...(began ? ["--resume", s.id] : ["--session-id", s.id]),
       "--model", model, ...(o.effort ? ["--effort", o.effort] : []),
     ];
     mkdirSync(cwd, { recursive: true });
@@ -218,6 +228,8 @@ export class ClaudeDriver {
     const me: Proc = { p, account, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, live: null };
     this.procs.set(chat, me);
     this.all.add(me);
+    this.o.onProcess?.(p.pid, true);
+    void p.exited.then(() => this.o.onProcess?.(p.pid, false));
     let errTail = "";
     (async () => { for await (const b of p.stderr) errTail = (errTail + new TextDecoder().decode(b)).slice(-4000); })().catch(() => {});
     (async () => {
