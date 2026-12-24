@@ -1,6 +1,6 @@
 // The Agents page (web/agents/page.ts): drawing the chat.
 import { render as markdown } from "../../markdown";
-import { loadRemotePicture } from "../../safe-html";
+import { keepRemotePictures, loadRemotePicture } from "../../safe-html";
 import { colorBlock } from "../code-color";
 import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import { userNode as viewUserNode, turnNode as viewTurnNode, type Unsent } from "../../workspace/agent-chat/view";
@@ -114,7 +114,7 @@ export function renderThread() {
       made = true;
       const node = entry.kind === "user" ? userNode(entry) : turnNode(thread, entry);
       for (const f of hooks.entryNode) f(node, thread);
-      if (r) r.node.replaceWith(node);
+      if (r) { keepRemotePictures(r.node, node); r.node.replaceWith(node); }
       r = { node, key };
       rendered.set(eid, r);
     }
