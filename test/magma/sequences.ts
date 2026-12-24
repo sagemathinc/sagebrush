@@ -110,7 +110,8 @@ test("finite field cat:= overwriting a saved copy 40 times at 128 MiB completes,
   // garbage (src/runtime/modules.ts), so this ran out at 95 MiB, and a smaller sequence gained nothing. The program
   // completes with 6 readings at every size tried from 96 to 128 MiB. A cat:= that keeps its copies runs out of memory
   // here. One charged for all its slots again, or for every saved copy, only reads the heap more often: 10 readings
-  // or more. So the readings are counted.
+  // or more. So the readings are counted. A copy let go at once shows in neither, so the last line checks that
+  // assigning a cat:='s result keeps that very sequence.
   const py = [
     "import sys, _magma",
     "read = sys._sagebrush_heap_used",
@@ -127,12 +128,15 @@ test("finite field cat:= overwriting a saved copy 40 times at 128 MiB completes,
       "S[#S] := F!1; print #S, #T, S[#S], T[#T];",
     ].join("\n")),
     "print(reads)",
+    "t = _magma._cat(S, S)",
+    'print(type(t) is _magma.MSeq, _magma._own(t, "S", cat=True) is t, _magma._own(t, "S") is t)',
   ].join("\n");
   const r = spawnSync(process.execPath, ["--max-old-space-size=128", CLI, "-c", py], { encoding: "utf8", timeout: WALL(180000) });
   assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
-  const [result, count] = r.stdout.trim().split("\n");
+  const [result, count, kept] = r.stdout.trim().split("\n");
   assert.equal(result, "480040 480040 1 0", r.stdout);
   assert.ok(Number(count) >= 2 && Number(count) <= 7, r.stdout);
+  assert.equal(kept, "True True False", r.stdout);
 });
 
 test("finite field cat checks both the collection allowance and the free heap before copying slots", () => {
