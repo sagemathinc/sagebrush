@@ -1581,14 +1581,9 @@
    "sha256": "7a4fe1aa831d865edff6e63b9abf0577ac61156f79acbd026115bdbe56111db6"
   },
   "rill-tests/group/test_6.R#lapply-without-its-function": {
-   "class": "not-implemented",
-   "reason": "aggregate(FUN = lapply) without its other arguments (B)",
-   "sha256": "2e738a06d1e5acd939a09e0dd39a4f2d6f701a8aad429c44392e54e6c9b984f7"
-  },
-  "rill-tests/vec/test_84.R#text-after-options-refused": {
-   "class": "not-implemented",
-   "reason": "max() or min() of a number and a string after options(digits =), str() or format(digits =): R writes the number under the options of the last print (B)",
-   "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
+   "class": "internal-call",
+   "reason": "the \"Calls:\" line goes on inside R's own function, where Rill's ends at FUN; the message and header are R's (design/rill.md §14)",
+   "sha256": "e02d09e65084d09720f59446ce22511c8788e3679698d3fef2d0bcccfd6c5dbc"
   },
   "rill-tests/vec/test_84.R#text-after-str": {
    "class": "not-implemented",
@@ -1604,11 +1599,6 @@
    "class": "not-implemented",
    "reason": "paste() after options() decides the digits (B)",
    "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
-  },
-  "rill-tests/vec/test_84.R#text-after-options-and-as-character": {
-   "class": "not-implemented",
-   "reason": "writeLines() after options() leaves the digits (B)",
-   "sha256": "252334a867379851f06813e10e78fc80f569b3ae6deb686a017d567ce7c2e006"
   },
   "rill-tests/group/test_6.R#whose-function-modifyList": {
    "class": "not-implemented",
@@ -1631,9 +1621,9 @@
    "sha256": "5856c721f39eab5dd92ec3bb1e1de0320e0c207ddd4a0f6a28a2113e9db9bf8d"
   },
   "rill-tests/group/test_6.R#fun-gsub-with-another-argument": {
-   "class": "not-implemented",
-   "reason": "aggregate() with a FUN that lacks an argument besides those given (B)",
-   "sha256": "05e6466cb7c9d29dddf8852789643f50f17baa1ec9129d71802639c92e0905bc"
+   "class": "internal-call",
+   "reason": "the \"Calls:\" line goes on inside R's own function, where Rill's ends at FUN; the message and header are R's (design/rill.md §14)",
+   "sha256": "c1ca413110d1de1f0b038429eec3fe8e04eefe7ad3cb66dc82d9cf61a391a0f9"
   },
   "rill-tests/group/test_6.R#fun-vapply-with-another-argument": {
    "class": "not-implemented",
@@ -1655,15 +1645,20 @@
    "reason": "aggregate() whose FUN gives several values (B)",
    "sha256": "1bb089003215f7bb4d28802dec710e2323b9e423a52a654443e6de464a2fb7e5"
   },
-  "rill-tests/group/test_6.R#fun-with-two-arguments-too-many": {
-   "class": "not-implemented",
-   "reason": "aggregate() with several arguments of which FUN has no place for one (B)",
-   "sha256": "96fc1cbefe1b5299045acaf58740dfc6a96733060e77446c5f20b4484fc54090"
-  },
   "rill-tests/vec/test_84.R#text-after-a-cat-that-failed": {
    "class": "not-implemented",
    "reason": "max() of a string and a number after options() without a print (B)",
    "sha256": "17c4d20f533f171ea1bd159dba741ed070e854b0db9d088294de5b348ab5fd1c"
+  },
+  "rill-tests/group/test_6.R#fun-merge-uncaught": {
+   "class": "internal-call",
+   "reason": "the \"Calls:\" line goes on inside R's own function, where Rill's ends at FUN; the message and header are R's (design/rill.md §14)",
+   "sha256": "9c955025447da900d0bc0a54b6f31cd384593d4ef8de6bc8aabc9e8f17cfcf87"
+  },
+  "rill-tests/vec/test_84.R#text-right-after-options-and-what-writes": {
+   "class": "not-implemented",
+   "reason": "max() of a string and a number after options() and a function that may have written a value: the digits it uses are not known (B)",
+   "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
   }
  },
  "format": 1

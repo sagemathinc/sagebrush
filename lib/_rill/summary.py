@@ -54,7 +54,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError, method_call
-from .values import NULL, RList, RVector, cplx_of, cplx_parts, has_class
+from .values import NULL, RBuiltin, RList, RVector, Sym, cplx_of, cplx_parts, has_class
 
 INT_MAX = 2147483647
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
@@ -595,6 +595,65 @@ def _num_str(x, vtype, printed):
         return str(int(x))
     from . import fmt
     return fmt.format_real([x], *printed)[0]
+
+
+# After options(digits =) or (scipen =) max() and min() still write a number as before, until something has written a
+# value: these functions don't, unless they fail or warn, those of _QUIET_ALONE when no argument is a string beside
+# another type (R 4.5.3, each function run between options() and max(); vec/test_84 text-after-options*).
+_QUIET = set("""! $ $<- %% %*% %/% & * + - / : [ [[ [[<- ^ | ( abs acos all any anyNA array as.double as.integer as.list
+as.logical as.numeric asin assign atan attr attributes ceiling choose cos cummax cummin cumprod cumsum diag dim dim<-
+dimnames duplicated exists exp floor gamma get identical inherits invisible is.character is.double is.finite is.function
+is.infinite is.integer is.list is.logical is.matrix is.na is.nan is.null is.numeric is.vector length lgamma list log log10
+log1p log2 matrix median names names<- nargs new.env options order prod rank rep rep_len rnorm round runif
+sample scale sd seq_along seq_len sign signif sin sqrt sum tail tan trunc unique var which writeLines""".split())
+_QUIET_ALONE = set("""!= < <= == > >= [<- append as.vector c character integer logical match mean ncol nrow numeric range
+rev seq sort""".split())
+_HOLDS_LISTS = {"$", "$<-", "[[", "attributes", "is.list", "is.null", "length", "list", "names", "options"}
+
+
+def _mixed(args):
+    text = [isinstance(v, RVector) and v.type == "character" for _, v in args]
+    return any(text) and not all(text)
+
+
+def options_changed(sess):
+    """options() has set the digits or scipen: they count for max() and min() (Session.printed_options) once a function
+    has run that may write a value.  Until then each call of a builtin goes through here."""
+    sess.unwritten.add((sess.options["digits"], sess.options["scipen"]))
+    apply = type(sess)._apply
+
+    def counts():
+        try:
+            del sess._apply
+        except AttributeError:
+            pass  # (a call within the one that wrote a value has done it)
+        sess.printed_options |= sess.unwritten
+        sess.unwritten = set()
+
+    def watched(f, e, args):
+        name = f.name if isinstance(f, RBuiltin) else e.fn.name if isinstance(e.fn, Sym) else None
+        if name in ("<-", "=", "<<-"):
+            # (a replacement function: [<- and [[<- make strings of numbers beside strings, another one of its value)
+            table = sess.builtins
+            name = "$<-" if f is table["$<-"] or f is table["[[<-"] and isinstance(args[0][1], RList) else \
+                "[<-" if f is table["[<-"] or f is table["[[<-"] else "names<-"
+        if name == "names<-" and args and args[-1][1] is not NULL and getattr(args[-1][1], "type", None) != "character":
+            name = None
+        extreme = name in ("max", "min")
+        if not extreme and (name not in _QUIET and (name not in _QUIET_ALONE or _mixed(args)) or
+                            name not in _HOLDS_LISTS and any(isinstance(v, RList) for _, v in args)):
+            counts()
+            return apply(sess, f, e, args)
+        before = len(sess.warnings)
+        try:
+            v = apply(sess, f, e, args)
+        except BaseException:
+            counts()
+            raise
+        if extreme and _mixed(args) or len(sess.warnings) != before:
+            counts()
+        return v
+    sess._apply = watched
 
 
 def _extreme(sess, call, args, which):

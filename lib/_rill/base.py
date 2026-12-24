@@ -1163,7 +1163,7 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
             return found
     atomic = isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"})
     # (max() then writes a number under these digits and scipen, print(digits =)'s not kept: vec/test_84 text-after-*)
-    sess.printed_options = {(sess.options["digits"], sess.options["scipen"])}
+    sess.printed_options, sess.unwritten = {(sess.options["digits"], sess.options["scipen"])}, set()
     if max_print is not None and not atomic and v is not NULL and not _is_table_class(v) and not (
             # (a matrix or a list without a class, as options(max.print =) shortens it, or an array max doesn't: R 4.5.3)
             isinstance(v, RVector) and v.attrs and set(v.attrs) <= {"dim", "dimnames", "names"}
@@ -1735,7 +1735,7 @@ def cat(sess, call, args):
             output(sess, call, target, out, append)
     # (max() then writes a number under the options as they are, after cat() of nothing too, not after one whose file
     # couldn't be opened: vec/test_84 text-after-cat)
-    sess.printed_options = {(sess.options["digits"], sess.options["scipen"])}
+    sess.printed_options, sess.unwritten = {(sess.options["digits"], sess.options["scipen"])}, set()
     sess.visible = False
     return NULL
 
@@ -3505,7 +3505,8 @@ BUILTINS["is.object"] = is_object_
 FORMALS["structure"] = Closure(".Data", DOTS, required=(".Data",))
 FORMALS["attributes"] = FORMALS["oldClass"] = FORMALS["unclass"] = FORMALS["is.object"] = Primitive("x")
 FORMALS["sqrt"] = Primitive("x")
-FORMALS["apply"] = Closure("X", "MARGIN", "FUN", DOTS, "simplify", required=("X", "MARGIN", "FUN"))
+# (R looks for FUN first: group/test_6 fun-with-an-error-of-its-own)
+FORMALS["apply"] = Closure("X", "MARGIN", "FUN", DOTS, "simplify", required=("FUN", "X", "MARGIN"))
 FORMALS["lapply"] = Closure("X", "FUN", DOTS, required=("X", "FUN"))
 FORMALS["sapply"] = Closure("X", "FUN", DOTS, "simplify", "USE.NAMES", required=("X", "FUN"))
 FORMALS["vapply"] = Closure("X", "FUN", "FUN.VALUE", DOTS, "USE.NAMES", required=("X", "FUN", "FUN.VALUE"))

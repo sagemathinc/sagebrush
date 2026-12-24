@@ -461,6 +461,72 @@
    "status": 1,
    "stderr": "Error in FUN(X[[i]], ...) : unused argument (2)\nCalls: aggregate ... aggregate.default -> aggregate.data.frame -> lapply -> FUN -> lapply\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "the-arguments-before-a-missing-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: argument \"size\" is missing, with no default \nsize E: argument \"prob\" is missing, with no default \nE: argument \"start\" is missing, with no default \nq df2   Group.1         x\n1       1 0.5000000\n2       2 0.4226497\nE: argument \"size\" is missing, with no default \nsorted E: argument \"vec\" is missing, with no default \ntz E: argument \"time2\" is missing, with no default \nafter E: argument \"values\" is missing, with no default \nm E: argument \"STATS\" is missing, with no default \nE: argument \"MARGIN\" is missing, with no default \nE: argument \"x\" is missing, with no default \nE: argument \"split\" is missing, with no default \nE: argument \"x\" is missing, with no default \nE: argument \"x\" is missing, with no default \nE: argument \"y\" is missing, with no default \nE: argument \"df\" is missing, with no default \n"
+  },
+  {
+   "id": "fun-with-arguments-too-many",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b E: unused arguments (1, 2) \nb E: unused argument (2) \na b E: 3 arguments passed to 'length' which requires 1 \nb E: unused argument (2) \nb d E: unused arguments (zz = \"u\", 1:3) \na b E: unused argument (2) \na b E: 3 arguments passed to 'cos' which requires 1 \na b E: unused arguments (k = 1, j = NA) \nE: formal argument \"na.rm\" matched by multiple actual arguments \n"
+  },
+  {
+   "id": "gl-without-its-second-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "W: first element used of 'length.out' argument \nE: argument \"k\" is missing, with no default \nE: argument \"k\" is missing, with no default \nW: first element used of 'length.out' argument \nW: NAs introduced by coercion \nE: argument must be coercible to non-negative integer \nW: first element used of 'length.out' argument \nE: argument \"k\" is missing, with no default \nW: first element used of 'length.out' argument \nE: argument must be coercible to non-negative integer \nE: argument must be coercible to non-negative integer \n[1] 42\nW: NAs introduced by coercion \nE: argument \"stop\" is missing, with no default \n"
+  },
+  {
+   "id": "fun-with-an-error-of-its-own",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: 'X[[i]]' is not a function, character or symbol \nE: one of 'x1' and 'y1' must be given \nE: one of 'x1' and 'y1' must be given \nE: argument \"y0\" is missing, with no default \nE: argument \"x\" is missing, with no default \nE: argument \"FUN\" is missing, with no default \nE: argument \"FUN\" is missing, with no default \nE: argument \"FUN\" is missing, with no default \nE: argument \"FUN\" is missing, with no default \nE: argument \"args\" is missing, with no default \nE: argument \"ybottom\" is missing, with no default \n"
+  },
+  {
+   "id": "fun-merge-uncaught",
+   "status": 1,
+   "stderr": "Error in merge.default(X[[i]], ...) : \n  argument \"y\" is missing, with no default\nCalls: aggregate ... merge.data.frame -> nrow -> as.data.frame -> as.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fun-filter-uncaught",
+   "status": 1,
+   "stderr": "Error: 'X[[i]]' is not a function, character or symbol\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fun-units-uncaught",
+   "status": 1,
+   "stderr": "Error: no applicable method for 'units<-' applied to an object of class \"c('integer', 'numeric')\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fun-units-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no applicable method for 'units<-' applied to an object of class \\\"c('integer', 'numeric')\\\"\"\n"
+  },
+  {
+   "id": "fun-which-max-uncaught",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : unused arguments (1, 2)\nCalls: aggregate ... aggregate.default -> aggregate.data.frame -> lapply -> FUN -> lapply\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fun-arrows-uncaught",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : one of 'x1' and 'y1' must be given\nCalls: aggregate ... aggregate.data.frame -> lapply -> FUN -> lapply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fun-substr-with-arguments-too-many",
+   "status": 0,
+   "stderr": "",
+   "stdout": "c E: unused argument (3) \nstart stop   Group.1  x\n1       1 bc\n2       2 ef\nx a fixed   Group.1   x\n1       1 xay\n2       2 xay\n"
   }
  ],
  "file": "rill-tests/group/test_6.R",

@@ -84,3 +84,9 @@ str(1.5); max(c("a", "b"), 1.2345)
 o <- function() { options(digits = 7, scipen = 0); print(1); options(digits = 3) }
 w <- function() writeLines(max(character(0), pi))
 o(); r <- tryCatch(suppressWarnings(cat("a\n", file = "/nosuchdir/f")), error = function(e) "failed"); w(); cat(r, "\n"); w()
+#-- text-right-after-options
+options(digits = 3); x <- c(pi, 1); y <- mean(x) + 1; f <- function(v) if (length(v) > 1) max("0", v); f(x)
+options(scipen = 10); max("0", 100000); max("0", 100000)
+options(digits = 3, scipen = 0); options(digits = 4); x <- sort(sqrt(c(2, 3))[1:2]); x[2] <- 5; names(x) <- c("a", "b"); cat(max("0", x[["a"]]), "\n"); min("9", x[["a"]])
+#-- text-right-after-options-and-what-writes
+options(digits = 3); x <- tryCatch(stop("a"), error = function(e) 1); y <- as.character(1.5); max("0", pi)

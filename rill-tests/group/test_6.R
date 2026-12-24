@@ -406,3 +406,34 @@ aggregate(c(5, 6), list(c(1, 2)), attr, a = 1)
 aggregate(c(5, 6), list(c(1, 2)), cbind, 1, 2)
 #-- fun-with-two-arguments-too-many
 aggregate(c(5, 6), list(c(1, 2)), is.element, 1, 2)
+#-- the-arguments-before-a-missing-one
+a <- function(...) tryCatch(aggregate(1:2, list(1:2), ...), error = function(e) cat("E:", conditionMessage(e), "\n")); r <- function(k, v) { cat(k, ""); v }
+a(dbinom, prob = r("prob", 0.5)); a(dbinom, size = r("size", 2), log = r("log", TRUE)); a(substr, stop = r("stop", 2)); a(pf, df2 = r("df2", 1), q = r("q", 1)); a(qbinom, lower.tail = r("lower", TRUE))
+a(findInterval, checkSorted = r("sorted", TRUE), checkNA = r("na", TRUE)); a(difftime, tz = r("tz", "UTC"), units = r("units", "mins")); a(append, after = r("after", 1)); a(sweep, MARGIN = r("m", 1)); a(sweep, STATS = r("s", 1))
+a(grep, ignore.case = r("case", TRUE)); a(strsplit, fixed = r("fixed", TRUE)); a(chartr, old = r("old", "a")); a(gsub, r("a", "a")); a(merge, all = r("all", TRUE)); a(pt, ncp = r("ncp", 1))
+#-- fun-with-arguments-too-many
+a <- function(...) tryCatch(aggregate(1:2, list(1:2), ...), error = function(e) cat("E:", conditionMessage(e), "\n")); r <- function(k, v) { cat(k, ""); v }
+a(which.max, r("a", 1), r("b", 2)); a(sd, r("a", TRUE), r("b", 2)); a(length, r("a", 1), r("b", 2)); a(is.element, r("a", 1), r("b", 2)); a(IQR, r("a", FALSE), zz = r("b", "u"), r("c", 7), r("d", 1:3))
+a(round, r("a", 1), r("b", 2)); a(cos, r("a", 1), k = r("b", 2)); a(toupper, k = r("a", 1), j = r("b", NA)); a(median, n = r("a", TRUE), na = r("b", TRUE))
+#-- gl-without-its-second-argument
+w <- function(x) withCallingHandlers(tryCatch(x, error = function(e) cat("E:", conditionMessage(e), "\n")), warning = function(w) { cat("W:", conditionMessage(w), "\n"); invokeRestart("muffleWarning") })
+g <- c(1, 1); w(aggregate(1:2, list(g), gl)); w(aggregate(1:2, list(1:2), gl)); w(aggregate(c("a", "b"), list(g), gl)); w(aggregate(c("3", "b"), list(g), gl)); w(aggregate(c(-1, 2), list(g), gl)); w(aggregate(c(NA, 2), list(1:2), gl))
+tryCatch(aggregate(1:2, list(g), gl), warning = function(w) 42, error = function(e) 0); w(aggregate(1:2, list(1:2), substr, start = "a"))
+#-- fun-with-an-error-of-its-own
+a <- function(...) tryCatch(aggregate(1:2, list(1:2), ...), error = function(e) cat("E:", conditionMessage(e), "\n"))
+a(Filter); a(arrows); a(segments); a(segments, x1 = 1); a(Reduce); a(apply); a(apply, MARGIN = 1); a(eapply); a(sapply); a(do.call); a(rect)
+#-- fun-merge-uncaught
+aggregate(1:2, list(1:2), merge)
+#-- fun-filter-uncaught
+aggregate(1:2, list(1:2), Filter)
+#-- fun-units-uncaught
+aggregate(1:2, list(1:2), "units<-")
+#-- fun-units-caught
+tryCatch(aggregate(1:2, list(1:2), "units<-"), error = conditionMessage)
+#-- fun-which-max-uncaught
+aggregate(1:2, list(1:2), which.max, 1, 2)
+#-- fun-arrows-uncaught
+aggregate(1:2, list(1:2), arrows)
+#-- fun-substr-with-arguments-too-many
+a <- function(...) tryCatch(aggregate(c("abc", "def"), list(1:2), ...), error = function(e) cat("E:", conditionMessage(e), "\n")); r <- function(k, v) { cat(k, ""); v }
+a(substr, r("a", 1), r("b", 2), r("c", 3)); a(substr, stop = r("stop", 3), start = r("start", 2)); a(gsub, r("a", "a"), r("x", "xay"), fixed = r("fixed", TRUE))
