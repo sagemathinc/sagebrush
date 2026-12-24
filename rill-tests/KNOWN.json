@@ -2148,7 +2148,22 @@
   "rill-tests/lm/test_5.R#perfect-spread-overflow-origin": {
    "class": "r-inexact",
    "reason": "an exact fit: the residuals are 0, R has rounding noise whose squares overflow (documented deviation, design/rill.md section 14)",
-   "sha256": "b1f63a4b21b5ffb4f6e1f1c8b3e45468b4a09991c438a3a17d5920724660383d"
+   "sha256": "46f08706e1985f0a3deb785b70676fe3513c8931de268297bbbcb1cbc61952c7"
+  },
+  "rill-tests/lm/test_5.R#perfect-both-infinite": {
+   "class": "r-inexact",
+   "reason": "R's R squared and F are NaN for a response near 1e200, whose squares overflow; Rill's are finite, the exact ones of its fitted values and residuals (documented deviation, design/rill.md section 14)",
+   "sha256": "3e924e026c6a06fb9a0a7142b5117dcaf87b594d04c17d1c96117b4b5276c5f5"
+  },
+  "rill-tests/lm/test_5.R#perfect-spread-overflow": {
+   "class": "r-inexact",
+   "reason": "R's R squared and F are NaN for a response near 1e200, whose squares overflow; Rill's are finite, the exact ones of its fitted values and residuals (documented deviation, design/rill.md section 14)",
+   "sha256": "237a46242befa5f79142ed664a983e9888d49927a1affdb6da70e11021798b0f"
+  },
+  "rill-tests/lm/test_5.R#perfect-spread-overflow-rough": {
+   "class": "r-inexact",
+   "reason": "R's R squared and F are NaN for a response near 1e200, whose squares overflow; Rill's are finite, the exact ones of its fitted values and residuals (documented deviation, design/rill.md section 14)",
+   "sha256": "de35366690f266d49b7af865ce31c145a089e294a34f0612037b6862b20da5a2"
   },
   "rill-tests/lm/test_6.R#lm-qr-noise-zero": {
    "class": "r-inexact",

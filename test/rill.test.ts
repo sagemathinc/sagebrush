@@ -3373,6 +3373,39 @@ test("lm() refuses a logical predictor", () => {
   }
 });
 
+// The residuals of a least squares fit are orthogonal to the fitted values, so the model's sum of squares is both the
+// fitted values' about their mean and the total less the residuals'.  In doubles the two part: a rounding error e in the
+// fitted values moves the first by up to 2 |e| times the root of the (small) model sum, the second by up to 2 |e| times
+// the root of the (large) residual sum.  At an R squared of 1e-11 the difference keeps some 4 digits, the sum 10
+// (_explained in lib/_rill/lm.py).  The reference is the exact least squares fit of the same doubles.
+test("summary() of an lm() fit keeps a tiny R squared: the model's sum of squares is the fitted values' own", () => {
+  const src = `
+import json, sys
+sys.path.insert(0, "lib")
+from fractions import Fraction
+import _rill
+x = [(-1.0) ** k for k in range(12)]
+y = [5 + 3 * e + 1e-5 * a for a, e in zip(x, [1, -1, -1, 1] * 3)]
+c = lambda v: "c(%s)" % ", ".join(map(repr, v))
+r = _rill.run_cases([["a", "x <- %s; y <- %s; s <- summary(lm(y ~ x)); cat(sprintf('%%.17g', c(s$r.squared, s$adj.r.squared, s$fstatistic[[1]])))" % (c(x), c(y))]])[0]
+assert r["status"] == 0, r["stderr"]
+X, Y, n = list(map(Fraction, x)), list(map(Fraction, y)), 12
+mx, my = sum(X) / n, sum(Y) / n
+model = sum((a - mx) * (b - my) for a, b in zip(X, Y)) ** 2 / sum((a - mx) ** 2 for a in X)
+total = sum((b - my) ** 2 for b in Y)
+rest = total - model
+exact = [model / total, 1 - rest * (n - 1) / (total * (n - 2)), model * (n - 2) / rest]
+print(json.dumps([float(exact[0])] + [float(abs(Fraction(float(g)) / e - 1)) for g, e in zip(r["stdout"].split(), exact, strict=True)]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [size, r2, adjusted, f] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.ok(size > 1e-12 && size < 1e-10, `the exact R squared is ${size}`);
+  assert.ok(r2 < 1e-8, `R squared is off by ${r2} of itself`);
+  assert.ok(adjusted < 1e-14, `the adjusted R squared is off by ${adjusted} of itself`);
+  assert.ok(f < 1e-8, `F is off by ${f} of itself`);
+});
+
 // (review of lm) the design matrix is built inside lm's reservation, never before it: on a 3000-row fit the
 // measured peak, the design, the QR's working copy and the fit included, stays within what was reserved
 test("§8.5: lm() builds its design inside its reservation (measured)", () => {
