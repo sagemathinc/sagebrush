@@ -51,6 +51,36 @@ test("containers.Map: isKey, keys, values, length and remove as methods; a map i
   ]), "");
 });
 
+test("lists, shared maps and object arrays: one value where one is needed, and nothing changed by what is refused", () => {
+  assert.equal(run([
+    "C = cell(1,2); [C{':'}] = deal(4,5); ck(isequal(C, {4,5}), 80); s = struct('x', {1,2}); [s(':').x] = deal(6,7); ck(isequal([s.x], [6 7]), 81);",
+    "C = cell(60,1); I = ones(1,1667); s = struct('x', cell(60,1)); try, [C{':',I}] = probe(); catch e, end, ck(contains(e.message, '100020'), 82); try, [s(':',I).x] = probe(); catch e, end, ck(contains(e.message, '100020'), 83);",
+    "m = containers.Map({'a'}, {1}); C = {m, m}; no(84, @() subsasgn(C, substruct('{}', {1:2}, '()', {'a'}), 7)); try, C{1:2}('a') = 7; ck(false, 85); catch, end, ck(m('a') == 1, 86); C{2}('a') = 3; ck(m('a') == 3, 87);",
+    "try, m.values{1} = 9; ck(false, 88); catch, end, try, m.keys{1} = 'b'; ck(false, 89); catch, end, try, m.KeyType(1) = 'x'; ck(false, 90); catch, end, ck(isequal(m.keys(), {'a'}) && m('a') == 3 && strcmp(m.KeyType, 'char'), 91);",
+    "s = struct('m', containers.Map({':','a'}, {17,99})); ck(getfield(s, 'm', {':'}) == 17 && s.m(':') == 17 && subsref(s, substruct('.', 'm', '()', {':'})) == 17, 92); s = setfield(s, 'm', {':'}, 5); ck(s.m(':') == 5, 93);",
+    "no(94, @() subsref(struct('abcd', 42), substruct('.', ['ab';'cd']))); no(95, @() substruct('.', '')); no(96, @() substruct(['(';')'], {1}));",
+    "A = 1:3; ck(isequal(A(), A) && isequal(subsref(A, substruct('()', {})), A), 97);",
+    "function probe(), error('called'); end",
+    "function no(n, f), try, f(); fprintf('FAIL %d\\n', n); catch, end, end",
+  ]), "");
+});
+
+test("subsref on an array of objects: a method is called once, a property is a list", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-subsref-"));
+  writeFileSync(join(dir, "Pair.m"), ["classdef Pair", "properties", "x = [4 5]", "end", "methods", "function [a, b] = parts(obj)", "a = numel(obj); b = 99;", "end", "end", "end"].join("\n") + "\n");
+  writeFileSync(join(dir, "main.m"), [
+    "q = Pair(); p = Pair(); p(2) = Pair();",
+    "[a, b] = subsref(p, substruct('.', 'parts')); [c, d] = subsref(p, substruct('.', 'parts', '()', {})); [e, f] = subsref(q, substruct('.', 'parts')); disp([a b c d e f])",
+    "[a, b] = subsref(p, substruct('.', 'x')); disp([a b subsref(q, substruct('.', 'x', '()', {2})) subsref(p, substruct('()', {2}, '.', 'x', '()', {2}))])",
+    "try, subsref(p, substruct('.', 'x', '()', {2})), catch, disp('refused'), end",
+    "try, p.x(2), catch, disp('refused'), end",
+    "[a] = p.parts; disp([a numel({p.parts}) numel({p.x})])",
+  ].join("\n") + "\n");
+  const r = spawnSync(process.execPath, [cli, "--matlab", "main.m"], { cwd: dir, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split(/\s+/), "2 99 2 99 1 99 4 5 4 5 5 5 refused refused 2 1 2".split(" "));
+});
+
 test("what these refuse", () => {
   const out = run([
     "A = reshape(1:120, 10, 12); M = magic(5); m = containers.Map({'a','b'}, {1,2});",

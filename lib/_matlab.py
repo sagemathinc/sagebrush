@@ -2446,6 +2446,8 @@ def mfield(obj, name, ctx=None):
     if t is Obj:
         return _cd().get(obj, name, ctx, False)
     if t is ObjArr:
+        if name in obj.cls.props or name in obj.cls.consts:
+            _one_base(len(obj.a), "f")
         return _cd().get_array(obj, name, ctx, False)
     if t is Builtin and obj in _CD_CTORS:
         return _cd().static(_CD_CTORS[obj], name, False, ctx)
@@ -2457,6 +2459,8 @@ def mfield(obj, name, ctx=None):
 
 def cfield_b(obj, name, ctx):
     """cfield as the base of a further index (field_b)"""
+    if type(obj) is ObjArr and (name in obj.cls.props or name in obj.cls.consts):
+        _one_base(len(obj.a), "f")
     return field_b(obj, name) if type(obj) in (Struct, HandleArr) else cfield(obj, name, ctx)
 
 
@@ -3624,6 +3628,8 @@ def _quoted_colons(args):
 
 def index(obj, args):
     """obj(args)"""
+    if not args:
+        return obj
     t = type(obj)
     if t is Obj:
         # (one object: obj(1) is itself; obj([1 1 1]) an array of it)
@@ -3787,6 +3793,8 @@ def field_b(obj, name):
         if type(obj) is Struct and name not in obj.fields:
             return field(obj, name)  # (its error)
         _one_base(len(obj.a), "f")
+    elif type(obj) is ObjArr and (name in obj.cls.props or name in obj.cls.consts):
+        _one_base(len(obj.a), "f")
     return field(obj, name)
 
 
@@ -3800,6 +3808,9 @@ def field_cs(obj, name, ctx=None):
     if type(obj) is Obj:
         return [_cd().get(obj, name, ctx, True)]
     if type(obj) is ObjArr:
+        if name not in obj.cls.props and name not in obj.cls.consts:
+            # (a method, called once with the array)
+            return [_cd().get_array(obj, name, ctx, True)]
         # (arr.p: a comma-separated list, one value an element)
         return [_cd().get(o, name, ctx, True) for o in obj.a]
     if type(obj) is Builtin and obj in _CD_CTORS:
@@ -3915,6 +3926,7 @@ _CS_MAX = 100000
 def _cs_cardinality(dims, args):
     """how many elements v(args) selects, from the subscripts alone (no positions are built):
     their product, as _positions forms it"""
+    args = _quoted_colons(args)
     n = len(args)
     if n == 0:
         return _prod(dims)
@@ -4016,6 +4028,9 @@ def _asg(cur, path, i, v):
     if kind == "f" and type(cur) is ObjArr:
         raise _err("Assigning to %d elements using a simple assignment statement is not supported. Consider using "
                    "comma-separated list assignment." % len(cur.a), "MATLAB:index:expected_one_output_for_assignment")
+    if kind == "f" and type(cur) is MapObj:
+        # (a map has no property to set, nor a part of one: m.values{1} = v)
+        cur.mset(arg, v)
     if kind == "f" and isinstance(cur, HandleObj):
         # (a handle: its property is set, every variable holding it sees the change)
         if last:
@@ -4109,9 +4124,12 @@ def _asg(cur, path, i, v):
     if last:
         return _assign_paren(c, arg, Cell([v], (1, 1)), brace=True)
     try:
-        inner = brace(c, arg)
+        inner = brace_cs(c, arg)
     except MatlabError:
-        inner = None
+        inner = []
+    # (one value only, before anything is changed: a map's elements are shared)
+    _one_base(len(inner), "b")
+    inner = inner[0] if inner else None
     if inner is not None and _isempty_double(inner):
         inner = None
     nv = _asg(inner, path, i + 1, v)
@@ -12805,7 +12823,8 @@ def getfield_n(s, *path):
     cur = s
     for p in path:
         if type(p) is Cell:
-            cur = index(cur, list(p.a))
+            # (a map's key, which ':' can be)
+            cur = paren(cur, list(p.a)) if type(cur) is MapObj else index(cur, list(p.a))
         else:
             cur = field(cur, _text(p))
     return cp(cur)

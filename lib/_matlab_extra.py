@@ -315,13 +315,21 @@ def remove_(m, ks):
 
 # ------------------------------------------------------------------ substruct, subsref, subsasgn
 
+def _subs_text(v):
+    """a character vector's or a string scalar's text, or None for anything else"""
+    if type(v) is Str:
+        return v.s
+    return _text(v) if type(v) is Char and _numel(v) and len(_dims(v)) == 2 and _dims(v)[0] == 1 else None
+
+
 def _subs_level(kind, subs, fname):
     """one level of indexing: ("p" or "b", its arguments) or ("f", a field's name)"""
-    kind = _text(kind) if _istext(kind) and _numel(kind) else None
+    kind = _subs_text(kind)
     if kind == ".":
-        if not _istext(subs) or _text(subs) is None:
-            raise _err(fname + ": the subscript of '.' must be a name, as text.")
-        return "f", _text(subs)
+        name = _subs_text(subs)
+        if name is None:
+            raise _err(fname + ": the subscript of '.' must be a name: a character vector or a string scalar.")
+        return "f", name
     if kind not in ("()", "{}"):
         raise _err(fname + ": the type of indexing must be '()', '{}' or '.'.")
     if type(subs) is not Cell:
@@ -359,6 +367,10 @@ def subsref_(nargout, A, S):
         elif not last:
             # (x.name(args): a method uncalled, which the arguments call)
             A = _m.brace_b(A, arg) if kind == "b" else _m.mfield(A, arg) if path[k + 1][0] == "p" else _m.field_b(A, arg)
+        elif kind == "f" and type(A) in (_m.Obj, _m.ObjArr, MapObj) and arg in (A.methods if type(A) is MapObj else A.cls.methods):
+            # (a method, called once, with the whole array)
+            r = _m.mfield(A, arg).call(nargout, [])
+            return [cp(x) for x in r] if type(r) is list else cp(r)
         elif nargout > 1:
             vals = _m.brace_cs(A, arg) if kind == "b" else _m.field_cs(A, arg)
             return [cp(x) for x in vals[:nargout]] + [NOVAL] * (nargout - len(vals))
