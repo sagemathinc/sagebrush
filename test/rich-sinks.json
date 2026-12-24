@@ -467,7 +467,7 @@
     "web/board/code.ts :: text"
    ]
   },
-  "web/share-client/view.ts :: relative :: box.innerHTML = renderMarkdown(md, { remote: \"click\", pixels: new PixelBudget() }); #0": {
+  "web/share-client/view.ts :: relative :: box.innerHTML = renderMarkdown(md, { texParens: true, remote: \"click\", pixels: new PixelBudget() }); #0": {
    "kind": "rich",
    "owner": "phase-2",
    "readers": []
@@ -696,7 +696,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/latex/boot.ts :: commentMarkdown :: box.innerHTML = markdown(text, { remote: \"click\" }); #0": {
+  "web/latex/boot.ts :: commentMarkdown :: box.innerHTML = markdown(text, { texParens: true, remote: \"click\" }); #0": {
    "kind": "rich",
    "owner": "phase-2",
    "readers": []
@@ -726,7 +726,7 @@
    "owner": "phase-5",
    "readers": []
   },
-  "web/space/src/main.ts :: renderChat :: log.innerHTML = chat.messages.slice(-8).map(m => chatMessage(m.from === \"you\", markdown(m.text, { remote: false, html: false }))).join(\"\"); #0": {
+  "web/space/src/main.ts :: renderChat :: log.innerHTML = chat.messages.slice(-8).map(m => chatMessage(m.from === \"you\", markdown(m.text, { texParens: true, remote: false, html: false }))).join(\"\"); #0": {
    "kind": "rich",
    "owner": "phase-5",
    "readers": []
@@ -898,7 +898,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/space/src/edit.ts :: paint :: md.innerHTML = markdown(ta.value, { remote: false }); #0": {
+  "web/space/src/edit.ts :: paint :: md.innerHTML = markdown(ta.value, { texParens: true, remote: false }); #0": {
    "kind": "rich",
    "owner": "phase-5",
    "readers": []
@@ -927,7 +927,23 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/space/src/main.ts :: receive :: if (!again) { opening = null; ui.space.innerHTML = `<option selected>${esc(name)}</option>`; } #0": {
+  "web/space/src/main.ts :: receive :: if (!again) ui.space.innerHTML = `<option selected>${esc(name)}</option>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/hosts.ts :: hostsList :: box.innerHTML = list.length #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/hosts.ts :: openHostsDialog :: d.innerHTML = `<h3>Your hosts</h3><div class=\"arts-list sb-hosts-list\"></div><p class=\"muted small\">To add a host, run <code>sagebrush host</code> on it and open the pairing link it shows.</p><div class=\"row\"><button type=\"button\" class=\"sb-close\">Close</button></div>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/hosts.ts :: askToPair :: d.innerHTML = `<h3>Pair this browser with a host?</h3> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/hosts.ts :: refused :: d.innerHTML = `<h3>This pairing link can't be used</h3><p>${esc(message)}</p><p class=\"muted small\">${esc(WARNING)}</p><div class=\"row\"><button type=\"button\" class=\"sb-close\">Close</button></div>`; #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -938,6 +954,16 @@
   "web/agents/page/location-file.ts :: mount :: h.el.innerHTML = `<div class=\"file-path\">${esc(path)}</div><div class=\"file-body\"><p class=\"muted\" style=\"padding:12px\">This file is from another place in your Files; it opens in the new Agents page (add <code>?ui=next</code> to the address).</p></div>`; #0": {
    "kind": "host",
    "owner": "host"
+  },
+  "web/cloud/linux/src/frame-client.js :: bootLinux :: xt = new Terminal({ cursorBlink: true, fontSize: 13, fontFamily: \"monospace\", scrollback: 5000, theme: { background: \"#0e1116\" }, linkHandler }); #0": {
+   "kind": "rich",
+   "owner": "terminal",
+   "readers": []
+  },
+  "web/cloud/linux/src/frame-client.js :: bootLinux :: try { const { WebLinksAddon } = await import(WEB_LINKS); xt.loadAddon(new WebLinksAddon((e, uri) => linkHandler.activate(e, uri))); } catch {} #0": {
+   "kind": "rich",
+   "owner": "terminal",
+   "readers": []
   },
   "web/agents/chat-search-ui.ts :: iconButton :: b.innerHTML = ICON; #0": {
    "kind": "host",
@@ -1033,6 +1059,10 @@
   },
   "web/agents/chips.ts :: markAddresses :: t.innerHTML = escaped; #0": {
    "kind": "host",
+   "owner": "host"
+  },
+  "web/mdedit/from-html.ts :: fromHtml :: const body = new DOMParser().parseFromString(html, \"text/html\").body; #0": {
+   "kind": "none",
    "owner": "host"
   }
  }
