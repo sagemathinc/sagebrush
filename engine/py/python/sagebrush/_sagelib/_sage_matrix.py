@@ -1017,6 +1017,35 @@ def _qq_operand(o):
     return isinstance(o, _F) or type(o).__name__ == "Rational"
 
 
+def _has_series(rows):
+    return any(type(x).__name__ == "Series" for r in rows for x in r)
+
+
+def _series_rows(A, B):
+    """The rows A and columns B of a product, their integers and rational numbers in the ring of the
+    series among the entries: the exact 0 there times O(t) is 0, as in Sage, and the number 0 times
+    O(t) is O(t).  A and B themselves when the series are not in one ring.
+
+    EXAMPLES::
+
+        sage: R.<t> = QQ[[]]; M = matrix(2, [1 + O(t), 0, 0, t + O(t^5)]); M^2, M*M == M^2
+        (
+        [   1 + O(t)           0]
+        [          0 t^2 + O(t^6)], True
+        )
+    """
+    if not (_has_series(A) or _has_series(B)):
+        return A, B
+    from _sage_series import _same_ring
+    S = [x.parent() for m in (A, B) for r in m for x in r if type(x).__name__ == "Series"]
+    if not all(_same_ring(R, S[0]) for R in S):
+        return A, B
+    try:
+        return tuple([[S[0](x) if isinstance(x, (int, _F)) else x for x in r] for r in m] for m in (A, B))
+    except (TypeError, ValueError):
+        return A, B
+
+
 def _sr_operand(o):
     # (a vector or matrix over SR; not a matrix of polynomials, whose SR
     # stands for a ring that isn't recorded)
@@ -2480,8 +2509,8 @@ class Matrix:
             c = _qq_engine_product(self, other._rows, self.nrows() * self.ncols() * other.ncols(), _QQ_MATMUL_MIN, other._base)
             if c is not None:
                 return Matrix(self._same(other), c, other.ncols())
-            cols = other._raw_columns()
-            return Matrix(self._same(other), [[sum((a * b for a, b in zip(r, c)), 0) for c in cols] for r in self._rows], other.ncols())
+            rows, cols = _series_rows(self._rows, other._raw_columns())
+            return Matrix(self._same(other), [[sum((a * b for a, b in zip(r, c)), 0) for c in cols] for r in rows], other.ncols())
         if isinstance(other, SeriesVector):
             return other._matvec(self)
         import _sage_ffmat
@@ -2498,7 +2527,8 @@ class Matrix:
             if c is not None:
                 v = Vector(_norm(r[0]) for r in c)
             else:
-                v = Vector(_norm(sum((a * b for a, b in zip(r, ov)), 0)) for r in self._rows)
+                rows, (ov,) = _series_rows(self._rows, [ov])
+                v = Vector(_norm(sum((a * b for a, b in zip(r, ov)), 0)) for r in rows)
             if _sr_operand(self) or _sr_operand(other):
                 v._ring = _sa().SR
                 return v
@@ -2589,13 +2619,14 @@ class Matrix:
         self._pow_admit(e)
         if e < 0:
             return self.inverse() ** (-e)
-        r = identity_matrix(self._base, self.nrows())
         b = self
+        r = identity_matrix(self._base, self.nrows()) if not e or not _has_series(self._rows) else None
         while e:
             if e & 1:
-                r = r * b
-            b = b * b
+                r = b if r is None else r * b
             e >>= 1
+            if e:
+                b = b * b
         return r
 
     def __rpow__(self, b):
