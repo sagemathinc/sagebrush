@@ -1,0 +1,1840 @@
+x+y==y+1 | Integer Ring | TypeError
+x+y==y+1 | Rational Field | TypeError
+x+y==y+1 | Finite Field of size 5 | TypeError
+x+y==y+1 | Finite Field in c of size 3^ | TypeError
+x+y==y+1 | Ring of integers modulo 6 | TypeError
+x+y==y+1 | Number Field in a with defin | NotImplementedError
+x+y==y+1 | Cyclotomic Field of order 4  | NotImplementedError
+x+y==y+1 | Algebraic Real Field | NotImplementedError
+x+y==y+1 | Algebraic Field | NotImplementedError
+x+y==y+1 | Real Field with 53 bits of p | TypeError
+x+y==y+1 | Real Double Field | TypeError
+x+y==y+1 | Complex Field with 53 bits o | TypeError
+x+y==y+1 | 5-adic Field with capped rel | TypeError
+x+y==y+1 | 5-adic Ring with capped rela | TypeError
+x+y==y+1 | Finite Field of size 2 (usin | TypeError
+x+sin(x)==1+sin(x) | Integer Ring | TypeError
+x+sin(x)==1+sin(x) | Rational Field | TypeError
+x+sin(x)==1+sin(x) | Finite Field of size 5 | TypeError
+x+sin(x)==1+sin(x) | Finite Field in c of size 3^ | TypeError
+x+sin(x)==1+sin(x) | Ring of integers modulo 6 | TypeError
+x+sin(x)==1+sin(x) | Number Field in a with defin | TypeError
+x+sin(x)==1+sin(x) | Cyclotomic Field of order 4  | TypeError
+x+sin(x)==1+sin(x) | Algebraic Real Field | ValueError
+x+sin(x)==1+sin(x) | Algebraic Field | ValueError
+x+sin(x)==1+sin(x) | Real Field with 53 bits of p | TypeError
+x+sin(x)==1+sin(x) | Real Double Field | TypeError
+x+sin(x)==1+sin(x) | Complex Field with 53 bits o | TypeError
+x+sin(x)==1+sin(x) | 5-adic Field with capped rel | TypeError
+x+sin(x)==1+sin(x) | 5-adic Ring with capped rela | TypeError
+x+sin(x)==1+sin(x) | Finite Field of size 2 (usin | TypeError
+x==2 | Integer Ring | x - 2
+x==2 | Rational Field | x - 2
+x==2 | Finite Field of size 5 | x + 3
+x==2 | Finite Field in c of size 3^ | x + 1
+x==2 | Ring of integers modulo 6 | x + 4
+x==2 | Number Field in a with defin | x - 2
+x==2 | Cyclotomic Field of order 4  | x - 2
+x==2 | Algebraic Real Field | x - 2
+x==2 | Algebraic Field | x - 2
+x==2 | Real Field with 53 bits of p | x - 2.00000000000000
+x==2 | Real Double Field | x - 2.0
+x==2 | Complex Field with 53 bits o | x - 2.00000000000000
+x==2 | 5-adic Field with capped rel | (1 + O(5^4))*x + 3 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)
+x==2 | 5-adic Ring with capped rela | (1 + O(5^4))*x + 3 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)
+x==2 | Finite Field of size 2 (usin | x
+x<1 | Integer Ring | ValueError
+x<1 | Rational Field | ValueError
+x<1 | Finite Field of size 5 | ValueError
+x<1 | Finite Field in c of size 3^ | ValueError
+x<1 | Ring of integers modulo 6 | ValueError
+x<1 | Number Field in a with defin | ValueError
+x<1 | Cyclotomic Field of order 4  | ValueError
+x<1 | Algebraic Real Field | ValueError
+x<1 | Algebraic Field | ValueError
+x<1 | Real Field with 53 bits of p | ValueError
+x<1 | Real Double Field | ValueError
+x<1 | Complex Field with 53 bits o | ValueError
+x<1 | 5-adic Field with capped rel | ValueError
+x<1 | 5-adic Ring with capped rela | ValueError
+x<1 | Finite Field of size 2 (usin | ValueError
+x!=1 | Integer Ring | ValueError
+x!=1 | Rational Field | ValueError
+x!=1 | Finite Field of size 5 | ValueError
+x!=1 | Finite Field in c of size 3^ | ValueError
+x!=1 | Ring of integers modulo 6 | ValueError
+x!=1 | Number Field in a with defin | ValueError
+x!=1 | Cyclotomic Field of order 4  | ValueError
+x!=1 | Algebraic Real Field | ValueError
+x!=1 | Algebraic Field | ValueError
+x!=1 | Real Field with 53 bits of p | ValueError
+x!=1 | Real Double Field | ValueError
+x!=1 | Complex Field with 53 bits o | ValueError
+x!=1 | 5-adic Field with capped rel | ValueError
+x!=1 | 5-adic Ring with capped rela | ValueError
+x!=1 | Finite Field of size 2 (usin | ValueError
+solve(x==2,x)[0] | Integer Ring | x - 2
+solve(x==2,x)[0] | Rational Field | x - 2
+solve(x==2,x)[0] | Finite Field of size 5 | x + 3
+solve(x==2,x)[0] | Finite Field in c of size 3^ | x + 1
+solve(x==2,x)[0] | Ring of integers modulo 6 | x + 4
+solve(x==2,x)[0] | Number Field in a with defin | x - 2
+solve(x==2,x)[0] | Cyclotomic Field of order 4  | x - 2
+solve(x==2,x)[0] | Algebraic Real Field | x - 2
+solve(x==2,x)[0] | Algebraic Field | x - 2
+solve(x==2,x)[0] | Real Field with 53 bits of p | x - 2.00000000000000
+solve(x==2,x)[0] | Real Double Field | x - 2.0
+solve(x==2,x)[0] | Complex Field with 53 bits o | x - 2.00000000000000
+solve(x==2,x)[0] | 5-adic Field with capped rel | (1 + O(5^4))*x + 3 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)
+solve(x==2,x)[0] | 5-adic Ring with capped rela | (1 + O(5^4))*x + 3 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)
+solve(x==2,x)[0] | Finite Field of size 2 (usin | x
+(x+sqrt(2))*(x-sqrt(2)) | Integer Ring | TypeError
+(x+sqrt(2))*(x-sqrt(2)) | Rational Field | TypeError
+(x+sqrt(2))*(x-sqrt(2)) | Finite Field of size 5 | TypeError
+(x+sqrt(2))*(x-sqrt(2)) | Finite Field in c of size 3^ | TypeError
+(x+sqrt(2))*(x-sqrt(2)) | Ring of integers modulo 6 | TypeError
+(x+sqrt(2))*(x-sqrt(2)) | Number Field in a with defin | TypeError
+(x+sqrt(2))*(x-sqrt(2)) | Cyclotomic Field of order 4  | TypeError
+(x+sqrt(2))*(x-sqrt(2)) | Algebraic Real Field | x^2 - 2.000000000000000?
+(x+sqrt(2))*(x-sqrt(2)) | Algebraic Field | x^2 - 2.000000000000000?
+(x+sqrt(2))*(x-sqrt(2)) | Real Field with 53 bits of p | x^2 - 2.00000000000000
+(x+sqrt(2))*(x-sqrt(2)) | Real Double Field | x^2 - 2.0000000000000004
+(x+sqrt(2))*(x-sqrt(2)) | Complex Field with 53 bits o | x^2 - 2.00000000000000
+(x+sqrt(2))*(x-sqrt(2)) | 5-adic Field with capped rel | TypeError
+(x+sqrt(2))*(x-sqrt(2)) | 5-adic Ring with capped rela | TypeError
+(x+sqrt(2))*(x-sqrt(2)) | Finite Field of size 2 (usin | TypeError
+(x+I)*(x-I) | Integer Ring | TypeError
+(x+I)*(x-I) | Rational Field | TypeError
+(x+I)*(x-I) | Finite Field of size 5 | TypeError
+(x+I)*(x-I) | Finite Field in c of size 3^ | TypeError
+(x+I)*(x-I) | Ring of integers modulo 6 | TypeError
+(x+I)*(x-I) | Number Field in a with defin | TypeError
+(x+I)*(x-I) | Cyclotomic Field of order 4  | x^2 + 1
+(x+I)*(x-I) | Algebraic Real Field | ValueError
+(x+I)*(x-I) | Algebraic Field | x^2 + 1
+(x+I)*(x-I) | Real Field with 53 bits of p | TypeError
+(x+I)*(x-I) | Real Double Field | TypeError
+(x+I)*(x-I) | Complex Field with 53 bits o | x^2 + 1.00000000000000
+(x+I)*(x-I) | 5-adic Field with capped rel | TypeError
+(x+I)*(x-I) | 5-adic Ring with capped rela | TypeError
+(x+I)*(x-I) | Finite Field of size 2 (usin | TypeError
+x-I | Integer Ring | TypeError
+x-I | Rational Field | TypeError
+x-I | Finite Field of size 5 | TypeError
+x-I | Finite Field in c of size 3^ | TypeError
+x-I | Ring of integers modulo 6 | TypeError
+x-I | Number Field in a with defin | TypeError
+x-I | Cyclotomic Field of order 4  | x - zeta4
+x-I | Algebraic Real Field | ValueError
+x-I | Algebraic Field | x - I
+x-I | Real Field with 53 bits of p | TypeError
+x-I | Real Double Field | TypeError
+x-I | Complex Field with 53 bits o | x - I
+x-I | 5-adic Field with capped rel | TypeError
+x-I | 5-adic Ring with capped rela | TypeError
+x-I | Finite Field of size 2 (usin | TypeError
+I*x | Integer Ring | TypeError
+I*x | Rational Field | TypeError
+I*x | Finite Field of size 5 | TypeError
+I*x | Finite Field in c of size 3^ | TypeError
+I*x | Ring of integers modulo 6 | TypeError
+I*x | Number Field in a with defin | TypeError
+I*x | Cyclotomic Field of order 4  | zeta4*x
+I*x | Algebraic Real Field | ValueError
+I*x | Algebraic Field | I*x
+I*x | Real Field with 53 bits of p | TypeError
+I*x | Real Double Field | TypeError
+I*x | Complex Field with 53 bits o | I*x
+I*x | 5-adic Field with capped rel | TypeError
+I*x | 5-adic Ring with capped rela | TypeError
+I*x | Finite Field of size 2 (usin | TypeError
+(x+0.1)^2 | Integer Ring | TypeError
+(x+0.1)^2 | Rational Field | x^2 + 1/5*x + 1/100
+(x+0.1)^2 | Finite Field of size 5 | TypeError
+(x+0.1)^2 | Finite Field in c of size 3^ | TypeError
+(x+0.1)^2 | Ring of integers modulo 6 | TypeError
+(x+0.1)^2 | Number Field in a with defin | x^2 + 1/5*x + 1/100
+(x+0.1)^2 | Cyclotomic Field of order 4  | x^2 + 1/5*x + 1/100
+(x+0.1)^2 | Algebraic Real Field | TypeError
+(x+0.1)^2 | Algebraic Field | TypeError
+(x+0.1)^2 | Real Field with 53 bits of p | x^2 + 0.200000000000000*x + 0.0100000000000000
+(x+0.1)^2 | Real Double Field | x^2 + 0.2*x + 0.010000000000000002
+(x+0.1)^2 | Complex Field with 53 bits o | x^2 + 0.200000000000000*x + 0.0100000000000000
+(x+0.1)^2 | 5-adic Field with capped rel | (1 + O(5^4))*x^2 + (5^-1 + O(5^3))*x + 4*5^-2 + 3*5^-1 + 3 + 3*5 + O(5^2)
+(x+0.1)^2 | 5-adic Ring with capped rela | ValueError
+(x+0.1)^2 | Finite Field of size 2 (usin | TypeError
+0.1*x | Integer Ring | TypeError
+0.1*x | Rational Field | 1/10*x
+0.1*x | Finite Field of size 5 | TypeError
+0.1*x | Finite Field in c of size 3^ | TypeError
+0.1*x | Ring of integers modulo 6 | TypeError
+0.1*x | Number Field in a with defin | 1/10*x
+0.1*x | Cyclotomic Field of order 4  | 1/10*x
+0.1*x | Algebraic Real Field | TypeError
+0.1*x | Algebraic Field | TypeError
+0.1*x | Real Field with 53 bits of p | 0.100000000000000*x
+0.1*x | Real Double Field | 0.1*x
+0.1*x | Complex Field with 53 bits o | 0.100000000000000*x
+0.1*x | 5-adic Field with capped rel | (3*5^-1 + 2 + 2*5 + 2*5^2 + O(5^3))*x
+0.1*x | 5-adic Ring with capped rela | ValueError
+0.1*x | Finite Field of size 2 (usin | TypeError
+2.0*x | Integer Ring | 2*x
+2.0*x | Rational Field | 2*x
+2.0*x | Finite Field of size 5 | 2*x
+2.0*x | Finite Field in c of size 3^ | TypeError
+2.0*x | Ring of integers modulo 6 | 2*x
+2.0*x | Number Field in a with defin | 2*x
+2.0*x | Cyclotomic Field of order 4  | 2*x
+2.0*x | Algebraic Real Field | TypeError
+2.0*x | Algebraic Field | TypeError
+2.0*x | Real Field with 53 bits of p | 2.00000000000000*x
+2.0*x | Real Double Field | 2.0*x
+2.0*x | Complex Field with 53 bits o | 2.00000000000000*x
+2.0*x | 5-adic Field with capped rel | (2 + O(5^4))*x
+2.0*x | 5-adic Ring with capped rela | (2 + O(5^4))*x
+2.0*x | Finite Field of size 2 (usin | 0
+(x^2+4)/(x-1) | Integer Ring | TypeError
+(x^2+4)/(x-1) | Rational Field | TypeError
+(x^2+4)/(x-1) | Finite Field of size 5 | x + 1
+(x^2+4)/(x-1) | Finite Field in c of size 3^ | TypeError
+(x^2+4)/(x-1) | Ring of integers modulo 6 | TypeError
+(x^2+4)/(x-1) | Number Field in a with defin | TypeError
+(x^2+4)/(x-1) | Cyclotomic Field of order 4  | TypeError
+(x^2+4)/(x-1) | Algebraic Real Field | TypeError
+(x^2+4)/(x-1) | Algebraic Field | TypeError
+(x^2+4)/(x-1) | Real Field with 53 bits of p | TypeError
+(x^2+4)/(x-1) | Real Double Field | TypeError
+(x^2+4)/(x-1) | Complex Field with 53 bits o | TypeError
+(x^2+4)/(x-1) | 5-adic Field with capped rel | TypeError
+(x^2+4)/(x-1) | 5-adic Ring with capped rela | TypeError
+(x^2+4)/(x-1) | Finite Field of size 2 (usin | TypeError
+1/(5*x+1) | Integer Ring | TypeError
+1/(5*x+1) | Rational Field | TypeError
+1/(5*x+1) | Finite Field of size 5 | 1
+1/(5*x+1) | Finite Field in c of size 3^ | TypeError
+1/(5*x+1) | Ring of integers modulo 6 | TypeError
+1/(5*x+1) | Number Field in a with defin | TypeError
+1/(5*x+1) | Cyclotomic Field of order 4  | TypeError
+1/(5*x+1) | Algebraic Real Field | TypeError
+1/(5*x+1) | Algebraic Field | TypeError
+1/(5*x+1) | Real Field with 53 bits of p | TypeError
+1/(5*x+1) | Real Double Field | TypeError
+1/(5*x+1) | Complex Field with 53 bits o | TypeError
+1/(5*x+1) | 5-adic Field with capped rel | TypeError
+1/(5*x+1) | 5-adic Ring with capped rela | TypeError
+1/(5*x+1) | Finite Field of size 2 (usin | TypeError
+(x^2-5)/(x-sqrt(5)) | Integer Ring | TypeError
+(x^2-5)/(x-sqrt(5)) | Rational Field | TypeError
+(x^2-5)/(x-sqrt(5)) | Finite Field of size 5 | TypeError
+(x^2-5)/(x-sqrt(5)) | Finite Field in c of size 3^ | TypeError
+(x^2-5)/(x-sqrt(5)) | Ring of integers modulo 6 | TypeError
+(x^2-5)/(x-sqrt(5)) | Number Field in a with defin | x + a
+(x^2-5)/(x-sqrt(5)) | Cyclotomic Field of order 4  | TypeError
+(x^2-5)/(x-sqrt(5)) | Algebraic Real Field | x + 2.236067977499790?
+(x^2-5)/(x-sqrt(5)) | Algebraic Field | x + 2.236067977499790?
+(x^2-5)/(x-sqrt(5)) | Real Field with 53 bits of p | TypeError
+(x^2-5)/(x-sqrt(5)) | Real Double Field | TypeError
+(x^2-5)/(x-sqrt(5)) | Complex Field with 53 bits o | TypeError
+(x^2-5)/(x-sqrt(5)) | 5-adic Field with capped rel | TypeError
+(x^2-5)/(x-sqrt(5)) | 5-adic Ring with capped rela | TypeError
+(x^2-5)/(x-sqrt(5)) | Finite Field of size 2 (usin | TypeError
+(x^2-0.25)/(x-0.5) | Integer Ring | TypeError
+(x^2-0.25)/(x-0.5) | Rational Field | x + 1/2
+(x^2-0.25)/(x-0.5) | Finite Field of size 5 | TypeError
+(x^2-0.25)/(x-0.5) | Finite Field in c of size 3^ | TypeError
+(x^2-0.25)/(x-0.5) | Ring of integers modulo 6 | TypeError
+(x^2-0.25)/(x-0.5) | Number Field in a with defin | x + 1/2
+(x^2-0.25)/(x-0.5) | Cyclotomic Field of order 4  | x + 1/2
+(x^2-0.25)/(x-0.5) | Algebraic Real Field | TypeError
+(x^2-0.25)/(x-0.5) | Algebraic Field | TypeError
+(x^2-0.25)/(x-0.5) | Real Field with 53 bits of p | x + 0.500000000000000
+(x^2-0.25)/(x-0.5) | Real Double Field | x + 0.5
+(x^2-0.25)/(x-0.5) | Complex Field with 53 bits o | x + 0.500000000000000
+(x^2-0.25)/(x-0.5) | 5-adic Field with capped rel | (1 + O(5^4))*x + 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4)
+(x^2-0.25)/(x-0.5) | 5-adic Ring with capped rela | (1 + O(5^4))*x + 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4)
+(x^2-0.25)/(x-0.5) | Finite Field of size 2 (usin | TypeError
+(x^2-1)/(x-1) | Integer Ring | x + 1
+(x^2-1)/(x-1) | Rational Field | x + 1
+(x^2-1)/(x-1) | Finite Field of size 5 | x + 1
+(x^2-1)/(x-1) | Finite Field in c of size 3^ | x + 1
+(x^2-1)/(x-1) | Ring of integers modulo 6 | x + 1
+(x^2-1)/(x-1) | Number Field in a with defin | x + 1
+(x^2-1)/(x-1) | Cyclotomic Field of order 4  | x + 1
+(x^2-1)/(x-1) | Algebraic Real Field | x + 1
+(x^2-1)/(x-1) | Algebraic Field | x + 1
+(x^2-1)/(x-1) | Real Field with 53 bits of p | x + 1.00000000000000
+(x^2-1)/(x-1) | Real Double Field | x + 1.0
+(x^2-1)/(x-1) | Complex Field with 53 bits o | x + 1.00000000000000
+(x^2-1)/(x-1) | 5-adic Field with capped rel | (1 + O(5^4))*x + 1 + O(5^4)
+(x^2-1)/(x-1) | 5-adic Ring with capped rela | (1 + O(5^4))*x + 1 + O(5^4)
+(x^2-1)/(x-1) | Finite Field of size 2 (usin | x + 1
+(x^2-1)/(x-1)^2 | Integer Ring | TypeError
+(x^2-1)/(x-1)^2 | Rational Field | TypeError
+(x^2-1)/(x-1)^2 | Finite Field of size 5 | ValueError
+(x^2-1)/(x-1)^2 | Finite Field in c of size 3^ | TypeError
+(x^2-1)/(x-1)^2 | Ring of integers modulo 6 | TypeError
+(x^2-1)/(x-1)^2 | Number Field in a with defin | TypeError
+(x^2-1)/(x-1)^2 | Cyclotomic Field of order 4  | TypeError
+(x^2-1)/(x-1)^2 | Algebraic Real Field | TypeError
+(x^2-1)/(x-1)^2 | Algebraic Field | TypeError
+(x^2-1)/(x-1)^2 | Real Field with 53 bits of p | TypeError
+(x^2-1)/(x-1)^2 | Real Double Field | TypeError
+(x^2-1)/(x-1)^2 | Complex Field with 53 bits o | TypeError
+(x^2-1)/(x-1)^2 | 5-adic Field with capped rel | TypeError
+(x^2-1)/(x-1)^2 | 5-adic Ring with capped rela | TypeError
+(x^2-1)/(x-1)^2 | Finite Field of size 2 (usin | 1
+1/x | Integer Ring | TypeError
+1/x | Rational Field | TypeError
+1/x | Finite Field of size 5 | ValueError
+1/x | Finite Field in c of size 3^ | TypeError
+1/x | Ring of integers modulo 6 | TypeError
+1/x | Number Field in a with defin | TypeError
+1/x | Cyclotomic Field of order 4  | TypeError
+1/x | Algebraic Real Field | TypeError
+1/x | Algebraic Field | TypeError
+1/x | Real Field with 53 bits of p | TypeError
+1/x | Real Double Field | TypeError
+1/x | Complex Field with 53 bits o | TypeError
+1/x | 5-adic Field with capped rel | TypeError
+1/x | 5-adic Ring with capped rela | TypeError
+1/x | Finite Field of size 2 (usin | TypeError
+x/x^2 | Integer Ring | TypeError
+x/x^2 | Rational Field | TypeError
+x/x^2 | Finite Field of size 5 | ValueError
+x/x^2 | Finite Field in c of size 3^ | TypeError
+x/x^2 | Ring of integers modulo 6 | TypeError
+x/x^2 | Number Field in a with defin | TypeError
+x/x^2 | Cyclotomic Field of order 4  | TypeError
+x/x^2 | Algebraic Real Field | TypeError
+x/x^2 | Algebraic Field | TypeError
+x/x^2 | Real Field with 53 bits of p | TypeError
+x/x^2 | Real Double Field | TypeError
+x/x^2 | Complex Field with 53 bits o | TypeError
+x/x^2 | 5-adic Field with capped rel | TypeError
+x/x^2 | 5-adic Ring with capped rela | TypeError
+x/x^2 | Finite Field of size 2 (usin | TypeError
+1/(2*x) | Integer Ring | TypeError
+1/(2*x) | Rational Field | TypeError
+1/(2*x) | Finite Field of size 5 | ValueError
+1/(2*x) | Finite Field in c of size 3^ | TypeError
+1/(2*x) | Ring of integers modulo 6 | ZeroDivisionError
+1/(2*x) | Number Field in a with defin | TypeError
+1/(2*x) | Cyclotomic Field of order 4  | TypeError
+1/(2*x) | Algebraic Real Field | TypeError
+1/(2*x) | Algebraic Field | TypeError
+1/(2*x) | Real Field with 53 bits of p | TypeError
+1/(2*x) | Real Double Field | TypeError
+1/(2*x) | Complex Field with 53 bits o | TypeError
+1/(2*x) | 5-adic Field with capped rel | TypeError
+1/(2*x) | 5-adic Ring with capped rela | TypeError
+1/(2*x) | Finite Field of size 2 (usin | ZeroDivisionError
+x/2 | Integer Ring | TypeError
+x/2 | Rational Field | 1/2*x
+x/2 | Finite Field of size 5 | 3*x
+x/2 | Finite Field in c of size 3^ | 2*x
+x/2 | Ring of integers modulo 6 | ZeroDivisionError
+x/2 | Number Field in a with defin | 1/2*x
+x/2 | Cyclotomic Field of order 4  | 1/2*x
+x/2 | Algebraic Real Field | 1/2*x
+x/2 | Algebraic Field | 1/2*x
+x/2 | Real Field with 53 bits of p | 0.500000000000000*x
+x/2 | Real Double Field | 0.5*x
+x/2 | Complex Field with 53 bits o | 0.500000000000000*x
+x/2 | 5-adic Field with capped rel | (3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*x
+x/2 | 5-adic Ring with capped rela | (3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*x
+x/2 | Finite Field of size 2 (usin | ZeroDivisionError
+(2*x+4)/2 | Integer Ring | x + 2
+(2*x+4)/2 | Rational Field | x + 2
+(2*x+4)/2 | Finite Field of size 5 | x + 2
+(2*x+4)/2 | Finite Field in c of size 3^ | x + 2
+(2*x+4)/2 | Ring of integers modulo 6 | x + 2
+(2*x+4)/2 | Number Field in a with defin | x + 2
+(2*x+4)/2 | Cyclotomic Field of order 4  | x + 2
+(2*x+4)/2 | Algebraic Real Field | x + 2
+(2*x+4)/2 | Algebraic Field | x + 2
+(2*x+4)/2 | Real Field with 53 bits of p | x + 2.00000000000000
+(2*x+4)/2 | Real Double Field | x + 2.0
+(2*x+4)/2 | Complex Field with 53 bits o | x + 2.00000000000000
+(2*x+4)/2 | 5-adic Field with capped rel | (1 + O(5^4))*x + 2 + O(5^4)
+(2*x+4)/2 | 5-adic Ring with capped rela | (1 + O(5^4))*x + 2 + O(5^4)
+(2*x+4)/2 | Finite Field of size 2 (usin | x
+x^2.0 | Integer Ring | x^2
+x^2.0 | Rational Field | x^2
+x^2.0 | Finite Field of size 5 | x^2
+x^2.0 | Finite Field in c of size 3^ | x^2
+x^2.0 | Ring of integers modulo 6 | x^2
+x^2.0 | Number Field in a with defin | x^2
+x^2.0 | Cyclotomic Field of order 4  | x^2
+x^2.0 | Algebraic Real Field | x^2
+x^2.0 | Algebraic Field | x^2
+x^2.0 | Real Field with 53 bits of p | x^2
+x^2.0 | Real Double Field | x^2
+x^2.0 | Complex Field with 53 bits o | x^2
+x^2.0 | 5-adic Field with capped rel | (1 + O(5^4))*x^2
+x^2.0 | 5-adic Ring with capped rela | (1 + O(5^4))*x^2
+x^2.0 | Finite Field of size 2 (usin | x^2
+(x+1)^2.0 | Integer Ring | x^2 + 2*x + 1
+(x+1)^2.0 | Rational Field | x^2 + 2*x + 1
+(x+1)^2.0 | Finite Field of size 5 | x^2 + 2*x + 1
+(x+1)^2.0 | Finite Field in c of size 3^ | x^2 + 2*x + 1
+(x+1)^2.0 | Ring of integers modulo 6 | x^2 + 2*x + 1
+(x+1)^2.0 | Number Field in a with defin | x^2 + 2*x + 1
+(x+1)^2.0 | Cyclotomic Field of order 4  | x^2 + 2*x + 1
+(x+1)^2.0 | Algebraic Real Field | x^2 + 2*x + 1
+(x+1)^2.0 | Algebraic Field | x^2 + 2*x + 1
+(x+1)^2.0 | Real Field with 53 bits of p | x^2 + 2.00000000000000*x + 1.00000000000000
+(x+1)^2.0 | Real Double Field | x^2 + 2.0*x + 1.0
+(x+1)^2.0 | Complex Field with 53 bits o | x^2 + 2.00000000000000*x + 1.00000000000000
+(x+1)^2.0 | 5-adic Field with capped rel | (1 + O(5^4))*x^2 + (2 + O(5^4))*x + 1 + O(5^4)
+(x+1)^2.0 | 5-adic Ring with capped rela | (1 + O(5^4))*x^2 + (2 + O(5^4))*x + 1 + O(5^4)
+(x+1)^2.0 | Finite Field of size 2 (usin | x^2 + 1
+x^2.5 | Integer Ring | TypeError
+x^2.5 | Rational Field | TypeError
+x^2.5 | Finite Field of size 5 | TypeError
+x^2.5 | Finite Field in c of size 3^ | TypeError
+x^2.5 | Ring of integers modulo 6 | TypeError
+x^2.5 | Number Field in a with defin | TypeError
+x^2.5 | Cyclotomic Field of order 4  | TypeError
+x^2.5 | Algebraic Real Field | TypeError
+x^2.5 | Algebraic Field | TypeError
+x^2.5 | Real Field with 53 bits of p | TypeError
+x^2.5 | Real Double Field | TypeError
+x^2.5 | Complex Field with 53 bits o | TypeError
+x^2.5 | 5-adic Field with capped rel | TypeError
+x^2.5 | 5-adic Ring with capped rela | TypeError
+x^2.5 | Finite Field of size 2 (usin | TypeError
+x^(1/2) | Integer Ring | TypeError
+x^(1/2) | Rational Field | TypeError
+x^(1/2) | Finite Field of size 5 | TypeError
+x^(1/2) | Finite Field in c of size 3^ | TypeError
+x^(1/2) | Ring of integers modulo 6 | TypeError
+x^(1/2) | Number Field in a with defin | TypeError
+x^(1/2) | Cyclotomic Field of order 4  | TypeError
+x^(1/2) | Algebraic Real Field | TypeError
+x^(1/2) | Algebraic Field | TypeError
+x^(1/2) | Real Field with 53 bits of p | TypeError
+x^(1/2) | Real Double Field | TypeError
+x^(1/2) | Complex Field with 53 bits o | TypeError
+x^(1/2) | 5-adic Field with capped rel | TypeError
+x^(1/2) | 5-adic Ring with capped rela | TypeError
+x^(1/2) | Finite Field of size 2 (usin | TypeError
+x^y | Integer Ring | TypeError
+x^y | Rational Field | TypeError
+x^y | Finite Field of size 5 | TypeError
+x^y | Finite Field in c of size 3^ | TypeError
+x^y | Ring of integers modulo 6 | TypeError
+x^y | Number Field in a with defin | NotImplementedError
+x^y | Cyclotomic Field of order 4  | NotImplementedError
+x^y | Algebraic Real Field | NotImplementedError
+x^y | Algebraic Field | NotImplementedError
+x^y | Real Field with 53 bits of p | TypeError
+x^y | Real Double Field | TypeError
+x^y | Complex Field with 53 bits o | TypeError
+x^y | 5-adic Field with capped rel | TypeError
+x^y | 5-adic Ring with capped rela | TypeError
+x^y | Finite Field of size 2 (usin | TypeError
+2^x | Integer Ring | TypeError
+2^x | Rational Field | TypeError
+2^x | Finite Field of size 5 | TypeError
+2^x | Finite Field in c of size 3^ | TypeError
+2^x | Ring of integers modulo 6 | TypeError
+2^x | Number Field in a with defin | TypeError
+2^x | Cyclotomic Field of order 4  | TypeError
+2^x | Algebraic Real Field | TypeError
+2^x | Algebraic Field | TypeError
+2^x | Real Field with 53 bits of p | TypeError
+2^x | Real Double Field | TypeError
+2^x | Complex Field with 53 bits o | TypeError
+2^x | 5-adic Field with capped rel | TypeError
+2^x | 5-adic Ring with capped rela | TypeError
+2^x | Finite Field of size 2 (usin | TypeError
+x^x | Integer Ring | TypeError
+x^x | Rational Field | TypeError
+x^x | Finite Field of size 5 | TypeError
+x^x | Finite Field in c of size 3^ | TypeError
+x^x | Ring of integers modulo 6 | TypeError
+x^x | Number Field in a with defin | TypeError
+x^x | Cyclotomic Field of order 4  | TypeError
+x^x | Algebraic Real Field | TypeError
+x^x | Algebraic Field | TypeError
+x^x | Real Field with 53 bits of p | TypeError
+x^x | Real Double Field | TypeError
+x^x | Complex Field with 53 bits o | TypeError
+x^x | 5-adic Field with capped rel | TypeError
+x^x | 5-adic Ring with capped rela | TypeError
+x^x | Finite Field of size 2 (usin | TypeError
+sqrt(x^2) | Integer Ring | TypeError
+sqrt(x^2) | Rational Field | TypeError
+sqrt(x^2) | Finite Field of size 5 | TypeError
+sqrt(x^2) | Finite Field in c of size 3^ | TypeError
+sqrt(x^2) | Ring of integers modulo 6 | TypeError
+sqrt(x^2) | Number Field in a with defin | TypeError
+sqrt(x^2) | Cyclotomic Field of order 4  | TypeError
+sqrt(x^2) | Algebraic Real Field | TypeError
+sqrt(x^2) | Algebraic Field | TypeError
+sqrt(x^2) | Real Field with 53 bits of p | TypeError
+sqrt(x^2) | Real Double Field | TypeError
+sqrt(x^2) | Complex Field with 53 bits o | TypeError
+sqrt(x^2) | 5-adic Field with capped rel | TypeError
+sqrt(x^2) | 5-adic Ring with capped rela | TypeError
+sqrt(x^2) | Finite Field of size 2 (usin | TypeError
+abs(x) | Integer Ring | TypeError
+abs(x) | Rational Field | TypeError
+abs(x) | Finite Field of size 5 | TypeError
+abs(x) | Finite Field in c of size 3^ | TypeError
+abs(x) | Ring of integers modulo 6 | TypeError
+abs(x) | Number Field in a with defin | TypeError
+abs(x) | Cyclotomic Field of order 4  | TypeError
+abs(x) | Algebraic Real Field | ValueError
+abs(x) | Algebraic Field | ValueError
+abs(x) | Real Field with 53 bits of p | TypeError
+abs(x) | Real Double Field | TypeError
+abs(x) | Complex Field with 53 bits o | TypeError
+abs(x) | 5-adic Field with capped rel | TypeError
+abs(x) | 5-adic Ring with capped rela | TypeError
+abs(x) | Finite Field of size 2 (usin | TypeError
+sin(x) | Integer Ring | TypeError
+sin(x) | Rational Field | TypeError
+sin(x) | Finite Field of size 5 | TypeError
+sin(x) | Finite Field in c of size 3^ | TypeError
+sin(x) | Ring of integers modulo 6 | TypeError
+sin(x) | Number Field in a with defin | TypeError
+sin(x) | Cyclotomic Field of order 4  | TypeError
+sin(x) | Algebraic Real Field | ValueError
+sin(x) | Algebraic Field | ValueError
+sin(x) | Real Field with 53 bits of p | TypeError
+sin(x) | Real Double Field | TypeError
+sin(x) | Complex Field with 53 bits o | TypeError
+sin(x) | 5-adic Field with capped rel | TypeError
+sin(x) | 5-adic Ring with capped rela | TypeError
+sin(x) | Finite Field of size 2 (usin | TypeError
+sin(y) | Integer Ring | TypeError
+sin(y) | Rational Field | TypeError
+sin(y) | Finite Field of size 5 | TypeError
+sin(y) | Finite Field in c of size 3^ | TypeError
+sin(y) | Ring of integers modulo 6 | TypeError
+sin(y) | Number Field in a with defin | NotImplementedError
+sin(y) | Cyclotomic Field of order 4  | NotImplementedError
+sin(y) | Algebraic Real Field | NotImplementedError
+sin(y) | Algebraic Field | NotImplementedError
+sin(y) | Real Field with 53 bits of p | TypeError
+sin(y) | Real Double Field | TypeError
+sin(y) | Complex Field with 53 bits o | TypeError
+sin(y) | 5-adic Field with capped rel | TypeError
+sin(y) | 5-adic Ring with capped rela | TypeError
+sin(y) | Finite Field of size 2 (usin | TypeError
+sin(x)^2+cos(x)^2 | Integer Ring | TypeError
+sin(x)^2+cos(x)^2 | Rational Field | TypeError
+sin(x)^2+cos(x)^2 | Finite Field of size 5 | TypeError
+sin(x)^2+cos(x)^2 | Finite Field in c of size 3^ | TypeError
+sin(x)^2+cos(x)^2 | Ring of integers modulo 6 | TypeError
+sin(x)^2+cos(x)^2 | Number Field in a with defin | TypeError
+sin(x)^2+cos(x)^2 | Cyclotomic Field of order 4  | TypeError
+sin(x)^2+cos(x)^2 | Algebraic Real Field | ValueError
+sin(x)^2+cos(x)^2 | Algebraic Field | ValueError
+sin(x)^2+cos(x)^2 | Real Field with 53 bits of p | TypeError
+sin(x)^2+cos(x)^2 | Real Double Field | TypeError
+sin(x)^2+cos(x)^2 | Complex Field with 53 bits o | TypeError
+sin(x)^2+cos(x)^2 | 5-adic Field with capped rel | TypeError
+sin(x)^2+cos(x)^2 | 5-adic Ring with capped rela | TypeError
+sin(x)^2+cos(x)^2 | Finite Field of size 2 (usin | TypeError
+y | Integer Ring | TypeError
+y | Rational Field | TypeError
+y | Finite Field of size 5 | TypeError
+y | Finite Field in c of size 3^ | TypeError
+y | Ring of integers modulo 6 | TypeError
+y | Number Field in a with defin | NotImplementedError
+y | Cyclotomic Field of order 4  | NotImplementedError
+y | Algebraic Real Field | NotImplementedError
+y | Algebraic Field | NotImplementedError
+y | Real Field with 53 bits of p | TypeError
+y | Real Double Field | TypeError
+y | Complex Field with 53 bits o | TypeError
+y | 5-adic Field with capped rel | TypeError
+y | 5-adic Ring with capped rela | TypeError
+y | Finite Field of size 2 (usin | TypeError
+y^2+3 | Integer Ring | TypeError
+y^2+3 | Rational Field | TypeError
+y^2+3 | Finite Field of size 5 | TypeError
+y^2+3 | Finite Field in c of size 3^ | TypeError
+y^2+3 | Ring of integers modulo 6 | TypeError
+y^2+3 | Number Field in a with defin | NotImplementedError
+y^2+3 | Cyclotomic Field of order 4  | NotImplementedError
+y^2+3 | Algebraic Real Field | NotImplementedError
+y^2+3 | Algebraic Field | NotImplementedError
+y^2+3 | Real Field with 53 bits of p | TypeError
+y^2+3 | Real Double Field | TypeError
+y^2+3 | Complex Field with 53 bits o | TypeError
+y^2+3 | 5-adic Field with capped rel | TypeError
+y^2+3 | 5-adic Ring with capped rela | TypeError
+y^2+3 | Finite Field of size 2 (usin | TypeError
+x*y | Integer Ring | TypeError
+x*y | Rational Field | TypeError
+x*y | Finite Field of size 5 | TypeError
+x*y | Finite Field in c of size 3^ | TypeError
+x*y | Ring of integers modulo 6 | TypeError
+x*y | Number Field in a with defin | NotImplementedError
+x*y | Cyclotomic Field of order 4  | NotImplementedError
+x*y | Algebraic Real Field | NotImplementedError
+x*y | Algebraic Field | NotImplementedError
+x*y | Real Field with 53 bits of p | TypeError
+x*y | Real Double Field | TypeError
+x*y | Complex Field with 53 bits o | TypeError
+x*y | 5-adic Field with capped rel | TypeError
+x*y | 5-adic Ring with capped rela | TypeError
+x*y | Finite Field of size 2 (usin | TypeError
+x+y-y | Integer Ring | x
+x+y-y | Rational Field | x
+x+y-y | Finite Field of size 5 | x
+x+y-y | Finite Field in c of size 3^ | x
+x+y-y | Ring of integers modulo 6 | x
+x+y-y | Number Field in a with defin | x
+x+y-y | Cyclotomic Field of order 4  | x
+x+y-y | Algebraic Real Field | x
+x+y-y | Algebraic Field | x
+x+y-y | Real Field with 53 bits of p | x
+x+y-y | Real Double Field | x
+x+y-y | Complex Field with 53 bits o | x
+x+y-y | 5-adic Field with capped rel | (1 + O(5^4))*x
+x+y-y | 5-adic Ring with capped rela | (1 + O(5^4))*x
+x+y-y | Finite Field of size 2 (usin | x
+(x+y)^2-2*x*y-y^2 | Integer Ring | TypeError
+(x+y)^2-2*x*y-y^2 | Rational Field | TypeError
+(x+y)^2-2*x*y-y^2 | Finite Field of size 5 | TypeError
+(x+y)^2-2*x*y-y^2 | Finite Field in c of size 3^ | TypeError
+(x+y)^2-2*x*y-y^2 | Ring of integers modulo 6 | TypeError
+(x+y)^2-2*x*y-y^2 | Number Field in a with defin | NotImplementedError
+(x+y)^2-2*x*y-y^2 | Cyclotomic Field of order 4  | NotImplementedError
+(x+y)^2-2*x*y-y^2 | Algebraic Real Field | NotImplementedError
+(x+y)^2-2*x*y-y^2 | Algebraic Field | NotImplementedError
+(x+y)^2-2*x*y-y^2 | Real Field with 53 bits of p | TypeError
+(x+y)^2-2*x*y-y^2 | Real Double Field | TypeError
+(x+y)^2-2*x*y-y^2 | Complex Field with 53 bits o | TypeError
+(x+y)^2-2*x*y-y^2 | 5-adic Field with capped rel | TypeError
+(x+y)^2-2*x*y-y^2 | 5-adic Ring with capped rela | TypeError
+(x+y)^2-2*x*y-y^2 | Finite Field of size 2 (usin | TypeError
+x*(y-y) | Integer Ring | 0
+x*(y-y) | Rational Field | 0
+x*(y-y) | Finite Field of size 5 | 0
+x*(y-y) | Finite Field in c of size 3^ | 0
+x*(y-y) | Ring of integers modulo 6 | 0
+x*(y-y) | Number Field in a with defin | 0
+x*(y-y) | Cyclotomic Field of order 4  | 0
+x*(y-y) | Algebraic Real Field | 0
+x*(y-y) | Algebraic Field | 0
+x*(y-y) | Real Field with 53 bits of p | 0
+x*(y-y) | Real Double Field | 0
+x*(y-y) | Complex Field with 53 bits o | 0
+x*(y-y) | 5-adic Field with capped rel | 0
+x*(y-y) | 5-adic Ring with capped rela | 0
+x*(y-y) | Finite Field of size 2 (usin | 0
+y/y*x | Integer Ring | x
+y/y*x | Rational Field | x
+y/y*x | Finite Field of size 5 | x
+y/y*x | Finite Field in c of size 3^ | x
+y/y*x | Ring of integers modulo 6 | x
+y/y*x | Number Field in a with defin | x
+y/y*x | Cyclotomic Field of order 4  | x
+y/y*x | Algebraic Real Field | x
+y/y*x | Algebraic Field | x
+y/y*x | Real Field with 53 bits of p | x
+y/y*x | Real Double Field | x
+y/y*x | Complex Field with 53 bits o | x
+y/y*x | 5-adic Field with capped rel | (1 + O(5^4))*x
+y/y*x | 5-adic Ring with capped rela | (1 + O(5^4))*x
+y/y*x | Finite Field of size 2 (usin | x
+sqrt(5)*x | Integer Ring | TypeError
+sqrt(5)*x | Rational Field | TypeError
+sqrt(5)*x | Finite Field of size 5 | TypeError
+sqrt(5)*x | Finite Field in c of size 3^ | TypeError
+sqrt(5)*x | Ring of integers modulo 6 | TypeError
+sqrt(5)*x | Number Field in a with defin | a*x
+sqrt(5)*x | Cyclotomic Field of order 4  | TypeError
+sqrt(5)*x | Algebraic Real Field | 2.236067977499790?*x
+sqrt(5)*x | Algebraic Field | 2.236067977499790?*x
+sqrt(5)*x | Real Field with 53 bits of p | 2.23606797749979*x
+sqrt(5)*x | Real Double Field | 2.23606797749979*x
+sqrt(5)*x | Complex Field with 53 bits o | 2.23606797749979*x
+sqrt(5)*x | 5-adic Field with capped rel | TypeError
+sqrt(5)*x | 5-adic Ring with capped rela | TypeError
+sqrt(5)*x | Finite Field of size 2 (usin | TypeError
+(1+sqrt(5))*(1-sqrt(5))*x | Integer Ring | TypeError
+(1+sqrt(5))*(1-sqrt(5))*x | Rational Field | TypeError
+(1+sqrt(5))*(1-sqrt(5))*x | Finite Field of size 5 | TypeError
+(1+sqrt(5))*(1-sqrt(5))*x | Finite Field in c of size 3^ | TypeError
+(1+sqrt(5))*(1-sqrt(5))*x | Ring of integers modulo 6 | TypeError
+(1+sqrt(5))*(1-sqrt(5))*x | Number Field in a with defin | -4*x
+(1+sqrt(5))*(1-sqrt(5))*x | Cyclotomic Field of order 4  | TypeError
+(1+sqrt(5))*(1-sqrt(5))*x | Algebraic Real Field | -4.000000000000000?*x
+(1+sqrt(5))*(1-sqrt(5))*x | Algebraic Field | -4.000000000000000?*x
+(1+sqrt(5))*(1-sqrt(5))*x | Real Field with 53 bits of p | -4.00000000000000*x
+(1+sqrt(5))*(1-sqrt(5))*x | Real Double Field | -4.000000000000001*x
+(1+sqrt(5))*(1-sqrt(5))*x | Complex Field with 53 bits o | -4.00000000000000*x
+(1+sqrt(5))*(1-sqrt(5))*x | 5-adic Field with capped rel | TypeError
+(1+sqrt(5))*(1-sqrt(5))*x | 5-adic Ring with capped rela | TypeError
+(1+sqrt(5))*(1-sqrt(5))*x | Finite Field of size 2 (usin | TypeError
+(1+sqrt(2))*(1-sqrt(2))*x | Integer Ring | TypeError
+(1+sqrt(2))*(1-sqrt(2))*x | Rational Field | TypeError
+(1+sqrt(2))*(1-sqrt(2))*x | Finite Field of size 5 | TypeError
+(1+sqrt(2))*(1-sqrt(2))*x | Finite Field in c of size 3^ | TypeError
+(1+sqrt(2))*(1-sqrt(2))*x | Ring of integers modulo 6 | TypeError
+(1+sqrt(2))*(1-sqrt(2))*x | Number Field in a with defin | TypeError
+(1+sqrt(2))*(1-sqrt(2))*x | Cyclotomic Field of order 4  | TypeError
+(1+sqrt(2))*(1-sqrt(2))*x | Algebraic Real Field | -1.000000000000000?*x
+(1+sqrt(2))*(1-sqrt(2))*x | Algebraic Field | -1.000000000000000?*x
+(1+sqrt(2))*(1-sqrt(2))*x | Real Field with 53 bits of p | -x
+(1+sqrt(2))*(1-sqrt(2))*x | Real Double Field | -1.0000000000000002*x
+(1+sqrt(2))*(1-sqrt(2))*x | Complex Field with 53 bits o | -x
+(1+sqrt(2))*(1-sqrt(2))*x | 5-adic Field with capped rel | TypeError
+(1+sqrt(2))*(1-sqrt(2))*x | 5-adic Ring with capped rela | TypeError
+(1+sqrt(2))*(1-sqrt(2))*x | Finite Field of size 2 (usin | TypeError
+((1+sqrt(2))*(1-sqrt(2))) | Integer Ring | TypeError
+((1+sqrt(2))*(1-sqrt(2))) | Rational Field | TypeError
+((1+sqrt(2))*(1-sqrt(2))) | Finite Field of size 5 | TypeError
+((1+sqrt(2))*(1-sqrt(2))) | Finite Field in c of size 3^ | TypeError
+((1+sqrt(2))*(1-sqrt(2))) | Ring of integers modulo 6 | TypeError
+((1+sqrt(2))*(1-sqrt(2))) | Number Field in a with defin | -1
+((1+sqrt(2))*(1-sqrt(2))) | Cyclotomic Field of order 4  | -1
+((1+sqrt(2))*(1-sqrt(2))) | Algebraic Real Field | -1.000000000000000?
+((1+sqrt(2))*(1-sqrt(2))) | Algebraic Field | -1.000000000000000?
+((1+sqrt(2))*(1-sqrt(2))) | Real Field with 53 bits of p | -1.00000000000000
+((1+sqrt(2))*(1-sqrt(2))) | Real Double Field | -1.0000000000000002
+((1+sqrt(2))*(1-sqrt(2))) | Complex Field with 53 bits o | -1.00000000000000
+((1+sqrt(2))*(1-sqrt(2))) | 5-adic Field with capped rel | TypeError
+((1+sqrt(2))*(1-sqrt(2))) | 5-adic Ring with capped rela | TypeError
+((1+sqrt(2))*(1-sqrt(2))) | Finite Field of size 2 (usin | TypeError
+sqrt(2) | Integer Ring | TypeError
+sqrt(2) | Rational Field | TypeError
+sqrt(2) | Finite Field of size 5 | TypeError
+sqrt(2) | Finite Field in c of size 3^ | TypeError
+sqrt(2) | Ring of integers modulo 6 | TypeError
+sqrt(2) | Number Field in a with defin | TypeError
+sqrt(2) | Cyclotomic Field of order 4  | TypeError
+sqrt(2) | Algebraic Real Field | 1.414213562373095?
+sqrt(2) | Algebraic Field | 1.414213562373095?
+sqrt(2) | Real Field with 53 bits of p | 1.41421356237310
+sqrt(2) | Real Double Field | 1.4142135623730951
+sqrt(2) | Complex Field with 53 bits o | 1.41421356237310
+sqrt(2) | 5-adic Field with capped rel | TypeError
+sqrt(2) | 5-adic Ring with capped rela | TypeError
+sqrt(2) | Finite Field of size 2 (usin | TypeError
+sqrt(2)*x | Integer Ring | TypeError
+sqrt(2)*x | Rational Field | TypeError
+sqrt(2)*x | Finite Field of size 5 | TypeError
+sqrt(2)*x | Finite Field in c of size 3^ | TypeError
+sqrt(2)*x | Ring of integers modulo 6 | TypeError
+sqrt(2)*x | Number Field in a with defin | TypeError
+sqrt(2)*x | Cyclotomic Field of order 4  | TypeError
+sqrt(2)*x | Algebraic Real Field | 1.414213562373095?*x
+sqrt(2)*x | Algebraic Field | 1.414213562373095?*x
+sqrt(2)*x | Real Field with 53 bits of p | 1.41421356237310*x
+sqrt(2)*x | Real Double Field | 1.4142135623730951*x
+sqrt(2)*x | Complex Field with 53 bits o | 1.41421356237310*x
+sqrt(2)*x | 5-adic Field with capped rel | TypeError
+sqrt(2)*x | 5-adic Ring with capped rela | TypeError
+sqrt(2)*x | Finite Field of size 2 (usin | TypeError
+pi*x | Integer Ring | TypeError
+pi*x | Rational Field | TypeError
+pi*x | Finite Field of size 5 | TypeError
+pi*x | Finite Field in c of size 3^ | TypeError
+pi*x | Ring of integers modulo 6 | TypeError
+pi*x | Number Field in a with defin | TypeError
+pi*x | Cyclotomic Field of order 4  | TypeError
+pi*x | Algebraic Real Field | TypeError
+pi*x | Algebraic Field | TypeError
+pi*x | Real Field with 53 bits of p | 3.14159265358979*x
+pi*x | Real Double Field | 3.141592653589793*x
+pi*x | Complex Field with 53 bits o | 3.14159265358979*x
+pi*x | 5-adic Field with capped rel | TypeError
+pi*x | 5-adic Ring with capped rela | TypeError
+pi*x | Finite Field of size 2 (usin | TypeError
+pi | Integer Ring | TypeError
+pi | Rational Field | TypeError
+pi | Finite Field of size 5 | TypeError
+pi | Finite Field in c of size 3^ | TypeError
+pi | Ring of integers modulo 6 | TypeError
+pi | Number Field in a with defin | TypeError
+pi | Cyclotomic Field of order 4  | TypeError
+pi | Algebraic Real Field | TypeError
+pi | Algebraic Field | TypeError
+pi | Real Field with 53 bits of p | 3.14159265358979
+pi | Real Double Field | 3.141592653589793
+pi | Complex Field with 53 bits o | 3.14159265358979
+pi | 5-adic Field with capped rel | TypeError
+pi | 5-adic Ring with capped rela | TypeError
+pi | Finite Field of size 2 (usin | TypeError
+e | Integer Ring | TypeError
+e | Rational Field | TypeError
+e | Finite Field of size 5 | TypeError
+e | Finite Field in c of size 3^ | TypeError
+e | Ring of integers modulo 6 | TypeError
+e | Number Field in a with defin | TypeError
+e | Cyclotomic Field of order 4  | TypeError
+e | Algebraic Real Field | TypeError
+e | Algebraic Field | TypeError
+e | Real Field with 53 bits of p | 2.71828182845905
+e | Real Double Field | 2.718281828459045
+e | Complex Field with 53 bits o | 2.71828182845905
+e | 5-adic Field with capped rel | TypeError
+e | 5-adic Ring with capped rela | TypeError
+e | Finite Field of size 2 (usin | TypeError
+e*x | Integer Ring | TypeError
+e*x | Rational Field | TypeError
+e*x | Finite Field of size 5 | TypeError
+e*x | Finite Field in c of size 3^ | TypeError
+e*x | Ring of integers modulo 6 | TypeError
+e*x | Number Field in a with defin | TypeError
+e*x | Cyclotomic Field of order 4  | TypeError
+e*x | Algebraic Real Field | TypeError
+e*x | Algebraic Field | TypeError
+e*x | Real Field with 53 bits of p | 2.71828182845905*x
+e*x | Real Double Field | 2.718281828459045*x
+e*x | Complex Field with 53 bits o | 2.71828182845905*x
+e*x | 5-adic Field with capped rel | TypeError
+e*x | 5-adic Ring with capped rela | TypeError
+e*x | Finite Field of size 2 (usin | TypeError
+e^x | Integer Ring | TypeError
+e^x | Rational Field | TypeError
+e^x | Finite Field of size 5 | TypeError
+e^x | Finite Field in c of size 3^ | TypeError
+e^x | Ring of integers modulo 6 | TypeError
+e^x | Number Field in a with defin | TypeError
+e^x | Cyclotomic Field of order 4  | TypeError
+e^x | Algebraic Real Field | TypeError
+e^x | Algebraic Field | TypeError
+e^x | Real Field with 53 bits of p | TypeError
+e^x | Real Double Field | TypeError
+e^x | Complex Field with 53 bits o | TypeError
+e^x | 5-adic Field with capped rel | TypeError
+e^x | 5-adic Ring with capped rela | TypeError
+e^x | Finite Field of size 2 (usin | TypeError
+log(x) | Integer Ring | TypeError
+log(x) | Rational Field | TypeError
+log(x) | Finite Field of size 5 | TypeError
+log(x) | Finite Field in c of size 3^ | TypeError
+log(x) | Ring of integers modulo 6 | TypeError
+log(x) | Number Field in a with defin | TypeError
+log(x) | Cyclotomic Field of order 4  | TypeError
+log(x) | Algebraic Real Field | ValueError
+log(x) | Algebraic Field | ValueError
+log(x) | Real Field with 53 bits of p | TypeError
+log(x) | Real Double Field | TypeError
+log(x) | Complex Field with 53 bits o | TypeError
+log(x) | 5-adic Field with capped rel | TypeError
+log(x) | 5-adic Ring with capped rela | TypeError
+log(x) | Finite Field of size 2 (usin | TypeError
+log(2)*x | Integer Ring | TypeError
+log(2)*x | Rational Field | TypeError
+log(2)*x | Finite Field of size 5 | TypeError
+log(2)*x | Finite Field in c of size 3^ | TypeError
+log(2)*x | Ring of integers modulo 6 | TypeError
+log(2)*x | Number Field in a with defin | TypeError
+log(2)*x | Cyclotomic Field of order 4  | TypeError
+log(2)*x | Algebraic Real Field | TypeError
+log(2)*x | Algebraic Field | TypeError
+log(2)*x | Real Field with 53 bits of p | 0.693147180559945*x
+log(2)*x | Real Double Field | 0.6931471805599453*x
+log(2)*x | Complex Field with 53 bits o | 0.693147180559945*x
+log(2)*x | 5-adic Field with capped rel | TypeError
+log(2)*x | 5-adic Ring with capped rela | TypeError
+log(2)*x | Finite Field of size 2 (usin | TypeError
+x/3 | Integer Ring | TypeError
+x/3 | Rational Field | 1/3*x
+x/3 | Finite Field of size 5 | 2*x
+x/3 | Finite Field in c of size 3^ | ZeroDivisionError
+x/3 | Ring of integers modulo 6 | ZeroDivisionError
+x/3 | Number Field in a with defin | 1/3*x
+x/3 | Cyclotomic Field of order 4  | 1/3*x
+x/3 | Algebraic Real Field | 1/3*x
+x/3 | Algebraic Field | 1/3*x
+x/3 | Real Field with 53 bits of p | 0.333333333333333*x
+x/3 | Real Double Field | 0.3333333333333333*x
+x/3 | Complex Field with 53 bits o | 0.333333333333333*x
+x/3 | 5-adic Field with capped rel | (2 + 3*5 + 5^2 + 3*5^3 + O(5^4))*x
+x/3 | 5-adic Ring with capped rela | (2 + 3*5 + 5^2 + 3*5^3 + O(5^4))*x
+x/3 | Finite Field of size 2 (usin | x
+x/5 | Integer Ring | TypeError
+x/5 | Rational Field | 1/5*x
+x/5 | Finite Field of size 5 | ZeroDivisionError
+x/5 | Finite Field in c of size 3^ | 2*x
+x/5 | Ring of integers modulo 6 | 5*x
+x/5 | Number Field in a with defin | 1/5*x
+x/5 | Cyclotomic Field of order 4  | 1/5*x
+x/5 | Algebraic Real Field | 1/5*x
+x/5 | Algebraic Field | 1/5*x
+x/5 | Real Field with 53 bits of p | 0.200000000000000*x
+x/5 | Real Double Field | 0.2*x
+x/5 | Complex Field with 53 bits o | 0.200000000000000*x
+x/5 | 5-adic Field with capped rel | (5^-1 + O(5^3))*x
+x/5 | 5-adic Ring with capped rela | ValueError
+x/5 | Finite Field of size 2 (usin | x
+1/3 | Integer Ring | TypeError
+1/3 | Rational Field | 1/3
+1/3 | Finite Field of size 5 | 2
+1/3 | Finite Field in c of size 3^ | ZeroDivisionError
+1/3 | Ring of integers modulo 6 | ZeroDivisionError
+1/3 | Number Field in a with defin | 1/3
+1/3 | Cyclotomic Field of order 4  | 1/3
+1/3 | Algebraic Real Field | 1/3
+1/3 | Algebraic Field | 1/3
+1/3 | Real Field with 53 bits of p | 0.333333333333333
+1/3 | Real Double Field | 0.3333333333333333
+1/3 | Complex Field with 53 bits o | 0.333333333333333
+1/3 | 5-adic Field with capped rel | 2 + 3*5 + 5^2 + 3*5^3 + O(5^4)
+1/3 | 5-adic Ring with capped rela | 2 + 3*5 + 5^2 + 3*5^3 + O(5^4)
+1/3 | Finite Field of size 2 (usin | 1
+oo | Integer Ring | TypeError
+oo | Rational Field | TypeError
+oo | Finite Field of size 5 | TypeError
+oo | Finite Field in c of size 3^ | TypeError
+oo | Ring of integers modulo 6 | TypeError
+oo | Number Field in a with defin | TypeError
+oo | Cyclotomic Field of order 4  | TypeError
+oo | Algebraic Real Field | TypeError
+oo | Algebraic Field | TypeError
+oo | Real Field with 53 bits of p | +infinity
+oo | Real Double Field | +infinity
+oo | Complex Field with 53 bits o | +infinity
+oo | 5-adic Field with capped rel | TypeError
+oo | 5-adic Ring with capped rela | TypeError
+oo | Finite Field of size 2 (usin | TypeError
+x+oo | Integer Ring | TypeError
+x+oo | Rational Field | TypeError
+x+oo | Finite Field of size 5 | TypeError
+x+oo | Finite Field in c of size 3^ | TypeError
+x+oo | Ring of integers modulo 6 | TypeError
+x+oo | Number Field in a with defin | TypeError
+x+oo | Cyclotomic Field of order 4  | TypeError
+x+oo | Algebraic Real Field | TypeError
+x+oo | Algebraic Field | TypeError
+x+oo | Real Field with 53 bits of p | +infinity
+x+oo | Real Double Field | +infinity
+x+oo | Complex Field with 53 bits o | +infinity
+x+oo | 5-adic Field with capped rel | TypeError
+x+oo | 5-adic Ring with capped rela | TypeError
+x+oo | Finite Field of size 2 (usin | TypeError
+SR(7) | Integer Ring | 7
+SR(7) | Rational Field | 7
+SR(7) | Finite Field of size 5 | 2
+SR(7) | Finite Field in c of size 3^ | 1
+SR(7) | Ring of integers modulo 6 | 1
+SR(7) | Number Field in a with defin | 7
+SR(7) | Cyclotomic Field of order 4  | 7
+SR(7) | Algebraic Real Field | 7
+SR(7) | Algebraic Field | 7
+SR(7) | Real Field with 53 bits of p | 7.00000000000000
+SR(7) | Real Double Field | 7.0
+SR(7) | Complex Field with 53 bits o | 7.00000000000000
+SR(7) | 5-adic Field with capped rel | 2 + 5 + O(5^4)
+SR(7) | 5-adic Ring with capped rela | 2 + 5 + O(5^4)
+SR(7) | Finite Field of size 2 (usin | 1
+SR(1/2) | Integer Ring | TypeError
+SR(1/2) | Rational Field | 1/2
+SR(1/2) | Finite Field of size 5 | 3
+SR(1/2) | Finite Field in c of size 3^ | 2
+SR(1/2) | Ring of integers modulo 6 | ZeroDivisionError
+SR(1/2) | Number Field in a with defin | 1/2
+SR(1/2) | Cyclotomic Field of order 4  | 1/2
+SR(1/2) | Algebraic Real Field | 1/2
+SR(1/2) | Algebraic Field | 1/2
+SR(1/2) | Real Field with 53 bits of p | 0.500000000000000
+SR(1/2) | Real Double Field | 0.5
+SR(1/2) | Complex Field with 53 bits o | 0.500000000000000
+SR(1/2) | 5-adic Field with capped rel | 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4)
+SR(1/2) | 5-adic Ring with capped rela | 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4)
+SR(1/2) | Finite Field of size 2 (usin | ZeroDivisionError
+SR(0.5) | Integer Ring | TypeError
+SR(0.5) | Rational Field | 1/2
+SR(0.5) | Finite Field of size 5 | TypeError
+SR(0.5) | Finite Field in c of size 3^ | TypeError
+SR(0.5) | Ring of integers modulo 6 | TypeError
+SR(0.5) | Number Field in a with defin | 1/2
+SR(0.5) | Cyclotomic Field of order 4  | 1/2
+SR(0.5) | Algebraic Real Field | TypeError
+SR(0.5) | Algebraic Field | TypeError
+SR(0.5) | Real Field with 53 bits of p | 0.500000000000000
+SR(0.5) | Real Double Field | 0.5
+SR(0.5) | Complex Field with 53 bits o | 0.500000000000000
+SR(0.5) | 5-adic Field with capped rel | 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4)
+SR(0.5) | 5-adic Ring with capped rela | 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4)
+SR(0.5) | Finite Field of size 2 (usin | TypeError
+SR(I) | Integer Ring | TypeError
+SR(I) | Rational Field | TypeError
+SR(I) | Finite Field of size 5 | TypeError
+SR(I) | Finite Field in c of size 3^ | TypeError
+SR(I) | Ring of integers modulo 6 | TypeError
+SR(I) | Number Field in a with defin | TypeError
+SR(I) | Cyclotomic Field of order 4  | zeta4
+SR(I) | Algebraic Real Field | ValueError
+SR(I) | Algebraic Field | I
+SR(I) | Real Field with 53 bits of p | TypeError
+SR(I) | Real Double Field | TypeError
+SR(I) | Complex Field with 53 bits o | I
+SR(I) | 5-adic Field with capped rel | TypeError
+SR(I) | 5-adic Ring with capped rela | TypeError
+SR(I) | Finite Field of size 2 (usin | TypeError
+(x+1)^3/(x+1) | Integer Ring | x^2 + 2*x + 1
+(x+1)^3/(x+1) | Rational Field | x^2 + 2*x + 1
+(x+1)^3/(x+1) | Finite Field of size 5 | x^2 + 2*x + 1
+(x+1)^3/(x+1) | Finite Field in c of size 3^ | x^2 + 2*x + 1
+(x+1)^3/(x+1) | Ring of integers modulo 6 | x^2 + 2*x + 1
+(x+1)^3/(x+1) | Number Field in a with defin | x^2 + 2*x + 1
+(x+1)^3/(x+1) | Cyclotomic Field of order 4  | x^2 + 2*x + 1
+(x+1)^3/(x+1) | Algebraic Real Field | x^2 + 2*x + 1
+(x+1)^3/(x+1) | Algebraic Field | x^2 + 2*x + 1
+(x+1)^3/(x+1) | Real Field with 53 bits of p | x^2 + 2.00000000000000*x + 1.00000000000000
+(x+1)^3/(x+1) | Real Double Field | x^2 + 2.0*x + 1.0
+(x+1)^3/(x+1) | Complex Field with 53 bits o | x^2 + 2.00000000000000*x + 1.00000000000000
+(x+1)^3/(x+1) | 5-adic Field with capped rel | (1 + O(5^4))*x^2 + (2 + O(5^4))*x + 1 + O(5^4)
+(x+1)^3/(x+1) | 5-adic Ring with capped rela | (1 + O(5^4))*x^2 + (2 + O(5^4))*x + 1 + O(5^4)
+(x+1)^3/(x+1) | Finite Field of size 2 (usin | x^2 + 1
+(x+1)^3/(2*x+2) | Integer Ring | TypeError
+(x+1)^3/(2*x+2) | Rational Field | 1/2*x^2 + x + 1/2
+(x+1)^3/(2*x+2) | Finite Field of size 5 | 3*x^2 + x + 3
+(x+1)^3/(2*x+2) | Finite Field in c of size 3^ | 2*x^2 + x + 2
+(x+1)^3/(2*x+2) | Ring of integers modulo 6 | TypeError
+(x+1)^3/(2*x+2) | Number Field in a with defin | 1/2*x^2 + x + 1/2
+(x+1)^3/(2*x+2) | Cyclotomic Field of order 4  | 1/2*x^2 + x + 1/2
+(x+1)^3/(2*x+2) | Algebraic Real Field | 1/2*x^2 + x + 1/2
+(x+1)^3/(2*x+2) | Algebraic Field | 1/2*x^2 + x + 1/2
+(x+1)^3/(2*x+2) | Real Field with 53 bits of p | 0.500000000000000*x^2 + x + 0.500000000000000
+(x+1)^3/(2*x+2) | Real Double Field | 0.5*x^2 + x + 0.5
+(x+1)^3/(2*x+2) | Complex Field with 53 bits o | 0.500000000000000*x^2 + x + 0.500000000000000
+(x+1)^3/(2*x+2) | 5-adic Field with capped rel | (3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*x^2 + (1 + O(5^4))*x + 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4)
+(x+1)^3/(2*x+2) | 5-adic Ring with capped rela | (3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*x^2 + (1 + O(5^4))*x + 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4)
+(x+1)^3/(2*x+2) | Finite Field of size 2 (usin | ZeroDivisionError
+(x^2+1)^2/(x^2+1)^3*(x^2+1) | Integer Ring | 1
+(x^2+1)^2/(x^2+1)^3*(x^2+1) | Rational Field | 1
+(x^2+1)^2/(x^2+1)^3*(x^2+1) | Finite Field of size 5 | 1
+(x^2+1)^2/(x^2+1)^3*(x^2+1) | Finite Field in c of size 3^ | 1
+(x^2+1)^2/(x^2+1)^3*(x^2+1) | Ring of integers modulo 6 | 1
+(x^2+1)^2/(x^2+1)^3*(x^2+1) | Number Field in a with defin | 1
+(x^2+1)^2/(x^2+1)^3*(x^2+1) | Cyclotomic Field of order 4  | 1
+(x^2+1)^2/(x^2+1)^3*(x^2+1) | Algebraic Real Field | 1
+(x^2+1)^2/(x^2+1)^3*(x^2+1) | Algebraic Field | 1
+(x^2+1)^2/(x^2+1)^3*(x^2+1) | Real Field with 53 bits of p | 1.00000000000000
+(x^2+1)^2/(x^2+1)^3*(x^2+1) | Real Double Field | 1.0
+(x^2+1)^2/(x^2+1)^3*(x^2+1) | Complex Field with 53 bits o | 1.00000000000000
+(x^2+1)^2/(x^2+1)^3*(x^2+1) | 5-adic Field with capped rel | 1 + O(5^4)
+(x^2+1)^2/(x^2+1)^3*(x^2+1) | 5-adic Ring with capped rela | 1 + O(5^4)
+(x^2+1)^2/(x^2+1)^3*(x^2+1) | Finite Field of size 2 (usin | 1
+f | Integer Ring | x^2 + 1
+f | Rational Field | x^2 + 1
+f | Finite Field of size 5 | x^2 + 1
+f | Finite Field in c of size 3^ | x^2 + 1
+f | Ring of integers modulo 6 | x^2 + 1
+f | Number Field in a with defin | x^2 + 1
+f | Cyclotomic Field of order 4  | x^2 + 1
+f | Algebraic Real Field | x^2 + 1
+f | Algebraic Field | x^2 + 1
+f | Real Field with 53 bits of p | x^2 + 1.00000000000000
+f | Real Double Field | x^2 + 1.0
+f | Complex Field with 53 bits o | x^2 + 1.00000000000000
+f | 5-adic Field with capped rel | (1 + O(5^4))*x^2 + 1 + O(5^4)
+f | 5-adic Ring with capped rela | (1 + O(5^4))*x^2 + 1 + O(5^4)
+f | Finite Field of size 2 (usin | x^2 + 1
+f(y) | Integer Ring | TypeError
+f(y) | Rational Field | TypeError
+f(y) | Finite Field of size 5 | TypeError
+f(y) | Finite Field in c of size 3^ | TypeError
+f(y) | Ring of integers modulo 6 | TypeError
+f(y) | Number Field in a with defin | NotImplementedError
+f(y) | Cyclotomic Field of order 4  | NotImplementedError
+f(y) | Algebraic Real Field | NotImplementedError
+f(y) | Algebraic Field | NotImplementedError
+f(y) | Real Field with 53 bits of p | TypeError
+f(y) | Real Double Field | TypeError
+f(y) | Complex Field with 53 bits o | TypeError
+f(y) | 5-adic Field with capped rel | TypeError
+f(y) | 5-adic Ring with capped rela | TypeError
+f(y) | Finite Field of size 2 (usin | TypeError
+f(x+1) | Integer Ring | x^2 + 2*x + 2
+f(x+1) | Rational Field | x^2 + 2*x + 2
+f(x+1) | Finite Field of size 5 | x^2 + 2*x + 2
+f(x+1) | Finite Field in c of size 3^ | x^2 + 2*x + 2
+f(x+1) | Ring of integers modulo 6 | x^2 + 2*x + 2
+f(x+1) | Number Field in a with defin | x^2 + 2*x + 2
+f(x+1) | Cyclotomic Field of order 4  | x^2 + 2*x + 2
+f(x+1) | Algebraic Real Field | x^2 + 2*x + 2
+f(x+1) | Algebraic Field | x^2 + 2*x + 2
+f(x+1) | Real Field with 53 bits of p | x^2 + 2.00000000000000*x + 2.00000000000000
+f(x+1) | Real Double Field | x^2 + 2.0*x + 2.0
+f(x+1) | Complex Field with 53 bits o | x^2 + 2.00000000000000*x + 2.00000000000000
+f(x+1) | 5-adic Field with capped rel | (1 + O(5^4))*x^2 + (2 + O(5^4))*x + 2 + O(5^4)
+f(x+1) | 5-adic Ring with capped rela | (1 + O(5^4))*x^2 + (2 + O(5^4))*x + 2 + O(5^4)
+f(x+1) | Finite Field of size 2 (usin | x^2
+g(x) | Integer Ring | TypeError
+g(x) | Rational Field | TypeError
+g(x) | Finite Field of size 5 | TypeError
+g(x) | Finite Field in c of size 3^ | TypeError
+g(x) | Ring of integers modulo 6 | TypeError
+g(x) | Number Field in a with defin | TypeError
+g(x) | Cyclotomic Field of order 4  | TypeError
+g(x) | Algebraic Real Field | ValueError
+g(x) | Algebraic Field | ValueError
+g(x) | Real Field with 53 bits of p | TypeError
+g(x) | Real Double Field | TypeError
+g(x) | Complex Field with 53 bits o | TypeError
+g(x) | 5-adic Field with capped rel | TypeError
+g(x) | 5-adic Ring with capped rela | TypeError
+g(x) | Finite Field of size 2 (usin | TypeError
+sin | Integer Ring | TypeError
+sin | Rational Field | TypeError
+sin | Finite Field of size 5 | TypeError
+sin | Finite Field in c of size 3^ | TypeError
+sin | Ring of integers modulo 6 | TypeError
+sin | Number Field in a with defin | TypeError
+sin | Cyclotomic Field of order 4  | TypeError
+sin | Algebraic Real Field | TypeError
+sin | Algebraic Field | TypeError
+sin | Real Field with 53 bits of p | TypeError
+sin | Real Double Field | TypeError
+sin | Complex Field with 53 bits o | TypeError
+sin | 5-adic Field with capped rel | TypeError
+sin | 5-adic Ring with capped rela | TypeError
+sin | Finite Field of size 2 (usin | TypeError
+SR(0) | Integer Ring | 0
+SR(0) | Rational Field | 0
+SR(0) | Finite Field of size 5 | 0
+SR(0) | Finite Field in c of size 3^ | 0
+SR(0) | Ring of integers modulo 6 | 0
+SR(0) | Number Field in a with defin | 0
+SR(0) | Cyclotomic Field of order 4  | 0
+SR(0) | Algebraic Real Field | 0
+SR(0) | Algebraic Field | 0
+SR(0) | Real Field with 53 bits of p | 0
+SR(0) | Real Double Field | 0
+SR(0) | Complex Field with 53 bits o | 0
+SR(0) | 5-adic Field with capped rel | 0
+SR(0) | 5-adic Ring with capped rela | 0
+SR(0) | Finite Field of size 2 (usin | 0
+x-x | Integer Ring | 0
+x-x | Rational Field | 0
+x-x | Finite Field of size 5 | 0
+x-x | Finite Field in c of size 3^ | 0
+x-x | Ring of integers modulo 6 | 0
+x-x | Number Field in a with defin | 0
+x-x | Cyclotomic Field of order 4  | 0
+x-x | Algebraic Real Field | 0
+x-x | Algebraic Field | 0
+x-x | Real Field with 53 bits of p | 0
+x-x | Real Double Field | 0
+x-x | Complex Field with 53 bits o | 0
+x-x | 5-adic Field with capped rel | 0
+x-x | 5-adic Ring with capped rela | 0
+x-x | Finite Field of size 2 (usin | 0
+x^0 | Integer Ring | 1
+x^0 | Rational Field | 1
+x^0 | Finite Field of size 5 | 1
+x^0 | Finite Field in c of size 3^ | 1
+x^0 | Ring of integers modulo 6 | 1
+x^0 | Number Field in a with defin | 1
+x^0 | Cyclotomic Field of order 4  | 1
+x^0 | Algebraic Real Field | 1
+x^0 | Algebraic Field | 1
+x^0 | Real Field with 53 bits of p | 1.00000000000000
+x^0 | Real Double Field | 1.0
+x^0 | Complex Field with 53 bits o | 1.00000000000000
+x^0 | 5-adic Field with capped rel | 1 + O(5^4)
+x^0 | 5-adic Ring with capped rela | 1 + O(5^4)
+x^0 | Finite Field of size 2 (usin | 1
+(x-1)^(-1)*(x-1)^2 | Integer Ring | x - 1
+(x-1)^(-1)*(x-1)^2 | Rational Field | x - 1
+(x-1)^(-1)*(x-1)^2 | Finite Field of size 5 | x + 4
+(x-1)^(-1)*(x-1)^2 | Finite Field in c of size 3^ | x + 2
+(x-1)^(-1)*(x-1)^2 | Ring of integers modulo 6 | x + 5
+(x-1)^(-1)*(x-1)^2 | Number Field in a with defin | x - 1
+(x-1)^(-1)*(x-1)^2 | Cyclotomic Field of order 4  | x - 1
+(x-1)^(-1)*(x-1)^2 | Algebraic Real Field | x - 1
+(x-1)^(-1)*(x-1)^2 | Algebraic Field | x - 1
+(x-1)^(-1)*(x-1)^2 | Real Field with 53 bits of p | x - 1.00000000000000
+(x-1)^(-1)*(x-1)^2 | Real Double Field | x - 1.0
+(x-1)^(-1)*(x-1)^2 | Complex Field with 53 bits o | x - 1.00000000000000
+(x-1)^(-1)*(x-1)^2 | 5-adic Field with capped rel | (1 + O(5^4))*x + 4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)
+(x-1)^(-1)*(x-1)^2 | 5-adic Ring with capped rela | (1 + O(5^4))*x + 4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)
+(x-1)^(-1)*(x-1)^2 | Finite Field of size 2 (usin | x + 1
+1/(x-x+1) | Integer Ring | 1
+1/(x-x+1) | Rational Field | 1
+1/(x-x+1) | Finite Field of size 5 | 1
+1/(x-x+1) | Finite Field in c of size 3^ | 1
+1/(x-x+1) | Ring of integers modulo 6 | 1
+1/(x-x+1) | Number Field in a with defin | 1
+1/(x-x+1) | Cyclotomic Field of order 4  | 1
+1/(x-x+1) | Algebraic Real Field | 1
+1/(x-x+1) | Algebraic Field | 1
+1/(x-x+1) | Real Field with 53 bits of p | 1.00000000000000
+1/(x-x+1) | Real Double Field | 1.0
+1/(x-x+1) | Complex Field with 53 bits o | 1.00000000000000
+1/(x-x+1) | 5-adic Field with capped rel | 1 + O(5^4)
+1/(x-x+1) | 5-adic Ring with capped rela | 1 + O(5^4)
+1/(x-x+1) | Finite Field of size 2 (usin | 1
+1/(1/x) | Integer Ring | x
+1/(1/x) | Rational Field | x
+1/(1/x) | Finite Field of size 5 | x
+1/(1/x) | Finite Field in c of size 3^ | x
+1/(1/x) | Ring of integers modulo 6 | x
+1/(1/x) | Number Field in a with defin | x
+1/(1/x) | Cyclotomic Field of order 4  | x
+1/(1/x) | Algebraic Real Field | x
+1/(1/x) | Algebraic Field | x
+1/(1/x) | Real Field with 53 bits of p | x
+1/(1/x) | Real Double Field | x
+1/(1/x) | Complex Field with 53 bits o | x
+1/(1/x) | 5-adic Field with capped rel | (1 + O(5^4))*x
+1/(1/x) | 5-adic Ring with capped rela | (1 + O(5^4))*x
+1/(1/x) | Finite Field of size 2 (usin | x
+1/(1/x+1) | Integer Ring | TypeError
+1/(1/x+1) | Rational Field | TypeError
+1/(1/x+1) | Finite Field of size 5 | ValueError
+1/(1/x+1) | Finite Field in c of size 3^ | TypeError
+1/(1/x+1) | Ring of integers modulo 6 | TypeError
+1/(1/x+1) | Number Field in a with defin | TypeError
+1/(1/x+1) | Cyclotomic Field of order 4  | TypeError
+1/(1/x+1) | Algebraic Real Field | TypeError
+1/(1/x+1) | Algebraic Field | TypeError
+1/(1/x+1) | Real Field with 53 bits of p | TypeError
+1/(1/x+1) | Real Double Field | TypeError
+1/(1/x+1) | Complex Field with 53 bits o | TypeError
+1/(1/x+1) | 5-adic Field with capped rel | TypeError
+1/(1/x+1) | 5-adic Ring with capped rela | TypeError
+1/(1/x+1) | Finite Field of size 2 (usin | TypeError
+x+1/x-1/x | Integer Ring | x
+x+1/x-1/x | Rational Field | x
+x+1/x-1/x | Finite Field of size 5 | x
+x+1/x-1/x | Finite Field in c of size 3^ | x
+x+1/x-1/x | Ring of integers modulo 6 | x
+x+1/x-1/x | Number Field in a with defin | x
+x+1/x-1/x | Cyclotomic Field of order 4  | x
+x+1/x-1/x | Algebraic Real Field | x
+x+1/x-1/x | Algebraic Field | x
+x+1/x-1/x | Real Field with 53 bits of p | x
+x+1/x-1/x | Real Double Field | x
+x+1/x-1/x | Complex Field with 53 bits o | x
+x+1/x-1/x | 5-adic Field with capped rel | (1 + O(5^4))*x
+x+1/x-1/x | 5-adic Ring with capped rela | (1 + O(5^4))*x
+x+1/x-1/x | Finite Field of size 2 (usin | x
+(x+1/2)*(x-1/2)*4 | Integer Ring | 4*x^2 - 1
+(x+1/2)*(x-1/2)*4 | Rational Field | 4*x^2 - 1
+(x+1/2)*(x-1/2)*4 | Finite Field of size 5 | 4*x^2 + 4
+(x+1/2)*(x-1/2)*4 | Finite Field in c of size 3^ | x^2 + 2
+(x+1/2)*(x-1/2)*4 | Ring of integers modulo 6 | 4*x^2 + 5
+(x+1/2)*(x-1/2)*4 | Number Field in a with defin | 4*x^2 - 1
+(x+1/2)*(x-1/2)*4 | Cyclotomic Field of order 4  | 4*x^2 - 1
+(x+1/2)*(x-1/2)*4 | Algebraic Real Field | 4*x^2 - 1
+(x+1/2)*(x-1/2)*4 | Algebraic Field | 4*x^2 - 1
+(x+1/2)*(x-1/2)*4 | Real Field with 53 bits of p | 4.00000000000000*x^2 - 1.00000000000000
+(x+1/2)*(x-1/2)*4 | Real Double Field | 4.0*x^2 - 1.0
+(x+1/2)*(x-1/2)*4 | Complex Field with 53 bits o | 4.00000000000000*x^2 - 1.00000000000000
+(x+1/2)*(x-1/2)*4 | 5-adic Field with capped rel | (4 + O(5^4))*x^2 + O(5^4)*x + 4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)
+(x+1/2)*(x-1/2)*4 | 5-adic Ring with capped rela | (4 + O(5^4))*x^2 + O(5^4)*x + 4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)
+(x+1/2)*(x-1/2)*4 | Finite Field of size 2 (usin | 1
+x^3-x^3/(5*x+1) | Integer Ring | TypeError
+x^3-x^3/(5*x+1) | Rational Field | TypeError
+x^3-x^3/(5*x+1) | Finite Field of size 5 | 0
+x^3-x^3/(5*x+1) | Finite Field in c of size 3^ | TypeError
+x^3-x^3/(5*x+1) | Ring of integers modulo 6 | TypeError
+x^3-x^3/(5*x+1) | Number Field in a with defin | TypeError
+x^3-x^3/(5*x+1) | Cyclotomic Field of order 4  | TypeError
+x^3-x^3/(5*x+1) | Algebraic Real Field | TypeError
+x^3-x^3/(5*x+1) | Algebraic Field | TypeError
+x^3-x^3/(5*x+1) | Real Field with 53 bits of p | TypeError
+x^3-x^3/(5*x+1) | Real Double Field | TypeError
+x^3-x^3/(5*x+1) | Complex Field with 53 bits o | TypeError
+x^3-x^3/(5*x+1) | 5-adic Field with capped rel | TypeError
+x^3-x^3/(5*x+1) | 5-adic Ring with capped rela | TypeError
+x^3-x^3/(5*x+1) | Finite Field of size 2 (usin | TypeError
+max_symbolic(x,1) | Integer Ring | TypeError
+max_symbolic(x,1) | Rational Field | TypeError
+max_symbolic(x,1) | Finite Field of size 5 | TypeError
+max_symbolic(x,1) | Finite Field in c of size 3^ | TypeError
+max_symbolic(x,1) | Ring of integers modulo 6 | TypeError
+max_symbolic(x,1) | Number Field in a with defin | TypeError
+max_symbolic(x,1) | Cyclotomic Field of order 4  | TypeError
+max_symbolic(x,1) | Algebraic Real Field | ValueError
+max_symbolic(x,1) | Algebraic Field | ValueError
+max_symbolic(x,1) | Real Field with 53 bits of p | TypeError
+max_symbolic(x,1) | Real Double Field | TypeError
+max_symbolic(x,1) | Complex Field with 53 bits o | TypeError
+max_symbolic(x,1) | 5-adic Field with capped rel | TypeError
+max_symbolic(x,1) | 5-adic Ring with capped rela | TypeError
+max_symbolic(x,1) | Finite Field of size 2 (usin | TypeError
+integrate(sin(x)/x,x) | Integer Ring | TypeError
+integrate(sin(x)/x,x) | Rational Field | TypeError
+integrate(sin(x)/x,x) | Finite Field of size 5 | TypeError
+integrate(sin(x)/x,x) | Finite Field in c of size 3^ | TypeError
+integrate(sin(x)/x,x) | Ring of integers modulo 6 | TypeError
+integrate(sin(x)/x,x) | Number Field in a with defin | TypeError
+integrate(sin(x)/x,x) | Cyclotomic Field of order 4  | TypeError
+integrate(sin(x)/x,x) | Algebraic Real Field | ValueError
+integrate(sin(x)/x,x) | Algebraic Field | ValueError
+integrate(sin(x)/x,x) | Real Field with 53 bits of p | TypeError
+integrate(sin(x)/x,x) | Real Double Field | TypeError
+integrate(sin(x)/x,x) | Complex Field with 53 bits o | TypeError
+integrate(sin(x)/x,x) | 5-adic Field with capped rel | TypeError
+integrate(sin(x)/x,x) | 5-adic Ring with capped rela | TypeError
+integrate(sin(x)/x,x) | Finite Field of size 2 (usin | TypeError
+diff(g(x),x) | Integer Ring | TypeError
+diff(g(x),x) | Rational Field | TypeError
+diff(g(x),x) | Finite Field of size 5 | TypeError
+diff(g(x),x) | Finite Field in c of size 3^ | TypeError
+diff(g(x),x) | Ring of integers modulo 6 | TypeError
+diff(g(x),x) | Number Field in a with defin | TypeError
+diff(g(x),x) | Cyclotomic Field of order 4  | TypeError
+diff(g(x),x) | Algebraic Real Field | ValueError
+diff(g(x),x) | Algebraic Field | ValueError
+diff(g(x),x) | Real Field with 53 bits of p | TypeError
+diff(g(x),x) | Real Double Field | TypeError
+diff(g(x),x) | Complex Field with 53 bits o | TypeError
+diff(g(x),x) | 5-adic Field with capped rel | TypeError
+diff(g(x),x) | 5-adic Ring with capped rela | TypeError
+diff(g(x),x) | Finite Field of size 2 (usin | TypeError
+x*sin(0)+cos(0) | Integer Ring | 1
+x*sin(0)+cos(0) | Rational Field | 1
+x*sin(0)+cos(0) | Finite Field of size 5 | 1
+x*sin(0)+cos(0) | Finite Field in c of size 3^ | 1
+x*sin(0)+cos(0) | Ring of integers modulo 6 | 1
+x*sin(0)+cos(0) | Number Field in a with defin | 1
+x*sin(0)+cos(0) | Cyclotomic Field of order 4  | 1
+x*sin(0)+cos(0) | Algebraic Real Field | 1
+x*sin(0)+cos(0) | Algebraic Field | 1
+x*sin(0)+cos(0) | Real Field with 53 bits of p | 1.00000000000000
+x*sin(0)+cos(0) | Real Double Field | 1.0
+x*sin(0)+cos(0) | Complex Field with 53 bits o | 1.00000000000000
+x*sin(0)+cos(0) | 5-adic Field with capped rel | 1 + O(5^4)
+x*sin(0)+cos(0) | 5-adic Ring with capped rela | 1 + O(5^4)
+x*sin(0)+cos(0) | Finite Field of size 2 (usin | 1
+factorial(x) | Integer Ring | TypeError
+factorial(x) | Rational Field | TypeError
+factorial(x) | Finite Field of size 5 | TypeError
+factorial(x) | Finite Field in c of size 3^ | TypeError
+factorial(x) | Ring of integers modulo 6 | TypeError
+factorial(x) | Number Field in a with defin | TypeError
+factorial(x) | Cyclotomic Field of order 4  | TypeError
+factorial(x) | Algebraic Real Field | ValueError
+factorial(x) | Algebraic Field | ValueError
+factorial(x) | Real Field with 53 bits of p | TypeError
+factorial(x) | Real Double Field | TypeError
+factorial(x) | Complex Field with 53 bits o | TypeError
+factorial(x) | 5-adic Field with capped rel | TypeError
+factorial(x) | 5-adic Ring with capped rela | TypeError
+factorial(x) | Finite Field of size 2 (usin | TypeError
+binomial(x,2) | Integer Ring | TypeError
+binomial(x,2) | Rational Field | 1/2*x^2 - 1/2*x
+binomial(x,2) | Finite Field of size 5 | 3*x^2 + 2*x
+binomial(x,2) | Finite Field in c of size 3^ | 2*x^2 + x
+binomial(x,2) | Ring of integers modulo 6 | ZeroDivisionError
+binomial(x,2) | Number Field in a with defin | 1/2*x^2 - 1/2*x
+binomial(x,2) | Cyclotomic Field of order 4  | 1/2*x^2 - 1/2*x
+binomial(x,2) | Algebraic Real Field | 1/2*x^2 - 1/2*x
+binomial(x,2) | Algebraic Field | 1/2*x^2 - 1/2*x
+binomial(x,2) | Real Field with 53 bits of p | 0.500000000000000*x^2 - 0.500000000000000*x
+binomial(x,2) | Real Double Field | 0.5*x^2 - 0.5*x
+binomial(x,2) | Complex Field with 53 bits o | 0.500000000000000*x^2 - 0.500000000000000*x
+binomial(x,2) | 5-adic Field with capped rel | (3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*x^2 + (2 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*x
+binomial(x,2) | 5-adic Ring with capped rela | (3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*x^2 + (2 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*x
+binomial(x,2) | Finite Field of size 2 (usin | ZeroDivisionError
+x==x | Integer Ring | 0
+x==x | Rational Field | 0
+x==x | Finite Field of size 5 | 0
+x==x | Finite Field in c of size 3^ | 0
+x==x | Ring of integers modulo 6 | 0
+x==x | Number Field in a with defin | 0
+x==x | Cyclotomic Field of order 4  | 0
+x==x | Algebraic Real Field | 0
+x==x | Algebraic Field | 0
+x==x | Real Field with 53 bits of p | 0
+x==x | Real Double Field | 0
+x==x | Complex Field with 53 bits o | 0
+x==x | 5-adic Field with capped rel | O(5^4)*x
+x==x | 5-adic Ring with capped rela | O(5^4)*x
+x==x | Finite Field of size 2 (usin | 0
+I^2*x | Integer Ring | -x
+I^2*x | Rational Field | -x
+I^2*x | Finite Field of size 5 | 4*x
+I^2*x | Finite Field in c of size 3^ | 2*x
+I^2*x | Ring of integers modulo 6 | 5*x
+I^2*x | Number Field in a with defin | -x
+I^2*x | Cyclotomic Field of order 4  | -x
+I^2*x | Algebraic Real Field | -x
+I^2*x | Algebraic Field | -x
+I^2*x | Real Field with 53 bits of p | -x
+I^2*x | Real Double Field | -x
+I^2*x | Complex Field with 53 bits o | -x
+I^2*x | 5-adic Field with capped rel | (4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4))*x
+I^2*x | 5-adic Ring with capped rela | (4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4))*x
+I^2*x | Finite Field of size 2 (usin | x
+sqrt(-1)*x | Integer Ring | TypeError
+sqrt(-1)*x | Rational Field | TypeError
+sqrt(-1)*x | Finite Field of size 5 | TypeError
+sqrt(-1)*x | Finite Field in c of size 3^ | TypeError
+sqrt(-1)*x | Ring of integers modulo 6 | TypeError
+sqrt(-1)*x | Number Field in a with defin | TypeError
+sqrt(-1)*x | Cyclotomic Field of order 4  | zeta4*x
+sqrt(-1)*x | Algebraic Real Field | ValueError
+sqrt(-1)*x | Algebraic Field | I*x
+sqrt(-1)*x | Real Field with 53 bits of p | TypeError
+sqrt(-1)*x | Real Double Field | TypeError
+sqrt(-1)*x | Complex Field with 53 bits o | I*x
+sqrt(-1)*x | 5-adic Field with capped rel | TypeError
+sqrt(-1)*x | 5-adic Ring with capped rela | TypeError
+sqrt(-1)*x | Finite Field of size 2 (usin | TypeError
+sqrt(-4)*x | Integer Ring | TypeError
+sqrt(-4)*x | Rational Field | TypeError
+sqrt(-4)*x | Finite Field of size 5 | TypeError
+sqrt(-4)*x | Finite Field in c of size 3^ | TypeError
+sqrt(-4)*x | Ring of integers modulo 6 | TypeError
+sqrt(-4)*x | Number Field in a with defin | TypeError
+sqrt(-4)*x | Cyclotomic Field of order 4  | 2*zeta4*x
+sqrt(-4)*x | Algebraic Real Field | ValueError
+sqrt(-4)*x | Algebraic Field | 2*I*x
+sqrt(-4)*x | Real Field with 53 bits of p | TypeError
+sqrt(-4)*x | Real Double Field | TypeError
+sqrt(-4)*x | Complex Field with 53 bits o | 2.00000000000000*I*x
+sqrt(-4)*x | 5-adic Field with capped rel | TypeError
+sqrt(-4)*x | 5-adic Ring with capped rela | TypeError
+sqrt(-4)*x | Finite Field of size 2 (usin | TypeError
+5^(1/2)*x | Integer Ring | TypeError
+5^(1/2)*x | Rational Field | TypeError
+5^(1/2)*x | Finite Field of size 5 | TypeError
+5^(1/2)*x | Finite Field in c of size 3^ | TypeError
+5^(1/2)*x | Ring of integers modulo 6 | TypeError
+5^(1/2)*x | Number Field in a with defin | a*x
+5^(1/2)*x | Cyclotomic Field of order 4  | TypeError
+5^(1/2)*x | Algebraic Real Field | 2.236067977499790?*x
+5^(1/2)*x | Algebraic Field | 2.236067977499790?*x
+5^(1/2)*x | Real Field with 53 bits of p | 2.23606797749979*x
+5^(1/2)*x | Real Double Field | 2.23606797749979*x
+5^(1/2)*x | Complex Field with 53 bits o | 2.23606797749979*x
+5^(1/2)*x | 5-adic Field with capped rel | TypeError
+5^(1/2)*x | 5-adic Ring with capped rela | TypeError
+5^(1/2)*x | Finite Field of size 2 (usin | TypeError
+x^2*sqrt(5)^2 | Integer Ring | 5*x^2
+x^2*sqrt(5)^2 | Rational Field | 5*x^2
+x^2*sqrt(5)^2 | Finite Field of size 5 | 0
+x^2*sqrt(5)^2 | Finite Field in c of size 3^ | 2*x^2
+x^2*sqrt(5)^2 | Ring of integers modulo 6 | 5*x^2
+x^2*sqrt(5)^2 | Number Field in a with defin | 5*x^2
+x^2*sqrt(5)^2 | Cyclotomic Field of order 4  | 5*x^2
+x^2*sqrt(5)^2 | Algebraic Real Field | 5*x^2
+x^2*sqrt(5)^2 | Algebraic Field | 5*x^2
+x^2*sqrt(5)^2 | Real Field with 53 bits of p | 5.00000000000000*x^2
+x^2*sqrt(5)^2 | Real Double Field | 5.0*x^2
+x^2*sqrt(5)^2 | Complex Field with 53 bits o | 5.00000000000000*x^2
+x^2*sqrt(5)^2 | 5-adic Field with capped rel | (5 + O(5^5))*x^2
+x^2*sqrt(5)^2 | 5-adic Ring with capped rela | (5 + O(5^5))*x^2
+x^2*sqrt(5)^2 | Finite Field of size 2 (usin | x^2
+(sqrt(5)*x)^2 | Integer Ring | 5*x^2
+(sqrt(5)*x)^2 | Rational Field | 5*x^2
+(sqrt(5)*x)^2 | Finite Field of size 5 | 0
+(sqrt(5)*x)^2 | Finite Field in c of size 3^ | 2*x^2
+(sqrt(5)*x)^2 | Ring of integers modulo 6 | 5*x^2
+(sqrt(5)*x)^2 | Number Field in a with defin | 5*x^2
+(sqrt(5)*x)^2 | Cyclotomic Field of order 4  | 5*x^2
+(sqrt(5)*x)^2 | Algebraic Real Field | 5*x^2
+(sqrt(5)*x)^2 | Algebraic Field | 5*x^2
+(sqrt(5)*x)^2 | Real Field with 53 bits of p | 5.00000000000000*x^2
+(sqrt(5)*x)^2 | Real Double Field | 5.0*x^2
+(sqrt(5)*x)^2 | Complex Field with 53 bits o | 5.00000000000000*x^2
+(sqrt(5)*x)^2 | 5-adic Field with capped rel | (5 + O(5^5))*x^2
+(sqrt(5)*x)^2 | 5-adic Ring with capped rela | (5 + O(5^5))*x^2
+(sqrt(5)*x)^2 | Finite Field of size 2 (usin | x^2
+(I*x)^2 | Integer Ring | -x^2
+(I*x)^2 | Rational Field | -x^2
+(I*x)^2 | Finite Field of size 5 | 4*x^2
+(I*x)^2 | Finite Field in c of size 3^ | 2*x^2
+(I*x)^2 | Ring of integers modulo 6 | 5*x^2
+(I*x)^2 | Number Field in a with defin | -x^2
+(I*x)^2 | Cyclotomic Field of order 4  | -x^2
+(I*x)^2 | Algebraic Real Field | -x^2
+(I*x)^2 | Algebraic Field | -x^2
+(I*x)^2 | Real Field with 53 bits of p | -x^2
+(I*x)^2 | Real Double Field | -x^2
+(I*x)^2 | Complex Field with 53 bits o | -x^2
+(I*x)^2 | 5-adic Field with capped rel | (4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4))*x^2
+(I*x)^2 | 5-adic Ring with capped rela | (4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4))*x^2
+(I*x)^2 | Finite Field of size 2 (usin | x^2
+(sqrt(2)*x)^2 | Integer Ring | 2*x^2
+(sqrt(2)*x)^2 | Rational Field | 2*x^2
+(sqrt(2)*x)^2 | Finite Field of size 5 | 2*x^2
+(sqrt(2)*x)^2 | Finite Field in c of size 3^ | 2*x^2
+(sqrt(2)*x)^2 | Ring of integers modulo 6 | 2*x^2
+(sqrt(2)*x)^2 | Number Field in a with defin | 2*x^2
+(sqrt(2)*x)^2 | Cyclotomic Field of order 4  | 2*x^2
+(sqrt(2)*x)^2 | Algebraic Real Field | 2*x^2
+(sqrt(2)*x)^2 | Algebraic Field | 2*x^2
+(sqrt(2)*x)^2 | Real Field with 53 bits of p | 2.00000000000000*x^2
+(sqrt(2)*x)^2 | Real Double Field | 2.0*x^2
+(sqrt(2)*x)^2 | Complex Field with 53 bits o | 2.00000000000000*x^2
+(sqrt(2)*x)^2 | 5-adic Field with capped rel | (2 + O(5^4))*x^2
+(sqrt(2)*x)^2 | 5-adic Ring with capped rela | (2 + O(5^4))*x^2
+(sqrt(2)*x)^2 | Finite Field of size 2 (usin | 0
+(x*sqrt(2))*(x*sqrt(2)) | Integer Ring | 2*x^2
+(x*sqrt(2))*(x*sqrt(2)) | Rational Field | 2*x^2
+(x*sqrt(2))*(x*sqrt(2)) | Finite Field of size 5 | 2*x^2
+(x*sqrt(2))*(x*sqrt(2)) | Finite Field in c of size 3^ | 2*x^2
+(x*sqrt(2))*(x*sqrt(2)) | Ring of integers modulo 6 | 2*x^2
+(x*sqrt(2))*(x*sqrt(2)) | Number Field in a with defin | 2*x^2
+(x*sqrt(2))*(x*sqrt(2)) | Cyclotomic Field of order 4  | 2*x^2
+(x*sqrt(2))*(x*sqrt(2)) | Algebraic Real Field | 2*x^2
+(x*sqrt(2))*(x*sqrt(2)) | Algebraic Field | 2*x^2
+(x*sqrt(2))*(x*sqrt(2)) | Real Field with 53 bits of p | 2.00000000000000*x^2
+(x*sqrt(2))*(x*sqrt(2)) | Real Double Field | 2.0*x^2
+(x*sqrt(2))*(x*sqrt(2)) | Complex Field with 53 bits o | 2.00000000000000*x^2
+(x*sqrt(2))*(x*sqrt(2)) | 5-adic Field with capped rel | (2 + O(5^4))*x^2
+(x*sqrt(2))*(x*sqrt(2)) | 5-adic Ring with capped rela | (2 + O(5^4))*x^2
+(x*sqrt(2))*(x*sqrt(2)) | Finite Field of size 2 (usin | 0
+[SR(0.1),1] | Integer Ring | TypeError
+[SR(0.1),1] | Rational Field | x + 1/10
+[SR(0.1),1] | Finite Field of size 5 | TypeError
+[SR(0.1),1] | Finite Field in c of size 3^ | TypeError
+[SR(0.1),1] | Ring of integers modulo 6 | TypeError
+[SR(0.1),1] | Number Field in a with defin | x + 1/10
+[SR(0.1),1] | Cyclotomic Field of order 4  | x + 1/10
+[SR(0.1),1] | Algebraic Real Field | TypeError
+[SR(0.1),1] | Algebraic Field | TypeError
+[SR(0.1),1] | Real Field with 53 bits of p | x + 0.100000000000000
+[SR(0.1),1] | Real Double Field | x + 0.1
+[SR(0.1),1] | Complex Field with 53 bits o | x + 0.100000000000000
+[SR(0.1),1] | 5-adic Field with capped rel | (1 + O(5^4))*x + 3*5^-1 + 2 + 2*5 + 2*5^2 + O(5^3)
+[SR(0.1),1] | 5-adic Ring with capped rela | ValueError
+[SR(0.1),1] | Finite Field of size 2 (usin | TypeError
+[SR(2.0),1] | Integer Ring | x + 2
+[SR(2.0),1] | Rational Field | x + 2
+[SR(2.0),1] | Finite Field of size 5 | x + 2
+[SR(2.0),1] | Finite Field in c of size 3^ | TypeError
+[SR(2.0),1] | Ring of integers modulo 6 | x + 2
+[SR(2.0),1] | Number Field in a with defin | x + 2
+[SR(2.0),1] | Cyclotomic Field of order 4  | x + 2
+[SR(2.0),1] | Algebraic Real Field | TypeError
+[SR(2.0),1] | Algebraic Field | TypeError
+[SR(2.0),1] | Real Field with 53 bits of p | x + 2.00000000000000
+[SR(2.0),1] | Real Double Field | x + 2.0
+[SR(2.0),1] | Complex Field with 53 bits o | x + 2.00000000000000
+[SR(2.0),1] | 5-adic Field with capped rel | (1 + O(5^4))*x + 2 + O(5^4)
+[SR(2.0),1] | 5-adic Ring with capped rela | (1 + O(5^4))*x + 2 + O(5^4)
+[SR(2.0),1] | Finite Field of size 2 (usin | x
+[SR(1/2),x] | Integer Ring | TypeError
+[SR(1/2),x] | Rational Field | TypeError
+[SR(1/2),x] | Finite Field of size 5 | TypeError
+[SR(1/2),x] | Finite Field in c of size 3^ | TypeError
+[SR(1/2),x] | Ring of integers modulo 6 | ZeroDivisionError
+[SR(1/2),x] | Number Field in a with defin | NotImplementedError
+[SR(1/2),x] | Cyclotomic Field of order 4  | NotImplementedError
+[SR(1/2),x] | Algebraic Real Field | NotImplementedError
+[SR(1/2),x] | Algebraic Field | NotImplementedError
+[SR(1/2),x] | Real Field with 53 bits of p | TypeError
+[SR(1/2),x] | Real Double Field | TypeError
+[SR(1/2),x] | Complex Field with 53 bits o | TypeError
+[SR(1/2),x] | 5-adic Field with capped rel | TypeError
+[SR(1/2),x] | 5-adic Ring with capped rela | TypeError
+[SR(1/2),x] | Finite Field of size 2 (usin | ZeroDivisionError
+[SR(sqrt(5)),1] | Integer Ring | TypeError
+[SR(sqrt(5)),1] | Rational Field | TypeError
+[SR(sqrt(5)),1] | Finite Field of size 5 | TypeError
+[SR(sqrt(5)),1] | Finite Field in c of size 3^ | TypeError
+[SR(sqrt(5)),1] | Ring of integers modulo 6 | TypeError
+[SR(sqrt(5)),1] | Number Field in a with defin | x + a
+[SR(sqrt(5)),1] | Cyclotomic Field of order 4  | TypeError
+[SR(sqrt(5)),1] | Algebraic Real Field | x + 2.236067977499790?
+[SR(sqrt(5)),1] | Algebraic Field | x + 2.236067977499790?
+[SR(sqrt(5)),1] | Real Field with 53 bits of p | x + 2.23606797749979
+[SR(sqrt(5)),1] | Real Double Field | x + 2.23606797749979
+[SR(sqrt(5)),1] | Complex Field with 53 bits o | x + 2.23606797749979
+[SR(sqrt(5)),1] | 5-adic Field with capped rel | TypeError
+[SR(sqrt(5)),1] | 5-adic Ring with capped rela | TypeError
+[SR(sqrt(5)),1] | Finite Field of size 2 (usin | TypeError
+[pi,1] | Integer Ring | TypeError
+[pi,1] | Rational Field | TypeError
+[pi,1] | Finite Field of size 5 | TypeError
+[pi,1] | Finite Field in c of size 3^ | TypeError
+[pi,1] | Ring of integers modulo 6 | TypeError
+[pi,1] | Number Field in a with defin | TypeError
+[pi,1] | Cyclotomic Field of order 4  | TypeError
+[pi,1] | Algebraic Real Field | TypeError
+[pi,1] | Algebraic Field | TypeError
+[pi,1] | Real Field with 53 bits of p | x + 3.14159265358979
+[pi,1] | Real Double Field | x + 3.141592653589793
+[pi,1] | Complex Field with 53 bits o | x + 3.14159265358979
+[pi,1] | 5-adic Field with capped rel | TypeError
+[pi,1] | 5-adic Ring with capped rela | TypeError
+[pi,1] | Finite Field of size 2 (usin | TypeError
+[y] | Integer Ring | TypeError
+[y] | Rational Field | TypeError
+[y] | Finite Field of size 5 | TypeError
+[y] | Finite Field in c of size 3^ | TypeError
+[y] | Ring of integers modulo 6 | TypeError
+[y] | Number Field in a with defin | NotImplementedError
+[y] | Cyclotomic Field of order 4  | NotImplementedError
+[y] | Algebraic Real Field | NotImplementedError
+[y] | Algebraic Field | NotImplementedError
+[y] | Real Field with 53 bits of p | TypeError
+[y] | Real Double Field | TypeError
+[y] | Complex Field with 53 bits o | TypeError
+[y] | 5-adic Field with capped rel | TypeError
+[y] | 5-adic Ring with capped rela | TypeError
+[y] | Finite Field of size 2 (usin | TypeError
+[SR(7),SR(3)] | Integer Ring | 3*x + 7
+[SR(7),SR(3)] | Rational Field | 3*x + 7
+[SR(7),SR(3)] | Finite Field of size 5 | 3*x + 2
+[SR(7),SR(3)] | Finite Field in c of size 3^ | 1
+[SR(7),SR(3)] | Ring of integers modulo 6 | 3*x + 1
+[SR(7),SR(3)] | Number Field in a with defin | 3*x + 7
+[SR(7),SR(3)] | Cyclotomic Field of order 4  | 3*x + 7
+[SR(7),SR(3)] | Algebraic Real Field | 3*x + 7
+[SR(7),SR(3)] | Algebraic Field | 3*x + 7
+[SR(7),SR(3)] | Real Field with 53 bits of p | 3.00000000000000*x + 7.00000000000000
+[SR(7),SR(3)] | Real Double Field | 3.0*x + 7.0
+[SR(7),SR(3)] | Complex Field with 53 bits o | 3.00000000000000*x + 7.00000000000000
+[SR(7),SR(3)] | 5-adic Field with capped rel | (3 + O(5^4))*x + 2 + 5 + O(5^4)
+[SR(7),SR(3)] | 5-adic Ring with capped rela | (3 + O(5^4))*x + 2 + 5 + O(5^4)
+[SR(7),SR(3)] | Finite Field of size 2 (usin | x + 1
+[I,1] | Integer Ring | TypeError
+[I,1] | Rational Field | TypeError
+[I,1] | Finite Field of size 5 | TypeError
+[I,1] | Finite Field in c of size 3^ | TypeError
+[I,1] | Ring of integers modulo 6 | TypeError
+[I,1] | Number Field in a with defin | TypeError
+[I,1] | Cyclotomic Field of order 4  | x + zeta4
+[I,1] | Algebraic Real Field | ValueError
+[I,1] | Algebraic Field | x + I
+[I,1] | Real Field with 53 bits of p | TypeError
+[I,1] | Real Double Field | TypeError
+[I,1] | Complex Field with 53 bits o | x + I
+[I,1] | 5-adic Field with capped rel | TypeError
+[I,1] | 5-adic Ring with capped rela | TypeError
+[I,1] | Finite Field of size 2 (usin | TypeError
+2*(x+1/2)*(x+1/2) | Integer Ring | TypeError
+2*(x+1/2)*(x+1/2) | Rational Field | 2*x^2 + 2*x + 1/2
+2*(x+1/2)*(x+1/2) | Finite Field of size 5 | 2*x^2 + 2*x + 3
+2*(x+1/2)*(x+1/2) | Finite Field in c of size 3^ | 2*x^2 + 2*x + 2
+2*(x+1/2)*(x+1/2) | Ring of integers modulo 6 | ZeroDivisionError
+2*(x+1/2)*(x+1/2) | Number Field in a with defin | 2*x^2 + 2*x + 1/2
+2*(x+1/2)*(x+1/2) | Cyclotomic Field of order 4  | 2*x^2 + 2*x + 1/2
+2*(x+1/2)*(x+1/2) | Algebraic Real Field | 2*x^2 + 2*x + 1/2
+2*(x+1/2)*(x+1/2) | Algebraic Field | 2*x^2 + 2*x + 1/2
+2*(x+1/2)*(x+1/2) | Real Field with 53 bits of p | 2.00000000000000*x^2 + 2.00000000000000*x + 0.500000000000000
+2*(x+1/2)*(x+1/2) | Real Double Field | 2.0*x^2 + 2.0*x + 0.5
+2*(x+1/2)*(x+1/2) | Complex Field with 53 bits o | 2.00000000000000*x^2 + 2.00000000000000*x + 0.500000000000000
+2*(x+1/2)*(x+1/2) | 5-adic Field with capped rel | (2 + O(5^4))*x^2 + (2 + O(5^4))*x + 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4)
+2*(x+1/2)*(x+1/2) | 5-adic Ring with capped rela | (2 + O(5^4))*x^2 + (2 + O(5^4))*x + 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4)
+2*(x+1/2)*(x+1/2) | Finite Field of size 2 (usin | ZeroDivisionError
+(x+0.1)*(x-0.1) | Integer Ring | TypeError
+(x+0.1)*(x-0.1) | Rational Field | x^2 - 1/100
+(x+0.1)*(x-0.1) | Finite Field of size 5 | TypeError
+(x+0.1)*(x-0.1) | Finite Field in c of size 3^ | TypeError
+(x+0.1)*(x-0.1) | Ring of integers modulo 6 | TypeError
+(x+0.1)*(x-0.1) | Number Field in a with defin | x^2 - 1/100
+(x+0.1)*(x-0.1) | Cyclotomic Field of order 4  | x^2 - 1/100
+(x+0.1)*(x-0.1) | Algebraic Real Field | TypeError
+(x+0.1)*(x-0.1) | Algebraic Field | TypeError
+(x+0.1)*(x-0.1) | Real Field with 53 bits of p | x^2 - 0.0100000000000000
+(x+0.1)*(x-0.1) | Real Double Field | x^2 - 0.010000000000000002
+(x+0.1)*(x-0.1) | Complex Field with 53 bits o | x^2 - 0.0100000000000000
+(x+0.1)*(x-0.1) | 5-adic Field with capped rel | (1 + O(5^4))*x^2 + O(5^3)*x + 5^-2 + 5^-1 + 1 + 5 + O(5^2)
+(x+0.1)*(x-0.1) | 5-adic Ring with capped rela | ValueError
+(x+0.1)*(x-0.1) | Finite Field of size 2 (usin | TypeError
+(625*x^2+x+7)/(625*x+1) | Integer Ring | TypeError
+(625*x^2+x+7)/(625*x+1) | Rational Field | TypeError
+(625*x^2+x+7)/(625*x+1) | Finite Field of size 5 | x + 2
+(625*x^2+x+7)/(625*x+1) | Finite Field in c of size 3^ | TypeError
+(625*x^2+x+7)/(625*x+1) | Ring of integers modulo 6 | TypeError
+(625*x^2+x+7)/(625*x+1) | Number Field in a with defin | TypeError
+(625*x^2+x+7)/(625*x+1) | Cyclotomic Field of order 4  | TypeError
+(625*x^2+x+7)/(625*x+1) | Algebraic Real Field | TypeError
+(625*x^2+x+7)/(625*x+1) | Algebraic Field | TypeError
+(625*x^2+x+7)/(625*x+1) | Real Field with 53 bits of p | TypeError
+(625*x^2+x+7)/(625*x+1) | Real Double Field | TypeError
+(625*x^2+x+7)/(625*x+1) | Complex Field with 53 bits o | TypeError
+(625*x^2+x+7)/(625*x+1) | 5-adic Field with capped rel | TypeError
+(625*x^2+x+7)/(625*x+1) | 5-adic Ring with capped rela | TypeError
+(625*x^2+x+7)/(625*x+1) | Finite Field of size 2 (usin | TypeError
+(125*x^2+x+30)/(125*x+1) | Integer Ring | TypeError
+(125*x^2+x+30)/(125*x+1) | Rational Field | TypeError
+(125*x^2+x+30)/(125*x+1) | Finite Field of size 5 | x
+(125*x^2+x+30)/(125*x+1) | Finite Field in c of size 3^ | x
+(125*x^2+x+30)/(125*x+1) | Ring of integers modulo 6 | x
+(125*x^2+x+30)/(125*x+1) | Number Field in a with defin | TypeError
+(125*x^2+x+30)/(125*x+1) | Cyclotomic Field of order 4  | TypeError
+(125*x^2+x+30)/(125*x+1) | Algebraic Real Field | TypeError
+(125*x^2+x+30)/(125*x+1) | Algebraic Field | TypeError
+(125*x^2+x+30)/(125*x+1) | Real Field with 53 bits of p | TypeError
+(125*x^2+x+30)/(125*x+1) | Real Double Field | TypeError
+(125*x^2+x+30)/(125*x+1) | Complex Field with 53 bits o | TypeError
+(125*x^2+x+30)/(125*x+1) | 5-adic Field with capped rel | TypeError
+(125*x^2+x+30)/(125*x+1) | 5-adic Ring with capped rela | TypeError
+(125*x^2+x+30)/(125*x+1) | Finite Field of size 2 (usin | x
+(5^20*x^2+x+7)/(5^20*x+1) | Integer Ring | TypeError
+(5^20*x^2+x+7)/(5^20*x+1) | Rational Field | TypeError
+(5^20*x^2+x+7)/(5^20*x+1) | Finite Field of size 5 | x + 2
+(5^20*x^2+x+7)/(5^20*x+1) | Finite Field in c of size 3^ | TypeError
+(5^20*x^2+x+7)/(5^20*x+1) | Ring of integers modulo 6 | TypeError
+(5^20*x^2+x+7)/(5^20*x+1) | Number Field in a with defin | TypeError
+(5^20*x^2+x+7)/(5^20*x+1) | Cyclotomic Field of order 4  | TypeError
+(5^20*x^2+x+7)/(5^20*x+1) | Algebraic Real Field | TypeError
+(5^20*x^2+x+7)/(5^20*x+1) | Algebraic Field | TypeError
+(5^20*x^2+x+7)/(5^20*x+1) | Real Field with 53 bits of p | TypeError
+(5^20*x^2+x+7)/(5^20*x+1) | Real Double Field | TypeError
+(5^20*x^2+x+7)/(5^20*x+1) | Complex Field with 53 bits o | TypeError
+(5^20*x^2+x+7)/(5^20*x+1) | 5-adic Field with capped rel | TypeError
+(5^20*x^2+x+7)/(5^20*x+1) | 5-adic Ring with capped rela | TypeError
+(5^20*x^2+x+7)/(5^20*x+1) | Finite Field of size 2 (usin | TypeError
+4*x/c | Integer Ring | 2*x
+4*x/c | Rational Field | 2*x
+4*x/c | Finite Field of size 5 | 2*x
+4*x/c | Finite Field in c of size 3^ | 2*x
+4*x/c | Ring of integers modulo 6 | TypeError
+4*x/c | Number Field in a with defin | 2*x
+4*x/c | Cyclotomic Field of order 4  | 2*x
+4*x/c | Algebraic Real Field | 2*x
+4*x/c | Algebraic Field | 2*x
+4*x/c | Real Field with 53 bits of p | 2.00000000000000*x
+4*x/c | Real Double Field | 2.0*x
+4*x/c | Complex Field with 53 bits o | 2.00000000000000*x
+4*x/c | 5-adic Field with capped rel | (2 + O(5^4))*x
+4*x/c | 5-adic Ring with capped rela | (2 + O(5^4))*x
+4*x/c | Finite Field of size 2 (usin | 0
+(2*x+4)/c | Integer Ring | x + 2
+(2*x+4)/c | Rational Field | x + 2
+(2*x+4)/c | Finite Field of size 5 | x + 2
+(2*x+4)/c | Finite Field in c of size 3^ | x + 2
+(2*x+4)/c | Ring of integers modulo 6 | TypeError
+(2*x+4)/c | Number Field in a with defin | x + 2
+(2*x+4)/c | Cyclotomic Field of order 4  | x + 2
+(2*x+4)/c | Algebraic Real Field | x + 2
+(2*x+4)/c | Algebraic Field | x + 2
+(2*x+4)/c | Real Field with 53 bits of p | x + 2.00000000000000
+(2*x+4)/c | Real Double Field | x + 2.0
+(2*x+4)/c | Complex Field with 53 bits o | x + 2.00000000000000
+(2*x+4)/c | 5-adic Field with capped rel | (1 + O(5^4))*x + 2 + O(5^4)
+(2*x+4)/c | 5-adic Ring with capped rela | (1 + O(5^4))*x + 2 + O(5^4)
+(2*x+4)/c | Finite Field of size 2 (usin | x
+1/c | Integer Ring | TypeError
+1/c | Rational Field | 1/2
+1/c | Finite Field of size 5 | 3
+1/c | Finite Field in c of size 3^ | 2
+1/c | Ring of integers modulo 6 | TypeError
+1/c | Number Field in a with defin | 1/2
+1/c | Cyclotomic Field of order 4  | 1/2
+1/c | Algebraic Real Field | 1/2
+1/c | Algebraic Field | 1/2
+1/c | Real Field with 53 bits of p | 0.500000000000000
+1/c | Real Double Field | 0.5
+1/c | Complex Field with 53 bits o | 0.500000000000000
+1/c | 5-adic Field with capped rel | 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4)
+1/c | 5-adic Ring with capped rela | 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4)
+1/c | Finite Field of size 2 (usin | ZeroDivisionError
+(x+RF(1/3))^2 | Integer Ring | TypeError
+(x+RF(1/3))^2 | Rational Field | x^2 + 2/3*x + 1/9
+(x+RF(1/3))^2 | Finite Field of size 5 | TypeError
+(x+RF(1/3))^2 | Finite Field in c of size 3^ | TypeError
+(x+RF(1/3))^2 | Ring of integers modulo 6 | TypeError
+(x+RF(1/3))^2 | Number Field in a with defin | x^2 + 2/3*x + 1/9
+(x+RF(1/3))^2 | Cyclotomic Field of order 4  | x^2 + 2/3*x + 1/9
+(x+RF(1/3))^2 | Algebraic Real Field | TypeError
+(x+RF(1/3))^2 | Algebraic Field | TypeError
+(x+RF(1/3))^2 | Real Field with 53 bits of p | x^2 + 0.666666666666667*x + 0.111111111111111
+(x+RF(1/3))^2 | Real Double Field | x^2 + 0.6666666666666666*x + 0.1111111111111111
+(x+RF(1/3))^2 | Complex Field with 53 bits o | x^2 + 0.666666666666667*x + 0.111111111111111
+(x+RF(1/3))^2 | 5-adic Field with capped rel | (1 + O(5^4))*x^2 + (4 + 5 + 3*5^2 + 5^3 + O(5^4))*x + 4 + 2*5 + 5^3 + O(5^4)
+(x+RF(1/3))^2 | 5-adic Ring with capped rela | (1 + O(5^4))*x^2 + (4 + 5 + 3*5^2 + 5^3 + O(5^4))*x + 4 + 2*5 + 5^3 + O(5^4)
+(x+RF(1/3))^2 | Finite Field of size 2 (usin | TypeError
+RF(1/2)*x | Integer Ring | TypeError
+RF(1/2)*x | Rational Field | 1/2*x
+RF(1/2)*x | Finite Field of size 5 | TypeError
+RF(1/2)*x | Finite Field in c of size 3^ | TypeError
+RF(1/2)*x | Ring of integers modulo 6 | TypeError
+RF(1/2)*x | Number Field in a with defin | 1/2*x
+RF(1/2)*x | Cyclotomic Field of order 4  | 1/2*x
+RF(1/2)*x | Algebraic Real Field | TypeError
+RF(1/2)*x | Algebraic Field | TypeError
+RF(1/2)*x | Real Field with 53 bits of p | 0.500000000000000*x
+RF(1/2)*x | Real Double Field | 0.5*x
+RF(1/2)*x | Complex Field with 53 bits o | 0.500000000000000*x
+RF(1/2)*x | 5-adic Field with capped rel | (3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*x
+RF(1/2)*x | 5-adic Ring with capped rela | (3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*x
+RF(1/2)*x | Finite Field of size 2 (usin | TypeError
+RF(1/2)*x==1 | Integer Ring | TypeError
+RF(1/2)*x==1 | Rational Field | 1/2*x - 1
+RF(1/2)*x==1 | Finite Field of size 5 | TypeError
+RF(1/2)*x==1 | Finite Field in c of size 3^ | TypeError
+RF(1/2)*x==1 | Ring of integers modulo 6 | TypeError
+RF(1/2)*x==1 | Number Field in a with defin | 1/2*x - 1
+RF(1/2)*x==1 | Cyclotomic Field of order 4  | 1/2*x - 1
+RF(1/2)*x==1 | Algebraic Real Field | TypeError
+RF(1/2)*x==1 | Algebraic Field | TypeError
+RF(1/2)*x==1 | Real Field with 53 bits of p | 0.500000000000000*x - 1.00000000000000
+RF(1/2)*x==1 | Real Double Field | 0.5*x - 1.0
+RF(1/2)*x==1 | Complex Field with 53 bits o | 0.500000000000000*x - 1.00000000000000
+RF(1/2)*x==1 | 5-adic Field with capped rel | (3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*x + 4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)
+RF(1/2)*x==1 | 5-adic Ring with capped rela | (3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*x + 4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)
+RF(1/2)*x==1 | Finite Field of size 2 (usin | TypeError
+{0:SR(0.1),1:1} | Integer Ring | TypeError
+{0:SR(0.1),1:1} | Rational Field | x + 1/10
+{0:SR(0.1),1:1} | Finite Field of size 5 | TypeError
+{0:SR(0.1),1:1} | Finite Field in c of size 3^ | TypeError
+{0:SR(0.1),1:1} | Ring of integers modulo 6 | TypeError
+{0:SR(0.1),1:1} | Number Field in a with defin | x + 1/10
+{0:SR(0.1),1:1} | Cyclotomic Field of order 4  | x + 1/10
+{0:SR(0.1),1:1} | Algebraic Real Field | TypeError
+{0:SR(0.1),1:1} | Algebraic Field | TypeError
+{0:SR(0.1),1:1} | Real Field with 53 bits of p | x + 0.100000000000000
+{0:SR(0.1),1:1} | Real Double Field | x + 0.1
+{0:SR(0.1),1:1} | Complex Field with 53 bits o | x + 0.100000000000000
+{0:SR(0.1),1:1} | 5-adic Field with capped rel | (1 + O(5^4))*x + 3*5^-1 + 2 + 2*5 + 2*5^2 + O(5^3)
+{0:SR(0.1),1:1} | 5-adic Ring with capped rela | ValueError
+{0:SR(0.1),1:1} | Finite Field of size 2 (usin | TypeError
+{2:SR(1/2)} | Integer Ring | TypeError
+{2:SR(1/2)} | Rational Field | 1/2*x^2
+{2:SR(1/2)} | Finite Field of size 5 | 3*x^2
+{2:SR(1/2)} | Finite Field in c of size 3^ | 2*x^2
+{2:SR(1/2)} | Ring of integers modulo 6 | ZeroDivisionError
+{2:SR(1/2)} | Number Field in a with defin | 1/2*x^2
+{2:SR(1/2)} | Cyclotomic Field of order 4  | 1/2*x^2
+{2:SR(1/2)} | Algebraic Real Field | 1/2*x^2
+{2:SR(1/2)} | Algebraic Field | 1/2*x^2
+{2:SR(1/2)} | Real Field with 53 bits of p | 0.500000000000000*x^2
+{2:SR(1/2)} | Real Double Field | 0.5*x^2
+{2:SR(1/2)} | Complex Field with 53 bits o | 0.500000000000000*x^2
+{2:SR(1/2)} | 5-adic Field with capped rel | (3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*x^2
+{2:SR(1/2)} | 5-adic Ring with capped rela | (3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*x^2
+{2:SR(1/2)} | Finite Field of size 2 (usin | ZeroDivisionError
+1/(x+1)+1/(x-1)+(x-1)/(x+1) | Integer Ring | TypeError
+1/(x+1)+1/(x-1)+(x-1)/(x+1) | Rational Field | TypeError
+1/(x+1)+1/(x-1)+(x-1)/(x+1) | Finite Field of size 5 | ValueError
+1/(x+1)+1/(x-1)+(x-1)/(x+1) | Finite Field in c of size 3^ | TypeError
+1/(x+1)+1/(x-1)+(x-1)/(x+1) | Ring of integers modulo 6 | TypeError
+1/(x+1)+1/(x-1)+(x-1)/(x+1) | Number Field in a with defin | TypeError
+1/(x+1)+1/(x-1)+(x-1)/(x+1) | Cyclotomic Field of order 4  | TypeError
+1/(x+1)+1/(x-1)+(x-1)/(x+1) | Algebraic Real Field | TypeError
+1/(x+1)+1/(x-1)+(x-1)/(x+1) | Algebraic Field | TypeError
+1/(x+1)+1/(x-1)+(x-1)/(x+1) | Real Field with 53 bits of p | TypeError
+1/(x+1)+1/(x-1)+(x-1)/(x+1) | Real Double Field | TypeError
+1/(x+1)+1/(x-1)+(x-1)/(x+1) | Complex Field with 53 bits o | TypeError
+1/(x+1)+1/(x-1)+(x-1)/(x+1) | 5-adic Field with capped rel | TypeError
+1/(x+1)+1/(x-1)+(x-1)/(x+1) | 5-adic Ring with capped rela | TypeError
+1/(x+1)+1/(x-1)+(x-1)/(x+1) | Finite Field of size 2 (usin | 1
+sum | Integer Ring | 2*x^2 + x
+sum | Rational Field | 2*x^2 + x
+sum | Finite Field of size 5 | 2*x^2 + x
+sum | Finite Field in c of size 3^ | 2*x^2 + x
+sum | Ring of integers modulo 6 | 2*x^2 + x
+sum | Number Field in a with defin | 2*x^2 + x
+sum | Cyclotomic Field of order 4  | 2*x^2 + x
+sum | Algebraic Real Field | 2*x^2 + x
+sum | Algebraic Field | 2*x^2 + x
+sum | Real Field with 53 bits of p | 2.00000000000000*x^2 + x
+sum | Real Double Field | 2.0*x^2 + x
+sum | Complex Field with 53 bits o | 2.00000000000000*x^2 + x
+sum | 5-adic Field with capped rel | (2 + O(5^4))*x^2 + (1 + O(5^4))*x
+sum | 5-adic Ring with capped rela | (2 + O(5^4))*x^2 + (1 + O(5^4))*x
+sum | Finite Field of size 2 (usin | x
+[False, False, False, False, True, False, True, True, False, False, False, False, True, False]
+[False, False, False, False, True, False, True, True, False, False, True, False, True, False]
+[False, False, False, False, False, False, False, False, False, False, False, False, False, False]
+[False, False, False, False, True, True, True, True, False, False, True, True, True, False]
+[[False, False, True, True, False, True, True], [False, False, True, True, False, True, True], [False, False, False, False, False, False, False]]
+524288 True
+Converting an expression of degree 1048576 to a dense polynomial 
+Converting an expression of degree 1099511627776 to a dense polynomial 
+Converting an expression of degree 2000000 to a dense polynomial 
+Converting an expression of degree 2000000 to a dense polynomial 

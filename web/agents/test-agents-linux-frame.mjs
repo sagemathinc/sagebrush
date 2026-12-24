@@ -63,11 +63,11 @@ try {
   await new Promise((r) => (cdp.onopen = r));
   let n = 0;
   const waiting = new Map(), sessions = new Map();
-  let exceptions = [];
+  let exceptions = [], dialogs = 0;
   cdp.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); return; }
-    if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
+    if (m.method === "Page.javascriptDialogOpening") dialogs++, cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
     else if (m.method === "Runtime.exceptionThrown" && !m.sessionId) exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     else if (m.method === "Target.attachedToTarget") { const s = m.params.sessionId; sessions.set(m.params.targetInfo.targetId, s); void send("Runtime.runIfWaitingForDebugger", {}, s); }
   };
@@ -321,6 +321,17 @@ try {
   const t8 = afterClear.find((m) => m.turn).turn;
   await fe(`(__f.send({ event: { turn: ${t8.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
   await sleep(300);
+  // ---- into the back/forward cache with an agent at work, and back: it's stopped as the page goes, and the page loads
+  //      afresh without the browser's "Leave site?", though the frame hasn't said the turn ended
+  await say("work on");
+  await fUntil(`__f.seen.filter((m) => m.turn).length >= 2`);
+  await ev(`(window.__same = true, dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })), true)`);
+  await fUntil(`__f.seen.some((m) => m.interrupt)`);
+  dialogs = 0;
+  await ev(`(dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })), true)`).catch(() => {});
+  let again = false;
+  for (let i = 0; i < 40 && !again; i++) { await sleep(100); again = await ev(`!window.__same`).catch(() => false); }
+  ok("LF-back-unasked", again && dialogs === 0, "left with an agent at work, then Back: loaded afresh, unasked", { again, dialogs });
   ok("LF-no-exceptions", exceptions.length === 0, "no page exceptions", exceptions);
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;

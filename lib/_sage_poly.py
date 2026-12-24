@@ -730,6 +730,33 @@ def _derivative_count(args, gen, name):
 
 
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+def _numbers(x, B):
+    """The coefficients x with symbolic numbers in the ring B (SR(0.1) is 1/10 in QQ, as Sage)."""
+    if not any(hasattr(c, "_s") for c in x):
+        return x
+    from _sage_expr import Expression, _in_base
+    return [_in_base(B, c) if isinstance(c, Expression) else c for c in x]
+
+
+def _symbolic_poly(x, ring):
+    """A symbolic expression or function x as a polynomial in ring; None for any other x.
+
+    A fraction that reduces to a polynomial is one over every base::
+
+        sage: Zmod(6)['x']((x^2 - 1)/(x - 1)), Qp(5, 2)['x']((x^2 - 1)/(x - 1))  # sagebrush only (Sage: TypeError)
+        (x + 1, (1 + O(5^2))*x + 1 + O(5^2))
+        sage: try:  # sagebrush only
+        ....:     QQ['x'](x^(2^21))
+        ....: except MemoryError as e:
+        ....:     print(e.need_bytes)
+        16777224
+    """
+    if not hasattr(x, "_s") and type(x).__name__ != "SymbolicFunction":
+        return None  # (without loading the symbolic module)
+    from _sage_expr import Expression, _callable, _expr, _in_ring
+    return _in_ring(_expr(x), ring) if isinstance(x, Expression) or _callable(x) else None
+
+
 class PolynomialRing_(_ParentMethods):
     """Univariate Polynomial Ring in x over ZZ or QQ.
 
@@ -855,6 +882,19 @@ class PolynomialRing_(_ParentMethods):
             (3*x^2 + 2*x + 1, 5, x^2 + 1)
             sage: R({0: 2, 3: 1/2, 5: 0})
             1/2*x^3 + 2
+
+        A symbolic expression is a polynomial in the variable of the ring's name::
+
+            sage: y = var('y')
+            sage: R(SR.var('x')^2/2 + 1), GF(5)['x'](SR.var('x') + 7)
+            (1/2*x^2 + 1, x + 2)
+            sage: R(y)
+            Traceback (most recent call last):
+            ...
+            TypeError: y is not a variable of Univariate Polynomial Ring in x over Rational Field
+
+        A dictionary or a polynomial becomes a dense list::
+
             sage: try:  # sagebrush only
             ....:     R({2^30: 1})
             ....: except MemoryError as e:
@@ -905,7 +945,7 @@ class PolynomialRing_(_ParentMethods):
                 raise TypeError("fraction must have unit denominator")
             raise TypeError("denominator must be a unit")
         if isinstance(x, (list, tuple)):
-            f = Polynomial(self, list(x))
+            f = Polynomial(self, _numbers(list(x), self._base))
             if f.parent() is not self:
                 raise TypeError("no conversion of this rational to integer")
             return f
@@ -916,6 +956,9 @@ class PolynomialRing_(_ParentMethods):
             import _sage_ff
             r = _sage_ff._eval_str(x, self._name, self.gen(), QQ)
             return self(r if isinstance(r, Polynomial) else self._base(r))
+        p = _symbolic_poly(x, self)
+        if p is not None:
+            return p
         if self._base is ZZ and (isinstance(x, _F) or type(x) is _sa().Rational):
             x = ZZ(x)
         return Polynomial(self, [x])
@@ -959,6 +1002,7 @@ def _dict_coefficient(B, c):
     a nonintegral coefficient in ZZ must not promote the ring to QQ)."""
     import _sage_ff
     import _sage_nfpoly
+    c = _numbers([c], B)[0]
     if isinstance(c, _sage_ff.IntegerMod) and (B is QQ or _sage_nfpoly.is_number_field(B)):
         c = c.lift()
     if isinstance(B, _sage_ff.FiniteField_ext):

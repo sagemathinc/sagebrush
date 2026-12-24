@@ -1155,11 +1155,34 @@ _CARETS = {"caretleftbase": [(0, 0.5), (-0.75, 0), (0, -0.5)], "caretrightbase":
            "caretupbase": [(0.5, 0), (0, 0.75), (-0.5, 0)], "caretdownbase": [(-0.5, 0), (0, -0.75), (0.5, 0)]}
 
 
+# (matplotlib's tick-like markers '1' to '4', three lines from the center, and its polygons, y up, in units of half the
+# marker's size, from Matplotlib 3.11.1's markers.py (matplotlib License; NOTICE.md))
+_TRI_ARMS = {"1": [(0, -1), (0.8, 0.5), (-0.8, 0.5)], "2": [(0, 1), (-0.8, -0.5), (0.8, -0.5)],
+             "3": [(-1, 0), (0.5, -0.8), (0.5, 0.8)], "4": [(1, 0), (-0.5, 0.8), (-0.5, -0.8)]}
+
+
+def _marker_polygon(m):
+    """the vertices of matplotlib's pentagon, hexagons, octagon, filled plus and filled x; None for another marker"""
+    if m in ("p", "h", "H", "8"):
+        n, turn = {"p": (5, 0), "h": (6, 0), "H": (6, 30), "8": (8, 22.5)}[m]
+        at = [math.radians(90 + turn + 360 * k / n) for k in range(n)]
+        return [(math.cos(a), math.sin(a)) for a in at]
+    if m == "P":
+        return [(a / 3, b / 3) for a, b in ((-1, -3), (1, -3), (1, -1), (3, -1), (3, 1), (1, 1), (1, 3), (-1, 3), (-1, 1),
+                                            (-3, 1), (-3, -1), (-1, -1))]
+    if m == "X":
+        return [(a / 2, b / 2) for a, b in ((-1, -2), (0, -1), (1, -2), (2, -1), (1, 0), (2, 1), (1, 2), (0, 1), (-1, 2),
+                                            (-2, 1), (-1, 0), (-2, -1))]
+    return None
+
+
 def _marker(m, x, y, r, color, edge=None, ew=0.8, line_stroke=None):
     """one marker; line_stroke, (color, width): a marker of lines alone ('+', 'x', '_', '|') stroked in it, as
     matplotlib strokes those in the marker's edge color and width (a width of 0 draws nothing)"""
     c = _esc(color)
-    if line_stroke is not None and m in ("+", "x", "_", "|"):
+    if m in ("None", "none", "", " "):
+        return ""
+    if line_stroke is not None and (m in ("+", "x", "_", "|") or m in _TRI_ARMS):
         if not line_stroke[1] or not line_stroke[0]:
             return ""
         c = _esc(line_stroke[0])
@@ -1190,6 +1213,9 @@ def _marker(m, x, y, r, color, edge=None, ew=0.8, line_stroke=None):
     if m in ("_", "|"):
         d = "M%s %sH%s" % (_fmt(x - r), Y, _fmt(x + r)) if m == "_" else "M%s %sV%s" % (X, _fmt(y - r), _fmt(y + r))
         return '<path d="%s" stroke="%s" stroke-width="%s" fill="none"/>' % (d, c, "%g" % line_stroke[1] if line_stroke else "1.2")
+    if m in _TRI_ARMS:
+        d = "".join("M%s %sL%s %s" % (X, Y, _fmt(x + r * a), _fmt(y - r * b)) for a, b in _TRI_ARMS[m])
+        return '<path d="%s" stroke="%s" stroke-width="%s" fill="none"/>' % (d, c, "%g" % line_stroke[1] if line_stroke else "1.39")
     if m in ("+", "x"):
         if m == "+":
             d = "M%s %sH%sM%s %sV%s" % (_fmt(x - r), Y, _fmt(x + r), X, _fmt(y - r), _fmt(y + r))
@@ -1207,7 +1233,8 @@ def _marker(m, x, y, r, color, edge=None, ew=0.8, line_stroke=None):
             rad = 1.4 if k % 2 == 0 else 0.6
             pts.append((rad * math.cos(a), -rad * math.sin(a)))
     else:
-        pts = shapes.get(m, shapes["D"])
+        pts = _marker_polygon(m)
+        pts = shapes.get(m, shapes["D"]) if pts is None else [(a, -b) for a, b in pts]
     d = "M" + "L".join("%s %s" % (_fmt(x + r * a), _fmt(y + r * b)) for a, b in pts) + "Z"
     return '<path d="%s" fill="%s"%s/>' % (d, c, st)
 
@@ -1269,7 +1296,7 @@ class Polygon(Primitive):
                 # without its closing segment)
                 face = "" if not o.get("fill", True) else self._svg_ring(P, xs, ys, dict(o, edgecolor=None))
                 return face + self._svg_ring(P, xs, ys, dict(o, fill=False), close=False)
-        pts = [P.map(x, y) for x, y in zip(xs, ys)]
+        pts = [P.map(x, y, clip=o.get("log_clip", False)) for x, y in zip(xs, ys)]
         pts = [p for p in pts if p is not None]
         if len(pts) < 2:
             return ""
@@ -1334,19 +1361,18 @@ class Rects(Primitive):
         if lw is not None and lw == 0:
             edge = None
         lw = 0.8 if lw is None else abs(lw)
+        dashes = _dash_attrs(o, o.get("dash"))
         # (an edge color for each bar, matplotlib's edgecolor= as a list; one for all of them otherwise)
         edges = o.get("edgecolors")
         # (each bar's own style, once a bar has one its options above can't say: its Rectangle's setters, no fill)
         styles = o.get("bar_styles")
         out = []
         for i, (x, y, w, h) in enumerate(self.rects):
-            if x != x or y != y or w != w or h != h:  # (a bar removed, or with a NaN: not drawn, as matplotlib's)
+            # (a bar removed, or with a NaN: not drawn, as matplotlib's; an end at 0 or less on a log axis is far off the
+            # picture, its edge too, as matplotlib's nonpositive='clip')
+            if x != x or y != y or w != w or h != h:
                 continue
-            if P.ylog and y <= 0:  # a bar from 0 on a log axis starts at the bottom
-                h, y = y + h - P.ylo, P.ylo
-            if P.xlog and x <= 0:
-                w, x = x + w - P.xlo, P.xlo
-            a, b = P.map(x, y, clamp=True), P.map(x + w, y + h, clamp=True)
+            a, b = P.map(x, y, clip=True), P.map(x + w, y + h, clip=True)
             if a is None or b is None:
                 continue
             if styles:
@@ -1362,14 +1388,14 @@ class Rects(Primitive):
                     _fmt(min(a[0], b[0])), _fmt(min(a[1], b[1])), _fmt(abs(b[0] - a[0])), _fmt(abs(b[1] - a[1])),
                     _esc(s["fill"]), _alpha_each(al),
                     ' stroke="%s" stroke-width="%s"' % (_esc(e), "%g" % wd) if stroke else "",
-                    ' stroke-dasharray="%s"' % s["dash"] if stroke and s["dash"] else ""))
+                    _dash_attrs(s, s["dash"]) if stroke else ""))
                 continue
             c = colors[i % len(colors)] if colors else fill
             e = edges[i % len(edges)] if edges else edge
             wd = lws[i % len(lws)] if lws else lw
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>' % (
                 _fmt(min(a[0], b[0])), _fmt(min(a[1], b[1])), _fmt(abs(b[0] - a[0])), _fmt(abs(b[1] - a[1])), _esc(c),
-                ' stroke="%s" stroke-width="%s"' % (_esc(e), "%g" % wd) if e and e != "none" and wd != 0 else ""))
+                ' stroke="%s" stroke-width="%s"%s' % (_esc(e), "%g" % wd, dashes) if e and e != "none" and wd != 0 else ""))
         return "<g%s>%s</g>" % ("" if styles else _alpha_each(o.get("alpha")), "".join(out))
 
     def describe(self):
@@ -2063,10 +2089,12 @@ class _Placed:
             return v
         return math.log10(v) if v is not None and v > 0 else None
 
-    def map(self, x, y, clamp=True):
+    def map(self, x, y, clamp=True, clip=False):
         if x is None or y is None:
             return None
-        tx, ty = self._t(x, self.xlog), self._t(y, self.ylog)
+        # (clip: 0 or less on a log axis is far below its low end, as matplotlib's nonpositive='clip')
+        tx = -1000.0 if clip and self.xlog and x <= 0 else self._t(x, self.xlog)
+        ty = -1000.0 if clip and self.ylog and y <= 0 else self._t(y, self.ylog)
         if tx is None or ty is None:
             return None
         px = self.left + (tx - self._x0) / (self._x1 - self._x0) * self.w
@@ -3967,8 +3995,10 @@ class Panel:
                 loc = self._best_legend_loc(P, place, w, h)
             lx, ly = place(loc)
         self._legend_box = (lx, ly, w, h)  # (render_svg widens the figure to a legend outside it)
-        out = ['<g class="sb-legend"><rect x="%s" y="%s" width="%s" height="%s" rx="3" style="fill: var(--sb-legend-bg, #fff)" fill-opacity="0.85" stroke="currentColor" stroke-opacity="0.25"/>' % (
-            _fmt(lx), _fmt(ly), _fmt(w), _fmt(h))]
+        out = ['<g class="sb-legend">']
+        if o.get("legend_frame", True):
+            out[0] += '<rect x="%s" y="%s" width="%s" height="%s" rx="3" style="fill: var(--sb-legend-bg, #fff)" fill-opacity="0.85" stroke="currentColor" stroke-opacity="0.25"/>' % (
+                _fmt(lx), _fmt(ly), _fmt(w), _fmt(h))
         if title:
             out.append('<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" font-size="%s"%s>%s</text>' % (
                 _fmt(lx + w / 2), _fmt(ly + 13 * kt), _fmt(11 * kt), _BOLD if title_bold else "",

@@ -226,11 +226,12 @@ export function openMemory(o: MemoryOptions) {
     if (!macOk(n)) { n.untrusted = true; log(`[memory] ${f} wasn't written by this host (its MAC doesn't match): shown as such, never as the person's word`); }
     notes.set(id, n);
   }
-  // (a new version written whose old one wasn't marked (a crash between the two writes): marked now)
+  // (a new version written whose old one wasn't marked (a crash between the two writes): marked now; one the host
+  //  didn't write waits for the person's confirm)
   for (const n of [...notes.values()]) {
     const old = n.replaces ? notes.get(n.replaces) : undefined;
     const by: Who = n.author.by === "person" ? { by: "person" } : { by: "agent", conversation: n.source?.conversation ?? "" };
-    if (old && !old.superseded_by && supersedesAtOnce(old, by)) {
+    if (old && !n.untrusted && !old.superseded_by && supersedesAtOnce(old, by)) {
       try { save({ ...old, superseded_by: n.id, updated: now(), version: old.version + 1 }); } catch (e) { log(`[memory] ${old.id} couldn't be marked superseded: ${(e as Error).message}`); }
     }
   }
@@ -246,17 +247,20 @@ export function openMemory(o: MemoryOptions) {
   const writesBy = new Map<string, number[]>(), alerted = new Map<string, number>();
   const shownIn = new Map<string, Record<string, number>>();
 
-  /** Write a note's file (with the host's MAC), then keep it: memory changes only once the file is written. A note the
-   *  host writes is the host's again (the person's edit of an untrusted note vouches for it). */
-  function save(n: Note, vouch = false) {
+  /** Write a note's file (with the host's MAC), then keep it: memory changes only once the file is written. A note that
+   *  wasn't the host's stays so through every change of it, but those in which the person takes its words for their own:
+   *  an edit, a confirm, an approval, which take the mark off it (`vouched`). */
+  function save(n: Note) {
     const { untrusted: _u, mac: _m, ...clean } = n;
-    // (a note that wasn't the host's stays so through any change but the person's own)
-    const keep = !!n.untrusted && !vouch;
+    const keep = !!n.untrusted;
     const out: Note = o.macKey && !keep ? { ...clean, mac: macOf(clean) } : clean;
     writeFileAtomic(join(notesDir, `${n.id}.md`), enc(out));
     notes.set(n.id, keep ? { ...out, untrusted: true } : out);
   }
-  const tell = (n: Note) => { for (const f of listeners) { try { f(n); } catch (e) { log(`[memory] a listener failed: ${(e as Error).message}`); } } };
+  /** (An approval in a file the host didn't write isn't the person's: it goes, and only their approving gives one.) */
+  const vouched = (n: Note): Note => { if (!n.untrusted) return n; const { untrusted: _u, approved: _a, ...own } = n; return own; };
+  /** Tell the listeners of a note, as it was saved. */
+  const tell = (n: Note) => { const saved = notes.get(n.id) ?? n; for (const f of listeners) { try { f(saved); } catch (e) { log(`[memory] a listener failed: ${(e as Error).message}`); } } };
   const newId = () => {
     for (;;) { const id = `${now().toString(36)}-${randomBytes(4).toString("hex")}`; if (!notes.has(id)) return id; }
   };
@@ -278,7 +282,7 @@ export function openMemory(o: MemoryOptions) {
     for (const c of e.changes) if (c.before && notes.get(c.id)?.version !== c.before.version) return { ok: false, why: `${c.id} changed meanwhile; nothing was rewritten` };
     const done: { id: string; before: Note | null }[] = [];
     try {
-      for (const c of e.changes) { if (c.after) { save(c.after, e.by !== "gardener"); done.push({ id: c.id, before: c.before }); } }
+      for (const c of e.changes) { if (c.after) { save(c.after); done.push({ id: c.id, before: c.before }); } }
       const entry: LogEntry = { id: `c-${randomBytes(6).toString("hex")}`, at: now(), ...e };
       const next = trimLog([...history, entry]);
       writeState(logPath, LOG_FORMAT, next);
@@ -286,7 +290,7 @@ export function openMemory(o: MemoryOptions) {
       for (const c of e.changes) if (c.after) tell(c.after);
       return { ok: true, entry };
     } catch (err) {
-      for (const d of done.reverse()) { if (d.before) { try { save(d.before, !d.before.untrusted); } catch {} } }
+      for (const d of done.reverse()) { if (d.before) { try { save(d.before); } catch {} } }
       return { ok: false, why: `it couldn't be saved: ${(err as Error).message}` };
     }
   }
@@ -426,11 +430,12 @@ export function openMemory(o: MemoryOptions) {
     const t = now();
     next.updated = t; next.version = n.version + 1;
     next.edits = [...(n.edits ?? []), { at: t, fields }].slice(-EDITS_MAX);
-    const r = apply({ action: "edit", summary: `edited ${n.kind} ${n.id} (${fields.join(", ")}): ${next.description.slice(0, 80)}`, changes: [{ id, before: n, after: next }] });
+    const r = apply({ action: "edit", summary: `edited ${n.kind} ${n.id} (${fields.join(", ")}): ${next.description.slice(0, 80)}`, changes: [{ id, before: n, after: vouched(next) }] });
     if (!r.ok) return r;
     const warns: string[] = [];
-    if (n.kind === "brief" && n.approved && (fields.includes("description") || fields.includes("body"))) warns.push("its text changed, so its approval no longer matches: agents don't get it until you approve it again");
-    return { ok: true, note: next, entry: r.entry, ...(warns.length ? { warn: warns.join("; ") } : {}) };
+    if (n.untrusted && n.approved) warns.push("the approval in its file wasn't given here: agents don't get it until you approve it");
+    else if (n.kind === "brief" && n.approved && (fields.includes("description") || fields.includes("body"))) warns.push("its text changed, so its approval no longer matches: agents don't get it until you approve it again");
+    return { ok: true, note: notes.get(id)!, entry: r.entry, ...(warns.length ? { warn: warns.join("; ") } : {}) };
   }
 
   /** Undo one entry of the change log: each note back as it was (its version moves on). Refused if a note changed since. */
@@ -474,26 +479,28 @@ export function openMemory(o: MemoryOptions) {
     const pendingReplace = !!waiting && !waiting.superseded_by;
     if (what.confirm === true && !OWN_WORD(n.kind) && !pendingReplace) return { ok: false, why: "only a decision or profile note, or a new version waiting to replace another, is confirmed" };
     if (what.approve !== undefined && n.kind !== "brief") return { ok: false, why: "only a brief is approved" };
-    const next: Note = { ...n, updated: now(), version: n.version + 1 };
-    let changed = false;
+    // (their confirm or approval makes it the host's; pinned, put away or brought back, it's still what it was)
+    const own = !!n.untrusted && (what.confirm === true || what.approve === true);
+    const next: Note = { ...(own ? vouched(n) : n), updated: now(), version: n.version + 1 };
+    let changed = own;
     if (what.pinned !== undefined && !!n.pinned !== what.pinned) { if (what.pinned) next.pinned = true; else delete next.pinned; changed = true; }
     if (what.archived !== undefined && !!n.archived !== what.archived) { if (what.archived) next.archived = true; else delete next.archived; changed = true; }
     if (what.confirm === true && OWN_WORD(n.kind) && n.provenance !== "confirmed") { next.provenance = "confirmed"; changed = true; }
     if (what.confirm === true && pendingReplace) changed = true;
     if (what.approve !== undefined) {
       const fp = fingerprint(n);
-      if (what.approve && n.approved?.fingerprint !== fp) { next.approved = { fingerprint: fp, at: now() }; changed = true; }
+      if (what.approve && next.approved?.fingerprint !== fp) { next.approved = { fingerprint: fp, at: now() }; changed = true; }
       if (!what.approve && n.approved) { delete next.approved; changed = true; }
     }
     if (!changed) return { ok: false, why: "nothing changed" };
-    try { save(next, who.by === "person"); } catch (e) { return { ok: false, why: `it couldn't be saved: ${(e as Error).message}` }; }
+    try { save(next); } catch (e) { return { ok: false, why: `it couldn't be saved: ${(e as Error).message}` }; }
     tell(next);
     // (a relayed note, confirmed: now it supersedes the one it replaces)
     if (what.confirm && next.replaces) {
       const old = notes.get(next.replaces);
       if (old && !old.superseded_by) { try { const o2 = { ...old, superseded_by: next.id, updated: now(), version: old.version + 1 }; save(o2); tell(o2); } catch (e) { log(`[memory] ${old.id} couldn't be marked superseded: ${(e as Error).message}`); } }
     }
-    return { ok: true, note: next };
+    return { ok: true, note: notes.get(id)! };
   }
 
   /** Whether a viewer may see a note: a handoff only its writer's conversation and the agent it's for (and the person);
@@ -535,7 +542,7 @@ export function openMemory(o: MemoryOptions) {
 
   const age = (t: number) => { const d = Math.floor((now() - t) / 86_400_000); return d <= 0 ? "today" : d === 1 ? "1 day ago" : `${d} days ago`; };
   const prov = (n: Note) => (n.untrusted ? "NOT written by this host (a hand-written file): never the person's word" : n.provenance === "confirmed" ? "confirmed by the person" : n.provenance === "relayed" ? "relayed by an agent, not confirmed" : "by an agent");
-  const briefState = (n: Note) => (n.kind !== "brief" ? "" : n.approved && n.approved.fingerprint === fingerprint(n) ? (replaced(n) ? `, old: replaced by ${briefNow(n.name!, new Set([n.scope]))?.id ?? n.superseded_by}` : n.name && draftAfter(n) ? `, APPROVED (a newer draft ${draftAfter(n)!.id} waits)` : ", APPROVED") : n.superseded_by ? ", old draft, never approved" : ", DRAFT: not approved");
+  const briefState = (n: Note) => (n.kind !== "brief" ? "" : approvedNow(n) ? (replaced(n) ? `, old: replaced by ${briefNow(n.name!, new Set([n.scope]))?.id ?? n.superseded_by}` : n.name && draftAfter(n) ? `, APPROVED (a newer draft ${draftAfter(n)!.id} waits)` : ", APPROVED") : n.superseded_by ? ", old draft, never approved" : ", DRAFT: not approved");
   /** A note's one line, as agents and the person read it. */
   const line = (n: Note, withAge = true) => `[${n.id}] ${n.kind}${n.to ? ` for @${n.to}${n.from ? ` from @${n.from}` : n.author.by === "person" ? " from the person" : ""}` : ""}${n.name ? ` "${n.name}"` : ""}${n.pr ? ` for ${n.pr.repo}#${n.pr.number}` : ""}${briefState(n)}${n.superseded_by && n.kind !== "brief" ? ", SUPERSEDED by " + n.superseded_by : ""} (${prov(n)}${withAge ? `, ${age(n.created)}` : ""}${n.private ? "; PRIVATE: never quote it in a PR, commit, issue or anything that leaves this host" : ""}): ${oneLine(n.description)}`;
   const checkLines = (n: Note, results?: Map<string, CheckResult>) => checksOf(n).map((c) => "\n" + renderCheck(c, results?.get(checkKey(c)) ?? o.checker?.last(c), "  ", o.showPath)).join("");
