@@ -241,6 +241,10 @@ def _expand(e, style, braces=False, follow=None):
     if isinstance(e, Missing):
         return ""
     if isinstance(e, RClosure):
+        if len(e.definition.args) > 2:
+            # (z <- quote(function(x) x); z[[4]] <- 1; eval(z) works as a function, and R 4.5.3 shows the 1 in its place)
+            from .eval import NotSupported
+            raise NotSupported("showing a function made from a call with a fourth part")
         formals, body = (value for _, value in e.definition.args)
         return ["function (", GROUP] + _formal_parts(formals.items, style) + [END, ") ", NEWLINE, body]
     if isinstance(e, REnv):

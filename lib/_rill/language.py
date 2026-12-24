@@ -92,6 +92,15 @@ def _pairs(n, lists=4):
     return mem.hold((mem.PAIR_BYTES + (1 + lists) * SLOT) * n, n)
 
 
+def _room(x, n):
+    """A reservation for n places of an object of x's kind that are filled and put together again: a call's are pairs."""
+    return _pairs(n, 8) if isinstance(x, Lang) else mem.hold(8 * SLOT * n, n)
+
+
+def _length_of(v):
+    return len(v.data) if isinstance(v, (RVector, RList, RExpr)) else 0
+
+
 def items(v):
     """A call's parts, or an expression's or pairlist's elements, as a list."""
     if not isinstance(v, Lang):
@@ -823,7 +832,7 @@ def _function(sess, v, call):
         except RError:
             raise NotSupported("%s() of a name bound to no function" % call.fn.name)
     if isinstance(v, RClosure):
-        return v.definition.args
+        return v.definition.args[:2]
     if isinstance(v, RBuiltin):
         if v.name in PRIMITIVES:
             return None
@@ -1001,11 +1010,13 @@ def _index(sess, f, call, args):
         return None
     if len(args) != 2 or args[1][0] is not None or isinstance(x, Lang) and x.attrs:
         raise NotSupported("`[` of a language object with these arguments")
-    got = index_list(items(x), args[1][1], call)
-    if isinstance(x, RExpr) and got.attrs and None in got.attrs["names"].data:
-        raise NotSupported("`[` of an expression vector past its end")
-    # (part of a pairlist is a list, R 4.5.3)
-    return got if isinstance(x, RPairlist) else like(x, RList([e for e in got.data], got.attrs))
+    # (the subscript may take a part many times: quote(f(a))[rep(1, 1e6)])
+    with _room(x, _length_of(args[1][1])):
+        got = index_list(items(x), args[1][1], call)
+        if isinstance(x, RExpr) and got.attrs and None in got.attrs["names"].data:
+            raise NotSupported("`[` of an expression vector past its end")
+        # (part of a pairlist is a list, R 4.5.3)
+        return got if isinstance(x, RPairlist) else like(x, RList([e for e in got.data], got.attrs))
 
 
 def _double_bracket(sess, f, call, args):
@@ -1051,7 +1062,8 @@ def _put(x, i, value, call):
     k, name = _placed(lst, i, call)
     if value is NULL and name is None and k >= len(lst.data) and isinstance(x, (Lang, RPairlist)):
         raise RError("subscript out of bounds", call)
-    with mem.reserve(max(len(lst.data), k) + 1, "list"):
+    # (a far subscript fills all places before it)
+    with _room(x, max(len(lst.data), k) + 1):
         data = list(lst.data)
         names = list(lst.attrs["names"].data) if lst.attrs else None
         if value is NULL:
@@ -1135,24 +1147,25 @@ def _index_setter(sess, f, call, args):
     if len(args) != 3 or not isinstance(value, (RList, RExpr, RVector)) or not isinstance(args[1][1], RVector) or \
             args[1][1].type == "character":
         raise NotSupported("[<- of a language object with these arguments")
-    new = [v for _, v in elements(value)]
-    at = _positions(args[1][1], lst, call)
-    # (a subscript past the end makes the parts before it NULL, and a logical one longer than x makes x as long, R 4.5.3)
-    n = max(max(at, default=-1) + 1 if None not in at else 0, len(args[1][1].data) if args[1][1].type == "logical" else 0)
-    if None in at or not new or len(at) % len(new):
-        raise NotSupported("[<- of a language object with this subscript or value")
-    with mem.reserve(len(lst.data) + len(at) + n, "list"):
-        data = list(lst.data)
-        names = list(lst.attrs["names"].data) if lst.attrs else None
-        more = max(n - len(data), 0)
-        data.extend([NULL] * more)
-        if names is not None:
-            names.extend([""] * more)
-        for j, k in enumerate(at):
-            data[k] = new[j % len(new)]
-        lst = RList(data, {"names": chr_(names)} if names is not None else None)
-        # (a pairlist becomes a list, R 4.5.3)
-        return lst if isinstance(x, RPairlist) else like(x, lst)
+    with _room(x, _length_of(args[1][1]) + _length_of(value)):
+        new = [v for _, v in elements(value)]
+        at = _positions(args[1][1], lst, call)
+        # (a subscript past the end makes the parts before it NULL, and a logical one longer than x makes x as long, R 4.5.3)
+        n = max(max(at, default=-1) + 1 if None not in at else 0, len(args[1][1].data) if args[1][1].type == "logical" else 0)
+        if None in at or not new or len(at) % len(new):
+            raise NotSupported("[<- of a language object with this subscript or value")
+        with _room(x, max(len(lst.data), n)):
+            data = list(lst.data)
+            names = list(lst.attrs["names"].data) if lst.attrs else None
+            more = max(n - len(data), 0)
+            data.extend([NULL] * more)
+            if names is not None:
+                names.extend([""] * more)
+            for j, k in enumerate(at):
+                data[k] = new[j % len(new)]
+            lst = RList(data, {"names": chr_(names)} if names is not None else None)
+            # (a pairlist becomes a list, R 4.5.3)
+            return lst if isinstance(x, RPairlist) else like(x, lst)
 
 
 def _names_setter(sess, f, call, args):
