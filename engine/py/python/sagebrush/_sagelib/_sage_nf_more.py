@@ -2,6 +2,7 @@
 (lib/_sage_nf.py's _more): as the number it is (float, order, rounding, gcd, the symbolic form), beside operands
 of other rings (inexact numbers, SR, AA, QQbar, polynomials, other cyclotomic fields), and the maps between
 cyclotomic fields.  Values, errors and printing are the same whenever this loads."""
+import math as _math
 from fractions import Fraction as _F
 
 from _sage_nf import (NumberField_absolute, NumberFieldElement, CyclotomicField, _RationalValue, _cyclo_maps, _cyclo_order,
@@ -546,12 +547,22 @@ class RationalValueMethods:
 
             sage: K.<a> = QuadraticField(2); (3*a).floor(), (-a).floor(), K(7/2).floor()
             (4, -2, 3)
+            sage: b = NumberField(x^2 - x - 1, 'b').gen(); (3*b/2).floor(), (-b).floor(), b.ceil(), srange(b)
+            (2, -2, 2, [0, 1])
         """
         if self._is_rational():
             return _sa().floor(_sa().QQ(self._rational_()))
         self._sign()  # (a TypeError where the field has no real embedding)
         if self._K._n > 2:
             return _algebraic(self).floor()
+        if self._K._emb is None:
+            # (u + v*a = (n + m*sqrt(D))/d, a the larger root of x^2 + p*x + q as in the order)
+            q, p = _F(self._K._f[0]), _F(self._K._f[1])
+            u, v = (_F(c) for c in self._c)
+            u, w = u - v * p / 2, v * v * (p * p / 4 - q)
+            d = _math.lcm(u.denominator, w.denominator)
+            r = _math.isqrt(int(w * d * d))
+            return _sa().Integer((int(u * d) + (r if v > 0 else -r - 1)) // d)
         return _sa().floor(_sa().SR(self))
 
     def ceil(self):

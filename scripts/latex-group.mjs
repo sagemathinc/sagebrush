@@ -161,7 +161,9 @@ export const LATEX_LAZY_CAPS = {
   // (72,448 / 24,788: Dec 23 2026, #9987 Delegate: why it's missing, the remembered choice in the Allow dialog, titles cut
   //  on whole characters (Intl.Segmenter where available) and the pinned Allow and Cancel; measured on a fresh build of the
   //  head merged with master 54f4079c with bun 1.4.4: 72,384 / 24,724, + 64; was 71,996 / 24,576)
-  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 72448, gzip: 24788 },
+  // (72,715 / 24,876: Dec 24 2026, a page kept by the browser as another opens: its pairing let go of as it's left and
+  //  taken again as it's shown (agent-pair.ts, agent-ui.ts). Measured on master bb263dc0 with it: 72,651 / 24,812, + 64)
+  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 72715, gzip: 24876 },
   // (the agent tools' work: web/latex/tools.ts, latex_check's report and latex_render's pictures, on an agent's first call)
   // (16,546 / 6,950: Nov 11 2026: latex_build's own code (build.ts, the
   //  engine driven from a snapshot, and the pages' fit) here, out of the eager group, its shared rules handed in by the
@@ -241,8 +243,8 @@ export const LATEX_LAZY_CAPS = {
   //  measured + 64)
   //  71,293 / 26,959: Dec 23, turned and stretched nodes, where pos= lies on a path, xcolor's cmyk olive; a node's text
   //  measured and LaTeX's picture environment, moved here from the main group (71,229 / 26,895 measured + 64)
-  //  Dec 23: rounded corners (71,885 / 27,108 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 71949, gzip: 27172 },
+  //  Dec 23: rounded corners, styles with their own tips (74,531 / 28,420 measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 74595, gzip: 28484 },
   // (journal classes' front matter: engine/frontmatter.mjs, the worker's, fetched when a document's class is revtex,
   //  aastex or elsarticle; lazy: an article never pays for it. 8,972 / 3,498: Dec 18 2026, the review's third round:
   //  8,908 / 3,434 measured with bun 1.4.4 + 64 (the review's measurements have equalled these))
@@ -262,7 +264,15 @@ export const LATEX_LAZY_CAPS = {
   //  OT1/T1/OML letters and digits; the slots' parsing, classes, series and shapes here, not in the main group): 4,372 / 1,961 measured + 64)
   //  5,390 / 2,374: Dec 20, Codex round 2 (an OT1 \mathalpha letter in a math alphabet's argument made the bare letter
   //  the alphabet draws): 5,326 / 2,310 measured + 64 (the shipped build, Bun 1.4.4; gzip by Node's zlib, as the budget test)
-  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 5390, gzip: 2374 },
+  //  7,243 / 2,844: Dec 18, the physics package's commands, \textsc, \nicefrac, \uppercase of letters and an alphabet
+  //  in another (latex-math PR 2): 7,179 / 2,780 measured + 64)
+  //  7,571 / 2,976: Dec 18, Codex round 1 on #18132 (bounded nesting, a document's own alphabet, siunitx's \qty{..},
+  //  the starred forms): 7,507 / 2,912 measured + 64)
+  //  7,663 / 3,021: Dec 18, Codex round 2 on #18132 (siunitx's \qty[options]{..}; \nicefrac's font): 7,599 / 2,957
+  //  measured + 64)
+  //  7,663 / 3,034: Dec 22, the physics fix-ups re-measured: 7,599 / 2,970 measured + 64, Node's gzip)
+  //  9,694 / 3,879: Dec 24, both together (the document's symbols and the physics fix-ups): 9,630 / 3,815 measured + 64)
+  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 9694, gzip: 3879 },
   // (geometry's options read into the document's page: engine/geometry.mjs, the worker's, fetched when a document loads
   //  geometry (#19956, moved out of the main group). 4,562 / 2,019: Dec 20 2026,
   //  4,498 raw (bun 1.4.5 build) / 1,955 gzip (Node v26 zlib, level 9) measured + 64)
@@ -287,9 +297,9 @@ export const LATEX_LAZY_CAPS = {
   //  Dec 23, as the final build measures it (17,159 / 7,251 measured + 64)
   DOCNAMES: { label: "the LaTeX document names chunk", raw: 17223, gzip: 7315 },
   // (natbib's citations: engine/natbib.mjs, the worker's, fetched when a document loads natbib (#22269, its numeric ones
-  //  moved out of the main group). Dec 23 2026: 8,324 B / 3,706 B (Node v24's zlib,
+  //  moved out of the main group). Dec 24 2026: 8,502 B / 3,774 B (Node v26's zlib,
   //  level 9) measured + 64)
-  NATBIB: { label: "the LaTeX natbib chunk", raw: 8388, gzip: 3770 },
+  NATBIB: { label: "the LaTeX natbib chunk", raw: 8566, gzip: 3838 },
   // (cleveref's and \nameref's texts, engine/refnames.mjs, and how code items are shown, engine/sageshow.mjs, moved out of the
   //  main group; TikZ's node text and the picture environment moved to the figures' chunk. Dec 22 2026: measured + 64)
   REFNAMES: { label: "the LaTeX reference names chunk", raw: 3359, gzip: 1650 },
@@ -328,7 +338,9 @@ export const LATEX_LAZY_CAPS = {
   //  (an @string's boundary spaces kept, and the stop after a .bib's last line), + 64)
   // (14,813 / 6,051: Dec 23 2026, @preamble's text, keys with parentheses and quoted values with a line starting "@":
   //  14,749 / 5,987 measured (bun 1.4.4, Node v24's zlib), + 64)
-  BIB: { label: "the LaTeX .bib chunk", raw: 14813, gzip: 6051 },
+  // (20,289 / 8,276: Dec 24 2026, natbib labels by style for a bibliography made from a .bib: 20,225 / 8,212 measured
+  //  (bun 1.4.4, Node v26's zlib), + 64)
+  BIB: { label: "the LaTeX .bib chunk", raw: 20289, gzip: 8276 },
   // (TeX Live's package and class names and LaTeX's documented command names, web/latex/tex-names.ts: the worker's,
   //  fetched when a document loads a package the preview doesn't list or uses a command it doesn't know; names only,
   //  with engine/classify.mjs. 96,791 / 36,027: Dec 7 2026, 96,727 / 35,963 measured, + 64)
@@ -362,7 +374,9 @@ export const LATEX_LAZY_CAPS = {
   //  on master 0d492019 with it, + 64; before, 9 KiB / 3.75 KiB)
   // (9,687 / 3,931: Dec 3 2026, R0: a live interact's output kept as whole pieces, never cut through a tag (keepOuts):
   //  9,623 / 3,867 measured on master 7fda3a5e with it, + 64)
-  INTERACT: { label: "the LaTeX interact chunk", raw: 9687, gzip: 3931 },
+  // (10,264 / 4,129: Dec 23 2026: a Password masked, its default never in the results file, what is typed never kept in
+  //  the history: 10,200 / 4,065 measured, before it 9,658 / 3,889, + 64)
+  INTERACT: { label: "the LaTeX interact chunk", raw: 10264, gzip: 4129 },
   // (where you were in a .tex (design/view-state.md): view.ts with view-state.ts, fetched as a file opens; a lazy
   //  split, Nov 10 (the eager group at its cap): 3,314 / 1,608 measured on master a5484fc8,
   //  + 64 B each)

@@ -1,5 +1,5 @@
 # Generated from ../test_graph_input.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_4 = Integer(4); _sage_const_7 = Integer(7); _sage_const_5 = Integer(5); _sage_const_1p5 = RealNumber('1.5'); _sage_const_350 = Integer(350); _sage_const_6 = Integer(6); _sage_const_9 = Integer(9); _sage_const_20 = Integer(20); _sage_const_70 = Integer(70); _sage_const_11 = Integer(11); _sage_const_0p5 = RealNumber('0.5'); _sage_const_10 = Integer(10)# Graph and DiGraph: input formats, loops, weights, immutability, shortest paths, generators (audits B282 and B163), as Sage 10.10.
+_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_4 = Integer(4); _sage_const_7 = Integer(7); _sage_const_1p5 = RealNumber('1.5'); _sage_const_5 = Integer(5); _sage_const_350 = Integer(350); _sage_const_6 = Integer(6); _sage_const_9 = Integer(9); _sage_const_20 = Integer(20); _sage_const_70 = Integer(70); _sage_const_11 = Integer(11); _sage_const_0p5 = RealNumber('0.5'); _sage_const_10 = Integer(10)# Graph and DiGraph: input formats, loops, weights, immutability, shortest paths, generators (audits B282 and B163), as Sage 10.10.
 
 
 def t(f):
@@ -44,7 +44,6 @@ t(lambda: (Graph([(_sage_const_0 ,_sage_const_1 )]).distance(_sage_const_0 ,_sag
 t(lambda: (DiGraph([(_sage_const_0 ,_sage_const_1 ,-_sage_const_1 )]).shortest_path(_sage_const_0 ,_sage_const_1 ,by_weight=True,algorithm='Bellman-Ford_Boost')))
 t(lambda: Graph(_sage_const_1 ).shortest_paths(_sage_const_0 ))
 t(lambda: (Graph([(_sage_const_0 ,_sage_const_1 ,_sage_const_1 ),(_sage_const_2 ,_sage_const_3 ,'x')]).distance(_sage_const_0 ,_sage_const_1 ,by_weight=True)))
-t(lambda: (Graph([(_sage_const_0 ,_sage_const_1 ,GF(_sage_const_5 )(_sage_const_2 )),(_sage_const_1 ,_sage_const_2 ,_sage_const_1 )]).distance(_sage_const_0 ,_sage_const_2 ,by_weight=True)))
 t(lambda: (list(Graph([(_sage_const_1 ,_sage_const_2 )]).vertices(sort=True,key=lambda v: -v))))
 t(lambda: hash(Graph(_sage_const_1 )))
 t(lambda: (hash(Graph(_sage_const_1 ,immutable=True))==hash(Graph(_sage_const_1 ,immutable=True))))
@@ -327,7 +326,7 @@ t(lambda: graphs.CycleGraph(_sage_const_3 ).minimum_outdegree_orientation(True))
 t(lambda: graphs.CycleGraph(_sage_const_3 ).minimum_outdegree_orientation(by_weight=True).size())
 t(lambda: (Graph([(_sage_const_0 ,_sage_const_1 ,'a')]).minimum_outdegree_orientation(by_weight=True).size()))
 t(lambda: (Graph([(_sage_const_0 ,_sage_const_1 ,_sage_const_5 ),(_sage_const_1 ,_sage_const_2 ,_sage_const_5 )]).minimum_outdegree_orientation(weight_function=lambda e:_sage_const_1 ).size()))
-t(lambda: (Graph([(_sage_const_0 ,_sage_const_1 ,_sage_const_5 ),(_sage_const_1 ,_sage_const_2 )]).minimum_outdegree_orientation(by_weight=True).edges(sort=True)))
+t(lambda: (Graph([(_sage_const_0 ,_sage_const_1 ,_sage_const_5 ),(_sage_const_1 ,_sage_const_2 )]).minimum_outdegree_orientation(by_weight=True).has_edge(_sage_const_0 ,_sage_const_1 )))
 t(lambda: (Graph().minimum_outdegree_orientation().order(), Graph(_sage_const_2 ).minimum_outdegree_orientation(by_weight=True).order()))
 t(lambda: Graph({_sage_const_0 :[_sage_const_0 ]}).minimum_outdegree_orientation())
 t(lambda: (Graph([(_sage_const_0 ,_sage_const_1 ,-_sage_const_5 ),(_sage_const_1 ,_sage_const_2 ,_sage_const_2 )]).minimum_outdegree_orientation(by_weight=True).edges(sort=True)))

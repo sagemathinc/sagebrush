@@ -119,6 +119,20 @@ class PolynomialRing_nf_:
     def __hash__(self):
         return hash((self._name, self._base))
 
+    def zero(self):
+        """The polynomial 0.
+
+        EXAMPLES::
+
+            sage: P = QuadraticField(2)['t']; P.zero(), P.one()
+            (0, 1)
+        """
+        return self(0)
+
+    def one(self):
+        """The polynomial 1."""
+        return self(1)
+
     def base_ring(self):
         """The number field.
 
@@ -264,7 +278,8 @@ class PolynomialRing_nf_:
                 return x
             return Polynomial_nf(self, x._c)
         if isinstance(x, (list, tuple)):
-            return Polynomial_nf(self, list(x))
+            from _sage_poly import _numbers
+            return Polynomial_nf(self, list(_numbers(x, self._base)))
         if isinstance(x, str):
             # (integer literals are field elements, so that '1/10' is exact,
             # not a float; the ring's variable wins over the field's
@@ -272,6 +287,10 @@ class PolynomialRing_nf_:
             import _sage_ff
             K = self._base
             return self(_sage_ff._eval_str(x, self._name, self.gen(), K, {K._name: K.gen()}, decimals=True))
+        from _sage_poly import _symbolic_poly
+        p = _symbolic_poly(x, self)
+        if p is not None:
+            return p
         if type(x).__name__ == "MPolynomial":
             from _sage_poly import _dict_coeffs, _mpoly_coeffs
             return Polynomial_nf(self, _dict_coeffs(self._base, _mpoly_coeffs(x, self._name), indexed=True))
@@ -642,6 +661,9 @@ class Polynomial_nf:
             return None
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
+            return None
+        if isinstance(b, (list, tuple)) or type(b).__name__ in ("Vector", "FFVector"):
+            # (the field converts a list or a vector as an element's coordinates: x*vector([1, 1]) was (s + 1)*x)
             return None
         if isinstance(b, Polynomial_nf):
             if b._ring is R or b._ring == R:
