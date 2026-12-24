@@ -6049,6 +6049,8 @@ async function t14Large() {
 const ROW_ALLOWANCE = 1280;
 
 async function t14Figures() {
+  // (the first case of all: usage is the whole site's, one database underneath, so what earlier cases left would be freed
+  // while these rows are written, more of it than they take (every sample negative in all three tries on CI))
   // (LIMIT-PR128-1-R2: the widest row by construction (a refusal's code is ASCII [a-z0-9_], at most CODE.max); its
   // stored size measured in the live invariant's shape (the hardening review's ruling r3, option (i)): exactly three legal
   // maximum-width namespaces, each constant across its rows, every other field maximum-width and random; the peak of
@@ -8061,6 +8063,7 @@ async function docKeyExact() {
 
 // (one a line: two branches that each add one merge without a conflict)
 const CASES = {
+  t14Figures,
   sealedDocFrames,
   docsUnderSealedHalt,
   docKeysFrozenAtHalt,
@@ -8173,7 +8176,6 @@ const CASES = {
   t14Obsolete,
   t14Held,
   t14Large,
-  t14Figures,
   t14Review,
   t14Review2,
   t14Review3,
