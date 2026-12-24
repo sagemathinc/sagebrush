@@ -1,0 +1,439 @@
+{
+ "cases": [
+  {
+   "id": "require-empty-condition-quietly",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "require-empty-condition-line",
+   "status": 0,
+   "stderr": "Loading required package: tibble\nFailed with error:  \n",
+   "stdout": "[1] FALSE\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "require-condition-empty-messages",
+   "status": 0,
+   "stderr": "Loading required package: tibble\nFailed with error:  \nLoading required package: tibble\nFailed with error:  ‘’\n",
+   "stdout": "[1] FALSE\n[1] FALSE\n"
+  },
+  {
+   "id": "require-condition-no-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] \"package:tibble\"\n"
+  },
+  {
+   "id": "library-empty-condition",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"left\"\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "require-conflicts-set-in-quietly",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "require-conflicts-delayed-in-quietly",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "require-conflicts-set-in-character-only",
+   "status": 0,
+   "stderr": "Loading required package: dplyr\n",
+   "stdout": "[1] TRUE\n[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "require-conflicts-set-in-quietly-two-functions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "require-conflicts-set-in-quietly-through-a-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "require-conflicts-never-given",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "library-conflicts-set-in-logical-return",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] TRUE\n[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "library-conflicts-set-in-character-only",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "library-conflicts-default-set-in-character-only",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "library-conflicts-delayed-in-logical-return",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] \"package:tibble\"\n"
+  },
+  {
+   "id": "library-conflicts-given-delayed-in-logical-return",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "require-quietly-set-in-character-only",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "flags-with-a-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] \"package:tibble\"\n[1] TRUE\n"
+  },
+  {
+   "id": "flags-with-a-class-quietly",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "flags-with-a-class-quietly-off",
+   "status": 0,
+   "stderr": "Loading required package: tibble\n",
+   "stdout": "[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "library-conflicts-with-a-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "library-conflicts-with-a-method-not-called",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "flags-character-only-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"invalid argument type\"\n[1] \"invalid argument type\"\n[1] \"the condition has length > 1\"\n[1] \"argument is of length zero\"\n[1] \"invalid argument type\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"there is no package called ‘nopkg’\"\n"
+  },
+  {
+   "id": "flags-logical-return-errors-attached",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n[1] \"argument is not interpretable as logical\"\n[1] \"argument is not interpretable as logical\"\n[1] \"argument is of length zero\"\n[1] \"the condition has length > 1\"\n[1] \"argument is of length zero\"\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "flags-logical-return-errors-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n[1] \"invalid argument type\"\n[1] \"invalid argument type\"\n[1] \"'length = 2' in coercion to 'logical(1)'\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"there is no package called ‘nopkg’\"\n"
+  },
+  {
+   "id": "flags-quietly-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n[1] \"invalid argument type\"\n[1] \"invalid argument type\"\n[1] \"the condition has length > 1\"\n[1] \"argument is of length zero\"\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "library-quietly-not-read",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:tibble\"\n"
+  },
+  {
+   "id": "library-quietly-read-for-a-missing-package",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n"
+  },
+  {
+   "id": "library-logical-return-na-stays-attached",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n[1] \"package:tibble\"\n"
+  },
+  {
+   "id": "require-conflicts-na",
+   "status": 0,
+   "stderr": "Loading required package: tibble\nFailed with error:  ‘missing value where TRUE/FALSE needed’\n",
+   "stdout": "[1] FALSE\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "require-conflicts-null",
+   "status": 0,
+   "stderr": "Loading required package: tibble\nFailed with error:  ‘invalid 'x' type in 'x && y'’\n",
+   "stdout": "[1] FALSE\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "require-conflicts-two",
+   "status": 0,
+   "stderr": "Loading required package: tibble\nFailed with error:  ‘'length = 2' in coercion to 'logical(1)'’\n",
+   "stdout": "[1] FALSE\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "require-conflicts-none",
+   "status": 0,
+   "stderr": "Loading required package: tibble\nFailed with error:  ‘missing value where TRUE/FALSE needed’\nLoading required package: tibble\nFailed with error:  ‘invalid 'x' type in 'x && y'’\n",
+   "stdout": "[1] FALSE\n[1] FALSE\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "require-conflicts-na-quietly",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "require-conflicts-na-not-seen-outside",
+   "status": 0,
+   "stderr": "Loading required package: tibble\nFailed with error:  ‘missing value where TRUE/FALSE needed’\n",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "library-conflicts-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n[1] \"invalid 'x' type in 'x && y'\"\n[1] \"'length = 2' in coercion to 'logical(1)'\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"invalid 'x' type in 'x && y'\"\n[1] \"invalid 'x' type in 'x && y'\"\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "partial-match-empty-full-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "partial-match-empty-partial-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "W: partial argument match of 'quiet' to 'quietly' \n[1] TRUE\nW: partial argument match of 'logic' to 'logical.return' \n[1] TRUE\nW: partial argument match of 'quiet' to 'quietly' \nW: partial argument match of 'char' to 'character.only' \n[1] TRUE\n"
+  },
+  {
+   "id": "partial-match-empty-in-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "W: partial argument match of 'logic' to 'logical.return' \nW: partial argument match of 'quiet' to 'quietly' \n[1] TRUE\n"
+  },
+  {
+   "id": "require-empty-package-quietly",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] FALSE\n"
+  },
+  {
+   "id": "require-empty-package-line",
+   "status": 0,
+   "stderr": "Loading required package: \nFailed with error:  ‘invalid package name’\n",
+   "stdout": "[1] FALSE\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "require-empty-package-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "only quietly [1] FALSE\n"
+  },
+  {
+   "id": "flags-empty-with-a-new-package",
+   "status": 0,
+   "stderr": "Loading required package: tibble\n",
+   "stdout": "[1] TRUE\n[1] \"package:tibble\"\n"
+  },
+  {
+   "id": "logical-return-new-package-wrong-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'x' type in 'x && y'\"\n[1] \"package:tibble\"\n"
+  },
+  {
+   "id": "logical-return-new-package-wrong-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'x' type in 'x && y' | package:tibble \ninvalid 'x' type in 'x && y' | package:dplyr \n"
+  },
+  {
+   "id": "logical-return-new-package-false-as-a-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'x' type in 'x && y'\"\n[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "logical-return-new-package-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'x' type in 'x && y'\"\n[1] \"package:tibble\"\n"
+  },
+  {
+   "id": "logical-return-new-package-nothing-of-a-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'x' type in 'x && y'\"\n[1] \"package:tibble\"\n"
+  },
+  {
+   "id": "logical-return-new-package-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'x' type in 'x && y'\"\n[1] \"package:tibble\"\n"
+  },
+  {
+   "id": "logical-return-new-package-formula",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'x' type in 'x && y'\"\n[1] \"package:tibble\"\n"
+  },
+  {
+   "id": "logical-return-new-package-two",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'length = 2' in coercion to 'logical(1)'\"\n[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "logical-return-new-package-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'length = 2' in coercion to 'logical(1)'\"\n[1] \"package:tibble\"\n"
+  },
+  {
+   "id": "logical-return-new-package-wrong-type-before-conflicts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "logical [1] \"invalid 'x' type in 'x && y'\"\n[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "logical-return-new-package-numbers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] \"package:dplyr\"  \"package:tibble\"\n"
+  },
+  {
+   "id": "logical-return-new-package-date",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "logical-return-na-after-the-report",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "logical-return-nan-after-the-report",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] \"argument is not interpretable as logical\"\n[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "logical-return-none-after-the-report",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] \"argument is of length zero\"\n[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "logical-return-na-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "logical conflicts [1] \"missing value where TRUE/FALSE needed\"\n[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "logical-return-na-conflicts-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"s\"\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "logical-return-na-conflicts-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "logical-return-na-conflicts-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'x' type in 'x && y'\"\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "logical-return-na-conflicts-return",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"back\"\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "tidyverse-conflicts-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "tidyverse-conflicts-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "tidyverse-conflicts-one-require",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "partial-match-order-and-full-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "W: partial argument match of 'logic' to 'logical.return' \nW: partial argument match of 'quiet' to 'quietly' \n[1] TRUE\nW: partial argument match of 'pack' to 'package' \nW: partial argument match of 'char' to 'character.only' \n[1] TRUE\nW: partial argument match of 'ex' to 'expr' \n[1] 1\n"
+  },
+  {
+   "id": "partial-match-quoted-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "W: partial argument match of 'quiet' to 'quietly' \n[1] TRUE\n"
+  },
+  {
+   "id": "require-empty-package-in-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] FALSE\n"
+  },
+  {
+   "id": "library-quietly-two-for-a-missing-package",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"the condition has length > 1\"\n"
+  },
+  {
+   "id": "library-quietly-string-for-a-missing-package",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid argument type\"\n"
+  },
+  {
+   "id": "library-conflicts-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'x' type in 'x && y'\"\n[1] \"package:stats\"\n"
+  }
+ ],
+ "file": "rill-tests/pkgs/test_8.R",
+ "format": "rill-out",
+ "v": 1
+}

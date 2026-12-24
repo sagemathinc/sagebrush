@@ -2459,6 +2459,86 @@
    "class": "r-inexact",
    "reason": "a deliberate deviation: R's perl engine gives up on this pattern and says there is no match, with a warning; Rill finds the match (design/rill.md §14)",
    "sha256": "d77ef2c8007df375dc27efdb07a58a8dda2330f028c1cd4146e69d36ff6c93d8"
+  },
+  "rill-tests/pkgs/test_3.R#suppress-library-missing": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on with a function of its own; Rill's ends at the function called, the message the same (design/rill.md §14)",
+   "sha256": "8f4b9cbbb90af8a1fbab69dd96d143201c9a9ef6f5f3f7476589f22144b4cf1e"
+  },
+  "rill-tests/pkgs/test_3.R#suppress-missing-expr": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on with a function of its own; Rill's ends at the function called, the message the same (design/rill.md §14)",
+   "sha256": "9806456ae547f4e1169aa2d650f760d8292a55daaa45003907329339ced1bf03"
+  },
+  "rill-tests/dplyr/test_7795.R#set-union-data-frames": {
+   "class": "not-implemented",
+   "reason": "dplyr's set functions on data frames, or with a third argument, aren't Rill's yet; refused (phase D)",
+   "sha256": "343e0afe98895103e1dce035ccf6e2fedf523856c2afbab9a699b0357a935657"
+  },
+  "rill-tests/dplyr/test_7795.R#set-union-three": {
+   "class": "not-implemented",
+   "reason": "dplyr's set functions on data frames, or with a third argument, aren't Rill's yet; refused (phase D)",
+   "sha256": "905cc9368d93cd0d65a2e3a576d204495d0171e206e9869e961a43aacfff9052"
+  },
+  "rill-tests/dplyr/test_7795.R#set-intersect-data-frames": {
+   "class": "not-implemented",
+   "reason": "dplyr's set functions on data frames, or with a third argument, aren't Rill's yet; refused (phase D)",
+   "sha256": "b4aed7a470c615b254fae192099d132da92c073d75130428a178fe2428bfa724"
+  },
+  "rill-tests/dplyr/test_7795.R#set-intersect-three": {
+   "class": "not-implemented",
+   "reason": "dplyr's set functions on data frames, or with a third argument, aren't Rill's yet; refused (phase D)",
+   "sha256": "89c2634f4bfdef0113b845cfce2b4e67dc6ffe79d0fd334ede93b6c4916742ec"
+  },
+  "rill-tests/dplyr/test_7795.R#set-setdiff-data-frames": {
+   "class": "not-implemented",
+   "reason": "dplyr's set functions on data frames, or with a third argument, aren't Rill's yet; refused (phase D)",
+   "sha256": "78eec5a41b6395ea4e074f94d14d13d523f2fb35eb7a71094b82e73d1ebdf855"
+  },
+  "rill-tests/dplyr/test_7795.R#set-setdiff-three": {
+   "class": "not-implemented",
+   "reason": "dplyr's set functions on data frames, or with a third argument, aren't Rill's yet; refused (phase D)",
+   "sha256": "9b720c0b1781299ae78000389004388c5f95c9df5f3a321af4c6f7c0752c7605"
+  },
+  "rill-tests/dplyr/test_7795.R#set-setequal-data-frames": {
+   "class": "not-implemented",
+   "reason": "dplyr's set functions on data frames, or with a third argument, aren't Rill's yet; refused (phase D)",
+   "sha256": "a444989f186537d4c87477a7780cefdd3d59132be12fd9a9cd6a85fcd7b2a261"
+  },
+  "rill-tests/dplyr/test_7795.R#set-setequal-three": {
+   "class": "not-implemented",
+   "reason": "dplyr's set functions on data frames, or with a third argument, aren't Rill's yet; refused (phase D)",
+   "sha256": "b5e19a2db37de109280c0f3f4d44a7806e3274f07c7d2386003d8dfd7650f85a"
+  },
+  "rill-tests/dplyr/test_7795.R#later-lead": {
+   "class": "not-implemented",
+   "reason": "a function of dplyr that Rill doesn't have yet; refused by its name (phase D)",
+   "sha256": "98c790eb942c87f6fc54f8429678cf5e65fcec040495a7551f160396b987302f"
+  },
+  "rill-tests/dplyr/test_7795.R#later-if-else-in-try": {
+   "class": "not-implemented",
+   "reason": "a function of dplyr that Rill doesn't have yet; refused by its name (phase D)",
+   "sha256": "f43d2d81febdd5a750009ca13d9fe84d7047577d4a671feec745f68a626a23a4"
+  },
+  "rill-tests/dplyr/test_7795.R#later-across-in-summarise": {
+   "class": "not-implemented",
+   "reason": "a function of dplyr that Rill doesn't have yet; refused by its name (phase D)",
+   "sha256": "e17d0d56e606323eb281bbd4e6507025931640b2479aeed52a54c851d36bbef9"
+  },
+  "rill-tests/dplyr/test_7795.R#later-case-when-in-mutate": {
+   "class": "not-implemented",
+   "reason": "a function of dplyr that Rill doesn't have yet; refused by its name (phase D)",
+   "sha256": "6062377b1e73a2ae42e98b5b03572b97dba3a2602fef9643cd8c36ed75fa62e4"
+  },
+  "rill-tests/dplyr/test_7795.R#later-left-join": {
+   "class": "not-implemented",
+   "reason": "a function of dplyr that Rill doesn't have yet; refused by its name (phase D)",
+   "sha256": "d5a4658b3a7d28fda831a8649c30eedacaced1489c1c5db568fbb95391dfcab8"
+  },
+  "rill-tests/dplyr/test_7795.R#later-own-function-in-verb": {
+   "class": "not-implemented",
+   "reason": "the program's own function called inside a dplyr verb; refused (phase D)",
+   "sha256": "5bd942a058cfa77b3ec6581c7fd3c64dd0efe12771a0d402a5712549af68680c"
   }
  },
  "format": 1
