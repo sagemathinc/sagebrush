@@ -1,8 +1,8 @@
 // A proposal the person kept (verbs/board.ts, board.decide): the exact text that's kept, and what has become of its note
 // in memory since. The person may change that note there, archive it or replace it with a newer one, so what the board says
 // of the proposal is asked of memory each time, never remembered.
-import type { Memory, Note } from "../memory/store.ts";
-import { plain, type Post, spelled } from "./store.ts";
+import { DESC_MAX, type Memory, type Note, oneLine } from "../memory/store.ts";
+import { line, plain, type Post, spelled } from "./store.ts";
 
 // (some of these hide text and some only join it: a joiner stays inside an emoji or between two letters of a script that
 //  needs it, and U+FE0F after an emoji; any other is written out, and so is a braille cell with no dots, which looks like
@@ -45,5 +45,18 @@ export function keptNote(memory: Pick<Memory, "all" | "get">, post: Post): KeptN
   const words = keepable(wordsOf(now));
   return { note, now, words, other: words !== keepable(post.text), replaced: now !== note, holds: !lost && !now.archived && !now.untrusted && (now.provenance === "confirmed" || !!now.pinned) };
 }
-/** What a decision says: its text, or its one line where it has no other, without the line that says where it's from. */
-export const wordsOf = (n: Note) => n.body.replace(/(^|\n)\(Kept from the message board: post [^\n]*\)$/, "").trim() || n.description;
+/** The one line a decision's note goes by: its first words, as memory keeps a line. The text itself is the note's body
+ *  wherever this isn't it to the letter. */
+export function headOf(text: string): string {
+  const l = oneLine(line(text));
+  if (l.length <= DESC_MAX) return l;
+  let s = "";
+  for (const c of l) { if (s.length + c.length > DESC_MAX - 1) break; s += c; }
+  return `${s.trimEnd()}…`;
+}
+/** What a decision says, without the line that says where it's from: its text; its one line where it has no other; both
+ *  where the line isn't the text's own (the person changed one of the two), as agents are given both. */
+export const wordsOf = (n: Note) => {
+  const said = n.body.replace(/(^|\n)\(Kept from the message board: post [^\n]*\)$/, "").trim();
+  return !said ? n.description : headOf(said) === n.description ? said : `${n.description}\n\n${said}`;
+};

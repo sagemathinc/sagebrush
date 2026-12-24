@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { VerbTable } from "../../host/src/verbs.ts";
 import { newDevice, pairedClient } from "../../host/test/client.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -39,6 +40,9 @@ process.env.STUB_LOG = join(home, "stub.log");
 process.env.STUB_REQUESTS = join(home, "requests.jsonl");
 process.env.STUB_HOLD = join(home, "hold");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
+// (what the test does before one of the page's calls is answered)
+const before = {}, call0 = VerbTable.prototype.call;
+VerbTable.prototype.call = async function (name, raw, ctx) { await before[name]?.(raw); return call0.call(this, name, raw, ctx); };
 let H = startHost({ ...hostOpts, port: 0 });
 const home2 = mkdtempSync(join(tmpdir(), "sb-agents-boardhome2-"));
 const H2 = startHost({ ...hostOpts, dir: join(home2, ".sagebrush-host"), name: "workshop", home: home2, work: join(home2, "work"), port: 0 });
@@ -270,6 +274,13 @@ try {
   await ev(`(document.querySelector(${JSON.stringify(mine + " textarea")})?.focus(), true)`); await send("Input.insertText", { text: "LOST" });
   ok("B-edit-saving", await ev(`(() => { const t = document.querySelector(${JSON.stringify(mine + " textarea")}); return t?.readOnly === true && !/LOST/.test(t.value); })()`), "while it's being saved, its box takes no more words, so none are lost", await text(mine)); await lag(0);
   ok("B-edit", await has(mine, /the others leave the matrix code alone[^]*changed just now/, 5000) && (await read(rank))[0].version === 2 && /until /.test(await text(mine)) === !!(await read(rank))[0].until, "Edit: changed, and its date stays as it was", [await text(mine), (await read(rank))[0]]);
+  // (the thread left while a change is being saved, and opened again before it is: nothing to type in until it's done)
+  { const now1 = "The test for the rank of an empty matrix fails. @builder has it: the others leave the matrix code alone, please.";
+    await press("Edit", mine); await type(`${mine} textarea`, now1);
+    let go1; const held = new Promise((r) => (go1 = r)); before["board.edit"] = () => held; await press("Save", mine); const shut = await ev(`(() => { const d = document.querySelector(${JSON.stringify(mine + " .whom")}); if (d) d.open = true; return new Promise((r) => setTimeout(() => r(!document.querySelector(${JSON.stringify(mine + " .whom[open]")})), 50)); })()`);
+    await click(row(gcd)); await has(MAIN, /Half-gcd/, 5000); await click(row(rank)); await has(MAIN, /being saved/, 5000);
+    const box = await ev(`!!document.querySelector(${JSON.stringify(mine + " textarea")})`), bs = await ev(`[...document.querySelectorAll(${JSON.stringify(mine + " button")})].length`); go1(); delete before["board.edit"];
+    ok("B-edit-reopened", shut && !box && bs === 0 && await has(mine, /alone, please\.[^]*changed just now/, 8000) && !(await ev(`!!document.querySelector(${JSON.stringify(mine + " textarea")})`)), "a change being saved, its thread left and opened again: nothing to type in until it's saved, then the new words", [shut, box, bs, await text(mine)]); }
   // (one agent is given it with a turn of its own: it isn't counted, or woken for it)
   await c1.call("chat.send", { conversation: builder.id, id: "m-builder-000002", text: "echo hello" });
   await has(mine, /1 of 3 agents have it/, 30000);

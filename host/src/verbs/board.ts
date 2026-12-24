@@ -38,7 +38,7 @@
 // Notification to every paired client: board.changed {thread} (a thread's id).
 import { ERR } from "../protocol.ts";
 import type { Device, PersonPost } from "../board/person.ts";
-import { FROM, KEEP_MAX, keepable, keptNote } from "../board/kept.ts";
+import { FROM, headOf, KEEP_MAX, keepable, keptNote } from "../board/kept.ts";
 import type { Memory } from "../memory/store.ts";
 import { type Board, isPerson, line, nameOf, type Post, type State, type Thread, THREAD_RE, SCOPE_RE } from "../board/store.ts";
 import { type CallContext, CLIENT_KINDS, obj, str, VerbError, type VerbTable } from "../verbs.ts";
@@ -159,7 +159,7 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
     handler: (p, ctx) => ({ post: mine(taken(board.personChange(p.post, p.what, deviceOf(ctx))).post) }),
   });
   t.register({ name: "board.withdraw", params: (raw) => postId(only(raw, ["post"])), handler: (id, ctx) => ({ post: mine(taken(board.personWithdraw(id, deviceOf(ctx))).post) }) });
-  t.register({ name: "board.keep", params: (raw) => { const o = only(raw, ["post", "again", "seen"]); if (o.again !== undefined && typeof o.again !== "boolean") refused("again: true or false"); return { id: postId(o), again: o.again === true, seen: seen(o) }; }, handler: (p, ctx) => { const by = deviceOf(ctx); same(p.seen, board.person?.get(p.id)?.text); return { post: mine(taken(board.personKeep(p.id, by, p.again)).post) }; } });
+  t.register({ name: "board.keep", params: (raw) => { const o = only(raw, ["post", "again", "seen"]); if (o.again !== undefined && typeof o.again !== "boolean") refused("again: true or false"); return { id: postId(o), again: o.again === true, seen: seen(o) }; }, handler: (p, ctx) => { const by = deviceOf(ctx); { const x = board.person?.get(p.id)?.text; if (x === undefined || p.seen !== keepable(x)) same(p.seen, x); } return { post: mine(taken(board.personKeep(p.id, by, p.again)).post) }; } });
   t.register({
     name: "board.done",
     params: (raw) => { const o = only(raw, ["thread", "done"]); if (typeof o.done !== "boolean") refused("done: true or false"); return { thread: threadId(o, "thread"), done: o.done as boolean }; },
@@ -228,7 +228,7 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
         if (!text) refused("a decision needs a text");
         if (p.text === undefined && text.length > KEEP_MAX) refused(`it has ${text.length.toLocaleString("en-US")} characters, and your decisions share the room there is in what every agent is given: keep it in your own words, in at most some ${KEEP_MAX.toLocaleString("en-US")}`);
         // (its line is the first words; all of it, and where it's from, are the note's text)
-        const first = [...line(text)], made = w.memory.write({ kind: "decision", scope: thread.scope, description: first.length > 200 ? `${first.slice(0, 199).join("")}…` : first.join(""), body: `${first.length > 200 || first.join("") !== text ? `${text}\n\n` : ""}${FROM(post.id)} thread ${thread.id}, proposed by ${nameOf(post.by)}.)` }, { by: "person" });
+        const first = headOf(text), made = w.memory.write({ kind: "decision", scope: thread.scope, description: first, body: `${first !== text ? `${text}\n\n` : ""}${FROM(post.id)} thread ${thread.id}, proposed by ${nameOf(post.by)}.)` }, { by: "person" });
         if (!made.ok) {
           // (a note with the same first words: whose it is decides what the person can do about it)
           const id = /^that's already kept as ([^\s;]+);/.exec(made.why)?.[1], n = id === undefined ? undefined : w.memory.get(id);

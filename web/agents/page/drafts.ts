@@ -97,7 +97,7 @@ export function flushDrafts() {
  *  the hosts were of as this page came up, for that account alone (HOST_EARLY). */
 let early = "";
 const waits = (id: string) => !!hostAgents?.opening(id);
-type Early = { chat: string; /** the page they were typed in */ page: string; of: string; at: number; text: string };
+type Early = { chat: string; /** the page they were typed in */ page: string; of: string; at: number; text: string; /** no locks here: when that page was last known to be open */ on?: number };
 const EARLY_DAYS = 30, page = Math.random().toString(36).slice(2), of = typeof localStorage === "undefined" ? "" : ownerNow() ?? "";
 const readEarly = (): Early[] => {
   try { const v = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]"); return Array.isArray(v) ? v.filter((e) => e && [e.chat, e.page, e.of, e.text].every((x) => typeof x === "string") && e.at > Date.now() - EARLY_DAYS * 86_400_000) : []; } catch { return []; }
@@ -117,12 +117,19 @@ function hold() {
   navigator.locks.request(LOCK + page, () => new Promise<void>((r) => { unlock = r; })).catch(() => {});
 }
 function letOwnGo() { unlock?.(); unlock = null; }
-/** Which words are nobody's to put away but ours: this page's, and those of pages closed since (a browser without locks:
- *  those untouched for a minute). */
+/** The page this tab showed before (loaded again, say): closed for certain, so its words are ours at once. */
+let before = "";
+try { const k = "sb-early-page"; before = sessionStorage.getItem(k) ?? ""; sessionStorage.setItem(k, page); } catch {}
+// (no locks, as at a plain http address of one's own server: a page with such words says it's open by the time beside
+//  them, each 20 seconds (a hidden tab's timers run once a minute); three minutes without, and it's taken for closed)
+const OPEN_MS = 180_000, locks = () => (typeof navigator === "undefined" ? undefined : navigator.locks);
+if (typeof window !== "undefined" && !locks()) window.setInterval(() => { const l = readEarly(); if (l.some((e) => e.page === page)) writeEarly(l.map((e) => (e.page === page ? { ...e, on: Date.now() } : e))); }, 20_000);
+const later = new Set<string>();
+/** Which words are nobody's to put away but ours: this page's, and those of pages closed since. */
 async function left(): Promise<(e: Early) => boolean> {
   let open: Set<string> | null = null;
-  try { if (navigator.locks) open = new Set((await navigator.locks.query()).held?.map((l) => l.name ?? "")); } catch {}
-  return (e) => e.page === page || (open ? !open.has(LOCK + e.page) : e.at < Date.now() - 60_000);
+  try { if (locks()) open = new Set((await navigator.locks.query()).held?.map((l) => l.name ?? "")); } catch {}
+  return (e) => e.page === page || (open ? !open.has(LOCK + e.page) : e.page === before || (e.on ?? e.at) < Date.now() - OPEN_MS);
 }
 /** `all` with these below it, each once (another tab may have put them there already). */
 function below(all: string, texts: string[]): string {
@@ -148,6 +155,8 @@ async function take(id: string, words = "") {
   if (!readEarly().some((e) => e.chat === id && ours(e))) return;
   const free = await left();
   if (waits(id)) return;
+  // (no locks: those of a page that may still be open are looked at again once that is known)
+  if (!locks() && !later.has(id) && readEarly().some((e) => e.chat === id && ours(e) && !free(e))) { later.add(id); setTimeout(() => { later.delete(id); void take(id); }, OPEN_MS / 3); }
   const mine = readEarly().filter((e) => e.chat === id && ours(e) && free(e)).sort((a, b) => a.at - b.at);
   if (!mine.length) return;
   const was = draftOf === id ? editor.value : draftsPending.get(id) ?? readDrafts()[id] ?? "", ends = !!words.trim() && `\n\n${was}`.endsWith(`\n\n${words}`);

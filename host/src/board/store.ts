@@ -412,8 +412,8 @@ export function openBoard(o: BoardOptions) {
     for (const id of Object.keys(had)) {
       const x = o.person?.get(id);
       if (x && o.person!.holds(x) && isFor(x, r)) continue;
-      // (its words only to one that was given them, or that it's for)
-      const knew = had[id] > 0 || (!!x && isFor(x, r));
+      // (its words only to one that was given them as they are now, or that it's for: never what it was changed to since)
+      const knew = !!x && (had[id] === x.version || isFor(x, r));
       delete had[id];
       over.push(`- ${id}${x ? `${knew ? ` ${words1(x.text, 80)}` : ""}: ${x.ended?.how === "done" ? "the person marked its thread done" : x.ended ? "the person withdrew it" : x.doubt ? "this host can't vouch for it now" : isFor(x, r) ? "its date has passed" : "it's no longer for you"}` : ""}`);
     }

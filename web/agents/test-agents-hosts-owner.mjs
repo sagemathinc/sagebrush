@@ -227,6 +227,23 @@ try {
       a1(); await wait1;
       ok(await seen(T, `document.querySelector("#editor").innerText.trim().replace(/\\s*\\n\\s*/g, "|") === "words for the lab box|whole|unfinished no more"`) && (await early()) === "", "…which then has both, each once", { box: await box(T), early: await early() });
     });
+    // (a browser without locks, as at a plain http address: this tab's page loaded again has its words at once; another
+    //  tab's, open for all that is known, are left to it until it has said nothing for three minutes)
+    {
+      await seed();
+      const T = await B.tab(), a4 = hold();
+      await T.send("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(Navigator.prototype, "locks", { configurable: true, value: undefined }); { const t = window.setTimeout; window.setTimeout = (f, ms, ...a) => t(f, ms === 60000 ? 1500 : ms, ...a); }` });
+      const load = async () => { const n = T.loads; await T.send("Page.navigate", { url: `${origin}/agents/?ui=next&n=${Math.random()}&chat=${CHAT}` }); await T.until(`document.readyState === "complete" && !!document.querySelector("#editor .mb")`, 20_000); return n; };
+      await load();
+      await T.ev(`(document.querySelector("#editor .mb-block")?.click(), document.querySelector("#editor textarea")?.focus(), true)`);
+      await T.send("Input.insertText", { text: "check table" }); await new Promise((r) => setTimeout(r, 100));
+      await P.ev(`(localStorage.setItem("sb-host-early-v1", JSON.stringify([...JSON.parse(localStorage.getItem("sb-host-early-v1") ?? "[]"), { chat: ${JSON.stringify(CHAT)}, page: "elsewhere", of: "acct-1", at: Date.now() - 170000, text: "from an open tab" }])), true)`);
+      await load(); a4();
+      const own = await seen(T, `document.querySelector("#editor").innerText.trim().replace(/\\s*\\n\\s*/g, "|") === "words for the lab box|check table"`), left1 = await early();
+      ok(own && /from an open tab/.test(left1) && !/check table/.test(left1), "no locks: loaded again at once, the words are in the draft; another tab's are left to it", [await box(T), left1]);
+      ok(await seen(T, `/check table\\s+from an open tab/.test(document.querySelector("#editor").innerText)`, 15_000) && (await early()) === "", "…and are taken once that tab has long said nothing", [await box(T), await early()]);
+      await B.send("Target.closeTarget", { targetId: T.targetId });
+    }
     // (an account that never comes back)
     const old = (at) => P.ev(`(localStorage.setItem("sb-host-early-v1", JSON.stringify([{ chat: ${JSON.stringify(CHAT)}, page: "gone", of: "acct-9", at: Date.now() - ${at} * 86400000, text: "long ago" }])), true)`);
     await old(29); await go(); const young = await early();

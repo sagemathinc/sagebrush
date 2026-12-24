@@ -253,7 +253,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       for (const h of [...chosen]) if (!l.some((a) => a.handle === h)) l.push({ conversation: "", handle: h });
       box.replaceChildren(...(l.length ? l.map((a) => { const c = el("input", "", { type: "checkbox", checked: chosen.has(a.handle!) }); c.onchange = () => { if (c.checked) chosen.add(a.handle!); else chosen.delete(a.handle!); draft(key, JSON.stringify([...chosen])); say(); changed(); }; return el("label", "", {}, c, `@${a.handle}`); }) : [el("span", "", {}, "No agent there has a name you could choose, so it's for all of them.")]));
     }
-    d.ontoggle = () => { if (d.open) void draw(); };
+    d.ontoggle = () => { if (d.open && d.closest("[aria-busy]")) d.open = false; else if (d.open) void draw(); };
     say();
     return { el: d, to: () => [...chosen], again: () => { chosen.clear(); draft(key, ""); say(); d.open = false; } };
   }
@@ -437,7 +437,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     for (const x of p.all) {
       if (!said && x.at > t.claim!.at) { out.push(claim!); said = true; }
       // (one the person is changing stays as it is under their hands; any other is drawn again only when it changed)
-      const key = JSON.stringify([x, nameHere(p), Math.floor(Date.now() / 60_000)]), was = cards.get(x.id);
+      const key = JSON.stringify([x, nameHere(p), Math.floor(Date.now() / 60_000), busy(p, x)]), was = cards.get(x.id);
       const c = was && (p.editing.has(x.id) || was.key === key) ? was : { key, el: card(p, x) };
       next.set(x.id, c); out.push(c.el);
     }
@@ -454,6 +454,10 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   /** The thread again, where it's still the one shown: never over what the person went on to. */
   const again = async (p: Pane) => { if (pane !== p) { changed(p.host, p.id); return; } if (old?.size && show === "Done") void more("done"); drawList(); await drawThread(p.host, p.id, true); };
   const acting = new WeakSet<HTMLElement>();
+  /** The posts whose change is on its way: drawn again meanwhile (the thread left and opened again), such a one can't be
+   *  changed, as its words would go with the draft of those being saved. */
+  const saving = new Set<string>(), busy = (p: Pane, x: Post) => saving.has(`${p.host}/${p.id}/${x.id}`);
+  const waiting = () => el("p", "seen", { role: "status" }, "What you did here is being saved…");
   function card(p: Pane, x: Post): HTMLElement {
     return isPerson(x.by) ? yours(p, x) : x.kind === "proposal" ? rule(p, x) : el("article", "post", { "data-post": x.id }, el("div", "by", {}, el("b", "", {}, nameOf(x.by)), el("span", "", {}, x.kind === "question" ? "a question from an agent" : "information from an agent"), time(x.at, when(x.at))), quote(x.text));
   }
@@ -462,9 +466,13 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     if (acting.has(card)) return false;
     // (its boxes stay as they were sent: words typed while it's saved would go with the draft)
     const bs = [...card.querySelectorAll<HTMLButtonElement | HTMLInputElement>("button, input")], ts = [...card.querySelectorAll("textarea")];
-    acting.add(card); for (const b of bs) b.disabled = true; for (const t of ts) t.readOnly = true;
+    const k = `${p.host}/${p.id}/${card.dataset.post}`;
+    acting.add(card); saving.add(k); card.setAttribute("aria-busy", "true"); for (const d of card.querySelectorAll("details")) d.open = false;
+    for (const b of bs) b.disabled = true; for (const t of ts) t.readOnly = true;
     const r = await boards.call(p.host, method, params);
-    acting.delete(card); for (const b of bs) b.disabled = false; for (const t of ts) t.readOnly = false;
+    // (another card of it, drawn since: as it is once this is known)
+    if (pane !== p && pane?.host === p.host && pane.id === p.id) { const q = pane; setTimeout(() => { if (pane === q && q.t) drawPosts(q); }, 0); }
+    acting.delete(card); saving.delete(k); card.removeAttribute("aria-busy"); for (const b of bs) b.disabled = false; for (const t of ts) t.readOnly = false;
     if (!("ok" in r)) { let s = card.querySelector<HTMLElement>(".say"); if (!s) card.append((s = el("p", "say", { role: "alert" }))); s.textContent = why(r); s.hidden = false; if (pane !== p) o.toast(why(r), 6000); else if (!r.unsure) { await drawThread(p.host, p.id, true); if (pane === p && !card.isConnected) o.toast(r.no, 6000); } return false; }
     const m = done?.(r.ok);
     if (m) o.toast(m, 5000);
@@ -481,10 +489,11 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     if (x.text === "" && x.doubt && !x.thread) { c.append(el("div", "by", {}, el("b", "", {}, "Marked as yours"), time(x.at, when(x.at))), el("p", "seen", {}, `${host} has no such post of yours, so no agent follows it.`)); return c; }
     const kind = x.doubt ? "is this yours?" : x.ended ? (x.ended.how === "done" ? "ended: you marked the thread done" : `withdrawn ${when(x.ended.at)}`) : !x.holds ? "ended: its date has passed" : "instruction";
     const by = el("div", "by", {}, el("span", "", {}, el("b", "", {}, "You"), ` · ${kind} · ${forWhom(host, x.scope!, x.to).replace(/^for /, "")}${x.until && x.holds ? ` · until ${day(x.until)}` : ""}`), el("span", "grow"));
-    if (x.holds) by.append(button("Withdraw", () => act(p, c, "board.withdraw", { post: x.id }, () => "Withdrawn. Agents that had it are told.")), button("Edit", () => edit(p, x, c)));
+    if (x.holds && !busy(p, x)) by.append(button("Withdraw", () => act(p, c, "board.withdraw", { post: x.id }, () => "Withdrawn. Agents that had it are told.")), button("Edit", () => edit(p, x, c)));
     // (one to say yes or no to: its words as they are, whole, never as Markdown, which can leave some out)
     const asks = !!x.doubt || (!!x.unpaired && !!x.holds), reads = x.reads ?? x.text;
     c.append(by, asks ? el("div", "text words", {}, reads) : quote(x.text, "text"));
+    if (busy(p, x)) { c.append(waiting()); return c; }
     if (asks && reads !== x.text) c.append(el("p", "seen", {}, "Characters that don't show are written out here (such as <U+202E>), and long gaps are cut."));
     if (x.doubt) {
       // (the host can't vouch for it: the person says whose it is, one at a time, never all at once)
@@ -548,6 +557,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       at.replaceWith(el("div", "own", {}, a, acts(el("span", "", {}, `These words are kept instead, for ${all}.`), el("span", "grow"), button("Cancel", stop), button("Keep these words", () => keep(a.value), "btn primary"))));
       if (focus) { grow(a); a.focus(); } else requestAnimationFrame(() => grow(a));
     }
+    if (busy(p, x)) { c.append(waiting()); return c; }
     if (!d) c.append(
       ...(keeps !== x.text ? [el("p", "seen", {}, "Characters that don't show are written out here (such as <U+202E>), and long gaps are cut: this is the text that's kept.")] : []),
       ...(keeps.length > 600 ? [el("p", "seen", {}, `${keeps.length.toLocaleString("en-US")} characters: this is all of it.`)] : []),
