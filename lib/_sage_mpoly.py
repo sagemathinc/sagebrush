@@ -3967,7 +3967,10 @@ def _coefficient_ring(v):
         elif isinstance(v, QuotientRingElement) or type(v).__name__ == "QuotientElement":
             S = v.parent()
         elif hasattr(v, "nrows") and callable(getattr(v, "base_ring", None)):
-            return v.base_ring()
+            S = v.base_ring()
+            S = S.ring() if type(S).__name__ == "_FractionField" else S
+            if not isinstance(S, MPolynomialRing_) and not any(k.__name__ in _UNIVARIATE_RINGS for k in type(S).__mro__):
+                return S
         else:
             P = _number_parent(v)
             return None if P is not None and callable(getattr(P, "default_prec", None)) else P
@@ -4126,8 +4129,10 @@ def _with_matrices(f, vals):
     from _sage_ffmat import FFMatrix
     B = f._ring._base
     used = [i for i in range(len(vals)) if any(e[i] for e in f._d)]
-    if B is _sa().SR or any(_fraction_or_symbolic(vals[i]) or type(vals[i]).__name__ == "_TowerPolynomial" for i in used):
+    if B is _sa().SR or any(_fraction_or_symbolic(vals[i]) for i in used):
         return vals
+    if any(type(vals[i]).__name__ == "_TowerPolynomial" for i in used):
+        return _beside_tower(vals, used)
     if not any(isinstance(vals[i], MPolynomial) for i in used):
         # (matrices and numbers: their own arithmetic, but 1/2 is 3 modulo 5)
         reduces = lambda v: _is_matrix(v) and v.base_ring() is _sa().QQ and _ring_kind(B) in ("mod", "ff") and B.is_field()
@@ -4153,6 +4158,8 @@ def _with_matrices(f, vals):
             C = _field(ad and bd, ac or bc, min(ap, bp))
         else:
             C = _common_base(B, P)
+        if C is None and _is_matrix(v) and P is _sa().QQ and _ring_kind(B) in ("mod", "ff"):
+            return vals  # (as above, for the coefficients of a value: the operations tell)
         if C is None:
             raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (B, _parent_text(v)))
         B = C
@@ -4170,6 +4177,20 @@ def _with_matrices(f, vals):
                 out[i] = _into(S, v)
     except TypeError:
         return vals  # (y of GF(7)['y']['z'] beside GF(7)['z,t,x']: the operations find the ring)
+    return out
+
+
+def _beside_tower(vals, used):
+    """The values, matrices beside polynomials of which one is over polynomials, with the polynomials in the ring where
+    they meet: t*M for t in GF(7)['z,t,x'] meets no y in GF(7)['y']['z'], but t*y does."""
+    out, zero = list(vals), 0
+    try:
+        for i in used:
+            zero = zero if _is_matrix(vals[i]) else zero + 0 * vals[i]
+        for i in used:
+            out[i] = vals[i] if _is_matrix(vals[i]) else vals[i] + zero
+    except (TypeError, NotImplementedError):
+        return vals
     return out
 
 
