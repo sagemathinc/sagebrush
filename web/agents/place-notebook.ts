@@ -51,7 +51,7 @@ export type PlaceNotebook = {
 export function mountPlaceNotebook(o: {
   box: HTMLElement; loc: FileLocation; path: string; address: string | null;
   workspace?: () => Promise<unknown>; toast: (text: string, ms?: number) => void;
-  state(): void; running?(on: boolean): void;
+  state(): void; running?(on: boolean): void; /** its interpreter started, is ready, or has ended */ kernelChanged?(): void;
   /** the person changed it (a cell typed, added, run), or what they changed is saved now: whether some of it isn't in the
    *  file may have changed */
   edited?(changed: boolean): void;
@@ -125,8 +125,9 @@ export function mountPlaceNotebook(o: {
   o.box.replaceChildren(chrome.top, art, chrome.warning);
   const watch = new MutationObserver(() => {
     const n = nbRoot.querySelectorAll(".cell.running, .cell.queued").length;
-    if ((n > 0) !== (running > 0)) o.running?.(n > 0);
+    const was = running;
     running = n;
+    if ((n > 0) !== (was > 0)) o.running?.(n > 0);
   });
   watch.observe(nbRoot, { subtree: true, attributes: true, attributeFilter: ["class"] });
 
@@ -232,7 +233,7 @@ export function mountPlaceNotebook(o: {
       onMessage: (m: any) => chrome.pyFileMessage(m),
     }));
     k.hostOutputs = true;
-    k.on("status", (t: string) => chrome.kernelStatus(String(t)));
+    k.on("status", (t: string) => { chrome.kernelStatus(String(t)); o.kernelChanged?.(); });
     const execute = k.execute.bind(k);
     k.execute = (code: string, opts: unknown, sink: any) => {
       if (!alive || closing) return sink?.stopped?.("\nNot run: this notebook was closed.\n");
@@ -349,7 +350,7 @@ export function mountPlaceNotebook(o: {
     text: () => (comp && mod ? mod.toIpynb(comp.snapshot()) : doc.text()),
     isRunning: () => running > 0,
     kernel: () => (alive && kernel?.worker ? { running: running > 0 } : null),
-    stopKernel() { if (alive && kernel?.worker) { kernel.close("\nStopped.\n"); kernel.emit("restart"); } },
+    stopKernel() { if (alive && kernel?.worker) { kernel.close("\nStopped.\n"); kernel.emit("restart"); chrome.kernelStatus("ended"); o.kernelChanged?.(); } },
     interrupt: () => comp?.interrupt(),
     baseSha: () => doc.baseSha(),
     // (while it closes too: until the close has written or copied it, the edit is only here)

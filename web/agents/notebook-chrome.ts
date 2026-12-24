@@ -135,6 +135,7 @@ export function notebookChrome(o: {
   const kernelStatus = (t: string) => {
     // ("loading…": a new interpreter (the first Run, Restart); "loading numpy…", a library, while it's ready)
     if (t === "loading…") setKernel("starting");
+    else if (t === "ended") { kready = ""; setKernel("off"); }
     else if (/^error: /.test(t)) setKernel("error", t.slice(7));
     else if (/^ready/.test(t)) { kready = t; setKernel("idle"); }
   };

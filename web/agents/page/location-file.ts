@@ -21,7 +21,7 @@ import { mountPlaceNotebook } from "../place-notebook";
 import type { NotebookHost } from "../notebook-artifact";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
-import { closeTab, type Host, hostKey, ranOrStopped, saveDownload, renderBar, shownHost, leavingThread } from "./pane";
+import { closeTab, type Host, hostKey, kernelChanged, ranOrStopped, saveDownload, renderBar, shownHost, leavingThread } from "./pane";
 import { md, typeset } from "./render";
 import { save, session, state } from "./session";
 import { FILES, paneOf, saveHome } from "./home";
@@ -350,7 +350,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
       box, loc, path, address: placeAddress(loc, path), toast, workspace: async () => workspace, kept: before,
       state: () => { if (letGo) return; docBar(nb.doc, name, setBar, g, { keepMine: () => nb.keepMine(), reloadTheirs: () => nb.reloadTheirs() }); guardLeave(); },
       edited: (changed) => { if (letGo) return; guardLeave(); if (changed) { const t = threadOfKey(h.key); if (t) pinTab(t, a.id); } },
-      running: (on) => ranOrStopped(h, on),
+      running: (on) => ranOrStopped(h, on), kernelChanged,
     });
     writeKept(key, null);
     const unsaved = () => nb.unsaved();

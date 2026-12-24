@@ -12,7 +12,7 @@ import { $, esc, toast } from "./dom";
 import { askFrame, mountFile, mountTexFrame } from "./files";
 import { pinTab, threadOfKey } from "./tabs";
 import { hooks } from "./hooks";
-import { type Host, ranOrStopped, renderBar, shownHost } from "./pane";
+import { type Host, kernelChanged, ranOrStopped, renderBar, shownHost } from "./pane";
 import { md, typeset } from "./render";
 import { agentName } from "./session";
 import { FILES } from "./home";
@@ -70,6 +70,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       },
       agentName,
       running: (on) => ranOrStopped(h, on),
+      kernel: kernelChanged,
       notice: (text) => toast(text, 8000),
     };
     // (the handle at once: closing never waits for the mount, nor for any read it makes, ART-C2)

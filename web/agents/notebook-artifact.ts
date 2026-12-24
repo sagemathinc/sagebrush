@@ -29,6 +29,8 @@ export type NotebookUi = {
   agentName(): string;
   /** A cell started or stopped running (the tab's running mark). */
   running(on: boolean): void;
+  /** Its interpreter started, is ready, or has ended. */
+  kernel?(): void;
   /** Said after the notebook closed (its last changes kept as a copy). */
   notice(text: string): void;
 };
@@ -329,7 +331,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     download: () => (kept && toIpynb ? { name: `${path.split("/").pop()!.replace(/\.ipynb$/i, "")} (copy).ipynb`, type: "application/x-ipynb+json", text: async () => { const w = await whole(kept, { comp: nb }); return { text: toIpynb!(w.doc), but: w.but }; } } : null),
     isRunning: () => running > 0,
     kernel: () => (alive && kernel?.worker ? { running: running > 0 } : null),
-    stopKernel() { if (alive && kernel?.worker) { kernel.close("\nStopped.\n"); kernel.emit("restart"); } },
+    stopKernel() { if (alive && kernel?.worker) { kernel.close("\nStopped.\n"); kernel.emit("restart"); chrome?.kernelStatus("ended"); ui.kernel?.(); } },
     hidden(on) {
       el.hidden = on;
       // (the notebook's popups belong to the document body: a hidden notebook's are closed)
@@ -749,7 +751,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     if (!alive) return;
     if (journal && !hdb) return fail("This browser saves notebooks through sync, which needs storage that isn't available here.");
     const k = (kernel = lazyKernel(mod, () => frozen));
-    if (chrome) k.on?.("status", (t: string) => chrome.kernelStatus(String(t)));
+    k.on?.("status", (t: string) => { chrome?.kernelStatus(String(t)); ui.kernel?.(); });
     // (images in its Markdown cells kept as workspace files, #1872: shown from the workspace, and a pasted or dropped
     //  one saved in this notebook's own folder, /Attachments/nb-<its ref>, as on the notebook page)
     const images = {

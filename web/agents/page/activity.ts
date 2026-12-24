@@ -34,6 +34,8 @@ const notebooks = () => runningNotebooks().map((m) => ({ key: m.key, title: m.ti
 async function openNotebook(key: string) {
   const m = runningNotebooks().find((x) => x.key === key);
   if (!m) return;
+  // (the board gone from over it, as for a chat)
+  leaveBoard(m.thread === FILES.id ? fileMode : m.thread === state.current && !fileMode);
   if (m.thread === FILES.id) return void goHome(true, m.id);
   if (hostAgents?.about(m.thread)) hostAgents.open(m.thread); else await showChat(m.thread);
   // (shown once its chat is: one that was left asks first)
