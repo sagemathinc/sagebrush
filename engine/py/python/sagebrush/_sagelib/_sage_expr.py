@@ -3707,8 +3707,8 @@ class _SymbolicRing:
         return sage_all.Integer(0)
 
     def __getitem__(self, names):
-        from _sage_poly import PolynomialRing
-        return PolynomialRing(self, names)
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
 
     def __reduce__(self):
         # (one SR: a pickle or a copy of it is SR itself, as in Sage)

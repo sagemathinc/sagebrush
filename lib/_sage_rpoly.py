@@ -467,7 +467,8 @@ class PolynomialRingInexact:
         return 0
 
     def __getitem__(self, names):
-        return _sa().PolynomialRing(self, names)
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
 
     def fraction_field(self):
         if type(self._base).__name__ not in ("_RealField", "RealField_"):

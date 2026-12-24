@@ -4917,7 +4917,8 @@ class PolynomialRing_ff_(_ParentMethods):
             yield Polynomial_ff(self, c + [self._base.one()])
 
     def __getitem__(self, names):
-        return _sa().PolynomialRing(self, names)
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
 
 
 def PolynomialRing_ff(base, name="x"):

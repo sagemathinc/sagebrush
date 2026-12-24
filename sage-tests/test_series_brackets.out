@@ -1,0 +1,75 @@
+1 w + O(w^3) @ Power Series Ring in w over Univariate Polynomial Ring in p over Rational Field
+2 1 + w + w^2 + w^3 + w^4 + O(w^5) @ Power Series Ring in w over Univariate Polynomial Ring in p over Rational Field
+3 1 - p*w + p^2*w^2 - p^3*w^3 + O(w^4) @ Power Series Ring in w over Univariate Polynomial Ring in p over Rational Field
+4 Power Series Ring in w over Univariate Polynomial Ring in p over Rational Field @ 
+5 1 + a*w + 2*w^2 + 2*a*w^3 + O(w^4) @ Power Series Ring in w over Number Field in a with defining polynomial x^2 - 2
+6 1 + u*w + u^2*w^2 + O(w^3) @ Power Series Ring in w over Multivariate Polynomial Ring in u, v over Integer Ring
+7 w @ Power Series Ring in w over Univariate Polynomial Ring in q over Finite Field of size 5
+8 1/p*w @ Power Series Ring in w over Fraction Field of Univariate Polynomial Ring in p over Rational Field
+9 w @ Power Series Ring in w over Multivariate Polynomial Ring in c, d over Rational Field
+10 1 + w + 1/2*w^2 + O(w^3) @ Power Series Ring in w over Symbolic Ring
+11 w @ Power Series Ring in w over Algebraic Field
+12 w @ Power Series Ring in w over Univariate Polynomial Ring in y over Number Field in a with defining polynomial x^2 - 2
+13 w @ Power Series Ring in w over Univariate Polynomial Ring in y over Univariate Polynomial Ring in p over Rational Field
+14 1 + s*w + s^2*w^2 + O(w^3) @ Power Series Ring in w over Power Series Ring in s over Rational Field
+15 w @ Power Series Ring in w over Ring of integers modulo 6
+16 w @ Power Series Ring in w over Finite Field in b of size 3^2
+17 w @ Power Series Ring in w over Laurent Series Ring in l over Rational Field
+(0, "[['w']]") Power Series Ring in w over Univariate Polynomial Ring in p over Rational Field @ 
+(0, '[[]]') TypeError power series rings must have at least one variable
+(1, "[['w']]") Power Series Ring in w over Number Field in a with defining polynomial x^2 - 2 @ 
+(1, '[[]]') TypeError power series rings must have at least one variable
+(2, "[['w']]") Power Series Ring in w over Multivariate Polynomial Ring in u, v over Integer Ring @ 
+(2, '[[]]') TypeError power series rings must have at least one variable
+(3, "[['w']]") Power Series Ring in w over Power Series Ring in s over Rational Field @ 
+(3, '[[]]') TypeError power series rings must have at least one variable
+(4, "[['w']]") Power Series Ring in w over Real Field with 53 bits of precision @ 
+(4, '[[]]') TypeError power series rings must have at least one variable
+(5, "[['w']]") Power Series Ring in w over Complex Field with 53 bits of precision @ 
+(5, '[[]]') TypeError power series rings must have at least one variable
+(6, "[['w']]") Power Series Ring in w over Real Double Field @ 
+(6, '[[]]') TypeError power series rings must have at least one variable
+(7, "[['w']]") Power Series Ring in w over Complex Double Field @ 
+(7, '[[]]') TypeError power series rings must have at least one variable
+(8, "[['w']]") Power Series Ring in w over Algebraic Real Field @ 
+(8, '[[]]') TypeError power series rings must have at least one variable
+(9, "[['w']]") Power Series Ring in w over Symbolic Ring @ 
+(9, '[[]]') TypeError power series rings must have at least one variable
+(10, "[['w']]") Power Series Ring in w over Univariate Polynomial Ring in x over Real Field with 53 bits of precision @ 
+(10, '[[]]') TypeError power series rings must have at least one variable
+(11, "[['w']]") Power Series Ring in w over Fraction Field of Multivariate Polynomial Ring in a, b over Rational Field @ 
+(11, '[[]]') TypeError power series rings must have at least one variable
+(12, "[['w']]") Power Series Ring in w over Real Field with 100 bits of precision @ 
+(12, '[[]]') TypeError power series rings must have at least one variable
+(13, "[['w']]") Power Series Ring in w over Univariate Polynomial Ring in q over Finite Field of size 7 @ 
+(13, '[[]]') TypeError power series rings must have at least one variable
+(14, "[['w']]") Power Series Ring in w over 5-adic Ring with capped relative precision 20 @ 
+(14, '[[]]') TypeError power series rings must have at least one variable
+(0, ' x ') Univariate Polynomial Ring in x over Univariate Polynomial Ring in p over Rational Field @ 
+(0, '2') ValueError variable name '2' does not start with a letter
+(0, 'x, y') Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in p over Rational Field @ 
+(0, 'x x') ValueError variable name 'x' appears more than once
+(1, ' x ') Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 @ 
+(1, '2') ValueError variable name '2' does not start with a letter
+(1, 'x, y') Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 @ 
+(1, 'x x') ValueError variable name 'x' appears more than once
+(2, ' x ') Univariate Polynomial Ring in x over Multivariate Polynomial Ring in u, v over Integer Ring @ 
+(2, '2') ValueError variable name '2' does not start with a letter
+(2, 'x, y') Multivariate Polynomial Ring in x, y over Multivariate Polynomial Ring in u, v over Integer Ring @ 
+(2, 'x x') ValueError variable name 'x' appears more than once
+(3, ' x ') Univariate Polynomial Ring in x over Symbolic Ring @ 
+(3, '2') ValueError variable name '2' does not start with a letter
+(3, 'x, y') Multivariate Polynomial Ring in x, y over Symbolic Ring @ 
+(3, 'x x') ValueError variable name 'x' appears more than once
+(4, ' x ') Univariate Polynomial Ring in x over Algebraic Field @ 
+(4, '2') ValueError variable name '2' does not start with a letter
+(4, 'x, y') Multivariate Polynomial Ring in x, y over Algebraic Field @ 
+(4, 'x x') ValueError variable name 'x' appears more than once
+(5, ' x ') Univariate Polynomial Ring in x over Univariate Polynomial Ring in x over Real Field with 53 bits of precision @ 
+(5, '2') ValueError variable name '2' does not start with a letter
+(5, 'x, y') Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision @ 
+(5, 'x x') ValueError variable name 'x' appears more than once
+(6, ' x ') Univariate Polynomial Ring in x over Fraction Field of Univariate Polynomial Ring in p over Rational Field @ 
+(6, '2') ValueError variable name '2' does not start with a letter
+(6, 'x, y') Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in p over Rational Field @ 
+(6, 'x x') ValueError variable name 'x' appears more than once

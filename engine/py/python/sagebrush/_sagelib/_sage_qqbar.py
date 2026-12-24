@@ -588,7 +588,7 @@ class _AlgebraicField(_ParentMethods):
             ((s, t), (u, v))
         """
         import _sage_poly
-        return _sage_poly.PolynomialRing(self, names)
+        return _sage_poly._bracket_ring(self, names)
 
     def __call__(self, x=0):
         """Convert a number or an exact symbolic expression.

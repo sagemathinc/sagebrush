@@ -326,7 +326,8 @@ class PolynomialRing_nf_:
         return FractionField_(self)
 
     def __getitem__(self, names):
-        return _sa().PolynomialRing(self, names)
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
 
     def random_element(self, degree=2):
         """A random polynomial of the given degree (random coefficients from

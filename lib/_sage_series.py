@@ -208,6 +208,18 @@ class SeriesRing_(_ParentMethods):
         sa = _sa()
         self._exact = base is sa.QQ or base is sa.ZZ
 
+    def __getitem__(self, names):
+        """A ring over this one: QQ[['s']][['w']], power series in w.
+
+        EXAMPLES::
+
+            sage: S.<s> = QQ[[]]; T.<w> = S[[]]; T; 1/(1 - T(s)*w) + O(w^3)
+            Power Series Ring in w over Power Series Ring in s over Rational Field
+            1 + s*w + s^2*w^2 + O(w^3)
+        """
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
+
     def _div(self, a, b):
         """a / b in the base ring (exactly for rationals; over ZZ only an
         exact quotient: 1/2 is not a coefficient of ZZ[[x]])."""
