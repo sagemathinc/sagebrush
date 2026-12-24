@@ -28,7 +28,9 @@ export type Parts = {
   asFile(): boolean;
   /** a picture's address to show it from, if it's at hand; else null, and `ready` once it is */
   picture(src: string, ready: () => void): string | null;
-  typeset(el: Element): void;
+  /** typesets the formula in `el` as the message sent will show it, `draft` being the text now; null: only the text
+   *  changed, and with it maybe what it defines */
+  typeset(box: () => Element | null, el: Element | null, draft: () => string): void;
   /** whether `code` is a file's address here (shown as one) */
   address(code: string): boolean;
   source: boolean;
@@ -47,6 +49,7 @@ export function open(at: HTMLElement, o: Parts): MessageBox & { source(on?: bool
   // (an address in `code` is marked, as the box did before: the class only, the text untouched)
   const mark = () => { for (const c of ed.c.querySelectorAll<HTMLElement>("code")) if (!c.closest("pre")) c.classList.toggle("me-addr", o.address(c.textContent ?? "")); };
   let ed: Editor = null as unknown as Editor;
+  const box = () => ed && ed.c, text = () => (ed ? ed.value : o.value), macros = () => o.typeset(box, null, text);
   /** Where Tab indents, the way out by keyboard is Escape, then Tab: that Escape is the box's, not the page's, which would
    *  stop the agent's turn (a second one does). */
   const leaving = (e: KeyboardEvent) => {
@@ -56,7 +59,7 @@ export function open(at: HTMLElement, o: Parts): MessageBox & { source(on?: bool
   };
   ed = new Editor(at, {
     placeholder: o.placeholder, label: "Message", breaks: true,
-    onChange: (v: string) => { if (setting) return; o.typed(v); tell("md-typed"); },
+    onChange: (v: string) => { if (setting) return; o.typed(v); tell("md-typed"); macros(); },
     onSelect: () => { if (!ed) return; mark(); tell("md-moved"); },
     onKey: (e: KeyboardEvent) => o.key(e) || leaving(e),
     onMode: o.onSource,
@@ -69,7 +72,7 @@ export function open(at: HTMLElement, o: Parts): MessageBox & { source(on?: bool
       m.dataset.tex = tex;
       m.textContent = tex;
       into.append(m);
-      o.typeset(into);
+      o.typeset(box, into, text);
     },
     fromHtml,
     scroller: at,
@@ -100,6 +103,7 @@ export function open(at: HTMLElement, o: Parts): MessageBox & { source(on?: bool
       else { ed.setFromOutside(v); if (atEnd) { ed.m.set(ed.m.T.length); if (ed.ta ? document.activeElement === ed.ta : ed.focused) ed.focus(); } }
     } finally { setting = false; }
     mark();
+    macros();
   };
   ed.load(o.value);
   mark();

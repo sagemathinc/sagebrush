@@ -47,6 +47,22 @@ export function typeset(el: Element, thread?: Thread) {
   load().then((m) => m.typeset(el)).catch(() => {});
 }
 
+let boxKey: string | null = null;
+/** Math in the message box (`box`), typeset as it will be in the chat once sent: with the chat's macros and the ones the
+ *  draft defines itself. `el`: the formula just drawn; null: the draft or the chat is another now. The box's other
+ *  formulas are typeset again when what's defined has changed. */
+export function typesetBox(box: () => Element | null, el: Element | null, draft: () => string) {
+  if (!(el ?? box())?.querySelector(".math[data-tex]")) return;
+  mathModule ??= import(new URL("../sagebrush-math.js", import.meta.url).href);
+  mathModule.then((m) => {
+    const macros = chatMacros([...chatTexts(current()), draft()], typeof m.defines === "function" ? m.defines : undefined);
+    const key = JSON.stringify(macros), all = key !== boxKey && box();
+    boxKey = key;
+    if (all || el) m.typeset(all || el!, { macros, tex: (s) => chatTex(s, macros) });
+    if (all && el && !all.contains(el)) m.typeset(el, { macros, tex: (s) => chatTex(s, macros) });
+  }).catch(() => {});
+}
+
 // (a message's code blocks in colour, up to CODE_COLOR_MAX characters each: a longer one, re-rendered as it streams,
 //  stays plain)
 const CODE_COLOR_MAX = 64 * 1024;

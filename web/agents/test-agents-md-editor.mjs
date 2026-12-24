@@ -224,6 +224,20 @@ try {
   id = await fresh(P);
   await type(P, "here $\\QQ$ now");
   ok(await until(P, `(() => { const k = document.querySelector("#editor .katex-html"); return !!k && !/QQ/.test(k.textContent); })()`), "a macro the chats have is drawn in the box", await P.ev(`document.querySelector("#editor .me-c")?.textContent`));
+  // (…and the draft's own: every formula in it, also one written before the definition; without it again, as before)
+  const drawn = (x) => P.ev(`[...document.querySelectorAll("${x} .katex-html")].filter((k) => !k.closest(".me-src")).map((k) => k.textContent).join("|")`);
+  const only = (words) => until(P, `(() => { const k = [...document.querySelectorAll("#editor .katex-html")].filter((x) => !x.closest(".me-src")).map((x) => x.textContent); return ${words}; })()`, 4000);
+  id = await fresh(P);
+  await type(P, "First $s=\\eps$ now");
+  ok(await only(`k.length === 1 && k[0] === "s=ε"`), "\\eps, as built in", await drawn("#editor"));
+  await type(P, ". Set $\\def\\eps{0.01}r=\\eps$ too");
+  ok(await only(`k.join("|") === "s=0.01|r=0.01"`), "a macro the draft defines itself is used in all its formulas", await drawn("#editor"));
+  const inDraft = await drawn("#editor");
+  await press(P, "Enter", SHIFT); await sleep(600);
+  ok(await until(P, `[...document.querySelectorAll("#log .user .katex-html")].map((k) => k.textContent).join("|") === ${JS(inDraft)}`, 4000), "…as in the message sent", await drawn("#log .user"));
+  id = await fresh(P);
+  await type(P, "First $s=\\eps$ now");
+  ok(await only(`k.join("|") === "s=ε"`), "…and in no other chat's box", await drawn("#editor"));
 
   // ---- the draft's blank lines are there after a reload; a picture picked, or pasted, before anything else
   id = await fresh(P);
@@ -232,6 +246,17 @@ try {
   const blank = await draft(P, id);
   await P.reload(); await sleep(1300); await wake(P);
   ok(blank === "\n\nlast paragraph\n\n" && await until(P, `document.querySelector("#editor .me textarea")?.value === ${JS(blank)}`), "a draft's blank lines at its ends are there after a reload", await P.ev(`document.querySelector("#editor textarea")?.value`));
+  // (typed first, before the editor is there: the draft's blank lines stay)
+  id = await fresh(P);
+  await type(P, "\n# Title\n\n"); await sleep(500);
+  await P.reload(); await sleep(1300);
+  await P.ev(`(document.querySelector("#editor textarea") ?? (document.querySelector("#editor .mb-block").click(), document.querySelector("#editor textarea")))?.focus(), true`);
+  await P.ev(`(() => { const t = document.querySelector("#editor textarea"); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
+  const before = await shown(P);
+  await press(P, "x", 0, "KeyX", 88);
+  ok(!before && await until(P, `document.querySelector("#editor .me textarea")?.value === "\\n# Titlex\\n\\n"`) && (await draft(P, id)) === "\n# Titlex\n\n", "a saved draft gone on with by typing at once: its blank lines are still there", [await P.ev(`document.querySelector("#editor textarea")?.value`), await draft(P, id)]);
+  await type(P, "y");
+  ok((await draft(P, id)) === "\n# Titlexy\n\n", "…and the caret is where it was", await draft(P, id));
   await item("source");
   id = await fresh(P);
   await P.reload(); await sleep(1300);

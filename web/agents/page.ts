@@ -78,7 +78,7 @@ import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
 import { artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
-import { copyText, fileLinks, md, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
+import { copyText, fileLinks, md, renderAll, renderComposer, scrollToEnd, typeset, typesetBox } from "./page/render";
 import { submit } from "./page/send";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
@@ -199,8 +199,8 @@ if (mdWanted()) mdBox = mountMd(editor, $("#editor"), {
     if (!it && !pictures.full()) void pictures.load(chat, src).then((ok) => { if (ok) ready(); });
     return it?.url ?? null;
   },
-  // (with the macros the chat's own messages have)
-  typeset: (el) => typeset(el, current()),
+  // (with the macros the chat's own messages have, and the draft's)
+  typeset: typesetBox,
   address: (code) => composerHighlight(`\`${code}\``).includes("addr-hl"),
 });
 // (the composer's +: pick images, attached as a paste or drop would; any file for an open model's chat)
