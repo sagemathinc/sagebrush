@@ -248,6 +248,51 @@ const FOLDERS = {
     };
   },
 };
+/** A folder that is an account's copy of its My files (my-files-ws.ts, as the sync sees it): files that aren't the
+ *  volume's (`held`), changes another account made to its files (`theirs`, forgotten once a sync that began after them is
+ *  done), contents it can't read (they begin with `later`) and a name it refuses. A file a sync makes is the volume's only
+ *  a moment after it's there (write's `between`). */
+FOLDERS.mine = (later) => {
+  const f = memFiles(), held = new Set(), theirs = new Set();
+  const sync = { ...f,
+    async list(skipped, others, apart) {
+      const all = await f.list(), out = new Map();
+      for (const [p, sha] of all) if (held.has(p)) apart?.add(p); else out.set(p, sha);
+      return out;
+    },
+    refuses: (p) => p === "refused",
+    owned: async (p) => !f.files.has(p) || !held.has(p),
+    adopt: async (p) => void held.delete(p),
+    foreign: async (p) => theirs.has(p),
+    disown: async (p) => void (f.files.has(p) && held.add(p)),
+    async write(p, b, expect, between) {
+      if (dec.decode(b).startsWith(later)) return "unread";
+      if (f.files.has(p) && held.has(p)) return false;
+      const made = !f.files.has(p);
+      if (!(await f.write(p, b, expect))) return false;
+      theirs.delete(p);
+      if (!made) return true;
+      held.add(p);
+      const is = f.files.get(p);
+      await between?.();
+      if (f.files.get(p) === is) held.delete(p);
+      return true;
+    },
+    async remove(p, expect) {
+      if (held.has(p)) return false;
+      const done = await f.remove(p, expect);
+      if (done) theirs.delete(p);
+      return done;
+    },
+    async rename(a, b, expect) {
+      const out = f.files.has(a) ? await f.rename(a, b, expect) : "changed";
+      if (out === "done") { if (held.delete(a)) held.add(b); theirs.delete(a); }
+      return out;
+    } };
+  return { ...f, sync, held, theirs, before: f.before, set onList(g) { f.afterList = g; },
+    put(p, text) { f.put(p, text); held.delete(p); theirs.delete(p); },
+    del(p) { f.del(p); held.delete(p); theirs.delete(p); } };
+};
 const memStore = () => {
   const m = new Map();
   return { get: (k) => m.get(k) ?? null, set: (k, v) => m.set(k, v) };
@@ -264,6 +309,7 @@ function memClient() {
     async keys() { return ["0".repeat(64)]; },
     async head() { return head; },
     async push(_vid, base) { if (base !== head.generation) throw stale(); return { push_id: "p" + ++pushes, lease_ms: 60000 }; },
+    async renew() { return { lease_ms: 60000 }; },
     async putObject(_vid, _push, name, b) { objects.set(name, b); },
     async commit(_vid, c) {
       if (c.base_generation !== head.generation) throw stale();
@@ -287,20 +333,26 @@ function memClient() {
  *  file holding it. At the end, at rest: each device holds what the volume does, but for the names it says are taken; every
  *  text not dropped is in one of them; every conflict copy made and still there was reported, by its tab or, that one closed, by a later one;
  *  and no text a person dropped is back, unless a conflict copy kept it, or someone renamed it, or the person dropped it while nobody could say
- *  whether an interrupted change to that folder had been made (`unsure`: a file missing then is brought back). */
-async function races(seed, count) {
+ *  whether an interrupted change to that folder had been made (`unsure`: a file missing then is brought back).
+ *
+ *  `mine`: both devices are My files copies (FOLDERS.mine). Then also, at any wait: a file made that isn't the account's, a
+ *  file of it written or removed by another account, contents one of the devices can't read, a name both refuse. And no
+ *  text that isn't the account's is ever in a push, or lost; what another account wrote over or removed is back. */
+async function races(seed, count, mine = false) {
   let a = seed >>> 0;
   const random = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; };
   const chance = (p) => random() < p, pick = (l) => l[Math.floor(random() * l.length)];
-  const PATHS = ["x", "x/y", "x/y/deep", "x/z", "k", "d/b", ...(chance(0.3) ? ["n.ipynb", "d/n.ipynb", "x/n.ipynb"] : []), ...(chance(0.3) ? ["\u00e9", "e\u0301", "\u00e9/q", "e\u0301/q"] : [])];
+  const PATHS = ["x", "x/y", "x/y/deep", "x/z", "k", "d/b", ...(mine ? (chance(0.3) ? ["refused"] : []) : chance(0.3) ? ["n.ipynb", "d/n.ipynb", "x/n.ipynb"] : []), ...(chance(0.3) ? ["\u00e9", "e\u0301", "\u00e9/q", "e\u0301/q"] : [])];
   const edits = pick([0.01, 0.04, 0.15]), others = pick([0, 0.02, 0.08]), faults = pick([0, 0, 0.02]), closes = pick([0, 0.01, 0.03]), most = pick([0, 1, 2]), lates = pick([0, 0, 0.15]), fulls = pick([0, 0, 0.03]);
   const written = new Map(), dropped = new Set(), kept = new Set(), unsure = new Set(), notebooks = new Set(), renamed = new Set(), log = [];
   // (`left`: events still to come during syncs. Without an end to them, a push of one file at a time never catches up)
   // (`flying`: commits whose client was told they failed, and which land later)
   const flying = [];
+  const leaked = [];
   let quiet = true, texts = 0, clock = 1e12, left = 40, depth = 0;
   const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass);
   const devices = [];
+  const secret = (text) => /^(held|theirs) /.test(text); // (what isn't the account's)
 
   const names = (d) => d.f.paths();
   /** no tab has p to report any more; `closed`: the copies of tabs closed since */
@@ -316,6 +368,33 @@ async function races(seed, count) {
   const interrupted = (d) => {
     d.unsure = true;
     for (const t of d.recent) unsure.add(t);
+  };
+  /** what isn't the account's own edit of its file (`mine`) */
+  const stranger = async (d) => {
+    const here = names(d), p = chance(0.7) && here.length ? pick(here) : pick(PATHS), was = d.f.text(p), sha = was === undefined ? null : await sha256(enc.encode(was));
+    // (…while its SHA-256 was worked out, nothing else ran here)
+    if (names(d).some((q) => q !== p && inWay(q, p, false) !== null)) return;
+    const base = JSON.parse(d.base || "null")?.files ?? {}, own = was !== undefined && !d.f.held.has(p);
+    if (own && chance(0.7)) {
+      // (another account's change to the account's own file: Cloud's is back, if Cloud has it)
+      if (base[p] !== sha) { dropped.add(was); unsure.add(was); }
+      unsaid(d, p);
+      if (chance(0.4)) { count.taken_out++; log.push(`another account removes ${p} on ${d.name} (${was})`); d.f.del(p); d.f.theirs.add(p); return; }
+      const text = `theirs ${++texts} by ${d.name}`;
+      count.theirs++;
+      log.push(`another account writes ${p} on ${d.name}: ${text} (was ${was})`);
+      written.set(text, p);
+      d.f.put(p, text);
+      d.f.theirs.add(p);
+      return;
+    }
+    if (was !== undefined) drop(d, p);
+    const text = `held ${++texts} by ${d.name}`;
+    count.held++;
+    log.push(`${d.name} has ${p}, not the account's: ${text}`);
+    written.set(text, p);
+    d.f.put(p, text);
+    d.f.held.add(p);
   };
   /** a person's edit on `d`, all at once: a file written (what stands in its way gone first) or deleted */
   const person = (d) => {
@@ -342,9 +421,11 @@ async function races(seed, count) {
       count.renames++;
       log.push(`${d.name} renames ${from} to ${p} (${going})`);
       renamed.add(going);
-      return d.f.put(p, going);
+      d.f.put(p, going);
+      if (secret(going)) d.f.held.add(p); // (it stays whose it was)
+      return;
     }
-    const n = `text ${++texts} by ${d.name}`, text = p.endsWith(".ipynb") && chance(0.7) ? `{"cells":["${n}"]}` : n;
+    const n = `${mine && chance(0.15) ? (count.later++, `later ${d.name === "a" ? "b" : "a"}: `) : ""}text ${++texts} by ${d.name}`, text = p.endsWith(".ipynb") && chance(0.7) ? `{"cells":["${n}"]}` : n;
     log.push(`${d.name} writes ${p}: ${text}`);
     written.set(text, p);
     d.f.put(p, text);
@@ -364,6 +445,7 @@ async function races(seed, count) {
     if (quiet || left <= 0) return;
     if (flying.length && chance(0.2)) await flying.shift()();
     if (chance(edits)) { left--; person(d); }
+    if (mine && chance(edits / 2)) { left--; await stranger(d); }
     if (chance(edits / 8)) download(d);
     if (chance(others) && depth < 2) {
       const o = pick(devices.flatMap((x) => x.tabs).filter((x) => !x.running));
@@ -424,12 +506,14 @@ async function races(seed, count) {
     const client = waits(t, { ...base, commit }, ["head", "push", "putObject", "commit", "read"], "request");
     const reads = ["stat", "list", "contents", "sha", "read"], changes = ["mkdir", "putFile", "create", "write", "remove", "rename"];
     const own = { ...(d.f.ws ?? d.f.sync) }, has = (l) => l.filter((m) => own[m]);
+    if (mine) { const { write } = own; own.write = (p, b, sha) => write(p, b, sha, async () => { count.between++; await wait(t, "change"); }); }
     waits(t, own, has(reads), "read");
     waits(t, own, has(changes), "change");
     const files = d.f.ws ? workspaceFiles(own, d.f.ws.entries.get("/drive")) : own, rename = files.rename;
     files.rename = async (from, to, sha) => {
       kept.add(sha);
       const r = await rename(from, to, sha);
+      if (sha === undefined) { if (r === "done") { count.apart++; log.push(`${d.name} moves ${from} to ${to}, not the account's`); } return r; }
       // (a copy moved aside again has the new name from here on, whichever tab made it)
       if (r === "done") unsaid(d, from);
       if (r === "done") { d.said.delete(to); if (d.f.text(to) !== undefined) t.made.add(to); count.copies++; log.push(`${d.name} keeps ${from} as ${to}`); }
@@ -440,10 +524,13 @@ async function races(seed, count) {
     files.remove = async (p, sha) => { const r = await remove(p, sha); if (r) unsaid(d, p); return r; };
     const repo = await VolumeSync.open(base, mockCore, vid, pass), edit = repo.edit.bind(repo);
     repo.edit = (from, changes, ...rest) => {
+      for (const c of changes) if (c.bytes && secret(dec.decode(c.bytes))) leaked.push(`${d.name} sends ${c.path}: ${dec.decode(c.bytes)}`);
       if (most && changes.filter((c) => c.bytes !== null).length > most) { count.splits++; return Promise.reject(new CoreError("TooLarge", "split")); }
       return edit(from, changes, ...rest);
     };
     t.sync = new VolumeSync(files, { vid, client, repo, device: "dev-" + d.name, store: d.store, now: () => ++clock });
+    // (another account's turn is forgotten once a sync that began after it is done)
+    if (mine) { let before = new Set(); t.sync.onState((s) => { if (s.state === "pulling") before = new Set(d.f.theirs); else if (s.state === "idle") for (const p of before) d.f.theirs.delete(p); }); }
     return t;
   };
   const go = async (t) => {
@@ -461,10 +548,11 @@ async function races(seed, count) {
     return s;
   };
   for (const name of ["a", "b"]) {
-    const d = { name, f: FOLDERS[chance(0.5) ? "memory" : "workspace"](), store: memStore(), journal: "", tabs: [], closed: { made: new Set() }, said: new Set(), opened: 0, recent: new Set(), unsure: false }, set = d.store.set;
+    const d = { name, f: mine ? FOLDERS.mine(`later ${name}`) : FOLDERS[chance(0.5) ? "memory" : "workspace"](), base: "", store: memStore(), journal: "", tabs: [], closed: { made: new Set() }, said: new Set(), opened: 0, recent: new Set(), unsure: false }, set = d.store.set;
     d.store.set = (k, v) => {
       if (!quiet && chance(fulls)) { count.full++; interrupted(d); throw new Error("storage is full"); }
       if (k.endsWith(":pull")) d.journal = v;
+      else if (!k.endsWith(":copies")) d.base = v;
       set(k, v);
     };
     for (let n = chance(0.3) ? 2 : 1; n > 0; n--) d.tabs.push(await tab(d));
@@ -475,18 +563,20 @@ async function races(seed, count) {
   for (let i = 0; i < 8; i++) {
     const d = pick(devices);
     for (let n = Math.floor(random() * 4); n > 0; n--) person(d);
+    if (mine && chance(0.4)) await stranger(d);
     await go(pick(d.tabs));
   }
   quiet = true;
   while (flying.length) await flying.shift()();
   for (const d of devices) download(d, true);
   const fail = (what) => ({ what, seed, log, settings: { edits, others, faults, closes, most, folders: devices.map((d) => (d.f.ws ? "workspace" : "memory")) } });
-  let last = -1, taken;
+  let last = -1, taken, unread;
   for (let i = 0; ; i++) {
     const s = [];
     for (const t of devices.flatMap((d) => d.tabs)) s.push([t.d, await go(t)]);
     if (s.some(([, x]) => x.state !== "idle")) return fail("at rest, a sync isn't in sync: " + JSON.stringify(s.map(([, x]) => x)));
     taken = new Map(s.map(([d, x]) => [d, new Set(x.name_taken)]));
+    unread = new Map(s.map(([d, x]) => [d, new Set(x.unread)]));
     if (s.every(([, x]) => x.generation === last)) break;
     if (i > 10) return fail("the devices never come to rest");
     last = s.at(-1)[1].generation;
@@ -495,14 +585,21 @@ async function races(seed, count) {
   await new VolumeSync(third, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, pass), device: "dev-c", store: memStore() }).sync();
   const live = new Set(third.paths().map((p) => third.text(p)));
   for (const d of devices) {
-    const names_taken = taken.get(d), but = (f) => f.paths().filter((p) => !names_taken.has(p)).map((p) => p + " = " + f.text(p)).join(", ");
+    const names_taken = taken.get(d), absent = unread.get(d), but = (f) => f.paths().filter((p) => !names_taken.has(p) && !absent.has(p) && !d.f.held?.has(p)).map((p) => p + " = " + f.text(p)).join(", ");
     if (but(d.f) !== but(third)) return fail(`${d.name} and the volume differ:\n  ${d.name}: ${but(d.f)}\n  the volume: ${but(third)}\n  taken: ${[...names_taken]}`);
+    for (const p of absent) if (p !== "refused" && !third.text(p)?.startsWith(`later ${d.name}`)) return fail(`${d.name} says it can't read ${p}, which it can: ${third.text(p)}`);
+    if (mine) {
+      const p = await d.tabs[0].sync.pending();
+      if (p.paths.some((x) => !names_taken.has(x))) return fail(`${d.name}, at rest, counts changes waiting: ${p.paths}`);
+      for (const [q, b] of d.f.files) if (secret(dec.decode(b)) !== d.f.held.has(q)) return fail(`${d.name}'s ${q} (${dec.decode(b)}) is ${d.f.held.has(q) ? "held back, and is" : "taken for"} the account's`);
+    }
     // (a name is said to be taken only when it is: a notebook's, or with something in its way, here or there)
     const all = [...(d.f.ws ? [...d.f.ws.entries.values()].filter((e) => e.kind !== "folder").map((e) => e.path.slice(7)) : []), ...third.paths()];
-    for (const p of names_taken) if (!d.f.ws || (!p.endsWith(".ipynb") && !all.some((q) => inWay(q, p, true) !== null))) return fail(`${d.name} says ${p} is taken, and nothing takes it`);
+    for (const p of names_taken) if ((!d.f.ws && !mine) || (!p.endsWith(".ipynb") && !all.some((q) => inWay(q, p, true) !== null))) return fail(`${d.name} says ${p} is taken, and nothing takes it`);
     count.taken += names_taken.size;
-    for (const p of names(d)) live.add(d.f.text(p));
+    for (const p of names(d)) if (!absent.has(p)) live.add(d.f.text(p)); // (an older version of one it can't read, say)
   }
+  if (leaked.length) return fail("not the account's, and sent: " + leaked.join("; "));
   for (const t of written.keys()) if (!dropped.has(t) && !live.has(t)) return fail(`"${t}" (${written.get(t)}) is gone, and nobody replaced or deleted it`);
   for (const d of devices) for (const t of [...d.tabs, d.closed]) for (const c of t.made) if (d.f.text(c) !== undefined) return fail(`${d.name}'s conflict copy ${c} was never reported`);
   // (a file whose name a notebook took wasn't deleted, whatever the person meant)
@@ -2638,6 +2735,22 @@ try {
     if (wrong.length) console.log("  " + wrong[0].log.join("\n  "));
     ok(wrong.length === 0, `${wrong.length} of ${rounds} random rounds went wrong (seeds ${wrong.slice(0, 20).map((w) => w.seed).join(", ")})`);
     ok(rounds < 100 || Object.entries(count).every(([k, n]) => k === "gaveUp" || n > 0), "every kind of event came up: " + JSON.stringify(count));
+  }
+
+  // ---- the same, on two My files copies: files that aren't the account's, another account's changes to its files, files a
+  // device can't read or won't have
+  {
+    const first = Number(process.env.SEED ?? 22037), rounds = Number(process.env.ROUNDS ?? 1000), started = Date.now();
+    const count = { edits: 0, copies: 0, splits: 0, faults: 0, replies: 0, disk: 0, closes: 0, tabs: 0, pending: 0, notebooks: 0, taken: 0, back: 0, gaveUp: 0, late: 0, full: 0, renames: 0, held: 0, theirs: 0, taken_out: 0, later: 0, between: 0, apart: 0 }, wrong = [];
+    for (let i = 0; i < rounds; i++) {
+      const w = await races(first + i, count, true);
+      if (w) wrong.push(w);
+    }
+    console.log(`races, My files: seeds ${first} to ${first + rounds - 1}, ${((Date.now() - started) / 1000).toFixed(1)} s: ${JSON.stringify(count)}`);
+    for (const w of wrong.slice(0, 5)) console.log(`races, My files: SEED=${w.seed} ROUNDS=1 ${JSON.stringify(w.settings)}: ${w.what}`);
+    if (wrong.length) console.log("  " + wrong[0].log.join("\n  "));
+    ok(wrong.length === 0, `My files: ${wrong.length} of ${rounds} random rounds went wrong (seeds ${wrong.slice(0, 20).map((w) => w.seed).join(", ")})`);
+    ok(rounds < 100 || Object.entries(count).every(([k, n]) => ["gaveUp", "pending", "notebooks", "taken"].includes(k) || n > 0), "My files: every kind of event came up: " + JSON.stringify(count));
   }
 
   // ---- conflict names

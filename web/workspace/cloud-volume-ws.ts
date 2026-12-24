@@ -7,7 +7,34 @@ import type { Files } from "./cloud-volume.ts";
 import { sha256 } from "./cloud-volume.ts";
 import { kindOf } from "./paths.ts";
 
-const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
+export const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
+/** An entry as the workspace's changes are told it: this very one, or refused. */
+export const asRead = (e: Entry) => ({ kind: e.kind, ref: e.ref, fid: e.fid, created: e.created });
+/** Whether a change was refused for the entry isn't, or isn't as, it was. */
+export const changed = (e: unknown) => codeOf(e) === "conflict" || codeOf(e) === "missing";
+// (a folder left with nothing in it goes to Trash, to make room; looked into as it goes, holding the lock. False if
+// there is something in it)
+export const dropEmpty = async (ws: Workspace, e: Entry) => {
+  const still = async () => (await ws.list(e.path, { recursive: true })).every((x) => x.kind === "folder");
+  return ws.remove(e.path, asRead(e), undefined, { still }).then(() => true, (x) => { if (changed(x)) return false; throw x; });
+};
+// (`make`, which the workspace refuses where a name that looks the same is taken: an empty folder of that name makes
+// way, anything else is false. An error if the name isn't taken by anything seen here)
+export const makeAt = async (ws: Workspace, p: string, make: () => Promise<unknown>): Promise<boolean> => {
+  for (let again = true; ; again = false) {
+    try {
+      await make();
+      return true;
+    } catch (x) {
+      if (codeOf(x) !== "exists") throw x;
+      if (await ws.stat(p)) return false;
+      const cut = p.lastIndexOf("/");
+      const like = (await ws.list(p.slice(0, cut) || "/")).find((e) => e.path !== p && e.path.lastIndexOf("/") === cut && e.path.normalize("NFC") === p.normalize("NFC"));
+      if (!like) throw x;
+      if (!again || like.kind !== "folder" || !(await dropEmpty(ws, like))) return false;
+    }
+  }
+};
 
 /** A file's bytes as the workspace takes them for its name: a notebook's or a board's, the document they are, or null if
  *  they aren't one. */
@@ -35,36 +62,13 @@ export function workspaceFiles(ws: Workspace, folder: Pick<Entry, "path" | "fid"
     throw new Error(`${e.path}: its bytes aren't here`);
   };
   const shaOf = async (e: Entry) => e.sha256 ?? (await sha256(await bytesOf(e)));
-  // (a folder left with nothing in it goes to Trash, to make room; looked into as it goes, holding the lock. False if
-  // there is something in it)
-  const dropEmpty = async (e: Entry) => {
-    const still = async () => (await ws.list(e.path, { recursive: true })).every((x) => x.kind === "folder");
-    return ws.remove(e.path, asRead(e), undefined, { still }).then(() => true, (x) => { if (changed(x)) return false; throw x; });
-  };
-  // (`make`, which the workspace refuses where a name that looks the same is taken: an empty folder of that name makes
-  // way, anything else is false. An error if the name isn't taken by anything seen here)
-  const makeAt = async (p: string, make: () => Promise<unknown>): Promise<boolean> => {
-    for (let again = true; ; again = false) {
-      try {
-        await make();
-        return true;
-      } catch (x) {
-        if (codeOf(x) !== "exists") throw x;
-        if (await ws.stat(p)) return false;
-        const cut = p.lastIndexOf("/");
-        const like = (await ws.list(p.slice(0, cut) || "/")).find((e) => e.path !== p && e.path.lastIndexOf("/") === cut && e.path.normalize("NFC") === p.normalize("NFC"));
-        if (!like) throw x;
-        if (!again || like.kind !== "folder" || !(await dropEmpty(like))) return false;
-      }
-    }
-  };
   // (the folders a file's path needs, made first: a remote file may be the first in its folder here. False if something
   // else has the name of one)
   const parents = async (rel: string) => {
     for (let i = rel.indexOf("/"); i > 0; i = rel.indexOf("/", i + 1)) {
       const p = join(root, rel.slice(0, i));
       const e = await ws.stat(p);
-      if (e ? e.kind !== "folder" : !(await makeAt(p, () => ws.mkdir(p)))) return false;
+      if (e ? e.kind !== "folder" : !(await makeAt(ws, p, () => ws.mkdir(p)))) return false;
     }
     return true;
   };
@@ -84,8 +88,6 @@ export function workspaceFiles(ws: Workspace, folder: Pick<Entry, "path" | "fid"
     await here();
     return e && e.kind === "file" && (await shaOf(e)) === sha ? e : null;
   };
-  const asRead = (e: Entry) => ({ kind: e.kind, ref: e.ref, fid: e.fid, created: e.created });
-  const changed = (e: unknown) => codeOf(e) === "conflict" || codeOf(e) === "missing";
   return {
     scope: JSON.stringify([workspace, generation, root, fid]),
     lookalikes: true,
@@ -135,11 +137,11 @@ export function workspaceFiles(ws: Workspace, folder: Pick<Entry, "path" | "fid"
       if (expect === undefined) await ws.putFile(p, bytes);
       else {
         const e = await ws.stat(p);
-        if (e && (e.kind !== "folder" || !(await dropEmpty(e)))) return false;
+        if (e && (e.kind !== "folder" || !(await dropEmpty(ws, e)))) return false;
         const content = contentOf(p, bytes);
         if (content === null) return false;
         try {
-          return await makeAt(p, () => ws.create(p, { content }));
+          return await makeAt(ws, p, () => ws.create(p, { content }));
         } catch (x) {
           // (not the notebook or board their name says: only the volume keeps them)
           if (codeOf(x) === "invalid" && kindOf(p) !== "file") return false;
