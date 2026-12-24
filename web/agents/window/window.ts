@@ -2,6 +2,7 @@
 // now, whenever that changed. What the person is at stays as it is through that: the button pressed (its click comes
 // first), the caret, how far each part was scrolled. Its words are text, never markup. And the small words such windows
 // say times and counts in.
+import { loadRemotePicture } from "../../safe-html";
 import css from "./window.css" with { type: "text" };
 
 export type Kid = Node | string | null | undefined | false;
@@ -91,6 +92,8 @@ export function makeWindow(o: WindowOptions) {
       const up = () => { if (!pressed) return; pressed = false; if (owed) { owed = false; setTimeout(draw); } };
       me.addEventListener("pointerdown", (e) => { pressed = true; if (o.press?.(e.target as Element)) owed = true; });
       addEventListener("pointerup", up); addEventListener("pointercancel", up);
+      // (a picture of another site in Markdown there: its button loads it)
+      me.addEventListener("click", loadRemotePicture, true);
       me.addEventListener("cancel", (e) => { if (o.escape?.()) { e.preventDefault(); draw(); } });
       // (a click outside it closes it; one that began in it, words being selected, doesn't)
       let outside = false;
