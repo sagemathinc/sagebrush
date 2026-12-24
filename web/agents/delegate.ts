@@ -316,7 +316,7 @@ export class DelegateTasks {
    * each grant found here, connected or not (a page may load, and stay, with its agent out of reach). Kept: the
    * grant in force here; in this tab's storage, one a return may still restore (`returning`); in this browser's, every
    * remembered grant until its own end, whichever tab it is in. While either can't be told, nothing of it is removed (nor, while the first can't, one not
-   * remembered that an earlier version saved in this browser's). */
+   * remembered that an earlier version saved in this browser's; a remembered one past its own end goes all the same). */
   async sweep(): Promise<void> {
     // (after the listeners of the change that asked for it, so the page's own records have moved too)
     await null;
@@ -342,11 +342,12 @@ export class DelegateTasks {
     if (!k.remembered || !saved.length) return;
     let kept: Kept["grant"][];
     try { kept = (Object.values(await k.remembered()) as Kept[]).flatMap((x) => x?.grant ?? []); } catch { return; }
-    kept = kept.filter((g) => g.expires === null || Date.now() < g.expires);
+    const over = new Set(kept.filter((g) => g.expires !== null && Date.now() >= g.expires).map((g) => g.id));
+    kept = kept.filter((g) => !over.has(g.id));
     for (const id of saved) {
       const g = kept.find((x) => x.id === id);
       if (g) this.forgetAt(id, g.expires);
-      else if (id !== live() && back !== null && !back?.some((x) => x.id === id)) this.forget(id);
+      else if (id !== live() && (over.has(id) || (back !== null && !back?.some((x) => x.id === id)))) this.forget(id);
     }
   }
 

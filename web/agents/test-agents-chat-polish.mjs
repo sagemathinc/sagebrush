@@ -50,6 +50,15 @@ const ok = (id, cond, msg, detail) => {
   ok("CL-summary-queued", /ASK-C[^]*SAID-C/.test(clonePreamble(q3, 1)) && !/ASK-B|SAID-B|SAID-A/.test(clonePreamble(q3, 1)) && /ASK-B[^]*SAID-B[^]*ASK-C[^]*SAID-C/.test(clonePreamble(q3, 2)), "messages queued behind one another: each exchange its own message and answer", clonePreamble(q3, 1));
   const marked = { ...q3, entries: q3.entries.map((e) => (e.answers ? { ...e, answers: "sbp.6." + e.answers } : e)) };
   ok("CL-summary-marked", clonePreamble(marked, 1) === clonePreamble(q3, 1) && clonePreamble(marked, 2) === clonePreamble(q3, 2), "…also where a message is still under the id it had before it went out with a note", clonePreamble(marked, 1));
+  // (both sent before the clear and answered after it, the second stopped and tried again: its turns name it by either id)
+  const clear = { ...u("cl", "Context cleared", "note"), marker: "context-cleared" };
+  for (const [first, again, id] of [["sbp.6.b", "b", "sbp.6.b"], ["b", "sbp.6.b", "sbp.6.b"], ["b", "b", "b"]]) {
+    const re = { ...t, entries: [u("a", "ASK-A"), u(id, "ASK-B"), clear, turn("1", "a", "SAID-A"), turn("2", first, "PART-B"), turn("3", again, "SAID-B")] };
+    ok("CL-summary-again", /ASK-A[^]*SAID-A[^]*ASK-B[^]*PART-B[^]*SAID-B/.test(clonePreamble(re, 2)) && /ASK-B[^]*PART-B[^]*SAID-B/.test(clonePreamble(re, 1)) && !/SAID-A/.test(clonePreamble(re, 1)), `…and one stopped, then tried again (${first}, ${again}): one exchange, its message first`, clonePreamble(re, 2));
+    // (tried again only after another message's turn)
+    const late = { ...re, entries: [u("a", "ASK-A"), u(id, "ASK-B"), clear, turn("2", first, "PART-B"), turn("1", "a", "SAID-A"), turn("3", again, "SAID-B")] };
+    ok("CL-summary-again", /ASK-A[^]*SAID-A[^]*ASK-B[^]*PART-B[^]*SAID-B/.test(clonePreamble(late, 2)) && !/SAID-A/.test(clonePreamble(late, 1)), `…also after another's answer (${first}, ${again})`, clonePreamble(late, 2));
+  }
   // (C sent with Send now while B waited: answered before it)
   const now = { ...t, entries: [u("a", "ASK-A"), turn("1", "a", "SAID-A"), u("b", "ASK-B"), u("c", "ASK-C"), turn("2", "c", "SAID-C"), turn("3", "b", "SAID-B")] };
   ok("CL-summary-now", /ASK-B[^]*SAID-B/.test(clonePreamble(now, 1)) && !/ASK-C|SAID-C/.test(clonePreamble(now, 1)) && /ASK-C[^]*SAID-C[^]*ASK-B[^]*SAID-B/.test(clonePreamble(now, 2)), "…a message sent ahead of one waiting: the exchanges in the order they were answered", clonePreamble(now, 2));
