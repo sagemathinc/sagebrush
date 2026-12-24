@@ -5914,6 +5914,9 @@ class Polynomial_ff:
                               and any(c.denominator() != 1 for c in m.list()))
                 if P.variable_name() == R._name and not fractional:
                     return R(m)
+                if isinstance(R._base, FiniteField_ext) and type(m).__name__ == "Polynomial" and P.variable_name() != R._name:
+                    # (Sage reads it as a constant: its value at the field's generator)
+                    return R(R._base(m))
                 if P.base_ring() is _sage_poly.QQ and isinstance(R._base, FiniteField_ext):
                     for c in m.list():
                         R._base(c)
