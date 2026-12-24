@@ -1269,8 +1269,13 @@ class _Lone:
             raise NotSupported("%s of an environment with a promise that changes its bindings" % self.what)
 
 
+def _promised(bindings, names):
+    """Whether forcing the values of names runs code: one is a promise without its value."""
+    return any(isinstance(v, _Promise) and v.value is UNFORCED for v in map(bindings.get, names))
+
+
 def _names(sess, frame, names, every, what):
-    """Whether a listing has its names once its promises are forced: R takes them after the values (4.5.3:
+    """Whether a listing has its names once its promises (_promised) are forced: R takes them after its values (4.5.3:
     delayedAssign("a", {rm("a", envir = e); 1}, assign.env = e) alone in e gives as.list(e) without names, and
     eapply(e, identity) with an empty one).  Refused where the promises left other names or another order: R gives the
     new names to the old values, or its own code raises an error."""
@@ -1405,12 +1410,12 @@ def as_list(sess, call, args):
 
         def taken(k):
             return _forced_member(sess, bindings, k, method, ["as.list", "as.list.environment"], "as.list()")
-        first = {}
+        first, forced = {}, _promised(bindings, names)
         if lone is not None:
             first[lone.name] = taken(lone.name)
             lone.check()
         values = [first[k] if k in first else taken(k) for k in names]
-        if not _names(sess, frame, names, every, "as.list()"):
+        if forced and not _names(sess, frame, names, every, "as.list()"):
             sess.visible = True
             return RList(values)
         if getattr(frame, "older", None):
@@ -1482,7 +1487,7 @@ def _eapply(sess, call, args, _args, _first_true, _force, _invoke, _target):
         names, bindings, lone = _values(sess, frame, every, "eapply()")
         # (R takes every value, forcing promises, before the first call: a FUN that changes the environment
         # doesn't change what the later calls get)
-        values, first = [], {}
+        values, first, forced = [], {}, _promised(bindings, names)
         if lone is not None:
             first[lone.name] = yield bindings[lone.name]
             lone.check()
@@ -1496,7 +1501,7 @@ def _eapply(sess, call, args, _args, _first_true, _force, _invoke, _target):
             if isinstance(v, _Promise):
                 v = yield v
             values.append(v)
-        listed = names if _names(sess, frame, names, every, "eapply()") else [""]
+        listed = names if not forced or _names(sess, frame, names, every, "eapply()") else [""]
         if getattr(frame, "older", None):
             values = frame.values_of(names, values)
         out = []
