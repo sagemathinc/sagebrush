@@ -280,10 +280,10 @@ try {
       await fresh(1600, { query: "&ui=next" + (place === "home" ? "&home" : "&new") });
       await until(`!!document.querySelector('#acctslot .sbacct-btn')`, 5000);
       fetchAnswer = null; // (no key chain, and the sign-out refused: 404 for both)
-      const row = `document.querySelector('#side-files .frow[data-path="/sign-in.txt"]')`;
+      const row = `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === 'browser' && r.dataset.path === '/sign-in.txt') ?? null`;
       await ev(`(document.querySelector('#side-files.open') || document.querySelector('#side-files .sec-h').click(), true)`);
-      await until(row + " !== null");
-      await ev(row + ".click()");
+      await until(`(${row}) !== null`);
+      await ev(`(${row}).click()`);
       const shown = `(() => { const v = document.querySelector('#artifacts .code-view'); return v && v.getClientRects().length ? v.textContent : null; })()`;
       await until(`!!${shown}`);
       const whole = await ev(shown);
