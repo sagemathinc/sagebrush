@@ -1977,6 +1977,11 @@
    "out_sha256": "e78b50422f0c05170d3421033f4228649b201e2b551613b94f3fca11bc882af5",
    "r_sha256": "f8a9cb10e0f8d31306860c2a15c46d5d08209f3ba6888195a461eaaf5866c125"
   },
+  "rill-tests/print/test_78.R": {
+   "cases": 7,
+   "out_sha256": "0c487f0231d69c84d5b8ff5a23f84aaf7ae9d5c564d74e40fa928a4c9e1fc762",
+   "r_sha256": "338a0ccae0d0b472ae06c835217a024c8fade360261637cb4ef535d5f11c510c"
+  },
   "rill-tests/print/test_8.R": {
    "cases": 14,
    "out_sha256": "617185c0bff8015334f8f1871bb290d45be94606a26b46d7b80c74720273db01",

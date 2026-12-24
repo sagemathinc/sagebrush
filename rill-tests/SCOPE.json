@@ -426,7 +426,8 @@
   "rill-tests/apply/test_44.R",
   "rill-tests/apply/test_47.R",
   "rill-tests/closures/test_7802.R",
-  "rill-tests/closures/test_7803.R"
+  "rill-tests/closures/test_7803.R",
+  "rill-tests/print/test_78.R"
  ],
  "format": 1,
  "note": "The case files the Rill corpus replay covers (design/rill.md §7; grader's conditions, Nov 7): whole files, never a held-out one; the scope only grows, and a removal needs a stated reason in its PR."
