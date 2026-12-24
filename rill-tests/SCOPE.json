@@ -294,6 +294,7 @@
   "rill-tests/df/test_8002.R",
   "rill-tests/closures/test_22751.R",
   "rill-tests/list/test_22751.R",
+  "rill-tests/list/test_22790.R",
   "rill-tests/dates/test_22751.R",
   "rill-tests/group/test_2.R",
   "rill-tests/distributions/test_5.R",
