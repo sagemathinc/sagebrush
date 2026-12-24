@@ -296,6 +296,9 @@ export function wireEntryWrites({ store, notebook, root, doc = globalThis.docume
     if (store.asking) store.setState(store.asking, store.problem, store.lastDisk ?? undefined);
   };
   watch();
+  // (a reopen while this file is still shown: what was typed inside the autosave's 500 ms is handed over before the store
+  //  decides what the page shows next, or the editor would lose it to an older text)
+  store.onHandOver?.(() => { if (notebook.store === store) notebook.flush?.(); });
   const offs = [
     // (an edit: the notebook's "change" fires when the document really changed, just before it saves (an undo back to
     //  what was saved isn't one; a revert's replace is); without it a save is answered "saved" with nothing sent)
@@ -311,6 +314,6 @@ export function wireEntryWrites({ store, notebook, root, doc = globalThis.docume
     notebook.on("attached", () => (shown() ? back() : putAway())),
     offersBar({ store, root, doc, onCopy, ...(confirm ? { confirm } : {}) }),
   ];
-  function off() { closed = true; putAway(); typing(false); for (const f of offs.splice(0)) { try { f(); } catch {} } }
+  function off() { closed = true; store.onHandOver?.(null); putAway(); typing(false); for (const f of offs.splice(0)) { try { f(); } catch {} } }
   return off;
 }

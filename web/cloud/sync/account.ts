@@ -4115,7 +4115,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   }
 
   /** Append a chain entry with its package (keyring, wrappers), checked and stored together. */
-  async e2eAppend(a: { account: string; bind?: { account?: string; generation?: number }; entry: unknown; keyring?: unknown; wrappers?: unknown }): Promise<Result<{ seq: number; head: string }>> {
+  async e2eAppend(a: { account: string; bind?: { account?: string; generation?: number }; entry: unknown; keyring?: unknown; wrappers?: unknown; fresh?: boolean }): Promise<Result<{ seq: number; head: string }>> {
     return attemptAsync(async () => {
       const store = this.e2e(a.account, a.bind);
       // (a reset never draws on the appends' bucket, which a compromised device can drain: it is charged to its own
