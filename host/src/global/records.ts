@@ -205,7 +205,7 @@ const agentIs = (a: Said) => `${a.host}/${a.conversation ?? ""}`;
 export function boardOf(records: Iterable<Kept>, now: number, only?: string): Map<string, GThread> {
   const by = new Map<string, Kept[]>(), out = new Map<string, GThread>();
   for (const k of records) if (["post", "claim", "done", "decide"].includes(k.rec.kind) && (only === undefined || k.rec.of === only)) { const l = by.get(k.rec.of); if (l) l.push(k); else by.set(k.rec.of, [k]); }
-  const early = (a: Kept, b: Kept) => a.rec.at - b.rec.at || (a.id < b.id ? -1 : 1);
+  const early = (a: Kept, b: Kept) => a.rec.at - b.rec.at || a.rec.n - b.rec.n || (a.id < b.id ? -1 : 1);
   for (const [id, l] of by) {
     l.sort(early);
     const posts = new Map<string, Kept[]>(), titles = l.filter((k) => k.rec.kind === "post" && k.rec.data.title !== undefined), opener = titles.find((k) => k.person) ?? titles[0];

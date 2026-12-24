@@ -130,7 +130,7 @@ try {
   await go(`${origin}/agents/?speed=20&setup=1`);
   await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), true)`);
   exceptions = [];
-  ok("B-none", await ev(`document.querySelector("#side-board").hidden`), "no computer paired: no Board in the sidebar");
+  ok("B-none", await seen(`!document.querySelector("#side-board").hidden && !document.querySelector("#side-board .bcount").textContent`, 10000), "no computer paired: the Board for every host is there, and nothing in it needs the person");
   for (const [h, name] of [[H, "lab box"], [H2, "workshop"]]) {
     await go(`${origin}/agents/?speed=20&n=${name.length}#${h.transport.pairing().query}`);
     await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000);
@@ -165,7 +165,9 @@ try {
   const tick = async (q, name) => { await ev(`(document.querySelector(${JSON.stringify(q + " .whom")}).open = true)`); await has(q + " .whom-l", new RegExp("@" + name), 5000); await ev(`([...document.querySelectorAll(${JSON.stringify(q + " .whom-l label")})].find((l) => l.textContent === "@${name}").click(), true)`); };
   const choose = (q, v) => ev(`(() => { const s = document.querySelector(${JSON.stringify(q)}); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event("change")); return s.value; })()`);
   const FORM = `${P}.form`, TITLE = `${FORM} input[type=text]`, WORDS = `${FORM} textarea`, FOR = `${FORM} select[aria-label=For]`;
-  const newOne = async () => { await press("Post an instruction", P + ".list-top"); await has(FORM, /every agent there/, 5000); };
+  // (a new one is for every host until another place was chosen once: test-agents-global.mjs)
+  let chose = false;
+  const newOne = async () => { await press("Post an instruction", P + ".list-top"); if (!chose) { chose = true; await until(`!!document.querySelector(${JSON.stringify(`${FORM} select[aria-label=Computer] option[value="${ID}"]`)})`, 5000); await choose(`${FORM} select[aria-label=Computer]`, ID); } await has(FORM, /every agent there/, 5000); };
   const slow = await verb(c1, "board.post", { title: "Slow answers", text: "One." }), slow2 = await verb(c1, "board.post", { thread: slow.thread.id, text: "Two." });
   ok("B-two", await has(row(slow.thread.id), /no end date · and 1 more/, 5000), "a thread with two instructions that hold says there's one more", await text(LIST));
   await click(row(slow.thread.id)); await has(MAIN, /Two\./, 5000);

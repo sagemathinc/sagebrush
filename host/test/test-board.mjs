@@ -42,7 +42,7 @@ const macKey = new Uint8Array(32).fill(7);
   const g = b.list(docs).find((x) => x.scope === "group:docs");
   ok(b.list(host).length === 1 && b.list(docs).length === 2 && b.list().length === 2, "listed for those in its scope, and all for the person");
   ok(!b.see(g.id, host) && !b.reply(g.id, { text: "hi" }, A, host).ok && !b.claim(g.id, A, host).ok && !b.done(g.id, "x", A, host).ok && !b.search("guide", host).length, "…read, replied to, claimed, ended and found by no other");
-  ok(/you aren't in global/.test(b.post({ title: "x", text: "y", scope: "global" }, A, host).why), "global: only for a conversation that has it");
+  ok(/you aren't in global/.test(b.post({ title: "x", text: "y", scope: "global" }, A, new Set(["host"])).why) && /couldn't be kept/.test(b.post({ title: "x", text: "y", scope: "global" }, A, host).why) && b.list().length === 2, "global: only for a conversation that has it, and never as this host's own (test-global.mjs has the rest)");
   ok(!b.post({ title: "rank of an empty matrix FAILS", text: "again" }, B, host).ok, "the same title as an open thread's: refused, with its id");
   ok(b.post({ title: "The rank of an empty matrix fails", text: "again" }, B, host).like?.[0]?.id === id, "a title much like it: posted, and told of it");
   const n0 = b.list().length, r1 = b.post({ title: "Once", text: "same" }, A, host), r2 = b.post({ title: "Once", text: "same" }, A, host);
