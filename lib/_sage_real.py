@@ -5802,6 +5802,8 @@ def _ev(s, R, prec):
     if tag.startswith("fun:"):
         name = tag[4:]
         a = args[0]
+        if name == "conjugate":
+            return a.conjugate() if isinstance(a, ComplexNumberMP) else a
         if name == "max" and not cx:
             return max(args)
         if name == "zeta" and len(args) == 1 and isinstance(a, RealNumberMP):
@@ -5822,6 +5824,8 @@ def _ev(s, R, prec):
             v = _ev_arc_hyp(name, a, op[1], R, prec)
             if v is not None:
                 return v
+        if name in ("arcsin", "arccos") and len(args) == 1 and (isinstance(a, ComplexNumberMP) or abs(a) > 1):
+            return _ev_arcsin(name, a, prec)
         if isinstance(a, ComplexNumberMP):
             # (the evaluator's own versions, at 20 more bits: Sage's
             # step-by-step ones are the operators' and methods')
@@ -5847,6 +5851,47 @@ def _ev(s, R, prec):
             raise TypeError("cannot evaluate %s numerically" % name)
         return f()
     raise TypeError("cannot evaluate %r numerically" % (e,))
+
+
+def _ev_arcsin(name, a, prec):
+    """arcsin or arccos of a complex number, or of a real one past 1 or -1 (where the real methods give NaN), on
+    Sage's branches: arcsin(x) is pi/2 - arccosh(x)*I for x > 1, and arcsin(-z) = -arcsin(z).
+
+    arcsin(z) = -I*log(I*z + sqrt(1 - z^2)), for the z with Im(z) <= 0: both terms have a real part >= 0 there and
+    nothing cancels in the sum; its logarithm is small with z, so that many more bits are worked with."""
+    x, y = (a._re, a._im) if isinstance(a, ComplexNumberMP) else (a, a._R(0))
+    if x._special or y._special:
+        return RealField(prec)(float("nan"))
+    size = max(abs(x), abs(y))
+    small = max(0, -int(size._m.bit_length() + size._e)) if size._m else 0
+    if small > prec + 40:
+        # (arcsin(z) is z(1 + z^2/6 + ...), z itself at this precision)
+        z = ComplexNumberMP(ComplexField_(prec), RealField(prec)(x), RealField(prec)(y))
+        return z if name == "arcsin" else ComplexNumberMP(ComplexField_(prec), RealField(prec).pi() / 2 - z._re, -z._im)
+    W = RealField(prec + 40 + 2 * small)
+    flip = y > 0 or y == 0 and x < 0
+    x, y = (W(-x), W(-y)) if flip else (W(x), W(y))
+    # w = 1 - z^2, its principal root u + v*I with u >= 0 (v > 0 on the cut x > 1, Sage's side)
+    p, q = 1 - (x - y) * (x + y), -2 * x * y
+    m = (p * p + q * q).sqrt()
+    if p >= 0:
+        u = ((m + p) / 2).sqrt()
+        v = q / (2 * u) if u != 0 else W(0)
+    else:
+        v = ((m - p) / 2).sqrt()
+        u = abs(q) / (2 * v)
+        if q < 0:
+            v = -v
+    # I*z + sqrt(w) = (u - y) + (v + x)*I
+    s, t = u - y, v + x
+    re, im = t._arctan2(s), -(s * s + t * t).log() / 2
+    if flip:
+        re, im = -re, -im
+    if name == "arccos":
+        re, im = W.pi() / 2 - re, -im
+    R = RealField(prec) if prec != 53 else a._R
+    re, im = R(re), R(im)
+    return re if im == 0 else ComplexNumberMP(ComplexField_(prec), re, im)
 
 
 def _ev_arc_hyp(name, a, arg_s, R, prec):
@@ -6012,7 +6057,8 @@ def N(x, prec=None, digits=None):
         v = _certified_n(x, prec)
         if v is not None:
             return v
-        v = evaluate(x._base_conjugates(), prec + 20)
+        # (past 53 bits a conjugate is one of the value at that precision: its parts as doubles gave 16 right digits)
+        v = evaluate(x if prec > 53 else x._base_conjugates(), prec + 20)
         if isinstance(v, ComplexNumberMP):
             return ComplexField(prec)(v) if prec != 53 else _sa().CC(complex(v))
         return RealField(prec)(v) if prec != 53 else _sa().RR(v)

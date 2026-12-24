@@ -580,7 +580,17 @@ def _exact_sign(d):
 
 
 def _const_sign(e):
-    """The certified sign of a constant expression: -1, 0, 1, or None when undecided or not real."""
+    """The sign of a constant expression: -1, 0, 1, or None when undecided or not real."""
+    sg = _const_sign_engine(e)
+    if sg is None and not e.variables():
+        import _sage_expr_const
+        return _sage_expr_const.order_sign(e)
+    return sg
+
+
+def _const_sign_engine(e):
+    """The certified sign, by the engine's enclosures or exactly for an algebraic constant; None when undecided or
+    not real."""
     sg = _call("const_sign", e._s)[0]
     if sg == "":
         sg = _exact_sign(e)
@@ -1311,6 +1321,11 @@ class Expression:
                 xs = _exact_sign(a - b) if not z and not (a - b).variables() and _call("const_sign", (a - b)._s)[0] == "" else None
                 if xs is not None:
                     z = xs == 0
+                elif not z and not (a - b).variables():
+                    # (by the exact real and imaginary parts: I^I == e^(-pi/2))
+                    from _sage_expr_const import parts
+                    p = parts(a - b)
+                    z = p is not None and all(_call("is_zero", t._s)[0] == "1" for t in p)
                 if not z and _ASSUMPTIONS and (a - b).variables() and _implied("==", a - b) is True:
                     # (the assumptions pin a - b to 0: x >= 0 and x <= 0)
                     z = True
@@ -1333,15 +1348,13 @@ class Expression:
                     # x >= y + 1 doesn't give x > y in Sage)
                     return _implied(kind, a - b) is True or _implied_offset(*_positive_form(kind, a, b), offset=len((a - b).variables()) == 1)
                 return False
-            # constants: only a certified sign of a - b decides (exact for
-            # rationals); undecided is False, as in Sage
-            sg = _call("const_sign", (a - b)._s)[0]
-            if sg == "":
-                # (an algebraic constant: its sign exactly; not real: False)
-                sg = _exact_sign(a - b)
-                if sg is None or sg == "c":
-                    return False
-            sg = int(sg)
+            # constants: the sign of a - b decides (exact for rationals and
+            # algebraic numbers, by enclosures, or by its numerical value with
+            # an error bound: zeta(3) > 1); undecided or not real is False, as
+            # in Sage
+            sg = _const_sign(a - b)
+            if sg is None:
+                return False
             return {"<": sg < 0, "<=": sg <= 0, ">": sg > 0, ">=": sg >= 0}[kind]
         return not self.is_zero()
 
@@ -1627,21 +1640,17 @@ class Expression:
 
             sage: SR(3).is_integer(), (x + 1).is_integer()
             (True, False)
-            sage: SR.var('w', domain='integer').is_integer()
-            True
+            sage: w = SR.var('w', domain='integer'); w.is_integer(), (w^2 + 1).is_integer(), (w/2).is_integer()
+            (True, True, False)
         """
         v = _py_number(self._s)
         if isinstance(v, int) and not isinstance(v, float):
             return True
-        if self._s[:1] == "s":
-            # a symbol declared or assumed integer, as Sage (not 'odd' or 'even')
-            # (SR.var('w', domain='integer').is_integer() was False), or a
-            # solution family's integer variable z<k>
-            n = str(self)
-            if n in _FAMILY_INTEGERS:
-                return True
-            return any(isinstance(r, _Feature) and str(r._v) == n and r._kind == "integer" for r in _ASSUMPTIONS)
-        return False
+        # a symbol declared or assumed integer (SR.var('w', domain='integer').is_integer() was False), a solution
+        # family's integer variable z<k>, or sums, products and powers of such ((w + 1).is_integer() was False)
+        if self._s[:1] == "s" and str(self) in _FAMILY_INTEGERS:
+            return True
+        return not self.is_relational() and _is_integer_expr(self)
 
     def is_real(self):
         """Whether the expression is known to be real: real constants,
@@ -1661,17 +1670,19 @@ class Expression:
 
     def is_rational_expression(self):
         """Whether the expression is a rational function: a quotient of
-        polynomials in its variables.
+        polynomials in its variables, with any constants.
 
         EXAMPLES::
 
             sage: (1/(x + 1)).is_rational_expression(), sin(x).is_rational_expression()
             (True, False)
+            sage: (x^2 + 1/x).is_rational_expression(), SR(pi).is_rational_expression()
+            (True, True)
         """
-        n, d = self.numerator_denominator()
         vs = self.variables()
         if not vs:
-            return self.is_numeric()
+            return True
+        n, d = self.numerator_denominator()
         return all(n.is_polynomial(v) and d.is_polynomial(v) for v in vs)
 
     def is_polynomial(self, var):
@@ -1905,8 +1916,10 @@ class Expression:
             return self
         op = self._op()
         if op[0] == "fun:conjugate":
+            # (the two parts as doubles: only where 53 bits are asked for)
             x = Expression(op[1])._base_conjugates()
-            return x.real() - Expression(_call("const", "I")[0]) * x.imag()
+            c = complex(x)
+            return _expr(c.real) - Expression(_call("const", "I")[0]) * _expr(c.imag)
         rules = []
         for s in op[1:]:
             if "F9:conjugate1{" in s:
@@ -2602,8 +2615,9 @@ class Expression:
     log_simplify = simplify_log
 
     def canonicalize_radical(self):
-        """Radicals and logs in one canonical form, choosing branches as
-        Sage does (sqrt(x^2) is x: not right for every x).
+        """Radicals and logs in one canonical form.  The branch is the principal one where the signs are known, of a
+        constant or by assume(); an expression nothing is known of counts as positive, as in Sage (sqrt(x^2) is x:
+        not right for every x).
 
         EXAMPLES::
 
@@ -2613,8 +2627,26 @@ class Expression:
             (x*y, 2*sqrt(2)*x^(3/2))
             sage: sqrt(x^2 + 2*x + 1).canonicalize_radical(), log(x*y).canonicalize_radical()
             (x + 1, log(x) + log(y))
+            sage: sqrt((1 - sqrt(2))^2).canonicalize_radical(), sqrt(-4*x).canonicalize_radical()
+            (sqrt(2) - 1, 2*sqrt(-x))
+            sage: assume(x < 0); sqrt(x^2*y).canonicalize_radical(); forget()
+            -x*sqrt(y)
+            sage: assume(x, 'real'); sqrt(x^2).canonicalize_radical(); forget()
+            abs(x)
+
+        Sage ignores the assumptions in the last two, whose values it takes for x > 0::
+
+            sage: assume(x < 0); log(x^2).canonicalize_radical(), (x^3)^(1/2) - sqrt(x^3).canonicalize_radical(); forget()  # sagebrush only
+            (2*log(-x), sqrt(x^3) - I*(-x)^(3/2))
         """
-        return _one("canonicalize_radical", _release(self)._s)
+        s, told = _release(self)._s, []
+        while True:
+            r = _call("canonicalize_radical", s, *told)
+            if len(r) == 1 or not _ASSUMPTIONS:
+                return Expression(r[0])
+            # (the bases it met without a sign: what the assumptions give of them)
+            for b in r[1:]:
+                told += [b, _known_sign(Expression(b))]
 
     def simplify_factorial(self):
         """Factorials and gammas whose arguments differ by integers combined
@@ -2730,35 +2762,43 @@ class Expression:
             out = out + (num if repr(d) == "1" else num / d)
         return out
 
-    def numerator(self):
-        """The numerator.
+    def numerator(self, normalize=True):
+        """The numerator of the expression as one fraction, or with normalize=False of the product as it is.
 
         EXAMPLES::
 
-            sage: ((x + 1)/(x - 1)).numerator()
-            x + 1
+            sage: ((x + 1)/(x - 1)).numerator(), (1/x + 1/(x + 1)).numerator()
+            (x + 1, 2*x + 1)
+            sage: (1/x + 1/(x + 1)).numerator(normalize=False)
+            1/(x + 1) + 1/x
         """
-        return _one("numerator", self._s)
+        return self.numerator_denominator(normalize)[0]
 
-    def denominator(self):
-        """The denominator.
+    def denominator(self, normalize=True):
+        """The denominator of the expression as one fraction, or with normalize=False of the product as it is.
 
         EXAMPLES::
 
-            sage: ((x + 1)/(x - 1)).denominator()
-            x - 1
+            sage: ((x + 1)/(x - 1)).denominator(), (x/2 + 1/3).denominator()
+            (x - 1, 6)
+            sage: (x/2 + 1/3).denominator(normalize=False)
+            1
         """
-        return _one("denominator", self._s)
+        return self.numerator_denominator(normalize)[1]
 
-    def numerator_denominator(self):
+    def numerator_denominator(self, normalize=True):
         """(numerator, denominator).
 
         EXAMPLES::
 
             sage: ((x + 1)/(x - 1)).numerator_denominator()
             (x + 1, x - 1)
+            sage: ((x^2 - 1)/(x - 1)).numerator_denominator(), (e^x + 1/x).numerator_denominator()
+            ((x + 1, 1), (x*e^x + 1, x))
         """
-        return self.numerator(), self.denominator()
+        if normalize and not self.is_relational():
+            return tuple(Expression(t) for t in _call("fraction", self._s))
+        return _one("numerator", self._s), _one("denominator", self._s)
 
     def degree(self, x):
         """The degree in x.
@@ -2856,6 +2896,8 @@ class Expression:
 
             sage: (3 + 4*I).real(), (3 + 4*I).real_part()
             (3, 3)
+            sage: (pi + I).real(), sin(1 + I).real(), zeta(SR(3)).real()
+            (pi, cosh(1)*sin(1), zeta(3))
         """
         return _real_imag(self, 0)
 
@@ -2866,6 +2908,8 @@ class Expression:
 
             sage: (3 + 4*I).imag(), (3 + 4*I).imag_part()
             (4, 4)
+            sage: SR(pi).imag(), (sqrt(2)*(1 + I)).imag()
+            (0, sqrt(2))
         """
         return _real_imag(self, 1)
 
@@ -2882,7 +2926,8 @@ class Expression:
         if not self.is_numeric() and self.is_constant():
             # Keep the operation symbolic even when the first rectangle
             # straddles a cut. Conjugate the result of each refinement.
-            return _one("fun", "conjugate", self._s)
+            # (a constant that is real by its form is its own)
+            return self if _is_real(self) else _one("fun", "conjugate", self._s)
         return self.real() - Expression(_call("const", "I")[0]) * self.imag()
 
     def abs(self):
@@ -2944,10 +2989,36 @@ class Expression:
 Expression.__module__ = "sage.symbolic.expression"
 Expression._defined_in = "_sage_expr"
 
+def _known_sign(b):
+    """What the assumptions give of the base b of a power: "+", "-", "r" (real) or "?"."""
+    if _is_positive(b) or _implied(">", b) is True:
+        return "+"
+    if _is_positive(-b) or _implied("<", b) is True:
+        return "-"
+    return "r" if _is_real(b) else "?"
+
+
 def _real_imag(e, k):
-    # exact for numbers; otherwise numerical when the expression is constant
+    """The real (k = 0) or imaginary part of a constant: exact, by its form; of one that no rule here splits,
+    zeta(1 + I), half the sum or difference with its conjugate."""
     if e._names():
         raise NotImplementedError("real and imaginary parts of expressions with variables")
+    r = _number_real_imag(e, k)
+    if r is not None:
+        return r
+    from _sage_expr_const import parts
+    p = parts(e)
+    if p is not None:
+        return p[k]
+    if e._op()[0] == "constant" or e.is_relational():
+        c = complex(e)
+        return _expr(c.imag if k else c.real)
+    half, conj = _expr(_Fraction(1, 2)), _one("fun", "conjugate", e._s)
+    return half * (e + conj) if k == 0 else half * Expression(_call("const", "I")[0]) * (conj - e)
+
+
+def _number_real_imag(e, k):
+    """A part of a number, as Sage's of that kind of number; None for any other expression."""
     r = _call("number", e._s)
     if r[0] == "q":
         return e if k == 0 else Expression("n0/1;")
@@ -2967,11 +3038,10 @@ def _real_imag(e, k):
     if r[0] == "f" and r[3:4] in (["RDF"], ["CDF"]):
         # (a part of an element of RDF or CDF is one of RDF: SR(CDF(1, 2)).real_part() is 1.0)
         return Expression("d%s;" % _bits(float(r[1 + k])))
-    parts = _arc_hyp_parts(e)
-    if parts is not None:
-        return parts[k]
-    c = complex(e)
-    return _expr(c.imag if k else c.real)
+    if r[0] == "f":
+        c = complex(e)
+        return _expr(c.imag if k else c.real)
+    return None
 
 
 def _arc_hyp_parts(e):
@@ -5497,7 +5567,7 @@ def _is_real(e, sage=False):
         f, args = t[4:], e.operands()
         if f == "abs":
             return True
-        if f in _REAL_AT_REAL:
+        if f in _REAL_AT_REAL or f == "conjugate":
             return all(_is_real(a, sage) for a in args)
         if f == "arctan2":
             # arctan2(y, x) is real for x > 0, or x < 0 and y != 0 (Sage

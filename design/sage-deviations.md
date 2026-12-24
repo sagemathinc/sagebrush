@@ -142,6 +142,8 @@ choosing a side.
 If a symbolic function anywhere in the expression lacks an enclosure,
 `N()`, `n()` and `numerical_approx()` use the original evaluator for the
 whole expression at the requested precision. Those digits are uncertified.
+A conjugate is taken of the value at that precision, so a function with a
+53-bit evaluator only, erf, is refused past 53 bits inside one as outside.
 For example, `N(erf(1) + I)` and `N(arccosh(2) + erf(1))` retain the
 original double evaluation. The same rule applies to zeta, Ei, Lambert W,
 complex gamma and complex arcsine. The [special function tests](../sage-tests/test_special.sage)
@@ -757,3 +759,23 @@ In one cyclotomic field Sage 10.10 answers `False` to every `<` and `True` to ev
 $v=\cos(\pi/4)$ and $u=v+\frac12$ in `CyclotomicField(8)` both `v > u` and `u > v` hold. Sagebrush compares real elements by
 their value under the field's embedding, $\zeta_n=e^{2\pi i/n}$, and the others by real part, then imaginary part, as `QQbar`
 does. Pinned by `sage-tests/test_nf_embeddings_order.sage`, whose deviations file lists the rows.
+
+
+## Radicals and logarithms under assumptions
+
+`canonicalize_radical` takes the principal branch wherever a sign is known. Sage uses an assumption in some of these and
+not in others: with `assume(x < 0)` it has `sqrt(x^2)` right, `-x`, and `sqrt(x^2 - 2*x + 1)` wrong, `x - 1`.
+
+| Input | Sage 10.10 | Sagebrush | Why |
+|---|---|---|---|
+| `assume(x < 0); log(x^2).canonicalize_radical()` | `2*log(x)` | `2*log(-x)` | At $x = -1$ the value is 0; Sage's is $2\pi i$ |
+| `assume(x < 0); sqrt(x^2 - 2*x + 1).canonicalize_radical()` | `x - 1` | `-x + 1` | At $x = -1$ the value is 2; Sage's is $-2$ |
+| `assume(x < 0); ((x^2)^(1/4)).canonicalize_radical()` | `sqrt(x)` | `sqrt(-x)` | At $x = -1$ the value is 1; Sage's is $i$ |
+| `assume(x < 0); sqrt(-x^2).canonicalize_radical()` | `I*x` | `-I*x` | At $x = -1$ the value is $i$; Sage's is $-i$ |
+| `assume(x, 'real'); (x^3)^(1/3)`, `.canonicalize_radical()` | `x` | `x^(1/3)*abs(x)^(2/3)` | At $x = -1$ the value is $(-1)^{1/3} = 1/2 + \frac{\sqrt 3}{2} i$; Sage's is $-1$ |
+| `sqrt(4 - 4*x).canonicalize_radical()` | `2*I*sqrt(x - 1)` | `2*sqrt(-x + 1)` | At $x = 0$ the value is 2; Sage's is $-2$. Its own `sqrt(1 - x)` is `sqrt(-x + 1)` |
+| `assume(x, 'odd'); (x + 1).is_integer()` | `False` | `True` | An odd number plus 1 is an integer |
+
+An expression that nothing is assumed of counts as positive in both: `sqrt(x^2)` is `x`.
+
+Pinned by `test/sage-deviations.test.ts`.

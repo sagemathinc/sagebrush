@@ -12,7 +12,7 @@ use crate::expand::expand;
 use crate::expr::*;
 use crate::mpoly::{factor as mfactor, generators, primitive, MPoly};
 use crate::num::Q;
-use num_traits::{One, Zero};
+use num_traits::{One, Signed, Zero};
 
 /// (numerator, denominator) of e as a single fraction.
 pub fn together(e: &Expr) -> (Expr, Expr) {
@@ -92,6 +92,116 @@ pub fn together(e: &Expr) -> (Expr, Expr) {
             None => (e.clone(), one()),
         },
         _ => (e.clone(), one()),
+    }
+}
+
+/// Sage's numerator and denominator: e as one fraction, the common factors cancelled.  Products stay products;
+/// only a sum's terms are brought together and multiplied out.
+pub fn fraction(e: &Expr) -> (Expr, Expr) {
+    let (n, d) = match &e.kind {
+        Kind::Add(_) => {
+            let (n, d) = together(e);
+            if d.is_one() {
+                return (e.clone(), d);
+            }
+            (expand(&n), d)
+        }
+        _ => together(e),
+    };
+    if n.is_zero() {
+        return (zero(), if d.is_zero() { d } else { one() });
+    }
+    let (n, d) = cancelled(&n, &d).unwrap_or((n, d));
+    // (the number in front of d positive, and without a factor that all coefficients of a sum n have)
+    let (c, rest) = split_coeff(&d);
+    let Some(c) = c.as_rat().filter(|c| c.is_integer()).cloned() else { return (n, d) };
+    let mut g = Q::one();
+    if matches!(n.kind, Kind::Add(_)) {
+        if let Some(p) = MPoly::from_expr(&n, &generators(&n)) {
+            let (content, _) = primitive(&p);
+            if content.is_integer() {
+                g = Q::from_integer(num_integer::Integer::gcd(content.numer(), c.numer()));
+            }
+        }
+    }
+    if c.is_negative() {
+        g = -g;
+    }
+    let (n, d) = if g.is_one() { (n, d) } else { (expand(&mul2(&qnum(Q::one() / &g), &n)), mul2(&qnum(c / g), &rest)) };
+    if crate::print::to_string(&d).starts_with("-(") {
+        return (neg(&n), neg(&d));
+    }
+    (n, d)
+}
+
+/// n/d with the factors of d's bases cancelled from n's, or None when they have none in common.
+fn cancelled(n: &Expr, d: &Expr) -> Option<(Expr, Expr)> {
+    let factors = |e: &Expr| match &e.kind {
+        Kind::Mul(v) => v.clone(),
+        _ => vec![e.clone()],
+    };
+    let gens = generators(&add(factors(n).iter().chain(&factors(d)).map(|f| base_exp(f).0).collect()));
+    // (a base with an integer exponent as a polynomial, so that no power is multiplied out)
+    let split = |e: &Expr| -> Vec<(Option<(MPoly, u32)>, Expr)> {
+        factors(e)
+            .into_iter()
+            .map(|f| {
+                let (b, k) = base_exp(&f);
+                let k = k.as_i64().and_then(|k| u32::try_from(k).ok()).filter(|k| *k > 0);
+                (k.filter(|_| !b.is_num()).and_then(|k| Some((MPoly::from_expr(&b, &gens)?, k))), f)
+            })
+            .collect()
+    };
+    let (mut num, den) = (split(n), split(d));
+    let mut changed = false;
+    let (mut left, mut back): (Vec<Expr>, Vec<Expr>) = (vec![], vec![]);
+    for (p, f) in den {
+        let Some((p, j)) = p.filter(|(p, _)| !p.is_zero()) else {
+            left.push(f);
+            continue;
+        };
+        let (c, fs) = mfactor(&p);
+        let mut mine: Vec<Expr> = vec![pow(&qnum(c), &int(j as i64))];
+        let mut hit = false;
+        for (g, i) in fs {
+            let mut k = i * j;
+            for (q, e) in num.iter_mut() {
+                let Some((q, m)) = q else { continue };
+                // q = g^t * r, so q^m has g^(t*m)
+                let mut t = 0;
+                let mut r = q.clone();
+                while let Some(x) = r.divexact(&g) {
+                    r = x;
+                    t += 1;
+                }
+                if t == 0 || k == 0 {
+                    continue;
+                }
+                let gone = k.min(t * *m);
+                k -= gone;
+                // (what is left of g stays in the numerator: k is 0 then)
+                back.push(pow(&g.to_expr(), &int((t * *m - gone) as i64)));
+                *e = pow(&r.to_expr(), &int(*m as i64));
+                *q = r;
+                hit = true;
+            }
+            mine.push(pow(&g.to_expr(), &int(k as i64)));
+        }
+        changed |= hit;
+        left.push(if hit { mul(mine) } else { f });
+    }
+    if !changed {
+        return None;
+    }
+    // (the numbers of both sides together)
+    let (cn, rn) = split_coeff(&mul(num.into_iter().map(|(_, e)| e).chain(back).collect()));
+    let (cd, rd) = split_coeff(&mul(left));
+    match (cn.as_rat(), cd.as_rat()) {
+        (Some(a), Some(b)) if !b.is_zero() => {
+            let c = a / b;
+            Some((mul2(&big(c.numer().clone()), &rn), mul2(&big(c.denom().clone()), &rd)))
+        }
+        _ => Some((mul2(&crate::expr::num(cn), &rn), mul2(&crate::expr::num(cd), &rd))),
     }
 }
 
