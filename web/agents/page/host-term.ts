@@ -13,7 +13,7 @@
 // - A reload ends nothing either: this browser's own terminals (a folder's shell, a sign-in) are remembered for the tab,
 //   and are back in the dock when it's next opened.
 import { HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
-import { HOSTS_FORGOTTEN, HOSTS_KEY } from "../../workspace/hostlink/sign-out";
+import { HOST_TERMS, HOSTS_FORGOTTEN, HOSTS_KEY } from "../../workspace/hostlink/sign-out";
 import type { HostClient, Reply } from "../../workspace/hostlink/host-client";
 import type { Terminal } from "../../term/xterm-view";
 import { toast } from "./dom";
@@ -50,9 +50,8 @@ type What = { folder?: string; signIn?: { agent: string; id: string } };
 type Joined = { run: string; total: number; joined: boolean; cwd?: string; note?: string };
 /** This tab's own terminals on its hosts (never the shell: every page finds that one), so that a reload finds them again. */
 type Kept = { host: string; id: string; name: string; what: What };
-const KEPT = "sb-host-terms";
-const kept = (): Kept[] => { try { const l = JSON.parse(sessionStorage.getItem(KEPT) ?? "[]"); return Array.isArray(l) ? l.filter((x) => typeof x?.host === "string" && typeof x.id === "string" && typeof x.name === "string" && x.what && typeof x.what === "object") : []; } catch { return []; } };
-const keep = (f: (l: Kept[]) => Kept[]) => { try { const l = f(kept()); if (l.length) sessionStorage.setItem(KEPT, JSON.stringify(l)); else sessionStorage.removeItem(KEPT); } catch {} };
+const kept = (): Kept[] => { try { const l = JSON.parse(sessionStorage.getItem(HOST_TERMS) ?? "[]"); return Array.isArray(l) ? l.filter((x) => typeof x?.host === "string" && typeof x.id === "string" && typeof x.name === "string" && x.what && typeof x.what === "object") : []; } catch { return []; } };
+const keep = (f: (l: Kept[]) => Kept[]) => { try { const l = f(kept()); if (l.length) sessionStorage.setItem(HOST_TERMS, JSON.stringify(l)); else sessionStorage.removeItem(HOST_TERMS); } catch {} };
 const same = (a: What, b: What) => a.folder === b.folder && a.signIn?.agent === b.signIn?.agent && a.signIn?.id === b.signIn?.id;
 const reasonOf = (r: Reply) => (r.error?.data as { reason?: string } | undefined)?.reason;
 
@@ -93,8 +92,9 @@ class Session {
   private sentOpen = false;
   private unsure = false;
   private off: () => void;
-  /** `back`: one of this tab's own from before a reload: joined if it still runs; `quiet`: and else just gone. */
-  constructor(readonly record: HostRecord, private link: HostLink, readonly what: What, readonly name: string, private changed: () => void, private done?: () => void, back?: string, private quiet?: () => void) {
+  /** `back`: one of this tab's own from before a reload: joined while the host has it, also ended, for the last of its
+   *  output; else opened anew, or, with `quiet`, just gone. */
+  constructor(readonly record: HostRecord, private link: HostLink, readonly what: What, readonly name: string, private changed: () => void, private done?: () => void, private back?: string, private quiet?: () => void) {
     this.id = what.folder !== undefined || what.signIn ? back ?? `t${rid()}` : "main";
     if (!this.shell) keep((l) => [...l.filter((x) => x.id !== this.id), { host: record.id, id: this.id, name, what }]);
     const note = (m: string, p: unknown) => this.told(m, p as Record<string, unknown>), state = () => this.linkChanged();
@@ -151,8 +151,9 @@ class Session {
   private async join(c: HostClient) {
     if (this.opening) return;
     this.opening = true;
-    const r = this.run ? await c.call("term.attach", { id: this.id, have: this.have, run: this.run }, ANSWER_MS)
-      : this.quiet ? await c.call("term.attach", { id: this.id, have: 0 }, ANSWER_MS) : await this.start(c, this.size());
+    let r = this.run ? await c.call("term.attach", { id: this.id, have: this.have, run: this.run }, ANSWER_MS)
+      : this.back ? await c.call("term.attach", { id: this.id, have: 0 }, ANSWER_MS) : await this.start(c, this.size());
+    if (!this.run && this.back && !this.quiet && !this.over && reasonOf(r) === "gone") { this.back = undefined; r = await this.start(c, this.size()); }
     this.opening = false;
     if (this.over) return;
     if (this.client !== c) { if (this.link.client) { this.client = null; this.linkChanged(); } return; }
@@ -282,6 +283,8 @@ class Session {
     // (not ended: it was over already, which it's told by itself)
     if (!this.over && (r.result as { ended?: boolean } | undefined)?.ended) this.end("Ended.", "New shell");
   }
+  /** can its end be told to the host now? */
+  get reached() { return !!this.client; }
   /** Taken out of the page: one of this browser's own ends on the host (the shell goes on). */
   drop() {
     if (!this.over) this.call("term.close", {});
@@ -370,7 +373,7 @@ function makeDock() {
     const close = () => { m.remove(); removeEventListener("pointerdown", out, true); };
     m.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); more.focus(); } };
     m.append(item(root.classList.contains("full") ? "Leave full screen" : "Full screen", () => { root.classList.toggle("full"); if (shown) show(shown); }));
-    if (s && !s.over) m.append(s.signIn ? item("Stop the sign-in", () => remove(s)) : item("End this shell", () => { if (confirm(`End this shell on ${s.record.name}? What runs in it stops.`)) void s.stop(); }));
+    if (s && !s.over) m.append(s.signIn ? item("Stop the sign-in", () => { if (!s.reached) toast(`${s.record.name} isn't connected: the sign-in goes on there, 10 minutes at most.`, 5000); remove(s); }) : item("End this shell", () => { if (confirm(`End this shell on ${s.record.name}? What runs in it stops.`)) void s.stop(); }));
     if (s?.over) m.append(item("Close this one", () => remove(s)));
     root.append(m);
     addEventListener("pointerdown", out, true);
@@ -396,7 +399,7 @@ function makeDock() {
       // (opened twice while it loaded)
       const now = main ? sessions.find((s) => s.shell && s.record.id === record.id) : undefined;
       if (now && !now.over) { show(now); return; }
-      if (now) remove(now);
+      if (now) { remove(now); root.hidden = false; }
       const two = (ourHosts()?.length ?? 1) > 1;
       // (from before a reload: this same one, and the others of this tab's on that host beside it)
       const mine = kept().filter((x) => x.host === record.id && !sessions.some((s) => s.key === x.id)), back = main ? undefined : mine.find((x) => same(x.what, what));

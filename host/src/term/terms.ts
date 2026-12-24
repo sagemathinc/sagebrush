@@ -79,7 +79,7 @@ export class Terms {
   private hooked = new Set<string>();
   private removed = new Set<string>();
   /** sign-ins being looked up, by where they'd be: closed (or their page gone) before they start, they don't */
-  private opening = new Map<string, Set<{ stopped: boolean; page: string }>>();
+  private opening = new Map<string, Set<{ stopped: boolean; page: string; signIn: SignIn }>>();
   /** what was hung up on and has GRACE_MS to end by itself: a host that stops meanwhile kills it */
   private dying = new Set<Group[]>();
   private stopped = false;
@@ -107,7 +107,7 @@ export class Terms {
       // (while it's looked up another call may open more: this one is counted until it's done)
       const key = this.at(v.key, id);
       this.room(v.key, key);
-      const me = { stopped: false, page: v.id }, now = this.opening.get(key) ?? new Set();
+      const me = { stopped: false, page: v.id, signIn: from.signIn }, now = this.opening.get(key) ?? new Set();
       this.opening.set(key, now.add(me));
       v.onClose(() => { me.stopped = true; });
       let run: SignInRun | null;
@@ -229,6 +229,18 @@ export class Terms {
   deviceRemoved(key: string) {
     this.removed.add(key);
     for (const t of [...this.terms.values()]) if (t.dev === key && t.kind !== "shell") this.end(t, "its device was removed");
+  }
+  /** End the terminals signing one of these in, whichever device's; when this returns, what ran in them is gone
+   *  (false: something still runs, killed as it was). */
+  async endSignIns(agent: string, ids: string[]): Promise<boolean> {
+    for (const l of this.opening.values()) for (const o of l) if (o.signIn.agent === agent && ids.includes(o.signIn.id)) o.stopped = true;
+    const mine = [...this.terms.values()].filter((t) => !t.over && t.signIn?.agent === agent && ids.includes(t.signIn.id)), left = mine.map((t) => this.groups(t));
+    for (const t of mine) this.end(t, "that sign-in is being signed out or removed");
+    const gone = async () => { for (const end = Date.now() + STOP_MS; Date.now() < end && left.some((g) => g.some(runs)); ) await Bun.sleep(10); };
+    await gone();
+    for (const g of left) kill(g);
+    await gone();
+    return !left.some((g) => g.some(runs));
   }
   /** The host is stopping, and exits right after this: what ignores the hang-up is killed before it returns. */
   stop() {
