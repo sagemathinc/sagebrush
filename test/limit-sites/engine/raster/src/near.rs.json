@@ -1,0 +1,6 @@
+{
+ "engine/raster/src/near.rs :: stroke :: let corner = if matches!(s.line_join, LineJoin::Miter | LineJoin::MiterClip) { s.miter_limit.max(1.5) } else { 1.5 }; #0": {
+  "class": "none",
+  "owner": "raster/image I/O"
+ }
+}
