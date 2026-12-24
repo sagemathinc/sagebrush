@@ -179,11 +179,7 @@ def transformed(I, algorithm, other_ring):
             fixed.append(f)
         else:
             moved.append(f)
-    # (by the monomials from the leading one down, not by <, which compares
-    # the coefficients of the first term that differs)
-    def key(f):
-        return f._cmp_key()
-    return PolynomialSequence(R, sorted(fixed, key=key, reverse=True) + sorted(moved, key=key))
+    return PolynomialSequence(R, sorted(fixed, key=_leading_first, reverse=True) + sorted(moved, key=_leading_first))
 
 
 def _component(I):
@@ -240,9 +236,14 @@ def _monomial_components(R, G):
 def _factors(f):
     """Coprime primary powers, with coordinate factors last."""
     factors = list(f.factor())
-    key = lambda t: (t[0]._cmp_key(), t[1])  # (by the leading monomials, whatever the signs of the coefficients)
+    key = lambda t: (_leading_first(t[0]), t[1])
     return (sorted((t for t in factors if not t[0].is_term()), key=key, reverse=True)
             + sorted((t for t in factors if t[0].is_term()), key=key))
+
+
+def _leading_first(f):
+    """A sort key: the monomials from the leading one, each before its coefficient (not the order f < g)."""
+    return f._cmp_key()
 
 
 def _projection(I, f):
