@@ -546,6 +546,16 @@ try {
   await until(`document.querySelector('#stop').hidden`, 10000);
   await sleep(300);
   ok("CL-classic-menu", cm.join() === "Rename,Pin,Delete" && (await ev(`document.querySelectorAll('#log button.retry').length`)) === 0, "classic: the menu as before; no Retry", cm);
+  // ---- an answer's picture from another site: a button, which loads it
+  {
+    const src = `${origin.replace("127.0.0.1", "localhost")}/agents/none.png`, turn = { ...ended("T1", "u1", "completed"), parts: [{ kind: "message", id: "m1", revision: 1, truncated: false, text: `Here: ![a dot](${src})` }] };
+    for (const ui of ["next&chat", "classic"]) {
+      await fresh({ query: `&ui=${ui}`, threads: { current: "p", threads: [{ id: "p", title: "P", applied_seq: 3, artifacts: [], entries: [said("u1", "hi"), turn] }] } });
+      const there = await maybe(`!!document.querySelector('#log button.remote-picture')`, 10000), before = await ev(`document.querySelectorAll('#log img[src*="none.png"]').length`);
+      if (there) await click("#log button.remote-picture");
+      ok(`RP-${ui.split("&")[0]}`, there && before === 0 && await maybe(`document.querySelector('#log img')?.src === ${JSON.stringify(src)} && !document.querySelector('#log button.remote-picture')`, 3000), "a picture of another site in an answer: nothing is loaded before its button is clicked, then it is", [there, before, await ev(`document.querySelector('#log')?.innerHTML.slice(-500)`)]);
+    }
+  }
   await fresh({ query: "&ui=classic", threads: { current: "e", threads: [{ id: "e", title: "E", applied_seq: 3, artifacts: [], entries: [said("u1", "hi"), { ...ended("T1", "u1", "error"), error: { code: "no_provider", message: "No provider" } }] }] } });
   await until(`!!document.querySelector('#log .turn-error')`, 10000).catch(() => {});
   ok("CL-classic-error", (await ev(`document.querySelector('#log .turn-error')?.textContent`)) === "Error: No provider", "classic: an open model's error said as before", await ev(`document.querySelector('#log .turn-error')?.textContent`));
