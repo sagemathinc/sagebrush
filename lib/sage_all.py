@@ -981,12 +981,14 @@ def _rational_cmp(name):
         if issubclass(t, float):
             kind = _real_kind(b)
             q = _q_double(a) if kind is not None else 0.0
-            # (in RR, whose exponents are not a double's, only where the nearest double is the 53-bit value; an
+            # (in RR, whose exponents are not a double's, by doubles only where the nearest one is the 53-bit value; an
             # element of RR past the doubles is on the same side as its float)
             if kind == "float" or kind == "rdf" or kind == "rr" and 1e-300 < abs(q) < 1e300:
                 return cmp(q, b if t is float else float.__float__(b))
-            if kind == "rr" and getattr(b, "_mp", None) is not None:
-                return NotImplemented  # (past the doubles: b compares, by its own value)
+            if kind == "rr":
+                import _sage_real
+                c = _sage_real._to_real(_sage_real._rr53(), b)._cmp_coerced(a)
+                return negate if c == "nan" else cmp(0, c)
         if issubclass(t, complex):
             return cmp(complex(_q_double(a)), b if t is complex else complex(complex.real.__get__(b), complex.imag.__get__(b)))
         r = fop(a, b)
@@ -1213,6 +1215,8 @@ class Rational(_Fraction):
         (True, True, False, False, True)
         sage: 1/3 in [RR(1)/3], RR(1)/10 != 1/10, 10^400/3 > RR(1), 1/10^400 == RR(0)
         (True, False, True, False)
+        sage: q = 1/10^300; RR(q) == q, q == RR(q), q < RR(q), 10^400/3 == RR(10^400/3)
+        (True, True, False, True)
     """
 
     __slots__ = ()

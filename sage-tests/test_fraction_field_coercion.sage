@@ -21,7 +21,7 @@ y = QQ["y"].gen(); f = 1/y; a = f + RR(1.5); g = 1/QuadraticField(2, "a")["y"].g
 for q in (RR["x"].gen(), GF(5)(2)):
     print([kind(lambda: a + q), kind(lambda: q + a), kind(lambda: a - q), kind(lambda: q*a), kind(lambda: a/q), kind(lambda: q/a)])
 print(kind(lambda: (f*RR(0))(0) == 0), kind(lambda: (RR(0)/((y + 1)/y))(-1) == 0))
-print(kind(lambda: (f/RR(3)).denominator()), kind(lambda: (f/RR(3))(7) == RR(1)/21))
+print(kind(lambda: (f/RR(3)).denominator()), kind(lambda: (f/RR(3))(11) == RR(1)/33))
 print(kind(lambda: f/float(0)), kind(lambda: float(2)/(0/y)), kind(lambda: g/RR(0)))
 print(kind(lambda: g + RR["x"].gen()), kind(lambda: RR["x"].gen()*g), kind(lambda: g == RR["x"].gen()))
 print(kind(lambda: h/Zmod(10)["y"].gen()), kind(lambda: h/Zmod(25)["y"].gen()), kind(lambda: Zmod(10)["y"].gen()/h), kind(lambda: h*Zmod(10)["y"].gen()))
