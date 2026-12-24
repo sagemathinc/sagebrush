@@ -1641,6 +1641,9 @@ function rotate(A: Float64Array, o: number, p: number, n: number, c: number, s: 
   }
 }
 
+// (TINY, FAINT and UP as in kernels/src/eigen.rs, which says what they are for: numbers that have lost digits, below
+// 2^-1022, make neither a rotation nor a reflection)
+const TINY = 2 ** -966, FAINT = 2 ** -900, UP = 2 ** 600;
 function qlSymEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
   const ws = wasmSymEig(A, n);
   if (ws === "noconv") linalgError("Eigenvalues did not converge");
@@ -1737,7 +1740,7 @@ function qlSymEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
     tst1 = Math.max(tst1, Math.abs(d[l]) + Math.abs(e[l]));
     let m = l;
     while (m < n) {
-      if (Math.abs(e[m]) <= eps * tst1) break;
+      if (Math.abs(e[m]) <= eps * tst1 + TINY) break;
       m++;
     }
     if (m > l) {
@@ -1780,7 +1783,7 @@ function qlSymEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
         p = (-s * s2 * c3 * el1 * e[l]) / dl1;
         e[l] = s * p;
         d[l] = c * p;
-      } while (Math.abs(e[l]) > eps * tst1);
+      } while (Math.abs(e[l]) > eps * tst1 + TINY);
     }
     d[l] = d[l] + f;
     e[l] = 0;
@@ -1998,10 +2001,16 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
     if (k < nct) {
       for (let i = k; i < m; i++) work[i] = A[i][k];
       s[k] = nrm2(work, k, m - k, 1);
+      const faint = s[k] < FAINT;
       if (s[k] !== 0) {
+        if (faint) {
+          for (let i = k; i < m; i++) work[i] = A[i][k] *= UP;
+          s[k] = nrm2(work, k, m - k, 1);
+        }
         if (A[k][k] < 0) s[k] = -s[k];
         for (let i = k; i < m; i++) A[i][k] /= s[k];
         A[k][k] += 1;
+        if (faint) s[k] /= UP;
       }
       s[k] = -s[k];
     }
@@ -2017,10 +2026,16 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
     if (k < nct) for (let i = k; i < m; i++) U[i][k] = A[i][k];
     if (k < nrt) {
       e[k] = nrm2(e, k + 1, n - k - 1, 1);
+      const faint = e[k] < FAINT;
       if (e[k] !== 0) {
+        if (faint) {
+          for (let i = k + 1; i < n; i++) e[i] *= UP;
+          e[k] = nrm2(e, k + 1, n - k - 1, 1);
+        }
         if (e[k + 1] < 0) e[k] = -e[k];
         for (let i = k + 1; i < n; i++) e[i] /= e[k];
         e[k + 1] += 1;
+        if (faint) e[k] /= UP;
       }
       e[k] = -e[k];
       if (k + 1 < m && e[k] !== 0) {
@@ -2071,7 +2086,7 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
     for (let i = 0; i < n; i++) V[i][k] = 0;
     V[k][k] = 1;
   }
-  const pp = p - 1, eps = 2 ** -52, tiny = 2 ** -966;
+  const pp = p - 1, eps = 2 ** -52, tiny = TINY;
   let iter = 0;
   while (p > 0) {
     let k: number, kase: number;
@@ -2250,26 +2265,7 @@ function svd(A: Float64Array, m: number, n: number): [Float64Array, Float64Array
     for (let i = 0; i < M; i++) Uo[i * N + dst] = Wcols[src][i];
     for (let i = 0; i < N; i++) Vo[i * N + dst] = Vcols[src][i];
   });
-  // complete zero columns of U to an orthonormal set
-  for (let j = 0; j < N; j++) {
-    if (So[j] > 0) continue;
-    for (let e = 0; e < M; e++) {
-      const col = new Float64Array(M);
-      col[e] = 1;
-      for (let k = 0; k < N; k++) {
-        if (k === j || (So[k] === 0 && k > j)) continue;
-        let dot = 0;
-        for (let i = 0; i < M; i++) dot += Uo[i * N + k] * col[i];
-        for (let i = 0; i < M; i++) col[i] -= dot * Uo[i * N + k];
-      }
-      let nrm = 0;
-      for (let i = 0; i < M; i++) nrm = FD.v8hypot(nrm, col[i]);
-      if (nrm > 1e-8) {
-        for (let i = 0; i < M; i++) Uo[i * N + j] = col[i] / nrm;
-        break;
-      }
-    }
-  }
+  // (the columns of zero singular values are orthonormal too: products of reflections and rotations like the others)
   return trans ? [Vo, So, Uo] : [Uo, So, Vo];
 }
 

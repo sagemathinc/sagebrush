@@ -127,7 +127,7 @@ pass, and CI runs them.
   `diff`, `cross`, `einsum` (without repeated indices), `tensordot`, `kron`.
 - **`linalg`:** `solve`, `inv`, `det`, `slogdet`, `qr`, `cholesky`,
   `eigh`/`eigvalsh` (tred2/tql2), general `eig`/`eigvals` (LAPACK's `dgeev`,
-  ported: the eigenvalues come in NumPy's order, see below), `svd` (one-sided Jacobi),
+  ported: the eigenvalues come in NumPy's order, see below), `svd` (Golub–Kahan–Reinsch),
   `pinv`, `lstsq`, `matrix_rank`, `norm`, `cond`, `matrix_power`, and stacked
   (batched) inputs.
   - `eig` and `eigvals` of a real matrix, and so `roots`, are a port of LAPACK's `dgeev`, which stores each

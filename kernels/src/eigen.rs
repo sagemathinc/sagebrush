@@ -261,6 +261,15 @@ pub unsafe extern "C" fn dqtb(a: *const f64, tau: *const f64, m: usize, k: usize
 
 // ------------------------------------------------------------------ symmetric eigenproblem
 
+/// 2^-966: far above the numbers that have lost digits (below 2^-1022), and nothing beside a matrix of ordinary
+/// size.  Off-diagonal entries of the reduced matrices up to it are taken for 0: a rotation made of two numbers
+/// that have lost digits isn't one, so eigh(ones((58, 58))) had vectors that were not orthogonal.
+const TINY: f64 = f64::from_bits(((1023 - 966) as u64) << 52);
+/// Below 2^-900 the norm of a column has too few digits for a reflection (the entries' own rounding, near 2^-1074):
+/// it is multiplied by 2^600 first, exactly.
+const FAINT: f64 = f64::from_bits(((1023 - 900) as u64) << 52);
+const UP: f64 = f64::from_bits(((1023 + 600) as u64) << 52);
+
 /// tred2 + tql2.  w (n x n): on entry the transpose of the symmetric
 /// matrix; on exit row j is the eigenvector of d[j] (unsorted).  d, e: n
 /// doubles each.  Returns 0, or 1 if QL did not converge.  As symEig() in
@@ -396,7 +405,7 @@ pub unsafe extern "C" fn dsyev(w: *mut f64, n: usize, d: *mut f64, e: *mut f64) 
         tst1 = jsmax(tst1, abs(d!(l)) + abs(e!(l)));
         let mut m = l;
         while m < n {
-            if abs(e!(m)) <= eps * tst1 {
+            if abs(e!(m)) <= eps * tst1 + TINY {
                 break;
             }
             m += 1;
@@ -460,7 +469,7 @@ pub unsafe extern "C" fn dsyev(w: *mut f64, n: usize, d: *mut f64, e: *mut f64) 
                 p = (-s * s2 * c3 * el1 * e!(l)) / dl1;
                 e!(l) = s * p;
                 d!(l) = c * p;
-                if !(abs(e!(l)) > eps * tst1) {
+                if !(abs(e!(l)) > eps * tst1 + TINY) {
                     break;
                 }
             }
@@ -529,7 +538,14 @@ pub unsafe extern "C" fn dgesvd(a: *mut f64, m: usize, n: usize, u: *mut f64, v:
         let ak = col(a, m, k);
         if k < nct {
             S!(k) = nrm2(ak.add(k), m - k);
+            let faint = S!(k) < FAINT;
             if S!(k) != 0.0 {
+                if faint {
+                    for i in k..m {
+                        *ak.add(i) *= UP;
+                    }
+                    S!(k) = nrm2(ak.add(k), m - k);
+                }
                 if A!(k, k) < 0.0 {
                     S!(k) = -S!(k);
                 }
@@ -538,6 +554,9 @@ pub unsafe extern "C" fn dgesvd(a: *mut f64, m: usize, n: usize, u: *mut f64, v:
                     *ak.add(i) /= sk;
                 }
                 A!(k, k) += 1.0;
+                if faint {
+                    S!(k) /= UP;
+                }
             }
             S!(k) = -S!(k);
         }
@@ -560,7 +579,14 @@ pub unsafe extern "C" fn dgesvd(a: *mut f64, m: usize, n: usize, u: *mut f64, v:
         }
         if k < nrt {
             E!(k) = nrm2(e.add(k + 1), n - k - 1);
+            let faint = E!(k) < FAINT;
             if E!(k) != 0.0 {
+                if faint {
+                    for i in k + 1..n {
+                        E!(i) *= UP;
+                    }
+                    E!(k) = nrm2(e.add(k + 1), n - k - 1);
+                }
                 if E!(k + 1) < 0.0 {
                     E!(k) = -E!(k);
                 }
@@ -569,6 +595,9 @@ pub unsafe extern "C" fn dgesvd(a: *mut f64, m: usize, n: usize, u: *mut f64, v:
                     E!(i) /= ek;
                 }
                 E!(k + 1) += 1.0;
+                if faint {
+                    E!(k) /= UP;
+                }
             }
             E!(k) = -E!(k);
             if k + 1 < m && E!(k) != 0.0 {
@@ -653,7 +682,7 @@ pub unsafe extern "C" fn dgesvd(a: *mut f64, m: usize, n: usize, u: *mut f64, v:
     }
     let pp = p - 1;
     let eps = f64::EPSILON;
-    let tiny = f64::from_bits(((1023 - 966) as u64) << 52);
+    let tiny = TINY;
     let mut iter = 0usize;
     while p > 0 {
         let pi = p as isize;
