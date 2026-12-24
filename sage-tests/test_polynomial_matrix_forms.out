@@ -1,0 +1,884 @@
+QQ[t] change_ring(SR) | [t 1] in Symbolic Ring
+QQ[t] its subs | [5 1] / [2 3] in Symbolic Ring
+QQ[t] change_ring(QQ) refused TypeError
+QQ[t] constants to QQ | [2 3] in Rational Field
+QQ[t] symbolic numbers | [1 2] / [3 4] in Univariate Polynomial Ring in t over Rational Field
+ZZ[z] change_ring(SR) | [z 1] in Symbolic Ring
+ZZ[z] its subs | [5 1] / [2 3] in Symbolic Ring
+ZZ[z] change_ring(QQ) refused TypeError
+ZZ[z] constants to QQ | [2 3] in Rational Field
+ZZ[z] symbolic numbers | [1 2] / [3 4] in Univariate Polynomial Ring in z over Integer Ring
+QQ[X,Y] change_ring(SR) | [X 1] in Symbolic Ring
+QQ[X,Y] its subs | [5 1] / [2 3] in Symbolic Ring
+QQ[X,Y] change_ring(QQ) refused TypeError
+QQ[X,Y] constants to QQ | [2 3] in Rational Field
+QQ[X,Y] symbolic numbers | [1 2] / [3 4] in Multivariate Polynomial Ring in X, Y over Rational Field
+K[p] change_ring(SR) | [p 1] in Symbolic Ring
+K[p] its subs | [5 1] / [2 3] in Symbolic Ring
+K[p] change_ring(QQ) refused TypeError
+K[p] constants to QQ | [2 3] in Rational Field
+K[p] symbolic numbers | [1 2] / [3 4] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+QQ(t) change_ring(SR) | [1/t   1] in Symbolic Ring
+QQ(t) its subs | [1/t   1] / [  2   3] in Symbolic Ring
+QQ(t) change_ring(QQ) refused TypeError
+QQ(t) constants to QQ | [2 3] in Rational Field
+QQ(t) symbolic numbers | [1 2] / [3 4] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+RR[w] change_ring(SR) | [1.00000000000000*w   1.00000000000000] in Symbolic Ring
+RR[w] its subs | [               5 1.00000000000000] / [2.00000000000000 3.00000000000000] in Symbolic Ring
+RR[w] change_ring(QQ) refused TypeError
+RR[w] constants to QQ | [2 3] in Rational Field
+RR[w] symbolic numbers | [1.00000000000000 2.00000000000000] / [3.00000000000000 4.00000000000000] in Univariate Polynomial Ring in w over Real Field with 53 bits of precision
+GF(7)[g] change_ring(QQ) refused TypeError
+GF(7)[g] constants to QQ | [2 3] in Rational Field
+GF(7)[g] symbolic numbers | [1 2] / [3 4] in Univariate Polynomial Ring in g over Finite Field of size 7
+X inverse | [1 0] / [0 1]
+QQ[t] A + S | [ t + 1 pi + 1] / [     2      4] in Symbolic Ring
+QQ[t] S + A | [ t + 1 pi + 1] / [     2      4] in Symbolic Ring
+QQ[t] A - S | [  t - 1 -pi + 1] / [      2       2] in Symbolic Ring
+QQ[t] S - A | [-t + 1 pi - 1] / [    -2     -2] in Symbolic Ring
+QQ[t] A + 0 | [t 1] / [2 3] in Symbolic Ring
+QQ[t] 0*A | [0 0] / [0 0] in Symbolic Ring
+QQ[t] A*0 | [0 0] / [0 0] in Symbolic Ring
+QQ[t] v + s | (t, 2) in Symbolic Ring
+QQ[t] v - s | (t, 0) in Symbolic Ring
+QQ[t] 0*v | (0, 0) in Symbolic Ring
+QQ[t] v*s | 1
+QQ[t] u*0 | [0 0] / [0 0] in Symbolic Ring
+QQ[t] 0*u | [0 0] / [0 0] in Symbolic Ring
+ZZ[z] A + S | [ z + 1 pi + 1] / [     2      4] in Symbolic Ring
+ZZ[z] S + A | [ z + 1 pi + 1] / [     2      4] in Symbolic Ring
+ZZ[z] A - S | [  z - 1 -pi + 1] / [      2       2] in Symbolic Ring
+ZZ[z] S - A | [-z + 1 pi - 1] / [    -2     -2] in Symbolic Ring
+ZZ[z] A + 0 | [z 1] / [2 3] in Symbolic Ring
+ZZ[z] 0*A | [0 0] / [0 0] in Symbolic Ring
+ZZ[z] A*0 | [0 0] / [0 0] in Symbolic Ring
+ZZ[z] v + s | (z, 2) in Symbolic Ring
+ZZ[z] v - s | (z, 0) in Symbolic Ring
+ZZ[z] 0*v | (0, 0) in Symbolic Ring
+ZZ[z] v*s | 1
+ZZ[z] u*0 | [0 0] / [0 0] in Symbolic Ring
+ZZ[z] 0*u | [0 0] / [0 0] in Symbolic Ring
+QQ[X,Y] A + S | [ X + 1 pi + 1] / [     2      4] in Symbolic Ring
+QQ[X,Y] S + A | [ X + 1 pi + 1] / [     2      4] in Symbolic Ring
+QQ[X,Y] A - S | [  X - 1 -pi + 1] / [      2       2] in Symbolic Ring
+QQ[X,Y] S - A | [-X + 1 pi - 1] / [    -2     -2] in Symbolic Ring
+QQ[X,Y] A + 0 | [X 1] / [2 3] in Symbolic Ring
+QQ[X,Y] 0*A | [0 0] / [0 0] in Symbolic Ring
+QQ[X,Y] A*0 | [0 0] / [0 0] in Symbolic Ring
+QQ[X,Y] v + s | (X, 2) in Symbolic Ring
+QQ[X,Y] v - s | (X, 0) in Symbolic Ring
+QQ[X,Y] 0*v | (0, 0) in Symbolic Ring
+QQ[X,Y] v*s | 1
+QQ[X,Y] u*0 | [0 0] / [0 0] in Symbolic Ring
+QQ[X,Y] 0*u | [0 0] / [0 0] in Symbolic Ring
+K[p] A + S | [ p + 1 pi + 1] / [     2      4] in Symbolic Ring
+K[p] S + A | [ p + 1 pi + 1] / [     2      4] in Symbolic Ring
+K[p] A - S | [  p - 1 -pi + 1] / [      2       2] in Symbolic Ring
+K[p] S - A | [-p + 1 pi - 1] / [    -2     -2] in Symbolic Ring
+K[p] A + 0 | [p 1] / [2 3] in Symbolic Ring
+K[p] 0*A | [0 0] / [0 0] in Symbolic Ring
+K[p] A*0 | [0 0] / [0 0] in Symbolic Ring
+K[p] v + s | (p, 2) in Symbolic Ring
+K[p] v - s | (p, 0) in Symbolic Ring
+K[p] 0*v | (0, 0) in Symbolic Ring
+K[p] v*s | 1
+K[p] u*0 | [0 0] / [0 0] in Symbolic Ring
+K[p] 0*u | [0 0] / [0 0] in Symbolic Ring
+QQ(t) A + S | [1/t + 1  pi + 1] / [      2       4] in Symbolic Ring
+QQ(t) S + A | [1/t + 1  pi + 1] / [      2       4] in Symbolic Ring
+QQ(t) A - S | [1/t - 1 -pi + 1] / [      2       2] in Symbolic Ring
+QQ(t) S - A | [-1/t + 1   pi - 1] / [      -2       -2] in Symbolic Ring
+QQ(t) A + 0 | [1/t   1] / [  2   3] in Symbolic Ring
+QQ(t) 0*A | [0 0] / [0 0] in Symbolic Ring
+QQ(t) A*0 | [0 0] / [0 0] in Symbolic Ring
+QQ(t) v + s | (1/t, 2) in Symbolic Ring
+QQ(t) v - s | (1/t, 0) in Symbolic Ring
+QQ(t) 0*v | (0, 0) in Symbolic Ring
+QQ(t) v*s | 1
+QQ(t) u*0 | [0 0] / [0 0] in Symbolic Ring
+QQ(t) 0*u | [0 0] / [0 0] in Symbolic Ring
+g + S refused TypeError
+S + g refused TypeError
+over K | [r + 1     r] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+over K, integers | [1 2] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+over K, equal | True
+over K | [r + 1     r] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+over K, integers | [1 2] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+over K, equal | True
+r in QQ[t] refused TypeError
+r in GF(7)[g] refused TypeError
+SR vector * matrix | (pi*X + 2, pi + 3)
+matrix * SR vector | (pi*X + 1, 2*pi + 3)
+SR matrix - matrix | [pi - 5      0]
+SR matrix * matrix | [pi*X + 2   pi + 3] / [       2        3]
+QQ[t] charpoly 1 | x - t in Univariate Polynomial Ring in t over Rational Field
+True True y
+QQ[t] charpoly 2 | x^2 + (-t - 3)*x + 3*t - 2 in Univariate Polynomial Ring in t over Rational Field
+True True y
+QQ[t] charpoly 3 | x^3 + (-t^2 - t - 2)*x^2 + (t^3 + 2*t^2 + t - 1)*x - t^3 + t^2 - 3*t in Univariate Polynomial Ring in t over Rational Field
+True True y
+QQ[t] charpoly 3 | x^3 in Univariate Polynomial Ring in t over Rational Field
+True True y
+QQ[t] charpoly 4 | x^4 + (-t - 5)*x^3 + (2*t + 7)*x^2 + (-t - 6)*x + t^3 + 3*t^2 - t + 3 in Univariate Polynomial Ring in t over Rational Field
+True True y
+ZZ[z] charpoly 1 | x - z in Univariate Polynomial Ring in z over Integer Ring
+True True y
+ZZ[z] charpoly 2 | x^2 + (-z - 3)*x + 3*z - 2 in Univariate Polynomial Ring in z over Integer Ring
+True True y
+ZZ[z] charpoly 3 | x^3 + (-z^2 - z - 2)*x^2 + (z^3 + 2*z^2 + z - 1)*x - z^3 + z^2 - 3*z in Univariate Polynomial Ring in z over Integer Ring
+True True y
+ZZ[z] charpoly 3 | x^3 in Univariate Polynomial Ring in z over Integer Ring
+True True y
+ZZ[z] charpoly 4 | x^4 + (-z - 5)*x^3 + (2*z + 7)*x^2 + (-z - 6)*x + z^3 + 3*z^2 - z + 3 in Univariate Polynomial Ring in z over Integer Ring
+True True y
+QQ[X,Y] charpoly 1 | x - X in Multivariate Polynomial Ring in X, Y over Rational Field
+True True y
+QQ[X,Y] charpoly 2 | x^2 + (-X - 3)*x + 3*X - 2 in Multivariate Polynomial Ring in X, Y over Rational Field
+True True y
+QQ[X,Y] charpoly 3 | x^3 + (-X^2 - X - 2)*x^2 + (X^3 + 2*X^2 + X - 1)*x - X^3 + X^2 - 3*X in Multivariate Polynomial Ring in X, Y over Rational Field
+True True y
+QQ[X,Y] charpoly 3 | x^3 in Multivariate Polynomial Ring in X, Y over Rational Field
+True True y
+QQ[X,Y] charpoly 4 | x^4 + (-X - 5)*x^3 + (2*X + 7)*x^2 + (-X - 6)*x + X^3 + 3*X^2 - X + 3 in Multivariate Polynomial Ring in X, Y over Rational Field
+True True y
+K[p] charpoly 1 | x - p in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+True True y
+K[p] charpoly 2 | x^2 + (-p - 3)*x + 3*p - 2 in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+True True y
+K[p] charpoly 3 | x^3 + (-p^2 - p - 2)*x^2 + (p^3 + 2*p^2 + p - 1)*x - p^3 + p^2 - 3*p in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+True True y
+K[p] charpoly 3 | x^3 in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+True True y
+K[p] charpoly 4 | x^4 + (-p - 5)*x^3 + (2*p + 7)*x^2 + (-p - 6)*x + p^3 + 3*p^2 - p + 3 in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+True True y
+QQ(t) charpoly 1 | x - 1/t in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+True True y
+QQ(t) charpoly 2 | x^2 + ((-3*t - 1)/t)*x + (-2*t + 3)/t in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+True True y
+QQ(t) charpoly 3 | x^3 + ((-2*t^2 - t - 1)/t^2)*x^2 + ((-t^3 + t^2 + 2*t + 1)/t^3)*x + (-3*t^2 + t - 1)/t^3 in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+True True y
+QQ(t) charpoly 3 | x^3 in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+True True y
+QQ(t) charpoly 4 | x^4 + ((-5*t - 1)/t)*x^3 + ((7*t + 2)/t)*x^2 + ((-6*t - 1)/t)*x + (3*t^3 - t^2 + 3*t + 1)/t^3 in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+True True y
+GF(7)[g] charpoly 1 | x + 6*g in Univariate Polynomial Ring in g over Finite Field of size 7
+True True y
+GF(7)[g] charpoly 2 | x^2 + (6*g + 4)*x + 3*g + 5 in Univariate Polynomial Ring in g over Finite Field of size 7
+True True y
+GF(7)[g] charpoly 3 | x^3 + (6*g^2 + 6*g + 5)*x^2 + (g^3 + 2*g^2 + g + 6)*x + 6*g^3 + g^2 + 4*g in Univariate Polynomial Ring in g over Finite Field of size 7
+True True y
+GF(7)[g] charpoly 3 | x^3 in Univariate Polynomial Ring in g over Finite Field of size 7
+True True y
+GF(7)[g] charpoly 4 | x^4 + (6*g + 2)*x^3 + 2*g*x^2 + (6*g + 1)*x + g^3 + 3*g^2 + 6*g + 3 in Univariate Polynomial Ring in g over Finite Field of size 7
+True True y
+var x | x^2 + (-x - 3)*x + 3*x - 2
+RR | x^2 + (-w - 3.00000000000000)*x + 3.00000000000000*w - 2.00000000000000
+not square refused ValueError
+QQ[t] 0 charpoly | x^2 - 5*x + 6 in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 0 minpoly | x^2 - 5*x + 6 in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 0 jordan_form | [3|0] / [-+-] / [0|2] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 0 hermite_form | [1 0] / [0 1] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 0 echelon_form | [2 0] / [0 3] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 0 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 0 L | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 0 U | [2 0] / [0 3] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 0 smith_form | [1 0] / [0 1] in Univariate Polynomial Ring in t over Rational Field
+True True True [True, True]
+QQ[t] 0 elementary_divisors | [1, 1]
+QQ[t] 0 eigenvectors_right [(3, [[0, 1]], 1), (2, [[1, 0]], 1)] True
+QQ[t] 1 charpoly | x^2 - 5*x - 2 in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 1 minpoly | x^2 - 5*x - 2 in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 1 jordan_form refused RuntimeError
+QQ[t] 1 hermite_form | [1 0] / [0 1] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 1 echelon_form | [ 1  2] / [ 0 -2] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 1 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 1 L | [1 0] / [3 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 1 U | [ 1  2] / [ 0 -2] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 1 smith_form | [1 0] / [0 1] in Univariate Polynomial Ring in t over Rational Field
+True True True [True, True]
+QQ[t] 1 elementary_divisors | [1, 1]
+QQ[t] 1 eigenvectors_right: not in the field
+QQ[t] 2 charpoly | x^2 - 2*x in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 2 minpoly | x^2 - 2*x in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 2 jordan_form | [2|0] / [-+-] / [0|0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 2 hermite_form | [1 1] / [0 0] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 2 echelon_form | [1 1] / [0 0] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 2 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 2 L | [1 0] / [1 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 2 U | [1 1] / [0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 2 smith_form | [1 0] / [0 0] in Univariate Polynomial Ring in t over Rational Field
+True True True [True, True]
+QQ[t] 2 elementary_divisors | [1, 0]
+QQ[t] 2 eigenvectors_right [(2, [[1, 1]], 1), (0, [[1, -1]], 1)] True
+QQ[t] 3 charpoly | x^3 in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 3 minpoly | x^3 in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 3 jordan_form | [0 1 0] / [0 0 1] / [0 0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 3 hermite_form | [0 1 0] / [0 0 1] / [0 0 0] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 3 echelon_form | [0 1 0] / [0 0 1] / [0 0 0] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 3 P | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 3 L | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 3 U | [0 1 0] / [0 0 1] / [0 0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 3 smith_form | [1 0 0] / [0 1 0] / [0 0 0] in Univariate Polynomial Ring in t over Rational Field
+True True True [True, True]
+QQ[t] 3 elementary_divisors | [1, 1, 0]
+QQ[t] 3 eigenvectors_right [(0, [[1, 0, 0]], 3)] True
+QQ[t] 4 charpoly | x^2 - 6*x in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 4 minpoly | x^2 - 6*x in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 4 jordan_form | [6|0] / [-+-] / [0|0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 4 hermite_form | [0 1] / [0 0] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 4 echelon_form | [0 2] / [0 0] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 4 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 4 L | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 4 U | [0 2] / [0 6] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 4 smith_form | [1 0] / [0 0] in Univariate Polynomial Ring in t over Rational Field
+True True True [True, True]
+QQ[t] 4 elementary_divisors | [1, 0]
+QQ[t] 4 eigenvectors_right [(6, [[1, 3]], 1), (0, [[1, 0]], 1)] True
+QQ[t] 5 hermite_form | [1 0] / [0 1] / [0 0] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 5 echelon_form | [2 1] / [0 2] / [0 0] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 5 P | [1 0 0] / [0 0 1] / [0 1 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 5 L | [1 0 0] / [1 1 0] / [2 0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 5 U | [2 1] / [0 2] / [0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 5 smith_form | [1 0] / [0 1] / [0 0] in Univariate Polynomial Ring in t over Rational Field
+True True True [True, True]
+QQ[t] 5 elementary_divisors | [1, 1]
+QQ[t] 6 charpoly | x^3 - 8*x^2 + 12*x in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 6 minpoly | x^3 - 8*x^2 + 12*x in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 6 jordan_form | [6|0|0] / [-+-+-] / [0|2|0] / [-+-+-] / [0|0|0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 6 hermite_form | [1 0 1] / [0 1 0] / [0 0 0] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 6 echelon_form | [3 0 3] / [0 2 0] / [0 0 0] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 6 P | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 6 L | [1 0 0] / [0 1 0] / [1 0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 6 U | [3 0 3] / [0 2 0] / [0 0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 6 smith_form | [1 0 0] / [0 1 0] / [0 0 0] in Univariate Polynomial Ring in t over Rational Field
+True True True [True, True]
+QQ[t] 6 elementary_divisors | [1, 1, 0]
+QQ[t] 6 eigenvectors_right [(6, [[1, 0, 1]], 1), (2, [[0, 1, 0]], 1), (0, [[1, 0, -1]], 1)] True
+QQ[t] 7 charpoly | x^2 in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 7 minpoly | x in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 7 jordan_form | [0|0] / [-+-] / [0|0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 7 hermite_form | [0 0] / [0 0] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 7 echelon_form | [0 0] / [0 0] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 7 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 7 L | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 7 U | [0 0] / [0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 7 smith_form | [0 0] / [0 0] in Univariate Polynomial Ring in t over Rational Field
+True True True [True, True]
+QQ[t] 7 elementary_divisors | [0, 0]
+QQ[t] 7 eigenvectors_right [(0, [[1, 0], [0, 1]], 2)] True
+QQ[t] 8 charpoly | x - 5 in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 8 minpoly | x - 5 in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 8 jordan_form | [5] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 8 hermite_form | [1] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 8 echelon_form | [5] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 8 P | [1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 8 L | [1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 8 U | [5] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 8 smith_form | [5] in Univariate Polynomial Ring in t over Rational Field
+True True True [True, True]
+QQ[t] 8 elementary_divisors | [5]
+QQ[t] 8 eigenvectors_right [(5, [[1]], 1)] True
+QQ[t] 9 charpoly | x^3 - 6*x^2 + 12*x - 8 in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 9 minpoly | x^2 - 4*x + 4 in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 9 jordan_form | [2 1|0] / [0 2|0] / [---+-] / [0 0|2] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 9 hermite_form | [1 0 0] / [0 1 0] / [0 0 1] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 9 echelon_form | [2 1 0] / [0 2 0] / [0 0 2] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 9 P | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 9 L | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 9 U | [2 1 0] / [0 2 0] / [0 0 2] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 9 smith_form | [1 0 0] / [0 1 0] / [0 0 1] in Univariate Polynomial Ring in t over Rational Field
+True True True [True, True]
+QQ[t] 9 elementary_divisors | [1, 1, 1]
+QQ[t] 9 eigenvectors_right [(2, [[1, 0, 0], [0, 0, 1]], 3)] True
+QQ[t] 10 charpoly | x^2 - 7*x + 10 in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 10 minpoly | x^2 - 7*x + 10 in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 10 jordan_form | [5|0] / [-+-] / [0|2] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 10 hermite_form | [1 0] / [0 1] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 10 echelon_form | [  4   1] / [  0 5/2] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 10 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 10 L | [  1   0] / [1/2   1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 10 U | [  4   1] / [  0 5/2] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ[t] 10 smith_form | [1 0] / [0 1] in Univariate Polynomial Ring in t over Rational Field
+True True True [True, True]
+QQ[t] 10 elementary_divisors | [1, 1]
+QQ[t] 10 eigenvectors_right [(5, [[1, 1]], 1), (2, [[1, -2]], 1)] True
+ZZ[z] 0 charpoly | x^2 - 5*x + 6 in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 0 jordan_form | [3|0] / [-+-] / [0|2] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 0 hermite_form | [2 0] / [0 3] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 0 echelon_form | [2 0] / [0 3] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 0 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 0 L | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 0 U | [2 0] / [0 3] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 0 eigenvectors_right [(3, [[0, 1]], 1), (2, [[1, 0]], 1)] True
+ZZ[z] 1 charpoly | x^2 - 5*x - 2 in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 1 jordan_form refused RuntimeError
+ZZ[z] 1 hermite_form | [ 1  2] / [ 0 -2] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 1 echelon_form | [ 1  2] / [ 0 -2] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 1 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 1 L | [1 0] / [3 1] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 1 U | [ 1  2] / [ 0 -2] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 1 eigenvectors_right: not in the field
+ZZ[z] 2 charpoly | x^2 - 2*x in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 2 jordan_form | [2|0] / [-+-] / [0|0] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 2 hermite_form | [1 1] / [0 0] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 2 echelon_form | [1 1] / [0 0] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 2 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 2 L | [1 0] / [1 1] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 2 U | [1 1] / [0 0] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 2 eigenvectors_right [(2, [[1, 1]], 1), (0, [[1, -1]], 1)] True
+ZZ[z] 3 charpoly | x^3 in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 3 jordan_form | [0 1 0] / [0 0 1] / [0 0 0] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 3 hermite_form | [0 1 0] / [0 0 1] / [0 0 0] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 3 echelon_form | [0 1 0] / [0 0 1] / [0 0 0] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 3 P | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 3 L | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 3 U | [0 1 0] / [0 0 1] / [0 0 0] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 3 eigenvectors_right [(0, [[1, 0, 0]], 3)] True
+ZZ[z] 4 charpoly | x^2 - 6*x in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 4 jordan_form | [6|0] / [-+-] / [0|0] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 4 hermite_form | [0 2] / [0 0] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 4 echelon_form | [0 2] / [0 0] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 4 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 4 L | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 4 U | [0 2] / [0 6] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 4 eigenvectors_right [(6, [[1, 3]], 1), (0, [[1, 0]], 1)] True
+ZZ[z] 5 hermite_form | [2 1] / [0 2] / [0 0] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 5 echelon_form | [2 1] / [0 2] / [0 0] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 5 P | [1 0 0] / [0 0 1] / [0 1 0] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 5 L | [1 0 0] / [1 1 0] / [2 0 1] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 5 U | [2 1] / [0 2] / [0 0] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 6 charpoly | x^3 - 8*x^2 + 12*x in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 6 jordan_form | [6|0|0] / [-+-+-] / [0|2|0] / [-+-+-] / [0|0|0] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 6 echelon_form | [3 0 3] / [0 2 0] / [0 0 0] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 6 P | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 6 L | [1 0 0] / [0 1 0] / [1 0 1] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 6 U | [3 0 3] / [0 2 0] / [0 0 0] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 6 eigenvectors_right [(6, [[1, 0, 1]], 1), (2, [[0, 1, 0]], 1), (0, [[1, 0, -1]], 1)] True
+ZZ[z] 7 charpoly | x^2 in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 7 jordan_form | [0|0] / [-+-] / [0|0] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 7 hermite_form | [0 0] / [0 0] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 7 echelon_form | [0 0] / [0 0] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 7 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 7 L | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 7 U | [0 0] / [0 0] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 7 eigenvectors_right [(0, [[1, 0], [0, 1]], 2)] True
+ZZ[z] 8 charpoly | x - 5 in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 8 jordan_form | [5] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 8 hermite_form | [5] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 8 echelon_form | [5] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 8 P | [1] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 8 L | [1] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 8 U | [5] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 8 eigenvectors_right [(5, [[1]], 1)] True
+ZZ[z] 9 charpoly | x^3 - 6*x^2 + 12*x - 8 in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 9 jordan_form | [2 1|0] / [0 2|0] / [---+-] / [0 0|2] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 9 hermite_form | [2 1 0] / [0 2 0] / [0 0 2] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 9 echelon_form | [2 1 0] / [0 2 0] / [0 0 2] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 9 P | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 9 L | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 9 U | [2 1 0] / [0 2 0] / [0 0 2] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 9 eigenvectors_right [(2, [[1, 0, 0], [0, 0, 1]], 3)] True
+ZZ[z] 10 charpoly | x^2 - 7*x + 10 in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 10 jordan_form | [5|0] / [-+-] / [0|2] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 10 echelon_form refused NotImplementedError
+ZZ[z] 10 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 10 L | [  1   0] / [1/2   1] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 10 U | [  4   1] / [  0 5/2] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] 10 eigenvectors_right [(5, [[1, 1]], 1), (2, [[1, -2]], 1)] True
+QQ[X,Y] 0 charpoly | x^2 - 5*x + 6 in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 0 jordan_form | [3|0] / [-+-] / [0|2] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 0 hermite_form | [2 0] / [0 3] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 0 echelon_form | [1 0] / [0 1] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 0 P | [1 0] / [0 1] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 0 L | [1 0] / [0 1] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 0 U | [2 0] / [0 3] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 0 smith_form | [1 0] / [0 1] in Multivariate Polynomial Ring in X, Y over Rational Field
+True True True [True, True]
+QQ[X,Y] 0 elementary_divisors | [1, 1]
+QQ[X,Y] 1 charpoly | x^2 - 5*x - 2 in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 1 jordan_form refused RuntimeError
+QQ[X,Y] 1 hermite_form | [ 1  2] / [ 0 -2] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 1 echelon_form | [1 0] / [0 1] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 1 P | [1 0] / [0 1] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 1 L | [1 0] / [3 1] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 1 U | [ 1  2] / [ 0 -2] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 1 smith_form | [1 0] / [0 1] in Multivariate Polynomial Ring in X, Y over Rational Field
+True True True [True, True]
+QQ[X,Y] 1 elementary_divisors | [1, 1]
+QQ[X,Y] 2 charpoly | x^2 - 2*x in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 2 jordan_form | [2|0] / [-+-] / [0|0] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 2 hermite_form | [1 1] / [0 0] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 2 echelon_form | [1 1] / [0 0] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 2 P | [1 0] / [0 1] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 2 L | [1 0] / [1 1] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 2 U | [1 1] / [0 0] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 2 smith_form | [1 0] / [0 0] in Multivariate Polynomial Ring in X, Y over Rational Field
+True True True [True, True]
+QQ[X,Y] 2 elementary_divisors | [1, 0]
+QQ[X,Y] 3 charpoly | x^3 in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 3 jordan_form | [0 1 0] / [0 0 1] / [0 0 0] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 3 hermite_form | [0 1 0] / [0 0 1] / [0 0 0] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 3 echelon_form | [0 1 0] / [0 0 1] / [0 0 0] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 3 P | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 3 L | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 3 U | [0 1 0] / [0 0 1] / [0 0 0] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 3 smith_form | [1 0 0] / [0 1 0] / [0 0 0] in Multivariate Polynomial Ring in X, Y over Rational Field
+True True True [True, True]
+QQ[X,Y] 3 elementary_divisors | [1, 1, 0]
+QQ[X,Y] 4 charpoly | x^2 - 6*x in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 4 jordan_form | [6|0] / [-+-] / [0|0] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 4 hermite_form | [0 2] / [0 0] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 4 echelon_form | [0 1] / [0 0] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 4 P | [1 0] / [0 1] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 4 L | [1 0] / [0 1] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 4 U | [0 2] / [0 6] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 4 smith_form | [1 0] / [0 0] in Multivariate Polynomial Ring in X, Y over Rational Field
+True True True [True, True]
+QQ[X,Y] 4 elementary_divisors | [1, 0]
+QQ[X,Y] 5 hermite_form | [2 1] / [0 2] / [0 0] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 5 echelon_form | [1 0] / [0 1] / [0 0] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 5 P | [1 0 0] / [0 0 1] / [0 1 0] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 5 L | [1 0 0] / [1 1 0] / [2 0 1] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 5 U | [2 1] / [0 2] / [0 0] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 5 smith_form | [1 0] / [0 1] / [0 0] in Multivariate Polynomial Ring in X, Y over Rational Field
+True True True [True, True]
+QQ[X,Y] 5 elementary_divisors | [1, 1]
+QQ[X,Y] 6 charpoly | x^3 - 8*x^2 + 12*x in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 6 jordan_form | [6|0|0] / [-+-+-] / [0|2|0] / [-+-+-] / [0|0|0] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 6 hermite_form | [3 0 3] / [0 2 0] / [0 0 0] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 6 echelon_form | [1 0 1] / [0 1 0] / [0 0 0] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 6 P | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 6 L | [1 0 0] / [0 1 0] / [1 0 1] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 6 U | [3 0 3] / [0 2 0] / [0 0 0] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 6 smith_form | [1 0 0] / [0 1 0] / [0 0 0] in Multivariate Polynomial Ring in X, Y over Rational Field
+True True True [True, True]
+QQ[X,Y] 6 elementary_divisors | [1, 1, 0]
+QQ[X,Y] 7 charpoly | x^2 in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 7 jordan_form | [0|0] / [-+-] / [0|0] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 7 hermite_form | [0 0] / [0 0] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 7 echelon_form | [0 0] / [0 0] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 7 P | [1 0] / [0 1] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 7 L | [1 0] / [0 1] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 7 U | [0 0] / [0 0] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 7 smith_form | [0 0] / [0 0] in Multivariate Polynomial Ring in X, Y over Rational Field
+True True True [True, True]
+QQ[X,Y] 7 elementary_divisors | [0, 0]
+QQ[X,Y] 8 charpoly | x - 5 in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 8 jordan_form | [5] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 8 hermite_form | [5] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 8 echelon_form | [1] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 8 P | [1] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 8 L | [1] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 8 U | [5] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 8 smith_form | [5] in Multivariate Polynomial Ring in X, Y over Rational Field
+True True True [True, True]
+QQ[X,Y] 8 elementary_divisors | [5]
+QQ[X,Y] 9 charpoly | x^3 - 6*x^2 + 12*x - 8 in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 9 jordan_form | [2 1|0] / [0 2|0] / [---+-] / [0 0|2] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 9 hermite_form | [2 1 0] / [0 2 0] / [0 0 2] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 9 echelon_form | [1 0 0] / [0 1 0] / [0 0 1] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 9 P | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 9 L | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 9 U | [2 1 0] / [0 2 0] / [0 0 2] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 9 smith_form | [1 0 0] / [0 1 0] / [0 0 1] in Multivariate Polynomial Ring in X, Y over Rational Field
+True True True [True, True]
+QQ[X,Y] 9 elementary_divisors | [1, 1, 1]
+QQ[X,Y] 10 charpoly | x^2 - 7*x + 10 in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 10 jordan_form | [5|0] / [-+-] / [0|2] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 10 hermite_form | [  4   1] / [  0 5/2] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 10 echelon_form | [1 0] / [0 1] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 10 P | [1 0] / [0 1] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 10 L | [  1   0] / [1/2   1] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 10 U | [  4   1] / [  0 5/2] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 10 smith_form | [1 0] / [0 1] in Multivariate Polynomial Ring in X, Y over Rational Field
+True True True [True, True]
+QQ[X,Y] 10 elementary_divisors | [1, 1]
+K[p] 0 charpoly | x^2 - 5*x + 6 in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 0 minpoly | x^2 - 5*x + 6 in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 0 jordan_form | [3|0] / [-+-] / [0|2] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 0 hermite_form | [1 0] / [0 1] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 0 echelon_form | [2 0] / [0 3] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 0 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 0 L | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 0 U | [2 0] / [0 3] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 0 smith_form | [1 0] / [0 1] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+True True True [True, True]
+K[p] 0 elementary_divisors | [1, 1]
+K[p] 0 eigenvectors_right [(3, [[0, 1]], 1), (2, [[1, 0]], 1)] True
+K[p] 1 charpoly | x^2 - 5*x - 2 in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 1 minpoly | x^2 - 5*x - 2 in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 1 jordan_form refused RuntimeError
+K[p] 1 hermite_form | [1 0] / [0 1] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 1 echelon_form | [ 1  2] / [ 0 -2] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 1 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 1 L | [1 0] / [3 1] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 1 U | [ 1  2] / [ 0 -2] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 1 smith_form | [1 0] / [0 1] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+True True True [True, True]
+K[p] 1 elementary_divisors | [1, 1]
+K[p] 1 eigenvectors_right: not in the field
+K[p] 2 charpoly | x^2 - 2*x in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 2 minpoly | x^2 - 2*x in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 2 jordan_form | [2|0] / [-+-] / [0|0] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 2 hermite_form | [1 1] / [0 0] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 2 echelon_form | [1 1] / [0 0] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 2 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 2 L | [1 0] / [1 1] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 2 U | [1 1] / [0 0] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 2 smith_form | [1 0] / [0 0] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+True True True [True, True]
+K[p] 2 elementary_divisors | [1, 0]
+K[p] 2 eigenvectors_right [(2, [[1, 1]], 1), (0, [[1, -1]], 1)] True
+K[p] 3 charpoly | x^3 in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 3 minpoly | x^3 in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 3 jordan_form | [0 1 0] / [0 0 1] / [0 0 0] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 3 hermite_form | [0 1 0] / [0 0 1] / [0 0 0] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 3 echelon_form | [0 1 0] / [0 0 1] / [0 0 0] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 3 P | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 3 L | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 3 U | [0 1 0] / [0 0 1] / [0 0 0] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 3 smith_form | [1 0 0] / [0 1 0] / [0 0 0] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+True True True [True, True]
+K[p] 3 elementary_divisors | [1, 1, 0]
+K[p] 3 eigenvectors_right [(0, [[1, 0, 0]], 3)] True
+K[p] 4 charpoly | x^2 - 6*x in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 4 minpoly | x^2 - 6*x in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 4 jordan_form | [6|0] / [-+-] / [0|0] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 4 hermite_form | [0 1] / [0 0] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 4 echelon_form | [0 2] / [0 0] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 4 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 4 L | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 4 U | [0 2] / [0 6] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 4 smith_form | [1 0] / [0 0] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+True True True [True, True]
+K[p] 4 elementary_divisors | [1, 0]
+K[p] 4 eigenvectors_right [(6, [[1, 3]], 1), (0, [[1, 0]], 1)] True
+K[p] 5 hermite_form | [1 0] / [0 1] / [0 0] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 5 echelon_form | [2 1] / [0 2] / [0 0] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 5 P | [1 0 0] / [0 0 1] / [0 1 0] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 5 L | [1 0 0] / [1 1 0] / [2 0 1] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 5 U | [2 1] / [0 2] / [0 0] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 5 smith_form | [1 0] / [0 1] / [0 0] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+True True True [True, True]
+K[p] 5 elementary_divisors | [1, 1]
+K[p] 6 charpoly | x^3 - 8*x^2 + 12*x in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 6 minpoly | x^3 - 8*x^2 + 12*x in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 6 jordan_form | [6|0|0] / [-+-+-] / [0|2|0] / [-+-+-] / [0|0|0] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 6 hermite_form | [1 0 1] / [0 1 0] / [0 0 0] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 6 echelon_form | [3 0 3] / [0 2 0] / [0 0 0] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 6 P | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 6 L | [1 0 0] / [0 1 0] / [1 0 1] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 6 U | [3 0 3] / [0 2 0] / [0 0 0] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 6 smith_form | [1 0 0] / [0 1 0] / [0 0 0] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+True True True [True, True]
+K[p] 6 elementary_divisors | [1, 1, 0]
+K[p] 6 eigenvectors_right [(6, [[1, 0, 1]], 1), (2, [[0, 1, 0]], 1), (0, [[1, 0, -1]], 1)] True
+K[p] 7 charpoly | x^2 in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 7 minpoly | x in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 7 jordan_form | [0|0] / [-+-] / [0|0] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 7 hermite_form | [0 0] / [0 0] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 7 echelon_form | [0 0] / [0 0] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 7 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 7 L | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 7 U | [0 0] / [0 0] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 7 smith_form | [0 0] / [0 0] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+True True True [True, True]
+K[p] 7 elementary_divisors | [0, 0]
+K[p] 7 eigenvectors_right [(0, [[1, 0], [0, 1]], 2)] True
+K[p] 8 charpoly | x - 5 in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 8 minpoly | x - 5 in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 8 jordan_form | [5] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 8 hermite_form | [1] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 8 echelon_form | [5] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 8 P | [1] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 8 L | [1] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 8 U | [5] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 8 smith_form | [5] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+True True True [True, True]
+K[p] 8 elementary_divisors | [5]
+K[p] 8 eigenvectors_right [(5, [[1]], 1)] True
+K[p] 9 charpoly | x^3 - 6*x^2 + 12*x - 8 in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 9 minpoly | x^2 - 4*x + 4 in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 9 jordan_form | [2 1|0] / [0 2|0] / [---+-] / [0 0|2] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 9 hermite_form | [1 0 0] / [0 1 0] / [0 0 1] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 9 echelon_form | [2 1 0] / [0 2 0] / [0 0 2] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 9 P | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 9 L | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 9 U | [2 1 0] / [0 2 0] / [0 0 2] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 9 smith_form | [1 0 0] / [0 1 0] / [0 0 1] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+True True True [True, True]
+K[p] 9 elementary_divisors | [1, 1, 1]
+K[p] 9 eigenvectors_right [(2, [[1, 0, 0], [0, 0, 1]], 3)] True
+K[p] 10 charpoly | x^2 - 7*x + 10 in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 10 minpoly | x^2 - 7*x + 10 in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 10 jordan_form | [5|0] / [-+-] / [0|2] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 10 hermite_form | [1 0] / [0 1] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 10 echelon_form | [  4   1] / [  0 5/2] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 10 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 10 L | [  1   0] / [1/2   1] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 10 U | [  4   1] / [  0 5/2] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 10 smith_form | [1 0] / [0 1] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+True True True [True, True]
+K[p] 10 elementary_divisors | [1, 1]
+K[p] 10 eigenvectors_right [(5, [[1, 1]], 1), (2, [[1, -2]], 1)] True
+GF(7)[g] 0 charpoly | x^2 + 2*x + 6 in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 0 minpoly | x^2 + 2*x + 6 in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 0 jordan_form | [3|0] / [-+-] / [0|2] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 0 hermite_form | [1 0] / [0 1] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 0 echelon_form | [2 0] / [0 3] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 0 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 0 L | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 0 U | [2 0] / [0 3] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 0 smith_form | [1 0] / [0 1] in Univariate Polynomial Ring in g over Finite Field of size 7
+True True True [True, True]
+GF(7)[g] 0 elementary_divisors | [1, 1]
+GF(7)[g] 0 eigenvectors_right [(3, [[0, 1]], 1), (2, [[1, 0]], 1)] True
+GF(7)[g] 1 charpoly | x^2 + 2*x + 5 in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 1 minpoly | x^2 + 2*x + 5 in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 1 jordan_form refused RuntimeError
+GF(7)[g] 1 hermite_form | [1 0] / [0 1] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 1 echelon_form | [1 2] / [0 5] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 1 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 1 L | [1 0] / [3 1] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 1 U | [1 2] / [0 5] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 1 smith_form | [1 0] / [0 1] in Univariate Polynomial Ring in g over Finite Field of size 7
+True True True [True, True]
+GF(7)[g] 1 elementary_divisors | [1, 1]
+GF(7)[g] 1 eigenvectors_right: not in the field
+GF(7)[g] 2 charpoly | x^2 + 5*x in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 2 minpoly | x^2 + 5*x in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 2 jordan_form | [0|0] / [-+-] / [0|2] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 2 hermite_form | [1 1] / [0 0] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 2 echelon_form | [1 1] / [0 0] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 2 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 2 L | [1 0] / [1 1] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 2 U | [1 1] / [0 0] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 2 smith_form | [1 0] / [0 0] in Univariate Polynomial Ring in g over Finite Field of size 7
+True True True [True, True]
+GF(7)[g] 2 elementary_divisors | [1, 0]
+GF(7)[g] 2 eigenvectors_right [(0, [[1, 6]], 1), (2, [[1, 1]], 1)] True
+GF(7)[g] 3 charpoly | x^3 in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 3 minpoly | x^3 in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 3 jordan_form | [0 1 0] / [0 0 1] / [0 0 0] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 3 hermite_form | [0 1 0] / [0 0 1] / [0 0 0] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 3 echelon_form | [0 1 0] / [0 0 1] / [0 0 0] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 3 P | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 3 L | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 3 U | [0 1 0] / [0 0 1] / [0 0 0] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 3 smith_form | [1 0 0] / [0 1 0] / [0 0 0] in Univariate Polynomial Ring in g over Finite Field of size 7
+True True True [True, True]
+GF(7)[g] 3 elementary_divisors | [1, 1, 0]
+GF(7)[g] 3 eigenvectors_right [(0, [[1, 0, 0]], 3)] True
+GF(7)[g] 4 charpoly | x^2 + x in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 4 minpoly | x^2 + x in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 4 jordan_form | [0|0] / [-+-] / [0|6] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 4 hermite_form | [0 1] / [0 0] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 4 echelon_form | [0 2] / [0 0] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 4 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 4 L | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 4 U | [0 2] / [0 6] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 4 smith_form | [1 0] / [0 0] in Univariate Polynomial Ring in g over Finite Field of size 7
+True True True [True, True]
+GF(7)[g] 4 elementary_divisors | [1, 0]
+GF(7)[g] 4 eigenvectors_right [(0, [[1, 0]], 1), (6, [[1, 3]], 1)] True
+GF(7)[g] 5 hermite_form | [1 0] / [0 1] / [0 0] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 5 echelon_form | [2 1] / [0 2] / [0 0] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 5 P | [1 0 0] / [0 0 1] / [0 1 0] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 5 L | [1 0 0] / [1 1 0] / [2 0 1] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 5 U | [2 1] / [0 2] / [0 0] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 5 smith_form | [1 0] / [0 1] / [0 0] in Univariate Polynomial Ring in g over Finite Field of size 7
+True True True [True, True]
+GF(7)[g] 5 elementary_divisors | [1, 1]
+GF(7)[g] 6 charpoly | x^3 + 6*x^2 + 5*x in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 6 minpoly | x^3 + 6*x^2 + 5*x in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 6 jordan_form | [0|0|0] / [-+-+-] / [0|6|0] / [-+-+-] / [0|0|2] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 6 hermite_form | [1 0 1] / [0 1 0] / [0 0 0] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 6 echelon_form | [3 0 3] / [0 2 0] / [0 0 0] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 6 P | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 6 L | [1 0 0] / [0 1 0] / [1 0 1] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 6 U | [3 0 3] / [0 2 0] / [0 0 0] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 6 smith_form | [1 0 0] / [0 1 0] / [0 0 0] in Univariate Polynomial Ring in g over Finite Field of size 7
+True True True [True, True]
+GF(7)[g] 6 elementary_divisors | [1, 1, 0]
+GF(7)[g] 6 eigenvectors_right [(0, [[1, 0, 6]], 1), (6, [[1, 0, 1]], 1), (2, [[0, 1, 0]], 1)] True
+GF(7)[g] 7 charpoly | x^2 in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 7 minpoly | x in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 7 jordan_form | [0|0] / [-+-] / [0|0] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 7 hermite_form | [0 0] / [0 0] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 7 echelon_form | [0 0] / [0 0] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 7 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 7 L | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 7 U | [0 0] / [0 0] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 7 smith_form | [0 0] / [0 0] in Univariate Polynomial Ring in g over Finite Field of size 7
+True True True [True, True]
+GF(7)[g] 7 elementary_divisors | [0, 0]
+GF(7)[g] 7 eigenvectors_right [(0, [[1, 0], [0, 1]], 2)] True
+GF(7)[g] 8 charpoly | x + 2 in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 8 minpoly | x + 2 in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 8 jordan_form | [5] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 8 hermite_form | [1] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 8 echelon_form | [5] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 8 P | [1] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 8 L | [1] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 8 U | [5] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 8 smith_form | [5] in Univariate Polynomial Ring in g over Finite Field of size 7
+True True True [True, True]
+GF(7)[g] 8 elementary_divisors | [5]
+GF(7)[g] 8 eigenvectors_right [(5, [[1]], 1)] True
+GF(7)[g] 9 charpoly | x^3 + x^2 + 5*x + 6 in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 9 minpoly | x^2 + 3*x + 4 in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 9 jordan_form | [2 1|0] / [0 2|0] / [---+-] / [0 0|2] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 9 hermite_form | [1 0 0] / [0 1 0] / [0 0 1] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 9 echelon_form | [2 1 0] / [0 2 0] / [0 0 2] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 9 P | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 9 L | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 9 U | [2 1 0] / [0 2 0] / [0 0 2] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 9 smith_form | [1 0 0] / [0 1 0] / [0 0 1] in Univariate Polynomial Ring in g over Finite Field of size 7
+True True True [True, True]
+GF(7)[g] 9 elementary_divisors | [1, 1, 1]
+GF(7)[g] 9 eigenvectors_right [(2, [[1, 0, 0], [0, 0, 1]], 3)] True
+GF(7)[g] 10 charpoly | x^2 + 3 in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 10 minpoly | x^2 + 3 in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 10 jordan_form | [5|0] / [-+-] / [0|2] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 10 hermite_form | [1 0] / [0 1] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 10 echelon_form | [4 1] / [0 6] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 10 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 10 L | [1 0] / [4 1] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 10 U | [4 1] / [0 6] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 10 smith_form | [1 0] / [0 1] in Univariate Polynomial Ring in g over Finite Field of size 7
+True True True [True, True]
+GF(7)[g] 10 elementary_divisors | [1, 1]
+GF(7)[g] 10 eigenvectors_right [(5, [[1, 1]], 1), (2, [[1, 5]], 1)] True
+QQ(t) 0 charpoly | x^2 - 5*x + 6 in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 0 minpoly | x^2 - 5*x + 6 in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 0 jordan_form | [3|0] / [-+-] / [0|2] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 0 hermite_form | [2 0] / [0 3] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 0 echelon_form | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 0 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 0 L | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 0 U | [2 0] / [0 3] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 0 smith_form | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+True True True [True, True]
+QQ(t) 0 elementary_divisors | [1, 1]
+QQ(t) 0 eigenvectors_right [(3, [[0, 1]], 1), (2, [[1, 0]], 1)] True
+QQ(t) 1 charpoly | x^2 - 5*x - 2 in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 1 minpoly | x^2 - 5*x - 2 in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 1 jordan_form refused RuntimeError
+QQ(t) 1 hermite_form | [ 1  2] / [ 0 -2] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 1 echelon_form | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 1 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 1 L | [1 0] / [3 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 1 U | [ 1  2] / [ 0 -2] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 1 smith_form | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+True True True [True, True]
+QQ(t) 1 elementary_divisors | [1, 1]
+QQ(t) 1 eigenvectors_right: not in the field
+QQ(t) 2 charpoly | x^2 - 2*x in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 2 minpoly | x^2 - 2*x in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 2 jordan_form | [2|0] / [-+-] / [0|0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 2 hermite_form | [1 1] / [0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 2 echelon_form | [1 1] / [0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 2 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 2 L | [1 0] / [1 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 2 U | [1 1] / [0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 2 smith_form | [1 0] / [0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+True True True [True, True]
+QQ(t) 2 elementary_divisors | [1, 0]
+QQ(t) 2 eigenvectors_right [(2, [[1, 1]], 1), (0, [[1, -1]], 1)] True
+QQ(t) 3 charpoly | x^3 in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 3 minpoly | x^3 in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 3 jordan_form | [0 1 0] / [0 0 1] / [0 0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 3 hermite_form | [0 1 0] / [0 0 1] / [0 0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 3 echelon_form | [0 1 0] / [0 0 1] / [0 0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 3 P | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 3 L | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 3 U | [0 1 0] / [0 0 1] / [0 0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 3 smith_form | [1 0 0] / [0 1 0] / [0 0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+True True True [True, True]
+QQ(t) 3 elementary_divisors | [1, 1, 0]
+QQ(t) 3 eigenvectors_right [(0, [[1, 0, 0]], 3)] True
+QQ(t) 4 charpoly | x^2 - 6*x in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 4 minpoly | x^2 - 6*x in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 4 jordan_form | [6|0] / [-+-] / [0|0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 4 hermite_form | [0 2] / [0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 4 echelon_form | [0 1] / [0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 4 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 4 L | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 4 U | [0 2] / [0 6] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 4 smith_form | [1 0] / [0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+True True True [True, True]
+QQ(t) 4 elementary_divisors | [1, 0]
+QQ(t) 4 eigenvectors_right [(6, [[1, 3]], 1), (0, [[1, 0]], 1)] True
+QQ(t) 5 hermite_form | [2 1] / [0 2] / [0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 5 echelon_form | [1 0] / [0 1] / [0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 5 P | [1 0 0] / [0 0 1] / [0 1 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 5 L | [1 0 0] / [1 1 0] / [2 0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 5 U | [2 1] / [0 2] / [0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 5 smith_form | [1 0] / [0 1] / [0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+True True True [True, True]
+QQ(t) 5 elementary_divisors | [1, 1]
+QQ(t) 6 charpoly | x^3 - 8*x^2 + 12*x in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 6 minpoly | x^3 - 8*x^2 + 12*x in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 6 jordan_form | [6|0|0] / [-+-+-] / [0|2|0] / [-+-+-] / [0|0|0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 6 hermite_form | [3 0 3] / [0 2 0] / [0 0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 6 echelon_form | [1 0 1] / [0 1 0] / [0 0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 6 P | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 6 L | [1 0 0] / [0 1 0] / [1 0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 6 U | [3 0 3] / [0 2 0] / [0 0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 6 smith_form | [1 0 0] / [0 1 0] / [0 0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+True True True [True, True]
+QQ(t) 6 elementary_divisors | [1, 1, 0]
+QQ(t) 6 eigenvectors_right [(6, [[1, 0, 1]], 1), (2, [[0, 1, 0]], 1), (0, [[1, 0, -1]], 1)] True
+QQ(t) 7 charpoly | x^2 in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 7 minpoly | x in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 7 jordan_form | [0|0] / [-+-] / [0|0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 7 hermite_form | [0 0] / [0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 7 echelon_form | [0 0] / [0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 7 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 7 L | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 7 U | [0 0] / [0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 7 smith_form | [0 0] / [0 0] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+True True True [True, True]
+QQ(t) 7 elementary_divisors | [0, 0]
+QQ(t) 7 eigenvectors_right [(0, [[1, 0], [0, 1]], 2)] True
+QQ(t) 8 charpoly | x - 5 in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 8 minpoly | x - 5 in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 8 jordan_form | [5] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 8 hermite_form | [5] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 8 echelon_form | [1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 8 P | [1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 8 L | [1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 8 U | [5] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 8 smith_form | [5] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+True True True [True, True]
+QQ(t) 8 elementary_divisors | [5]
+QQ(t) 8 eigenvectors_right [(5, [[1]], 1)] True
+QQ(t) 9 charpoly | x^3 - 6*x^2 + 12*x - 8 in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 9 minpoly | x^2 - 4*x + 4 in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 9 jordan_form | [2 1|0] / [0 2|0] / [---+-] / [0 0|2] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 9 hermite_form | [2 1 0] / [0 2 0] / [0 0 2] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 9 echelon_form | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 9 P | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 9 L | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 9 U | [2 1 0] / [0 2 0] / [0 0 2] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 9 smith_form | [1 0 0] / [0 1 0] / [0 0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+True True True [True, True]
+QQ(t) 9 elementary_divisors | [1, 1, 1]
+QQ(t) 9 eigenvectors_right [(2, [[1, 0, 0], [0, 0, 1]], 3)] True
+QQ(t) 10 charpoly | x^2 - 7*x + 10 in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 10 minpoly | x^2 - 7*x + 10 in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 10 jordan_form | [5|0] / [-+-] / [0|2] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 10 hermite_form | [  4   1] / [  0 5/2] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 10 echelon_form | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 10 P | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 10 L | [  1   0] / [1/2   1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 10 U | [  4   1] / [  0 5/2] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 10 smith_form | [1 0] / [0 1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+True True True [True, True]
+QQ(t) 10 elementary_divisors | [1, 1]
+QQ(t) 10 eigenvectors_right [(5, [[1, 1]], 1), (2, [[1, -2]], 1)] True
+LU of 1 x 0 | ((0, 1), [  2   4] / [1/2   1])
+[3|0]
+[-+-]
+[0|2] [1 1]
+[1 0] True True

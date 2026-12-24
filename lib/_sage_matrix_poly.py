@@ -109,6 +109,15 @@ def _symbolic_polynomial(x):
         raise TypeError("unable to find a common ring for all elements")
 
 
+def _symbolic(A):
+    """The matrix or vector A over SR."""
+    if _polynomials_ring(A) is None:
+        return A
+    if isinstance(A, Matrix):
+        return Matrix(_sa().SR, [[_symbolic_polynomial(x) for x in r] for r in A._rows], A.ncols())
+    return Vector([_symbolic_polynomial(x) for x in A])
+
+
 def _in_ring(P, r):
     """The matrix or vector r over the ring of polynomials P; any other r
     as it is."""
@@ -232,6 +241,20 @@ def _over_one(f, op, left=False):
         sa, m = _sa(), _ffmat()
         R = R or self.base_ring()
         S = o.base_ring() if whole else sa.ZZ if isinstance(o, int) else sa.QQ if isinstance(o, _F) else m._scalar_parent(o)
+        if whole and op != "/" and (R is sa.SR) != (S is sa.SR):
+            # (over SR, as Sage)
+            try:
+                A, B = (_symbolic(x) for x in (self, o))
+            except TypeError:
+                return f(self, o)
+            A, B = (B, A) if left else (A, B)
+            return A + B if op == "+" else A - B if op == "-" else A * B
+        if R is sa.SR and not whole and op in "*/" and type(o).__name__ in _POLYNOMIALS and not (op == "/" and not o):
+            # (over SR also where every entry is 0)
+            try:
+                return f(self, _symbolic_polynomial(o))
+            except TypeError:
+                return f(self, o)
         if S is None or R is sa.SR or S is sa.SR or any(m._tower(X) or m._tower(getattr(X, "base_ring", int)()) for X in (R, S)):
             return f(self, o)
         if op == "/":
@@ -386,3 +409,146 @@ def _vector_subs(P, v, args, kw):
     w = Vector([P(x) if _inexact_parent(x) is None or not _exact_ring(P) else P(_sa().QQ(x)) for x in _substituted(P, list(v), args, kw)])
     w._ring = P
     return w
+
+
+def _coefficient(x):
+    """The constant that the polynomial or fraction of polynomials x is, or
+    None."""
+    if hasattr(x, "_den"):
+        a, b = _coefficient(x._num), _coefficient(x._den)
+        return None if a is None or b is None else a / b if not isinstance(b, int) else _sa().QQ(a) / b
+    c = x.constant_coefficient()
+    return c if x == c else None
+
+
+def _constants(A):
+    """The rows of a matrix of polynomials that are all constant."""
+    rows = [[_coefficient(x) for x in r] for r in A._rows]
+    for r, s in zip(rows, A._rows):
+        if None in r:
+            raise TypeError("%s is not a constant polynomial" % (s[r.index(None)],))
+    return rows
+
+
+def _normal_form(f, A, args, kw):
+    """The method f (charpoly, LU, ...) of a matrix A of polynomials.  The
+    characteristic polynomial is that of any such matrix; the others are
+    computed for a matrix of constants, over the field of the coefficients,
+    and given over A's ring or the field of its fractions, as Sage.
+
+    EXAMPLES::
+
+        sage: t = QQ['t'].gen(); A = matrix([[2, 0], [0, 3]]).change_ring(QQ['t'])
+        sage: A.charpoly(), A.charpoly().parent()
+        (x^2 - 5*x + 6, Univariate Polynomial Ring in x over Univariate Polynomial Ring in t over Rational Field)
+        sage: A.jordan_form().base_ring()
+        Fraction Field of Univariate Polynomial Ring in t over Rational Field
+        sage: matrix([[t, 1], [2, 3]]).charpoly()
+        x^2 + (-t - 3)*x + 3*t - 2
+    """
+    name, P, sa = f.__name__, A._poly, _sa()
+    if name == "charpoly":
+        return _charpoly(A, *args, **kw)
+    if name == "elementary_divisors" and A.dimensions() == (1, 1):
+        return [A._rows[0][0]]
+    if name == "jordan_form" and A.dimensions() == (1, 1):
+        J = A.__copy__()
+        return (J, _in_ring(P, sa.identity_matrix(sa.ZZ, 1))) if kw.get("transformation") else J
+    field = type(P).__name__ == "_FractionField"
+    R = P.ring() if field else P
+    one, B = type(R).__name__ != "MPolynomialRing_", R.base_ring()
+    rows = [[_coefficient(x) for x in r] for r in A._rows]
+    if any(x is None for r in rows for x in r):
+        if name in ("elementary_divisors", "echelon_form", "eigenvectors_right", "eigenvectors_left"):
+            return f(A, *args, **kw)
+        raise _not_available(name, P)
+    exact = _exact_ring(P)
+    if not exact and name != "minpoly":
+        raise _not_available(name, P)
+    K = sa.QQ if B is sa.ZZ or not exact else B
+    if name in ("smith_form", "elementary_divisors") and B is sa.ZZ:
+        K = B
+    C = sa.matrix(K, A.nrows(), A.ncols(), [sa.QQ(x) if not exact else x for r in rows for x in r])
+    over = lambda S, M: _in_ring(S, Matrix(sa.QQ, M._rows, M.ncols()) if isinstance(M, Matrix) else _plain_over(M))
+    if name == "minpoly":
+        g = C.minpoly()
+        from _sage_poly import PolynomialRing
+        return PolynomialRing(P, *(args or (kw.get("var", "x"),)))([P(c) for c in g.list()])
+    if name in ("hermite_form", "echelon_form"):
+        if args or any(kw.values()):
+            raise _not_available(name + " with a transformation", P)
+        if (name == "hermite_form") == (one and not field) and (field or B is not sa.ZZ):
+            H = C.echelon_form()
+        else:
+            H, U = Matrix._hermite_field(C, True)
+            if B is sa.ZZ and not field and any(sa.QQ(x).denominator() != 1 for r in U._rows for x in r):
+                raise _not_available(name, P)
+        H = over(P, H)
+        H.set_immutable()
+        return H
+    if name == "elementary_divisors":
+        return [P(x) for x in C.elementary_divisors()]
+    if name == "smith_form":
+        if A.dimensions() == (1, 1):
+            return A.__copy__(), over(P, sa.identity_matrix(K, 1)), over(P, sa.identity_matrix(K, 1))
+        return tuple(over(P, M) for M in (C.smith_form() if K is sa.ZZ else _smith(C, K)))
+    S = P if field else P.fraction_field()
+    if name == "LU":
+        r = C.LU(*args, **dict({} if args else {"pivot": "nonzero"}, **kw))
+        return tuple(over(S, M) if hasattr(M, "nrows") else M for M in r)
+    if name == "jordan_form":
+        r = C.jordan_form(*args, **kw)
+        out = []
+        for M in r if isinstance(r, tuple) else (r,):
+            J = over(S, M)
+            J._subdiv = M._subdiv
+            out.append(J)
+        return tuple(out) if isinstance(r, tuple) else out[0]
+    r = getattr(C, name)(*args, **kw)
+    if kw.get("extend", True) and sum(e for c, _, e in r if c in K) < A.nrows():
+        raise NotImplementedError("eigenvectors are not implemented for matrices with eigenvalues that are not in the fraction field of the base ring of self")
+    return [(S(c), _ffmat()._Basis([_in_ring(S, Vector(list(v))) for v in vs]), e) for c, vs, e in r]
+
+
+def _not_available(name, P):
+    return NotImplementedError("%s of a matrix over %r is not available in sagebrush yet" % (name, P))
+
+
+def _charpoly(A, var="x", algorithm=None):
+    """det(x I - A) by Samuelson and Berkowitz: no division, so over any ring."""
+    if not A.is_square():
+        raise ValueError("matrix must be square")
+    from _sage_poly import PolynomialRing
+    P, M = A._poly, A._rows
+    zero, v = P(0), [P(1)]
+    for r in range(len(M)):
+        # (the first column of the Toeplitz matrix: 1, -a, -R C, -R M C, ...)
+        col, c = [P(1), -M[r][r]], [M[i][r] for i in range(r)]
+        for k in range(r):
+            col.append(-sum((x * y for x, y in zip(M[r], c)), zero))
+            if k < r - 1:
+                c = [sum((x * y for x, y in zip(M[i], c)), zero) for i in range(r)]
+        v = [sum((col[i - j] * v[j] for j in range(min(i, r) + 1)), zero) for i in range(r + 2)]
+    return PolynomialRing(P, var)(v[::-1])
+
+
+def _smith(C, K):
+    """(D, U, V), U C V = D of ones and zeros, for C over the field K: forward
+    elimination, then the pivot columns clear the others, as Sage (up to the
+    signs of a swap of columns)."""
+    H, U = Matrix._hermite_field(C, True)
+    H, U, n = [list(r) for r in H._rows], [list(r) for r in U._rows], C.ncols()
+    piv = [next(j for j, x in enumerate(r) if x != 0) for r in H if any(x != 0 for x in r)]
+    for i, j in enumerate(piv):
+        q = K(1) / K(H[i][j])
+        H[i], U[i] = [q * x for x in H[i]], [q * x for x in U[i]]
+    V = [[K(int(i == j)) for j in range(n)] for i in range(n)]
+    for i, p in enumerate(piv):
+        for j in range(n):
+            if j not in piv[:i + 1] and H[i][j] != 0:
+                q = H[i][j]
+                for X in (H, V):
+                    for r in X:
+                        r[j] = r[j] - q * r[p]
+    order = piv + [j for j in range(n) if j not in piv]
+    return tuple(_sa().matrix(K, X) for X in ([[r[j] for j in order] for r in H], U, [[r[j] for j in order] for r in V]))

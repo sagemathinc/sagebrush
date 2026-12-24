@@ -2250,10 +2250,12 @@ class Matrix:
         if getattr(R, "_is_generic_field", False) or _sa_ff_base(R):
             return matrix(R, self.nrows(), self._nc, [x for r in self._rows for x in r])
         if R is _sa().SR:
-            return Matrix(R, _inferred_rows(R, self._rows), self._nc)
+            return Matrix(R, _inferred_rows(R, self._rows), self.ncols())
         if _ffmat()._poly_ring(R) or type(R).__name__ in ("MPolynomialRing_", "_FractionField"):
+            if self._base is _sa().SR and self._poly is None:
+                self = _loose_matrix([[_sr_rational(x) for x in r] for r in self._rows], self.ncols())
             return _in_ring(R, Matrix(self._base, [list(r) for r in self._rows], self.ncols()) if self._poly is R else self)
-        return Matrix(R, self._rows, self._nc)
+        return Matrix(R, self._rows if self._poly is None else _mp()._constants(self), self.ncols())
 
     # ---- arithmetic
     def _same(self, other):
@@ -5270,6 +5272,19 @@ def _meet_first(*classes):
                 setattr(C, name, _over_one(C.__dict__[name], op, left))
 
 
+def _normal_form(f):
+    """The method f of a matrix, for one of polynomials that of
+    _sage_matrix_poly."""
+    @_ft.wraps(f)
+    def g(self, *args, **kw):
+        return f(self, *args, **kw) if self._poly is None else _mp()._normal_form(f, self, args, kw)
+    return g
+
+
+for _k, _f in list(Matrix.__dict__.items()):
+    if getattr(_f, "__name__", "") in ("charpoly", "minpoly", "hermite_form", "echelon_form", "smith_form", "elementary_divisors", "LU", "jordan_form",
+                                       "eigenvectors_right", "eigenvectors_left"):
+        setattr(Matrix, _k, _normal_form(_f))
 _POLYNOMIALS = frozenset(("Polynomial", "Polynomial_nf", "Polynomial_ff", "PolynomialInexact", "MPolynomial", "FractionFieldElement", "MFraction"))
 _meet_first(Vector, Matrix)
 

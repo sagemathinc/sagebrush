@@ -1,0 +1,107 @@
+# Matrices taken from or into a ring of polynomials: conversions to and from
+# SR, sums with symbolic matrices, the characteristic polynomial, and the
+# normal forms of matrices of constants.  The .out is SageMath 10.10's output.
+def show(name, f):
+    try:
+        r = f()
+    except (TypeError, ValueError, ArithmeticError, RuntimeError) as e:
+        print(name, 'refused', type(e).__name__)
+        return
+    print(name, '|', str(r).replace('\n', ' / '))
+
+
+def ring(name, f):
+    show(name, lambda: str(f()) + ' in ' + str(f().base_ring()))
+
+
+K = QuadraticField(2, 'r'); r = K.gen()
+t = QQ['t'].gen(); z = ZZ['z'].gen(); X, Y = QQ['X, Y'].gens(); w = RR['w'].gen(); p = K['p'].gen(); g = GF(7)['g'].gen(); q = 1/t
+gens = [('QQ[t]', t), ('ZZ[z]', z), ('QQ[X,Y]', X), ('K[p]', p), ('QQ(t)', q)]
+
+# into and out of the symbolic ring
+for n, u in gens + [('RR[w]', w), ('GF(7)[g]', g)]:
+    A = matrix([[u, 1], [2, 3]])
+    if u is not g:
+        ring(n + ' change_ring(SR)', lambda: matrix([[u, 1]]).change_ring(SR))
+        ring(n + ' its subs', lambda: A.change_ring(SR).subs({SR(u): 5}) if u is not q else A.change_ring(SR))
+    show(n + ' change_ring(QQ)', lambda: A.change_ring(QQ))
+    ring(n + ' constants to QQ', lambda: matrix(ZZ, [[2, 3]]).change_ring(u.parent()).change_ring(QQ))
+    ring(n + ' symbolic numbers', lambda: matrix(SR, [[1, 2], [3, 4]]).change_ring(u.parent()))
+show('X inverse', lambda: (lambda A: (A*A.change_ring(SR).inverse()).simplify_rational())(matrix([[X, 1], [2, 3]])))
+
+# beside symbolic matrices, vectors and scalars
+S = matrix(SR, [[1, pi], [0, 1]]); O = matrix(SR, 2, 2)
+for n, u in gens:
+    A = matrix([[u, 1], [2, 3]]); v = vector([u, 1])
+    ring(n + ' A + S', lambda: A + S)
+    ring(n + ' S + A', lambda: S + A)
+    ring(n + ' A - S', lambda: A - S)
+    ring(n + ' S - A', lambda: S - A)
+    ring(n + ' A + 0', lambda: A + O)
+    ring(n + ' 0*A', lambda: O*A)
+    ring(n + ' A*0', lambda: A*O)
+    ring(n + ' v + s', lambda: v + S[1])
+    ring(n + ' v - s', lambda: v - S[1])
+    ring(n + ' 0*v', lambda: O*v)
+    show(n + ' v*s', lambda: v*S[1])
+    ring(n + ' u*0', lambda: u*O)
+    ring(n + ' 0*u', lambda: O*u)
+show('g + S', lambda: matrix([[g, 1], [2, 3]]) + S)
+show('S + g', lambda: S + matrix([[g, 1], [2, 3]]))
+
+# a matrix over a number field
+A = matrix([[r + 1, r]])
+for P in (K['p'], K['p'].fraction_field()):
+    ring('over K', lambda: A.change_ring(P))
+    ring('over K, integers', lambda: matrix(K, [[1, 2]]).change_ring(P))
+    show('over K, equal', lambda: A.change_ring(P) == A)
+show('r in QQ[t]', lambda: A.change_ring(QQ['t']))
+show('r in GF(7)[g]', lambda: A.change_ring(GF(7)['g']))
+show('SR vector * matrix', lambda: vector([pi, 1])*matrix([[X, 1], [2, 3]]))
+show('matrix * SR vector', lambda: matrix([[X, 1], [2, 3]])*vector([pi, 1]))
+show('SR matrix - matrix', lambda: (matrix([[pi, 1]]) - matrix([[X, 1]])).subs({SR(X): 5}))
+show('SR matrix * matrix', lambda: matrix([[pi, 1], [0, 1]])*matrix([[X, 1], [2, 3]]))
+
+# the characteristic polynomial
+for n, u in gens + [('GF(7)[g]', g)]:
+    for M in ([[u]], [[u, 1], [2, 3]], [[u, 1, 0], [u + 1, 2, u], [3, 0, u^2]], [[0, 1, u], [0, 0, 1], [0, 0, 0]], [[1, u, 2, 0], [0, 1, 1, u], [u, 0, 3, 1], [1, 1, 0, u]]):
+        A = matrix(M)
+        f = A.charpoly()
+        ring(n + ' charpoly %d' % A.nrows(), lambda: f)
+        print(f.parent().base_ring() is A.base_ring(), A.nrows() > 3 or f(0) == (-1)^A.nrows()*A.det(), A.charpoly('y').variable_name())
+show('var x', lambda: matrix([[polygen(QQ), 1], [2, 3]]).charpoly())
+show('RR', lambda: matrix([[w, 1], [2, 3]]).charpoly())
+show('not square', lambda: matrix([[t, 1]]).charpoly())
+
+# matrices of constants
+Ms = [[[2, 0], [0, 3]], [[1, 2], [3, 4]], [[1, 1], [1, 1]], [[0, 1, 0], [0, 0, 1], [0, 0, 0]], [[0, 2], [0, 6]], [[2, 1], [4, 2], [2, 3]], [[3, 0, 3], [0, 2, 0], [3, 0, 3]],
+      [[0, 0], [0, 0]], [[5]], [[2, 1, 0], [0, 2, 0], [0, 0, 2]], [[4, 1], [2, 3]]]
+for n, P in (('QQ[t]', QQ['t']), ('ZZ[z]', ZZ['z']), ('QQ[X,Y]', QQ['X, Y']), ('K[p]', K['p']), ('GF(7)[g]', GF(7)['g']), ('QQ(t)', QQ['t'].fraction_field())):
+    for i, M in enumerate(Ms):
+        A = matrix(ZZ, M).change_ring(P); N = '%s %d ' % (n, i)
+        sq = A.nrows() == A.ncols()
+        if sq:
+            ring(N + 'charpoly', lambda: A.charpoly())
+            if n not in ('ZZ[z]', 'QQ[X,Y]'):
+                ring(N + 'minpoly', lambda: A.minpoly())
+            ring(N + 'jordan_form', lambda: A.jordan_form())
+        ring(N + 'hermite_form', lambda: A.hermite_form()) if n != 'ZZ[z]' or i not in (6, 10) else None
+        ring(N + 'echelon_form', lambda: A.echelon_form())
+        for j, B in enumerate(A.LU()):
+            ring(N + 'PLU'[j], lambda: B)
+        if n != 'ZZ[z]':
+            D, U, V = A.smith_form()
+            ring(N + 'smith_form', lambda: D)
+            print(U*A*V == D, U.base_ring() is P, V.base_ring() is P, [W.nrows() > 3 or W.det().degree() == 0 if n != 'QQ(t)' else W.det() != 0 for W in (U, V)])
+            show(N + 'elementary_divisors', lambda: A.elementary_divisors())
+        if sq and n != 'QQ[X,Y]':
+            try:
+                E = A.eigenvectors_right()
+            except NotImplementedError:
+                print(N + 'eigenvectors_right: not in the field')
+                continue
+            F = P if n == 'QQ(t)' else P.fraction_field()
+            print(N + 'eigenvectors_right', [(c, [list(v) for v in vs], e) for c, vs, e in E], all(parent(c) is F and v.base_ring() is F and A*v == c*v for c, vs, e in E for v in vs))
+show('LU of 1 x 0', lambda: matrix(ZZ, [[2, 4], [1, 3]]).change_ring(QQ['t']).LU(format='compact'))
+J, T = matrix(ZZ, [[2, 1], [0, 3]]).change_ring(QQ['t']).jordan_form(transformation=True)
+print(J, T, T.base_ring() is QQ['t'].fraction_field(), T.is_invertible())

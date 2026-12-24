@@ -4,6 +4,16 @@
   "owner": "Sage kernel",
   "reason": "vectors over rings that don't meet have no cross product, as Sage; not a cap"
  },
+ "lib/_sage_matrix_poly.py :: _normal_form :: raise NotImplementedError(\"eigenvectors are not implemented for matrices with eigenvalues that are not in the fraction field of the base ring of self\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "eigenvalues outside the fraction field of the ring: Sage refuses them too; not a cap"
+ },
+ "lib/_sage_matrix_poly.py :: _not_available :: return NotImplementedError(\"%s of a matrix over %r is not available in sagebrush yet\" % (name, P)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "the form of a matrix of polynomials that is not computed: missing, not a cap"
+ },
  "lib/_sage_matrix_poly.py :: _over_one.g :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % ((op, S, self.parent()) if left else (op, self.parent(), S))) #0": {
   "class": "none",
   "owner": "symbolic linear algebra",
