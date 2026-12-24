@@ -414,3 +414,27 @@ print.foo <- function(x, ...) cat("foo\n")
 with(NULL, print(structure(1, class = "foo")))
 #-- scope-data-environment
 with(list(a = 1), identical(environment(), globalenv()))
+#-- scope-null-break
+for (i in 1:3) { cat(i, ""); with(NULL, if (i == 2) break) }; cat("end\n")
+#-- scope-null-next
+for (i in 1:3) { with(NULL, if (i == 2) next); cat(i, "") }; cat("end\n")
+#-- scope-null-break-value
+for (i in 1:3) { x <- with(NULL, { if (i == 2) break; i }) }; i; x
+#-- scope-null-break-while
+i <- 0; while (TRUE) { i <- i + 1; with(NULL, if (i > 3) break) }; i
+#-- scope-null-break-print
+for (i in 1:3) print(with(NULL, break)); i
+#-- scope-null-break-argument
+f <- function(x) x; for (i in 1:3) with(NULL, f(break)); i
+#-- scope-null-break-nested
+with(NULL, for (i in 1:3) with(NULL, break)); i
+#-- scope-null-break-in-data
+with(list(a = 1), { for (i in 1:3) { with(NULL, if (i == 2) break) }; i })
+#-- scope-null-break-two-loops
+for (i in 1:3) for (j in 1:3) with(NULL, break); c(i, j)
+#-- scope-null-no-loop
+tryCatch(with(NULL, break), error = function(e) cat(conditionMessage(e), "\n"))
+#-- scope-null-no-loop-argument
+f <- function(x) x; with(NULL, f(break))
+#-- scope-null-late-break
+F <- function(x) function() x; h <- F(break); with(NULL, { for (i in 1:3) h(); i })

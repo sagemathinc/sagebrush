@@ -34,7 +34,7 @@ per element of data, are reserved (as strings) for as long as expr runs.
 """
 
 from . import mem
-from .eval import PLAIN, Forcing, LazyArg, NotSupported, RError, _dot_index, _LoopJump, _Promise, _ReturnJump, NullScope, ended, pending_calls
+from .eval import LOOP_FRAMES, NO_JUMP, PLAIN, Forcing, LazyArg, NotSupported, RError, _dot_index, _LoopJump, _Promise, _ReturnJump, NullScope, ended, pending_calls
 from .values import NULL, Lang, RList, RVector, Sym
 
 # (R 4.5.3's primitives among Rill's builtins and evaluator forms, recorded from the oracle with is.primitive():
@@ -101,11 +101,18 @@ def warning_call(sess, scopes=None):
     return PLAIN
 
 
-def no_jump_through(entry):
+def _loop_around(sess, depth):
+    """Whether a loop runs in the evaluations up to stack depth depth, for a break in with(NULL, ...) to end."""
+    return any(k[0] in LOOP_FRAMES for konts in sess.stacks[:depth] for k in konts)
+
+
+def no_jump_through(sess, entry):
     """Whether entry (of Session.scopes) is with()'s, whose eval() ends a break or next: an error under the call it is
     an argument of (R 4.5.3, "Error in f(break) :").  A dplyr verb's lets one written outside it through."""
     from .dplyr.mask import MASKS
-    return type(entry[0]) in (dict, NullScope) and not any(e is entry for e in MASKS)
+    if type(entry[0]) is NullScope:
+        return not _loop_around(sess, entry[1])
+    return type(entry[0]) is dict and not any(e is entry for e in MASKS)
 
 
 def in_function(sess, scopes):
@@ -234,7 +241,12 @@ def with_(sess, call, args):
         except (RError, _LoopJump) if expr is not given else ():
             # (R's frames begin with the callback's: lapply -> FUN -> with.default)
             raise NotSupported("an error inside with() called by lapply() or another function's callback")
-        except _LoopJump:
+        except _LoopJump as jump:
+            if isinstance(scope, NullScope) and _loop_around(sess, len(sess.stacks)):
+                # (evaluated in the loop's own environment: R 4.5.3, for (i in 1:3) with(NULL, break) ends the loop)
+                closure, sequence, opaque, uncalled, _ = jump.state or NO_JUMP
+                jump.state = closure or PLAIN, sequence, opaque, uncalled, True
+                raise
             # (break or next with no loop inside expr: R's eval() has none to jump to)
             err = RError("no loop for break/next, jumping to top level", PLAIN)
             err.frames = FRAMES

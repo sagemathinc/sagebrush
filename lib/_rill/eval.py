@@ -193,6 +193,14 @@ class _ScopedPromise(_Promise):
         self.data = data
 
 
+def _own_entry(scopes):
+    """The innermost entry of scopes (Session.scopes) with an environment of its own, or None."""
+    for entry in reversed(scopes):
+        if type(entry[0]) is not NullScope:
+            return entry
+    return None
+
+
 class NullScope(dict):
     """with(NULL, ...)'s scope: no variables, and R evaluates in the enclosing (global) environment itself, so a
     formula made there keeps the global environment (R 4.5.3: with(NULL, y ~ x) prints y ~ x), and
@@ -1998,12 +2006,12 @@ class Session:
         current, scopes, columns = self.frame, self.scopes, self.data_columns
         if scope is UNFORCED:
             # (the environment the jump is written in, the data around it too)
-            scope = current, scopes[-1] if scopes else None, columns
+            scope = current, _own_entry(scopes), columns
         jump, (scope, variables, variable_columns) = scope, scope
         for i in range(len(konts) - 1, -1, -1):
             frame = konts[i]
             if frame[0] in LOOP_FRAMES and current is scope and columns is variable_columns and (
-                    scopes[-1] if scopes else None) is variables and (
+                    _own_entry(scopes) is variables) and (
                     not crossed and not (sequence and opaque) or variables is not None or columns is not None
                     or self._has_context(frame[1], scope, i)):
                 return self._transfer(_LoopJump(call, jump), i, frame, konts)
@@ -2045,7 +2053,7 @@ class Session:
                     uncalled = True
         if closure is not None and not uncalled and scopes and scopes[-1][1] == len(self.stacks) - 1:
             from .withdata import no_jump_through
-            if no_jump_through(scopes[-1]):
+            if no_jump_through(self, scopes[-1]):
                 raise RError("no loop for break/next, jumping to top level", closure)
         if self._eval_level > 1:
             return self._transfer(_LoopJump(call, jump, (closure, sequence, opaque, uncalled, crossed)), 0, _ONWARD, konts)
