@@ -63,6 +63,11 @@ def _atomic(v, what):
         raise NotSupported("%s of a value with attributes other than names, dim and dimnames" % what)
 
 
+def _is_factor(v):
+    return isinstance(v, RVector) and bool(v.attrs) and "class" in v.attrs and "factor" in v.attrs["class"].data and \
+        set(v.attrs) <= {"names", "levels", "class"}
+
+
 # ---------------------------------------------------------------- matrix()
 
 def _extent(sess, v, which, call, fn="matrix"):
@@ -125,6 +130,12 @@ def matrix(sess, call, args):
     if isinstance(data, RVector) and data.attrs and "class" in data.attrs:
         from .dates import numbers
         data = numbers(data)
+        if _is_factor(data):
+            # (its values as strings, NA where it is: vec/test_85 matrix-and-bind-of-a-factor)
+            from .factors import labels_of
+            with mem.reserve(len(data.data), "character"):
+                text = RVector("character", labels_of(data))
+                return matrix(sess, call, [("data", text), *(p for p in args if p[0] != "data")])
     _atomic(data, "matrix()")
     vals = data.data
     n = len(vals)
@@ -352,6 +363,9 @@ def bind(sess, call, args, cols):
             if isinstance(v, RVector) and v.attrs and "class" in v.attrs:
                 from .dates import numbers
                 v = numbers(v)
+                if _is_factor(v):
+                    # (its codes, under its names: vec/test_85 matrix-and-bind-of-a-factor)
+                    v = RVector(v.type, v.data, {"names": v.attrs["names"]} if "names" in v.attrs else None)
             _atomic(v, "cbind/rbind")
         if tag is None:
             e = argument_expr(call.args[i][1])
@@ -388,6 +402,7 @@ def bind(sess, call, args, cols):
         if n and (ext % n or (matrices and n > ext)):
             sess.warn("number of %s of result is not a multiple of vector length (arg %d)" %
                       ("rows" if cols else "columns", k), call)
+            break  # (one warning, for the first of them: vec/test_85 bind-warns-once)
     widest = max(len(v.data) for v in typed)
     with mem.reserve(ext * m, t, (ext * m, t), (widest, t), (m, "character")):
         lines, labels, other = [], [], None

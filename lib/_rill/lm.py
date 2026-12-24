@@ -300,6 +300,56 @@ def _div(a, b):
 PERFECT_FIT = 1e-30
 
 
+def _exact_squares(v, centered):
+    """The sum of the squares of v's finite values, about their mean if centered, as integers (numerator, denominator).
+    With D the largest of their denominators and a = D v whole numbers, it is (n sum a^2 - (sum a)^2) / (n D^2)."""
+    scale = max(a.as_integer_ratio()[1] for a in v)
+    total = squares = 0
+    for a in v:
+        top, bottom = a.as_integer_ratio()
+        top *= scale // bottom
+        total += top
+        squares += top * top
+    if centered:
+        return len(v) * squares - total * total, len(v) * scale * scale
+    return squares, scale * scale
+
+
+def _nearest(a, b):
+    """The double nearest a / b, whole numbers, b >= 0; NaN for 0 / 0."""
+    if not b:
+        return math.inf if a > 0 else -math.inf if a else math.nan
+    try:
+        return a / b
+    except OverflowError:
+        return math.inf if a > 0 else -math.inf
+
+
+def _explained(fitted, resid, rank, df, intercept):
+    """R^2, the adjusted R^2 and F of a fit, each the double nearest its exact value for these fitted values and
+    residuals.
+
+    R's help page of summary.lm, Value: R^2 = 1 - RSS / TSS, RSS the residuals' sum of squares, TSS the response's about
+    its mean, about 0 without an intercept.  The residuals of a least squares fit are orthogonal to the fitted values and
+    to the intercept's column, so TSS = ESS + RSS, ESS the fitted values' sum of squares about their mean (or 0).
+    ESS is taken from the fitted values and not as TSS - RSS: an error e in them changes it by at most 2 |e| sqrt(ESS),
+    the difference by up to 2 |e| sqrt(RSS), which for a small R^2 is far more and can turn it negative.
+
+    The adjusted R^2 puts unbiased estimates of the two variances in place of the sums: 1 - (RSS / df) / (TSS / (n - 1)),
+    n without an intercept.  F is the ratio of the mean squares ESS / (rank - 1) (rank without an intercept) and
+    RSS / df.  With df = 0 there are as many coefficients as observations, so qr.residuals() is exactly 0 and both are
+    0 / 0, NaN (explained-saturated in rill-tests/lm/test_10.R)."""
+    if not all(map(math.isfinite, fitted)) or not all(map(math.isfinite, resid)):
+        raise NotSupported("summary() of a fit with values beyond double precision")
+    ess, a = _exact_squares(fitted, intercept)
+    rss, b = _exact_squares(resid, False)
+    ess, rss = ess * b, rss * a  # over the common denominator a b
+    tss = ess + rss
+    return (_nearest(ess, tss),
+            _nearest(tss * df - rss * (len(resid) - intercept), tss * df),
+            _nearest(ess * df, rss * (rank - intercept)))
+
+
 def summary_lm(sess, obj, call=None):
     """summary.lm: the residuals, the coefficient table, sigma, R-squared and the F statistic, as a list of class
     "summary.lm"."""
@@ -338,17 +388,9 @@ def summary_lm(sess, obj, call=None):
             rows.append(names[col]); est.append(b); se.append(s); tv.append(t)
             pv.append(_tail(sess, "t", t, rdf) if rdf and t == t else math.nan)
         f = fit.data
-        # (R's sums in extended precision: with y near 1e15 the fitted values' spread survives; the mean: summary._mean)
-        if intercept:
-            from . import summary
-            m = summary._mean(lambda: iter(f), len(f))
-            # (products, not ** 2, which raises where R's square is Inf)
-            mss = _ld_sum((v - m) * (v - m) for v in f)
-        else:
-            mss = _ld_sum(v * v for v in f)
         numdf = rank - (1 if intercept else 0)
-        # (without predictors it is 0 in R, whatever the fitted values' rounding: lm/test_4.R, alone-r2)
-        r2 = _div(mss, mss + rss) if numdf else 0.0
+        # (without predictors both R squared are 0 and there is no F: lm/test_4.R, alone-r2)
+        r2, adj, fstat = _explained(f, resid.data, rank, rdf, 1 if intercept else 0) if numdf else (0.0, 0.0, None)
         if rdf:
             from .stats import _var
             from .summary import _mean
@@ -357,10 +399,6 @@ def summary_lm(sess, obj, call=None):
             centre, spread = _mean(lambda: iter(f), len(f)), _var(f, False)
             if spread is not None and resvar < PERFECT_FIT * (centre * centre + spread):
                 sess.warn("essentially perfect fit: summary may be unreliable", method_call(call, "summary.lm"))
-        df_int = 1 if intercept else 0
-        adj = 0.0 if not numdf else 1 - (1 - r2) * ((n - df_int) / rdf) if rdf else math.nan
-        # (no F for a model without predictors; with no residual degrees of freedom it is NaN, R 4.5.3)
-        fstat = (_div(mss / numdf, resvar) if rdf else math.nan) if numdf else None
     k = len(rows)
     table = RVector("double", est + se + tv + pv, {
         "dim": RVector("integer", [k, 4]),
