@@ -3,13 +3,13 @@ classes of CPython's AST.
 
 The nodes are CPython 3.14.10's classes (_ast's names, bases, _fields, _attributes and __match_args__, with 3.14's
 repr), built from the tree of Sagebrush's parser (pyparse: CPython 3.14's grammar, so the tree, its positions and its
-SyntaxErrors are CPython's). parse is CPython's compile(source, filename, mode, PyCF_ONLY_AST) for 'exec' and 'eval'
-over a str or bytes source (PEP 263 coding declarations read) or an AST; literal_eval, dump, walk, the visitors,
-unparse and the location helpers are CPython's code. Not here yet, refused by name, never something that looks like an
-answer: the modes 'single' and 'func_type', type_comments=True, optimize > 0, a feature_version below 3.14, compile()'s
-PyCF_* flags and main.
+SyntaxErrors are CPython's). parse is CPython's compile(source, filename, mode, PyCF_ONLY_AST) over a str or bytes source
+(PEP 263 coding declarations read) or an AST; literal_eval, dump, walk, the visitors, unparse and the location helpers
+are CPython's code. Not here yet, refused by name, never something that looks like an answer: type_comments=True,
+optimize > 0, compile()'s other PyCF_* flags and main.
 """
-from _pyjs_ast import tree as _tree
+from _operator import index as _index
+from _pyjs_ast import source as _source, tree as _tree
 
 __all__ = ["literal_eval", "AST"]
 
@@ -362,73 +362,6 @@ def literal_eval(node_or_string):
     return _convert(node_or_string)
 
 
-_COOKIE = None
-
-
-def _cookie(line):
-    # (PEP 263's coding declaration in a comment line, as CPython's tokenizer finds it: the encoding's name, or None)
-    global _COOKIE
-    if _COOKIE is None:
-        import re
-        _COOKIE = re.compile(rb"^[ \t\f]*#.*?coding[:=][ \t]*([-\w.]+)", re.ASCII)
-    m = _COOKIE.match(line)
-    return m.group(1).decode("ascii") if m else None
-
-
-def _normal_name(name):
-    # (CPython's tokenizer's get_normal_name: its first 12 characters lowercased, '_' as '-'; UTF-8's and Latin-1's
-    # spellings named as the tokenizer names them, any other name as written)
-    buf = "".join("-" if c == "_" else c.lower() for c in name[:12])
-    if buf == "utf-8" or buf.startswith("utf-8-"):
-        return "utf-8"
-    if buf in ("latin-1", "iso-8859-1", "iso-latin-1") or buf.startswith(("latin-1-", "iso-8859-1-", "iso-latin-1-")):
-        return "iso-8859-1"
-    return name
-
-
-def _decode(data, filename):
-    """A bytes source as CPython's compile reads it: a UTF-8 BOM, then a coding declaration on the first or second
-    line (the second only after a blank or comment-only first line), else UTF-8."""
-    import codecs
-    bom = data.startswith(codecs.BOM_UTF8)
-    if bom:
-        data = data[3:]
-    lines = data.split(b"\n", 2)
-    name, where = None, 0
-    for i, line in enumerate(lines[:2]):
-        name = _cookie(line)
-        if name is not None:
-            where = i + 1
-            break
-        if line.strip(b" \t\f\r") not in (b"",) and not line.lstrip(b" \t\f").startswith(b"#"):
-            break
-    if name is not None:
-        # (a BOM with another declared encoding is refused before the declared one is looked up, as CPython's)
-        enc = _normal_name(name)
-        if bom and enc != "utf-8":
-            text = lines[where - 1].rstrip(b"\r").decode("latin-1")
-            raise SyntaxError(f"encoding problem: {enc} with BOM", (filename, where, 0, text, where, len(text)))
-        try:
-            codecs.lookup(enc)
-        except LookupError:
-            raise SyntaxError(f"unknown encoding: {name}", (filename, 0, -1, None, None, None)) from None
-        try:
-            return data.decode(enc)
-        except UnicodeDecodeError as e:
-            raise SyntaxError(str(e), (filename, 0, -1, None, None, None)) from None
-    try:
-        return data.decode("utf-8")
-    except UnicodeDecodeError as e:
-        lineno = data.count(b"\n", 0, e.start) + 1
-        line_start = data.rfind(b"\n", 0, e.start) + 1
-        line_end = data.find(b"\n", e.start)
-        line = data[line_start:] if line_end < 0 else data[line_start:line_end]
-        col = e.start - line_start + 1
-        raise SyntaxError(f"Non-UTF-8 code starting with '\\x{data[e.start]:02x}' on line {lineno}, but no encoding "
-                          "declared; see https://peps.python.org/pep-0263/ for details",
-                          (filename, lineno, col, line.decode("utf-8", "replace"), lineno, col)) from None
-
-
 # (the mode's tree class, for an AST given to parse)
 _MODE_NODES = {"exec": "Module", "eval": "Expression", "single": "Interactive", "func_type": "FunctionType"}
 
@@ -468,6 +401,8 @@ def parse(source, filename='<unknown>', mode='exec', *,
         raise ValueError("embedded null character")
     optimize = _index(optimize)
     feature_version = _index(feature_version)
+    if not -0x80000000 <= feature_version <= 0x7FFFFFFF:
+        raise OverflowError("Python int too large to convert to C int")
     if not -1 <= optimize <= 2:
         raise ValueError("compile(): invalid optimize value")
     if mode not in _MODE_NODES:
@@ -480,11 +415,6 @@ def parse(source, filename='<unknown>', mode='exec', *,
             source = bytes(view)
         except (TypeError, ValueError):  # (a released view's too)
             raise TypeError("compile() arg 1 must be a string, bytes or AST object") from None
-    # (the parser has 3.14's grammar only: an older version's refusals of newer syntax aren't here yet; a negative
-    # one is the running version's)
-    if 0 <= feature_version < 14:
-        raise NotImplementedError("ast.parse's feature_version below (3, 14) is not supported yet: Sagebrush's "
-                                  "parser has Python 3.14's grammar only")
     if optimized:
         raise NotImplementedError("ast.parse's optimize > 0 (PyCF_OPTIMIZED_AST) is not supported yet")
     if isinstance(source, AST):
@@ -494,15 +424,15 @@ def parse(source, filename='<unknown>', mode='exec', *,
         # (as CPython's compile: the tree converted (its types, required fields and positions), validated, and given
         # back as new nodes, so the result never shares a node with the tree given)
         return _rebuild(source)
-    if mode not in ("exec", "eval"):
-        raise NotImplementedError(f"ast.parse's mode {mode!r} is not supported yet: Sagebrush's ast parses 'exec' "
-                                  "and 'eval'")
     if type_comments:
         raise NotImplementedError("ast.parse's type_comments=True is not supported yet")
     if isinstance(source, bytes):
-        if b"\0" in source:
-            raise SyntaxError("source code string cannot contain null bytes")
-        source = _decode(source, filename)
+        # (compile()'s own reading of bytes, a coding declaration's; a BOM is no part of the text)
+        try:
+            source = _source(source, str.__str__(filename)).removeprefix("\ufeff")
+        except SyntaxError as e:
+            _name_file(e, filename)
+            raise
     else:
         # (a str: its UTF-8 first, a lone surrogate's UnicodeEncodeError; then a NUL refused; a BOM is a character
         # like another, never skipped, as CPython's tokenizer reads a str's; a str subclass's own characters, whatever
@@ -518,15 +448,20 @@ def parse(source, filename='<unknown>', mode='exec', *,
         source += "\n"
     # (the parser applies sys.get_int_max_str_digits() to a decimal int literal as it reads it, as CPython's does)
     if type(filename) is str:
-        return _build(_tree(source, filename, mode))
+        return _build(_tree(source, filename, mode, feature_version))
     try:
-        return _build(_tree(source, str.__str__(filename), mode))
+        return _build(_tree(source, str.__str__(filename), mode, feature_version))
     except SyntaxError as e:
-        # (a str subclass's own object is the error's filename)
-        if len(e.args) == 2:
-            e.args = (e.args[0], (filename, *e.args[1][1:]))
-        e.filename = filename
+        _name_file(e, filename)
         raise
+
+
+def _name_file(e, filename):
+    # (the filename given is the SyntaxError's, a str subclass's own object too, wherever the error has one)
+    if len(e.args) == 2 and e.args[1][0] is not None:
+        e.args = (e.args[0], (filename, *e.args[1][1:]))
+    if e.filename is not None:
+        e.filename = filename
 
 
 # (CPython 3.14's ASDL types of each node's fields, in _fields' order: pyparse/vendor/cpython/Python.asdl)
@@ -1618,13 +1553,16 @@ __all__ += ["parse", "unparse", "dump", "walk", "iter_fields", "iter_child_nodes
             "NodeTransformer", "compare"]
 
 
-# (CPython's names this module does not have yet: refused when asked for. compile() takes no PyCF_* flags here, and
-# main's default asks for type comments)
-_NOT_YET = {"PyCF_ONLY_AST", "PyCF_TYPE_COMMENTS", "PyCF_ALLOW_TOP_LEVEL_AWAIT", "PyCF_OPTIMIZED_AST", "main"}
+# (compile()'s flag for a tree in place of code)
+PyCF_ONLY_AST = 0x400
+
+# (CPython's names this module does not have yet: refused when asked for. compile() does not do what the other PyCF_*
+# flags ask, and main's default asks for type comments)
+_NOT_YET = {"PyCF_TYPE_COMMENTS", "PyCF_ALLOW_TOP_LEVEL_AWAIT", "PyCF_OPTIMIZED_AST", "main"}
 
 
 def __getattr__(name):
     if name in _NOT_YET:
-        raise NotImplementedError(f"ast.{name} is not supported yet: compile() takes no PyCF_* flags in Sagebrush")
+        raise NotImplementedError(f"ast.{name} is not supported yet")
     import sys
     raise AttributeError(f"module 'ast' has no attribute '{name}'", name=name, obj=sys.modules[__name__])

@@ -35,8 +35,9 @@ import { dropRows } from "../notebook/journal-rows.js";
 import { SYNC_NB } from "../notebook/sync-rows.js";
 import { isBoard } from "../board/doc";
 import { copyBoardPictures, filePictureNames, type PictureFile, type PictureKeep } from "./board-pictures";
-import { fromNbformat, kernelMode, withCellIds } from "../notebook/nbformat.js";
+import { fitCells, fromNbformat, kernelMode, withCellIds } from "../notebook/nbformat.js";
 import { reserve, tryReserve, type Release } from "./reserve";
+import { keptIn, putKept } from "./sync-kept-list";
 import { lowestWatermark, syncState as ledgerState, waitSync as ledgerWait, type SyncAnswer, type SyncLevel, type WaitResult } from "./sync-ledger";
 import { entriesOf, fenceCheck, physicalOf, busyError, dropView, rewriting, under, D11, RW, FENCE_READ, STAGE, type ERecord } from "./sync-rewrite";
 import { noteToken, chainOf, HIST_STORES, type Chain } from "../history/tokens";
@@ -584,7 +585,10 @@ class ToJournal { constructor(readonly ref: string) {} }
 /** The whole writes of notebooks a page may have under way at once (each holds its document until it ends). */
 export const NB_WRITES_MAX = 64;
 function nbDoc(content: unknown): unknown {
-  try { return fromNbformat(content); } catch (err) { throw new WorkspaceError("invalid", (err as Error)?.message ?? String(err)); }
+  try {
+    const doc = fromNbformat(content) as any, cells = fitCells(doc?.cells);
+    return cells === doc?.cells ? doc : { ...doc, cells };
+  } catch (err) { throw new WorkspaceError("invalid", (err as Error)?.message ?? String(err)); }
 }
 
 export class Workspace {
@@ -1691,7 +1695,10 @@ export class Workspace {
     // (each cell with its id: one it was given, or the one the page gives it on every device and load (nbformat.js
     //  cellIdFor), so the notebook stored is the one shown: an agent's notebook that runs by itself is compared by its
     //  cells' ids)
-    const want = { ...rest, cells: withCellIds(ref, rest.cells) };
+    // (and in the form a tab that shows it keeps it, or its record is another document than this one (#15454): an empty
+    //  notebook has one empty cell, and a line of code or Markdown ends in LF alone; a raw cell's text is kept as it is)
+    const given = rest.cells.length ? rest.cells.map((c: any) => (c?.type !== "raw" && typeof c?.code === "string" && c.code.includes("\r") ? { ...c, code: c.code.replace(/\r\n?/g, "\n") } : c)) : [{ code: "" }];
+    const want = { ...rest, cells: withCellIds(ref, given) };
     // (an ok: the record holds this whole document (notebook-form docValue: every field but the store's envelope, each
     // cell whole), its language too if it names one)
     const withMode = want.mode !== undefined, key = docValue(want, withMode);
@@ -4316,6 +4323,8 @@ export class Workspace {
   private async log(tx: IDBTransaction, ops: Op[], op: Omit<Op, "t" | "device" | "by">, now?: Entry | null, gone?: Entry, base?: string, pin = false, parentHint?: string | null) {
     // (Trash's own folder is the workspace's, not something synced: no identity, as the root has none)
     const e = (now ?? gone)?.path === TRASH ? undefined : now ?? gone, id: Partial<Op> = {};
+    // (a first visit's notebook kept off sync, and now something is done to it: from here it syncs, its create first)
+    if (e?.kind === "notebook" && (op as Op).origin !== "server") await this.unkeep(tx, ops, { ...e, path: op.path });
     if (e) {
       if (e.kind === "file" || e.kind === "folder") { if (e.fid) id.fid = e.fid; }
       else if (e.ref !== null) id.ref = e.ref;
@@ -4349,6 +4358,31 @@ export class Workspace {
     }
     // (sync's pending note, and a pin on new bytes, in this transaction: design/sync-client.md C2)
     await noteChange(tx, rec, pin);
+  }
+
+  /** A notebook kept off sync (sync-kept.ts) taken off that list, its `create` logged as it is at `e`: the scan then
+   * sends it as it does any new notebook.  Nothing if it isn't on it.
+   * One in Trash stays on it, whatever is done to it there: only a tab of an older build, which knows no such list, puts
+   * one there with no `create`, so the account has nothing of it to follow. */
+  private async unkeep(tx: IDBTransaction, ops: Op[], e: Entry) {
+    const meta = tx.objectStore("meta"), kept = await keptIn(meta);
+    if (!e.ref || !kept.includes(e.ref) || within(e.path, TRASH)) return;
+    putKept(meta, kept.filter((r) => r !== e.ref));
+    const { trashed: _t, ...was } = e;
+    await this.log(tx, ops, { op: "create", path: e.path, kind: e.kind }, was);
+  }
+  /** (sync-kept.ts) The same, for one whose contents changed. */
+  async releaseKept(ref: string): Promise<void> {
+    await this.locked(async () => {
+      const ops: Op[] = [];
+      await inTx(this.ws, withSync("entries", "ops"), "readwrite", async (tx) => {
+        const e = await (await entriesOf(tx)).byIdent(ref);
+        if (e) return this.unkeep(tx, ops, e);
+        const meta = tx.objectStore("meta");
+        putKept(meta, (await keptIn(meta)).filter((r) => r !== ref));
+      });
+      this.tell({ ops });
+    });
   }
 
   /** For sync's view (sync-view.ts, design/sync-client.md C3), in the caller's transaction (its stores include

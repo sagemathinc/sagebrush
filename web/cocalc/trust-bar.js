@@ -127,12 +127,11 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
   const setHistory = (inProject, notice) => {
     // This entry has a project origin of its own. If storage is unavailable,
     // show the notice again on the next open. Keep it through status updates.
-    let showing = false;
-    if (!inProject) student = "";
-    if (inProject && store?.recorder?.input && !checked) {
+    // (it is shown before the history has opened; only then does it count as shown)
+    if (!inProject) { student = ""; checked = false; }
+    if (inProject && store?.inputJournal && !checked) {
       checked = true;
       if (!shared?.getItem(noticeKey)) {
-        showing = true;
         student = " Sagebrush records your edit history, including how and when text was typed or pasted. Your instructor can see it." +
           " It's kept in this project's hidden folder .local/share/sagebrush, readable by anyone with access to the project." +
           " CoCalc's own TimeTravel separately keeps the edits made in CoCalc.";
@@ -140,7 +139,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     }
     text.textContent = trustText(String(session.project?.title ?? ""), String(session.account?.name ?? ""), { historyInProject: inProject })
       + student + (notice ? " " + notice : "");
-    if (showing) shared?.setItem(noticeKey, "1");
+    if (student && store?.recorder) shared?.setItem(noticeKey, "1");
   };
   setHistory(historyInProject);
   const open = doc.createElement("a");
@@ -462,8 +461,21 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     try { onSignedOut(); } catch {}
   };
 
+  // (the sign-out under way, whichever button started it, until it is done or refused)
+  let leaving = null;
+  for (const b of [signOut, discard]) {
+    const run = b.onclick;
+    b.onclick = () => {
+      const p = run();
+      if (signingOut && !leaving) leaving = Promise.resolve(p).catch(() => {}).finally(() => { leaving = null; });
+      return p;
+    };
+  }
+
   return {
     el, setHistory,
+    /** The sign-out under way, as a promise of its end (done or refused), or null. */
+    signingOut: () => leaving,
     /** The page's current document: its project path (Open in CoCalc goes to that file), or "" for a document not
      *  from the project (Open in CoCalc goes to the project). */
     setPath(p) { open.href = session.cocalcUrl(typeof p === "string" ? p : ""); },

@@ -461,7 +461,14 @@ def colorbar(fig, mappable, cax, ax, **kw):
         # room taken from the axes' right side, as matplotlib does
         # (a twin's (twinx) room its host's: both shrink, as matplotlib's twinned Axes)
         from matplotlib._axes_geometry import colorbar_geometry, root
+        if ax is None and type(mappable).__name__ == "ScalarMappable":
+            raise ValueError("Unable to determine Axes to steal space for Colorbar. Either provide the *cax* argument to "
+                             "use as the Axes for the Colorbar, provide the *ax* argument to steal space from it, or add "
+                             "*mappable* to an Axes.")
         parent = root(ax if ax is not None else fig.gca())
+        # (on the figure its Axes is on, whichever was asked, as matplotlib's)
+        fig = parent.figure
+        current = fig.gca()
         # (get_position reports matplotlib's make_axes geometry: the
         # arguments kept, and the parent's box before any colorbar)
         g = colorbar_geometry(kw)
@@ -480,18 +487,6 @@ def colorbar(fig, mappable, cax, ax, **kw):
             # (use_gridspec=False: placed once, in the parent's box as it is now, as matplotlib's make_axes)
             from matplotlib._axes_geometry import position as _position
             g["frozen"] = _position(parent, original=True)
-        if g["use_gridspec"] and _grid_now(parent, False):
-            # (its box taken from its cell again, whatever one made with use_gridspec=False took of it before)
-            for o in getattr(parent, "_cbs", ()):
-                if o.get("frozen") is not None:
-                    o["released"] = True
-        if "_ss" in parent.__dict__:
-            # (its active box is given again; a gridspec colorbar takes its room from the cell as its grid is now, as
-            # matplotlib's set_subplotspec)
-            parent.__dict__.pop("_active", None)
-            if g["use_gridspec"]:
-                parent._ss._place(parent)
-                g["cell"] = parent._ss_box
         fx, fy, fw, fh = parent._rect
         if getattr(parent, "_cb_rect", None) is None:
             parent._cb_rect = parent._rect
@@ -526,6 +521,8 @@ def colorbar(fig, mappable, cax, ax, **kw):
             cax._opts["exact"] = cax._cb_exact = True
         parent._cbs = getattr(parent, "_cbs", []) + [g]
         cax._cb_of = (parent, len(parent._cbs) - 1)
+        if g["panchor"] is not False and getattr(parent, "name", None) != "3d":
+            parent.set_anchor(g["panchor"])
         if getattr(parent, "name", None) != "3d":
             # (a 2-D Axes drawn in the box matplotlib's geometry leaves it: _placed; a 3-D one keeps its own square,
             # its _draw_rect)
