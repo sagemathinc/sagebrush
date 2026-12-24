@@ -216,6 +216,23 @@ try {
     await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-forget").click()`);
     ok(await seen(P, `JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length === 0`, 10_000) && await until(() => H.sessions.list().devices.length === 0, 5000), "P-9: Forget: the host drops this browser's key, and the page forgets the host");
     ok(await seen(P, `!document.querySelector("dialog.sb-hosts-dlg[open] .arts-item")`, 5000), "C9: …and the list shows it gone");
+    // (as the question before Forget promises: a new link pairs the same browser again, with nothing said about it)
+    const again = async () => {
+      await go(P, `${site}/agents/`); await go(P, pairingUrl(site, H.pairing().query)); await seen(P, `!!document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes")`, 5000);
+      await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes").click()`);
+      await seen(P, `!document.querySelector("dialog.sb-hosts-dlg") || !!document.querySelector("dialog.sb-hosts-dlg .sb-hosts-msg").textContent`, 10_000);
+      return P.ev(`({ open: document.querySelector("dialog.sb-hosts-dlg")?.textContent ?? null, toast: document.getElementById("toast").textContent, n: h.records().length })`);
+    };
+    const re = await again(), now = H.sessions.list().devices;
+    ok(re.open === null && re.n === 1 && /^Paired with lab box/.test(re.toast) && !/removed|new key/.test(re.toast) && now.length === 1 && now[0].key !== listed[0].key, "P-10: forgotten, then a new link: the same browser pairs again, with a new key, and nothing is said about it", { re, now });
+    // (removed there by another browser of theirs, its record still here)
+    const other = "B".repeat(42) + "E"; H.sessions.hello(other, { code: H.pairing().code, kind: "browser" });
+    H.sessions.remove(other, now[0].key);
+    const failed = await P.ev(`h.open()`), back = await again(), ends = H.sessions.list().devices.map((x) => x.key);
+    ok(/removed from this host.*new link/.test(failed.failed ?? "") && back.open === null && back.n === 1 && ends.length === 2 && !ends.includes(now[0].key) && (await P.ev(`h.open()`))?.open, "P-11: removed on the host from another browser: it's told to use a new link, which pairs it, with a new key", { failed, back });
+    ok([listed[0].key, now[0].key].every((k) => H.sessions.hello(k, { code: H.pairing().code, kind: "browser" }).reason === "removed"), "P-12: …the keys it had stay refused, with a good code too");
+    H.sessions.remove(other, ends.find((k) => k !== other)); H.sessions.remove(other, other);
+    await P.ev(`h.forget()`);
     ok(P.errors.length === 0, "C9: no exceptions on the page through pairing and Forget", P.errors);
   }
   // ---- the way in: where the site has the installer, or with the switch; none elsewhere; the dialog says how to add a host
@@ -271,8 +288,6 @@ try {
   {
     signedIn = true;
     const A = await B.tab();
-    // (a new device key first: Forget above had the host drop this one, and a dropped key is refused from then on)
-    await go(A, site + "/agents/"); await A.ev(`h.resetKey()`);
     await go(A, pairingUrl(site, H.pairing().query));
     ok(await seen(A, `!!document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes")`, 5000), "S-0: signed in, a pairing link: the person is asked");
     await A.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes").click()`);
@@ -815,7 +830,7 @@ try {
   // ---- Sign out where the browser never answers a deletion: the server is asked all the same
   {
     signedIn = true; logoutFails = false;
-    const A = await B.tab(); await go(A, site + "/agents/"); await A.ev(`h.forget().then(() => h.resetKey())`);
+    const A = await B.tab(); await go(A, site + "/agents/"); await A.ev(`h.forget()`);
     await A.ev(`o.pair("a", ${JSON.stringify(pairingUrl(site, H.pairing().query))}, false)`);
     ok(await seen(A, `o.result("a")?.ok === true`, 10_000) && (await A.ev(`h.open()`))?.open === 1 && await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000), "W-1: signed in, a host paired, a link to it open", await A.ev(`o.result("a")`));
     const n = A.loads, l0 = logouts;
@@ -834,7 +849,8 @@ try {
     const c = await P.ev(`o.openThenForget(${JSON.stringify(rec)})`);
     ok(c.sockets === 0 && c.result.failed === "signed out", "O-1: a sign-out while a connection looks up this browser's key: no socket opened", c);
     const link = pairingUrl(site, H.pairing().query);
-    for (const [when, how] of [[0, "at once"], ["making", "as the device key is being made"]]) {
+    // (a database looked in again after the sign-out deleted it isn't made anew by that look)
+    for (const [when, how] of [[0, "at once"], ["making", "as the device key is being made"], ["look 1", "as a key is first looked for"], ["look 2", "as the new one is being kept"], ["look 3", "just after it was kept"]]) {
       const r = await P.ev(`o.pairThenForget(${JSON.stringify(link)}, ${JSON.stringify(when)})`);
       ok(r.result.ok === false && /Signed out while pairing/.test(r.result.message) && r.records === 0 && r.db === false, `O-2: a browser's first pairing, signed out ${how}: no device key made, no record`, r);
     }

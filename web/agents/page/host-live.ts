@@ -19,6 +19,7 @@ import type { HostConn } from "../../workspace/hostlink/host-location";
 import { hostLinkAuth, relaysFor } from "./hosts";
 
 export type HostLink = {
+  /** as it was last paired */
   record: HostRecord;
   client: HostClient | null;
   /** how it says it's deployed (hostlink/deployment.ts), as it last answered hello here; only ever shown */
@@ -144,7 +145,7 @@ export async function openLink(record: HostRecord, link?: HostLink, quiet = fals
  *  code or a relay's own words. What only says that nobody answered is said as what may be the cause. */
 export function whyAway(name: string, down = ""): string {
   if (typeof navigator !== "undefined" && navigator.onLine === false) return "this device is offline";
-  if (/this device was removed|isn't paired|not paired/.test(down)) return `${name} doesn't accept this browser any more: pair it again`;
+  if (/this device was removed|isn't paired|not paired/i.test(down)) return `${name} doesn't accept this browser any more: pair it again`;
   if (/not admitted: not your host/.test(down)) return `${name} belongs to another account`;
   if (/not admitted|relay's sign-in failed/.test(down)) return `sign in to reach ${name}`;
   if (!down || /^closed \(\d+\)$|^(host )?not connected$|^the host (couldn't be reached|didn't answer|is stopping)|^it stopped answering$|^idle$/.test(down)) return `${name} may be off, or its host program not running`;
@@ -230,13 +231,15 @@ export function dropLink(id: string) {
 // (a host whose record is gone, forgotten or signed out, here or in another tab, in either UI: its link goes with it, so
 //  nothing left on the page dials it again)
 if (typeof window !== "undefined") {
+  // (paired again, here or in another tab: one that had refused this browser takes it now; one being opened meanwhile, with
+  //  the key the host had removed, once that's over)
+  const anew = (L: HostLink) => { if (L.refused) { L.refused = false; L.tries = 0; retry(L); } };
   const gone = () => {
     const now = new Map(hostRecords().map((r) => [r.id, r]));
     for (const [id, L] of [...links]) {
       const r = now.get(id);
       if (!r) dropLink(id);
-      // (paired again, here or in another tab: one that had refused this browser takes it now)
-      else if (r.paired > L.record.paired) { L.record = r; if (L.refused) { L.refused = false; L.tries = 0; retry(L); } }
+      else if (r.paired > L.record.paired) { L.record = r; if (L.opening) void L.opening.then(() => anew(L), () => anew(L)); else anew(L); }
     }
   };
   window.addEventListener(HOSTS_CHANGED, gone);

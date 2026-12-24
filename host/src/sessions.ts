@@ -88,7 +88,7 @@ const MSG: Record<Refusal, string> = {
   "bad-code": "That pairing code is wrong, or a newer link has replaced this one. Open the newest link from the host's own terminal or panel. " + NEW_LINK + ".",
   locked: "Pairing is locked after too many wrong codes. A new link made on the host itself unlocks it. " + NEW_LINK + ".",
   expired: "This pairing link has expired. " + NEW_LINK + ".",
-  removed: "This device was removed from this host. To use it again, it makes a new key and pairs again.",
+  removed: "This device was removed from this host. To use it again, pair it with a new link. " + NEW_LINK + ".",
   full: "This host has as many devices as it keeps: remove one first.",
   kind: "This device paired as another kind of client.",
 };

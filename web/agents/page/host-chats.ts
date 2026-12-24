@@ -323,6 +323,6 @@ export async function openHostChats(id: string) {
   state.textContent = "Connecting…";
   l = await connect(record, redraw);
   if (gone()) return;
-  if (!l.client) state.textContent = `Not connected: ${l.down}`;
+  if (!l.client) state.textContent = `Not connected: ${whyAway(record.name, l.down)}`;
   draw();
 }
