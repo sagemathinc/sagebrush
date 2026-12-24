@@ -947,6 +947,10 @@
    "kind": "host",
    "owner": "host"
   },
+  "web/board/export.ts :: pictureUrls :: const read = new DOMParser().parseFromString(markdown(s, { remote: true }), \"text/html\"); #0": {
+   "kind": "none",
+   "owner": "host"
+  },
   "web/fallback/octave-checks.mjs :: result :: const doc = new DOMParser().parseFromString(html, \"text/html\"); #0": {
    "kind": "none",
    "owner": "host"
@@ -1059,6 +1063,10 @@
   },
   "web/agents/chips.ts :: markAddresses :: t.innerHTML = escaped; #0": {
    "kind": "host",
+   "owner": "host"
+  },
+  "web/mdedit/from-html.ts :: fromHtml :: const body = new DOMParser().parseFromString(html, \"text/html\").body; #0": {
+   "kind": "none",
    "owner": "host"
   }
  }

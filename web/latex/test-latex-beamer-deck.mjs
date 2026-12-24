@@ -6,8 +6,9 @@
 import katex from "katex";
 import { applyStep } from "./overlay.ts";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex, installTables, installBeamer } from "./engine/render.mjs";
+import { setKatex, installTables, installLengths, installBeamer } from "./engine/render.mjs";
 installTables(await import("./engine/tables.mjs"));
+installLengths(await import("./engine/lengths.mjs"));
 import * as beamer from "./engine/beamer.mjs";
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
@@ -240,6 +241,18 @@ const html = (r) => r.chunks.join("");
   const eng = new Engine({}), mini8 = "\\begin{minipage}{8cm}Alpha\\end{minipage}", doc = (cls, x) => /va-c" style="width:([^";]+)/.exec(html(eng.update("\\documentclass{" + cls + "}\n\\begin{document}\n" + x + "\n\\end{document}")))?.[1];
   const minis = [doc("beamer", "\\begin{frame}" + mini8 + "\\end{frame}"), doc("beamer", mini8 + "\\begin{frame}F\\end{frame}"), doc("article", mini8)];
   check(minis.join(" ") === "69.133cqw 227.62pt 227.62pt", "a minipage of 8cm: a share of the slide in a frame only", minis);
+  // (the document's own lengths and sums, the lengths' code's: pdfLaTeX's \linewidth in each, in points, of the 307.29 of a 4:3
+  //  slide's text, which is 93.332cqw; in an \fbox, as wide as its text, no %)
+  for (const [x, ...pts] of [
+    [inMini("\\w", "A"), 113.811], [inMini("\\textwidth-2cm", "A"), 250.384], [inMini("\\w", inMini("\\dimexpr\\linewidth-1cm\\relax", "A")), 113.811, 85.358],
+    ["\\fbox{" + inMini(".5\\linewidth", "A") + "}", 153.645], [cols("totalwidth=\\dimexpr\\textwidth-2cm\\relax", ".5\\textwidth", "2cm"), 250.384, 153.645, 56.906],
+  ]) {
+    const got = [...html(new Engine({}).update("\\documentclass{beamer}\n\\usepackage{calc}\\newlength{\\w}\\setlength{\\w}{4cm}\n\\begin{document}\n\\begin{frame}" + x + "\\end{frame}\\end{document}")).matchAll(/style="width:([\d.]+)cqw/g)].map((m) => m[1] / 93.332 * 307.29);
+    check(got.length === pts.length && got.every((g, i) => Math.abs(g - pts[i]) < 0.1), "a length of the document's or a sum, as wide as pdfLaTeX has it: " + x, [got, pts]);
+  }
+  // (a table's columns on a slide, in a document with lengths of its own: 0.3 of a 16:9 slide's 398.34pt and 12pt of padding are 33.01% of it, as pdfLaTeX's; the X column the rest)
+  const tab = [...html(deck("\\usepackage{tabularx}\\newlength{\\w}\n", "\\begin{frame}\\begin{tabularx}{\\linewidth}{|p{.3\\linewidth}|X|}A&B\\end{tabularx}\\end{frame}")).matchAll(/[";]width:([\d.]+)%/g)].map((m) => m[1]).join(" ");
+  check(tab === "100.00 33.01 66.99", "a table's columns: parts of the slide's text", tab);
   const sp = row("[onlytextwidth]", "\\column<only@2>{.3\\textwidth}Alpha\\column{.3\\textwidth}Beta");
   check(/class="bcols spread" style="width:100\.000%"><span style="font-size:0"> <\/span><div class="minipage col-c ov"[^>]*>.*?<\/div><\/div><span style="font-size:0"> <\/span><div class="minipage col-c"/.test(sp), "a space of no width before each column", at(sp));
   const cent = html(deck("", "\\begin{frame}{F}\\centering\\begin{columns}[onlytextwidth]" + two + "\\end{columns}\\end{frame}"));

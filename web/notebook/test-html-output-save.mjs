@@ -96,6 +96,13 @@ try {
   check(lt.line?.[0].isWellFormed() && [...lt.line[0]].length < 10200 && [...lt.line[0]].length > 9990 && lt.line[0].includes(" of 12002 characters left out") && lt.line?.[0].endsWith("b\n") && lt.exact?.[0] === "y".repeat(10000) + "\n", "...a long line is cut between characters, and a text of exactly the limit is whole", [lt.line?.[0].length, lt.exact?.[0].length]);
   check(lt.emoji?.[0] === "\u{1f600}".repeat(10000) + "\n", "...an emoji is one character", lt.emoji?.[0].slice(-80));
   check(r?.hidden?.[0].startsWith(table) && r.hidden[0].endsWith("A\nB\n") && !r.hidden[0].includes("omitted") && r.hidden[1] === r.hidden[0] && r.hidden[2] === r.hidden[0], "...the same text while the output is hidden or out of the page", r?.hidden);
+  const hl = r?.hostLong ?? {};
+  check(hl.plain?.hosts === 1 && hl.plain.text === lt.plain?.[0] && hl.plain.full === all && hl.plain.saved, "a remote kernel's HTML output: the same limit for its text, the notebook keeping all of it", [hl.plain?.hosts, hl.plain?.text.length, hl.plain?.full.length, hl.plain?.saved]);
+  check(hl.many?.hosts === 30 && hl.many.text === lt.many?.[0], "...one limit for all of the cell's", hl.many?.text.slice(-80));
+  check(hl.short?.text === "one\ntwo\n[output from a remote kernel]\n", "...a short one whole, one with no text form named", hl.short);
+  check(hl.fallback?.text === "m".repeat(12000) + "\nEND\n", "...Markdown drawn for HTML that shows nothing: whole, and none of the limit taken", hl.fallback?.text.slice(-160));
+  check(hl.list?.[0] === 1 && hl.list[1] === "x".repeat(5000) + "\n[... 2000 of 12000 characters left out: print the part you need ...]\n" + "y".repeat(5000) + "\n" && J(hl.listMarkdown) === J([1, "a\nb\n"]), "...a text sent as a list of lines: joined, in the same limit", [hl.list?.[0], hl.list?.[1].slice(4990, 5080), hl.listMarkdown]);
+  check(hl.markdown?.hosts === 1 && hl.markdown.text === "m".repeat(12000) + "\n", "...its Markdown whole, as this page's is", [hl.markdown?.hosts, hl.markdown?.text.length]);
   check(r?.mathText === "\\frac{1}{2}\n", "the text API reads a host's math output with no text/plain as its TeX (#3601)", r?.mathText);
   check(r?.lag && r.lag.other === "x = 2" && r.lag.hosts === 1 && r.lag.inline === 0 && r.lag.cellMd?.sagebrush?.hostOutputs === true && r.lagReopened?.hosts === 1 && r.lagReopened.inline === 0 && r.lagReopened.cellMd?.sagebrush?.hostOutputs === true,
     "a merge arriving after a remote run here has ended but before its save (the copy: older outputs, no metadata): the run's outputs kept with their host mark, also reopened", { lag: r?.lag, reopened: r?.lagReopened });

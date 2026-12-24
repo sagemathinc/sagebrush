@@ -180,31 +180,42 @@ export function install(proto, CMDS, deps) {
       ctx.st.al = "";
       return [o, j, ' class="bcols' + (row ? " spread" : "") + (ov ? ' ov" data-ov="' + esc(spec) + '" data-ovm="' + mode : "") + '"' + (row ? ' style="width:' + row + '"' : "")];
     },
+    // the width of a slide's text, the paper less 1 cm a side, in points; another class's, article's
+    textPt() { return this.cls === "beamer" ? (slidePaper(this.clsOpt)[0] - 20) * MM : 345; },
     // The lengths of columns and minipages, as pdfLaTeX has them: pt(s), the length s in points, a part of the text one of
     // ctx.box (the width of the column or minipage around, in points; none: the text's); part(s), that part, or null of
-    // another length (a bare number a part too, colWidth's own rule; what can't be read all of it); css(x, of), x points
-    // as a share of the slide's width (cqw), whatever they are in: the text (the paper less 1 cm a side) is the slide less
-    // its padding (style.ts .slide-body, 1.1em a side); outside a frame, with no slide, one of what it is in
+    // another length (a bare number a part too, colWidth's own rule; one that can't be read, all of it); css(x, of), x points
+    // as a share of the slide's width (cqw), whatever they are in: the text is the slide less its padding (style.ts
+    // .slide-body, 1.1em a side); outside a frame, with no slide, one of what it is in. A number and a unit or a register is
+    // read here, as most are; the document's own lengths and sums by the lengths' code (lengths.mjs len), asked for if need be
     lengths(ctx) {
-      const [pw, ph] = slidePaper(this.clsOpt).map((x) => x * MM), type = slideType(this.clsOpt), text = pw - 20 * MM;
-      const em = EMS[parseInt(TYPE[type][Object.keys(SIZE_EM).indexOf(ctx.st.size === "=" ? ctx.st.inh : ctx.st.size || "")] ?? TYPE[type][4], 16)];
+      const [pw, ph] = slidePaper(this.clsOpt).map((x) => x * MM), type = slideType(this.clsOpt), text = this.textPt();
+      const ems = (size) => EMS[parseInt(TYPE[type][Object.keys(SIZE_EM).indexOf(size)] ?? TYPE[type][4], 16)], em = ems(ctx.st.size === "=" ? ctx.st.inh : ctx.st.size || "");
       const units = { __proto__: null, pt: 1, bp: 1.00375, px: 1.00375, pc: 12, dd: 1.07, cc: 12.84, sp: 1 / 65536, mm: MM, cm: 10 * MM, in: 72.27, em, ex: em * 0.444,
         "\\paperwidth": pw, "\\paperheight": ph, "\\textheight": ph - 4 };
-      const read = (s) => {
-        const m = /^([-+\s]*)(\d*[.,]?\d*)\s*(?:true\s*)?(\\[a-z]+|[a-z]{2})?/i.exec(s), k = units[m[3]?.replace(/^\w+/, (x) => x.toLowerCase())];
-        const n = m[1].split("-").length % 2 ? m[2] ? parseFloat(m[2].replace(",", ".")) || 0 : 1 : 0;
-        return k ? [null, Math.min(16384, n * k)] : [!m[3] || /^\\(textwidth|linewidth|columnwidth|hsize)$/.test(m[3]) ? Math.min(100, n) : 1];
+      const line = ctx.box ?? text, seen = new Map();
+      const read1 = (s) => {
+        const m = /^([-+\s]*)(\d*[.,]?\d*)\s*(?:true\s*)?(\\[a-z]+|[a-z]{2})?\s*$/i.exec(s), k = units[m?.[3]?.replace(/^\w+/, (x) => x.toLowerCase())];
+        if (m && (k || !m[3] || /^\\(textwidth|linewidth|columnwidth|hsize)$/.test(m[3]))) {
+          const n = m[1].split("-").length % 2 ? m[2] ? parseFloat(m[2].replace(",", ".")) || 0 : 1 : 0;
+          return k ? [null, Math.min(16384, n * k)] : [Math.min(100, n)];
+        }
+        const x = this.len?.(s, ctx);
+        if (!x || x.bad) { this.dimText(s, ctx); return [1]; }
+        const pts = Math.max(0, Math.min(16384, (x.line || 0) * text + (x.own || 0) * line + (x.pt || 0) + (x.em || 0) * ems("") + (x.page || 0) * (ph - 4)));
+        return x.pt || x.em || x.page || !line ? [null, pts] : [pts / line];
       };
-      const line = ctx.box ?? text;
+      const read = (s) => seen.get(s) ?? (seen.set(s, read1(s)), seen.get(s));
       return {
         line, part: (s) => read(s)[0], pt: (s) => { const [n, x] = read(s); return x ?? n * line; },
         css: (x, of) => ctx.slide ? (x / text * (100 - 220 * type * 0.3528 * MM / pw)).toFixed(3) + "cqw" : of ? (x / of * 100).toFixed(3) + "%" : x.toFixed(3) + "pt",
       };
     },
-    // a minipage's width in a frame, or a column's in a row with none (outside a frame, as it was); ctx.box set to it for the lengths in it
+    // a minipage's width in a frame, or a column's in a row with none (outside a frame, as it was); ctx.box set to it for the
+    // lengths in it. In a box as wide as its text (\fbox, ctx.pctw) no part is a %: the slide's share
     miniCss(s, ctx) {
       const { part, pt, css } = this.lengths(ctx), n = part(s); ctx.box = pt(s);
-      return ctx.slide && (n == null ? css(ctx.box) : (n * 100).toFixed(2) + "%");
+      return ctx.slide && (n == null || (ctx.pctw && ctx.pctw !== "cell") ? css(ctx.box) : (n * 100).toFixed(2) + "%");
     },
     // The width of a row given w, or null; ctx.colCss is then its columns' style: a part of the text a % of what the row is
     // in, and a column's of the row's. The space before a column has no width of its own: a justified line (style.ts
@@ -213,7 +224,7 @@ export function install(proto, CMDS, deps) {
       const { line, part, pt, css } = this.lengths(ctx), row = w && part(w), least = ctx.slide ? 0 : 1; // (outside a frame, a width a % is of is not 0)
       const rowPt = Math.max(least, w ? pt(w) : 0), pc = (x) => (x * 100).toFixed(3) + "%";
       ctx.colCss = (s, c, flow) => {
-        if (!w) return "width:" + (this.miniCss(s, c) || colWidth(s));
+        if (!w) return "width:" + (this.miniCss(s, c) || colWidth(s, (x) => this.dim(x, c)));
         const n = part(s), x = c.box = Math.max(least, pt(s));
         flow.block('<span style="font-size:0"> </span>');
         return "width:" + (row && n != null ? pc(n / row) : css(x, rowPt));
@@ -381,7 +392,7 @@ export function install(proto, CMDS, deps) {
     const [o, j0] = this.opt(nodes, i), [a, j] = this.arg(nodes, j0);
     if (this.str(a).split(",").some((t) => t.trim() === "metropolis")) {
       // (an option given twice: its last value, as keyval reads them)
-      const op = (k, d) => [...(o ? this.str(o) : "").matchAll(new RegExp("(?:^|,)\\s*" + k + "\\s*=\\s*([a-z]+)", "g"))].pop()?.[1] ?? d;
+      const op = (k, d) => [...(o ? this.str(o) : "").matchAll(new RegExp("(?:^|,)\\s*" + k + "\\s*=[\\s{]*([a-z]+)", "g"))].pop()?.[1] ?? d;
       this.bmetro = { bar: op("progressbar", "none"), num: op("numbering", "counter") };
       this.itemLbls = ["•", "•", "•", "•"];   // (its items' marks: a round bullet at every level)
       return j;
@@ -408,6 +419,7 @@ export function install(proto, CMDS, deps) {
     for (const kv of this.str(b).split(",")) {
       const m = /^\s*(fg|bg)\s*=\s*(.*?)\s*$/.exec(kv);
       if (!m) continue;
+      m[2] = m[2].replace(/^\{\s*([^{}]*?)\s*\}$/, "$1");
       if (!m[2]) c[m[1]] = m[1] === "bg" ? "transparent" : "inherit";
       else { const v = this.colorOf(m[2], null); if (v) c[m[1]] = v; }
     }
