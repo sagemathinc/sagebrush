@@ -1,6 +1,7 @@
 // Writes volume-key.json, the one vector for a volume key's wrap, commitment and PUT, which the page, the host and the
 // CLI all pin (the Cloud drive's interfaces, §7), from fixed inputs. The wrap is made here with Node's own HKDF and
-// AES-GCM and the context's encoding written out again, not with host/src/protocol.ts, which the tests check against it.
+// AES-GCM and the encodings of the context, the commitment and the signed PUT written out
+// again, not with host/src/protocol.ts and volume-key.mjs, which the tests check against it.
 //   node test/e2e-vectors/gen-volume-key.mjs > web/workspace/e2e/vectors/volume-key.json
 // (kept outside web/: page-side code reaches the fleet core only through its installer, and only signer-gate.ts
 //  makes objects with a signer key in web/cloud; this dev script does both)
@@ -8,10 +9,9 @@ import { createCipheriv, createHash, hkdfSync } from "node:crypto";
 import { useCrypto, webCrypto } from "../../web/workspace/fleet/core/index.mjs";
 import { keyFromSeed, verifyStrict } from "../../web/workspace/fleet/core/ed25519.mjs";
 import { b64 } from "../../web/workspace/fleet/core/bytes.mjs";
-import { volumeKeyPutMessage, VOLUME_KEY_COMMIT_LABEL, VOLUME_KEY_PUT_DOMAIN } from "../../web/workspace/e2e/volume-key.mjs";
 
 useCrypto(webCrypto());
-const EPOCH_WRAP = "sagebrush.e2e.epoch.wrap.v1";
+const EPOCH_WRAP = "sagebrush.e2e.epoch.wrap.v1", VOLUME_KEY_COMMIT_LABEL = "sagebrush.e2e.volume.key-commit.v1", VOLUME_KEY_PUT_DOMAIN = "sagebrush.e2e.volume-key-row.put.v1\n";
 const hex = (s) => Buffer.from(s, "hex");
 const u16 = (n) => { const b = Buffer.alloc(2); b.writeUInt16BE(n); return b; };
 const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; };
@@ -65,7 +65,13 @@ const negatives = [
 const input = { account, chainGeneration: "jJc5jabfIYhKUoJ4sw84Sean1Dsfps6FC9P4WYWh1HU", vid, keyGen: 1, recipientKind: "account-epoch", recipientId: "0", alg: 1, sealed: c0.sealed, commitment: c0.commitment, signer: "w6e5vqp5frs44f7cckeozce46q" };
 const signSeed = "06500f28c90861a618b698fe13558d2064a6f287576808a903b04925bb6a8ffe"; // (a test key, made for the vectors)
 const key = await keyFromSeed(new Uint8Array(hex(signSeed)));
-const msg = await volumeKeyPutMessage({ ...input, sealed: new Uint8Array(hex(input.sealed)) });
+// (canonical JSON: the names in order, no spaces; none of these texts needs an escape)
+const signedFields = [
+  ["account", input.account], ["alg", input.alg], ["chain_generation", input.chainGeneration], ["commitment", input.commitment], ["key_gen", input.keyGen],
+  ["recipient_id", input.recipientId], ["recipient_kind", input.recipientKind], ["sealed", createHash("sha256").update(hex(input.sealed)).digest("base64url")],
+  ["signer", input.signer], ["vid", input.vid],
+];
+const msg = new Uint8Array(Buffer.from(VOLUME_KEY_PUT_DOMAIN + "{" + signedFields.map(([k, v]) => `"${k}":${typeof v === "number" ? v : `"${v}"`}`).join(",") + "}"));
 const sig = await key.sign(msg);
 if (!(await verifyStrict(key.raw, msg, sig))) throw new Error("the signature does not verify");
 console.log(JSON.stringify({

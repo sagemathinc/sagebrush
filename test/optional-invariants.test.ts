@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -365,4 +365,70 @@ test("requirements come from the call forms used (§6.2–6.3): a new keyword ra
   assert.equal(level("import m\nr = getattr(m, 'f')(1); g = m.f\ng(1, extra=True)\n", dyn({ call: [] })), 2, "an escape after the declared call, on its line");
   assert.equal(level("import m\nr = getattr(m, 'f')(1); n = m\n", dyn({ call: [] })), 2, "the same module escaping on the declared line");
   assert.ok(lintPackage(pkg(src, dyn({})), api).uses.some((u: any) => u.target === "m.f" && u.declared), "the declared target is in uses");
+});
+
+test("pin rewrites a package's pins from its files, names each change, and leaves the rest of the manifest alone", async () => {
+  const { repin, readOptional } = await esm("scripts/optional-packages.mjs");
+  const root = mkdtempSync(join(tmpdir(), "sb-repin-"));
+  try {
+    const odir = join(root, "optional"), at = join(odir, "hello"), manifest = join(at, "sagebrush.json");
+    const fresh = (dir = "hello") => {
+      rmSync(join(odir, dir), { recursive: true, force: true });
+      cpSync(join(repo, "optional", dir), join(odir, dir), { recursive: true });
+    };
+    fresh();
+    mkdirSync(join(root, "lib"));
+    const before = readFileSync(manifest, "utf8"), m = JSON.parse(before), [first] = Object.keys(m.files), py = m.python.root;
+    const edit = () => writeFileSync(join(at, first), readFileSync(join(at, first), "utf8") + "# edited\n");
+    const same = [{ dir: "hello", changes: [], unlisted: [] }];
+    assert.deepEqual(repin(["hello"], root), same);
+    assert.equal(readFileSync(manifest, "utf8"), before, "nothing changed: nothing written");
+    // an edit: check refuses it until its pin is rewritten, and only that pin moves
+    edit();
+    assert.throws(() => readOptional(root, ["hello"]), /its SHA-256 is/);
+    assert.deepEqual(repin(["hello", "hello"], root), [{ dir: "hello", changes: [`changed ${first}`], unlisted: [] }], "a package named twice is done once");
+    const after = JSON.parse(readFileSync(manifest, "utf8"));
+    assert.notEqual(after.files[first], m.files[first]);
+    assert.deepEqual({ ...after, files: { ...after.files, [first]: m.files[first] } }, m);
+    readOptional(root, ["hello"]);
+    // a file added, whose module the list doesn't have, and then removed
+    writeFileSync(join(at, py, "zz_new.py"), "X = 1\n");
+    assert.deepEqual(repin(["hello"], root), [{ dir: "hello", changes: [`added ${py}/zz_new.py`], unlisted: [`${py}/zz_new.py`] }]);
+    rmSync(join(at, py, "zz_new.py"));
+    assert.deepEqual(repin(["hello"], root), [{ dir: "hello", changes: [`removed ${py}/zz_new.py`], unlisted: [] }]);
+    // a listed module names its own file only: not one whose name holds the dot, nor the file its package hides
+    fresh();
+    writeFileSync(manifest, JSON.stringify({ ...m, python: { ...m.python, modules: [...m.python.modules, "hello.mod"] } }, null, 2) + "\n");
+    for (const f of ["hello/mod.py", "hello.mod.py", "hello.py"]) writeFileSync(join(at, py, f), "X = 1\n");
+    const odd = [`${py}/hello.mod.py`, `${py}/hello.py`];
+    assert.deepEqual(repin(["hello"], root)[0].unlisted, odd);
+    assert.deepEqual(repin(["hello"], root), [{ dir: "hello", changes: [], unlisted: odd }], "said again, with nothing to change");
+
+    // each refusal writes nothing, to the package itself or to one named before it (whose edit waits for its pin)
+    const refuses = (names: string[], re: RegExp, how: () => void) => {
+      fresh();
+      fresh("pil");
+      const first2 = Object.keys(JSON.parse(readFileSync(join(odir, "pil", "sagebrush.json"), "utf8")).files)[0];
+      writeFileSync(join(odir, "pil", first2), "# edited\n");
+      edit();
+      how();
+      const read = () => ["hello", "pil"].map((d) => readFileSync(join(odir, d, "sagebrush.json"), "utf8"));
+      const was = read();
+      for (const order of [["pil", ...names], [...names, "pil"]]) assert.throws(() => repin(order, root), re);
+      assert.deepEqual(read(), was, `${re}: nothing written`);
+      assert.throws(() => readOptional(root, ["pil"]), /its SHA-256 is/, "the other package's pin is still the old one");
+    };
+    refuses(["hello"], /not JSON .*take one side of its conflicts first/, () => writeFileSync(manifest, "<<<<<<< ours\n" + before));
+    refuses(["hello"], /sagebrush\.json must be an object/, () => writeFileSync(manifest, "null\n"));
+    refuses(["hello"], /x\.bin: shipped files are \.py files/, () => writeFileSync(join(at, py, "x.bin"), "x"));
+    refuses(["hello"], /new copy\.py: shipped files are \.py files/, () => writeFileSync(join(at, py, "hello", "new copy.py"), "X = 1\n"));
+    refuses(["hello"], /no file for module hello/, () => renameSync(join(at, py), join(at, "src")));
+    refuses(["alias"], /not a link to one/, () => symlinkSync("hello", join(odir, "alias")));
+    rmSync(join(odir, "alias"));
+    refuses(["other"], new RegExp("name must be @sagebrush/other"), () => cpSync(at, join(odir, "other"), { recursive: true }));
+    refuses(["../optional/hello"], /no such package/, () => {});
+    refuses(["bash"], /never rewritten from the files/, () => cpSync(join(repo, "optional", "bash", "sagebrush.json"), join(odir, "bash", "sagebrush.json")));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
