@@ -4,8 +4,9 @@
 //   - In a word, or at its edge, the caret stays with that word, wherever in its line it is now, if only one it can be.
 //   - Else it stays after what it follows, before anything put in there.
 //   - At the start of a line (or in the space before its first word) it goes with its line, below lines put in above it.
-//   - A selection is from its first letter to its last, wherever those are, so it takes in nothing put in or changed at its
-//     edges. Either of the two replaced or taken out: nothing is selected, the caret after what's there now.
+//   - A selection is kept only where that is certain: all that changed is outside it, so it's the same text, or all of it is
+//     inside, so it's that text as changed. Anything else (lines or words moved, an end of it gone, two places it could be):
+//     nothing is selected, the caret where its end is. So typing never takes away what wasn't selected.
 import { type Change, lineDiff, mapPos, singleEdit } from "../latex/posmap";
 
 export interface Places {
@@ -98,8 +99,8 @@ const wordsIn = (t: string, from: number, to: number): Word[] => [...t.slice(fro
 
 /** The words in the parts of `A` that changed (`hunks`), each where it is in `B`: where `cs` leave it whole; else, in the
  *  line that became its own (`lines`), where there's one such word that wasn't there, and only one of it gone. A word of
- *  no line that's there still: in the whole part, by the same rule. `free`: the words of `B` that none of those is. */
-function wordsNow(A: string, B: string, hunks: Part[], lines: Part[], cs: Edit[], by = 0): { words: Word[]; free: Set<number> } {
+ *  no line that's there still: in the whole part, by the same rule. */
+function wordsNow(A: string, B: string, hunks: Part[], lines: Part[], cs: Edit[], by = 0): Word[] {
   const words: Word[] = [], free = new Set<number>();
   let i = 0;
   for (const h of hunks) {
@@ -155,7 +156,7 @@ function wordsNow(A: string, B: string, hunks: Part[], lines: Part[], cs: Edit[]
       for (const x of gone) if (x.k >= k && x.k < k + line.length) { x.now = now + x.k - k; free.delete(x.now); }
     }
   }
-  return { words, free };
+  return words;
 }
 
 const newlines = (t: string) => t.split("\n").length - 1;
@@ -177,9 +178,9 @@ export function placesIn(a: string, b: string): Places {
     if (!was || !now) { cs.push({ from: c.from, to: c.to, insert: now.length, text: now }); return; }
     // (by line, unless more of the text is found again across them: lines broken in other places)
     const byLine = pairs(was, now, c.from), across = edits(was, now, c.from), its = (byLine?.lines ?? []).map((l) => ({ ...l, at: h.at + l.at, end: h.at + l.end }));
-    if (byLine && wordsNow(A, B, [h], its, byLine.edits, h.at - h.from).words.reduce((n, x) => n + (x.now === null ? 0 : x.w.length), 0) >= left(was, c.from, across)) { cs.push(...byLine.edits); ownLines.push(...its); } else cs.push(...across);
+    if (byLine && wordsNow(A, B, [h], its, byLine.edits, h.at - h.from).reduce((n, x) => n + (x.now === null ? 0 : x.w.length), 0) >= left(was, c.from, across)) { cs.push(...byLine.edits); ownLines.push(...its); } else cs.push(...across);
   });
-  const { words, free } = wordsNow(A, B, parts, ownLines, cs);
+  const words = wordsNow(A, B, parts, ownLines, cs);
   /** the word at `k` that changed lines have: the one it's in or at the end of, else the one that starts there */
   const wordAt = (k: number): Word | undefined => {
     let lo = 0, hi = words.length;
@@ -200,31 +201,38 @@ export function placesIn(a: string, b: string): Places {
   };
   const near = (k: number) => end(inLine(k) ?? mapPos(k, cs, -1));
   const at = (k: number) => { const x = wordAt(k); return x && x.now !== null ? x.now + k - x.k : near(k); };
-  /** where the letter at `k` is; null: it's gone */
-  const letter = (k: number) => {
-    const x = wordAt(k + 1);
-    if (x && x.k <= k && x.now !== null) return x.now + k - x.k;
-    return cs.some((c) => c.from <= k && k < c.to) ? null : mapPos(k, cs, 1);
-  };
   return {
     at,
     near,
     range(s, e) {
-      if (s === e) return [at(s), at(s)];
-      const its = words.filter((x) => x.k < e && x.k + x.w.length > s);
-      // (what's between two places there now has a word in it that was elsewhere)
-      const others = (p: number, q: number, all: boolean) => words.some((x) => x.now !== null && x.now < q && x.now + x.w.length > p && !its.includes(x)) || (all && [...free].some((k) => k >= p && k < q));
-      const first = letter(s), last = letter(e - 1);
-      if (first !== null && last !== null && first <= last && !others(first, last + 1, false)) return [end(first), end(last + 1)];
-      // (the words selected in another order, side by side still)
-      if (its.length > 1 && its.every((x) => x.now !== null) && its[0].k === s && its.at(-1)!.k + its.at(-1)!.w.length === e) {
-        const p = Math.min(...its.map((x) => x.now!)), q = Math.max(...its.map((x) => x.now! + x.w.length));
-        if (!others(p, q, true)) return [p, q];
-      }
       const z = at(e);
-      return [z, z];
+      return s === e ? [z, z] : kept(a, b, s, e, lines.changes) ?? [z, z];
     },
   };
+}
+
+/** Where the selection from `s` to `e` of `a` is in `b`, if that's certain; else null. `lines`: the lines that changed. */
+function kept(a: string, b: string, s: number, e: number, lines: Change[]): [number, number] | null {
+  const m = Math.min(a.length, b.length), by = b.length - a.length;
+  // (as much as both begin with, and end with: together more than the shorter has, where what was put in or taken out could
+  //  be in more places than one, "a" beside another)
+  let p = 0, z = 0;
+  while (p < m && a[p] === b[p]) p++;
+  while (z < m && a[a.length - 1 - z] === b[b.length - 1 - z]) z++;
+  if (p === a.length && !by) return [s, e];
+  const before = e <= p, after = s >= a.length - z;
+  if (before && after) return null;
+  if (before) return [s, e];
+  if (after) return [s + by, e + by];
+  // (wherever it could be, it's between the selection's first letter and its last)
+  if (s < Math.min(p, m - z) && Math.max(a.length - z, p + Math.max(0, -by)) < e) return [s, e + by];
+  // (changes above it and below: its lines as they were, there once before and once now)
+  const from = s && a.lastIndexOf("\n", s - 1) + 1, end = a.indexOf("\n", e - 1), own = a.slice(from, end < 0 ? a.length : end);
+  const once = (t: string) => { const x = `\n${t}\n`, k = x.indexOf(`\n${own}\n`); return k >= 0 && x.indexOf(`\n${own}\n`, k + 1) < 0 ? k : -1; };
+  if (!own.trim() || once(a) < 0) return null;
+  const k = once(b), to = from + own.length + 1;
+  if (k < 0 || lines.some((c) => c.from < to && c.to > from) || lines.some((c) => c.from > from && c.from < to) || mapPos(from, lines, 1) !== k) return null;
+  return b.slice(k + s - from, k + e - from) === a.slice(s, e) ? [k + s - from, k + e - from] : null;
 }
 
 /** The blank lines a text begins with, and what follows its last line that isn't blank. */
