@@ -14,7 +14,7 @@ What dplyr 1.2.1 does, observed as a black box on R 4.5.3 (rill-tests/dplyr/):
 import contextlib
 import math
 
-from ..eval import Callback, LazyArg, NotSupported, RError
+from ..eval import Callback, EnvFrame, LazyArg, NotSupported, RError, Piped, _InEnvironment
 from ..factors import is_factor
 from .. import mem
 from ..frames import _pick_reservation, is_df, nrow_of
@@ -22,7 +22,7 @@ from ..values import NULL, Lang, RList, RVector, Sym, lgl
 from ..tibble import head_tbl_df, index_tbl_df, print_tbl_df, tail_tbl_df
 from .rlang import RlangError
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import Dot, Mask, Quosure, _Piped, column_name, evaluate, pronoun_get, quosures
+from .mask import Dot, Mask, Quosure, column_name, _symbols, enclosing, evaluate, pronoun_get, quosures
 from .tidyselect import Names, SelectError, select_columns
 
 
@@ -341,46 +341,64 @@ def _value(lhs):
     return lhs
 
 
-def _has_dot(e):
-    if isinstance(e, Sym):
-        return e.name == "."
-    if isinstance(e, Lang) and _inner_pipe(e):
-        return _has_dot(_dot_left(e))
-    return isinstance(e, Lang) and (_has_dot(e.fn) or any(_has_dot(a) for _, a in e.args))
+# (calls whose code runs in an environment of their own, or among data, whatever is around the pipe)
+_APART = {"mutate", "transmute", "summarise", "summarize", "filter", "arrange", "group_by", "count", "tally", "select",
+          "rename", "distinct", "pull", "slice", "group_modify", "group_map", "group_walk", "with", "within", "subset",
+          "transform", "local", "function", "~", "quote", "%>%"}
+# (calls that change, or give, the environment they are written in)
+_CHANGING = {"<-", "<<-", "=", "assign", "delayedAssign", "makeActiveBinding", "rm", "remove", "eval", "evalq",
+             "environment", "ls", "{"}
 
 
-def _pipe(sess, call, args):
-    """lhs %>% rhs: rhs called with lhs as its first argument, or in place of each `.` among its arguments.  lhs is
-    passed as its expression, so it is evaluated only if and when the call needs it, as magrittr's promise is; a `.`
-    inside an argument's own call (magrittr binds it too) is refused."""
+def _assigns(e):
+    """Whether evaluating the call e can change the environment it is written in, or makes a function that keeps it: one
+    that reads `.` (5 %>% sum(sapply(1:2, function(v) v + .)) is 18, dplyr 1.2.1)."""
+    if isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "function":
+        return "." in _symbols(e.args[1][1])
+    if not isinstance(e, Lang) or isinstance(e.fn, Sym) and e.fn.name in _APART:
+        return False
+    return isinstance(e.fn, Sym) and e.fn.name in _CHANGING or _assigns(e.fn) or any(_assigns(a) for _, a in e.args)
+
+
+def _in_pipe(sess, dot, rhs):
+    """The step evaluating rhs in the pipe's own environment, where `.` is dot and what rhs assigns stays (dplyr 1.2.1:
+    x <- 1; x %>% c({x <- 4; x}) is 1 4 and leaves x)."""
+    if sess.data_columns is not None:
+        raise NotSupported("%>% with an assignment or { } in a model formula's variable")
+    frame = EnvFrame(enclosing(sess), None)
+    frame.bindings["."] = dot
+    sess.note_bindings(frame.bindings)
+    return _InEnvironment(rhs, frame, False, None)
+
+
+@_unevaluated
+def pipe(sess, call, args):
+    """lhs %>% rhs: rhs called with `.` as its first argument, unless one of its arguments is a `.`; `.` is lhs, one
+    promise evaluated where the pipe is written, at most once and only if used, however often it appears, also inside
+    an argument's own call: c(1, 2) %>% sum(length(.)) is sum(c(1, 2), 2).  It is what the call has written (dplyr
+    1.2.1: a <- 4; a %>% cbind(b = 2) has the columns "." and "b")."""
     if len(args) != 2:
         raise NotSupported("%>% with these arguments")
     lhs = _value(args[0][1].expr)
     rhs = args[1][1].expr
-    if isinstance(rhs, Sym):
-        return (yield Lang(rhs, [(None, lhs)]))
-    if not isinstance(rhs, Lang) or (isinstance(rhs.fn, Sym) and rhs.fn.name in ("(", "{", "function")):
+    if isinstance(rhs, Sym) or isinstance(rhs, Lang) and isinstance(rhs.fn, Sym) and rhs.fn.name == "(":
+        rhs = Lang(rhs, [])
+    if not isinstance(rhs, Lang) or isinstance(rhs.fn, Sym) and rhs.fn.name == "function":
         raise NotSupported("this right-hand side of %>%")
-    dots = [i for i, (_, a) in enumerate(rhs.args) if isinstance(a, Sym) and a.name == "."]
-    nested = _has_dot(rhs.fn) or any(_has_dot(a) for i, (_, a) in enumerate(rhs.args) if i not in dots)
-    if nested or len(dots) > 1:
-        # (`.` is one promise in magrittr, evaluated at most once and only if used, however often it appears; one
-        # inside an argument's own call is lhs too: c(1, 2) %>% sum(length(.)) is sum(c(1, 2), 2).  The promise
-        # runs where the pipe is written, among the data there: dplyr 1.2.1, x <- 1; with(list(x = 2), x %>% c(., .)) is
-        # 2 2.)
-        data = sess._data() if sess.scopes or sess.data_columns is not None else None
-        dot = Dot(_Piped(lhs), sess.frame, data)
-        args = [(n, _dot_replaced(a, dot)) for n, a in rhs.args]
-        return (yield Lang(_dot_replaced(rhs.fn, dot), args if dots else [(None, dot)] + args))
-    if dots:
-        new = [(n, lhs if i in dots else a) for i, (n, a) in enumerate(rhs.args)]
-    else:
-        new = [(None, lhs)] + list(rhs.args)
-    return (yield Lang(rhs.fn, new))
+    # (among the data there: x <- 1; with(list(x = 2), x %>% c(., .)) is 2 2)
+    data = sess._data() if sess.scopes or sess.data_columns is not None else None
+    dot = Dot(Piped(lhs), sess.frame, data)
+    if not any(isinstance(a, Sym) and a.name == "." for _, a in rhs.args):
+        rhs = Lang(rhs.fn, [(None, Sym(".")), *rhs.args])
+    # (visible as its call's value is: x %>% print() prints once)
+    if _assigns(rhs):
+        return Callback(_one(_in_pipe(sess, dot, rhs)), preserve_visibility=True, frame_call=call)
+    return Callback(_one(Lang(_dot_replaced(rhs.fn, dot), [(n, _dot_replaced(a, dot)) for n, a in rhs.args])),
+                    preserve_visibility=True)
 
 
-# (visible as its call's value is: x %>% print() prints once)
-pipe = _trampolined(_pipe, preserve_visibility=True)
+def _one(step):
+    return (yield step)
 
 
 def _dot_replaced(e, value):

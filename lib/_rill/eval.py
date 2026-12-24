@@ -264,6 +264,18 @@ class _Entry:
     __slots__ = ()
 
 
+class Piped(_Entry):
+    """The left-hand side of a pipe, not to be read as the argument's own code: written `.`."""
+    __slots__ = ("expr",)
+    written = Sym(".")
+
+    def __init__(self, expr):
+        self.expr = expr
+
+    def enter(self, sess, konts):
+        return "eval", self.expr, None
+
+
 class _DefaultCall(ShownCall):
     """A call of a builtin as a generic's default method: it doesn't look for a method of the user's again."""
     __slots__ = ()
@@ -301,7 +313,7 @@ def argument_expr(e):
     R 4.5.3)."""
     while isinstance(e, _Promise):
         e = e.expr
-    return e.written if isinstance(e, _Literal) else e
+    return e.written if isinstance(e, (_Literal, Piped)) else e
 
 
 class ValuesCall(Lang):

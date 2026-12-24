@@ -100,20 +100,9 @@ PRONOUN_CLASS = "rlang_data_pronoun"
 
 
 class Dot(_ScopedPromise):
-    """The pipe's `.`: lhs (a _Piped) as one promise (attach.py's pipe), which sees the data around the pipe, shown
+    """The pipe's `.`: lhs (a Piped) as one promise (attach.py's pipe), which sees the data around the pipe, shown
     as `.` wherever an argument is deparsed."""
     __slots__ = ()
-
-
-class _Piped(_Entry):
-    """lhs, not to be read as the argument's own code."""
-    __slots__ = ("expr",)
-
-    def __init__(self, expr):
-        self.expr = expr
-
-    def enter(self, sess, konts):
-        return "eval", self.expr, None
 
 
 class Quosure(_Entry):

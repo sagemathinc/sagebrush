@@ -8,7 +8,7 @@ them.  The empty symbol (a formal without a default, an empty argument) is MISSI
 its own stack: a tree can be thousands of calls deep."""
 
 from . import fmt, mem
-from .eval import (EMPTY_DOT, PLAIN, UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError, _dot_index, _Literal, _Promise,
+from .eval import (EMPTY_DOT, PLAIN, UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, Piped, RError, _dot_index, _Literal, _Promise,
                    plain_error)
 from .parse import CONTEXT_LINE_BYTES, ParseError, Parser
 from .values import (EMPTY_ENV, MISSING, NULL, UNKNOWN_FIELD, BareFormals, Formals, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, RVector,
@@ -224,6 +224,8 @@ def written(e):
         elif isinstance(e, _Literal):
             if e.written is None:
                 raise NotSupported("the expression of an argument a builtin passed")
+            return e.written
+        elif isinstance(e, Piped):
             return e.written
         else:
             return MISSING if e is EMPTY_DOT else e
