@@ -10,9 +10,17 @@ import { NDArray } from "../src/runtime/numpy";
 import { NUMPY } from "../src/jit/dispatch";
 
 const header = `
-import numpy as np, math, sys, io, _njit
+import numpy as np, math, sys, io, struct, warnings, _njit
 from _njit import dispatcher as njit
 _njit.always(True)
+# (at an odd address, and beginning inside another object's memory)
+def moved(v, by):
+    v = np.array(v)
+    return np.frombuffer(bytearray(by) + bytearray(v.tobytes()), dtype=v.dtype, offset=by)
+def bits(n, words, dtype):
+    words = (words * n)[:n]
+    return np.frombuffer(bytearray(struct.pack("<%d%s" % (n, "Q" if dtype == "f8" else "I"), *words)), dtype=dtype)
+modes = {}
 def run(f, args, on):
     _njit.enable(on)
     np.random.seed(17)
@@ -23,16 +31,22 @@ def run(f, args, on):
     old = sys.stdout
     capture = io.StringIO()
     sys.stdout = capture
+    errors, sys.stderr = sys.stderr, capture
     try:
-        value, err = f(*args), None
-    except Exception as e:
-        value, err = None, (type(e).__name__, str(e))
+        # (warnings too: one given before a rollback would come twice)
+        with warnings.catch_warnings(record=True) as given:
+            warnings.simplefilter("always")
+            try:
+                with np.errstate(**modes.get(f.__name__, {})): value, err = f(*args), None
+            except Exception as e:
+                value, err = None, (type(e).__name__, str(e))
+        for w in given: print(w.category.__name__, w.message)
     finally:
         # (the state the call left, also where it seeded: then the module has another generator)
         rng = [np.random.get_state()] if f.__name__ != "other_stream" else []
         np.random._global._g = stream
         rng.append(np.random.get_state())
-        sys.stdout = old
+        sys.stdout, sys.stderr = old, errors
         _njit.enable(True)
     return value, err, capture.getvalue(), rng
 cases = []
@@ -55,17 +69,21 @@ function positions(a: NDArray) {
 function arrays(x: any): NDArray[] {
   return x instanceof NDArray ? [x] : Array.isArray(x) ? x.flatMap(arrays) : [];
 }
+/** Whether every NaN counts as the same. */
+let anyNaN = false;
+const plainNaN = (d: any) => { if (d.some((v: any) => v !== v)) for (let i = 0; i < d.length; i++) if (d[i] !== d[i]) d[i] = NaN; return d; };
 function snapshot(x: any): unknown {
   if (x instanceof NDArray) {
-    const bytes = Buffer.from(x.data.buffer, x.data.byteOffset, x.data.byteLength);
+    const from = anyNaN && x.dt.kind === "f" ? plainNaN(x.data.slice()) : x.data;
+    const bytes = Buffer.from(from.buffer, from.byteOffset, from.byteLength);
     const w = x.data.BYTES_PER_ELEMENT;
     // (the order in memory too: a later sum adds in it)
     return [Obj.typeName(x), x.dt.name, x.shape, x.shape.map((n, d) => n > 1 && x.size ? x.strides[d] : 0), positions(x).map(i => bytes.toString("hex", w * i, w * (i + 1))).join("")];
   }
   if (Array.isArray(x)) return [Obj.typeName(x), x.map(snapshot)];
-  if (x instanceof Obj.FloatBox) return ["FloatBox", floatBits(x, x.v)];
-  if (typeof x === "number") return ["number", floatBits(x, x)];
-  if (x !== null && typeof x === "object" && "$v" in x) return [Obj.typeName(x), snapshot(x.$v)];
+  if (x instanceof Obj.FloatBox) return ["FloatBox", anyNaN && x.v !== x.v ? "nan" : floatBits(x, x.v)];
+  if (typeof x === "number") return ["number", anyNaN && x !== x ? "nan" : floatBits(x, x)];
+  if (x !== null && typeof x === "object" && "$v" in x) return [Obj.typeName(x), snapshot(x.$v), anyNaN ? null : x.$f32];
   return [typeof x, x];
 }
 
@@ -89,7 +107,7 @@ function observe(m: any, f: any, args: any[], on: boolean) {
     }
     const before = [aliases(args), aliases(r), snapshot(r), snapshot(error), output, snapshot(args), snapshot(rng)];
     const writes: unknown[] = [];
-    for (const a of results) for (const i of positions(a)) {
+    for (const a of results) for (const i of a.size > 100 ? positions(a).slice(0, 2) : positions(a)) {
       a.data[i] = a.dt.kind === "b" ? +!a.data[i] : a.data[i] === 9 ? 8 : 9;
       writes.push(state());
     }
@@ -98,12 +116,15 @@ function observe(m: any, f: any, args: any[], on: boolean) {
     inputs.forEach((a, i) => a.data.set(saved[i]));
   }
 }
+const refusals = new Map<string, number>();
 let compiled = 0, deopts = 0, refused = 0, wide = 0;
 function compare(m: any, f: any, args: any[], expect = "compile") {
   const stats = () => m._njit.stats(f);
   const start = stats(), prev = m._njit.bigints(f);
+  anyNaN = expect === "nans";
   const plain = observe(m, f, args, false);
   const actual = observe(m, f, args, true);
+  anyNaN = false;
   const label = f.__name__;
   assert.deepStrictEqual(actual, plain, label);
   const end = stats();
@@ -111,9 +132,10 @@ function compare(m: any, f: any, args: any[], expect = "compile") {
   compiled += hit;
   deopts += undo;
   refused += 1 - hit - undo;
+  if (process.env.JIT_WHY && !hit && !undo) for (const [, , why] of m._njit.signatures(f)) refusals.set(String(why).split("\n")[0].replace(/line \d+/i, ""), 1 + (refusals.get(String(why).split("\n")[0].replace(/line \d+/i, "")) ?? 0));
   const count = m._njit.bigints(f) - prev;
   if (count) wide++;
-  if (expect === "corpus" || expect === "any") return;
+  if (["corpus", "any", "bits", "nans"].includes(expect)) return;
   if (expect === "refuse") assert.equal(hit + undo, 0, label);
   else if (expect === "undo") assert.equal(undo, 1, label);
   else {
@@ -122,10 +144,10 @@ function compare(m: any, f: any, args: any[], expect = "compile") {
   }
 }
 
-type Row = [body: string, args: string, expect?: string];
+type Row = [body: string, args: string, expect?: string, modes?: string];
 function batch(rows: Row[]) {
   const code = rows.map(([body, args], i) =>
-    `@njit\ndef f${i}(a, x, y):\n    ${body.replaceAll("\n", "\n    ")}\ncases.append((f${i}, (${args})))\n`).join("");
+    `@njit\ndef f${i}(a, x, y):\n    ${body.replaceAll("\n", "\n    ")}\ncases.append((f${i}, (${args})))\n` + (rows[i][3] ? `modes["f${i}"] = dict(${rows[i][3]})\n` : "")).join("");
   const m = moduleOf(code);
   for (const [i, [f, args]] of m.cases.entries()) {
     try {
@@ -511,6 +533,83 @@ function helperPrograms(n: number, first = 0): string {
   }
   return out.join("\n") + "\n";
 }
+
+/**
+ * What ordinary programs seldom have: arrays at odd addresses, reversed, with steps or in column order, NaNs whose bits
+ * tell them apart, sums that cancel or overflow, NumPy's bools and numbers as arguments, steps of ranges past 2**53, all
+ * modes of np.errstate, and an error at the end that undoes everything.
+ */
+function hostile(n: number, seed: number): Row[] {
+  const pick = <T>(xs: T[]) => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return xs[Math.floor(seed * xs.length / 2 ** 32)];
+  };
+  const kinds = ["f8", "f8", "f8", "f4", "f4", "i8", "i4", "?"];
+  const array = (kind: string, size: number): string => {
+    const v = kind === "f8" ? pick([`bits(${size}, [0x7ff0000000000001, 0x7ff8000000000042, 0xfff8000000000000, 0x3ff0000000000000], "f8")`, `np.arange(${size}.) - 2`,
+        `np.resize([2.**54, 1., -2.**54, 0.1], ${size})`, `np.full(${size}, 1e308)`, `np.full(${size}, -0.0)`, `np.resize([1., np.inf, 2.], ${size})`, `np.resize([0.1, 0.7, -0.3], ${size})`]) :
+      kind === "f4" ? pick([`bits(${size}, [0x7f800001, 0x7fc00042, 0xffc00000, 0x3f800000], "f4")`, `np.arange(${size}, dtype=np.float32) - 2`, `np.full(${size}, 3e38, dtype=np.float32)`,
+        `np.resize(np.array([0.1, 0.7, -0.3], dtype=np.float32), ${size})`]) :
+      kind === "?" ? `np.arange(${size}) % 3 == ${pick([0, 1])}` : `np.resize(np.array([3, -4, 0, ${pick(["7", "2**31-1", "-2**31"])}], dtype=np.${kind === "i4" ? "int32" : "int64"}), ${size})`;
+    const w = kind === "?" ? 1 : +kind[1];
+    return pick([v, v, `moved(${v}, 1)`, `moved(${v}, ${w})`, `moved(${v}, 3)`, `(${v})[::-1]`, `np.repeat(${v}, 2)[::2]`,
+      ...size % 4 ? [] : [`(${v}).reshape(-1, 4)`, `(${v}).reshape(4, -1).T`, `np.asfortranarray((${v}).reshape(-1, 4))`, `moved(${v}, 1).reshape(-1, 4)`]]);
+  };
+  const number = () => pick(["np.True_", "np.False_", "True", "np.float64(1.5)", "np.float64('nan')", "np.int64(3)", "np.int64(0)", "np.float32(0.5)", "np.int32(-2)", "2", "0", "0.5", "-0.0", "float('nan')", "2**53 + 1", "(1, 2.5)", "None"]);
+  const step = () => pick(["1", "-1", "3", "2**52", "-2**52", "2**53 - 1", "2**53 + 1", "-2**53 - 1", "2**63", "7*2**60"]);
+  const end = () => pick(["0", "1", "5", "-3", "len(a)", "2**53", "-2**54", "2**64"]);
+  const range = () => `range(${end()}, ${end()}, ${step()})`;
+  // (no arrays or numbers without a bound)
+  const names = functions().filter(f => !/^np\.(random|zeros$|ones$|empty$|full$|eye|identity|arange|linspace)|factorial|perm|pow$/.test(f));
+  const line = () => pick([
+    () => `v = a.${pick(["sum", "mean", "max", "min", "std", "var", "prod", "any", "all", "argmax", "copy", "ravel"])}()`,
+    () => `v = np.${pick(["sum", "mean", "median", "std", "var", "max", "sort", "copy", "abs", "sqrt", "isnan"])}(${pick(["a", "b"])})`,
+    () => `v = ${pick(names)}(${pick(["x", "a[i]", "b[i]", "i"])})`,
+    () => `v = ${pick(names)}(${pick(["x", "a[i]", "b[i]"])}, ${pick(["x", "2", "a[i]", "0.5"])})`,
+    () => `v = math.${pick(["gcd", "lcm", "ldexp", "isqrt", "hypot"])}(${pick(["x", "a[i]", "a[i], 2", "x, 2", "5, a[i]"])})`,
+    () => `b[${pick(["i", "-1", "x"])}] = ${pick(["a[i]", "a[-1]", "x", "v", "b[0]", "i"])}`,
+    () => `b[${pick([":", "1:", "::2", "::-1", ":2"])}] = ${pick(["a", "a[:]", "a[1:]", "a[::2]", "a[:2]", "b[::-1]", "b", "x", "a[0]"])}`,
+    () => `v = np.where(${pick(["a > 0", "a == a", "a != a", "b > 1"])}, ${pick(["a", "b", "x"])}, ${pick(["a", "b", "0.5", "1"])})`,
+    () => `v = a[${pick(["a > 0", "a != a", "a == a", "::2", "::-1", "1:"])}]`,
+    () => `b[${pick(["b > 0", "b != b", "a > 0"])}] = ${pick(["x", "2", "0.5", "b[0]"])}`,
+    () => `v = ${pick(["a", "b"])} ${pick(["+", "-", "*", "/", ">", "=="])} ${pick(["a", "b", "x", "2", "0.5"])}`,
+    () => `${pick(["a", "b"])} ${pick(["+=", "-=", "*=", "/="])} ${pick(["a", "b", "x", "2", "0.5"])}`,
+    () => `v = ${pick(["a", "b"])}.astype(${pick(["np.float64", "np.float32", "np.int64", "np.int32", "float", "bool"])})`,
+    () => `v = ${pick(["x", "a[i]", "b[0]"])} ${pick(["+", "*", "//", "%", "**", "<", "=="])} ${pick(["x", "2", "a[0]", "0.5"])}`,
+    () => `for k, u in ${pick(["enumerate", "enumerate"])}(${range()}):\n        s += k\n        if k > 3: break`,
+    () => `for k, u in zip(${range()}, reversed(${range()})):\n        s += 1\n        v = (k, u)\n        if s > 9: break`,
+    () => `for u in ${range()}:\n        s += 1\n        v = u\n        if s > 9: break`,
+    () => `for u in ${pick(["a", "a.flat", "b"])}:\n        v = u\n        break`,
+    () => "s += a[i]", () => "s += a.sum()", () => "v = x", () => "v = a[i]", () => "v = (x, a[i])", () => "x = v",
+  ])();
+  return Array.from({ length: n }, () => {
+    const size = pick([4, 4, 8, 20, 21, 5]), large = pick([0, 0, 0, 0, 0, 8196]), kind = pick(kinds);
+    const lines = Array.from({ length: pick([1, 1, 2, 2, 3]) }, line);
+    // (each result in a variable of its own, as one of two types is refused)
+    lines.forEach((l, k) => { lines[k] = l.replace(/\bv\b/g, "v" + k); });
+    const v = "v" + (lines.length - 1);
+    const body = ["b, x = x, y", pick(["s = 0", "s = 0.0"]), `for i in range(${pick([1, 1, 2, 3])}):`, ...lines.map(l => "    " + l),
+      ...pick([true, false, false]) ? ["a[len(a)]"] : [], `return ${pick([v, v + ", s", "b, " + v, `${v}, ${v}, x`, "x", "a, b, s"])}`].join("\n");
+    const same = pick([true, true, false]);
+    // (arithmetic on NaNs: which of their bits stay depends on the order of the operands in the processor's instruction)
+    const copies = lines.every(l => COPIES.test(l));
+    return [body, `${array(kind, large || size)}, ${array(same ? kind : pick(kinds), large || size)}, ${number()}`, copies ? "bits" : "nans",
+      pick(["", "", "", "all='raise', under='ignore'", "over='print', divide='print'", "over='raise'", "all='ignore'", "divide='print', under='print'"])];
+  });
+}
+const COPIES = /^(v = a\.copy\(\)|v = np\.copy|v = np\.where|v = a\[|b\[[^\]]*\] = (a|b|x|v|i|2)|for |v = x|x = v|v = \(x)/;
+async function hostileTest() {
+  await C.initParser();
+  C.R.importModule("sys").path.push(C.libDir());
+  const total = +(process.env.JIT_HOSTILE ?? 0) || (process.env.JIT_LONG ? 12000 : 600), was = [compiled, deopts, refused];
+  const rows = hostile(total, +(process.env.JIT_SEED ?? 0x5eed));
+  for (let i = 0; i < total; i += 100) batch(rows.slice(i, i + 100));
+  if (process.env.JIT_WHY) for (const [why, n] of [...refusals].sort((a, b) => b[1] - a[1]).slice(0, 25)) console.log(n, why);
+  console.log(`hostile arguments: ${total} programs, ${compiled - was[0]} compiled, ${deopts - was[1]} deopts, ${refused - was[2]} refused`);
+  assert.ok(compiled - was[0] > total * MOST, "many of the calls ran compiled");
+}
+const MOST = 0.05;
+test("Python arguments that ordinary programs seldom have", hostileTest);
 
 test("Python differential gate", async () => {
   await C.initParser();

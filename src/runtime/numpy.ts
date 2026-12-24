@@ -2177,6 +2177,7 @@ export function jitSupport() {
   return {
     D,
     pairwise: (d: any, off: number, n: number, st: number): number => pairwise(d, off, n, st),
+    unaligned: (a: NDArray): boolean => isUnaligned(a),
     scalar: (name: string, x: number): any => pyScalarOf(D[name], [x], 0),
     scalarClass: (name: string): any => scalarCtors[name]?.$ctor,
     // (a ufunc of one float64, as its scalar path computes it)
