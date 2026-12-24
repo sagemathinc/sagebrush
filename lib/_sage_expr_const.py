@@ -154,6 +154,8 @@ def _parts(e, depth):
             for _ in range(abs(n) - 1):
                 acc = tuple(c.expand() for c in _mul(acc, bs))
             return _inverse(acc) if n < 0 else acc
+        if n is not None:
+            return None
         l = _log(bs)
         return None if l is None else _exp(_mul(xs, l))
     if not k.startswith("fun:"):
@@ -192,8 +194,11 @@ def _real_function(name, args):
     from _sage_expr import _const_sign
     if name in _REAL_FUNCTIONS or name in ("max", "min"):
         return True
-    if name == "beta" or name == "arctan2":
-        return any(_const_sign(a) == 1 for a in args) if name == "arctan2" else all(_const_sign(a) == 1 for a in args)
+    if name == "arctan2":
+        # (of two real numbers not both 0)
+        return any(_const_sign(a) in (-1, 1) for a in args)
+    if name == "beta":
+        return all(_const_sign(a) == 1 for a in args)
     if len(args) != 1:
         return False
     a = args[0]
@@ -228,22 +233,20 @@ def order_sign(d):
         (1, -1, -1)
         sage: order_sign(gamma(SR(1/3))*gamma(SR(2/3)) - 2*pi/sqrt(3)), order_sign(zeta(1 + I))  # sagebrush only
         (None, None)
-        sage: order_sign(zeta(1 + I).real() - 1), order_sign(sqrt(2) - arcsin(-1 - I).real())  # sagebrush only
-        (-1, 1)
+        sage: order_sign(sqrt(2) - arcsin(-1 - I).real()), order_sign(abs(zeta(1 + I)))  # sagebrush only
+        (1, None)
     """
     if d._names() or "c+" in d._s or "c-" in d._s:
         return None
     p = parts(d)
-    if p is not None:
-        if p[1]._s != "n0/1;":
-            return None
-        d = p[0]
-        s = _const_sign_engine(d)
-        if s is not None:
-            return s or None
+    if p is None or p[1]._s != "n0/1;":
+        return None
+    d = p[0]
+    s = _const_sign_engine(d)
+    if s is not None:
+        return s or None
     try:
-        # (real(f) of an f without exact parts is half of f + conjugate(f), which is its own conjugate)
-        b = _ball(d, 0) if p is not None or not _zero(d - _mirror(d, 0)) else _disc(d, 0)
+        b = _ball(d, 0)
     except (ArithmeticError, ValueError, TypeError, NotImplementedError):
         return None
     if b is None or abs(b[0]) <= 4 * b[1]:
@@ -328,64 +331,8 @@ def _ball(e, depth):
             raise ValueError("no real value")
         return R(z.real)
     v, r = _spread(kernel, args, R(_Fraction(1, 1 << _KERNEL)), R)
-    return v, r + R(_Fraction(1, 1 << 1000))
-
-
-def _mirror(e, depth):
-    """The conjugate of e, with that of a function without exact parts as conjugate(f)."""
-    if depth > 64:
-        raise ValueError("too deep")
-    p = parts(e)
-    if p is not None:
-        return p[0] - _i() * p[1]
-    op = e._op()
-    k = op[0]
-    args = [Expression(s) for s in op[1:]]
-    if k == "fun:conjugate":
-        return args[0]
-    if k == "add" or k == "mul":
-        ms = [_mirror(a, depth + 1) for a in args]
-        r = ms[0]
-        for m in ms[1:]:
-            r = r + m if k == "add" else r * m
-        return r
-    if k == "pow" and isinstance(_py_number(op[2]), int):
-        return _mirror(args[0], depth + 1) ** args[1]
-    return _fun("conjugate", e)
-
-
-def _disc(e, depth):
-    """(real part of the value, error bound) of a constant that is its own conjugate, both in RealField(160)."""
-    z, r = _complex_disc(e, depth)
-    R = _field()
-    return R(z.real), R(r)
-
-
-def _complex_disc(e, depth):
-    """(value, error bound) of a constant as doubles, a function counted good to 36 of its 53 bits."""
-    p = parts(e)
-    if p is not None:
-        bs = [_ball(t, 0) if t._s != "n0/1;" else (0, 0) for t in p]
-        if None in bs:
-            raise ValueError("no value")
-        z = complex(float(bs[0][0]), float(bs[1][0]))
-        return z, float(bs[0][1]) + float(bs[1][1]) + abs(z) * 2.0 ** -50
-    op = e._op()
-    k = op[0]
-    if k == "fun:conjugate":
-        z, r = _complex_disc(Expression(op[1]), depth + 1)
-        return z.conjugate(), r
-    if k in ("add", "mul"):
-        z, r = _complex_disc(Expression(op[1]), depth + 1)
-        for s in op[2:]:
-            w, t = _complex_disc(Expression(s), depth + 1)
-            z, r = (z + w, r + t) if k == "add" else (z * w, abs(z) * t + abs(w) * r + r * t)
-            r += abs(z) * 2.0 ** -50
-        return z, r
-    z = complex(e)
-    if z != z or abs(z) == _INF:
-        raise ValueError("no value")
-    return z, abs(z) * 2.0 ** -36
+    # (near a zero of the function its error is not small beside the value; erfc has none)
+    return v, r + R(_Fraction(1, 1 << (1000 if name == "erfc" else _KERNEL)))
 
 
 def _special_names():

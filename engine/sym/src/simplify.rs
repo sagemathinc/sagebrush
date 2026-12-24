@@ -11,8 +11,8 @@
 use crate::expand::expand;
 use crate::expr::*;
 use crate::mpoly::{factor as mfactor, generators, primitive, MPoly};
-use crate::num::Q;
-use num_traits::{One, Signed, Zero};
+use crate::num::{Num, Q};
+use num_traits::{One, Signed, ToPrimitive, Zero};
 
 /// (numerator, denominator) of e as a single fraction.
 pub fn together(e: &Expr) -> (Expr, Expr) {
@@ -95,26 +95,58 @@ pub fn together(e: &Expr) -> (Expr, Expr) {
     }
 }
 
-/// Sage's numerator and denominator: e as one fraction, the common factors cancelled.  Products stay products;
-/// only a sum's terms are brought together and multiplied out.
-pub fn fraction(e: &Expr) -> (Expr, Expr) {
-    let (n, d) = match &e.kind {
-        Kind::Add(_) => {
-            let (n, d) = together(e);
-            if d.is_one() {
-                return (e.clone(), d);
-            }
-            (expand(&n), d)
-        }
-        _ => together(e),
-    };
-    if n.is_zero() {
-        return (zero(), if d.is_zero() { d } else { one() });
+/// The numerator and denominator of a sum of fractions, as Sage's: one fraction, the factors of the denominator
+/// cancelled.  None for anything else (a product, a power), for a sum with no denominator, and for one whose terms
+/// this doesn't bring together: with I, with a symbolic exponent, with two powers of a base one of them fractional
+/// (1/x + 1/sqrt(x)), of a degree that is costly to multiply out, or with a denominator that is 0.
+pub fn fraction(e: &Expr) -> Option<(Expr, Expr)> {
+    if !matches!(e.kind, Kind::Add(_)) {
+        return None;
     }
-    let (n, d) = cancelled(&n, &d).unwrap_or((n, d));
+    let mut powers = vec![];
+    if degree_of(e, &mut powers)? > MAX_DEGREE {
+        return None;
+    }
+    let mixed = |(b, p): &(Expr, Q)| !p.is_integer() && powers.iter().any(|(c, q)| c == b && q != p);
+    if powers.iter().any(mixed) {
+        return None;
+    }
+    let (n, d) = together(e);
+    if d.is_one() || expand(&d).is_zero() {
+        return None;
+    }
+    let n = expand(&n);
+    if n.is_zero() {
+        return Some((zero(), one()));
+    }
+    let (n, d) = match cancelled(&n, &d) {
+        // (a denominator that cancels to a number goes into the numerator, as Sage)
+        Some((n, d)) if d.as_rat().is_some() => return Some((expand(&mul2(&pow(&d, &int(-1)), &n)), one())),
+        Some(r) => r,
+        None => (n, d),
+    };
+    // (the sums in d with no leading minus, x - 1 for 1 - x)
+    let mut flips = false;
+    let d = mul(match &d.kind {
+        Kind::Mul(v) => v.clone(),
+        _ => vec![d.clone()],
+    }
+    .into_iter()
+    .map(|f| {
+        let (b, k) = base_exp(&f);
+        match k.as_i64() {
+            Some(k) if matches!(b.kind, Kind::Add(_)) && crate::print::to_string(&b).starts_with('-') => {
+                flips ^= k % 2 != 0;
+                pow(&neg(&b), &int(k))
+            }
+            _ => f,
+        }
+    })
+    .collect());
+    let n = if flips { neg(&n) } else { n };
     // (the number in front of d positive, and without a factor that all coefficients of a sum n have)
     let (c, rest) = split_coeff(&d);
-    let Some(c) = c.as_rat().filter(|c| c.is_integer()).cloned() else { return (n, d) };
+    let Some(c) = c.as_rat().filter(|c| c.is_integer()).cloned() else { return Some((n, d)) };
     let mut g = Q::one();
     if matches!(n.kind, Kind::Add(_)) {
         if let Some(p) = MPoly::from_expr(&n, &generators(&n)) {
@@ -129,9 +161,42 @@ pub fn fraction(e: &Expr) -> (Expr, Expr) {
     }
     let (n, d) = if g.is_one() { (n, d) } else { (expand(&mul2(&qnum(Q::one() / &g), &n)), mul2(&qnum(c / g), &rest)) };
     if crate::print::to_string(&d).starts_with("-(") {
-        return (neg(&n), neg(&d));
+        return Some((neg(&n), neg(&d)));
     }
-    (n, d)
+    Some((n, d))
+}
+
+/// The greatest degree of a sum of fractions that is brought together.
+const MAX_DEGREE: u64 = 64;
+
+/// A bound on the degree of e multiplied out, and in `powers` the bases of e with their exponents; None for what
+/// `fraction` doesn't take.
+fn degree_of(e: &Expr, powers: &mut Vec<(Expr, Q)>) -> Option<u64> {
+    match &e.kind {
+        Kind::Num(Num::Exact(_, im)) => im.is_zero().then_some(0),
+        Kind::Num(Num::Float(_, im, _)) => (*im == 0.0).then_some(0),
+        Kind::Num(Num::Mpc(_)) => None,
+        Kind::Num(_) => Some(0),
+        Kind::Add(v) | Kind::Mul(v) => v.iter().try_fold(0u64, |a, f| Some(a.saturating_add(degree_of(f, powers)?))),
+        Kind::Pow(b, _) if b.is_const(Const::E) => Some(1),
+        Kind::Pow(b, x) => {
+            let q = x.as_rat()?;
+            let k = q.numer().abs().to_u64()?.div_ceil(q.denom().to_u64()?);
+            if b.is_num() {
+                return Some(k.min(1));
+            }
+            powers.push((b.clone(), q.clone()));
+            let d = match &b.kind {
+                Kind::Add(_) | Kind::Mul(_) | Kind::Pow(..) => degree_of(b, powers)?,
+                _ => 1,
+            };
+            Some(d.max(1).saturating_mul(k))
+        }
+        _ => {
+            powers.push((e.clone(), Q::one()));
+            Some(1)
+        }
+    }
 }
 
 /// n/d with the factors of d's bases cancelled from n's, or None when they have none in common.
@@ -140,7 +205,10 @@ fn cancelled(n: &Expr, d: &Expr) -> Option<(Expr, Expr)> {
         Kind::Mul(v) => v.clone(),
         _ => vec![e.clone()],
     };
-    let gens = generators(&add(factors(n).iter().chain(&factors(d)).map(|f| base_exp(f).0).collect()));
+    // (of each factor by itself: added together the bases -x^2 + 1 and x^2 - 1 have none)
+    let mut gens: Vec<Expr> = factors(n).iter().chain(&factors(d)).flat_map(|f| generators(&base_exp(f).0)).collect();
+    gens.sort_by(canon_cmp);
+    gens.dedup();
     // (a base with an integer exponent as a polynomial, so that no power is multiplied out)
     let split = |e: &Expr| -> Vec<(Option<(MPoly, u32)>, Expr)> {
         factors(e)
@@ -160,6 +228,7 @@ fn cancelled(n: &Expr, d: &Expr) -> Option<(Expr, Expr)> {
             left.push(f);
             continue;
         };
+        sagebrush_interrupt::check();
         let (c, fs) = mfactor(&p);
         let mut mine: Vec<Expr> = vec![pow(&qnum(c), &int(j as i64))];
         let mut hit = false;
@@ -171,6 +240,7 @@ fn cancelled(n: &Expr, d: &Expr) -> Option<(Expr, Expr)> {
                 let mut t = 0;
                 let mut r = q.clone();
                 while let Some(x) = r.divexact(&g) {
+                    sagebrush_interrupt::check();
                     r = x;
                     t += 1;
                 }

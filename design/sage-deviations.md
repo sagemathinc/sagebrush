@@ -772,9 +772,7 @@ not in others: with `assume(x < 0)` it has `sqrt(x^2)` right, `-x`, and `sqrt(x^
 | `assume(x < 0); sqrt(x^2 - 2*x + 1).canonicalize_radical()` | `x - 1` | `-x + 1` | At $x = -1$ the value is 2; Sage's is $-2$ |
 | `assume(x < 0); ((x^2)^(1/4)).canonicalize_radical()` | `sqrt(x)` | `sqrt(-x)` | At $x = -1$ the value is 1; Sage's is $i$ |
 | `assume(x < 0); sqrt(-x^2).canonicalize_radical()` | `I*x` | `-I*x` | At $x = -1$ the value is $i$; Sage's is $-i$ |
-| `assume(x, 'real'); (x^3)^(1/3)`, `.canonicalize_radical()` | `x` | `x^(1/3)*abs(x)^(2/3)` | At $x = -1$ the value is $(-1)^{1/3} = 1/2 + \frac{\sqrt 3}{2} i$; Sage's is $-1$ |
 | `sqrt(4 - 4*x).canonicalize_radical()` | `2*I*sqrt(x - 1)` | `2*sqrt(-x + 1)` | At $x = 0$ the value is 2; Sage's is $-2$. Its own `sqrt(1 - x)` is `sqrt(-x + 1)` |
-| `assume(x, 'odd'); (x + 1).is_integer()` | `False` | `True` | An odd number plus 1 is an integer |
 
 An expression that nothing is assumed of counts as positive in both: `sqrt(x^2)` is `x`.
 

@@ -211,7 +211,6 @@ test("radicals and logarithms by the principal branch under assumptions (Sage 10
     ["x < 0", "sqrt(x^2 - 2*x + 1)", "x - 1", "-x + 1"],
     ["x < 0", "(x^2)^(1/4)", "sqrt(x)", "sqrt(-x)"],
     ["x < 0", "sqrt(-x^2)", "I*x", "-I*x"],
-    ["x, 'real'", "(x^3)^(1/3)", "x", "x^(1/3)*abs(x)^(2/3)"],
     ["x < 1", "sqrt(4 - 4*x)", "2*I*sqrt(x - 1)", "2*sqrt(-x + 1)"],
   ];
   const src = [
@@ -219,8 +218,7 @@ test("radicals and logarithms by the principal branch under assumptions (Sage 10
     ...rows.map(([a, e]) => `assume(${a}); f = ${e}; g = f.canonicalize_radical(); forget(); print(g, abs(value(f) - value(g)) < 1e-9)`),
     // (Sage's forms differ from the input at x = -1)
     ...rows.map(([, e, s]) => `print(abs(value(${e}) - value(${s})) > 1/2)`),
-    "assume(x, 'odd'); print((x + 1).is_integer())",
   ].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
-  assert.deepEqual(out, [...rows.map((r) => `${r[3]} True`), ...rows.map(() => "True"), "True"]);
+  assert.deepEqual(out, [...rows.map((r) => `${r[3]} True`), ...rows.map(() => "True")]);
 });

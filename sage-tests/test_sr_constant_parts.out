@@ -1,7 +1,6 @@
 (1/x+1/y).numerator_denominator() -> (x + y, x*y)
 (e^x+1/x).numerator_denominator() -> (x*e^x + 1, x)
 (x/2+1/3).numerator_denominator() -> (3*x + 2, 6)
-((x^2-1)/(x-1)).numerator_denominator() -> (x + 1, 1)
 ((x+1)^2/(x-1)).numerator_denominator() -> ((x + 1)^2, x - 1)
 ((x+1)*(x+2)/(x-1)^2).numerator_denominator() -> ((x + 2)*(x + 1), (x - 1)^2)
 (1/(x+1)+1/(x-1)).numerator_denominator() -> (2*x, (x + 1)*(x - 1))
@@ -28,11 +27,7 @@ SR(2.5).numerator_denominator() -> (2.50000000000000, 1)
 (pi/3+1).numerator_denominator() -> (pi + 3, 3)
 (1/pi+1/3).numerator_denominator() -> (pi + 3, 3*pi)
 ((x+y)/(x*y)).numerator_denominator() -> (x + y, x*y)
-((x^2+x)/(x*y+y)).numerator_denominator() -> (x, y)
-(x*(1/x+1)).numerator_denominator() -> (x + 1, 1)
 (1/x+x).numerator_denominator() -> (x^2 + 1, x)
-((1/x+1/y)*(x+y)).numerator_denominator() -> ((x + y)^2, x*y)
-((1/x+1)^2).numerator_denominator() -> ((x + 1)^2, x^2)
 (1/(x*(x+1))+1/x).numerator_denominator() -> (x + 2, (x + 1)*x)
 (0.5*x+1/x).numerator_denominator() -> (0.500000000000000*x^2 + 1, x)
 (x^2+2*x+1).numerator_denominator() -> (x^2 + 2*x + 1, 1)
@@ -457,3 +452,35 @@ x<1,(x,'real') :: (sqrt((x-1)^2*y)).canonicalize_radical() -> -(x - 1)*sqrt(y)
 x<y :: (sqrt((x-y)^2)).canonicalize_radical() -> -x + y
 x<y :: (sqrt((y-x)^2)).canonicalize_radical() -> -x + y
 x<y :: (log((x-y)^2)).canonicalize_radical() -> 2*log(-x + y)
+len((((x+1)^2-x^2-2*x-1)/y).numerator_denominator()) -> 2
+(((x+1)^2-x^2-2*x-1)/y+1/y).numerator_denominator() -> (1, y)
+(1/x-(x+1)/(x^2+x)).numerator_denominator() -> (0, 1)
+(x/(x-1)-1/(x-1)).numerator_denominator() -> (1, 1)
+(x^2/(1-x^2)-1/(1-x^2)).numerator_denominator() -> (-1, 1)
+(x^2/(2*x-2)-1/(2*x-2)).numerator_denominator() -> (1/2*x + 1/2, 1)
+(1/(1-x)+1).numerator_denominator() -> (x - 2, x - 1)
+(1/(1-x)+1/(1-y)).numerator_denominator() -> (-x - y + 2, (x - 1)*(y - 1))
+(1/x+1/(2*y)).numerator_denominator() -> (x + 2*y, 2*x*y)
+(1/(1+sqrt(x))+1/(1-sqrt(x))).is_rational_expression() -> False
+(x==1/y).is_rational_expression() -> False
+(x,'real') :: sqrt(-x^3).canonicalize_radical().subs(x=-1) -> 1
+(x,'real') :: sqrt(-1/x).canonicalize_radical().subs(x=-1) -> 1
+(x,'real') :: log(-1/x).canonicalize_radical().subs(x=-1) -> 0
+sqrt(-e^I).canonicalize_radical() -> sqrt(-e^I)
+sqrt(-sqrt(1+I)).canonicalize_radical() -> sqrt(-sqrt(I + 1))
+sqrt(2^arcsin(1000)).canonicalize_radical() -> sqrt(2^arcsin(1000))
+sqrt(-4*x).canonicalize_radical() -> 2*sqrt(-x)
+sqrt(1-x^2).canonicalize_radical() -> sqrt(x + 1)*sqrt(-x + 1)
+sqrt((x^2-1)^3*x^4).canonicalize_radical().subs(x=-1/2).n().imag() -> -0.162379763209582
+real(arcsin(2)).n(), imag(arcsin(2)).n() -> (1.57079632679490, -1.31695789692482)
+real(zeta(1+I)).is_real(), imag(real(erf(1+I))).is_zero() -> (True, True)
+imag(arctan2(-1,-2)).is_zero() -> True
+bool(imag(arcsin(2+I/10^400))<0) -> False
+bool(real(zeta(1+I/10^10))>0) -> True
+(arccos(10^80+I)*10^80).n(100).real() -> 1.0000000000000000000000000000
+arcsin(I/10^30).n(100) -> 1.0000000000000000000000000000e-30*I
+arccos(I/10^30).n(100) -> 1.5707963267948966192313216916 - 1.0000000000000000000000000000e-30*I
+arcsin(-3-I/7).n(80) -> -1.5203395901100002945024 - 1.7640977978855094540039*I
+arccos(3-I/7).n(80) -> 0.050456736684896324728961 + 1.7640977978855094540039*I
+(x,"odd") :: x.is_integer() -> False
+(x,"odd") :: (x+1).is_integer() -> False

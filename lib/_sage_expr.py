@@ -1646,11 +1646,21 @@ class Expression:
         v = _py_number(self._s)
         if isinstance(v, int) and not isinstance(v, float):
             return True
-        # a symbol declared or assumed integer (SR.var('w', domain='integer').is_integer() was False), a solution
-        # family's integer variable z<k>, or sums, products and powers of such ((w + 1).is_integer() was False)
-        if self._s[:1] == "s" and str(self) in _FAMILY_INTEGERS:
-            return True
-        return not self.is_relational() and _is_integer_expr(self)
+        # a symbol declared or assumed integer or even (not 'odd', as Sage), a solution family's integer
+        # variable z<k>, or sums, products, natural powers, abs and factorial of such ((w + 1).is_integer()
+        # was False)
+        if self._s[:1] == "s":
+            n = str(self)
+            if n in _FAMILY_INTEGERS:
+                return True
+            return any(isinstance(r, _Feature) and str(r._v) == n and r._kind in ("integer", "even") for r in _ASSUMPTIONS)
+        if self.is_numeric() or self.is_relational():
+            return False
+        op = self._op()
+        if op[0] == "pow":
+            k = _py_number(op[2])
+            return isinstance(k, int) and k >= 0 and Expression(op[1]).is_integer()
+        return op[0] in ("add", "mul", "fun:abs", "fun:factorial") and all(Expression(t).is_integer() for t in op[1:])
 
     def is_real(self):
         """Whether the expression is known to be real: real constants,
@@ -1678,12 +1688,21 @@ class Expression:
             (True, False)
             sage: (x^2 + 1/x).is_rational_expression(), SR(pi).is_rational_expression()
             (True, True)
+            sage: (1/(1 + sqrt(x)) + 1/(1 - sqrt(x))).is_rational_expression()
+            False
         """
-        vs = self.variables()
-        if not vs:
+        # (by its form: sums, products and integer powers of variables and constants)
+        if self.is_relational():
+            return False
+        if not self.variables():
             return True
-        n, d = self.numerator_denominator()
-        return all(n.is_polynomial(v) and d.is_polynomial(v) for v in vs)
+        op = self._op()
+        if op[0] == "pow":
+            n = _py_number(op[2])
+            return isinstance(n, int) and Expression(op[1]).is_rational_expression()
+        if op[0] in ("add", "mul"):
+            return all(Expression(t).is_rational_expression() for t in op[1:])
+        return self._s[:1] == "s"
 
     def is_polynomial(self, var):
         """Whether the expression is a polynomial in x.
@@ -2763,7 +2782,7 @@ class Expression:
         return out
 
     def numerator(self, normalize=True):
-        """The numerator of the expression as one fraction, or with normalize=False of the product as it is.
+        """The numerator, a sum of fractions taken as one, or with normalize=False the expression's as it is.
 
         EXAMPLES::
 
@@ -2775,7 +2794,7 @@ class Expression:
         return self.numerator_denominator(normalize)[0]
 
     def denominator(self, normalize=True):
-        """The denominator of the expression as one fraction, or with normalize=False of the product as it is.
+        """The denominator, a sum of fractions taken as one, or with normalize=False the expression's as it is.
 
         EXAMPLES::
 
@@ -2793,11 +2812,11 @@ class Expression:
 
             sage: ((x + 1)/(x - 1)).numerator_denominator()
             (x + 1, x - 1)
-            sage: ((x^2 - 1)/(x - 1)).numerator_denominator(), (e^x + 1/x).numerator_denominator()
-            ((x + 1, 1), (x*e^x + 1, x))
+            sage: (x/(x - 1) - 1/(x - 1)).numerator_denominator(), (e^x + 1/x).numerator_denominator()
+            ((1, 1), (x*e^x + 1, x))
         """
         if normalize and not self.is_relational():
-            return tuple(Expression(t) for t in _call("fraction", self._s))
+            return tuple(Expression(t) for t in _call("numerator", self._s, "fraction"))
         return _one("numerator", self._s), _one("denominator", self._s)
 
     def degree(self, x):
@@ -2990,17 +3009,17 @@ Expression.__module__ = "sage.symbolic.expression"
 Expression._defined_in = "_sage_expr"
 
 def _known_sign(b):
-    """What the assumptions give of the base b of a power: "+", "-", "r" (real) or "?"."""
+    """What the assumptions give of the base b of a power: "+", "-", "*" (real) or "?"."""
     if _is_nonneg(b) or bool(b >= 0):
         return "+"
     if _is_nonneg(-b) or bool(b <= 0):
         return "-"
-    return "r" if _is_real(b) else "?"
+    return "*" if _is_real(b) else "?"
 
 
 def _real_imag(e, k):
     """The real (k = 0) or imaginary part of a constant: exact, by its form; of one that no rule here splits,
-    zeta(1 + I), half the sum or difference with its conjugate."""
+    zeta(1 + I), its numerical value."""
     if e._names():
         raise NotImplementedError("real and imaginary parts of expressions with variables")
     r = _number_real_imag(e, k)
@@ -3008,13 +3027,24 @@ def _real_imag(e, k):
         return r
     from _sage_expr_const import parts
     p = parts(e)
+    # (an exact part is given where it is known to be real and its sign is known.  Another, as arcsin(1/3), is given
+    # as its value, which is real: comparisons and is_real() keep their answers)
     if p is not None:
+        t = p[k]
+        if t._s == "n0/1;" or t._op()[0] == "constant":
+            return t
+        if _is_real(t, True):
+            sign = _const_sign(t)
+            if sign is not None:
+                return t if sign else Expression("n0/1;")
+    try:
+        # (arcsin and arccos at 100 bits, which keeps the side of the cut: as doubles 2 + I/10^400 is 2)
+        c = complex(e.n(100) if e._op()[0] in ("fun:arcsin", "fun:arccos") else e)
+    except (ValueError, TypeError):
+        if p is None:
+            raise
         return p[k]
-    if e._op()[0] == "constant" or e.is_relational():
-        c = complex(e)
-        return _expr(c.imag if k else c.real)
-    half, conj = _expr(_Fraction(1, 2)), _one("fun", "conjugate", e._s)
-    return half * (e + conj) if k == 0 else half * Expression(_call("const", "I")[0]) * (conj - e)
+    return _expr(c.imag if k else c.real)
 
 
 def _number_real_imag(e, k):

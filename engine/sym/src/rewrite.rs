@@ -525,9 +525,13 @@ pub fn canonicalize_radical_with(e: &Expr, signs: &Signs) -> Expr {
 fn principal_factors(b: &Expr, signs: &Signs) -> Vec<(Expr, Expr)> {
     // a polynomial base factored (sqrt(x^2 + 2*x + 1) = x + 1)
     let b = if matches!(b.kind, Kind::Add(_)) && !free_symbols(b).is_empty() { crate::simplify::factor(b) } else { b.clone() };
+    factors_of(&b, signs)
+}
+
+fn factors_of(b: &Expr, signs: &Signs) -> Vec<(Expr, Expr)> {
     let mut parts = Parts { signs, out: vec![], joined: vec![], negative: false, flipped: None, free: None };
-    parts.take(&b);
-    parts.finish()
+    parts.take(b);
+    parts.finish(b)
 }
 
 struct Parts<'a> {
@@ -553,7 +557,8 @@ impl Parts<'_> {
     }
 
     fn scaled(&mut self, g: &Expr, p: &Expr) {
-        for (h, k) in principal_factors(g, self.signs) {
+        // (not factored again: only the whole base is, sqrt((x^2 - 1)^3) doesn't come apart)
+        for (h, k) in factors_of(g, self.signs) {
             self.out.push((h, mul2(&k, p)));
         }
     }
@@ -597,12 +602,13 @@ impl Parts<'_> {
         };
         let Some(r) = p.as_rat() else {
             // (g^p for a real p, as Sage: of a base known to be positive; (x^n)^(1/3) stays)
+            // (a constant p certified real: arcsin(1000) is not, with no I written)
+            let real = if free_symbols(p).is_empty() { crate::domain::real_const(p) } else { !has_imaginary(p) };
             return match known {
-                Known::Positive if !has_imaginary(p) => self.out.push((g.clone(), p.clone())),
+                Known::Positive if real => self.out.push((g.clone(), p.clone())),
                 _ => whole(self),
             };
         };
-        let one_ = BigInt::one();
         if !r.is_integer() {
             // |p| < 1 stays inside the branch for every g
             let small = r.numer().abs() < *r.denom();
@@ -619,22 +625,33 @@ impl Parts<'_> {
             Known::Negative if odd => self.flip(g, p.clone()),
             Known::Negative => self.out.push((neg(g), p.clone())),
             Known::Real if !odd => self.out.push((absolute(g), p.clone())),
-            Known::Real => {
-                // g^(2*k + 1) is |g|^(2*k) times g
-                let s = if r.is_negative() { -one_ } else { one_ };
-                if *r.numer() != s {
-                    self.out.push((absolute(g), big(r.numer() - &s)));
-                }
-                self.out.push((pow(g, &big(s)), one()));
-            }
+            // (an odd power of a real g is taken apart as of one nothing is known of: with |g| split off, sqrt(-x^3)
+            // came out as -1 at x = -1)
+            Known::Real => self.scaled(g, p),
         }
     }
 
-    fn finish(mut self) -> Vec<(Expr, Expr)> {
+    fn finish(mut self, b: &Expr) -> Vec<(Expr, Expr)> {
+        // a constant not certified real stays with a factor -1 and with another one: taken apart they may pass the
+        // cut, sqrt(-e^I) is not I*sqrt(e^I)
+        let unsure = self.out.iter().filter(|(g, _)| free_symbols(g).is_empty() && self.signs.known(g) == Known::Unsure).count()
+            + self.joined.len();
+        if unsure > 1 || unsure == 1 && self.negative && self.flipped.is_none() {
+            return vec![(b.clone(), one())];
+        }
         if self.negative {
             // (a factor -1 goes back into a negative base, else into one of unknown sign: (-4*x)^q = 4^q*(-x)^q for
             // every x)
-            match self.flipped.or(self.free.as_ref().map(|f| f.0)) {
+            // (not into one beside an odd power of another such base: sqrt(-x^3*y) is right at x = y = -1 as
+            // I*x^(3/2)*sqrt(y))
+            let odd = self.out.iter().any(|(g, p)| {
+                !p.is_one()
+                    && p.as_int().map_or(true, |k| k % BigInt::from(2) != BigInt::zero())
+                    && !free_symbols(g).is_empty()
+                    && matches!(self.signs.known(g), Known::Real | Known::Nothing)
+            });
+            let free = self.free.as_ref().filter(|_| !odd).map(|f| f.0);
+            match self.flipped.or(free) {
                 Some(j) => self.out[j].0 = neg(&self.out[j].0),
                 None => self.out.push((int(-1), one())),
             }

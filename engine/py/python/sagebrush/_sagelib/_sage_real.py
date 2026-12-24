@@ -5857,39 +5857,38 @@ def _ev_arcsin(name, a, prec):
     """arcsin or arccos of a complex number, or of a real one past 1 or -1 (where the real methods give NaN), on
     Sage's branches: arcsin(x) is pi/2 - arccosh(x)*I for x > 1, and arcsin(-z) = -arcsin(z).
 
-    arcsin(z) = -I*log(I*z + sqrt(1 - z^2)), for the z with Im(z) <= 0: both terms have a real part >= 0 there and
-    nothing cancels in the sum; its logarithm is small with z, so that many more bits are worked with."""
+    Kahan's formulas, with a = sqrt(1 - z) and b = sqrt(1 + z), in which nothing cancels however large or small z
+    is: arcsin(z) = atan2(x, Re(a*b)) + asinh(Im(conj(a)*b))*I, and
+    arccos(z) = 2*atan2(Re a, Re b) + asinh(Im(conj(b)*a))*I."""
     x, y = (a._re, a._im) if isinstance(a, ComplexNumberMP) else (a, a._R(0))
     if x._special or y._special:
         return RealField(prec)(float("nan"))
-    size = max(abs(x), abs(y))
-    small = max(0, -int(size._m.bit_length() + size._e)) if size._m else 0
-    if small > prec + 40:
-        # (arcsin(z) is z(1 + z^2/6 + ...), z itself at this precision)
-        z = ComplexNumberMP(ComplexField_(prec), RealField(prec)(x), RealField(prec)(y))
-        return z if name == "arcsin" else ComplexNumberMP(ComplexField_(prec), RealField(prec).pi() / 2 - z._re, -z._im)
-    W = RealField(prec + 40 + 2 * small)
-    flip = y > 0 or y == 0 and x < 0
-    x, y = (W(-x), W(-y)) if flip else (W(x), W(y))
-    # w = 1 - z^2, its principal root u + v*I with u >= 0 (v > 0 on the cut x > 1, Sage's side)
-    p, q = 1 - (x - y) * (x + y), -2 * x * y
-    m = (p * p + q * q).sqrt()
-    if p >= 0:
-        u = ((m + p) / 2).sqrt()
-        v = q / (2 * u) if u != 0 else W(0)
-    else:
+    W = RealField(2 * prec + 80)
+    x, y = W(x), W(y)
+
+    def root(p, q):
+        # the principal square root u + v*I of p + q*I
+        m = (p * p + q * q).sqrt()
+        if p >= 0:
+            u = ((m + p) / 2).sqrt()
+            return u, q / (2 * u) if u != 0 else W(0)
         v = ((m - p) / 2).sqrt()
-        u = abs(q) / (2 * v)
-        if q < 0:
-            v = -v
-    # I*z + sqrt(w) = (u - y) + (v + x)*I
-    s, t = u - y, v + x
-    re, im = t._arctan2(s), -(s * s + t * t).log() / 2
-    if flip:
-        re, im = -re, -im
-    if name == "arccos":
-        re, im = W.pi() / 2 - re, -im
-    R = RealField(prec) if prec != 53 else a._R
+        return abs(q) / (2 * v), -v if q < 0 else v
+
+    def asinh(t):
+        if t == 0 or int(t._m.bit_length() + t._e) < -(prec + 20):
+            return t
+        s = abs(t)
+        s = (s + (s * s + 1).sqrt()).log()
+        return -s if t < 0 else s
+
+    # (on the cuts, y = 0, both roots take the side of Sage's value)
+    (ar, ai), (br, bi) = root(1 - x, -y), root(1 + x, y)
+    if name == "arcsin":
+        re, im = x._arctan2(ar * br - ai * bi), asinh(ar * bi - ai * br)
+    else:
+        re, im = 2 * ar._arctan2(br), asinh(br * ai - bi * ar)
+    R = RealField(prec) if prec != 53 else (a._re if isinstance(a, ComplexNumberMP) else a)._R
     re, im = R(re), R(im)
     return re if im == 0 else ComplexNumberMP(ComplexField_(prec), re, im)
 

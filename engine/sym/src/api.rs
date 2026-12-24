@@ -530,7 +530,7 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
         "reduce_trig" => one_(crate::rewrite::reduce_trig(&d(arg(0)))),
         "expand_log" => one_(crate::rewrite::expand_log(&d(arg(0)), a.get(1).copied() != Some("powers"))),
         "simplify_log" => one_(crate::rewrite::simplify_log(&d(arg(0)))),
-        // the expression, then pairs of a base and what the assumptions give of it ("+", "-", "r" real, "?" nothing);
+        // the expression, then pairs of a base and what the assumptions give of it ("+", "-", "*" real, "?" nothing);
         // the result, then the bases met that no pair names
         "canonicalize_radical" => {
             use crate::rewrite::Known;
@@ -540,7 +540,7 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
                     let known = match p.get(1).copied().unwrap_or("?") {
                         "+" => Known::Positive,
                         "-" => Known::Negative,
-                        "r" => Known::Real,
+                        "*" => Known::Real,
                         _ => Known::Nothing,
                     };
                     (d(p[0]), known)
@@ -637,12 +637,17 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
             Some(c) => c.iter().map(encode).collect(),
             None => crate::err::value_error("not a polynomial"),
         },
-        // [numerator, denominator] of e as one fraction, common factors cancelled
-        "fraction" => {
-            let (n, q) = crate::simplify::fraction(&d(arg(0)));
-            vec![encode(&n), encode(&q)]
+        // the numerator; with a second argument [numerator, denominator], a sum of fractions taken as one
+        "numerator" => {
+            let e = d(arg(0));
+            match a.get(1) {
+                Some(_) => {
+                    let (n, q) = crate::simplify::fraction(&e).unwrap_or_else(|| numer_denom(&e));
+                    vec![encode(&n), encode(&q)]
+                }
+                None => one_(numer_denom(&e).0),
+            }
         }
-        "numerator" => one_(numer_denom(&d(arg(0))).0),
         "denominator" => one_(numer_denom(&d(arg(0))).1),
         // the certified sign of a real constant: "1", "-1", "0", or "" if not established
         "const_sign" => {
