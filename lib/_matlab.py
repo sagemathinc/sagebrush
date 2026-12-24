@@ -3874,31 +3874,35 @@ def field_one(obj, name, ctx=None):
 # ------------------------------------------------------------------ assignment
 
 
-def peek(base, path):
-    """the value at a path (for `end` in an assignment's subscripts); [] if it is not there"""
+def peek(base, path, ctx=None):
+    """the value at a path (for `end` in an assignment's subscripts), read with the access of class ctx; None if it is
+    not there"""
     cur = base
     for kind, arg in path:
         if cur is None or isinstance(cur, Undef):
             return None
+        obj = None
         try:
             if kind == "f":
                 if type(cur) is ObjArr and len(cur.a) == 1:
                     cur = cur.a[0]
                 if type(cur) is Obj:
-                    # (a property's value, whoever may read it: the assignment itself checks the access)
                     if arg not in cur.props:
                         return None
-                    cur = cur.props[arg]
-                    continue
-                if type(cur) in (Builtin, Function, Namespace) or type(cur) is Struct and arg not in cur.fields:
+                    obj, cur = cur, cur.props[arg]
+                elif type(cur) in (Builtin, Function, Namespace) or type(cur) is Struct and arg not in cur.fields:
                     return None
-                cur = field(cur, arg)
+                else:
+                    cur = field(cur, arg)
             elif kind == "p":
                 cur = index(cur, arg)
             else:
                 cur = brace(cur, arg)
         except MatlabError:
             return None
+        if obj is not None:
+            # (`end` reads the property: one this code may not read is refused, as o.name is)
+            _cd()._check_get(obj.cls, arg, ctx)
     return cur
 
 

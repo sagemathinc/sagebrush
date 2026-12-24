@@ -218,6 +218,9 @@ test("end in an assignment to an object's property is that property's size", () 
     "Q.m": lines("classdef Q", "  properties", "    y = [1 2 3]", "    c = {1, 2}", "    s = struct('v', [4 5])", "  end",
       "  properties (SetAccess = private)", "    p = [1 2]", "  end", "  methods",
       "    function o = push(o, x)", "      o.y(end+1) = x;", "      o.p(end+1) = x;", "    end", "  end", "end"),
+    "W.m": lines("classdef W", "  properties (GetAccess = private)", "    wo = [1 2 3 4]", "  end", "  methods",
+      "    function r = read(o)", "      r = o.wo;", "    end",
+      "    function o = add(o, x)", "      o.wo(end+1) = x;", "    end", "  end", "end"),
   });
   const cases: [string, string][] = [
     ["o = Q; o.y(end+1) = 9; disp(mat2str(o.y))", "[1 2 3 9]"],
@@ -229,6 +232,17 @@ test("end in an assignment to an object's property is that property's size", () 
     ["o = Q; o.s.v(end+1) = 6; disp(mat2str(o.s.v))", "[4 5 6]"],
     ["o = Q; n = 'y'; o.(n)(end+1) = 5; disp(mat2str(o.y))", "[1 2 3 5]"],
     ["o = Q; [o.y(end+1), z] = deal(1, 2); disp(mat2str(o.y))", "[1 2 3 1]"],
+    // (several targets in one variable: each end is the size before the assignment)
+    ["o = Q; [o.y(end+1), o.y(end+2)] = deal(4, 5); disp(mat2str(o.y))", "[1 2 3 4 5]"],
+    ["o = Q; o.y = []; [o.y(end+1), o.y(end+2)] = deal(4, 5); disp(mat2str(o.y))", "[4 5]"],
+    ["o = Q; o.c = {}; [o.c{end+1}, o.c{end+2}] = deal(4, 5); disp(mat2str([o.c{:}]))", "[4 5]"],
+    ["y = [1 2 3]; [y(end+1), y(end+2)] = deal(4, 5); disp(mat2str(y))", "[1 2 3 4 5]"],
+    ["u.y = [1 2 3]; [u.y(end+1), u.y(end+2)] = deal(4, 5); disp(mat2str(u.y))", "[1 2 3 4 5]"],
+    ["[y(end), y(end+1), k] = deal(7, 8, 9); disp(mat2str([y k]))", "[1 2 3 4 7 8 9]"],
+    // (end reads the property: refused where o.wo is)
+    ["w = W; try, w.wo(end) = 9; catch e, disp(e.message), end, disp(mat2str(w.read()))", "No public property 'wo' for class 'W'.\n[1 2 3 4]"],
+    ["w = W; w = w.add(5); disp(mat2str(w.read()))", "[1 2 3 4 5]"],
+    ["w = W; try, w.wo = [w.wo 5]; catch e, disp(e.message), end, disp(mat2str(w.read()))", "No public property 'wo' for class 'W'.\n[1 2 3 4]"],
     ["q = [Q Q]; q(end).y(end+1) = 8; disp(mat2str([q(1).y q(2).y]))", "[1 2 3 1 2 3 8]"],
     ["t = struct('o', Q); t.o.y(end+1) = 3; disp(mat2str(t.o.y))", "[1 2 3 3]"],
     ["c = {Q}; c{end}.y(end+1) = 4; disp(mat2str(c{1}.y))", "[1 2 3 4]"],
