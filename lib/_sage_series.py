@@ -1739,6 +1739,8 @@ class Series:
             return (_frac(B), self._R._laurent) if rational and (B is _sa().ZZ or _is_padic(B)) else None
         if isinstance(o, int) or (isinstance(o, Series) and o._R._base is B and o._R._laurent == self._R._laurent):
             return None
+        if _is_symbolic(o) and not _symbolic_base(B):
+            return None  # (a constant converts, an expression with a variable does not: _coerce)
         from _sage_series_coerce import Undecided, scalar_kind, target
         k = None if isinstance(o, Series) else scalar_kind(o, B)
         if k == "finite" and B is _sa().QQ and op in ("*", "/", "r/") and o.parent().is_field():
@@ -1880,7 +1882,10 @@ class Series:
             except Exception:
                 return None
         if type(o).__name__ == "Expression":
-            _refuse(op, R, S)
+            if _symbolic_base(B) or _foreign_symbol(o, B):
+                _refuse(op, R, S)
+            # (a symbolic constant converts: 1/2 moves ZZ to QQ, and _coerce refuses pi over QQ)
+            return _sa().QQ if B is _sa().ZZ and not _sa().QQ(o).is_integer() else B
         fraction = type(o).__name__ == "FractionFieldElement"
         if kind == "poly" and not (fraction and _variable_of(o) == R._name and R._name not in _names(B)):
             if _poly_parent(S) or S is B:
