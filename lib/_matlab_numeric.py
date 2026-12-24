@@ -648,6 +648,13 @@ def unmkpp_(nargout, pp):
 
 # ------------------------------------------------------------------ interp2
 
+def _fill_value(v, fname):
+    """the value for queries outside the grid: a real or complex scalar"""
+    if _m._numel(v) != 1 or _m.class_(v) not in ("double", "single"):
+        raise _err("%s: the extrapolation value must be a double or single scalar." % fname)
+    return _m._farr(v).reshape(-1).tolist()[0]
+
+
 @_bs("interp2")
 def interp2_(*args):
     """interp2(X, Y, V, Xq, Yq[, method[, extrapval]]), interp2(V, Xq, Yq), interp2(V[, k]):
@@ -658,10 +665,7 @@ def interp2_(*args):
     single = bool(args) and _m.class_(args[2] if sum(1 for a in args if not _istext(a)) >= 5 else args[0]) == "single"
     method, extrap = "linear", None
     if args and not _istext(args[-1]) and len(args) >= 2 and _istext(args[-2]):
-        extrap = args.pop()
-        if _m._numel(extrap) != 1 or _m.class_(extrap) not in ("double", "single"):
-            raise _err("interp2: the extrapolation value must be a double or single scalar.")
-        extrap = _m._farr(extrap).reshape(-1).tolist()[0]
+        extrap = _fill_value(args.pop(), "interp2")
     if args and _istext(args[-1]):
         method = _text(args.pop()).lower().lstrip("*")
     if method not in ("linear", "nearest", "cubic", "spline"):
@@ -877,12 +881,17 @@ def _interp_axes(grids, V, qs, method, extrap, seq=None):
     n = len(grids)
     seq = list(seq) if seq is not None else ([1, 0] + list(range(2, n)) if n >= 2 else [0])
     nq = qs[0].size
-    out = np.full(nq, np.nan, dtype=V.dtype if V.dtype.kind == "c" else np.float64)
     inside = np.ones(nq, dtype=bool)
     for g, q in zip(grids, qs):
         inside &= (q >= g[0]) & (q <= g[-1])
+    sel = inside if method != "spline" or extrap is not None else ~np.any([np.isnan(q) for q in qs], axis=0)
+    if V.dtype.kind == "c":
+        # (the real and imaginary parts apart: an Inf or NaN in one leaves the other)
+        out = (_by_parts if V.dtype == np.complex64 else _parts)(V, lambda W: _interp_axes(grids, W, qs, method, extrap and 0.0, seq))
+        out[~sel] = np.nan if extrap is None else extrap
+        return out
+    out = np.full(nq, np.nan)
     if method == "spline":
-        sel = inside if extrap is not None else ~np.any([np.isnan(q) for q in qs], axis=0)
         Ws = [_spline_weights(g, q[sel]) for g, q in zip(grids, qs)]
         res = np.zeros(int(np.count_nonzero(sel)), dtype=out.dtype)
         for i in range(res.size):
@@ -931,10 +940,15 @@ def _interp_axes(grids, V, qs, method, extrap, seq=None):
             out[inside] = V[idx]
         else:
             # (one axis at a time, in seq's order: each step (1 - t) a + t b between two values, as MATLAB rounds it)
-            if V.dtype in (np.float32, np.complex64):
+            if V.dtype == np.float32:
                 # (single data in single, as MATLAB computes it: t rounded to single, then each step; complex data's
                 # real and imaginary parts each so, observed MATLAB R2026b, 2026-11-24)
                 t = [tk.astype(np.float32) for tk in t]
+
+            def mix(tk, a, b):
+                # (at a grid line, its own values, whatever is beside it)
+                with np.errstate(invalid="ignore", over="ignore"):
+                    return np.where(tk == 0, a, np.where(tk == 1, b, (1 - tk) * a + tk * b))
 
             def corner(W, level, fixed):
                 if level < 0:
@@ -942,11 +956,13 @@ def _interp_axes(grids, V, qs, method, extrap, seq=None):
                 k = seq[level]
                 a = corner(W, level - 1, fixed[:k] + [lo[k]] + fixed[k + 1:])
                 b = corner(W, level - 1, fixed[:k] + [hi[k]] + fixed[k + 1:])
-                return (1 - t[k]) * a + t[k] * b
-            out[inside] = _by_parts(V, lambda W: corner(W, n - 1, [None] * n)) if V.dtype == np.complex64 else corner(V, n - 1, [None] * n)
+                return mix(t[k], a, b)
+            out[inside] = corner(V, n - 1, [None] * n)
             # (as conv above)
             del corner
     if extrap is not None:
+        if isinstance(extrap, complex):
+            out = out.astype(np.complex128)
         out[~inside] = extrap
     return out
 
@@ -1038,7 +1054,7 @@ def interp3_(*args):
     args = list(args)
     method, extrap = "linear", None
     if len(args) >= 2 and not _istext(args[-1]) and _istext(args[-2]):
-        extrap = _scalar(args.pop())
+        extrap = _fill_value(args.pop(), "interp3")
     if args and _istext(args[-1]):
         method = interp_method(args.pop(), "interp3")
     if len(args) in (1, 2):
@@ -1077,6 +1093,182 @@ def interp3_(*args):
     r = _un_nd(out.reshape(shape))
     if single:
         return _m._canon(_arr(r).astype(np.complex64 if np.iscomplexobj(out) else np.float32))
+    return r
+
+
+# ------------------------------------------------------------------ interpn
+
+def _spline_on_grid(grids, V, gq, extrap):
+    """V's spline (see _interp_axes) on the grid of the query vectors gq: a matrix product along each axis"""
+    if V.dtype.kind == "c":
+        r = _parts(V, lambda W: _spline_on_grid(grids, W, gq, extrap and 0.0)).reshape(tuple(q.size for q in gq))
+    else:
+        r = V
+    sel = np.ones(tuple(q.size for q in gq), dtype=bool)
+    for k, (g, q) in enumerate(zip(grids, gq)):
+        ok = ~np.isnan(q) if extrap is None else (q >= g[0]) & (q <= g[-1])
+        sel &= ok.reshape(tuple(-1 if j == k else 1 for j in range(len(gq))))
+        if V.dtype.kind != "c":
+            W = np.zeros((q.size, g.size))
+            if ok.any():
+                W[ok] = _spline_weights(g, q[ok])
+            r = np.moveaxis(np.tensordot(W, r, axes=([1], [k])), 0, k)
+    if isinstance(extrap, complex):
+        r = r.astype(np.complex128)
+    r = np.array(r)
+    r[~sel] = np.nan if extrap is None else extrap
+    return r.reshape(-1)
+
+
+def _along(dims):
+    """the dimension a vector's values run along, None for one value, -1 for what isn't a vector"""
+    long = [k for k, s in enumerate(dims) if s != 1]
+    return None if not long else long[0] if len(long) == 1 else -1
+
+
+def _real_floats(vs, message, ident=""):
+    for v in vs:
+        if _m.class_(v) not in ("double", "single") or _arr(v).dtype.kind == "c":
+            raise _err(message, ident)
+
+
+@_bs("interpn")
+def interpn_(*args):
+    """interpn(X1, ..., Xn, V, Xq1, ..., Xqn[, method[, extrapval]]), interpn(V, Xq1, ..., Xqn), interpn(V[, k]):
+    interp3's methods in any number of dimensions, on an ndgrid grid (Xk along V's dimension k); in one dimension
+    also pchip and makima. V's dimensions past the n-th are data sets of their own"""
+    args = list(args)
+    name, extrap = None, None
+    if len(args) >= 2 and not _istext(args[-1]) and _istext(args[-2]):
+        extrap = _fill_value(args.pop(), "interpn")
+    if args and _istext(args[-1]):
+        name = args.pop()
+    m = len(args)
+    if m == 0 or any(_istext(a) for a in args):
+        raise _err("Wrong number of input arguments.")
+    first = _m._dims(args[0])
+    vec = _along(first) != -1
+    # (which form: V and k; the grid, V and the queries; or V and the queries)
+    refine = m == 1 or m == 2 and _m._numel(args[1]) == 1
+    n = m // 2
+    if refine:
+        n, X, V, Xq = 1 if vec else len(first), None, args[0], None
+    elif m == 2:
+        if not vec:
+            raise _err("interpn: k must be a nonnegative integer scalar.")
+        X, V, Xq = None, args[0], args[1:]
+    elif m % 2 and len(first) <= max(n, 2) and (n > 1 or vec):
+        X, V, Xq = args[:n], args[n], args[n + 1:]
+    else:
+        n, X, V, Xq = m - 1, None, args[0], args[1:]
+    method = "linear" if name is None else _text(name).lower().lstrip("*")
+    if n > 1 or method not in ("pchip", "makima"):
+        method = "linear" if name is None else interp_method(name, "interpn")
+
+    cls = _m.class_(V)
+    whole = cls.startswith(("int", "uint"))
+    if not whole and cls not in ("double", "single"):
+        raise _err("interpn: the values must be numeric, not %s." % cls)
+    if whole and method != "nearest":
+        raise _err("interpn: integer values need the 'nearest' method.")
+    A = np.array(_arr(V).T) if whole else _nd(V)
+    dims = tuple(_m._dims(V))
+    if n == 1 and _along(dims) != -1:
+        shape, rest = (_m._numel(V),), ()
+    else:
+        dims = dims + (1,) * (n - len(dims))
+        shape, rest = dims[:n], dims[n:]
+    if min(shape) < 2:
+        raise _err("Interpolation requires at least two sample points in each dimension.")
+    A = A.reshape(shape + (_m._prod(rest),))
+
+    if X is None:
+        grids = [np.arange(1.0, s + 1) for s in shape]
+    else:
+        _real_floats(X, "interpn: the grid coordinates must be real double or single values.")
+        bad = _err("GridVectors must define a grid whose size is compatible with the Values array.", "MATLAB:griddedInterpolant:MixedGridCoordSizeErrId")
+        if all(_along(_m._dims(G)) != -1 for G in X):
+            grids = [np.array(_m._farr(G).reshape(-1), dtype=np.float64) for G in X]
+            if tuple(g.size for g in grids) != tuple(shape):
+                raise bad
+        else:
+            sizes = {tuple(_m._dims(G)) for G in X}
+            if len(sizes) != 1:
+                raise _err("Grid arrays must have NDGRID structure.", "MATLAB:griddedInterpolant:BadGridErrId")
+            size = sizes.pop()
+            if size + (1,) * (n - len(size)) != tuple(shape):
+                raise bad
+            grids = []
+            for k, G in enumerate(X):
+                a = np.moveaxis(_nd(G).reshape(shape), k, 0)
+                g = a[(slice(None),) + (0,) * (n - 1)]
+                if not np.all(a == g.reshape((-1,) + (1,) * (n - 1))):
+                    raise _err("Grid arrays must have NDGRID structure.", "MATLAB:griddedInterpolant:BadGridErrId")
+                grids.append(np.array(g, dtype=np.float64))
+
+    gq = None
+    if refine:
+        k = 1.0
+        if m == 2:
+            _real_floats(args[1:], "interpn: k must be a nonnegative integer scalar.")
+            k = _scalar(args[1])
+            if not (0 <= k < _math.inf and k == _math.floor(k)):
+                raise _err("interpn: k must be a nonnegative integer scalar.")
+        if k == 0:
+            return V
+        gq = [np.arange(1.0, s + 2.0 ** -k / 2, 2.0 ** -k) for s in shape]
+        qshape = tuple(gq[0].size if s != 1 else 1 for s in dims) if vec else tuple(q.size for q in gq)
+    else:
+        _same_query_type(Xq)
+        _real_floats(Xq, "Query coordinates must be of type double or single, and real.")
+        sizes = [tuple(_m._dims(q)) for q in Xq]
+        qs = [np.array(_nd(q).reshape(-1), dtype=np.float64) for q in Xq]
+        ways = {_along(s) for s in sizes}
+        if len(set(sizes)) == 1:
+            qshape = sizes[0]
+            if n == 1:
+                gq = qs
+        elif -1 not in ways and len(ways - {None}) > 1:
+            # (vectors of different orientations: their grid)
+            gq = qs
+            qshape = tuple(q.size for q in gq)
+        else:
+            raise _err("interpn: the query arrays must be of one size, or vectors of different orientations for a grid.")
+    if gq is not None and (method != "spline" or n == 1):
+        qs = [np.array(g.reshape(-1)) for g in np.meshgrid(*gq, indexing="ij")]
+
+    grids, A = _increasing(A, grids)  # (A's last axis, the data sets, has no grid)
+    method = _cubic_or_else(grids, method)
+    if whole:
+        # (the nearest value itself, whatever its size: no trip through a double)
+        at = _interp_axes(grids, np.arange(float(_m._prod(shape))).reshape(shape), qs, "nearest", None, range(n))
+        if np.isnan(at).any():
+            raise _err("interpn: query points outside the grid are not supported for integer values in Sagebrush.")
+        out = A.reshape((-1, A.shape[-1]))[at.astype(np.int64)]
+        return _un_nd(out.reshape(tuple(qshape) + tuple(rest)))
+    if method == "linear" and cls == "single":
+        A = A.astype(np.complex64 if A.dtype.kind == "c" else np.float32)
+    pages = []
+    for p in range(A.shape[-1]):
+        W = A[..., p]
+        if method in ("pchip", "makima"):
+            import _matlab_poly
+            r = np.array(_m._farr(_matlab_poly.interp1_n(_un_nd(grids[0]), _un_nd(W), _un_nd(qs[0]), Char(method))).reshape(-1))
+            out_of = ~((qs[0] >= grids[0][0]) & (qs[0] <= grids[0][-1]))
+            if method == "makima" and extrap is None:
+                out_of = np.isnan(qs[0])
+            if isinstance(extrap, complex):
+                r = r.astype(np.complex128)
+            r[out_of] = np.nan if extrap is None else extrap
+        elif method == "spline" and gq is not None:
+            r = _spline_on_grid(grids, W, gq, extrap)
+        else:
+            r = _interp_axes(grids, W, qs, method, extrap, range(n))
+        pages.append(r)
+    out = np.stack(pages, axis=-1) if pages else np.zeros((_m._prod(qshape), 0))
+    r = _un_nd(out.reshape(tuple(qshape) + tuple(rest)))
+    if cls == "single":
+        return _m._canon(_arr(r).astype(np.complex64 if out.dtype.kind == "c" else np.float32))
     return r
 
 
