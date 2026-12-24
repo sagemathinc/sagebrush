@@ -2747,7 +2747,7 @@ class Expression:
         groups = {}
         order = []
         for t in self.operands():
-            n, d = t.numerator_denominator()
+            n, d = t.numerator_denominator(normalize=False)
             k = repr(d)
             if k not in groups:
                 groups[k] = [d, []]
@@ -5567,7 +5567,7 @@ def _is_real(e, sage=False):
         f, args = t[4:], e.operands()
         if f == "abs":
             return True
-        if f in _REAL_AT_REAL or f == "conjugate":
+        if f in _REAL_AT_REAL:
             return all(_is_real(a, sage) for a in args)
         if f == "arctan2":
             # arctan2(y, x) is real for x > 0, or x < 0 and y != 0 (Sage
@@ -7616,7 +7616,7 @@ def _sum_binomial(f, v, a, b):
     r = _geom_ratio(q, v)
     r = (q.subs({v: v + 1}) / q if r is None else r).simplify_rational()
     if vn not in r._names():
-        A, B = r.numerator(), r.denominator()
+        A, B = r.numerator(normalize=False), r.denominator(normalize=False)
         q0 = q.subs({v: 0})
         if not B._names():
             return q0 * (r + 1) ** n
@@ -7626,8 +7626,8 @@ def _sum_binomial(f, v, a, b):
         # B^n is not a factor of q0: keep (r + 1)^n only when the k = 1
         # term already divides by B (x^k/y^k), so no domain is lost
         q1 = q.subs({v: 1}).simplify_rational()
-        t = (q1.denominator() / B).simplify_rational()
-        if not t.denominator()._names():
+        t = (q1.denominator(normalize=False) / B).simplify_rational()
+        if not t.denominator(normalize=False)._names():
             return q0 * ((A + B) / B) ** n
     return None
 
@@ -7725,7 +7725,7 @@ def _sum_signed_rational(f, v, a):
                 if rt.is_trivial_zero():
                     return _expr(0)
                 raise ValueError("Sum is divergent.")
-            num, den = rt.numerator(), rt.denominator()
+            num, den = rt.numerator(normalize=False), rt.denominator(normalize=False)
             if num.is_polynomial(v) and den.is_polynomial(v) and num.degree(v) >= den.degree(v):
                 raise NotImplementedError("the sum of an alternating series with a polynomial part is not available in sagebrush yet")
     if sp is None:
@@ -7734,7 +7734,7 @@ def _sum_signed_rational(f, v, a):
     # (over a common denominator: a sum such as 1/k + 1/(k*(k + 1)) is its
     # own numerator, with no denominator, and left this path: XE16)
     rt = r.simplify_rational()
-    num, den = rt.numerator(), rt.denominator()
+    num, den = rt.numerator(normalize=False), rt.denominator(normalize=False)
     if not (num.is_polynomial(v) and den.is_polynomial(v)):
         return None
     if vn not in den._names() and (s == 1 or vn not in num._names()):
@@ -9639,7 +9639,7 @@ def _laplace(f, t, s):
                     if str(ab[0]) != "0":
                         # (Sage's form: the shifted transform over its expanded denominator)
                         G = G.subs({S: S - ab[0]})
-                        G = G.numerator() / G.denominator().expand()
+                        G = G.numerator(normalize=False) / G.denominator(normalize=False).expand()
                     return e**ab[1] * G
             if kop[0] == "fun:heaviside":
                 ab = _lin_in(k.operands()[0], t)

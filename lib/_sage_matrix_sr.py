@@ -831,14 +831,14 @@ def _sr_written_denominator(x, den):
     """The denominator den of x in the form that Sage prints when the terms
     of x have polynomial denominators. The caller compares the values."""
     fraction, restore = _sr_rational_form(x)
-    factored = fraction.factor().denominator()
+    factored = fraction.factor().denominator(normalize=False)
     if _sr_associated(factored.subs(restore), den, integral=True):
         den = factored
     # Keep a common denominator in its original form, e.g. x^2 - 1.
     if fraction._op()[0] == "add":
         raw = _sa().SR(1)
         for term in fraction.operands():
-            raw = _sr_lcm(raw, term.denominator(), entry=True)
+            raw = _sr_lcm(raw, term.denominator(normalize=False), entry=True)
         scale = _sr_rational((raw / den).factor())
         if isinstance(scale, (int, _F)):
             if scale == 1:
@@ -852,7 +852,7 @@ def _sr_written_denominator(x, den):
                     if numerator._op()[0] == "add" and raw._op()[0] != "add":
                         den = raw
     else:
-        raw = fraction.denominator()
+        raw = fraction.denominator(normalize=False)
         if raw._s != den._s and raw._op()[0] == "add":
             # A numeric cancellation can change the content of a sum.
             scale = _sr_rational((raw / den).factor())

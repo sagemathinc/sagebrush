@@ -1345,7 +1345,7 @@ def _irrational(v):
             w = w.simplify_rational()
         if "_irr" not in w._names():
             continue
-        parts = [p.expand() for p in w.numerator_denominator()]
+        parts = [p.expand() for p in w.numerator_denominator(normalize=False)]
         if not all(p.is_polynomial(t) for p in parts):
             continue
         # (P/Q isn't constant: P'Q - PQ' isn't 0)

@@ -5861,11 +5861,13 @@ def _ev_arcsin(name, a, prec):
     nothing cancels in the sum; its logarithm is small with z, so that many more bits are worked with."""
     x, y = (a._re, a._im) if isinstance(a, ComplexNumberMP) else (a, a._R(0))
     if x._special or y._special:
-        raise NotImplementedError("%s of %s is not available in sagebrush yet" % (name, a))
+        return RealField(prec)(float("nan"))
     size = max(abs(x), abs(y))
     small = max(0, -int(size._m.bit_length() + size._e)) if size._m else 0
-    if small > 1 << 14:
-        raise NotImplementedError("%s of a number this close to 0 is not available in sagebrush yet" % name)
+    if small > prec + 40:
+        # (arcsin(z) is z(1 + z^2/6 + ...), z itself at this precision)
+        z = ComplexNumberMP(ComplexField_(prec), RealField(prec)(x), RealField(prec)(y))
+        return z if name == "arcsin" else ComplexNumberMP(ComplexField_(prec), RealField(prec).pi() / 2 - z._re, -z._im)
     W = RealField(prec + 40 + 2 * small)
     flip = y > 0 or y == 0 and x < 0
     x, y = (W(-x), W(-y)) if flip else (W(x), W(y))
