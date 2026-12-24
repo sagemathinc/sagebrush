@@ -774,7 +774,7 @@ const BACK_MS = 120_000;
  *  asked or never did). */
 async function waitRestart(dir: string, pid: number, to: string, seconds: number, what: "upgrade" | "rollback" | "restart"): Promise<Back> {
   const until = Date.now() + seconds * 1000;
-  let last = "", gone = 0, since = 0, blocked: HostStatus | null = null;
+  let last = "", gone = 0, since = 0, blocked: HostStatus | null = null, holding = 0;
   while (Date.now() < until && !(gone && Date.now() - gone > BACK_MS)) {
     await sleep(1000);
     const s = await adminCall(dir, "status"), old = s ? null : oldHost(dir);
@@ -793,14 +793,14 @@ async function waitRestart(dir: string, pid: number, to: string, seconds: number
       say(`The ${what} to ${to} didn't go ahead (cancelled, or it no longer checked out): still sagebrush-host ${s.version}.`);
       return { is: "cancelled", s };
     }
-    if (s) gone = 0; else gone ||= Date.now();
+    if (s) { gone = 0; holding = s.draining!.paused ? 0 : s.notebooks ?? 0; } else gone ||= Date.now();
     const line = s ? `waiting for ${waitsFor(s)}` : "restarting…";
     if (line !== last) { say(line); last = line; }
   }
   // (restarted already, and waiting for its port: nothing more comes of its turns)
   if (blocked) return { is: "waiting", s: blocked };
   if (gone) return { is: "gone", s: {} };
-  say(`Not restarted yet: it still will, once its turns end. To see:${lines(command(dir, "upgrade", "--status"))}`);
+  say(`Not restarted yet: it still will, once ${holding ? `${holding} notebook(s) that hold variables are closed (at most a day), and its turns end` : "its turns end"}. To see:${lines(command(dir, "upgrade", "--status"))}`);
   return { is: "later", s: {} };
 }
 
@@ -844,7 +844,7 @@ export async function upgradeCli(argv: string[], rollback = false) {
   const what = rollback ? "rollback" : "upgrade", to = r.to ?? "";
   // (when idle, it waits first for the notebooks that hold variables, then for the turns)
   const waits = got["--now"] ? "" : r.notebooks ? `waiting, at most a day, for ${r.notebooks} notebook(s) that hold variables to be closed. To restart now, and lose those variables` : r.waiting ? `waiting for ${r.waiting} running turn(s) to end. To stop them` : "";
-  say(`${rollback ? "Rolling back" : "Upgrading"} ${s0.version} → ${to}${waits ? `: ${waits}:${lines(command(dir, what, "--now"))}` : "."}`);
+  say(`${rollback ? "Rolling back" : "Upgrading"} ${s0.version} → ${to}${waits ? `: ${waits}:${lines(command(dir, what, "--now"))}` : got["--now"] && r.notebooks ? `. ${r.notebooks} notebook(s) lose their variables.` : "."}`);
   if (got["--no-wait"]) return;
   const b = await waitRestart(dir, s0.pid, to, Number(got["--wait"] ?? 3600), what);
   const v = b.is === "up" ? b.s.version : b.is === "old" ? b.version : null;

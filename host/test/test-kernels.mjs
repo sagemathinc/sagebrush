@@ -105,6 +105,15 @@ await again.call("kernel.attach", { id: "k1", have });
 ok([9, 10, 11, 12, 13, 14].every((i) => msgs(again, "k1").some((x) => x.m?.id === i && x.m.done)) && msgs(again, "k1").every((x, i, a) => !i || x.n > a[i - 1].n) && !text(again, "k1", 10), "…only output: where each run ended is kept, in order", msgs(again, "k1").map((x) => x.n));
 again.close();
 
+// …also when one run's output alone is more than all that's kept
+{
+  const from = msgs(A2, "k1").at(-1).n;
+  for (const [i, code] of [[90, "echo x"], [91, `big 20000`], [92, "echo z"]]) await run(A2, "k1", i, code);
+  const p = await page(devA, "browser", false), r = await p.call("kernel.attach", { id: "k1", have: from });
+  ok(r.result?.lost === true && [90, 91, 92].every((i) => msgs(p, "k1").some((x) => x.m?.id === i && x.m.start) && msgs(p, "k1").some((x) => x.m?.id === i && x.m.done)) && !text(p, "k1", 91) && text(p, "k1", 92) === "z", "…even when one run's output alone is more than that", msgs(p, "k1").map((x) => JSON.stringify(x.m ?? x).slice(0, 60)));
+  p.close();
+}
+
 for (const seq of [1, 2, 2, 1]) await A2.call("kernel.send", { id: "k1", seq, m: { id: 100 + seq, code: `echo s${seq}` } });
 await A2.call("kernel.send", { id: "k1", seq: 3, m: { id: 103, code: "echo s3" } });
 await over(A2, "k1", 103);
@@ -121,6 +130,13 @@ ok(reason(await A2.call("kernel.send", { id: "k1", m: {} })) === "not_running" &
 await A2.call("kernel.start", { id: "k2", path: nb });
 await A2.call("kernel.send", { id: "k2", m: { id: 1, code: "die" } });
 ok(/ended with status 9: Error: out of memory/.test((await until(() => exit(A2, "k2"))) ?? ""), "its server ends: the page is told, with what it said", exit(A2, "k2"));
+process.env.STUB_SLOW = "400";
+await A2.call("kernel.start", { id: "s1", path: nb });
+await A2.call("kernel.send", { id: "s1", m: { id: 1, code: "wait 5000" } }); await A2.call("kernel.interrupt", { id: "s1", upTo: 1 });
+ok((await over(A2, "s1", 1))?.m.error === true, "an interrupt before the interpreter is up ends the run it was for");
+delete process.env.STUB_SLOW;
+await A2.call("kernel.send", { id: "s1", seq: 1, m: { id: 2, code: "refuse" } }); await A2.call("kernel.send", { id: "s1", seq: 2, m: { id: 3, code: "echo late" } });
+ok(/refused a message \(500\)/.test((await until(() => exit(A2, "s1"))) ?? "") && !text(A2, "s1", 3), "a message its server refuses: the kernel ends, said so, and nothing after it runs", exit(A2, "s1"));
 process.env.STUB_FAIL = "1";
 await A2.call("kernel.start", { id: "k3", path: nb });
 ok(/^it didn't start: .*status 3: Error: no notebook page here$/.test((await until(() => exit(A2, "k3"))) ?? ""), "a program that fails to start: its own words, no stack", exit(A2, "k3"));
@@ -165,6 +181,22 @@ const place = new Place({ home, dir });
 openKernels({ dir, place, log: () => {} });
 ok(!!(await until(() => !alive(left.pid), 3000)) && alive(other.pid), "after a kill, the next start ends the server it left, and never another process with a used id");
 other.kill("SIGKILL");
+{
+  // (two hosts on one folder: this process stands for the other one, and a server is ended only once its host is)
+  const one = openKernels({ dir, place, log: () => {}, command: () => stub }), notes = [], p1 = { id: "c1", device: "d", notify: (m, x) => (notes.push([m, x]), true) };
+  one.start(p1, "a", nb); await until(() => notes.some(([, x]) => x.m?.ready), 5000);
+  const list = () => JSON.parse(readFileSync(state, "utf8")).data.servers, pid = list()[0].pid;
+  const two = openKernels({ dir, place, log: () => {}, command: () => stub });
+  two.start({ ...p1, id: "c2", notify: () => true }, "b", nb); await until(() => list().length === 2, 3000);
+  ok(alive(pid) && list().length === 2 && !notes.some(([m]) => m === "kernel.exit"), "a second host on the folder leaves the first one's kernels, and both are on the list", [list(), notes.at(-1)]);
+  two.stopAll();
+  ok(alive(pid) && list().length === 1 && list()[0].pid === pid, "…and takes only its own off it", list());
+  one.stopAll();
+  const lost = spawn("sleep", ["300"], { detached: true, stdio: "ignore" });
+  writeFileSync(state, JSON.stringify({ v: 1, data: { servers: [{ pid: lost.pid, started: startedAt(lost.pid), by: { pid: process.pid, started: "another start 1 ab" } }] } }));
+  openKernels({ dir, place, log: () => {} });
+  ok(!!(await until(() => !alive(lost.pid), 3000)) && list().length === 0, "one whose host is over, its number used again, is ended", list());
+}
 writeFileSync(state, JSON.stringify({ v: 99, data: {} }));
 const K = openKernels({ dir, place, log: () => {}, command: () => stub });
 const quiet = { id: "c", device: "d", notify: () => true };
@@ -200,6 +232,10 @@ if (process.env.REAL) {
   ok(!!(await fin(2, 8000))?.p.m.error && /KeyboardInterrupt/.test(out(2)), "REAL: interrupted", out(2).slice(-200));
   R.send(P, "r", { id: 3, code: "print(x * 6)" });
   ok(!!(await fin(3, 8000)) && out(3).trim() === "42", "REAL: its variables are kept", out(3));
+  // (given and interrupted before the interpreter is up)
+  R.start(P, "r2", nb); R.send(P, "r2", { id: 11, code: "import time; time.sleep(1); print(42)" }); R.interrupt(P, "r2", 11);
+  const ended = await until(() => seen.find((x) => x.p.id === "r2" && x.p.m?.id === 11 && (x.p.m.done || x.p.m.skipped)), 40_000);
+  ok(!!(ended?.p.m.skipped || ended?.p.m.error) && !out(11).includes("42"), "REAL: interrupted before the interpreter was up", ended);
   R.stopAll();
 }
 proxy.close();

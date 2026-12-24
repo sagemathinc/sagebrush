@@ -14,16 +14,18 @@ const server = http.createServer(async (req, res) => {
   if (!m) return void res.writeHead(404).end();
   if (m[2] === "events") {
     res.writeHead(200, { "Content-Type": "text/event-stream" }); res.write(": sagebrush\n\n");
-    sessions.set(m[1], { res, stopped: 0, chain: Promise.resolve() });
-    res.write(`data: ${JSON.stringify({ ready: true })}\n\n`);
+    // (STUB_SLOW: the interpreter runs a moment later, and until then an interrupt is dropped, as src/notebook.ts does)
+    const s = { res, stopped: 0, up: false, chain: new Promise((r) => setTimeout(r, Number(process.env.STUB_SLOW ?? 0))).then(() => { s.up = true; res.write(`data: ${JSON.stringify({ ready: true })}\n\n`); }) };
+    sessions.set(m[1], s);
     return;
   }
   const s = sessions.get(m[1]);
   if (!s) return void res.writeHead(404).end();
   const parts = []; for await (const c of req) parts.push(c);
   const body = JSON.parse(Buffer.concat(parts).toString());
+  if (body.code === "refuse") return void res.writeHead(500).end();
   res.end("ok");
-  if (m[2] === "interrupt") { s.stopped = body.upTo; return; }
+  if (m[2] === "interrupt") { if (s.up) s.stopped = body.upTo; return; }
   const post = (x) => s.res.write(`data: ${JSON.stringify(x)}\n\n`), id = body.id;
   s.chain = s.chain.then(async () => {
     if (body.init) return;
