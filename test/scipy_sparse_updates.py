@@ -1,4 +1,9 @@
-"""Seed 20748. Regenerate with CPython 3.14.10, NumPy 2.5.1 and SciPy 1.18.1."""
+"""Seed 20748. Regenerate with CPython 3.14.10, NumPy 2.5.1 and SciPy 1.18.1:
+
+    python scipy_sparse_true_division_reference.py scipy_sparse_updates.py
+
+That corrects LIL and DOK / and /= only. SciPy's own 17 lines for them are in scipy_sparse_updates.scipy.out.
+"""
 import sys
 sys.tracebacklimit = 0
 from random import Random
