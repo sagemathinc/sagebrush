@@ -514,6 +514,11 @@
    "out_sha256": "626e7cefdec30ae64ba8e7d2afc1b6cda46cdd0c78f6b2f2a15258a00f351647",
    "r_sha256": "270acfc4ef7f487f9bd42139cc84da0c72f2699b27c81b9496541ce9fb9939f0"
   },
+  "rill-tests/df/test_41.R": {
+   "cases": 221,
+   "out_sha256": "4bda6b8bda97ba6e3aff86486ebd4f098ca2ebe677069138f6cd9c55baf92b41",
+   "r_sha256": "f1a9ebb1fabb36d19389e09d27c6cee3f6ba244e70e9fb1d64d526028514ac40"
+  },
   "rill-tests/df/test_5.R": {
    "cases": 8,
    "out_sha256": "223c6a3da235e546cbb1adef5e4c5cc83f7c72896b2a22ab1cc0fd6acd60d019",
@@ -594,6 +599,11 @@
    "out_sha256": "937497b172776c443c0855d2998bc9385f785aee337cfda69b513e962c5a1ffc",
    "r_sha256": "ac2cf427e21665930b69fd972a1b4595523c0afab9a41a59639e49b04e6fe0a3"
   },
+  "rill-tests/df/test_82.R": {
+   "cases": 24,
+   "out_sha256": "6784326492d2e35e5d9ca66a3e4b5136d95631bcbdf9eb8bacb5d58bfd50c2f1",
+   "r_sha256": "51d78b3a41bc222590bed96813054961a99da45eaa8f04f969bd3cd4ed43187e"
+  },
   "rill-tests/df/test_83.R": {
    "cases": 20,
    "out_sha256": "7c00a8395f152fd56ad0c8122356c37587d24b8a5d0b5ffc23d24c42d6d2c794",
@@ -635,14 +645,14 @@
    "r_sha256": "aada266759bb48ea328b95ab49bd3cb28267e622a7fb9e0b5fd545b2fb3d2baf"
   },
   "rill-tests/df/test_90.R": {
-   "cases": 11,
-   "out_sha256": "d96363e6457e742cfbf2eba143ffbe6e14888b11ffc19f9ba46fc62e7bd4b1c2",
-   "r_sha256": "de8b255ed7b1c897ba11ee134f02516cd8bb02aa941580bf94c23192da0a8dc2"
+   "cases": 30,
+   "out_sha256": "4d9a211280737f3267e817533244c486284a1b61895784f165bf9dce2e8e5f31",
+   "r_sha256": "1da00d8a882d0e1720f397236e23497ba1ea038467afd76c9abdaab729d019fe"
   },
   "rill-tests/df/test_92.R": {
-   "cases": 20,
-   "out_sha256": "36de291bdecbc357bc139687eaa45efc4d3f5d9ac1c260881b106ac4a6fb0363",
-   "r_sha256": "a83b3991d7a31bc69cd05396d8593fd11cac9b7cc84f16faf8e0ae3edbb839aa"
+   "cases": 35,
+   "out_sha256": "943a86ee673acc7d88432b2c47497b71cd4ee8dc15c4a825ebdb66ecf712b5f4",
+   "r_sha256": "d98937b146469309c0e38d57f320edf8ca4273d0bae464b056f2bf196657bcd4"
   },
   "rill-tests/dist-boundaries/test_1.R": {
    "cases": 1,
