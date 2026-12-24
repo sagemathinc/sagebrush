@@ -803,7 +803,15 @@ class MPolynomialRing_(_ParentMethods):
         return MPolynomial(self, {(0,) * self._n: c})
 
     def __getitem__(self, names):
-        return _sa().PolynomialRing(self, names)
+        """The polynomial ring over this ring, and with double brackets the power series ring.
+
+        EXAMPLES::
+
+            sage: QQ['a,b'][['y']]
+            Power Series Ring in y over Multivariate Polynomial Ring in a, b over Rational Field
+        """
+        from _sage_poly import _bracket_ring
+        return _bracket_ring(self, names)
 
     def fraction_field(self):
         """The field of fractions.
@@ -5534,7 +5542,15 @@ class _FractionField:
         return hash(("Frac", self._R))
 
     def __getitem__(self, names):
-        return _sa().PolynomialRing(self, names)
+        """The polynomial ring over this ring, and with double brackets the power series ring.
+
+        EXAMPLES::
+
+            sage: Frac(QQ['a,b'])[['y']]
+            Power Series Ring in y over Fraction Field of Multivariate Polynomial Ring in a, b over Rational Field
+        """
+        from _sage_poly import _bracket_ring
+        return _bracket_ring(self, names)
 
     def is_field(self, proof=True):
         return True

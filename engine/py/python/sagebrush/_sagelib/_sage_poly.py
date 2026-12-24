@@ -1099,6 +1099,10 @@ def _bracket_ring(base, names):
     # a name, since a positional string of digits would specify a count.
     if isinstance(names, str) and "," not in names:
         names = (names,)
+    if isinstance(names, list) and names:
+        # (double brackets, RR[['y']]: power series, as Sage's)
+        from _sage_series import _series_ring_from_list
+        return _series_ring_from_list(base, names)
     return PolynomialRing(base, names)
 
 

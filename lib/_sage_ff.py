@@ -4885,7 +4885,15 @@ class PolynomialRing_ff_(_ParentMethods):
             yield Polynomial_ff(self, c + [self._base.one()])
 
     def __getitem__(self, names):
-        return _sa().PolynomialRing(self, names)
+        """The polynomial ring over this ring, and with double brackets the power series ring.
+
+        EXAMPLES::
+
+            sage: GF(5)['x'][['y']]
+            Power Series Ring in y over Univariate Polynomial Ring in x over Finite Field of size 5
+        """
+        from _sage_poly import _bracket_ring
+        return _bracket_ring(self, names)
 
 
 def PolynomialRing_ff(base, name="x"):

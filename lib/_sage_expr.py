@@ -3604,8 +3604,15 @@ class _SymbolicRing:
         return True
 
     def __getitem__(self, names):
-        from _sage_poly import PolynomialRing
-        return PolynomialRing(self, names)
+        """The polynomial ring over this ring, and with double brackets the power series ring.
+
+        EXAMPLES::
+
+            sage: SR['y'], SR[['y']]
+            (Univariate Polynomial Ring in y over Symbolic Ring, Power Series Ring in y over Symbolic Ring)
+        """
+        from _sage_poly import _bracket_ring
+        return _bracket_ring(self, names)
 
     def __reduce__(self):
         # (one SR: a pickle or a copy of it is SR itself, as in Sage)

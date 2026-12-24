@@ -586,9 +586,11 @@ class _AlgebraicField(_ParentMethods):
 
             sage: AA['s,t'].gens(), QQbar['u,v'].gens()
             ((s, t), (u, v))
+            sage: AA[['y']]
+            Power Series Ring in y over Algebraic Real Field
         """
         import _sage_poly
-        return _sage_poly.PolynomialRing(self, names)
+        return _sage_poly._bracket_ring(self, names)
 
     def __call__(self, x=0):
         """Convert a number or an exact symbolic expression.
