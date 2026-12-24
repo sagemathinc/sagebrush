@@ -5,14 +5,14 @@
 //   bun host/test/test-openmodel.mjs
 // ci: checks.1 order=58 runner=bun
 import { execSync } from "node:child_process";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ModelStore, baseOf, RUN_WARNING, CHATS_WARNING, GH_WARNING } from "../src/agents/openmodel/models.ts";
 import { pathFor, openTools, toolSpecs } from "../src/agents/openmodel/tools.ts";
 import { textToolCall, trimSession, WEB_TOOL, TEXT_CALL_NUDGE, REPEAT_STOP } from "../src/agents/openmodel/pi.ts";
 import { scrub, isBatchId, BATCH_ONLY } from "../src/agents/openmodel/words.ts";
 import { isSmall, systemFor } from "../src/agents/openmodel/prompt.ts";
-import { notebookText } from "../src/agents/openmodel/notebook-text.ts";
+import { notebookFromText, notebookText } from "../src/agents/openmodel/notebook-text.ts";
 import { startHost } from "../src/main.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
@@ -188,6 +188,25 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
     got18.push([how, e.isError ? e.text : JSON.parse(readFileSync(join(cwd, "twins.ipynb"), "utf8")).cells.filter((c) => c.cell_type === "code").map((c) => `${c.id === "one" || c.id === "two" ? c.id : "new"}:${c.execution_count}:${(c.outputs ?? []).map((o) => o.text.join("").trim()).join()}:${c.metadata.tags ?? ""}`).join(" ")]);
   }
   ok(JSON.stringify(got18) === JSON.stringify([["edit", "one:null::one two:2:2:two"], ["write", "one:null::one two:2:2:two"], ["write the second", "one:1:1:one two:null::two"], ["edit between", "new:null:: one:1:1:one two:2:2:two"]]), "(18) of two cells with the same code, the one an edit (or a whole write) leaves alone keeps its own id, metadata, count and output; the other, never", got18);
+  // (18b) a cell an edit or a whole write leaves alone keeps its attachments, a raw cell's as a Markdown one's; so does
+  // one whose own text changed
+  {
+    const files = { "note.txt": { "text/plain": "keep me" } }, pic = { "p.png": { "image/png": "AAAA" } };
+    const book = JSON.stringify({ cells: [{ cell_type: "markdown", id: "h", metadata: {}, source: ["# Old"] }, { cell_type: "raw", id: "r", metadata: {}, attachments: files, source: ["raw text"] }, { cell_type: "markdown", id: "m", metadata: {}, attachments: pic, source: ["![](attachment:p.png)"] }], metadata: {}, nbformat: 4, nbformat_minor: 5 });
+    const plain = notebookText("att.ipynb", book), kept = [];
+    for (const [name, args] of [["edit", { old_string: "# Old", new_string: "# New" }], ["write", { content: plain.replace("# Old", "# New") }], ["edit", { old_string: "raw text", new_string: "raw words" }]]) {
+      writeFileSync(join(cwd, "att.ipynb"), book);
+      const r = await tools.call("read", { path: "att.ipynb" }, sig), rev = /revision (sha256:[0-9a-f]+)/.exec(r.text)?.[1];
+      const e = await tools.call(name, { path: "att.ipynb", expected_revision: rev, ...args }, sig);
+      const cells = e.isError ? [] : JSON.parse(readFileSync(join(cwd, "att.ipynb"), "utf8")).cells;
+      const changed = /# New|raw words/.test(JSON.stringify(cells));
+      kept.push(changed && JSON.stringify(cells.map((c) => [c.id, c.cell_type, c.attachments ?? null])) === JSON.stringify([["h", "markdown", null], ["r", "raw", files], ["m", "markdown", pic]]) ? "kept" : e.isError ? e.text : cells);
+    }
+    // (a number JavaScript's JSON rounds, in attachments: written back as it was)
+    const big = book.replace('"keep me"', '{"id": 9007199254740993, "x": 1e400}').replace('"AAAA"', '{"id": 9007199254740995}'), back = notebookFromText("att.ipynb", notebookText("att.ipynb", big).replace("# Old", "# New"), big);
+    ok(back.includes("# New") && /"id": 9007199254740993,\s*"x": 1e400/.test(back) && back.includes('"id": 9007199254740995') && !back.includes("sagebrush-number") && !/"numbers"/.test(back), "(18b) …their numbers digit for digit, past 2^53 too", back);
+    ok(kept.join() === "kept,kept,kept", "(18b) an edit or a whole write of a notebook keeps the attachments of its raw and Markdown cells", kept);
+  }
   // (19) a whole write that drops one of two cells with the same code: the one kept keeps its own results, whichever it is
   {
     const md = (id, t) => ({ cell_type: "markdown", id, metadata: {}, source: [t] });
@@ -747,6 +766,18 @@ H.stop();
     W.models.set(wm.id, { ghReads: false });
     appendFileSync(join(box, "log.txt"), "UNSAID own\n");
     ok(await said(id, /are off for the model this conversation uses now/) && !/UNSAID/.test(hostSaid(id)) && W.watches.list(id).every((w) => w.state === "ended"), "GitHub reads off: the watches that came with them end, with a plain note", hostSaid(id));
+
+    // (a wake, its host killed as the model's provider got its request: not asked again, and the person is told)
+    const id5 = chat(), D5 = join(H2, ".state5"), asked = () => seen.filter((x) => /wake KILL/.test(textOf(lastUser(x.body)))).length;
+    let copied = false;
+    mkdirSync(join(opts.dir, "chats", id5, "agent"), { recursive: true }); writeFileSync(join(opts.dir, "chats", id5, "agent", "openmodel-session.json"), "not a session"); // (its turn says so before the request: that isn't its answer)
+    script = (b) => { if (/wake KILL/.test(lastUser(b)) && !copied) { copied = true; cpSync(opts.dir, D5, { recursive: true }); } return { text: "ok" }; };
+    W.watches.wake(id5, "wake KILL");
+    await until(async () => { await step(id5); return asked() === 1; }, 20_000); await idle(id5); W.stop();
+    W = startHost({ ...opts, dir: D5 });
+    await new Promise((r) => setTimeout(r, 300)); await step(id5); await step(id5);
+    const notes = W.chats.get(id5).after(0, 1e9).filter((e) => e.method === "chat.notice").map((e) => e.params.text);
+    ok(copied && asked() === 1 && notes.length === 1 && /may not have been answered/.test(notes[0]), "an open model: the host killed as the provider got a wake's request: the next start doesn't ask again, and says so", { copied, asked: asked(), notes });
   } finally { W.stop(); for (const k of ["HOME", "PATH"]) process.env[k] = was[k]; }
 }
 server.stop(true);

@@ -63,7 +63,7 @@ This doesn't stop an agent that reads the host's key file. The isolation profile
 - Each check becomes a fixed argv for the host's own `gh` (`execFile`, no shell), with a time limit and an output cap.
 - At most 4 checks run at once.
 - A result is kept for a minute per check. A run already under way is shared.
-- With no `gh`, or `gh` not signed in, the check is **unavailable**, and says so.
+- With no `gh`, or `gh` not signed in (or unable to reach GitHub: asked again after 15 seconds), the check is **unavailable**, and says so.
 
 **Results**
 - A result is untrusted text, shown quoted, one line, with control characters removed.

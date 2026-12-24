@@ -1,4 +1,4 @@
-// Where Sagebrush's SciPy differs from SciPy 1.18.1 on purpose (design/python-deviations.md). Each result is checked
+// Where Sagebrush's SciPy differs from SciPy 1.18.1 on purpose (design/python-deviations.md, design/scipy-deviations.md). Each result is checked
 // against something other than SciPy's value: exact integer arithmetic, or the same data by another path.
 import test from "node:test";
 import { execFileSync } from "node:child_process";
@@ -90,5 +90,125 @@ for alternative in ("two-sided", "less", "greater"):
     omitted = stats.spearmanr([1, nan, 3, 4, 6], [2, 5, 2, 2, 2], nan_policy="omit", alternative=alternative)
     dropped = stats.spearmanr([1, 3, 4, 6], [2, 2, 2, 2], alternative=alternative)
     assert np.isnan([omitted.statistic, omitted.pvalue, dropped.statistic, dropped.pvalue]).all()
+`);
+});
+
+test("scipy.signal extends one sample by itself and refuses to extend none", () => {
+  run(`
+import numpy as np
+from scipy import signal as S
+
+h = [1, 2, 3]
+for mode in ("reflect", "antireflect", "smooth"):
+    assert S.upfirdn(h, [2], mode=mode).tolist() == [12, 12, 12], mode
+    assert S.upfirdn(h, [[2], [5]], 2, axis=1, mode=mode).tolist() == S.upfirdn(h, [[2], [5]], 2, axis=1, mode="edge").tolist()
+    assert S.resample_poly([7.], 2, 3, padtype=mode).tolist() == S.resample_poly([7.], 2, 3, padtype="edge").tolist()
+for mode in ("wrap", "edge", "smooth", "symmetric", "reflect", "antisymmetric", "antireflect", "line"):
+    try:
+        S.upfirdn(h, [], mode=mode)
+    except ValueError as e:
+        assert str(e) == "mode %r cannot extend an empty signal" % mode, e
+    else:
+        assert False, mode
+    assert S.resample_poly([], 2, 3, padtype=mode).shape == (0,)
+
+x = np.arange(6.).reshape(2, 3)
+try:
+    S.upfirdn(h, x, 2, axis=True)
+except ValueError as e:
+    assert str(e) == "axis=True needs 7 samples or more along every other axis", e
+else:
+    assert False
+y, zf = S.lfilter([1., 2.], [1., .5], [], zi=[3.])
+assert y.shape == (0,) and zf.tolist() == [3]
+`);
+});
+
+// (design/scipy-deviations.md, #23445: h = 1/L, where the pair's own error estimate is 0, gave 1/3 for exp(-1))
+test("RK23's first step on a fast decay is within the tolerance", () => {
+  run(`
+import numpy as np
+from scipy.integrate import RK23, solve_ivp
+
+def worst(s, L):
+    e = np.abs(s.y[0] - np.exp(-L * s.t)) / (1e-3 * np.exp(-L * s.t) + 1e-6)
+    return float(e[1]), float(e.max())
+
+for L in (1e5, 1e6, 1e8):
+    s = solve_ivp(lambda t, y: -L * y, (0, 15 / L), [1.0], method="RK23")
+    first, most = worst(s, L)
+    # (about 14 tolerances come from later steps, as on the slow problem below)
+    assert s.status == 0 and first < 1 and most < 20, (L, first, most)
+    # the native arithmetic, and the Python loops, which take the complex state
+    c = solve_ivp(lambda t, y: -L * y, (0, 15 / L), [1 + 1j], method="RK23")
+    assert abs(c.y[0][1] / (1 + 1j) - np.exp(-L * c.t[1])) < 1e-3, L
+
+# backwards, and with the solver's own steps
+s = RK23(lambda t, y: 1e6 * y, 0, [1.0], -15e-6)
+s.step()
+assert abs(s.y[0] - np.exp(1e6 * s.t)) < 1e-3, (s.t, s.y)
+
+# a small state, whose step is only 1.3 tolerances off; a driven decay, and one beside a slow component
+s = solve_ivp(lambda t, y: -1e6 * y, (0, 15e-6), [4e-5], method="RK23")
+assert abs(s.y[0][1] - 4e-5 * np.exp(-1e6 * s.t[1])) < 1e-6 and s.t[1] < 1e-6
+s = solve_ivp(lambda t, y: -1e6 * (y - 3), (0, 15e-6), [1.0], method="RK23")
+assert abs(s.y[0][1] - (3 - 2 * np.exp(-1e6 * s.t[1]))) < 4e-3
+s = solve_ivp(lambda t, y: [-1e6 * y[0], -y[1]], (0, 15e-6), [1.0, 1e-3], method="RK23")
+assert abs(s.y[0][1] - np.exp(-1e6 * s.t[1])) < 2e-3
+
+# other equations keep SciPy's step: these two are exact at it, and the first allows no smaller one
+T = 1e15
+s = solve_ivp(lambda t, y: 2 * (t - T) - (y - (t - T)**2) / (4 * (t - T) + 1), (T, T + 1), [0.0], method="RK23")
+assert s.status == 0 and abs(s.y[0][-1] - 1) < 1e-12, s
+s = solve_ivp(lambda t, y: 2e8 * t - 12e6 * (1 - 1e6 * t)**2 * (y - 1e8 * t * t), (0, 1e-6), [0.0], method="RK23", t_eval=[2e-7])
+assert s.status == 0 and abs(s.y[0][0] - 4e-6) < 1e-15, s
+# a decay whose first step cannot be smaller goes on as in SciPy
+s = solve_ivp(lambda t, y: -0.8 * y, (T, T + 2), [1.0], method="RK23")
+assert len(s.t) > 1 and s.t[1] == T + 1.25 and abs(s.y[0][1] - 1 / 3) < 1e-15, s
+
+# a first step the user gives is not questioned, and a good one is SciPy's
+s = solve_ivp(lambda t, y: -1e6 * y, (0, 15e-6), [1.0], method="RK23", first_step=1e-6)
+assert s.t[1] == 1e-6 and abs(s.y[0][1] - 1 / 3) < 1e-15
+s = solve_ivp(lambda t, y: -1e3 * y, (0, 15e-3), [1.0], method="RK23")
+assert abs(s.t[1] * 1e3 - 0.2155) < 1e-4 and s.nfev == 80 and len(s.t) == 27
+`);
+});
+
+test("scipy.special and scipy.stats give the value at the edges of the doubles", () => {
+  // (each true value from mpmath at 400 digits)
+  run(`
+import numpy as np
+import scipy.special as sp
+from scipy import stats
+from scipy.integrate import simpson, trapezoid
+inf = np.inf
+def near(a, b, tol=1e-13):
+    assert abs(a - b) <= tol * abs(b), (a, b)
+near(stats.binom.logpmf(1, 1e15, 5e-324), -709.90129552647058)
+near(stats.binom.logpmf(667, 1e15, 5e-324), -477178.6955352755)
+near(stats.binom.logpmf(1, 1e308, 0.5), -6.9314718055994532e307)
+near(stats.binom.logpmf(1, 1e308, 5e-324), -35.243863279215192)
+near(stats.chi2.logpdf(1e4, 1e4), -5.8706989761393812)
+near(stats.chi2.logpdf(1e308, 1e308), -355.86361644456768)
+assert sp.betainc(1e-313, 1e-313, 0.3) == 0.5 and sp.betainc(1e-300, 1e-300, 0.3) == 0.5
+near(sp.binom(1e5, 2.5), 951515020755.30316)
+near(sp.binom(-0.5, 1e5), 0.0017841218859990198, 1e-11)
+near(sp.binom(-0.5, 1e300), 5.6418958354775627e-151)
+assert sp.binom(0, 1e300) == 0 and sp.binom(1e5, 1e300) == 0 and sp.binom(inf, 1e5) == inf
+assert sp.poch(0, -1e5) == 0 and sp.poch(-1e5, 1e5) == inf and sp.poch(inf, -3) == 0 and np.isnan(sp.poch(0, np.nan))
+for n in (3, 3.0, 5.0):
+    assert sp.eval_legendre(n, inf) == inf and sp.eval_legendre(n, -inf) == -inf
+assert sp.eval_legendre(2, -inf) == inf and sp.eval_legendre(2.0, -inf) == inf and sp.eval_legendre(-3.0, -inf) == inf
+for x, y, re in ((1e-310, 27, 4499169.622955824), (1e-310, 30, 8.26968128796497e80), (1e-200, 27, 4.4991696229558376e116)):
+    v, w, u = complex(sp.erf(complex(x, y))), complex(sp.erfc(complex(x, y))), complex(sp.erfi(complex(y, x)))
+    near(v.real, re)
+    near(w.real, 1 - re)
+    near(u.imag, re)
+    assert v.imag == inf and w.imag == -inf and u.real == inf
+v = trapezoid([1.0, 2.0, 3.0], x=[0j, 1j, 2j])
+assert v == 4j and v.dtype == np.complex128
+assert trapezoid(np.array([1, 2, 3], "F"), x=[0.0, 1.0, 2.0]).dtype == np.complex64
+near(simpson([True] * 4, dx=np.int8(100)), 300.0)
+near(simpson(np.int16([0, 1, 2, 3]), dx=np.int16(100)), 450.0)
 `);
 });

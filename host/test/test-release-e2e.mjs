@@ -217,9 +217,10 @@ if (process.platform === "linux") {
   r = await exec(v1, ["install", "--no-start", "--dir", dirM, "--name", "mine"], { PATH: `${stubs}:${process.env.PATH}` });
   r = await exec(layout(dirM).current, ["uninstall"], { PATH: `${stubs}:${process.env.PATH}` });
   ok(r.code === 0 && !existsSync(unitM) && existsSync(unit) && cfgOf(dirI).data.service, "a second host's own bin/current uninstall, without --dir: its own service, not the first's", r.out);
-  // (three first installs at once: one after the other, each whole)
+  // (three first installs at once: one after the other, each whole. The agents' folder inside the host's: made before it's
+  //  a host's, so the others meet it half done)
   const dirP = join(home, "atonce");
-  const three = await Promise.all([1, 2, 3].map(() => exec(v1, ["install", "--no-start", "--dir", dirP, "--name", "atonce"], { PATH: `${stubs}:${process.env.PATH}` })));
+  const three = await Promise.all([1, 2, 3].map(() => exec(v1, ["install", "--no-start", "--dir", dirP, "--name", "atonce", "--work", join(dirP, "work")], { PATH: `${stubs}:${process.env.PATH}` })));
   ok(three.every((x) => x.code === 0) && linkVersion(layout(dirP).current) === "0.1.1" && readdirSync(join(dirP, "versions", "0.1.1")).join() === "sagebrush-host" && !existsSync(join(dirP, "state", "install.lock")), "three installs at once on a new folder: each works, one after the other", three.map((x) => x.out));
   mkdirSync(join(dirP, "state"), { recursive: true }); writeFileSync(join(dirP, "state", "install.lock"), "sagebrush-host 4194305\n");
   r = await exec(v1, ["uninstall", "--dir", dirP], { PATH: `${stubs}:${process.env.PATH}` });
@@ -273,6 +274,9 @@ if (process.platform === "linux") {
   ok(r.code === 0 && !existsSync(unitW) && !cfgOf(realL).data.service, "uninstall of work through the symlink, by a relative path with ..: the unit and its record removed", r.out);
 }
 
+// (what a stand-in service manager is asked for: written whole, and taken before it's read, so never half written, and one
+//  that comes meanwhile isn't lost)
+const wanted = (sd) => { try { renameSync(join(sd, "want"), join(sd, "asked")); return readFileSync(join(sd, "asked"), "utf8").trim(); } catch { return null; } };
 // ---- installing over a running host, its port, and pairing links (the service manager's part played by stand-ins: a
 //      systemctl, or a launchctl, that only leaves notes, which this suite acts on as the real one would; loginctl and
 //      journalctl too, so nothing here reaches this computer's own)
@@ -281,13 +285,14 @@ if (process.platform === "linux") {
   for (const d of [sd, bin, join(h, "work")]) mkdirSync(d, { recursive: true });
   const stub = (name, body) => writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
   stub("systemctl", `cd "${sd}"; echo "$*" >> calls
+want() { echo $1 > want.$$; mv want.$$ want; }
 [ -e nobus ] && { echo "Failed to connect to bus: No medium found" >&2; exit 1; }
 case $2 in
   daemon-reload) cp "${h}/.config/systemd/user/sagebrush-host.service" loaded ;;
-  enable) [ "$3" != --now ] || echo r > want ;;
-  restart) echo r > want ;;
-  disable) echo s > want ;;
-  stop) echo s > want; while [ -e want ] || [ -e active ]; do sleep 0.05; done ;;
+  enable) [ "$3" != --now ] || { want r; while [ ! -e active ]; do sleep 0.05; done; } ;; # (as systemd: once it's started)
+  restart) want r ;;
+  disable) want s ;;
+  stop) want s; while [ -e want ] || [ -e active ]; do sleep 0.05; done ;;
   is-active) if [ -e active ]; then echo active; else echo inactive; exit 3; fi ;;
 esac`);
   stub("loginctl", `if [ "$1" = enable-linger ]; then echo yes > "${sd}/linger"; else cat "${sd}/linger"; fi`);
@@ -311,8 +316,7 @@ esac`);
     p.on("exit", () => { atExit(); rmSync(join(sd, "active"), { force: true }); if (kid === p) kid = null; if (on) setTimeout(() => { if (on && !kid) run1(); }, 100); });
   };
   const poll = setInterval(() => {
-    let w; try { w = readFileSync(join(sd, "want"), "utf8").trim(); } catch { return; }
-    rmSync(join(sd, "want"), { force: true });
+    const w = wanted(sd); if (w === null) return;
     on = w === "r";
     if (kid) kid.kill("SIGTERM"); else if (on) run1();
   }, 30);
@@ -348,7 +352,7 @@ esac`);
   // (a start over ssh, no lingering)
   r = await inst(v1, ["install", "--work", join(h, "work"), "--origin", "https://one.example", "--update-url", "http://127.0.0.1:9/none"], { DISPLAY: "", SSH_CONNECTION: "192.0.2.1 5 192.0.2.2 22" });
   const P1 = port();
-  ok(r.code === 0 && /Started: sagebrush-host 0\.1\.1 \(process \d+\)/.test(r.out) && linkOf(r.out)?.endsWith(`port=${P1}`) && P1 >= 20000 && P1 < 32768, "installed: the host answers, then \"Started\" and its link; its port chosen (below the OS's outgoing ports) and kept", { out: r.out, P1 });
+  ok(r.code === 0 && /Started: sagebrush-host 0\.1\.1 \(process \d+\)/.test(r.out) && linkOf(r.out)?.endsWith(`port=${P1}`) && P1 >= 20000 && P1 < 32768, "installed: the host answers, then \"Started\" and its link; its port chosen (below the OS's outgoing ports) and kept", { out: r.out.slice(-350), P1 });
   ok(/works only in a browser on THIS computer/.test(r.out) && r.out.includes(`\n  ssh -L ${P1}:127.0.0.1:${P1} ${user}@ADDRESS\n`), "over ssh with no relay: the link works only here, with the ssh port forward for the kept port", r.out);
   ok(/STOP when you log out/.test(r.out) && /won't start at boot/.test(r.out) && r.out.includes(`\n  loginctl enable-linger ${user}\n`), "lingering off: it says the host stops at logout, won't start at boot, and the command", r.out);
   ok(r.out.includes(`\n  ${H} upgrade`) && existsSync(H) && /--site.*isn't one of the pages/.test(r.out), "commands name the executable by its path; a --site with no --origin for it is warned of", r.out);
@@ -604,9 +608,10 @@ if (process.platform === "linux") {
   const [mac] = buildHost({ version: "0.1.1", out: join(out, "mac"), targets: [platformKey()], keys, entry: new URL("./stubs/mac-cli.ts", import.meta.url).pathname });
   writeFileSync(join(bin, "launchctl"), `#!/bin/sh
 cd "${sd}"; echo "$*" >> calls
+want() { echo $1 > want.$$; mv want.$$ want; }
 case $1 in
-  bootstrap) cp "$3" loaded; echo r > want ;;
-  bootout) [ -e pid ] || { echo "Boot-out failed: 3: No such process" >&2; exit 3; }; echo s > want; while [ -e pid ]; do sleep 0.05; done ;;
+  bootstrap) cp "$3" loaded; want r ;;
+  bootout) [ -e pid ] || { echo "Boot-out failed: 3: No such process" >&2; exit 3; }; want s; while [ -e pid ]; do sleep 0.05; done ;;
   print) [ -e loaded ] || exit 113; [ -e pid ] && echo "	pid = $(cat pid)"; exit 0 ;;
 esac
 `, { mode: 0o755 });
@@ -620,8 +625,7 @@ esac
     p.on("exit", () => { atExit(); rmSync(join(sd, "pid"), { force: true }); if (kid === p) kid = null; if (on) setTimeout(() => { if (on && !kid) run1(); }, 100); });
   };
   const poll = setInterval(() => {
-    let w; try { w = readFileSync(join(sd, "want"), "utf8").trim(); } catch { return; }
-    rmSync(join(sd, "want"), { force: true });
+    const w = wanted(sd); if (w === null) return;
     on = w === "r";
     if (on && !kid) run1(); else if (!on) kid?.kill("SIGTERM");
   }, 30);

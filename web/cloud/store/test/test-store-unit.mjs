@@ -1,7 +1,7 @@
 // ci: web-sync.13 order=58 runner=bun
 // sb-store's handler alone (web/cloud/store/handler.ts on the disk backend, a fake clock), with its own small SigV4 signer
 // (node:crypto, written from the AWS spec, not the store's code): SigV4 verified; expired, tampered, wrong-volume and
-// wrong-bucket tokens refused; create-only PUTs; HEAD/TRASH/init.lock by compare-and-swap; bases/ overwritten;
+// wrong-bucket tokens refused; create-only PUTs; HEAD/TRASH/LAST_EDIT/init.lock by compare-and-swap; bases/ overwritten;
 // DELETE only for prune (and only its keys); ro can't write; quotas, rate limits and the body cap with their own
 // codes; owner-HMAC minting (time skew, a wrong key, a volume that doesn't exist); admin minting (bucket, prefixes,
 // role, the session-token form); Range, ListObjectsV2 paging, DeleteObjects, the usage record.
@@ -159,10 +159,13 @@ try {
   r = await s3(env, rw, "HEAD", `${V}/HEAD`);
   ok(r.status === 200 && r.headers.get("etag") === e2 && r.headers.get("content-length") === "2" && !!r.headers.get("last-modified"), "HEAD (stat): ETag, Content-Length, Last-Modified");
   ok((await s3(env, rw, "PUT", `${V}/missing-cas`, { body: "x", headers: { "if-match": e2 } })).status === 403, "If-Match on a key that isn't a CAS key: AccessDenied");
-  for (const k of ["TRASH", "init.lock"]) {
+  for (const k of ["TRASH", "LAST_EDIT", "init.lock"]) {
     const a = await s3(env, rw, "PUT", `${V}/${k}`, { body: "1", headers: { "if-none-match": "*" } });
     const b = await s3(env, rw, "PUT", `${V}/${k}`, { body: "2", headers: { "if-match": a.headers.get("etag") } });
     ok(a.status === 200 && b.status === 200, `${k}: created, then replaced by If-Match`);
+    const c = await s3(env, rw, "PUT", `${V}/${k}`, { body: "3", headers: { "if-match": a.headers.get("etag") } }), d = await s3(env, rw, "PUT", `${V}/${k}`, { body: "3" });
+    const e = await s3(env, ro, "PUT", `${V}/${k}`, { body: "3", headers: { "if-match": b.headers.get("etag") } }), g = await s3(env, rw, "GET", `${V}/${k}`);
+    ok(c.status === 412 && d.status === 412 && e.status === 403 && (await g.text()) === "2", `${k}: …not with a stale If-Match (412), no condition (412) or a ro token (403)`, [c.status, d.status, e.status]);
   }
   for (const k of ["forgotten.json", "prune.lock"]) {
     r = await s3(env, rw, "PUT", `${V}/${k}`, { body: "1", headers: { "if-none-match": "*" } });

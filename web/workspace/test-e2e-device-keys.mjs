@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { execFileSync } from "node:child_process";
+import { createPublicKey, verify } from "node:crypto";
 import { dispatch } from "../miniflare-dispatch.mjs";
 import { browser } from "../agents/a14-cases.mjs";
 
@@ -70,6 +71,8 @@ writeFileSync(entry, [
   `export * as K from ${J(join(here, "e2e", "device-keys.ts"))};`,
   `export { e2eStart, DOWNGRADED } from ${J(join(here, "sync-e2e.ts"))};`,
   `export { e2eAccountOf } from ${J(join(here, "e2e-here.ts"))};`,
+  `export { CloudClient } from ${J(join(here, "cloud-client.ts"))};`,
+  `export { pageDevice } from ${J(join(here, "cloud-device.ts"))};`,
   `export { accountHash } from ${J(join(here, "..", "sync-protocol", "protocol.ts"))};`,
   // (the core and HPKE, for a row that makes a real next entry from the page with the recovery code)
   `export { e2eCore } from ${J(join(here, "e2e", "core-ready.ts"))};`,
@@ -166,6 +169,16 @@ try {
   await load();
   const back = await P.ev(`(async () => { const k = await K.DeviceKeys.load(await idOf("A")); window.keys = k; const v = await k.chain(true); return { id: k.device.id, head: v.head, e0: !!(await k.epochKeys(0)), sig: (await k.device.sign(new Uint8Array([1, 2, 3]))).length, unconfirmed: k.recoveryUnconfirmed }; })()`);
   ok(back.id === made.id && back.head === made.head && back.e0 === true && back.sig === 64, "after a reload the same device loads, verifies the chain under its pin, reopens epoch 0's wrapper and signs", back);
+  // (its answer to a cloud token's challenge: checked with Node's own Ed25519 against the key its genesis put on the chain)
+  {
+    const challenge = `1790000000000.${"5a".repeat(32)}`;
+    const p = await P.ev(`(async () => ({ account: await idOf("A"), proof: await keys.cloudProof(${J(challenge)}), other: await code(async () => keys.cloudProof("anything else")) }))()`);
+    const first = JSON.parse((await chainOf()).entries[0]).body.device;
+    const key = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: first.sign }, format: "jwk" });
+    const signed = `sagebrush.e2e.cloud-token.v1\n{"account":"${p.account}","aud":"https://dev.sagebrush.space","challenge":"${challenge}","signer":"${first.id}"}`;
+    ok(p.proof?.device === first.id && verify(null, Buffer.from(signed), key, Buffer.from(p.proof.sig, "base64url")), "its proof for a cloud token: signed by the device's key, over the account, the site, the challenge and the device", p);
+    ok(p.other !== undefined && p.other !== null && !p.other?.sig, "and it signs nothing that isn't a challenge", p.other);
+  }
   ok(back.unconfirmed === false, "and, its genesis having returned the recovery code, it loads saying so (the stored mark, read back)", back);
 
   const acct = J(made.account);
@@ -270,6 +283,34 @@ try {
     await reset(); await putBack();
   }
 
+  // ---- the drive in a browser whose device the account's chain no longer has: the module's own refusal (no_device), and
+  // the person is told to set this browser up; so too for one with no device, and one reset while the drive was open
+  {
+    const challenge = `${Date.now() + 60_000}.${"5a".repeat(32)}`;
+    const r = await P.ev(`(async () => {
+      const drive = (device) => new CloudClient("", { device, fetch: async (u, o = {}) => (o.method === "POST" ? Response.json({ token: "t", expires_ms: Date.now() + 9e5 }) : u.endsWith("/token") ? Response.json({ challenge: ${J(challenge)} }) : Response.json({ generation: 7 })) });
+      const mine = () => pageDevice(async () => Response.json({ account_id: ${J(A)} }), async () => K);
+      const open = async (device) => { try { return { ok: (await drive(device).head("a".repeat(26))).generation }; } catch (e) { return { code: e?.code, status: e?.status, fromToken: e?.fromToken, message: e?.message }; } };
+      const out = { current: await open(mine) };
+      const held = await mine();
+      const rec = await deviceOf(${acct});
+      await idb((d) => { d.put({ ...rec, id: rec.id.slice(0, -2) + (rec.id.endsWith("aa") ? "ba" : "aa") }, ${acct}); });
+      out.load = await code(async () => mine());
+      out.removed = await open(mine);
+      await K.resetDevice(${acct});
+      out.reset = await open(async () => held);
+      out.none = await open(mine);
+      out.other = await open(async () => { throw Object.assign(new Error("forked"), { code: "forked" }); });
+      return out;
+    })()`);
+    const told = (x) => x.code === "device" && x.status === 403 && x.fromToken === true && /set up this browser from another of them \(Sync panel\)/.test(x.message);
+    ok(r.current.ok === 7, "the drive opens on a current device", r.current);
+    ok(r.load.code === "no_device" && told(r.removed), "on a removed one, whose keys the module refuses (no_device), the person is told to set this browser up", r);
+    ok(told(r.reset) && told(r.none), "and so when this browser was reset meanwhile, or has no device", r);
+    ok(r.other.code === "forked", "any other refusal stays its own", r.other);
+    await reset(); await putBack();
+  }
+
   // ---- C1: a fork mark another tab writes while this object's refresh is between its pin read and its advance survives:
   // the refresh is refused (forked) and the mark is still there
   {
@@ -312,6 +353,27 @@ try {
     await reset(); await putBack();
   }
 
+  // ---- an entry a newer client wrote (an op this version doesn't know, signed by a device of the account): update, never
+  // damaged or forked. The pin stays, and the device loads again once the chain is one it knows
+  {
+    const r = await P.ev(`(async () => {
+      const E = e2eCore(), acct = await idOf("A");
+      const chain = await (await fetch("/api/sync/v1/e2e/chain?from=0")).json(), ctx = { aud: chain.aud, account: chain.account };
+      await K.DeviceKeys.load(acct);
+      const state = await E.replayFrom(chain.entries.map((e) => new TextEncoder().encode(e)), ctx);
+      const rec = await deviceOf(acct), sign = await asKey(rec.signRaw, async (m) => new Uint8Array(await crypto.subtle.sign("Ed25519", rec.sign.privateKey, m)));
+      const next = new TextDecoder().decode(await E.sealEntry(E.deviceSigner(rec.id, sign), E.nextBody(state, ctx, "promote", { level: 1 }), sign));
+      const forged = JSON.stringify({ ...JSON.parse(next), sig: JSON.parse(chain.entries[0]).sig });
+      const pin = JSON.stringify(await pinOf(acct));
+      const newer = await code(async () => K.DeviceKeys.load(acct, transport("A", { serve: (es) => [...es, next] })));
+      const same = JSON.stringify(await pinOf(acct)) === pin;
+      const unsigned = await code(async () => K.DeviceKeys.load(acct, transport("A", { serve: (es) => [...es, forged] })));
+      return { newer, same, unsigned, forked: !!(await pinOf(acct))?.forked, again: await code(async () => (await K.DeviceKeys.load(acct)).device.id === rec.id) };
+    })()`);
+    ok(r.newer.code === "unsupported_op" && r.same && !r.forked && r.again.ok === true, "an entry a newer client wrote: unsupported_op, the pin unmoved, nothing marked forked, and the device still loads the chain it knows", r);
+    ok(r.unsigned.code === "bad_signature", "the same entry with no device's signature isn't taken for a newer client's", r.unsigned);
+  }
+
   // ---- T4: another object moves the stored pin forward; this object's refresh meets the older chain: refused, and the
   // stored pin stays where it is (a refresh replays from the stored pin, never from its own memory)
   {
@@ -350,6 +412,27 @@ try {
     })()`);
     ok(r.posted === 201 && r.k2 && r.moved === 1 && r.refresh.code === "chain_fork" && r.after === 1,
       "another object pins seq 1; this object's refresh, served the older chain, is refused (chain_fork) and the stored pin stays at 1", r);
+  }
+
+  // ---- another tab pins a newer entry while this load's (older) chain answer is on its way: a race, not a rollback
+  {
+    await reset(); await putBack();
+    const r = await P.ev(`(async () => {
+      const k = await K.DeviceKeys.load(await idOf("A")), far = await pinOf(${acct}), near = { ...far, seq: 0, hash: ${J(made.head)} };
+      await idb((d, p) => p.put(near, ${acct}));
+      const t = async (method, path, body) => {
+        const res = await transport("A")(method, path, body);
+        if (method !== "GET" || !path.includes("/e2e/chain")) return res;
+        const older = { ...res, json: { ...res.json, entries: res.json.entries.slice(0, 1) } };
+        await idb((d, p) => p.put(far, ${acct}));
+        return older;
+      };
+      const got = await code(async () => (await K.DeviceKeys.load(await idOf("A"), t)).device.id === k.device.id);
+      const after = await pinOf(${acct});
+      return { far: far.seq, got, seq: after.seq, forked: !!after.forked, again: await code(async () => (await K.DeviceKeys.load(await idOf("A"))).device.id === k.device.id) };
+    })()`);
+    ok(r.far === 1 && r.got.ok === true && r.seq === 1 && !r.forked && r.again.ok === true,
+      "a load whose chain answer is older than the pin another tab just wrote isn't a rollback: nothing is marked forked, and the newer pin stays", r);
   }
 
   // ---- a refresh answered for another account: refused, and the pin neither moves nor is marked forked

@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=22 runner=bun chrome
+// ci: web-runner-sync.1 order=40 runner=bun chrome
 // The next UI's open models in the Agents page (page/open-models.ts, om/), against a stand-in for OpenRouter on this
 // computer (its catalogue, a key's limit, and chat.completions streamed as server-sent events): no real key, no network.
 // The person chooses a model from the header's popover; the chat's messages go to it, streamed into the chat; its key
@@ -302,6 +302,6 @@ try {
   server?.kill("SIGKILL");
   stub.close();
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 process.exit(code);

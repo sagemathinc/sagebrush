@@ -73,11 +73,61 @@ def _domain_points(domain):
     return out
 
 
-def _named_degree(n):
+def _named_degree(n, double=False):
     """n as Integer(n) converts it (2.5 and 3/2 are refused, '3' and 3.0 are
-    3), as Sage's named groups take it."""
+    3), as Sage's named groups take it. A symbolic n is the integer that its
+    decimals show, sqrt(e^2)/e*5 too, which == does not decide; else what
+    Integer(n) says, or with double int(n), if n is as close to it as a
+    double shows."""
     import sage_all
-    return sage_all._int_value(n)
+    if hasattr(n, "_op") and n._op()[0] != "rational":
+        k = _whole_decimals(_settled(n))
+        if k is None and double:
+            k = int(n)
+            if not abs(float(n) - k) <= 2.0**-40:
+                raise TypeError("%s is not an integer" % (n,))
+        return sage_all._int_value(n) if k is None else k
+    value = sage_all._int_value(n)
+    if n is not None and not isinstance(n, (str, bytes)) and not bool(n == value):
+        # (the symbolic 1/2 is 0 to int())
+        raise TypeError("%s is not an integer" % (n,))
+    return value
+
+
+# (a decimal has 53 bits; the others jump, so that decimals may show either side)
+_NOT_BY_DECIMALS = (".", "sgn(", "sign(", "heaviside(", "unit_step(", "frac(", "arg(", "arctan2(", "kronecker_delta(")
+
+
+def _whole_decimals(n):
+    """The integer that the symbolic n is to 1900 bits, or None."""
+    text = str(n)
+    if any(t in text for t in _NOT_BY_DECIMALS):
+        return None
+    try:
+        near, far = n.n(200), n.n(2000)
+        k = int(near.real().round())
+        return k if abs(near - k) * 2**100 < 1 and abs(far - k) * 2**1900 < 1 else None
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+        return None
+
+
+def _settled(n):
+    """n with floor(x) and ceil(x) of a whole x replaced by x: rounding
+    carries them to either side at any precision."""
+    ops = n.operands() if hasattr(n, "_op") else []
+    if not ops or "floor(" not in str(n) and "ceil(" not in str(n):
+        return n
+    from sage_all import SR
+    tag, ops = n._op()[0], [_settled(x) for x in ops]
+    if tag in ("fun:floor", "fun:ceil"):
+        k = _whole_decimals(ops[0])
+        return n.operator()(ops[0]) if k is None else SR(k)
+    if tag in ("add", "mul"):
+        r = ops[0]
+        for x in ops[1:]:
+            r = r + x if tag == "add" else r * x
+        return r
+    return n.operator()(*ops)
 
 
 def _parse_cycles(s, projective=False):
@@ -1080,9 +1130,9 @@ class PermutationGroup:
         group made from generators its gens(), labelled 0, 1, ...; other
         named groups need generators given. simple=True drops the loops and
         the labels; without it, the identity as a generator is Sage's error
-        (a loop). Groups of more than 10000 elements, side='twosided',
-        elements= and repeated generators (a multigraph, which Sagebrush's
-        graphs do not have) are refused.
+        (a loop). A generator given twice gives one edge, with its last
+        label. Groups of more than 10000 elements, side='twosided' and
+        elements= are refused.
 
         EXAMPLES::
 
@@ -1136,10 +1186,7 @@ class PermutationGroup:
             pairs = [(k, self(v)) for k, v in bounded(given.items())]
         else:
             pairs = [(self(s), self(s)) for s in bounded(given)]
-        gens = [g for _, g in pairs]
-        if not simple and len(set(gens)) != len(gens):
-            raise NotImplementedError("a Cayley graph with a repeated generator has multiple edges, which Sagebrush's graphs do not have")
-        if len(gens) * self.order() > 200000:
+        if len(pairs) * self.order() > 200000:
             raise NotImplementedError("a Cayley graph of more than 200000 edges is not supported in Sagebrush")
         G = DiGraph()
         # A graph needs the element set, independently of list ordering.
@@ -1989,10 +2036,11 @@ class SymmetricGroup(_Named):
     """
     def __new__(cls, n):
         labels = None
-        if not isinstance(n, (str, bytes)) and hasattr(n, "__iter__"):
+        if not isinstance(n, (str, bytes, bytearray, memoryview)) and hasattr(n, "__iter__"):
             labels = list(n)
             n = len(labels)
-        text = "Symmetric group of order %d! as a permutation group" % int(n)
+        n = _named_degree(n, double=True)
+        text = "Symmetric group of order %d! as a permutation group" % n
         if labels is not None and labels != list(range(1, n+1)):
             # A relabelled group is changed after it is built, so it never
             # shares the cached group on 1..n.
@@ -2013,6 +2061,14 @@ class SymmetricGroup(_Named):
         if self._n == 2:
             return (cycle,)
         return (cycle, self._elt([1, 0] + list(range(2, self._n))))
+
+    def list(self):
+        if self._n != 3:
+            return super().list()
+        # S3 enumerates the two cosets of A3, cycling backwards within each.
+        cycle, swap = self.gens()
+        return [rep * rotation for rep in (self.identity(), cycle * swap)
+                for rotation in (self.identity(), cycle.inverse(), cycle)]
 
     def an_element(self):
         result = self.identity()
@@ -2085,7 +2141,8 @@ class AlternatingGroup(_Named):
         (Alternating group of order 5!/2 as a permutation group, 60)
     """
     def __new__(cls, n):
-        return _standard("alternating", n, cls, "Alternating group of order %d!/2 as a permutation group" % int(n))
+        n = _named_degree(n, double=True)
+        return _standard("alternating", n, cls, "Alternating group of order %d!/2 as a permutation group" % n)
 
     def __init__(self, n):
         pass
@@ -2136,6 +2193,44 @@ class DihedralGroup(_Named):
     def __init__(self, n):
         pass
 
+    def __iter__(self):
+        """Factor order for Cartesian products: rotations, then reflections."""
+        from sage_all import factor
+        n = int(self.order()) // 2
+        if n <= 2:
+            yield self.identity()
+            yield from reversed(self.gens())
+            if n == 2:
+                yield self.an_element()
+            return
+        # In the chain of rotation subgroups of prime index, the smallest
+        # subgroup varies fastest. Reverse the mixed-radix digits of the
+        # rank to get the clockwise offset, e.g. 0,2,4,1,3,5 for n=6.
+        radices = [int(p) for p, e in factor(n) for _ in range(int(e))][::-1]
+        for sign in (1, -1):
+            for rank in range(n):
+                offset = 0
+                for p in radices:
+                    rank, digit = divmod(rank, p)
+                    offset = offset * p + digit
+                yield self._elt([(sign * j - offset) % n for j in range(n)])
+
+    def list(self):
+        from _sage_enumerated import _admit_list
+        _admit_list(int(self.order()), self._n)
+        return list(self)
+
+    def an_element(self):
+        """The distinguished reflection, also used in Cartesian products."""
+        # The actions for one and two sides use disjoint transpositions.
+        if self.order() <= 4:
+            result = self.identity()
+            for g in self.gens():
+                result *= g
+            return result
+        # Rotate once, then reverse the polygon. The last vertex is fixed.
+        return self._elt(list(range(self._n - 2, -1, -1)) + [self._n - 1])
+
 
 class MathieuGroup(_Named):
     """The Mathieu group M9, M10, M11, M12, M21, M22, M23 or M24.
@@ -2148,9 +2243,10 @@ class MathieuGroup(_Named):
         [7920, 95040, 443520, 10200960, 244823040]
     """
     def __new__(cls, n):
+        n = _named_degree(n, double=True)
         G = _named("mathieu", n, cls, "")
-        G._text = "Mathieu group of degree %d and order %d as a permutation group" % (int(n), int(G.order()))
-        G._simple = int(n) in (11, 12, 21, 22, 23, 24)
+        G._text = "Mathieu group of degree %d and order %d as a permutation group" % (n, int(G.order()))
+        G._simple = n in (11, 12, 21, 22, 23, 24)
         return G
 
     def __init__(self, n):
@@ -2800,11 +2896,12 @@ class TransitiveGroup(_Named):
     """
 
     def __new__(cls, n, k):
-        r = _call("transitive_group", n=int(n), k=int(k))
+        n, k = _named_degree(n, double=True), _named_degree(k, double=True)
+        r = _call("transitive_group", n=n, k=k)
         G = object.__new__(cls)
-        PermutationGroup.__init__(G, [PermutationGroupElement._make(g) for g in r["gens"]], domain=range(1, int(n) + 1), canonicalize=False)
-        G._text = "Transitive group number %d of degree %d" % (int(k), int(n))
-        G._n, G._k, G._name = int(n), int(k), r["name"]
+        PermutationGroup.__init__(G, [PermutationGroupElement._make(g) for g in r["gens"]], domain=range(1, n + 1), canonicalize=False)
+        G._text = "Transitive group number %d of degree %d" % (k, n)
+        G._n, G._k, G._name = n, k, r["name"]
         G._order_str = r["order"]
         return G
 
@@ -2854,7 +2951,7 @@ class TransitiveGroups:
     """
 
     def __init__(self, n):
-        self._n = int(n)
+        self._n = _named_degree(n, double=True)
         self._count = _call("transitive_group", n=self._n)
 
     def __repr__(self):

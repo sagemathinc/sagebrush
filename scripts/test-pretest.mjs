@@ -2050,6 +2050,34 @@ try {
     const b = ts.find((x) => x.engine);
     ok(fp.engineWasm?.timeout_minutes === 18 && b && b.minutes === 40 + 18, `a partial train's building shard counts the build: 40 + 18 (+ 20 margin at exec) (${b?.minutes})`);
   }
+  {
+    // (#24002: a job split into parts after its median was recorded: the parts share the whole's weight, where each
+    //  weighed all of it and the split looked like twice the work)
+    const splits = { m: { since: "2026-12-24", timeout_minutes: 40, whole: 100, parts: { a: 60, b: 45 } } };
+    const pw = ({ runs = 2, timeout = 40, last = "2026-12-13T12:35:57Z", rec = 40, name = "m", units = true } = {}) =>
+      C.planShards({ units: true, jobs: [{ name, runs, timeout_minutes: timeout }] }, runs, { units, splits, durations: { minutes: { [name]: 20 }, timeout_minutes: { [name]: rec }, ...(last ? { window: { last } } : {}) } })
+        .map((s) => `${s.jobs}:${s.weight}`).join(" ");
+    const is = (got, want, what) => ok(got === want, `${what} (${got})`);
+    is(pw(), "m.0:12 m.1+:9", "a job split since its median: each part weighs its share, in the matrix's order");
+    is(pw({ units: false }), "m:21", "... and the job kept whole, their sum");
+    is(pw({ rec: 30 }), "m.0:24 m.1+:18", "... a share of the raised timeout when the split's own timeout is above the recorded one");
+    is(pw({ timeout: 44 }), "m.0:44 m.1+:44", "... all of it for each part once the timeout is raised past the split's");
+    is(pw({ last: "2026-12-24T03:00:00Z" }), "m.0:20 m.1+:20", "... and with medians recorded since the split");
+    is(pw({ last: null }), "m.0:20 m.1+:20", "... or with no window recorded");
+    is(pw({ runs: 3 }), "m.0:20 m.1:20 m.2+:20", "... and with a part added");
+    is(pw({ name: "constructor" }), "constructor.0:20 constructor.1+:20", "... and another job's name, even one every object has, is no split");
+    // (the table is ci.yml's: the same parts in the same order, under a timeout ci.yml has)
+    const wf = readFileSync(join(root, ".github", "workflows", "ci.yml"), "utf8");
+    const jobText = (n) => wf.split(`\n  ${n}:\n`)[1]?.split(/\n  [a-z0-9-]+:\n/)[0] ?? "";
+    for (const [n, x] of Object.entries(C.SPLITS)) {
+      const line = jobText(n).match(/^ {8}part: \[(.*)\]$/m)?.[1] ?? "";
+      const parts = [...line.matchAll(/"([^"]*)"|([^\s,"][^,"]*)/g)].map((m) => m[1] ?? m[2]);
+      const t = Number(jobText(n).match(/^ {4}timeout-minutes: (\d+)/m)?.[1]);
+      ok(parts.length > 1 && JSON.stringify(parts) === JSON.stringify(Object.keys(x.parts)) && t === x.timeout_minutes, `SPLITS.${n} has ci.yml's parts in its order, and its timeout (${JSON.stringify(parts)}, ${t})`);
+      const sum = Object.values(x.parts).reduce((a, b) => a + b, 0);
+      ok(sum >= x.whole && sum < 1.1 * x.whole, `... which add up to the whole and one more setup (${sum} of ${x.whole} s)`);
+    }
+  }
   const one = C.planShards(plan, 1, { units: true, engineBuild: true, durations });
   ok(one.length === 1 && !one[0].engine, "one shard: no build split (engine-wasm's own job rebuilds, as before)");
   const old = C.planShards(plan, 4, { durations });
@@ -2058,14 +2086,16 @@ try {
   ok(C.planShards({ ...plan, units: false }, 4, { units: true, durations }).flatMap((s) => s.jobs).every((n) => !n.includes(".")), "a plan whose ci-local can't take job#i isn't split");
   ok(C.SHARDS === 8 && C.parseArgs(["--prs", "1", "--bare", "/b", "--master-checkout", "/m", "--out", "/o"]).shards === 8, "8 shards by default");
 
-  // (the coordinator: the current ci.yml at 8 shards, by GitHub's medians: no shard over 73 GitHub-minutes, so a job's growth
+  // (the coordinator: the current ci.yml at 8 shards, by GitHub's medians: no shard over 79 GitHub-minutes, so a job's growth
   //  that breaks the 120-minute budget fails here, in review.  70 until the modes job's timeout went from 30 to 40 minutes: a
-  //  raised timeout weighs here as if the job were that much longer, though its own time is the same)
+  //  raised timeout weighs here as if the job were that much longer, though its own time is the same.  73, and the long
+  //  tier's 87, until node-tests went from five shards to eight: each of the three new ones weighs the median recorded with
+  //  five, though the tests are the same and only shared out further; durations.json's next refresh lowers it)
   const r = spawnSync("python3", ["scripts/ci-local.py", "--list-json"], { cwd: root, encoding: "utf8" });
   const cur = JSON.parse(r.stdout);
   const s8 = C.planShards(cur, 8, { units: true, engineBuild: true });
   const max = Math.max(...s8.map((s) => s.weight));
-  ok(s8.length === 8 && max <= 73, `this ci.yml at 8 shards: the heaviest shard is ${max} GitHub-minutes (at most 73): ${s8.map((s) => s.weight).join(", ")}`);
+  ok(s8.length === 8 && max <= 79, `this ci.yml at 8 shards: the heaviest shard is ${max} GitHub-minutes (at most 79): ${s8.map((s) => s.weight).join(", ")}`);
   {
     // (#6181: node-tests made 75 minutes slower, its timeout raised to 120, against medians recorded under this ci.yml's
     //  timeouts: the guard sees it, where the medians alone left the heaviest shard as it was)
@@ -2093,13 +2123,13 @@ try {
     const nt = C.planShards(slow, 8, { units: true, engineBuild: true }).filter((s) => s.jobs.some((n) => C.unitJob(n) === "node-tests"));
     ok(nt.length > 0 && nt.every((s) => s.weight >= 45), `node-tests raised to 120 against the checked-in snapshot: each shard holding one of its units weighs at least 45 (${nt.map((s) => s.weight)})`);
   }
-  // (the long tier's plan, which trains use: its own guard, 87, as it has more jobs (83.6 with the modes job's timeout at 40); and every shard count
+  // (the long tier's plan, which trains use: its own guard, 91, as it has more jobs (88.5 with node-tests in eight shards); and every shard count
   //  from 2, by hand too, keeps engine-wasm's own job apart from the builds (the test review on #6177))
   // (long: as masterPlan's, so planShards weighs it against the long tier's recorded timeouts)
   const curLong = { ...JSON.parse(spawnSync("python3", ["scripts/ci-local.py", "--list-json", "--long"], { cwd: root, encoding: "utf8" }).stdout), long: true };
   const l8 = C.planShards(curLong, 8, { units: true, engineBuild: true });
   const maxL = Math.max(...l8.map((s) => s.weight));
-  ok(maxL <= 87, `the long tier's plan at 8 shards: the heaviest shard is ${maxL} GitHub-minutes (at most 87)`);
+  ok(maxL <= 91, `the long tier's plan at 8 shards: the heaviest shard is ${maxL} GitHub-minutes (at most 91)`);
   for (const [tier, p] of [["short", cur], ["long", curLong]]) {
     const bad = [2, 3, 4, 5, 6, 7, 8, 16].filter((k) => {
       try { const x = C.planShards(p, k, { units: true, engineBuild: true }); return !x.every((sh) => !(sh.engine && sh.jobs.includes("engine-wasm"))) || x.flatMap((sh) => sh.jobs).length !== new Set(x.flatMap((sh) => sh.jobs)).size; } catch { return true; }

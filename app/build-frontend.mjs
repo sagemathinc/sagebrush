@@ -89,6 +89,7 @@ if (!checkOnly) {
     "sagebrush-latex-run.js",
     "sagebrush-latex-share.js",
     "sagebrush-latex-tables.js",
+    "sagebrush-latex-lengths.js",
     "sagebrush-latex-tools.js",
     "sagebrush-latex-view.js",
     "sagebrush-latex-worker.js",

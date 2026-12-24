@@ -3,14 +3,17 @@ import { parse } from "../parse";
 import type { Expr, Module } from "../ast";
 import { R, scripts } from "../runtime/index";
 import * as Obj from "../runtime/object";
+import { NDArray, jitSupport } from "../runtime/numpy";
 import { mathIntrinsics } from "../runtime/modules";
-import { type Ty, tyKey } from "./ir";
-import { PYTHON } from "./contract-python";
+import { type Fn, type Ty, rpo, tyKey } from "./ir";
+import { SAGE } from "./contract-sage";
+import { sageKind } from "./sage";
 import { Refusal, refuse } from "./infer";
 import { emitJs, invoke } from "./emit-js";
 import { type Def, type Binding, lower } from "./python";
 import { bail, typeOf, unboxValue } from "./rt";
-import { known, dispatchers, type Dispatcher, type Guard, type Spec } from "./state";
+import { always, known, dispatchers, type Dispatcher, type Guard, type Spec } from "./state";
+import { settle } from "./wide";
 
 const parsed = new WeakMap<object, { mod: Module; scope: Scope }>();
 function definition(f: any) {
@@ -34,6 +37,18 @@ function definition(f: any) {
   return found ?? refuse("function source unavailable");
 }
 
+// A compiled call costs a fraction of a microsecond more than one of Python's.
+// Without a loop there is nothing to earn it back with.
+function flat(d: Dispatcher): boolean {
+  let def: Def;
+  try { def = definition(d.py).def; } catch { return true; }
+  const loops = (x: any): boolean => Array.isArray(x) ? x.some(loops) : x !== null && typeof x === "object" &&
+    (["For", "While", "Comp"].includes(x.k) || (x.k === "Call" && x.func.k === "Name" && x.func.id === def.name) || Object.values(x).some(loops));
+  return !loops(def.body);
+}
+const small = (fn: Fn) => rpo(fn).every(b => !b.poll && b.insts.every(i => i.ty?.k !== "arr" && i.op !== "reduce" &&
+  (i.op !== "callRuntime" || i.args.every(x => x.ty?.k !== "arr"))));
+
 const active = new Set<Dispatcher>();
 function specialize(d: Dispatcher, types: Ty[]): Spec {
   const key = types.map(tyKey).join(",");
@@ -44,8 +59,11 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
   const g = d.py.$globals;
   function resolve(e: Expr, guard: boolean): Binding {
     let get: () => any;
-    if (e.k === "Name") get = () => g[e.id] === undefined ? R.builtins[e.id] : g[e.id];
-    else if (e.k === "Attribute") {
+    if (e.k === "Name") {
+      // (a name of Sage's that this session has not used yet is loaded, as its first use does)
+      if (g[e.id] === undefined && R.builtins[e.id] === undefined) try { R.builtinName(R.builtins, e.id, g); } catch { /* no such name */ }
+      get = () => g[e.id] === undefined ? R.builtins[e.id] : g[e.id];
+    } else if (e.k === "Attribute") {
       const { value } = resolve(e.value, true);
       if (Obj.typeOf(value) !== Obj.T.module) return refuse("attribute of a non-module");
       get = () => value[e.attr];
@@ -56,12 +74,12 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
     (guard ? guards : dependencies).push(() => Object.is(get(), value));
     if (value === undefined) return refuse("unbound global or attribute");
     const math = mathIntrinsics.get(value);
-    const kind = known.get(value) ?? (math ? "math." + math : dispatchers.has(value) ? "jit" : "unknown");
+    const kind = known.get(value) ?? (math ? "math." + math : dispatchers.has(value) ? "jit" : sageKind(value) ?? "unknown");
     return { kind, value };
   }
   const recursive = active.has(d);
   try {
-    if (recursive) return refuse("recursion");
+    if (recursive) return refuse("recursion through another function");
     active.add(d);
     const { def, bound } = definition(d.py);
     const fn = lower(def, types, bound, {
@@ -82,6 +100,7 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
           return unboxValue(ty, v);
         } };
       },
+      self: f => dispatchers.get(f) === d,
       callee(f, ts) {
         const s = specialize(dispatchers.get(f)!, ts);
         guards.push(...s.guards);
@@ -89,7 +108,8 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
         return { ty: s.code.fn.ret!, run: s.code.run };
       },
     });
-    spec.code = emitJs(fn, PYTHON, true);
+    spec.small = small(fn);
+    spec.code = emitJs(fn, SAGE, true);
     if (typeof process !== "undefined" && process.env.SAGEBRUSH_JIT_DUMP) console.error(spec.code.src);
   } catch (e) {
     guards.push(...dependencies);
@@ -101,13 +121,55 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
   return spec;
 }
 
+const holds = (s: Spec) => {
+  for (const check of s.guards) if (!check()) return false;
+  return true;
+};
+// Python scalars and arrays as a small number, so that a call of a function of
+// a few of them finds its specialization without making its types. Zero: the
+// general way.
+const D = jitSupport().D;
+function quickKey(args: any[]): number {
+  if (args.length > 8) return 0;
+  let key = 1;
+  for (const x of args) {
+    const k = typeof x === "number" ? (Number.isInteger(x) ? 1 : 2) : typeof x === "boolean" ? 3 :
+      x === null ? 4 : x instanceof Obj.FloatBox ? 2 :
+      x instanceof NDArray && (x as any).$cls === (NDArray.prototype as any).$cls && !x.ro && (x.ndim === 1 || x.ndim === 2) ?
+        (x.dt === D.float64 ? 4 : x.dt === D.int64 ? 6 : x.dt === D.bool ? 8 : -x.ndim) + x.ndim : 0;
+    if (!k) return 0;
+    key = key * 16 + k;
+  }
+  return key;
+}
+// A signature that rolls back again and again would run twice each time. Its
+// calls go to the interpreter, except one in 2, 4, ... up to 1024.
+const PATIENCE = 8;
+
+const number = (x: any) => typeof x === "number" || typeof x === "boolean" || x instanceof Obj.FloatBox;
 export function tryCall(d: Dispatcher, args: any[]) {
-  const ts = args.map(typeOf);
-  if (!ts.every((t): t is Ty => t !== null)) return;
-  const s = specialize(d, ts);
-  if (!s.code || !s.guards.every(check => check())) return;
-  const r = invoke(s.code, args, d);
-  if (r.ok) { d.jit++; return r; }
+  if (!always.on && (d.flat ??= flat(d)) && args.every(number)) return;
+  const key = quickKey(args);
+  let s = key ? d.quick.get(key) : undefined;
+  // The interpreter is right whatever a name is bound to now.
+  if (s && !always.on && (s.small || (s.idle && s.idle--))) return;
+  if (!s || !holds(s)) {
+    const ts = args.map(typeOf);
+    if (!ts.every((t): t is Ty => t !== null)) return;
+    s = specialize(d, ts);
+    if (key) d.quick.set(key, s);
+    if (s.code && !holds(s)) return;
+  }
+  if (!s.code) { s.calls = (s.calls ?? 0) + 1; if (s.calls > 100) s.idle = 100; return; }
+  if (s.small && !always.on) return;
+  if (s.rest) { s.rest--; return; }
+  if (s.weighing && s.weighing.rest > 0) { d.repeat = s.weighing.rested; return; }
+  const r = invoke(s.code, args, d, s);
+  if (r.ok) { d.jit++; s.undone = 0; return r; }
+  const { repeat } = r;
+  if (repeat !== undefined) { d.repeat = ms => settle(s, repeat, ms); return; }
+  s.undone = (s.undone ?? 0) + 1;
+  if (s.undone >= PATIENCE) s.rest = 2 ** Math.min(10, s.undone - PATIENCE + 1) - 1;
   d.deopts++;
   d.why.set(r.why, 1 + (d.why.get(r.why) ?? 0));
 }
@@ -117,7 +179,11 @@ function describe(t: Ty): string {
   if (t.k === "tuple") return "tuple(" + t.els.map(describe).join(", ") + ")";
   if (t.k === "union") return t.members.map(describe).join(" | ");
   return ({ "int:py": "int", "f64:py": "float", "bool:py": "bool", "i64:np": "np.int64",
-    "f64:np": "np.float64", "bool:np": "np.bool_", none: "None" } as Record<string, string>)[tyKey(t)] ?? tyKey(t);
+    "int:qq": "Rational", "f64:np": "np.float64", "bool:np": "np.bool_", none: "None" } as Record<string, string>)[tyKey(t)] ?? tyKey(t);
 }
-export const signatures = (d: Dispatcher) => [...d.specs.values()].map(s =>
-  Obj.tuple([s.types.map(describe).join(", "), !!s.code, s.code ? describe(s.code.fn.ret!) : s.reason]));
+const WIDE = "most of its integers are past 2**53, where compiled code is not faster";
+const SMALL = "it has no loop, so it would not be faster compiled";
+export const signatures = (d: Dispatcher) => [...d.specs.values()].map(s => {
+  const runs = !!s.code && (always.on || !(s.small || s.weighing?.worse));
+  return Obj.tuple([s.types.map(describe).join(", "), runs, runs ? describe(s.code!.fn.ret!) : s.reason ?? (s.weighing?.worse ? WIDE : SMALL)]);
+});
