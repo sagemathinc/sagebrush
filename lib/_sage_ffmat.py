@@ -1203,6 +1203,10 @@ def _meet_ring(R, S):
             return P if N is M else P.fraction_field()
         if any(type(X).__name__ == "MPolynomialRing_" for X in (R, S)) and not {"SR", "num", "AA", "QQbar"} & set(classes):
             # (polynomials in several variables beside a number field, a finite field or one another)
+            if type(M).__name__ == "MPolynomialRing_" and _is_ff(K):
+                # (the scalars alone meet QQ['g, h'] and GF(7) in GF(7)['g, h'], not vectors or matrices)
+                B = _meet_ring(M.base_ring(), K)
+                return None if B is None else M.change_ring(B)
             try:
                 return (R.gen(0) * S.gen(0)).parent()
             except TypeError:

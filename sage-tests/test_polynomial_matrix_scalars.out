@@ -1545,3 +1545,28 @@ y^2 2*y Univariate Polynomial Ring in y over Univariate Polynomial Ring in x ove
 1/y v - | TypeError
 1/y / v | TypeError
 1/y * list | TypeError
+SR[t] entries RR[t] | (t, t) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] entries RR[t] w-w | (0, 0)
+SR[t] entries RR[t] w+w | (2*t, 2.00000000000000*t)
+SR[t] entries RR[t] w*2 | (2*t, 2.00000000000000*t)
+SR[t] entries RR[t] w*w | t^2 + t^2
+SR[t] entries RR[t] w==w | True
+SR[t] v*RR[t] | (t*t, t) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] v*RR[t] w-w | (0, 0)
+SR[t] v*RR[t] w+w | (2.00000000000000*t*t, 2.00000000000000*t)
+SR[t] v*RR[t] w*2 | (2.00000000000000*t*t, 2.00000000000000*t)
+SR[t] v*RR[t] w*w | t^2*t^2 + t^2
+SR[t] v*RR[t] w==w | True
+False False False True
+QQ[x][y] constants == ZZ | True
+ZZ == QQ[x][y] matrix | False
+QQ[x][y] constants == QQ | True
+QQ == QQ[x][y] matrix | False
+QQ[x][y] constants == RR | True
+RR == QQ[x][y] matrix | False
+QQ[x][y] constants == K | True
+K == QQ[x][y] matrix | False
+QQ[x][y] constants == GF(5) | False
+GF(5) == QQ[x][y] matrix | False
+QQ[x][y] constants == SR | True
+SR == QQ[x][y] matrix | False

@@ -181,3 +181,9 @@ for n, q in [('1/t', 1/t), ('1/y', 1/y)]:
     for k, f in [('+ v', lambda: q + vector([1, 2])), ('- v', lambda: q - vector([1, 2])), ('v -', lambda: vector([1, 2]) - q), ('/ v', lambda: q/vector([1, 2])), ('* list', lambda: q*[1, 2])]:
         try: print(n, k, '|', f())
         except TypeError as e: print(n, k, '|', type(e).__name__)
+then('SR[t] entries RR[t]', lambda: vector([t, RR['t'].gen()]))
+then('SR[t] v*RR[t]', lambda: vector([t, 1])*RR['t'].gen())
+print(t == [0, 1], y == [0, 1], t == vector([0, 1]), y != [0, 1])
+for n, B in [('ZZ', ZZ), ('QQ', QQ), ('RR', RR), ('K', QuadraticField(2)), ('GF(5)', GF(5)), ('SR', SR)]:
+    truth('QQ[x][y] constants == ' + n, lambda: vector([y^0, 2*y^0]) == vector(B, [1, 2]))
+    truth(n + ' == QQ[x][y] matrix', lambda: matrix(B, [[1, 2]]) == matrix([[y, 2]]))

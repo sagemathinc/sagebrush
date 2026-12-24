@@ -128,9 +128,7 @@ def _into(P, x):
             return P(type(N.gen(0))(N, {tuple(k if j == i else 0 for j in range(N.ngens())): c for k, c in x.dict().items()}))
         # (a constant, also with the name of a variable, as Sage's X + X)
         if type(N).__name__ == "_TowerRing":
-            # (the variable of RR['t'] is the symbol t, not 1.0*t)
-            g = next((g for g in getattr(_ffmat()._numerators(x.parent()), "gens", tuple)() if type(x).__name__ in _POLYNOMIALS and x == g), None)
-            return P(N([_sa().SR(_symbolic_polynomial(x)) if g is None else _sa().SR.var(str(g))]))
+            return P(N([_sa().SR(_symbolic_polynomial(x))]))
         c = _sa().SR(_symbolic_polynomial(x))
         return P(type(N.gen(0))(N, {(0,) * N.ngens(): c} if c != 0 else {}))
     try:

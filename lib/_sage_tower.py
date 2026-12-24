@@ -2,6 +2,7 @@
 symbolic coefficients. The outer degree and coefficient parent survive
 arithmetic. Conversion, polynomial gcd and factorization can use a flat ring.
 """
+import re as _re
 import operator
 
 import _sage_frac as _frac
@@ -237,6 +238,10 @@ class _TowerPolynomial:
             if not c:
                 continue
             s = str(c)
+            if self._ring._symbolic and not (i and (" + " in s or " - " in s)):
+                # (a coefficient 1.00000000000000*x prints as x, as Sage)
+                m = _re.match(r"(-?)1\.0+\*", s)
+                s = s if m is None else m[1] + s[m.end():]
             if i:
                 v = self.variable_name() + ("^%d" % i if i > 1 else "")
                 if c == 1 or (s.startswith("-") and c == -1):
