@@ -464,3 +464,13 @@ ERR TypeError
 [27*z, 60*z, 0, 27*z] | Multivariate Polynomial Ring in x, y, z over Rational Field
 [x + 3.00000000000000, 2.00000000000000*x, 0, x + 3.00000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
 [z + 3.00000000000000, 6.00000000000000, 0, z + 3.00000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[z + 3.141592653589793, 1.5707963267948966, 0, z + 9.42477796076938] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[0.1*z, 0.05*z, 0, 0.30000000000000004*z] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[(1.0 + 2.0*I)*z, (0.5 + 1.0*I)*z, 0, (3.0 + 6.0*I)*z] | Multivariate Polynomial Ring in x, y, z over Complex Double Field
+[0.5*y, 0.25*y, 0, 1.5*y] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[z + +infinity, +infinity, NaN, z + +infinity] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[+infinity*z, +infinity*z, NaN*z, +infinity*z] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[z + +infinity, +infinity, NaN, z + +infinity] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[+infinity*z, +infinity*z, NaN*z, +infinity*z] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[z + NaN, NaN, NaN, z + NaN] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[NaN*z, NaN*z, NaN*z, NaN*z] | Multivariate Polynomial Ring in x, y, z over Real Double Field

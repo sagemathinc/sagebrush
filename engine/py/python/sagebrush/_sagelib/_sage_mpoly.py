@@ -4129,7 +4129,7 @@ def _with_matrices(f, vals):
     from _sage_ffmat import FFMatrix
     B = f._ring._base
     used = [i for i in range(len(vals)) if any(e[i] for e in f._d)]
-    if B is _sa().SR or any(_fraction_or_symbolic(vals[i]) for i in used):
+    if B is _sa().SR or any(_as_it_is(vals[i]) or _fraction_or_symbolic(vals[i]) for i in used):
         return vals
     if any(type(vals[i]).__name__ == "_TowerPolynomial" for i in used):
         return _beside_tower(vals, used)
@@ -4199,6 +4199,14 @@ def _beside_tower(vals, used):
     except (TypeError, NotImplementedError):
         return vals
     return out
+
+
+def _as_it_is(v):
+    """Whether v is a Python float or complex, or an infinity or NaN: beside a matrix the product with its zeros tells
+    (they are NaN then), and the last digit of a complex one is the operations' own."""
+    if type(v) in (float, complex):
+        return True
+    return (isinstance(v, (float, complex)) or _ring_kind(_number_parent(v)) in ("real", "complex")) and not v - v == 0
 
 
 def _fraction_or_symbolic(v):

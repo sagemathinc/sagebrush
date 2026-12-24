@@ -77,3 +77,8 @@ for c in (float(0.25), complex(1, 2), int(3), 'a', None):
 for c in (numpy.float64(0.5), numpy.int64(3)):
     for h in (f, p, RR['x,y,z'](g)):
         rows(lambda: h(x, N, c)); rows(lambda: h.subs(x=N, y=c))
+import math
+H = matrix(QQ, [[1, 1/2], [0, 3]])
+rows(lambda: g.subs(x=math.pi, y=H)); rows(lambda: f(float(0.1), H, z)); rows(lambda: f.subs(x=complex(1, 2), y=H)); rows(lambda: f.subs({x: H, z: float(0.5)}))
+for c in (float('inf'), RDF(oo), float('nan')):
+    rows(lambda: g(c, H, z)); rows(lambda: f(H, c, z))
