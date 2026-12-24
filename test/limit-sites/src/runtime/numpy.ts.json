@@ -343,7 +343,7 @@
   "class": "coverage",
   "owner": "NumPy shim",
   "reason": "An integer address cannot identify managed storage."
-  },
+ },
  "src/runtime/numpy.ts :: flatFloat32 :: : !(v instanceof Obj.FloatBox && Obj.typeOf(v) === T.float && Math.abs(v.v) <= F32_MAX)) return null; #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -893,5 +893,20 @@
   "class": "3",
   "owner": "NumPy shim",
   "row": "src-11"
+ },
+ "src/runtime/numpy.ts :: nativeOrSelf :: if (!Obj.isinstance(e, T.NotImplementedError)) throw e; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "Catches the refusal of a 64-bit integer no double holds, to move its bytes instead; refuses nothing itself."
+ },
+ "src/runtime/numpy.ts :: keepWide :: if (!Obj.isinstance(refusal, T.NotImplementedError)) throw refusal; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "Catches the refusal of a 64-bit integer no double holds, to move its bytes instead; refuses nothing itself."
+ },
+ "src/runtime/numpy.ts :: swappedStorage :: raise(T.NotImplementedError, \"ndarray.view of a native int64 or uint64 array in the other byte order is not supported yet (astype gives a converted copy)\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "Native int64 and uint64 arrays hold doubles, so their integer bytes aren't there to be shared."
  }
 }
