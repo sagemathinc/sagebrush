@@ -70,6 +70,8 @@ __all__ = [
     "Qp",
     "ZpCR",
     "QpCR",
+    "Qq",
+    "Zq",
     "Graph",
     "DiGraph",
     "graphs",
