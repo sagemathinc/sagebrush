@@ -65,10 +65,14 @@ def euclidean(u, v, w=None):
 
 def sqeuclidean(u, v, w=None):
     """Squared Euclidean distance, optionally weighted."""
-    u, v = np.asarray(u), np.asarray(v)
+    # (an array of complex numbers stays one; all but arrays of floats become float64)
+    u, v = [np.asarray(x, dtype=None if getattr(getattr(x, "dtype", None), "kind", "O") in "fc" else float) for x in (u, v)]
     if "c" in (u.dtype.kind, v.dtype.kind):
         d = u - v
-        return np.sum(np.conj(d) * _weighted(d, w), axis=-1)
+        other = _weighted(d, w)
+        if d.ndim == 0 or d.shape[-1] != other.shape[-1]:
+            raise ValueError("vecdot: Input operand %d has a mismatch in its core dimension 0" % (d.ndim != 0))
+        return np.sum(np.conj(d) * other, axis=-1)
     if u.dtype != np.float32 or v.dtype != np.float32:
         u, v = np.asarray(u, dtype=float), np.asarray(v, dtype=float)
     d = u - v
@@ -271,11 +275,13 @@ def directed_hausdorff(u, v, *args, rng=_DEFAULT, seed=_DEFAULT):
     gen.shuffle(ii)
     gen.shuffle(jj)
     a, b = a.tolist(), b.tolist()
-    best, left, right = 0., 0, 0
-    d, index = math.inf, 0  # (no point in v, or every squared distance past the doubles: inf, as SciPy's)
-    for i in ii.tolist():
+    # (no point in v, or every squared distance past the doubles: inf, and the first points visited, as SciPy's)
+    ii, jj = ii.tolist(), jj.tolist()
+    best, left, right = 0., (ii or [0])[0], (jj or [0])[0]
+    d, index = math.inf, right
+    for i in ii:
         closest = math.inf
-        for j in jj.tolist():
+        for j in jj:
             d = _squared(a[i], b[j])
             if d < best:
                 break
@@ -596,9 +602,9 @@ def _pairwise(a, b, metric, out, kw):
     wrapped = ("cosine", "correlation", "mahalanobis", "seuclidean", "jensenshannon")
     native = named and name not in wrapped
     if named:
-        dtype = a.dtype if b is None else np.result_type(a, b)
-        if native and dtype.kind == "c":
-            raise ValueError(f"Unsupported dtype {dtype}")
+        for x in (a, b, kw.get("w")):
+            if native and x is not None and np.asarray(x).dtype.kind == "c":
+                raise ValueError("Unsupported dtype complex128")
         a = np.asarray(a, dtype=float)
         b = None if b is None else np.asarray(b, dtype=float)
     m, n = a.shape

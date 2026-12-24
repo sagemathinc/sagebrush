@@ -41,3 +41,32 @@ show("hausdorff nan and", lambda: d.directed_hausdorff([[0., 0], [np.nan, 0]], [
 show("hausdorff to nothing", lambda: d.directed_hausdorff([[1., 2], [3, 4]], np.zeros((0, 2)))[0])
 show("hausdorff from nothing", lambda: d.directed_hausdorff(np.zeros((0, 2)), [[1., 2]])[0])
 show("hausdorff", lambda: d.directed_hausdorff([[1., 2], [3, 4], [0, 9]], [[1., 1], [2, 5]]))
+
+
+def kind(name, f):
+    try:
+        r = f()
+        print(name, getattr(r, "dtype", None), r)
+    except Exception as e:
+        print(name, type(e).__name__)
+
+
+z = np.array([4096j], "c8")
+for name, w in (("two", [1, 2]), ("three", [1, 2, 3]), ("complex", np.array([1j, 2])), ("one", [2]), ("negative", [-1])):
+    kind("weights " + name, lambda: d.sqeuclidean(np.array([1j]), np.array([0j]), w=w))
+for t in ("i1", "?", "f4", "f8", "c8"):
+    kind("complex64 and " + t, lambda: d.sqeuclidean(z, np.array([1], t)))
+kind("past the float32", lambda: d.sqeuclidean(np.array([2e20j], "c8"), np.array([1], "i1")))
+kind("lists", lambda: d.sqeuclidean([1j], [0]))
+kind("array and list", lambda: d.sqeuclidean(np.array([1j]), [2]))
+kind("no dimensions", lambda: d.sqeuclidean(np.array(1j), np.array(1j)))
+w = np.array([1j, 2])
+for metric in ("euclidean", "sqeuclidean", "cityblock", "chebyshev", "canberra", "braycurtis", "minkowski", "hamming"):
+    show("complex weights " + metric, lambda: d.pdist([[1, 2], [2, 3]], metric, w=w))
+    show("complex weights cdist " + metric, lambda: d.cdist([[1, 2]], [[2, 3]], metric, w=w))
+nan = np.nan
+for name, u, v in (("overflow", [[1e170]], [[1.], [2], [3]]), ("nan", [[nan], [nan]], [[1.], [2], [3]]),
+                   ("one nan", [[nan], [1], [5]], [[1.], [2], [3]]), ("nan in v", [[1.], [5]], [[nan], [2], [3]]),
+                   ("all nan in v", [[1.], [5]], [[nan], [nan]]), ("two rows", [[1e170], [1]], [[1.], [2], [3]])):
+    for seed in (0, 1, 7):
+        show("hausdorff points %s %d" % (name, seed), lambda: d.directed_hausdorff(u, v, seed))

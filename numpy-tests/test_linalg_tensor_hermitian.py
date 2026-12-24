@@ -48,3 +48,14 @@ for name, m in (("low", low), ("full", full), ("other", low + np.triu(np.full((3
     if name != "empty":
         show(name + " rank", lambda: np.linalg.matrix_rank(m, hermitian=True))
 show("vector", lambda: np.linalg.svd(np.ones(3), hermitian=True))
+ones, bad, above = np.ones((32, 32)), np.ones((3, 3)), np.array([[2., np.nan], [1, 3]])
+bad[1, 1] = np.nan
+show("rank 1 of 32", lambda: [np.linalg.matrix_rank(ones, hermitian=True), abs(np.linalg.pinv(ones, hermitian=True)).max()])
+show("nan above the diagonal", lambda: np.linalg.pinv(above, hermitian=True))
+show("one nan", lambda: np.linalg.pinv([[np.nan]], hermitian=True))
+for name, a in (("nan", bad), ("complex, not square", np.ones((2, 3), "c8"))):
+    for f in (np.linalg.svd, np.linalg.pinv, np.linalg.matrix_rank):
+        try:
+            print(name, f(a, hermitian=True))
+        except np.linalg.LinAlgError:
+            print(name, f.__name__, "LinAlgError")

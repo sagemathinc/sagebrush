@@ -392,16 +392,12 @@ def svd(a, full_matrices=True, compute_uv=True, hermitian=False):
 
 
 def _svd(a, full_matrices=True, compute_uv=True, hermitian=False):
-    a = _float(a)
     if hermitian:
-        # (from the eigenvalues of the lower triangle, as NumPy's: the entries above the diagonal are not read)
-        w, u = _eigh(a)
-        order = _np.argsort(_np.abs(w), axis=-1)[..., ::-1]
-        w = _np.take_along_axis(w, order, axis=-1)
-        if not compute_uv:
-            return _np.abs(w)
-        u = _np.take_along_axis(u, order[..., _np.newaxis, :], axis=-1)
-        return SVDResult(u, _np.abs(w), _np.swapaxes(u * _np.copysign(1.0, w)[..., _np.newaxis, :], -1, -2))
+        # (the matrix of the lower triangle, as NumPy's: the entries above the diagonal are not read)
+        a = _np.asarray(a)
+        _square(a)
+        a = _np.tril(a) + _np.swapaxes(_np.tril(a, -1), -1, -2)
+    a = _float(a)
     if not compute_uv:
         return _stacked(lambda m: _svd1(m, False, False), a, empty=lambda m, n, dt: ((min(m, n),), _np.float64))
     def svd_empty(m, n, dt):
