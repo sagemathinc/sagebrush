@@ -164,6 +164,11 @@ try {
   await E("a", "u1", { type: "turn_state", state: "done again" });
   await settle();
   check((await open("c1")) && !(await open("c2")), "a row the person closes stays closed as the turn is drawn again");
+  // (drawn again at once after the press, before the browser says it's open)
+  await ev(`(t.row("c2").querySelector("summary").click(), t.ev("a", "u1", { type: "turn_state", state: "done once more" }), true)`);
+  await settle();
+  check(await open("c2"), "a row pressed just before its turn is drawn again opens");
+  await click("c2");
 
   // ---- scrolled into an output while Thinking streams: its place holds at every frame (a review, Dec 22)
   await click("c1");
@@ -178,6 +183,49 @@ try {
   await E("a", "u3", { type: "turn_finished", outcome: "completed" });
   const foot = await ev(`(() => { const st = document.createElement("style"); st.textContent = ${JSON.stringify(css)}; document.head.append(st); const f = [...document.querySelectorAll(".status.done")].at(-1).cloneNode(true); const box = document.createElement("div"); box.style.cssText = "position:absolute;left:0;top:0;width:320px"; box.append(f); document.body.append(box); const r = { width: f.scrollWidth, speeds: [...f.querySelectorAll(".speed")].map((x) => x.getBoundingClientRect().right) }; box.remove(); st.remove(); return r; })()`);
   check(foot.speeds.length === 2 && foot.width <= 320 && foot.speeds.every((x) => x <= 320), "the footer's speeds fit a 320 px chat", foot);
+
+  // ---- finished calls one after the other: one line of steps (its state kept as they are)
+  const steps = () => ev(`[...document.querySelectorAll('[data-turn="s1"] > details')].map((d) => (d.className === "steps" ? d.firstElementChild.textContent + (d.open ? " open" : "") : d.dataset.k))`);
+  const call = async (id, status, over = {}) => { await E("a", "s1", { type: "tool_call_started", call: id, tool: "Ran command", name: "Ran command", summary: id }); if (status) await E("a", "s1", { type: "tool_call_finished", call: id, status, duration_ms: 400, body: "out of " + id, ...over }); await settle(); };
+  await E("a", "s1", { type: "turn_started" });
+  await call("s1", "ok");
+  await click("s1");
+  check((await steps()).join() === "tool:s1" && (await open("s1")), "one finished call: its own row, which the person opens", await steps());
+  await call("s2");
+  check((await steps()).join() === "tool:s1,tool:s2" && (await open("s2")), "one that runs: a row of its own, open", await steps());
+  await E("a", "s1", { type: "tool_call_finished", call: "s2", status: "error", duration_ms: 500, body: "no" });
+  await settle();
+  check((await steps()).join() === "2 steps, 1 failed · 0.9 s open" && (await open("s1")) && !(await open("s2")), "it's over: both in one line, open as a row the person had opened is in it", await steps());
+  await ev(`document.querySelector('[data-turn="s1"] > details.steps > summary').click(), true`);
+  await settle();
+  await E("a", "s1", { type: "thinking_delta", text: "hm" });
+  await call("s3", "ok", { duration_ms: 65_000 });
+  check((await steps()).join() === "3 steps, 1 failed · 1 min 6 s" && (await ev(`!!document.querySelector('[data-turn="s1"] > details.steps details.thinking')`)), "the person closes the line: closed as it grows, the thinking between two calls in it", await steps());
+  await call("s4", "ok", { diff: { path: "a.py", before: "a", after: "b" } });
+  await call("s5", "ok");
+  await call("s6", "unknown");
+  check((await steps()).join("|") === "3 steps, 1 failed · 1 min 6 s|tool:s4|2 steps, 1 unknown · 0.8 s", "a file changed keeps its row, and the calls after it their own line", await steps());
+
+  // ---- what the person opened stays in sight as calls that ran side by side end one by one
+  const T2 = (x) => ev(`[...document.querySelectorAll('[data-turn="s2"] > details')].map((d) => (d.className === "steps" ? d.firstElementChild.textContent.split(" · ")[0] + (d.open ? " open" : "") : d.dataset.k)).join("|")`);
+  const begin = async (id) => { await E("a", "s2", { type: "tool_call_started", call: id, tool: "Read", name: "Read", summary: id }); await settle(); }, end = async (id) => { await E("a", "s2", { type: "tool_call_finished", call: id, status: "ok", duration_ms: 5, body: "out of " + id }); await settle(); };
+  const press = async () => { await ev(`[...document.querySelectorAll('[data-turn="s2"] > details.steps > summary')].at(-1).click(), true`); await settle(); };
+  const inSight = (id) => ev(`!!document.querySelector('[data-turn="s2"] details[data-k="tool:${id}"][open] pre')?.checkVisibility({ contentVisibilityAuto: true }) && !document.querySelector('[data-turn="s2"] details[data-k="tool:${id}"]').closest("details.steps:not([open])")`);
+  await E("a", "s2", { type: "turn_started" });
+  for (const x of ["A", "B", "C", "D"]) await begin(x);
+  await end("A"); await end("B"); await press(); await press();
+  check((await T2()) === "2 steps|tool:C|tool:D", "two of four over: their line, opened and closed", await T2());
+  await end("D"); await click("D");
+  await end("C");
+  check((await T2()) === "4 steps open" && (await inSight("D")), "the last one over: all in one line, open, as a row in it is one the person opened since they closed it", await T2());
+  await press();
+  await begin("E"); await end("E");
+  check((await T2()) === "5 steps", "closed again with that row in it: closed as it grows", await T2());
+  await E("a", "s2", { type: "tool_call_started", call: "F", tool: "Read", name: "Read", summary: "F", diff: undefined }); await E("a", "s2", { type: "tool_call_finished", call: "F", status: "ok", duration_ms: 5, diff: { path: "a", before: "a", after: "b" } });
+  await begin("G"); await begin("H"); await end("H"); await begin("I"); await end("I"); await press();
+  check((await T2()) === "5 steps|tool:F|tool:G|2 steps open", "two over while the one before them runs: their line, opened", await T2());
+  await end("G");
+  check((await T2()) === "5 steps|tool:F|3 steps open", "…the one before them over: still open, though the line begins with it now", await T2());
 
   // ---- the classic page (no next): as before, a redraw draws each row as its default, and an empty chip is drawn
   await ev(`t.classic(), true`);

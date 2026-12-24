@@ -90,7 +90,7 @@ import { hasOpenModel } from "./page/open-models";
 import "./page/search-turns";
 // (the next UI's file addresses in chat: chips, the composer's @ files menu; registers itself, under ?ui=next only)
 import { composerHighlight, composerRender } from "./page/addresses";
-import { setNewHere, watchSidebarPress } from "./page/sidebar";
+import { renderSidebar, setNewHere, watchSidebarPress } from "./page/sidebar";
 import { escapeStops, mountChatPolish } from "./page/chat-polish";
 import { LINUX_PROTO, STORE, draftOf, fullscreen, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWaitingFor, setWorkspace, workspace } from "./page/state";
 
@@ -146,7 +146,7 @@ const dictation = mountDictation({
     if ((draftOf || current().id) === conv) {
       editor.add(join(editor.value));
       putDraft(conv, editor.value);
-    } else putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true);
+    } else { putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true); renderSidebar(); }
   },
   toast: (t, ms) => toast(t, ms),
 });
@@ -161,7 +161,7 @@ const addLine = (chat: string, line: string) => {
   // (what is there kept as it is, every space of it; the line after a blank line)
   const join = (v: string) => (v ? v + (v.endsWith("\n\n") ? "" : v.endsWith("\n") ? "\n" : "\n\n") : "") + line;
   if (draftOf === conv) { editor.add(join(editor.value)); putDraft(conv, editor.value, true); }
-  else putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true);
+  else { putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true); renderSidebar(); } // (an empty chat with a draft is listed)
 };
 let mdBox: ReturnType<typeof mountMd> | null = null;
 const attachments = mountAttach({

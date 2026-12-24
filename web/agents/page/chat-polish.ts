@@ -135,6 +135,7 @@ function makeClone(t: Thread, o: CloneOpts): { id: string } {
   const nt = session.newThread() as OMThread;
   state.current = was;
   nt.title = o.title;
+  nt.named = true; delete nt.made;
   nt.artifacts = files;
   tabsOfClone(nt, t, files);
   const pre = o.summary ? clonePreamble(t, o.summary) : "";

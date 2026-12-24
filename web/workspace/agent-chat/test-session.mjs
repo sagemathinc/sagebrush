@@ -72,6 +72,48 @@ const pairing = (answer = "ok", link = null) => {
   check(s.current().title === "a note" && h.stored?.threads?.[0]?.title === "a note", "the first message names the chat, and the chat is kept");
 }
 
+// the chat's title (title.ts): what a message gives, and what the page makes of a chat's first messages
+{
+  const { titleFrom, isNamed } = await import("./title.ts");
+  const says = [
+    ["hello world in rust", "hello world in rust"], ["Hi Claude,\n\n**Compute** the [rank](https://x.org/a_b) of `E`", "Compute the rank of E"], ["Hi! What is $x_1 * y_2 * z$?", "What is $x_1 * y_2 * z$?"],
+    ["```python\nprint(1)\n```\nwhy does this fail?", "why does this fail?"], ["```py\nprint(1)\n```", "print(1)"], ['<img src="/A/x.png" alt="image" width="300">\n\nSolve this <b>integral</b>', "Solve this integral"],
+    ["![pic](</A b/x.png>) - [ ] 2*3*4, a<b and __init__ in snake_case_name", "2*3*4, a<b and __init__ in snake_case_name"], ["see https://www.arxiv.org/abs/2401.1?x=1#a", "see arxiv.org/abs/2401.1"], ["# Plan\n- a", "Plan"], ["hi-res images of cats", "hi-res images of cats"],
+    ["1/2 + 1/3", "1/2 + 1/3"], ["2+2", "2+2"], ["Evaluate `a<b>c`", "Evaluate a<b>c"], ["``x`y`` and `*z*`", "x`y and *z*"], ["_Factor_ 91", "Factor 91"], ["![plot](plot.png 'caption')\nPlot x", "Plot x"],
+    ["Explain the function compute_characteristic_polynomial(A)", "Explain the function…"], ["compute_characteristic_polynomial_of_a_matrix_over_a_ring(A)", "compute_characteristic_polynomial_of_a_matrix_o…"],
+    ["Please find every prime below one hundred thousand", "Please find every prime below one hundred…"], ["Image: `/Attachments/c/1f.png`\n\nread the axis labels", "read the axis labels"],
+  ];
+  for (const [text, title] of says) { const r = titleFrom(text); check(r.says && r.title === title, `a title from ${JSON.stringify(text)}`, r); }
+  for (const [text, title] of [["hi", "hi"], ["Hello, Claude!", "Hello, Claude!"], ["test 2", "test 2"], ["hi, can you see this?", "hi, can you see this?"], ['<img src="/A/x.png" alt="i" width="3">\n\ncan you see this?', "can you see this?"], ["![x](/A/x.png)", "Picture"], ["File: `browser:/Attachments/c/data.csv`", "data.csv"], ["???", "???"]]) {
+    const r = titleFrom(text);
+    check(!r.says && r.title === title, `${JSON.stringify(text)}: a title only until more is said`, r);
+  }
+  const t0 = performance.now();
+  for (const s of ["*a", "[", "<a x=1", "_a ", "`", "hi ", "[a](", "~~a", "https://", "test "]) titleFrom(s.repeat(400_000 / s.length) + "x");
+  check(performance.now() - t0 < 1000, "a huge message is titled at once", performance.now() - t0);
+
+  const said = (...texts) => { const { h, host: hs } = host(); const s = new ChatSession(hs); for (const x of texts) { s.submit(x, "note"); const t = Date.now(); while (Date.now() === t); } return { h, s, t: s.current() }; };
+  check(said("hi").t.title === "hi" && said("hi", "hello?", "Factor 91").t.title === "Factor 91" && said("Factor 91", "and 93").t.title === "Factor 91", "a greeting names the chat until a message says more; then its title stays");
+  check(said("Factor 91").h.stored.threads[0].title === "Factor 91", "…and it's kept");
+  check(said("hi", "hello", "test", "ok", "ping", "yes", "Factor 91").t.title === "Factor 91", "…however many greetings came first");
+  // (a chat kept by a page before this one: "hi" though more was said; one the person had named; one they name now)
+  const kept = (title, texts, over = {}) => ({ id: title, title, entries: texts.map((text, i) => ({ kind: "user", id: title + i, text, mode: "sent", time: i })), artifacts: [], applied_seq: 0, ...over });
+  const { h, host: hs } = host();
+  h.kept = { current: "Mine", threads: [kept("Mine", ["hi"]), kept("hi", ["hi", "Factor 91"]), kept("Old name", ["hi", "Factor 91"]), kept("<img src=\"/A/x.png\" alt=\"image\" width=\"300\">".slice(0, 48), ["<img src=\"/A/x.png\" alt=\"image\" width=\"300\">\nread it aloud"]), kept("New chat", []), kept("hello", ["hello", "Factor 91"], { named: true })] };
+  const s = new ChatSession(hs), titles = s.state.threads.map((t) => t.title);
+  check(titles.join("|") === "Mine|Factor 91|Old name|read it aloud|New chat|hello", "chats kept from before: one called by its greeting gets its title; a name the person gave stays, marked or not, one that is a greeting too", titles);
+  // (named by the person in a page before this one, as one of their later messages puts it)
+  { const { h: h2, host: hs2 } = host(); h2.kept = { current: "b", threads: [{ ...kept("Budget", ["Review the budget", "Budget"]), id: "b" }] }; const x = new ChatSession(hs2); x.submit("and next year's", "note"); check(x.current().title === "Budget", "a name the person gave before, the same as a later message of theirs: it stays", x.current().title); }
+  // (the page's own title, in a chat an older page renames: a name again)
+  { const t = said("hi", "Factor 91").t; check(!isNamed(t) && isNamed({ ...t, title: "Mine" }), "the page's own title is known as such, and one an older page gives after it as the person's", t); }
+  {
+    const { betterTitle } = await import("./title.ts"), t = (...x) => kept("x", x);
+    check(betterTitle(t("hi", "Factor 91"), "hi") === "Factor 91" && betterTitle(t("hi", "ok"), "hi") === null && betterTitle(t("hi", "Factor 91"), "Budget") === null && betterTitle(t("Factor 91", "and 93"), "Factor 91") === null && betterTitle(t(), "hi") === null, "a host's chat called by its greeting: a better title once more is said; a name stays");
+  }
+  s.submit("Plot sin(x)", "note");
+  check(s.current().title === "Mine" && isNamed(s.current()), "a message in a chat the person named: the name stays", s.current().title);
+}
+
 // the scripted turn: sent, queued behind it, sent while it runs
 {
   const { h, host: hs } = host();
@@ -2553,7 +2595,10 @@ for (const how of ["remove", "taken from the list"]) {
   for (const paired of [false, true]) {
     const x = open(paired), how = paired ? "connected" : "not connected";
     check(x.e("u2").unsent && x.e("u3").unsent && !texts(x.sent) && x.h.stored.threads[0].entries.filter((e) => e.unsent).length === 2, `a message that waited in a page before this one, ${how}: not sent, and kept so`, x.t.entries);
+    // (its title had come from that message: the others', then)
+    x.t.title = x.e("u3").text;
     x.s.removeUnsent(x.t, "u3");
+    check(x.t.title !== "later still" && x.t.title.length > 0, "…a title that came from a message removed goes with it", x.t.title);
     check(!x.e("u3") && x.s.sendUnsent(x.t, "u2") === true && x.e("u2").to.agent === "Claude", `…the person's to remove, or to send to its chat's agent (${how})`, x.t.entries);
     if (!paired) { check(x.s.waitsFor(x.t, x.e("u2"))?.agent === "Claude", "…which it then waits for, by name", x.e("u2")); x.pair(); x.s.resume(); }
     log(x, [over]);
