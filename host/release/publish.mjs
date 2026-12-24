@@ -1,0 +1,164 @@
+// The signed release's publisher: the only thing that runs beside the bucket's credential (.github/workflows/
+// host-release.yml's publish job; plain Node, nothing installed, never in the job with the signing key):
+//   node host/release/publish.mjs DIR CHANNEL VERSION
+// DIR is the signing job's folder. It goes to host/<channel>/ in R2's sagebrush-releases, served at
+// https://get.sagebrush.space/host/<channel>/.
+// - Checked before any request: DIR holds exactly a release's files; the manifest passes the host's own check
+//   (upgrade.ts: signature, channel, validity) and is VERSION's; each executable's sha256 and size are the manifest's;
+//   install.sh is this commit's, with its signature and sha256.
+// - Checked before any write: the version published there is older (or this very release: a run being finished); no
+//   object of this version's executables is there with other bytes.
+// - Executables are named by version (sagebrush-host-<version>-<platform>), written only where nothing is, and never
+//   replaced or deleted: an earlier manifest's stay, and a reader holding that manifest still gets its bytes.
+// - The order: executables, a key statement if one is given, install.sh and what checks it, then manifest.sig and
+//   manifest.json, each read back before the next. So a published manifest always has its files. (Between the last two
+//   writes, the old manifest is beside the new signature: a host refuses that pair and asks again an hour later.)
+// - The key statement (keys.json, keys.sig) is signed offline by the recovery key, never here: one is given by putting
+//   both files in host/release/keys/. Without them, and whenever the published one is as new, that one is left alone.
+// - A run that stopped halfway is finished by running the publish job again, on the same signed files.
+// Prints names, versions and counts, never a credential.
+import { createHash, verify } from "node:crypto";
+import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { makeS3 } from "../../scripts/engine-s3.mjs";
+import { CHANNELS, PRODUCTION } from "../src/release/key.ts";
+import { FORMAT, VERSION_RE, compareVersions, publicKeyOf, verifyKeyStatement, verifyManifest } from "../src/release/upgrade.ts";
+import { installScript } from "./install-sh.ts";
+
+export const BUCKET = "sagebrush-releases";
+export const PLATFORMS = ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64"];
+export const KEYS = /^host\/(?:dev|stable)\/(?:sagebrush-host-\d{1,6}\.\d{1,6}\.\d{1,15}-(?:linux|darwin)-(?:x64|arm64)|install\.sh(?:\.sig|\.sha256)?|(?:manifest|keys)\.(?:json|sig))$/;
+export const exeName = (version, platform) => `sagebrush-host-${version}-${platform}`;
+const SMALL = ["install.sh", "install.sh.sha256", "install.sh.sig", "manifest.json", "manifest.sig"];
+const typeOf = (name) => (name.startsWith("sagebrush-host-") ? "application/octet-stream" : name.endsWith(".json") ? "application/json" : "text/plain; charset=utf-8");
+const sha = (b) => createHash("sha256").update(b).digest("hex");
+const same = (a, b) => !!a && !!b && Buffer.compare(a, b) === 0;
+
+/** The release in `dir`, checked: its files' bytes by name. `accepted`: the active keys hosts accept now. */
+export function readRelease(dir, { channel, version, accepted, keys = PRODUCTION, now = Date.now() }) {
+  if (!CHANNELS.includes(channel)) throw new Error(`not a channel: ${channel}`);
+  if (!VERSION_RE.test(version) || version.includes("-")) throw new Error(`not a release version: ${version}`);
+  const want = [...PLATFORMS.map((p) => exeName(version, p)), ...SMALL].sort(), names = readdirSync(dir).sort();
+  if (JSON.stringify(names) !== JSON.stringify(want)) throw new Error(`the folder isn't exactly a release's files: ${names.filter((n) => !want.includes(n)).join(", ") || "-"} extra, ${want.filter((n) => !names.includes(n)).join(", ") || "-"} missing`);
+  const files = new Map();
+  for (const n of names) {
+    if (!lstatSync(join(dir, n)).isFile()) throw new Error(`${n} isn't a regular file`);
+    files.set(n, readFileSync(join(dir, n)));
+  }
+  const bytes = files.get("manifest.json"), v = verifyManifest(bytes, files.get("manifest.sig").toString("utf8"), accepted, "0.0.0", { channel, now });
+  if (!v.ok) throw new Error(`the manifest: ${v.why}`);
+  const m = v.manifest;
+  if (m.version !== version) throw new Error(`the manifest is ${m.version}'s, not ${version}'s`);
+  // (nothing here would publish a `tools` entry's files)
+  if (JSON.parse(bytes.toString("utf8")).tools !== undefined) throw new Error("the manifest lists tools, which this doesn't publish");
+  if (JSON.stringify(Object.keys(m.files).sort()) !== JSON.stringify(PLATFORMS)) throw new Error(`the manifest's platforms aren't ${PLATFORMS.join(", ")}`);
+  for (const p of PLATFORMS) {
+    const e = m.files[p], b = files.get(exeName(version, p));
+    if (e.name !== exeName(version, p)) throw new Error(`the manifest's ${p} is ${e.name}, not ${exeName(version, p)}`);
+    if (b.length !== e.size || sha(b) !== e.sha256) throw new Error(`${e.name} isn't the one the manifest names (sha256 or size)`);
+  }
+  const script = files.get("install.sh");
+  if (!same(script, Buffer.from(installScript(keys)))) throw new Error("install.sh isn't this commit's, with the release keys filled in");
+  const sig = Buffer.from(files.get("install.sh.sig").toString("utf8").trim(), "base64");
+  if (!accepted.some((k) => verify(null, script, publicKeyOf(k), sig))) throw new Error("install.sh's signature doesn't match an accepted release key");
+  if (files.get("install.sh.sha256").toString("utf8") !== `${sha(script)}  install.sh\n`) throw new Error("install.sh.sha256 isn't install.sh's");
+  return files;
+}
+
+/** The key statement in `dir` (both files, or neither: null). */
+export function givenStatement(dir) {
+  const f = ["keys.json", "keys.sig"].map((n) => join(dir, n)), there = f.filter((p) => existsSync(p));
+  if (!there.length) return null;
+  if (there.length === 1) throw new Error(`${dir}: keys.json and keys.sig go together`);
+  return { json: readFileSync(f[0]), sig: readFileSync(f[1]) };
+}
+
+const activeOf = (st) => st.active.filter((k) => !st.revoked.includes(k));
+
+export async function publish({ dir, channel, version, s3, statement = null, keys = PRODUCTION, now = Date.now(), log = console.log }) {
+  const key = (n) => `host/${channel}/${n}`;
+  // the local checks: the release by the keys its hosts will accept (the given statement's, else either the built-in key
+  // or, once it's been read, the published statement's: checked again below)
+  const statementOf = (s, what) => {
+    const v = verifyKeyStatement(s.json, s.sig.toString("utf8"), keys.recovery);
+    if (!v.ok) throw new Error(`${what}: ${v.why}`);
+    return v.statement;
+  };
+  const given = statement && statementOf(statement, "the key statement given");
+  let accepted = given ? activeOf(given) : [keys.active];
+  const files = readRelease(dir, { channel, version, accepted, keys, now });
+
+  // the bucket, read before any write
+  const read = async (n) => {
+    const g = await s3.get(key(n));
+    if (g.status === 404) return null;
+    if (g.status !== 200) throw new Error(`couldn't tell whether ${key(n)} is there (GET ${g.status})`);
+    return g.body;
+  };
+  const there = new Map();
+  for (const n of ["keys.json", "keys.sig", ...SMALL, ...PLATFORMS.map((p) => exeName(version, p))]) there.set(n, await read(n));
+  // (the published statement: hosts accept what it says, so this release must be signed by a key it accepts)
+  let putKeys = !!given;
+  const pub = { json: there.get("keys.json"), sig: there.get("keys.sig") };
+  if (pub.json || pub.sig) {
+    const v = pub.json && pub.sig ? verifyKeyStatement(pub.json, pub.sig.toString("utf8"), keys.recovery) : { ok: false, why: "one of its two files is missing" };
+    if (v.ok) {
+      const st = v.statement;
+      if (given && given.seq === st.seq && !same(statement.json, pub.json)) throw new Error(`the key statement given has the published one's sequence number (${st.seq}) but says something else`);
+      if (!given || given.seq <= st.seq) {
+        putKeys = false;
+        accepted = activeOf(st);
+        readRelease(dir, { channel, version, accepted, keys, now });
+      }
+    } else if (!given || !(same(pub.sig, statement.sig) || same(pub.json, statement.json))) {
+      // (one of its files already the given one's: a run that stopped between the two, finished here)
+      throw new Error(`the key statement published in ${key("")} can't be used: ${v.why}`);
+    }
+  }
+  if (there.get("manifest.json")) {
+    let m = null;
+    try { m = JSON.parse(there.get("manifest.json").toString("utf8")); } catch {}
+    if (!m || m.format !== FORMAT || m.channel !== channel || typeof m.version !== "string" || !VERSION_RE.test(m.version)) throw new Error(`${key("manifest.json")} isn't a ${channel} release's manifest: refusing to replace it`);
+    const c = compareVersions(version, m.version);
+    if (c < 0) throw new Error(`${version} is older than ${m.version}, published in ${key("")}`);
+    if (c === 0 && !same(there.get("manifest.json"), files.get("manifest.json"))) throw new Error(`${version} is published already, with another manifest`);
+  } else if (there.get("manifest.sig") && !same(there.get("manifest.sig"), files.get("manifest.sig"))) throw new Error(`${key("manifest.sig")} is there with no manifest.json: refusing to replace it`);
+  for (const p of PLATFORMS) {
+    const n = exeName(version, p);
+    if (there.get(n) && !same(there.get(n), files.get(n))) throw new Error(`${key(n)} is in the bucket with OTHER bytes: refusing to write anything (release a new version)`);
+  }
+
+  // the writes
+  const put = [];
+  const write = async (n, bytes, onlyIfAbsent = false) => {
+    if (same(there.get(n), bytes)) return;
+    const r = await s3.put(key(n), bytes, typeOf(n), { onlyIfAbsent });
+    // (412: something put it there since the read; the read back decides whether it's the same)
+    if (r.status !== 200 && !(onlyIfAbsent && r.status === 412)) throw new Error(`PUT ${key(n)}: ${r.status}`);
+    if (!same(await read(n), bytes)) throw new Error(`${key(n)} didn't read back as written`);
+    put.push(n);
+  };
+  for (const p of PLATFORMS) await write(exeName(version, p), files.get(exeName(version, p)), true);
+  if (putKeys) { await write("keys.sig", statement.sig); await write("keys.json", statement.json); }
+  for (const n of ["install.sh.sha256", "install.sh.sig", "install.sh", "manifest.sig", "manifest.json"]) await write(n, files.get(n));
+  log(`sagebrush-host ${version} is in ${BUCKET}/${key("")}: ${put.length} written and read back (${put.join(", ") || "none"})`);
+  return { put };
+}
+
+export function s3FromEnv(env = process.env, fetchImpl = globalThis.fetch) {
+  for (const k of ["R2_ACCOUNT_ID", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"]) if (!env[k]) throw new Error(`${k} isn't set`);
+  if (!/^[0-9a-f]{32}$/.test(env.R2_ACCOUNT_ID)) throw new Error("R2_ACCOUNT_ID isn't an account id");
+  return makeS3({ endpoint: `https://${env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com/`, bucket: BUCKET, accessKeyId: env.AWS_ACCESS_KEY_ID, secretAccessKey: env.AWS_SECRET_ACCESS_KEY, fetch: fetchImpl, keys: KEYS });
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [dir, channel, version, ...rest] = process.argv.slice(2);
+  try {
+    if (!dir || !channel || !version || rest.length) throw new Error("usage: node host/release/publish.mjs DIR CHANNEL VERSION");
+    await publish({ dir, channel, version, statement: givenStatement(fileURLToPath(new URL("./keys", import.meta.url))), s3: s3FromEnv() });
+  } catch (err) {
+    console.error(`FAILED: ${err.message}`);
+    process.exit(1);
+  }
+}

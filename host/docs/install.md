@@ -28,9 +28,9 @@ curl -fsSL $B/install.sh | sh -s $B
 
 Options go at the end of that line, after `$B`: `curl -fsSL $B/install.sh | sh -s $B --port 20500`.
 
-`$B` is the release folder: the HTTPS address where `manifest.json` and the executables are published. No public release
-is published yet, so today that's a folder you or your site made (a build with its own keys: `host/build.ts --keys`, and
-"Releases" below). The release's own `install.sh` has the release keys filled in (the repository's copy has none, and
+`$B` is the release folder: the HTTPS address where `manifest.json` and the executables are published. A public
+release's is `https://get.sagebrush.space/host/stable` or `.../host/dev` ("Releases" below). None is published yet, so
+today it's a folder you or your site made (a build with its own keys: `host/build.ts --keys`). The release's own `install.sh` has the release keys filled in (the repository's copy has none, and
 installs nothing). `install.sh`:
 1. checks the release keys: a key statement (`keys.json` + `keys.sig`) served there must be signed by the recovery key,
    and then names the accepted active keys (and the revoked ones); without one, the built-in active key is the one;
@@ -180,7 +180,7 @@ installed. Claude Code's and Codex's own folders (`~/.claude`, `~/.codex`) aren'
 `host/docker/` has a Dockerfile and its entrypoint. Beside this platform's release executable:
 
 ```
-cp sagebrush-host-linux-x64 sagebrush-host && docker build -t sagebrush-host .
+cp sagebrush-host-<version>-linux-x64 sagebrush-host && docker build -t sagebrush-host .
 docker run -d --name sagebrush-host --restart unless-stopped --network host -v sagebrush-host-home:/home/agent sagebrush-host
 docker exec sagebrush-host sagebrush-host pair
 ```
@@ -245,16 +245,37 @@ only when it's newer than the volume's (`adopt --if-newer`), runs `bin/current`,
 
 ## Releases
 
-`host/release/workflow.yml` is the proposed release workflow, in two jobs so no build or dependency process is alive
-when the key appears:
-1. **build** (no secret): the four executables (`host/build.ts`, the production keys built in), the release's
-   `install.sh` (`release/install-sh.ts`), and the UNSIGNED manifest (`release/manifest.ts`: channel, version,
-   created, valid_until, each executable's sha256 and size), uploaded as an artifact. It refuses unless the version is
-   newer than the one published in the channel's folder (`HOST_RELEASE_BASE/<channel>`), and that version can be read:
-   only a 404 counts as "nothing published yet";
-2. **sign** (the `host-release` environment, with required reviewers): checks out `release/sign.sh` and `src/release/key.ts` alone (the key the hosts trust, read as plain text), downloads the
-   artifact, and signs with OpenSSL: `sign.sh` recomputes each executable's sha256 and size against the manifest
-   first. The key is written from the environment's secret into a 0600 file for that one step, and removed by a trap.
-   No Bun or npm code runs in this job.
+`.github/workflows/host-release.yml` makes a release: started by hand, on master only, in three jobs, so the signing key,
+the bucket's credential and the build's dependencies are never in one:
+1. **build** (no secret): the four executables (`host/build.ts`, the production keys built in), each named by its version
+   (`sagebrush-host-<version>-<platform>`), the release's `install.sh` (`release/install-sh.ts`), and the UNSIGNED
+   manifest (`release/manifest.ts`: channel, version, created, valid_until, each executable's sha256 and size), uploaded
+   as an artifact. It refuses unless the version is newer than the one published in the channel's folder
+   (`HOST_RELEASE_BASE/<channel>`; the repository variable is `https://get.sagebrush.space/host`), and that version can be
+   read: only a 404 counts as "nothing published yet";
+2. **sign** (the `host-release` environment, with required reviewers): checks out `release/sign.sh` and
+   `src/release/key.ts` alone (the key the hosts trust, read as plain text), downloads the artifact, and signs with
+   OpenSSL: `sign.sh` recomputes each executable's sha256 and size against the manifest first. The key is written from
+   the environment's secret into a 0600 file for that one step, and removed by a trap. No Bun or npm code runs in this
+   job;
+3. **publish** (the `wasm-publish` environment, which holds the bucket's credential): `release/publish.mjs`, with plain
+   Node and nothing installed, checks the signature and every sha256 again, then writes `host/<channel>/`, reading each
+   object back.
 
-Key statements are signed offline with the recovery key (`sign.sh keys keys.json`).
+A release's folder, `https://get.sagebrush.space/host/<channel>/` (`dev` or `stable`), is the `$B` of "Installing":
+
+| file | what |
+|---|---|
+| `sagebrush-host-<version>-<platform>` | the executables, four for each version. They're never replaced or deleted, so an earlier version's stay |
+| `install.sh`, `install.sh.sig`, `install.sh.sha256` | the installer, its signature by the active key, and its sha256 |
+| `manifest.json`, `manifest.sig` | the current version, written after all the others |
+| `keys.json`, `keys.sig` | the key statement, once there is one |
+
+So a published manifest always has its files. `manifest.json` and `manifest.sig` are two objects: between those two
+writes the pair doesn't match, which a host refuses, and asks again at its next check. If publish stops halfway, re-run
+that job alone: it goes on with the same signed files (kept 30 days). Building the same version again gives other bytes,
+which publish refuses once an executable of that version is there: use the next version.
+
+Key statements are signed offline with the recovery key (`sign.sh keys keys.json`), never in CI. To publish one, put
+`keys.json` and `keys.sig` in `host/release/keys/`: the next release carries them, if the statement is newer than the one
+published. Otherwise the published one is left as it is.

@@ -329,7 +329,10 @@ export class Drain {
   private result: Promise<"drained" | "cancelled">;
   private cancelled = false;
   private nowAt = 0;
-  constructor(private o: { busy: () => number; when: When; interrupt?: () => void; pollMs?: number; graceMs?: number }) {
+  // (no parameter property: plain Node, which runs release/publish.mjs, only strips types)
+  private o: { busy: () => number; when: When; interrupt?: () => void; pollMs?: number; graceMs?: number };
+  constructor(o: { busy: () => number; when: When; interrupt?: () => void; pollMs?: number; graceMs?: number }) {
+    this.o = o;
     this.when = o.when;
     if (o.when === "now") this.escalate();
     this.result = new Promise((resolve) => {
@@ -420,7 +423,9 @@ export class Updater {
   unhold(v: string) { this.held.delete(v); }
   private isFailed(v: string) { const f = this.o.failed?.(); return typeof f === "string" ? f === v : !!f?.includes(v); }
   private busy: Promise<UpdateStatus> | null = null;
-  constructor(private o: UpdaterOpts) {
+  private o: UpdaterOpts;
+  constructor(o: UpdaterOpts) {
+    this.o = o;
     this.status = o.url() ? "idle" : NO_URL;
     // (a newer version downloaded before: ready only if its kept manifest still checks out: recheck)
     this.recheck();

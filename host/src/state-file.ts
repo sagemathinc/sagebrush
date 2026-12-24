@@ -13,7 +13,9 @@ import { basename, dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 
 export class StateFileError extends Error {
-  constructor(readonly path: string, message: string) { super(`${path}: ${message}`); }
+  // (no parameter property: plain Node, which runs release/publish.mjs, only strips types)
+  readonly path: string;
+  constructor(path: string, message: string) { super(`${path}: ${message}`); this.path = path; }
 }
 
 export type StateFormat<T> = {

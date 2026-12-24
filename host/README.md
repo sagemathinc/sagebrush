@@ -31,7 +31,7 @@ download signed and install when the person asks, rolling back by themselves if 
 | `install.sh` | the one-line installer: the manifest's signature, the executable's sha256, then `install` |
 | `docker/` | the container: its Dockerfile, the entrypoint that restarts the host for an upgrade, and `sagebrush-host` for `docker exec` |
 | `release/manifest.ts`, `release/install-sh.ts` | a release's unsigned manifest, and its install.sh with the production keys filled in |
-| `release/sign.sh`, `release/workflow.yml` | the signer (OpenSSL only: manifests, and key statements by the recovery key), and the proposed two-job release workflow |
+| `release/sign.sh`, `release/publish.mjs` | the signer (OpenSSL only: manifests, and key statements by the recovery key), and the publisher; `.github/workflows/host-release.yml` runs them in separate jobs |
 
 ## P4, this host's files
 
