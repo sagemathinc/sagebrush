@@ -862,7 +862,9 @@ eight: 0 compiled calls, 1 call as ordinary Python, 0 undone
 test("stores into columns, steps and whole 2-D arrays: undone in a rollback, and left to the interpreter where compiling them gains nothing", () => {
   assert.deepEqual(py(`
 import numpy as np, _njit
-STORES = ["A[:, j] = 0.5", "A[:, j] = b", "A[:, -1 - j] = A[:, j]", "A[j::3, ::2] = 1.5", "A[::-2, j] = 2.5", "A[:, j:j + 2] = 3.5", "A[::-1, :3] = A[:, :3]", "A[:] = B", "A[:] = j", "A[1:3] = B[2:4]", "A[j] = B[j]"]
+STORES = ["A[:, j] = 0.5", "A[:, j] = b", "A[:, -1 - j] = A[:, j]", "A[j::3, ::2] = 1.5", "A[::-2, j] = 2.5", "A[:, j:j + 2] = 3.5", "A[::-1, :3] = A[:, :3]", "A[:] = B", "A[:] = j", "A[1:3] = B[2:4]", "A[j] = B[j]",
+    # (these give something else when a store that was not undone is repeated)
+    "A[1:, j] = A[:-1, j]", "A[:, j] = A[:, j + 1] + A[:, j]", "A[1:] = A[:-1]", "A[1:, 0:3] = A[:-1, 0:3]", "A[2::2, j] = A[:-2:2, j]"]
 def values(n, m, order):
     A = np.array(np.arange(float(n * m)).reshape(n, m), order=order)
     return A, np.array(A[::-1] + 0.25, order=order), np.arange(float(n)) + 0.125

@@ -143,7 +143,10 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
         return all && all.map(x => given.has(x) ? x : none(x));
       },
       callee(f, ts) {
-        const s = specialize(jitOf(f)!, ts);
+        const e = jitOf(f)!, wrong = e.wrong;
+        guards.push(() => e.wrong === wrong);
+        if (wrong) return refuse(`it calls ${e.py.__name__}, whose compiled form gave another result than Python`);
+        const s = specialize(e, ts);
         guards.push(...s.guards);
         if (!s.code) return refuse(`it calls ${jitOf(f)!.py.__name__}, which is not compiled itself`);
         used.push(...(s.code.arrays ?? []));
@@ -214,7 +217,7 @@ export function tryCall(d: Dispatcher, args: any[], hold?: Hold) {
     if (s.code && !holds(s)) return;
   }
   if (!s.code) { s.calls = (s.calls ?? 0) + 1; if (s.calls > 100) s.idle = 100; return; }
-  if ((s.small && !always.on) || !pays(s, args)) return;
+  if ((s.small && !always.on) || !pays(s, args) || (d.exact && s.code.shares?.global)) return;
   if (s.rest) { s.rest--; return; }
   if (s.weighing && s.weighing.rest > 0) { d.repeat = s.weighing.rested; return; }
   const r = invoke(s.code, args, d, s, hold);

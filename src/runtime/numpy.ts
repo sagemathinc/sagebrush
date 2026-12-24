@@ -2179,7 +2179,11 @@ export function jitSupport() {
   return {
     D,
     pairwise: (d: any, off: number, n: number, st: number): number => pairwise(d, off, n, st),
-    scalar: (name: string, x: number): any => pyScalarOf(D[name], [x], 0),
+    unaligned: (a: NDArray): boolean => isUnaligned(a),
+    // (np.errstate's 'print': the message goes out where the operation is done)
+    prints: (): boolean => Object.values(scalarModes).includes("print"),
+    // (a float32 NaN in an array of its own: the scalar keeps its bits)
+    scalar: (name: string, x: number): any => pyScalarOf(D[name], x !== x && name === "float32" ? new Float32Array([x]) : [x], 0),
     scalarClass: (name: string): any => scalarCtors[name]?.$ctor,
     // (a ufunc of one float64, as its scalar path computes it)
     unary: (op: string) => (x: number): number => f64Unary(op, x) ?? NaN,

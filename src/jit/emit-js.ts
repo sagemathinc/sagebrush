@@ -13,6 +13,7 @@ import { type Ctx, Deopt, H, INTR, box, newCtx, rollback, unbox, unboxValue } fr
 import { structured } from "./structured";
 import { always, type Spec } from "./state";
 import { repeats } from "./wide";
+import { type Callee, type Shares, exactObjects, sharing } from "./identity";
 import { type Direct, drawPlan, gather, median, reduce32, sample } from "./python-ops";
 import * as Obj from "../runtime/object";
 import { repr } from "../runtime/format";
@@ -20,6 +21,8 @@ import { NDArray, admitWork, copy as ndCopy } from "../runtime/numpy";
 
 
 export interface Compiled {
+  /** What its result shares with its arguments (identity.ts). */
+  shares: Shares | null;
   /** The globals' arrays it uses, and its callees'. */
   arrays?: (() => NDArray)[];
   fn: Fn;
@@ -362,7 +365,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
         const p = place(a[0], a.slice(1));
         // (an int64 element past 2^53, inexact in its Float64Array storage, deopts)
         const e = `${name(a[0])}.data[${p}]`;
-        return [`${v} = ${arr.el.rep === "bool" ? `${e} !== 0` : arr.el.rep === "i64" ? `H.safe(${e})` : e};`];
+        return [`${v} = ${arr.el.rep === "bool" ? `${e} !== 0` : arr.el.rep === "i64" ? `H.safe(${e})` : arr.el.rep === "f32" ? `H.ld32(${name(a[0])}.data, ${p})` : e};`];
       }
       case "store": {
         const arr = tyOf(a[0]), val = a[a.length - 1];
@@ -512,10 +515,10 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
     "};",
   ].join("\n");
   // eslint-disable-next-line @typescript-eslint/no-implied-eval
-  const run = new Function("H", "INTR", "K", src)(H, INTR, K);
+  const run = new Function("H", "INTR", "K", src)(H, INTR, K), shares = (run as Callee).shares = sharing(fn);
   // (the kinds of numbers and arrays, looked up once)
   const key = (t: Ty) => t.k === "scalar" ? tyKey(t) : t.k === "arr" ? "arr" : null;
-  return { fn, src, run, exactInts, keys: fn.params.map(p => key(p.ty!)), result: fn.ret!.k === "scalar" ? tyKey(fn.ret!) : null };
+  return { fn, src, run, shares, exactInts, keys: fn.params.map(p => key(p.ty!)), result: fn.ret!.k === "scalar" ? tyKey(fn.ret!) : null };
 }
 
 /**
@@ -621,6 +624,7 @@ export function invoke(comp: Compiled, args: any[], counters?: { bigints: number
       }
     }
     const value = comp.result ? H.boxed(comp.result, r) : box(comp.fn.ret!, r, c.rk);
+    if (counters?.exact && comp.shares) exactObjects(comp.shares, value, args);
     hold?.(() => holdCall(c, [...arraysIn(args), ...(comp.arrays ?? []).map(read => read())], value));
     return { ok: true, value };
   } catch (e) {

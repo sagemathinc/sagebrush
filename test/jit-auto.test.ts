@@ -7,6 +7,7 @@ import { join } from "node:path";
 import * as C from "../src/compile";
 import { keep, problems, tuning } from "../src/jit/auto";
 import { auto } from "../src/jit/state";
+import { FloatBox } from "../src/runtime/object";
 
 // Functions compiled without a marker (src/jit/auto.ts, design/jit-auto.md). The generated programs run through it in
 // jit-differential.test.ts; here are the rules around it.
@@ -144,3 +145,96 @@ for (const [what, spoil, why] of [
       rmSync(dir, { recursive: true });
     }
   });
+
+test("a number or tuple that a call returns is the object Python would return", () => {
+  // (Codex on #23697: `ident(a, x) is x`, also through a callee, out of a tuple, and of a global or default)
+  const out = both(`
+import numpy as np
+K = np.float64(7.5)
+def ident(a, x):
+    for i in range(1): y = x
+    return y
+def pair(a, x):
+    for i in range(1): y = a[i]
+    return y, y
+def inner(a, x):
+    for i in range(1): y = x
+    return y
+def outer(a, x):
+    for i in range(1): y = inner(a, x)
+    return y
+def tup(a, x):
+    for i in range(1): y = x[0]
+    return y
+def glob(a, x):
+    for i in range(1): y = K
+    return y
+def deflt(a, x=np.float64(2.5)):
+    for i in range(1): y = x
+    return y
+def largest(a, x):
+    for i in range(len(a)): x = max(x, a[i])
+    return x
+a = np.ones(1001)
+for x in np.float64(3), np.int64(4), np.float32(2), (1, 2), (1.5, np.float64(2)), 3.0, 2**70, np.True_, "s":
+    for k in range(3): print(ident(a, x) is x, outer(a, x) is x, end=" ")
+    r = pair(a, x); print(r[0] is r[1])
+t = (np.float64(1.5), 2)
+print(tup(a, t) is t[0], glob(a, 1) is K, deflt(a) is deflt.__defaults__[0])
+big = np.float64(5); print(largest(a, big) is big, largest(a, np.float64(0)))
+`);
+  assert.doesNotMatch(out, /False/);
+});
+
+test("a function whose compiled form was wrong is not called by compiled code either, and a check runs nothing compiled", async () => {
+  await C.initParser();
+  C.R.importModule("sys").path.push(C.libDir());
+  const old = { ...tuning }, report = keep.report, say = C.R.jitProblem;
+  auto.on = true; tuning.check = Infinity; keep.report = () => "";
+  C.R.jitProblem = () => {};
+  try {
+    const make = (id: string) => {
+      const m = C.execModule(LOOP + `
+def g(a):
+    s = 0.0
+    for i in range(len(a)): s += a[i]
+    return float(s)
+def before(a):
+    s = 0.0
+    for i in range(2): s += g(a)
+    return float(s)
+def after(a):
+    s = 1.0
+    for i in range(2): s += g(a)
+    return float(s)
+`, `<auto ${id}>`, "auto_" + id);
+      const spoil = () => { for (const { code } of m.g.$hot.d.specs.values()) if (code) { const run = code.run; code.run = Object.assign((...xs: any[]) => run.apply(code, xs) + 1, run); } };
+      return { m, spoil };
+    };
+    const num = (x: any): number => x instanceof FloatBox ? x.v : x;
+    // g is found wrong by itself: no caller uses its compiled form, compiled before that or after
+    let { m, spoil } = make("callee");
+    const right = num(m.g(m.a));
+    assert.equal(right, 1126500.5);
+    spoil();
+    assert.equal(num(m.before(m.a)), 2 * right, "the check of the caller finds it, as nothing it repeats runs compiled");
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /compiled form of before\(/);
+    assert.equal(num(m.g(m.a)), right);
+    assert.equal(problems.length, 2);
+    tuning.check = 0;
+    assert.equal(num(m.after(m.a)), 2 * right + 1);
+    assert.equal(num(m.before(m.a)), 2 * right);
+    assert.equal(problems.length, 2);
+    // the caller compiled first, without a check
+    ({ m, spoil } = make("caller"));
+    m.g(m.a); spoil();
+    assert.equal(num(m.after(m.a)), 2 * (right + 1) + 1, "the fault is in the caller's code");
+    tuning.check = Infinity;
+    assert.equal(num(m.g(m.a)), right);
+    tuning.check = 0;
+    assert.equal(num(m.after(m.a)), 2 * right + 1, "it is compiled again, or left to Python");
+  } finally {
+    Object.assign(tuning, old); auto.on = false; keep.report = report; C.R.jitProblem = say; problems.length = 0;
+  }
+});

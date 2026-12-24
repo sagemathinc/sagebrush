@@ -4,7 +4,7 @@ import { R } from "../runtime/index";
 import * as Obj from "../runtime/object";
 import { truth } from "../runtime/ops";
 import { newBuiltinModule, sysExtras } from "../runtime/modules";
-import { always, auto, autos, known, dispatchers, newDispatcher, withDefaults, type Dispatcher } from "./state";
+import { always, auto, autos, known, dispatchers, newDispatcher, plain, withDefaults, type Dispatcher } from "./state";
 import { problems, setCompiler, watched } from "./auto";
 import { loadCompiler } from "./load";
 
@@ -58,7 +58,7 @@ function dispatcher(py: any) {
   all.add(ref);
   remove.register(d, ref);
   const call = (args: any[]) => {
-    const all = enabled && !d.undoing ? withDefaults(py, args) : null;
+    const all = enabled && !d.undoing && !plain.on ? withDefaults(py, args) : null;
     if (all) {
       if (compiler === undefined) compiler = loadCompiler();
       const before = d.deopts, result = compiler?.tryCall(d, all);
@@ -112,7 +112,7 @@ function dispatcher(py: any) {
     Object.defineProperty(f, k, { get: () => py[k], set: v => { py[k] = v; }, enumerable: true, configurable: true });
   f.$kwPos = true;
   f.$kw = (p: any[], names: string[], vs: any[]) => {
-    const all = enabled && !d.undoing ? withDefaults(py, p, names, vs) : null;
+    const all = enabled && !d.undoing && !plain.on ? withDefaults(py, p, names, vs) : null;
     if (all) return f(...all);
     d.python++;
     return Obj.callKw(py, p, names, vs);

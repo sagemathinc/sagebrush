@@ -8,7 +8,7 @@
 import { R } from "../runtime/index";
 import * as Obj from "../runtime/object";
 import { NDArray } from "../runtime/numpy";
-import { autos, newDispatcher, type Dispatcher } from "./state";
+import { autos, newDispatcher, plain, type Dispatcher } from "./state";
 import type { Held } from "./emit-js";
 import type * as Jit from "./compiler";
 
@@ -48,6 +48,7 @@ export class Hot {
   }
   /** A call with these arguments: its result; true, the function's body runs and `leave` ends it; null, it just runs. */
   enter(args: any[]): { value: any } | true | null {
+    if (plain.on) return null;
     if (this.ms < tuning.hot && !args.some(x => x instanceof NDArray && x.size > LARGE)) {
       // (the calls it makes of itself are part of this one)
       this.on = false;
@@ -92,13 +93,16 @@ export class Hot {
     held.undo();
     const t0 = performance.now();
     let value: any;
+    plain.on = true;
     try { value = this.f(...args); } catch (e) {
+      plain.on = false;
       // (Stop, or a limit reached, says nothing about the result)
       const { T } = Obj;
       if (!Obj.isinstance(e, T.Exception) || Obj.isinstance(e, T.MemoryError) || Obj.isinstance(e, T.RecursionError)) { this.on = true; throw e; }
       this.wrong("the compiled code gave a result where Python raises " + Obj.typeName(e), args);
       throw e;
     }
+    plain.on = false;
     const t = performance.now() - t0, why = held.differs(value);
     if (why !== null) this.wrong(why, args);
     else {
@@ -114,6 +118,7 @@ export class Hot {
     this.on = false;
     this.differs = why;
     const { d } = this;
+    d.wrong = true;
     const types = args.map(x => x instanceof NDArray ? `${x.ndim}-D array of ${x.dt.name}` : Obj.typeName(x)).join(", ");
     const text = `The compiled form of ${d.py.__qualname__}(${types}) gave another result than Python.\n${why}\n` +
       `Python's result was used. The function runs as ordinary Python from now on.\n\n${compiler()!.sourceOf(d) ?? ""}\n`;

@@ -67,6 +67,9 @@ export interface Ctx {
 const wider = (c: Ctx) => { if (c.bigints++ === 0 && c.timed) c.since = performance.now(); };
 export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, pieces: 0, gens: null, intr: false, rk: "", bigints: 0, timed: false, since: 0 });
 
+const words = new WeakMap<any, Uint32Array>();
+/** A float32 array's data as its bits, other data as it is: a signaling NaN read as a number and stored is another. */
+export const bitsOf = (d: any): any => d instanceof Float32Array ? new Uint32Array(d.buffer, d.byteOffset, d.length) : d;
 /** Old values of elements that are `step` apart. */
 class Strided {
   constructor(readonly v: any, readonly step: number) {}
@@ -78,7 +81,7 @@ export function rollback(c: Ctx): void {
   if (log !== null) for (let k = log.length - 3; k >= 0; k -= 3) {
     const was = log[k + 2];
     if (typeof was !== "object") log[k][log[k + 1]] = was;
-    else if (was instanceof Strided) for (let i = 0, p = log[k + 1]; i < was.v.length; i++, p += was.step) log[k][p] = was.v[i];
+    else if (was instanceof Strided) for (let i = 0, p = log[k + 1], d = bitsOf(log[k]); i < was.v.length; i++, p += was.step) d[p] = was.v[i];
     else log[k].set(was, log[k + 1]);
   }
   if (c.gens !== null) {
@@ -103,6 +106,7 @@ export const LOG_LIMIT = 65536;
  * call were undone later.
  */
 export function asked<T>(f: () => T): T {
+  if (NS.prints()) return bail("np.errstate that prints");
   const w = R.importModule("warnings"), warn = w.warn;
   w.warn = STOP;
   try { return f(); } finally { w.warn = warn; }
@@ -444,6 +448,17 @@ export const H = {
   bx(i: number, n: number): number {
     return i >= 0 && i < n ? i : bail("index out of range");
   },
+  /** An element of a float32 array. */
+  ld32(d: any, k: number): number {
+    const v = d[k];
+    return v === v || !H.loud(d, k) ? v : bail("a float32 NaN that arithmetic would change");
+  },
+  /** Whether a NaN is a signaling one: read as a number it becomes another. */
+  loud(d: any, k: number): boolean {
+    let b = words.get(d);
+    if (!b) words.set(d, b = bitsOf(d) as Uint32Array);
+    return (b[k] & 0x400000) === 0;
+  },
   /** A store into an array the call did not make: logged, so a deopt puts it back. */
   st(c: Ctx, d: any, k: number, v: number): void {
     const snaps = c.snaps;
@@ -453,10 +468,23 @@ export const H = {
       return;
     }
     const log = (c.log ??= []);
-    log.push(d, k, d[k]);
+    const was = d[k];
+    // (a NaN as its bits)
+    log.push(d, k, was === was ? was : d.slice(k, k + 1));
     d[k] = v;
     // (a long log: each array it names copied as it is now, and no more entries; a deopt puts the copies back, then
     //  the log's older values)
+    if (log.length >= 3 * LOG_LIMIT) {
+      c.snaps = new Map();
+      for (let i = 0; i < log.length; i += 3) if (!c.snaps.has(log[i])) H.snap(c, log[i]);
+    }
+  },
+  /** An element about to be stored over in some other way. */
+  note(c: Ctx, d: any, k: number): void {
+    const snaps = c.snaps;
+    if (snaps !== null) { if (!snaps.has(d)) H.snap(c, d); return; }
+    const log = (c.log ??= []);
+    log.push(d, k, d.slice(k, k + 1));
     if (log.length >= 3 * LOG_LIMIT) {
       c.snaps = new Map();
       for (let i = 0; i < log.length; i += 3) if (!c.snaps.has(log[i])) H.snap(c, log[i]);
@@ -475,8 +503,8 @@ export const H = {
     if (c.snaps !== null || d.length <= 4096 || (c.pieces += step === 1 ? n : 4 * n) > d.length) return H.keep(c, d);
     const log = (c.log ??= []);
     if (step === 1) { log.push(d, k, d.slice(k, k + n)); return; }
-    const v = new d.constructor(n);
-    for (let i = 0, p = k; i < n; i++, p += step) v[i] = d[p];
+    const from = bitsOf(d), v = new from.constructor(n);
+    for (let i = 0, p = k; i < n; i++, p += step) v[i] = from[p];
     log.push(d, k, new Strided(v, step));
   },
   /** An array about to be stored into as a whole: its data kept the first time in this call. */
@@ -542,6 +570,8 @@ export const H = {
   /** A contiguous sum with a float64 accumulator (including integer means): the runtime's pairwise sum, in its order. */
   sumF(a: NDArray): number {
     if (!(a.ndim === 1 && a.strides[0] > 0) && !H.packed(a)) bail("a strided sum");
+    // (NumPy reads it through a buffer: summed 8,192 elements at a time)
+    if (NS.unaligned(a)) bail("a sum of an array that is not aligned");
     // (0 + the pairwise sum, as the interpreter's fold from 0: pairwise starts from -0, so an empty or all -0.0 array
     //  would give -0.0 where NumPy gives 0.0)
     const r = 0 + NS.pairwise(a.data, a.offset, a.size, a.ndim === 1 ? a.strides[0] : 1);

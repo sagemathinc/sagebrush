@@ -38,6 +38,8 @@ export interface Dispatcher {
   undoing: boolean;
   /** Why calls had arguments no specialization can take. */
   unfit: Set<string>;
+  /** A check found that its compiled form differs from Python (auto.ts): no compiled code calls it any more. */
+  wrong?: boolean;
   /** Compiled without the person having marked it: a NaN's object is then part of the result (see exactNaN). */
   exact: boolean;
   bigints: number;
@@ -53,6 +55,8 @@ export const dispatchers = new WeakMap<object, Dispatcher>();
 
 /** Compiling without a marker (auto.ts): SAGEBRUSH_AUTO_JIT=1, or _njit.auto(True) for the code compiled from then on. */
 export const auto = { on: typeof process !== "undefined" && process.env?.SAGEBRUSH_AUTO_JIT === "1" };
+/** The interpreter runs a call to be compared with: nothing it calls runs compiled. */
+export const plain = { on: false };
 /** The unmarked functions it knows. */
 export const autos = new WeakMap<object, Dispatcher>();
 export const newDispatcher = (py: any): Dispatcher =>
