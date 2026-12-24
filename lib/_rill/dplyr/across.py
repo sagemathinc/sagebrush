@@ -22,8 +22,8 @@ from ..fmt import deparse_symbol
 from ..frames import is_df, nrow_of
 from ..values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
 from ..withdata import PRIMITIVES
-from .mask import (ACTIVE, CHOOSING, ColumnFrame, PLANS, SIZES, Quosure, _call_text, _calls, _symbols, caused, column_frame, enclosing,
-                   inner_group, jumps, outside, with_refusal, written_in)
+from .mask import (ACTIVE, CHOOSING, ColumnFrame, PLANS, SIZES, Quosure, _call_text, _calls, _symbols, again, caused, column_frame, enclosing,
+                   inner_group, jumps, outside, written_in)
 from .frame import classed, columns, take, tibble_of
 from .rlang import OUTSIDE, RlangError
 from .tidyselect import Names, SelectError, select_columns
@@ -408,7 +408,7 @@ def _selected(sess, mask, dots, fn, plan=None, top=False, whole=False, site=None
     except SelectError as err:
         if err.message.startswith("Can't select columns with "):
             raise NotSupported("%s() of a position that isn't a whole number" % fn)
-        failed = with_refusal(RError(err.message, Lang(Sym(fn if fn == "pick" or whole else err.within or fn), [])), err.refusal)
+        failed = again(RError(err.message, Lang(Sym(fn if fn == "pick" or whole else err.within or fn), [])), err)
         if fn == "pick":
             failed.in_group = _no_group
         raise failed
@@ -574,8 +574,8 @@ def _computed(sess, fn, col, value, f, name, apart):
             raise NotSupported("a dplyr function's error inside %s()'s function" % fn)
         if condition:
             raise
-        failed = RError("Can't compute column `%s`.\nCaused by error%s" % (name, err.top_level()[len("Error"):]),
-                        Lang(Sym(fn), []))
+        failed = again(RError("Can't compute column `%s`.\nCaused by error%s" % (name, err.top_level()[len("Error"):]),
+                              Lang(Sym(fn), [])), err)
         failed.in_group = lambda group, err=err: inner_group(err, group)
         raise failed
     except RError as err:
@@ -591,10 +591,10 @@ def _computed(sess, fn, col, value, f, name, apart):
         if condition:
             by_stop = inline and err.call is not None and not (err.message.startswith("object '") and
                                                                err.message.endswith(" not found"))
-            raise RError(err.message, err.call if not own else Lang(Sym("stop"), []) if by_stop else None)
+            raise again(RError(err.message, err.call if not own else Lang(Sym("stop"), []) if by_stop else None), err)
         where = "" if own and (apart or _of_its_argument(sess, err, f)) else "fn()" if own else _call_text(err.call)
-        raise RError("Can't compute column `%s`.%s"
-                     % (name, caused(" in `%s`" % where if where else "", err.message)), Lang(Sym(fn), []))
+        raise again(RError("Can't compute column `%s`.%s"
+                           % (name, caused(" in `%s`" % where if where else "", err.message)), Lang(Sym(fn), [])), err)
     finally:
         _COLUMN.pop()
         if unnamed:

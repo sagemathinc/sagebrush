@@ -6,7 +6,7 @@ from ..values import RList, RVector
 from .attach import METHODS, _data_and_dots, _trampolined, as_tibble_, pipe, tibble_
 from .frame import classed, columns, like, take
 from .rlang import RlangError
-from .mask import with_refusal
+from .mask import again
 from .tidyselect import SelectError, select_columns
 
 
@@ -43,7 +43,7 @@ def drop_na_(sess, call, args):
         try:
             picked = select_columns(sess, dots, names)
         except SelectError as err:
-            raise with_refusal(RlangError(err.message, call, "drop_na"), err.refusal)
+            raise again(RlangError(err.message, call, "drop_na"), err)
         if any(new != names[i] for new, i in picked):
             raise NotSupported("drop_na() with a renaming selection")
         chosen = sorted(set(i for _, i in picked))

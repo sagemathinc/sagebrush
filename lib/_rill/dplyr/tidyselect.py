@@ -17,7 +17,7 @@ from ..eval import MaskScope, NotSupported, RError, ended
 from ..deparse import deparse
 from ..rregex import translate
 from ..values import NULL, Lang, RBuiltin, RClosure, RVector, Sym
-from .mask import (MASKS, Quosure, _symbols, argument_text, bare_env, caused, enclosing, env_pronoun, failing_call, info_line,
+from .mask import (MASKS, Quosure, _symbols, again, argument_text, bare_env, caused, enclosing, env_pronoun, failing_call, info_line,
                    jumps, run, with_refusal, written_in)
 from .rlang import RlangError
 
@@ -82,8 +82,9 @@ def _helped(sess, e, helper, value):
             where = failing_call(sess, err, e)
         except NotSupported as unknown:
             refusal = unknown
-        raise with_refusal(SelectError("%s%s" % (
-            info_line(sess, "In argument: `%s`." % argument_text(None, helper)), caused(where, err.message))), refusal)
+        failed = again(SelectError("%s%s" % (
+            info_line(sess, "In argument: `%s`." % argument_text(None, helper)), caused(where, err.message))), err)
+        raise with_refusal(failed, refusal)
     finally:
         sess.handlers = handlers
 

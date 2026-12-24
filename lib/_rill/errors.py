@@ -15,10 +15,14 @@ HANDLING = frozenset(("tryCatch", "withCallingHandlers", "withRestarts"))
 
 
 def _later(name, sess=None):
-    """For a name R, or a package sess has attached, has and Rill doesn't implement yet, the note that says so."""
+    """For a name R, or a package sess (else the running session) has attached, has and Rill doesn't implement yet, the note
+    that says so."""
     from .r_names import NAMES
     if name in NAMES:
         return " (R has it: not implemented in Sagebrush yet)"
+    if sess is None:
+        from . import _RUNNING
+        sess = _RUNNING[0][-1] if _RUNNING and _RUNNING[0] else None
     p = package_with(name, sess) if sess is not None else None
     if not p:
         return ""
@@ -43,7 +47,7 @@ def _lacking(message, name, call=None, sess=None):
     note = _later(name, sess)
     if note and call is not None and message.startswith("could not find function "):
         from .dplyr.exports import HELPERS
-        if name in HELPERS and (name != "all_of" or not call.args):
+        if name in HELPERS and (name != "all_of" or not call.args and not is_plain(call)):
             from .dplyr.rlang import outside_selection
             return outside_selection(sess, name, call)
     err = RError(message + note, call)
@@ -439,6 +443,10 @@ def context_call(sess, explicit=False, body=True):
                     continue
                 # (a closure-in-R builtin's frame call; another builtin running callbacks, lapply() or do.call()
                 # calling as.integer, R names by its own call, which Rill doesn't keep (#11572): no call)
+                if explicit is not False and _mask_depth() and (k[1].frame_call is None or len(k[1].frame_names or ()) > 1):
+                    # (a dplyr verb's warning, which would name what the builtin calls inside itself: sapply()'s, Map()'s,
+                    # Filter()'s)
+                    return PLAIN
                 return k[1].frame_call
     return None
 

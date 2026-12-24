@@ -25,7 +25,7 @@ import contextlib
 import re
 
 from ..eval import (EMPTY_DOT, MASKS, MISSING, NO_JUMP, UNFORCED, Embraced, EnvFrame, NotSupported, RError, _DataPromise, _dot_index,
-                    _Entry, _Literal, _LoopJump, _Promise, _ReturnJump, _ScopedPromise, MaskScope, ended, is_plain, still_there)
+                    _Entry, _Literal, _LoopJump, _Promise, _ReturnJump, _ScopedPromise, MaskScope, ValuesCall, ended, is_plain, still_there)
 from ..deparse import deparse, deparse_lines
 from ..fmt import DEPARSE_CUTOFF, deparse_symbol, syntactic
 from ..values import NULL, Formals, Lang, RBuiltin, RClosure, RList, RVector, Sym
@@ -691,15 +691,10 @@ def failing_call(sess, err, expr):
     # (local()'s code is the argument's own too)
     if own or isinstance(call.fn, Sym) and call.fn.name == "eval" and "local" in _symbols(expr):
         return ""
+    if type(getattr(call, "shown", None)) is not Lang and type(call) is not ValuesCall and \
+            any(isinstance(a, _Literal) for _, a in call.args):
+        raise NotSupported("the call of an error of a function R's own code calls, in a dplyr verb's argument")
     return _in_call(call)
-
-
-def _warning_call(call):
-    """The same for a warning; one in the function of an apply function's is under the call that runs it (R 4.5.3)."""
-    if call is None:
-        return ""
-    runs = {"sapply": "lapply", "tapply": "lapply", "Map": "mapply"}.get(getattr(call.fn, "name", None))
-    return _in_call(call) if runs is None else " in `%s()`" % runs
 
 
 def _in_call(call):
@@ -975,6 +970,12 @@ def argument_error(sess, call, verb, argument, group, cause, lacking=False, refu
     return with_refusal(err, refusal)
 
 
+def again(err, first):
+    """err, raised for first: what Rill lacks (errors._lacking) or doesn't know of first's text goes on with it."""
+    err.lacking = first.lacking
+    return with_refusal(err, first.refusal)
+
+
 def with_refusal(err, refusal):
     """err, where refusal, a NotSupported, says that part of its message isn't known: whoever reads it is refused, and
     a handler that doesn't goes on (conditions.Unread)."""
@@ -1081,7 +1082,7 @@ def _collecting(sess, expr, verb, argname, group):
                 refusal = message.refusal or NotSupported("a dplyr verb's warning inside another verb's argument")
             else:
                 try:
-                    where = _warning_call(call)
+                    where = "" if call is None else _in_call(call)
                 except NotSupported as unknown:
                     refusal = unknown
             text = VerbWarning("\u2139 In argument: `%s`.\n%sCaused by warning%s:\n! %s" % (

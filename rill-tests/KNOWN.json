@@ -2409,6 +2409,46 @@
    "class": "not-implemented",
    "reason": "an argument .x of group_walk() (B)",
    "sha256": "1e14ed0d484c23494d2fac49d25d26efb9e1b36aa8630b6b8b10be4779677d7f"
+  },
+  "rill-tests/dplyr/test_19.R#lacking-in-across-refused": {
+   "class": "not-implemented",
+   "reason": "coalesce() isn't implemented; Rill says so and no handler catches it (B)",
+   "sha256": "b911d3133308e6ef98cef967232592e1710b5d537fa1c894d7daa04de95df2fa"
+  },
+  "rill-tests/dplyr/test_19.R#lacking-in-if-any-refused": {
+   "class": "not-implemented",
+   "reason": "coalesce() isn't implemented; Rill says so and no handler catches it (B)",
+   "sha256": "6e86ad9f934c0cdf610cf9c5f43c0cf2410ccc2dce8514c975214d4982b7a41d"
+  },
+  "rill-tests/dplyr/test_19.R#lacking-in-if-all-value-refused": {
+   "class": "not-implemented",
+   "reason": "coalesce() isn't implemented; Rill says so and no handler catches it (B)",
+   "sha256": "56c0576614af450e0a1c3d40d0fbd407f46f287e943a0526987ce5cd2dc355fc"
+  },
+  "rill-tests/dplyr/test_19.R#lacking-nested-in-function-refused": {
+   "class": "not-implemented",
+   "reason": "coalesce() isn't implemented; Rill says so and no handler catches it (B)",
+   "sha256": "b5362df37e951f747dd1e131987776b2fa8befcfed0319e098c0df14b7ae5d67"
+  },
+  "rill-tests/dplyr/test_19.R#lacking-in-selection-refused": {
+   "class": "not-implemented",
+   "reason": "coalesce() isn't implemented; Rill says so and no handler catches it (B)",
+   "sha256": "73ffaf45e16442a00d9804e73abe987343459f21ea7fb3bc97a3bdb7f1e16298"
+  },
+  "rill-tests/dplyr/test_19.R#lacking-by-name-refused": {
+   "class": "not-implemented",
+   "reason": "coalesce() isn't implemented; Rill says so and no handler catches it (B)",
+   "sha256": "eb4845ee2361b2adca9a7372b23df3c03487c9692a1b53851785e96966a3c709"
+  },
+  "rill-tests/dplyr/test_19.R#sapply-builtin-warning-refused": {
+   "class": "internal-call",
+   "reason": "R names lapply(), which sapply() and Filter() call inside themselves; Rill refuses where the text is read (design/rill.md §14)",
+   "sha256": "6dce3af6a1ba4619f2f77eddbe4b1ca3ad7048f525c39ff3b3e1e3c0595e4664"
+  },
+  "rill-tests/dplyr/test_19.R#filter-builtin-warning-refused": {
+   "class": "internal-call",
+   "reason": "R names lapply(), which sapply() and Filter() call inside themselves; Rill refuses where the text is read (design/rill.md §14)",
+   "sha256": "6dce3af6a1ba4619f2f77eddbe4b1ca3ad7048f525c39ff3b3e1e3c0595e4664"
   }
  },
  "format": 1

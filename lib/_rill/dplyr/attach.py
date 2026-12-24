@@ -22,7 +22,7 @@ from ..values import NULL, Lang, RList, RVector, Sym, lgl
 from ..tibble import head_tbl_df, index_tbl_df, print_tbl_df, tail_tbl_df
 from .rlang import RlangError
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import Dot, Mask, Quosure, _Piped, column_name, env_get, evaluate, pronoun_get, quosures, warning_once, with_refusal
+from .mask import Dot, Mask, Quosure, _Piped, again, column_name, env_get, evaluate, pronoun_get, quosures, warning_once
 from .tidyselect import Names, SelectError, select_columns
 
 
@@ -166,7 +166,7 @@ def select_(sess, call, args):
     try:
         chosen = select_columns(sess, dots, names)
     except SelectError as err:
-        raise with_refusal(RlangError(err.message, call, "select"), err.refusal)
+        raise again(RlangError(err.message, call, "select"), err)
     keep = groups.group_vars_of(data)
     if keep:
         # (a grouped tibble keeps its grouping columns, first, and says which it added; a renamed one is grouped
