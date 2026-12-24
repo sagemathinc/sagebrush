@@ -4711,7 +4711,7 @@ method(bytearray, "pop", (b: PyByteArray, i: any = -1) => {
 // i = counter/index, f = callable, a/get = reverse sequence/accessor.
 
 // Expose an internal iterator class as a Python type.
-function iteratorType(name: string, jsClass: any, call?: (...a: any[]) => any): PyType {
+export function iteratorType(name: string, jsClass: any, call?: (...a: any[]) => any): PyType {
   const iteratorClass = builtinType(name, [object], call ?? (() => raise(T.TypeError, `cannot create '${name}' instances`)));
   bindClass(jsClass, iteratorClass);
   method(iteratorClass, "__iter__", (iterator: any) => iterator);
