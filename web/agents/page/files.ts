@@ -397,7 +397,7 @@ type TreeOpen = { openEntry: (e: Entry, how: "here" | "tab", tab?: TabHow, into?
 let tree: Files | null = null;
 /** The tree, once mounted (tests and later slices: its search, the shown row). */
 export const filesTree = () => tree;
-const placeIcon = (loc: FileLocation) => (loc.kind === "browser" ? "laptop" : loc.kind === CLOUD_PLACE ? "cloud" : "computer");
+const placeIcon = (loc: FileLocation) => (loc.kind === "browser" ? "laptop" : loc.kind === CLOUD_PLACE ? "mine" : "computer");
 // (a place's line: whether it's live, and whether the person changes files there from here)
 function placeLine(loc: FileLocation): string {
   const st = loc.status();

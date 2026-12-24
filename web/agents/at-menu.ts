@@ -148,7 +148,7 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
       b.setAttribute("aria-selected", String(i === on));
       b.dataset.addr = f.text;
       const name = f.addr.path.split("/").pop() || "/", named = document.createElement("b");
-      named.append(icon(f.dir ? "folder" : f.addr.place === CLOUD_PLACE ? "cloud" : fileIcon(name)), ` ${name}`);
+      named.append(icon(f.dir ? "folder" : f.addr.place === CLOUD_PLACE ? "mine" : fileIcon(name)), ` ${name}`);
       b.append(
         named,
         Object.assign(document.createElement("span"), { textContent: `${h.label(f.addr.place)} · ${h.folder(f.addr)}${f.why ? ` · ${f.why}` : ""}` }),
