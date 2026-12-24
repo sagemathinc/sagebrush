@@ -232,7 +232,7 @@ Q const, FQ const: 4 in Fraction Field of Univariate Polynomial Ring in y over R
 ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
 ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
 True True
-y False
+y True
 ZeroDivisionError ZeroDivisionError ZeroDivisionError
 TypeError TypeError False
 TypeError TypeError y^2 1
