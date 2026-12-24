@@ -2409,6 +2409,21 @@
    "class": "not-implemented",
    "reason": ". %>% f, a function made by a pipe that starts at a bare dot (A4; refused in words, never a wrong value)",
    "sha256": "4005b7610e75f83e64cb8fdba9081237813e4e45b281a5761d1d004ad0be5420"
+  },
+  "rill-tests/dplyr/test_7800.R#pipe-formula-g12": {
+   "class": "not-implemented",
+   "reason": "aggregate() in a pipe that has a variable of a formula made outside it (A4; refused in words, never the pipe's value)",
+   "sha256": "dc9830c13099c92811e7b73c71a03898dfe949a5fe925eb135accbf3d600bbec"
+  },
+  "rill-tests/dplyr/test_7800.R#pipe-formula-h2": {
+   "class": "not-implemented",
+   "reason": "model.frame() in a pipe of a formula made outside it with a `.` of its own (A4; refused in words, never the pipe's value)",
+   "sha256": "a10d05556ac6bab7b46c1a582a89dda326a59f3471182d869a561b652a55e1da"
+  },
+  "rill-tests/dplyr/test_7800.R#pipe-formula-h14": {
+   "class": "not-implemented",
+   "reason": "model.frame() of a formula made in a pipe that has ended (A4; refused in words, never another variable's value)",
+   "sha256": "c1b8f4ddce53a0bb748b60f79f2e2d550d575c93cd8e33301325bbc754f6dbd5"
   }
  },
  "format": 1

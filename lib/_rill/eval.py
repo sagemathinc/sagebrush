@@ -178,6 +178,18 @@ class EnvFrame:
         self.removed = False
 
 
+class PipeFrame(EnvFrame):
+    """The environment %>% runs its call in (dplyr/attach.py)."""
+    __slots__ = ()
+
+
+def pipes_only(frame):
+    """Whether frame is the global environment, or a pipe's in nothing but pipes there."""
+    while type(frame) is PipeFrame:
+        frame = frame.parent
+    return frame is None
+
+
 # (the search for a function, resumed past the global environment: packages and base are left)
 _PAST_GLOBAL = object()
 

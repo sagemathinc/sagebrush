@@ -14,7 +14,7 @@ What dplyr 1.2.1 does, observed as a black box on R 4.5.3 (rill-tests/dplyr/):
 import contextlib
 import math
 
-from ..eval import Callback, EnvFrame, LazyArg, NotSupported, RError, Piped, _InEnvironment, _Promise, _ScopedPromise
+from ..eval import Callback, LazyArg, NotSupported, Piped, PipeFrame, RError, _InEnvironment, _Promise, _ScopedPromise
 from ..factors import is_factor
 from .. import mem
 from ..frames import _pick_reservation, is_df, nrow_of
@@ -401,7 +401,7 @@ def pipe(sess, call, args):
     else:
         if sess.data_columns is not None:
             raise NotSupported("%>% in a model formula's variable")
-        frame = EnvFrame(enclosing(sess), None)
+        frame = PipeFrame(enclosing(sess), None)
         frame.bindings["."] = _Promise(lhs, sess.frame) if data is None else _ScopedPromise(lhs, sess.frame, data)
         sess.note_bindings(frame.bindings)
         step = _InEnvironment(rhs, frame, False, None)
