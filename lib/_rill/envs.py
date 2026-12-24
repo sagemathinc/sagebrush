@@ -64,12 +64,11 @@ class _HiddenBindings(dict):
     keys = values = items = pop = update = setdefault = clear = copy = _refuse
 
 
-# (the variables of R's functions that call another, as exists() called by each tells of some 300 common names, R 4.5.3:
-# lapply()'s, which sapply(), tapply(), Filter() and aggregate() call too, vapply()'s, and those of any other)
+# (the arguments of R's functions that call another, ?lapply, ?mapply, ?rapply, ?eapply, ?apply, and the i of the call
+# they show, FUN(X[[i]], ...): the first ones for those that show it)
 _LAPPLY_OWN = frozenset(("X", "FUN", "i", "FUN.VALUE", "USE.NAMES", "..."))
 _CALLERS_OWN = _LAPPLY_OWN | frozenset((
-    "MoreArgs", "SIMPLIFY", "dots", "f", "classes", "deflt", "how", "object", "env", "MARGIN", "simplify", "ans", "d", "d2",
-    "d.ans", "d.call", "dl", "dn", "dn.ans", "ds", "newX", "s.ans", "s.call", "tmp"))
+    "MoreArgs", "SIMPLIFY", "f", "classes", "deflt", "how", "object", "env", "MARGIN", "simplify"))
 
 
 class _CallerBindings(_HiddenBindings):
