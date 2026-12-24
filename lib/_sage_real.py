@@ -1437,6 +1437,26 @@ class RealField_(_ParentMethods):
 _BIG = None
 
 
+_RR53 = _RR_CLASS = None
+
+
+def _rr_class():
+    """The class of RR's elements."""
+    global _RR_CLASS
+    if _RR_CLASS is None:
+        import _sage_lang
+        _RR_CLASS = _sage_lang.RealNumber
+    return _RR_CLASS
+
+
+def _rr53():
+    """RR as a field of RealNumberMPs."""
+    global _RR53
+    if _RR53 is None:
+        _RR53 = RealField_(53, "RNDN")
+    return _RR53
+
+
 def _rr_big_mp(x):
     """The 53-bit value of x when x is an element of RR past the doubles
     (lib/_sage_lang.py's _RealBig), else None.  (An isinstance test: a
@@ -2416,10 +2436,54 @@ class RealNumberMP:
             return _cmp_special(self._special, None)
         return _cmp_dyadic(self._m, self._e, b.numerator, 0, b.denominator)
 
+    def _cmp_coerced(self, o):
+        """_cmpq in the field where Sage compares the two: the coarser of two real fields, and self's for an integer
+        or a rational number.  (_cmpq is by the exact values.)
+
+        EXAMPLES::
+
+            sage: r = RealField(100)(1)/3
+            sage: r == 1/3, r == RR(1)/3, r > RR(1)/3, r >= RR(1)/3, N(pi, 100) == pi.n(), 1/3 == RR(1)/3
+            (True, True, False, True, True, True)
+            sage: r == RealField(100)(1/3) + RealField(100)(2)^-101, ComplexField(100)(1/3) == CC(1/3)
+            (False, True)
+        """
+        c = RealNumberMP._cmpq(self, o)
+        if not c or c == "nan" or self._special:
+            return c
+        # (rounding keeps the order, so the two are now in the same order or equal)
+        R = self._R
+        b = _rr_big_mp(o) or o
+        if isinstance(b, (RealNumberMP, float)):
+            wide = isinstance(b, RealNumberMP)
+            if wide and b._special or not wide and b in (float("inf"), float("-inf")):
+                return c
+            # (a double, RDF's too, is met by self rounded its own way)
+            S = b._R if wide else _rr53() if isinstance(b, _rr_class()) else RealField_(53, R._rnd)
+            if S._prec == R._prec:
+                return c
+            if S._prec < R._prec:
+                return RealNumberMP._cmpq(_to_real(S, self), b)
+            return RealNumberMP._cmpq(self, _to_real(R, b if wide or getattr(b, "_lit_ambiguous", None) is None else _F(b)))
+        if isinstance(o, int):
+            return c if o.bit_length() <= R._prec else RealNumberMP._cmpq(self, _to_real(R, o))
+        if isinstance(o, _F):
+            m, e = _round_q(o.numerator, o.denominator, R._prec, R._rnd) if o else (0, 0)
+            return _cmp_dyadic(self._m, self._e, m, e, 1)
+        return c
+
     def __eq__(self, o):
         if self._special == "nan":
             return False
-        c = self._cmpq(o)
+        if isinstance(o, complex):
+            z = complex(o)
+            if z.imag or z != z:
+                return False
+            R = self._R
+            if R._prec < 53:  # (in ComplexField(p), which rounds to nearest)
+                return RealNumberMP._cmpq(self, _to_real(RealField_(R._prec, "RNDN"), z.real)) == 0
+            return self._cmp_coerced(z.real if type(o) is complex else _rr_class()(z.real)) == 0
+        c = self._cmp_coerced(o)
         return NotImplemented if c is None else (c != "nan" and c == 0)
 
     def __ne__(self, o):
@@ -2427,19 +2491,19 @@ class RealNumberMP:
         return r if r is NotImplemented else not r
 
     def __lt__(self, o):
-        c = self._cmpq(o)
+        c = self._cmp_coerced(o)
         return NotImplemented if c is None else (c != "nan" and c < 0)
 
     def __le__(self, o):
-        c = self._cmpq(o)
+        c = self._cmp_coerced(o)
         return NotImplemented if c is None else (c != "nan" and c <= 0)
 
     def __gt__(self, o):
-        c = self._cmpq(o)
+        c = self._cmp_coerced(o)
         return NotImplemented if c is None else (c != "nan" and c > 0)
 
     def __ge__(self, o):
-        c = self._cmpq(o)
+        c = self._cmp_coerced(o)
         return NotImplemented if c is None else (c != "nan" and c >= 0)
 
     # ---- integer parts
@@ -5159,6 +5223,18 @@ class ComplexNumberMP:
                 return equal
             if o.variables():
                 return NotImplemented  # (a relation, z == x, as RealField's; it was False, #1634)
+        # (component by component, each in the coarser field)
+        if isinstance(o, complex):
+            o = complex(o)
+            return self._re == o.real and self._im == o.imag
+        if type(o).__name__ == "ComplexDoubleElement":
+            return self == o._z
+        if isinstance(o, RealNumberMP) and o._R._rnd != "RNDN":
+            # (as a complex number, rounded to nearest, of o's precision)
+            a, b = self._pair(o)
+            return a._re == b._re and a._im == b._im
+        if isinstance(o, (RealNumberMP, float, int, _F)):
+            return self._im.is_zero() and self._re == o
         o = self._c(o)
         return o is not None and self._re == o._re and self._im == o._im
 
