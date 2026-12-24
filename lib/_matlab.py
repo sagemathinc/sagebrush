@@ -14001,12 +14001,12 @@ def pathsep_():
 
 def _join_path(parts):
     """fullfile of texts: one separator between parts, those at the very start and the end kept as given, and '.'
-    parts taken out unless one ends the path"""
+    parts taken out unless one starts or ends the path"""
     parts = [t for t in parts if t]
     out = "/".join(parts)
-    lead = _re.match(r"/*", parts[0]).group()[:2] if parts else ""
+    lead = _re.match(r"/*", parts[0]).group() if parts else ""
     names = [n for n in out.split("/") if n]
-    kept = [n for k, n in enumerate(names) if n != "." or k == len(names) - 1 and not out.endswith("/") or k == 0]
+    kept = [n for k, n in enumerate(names) if n != "." or k == len(names) - 1 and not out.endswith("/") or k == 0 and not lead]
     return lead + "/".join(kept) + ("/" if out.endswith("/") and kept else "")
 
 
@@ -14251,7 +14251,9 @@ class _ByteFile:
     def readline(self, n=None):
         if n is None:
             line = self.raw.readline()
-            if not line.endswith(b"\n"):
+            if not line.endswith(b"\n") or not self._more():
+                # (fgetl and fgets look one character ahead, so feof is true once the last line is read, its newline
+                # included: the table in MathWorks' page on reading text files with low-level I/O)
                 self.eof = True
             return line.decode(self.enc, "replace")
         chars = []
@@ -14262,7 +14264,19 @@ class _ByteFile:
             chars.append(c)
             if c == "\n":
                 break
+        if chars and not self._more():
+            # (the look ahead comes after every read, one ended by the limit included)
+            self.eof = True
         return "".join(chars)
+
+    def _more(self):
+        """whether a byte follows; the position stays (and in a file that can't go back, the question isn't asked)"""
+        if not self.raw.seekable():
+            return True
+        if not self.raw.read(1):
+            return False
+        self.raw.seek(-1, 1)
+        return True
 
     def tell(self):
         return self.raw.tell()
