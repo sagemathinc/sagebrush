@@ -7,6 +7,7 @@ import { DECIMAL_SUPPLEMENT } from "./str-unicode-data";
 import {
   checkArity, ListLayout, TupleLayout, T, PyType, FloatBox, PyDict, dictMeta, PyBytes, PyByteArray, checkResizable, DONE, NotImplemented, Ellipsis,
   builtinType, markRaised, objectType, typeOf, typeName, lookupType, isOwnSlot, isType, raise, pyfn, builtin, sig, tuple,
+  classSet, classDelete, firstAddedName,
   isinstance, attrName, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
   bindMethod, bindArgs, genericDelattr, setDictClearedOf, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, storeSlot, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
   hooks, unbox, toPyExc, instanceDict, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords, adoptInstanceDict, dictDeleteEntry, strBucket,
@@ -194,7 +195,7 @@ export function typeModule(c: PyType): any {
   const m = c.$dict.get("__module__");
   return m === undefined || typeOf(m) === T.getset_descriptor ? c.$module : m;
 }
-getset(type, "__module__", typeModule, (c, v) => c.$dict.set("__module__", v));
+getset(type, "__module__", typeModule, (c, v) => classSet(c, "__module__", v));
 getset(type, "__mro__", (c) => tuple(c.$mro.slice()));
 // (a class's own __abstractmethods__, never inherited, type's itself none: CPython's type_abstractmethods; setting it
 // sets the class abstract by its truth, as type_set_abstractmethods sets Py_TPFLAGS_IS_ABSTRACT)
@@ -204,12 +205,12 @@ getset(type, "__abstractmethods__", (c) => {
   return v;
 }, (c, v) => {
   const abstract = O.truth(v);
-  c.$dict.set("__abstractmethods__", v);
+  classSet(c, "__abstractmethods__", v);
   (c as any).$abstract = abstract;
   bumpVersion(c);
 }, (c) => {
   if (!c.$dict.has("__abstractmethods__")) raise(T.AttributeError, "__abstractmethods__");
-  c.$dict.delete("__abstractmethods__");
+  classDelete(c, "__abstractmethods__");
   (c as any).$abstract = false;
   bumpVersion(c);
 });
@@ -424,22 +425,86 @@ method(mappingproxy, "__hash__", (p: MappingProxy) => O.hashExact(p.m)); // (as 
 
 // (a class's own __dict__ descriptor's get, set and delete: object's __dict__ getset's, below, but for a cleared class's)
 let classDict: { get: (o: any) => any; set: (o: any, v: any) => void; del: (o: any) => void };
-getset(type, "__dict__", (c) => {
-  const d = new PyDict();
-  // (a builtin method leaves the type's dict as its receiver-checking form, so
-  // vars(cls)[name](receiver, ...) cannot run it on a wrong receiver)
-  for (const [k, v] of c.$dict) dictSet(d, k, v !== null && typeof v === "function" && v.$owner !== undefined ? selfChecked(v) : v);
+// The Map behind a class's __dict__: the class's own names as they are now, read-only, so the one dict over it is the
+// type's own dict, as CPython's is, and its views and iterators follow the class (#5995)
+class ClassMap {
+  constructor(public cls: any) {}
   // The class that first gives its instances a __dict__ shows the slot: a descriptor of its own, as CPython's
   // (`<attribute '__dict__' of 'C' objects>`, __objclass__ C), made once, the object's __dict__ get and set.
   // (inspect.getattr_static reads its owner: object's in its place hid every instance's values)
   // (not once sys._clear_type_descriptors took it out, as CPython's)
-  if (c.$ctor !== null && c !== object && !(c as any).$dictDescrCleared && !c.$dict.has("__slots__") && !c.$dict.has("__dict__") && c.$bases.every((b: any) => b.$ctor === null || b === object || b.$jsBase !== null)) {
-    dictSet(d, "__dict__", ((c as any).$dictDescr ??= new GetSet(c, "__dict__", classDict.get, classDict.set, classDict.del)));
+  private slot(): GetSet | undefined {
+    const c = this.cls;
+    if (c.$dictDescrCleared || !ownsDict(c) || c.$dict.has("__dict__")) return undefined;
+    return (c.$dictDescr ??= new GetSet(c, "__dict__", classDict.get, classDict.set, classDict.del));
   }
-  // (read-only, as CPython's: a class's attributes are set with setattr)
+  get(k: any): any {
+    const v = this.cls.$dict.get(k);
+    if (v === undefined) return k === "__dict__" ? this.slot() : undefined;
+    // (a builtin method leaves the type's dict as its receiver-checking form, so
+    // vars(cls)[name](receiver, ...) cannot run it on a wrong receiver)
+    return typeof v === "function" && (v as any).$owner !== undefined ? selfChecked(v) : v;
+  }
+  has(k: any): boolean {
+    return this.cls.$dict.has(k) || (k === "__dict__" && this.slot() !== undefined);
+  }
+  get size(): number {
+    return this.cls.$dict.size + (this.slot() === undefined ? 0 : 1);
+  }
+  // (written only by a program the proxy handed the dict itself, as CPython's does to an operand's own __eq__: the
+  // class's attributes then, as there; not a builtin type's)
+  private writable(k: any): PyType {
+    if (this.cls.$heap !== true || typeof k !== "string") raise(T.TypeError, "a class's __dict__ is read-only: set the class's attributes with setattr()");
+    bumpVersion(this.cls);
+    return this.cls;
+  }
+  set(k: any, v: any): this {
+    classSet(this.writable(k), k, v);
+    return this;
+  }
+  delete(k: any): boolean {
+    return this.cls.$dict.has(k) && classDelete(this.writable(k), k);
+  }
+  clear(): never {
+    return this.writable(null) as never;
+  }
+  // (the __dict__ slot after the names the class was made with, before those added since)
+  *keys(): Generator<string, void, undefined> {
+    let slot = this.slot() !== undefined;
+    for (const k of this.cls.$dict.keys()) {
+      if (slot && k === firstAddedName(this.cls)) {
+        slot = false;
+        yield "__dict__";
+      }
+      yield k;
+    }
+    if (slot) yield "__dict__";
+  }
+  *values(): Generator<any, void, undefined> {
+    for (const k of this.keys()) yield this.get(k);
+  }
+  *entries(): Generator<[string, any], void, undefined> {
+    for (const k of this.keys()) yield [k, this.get(k)];
+  }
+  [Symbol.iterator](): Generator<[string, any], void, undefined> {
+    return this.entries();
+  }
+  forEach(f: (v: any, k: string) => void): void {
+    for (const [k, v] of this.entries()) f(v, k);
+  }
+}
+const classDicts = new WeakMap<object, PyDict>();
+// (read-only, as CPython's: a class's attributes are set with setattr)
+getset(type, "__dict__", (c) => {
+  let d = classDicts.get(c);
+  if (d === undefined) {
+    d = new PyDict();
+    (d as any).$m = new ClassMap(c);
+    classDicts.set(c, d);
+  }
   return new MappingProxy(d);
 });
-getset(type, "__doc__", (c) => c.$dict.get("__doc__") ?? null, (c, v) => void c.$dict.set("__doc__", v));
+getset(type, "__doc__", (c) => c.$dict.get("__doc__") ?? null, (c, v) => void classSet(c, "__doc__", v));
 // A class's annotations (PEP 649/749): its own __annotations__ if its body
 // set one, else those kept in __annotations_cache__, else what its
 // __annotate_func__ gives (the body's __annotate__), kept; a class made by
@@ -451,7 +516,7 @@ const immutableAnnot = (c: any, name: string): never => raise(T.TypeError, `cann
 // CPython's type_get_type_params; set on a class made by a class statement only
 getset(type, "__type_params__", (c) => (c === type || !c.$dict.has("__type_params__") ? tuple([]) : c.$dict.get("__type_params__")), (c, v) => {
   if (!c.$heap) immutableAnnot(c, "__type_params__");
-  c.$dict.set("__type_params__", v);
+  classSet(c, "__type_params__", v);
   bumpVersion(c);
 }, (c) => raise(T.TypeError, `cannot delete '__type_params__' attribute of immutable type '${c.$name}'`));
 // (none yet: None, kept as __annotate_func__, as CPython's type_get_annotate)
@@ -459,15 +524,15 @@ getset(type, "__annotate__", (c) => {
   if (!c.$heap) noAnnot(c, "__annotate__");
   if (c.$dict.has("__annotate__")) return c.$dict.get("__annotate__");
   if (!c.$dict.has("__annotate_func__")) {
-    c.$dict.set("__annotate_func__", null);
+    classSet(c, "__annotate_func__", null);
     bumpVersion(c);
   }
   return c.$dict.get("__annotate_func__");
 }, (c, v) => {
   if (!c.$heap) immutableAnnot(c, "__annotate__");
   checkAnnotate(v);
-  c.$dict.set("__annotate_func__", v);
-  if (v !== null) c.$dict.delete("__annotations_cache__");
+  classSet(c, "__annotate_func__", v);
+  if (v !== null) classDelete(c, "__annotations_cache__");
   bumpVersion(c);
 }, () => raise(T.TypeError, "cannot delete __annotate__ attribute"));
 getset(type, "__annotations__", (c) => {
@@ -476,26 +541,26 @@ getset(type, "__annotations__", (c) => {
   if (c.$dict.has("__annotations_cache__")) return c.$dict.get("__annotations_cache__");
   const a = c.$dict.has("__annotate__") ? c.$dict.get("__annotate__") : (c.$dict.get("__annotate_func__") ?? null);
   const d = a !== null && a !== undefined ? callAnnotate(a) : new PyDict();
-  c.$dict.set("__annotations_cache__", d);
+  classSet(c, "__annotations_cache__", d);
   bumpVersion(c);
   return d;
 }, (c, v) => {
   if (!c.$heap) immutableAnnot(c, "__annotations__");
-  c.$dict.delete("__annotations__");
-  c.$dict.set("__annotations_cache__", v);
+  classDelete(c, "__annotations__");
+  classSet(c, "__annotations_cache__", v);
   dropAnnotate(c);
 }, (c) => {
   // (what is kept deleted, and the provider with it: the next read {}, as
   // CPython's type_set_annotations; nothing kept, AttributeError)
   if (!c.$heap) immutableAnnot(c, "__annotations__");
-  if (c.$dict.has("__annotations__")) c.$dict.delete("__annotations__");
-  else if (c.$dict.has("__annotations_cache__")) c.$dict.delete("__annotations_cache__");
+  if (c.$dict.has("__annotations__")) classDelete(c, "__annotations__");
+  else if (c.$dict.has("__annotations_cache__")) classDelete(c, "__annotations_cache__");
   else raise(T.AttributeError, "__annotations__");
   dropAnnotate(c);
 });
 function dropAnnotate(c: any): void {
-  c.$dict.delete("__annotate_func__");
-  c.$dict.delete("__annotate__");
+  classDelete(c, "__annotate_func__");
+  classDelete(c, "__annotate__");
   bumpVersion(c);
 }
 method(type, "__repr__", (c: any) => repr(c));
@@ -583,6 +648,8 @@ export class PyMember {
   // (a CPython T_OBJECT member's reads, not T_OBJECT_EX's: unset, it reads None and deletes quietly, as
   // defaultdict's default_factory; set by sys._sagebrush_member_none)
   noneUnset = false;
+  // (a CPython exception's own field, SystemExit's code: never an entry of the instance's __dict__)
+  field = false;
   constructor(public owner: PyType, public name: string, offset: number) {
     this.key = `$slot@${offset}`;
   }
@@ -597,7 +664,7 @@ const memberOf = (d: PyMember, o: any) => {
   const v = o[d.key];
   // (unset, an instance __dict__ entry of its name, as a pickle made before defaultdict's default_factory was a slot
   // leaves it when a subclass's own __setstate__ restores its state; else None)
-  if (v === undefined && d.noneUnset) return hasInstanceDict(o) ? (dictGet(instanceDict(o), d.name) ?? null) : null;
+  if (v === undefined && d.noneUnset) return !d.field && hasInstanceDict(o) ? (dictGet(instanceDict(o), d.name) ?? null) : null;
   return v === undefined ? raise(T.AttributeError, `'${typeName(o)}' object has no attribute '${d.name}'`) : v;
 };
 const memberGet = method(memberType, "__get__", (d: PyMember, o: any = undefined, t: any = null) => {
@@ -651,7 +718,7 @@ method(getsetType, "__repr__", (d: GetSet) => `<attribute '${d.name}' of '${tpNa
 const cTypeClass = (cls: any): PyType => (isType(cls) && (cls as any).$heap === true ? (cls as PyType) : raise(T.TypeError, "a heap type expected"));
 const cTypeSet = (c: PyType, name: string, d: PyMember | GetSet): null => {
   (c as any).$cType = true;
-  c.$dict.set(name, d);
+  classSet(c, name, d);
   bumpVersion(c);
   return null;
 };
@@ -1529,7 +1596,38 @@ const Exception = exc("Exception", BaseException);
 exc("SystemExit", BaseException, (c) => {
   method(c, "__init__", (self: any, ...args: any[]) => {
     self.args = tuple(args);
-    self.code = args.length === 0 ? null : args.length === 1 ? args[0] : tuple(args);
+    // (called again with no arguments, it keeps the code, as CPython's SystemExit_init)
+    if (args.length > 0) self.$code = args.length === 1 ? args[0] : tuple(args);
+    return null;
+  });
+  // (its code a field of the exception, a member descriptor as CPython's, so a subclass's own `code = 0`, property or
+  // descriptor is what e.code and the exit status read, #16458; deleting it sets it to None)
+  const code = new PyMember(c, "code", 0);
+  code.key = "$code";
+  code.noneUnset = code.field = true;
+  c.$dict.set("code", code);
+  // (copied and pickled with its code: an entry "code" of the state, as where it was kept in the instance dict, or
+  // "$code" where that name is an entry of the instance dict or the class's own)
+  const own = (self: any) => lookupType(typeOf(self), "code") !== code;
+  method(c, "__getstate__", (self: any) => {
+    const state = object.$dict.get("__getstate__")(self);
+    if (self.$code === undefined) return state;
+    const slotted = Array.isArray(state), base = slotted ? state[0] : state, d = new PyDict();
+    if (base instanceof PyDict) for (const k of O.toArray(base)) dictSet(d, k, dictGet(base, k));
+    dictSet(d, own(self) || dictGet(d, "code") !== undefined ? "$code" : "code", self.$code);
+    return slotted ? tuple([d, state[1]]) : d;
+  });
+  method(c, "__setstate__", (self: any, state: any) => {
+    if (state === null) return null;
+    const [dict, slots] = Array.isArray(state) && state.length === 2 ? state : [state, null];
+    if (!(dict === null || dict instanceof PyDict) || !(slots === null || slots instanceof PyDict)) raise(T.TypeError, "state is not a dictionary");
+    const rest = new PyDict(), key = dict !== null && dictGet(dict, "$code") !== undefined ? "$code" : own(self) ? null : "code";
+    if (dict !== null) for (const k of O.toArray(dict)) {
+      if (k === key) self.$code = dictGet(dict, k);
+      else dictSet(rest, k, dictGet(dict, k));
+    }
+    if (rest.$m.size > 0) callObj(getattr(instanceDict(self), "update"), [rest]);
+    if (slots !== null) for (const k of O.toArray(slots)) setattr(self, k, dictGet(slots, k));
     return null;
   });
 });
