@@ -11,10 +11,14 @@
 //                                                                     (version: the note as the person read it; one that
 //                                                                      changed since is refused, not changed)
 //   memory.undo {entry}                         -> {entry}
+//   memory.import {notes: [{kind, scope?, description, body?, triggers?, name?}]}  -> {made: [ids], same, refused: [{at, why}], entry?}
+//                                                                     (from a file: at most 200 at a time; none is confirmed,
+//                                                                      approved or pinned, whatever the file says; same: how
+//                                                                      many were there already; entry: undoes it all)
 //   memory.changes {max?}                       -> {entries, more}    (the newest entries, newest last; about 4 MiB)
 // Notification to every paired client: memory.note {note} (a note written or changed).
 import { ERR } from "../protocol.ts";
-import { ID_RE, type Memory } from "../memory/store.ts";
+import { ID_RE, IMPORT_MAX, type Memory } from "../memory/store.ts";
 import { obj, str, VerbError, type VerbTable } from "../verbs.ts";
 
 const idOf = (o: Record<string, unknown>, k = "id") => {
@@ -47,9 +51,10 @@ const int0 = (o: Record<string, unknown>, k: string, def: number, max: number) =
 
 const versionOf = (o: Record<string, unknown>) => (o.version === undefined ? undefined : int0(o, "version", 1, Number.MAX_SAFE_INTEGER));
 
-export function registerMemoryVerbs(t: VerbTable, mem: Memory) {
+/** signed: why the person's change to that note isn't made through this host (global/memory.ts), or undefined */
+export function registerMemoryVerbs(t: VerbTable, mem: Memory, signed: (id: string) => string | undefined = () => undefined) {
   /** Refused if the note isn't the version the person read any more. */
-  const asRead = (id: string, version: number | undefined) => { const n = version === undefined ? null : mem.get(id); if (n && n.version !== version) refused(`the note changed since it was shown (version ${n.version}, not ${version}): look again`); };
+  const asRead = (id: string, version: number | undefined) => { const n = version === undefined ? null : mem.get(id); if (n && n.version !== version) refused(`the note changed since it was shown (version ${n.version}, not ${version}): look again`); const why = signed(id); if (why) refused(why); };
   t.register({
     name: "memory.list",
     params: (raw) => {
@@ -98,6 +103,16 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory) {
     name: "memory.undo",
     params: (raw) => { const e = str(obj(raw), "entry", { max: 40 }); if (!/^c-[0-9a-f]{12}$/.test(e)) refused("entry: a change log entry's id"); return { entry: e }; },
     handler: (p) => { const r = mem.undo(p.entry); return r.ok ? { entry: r.entry } : refused(r.why); },
+  });
+  t.register({
+    name: "memory.import",
+    params: (raw) => {
+      const o = obj(raw);
+      only(o, [], ["notes"]);
+      if (!Array.isArray(o.notes) || !o.notes.length || o.notes.length > IMPORT_MAX) refused(`notes: 1 to ${IMPORT_MAX} notes`);
+      return { notes: o.notes as unknown[] };
+    },
+    handler: (p) => mem.importNotes(p.notes),
   });
   t.register({
     name: "memory.changes",

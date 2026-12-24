@@ -57,8 +57,11 @@ import { registerAccountVerbs } from "./verbs/accounts.ts";
 import { registerChatVerbs } from "./verbs/chat.ts";
 import { registerMemoryVerbs } from "./verbs/memory.ts";
 import { registerMemoryTools } from "./tools/memory-tools.ts";
-import { openMemory } from "./memory/store.ts";
+import { oneLine, openMemory } from "./memory/store.ts";
 import { gardener as makeGardener } from "./memory/gardener.ts";
+import { openGlobal } from "./global/store.ts";
+import { bridgeMemory } from "./global/memory.ts";
+import { registerGlobalVerbs } from "./verbs/global.ts";
 import { openMessages, type Messages } from "./messages/messages.ts";
 import { registerMessageTools } from "./tools/message-tools.ts";
 import { registerMessageVerbs } from "./verbs/messages.ts";
@@ -217,6 +220,9 @@ export function startHost(o: HostOptions) {
   //  note or a message)
   const knownSecrets = () => [...secrets(), ...(chats ? chats.list().map((m) => endpoint.tokenFor(m.id)) : [])];
   const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, showPath: paths.show, macKey: loadKeys(o.dir, log).derive("memory notes"), handleExists: (h) => !!messages?.handleExists(h), mayHandOff: (conv, to) => !!messages?.mayHandOff(conv, to), tagsOfHandle: (h) => messages?.tagsOfHandle(h) ?? [], tagsOf: (c) => messages?.tagsOf(c) ?? [], known: knownSecrets, log });
+  // (what's for every agent on every host, and in the page: the records of it, which the person's open page carries)
+  const globalKeys = loadKeys(o.dir, log), globalMe = () => ({ host: globalKeys.id, name: oneLine(o.name).slice(0, 80) || "a host" });
+  const global = openGlobal({ dir: join(o.dir, "global"), macKey: globalKeys.derive("global records"), signers: () => transport?.sessions.signers() ?? [], known: knownSecrets, log });
   // (what a conversation's agent sees of memory: global, this host's, and the groups its tags name (messages.ts))
   const scopesOf = (chat: string) => memory.scopesFor(messages?.tagsOf(chat) ?? []);
   // (the message board: what the person's agents tell all the others now; a conversation sees this host's threads and its
@@ -320,7 +326,9 @@ export function startHost(o: HostOptions) {
     messages = openMessages({ dir: join(o.dir, "messages"), chats, log, known: knownSecrets, alert: (conv, text) => { try { ch.notice(conv, text); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); } } });
     const msgs = messages;
     registerMemoryTools(tools, memory, checker, (chat) => messages!.handleOf(chat), scopesOf, (chat) => (watches!.files(chat) === "host" ? paths : undefined), (chat) => chats!.openModelsOf(chat) !== null);
-    registerMemoryVerbs(verbs, memory);
+    const globalNotes = bridgeMemory({ global, memory, me: globalMe, handleOf: (chat) => messages?.handleOf(chat), log });
+    registerMemoryVerbs(verbs, memory, globalNotes.signed);
+    registerGlobalVerbs(verbs, { global, sessions: () => transport!.sessions, host: () => ({ id: globalKeys.id, name: o.name }) });
     registerMessageTools(tools, messages);
     registerMessageVerbs(verbs, messages);
     registerBoardTools(tools, board, (chat) => messages!.handleOf(chat), boardScopes);
@@ -341,6 +349,7 @@ export function startHost(o: HostOptions) {
     registerXchatTools(tools, xchat);
     registerXchatVerbs(verbs, xchat);
     memory.onChange((note) => transport?.notify("memory.note", { note }));
+    global.onChange((came) => transport?.notify("global.new", { ids: came.length > 200 ? [] : came.map((k) => k.id) }));
     // (watches (P7): what can wake an agent, read through the one checker; a file watch's path only under the agents'
     //  folder, never the host's own; wakes are the host's messages, held by the person's pause and the wake budget)
     const wdir = join(o.dir, "watches");

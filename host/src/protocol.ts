@@ -71,6 +71,7 @@ export const FAMILIES = {
   "memory.": "P6", // agents together: memory, messages, cross-chat reading, search
   "messages.": "P6",
   "board.": "P6",
+  "global.": "P6", // the records of global notes and board threads, carried by the person's page
   "xchat.": "P6",
   "sensor.": "P7", // sensors, watches, wakes, fresh runs
   "watch.": "P7",
