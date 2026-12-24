@@ -21,6 +21,7 @@
   "test_b86_poly.py",
   "test_b86_roots_known.py",
   "test_choice_streq_fast.py",
+  "test_clip_mask_pad_loadtxt.py",
   "test_compare_any.py",
   "test_compare_loops.py",
   "test_compare_operands.py",
@@ -150,6 +151,7 @@
   "test_unique_axis.py",
   "test_unique_zeros.py",
   "test_upstream_issue_guards.py",
+  "test_values_that_do_not_fit.py",
   "test_wide_scalar_warn_caller.py",
   "test_zero_d_scalars.py",
   "test_zlib_stream.py"

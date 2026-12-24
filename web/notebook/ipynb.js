@@ -33,7 +33,7 @@ export function toIpynb(doc) {
  * splits lazily, as it writes, so that a large output never splits in one piece of work.  A number JSON doesn't keep
  * (src/exact-json.ts) is a marked string in it, for unmark. */
 export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
-  const mdOf = (o) => putNumbers({ metadata: o.metadata ?? {} }).metadata, md = mdOf(doc);
+  const kept = (o) => putNumbers({ metadata: o.metadata ?? {}, attachments: o.attachments }), md = kept(doc).metadata;
   // (a notebook that names its kernel or its language, not changed here: left as it was. One that names no kernel gets
   // none, as in Jupyter: a kernelspec of Sagebrush's could name another language than it does)
   const same = (md.kernelspec || typeof md.language_info?.name === "string") && modeOf(md) === doc.mode;
@@ -51,10 +51,8 @@ export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
     language_info: same && md.language_info ? md.language_info : { name: spec.language },
   };
   const cell = (c) => {
-    const base = { id: c.id, metadata: mdOf(c), source: toLines(c.code) };
-    if (c.type === "markdown" || c.type === "raw") {
-      return { cell_type: c.type, ...base, ...(c.attachments ? { attachments: c.attachments } : {}) };
-    }
+    const { metadata, attachments } = kept(c), base = { id: c.id, metadata, source: toLines(c.code) };
+    if (c.type === "markdown" || c.type === "raw") return { cell_type: c.type, ...base, ...(attachments ? { attachments } : {}) };
     // (its last run time, in Sagebrush's namespace of the cell's metadata)
     if (c.ms != null) base.metadata = { ...base.metadata, sagebrush: { ...(base.metadata.sagebrush ?? {}), ms: c.ms } };
     // snapshot() supplies code positions for reactive cells and their results. Classic and imported

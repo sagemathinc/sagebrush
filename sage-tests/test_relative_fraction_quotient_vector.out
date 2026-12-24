@@ -1,0 +1,24 @@
+1/t + b | (b*t + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b + 1/t | (b*t + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+1/t - b | (-b*t + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b - 1/t | (b*t - 1)/t | Fraction Field of Univariate Polynomial Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b*(1/t) | b/t | Fraction Field of Univariate Polynomial Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+(1/t)*b | b/t | Fraction Field of Univariate Polynomial Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+(1/t)/b | 1/3*b/t | Fraction Field of Univariate Polynomial Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b/(1/t) | b*t | Fraction Field of Univariate Polynomial Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+(t + b)/t + b | ((b + 1)*t + b)/t | Fraction Field of Univariate Polynomial Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+1/t + a | (a*t + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+a*(1/t) | a/t | Fraction Field of Univariate Polynomial Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+1/(t + a) + b | (b*t + a*b + 1)/(t + a) | Fraction Field of Univariate Polynomial Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+1/t + 2 | (2*t + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+1/t + 1/2 | (1/2*t + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+v*u | (u, 3*u) | [Univariate Quotient Polynomial Ring in u over Finite Field of size 7 with modulus x^3 + x + 1, Univariate Quotient Polynomial Ring in u over Finite Field of size 7 with modulus x^3 + x + 1]
+u*v | (u, 3*u) | [Univariate Quotient Polynomial Ring in u over Finite Field of size 7 with modulus x^3 + x + 1, Univariate Quotient Polynomial Ring in u over Finite Field of size 7 with modulus x^3 + x + 1]
+v/u | (6*u^2 + 6, 4*u^2 + 4) | [Univariate Quotient Polynomial Ring in u over Finite Field of size 7 with modulus x^3 + x + 1, Univariate Quotient Polynomial Ring in u over Finite Field of size 7 with modulus x^3 + x + 1]
+w*u | (4*u, 3*u) | [Univariate Quotient Polynomial Ring in u over Finite Field of size 7 with modulus x^3 + x + 1, Univariate Quotient Polynomial Ring in u over Finite Field of size 7 with modulus x^3 + x + 1]
+u*w | (4*u, 3*u) | [Univariate Quotient Polynomial Ring in u over Finite Field of size 7 with modulus x^3 + x + 1, Univariate Quotient Polynomial Ring in u over Finite Field of size 7 with modulus x^3 + x + 1]
+w*(u + 1) | (4*u + 4, 3*u + 3) | [Univariate Quotient Polynomial Ring in u over Finite Field of size 7 with modulus x^3 + x + 1, Univariate Quotient Polynomial Ring in u over Finite Field of size 7 with modulus x^3 + x + 1]
+m*u | (u, 2*u) | [Univariate Quotient Polynomial Ring in u over Finite Field of size 7 with modulus x^3 + x + 1, Univariate Quotient Polynomial Ring in u over Finite Field of size 7 with modulus x^3 + x + 1]
+u*m | (u, 2*u) | [Univariate Quotient Polynomial Ring in u over Finite Field of size 7 with modulus x^3 + x + 1, Univariate Quotient Polynomial Ring in u over Finite Field of size 7 with modulus x^3 + x + 1]
+1/7 | ZeroDivisionError
+Zmod(6) | TypeError

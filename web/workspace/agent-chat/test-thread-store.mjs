@@ -39,9 +39,10 @@ const texts = (t) => t.entries.filter((e) => e.kind === "user").map((e) => e.tex
     const F = (omFolder, omFolderAt, omOld, omBack) => ({ ...(omFolder ? { omFolder } : {}), ...(omFolderAt === undefined ? {} : { omFolderAt }), ...(omOld ? { omOld } : {}), ...(omBack ? { omBack } : {}) });
     const f0 = F("/A/one", "", []), f1 = F("/A/two", "c1", ["/A/one"]), f2 = F("/A/three", "c2", ["/A/one", "/A/two"]), f1b = F("/A/two", "c1", ["/A/one"], { at: "c1", paths: ["/A/one/x"] }), other = F("/A/four", "c1", ["/A/one", "/A/0"]);
     const folderOf = (t) => F(t.omFolder, t.omFolderAt, t.omOld, t.omBack), T = (f) => thread("x", es, f), fm = (b, m, t) => folderOf(mergeThread(b && T(b), T(m), T(t)));
-    const want = [["only mine changed", f0, f1, f0, f1], ["only theirs changed", f0, f0, f1b, f1b], ["both: the later clear's, mine", f0, f2, f1, f2], ["both: the later clear's, theirs", f0, f1, f2, f2], ["both at one clear, mine", f0, other, f1, f1], ["both at one clear, theirs", f0, f1, other, f1], ["no base: the later clear's", null, f2, f1, f2], ["no base, one clear, mine", null, other, f1, f1], ["no base, one clear, theirs", null, f1, other, f1], ["no base, theirs has none", null, f1, {}, f1], ["mine took it away, theirs as it was", f1, {}, f1, {}]];
+    // (the folder that lost is one of the old ones: after the clear the model isn't told of it, whichever copy named it)
+    const want = [["only mine changed", f0, f1, f0, f1], ["only theirs changed", f0, f0, f1b, f1b], ["both: the later clear's, mine", f0, f2, f1, f2], ["both: the later clear's, theirs", f0, f1, f2, f2], ["both at one clear, mine", f0, other, f1, F("/A/two", "c1", ["/A/0", "/A/four", "/A/one"])], ["both at one clear, theirs", f0, f1, other, F("/A/two", "c1", ["/A/0", "/A/four", "/A/one"])], ["…each with an old one the other lacks", f0, other, F("/A/two", "c1", ["/A/one", "/A/5"]), F("/A/two", "c1", ["/A/0", "/A/5", "/A/four", "/A/one"])], ["no base: the later clear's", null, f2, f1, f2], ["no base, one clear, mine", null, other, f1, F("/A/two", "c1", ["/A/0", "/A/four", "/A/one"])], ["no base, one clear, theirs", null, f1, other, F("/A/two", "c1", ["/A/0", "/A/four", "/A/one"])], ["no base, theirs has none", null, f1, {}, f1], ["mine took it away, theirs as it was", f1, {}, f1, F(undefined, undefined, ["/A/one", "/A/two"])]];
     const off = want.filter(([, b, m, t, w]) => JSON.stringify(fm(b, m, t)) !== JSON.stringify(w)).map(([n, b, m, t]) => [n, fm(b, m, t)]);
-    check(off.length === 0, "an open model's working folder and what goes with it: from one copy", off);
+    check(off.length === 0, "an open model's working folder and what goes with it: from one copy, the other's folder among the old ones", off);
     // (but the files opened again since the last clear: both copies', whichever's folder it is, each once)
     const b = (at, ...paths) => ({ at, paths }), g = F("/A/three", "c2", ["/A/one", "/A/two"], b("c2", "/A/one/x")), h = F("/A/two", "c1", ["/A/one"], b("c2", "/A/two/y", "/A/one/x")), k = F("/A/two", "c1", ["/A/one"]);
     const backs = [[k, g, h, ["/A/two/y", "/A/one/x"]], [k, h, g, ["/A/two/y", "/A/one/x"]], [k, f2, h, h.omBack.paths], [k, h, f2, h.omBack.paths], [null, f2, h, h.omBack.paths], [k, F("/A/three", "c2", ["/A/one"], b("c1", "/A/one/z")), h, h.omBack.paths]];
@@ -366,6 +367,31 @@ const storedThread = async (env, id) => { const r = await stored(env, id); retur
   const p3 = texts(await storedThread(env, "p"));
   check(p3.includes("classic one") && p3.includes("next one") && p3.includes("classic again") && !!(await storedThread(env, "r")) && env.local.getItem(LEGACY_KEY) === JSON.stringify(later), "the classic page's later changes come in at the next load, the next UI's kept, the old key untouched", { p3, keys: [...env.local.m.keys()] });
   check(![...env.backend.meta.map.keys()].some((k) => k.startsWith("legacy-")), "…and still no backups piling up in the store");
+}
+
+{
+  // What a web tool was given isn't kept: a chat from an earlier page that holds it is taken in without it, wherever it
+  // comes from (the old key as the page opens or later, another tab, a chat new here or not), and no copy of it stays
+  // anywhere this page writes: the chats, the old key's copy beside them, the old key itself.
+  const searched = (id) => { const t = turn("s-" + id, ["found"], { outcome: "completed" }); t.tools = { c: { call: "c", tool: "WebSearch", name: "WebSearch", summary: "", input: "orchid colors", status: "ok", output: "" }, p: { call: "p", tool: "run_python", summary: "", input: "print(1)", status: "ok", output: "1" } }; t.parts.push({ kind: "tool", call: "c" }, { kind: "tool", call: "p" }); return thread(id, [user("m-" + id, "look"), t]); };
+  const all = async (env) => JSON.stringify([await env.backend.all(), [...env.backend.meta.map.entries()], [...Array(env.local.length ?? 0).keys()].map((i) => env.local.getItem(env.local.key(i))), env.local.m instanceof Map ? [...env.local.m.entries()] : env.local.m]);
+  const env = { backend: memoryBackend(), bus: bus(), local: kv() };
+  env.local.setItem(LEGACY_KEY, JSON.stringify({ threads: [searched("p")], current: "p" }));
+  const T = await tab(env, { keepLegacy: true });
+  await T.store.flush();
+  check(!/orchid/.test(JSON.stringify(T.state)) && !/orchid/.test(await all(env)) && /print\(1\)/.test(await all(env)), "a search's words in the old key: in no copy after the first write, the old key and the copy of it included", await all(env));
+  // (the old key written again by a classic page still open, with a chat unknown here)
+  const again = JSON.stringify({ threads: [searched("p"), searched("q")], current: "q" });
+  env.local.setItem(LEGACY_KEY, again);
+  await T.store.takeLegacy(again); await T.store.flush();
+  check(!!T.x("q") && !/orchid/.test(JSON.stringify(T.state)) && !/orchid/.test(await all(env)), "…nor when it's written again with a new chat", await all(env));
+  const T2 = await tab(env, { keepLegacy: true }); await T2.store.flush();
+  check(["p", "q"].every((x) => T2.x(x)) && T2.state.threads.length === 2 && env.local.getItem(LEGACY_KEY) !== null, "…the old key still there for the classic page, its chats once each", T2.state.threads.map((t) => t.id));
+  // (another tab, of an earlier page, stores a chat unknown here)
+  await env.backend.update(["r"], () => ({ put: [{ id: "r", rev: 1, at: Date.now(), json: JSON.stringify(searched("r")) }], meta: [] }));
+  T.store.heard({ chats: ["r"], from: "older" });
+  await T.store.takeRemote(); await T.store.flush();
+  check(!!T.x("r") && !/orchid/.test(JSON.stringify(T.state)) && !/orchid/.test(JSON.stringify(await env.backend.all())), "…nor from another tab's new chat, whose record is written again without it", JSON.stringify(await env.backend.all()));
 }
 
 // ---- found in a review (Dec 21): each a case that went wrong before

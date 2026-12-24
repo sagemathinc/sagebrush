@@ -192,6 +192,41 @@
     ]
   },
   {
+    "name": "sscanf",
+    "kind": "function",
+    "signature": "A = sscanf(str, formatSpec)\nA = sscanf(str, formatSpec, sizeA)\n[A, n, errmsg, nextindex] = sscanf(___)",
+    "summary": "Reads numbers and text from a character vector or a string in a format.",
+    "doc": "The format repeats until the text ends or stops matching it.\n\n- Conversions: `%d %i %u %o %x` (with `l` for 64 bits), `%f %e %g`, `%s`, `%c` and `%[...]` with ranges or `^`. A width is the most characters read; `*` skips a field. Other text in the format must be there.\n- `sizeA`: `n` fields, or `[m n]` in columns, padded with zeros; `n` may be `Inf`.\n- Numbers give a column, text alone a character vector. A format of both gives numbers, the characters as their codes.\n- `%d` does not read a number with a decimal point, nor `%i` one such as `08`, whose leading zero means octal.\n- `n` counts the elements read into `A`: each character of a text field is one. `A` is `''` where nothing matched.\n- `errmsg` is empty unless the text stopped matching; `nextindex` is the position after what was read.",
+    "examples": [
+      {
+        "code": "A = sscanf('2.7183  3.1416  0.0073', '%f'); disp(A')",
+        "expected": "    2.7183    3.1416    0.0073\n"
+      },
+      {
+        "code": "disp(sscanf('10:20:30', '%d:%d:%d')')",
+        "expected": "    10    20    30\n"
+      },
+      {
+        "code": "[A, n, msg, next] = sscanf('12 apples', '%d'); fprintf('%d %d %d %s\\n', A, n, next, msg)",
+        "expected": "12 1 4 Input file or string does not contain specified format.\n"
+      }
+    ],
+    "differs": [
+      "White space listed in a bracket pattern without `^` is refused.",
+      "An int64 or uint64 result with integers that a double doesn't hold exactly is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "sprintf",
+      "str2double",
+      "fscanf",
+      "regexp"
+    ],
+    "tags": [
+      "text"
+    ]
+  },
+  {
     "name": "strcat",
     "kind": "function",
     "signature": "s = strcat(s1, ..., sN)",
@@ -350,6 +385,61 @@
     ],
     "tags": [
       "strings"
+    ]
+  },
+  {
+    "name": "dec2base",
+    "kind": "function",
+    "signature": "baseStr = dec2base(D, n)\nbaseStr = dec2base(D, n, minDigits)",
+    "summary": "Nonnegative integers as text in a base from 2 to 36.",
+    "doc": "One row for each element of D, padded with zeros to one width.",
+    "examples": [
+      {
+        "code": "dec2base(23, 12)",
+        "expected": "\nans =\n\n    '1B'\n\n"
+      },
+      {
+        "code": "dec2base([1023 122 14], 8)",
+        "expected": "\nans =\n\n  3×4 char array\n\n    '1777'\n    '0172'\n    '0016'\n\n"
+      }
+    ],
+    "differs": [
+      "An empty D is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "dec2bin",
+      "dec2hex"
+    ],
+    "tags": [
+      "text"
+    ]
+  },
+  {
+    "name": "validatestring",
+    "kind": "function",
+    "signature": "matchedStr = validatestring(str, validStrings)\nmatchedStr = validatestring(str, validStrings, argIdx)\nmatchedStr = validatestring(str, validStrings, funcName, varName, argIdx)",
+    "summary": "The valid string that a text begins, or an error that lists the valid ones.",
+    "doc": "Letters match in either case. When several match and each begins the next, the shortest is given.",
+    "examples": [
+      {
+        "code": "validatestring(\"WON\", [\"wind\" \"wonder\" \"when\"])",
+        "expected": "\nans = \n\n    \"wonder\"\n\n"
+      },
+      {
+        "code": "validatestring('rect', {'square', 'rectangle'})",
+        "expected": "\nans =\n\n    'rectangle'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "strcmpi",
+      "startsWith",
+      "validateattributes"
+    ],
+    "tags": [
+      "text"
     ]
   },
   {
