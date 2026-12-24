@@ -2449,6 +2449,9 @@ def mfield(obj, name, ctx=None):
         return _cd().get_array(obj, name, ctx, False)
     if t is Builtin and obj in _CD_CTORS:
         return _cd().static(_CD_CTORS[obj], name, False, ctx)
+    if t is MapObj and name in ("keys", "values", "length"):
+        # (m.values({'a', 'b'}): the arguments are the method's)
+        return Builtin(lambda nargout, *a: _B[name].call(1, [obj, *a]), name)
     return field_b(obj, name)
 
 
@@ -4066,11 +4069,15 @@ def _asg(cur, path, i, v):
             kk = cur.key(arg[0])
             cur.put(arg[0], _asg(cp(cur.d[kk]) if kk in cur.d else None, path, i + 1, v))
             return cur
+        # (a colon as text, s(':'), is the colon)
+        arg = [COLON if type(a) is Char and a.a.size == 1 and _text(a) == ":" else a for a in arg]
         if path[i + 1][0] == "f" and (cur is None or type(cur) is Struct or _isempty_double(cur)):
             n = _selected(cur, arg)
             if n != 1:
                 raise _err("Assigning to %d elements using a simple assignment statement is not supported. Consider using "
                            "comma-separated list assignment." % n, "MATLAB:index:expected_one_output_for_assignment")
+            if cur is None:
+                arg = [1.0 if a is COLON else a for a in arg]
         try:
             inner = index(cur, arg) if cur is not None else None
         except MatlabError:
@@ -14049,6 +14056,8 @@ class MapObj(HandleObj):
         if _istext(k) or not _isnumlike(k) or _numel(k) != 1 or _arr(k).dtype.kind == "c":
             raise _err("Specified key type does not match the type expected for this container.", "MATLAB:Containers:TypeMismatch")
         # (every key has the map's KeyType, its page says: a key is converted before it is looked up)
+        if type(k) is float and self.keytype in _INTS and k == k // 1 and _INTS[self.keytype][1] <= k <= _INTS[self.keytype][2]:
+            return k
         return float(_scalar(k if self.keytype == "double" else _finish(_farr(k), self.keytype)))
 
     def get(self, k):

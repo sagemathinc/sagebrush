@@ -31,3 +31,9 @@ show(size(s));
 try, error(); fprintf('answered\n'); catch, fprintf('refused\n'); end
 try, error(''); fprintf('no error\n'); catch, fprintf('refused\n'); end
 try, x = cell2struct({1; 2}, {'a', 'a'}, 1); fprintf('answered\n'); catch, fprintf('refused\n'); end
+% a method's arguments by the dot; the class of numeric keys; a colon as text; a colon on a new variable
+m = containers.Map({'a', 'b'}, [1 2]); v = m.values({'b'}); show(v{1});
+try, m.values(1), fprintf('answered\n'); catch, fprintf('refused\n'); end
+m = containers.Map(single([0.1 0.2]), [5 6]); show(m.KeyType); show(m(0.1));
+s = struct('a', {1, 2, 3}); try, s(':').a = 9; fprintf('answered\n'); catch, fprintf('refused\n'); end, show(size(s));
+clear q, q(:).a = 5; show(q.a);

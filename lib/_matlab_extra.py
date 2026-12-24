@@ -244,7 +244,8 @@ def _map_new(nargout, *args):
     if len(ks) != len(vs):
         raise _err("The number of keys and values must be the same.", "MATLAB:Containers:Map:KeyValueMismatch")
     if kt is None:
-        kt = "char" if all(_istext(k) for k in ks) else (class_(ks[0]) if ks and class_(ks[0]) in _MAP_KEYTYPES else "double")
+        # (a numeric array's keys have its class)
+        kt = "char" if all(_istext(k) for k in ks) else (class_(args[0] if type(args[0]) is not Cell else ks[0]) if ks and class_(ks[0]) in _MAP_KEYTYPES else "double")
     if vt is None:
         uniform = "uniformvalues" not in opts or bool(_scalar(opts["uniformvalues"]))
         if type(args[1]) is not Cell and _isnumlike(args[1]) and not _istext(args[1]):

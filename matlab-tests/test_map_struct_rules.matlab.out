@@ -38,3 +38,10 @@ double 1x2 [1 2]
 refused
 no error
 refused
+double 1x1 2
+refused
+char 1x6 ['single']
+double 1x1 5
+refused
+double 1x2 [1 3]
+double 1x1 5
