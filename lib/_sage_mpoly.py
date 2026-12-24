@@ -540,7 +540,7 @@ class MPolynomialRing_(_ParentMethods):
             sage: GF(7)['x,y'].characteristic()
             7
         """
-        return _sa().Integer(self._dom.p or 0) if not self._dom.generic else self._base.characteristic()
+        return _sa().Integer(self._dom.p or 0) if not self._dom.generic else getattr(self._base, "characteristic", _sa().ZZ)()  # (SR has none here: 0)
 
     def is_field(self, proof=True):
         """False, unless there are no variables (then the ring is its base).
@@ -1183,7 +1183,7 @@ class _Text:
         blank = re.compile(r"[ \t\f]*"), re.compile(r"[ \t\f\r\n]*")
         token = re.compile(r"(?:([0-9]+(?:_[0-9]+)*(?![\w.])|0[xX][0-9a-fA-F]+(?![\w.]))|((?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?(?![\w.]))"
                            r"|([^\W\d]\w*)|(\*\*|[-+*/^()]))")
-        s = s.rstrip(" \t\f\r\n")
+        s = re.sub(r"#[^\r\n]*", "", s).rstrip(" \t\f\r\n")  # (a comment ends the line)
         while i < len(s):
             # (a line ends the text, but not in parentheses)
             i = blank[depth > 0].match(s, i).end()
@@ -1407,16 +1407,23 @@ def _eval_python(R, s):
     return R(v) if not isinstance(v, MPolynomial) else v
 
 
+def _is_coefficient(R, k):
+    """Whether k, given where a variable of R is expected, is none over SR: its x is not R's x (a name is R's)."""
+    return R._base is _sa().SR and not isinstance(k, str) and not (isinstance(k, MPolynomial) and k._ring == R and k in R.gens())
+
+
 def _of_expression(R, e):
     """The symbolic expression e in the ring R: its numbers in the base ring (0.1 is 1/10 in QQ, I an element of
     QQbar), and its sums, products and powers there; x == 1 is x - 1, as Sage reads it."""
-    if R._base is _sa().SR and e.is_relational():
-        return _eval_python(R, repr(e))  # (a truth value, as Sage)
+    if R._base is _sa().SR:
+        # (a number of the base ring, whatever its variables are called; an equation that is false is 0, as in Sage)
+        return MPolynomial(R, {(0,) * R._n: e} if bool(e) else {})
     if e._s[:1] == "R":
         if e._op()[0] != "rel:Eq":
             raise ValueError("%s is not a polynomial" % e)
         # (what the two sides share cancels first: x + 1/y == 1/y)
         e = e.lhs() - e.rhs()
+    import re
     from _sage_expr import Expression, _in_base, _integral
     B, names = R._base, dict(zip(R._names, R.gens()))
 
@@ -1468,6 +1475,8 @@ def _of_expression(R, e):
             return MPolynomial(R, {t: R._dom._conv(B(c)) for t, c in v.dict().items()})
         if B is not _sa().ZZ and not (_ring_kind(B) == "mod" and not B.is_field()):
             raise
+        if B is not _sa().ZZ and any(_F(d).denominator != 1 for d in re.findall(r"\d*\.\d*(?:e[+-]?\d+)?", repr(e)) if d != "."):
+            raise refuse(e) from None  # (1.2*y has no value over Zmod(6))
         # (4*(x + 1/2)*(x - 1/2) is 4*x^2 - 1)
         v = _of_expression(_sa().PolynomialRing(_sa().QQ, R._names), e)
     if isinstance(v, MPolynomial) and v.parent() is R:
@@ -1894,7 +1903,7 @@ class MPolynomial:
             e = _exponents_in(R, degrees, "The input degrees must be a dictionary of variables to exponents.")
             fixed = {i: e[i] for i in range(R._n) if e[i]}
         elif isinstance(degrees, dict):
-            fixed = {R._var_index(k): int(v) for k, v in degrees.items()}
+            fixed = {R._var_index(k): int(v) for k, v in degrees.items() if not _is_coefficient(R, k)}
         else:
             fixed = {i: int(v) for i, v in enumerate(degrees) if v is not None}
         d = {}
@@ -1932,11 +1941,12 @@ class MPolynomial:
         R = self._ring
         dom = R._dom
         names = R._names
-        cx = dom.generic and _kind(R._base) in ("complex", "QQbar", "CIF", "adic")
+        sr = R._base is _sa().SR
+        cx = sr or dom.generic and _kind(R._base) in ("complex", "QQbar", "CIF", "adic")
         out = []
         for e, c in self._terms():
             mono = "*".join(names[i] + ("^%d" % k if k > 1 else "") for i, k in enumerate(e) if k)
-            neg = dom._is_negative(c)
+            neg = not sr and dom._is_negative(c)
             a = dom._neg(c) if neg else c
             cs = dom._repr(a)
             if cx:
@@ -1945,7 +1955,7 @@ class MPolynomial:
                     neg, cs = True, cs[1:]
                 elif mono and c == -dom.one:
                     neg, a = True, dom.one
-                elif mono and (" + " in cs or " - " in cs or cs.startswith("-")):
+                elif mono and (" + " in cs or " - " in cs or cs.startswith("-") or sr and ("-" in cs or c.is_relational())):
                     cs = "(" + cs + ")"
             elif dom.generic and not dom._ext() and not _is_number_field(dom.base) and (" + " in cs or " - " in cs[1:]):
                 cs = "(" + cs + ")"
@@ -2436,6 +2446,16 @@ class MPolynomial:
         sign of the one there (balanced residues in GF(p))."""
         f, g = self._pair(o)
         dom = f._ring._dom
+        if f._ring._base is _sa().SR:
+            # (term by term, as Sage: two coefficients that are not known to differ in this order, x and y, decide nothing)
+            for (d, a), (e, b) in zip(f._cmp_key(), g._cmp_key()):
+                if d != e:
+                    return 1 if d > e else -1
+                if bool(a < b):
+                    return -1
+                if bool(a > b):
+                    return 1
+            return (len(f._d) > len(g._d)) - (len(f._d) < len(g._d))
         nf = _is_number_field(f._ring._base)
         if dom.generic and not dom._ext() and not nf:
             a, b = f._cmp_key(), g._cmp_key()
@@ -2510,7 +2530,8 @@ class MPolynomial:
         vals = list(R.gens())
         if fixed:
             for k, v in fixed.items():
-                vals[R._var_index(k)] = v
+                if not _is_coefficient(R, k):
+                    vals[R._var_index(k)] = v
         for k, v in kwds.items():
             vals[R._var_index(k)] = v
         if self._d and R._base is _sa().QQ and self.is_constant():
@@ -2581,6 +2602,12 @@ class MPolynomial:
             else:
                 return self
         for v in seq:
+            if R._base is _sa().SR and isinstance(v, str) and v in R._names:
+                v = R.gen(R._names.index(v))
+            if _is_coefficient(R, v) and not (isinstance(v, MPolynomial) and v._ring == R):
+                # (by a variable of the coefficients, SR's x)
+                f = MPolynomial(R, {e: d for e, c in f._d.items() if (d := R._base(c).derivative(R._base(v)))})
+                continue
             if R._dom.generic and not R._dom._ext() and not _is_number_field(R._base):
                 # (over RR and the like, x of QQ[x, y] or QQ[x] too, as Sage)
                 v = self._coerce(v)
