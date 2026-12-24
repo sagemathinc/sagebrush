@@ -46,6 +46,8 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     { ...base, name: "nodev", bindings: { DEV_AUTH_TOKEN: TOKEN }, routes: ["nodev.test/*"], ratelimits: preauth("2002") },
     // (a tight pre-authentication limit: the route answers 404 past it)
     { ...base, name: "tight", bindings: { SHARE_DEV: "1", DEV_AUTH_TOKEN: TOKEN }, routes: ["tight.test/*"], ratelimits: { SYNC_PREAUTH: { namespace_id: "2003", simple: { limit: 1, period: 60 } } } },
+    // (no object can be reached: the namespace is a string, so using it throws)
+    { modules: true, script, compatibilityDate: "2026-10-01", name: "closed", bindings: { SHARE_DEV: "1", DEV_AUTH_TOKEN: TOKEN, SYNC_DOC_PROBE: "none", CF_VERSION_METADATA: { id: VERSION } }, routes: ["closed.test/*"], ratelimits: preauth("2004") },
   ],
 }));
 const url = await mf.ready;
@@ -82,6 +84,8 @@ const op = (o, fixture, run) => post("probe.test", { op: o, token: TOKEN, fixtur
   await refused("an extra key", await post("probe.test", { ...good, extra: 1 }));
   await refused("a body over 1 KiB", await post("probe.test", JSON.stringify(good) + " ".repeat(1024)));
   await refused("not JSON", await post("probe.test", "{op: check"));
+  await refused("the version with a wrong token", await post("probe.test", { ...good, op: "version", token: TOKEN + "x" }));
+  await refused("the version with SHARE_DEV unset", await post("nodev.test", { ...good, op: "version" }));
   await refused("an unknown op", await post("probe.test", { ...good, op: "drop" }));
   // (a name SPECS doesn't have: f4 is a real fixture since 2b-2)
   await refused("an unknown fixture", await post("probe.test", { ...good, fixture: "f9" }));
@@ -91,6 +95,14 @@ const op = (o, fixture, run) => post("probe.test", { op: o, token: TOKEN, fixtur
   ok(first.status === 200 && second.status === 404 && second.text === "", `gate: past the pre-authentication limit, 404 (${first.status}, ${second.status})`);
   const r = await post("probe.test", good);
   ok(r.status === 200 && r.json?.version === VERSION && !r.text.includes(TOKEN), `gate: a well-formed check answers, with the version, and never the token (${r.text.slice(0, 200)})`);
+}
+// ---- the version op: the deployed version, and no object reached (in an environment where using the namespace throws)
+{
+  const run = freshRun();
+  const v = await post("closed.test", { op: "version", token: TOKEN, fixture: "f2", run });
+  ok(v.status === 200 && v.json?.version === VERSION && v.json.result === null && !v.text.includes(TOKEN), `version: answers the deployed version, without an object (${v.status} ${v.text.slice(0, 200)})`);
+  const c = await post("closed.test", { op: "check", token: TOKEN, fixture: "f2", run }).catch((e) => ({ status: 500, text: String(e) }));
+  ok(c.status !== 200, `version: (the control) any other op reaches the object there, and fails (${c.status})`);
 }
 
 // ---- the name: exactly SyncDoc.init's doc:<owner_hash>:<doc>, from (fixture, run) alone
@@ -234,11 +246,12 @@ for (const fixture of ["f1", "f2", "f3", "f4", "f5", "f6"]) {
   ok(r.status === 0 && /^PASS/m.test(r.stdout) && rec?.evaluation?.pass === true, `runner: PASS against Miniflare (exit ${r.status}; ${r.stdout.split("\n").filter((l) => /PASS|FAIL/.test(l)).join(" ")} ${r.stderr.slice(0, 300)})`);
   ok(rec && Object.keys(rec.runs).join() === "f1,f2,f3,f4,f5,f6" && rec.requests.filter((q) => q.op === "run").length === 6 && rec.requests.filter((q) => q.op === "check").length === 6, "runner: one run and one check per fixture, under the ids it recorded first");
   ok(text && !text.includes(TOKEN) && !r.stdout.includes(TOKEN) && !r.stderr.includes(TOKEN), "runner: the token is in neither the record nor the output");
+  ok(rec?.wait?.agreed === true && rec.wait.answers.length === 5, `runner: the expected version answered 5 times in a row before the first fixture (${JSON.stringify(rec?.wait)?.slice(0, 200)})`);
   // (the record is frozen: its mode is read-only)
   ok(files.length === 1 && (spawnSync("stat", ["-c", "%a", join(out, files[0])], { encoding: "utf8" }).stdout.trim() === "444"), "runner: the record is frozen (0444)");
   // (a wrong expected version is a FAIL, never a PASS)
   const out2 = mkdtempSync(join(tmpdir(), "probe-runner-"));
-  const r2 = spawnSync(process.execPath, [join(here, "dev-dbsize-probe.mjs")], { env: { ...env, OUT_DIR: out2, EXPECT_VERSION: "another-version" }, encoding: "utf8", timeout: 900_000 });
+  const r2 = spawnSync(process.execPath, [join(here, "dev-dbsize-probe.mjs")], { env: { ...env, OUT_DIR: out2, EXPECT_VERSION: "another-version", WAIT_MS: "300", WAIT_POLL_MS: "50" }, encoding: "utf8", timeout: 900_000 });
   ok(r2.status === 1 && /^FAIL/m.test(r2.stdout), `runner: a mixed or wrong deployment version is a FAIL (exit ${r2.status})`);
 }
 
