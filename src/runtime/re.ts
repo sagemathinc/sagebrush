@@ -684,15 +684,30 @@ export class PyPattern {
   // its payload, or a bytes-like object, else "expected string or
   // bytes-like object"; then it must be the pattern's kind)
   str(x: any): string {
+    const [s, release] = this.open(x);
+    release();
+    return s;
+  }
+  // (with the subject's buffer still held, to its release)
+  open(x: any): [string, () => void] {
     const text = typeof x === "string" ? x : x instanceof StrLayout ? (x.$v as string) : undefined;
-    const b = text === undefined ? O.bufferOf(x) : undefined;
-    if (text === undefined && b === undefined) raise(T.TypeError, `expected string or bytes-like object, got '${typeName(x)}'`);
+    const got = text === undefined ? O.takeOrNone(x) : undefined;
+    if (text === undefined && got === undefined) raise(T.TypeError, `expected string or bytes-like object, got '${typeName(x)}'`);
     if (this.isBytes) {
-      if (text !== undefined) raise(T.TypeError, "cannot use a bytes pattern on a string-like object");
-      return Buffer.from(b!).toString("latin1");
+      if (got === undefined) return raise(T.TypeError, "cannot use a bytes pattern on a string-like object");
+      const b = got[0];
+      try {
+        return [Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1"), got[1]];
+      } catch (e) {
+        got[1](); // (too long for a string)
+        throw e;
+      }
     }
-    if (text === undefined) raise(T.TypeError, "cannot use a string pattern on a bytes-like object");
-    return text!;
+    if (got !== undefined) {
+      got[1]();
+      raise(T.TypeError, "cannot use a string pattern on a bytes-like object");
+    }
+    return [text!, () => {}];
   }
   out(s: string | undefined): any {
     if (s === undefined) return null;
@@ -700,7 +715,8 @@ export class PyPattern {
   }
   exec(kind: "search" | "match" | "full", string: any, pos: any = 0, endpos: any = undefined): PyMatch | null {
     const s0 = this.str(string);
-    let [p, e] = bounds(s0, pos, endpos);
+    const [p, e] = bounds(s0, pos, endpos);
+    if (p > e) return null;
     const s = e < s0.length ? s0.slice(0, e) : s0;
     const rx = kind === "search" ? this.rx : kind === "match" ? this.sticky : this.full;
     rx.lastIndex = p;
@@ -728,7 +744,7 @@ function bounds(s: string, pos: any, endpos: any): [number, number] {
   if (p > n) p = n;
   if (e < 0) e = 0;
   if (e > n) e = n;
-  e = Math.max(p, e);
+  // (p past e: no match anywhere, not even an empty one)
   return sp === null ? [p, e] : [SP.unitOf(sp, p), SP.unitOf(sp, e)];
 }
 
@@ -914,6 +930,8 @@ function replOf(p: PyPattern, repl: any): Repl {
   const literal = !own.includes("\\") && (b === undefined || O.bufferViewOf(repl) !== undefined);
   if (!literal) hashTemplate(repl);
   const source = templateSource(repl, b);
+  // (one that can be written into is read at each match, after the subject's buffer is taken)
+  if (literal && p.isBytes && b !== undefined && typeOf(repl) !== T.bytes && !ownBuffer(repl)) return { literal: repl };
   if (p.isBytes ? b !== undefined : text !== undefined) return { tmpl: templatePieces(p, own, source) };
   // (the other kind: parsed as a template all the same; without groups it
   // is one literal piece, of its own kind)
@@ -1009,9 +1027,11 @@ function templateBuffer(repl: any): Uint8Array | "literal" | undefined {
 }
 
 function subImpl(p: PyPattern, repl: any, string: any, count: any): [any, number] {
-  const s = p.str(string);
+  // (the count, the template, then the subject, whose buffer is held through the scan and every callback, and released
+  // before the pieces are joined, as CPython's pattern_subx)
   const n = ssize(count);
   const r = replOf(p, repl);
+  const [s, release] = p.open(string);
   let out = "", last = 0, k = 0;
   // (the pieces CPython joins: each non-empty stretch of the subject, and
   // each replacement but a callable's None; the first of the wrong kind is
@@ -1035,7 +1055,7 @@ function subImpl(p: PyPattern, repl: any, string: any, count: any): [any, number
     piece++;
   };
   const seams: number[] = []; // (a replacement's ends: no lone surrogates joined, SP.checkSeams)
-  scan(p, s, 0, (m) => {
+  const each = (m: RegExpExecArray): boolean => {
     if (n !== 0 && k >= n) return false;
     // (Stop, every 1024 matches: a long string has millions, HARD-978-1)
     if ((k & 1023) === 1023) O.pollInterrupt();
@@ -1068,7 +1088,12 @@ function subImpl(p: PyPattern, repl: any, string: any, count: any): [any, number
     last = m.index + m[0].length;
     k++;
     return true;
-  });
+  };
+  try {
+    scan(p, s, 0, each);
+  } finally {
+    release();
+  }
   if (bad !== null) {
     const { at, v } = bad;
     raise(T.TypeError, `sequence item ${at}: expected ${p.isBytes ? "a bytes-like object" : "str instance"}, ${typeName(v)} found`);
@@ -1118,9 +1143,9 @@ function scan(p: PyPattern, s: string, from: number, each: (m: RegExpExecArray) 
   }
 }
 
-function allMatches(p: PyPattern, string: any, pos: any = 0, endpos: any = undefined): PyMatch[] {
-  const s0 = p.str(string);
+function allMatches(p: PyPattern, string: any, pos: any = 0, endpos: any = undefined, s0 = p.str(string)): PyMatch[] {
   const [ps, e] = bounds(s0, pos, endpos);
+  if (ps > e) return [];
   const s = s0.slice(0, e);
   const out: PyMatch[] = [];
   scan(p, s, ps, (m) => {
@@ -1222,7 +1247,7 @@ newBuiltinModule("re", (mod) => {
     if (n < 0) return [p.out(s)];
     const out: any[] = [];
     let last = 0, k = 0;
-    for (const m of allMatches(p, string)) {
+    for (const m of allMatches(p, string, 0, undefined, s)) {
       if (n > 0 && k >= n) break;
       out.push(p.out(s.slice(last, m.m.index)));
       for (let g = 1; g <= p.groups; g++) out.push(m.group(g));
