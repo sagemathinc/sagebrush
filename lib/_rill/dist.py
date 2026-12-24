@@ -192,6 +192,22 @@ def _exp_minus(a, b):
     return e - e * l
 
 
+# (exp(p) is a normal double, with all its digits, from p = log(2^-1022) = -708.396 on)
+EXP_NORMAL = -708.0
+
+
+def _far_exp(q, p):
+    """q exp(p + 512) for p < EXP_NORMAL: c exp(p), or exp(p) / c, where exp(p) alone is subnormal or 0, with q = c exp(-512) or
+    exp(-512) / c.  exp(p) = exp(-512) exp(p + 512) by DLMF 4.8.16, and once more below -1024, down to where every product with a
+    double is 0; p + 512 is exact, as it is a multiple of p's last place and smaller.  The factors after q are at most 1, so a digit
+    is lost only where the result is subnormal itself."""
+    p += 512.0
+    if p < -512.0:
+        q *= EXP_M512
+        p += 512.0
+    return q * math.exp(p)
+
+
 # ---------------------------------------------------------------- normal
 
 # The scaled tail T(x) = P(Z > x) exp(x^2 / 2), x >= 0, is k times the integral of exp(-x t - t^2 / 2) over t > 0, with
@@ -522,6 +538,10 @@ def qunif(p, a, b, lower, log_p):
         if p > -LN2:
             lower = not lower
             p = -math.expm1(p)
+        elif p < EXP_NORMAL:
+            # (w can be up to 2^1024: test_14.R, d14-qunif-far)
+            d = _far_exp(EXP_M512 * w, p)
+            return a + d if lower else b - d
         else:
             p = math.exp(p)
     elif p > 0.5:
@@ -541,15 +561,26 @@ def _bad_rate(rate):
 
 
 def dexp(x, rate, log_):
-    """The largest error found against mpmath (rill-tests/sample-dist.py) is 2.0 ulps, for rates of 1e-3 to 1e3 and rate x to 650.
-    Past rate x = 708 exp(-rate x) is subnormal, and has fewer digits the smaller it is."""
+    """The largest error found against mpmath (rill-tests/sample-dist.py) is 2.0 ulps, for rates of 1e-3 to 1e3 and rate x to 650, and
+    3.6 for a large rate and rate x past 700; of its log 1.8."""
     if _bad_rate(rate) or math.isinf(rate) or rate == 0 and x == INF:
         return NAN
     if x < 0 or rate == 0 or x == INF:
         return -INF if log_ else 0.0
     if log_:
-        return math.log(rate) - rate * x
-    # (the exponential is a double of its own before rate multiplies it: dist-inexact/test_1.R, r-matched-dexp-10)
+        u, y = math.log(rate), rate * x
+        if u < 2 * y < 4 * u:
+            # (the difference is smaller than half the larger one, and may cancel nearly all of it: in fixed point, the product
+            # from the exact ratios: test_14.R, d14-dexp-log)
+            from ._distmath import _div, _log_ratio, _to_float
+            (n, d), (n1, d1) = rate.as_integer_ratio(), x.as_integer_ratio()
+            return _to_float(_log_ratio(n, d) - _div(n * n1, d * d1))
+        return u - y
+    if rate * x > -EXP_NORMAL:
+        # (a large rate brings exp(-rate x) back: test_14.R, d14-dexp-far; h + l as in _exp_minus)
+        h, l = _product(rate, x)
+        d = _far_exp(rate * EXP_M512, -h) if h < INF else 0.0
+        return d - d * l if d else 0.0
     return rate * _exp_minus(rate, x)
 
 
@@ -580,13 +611,17 @@ def qexp(p, rate, lower, log_p):
         return NAN
     if p == (-INF if log_p else 0.0) if lower else p == (0.0 if log_p else 1.0):
         return 0.0
+    if rate == 0:
+        # (the limit: the upper tail is less than 1 here)
+        return INF
     if log_p:
-        # (0 where exp(p) underflows, however small the rate: dist-inexact/test_1.R, r-matched-qexp-35)
+        if lower and p < EXP_NORMAL:
+            # (-log(1 - y) = y + y^2 / 2 + ... (DLMF 4.6.1), y = exp(p) to far below a double's last place, and a small rate
+            # brings it back: test_14.R, d14-qexp-*, dist-inexact/test_1.R, r-matched-qexp-35)
+            return _far_exp(EXP_M512 / rate, p)
         e = -_log1mexp(p) if lower else -p
     else:
         e = -_ln1p(-p) if lower else -_ln(p)
-    if rate == 0:
-        return INF if e > 0 else 0.0
     return e / rate
 
 

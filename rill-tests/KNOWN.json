@@ -1839,6 +1839,46 @@
    "class": "r-inexact",
    "reason": "P(X > 1) is 60.5 (1 - 2^-533) times 2^-1074, so 60 as a double and below p; R's quantile is one step up",
    "sha256": "1ca20bd3bb59a21aa24f379c6c77d4850fe626a7224f443d458a18ba1c9daa4b"
+  },
+  "rill-tests/distributions/test_14.R#d14-qexp-rate-zero": {
+   "class": "r-inexact",
+   "reason": "the limit for a rate of 0 is Inf for every p > -Inf; R gives NaN for -760 and -800",
+   "sha256": "8aad1d61fe4b7147af015903bae0a65c713898789c74bcefa91dc8b23e5aa53e"
+  },
+  "rill-tests/distributions/test_14.R#d14-qexp-tiny-rate": {
+   "class": "r-inexact",
+   "reason": "exact 3.66787458417769842e-38, 8.63363637721391265e-21 and 2.8223507304719457e-14 (mpmath); R gives NaN, NaN and Inf",
+   "sha256": "86dfe0797fb100a7d4eb2bdf43580e4dc800a2a6cde69570e55d3805ee531bee"
+  },
+  "rill-tests/distributions/test_14.R#d14-dexp-far": {
+   "class": "r-inexact",
+   "reason": "exact 4.18873988004803373e-22 and 8.63363637721345793e-31 (mpmath); R gives 4.1996e-22 and 0",
+   "sha256": "58b8f55de50f7669f299168551a3e2941b635189853f6cf312d6bddf871f92e9"
+  },
+  "rill-tests/distributions/test_14.R#d14-dexp-least-rate": {
+   "class": "r-inexact",
+   "reason": "the density is rate exp(-rate), 2^-1074 to all its digits; R gives 0",
+   "sha256": "4047b75c8f6953b43adb408113122e417cc8d9bf25c0a4cc65c64b9b82ca6bd0"
+  },
+  "rill-tests/distributions/test_14.R#d14-dexp-log": {
+   "class": "r-inexact",
+   "reason": "exact -0.111157912223976347 and 8.04284576736393003e-6 (mpmath): R's second is 5e-11 of its size off",
+   "sha256": "5b32e36eec86e0b0cd76270815984b365b1c94e279d7c66fccc76c7e57f142f3"
+  },
+  "rill-tests/distributions/test_14.R#d14-qunif-far": {
+   "class": "r-inexact",
+   "reason": "exact 2.82235073e-16, 8.633636377e-23 and 3.667874584e-40 (mpmath), the last also from the other end; R gives 4.940656e-16, 0 and 0",
+   "sha256": "c9f668721ee8f09792157985ac5eb16f1507e93fdd202c46c77a44d4d0860b87"
+  },
+  "rill-tests/dist-inexact/test_1.R#r-matched-dexp-10": {
+   "class": "r-inexact",
+   "reason": "exact 2.80516927170991085e-22 (mpmath); R gives 2.8124e-22",
+   "sha256": "c191ccca770e6cdb9772f192558befaf811245c11787bf68b29685a8913223c9"
+  },
+  "rill-tests/dist-inexact/test_1.R#r-matched-qexp-35": {
+   "class": "r-inexact",
+   "reason": "exact 3.39933353027997462e-135 (mpmath); R gives 0",
+   "sha256": "e06bbaf3514997dae00573b31c34e3ab8bc183fd293346c4a460ac174045fff2"
   }
  },
  "format": 1
