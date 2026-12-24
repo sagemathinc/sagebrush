@@ -8,10 +8,15 @@ from .conditions import MESSAGE, Handler, ask_message, error_condition, establis
 from .eval import (EMPTY_DOT, PLAIN, UNFORCED, Callback, Catching, Caught, LazyArg, NotSupported, RError, _condition,
                    _dot_index, _Promise, argument_expr, plain_error)
 from .factors import is_factor
-from .packages import DEFAULT, OTHER_BASE, PACKAGES, QUALIFIED, is_attached
+from .packages import DEFAULT, OTHER_BASE, PACKAGES, is_attached
 from .s3 import _of_class
 from .strings import _as_chars
 from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, lgl, sym
+
+
+# (a package's function among the session's builtins, "pkg::name" with a NUL: no name of an R program is one, since its
+# strings have none)
+QUALIFIED = "%s::\0%s"
 
 
 class Namespace:
@@ -219,12 +224,10 @@ def _warn_partial(sess, call, args, name):
     for tag, v in call.args:
         # (the call is as written: the names given through ... are the calling function's; an empty argument's counts)
         tags += [t for t, _ in sess._dots(sess.frame) or ()] if v is sym("...") else [tag]
-    formals = sess.formals[name].formals
-    for formal in formals:
-        tag = None if formal in tags else next(
-            (t for t in tags if t and t not in formals and formal.startswith(t)), None)
-        if tag:
-            sess.warn("partial argument match of '%s' to '%s'" % (tag, formal), call)
+    for formal in sess.formals[name].formals:
+        for tag in tags:
+            if tag and tag != formal and formal.startswith(tag):
+                sess.warn("partial argument match of '%s' to '%s'" % (tag, formal), call)
 
 
 # (R's classes with a ! of their own, some an error, some with a warning)
@@ -236,6 +239,9 @@ _NUMBERS = ("logical", "integer", "double", "complex")
 def _truth(sess, call, name, v, use):
     """An argument's value as TRUE or FALSE, or R's error (R 4.5.3).  use: how R takes it: "if", a condition; "and", an
     operand of &&; "not", its negation as a condition; "and not", its negation as an operand of &&."""
+    if use == "and":
+        _check_operand(v)
+        return _operand(v)
     kind = v.type if isinstance(v, RVector) else None
     if kind == "raw" or v is not NULL and not isinstance(v, (RVector, RList, RClosure, RBuiltin, Sym, Lang)):
         _refuse(call, "%s = this kind of value" % name)
@@ -244,10 +250,6 @@ def _truth(sess, call, name, v, use):
             return _condition(v, None)
         except RError as err:
             raise plain_error(err.message)
-    if use == "and":
-        if kind not in _NUMBERS or is_factor(v):
-            raise plain_error("invalid 'x' type in 'x && y'")
-        return _operand(v)
     attrs = getattr(v, "attrs", None) or {}
     classes = attrs["class"].data if "class" in attrs else ()
     if any(c in _OWN_NOT or _of_class(sess, "!", c, sess.frame) for c in classes):
@@ -259,10 +261,21 @@ def _truth(sess, call, name, v, use):
     return _operand(v)
 
 
-def _operand(v):
-    """An operand of && as TRUE or FALSE, or R's error."""
+def _check_length(v):
     if len(v.data) > 1:
         raise plain_error("'length = %d' in coercion to 'logical(1)'" % len(v.data))
+
+
+def _check_operand(v):
+    """R's error for a left operand of && of the wrong type or length; a missing one, or none, isn't an error yet."""
+    if not isinstance(v, RVector) or v.type not in _NUMBERS or is_factor(v):
+        raise plain_error("invalid 'x' type in 'x && y'")
+    _check_length(v)
+
+
+def _operand(v):
+    """An operand of && as TRUE or FALSE, or R's error."""
+    _check_length(v)
     if not v.data or v.data[0] is None or v.data[0] != v.data[0]:
         raise plain_error("missing value where TRUE/FALSE needed")
     return bool(v.data[0])
@@ -357,9 +370,9 @@ def _conflicts_arg(sess, args):
 
 def _check_tidyverse(call, name, expr):
     if name == "tidyverse" and expr is not None and not (
-            isinstance(expr, RVector) and expr.type == "logical" and expr.data[0] is not None):
+            isinstance(expr, RVector) and expr.type in _NUMBERS and expr.data[0] is not None):
         # (an error in it takes away lubridate, the last package R's tidyverse attaches: R 4.5.3; Rill hasn't got it)
-        _refuse(call, "tidyverse and warn.conflicts = other than TRUE or FALSE")
+        _refuse(call, "tidyverse and warn.conflicts = other than TRUE, FALSE or a number")
 
 
 def _report_conflicts(sess, call, name, expr, catching=False):
@@ -410,14 +423,19 @@ def _library(sess, call, args):
             if is_attached(sess, name):
                 _refuse(call, "a quietly that attaches the package")
         _write_startup(sess, attach(sess, name, quietly))
-    logical = yield from _flag(sess, call, args, "logical.return", "if" if installed else "and not")
+        # (R 4.5.3: a wrong type or length is an error at once, NA only after warn.conflicts and the report)
+        expr = _given(args, "logical.return")
+        value = lgl([False]) if expr is None else (yield expr)
+        _check_operand(value)
+        yield from _report_conflicts(sess, call, name, conflicts)
+        logical = _truth(sess, call, "logical.return", value, "if")
+    else:
+        logical = yield from _flag(sess, call, args, "logical.return", "if" if attached else "and not")
     if not installed:
         if not logical:
             raise RError(_no_package(sess, name), call)
         if not (yield from _flag(sess, call, args, "quietly")):
             sess.warn(_no_package(sess, name), call)
-    elif not attached:
-        yield from _report_conflicts(sess, call, name, conflicts)
     sess.visible = logical
     return lgl([installed]) if logical else attached_names(sess)
 

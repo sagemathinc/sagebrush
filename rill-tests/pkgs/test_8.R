@@ -101,3 +101,68 @@ say <- function(x, v) { cat(x, ""); v }
 print(require(, quietly = say("quietly", TRUE), warn.conflicts = say("conflicts", TRUE), character.only = say("only", FALSE)))
 #-- flags-empty-with-a-new-package
 print(require(tibble, quietly = , warn.conflicts = , character.only = )); search()[2]
+#-- logical-return-new-package-wrong-type
+g <- function(v, ...) { r <- tryCatch(library(tibble, logical.return = v), error = function(e, ...) conditionMessage(e)); print(r); search()[2] }
+g("TRUE")
+#-- logical-return-new-package-wrong-types
+g <- function(v) tryCatch(library(p, character.only = TRUE, logical.return = v), error = function(e, ...) cat(conditionMessage(e), "|", search()[2], "\n"))
+p <- "tibble"; g(factor("TRUE")); p <- "dplyr"; g(NULL)
+#-- logical-return-new-package-false-as-a-string
+tryCatch(library(dplyr, logical.return = "FALSE"), error = function(e, ...) conditionMessage(e)); search()[2]
+#-- logical-return-new-package-list
+tryCatch(library(tibble, logical.return = list(TRUE)), error = function(e, ...) conditionMessage(e)); search()[2]
+#-- logical-return-new-package-nothing-of-a-type
+tryCatch(library(tibble, logical.return = character(0)), error = function(e, ...) conditionMessage(e)); search()[2]
+#-- logical-return-new-package-function
+tryCatch(library(tibble, logical.return = function(x) x), error = function(e, ...) conditionMessage(e)); search()[2]
+#-- logical-return-new-package-formula
+tryCatch(library(tibble, logical.return = y ~ x), error = function(e, ...) conditionMessage(e)); search()[2]
+#-- logical-return-new-package-two
+tryCatch(library(dplyr, logical.return = c(TRUE, FALSE)), error = function(e, ...) conditionMessage(e)); search()[2]
+#-- logical-return-new-package-matrix
+tryCatch(library(tibble, logical.return = matrix(TRUE, 1, 2)), error = function(e, ...) conditionMessage(e)); search()[2]
+#-- logical-return-new-package-wrong-type-before-conflicts
+say <- function(x, v) { cat(x, ""); v }
+tryCatch(library(dplyr, warn.conflicts = say("conflicts", stop("s")), logical.return = say("logical", "x")), error = function(e, ...) conditionMessage(e)); search()[2]
+#-- logical-return-new-package-numbers
+library(tibble, logical.return = 1); library(dplyr, logical.return = 0L, warn.conflicts = FALSE); search()[2:3]
+#-- logical-return-new-package-date
+library(tibble, logical.return = as.Date("2020-01-01"))
+#-- logical-return-na-after-the-report
+tryCatch(library(dplyr, logical.return = NA), error = function(e, ...) conditionMessage(e)); search()[2]
+#-- logical-return-nan-after-the-report
+tryCatch(library(dplyr, logical.return = NaN), error = function(e, ...) conditionMessage(e)); search()[2]
+#-- logical-return-none-after-the-report
+tryCatch(library(dplyr, logical.return = logical(0)), error = function(e, ...) conditionMessage(e)); search()[2]
+#-- logical-return-na-order
+say <- function(x, v) { cat(x, ""); v }
+tryCatch(library(dplyr, warn.conflicts = say("conflicts", FALSE), logical.return = say("logical", NA)), error = function(e, ...) conditionMessage(e)); search()[2]
+#-- logical-return-na-conflicts-error
+tryCatch(library(dplyr, logical.return = NA, warn.conflicts = stop("s")), error = function(e, ...) conditionMessage(e)); search()[2]
+#-- logical-return-na-conflicts-na
+tryCatch(library(dplyr, logical.return = NA, warn.conflicts = NA), error = function(e, ...) conditionMessage(e)); search()[2]
+#-- logical-return-na-conflicts-string
+tryCatch(library(dplyr, logical.return = NA, warn.conflicts = "x"), error = function(e, ...) conditionMessage(e)); search()[2]
+#-- logical-return-na-conflicts-return
+f <- function() { library(dplyr, logical.return = NA, warn.conflicts = return("back")); 1 }; f(); search()[2]
+#-- tidyverse-conflicts-zero
+suppressPackageStartupMessages(library(tidyverse, warn.conflicts = 0)); "package:tibble" %in% search()
+#-- tidyverse-conflicts-one
+suppressPackageStartupMessages(library(tidyverse, warn.conflicts = 1L)); suppressPackageStartupMessages(print(require(tidyverse, warn.conflicts = 1)))
+#-- tidyverse-conflicts-one-require
+suppressPackageStartupMessages(print(require(tidyverse, warn.conflicts = 1))); "package:dplyr" %in% search()
+#-- partial-match-order-and-full-names
+options(warnPartialMatchArgs = TRUE); m <- function(w, ...) { cat("W:", conditionMessage(w), "\n"); invokeRestart("muffleWarning") }
+withCallingHandlers(library(quiet = TRUE, logic = TRUE, package = stats), warning = m)
+withCallingHandlers(print(require(char = FALSE, quietly = TRUE, pack = stats)), warning = m); withCallingHandlers(suppressPackageStartupMessages(ex = 1), warning = m)
+#-- partial-match-quoted-name
+options(warnPartialMatchArgs = TRUE); m <- function(w, ...) { cat("W:", conditionMessage(w), "\n"); invokeRestart("muffleWarning") }
+withCallingHandlers(library(stats, "quiet" = TRUE, logical.return = TRUE), warning = m)
+#-- require-empty-package-in-dots
+f <- function(...) require(...); print(f(, quietly = TRUE)); print(f(package = , quietly = TRUE))
+#-- library-quietly-two-for-a-missing-package
+tryCatch(library(nopkg, logical.return = TRUE, quietly = c(TRUE, FALSE)), error = function(e, ...) conditionMessage(e))
+#-- library-quietly-string-for-a-missing-package
+tryCatch(library(nopkg, logical.return = TRUE, quietly = "TRUE"), error = function(e, ...) conditionMessage(e))
+#-- library-conflicts-factor
+tryCatch(library(tibble, warn.conflicts = factor("TRUE")), error = function(e, ...) conditionMessage(e)); search()[2]

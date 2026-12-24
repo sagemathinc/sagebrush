@@ -10,7 +10,7 @@ own tables' names stay base's (scripts/rill-gates.mjs reads them).
 
 Loading a package (namespace()) imports its module and registers its METHODS, as R registers S3 methods when a
 namespace loads.  Attaching it (attach()) puts its names on the session's search path, newest first and ahead of the
-default packages: R's masking.  Its functions are the session's builtins by QUALIFIED names, so a function value keeps its
+default packages: R's masking.  Its functions are the session's builtins "pkg::name", so a function value keeps its
 identity (old <- nchar before a package masks nchar still calls base's), and nothing of a masked function (its
 formals, its preflight) applies to the one masking it.
 
@@ -47,8 +47,6 @@ class Package:
 
 
 PACKAGES = {}
-# (a package's function among the session's builtins: no name of an R program is one, since its strings have no NUL)
-QUALIFIED = "%s::\0%s"
 
 
 def register(name, load, depends=(), startup=None, conflicts=None, version=None):
