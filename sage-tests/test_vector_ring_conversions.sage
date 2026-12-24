@@ -104,3 +104,24 @@ try:
 except TypeError:
     print("named TypeError")
 print("named", same(vector(RIF, [1, 0]), vector([1/2, 0])), same(vector(LaurentSeriesRing(QQ, 't'), [1/2, 0]), vector([1/2, 0])))
+
+# beside QQ and GF(q): equal where the rings meet, unequal where they don't; a number assigned among Laurent series
+def same(v, w):
+    try:
+        return v == w
+    except (NotImplementedError, ArithmeticError):
+        return 'refused'
+def assigned(v, i, x):
+    try:
+        v[i] = x; return v
+    except (TypeError, ValueError, ArithmeticError):
+        return 'refused'
+P = QQ['x']; Q5 = GF(5)['x']
+for R in [P.quotient(P.gen()^2 - 1), P.quotient(P.gen()^2 + 1), Q5.quotient(Q5.gen()^2 - 1), LaurentSeriesRing(ZZ, 't'), LaurentSeriesRing(QQ, 't'), LaurentSeriesRing(GF(2), 't'), LaurentSeriesRing(GF(5), 't')]:
+    v = vector(R, [1, 0])
+    print("meet", [same(v, vector(QQ, [c, 0])) for c in (1, 2, 1/2)], [same(vector(QQ, [c, 0]), v) for c in (1, 2, 1/2)])
+for p in (5, 7):
+    R = LaurentSeriesRing(GF(p), 't'); v = vector(R, [1, 0]); print("number", assigned(v, 1, 1/2), v + v, v[1].parent() == R)
+    print("number", assigned(v, slice(0, 2), [2/3, R.gen()]), 3*v, same(v, vector(GF(p), [1, 0])), same(vector(R, [1, 0]), vector(GF(p), [1, 0])))
+for x in (1/5, 1/10):
+    print("number", assigned(vector(LaurentSeriesRing(GF(5), 't'), [1, 0]), 1, x))

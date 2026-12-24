@@ -155,7 +155,8 @@ def _converted(P, x):
         [X a]
     """
     if type(P).__name__ == "SeriesRing_":
-        return _series_entry(P, x, True)
+        # (a number among Laurent series: as vector(P, [x]) converts it, 1/2 over GF(5) too)
+        return P(x) if P._laurent and isinstance(x, (int, _F)) else _series_entry(P, x, True)
     f = _ffmat()
     if f._symbolic_several(P) and f._meet_ring(P, f._scalar_parent(x) or P) == P:
         return _into(P, x)

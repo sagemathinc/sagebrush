@@ -1557,6 +1557,29 @@ def _degrees_differ(R, S, x, y):
     return any(deg(u) != deg(v) for u, v in zip(x, y))
 
 
+def _beside_other(C, X):
+    """Where C, one of ZZ, QQ, GF(q) and Z/n, meets the ring X of Laurent
+    series, of residues of polynomials or of intervals: X, None when they
+    don't meet, NotImplemented when that is not modelled."""
+    B = X
+    while _ring_class(B) is None and callable(getattr(B, "base_ring", None)) and B.base_ring() is not B:
+        B = B.base_ring()
+    c, b = _ring_class(C), _ring_class(B)
+    if c == "ZZ":
+        return X
+    if type(X).__module__ == "_sage_mpoly":
+        # (residues of polynomials in several variables: Sage has vector([1]) over QQ unequal to them)
+        return NotImplemented
+    if C is B:
+        return X
+    if c == "QQ":
+        if b == "ZZ" and type(X).__name__ == "SeriesRing_" and X._base is B:
+            return type(X)(C, X.variable_name(), X.default_prec(), X._laurent)
+        # (QQ is in a ring over a field of characteristic 0, and meets none over GF(q) or Z/n)
+        return None if b == "mod" else X if b in ("QQ", "nf", "num", "AA", "QQbar") or b is None and getattr(B, "is_field", bool)() else NotImplemented
+    return None if b == "QQ" else NotImplemented
+
+
 def _compare_over(R, S):
     """(P, field): the ring P where elements of R and S are compared, None
     when they don't meet; with field true they are fractions of elements of
@@ -1571,10 +1594,11 @@ def _compare_over(R, S):
         False
     """
     if not {type(R).__name__, type(S).__name__} & _POLYNOMIAL_RINGS:
-        for c, X in ((_ring_class(R), S), (_ring_class(S), R)):
-            # (ZZ is in every ring, QQ in every field of characteristic 0: an interval field, Laurent series)
-            if _ring_class(X) is None and (c == "ZZ" or c == "QQ" and getattr(X, "is_field", bool)() and _characteristic(X) == 0):
-                return X, False
+        for C, X in ((R, S), (S, R)):
+            if _ring_class(X) is None and _ring_class(C) in ("ZZ", "QQ", "mod"):
+                P = _beside_other(C, X)
+                if P is not NotImplemented:
+                    return P, False
         return _vector_pushout(R, S), False
     if _sa().SR in (R, S):
         return _sa().SR, False

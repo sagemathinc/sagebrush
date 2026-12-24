@@ -573,3 +573,16 @@ named (1, 3) (2, 6) True True False True True
 named Multivariate Polynomial Ring in x, y over Integer Ring (2, 0) True
 named TypeError
 named False True
+meet [True, False, False] [True, False, False]
+meet [True, False, False] [True, False, False]
+meet [False, False, False] [False, False, False]
+meet [True, False, False] [True, False, False]
+meet [True, False, False] [True, False, False]
+meet [False, False, False] [False, False, False]
+meet [False, False, False] [False, False, False]
+number (1, 3) (2, 1) True
+number (4, t) (2, 3*t) False True
+number (1, 4) (2, 1) True
+number (3, t) (2, 3*t) False True
+number refused
+number refused
