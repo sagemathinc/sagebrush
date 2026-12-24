@@ -148,9 +148,9 @@ export function renderSidebar() {
   else {
     const none = () => list.append(Object.assign(document.createElement("div"), { className: "tnone", textContent: "No chats yet" }));
     const shut = folded(), sections = [
-      ...hosts.map((h) => ({ key: `host:${h.id}`, name: `On ${h.name}`, title: `${h.name}: ${h.words}. Click for this host's page; drag to move it.`, dot: h.state as string, count: h.chats.length, name2: h.name, open: () => hostAgents!.panel(h.id), add: () => hostAgents!.create(h.id),
+      ...hosts.map((h) => ({ key: `host:${h.id}`, name: `On ${h.name}`, title: `${h.name}: ${h.words}. Click for this host's page; drag to move it.`, dot: h.state as string, update: h.update, count: h.chats.length, name2: h.name, open: () => hostAgents!.panel(h.id), add: () => hostAgents!.create(h.id),
         body: () => { h.chats.forEach((c) => row({ id: c.id, title: c.title, pinned: c.pinned, entries: [], artifacts: [], applied_seq: 0 } as Thread, c)); if (!h.chats.length) none(); } })),
-      { key: "browser", name: "In this browser", title: "Chats with an agent in this browser. Drag to move.", dot: "", count: all.length, name2: "this browser", open: () => fold("browser"), add: () => newHere(), body: () => { mine(); if (!all.length) none(); } },
+      { key: "browser", name: "In this browser", title: "Chats with an agent in this browser. Drag to move.", dot: "", update: undefined, count: all.length, name2: "this browser", open: () => fold("browser"), add: () => newHere(), body: () => { mine(); if (!all.length) none(); } },
     ];
     const order = sideOrder(), at = (k: string) => { const i = order.indexOf(k); return i < 0 ? 1e9 : i; };
     sections.sort((a, b) => at(a.key) - at(b.key));
@@ -167,7 +167,10 @@ export function renderSidebar() {
       const add = Object.assign(document.createElement("button"), { type: "button", className: "tnew-host", textContent: "+", title: `New chat ${s.key === "browser" ? "in" : "on"} ${s.name2}` });
       add.setAttribute("aria-label", add.title);
       add.onclick = s.add;
-      head.append(caret, name, ...(closed && s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count) })] : []), add);
+      // (an update of the host's own is there: a small word, till it's installed)
+      const upd = s.update ? Object.assign(document.createElement("button"), { type: "button", className: "thost-upd", textContent: "update", title: `${s.name2}: ${s.update} is ready. Click for this host's page.`, onclick: s.open }) : null;
+      upd?.setAttribute("aria-label", upd.title);
+      head.append(caret, name, ...(upd ? [upd] : []), ...(closed && s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count) })] : []), add);
       head.ondragstart = (e) => { e.dataTransfer?.setData("text/sb-section", s.key); head.classList.add("dragging"); };
       head.ondragend = () => head.classList.remove("dragging");
       head.ondragover = (e) => { if (e.dataTransfer?.types.includes("text/sb-section")) { e.preventDefault(); head.classList.add("dropto"); } };
