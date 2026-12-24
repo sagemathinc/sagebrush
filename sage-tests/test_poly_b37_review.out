@@ -801,6 +801,23 @@ Qp(5,3)["t"]([25,O(5),1]).valuation(val_of_var=1) | 2 | Integer Ring
 (-2*x^3 + x^2).xgcd(x^4 - x - 1) | (-23, 9*x^3 - 7*x^2 + 8*x - 5, 18*x^2 - 23*x + 23) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
 (-2*x^3 + x^2).xgcd(x^5 + x - 2) | (-188, 21*x^4 + 34*x^3 + 64*x^2 + 32*x + 37, 42*x^2 + 47*x + 94) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
 (-2*x^3 + x^2).xgcd(-2*x^3 + x^2) | (2*x^3 - x^2, 0, -1) | ['Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring', 'Univariate Polynomial Ring in x over Integer Ring']
+Zmod(6): 0.inverse_mod(2) | ArithmeticError | element is non-invertible
+Zmod(8): 0.inverse_mod(2) | ArithmeticError | element is non-invertible
+Zmod(6): 0.inverse_mod(3) | ArithmeticError | element is non-invertible
+Zmod(15): 0.inverse_mod(3) | ArithmeticError | element is non-invertible
+Zmod(4): 0.inverse_mod(2*x + 2) | ArithmeticError | element is non-invertible
+Zmod(6): 0.inverse_mod(0) | ArithmeticError | element is non-invertible
+Zmod(8): 0.inverse_mod(2*x + 1) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 8
+Zmod(9): 0.inverse_mod(3*x + 1) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 9
+Zmod(8): 0.inverse_mod(2*x^2 + 1) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 8
+Zmod(6): 0.inverse_mod(5) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+Zmod(7): 0.inverse_mod(3) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 7
+(x^2 + 3*x + 2 over Finite Field of size 7).roots(ring=Algebraic Field) | TypeError | Illegal initializer for algebraic number
+(x^2 + 3*x + 2 over Finite Field of size 7).roots(ring=Algebraic Real Field) | TypeError | Illegal initializer for algebraic number
+(x^2 + 3*x + 2 over Ring of integers modulo 6).roots(ring=Algebraic Field) | TypeError | Illegal initializer for algebraic number
+(x^2 + 3*x + 2 over Ring of integers modulo 6).roots(ring=Algebraic Real Field) | TypeError | Illegal initializer for algebraic number
+(x^2 + 6 over Finite Field in a of size 7^2).roots(ring=Algebraic Field) | TypeError | Illegal initializer for algebraic number
+(x^2 + 6 over Finite Field in a of size 7^2).roots(ring=Algebraic Real Field) | TypeError | Illegal initializer for algebraic number
 -- deviations
 (3*z6^2+z6+1).discriminant() | 1 | Ring of integers modulo 6
 (2*z6^6+1).discriminant() | 0 | Ring of integers modulo 6

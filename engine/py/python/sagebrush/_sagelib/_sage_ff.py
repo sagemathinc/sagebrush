@@ -6076,6 +6076,9 @@ class Polynomial_ff:
             if not isinstance(B, IntegerModRing_) or B.is_field():
                 raise
             return self._inverse_mod_composite(m)
+        if isinstance(B, IntegerModRing_) and not (len(g._c) == 1 and g._c[0] == 1) and not B.is_field():
+            # (xgcd gives the modulus itself for f = 0, a unit of Z/n[x] or not)
+            return self._inverse_mod_composite(m)
         if len(g._c) != 1:
             raise ArithmeticError("element is non-invertible")
         return s if len(s._c) < len(m._c) else s % m
@@ -6895,7 +6898,9 @@ class Polynomial_ff:
             return self._roots_in(ring, multiplicities)
         if ring is not None and not _is_ff_base(ring):
             # (as Sage: residues mod n through their lifts, the integers of
-            # [0, n))
+            # [0, n); but QQbar and AA take no residue)
+            if ring is _sa().QQbar or ring is _sa().AA:
+                raise TypeError("Illegal initializer for algebraic number") if self._c else ValueError("roots of 0 are not defined")
             if not isinstance(B, IntegerModRing_):
                 raise NotImplementedError("roots of a polynomial over %r in %r are not available in sagebrush yet" % (B, ring))
             return self._lift().change_ring(_sa().QQ).roots(ring, multiplicities)

@@ -670,6 +670,15 @@ import itertools
 for A,B in itertools.product([x, x+1, 2*x+1, x^2+1, x^3+1, x^2-x+3, -x^2+2, 3*x^3-x, R(2), R(-3), x^4-x-1,x^5+x-2,-2*x^3+x^2], repeat=2):
     show("(%s).xgcd(%s)"%(A,B), lambda: A.xgcd(B))
 
+# the inverse of 0 modulo m over Z/n: 0 when m is a unit, else refused
+for n, m in ((6, [2]), (8, [2]), (6, [3]), (15, [3]), (4, [2, 2]), (6, [0]), (8, [1, 2]), (9, [1, 3]), (8, [1, 0, 2]), (6, [5]), (7, [3])):
+    P = Zmod(n)['x']
+    show('Zmod(%d): 0.inverse_mod(%s)' % (n, P(m)), lambda: P(0).inverse_mod(P(m)))
+# QQbar and AA take no residues
+for f in (GF(7)['x']([2, 3, 1]), Zmod(6)['x']([2, 3, 1]), GF(49, 'a')['x']([-1, 0, 1])):
+    for r in (QQbar, AA):
+        show('(%s over %s).roots(ring=%s)' % (f, f.base_ring(), r), lambda: f.roots(ring=r))
+
 # Deviations from Sage 10.10 (test_poly_b37_review.deviations.md)
 print("-- deviations")
 show('(3*z6^2+z6+1).discriminant()', lambda: (3*z6^2+z6+1).discriminant())
