@@ -67,3 +67,8 @@ for (d in list(data.frame(a = 1:2), data.frame(a = 1:2, b = 3:4), data.frame(a =
 tryCatch(sd(na.rm = TRUE, x = data.frame(a = 1:2)), error = function(e) 42)
 R(sd(data.frame(a = 1:2), NA)); R(sd(na.rm = NA, x = data.frame(a = 1, b = 3))); R(sd(na.rm = stop("rm"), x = cars))
 sd(na.rm = TRUE, x = cars)
+#-- use-forwarded-default
+# (a caller's default that only names a missing argument is missing too; one with a value is given)
+R <- function(e) cat(tryCatch(format(e, digits = 4), error = function(e) conditionMessage(e)), "\n")
+x <- c(1, NA, 3); f <- function(use, u = use) var(x, na.rm = TRUE, use = u); R(f()); R(f("everything")); R(f(u = "complete"))
+f <- function(use, u = use) var(1:3, na.rm = stop("rm"), use = u); R(f()); R(f("all.obs")); f <- function(u = "e") var(x, na.rm = stop("rm"), use = u); R(f())

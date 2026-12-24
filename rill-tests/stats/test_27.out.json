@@ -59,6 +59,12 @@
    "status": 1,
    "stderr": "Error: 'list' object cannot be coerced to type 'double'\nExecution halted\n",
    "stdout": "'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n[1] 42\nmissing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \nrm \n"
+  },
+  {
+   "id": "use-forwarded-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "2 \nNA \n2 \nrm \n1 \nNA \n"
   }
  ],
  "file": "rill-tests/stats/test_27.R",
