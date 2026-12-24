@@ -163,8 +163,9 @@ def absent_as_empty(sess, name, args):
             # (its method gets the argument as it is: method-formal-left-out)
             return args
         raise NotSupported("%s() with an argument left out where it has a method of the program's own" % name)
-    return [(tag, EMPTY_DOT if type(v) is Sym and (i or name != "rep") and sess._leads_to_missing(v.name, sess.frame) else v)
-            for i, (tag, v) in enumerate(args)]
+    # (log() leaves out only a named one: sapply(3:4, function(x, d) log(x, d)) is d's error, log-formal-left-out)
+    return [(tag, EMPTY_DOT if type(v) is Sym and (i or name != "rep") and (tag is not None or name != "log") and
+             sess._leads_to_missing(v.name, sess.frame) else v) for i, (tag, v) in enumerate(args)]
 
 
 def empty_left_out(sess, name, e, sig, args, plan, own):

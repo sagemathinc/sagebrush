@@ -289,3 +289,9 @@ T((function(x, ...) sort(x, ...))(structure(1, class = "foo"), decreasing = , TR
 same <- function(expr) tryCatch(expr, error = function(e) print(conditionMessage(e) == "unused argument (alist())"))
 same((function(x, ...) rev(x, ...))(1:3, ))
 same((function(x, ...) toupper(x, ...))("a", ))
+#-- log-formal-left-out
+T <- function(expr) tryCatch(print(expr), error = function(e) cat(conditionMessage(e), "\n"))
+T(sapply(3:4, function(x, d) log(x, d)))
+T(sapply(3:4, function(x, d) log(x, base = d)))
+T(sapply(3:4, function(x, d) round(x, d)))
+T(sapply(3:4, function(x, d) log(x, d), d = 2))

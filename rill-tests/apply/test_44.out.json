@@ -221,6 +221,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "log-formal-left-out",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"d\" is missing, with no default \n[1] 1.098612 1.386294\n[1] 3 4\n[1] 1.584963 2.000000\n"
   }
  ],
  "file": "rill-tests/apply/test_44.R",
