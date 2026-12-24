@@ -14,7 +14,7 @@ the decomposition, qraux, pivot, tol, rank), df.residual, call and terms, class 
 import math
 
 from . import fmt, mem
-from .eval import PLAIN, NotSupported, RError, _condition, method_call
+from .eval import PLAIN, NotSupported, RError, method_call
 from .qr import coef, decompose, qty, residuals
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
 
@@ -293,6 +293,8 @@ def _div(a, b):
 # values: R 4.5.3's switch is between shares of 9.9999999999999991e-31 and 1.0000000000000001e-30, whatever the scale and
 # mean of f and the rank, with an intercept, without one and with weights: rill-tests/lm/test_3.R and test_4.R, perfect-*)
 PERFECT_FIT = 1e-30
+# below this a double has fewer than 35 bits, too few for the digits that are printed of a quotient
+FEW_BITS = 2.0 ** -1040
 
 
 def _exact_squares(v, centered):
@@ -343,6 +345,43 @@ def _explained(fitted, resid, rank, df, intercept):
     return (_nearest(ess, tss),
             _nearest(tss * df - rss * (len(resid) - intercept), tss * df),
             _nearest(ess * df, rss * (rank - intercept)))
+
+
+def _correlations(cov, resvar, inverse):
+    """The correlations of cov, by columns: each covariance over the product of the two deviations.  Where these lie
+    beyond the doubles' range the residuals' variance counts too: the plain formula, each covariance times that variance
+    over the product of the two standard errors, gives R's zeros, -Inf and NaN ("r8-lm-scales"); a number so small that
+    it has lost digits is refused, as its last bits show in the quotient, and so is a covariance that rounding alone
+    makes 0 or not, over a product of 0.  inverse: R's inverse, cov's root."""
+    n = range(len(cov))
+    dev = [math.sqrt(cov[i][i]) for i in n]
+    scaled = [[c * resvar for c in row] for row in cov]
+    se = [math.sqrt(scaled[i][i]) for i in n]
+    parts = [abs(e) for i in n for j in n for e in (cov[i][j], scaled[i][j], se[i] * se[j])]
+    if resvar and all(e == 0 or FEW_BITS <= e < math.inf for e in parts) and all(dev) and all(se):
+        return [1.0 if i == j else cov[i][j] / (dev[i] * dev[j]) for j in n for i in n]
+    if not resvar:
+        # (a perfect fit's: rounding alone leaves its residuals 0)
+        if all(e == 0 or FEW_BITS <= abs(e) < math.inf for row in cov for e in row) and all(dev):
+            return [1.0 if i == j else cov[i][j] / (dev[i] * dev[j]) for j in n for i in n]
+        raise NotSupported("the correlations of a perfect fit with predictors of this size")
+    # (with one variance past the range and another below it, the inverse's own steps decide between 0 and NaN)
+    ends = [scaled[i][i] for i in n]
+    if any(0 < e < FEW_BITS for e in (resvar, *parts)) or 0 in ends and math.inf in ends:
+        raise NotSupported("the correlations of coefficients at the limit of the numbers' range")
+    # (the roots' rows, each to its own scale)
+    sizes = [max(map(abs, row)) for row in inverse]
+    units = [[e / size if size else 0.0 for e in row] for row, size in zip(inverse, sizes)]
+    out = []
+    for j in n:
+        for i in n:
+            c, p = scaled[i][j], se[i] * se[j]
+            if not p and abs(sum(map(float.__mul__, units[i], units[j]))) < 1e-10:
+                raise NotSupported("the correlation of these coefficients, 0 but for rounding")
+            whole = c == c and p == p and abs(c) < math.inf and 0 < p < math.inf
+            out.append(1.0 if i == j and whole else c / p if p else math.nan if c == 0 or c != c else
+                       math.copysign(math.inf, c))
+    return out
 
 
 def summary_lm(sess, obj, call=None, symbolic=None):
@@ -416,18 +455,18 @@ def summary_lm(sess, obj, call=None, symbolic=None):
                                            "dimnames": RList([kept_names, kept_names])})))
     if symbolic is not None:
         # (help(summary.lm): the correlations that belong to cov.unscaled, each covariance over the product of the two
-        # deviations, which the residuals' variance doesn't enter: they are there for a perfect fit too,
-        # "s-lm-perfect-correlation".  NaN where there is no such variance, "s2-lm-correlation-no-df", or it is 0 in any
-        # arithmetic: a response that is all 0, "s2-lm-correlation-zero-response", or residuals whose squares are too small
-        # for a double, "s6-lm-correlation-underflow".  Of another response, residuals of 0 are an accident of rounding,
-        # which R's needn't share: "s2-lm-correlation-constant-response")
-        dev = [math.sqrt(cov[i][i]) for i in range(rank)]
+        # deviations: they are there for a perfect fit too, "s-lm-perfect-correlation".  NaN where there is no such
+        # variance, "s2-lm-correlation-no-df", or it is 0 in any arithmetic: a response that is all 0,
+        # "s2-lm-correlation-zero-response", or residuals whose squares are too small for a double,
+        # "s6-lm-correlation-underflow".  Of another response, residuals of 0 are an accident of rounding, which R's
+        # needn't share: "s2-lm-correlation-constant-response")
         none = not rdf or resvar == 0 and (any(resid.data) or not any(fit.data))
-        cor = [math.nan if none else 1.0 if i == j else cov[i][j] / (dev[i] * dev[j])
-               for j in range(rank) for i in range(rank)]
+        cor = [math.nan] * (rank * rank) if none else _correlations(cov, resvar, Rinv)
         pairs.append(("correlation", RVector("double", cor, {"dim": RVector("integer", [rank, rank]),
                                                              "dimnames": RList([kept_names, kept_names])})))
-        pairs.append(("symbolic.cor", symbolic))
+        if symbolic is not NULL:
+            # (NULL leaves no component: "r8-lm-symbolic")
+            pairs.append(("symbolic.cor", symbolic))
     na = _get(obj, "na.action")
     if na is not NULL:
         pairs.append(("na.action", na))
@@ -482,14 +521,22 @@ def print_summary_lm(sess, v, digits=None):
     signif(), and is cut off where they are shown ("s-lm-digits", "s5-lm-digits-fraction"); a class counts for nothing
     ("s5-lm-digits-class")."""
     from . import coefmat
-    from .stats import _quantiles, _whole_places, signif_digits, zapsmall
+    from .stats import _quantiles, _whole_places, refuse_own, signif_digits, zapsmall
     write = sess.write_out
     cor = _get(v, "correlation")
-    if cor is not NULL and len(cor.data) > 1 and _condition(_get(v, "symbolic.cor"), PLAIN):
+    related = cor is not NULL and len(cor.data) > 1
+    symbolic = _get(v, "symbolic.cor")
+    # (only a logical value asks for symbols, the others print the numbers: "r8-lm-symbolic")
+    logical = isinstance(symbolic, RVector) and symbolic.type == "logical"
+    if related and logical and symbolic.data == [True]:
         raise NotSupported("printing the summary() of a linear model with symbolic.cor = TRUE")
     scipen = sess.options["scipen"]
     resid = _get(v, "residuals")
     rank, rdf, p = _get(v, "df").data
+    # (the quartiles of more than 5 residual degrees of freedom are quantile()'s, which sorts: "r8-own-lm-quartiles")
+    refuse_own(sess, [*("%s.%s" % (g, k) for g in ("quantile", "sort") for k in ("numeric", "double") if rdf > 5),
+                      "as.matrix.matrix", *(["print.noquote"] if cor is not NULL else [])],
+               "print() of the summary() of a linear model")
     # (read before anything is written: what is refused here writes nothing)
     failed, exact = None, max(3, sess.options["digits"] - 3)
     if digits is not None:
@@ -565,7 +612,12 @@ def print_summary_lm(sess, v, digits=None):
               % (_formatC(r2, d), _formatC(adj, d), _formatC(fs.data[0], d), fs.data[1], fs.data[2],
                  shown))
     write("\n")
-    if cor is not NULL and len(cor.data) > 1:
+    if related:
+        if logical and symbolic.data != [False]:
+            # (an error after the heading: "r8-lm-symbolic-errors")
+            write("Correlation of Coefficients:\n")
+            raise RError("missing value where TRUE/FALSE needed" if len(symbolic.data) < 2 else
+                         "'length = %d' in coercion to 'logical(1)'" % len(symbolic.data), PLAIN)
         _print_correlation(sess, cor)
 
 
@@ -576,7 +628,8 @@ def _print_correlation(sess, cor):
     n = cor.attrs["dim"].data[0]
     with mem.reserve(n * n, "character", (n * n, "character")):
         # (0.00 for -0.0025: the sign goes with the rounding, "cx1-lm-correlation-zero")
-        strs = ["NaN" if e != e else "%.2f" % (round_digits(e, 2) + 0.0) for e in cor.data]
+        strs = ["NaN" if e != e else "Inf" if e == math.inf else "-Inf" if e == -math.inf else
+                "%.2f" % (round_digits(e, 2) + 0.0) for e in cor.data]
         # (one format for the matrix: a minus sign anywhere is a column in every number)
         w = max(map(len, strs))
         cells = [strs[j * n + i].rjust(w) if i > j else "" for j in range(n - 1) for i in range(1, n)]

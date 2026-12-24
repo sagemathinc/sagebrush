@@ -948,6 +948,9 @@ def format_(sess, call, args):
                 digits = _arg(args, "trim")
             check_date_digits(sess, digits)
             return date_strings(sess, x)
+        if has_class(x, "difftime"):
+            from .stats import format_time_summary
+            return format_time_summary(sess, x, args)
     if has_class(x, "Date"):
         cls = list(x.attrs["class"].data)
         if "AsIs" in cls and cls.index("AsIs") < cls.index("Date"):

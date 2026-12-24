@@ -871,6 +871,12 @@ def checked(sess, f, name, args, e):
         done = apply(sess, f, name, args, e)
         if done is not None:
             return done
+    if name == "summary" and type(args[0][1]) is RVector and args[0][1].attrs and \
+            not {"class", "levels"} & args[0][1].attrs.keys() and not any(user_marked(v) for _, v in args[1:]):
+        # (summary() of a vector, a matrix or an array sees no other attributes: "r8-own-attribute")
+        x = args[0][1]
+        kept = {k: v for k, v in x.attrs.items() if k in ("names", "dim", "dimnames")}
+        return [(args[0][0], RVector(x.type, x.data, kept or None)), *args[1:]]
     if name not in USER_OK and not _condition_only(sess, args):
         from . import timing
         done = timing.apply(sess, f, name, args, e) if any(timing.is_proc_time(v) for _, v in args) else None

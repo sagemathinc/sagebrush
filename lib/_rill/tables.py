@@ -148,8 +148,13 @@ def check_builtin(sess, f, e, args, v):
         return True
     if "dim" not in v.attrs:
         # (one that has lost its dim: which methods R looks for then isn't recorded, so any is refused)
-        from .tablefns import refuse_any_method
+        from .tablefns import REVERSED_BARE, REVERSED_BARE_TEXT, refuse_any_method, refuse_reversed
         refuse_any_method(sess, v)
+        if v.type == "character" or None in v.data or any(x != x for x in v.data):
+            # (a summary's text or missing values, reversed: "r8-rev-uses")
+            refuse_reversed(name, v)
+            if name in REVERSED_BARE or v.type == "character" and name in REVERSED_BARE_TEXT:
+                return True
         return not known or v.type != "character"
     if len(args) == 1:
         direct = True

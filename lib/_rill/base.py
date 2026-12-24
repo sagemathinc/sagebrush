@@ -1173,13 +1173,17 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         return
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "summaryDefault" in v.attrs["class"].data:
         from .stats import print_summary_default
-        print_summary_default(sess, v, digits, limit, width)
+        print_summary_default(sess, v, digits, limit, width, gap)
         return
     if _is_table_class(v):
         from .dispatch import refuse_own_method
         # (the generics R's print.table() was seen to call, as tables.CONSULTED's)
         for g in ("dim", "is.na", "is.numeric"):
             refuse_own_method(sess, g, v.attrs["class"].data, True)
+        if not v.data and "names" in v.attrs and "dim" not in v.attrs:
+            # (whatever its type: "r8-rev-uses")
+            sess.write_out("named character(0)\n")
+            return
         if v.type == "character":
             from .stats import print_table
         else:

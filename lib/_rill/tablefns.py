@@ -88,6 +88,23 @@ def refuse_any_method(sess, v):
             refuse_own_method(sess, g, [*v.attrs["class"].data, "default"])
 
 
+# (what R gives for a table without a dim as for the named vector it is, and what Rill's own functions don't give as R
+# does, checked on reversed summaries of text and with missing values: "r8-rev-uses")
+REVERSED_BARE = frozenset(("mode", "nchar", "quantile", "scale", "storage.mode", "strsplit", "as.vector", "attr",
+                           "duplicated", "table", "unique", "$", "gsub", "sub", "grepl", "regexpr", "regmatches",
+                           "lengths", "as.name"))
+REVERSED_BARE_TEXT = frozenset(("+", "-", "*", "/", "^", "%%", "%/%", "median", "crossprod"))
+_REVERSED_NOT = frozenset(("median", "crossprod", "tcrossprod"))
+_REVERSED_NOT_TEXT = frozenset(("tolower", "toupper", "trimws", "substr", "substring", "casefold", "gsub",
+                                "sub"))
+
+
+def refuse_reversed(name, v):
+    """Refuses a function known to differ from R's on a table of text or with missing values that has no dim."""
+    if name in (_REVERSED_NOT_TEXT if v.type == "character" else _REVERSED_NOT) or name == "median" and len(v.data) % 2:
+        raise NotSupported("%s() of a table without its dim" % name)
+
+
 def call_of(sess, f, e, args, table):
     """The function and arguments eval._apply() calls for f and args, one of which is a table (table) or an array of
     three dimensions or more."""
@@ -96,6 +113,13 @@ def call_of(sess, f, e, args, table):
         for _, v in args:
             if is_table(v):
                 refuse_any_method(sess, v)
+        # (attr(x, "class") is the table's own)
+        first = next((v for _, v in args if is_table(v) and "dim" not in v.attrs), None)
+        if first is not None and (
+                known & REVERSED_BARE or first.type == "character" and known & REVERSED_BARE_TEXT) and (
+                first.type == "character" or None in first.data or any(x != x for x in first.data)) and not (
+                "attr" in known and getattr(args[-1][1], "data", None) == ["class"]):
+            return f, [(k, bare(v)) for k, v in args]
     if not known & _WITH_NAMES and any(is_array(v) and "names" in v.attrs and len(dim_of(v)) != 1 for _, v in args):
         # (names(x) <- v of two dimensions or more: names beside the dimnames, which some of R's functions keep)
         raise NotSupported("this call of an array with names of its own")

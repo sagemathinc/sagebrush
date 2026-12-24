@@ -281,7 +281,8 @@ def _digits(sess, v, call):
 def _type(v, call):
     """quantile's type: a number 1 to 9 (R 4.5.3: a logical or a string is its error too)."""
     if isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1 and not _missing(v.data[0]) \
-            and v.data[0] in range(1, 10):
+            and v.data[0] in range(1, 10) and not _is_factor(v) and not _is_time(v):
+        # (a factor, a Date and a time difference aren't numeric: "r8-type-classes")
         return int(v.data[0])
     if isinstance(v, RVector) and len(v.data) == 1:
         raise RError("'type' must be an integer in 1..9", call)
@@ -1451,29 +1452,52 @@ def _summary_class():
 _NUMBERS = {"integer": ("integer", "numeric"), "double": ("double", "numeric")}
 
 
-def _own_inside(sess, x, column=False):
-    """Refuses the summary of a value where the program has a method that R's own summary() runs for it: of mean(),
-    quantile() and sort() for its numbers' type, of levels() for a factor's or a logical's levels, of length() for a
-    column of a frame or a matrix, for its summary and for the frame itself.  R passes over the program's
-    mean.default() and the like ("s4-own-...")."""
-    names = []
-    if isinstance(x, RVector):
-        factor = _is_factor(x)
-        if not factor:
-            names = [g + "." + k for g in ("mean", "quantile", "sort") for k in _NUMBERS.get(x.type, ())]
-        if factor or x.type == "logical":
-            names.append("levels.factor")
-    if column:
-        classes = x.attrs["class"].data if getattr(x, "attrs", None) and "class" in x.attrs else ()
-        names += ["length." + k for k in (*classes, "default", "table", "summaryDefault", "data.frame")]
+def refuse_own(sess, names, what="summary()"):
+    """Refuses what R does with the program's own methods of these names: Rill's code calls none."""
     from .s3 import find_method
     for name in names:
-        if sess.has_shown(name.split(".")[0]) and find_method(sess, name, None, False) is not None:
-            raise NotSupported("summary() with the program's own %s()" % name)
+        if sess.has_shown(name[:name.rindex(".")]) and find_method(sess, name, None, False) is not None:
+            raise NotSupported("%s with the program's own %s()" % (what, name))
+
+
+def _own_inside(sess, x, column=False):
+    """Refuses the summary of a value where the program has a method that R's own summary() runs for it: of mean(),
+    quantile() and sort() for its numbers' type and an array's; of length(), levels(), is.na() and as.integer() for a
+    factor's classes and for a logical vector, counted as a factor ("r8-own-factor", "r8-own-logical"); of length() and
+    names() for a column of a frame or a matrix and for its summary, which is a table where it is six numbers or text,
+    but not a factor's, a Date's or a time difference's ("r8-own-length-factor").  R passes over the program's
+    mean.default() and the like ("s4-own-...")."""
+    names = []
+    classes = _classes(x)
+    if isinstance(x, RVector):
+        factor = _is_factor(x)
+        if factor:
+            names = ["levels." + k for k in classes]
+            names += [g + "." + k for g in ("length", "is.na", "as.integer") for k in (*classes, "default")]
+        else:
+            kinds = _NUMBERS.get(x.type, ())
+            if kinds and not classes and x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) == 1:
+                kinds = ("array", *kinds)
+            names = [g + "." + k for g in ("mean", "quantile", "sort") for k in kinds]
+        if x.type == "logical":
+            # (counted as a factor: "r8-own-logical")
+            names += ["levels.factor", "is.na.factor", "is.na.default", "as.integer.factor", "as.integer.default"]
+        if column and not factor:
+            names += ["length." + k for k in (*classes, "default", "summaryDefault")]
+            names += ["names." + k for k in (*classes, "summaryDefault")]
+            if not _is_time(x):
+                names += ["length.table", "names.table"]
+    elif column:
+        names = [g + "." + k for g in ("length", "names") for k in (*classes, "table", "summaryDefault")]
+        names.append("length.default")
+    if column:
+        names.append("names.default")
+    refuse_own(sess, names)
 
 
 def _own_methods(sess, frame):
     """Refuses the summary of a data frame, or of a matrix's columns, one of whose columns the program has a method for."""
+    refuse_own(sess, ["length.data.frame", "names.data.frame"])
     for column in frame.data:
         _own_inside(sess, column, True)
     if sess.has_shown("summary") or sess.has_shown("format"):
@@ -1496,6 +1520,8 @@ def summary(sess, call, args):
         return _summary_factor(sess, obj, given.get("maxsum", MISSING))
     if isinstance(obj, RList) and obj.attrs and "class" in obj.attrs and list(obj.attrs["class"].data) == ["lm"]:
         from .lm import summary_lm
+        # (of the fitted values, whatever the formula: "r8-own-lm-mean")
+        refuse_own(sess, ["mean.numeric", "mean.double"], "summary() of a linear model")
         # (help(summary.lm), Usage; what goes to `...`, digits = too, changes nothing: "cx1-lm-arguments")
         given, _ = _match_method(args, ("object", "correlation", "symbolic.cor", "..."), "summary.lm", call)
         wanted = "correlation" in given and _condition(given["correlation"], PLAIN)
@@ -1503,12 +1529,14 @@ def summary(sess, call, args):
     if _is_time(obj):
         return _summary_time(sess, obj, args, call)
     if isinstance(obj, RVector) and obj.attrs and "dim" in obj.attrs and len(obj.attrs["dim"].data) == 2 and \
-            obj.attrs.keys() <= {"dim", "dimnames"}:
+            obj.attrs.keys() <= {"dim", "dimnames", "names"}:
+        # (the names of its elements count for nothing: "r8-matrix-names")
         given, dots = _match_method(args, ("object", "maxsum", "digits", "..."), "summary.data.frame", call)
-        columns = _matrix_columns(obj)
-        _own_methods(sess, columns)
-        qtype = _quantile_type_of(dots, call if columns.data else None)
-        return _summary_df(sess, columns, given.get("digits", MISSING), given.get("maxsum", MISSING), qtype, call)
+        with _columns_room(obj):
+            columns = _matrix_columns(obj)
+            _own_methods(sess, columns)
+            qtype = _quantile_type_of(dots, call if columns.data else None)
+            return _summary_df(sess, columns, given.get("digits", MISSING), given.get("maxsum", MISSING), qtype, call)
     # (digits and quantile.type come after `...`: only their full names reach them, summary(x, 2) and
     # summary(x, dig = 2) have no digits; "sum-default-dots")
     given, _ = _match_method(args, ("object", "...", "digits", "quantile.type"), "summary.default", call)
@@ -1533,16 +1561,21 @@ def summary(sess, call, args):
                        {"names": RVector("character", names), "class": _summary_class()})
 
 
+def _columns_room(m):
+    """The reservation for _matrix_columns' copy of the matrix m, held while the summary is made of it."""
+    nr, nc = m.attrs["dim"].data
+    return mem.reserve(nr * nc, "list", (nc, "character"), extra_bytes=nc * mem.PART_BYTES)
+
+
 def _matrix_columns(m):
     """A matrix as the data frame of its columns, whose summary is the matrix's ("cx1-matrix"): under their names, or
     V1, V2, ... where they have none."""
     nr, nc = m.attrs["dim"].data
     dn = m.attrs.get("dimnames", NULL)
-    with mem.reserve(nr * nc, "list", (nc, "character"), extra_bytes=nc * mem.PART_BYTES):
-        names = dn.data[1].data if dn is not NULL and dn.data[1] is not NULL else [""] * nc
-        return RList([RVector(m.type, m.data[j * nr:(j + 1) * nr]) for j in range(nc)], {
-            "names": RVector("character", ["V%d" % (j + 1) if s == "" else s for j, s in enumerate(names)]),
-            "class": RVector("character", ["data.frame"])})
+    names = dn.data[1].data if dn is not NULL and dn.data[1] is not NULL else [""] * nc
+    return RList([RVector(m.type, m.data[j * nr:(j + 1) * nr]) for j in range(nc)], {
+        "names": RVector("character", ["V%d" % (j + 1) if s == "" else s for j, s in enumerate(names)]),
+        "class": RVector("character", ["data.frame"])})
 
 
 def _described(vals):
@@ -1598,8 +1631,8 @@ def _rounded(vals, digits, call):
     if isinstance(digits, (RList, RClosure, RBuiltin)) or isinstance(digits, RVector) and (
             digits.type in ("character", "complex") or "factor" in cls):
         raise RError("non-numeric argument to mathematical function", call)
-    # (a Date's or a time difference's number counts, "cx1-digits-kinds")
-    if not isinstance(digits, RVector) or cls not in ([], ["Date"], ["difftime"]) or \
+    # (a Date's or a time difference's number counts, "cx1-digits-kinds", and I()'s, "r8-digits-asis")
+    if not isinstance(digits, RVector) or cls not in ([], ["Date"], ["difftime"], ["AsIs"]) or \
             len(digits.data) > len(vals) and digits.attrs and "dim" in digits.attrs:
         raise NotSupported("summary(digits =) of this kind")
     from .mathfn import _digit_list
@@ -1734,12 +1767,18 @@ def _slots(sess, m, n, nas):
         if m.data[0] is False and e.type == "character":
             sess.warn("NAs introduced by coercion", PLAIN)
             m = RVector("double", [None])
+        if len(m.data) == 1 and not _missing(m.data[0]):
+            # (compared as an integer, without its fraction: "r8-maxsum-list")
+            if abs(m.data[0]) >= 2 ** 31:
+                # (R warns with the method's call there: "r8-maxsum-list-past")
+                raise NotSupported("summary(maxsum =) of this kind")
+            m = RVector("double", [float(int(m.data[0]))])
     if not isinstance(m, RVector) and len(m.data) == 1 or not _is_factor(m) and not _counts_as_number(m):
         raise NotSupported("summary(maxsum =) of this kind")
-    if len(m.data) > 1:
-        raise RError("the condition has length > 1", PLAIN)
     if m.type == "complex":
         raise RError("invalid comparison with complex values", PLAIN)
+    if len(m.data) > 1:
+        raise RError("the condition has length > 1", PLAIN)
     e = m.data[0]
     if _missing(e):
         raise RError("missing value where TRUE/FALSE needed", PLAIN)
@@ -1793,8 +1832,11 @@ def _factor_counts(sess, obj, m, reserved=False):
     nas = sum(1 for e in obj.data if _missing(e))
     slots = _slots(sess, m, n, nas)
     if slots is not None:
-        if slots == -math.inf:
+        # (the numbers from slots to n, fewer than 2^52 of them, help(LongVectors): "r8-maxsum-huge")
+        if math.isinf(slots) or abs(n - slots) + 1 >= 2 ** 52:
             raise RError("result would be too long a vector", PLAIN)
+        if abs(slots) > LONGEST_SLOTS:
+            raise NotSupported("summary(maxsum =) of this size")
         if n > 1 and slots <= -1:
             raise RError(MIXED, PLAIN)
         if slots < -MAX_BLANKS:
@@ -1832,6 +1874,8 @@ def _factor_counts(sess, obj, m, reserved=False):
         return names, out
 
 
+# (R makes a vector as long as maxsum, eight bytes each: what is longer than 80 GB is an error of its memory)
+LONGEST_SLOTS = 10 ** 10
 MIXED = "only 0's may be mixed with negative subscripts"
 
 
@@ -2133,6 +2177,9 @@ def print_time_controls(sess, args):
 
 # the characters a cell of a data frame's summary has room for in the reservation (a number at 22 digits)
 CELL_CHARS = 24
+# (how far R's 12-digit decimal of a very small or large number may lie beside ours, relatively: Rill's own bound,
+# eight times the farthest recorded)
+LAST_BITS = 32 * EPS
 
 
 def _summary_df(sess, df, digits, maxsum, qtype, call):
@@ -2165,11 +2212,25 @@ def _signif12(x):
     """A column's summary to 12 significant digits, those a data frame's summary keeps whatever digits = is: at
     digits = NULL and options(digits = 15), 1.234567890123456 shows as 1.23456789012 ("sdf-twelve-digits").
     Rounded as by signif(), which at a tie isn't always the nearest decimal ("t-summary-twelve-digits-ties",
-    "sdf-twelve-digits-boundary"); numbers below 1e-11 or from 1e34, where that is not known to the last bit
-    (_power_exact), to the nearest."""
+    "sdf-twelve-digits-boundary"); numbers below 1e-11 or from 1e34 to the nearest, the last bits not known
+    (_unsure12)."""
     if x is None or x != x or math.isinf(x) or x == 0:
         return x
     return _signif(x, 12) if _power_exact(x, 12) else float("%.11e" % x)
+
+
+def _ends12(raw, vals):
+    """The six values raw, vals to 12 digits: two more lists of them, where the last bits of one or more are not known
+    (_signif12), those a little lower and a little higher (LAST_BITS), else none.  Beside a tie at the 12th digit the
+    two are the decimals on its two sides.  A cell is shown only if its text is the same for all three, and refused
+    otherwise ("r8-frame-twelve", "r8-frame-twelve-refused")."""
+    if all(x is None or x != x or math.isinf(x) or x == 0 or _power_exact(x, 12) for x in raw):
+        return []
+    ends = []
+    for k in (1 - LAST_BITS, 1 + LAST_BITS):
+        ends.append([v if x is None or x != x or math.isinf(x) or x == 0 or _power_exact(x, 12)
+                     else float("%.11e" % (x * k)) * k for x, v in zip(raw, vals)])
+    return ends
 
 
 def _label_width(s):
@@ -2188,27 +2249,31 @@ def _label_width(s):
 
 
 def _column_summary(sess, col, m, qtype, call):
-    """A column's summary before it is formatted: (names, "count", integers), ("text", strings), ("number", the six
-    values and a count of NAs) or ("time", the six values as the column's kind, the count)."""
+    """A column's summary before it is formatted: (names, "count", integers, []), ("text", strings), ("number", the
+    six values and a count of NAs) or ("time", the six values as the column's kind, the count); at the end others of
+    the same kind that have to give the same text (_ends12)."""
     if _is_factor(col):
         names, counts = _factor_counts(sess, col, m, True)
-        return ["NA" if s is None else s for s in names], "count", RVector("integer", counts)
+        return ["NA" if s is None else s for s in names], "count", RVector("integer", counts), []
     if _is_time(col) and col.type in ("logical", "integer", "double"):
         vals, nas = _six(sess, col, qtype, call, True)
         kept = {k: a for k, a in col.attrs.items() if k in ("class", "units")}
-        vals = RVector("double", [_signif12(e) for e in vals], kept)
-        return list(SUMMARY_NAMES) + (["NA's"] if nas else []), "time", (vals, nas)
+        out = [_signif12(e) for e in vals]
+        same = [(RVector("double", e, kept), nas) for e in _ends12(vals, out)]
+        return list(SUMMARY_NAMES) + (["NA's"] if nas else []), "time", (RVector("double", out, kept), nas), same
     if not isinstance(col, RVector) or col.attrs and set(col.attrs) - {"names"}:
         raise NotSupported("summary() of a data frame with this kind of column")
     if col.type == "logical":
         names, vals = _logical_counts(col)
-        return names, "text", RVector("character", vals)
+        return names, "text", RVector("character", vals), []
     if col.type in ("character", "complex"):
-        return ["Length", "Class", "Mode"], "text", RVector("character", [str(len(col.data)), col.type, col.type])
+        return ["Length", "Class", "Mode"], "text", RVector("character", [str(len(col.data)), col.type, col.type]), []
     vals, nas = _six(sess, col, qtype, call, True)
     names = list(SUMMARY_NAMES) + (["NA's"] if nas else [])
-    vals = [_signif12(e) for e in vals] + ([float(nas)] if nas else [])
-    return names, "number", RVector("double", vals, {"names": RVector("character", names)})
+    out = [_signif12(e) for e in vals]
+    out, *same = (RVector("double", e + ([float(nas)] if nas else []), {"names": RVector("character", names)})
+                  for e in [out, *_ends12(vals, out)])
+    return names, "number", out, same
 
 
 def _column_strings(sess, kind, v, digits):
@@ -2240,11 +2305,13 @@ def _summary_df_cells(sess, df, d, m, qtype, call, cols, heads):
     from .strings import CHAR_BYTES
     # (every column is summarised before one is formatted: "sum-frame-error-order")
     parts = [_column_summary(sess, col, m, qtype, call) for col in df.data]
-    nrow = max([len(names) for names, _, _ in parts] + [0])
-    for (names, kind, v), head in zip(parts, df.attrs["names"].data):
+    nrow = max([len(names) for names, *_ in parts] + [0])
+    for (names, kind, v, same), head in zip(parts, df.attrs["names"].data):
         # (these strings are in _summary_df's reservation, but for characters past CELL_CHARS a cell)
         with mem.covered(len(names) * mem.ELEMENT_BYTES["character"] + CELL_CHARS * CHAR_BYTES * (len(names) + 1)):
             vals = _column_strings(sess, kind, v, d) if names else [""]
+            if any(_column_strings(sess, kind, e, d) != vals for e in same):
+                raise NotSupported("summary() of a data frame with numbers below 1e-11 or from 1e34 up, to so many digits")
         if not names:
             # (a factor without levels or NA: its one cell is "NULL:  ", shown only when another column has rows,
             # "sum-df-empty-factor-mixed")
@@ -2357,7 +2424,28 @@ def date_strings(sess, v):
     return RVector("character", out, {"names": names} if names is not NULL and out else None)
 
 
-def print_summary_default(sess, v, digits=None, limit=None, width=None):
+def format_time_summary(sess, x, args):
+    """format() of a time difference's summary: its values to as many digits as print() shows and with their unit, the
+    count of NAs after them; nsmall and width count for nothing ("r8-time-format")."""
+    from . import dates
+    for name, v in args:
+        if name not in ("x", "digits", "nsmall", "width") or name == "digits" and not (
+                isinstance(v, RVector) and not v.attrs and v.type in ("integer", "double") and len(v.data) == 1 and
+                not _missing(v.data[0]) and 1 <= v.data[0] <= 15 and v.data[0] == int(v.data[0])):
+            raise NotSupported("format(%s =) of this summary of a time difference" % name)
+    digits = _arg(args, "digits")
+    if digits is MISSING:
+        digits = RVector("integer", [max(3, sess.options["digits"] - 3)])
+    names, nas = x.attrs.get("names", NULL), x.attrs.get("NAs", NULL)
+    bare = {"class": RVector("character", ["difftime"]), "units": x.attrs["units"]}
+    out = dates.format_duration(sess, PLAIN, [("x", RVector(x.type, x.data, bare)), ("digits", digits)]).data
+    if nas is not NULL:
+        names = RVector("character", [*([""] * len(out) if names is NULL else names.data), "NA's"])
+        out = [*out, str(nas.data[0])]
+    return RVector("character", out, None if names is NULL else {"names": names})
+
+
+def print_summary_default(sess, v, digits=None, limit=None, width=None, gap=1):
     """print() of a summary's strings, numbers or (without a class, from dates.py) time difference: format()'s strings
     without quotes, an NA blank unless the summary has a count of NAs ("sum-all-na" and "summary-blank")."""
     from . import fmt
@@ -2377,7 +2465,8 @@ def print_summary_default(sess, v, digits=None, limit=None, width=None):
             # (a time difference's numbers aren't zapped and its NAs show: "sum-time-print")
             strs = fmt.format_real(v.data, d, opts.scipen)
             if "NAs" in attrs:
-                names = RVector("character", [*names.data, "NA's"])
+                # (blank names where there are none: "r8-time-unnamed")
+                names = RVector("character", [*([""] * len(strs) if names is NULL else names.data), "NA's"])
                 strs.append(str(attrs["NAs"].data[0]))
         else:
             given = MISSING if digits is None else RVector("double", [float(digits)])
@@ -2386,6 +2475,8 @@ def print_summary_default(sess, v, digits=None, limit=None, width=None):
             strs = ["" if s is None or _missing(e) and not count else s for e, s in zip(vals, strs)]
         n = len(strs)
         if names is NULL:
+            if gap != 1:
+                raise NotSupported("print(print.gap =) of a summary without names")
             if limit is not None and n > limit:
                 raise NotSupported("printing a summary without names beyond max.print")
             fmt.print_value(RVector("character", strs), sess.write_out, opts, False)
@@ -2395,7 +2486,7 @@ def print_summary_default(sess, v, digits=None, limit=None, width=None):
         if shown:
             # (numbers share one layout; text is as wide as the widest shown: "cx1-print-max-text")
             width = max(map(fmt.width, strs[:shown] if v.type == "character" else strs))
-            fmt._print_named(strs[:shown], names.data[:shown], sess.write_out, opts, value_width=width)
+            fmt._print_named(strs[:shown], names.data[:shown], sess.write_out, opts, gap=gap, value_width=width)
         elif n:
             sess.write_out("\n")
         if shown < n:

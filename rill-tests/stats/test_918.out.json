@@ -28,7 +28,13 @@
    "id": "s7-signif-beyond",
    "status": 0,
    "stderr": "",
-   "stdout": "       x                    \n Min.   :4.99441492536e+40  \n 1st Qu.:4.99441492536e+40  \n Median :4.99441492536e+40  \n Mean   :4.99441492536e+40  \n 3rd Qu.:4.99441492536e+40  \n Max.   :4.99441492536e+40  \n             Min.           1st Qu.            Median              Mean \n8.70515589763e-48 8.70515589763e-48 8.70515589763e-48 8.70515589763e-48 \n          3rd Qu.              Max. \n8.70515589763e-48 8.70515589763e-48 \n"
+   "stdout": "             Min.           1st Qu.            Median              Mean \n8.70515589763e-48 8.70515589763e-48 8.70515589763e-48 8.70515589763e-48 \n          3rd Qu.              Max. \n8.70515589763e-48 8.70515589763e-48 \n"
+  },
+  {
+   "id": "s7-signif-beyond-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x                    \n Min.   :4.99441492536e+40  \n 1st Qu.:4.99441492536e+40  \n Median :4.99441492536e+40  \n Mean   :4.99441492536e+40  \n 3rd Qu.:4.99441492536e+40  \n Max.   :4.99441492536e+40  \n"
   },
   {
    "id": "s3-signif-power-22-limit",

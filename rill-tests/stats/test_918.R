@@ -10,7 +10,9 @@ print(summary(data.frame(x = as.difftime(c(7676.082903355, NA), units = "mins"))
 #-- s7-frame-date
 print(summary(data.frame(x = as.Date(c(7676.5, NA)))))
 #-- s7-signif-beyond
-print(summary(data.frame(x = 4.994414925355e+40), digits = 12)); print(summary(8.705155897625e-48, digits = 12), digits = 12)
+print(summary(8.705155897625e-48, digits = 12), digits = 12)
+#-- s7-signif-beyond-frame
+print(summary(data.frame(x = 4.994414925355e+40), digits = 12))
 #-- s3-signif-power-22-limit
 f <- function(x, d, ...) cat(sprintf("%.17g", summary(x, digits = d)[["Min."]]), "\n"); f(2.5e22, 1); f(8.5e22, 1); f(2.5e-22, 1); f(2.5e-21, 1); f(1.234567890125e33, 12)
 #-- s3-signif-power-23

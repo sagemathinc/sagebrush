@@ -16,9 +16,7 @@ INTERNAL_ATTRS = frozenset((
     # (regexpr()'s and gregexpr()'s, values.MATCH_ATTRS; textfns.py)
     "match.length", "index.type", "useBytes", "capture.start", "capture.length", "capture.names",
     # (try()'s value's condition, tries.py; warnings()'s dots, warnings.py)
-    "condition", "dots",
-    # (a time difference's summary, its count of NAs; stats.py)
-    "NAs"))
+    "condition", "dots"))
 # the classes Rill's own code makes or treats as its own, and the implicit ones
 INTERNAL_CLASSES = frozenset((
     "Date", "POSIXct", "POSIXlt", "POSIXt", "data.frame", "exclude", "omit", "fail", "factor", "ordered", "formula",
@@ -83,9 +81,13 @@ CONDITION_CLASSES = frozenset(("condition", "error", "warning", "message", "simp
 
 def marked(attrs):
     """Whether attrs hold an attribute or a class only the user can have made."""
-    if any(k not in INTERNAL_ATTRS for k in attrs):
-        return True
     cls = attrs.get("class")
+    if any(k not in INTERNAL_ATTRS for k in attrs):
+        # (the count of NAs of a Date's or a time difference's summary, stats.py; on any other value NAs is a name like
+        # any: "r8-attr-nas")
+        if cls is None or "summaryDefault" not in cls.data or any(
+                k not in INTERNAL_ATTRS and k != "NAs" for k in attrs):
+            return True
     # (a proc_time, timing.py, reaches only the builtins checked on one, as a class of the user's does)
     return cls is not None and any(c not in INTERNAL_CLASSES and c not in R_METHOD_CLASSES or c == "proc_time"
                                    for c in getattr(cls.data, "known", cls.data))
