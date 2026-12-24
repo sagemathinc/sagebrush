@@ -39,6 +39,8 @@ def _flag(v):
 
 def _text(sess, err):
     from .errors import _error_text
+    if err.refusal is not None:
+        raise err.refusal
     # (an error without a call: "Error : <message>", with a space, R 4.5.3)
     if err.call is None or is_plain(err.call):
         return "Error : " + err.message
@@ -82,7 +84,7 @@ def _steps(sess, callback, args):
         err = new
     # (the text is made before silent is forced, under the options it was raised under)
     # (a call Rill doesn't show: refused where it would be read, below or from the value)
-    hidden = isinstance(getattr(err.call, "shown", None) or err.call, HiddenCall) or \
+    hidden = err.refusal is not None or isinstance(getattr(err.call, "shown", None) or err.call, HiddenCall) or \
         is_plain(err.call) and any(a is ANONYMOUS for _, a in err.call.args)
     # (the text, with its newline, and what measures its first line: four copies of the message)
     with mem.hold(4 * mem.text_bytes(err.message)):

@@ -25,3 +25,16 @@ test("Rill's R names are the catalog's upstream names", () => {
   assert.equal(q.status, 0, q.stderr);
   assert.deepEqual(q.stdout.split("\n\n").map((t) => t.split("\n")), [[...new Set(owned)].sort(), modes.sort()]);
 });
+
+// lib/_rill/dplyr/exports.py's LATER, the names an attached dplyr, tidyr or tibble reports as not implemented yet, holds
+// none that Rill implements: a builtin, an entry of one of the packages, or a selection helper.
+test("no name listed as missing from a package is implemented", () => {
+  const code = `import sys
+from _rill.base import BUILTINS
+from _rill.dplyr.exports import HELPERS, LATER, PACKAGES
+have = set(BUILTINS).union(HELPERS, *([k for k, f in m.ENTRIES.items() if not getattr(f, "refused", False)] for m in PACKAGES.values()))
+sys.stdout.write(" ".join(sorted(p + "::" + n for p in LATER for n in LATER[p] if n in have)) + "|" + str(min(map(len, LATER.values())) > 20))`;
+  const r = spawnSync(process.execPath, [CLI, "-c", code], { encoding: "utf8", timeout: 60000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "|True");
+});

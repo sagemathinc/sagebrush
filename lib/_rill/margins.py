@@ -660,6 +660,7 @@ def xtabs(sess, call, args):
     from .args import match
     from .base import FORMALS
     from .formula import is_formula
+    from .jumps import by_eval
     from .models import _columns, _eval_variable, _take, model_frame
     vals = dict(args)
     formula, data = vals.get("formula", MISSING), vals.get("data", NULL)
@@ -705,7 +706,7 @@ def xtabs(sess, call, args):
         if action != "na.pass":
             raise NotSupported("xtabs() with both subset = and na.action =")
         s = vals["subset"].expr if isinstance(vals["subset"], LazyArg) else vals["subset"]
-        s = _eval_variable(sess, s, _columns(data) if data is not NULL else None)
+        s = _eval_variable(sess, s, _columns(data) if data is not NULL else None, by_eval)
         if not isinstance(s, RVector) or s.type != "logical" or len(s.data) != len(cols[0].data):
             raise NotSupported("xtabs(subset =) other than a TRUE or FALSE for each row")
         keep = [e is not False for e in s.data]

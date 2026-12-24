@@ -1,0 +1,175 @@
+{
+ "cases": [
+  {
+   "id": "embrace-error-plus",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = sum(stop(\"boo\")) + 1`.\nCaused by error in `sum()`:\n! boo \nℹ In argument: `z = (stop(\"boo\")) + 1`.\nCaused by error in `(stop(\"boo\"))`:\n! boo \nℹ In argument: `z = stop(\"boo\") + 2 + 1`.\nCaused by error in `stop(\"boo\") + 2`:\n! boo \nℹ In argument: `z = nope + 1`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = sqrt(\"a\") + 1`.\nCaused by error in `sqrt()`:\n! non-numeric argument to mathematical function \n"
+  },
+  {
+   "id": "embrace-error-mean",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = mean(mean(stop(\"boo\")))`.\nCaused by error in `mean()`:\n! boo \nℹ In argument: `z = mean(stop(\"a\", \"b\"))`.\nCaused by error in `stop()`:\n! ab \nℹ In argument: `z = mean(sum(nope))`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "embrace-error-whole",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = identity(stop(\"boo\"))`.\nCaused by error in `identity()`:\n! boo \nℹ In argument: `z = stop(\"boo\")`.\nCaused by error:\n! boo \nℹ In argument: `z = nope`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "embrace-error-filter",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `sum(v, sum(stop(\"boo\"))) > 1`.\nCaused by error in `sum()`:\n! boo \nℹ In argument: `sum(v, nope) > 1`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "embrace-error-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = sum(...)`.\nCaused by error:\n! boo \n"
+  },
+  {
+   "id": "embrace-error-two",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = stop(\"boo\") + 1`.\nCaused by error in `stop()`:\n! boo \nℹ In argument: `z = stop(\"boo\") + 1`.\nCaused by error in `stop()`:\n! boo \n"
+  },
+  {
+   "id": "eval-verb-mutate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = nope`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "eval-verb-filter",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `nope`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "eval-verb-arrange",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `..1 = nope`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "eval-verb-summarise",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = nope`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "eval-verb-stop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = stop(\"boo\")`.\nCaused by error:\n! boo \nℹ In argument: `z = stop(\"boo\")`.\nCaused by error:\n! boo \n"
+  },
+  {
+   "id": "warning-mutate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "There was 1 warning in `mutate()`.\nℹ In argument: `z = as.numeric(g)`.\nCaused by warning:\n! NAs introduced by coercion \n[1] 3 3\n"
+  },
+  {
+   "id": "warning-mutate-two",
+   "status": 0,
+   "stderr": "",
+   "stdout": "There were 2 warnings in `mutate()`.\nThe first warning was:\nℹ In argument: `z = as.numeric(g)`.\nCaused by warning:\n! NAs introduced by coercion\nℹ Run `dplyr::last_dplyr_warnings()` to see the 1 remaining warning. \n[1] 3 4\n"
+  },
+  {
+   "id": "warning-filter",
+   "status": 0,
+   "stderr": "",
+   "stdout": "There was 1 warning in `filter()`.\nℹ In argument: `is.na(as.numeric(g))`.\nCaused by warning:\n! NAs introduced by coercion \n[1] 3 2\n"
+  },
+  {
+   "id": "warning-arrange",
+   "status": 0,
+   "stderr": "",
+   "stdout": "There was 1 warning in `arrange()`.\nℹ In argument: `..1 = as.numeric(g)`.\nCaused by warning:\n! NAs introduced by coercion \n[1] 3 2\n"
+  },
+  {
+   "id": "warning-summarise",
+   "status": 0,
+   "stderr": "",
+   "stdout": "There were 3 warnings in `summarise()`.\nThe first warning was:\nℹ In argument: `a = max(v[v > 5])`.\nCaused by warning in `max()`:\n! no non-missing arguments to max; returning -Inf\nℹ Run `dplyr::last_dplyr_warnings()` to see the 2 remaining warnings. \n[1] 1 3\n"
+  },
+  {
+   "id": "warning-groups",
+   "status": 0,
+   "stderr": "",
+   "stdout": "There were 3 warnings in `mutate()`.\nThe first warning was:\nℹ In argument: `z = as.numeric(\"a\")`.\nℹ In group 1: `v = 1`.\nCaused by warning:\n! NAs introduced by coercion\nℹ Run `dplyr::last_dplyr_warnings()` to see the 2 remaining warnings. \n[1] 3 3\n"
+  },
+  {
+   "id": "warning-own",
+   "status": 0,
+   "stderr": "",
+   "stdout": "There was 1 warning in `mutate()`.\nℹ In argument: `z = { ... }`.\nCaused by warning:\n! own \n  g v z\n1 a 1 1\n2 b 2 1\n3 c 3 1\n"
+  },
+  {
+   "id": "warning-embrace",
+   "status": 0,
+   "stderr": "",
+   "stdout": "There was 1 warning in `mutate()`.\nℹ In argument: `z = as.numeric(g) + 1`.\nCaused by warning in `as.numeric()`:\n! NAs introduced by coercion \n[1] 3 3\n"
+  },
+  {
+   "id": "warning-sqrt",
+   "status": 0,
+   "stderr": "",
+   "stdout": "There was 1 warning in `mutate()`.\nℹ In argument: `z = sqrt(-v)`.\nCaused by warning in `sqrt()`:\n! NaNs produced \n  g v   z\n1 a 1 NaN\n2 b 2 NaN\n3 c 3 NaN\n"
+  },
+  {
+   "id": "warning-trycatch",
+   "status": 0,
+   "stderr": "",
+   "stdout": "caught: There was 1 warning in `mutate()`.\nℹ In argument: `z = as.numeric(g)`.\nCaused by warning:\n! NAs introduced by coercion \n[1] TRUE\n"
+  },
+  {
+   "id": "warning-suppress",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g v  z\n1 a 1 NA\n2 b 2 NA\n3 c 3 NA\n"
+  },
+  {
+   "id": "warning-class",
+   "status": 0,
+   "stderr": "Warning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = as.numeric(g)`.\nCaused by warning:\n! NAs introduced by coercion \n",
+   "stdout": "rlang\n[1] 3 3\n"
+  },
+  {
+   "id": "warning-after",
+   "status": 0,
+   "stderr": "",
+   "stdout": "here\nnext\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = { ... }`.\nCaused by warning:\n! w \nend\n"
+  },
+  {
+   "id": "warning-tibble",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NAs introduced by coercion \n# A tibble: 1 × 1\n      z\n  <dbl>\n1    NA\n"
+  },
+  {
+   "id": "warning-uncaught",
+   "status": 0,
+   "stderr": "Warning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = as.numeric(g)`.\nCaused by warning:\n! NAs introduced by coercion \n",
+   "stdout": "end\n"
+  },
+  {
+   "id": "handler-error-once",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = nope`.\nCaused by error:\n! object 'nope' not found \n[1] 1\n"
+  },
+  {
+   "id": "exists-later",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] FALSE\n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_12.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -317,6 +317,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "a-flat-table-without-a-subscript-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"dim\"      \"row.vars\" \"col.vars\"\n"
+  },
+  {
+   "id": "a-flat-table-by-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4]\n[1,]    0    5  118   57\n[2,]    0    1    4  140\n     [,1] [,2]\n[1,]    0    5\n[2,]    0    1\n[3,]    0   11\n[4,]    0   13\n[5,]   35   13\n[6,]   17   14\n[7,]    0    0\n[8,]    0    0\n[1] 11\n"
   }
  ],
  "file": "rill-tests/table/test_14.R",

@@ -290,3 +290,11 @@ tryCatch(tail(table(c(1, 2, 1), c("p", "q", "q")), n = 1, "z"), error = function
 tryCatch(tail(data.frame(x = 1:3), n = 1, "z"), error = function(e) cat(conditionMessage(e), "\n"))
 #-- head-of-nothing-refused
 tryCatch(head(), error = function(e) cat(conditionMessage(e), "\n"))
+#-- a-flat-table-without-a-subscript-refused
+f <- ftable(Titanic, row.vars = 1:2)
+print(names(attributes(f[])))
+#-- a-flat-table-by-rows
+f <- ftable(Titanic, row.vars = 1:2)
+print(f[1:2, ])
+print(f[, 1:2])
+print(f[3, 2])

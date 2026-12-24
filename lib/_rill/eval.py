@@ -68,6 +68,22 @@ FILE_ORDER = {"writeLines": ("text", "con", "sep"), "readLines": ("con", "n", "o
               "unlink": ("x", "recursive"), "textConnection": ("object", "open"),
               "scan": ("na.strings", "n", "file", "text", "fileEncoding", "what", "nmax", "sep", "skip", "nlines", "quiet",
                        "encoding")}
+# (functions that evaluate their arguments in one order however the call is written, R 4.5.3; None for `...`:
+# rill-tests/apply/test_10.R order-*.  Measured for a plain vector x (numbers; strings for the text functions and
+# as.Date(); a number for diag(); a matrix for sweep(), aperm() and scale()), where all of these
+# are read.  For another x R may leave some unread that Rill evaluates: mean() of a factor reads x alone)
+ARG_ORDER = {"append": ("x", "after", "values"), "sweep": ("FUN", "x", "MARGIN", "check.margin", "STATS"),
+             "aperm": ("a", "perm"), "scale": ("x", "center", "scale"), "rep_len": ("x", "length.out"),
+             "diff": ("x", "lag", "differences"), "tabulate": ("bin", "nbins"), "substr": ("x", "start", "stop"),
+             "substring": ("text", "first", "last"), "duplicated": ("x", "incomparables", "fromLast"),
+             "unique": ("x", "incomparables"), "mean": ("x", "na.rm", "trim"), "median": ("x", "na.rm"),
+             "match": ("x", "table", "nomatch"), "startsWith": ("x", "prefix"), "choose": ("n", "k"),
+             "diag": ("x", "nrow", "ncol"), "factor": ("x", "ordered", "levels", "exclude", "labels"),
+             "quantile": ("x", "type", "na.rm", "probs", "names"), "paste": (None, "sep", "collapse"),
+             "paste0": (None, "collapse"),
+             "cut": ("x", "breaks", "labels", "right", "include.lowest", "ordered_result"),
+             "as.Date": ("x", "format"),
+             "dnorm": ("x", "mean", "sd", "log"), "pbinom": ("q", "size", "prob", "lower.tail")}
 # (help, ?, example, demo, help.start, help.search: soft refusals, helpstub.py; each reads its arguments unevaluated and
 # takes an empty one, help(, package = "stats") or help(mean, ), as R 4.5.3 does, and the session goes on. `??` is
 # not one: R has no function of that name, ??x is ? of ?x)
@@ -93,12 +109,14 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get
 SPREAD_ORDER = {"cor": ("use", "method", "y", "x"), "cov": ("use", "method", "y", "x"), "var": ("na.rm", "use", "x", "y"),
                 "sd": ("na.rm", "x")}
 LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "det", "as.table", "aggregate", "plot", "boxplot",
-             "seq", "merge"} | CALLBACK_DOTS
+             "seq", "merge", "model.frame"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
 # (as.difftime of numbers never reads format and tz, and units only once tim is known to be numbers, R 4.5.3)
 LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime": {"format", "units", "tz"},
-                "xtabs": {"subset", "na.action"}, "ftable": {"subset"},
+                "xtabs": {"subset", "na.action"}, "ftable": {"subset"}, "model.frame": {"subset"},
+                # (read among data's columns)
+                "lm": {"subset", "weights", "na.action", "offset"},
                 # (read in an order of its own, or never: df/test_89.R merge-reads-*)
                 "merge": {"y", "by", "by.x", "by.y", "all", "all.x", "all.y", "sort", "suffixes", "no.dups", "incomparables"},
                 # (what is only drawn is never read with plot = FALSE, R 4.5.3: plots.py, graphics.py;
@@ -252,6 +270,21 @@ class MaskScope(dict):
         self.made.add(name)
         dict.__setitem__(self, name, value)
 
+    def remove(self, name):
+        """rm() of a name the expression assigned: a column of that name is seen again."""
+        self.made.discard(name)
+        if name in self.columns:
+            dict.__setitem__(self, name, self.columns[name])
+        else:
+            del self[name]
+
+
+# (the mask of each running dplyr verb's argument, innermost last, as an entry of Session.scopes; None: no columns, select())
+MASKS = []
+# (for each running dplyr verb's argument, innermost last, the handlers and the warnings of the code around it; for a
+# selection's helper the handlers, None and the depth of Session.stacks: conditions.py's _past_verbs)
+HOLDING = []
+
 
 def ended(entry, columns=False):
     """entry (of Session.scopes) is left by its evaluation: a promise that kept it is forced under whatever runs then.
@@ -295,6 +328,8 @@ class _Exits(collections.deque):
 class _ReturnJump(Exception):
     # the data (an entry of Session.scopes) in whose environment the return() is written, whose with() alone it ends
     written = None
+    # in a dplyr verb's argument: the call its error is under
+    call = None
 
     def __init__(self, frame, value, visible):
         self.frame = frame
@@ -320,6 +355,15 @@ def argument_expr(e):
     while isinstance(e, _Promise):
         e = e.expr
     return e.written if isinstance(e, _Literal) else e
+
+
+class Embraced:
+    """The code of a {{ x }} inside another expression, in its "environment" continuation: R runs it as a function of its
+    own whose call it is, which a stop() in it names (dplyr 1.2.1, rill-tests/dplyr/test_12.R)."""
+    __slots__ = ("expr",)
+
+    def __init__(self, expr):
+        self.expr = expr
 
 
 class ValuesCall(Lang):
@@ -550,6 +594,8 @@ class RError(Exception):
         # (stop(call. = FALSE): no call, and none to be filled in from the function running)
         self.callless = False
 
+        # (a NotSupported where part of the message isn't known: dplyr/mask.py's with_refusal)
+        self.refusal = None
         # (Rill's own lack of something R has, which no handler catches: _lacking)
         self.lacking = False
         # (it names no call, stop(call. = FALSE)'s, rather than one the evaluator finds)
@@ -825,7 +871,7 @@ class Session:
             if method_variable(self.frame, ".Generic") is not None:
                 raise NotSupported("%s in a method" % name)
         from .errors import _lacking
-        raise _lacking("object '%s' not found" % name, name)
+        raise _lacking("object '%s' not found" % name, name, None, self)
 
     def lookup(self, name):
         """A value for builtin operations that evaluate outside the continuation loop."""
@@ -840,7 +886,7 @@ class Session:
             if name == ExitFunction.NAME:
                 raise NotSupported("%s called by this builtin" % name)
             from .errors import _lacking
-            raise _lacking('could not find function "%s"' % name, name, call)
+            raise _lacking('could not find function "%s"' % name, name, call, self)
         return f
 
     # ---------------------------------------------------------------- evaluation
@@ -1505,6 +1551,14 @@ class Session:
             name, frame = value.expr.name, value.env
         return frame is not None
 
+    def masked(self):
+        """Whether the code running is a dplyr verb's argument, which is no function's code though it was written in one:
+        it has nothing to return() from, and Recall() no function to call (dplyr 1.2.1)."""
+        if self.scopes:
+            return type(self.scopes[-1][0]) is MaskScope
+        # (in an environment of the columns: dplyr/mask.py's column_frame)
+        return getattr(self.frame, "masked", False)
+
     def _in_eval(self):
         """Whether what runs in the current environment is an eval() (evalenv.py)."""
         if not self.eval_used:
@@ -2087,6 +2141,9 @@ class Session:
             # order, not the syntactic order of its actual arguments.
             return self._apply_now(f, e, _named([(tag, self._argument(value)) for tag, value in args], plan), konts)
         order = _argument_order(name, sig, self._var_plan(args, plan) if name == "var" else plan, len(args))
+        if hasattr(f, "order"):
+            # (dplyr's: cases.py)
+            order = f.order(e)
         if name == "%o%" and ("X" not in plan or args[order[0]][1] is MISSING):
             return self._apply_now(f, e, [], konts)
         if name in LAZY_DOTS and plan is not None or not order:
@@ -2580,6 +2637,22 @@ class _FileOrder(list):
 
 def _argument_order(name, sig, plan, count):
     """The actuals to force, in evaluation order, for both direct and forwarded calls."""
+    if name in ARG_ORDER and plan is not None and count < 9:
+        key = (name, *plan)
+        order = _ORDERS.get(key)
+        if order is None:
+            if len(_ORDERS) >= 256:
+                _ORDERS.clear()
+            order = _ORDERS[key] = _ordered(name, sig, plan, count)
+        return order
+    return _ordered(name, sig, plan, count)
+
+
+# (the orders of ARG_ORDER's functions, by name and plan)
+_ORDERS = {}
+
+
+def _ordered(name, sig, plan, count):
     order = list(range(count))
     if plan is not None:
         if name in LAZY_DOTS:
@@ -2613,6 +2686,13 @@ def _argument_order(name, sig, plan, count):
                 # (y isn't read when x, which var reads first, is missing)
                 name == "var" and "x" not in plan and plan[j] == "y")]
             order = _FileOrder(sorted(order, key=lambda j: fs.index(plan[j])))
+        if name in ARG_ORDER and count > 1:
+            fs = ARG_ORDER[name]
+            order.sort(key=lambda j: fs.index(plan[j]) if plan[j] in fs else len(fs))
+            for formal in sig.required:
+                if formal not in plan and formal in fs:
+                    # (those after a missing one never run)
+                    order = [j for j in order if plan[j] in fs[:fs.index(formal)]]
         if name in TEXT_ORDER:
             order.sort(key=lambda j: TEXT_ORDER[name].index(plan[j]))
             for formal in sig.required:
@@ -2652,6 +2732,11 @@ def _first_later(sig, formal):
 
 def _in_call_order(e, order, done):
     """The arguments evaluated in `order`, back in the call's order, those not evaluated as LazyArg."""
+    if len(order) == len(e.args):
+        out = [None] * len(order)
+        for j, v in zip(order, done):
+            out[j] = v
+        return out
     at = {j: n for n, j in enumerate(order)}
     return [done[at[j]] if j in at else (e.args[j][0], LazyArg(e.args[j][1])) for j in range(len(e.args))]
 

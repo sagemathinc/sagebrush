@@ -1,0 +1,157 @@
+{
+ "cases": [
+  {
+   "id": "lookup-in-across",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE FALSE\n[1] TRUE TRUE TRUE\n[1]  6  8 10\n[1]  6  8 10\n[1] 6 6 6\n"
+  },
+  {
+   "id": "lookup-of-an-assigned-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 4\n"
+  },
+  {
+   "id": "arrange-warning-then-error",
+   "status": 0,
+   "stderr": "Warning message:\nThere was 1 warning in `arrange()`.\nℹ In argument: `..1 = as.numeric(\"a\")`.\nCaused by warning:\n! NAs introduced by coercion \n",
+   "stdout": "E: ℹ In argument: `..2 = stop(\"bad\")`.\nCaused by error:\n! bad \nE: ℹ In argument: `w = stop(\"bad\")`.\nCaused by error:\n! bad \n"
+  },
+  {
+   "id": "arrange-by-group-of-the-caller",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1 3\n[1] 1 2 3\n"
+  },
+  {
+   "id": "transmute-without-groups",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"g\" \"x\" \"y\"\n"
+  },
+  {
+   "id": "pull-negative-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 5 6\n[1] 1 2 3\n[1] 4 5 6\n[1] 2 1 2\nE: ℹ In argument: `-nope`.\nCaused by error:\n! object 'nope' not found \nE: Can't extract columns past the end.\nℹ Location 5 doesn't exist.\nℹ There are only 3 columns. \nE: Can't extract columns past the end.\nℹ Location 4 doesn't exist.\nℹ There are only 3 columns. \n"
+  },
+  {
+   "id": "distinct-order-of-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"g\"\n[1] \"g\" \"x\"\n[1] \"g\" \"x\" \"y\"\n[1] \"z\" \"g\"\n  z\n1 1\n2 2\n3 3\n  x z y\n1 1 2 4\n2 2 3 5\n3 3 4 6\n  z p\n1 2 5\n2 3 5\n3 4 5\n"
+  },
+  {
+   "id": "distinct-and-group-by-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: Must group by variables found in `.data`.\nColumn `k` is not found.\nColumn `q` is not found. \nE: Must group by variables found in `.data`.\n✖ Column `q` is not found. \nE: Must use existing variables.\n✖ `k` not found in `.data`.\n✖ `q` not found in `.data`. \nE: Must use existing variables.\n✖ `q` not found in `.data`.\n✖ `k` not found in `.data`. \nE: ℹ In argument: `k`.\nCaused by error:\n! object 'k' not found \nE: ℹ In argument: `.data$q`.\nCaused by error in `.data$q`:\n! Column `q` not found in `.data`. \nE: `vars` missing from `data`: `g`. \nE: `vars` missing from `data`: `g`, `x`. \nE: Must use existing variables.\n✖ `x` not found in `.data`. \n"
+  },
+  {
+   "id": "slice-arguments-share",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "slice-large-counts",
+   "status": 1,
+   "stderr": "Error in `slice_head()`:\n! `n` must be a round number, not the number 1e+20.\nExecution halted\n",
+   "stdout": "[1] 1 2 3\n[1] 1 2 3\n[1] 1 2 3\n[1] 1\n[1] 1 2 3\n[1] 1 2 3\nE: `n` must be a round number, not the number 1e+20. \nE: `n` must be a round number, not the number -1e+20. \nE: `n` must be a round number, not the number 4503599627370497. \nE: `n` must be a round number, not the number 1.5. \nE: `n` must be a round number, not the number 1234.5. \n"
+  },
+  {
+   "id": "case-when-own-scope",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "case-when-own-scope-in-a-verb",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 3\n"
+  },
+  {
+   "id": "case-when-return",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: Failed to evaluate the right-hand side of formula 1.\nCaused by error:\n! no function to return from, jumping to top level \n"
+  },
+  {
+   "id": "case-when-functions-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 5\n"
+  },
+  {
+   "id": "empty-logical-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: Can't combine `..1` <logical> and `..2` <character>. \nE: Can't combine `true` <logical> and `false` <character>. \nE: Can't combine `x` <logical> and `left` <character>. \nE: Can't combine `..1 (right)` <logical> and `..2 (right)` <character>. \nE: Can't convert `y` <logical> to match type of `x` <character>. \n[1] \"x\"\n[1] \"x\" \"y\"\ninteger(0)\n[1] NA  \"x\"\n"
+  },
+  {
+   "id": "logical-with-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: Can't combine `true` <logical> and `false` <complex>. \nE: Can't combine `..1` <logical> and `..2` <complex>. \nE: Can't combine `..1` <complex> and `..2` <logical>. \nE: Can't combine `..1 (right)` <logical> and `..2 (right)` <complex>. \nE: Can't combine `..1` <logical> and `..2` <complex>. \n[1] 1+0i\n[1] 0+1i\n[1] 2+0i\n[1] 1+0i 0+1i\n"
+  },
+  {
+   "id": "order-of-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ctfm[1] 1\nxlr[1]  TRUE  TRUE  TRUE FALSE\nyx[1] NA  2  3\nba[1] 1\nxnod[1] 0 1\nnoxd[1] 2 0\nabced[1] 1\n[1] NA  2  3\n[1]  2  3 NA\n[1] NA  2  3\nE: y \nE: n \nE: x \nE: t \n"
+  },
+  {
+   "id": "order-of-slice-options",
+   "status": 0,
+   "stderr": "",
+   "stdout": "wrn[1] 1\nwrpo[1] 3 2 1\n[1] 1 2\n"
+  },
+  {
+   "id": "reserved-names",
+   "status": 1,
+   "stderr": "Error in `rename()`:\n! Names can't be of the form `...` or `..j`.\n✖ These names are invalid:\n  * \"..1\" at location 1.\nExecution halted\n",
+   "stdout": "E: Names can't be of the form `...` or `..j`.\n✖ These names are invalid:\n  * \"..1\" at location 1. \nE: Names can't be of the form `...` or `..j`.\n✖ These names are invalid:\n  * \"...\" at location 1. \nE: Names can't be of the form `...` or `..j`.\n✖ These names are invalid:\n  * \"..12\" at location 1.\n  * \"..1\" at location 2. \nE: Names can't be of the form `...` or `..j`.\n✖ These names are invalid:\n  * \"..1\" at location 1. \nE: Names can't be of the form `...` or `..j`.\n✖ These names are invalid:\n  * \"..1\" at location 1.\n  * \"...\" at location 2. \n[1] \"g\"   \"..a\" \"y\"  \n"
+  },
+  {
+   "id": "repeated-options",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: formal argument \"n\" matched by multiple actual arguments \nE: formal argument \"order_by\" matched by multiple actual arguments \nE: formal argument \"prop\" matched by multiple actual arguments \nE: formal argument \".default\" matched by multiple actual arguments \nE: formal argument \"true\" matched by multiple actual arguments \nE: formal argument \".keep_all\" matched by multiple actual arguments \nE: formal argument \".before\" matched by multiple actual arguments \nE: formal argument \".fn\" matched by multiple actual arguments \nE: formal argument \".cols\" matched by multiple actual arguments \nE: formal argument \".by_group\" matched by multiple actual arguments \nE: formal argument \".keep\" matched by multiple actual arguments \nE: formal argument \"sort\" matched by multiple actual arguments \nE: formal argument \".add\" matched by multiple actual arguments \nE: formal argument \".groups\" matched by multiple actual arguments \nE: formal argument \"var\" matched by multiple actual arguments \nE: formal argument \"n\" matched by multiple actual arguments \nE: formal argument \".data\" matched by multiple actual arguments \n"
+  },
+  {
+   "id": "list-of-groups",
+   "status": 1,
+   "stderr": "Error: Invalid index: out of bounds\nExecution halted\n",
+   "stdout": "[1] 2\n[1] 1 3\n[1] 2\nE: Invalid index: out of bounds \nE: Invalid index: out of bounds \nE: Invalid index: out of bounds \nE: Corrupt x: no names \nE: Corrupt x: no names \n"
+  },
+  {
+   "id": "list-of-groups-by-name",
+   "status": 1,
+   "stderr": "Error: Corrupt x: no names\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "names-of-the-first-argument",
+   "status": 1,
+   "stderr": "Error in n_groups(foo = d) : unused argument (foo = d)\nExecution halted\n",
+   "stdout": "E: unused argument (foo = d) \nE: unused argument (foo = h) \n[1] 2\n[1] 1 2\n[1] 1 2\n[1] 2 1 2\n[1] 2\n"
+  },
+  {
+   "id": "group-keys-by-another-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: The `...` argument of `group_keys()` was deprecated in dplyr 1.0.0 and\nis now defunct.\nℹ Please `group_by()` first \n"
+  },
+  {
+   "id": "names-of-warnings",
+   "status": 0,
+   "stderr": "Warning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = first(as.numeric(\"a\"))`.\nCaused by warning in `vec_size()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = last(as.numeric(\"a\"))`.\nCaused by warning in `vec_size()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = nth(as.numeric(\"a\"), 1)`.\nCaused by warning in `vec_size()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = n_distinct(as.numeric(\"a\"))`.\nCaused by warning in `list2()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = case_when(TRUE ~ 1, .default = as.numeric(\"a\"))`.\nCaused by warning in `vec_case_when()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = case_when(TRUE ~ as.numeric(\"a\"))`.\nCaused by warning:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = between(x, as.numeric(\"a\"), 2)`.\nCaused by warning in `between()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = lag(as.numeric(\"a\"))`.\nCaused by warning in `lag()`:\n! NAs introduced by coercion \n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/dplyr/test_17.R",
+ "format": "rill-out",
+ "v": 1
+}

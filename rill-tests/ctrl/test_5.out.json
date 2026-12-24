@@ -1,0 +1,49 @@
+{
+ "cases": [
+  {
+   "id": "subset-return-xtabs",
+   "status": 0,
+   "stderr": "",
+   "stdout": "after\ncyl\n 4  6 \n11  3 \n"
+  },
+  {
+   "id": "subset-return-xtabs-top-level",
+   "status": 0,
+   "stderr": "",
+   "stdout": "cyl\n 4  6 \n11  3 \n"
+  },
+  {
+   "id": "subset-return-xtabs-caller",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"k\"\n"
+  },
+  {
+   "id": "subset-return-boxplot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  7 14\n"
+  },
+  {
+   "id": "subset-break-xtabs",
+   "status": 0,
+   "stderr": "",
+   "stdout": "no loop for break/next, jumping to top level \n1 \nno loop for break/next, jumping to top level \n2 \n"
+  },
+  {
+   "id": "subset-next-xtabs-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "no loop for break/next, jumping to top level \n1 \nno loop for break/next, jumping to top level \n2 \n[1] 7\n"
+  },
+  {
+   "id": "subset-break-boxplot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "no loop for break/next, jumping to top level \n1 \nno loop for break/next, jumping to top level \n2 \n[1] 7\n"
+  }
+ ],
+ "file": "rill-tests/ctrl/test_5.R",
+ "format": "rill-out",
+ "v": 1
+}

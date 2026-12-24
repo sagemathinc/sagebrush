@@ -4,9 +4,9 @@ line lists, its text, and the report of an error whose exit expressions a jump l
 import contextlib
 
 from . import fmt
-from .eval import (INSIDE_R, NESTED_TOO_DEEPLY, PLAIN, EnvFrame, NotSupported, RError, Shortened, _aliased,
+from .eval import (HOLDING, INSIDE_R, MASKS, NESTED_TOO_DEEPLY, PLAIN, Embraced, EnvFrame, MaskScope, NotSupported, RError, Shortened, ValuesCall, _aliased,
                    _AliasCall, _DefaultCall, _is_forcing, is_plain, method_call, plain_error)
-from .values import ANONYMOUS, HIDDEN, HIDDEN_CALL, INNER, UNKNOWN, HiddenCall, Lang, RVector, ShownCall, Sym
+from .values import ANONYMOUS, HIDDEN, HIDDEN_CALL, INNER, UNKNOWN, HiddenCall, Lang, RClosure, RVector, ShownCall, Sym
 
 # (the classes of stop()'s error)
 ERROR = ("simpleError", "error", "condition")
@@ -14,16 +14,44 @@ ERROR = ("simpleError", "error", "condition")
 HANDLING = frozenset(("tryCatch", "withCallingHandlers", "withRestarts"))
 
 
-def _later(name):
-    """For a name R has and Rill doesn't implement yet, the note that says so."""
+def _later(name, sess=None):
+    """For a name R, or a package sess (else the running session) has attached, has and Rill doesn't implement yet, the note
+    that says so."""
     from .r_names import NAMES
-    return " (R has it: not implemented in Sagebrush yet)" if name in NAMES else ""
+    if name in NAMES:
+        return " (R has it: not implemented in Sagebrush yet)"
+    if sess is None:
+        from . import _RUNNING
+        sess = _RUNNING[0][-1] if _RUNNING and _RUNNING[0] else None
+    p = package_with(name, sess) if sess is not None else None
+    if not p:
+        return ""
+    from .dplyr.exports import LATER
+    return " (%s has it: %s in Sagebrush yet)" % (p, "not implemented" if name in LATER.get(p, ()) else
+                                                  "not outside a selection")
 
 
-def _lacking(message, name, call=None):
+def package_with(name, sess):
+    """The attached package that exports name where Rill lacks it; None without one."""
+    if any(p in ("dplyr", "tidyr", "tibble") for p in sess.attached if isinstance(p, str)):
+        from .dplyr.exports import HELPERS, LATER
+        for p in sess.attached:
+            if isinstance(p, str) and (name in LATER.get(p, ()) or name in HELPERS and p in ("dplyr", "tidyr")):
+                return p
+    return None
+
+
+def _lacking(message, name, call=None, sess=None):
     """The error for a name found nowhere.  Where R has it and Rill doesn't, no handler catches the error, as none
     catches a refusal: tryCatch(tapply(1, 1, sum), error = function(e) "no") is a value in R, never "no" here."""
-    note = _later(name)
+    note = _later(name, sess)
+    from .r_names import NAMES
+    if note and name not in NAMES and call is not None and message.startswith("could not find function "):
+        # (a package's name, so it's attached: another function's error doesn't load dplyr)
+        from .dplyr.exports import HELPERS
+        if name in HELPERS and (name != "all_of" or not call.args and not is_plain(call)):
+            from .dplyr.rlang import outside_selection
+            return outside_selection(sess, name, call)
     err = RError(message + note, call)
     err.lacking = bool(note)
     return err
@@ -169,7 +197,7 @@ def _as_method(e, err):
 
 def warn(sess, message, call, caller):
     """Session.warn(), of a warning suppressWarnings() doesn't drop."""
-    if caller is not False and call is None and sess.scopes:
+    if caller is not False and call is None and sess.scopes and not sess.masked():
         from .withdata import in_function, warning_call
         call = None if in_function(sess, sess.scopes) else warning_call(sess)
     if caller is not False and call is None:
@@ -347,6 +375,11 @@ def stop_call(sess):
     return sess.frame.call if sess.frame is not None and not sess.frame.left else None
 
 
+def _mask_depth():
+    """The depth of Session.stacks where the running dplyr verb's argument began, 0 outside one."""
+    return MASKS[-1][1] if MASKS and MASKS[-1] is not None else 0
+
+
 def context_call(sess, explicit=False, body=True):
     """The call a builtin's call-less warning is under, as R names it (R 4.5.3, rill-tests/errfmt/test_5.R): the
     innermost function running, a promise's forcing included (f(as.integer("a")) is under f's call), a builtin
@@ -357,14 +390,28 @@ def context_call(sess, explicit=False, body=True):
         # (a closure-in-R builtin's body is running, with no evaluation inside it since: its warning is its own;
         # stop()'s own body, body False, is looked past)
         return None
-    for konts in reversed(sess.stacks[sess.scopes[-1][1]:] if sess.scopes else sess.stacks):
-        inner = None
+    base = sess.scopes[-1][1] if sess.scopes else _mask_depth() if explicit is not False or sess.masked() else 0
+    # (a warning in a selection inside a verb's argument is under a call of tidyselect's own)
+    selection = explicit is not False and len(HOLDING) > 1 and HOLDING[-1][1] is None
+    if selection:
+        base = HOLDING[-1][2]
+    for i in range(len(sess.stacks) - 1, -1, -1):
+        if i < base:
+            break
+        konts, inner = sess.stacks[i], None
         for k in reversed(konts):
             if explicit is not False and k[0] == "environment" and k[2] and inner == "promise":
                 # (a promise forced inside with(): a warning in it is under the call one beside it would be)
+                scope, depth = k[2][-1]
+                if type(scope) is MaskScope:
+                    # (in a dplyr verb's argument: under no call from outside it)
+                    base, inner = max(base, depth), k[0]
+                    continue
                 from .withdata import in_function, warning_call
                 if not in_function(sess, k[2]):
                     return warning_call(sess, k[2])
+            if k[0] == "environment" and isinstance(k[4], Embraced):
+                return k[4].expr if isinstance(k[4].expr, Lang) else None
             inner = k[0]
             if k[0] in ("closure", "closure_exit"):
                 # (the call as written: f(), (function() x)(), fs$f(), (h)(), mk()(); a call a builtin made
@@ -379,6 +426,13 @@ def context_call(sess, explicit=False, body=True):
                     if isinstance(c, ShownCall) and c.shown is not None:
                         return c.shown
                     raise NotSupported("warning() inside a callback without a recorded call")
+                if explicit is not False and isinstance(c.fn, RClosure) and type(c) is not ValuesCall and _mask_depth():
+                    # (a dplyr verb's warning names lapply's FUN(X[[i]], ...), and none for across()'s own; the call
+                    # another builtin makes isn't known)
+                    if type(getattr(c, "shown", None)) is Lang:
+                        return c.shown
+                    from .dplyr.across import UNNAMED
+                    return None if any(c is a for a in UNNAMED) else PLAIN
                 return c if isinstance(c.fn, (Sym, Lang, RVector)) else None
             if k[0] == "args" and isinstance(k[1].fn, Sym) and sess._r_closure(k[1].fn.name):
                 # (an argument of a builtin that is a closure in R runs in that closure's context: R 4.5.3,
@@ -393,6 +447,11 @@ def context_call(sess, explicit=False, body=True):
                     if plan[order[i - 1]] is None and plan.count(None) > 1:
                         return PLAIN
                 return getattr(k[1], "written", k[1])
+            if k[0] == "args" and isinstance(k[1].fn, Sym) and k[1].fn.name.startswith("dplyr::\0"):
+                from .dplyr.mask import forcing_call
+                c = forcing_call(k[1], k[6][k[4] - 1], _mask_depth())
+                if c is not None:
+                    return c
             # Both explicit and coercion warnings name a call of R's own code: none shown. A
             # stop() still names the enclosing call of try itself.
             if explicit is not False and k[0] == "catching" and k[2] is not None:
@@ -403,8 +462,12 @@ def context_call(sess, explicit=False, body=True):
                     continue
                 # (a closure-in-R builtin's frame call; another builtin running callbacks, lapply() or do.call()
                 # calling as.integer, R names by its own call, which Rill doesn't keep (#11572): no call)
+                if explicit is not False and _mask_depth() and (k[1].frame_call is None or len(k[1].frame_names or ()) > 1):
+                    # (a dplyr verb's warning, which would name what the builtin calls inside itself: sapply()'s, Map()'s,
+                    # Filter()'s)
+                    return PLAIN
                 return k[1].frame_call
-    return None
+    return PLAIN if selection else None
 
 
 def callback_call(sess):
@@ -435,6 +498,8 @@ def report_first(sess, err):
 def report(sess, err, fail):
     """The top level's (Session.report): err's text, with the warnings pending, to fail(message, text)."""
     # (a package's rlang-style error: its own header and bullets, dplyr/rlang.py's RlangError)
+    if err.refusal is not None:
+        raise err.refusal
     scipen = sess.options["scipen"] if err.scipen is None else err.scipen
     text = (err.top_level() if hasattr(err, "top_level") else _error_text(_shown_message(err), err.call, err.frames, scipen)) + "\n"
     sess.error_message = text

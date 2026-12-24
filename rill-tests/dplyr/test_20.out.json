@@ -1,0 +1,91 @@
+{
+ "cases": [
+  {
+   "id": "signalled-error-is-the-verbs",
+   "status": 1,
+   "stderr": "Error in `mutate()`:\nℹ In argument: `z = { ... }`.\nCaused by error:\n! se\nExecution halted\n",
+   "stdout": "ℹ In argument: `z = { ... }`.\nCaused by error:\n! se \nℹ In argument: `z = { ... }`.\nCaused by error in `f()`:\n! se \nℹ In argument: `{ ... }`.\nCaused by error:\n! se \nℹ In argument: `..1 = { ... }`.\nCaused by error:\n! se \nℹ In argument: `z = { ... }`.\nℹ In group 1: `g = \"a\"`.\nCaused by error:\n! se \nℹ In argument: `z = sapply(...)`.\nCaused by error:\n! se \nℹ In argument: `all_of(...)`.\nCaused by error:\n! se \n[1] \"E\"\n[1] \"E\"\n  g x z\n1 a 1 7\n2 a 2 7\n3 b 3 7\n"
+  },
+  {
+   "id": "signalled-warning-goes-on",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"se\"\n[1] \"se\"\n[1] \"se\"\n"
+  },
+  {
+   "id": "signalled-warning-counted",
+   "status": 0,
+   "stderr": "",
+   "stdout": "W: se \nW: There was 1 warning in `mutate()`.\nℹ In argument: `z = { ... }`.\nCaused by warning:\n! se \n  g x z\n1 a 1 1\n2 a 2 1\n3 b 3 1\nW: se \nW: There were 2 warnings in `mutate()`.\nThe first warning was:\nℹ In argument: `z = { ... }`.\nCaused by warning:\n! se \n  g x  z\n1 a 1 NA\n2 a 2 NA\n3 b 3 NA\nW: se \nW: se \nW: There were 2 warnings in `summarise()`.\nThe first warning was:\nℹ In argument: `z = { ... }`.\nℹ In group 1: `g = \"a\"`.\nCaused by warning:\n! se \n  g z\n1 a 1\n2 b 1\nW: se \n  x\n1 1\n2 2\n3 3\n"
+  },
+  {
+   "id": "warning-names-the-verb-called",
+   "status": 0,
+   "stderr": "",
+   "stdout": "There was 1 warning in `summarize()`.\nℹ In argument: `z = as.numeric(g[1])`.\nCaused by warning:\n! NAs introduced by coercion \nThere was 1 warning in `summarise()`.\nℹ In argument: `z = as.numeric(g[1])`.\nCaused by warning:\n! NAs introduced by coercion \nThere was 1 warning in `count()`.\nℹ In argument: `z = as.numeric(g)`.\nCaused by warning:\n! NAs introduced by coercion \nThere was 1 warning in `f()`.\nℹ In argument: `z = as.numeric(g)`.\nCaused by warning:\n! NAs introduced by coercion \nThere was 1 warning in `mutate()`.\nℹ In argument: `z = as.numeric(g)`.\nCaused by warning:\n! NAs introduced by coercion \nThere was 1 warning in `FUN()`.\nℹ In argument: `z = as.numeric(g)`.\nCaused by warning:\n! NAs introduced by coercion \n"
+  },
+  {
+   "id": "warning-long-lines-and-no-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "There was 1 warning in `mutate()`.\nℹ In argument: `amount_total = as.numeric(ifelse(g == \"a\", \"not a number\",\n  \"another text value\"))`.\nCaused by warning:\n! NAs introduced by coercion \nThere was 1 warning in `mutate()`.\nℹ In argument: `z = as.numeric(c(\"aaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"))`.\nCaused by warning:\n! NAs introduced by coercion \nThere was 1 warning in `mutate()`.\nℹ In argument: `z = as.numeric(c(\"aaaaaaaa\n  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"))`.\nCaused by warning:\n! NAs introduced by coercion \nThere was 1 warning in `mutate()`.\nℹ In argument: `z = as.numeric(\"a\")`.\nℹ In group 1: `g = \"aaaaaaaa\n  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"`.\nCaused by warning:\n! NAs introduced by coercion \nThere was 1 warning in `mutate()`.\nℹ In argument: `z = { ... }`. \nThere was 1 warning in `mutate()`.\nℹ In argument: `z = { ... }`. \nThere was 1 warning in `mutate()`.\nℹ In argument: `z = f(x)`.\nCaused by warning in `f()`: \n"
+  },
+  {
+   "id": "data-pronoun-in-nested-verb",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x   y z\n1 a 1 2.5 3\n2 a 2 3.5 2\n3 b 3 9.0 1\n  g x   y z\n1 a 1 2.5 3\n2 a 2 3.5 2\n3 b 3 9.0 1\n  g x   y z\n1 a 1 2.5 3\n2 a 2 3.5 2\n3 b 3 9.0 1\n  g x   y    z\n1 a 1 2.5 15.0\n2 a 2 3.5 12.5\n3 b 3 9.0  9.0\n  g x   y z\n1 a 1 2.5 2\n2 a 2 3.5 3\n3 b 3 9.0 4\n  g x   y z\n1 a 1 2.5 1\n2 a 2 3.5 2\n3 b 3 9.0 2\n  g x   y z\n1 a 1 2.5 2\n2 a 2 3.5 2\n3 b 3 9.0 2\n  g x   y\n1 a 2 2.5\n2 a 2 3.5\n3 b 2 9.0\n"
+  },
+  {
+   "id": "env-pronoun-in-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x  z\n1 a 1 11\n2 a 2 12\n3 b 3 13\n  g x z\n1 a 1 7\n2 a 2 7\n3 b 3 7\n  g x   z\n1 a 1 101\n2 a 2 102\n3 b 3 103\n[1] \"W\"\n"
+  },
+  {
+   "id": "environment-in-all-of",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 1\n2 2\n3 3\n  g\n1 a\n2 a\n3 b\n"
+  },
+  {
+   "id": "unread-warning-value-comes",
+   "status": 0,
+   "stderr": "Warning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = tryCatch(as.numeric(g), error = function(e) 0)`.\nCaused by warning in `doTryCatch()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = local(as.numeric(g))`.\nCaused by warning:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = with(d, as.numeric(g))`.\nCaused by warning:\n! NAs introduced by coercion \nWarning message:\nThere were 3 warnings in `mutate()`.\nThe first warning was:\nℹ In argument: `z = unlist(Map(as.numeric, g))`.\nCaused by warning in `mapply()`:\n! NAs introduced by coercion\nℹ Run `dplyr::last_dplyr_warnings()` to see the 2 remaining warnings. \nWarning message:\nThere were 2 warnings in `mutate()`.\nThe first warning was:\nℹ In argument: `z = Reduce(function(a, b) as.numeric(b), g)`.\nCaused by warning in `f()`:\n! NAs introduced by coercion\nℹ Run `dplyr::last_dplyr_warnings()` to see the 1 remaining warning. \nWarning message:\nThere were 3 warnings in `mutate()`.\nThe first warning was:\nℹ In argument: `z = apply(cbind(g), 1, as.numeric)`.\nCaused by warning in `apply()`:\n! NAs introduced by coercion\nℹ Run `dplyr::last_dplyr_warnings()` to see the 2 remaining warnings. \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `k = as.numeric(g)`.\nCaused by warning:\n! There was 1 warning in `mutate()`.\nℹ In argument: `k = as.numeric(g)`.\nCaused by warning:\n! NAs introduced by coercion \n",
+   "stdout": "  g x  z\n1 a 1 NA\n2 a 2 NA\n3 b 3 NA\n  g x  z\n1 a 1 NA\n2 a 2 NA\n3 b 3 NA\n  g x  z\n1 a 1 NA\n2 a 2 NA\n3 b 3 NA\n  g x  z\n1 a 1 NA\n2 a 2 NA\n3 b 3 NA\n  g x  z\n1 a 1 NA\n2 a 2 NA\n3 b 3 NA\n  g x  z\n1 a 1 NA\n2 a 2 NA\n3 b 3 NA\n  g x  z\n1 a 1 NA\n2 a 2 NA\n3 b 3 NA\n[1] \"W\"\n[1] \"W\"\n"
+  },
+  {
+   "id": "error-under-all-of-names-no-inner-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `all_of(break)`.\nCaused by error in `as_indices_impl()`:\n! no loop for break/next, jumping to top level \n"
+  },
+  {
+   "id": "lm-columns-through-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'hp' not found \nobject 'cyl' not found \nobject 'nosuch' not found \n"
+  },
+  {
+   "id": "lm-weights-column-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ wt, data = mtcars, weights = hp)\n\nCoefficients:\n(Intercept)           wt  \n     34.005       -4.569  \n\n"
+  },
+  {
+   "id": "lm-subset-column-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ wt, data = mtcars, subset = cyl == 4)\n\nCoefficients:\n(Intercept)           wt  \n     39.571       -5.647  \n\n"
+  },
+  {
+   "id": "lm-weights-do-call-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"lm\"\n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_20.R",
+ "format": "rill-out",
+ "v": 1
+}

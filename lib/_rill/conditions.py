@@ -22,7 +22,7 @@ withCallingHandlers().  Any other is one R's own code makes (ANONYMOUS): conditi
 refused, and so is the report of an error or a warning that nothing catches."""
 
 from . import mem
-from .eval import (EMPTY_DOT, INSIDE_R, NESTED_TOO_DEEPLY, PLAIN, Callback, Catching, Caught, Exit, Finally, LazyArg,
+from .eval import (EMPTY_DOT, HOLDING, INSIDE_R, NESTED_TOO_DEEPLY, PLAIN, Callback, Catching, Caught, Exit, Finally, LazyArg,
                    NotSupported, RError, Running, ValuesCall, _DefaultCall, _Frame, _InEnvironment, _Literal, _Promise, plain_error)
 from .values import (ANONYMOUS, INNER, NULL, UNKNOWN, HiddenCall, Lang, MISSING, RBuiltin, RClosure, RList, RVector, ShownCall, Sym, UNKNOWN_FIELD, call,
                      chr_, sym, user_marked)
@@ -65,6 +65,20 @@ class Handler:
 
 
 SUPPRESS = Handler("warning", None, None)
+
+
+class Barrier(Handler):
+    """Stands in front of the handlers outside a dplyr verb while it evaluates an argument: a condition of one of kinds
+    doesn't reach them, the verb's own error or warning does."""
+    __slots__ = ("kinds",)
+
+    def __init__(self, *kinds):
+        Handler.__init__(self, None, None, object())
+        self.kinds = kinds
+
+
+VERB = Barrier("error", "warning")
+SELECTION = Barrier("error")
 
 
 def established(sess, handlers, body):
@@ -130,6 +144,18 @@ class Partial:
 
     def __init__(self, message, classes):
         self.message, self.classes = message, classes
+
+
+class Unread(Partial):
+    """The condition of an error or a warning whose message Rill doesn't know in full: reading it is refused."""
+    __slots__ = ("refusal",)
+
+    def __init__(self, refusal, classes):
+        self.refusal, self.classes = refusal, classes
+
+    @property
+    def message(self):
+        raise self.refusal
 
 
 # classes a Partial condition is known not to have
@@ -261,7 +287,7 @@ def written(sess, call, own):
 def _error_kind(sess, err):
     """An R error's classes and its condition's other fields (named, their values unknown)."""
     message = err.message
-    if hasattr(err, "top_level"):
+    if hasattr(err, "top_level") and err.kind is None:
         return Classes(("error", "condition")), ()
     if err.kind is not None:
         return err.kind, ()
@@ -286,7 +312,9 @@ def error_condition(sess, err):
     """err's condition, as its handlers get it."""
     if err.condition is None:
         classes, fields = _error_kind(sess, err)
-        if isinstance(classes, Classes) and not isinstance(classes, Unsure):
+        if err.refusal is not None:
+            err.condition = Unread(err.refusal, err.kind or Classes(("error", "condition")))
+        elif isinstance(classes, Classes) and not isinstance(classes, Unsure) or err.kind is not None and hasattr(err, "top_level"):
             err.condition = Partial(err.message, classes)
         else:
             call = err.call
@@ -317,6 +345,11 @@ def _next(node, classes):
         h = node[0]
         if h.cls in classes:
             return node
+        if isinstance(h, Barrier):
+            if any(kind in classes for kind in h.kinds):
+                return None
+            node = node[1]
+            continue
         if isinstance(classes, Classes) and h.cls not in OTHERS and (h.cls in KINDS or len(classes) == 2):
             # (two classes: a package's error, any of whose own it can have)
             raise NotSupported("a handler for class '%s' of this error" % h.cls)
@@ -409,7 +442,7 @@ def signal_error(sess, err):
     stopped = err.condition is not None
     condition = error_condition(sess, err)
     if not stopped:
-        sess.error_message = err.message
+        sess.error_message = err.message if err.refusal is None else None
     if h.token is not None:
         err.target, h.caught = h, Caught(h, condition, err)
         return None
@@ -468,14 +501,21 @@ def handled(sess, classes):
         bool(sess.suppress_startup) and "packageStartupMessage" in classes
 
 
+def exits(sess, classes):
+    """Whether the handler that takes a condition of these classes first is a tryCatch()'s."""
+    node = _next(sess.handlers, classes)
+    return node is not None and not node[0].suppresses() and node[0].token is not None
+
+
 def refuse_message(sess):
     if sess.handlers is not None and _next(sess.handlers, ("packageStartupMessage",) + MESSAGE) is not None:
         raise NotSupported("a handler for a message of R's own")
 
 
-def warned(sess, message, call, no_call):
-    """Offer a builtin's warning to the handlers as it is raised: whether one muffled it."""
-    if not handled(sess, WARNING):
+def warned(sess, message, call, no_call, classes=WARNING):
+    """Offer a builtin's warning to the handlers as it is raised: whether one muffled it.  classes: other than a simple
+    warning's, those of a condition Rill gives the message of alone."""
+    if not handled(sess, classes):
         return False
     if no_call:
         call = NULL
@@ -489,7 +529,10 @@ def warned(sess, message, call, no_call):
     depth = len(sess.stacks)
     sess.nested[depth] = ()
     try:
-        steps = _muffled(sess, "muffleWarning", make(message, call, WARNING), WARNING, (), None)
+        refusal = getattr(message, "refusal", None)
+        condition = make(message, call, WARNING) if classes is WARNING else Partial(message, classes) if refusal is None \
+            else Unread(refusal, classes)
+        steps = _muffled(sess, "muffleWarning", condition, classes, (), None)
         return sess.evaluate(Running(Callback(steps, frame_call=ANONYMOUS, frame_names=())))
     except RecursionError:
         raise NotSupported("condition handlers nested this deeply")
@@ -1062,6 +1105,46 @@ def message_text(m):
     return _joined(m, "message()")
 
 
+def _past_verbs(sess, v, classes):
+    """signalCondition()'s steps for an error or a warning in a dplyr verb's argument (dplyr 1.2.1).  An error no handler
+    in the argument takes is the verb's; a warning is one of the verb's warnings, and then goes to the handlers around
+    it."""
+    handlers, warnings, run, holding = sess.handlers, sess.warnings, sess.run, list(HOLDING)
+    message, call = asked(sess, v)
+    try:
+        while True:
+            while HOLDING and HOLDING[-1][1] is None and "error" not in classes:
+                # (a selection has none: its warnings are those of the code around)
+                HOLDING.pop()
+            if handled(sess, classes):
+                yield Running(Callback(_signal(sess, v, classes), frame_call=ANONYMOUS, frame_names=[], depth=0))
+            if not HOLDING:
+                break
+            if "error" in classes:
+                err = as_error(v, message, call)
+                err.signaled = True
+                raise err
+            node = sess.restarts
+            while node is not None:
+                if node[0].name == "muffleWarning":
+                    raise NotSupported("signalCondition() of a warning with a muffleWarning restart in a dplyr verb's argument")
+                node = node[1]
+            as_error(v, message, call)
+            words = text(message)
+            if len(HOLDING) < len(holding):
+                # (a verb around another names an argument that isn't always its own, dplyr 1.2.1)
+                from .dplyr.mask import VerbWarning
+                words = VerbWarning(words)
+            sess.warnings.append((None if call is NULL else call, words))
+            sess.handlers, sess.warnings = HOLDING.pop()[:2]
+    finally:
+        if sess.run is run:
+            HOLDING[:] = holding
+            sess.handlers, sess.warnings = handlers, warnings
+    sess.visible = True
+    return NULL
+
+
 def _signal_condition(sess, call, arg):
     v, made = (yield arg), None
     if not is_condition(v):
@@ -1073,6 +1156,8 @@ def _signal_condition(sess, call, arg):
         raise NotSupported("signalCondition() of this condition")
     if made is None:
         yield from ask(sess, v)
+    if HOLDING and ("error" in classes_of(v) or "warning" in classes_of(v)):
+        return (yield from _past_verbs(sess, v, classes_of(v)))
     if handled(sess, classes_of(v)):
         # (no frame of its own, and none hidden)
         yield Running(Callback(_signal(sess, v, classes_of(v)), frame_call=ANONYMOUS, frame_names=[], depth=0))

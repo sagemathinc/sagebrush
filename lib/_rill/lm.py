@@ -167,7 +167,8 @@ def lm(sess, call, args):
         elif name == "data":
             data = v
         else:
-            raise NotSupported("lm(%s =)" % name if name else "lm() with more arguments")
+            from .models import refuse_after
+            refuse_after(sess, args, NotSupported("lm(%s =)" % name if name else "lm() with more arguments"))
     from .formula import is_formula, terms_formula
     if not is_formula(formula):
         raise NotSupported("lm() of something other than a formula")
