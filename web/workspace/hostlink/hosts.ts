@@ -11,6 +11,8 @@ import { HOSTS_KEY, linkEpoch, undoOnForget } from "./sign-out";
 
 export type HostRecord = { id: string; name: string; key: string; relay?: string; port?: number; paired: number };
 const KEY = HOSTS_KEY;
+/** Told (on window) when this tab changes its host records: a host paired or forgotten. */
+export const HOSTS_CHANGED = "sb-hosts-changed";
 
 function valid(r: Partial<HostRecord>): r is HostRecord {
   return typeof r.id === "string" && HOST_ID.test(r.id) && typeof r.key === "string" && NOISE_KEY.test(r.key) && typeof r.name === "string" && r.name.length <= 80
@@ -24,7 +26,10 @@ export function hostRecords(storage: Storage = localStorage): HostRecord[] {
     return Array.isArray(all) ? all.filter(valid) : [];
   } catch { return []; }
 }
-function put(list: HostRecord[], storage: Storage) { storage.setItem(KEY, JSON.stringify(list)); }
+function put(list: HostRecord[], storage: Storage) {
+  storage.setItem(KEY, JSON.stringify(list));
+  if (typeof window !== "undefined" && typeof Event === "function") { try { window.dispatchEvent(new Event(HOSTS_CHANGED)); } catch {} }
+}
 
 /** Keep `r`. False when this browser knows that host with another key. */
 export function keepHost(r: HostRecord, storage: Storage = localStorage): boolean {

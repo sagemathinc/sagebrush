@@ -210,3 +210,27 @@ test("NumPy, pandas and Matplotlib: answers the definition decides, or that depe
     "[1.0, 0.0, 4.0, 3.0]", // Matplotlib: [0, 1, 3, 4] with AVX2 or AVX-512
   ]);
 });
+
+test("scipy.sparse: the dense answer where SciPy loses it", () => {
+  const out = run([
+    "import warnings; warnings.simplefilter('ignore')",
+    "import numpy as np, scipy.sparse as s",
+    "R, D = s.csr_array, s.dok_array",
+    "print(R(np.full((1, 49), 7)).mean(), R(np.full((1, 49), 7)).mean(dtype='int64'))",
+    "print([(c([[1, 2], [0, 3]])/2).toarray().tolist() == [[.5, 1], [0, 1.5]] for c in (s.lil_array, D, s.lil_matrix, s.dok_matrix)])",
+    "print((R([[3., 4.]])/R([[1+1j, 2j]])).tolist())",
+    "print((D([1, 0, 2]) + 1).toarray().tolist())",
+    "a, b = R([[np.nan, 1]]), R([[1., 1]])",
+    "print((a >= b).toarray().tolist(), (a <= b).toarray().tolist())",
+    "x, y = s.dia_array(np.array([[1, 2], [0, 3]], dtype='int8')), s.dia_array(np.array([[.5, 0], [0, .5]]))",
+    "print((x + y).toarray().tolist(), (s.dia_array((2, 2)) @ y).toarray().tolist())",
+  ].join("\n")).split("\n");
+  assert.deepEqual(out, [
+    "7.0 7", // SciPy: 6.999999999999999 6
+    "[True, True, True, True]", // SciPy: [[0, 1], [0, 1]] each
+    "[[(1.5-1.5j), -2j]]", // SciPy: [[1.5, 0.0]]
+    "[2, 1, 3]", // SciPy: [1, 1, 1]
+    "[[False, True]] [[False, True]]", // SciPy: [[True, True]] twice
+    "[[1.5, 2.0], [0.0, 3.5]] [[0.0, 0.0], [0.0, 0.0]]", // SciPy: UFuncTypeError and RuntimeError
+  ]);
+});
