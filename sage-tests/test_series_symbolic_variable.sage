@@ -100,3 +100,17 @@ def entry():
     w = vector(P, [1, 2]); w[0] = Q
     return w
 check("entry", entry)
+
+# a truncated symbolic series in the ring's variable, over symbolic coefficients:
+# a power series ring takes its coefficients, and its precision
+s = exp(T*Q).series(Q, 4)
+for name, B in (("SR", SR), ("SR[t]", SR['t']), ("SR[t,u]", SR['t,u']), ("SR[[t]]", PowerSeriesRing(SR, 't')), ("SR(t)", Frac(SR['t']))):
+    R = PowerSeriesRing(B, 'q'); g = R.gen()
+    check(name + " truncated", lambda: [[R(s)[i] for i in range(4)], R(s).prec()])
+    check(name + " plus truncated", lambda: [(g + s)[2], (g + s)[3], (g + s).prec(), (g - s)[2]])
+# (as a factor, and in a Laurent series ring, it is one coefficient)
+for name, B in (("SR", SR), ("SR[t]", SR['t'])):
+    for ring in (PowerSeriesRing, LaurentSeriesRing):
+        g = ring(B, 'q').gen()
+        check(name + " times truncated", lambda: [(g*s)[i] for i in range(3)])
+    check(name + " Laurent truncated", lambda: [LaurentSeriesRing(B, 'q')(s)[i] for i in range(3)])

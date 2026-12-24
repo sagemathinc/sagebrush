@@ -516,6 +516,14 @@ def _is_symbolic(o):
     return type(o).__name__ in ("Expression", "_SeriesExpr")
 
 
+def _symbolic_factor(R, o):
+    """o as a factor or divisor of a series in R: over the symbolic ring a truncated symbolic series
+    is one coefficient there (Sage's action), where R(o) and a sum expand it."""
+    if type(o).__name__ == "_SeriesExpr" and _symbolic_base(R._base):
+        return Series(R, 0, [R._coefficient(o)], None)
+    return o
+
+
 def _symbolic_base(B):
     """Whether B is the symbolic ring or a ring of polynomials or series over it: symbolic
     variables are among its elements."""
@@ -1665,6 +1673,7 @@ class Series:
         return o + (-self)
 
     def __mul__(self, o):
+        o = _symbolic_factor(self._R, o)
         self._check_var(o, "*")
         lifted = self._lift_base(o, "*")
         if lifted is not self:
@@ -1708,6 +1717,7 @@ class Series:
             raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self._R, o._R))
 
     def __truediv__(self, o):
+        o = _symbolic_factor(self._R, o)
         self._check_var(o, "/")
         B = self._R._base
         if type(o).__name__ == "FractionFieldElement" and _names(o.parent()._R) == (self._R._name,):
@@ -1872,6 +1882,7 @@ class Series:
         return self._over(F, laurent=True) / g._over(F, laurent=True)
 
     def __rtruediv__(self, o):
+        o = _symbolic_factor(self._R, o)
         if self._R._laurent and not isinstance(o, Series) and not _is_domain(self._R._base):
             raise ValueError("must be an integral domain")  # (Sage: 1/(1 + x) over Zmod(4))
         lifted = self._lift_base(o, "r/")

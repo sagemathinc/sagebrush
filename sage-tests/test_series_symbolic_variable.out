@@ -402,3 +402,19 @@ vector times q TypeError
 q times vector TypeError
 vector plus symbolic TypeError
 entry (q, 2)
+SR truncated [[1, t, 1/2*t^2, 1/6*t^3], 4]
+SR plus truncated [1/2*t^2, 1/6*t^3, 4, -1/2*t^2]
+SR[t] truncated [[1, t, 1/2*t^2, 1/6*t^3], 4]
+SR[t] plus truncated [1/2*t^2, 1/6*t^3, 4, -1/2*t^2]
+SR[t,u] truncated [[1, t, 1/2*t^2, 1/6*t^3], 4]
+SR[t,u] plus truncated [1/2*t^2, 1/6*t^3, 4, -1/2*t^2]
+SR[[t]] truncated [[1, t, 1/2*t^2, 1/6*t^3], 4]
+SR[[t]] plus truncated [1/2*t^2, 1/6*t^3, 4, -1/2*t^2]
+SR(t) truncated [[1, t, 1/2*t^2, 1/6*t^3], 4]
+SR(t) plus truncated [1/2*t^2, 1/6*t^3, 4, -1/2*t^2]
+SR times truncated [0, 1 + (t)*q + (1/2*t^2)*q^2 + (1/6*t^3)*q^3 + Order(q^4), 0]
+SR times truncated [0, 1 + (t)*q + (1/2*t^2)*q^2 + (1/6*t^3)*q^3 + Order(q^4), 0]
+SR Laurent truncated [1 + (t)*q + (1/2*t^2)*q^2 + (1/6*t^3)*q^3 + Order(q^4), 0, 0]
+SR[t] times truncated [0, 1 + (t)*q + (1/2*t^2)*q^2 + (1/6*t^3)*q^3 + Order(q^4), 0]
+SR[t] times truncated [0, 1 + (t)*q + (1/2*t^2)*q^2 + (1/6*t^3)*q^3 + Order(q^4), 0]
+SR[t] Laurent truncated [1 + (t)*q + (1/2*t^2)*q^2 + (1/6*t^3)*q^3 + Order(q^4), 0, 0]
