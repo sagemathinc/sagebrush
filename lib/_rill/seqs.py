@@ -162,7 +162,7 @@ def seq(sess, call, args):
     extra = [name for name, _ in args if name not in SEQ_FORMALS]
     if extra:
         # (never evaluated, and reported before the ends are checked, R 4.5.3)
-        from .fmt import deparse_lines
+        from .deparse import deparse_lines
         head = method_call(call, "seq.default")
         if is_plain(head):
             raise NotSupported("seq() with other arguments and a value of this kind in its call")
@@ -600,16 +600,18 @@ def _times(sess, v):
             "closure" if isinstance(v, RClosure) else v.typeof if hasattr(v, "typeof") else "builtin"))
     else:
         raise NotSupported("rep() with this kind of times")
+    from .errors import signalled_after
     out = []
     for p in parts:
-        seen = len(sess.warnings)
-        if p.type == "character":
-            out.extend(first_number(sess, RVector("character", [e])) for e in p.data)
-        elif p.type == "complex":
-            out.extend(real_part(sess, e) for e in p.data)
-        else:
-            out.append(p.data[0])
-        del sess.warnings[seen + 1:]
+        with signalled_after(sess):
+            seen = len(sess.warnings)
+            if p.type == "character":
+                out.extend(first_number(sess, RVector("character", [e])) for e in p.data)
+            elif p.type == "complex":
+                out.extend(real_part(sess, e) for e in p.data)
+            else:
+                out.append(p.data[0])
+            del sess.warnings[seen + 1:]
     return out
 
 

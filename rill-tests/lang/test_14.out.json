@@ -1,0 +1,115 @@
+{
+ "cases": [
+  {
+   "id": "matmul-count",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1 argument passed to '%*%' which requires at least 2\"\n[1] \"0 arguments passed to '%*%' which requires at least 2\"\n[1] \"third\"\n[1] \"1 argument passed to '%*%' which requires at least 2\"\n[1] \"1 argument passed to '%*%' which requires at least 2\"\n"
+  },
+  {
+   "id": "matmul-more-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "W: more than 2 arguments passed to default method of '%*%' \nE: requires numeric/complex matrix/vector arguments \nE: requires numeric/complex matrix/vector arguments \nW: more than 2 arguments passed to default method of '%*%' \nE: requires numeric/complex matrix/vector arguments \nW: more than 2 arguments passed to default method of '%*%' \nE: requires numeric/complex matrix/vector arguments \n"
+  },
+  {
+   "id": "matmul-more-arguments-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 11\n[1] 11\n[1] 11\n[1] 6\n"
+  },
+  {
+   "id": "names-value-missing-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "text-line-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "480 492 \n481 493 \n482 494 \n483 495 \n484 496 \n485 497 \n486 498 \n487 499 \n488 500 \n489 501 \n490 502 \n491 501 6 \n492 502 6 \n493 503 6 \n494 501 9 \n495 502 9 \n496 503 9 \n497 501 12 \n498 502 12 \n499 503 12 \n500 504 12 \n501 505 12 \n502 506 12 \n503 507 12 \n504 508 12 \n"
+  },
+  {
+   "id": "text-line-width-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "490 502 \n491 501 6 \n492 502 6 \n493 503 6 \n494 501 9 \n495 502 9 \n496 503 9 \n497 501 12 \n498 502 12 \n499 503 12 \n500 504 12 \n501 505 12 \n502 506 12 \n503 507 12 \n504 508 12 \n"
+  },
+  {
+   "id": "pairlist-compared-with-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE\n[1] \"comparison (==) is possible only for atomic and list types\"\n[1] \"comparison (<=) is possible only for atomic and list types\"\n[1] \"comparison (>=) is possible only for atomic and list types\"\n[1] \"comparison (!=) is possible only for atomic and list types\"\n[1] \"comparison (<) is possible only for atomic and list types\"\n[1]  TRUE FALSE\n[1] \"comparison (==) is possible only for atomic and list types\"\n"
+  },
+  {
+   "id": "and-or-empty-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"argument is missing, with no default\"\n[1] \"argument is missing, with no default\"\n[1] TRUE\n[1] FALSE\n[1] \"first\"\n"
+  },
+  {
+   "id": "dollar-number-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid subscript type 'double'\"\n[1] \"invalid subscript type 'integer'\"\n[1] \"invalid subscript type 'logical'\"\n[1] \"first\"\n[1] \"first\"\n[1] 5\n"
+  },
+  {
+   "id": "attribute-of-symbol-and-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"formula\"\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "pairlist-pasted",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"`a b`\" \"c\"     \"`+`\"   \"s\"     \"2\"     \"NA\"    \"x + y\"\n[1] \"`a b`\" \"c\"     \"`+`\"   \"s\"     \"2\"     \"NA\"    \"x + y\"\n[1] \"`a b`\" \"c\"     \"`+`\"   \"s\"     \"2\"     \"NA\"    \"x + y\"\n[1] \"p-`a b`\" \"p-c\"     \"p-`+`\"   \"p-s\"     \"p-2\"     \"p-NA\"    \"p-x + y\"\n[1] \"name 1\"      \"name 2\"      \"name 3\"      \"character 4\" \"integer 5\"  \n[6] \"logical 6\"   \"call 7\"     \n[1]  TRUE  TRUE  TRUE FALSE FALSE FALSE FALSE\n"
+  },
+  {
+   "id": "list-in-pairlist-printed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n$a[[1]]\n[1] 5\n\n$a[[2]]\n$a[[2]]$k\n[1] \"u\"\n\n\n\n[[2]]\n[1] 2\n\n[[1]]\nlist()\n\n[[2]]\n[[2]]$k\nNULL\n\n\n"
+  },
+  {
+   "id": "bquote-where-number",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n[1] 2\n[1] 2\n[1] 2\n"
+  },
+  {
+   "id": "bquote-list-attached",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"object 'x' not found\"\n[1] 1\n[1] 7\n[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "bquote-empty-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"subscript out of bounds\"\n[1] \"subscript out of bounds\"\n[1] \"subscript out of bounds\"\n[1] \"value\"\n"
+  },
+  {
+   "id": "bquote-left-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f()\nf(a)\n[1] \"invalid length 0 argument\"\n[1] \"invalid length 0 argument\"\ng(1)\n"
+  },
+  {
+   "id": "bquote-splice-kinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(a = 1, b = 2, 3, k = \"s\", u, v + w)\n[1] \"can only splice vectors\"\n[1] \"can only splice vectors\"\n[1] \"can only splice vectors\"\n[1] \"can only splice vectors\"\n[1] \"can only splice vectors\"\n[1] \"can only splice vectors\"\n"
+  },
+  {
+   "id": "bquote-nested-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "t 2 t 1 t 3 t 5 t 4 f(g(1), 2, 3, h(4, 5))\nt 1 t 2 f(1, g(2))\n"
+  }
+ ],
+ "file": "rill-tests/lang/test_14.R",
+ "format": "rill-out",
+ "v": 1
+}
