@@ -181,3 +181,9 @@ see(ordered(TRUE, levels = table("x"), labels = "z"))
 #-- t4-gl-function-kinds
 r <- function(e, ...) tryCatch({ e; "value" }, error = function(e, ...) conditionMessage(e))
 print(r(gl(2, mean))); print(r(gl(2, sum))); print(r(gl(2, rep))); print(r(gl(1:2, mean))); print(r(gl(1:2, sum)))
+#-- t4-header-in-sapply
+f <- factor(c("a", "b"))
+sapply(list(f), "[", 1, 2)
+#-- t4-header-in-lapply
+f <- factor(c("a", "b"))
+lapply(list(f), function(x, ...) x[1, 2])
