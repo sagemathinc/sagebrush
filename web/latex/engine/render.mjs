@@ -1208,7 +1208,7 @@ class Renderer {
   // (a title block's place, and the title's fields as they are there, today's date in the language there: a later \title is
   //  the next \maketitle's)
   titleMark(flow, base = this.ctr.footnote) {
-    const m = this.meta, t = { ...m, tf: { ...m.tf }, from: this.tkFrom, to: m.thanks.length, base, fmt: this.fmt, ctr: { ...this.ctr }, appendix: this.appendix, sage: { ...this.metaSage } };
+    const m = this.meta, t = { ...m, tf: { ...m.tf }, from: this.tkFrom, to: m.thanks.length, base, fmt: this.fmt, ctr: { ...this.ctr }, appendix: this.appendix, pfx: { ...this.pfx }, sage: { ...this.metaSage } };
     this.titles.push(t);
     if (this.hasTitle(m)) { this.tkFrom = t.to; delete m.tf.other; }
     // (llncs's \maketitle clears the fields; beamer's and tufte's notes step the footnote number; acmart's abstract, set after it, is numbered with the text; elsewhere it starts again)
@@ -1833,7 +1833,7 @@ class Renderer {
   //  document's \thefootnote, as it is at the title, its counters too)
   noteSym(n, m) {
     if ((!this.titlePage() || this.koma) && !NUM_NOTES.test(this.cls)) return fnsym(n);
-    const { fmt, ctr, appendix } = this; if (m?.ctr) ({ fmt: this.fmt, ctr: this.ctr, appendix: this.appendix } = m); const k = this.noteMark(n, false)[0]; Object.assign(this, { fmt, ctr, appendix }); return k;
+    const { fmt, ctr, appendix, pfx } = this; if (m?.ctr) ({ fmt: this.fmt, ctr: this.ctr, appendix: this.appendix, pfx: this.pfx } = m); const k = this.noteMark(n, false)[0]; Object.assign(this, { fmt, ctr, appendix, pfx }); return k;
   }
   thanksMark(k, m) { if (k < 0) return this.noteSym(-1 - k, m); for (const [j, n] of this.thanksOrder(m)) if (j === k) return this.noteSym(n, m); return ""; }
 
