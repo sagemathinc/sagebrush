@@ -13,9 +13,14 @@ const CELL_CSS = `
 .sbnb .cell .me-c > :is(p, ul, ol, blockquote, .me-tb, .me-cb, .me-raw), .sbnb .cell .me-c blockquote > :not(:last-child) { margin: .5em 0; } .sbnb .cell .me-c > :first-child { margin-top: .2em; } .sbnb .cell .me-c .me-mb { margin: 1.3em 0; } .sbnb .cell .me-mb:not(.me-on) { line-height: 0; } .sbnb .cell .me-mb .me-atom { line-height: 1.5; } .sbnb .cell .me-c :is(.math.display, .katex-display) { margin: 0; }
 .sbnb .cell .me > .me-more { position: absolute; bottom: 2px; right: 4px; z-index: 1; border: 1px solid var(--line); border-radius: 5px; background: var(--cell); color: var(--muted); font: 12px/1.4 system-ui, sans-serif; padding: 0 6px; cursor: pointer; opacity: 0; } .sbnb .cell .me:is(:hover, :focus-within) > .me-more, .sbnb .cell .me > .me-more[aria-expanded=true] { opacity: 1; }
 `;
-export type Typed = { e: Event | null; type: string; chars: number };
+/** (`refused`: composed by an input method since the text was read-only: not taken, though it may be written again now) */
+export type Typed = { e: Event | null; type: string; chars: number; refused?: boolean };
 export interface Parts {
   value: string;
+  /** what the text was before, oldest first, as it was typed in another editor: Undo goes back through it */
+  past?: string[];
+  /** read-only now? */
+  locked?(): boolean;
   placeholder: string;
   /** the person changed the text; `how`: what the input journal keeps of it */
   onChange(text: string, how: Typed): void;
@@ -38,30 +43,29 @@ export function open(o: Parts) {
   }
   const box = document.createElement("div");
   // (the event now under way in the editor: what a change came from. Cleared after it: a change by the page has none)
-  let now: Event | null = null, text = o.value, at = -1, setting = false, page = false;
+  let now: Event | null = null, text = o.value, at = -1, setting = false, page = false, clip = 0, refused = false, dead = false;
+  // (what differs: from s, up to x in one and y in the other)
+  const span = (a: string, b: string) => { let s = 0, x = a.length, y = b.length; while (s < x && s < y && a[s] === b[s]) s++; while (x > s && y > s && a[x - 1] === b[y - 1]) { x--; y--; } return [s, x, y]; };
   const how = (to: string): Typed => {
     const e = now as InputEvent & ClipboardEvent & CompositionEvent | null, k = e?.type === "keydown" ? (e as any as KeyboardEvent) : null;
     if (page) return { e, type: "", chars: 0 };
     // (how much went and came: all but what both begin and end with)
-    let s = 0, x = text.length, y = to.length;
-    while (s < x && s < y && text[s] === to[s]) s++;
-    while (x > s && y > s && text[x - 1] === to[y - 1]) { x--; y--; }
-    const out = x - s, d = y - s || out;
+    const [s, x, y] = span(text, to), out = x - s, d = y - s || out;
     // (a button of the bar under a paste, which isn't in the editor's element)
     if (!e) return { e, type: "insertReplacementText", chars: d };
-    if (e.type === "paste" || e.type === "drop") return { e, type: e.type === "drop" ? "insertFromDrop" : "insertFromPaste", chars: ((e.clipboardData ?? (e as any as DragEvent).dataTransfer)?.getData("text/plain") ?? "").replace(/\r\n?/g, "\n").length };
+    if (e.type === "paste" || e.type === "drop") return { e, type: e.type === "drop" ? "insertFromDrop" : "insertFromPaste", chars: clip };
     if (e.type === "cut") return { e, type: "deleteByCut", chars: out };
-    if (e.type === "compositionend") return { e, type: "insertCompositionText", chars: e.data?.length ?? 0 };
+    if (e.type === "compositionend") return { e, type: "insertCompositionText", chars: e.data?.length ?? 0, refused };
     const t = e.inputType;
-    if (t) return { e, type: t, chars: t === "insertText" && e.data ? e.data.length : t.startsWith("delete") ? out : d };
+    if (t) return { e, type: t, chars: t === "insertText" && e.data ? e.data.length : t === "insertFromPaste" || t === "insertFromDrop" ? clip || d : t.startsWith("delete") ? out : d };
     if (k && /^[zy]$/i.test(k.key) && (k.ctrlKey || k.metaKey)) return { e, type: k.shiftKey || /y/i.test(k.key) ? "historyRedo" : "historyUndo", chars: d };
     const type = k?.key === "Enter" ? "insertParagraph" : k?.key === "Backspace" ? "deleteContentBackward" : k?.key === "Delete" ? "deleteContentForward" : y > s ? "insertReplacementText" : "deleteContent";
     return { e, type, chars: type.startsWith("delete") ? out : d };
   };
   const moved = () => { if (ed.m.f === at) return; at = ed.m.f; if (ed.focused || ed.ta) o.onCaret(now, at); };
   const ed: Editor = new Editor(box, {
-    value: o.value, placeholder: o.placeholder, label: "Markdown cell", breaks: false, fromHtml, remote: o.remote,
-    onChange(v) { const h = how(v); text = v; at = ed.m.f; o.onChange(v, h); },
+    value: o.past?.[0] ?? o.value, placeholder: o.placeholder, label: "Markdown cell", breaks: false, fromHtml, remote: o.remote,
+    onChange(v) { if (dead) return; const h = how(v); text = v; at = ed.m.f; o.onChange(v, h); },
     onSelect() { if (ed && !setting) moved(); },
     onFocus() { setTimeout(() => { if (el.contains(document.activeElement)) { at = -1; moved(); } }, 0); }, // (back in this cell: said again)
     onKey(e) {
@@ -87,8 +91,21 @@ export function open(o: Parts) {
   more.onmousedown = (e) => e.preventDefault();
   more.onclick = (e) => menu(ed, more, { byKey: !e.detail });
   el.append(more);
+  el.addEventListener("compositionstart", () => { refused = !!o.locked?.(); }, true);
+  // (in the source view the change comes after its paste, and no longer says what was pasted)
+  for (const t of ["paste", "drop"]) el.addEventListener(t, (e) => { clip = (((e as ClipboardEvent).clipboardData ?? (e as DragEvent).dataTransfer)?.getData("text/plain") ?? "").replace(/\r\n?/g, "\n").length; }, true);
   for (const t of ["beforeinput", "keydown", "paste", "cut", "drop", "compositionend", "input", "pointerdown", "click", "keyup", "mouseup"]) el.addEventListener(t, (e) => { now = e; setTimeout(() => setTimeout(() => { if (now === e) now = null; }, 0), 0); }, true); // (a checkbox is ticked a moment after its click)
   for (const t of ["keyup", "mouseup"]) el.addEventListener(t, () => { if (ed.ta) moved(); });
+  if (o.past) {
+    setting = true;
+    for (const v of [...o.past.slice(1), o.value]) {
+      const T = v.replace(/\r\n?/g, "\n"), [, x, y] = span(ed.m.T, T);
+      if (v === ed.value) continue;
+      ed.m.set(x); ed.whole("type", v, true);
+      const u = ed.undos.at(-1); if (u) u.a1 = u.f1 = y;
+    }
+    setting = false; at = ed.m.f;
+  }
   return {
     el, editor: ed, field: null as HTMLTextAreaElement | null, fieldOffset: 0,
     get value() { return ed.value; },
@@ -101,11 +118,12 @@ export function open(o: Parts) {
       const d = document as any, p = d.caretPositionFromPoint?.(where.x, where.y), r = p ? null : d.caretRangeFromPoint?.(where.x, where.y), n = p?.offsetNode ?? r?.startContainer;
       if (n && ed.c.contains(n)) ed.go(ed.place(n, p ? p.offset : r.startOffset)); else ed.focus("end");
     },
-    insert(md: string) { page = true; try { ed.insert(md); } finally { page = false; } },
+    /** a picture's Markdown, in a paragraph of its own */
+    insert(md: string) { page = true; try { ed.insert(md, true); } finally { page = false; } },
     /** what an input method has so far goes into the text now */
     settle() { if (ed.comp) (ed.ta ?? ed.c).blur(); },
     /** the text as it is, after a change that isn't taken (read-only): nothing to undo */
     refuse(v: string) { const p = ed.m.f; text = v; setting = true; try { ed.load(v); ed.m.set(Math.min(p, v.length)); ed.draw(); } finally { setting = false; } at = ed.m.f; },
-    destroy() { this.settle(); ed.destroy(); },
+    destroy() { if (el.isConnected) this.settle(); dead = true; ed.destroy(); },
   };
 }
