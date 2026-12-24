@@ -468,6 +468,47 @@ test("what a waiting Run leaves alone is decided once: no later round runs it, n
   assert.deepEqual([rep.ran, rep.notRun!.sort()], [[], ["c0", "c1"]]);
 });
 
+test("a skipped Run's new text is what a later Run of a cell that needs it runs first; an unchanged one isn't run again", async () => {
+  // an object changed in place: the cell edited here, its Run skipped as the definition changed in the file
+  const list = await shared(["values = []", "values.append(1)", "print(values)"]);
+  await list.r.runAll();
+  list.write(1, "values.append(2)", false);
+  let p = list.r.run(["c1"]);
+  list.write(0, "values = [10]");
+  assert.deepEqual([(await p).ran, (await p).notRun!.sort()], [[], ["c0", "c1"]]);
+  assert.deepEqual((await list.r.run(["c2"])).ran, ["c0", "c1", "c2"]);
+  assert.deepEqual([list.r.submitted("c0"), list.r.submitted("c1")], ["values = [10]", "values.append(2)"]);
+  // (then nothing waits any more)
+  assert.deepEqual((await list.r.run(["c2"])).ran, ["c2"]);
+  // a cell never submitted
+  const fresh = await shared(["values = []", "print(values)"]);
+  await fresh.r.runAll();
+  fresh.r.host.cells().splice(1, 0, { id: "new", code: "values.append(2)", version: {} });
+  p = fresh.r.run(["new"]);
+  fresh.write(0, "values = [10]");
+  assert.deepEqual((await p).ran, []);
+  assert.deepEqual((await fresh.r.run(["c1"])).ran, ["c0", "new", "c1"]);
+  assert.equal(fresh.r.submitted("new"), "values.append(2)");
+  // a name defined
+  const name = await shared(["a = 1", "b = a", "print(b)"]);
+  await name.r.runAll();
+  name.write(0, "a = 2", false);
+  name.write(1, "b = a + 1", false);
+  p = name.r.run(["c1"], { pending: ["c0"] });
+  name.write(0, "a = 10");
+  assert.deepEqual((await p).ran, []);
+  assert.deepEqual((await name.r.run(["c2"])).ran, ["c0", "c1", "c2"]);
+  assert.deepEqual([name.r.submitted("c0"), name.r.submitted("c1")], ["a = 10", "b = a + 1"]);
+  // skipped with the text it ran with: its value is good, and it isn't run again
+  const same = await shared(["a = 1", "b = a", "print(b)"]);
+  await same.r.runAll();
+  same.write(0, "a = 2", false);
+  p = same.r.run(["c1"], { pending: ["c0"] });
+  same.write(0, "z = 3");
+  assert.deepEqual([(await p).ran, (await p).notRun!.sort()], [[], ["c0", "c1"]]);
+  assert.deepEqual((await same.r.run(["c2"])).ran, ["c2"]);
+});
+
 test("cycles and syntax errors", async () => {
   const nb = notebook(["a = b", "b = a", "x = (", "c = 1"]);
   nb.r.budget = Infinity;

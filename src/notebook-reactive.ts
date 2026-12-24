@@ -271,7 +271,7 @@ export class Reactive {
   private errorsView = new MapView<string, CellError[]>([], this.errorMap);
   stale = new Set<string>();
   /** the cells last seen manual, until submitted unmarked: code registered for one was only to be run by hand (byHand) */
-  wasManual = new Set<string>();
+  waitsForRun = new Set<string>();
   /** each cell's last run time (ms), for the budget's prediction */
   times = new Map<string, number>();
   /** Outcomes belong to this session only. Restart clears them and late results cannot repopulate them. */
@@ -422,7 +422,7 @@ export class Reactive {
   private async loadNow(opts: { stale?: boolean; fresh?: Pick<Set<string>, "has"> }): Promise<RunReport> {
     {
       const cells = this.host.cells();
-      this.wasManual = new Set(cells.filter((c) => c.manual).map((c) => c.id));
+      this.waitsForRun = new Set(cells.filter((c) => c.manual).map((c) => c.id));
       await this.registerAll(new Map(cells.map((c) => [c.id, c.code])), cells, undefined, new Map(cells.map((c) => [c.id, c.version])));
       this.setErrors(new Map(this.graph.errors));
       for (const [id, errors] of this.errors) this.host.status(id, { state: "error", errors });
@@ -875,9 +875,9 @@ export class Reactive {
   private byHand(cells = this.host.cells()): Map<string, "manual" | "changed"> {
     const out = new Map<string, "manual" | "changed">();
     for (const c of cells) {
-      if (c.manual) { this.wasManual.add(c.id); out.set(c.id, "manual"); }
-      else if (!this.wasManual.has(c.id)) continue;
-      else if (this.registered.get(c.id)?.source === c.code) this.wasManual.delete(c.id);
+      if (c.manual) { this.waitsForRun.add(c.id); out.set(c.id, "manual"); }
+      else if (!this.waitsForRun.has(c.id)) continue;
+      else if (this.registered.get(c.id)?.source === c.code) this.waitsForRun.delete(c.id);
       else out.set(c.id, "changed");
     }
     return out;
@@ -925,6 +925,9 @@ export class Reactive {
       for (const id of blocked) {
         const note = written.has(id) ? "not run: changed in the file after you pressed Run" : "not run: a cell it needs changed in the file after you pressed Run";
         this.leave.set(id, note);
+        // (its Run was asked for with a text it isn't registered with: a Run that needs it later runs that text first, not
+        // the older one; with the text it has run, its value is still good)
+        if (this.registered.get(id)?.source !== cells.find((c) => c.id === id)!.code) this.waitsForRun.add(id);
         // (only said: nothing ran, so one that was up to date still is, and its value can be used)
         this.host.status(id, { state: "stale", why: "changed", note });
       }
@@ -970,7 +973,7 @@ export class Reactive {
       if (ids.includes(c.id)) {
         sources.set(c.id, c.code);
         versions.set(c.id, c.version);
-        if (!c.manual) this.wasManual.delete(c.id);
+        if (!c.manual) this.waitsForRun.delete(c.id);
       } else if (this.registered.has(c.id)) sources.set(c.id, this.registered.get(c.id)!.source);
     }
     const eff = await this.effectiveCodes(sources);
@@ -996,7 +999,7 @@ export class Reactive {
       for (const n of [...(this.registered.get(id)!.analysis?.mutations ?? []), ...(this.registered.get(id)!.analysis?.deleted ?? []), ...(this.registered.get(id)!.analysis?.unbinds ?? [])]) oldMutations.add(n);
       if (!this.errors.has(id)) for (const n of this.defsOf(id)) { forgetNow.add(n); forgetCells.add(id); }
       this.registered.delete(id);
-      this.wasManual.delete(id);
+      this.waitsForRun.delete(id);
       this.stale.delete(id);
       this.times.delete(id);
       this.outcome.delete(id);
