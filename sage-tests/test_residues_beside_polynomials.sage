@@ -29,3 +29,8 @@ def attempt(f):
 for R in (QQ['x, y'], ZZ['x, y'], GF(7)['x, y'], RR['x, y'], Frac(QQ['x, y'])):
     print([attempt(lambda: R(s)) for s in ('0x10', '0b101*x', '0o17', '1_000*x', 'x^0x2', 'x^1_0', '0x1e3', '0x1e+3', '017', '0_7', '1__0 + x')])
 print(RR['x, y']('1_0.5*x + 1e1_0'))
+
+# (fields of one size with other generators, after the merge of master)
+A, B, C = GF(5, modulus='conway'), GF(5, modulus='first_lexicographic'), GF(5)
+print([X == Y for X in (A, B, C) for Y in (A, B, C, GF(5, modulus='conway'))], hash(A) == hash(GF(5, modulus='conway')))
+print([(X(2) + Y(1)).parent() is X for X in (A, B, C) for Y in (A, B, C, Zmod(5))], (Zmod(5)(2) + A(1)).parent() is A)

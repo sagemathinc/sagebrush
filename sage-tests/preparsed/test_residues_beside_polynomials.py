@@ -30,3 +30,8 @@ def attempt(f):
 for R in (QQ['x, y'], ZZ['x, y'], GF(_sage_const_7 )['x, y'], RR['x, y'], Frac(QQ['x, y'])):
     print([attempt(lambda: R(s)) for s in ('0x10', '0b101*x', '0o17', '1_000*x', 'x^0x2', 'x^1_0', '0x1e3', '0x1e+3', '017', '0_7', '1__0 + x')])
 print(RR['x, y']('1_0.5*x + 1e1_0'))
+
+# (fields of one size with other generators, after the merge of master)
+A, B, C = GF(_sage_const_5 , modulus='conway'), GF(_sage_const_5 , modulus='first_lexicographic'), GF(_sage_const_5 )
+print([X == Y for X in (A, B, C) for Y in (A, B, C, GF(_sage_const_5 , modulus='conway'))], hash(A) == hash(GF(_sage_const_5 , modulus='conway')))
+print([(X(_sage_const_2 ) + Y(_sage_const_1 )).parent() is X for X in (A, B, C) for Y in (A, B, C, Zmod(_sage_const_5 ))], (Zmod(_sage_const_5 )(_sage_const_2 ) + A(_sage_const_1 )).parent() is A)

@@ -34,3 +34,5 @@ True True False
 [16.0000000000000, 5.00000000000000*x, 15.0000000000000, 1000.00000000000*x, x^2, x^10, 483.000000000000, 33.0000000000000, 17.0000000000000, 'refused', 'refused']
 [16, 5*x, 15, 1000*x, x^2, x^10, 483, 33, 17, 'refused', 'refused']
 10.5000000000000*x + 1.00000000000000e10
+[True, False, False, True, False, True, False, False, False, False, True, False] True
+[True, True, True, True, True, True, True, True, True, True, True, True] True

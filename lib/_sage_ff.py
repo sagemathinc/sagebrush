@@ -246,13 +246,14 @@ class IntegerModRing_(_ParentMethods):
         return "Ring of integers modulo %d" % self._n
 
     def __eq__(self, other):
-        # (Zmod(-3) == Zmod(3); a subclass, as the residue field of a prime ideal, equals only itself)
+        # (Zmod(-3) == Zmod(3); GF(5, modulus='conway') has another generator than GF(5); a subclass, as the residue
+        # field of a prime ideal, equals only itself)
         if type(self) is not IntegerModRing_ or type(other) is not IntegerModRing_:
             return self is other
-        return (self._n, self._is_gf) == (other._n, other._is_gf)
+        return (self._n, self._is_gf, self._gen_value) == (other._n, other._is_gf, other._gen_value)
 
     def __hash__(self):
-        return hash((self._n, self._is_gf))
+        return hash((self._n, self._is_gf, self._gen_value))
 
     def _latex_(self):
         return "\\Bold{F}_{%d}" % self._n if self._is_gf else "\\ZZ/%d\\ZZ" % self._n
@@ -1095,7 +1096,7 @@ class IntegerMod:
         if isinstance(b, IntegerMod) and b._parent is not self._parent:
             na, nb = self._parent._n, b._parent._n
             if na == nb:
-                parent = b._parent if b._parent._is_gf else self._parent
+                parent = b._parent if b._parent._is_gf and not self._parent._is_gf else self._parent
                 return parent, self._v, b._v
             if na % nb == 0:
                 return b._parent, self._v % nb, b._v
@@ -1444,7 +1445,7 @@ class IntegerMod:
             ValueError: logarithm with base 3 is not defined since it is not a unit modulo 9
         """
         n = self._parent._n
-        if n == 1 and b is not None:
+        if n == 1:
             return _Integer(0)
         if not self.is_unit():
             raise ValueError("logarithm of %s is not defined since it is not a unit modulo %d" % (self, n))
