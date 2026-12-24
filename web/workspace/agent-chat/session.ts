@@ -2,7 +2,7 @@
 // threads, the person's messages and their queue, the paired agent's turns and permission cards, and a scripted turn
 // where the page offers one. Drawing, persistence and the page's words are the host's, passed in.
 import { apply, awayTurn, chatAgent, dropWithheldInputs, newThread, type Draft, type Gap, type RunPlace, type Thread, type Turn, type TurnEvent, type UserEntry } from "./events";
-import { UNTITLED, isNamed, retitle, titleOf } from "./title";
+import { UNTITLED, isNamed, retitle, titled, titleOf } from "./title";
 import { putRuns, runsOf } from "./thread-merge";
 import type { AgentPairing } from "../agent-pair";
 import { PermissionCards } from "../agent-cards";
@@ -1027,7 +1027,7 @@ export class ChatSession {
     this.sure.delete(entry.id);
     const named = isNamed(thread);
     thread.entries.splice(thread.entries.indexOf(entry), 1);
-    if (!named) thread.title = titleOf(thread);
+    if (!named) titled(thread, titleOf(thread));
     thread.removed = [...(thread.removed ?? []), entry.id].sort();
     this.setQueue(thread, this.waiting(thread).filter((e) => e !== entry));
     this.save();

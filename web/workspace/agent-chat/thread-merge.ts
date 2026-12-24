@@ -22,7 +22,7 @@
 import type { Artifact, Gap, Part, RunPlace, Thread, ToolCall, Turn, UserEntry } from "./events";
 import { chatAgent, withoutWithheld } from "./events";
 import { mergeReader } from "./reader-model";
-import { isNamed, titleOf } from "./title";
+import { isNamed, titled, titleOf } from "./title";
 
 type Entry = UserEntry | Turn;
 export const entryKey = (e: Entry) => (e.kind === "turn" ? "t:" + e.turn_id : "u:" + e.id);
@@ -299,7 +299,7 @@ export function mergeList3<T>(base: T[] | undefined, mine: T[], theirs: T[], key
 }
 
 // (merged by their own rules below; every other field of a chat three ways, as a whole)
-const OWN = new Set(["id", "named", "entries", "artifacts", "closed", "applied_seq", "agent_seq", "agent_instance", "agent_since", "agent_name", "agent_gap", "agent_runs", "agent", "queue", "removed", "reader"]);
+const OWN = new Set(["id", "named", "made", "entries", "artifacts", "closed", "applied_seq", "agent_seq", "agent_instance", "agent_since", "agent_name", "agent_gap", "agent_runs", "agent", "queue", "removed", "reader"]);
 
 // (an open model's working folder (web/agents/om/folder.ts): its name and the clear it was named at say one thing
 //  together, so they come from one copy; the folders before it (omOld, with the other copy's own) and the files of older
@@ -372,15 +372,22 @@ export function mergeThread(base: Thread | undefined, mine: Thread, theirs: Thre
     const v = mc && tc ? (old ? (B ? m : t !== undefined ? t : m) : either(m, t)) : mc ? m : t;
     if (v !== undefined) out[k] = v;
   }
-  // (a title the person gave wins over one the page made of the chat's messages, whichever came last; two the page made,
-  //  each of its own copy's messages: the one all of them together give, as when the message it was made of is gone)
+  // (a title the person gave wins over one the page made of the chat's messages, whichever came last; where the page made
+  //  both, it's the one all the messages together give, in their order here: the same for either tab)
   const [mn, tn] = [mine, theirs].map((t) => (t.named ? 2 : isNamed(t) ? 1 : 0));
-  if (mn !== tn) out.title = (mn > tn ? mine : theirs).title;
-  else if (!mn) {
-    const all = { ...theirs, title: out.title as string, entries };
-    if ((mine.title !== theirs.title && (!base || (mine.title !== base.title && theirs.title !== base.title))) || isNamed(all)) out.title = titleOf(all);
+  let made: string | undefined;
+  if (mn || tn) {
+    if (mn !== tn) out.title = (mn > tn ? mine : theirs).title;
+    if (mine.named || theirs.named) out.named = true;
+    // (what an older page's name for it left of the page's own: never taken for the title's mark)
+    else made = mn > tn ? mine.made : tn > mn ? theirs.made : (either(mine.made, theirs.made) as string | undefined);
+    if (made === out.title) made = undefined;
+  } else {
+    const all: Thread = { ...theirs, entries };
+    titled(all, titleOf(all));
+    out.title = all.title; made = all.made;
   }
-  if (mine.named || theirs.named) out.named = true;
+  if (made !== undefined) out.made = made;
   const folder = folderSide(M, T, B, entries, old);
   for (const k of FOLDER) if (folder[k] !== undefined) out[k] = folder[k];
   const before = oldOf(M, T, out.omFolder);
