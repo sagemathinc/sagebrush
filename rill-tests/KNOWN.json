@@ -2560,6 +2560,21 @@
    "reason": "R 4.5.3's mean of doubles isn't the exact mean rounded here, Rill's is (design/rill.md section 14): the last digit of median()",
    "sha256": "734597a329a8a1b3ba52e09a098c34a6f6f45523584ae966dc88f53e80aeebcd"
   },
+  "rill-tests/vec/test_91.R#v91-sum-past-largest": {
+   "class": "r-inexact",
+   "reason": "R gives Inf for a result whose nearest double is the largest one; Rill gives that double (documented deviation, design/rill.md section 14)",
+   "sha256": "5b34a5f150aaa362a29a73fb06f1a9aed89641cb256c8614445227f6439fb0c5"
+  },
+  "rill-tests/vec/test_91.R#v91-prod-past-largest": {
+   "class": "r-inexact",
+   "reason": "R gives Inf for a result whose nearest double is the largest one; Rill gives that double (documented deviation, design/rill.md section 14)",
+   "sha256": "c7532d4ac00eb6fb5c1cdeaae69e00b7ea9eaa91f08be619c32512f2bd821906"
+  },
+  "rill-tests/vec/test_91.R#v91-mean-largest-three": {
+   "class": "r-inexact",
+   "reason": "R gives Inf for a result whose nearest double is the largest one; Rill gives that double (documented deviation, design/rill.md section 14)",
+   "sha256": "349f68121f2ffb70fd69aafe2cddf4d6bb6bef2daf79815479b745c2c3010dc7"
+  },
   "rill-tests/df/test_89.R#factor-with-an-na-level-as-a-key": {
    "class": "not-implemented",
    "reason": "merge() by a factor that has NA as a level is refused (B)",

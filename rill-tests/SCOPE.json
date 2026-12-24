@@ -420,6 +420,7 @@
   "rill-tests/pkgs/test_9.R",
   "rill-tests/dplyr/test_7795.R",
   "rill-tests/vec/test_90.R",
+  "rill-tests/vec/test_91.R",
   "rill-tests/df/test_89.R",
   "rill-tests/df/test_90.R",
   "rill-tests/apply/test_42.R",
