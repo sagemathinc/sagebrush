@@ -94,3 +94,7 @@ options(digits = 3); x <- tryCatch(stop("a"), error = function(e) 1); y <- as.ch
 options(digits = 3); for (i in 1:2) y <- i; max("3.141", pi)
 #-- text-after-options-and-a-loop-that-agrees
 options(digits = 3); for (i in 1:2) y <- i; max("9", pi)
+#-- text-after-options-and-a-function-called-twice
+options(digits = 3); f <- function(x) { if (x > 5) return(0); x + 1 }; y <- f(1); y <- f(1); max("3.141", pi)
+#-- text-after-options-and-a-function-that-calls-itself
+options(scipen = 10); f <- function(x) if (x < 1) 0 else x + f(x - 1); y <- f(10); min("15", 100000)

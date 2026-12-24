@@ -537,8 +537,6 @@ class Session:
                         "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
         # (the digits and scipen that may be the last value printed's, as pairs: summary._num_str)
         self.printed_options = {(7, 0)}
-        # (those options() has set since, while nothing has written a value: summary.options_changed)
-        self.unwritten = set()
         # (the condition handlers established, innermost first, as (conditions.Handler, the rest) or None, and the
         # restarts likewise; the last error's text, geterrmessage())
         self.handlers = self.restarts = None
@@ -1713,10 +1711,6 @@ class Session:
             raise RError("%d argument%s passed to '%s' which requires %d" %
                          (n, "" if n == 1 else "s", name, CONTROL_ARITY[name]), e)
         if name in ("if", "for", "while", "repeat"):
-            if self.unwritten and name != "if":
-                # (max("3.141", pi) after options(digits = 3) is "3.141" once a loop has run, R 4.5.3:
-                # vec/test_84's text-after-options-and-a-loop)
-                self.printed_options |= self.unwritten
             if name == "for":
                 if not isinstance(args[0][1], Sym):
                     raise RError("non-symbol loop variable", e)

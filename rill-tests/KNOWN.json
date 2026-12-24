@@ -1684,6 +1684,31 @@
    "class": "not-implemented",
    "reason": "the digits that count for max() after options() and a loop (B)",
    "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
+  },
+  "rill-tests/vec/test_84.R#text-after-options-and-as-character": {
+   "class": "not-implemented",
+   "reason": "max() of a number and a string after options(digits =): whether the new digits count depends on what R has run since (B)",
+   "sha256": "252334a867379851f06813e10e78fc80f569b3ae6deb686a017d567ce7c2e006"
+  },
+  "rill-tests/vec/test_84.R#text-after-options-refused": {
+   "class": "not-implemented",
+   "reason": "the digits that count for max() after options(digits =) (B)",
+   "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
+  },
+  "rill-tests/vec/test_84.R#text-right-after-options": {
+   "class": "not-implemented",
+   "reason": "the digits that count for max() right after options(digits =) or (scipen =) (B)",
+   "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
+  },
+  "rill-tests/vec/test_84.R#text-after-options-and-a-function-called-twice": {
+   "class": "not-implemented",
+   "reason": "the digits that count for max() after options() and a function called twice, which R then compiles (B)",
+   "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
+  },
+  "rill-tests/vec/test_84.R#text-after-options-and-a-function-that-calls-itself": {
+   "class": "not-implemented",
+   "reason": "the scipen that counts for min() after options() and a function that calls itself (B)",
+   "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
   }
  },
  "format": 1
