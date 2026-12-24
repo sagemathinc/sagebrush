@@ -151,6 +151,11 @@ for (const [group, files] of [["mod-scipy-interpolate", ["scipy/_bsplines.py", "
   ok(JSON.stringify(Object.keys(JSON.parse(spi.chunks.get(c.src.file).toString()).files).sort()) === JSON.stringify(files), "its chunk holds exactly " + files.join(", "));
 }
 ok(spi.manifest.files["scipy/_lsq_extra.py"] === "mod-scipy" && spi.manifest.files["scipy/__init__.py"] === "mod-scipy" && spi.manifest.files["scipy/optimize.py"] === "mod-scipy-optimize", "a name that only starts alike stays in mod-scipy: " + JSON.stringify(spi.manifest.files));
+// (scipy.sparse's graph algorithms, csgraph: mod-scipy-csgraph, apart from the arrays and linalg)
+const spg = libChunks({ "core.py": "", "scipy/__init__.py": "", "scipy/sparse/__init__.py": "", "scipy/sparse/_arrays.py": "A = 1\n", "scipy/sparse/csgraph.py": "G = 1\n", "scipy/sparse/linalg/__init__.py": "" },
+  { py: rec({ "py|core": mod("core.py") }) }, "b");
+ok(spg.manifest.files["scipy/sparse/csgraph.py"] === "mod-scipy-csgraph" && ["__init__", "_arrays", "linalg/__init__"].every((f) => spg.manifest.files[`scipy/sparse/${f}.py`] === "mod-scipy-sparse"), "scipy.sparse.csgraph: a group of its own: " + JSON.stringify(spg.manifest.files));
+ok(spg.manifest.chunks["mod-scipy-csgraph"]?.src && !spg.manifest.chunks["mod-scipy-csgraph"].pre && Object.values(spg.manifest.modes).every((g) => !g.includes("mod-scipy-csgraph")), "mod-scipy-csgraph: sources only, and no mode's start fetches it");
 // (live data, fredapi, yfinance and their bridge _sbdata_live, is one group, mod-live-data: three top-level
 // names, let through the clash check on purpose; a name that only starts alike stays in its own mod- group)
 const ld = libChunks({ "core.py": "", "fredapi.py": "F = 1\n", "yfinance.py": "Y = 1\n", "_sbdata_live.py": "S = 1\n", "fredapi_extra.py": "" }, { py: rec({ "py|core": mod("core.py") }) }, "b");

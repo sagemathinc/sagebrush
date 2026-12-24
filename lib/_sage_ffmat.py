@@ -302,7 +302,18 @@ def _meet(a, b):
     F = _common_field(a, b)
     if F is None and _mod_ring(a) and _mod_ring(b):
         F = _mod_pushout(a, b)
+    if F is None and _nf_base(a if _num_kind(b) else b) and _num_kind(b if _num_kind(b) else a):
+        F = _embedded_field(a, b) if _num_kind(b) else _embedded_field(b, a)
     return F
+
+
+def _embedded_field(K, P):
+    """The numerical field P, or its complex one for a field that is not real, where the number field K meets it
+    by its embedding; None without one."""
+    nf = _sys.modules["_sage_nf"]
+    if not nf._nf_embedded(K):
+        return None
+    return P if nf._more()._nf_real(K) else _complexified(P)
 
 
 def _numerical_pair(a, b):
@@ -596,6 +607,12 @@ def _strict_base(B):
     return _nf_ring(B)
 
 
+def _is_residue(o):
+    """Whether o is an element of a finite field or Z/n (_sage_ff is loaded if there is one)."""
+    ff = _sys.modules.get("_sage_ff")
+    return ff is not None and isinstance(o, (ff.IntegerMod, ff.FiniteFieldElement))
+
+
 def _admit(B, o):
     """o as an element of B when Sage coerces it into B, else None.  Over
     the strict bases (_strict_base) that is an integer, a rational in
@@ -614,6 +631,8 @@ def _admit(B, o):
             # field, CDF(0)*matrix(RDF, ...) over CDF as Sage: _pushout; not
             # converted into the real field, which dropped a zero imaginary part)
             return None
+        if k is not None and _is_residue(o):
+            return None  # (a residue is no real number: matrix(RR, [[1]])*GF(11)(3) was over RR)
         try:
             return B(o)
         except (TypeError, ValueError):
@@ -632,6 +651,9 @@ def _admit(B, o):
             return None
         import _sage_qqbar as qb
         if P is B or P == B or (B is qb.QQbar and P is qb.AA):
+            return B(o)
+        if type(P).__name__ == "Order" and P.number_field() is B:
+            # (an element of one of the field's orders)
             return B(o)
         if _nf_ring(B) and _nf_ring(P) and _nf()._nf_pushout(B, P) is B:
             return B(o)
@@ -664,6 +686,10 @@ def _pushout(B, o):
         # RDF with CC is CC)
         if _nf_ring(B):
             # (a scalar of a larger number field, or of AA or QQbar: that field)
+            import _sage_matrix
+            P = _sage_matrix._inexact_parent(o)
+            if P is not None:
+                return _embedded_field(B, P)
             P = _scalar_parent(o)
             if P is None or P is B or not (_nf_ring(P) or P is qb.QQbar or P is qb.AA):
                 return None
@@ -873,6 +899,26 @@ def _vector_pushout(R, S):
     """
     if R is S or R == S:
         return R
+    import _sage_matrix
+    if _sage_matrix._poly_base(R) or _sage_matrix._poly_base(S):
+        from _sage_frac import _FractionField
+        if not _sage_matrix._poly_base(R):
+            R, S = S, R
+        A = R.ring() if isinstance(R, _FractionField) else R
+        if _sage_matrix._poly_base(S):
+            B = S.ring() if isinstance(S, _FractionField) else S
+            if A.variable_name() != B.variable_name():
+                return None
+            C = B.base_ring()
+        elif S is _sa().SR:
+            return S
+        else:
+            C = S
+        base = _vector_pushout(A.base_ring(), C)
+        if base is None:
+            return None
+        P = base[A.variable_name()]
+        return P.fraction_field() if isinstance(R, _FractionField) or isinstance(S, _FractionField) else P
     a, b = _ring_class(R), _ring_class(S)
     if a is None or b is None:
         raise NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
@@ -1251,6 +1297,19 @@ def _coerced_eq(x, y):
     groups = _sys.modules.get("_sage_groups")
     if groups is not None and isinstance(y, groups._MatrixGroupElement):
         return y == x
+    # A nonconstant polynomial cannot equal a matrix of constants.
+    # Compare constant polynomials by their scalar coefficients.
+    import _sage_matrix
+    if _sage_matrix._poly_scalar(y):
+        frac = _sys.modules.get("_sage_frac")
+        if frac is not None and isinstance(y, frac.FractionFieldElement):
+            if y._num.degree() > 0 or y._den.degree() > 0:
+                return False
+            y = y._num[0] / y._den[0]
+        else:
+            if y.degree() > 0:
+                return False
+            y = y[0]
     a, b = _shape(x), _shape(y)
     # Python has no reflected equality operator. Pass the original order
     # to a linear tensor when a vector is the left side of its equation.
@@ -1832,6 +1891,14 @@ class FFVector:
             return None
         return K, (self if K is B else FFVector(K, [K(a) for a in self._e])), K(o)
 
+    def _in_tower(self, o):
+        """This vector over the relative field of o, an extension of its base field, else None."""
+        import _sage_nf
+        if not _sage_nf._is_tower_element(o) or o.parent().base_field() is not self._base:
+            return None
+        T = o.parent()
+        return FFVector(T, [T(a) for a in self._e])
+
     def _beside(self, o):
         """Whether this vector is over a number field and o an element of a
         ring _vector_pushout does not know: a polynomial, a fraction, a series."""
@@ -1841,6 +1908,13 @@ class FFVector:
         return P is not None and _ring_class(P) is None
 
     def __mul__(self, o):
+        if _nf_base(self._base):
+            import _sage_matrix
+            if _sage_matrix._poly_scalar(o):
+                return _sage_matrix.Vector.__mul__(self, o)
+            v = self._in_tower(o)
+            if v is not None:
+                return v * o
         if _vec_base(o) is not None:
             return _vector_op(self, o, "*")
         m = self._inexact_meet(o) or self._finite_meet(o)
@@ -1876,6 +1950,13 @@ class FFVector:
             ...
             TypeError: unsupported operand parent(s) for *: 'Rational Field' and 'Vector space of dimension 2 over Finite Field of size 5'
         """
+        if _nf_base(self._base):
+            import _sage_matrix
+            if _sage_matrix._poly_scalar(o):
+                return _sage_matrix.Vector.__mul__(self, o)
+            v = self._in_tower(o)
+            if v is not None:
+                return v * o
         if _vec_base(o) is not None:
             return _vector_op(o, self, "*")
         m = self._inexact_meet(o) or self._finite_meet(o)
@@ -1911,6 +1992,10 @@ class FFVector:
         if r is not None:
             return r
         from _sage_matrix import Matrix
+        if _nf_base(self._base):
+            import _sage_matrix
+            if _sage_matrix._poly_scalar(o):
+                return _sage_matrix.Vector.__truediv__(self, o)
         if isinstance(o, (FFMatrix, Matrix)):
             # (by a matrix: X with X*M = v, as Sage)
             from _sage_ffmat_more import _matrix_divide
@@ -2074,6 +2159,13 @@ class FFVector:
     def __copy__(self):
         v = FFVector(self._base, self._e)
         v._space = self._space
+        return v
+
+    def __deepcopy__(self, memo):
+        # Preserve the parent: rebuilding field elements can produce a
+        # different extension field with the same defining polynomial.
+        v = self.__copy__()
+        v._immutable, v._space = self._immutable, self._space
         return v
 
     def __getattr__(self, name):
@@ -2908,6 +3000,14 @@ class FFMatrix:
         return FFVector(A._base, [v._dot(c) for c in A.columns()])
 
     def __pow__(self, e):
+        nf = _sys.modules.get("_sage_nf")
+        if nf is not None and isinstance(e, nf.NumberFieldElement):
+            if _mod_ring(self._base):
+                e = e._integer_()
+            elif self.is_square() and e:
+                raise NotImplementedError("non-integral exponents not supported")
+            else:
+                e = 0
         e = int(e)
         if not self.is_square():
             raise ArithmeticError("self must be a square matrix")
@@ -3516,6 +3616,12 @@ class FFMatrix:
             R = PolynomialRing_nf(self._base, var)
         else:
             R = _ff.PolynomialRing_ff(self._base, var)
+        if n == 2 and self._base is _sa().RDF:
+            # Evaluate the constant via Cayley-Hamilton in the last
+            # diagonal entry, preserving the rounding of the trace.
+            (a, b), (c, d) = self._rows
+            trace = a + d
+            return R([d * trace - (b * c + d * d), -trace, self._base.one()])
         p = _engine_prime(self._base)
         if p and 0 < n <= _ENGINE_CHARPOLY_MAX_N:
             # in Rust (engine/arith nmod_mat: Krylov or Hessenberg)
@@ -4712,7 +4818,7 @@ class FFVectorSpace:
         return hash((repr(self._base), self._n))
 
 
-class _Basis(list):
+class _KernelBasis(list):
     """A basis: a list, whose str (print) has one vector per line, as
     Sage's sequences of basis vectors, and immutable, as Sage's.
 
@@ -4736,22 +4842,28 @@ class _Basis(list):
     def _immutable(self, *a, **k):
         raise ValueError("object is immutable; please change a copy instead.")
 
-    __setitem__ = __delitem__ = __iadd__ = __imul__ = _immutable
-    append = extend = insert = pop = remove = sort = reverse = clear = _immutable
+    # Sage 10.10 reports an immutable kernel basis but leaves clear,
+    # deletion and in-place list operators available on the sequence.
+    __setitem__ = append = extend = insert = pop = remove = sort = reverse = _immutable
 
     def __copy__(self):
         # (built from its items: the generic copy appends to an empty one, which it refuses)
         return type(self)(list(self))
 
     def __deepcopy__(self, memo):
-        # (each vector copied as itself, keeping its own field: a generic deep copy of a finite-field element
-        # rebuilt its field, so GF(9)'s a came back from another field; Sage's deep copy keeps the parents.
-        # Pickling still refuses, as before)
         import copy
-        return type(self)([copy.copy(v) for v in self])
+        return type(self)(copy.deepcopy(v, memo) for v in self)
 
     def is_immutable(self):
         return True
+
+    def is_mutable(self):
+        return False
+
+
+class _Basis(_KernelBasis):
+    # Retain the stronger protection of other basis lists.
+    __delitem__ = __iadd__ = __imul__ = clear = _KernelBasis._immutable
 
 
 class FFSubspace(FFVectorSpace):
@@ -4829,7 +4941,7 @@ class FFSubspace(FFVectorSpace):
             sage: V = VectorSpace(GF(2), 3); V.subspace([V([1, 1, 0])]).basis()
             [(1, 1, 0)]
         """
-        return _Basis(self.gens())
+        return _KernelBasis(self.gens())
 
     def gens(self):
         """The basis, as a tuple of immutable vectors of this subspace.

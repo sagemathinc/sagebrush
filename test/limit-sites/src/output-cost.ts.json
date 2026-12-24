@@ -1,0 +1,10 @@
+{
+ "src/output-cost.ts ::  :: export const UPDATE_MAX_BYTES = 256 * 1024; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "notebook/kernel",
+  "reason": "a widget's redraw message (lib/ipywidgets update host op): a protocol guard on one control's description, not output; a real control's spec is a few hundred bytes, so 256 KiB refuses only a runaway one"
+ }
+}

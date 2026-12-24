@@ -3,6 +3,7 @@
 // passphrase unlocks the volume's key file (an interim, DEV-only path until A3; A0 §1): the page says plainly what it
 // protects, and refuses a weak one when it makes a volume (the core refuses a weak KDF on its own).
 import { CloudClient } from "./cloud-client.ts";
+import { pageDevice } from "./cloud-device.ts";
 import type { Core } from "./cloud-core.ts";
 import { VolumeSync, type BaseStore, type Files, type SyncState } from "./cloud-volume.ts";
 
@@ -53,7 +54,7 @@ export function cloudParam(search: string): "new" | string | null {
 /** Mount the volume `param` names on `host.files` and start syncing; null if the person cancels. A wrong passphrase
  *  asks again (three times), a weak one for a new volume too. */
 export async function mountCloud(param: "new" | string, host: MountHost): Promise<{ vid: string; sync: VolumeSync } | null> {
-  const client = host.client ?? new CloudClient("");
+  const client = host.client ?? new CloudClient("", { device: pageDevice });
   const creating = param === "new";
   let again: string | undefined;
   for (let tries = 0; tries < 3; tries++) {

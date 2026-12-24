@@ -303,8 +303,10 @@ class Collector {
         return st.targets.forEach((t) => this.bindTarget(t));
       case "AugAssign":
         this.expr(st.value);
-        if (st.target.k === "Name") this.bind(st.target.id);
-        else this.expr(st.target);
+        if (st.target.k === "Name") {
+          this.bind(st.target.id);
+          if (st.target.alt !== undefined) this.mark(this.s, st.target.alt, USE);
+        } else this.expr(st.target);
         return;
       case "AnnAssign": {
         if (st.value) this.expr(st.value);
@@ -438,6 +440,7 @@ class Collector {
     switch (e.k) {
       case "Name":
         this.mark(this.s, e.id, USE);
+        if (e.alt !== undefined) this.mark(this.s, e.alt, USE);
         return;
       case "Const":
         return;

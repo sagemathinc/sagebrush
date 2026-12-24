@@ -720,6 +720,11 @@ async function until(f, ms = 15_000) {
   }
   return v;
 }
+// (an upload's reservation lives 3 s in tests, for the rows that wait for its end. A row that holds one across calls of
+// its own sets the deployment's hour first: on a slow machine those calls take longer than 3 s, and the reservation is
+// then gone, its object left in R2)
+const REAL_WINDOW = 3600_000, TEST_WINDOW = 3000;
+const uploadWindow = async (acct, ms) => ok((await acct.testRealUploadWindow({ on: ms === REAL_WINDOW })) === ms, `(uploads reserved for ${ms / 1000} s from here)`);
 // (a checkpoint's reservation must reach its document inside the account's reserve window, which the BH-0a-2 blocks
 // shorten to 300 ms (testReserveMs): on a loaded runner it can arrive past it, refused invalid {why: late}, nothing
 // reserved, its hold kept until the window's end.  As resendExpired does for an expired call, that one answer is sent
@@ -823,6 +828,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   // other is a conflict naming the winner, and its bytes come back.  The loser's reservation is made and finalized by
   // the object's own calls around the winner's whole upload, so the two are interleaved exactly so)
   const addr2 = sha(Buffer.from("e2e: the race's address")), late = Buffer.from("l"), early = Buffer.from("m");
+  await uploadWindow(acctA, REAL_WINDOW);
   const lose = await acctA.reserve({ account: A, sha256: addr2, ct_sha256: sha(late), size: 1 });
   ok(lose.ok?.id !== undefined, "the race: the first upload reserves");
   r = await put(sa, early, addr2);
@@ -840,6 +846,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   ok(await until(async () => (await raceBucket.head(lose.ok.key)) === null), "the race: the loser's object is deleted from R2 (queued for deletion, then drained)");
   const again2 = await acctA.finalize({ account: A, id: lose.ok.id, size: 1 });
   ok(again2.error !== undefined, "the race: the loser's finalize again is still refused, never \"finalized\": " + JSON.stringify(again2));
+  await uploadWindow(acctA, TEST_WINDOW);
   // (e2e PR 3b-1: a versioned keyed address, "a1:" and 64 hex, is an address wherever one is taken: the PUT and its
   // answer, a check, the read. Anything else after "a1:", another version, or a prefix that isn't exactly "a1:" is
   // none; and ct_sha256 is never an address)
@@ -1202,12 +1209,14 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
 // ---- a reviewer's slice-2 findings (CORR-796-1..2)
 {
   // a finalize answered again: the same answer for the same size, a conflict for another
+  await uploadWindow(acctA, REAL_WINDOW);
   const r = await acctA.reserve({ account: A, sha256: sha(Buffer.from("fin")), ct_sha256: sha(Buffer.from("fin")), size: 3 });
   ok(r?.ok?.id, "(a reservation)");
   const f1 = await acctA.finalize({ account: A, id: r.ok.id, size: 3 });
   const f2 = await acctA.finalize({ account: A, id: r.ok.id, size: 3 });
   const f3 = await acctA.finalize({ account: A, id: r.ok.id, size: 4 });
   ok(f1?.ok?.address === sha(Buffer.from("fin")) && f2?.ok?.address === f1.ok.address && f3?.error?.code === "conflict", "finalize repeated gives its first answer; another size is a conflict (CORR-796-2)");
+  await uploadWindow(acctA, TEST_WINDOW);
   // an outbox bigger than one alarm's 100: the alarm runs again until it is empty
   const n = await acctA.seed({ outbox: 250 });
   ok(n >= 250, "(250 keys in the outbox)");
@@ -1351,7 +1360,9 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   const mLost = batch(lostDoc, 1, [[1, pid(40, L), [], "lostbytes"]]);
   const lr = await s1.ask(mLost);
   ok(lr?.code === "busy", "an answer lost after the commit");
+  const told = s2.next((m) => m.t === "changed" && m.doc === lostDoc && m.by_device === dev1);
   const again = await s1.ask(batch(lostDoc, 1, [[1, pid(40, L), [], "lostbytes"]]));
+  ok(again?.batch?.head?.seq >= 1 && (await told)?.head?.seq === again.batch.head.seq, "the resend tells the account's other sockets `changed`: the lost commit told nobody");
   ik = await acctA.inspect({ doc: lostDoc });
   ok(again?.batch?.new === 0 && Number(ik?.doc?.bytes) === before + chargeOf(mLost, 1), "the resend's answer carries the document's total, so the account's bytes include the lost commit");
   // CORR-321-3: on an account with nothing else pending, the alarm is armed by the pin itself, and
@@ -1524,14 +1535,25 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   // coalesced: 40 at once reach a peer as at most a few, the last one last
   await new Promise((res) => setTimeout(res, 200));
   d2.queue.length = 0;
+  // (at most 10 a second, for as long as the 40 take to get there: a slow box needs more than half a second for them)
+  const from = Date.now();
   for (let i = 0; i < 40; i++) d1.send({ t: "presence", state: { i } });
-  await new Promise((res) => setTimeout(res, 500));
-  const seen = d2.queue.filter((m) => m.t === "presence");
-  ok(seen.length >= 1 && seen.length <= 8 && seen[seen.length - 1].state.i === 39, `presence is coalesced per socket, the latest kept (${seen.length} of 40 relayed)`);
+  const relayed = () => d2.queue.filter((m) => m.t === "presence");
+  await until(() => relayed().some((m) => m.state.i === 39));
+  const took = Date.now() - from;
+  await new Promise((res) => setTimeout(res, 300));
+  const seen = relayed(), most = 2 + Math.ceil(took / 100);
+  ok(seen.length >= 1 && seen.length <= Math.min(most, 39) && seen[seen.length - 1].state.i === 39, `presence is coalesced per socket, the latest kept (${seen.length} of 40 relayed in ${took} ms, at most ${most})`);
   // the batch rate holds on a document socket too (LIMIT-6D6-1)
-  const rates = [];
-  for (let i = 0; i < 30; i++) rates.push((await d1.ask(batch(docS, 1, [[3 + i, pid(100 + i, "clientDS02"), [pid(i === 0 ? 20 : 99 + i, "clientDS02")], "r"]])))?.code ?? "ok");
-  ok(rates.includes("rate"), "batches over a document socket count against the account's batch rate");
+  // (20 at once, then 4 a second: how many it takes to be refused depends on how fast the box is, so until one is; and
+  // never more taken than that allows for the time it took)
+  const rates = [], ratesFrom = Date.now();
+  for (let i = 0; i < 200 && !rates.includes("rate"); i++) {
+    const r = await d1.ask(batch(docS, 1, [[3 + i, pid(100 + i, "clientDS02"), [pid(i === 0 ? 20 : 99 + i, "clientDS02")], "r"]]));
+    rates.push(r?.batch ? "ok" : (r?.code ?? "no answer"));
+  }
+  const taken = rates.length - 1, allowed = 20 + Math.ceil(((Date.now() - ratesFrom) / 1000) * 4);
+  ok(taken >= 1 && taken <= allowed && rates.at(-1) === "rate" && rates.slice(0, -1).every((x) => x === "ok"), `batches over a document socket count against the account's batch rate (${taken} taken, at most ${allowed}, then ${rates.at(-1)})`);
   // the per-message fence: a fenced session's socket that wasn't closed (a test seam) can't write
   const docNsF = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
   const sessA = createHash("sha256").update(decodeURIComponent(sa.split("=")[1])).digest("hex");
@@ -2131,16 +2153,17 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   // CORR-5E2-2: a purge while an upload is outstanding
   const se = await signIn(E);
   const acctE = acctNs.get(acctNs.idFromName("acct:" + hashOf(E)));
+  await uploadWindow(acctE, REAL_WINDOW);
   const late = await acctE.reserve({ account: E, sha256: sha(Buffer.from("late put")), ct_sha256: sha(Buffer.from("late put")), size: 8 });
   ok(late?.ok?.key, "(an upload reserved, its bytes not yet in R2)");
   ok((await del(se, E)).status === 202, "(E: Delete my synced data, meanwhile)");
-  // (within the test's 3 s reservation)
   await new Promise((r) => setTimeout(r, 300));
   ok((await db.prepare("SELECT state FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(E)).first())?.state === "deleting", "the purge waits while an upload is outstanding");
   await bucket.put(late.ok.key, "late put");
   const fin = await acctE.finalize({ account: E, id: late.ok.id, size: 8 });
   const iE = await acctE.inspect({});
   ok(fin?.error?.code === "deleting" && (iE === null || iE.reservations === 0), "a finalize during the purge is refused, and hands its object to the purge at once");
+  await uploadWindow(acctE, TEST_WINDOW);
   let state = null;
   for (let w = 0; w < 60 && state !== "purged"; w++) {
     await new Promise((r) => setTimeout(r, 250));
@@ -2580,11 +2603,16 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   ok((await post(st7, "/api/sync/v1/enable", {})).status === 200, "(T7: sync on, storage_bytes 1 MiB)");
   const s3 = await socket(st7);
   await hello(s3, dev1);
+  const s3b = await socket(st7);
+  await hello(s3b, dev2);
   const mT3 = batch(LOSE, 1, [[1, pid(1, "clientT3LO"), [], "x".repeat(300)]], { kind: "board" });
+  const toldT3 = s3b.next((m) => m.t === "changed" && m.doc === LOSE);
   const lostT3 = await s3.ask(mT3);
   const bh = await acctT7.budget();
   ok(lostT3?.code === "busy" && bh.holds === 1 && bh.held === holdOf(mT3) && bh.documents === META + clientsC("clientT3LO", "session:" + dev1, pid(1, "clientT3LO")), "a batch whose answer is lost keeps its whole charge held against the budget (" + holdOf(mT3) + " B, beside the new document's 4 KiB): " + JSON.stringify(bh));
   ok(await until(async () => { const b = await acctT7.budget(); return b.holds === 0 && b.held === 0 && b.documents === META + chargeOf(mT3, 1); }), "once its attempt can no longer commit, the alarm asks the document: its total (meta + the batch's charge) replaces the hold");
+  ok((await toldT3)?.head?.seq === 1, "…and tells the account's other sockets `changed`, though its device never sent it again");
+  s3b.ws.close();
   s3.ws.close();
   // T3: the purge gives the claim back
   ok((await del(st3, T3)).status === 202 && (await until(async () => (await db.prepare("SELECT state FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(T3)).first())?.state === "purged")), "(T3: Delete my synced data)");
@@ -4433,7 +4461,6 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
       if (m.t === "doc_fence") {
         const wait = 1050 - (Date.now() - (lastFence[step.from] ?? 0));
         if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-        lastFence[step.from] = Date.now();
       }
       if (m.t === "batch" && hold !== null && m.patches.some((p) => clientOfId(p.id) === hold)) {
         const gate = `before:${m.patches[0].id}`;
@@ -4446,6 +4473,8 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
         continue;
       }
       const got = await s.ask(m);
+      // (counted from its answer: the server counts from when it came, which on a slow machine is well after it was sent)
+      if (m.t === "doc_fence") lastFence[step.from] = Date.now();
       if (drop.has(m.t)) {
         drop.delete(m.t);
         ok(step.expect?.none === true && !!got, `${what}: (its answer taken as lost)`);
@@ -4967,7 +4996,12 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     ok((await dd(da).purge({ expires: later() }))?.ok?.state === "deleting", "2b-5: (A's document still deleting, its alarm held)");
     // (an account restart mid-purge: its rows are durable, and it goes on)
     await acct().crash().catch(() => {});
-    await acct().holdPurge({ on: true });
+    await until(async () => (await acct().lifecycle().catch(() => null)) !== null);
+    await acct().wakeNow();
+    const woke = Date.now();
+    // (an alarm that finds the account deleting sets the next one as it ends: one set for later than this means it ran)
+    ok(await until(async () => ((await acct().lifecycle())?.alarm ?? 0) > woke), "2b-5: (the restarted account's alarm ran)");
+    ok((await acct().purgeStepTimes()).length === 0 && (await acct().lifecycle())?.state === "deleting", "2b-5: a held purge stays held through the restart: its alarm took no step, the account still deleting");
     ok(await until(async () => { await acct().purgeStepOnce(); return (await acct().inspect({ doc: db2 }))?.doc == null; }), "2b-5: after an account restart, B's document answers done and its row goes, in the transaction that records it");
     ok((await acct().inspect({ doc: da }))?.doc?.deleted != null, "2b-5: …while A's row stays deleting: it hasn't answered done");
     await dd(da).testHoldAlarm({ on: false });
@@ -5138,6 +5172,13 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   ok(b2.outbox === 3 * M && b2.outbox_rows.every((r) => r.bytes === null), "2b-6: with R2's delete and HEAD failing, the rows stay unknown and still count MAX_PUT each: never under: " + JSON.stringify(b2.outbox_rows));
   // ---- a restart mid-backfill; then HEAD works (delete still failing): sizes learned, absent objects' rows gone
   await acct().crash().catch(() => {});
+  // (its first alarm comes while R2 still fails, as before it: nothing deleted, nothing learned)
+  await until(async () => (await acct().budget().catch(() => null)) !== null, 8_000);
+  await acct().wakeNow();
+  // (alarms: counted at an alarm's end, from 0 in the restarted object)
+  ok(await until(async () => (await acct().inspect({})).alarms > 0), "2b-6: (the restarted object's first alarm ran to its end)");
+  const br = await acct().budget();
+  ok(br.outbox === 3 * M && br.outbox_rows.length === 3 && br.outbox_rows.every((r) => r.bytes === null) && (await bucket.head("s/test/0")) !== null, "2b-6: after a restart, with R2 still failing, the rows and the object stay: " + JSON.stringify({ outbox: br.outbox, rows: br.outbox_rows }));
   await acct().testFailR2({ delete: true, head: false });
   await acct().wakeNow();
   // (rows listed again and all sized: an empty list, before the backfill has relisted them, isn't done)
@@ -5145,10 +5186,12 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const b3 = await acct().budget();
   ok(b3.outbox === 1234 && JSON.stringify(b3.outbox_rows) === JSON.stringify([{ key: "s/test/0", bytes: 1234 }]), "2b-6: …a row whose object exists gets its exact size, rows whose object is gone are deleted; the charge only fell: " + JSON.stringify({ outbox: b3.outbox, rows: b3.outbox_rows }));
   // ---- a new row: an abandoned upload, its bytes moved from files to the outbox, kept while R2's delete fails
+  await uploadWindow(acct(), REAL_WINDOW);
   const r = await acct().reserve({ account: CR, sha256: sha(Buffer.from("cr abandoned")), ct_sha256: sha(Buffer.from("cr abandoned")), size: 777 });
   ok(r?.ok?.id !== undefined, "2b-6: (an upload reserved: " + JSON.stringify(r) + ")");
   const f0 = (await acct().budget()).files;
   if (r?.ok?.id !== undefined) await acct().abandon({ id: r.ok.id });
+  await uploadWindow(acct(), TEST_WINDOW);
   const b4 = await acct().budget();
   ok(b4.files === f0 - 777 && b4.outbox === 1234 + 777, "2b-6: an abandoned upload's 777 bytes move from files into the outbox, in one transaction: " + JSON.stringify({ files: [f0, b4.files], outbox: b4.outbox }));
   for (let i = 0; i < 3; i++) {
