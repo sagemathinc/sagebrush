@@ -10,6 +10,7 @@ import type { FileLocation } from "../workspace/locations";
 import { LocationDoc, type Sent } from "../workspace/location-doc";
 import { emptyNotebook } from "../workspace/files-tree";
 import { notebookChrome, notebookModule } from "./notebook-chrome";
+import { type DownloadFile, wholeNotebook } from "./notebook-whole";
 import { analyzer, reactiveHere } from "./nb-analyzer";
 
 const SITE = new URL("../", import.meta.url);
@@ -42,7 +43,7 @@ export type PlaceNotebook = {
   baseSha(): string | null;
   keepMine(): Promise<void>;
   reloadTheirs(): Promise<void>;
-  download(): { name: string; text: string; type: string } | null;
+  download(): DownloadFile | null;
 };
 
 /** The notebook at `path` of `loc`, mounted into `box`. `state()`: the LocationDoc's state changed (the page paints its
@@ -104,10 +105,12 @@ export function mountPlaceNotebook(o: {
   // (Reload theirs asked: the next text read is shown as it is, the person's edits dropped by their choice)
   let reloading = false;
   let keptText: string | null = null;
+  // (as it is shown now; its pictures are all in it: a place's notebook keeps none as files of its own)
+  const whole = () => wholeNotebook({ doc: comp.snapshot(), folder: null, read: async () => null, comp });
   const chrome = notebookChrome({
     art, nbRoot, path: o.path, where: "Runs in this browser", savedIn: loc.label,
     whereTitle: `Its file is in ${loc.label}; its code runs here, in this browser, with its own files (Python's files), not ${loc.label}'s.`,
-    comp: () => comp, mod: () => mod, kernel: () => kernel, text: () => me.text(), flush: () => me.flush(),
+    comp: () => comp, mod: () => mod, kernel: () => kernel, whole: async () => { if (!alive || !comp || !shownText) throw new Error("the notebook isn't loaded"); return whole(); }, flush: () => me.flush(),
     address: o.address, history: `place:${loc.id}:${o.path}`, pyFiles: true, workspace: o.workspace, toast: o.toast,
     saveCopy: o.loc.writable() ? async (n, bytes) => {
       const dir = o.path.replace(/\/[^/]*$/, "");
@@ -364,7 +367,11 @@ export function mountPlaceNotebook(o: {
       if (doc.state().kind !== "clean") reloading = false;
       if (doc.state().kind === "gone" && comp && mod) drop();
     },
-    download: () => (keptText === null ? null : { name: name.replace(/\.ipynb$/i, "") + " (copy).ipynb", text: me.text(), type: "application/x-ipynb+json" }),
+    download: () => (keptText === null ? null : { name: name.replace(/\.ipynb$/i, "") + " (copy).ipynb", type: "application/x-ipynb+json", text: async () => {
+      if (!comp || !shownText) return { text: keptText!, but: "" };
+      const w = await whole();
+      return { text: mod.toIpynb(w.doc), but: w.but };
+    } }),
   };
   return me;
 }

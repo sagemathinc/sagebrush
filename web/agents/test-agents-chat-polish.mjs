@@ -57,7 +57,16 @@ const ok = (id, cond, msg, detail) => {
 // ---- a stand-in for OpenRouter: each chat request kept; a message with SLOW in it is answered after 15 s
 const asked = [];
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*, authorization", "access-control-allow-methods": "GET, POST, OPTIONS" };
+// (pictures of another site: one its CORS header lets every site read, one only its Cross-Origin-Resource-Policy lets a
+//  page show, one that takes a while; what follows a picture in an answer waits for restOf())
+const DOT = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+const pictures = [];
+let restOf = () => {};
 const stub = createServer((req, res) => {
+  if (/\.png$/.test(req.url)) {
+    pictures.push(req.url);
+    return void setTimeout(() => { res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store", ...(/corp/.test(req.url) ? { "cross-origin-resource-policy": "cross-origin" } : { "access-control-allow-origin": "*" }) }); res.end(DOT); }, /slow/.test(req.url) ? 1500 : 0);
+  }
   let body = "";
   req.on("data", (c) => (body += c));
   req.on("end", async () => {
@@ -67,6 +76,11 @@ const stub = createServer((req, res) => {
     const say = (delta, finish_reason = null) => res.write(`data: ${JSON.stringify({ id: "s", object: "chat.completion.chunk", model: "stand-in", choices: [{ index: 0, delta, finish_reason }] })}\n\n`);
     const said = JSON.parse(body).messages.at(-1).content;
     if (/SLOW/.test(JSON.stringify(said))) { say({ role: "assistant", content: "slowly" }); await sleep(15_000); }
+    if (/PICTURES/.test(JSON.stringify(said))) {
+      const at = `http://127.0.0.1:${stub.address().port}/slow.png`;
+      say({ role: "assistant", content: `First ![one](${at}) then ![two](${at}) end.\n\n` });
+      await new Promise((r) => (restOf = r));
+    }
     say({ role: "assistant", content: "STAND-IN ANSWER" });
     say({}, "stop");
     res.end("data: [DONE]\n\n");
@@ -542,6 +556,32 @@ try {
   await until(`document.querySelector('#stop').hidden`, 10000);
   await sleep(300);
   ok("CL-classic-menu", cm.join() === "Rename,Pin,Delete" && (await ev(`document.querySelectorAll('#log button.retry').length`)) === 0, "classic: the menu as before; no Retry", cm);
+  // ---- an answer's picture from another site: a button, which loads it
+  {
+    const at = `http://127.0.0.1:${stub.address().port}`, srcs = [`${at}/cors.png`, `${at}/corp.png`];
+    const turn = { ...ended("T1", "u1", "completed"), parts: [{ kind: "message", id: "m1", revision: 1, truncated: false, text: srcs.map((s) => `Here: ![a dot](${s})`).join("\n\n") }] };
+    const shown = `[...document.querySelectorAll('#log img')].map((i) => i.naturalWidth === 1 ? new URL(i.src).pathname + ' ' + i.alt : 'broken').join()`, buttons = `document.querySelectorAll('#log button.remote-picture').length`;
+    for (const ui of ["next&chat", "classic"]) {
+      const name = ui.split("&")[0];
+      await fresh({ query: `&ui=${ui}`, threads: { current: "p", threads: [{ id: "p", title: "P", applied_seq: 3, artifacts: [], entries: [said("u1", "hi"), turn] }] } });
+      const there = await maybe(`${buttons} === 2`, 10000);
+      await sleep(300);
+      const before = pictures.splice(0).length;
+      for (let i = 0; there && i < 2; i++) await click("#log button.remote-picture");
+      ok(`RP-${name}`, there && before === 0 && await maybe(`${shown} === "/cors.png a dot,/corp.png a dot"`, 5000), "pictures of another site in an answer: nothing is asked for before a button is clicked, then the picture shows, whichever way its site allows it", [there, before, pictures, await ev(shown)]);
+      if (name === "classic") continue; // (no open model answers there; both draw a turn again by the same code)
+      // (the second of two of one address, clicked while the answer is being written, and not loaded yet when more comes)
+      await fresh({ query: `&ui=${ui}`, threads: kept });
+      await say("PICTURES", `${buttons} === 2`);
+      pictures.length = 0;
+      await click(`(document.querySelectorAll('#log button.remote-picture')[1])`);
+      await sleep(100);
+      restOf();
+      const more = await maybe(`/STAND-IN ANSWER/.test(document.querySelector('#log').innerText) && document.querySelector('#stop').hidden`, 10000);
+      ok("RP-stream", more && await maybe(`${shown} === "/slow.png two" && ${buttons} === 1`, 5000) && pictures.length === 1, "…one clicked while the answer is still written stays as more comes, asked for once; the other keeps its button", [more, pictures, await ev(shown), await ev(buttons)]);
+      pictures.length = 0;
+    }
+  }
   await fresh({ query: "&ui=classic", threads: { current: "e", threads: [{ id: "e", title: "E", applied_seq: 3, artifacts: [], entries: [said("u1", "hi"), { ...ended("T1", "u1", "error"), error: { code: "no_provider", message: "No provider" } }] }] } });
   await until(`!!document.querySelector('#log .turn-error')`, 10000).catch(() => {});
   ok("CL-classic-error", (await ev(`document.querySelector('#log .turn-error')?.textContent`)) === "Error: No provider", "classic: an open model's error said as before", await ev(`document.querySelector('#log .turn-error')?.textContent`));
