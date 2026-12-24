@@ -63,7 +63,8 @@ def _factory(p, prec, field, type, print_mode, print_pos, print_alphabet, print_
     if show_prec is False:
         show_prec = "none"
     if show_prec not in ("bigoh", "none") and not (positional and show_prec == "dots"):
-        raise ValueError("unsupported precision display for %s" % mode)
+        raise ValueError("show_prec must be either a boolean, 'none'%s when printing mode is %s"
+                         % (", 'bigoh' or 'dots'" if positional else " or 'bigoh'", mode))
     if mode in ("val-unit", "terse") or print_max_terms == -1:
         print_max_terms = None
     if print_max_terms is not None:
