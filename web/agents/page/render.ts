@@ -70,6 +70,27 @@ export function md(src: string, picture?: (src: string) => Shown | null): string
   return markdown(src, { texParens: true, remote: "click", ...(picture ? { picture } : {}), highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
 }
 
+// (the next UI: a press on a line that opens (a tool's row, steps, a thinking block) holds its turn as it's drawn until
+//  the release's click is done: drawn again on each piece of an answer, the line pressed would be gone by then, and
+//  nothing would open. As the chat list's rows, page/sidebar.ts)
+let pressedLine: Element | null = null, turnHeld = false;
+if (typeof window !== "undefined" && uiNext()) {
+  const press = (e: Event) => { pressedLine = e.target instanceof Element ? e.target.closest("#log summary") : null; };
+  const up = () => { const was = pressedLine; if (was) setTimeout(() => { if (pressedLine === was) pressedLine = null; if (turnHeld && !pressedLine) { turnHeld = false; renderThread(); } }, 0); };
+  addEventListener("pointerdown", (e) => { if (e.button === 0) press(e); }, true);
+  addEventListener("keydown", (e) => { if (e.key === " ") press(e); }, true);
+  for (const t of ["pointerup", "pointercancel", "keyup"]) addEventListener(t, up, true);
+  addEventListener("blur", up); // (the window's)
+}
+/** A turn's node in place of the one it was: the focus on a line that opens stays on it, or on the steps it's in now. */
+function replaceTurn(was: HTMLElement, node: HTMLElement) {
+  const at = document.activeElement, k = at?.matches("summary") && was.contains(at) ? (at.parentElement as HTMLElement).dataset.k : undefined;
+  was.replaceWith(node);
+  if (k === undefined || !uiNext()) return;
+  const det = [...node.querySelectorAll<HTMLElement>("details[data-k]")].find((d) => d.dataset.k === k);
+  (det?.parentElement?.closest("details:not([open])") ?? det)?.querySelector<HTMLElement>("summary")?.focus({ preventScroll: true });
+}
+
 let headerFor = "";
 export function renderAll() {
   renderSidebar();
@@ -125,7 +146,9 @@ export function renderThread() {
     //  one never redraws it)
     const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry)]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : ""] : [])]);
     let r = rendered.get(eid), made = false;
-    if (!r || r.key !== key) {
+    const held = !!r && r.key !== key && !!pressedLine && r.node.contains(pressedLine);
+    if (held) turnHeld = true;
+    if (!r || (r.key !== key && !held)) {
       made = true;
       // (its pictures from this browser's files or its host's: one not read yet is drawn once it is)
       const node = pictures.drawing(thread.id, eid, () => (entry.kind === "user" ? userNode(entry) : turnNode(thread, entry)), () => {
@@ -133,7 +156,7 @@ export function renderThread() {
         if (x && renderedThread === thread.id && current().id === thread.id) { x.key = ""; renderThread(); }
       });
       for (const f of hooks.entryNode) f(node, thread);
-      if (r) r.node.replaceWith(node);
+      if (r) replaceTurn(r.node, node);
       r = { node, key };
       rendered.set(eid, r);
     }

@@ -15,13 +15,14 @@
 // - The agents' logs: the place in each run's log the further one, with what neither copy has of it (agent_gap).
 // - The chat's other fields (its title, its pin, its open tabs), which only a person changes, are merged three ways
 //   against `base`, the copy this tab last read or wrote: the side that changed a field since then wins it; changed in both,
-//   or without a base, the same one of the two for both tabs.
+//   or without a base, the same one of the two for both tabs. A title the person gave wins over one the page made.
 //
 // Nothing is dropped but a message the person removed before it went (`removed`). Deleting a whole chat is the store's (a
 // tombstone), never a merge's. A merge that brings nothing new from `mine` gives `theirs` exactly (the same JSON).
 import type { Artifact, Gap, Part, RunPlace, Thread, ToolCall, Turn, UserEntry } from "./events";
 import { chatAgent, withoutWithheld } from "./events";
 import { mergeReader } from "./reader-model";
+import { isNamed, titleOf } from "./title";
 
 type Entry = UserEntry | Turn;
 export const entryKey = (e: Entry) => (e.kind === "turn" ? "t:" + e.turn_id : "u:" + e.id);
@@ -298,7 +299,7 @@ export function mergeList3<T>(base: T[] | undefined, mine: T[], theirs: T[], key
 }
 
 // (merged by their own rules below; every other field of a chat three ways, as a whole)
-const OWN = new Set(["id", "entries", "artifacts", "closed", "applied_seq", "agent_seq", "agent_instance", "agent_since", "agent_name", "agent_gap", "agent_runs", "agent", "queue", "removed", "reader"]);
+const OWN = new Set(["id", "named", "entries", "artifacts", "closed", "applied_seq", "agent_seq", "agent_instance", "agent_since", "agent_name", "agent_gap", "agent_runs", "agent", "queue", "removed", "reader"]);
 
 // (an open model's working folder (web/agents/om/folder.ts): its name and the clear it was named at say one thing
 //  together, so they come from one copy; the folders before it (omOld, with the other copy's own) and the files of older
@@ -371,6 +372,15 @@ export function mergeThread(base: Thread | undefined, mine: Thread, theirs: Thre
     const v = mc && tc ? (old ? (B ? m : t !== undefined ? t : m) : either(m, t)) : mc ? m : t;
     if (v !== undefined) out[k] = v;
   }
+  // (a title the person gave wins over one the page made of the chat's messages, whichever came last; two the page made,
+  //  each of its own copy's messages: the one all of them together give, as when the message it was made of is gone)
+  const [mn, tn] = [mine, theirs].map((t) => (t.named ? 2 : isNamed(t) ? 1 : 0));
+  if (mn !== tn) out.title = (mn > tn ? mine : theirs).title;
+  else if (!mn) {
+    const all = { ...theirs, title: out.title as string, entries };
+    if ((mine.title !== theirs.title && (!base || (mine.title !== base.title && theirs.title !== base.title))) || isNamed(all)) out.title = titleOf(all);
+  }
+  if (mine.named || theirs.named) out.named = true;
   const folder = folderSide(M, T, B, entries, old);
   for (const k of FOLDER) if (folder[k] !== undefined) out[k] = folder[k];
   const before = oldOf(M, T, out.omFolder);

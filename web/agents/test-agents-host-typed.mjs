@@ -104,6 +104,13 @@ try {
   // ---- paired; a first chat there, and one of this browser's own
   await go(`${origin}/agents/?speed=20&setup=1`);
   await ev(`(localStorage.clear(), sessionStorage.clear(), localStorage.setItem("sb-ui", "next"), true)`);
+  // (a note in it: an empty chat isn't listed but as the one shown)
+  await go(`${origin}/agents/?speed=20`);
+  await click("#threads .thread"); // (the page starts in Home)
+  await until(`!document.body.classList.contains("file-main")`, 5000);
+  await box(); await send("Input.insertText", { text: "a note of this browser's own" });
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 2 });
+  await sleep(600);
   exceptions = [];
   await go(`${origin}/agents/?speed=20#${H.transport.pairing().query}`);
   await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000);
