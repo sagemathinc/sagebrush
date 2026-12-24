@@ -3627,6 +3627,54 @@ print(json.dumps([peak, reserved[0], before[0]]))
   assert.ok(before < 50000, `lm held ${before} bytes when its reservation opened`);
 });
 
+// (the row names 1..n, the weights' copy and subset ='s rows are made inside it too: measured with each, for a data frame
+// with row names of its own, repeated rows and weights of 0)
+test("§8.5: lm() with subset = and weights = builds its rows inside its reservation (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+for code in ("x <- as.double(1:3000)", "y <- x * 2 + (x %% 7)", "w <- 1 + (x %% 3)", "w0 <- x %% 3", "keep <- x > 5",
+             "twice <- c(1:3000, 1:3000)", "d <- data.frame(x, y, w)", 'n <- d; row.names(n) <- paste0("row", 1:3000)', "few <- 1:40"):
+    for e in parse(code): s.evaluate(e)
+real_enter = mem.Reservation.__enter__
+first, most = [None], [0]
+def spy(self):
+    if first[0] is None and self.nbytes > 100000:
+        first[0] = tracemalloc.get_traced_memory()[0]
+    r = real_enter(self)
+    most[0] = max(most[0], mem.open_bytes())
+    return r
+out = []
+for call in ("lm(y ~ x)", "lm(y ~ x, d)", "lm(y ~ x, n)", "lm(y ~ x, weights = w)", "lm(y ~ x, weights = w0)", "lm(y ~ x, subset = keep)", "lm(y ~ x, d, subset = twice)",
+             "lm(y ~ x, n, subset = twice, weights = w)", "lm(y ~ x, d, weights = w, subset = keep)", "lm(y ~ w + x, n, weights = w0, subset = -few)"):
+    e = parse("m <- " + call)[0]
+    s.evaluate(e); s.evaluate(parse("m <- 0")[0])
+    first[0], most[0] = None, 0
+    mem.Reservation.__enter__ = spy
+    tracemalloc.start()
+    s.evaluate(e)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    mem.Reservation.__enter__ = real_enter
+    out.append([call, peak, most[0], first[0]])
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(got.length, 10);
+  for (const [call, peak, reserved, before] of got) {
+    assert.ok(peak > 100000, `${call}: the measure saw the fit (${peak})`);
+    assert.ok(peak <= reserved, `${call} allocated ${peak} bytes, reserved ${reserved}`);
+    // (what was allocated when lm's own reservation, the first large one, opened)
+    assert.ok(before !== null && before < 50000, `${call} held ${before} bytes when its reservation opened`);
+  }
+});
+
 // (review of rank: the boundary test checks admission against the reservation, not what is allocated) rank, sort and
 // order of strings: their measured peak, collation keys included, stays within their reservation (many short
 // strings, two string keys, long strings; on the host's CPython, whose tracemalloc counts every allocation)
@@ -4122,6 +4170,8 @@ cases = {
   "cov(x, z)": 64 + 100 * 88,
   # (lm: the design, response and fit as floats, three copies of each of the n x (p + 2) values, and the QR's reflections)
   "lm(z ~ x)": (2 + 4 * 4) * 50 * 64,
+  # (weights: a copy of theirs, and the rows times sqrt(w) with the fit of the rows themselves, p + 5 vectors)
+  "lm(z ~ x, weights = y)": (3 + 4 * 4 + 7) * 50 * 64,
   "dpois(x, y)": (50 + 50 + 50) * 64,
   # (Re and Im: the doubles they return)
   "Im(x)": 50 * 64,

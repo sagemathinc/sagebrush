@@ -284,17 +284,25 @@ def lm(sess, call, args):
         raise NotSupported("lm(offset =)")
     values, exprs, labels, attrs, nv, p = _design(sess, terms, data, call)
     weights, subset = given.get("weights", NULL), given.get("subset", NULL)
-    if weights is not NULL:
-        values = values + [_weights(weights, nv)]
-    rn = _row_names(values, data, nv)
-    if subset is not NULL:
-        values, rn = _select(values, rn, subset)
-        nv = len(rn.data)
-    # (the whole peak, reserved before the design is built: the variables' complete-case copies, the design, the
-    # QR's working copy and its reflections, and the fit's vectors)
-    with mem.reserve(0, "double", ((len(values) + 4 * (p + 2)) * nv, "double"), (nv, "character")):
-        return _fit(sess, call, args, terms, values, exprs, labels, attrs, rn, nv, p,
-                    None if weights is NULL else values[-1])
+    weighted, picked = weights is not NULL, subset is not NULL
+    # (subset = picks at most as many rows as the data has or it has values itself)
+    most = max(nv, len(subset.data)) if picked and isinstance(subset, (RVector, RList)) else nv
+    columns = len(values) + weighted
+    # (the whole peak, reserved before a row name or a column is built: the variables' complete-case copies, the row
+    # names, the design, the QR's working copy and its reflections, and the fit's vectors; with subset = the rows it
+    # picks of the variables and of the row names; with weights = the rows times sqrt(w) and the fit of the rows
+    # themselves)
+    extra = [(columns * most, "double"), (most, "character")] if picked else []
+    if weighted:
+        extra.append(((p + 5) * most, "double"))
+    with mem.reserve(0, "double", ((columns + 4 * (p + 2)) * most, "double"), *extra):
+        if weighted:
+            values = values + [_weights(weights, nv)]
+        rn = _row_names(values, data, nv)
+        if picked:
+            values, rn = _select(values, rn, subset)
+            nv = len(rn.data)
+        return _fit(sess, call, args, terms, values, exprs, labels, attrs, rn, nv, p, values[-1] if weighted else None)
 
 
 def _fit(sess, call, args, terms, values, exprs, labels, attrs, rn, nv, p, weights):
