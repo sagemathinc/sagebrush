@@ -52,7 +52,7 @@ test("I == f answers as I == R.ideal(f), univariate and multivariate", () => {
 test("I == f refuses as I == R.ideal(f) does, with the same message", () => {
   const r = sage([
     both,
-    // (over ZZ, where a is not in (2*a): False, as Sage)
+    // (over ZZ, by the bases over ZZ: False, as Sage)
     "A.<a,b> = ZZ[]; both(A.ideal(2*a), a)",
     // (Zmod(6): content 1 on both sides and neither leading coefficient a
     // unit: not supported yet, refused, both orders)

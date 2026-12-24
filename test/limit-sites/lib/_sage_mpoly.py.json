@@ -63,10 +63,10 @@
   "class": "coverage",
   "owner": "ideals/varieties"
  },
- "lib/_sage_mpoly.py :: MPolynomialIdeal._over_field :: raise NotImplementedError(\"%s for an ideal over ZZ is not available in sagebrush yet (change_ring(QQ) gives the ideal over QQ)\" % what) #0": {
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._over_field :: raise NotImplementedError(\"%s for an ideal over ZZ (change_ring(QQ) gives the ideal over QQ)\" % what) #0": {
   "class": "coverage",
-  "owner": "multivariate polynomials",
-  "reason": "not a cap: dimensions, elimination, intersections and decompositions of an ideal over ZZ (Sage: a ValueError for most), which the basis over QQ would answer for another ideal"
+  "owner": "ideals/varieties",
+  "reason": "dimension, elimination, radical and the like of an ideal over ZZ (an unsupported feature, not a cap)"
  },
  "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: B = I.normal_basis(_limit=_VARIETY_MAX_POINTS) #0": {
   "class": "2+3",
@@ -122,6 +122,10 @@
   "class": "2+3",
   "owner": "ideals/varieties",
   "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.groebner_basis :: raise NotImplementedError(\"groebner_basis with deg_bound or mult_bound (a truncated basis) is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "python"
  },
  "lib/_sage_mpoly.py :: MPolynomialIdeal.groebner_fan :: NotImplementedError: groebner_fan is not implemented in sagebrush #0": {
   "class": "none",

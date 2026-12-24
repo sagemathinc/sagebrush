@@ -198,6 +198,8 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
   const name = o.path.split("/").pop() || o.path;
   const ext = (/\.([A-Za-z0-9]+)$/.exec(name)?.[1] ?? "").toLowerCase();
   const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+  /** the pictures drawn now, let go */
+  const letGo = () => { for (const img of box.querySelectorAll<HTMLImageElement>("img[src^='blob:']")) URL.revokeObjectURL(img.src); };
   const draw = async () => {
     const n = ++drawing;
     let r: { bytes: Uint8Array };
@@ -207,6 +209,7 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
     const f: ShownFile = { path: o.path, name, bytes: r.bytes, mime: MIME[ext] ?? "application/octet-stream", size: r.bytes.length, mtime: 0 };
     const view = el("div", "place-view host-file");
     renderShownFile(view, f, md);
+    letGo();
     box.replaceChildren(view);
     o.head.head.querySelector(".host-dl")?.remove();
     o.head.head.append(" ", downloadButton(f));
@@ -215,6 +218,6 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
   o.head.say("Reading…");
   void draw();
   const unwatch = o.loc.onChange(() => void draw());
-  const dispose = async () => { alive = false; unwatch(); for (const img of box.querySelectorAll<HTMLImageElement>("img[src^='blob:']")) URL.revokeObjectURL(img.src); };
+  const dispose = async () => { alive = false; unwatch(); letGo(); };
   return { text: () => "", flush: async () => {}, release: async () => { await dispose(); return { ok: true }; }, dispose, download: () => null };
 }
