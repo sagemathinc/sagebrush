@@ -255,6 +255,13 @@ def _over_one(f, op, left=False):
                 return f(self, _symbolic_polynomial(o))
             except TypeError:
                 return f(self, o)
+        if S is sa.SR and not whole and _polynomials_ring(self) is not None:
+            # (over SR, as Sage)
+            try:
+                self = _symbolic(self)
+            except TypeError:
+                pass
+            return f(self, o)
         if S is None or R is sa.SR or S is sa.SR or any(m._tower(X) or m._tower(getattr(X, "base_ring", int)()) for X in (R, S)):
             return f(self, o)
         if op == "/":
@@ -288,7 +295,7 @@ def _over_one(f, op, left=False):
         if op in "*/":
             rows = [[P(x) * c for x in r] for r in rows]
         else:
-            if c and self.nrows() != self.ncols():
+            if o and self.nrows() != self.ncols():
                 raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % ((op, S, self.parent()) if left else (op, self.parent(), S)))
             sign, c = (-1, c) if left and op == "-" else (1, -c if op == "-" else c)
             rows = [[P(x) * sign + c if i == j else P(x) * sign for j, x in enumerate(r)] for i, r in enumerate(rows)]
@@ -421,6 +428,12 @@ def _coefficient(x):
     return c if x == c else None
 
 
+def _constant(x):
+    """The constant that x is, or x."""
+    c = _coefficient(x)
+    return x if c is None else c
+
+
 def _constants(A):
     """The rows of a matrix of polynomials that are all constant."""
     rows = [[_coefficient(x) for x in r] for r in A._rows]
@@ -466,7 +479,7 @@ def _normal_form(f, A, args, kw):
     if not exact and name != "minpoly":
         raise _not_available(name, P)
     K = sa.QQ if B is sa.ZZ or not exact else B
-    if name in ("smith_form", "elementary_divisors") and B is sa.ZZ:
+    if name in ("smith_form", "elementary_divisors") and B is sa.ZZ and not field:
         K = B
     C = sa.matrix(K, A.nrows(), A.ncols(), [sa.QQ(x) if not exact else x for r in rows for x in r])
     over = lambda S, M: _in_ring(S, Matrix(sa.QQ, M._rows, M.ncols()) if isinstance(M, Matrix) else _plain_over(M))
@@ -487,7 +500,7 @@ def _normal_form(f, A, args, kw):
         H.set_immutable()
         return H
     if name == "elementary_divisors":
-        return [P(x) for x in C.elementary_divisors()]
+        return [P(x) for x in C.elementary_divisors()[:min(A.dimensions())]]
     if name == "smith_form":
         if A.dimensions() == (1, 1):
             return A.__copy__(), over(P, sa.identity_matrix(K, 1)), over(P, sa.identity_matrix(K, 1))
@@ -551,4 +564,4 @@ def _smith(C, K):
                     for r in X:
                         r[j] = r[j] - q * r[p]
     order = piv + [j for j in range(n) if j not in piv]
-    return tuple(_sa().matrix(K, X) for X in ([[r[j] for j in order] for r in H], U, [[r[j] for j in order] for r in V]))
+    return tuple(_sa().matrix(K, len(X), m, [x for r in X for x in r]) for X, m in (([[r[j] for j in order] for r in H], n), (U, len(U)), ([[r[j] for j in order] for r in V], n)))

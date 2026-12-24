@@ -111,6 +111,878 @@ SR vector * matrix | (pi*X + 2, pi + 3)
 matrix * SR vector | (pi*X + 1, 2*pi + 3)
 SR matrix - matrix | [pi - 5      0]
 SR matrix * matrix | [pi*X + 2   pi + 3] / [       2        3]
+QQ[t] to its coefficients | [0] in Rational Field
+QQ[t] to QQ | [0] in Rational Field
+QQ[t] to K | [0] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+QQ[t] to GF(5) | [0] in Finite Field of size 5
+QQ[t] beside w | [0] in Symbolic Ring
+QQ[t] beside w | [0] in Symbolic Ring
+QQ[t] beside w | [0] in Symbolic Ring
+QQ[t] beside w | (0) in Symbolic Ring
+QQ[t] beside w | (0) in Symbolic Ring
+QQ[t] beside pi | [0] in Symbolic Ring
+QQ[t] beside pi | [0] in Symbolic Ring
+QQ[t] beside pi | [0] in Symbolic Ring
+QQ[t] beside pi | (0) in Symbolic Ring
+QQ[t] beside pi | (0) in Symbolic Ring
+QQ[t] beside sqrt(2) | [0] in Symbolic Ring
+QQ[t] beside sqrt(2) | [0] in Symbolic Ring
+QQ[t] beside sqrt(2) | [0] in Symbolic Ring
+QQ[t] beside sqrt(2) | (0) in Symbolic Ring
+QQ[t] beside sqrt(2) | (0) in Symbolic Ring
+QQ[t] + w | [w] in Symbolic Ring
+QQ[t] to its coefficients | [-3] in Rational Field
+QQ[t] to QQ | [-3] in Rational Field
+QQ[t] to K | [-3] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+QQ[t] to GF(5) | [2] in Finite Field of size 5
+QQ[t] beside w | [-3*w] in Symbolic Ring
+QQ[t] beside w | [-3*w] in Symbolic Ring
+QQ[t] beside w | [-3/w] in Symbolic Ring
+QQ[t] beside w | (-3*w) in Symbolic Ring
+QQ[t] beside w | (-3/w) in Symbolic Ring
+QQ[t] beside pi | [-3*pi] in Symbolic Ring
+QQ[t] beside pi | [-3*pi] in Symbolic Ring
+QQ[t] beside pi | [-3/pi] in Symbolic Ring
+QQ[t] beside pi | (-3*pi) in Symbolic Ring
+QQ[t] beside pi | (-3/pi) in Symbolic Ring
+QQ[t] beside sqrt(2) | [-3*sqrt(2)] in Symbolic Ring
+QQ[t] beside sqrt(2) | [-3*sqrt(2)] in Symbolic Ring
+QQ[t] beside sqrt(2) | [-3/2*sqrt(2)] in Symbolic Ring
+QQ[t] beside sqrt(2) | (-3*sqrt(2)) in Symbolic Ring
+QQ[t] beside sqrt(2) | (-3/2*sqrt(2)) in Symbolic Ring
+QQ[t] + w | [w - 3] in Symbolic Ring
+QQ[t] to its coefficients | [3 0] / [1 2] in Rational Field
+QQ[t] to QQ | [3 0] / [1 2] in Rational Field
+QQ[t] to K | [3 0] / [1 2] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+QQ[t] to GF(5) | [3 0] / [1 2] in Finite Field of size 5
+QQ[t] beside w | [3*w   0] / [  w 2*w] in Symbolic Ring
+QQ[t] beside w | [3*w   0] / [  w 2*w] in Symbolic Ring
+QQ[t] beside w | [3/w   0] / [1/w 2/w] in Symbolic Ring
+QQ[t] beside w | (3*w, 0) in Symbolic Ring
+QQ[t] beside w | (3/w, 0) in Symbolic Ring
+QQ[t] beside pi | [3*pi    0] / [  pi 2*pi] in Symbolic Ring
+QQ[t] beside pi | [3*pi    0] / [  pi 2*pi] in Symbolic Ring
+QQ[t] beside pi | [3/pi    0] / [1/pi 2/pi] in Symbolic Ring
+QQ[t] beside pi | (3*pi, 0) in Symbolic Ring
+QQ[t] beside pi | (3/pi, 0) in Symbolic Ring
+QQ[t] beside sqrt(2) | [3*sqrt(2)         0] / [  sqrt(2) 2*sqrt(2)] in Symbolic Ring
+QQ[t] beside sqrt(2) | [3*sqrt(2)         0] / [  sqrt(2) 2*sqrt(2)] in Symbolic Ring
+QQ[t] beside sqrt(2) | [3/2*sqrt(2)           0] / [1/2*sqrt(2)     sqrt(2)] in Symbolic Ring
+QQ[t] beside sqrt(2) | (3*sqrt(2), 0) in Symbolic Ring
+QQ[t] beside sqrt(2) | (3/2*sqrt(2), 0) in Symbolic Ring
+QQ[t] + w | [w + 3     0] / [    1 w + 2] in Symbolic Ring
+QQ[t] to its coefficients | [1 2 3] in Rational Field
+QQ[t] to QQ | [1 2 3] in Rational Field
+QQ[t] to K | [1 2 3] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+QQ[t] to GF(5) | [1 2 3] in Finite Field of size 5
+QQ[t] beside w | [  w 2*w 3*w] in Symbolic Ring
+QQ[t] beside w | [  w 2*w 3*w] in Symbolic Ring
+QQ[t] beside w | [1/w 2/w 3/w] in Symbolic Ring
+QQ[t] beside w | (w, 2*w, 3*w) in Symbolic Ring
+QQ[t] beside w | (1/w, 2/w, 3/w) in Symbolic Ring
+QQ[t] beside pi | [  pi 2*pi 3*pi] in Symbolic Ring
+QQ[t] beside pi | [  pi 2*pi 3*pi] in Symbolic Ring
+QQ[t] beside pi | [1/pi 2/pi 3/pi] in Symbolic Ring
+QQ[t] beside pi | (pi, 2*pi, 3*pi) in Symbolic Ring
+QQ[t] beside pi | (1/pi, 2/pi, 3/pi) in Symbolic Ring
+QQ[t] beside sqrt(2) | [  sqrt(2) 2*sqrt(2) 3*sqrt(2)] in Symbolic Ring
+QQ[t] beside sqrt(2) | [  sqrt(2) 2*sqrt(2) 3*sqrt(2)] in Symbolic Ring
+QQ[t] beside sqrt(2) | [1/2*sqrt(2)     sqrt(2) 3/2*sqrt(2)] in Symbolic Ring
+QQ[t] beside sqrt(2) | (sqrt(2), 2*sqrt(2), 3*sqrt(2)) in Symbolic Ring
+QQ[t] beside sqrt(2) | (1/2*sqrt(2), sqrt(2), 3/2*sqrt(2)) in Symbolic Ring
+QQ[t] to its coefficients | [2] / [4] in Rational Field
+QQ[t] to QQ | [2] / [4] in Rational Field
+QQ[t] to K | [2] / [4] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+QQ[t] to GF(5) | [2] / [4] in Finite Field of size 5
+QQ[t] beside w | [2*w] / [4*w] in Symbolic Ring
+QQ[t] beside w | [2*w] / [4*w] in Symbolic Ring
+QQ[t] beside w | [2/w] / [4/w] in Symbolic Ring
+QQ[t] beside w | (2*w) in Symbolic Ring
+QQ[t] beside w | (2/w) in Symbolic Ring
+QQ[t] beside pi | [2*pi] / [4*pi] in Symbolic Ring
+QQ[t] beside pi | [2*pi] / [4*pi] in Symbolic Ring
+QQ[t] beside pi | [2/pi] / [4/pi] in Symbolic Ring
+QQ[t] beside pi | (2*pi) in Symbolic Ring
+QQ[t] beside pi | (2/pi) in Symbolic Ring
+QQ[t] beside sqrt(2) | [2*sqrt(2)] / [4*sqrt(2)] in Symbolic Ring
+QQ[t] beside sqrt(2) | [2*sqrt(2)] / [4*sqrt(2)] in Symbolic Ring
+QQ[t] beside sqrt(2) | [  sqrt(2)] / [2*sqrt(2)] in Symbolic Ring
+QQ[t] beside sqrt(2) | (2*sqrt(2)) in Symbolic Ring
+QQ[t] beside sqrt(2) | (sqrt(2)) in Symbolic Ring
+QQ[t,u] to its coefficients | [0] in Rational Field
+QQ[t,u] to QQ | [0] in Rational Field
+QQ[t,u] to K | [0] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+QQ[t,u] to GF(5) | [0] in Finite Field of size 5
+QQ[t,u] beside w | [0] in Symbolic Ring
+QQ[t,u] beside w | [0] in Symbolic Ring
+QQ[t,u] beside w | [0] in Symbolic Ring
+QQ[t,u] beside w | (0) in Symbolic Ring
+QQ[t,u] beside w | (0) in Symbolic Ring
+QQ[t,u] beside pi | [0] in Symbolic Ring
+QQ[t,u] beside pi | [0] in Symbolic Ring
+QQ[t,u] beside pi | [0] in Symbolic Ring
+QQ[t,u] beside pi | (0) in Symbolic Ring
+QQ[t,u] beside pi | (0) in Symbolic Ring
+QQ[t,u] beside sqrt(2) | [0] in Symbolic Ring
+QQ[t,u] beside sqrt(2) | [0] in Symbolic Ring
+QQ[t,u] beside sqrt(2) | [0] in Symbolic Ring
+QQ[t,u] beside sqrt(2) | (0) in Symbolic Ring
+QQ[t,u] beside sqrt(2) | (0) in Symbolic Ring
+QQ[t,u] + w | [w] in Symbolic Ring
+QQ[t,u] to its coefficients | [-3] in Rational Field
+QQ[t,u] to QQ | [-3] in Rational Field
+QQ[t,u] to K | [-3] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+QQ[t,u] to GF(5) | [2] in Finite Field of size 5
+QQ[t,u] beside w | [-3*w] in Symbolic Ring
+QQ[t,u] beside w | [-3*w] in Symbolic Ring
+QQ[t,u] beside w | [-3/w] in Symbolic Ring
+QQ[t,u] beside w | (-3*w) in Symbolic Ring
+QQ[t,u] beside w | (-3/w) in Symbolic Ring
+QQ[t,u] beside pi | [-3*pi] in Symbolic Ring
+QQ[t,u] beside pi | [-3*pi] in Symbolic Ring
+QQ[t,u] beside pi | [-3/pi] in Symbolic Ring
+QQ[t,u] beside pi | (-3*pi) in Symbolic Ring
+QQ[t,u] beside pi | (-3/pi) in Symbolic Ring
+QQ[t,u] beside sqrt(2) | [-3*sqrt(2)] in Symbolic Ring
+QQ[t,u] beside sqrt(2) | [-3*sqrt(2)] in Symbolic Ring
+QQ[t,u] beside sqrt(2) | [-3/2*sqrt(2)] in Symbolic Ring
+QQ[t,u] beside sqrt(2) | (-3*sqrt(2)) in Symbolic Ring
+QQ[t,u] beside sqrt(2) | (-3/2*sqrt(2)) in Symbolic Ring
+QQ[t,u] + w | [w - 3] in Symbolic Ring
+QQ[t,u] to its coefficients | [3 0] / [1 2] in Rational Field
+QQ[t,u] to QQ | [3 0] / [1 2] in Rational Field
+QQ[t,u] to K | [3 0] / [1 2] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+QQ[t,u] to GF(5) | [3 0] / [1 2] in Finite Field of size 5
+QQ[t,u] beside w | [3*w   0] / [  w 2*w] in Symbolic Ring
+QQ[t,u] beside w | [3*w   0] / [  w 2*w] in Symbolic Ring
+QQ[t,u] beside w | [3/w   0] / [1/w 2/w] in Symbolic Ring
+QQ[t,u] beside w | (3*w, 0) in Symbolic Ring
+QQ[t,u] beside w | (3/w, 0) in Symbolic Ring
+QQ[t,u] beside pi | [3*pi    0] / [  pi 2*pi] in Symbolic Ring
+QQ[t,u] beside pi | [3*pi    0] / [  pi 2*pi] in Symbolic Ring
+QQ[t,u] beside pi | [3/pi    0] / [1/pi 2/pi] in Symbolic Ring
+QQ[t,u] beside pi | (3*pi, 0) in Symbolic Ring
+QQ[t,u] beside pi | (3/pi, 0) in Symbolic Ring
+QQ[t,u] beside sqrt(2) | [3*sqrt(2)         0] / [  sqrt(2) 2*sqrt(2)] in Symbolic Ring
+QQ[t,u] beside sqrt(2) | [3*sqrt(2)         0] / [  sqrt(2) 2*sqrt(2)] in Symbolic Ring
+QQ[t,u] beside sqrt(2) | [3/2*sqrt(2)           0] / [1/2*sqrt(2)     sqrt(2)] in Symbolic Ring
+QQ[t,u] beside sqrt(2) | (3*sqrt(2), 0) in Symbolic Ring
+QQ[t,u] beside sqrt(2) | (3/2*sqrt(2), 0) in Symbolic Ring
+QQ[t,u] + w | [w + 3     0] / [    1 w + 2] in Symbolic Ring
+QQ[t,u] to its coefficients | [1 2 3] in Rational Field
+QQ[t,u] to QQ | [1 2 3] in Rational Field
+QQ[t,u] to K | [1 2 3] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+QQ[t,u] to GF(5) | [1 2 3] in Finite Field of size 5
+QQ[t,u] beside w | [  w 2*w 3*w] in Symbolic Ring
+QQ[t,u] beside w | [  w 2*w 3*w] in Symbolic Ring
+QQ[t,u] beside w | [1/w 2/w 3/w] in Symbolic Ring
+QQ[t,u] beside w | (w, 2*w, 3*w) in Symbolic Ring
+QQ[t,u] beside w | (1/w, 2/w, 3/w) in Symbolic Ring
+QQ[t,u] beside pi | [  pi 2*pi 3*pi] in Symbolic Ring
+QQ[t,u] beside pi | [  pi 2*pi 3*pi] in Symbolic Ring
+QQ[t,u] beside pi | [1/pi 2/pi 3/pi] in Symbolic Ring
+QQ[t,u] beside pi | (pi, 2*pi, 3*pi) in Symbolic Ring
+QQ[t,u] beside pi | (1/pi, 2/pi, 3/pi) in Symbolic Ring
+QQ[t,u] beside sqrt(2) | [  sqrt(2) 2*sqrt(2) 3*sqrt(2)] in Symbolic Ring
+QQ[t,u] beside sqrt(2) | [  sqrt(2) 2*sqrt(2) 3*sqrt(2)] in Symbolic Ring
+QQ[t,u] beside sqrt(2) | [1/2*sqrt(2)     sqrt(2) 3/2*sqrt(2)] in Symbolic Ring
+QQ[t,u] beside sqrt(2) | (sqrt(2), 2*sqrt(2), 3*sqrt(2)) in Symbolic Ring
+QQ[t,u] beside sqrt(2) | (1/2*sqrt(2), sqrt(2), 3/2*sqrt(2)) in Symbolic Ring
+QQ[t,u] to its coefficients | [2] / [4] in Rational Field
+QQ[t,u] to QQ | [2] / [4] in Rational Field
+QQ[t,u] to K | [2] / [4] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+QQ[t,u] to GF(5) | [2] / [4] in Finite Field of size 5
+QQ[t,u] beside w | [2*w] / [4*w] in Symbolic Ring
+QQ[t,u] beside w | [2*w] / [4*w] in Symbolic Ring
+QQ[t,u] beside w | [2/w] / [4/w] in Symbolic Ring
+QQ[t,u] beside w | (2*w) in Symbolic Ring
+QQ[t,u] beside w | (2/w) in Symbolic Ring
+QQ[t,u] beside pi | [2*pi] / [4*pi] in Symbolic Ring
+QQ[t,u] beside pi | [2*pi] / [4*pi] in Symbolic Ring
+QQ[t,u] beside pi | [2/pi] / [4/pi] in Symbolic Ring
+QQ[t,u] beside pi | (2*pi) in Symbolic Ring
+QQ[t,u] beside pi | (2/pi) in Symbolic Ring
+QQ[t,u] beside sqrt(2) | [2*sqrt(2)] / [4*sqrt(2)] in Symbolic Ring
+QQ[t,u] beside sqrt(2) | [2*sqrt(2)] / [4*sqrt(2)] in Symbolic Ring
+QQ[t,u] beside sqrt(2) | [  sqrt(2)] / [2*sqrt(2)] in Symbolic Ring
+QQ[t,u] beside sqrt(2) | (2*sqrt(2)) in Symbolic Ring
+QQ[t,u] beside sqrt(2) | (sqrt(2)) in Symbolic Ring
+QQ(t) to its coefficients | [0] in Rational Field
+QQ(t) beside w | [0] in Symbolic Ring
+QQ(t) beside w | [0] in Symbolic Ring
+QQ(t) beside w | [0] in Symbolic Ring
+QQ(t) beside w | (0) in Symbolic Ring
+QQ(t) beside w | (0) in Symbolic Ring
+QQ(t) beside pi | [0] in Symbolic Ring
+QQ(t) beside pi | [0] in Symbolic Ring
+QQ(t) beside pi | [0] in Symbolic Ring
+QQ(t) beside pi | (0) in Symbolic Ring
+QQ(t) beside pi | (0) in Symbolic Ring
+QQ(t) beside sqrt(2) | [0] in Symbolic Ring
+QQ(t) beside sqrt(2) | [0] in Symbolic Ring
+QQ(t) beside sqrt(2) | [0] in Symbolic Ring
+QQ(t) beside sqrt(2) | (0) in Symbolic Ring
+QQ(t) beside sqrt(2) | (0) in Symbolic Ring
+QQ(t) + w | [w] in Symbolic Ring
+QQ(t) to its coefficients | [-3] in Rational Field
+QQ(t) beside w | [-3*w] in Symbolic Ring
+QQ(t) beside w | [-3*w] in Symbolic Ring
+QQ(t) beside w | [-3/w] in Symbolic Ring
+QQ(t) beside w | (-3*w) in Symbolic Ring
+QQ(t) beside w | (-3/w) in Symbolic Ring
+QQ(t) beside pi | [-3*pi] in Symbolic Ring
+QQ(t) beside pi | [-3*pi] in Symbolic Ring
+QQ(t) beside pi | [-3/pi] in Symbolic Ring
+QQ(t) beside pi | (-3*pi) in Symbolic Ring
+QQ(t) beside pi | (-3/pi) in Symbolic Ring
+QQ(t) beside sqrt(2) | [-3*sqrt(2)] in Symbolic Ring
+QQ(t) beside sqrt(2) | [-3*sqrt(2)] in Symbolic Ring
+QQ(t) beside sqrt(2) | [-3/2*sqrt(2)] in Symbolic Ring
+QQ(t) beside sqrt(2) | (-3*sqrt(2)) in Symbolic Ring
+QQ(t) beside sqrt(2) | (-3/2*sqrt(2)) in Symbolic Ring
+QQ(t) + w | [w - 3] in Symbolic Ring
+QQ(t) to its coefficients | [3 0] / [1 2] in Rational Field
+QQ(t) beside w | [3*w   0] / [  w 2*w] in Symbolic Ring
+QQ(t) beside w | [3*w   0] / [  w 2*w] in Symbolic Ring
+QQ(t) beside w | [3/w   0] / [1/w 2/w] in Symbolic Ring
+QQ(t) beside w | (3*w, 0) in Symbolic Ring
+QQ(t) beside w | (3/w, 0) in Symbolic Ring
+QQ(t) beside pi | [3*pi    0] / [  pi 2*pi] in Symbolic Ring
+QQ(t) beside pi | [3*pi    0] / [  pi 2*pi] in Symbolic Ring
+QQ(t) beside pi | [3/pi    0] / [1/pi 2/pi] in Symbolic Ring
+QQ(t) beside pi | (3*pi, 0) in Symbolic Ring
+QQ(t) beside pi | (3/pi, 0) in Symbolic Ring
+QQ(t) beside sqrt(2) | [3*sqrt(2)         0] / [  sqrt(2) 2*sqrt(2)] in Symbolic Ring
+QQ(t) beside sqrt(2) | [3*sqrt(2)         0] / [  sqrt(2) 2*sqrt(2)] in Symbolic Ring
+QQ(t) beside sqrt(2) | [3/2*sqrt(2)           0] / [1/2*sqrt(2)     sqrt(2)] in Symbolic Ring
+QQ(t) beside sqrt(2) | (3*sqrt(2), 0) in Symbolic Ring
+QQ(t) beside sqrt(2) | (3/2*sqrt(2), 0) in Symbolic Ring
+QQ(t) + w | [w + 3     0] / [    1 w + 2] in Symbolic Ring
+QQ(t) to its coefficients | [1 2 3] in Rational Field
+QQ(t) beside w | [  w 2*w 3*w] in Symbolic Ring
+QQ(t) beside w | [  w 2*w 3*w] in Symbolic Ring
+QQ(t) beside w | [1/w 2/w 3/w] in Symbolic Ring
+QQ(t) beside w | (w, 2*w, 3*w) in Symbolic Ring
+QQ(t) beside w | (1/w, 2/w, 3/w) in Symbolic Ring
+QQ(t) beside pi | [  pi 2*pi 3*pi] in Symbolic Ring
+QQ(t) beside pi | [  pi 2*pi 3*pi] in Symbolic Ring
+QQ(t) beside pi | [1/pi 2/pi 3/pi] in Symbolic Ring
+QQ(t) beside pi | (pi, 2*pi, 3*pi) in Symbolic Ring
+QQ(t) beside pi | (1/pi, 2/pi, 3/pi) in Symbolic Ring
+QQ(t) beside sqrt(2) | [  sqrt(2) 2*sqrt(2) 3*sqrt(2)] in Symbolic Ring
+QQ(t) beside sqrt(2) | [  sqrt(2) 2*sqrt(2) 3*sqrt(2)] in Symbolic Ring
+QQ(t) beside sqrt(2) | [1/2*sqrt(2)     sqrt(2) 3/2*sqrt(2)] in Symbolic Ring
+QQ(t) beside sqrt(2) | (sqrt(2), 2*sqrt(2), 3*sqrt(2)) in Symbolic Ring
+QQ(t) beside sqrt(2) | (1/2*sqrt(2), sqrt(2), 3/2*sqrt(2)) in Symbolic Ring
+QQ(t) to its coefficients | [2] / [4] in Rational Field
+QQ(t) beside w | [2*w] / [4*w] in Symbolic Ring
+QQ(t) beside w | [2*w] / [4*w] in Symbolic Ring
+QQ(t) beside w | [2/w] / [4/w] in Symbolic Ring
+QQ(t) beside w | (2*w) in Symbolic Ring
+QQ(t) beside w | (2/w) in Symbolic Ring
+QQ(t) beside pi | [2*pi] / [4*pi] in Symbolic Ring
+QQ(t) beside pi | [2*pi] / [4*pi] in Symbolic Ring
+QQ(t) beside pi | [2/pi] / [4/pi] in Symbolic Ring
+QQ(t) beside pi | (2*pi) in Symbolic Ring
+QQ(t) beside pi | (2/pi) in Symbolic Ring
+QQ(t) beside sqrt(2) | [2*sqrt(2)] / [4*sqrt(2)] in Symbolic Ring
+QQ(t) beside sqrt(2) | [2*sqrt(2)] / [4*sqrt(2)] in Symbolic Ring
+QQ(t) beside sqrt(2) | [  sqrt(2)] / [2*sqrt(2)] in Symbolic Ring
+QQ(t) beside sqrt(2) | (2*sqrt(2)) in Symbolic Ring
+QQ(t) beside sqrt(2) | (sqrt(2)) in Symbolic Ring
+QQ t*w | [t*w] in Symbolic Ring
+ZZ[t] to its coefficients | [0] in Integer Ring
+ZZ[t] to QQ | [0] in Rational Field
+ZZ[t] to K | [0] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+ZZ[t] to GF(5) | [0] in Finite Field of size 5
+ZZ[t] beside w | [0] in Symbolic Ring
+ZZ[t] beside w | [0] in Symbolic Ring
+ZZ[t] beside w | [0] in Symbolic Ring
+ZZ[t] beside w | (0) in Symbolic Ring
+ZZ[t] beside w | (0) in Symbolic Ring
+ZZ[t] beside pi | [0] in Symbolic Ring
+ZZ[t] beside pi | [0] in Symbolic Ring
+ZZ[t] beside pi | [0] in Symbolic Ring
+ZZ[t] beside pi | (0) in Symbolic Ring
+ZZ[t] beside pi | (0) in Symbolic Ring
+ZZ[t] beside sqrt(2) | [0] in Symbolic Ring
+ZZ[t] beside sqrt(2) | [0] in Symbolic Ring
+ZZ[t] beside sqrt(2) | [0] in Symbolic Ring
+ZZ[t] beside sqrt(2) | (0) in Symbolic Ring
+ZZ[t] beside sqrt(2) | (0) in Symbolic Ring
+ZZ[t] + w | [w] in Symbolic Ring
+ZZ[t] to its coefficients | [-3] in Integer Ring
+ZZ[t] to QQ | [-3] in Rational Field
+ZZ[t] to K | [-3] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+ZZ[t] to GF(5) | [2] in Finite Field of size 5
+ZZ[t] beside w | [-3*w] in Symbolic Ring
+ZZ[t] beside w | [-3*w] in Symbolic Ring
+ZZ[t] beside w | [-3/w] in Symbolic Ring
+ZZ[t] beside w | (-3*w) in Symbolic Ring
+ZZ[t] beside w | (-3/w) in Symbolic Ring
+ZZ[t] beside pi | [-3*pi] in Symbolic Ring
+ZZ[t] beside pi | [-3*pi] in Symbolic Ring
+ZZ[t] beside pi | [-3/pi] in Symbolic Ring
+ZZ[t] beside pi | (-3*pi) in Symbolic Ring
+ZZ[t] beside pi | (-3/pi) in Symbolic Ring
+ZZ[t] beside sqrt(2) | [-3*sqrt(2)] in Symbolic Ring
+ZZ[t] beside sqrt(2) | [-3*sqrt(2)] in Symbolic Ring
+ZZ[t] beside sqrt(2) | [-3/2*sqrt(2)] in Symbolic Ring
+ZZ[t] beside sqrt(2) | (-3*sqrt(2)) in Symbolic Ring
+ZZ[t] beside sqrt(2) | (-3/2*sqrt(2)) in Symbolic Ring
+ZZ[t] + w | [w - 3] in Symbolic Ring
+ZZ[t] to its coefficients | [3 0] / [1 2] in Integer Ring
+ZZ[t] to QQ | [3 0] / [1 2] in Rational Field
+ZZ[t] to K | [3 0] / [1 2] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+ZZ[t] to GF(5) | [3 0] / [1 2] in Finite Field of size 5
+ZZ[t] beside w | [3*w   0] / [  w 2*w] in Symbolic Ring
+ZZ[t] beside w | [3*w   0] / [  w 2*w] in Symbolic Ring
+ZZ[t] beside w | [3/w   0] / [1/w 2/w] in Symbolic Ring
+ZZ[t] beside w | (3*w, 0) in Symbolic Ring
+ZZ[t] beside w | (3/w, 0) in Symbolic Ring
+ZZ[t] beside pi | [3*pi    0] / [  pi 2*pi] in Symbolic Ring
+ZZ[t] beside pi | [3*pi    0] / [  pi 2*pi] in Symbolic Ring
+ZZ[t] beside pi | [3/pi    0] / [1/pi 2/pi] in Symbolic Ring
+ZZ[t] beside pi | (3*pi, 0) in Symbolic Ring
+ZZ[t] beside pi | (3/pi, 0) in Symbolic Ring
+ZZ[t] beside sqrt(2) | [3*sqrt(2)         0] / [  sqrt(2) 2*sqrt(2)] in Symbolic Ring
+ZZ[t] beside sqrt(2) | [3*sqrt(2)         0] / [  sqrt(2) 2*sqrt(2)] in Symbolic Ring
+ZZ[t] beside sqrt(2) | [3/2*sqrt(2)           0] / [1/2*sqrt(2)     sqrt(2)] in Symbolic Ring
+ZZ[t] beside sqrt(2) | (3*sqrt(2), 0) in Symbolic Ring
+ZZ[t] beside sqrt(2) | (3/2*sqrt(2), 0) in Symbolic Ring
+ZZ[t] + w | [w + 3     0] / [    1 w + 2] in Symbolic Ring
+ZZ[t] to its coefficients | [1 2 3] in Integer Ring
+ZZ[t] to QQ | [1 2 3] in Rational Field
+ZZ[t] to K | [1 2 3] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+ZZ[t] to GF(5) | [1 2 3] in Finite Field of size 5
+ZZ[t] beside w | [  w 2*w 3*w] in Symbolic Ring
+ZZ[t] beside w | [  w 2*w 3*w] in Symbolic Ring
+ZZ[t] beside w | [1/w 2/w 3/w] in Symbolic Ring
+ZZ[t] beside w | (w, 2*w, 3*w) in Symbolic Ring
+ZZ[t] beside w | (1/w, 2/w, 3/w) in Symbolic Ring
+ZZ[t] beside pi | [  pi 2*pi 3*pi] in Symbolic Ring
+ZZ[t] beside pi | [  pi 2*pi 3*pi] in Symbolic Ring
+ZZ[t] beside pi | [1/pi 2/pi 3/pi] in Symbolic Ring
+ZZ[t] beside pi | (pi, 2*pi, 3*pi) in Symbolic Ring
+ZZ[t] beside pi | (1/pi, 2/pi, 3/pi) in Symbolic Ring
+ZZ[t] beside sqrt(2) | [  sqrt(2) 2*sqrt(2) 3*sqrt(2)] in Symbolic Ring
+ZZ[t] beside sqrt(2) | [  sqrt(2) 2*sqrt(2) 3*sqrt(2)] in Symbolic Ring
+ZZ[t] beside sqrt(2) | [1/2*sqrt(2)     sqrt(2) 3/2*sqrt(2)] in Symbolic Ring
+ZZ[t] beside sqrt(2) | (sqrt(2), 2*sqrt(2), 3*sqrt(2)) in Symbolic Ring
+ZZ[t] beside sqrt(2) | (1/2*sqrt(2), sqrt(2), 3/2*sqrt(2)) in Symbolic Ring
+ZZ[t] to its coefficients | [2] / [4] in Integer Ring
+ZZ[t] to QQ | [2] / [4] in Rational Field
+ZZ[t] to K | [2] / [4] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+ZZ[t] to GF(5) | [2] / [4] in Finite Field of size 5
+ZZ[t] beside w | [2*w] / [4*w] in Symbolic Ring
+ZZ[t] beside w | [2*w] / [4*w] in Symbolic Ring
+ZZ[t] beside w | [2/w] / [4/w] in Symbolic Ring
+ZZ[t] beside w | (2*w) in Symbolic Ring
+ZZ[t] beside w | (2/w) in Symbolic Ring
+ZZ[t] beside pi | [2*pi] / [4*pi] in Symbolic Ring
+ZZ[t] beside pi | [2*pi] / [4*pi] in Symbolic Ring
+ZZ[t] beside pi | [2/pi] / [4/pi] in Symbolic Ring
+ZZ[t] beside pi | (2*pi) in Symbolic Ring
+ZZ[t] beside pi | (2/pi) in Symbolic Ring
+ZZ[t] beside sqrt(2) | [2*sqrt(2)] / [4*sqrt(2)] in Symbolic Ring
+ZZ[t] beside sqrt(2) | [2*sqrt(2)] / [4*sqrt(2)] in Symbolic Ring
+ZZ[t] beside sqrt(2) | [  sqrt(2)] / [2*sqrt(2)] in Symbolic Ring
+ZZ[t] beside sqrt(2) | (2*sqrt(2)) in Symbolic Ring
+ZZ[t] beside sqrt(2) | (sqrt(2)) in Symbolic Ring
+ZZ[t,u] to its coefficients | [0] in Integer Ring
+ZZ[t,u] to QQ | [0] in Rational Field
+ZZ[t,u] to K | [0] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+ZZ[t,u] to GF(5) | [0] in Finite Field of size 5
+ZZ[t,u] beside w | [0] in Symbolic Ring
+ZZ[t,u] beside w | [0] in Symbolic Ring
+ZZ[t,u] beside w | [0] in Symbolic Ring
+ZZ[t,u] beside w | (0) in Symbolic Ring
+ZZ[t,u] beside w | (0) in Symbolic Ring
+ZZ[t,u] beside pi | [0] in Symbolic Ring
+ZZ[t,u] beside pi | [0] in Symbolic Ring
+ZZ[t,u] beside pi | [0] in Symbolic Ring
+ZZ[t,u] beside pi | (0) in Symbolic Ring
+ZZ[t,u] beside pi | (0) in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | [0] in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | [0] in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | [0] in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | (0) in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | (0) in Symbolic Ring
+ZZ[t,u] + w | [w] in Symbolic Ring
+ZZ[t,u] to its coefficients | [-3] in Integer Ring
+ZZ[t,u] to QQ | [-3] in Rational Field
+ZZ[t,u] to K | [-3] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+ZZ[t,u] to GF(5) | [2] in Finite Field of size 5
+ZZ[t,u] beside w | [-3*w] in Symbolic Ring
+ZZ[t,u] beside w | [-3*w] in Symbolic Ring
+ZZ[t,u] beside w | [-3/w] in Symbolic Ring
+ZZ[t,u] beside w | (-3*w) in Symbolic Ring
+ZZ[t,u] beside w | (-3/w) in Symbolic Ring
+ZZ[t,u] beside pi | [-3*pi] in Symbolic Ring
+ZZ[t,u] beside pi | [-3*pi] in Symbolic Ring
+ZZ[t,u] beside pi | [-3/pi] in Symbolic Ring
+ZZ[t,u] beside pi | (-3*pi) in Symbolic Ring
+ZZ[t,u] beside pi | (-3/pi) in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | [-3*sqrt(2)] in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | [-3*sqrt(2)] in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | [-3/2*sqrt(2)] in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | (-3*sqrt(2)) in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | (-3/2*sqrt(2)) in Symbolic Ring
+ZZ[t,u] + w | [w - 3] in Symbolic Ring
+ZZ[t,u] to its coefficients | [3 0] / [1 2] in Integer Ring
+ZZ[t,u] to QQ | [3 0] / [1 2] in Rational Field
+ZZ[t,u] to K | [3 0] / [1 2] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+ZZ[t,u] to GF(5) | [3 0] / [1 2] in Finite Field of size 5
+ZZ[t,u] beside w | [3*w   0] / [  w 2*w] in Symbolic Ring
+ZZ[t,u] beside w | [3*w   0] / [  w 2*w] in Symbolic Ring
+ZZ[t,u] beside w | [3/w   0] / [1/w 2/w] in Symbolic Ring
+ZZ[t,u] beside w | (3*w, 0) in Symbolic Ring
+ZZ[t,u] beside w | (3/w, 0) in Symbolic Ring
+ZZ[t,u] beside pi | [3*pi    0] / [  pi 2*pi] in Symbolic Ring
+ZZ[t,u] beside pi | [3*pi    0] / [  pi 2*pi] in Symbolic Ring
+ZZ[t,u] beside pi | [3/pi    0] / [1/pi 2/pi] in Symbolic Ring
+ZZ[t,u] beside pi | (3*pi, 0) in Symbolic Ring
+ZZ[t,u] beside pi | (3/pi, 0) in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | [3*sqrt(2)         0] / [  sqrt(2) 2*sqrt(2)] in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | [3*sqrt(2)         0] / [  sqrt(2) 2*sqrt(2)] in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | [3/2*sqrt(2)           0] / [1/2*sqrt(2)     sqrt(2)] in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | (3*sqrt(2), 0) in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | (3/2*sqrt(2), 0) in Symbolic Ring
+ZZ[t,u] + w | [w + 3     0] / [    1 w + 2] in Symbolic Ring
+ZZ[t,u] to its coefficients | [1 2 3] in Integer Ring
+ZZ[t,u] to QQ | [1 2 3] in Rational Field
+ZZ[t,u] to K | [1 2 3] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+ZZ[t,u] to GF(5) | [1 2 3] in Finite Field of size 5
+ZZ[t,u] beside w | [  w 2*w 3*w] in Symbolic Ring
+ZZ[t,u] beside w | [  w 2*w 3*w] in Symbolic Ring
+ZZ[t,u] beside w | [1/w 2/w 3/w] in Symbolic Ring
+ZZ[t,u] beside w | (w, 2*w, 3*w) in Symbolic Ring
+ZZ[t,u] beside w | (1/w, 2/w, 3/w) in Symbolic Ring
+ZZ[t,u] beside pi | [  pi 2*pi 3*pi] in Symbolic Ring
+ZZ[t,u] beside pi | [  pi 2*pi 3*pi] in Symbolic Ring
+ZZ[t,u] beside pi | [1/pi 2/pi 3/pi] in Symbolic Ring
+ZZ[t,u] beside pi | (pi, 2*pi, 3*pi) in Symbolic Ring
+ZZ[t,u] beside pi | (1/pi, 2/pi, 3/pi) in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | [  sqrt(2) 2*sqrt(2) 3*sqrt(2)] in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | [  sqrt(2) 2*sqrt(2) 3*sqrt(2)] in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | [1/2*sqrt(2)     sqrt(2) 3/2*sqrt(2)] in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | (sqrt(2), 2*sqrt(2), 3*sqrt(2)) in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | (1/2*sqrt(2), sqrt(2), 3/2*sqrt(2)) in Symbolic Ring
+ZZ[t,u] to its coefficients | [2] / [4] in Integer Ring
+ZZ[t,u] to QQ | [2] / [4] in Rational Field
+ZZ[t,u] to K | [2] / [4] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+ZZ[t,u] to GF(5) | [2] / [4] in Finite Field of size 5
+ZZ[t,u] beside w | [2*w] / [4*w] in Symbolic Ring
+ZZ[t,u] beside w | [2*w] / [4*w] in Symbolic Ring
+ZZ[t,u] beside w | [2/w] / [4/w] in Symbolic Ring
+ZZ[t,u] beside w | (2*w) in Symbolic Ring
+ZZ[t,u] beside w | (2/w) in Symbolic Ring
+ZZ[t,u] beside pi | [2*pi] / [4*pi] in Symbolic Ring
+ZZ[t,u] beside pi | [2*pi] / [4*pi] in Symbolic Ring
+ZZ[t,u] beside pi | [2/pi] / [4/pi] in Symbolic Ring
+ZZ[t,u] beside pi | (2*pi) in Symbolic Ring
+ZZ[t,u] beside pi | (2/pi) in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | [2*sqrt(2)] / [4*sqrt(2)] in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | [2*sqrt(2)] / [4*sqrt(2)] in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | [  sqrt(2)] / [2*sqrt(2)] in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | (2*sqrt(2)) in Symbolic Ring
+ZZ[t,u] beside sqrt(2) | (sqrt(2)) in Symbolic Ring
+ZZ(t) to its coefficients | [0] in Integer Ring
+ZZ(t) beside w | [0] in Symbolic Ring
+ZZ(t) beside w | [0] in Symbolic Ring
+ZZ(t) beside w | [0] in Symbolic Ring
+ZZ(t) beside w | (0) in Symbolic Ring
+ZZ(t) beside w | (0) in Symbolic Ring
+ZZ(t) beside pi | [0] in Symbolic Ring
+ZZ(t) beside pi | [0] in Symbolic Ring
+ZZ(t) beside pi | [0] in Symbolic Ring
+ZZ(t) beside pi | (0) in Symbolic Ring
+ZZ(t) beside pi | (0) in Symbolic Ring
+ZZ(t) beside sqrt(2) | [0] in Symbolic Ring
+ZZ(t) beside sqrt(2) | [0] in Symbolic Ring
+ZZ(t) beside sqrt(2) | [0] in Symbolic Ring
+ZZ(t) beside sqrt(2) | (0) in Symbolic Ring
+ZZ(t) beside sqrt(2) | (0) in Symbolic Ring
+ZZ(t) + w | [w] in Symbolic Ring
+ZZ(t) to its coefficients | [-3] in Integer Ring
+ZZ(t) beside w | [-3*w] in Symbolic Ring
+ZZ(t) beside w | [-3*w] in Symbolic Ring
+ZZ(t) beside w | [-3/w] in Symbolic Ring
+ZZ(t) beside w | (-3*w) in Symbolic Ring
+ZZ(t) beside w | (-3/w) in Symbolic Ring
+ZZ(t) beside pi | [-3*pi] in Symbolic Ring
+ZZ(t) beside pi | [-3*pi] in Symbolic Ring
+ZZ(t) beside pi | [-3/pi] in Symbolic Ring
+ZZ(t) beside pi | (-3*pi) in Symbolic Ring
+ZZ(t) beside pi | (-3/pi) in Symbolic Ring
+ZZ(t) beside sqrt(2) | [-3*sqrt(2)] in Symbolic Ring
+ZZ(t) beside sqrt(2) | [-3*sqrt(2)] in Symbolic Ring
+ZZ(t) beside sqrt(2) | [-3/2*sqrt(2)] in Symbolic Ring
+ZZ(t) beside sqrt(2) | (-3*sqrt(2)) in Symbolic Ring
+ZZ(t) beside sqrt(2) | (-3/2*sqrt(2)) in Symbolic Ring
+ZZ(t) + w | [w - 3] in Symbolic Ring
+ZZ(t) to its coefficients | [3 0] / [1 2] in Integer Ring
+ZZ(t) beside w | [3*w   0] / [  w 2*w] in Symbolic Ring
+ZZ(t) beside w | [3*w   0] / [  w 2*w] in Symbolic Ring
+ZZ(t) beside w | [3/w   0] / [1/w 2/w] in Symbolic Ring
+ZZ(t) beside w | (3*w, 0) in Symbolic Ring
+ZZ(t) beside w | (3/w, 0) in Symbolic Ring
+ZZ(t) beside pi | [3*pi    0] / [  pi 2*pi] in Symbolic Ring
+ZZ(t) beside pi | [3*pi    0] / [  pi 2*pi] in Symbolic Ring
+ZZ(t) beside pi | [3/pi    0] / [1/pi 2/pi] in Symbolic Ring
+ZZ(t) beside pi | (3*pi, 0) in Symbolic Ring
+ZZ(t) beside pi | (3/pi, 0) in Symbolic Ring
+ZZ(t) beside sqrt(2) | [3*sqrt(2)         0] / [  sqrt(2) 2*sqrt(2)] in Symbolic Ring
+ZZ(t) beside sqrt(2) | [3*sqrt(2)         0] / [  sqrt(2) 2*sqrt(2)] in Symbolic Ring
+ZZ(t) beside sqrt(2) | [3/2*sqrt(2)           0] / [1/2*sqrt(2)     sqrt(2)] in Symbolic Ring
+ZZ(t) beside sqrt(2) | (3*sqrt(2), 0) in Symbolic Ring
+ZZ(t) beside sqrt(2) | (3/2*sqrt(2), 0) in Symbolic Ring
+ZZ(t) + w | [w + 3     0] / [    1 w + 2] in Symbolic Ring
+ZZ(t) to its coefficients | [1 2 3] in Integer Ring
+ZZ(t) beside w | [  w 2*w 3*w] in Symbolic Ring
+ZZ(t) beside w | [  w 2*w 3*w] in Symbolic Ring
+ZZ(t) beside w | [1/w 2/w 3/w] in Symbolic Ring
+ZZ(t) beside w | (w, 2*w, 3*w) in Symbolic Ring
+ZZ(t) beside w | (1/w, 2/w, 3/w) in Symbolic Ring
+ZZ(t) beside pi | [  pi 2*pi 3*pi] in Symbolic Ring
+ZZ(t) beside pi | [  pi 2*pi 3*pi] in Symbolic Ring
+ZZ(t) beside pi | [1/pi 2/pi 3/pi] in Symbolic Ring
+ZZ(t) beside pi | (pi, 2*pi, 3*pi) in Symbolic Ring
+ZZ(t) beside pi | (1/pi, 2/pi, 3/pi) in Symbolic Ring
+ZZ(t) beside sqrt(2) | [  sqrt(2) 2*sqrt(2) 3*sqrt(2)] in Symbolic Ring
+ZZ(t) beside sqrt(2) | [  sqrt(2) 2*sqrt(2) 3*sqrt(2)] in Symbolic Ring
+ZZ(t) beside sqrt(2) | [1/2*sqrt(2)     sqrt(2) 3/2*sqrt(2)] in Symbolic Ring
+ZZ(t) beside sqrt(2) | (sqrt(2), 2*sqrt(2), 3*sqrt(2)) in Symbolic Ring
+ZZ(t) beside sqrt(2) | (1/2*sqrt(2), sqrt(2), 3/2*sqrt(2)) in Symbolic Ring
+ZZ(t) to its coefficients | [2] / [4] in Integer Ring
+ZZ(t) beside w | [2*w] / [4*w] in Symbolic Ring
+ZZ(t) beside w | [2*w] / [4*w] in Symbolic Ring
+ZZ(t) beside w | [2/w] / [4/w] in Symbolic Ring
+ZZ(t) beside w | (2*w) in Symbolic Ring
+ZZ(t) beside w | (2/w) in Symbolic Ring
+ZZ(t) beside pi | [2*pi] / [4*pi] in Symbolic Ring
+ZZ(t) beside pi | [2*pi] / [4*pi] in Symbolic Ring
+ZZ(t) beside pi | [2/pi] / [4/pi] in Symbolic Ring
+ZZ(t) beside pi | (2*pi) in Symbolic Ring
+ZZ(t) beside pi | (2/pi) in Symbolic Ring
+ZZ(t) beside sqrt(2) | [2*sqrt(2)] / [4*sqrt(2)] in Symbolic Ring
+ZZ(t) beside sqrt(2) | [2*sqrt(2)] / [4*sqrt(2)] in Symbolic Ring
+ZZ(t) beside sqrt(2) | [  sqrt(2)] / [2*sqrt(2)] in Symbolic Ring
+ZZ(t) beside sqrt(2) | (2*sqrt(2)) in Symbolic Ring
+ZZ(t) beside sqrt(2) | (sqrt(2)) in Symbolic Ring
+ZZ t*w | [t*w] in Symbolic Ring
+K[t] to its coefficients | [0] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[t] beside w | [0] in Symbolic Ring
+K[t] beside w | [0] in Symbolic Ring
+K[t] beside w | [0] in Symbolic Ring
+K[t] beside w | (0) in Symbolic Ring
+K[t] beside w | (0) in Symbolic Ring
+K[t] beside pi | [0] in Symbolic Ring
+K[t] beside pi | [0] in Symbolic Ring
+K[t] beside pi | [0] in Symbolic Ring
+K[t] beside pi | (0) in Symbolic Ring
+K[t] beside pi | (0) in Symbolic Ring
+K[t] beside sqrt(2) | [0] in Symbolic Ring
+K[t] beside sqrt(2) | [0] in Symbolic Ring
+K[t] beside sqrt(2) | [0] in Symbolic Ring
+K[t] beside sqrt(2) | (0) in Symbolic Ring
+K[t] beside sqrt(2) | (0) in Symbolic Ring
+K[t] + w | [w] in Symbolic Ring
+K[t] to its coefficients | [-3] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[t] beside w | [-3*w] in Symbolic Ring
+K[t] beside w | [-3*w] in Symbolic Ring
+K[t] beside w | [-3/w] in Symbolic Ring
+K[t] beside w | (-3*w) in Symbolic Ring
+K[t] beside w | (-3/w) in Symbolic Ring
+K[t] beside pi | [-3*pi] in Symbolic Ring
+K[t] beside pi | [-3*pi] in Symbolic Ring
+K[t] beside pi | [-3/pi] in Symbolic Ring
+K[t] beside pi | (-3*pi) in Symbolic Ring
+K[t] beside pi | (-3/pi) in Symbolic Ring
+K[t] beside sqrt(2) | [-3*sqrt(2)] in Symbolic Ring
+K[t] beside sqrt(2) | [-3*sqrt(2)] in Symbolic Ring
+K[t] beside sqrt(2) | [-3/2*sqrt(2)] in Symbolic Ring
+K[t] beside sqrt(2) | (-3*sqrt(2)) in Symbolic Ring
+K[t] beside sqrt(2) | (-3/2*sqrt(2)) in Symbolic Ring
+K[t] + w | [w - 3] in Symbolic Ring
+K[t] to its coefficients | [3 0] / [1 2] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[t] beside w | [3*w   0] / [  w 2*w] in Symbolic Ring
+K[t] beside w | [3*w   0] / [  w 2*w] in Symbolic Ring
+K[t] beside w | [3/w   0] / [1/w 2/w] in Symbolic Ring
+K[t] beside w | (3*w, 0) in Symbolic Ring
+K[t] beside w | (3/w, 0) in Symbolic Ring
+K[t] beside pi | [3*pi    0] / [  pi 2*pi] in Symbolic Ring
+K[t] beside pi | [3*pi    0] / [  pi 2*pi] in Symbolic Ring
+K[t] beside pi | [3/pi    0] / [1/pi 2/pi] in Symbolic Ring
+K[t] beside pi | (3*pi, 0) in Symbolic Ring
+K[t] beside pi | (3/pi, 0) in Symbolic Ring
+K[t] beside sqrt(2) | [3*sqrt(2)         0] / [  sqrt(2) 2*sqrt(2)] in Symbolic Ring
+K[t] beside sqrt(2) | [3*sqrt(2)         0] / [  sqrt(2) 2*sqrt(2)] in Symbolic Ring
+K[t] beside sqrt(2) | [3/2*sqrt(2)           0] / [1/2*sqrt(2)     sqrt(2)] in Symbolic Ring
+K[t] beside sqrt(2) | (3*sqrt(2), 0) in Symbolic Ring
+K[t] beside sqrt(2) | (3/2*sqrt(2), 0) in Symbolic Ring
+K[t] + w | [w + 3     0] / [    1 w + 2] in Symbolic Ring
+K[t] to its coefficients | [1 2 3] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[t] beside w | [  w 2*w 3*w] in Symbolic Ring
+K[t] beside w | [  w 2*w 3*w] in Symbolic Ring
+K[t] beside w | [1/w 2/w 3/w] in Symbolic Ring
+K[t] beside w | (w, 2*w, 3*w) in Symbolic Ring
+K[t] beside w | (1/w, 2/w, 3/w) in Symbolic Ring
+K[t] beside pi | [  pi 2*pi 3*pi] in Symbolic Ring
+K[t] beside pi | [  pi 2*pi 3*pi] in Symbolic Ring
+K[t] beside pi | [1/pi 2/pi 3/pi] in Symbolic Ring
+K[t] beside pi | (pi, 2*pi, 3*pi) in Symbolic Ring
+K[t] beside pi | (1/pi, 2/pi, 3/pi) in Symbolic Ring
+K[t] beside sqrt(2) | [  sqrt(2) 2*sqrt(2) 3*sqrt(2)] in Symbolic Ring
+K[t] beside sqrt(2) | [  sqrt(2) 2*sqrt(2) 3*sqrt(2)] in Symbolic Ring
+K[t] beside sqrt(2) | [1/2*sqrt(2)     sqrt(2) 3/2*sqrt(2)] in Symbolic Ring
+K[t] beside sqrt(2) | (sqrt(2), 2*sqrt(2), 3*sqrt(2)) in Symbolic Ring
+K[t] beside sqrt(2) | (1/2*sqrt(2), sqrt(2), 3/2*sqrt(2)) in Symbolic Ring
+K[t] to its coefficients | [2] / [4] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[t] beside w | [2*w] / [4*w] in Symbolic Ring
+K[t] beside w | [2*w] / [4*w] in Symbolic Ring
+K[t] beside w | [2/w] / [4/w] in Symbolic Ring
+K[t] beside w | (2*w) in Symbolic Ring
+K[t] beside w | (2/w) in Symbolic Ring
+K[t] beside pi | [2*pi] / [4*pi] in Symbolic Ring
+K[t] beside pi | [2*pi] / [4*pi] in Symbolic Ring
+K[t] beside pi | [2/pi] / [4/pi] in Symbolic Ring
+K[t] beside pi | (2*pi) in Symbolic Ring
+K[t] beside pi | (2/pi) in Symbolic Ring
+K[t] beside sqrt(2) | [2*sqrt(2)] / [4*sqrt(2)] in Symbolic Ring
+K[t] beside sqrt(2) | [2*sqrt(2)] / [4*sqrt(2)] in Symbolic Ring
+K[t] beside sqrt(2) | [  sqrt(2)] / [2*sqrt(2)] in Symbolic Ring
+K[t] beside sqrt(2) | (2*sqrt(2)) in Symbolic Ring
+K[t] beside sqrt(2) | (sqrt(2)) in Symbolic Ring
+K[t,u] to its coefficients | [0] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[t,u] beside w | [0] in Symbolic Ring
+K[t,u] beside w | [0] in Symbolic Ring
+K[t,u] beside w | [0] in Symbolic Ring
+K[t,u] beside w | (0) in Symbolic Ring
+K[t,u] beside w | (0) in Symbolic Ring
+K[t,u] beside pi | [0] in Symbolic Ring
+K[t,u] beside pi | [0] in Symbolic Ring
+K[t,u] beside pi | [0] in Symbolic Ring
+K[t,u] beside pi | (0) in Symbolic Ring
+K[t,u] beside pi | (0) in Symbolic Ring
+K[t,u] beside sqrt(2) | [0] in Symbolic Ring
+K[t,u] beside sqrt(2) | [0] in Symbolic Ring
+K[t,u] beside sqrt(2) | [0] in Symbolic Ring
+K[t,u] beside sqrt(2) | (0) in Symbolic Ring
+K[t,u] beside sqrt(2) | (0) in Symbolic Ring
+K[t,u] + w | [w] in Symbolic Ring
+K[t,u] to its coefficients | [-3] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[t,u] beside w | [-3*w] in Symbolic Ring
+K[t,u] beside w | [-3*w] in Symbolic Ring
+K[t,u] beside w | [-3/w] in Symbolic Ring
+K[t,u] beside w | (-3*w) in Symbolic Ring
+K[t,u] beside w | (-3/w) in Symbolic Ring
+K[t,u] beside pi | [-3*pi] in Symbolic Ring
+K[t,u] beside pi | [-3*pi] in Symbolic Ring
+K[t,u] beside pi | [-3/pi] in Symbolic Ring
+K[t,u] beside pi | (-3*pi) in Symbolic Ring
+K[t,u] beside pi | (-3/pi) in Symbolic Ring
+K[t,u] beside sqrt(2) | [-3*sqrt(2)] in Symbolic Ring
+K[t,u] beside sqrt(2) | [-3*sqrt(2)] in Symbolic Ring
+K[t,u] beside sqrt(2) | [-3/2*sqrt(2)] in Symbolic Ring
+K[t,u] beside sqrt(2) | (-3*sqrt(2)) in Symbolic Ring
+K[t,u] beside sqrt(2) | (-3/2*sqrt(2)) in Symbolic Ring
+K[t,u] + w | [w - 3] in Symbolic Ring
+K[t,u] to its coefficients | [3 0] / [1 2] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[t,u] beside w | [3*w   0] / [  w 2*w] in Symbolic Ring
+K[t,u] beside w | [3*w   0] / [  w 2*w] in Symbolic Ring
+K[t,u] beside w | [3/w   0] / [1/w 2/w] in Symbolic Ring
+K[t,u] beside w | (3*w, 0) in Symbolic Ring
+K[t,u] beside w | (3/w, 0) in Symbolic Ring
+K[t,u] beside pi | [3*pi    0] / [  pi 2*pi] in Symbolic Ring
+K[t,u] beside pi | [3*pi    0] / [  pi 2*pi] in Symbolic Ring
+K[t,u] beside pi | [3/pi    0] / [1/pi 2/pi] in Symbolic Ring
+K[t,u] beside pi | (3*pi, 0) in Symbolic Ring
+K[t,u] beside pi | (3/pi, 0) in Symbolic Ring
+K[t,u] beside sqrt(2) | [3*sqrt(2)         0] / [  sqrt(2) 2*sqrt(2)] in Symbolic Ring
+K[t,u] beside sqrt(2) | [3*sqrt(2)         0] / [  sqrt(2) 2*sqrt(2)] in Symbolic Ring
+K[t,u] beside sqrt(2) | [3/2*sqrt(2)           0] / [1/2*sqrt(2)     sqrt(2)] in Symbolic Ring
+K[t,u] beside sqrt(2) | (3*sqrt(2), 0) in Symbolic Ring
+K[t,u] beside sqrt(2) | (3/2*sqrt(2), 0) in Symbolic Ring
+K[t,u] + w | [w + 3     0] / [    1 w + 2] in Symbolic Ring
+K[t,u] to its coefficients | [1 2 3] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[t,u] beside w | [  w 2*w 3*w] in Symbolic Ring
+K[t,u] beside w | [  w 2*w 3*w] in Symbolic Ring
+K[t,u] beside w | [1/w 2/w 3/w] in Symbolic Ring
+K[t,u] beside w | (w, 2*w, 3*w) in Symbolic Ring
+K[t,u] beside w | (1/w, 2/w, 3/w) in Symbolic Ring
+K[t,u] beside pi | [  pi 2*pi 3*pi] in Symbolic Ring
+K[t,u] beside pi | [  pi 2*pi 3*pi] in Symbolic Ring
+K[t,u] beside pi | [1/pi 2/pi 3/pi] in Symbolic Ring
+K[t,u] beside pi | (pi, 2*pi, 3*pi) in Symbolic Ring
+K[t,u] beside pi | (1/pi, 2/pi, 3/pi) in Symbolic Ring
+K[t,u] beside sqrt(2) | [  sqrt(2) 2*sqrt(2) 3*sqrt(2)] in Symbolic Ring
+K[t,u] beside sqrt(2) | [  sqrt(2) 2*sqrt(2) 3*sqrt(2)] in Symbolic Ring
+K[t,u] beside sqrt(2) | [1/2*sqrt(2)     sqrt(2) 3/2*sqrt(2)] in Symbolic Ring
+K[t,u] beside sqrt(2) | (sqrt(2), 2*sqrt(2), 3*sqrt(2)) in Symbolic Ring
+K[t,u] beside sqrt(2) | (1/2*sqrt(2), sqrt(2), 3/2*sqrt(2)) in Symbolic Ring
+K[t,u] to its coefficients | [2] / [4] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[t,u] beside w | [2*w] / [4*w] in Symbolic Ring
+K[t,u] beside w | [2*w] / [4*w] in Symbolic Ring
+K[t,u] beside w | [2/w] / [4/w] in Symbolic Ring
+K[t,u] beside w | (2*w) in Symbolic Ring
+K[t,u] beside w | (2/w) in Symbolic Ring
+K[t,u] beside pi | [2*pi] / [4*pi] in Symbolic Ring
+K[t,u] beside pi | [2*pi] / [4*pi] in Symbolic Ring
+K[t,u] beside pi | [2/pi] / [4/pi] in Symbolic Ring
+K[t,u] beside pi | (2*pi) in Symbolic Ring
+K[t,u] beside pi | (2/pi) in Symbolic Ring
+K[t,u] beside sqrt(2) | [2*sqrt(2)] / [4*sqrt(2)] in Symbolic Ring
+K[t,u] beside sqrt(2) | [2*sqrt(2)] / [4*sqrt(2)] in Symbolic Ring
+K[t,u] beside sqrt(2) | [  sqrt(2)] / [2*sqrt(2)] in Symbolic Ring
+K[t,u] beside sqrt(2) | (2*sqrt(2)) in Symbolic Ring
+K[t,u] beside sqrt(2) | (sqrt(2)) in Symbolic Ring
+K(t) to its coefficients | [0] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K(t) beside w | [0] in Symbolic Ring
+K(t) beside w | [0] in Symbolic Ring
+K(t) beside w | [0] in Symbolic Ring
+K(t) beside w | (0) in Symbolic Ring
+K(t) beside w | (0) in Symbolic Ring
+K(t) beside pi | [0] in Symbolic Ring
+K(t) beside pi | [0] in Symbolic Ring
+K(t) beside pi | [0] in Symbolic Ring
+K(t) beside pi | (0) in Symbolic Ring
+K(t) beside pi | (0) in Symbolic Ring
+K(t) beside sqrt(2) | [0] in Symbolic Ring
+K(t) beside sqrt(2) | [0] in Symbolic Ring
+K(t) beside sqrt(2) | [0] in Symbolic Ring
+K(t) beside sqrt(2) | (0) in Symbolic Ring
+K(t) beside sqrt(2) | (0) in Symbolic Ring
+K(t) + w | [w] in Symbolic Ring
+K(t) to its coefficients | [-3] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K(t) beside w | [-3*w] in Symbolic Ring
+K(t) beside w | [-3*w] in Symbolic Ring
+K(t) beside w | [-3/w] in Symbolic Ring
+K(t) beside w | (-3*w) in Symbolic Ring
+K(t) beside w | (-3/w) in Symbolic Ring
+K(t) beside pi | [-3*pi] in Symbolic Ring
+K(t) beside pi | [-3*pi] in Symbolic Ring
+K(t) beside pi | [-3/pi] in Symbolic Ring
+K(t) beside pi | (-3*pi) in Symbolic Ring
+K(t) beside pi | (-3/pi) in Symbolic Ring
+K(t) beside sqrt(2) | [-3*sqrt(2)] in Symbolic Ring
+K(t) beside sqrt(2) | [-3*sqrt(2)] in Symbolic Ring
+K(t) beside sqrt(2) | [-3/2*sqrt(2)] in Symbolic Ring
+K(t) beside sqrt(2) | (-3*sqrt(2)) in Symbolic Ring
+K(t) beside sqrt(2) | (-3/2*sqrt(2)) in Symbolic Ring
+K(t) + w | [w - 3] in Symbolic Ring
+K(t) to its coefficients | [3 0] / [1 2] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K(t) beside w | [3*w   0] / [  w 2*w] in Symbolic Ring
+K(t) beside w | [3*w   0] / [  w 2*w] in Symbolic Ring
+K(t) beside w | [3/w   0] / [1/w 2/w] in Symbolic Ring
+K(t) beside w | (3*w, 0) in Symbolic Ring
+K(t) beside w | (3/w, 0) in Symbolic Ring
+K(t) beside pi | [3*pi    0] / [  pi 2*pi] in Symbolic Ring
+K(t) beside pi | [3*pi    0] / [  pi 2*pi] in Symbolic Ring
+K(t) beside pi | [3/pi    0] / [1/pi 2/pi] in Symbolic Ring
+K(t) beside pi | (3*pi, 0) in Symbolic Ring
+K(t) beside pi | (3/pi, 0) in Symbolic Ring
+K(t) beside sqrt(2) | [3*sqrt(2)         0] / [  sqrt(2) 2*sqrt(2)] in Symbolic Ring
+K(t) beside sqrt(2) | [3*sqrt(2)         0] / [  sqrt(2) 2*sqrt(2)] in Symbolic Ring
+K(t) beside sqrt(2) | [3/2*sqrt(2)           0] / [1/2*sqrt(2)     sqrt(2)] in Symbolic Ring
+K(t) beside sqrt(2) | (3*sqrt(2), 0) in Symbolic Ring
+K(t) beside sqrt(2) | (3/2*sqrt(2), 0) in Symbolic Ring
+K(t) + w | [w + 3     0] / [    1 w + 2] in Symbolic Ring
+K(t) to its coefficients | [1 2 3] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K(t) beside w | [  w 2*w 3*w] in Symbolic Ring
+K(t) beside w | [  w 2*w 3*w] in Symbolic Ring
+K(t) beside w | [1/w 2/w 3/w] in Symbolic Ring
+K(t) beside w | (w, 2*w, 3*w) in Symbolic Ring
+K(t) beside w | (1/w, 2/w, 3/w) in Symbolic Ring
+K(t) beside pi | [  pi 2*pi 3*pi] in Symbolic Ring
+K(t) beside pi | [  pi 2*pi 3*pi] in Symbolic Ring
+K(t) beside pi | [1/pi 2/pi 3/pi] in Symbolic Ring
+K(t) beside pi | (pi, 2*pi, 3*pi) in Symbolic Ring
+K(t) beside pi | (1/pi, 2/pi, 3/pi) in Symbolic Ring
+K(t) beside sqrt(2) | [  sqrt(2) 2*sqrt(2) 3*sqrt(2)] in Symbolic Ring
+K(t) beside sqrt(2) | [  sqrt(2) 2*sqrt(2) 3*sqrt(2)] in Symbolic Ring
+K(t) beside sqrt(2) | [1/2*sqrt(2)     sqrt(2) 3/2*sqrt(2)] in Symbolic Ring
+K(t) beside sqrt(2) | (sqrt(2), 2*sqrt(2), 3*sqrt(2)) in Symbolic Ring
+K(t) beside sqrt(2) | (1/2*sqrt(2), sqrt(2), 3/2*sqrt(2)) in Symbolic Ring
+K(t) to its coefficients | [2] / [4] in Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K(t) beside w | [2*w] / [4*w] in Symbolic Ring
+K(t) beside w | [2*w] / [4*w] in Symbolic Ring
+K(t) beside w | [2/w] / [4/w] in Symbolic Ring
+K(t) beside w | (2*w) in Symbolic Ring
+K(t) beside w | (2/w) in Symbolic Ring
+K(t) beside pi | [2*pi] / [4*pi] in Symbolic Ring
+K(t) beside pi | [2*pi] / [4*pi] in Symbolic Ring
+K(t) beside pi | [2/pi] / [4/pi] in Symbolic Ring
+K(t) beside pi | (2*pi) in Symbolic Ring
+K(t) beside pi | (2/pi) in Symbolic Ring
+K(t) beside sqrt(2) | [2*sqrt(2)] / [4*sqrt(2)] in Symbolic Ring
+K(t) beside sqrt(2) | [2*sqrt(2)] / [4*sqrt(2)] in Symbolic Ring
+K(t) beside sqrt(2) | [  sqrt(2)] / [2*sqrt(2)] in Symbolic Ring
+K(t) beside sqrt(2) | (2*sqrt(2)) in Symbolic Ring
+K(t) beside sqrt(2) | (sqrt(2)) in Symbolic Ring
+K t*w | [t*w] in Symbolic Ring
+GF(5)[t] to its coefficients | [0] in Finite Field of size 5
+GF(5)[t] to its coefficients | [2] in Finite Field of size 5
+GF(5)[t] to its coefficients | [3 0] / [1 2] in Finite Field of size 5
+GF(5)[t] to its coefficients | [1 2 3] in Finite Field of size 5
+GF(5)[t] to its coefficients | [2] / [4] in Finite Field of size 5
+GF(5)[t,u] to its coefficients | [0] in Finite Field of size 5
+GF(5)[t,u] to its coefficients | [2] in Finite Field of size 5
+GF(5)[t,u] to its coefficients | [3 0] / [1 2] in Finite Field of size 5
+GF(5)[t,u] to its coefficients | [1 2 3] in Finite Field of size 5
+GF(5)[t,u] to its coefficients | [2] / [4] in Finite Field of size 5
+GF(5)(t) to its coefficients | [0] in Finite Field of size 5
+GF(5)(t) to its coefficients | [2] in Finite Field of size 5
+GF(5)(t) to its coefficients | [3 0] / [1 2] in Finite Field of size 5
+GF(5)(t) to its coefficients | [1 2 3] in Finite Field of size 5
+GF(5)(t) to its coefficients | [2] / [4] in Finite Field of size 5
+GF(5) t*w refused TypeError
+t to K | [r 1]
+F4 + 2 refused TypeError
+ZZ[z] elementary divisors 2x1 | [2]
+ZZ[z] smith | [2] / [0] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] elementary divisors 3x2 | [1, 1]
+ZZ[z] smith | [1 0] / [0 1] / [0 0] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] elementary divisors 2x1 | [0]
+ZZ[z] smith | [0] / [0] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] elementary divisors 1x2 | [2]
+ZZ[z] smith | [2 0] in Univariate Polynomial Ring in z over Integer Ring
+ZZ[z] smith 0x3 | [(0, 3), (0, 0), (3, 3)]
+ZZ[z] smith 3x0 | [(3, 0), (3, 3), (0, 0)]
+ZZ[z] smith 0x0 | [(0, 0), (0, 0), (0, 0)]
+ZZ[u,v] elementary divisors 2x1 | [2]
+ZZ[u,v] smith | [2] / [0] in Multivariate Polynomial Ring in u, v over Integer Ring
+ZZ[u,v] elementary divisors 3x2 | [1, 1]
+ZZ[u,v] smith | [1 0] / [0 1] / [0 0] in Multivariate Polynomial Ring in u, v over Integer Ring
+ZZ[u,v] elementary divisors 2x1 | [0]
+ZZ[u,v] smith | [0] / [0] in Multivariate Polynomial Ring in u, v over Integer Ring
+ZZ[u,v] elementary divisors 1x2 | [2]
+ZZ[u,v] smith | [2 0] in Multivariate Polynomial Ring in u, v over Integer Ring
+ZZ[u,v] smith 0x3 | [(0, 3), (0, 0), (3, 3)]
+ZZ[u,v] smith 3x0 | [(3, 0), (3, 3), (0, 0)]
+ZZ[u,v] smith 0x0 | [(0, 0), (0, 0), (0, 0)]
+QQ[t] elementary divisors 2x1 | [1]
+QQ[t] smith | [1] / [0] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] elementary divisors 3x2 | [1, 1]
+QQ[t] smith | [1 0] / [0 1] / [0 0] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] elementary divisors 2x1 | [0]
+QQ[t] smith | [0] / [0] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] elementary divisors 1x2 | [1]
+QQ[t] smith | [1 0] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] smith 0x3 | [(0, 3), (0, 0), (3, 3)]
+QQ[t] smith 3x0 | [(3, 0), (3, 3), (0, 0)]
+QQ[t] smith 0x0 | [(0, 0), (0, 0), (0, 0)]
+ZZ(z) elementary divisors 2x1 | [1]
+ZZ(z) smith | [1] / [0] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ(z) elementary divisors 3x2 | [1, 1]
+ZZ(z) smith | [1 0] / [0 1] / [0 0] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ(z) elementary divisors 2x1 | [0]
+ZZ(z) smith | [0] / [0] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ(z) elementary divisors 1x2 | [1]
+ZZ(z) smith | [1 0] in Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+ZZ(z) smith 0x3 | [(0, 3), (0, 0), (3, 3)]
+ZZ(z) smith 3x0 | [(3, 0), (3, 3), (0, 0)]
+ZZ(z) smith 0x0 | [(0, 0), (0, 0), (0, 0)]
 QQ[t] charpoly 1 | x - t in Univariate Polynomial Ring in t over Rational Field
 True True y
 QQ[t] charpoly 2 | x^2 + (-t - 3)*x + 3*t - 2 in Univariate Polynomial Ring in t over Rational Field

@@ -62,6 +62,34 @@ show('matrix * SR vector', lambda: matrix([[X, 1], [2, 3]])*vector([pi, 1]))
 show('SR matrix - matrix', lambda: (matrix([[pi, 1]]) - matrix([[X, 1]])).subs({SR(X): 5}))
 show('SR matrix * matrix', lambda: matrix([[pi, 1], [0, 1]])*matrix([[X, 1], [2, 3]]))
 
+# constants into the ring of the coefficients, and numbers beside a matrix
+K5 = GF(5)
+Rs = [('QQ', QQ), ('ZZ', ZZ), ('K', K), ('GF(5)', K5)]
+for n, R in Rs:
+    for m, P in (('[t]', R['t']), ('[t,u]', R['t,u']), ('(t)', R['t'].fraction_field())):
+        for M in ([[0]], [[-3]], [[3, 0], [1, 2]], [[1, 2, 3]], [[2], [4]]):
+            A = matrix([[P(x) for x in r] for r in M])
+            ring(n + m + ' to its coefficients', lambda: A.change_ring(R))
+            for k, S in Rs:
+                if R in (QQ, ZZ) and S is not ZZ and m != '(t)':
+                    ring(n + m + ' to ' + k, lambda: A.change_ring(S))
+            if R is not K5:
+                for c in (SR.var('w'), pi, sqrt(2)):
+                    for B in (A*c, c*A, A/c, A.row(0)*c, A.row(0)/c):
+                        ring(n + m + ' beside %s' % c, lambda: B)
+                if A.is_square():
+                    ring(n + m + ' + w', lambda: A + SR.var('w'))
+    ring(n + ' t*w', lambda: matrix([[P.gen()]])*SR.var('w'))
+show('t to K', lambda: matrix([[t, 1]]).change_ring(K))
+show('F4 + 2', lambda: matrix([[GF(4, 'b')['t'].gen(), 1]]) + 2)
+for n, P in (('ZZ[z]', ZZ['z']), ('ZZ[u,v]', ZZ['u,v']), ('QQ[t]', QQ['t']), ('ZZ(z)', ZZ['z'].fraction_field())):
+    for M in ([[2], [4]], [[1, 0], [0, 1], [1, 2]], [[0], [0]], [[2, 4]]):
+        A = matrix(ZZ, M).change_ring(P)
+        show(n + ' elementary divisors %dx%d' % A.dimensions(), lambda: A.elementary_divisors())
+        ring(n + ' smith', lambda: A.smith_form()[0])
+    for d in ((0, 3), (3, 0), (0, 0)):
+        show(n + ' smith %dx%d' % d, lambda: [B.dimensions() for B in matrix(ZZ, *d).change_ring(P).smith_form()])
+
 # the characteristic polynomial
 for n, u in gens + [('GF(7)[g]', g)]:
     for M in ([[u]], [[u, 1], [2, 3]], [[u, 1, 0], [u + 1, 2, u], [3, 0, u^2]], [[0, 1, u], [0, 0, 1], [0, 0, 0]], [[1, u, 2, 0], [0, 1, 1, u], [u, 0, 3, 1], [1, 1, 0, u]]):
