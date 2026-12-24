@@ -752,12 +752,12 @@ export function execIn(src: any, globals: any, locals: any, g: any, callerLocals
   return null;
 }
 // (the namespace, its checks and __builtins__ first, then the source, as CPython's builtin_eval_impl; a code object
-// compiled to exec runs as exec would, None its value)
+// compiled to exec or single runs as exec would, None its value)
 export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any, future = false): any {
   const ns = execNamespace(globals, locals, g, callerLocals, bl, undefined, "eval");
   const [text, filename] = sourceOf(src, "eval");
   const sage = src instanceof CodeObject && src.sage;
-  if (src instanceof CodeObject && (src.mode === "exec" || src.mode === "cell")) {
+  if (src instanceof CodeObject && src.mode !== "eval") {
     M.loader.exec(text, ns, src.mode, filename, { sage, ...compiledAs(src, future) });
     return null;
   }
