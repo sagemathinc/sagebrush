@@ -86,6 +86,22 @@ try {
   await P.ev(`(() => { const p = ${LAST}.querySelector('p') ?? ${LAST}, c = document.createElement('span'); c.className = 'sb-chip'; c.dataset.addr = 'browser:/a  b.md'; c.textContent = 'a  b.md'; p.prepend(c, ' '); return true; })()`);
   r = await copied(P, all);
   ok(r.text.startsWith("browser:/a  b.md so \\(") && r.html.includes("a  b.md") && kept(r), "an address beside a formula: its text as it is, in the HTML too", r);
+
+  // (dragged with the mouse from or to a place inside an address, either way: all of the address)
+  const drag = async (a, b) => {
+    const [p, q] = await P.ev(`(() => { const root = ${LAST}; root.scrollIntoView({ block: 'center' }); getSelection().removeAllRanges(); const at = ([where, i]) => { const c = root.querySelector('.sb-chip'), own = (n) => { const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); let l = null; while (w.nextNode()) if (w.currentNode.data.includes("notes")) l = w.currentNode; return l; }; const text = where === 'chip' ? own(c) : [...root.querySelector('p').childNodes].filter((n) => n.nodeType === 3 && n.data.trim()).at(where === 'first' ? 0 : -1), r = document.createRange(), k = i < 0 ? text.length + i : i; r.setStart(text, k); r.setEnd(text, k + 1); const b = r.getBoundingClientRect(); return [i < 0 ? b.right - 1 : b.left + 1, b.top + b.height / 2]; }; return [at(${JSON.stringify(a)}), at(${JSON.stringify(b)})]; })()`);
+    const mouse = (type, [x, y], buttons) => P.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 });
+    await mouse("mousePressed", p, 1);
+    for (const f of [0.3, 0.7, 1]) await mouse("mouseMoved", [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f], 1);
+    await mouse("mouseReleased", q, 0);
+    return P.ev(`(() => { const s = getSelection(), c = ${LAST}.querySelector('.sb-chip'); return [s.anchorNode, s.focusNode].map((n) => c.contains(n)); })()`);
+  };
+  for (const [text, a, b, want] of [["Save $x$ in browser:/notes.md", ["first", 0], ["chip", -3], "Save $x$ in browser:/notes.md"], ["See browser:/notes.md for $y$ there", ["chip", 1], ["last", -1], "browser:/notes.md for $y$ there"]]) for (const back of [false, true]) {
+    if (!back) { await said(P, text, 1); await P.until(`!!${LAST}.querySelector('.sb-chip')`, 5000); }
+    const inside = await drag(...(back ? [b, a] : [a, b]));
+    r = await copied(P, `() => {}`);
+    ok(inside.filter(Boolean).length === 1 && r.text.trim() === want && r.html.includes("browser:/notes.md") && kept(r), `dragged ${back ? "backwards" : "forwards"}, ${a[0] === "chip" ? "one end" : "the end"} inside an address: ${want}`, { inside, r, chip: await P.ev(`${LAST}.querySelector('.sb-chip').outerHTML`) });
+  }
   ok(!P.errors.length, "no page errors", P.errors);
 } catch (e) { ok(false, "the test ran to its end: " + e); } finally { await B.close(); server.kill(); }
 if (failures) { console.log(`FAIL: ${failures}`); process.exit(1); }

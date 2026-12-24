@@ -137,13 +137,17 @@ function texOf(m: HTMLElement): string {
   return tex.includes("$") || /[\w$\\]/.test(beside(m.previousSibling, true)) || /[\w$]/.test(beside(m.nextSibling, false)) ? `\\(${tex}\\)` : `$${tex}$`;
 }
 /** The selection without a formula at either end of it that nothing is selected of, and with the whole of one that
- *  something is; and its formulas. */
+ *  something is, and the whole of an address it begins or ends in; and its formulas. */
 function withFormulas(s: Selection): { range: Range; math: HTMLElement[] } {
   const was = s.getRangeAt(0), r = was.cloneRange(), from = elementAt(r.startContainer)?.closest(MATH), to = elementAt(r.endContainer)?.closest(MATH);
   const some = (m: Element) => { const x = document.createRange(); x.selectNodeContents(m); if (m === from) x.setStart(was.startContainer, was.startOffset); if (m === to) x.setEnd(was.endContainer, was.endOffset); return x.toString() !== ""; };
   const start = !!from && some(from), end = !!to && some(to);
   if (from) if (start) r.setStartBefore(from); else r.setStartAfter(from);
   if (to && (to !== from || end)) if (end) r.setEndAfter(to); else r.setEndBefore(to);
+  // (an address either end is in: all of it, as in a copy without formulas)
+  const chip = (n: Node) => elementAt(n)?.closest(".sb-chip"), first = chip(r.startContainer), last = chip(r.endContainer);
+  if (first) r.setStartBefore(first);
+  if (last) r.setEndAfter(last);
   return { range: r, math: r.collapsed ? [] : [...(elementAt(r.commonAncestorContainer)?.querySelectorAll<HTMLElement>(MATH) ?? [])].filter((m) => r.intersectsNode(m)) };
 }
 /** Copying a selection with chips or formulas in it: each chip as its canonical text; each formula, whole if any of it is
