@@ -629,8 +629,8 @@ for (const open of [true, false]) {
   await t.until(() => s.over || (t.begun.includes("a") && t.saved() === "o"));
   await t.advance(9_999);
   ok(!s.over && t.cleared === null, "a retirement that hangs: sign-out still waits before the retirement's own limit");
-  await t.advance(1); await t.until(() => s.over);
-  ok(t.refused(' of "a.ipynb"') && r.closed && !t.timers.size, "…and is refused when it ends unsaved, nothing cleared, the discard offered");
+  await t.advance(1); await t.until(() => s.over && r.closed && !t.timers.size);
+  ok(s.over && t.refused(' of "a.ipynb"') && r.closed && !t.timers.size, "…and is refused when it ends unsaved, nothing cleared, the discard offered");
   release(); await t.until(() => t.saved() === "a,o");
   await t.signOut().done;
   ok(t.f.signedOut && t.cleared === "a,o" && t.begun.filter((b) => b === "a").length === 1, "…its write landing late: the next sign-out goes on, nothing written twice");

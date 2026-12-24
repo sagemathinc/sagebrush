@@ -185,7 +185,8 @@ for (const sealedLate of [null, [], { by: 2, at: date(2) }, { by: writer, at: "2
   const empty = await load(f, async () => ({ ...f.log, records: [] }));
   check(empty.integrity, { state: "not checked" }, "empty record list");
   const failed = await load(f, async () => { throw new Error(); });
-  check([failed.integrity.state, failed.versions.length, failed.notices], ["not checked", 4, ["Could not read host records."]], "host unavailable");
+  check([failed.integrity.state, failed.versions.length, failed.notices], ["not checked", 4, ["Could not read host records.",
+    f.names[2] + ": the history file before this one is missing or was changed (a project restored from a backup can lack some)"]], "host unavailable, and a file changed above (#13493)");
   const mismatch = await load(f, async () => ({ ...f.log, project_id: "other" }));
   check(lines(panel(mismatch)).includes("altered (time unknown)"), true, "no invented cutoff time");
   const partial = await fixture();
