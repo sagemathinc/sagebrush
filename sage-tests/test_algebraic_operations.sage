@@ -979,3 +979,29 @@ print(AA(2) < CDF(3), AA(3) <= CDF(3), AA(2) > CC(0,1), QQbar(I) <= CC(0,1), CDF
 print(AA(2) < pi, pi > QQbar(2), (AA(2) < pi).lhs(), bool(AA(4) < pi), AA(2) < oo, QQbar(2) < oo)
 for s in ('AA(2) < complex(1,2)', 'complex(1,2) < AA(2)', 'QQbar(I) > complex(0,2)', 'RR["t"].gen() / AA(2)', 'RR["t"](3) / AA(2)', 'AA(2) / RR["t"].gen()'):
     show(s)
+# order beside pi + I, infinities of CC, and after a cancellation of 90 digits
+r = 10^90*AA(2).sqrt(); r = r - floor(r)
+print(bool(r < 1), bool(r < pi), bool(r > pi), bool(pi < r), bool(AA(2).sqrt()/10^50 < pi/10^50))
+print(bool(QQbar(I) < I + sqrt(2)), bool(I + sqrt(2) < QQbar(I)), bool(QQbar(I) < pi + I), bool(QQbar(4) < pi + I), bool(pi + I >= QQbar(I)))
+print(AA(2) < CC(oo), CDF(-oo) < AA(2), AA(2) < CC(2, oo), AA(2) < CC(2, -oo), AA(2) < CC(1, oo), QQbar(1 + I) <= CC(1, oo), CC(oo, oo) > QQbar(I))
+print(bool(AA(0) < SR(CC(0, 1))), SR(CC(5, 0)) < QQbar(2), (pi + I < QQbar(2)).lhs(), (SR(CC(1, 1)) > AA(2)).rhs())
+for s in ('bool(AA(2).sqrt() < pi + I)', 'bool(AA(2) < I + sqrt(2))'):
+    show(s)
+# powers in SR: the principal one, and of zero
+for s in ('((-AA(2).sqrt())^SR(1/3)).n(40)', '((-AA(2).sqrt())^SR(2/3)).n(40)', '((-AA(2).sqrt())^SR(-3)).n(40)', '(AA(2).sqrt()^SR(2/3)).n(40)',
+          'QQbar(0)^SR(0.0)', 'AA(0)^SR(-1.0)', 'QQbar(0)^SR(RDF(-1))', 'AA(0)^SR(1+I)', 'QQbar(0)^SR(1+I)', 'AA(0)^SR(I)', 'AA(0)^SR(1.5)',
+          'QQbar(0)^SR(CC(1,1))', 'AA(0)^SR(CC(-1,1))', 'AA(2).sqrt()^SR(0.0)', 'AA(1)^SR(1.5)', 'QQbar(1)^SR(RDF(-1))'):
+    show(s)
+# polynomials
+print((RR['t'].gen()/AA(1/3))[1], (RR['t'].gen()/AA(2).sqrt())[1], RDF['t'].gen()/AA(10)^400)
+for s in ('RR["t"].gen()/AA(0)', 'RR["t"].gen()/QQbar(0)', 'CC["t"].gen()/QQbar(0)', 'RDF["t"].gen()/QQbar(2)'):
+    show(s)
+# directed rounding: AA joins the field, QQbar the complex field of its precision
+for s in ("AA(2) + RealField(10,rnd='RNDU')(1)", "RealField(10,rnd='RNDU')(1) + AA(1/10)", "AA(1/10) * RealField(10,rnd='RNDD')(1)", "AA(2).sqrt() - RealField(100,rnd='RNDU')(1/3)",
+          "RealField(10,rnd='RNDD')(1) / QQbar(3).sqrt()", "QQbar(I) + RealField(53,rnd='RNDZ')(1/3)", "RealField(10,rnd='RNDU')['t'].gen() + AA(2).sqrt()",
+          "RealField(10,rnd='RNDU')['t'].gen() / AA(1/11)", "RealField(10,rnd='RNDU')['t'].gen() * QQbar(I)"):
+    show(s)
+# round(a, 0) is the nearest integer, exactly
+for s in ('round(AA(1/2) + AA(2).sqrt()/10^40, 0)', 'round(AA(1/2) - AA(2).sqrt()/10^40, 0)', 'round(AA(5/2), 0)', 'round(-AA(2).sqrt(), 0)', 'round(10^30*AA(2).sqrt(), 0)',
+          'round(AA(2).sqrt(), 0.5)', 'round(AA(2).sqrt(), 1/3)', 'round(AA(2).sqrt(), "0")', 'round(AA(2).sqrt(), oo)'):
+    show(s)

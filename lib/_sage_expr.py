@@ -322,6 +322,11 @@ def _algebraic(v):
     return m is not None and isinstance(v, m.AlgebraicNumber)
 
 
+def _sum_with_i(e):
+    """Whether the expression e is a sum of constants with a term a + b*I (sqrt(2) + I, pi + I)."""
+    return e._s[:1] == "A" and not e.variables() and any(t._s[:1] == "z" for t in e.operands())
+
+
 def _nonreal_algebraic(e):
     """Whether the expression e is a constant algebraic number that is not
     real (I, 3 + I/2), as QQbar reads it."""

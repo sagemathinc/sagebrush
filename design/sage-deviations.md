@@ -540,6 +540,11 @@ Sagebrush gives the answer that can be proved, and Sage 10.10 gives an error, an
 | `AA(2) < oo, AA(2).sqrt() < pi` | `(True, 1.414213562373095? < pi)` | `(True, True)` | An irrational algebraic number isn't written in SR here, so the comparison is decided at once; `AA(2) < pi` stays the relation `2 < pi` |
 | `QQbar(0)^RR(1.5)` | `NaN + NaN*I` | `0.000000000000000` | $0^{3/2} = 0$; Sage gives 0 too for `AA(0)^RR(1.5)` |
 | `(SR(1+I) + QQbar(3)).parent()` | `Symbolic Ring` | `Algebraic Field` | The same number, 4 + I, exact; `I` is in the Symbolic Ring here, and `I + QQbar(3)` is in the Algebraic Field in both |
+| `AA(2)^I, QQbar(2)^(1+I)` | `TypeError` | `(2^I, 2^(I + 1))` | `I` is in the Symbolic Ring here, where these powers have a value: Sage gives the same ones for `AA(2)^SR(I)` and `2^I` |
+| `(RR['t'].gen()/AA(1/49))[1] == 49, (RealField(5)['t'].gen()/AA(1/11))[1]` | `(False, 10.)` | `(True, 11.)` | The quotient is exact and rounded once; Sage rounds the divisor, inverts and rounds again, and $t/(1/49)$ is $49t$ |
+| `bool(QQbar(2).sqrt() < pi + I)` | `False` | `True` | By real part, then imaginary part, as Sage orders `QQbar(1+I)` and `pi + I`; in Sage neither `<` nor `>` holds for an irrational number |
+| `bool(AA(0) < pi + I)` | `False` | `TypeError` | An element of AA has no order beside a sum with a term `a + b*I`: a TypeError in both for `AA(2) < pi + I` |
+| `bool((-1)^(1/3) < QQbar(2))` | `True` | `False` | A nonreal constant that isn't such a sum has no order here, as `sqrt(-2)` and `sqrt(2) + sqrt(3)*I` in both |
 | `EllipticCurve('960d1').rank_bounds()` | `(0, 2)` | `(0, 0)` | The rank is 0 in both; ours is the tighter true bound |
 | `Partitions(1, min_length=2).first()` | `[-1]` | `StopIteration` | The set is empty in both (`cardinality()` is 0) |
 | `Partitions(1, min_length=2).an_element()` | `[-2, 1]` | `EmptySetError` | The same set |

@@ -971,3 +971,48 @@ QQbar(I) > complex(0,2) raises TypeError
 RR["t"].gen() / AA(2) = 0.500000000000000*t | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
 RR["t"](3) / AA(2) = 1.50000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
 AA(2) / RR["t"].gen() = 2.00000000000000/t | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+True True False False True
+True False True False True
+True True True False False True True
+True 5.00000000000000 < 2 pi + I 2
+bool(AA(2).sqrt() < pi + I) raises TypeError
+bool(AA(2) < I + sqrt(2)) raises TypeError
+((-AA(2).sqrt())^SR(1/3)).n(40) = 0.56123102415 + 0.97208064862*I | Complex Field with 40 bits of precision
+((-AA(2).sqrt())^SR(2/3)).n(40) = -0.62996052495 + 1.0911236360*I | Complex Field with 40 bits of precision
+((-AA(2).sqrt())^SR(-3)).n(40) = -0.35355339059 | Real Field with 40 bits of precision
+(AA(2).sqrt()^SR(2/3)).n(40) = 1.2599210499 | Real Field with 40 bits of precision
+QQbar(0)^SR(0.0) = 1 | Symbolic Ring
+AA(0)^SR(-1.0) raises ValueError
+QQbar(0)^SR(RDF(-1)) raises ValueError
+AA(0)^SR(1+I) = 0 | Symbolic Ring
+QQbar(0)^SR(1+I) = 0 | Symbolic Ring
+AA(0)^SR(I) raises ValueError
+AA(0)^SR(1.5) = 0 | Symbolic Ring
+QQbar(0)^SR(CC(1,1)) = 0 | Symbolic Ring
+AA(0)^SR(CC(-1,1)) raises ValueError
+AA(2).sqrt()^SR(0.0) = 1 | Symbolic Ring
+AA(1)^SR(1.5) = 1 | Symbolic Ring
+QQbar(1)^SR(RDF(-1)) = 1 | Symbolic Ring
+3.00000000000000 0.707106781186548 0
+RR["t"].gen()/AA(0) = +infinity*t + NaN | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+RR["t"].gen()/QQbar(0) raises ZeroDivisionError
+CC["t"].gen()/QQbar(0) = (NaN + NaN*I)*t + NaN + NaN*I | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+RDF["t"].gen()/QQbar(2) = 0.5*t | Univariate Polynomial Ring in t over Complex Double Field
+AA(2) + RealField(10,rnd='RNDU')(1) = 3.0 | Real Field with 10 bits of precision and rounding RNDU
+RealField(10,rnd='RNDU')(1) + AA(1/10) = 1.2 | Real Field with 10 bits of precision and rounding RNDU
+AA(1/10) * RealField(10,rnd='RNDD')(1) = 0.099 | Real Field with 10 bits of precision and rounding RNDD
+AA(2).sqrt() - RealField(100,rnd='RNDU')(1/3) = 1.0808802290397617154683553909 | Real Field with 100 bits of precision and rounding RNDU
+RealField(10,rnd='RNDD')(1) / QQbar(3).sqrt() = 0.58 | Complex Field with 10 bits of precision
+QQbar(I) + RealField(53,rnd='RNDZ')(1/3) = 0.333333333333333 + 1.00000000000000*I | Complex Field with 53 bits of precision
+RealField(10,rnd='RNDU')['t'].gen() + AA(2).sqrt() = t + 1.5 | Univariate Polynomial Ring in t over Real Field with 10 bits of precision and rounding RNDU
+RealField(10,rnd='RNDU')['t'].gen() / AA(1/11) = 11.*t | Univariate Polynomial Ring in t over Real Field with 10 bits of precision and rounding RNDU
+RealField(10,rnd='RNDU')['t'].gen() * QQbar(I) = I*t | Univariate Polynomial Ring in t over Complex Field with 10 bits of precision
+round(AA(1/2) + AA(2).sqrt()/10^40, 0) = 1 | Integer Ring
+round(AA(1/2) - AA(2).sqrt()/10^40, 0) = 0 | Integer Ring
+round(AA(5/2), 0) = 2 | Integer Ring
+round(-AA(2).sqrt(), 0) = -1 | Integer Ring
+round(10^30*AA(2).sqrt(), 0) = 1414213562373095048801688724210 | Integer Ring
+round(AA(2).sqrt(), 0.5) raises TypeError
+round(AA(2).sqrt(), 1/3) raises TypeError
+round(AA(2).sqrt(), "0") raises TypeError
+round(AA(2).sqrt(), oo) raises TypeError
