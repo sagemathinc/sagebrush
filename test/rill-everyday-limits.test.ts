@@ -95,6 +95,14 @@ test("nothing is kept of an uncaught error, and labels and columns are reserved 
 import sys, _rill
 from _rill import mem
 sys.stderr = sys.stdout
+class Seen:
+    def __init__(self):
+        self.seen = []
+    def write(self, text):
+        self.seen.append(str(text))
+        return len(text)
+    def flush(self):
+        pass
 _rill.run_cell("f <- function() {x <- numeric(1234); stop('no')}; f()")
 _rill.run_cell("1 + 1")
 print(_rill.session().uncaught)
@@ -104,12 +112,12 @@ def ran(make, call, room):
     assert _rill.run_cell(make) == 0
     mem._allowance = lambda: (max(0, room - mem.open_bytes()), None)
     sys.stdout.flush()
-    seen, write = [], sys.stdout.write
-    sys.stdout.write = seen.append
+    out, sys.stdout = sys.stdout, Seen()
+    sys.stderr = sys.stdout
     try:
-        return _rill.run_cell(call), mem.open_bytes(), "ot enough memory" in "".join(map(str, seen))
+        return _rill.run_cell(call), mem.open_bytes(), "ot enough memory" in "".join(sys.stdout.seen)
     finally:
-        sys.stdout.write = write
+        sys.stdout = sys.stderr = out
 for room in (5000000, 1 << 30):
     print(*ran("m <- matrix(numeric(), 0, 100000)", "x <- max.col(m, 'first')", room))
     print(*ran("m <- matrix(numeric(), 0, 100000)", "x <- kronecker(m, matrix(1, 1, 1, dimnames = list(NULL, 'a')), make.dimnames = TRUE)", room))
