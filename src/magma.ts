@@ -1316,15 +1316,10 @@ class Parser {
       this.emit(`${tmp} = ${e.code}`);
       names.forEach((r, k) => {
         const val = names.length === 1 ? `_m._ref1(${tmp})` : `_m._refk(${tmp}, ${k})`;
-        if (!r.mayBeUnassigned) return this.store(r, val);
-        // (P(~x) that gives x no value leaves it as it was)
-        this.emit(`if ${val} is not _m._UNASSIGNED:`);
-        this.block(() => {
-          this.store(r, val);
-          // (one a witness search left without a value is unassigned; a procedure's own reference passes that on)
-          if (this.atTop()) this.emit(`if ${r.py} is _m._NOVAL: _m._unset(globals(), [${JSON.stringify(r.py)}])`);
-          else if (!this.fns[this.fns.length - 1]?.refs.includes(r.py)) this.emit(`if ${r.py} is _m._NOVAL: del ${r.py}`);
-        });
+        if (r.kind !== "name") return this.store(r, `_m._present(${val})`);
+        this.store(r, val);
+        // (one that the procedure left without a value is unassigned, as in Magma, the calling procedure's own too)
+        if (r.mayBeUnassigned) this.emit(`if ${r.py} is _m._NOVAL: ${this.atTop() ? `_m._unset(globals(), [${JSON.stringify(r.py)}])` : `del ${r.py}`}`);
       });
     } else {
       // (a call that is the whole statement, f(3);, names its bad argument types after the application, '@', as
@@ -1732,9 +1727,8 @@ class Parser {
   }
 
   procReturn(fn: Fn) {
-    // (one that has no value: _UNASSIGNED, and the call leaves the caller's variable as it was; one a witness search
-    // left without: _NOVAL, which the caller's gets too)
-    const vals = fn.refs.map((v) => `locals().get(${JSON.stringify(v)}, _m._UNASSIGNED)`);
+    // (one that has no value now: _NOVAL, and the caller's variable has none either)
+    const vals = fn.refs.map((v) => `locals().get(${JSON.stringify(v)}, _m._NOVAL)`);
     return vals.length === 0 ? "None" : vals.length === 1 ? `_m.Ref1(${vals[0]})` : `_m.RefK([${vals.join(", ")}])`;
   }
 
@@ -2064,6 +2058,8 @@ class Parser {
     // (what its frame shows, and how it prints: function(x) ... end function)
     lines.push(`_m._fninfo(${name}, ${frameLabel(frame)}, ${frame.line}, ${paramNames(p.names)}, ${fn.procedure ? "True" : "False"}, ${JSON.stringify(p.optNames.join(","))})`);
     if (mal.length) lines.push(`${name}._mal_ok = True`);
+    // (which of its parameters are references: _m._refcall refuses a ~x given to another)
+    if (fn.refs.length) lines.push(`${name}._mrefs = (${fn.refs.map((v) => `${p.py.indexOf(v)}, `).join("")})`);
     if (checks.length) lines = [...checks, ...lines];
     this.assigned.length = a0;
     if (!this.capturing && !this.compRead) this.uses.length = 0;
@@ -2467,7 +2463,7 @@ class Parser {
       if (this.at("(")) {
         const lp = this.next();
         this.callsParsed++;
-        const a = this.args(")", oneName && links === 1 && IN_PLACE.has(head.v) && !this.boundVar(pyName(head.v)));
+        const a = this.args(")", oneName && links === 1 && IN_PLACE.has(head.v) && !this.bindings.some((b) => b.has(pyName(head.v))));
         this.expect(")");
         if (a.refs.length) {
           if (!this.refSink) this.reject(a.refAt!, "References are only allowed as procedure call arguments (function call attempted)");

@@ -9686,7 +9686,12 @@ def _refcall(*args, **kw):
     old = _REFCALL[0]
     _REFCALL[0] = (f, tuple(refs))
     try:
-        if any(a is _UNASSIGNED for a in args) and not hasattr(_program_of(f), "_mframe"):
+        prog = _program_of(f)
+        if _user_fn(prog):
+            for i in refs:
+                if i not in getattr(prog, "_mrefs", ()) and i < len(prog._mparams):
+                    raise MagmaError("Argument %d must be a value (not a variable reference)" % (i + 1), "procedure call", False, at)
+        elif any(a is _UNASSIGNED for a in args):
             # (an intrinsic given a variable without a value)
             raise _bad_types(getattr(f, "__name__", "procedure call"), args)
         return f(*args, **kw)

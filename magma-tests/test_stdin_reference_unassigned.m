@@ -33,3 +33,7 @@ f(~Order); Order;
 f(~Sqrt); Sqrt; delete Sqrt; Sqrt(16);
 P:=procedure(~a) t:=exists(a){i:i in [1..3]|i gt 5}; end procedure; P(~nn); assigned nn; x:=0; P(~x); assigned x; P(~x); assigned x; np(~x); x;
 f:=function() x:=0; P(~x); return assigned x; end function; f();
+Pair:=function() return 5,_; end function; mr:=procedure(~x) z,x:=Pair(); print assigned x; end procedure; v1:=2; mr(~v1); assigned v1; mr(~v2); assigned v2;
+wa:=procedure(~a) t:=exists(a){i:i in [1]|false}; end procedure; wb:=procedure(~b) wa(~b); print assigned b; b:=4; end procedure; v3:=1; wb(~v3); v3;
+procedure Reverse(~x) x:=7; end procedure; Reverse(~v4); assigned v4; v4; procedure rv(~x) Reverse(~x); end procedure; rv(~v5); v5; delete Reverse; v6:=[1,2]; Reverse(~v6); v6;
+em:=procedure(~a) ; end procedure; em(~v7); assigned v7; v7:=8; em(~v7); v7;
