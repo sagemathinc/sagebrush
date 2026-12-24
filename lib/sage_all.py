@@ -4367,6 +4367,48 @@ def bsgs(a, b, bounds, operation="*", identity=None, inverse=None, op=None):
     raise ValueError("log of %s to the base %s does not exist in %s" % (b, a, bounds))
 
 
+def _dl_rho_digit(gamma, h, pi):
+    """discrete_log's digit c in [0, pi) with gamma^c = h by the engine's
+    Pollard rho, for integers modulo an odd prime of at most 1024 bits and a
+    gamma of prime order pi from 2^28 up (_sage_ff._rho_digit); None where
+    that does not apply, and baby-step giant-step finds the digit.  An h
+    that is no power of gamma is a ValueError, as it is from bsgs; h = 0,
+    whose inverse bsgs asks for, is left to it.
+
+    EXAMPLES::
+
+        sage: from sage_all import _dl_rho_digit  # sagebrush only
+        sage: p = 2000000000123; g = Mod(4, p)
+        sage: _dl_rho_digit(g, g^987654321, 1000000000061)
+        987654321
+        sage: _dl_rho_digit(g, g^5, 1000000000063) is None, _dl_rho_digit(Mod(4, 23), Mod(9, 23), 11) is None
+        (True, True)
+        sage: _dl_rho_digit(g, Mod(0, p), 1000000000061) is None
+        True
+        sage: _dl_rho_digit(g, Mod(-1, p), 1000000000061)
+        Traceback (most recent call last):
+        ...
+        ValueError: no solution in bsgs()
+    """
+    # (an integer modulo n exists only once _sage_ff is loaded)
+    import sys
+    _sage_ff = sys.modules.get("_sage_ff")
+    if _sage_ff is None or not isinstance(gamma, _sage_ff.IntegerMod) or not isinstance(h, _sage_ff.IntegerMod):
+        return None
+    R = parent(gamma)
+    if parent(h) is not R:
+        return None
+    n, g = int(R.order()), int(gamma)
+    # (ord is the caller's: gamma has order pi only if it says so itself)
+    if not (_sage_ff._rho_applies(pi, n) and R.is_field() and g != 1 and pow(g, pi, n) == 1):
+        return None
+    hi = int(h)
+    if hi == 0:
+        return None
+    c = _sage_ff._rho_digit(g, hi, pi, n)
+    if c is None:
+        raise ValueError("no solution in bsgs()")
+    return c
 def _dl_rho(target, base, prime, identity, inverse, op):
     """Pollard rho with Floyd cycle detection in a group of prime order."""
     # Pollard, Monte Carlo methods for index computation (mod p), 1978.
@@ -4446,7 +4488,11 @@ def discrete_log(a, base, ord=None, bounds=None, operation="*", identity=None, i
     """An integer n with base^n = a (or n*base = a): Pohlig-Hellman over the
     factorization of ord (default: the order of base). Prime-order digits
     use baby-step giant-step, Pollard rho, or Pollard lambda, as selected.
-    The result is reduced modulo ord.
+    The result is reduced modulo ord. For integers modulo an odd prime of at
+    most 1024 bits, a digit of prime order from 2^28 up that bounds do not
+    narrow is found by Pollard's rho in the engine (sagebrush.nf.dlog),
+    whatever the algorithm named: baby-step giant-step's table of the
+    order's square root is not built.
 
     EXAMPLES::
 
@@ -4462,6 +4508,12 @@ def discrete_log(a, base, ord=None, bounds=None, operation="*", identity=None, i
         Traceback (most recent call last):
         ...
         ValueError: no discrete log of 3 found to base 6
+        sage: p = 2000000000123; g = Mod(4, p); discrete_log(g^123456789012, g)
+        123456789012
+        sage: discrete_log(Mod(-1, p), g)
+        Traceback (most recent call last):
+        ...
+        ValueError: no discrete log of 2000000000122 found to base 4
         sage: discrete_log(Mod(16, 101), Mod(2, 101), bounds=(10, 20))
         Traceback (most recent call last):
         ...
@@ -4527,14 +4579,19 @@ def discrete_log(a, base, ord=None, bounds=None, operation="*", identity=None, i
             for j in range(ri):
                 temp_bound = min(running_bound, pi - 1)
                 h = power(mult(a, power(base, -l[i])), ord // pi ** (j + 1))
-                if algorithm == "bsgs":
+                if algorithm not in ("bsgs", "rho", "lambda"):
+                    raise ValueError("unknown algorithm %s" % algorithm)
+                c = None
+                if temp_bound == pi - 1 and op is _operator.mul:
+                    c = _dl_rho_digit(gamma, h, pi)
+                if c is not None:
+                    pass
+                elif algorithm == "bsgs":
                     c = bsgs(gamma, h, (0, temp_bound), identity=identity, inverse=inverse, op=op, operation="other")
                 elif algorithm == "rho":
                     c = _dl_rho(h, gamma, pi, identity, inverse, op)
-                elif algorithm == "lambda":
-                    c = _dl_lambda(h, gamma, (0, temp_bound), identity, inverse, op)
                 else:
-                    raise ValueError("unknown algorithm %s" % algorithm)
+                    c = _dl_lambda(h, gamma, (0, temp_bound), identity, inverse, op)
                 l[i] += c * pi ** j
                 running_bound //= pi
                 running_mod *= pi
