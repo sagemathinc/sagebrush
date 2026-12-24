@@ -162,12 +162,12 @@ print(json.dumps(rows))
 test("Stop at any point of a statement, its clean-up too, leaves nothing to the next cell", { timeout: 300000 }, () => {
   // (a KeyboardInterrupt raised at the lines of the evaluator and the condition system, one run for each)
   const r = spawnSync("python3", ["-I", "-B", "-c", `
-import json, sys
+import gc, json, sys
 sys.path.insert(0, "lib")
 import _rill
 from _rill import eval as ev, mem
 FILES = ("eval.py", "conditions.py", "jumps.py", "errors.py", "tries.py", "evalenv.py", "envs.py", "sysframes.py", "__init__.py", "mem.py",
-         "listops.py", "seqs.py", "dates.py", "warnings.py")
+         "listops.py", "seqs.py", "dates.py", "warnings.py", "moretext.py")
 PROGRAMS = ['f <- function(n) if (n > 3) stop("x") else tryCatch(f(n + 1), warning = function(w) 1, finally = 1); try(f(1), silent = TRUE)',
   'g <- function(n) { delayedAssign("i", if (n > 2) stop("z") else g(n + 1)); on.exit(1); i }; try(g(1), silent = TRUE)',
   'h <- function() { on.exit(k()); stop("a") }; k <- function() withRestarts(invokeRestart("r", 1), r = function(x) x); tryCatch(h(), error = function(e) 2)',
@@ -178,7 +178,10 @@ PROGRAMS = ['f <- function(n) if (n > 3) stop("x") else tryCatch(f(n + 1), warni
   'r <- tryCatch(list("a", 1, "b") == 1:3, warning = function(w) cat("handler")); cat("after")',
   'r <- withCallingHandlers(rep(1:2, times = "2x"), warning = function(w) cat("handler"), error = function(e) cat("error")); cat("after")',
   'r <- suppressWarnings(list("a", 1) == 1:2); cat("after")',
-  'r <- tryCatch(withCallingHandlers(as.difftime(1:3, units = "days") + 1:2, warning = function(w) cat("handler")), condition = function(c) cat("caught"), finally = cat("finally")); cat("after")']
+  'r <- tryCatch(withCallingHandlers(as.difftime(1:3, units = "days") + 1:2, warning = function(w) cat("handler")), condition = function(c) cat("caught"), finally = cat("finally")); cat("after")',
+  # (what the session writes with is its own again)
+  'x <- capture.output(print(1), try(stop("a"), silent = TRUE)); y <- capture.output(message("b"), type = "message")',
+  'z <- capture.output(capture.output(cat("a"), split = TRUE), split = TRUE)']
 NEXT = 'y <- 5; exists("y", envir = globalenv()); as.integer("q"); m <- function() warning("w1"); m(); sys.nframe(); ' \\
        'length(computeRestarts()); tryCatch(stop("s"), error = function(e) "E"); p; stop("later")'
 def session():
@@ -217,9 +220,13 @@ for program in PROGRAMS:
             f = frame.f_code.co_filename
             return line if "/_rill/" in f and f.rsplit("/", 1)[1] in FILES else None
         s, out = session()
+        # (Python drops an interrupt raised while its collector closes a generator: it runs between the points)
+        gc.collect(0)
+        gc.disable()
         sys.settrace(call)
         got = cell(program)
         sys.settrace(None)
+        gc.enable()
         if left[0] > 0:
             break
         n += STEP - 1

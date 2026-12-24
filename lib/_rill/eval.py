@@ -562,6 +562,8 @@ class Session:
         self.warnings = []      # (call or None, message), printed after the statement
         self.write_out = write_out
         self.write_err = write_err
+        # (its own two, which top_level() gives back where Stop left another's, capture.output()'s)
+        self.writers = write_out, write_err
         self.visible = True
         # (the error a builtin's steps are being closed for, when no handler of this evaluate() takes it: timing.py)
         self.uncaught = None
@@ -592,14 +594,15 @@ class Session:
         there was, for put_back().  (No loop in either: the compiled engine looks for a Stop in each turn of one, so one
         that comes in the clean-up can't end them half-way.)"""
         was = (self.stacks, self.frame, self.depth, self._eval_level, self.scopes, self.data_columns, self.handlers,
-               self.restarts, self.applying, self.nested, self._bodies, self.suppress_startup, self.warnings, self.run)
-        self.put_back(([], None, 0, 0, [], None, None, None, None, {}, [], 0, [], object()))
+               self.restarts, self.applying, self.nested, self._bodies, self.suppress_startup, self.warnings, self.run,
+               self.write_out, self.write_err)
+        self.put_back(([], None, 0, 0, [], None, None, None, None, {}, [], 0, [], object(), *self.writers))
         return was
 
     def put_back(self, state):
         self.stacks, self.frame, self.depth, self._eval_level, self.scopes, self.data_columns, self.handlers, \
             self.restarts, self.applying, self.nested, self._bodies, self.suppress_startup, self.warnings, \
-            self.run = state
+            self.run, self.write_out, self.write_err = state
 
     def note_bindings(self, names):
         """Record that names were bound outside base (SYNTAX_CALLS)."""
