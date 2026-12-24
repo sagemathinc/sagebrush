@@ -21,15 +21,15 @@ export function placesWords(chat: string): string {
   return on.length ? on.slice(0, 2).map((x) => `${x.r.label}: ${WORDS[x.l].toLowerCase()}`).join(", ") + (on.length > 2 ? `, ${on.length - 2} more` : "") : "Nothing";
 }
 
-/** What a chat on a host is given to choose from, by the host's own words for each. */
-export type HostUse = { words: string; draw(into: HTMLElement, changed: () => void): () => void };
+/** What a chat on a host is given to choose from (page/host-may.ts): what's chosen, in a few words, and its choices. */
+export type HostUse = { words: string; draw(into: HTMLElement): () => void };
 export type PlusDeps = {
   chat(): string;
   /** "Attach files…": the file picker, as + did by itself */
   attach(): void;
   /** the chat's agent is one of this browser's, or none is chosen yet: its places are for it */
   here(chat: string): boolean;
-  /** a chat on a host: its choice there; null: not one, or its host has none */
+  /** a chat on a host: its choice there; null: not one, or there is none for its agent */
   hostUse?(chat: string): HostUse | null;
 };
 
@@ -58,6 +58,12 @@ dialog.use-dlg::backdrop { background: rgba(20,20,15,.3); }
 .use-dlg .use-seg label:has(input:checked) { background: var(--accent2); color: #fff; }
 .use-dlg .use-seg label:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: -3px; }
 .use-dlg .use-seg label:has(input:disabled) { color: var(--muted); opacity: .5; cursor: default; }
+.use-dlg fieldset.use-pick { display: block; padding: 10px 0 6px; }
+.use-dlg .use-pick > legend { width: 100%; font-weight: 600; margin-bottom: 2px; }
+.use-dlg .use-pick > legend + label { clear: both; }
+.use-dlg .use-pick label { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; cursor: pointer; }
+.use-dlg .use-pick input { width: 16px; height: 16px; margin: 0; flex: none; position: relative; top: 2px; accent-color: var(--accent2); }
+.use-dlg .use-pick small { display: block; color: var(--muted); font-size: 13px; }
 .use-dlg .use-note { margin: 0; padding: 8px 0; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); }
 .use-dlg .use-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px 14px; border-top: 1px solid var(--line); min-height: 34px; }
 .use-dlg .use-new { font: inherit; font-size: 13.5px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; cursor: pointer; flex: none; }
@@ -70,6 +76,24 @@ dialog.use-dlg::backdrop { background: rgba(20,20,15,.3); }
 @media (pointer: coarse) { .use-dlg .use-seg label { padding: 11px; } .use-dlg .use-x, .use-dlg .use-new { min-height: 42px; } .composer #plus-menu button { min-height: 46px; } }`;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
+/** (never round from the last to the first, or back: the ends are as far apart as choices get) */
+const noWrap = (i: HTMLInputElement, all: HTMLInputElement[]) => (e: KeyboardEvent) => {
+  const back = e.key === "ArrowLeft" || e.key === "ArrowUp", on = e.key === "ArrowRight" || e.key === "ArrowDown", free = all.filter((x) => !x.disabled);
+  if ((back && free[0] === i) || (on && free.at(-1) === i)) e.preventDefault();
+};
+/** Choices under each other, with a line about each. */
+export function choiceList(o: { name: string; label: string; choices: { value: string; label: string; about: string }[]; set(v: string): void }): { el: HTMLFieldSetElement; show(v: string | null): void } {
+  const inputs: HTMLInputElement[] = [];
+  const f = el("fieldset", { className: "use-pick" }, el("legend", { textContent: o.label }), ...o.choices.map((c) => {
+    const i = el("input", { type: "radio", name: `use-${o.name}`, value: c.value });
+    i.onchange = () => { if (i.checked) o.set(c.value); };
+    i.onkeydown = noWrap(i, inputs);
+    inputs.push(i);
+    return el("label", {}, i, el("span", {}, c.label, " ", el("small", { textContent: c.about })));
+  }));
+  return { el: f, show: (v) => { for (const i of inputs) i.checked = i.value === v; } };
+}
+
 /** One row of choices, one of them chosen (or none): radio buttons, so the arrow keys move among them (never round from
  *  the last to the first: that would open everything on the way to Off). */
 export function choiceRow<T extends string>(o: { name: string; label: string; sort?: string; cls?: string; choices: { value: T; label: string; disabled?: string }[]; set(v: T): void }): { el: HTMLFieldSetElement; show(v: T | null): void } {
@@ -77,10 +101,7 @@ export function choiceRow<T extends string>(o: { name: string; label: string; so
   const seg = el("span", { className: "use-seg" }, ...o.choices.map((c) => {
     const i = el("input", { type: "radio", name: `use-${o.name}`, value: c.value, disabled: !!c.disabled });
     i.onchange = () => { if (i.checked) o.set(c.value); };
-    i.onkeydown = (e) => {
-      const back = e.key === "ArrowLeft" || e.key === "ArrowUp", on = e.key === "ArrowRight" || e.key === "ArrowDown", free = inputs.filter((x) => !x.disabled);
-      if ((back && free[0] === i) || (on && free.at(-1) === i)) e.preventDefault();
-    };
+    i.onkeydown = noWrap(i, inputs);
     inputs.push(i);
     return el("label", { ...(c.disabled ? { title: c.disabled } : {}) }, i, c.label);
   }));
@@ -149,7 +170,7 @@ function hostSheet(chat: string, use: HostUse, closed: () => void) {
   s.foot.remove();
   const box = el("div");
   s.list.append(box);
-  const off = use.draw(box, () => {});
+  const off = use.draw(box);
   s.d.showModal();
 }
 

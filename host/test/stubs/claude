@@ -12,6 +12,11 @@
 //   "think …"   a thinking block before the text
 //   "tool P"    it writes the file P (relative to its folder) with a Write tool call and its result
 //   "/model M"  the process runs on M from then on (as Claude Code's own /model command does), and says so
+//   "ask C"     it wants to run the command C ("touch P" makes the file P), as its permission mode has it: does it, asks
+//               for it (can_use_tool on stdout, the answer on stdin) and waits, or doesn't; "askcancel C": it stops
+//               waiting for the answer after 0.5 s, and its turn goes on; "asklater C": it asks once its turn is over; "askbehind C":
+//               it asks, and answers without waiting; the message after it waits for that answer; "asklong": a command
+//               of 120,000 characters; "askhold C": three times, all at once. What was answered goes to $STUB_LOG.
 //   "toolfail P" a Write tool call to P whose result is an error (nothing written)
 //   otherwise   a reply quoting the text, streamed in two pieces, then the whole message
 // While the file $STUB_HOLD is there, the reply to a message with its words in it stops after its first piece. With CLAUDE_CONFIG_DIR set, each result is appended to the session's transcript where Claude Code keeps it
@@ -49,10 +54,29 @@ const result = (m) => { if (transcript) appendFileSync(transcript, JSON.stringif
 //  turn running for ever, with no result and no exit)
 const held = (text) => { try { return !!process.env.STUB_HOLD && text.includes(readFileSync(process.env.STUB_HOLD, "utf8")); } catch (e) { if (e.code === "ENOENT") return false; process.stderr.write(`stub: ${e.message}\n`); process.exit(4); } };
 
+const asks = !argv.includes("--dangerously-skip-permissions"), mode = asks ? opt("--permission-mode") : "bypassPermissions";
+const answers = new Map(), rules = new Set();
+let askN = 0;
+const act = (command) => { const p = /^touch (\S+)$/.exec(command)?.[1]; if (p) { const abs = resolve(process.cwd(), p); mkdirSync(dirname(abs), { recursive: true }); writeFileSync(abs, "made\n"); } };
+async function want(command, cancel = false) {
+  if (!asks || rules.has(command)) { act(command); return "did it"; }
+  if (mode === "dontAsk" || opt("--permission-prompt-tool") !== "stdio") return "refused: nobody to ask";
+  const id = `req-${process.pid}-${++askN}`;
+  const said = new Promise((r) => answers.set(id, r));
+  out({ type: "control_request", request_id: id, request: { subtype: "can_use_tool", tool_name: "Bash", input: { command, description: "a stub's reason" }, permission_suggestions: [{ type: "addRules", rules: [{ toolName: "Bash", ruleContent: command }], behavior: "allow", destination: "localSettings" }, { type: "setMode", mode: "acceptEdits", destination: "session" }], tool_use_id: `call-${id}` } });
+  if (cancel) { await sleep(500); out({ type: "control_cancel_request", request_id: id }); await sleep(1500); return "stopped waiting"; }
+  const a = await said;
+  if (process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG, JSON.stringify({ answered: a }) + "\n");
+  if (a?.behavior !== "allow") return `refused: ${a?.message}`;
+  for (const u of a.updatedPermissions ?? []) if (u.type === "addRules" && u.destination === "session") for (const r of u.rules) rules.add(r.ruleContent);
+  act(a.updatedInput?.command ?? command);
+  return "did it";
+}
 let n = 0;
 const queue = [];
-let busy = false;
+let busy = false, behind = null;
 async function handle(text) {
+  if (behind) { await behind; behind = null; }
   n++;
   const id = `msg${process.pid}-${n}`;
   if (text.startsWith("/model ")) model = text.slice(7).trim();
@@ -80,6 +104,14 @@ async function handle(text) {
     out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Write", input: { file_path: path, content: "x" } }] } });
     out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${n}`, content: `File created successfully at: ${path}` }] } });
   }
+  const asked = /^(ask|askcancel|asklater|askbehind|asklong|askhold)(?: (.*))?$/s.exec(text);
+  if (asked) {
+    const [, how, c = ""] = asked;
+    if (how === "asklater") setTimeout(() => void want(c), 300);
+    if (how === "askbehind") behind = want(c);
+    const r = how === "asklater" || how === "askbehind" ? "later" : how === "asklong" ? await want("x".repeat(120_000)) : how === "askhold" ? (await Promise.all([1, 2, 3].map((k) => want(`${c}${k}`)))).join("; ") : await want(c, how === "askcancel");
+    out({ type: "assistant", message: { id: `${id}a`, content: [{ type: "text", text: `asked: ${r}` }] } });
+  }
   // (what the session remembers: "remember <word>" keeps it in the transcript; "what fruit" answers from it)
   if (rest.startsWith("remember ") && transcript) appendFileSync(transcript, JSON.stringify({ remember: rest.slice(9).trim() }) + "\n");
   const known = () => { try { return readFileSync(transcript, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((x) => x.remember).at(-1)?.remember; } catch { return undefined; } };
@@ -106,6 +138,7 @@ for await (const chunk of process.stdin) {
     const line = buf.slice(0, i); buf = buf.slice(i + 1);
     if (!line.trim()) continue;
     let m; try { m = JSON.parse(line); } catch { continue; }
+    if (m.type === "control_response") answers.get(m.response?.request_id)?.(m.response?.response);
     if (m.type === "user") { queue.push(String(m.message?.content ?? "")); void pump(); }
   }
 }

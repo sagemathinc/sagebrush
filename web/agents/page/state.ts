@@ -57,6 +57,8 @@ export type HostAgents = {
   about(id: string): { host: string; title: string; agent: string } | null;
   /** the chats with a turn running, on the computers connected now */
   running(): { id: string; title: string; agent: string; host: string }[];
+  /** what its agent may do there, to choose from the message box's + (null: its host or its agent has nothing to choose) */
+  use(id: string): import("./plus-menu").HostUse | null;
   /** its agent, model and thinking level, chosen in a dialog */
   settings(id: string): void;
   /** the chat list's sections: each host's chats (`row` draws one), and how many hosts there are; `update`: a version of

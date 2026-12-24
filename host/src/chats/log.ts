@@ -24,8 +24,10 @@ export type ChatMeta = {
   thread?: string;
   /** the person's choices for it: a model, a thinking level */
   model?: string; effort?: string;
+  /** what its agent may do without asking (agents/modes.ts); none: everything, as its program's default here */
+  mode?: string;
   /** the same choices as they were for the agents it isn't on now: back on one, they're its own again */
-  others?: Partial<Record<ChatAgent, { model?: string; effort?: string }>>;
+  others?: Partial<Record<ChatAgent, { model?: string; effort?: string; mode?: string }>>;
   /** what its agent last asked the person, as a host before questions had ids kept it (questions.ts works them out from
    *  the log instead): read, never written */
   asking?: string;
@@ -50,8 +52,9 @@ const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && (m.thread === undefined || (typeof m.thread === "string" && THREAD_RE.test(m.thread)))
   && (m.model === undefined || (typeof m.model === "string" && OPT_RE.test(m.model)))
   && (m.effort === undefined || (typeof m.effort === "string" && OPT_RE.test(m.effort)))
+  && (m.mode === undefined || (typeof m.mode === "string" && OPT_RE.test(m.mode)))
   && (m.others === undefined || (typeof m.others === "object" && m.others !== null && Object.entries(m.others).every(([a, c]: [string, any]) => (CHAT_AGENTS as readonly string[]).includes(a) && !!c && typeof c === "object"
-    && [c.model, c.effort].every((v) => v === undefined || (typeof v === "string" && OPT_RE.test(v))))))
+    && [c.model, c.effort, c.mode].every((v) => v === undefined || (typeof v === "string" && OPT_RE.test(v))))))
   && (m.asking === undefined || (typeof m.asking === "string" && m.asking.length <= 4000));
 
 export const CHAT_META: StateFormat<ChatMeta | null> = {

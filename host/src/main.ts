@@ -27,7 +27,7 @@ import { modelChoices } from "./agents/models.ts";
 import { agentEnv } from "./agents/turn.ts";
 import { agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOptions, type ChatAgent } from "./agents/programs.ts";
 import { Chats } from "./chats/chats.ts";
-import { claudeMcpConfig, codexMcpEnv, codexMcpOverrides, defaultServer, type ServerCommand } from "./tools/agent-config.ts";
+import { claudeMcpConfig, claudeQuiet, codexMcpEnv, codexMcpOverrides, codexQuiet, defaultServer, type ServerCommand } from "./tools/agent-config.ts";
 import { registerChatTools } from "./tools/chat-tools.ts";
 import { registerFileTools } from "./tools/file-tools.ts";
 import { Place } from "./files/place.ts";
@@ -247,14 +247,14 @@ export function startHost(o: HostOptions) {
     chats = new Chats({
       dir: chatsDir,
       claude: {
-        cwd: o.work, bin: bin("claude"), pathDirs: dirs("claude"), mcp: (chat) => claudeMcpConfig(server, endpoint.url, endpoint.tokenFor(chat)), system: (chat) => standingText + memory.standing(scopesOf(chat)),
+        cwd: o.work, bin: bin("claude"), pathDirs: dirs("claude"), quiet: claudeQuiet, mcp: (chat) => claudeMcpConfig(server, endpoint.url, endpoint.tokenFor(chat)), system: (chat) => standingText + memory.standing(scopesOf(chat)),
         onTranscript: (chat, f) => keep(chat, f, "claude-transcript.jsonl"),
         kept: (chat) => join(keptDir(chat), "claude-transcript.jsonl"),
         onRateLimit: (account, info) => accounts.report("claude", account, info),
         onCompact: compacted,
       },
       codex: {
-        cwd: o.work, bin: bin("codex"), pathDirs: dirs("codex"),
+        cwd: o.work, bin: bin("codex"), pathDirs: dirs("codex"), quiet: codexQuiet,
         overrides: [...["check_for_update_on_startup=false", `developer_instructions=${JSON.stringify(standingText)}`, "analytics.enabled=false", "feedback.enabled=false"].flatMap((kv) => ["-c", kv]), ...codexMcpOverrides(server)],
         env: (chat) => codexMcpEnv(endpoint.url, endpoint.tokenFor(chat)),
         onRollout: (chat, f, rel) => { keep(chat, f, "codex-rollout.jsonl"); writeFileSync(join(keptDir(chat), "codex-rollout.rel"), rel, { mode: 0o600 }); },

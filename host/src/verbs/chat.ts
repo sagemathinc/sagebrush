@@ -4,12 +4,14 @@
 //                                                             chat.set model: its id; key: the client's own name for
 //                                                             it: the same one again gives the conversation it made)
 //   chat.list {}                                           -> {chats: [meta + last, running, queued], claudeModels,
-//                                                             home, work}   (home: the home folder's path; work: the
+//                                                             modes, home, work}   (home: the home folder's path; work: the
 //                                                             folder the agents work in, as a path of the host's
 //                                                             files, fs.*; null when it's outside the home folder)
 //                                                             (claudeModels: the Claude models the host offers, for the
 //                                                             menu, [{id, label, line}], the default first; a Claude
 //                                                             conversation's model is always one of their ids)
+//                                                             (modes: what may be chosen for each agent, agents/modes.ts;
+//                                                             a conversation's `mode` is absent on its default)
 //   chat.send {conversation, id, text, steer?, context?}   -> {state: started|delivered|queued|duplicate}  (context:
 //                                                             what's open beside the chat, xchat/context-note.ts)
 //   chat.questions {conversation}                         -> {questions: [{id, text, title?, options?, multiple?, at,
@@ -19,10 +21,15 @@
 //                                                             as chat.send; closed: that question was answered or
 //                                                             dismissed already, and nothing was sent)
 //   chat.dismiss {conversation, question}                  -> {dismissed}   (false: it wasn't open)
+//   chat.approvals {conversation}                         -> {approvals: [{id, what, text, cwd?, why?, chat?, at}]}
+//                                                             (what its agent waits to be allowed, whole, in the order
+//                                                             asked; chat.list has them in short, `approvals`)
+//   chat.approve {conversation, approval, answer: "once"|"chat"|"no"} -> {done}   (false: it no longer waits, and nothing
+//                                                             was allowed; "chat": what its `chat` says, again too)
 //   chat.events {conversation, after, max?}                -> {events, last}   (in order, a page at most max events and
 //                                                             about 4 MiB; ask again after the last one given)
 //   chat.interrupt {conversation}                          -> {interrupted}
-//   chat.set {conversation, title?, model?, effort?, agent?} -> {conversation}   (a Claude conversation's model: kept as
+//   chat.set {conversation, title?, model?, effort?, mode?, agent?} -> {conversation}   (a Claude conversation's model: kept as
 //                                                             its line's exact id, "opus" or an older id as its line's)
 //   chat.remove {conversation}                             -> {removed}
 //   chat.models {}                                         -> what chat.set may choose, per agent (agents/models.ts)
@@ -32,6 +39,7 @@ import type { Chats } from "../chats/chats.ts";
 import { CHAT_ID_RE } from "../chats/log.ts";
 import { QUESTION_ID_RE } from "../chats/questions.ts";
 import { claudeModelList } from "../agents/claude-models.ts";
+import { MODES } from "../agents/modes.ts";
 import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
 import { ERR } from "../protocol.ts";
 import { int, obj, str, VerbError, type VerbTable } from "../verbs.ts";
@@ -83,7 +91,7 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     params: (raw) => { const o = obj(raw); return { agent: agentOf(o.agent), title: str(o, "title", { max: 200, def: "" }), key: o.key === undefined ? undefined : keyOf(o) }; },
     handler: (p) => ({ conversation: plain(() => chats.create(p.agent, p.title, p.key)) }),
   });
-  t.register({ name: "chat.list", params: (raw) => (obj(raw), {}), handler: () => ({ chats: chats.list(), claudeModels: claudeModelList(), ...where }) });
+  t.register({ name: "chat.list", params: (raw) => (obj(raw), {}), handler: () => ({ chats: chats.list(), claudeModels: claudeModelList(), modes: MODES, ...where }) });
   t.register({
     name: "chat.send",
     params: (raw) => {
@@ -115,6 +123,21 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     handler: (p) => { known(p.conversation); return { dismissed: chats.dismiss(p.conversation, p.question) }; },
   });
   t.register({
+    name: "chat.approvals",
+    params: (raw) => ({ conversation: convOf(obj(raw)) }),
+    handler: (p) => { known(p.conversation); return { approvals: chats.openApprovals(p.conversation) }; },
+  });
+  t.register({
+    name: "chat.approve",
+    params: (raw) => {
+      const o = obj(raw), approval = str(o, "approval", { max: 24 }), answer = str(o, "answer", { max: 4 });
+      if (!/^[0-9a-f]{24}$/.test(approval)) throw new VerbError(ERR.BAD_PARAMS, "approval: an approval's id");
+      if (answer !== "once" && answer !== "chat" && answer !== "no") throw new VerbError(ERR.BAD_PARAMS, "answer: once, chat or no");
+      return { conversation: convOf(o), approval, answer: answer as "once" | "chat" | "no" };
+    },
+    handler: (p) => { known(p.conversation); return { done: plain(() => chats.decide(p.conversation, p.approval, p.answer)) }; },
+  });
+  t.register({
     name: "chat.events",
     params: (raw) => { const o = obj(raw); return { conversation: convOf(o), after: int(o, "after", { def: 0 }), max: int(o, "max", { min: 1, max: 2000, def: 500 }) }; },
     // (a page fits the channel: at most max events and about EVENTS_BYTES of them; ask again after the last one given)
@@ -134,6 +157,7 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
         title: o.title === undefined ? undefined : str(o, "title", { max: 200 }),
         model: o.model === undefined ? undefined : str(o, "model", { max: 64 }),
         effort: o.effort === undefined ? undefined : str(o, "effort", { max: 64 }),
+        mode: o.mode === undefined ? undefined : str(o, "mode", { max: 64 }),
         agent: o.agent === undefined ? undefined : agentOf(o.agent),
       };
     },

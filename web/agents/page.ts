@@ -277,7 +277,7 @@ const attachments = mountAttach({
   const attach = () => { pick.accept = hasOpenModel(draftOf || current().id) || hostAgents?.remote(current()) ? "" : "image/*"; pick.click(); };
   if (uiNext()) {
     hooks.chats = () => state.threads.map((t) => t.id);
-    mountPlus($<HTMLButtonElement>("#attach-add"), { chat: () => current().id, attach, here: (id) => !hostAgents?.has(id) && (hasOpenModel(id) || !!linuxOf(id) || !live()) });
+    mountPlus($<HTMLButtonElement>("#attach-add"), { chat: () => current().id, attach, here: (id) => !hostAgents?.has(id) && (hasOpenModel(id) || !!linuxOf(id) || !live()), hostUse: (id) => hostAgents?.use(id) ?? null });
   } else $("#attach-add").onclick = attach;
 }
 for (const f of hooks.composerExtras) f($(".composer"));

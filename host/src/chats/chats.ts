@@ -26,6 +26,8 @@ import { existsSync, mkdirSync, readdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { ClaudeDriver, type ClaudeOptions } from "../agents/claude.ts";
 import { CLAUDE_MODELS, claudeLine, claudeModel } from "../agents/claude-models.ts";
+import type { Allowed, Approval } from "../agents/approvals.ts";
+import { carried, modeOf } from "../agents/modes.ts";
 import { CodexDriver, type CodexOptions } from "../agents/codex.ts";
 import { OPEN_MODEL_ID_RE } from "../agents/openmodel/models.ts";
 import type { ChatAgent } from "../agents/programs.ts";
@@ -45,8 +47,8 @@ export type ChatsOptions = {
   /** the host's chats folder */
   dir: string;
   /** the drivers' options, but for what each conversation gives (its session, its thread, its choices) */
-  claude: Omit<ClaudeOptions, "session" | "started" | "opts">;
-  codex: Omit<CodexOptions, "thread" | "setThread" | "opts">;
+  claude: Omit<ClaudeOptions, "session" | "started" | "opts" | "approve">;
+  codex: Omit<CodexOptions, "thread" | "setThread" | "opts" | "approve">;
   /** the open models' driver's options (openmodel/driver.ts), but for each conversation's folder and choices; none:
    *  this host has no open models (a conversation on "open" says so) */
   open?: Omit<OpenModelOptions, "dir" | "opts">;
@@ -109,7 +111,10 @@ export class Chats {
   /** the event being written is a receipt whose questions were seen to when it was owed */
   private applied = false;
   /** the choices a running turn started with (a change applies from the next turn, never to one under way) */
-  private turnOpts = new Map<string, { model?: string; effort?: string }>();
+  private turnOpts = new Map<string, { model?: string; effort?: string; mode?: string }>();
+  /** what each conversation's agent waits for the person to allow, in the order asked: only here, never on disk (its
+   *  program waits; one that stops, with the host or without, asks again if it still wants it) */
+  private approvals = new Map<string, Map<string, Approval & { at: number; answer(r: Allowed): void }>>();
   readonly claude: ClaudeDriver;
   readonly codex: CodexDriver;
   readonly openModels: OpenModelDriver | null;
@@ -122,12 +127,14 @@ export class Chats {
       session: (chat) => { const m = meta(chat)!; return { id: m.session, started: m.started }; },
       started: (chat) => { const l = this.logs.get(chat); if (l && !l.meta.started) { l.meta.started = true; l.saveMeta(); } },
       opts: (chat) => this.optsOf(chat),
+      approve: (chat, a, gone) => this.wantsApproval(chat, a, gone),
     });
     this.codex = new CodexDriver({
       ...o.codex,
       thread: (chat) => meta(chat)?.thread,
       setThread: (chat, thread) => { const l = this.logs.get(chat); if (l && l.meta.thread !== thread) { l.meta.thread = thread; l.saveMeta(); } },
       opts: (chat) => this.optsOf(chat),
+      approve: (chat, a, gone) => this.wantsApproval(chat, a, gone),
     });
     this.openModels = o.open ? new OpenModelDriver({ ...o.open, dir: (chat) => join(o.dir, chat), opts: (chat) => this.optsOf(chat) }) : null;
     for (const name of readdirSync(o.dir)) {
@@ -259,7 +266,30 @@ export class Chats {
     const o = this.turnOpts.get(chat);
     if (o) return { ...o };
     const m = this.logs.get(chat)?.meta;
-    return { model: m ? modelOf(m) : undefined, effort: m?.effort };
+    return { model: m ? modelOf(m) : undefined, effort: m?.effort, mode: m?.mode };
+  }
+
+  /** Its agent waits for the person to allow something: until they answer, or it no longer waits. */
+  private wantsApproval(chat: string, a: Approval, gone: AbortSignal): Promise<Allowed> {
+    return new Promise((resolve) => {
+      if (gone.aborted || !this.logs.has(chat)) return resolve("no");
+      const all = this.approvals.get(chat) ?? new Map(), id = randomBytes(12).toString("hex");
+      const over = (r: Allowed) => { if (!all.delete(id)) return; if (!all.size) this.approvals.delete(chat); resolve(r); this.o.onList?.(); };
+      all.set(id, { ...a, at: Date.now(), answer: over });
+      this.approvals.set(chat, all);
+      gone.addEventListener("abort", () => over("no"), { once: true });
+      this.o.onList?.();
+    });
+  }
+  /** What a conversation's agent waits to be allowed, whole, in the order asked. */
+  openApprovals(chat: string): (Approval & { id: string; at: number })[] { return [...(this.approvals.get(chat) ?? [])].map(([id, { answer: _, ...a }]) => ({ id, ...a })); }
+  /** The person's answer to one, from a paired browser only (verbs/chat.ts). false: it no longer waits. */
+  decide(chat: string, id: string, r: Allowed): boolean {
+    const a = this.approvals.get(chat)?.get(id);
+    if (!a) return false;
+    if (r === "chat" && !a.chat) throw new Error("this one can only be allowed once");
+    a.answer(r);
+    return true;
   }
 
   /** A new conversation, on `agent`. `key`: its maker's own name for it: asked again with the same one (its answer was
@@ -281,10 +311,11 @@ export class Chats {
    *  agent's open questions in short (`text` cut; openQuestions has them whole). */
   list() {
     return [...this.logs.values()].map((l) => {
-      const open = this.questions.get(l.meta.id)!.open();
+      const open = this.questions.get(l.meta.id)!.open(), waits = this.openApprovals(l.meta.id);
       return {
         ...shown(l.meta), last: l.last, running: this.running.has(l.meta.id), queued: this.queued.get(l.meta.id)?.length ?? 0,
         ...(open.length ? { asking: open.at(-1)!.text, questions: open.map((q) => ({ id: q.id, ...(q.title ? { title: q.title } : {}), text: cut(q.text, LIST_ASK), at: q.at })) } : {}),
+        ...(waits.length ? { approvals: waits.map((a) => ({ id: a.id, text: cut(`${a.what}: ${a.text.trim().split("\n")[0]}`, LIST_ASK), at: a.at })) } : {}),
       };
     })
       .sort((a, b) => b.updated - a.updated);
@@ -301,11 +332,11 @@ export class Chats {
     return [...new Set([...(this.running.has(id) ? [this.optsOf(id).model ?? ""] : []), m.model ?? ""])];
   }
 
-  /** The person's choices for a conversation: a title, a model, a thinking level ("" clears one). Takes effect at the
+  /** The person's choices for a conversation: a title, a model, a thinking level, what its agent may do ("" clears one). Takes effect at the
    *  next turn (the agent's process restarts on the same session for a new model). A Claude conversation's model is
    *  kept as its exact ID: its line's current one (an alias or an older ID chosen counts as its line's); one naming no
    *  Claude line is refused. */
-  set(id: string, c: { title?: string; model?: string; effort?: string; agent?: ChatAgent }) {
+  set(id: string, c: { title?: string; model?: string; effort?: string; mode?: string; agent?: ChatAgent }) {
     if (c.agent === "open" && !this.openModels) throw new Error("this host has no open models");
     const l = this.logs.get(id);
     if (!l) return false;
@@ -320,20 +351,24 @@ export class Chats {
       if (c[k] !== undefined && c[k] !== "" && !validOption(c[k]!)) throw new Error(`${k}: a letter or digit first, then letters, digits and . _ : / - only, at most 64`);
     }
     if (claude && c.model && !claudeName) throw new Error(`model: one of ${CLAUDE_MODELS.map((m) => m.id).join(", ")}`);
+    const mode = c.mode === undefined ? undefined : modeOf(c.agent ?? was, c.mode);
     if (swap && this.running.has(id)) throw new Error("a turn is running: interrupt it, or wait, before changing the agent");
     const next: ChatMeta = { ...l.meta };
     // (a model or a thinking level is one agent's: it stays with that agent, and the new one has its own as it was last
     //  on it, or none, its default)
     if (swap) {
-      const mine = { ...(next.model ? { model: next.model } : {}), ...(next.effort ? { effort: next.effort } : {}) };
+      const mine = { ...(next.model ? { model: next.model } : {}), ...(next.effort ? { effort: next.effort } : {}), ...(next.mode ? { mode: next.mode } : {}) };
       // (an older host kept one model for whichever agent: a model that names another agent's is that one's, unless it has
       //  its own)
       const of = next.model ? agentOf(next.model) : was, all = { ...next.others };
       if (of === was) delete all[was];
       if (Object.keys(mine).length && !all[of]) all[of] = mine;
       const { [c.agent!]: theirs, ...others } = all;
-      delete next.model; delete next.effort;
+      const had = next.mode;
+      delete next.model; delete next.effort; delete next.mode;
       Object.assign(next, theirs);
+      // (a conversation held back stays so: with no mode of its own there, the new agent gets one that asks)
+      if (!next.mode) { const m = carried(c.agent!, had); if (m) next.mode = m; }
       if (Object.keys(others).length) next.others = others; else delete next.others;
     }
     for (const k of ["model", "effort"] as const) {
@@ -341,6 +376,7 @@ export class Chats {
       if (c[k] === "") delete next[k];
       else next[k] = k === "model" && claude ? claudeModel(c[k]) : c[k];
     }
+    if (c.mode !== undefined) { if (mode) next.mode = mode; else delete next.mode; }
     if (c.title !== undefined) next.title = c.title.slice(0, 200);
     if (swap) next.agent = c.agent!;
     l.saveMeta(next);
@@ -570,7 +606,7 @@ export class Chats {
       catch (e) { notGiven(); throw e; }
     };
     const account = this.o.account?.(l.meta) ?? { id: "default" };
-    this.turnOpts.set(chat, { model: modelOf(l.meta), effort: l.meta.effort });
+    this.turnOpts.set(chat, { model: modelOf(l.meta), effort: l.meta.effort, mode: l.meta.mode });
     // (each message with what was open beside the chat when it was sent: its own note after it; memory; and the
     //  questions closed without an answer. Made again if the agent turns out to have lost its conversation)
     const qs = this.questions.get(chat)!, tell = dismissedNote(qs.toTell(msgs.map((x) => x.id)));

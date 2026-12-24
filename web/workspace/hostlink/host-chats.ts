@@ -25,9 +25,18 @@ export type AgentKind = "claude" | "codex" | "open";
 /** An open question as the host's list has it (its text cut), and whole. */
 export type ShortQuestion = { id: string; text: string; title?: string; at: number };
 export type Question = ShortQuestion & { options?: { label: string; description?: string }[]; multiple?: boolean; turn?: string };
+/** What an agent waits for the person to allow (host/src/agents/approvals.ts), as the host's list has it, and whole:
+ *  `what` it wants to do, `text` that, `chat` what allowing it for this chat would cover (absent: it can't be). */
+export type ShortApproval = { id: string; text: string; at: number };
+export type Approval = ShortApproval & { what: string; cwd?: string; why?: string; chat?: string };
+/** What may be chosen for an agent there (host/src/agents/modes.ts): a mode is a choice of each part, by their ids
+ *  joined by "/"; the first of each is the default. `careful`: what a chat held back gets as it changes to this agent. */
+export type Modes = { parts: { label: string; choices: { id: string; label: string; about: string }[] }[]; careful: string };
 export type ChatSummary = {
   id: string; title: string; agent: AgentKind; created: number; updated: number;
   model?: string; effort?: string; asking?: string; questions?: ShortQuestion[];
+  /** its mode, if not its agent's default; what its agent waits to be allowed */
+  mode?: string; approvals?: ShortApproval[];
   running?: boolean; queued?: number; last?: number;
 };
 export type ModelChoice = { slug: string; name: string; efforts?: string[]; isDefault?: boolean };
@@ -55,6 +64,12 @@ const QUESTION_ID_RE = /^q[1-9][0-9]{0,8}$/;
 const ASKED_MAX = 160;
 const isQuestion = (q: any): q is Question => !!q && QUESTION_ID_RE.test(q.id) && typeof q.text === "string" && typeof q.at === "number" && (q.title === undefined || typeof q.title === "string")
   && (q.options === undefined || (Array.isArray(q.options) && q.options.every((o: any) => typeof o?.label === "string" && (o.description === undefined || typeof o.description === "string"))));
+const isShortApproval = (a: any): a is ShortApproval => !!a && typeof a.id === "string" && /^[0-9a-f]{24}$/.test(a.id) && typeof a.text === "string" && typeof a.at === "number";
+const isApproval = (a: any): a is Approval => isShortApproval(a) && typeof (a as any).what === "string" && ["cwd", "why", "chat"].every((k) => (a as any)[k] === undefined || typeof (a as any)[k] === "string");
+const isModes = (m: any): m is Modes => !!m && typeof m.careful === "string" && Array.isArray(m.parts) && m.parts.length > 0
+  && m.parts.every((p: any) => typeof p?.label === "string" && Array.isArray(p.choices) && p.choices.length > 0 && p.choices.every((c: any) => [c?.id, c?.label, c?.about].every((x) => typeof x === "string")));
+/** What a host's list says a chat's agent waits to be allowed. */
+export const approvalsOf = (c: ChatSummary): ShortApproval[] => (Array.isArray(c.approvals) ? c.approvals.filter(isShortApproval) : []);
 /** The open questions a host's list has for a chat. */
 export const questionsOf = (c: ChatSummary): ShortQuestion[] => (Array.isArray(c.questions) ? c.questions.filter(isQuestion) : []);
 /** A question's first line, with its title, in short. */
@@ -69,6 +84,8 @@ export class HostChats {
   chats: ChatSummary[] = [];
   /** the host's Claude models by exact ID, for the menu ([] from a host that doesn't list them: its chat.models then) */
   claudeModels: ClaudeModel[] = [];
+  /** what may be chosen for each agent there (none from a host that has no modes, or for an agent without) */
+  modes: Partial<Record<AgentKind, Modes>> = {};
   /** the host's home folder's path, and the folder its agents work in as a path of the host's files ("/": the home
    *  folder; null: outside it); undefined until the host has said */
   home = "";
@@ -99,6 +116,8 @@ export class HostChats {
     this.chats = ((r.result as { chats?: ChatSummary[] }).chats ?? []);
     const cm = (r.result as { claudeModels?: unknown }).claudeModels;
     if (Array.isArray(cm)) this.claudeModels = cm.filter((x): x is ClaudeModel => !!x && typeof x.id === "string" && typeof x.label === "string");
+    const ms = (r.result as { modes?: Record<string, unknown> }).modes;
+    this.modes = ms && typeof ms === "object" ? Object.fromEntries(Object.entries(ms).filter(([a, m]) => Object.hasOwn(AGENT_NAMES, a) && isModes(m))) : {};
     const at = r.result as { home?: unknown; work?: unknown };
     this.home = typeof at.home === "string" ? at.home : "";
     this.work = typeof at.work === "string" ? at.work : at.work === null ? null : "/";
@@ -160,6 +179,17 @@ export class HostChats {
   }
   /** A question closed without an answer: the agent hears it with its next message. */
   async dismiss(conversation: string, question: string): Promise<string | null> { const r = await this.client.call("chat.dismiss", { conversation, question }); return r.result ? null : why(r); }
+
+  /** What the conversation's agent waits to be allowed, whole, in the order asked. */
+  async approvals(conversation: string): Promise<Approval[] | { failed: string }> {
+    const r = await this.client.call("chat.approvals", { conversation }), l = (r.result as { approvals?: unknown } | undefined)?.approvals;
+    return Array.isArray(l) ? l.filter(isApproval) : { failed: why(r) };
+  }
+  /** The person's answer to one; done: false when it no longer waits, and nothing was allowed. */
+  async decide(conversation: string, approval: string, answer: "once" | "chat" | "no"): Promise<{ done: boolean } | { failed: string }> {
+    const r = await this.client.call("chat.approve", { conversation, approval, answer });
+    return r.result ? { done: (r.result as { done?: unknown }).done === true } : { failed: why(r) };
+  }
 
   /** What the conversation's agent asked, on a host whose questions have no ids: until the person's next message. */
   asking(conversation: string): string | undefined {
@@ -267,10 +297,12 @@ export class HostChats {
 
   async interrupt(conversation: string): Promise<string | null> { const r = await this.client.call("chat.interrupt", { conversation }); return r.result ? null : why(r); }
 
-  async set(conversation: string, change: { title?: string; model?: string; effort?: string; agent?: AgentKind }): Promise<string | null> {
+  async set(conversation: string, change: { title?: string; model?: string; effort?: string; mode?: string; agent?: AgentKind }): Promise<string | null> {
     const r = await this.client.call("chat.set", { conversation, ...change });
     if (!r.result) return why(r);
     await this.refresh();
+    // (a host from before modes takes no notice of one: never taken for done)
+    if (change.mode !== undefined && ((r.result as { conversation?: { mode?: unknown } }).conversation?.mode ?? "") !== change.mode) return "this host is too old for that: update it first";
     return null;
   }
 

@@ -13,7 +13,9 @@ import { spawn, type Subprocess } from "bun";
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, join, relative, resolve, sep } from "node:path";
+import { Asks, claudeApproval, claudeRules, type Approve } from "./approvals.ts";
 import { claudeModel } from "./claude-models.ts";
+import { claudeModeArgs } from "./modes.ts";
 import { agentEnv, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
 import { HIDDEN_TOOLS, toolOutcome, toolWords } from "./tools.ts";
 
@@ -91,6 +93,8 @@ type Proc = {
   idle: ReturnType<typeof setTimeout> | undefined; model: string | null; stale: boolean; dead: boolean;
   /** Claude Code's own /model was sent to it: it may run another model than the one it was started with */
   switched: boolean;
+  /** what it asked the person and waits for (a mode that asks) */
+  asks: Asks;
   // (the message streaming now: its id; per content block, the text not yet sent; the streamed text blocks' indexes in
   //  order, and how many of them a whole message has replaced so far)
   live: { id: string; buf: Map<number, string>; timer?: ReturnType<typeof setTimeout>; texts: number[]; replaced: number } | null;
@@ -114,13 +118,20 @@ export type ClaudeOptions = {
   /** the conversation's session id, and whether Claude Code has started it; started() is called when it has */
   session: (chat: string) => { id: string; started: boolean };
   started: (chat: string) => void;
-  /** the conversation's chosen model and thinking level (--model: always its exact ID, claude-models.ts; --effort) */
-  opts?: (chat: string) => { model?: string; effort?: string };
+  /** the conversation's chosen model and thinking level (--model: always its exact ID, claude-models.ts; --effort), and
+   *  its permission mode (modes.ts; none: every permission check bypassed) */
+  opts?: (chat: string) => { model?: string; effort?: string; mode?: string };
+  /** what it asks before doing it, in a mode that asks (without this, all of it is refused), and the host's own tools
+   *  it needn't ask about */
+  approve?: Approve;
+  quiet?: readonly string[];
   /** the session's transcript after each result (the host keeps a copy), and the host's copy to put back */
   onTranscript?: (chat: string, file: string) => void;
   kept?: (chat: string) => string;
   /** what Claude Code says of the subscription's limits (its rate_limit_event's rate_limit_info) */
   onRateLimit?: (account: string, info: unknown) => void;
+  /** how long a turn whose steers have no result yet may be silent after one (STEER_IDLE_MS) */
+  steerIdleMs?: number;
   /** a conversation's context was compacted: what its agent was told earlier may be gone from it */
   onCompact?: (chat: string) => void;
 };
@@ -140,7 +151,7 @@ export class ClaudeDriver {
   /** Whether the conversation's process is running. */
   running(chat: string) { return this.procs.has(chat); }
 
-  private kill(me: Proc) { me.dead = true; this.all.delete(me); try { me.p.kill(9); } catch {} }
+  private kill(me: Proc) { me.dead = true; me.asks.end(); this.all.delete(me); try { me.p.kill(9); } catch {} }
   /** The process stops being the conversation's (the next turn starts a new one), and ends. */
   private retire(chat: string, me: Proc) { if (this.procs.get(chat) === me) this.procs.delete(chat); this.kill(me); }
 
@@ -187,17 +198,19 @@ export class ClaudeDriver {
   private ensure(chat: string, account: Account): Proc {
     const have = this.procs.get(chat);
     // (the standing instructions are per conversation and rarely change; a change, like another model or thinking level,
-    //  restarts the process on the same session)
+    //  or mode, restarts the process on the same session)
     const system = typeof this.o.system === "function" ? this.o.system(chat) : this.o.system;
     // (always an exact model ID: the saved one's line's current model, or the default (claude-models.ts), never an alias
     //  Claude Code resolves on its own, so the model the person sees is the one that runs)
-    const o = this.o.opts?.(chat) ?? {}, model = claudeModel(o.model), opts = `${model}/${o.effort ?? ""}/${system.length}:${Bun.hash(system)}`;
+    const o = this.o.opts?.(chat) ?? {}, model = claudeModel(o.model), opts = `${model}/${o.effort ?? ""}/${o.mode ?? ""}/${system.length}:${Bun.hash(system)}`;
     if (have && have.account.id === account.id && have.opts === opts) return have;
     if (have) this.drop(chat);
+    // (one this host doesn't know throws: nothing starts)
+    const mode = claudeModeArgs(o.mode, this.o.quiet ?? []);
     const s = this.o.session(chat), cwd = this.o.cwd;
     if (s.started && this.o.kept) placeTranscript(this.o.kept(chat), cwd, s.id, account.configDir);
     const args = [
-      "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--dangerously-skip-permissions",
+      "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", ...mode,
       "--mcp-config", this.privateFile(chat, "mcp.json", this.o.mcp(chat)),
       ...(this.o.settings ? ["--settings", this.privateFile(chat, "settings.json", this.o.settings(chat))] : []),
       "--append-system-prompt-file", this.privateFile(chat, "system.txt", system),
@@ -215,7 +228,7 @@ export class ClaudeDriver {
       ...(account.configDir ? { CLAUDE_CONFIG_DIR: account.configDir } : {}),
     };
     const p = spawn([this.o.bin(), ...args], { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env });
-    const me: Proc = { p, account, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, live: null };
+    const me: Proc = { p, account, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, live: null, asks: new Asks(this.o.approve, chat) };
     this.procs.set(chat, me);
     this.all.add(me);
     let errTail = "";
@@ -240,6 +253,7 @@ export class ClaudeDriver {
         }
       }
       this.all.delete(me);
+      me.asks.end();
       if (this.procs.get(chat) === me) this.procs.delete(chat);
       const t = me.owner; me.owner = null;
       if (!me.dead) t?.end("error", tailOf(errTail, "Claude Code stopped."));
@@ -260,6 +274,8 @@ export class ClaudeDriver {
       if (bad) me.owner?.emit({ type: "turn_error", code: "persist", message: `Couldn't keep that the conversation's session started: ${bad}`.slice(0, 2000) });
     }
     const t = me.owner;
+    if (m.type === "control_cancel_request") return me.asks.cancel(String(m.request_id));
+    if (m.type === "control_request") return this.asked(chat, me, m);
     if (!t || t.ended) return;
     clearTimeout(me.idle);
     // (the reply's words as they're written: partial messages, sent in batches; the whole message, when it comes,
@@ -310,14 +326,39 @@ export class ClaudeDriver {
       }
       if (m.is_error) this.release(chat, me, t, "error", String(m.result ?? m.subtype ?? "error"));
       else if (me.pending === 0) this.release(chat, me, t, "completed");
-      else me.idle = setTimeout(() => { if (me.owner === t) this.release(chat, me, t, "completed"); }, STEER_IDLE_MS);
+      else this.idleOut(chat, me, t);
     }
+  }
+
+  /** A result came with lines still unanswered: silent from now on, the turn ends; but never while Claude Code waits for
+   *  the person's answer, however long they take. */
+  private idleOut(chat: string, me: Proc, t: TurnState) {
+    const ms = this.o.steerIdleMs ?? STEER_IDLE_MS;
+    me.idle = setTimeout(() => {
+      if (me.owner !== t) return;
+      if (me.asks.waited(ms)) this.idleOut(chat, me, t); else this.release(chat, me, t, "completed");
+    }, ms);
+  }
+
+  /** Claude Code asks before it uses a tool (a mode that asks): the person decides, and it waits. With no turn running
+   *  (something it left running asks) no one is asked, and it's refused. */
+  private asked(chat: string, me: Proc, m: any) {
+    const id = String(m.request_id), r = m.request;
+    const reply = (response: unknown) => { if (me.dead) return; try { me.p.stdin.write(JSON.stringify({ type: "control_response", response: { request_id: id, ...(response as object) } }) + "\n"); me.p.stdin.flush(); } catch {} };
+    if (r?.subtype !== "can_use_tool") return reply({ subtype: "error", error: "not supported here" });
+    if (me.owner && !me.owner.ended) clearTimeout(me.idle);
+    me.asks.ask(id, me.owner && !me.owner.ended ? claudeApproval(r) : null, (a, why) => {
+      const rules = a === "chat" ? claudeRules(r) : null;
+      reply({ subtype: "success", response: a === "no" ? { behavior: "deny", message: why } : { behavior: "allow", updatedInput: r.input, ...(rules ? { updatedPermissions: [rules] } : {}) } });
+    });
   }
 
   /** The turn ends. Its process stays the conversation's only if it owes nothing more (every line answered) and wasn't
    *  dropped; else it ends, so a late answer can't reach the next turn. */
   private release(chat: string, me: Proc, t: TurnState, outcome: string, message?: string) {
     clearTimeout(me.idle);
+    // (something it left running may still ask: refused)
+    me.asks.refuse();
     if (me.owner === t) me.owner = null;
     if (me.pending > 0 || me.stale) this.retire(chat, me);
     t.end(outcome, message);

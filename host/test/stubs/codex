@@ -7,6 +7,9 @@
 //   "cmd …"    a command runs (started, then completed with its output) before the reply
 //   "quiet …"  once two steers came it says which it took in (the first only, for "quiet one …"), runs a command, then waits
 //   "ratelimited"  the subscription is full (100% of the 5-hour window) and the turn fails as Codex's rate limit
+//   "ask C"    it wants to run the command C ("touch P" makes the file P), as its approval policy and sandbox have it:
+//              does it, asks for it and waits for the answer, or doesn't; "patch P" the same with a change to the file P,
+//              "usetool T" with a call of the MCP tool T, "perms" with a wider set of permissions
 //   "errnote"  an error notification, then the turn fails with no words of its own
 //   "remember <word>"  the thread keeps the word (in its rollout); "what fruit" answers "…: <the last word kept>",
 //              or "unknown" for a thread that doesn't have it (a resumed thread reads its rollout)
@@ -62,12 +65,39 @@ function rollout() {
     writeFileSync(join(d, `rollout-2026-12-21T00-00-00-${thread}.jsonl`), JSON.stringify({ thread, history }) + "\n");
   } catch {}
 }
+let may = { approvalPolicy: "never", sandbox: "danger-full-access" }, askN = 0;
+const answers = new Map(), allowed = new Set();
+async function want(turnId, itemId, what, x) {
+  const key = `${what} ${x}`;
+  const act = () => { const p = what === "patch" ? x : /^touch (\S+)$/.exec(x)?.[1]; if (p) writeFileSync(join(process.cwd(), p), "made\n"); return "did it"; };
+  if (allowed.has(key) || (may.approvalPolicy === "never" && may.sandbox === "danger-full-access")) return act();
+  if (may.approvalPolicy === "never") return "refused: the sandbox";
+  const id = ++askN, said = new Promise((r) => answers.set(id, r)), on = { threadId: thread, turnId, itemId };
+  if (what === "patch") note("item/started", { turnId, item: { type: "fileChange", id: itemId, status: "inProgress", changes: [{ path: `/w/${x}`, kind: { type: "add" }, diff: "made\n" }] } });
+  // (named in part first, then whole, as Codex does while the model still writes it)
+  if (what === "patch") note("item/fileChange/patchUpdated", { threadId: thread, turnId, itemId, changes: [{ path: `/w/${x}`, kind: { type: "add" }, diff: "made\nwhole\n" }] });
+  if (what === "patch") send({ id, method: "item/fileChange/requestApproval", params: { ...on, reason: null, grantRoot: null } });
+  else if (what === "usetool") send({ id, method: "mcpServer/elicitation/request", params: { threadId: thread, turnId, serverName: "sagebrush", mode: "form", _meta: { codex_approval_kind: "mcp_tool_call", persist: ["session", "always"], tool_name: x, tool_params: { path: "a/b" } }, message: `Allow ${x}?`, requestedSchema: { type: "object", properties: {} } } });
+  else if (what === "perms") send({ id, method: "item/permissions/requestApproval", params: { ...on, cwd: "/w", reason: "more", permissions: { network: { enabled: true } } } });
+  else send({ id, method: "item/commandExecution/requestApproval", params: { ...on, kind: "command", command: x, cwd: "/w", reason: "a stub's reason" } });
+  const a = await said;
+  log({ answered: a });
+  const yes = a.result?.action ? a.result.action === "accept" : /^accept/.test(a.result?.decision ?? "");
+  if (a.result?.decision === "acceptForSession" || a.result?._meta?.persist === "session") allowed.add(key);
+  return yes ? act() : "refused";
+}
 const held = [];
 async function runTurn(id, text) {
   const t = turns.get(id);
   if (text.startsWith("cmd")) {
     note("item/started", { turnId: id, item: { type: "commandExecution", id: `${id}-c`, command: "bash -lc 'echo hi'" } });
     note("item/completed", { turnId: id, item: { type: "commandExecution", id: `${id}-c`, command: "bash -lc 'echo hi'", aggregatedOutput: "hi\n", exitCode: 0, status: "completed" } });
+  }
+  const asked = /^(ask|patch|usetool|perms)(?: (.*))?$/s.exec(text);
+  if (asked) {
+    const r = await want(id, `${id}-w`, asked[1], asked[2] ?? "");
+    if (t.interrupted) return;
+    note("item/completed", { turnId: id, item: { type: "agentMessage", id: `${id}-w2`, text: `asked: ${r}` } });
   }
   if (text.startsWith("slow")) await sleep(1500);
   // (one answer with a web search in it, then a command, then the next answer, which has what was steered meanwhile)
@@ -127,11 +157,12 @@ for await (const chunk of process.stdin) {
     if (!line.trim()) continue;
     let m; try { m = JSON.parse(line); } catch { continue; }
     if (m.method) log({ method: m.method, params: m.params });
+    if (m.id !== undefined && !m.method) { answers.get(m.id)?.(m); continue; }
     if (m.id === undefined) continue;
     const p = m.params ?? {};
     if (m.method === "initialize") { const ms = Number(process.env.STUB_INIT_DELAY_MS ?? 0); if (ms > 0) await sleep(ms); send({ id: m.id, result: { userAgent: "stub" } }); }
-    else if (m.method === "thread/start") { thread = `th${process.pid}x${Date.now()}`; send({ id: m.id, result: { thread: { id: thread } } }); }
-    else if (m.method === "thread/resume") {
+    else if (m.method === "thread/start") { may = p; thread = `th${process.pid}x${Date.now()}`; send({ id: m.id, result: { thread: { id: thread } } }); }
+    else if (m.method === "thread/resume") { may = p;
       if (process.env.STUB_NO_RESUME === "1") send({ id: m.id, error: { code: -32000, message: "no such thread" } });
       else if (process.env.STUB_STRICT_RESUME === "1" && !rolloutFile(p.threadId)) send({ id: m.id, error: { code: -32600, message: `no rollout found for thread id ${p.threadId}` } });
       else if (process.env.STUB_RESUME_ERR) send({ id: m.id, error: { code: -32603, message: process.env.STUB_RESUME_ERR } });
