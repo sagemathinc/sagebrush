@@ -51,9 +51,11 @@ def _rings(v):
     """The rings in which v is met: its base ring, or its entries' own for a vector or matrix of polynomials that
     records none (it says SR)."""
     sa = _sa()
-    entries = [x for row in v.rows() for x in row] if isinstance(v, Matrix) else list(list.__iter__(v))
-    if v.base_ring() is not sa.SR or _sr_operand(v) or not entries:
-        return [v.base_ring()]
+    if v.base_ring() is not sa.SR or _sr_operand(v):
+        return [v.base_ring()]  # (before the entries: a vector over a finite field or RDF isn't a list)
+    entries = [x for row in v.rows() for x in row] if isinstance(v, Matrix) else list(v)
+    if not entries:
+        return [sa.SR]
     out = []
     for x in entries:
         P = sa.parent(x)
