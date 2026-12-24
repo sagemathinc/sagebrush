@@ -367,6 +367,7 @@ __all__ = [
     "max_symbolic",
     "desolve",
     "desolve_rk4",
+    "piecewise",
     "taylor",
     "limit",
     "lim",
@@ -423,6 +424,7 @@ __all__ = [
     "octahedron",
     "dodecahedron",
     "icosahedron",
+    "complex_plot",
     "contour_plot",
     "density_plot",
     "implicit_plot",
@@ -458,7 +460,7 @@ from _sage_expr import (Expression as _Expr, _expr, var, x, pi, log2, e, I, oo, 
                         Ei, exp_integral_ei, dilog, polylog, lambert_w, elliptic_kc, elliptic_ec, legendre_P,
                         gen_legendre_P,
                         derivative, integrate, integral, integrate_steps, numerical_integral, integral_numerical, max_symbolic, desolve,
-                        desolve_rk4, taylor, limit,
+                        desolve_rk4, piecewise, taylor, limit,
                         lim, solve, expand, simplify,
                         find_root, find_local_minimum, find_local_maximum, latex, _py_number)
 i = I
@@ -5750,12 +5752,7 @@ def srange(start, stop=None, step=1):
     """
     if stop is None:
         start, stop = 0, start
-    out = []
-    x = start
-    while (x < stop) if step > 0 else (x > stop):
-        out.append(x)
-        x = x + step
-    return out
+    return list(xsrange(start, stop, step))
 
 
 def xsrange(start, stop=None, step=1):
@@ -5771,6 +5768,17 @@ def xsrange(start, stop=None, step=1):
     if step == 0:
         raise ValueError("step must not be 0")
     x = start
+    values = (start, stop, step)
+    if any(isinstance(v, float) for v in values) and all(isinstance(v, (int, float, _Fraction)) for v in values):
+        # Sage counts in step units, with a default endpoint tolerance
+        # of 1e-5. Keep exact ranges out of this rounding rule.
+        zero = 0 * next(v for v in values if isinstance(v, float))
+        x, end, step = start + zero, stop + zero, step + zero
+        count = (end - x) / step
+        for _ in range(_math.ceil(float(count) - 1e-5)):
+            yield x
+            x = x + step
+        return
     while (x < stop) if step > 0 else (x > stop):
         yield x
         x = x + step
