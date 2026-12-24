@@ -199,6 +199,7 @@ export function tryCall(d: Dispatcher, args: any[]) {
   if (!s.code) { s.calls = (s.calls ?? 0) + 1; if (s.calls > 100) s.idle = 100; return; }
   if (s.small && !always.on) return;
   if (s.rest) { s.rest--; return; }
+  if (s.weighing && s.weighing.rest > 0) { d.repeat = s.weighing.rested; return; }
   const r = invoke(s.code, args, d, s);
   if (r.ok) { d.jit++; s.undone = 0; return r; }
   const { repeat } = r;
