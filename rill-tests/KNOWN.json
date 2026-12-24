@@ -2680,11 +2680,6 @@
    "reason": "sample() of a number written in a string of more than 400 characters: refused in words, since R's nearest double there isn't known beyond the lengths compared (A3: random numbers)",
    "sha256": "cd810ada405b36010cf945cb66314bef034a264f58899e2f8a344de3a74595f5"
   },
-  "rill-tests/closures/test_6.R#empty-named-first-library": {
-   "class": "not-implemented",
-   "reason": "library(package = , stats), a package argument that is named and left empty: refused in words since library() was written anew from its help page, which doesn't say what it does (A3: packages)",
-   "sha256": "1926be5f0b4d60eee82c0b02b83327e414454cfefaccf8b9ca27a14c2eca8912"
-  },
   "rill-tests/df/test_89.R#empty-name-left": {
    "class": "not-implemented",
    "reason": "merge() that leaves a column without a name, which R calls Var.N (B)",

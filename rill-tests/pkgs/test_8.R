@@ -166,3 +166,9 @@ tryCatch(library(nopkg, logical.return = TRUE, quietly = c(TRUE, FALSE)), error 
 tryCatch(library(nopkg, logical.return = TRUE, quietly = "TRUE"), error = function(e, ...) conditionMessage(e))
 #-- library-conflicts-factor
 tryCatch(library(tibble, warn.conflicts = factor("TRUE")), error = function(e, ...) conditionMessage(e)); search()[2]
+#-- empty-named-package-replaced
+print(require(package = , stats, quietly = TRUE)); library(package = , stats, logical.return = TRUE)
+p <- "stats"; print(require(pack = , p, character.only = TRUE)); print(require(package = , nopkg, quietly = TRUE))
+#-- empty-named-package-in-dots
+f <- function(...) require(...); print(f(package = , stats, quietly = TRUE)); print(f(package = , , quietly = TRUE))
+g <- function(...) library(..., logical.return = TRUE); g(package = , stats)
