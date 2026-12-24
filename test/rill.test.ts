@@ -2083,21 +2083,22 @@ print(json.dumps(out))
 // 32 MiB it is admitted, and every measured peak stays within its reservation, with nothing left open after. A small
 // factor is admitted at 64 KiB, and a subscript error inside the reservation leaves nothing open.
 // R's `[.factor` matches drop = before evaluating anything, so a repeated drop = is R's matching error with
-// neither value forced; a vector's `[` evaluates both.  So Rill refuses a repeated drop = beside a value to compute, before
-// any argument runs, unless x is known to be a plain vector, and keeps the matching error for constants.
-test("a repeated drop = of `[` is refused before any argument runs unless x is a plain vector or every value a constant", () => {
-  for (const src of [
-    'f <- factor("a"); f[drop = {cat("ran\\n"); FALSE}, drop = FALSE]',
-    'f <- factor(c("a", "b")); tryCatch(f[drop = stop("drop"), drop = FALSE], error = function(e) cat("caught\\n"))',
-    '(1:3)[drop = FALSE, drop = {cat("ran\\n"); FALSE}]']) {
+// neither value forced; a vector's `[` evaluates both.  x runs first in both, and its class decides.
+test("a repeated drop = of `[`: a factor's is R's error before any value runs, a plain vector's values run", () => {
+  const MATCHED = 'formal argument \\"drop\\" matched by multiple actual arguments';
+  for (const [src, stdout] of [
+    ['f <- factor("a"); tryCatch(f[drop = {cat("ran\\n"); FALSE}, drop = FALSE], error = conditionMessage)', `[1] "${MATCHED}"\n`],
+    ['f <- factor("a"); tryCatch(f[drop = -"a", drop = TRUE], error = conditionMessage)', `[1] "${MATCHED}"\n`],
+    ['c <- function(...) cat("ran\\n"); f <- factor("a"); tryCatch(f[drop = c(1), drop = TRUE], error = conditionMessage)',
+      `[1] "${MATCHED}"\n`],
+    ['f <- factor(c("a", "b")); tryCatch(f[drop = stop("drop"), drop = FALSE], error = function(e) cat("caught\\n"))', "caught\n"],
+    ['(1:3)[drop = FALSE, drop = {cat("ran\\n"); FALSE}]', "ran\ninteger(0)\n"],
+    ['x <- 1:3; x[drop = FALSE, drop = {cat("ran\\n"); FALSE}]', "ran\ninteger(0)\n"],
+    ['f <- factor("a"); tryCatch(f[drop = 1, drop = FALSE], error = conditionMessage)', `[1] "${MATCHED}"\n`]]) {
     const r = rill(src, ROOT);
-    assert.equal(r.status, 1, src);
-    assert.equal(r.stdout, "", src);
-    assert.match(r.stderr, /doesn't support drop = given more than once beside a value that has to be computed/, src);
+    assert.equal(r.stdout, stdout, src);
+    assert.equal(r.status, 0, src);
   }
-  assert.equal(rill('x <- 1:3; x[drop = FALSE, drop = {cat("ran\\n"); FALSE}]', ROOT).stdout, "ran\ninteger(0)\n");
-  const r = rill('f <- factor("a"); tryCatch(f[drop = 1, drop = FALSE], error = function(e) conditionMessage(e))', ROOT);
-  assert.equal(r.stdout, '[1] "formal argument \\"drop\\" matched by multiple actual arguments"\n');
 });
 
 // (#16278's review) scipen belongs to the session that runs: B's options(scipen = 20) doesn't reach A's
