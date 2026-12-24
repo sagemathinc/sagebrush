@@ -110,11 +110,20 @@ fn diff_fun(e: &Expr, f: &Fun, a: &[Expr], x: &str) -> Expr {
             }
             return add(terms);
         }
-        Fun::Binomial | Fun::Integral | Fun::Limit => {
-            if !a.iter().any(|t| depends(t, x)) {
+        // d/dx integrate(f, t), t another variable: under the integral sign
+        Fun::Integral if a.len() == 2 && a[1].as_sym().is_some() => {
+            let inner = diff(&a[0], x);
+            if inner.is_zero() {
                 return zero();
             }
-            return fun(Fun::Deriv(f.name().into(), vec![0]), vec![e.clone()]);
+            // (a constant factor in front, as Sage writes it)
+            let (c, g) = crate::integrate::split_const(&inner, a[1].as_sym().unwrap());
+            return mul2(&c, &fun(Fun::Integral, vec![g, a[1].clone()]));
+        }
+        // no rule: the chain rule with formal derivatives, D[0](binomial)(x, t) in the first argument
+        Fun::Binomial | Fun::Integral | Fun::Limit => {
+            let terms = a.iter().enumerate().map(|(i, t)| mul2(&fun(Fun::Deriv(f.name().into(), vec![i as u32]), a.to_vec()), &diff(t, x)));
+            return add(terms.collect());
         }
         _ => {}
     }

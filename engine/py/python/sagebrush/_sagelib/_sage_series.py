@@ -22,15 +22,21 @@ _RINGS = {}
 
 def _series_ring_from_list(base, names):
     """K[['x']]: the power series ring in x, each name checked as Sage checks
-    it (an entry 'x,y' is two names); several names (K[['x', 'y']], K[['x,y']])
-    are a multivariate power series ring, not here yet."""
+    it.  One entry is split at its commas (K[['x,y']] is K[['x', 'y']]) or a
+    tuple of names; several entries are one name each (K[['x,y', 'z']] fails
+    on 'x,y').  Several names are a multivariate power series ring, not here
+    yet."""
     import _sage_poly
-    flat = []
-    for t in names:
-        flat += [u.strip() for u in str(t).split(",")] if "," in str(t) else [str(t)]
-    if not flat:
+    if not names:
         raise TypeError("power series rings must have at least one variable")
-    names = _sage_poly.ring_names(flat)
+    flat = names
+    if len(names) == 1:
+        if isinstance(names[0], list):
+            raise TypeError("unhashable type: 'list'")  # (K[[['x']]])
+        flat = names[0] if isinstance(names[0], tuple) else str(names[0]).split(",")
+        if not flat:
+            raise IndexError("the number of names must equal the number of generators")
+    names = _sage_poly.ring_names(list(flat))
     if len(names) > 1:
         raise NotImplementedError("multivariate power series rings are not available in sagebrush yet")
     return PowerSeriesRing(base, names[0])
@@ -207,6 +213,18 @@ class SeriesRing_(_ParentMethods):
         self._sparse = sparse  # (a sparse ring is another ring, printed so, as Sage's)
         sa = _sa()
         self._exact = base is sa.QQ or base is sa.ZZ
+
+    def __getitem__(self, names):
+        """A ring over this one: QQ[['s']][['w']], power series in w.
+
+        EXAMPLES::
+
+            sage: S.<s> = QQ[[]]; T.<w> = S[[]]; T; 1/(1 - T(s)*w) + O(w^3)
+            Power Series Ring in w over Power Series Ring in s over Rational Field
+            1 + s*w + s^2*w^2 + O(w^3)
+        """
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
 
     def _div(self, a, b):
         """a / b in the base ring (exactly for rationals; over ZZ only an
@@ -3103,6 +3121,54 @@ class Series:
             from _sage_poly import _qq_coeff
             return _qq_coeff(s)
         return s
+
+
+def _times_vector(a, v):
+    """a*v for a series a and a vector v, over the ring where the two meet:
+    every entry goes into it first, so that a 0 stays exactly 0; None for a
+    vector whose own arithmetic decides (empty, symbolic or of polynomials).
+
+    EXAMPLES::
+
+        sage: t = PowerSeriesRing(QQ, 't').gen(); v = (t + O(t^3))*vector([1, 0]); v, v[1] + t^4
+        ((t + O(t^3), 0), t^4)
+        sage: v = PowerSeriesRing(GF(5), 't').gen()*vector([1, 2]); v[1] = 5; v
+        (t, 0)
+    """
+    if not len(v):
+        return None
+    if type(v).__name__ != "FFVector" and (v._ring not in (None, _sa().ZZ, _sa().QQ) or any(not isinstance(x, (int, _F, Series)) and type(x).__name__ != "Rational" for x in v)):
+        return None
+    return _sa().vector([a*(x if isinstance(x, Series) else (a + x).parent()(x)) for x in v])
+
+
+Series._times_vector = _times_vector
+
+
+def _beside_vector(name, f):
+    """The method f of a series beside a vector, whose entries are no
+    coefficients (t*vector([1, 2]) was t + 2*t^2): the vector's own
+    arithmetic, or that of its entries in a finite or a number field.
+
+    EXAMPLES::
+
+        sage: t = PowerSeriesRing(GF(5), 't').gen()
+        sage: t*vector([1, 2]), vector(GF(5), [1, 2])*t, t == vector([0, 1])
+        ((t, 2*t), (t, 2*t), False)
+    """
+    def g(self, o):
+        kind = type(o).__name__
+        if kind in ("Vector", "FFVector") and name in ("__mul__", "__rmul__"):
+            w = _times_vector(self, o)
+            return NotImplemented if w is None else w
+        return NotImplemented if kind in ("Vector", "SeriesVector", "FFVector") else f(self, o)
+    g.__name__, g.__doc__, g.__wrapped__ = f.__name__, f.__doc__, f
+    return g
+
+
+for _k in ("__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", "__truediv__", "__rtruediv__", "__eq__", "__ne__"):
+    if _k in Series.__dict__:
+        setattr(Series, _k, _beside_vector(_k, Series.__dict__[_k]))
 
 
 def _point_base(x):

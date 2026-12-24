@@ -1,0 +1,124 @@
+// The memory of the person's computers (host/src/memory/store.ts), as the Agents page's window has it (view.ts): each
+// computer's notes, read in pages once the window is first opened, and kept as they change (memory.note) while the page is
+// open. Nothing of it is kept in this browser.
+import { asker, type Computers, NO_METHOD } from "../window/computers";
+import type { HostLink } from "../page/host-live";
+import type { Check } from "../../../host/src/checks/checks";
+
+export type Note = {
+  id: string; kind: string; scope: string; description: string; body: string; created: number; updated: number; version: number;
+  author: { by: "person" | "agent"; host: string }; source?: { conversation: string };
+  provenance: "confirmed" | "relayed" | "agent"; replaces?: string; superseded_by?: string;
+  pinned?: boolean; archived?: boolean; private?: boolean; triggers?: string[]; name?: string;
+  approved?: { fingerprint: string; at: number }; to?: string; from?: string; pr?: { repo: string; number: number }; untrusted?: true;
+  /** what its computer looks up for whoever is shown it: what these say is given to agents with the note */
+  checks?: Check[];
+  /** (this page's own look at it, not the computer's word) a brief approved in the words it has now */
+  asApproved?: boolean;
+};
+export type Entry = { id: string; at: number; action: string; summary: string; changes: { id: string; before: Note | null; after: Note | null }[]; undone?: number; undoes?: string; by?: "person" | "gardener" };
+export type Host = { id: string; name: string; on: boolean; /** whether that computer has a memory to show; undefined until it was asked */ has?: boolean; failed?: string; notes: Map<string, Note>; /** the changes to notes, newest first, once they're asked for */ log?: Entry[]; /** there are older ones than these */ older?: boolean; logFailed?: string };
+const PAGE = 500;
+
+/** Whether a brief's approval is of its words, looked at before it's shown (the browser's SHA-256 answers later). */
+async function check(n: Note): Promise<void> {
+  n.asApproved = false;
+  if (n.kind !== "brief" || !n.approved) return;
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${n.description}\n${n.body}`)));
+  n.asApproved = [...h].map((b) => b.toString(16).padStart(2, "0")).join("") === n.approved.fingerprint;
+}
+/** A brief whose approval is of the words it has now: agents are given it. One edited since isn't, until it's approved
+ *  again (host/src/memory/store.ts: the fingerprint is of its line and its text). */
+export const approvedNow = (n: Note) => !!n.approved && !n.untrusted && !!n.asApproved;
+/** A note a newer one stands in for: it was replaced; or, a brief, another of its name is the one agents are given (of
+ *  the approved ones the newest). */
+export function replaced(h: Host, n: Note): boolean {
+  if (n.kind !== "brief" || !n.name) return !!n.superseded_by;
+  const now = [...h.notes.values()].filter((x) => x.kind === "brief" && x.name === n.name && x.scope === n.scope && !x.archived && approvedNow(x)).reduce<Note | undefined>((a, x) => (a && a.created >= x.created ? a : x), undefined);
+  return now !== n && (!!n.superseded_by || (!!now && approvedNow(n)));
+}
+/** What its computer looks up for a note: its task's pull request first (unless one of its own checks is that), then its
+ *  own (host/src/memory/store.ts, checksOf). */
+export function checksOf(n: Note): Check[] {
+  const own = n.checks ?? [], pr = n.pr;
+  return pr && !own.some((c) => c.kind === "gh-pr" && c.repo === pr.repo && c.number === pr.number) ? [{ kind: "gh-pr", ...pr }, ...own] : own;
+}
+/** Kept, and not replaced or put away. */
+export const current = (h: Host, n: Note) => !n.archived && !replaced(h, n);
+/** What an agent wrote that holds only once the person says so: a decision or a word about them that it passed on, a new
+ *  version of a note that isn't its own, a brief. */
+export function waits(h: Host, n: Note): "confirm" | "approve" | null {
+  if (!current(h, n)) return null;
+  if (n.kind === "brief") return approvedNow(n) ? null : "approve";
+  if (n.untrusted || n.author.by === "person") return null;
+  const old = n.replaces ? h.notes.get(n.replaces) : undefined;
+  return ((n.kind === "decision" || n.kind === "profile") && n.provenance !== "confirmed") || (old && !old.superseded_by) ? "confirm" : null;
+}
+
+export function openMemory(o: Computers & { changed: () => void }) {
+  type Mine = { h: Host; link: HostLink; gen: number; off: () => void; asking?: Promise<void>; late: Map<string, Note> };
+  const all = new Map<string, Mine>(), call = asker(o);
+  function load(id: string): Promise<void> {
+    const m = all.get(id), c = m?.link.client;
+    if (!m || !c) return Promise.resolve();
+    return (m.asking ??= (async () => {
+      m.late.clear();
+      const notes = new Map<string, Note>();
+      for (let after: string | undefined; ; ) {
+        const a = await c.call("memory.list", { archived: true, max: PAGE, ...(after ? { after } : {}) });
+        if (all.get(id) !== m) return;
+        if (a.error?.code === NO_METHOD) { Object.assign(m.h, { has: false, failed: undefined }); return; }
+        if (!a.result) { m.h.failed = a.error?.message ?? "no answer"; return; }
+        const r = a.result as { notes: Note[]; more: boolean };
+        for (const n of r.notes) notes.set(n.id, n);
+        after = r.notes.at(-1)?.id;
+        if (!r.more || !after) break;
+      }
+      // (one changed while they were read: as it was said since)
+      await Promise.all([...notes.values()].map(check));
+      if (all.get(id) !== m) return;
+      for (const [k, n] of m.late) if ((notes.get(k)?.version ?? 0) < n.version) notes.set(k, n);
+      Object.assign(m.h, { has: true, failed: undefined, notes });
+    })().finally(() => { m.asking = undefined; if (all.get(id) === m) o.changed(); }));
+  }
+  /** A note as a computer's answer gave it: here at once, not only when its own word of it comes. */
+  async function took(id: string, n: Note) {
+    await check(n);
+    const h = all.get(id)?.h;
+    if (h && (h.notes.get(n.id)?.version ?? 0) < n.version) h.notes.set(n.id, n);
+  }
+  /** The changes to a computer's notes, asked for (they aren't told of one at a time). */
+  async function log(id: string) {
+    const a = await call<{ entries: Entry[]; more?: boolean }>(id, "memory.changes", { max: 2000 }), m = all.get(id);
+    if (!m) return;
+    if ("ok" in a) Object.assign(m.h, { log: a.ok.entries.reverse(), older: !!a.ok.more, logFailed: undefined }); else m.h.logFailed = a.no;
+    o.changed();
+  }
+  function sync() {
+    const l = o.hosts() ?? [];
+    for (const [id, m] of all) if (!l.some((r) => r.id === id && o.link(r) === m.link)) { all.delete(id); m.off(); }
+    for (const r of l) {
+      const was = all.get(r.id), link = o.link(r);
+      // (one whose notes couldn't be read is asked again)
+      if (was) { was.h.name = r.name; if (was.h.failed && link.client) void load(r.id); continue; }
+      const m: Mine = { h: { id: r.id, name: r.name, on: !!link.client, notes: new Map() }, link, gen: -1, off: () => {}, late: new Map() };
+      const state = () => { m.h.on = !!link.client; if (!m.h.on) m.h.failed = link.down; else if (link.gen !== m.gen) { m.gen = link.gen; m.h.failed = undefined; void load(r.id); if (m.h.log) void log(r.id); } o.changed(); };
+      const notify = async (method: string, p: any) => {
+        if (method !== "memory.note" || typeof p?.note?.id !== "string") return;
+        await check(p.note);
+        if (all.get(r.id) !== m) return;
+        if (m.asking) m.late.set(p.note.id, p.note);
+        if (m.h.has) { if ((m.h.notes.get(p.note.id)?.version ?? 0) < p.note.version) m.h.notes.set(p.note.id, p.note); }
+        else if (m.h.has === undefined) void load(r.id);
+        o.changed();
+      };
+      link.state.add(state); link.notify.add(notify);
+      m.off = () => { link.state.delete(state); link.notify.delete(notify); };
+      all.set(r.id, m);
+      if (link.client) state(); else void o.open(r);
+    }
+    o.changed();
+  }
+  return { sync, load, log, took, call, all: () => [...all.values()].map((m) => m.h), get: (id: string) => all.get(id)?.h, stop: () => { for (const m of all.values()) m.off(); all.clear(); } };
+}
+export type Memory = ReturnType<typeof openMemory>;
