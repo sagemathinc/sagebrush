@@ -139,6 +139,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: NumPy's intp range for the length of arange, with its ValueError on overflow"
  },
+ "src/runtime/numpy.ts :: checkRagged :: let rank = MAX_DIMS, ended = false, ragged = false; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: NumPy's 64 dimensions bound the shape its error names, and a value that isn't supported here raises that error first where the data is ragged"
+ },
  "src/runtime/numpy.ts :: cmaxmin :: const bBetter = isMax ? br > ar || (br === ar && bi > ai) : br < ar || (br === ar && bi < ai); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -559,10 +564,10 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: I64MAX, U64MAX and I64MIN, the int64 and uint64 ranges, by which NumPy discovers a Python int's dtype (int64, uint64, or past both an object array); NumPy's semantics, not a Sagebrush limit"
  },
- "src/runtime/numpy.ts :: raggedAgain :: let rank = MAX_DIMS, ended = false, ragged = false; #0": {
+ "src/runtime/numpy.ts :: raggedAgain :: if (RAGGED.has(e as object) || Obj.isinstance(e, T.NotImplementedError)) checkRagged(x); #0": {
   "class": "none",
   "owner": "NumPy shim",
-  "reason": "NumPy's own NPY_MAXDIMS, where a sequence's walk for the error's shape ends"
+  "reason": "matched text that refuses nothing of a cap: NumPy's 64 dimensions bound the shape its error names, and a value that isn't supported here raises that error first where the data is ragged"
  },
  "src/runtime/numpy.ts :: readSeqs :: if (depth >= MAX_DIMS) nestedTooDeep(); #0": {
   "class": "none",

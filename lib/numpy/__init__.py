@@ -7383,6 +7383,8 @@ def _pad_constants(values, ndim, dt):
         pair = [x.flat[0], x.flat[x.size - 1]]
         if kind is not None and dt.kind == "O" and kind.kind != "O":
             pair = [kind.type(v) for v in pair]
+        elif kind is not None and dt.kind == "b":
+            pair = [v if isinstance(v, (list, tuple, ndarray)) else _builtins.bool(v) for v in pair]
         elif kind is not None and kind.kind in "iu" and dt in (float32, complex64):
             pair = [_to_24_bits(v) for v in pair]
         return [pair] * ndim

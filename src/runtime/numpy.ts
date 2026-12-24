@@ -1431,7 +1431,10 @@ function inhomogeneous(d: number, shape: number[]): never {
 }
 // NumPy's PyArray_DiscoverDTypeAndShape_Recursive and update_shape (numpy/_core/src/multiarray/array_coercion.c), the
 // shape alone: a scalar or an array ends the dimensions where it lies, a sequence of another length the ones before it.
-function raggedAgain(x: any, e: any): never {
+// An empty sequence only ends them, so data can keep one shape with an array that doesn't fit it: NumPy's assignment
+// then refuses the array, by broadcasting. Raises either error; returns where the data has neither, or where only an
+// object's own array, not asked for again, could tell.
+function checkRagged(x: any): void {
   const shape: number[] = [];
   let rank = MAX_DIMS, ended = false, ragged = false;
   const update = (at: number, dims: number[], seq: boolean): boolean => {
@@ -1455,12 +1458,19 @@ function raggedAgain(x: any, e: any): never {
     if (!ok) ragged = true;
     return ok;
   };
+  const arrays: [number, number[]][] = [];
   let polled = 0;
-  const walk = (v: any, at: number) => {
+  // (whether the walk could read all of v; an object's own array below the dimensions left changes nothing)
+  const unread = (at: number) => ragged && at >= rank;
+  const walk = (v: any, at: number): boolean => {
     if ((++polled & 4095) === 0) O.pollInterrupt();
-    if (anyArray(v)) return void update(at, v.shape, false);
-    const b = bufferItems(v);
-    if (b !== null) return void update(at, [b.n], false);
+    const b = v instanceof FlatIter ? { n: flatArray(v).size } : anyArray(v) ? null : bufferItems(v);
+    if (b !== null || anyArray(v)) {
+      const dims = b !== null ? [b.n] : v.shape;
+      arrays.push([at, dims]);
+      update(at, dims, false);
+      return true;
+    }
     const read = isSeq(v) || strLike(v) || v === null || typeof v !== "object" ? null : userSeq(v);
     if (read === null && (!isSeq(v) || strLike(v))) {
       // (an object's own array, not asked for again; a NumPy integer no double holds is a scalar here)
@@ -1470,28 +1480,41 @@ function raggedAgain(x: any, e: any): never {
       } catch (e2) {
         if (!Obj.isinstance(e2, T.NotImplementedError)) throw e2;
       }
-      if (own) throw e;
-      return void update(at, [], false);
+      if (own) return unread(at);
+      update(at, [], false);
+      return true;
     }
-    if (read === null && protocolSeq(v)) throw e;
+    if (read === null && protocolSeq(v)) return unread(at);
     const items = read ?? seqItems(v);
-    if (!update(at, [items.length], true)) return;
+    if (!update(at, [items.length], true)) return true;
     if (items.length === 0) {
       ended = true;
       rank = at + 1;
     }
-    for (const it of items) walk(it, at + 1);
+    return items.every((it) => walk(it, at + 1));
   };
-  walk(x, 0);
-  if (!ragged) throw e;
-  return raggedError(rank, shape);
+  if (!walk(x, 0)) return;
+  if (ragged) raggedError(rank, shape);
+  for (const [at, dims] of arrays) if (at + dims.length > rank) objectBroadcast(dims, shape.slice(at, rank));
+}
+// (a dtype that isn't supported here for data of a shape NumPy refuses: the shape's error, as NumPy's)
+function dtypeFor(x: any, dtype: any): void {
+  try {
+    anySpec(dtype);
+  } catch (e) {
+    raggedAgain(x, e);
+  }
+}
+// (what a walk raised at the first misfit, or for a value that isn't supported here: NumPy looks at the shape first)
+function raggedAgain(x: any, e: any): never {
+  if (RAGGED.has(e as object) || Obj.isinstance(e, T.NotImplementedError)) checkRagged(x);
+  throw e;
 }
 function wholeShape<A>(x: any, make: () => A): A {
   try {
     return make();
   } catch (e) {
-    if (RAGGED.has(e as object)) raggedAgain(x, e);
-    throw e;
+    return raggedAgain(x, e);
   }
 }
 function raggedError(d: number, shape: number[]): never {
@@ -2388,7 +2411,7 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
     // (an empty array of characters is text)
     if (e === SEQS && !given && strOK && x instanceof PyArray && x.n === 0) return strEmpty([0], strDtype(1)) as any;
     if (e === SEQS) {
-      if (given) toDtype(dtype);
+      if (given) dtypeFor(x, dtype);
       const read = seqsRead;
       seqsRead ??= new Set();
       try {
@@ -2397,8 +2420,7 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
         seqsRead = read;
       }
     }
-    if (RAGGED.has(e as any)) raggedAgain(x, e);
-    if (e !== PROTOCOL) throw e;
+    if (e !== PROTOCOL) raggedAgain(x, e);
     let y: any;
     try {
       // (an object array from the method is taken only without a dtype: with one, it is refused as before)
@@ -9021,7 +9043,7 @@ function plainStrLeaf(v: any): boolean {
 }
 // a value given to a string array (setitem, fill, full, where): each element
 // as str gives it
-const strOperand = (v: any): StrArray => (v instanceof StrArray ? v : (strFromPy(v, strDtype(0)) as StrArray));
+const strOperand = (v: any): StrArray => (v instanceof StrArray ? v : (wholeShape(v, () => strFromPy(v, strDtype(0))) as StrArray));
 
 // astype from a string array: to a string dtype (cut to its length), or a
 // number parsed from each element by Python's int, float or complex of the
@@ -9346,7 +9368,7 @@ const rs = (a: any, shape: number[]): any => (isS(a) ? strReshape(a, shape) : is
 const printed = (a: any): NDArray => (a instanceof StrArray ? N(a) : a instanceof ObjArray ? NO(a) : asarray(a));
 // a string array of a shape, every element v (as str gives it, cut to sd's length)
 function strFull(shape: number[], v: any, sd: StrDType | null): StrArray {
-  const src = sd !== null ? (strFromPy(v, sd) as StrArray) : strOperand(v);
+  const src = sd !== null ? (wholeShape(v, () => strFromPy(v, sd)) as StrArray) : strOperand(v);
   const a = strEmpty(shape, sd !== null && sd.n ? sd : src.dt);
   strSetitem(a, Obj.Ellipsis, src);
   return a;
@@ -11495,7 +11517,7 @@ newBuiltinModule("_numpy", (m) => {
       if (method === undefined) {
         // Python data is always copied. Its own errors (a dtype not understood, a ragged list) come first.
         if (dtype === null || !objSpec(dtype)) {
-          if (dtype !== null) anySpec(dtype);
+          if (dtype !== null) dtypeFor(obj, dtype);
           try {
             fromPy(obj, null, undefined, true);
           } catch (e) {
@@ -11604,7 +11626,7 @@ newBuiltinModule("_numpy", (m) => {
     if (strArg(value)) {
       // (strings into a numeric dtype: parsed, as NumPy's np.full(2, '5', dtype=int))
       const a = emptyOf(shapeBig(shape), toDtype(dtype), like, order);
-      assign(a, strFromPy(value, dtype) as NDArray);
+      assign(a, wholeShape(value, () => strFromPy(value, dtype)) as NDArray);
       return a;
     }
     if (dtype !== null && toDtype(dtype).isInt) {
@@ -12373,6 +12395,7 @@ newBuiltinModule("_numpy", (m) => {
   // (lib/numpy's full: whether a list fill holds an item NumPy discovers as an object, and that list as the object
   // array NumPy's discovery makes of it, ragged data refused)
   fn("holds_object_item", (x: any) => holdsObjectItem(x, 0));
+  fn("check_ragged", (x: any) => (checkRagged(x), null));
   fn("objects_discovered", (x: any) => objFromPy(x, true));
   fn("broadcast_shapes", (...shapes: any[]) => tuple(broadcastShapes(...shapes.map(shapeArg))));
   // (lib/numpy's: a view over a copy no one else holds, made the owner of
