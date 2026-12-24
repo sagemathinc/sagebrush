@@ -6,6 +6,7 @@
 //   - the command-line devices are listed and stay signed in unless the box, off at first, is ticked; or one by one;
 //   - ticked, they go first: if one can't be removed, nobody is signed out, the dialog names it, and the person can try
 //     again or go on without it; when what happened isn't known, it says that;
+//   - and it goes on saying so until the key chain has been read again, whatever the person chooses meanwhile;
 //   - Stop, a page that must keep its edits, a server that fails: nothing is signed out that isn't said to be;
 //   - a browser that isn't one of the account's devices, or a key chain that can't be read: no list, and it says so.
 //   CHROME=google-chrome node web/cloud/sync/test-sign-out-everywhere-page.mjs        (SHOTS=dir: also some states as PNGs)
@@ -26,11 +27,11 @@ const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const build = (file) => execFileSync("bun", ["build", file, "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
 
-// (accounts with encrypted sync: each may have four device setups at once, so there are three; one without; a bystander)
-const A = "c4c4c4c4-0021-4c4c-8c4c-c4c4c4c4c421", A2 = "c4c4c4c4-0024-4c4c-8c4c-c4c4c4c4c424", A3 = "c4c4c4c4-0025-4c4c-8c4c-c4c4c4c4c425", PLAIN = "c4c4c4c4-0022-4c4c-8c4c-c4c4c4c4c422", OTHER = "c4c4c4c4-0023-4c4c-8c4c-c4c4c4c4c423";
+// (accounts with encrypted sync: each may have four device setups at once, so there are four; one without; a bystander)
+const A = "c4c4c4c4-0021-4c4c-8c4c-c4c4c4c4c421", A2 = "c4c4c4c4-0024-4c4c-8c4c-c4c4c4c4c424", A3 = "c4c4c4c4-0025-4c4c-8c4c-c4c4c4c4c425", A4 = "c4c4c4c4-0026-4c4c-8c4c-c4c4c4c4c426", PLAIN = "c4c4c4c4-0022-4c4c-8c4c-c4c4c4c4c422", OTHER = "c4c4c4c4-0023-4c4c-8c4c-c4c4c4c4c423";
 const hashOf = (account) => createHash("sha256").update("sagebrush-account\n" + account).digest("hex");
 const rate = (ns) => ({ namespace_id: ns, simple: { limit: 1_000_000, period: 60 } });
-const h = await startCloud({ accounts: [A, A2, A3, PLAIN, OTHER], cloud: true, bindings: { SYNC_E2E: "1", CLOUD_CLI: "1", CLOUD_CLI_JOIN: "1", AUTH_PROVIDER: "workos", SIGN_OUT_EVERYWHERE: "1" }, limits: { CLOUD_DEVICE_IP: rate("71303"), CLOUD_DEVICE_FAIL: rate("71304") } });
+const h = await startCloud({ accounts: [A, A2, A3, A4, PLAIN, OTHER], cloud: true, bindings: { SYNC_E2E: "1", CLOUD_CLI: "1", CLOUD_CLI_JOIN: "1", AUTH_PROVIDER: "workos", SIGN_OUT_EVERYWHERE: "1" }, limits: { CLOUD_DEVICE_IP: rate("71303"), CLOUD_DEVICE_FAIL: rate("71304") } });
 const { ask, terminal } = startTerminal(h);
 
 const dir = mkdtempSync(join(tmpdir(), "sb-sign-out-")), entry = join(dir, "entry.ts");
@@ -38,14 +39,14 @@ writeFileSync(entry, [`export { mountAccount } from ${J(join(ws, "account.ts"))}
 const js = build(entry), chunk = build(join(ws, "e2e-start.ts"));
 rmSync(dir, { recursive: true, force: true });
 const html = `<!doctype html><meta name="viewport" content="width=device-width"><body><div id="slot" style="float:right"></div><script type="module">import * as m from "/s.js"; Object.assign(window, m);
-window.T = { confirms: [], answer: true, saved: 0, save: true };
+window.T = { confirms: [], answer: true, saved: 0, stayed: 0, save: true };
 window.confirm = (t) => { T.confirms.push(t); return T.answer; };
 window.dlg = () => document.querySelector("dialog.sbacct-dlg[open]");
 window.click = (label, n = 0) => { const b = [...document.querySelectorAll("button")].filter((x) => x.textContent === label && x.getClientRects().length)[n]; if (!b) throw new Error("no button " + label); if (b.disabled) throw new Error("disabled: " + label); b.click(); return true; };
 window.look = () => dlg() && ({ text: dlg().innerText, names: [...dlg().querySelectorAll("li span")].map((x) => x.textContent), box: dlg().querySelector("input")?.checked ?? null,
   buttons: [...dlg().querySelectorAll("button")].map((b) => b.textContent + (b.disabled ? " (off)" : "")), focus: document.activeElement?.textContent ?? null, inside: dlg().contains(document.activeElement) });
 window.idle = () => !!dlg() && ![...dlg().querySelectorAll("button")].some((b) => b.disabled) && !dlg().innerText.includes("Checking for them");
-await mountAccount(document.getElementById("slot"), { beforeNavigate: async () => { T.saved++; return T.save; } }).ready;
+await mountAccount(document.getElementById("slot"), { beforeNavigate: async () => { T.saved++; return T.save; }, stayed: () => { T.stayed++; } }).ready;
 window.ready = true;</script>`;
 // (what the page asks: `log`, the posts that end or change something; `lie`, the answers that differ from the server's)
 let cookie = null, log = [];
@@ -59,9 +60,10 @@ const server = createServer(async (req, res) => {
   for await (const c of req) chunks.push(c);
   const isChain = u.pathname === "/api/sync/v1/e2e/chain", post = req.method === "POST";
   if (post && (isChain || u.pathname.startsWith("/auth/"))) log.push(u.pathname);
-  const said = isChain ? await (post ? lie.chainPost : lie.chainGet)?.() : u.pathname === "/auth/logout-everywhere" ? await lie.sign?.() : null;
+  const send = () => h.fetchAt(h.url, u.pathname + u.search, { method: req.method, headers: { ...(cookie ? { cookie } : {}), origin: h.url, ...(req.headers["content-type"] ? { "content-type": req.headers["content-type"] } : {}) }, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) });
+  const said = isChain ? await (post ? lie.chainPost : lie.chainGet)?.(send) : u.pathname === "/auth/logout-everywhere" ? await lie.sign?.() : null;
   if (said) return res.writeHead(said, { "content-type": "application/json" }).end(said === 200 ? `{"entries":[]}` : `{"error":"no"}`);
-  const r = await h.fetchAt(h.url, u.pathname + u.search, { method: req.method, headers: { ...(cookie ? { cookie } : {}), origin: h.url, ...(req.headers["content-type"] ? { "content-type": req.headers["content-type"] } : {}) }, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) });
+  const r = await send();
   let body = await r.text();
   if (u.pathname === "/api/share/me" && !lie.offer) { const { sign_out_everywhere, ...rest } = JSON.parse(body); body = J(rest); }
   res.writeHead(r.status, { "content-type": "application/json" }).end(body);
@@ -126,7 +128,7 @@ try {
     await dialog();
     await P.ev(`click(${J(EVERY)})`);
     await P.until(`T.saved === 1 && idle()`, 10000);
-    ok(!log.length && J(await both(s)) === J([true, true]), "the page can't save its edits yet: nothing is asked of the server");
+    ok(!log.length && J(await both(s)) === J([true, true]) && (await P.ev(`T.stayed`)) === 0, "the page can't save its edits yet: nothing is asked of the server");
     await P.ev(`(T.save = true, true)`);
     lie.sign = () => 503;
     await P.ev(`click(${J(EVERY)})`);
@@ -157,6 +159,7 @@ try {
     await P.ev(`click(${J(EVERY)})`);
     await P.until(`idle() && dlg().innerText.includes(W.POST_OTHER)`, 15000);
     ok((await signedIn(cookie)) && (await signedIn(bystander)) && J(await both(s)) === J([true, true]), "another account is signed in here by now: neither account is signed out, and it says so");
+    ok((await P.ev(`T.stayed`)) > 0, "the page is told that it stays after all");
   }
 
   // ---- the account's keys, and two command-line devices
@@ -276,7 +279,7 @@ try {
     await P.ev(`(dlg().querySelector("input").click(), true)`);
     await P.ev(`click(${J(EVERY)})`);
     await P.until(`idle() && dlg().innerText.includes("It isn't known")`, 20000);
-    ok((await look()).text.includes(`${await words("unsure", [u])} ${W.NOBODY_YET}`) && J(await both(s)) === J([true, true]), "the chain can't be read afterwards: it says that it isn't known", await look());
+    ok((await look()).text.includes(`${await words("unsure", [u])} ${W.MAYBE_BROWSERS}`) && J(await both(s)) === J([true, true]), "the chain can't be read afterwards: it says that it isn't known", await look());
     Object.assign(lie, honest);
     await reloaded(`click("Try again")`);
     ok(J(await both(s)) === J([false, false]) && J(await access()) === J(["removed", "removed"]), "Try again: the device, then the browsers");
@@ -333,6 +336,109 @@ try {
     for (let i = 0; (await build1.access()) === true && i < 200; i++) await sleep(100);
     await sleep(1500);
     ok((await build1.access()) === "removed" && !log.includes("/auth/logout-everywhere") && J(await both(s)) === J([true, true]), "Stop during the last removal: that device is signed out, and no browser is", log);
+  }
+
+  // ---- Stop while the page still saves its edits; and "without them" while the page must keep them
+  {
+    const s = await open(A3);
+    build1 = await device(BUILD);
+    log = [];
+    await dialog();
+    await P.ev(`(T.save = new Promise((r) => { T.release = r; }), click(${J(EVERY)}))`);
+    // (the save ends at once after Stop: before the dialog's own "close" event)
+    await P.ev(`(click("Stop"), T.release(true), T.save = true)`);
+    await sleep(1500);
+    ok(!log.length && J(await both(s)) === J([true, true]) && (await P.ev(`!dlg()`)), "Stop while the page saves, and the save ends at once: nobody is signed out", log);
+
+    await dialog();
+    await P.ev(`(dlg().querySelector("input").click(), true)`);
+    lie.chainPost = () => 403;
+    await P.ev(`click(${J(EVERY)})`);
+    await P.until(`idle() && dlg().innerText.includes("Still signed in")`, 20000);
+    await P.ev(`(T.save = false, T.saved = 0, click(${J(EVERY + " without them")}))`);
+    await P.until(`T.saved === 1 && idle()`, 10000);
+    const v = await look();
+    ok(v.box === false && v.text.includes(W.STAY) && J(v.names) === J([BUILD]) && J(v.buttons) === J(["Sign out…", "Cancel", EVERY]), "without them, and the page can't save yet: the devices are said to stay, and there is no Try again that would skip them", v);
+    // (still "Try again" while the box is ticked: that one takes the devices)
+    await P.ev(`(T.save = true, dlg().querySelector("input").click(), true)`);
+    await P.ev(`click(${J(EVERY)})`);
+    await P.until(`idle() && dlg().innerText.includes("Still signed in")`, 20000);
+    await P.ev(`(T.save = false, T.saved = 0, click("Try again"))`);
+    await P.until(`T.saved === 1 && idle()`, 10000);
+    const w = await look();
+    ok(w.box === true && w.buttons.includes("Try again") && !log.includes("/auth/logout-everywhere") && J(await both(s)) === J([true, true]) && (await build1.access()) === true, "Try again, and the page can't save yet: the box stays ticked, and nothing is signed out", w);
+    await P.ev(`(T.save = true, click("Cancel"))`);
+  }
+
+  // ---- what isn't known stays unknown until the chain is read again
+  {
+    const s = await open(A3);
+    await dialog();
+    await P.ev(`(dlg().querySelector("input").click(), true)`);
+    // (the removal goes through; its answer, and every later reading, are lost)
+    const chain = "/api/sync/v1/e2e/chain";
+    let lost = null;
+    lie.chainPost = (send) => { lie.chainGet = () => 500; return (lost = send().then(() => 500)); };
+    lie.sign = () => 503;
+    await P.ev(`click(${J(EVERY)})`);
+    await P.until(`idle() && dlg().innerText.includes("It isn't known")`, 20000);
+    await P.ev(`click(${J(EVERY + " without them")})`);
+    await P.until(`idle() && dlg().innerText.includes(W.POST_FAILED)`, 15000);
+    const v = await look();
+    ok(!!lost && (await build1.access()) === "removed" && v.text.includes(W.MAYBE) && !v.text.includes(W.STAY) && J(v.names) === J([BUILD]) && v.box === false, "removed, but the answer was lost; without them, and the sign-out fails: the device isn't said to be signed in", v);
+    await shot("not-known");
+    await P.ev(`click("Check again")`);
+    await P.until(`idle() && dlg().innerText.includes(W.STILL_UNREAD)`, 15000);
+    ok((await look()).text.includes(W.MAYBE) && J((await look()).names) === J([BUILD]), "checked again, and still unread: it goes on saying so");
+    lie.chainGet = lie.chainPost = null;
+    await P.ev(`click("Check again")`);
+    await P.until(`idle() && dlg().innerText.includes(W.NO_DEVICES)`, 15000);
+    const w = await look();
+    ok(!w.names.length && w.box === null && !w.text.includes(W.MAYBE) && !w.text.includes(W.STILL_UNREAD) && J(await both(s)) === J([true, true]), "read again: no device is left, and it says that", w);
+    await P.ev(`click("Cancel")`);
+
+    // (the removal is confirmed, and the list can't be read after it: another may have been added meanwhile)
+    build1 = await device(BUILD);
+    await dialog();
+    await P.ev(`(dlg().querySelector("input").click(), true)`);
+    lie.chainPost = () => { lie.chainGet = () => 500; return null; };
+    log = [];
+    await P.ev(`click(${J(EVERY)})`);
+    await P.until(`idle() && dlg().innerText.includes("It isn't known")`, 20000);
+    const x = await look();
+    ok(x.text.includes(`${await words("unsure", [])} ${W.MAYBE_BROWSERS}`) && x.text.includes(W.MAYBE_ANY) && !x.text.includes(W.DEVICES_OUT) && x.box === true && !x.names.length && x.buttons.includes("Try again") && J(log) === J([chain]) && (await build1.access()) === "removed", "removed, but the list can't be read again: it doesn't say that all are out, and no browser is signed out", { x, log });
+    Object.assign(lie, honest);
+    slow = await device(SLOW);
+    await reloaded(`click("Try again")`);
+    ok((await slow.access()) === "removed" && J(await both(s)) === J([false, false]), "Try again: one added meanwhile goes too, then the browsers");
+  }
+
+  // ---- another account signed in here by now, with the devices to go too: before the first removal, and after the last
+  {
+    await keysFor(A4);
+    let s = await open(A4);
+    [build1, slow] = [await device(BUILD), await device(SLOW)];
+    await dialog();
+    await P.ev(`(dlg().querySelector("input").click(), true)`);
+    cookie = await h.signIn(OTHER);
+    log = [];
+    await P.ev(`click(${J(EVERY)})`);
+    await P.until(`idle() && dlg().innerText.includes(W.POST_OTHER)`, 20000);
+    let v = await look();
+    ok(v.text.includes(`${W.NONE_OUT} ${W.POST_OTHER}`) && !v.text.includes("It isn't known") && !v.buttons.includes("Try again") && !log.length && J(await access()) === J([true, true]) && J(await both(s)) === J([true, true]) && (await signedIn(cookie)), "another account by now: it says so, and that no device was signed out", { v, log });
+    cookie = null;
+    await P.ev(`click("Check again")`);
+    await P.until(`idle() && dlg().innerText.includes(W.POST_SIGNED_OUT)`, 20000);
+    ok(!(await look()).text.includes(W.STILL_UNREAD), "signed out here by now: it says that");
+
+    s = await open(A4);
+    await dialog();
+    await P.ev(`(dlg().querySelector("input").click(), true)`);
+    lie.sign = async () => { cookie = await h.signIn(OTHER); return null; };
+    await P.ev(`click(${J(EVERY)})`);
+    await P.until(`idle() && dlg().innerText.includes(W.POST_OTHER)`, 20000);
+    v = await look();
+    ok(v.text.includes(`${W.DEVICES_OUT} ${W.POST_OTHER}`) && !/nobody/i.test(v.text) && J(await access()) === J(["removed", "removed"]) && J(await both(s)) === J([true, true]) && (await signedIn(cookie)), "another account once the devices were gone: it says that they are out, and that no browser is", v);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e), await P?.ev(`look()`).catch(() => null));

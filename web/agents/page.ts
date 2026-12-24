@@ -74,7 +74,7 @@ import { submit } from "./page/send";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
 import { bootCloudFromAddress } from "./page/location-file";
-import { fileMode, leaveFiles, mountHome, startPlace } from "./page/home";
+import { fileMode, goHome, leaveFiles, mountHome, startPlace } from "./page/home";
 import { mountSideAccount } from "./page/account";
 // (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)
 import { hasOpenModel } from "./page/open-models";
@@ -243,7 +243,12 @@ $("#new").onclick = async () => {
   document.body.classList.remove("nav-open");
 };
 mountSideToggle();
-if (uiNext()) mountSideAccount(mayLeaveThread);
+if (uiNext()) {
+  // (left for a sign-in or a sign-out, and stayed on after all: the same place again, with its file. Home is left for the
+  //  chat on the way, so it is gone back to)
+  let home: string | null | undefined;
+  mountSideAccount(async () => { home = fileMode ? openArtifact : undefined; return mayLeaveThread(); }, () => void (home === undefined ? renderAll() : goHome(true, home)));
+}
 // (the next UI's Home, its New buttons, the chat's ✕ and "☰ Artifacts (n)", and the address following the place)
 mountHome();
 // (C2, William Dec 14: no example prompts with real agents (they were for the scripted stand-in): only the question)

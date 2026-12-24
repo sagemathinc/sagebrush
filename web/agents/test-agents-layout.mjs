@@ -266,6 +266,34 @@ try {
       const text = await ev(`document.querySelector('#artifacts .code-view').textContent`);
       ok(`S-sign-${action}-save`, saving && fetchAsked > 0 && text === "edited", `Sign ${action} keeps an edit made just before leaving`, { saving, fetchAsked, text });
     }
+
+    // "Sign out everywhere…", which can stay on the page after all: refused by the server, then Cancel. The open file is
+    // there again, beside a chat and in Home (the dialog's own cases: web/cloud/sync/test-sign-out-everywhere-page.mjs)
+    for (const place of ["chat", "home"]) {
+      await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }, { urlPattern: "*/api/sync/v1/e2e/chain*" }, { urlPattern: "*/auth/logout-everywhere*" }] });
+      fetchAnswer = { responseCode: 200, body: JSON.stringify({ name: "Ada Lovelace", email: "ada@example.org", account_id: "a1", sign_out_everywhere: true }) };
+      await fresh(1600, { query: "&ui=next" + (place === "home" ? "&home" : "&new") });
+      await until(`!!document.querySelector('#acctslot .sbacct-btn')`, 5000);
+      fetchAnswer = null; // (no key chain, and the sign-out refused: 404 for both)
+      const row = `document.querySelector('#side-files .frow[data-path="/sign-in.txt"]')`;
+      await ev(`(document.querySelector('#side-files.open') || document.querySelector('#side-files .sec-h').click(), true)`);
+      await until(row + " !== null");
+      await ev(row + ".click()");
+      const shown = `(() => { const v = document.querySelector('#artifacts .code-view'); return v && v.getClientRects().length ? v.textContent : null; })()`;
+      await until(`!!${shown}`);
+      const whole = await ev(shown);
+      const where = `({ home: document.body.classList.contains('file-main'), url: location.search })`, before = await ev(where), steps = await ev(`history.length`);
+      await ev(`(document.querySelector('#acctslot .sbacct-btn').click(), [...document.querySelectorAll('#acctslot [role=menuitem]')].find((b) => b.textContent === 'Sign out everywhere…').click(), true)`);
+      const main = `[...document.querySelectorAll('dialog.sbacct-dlg[open] button')].find((b) => b.textContent === 'Sign out everywhere' && !b.disabled)`;
+      await until(`!!${main} && !document.querySelector('dialog.sbacct-dlg').innerText.includes('Checking')`);
+      await ev(main + ".click()");
+      await until(`document.querySelector('dialog.sbacct-dlg')?.innerText.includes("didn't finish")`);
+      await ev(`[...document.querySelectorAll('dialog.sbacct-dlg button')].find((b) => b.textContent === 'Cancel').click()`);
+      await sleep(500);
+      const text = await ev(shown), after = await ev(where), more = (await ev(`history.length`)) - steps;
+      await send("Fetch.disable");
+      ok(`S-everywhere-${place}`, text === whole && before.home === (place === "home") && JSON.stringify(after) === JSON.stringify(before) && more === 0, `Sign out everywhere, refused: the open file is still shown (${place})`, { whole, text, before, after, more });
+    }
   }
 
   // ---- the next UI is behind a flag (page/ui-flag.ts): off by default, the classic page exactly as it was; ?ui=next turns

@@ -43,6 +43,9 @@ export const accountFrom = (s: ShareStatus): AccountState => (!s.enabled ? { sta
 export interface AccountHost {
   /** Finish pending edits before leaving this page for sign-in or starting sign-out. False cancels both. */
   beforeNavigate?: () => Promise<boolean>;
+  /** The page isn't left after all, though beforeNavigate let it be ("Sign out everywhere…" stopped, or refused by the
+   * server): what was put away for leaving is shown again. */
+  stayed?: () => void;
   /** Sync and storage: the page's Storage panel (its sync section first), where the page has one */
   storage?: () => void;
   /** The page's own first check of the endpoint, where it makes one (the notebook page's sharing): its answer is the
@@ -190,12 +193,13 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 10_000);
   let gone = false, offDoc: (() => void) | null = null;
   let leaving = false;
-  const navigate = async (go: () => void | Promise<void>) => {
+  // (`go` answers false when the page stays after all)
+  const navigate = async (go: () => void | Promise<void | boolean>) => {
     if (leaving || gone) return;
     leaving = true;
     try {
       if (host.beforeNavigate && !(await host.beforeNavigate())) return;
-      if (!gone) await go();
+      if (!gone && (await go()) === false && !gone) host.stayed?.();
     } finally {
       leaving = false;
     }
@@ -305,7 +309,7 @@ async function leaveHere(): Promise<void> {
 }
 
 /** "Sign out everywhere…": its dialog (sign-out-everywhere.ts), in the chunk that also has the account's keys. */
-async function everywhere(account: string, at: { parent: HTMLElement; returnFocus: HTMLElement }, leave: (go: () => Promise<void>) => Promise<void>): Promise<void> {
+async function everywhere(account: string, at: { parent: HTMLElement; returnFocus: HTMLElement }, leave: (go: () => Promise<boolean>) => Promise<void>): Promise<void> {
   let m: typeof import("./e2e-start");
   try {
     m = await import(/* @vite-ignore */ new URL("/sagebrush-e2e.js", location.href).href);
