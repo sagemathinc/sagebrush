@@ -21,6 +21,7 @@
   "test_optimize_newton.py",
   "test_optimize_partial_callback.py",
   "test_quad.py",
+  "test_roots_edges.py",
   "test_roots_linalg.py",
   "test_samples.py",
   "test_signal.py",
