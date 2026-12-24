@@ -73,6 +73,8 @@ export type FileToolsDeps = {
    *  it; a fresh interpreter in this browser): each cell's result, or null if they can't be run here; none: code cells
    *  aren't run */
   runCells?(cells: string[], signal?: AbortSignal, mode?: string): Promise<CellRun[] | null>;
+  /** the places Files shows that this chat may not read, by their labels, and how the person opens them to it */
+  closed?(): { labels: string[]; how: string };
 };
 /** A code cell's run on notebook_check's copy: ok, or its error's last line. */
 export type CellRun = { ok: boolean; error?: string };
@@ -91,7 +93,7 @@ export const FILE_TOOLS: ToolSpec[] = [
   { name: "write", changes: true, args: { path: S, content: S, expected_revision: S }, required: ["path", "content"], doc: `A whole file, by its address: a new file, or (with expected_revision, the revision read gave) a replacement of the version you read; without it, a file that's there already is refused, never overwritten. For a change to part of a file use edit. ${REVISION_HELP} ${NB_FORM}` },
   { name: "edit", changes: true, args: { path: S, old_string: S, new_string: S, replace_all: { type: "boolean" }, expected_revision: S }, required: ["path", "old_string", "new_string", "expected_revision"], doc: `Change part of a file where it is: old_string replaced by new_string, which must match exactly (whitespace too) and be unique in the file, unless replace_all is true. All of it or nothing. expected_revision is required: the revision read gave. ${REVISION_HELP} A notebook is edited in its Markdown text, as read shows it. Keep each +++ id= line with its cell.` },
   { name: "open", changes: true, args: { path: S }, required: ["path"], doc: `Show a file to the person, beside this chat, by its address. Never tell the person to run a command to open a file: use this.` },
-  { name: "notebook_check", args: { path: S }, required: ["path"], doc: `Check a notebook (.ipynb) by its address: its code cells run in order on a copy (the person's notebook isn't changed), each failure said with its error; each Markdown cell's math typeset, and the marks a lost or doubled escape leaves (a "\\n" written out, a command without its backslash). After you change a notebook, check it and tell the person what it said.` },
+  { name: "notebook_check", args: { path: S }, required: ["path"], doc: `Check a notebook (.ipynb) by its address: its code cells run in order on a copy (the person's notebook isn't changed; not those of a notebook set to standard Python, GNU R or GNU Octave: the answer says so), each failure said with its error; each Markdown cell's math typeset, and the marks a lost or doubled escape leaves (a "\\n" written out, a command without its backslash). After you change a notebook, check it and tell the person what it said.` },
 ];
 /** The same tools for a model with a small context (this browser's GPU: every prompt token is prefill time on a laptop),
  *  each said in a few words: the same names, arguments and required ones as FILE_TOOLS (the same executor, so the same
@@ -131,6 +133,8 @@ const isNotebook = (p: string) => /\.ipynb$/i.test(p);
 const nameOf = (p: string) => p.split("/").filter(Boolean).pop() ?? p;
 const shaRev = (sha256: string) => revisionOf(sha256);
 const MAX_LIST = 500;
+/** The runtimes notebook_check doesn't run, by mode, as the person knows them. */
+const OTHER_RUNTIMES: Record<string, string> = Object.fromEntries(Object.keys(FALLBACK_BASE).map((m) => [m, ({ cpython: "standard Python (CPython)", gnur: "GNU R", octave: "GNU Octave" } as Record<string, string>)[m] ?? m]));
 /** What notebook_check's answer holds of its lines (characters), under what the model reads of an answer. */
 const CHECK_TEXT_MAX = RESULT_MAX - 800;
 /** A notebook document's fields the page keeps beside what its .ipynb holds (its run settings: autorun, seed, …; a
@@ -269,6 +273,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
 
   const run: Record<string, (a: Record<string, unknown>, signal?: AbortSignal) => Promise<string>> = {
     async volumes() {
+      const shut = d.closed?.(), closedLine = () => (shut?.labels.length ? `\nNot open to this chat: ${shut.labels.slice(0, 20).map(quoted).join(", ")}. ${shut.how}` : "");
       const all = locs(), { ok, clashes } = addressable(all);
       // (as mustWrite has it: outside this browser, only a place that keeps history, and only with the person's leave)
       const can = (l: FileLocation) => !l.writable() ? "read only" : l.kind === "browser" ? "you can change files (not in /Cloud/, which is Cloud's)" : l.caps?.history !== true ? "read only for you (it doesn't keep history of agents' changes yet)" : d.writeHosts?.() ? "you can change files" : "read only for you (the person can allow changes in Model settings)";
@@ -280,7 +285,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
         ...all.filter((l) => l.kind === CLOUD_PLACE && (!l.place || dirOf(l) === null)).map((l) => `- ${quoted(l.label)}: a volume whose name can't be part of an address (it has a "/", is "." or "..", or is blank); the person must rename it`),
         ...at.filter((x) => x.addr === null).map(({ loc: l }) => `- ${quoted(l.label)}: its name can't be written as an address (it ends like a line number, ":10", or has a character an address can't hold); the person must rename it`),
       ];
-      return (rows.length ? `Places:\n${rows.join("\n")}` : "No places are open in this page yet.") + (unreachable.length ? `\nNot reachable by address:\n${unreachable.join("\n")}` : "");
+      return (rows.length ? `Places:\n${rows.join("\n")}` : "No places are open in this page yet.") + (unreachable.length ? `\nNot reachable by address:\n${unreachable.join("\n")}` : "") + closedLine();
     },
     async ls(a) {
       const r = where(arg(a, "path"));
@@ -398,9 +403,10 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       const code = codeCells.length;
       // (its code cells run in order on a copy, where the page can: the failures said, a line each; a notebook of a
       //  runtime that isn't Sagebrush's (standard Python, R or Octave) isn't run in Sagebrush's: it may differ there)
-      const ran = code && d.runCells && !Object.hasOwn(FALLBACK_BASE, mode) ? await d.runCells(codeCells, signal, mode).catch(() => null) : null;
+      const other = Object.hasOwn(OTHER_RUNTIMES, mode) ? OTHER_RUNTIMES[mode] : null;
+      const ran = code && d.runCells && !other ? await d.runCells(codeCells, signal, mode).catch(() => null) : null;
       const failed = ran ? ran.map((x, i) => ({ ...x, n: i + 1 })).filter((x) => !x.ok) : [];
-      const runWords = !code ? "" : ran ? `; code cells run on a copy: ${failed.length ? `${failed.length} failed` : "none failed"}` : "; code cells aren't run here";
+      const runWords = !code ? "" : ran ? `; code cells run on a copy: ${failed.length ? `${failed.length} failed` : "none failed"}` : other ? `; code cells NOT run: the notebook is set to ${other}, which this check doesn't run, so its code is unchecked` : "; code cells aren't run here, so its code is unchecked";
       const runLines = failed.slice(0, 20).map((x) => `code cell ${x.n}: ${(x.error || "failed").replace(/\s+/g, " ").slice(0, 300)}`);
       const lines = [...runLines, ...mdLines];
       // (what fits in one answer: the rest counted, never cut off mid-line)
