@@ -12,6 +12,14 @@ import { outsideChange } from "./input-journal.js";
 import { CocalcProjectStore } from "./store.js";
 
 const path = "lab.ipynb", start = 1700000000000;
+// (the hashing and the packing under way, done outside this thread: `soon` waits until there has been none for a few turns,
+// however busy the machine, never a fixed time)
+let working = 0;
+for (const [o, k] of [[crypto.subtle, "digest"], [Response.prototype, "arrayBuffer"], [ReadableStreamDefaultReader.prototype, "read"]]) {
+  const real = o[k];
+  o[k] = async function (...a) { working++; try { return await real.apply(this, a); } finally { working--; } };
+}
+const soon = async () => { for (let quiet = 0; quiet < 5; quiet = working ? 0 : quiet + 1) await new Promise((r) => setTimeout(r, 1)); };
 const file = (...sources) => toIpynb({ mode: "python", cells: sources.map((code, i) => ({ id: "c" + i, code })) });
 const notice = "Sagebrush records your edit history, including how and when text was typed or pasted. Your instructor can see it.";
 const field = (id) => {
@@ -47,7 +55,7 @@ async function setup({ writes = true, write = true, refused = false, shared = st
     for (;;) {
       const job = [...jobs].sort((a, b) => a[1] - b[1])[0];
       if (!job || job[1] > end) break;
-      jobs.delete(job[0]); now = job[1]; await job[0]();
+      jobs.delete(job[0]); now = job[1]; await job[0](); await soon();
     }
     now = end;
   };
@@ -397,7 +405,6 @@ const lossy = async () => {
   t.landed = () => { const text = t.disk(); assert.ok(text.includes(LONG)); return text; };
   return t;
 };
-const soon = () => new Promise((r) => setTimeout(r, 5));
 await row("an outside edit over this tab's write whose reply was lost doesn't count what was typed here", async () => {
   const t = await lossy();
   t.reply = "lost"; t.save("ab" + LONG); await soon();
@@ -482,14 +489,14 @@ await row("#16227 input while the history opens is kept, and the notice comes be
   assert.equal(t.store.recorder, null);
   assert.ok(t.text().includes(notice));
   t.edit(); await t.advance(2000); t.edit("insertText", "ab");
-  t.input.agent("test", "c1", "a bc d", "e bc f");
+  t.input.agent("test", "c1", "a wz! d", "e wz! f");
   t.fake.touch(path, file("aXb", "cd")); await t.store.check();
   assert.deepEqual(t.patches(), []);
-  open(); await new Promise((r) => setTimeout(r));
+  open(); await soon();
   t.edit("insertText", "abc");
   await t.store.recorder.seal();
   assert.deepEqual(t.sealed().flatMap((e) => e.meta.rec.ev), [[0, "insertText", "c0", 1], [0, "insertText", "c0", 2], [0, "agent:test", "c1", 2], outside(1, 1), [0, "insertText", "c0", 3]]);
-  assert.ok(!JSON.stringify(t.sealed()).includes("bc"));
+  assert.ok(!JSON.stringify(t.sealed()).includes("wz!")); // (never in a random id)
   assert.deepEqual(t.sealed().map((e) => e.meta.rec.t0), [start, start + 2000]);
 });
 await row("#16227 a history that can't open records nothing, and its notice is shown again at the next open", async () => {
@@ -498,7 +505,7 @@ await row("#16227 a history that can't open records nothing, and its notice is s
   failing.catch(() => {});
   for (const ready of [failing, new Promise(() => {})]) {
     const t = await setup({ shared, ready });
-    await new Promise((r) => setTimeout(r));
+    await soon();
     t.store.detachHistory();
     assert.equal(t.root.listeners.get("input")?.size ?? 0, 0);
     assert.ok(!t.text().includes(notice));
@@ -644,7 +651,7 @@ await row("a file deleted while the history opens, then back with an outside edi
   let open;
   const t = await setup({ ready: new Promise((r) => { open = r; }) });
   t.edit(); t.fake.disk.delete(path); await t.store.check();
-  open(); await new Promise((r) => setTimeout(r));
+  open(); await soon();
   t.fake.touch(path, file("aXb", "cd")); await t.store.check(); await t.store.check();
   t.edit("insertText", "ab"); t.store.inputJournal.flush();
   assert.deepEqual(t.events().map((e) => [0, ...e.slice(1)]), [[0, "insertText", "c0", 1], outside(1, 1), [0, "insertText", "c0", 2]]);
@@ -664,7 +671,7 @@ await row("what changed while the notebook was closed isn't recorded; what chang
   for (const between of [file("aXXXb", "cd"), null]) {
     t.store.detachHistory();
     if (between) t.fake.touch(path, between);
-    t.store.attachHistory(Promise.resolve(t.history), t.root); await t.store.load(); await new Promise((r) => setTimeout(r));
+    t.store.attachHistory(Promise.resolve(t.history), t.root); await t.store.load(); await soon();
     await t.store.check(); await t.store.check();
   }
   assert.deepEqual(outsides(t), [outside(1, 1)]);
