@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=52 runner=bun chrome
+// ci: web-runner-sync.1 order=20 runner=bun chrome
 // The Agents page's next UI (?ui=next): files beside the chat while something else happens to them. Nothing the person
 // typed is lost and nothing of anyone else's is written over, when: the file is renamed or moved to another place with
 // its save refused or on its way (a text, a LaTeX document); a notebook's file changes while it opens, while it's edited,
@@ -590,6 +590,6 @@ await until(`!!${shown}?.querySelector('.mb .mb-block')`, 5000); await ev(`(${sh
   chrome.kill("SIGKILL");
   server?.kill("SIGKILL");
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 process.exit(code);

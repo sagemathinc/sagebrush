@@ -159,6 +159,14 @@ for (const s of ["9007199254740993", "1e400", "NaN", 'a "NaN" b', "\\", '\\"', "
   check(performance.now() - t0 < 5000, "...in good time", performance.now() - t0);
   // (metadata that isn't an object: left as it is, with no note)
   same(JSON.parse(toIpynb(open(nb('{"output_type":"display_data","metadata":[1,NaN],"data":{}}'))).replace(/NaN/g, "7")).cells[0].outputs[0].metadata, [1, null], "metadata that is a list");
+  // (a raw or Markdown cell's attachments; one replaced since: as it is now)
+  for (const type of ["raw", "markdown"]) {
+    const t = nb('{"output_type":"display_data","metadata":{},"data":{}}').replace(/"cells": \[/, `"cells": [{"cell_type":"${type}","id":"att","metadata":{"tags":["t"]},"source":["x"],"attachments":{"a.json":{"application/json":{"id":9007199254740993,"x":NaN}}}},`);
+    const d = clone(open(t)), w = toIpynb(d), e = await exported(d);
+    check(/"id": 9007199254740993,\s*"x": NaN/.test(w) && !w.includes('"numbers"') && w.includes('"tags"') && e.s.includes("9007199254740993") && !e.s.includes('"numbers"'), `a ${type} cell's attachments`, w.slice(0, 600));
+    d.cells[0].attachments["a.json"]["application/json"].id = 5;
+    check(/"id": 5,\s*"x": NaN/.test(toIpynb(d)), "...one changed since: as it is now", toIpynb(d).slice(0, 600));
+  }
   // (a `sagebrush` that can't hold the notes: kept, exactly, beside them)
   for (const sb of ["5", '"x"', "{}", "null", "[]", "[NaN,1]", "false", "[9007199254740993]"]) for (const items of ['"k":9007199254740993', Array.from({ length: 150 }, (_, i) => `"k${i}":9007199254740993`).join()])
     await kept(`sagebrush ${sb} (${items.length})`, `{"output_type":"display_data","metadata":{"sagebrush":${sb},${items}},"data":{"application/json":[9007199254740993,NaN]}}`);
@@ -179,8 +187,12 @@ for (const s of ["9007199254740993", "1e400", "NaN", 'a "NaN" b', "\\", '\\"', "
   const list = Array(20000).fill(1), base = open(nb(`{"output_type":"display_data","metadata":{},"data":{"x":${J(list)}}}`)), out = base.cells[0].outputs[0], plain = toIpynb(base);
   for (const numbers of [Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`["data",${" ".repeat(i)}"x"]`, J(list)])), "x".repeat(1e5)]) {
     out.metadata = { sagebrush: { numbers } };
-    const s = performance.now(), w = toIpynb(base), ms = performance.now() - s;
-    check(w === plain && ms < 1500, "a great many notes that aren't ours: soon done", ms);
+    // (counted, not timed: each note looked at has its path read)
+    const parse = JSON.parse;
+    let read = 0, w;
+    JSON.parse = (text, ...more) => { if (Object.hasOwn(numbers, text)) read++; return parse(text, ...more); };
+    try { w = toIpynb(base); } finally { JSON.parse = parse; }
+    check(w === plain && read > 0 && read <= 101, "a great many notes that aren't ours: a hundred and one looked at, at most", read);
   }
   // (the notebook's own numbers, once for the export, not once for each cell)
   const big = open(nb("").replace("NaN", `NaN, ${J("x".repeat(50))}`)), md = big.metadata;

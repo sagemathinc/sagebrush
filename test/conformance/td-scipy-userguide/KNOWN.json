@@ -15,14 +15,83 @@
       }
     },
     "linalg-overwrite": {
-      "reason": "numpy.shares_memory is not in Sagebrush yet.",
+      "reason": "overwrite_a=True permits SciPy to reuse the input's storage, and SciPy does. Sagebrush's inverse is a new array and A keeps its values; the inverse is the same.",
       "observed": {
-        "error": {
-          "class": "AttributeError",
-          "message": "module 'numpy' has no attribute 'shares_memory': numpy.shares_memory is not in Sagebrush yet (to find what is: sagebrush --search shares_memory --mode python, or the search box)",
-          "phase": "expression"
-        },
         "id": "linalg-overwrite",
+        "value": {
+          "sequence": "tuple",
+          "values": [
+            {
+              "array": "float64",
+              "shape": [
+                2,
+                2
+              ],
+              "values": {
+                "sequence": "list",
+                "values": [
+                  {
+                    "sequence": "list",
+                    "values": [
+                      {
+                        "float64": "4000000000000000"
+                      },
+                      {
+                        "float64": "3ff0000000000000"
+                      }
+                    ]
+                  },
+                  {
+                    "sequence": "list",
+                    "values": [
+                      {
+                        "float64": "0000000000000000"
+                      },
+                      {
+                        "float64": "3ff0000000000000"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "array": "float64",
+              "shape": [
+                2,
+                2
+              ],
+              "values": {
+                "sequence": "list",
+                "values": [
+                  {
+                    "sequence": "list",
+                    "values": [
+                      {
+                        "float64": "3fe0000000000000"
+                      },
+                      {
+                        "float64": "bfe0000000000000"
+                      }
+                    ]
+                  },
+                  {
+                    "sequence": "list",
+                    "values": [
+                      {
+                        "float64": "0000000000000000"
+                      },
+                      {
+                        "float64": "3ff0000000000000"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            false
+          ]
+        },
         "warnings": []
       }
     },

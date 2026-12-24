@@ -26,7 +26,7 @@
 // order at load and for the notebook page's list of chats. Where IndexedDB won't open, the same records go into
 // localStorage, one key per chat (and the next page that opens IndexedDB moves them there).
 import { entryKey, FOLDER, mergeSeq, mergeThread, OWN, writtenLast } from "./thread-merge";
-import type { Thread, Turn, UserEntry } from "./events";
+import { withoutWithheld, type Thread, type Turn, type UserEntry } from "./events";
 import type { Saved } from "./session";
 
 /** One chat's record: `json` its thread, or `deleted` the time it was deleted (a tombstone); `times`, when each of its
@@ -108,7 +108,14 @@ function clean(t: unknown): Thread | null {
   if (!Array.isArray(x.artifacts)) out.artifacts = [];
   else out.artifacts = x.artifacts.filter((a) => !!a && typeof a === "object" && typeof (a as { id?: unknown }).id === "string");
   if (x.closed !== undefined && !Array.isArray(x.closed)) delete out.closed;
-  return out;
+  return withoutWithheld(out);
+}
+/** The old key's text without what a tool was given and isn't kept; itself if there's none in it. */
+function cleanLegacy(raw: string): string {
+  const v = parse(raw) as { threads?: unknown[] } | null;
+  if (!v || !Array.isArray(v.threads)) return raw;
+  const threads = v.threads.map((t) => (valid(t) ? withoutWithheld(t) : t));
+  return threads.some((t, i) => t !== v.threads![i]) ? JSON.stringify({ ...v, threads }) : raw;
 }
 const parse = (s: string | null | undefined): unknown => { if (!s) return null; try { return JSON.parse(s); } catch { return null; } };
 
@@ -822,7 +829,8 @@ export class ChatStore {
     }
     const now = this.now();
     const out = new Map<string, { rec: Rec; drop?: true }>();
-    const legacy = this.extras.legacy;
+    // (the copy kept beside the chats, and the old key itself, hold none of it either)
+    const was = this.extras.legacy, legacy = was === null ? null : cleanLegacy(was);
     let late = false;
     // (one transaction: each chat read and written in it, merged if another tab wrote it meanwhile)
     const commit = (snapIds: string[], goneIds: string[], backup: boolean) => this.env.backend.update([...snapIds, ...goneIds], (cur) => {
@@ -886,6 +894,7 @@ export class ChatStore {
     // (all written: the old key, the journals, the localStorage records merged at load are no longer needed)
     if (failed === null && this.env.keepLegacy && legacy !== null) this.legacySeen = legacy;
     if (failed === null && this.env.local) {
+      try { if (this.env.keepLegacy && legacy !== null && legacy !== was && this.env.local.getItem(LEGACY_KEY) === was) this.env.local.setItem(LEGACY_KEY, legacy); } catch {}
       try { if (!this.env.keepLegacy && this.extras.legacy !== null && this.env.local.getItem(LEGACY_KEY) === this.extras.legacy) this.env.local.removeItem(LEGACY_KEY); } catch {}
       // (each only if it's still what was read: one written again since (a tab leaving once more) is merged next time)
       for (const k of this.extras.keys) { try { const was = this.extras.raws.get(k); if (was === undefined || this.env.local.getItem(k) === was) this.env.local.removeItem(k); } catch {} }
@@ -938,7 +947,7 @@ export class ChatStore {
     const s = this.state!;
     const t = s.threads.find((x) => x.id === id);
     if (!t) {
-      s.threads.push(theirs);
+      s.threads.push(withoutWithheld(theirs));
       this.present.add(id);
       if (!this.born.has(id)) this.born.set(id, born ?? this.now());
       this.look(theirs);

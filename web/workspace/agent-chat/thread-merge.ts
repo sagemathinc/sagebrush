@@ -20,7 +20,7 @@
 // Nothing is dropped but a message the person removed before it went (`removed`). Deleting a whole chat is the store's (a
 // tombstone), never a merge's. A merge that brings nothing new from `mine` gives `theirs` exactly (the same JSON).
 import type { Artifact, Gap, Part, RunPlace, Thread, ToolCall, Turn, UserEntry } from "./events";
-import { chatAgent } from "./events";
+import { chatAgent, withoutWithheld } from "./events";
 import { mergeReader } from "./reader-model";
 
 type Entry = UserEntry | Turn;
@@ -367,6 +367,8 @@ function oldOf(M: Record<string, unknown>, T: Record<string, unknown>, now: unkn
  *  parts. `old`: `mine` is a copy from elsewhere (a page before this one, a tab gone): of a field nothing ranks, theirs.
  *  `folder`: whose working folder was named last, if that is known (folderSide). */
 export function mergeThread(base: Thread | undefined, mine: Thread, theirs: Thread, old = false, folder?: "mine" | "theirs"): Thread {
+  // (what a tool was given and isn't kept: a copy written by an earlier page may still have it)
+  mine = withoutWithheld(mine); theirs = withoutWithheld(theirs);
   const out: Record<string, unknown> = { id: mine.id };
   const M = mine as unknown as Record<string, unknown>, T = theirs as unknown as Record<string, unknown>, B = base as unknown as Record<string, unknown> | undefined;
   const keys = [...new Set([...Object.keys(T), ...Object.keys(M), ...(B ? Object.keys(B) : [])])];
