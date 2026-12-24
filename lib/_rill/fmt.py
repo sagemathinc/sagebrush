@@ -37,6 +37,41 @@ def _significant(x, digits):
     return int(e), max(1, len(mant.replace(".", "").rstrip("0")))
 
 
+def half_unit_choices(vals, digits):
+    """The ways to round vals at `digits` digits where R 4.5.3's answers don't always follow the exact value: next to
+    half a unit of the last digit kept, that digit 22 places or more from the units. The furthest number seen to differ
+    is 2^-53.3 of its size away from the half unit; the band is 2^-53. Returns one function in _significant's place
+    for each combination of rounding these numbers up or down, none where no number is in the band, and None for more
+    than 6 such numbers (rill-tests/print/test_34.R)."""
+    near = {}
+    for x in vals:
+        if not x or x != x or x in (math.inf, -math.inf) or digits > 15 or abs(x) in near:
+            continue
+        e, _ = _significant(x, digits)
+        if -22 < e - digits < 21:
+            continue
+        # (the next three digits first: 2^-53 of x is at most 0.12 units at 15 digits, 0.0012 at 13)
+        after = int(("%.*e" % (digits + 2, abs(x))).split("e")[0].replace(".", "")[-3:])
+        if abs(after - 500) > (2 if digits < 14 else 140):
+            continue
+        import fractions
+        v = fractions.Fraction(abs(x))
+        k = e if v >= fractions.Fraction(10) ** e else e - 1
+        place = k - digits + 1
+        q = v / fractions.Fraction(10) ** place
+        m = math.floor(q)
+        if abs(place) < 22 or abs(q - m - fractions.Fraction(1, 2)) * 2 ** 53 >= q:
+            continue
+        near[abs(x)] = [(k + 1, 1) if n == 10 ** digits else (k, len(str(n).rstrip("0"))) for n in (m, m + 1)]
+        if len(near) > 6:
+            return None
+    if not near:
+        return []
+    import itertools
+    tables = [dict(zip(near, way)) for way in itertools.product(*near.values())]
+    return [lambda x, digits, t=t: t.get(abs(x)) or _significant(x, digits) for t in tables]
+
+
 def _special(x):
     if x is None:
         return "NA"
@@ -67,7 +102,7 @@ def _layout(vals, digits=None, scipen=None, nsmall=0):
     return layout, width_e
 
 
-def _layout_widths(vals, digits=None, scipen=None):
+def _layout_widths(vals, digits=None, scipen=None, kept=_significant):
     """_layout's, and the fixed field's width: the integer part as wide as the widest value rounded to `digits`
     significant digits (R 4.5.3: print(c(0.123456789, 9.99), digits = 2) prints "[1]  0.12  9.99", 9.99 being 10
     at 2 digits)."""
@@ -81,7 +116,7 @@ def _layout_widths(vals, digits=None, scipen=None):
         any_fin = True
         if x < 0:
             neg = 1
-        e, ns = _significant(x, digits)
+        e, ns = kept(x, digits)
         # (the integer part's width counts each value's own sign: c(1.25, 2147483647, -2) is fixed, R 4.5.3)
         # Fixed formatting rounds at the units place or finer. A carry from
         # rounding to tens or coarser does not widen its integer field, below
@@ -104,7 +139,7 @@ def _layout_widths(vals, digits=None, scipen=None):
         for x in vals:
             if x is None or x != x or x in (math.inf, -math.inf):
                 continue
-            e, _ = _significant(x, digits)
+            e, _ = kept(x, digits)
             if digits < e < 28 and abs(x) < float("1e%d" % e):
                 left = max(left, (1 if x < 0 else 0) + len("%.0f" % abs(x)))
     width_f = left + (right + 1 if right > 0 else 0)

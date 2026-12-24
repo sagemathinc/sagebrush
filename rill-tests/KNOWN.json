@@ -1864,6 +1864,41 @@
    "class": "r-inexact",
    "reason": "P(X > 1) is 60.5 (1 - 2^-533) times 2^-1074, so 60 as a double and below p; R's quantile is one step up",
    "sha256": "1ca20bd3bb59a21aa24f379c6c77d4850fe626a7224f443d458a18ba1c9daa4b"
+  },
+  "rill-tests/print/test_34.R#mark-half-unit-2-digits-refused": {
+   "class": "not-implemented",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of its last digit, 22 or more places from the units: R doesn't always follow the exact value there, so it is refused (A3)",
+   "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
+  },
+  "rill-tests/print/test_34.R#mark-half-unit-5-digits-refused": {
+   "class": "not-implemented",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of its last digit, 22 or more places from the units: R doesn't always follow the exact value there, so it is refused (A3)",
+   "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
+  },
+  "rill-tests/print/test_34.R#mark-half-unit-7-digits-refused": {
+   "class": "not-implemented",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of its last digit, 22 or more places from the units: R doesn't always follow the exact value there, so it is refused (A3)",
+   "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
+  },
+  "rill-tests/print/test_34.R#mark-half-unit-small-refused": {
+   "class": "not-implemented",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of its last digit, 22 or more places from the units: R doesn't always follow the exact value there, so it is refused (A3)",
+   "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
+  },
+  "rill-tests/print/test_34.R#mark-half-unit-14-digits-refused": {
+   "class": "not-implemented",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of its last digit, 22 or more places from the units: R doesn't always follow the exact value there, so it is refused (A3)",
+   "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
+  },
+  "rill-tests/print/test_34.R#mark-half-unit-last-digit-0-refused": {
+   "class": "not-implemented",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of its last digit, 22 or more places from the units: R doesn't always follow the exact value there, so it is refused (A3)",
+   "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
+  },
+  "rill-tests/print/test_34.R#mark-half-unit-prettynum-refused": {
+   "class": "not-implemented",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of its last digit, 22 or more places from the units: R doesn't always follow the exact value there, so it is refused (A3)",
+   "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
   }
  },
  "format": 1
