@@ -315,6 +315,8 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
   if (!VID.test(vid)) return no(404, "missing", "not found");
   const rest = path.slice(2).join("/");
   if (req.method === "GET" && rest === "feed") {
+    // (a session's only: CLI_ROUTES doesn't list the feed, and a command-line device has no session for it to end with)
+    if (!a.who) return no(403, "forbidden", "this isn't open to a command-line device");
     if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") return no(426, "invalid", "a WebSocket upgrade");
     const since = url.searchParams.get("since");
     if (since !== null && !/^\d{1,15}$/.test(since)) return no(400, "invalid", "since: a generation");
