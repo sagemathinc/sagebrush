@@ -28,5 +28,15 @@
   "class": "none",
   "owner": "p-adics",
   "reason": "print_max_terms, cap and max_ram_terms names, Python's max, Sage's precision-cap error text: not caps"
+ },
+ "lib/_sage_padic_ext.py :: Polynomial_padic.__truediv__ :: raise TypeError(\"unsupported operand parent(s) for /: '%r' and '%r'\" % (self._R, o.parent())) #0": {
+  "class": "none",
+  "owner": "p-adics",
+  "reason": "Operands with no common parent (a series in another variable, or no p-adic scalar), independent of input size."
+ },
+ "lib/_sage_padic_ext.py :: _refuse_foreign_series :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (f._R, o.parent())) #0": {
+  "class": "none",
+  "owner": "p-adics",
+  "reason": "Operands with no common parent (a series in another variable, or no p-adic scalar), independent of input size."
  }
 }

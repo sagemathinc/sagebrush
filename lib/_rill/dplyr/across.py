@@ -16,6 +16,7 @@ import contextlib
 import re
 
 from .. import mem
+from ..errors import stop_call
 from ..eval import Callback, EnvFrame, LazyArg, NotSupported, RError, _Promise
 from ..fmt import deparse_symbol
 from ..frames import is_df, nrow_of
@@ -453,7 +454,7 @@ def _own(sess, err, call, f):
             isinstance(err.call, Lang) and \
             getattr(err.call.fn, "name", None) == f.name:
         return True
-    return err.call is None or err.call is call or err.call is sess.stop_call() or \
+    return err.call is None or err.call is call or err.call is stop_call(sess) or \
         isinstance(err.call, Lang) and isinstance(err.call.fn, (RClosure, RBuiltin))
 
 

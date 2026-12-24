@@ -14,7 +14,7 @@ import math
 import re
 
 from ..eval import NotSupported, RError
-from ..fmt import deparse
+from ..deparse import deparse
 from ..rregex import translate
 from ..values import NULL, Lang, RBuiltin, RClosure, RVector, Sym
 from .mask import MASKS, Quosure, argument_text, caused, enclosing, failing_call, info_line, written_in

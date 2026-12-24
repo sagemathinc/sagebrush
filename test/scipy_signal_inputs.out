@@ -1,0 +1,690 @@
+>>> gausspulse | float
+float64 0.8018247767
+>>> gausspulse | int
+float64 -0.7013049163
+>>> gausspulse | complex
+complex128 1.190998678 -6.729833436
+>>> gausspulse | np.float64
+float64 0.8018247767
+>>> gausspulse | np.float32
+float64 0.8018
+>>> gausspulse | 0-d
+float64 0.8018247767
+>>> gausspulse | 0-d complex
+complex128 1.190998678 -6.729833436
+>>> gausspulse | [1]
+raises TypeError
+>>> gausspulse | list
+raises TypeError
+>>> gausspulse | array
+ndarray float64 (5,) 0.8018247767 0.298173933 -0.7013049163 0.298173933 1
+>>> gausspulse | float32
+ndarray float64 (5,) 0.8018 0.2982 -0.7013 0.2982 1
+>>> gausspulse | nested
+raises TypeError
+>>> gausspulse | 2-D
+ndarray float64 (2, 2) 0.8018247767 0.298173933 -0.7013049163 -0.5866018549
+>>> gausspulse | empty
+raises TypeError
+>>> gausspulse all | float
+(float64 0.8018247767, float64 0.5825598003, float64 0.9911099301)
+>>> gausspulse all | int
+(float64 -0.7013049163, float64 0.5095278468, float64 0.8668605495)
+>>> gausspulse all | complex
+(complex128 1.190998678 -6.729833436, complex128 6.810744096 1.151209799, complex128 1.101767832 -0.1584974429)
+>>> gausspulse all | np.float64
+(float64 0.8018247767, float64 0.5825598003, float64 0.9911099301)
+>>> gausspulse all | np.float32
+(float64 0.8018, float64 0.5826, float64 0.9911)
+>>> gausspulse all | 0-d
+(float64 0.8018247767, float64 0.5825598003, float64 0.9911099301)
+>>> gausspulse all | 0-d complex
+(complex128 1.190998678 -6.729833436, complex128 6.810744096 1.151209799, complex128 1.101767832 -0.1584974429)
+>>> gausspulse all | [1]
+raises TypeError
+>>> gausspulse all | list
+raises TypeError
+>>> gausspulse all | array
+(ndarray float64 (5,) 0.8018247767 0.298173933 -0.7013049163 0.298173933 1, ndarray float64 (5,) 0.5825598003 0.9176850047 0.5095278468 0.9176850047 0, ndarray float64 (5,) 0.9911099301 0.9649111162 0.8668605495 0.9649111162 1)
+>>> gausspulse all | float32
+(ndarray float64 (5,) 0.8018 0.2982 -0.7013 0.2982 1, ndarray float64 (5,) 0.5826 0.9177 0.5095 0.9177 0, ndarray float64 (5,) 0.9911 0.9649 0.8669 0.9649 1)
+>>> gausspulse all | nested
+raises TypeError
+>>> gausspulse all | 2-D
+(ndarray float64 (2, 2) 0.8018247767 0.298173933 -0.7013049163 -0.5866018549, ndarray float64 (2, 2) 0.5825598003 0.9176850047 0.5095278468 -0.4261911946, ndarray float64 (2, 2) 0.9911099301 0.9649111162 0.8668605495 0.7250797684)
+>>> gausspulse all | empty
+raises TypeError
+>>> gausspulse envelope | float
+(float64 0.8018247767, float64 0.9911099301)
+>>> gausspulse envelope | int
+(float64 -0.7013049163, float64 0.8668605495)
+>>> gausspulse envelope | complex
+(complex128 1.190998678 -6.729833436, complex128 1.101767832 -0.1584974429)
+>>> gausspulse envelope | np.float64
+(float64 0.8018247767, float64 0.9911099301)
+>>> gausspulse envelope | np.float32
+(float64 0.8018, float64 0.9911)
+>>> gausspulse envelope | 0-d
+(float64 0.8018247767, float64 0.9911099301)
+>>> gausspulse envelope | 0-d complex
+(complex128 1.190998678 -6.729833436, complex128 1.101767832 -0.1584974429)
+>>> gausspulse envelope | [1]
+raises TypeError
+>>> gausspulse envelope | list
+raises TypeError
+>>> gausspulse envelope | array
+(ndarray float64 (5,) 0.8018247767 0.298173933 -0.7013049163 0.298173933 1, ndarray float64 (5,) 0.9911099301 0.9649111162 0.8668605495 0.9649111162 1)
+>>> gausspulse envelope | float32
+(ndarray float64 (5,) 0.8018 0.2982 -0.7013 0.2982 1, ndarray float64 (5,) 0.9911 0.9649 0.8669 0.9649 1)
+>>> gausspulse envelope | nested
+raises TypeError
+>>> gausspulse envelope | 2-D
+(ndarray float64 (2, 2) 0.8018247767 0.298173933 -0.7013049163 -0.5866018549, ndarray float64 (2, 2) 0.9911099301 0.9649111162 0.8668605495 0.7250797684)
+>>> gausspulse envelope | empty
+raises TypeError
+>>> gausspulse quadrature | float
+(float64 0.8018247767, float64 0.5825598003)
+>>> gausspulse quadrature | int
+(float64 -0.7013049163, float64 0.5095278468)
+>>> gausspulse quadrature | complex
+(complex128 1.190998678 -6.729833436, complex128 6.810744096 1.151209799)
+>>> gausspulse quadrature | np.float64
+(float64 0.8018247767, float64 0.5825598003)
+>>> gausspulse quadrature | np.float32
+(float64 0.8018, float64 0.5826)
+>>> gausspulse quadrature | 0-d
+(float64 0.8018247767, float64 0.5825598003)
+>>> gausspulse quadrature | 0-d complex
+(complex128 1.190998678 -6.729833436, complex128 6.810744096 1.151209799)
+>>> gausspulse quadrature | [1]
+raises TypeError
+>>> gausspulse quadrature | list
+raises TypeError
+>>> gausspulse quadrature | array
+(ndarray float64 (5,) 0.8018247767 0.298173933 -0.7013049163 0.298173933 1, ndarray float64 (5,) 0.5825598003 0.9176850047 0.5095278468 0.9176850047 0)
+>>> gausspulse quadrature | float32
+(ndarray float64 (5,) 0.8018 0.2982 -0.7013 0.2982 1, ndarray float64 (5,) 0.5826 0.9177 0.5095 0.9177 0)
+>>> gausspulse quadrature | nested
+raises TypeError
+>>> gausspulse quadrature | 2-D
+(ndarray float64 (2, 2) 0.8018247767 0.298173933 -0.7013049163 -0.5866018549, ndarray float64 (2, 2) 0.5825598003 0.9176850047 0.5095278468 -0.4261911946)
+>>> gausspulse quadrature | empty
+raises TypeError
+>>> chirp | float
+float64 -0.6190939493
+>>> chirp | int
+float64 0.8090169944
+>>> chirp | complex
+complex128 -3.676966707e+13 -1.873508114e+13
+>>> chirp | np.float64
+float64 -0.6190939493
+>>> chirp | np.float32
+float64 -0.6191
+>>> chirp | 0-d
+float64 -0.6190939493
+>>> chirp | 0-d complex
+complex128 -3.676966707e+13 -1.873508114e+13
+>>> chirp | [1]
+ndarray float64 (1,) -0.6190939493
+>>> chirp | list
+ndarray float64 (5,) -0.6190939493 -0.4539904997 0.8090169944 -0.4539904997 1
+>>> chirp | array
+ndarray float64 (5,) -0.6190939493 -0.4539904997 0.8090169944 -0.4539904997 1
+>>> chirp | float32
+ndarray float64 (5,) -0.6191 -0.454 0.809 -0.454 1
+>>> chirp | nested
+ndarray float64 (2, 2) -0.6190939493 -0.4539904997 0.8090169944 -0.4539904997
+>>> chirp | 2-D
+ndarray float64 (2, 2) -0.6190939493 -0.4539904997 0.8090169944 -0.4539904997
+>>> chirp | empty
+ndarray float64 (0,)
+>>> chirp complex | float
+complex128 0.9357665709 0.3526200857
+>>> chirp complex | int
+complex128 0.2992728673 -0.9541675696
+>>> chirp complex | complex
+complex128 0.9918505229 -0.1274069863
+>>> chirp complex | np.float64
+complex128 0.9357665709 0.3526200857
+>>> chirp complex | np.float32
+complex128 0.9358 0.3526
+>>> chirp complex | 0-d
+complex128 0.9357665709 0.3526200857
+>>> chirp complex | 0-d complex
+complex128 0.9918505229 -0.1274069863
+>>> chirp complex | [1]
+ndarray complex128 (1,) 0.9357665709 0.3526200857
+>>> chirp complex | list
+ndarray complex128 (5,) 0.9357665709 0.3526200857 0.6498432936 0.7600682165 0.2992728673 -0.9541675696 0.6498432936 0.7600682165 1 0
+>>> chirp complex | array
+ndarray complex128 (5,) 0.9357665709 0.3526200857 0.6498432936 0.7600682165 0.2992728673 -0.9541675696 0.6498432936 0.7600682165 1 0
+>>> chirp complex | float32
+ndarray complex128 (5,) 0.9358 0.3526 0.6498 0.7601 0.2993 -0.9542 0.6498 0.7601 1 0
+>>> chirp complex | nested
+ndarray complex128 (2, 2) 0.9357665709 0.3526200857 0.6498432936 0.7600682165 0.2992728673 -0.9541675696 0.5668226162 0.8238398642
+>>> chirp complex | 2-D
+ndarray complex128 (2, 2) 0.9357665709 0.3526200857 0.6498432936 0.7600682165 0.2992728673 -0.9541675696 0.5668226162 0.8238398642
+>>> chirp complex | empty
+ndarray complex128 (0,)
+>>> lombscargle | float
+raises ValueError
+>>> lombscargle | int
+raises ValueError
+>>> lombscargle | complex
+raises TypeError
+>>> lombscargle | np.float64
+raises ValueError
+>>> lombscargle | np.float32
+raises ValueError
+>>> lombscargle | 0-d
+raises ValueError
+>>> lombscargle | 0-d complex
+raises ValueError
+>>> lombscargle | [1]
+complex128 0.2813062136 2.653432312
+>>> lombscargle | list
+ndarray complex128 (5,) 0.2813062136 2.653432312 -3.486913912 1.919929433 -4.282943121 0.2098389119 -3.486913912 1.919929433 2 0
+>>> lombscargle | array
+ndarray complex128 (5,) 0.2813062136 2.653432312 -3.486913912 1.919929433 -4.282943121 0.2098389119 -3.486913912 1.919929433 2 0
+>>> lombscargle | float32
+ndarray complex128 (5,) 0.2813 2.653 -3.487 1.92 -4.283 0.2098 -3.487 1.92 2 0
+>>> lombscargle | nested
+raises ValueError
+>>> lombscargle | 2-D
+raises ValueError
+>>> lombscargle | empty
+raises ValueError
+>>> convolve | float
+float64 0.25
+>>> convolve | int
+int64 4
+>>> convolve | complex
+complex128 -3 4
+>>> convolve | np.float64
+float64 0.25
+>>> convolve | np.float32
+float32 0.25
+>>> convolve | 0-d
+float64 0.25
+>>> convolve | 0-d complex
+complex128 -3 4
+>>> convolve | [1]
+ndarray float64 (1,) 0.25
+>>> convolve | list
+ndarray float64 (9,) 0.25 1 3 5 6 4 1 0 0
+>>> convolve | array
+ndarray float64 (9,) 0.25 1 3 5 6 4 1 0 0
+>>> convolve | float32
+ndarray float32 (9,) 0.25 1 3 5 6 4 1 0 0
+>>> convolve | nested
+ndarray float64 (3, 3) 0.25 1 1 2 7 6 4 12 9
+>>> convolve | 2-D
+ndarray float64 (3, 3) 0.25 1 1 2 7 6 4 12 9
+>>> convolve | empty
+raises ValueError
+>>> correlate | float
+float64 0.25
+>>> correlate | int
+int64 4
+>>> correlate | complex
+complex128 5 0
+>>> correlate | np.float64
+float64 0.25
+>>> correlate | np.float32
+float32 0.25
+>>> correlate | 0-d
+float64 0.25
+>>> correlate | 0-d complex
+complex128 5 0
+>>> correlate | [1]
+ndarray float64 (1,) 0.25
+>>> correlate | list
+ndarray float64 (9,) 0 0.5 2 4.5 6.25 4.5 2 0.5 0
+>>> correlate | array
+ndarray float64 (9,) 0 0.5 2 4.5 6.25 4.5 2 0.5 0
+>>> correlate | float32
+ndarray float32 (9,) 0 0.5 2 4.5 6.25 4.5 2 0.5 0
+>>> correlate | nested
+ndarray float64 (3, 3) 1.5 4 2 6.5 14.25 6.5 2 4 1.5
+>>> correlate | 2-D
+ndarray float64 (3, 3) 1.5 4 2 6.5 14.25 6.5 2 4 1.5
+>>> correlate | empty
+raises ValueError
+>>> fftconvolve | float
+float64 0.25
+>>> fftconvolve | int
+int64 4
+>>> fftconvolve | complex
+complex128 -3 4
+>>> fftconvolve | np.float64
+float64 0.25
+>>> fftconvolve | np.float32
+float32 0.25
+>>> fftconvolve | 0-d
+float64 0.25
+>>> fftconvolve | 0-d complex
+complex128 -3 4
+>>> fftconvolve | [1]
+ndarray float64 (1,) 0.25
+>>> fftconvolve | list
+ndarray float64 (9,) 0.25 1 3 5 6 4 1 0 0
+>>> fftconvolve | array
+ndarray float64 (9,) 0.25 1 3 5 6 4 1 0 0
+>>> fftconvolve | float32
+ndarray float32 (9,) 0.25 1 3 5 6 4 1 0 0
+>>> fftconvolve | nested
+ndarray float64 (3, 3) 0.25 1 1 2 7 6 4 12 9
+>>> fftconvolve | 2-D
+ndarray float64 (3, 3) 0.25 1 1 2 7 6 4 12 9
+>>> fftconvolve | empty
+ndarray float64 (0,)
+>>> oaconvolve | float
+float64 0.25
+>>> oaconvolve | int
+int64 4
+>>> oaconvolve | complex
+complex128 -3 4
+>>> oaconvolve | np.float64
+float64 0.25
+>>> oaconvolve | np.float32
+float32 0.25
+>>> oaconvolve | 0-d
+float64 0.25
+>>> oaconvolve | 0-d complex
+complex128 -3 4
+>>> oaconvolve | [1]
+ndarray float64 (1,) 0.25
+>>> oaconvolve | list
+ndarray float64 (9,) 0.25 1 3 5 6 4 1 0 0
+>>> oaconvolve | array
+ndarray float64 (9,) 0.25 1 3 5 6 4 1 0 0
+>>> oaconvolve | float32
+ndarray float32 (9,) 0.25 1 3 5 6 4 1 0 0
+>>> oaconvolve | nested
+ndarray float64 (3, 3) 0.25 1 1 2 7 6 4 12 9
+>>> oaconvolve | 2-D
+ndarray float64 (3, 3) 0.25 1 1 2 7 6 4 12 9
+>>> oaconvolve | empty
+ndarray float64 (0,)
+>>> convolve2d | float
+raises ValueError
+>>> convolve2d | int
+raises ValueError
+>>> convolve2d | complex
+raises ValueError
+>>> convolve2d | np.float64
+raises ValueError
+>>> convolve2d | np.float32
+raises ValueError
+>>> convolve2d | 0-d
+raises ValueError
+>>> convolve2d | 0-d complex
+raises ValueError
+>>> convolve2d | [1]
+raises ValueError
+>>> convolve2d | list
+raises ValueError
+>>> convolve2d | array
+raises ValueError
+>>> convolve2d | float32
+raises ValueError
+>>> convolve2d | nested
+ndarray float64 (3, 3) 0.25 1 1 2 7 6 4 12 9
+>>> convolve2d | 2-D
+ndarray float64 (3, 3) 0.25 1 1 2 7 6 4 12 9
+>>> convolve2d | empty
+raises ValueError
+>>> convolve2d fill | float
+ndarray float64 (1, 2) 2 2.5
+>>> convolve2d fill | int
+ndarray float64 (1, 2) 5 4
+>>> convolve2d fill | complex
+raises ValueError
+>>> convolve2d fill | np.float64
+ndarray float64 (1, 2) 2 2.5
+>>> convolve2d fill | np.float32
+ndarray float64 (1, 2) 2 2.5
+>>> convolve2d fill | 0-d
+ndarray float64 (1, 2) 2 2.5
+>>> convolve2d fill | 0-d complex
+raises ValueError
+>>> convolve2d fill | [1]
+ndarray float64 (1, 2) 2 2.5
+>>> convolve2d fill | list
+raises ValueError
+>>> convolve2d fill | array
+raises ValueError
+>>> convolve2d fill | float32
+raises ValueError
+>>> convolve2d fill | nested
+raises ValueError
+>>> convolve2d fill | 2-D
+raises ValueError
+>>> convolve2d fill | empty
+raises ValueError
+>>> upfirdn | float
+raises IndexError
+>>> upfirdn | int
+raises IndexError
+>>> upfirdn | complex
+raises IndexError
+>>> upfirdn | np.float64
+raises IndexError
+>>> upfirdn | np.float32
+raises IndexError
+>>> upfirdn | 0-d
+raises IndexError
+>>> upfirdn | 0-d complex
+raises IndexError
+>>> upfirdn | [1]
+ndarray float64 (2,) 0.5 1
+>>> upfirdn | list
+ndarray float64 (10,) 0.5 1 1 2 2 4 1 2 0 0
+>>> upfirdn | array
+ndarray float64 (10,) 0.5 1 1 2 2 4 1 2 0 0
+>>> upfirdn | float32
+ndarray float64 (10,) 0.5 1 1 2 2 4 1 2 0 0
+>>> upfirdn | nested
+ndarray float64 (2, 4) 0.5 1 1 2 2 4 3 6
+>>> upfirdn | 2-D
+ndarray float64 (2, 4) 0.5 1 1 2 2 4 3 6
+>>> upfirdn | empty
+ndarray float64 (0,)
+>>> upfirdn filter | float
+raises ValueError
+>>> upfirdn filter | int
+raises ValueError
+>>> upfirdn filter | complex
+raises ValueError
+>>> upfirdn filter | np.float64
+raises ValueError
+>>> upfirdn filter | np.float32
+raises ValueError
+>>> upfirdn filter | 0-d
+raises ValueError
+>>> upfirdn filter | 0-d complex
+raises ValueError
+>>> upfirdn filter | [1]
+ndarray float64 (3,) 0.5 0 1
+>>> upfirdn filter | list
+ndarray float64 (7,) 0.5 1 3 3 4 2 0
+>>> upfirdn filter | array
+ndarray float64 (7,) 0.5 1 3 3 4 2 0
+>>> upfirdn filter | float32
+ndarray float64 (7,) 0.5 1 3 3 4 2 0
+>>> upfirdn filter | nested
+raises ValueError
+>>> upfirdn filter | 2-D
+raises ValueError
+>>> upfirdn filter | empty
+raises ValueError
+>>> upfirdn cval | float
+ndarray float64 (3,) 2 4 4.5
+>>> upfirdn cval | int
+ndarray float64 (3,) 5 4 6
+>>> upfirdn cval | complex
+raises TypeError
+>>> upfirdn cval | np.float64
+ndarray float64 (3,) 2 4 4.5
+>>> upfirdn cval | np.float32
+ndarray float64 (3,) 2 4 4.5
+>>> upfirdn cval | 0-d
+ndarray float64 (3,) 2 4 4.5
+>>> upfirdn cval | 0-d complex
+raises TypeError
+>>> upfirdn cval | [1]
+raises TypeError
+>>> upfirdn cval | list
+raises TypeError
+>>> upfirdn cval | array
+raises TypeError
+>>> upfirdn cval | float32
+raises TypeError
+>>> upfirdn cval | nested
+raises TypeError
+>>> upfirdn cval | 2-D
+raises TypeError
+>>> upfirdn cval | empty
+raises TypeError
+>>> lfilter | float
+raises ValueError
+>>> lfilter | int
+raises ValueError
+>>> lfilter | complex
+raises ValueError
+>>> lfilter | np.float64
+raises ValueError
+>>> lfilter | np.float32
+raises ValueError
+>>> lfilter | 0-d
+raises ValueError
+>>> lfilter | 0-d complex
+raises ValueError
+>>> lfilter | [1]
+ndarray float64 (1,) 0.5
+>>> lfilter | list
+ndarray float64 (5,) 0.5 0.75 1.625 0.1875 -0.09375
+>>> lfilter | array
+ndarray float64 (5,) 0.5 0.75 1.625 0.1875 -0.09375
+>>> lfilter | float32
+ndarray float64 (5,) 0.5 0.75 1.625 0.1875 -0.09375
+>>> lfilter | nested
+ndarray float64 (2, 2) 0.5 0.75 2 2
+>>> lfilter | 2-D
+ndarray float64 (2, 2) 0.5 0.75 2 2
+>>> lfilter | empty
+ndarray float64 (0,)
+>>> lfilter FIR | float
+raises ValueError
+>>> lfilter FIR | int
+raises ValueError
+>>> lfilter FIR | complex
+raises ValueError
+>>> lfilter FIR | np.float64
+raises ValueError
+>>> lfilter FIR | np.float32
+raises ValueError
+>>> lfilter FIR | 0-d
+raises ValueError
+>>> lfilter FIR | 0-d complex
+raises ValueError
+>>> lfilter FIR | [1]
+ndarray float64 (1,) 0.5
+>>> lfilter FIR | list
+ndarray float64 (5,) 0.5 1.25 2.5 2 0.5
+>>> lfilter FIR | array
+ndarray float64 (5,) 0.5 1.25 2.5 2 0.5
+>>> lfilter FIR | float32
+ndarray float64 (5,) 0.5 1.25 2.5 2 0.5
+>>> lfilter FIR | nested
+ndarray float64 (2, 2) 0.5 1.25 2 4
+>>> lfilter FIR | 2-D
+ndarray float64 (2, 2) 0.5 1.25 2 4
+>>> lfilter FIR | empty
+raises ValueError
+>>> lfilter b | float
+ndarray float64 (2,) 0.5 0.75
+>>> lfilter b | int
+ndarray float64 (2,) 2 3
+>>> lfilter b | complex
+ndarray complex128 (2,) 1 2 1.5 3
+>>> lfilter b | np.float64
+ndarray float64 (2,) 0.5 0.75
+>>> lfilter b | np.float32
+ndarray float64 (2,) 0.5 0.75
+>>> lfilter b | 0-d
+ndarray float64 (2,) 0.5 0.75
+>>> lfilter b | 0-d complex
+ndarray complex128 (2,) 1 2 1.5 3
+>>> lfilter b | [1]
+ndarray float64 (2,) 0.5 0.75
+>>> lfilter b | list
+ndarray float64 (2,) 0.5 1.75
+>>> lfilter b | array
+ndarray float64 (2,) 0.5 1.75
+>>> lfilter b | float32
+ndarray float64 (2,) 0.5 1.75
+>>> lfilter b | nested
+raises ValueError
+>>> lfilter b | 2-D
+raises ValueError
+>>> lfilter b | empty
+raises ValueError
+>>> sosfilt | float
+raises ValueError
+>>> sosfilt | int
+raises ValueError
+>>> sosfilt | complex
+raises ValueError
+>>> sosfilt | np.float64
+raises ValueError
+>>> sosfilt | np.float32
+raises ValueError
+>>> sosfilt | 0-d
+raises ValueError
+>>> sosfilt | 0-d complex
+raises ValueError
+>>> sosfilt | [1]
+ndarray float64 (1,) 0.5
+>>> sosfilt | list
+ndarray float64 (5,) 0.5 0.75 1.625 0.1875 -0.09375
+>>> sosfilt | array
+ndarray float64 (5,) 0.5 0.75 1.625 0.1875 -0.09375
+>>> sosfilt | float32
+ndarray float64 (5,) 0.5 0.75 1.625 0.1875 -0.09375
+>>> sosfilt | nested
+ndarray float64 (2, 2) 0.5 0.75 2 2
+>>> sosfilt | 2-D
+ndarray float64 (2, 2) 0.5 0.75 2 2
+>>> sosfilt | empty
+raises ValueError
+>>> medfilt | float
+ndarray float64 (1,) 0.5
+>>> medfilt | int
+ndarray int64 (1,) 2
+>>> medfilt | complex
+raises ValueError
+>>> medfilt | np.float64
+ndarray float64 (1,) 0.5
+>>> medfilt | np.float32
+ndarray float32 (1,) 0.5
+>>> medfilt | 0-d
+ndarray float64 (1,) 0.5
+>>> medfilt | 0-d complex
+raises ValueError
+>>> medfilt | [1]
+ndarray float64 (1,) 0.5
+>>> medfilt | list
+ndarray float64 (5,) 0.5 1 2 1 0
+>>> medfilt | array
+ndarray float64 (5,) 0.5 1 2 1 0
+>>> medfilt | float32
+ndarray float32 (5,) 0.5 1 2 1 0
+>>> medfilt | nested
+ndarray float64 (2, 2) 0.5 1 2 3
+>>> medfilt | 2-D
+ndarray float64 (2, 2) 0.5 1 2 3
+>>> medfilt | empty
+ndarray float64 (0,)
+>>> tf2zpk | float
+(ndarray float64 (0,), ndarray float64 (1,) -2, float64 0.5)
+>>> tf2zpk | int
+(ndarray float64 (0,), ndarray float64 (1,) -2, float64 2)
+>>> tf2zpk | complex
+(ndarray complex128 (0,), ndarray complex128 (1,) -2 0, complex128 1 2)
+>>> tf2zpk | np.float64
+(ndarray float64 (0,), ndarray float64 (1,) -2, float64 0.5)
+>>> tf2zpk | np.float32
+(ndarray float64 (0,), ndarray float64 (1,) -2, float64 0.5)
+>>> tf2zpk | 0-d
+(ndarray float64 (0,), ndarray float64 (1,) -2, float64 0.5)
+>>> tf2zpk | 0-d complex
+(ndarray complex128 (0,), ndarray complex128 (1,) -2 0, complex128 1 2)
+>>> tf2zpk | [1]
+(ndarray float64 (0,), ndarray float64 (1,) -2, float64 0.5)
+>>> tf2zpk | list
+(ndarray complex128 (4,) -0.6805515403 1.633170241 -0.6805515403 -1.633170241 -0.6388969195 0 0 0, ndarray float64 (1,) -2, float64 0.5)
+>>> tf2zpk | array
+(ndarray complex128 (4,) -0.6805515403 1.633170241 -0.6805515403 -1.633170241 -0.6388969195 0 0 0, ndarray float64 (1,) -2, float64 0.5)
+>>> tf2zpk | float32
+(ndarray complex128 (4,) -0.6806 1.633 -0.6806 -1.633 -0.6389 0 0 0, ndarray float64 (1,) -2, float64 0.5)
+>>> tf2zpk | nested
+raises ValueError
+>>> tf2zpk | 2-D
+raises ValueError
+>>> tf2zpk | empty
+raises IndexError
+>>> tf2zpk poles | float
+(ndarray float64 (0,), ndarray float64 (0,), float64 2)
+>>> tf2zpk poles | int
+(ndarray float64 (0,), ndarray float64 (0,), float64 0.5)
+>>> tf2zpk poles | complex
+(ndarray complex128 (0,), ndarray complex128 (0,), complex128 0.2 -0.4)
+>>> tf2zpk poles | np.float64
+(ndarray float64 (0,), ndarray float64 (0,), float64 2)
+>>> tf2zpk poles | np.float32
+(ndarray float64 (0,), ndarray float64 (0,), float64 2)
+>>> tf2zpk poles | 0-d
+(ndarray float64 (0,), ndarray float64 (0,), float64 2)
+>>> tf2zpk poles | 0-d complex
+(ndarray complex128 (0,), ndarray complex128 (0,), complex128 0.2 -0.4)
+>>> tf2zpk poles | [1]
+(ndarray float64 (0,), ndarray float64 (0,), float64 2)
+>>> tf2zpk poles | list
+(ndarray float64 (0,), ndarray complex128 (4,) -0.6805515403 1.633170241 -0.6805515403 -1.633170241 -0.6388969195 0 0 0, float64 2)
+>>> tf2zpk poles | array
+(ndarray float64 (0,), ndarray complex128 (4,) -0.6805515403 1.633170241 -0.6805515403 -1.633170241 -0.6388969195 0 0 0, float64 2)
+>>> tf2zpk poles | float32
+(ndarray float64 (0,), ndarray complex128 (4,) -0.6806 1.633 -0.6806 -1.633 -0.6389 0 0 0, float64 2)
+>>> tf2zpk poles | nested
+raises ValueError
+>>> tf2zpk poles | 2-D
+raises ValueError
+>>> tf2zpk poles | empty
+raises ValueError
+>>> expm | float
+ndarray complex128 (1, 1) 1.648721271 0
+>>> expm | int
+ndarray complex128 (1, 1) 7.389056099 0
+>>> expm | complex
+ndarray complex128 (1, 1) -1.131204384 2.471726672
+>>> expm | np.float64
+ndarray complex128 (1, 1) 1.648721271 0
+>>> expm | np.float32
+ndarray complex128 (1, 1) 1.649 0
+>>> expm | 0-d
+ndarray complex128 (1, 1) 1.648721271 0
+>>> expm | 0-d complex
+ndarray complex128 (1, 1) -1.131204384 2.471726672
+>>> expm | [1]
+ndarray complex128 (1, 1) 1.648721271 0
+>>> expm | list
+raises LinAlgError
+>>> expm | array
+raises LinAlgError
+>>> expm | float32
+raises LinAlgError
+>>> expm | nested
+ndarray complex128 (2, 2) 7.140515193 0 9.834277365 0 19.66855473 0 31.72620861 0
+>>> expm | 2-D
+ndarray complex128 (2, 2) 7.140515193 0 9.834277365 0 19.66855473 0 31.72620861 0
+>>> expm | empty
+raises LinAlgError
+>>> symiirorder1 | list
+ndarray float64 (40,) 0.8715105994 2.294977912 4.133575813 6.057014209 7.873575813 9.216977912 8.948110599 3.294490599 3.021871912 4.351644013 6.122434669 7.893201951 9.222865753 8.949876952 3.295020505 3.022030883 4.351691705 6.122448976 7.893206243 9.222867041 8.949877338 3.295020621 3.022030917 4.351691713 6.122448971 7.893206217 9.22286695 8.949877035 3.295019612 3.022027553 4.351680499 6.122411591 7.893081617 9.222451617 8.948492591 3.290404799 3.006644843 4.300404799 5.951492591 7.323351617
+>>> symiirorder1 | array
+ndarray float64 (40,) 0.8715105994 2.294977912 4.133575813 6.057014209 7.873575813 9.216977912 8.948110599 3.294490599 3.021871912 4.351644013 6.122434669 7.893201951 9.222865753 8.949876952 3.295020505 3.022030883 4.351691705 6.122448976 7.893206243 9.222867041 8.949877338 3.295020621 3.022030917 4.351691713 6.122448971 7.893206217 9.22286695 8.949877035 3.295019612 3.022027553 4.351680499 6.122411591 7.893081617 9.222451617 8.948492591 3.290404799 3.006644843 4.300404799 5.951492591 7.323351617
+>>> symiirorder1 | 2-D
+ndarray float64 (2, 40) 0.8715105994 2.294977912 4.133575813 6.057014209 7.873575813 9.216977912 8.948110599 3.294490599 3.021871912 4.351644013 6.122434669 7.893201951 9.222865753 8.949876952 3.295020505 3.022030883 4.351691705 6.122448976 7.893206243 9.222867041 8.949877338 3.295020621 3.022030917 4.351691713 6.122448971 7.893206217 9.22286695 8.949877035 3.295019612 3.022027553 4.351680499 6.122411591 7.893081617 9.222451617 8.948492591 3.290404799 3.006644843 4.300404799 5.951492591 7.323351617 9.792721668 9.120833726 3.346307537 3.037416993 4.356307537 6.123833726 7.893621668 9.222991668 8.949914726 3.295031837 3.022034283 4.351692724 6.122449282 7.893206335 9.222867068 8.949877346 3.295020623 3.022030919 4.351691715 6.12244898 7.893206244 9.222867041 8.949877337 3.295020618 3.022030907 4.351691679 6.122448859 7.893205841 9.222865697 8.949872857 3.295005684 3.021981127 4.351525744 6.121895744 7.891362127 9.216719984 8.929387147 3.226719984 2.794362127 3.592795744
+>>> symiirorder2 | list
+ndarray float64 (40,) 0.212117 1.030266 2.00362 2.997813 3.978547 4.836971 4.890308 1.109688 1.162998 2.021191 3 3.978809 4.837002 4.890312 1.109688 1.162998 2.021191 3 3.978809 4.837002 4.890312 1.109688 1.162998 2.021191 3 3.978809 4.837002 4.890312 1.109688 1.162998 2.021191 3 3.978809 4.837001 4.890306 1.109635 1.162551 2.017571 2.972373 3.788235
+>>> symiirorder2 | array
+ndarray float64 (40,) 0.212117 1.030266 2.00362 2.997813 3.978547 4.836971 4.890308 1.109688 1.162998 2.021191 3 3.978809 4.837002 4.890312 1.109688 1.162998 2.021191 3 3.978809 4.837002 4.890312 1.109688 1.162998 2.021191 3 3.978809 4.837002 4.890312 1.109688 1.162998 2.021191 3 3.978809 4.837001 4.890306 1.109635 1.162551 2.017571 2.972373 3.788235
+>>> symiirorder2 | 2-D
+ndarray float64 (2, 40) 0.212117 1.030266 2.00362 2.997813 3.978547 4.836971 4.890308 1.109688 1.162998 2.021191 3 3.978809 4.837002 4.890312 1.109688 1.162998 2.021191 3 3.978809 4.837002 4.890312 1.109688 1.162998 2.021191 3 3.978809 4.837002 4.890312 1.109688 1.162998 2.021191 3 3.978809 4.837001 4.890306 1.109635 1.162551 2.017571 2.972373 3.788235 5.027576 4.917939 1.113308 1.163446 2.021244 3.000006 3.97881 4.837002 4.890312 1.109688 1.162998 2.021191 3 3.978809 4.837002 4.890312 1.109688 1.162998 2.021191 3 3.978809 4.837002 4.890312 1.109688 1.162998 2.021191 3 3.978809 4.837002 4.890312 1.109688 1.162998 2.021191 2.999999 3.978802 4.836945 4.889832 1.10579 1.133052 1.812061
+>>> cspline2d | list
+ndarray float64 (40,) -0.490893 1.190672 2.047128 2.608909 5.245944 1.504399 14.61942 -8.611007 4.457357 0.879515 3.000093 5.12014 1.543732 14.607374 -8.607376 4.456276 0.879833 3 5.120167 1.543724 14.607377 -8.607377 4.456276 0.879833 3 5.120167 1.543724 14.607377 -8.607376 4.456276 0.879835 2.999992 5.1202 1.543579 14.607992 -8.60995 4.466912 0.836295 3.176841 4.40662
+>>> cspline2d | array
+ndarray float64 (40,) -0.490893 1.190672 2.047128 2.608909 5.245944 1.504399 14.61942 -8.611007 4.457357 0.879515 3.000093 5.12014 1.543732 14.607374 -8.607376 4.456276 0.879833 3 5.120167 1.543724 14.607377 -8.607377 4.456276 0.879833 3 5.120167 1.543724 14.607377 -8.607376 4.456276 0.879835 2.999992 5.1202 1.543579 14.607992 -8.60995 4.466912 0.836295 3.176841 4.40662
+>>> cspline2d | 2-D
+raises ValueError

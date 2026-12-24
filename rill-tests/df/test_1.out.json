@@ -107,6 +107,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "      x\n1 -1.50\n2 22.25\n3  3.00\n"
+  },
+  {
+   "id": "names-through-dots-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 1\n2 2\n  x y\n1 1 2\n2 2 2\n  x...1\n1     2\n2     3\n  x x.1\n1 1   1\n2 2   2\n  X.a.\n1    a\n  c.1..2.\n1       1\n2       2\n  a x\n1 1 1\n2 2 2\n  my.var\n1      3\n  my.var\n1      3\n  x\n1 1\n2 2\n  x...2\n1     2\n2     4\n'data.frame':\t2 obs. of  1 variable:\n $ x: Factor w/ 2 levels \"a\",\"b\": 1 2\n"
+  },
+  {
+   "id": "names-through-dots-bind",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     x y\n[1,] 1 2\n[2,] 2 2\n       x\n[1,] 2 1\n[2,] 3 2\n       x\n[1,] 1 1\n[2,] 2 2\n  [,1] [,2]\nx    1    2\ny    2    2\n  [,1] [,2]\n     2    3\nx    1    2\n     x x\n[1,] 1 1\n[2,] 2 2\n     a x\n[1,] 1 1\n[2,] 2 2\n     x\n[1,] 1\n[2,] 2\n[[1]]\n       x\n[1,] 1 1\n[2,] 1 2\n\n[[2]]\n       x\n[1,] 2 1\n[2,] 2 2\n\n"
+  },
+  {
+   "id": "names-through-dots-table",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n1 2 \n1 1 \n   y\nx   1 2\n  1 1 0\n  2 0 1\n   \nx   2 3\n  1 1 0\n  2 0 1\n\nFALSE  TRUE \n    1     1 \nx\n1 2 \n1 1 \nx > 1\nFALSE  TRUE \n    1     1 \n\n1 2 \n1 1 \n"
   }
  ],
  "file": "rill-tests/df/test_1.R",
