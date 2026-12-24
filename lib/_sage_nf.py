@@ -1817,7 +1817,7 @@ class NumberFieldElement(_RationalValue):
     def _is_rational(self):
         return not any(self._c[1:])
 
-    def _integer_(self):
+    def _integer_(self, Z=None):
         """The element as an integer, for ZZ(self) (refused unless it is one).
 
         EXAMPLES::
