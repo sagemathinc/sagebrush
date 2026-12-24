@@ -28,7 +28,13 @@ const exitOf = (p: { exitCode: number | null; signalCode: string | null; once(e:
 const ended = (p: { exitCode: number | null; signalCode: string | null }) => p.exitCode !== null || p.signalCode !== null;
 /** How long a server may take to say it serves, in tenths of a second: a busy machine's start, not a hang */
 const STARTS = 600;
-const run = (...a: string[]) => spawnSync(process.execPath, [CLI, ...a], { encoding: "utf8" });
+/** The command, run to its end.  One still running after two minutes (a `serve` that should have refused to start) is
+ * killed, and the test ends there: its null status is no refusal */
+const run = (...a: string[]) => {
+  const r = spawnSync(process.execPath, [CLI, ...a], { encoding: "utf8", timeout: 120_000, killSignal: "SIGKILL" });
+  if (r.status === null) throw new Error(`${a[0]} didn't end by itself (${r.signal ?? r.error}): ${r.stdout}${r.stderr}`.slice(0, 2000));
+  return r;
+};
 const otpOf = (s: string) => s.match(/One-time password[^:]*: ([0-9A-Z-]+)/)?.[1] ?? null;
 
 // ---- check's disk-state sample (sampleRecord), against scripted lock probes and records: a sample stands when its two
