@@ -275,6 +275,11 @@
   "owner": "sage kernel",
   "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
  },
+ "lib/_sage_matrix.py :: Vector.parent :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage matrices",
+  "reason": "a vector whose membership in its subspace can't be decided has the ambient space as its parent; refuses nothing"
+ },
  "lib/_sage_matrix.py :: _EigenSpace._module :: raise NotImplementedError(\"this method of an eigenspace over %s is not available in sagebrush yet\" % (self._base_name,)) #0": {
   "class": "coverage",
   "owner": "Sage linear algebra",

@@ -754,9 +754,13 @@ class Vector(list):
             (True, True, False)
         """
         sa = _sa()
-        if self._space is not None and self in self._space:
+        if self._space is not None:
             # (looked up again: an entry may have been changed since)
-            return self._space
+            try:
+                if self in self._space:
+                    return self._space
+            except (TypeError, NotImplementedError):
+                pass  # (membership can't be decided there: the ambient space)
         R = self.base_ring()
         if R is sa.ZZ:
             return _AmbientZZ(len(self))
@@ -4103,6 +4107,29 @@ class FreeModule_:
         except ValueError:
             raise ArithmeticError("vector is not in free module")
 
+    def _contains_symbolic(self, v):
+        """Whether the list v is in this subspace over SR.
+
+        EXAMPLES::
+
+            sage: V = matrix(SR, [[1, x], [2, 2*x]]).right_kernel(); v = V.basis()[0]
+            sage: v in V, vector(SR, [1, x]) in V, (v/x).parent() == V, vector(SR, [-2*x, 2]) in V
+            (True, False, True, True)
+        """
+        SR = _sa().SR
+        try:
+            v = [SR(x) for x in v]
+        except (TypeError, ValueError):
+            return False
+        # (a basis vector with a 1 where the others have 0, as a reduced basis has: its coefficient is v's entry)
+        B, pivots = self._basis, []
+        for i, b in enumerate(B):
+            p = next((j for j in range(self._degree) if b[j] == 1 and all(c[j] == 0 for k, c in enumerate(B) if k != i)), None)
+            if p is None:
+                return Matrix(SR, [list(b) for b in B] + [v], self._degree).rank() == len(B)
+            pivots.append(p)
+        return all(bool(v[j] - sum((v[p] * SR(b[j]) for p, b in zip(pivots, B)), SR(0)) == 0) for j in range(self._degree))
+
     def subspace(self, gens):
         """The subspace spanned by gens (over QQ).
 
@@ -4138,6 +4165,8 @@ class FreeModule_:
             return False
         if not self._basis:
             return all(x == 0 for x in v)
+        if self._base is _sa().SR:
+            return self._contains_symbolic(v)
         from _sagebrush_lib import linalg
         if linalg.rank(self._basis + [v]) != len(self._basis):
             return False
