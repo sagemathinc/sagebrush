@@ -63,7 +63,17 @@ try {
   check(r?.peakAll === 3 && r?.endAll === 0 && r?.allEvents.filter((x) => x).length === 3 && r?.allEvents.filter((x) => !x).length === 3, "three cells run at once: each counted once (queued counts), all three under way at once, back to none", r);
   check(r?.midAll > 0, "…and still under way while the runs are out", r?.midAll);
   check(r?.twice?.midTwice === 1 && r?.twice?.end === 0, "a cell run again while its run is out: counted once, and none once it's done", r?.twice);
-  check(r?.typed?.running === true && /^running… \d/.test(r.typed.clock) && r.typed.saves.at(-1) === "typed" && r.typed.saves.length <= 3, "typed while another cell runs: saved while it runs, and not at each tick of its clock", r?.typed);
+  for (const code of ["long", "prints"]) {
+    const v = r?.midRun?.[code], cut = v?.mid?.metadata?.sagebrush?.unfinished === true;
+    check(v?.running === true && /^running… \d/.test(v.clock) && v.before === 0 && J(v.typed) === J(["typed"]) && (code === "long" || v.lines > 10), `typed while another cell runs (${code}): saved once, while it runs; the run saves nothing itself, however much it prints`, v);
+    check(v?.saves === 2 && !v.ended.cell.metadata && v.ended.cell.n !== null && (code === "long" || v.ended.cell.outputs[0]?.text.length > 100), "...and at its end, once, as ended", [v?.saves, v?.ended]);
+    check(cut && v.mid.n === null && (code === "long" ? !v.mid.outputs.length : /^(line\n)+$/.test(v.mid.outputs[0]?.text)), "...saved meanwhile as unfinished, with what it has printed", v?.mid);
+    for (const kind of ["classic", "reactive"]) {
+      const o = v?.opened?.[kind];
+      check(o?.marks === false && o.time === "interrupted" && /still running when the notebook was last saved/.test(o.title) && o.sent.length === 0 && o.kept?.sagebrush?.unfinished === true && (code === "long" || /line/.test(o.out)), `...opened from that save (${kind}): not running, said to be interrupted, and not run again by itself`, o);
+      check(o?.ran === true && o.after !== "interrupted" && !o.marked?.sagebrush?.unfinished, "...till a Run, which takes the mark away", o);
+    }
+  }
   check(r?.interact?.button === true && r.interact.afterClick === 1 && r.interact.midOwn === 1 && r.interact.end === 0, "an interact's rerun on a cell, then the cell's own run before it settles: counted once, none after", r?.interact);
   check(r?.settleOther?.during === 2 && r.settleOther.end === 0, "a cell settled with no run under way, while another cell runs: the other run still counts (no early false)", r?.settleOther);
   check(r?.reactive?.before === 1 && r.reactive.after === 1 && r.reactive.end === 0, "reactive: a cell settled by its syntax error while another runs: the other run still counts", r?.reactive);

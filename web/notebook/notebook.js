@@ -1075,6 +1075,7 @@ export function createNotebook(root, opts = {}) {
       return;
     }
     cell.staleWhy = null;
+    if (isCut(cell)) return sayCut(cell);
     cell.time.textContent = "stale";
     cell.time.title = "Not computed by the current interpreter: run the cell to update it";
   }
@@ -2036,6 +2037,7 @@ export function createNotebook(root, opts = {}) {
     clearInterval(cell.timer);
     disarmStop(cell);
     cell.el.classList.remove("queued", "running");
+    cell.unfinished = false;
     runOver(cell);
     // (an input() field still waiting: its run ended, by a Stop or a restart)
     for (const row of cell.out.querySelectorAll(".stdin")) row.remove();
@@ -2238,6 +2240,8 @@ export function createNotebook(root, opts = {}) {
       cell.nBefore = undefined;
       setHostOutputs(cell, !!runK?.remote);
       setFailed(cell, false);
+      cell.metadata = marked(cell, "unfinished", false);
+      cell.unfinished = true;
       cell.time.textContent = "";
       cell.stoppedAfter = null;
       freshen(cell);
@@ -2271,6 +2275,7 @@ export function createNotebook(root, opts = {}) {
     // reactive notebook or a remote wave, whose runs the engine plans)
     if (!code.trim() && !reactive() && !viaWave) {
       clear();
+      cell.unfinished = false;
       setPrompt(cell, "[ ]");
       // (its output now none this interpreter computed: graph()'s "not run", as its prompt says)
       kernel?.ran?.delete(cell.id);
@@ -2281,6 +2286,7 @@ export function createNotebook(root, opts = {}) {
     }
     if (!kernel) {
       clear();
+      cell.unfinished = false;
       cell.el.style.minHeight = "";
       appendText(cell.out, "(no kernel: this notebook cannot run code)\n", true);
       return Promise.resolve({ ok: false, ms: 0, stopped: true });
@@ -2433,6 +2439,7 @@ export function createNotebook(root, opts = {}) {
           settle(live);
           freshen(live);
           live.el.classList.remove("cancelled", "error");
+          live.metadata = marked(live, "unfinished", false);
           cell = live;
         }
         setPrompt(cell, `[${kernel ? ++kernel.execCount : ++execCount}]`);
@@ -2773,7 +2780,7 @@ export function createNotebook(root, opts = {}) {
       if (cell.stoppedAfter != null) {
         cell.time.textContent = stoppedText(cell.stoppedAfter);
         cell.time.title = cell.stoppedTitle;
-      }
+      } else if (isCut(cell)) sayCut(cell);
       // (one not run after a failed R cell above it, as Run all stops at a cell that fails: its count kept, with its outputs)
       if (cell.classicPrompt === "[*]") setPrompt(cell, st.why === "raised" ? cell.nBefore ?? "[ ]" : "[ ]");
       return;
@@ -2877,14 +2884,26 @@ export function createNotebook(root, opts = {}) {
   //  that the mark is shown again when the notebook is (load); only exactly true marks it)
   function setFailed(cell, on) {
     if (on) cell.el?.classList.add("error");
-    if (on === (cell.metadata?.sagebrush?.failed === true)) return;
+    cell.metadata = marked(cell, "failed", on);
+  }
+  // The cell's metadata with its mark sagebrush.`name` set or not.
+  function marked(cell, name, on) {
+    if (on === (cell.metadata?.sagebrush?.[name] === true)) return cell.metadata;
     const sb = { ...sbOf(cell) };
-    if (on) sb.failed = true;
-    else delete sb.failed;
+    if (on) sb[name] = true;
+    else delete sb[name];
     const md = { ...(cell.metadata ?? {}) };
     if (Object.keys(sb).length) md.sagebrush = sb;
     else delete md.sagebrush;
-    cell.metadata = Object.keys(md).length ? md : null;
+    return Object.keys(md).length ? md : null;
+  }
+  // (a cell saved while it ran, its outputs so far with it, is marked so in the document (snapshot), sagebrush.unfinished:
+  //  opened from there it isn't running, and says it was interrupted; its next run, or its result, takes the mark away)
+  //  (`cut`: opened so here; one another device is running now only has the mark)
+  const isCut = (cell) => !!cell.cut && cell.type === "code" && sbOf(cell).unfinished === true;
+  function sayCut(cell) {
+    cell.time.textContent = "interrupted";
+    cell.time.title = "This cell was still running when the notebook was last saved, so its output may be incomplete. Run it again if you need it.";
   }
   // (the outputs in `box` are a host's: the cell holding it is marked so)
   function hostCell(box) {
@@ -3947,6 +3966,7 @@ export function createNotebook(root, opts = {}) {
   // ---------------------------------------------------------- the document
   // A document is {mode, cells: [{id, type?, code, outputs?, n?, attachments?, metadata?}], ...meta}.
   // A cell's metadata (nbformat's: tags, ...) is kept as it is.
+  const RUN_DUE = -1; // (the save timer, set by a run's own changes: never a timeout's number)
   let loading = false, timer = null, lastJson = null, store = null, unsubscribe = null, saveChain = Promise.resolve(), savesPending = 0, guarded = false, typed = false, attachSeq = 0, attaching = null;
   // The document shown, from when it is loaded until another is (or it is
   // detached): what is known of it, which its saves keep to, even one still
@@ -4151,6 +4171,7 @@ export function createNotebook(root, opts = {}) {
       const updated = { ...target, n: countKey(n), outputs: numbered ? outputs.map((o) =>
         o.output_type === "execute_result" ? { ...o, execution_count: n } : o) : outputs };
       setFailed(updated, result.failed);
+      updated.metadata = marked(updated, "unfinished", false);
       setHostOutputs(updated, result.host);
       if (!updated.metadata) delete updated.metadata;
       if (!result.blank && !result.interrupted) rememberTime(updated, result.ms);
@@ -4290,9 +4311,13 @@ export function createNotebook(root, opts = {}) {
           : c.type === "raw"
             ? { id: c.id, type: "raw", code: textOf(c), ...(c.attachments ? { attachments: c.attachments } : {}) }
             : { id: c.id, ...resultOf(c), ...(c.ms != null ? { ms: c.ms } : {}) }),
-        ...(c.metadata ? { metadata: c.metadata } : {}),
+        ...metadataOf(c),
       }))),
     };
+  }
+  function metadataOf(c) {
+    const md = c.unfinished && c.type === "code" ? marked(c, "unfinished", true) : c.metadata;
+    return md ? { metadata: md } : {};
   }
   // Changes (edits, cells added, moved or removed, new output) are reported
   // half a second after the last one, and only if the document changed.
@@ -4637,10 +4662,15 @@ export function createNotebook(root, opts = {}) {
     throw new Error("changed elsewhere each time it was saved");
   }
   cellsEl.addEventListener("input", schedule);
-  // (not a running cell's clock, which ticks more often than schedule() waits: with it nothing typed was saved till the
-  // run ended)
-  const clock = (r) => r.target.nodeType === 1 && r.target.classList.contains("time") && !!r.target.closest(".cell.running");
-  const observer = new MutationObserver((rs) => { if (!rs.every(clock)) schedule(); });
+  // What a run itself changes in its cell (the clock four times a second, the prompt, what it prints) is saved with the
+  // next save, at the latest its end's: it neither puts off a save of what is typed meanwhile, as it did, nor makes one,
+  // so a cell that prints for an hour doesn't write the notebook again and again.  (RUN_DUE: due, with no time set: a
+  // page hidden, closed or showing another notebook saves it, as anything due.)
+  const byRun = ({ target: t }) => { const el = t.nodeType === 1 ? t : t.parentElement; return !!el?.closest(".cell.running, .cell.queued") && !el.closest(".ed"); };
+  const observer = new MutationObserver((rs) => {
+    if (!rs.every(byRun)) schedule();
+    else if (!timer && !loading) { timer = RUN_DUE; guard(); }
+  });
   observer.observe(cellsEl, { childList: true, subtree: true, characterData: true });
   const onHidden = () => { if (document.visibilityState === "hidden" && timer) flush(); };
   addEventListener("visibilitychange", onHidden);
@@ -4695,6 +4725,8 @@ export function createNotebook(root, opts = {}) {
       cell.ms = typeof c.ms === "number" && c.ms >= 0 ? c.ms : null;
       // (and one this interpreter's scheduler left stale while the notebook wasn't shown: a run it stopped then)
       if (opts.staleOnLoad && (!kernel?.ran?.has(cell.id) || kernel?.reactive?.stale?.has(cell.id))) markStale(cell);
+      cell.cut = true;
+      if (isCut(cell)) sayCut(cell);
     }
   }
   // Show a document, replacing what is there.
@@ -4817,6 +4849,7 @@ export function createNotebook(root, opts = {}) {
     settle(c);
     c.el.classList.remove("cancelled", "error");
     setFailed(c, r.failed);
+    c.metadata = marked(c, "unfinished", false);
     // (a reactive run's count is its cell's place, also with no interpreter to number the cells)
     const place = r.executed?.numbered && c.position == null ? cells().filter((x) => x.type === "code").indexOf(c) + 1 : r.n;
     setPrompt(c, `[${place}]`);
@@ -4932,6 +4965,7 @@ export function createNotebook(root, opts = {}) {
       // (the note of a file's line ends (nbformat.js) goes with the text it is of, not with the metadata's merge: an edit
       //  there drops it, which is no change of the metadata)
       if (named && JSON.stringify(c.metadata ?? null) !== JSON.stringify(rc.metadata ?? null)) {
+        const cut = isCut(c);
         const [lm, ln] = splitNote(c.metadata), [rm, rn] = splitNote(rc.metadata), [bm, bn] = b ? splitNote(JSON.parse(b.metadata)) : [];
         const theirs = JSON.stringify(rm);
         const changed = JSON.stringify(lm) !== theirs, mine = changed && b && JSON.stringify(bm) === theirs; // (changed here only: kept)
@@ -4939,6 +4973,7 @@ export function createNotebook(root, opts = {}) {
         if (mine || note !== rn) dirty = true;
         c.metadata = joinNote(mine ? lm : rm, note); // (dropped below if the merged text is another)
         if (changed && !mine) showManual(c);
+        if (cut && !isCut(c)) c.time.textContent = c.time.title = ""; // (its run ended after all, on the device it is on)
       }
       // the last run time (a cache, never a conflict): a change here only is
       // kept; otherwise the incoming one, unless it has none (cleared by a replacement that says so, `ms: null`, or by a
