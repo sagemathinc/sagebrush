@@ -1,0 +1,322 @@
+// The person's terminals on the assembled host (host/src/term/terms.ts, verbs/term.ts), with real shells over the real
+// transport: who may open one, whose it is, what is kept, that a cut connection loses and repeats no byte, that typing
+// keeps its order over a slow link, the limits, and how each ends.
+//   bun host/test/test-term.mjs
+// ci: checks.1 order=60 runner=bun
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { startHost } from "../src/main.ts";
+import { ERR } from "../src/protocol.ts";
+import { fingerprint } from "../src/sessions.ts";
+import { ALL_MAX, KEEP, OWN_MAX, WINDOW } from "../src/term/terms.ts";
+import { connectClient, keyOf, newDevice, pairedClient } from "./client.mjs";
+import { check, tempHome, until } from "./kit.mjs";
+
+const { ok, done } = check("term");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const root = tempHome("sbterm-"), home = join(root, "home"), hostDir = join(home, ".sagebrush-host");
+mkdirSync(join(home, "proj"), { recursive: true });
+const STUBS = new URL("./stubs/", import.meta.url).pathname;
+// (a plain shell with a fixed prompt; and what the host holds that no shell may be given)
+Object.assign(process.env, { SHELL: "/bin/sh", PS1: "$ ", SB_RELAY_TOKEN: "relay-token-value", SAGEBRUSH_API_KEY: "api-key-value", SB_PLAIN: "plain-value" });
+const logs = [];
+const H = startHost({ dir: hostDir, name: "Test Box", work: join(home, "work"), home, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: (s) => logs.push(s) });
+const at = { url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw };
+const pair = async (device, kind = "browser", o = {}) => (await pairedClient({ ...at, ...o, device }, { kind, code: H.pairingLink().code })).client;
+const again = async (device, o = {}) => (await pairedClient({ ...at, ...o, device }, { kind: "browser" })).client;
+const D1 = newDevice(), D2 = newDevice();
+const A = await pair(D1), B = await pair(D2);
+const S = { cols: 100, rows: 30 }, b64 = (s) => Buffer.from(s).toString("base64");
+/** A client's output of one terminal as a page keeps it: `skipped` counts bytes the host left out, `odd` any that came twice. */
+function screen(c, id, from = 0) {
+  const s = { from, at: from, parts: [], ats: [], skipped: 0, odd: 0, seen: 0, ack: true,
+    take() {
+      for (; s.seen < c.notes.length; s.seen++) {
+        const n = c.notes[s.seen];
+        if (n.method !== "term.data" || n.params.id !== id) continue;
+        const d = Buffer.from(n.params.data, "base64");
+        if (n.params.at > s.at) s.skipped += n.params.at - s.at;
+        if (n.params.at < s.at) s.odd++;
+        s.at = n.params.at + d.length; s.parts.push(d); s.ats.push(n.params.at);
+        if (s.ack) void c.call("term.ack", { id, at: s.at });
+      }
+      return s;
+    },
+    bytes: () => Buffer.concat(s.take().parts), text: () => s.bytes().toString("utf8") };
+  return s;
+}
+const exits = (c, id) => c.notes.filter((n) => n.method === "term.exit" && n.params.id === id).map((n) => n.params);
+const type = (c, id, text) => c.call("term.input", { id, data: b64(text) });
+const why = (r) => r.error?.data?.reason;
+
+// ================= who may
+{
+  const cli = await pair(newDevice(), "cli");
+  const names = ["open", "attach", "input", "ack", "resize", "close", "end", "list"].map((n) => `term.${n}`);
+  const rs = await Promise.all(names.map((n) => cli.call(n, { id: "main", ...S })));
+  ok(rs.every((r) => r.error?.code === ERR.NOT_ALLOWED && /isn't for a cli/.test(r.error.message)), "a paired device that isn't a browser: every term verb refused", rs);
+  ok(!H.tools.names().some((n) => /term|shell/i.test(n)), "no agent's tool is a terminal", H.tools.names());
+  const { client: X } = await connectClient({ ...at, device: newDevice() });
+  void X.call("term.open", { id: "main", ...S });
+  ok((await X.closed).code === 4400 && H.terms.list({ key: "" }).length === 0, "before hello: the connection is closed, and nothing was started");
+  cli.close();
+}
+
+// ================= params
+{
+  const refused = async (m, p) => (await A.call(m, p)).error?.code === ERR.BAD_PARAMS;
+  ok((await Promise.all([{ run: "id" }, { argv: ["id"] }, { env: { X: "1" } }, { account: "x" }, { signIn: { agent: "claude", id: "a", env: {} } }, { signIn: { agent: "claude", id: "a" }, cwd: "/" }].map((x) => refused("term.open", { id: "t", ...S, ...x })))).every(Boolean), "term.open with a program, arguments, a variable or an unknown field: refused, never ignored");
+  ok((await Promise.all([{ id: "../x" }, { id: "" }, { id: "a/b" }, { id: "x".repeat(41) }, { cols: 9 }, { cols: 501 }, { rows: 2 }, { rows: 1.5 }, { cwd: "proj" }, { cwd: "/a\u0007" }].map((x) => refused("term.open", { id: "t", ...S, ...x })))).every(Boolean), "a bad id, size or folder: refused");
+  ok(await refused("term.input", { id: "main", data: "A" }) && await refused("term.input", { id: "main", data: b64("x".repeat((64 << 10) + 1)) }), "input that isn't base64, or over 64 KiB: refused");
+  const s = await A.call("term.open", { id: "si", ...S, signIn: { agent: "claude", id: "a" } });
+  ok(why(s) === "unsupported", "a sign-in on a host that has none to give: refused, said plainly", s);
+  ok((await A.call("term.list", {})).result?.terminals.length === 0, "none of these started anything");
+}
+
+// ================= the shell
+const o1 = await A.call("term.open", { id: "main", ...S });
+const sA = screen(A, "main");
+ok(o1.result?.joined === false && o1.result.cwd === home && o1.result.cols === 100, "the shell opens, in the home folder", o1);
+await type(A, "main", "stty -echo; echo pid=$$; env > env.txt; stty size; tty; echo re''ady\n");
+ok(await until(() => sA.text().includes("ready")), "it runs what's typed", sA.text());
+const shellPid = Number(/pid=(\d+)/.exec(sA.text())?.[1]);
+ok(/30 100/.test(sA.text()) && /\/dev\/(pts|tty)/.test(sA.text()), "in a real terminal of the page's size");
+const env = readFileSync(join(home, "env.txt"), "utf8");
+ok(!/relay-token-value|api-key-value/.test(env) && /SB_PLAIN=plain-value/.test(env) && /TERM=xterm-256color/.test(env), "its environment is the host's without the host's secrets");
+await A.call("term.resize", { id: "main", cols: 80, rows: 24 });
+await type(A, "main", "stty size\n");
+ok(await until(() => sA.text().includes("24 80")), "resized");
+
+// another browser joins it; its screen, and both see what follows
+ok((await B.call("term.input", { id: "main", data: b64("echo no\n") })).error?.data?.reason === "gone", "a browser that hasn't joined can't type in it");
+const j = await B.call("term.open", { id: "main", ...S });
+const sB = screen(B, "main");
+ok(j.result?.joined === true && j.result.run === o1.result.run && await until(() => sB.text().includes("ready")), "a second browser joins the same shell and gets what it showed", j);
+await type(B, "main", "echo from-b\n");
+ok(await until(() => sA.text().includes("from-b") && sB.text().includes("from-b")), "both see what either types");
+ok((await A.call("term.list", {})).result.terminals[0].attached === 2, "…and the list says two browsers show it");
+await B.call("term.close", { id: "main" });
+B.close();
+await sleep(50);
+ok(alive(shellPid) && (await A.call("term.list", {})).result.terminals[0].attached === 1, "a browser that leaves: the shell goes on");
+
+// ================= typing keeps its order over a slow link (each way held 150 ms, and cut into odd pieces)
+const proxies = [];
+function slow(ms, piece) {
+  const later = (sock, d) => { const b = Buffer.from(d); for (let i = 0; i < b.length; i += piece) { const x = b.subarray(i, i + piece); setTimeout(() => { sock.q = Buffer.concat([sock.q ?? Buffer.alloc(0), x]); flush(sock); }, ms); } };
+  const flush = (s) => { if (!s.q?.length || !s.up) return; const n = s.write(s.q); s.q = s.q.subarray(Math.max(0, n)); };
+  const p = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: {
+    open(c) { c.up = true; c.early = []; void Bun.connect({ hostname: "127.0.0.1", port: H.transport.loopbackPort, socket: { open(h) { h.up = true; h.peer = c; c.peer = h; for (const d of c.early) later(h, d); }, data(h, d) { later(c, d); }, drain: flush, close() { c.end(); } } }); },
+    data(c, d) { if (c.peer) later(c.peer, d); else c.early.push(Buffer.from(d)); }, drain: flush, close(c) { c.peer?.end(); } } });
+  proxies.push(p);
+  return { url: `ws://127.0.0.1:${p.port}/sagebrush` };
+}
+{
+  const C = await again(D1, slow(150, 700));
+  await C.call("term.open", { id: "typing", ...S, cwd: join(home, "proj") });
+  const sc = screen(C, "typing");
+  await type(C, "typing", "stty raw -echo; echo go''on; head -c 6000 > typed.txt; echo al''l\n");
+  await until(() => sc.text().includes("goon"));
+  const keys = Array.from({ length: 1500 }, (_, i) => String(i % 1000).padStart(3, "0") + ",");
+  const t0 = performance.now();
+  const answers = [];
+  // (as a page does: 60 at a time on their way, the next without waiting for their answers one by one)
+  for (let i = 0; i < keys.length; i += 60) answers.push(...(await Promise.all(Array.from({ length: Math.min(60, keys.length - i) / 10 }, (_, k) => type(C, "typing", keys.slice(i + k * 10, i + k * 10 + 10).join(""))))));
+  ok(answers.every((r) => r.result) && await until(() => sc.text().includes("all")) && readFileSync(join(home, "proj", "typed.txt"), "utf8") === keys.join(""), `6000 characters in ${answers.length} calls, sent before the answers came, over a link of 300 ms: all, in order (${Math.round(performance.now() - t0)} ms)`);
+  await C.call("term.end", { id: "typing" });
+  C.close();
+}
+
+// ================= a cut connection: no byte lost, none twice, wherever it's cut
+{
+  const E = "\x1b", piece = `é漢🙂${E}[1;38;2;10;200;30mgreen${E}[0m${E}]0;títle\x07|`;
+  const want = Buffer.from(piece.repeat(40));
+  writeFileSync(join(home, "proj", "bytes.bin"), want);
+  let C = await again(D1);
+  const o = await C.call("term.open", { id: "cut", ...S, cwd: join(home, "proj") });
+  let sc = screen(C, "cut");
+  await type(C, "cut", "stty raw -echo; printf 'BEG''IN'; cat bytes.bin; printf 'EN''D'\n");
+  await until(() => sc.text().includes("END"));
+  const all = sc.bytes(), start = all.indexOf("BEGIN") + 5, one = Buffer.byteLength(piece);
+  ok(all.subarray(start, start + want.length).equals(want), "the bytes come as the program wrote them");
+  // (from every byte of one round of it: in the middle of each multi-byte character and of each escape sequence)
+  let good = 0;
+  for (let k = 0; k < one; k++) {
+    const have = start + one * 3 + k, D = k % 8 ? C : ((C.close(), C = await again(D1)));
+    const from = D.notes.length;
+    const r = await D.call("term.attach", { id: "cut", have, run: o.result.run });
+    await until(() => D.notes.slice(from).some((n) => n.method === "term.data" && n.params.at + Buffer.from(n.params.data, "base64").length >= all.length));
+    const ds = D.notes.slice(from).filter((n) => n.method === "term.data");
+    if (r.result?.total === all.length && ds[0].params.at === have && Buffer.concat([all.subarray(0, have), ...ds.map((n) => Buffer.from(n.params.data, "base64"))]).equals(all)) good++;
+  }
+  ok(good === one, `taken up again from each of ${one} places, inside characters and escape sequences: the same bytes every time`, good);
+  // (output while nobody is connected, then the rest of it)
+  await type(C, "cut", "sleep 0.4; printf 'WHILE''-AWAY'\n");
+  C.close();
+  await sleep(900);
+  C = await again(D1);
+  const back = await C.call("term.attach", { id: "cut", have: all.length, run: o.result.run });
+  sc = screen(C, "cut", all.length);
+  ok(back.result?.joined && await until(() => sc.text().includes("WHILE-AWAY")) && !sc.skipped && !sc.odd, "what it wrote with no page connected comes after", sc.text());
+  const wrong = await C.call("term.attach", { id: "cut", have: 5, run: "another" });
+  const first = C.notes.length;
+  await until(() => C.notes.length > first);
+  ok(wrong.result?.run === o.result.run && C.notes.slice(first).find((n) => n.method === "term.data")?.params.at === 0, "a count from another run of it says nothing: all that's kept is sent, from its start");
+  await C.call("term.end", { id: "cut" });
+  C.close();
+}
+
+// ================= whose it is
+const B2 = await again(D2);
+{
+  await A.call("term.open", { id: "own", ...S, cwd: join(home, "proj") });
+  const s = screen(A, "own");
+  await type(A, "own", "echo pid=$$ in=$PWD\n");
+  ok(await until(() => s.text().includes(`in=${join(home, "proj")}`)), "a shell in a folder starts there");
+  const tries = [await B2.call("term.attach", { id: "own", have: 0 }), await B2.call("term.input", { id: "own", data: b64("x") }), await B2.call("term.resize", { id: "own", ...S }), await B2.call("term.attach", { id: "never", have: 0 })];
+  ok(tries.every((r) => why(r) === "gone") && tries[0].error.message === tries[3].error.message, "another browser can't attach, type or resize, and is told the same as for one that never was", tries);
+  await B2.call("term.close", { id: "own" });
+  const l = (await B2.call("term.list", {})).result.terminals.find((t) => t.id === "own");
+  ok(l && l.mine === false && l.device === fingerprint(keyOf(D1)) && Object.keys(l).sort().join() === "attached,device,id,kind,mine,since", "the list says it's there, whose and since when, and no more", l);
+  ok((await B2.call("term.end", { id: "own" })).result?.ended === false, "ending it by its id alone: not this browser's");
+  const e = await B2.call("term.end", { id: "own", device: l.device });
+  ok(e.result?.ended === true && await until(() => exits(A, "own").length === 1) && /in this or another browser/.test(exits(A, "own")[0].why), "…but the person may end it from another browser, and its page is told", exits(A, "own"));
+  const denied = await A.call("term.open", { id: "d", ...S, cwd: hostDir });
+  ok(why(denied) === "refused", "a shell in the host's own folder: refused", denied);
+  const lost = await A.call("term.open", { id: "l", ...S, cwd: join(home, "nowhere") });
+  ok(lost.result?.cwd === home && /isn't there any more/.test(lost.result.note), "a folder that's gone: the home folder, and it says so", lost);
+  await A.call("term.close", { id: "l" });
+  ok(why(await A.call("term.open", { id: "main", ...S, cwd: join(home, "proj") })) === undefined, "opening the shell while it runs only joins it");
+}
+
+// ================= limits
+{
+  const rs = [];
+  for (let i = 0; i <= OWN_MAX; i++) rs.push(await A.call("term.open", { id: `n${i}`, ...S, cwd: home }));
+  ok(rs.slice(0, OWN_MAX).every((r) => r.result) && why(rs[OWN_MAX]) === "limit", `at most ${OWN_MAX} of a browser's own`, rs.at(-1));
+  // (a program that doesn't read)
+  await type(A, "n0", "stty raw -echo; sleep 30\n");
+  await sleep(300);
+  const big = b64("y".repeat(64 << 10)), ins = [];
+  for (let i = 0; i < 20; i++) ins.push(await A.call("term.input", { id: "n0", data: big }));
+  ok(ins.filter((r) => r.result).length <= 16 && why(ins.at(-1)) === "busy", "typing into a program that doesn't read: at most 1 MiB waits, then refused", ins.filter((r) => r.result).length);
+  for (let i = 0; i < OWN_MAX; i++) await A.call("term.close", { id: `n${i}` });
+  ok((await A.call("term.list", {})).result.terminals.length === 1, "closed ones are gone at once");
+}
+{
+  // (a page that stops saying what it has taken gets a window's worth and no more, and slows nobody)
+  const P = await again(D1);
+  await P.call("term.open", { id: "main", ...S });
+  const sP = screen(P, "main"); sP.ack = false;
+  sA.take();
+  await type(A, "main", "yes 0123456789 | head -c 6000000; echo; echo fl''ood-over\n");
+  ok(await until(() => sA.text().includes("flood-over"), 20_000), "six megabytes of output reach a page that takes them");
+  await sleep(100);
+  const got = sP.bytes().length;
+  ok(got >= WINDOW && got < WINDOW + (64 << 10), "a page that takes nothing is sent its window and no more", got);
+  sP.ack = true;
+  await P.call("term.ack", { id: "main", at: sP.at });
+  ok(await until(() => sP.text().includes("flood-over")) && sP.skipped > 0 && sP.bytes().length - got <= KEEP, "once it does, it goes on from what's still kept, and can tell what it missed", { skipped: sP.skipped });
+  // (A lacks nothing, so a byte's place in what A has is its number)
+  await until(() => sP.take().at === sA.take().at);
+  const whole = sA.bytes();
+  ok(!sA.skipped && !sA.odd && sP.parts.every((d, i) => d.equals(whole.subarray(sP.ats[i], sP.ats[i] + d.length))) && sP.at === whole.length, "…each piece at the byte it says, up to the last");
+  P.close();
+}
+
+// ================= how they end
+{
+  const G = await again(D1);
+  await G.call("term.open", { id: "bye", ...S, cwd: home });
+  const s = screen(G, "bye");
+  await type(G, "bye", "head -c 700000 /dev/zero | tr '\\0' z; echo la''st; exit 7\n");
+  ok(await until(() => exits(G, "bye").length) && exits(G, "bye")[0].code === 7 && s.text().trimEnd().endsWith("last"), "exit: its code, after the last of its output", exits(G, "bye"));
+  ok(G.notes.findLastIndex((n) => n.method === "term.data" && n.params.id === "bye") < G.notes.findIndex((n) => n.method === "term.exit" && n.params.id === "bye"), "…and no output after it");
+  // (one that ended while its page was away: told when it comes back)
+  await G.call("term.open", { id: "away", ...S, cwd: home });
+  await type(G, "away", "sleep 0.3; echo res''ult; exit 3\n");
+  G.close();
+  await sleep(900);
+  const G2 = await again(D1);
+  const r = await G2.call("term.attach", { id: "away", have: 0 });
+  const s2 = screen(G2, "away");
+  ok(r.result && await until(() => exits(G2, "away")[0]?.code === 3) && s2.text().includes("result"), "one that ended with no page connected: its output and its code, when the page is back", exits(G2, "away"));
+  ok(why(await G2.call("term.attach", { id: "away", have: 0 })) === "gone", "…once");
+  // (a program that ignores the hang-up is killed)
+  H.terms.o.graceMs = 300;
+  await G2.call("term.open", { id: "deaf", ...S, cwd: home });
+  const s3 = screen(G2, "deaf");
+  await type(G2, "deaf", "stty -echo; trap '' HUP; echo pid=$$.; exec sleep 300\n");
+  await until(() => /pid=\d+\./.test(s3.text()));
+  const deaf = Number(/pid=(\d+)\./.exec(s3.text())?.[1]);
+  await G2.call("term.end", { id: "deaf" });
+  ok(deaf > 1 && await until(() => !alive(deaf)), "a shell that ignores the hang-up is killed", deaf);
+  // (with no page: kept for its device, then ended)
+  H.terms.o.detachedMs = 400;
+  await G2.call("term.open", { id: "left", ...S, cwd: home });
+  const s4 = screen(G2, "left");
+  await type(G2, "left", "stty -echo; echo pid=$$.\n");
+  await until(() => /pid=\d+\./.test(s4.text()));
+  const left = Number(/pid=(\d+)\./.exec(s4.text())?.[1]);
+  // (and the shell with no page at all, for longer than that)
+  await A.call("term.close", { id: "main" });
+  await G2.call("term.open", { id: "main", ...S });
+  G2.close();
+  await sleep(150);
+  ok(alive(left), "a browser's own shell stays while its connection is away");
+  ok(await until(() => !alive(left)), "…and ends when nobody came back");
+  await sleep(500);
+  const back = await A.call("term.open", { id: "main", ...S });
+  ok(back.result?.run === o1.result.run && alive(shellPid), "…the same shell when a page comes back, however long after", back);
+  H.terms.o.detachedMs = undefined;
+}
+
+// ================= sign-ins (the host's part is a stand-in: what it gives is what runs)
+{
+  const calls = [], ended = [];
+  H.terms.o.signIn = async (agent, id) => { calls.push([agent, id]); await sleep(20); return id === "work" ? { argv: ["/bin/sh", "-c", "echo dir=$CLAUDE_CONFIG_DIR token=[$SB_RELAY_TOKEN]; read code; echo got-$code"], env: { CLAUDE_CONFIG_DIR: "/tmp/acct-work" } } : null; };
+  H.terms.o.signInEnded = (agent, id) => ended.push([agent, id]);
+  ok(why(await A.call("term.open", { id: "si", ...S, signIn: { agent: "claude", id: "nope" } })) === "refused", "a sign-in the host doesn't know: refused");
+  const n = logs.length;
+  const r = await A.call("term.open", { id: "si", ...S, signIn: { agent: "claude", id: "work" } });
+  const s = screen(A, "si");
+  ok(r.result?.joined === false && await until(() => s.text().includes("dir=/tmp/acct-work token=[]")), "a sign-in runs exactly what the host gave, with its variable and no host secret", s.text());
+  await type(A, "si", "pasted-code-123\n");
+  ok(await until(() => exits(A, "si").length) && s.text().includes("got-pasted-code-123") && ended.length === 1 && ended[0].join() === "claude,work", "when it ends the host reads that sign-in's status again, once", ended);
+  const said = logs.slice(n).join("\n");
+  ok(/sign-in opened/.test(said) && /ended/.test(said) && !/work|pasted|acct|echo/.test(said), "the log says one opened and ended: not which, nor what it showed or was typed", said);
+  // (its browser removed while the host still looks it up: nothing starts)
+  H.terms.o.signIn = async () => { await sleep(200); return { argv: ["/bin/sh", "-c", `touch ${join(home, "started")}; sleep 30`] }; };
+  const D3 = newDevice(), R = await pair(D3);
+  await R.call("term.open", { id: "rem", ...S, cwd: home });
+  const sr = screen(R, "rem");
+  await type(R, "rem", "stty -echo; echo pid=$$.\n");
+  await until(() => /pid=\d+\./.test(sr.text()));
+  const pid = Number(/pid=(\d+)\./.exec(sr.text())?.[1]);
+  await R.call("term.open", { id: "main", ...S });
+  void R.call("term.open", { id: "late", ...S, signIn: { agent: "claude", id: "x" } });
+  await sleep(50);
+  await A.call("device.remove", { key: keyOf(D3) });
+  ok((await R.closed).code === 4403 && pid > 1 && await until(() => !alive(pid), 2000), "a removed browser: its connection and its own shell end at once");
+  await sleep(300);
+  ok(!existsSync(join(home, "started")) && alive(shellPid) && !H.terms.list({ key: "" }).some((t) => t.device === fingerprint(keyOf(D3)) && t.kind !== "shell"), "…a sign-in it had asked for never starts, and the shell goes on");
+}
+
+// ================= the host's own limit, and its stop
+{
+  const devs = [];
+  let n = 0, refusal = null;
+  while (n < ALL_MAX + 1 && !refusal) {
+    if (n % OWN_MAX === 0) devs.push(await pair(newDevice()));
+    const r = await devs.at(-1).call("term.open", { id: `z${n}`, ...S, cwd: home });
+    if (r.error) refusal = r; else n++;
+  }
+  ok(n === ALL_MAX - 1 && why(refusal) === "limit", `at most ${ALL_MAX} on the host, one place always the shell's`, { n, refusal });
+  H.stop();
+  ok(await until(() => !alive(shellPid)), "the host stops: the shell with it");
+  ok(await until(() => /host is stopping/.test(exits(A, "main").at(-1)?.why ?? "")), "…and its page is told why", exits(A, "main"));
+  ok(!logs.some((l) => /from-b|flood-over|proj/.test(l)), "nothing typed or shown is ever in the log");
+}
+for (const p of proxies) p.stop(true);
+await done();
