@@ -50,6 +50,8 @@ const CODE = {
   z2: `z = 2`,
   bad: `w = 5\nopen("bad.txt", "a").write("b")\nraise ValueError("half done")`,
   dep: `print("w is", w)`,
+  h1: `h = 1`,
+  h2: `open("h.txt", "a").write("h")\nprint("h is", h)`,
 };
 const file = join(home, "proj", "run.ipynb");
 writeFileSync(file, JSON.stringify({ cells: Object.entries(CODE).map(([id, source]) => ({ cell_type: "code", id, metadata: {}, source, execution_count: null, outputs: [] })), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 }, null, 1));
@@ -118,12 +120,39 @@ try {
   ok("HN-where", await seen(`/Runs on lab box/.test(${word("hnb-where")})`), "a host's notebook says it runs on that host", await ev(word("hnb-where")));
   ok("HN-not-started", H.kernels.count() === 0, "opening it starts nothing there");
 
+  // ---- a change of the file by another program runs nothing there: what it affects waits for a Run
+  const inFile = (f) => { const d = JSON.parse(readFileSync(file, "utf8")); d.cells = f(d.cells); writeFileSync(file, JSON.stringify(d, null, 1)); };
+  const isCell = (k) => (c) => [c.source].flat().join("") === CODE[k];
+  const whole0 = readFileSync(file, "utf8");
+  inFile((l) => l.filter((c) => !isCell("first")(c)));
+  await until(`!${cell("first")} && !!${cell("after")}`, 15000);
+  await sleep(2500);
+  ok("HN-elsewhere", H.kernels.count() === 0 && !(await ev(`!!${nb}.querySelector(".cell.running, .cell.queued")`)) && !(await ev(out("after"))), "nothing run yet, and a cell removed in the file: no kernel starts, and the cells that used it don't run", [H.kernels.count(), await ev(out("after"))]);
+  writeFileSync(file, whole0);
+  await until(`!!${cell("first")}`, 15000);
+  await sleep(1000);
+  ok("HN-elsewhere-back", H.kernels.count() === 0, "…nor when it's put back");
+
   // ---- a cell runs there, in the notebook's folder, and its output is saved to the host's file
   await run("first");
   ok("HN-run", await seen(`${out("first")}.trim() === "proj only-on-the-host"`, 60000), "a cell runs on the host, in the notebook's folder, with its files", await ev(`[${out("first")}, ${word("hnb-warn")}, ${word("hnb-kstate")}]`));
   await shot("run");
   ok("HN-one", H.kernels.count() === 1, "one kernel there", H.kernels.count());
   ok("HN-saved", await onHost(() => /proj only-on-the-host/.test(readFileSync(file, "utf8"))), "its output is saved to the host's file");
+
+  // ---- the same with a kernel running
+  const hs = () => { try { return readFileSync(join(home, "proj", "h.txt"), "utf8"); } catch { return ""; } };
+  await run("h2"); // (and h1 before it)
+  await until(`${out("h2")}.trim() === "h is 1" && ${idle("h2")}`, 20000);
+  await onHost(() => /h is 1/.test(readFileSync(file, "utf8")));
+  await sleep(500);
+  const hs0 = hs();
+  inFile((l) => l.filter((c) => !isCell("h1")(c)));
+  await until(`!${cell("h1")}`, 15000);
+  await sleep(2500);
+  ok("HN-elsewhere-ran", hs() === hs0 && (await ev(`${cell("h2")}.classList.contains("stale") && ${out("h2")}.trim() === "h is 1"`)), "a cell that ran removed in the file: what used it isn't run again, only marked as not up to date", [hs0, hs(), await ev(`${cell("h2")}?.className`), await ev(out("h2"))]);
+  await run("h2");
+  ok("HN-elsewhere-run", await seen(`/NameError/.test(${out("h2")}) && ${idle("h2")}`, 20000) && hs() === hs0 + "h", "…till the person runs it", [hs(), await ev(out("h2"))]);
 
   // ---- Stop
   await run("long");
@@ -287,7 +316,7 @@ try {
   await ev(`(localStorage.setItem(${JSON.stringify(hostKernels[0])}, ${JSON.stringify(hostKernels[1])}), true)`);
   await show();
   await sleep(1000);
-  ok("HN-close-early-open", readFileSync(file, "utf8") === whole && (await ev(`${nb}.querySelectorAll(".cell").length`)) >= Object.keys(CODE).length, "…and opened again, it's all there");
+  ok("HN-close-early-open", readFileSync(file, "utf8") === whole && (await ev(`${nb}.querySelectorAll(".cell").length`)) >= Object.keys(CODE).length - 1, "…and opened again, it's all there");
   ok("HN-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

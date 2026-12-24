@@ -288,6 +288,8 @@ export function mountPlaceNotebook(o: {
     const execute = k.execute.bind(k);
     k.execute = (code: string, opts: unknown, sink: any) => {
       if (!alive || closing) return sink?.stopped?.("\nNot run: this notebook was closed.\n");
+      // (only names to delete, a removed cell's: no interpreter, none to delete, and none is started for it)
+      if (!code && (opts as { cell?: string })?.cell === undefined && (!k.worker || k.worker.dead)) return sink?.done?.(0);
       if (!k.worker || k.worker.dead) { try { k.start(); } catch (e) { return sink?.stopped?.(`\nNot run: ${String((e as Error)?.message ?? e)}\n`); } }
       const { cell, mode } = (opts ?? {}) as { cell?: string; mode?: string };
       if (onHost && cell && sink) {
@@ -342,7 +344,7 @@ export function mountPlaceNotebook(o: {
       if (why) { chrome.warn(why); refused = true; } else if (refused) { refused = false; if (!warned) chrome.unwarn(); }
       return !!why;
     };
-    made = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: reactiveHere(), analyzer, remotePictures: "click", refuseRun, cantRun: (m: string) => !!cantRun(m), ...((locked = !doc.writable()) ? { readOnly: true } : {}) });
+    made = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: reactiveHere(), analyzer, remotePictures: "click", holdRemote: () => onHost, refuseRun, cantRun: (m: string) => !!cantRun(m), ...((locked = !doc.writable()) ? { readOnly: true } : {}) });
     if (!alive) { made.destroy?.(); return; }
     // (a kernel this browser had for it, from before a reload or a closed tab, is taken back now, with its variables; none
     //  is started by opening a notebook. What it ran already isn't run again for a cell that uses it, if it would run the
