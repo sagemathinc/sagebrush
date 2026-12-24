@@ -1950,6 +1950,61 @@
    "reason": "formatC(drop0trailing = TRUE) with \"e+\" in small.mark: refused (A3)",
    "sha256": "c65bb5d9067e3b019e2b4a84b5e6b4eeb68e7df5721d9b640100c50021e5d233"
   },
+  "rill-tests/print/test_906.R#fc-digits-0-lead-no-1": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\", digits = 0) of a number that R 4.5.3 shows with wrong digits: refused (A3, design/rill.md)",
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
+  },
+  "rill-tests/print/test_906.R#fc-digits-0-small-no-1": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\", digits = 0) of a number that R 4.5.3 shows with wrong digits: refused (A3, design/rill.md)",
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
+  },
+  "rill-tests/print/test_906.R#fc-digits-0-small-no-2": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\", digits = 0) of a number that R 4.5.3 shows with wrong digits: refused (A3, design/rill.md)",
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
+  },
+  "rill-tests/print/test_906.R#fc-digits-0-small-no-3": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\", digits = 0) of a number that R 4.5.3 shows with wrong digits: refused (A3, design/rill.md)",
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
+  },
+  "rill-tests/print/test_906.R#fc-digits-0-width-no-1": {
+   "class": "r-inexact",
+   "reason": "formatC(digits = 0) of an integer longer than 10 characters: R 4.5.3 cuts it short, Rill refuses it",
+   "sha256": "ec0fd53c0e0538aece73649f6625b81e2a7e74f2a0508b2eaa39ebd790f02fe6"
+  },
+  "rill-tests/print/test_906.R#fc-digits-0-width-no-2": {
+   "class": "r-inexact",
+   "reason": "formatC(digits = 0) of an integer longer than 10 characters: R 4.5.3 cuts it short, Rill refuses it",
+   "sha256": "ec0fd53c0e0538aece73649f6625b81e2a7e74f2a0508b2eaa39ebd790f02fe6"
+  },
+  "rill-tests/print/test_906.R#fc-tie-strip": {
+   "class": "r-inexact",
+   "reason": "formatC(format = fg): a number that rounds up to a power of ten from 1e23 on: R shows a double beside the nearest one for some (design/rill.md)",
+   "sha256": "fab80f117bf748b146564a34fb6a471e1652248065218df7c3666b22ee1b1a70"
+  },
+  "rill-tests/print/test_906.R#fc-tie-strip-no-1": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\") of a number within some 1e-12 of where R 4.5.3 starts to round it up: refused (A3, design/rill.md)",
+   "sha256": "f14b515666be8a01dcf637dd936abfe12b506657a5abfa0562ce4517d6ef1f05"
+  },
+  "rill-tests/print/test_906.R#fc-tie-strip-no-2": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\") of a number within some 1e-12 of where R 4.5.3 starts to round it up: refused (A3, design/rill.md)",
+   "sha256": "f14b515666be8a01dcf637dd936abfe12b506657a5abfa0562ce4517d6ef1f05"
+  },
+  "rill-tests/print/test_906.R#fc-tie-strip-no-3": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\") of a number within some 1e-12 of where R 4.5.3 starts to round it up: refused (A3, design/rill.md)",
+   "sha256": "f14b515666be8a01dcf637dd936abfe12b506657a5abfa0562ce4517d6ef1f05"
+  },
+  "rill-tests/print/test_906.R#fc-tie-refused-no-1": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\") of a number within some 1e-12 of where R 4.5.3 starts to round it up: refused (A3, design/rill.md)",
+   "sha256": "f14b515666be8a01dcf637dd936abfe12b506657a5abfa0562ce4517d6ef1f05"
+  },
   "rill-tests/lm/test_5.R#perfect-spread-overflow-origin": {
    "class": "r-inexact",
    "reason": "an exact fit: the residuals are 0, R has rounding noise whose squares overflow (documented deviation, design/rill.md section 14)",

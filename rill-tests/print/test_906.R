@@ -367,3 +367,76 @@ formatC(c(1234, 1), big.mark = ".", preserve.width = "common", format = "f", dig
 #-- fc-mark-whole-number
 for (m in c(2, 10, 99999)) print(formatC(c(0.1234567, 12), small.mark = m, digits = 7, format = "f"))
 for (m in c(2, 10, 99999)) print(formatC(c(1.5, 2), decimal.mark = m))
+#-- fc-digits-0-lead
+show <- function(expr, ...) tryCatch(suppressWarnings(print(expr)), error = function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = ""))
+show(formatC(c(1.2, 4.4, 4.6), format = "fg", digits = 0))
+show(formatC(c(5.2), format = "fg", digits = 0))
+show(formatC(c(9.4), format = "fg", digits = 0))
+show(formatC(c(96), format = "fg", digits = 0))
+show(formatC(c(0.52), format = "fg", digits = 0))
+show(formatC(c(0.0052), format = "fg", digits = 0))
+#-- fc-digits-0-lead-no-1
+show <- function(expr, ...) tryCatch(suppressWarnings(print(expr)), error = function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = ""))
+show(formatC(c(52), format = "fg", digits = 0))
+#-- fc-digits-0-small
+show <- function(expr, ...) tryCatch(suppressWarnings(print(expr)), error = function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = ""))
+show(formatC(0.00011, format = "fg", digits = 0))
+show(formatC(0.00052, format = "fg", digits = 0))
+#-- fc-digits-0-small-no-1
+show <- function(expr, ...) tryCatch(suppressWarnings(print(expr)), error = function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = ""))
+show(formatC(0.00009, format = "fg", digits = 0))
+#-- fc-digits-0-small-no-2
+show <- function(expr, ...) tryCatch(suppressWarnings(print(expr)), error = function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = ""))
+show(formatC(0.00001, format = "fg", digits = 0))
+#-- fc-digits-0-small-no-3
+show <- function(expr, ...) tryCatch(suppressWarnings(print(expr)), error = function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = ""))
+show(formatC(0.000012345, format = "fg", digits = 0))
+#-- fc-digits-0-width
+show <- function(expr, ...) tryCatch(suppressWarnings(print(expr)), error = function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = ""))
+show(formatC(1234567890L, digits = 0, width = 8))
+show(formatC(1234567890L, digits = 0, width = 9))
+show(formatC(1234567890L, digits = 0, width = -8))
+show(formatC(1234567890L, digits = 0, width = -9))
+show(formatC(-1234567890L, digits = 0, width = 9))
+show(formatC(-1234567890L, digits = 0, width = -9))
+show(formatC(-123456789L, digits = 0, width = 8))
+show(formatC(-123456789L, digits = 0, width = 9))
+show(formatC(-123456789L, digits = 0, width = -8))
+show(formatC(-123456789L, digits = 0, width = -9))
+#-- fc-digits-0-width-no-1
+show <- function(expr, ...) tryCatch(suppressWarnings(print(expr)), error = function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = ""))
+show(formatC(-1234567890L, digits = 0, width = 8))
+#-- fc-digits-0-width-no-2
+show <- function(expr, ...) tryCatch(suppressWarnings(print(expr)), error = function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = ""))
+show(formatC(-1234567890L, digits = 0, width = -8))
+#-- fc-tie-strip
+show <- function(expr, ...) tryCatch(suppressWarnings(print(expr)), error = function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = ""))
+show(formatC(999.95 - 0.9e-13 * 1000, format = "fg", digits = 4))
+show(formatC(999.95 - 1.1e-13 * 1000, format = "fg", digits = 4))
+show(formatC(1e31 * (1 - 2.2e-12), format = "fg", digits = 3))
+show(formatC(1e31 * (1 - 2.35e-12), format = "fg", digits = 3))
+show(formatC(1e31 * (1 - 2.44e-12), format = "fg", digits = 3))
+show(formatC(1e31 * (1 - 2.5e-12), format = "fg", digits = 3))
+show(formatC(1e32 * (1 - 2.2e-12), format = "fg", digits = 3))
+show(formatC(1e32 * (1 - 2.5e-12), format = "fg", digits = 3))
+show(formatC(1e33 * (1 - 2.2e-12), format = "fg", digits = 3))
+show(formatC(1e33 * (1 - 2.5e-12), format = "fg", digits = 3))
+show(formatC(1e40 * (1 - 2.2e-12), format = "fg", digits = 3))
+show(formatC(1e40 * (1 - 2.5e-12), format = "fg", digits = 3))
+#-- fc-tie-strip-no-1
+show <- function(expr, ...) tryCatch(suppressWarnings(print(expr)), error = function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = ""))
+show(formatC(1e32 * (1 - 2.35e-12), format = "fg", digits = 3))
+#-- fc-tie-strip-no-2
+show <- function(expr, ...) tryCatch(suppressWarnings(print(expr)), error = function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = ""))
+show(formatC(1e32 * (1 - 2.44e-12), format = "fg", digits = 3))
+#-- fc-tie-strip-no-3
+show <- function(expr, ...) tryCatch(suppressWarnings(print(expr)), error = function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = ""))
+show(formatC(1e33 * (1 - 2.35e-12), format = "fg", digits = 3))
+#-- fc-tie-refused-no-1
+show <- function(expr, ...) tryCatch(suppressWarnings(print(expr)), error = function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = ""))
+show(formatC(999.95 - 1e-13 * 1000, format = "fg", digits = 4))
+#-- fc-zero-print-one-warning
+n <- 0
+v <- withCallingHandlers(formatC(c(0, 0, -0, 0), zero.print = "abc", replace.zero = FALSE), warning = function(w, ...) { n <<- n + 1; invokeRestart("muffleWarning") })
+print(n)
+print(v)
