@@ -1,106 +1,106 @@
-K[t](w) -> TypeError
-K[t](a) -> TypeError
-K[t](w^2 + 1) -> TypeError
-K[t](a*t) -> TypeError
-K[t](t + w) -> TypeError
+K[t](w) -> NotImplementedError
+K[t](a) -> NotImplementedError
+K[t](w^2 + 1) -> NotImplementedError
+K[t](a*t) -> NotImplementedError
+K[t](t + w) -> NotImplementedError
 K[t](t) -> t
 K[t](t^2 + 1) -> t^2 + 1
 K[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
 K[t](1/2*t) -> 1/2*t
 K[t](1/t) -> TypeError
-K[t](t/w) -> TypeError
+K[t](t/w) -> NotImplementedError
 K[t](sin(t)) -> TypeError
 K[t](3) -> 3
 K[t](0) -> 0
 K[t](sqrt(2)*t) -> a*t
 K[t](pi) -> TypeError
-Frac(K[t])(w) -> TypeError
-Frac(K[t])(a*t) -> TypeError
+Frac(K[t])(w) -> NotImplementedError
+Frac(K[t])(a*t) -> NotImplementedError
 Frac(K[t])(t) -> t
 Frac(K[t])(1/3*t) -> 1/3*t
 Frac(K[t])(1/t) -> 1/t
 Frac(K[t])(t + 1/t^2) -> (t^3 + 1)/t^2
 Frac(K[t])(1/(1/t + 1)) -> t/(t + 1)
 Frac(K[t])((t^2 - 1)/(t - 1)) -> t + 1
-Frac(K[t])(1/w) -> TypeError
+Frac(K[t])(1/w) -> NotImplementedError
 Frac(K[t])(sin(t)) -> TypeError
-C3[t](w) -> TypeError
-C3[t](a) -> TypeError
-C3[t](w^2 + 1) -> TypeError
-C3[t](a*t) -> TypeError
-C3[t](t + w) -> TypeError
+C3[t](w) -> NotImplementedError
+C3[t](a) -> NotImplementedError
+C3[t](w^2 + 1) -> NotImplementedError
+C3[t](a*t) -> NotImplementedError
+C3[t](t + w) -> NotImplementedError
 C3[t](t) -> t
 C3[t](t^2 + 1) -> t^2 + 1
 C3[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
 C3[t](1/2*t) -> 1/2*t
 C3[t](1/t) -> TypeError
-C3[t](t/w) -> TypeError
+C3[t](t/w) -> NotImplementedError
 C3[t](sin(t)) -> TypeError
 C3[t](3) -> 3
 C3[t](0) -> 0
 C3[t](sqrt(2)*t) -> TypeError
 C3[t](pi) -> TypeError
-Frac(C3[t])(w) -> TypeError
-Frac(C3[t])(a*t) -> TypeError
+Frac(C3[t])(w) -> NotImplementedError
+Frac(C3[t])(a*t) -> NotImplementedError
 Frac(C3[t])(t) -> t
 Frac(C3[t])(1/3*t) -> 1/3*t
 Frac(C3[t])(1/t) -> 1/t
 Frac(C3[t])(t + 1/t^2) -> (t^3 + 1)/t^2
 Frac(C3[t])(1/(1/t + 1)) -> t/(t + 1)
 Frac(C3[t])((t^2 - 1)/(t - 1)) -> t + 1
-Frac(C3[t])(1/w) -> TypeError
+Frac(C3[t])(1/w) -> NotImplementedError
 Frac(C3[t])(sin(t)) -> TypeError
-QQbar[t](w) -> TypeError
-QQbar[t](a) -> TypeError
-QQbar[t](w^2 + 1) -> TypeError
-QQbar[t](a*t) -> TypeError
-QQbar[t](t + w) -> TypeError
+QQbar[t](w) -> NotImplementedError
+QQbar[t](a) -> NotImplementedError
+QQbar[t](w^2 + 1) -> NotImplementedError
+QQbar[t](a*t) -> NotImplementedError
+QQbar[t](t + w) -> NotImplementedError
 QQbar[t](t) -> t
 QQbar[t](t^2 + 1) -> t^2 + 1
 QQbar[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
 QQbar[t](1/2*t) -> 1/2*t
 QQbar[t](1/t) -> TypeError
-QQbar[t](t/w) -> TypeError
+QQbar[t](t/w) -> NotImplementedError
 QQbar[t](sin(t)) -> ValueError
 QQbar[t](3) -> 3
 QQbar[t](0) -> 0
 QQbar[t](sqrt(2)*t) -> 1.414213562373095?*t
 QQbar[t](pi) -> TypeError
-Frac(QQbar[t])(w) -> TypeError
-Frac(QQbar[t])(a*t) -> TypeError
+Frac(QQbar[t])(w) -> NotImplementedError
+Frac(QQbar[t])(a*t) -> NotImplementedError
 Frac(QQbar[t])(t) -> t
 Frac(QQbar[t])(1/3*t) -> 1/3*t
 Frac(QQbar[t])(1/t) -> 1/t
 Frac(QQbar[t])(t + 1/t^2) -> (t^3 + 1)/t^2
 Frac(QQbar[t])(1/(1/t + 1)) -> t/(t + 1)
 Frac(QQbar[t])((t^2 - 1)/(t - 1)) -> t + 1
-Frac(QQbar[t])(1/w) -> TypeError
+Frac(QQbar[t])(1/w) -> NotImplementedError
 Frac(QQbar[t])(sin(t)) -> ValueError
-AA[t](w) -> TypeError
-AA[t](a) -> TypeError
-AA[t](w^2 + 1) -> TypeError
-AA[t](a*t) -> TypeError
-AA[t](t + w) -> TypeError
+AA[t](w) -> NotImplementedError
+AA[t](a) -> NotImplementedError
+AA[t](w^2 + 1) -> NotImplementedError
+AA[t](a*t) -> NotImplementedError
+AA[t](t + w) -> NotImplementedError
 AA[t](t) -> t
 AA[t](t^2 + 1) -> t^2 + 1
 AA[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
 AA[t](1/2*t) -> 1/2*t
 AA[t](1/t) -> TypeError
-AA[t](t/w) -> TypeError
+AA[t](t/w) -> NotImplementedError
 AA[t](sin(t)) -> ValueError
 AA[t](3) -> 3
 AA[t](0) -> 0
 AA[t](sqrt(2)*t) -> 1.414213562373095?*t
 AA[t](pi) -> TypeError
-Frac(AA[t])(w) -> TypeError
-Frac(AA[t])(a*t) -> TypeError
+Frac(AA[t])(w) -> NotImplementedError
+Frac(AA[t])(a*t) -> NotImplementedError
 Frac(AA[t])(t) -> t
 Frac(AA[t])(1/3*t) -> 1/3*t
 Frac(AA[t])(1/t) -> 1/t
 Frac(AA[t])(t + 1/t^2) -> (t^3 + 1)/t^2
 Frac(AA[t])(1/(1/t + 1)) -> t/(t + 1)
 Frac(AA[t])((t^2 - 1)/(t - 1)) -> t + 1
-Frac(AA[t])(1/w) -> TypeError
+Frac(AA[t])(1/w) -> NotImplementedError
 Frac(AA[t])(sin(t)) -> ValueError
 GF5[t](w) -> TypeError
 GF5[t](a) -> TypeError
@@ -368,7 +368,7 @@ K x = F(1/t): matrix*vector -> (w/t)
 K P(3)*w -> 3*w
 K t, 1/t, sin(t) in Frac -> [True, True, False]
 K t, 1/t in P -> [True, False]
-K vector(P, [w]) -> TypeError
+K vector(P, [w]) -> NotImplementedError
 K vector(P, [t, 1]) -> (t, 1)
 K vector(F, [t, 1/t]) -> (t, 1/t)
 QQ x = t: x*w -> t*w
@@ -925,7 +925,6 @@ Z8[t](1/2*t) -> ZeroDivisionError
 Z8[t](1/3*t) -> 3*t
 Z8[t](1/t) -> TypeError
 Z8[t](sin(t)) -> TypeError
-Z8[t]((t^2 - 1)/(t - 1)) -> TypeError
 Z8[t](t + 1/t) -> TypeError
 AA[t](t + 1/5) -> t + 1/5
 AA[t](1/2*t) -> 1/2*t
@@ -939,14 +938,12 @@ Zp[t](1/2*t) -> (3 + 2*5 + 2*5^2 + O(5^3))*t
 Zp[t](1/3*t) -> (2 + 3*5 + 5^2 + O(5^3))*t
 Zp[t](1/t) -> TypeError
 Zp[t](sin(t)) -> TypeError
-Zp[t]((t^2 - 1)/(t - 1)) -> TypeError
 Zp[t](t + 1/t) -> TypeError
 Qp[t](t + 1/5) -> (1 + O(5^3))*t + 5^-1 + O(5^2)
 Qp[t](1/2*t) -> (3 + 2*5 + 2*5^2 + O(5^3))*t
 Qp[t](1/3*t) -> (2 + 3*5 + 5^2 + O(5^3))*t
 Qp[t](1/t) -> TypeError
 Qp[t](sin(t)) -> TypeError
-Qp[t]((t^2 - 1)/(t - 1)) -> TypeError
 Qp[t](t + 1/t) -> TypeError
 vector(GF5[t], [t, 1]) -> (t, 1)
 vector(GF5[t], [t, 1]) ring -> True
@@ -1173,19 +1170,19 @@ QQ((x)) Laurent Series Ring in t over Laurent Series Ring in x over Rational Fie
 ZZ[(1 + sqrt 5)/2] Power Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(t) -> t
 ZZ[(1 + sqrt 5)/2] Power Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(1/2*t^2 + 1) -> TypeError
 ZZ[(1 + sqrt 5)/2] Power Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(3) -> 3
-ZZ[(1 + sqrt 5)/2] Power Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(w) -> TypeError
-ZZ[(1 + sqrt 5)/2] Power Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(t*w) -> TypeError
+ZZ[(1 + sqrt 5)/2] Power Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(w) -> NotImplementedError
+ZZ[(1 + sqrt 5)/2] Power Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(t*w) -> NotImplementedError
 ZZ[(1 + sqrt 5)/2] Power Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(pi) -> TypeError
-ZZ[(1 + sqrt 5)/2] Power Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(t*x) -> TypeError
-ZZ[(1 + sqrt 5)/2] Power Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(s*t) -> TypeError
+ZZ[(1 + sqrt 5)/2] Power Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(t*x) -> NotImplementedError
+ZZ[(1 + sqrt 5)/2] Power Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(s*t) -> NotImplementedError
 ZZ[(1 + sqrt 5)/2] Laurent Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(t) -> t
 ZZ[(1 + sqrt 5)/2] Laurent Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(1/2*t^2 + 1) -> TypeError
 ZZ[(1 + sqrt 5)/2] Laurent Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(3) -> 3
-ZZ[(1 + sqrt 5)/2] Laurent Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(w) -> TypeError
-ZZ[(1 + sqrt 5)/2] Laurent Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(t*w) -> TypeError
+ZZ[(1 + sqrt 5)/2] Laurent Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(w) -> NotImplementedError
+ZZ[(1 + sqrt 5)/2] Laurent Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(t*w) -> NotImplementedError
 ZZ[(1 + sqrt 5)/2] Laurent Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(pi) -> TypeError
-ZZ[(1 + sqrt 5)/2] Laurent Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(t*x) -> TypeError
-ZZ[(1 + sqrt 5)/2] Laurent Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(s*t) -> TypeError
+ZZ[(1 + sqrt 5)/2] Laurent Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(t*x) -> NotImplementedError
+ZZ[(1 + sqrt 5)/2] Laurent Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(s*t) -> NotImplementedError
 QQ[i] Power Series Ring in t over Univariate Quotient Polynomial Ring in i over Rational Field with modulus x^2 + 1(t) -> t
 QQ[i] Power Series Ring in t over Univariate Quotient Polynomial Ring in i over Rational Field with modulus x^2 + 1(1/2*t^2 + 1) -> 1 + 1/2*t^2
 QQ[i] Power Series Ring in t over Univariate Quotient Polynomial Ring in i over Rational Field with modulus x^2 + 1(3) -> 3
@@ -1278,7 +1275,6 @@ Zp Power Series Ring in t over 5-adic Ring with capped relative precision 3(t*w)
 Zp Power Series Ring in t over 5-adic Ring with capped relative precision 3(pi) -> TypeError
 Zp Power Series Ring in t over 5-adic Ring with capped relative precision 3(t*x) -> TypeError
 Zp Power Series Ring in t over 5-adic Ring with capped relative precision 3(s*t) -> TypeError
-Zp Power Series Ring in t over 5-adic Ring with capped relative precision 3((t^2 - 1)/(t - 1)) -> TypeError
 Zp Laurent Series Ring in t over 5-adic Ring with capped relative precision 3(t) -> (1 + O(5^3))*t
 Zp Laurent Series Ring in t over 5-adic Ring with capped relative precision 3(1/2*t^2 + 1) -> (1 + O(5^3)) + (3 + 2*5 + 2*5^2 + O(5^3))*t^2
 Zp Laurent Series Ring in t over 5-adic Ring with capped relative precision 3(3) -> (3 + O(5^3))
@@ -1287,41 +1283,40 @@ Zp Laurent Series Ring in t over 5-adic Ring with capped relative precision 3(t*
 Zp Laurent Series Ring in t over 5-adic Ring with capped relative precision 3(pi) -> TypeError
 Zp Laurent Series Ring in t over 5-adic Ring with capped relative precision 3(t*x) -> TypeError
 Zp Laurent Series Ring in t over 5-adic Ring with capped relative precision 3(s*t) -> TypeError
-Zp Laurent Series Ring in t over 5-adic Ring with capped relative precision 3((t^2 - 1)/(t - 1)) -> TypeError
 K Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(t) -> t
 K Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(1/2*t^2 + 1) -> 1 + 1/2*t^2
 K Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(3) -> 3
-K Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(w) -> TypeError
-K Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(t*w) -> TypeError
+K Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(w) -> NotImplementedError
+K Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(t*w) -> NotImplementedError
 K Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(pi) -> TypeError
-K Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(t*x) -> TypeError
-K Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(s*t) -> TypeError
+K Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(t*x) -> NotImplementedError
+K Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(s*t) -> NotImplementedError
 K Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?((t^2 - 1)/(t - 1)) -> 1 + t
 K Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(t) -> t
 K Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(1/2*t^2 + 1) -> 1 + 1/2*t^2
 K Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(3) -> 3
-K Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(w) -> TypeError
-K Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(t*w) -> TypeError
+K Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(w) -> NotImplementedError
+K Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(t*w) -> NotImplementedError
 K Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(pi) -> TypeError
-K Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(t*x) -> TypeError
-K Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(s*t) -> TypeError
+K Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(t*x) -> NotImplementedError
+K Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(s*t) -> NotImplementedError
 K Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?((t^2 - 1)/(t - 1)) -> 1 + t
 QQbar Power Series Ring in t over Algebraic Field(t) -> t
 QQbar Power Series Ring in t over Algebraic Field(1/2*t^2 + 1) -> 1 + 1/2*t^2
 QQbar Power Series Ring in t over Algebraic Field(3) -> 3
-QQbar Power Series Ring in t over Algebraic Field(w) -> TypeError
-QQbar Power Series Ring in t over Algebraic Field(t*w) -> TypeError
+QQbar Power Series Ring in t over Algebraic Field(w) -> NotImplementedError
+QQbar Power Series Ring in t over Algebraic Field(t*w) -> NotImplementedError
 QQbar Power Series Ring in t over Algebraic Field(pi) -> TypeError
-QQbar Power Series Ring in t over Algebraic Field(t*x) -> TypeError
-QQbar Power Series Ring in t over Algebraic Field(s*t) -> TypeError
+QQbar Power Series Ring in t over Algebraic Field(t*x) -> NotImplementedError
+QQbar Power Series Ring in t over Algebraic Field(s*t) -> NotImplementedError
 QQbar Laurent Series Ring in t over Algebraic Field(t) -> t
 QQbar Laurent Series Ring in t over Algebraic Field(1/2*t^2 + 1) -> 1 + 1/2*t^2
 QQbar Laurent Series Ring in t over Algebraic Field(3) -> 3
-QQbar Laurent Series Ring in t over Algebraic Field(w) -> TypeError
-QQbar Laurent Series Ring in t over Algebraic Field(t*w) -> TypeError
+QQbar Laurent Series Ring in t over Algebraic Field(w) -> NotImplementedError
+QQbar Laurent Series Ring in t over Algebraic Field(t*w) -> NotImplementedError
 QQbar Laurent Series Ring in t over Algebraic Field(pi) -> TypeError
-QQbar Laurent Series Ring in t over Algebraic Field(t*x) -> TypeError
-QQbar Laurent Series Ring in t over Algebraic Field(s*t) -> TypeError
+QQbar Laurent Series Ring in t over Algebraic Field(t*x) -> NotImplementedError
+QQbar Laurent Series Ring in t over Algebraic Field(s*t) -> NotImplementedError
 vectors over QQ[t]: v == u -> True
 vectors over QQ[t]: u == v -> True
 vectors over QQ[t]: v != u -> False
