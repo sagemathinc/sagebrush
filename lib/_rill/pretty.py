@@ -44,7 +44,7 @@ high.u.bias or u5.bias of more than one value, and pretty()'s eps.correct of mor
 import math
 
 from . import mem
-from .eval import Callback, NotSupported, RError, _alias_frames, _aliased, _as_method, _Promise, method_call
+from .eval import Callback, NotSupported, RError, _aliased, _Promise, method_call
 from .values import NULL, RList, RVector
 
 EPS = 2.220446049250313e-16
@@ -416,6 +416,7 @@ def _as_method_steps(call, steps):
     try:
         return (yield from steps)
     except RError as err:
+        from .errors import _alias_frames, _as_method
         _as_method(call, err)
         _alias_frames(call, err)
         raise
