@@ -375,6 +375,21 @@
    "reason": "factor(): two abbreviations of one argument, or an argument given twice, get another message than R's (design/rill.md; C)",
    "sha256": "257e7be429a82a5f5f7383623e3b7ab697942159fcee011ca6d26f6a3f3d2ab3"
   },
+  "rill-tests/fuzz/test_16043.R#fuzz-16043-formatc-digits-zero": {
+   "class": "r-inexact",
+   "reason": "formatC(digits = 0) of an integer longer than 10 characters: R 4.5.3 cuts it short, Rill refuses it",
+   "sha256": "ec0fd53c0e0538aece73649f6625b81e2a7e74f2a0508b2eaa39ebd790f02fe6"
+  },
+  "rill-tests/fuzz/test_16043.R#fuzz-16043-formatc-digits-zero-flags": {
+   "class": "r-inexact",
+   "reason": "formatC(digits = 0) of an integer longer than 10 characters: R 4.5.3 cuts it short, Rill refuses it",
+   "sha256": "ec0fd53c0e0538aece73649f6625b81e2a7e74f2a0508b2eaa39ebd790f02fe6"
+  },
+  "rill-tests/fuzz/test_16043.R#fuzz-16043-formatc-digits-zero-controls": {
+   "class": "r-inexact",
+   "reason": "formatC(digits = 0) of an integer longer than 10 characters: R 4.5.3 cuts it short, Rill refuses it",
+   "sha256": "ec0fd53c0e0538aece73649f6625b81e2a7e74f2a0508b2eaa39ebd790f02fe6"
+  },
   "rill-tests/fuzz/test_2.R#fuzz-14678-match-complex-na-one-incomparable": {
    "class": "r-inexact",
    "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",
@@ -509,11 +524,6 @@
    "class": "r-inexact",
    "reason": "a decimal tie of quantile()'s place or value falls to the other side than in R (design/rill.md section 14)",
    "sha256": "a24badeede9d53be7737a04bd31878f9475468c08bec8db6cfa4acb056cab9b5"
-  },
-  "rill-tests/stats/test_902.R#c-digits-na-warn": {
-   "class": "r-inexact",
-   "reason": "formatC(100 * 1e-7, digits = 16, format = \"fg\") to 16 digits is 0.000009999999999999999 (Rill's); R prints 0.00001",
-   "sha256": "b61efc8f9f781cea412f5e400682138d3d60c00dc5a9f071e6d456c007cccbb1"
   },
   "rill-tests/stats/test_902.R#d-type7-inf": {
    "class": "r-inexact",
@@ -978,37 +988,37 @@
   "rill-tests/print/test_10.R#fg-zero-negative-scientific-carry": {
    "class": "not-implemented",
    "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
-   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
   },
   "rill-tests/print/test_10.R#fg-zero-positive-scientific-carry": {
    "class": "not-implemented",
    "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
-   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
   },
-  "rill-tests/print/test_10.R#fg-zero-scalar-context": {
-   "class": "not-implemented",
-   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
-   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
-  },
-  "rill-tests/print/test_10.R#fg-zero-vector-context": {
-   "class": "not-implemented",
-   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
-   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+  "rill-tests/print/test_10.R#fg-nonzero-scientific-neighbors": {
+   "class": "r-inexact",
+   "reason": "formatC(format = \"fg\") of a negative number that rounds up to a power of ten: R 4.5.3 loses its sign, Rill refuses it",
+   "sha256": "a239a3fb3de3077191254e193cc5d8407ddd360c367bfcdfac0253b99ac61474"
   },
   "rill-tests/print/test_17230.R#fmtc-17230-negative-width-zero": {
    "class": "r-inexact",
    "reason": "a deliberate deviation: R pads a left-justified number with zeros on the right, which changes its value; C's printf says \"-\" overrides \"0\", so Rill pads with spaces (design/rill.md §14)",
-   "sha256": "702d150281ff58c8c2e15b01a841676370401b6234e906abc46e1f3ba43f6a14"
+   "sha256": "a495b10a261f191a0db75d3576fefaf6f447c872fa3e664c8c981e9e8bd2eea8"
   },
-  "rill-tests/print/test_17230.R#fmtc-17230-d-of-nonfinite": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
-   "sha256": "7199f31f98926041210bd49edf9d25433a81079154e4971f8151e279bf0962ae"
+  "rill-tests/print/test_17230.R#fmtc-17230-grouping-space": {
+   "class": "r-inexact",
+   "reason": "formatC(digits = 0) of an integer longer than 10 characters: R 4.5.3 cuts it short, Rill refuses it",
+   "sha256": "ec0fd53c0e0538aece73649f6625b81e2a7e74f2a0508b2eaa39ebd790f02fe6"
+  },
+  "rill-tests/print/test_18312.R#fmtc-18312-controls": {
+   "class": "r-inexact",
+   "reason": "formatC(digits = 0) of an integer longer than 10 characters: R 4.5.3 cuts it short, Rill refuses it",
+   "sha256": "ec0fd53c0e0538aece73649f6625b81e2a7e74f2a0508b2eaa39ebd790f02fe6"
   },
   "rill-tests/print/test_22297.R#fmtc-22297-negative-width-zero-flag": {
    "class": "r-inexact",
    "reason": "a deliberate deviation: R pads a left-justified number with zeros on the right, which changes its value; C's printf says \"-\" overrides \"0\", so Rill pads with spaces (design/rill.md §14)",
-   "sha256": "bc6d357d7c9b456478729c4668d001116c347efff60d8c27c6617eaa4bdd6c4b"
+   "sha256": "8cac561cd5e44b965f3ce0a47c8c204b61a579977315fbdddcd28c61aa0c3060"
   },
   "rill-tests/print/test_4.R#pval-out-dec": {
    "class": "not-implemented",
@@ -1835,31 +1845,6 @@
    "reason": "pairlist() is not there yet (A3)",
    "sha256": "f27ee43c70a5f005cf54f02b89e72725877e11ca89c1c8594c478cdcf274f58b"
   },
-  "rill-tests/print/test_18312.R#negative-text-width-infinite": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
-   "sha256": "3e7b2201d6be574d69401ad05bba287acff3fcddb3e4c23ff8eddc7ad1cfa03f"
-  },
-  "rill-tests/print/test_18312.R#negative-text-width-missing": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
-   "sha256": "1a136326fd4a57890af66e48cdf87241938c368d2f1ad7becb97d05032cf7133"
-  },
-  "rill-tests/print/test_18312.R#negative-text-width-outside-integer-range": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
-   "sha256": "9625d7f5b1569a1da975c26fb87eceac1ba0c25072f9f5a322a812de2110f2e8"
-  },
-  "rill-tests/str/test_14.R#formatC-string-width-compared-as-string": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
-   "sha256": "38056b85bb3dcfb49cbfa3512ed7f7a1817dd9a033c0c08504ce473a320b720d"
-  },
-  "rill-tests/str/test_14.R#formatC-string-width-leading-space": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
-   "sha256": "eb671d04a38934ac1c328f834063b08d8a3449b95e2ebe0bbd288fbd3fbe3100"
-  },
   "rill-tests/stats/test_908.R#d2-names-nine-and-a-half": {
    "class": "r-inexact",
    "reason": "names of quantile(digits = 1) from 9.5% to 10%: R writes 1e+01%, Rill 10% (design/rill.md section 14)",
@@ -1884,6 +1869,71 @@
    "class": "r-inexact",
    "reason": "quantile(type = 8) of 21 dates: an error in R, the median here (design/rill.md section 14)",
    "sha256": "44f2a00bc581a855ab3f7a8485cdc67259c9bac13e7efc3ca7d2bcb3ab38b970"
+  },
+  "rill-tests/print/test_8.R#formatC-negative-carry": {
+   "class": "r-inexact",
+   "reason": "formatC(format = \"fg\") of a negative number that rounds up to a power of ten: R 4.5.3 loses its sign, Rill refuses it",
+   "sha256": "a239a3fb3de3077191254e193cc5d8407ddd360c367bfcdfac0253b99ac61474"
+  },
+  "rill-tests/print/test_9.R#formatC-carry-exponent-grid": {
+   "class": "r-inexact",
+   "reason": "formatC(format = \"fg\") of a negative number that rounds up to a power of ten: R 4.5.3 loses its sign, Rill refuses it",
+   "sha256": "a239a3fb3de3077191254e193cc5d8407ddd360c367bfcdfac0253b99ac61474"
+  },
+  "rill-tests/print/test_903.R#fg-digits-0": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\", digits = 0): no rule for its places is known that covers the recorded numbers, refused (A3)",
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
+  },
+  "rill-tests/print/test_903.R#b-mark-group": {
+   "class": "not-implemented",
+   "reason": "formatC() with a backslash and a digit in a mark, where R writes digits twice: refused (A3)",
+   "sha256": "1cc718489d912c85ec73dc006c8c732272ca54946fdc5b2d07c5112b4a77423f"
+  },
+  "rill-tests/print/test_904.R#e-fg-1e24": {
+   "class": "r-inexact",
+   "reason": "formatC(format = fg): a number that rounds up to a power of ten from 1e23 on: R shows a double beside the nearest one for some (design/rill.md)",
+   "sha256": "5cfff4021faf57ecebffba64f1f6d05cbdb43940f2a7cba0587499747b81346d"
+  },
+  "rill-tests/print/test_904.R#e-random-3": {
+   "class": "r-inexact",
+   "reason": "formatC(): a negative width with the flag 0: R writes zeros after the exponent or a number without a point; Rill fills with spaces (design/rill.md)",
+   "sha256": "01851eb269433b13844cec4c83578dd3f1f9272a8e1a551ff81c862a9c55ee06"
+  },
+  "rill-tests/print/test_904.R#e-random-5": {
+   "class": "r-inexact",
+   "reason": "formatC(): a negative width with the flag 0: R writes zeros after the exponent or a number without a point; Rill fills with spaces (design/rill.md)",
+   "sha256": "0c0a799eba303b58fe819cf0b36853f43a6df958ddf11900f22d196730de1ce0"
+  },
+  "rill-tests/print/test_904.R#e-random-29": {
+   "class": "r-inexact",
+   "reason": "formatC(): a negative width with the flag 0: R writes zeros after the exponent or a number without a point; Rill fills with spaces (design/rill.md)",
+   "sha256": "85837c0a87dcb0a771a9cd33669ccaf0b7bf4805587ad5cf6a82bb1b40084cdb"
+  },
+  "rill-tests/print/test_904.R#e-random-31": {
+   "class": "r-inexact",
+   "reason": "formatC(): a negative width with the flag 0: R writes zeros after the exponent or a number without a point; Rill fills with spaces (design/rill.md)",
+   "sha256": "0d4a10bbe23c3967507f5cd0487e37b3619536b2eca509248551dbea66e2e3b0"
+  },
+  "rill-tests/print/test_904.R#e-random-34": {
+   "class": "r-inexact",
+   "reason": "formatC(): a negative width with the flag 0: R writes zeros after the exponent or a number without a point; Rill fills with spaces (design/rill.md)",
+   "sha256": "653faab8c865c60e1516d848ff6b814c70f6e355de165b8f2b491a9e9c105174"
+  },
+  "rill-tests/print/test_904.R#e-random-40": {
+   "class": "r-inexact",
+   "reason": "formatC(): a negative width with the flag 0: R writes zeros after the exponent or a number without a point; Rill fills with spaces (design/rill.md)",
+   "sha256": "b381f498b7177474cc465bdd86592acbd4ba41bc3facc383d10ce02f92d23453"
+  },
+  "rill-tests/print/test_905.R#fc-fg-powers": {
+   "class": "r-inexact",
+   "reason": "formatC(format = fg): a number that rounds up to a power of ten from 1e23 on: R shows a double beside the nearest one for some (design/rill.md)",
+   "sha256": "5ffcc78d8437f91596c3fbab609dcada475bb4e4481383cfd59cb1ee1476441e"
+  },
+  "rill-tests/print/test_905.R#e2-left-zero": {
+   "class": "r-inexact",
+   "reason": "formatC(): a negative width with the flag 0: R writes zeros after the exponent or a number without a point; Rill fills with spaces (design/rill.md)",
+   "sha256": "29f714e590c57d4b7db32ced701b488d192194e0eafa18d216be558de54930ce"
   }
  },
  "format": 1
