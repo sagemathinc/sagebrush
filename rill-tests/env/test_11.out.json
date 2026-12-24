@@ -1,0 +1,61 @@
+{
+ "cases": [
+  {
+   "id": "promises-order-shows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n2 2 \n"
+  },
+  {
+   "id": "promises-order-writes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "abList of 2\n $ a: num 2\n $ b: num 1\n"
+  },
+  {
+   "id": "promises-quiet",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ a: num [1:2] 3 4\n $ b: num 2\n"
+  },
+  {
+   "id": "promises-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "bList of 2\n $ a: num 1\n $ b: num 1\nList of 2\n $ a: num 1\n $ b: num 1\n"
+  },
+  {
+   "id": "promises-unhashed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "abList of 2\n $ a: num 2\n $ b: num 1\n"
+  },
+  {
+   "id": "promises-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "xyList of 2\n $ x: num 1\n $ y: num 2\n"
+  },
+  {
+   "id": "attached-repeated-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2 2\n"
+  },
+  {
+   "id": "attached-repeated-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "attached-repeated-25-copy",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  }
+ ],
+ "file": "rill-tests/env/test_11.R",
+ "format": "rill-out",
+ "v": 1
+}

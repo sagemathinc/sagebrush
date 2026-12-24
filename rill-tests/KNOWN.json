@@ -1675,46 +1675,6 @@
    "reason": "R gives another double for some hexadecimal numbers, 0 for some written with many digits or a large negative exponent; Rill gives the nearest (documented deviation, design/rill.md section 14)",
    "sha256": "d53379222a538aaaccd5aa49a622e5cce5998656733b2db67c799e0f937e0c09"
   },
-  "rill-tests/arr/test_4.R#product-two-na-refused": {
-   "class": "not-implemented",
-   "reason": "an NA beside another NA, a 0 or a negative extent, or a product past 2^62: R's error depends on the others; Rill refuses it (A3: arrays)",
-   "sha256": "449f43f996e1bda64349af87b2b0dffdad866b01ac580dcebfc776bc6eb6286e"
-  },
-  "rill-tests/arr/test_4.R#product-na-zero-refused": {
-   "class": "not-implemented",
-   "reason": "an NA beside another NA, a 0 or a negative extent, or a product past 2^62: R's error depends on the others; Rill refuses it (A3: arrays)",
-   "sha256": "449f43f996e1bda64349af87b2b0dffdad866b01ac580dcebfc776bc6eb6286e"
-  },
-  "rill-tests/arr/test_4.R#product-past-refused": {
-   "class": "not-implemented",
-   "reason": "an NA beside another NA, a 0 or a negative extent, or a product past 2^62: R's error depends on the others; Rill refuses it (A3: arrays)",
-   "sha256": "e986a89548c86201cdeed2ef67877b1f129912b5cacd71c4bffb0f60854a3f47"
-  },
-  "rill-tests/arr/test_4.R#product-past-zero-refused": {
-   "class": "not-implemented",
-   "reason": "an NA beside another NA, a 0 or a negative extent, or a product past 2^62: R's error depends on the others; Rill refuses it (A3: arrays)",
-   "sha256": "e986a89548c86201cdeed2ef67877b1f129912b5cacd71c4bffb0f60854a3f47"
-  },
-  "rill-tests/arr/test_2.R#array-extent-product-negative": {
-   "class": "not-implemented",
-   "reason": "an NA beside another NA, a 0 or a negative extent, or a product past 2^62: R's error depends on the others; Rill refuses it (A3: arrays)",
-   "sha256": "e986a89548c86201cdeed2ef67877b1f129912b5cacd71c4bffb0f60854a3f47"
-  },
-  "rill-tests/arr/test_2.R#array-extents-two-missing": {
-   "class": "not-implemented",
-   "reason": "an NA beside another NA, a 0 or a negative extent, or a product past 2^62: R's error depends on the others; Rill refuses it (A3: arrays)",
-   "sha256": "449f43f996e1bda64349af87b2b0dffdad866b01ac580dcebfc776bc6eb6286e"
-  },
-  "rill-tests/arr/test_2.R#array-extents-missing-then-negative": {
-   "class": "not-implemented",
-   "reason": "an NA beside another NA, a 0 or a negative extent, or a product past 2^62: R's error depends on the others; Rill refuses it (A3: arrays)",
-   "sha256": "449f43f996e1bda64349af87b2b0dffdad866b01ac580dcebfc776bc6eb6286e"
-  },
-  "rill-tests/arr/test_2.R#array-overflow-then-zero-is-negative-length": {
-   "class": "not-implemented",
-   "reason": "an NA beside another NA, a 0 or a negative extent, or a product past 2^62: R's error depends on the others; Rill refuses it (A3: arrays)",
-   "sha256": "e986a89548c86201cdeed2ef67877b1f129912b5cacd71c4bffb0f60854a3f47"
-  },
   "rill-tests/dates/test_92.R#step-2": {
    "class": "not-implemented",
    "reason": "R gives NA where a calendar step passes the largest integer; Rill refuses it (A5: dates)",
@@ -1814,6 +1774,26 @@
    "class": "r-inexact",
    "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
    "sha256": "103f4312fa4624a9d848089ae75dd0f3a02d11c81f3b38d32c7caa55bf5a010b"
+  },
+  "rill-tests/env/test_11.R#promises-order-shows": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the promises' order shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_11.R#promises-order-writes": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the promises' order shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_11.R#attached-repeated-25": {
+   "class": "not-implemented",
+   "reason": "an attached list that repeats a name, grown past 24 names: R can give the older value, Rill refuses the reading (A3: environments; design/rill.md section 5.9)",
+   "sha256": "8c74bb49b2a485f4b320d5a179f5f93a2066694a3df59d5d8b0da69a72aa01da"
+  },
+  "rill-tests/env/test_11.R#attached-repeated-25-copy": {
+   "class": "not-implemented",
+   "reason": "an attached list that repeats a name, grown past 24 names: R can give the older value, Rill refuses the reading (A3: environments; design/rill.md section 5.9)",
+   "sha256": "5eaf15ed321ce3f078007e94aebfcceb2f5da84b755550ac91a0e25675e0c38d"
   }
  },
  "format": 1

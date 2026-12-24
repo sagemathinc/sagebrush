@@ -129,6 +129,8 @@ def attach(sess, call, args):
     if k < 0 or k > len(sess.attached):
         # (before the global environment, or among the packages R attaches at startup, which Rill doesn't model)
         raise NotSupported("attach(pos = %d)" % pos)
+    if isinstance(what, REnv) and hasattr(what.frame, "check_repeated"):
+        what.frame.check_repeated("attach()")
     from . import mem
     # (the copy: a binding per object, and the environment attach() returns, R 4.5.3 holding them twice)
     given, older = what.attrs["names"].data if isinstance(what, RList) and what.data else (), None

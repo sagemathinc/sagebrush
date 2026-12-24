@@ -372,6 +372,7 @@
   "rill-tests/everyday/test_3.R",
   "rill-tests/everyday/test_4.R",
   "rill-tests/env/test_10.R",
+  "rill-tests/env/test_11.R",
   "rill-tests/arith/test_10.R",
   "rill-tests/access/test_7.R",
   "rill-tests/str/test_21.R",

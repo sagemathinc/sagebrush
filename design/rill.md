@@ -217,12 +217,15 @@ The order of an environment's names, which as.list(), eapply(), names() and ls(s
   list is in no particular order" (?as.list), "the order of the names is arbitrary" (?names), "Note that the order of
   the components is arbitrary for hashed environments" (?eapply).  A program that needs R's results to match sorts them:
   ls(e), as.list(e, sorted = TRUE).  env.profile() isn't there.
+- as.list() and eapply() force the promises of a hashed environment.  With two or more whose order could show (a call
+  that isn't known to write and change nothing), they are refused.
 
 The search path: a position or an entry's name (as.environment(), pos.to.env(), pos and where) is the global
 environment, an attached object's own environment (its bindings are the map lookup reads), or a marker for a
 package's, which has a name and a parent but whose bindings are refused.  A name an
 attached list repeats is kept as often as R keeps it: ls() lists each, and
-rm() uncovers the value before.  searchpaths() puts R's own packages in R.home()'s library, a fixed constant, and is
+rm() uncovers the value before.  Once names are added to it and it has more than 24, as.list(), eapply() and
+attach() of it are refused: R can give the older value there.  searchpaths() puts R's own packages in R.home()'s library, a fixed constant, and is
 refused with any other package attached.
 
 A promise is forced in its own environment, without the data of a with() around the lookup that forces it; only an

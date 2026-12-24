@@ -77,3 +77,5 @@ x <- 4503599627370490:4503599627370496; sprintf("%.0f", x);
 x <- 0.01:17; y <- 0.01; for (i in 1:16) y <- y + 1; sprintf("%a", c(x[17], y))
 x <- 0.03:3; y <- 0.03; for (i in 1:2) y <- y + 1; sprintf("%a", c(x[3], y))
 x <- 1000.7:900; y <- 1000.7; for (i in 1:100) y <- y - 1; sprintf("%a", c(x[101], y))
+#-- hex-subnormal-rounded-once
+sprintf("%a", 0x1.00000000000011p-1023); sprintf("%a", as.numeric("0x1.00000000000011p-1023")); sprintf("%a", 0x1.0000000000001p-1023); sprintf("%a", 0x0.00000000000018p-1022)

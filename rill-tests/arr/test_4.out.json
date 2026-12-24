@@ -25,28 +25,64 @@
    "stdout": "[1] 0 5\n[1] 1073741824          0 1073741824\n"
   },
   {
-   "id": "product-two-na-refused",
+   "id": "product-two-na",
    "status": 1,
    "stderr": "Error in array(1, c(NA, NA)) : vector is too large\nExecution halted\n",
    "stdout": ""
   },
   {
-   "id": "product-na-zero-refused",
+   "id": "product-na-zero",
    "status": 1,
    "stderr": "Error in array(1, c(0, NA)) : the dims contain missing values\nExecution halted\n",
    "stdout": ""
   },
   {
-   "id": "product-past-refused",
+   "id": "product-past",
    "status": 1,
    "stderr": "Error in array(1, c(2^30, 2^30, 8)) : \n  negative length vectors are not allowed\nExecution halted\n",
    "stdout": ""
   },
   {
-   "id": "product-past-zero-refused",
+   "id": "product-past-zero",
    "status": 0,
    "stderr": "",
    "stdout": "[1] 0\n"
+  },
+  {
+   "id": "product-zero-large",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0 \n0 \n0 \n"
+  },
+  {
+   "id": "product-na-counts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "vector is too large \nvector is too large \nnegative length vectors are not allowed \nvector is too large \nnegative length vectors are not allowed \nvector is too large \nnegative length vectors are not allowed \n"
+  },
+  {
+   "id": "product-first-bad",
+   "status": 0,
+   "stderr": "",
+   "stdout": "the dims contain missing values \nthe dims contain missing values \nthe dims contain negative values \nthe dims contain missing values \nthe dims contain negative values \n"
+  },
+  {
+   "id": "product-two-to-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "vector is too large \nnegative length vectors are not allowed \nvector is too large \nnegative length vectors are not allowed \nvector is too large \nnegative length vectors are not allowed \n"
+  },
+  {
+   "id": "product-two-to-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "vector is too large \nvector is too large \n"
+  },
+  {
+   "id": "product-past-double",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0 \nnegative length vectors are not allowed \n"
   }
  ],
  "file": "rill-tests/arr/test_4.R",

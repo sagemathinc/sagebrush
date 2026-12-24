@@ -8,7 +8,7 @@ import collections
 
 from . import mem
 from .collate import key
-from .eval import DATASETS, PLAIN, Callback, EnvFrame, LazyArg, NotSupported, RError, _Frame, _Promise, _missing_error, plain_call
+from .eval import DATASETS, PLAIN, UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError, _Frame, _Promise, _missing_error, plain_call
 from .r_names import NAMES
 from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, INNER, MISSING, NULL, ExitFunction, HiddenCall, Lang, PathFrame,
                      check_name,
@@ -69,6 +69,9 @@ rect resid rock sd show sigma sleep stack start step stem str swiss tail terms t
 
 # ---------------------------------------------------------------- the search path's environments
 
+SETTLED = 24
+
+
 class AttachedFrame(EnvFrame):
     """The environment of an attached data frame, list or environment (searchpath.py): its bindings are the search
     path's own map.  Its parent is the next entry (_next), which changes as others are attached, or base once detached: code
@@ -83,6 +86,12 @@ class AttachedFrame(EnvFrame):
         self.name, self.bindings, self.older, self.given, self.places = name, bindings, older, given, {}
         for n in given:
             self.places[n] = self.places.get(n, 0) + 1
+
+    def check_repeated(self, what):
+        """Refuse the value of a name the list repeats once names were added and there are more than SETTLED: with 24
+        R 4.5.3 still gives the newest value, with 25 it can give the older one (rill-tests/env/test_11.R)."""
+        if self.older and len(self.bindings) > SETTLED and len(self.bindings) > len(set(self.given)):
+            raise NotSupported("%s of an attached list that repeats a name, with so many names added" % what)
 
     def values_of(self, names, values):
         """values, of names as order() gives them, a repeated name's newest value first, the one get() finds (R 4.5.3:
@@ -1188,7 +1197,34 @@ def _values(sess, frame, every, what):
     bindings = _bindings(sess, frame, what)
     if any(bindings[n] is MISSING for n in names):
         raise NotSupported("%s of an environment with a missing argument" % what)
+    if isinstance(frame, AttachedFrame):
+        frame.check_repeated(what)
+    if getattr(frame, "hashed", False):
+        # (R forces promises in the order of its listing, which is arbitrary: Rill's own order would show)
+        waiting = [v.expr for v in map(bindings.get, names) if isinstance(v, _Promise) and v.value is UNFORCED]
+        if len(waiting) > 1 and not all(map(_quiet, waiting)):
+            raise NotSupported("%s of an environment with several promises whose order could show" % what)
     return names, bindings
+
+
+# (functions whose calls change nothing and write nothing)
+_QUIET = frozenset(("(", "+", "-", "*", "/", "^", "%%", "%/%", ":", "==", "!=", "<", ">", "<=", ">=", "&", "|", "!", "c",
+                    "list", "function", "[", "[[", "$", "rep", "seq", "sum", "length", "sqrt", "exp", "paste", "paste0",
+                    "numeric", "character", "matrix", "data.frame", "quote"))
+
+
+def _quiet(expr):
+    """Whether the value of a promise's expression doesn't depend on when it is forced: constants, names and calls of
+    _QUIET."""
+    todo = [expr]
+    while todo:
+        e = todo.pop()
+        if isinstance(e, Lang):
+            if not isinstance(e.fn, Sym) or e.fn.name not in _QUIET:
+                return False
+            if e.fn.name not in ("function", "quote"):
+                todo += [v for _, v in e.args]
+    return True
 
 
 def as_list(sess, call, args):

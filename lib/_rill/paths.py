@@ -235,7 +235,8 @@ def tempfile(sess, call, args):
     for i in range(n):
         parts = dirs[i % len(dirs)], pats[i % len(pats)], exts[i % len(exts)]
         k = sum(map(len, parts))
-        if (k if all(map(str.isascii, parts)) else len("".join(parts).encode("utf-8", "surrogatepass"))) > _NAME_LIMIT:
+        # (a character is at least a byte: a long name is refused before it is joined)
+        if k > _NAME_LIMIT or (k if all(map(str.isascii, parts)) else len("".join(parts).encode("utf-8", "surrogatepass"))) > _NAME_LIMIT:
             raise RError("temporary name too long", call)
         chars += k + 13
     with _reserve(n, chars, _width(pats, dirs, exts)):
