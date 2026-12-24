@@ -180,6 +180,8 @@ No wasm backend is built until a benchmark settles it. For each open class we wr
 
 ### 3.5 When to compile
 
+*A proposal to compile hot functions without a marker, behind a switch that is off, is in `design/jit-auto.md`, with its costs. Until William decides on it, this section holds.*
+
 **Only when asked, in every language, always.** William's ruling (Dec 8): "I'm not at all sure we should automatically compile anything... we aren't trying to build julia. It seems like the answer DEPENDS on the cost." And at 2:28 PM PST: "we should make it 'always be explicit'". So nothing compiles automatically, now or later. The user marks what to compile:
 
 - **Python and Sage:** `@njit` / `@jit` (numba's decorators, which `optional/numba` already provides). numba stays the primary compatibility target: its decorator, its flags (`fastmath`, §4.1) and its refusal behaviour.

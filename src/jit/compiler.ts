@@ -13,6 +13,7 @@ import { emitJs, invoke } from "./emit-js";
 import { type Def, type Binding, lower } from "./python";
 import { bail, typeOf, unboxValue } from "./rt";
 import { always, known, dispatchers, type Dispatcher, type Guard, type Spec } from "./state";
+import { settle } from "./wide";
 
 const parsed = new WeakMap<object, { mod: Module; scope: Scope }>();
 function definition(f: any) {
@@ -162,8 +163,11 @@ export function tryCall(d: Dispatcher, args: any[]) {
   if (!s.code) { s.calls = (s.calls ?? 0) + 1; if (s.calls > 100) s.idle = 100; return; }
   if (s.small && !always.on) return;
   if (s.rest) { s.rest--; return; }
+  if (s.weighing && s.weighing.rest > 0) { d.repeat = s.weighing.rested; return; }
   const r = invoke(s.code, args, d, s);
   if (r.ok) { d.jit++; s.undone = 0; return r; }
+  const { repeat } = r;
+  if (repeat !== undefined) { d.repeat = ms => settle(s, repeat, ms); return; }
   s.undone = (s.undone ?? 0) + 1;
   if (s.undone >= PATIENCE) s.rest = 2 ** Math.min(10, s.undone - PATIENCE + 1) - 1;
   d.deopts++;
@@ -180,6 +184,6 @@ function describe(t: Ty): string {
 const WIDE = "most of its integers are past 2**53, where compiled code is not faster";
 const SMALL = "it has no loop, so it would not be faster compiled";
 export const signatures = (d: Dispatcher) => [...d.specs.values()].map(s => {
-  const runs = !!s.code && (always.on || !(s.small || s.slow));
-  return Obj.tuple([s.types.map(describe).join(", "), runs, runs ? describe(s.code!.fn.ret!) : s.reason ?? (s.slow ? WIDE : SMALL)]);
+  const runs = !!s.code && (always.on || !(s.small || s.weighing?.worse));
+  return Obj.tuple([s.types.map(describe).join(", "), runs, runs ? describe(s.code!.fn.ret!) : s.reason ?? (s.weighing?.worse ? WIDE : SMALL)]);
 });

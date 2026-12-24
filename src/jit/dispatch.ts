@@ -58,6 +58,17 @@ function dispatcher(py: any) {
       if (compiler === undefined) compiler = loadCompiler();
       const before = d.deopts, result = compiler?.tryCall(d, args);
       if (result) return result.value;
+      const again = d.repeat;
+      if (again) {
+        d.repeat = undefined;
+        d.python++;
+        d.undoing = true;
+        const t = performance.now();
+        try { return py(...args); } finally {
+          d.undoing = false;
+          again(performance.now() - t);
+        }
+      }
       if (d.deopts !== before) {
         // The interpreter repeats this call with the calls it makes of the
         // same function: each compiled again, a recursion would be undone at

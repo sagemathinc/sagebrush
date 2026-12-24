@@ -188,6 +188,10 @@
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's TypeError for a sum, difference or product of matrices and vectors of incompatible shapes (Sage's parent wording); it was zipped or truncated, a wrong answer; refuses nothing Sage computes"
  },
+ "lib/_sage_matrix.py :: Matrix.denominator :: raise NotImplementedError(\"matrix denominator requires ZZ, QQ or SR\") #0": {
+  "class": "coverage",
+  "owner": "Sage arithmetic"
+ },
  "lib/_sage_matrix.py :: Matrix.eigenmatrix_right :: NotImplementedError: generalized eigenvector decomposition is implemented for RDF and CDF, but not for Rational Field #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -473,6 +477,16 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "Krylov sequence method name or dimension check"
+ },
+ "lib/_sage_matrix.py :: _over_residues :: TypeError: unsupported operand parent(s) for +: 'Full MatrixSpace of 1 by 1 dense matrices over Rational Field' and 'Finite Field of size 11' #0": {
+  "class": "none",
+  "owner": "Sage matrices",
+  "reason": "a doctest's expected text of the refusal below; refuses nothing"
+ },
+ "lib/_sage_matrix.py :: _over_residues :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, P, Q)) #0": {
+  "class": "none",
+  "owner": "Sage matrices",
+  "reason": "Sage's coercion error: a matrix or vector over QQ has no common parent with an element of a finite field or Z/n in a sum, a difference or c/M, nor in a product over Z/n; refuses nothing for size"
  },
  "lib/_sage_matrix.py :: _qq_engine_product :: def _qq_engine_product(M, rows, work, threshold, other_base): #0": {
   "class": "none",
