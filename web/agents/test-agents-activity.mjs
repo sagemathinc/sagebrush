@@ -109,14 +109,14 @@ try {
   const ID = H.transport.keys.id, ID2 = H2.transport.keys.id;
 
   const text = (q) => ev(`(document.querySelector(${JSON.stringify(q)})?.innerText ?? "")`);
-  const D = "dialog.act-dlg ", has = (q, re, ms) => seen(`${re}.test(document.querySelector(${JSON.stringify(q)})?.innerText ?? "")`, ms);
+  const D = "dialog.win ", has = (q, re, ms) => seen(`${re}.test(document.querySelector(${JSON.stringify(q)})?.innerText ?? "")`, ms);
   /** the person's own click (what a script's click isn't), on the button whose key starts so */
   const at = (q) => ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); if (!e || e.disabled) return null; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
   const mouse = async (q) => { const p = await at(q); if (!p) return false; for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: p[0], y: p[1], button: "left", clickCount: 1 }); return true; };
   const key = (k) => `${D}[data-key^="${k}"]`;
   const press = async (k) => (await seen(`!!document.querySelector(${JSON.stringify(key(k))}) && !document.querySelector(${JSON.stringify(key(k))}).disabled`, 5000)) && mouse(key(k));
-  const said = (re, ms) => has(D + ".act-said", re, ms), body = () => text(D + ".act-body");
-  const shut = async () => { await press("close"); await until(`!document.querySelector("dialog.act-dlg")`); };
+  const said = (re, ms) => has(D + ".win-said", re, ms), body = () => text(D + ".win-body");
+  const shut = async () => { await press("close"); await until(`!document.querySelector("dialog.win")`); };
 
   await go(`${origin}/agents/?speed=20&setup=1`);
   await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), true)`);
@@ -148,8 +148,8 @@ try {
   const shown = await text(D + ".act-code");
   ok("A-whole", /end0/.test(shown) && /end59/.test(shown) && /as you, with your files/.test(await body()) && /every hour; next /.test(await body()) && /Says how the night went\. <img/.test(await body()), "every line of it, when it runs and as whom", await body());
   ok("A-hidden", /# all wellU\+2028U\+202E/.test(shown) && /2 characters in it don't show/.test(await body()), "what doesn't show is written out, a line separator too", shown.slice(0, 200));
-  ok("A-wrapped", await ev(`(() => { const e = document.querySelector("dialog.act-dlg .act-code"); return e.scrollWidth <= e.clientWidth + 1; })()`), "nothing of it is off to the side, long gaps too");
-  ok("A-inert", !(await ev(`!!window.pwned || !!document.querySelector("dialog.act-dlg img, dialog.act-dlg .act-ask b b")`)), "an agent's markup is text");
+  ok("A-wrapped", await ev(`(() => { const e = document.querySelector("dialog.win .act-code"); return e.scrollWidth <= e.clientWidth + 1; })()`), "nothing of it is off to the side, long gaps too");
+  ok("A-inert", !(await ev(`!!window.pwned || !!document.querySelector("dialog.win img, dialog.win .act-ask b b")`)), "an agent's markup is text");
   await shot("review");
   await ev(`document.querySelector(${JSON.stringify(key("yes"))}).click()`); await sleep(400);
   ok("A-person", (await verb(c1, "sensor.pending")).proposals.length === 1, "a script's click on Approve approves nothing");
@@ -160,7 +160,7 @@ try {
   await press("yes");
   ok("A-approved", await said(/Approved “Night report”/) && (await verb(c1, "sensor.pending")).proposals.length === 0, "Approve approves what was shown", await text(D));
   ok("A-gone", await seen(`document.querySelector("#activity-btn .bcount").hidden && document.querySelector("#activity-strip").hidden`), "nothing waits any more: the count and the line go");
-  ok("A-list", await has(D + ".act-body", /Night report", every hour/), "it's in the chat's list", await body());
+  ok("A-list", await has(D + ".win-body", /Night report", every hour/), "it's in the chat's list", await body());
 
   // ---- one of the list
   await press(`row ${ID}/${ping}`);
@@ -182,10 +182,10 @@ try {
   await docs.call("watch", { kind: "time", in_minutes: 600, note: "look again" });
   await ev(`(document.querySelector("#side-board").click(), true)`);
   await mouse("#activity-btn");
-  ok("A-all", await has(D + ".act-body", /Waiting for you[^]*Morning plan[^]*lab box[^]*nightly[^]*workshop/, 10000), "one window over both computers, what waits first", await body());
+  ok("A-all", await has(D + ".win-body", /Waiting for you[^]*Morning plan[^]*lab box[^]*nightly[^]*workshop/, 10000), "one window over both computers, what waits first", await body());
   ok("A-words", /of \d+ wakes used in 24 hours/.test(await body()), "each says how much may wake its agents");
   await shot("overview"); await shot("overview-phone", 390, 780, true); await wide();
-  await press("read"); 
+  await press("read");
   ok("A-prompt", await has(D + ".act-ask.open", /this prompt is sent to [^]*on workshop by itself[^]*The whole prompt, 3 lines/), "a prompt says it's sent, and that each time starts a turn", await body());
   await press("yes");
   ok("A-prompt-on", await said(/Approved “Morning plan”/) && (await verb(c2, "sensor.list")).items.some((i) => i.id === p2 && i.state === "active"), "approved on its own computer", await text(D));
@@ -195,7 +195,7 @@ try {
   await menu("Pause");
   ok("A-pause", await has(`${D}[data-host="${ID}"]`, /Wake-ups on lab box are paused/) && (await verb(c1, "sensor.list")).paused && !(await verb(c2, "sensor.list")).paused, "one computer's wake-ups paused, and said", await body());
   await press(`pause ${ID}`);
-  ok("A-resume", await seen(`!/are paused/.test(document.querySelector("dialog.act-dlg .act-body").innerText)`) && !(await verb(c1, "sensor.list")).paused, "and on again");
+  ok("A-resume", await seen(`!/are paused/.test(document.querySelector("dialog.win .win-body").innerText)`) && !(await verb(c1, "sensor.list")).paused, "and on again");
   const was = (await verb(c1, "sensor.list")).budget.limit;
   await menu("Allow");
   ok("A-raise", await said(/50 more/) && (await verb(c1, "sensor.list")).budget.limit === was + 50, "50 more for a day");
@@ -211,18 +211,18 @@ try {
   // ---- what runs now
   writeFileSync(process.env.STUB_HOLD, "a long one");
   await verb(c1, "chat.send", { conversation: docs.id, id: "m-long-0000001", text: "echo a long one" });
-  if (await seen(`/Running now[^]*docs/.test(document.querySelector("dialog.act-dlg .act-body").innerText)`, 8000)) {
+  if (await seen(`/Running now[^]*docs/.test(document.querySelector("dialog.win .win-body").innerText)`, 8000)) {
     ok("A-running", await ev(`document.querySelector("#activity-btn").classList.contains("on")`), "a turn that runs is listed, and the button is lit");
     await press(`stop ${docs.id}`);
-    ok("A-stop", await seen(`!/Running now/.test(document.querySelector("dialog.act-dlg .act-body").innerText)`, 15000), "Stop stops it", await body());
+    ok("A-stop", await seen(`!/Running now/.test(document.querySelector("dialog.win .win-body").innerText)`, 15000), "Stop stops it", await body());
   } else ok("A-running", false, "a turn that runs is listed", await body());
   rmSync(process.env.STUB_HOLD, { force: true });
 
   // ---- to a chat, from the board
   await press(`chat ${ID}/${nightly.id}`);
-  ok("A-chat", await has(D + ".act-title", /nightly/), "a chat's line opens its own list", await text(D + ".act-title"));
+  ok("A-chat", await has(D + ".win-title", /nightly/), "a chat's line opens its own list", await text(D + ".win-title"));
   await press("chat");
-  ok("A-open", await seen(`!document.querySelector("dialog.act-dlg") && !document.body.classList.contains("board-on") && document.querySelector("#threads .thread.on")?.dataset.thread === ${JSON.stringify(nightly.id)}`), "and the chat itself, over the board that was shown");
+  ok("A-open", await seen(`!document.querySelector("dialog.win") && !document.body.classList.contains("board-on") && document.querySelector("#threads .thread.on")?.dataset.thread === ${JSON.stringify(nightly.id)}`), "and the chat itself, over the board that was shown");
   await mouse("#chat-activity");
   await press(`row ${ID}/${ping}`); await press(`ask ${ID}/${ping}`); await press(`end ${ID}/${ping}`);
   ok("A-delete", await said(/Deleted/) && !(await verb(c1, "sensor.list")).items.some((i) => i.id === ping && !i.state.startsWith("ended")) && await seen(`document.querySelector("#chat-activity").hidden`), "deleted: gone from the list, and the chat's button with it", await body());
@@ -230,16 +230,16 @@ try {
   // ---- a computer that stops
   await press("all");
   await H2.stop();
-  ok("A-off", await has(`${D}[data-host="${ID2}"]`, /workshop isn't connected\. This is how it last was[^]*faraway/, 15000) && !(await ev(`!!document.querySelector('dialog.act-dlg [data-key="menu ${ID2}"]')`)), "one that stopped is shown as it last was", await body());
+  ok("A-off", await has(`${D}[data-host="${ID2}"]`, /workshop isn't connected\. This is how it last was[^]*faraway/, 15000) && !(await ev(`!!document.querySelector('dialog.win [data-key="menu ${ID2}"]')`)), "one that stopped is shown as it last was", await body());
   await press(`chat ${ID2}/${far.id}`); await press(`row ${ID2}/${p2}`);
-  ok("A-off-acts", await ev(`[...document.querySelectorAll("dialog.act-dlg .act-more button")].length > 0 && [...document.querySelectorAll("dialog.act-dlg .act-more button")].every((b) => b.disabled)`), "with nothing of it to press");
+  ok("A-off-acts", await ev(`[...document.querySelectorAll("dialog.win .act-more button")].length > 0 && [...document.querySelectorAll("dialog.win .act-more button")].every((b) => b.disabled)`), "with nothing of it to press");
   await shut();
   ok("A-page", exceptions.length === 0, "nothing of it threw on the page", exceptions);
 
   // ---- signed out
-  await mouse("#activity-btn"); await until(`!!document.querySelector("dialog.act-dlg")`);
+  await mouse("#activity-btn"); await until(`!!document.querySelector("dialog.win")`);
   await ev(`(localStorage.removeItem("sb-hosts-v1"), window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1" })), true)`);
-  ok("A-forgotten", await seen(`document.querySelector("#activity-btn").hidden && !/nightly|faraway|Morning plan/.test(document.querySelector("dialog.act-dlg")?.innerText ?? "")`), "the computers forgotten, in another tab: nothing of theirs is left in it", await text(D));
+  ok("A-forgotten", await seen(`document.querySelector("#activity-btn").hidden && !/nightly|faraway|Morning plan/.test(document.querySelector("dialog.win")?.innerText ?? "")`), "the computers forgotten, in another tab: nothing of theirs is left in it", await text(D));
 
   console.log(fails ? `${fails} of ${checks} FAILED` : `all ${checks} pass`);
   code = fails ? 1 : 0;

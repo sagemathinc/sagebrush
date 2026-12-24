@@ -81,13 +81,19 @@ function changed() {
   queueMicrotask(() => { due = false; draw(); view?.changed(); });
 }
 
-const svg = (d: string) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const icon = (d: string) => {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  for (const [k, v] of Object.entries({ viewBox: "0 0 16 16", width: "16", height: "16", fill: "none", stroke: "currentColor", "stroke-width": "1.5", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) s.setAttribute(k, v);
+  p.setAttribute("d", d);
+  s.append(p);
+  return s;
+};
 const PULSE = "M1.8 8.4h2.7l1.9-5 3.1 9.2 1.8-4.2h2.9", CLOCK = "M8 2.2a5.8 5.8 0 1 0 0 11.6A5.8 5.8 0 0 0 8 2.2M8 5v3.2l2.1 1.3";
 
 if (typeof window !== "undefined" && uiNext()) {
-  const button = (id: string, cls: string, html: string) => { const b = Object.assign(document.createElement("button"), { id, type: "button", className: cls, hidden: true }); b.innerHTML = html; b.setAttribute("aria-haspopup", "dialog"); return b; };
-  side = button("activity-btn", "", `${svg(PULSE)}<span class="bcount" hidden></span>`);
-  mine = button("chat-activity", "icon", `${svg(CLOCK)}<span></span>`);
+  const button = (id: string, cls: string, d: string, count: string) => { const b = Object.assign(document.createElement("button"), { id, type: "button", className: cls, hidden: true }); b.append(icon(d), Object.assign(document.createElement("span"), { className: count })); b.setAttribute("aria-haspopup", "dialog"); return b; };
+  side = button("activity-btn", "", PULSE, "bcount");
+  mine = button("chat-activity", "icon", CLOCK, "");
   strip = Object.assign(document.createElement("div"), { id: "activity-strip", hidden: true });
   strip.setAttribute("role", "status");
   const review = Object.assign(document.createElement("button"), { type: "button", textContent: "Review" });

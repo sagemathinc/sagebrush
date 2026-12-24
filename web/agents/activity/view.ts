@@ -11,6 +11,7 @@
 import { describeSchedule, nextRun } from "../../../host/src/sensors/schedule";
 import type { Activity, Answer, Host, Item, Proposal } from "./data";
 import { ended } from "./data";
+import { ago, cut, el, type Kid, makeWindow, plural, type Props, when } from "../window/window";
 import css from "./activity.css" with { type: "text" };
 
 export type Running = { id: string; title: string; agent: string; /** its computer's name; none: this browser */ host?: string };
@@ -27,22 +28,8 @@ export type ViewOptions = {
   tokens: (code: string, language: string) => [string, string][];
 };
 export type Where = { host: string; conversation: string };
-export type View = { open(where?: Where, sensor?: string): void; changed(): void; gone(): void; readonly shown: boolean };
+export type View = { open(where?: Where, sensor?: string): void; changed(): void; gone(): void };
 
-type Kid = Node | string | null | undefined | false;
-type Props = Record<string, unknown>;
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, props: Props = {}, ...kids: Kid[]): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  for (const [k, v] of Object.entries(props)) if (v === undefined || v === null) continue; else if (k.includes("-") || k === "role") e.setAttribute(k, String(v)); else (e as any)[k] = v;
-  e.append(...kids.filter((x): x is Node | string => x !== null && x !== undefined && x !== false));
-  return e;
-}
-const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
-const span = (ms: number) => { const m = Math.max(0, Math.round(ms / 60_000)); return m < 1 ? "under a minute" : m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
-const ago = (at: number) => (Date.now() - at < 60_000 ? "just now" : `${span(Date.now() - at)} ago`);
-const when = (at: number) => new Date(at).toLocaleString("en-US", { ...(new Date(at).toDateString() === new Date().toDateString() ? {} : { weekday: "short", month: "short", day: "numeric" }), hour: "numeric", minute: "2-digit" });
-const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const FILTER_OVER = 12;
 
 /** What doesn't show in a text, as the computer counts it (host/src/checks/checks.ts); and the two line separators, which
@@ -67,10 +54,10 @@ export function written(text: string): { text: string; hidden?: true }[] {
 export function mountActivity(o: ViewOptions): View {
   const { activity } = o;
   if (!document.getElementById("activity-css")) document.head.append(el("style", "", { id: "activity-css" }, css));
-  let dlg: HTMLDialogElement | null = null, where: Where | null = null, filter = "";
+  let where: Where | null = null, filter = "";
   /** the proposal being read, with its sha; the row opened; what's asked to confirm; the daily budget being typed */
   let reading: { key: string; sha: string } | null = null, opened = "", sure = "", typing: { host: string; text: string } | null = null, menu = "";
-  let pressed = false, owed = false, drawn = "", timer: ReturnType<typeof setInterval> | undefined;
+  let timer: ReturnType<typeof setInterval> | undefined;
   /** what's under way, and what was last said */
   const busy = new Set<string>();
   let said = "";
@@ -211,7 +198,7 @@ export function mountActivity(o: ViewOptions): View {
       : el("div", "act-acts", {},
         own && itsOwn && button("Resume", `resume ${key}`, () => ask(h.id, `resume ${key}`, "sensor.resume", { id: i.id }, () => "It runs again."), "btn", on(`resume ${key}`)),
         own && button("Run now", `run ${key}`, () => ask<{ started: boolean; queued?: boolean }>(h.id, `run ${key}`, "sensor.run", { id: i.id }, (r) => (r.started ? "Started." : r.queued ? "It runs as soon as it can." : "It isn't there any more.")), "btn", on(`run ${key}`)),
-        button("Delete…", `ask ${key}`, () => { sure = key; draw(); body()?.querySelector<HTMLElement>(`[data-key="keep ${CSS.escape(key)}"]`)?.focus(); }, "btn", { disabled: !h.on }));
+        button("Delete…", `ask ${key}`, () => { sure = key; draw(); win.find(`[data-key="keep ${CSS.escape(key)}"]`)?.focus(); }, "btn", { disabled: !h.on }));
     return el("div", "act-open", {}, head, el("div", "act-more", {}, facts, acts));
   }
   function chatList(h: Host): Kid[] {
@@ -222,59 +209,45 @@ export function mountActivity(o: ViewOptions): View {
     return [search, ...l.map((i) => row(h, i)), h.has && !l.length && el("p", "act-none", {}, q ? "None of them says that." : "Nothing wakes this chat's agent by itself.")];
   }
 
-  const body = () => dlg?.querySelector<HTMLElement>(".act-body");
-  function go(w: Where | null) { where = w; opened = sure = filter = menu = said = ""; typing = null; reading = null; draw(); body()?.scrollTo(0, 0); (dlg?.querySelector("[data-key='all'], [data-key='close']") as HTMLElement | null)?.focus(); }
-  function draw() {
-    if (!dlg) return;
-    // (a button pressed is let go first, or its click is lost)
-    if (pressed) { owed = true; return; }
-    const hosts = activity.all(), at = where && hosts.find((h) => h.id === where!.host);
-    if (!at) where = null;
-    const running = where ? [] : o.running();
-    // (what was being read changed, or is no longer there: it has to be looked at again)
-    if (reading && !hosts.some((h) => h.proposals.some((p) => `${h.id}/${p.id}` === reading!.key && p.sha === reading!.sha))) { if (hosts.some((h) => h.proposals.some((p) => `${h.id}/${p.id}` === reading!.key))) said = "What you were reading has changed. Review it again."; reading = null; }
-    const asks = hosts.flatMap((h) => h.proposals.filter((p) => !where || (h.id === where.host && p.conversation === where.conversation)).map((p) => ({ h, p })));
-    const names = hosts.flatMap((h) => [...h.items, ...h.proposals].map((x) => o.chat(h.id, x.conversation)?.title));
-    const sig = JSON.stringify([where, filter, reading, opened, sure, typing?.host, menu, said, [...busy], hosts, running, names, reading ? 0 : Math.floor(Date.now() / 60_000)]);
-    if (sig === drawn) return;
-    drawn = sig;
-    const b = body()!, focus = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(".act-dlg [data-key]"), key = focus?.dataset.key, sel = focus instanceof HTMLInputElement ? [focus.selectionStart, focus.selectionEnd] as const : null;
-    const scrolls = new Map([...b.querySelectorAll<HTMLElement>("[data-scroll]")].map((e) => [e.dataset.scroll!, e.scrollTop])), y = b.scrollTop;
-    const nothing = !where && !asks.length && !running.length && !hosts.length;
-    dlg.querySelector(".act-title")!.replaceChildren(...(where ? [button("‹ All", "all", () => go(null), "act-back", { "aria-label": "All activity" }), el("span", "", {}, titleOf(where.host, where.conversation))] : ["Activity"]));
-    b.replaceChildren(...[
-      asks.length > 0 && el("section", "", {}, el("h4", "", {}, "Waiting for you"), ...asks.map(({ h, p }) => proposal(h, p))),
-      running.length > 0 && el("section", "", {}, el("h4", "", {}, "Running now"), ...running.map((r) => el("div", "act-run", {}, el("span", "act-t", {}, r.title), el("span", "act-sub", {}, r.host ? `${r.agent} on ${r.host}` : `${r.agent} in this browser`), button("Open", `open ${r.id}`, () => { close(); o.openChat(r.id); }), button("Stop", `stop ${r.id}`, async () => { say("Stopping it…"); say((await o.stop(r)) ?? ""); })))),
-      ...(where && at ? [el("section", at.on ? "" : "off", {}, ...top(at), ...chatList(at)), el("div", "act-acts", {}, button("Open the chat", "chat", () => { const c = where!.conversation; close(); o.openChat(c); }))] : hosts.map(computer)),
-      nothing && el("p", "act-none", {}, "Nothing is running, and none of your computers is paired with this browser."),
-    ].filter((x): x is HTMLElement => !!x));
-    const status = dlg.querySelector(".act-said")!;
-    if (status.textContent !== said) status.textContent = said;
-    for (const e of b.querySelectorAll<HTMLElement>("[data-scroll]")) e.scrollTop = scrolls.get(e.dataset.scroll!) ?? 0;
-    b.scrollTop = y;
-    if (key && !document.activeElement?.closest(".act-dlg [data-key]")) { const e = dlg.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`); e?.focus({ preventScroll: true }); if (sel && e instanceof HTMLInputElement) try { e.setSelectionRange(...sel); } catch {} }
-    const box = typing && dlg.querySelector<HTMLInputElement>(`[data-key="daily ${CSS.escape(typing.host)}"]`);
-    if (box && key?.startsWith("menu ")) { box.focus(); box.select(); }
-  }
-  function close() { dlg?.close(); }
+  function go(w: Where | null) { where = w; opened = sure = filter = menu = said = ""; typing = null; reading = null; draw(); win.top(); win.find("[data-key='all'], [data-key='close']")?.focus(); }
+  const key = (h: Host, p: Proposal) => `${h.id}/${p.id}`;
+  const win = makeWindow({
+    label: "Activity",
+    sig() {
+      const hosts = activity.all();
+      if (!hosts.some((h) => h.id === where?.host)) where = null;
+      // (what was being read changed, or is no longer there: it has to be looked at again)
+      const now = reading && hosts.flatMap((h) => h.proposals.filter((p) => key(h, p) === reading!.key))[0];
+      if (reading && now?.sha !== reading.sha) { if (now) said = "What you were reading has changed. Review it again."; reading = null; }
+      const names = hosts.flatMap((h) => [...h.items, ...h.proposals].map((x) => o.chat(h.id, x.conversation)?.title));
+      // (times are said anew each minute, but not under a script that's being read)
+      return JSON.stringify([where, filter, reading, opened, sure, typing?.host, menu, said, [...busy], hosts, o.running(), names, reading ? 0 : Math.floor(Date.now() / 60_000)]);
+    },
+    title: () => (where ? [button("‹ All", "all", () => go(null), "win-back", { "aria-label": "All activity" }), el("span", "", {}, titleOf(where.host, where.conversation))] : ["Activity"]),
+    body() {
+      const hosts = activity.all(), at = where && hosts.find((h) => h.id === where!.host), running = where ? [] : o.running();
+      const asks = hosts.flatMap((h) => h.proposals.filter((p) => !where || (h.id === where.host && p.conversation === where.conversation)).map((p) => proposal(h, p)));
+      return [
+        asks.length > 0 && el("section", "", {}, el("h4", "", {}, "Waiting for you"), ...asks),
+        running.length > 0 && el("section", "", {}, el("h4", "", {}, "Running now"), ...running.map((r) => el("div", "act-run", {}, el("span", "act-t", {}, r.title), el("span", "act-sub", {}, r.host ? `${r.agent} on ${r.host}` : `${r.agent} in this browser`), button("Open", `open ${r.id}`, () => { win.close(); o.openChat(r.id); }), button("Stop", `stop ${r.id}`, async () => { say("Stopping it…"); say((await o.stop(r)) ?? ""); })))),
+        ...(where && at ? [el("section", at.on ? "" : "off", {}, ...top(at), ...chatList(at)), el("div", "act-acts", {}, button("Open the chat", "chat", () => { const c = where!.conversation; win.close(); o.openChat(c); }))] : hosts.map(computer)),
+      ];
+    },
+    said: () => said,
+    press: (t) => !!menu && !t.closest(".act-menu") && ((menu = ""), true),
+    escape: () => !!menu && ((menu = ""), true),
+    drawn(was) { const box = typing && was?.startsWith("menu ") && win.find<HTMLInputElement>(`[data-key="daily ${CSS.escape(typing.host)}"]`); if (box) { box.focus(); box.select(); } },
+    closed() { clearInterval(timer); reading = null; typing = null; },
+  });
+  const draw = win.draw;
   function open(w?: Where, sensor?: string) {
-    where = w ?? null; filter = opened = sure = said = menu = drawn = ""; typing = null;
+    where = w ?? null; filter = opened = sure = said = menu = ""; typing = null;
     const p = sensor && activity.get(w?.host ?? "")?.proposals.find((x) => x.id === sensor);
     reading = p ? { key: `${w!.host}/${p.id}`, sha: p.sha } : null;
-    if (!dlg) {
-      const d = (dlg = el("dialog", "act-dlg", { "aria-label": "Activity" }, el("div", "act-top", {}, el("h3", "act-title"), button("✕", "close", close, "act-x", { "aria-label": "Close" })), el("div", "act-body", {}), el("div", "act-said", { role: "status" })));
-      const up = () => { if (!pressed) return; pressed = false; if (owed) { owed = false; setTimeout(draw); } };
-      d.addEventListener("pointerdown", (e) => { pressed = true; if (menu && !(e.target as Element).closest(".act-menu")) { menu = ""; owed = true; } });
-      addEventListener("pointerup", up); addEventListener("pointercancel", up);
-      d.addEventListener("cancel", (e) => { if (menu) { e.preventDefault(); menu = ""; draw(); } });
-      d.addEventListener("click", (e) => { if (e.target !== d) return; const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close(); });
-      d.addEventListener("close", () => { removeEventListener("pointerup", up); removeEventListener("pointercancel", up); clearInterval(timer); d.remove(); if (dlg === d) dlg = null; pressed = owed = false; reading = null; typing = null; });
-      document.body.append(d);
-      d.showModal();
-      timer = setInterval(() => activity.refresh(), 60_000);
-    }
+    clearInterval(timer);
+    timer = setInterval(() => activity.refresh(), 60_000);
     activity.refresh(true);
-    draw();
+    win.open();
   }
-  return { open, changed: draw, gone: close, get shown() { return !!dlg; } };
+  return { open, changed: draw, gone: win.close };
 }
