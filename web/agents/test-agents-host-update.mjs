@@ -143,6 +143,7 @@ try {
   // ---- one is ready: a word on the heading, no popup
   await close();
   release("0.1.4");
+  await seen(`${toastNow} === ""`); // (what pairing said)
   await forget();
   await P.ev(`(document.getElementById("sb-hosts-btn").click(), true)`);
   await P.until(`!!document.querySelector("dialog.sb-hosts-dlg[open] .host-ver-acts button")`);
