@@ -1284,3 +1284,62 @@ print(json.dumps([logical, inks, refused]))
   for (const [src, [name, err]] of Object.entries(got[2]) as [string, [string, string]][])
     assert.equal(err, `Error: Sagebrush's R doesn't support calling ${name}.default as the program defines it yet\n`, src);
 });
+
+test("R graphics: bars and names whose place is infinite are left out, and a legend too large for a double is refused", () => {
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (new_page(sess, page), pages.append(page))[0]
+def bars(args):
+    figures('barplot(1:3, names.arg = c("PP", "QQ", "RR"), %s)' % args)
+    items = pages[-1].items
+    return [[list(i[1][0]) for i in items if i[0] == "rect"], [w for i in items if i[0] == "names" for w in i[3]]]
+def stderr(src):
+    return _rill.run_cases([["a", src]])[0]["stderr"]
+print(json.dumps([[bars(a) for a in ("space = c(1, Inf, 1), xlim = c(0, 5)", "space = c(1, 1, NaN), xlim = c(0, 6)",
+    "space = c(1, 1, Inf), ylim = c(0, 6), horiz = TRUE")],
+    [stderr('plot(1:3); legend("top", "a", cex = %s)' % k) for k in ("1.49e307", "1.5e307", "1e308")]]))
+`);
+  // (R 4.5.3's pdf(compress = FALSE): one bar and PP; two bars, PP and QQ; the same two sideways)
+  assert.deepEqual(got[0], [[[[1, 0, 2, 1]], ["PP"]], [[[1, 0, 2, 1], [3, 0, 4, 2]], ["PP", "QQ"]],
+    [[[0, 1, 1, 2], [0, 3, 2, 4]], ["PP", "QQ"]]]);
+  // (Rill's own words: 12 points times cex is past the largest double from 1.4980776e307 on)
+  const huge = "Error: Sagebrush's R doesn't support legend(cex =) this large, drawn yet\n";
+  assert.deepEqual(got[1], ["", huge, huge]);
+});
+
+test("R graphics: no text for labels = NULL, titles of arguments passed on without being given, and no infinite coordinate", () => {
+  const got = run(SHOW + `
+import re
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (new_page(sess, page), pages.append(page))[0]
+texts = lambda svg: re.findall(r"<text[^>]*>([^<]*)</text>", svg)
+def titles(src):
+    svg = figures(src)[-1][0]
+    return [w for w in texts(svg) if re.match("[A-Za-z]", w)]
+def labels(src):
+    figures('plot(1:3); ' + src)
+    return [w for i in pages[-1].items if i[0] == "text" for _, _, w in i[1]]
+def huge(src):
+    svg = figures(src)[-1][0]
+    return ["T" in texts(svg), len(re.findall('="[^"]*(?:inf|nan)', svg))]
+null = [labels(s) for s in ("text(1:3, 1:3, labels = NULL)", "text(1:3, 1:3)", 'text(1:3, 1:3, c("a", NA, "b"))')]
+given = [titles(s) for s in (
+    "f <- function(x, y) hist(x, ylab = y); f(1:3)", "f <- function(x, p) hist(x, probability = p); f(1:3)",
+    "f <- function(x, p) hist(x, breaks = c(0, 1, 6), probability = p); f(1:3)",
+    "f <- function(x, y) hist(x, freq = FALSE, ylab = y); f(1:3)",
+    "f <- function(x, n) boxplot(x, names = n); f(list(a = 1:3, b = 2:4))", "f <- function(x, n) boxplot(x, names = n); f(1:3)")]
+far = [huge(s) for s in ('plot(1:3, main = "T")', 'plot(1:3, main = "T", cex.main = 1e308)', 'plot(1:3); title("T", cex.main = 1e308)',
+    'plot(1:3); mtext("T", line = 1e308)', 'plot(1:3); text(2, 2, "T", cex = 1e308)',
+    'par(mex = 1e-300); plot(1:3, main = "T", cex.main = 1e300)', 'plot(1:3, main = "T")')]
+print(json.dumps([null, given, far]))
+`);
+  // (R 4.5.3's pdf(compress = FALSE): no text at all for NULL)
+  assert.deepEqual(got[0], [[], ["1", "2", "3"], ["a", "b"]]);
+  // (the words of the same file, main, xlab and ylab, or the names under the boxes: those of a call without the argument)
+  assert.deepEqual(got[1].map((words: string[]) => [...words].sort()), [["Frequency", "Histogram of x", "x"], ["Frequency", "Histogram of x", "x"],
+    ["Density", "Histogram of x", "x"], ["Density", "Histogram of x", "x"], ["a", "b"], []]);
+  // (T is in R's file for the first and the last, where par(mex =) is still 1e-300, and for none of the others)
+  assert.deepEqual(got[2], [[true, 0], [false, 0], [false, 0], [false, 0], [false, 0], [false, 0], [true, 0]]);
+});

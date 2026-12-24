@@ -2,11 +2,11 @@
 plots (ppoints, qqnorm, qqline and qqplot), drawn by graphics.py. A lazy family of its own (scripts/lazy-lib.mjs,
 rill-plots), read at the first of these calls."""
 
-import math
 import itertools
+import math
 
 from . import fmt, mem
-from .eval import MISSING, NotSupported, PLAIN, RError
+from .eval import MISSING, NotSupported, PLAIN, RError, plain_error
 from .values import Lang, NULL, RList, RVector, Sym, has_class, sym
 from .graphics import (Page, _BACKGROUND, _CAP_EM, _FILL_PCH, _KERN, _PAR_FIXED, _TEXT_PX, _TITLE_STYLE, _add, _arg,
                        _bars_page, _border, _boxplot, _check_dots, _check_limits, _colour, _cv, _dbl, _deparsed, _dv,
@@ -266,7 +266,8 @@ def _text_width(s, scale):
     # (504 points are ?pdf's 7 inches; sizes are whole points: strwidth("M", cex = k) in R 4.5.3 is that of 6, 8, 10, 12,
     # 12, 13 and 14 points for k = 0.5, 0.66, 0.83, 1, 1.03, 1.05 and 1.2)
     if math.isinf(12 * scale):
-        return math.inf  # (past the largest double: graphics/test_15 legend-huge)
+        # (past the largest double; an empty text stays 0 wide: graphics/test_15 legend-huge, test_16 legend-huge-empty)
+        return math.inf if s else 0.0
     return 0.001 * width * math.floor(12 * scale + 0.5) / 504
 
 
@@ -564,9 +565,9 @@ def _legend(sess, call, args, read, heading, labels):
     # its product with cex: legend-sizes-shrinking-layouts, legend-sizes-other-layouts)
     size = sess.graphics_par["cex"].data[0]
     scale = cex * size
-    if math.isinf(12 * scale):
+    if math.isinf(12 * scale) and any(s is not None for s in labels + (heading or [])):
         # (a height past the largest double, though the character's width, not measured in points, isn't:
-        # graphics/test_15 legend-huge)
+        # graphics/test_15 legend-huge; with only NA for labels and title it isn't either: test_16 legend-huge-empty)
         char_h = math.inf
     to_line = _LEG_EDGE + (_LEG_FILL[0] if has_fill else 0) - (_LEG_MERGED if merge and has_lines else 0)
     to_text = to_line + (seg_len if has_lines else 0) + x_gap
@@ -808,6 +809,13 @@ def _not_passed(sess, v):
         return False
     expr, frame = (v.expr.expr, v.expr.env) if isinstance(v.expr, _Promise) else (v.expr, sess.frame)
     return isinstance(expr, Sym) and hasattr(frame, "missing") and sess._leads_to_missing(expr.name, frame)
+
+
+def _without_unpassed(sess, args, *names):
+    """args without those of names that are formals of the calling function which its own call didn't give, also one whose
+    default names another such formal."""
+    from .graphics import _left_out
+    return [(n, v) for n, v in args if not (n in names and _left_out(sess, v))]
 
 
 def _force_each(sess, args, names, unused=()):
@@ -1231,14 +1239,21 @@ def _barplot_error(call, message):
     return e
 
 
+def _bar_height_kind(v, call):
+    """R's error for a height that is neither a vector nor a matrix; the rows and columns, () for a vector."""
+    attrs = getattr(v, "attrs", None) or {}
+    dims = attrs["dim"].data if "dim" in attrs else ()
+    if not isinstance(v, (RVector, RList)) or len(dims) > 2 or not dims and set(attrs) - {"names"}:
+        # (?is.vector: false with "any attributes except names". R 4.5.3 for NULL, a function, a factor, a data frame, a date,
+        # I(1:3) and structure(1:3, foo = 1); a table has a dim: test_16 barplot-height-kinds)
+        raise _barplot_error(call, "'height' must be a vector or a matrix")
+    return dims
+
+
 def _bar_heights(v, call):
     """barplot()'s height: (its values, None for NA and NaN; its rows and columns, None for a vector; the bars' or
     columns' own names, or NULL)."""
-    from .factors import is_factor
-    dims = v.attrs["dim"].data if isinstance(v, RVector) and v.attrs and "dim" in v.attrs else ()
-    if v is NULL or isinstance(v, RVector) and (is_factor(v) or len(dims) > 2) or has_class(v, "data.frame"):
-        # (R 4.5.3 for NULL, a factor, a data frame and an array of three extents)
-        raise _barplot_error(call, "'height' must be a vector or a matrix")
+    dims = _bar_height_kind(v, call)
     values = _numbers(v, "barplot(height =)")
     attrs = v.attrs or {}
     if "class" in attrs and attrs["class"].data != ["table"]:
@@ -1252,6 +1267,94 @@ def _bar_heights(v, call):
         # 4.5.3: graphics/test_3 barplot-named-and-table)
         own = attrs["dimnames"].data[-1]
     return values, (tuple(dims) if len(dims) == 2 else None), own
+
+
+def _long_mean(given, whole):
+    """The mean of the numbers given, as summary.py's mean() has it, but done with whole numbers of one unit, for a million
+    widths; None with an NA among them. whole: they are integers, whose sum is exact in 64 bits, however many. The mean of
+    doubles is corrected by the mean of what is left over: graphics/test_16 barplot-width-mean."""
+    from .summary import _LD
+    if None in given:
+        return None
+    n = len(given)
+    if whole:
+        return _LD(sum(given)).div_int(n).to_double()
+    for total in _long_sums(given, False):
+        pass
+    mean = (_LD(*total) if isinstance(total, tuple) else _LD.of(total)).div_int(n)
+    if mean.kind != "num":
+        return mean.to_double()
+    unit = min(_unit_of(given), mean.exp if mean.num else 0)
+    taken, so_far = mean.num << (mean.exp - unit) if mean.num else 0, 0
+    for e in given:
+        so_far = _bits_64(so_far + _bits_64(_in_units(e, unit) - taken))
+    return mean.add(_LD(so_far, unit).div_int(n)).to_double()
+
+
+def _unit_of(numbers):
+    """A power of 2 that all the (finite) numbers are multiples of: a double has 53 bits."""
+    return math.frexp(min(map(abs, filter(None, numbers)), default=1.0))[1] - 53
+
+
+def _in_units(e, unit):
+    if not e:
+        return 0
+    m, power = math.frexp(e)
+    return int(m * 9007199254740992) << (power - 53 - unit)  # (m times 2^53)
+
+
+def _bits_64(v):
+    """The whole number v rounded to 64 bits, half to even."""
+    extra = v.bit_length() - 64
+    if extra <= 0:
+        return v
+    kept, rest, half = v >> extra, v & ((1 << extra) - 1), 1 << (extra - 1)
+    if rest > half or rest == half and kept & 1:
+        kept += 1
+    return kept << extra
+
+
+def _long_sums(steps, doubles=True):
+    """The running sums of steps as cumsum() has them: each sum rounded to 64 bits, half to even, and kept so for the
+    next, and given as the nearest double (or, without doubles, as a whole number and a power of 2). None from the first NA
+    on. The same sums as summary.py's _LD, done with whole numbers of one unit, 2^unit, which all the steps are multiples of:
+    a million of them take well under a second."""
+    # (few different steps, as a rule: each is changed to units once. No more than 1000 are kept, so that a million different
+    # ones don't take memory)
+    parts = {}
+    ends = len(steps)
+    if None in steps or not all(map(math.isfinite, steps)):
+        ends = next(i for i, e in enumerate(steps) if e is None or not math.isfinite(e))
+    unit = _unit_of(itertools.islice(steps, ends))
+    so_far = 0
+    for e in itertools.islice(steps, ends):
+        part = parts.get(e)
+        if part is None:
+            part = _in_units(e, unit)
+            if len(parts) < 1000:
+                parts[e] = part
+        so_far += part
+        kept, power = so_far, unit
+        extra = so_far.bit_length() - 64
+        if extra > 0:
+            # (as _bits_64, written out here: a million bars take a fifth less time so)
+            kept, rest, half = so_far >> extra, so_far & ((1 << extra) - 1), 1 << (extra - 1)
+            if rest > half or rest == half and kept & 1:
+                kept += 1
+            so_far, power = kept << extra, unit + extra
+        if not doubles:
+            yield kept, power
+            continue
+        try:
+            at = math.ldexp(kept, power)
+        except OverflowError:  # (past the largest double; a later step can bring the sum back)
+            at = math.inf if kept > 0 else -math.inf
+        yield at
+    # (from the first infinite or NaN one on the finite ones make no difference)
+    at = 0.0
+    for e in itertools.islice(steps, ends, None):
+        at = None if at is None or e is None else at + e
+        yield at
 
 
 def _bar_positions(sess, args, n, shape, beside):
@@ -1287,6 +1390,11 @@ def _bar_positions(sess, args, n, shape, beside):
             n = rows
     else:
         own = [widths[i % len(widths)] for i in range(n)]
+    held = space.attrs["dim"].data if isinstance(space, RVector) and space.attrs and "dim" in space.attrs else ()
+    if held and len(spaces) == count and 1 < count < n:
+        # (?Arithmetic: a table or array isn't recycled to a longer vector, one of a single element is. R 4.5.3's words, for
+        # space only, whatever width is: graphics/test_16 barplot-space-table)
+        raise plain_error("dims [product %d] do not match the length of object [%d]" % (count, n))
     if n % len(spaces):
         # (recycled with R's warning, given twice: graphics/test_3 barplot-space-recycled-warning)
         for _ in range(2):
@@ -1294,22 +1402,16 @@ def _bar_positions(sess, args, n, shape, beside):
     # (?barplot, space: "as a fraction of the average bar width". The average is of width as given, before it is recycled
     # or cut: c(1, 2) for three bars gives spaces of 0.3, graphics/test_3 barplot-width-recycled, and 1:3 for two
     # bars 0.4, R 4.5.3)
-    from .summary import _LD
-    total = _LD()
-    for e in given:
-        total = total.add(_LD.of(e))
-    mean = None if any(e is None for e in given) else total.div_int(len(given)).to_double()
+    mean = _long_mean(given, width.type != "double")
     # (the places are the running sums of space and width together, as cumsum()'s, whose own precision R keeps: a width
     # isn't lost beside a space of 1e17 that a later one takes back. R 4.5.3's midpoints for the spaces c(1e17, 0, -1e17),
     # 1e17 1e17 0.5, and c(1e16, 0.2, 0.2), and for a NaN or infinite space: graphics/test_15 barplot-huge-spaces)
-    out, so_far = [], _LD()
-    for i in range(n):
-        s, w = spaces[i % len(spaces)], own[i % len(own)]
+    with mem.reserve(n, "double"):
+        steps = [None if s is None or w is None or mean is None else s * mean + w
+                 for s, w in zip(itertools.cycle(spaces), itertools.islice(itertools.cycle(own), n))]
         # (an NA is passed on to all later places, R 4.5.3)
-        so_far = None if None in (so_far, s, w, mean) else so_far.add(_LD.of(s * mean + w))
-        at = None if so_far is None else so_far.to_double()
-        out.append((None, None, None) if at is None else (at - w, at - w / 2, at))
-    return out
+        return [(None, None, None) if at is None else (at - w, at - w / 2, at)
+                for at, w in zip(_long_sums(steps), itertools.cycle(own))]
 
 
 def _bar_ends(values, shape, beside):
@@ -1378,8 +1480,13 @@ def _barplot(sess, call, args):
     """barplot(height): bars for a vector, stacked or (beside = TRUE) side by side for a matrix's columns. Its value is
     the bars' midpoints, invisible when they are drawn (?barplot, Value; graphics/test_3)."""
     height = _arg(args, "height")
-    if not (isinstance(height, RVector) and height.attrs and "dim" in height.attrs):
-        args = _without(args, "beside")  # (R 4.5.3 doesn't read it for a vector: graphics/test_15 unused-barplot)
+    # (these of the caller's own arguments may be passed on without having been given: graphics/test_16
+    # not-given-passed-on)
+    args = _without_unpassed(sess, args, "angle", "cex.names", "axis.lty")
+    if not (isinstance(height, RVector) and height.attrs and "dim" in height.attrs and len(height.attrs["dim"].data) == 2):
+        # (R 4.5.3 reads it for a matrix only, not for a vector, test_15 unused-barplot, a table or array of one extent, or
+        # an array of three, whose error comes below)
+        args = _without(args, "beside")
     elif _arg(args, "space") is MISSING:
         # (space's default depends on it; with space given it is read after col, below)
         args = _force_each(sess, args, ("beside",))
@@ -1388,8 +1495,17 @@ def _barplot(sess, call, args):
     drawn = _bar_plotted(_arg(args, "plot"))
     # (in the order R 4.5.3 reads them; without drawing col, horiz, xlim and ylim are read and the others not:
     # graphics/test_15 unused-barplot)
-    args = _force_each(sess, args, ("names.arg", "col", "beside", "horiz", "xlim", "ylim", "border", "main", "xlab", "ylab")) if drawn \
-        else _force_each(sess, args, ("col", "beside", "horiz", "xlim", "ylim"), _BARPLOT_UNREAD)
+    if drawn:
+        args = _force_each(sess, args, ("names.arg",))
+    _bar_height_kind(height, call)  # (before the colours and all that follows: test_16 barplot-height-error-first)
+    args = _force_each(sess, args, ("col",), () if drawn else _BARPLOT_UNREAD)
+    if isinstance(height, RList) or height.type == "character":
+        _bar_heights(height, call)  # (refused; R 4.5.3's error for them comes here)
+    args = _force_each(sess, args, ("beside", "horiz", "xlim", "ylim"))
+    if not height.data or height.type not in ("logical", "integer", "double"):
+        _bar_heights(height, call)  # (refused; R's error for these comes here)
+    if drawn:
+        args = _force_each(sess, args, ("border", "main", "xlab", "ylab"))
     _only(args, _BARPLOT_ARGS, "barplot")
     _refuse(args, "barplot", ("width",))
     beside, horiz = _yes(args, "beside", "barplot", False), _yes(args, "horiz", "barplot", False)

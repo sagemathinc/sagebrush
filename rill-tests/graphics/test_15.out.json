@@ -113,6 +113,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "zero-length 'labels' specified \nzero-length 'labels' specified \nzero-length 'labels' specified \nno coordinates were supplied \nno coordinates were supplied \n"
+  },
+  {
+   "id": "legend-huge-from",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        rect.w         rect.h      rect.left       rect.top         text.x \n 2.627254e+306  2.508409e+306 -1.313627e+306   3.080000e+00  3.717105e+305 \n        text.y \n-1.254205e+306 \n   rect.w    rect.h rect.left  rect.top    text.x    text.y \n      Inf       Inf      -Inf      3.08      -Inf      -Inf \n"
+  },
+  {
+   "id": "barplot-infinite-places",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.5 Inf Inf\n[1] -0.20  5.20 -0.03  3.00\n[1] 1.5 3.5 Inf\n[1] -0.20  5.20 -0.03  3.00\n[1] 1.5 3.5 NaN\n[1] -0.20  5.20 -0.03  3.00\nno locations are finite | -0.2 5.2 -0.02 2 \nno locations are finite | -0.2 5.2 -0.02 2 \n[1] -0.20  5.20 -0.02  2.00\n"
+  },
+  {
+   "id": "barplot-sum-halves",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 18446744073709551616.0 18446744073709551616.0                   -0.5\n[1] 18446744073709551616.0 18446744073709551616.0                    3.5\n[1] 18446744073709551616.0 18446744073709551616.0                    3.5\n[1] -18446744073709551616.0 -18446744073709551616.0                     0.5\n"
   }
  ],
  "file": "rill-tests/graphics/test_15.R",
