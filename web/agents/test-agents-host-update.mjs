@@ -238,8 +238,43 @@ try {
   h = await heard();
   ok(r.ok && !h.some((x) => WRONG.test(x)), "HU-elsewhere: an update begun on that computer: the page follows it, no alarm", { line: r.line, wrong: h.filter((x) => WRONG.test(x)) });
 
-  // ---- what a host may say of itself
+  // ---- notebooks that hold variables, and terminals, there: said before anything is asked for. While only notebooks hold
+  //      an update up the host still takes messages, and so does the page (what the host says of them is planted here)
   const tellPage = (x) => H.transport.notify("host.status", { ...H.admin.status(), note: undefined, ...x });
+  const asked = [];
+  let has = { ready: "0.1.8", status: "ready 0.1.8", notebooks: 2, terminals: 1 };
+  at["host.status"] = () => ({ result: { ...H.admin.status(), note: undefined, ...has } });
+  at["host.upgrade"] = (raw) => {
+    asked.push(raw.cancel ? "cancel" : raw.when);
+    has = { ...has, draining: raw.cancel ? undefined : { to: "0.1.8", when: raw.when, waiting: 0, paused: raw.when === "now" } };
+    tellPage(has);
+    return { result: raw.cancel ? { ok: true, cancelled: true } : { ok: true, to: "0.1.8", waiting: 0, notebooks: 2 } };
+  };
+  tellPage(has);
+  await says(/0\.1\.8 is ready/); await press("Update");
+  r = await says(/^2 notebooks with variables and 1 open terminal there /);
+  ok(r.ok && (await buttons()).join("|") === "When idle|Now (loses 2 notebooks' variables and ends 1 terminal)|Not now" && /once the notebooks are closed \(a day at most\)\. Restarting ends the terminal either way/.test(r.line) && !asked.length, "HU-loses: notebooks and terminals there: said first, with what becomes of them, and nothing begun", { line: r.line, b: await buttons(), asked });
+  await shot("notebooks-choice");
+  await press("When idle");
+  r = await says(/^Updating to 0\.1\.8 once its notebooks are closed /);
+  ok(r.ok && (await buttons()).join("|") === "Now (loses 2 notebooks' variables and ends 1 terminal)|Cancel" && asked.join() === "idle", "HU-notebooks-wait: when idle: it waits for the notebooks, and can still be told now, or cancelled", { line: r.line, b: await buttons(), asked });
+  await shot("notebooks-wait");
+  await close();
+  await newThere(); await say("sent while notebooks wait");
+  ok(await until(() => said("sent while notebooks wait") === 1, 10_000), "HU-notebooks-send: …and messages still go meanwhile", said("sent while notebooks wait"));
+  await running(0);
+  await page(); await says(/once its notebooks are closed/); await press("Cancel");
+  r = await says(/0\.1\.8 is ready/);
+  ok(r.ok && asked.join() === "idle,cancel", "HU-notebooks-cancel: …and it's cancelled", { line: r.line, asked });
+  has = { ...has, notebooks: 0 };
+  tellPage(has);
+  await press("Update");
+  r = await says(/^1 open terminal there /);
+  ok(r.ok && (await buttons()).join("|") === "Now (ends 1 terminal)|Not now", "HU-terminals: only terminals, which nothing waits for: now, or not now", { line: r.line, b: await buttons() });
+  await press("Not now");
+  delete at["host.status"]; delete at["host.upgrade"];
+
+  // ---- what a host may say of itself
   tellPage({ status: "no update URL", url: false });
   r = await says(/^0\.1\.7, doesn't update itself /);
   ok(r.ok && /wasn't told where its updates come from/.test(r.line) && /How to update it/.test(r.line) && !(await buttons()).length, "HU-no-url: a host with no update URL: it doesn't update itself, and how to", r.line);

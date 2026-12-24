@@ -36,7 +36,11 @@ export type HostStatus = {
   service: boolean; installed: boolean;
   /** the turns running there now (a host from before it said so: none) */
   turns?: number;
-  draining?: { to: string; now: boolean; waiting: number };
+  /** notebooks there that hold variables, and terminals open there: a restart loses the ones and ends the others */
+  notebooks?: number;
+  terminals?: number;
+  /** `paused`: it takes no new messages (it still does while only notebooks hold the update up) */
+  draining?: { to: string; now: boolean; waiting: number; paused: boolean };
   /** the last update there, for a day after it */
   note?: { back: boolean; from?: string; to: string; why: string };
 };
@@ -57,13 +61,27 @@ export function readStatus(x: unknown): HostStatus | null {
   if (!isMap(x)) return null;
   const version = versionOf(x.version), ready = versionOf(x.ready), d = isMap(x.draining) ? x.draining : null, n = isMap(x.note) ? x.note : null;
   if (!version) return null;
-  const to = versionOf(d?.to), noteTo = versionOf(n?.to), from = versionOf(n?.from), turns = count(x.turns);
+  const to = versionOf(d?.to), noteTo = versionOf(n?.to), from = versionOf(n?.from), turns = count(x.turns), notebooks = count(x.notebooks), terminals = count(x.terminals);
   return {
     version, updater: updaterOf(x.status, x.url === true), service: x.service === true, installed: x.installed === true,
     ...(ready && compare(ready, version) > 0 ? { ready } : {}),
     ...(turns === undefined ? {} : { turns }),
-    ...(to ? { draining: { to, now: d!.when === "now", waiting: count(d!.waiting) ?? 0 } } : {}),
+    ...(notebooks ? { notebooks } : {}),
+    ...(terminals ? { terminals } : {}),
+    ...(to ? { draining: { to, now: d!.when === "now", waiting: count(d!.waiting) ?? 0, paused: d!.paused !== false } } : {}),
     ...(n && noteTo && (n.kind === "rolled-back" || n.kind === "failed") ? { note: { back: n.kind === "rolled-back", ...(from ? { from } : {}), to: noteTo, why: whyOf(n.text) } } : {}),
+  };
+}
+const some = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+export const turnsWords = (n: number) => some(n, "running turn");
+const list = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l.at(-1)}` : l[0] ?? "");
+/** What a restart now would cut short there, in words: what there is, and what becomes of it; null: nothing. */
+export function losses(n: { turns?: number; notebooks?: number; terminals?: number }): { there: string; now: string } | null {
+  const t = n.turns ?? 0, b = n.notebooks ?? 0, m = n.terminals ?? 0;
+  if (!t && !b && !m) return null;
+  return {
+    there: list([...(t ? [turnsWords(t)] : []), ...(b ? [some(b, "notebook with variables", "notebooks with variables")] : []), ...(m ? [some(m, "open terminal")] : [])]),
+    now: list([...(t ? [`stops ${turnsWords(t)}`] : []), ...(b ? [`loses ${some(b, "notebook's", "notebooks'")} variables`] : []), ...(m ? [`ends ${some(m, "terminal")}`] : [])]),
   };
 }
 /** Why a version didn't start, out of the host's note of it (upgrade.ts startupCheck); "" when it couldn't tell. */
