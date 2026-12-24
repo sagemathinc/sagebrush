@@ -321,6 +321,12 @@ def _compose(a, b):
     return call_hex("poly_compose", _qtokens(a, "compose"), _qtokens(b, "compose"))
 
 
+def _subresultants(a, b):
+    """Index and integer coefficients of each nonzero minor polynomial."""
+    for j, row in call("poly_subresultants", a=_enc_hex(a), b=_enc_hex(b)):
+        yield j, [int(t, 16) for t in row.split(",")]
+
+
 def resultant(a, b):
     """The resultant of integer polynomials (constant term first)."""
     # (hex both ways: no decimal conversion, which CPython limits to 4300

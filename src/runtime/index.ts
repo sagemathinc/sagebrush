@@ -1455,6 +1455,7 @@ export function classDef(name: string, qualname: string, module: string, bases: 
 // ------------------------------------------------------------------ tracebacks
 
 export interface ScriptInfo {
+  sage?: boolean;
   filename: string;
   lines: string[]; // Python source lines
   lineMap: number[]; // JS line (1-based) -> Python line
