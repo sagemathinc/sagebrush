@@ -93,7 +93,8 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get
 # use; R 4.5.3, rill-tests/stats/test_23.R; stats.next_arguments)
 SPREAD_ORDER = {"cor": ("use", "method", "y", "x"), "cov": ("use", "method", "y", "x"), "var": ("na.rm", "use", "x", "y"),
                 "sd": ("na.rm", "x")}
-# (the summaries' orders, R 4.5.3; what falls to their `...` is never read: df/test_92 the-order-of-*)
+# (the summaries' orders, R 4.5.3, what a value changes in them being stats.next_read's; what falls to their `...` is
+# never read: df/test_92 the-order-of-*)
 READ_ORDER = {"mean": ("x", "na.rm", "trim"), "median": ("x", "na.rm"),
               "quantile": ("x", "type", "na.rm", "probs", "fuzz", "names", "digits")}
 LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "det", "as.table", "aggregate", "plot", "boxplot",
@@ -103,6 +104,7 @@ LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "d
 # (as.difftime of numbers never reads format and tz, and units only once tim is known to be numbers, R 4.5.3)
 LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime": {"format", "units", "tz"},
                 "xtabs": {"subset", "na.action"}, "ftable": {"subset"},
+                "cut": {"breaks", "labels", "include.lowest", "right", "dig.lab", "ordered_result", None},
                 # (x, w, na.rm, however the call is written: stats/test_41 weighted-argument-order)
                 "weighted.mean": {"w", "na.rm"},
                 # (read in an order of its own, or never: df/test_89.R merge-reads-*)
@@ -1075,6 +1077,8 @@ class Session:
                                 from .textfns import next_arguments
                             elif e.fn.name in SPREAD_ORDER:
                                 from .stats import next_arguments
+                            elif e.fn.name in READ_ORDER:
+                                from .stats import next_read as next_arguments
                             else:
                                 from .conns import next_arguments
                             order = next_arguments(self, e.fn.name, plan, order, done)
@@ -2686,6 +2690,8 @@ def _argument_order(name, sig, plan, count):
         if name in READ_ORDER and "x" in plan:
             fs = READ_ORDER[name]
             order = sorted((j for j in order if plan[j] is not None), key=lambda j: fs.index(plan[j]))
+            if len(order) > 1 and name != "median":
+                order = _FileOrder(order)
         if name in TEXT_ORDER:
             order.sort(key=lambda j: TEXT_ORDER[name].index(plan[j]))
             for formal in sig.required:
@@ -2710,10 +2716,6 @@ def _argument_order(name, sig, plan, count):
             # (R 4.5.3's rm forces pos only through envir's default: rm(z, pos = {x <- 1; 1}, envir = e) leaves x
             # alone, #16133)
             order = [j for j in order if plan[j] != "pos"]
-        if name == "cut" and "breaks" not in plan:
-            # (R 4.5.3's cut.default forces only x before its missing breaks is an error:
-            # cut(1:3, labels = print("L")) prints nothing)
-            order = [j for j in order if plan[j] == "x"]
     return order
 
 

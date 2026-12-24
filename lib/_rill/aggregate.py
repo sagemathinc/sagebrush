@@ -35,8 +35,9 @@ result yet), drop FALSE where a combination has no row, zero groups, a formula w
 import math
 
 from . import mem
-from .eval import PLAIN, Callback, LazyArg, NotSupported, RError, Shortened, _Promise, force_arg, method_call, plain_error
-from .values import MISSING, NULL, Lang, MadeCall, RBuiltin, RClosure, RList, RVector, Sym, sym
+from .eval import (PLAIN, UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError, Shortened, _Frame, _Promise, force_arg,
+                   method_call, plain_error)
+from .values import MISSING, NULL, Lang, MadeCall, RBuiltin, RClosure, REnv, RExpr, RList, RVector, Sym, sym
 
 # a column's results take the highest of their types
 _RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
@@ -73,6 +74,9 @@ _FACTOR_FUNS = {"length", "paste", "paste0"}
 STRING_CHAR_BYTES = 4
 # (a result as it is kept until its column is made, the value around its elements: measured by test/rill.test.ts, §8.5)
 RESULT_BYTES = 256
+# (a call of a function or an environment that a result keeps, without its variables)
+_FRAME_BYTES = 2048
+_FRAMES = (_Frame, EnvFrame)
 # (a distinct value's entries in a grouping vector's tables of them, as factor() builds them: bounded per row,
 # measured on the CLI's engine (its heap after full collections) and CPython's tracemalloc; test/rill.test.ts pins
 # aggregate()'s two steps within their reservations)
@@ -98,9 +102,6 @@ def _matched(call, rest, sig, method):
     got, extra = {}, []
     for (n, v), formal in zip(rest, plan[1:]):
         if formal is None:
-            if n == "X":
-                # (taken on the way to FUN, R 4.5.3: 'formal argument "X" matched by multiple actual arguments')
-                raise NotSupported("aggregate() with an argument X = for FUN")
             extra.append((n, v))
         else:
             got[formal] = v
@@ -351,6 +352,9 @@ def _check_column(v, what, times=False):
     if not isinstance(v, RVector) or v.type == "complex" or (v.attrs and not f.is_factor(v)
                                                               and set(v.attrs) != {"names"}):
         raise NotSupported("aggregate() of %s of this kind" % what)
+    if v.type != "integer" and f.is_factor(v):
+        # (a quotient of factors)
+        raise NotSupported("aggregate() of a factor whose codes aren't its levels' positions")
 
 
 def _key_strings(v):
@@ -464,6 +468,9 @@ def _steps(sess, path, name, xnames, xcols, keys, extra, n, flags, held=0):
             out.append(RVector(v.type, [v.data[rows[starts[j]]] for j in range(g)], attrs))
         def simplified():
             return _flag(sess, flags.get("simplify", MISSING), "invalid 'x' type in 'x && y'", missing=True)
+        if xcols and any(tag == "X" for tag, _ in extra):
+            # (it goes with the columns to the function that calls FUN: argument-X-for-fun)
+            raise _error('formal argument "X" matched by multiple actual arguments', PLAIN, path.frames())
         if isinstance(name, RClosure):
             results = yield from _own_results(sess, name, xcols, rows, starts, extra, simplified)
         else:
@@ -480,7 +487,7 @@ def _own_results(sess, fun, xcols, rows, starts, extra, simplified):
     columns = []
     # (every value is kept until the last one: long-values-of-its-own; one the values share, once)
     with mem.Held() as held:
-        seen = set()
+        seen = _known(sess, fun)
         for col in xcols:
             attrs = {a: w for a, w in (col.attrs or {}).items() if a != "names"}
             names = col.attrs.get("names") if col.attrs else None
@@ -500,26 +507,56 @@ def _own_results(sess, fun, xcols, rows, starts, extra, simplified):
         return columns
 
 
+def _known(sess, fun=None):
+    """What aggregate's results may reach that is there without them, for _kept_bytes: the environments around the call and
+    around fun, by their ids."""
+    known = set()
+    for frame in (sess.frame, getattr(fun, "enclosing", None)):
+        while frame is not None and id(frame) not in known:
+            known.add(id(frame))
+            frame = getattr(frame, "parent", None)
+    return known
+
+
 def _kept_bytes(v, seen):
-    """The bytes a value of FUN's holds beyond RESULT_BYTES, its elements', attributes' and strings'; seen: the lists
-    of elements counted before, all still kept."""
+    """The bytes a value of FUN's holds beyond RESULT_BYTES: its elements', attributes' and strings', and those of what a
+    call, a function or an environment in it holds; seen: the ids of what was counted before, all still kept, or is there
+    without FUN (_known)."""
     if type(v) is RVector and len(v.data) == 1 and not v.attrs and v.type != "character":
         return 0
     total, todo = 0, [v]
     while todo:
         x = todo.pop()
-        if not isinstance(x, (RVector, RList)) or id(x.data) in seen:
-            continue
-        seen.add(id(x.data))
-        if isinstance(x, RList):
-            total += len(x.data) * mem.PART_BYTES
-            todo += x.data
-        else:
+        if isinstance(x, (RVector, RList, RExpr)):
+            if x.attrs:
+                # (of its own, though its elements may be shared: attributes-on-shared-elements)
+                todo += x.attrs.values()
+            if id(x.data) in seen:
+                continue
+            seen.add(id(x.data))
+            if not isinstance(x, RVector):
+                total += len(x.data) * mem.PART_BYTES
+                todo += x.data
+                continue
             total += len(x.data) * mem.ELEMENT_BYTES.get(x.type, 8)
             if x.type == "character":
                 total += STRING_CHAR_BYTES * sum(len(e) for e in x.data if e is not None and len(e) > 16)
-        if x.attrs:
-            todo += x.attrs.values()
+        elif isinstance(x, (Lang, _Promise, *_FRAMES)):
+            if id(x) in seen:
+                continue
+            seen.add(id(x))
+            if isinstance(x, Lang):
+                total += (len(x.args) + 1) * mem.PAIR_BYTES
+                todo += [x.fn, *(a for _, a in x.args), *(x.attrs or {}).values()]
+            elif isinstance(x, _Promise):
+                todo += [x.expr, x.env] if x.value is UNFORCED else [x.value]
+            else:
+                total += _FRAME_BYTES + len(x.bindings) * mem.PAIR_BYTES
+                todo += [x.parent, *x.bindings.values(), *(a for _, a in x.dots or ())]
+        elif isinstance(x, RClosure):
+            todo.append(x.enclosing)
+        elif isinstance(x, REnv):
+            todo.append(x.frame)
     return total
 
 
@@ -603,6 +640,7 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra, simplified):
     first column, of cbind() or `.` too (simplify-after-the-first-column)."""
     from .args import Closure, check_required, match
     from .callfns import Unused
+    from .eval import READ_ORDER
     if not xcols:
         # (FUN isn't called, nor its arguments looked at: flags-without-columns)
         return []
@@ -646,14 +684,35 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra, simplified):
                         err.frames = [Shortened("aggregate ... aggregate.data.frame"), "lapply", "FUN", "lapply", "FUN"]
                     raise
             else:
-                from .eval import READ_ORDER, _argument_order
+                from .eval import LAZY_DOTS, LAZY_FORMALS, _argument_order
                 first = [j - 1 for j in _argument_order(name, sig, given, len(given)) if j]
                 if name in READ_ORDER:
                     # (what falls to its `...` is never read)
-                    read = sorted(first)
-                    extra, runs = [extra[j] for j in read], [read.index(j) for j in first]
-                else:
-                    runs = first + [j for j in runs if j not in first]
+                    kept = [j for j in range(len(extra)) if given[j + 1]]
+                    extra, given = [extra[j] for j in kept], [given[0]] + [given[j + 1] for j in kept]
+                    first = [kept.index(j) for j in first if j in kept]
+                    runs = ()
+                runs = first + [j for j in runs if j not in first]
+                lazy = LAZY_FORMALS.get(name, ())
+                if lazy:
+                    # (FUN reads these itself, where it would in a call of its own or never, once for all the groups:
+                    # weighted-mean-reads-in-aggregate, cut-reads-in-aggregate)
+                    runs = [j for j in runs if given[j + 1] not in lazy and (given[j + 1] or name not in LAZY_DOTS)]
+                    extra = [(tag, LazyArg(sess._argument(v.expr)) if isinstance(v, LazyArg) and j not in runs else v)
+                             for j, (tag, v) in enumerate(extra)]
+    if runs and name in READ_ORDER and not early:
+        # (those it reads for the first group of the first column it computes with: arguments-a-summary-never-reads)
+        from .stats import averaged, next_read
+        col = next((c for c in xcols if averaged(c)), xcols[0]) if name == "mean" else xcols[0]
+        order, done = [0] + [i + 1 for i in runs], [(None, RVector(col.type, [col.data[i] for i in rows[:starts[1]]], col.attrs))]
+        while True:
+            order = next_read(sess, name, given, order, done)
+            if len(done) == len(order):
+                break
+            i = order[len(done)] - 1
+            extra[i] = (extra[i][0], force_arg(sess, extra[i][1]))
+            done.append(extra[i])
+        extra, runs = [extra[j - 1] for j in sorted(order[1:])], ()
     for i in runs:
         extra[i] = v = (extra[i][0], force_arg(sess, extra[i][1]))
         if early and not (isinstance(v[1], RVector) and len(v[1].data) == 1 and not v[1].attrs and
@@ -757,7 +816,7 @@ def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, 
     if name == "warning":
         from .warnings import warning
         parent = PLAIN
-    columns, counted = [], set()
+    columns, counted = [], _known(sess)
     for col in xcols:
         attrs = {a: col.attrs[a] for a in ("levels", "class")} if _factors().is_factor(col) else None
         # (a formula's one response keeps its names: names-of-the-response-for-fun)
@@ -1076,12 +1135,16 @@ def _formula_method(sess, call, x, rest, depth=0, place=0):
         raise _error("formula 'x' must have both left and right hand sides", head,
                      ["aggregate", "aggregate.formula"])
     data_arg = got.get("data", MISSING)
+    named = None
     try:
         data = force_arg(sess, data_arg) if data_arg is not MISSING else NULL
         if data_arg is not MISSING:
             # (a call written there is evaluated twice, R 4.5.3, and its second value is the one read: k <- 0; f <-
             # function() { k <<- k + 1; d }; aggregate(x ~ g, f(), sum) leaves k at 2)
             data = force_arg(sess, data_arg)
+            if _is_dot(x.args[0][1]) and is_df(data):
+                # (`.` on the left: the second value names the columns, a third one is read: dot-reads-data-thrice)
+                named, data = data, force_arg(sess, data_arg)
     except RError as err:
         if err.call is None and err.frames is None:
             # (R names a call of its own code)
@@ -1124,7 +1187,7 @@ def _formula_method(sess, call, x, rest, depth=0, place=0):
             raise NotSupported("aggregate() of this formula with `.`")
         taken = {label(e) for e in right}
         # (the first column of a repeated name: dot-and-repeated-names)
-        left = [sym(c) for c in dict.fromkeys(data.attrs["names"].data) if c not in taken]
+        left = [sym(c) for c in dict.fromkeys((named or data).attrs["names"].data) if c not in taken]
         names = [e.name for e in left]
     elif isinstance(lhs, Lang) and isinstance(lhs.fn, Sym) and lhs.fn.name == "cbind":
         if any(n == "deparse.level" for n, _ in lhs.args):

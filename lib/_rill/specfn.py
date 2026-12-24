@@ -240,6 +240,8 @@ _round = _round_like("round", 0, _round1)
 
 
 def zapsmall(sess, call, args):
+    from .factors import is_factor
+    from .frames import is_df
     x = _arg(args, "x")
     digits = _arg(args, "digits")
     for name in ("mFUN", "min.d"):
@@ -248,6 +250,16 @@ def zapsmall(sess, call, args):
     if x is NULL or (isinstance(x, (RList, RVector)) and not x.data and not x.attrs):
         # (R 4.5.3: nothing to round, zapsmall(NULL) is NULL)
         return x
+    parts = x.data if isinstance(x, RList) and (is_df(x) or not (x.attrs and "class" in x.attrs)) else [x]
+    text = [c for c in parts if isinstance(c, RVector) and (c.type == "character" or is_factor(c))]
+    if text and all(isinstance(c, RVector) and all(e is None or e != e for e in c.data) for c in parts):
+        # (nothing to round: zapsmall-of-missing-text)
+        return x
+    if text and is_df(x):
+        # (zapsmall-of-a-frame-of-text)
+        err = RError(NONNUM, PLAIN)
+        err.frames = ["zapsmall", "mFUN"]
+        raise err
     if isinstance(x, RList) and x.attrs and "class" in x.attrs:
         raise NotSupported("zapsmall() of this kind of value")
     if isinstance(x, RList) or (isinstance(x, RVector) and x.type == "character"):

@@ -4099,6 +4099,41 @@
    "class": "not-implemented",
    "reason": "aggregate(subset =) by a part of a name of the response: refused (B)",
    "sha256": "12ef5ef0ccd2365a64c9e9c14fbc4bb0dc35d7dad655fc6f91e2192d086e596d"
+  },
+  "rill-tests/df/test_93.R#droplevels-except-infinite-refused": {
+   "class": "not-implemented",
+   "reason": "droplevels(except = Inf) of a data frame (B)",
+   "sha256": "62898d4e41e8274fa4f4b4c8b0c27210371fae937332d302c11221f98dafee0d"
+  },
+  "rill-tests/df/test_93.R#cut-by-a-factor-as-a-count-refused": {
+   "class": "not-implemented",
+   "reason": "cut() with a factor as the number of intervals (B)",
+   "sha256": "8df21c97d16f2fbc0bb70e1729400204e6ab7f7a878ab4f6081a9f59b8d4eece"
+  },
+  "rill-tests/df/test_93.R#as-vector-of-a-quotient-between-levels-refused": {
+   "class": "not-implemented",
+   "reason": "as.vector() of a factor whose codes aren't its levels' positions (B)",
+   "sha256": "181f02a579500d467d0a83b6ac631ff1acf9b07762805be1e915be39b766c46f"
+  },
+  "rill-tests/df/test_93.R#aggregate-by-a-quotient-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate() by a factor whose codes aren't its levels' positions (B)",
+   "sha256": "0dbf18252131f7ce7c9b89a2a75f568d131094fb43975f7daa8b688b84564e42"
+  },
+  "rill-tests/df/test_93.R#diff-past-the-integers-refused": {
+   "class": "not-implemented",
+   "reason": "diff() of a lag and differences whose product is past the integers (B)",
+   "sha256": "d109d39532312fcf2e7d7dd0f1dc77c22b898c035e7855925b1bdea7c8a378fe"
+  },
+  "rill-tests/df/test_93.R#sum-of-factors-of-no-elements-refused": {
+   "class": "not-implemented",
+   "reason": "Rill gap: a sum of an ordered and a plain factor of no elements where one is another call's value, whose attributes the result can take: refused (B)",
+   "sha256": "89788c95b55c1673fe087b1b675078033fa296fff2f07f79d0d046c6c4a40856"
+  },
+  "rill-tests/df/test_93.R#data-of-a-hundred-thousand-refused": {
+   "class": "not-implemented",
+   "reason": "Rill gap: data() of an expression with a whole number whose double is written with an exponent (100000L): refused (B)",
+   "sha256": "0f8abb9ba6fd65fe8507dc98c8780fdab5fcf0638fcf9dc97cd0c617be250486"
   }
  },
  "format": 1
