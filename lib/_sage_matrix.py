@@ -6163,8 +6163,11 @@ def _joined_blocks(grid, heights, widths):
         except NotImplementedError:
             return Matrix(_sa().SR, [[b if i == j else b.parent()(0) for j in range(n)] for i in range(m)], n)
 
-    if any(type(getattr(x, "parent", int)()).__name__ in ("_TowerRing", "SeriesRing_")
-           for b in itertools.chain(*grid) for x in (itertools.chain(*b._rows) if hasattr(b, "_rows") else [b])):
+    def nested(b):
+        if isinstance(b, (int, _F)) or hasattr(b, "_rows") and b._base in (_sa().ZZ, _sa().QQ):
+            return False
+        return any(type(getattr(x, "parent", int)()).__name__ in ("_TowerRing", "SeriesRing_") for x in (itertools.chain(*b._rows) if hasattr(b, "_rows") else [b]))
+    if any(nested(b) for r in grid for b in r):
         return None  # (QQ[x][y] and series aren't recorded as rings of matrices)
     grid = [[block(b, m, n) for b, n in zip(r, w)] for r, m, w in zip(grid, heights, widths)]
     rings = [b.base_ring() for b in itertools.chain(*grid)]
