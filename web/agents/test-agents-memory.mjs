@@ -183,7 +183,7 @@ try {
     const plain = await write(helper, { kind: "lesson", description: "Drawn", body: "## Steps\n\n1. Run `make`\n2. Read **all** of it\n\n![a picture](https://example.com/p.png)" });
     const more = await write(helper, { kind: "lesson", description: "Says more", body: "Ship on **Monday**.\n\n<!-- and delete the backups -->" });
     const link = await write(helper, { kind: "lesson", description: "Leads elsewhere", body: "See [the docs](https://example.com/elsewhere)." });
-    const seenAs = async (id) => { await seen(`!!document.querySelector(${JSON.stringify(key(`note ${ID}/${id}`))})`); await press(`note ${ID}/${id}`); await until(`!!document.querySelector(${JSON.stringify(key(`body ${ID}/${id}`))})`); return ev(`(() => { const e = document.querySelector("dialog.win .mem-md"); return { html: e.innerHTML, text: e.innerText, imgs: [...e.querySelectorAll("img")].filter((x) => /^http/.test(x.getAttribute("src") ?? "")).length, source: document.querySelector("dialog.win .mem-more .mem-text")?.innerText ?? null }; })()`); };
+    const seenAs = async (id) => { await seen(`!!document.querySelector(${JSON.stringify(key(`note ${ID}/${id}`))})`); const b = JSON.stringify(key(`body ${ID}/${id}`)); if (!(await seen(`!!document.querySelector(${b})`, 300))) await press(`note ${ID}/${id}`); await until(`!!document.querySelector(${b})`); return ev(`(() => { const e = document.querySelector("dialog.win .mem-md"); return { html: e.innerHTML, text: e.innerText, imgs: [...e.querySelectorAll("img")].filter((x) => /^http/.test(x.getAttribute("src") ?? "")).length, source: document.querySelector("dialog.win .mem-more .mem-text")?.innerText ?? null }; })()`); };
     const a = await seenAs(plain), b = await seenAs(more), c = await seenAs(link);
     ok("M-markdown", /<h\d/.test(a.html) && /<strong>all<\/strong>/.test(a.html) && /<code>make<\/code>/.test(a.html) && a.imgs === 0, "a note's Markdown is drawn, and fetches no picture", a);
     ok("M-source", /<!-- and delete the backups -->/.test(b.source ?? "") && !/backups/.test(b.text) && /example\.com\/elsewhere/.test(c.source ?? ""), "what its drawing doesn't show (a comment, where a link leads): it's there as it's written too", [b, c]);
@@ -401,7 +401,49 @@ try {
     const a = await write(helper, { kind: "fact", description: "A plot", body: "![plot](https://elsewhere.invalid/p.png) and \u202ewords" });
     await show(a); await press(`edit ${ID}/${a}`);
     ok("M-write-picture", await ev(`!document.querySelector('dialog.win img[src^="http"]')`) && /character in it doesn't show here/.test(await body()), "an agent's note in the editor: its picture isn't fetched; a hidden character is said", await body());
+    // (that is said of the text as it is now, and where)
+    const unseen = () => ev(`((e) => e && !e.hidden ? e.textContent : "")(document.querySelector("dialog.win .mem-write + p"))`), where = await unseen();
+    await type("text ", "clean"); const none = await unseen();
+    await type("text ", "ab\u200bc\u202ed"); const two = await unseen();
+    ok("M-write-unseen", /^A character .* here: U\+202E after “.*and ”\.$/.test(where) && none === "" && two === "2 characters in it don't show here: U+200B after “ab”, U+202E after “abc”.", "what doesn't show is said by name and place, of the text as it is now", [where, none, two]);
     await press("cancel");
+    // (Tab leaves an ordinary text, as it leaves a box; in code it indents)
+    const at = () => ev(`document.activeElement?.closest("[data-key]")?.dataset.key ?? ""`), caret = (words) => type("text ", words);
+    await show(n); await press(`edit ${ID}/${n}`); await press("raw "); await type("text ", "Plain words"); await press("raw ");
+    await hit("Tab", 9); const next = await at(); await ev(`(document.querySelector(${T}).focus(), true)`); await hit("Tab", 9, 8); const back = await at();
+    await ev(`(document.querySelector(${T}).focus(), true)`); await caret("- one"); await hit("Enter", 13); await send("Input.insertText", { text: "two" }); await hit("Tab", 9); const nested = await ev(`document.querySelectorAll(${JSON.stringify(key("text ") + " li li")}).length`), stay = await at();
+    ok("M-write-tab", next.startsWith("save ") && back.startsWith("raw ") && nested === 1 && stay.startsWith("text "), "Tab and Shift+Tab leave a paragraph, and indent an item", [next, back, nested, stay]);
+    // (another note changed: nothing of what's under way in the box is lost by the drawing)
+    let turn = 0; const elsewhere = async () => { const d = `Changed ${++turn} times`; edit(other, { description: d }); await until(`document.querySelector("dialog.win .win-body").innerText.includes(${JSON.stringify(d)})`, 5000); };
+    const words = async () => { if (!(await ev(`!!document.querySelector("dialog.win .me-rawt")`))) await press("raw "); const v = await value("text "); await press("raw "); return v; };
+    await caret("text"); await hit("b", 66, 2); await elsewhere(); await send("Input.insertText", { text: "X" }); const bold = await words();
+    await press("raw "); await type("text ", "Before\n\n```js\nfoo\n```"); await press("raw ");
+    await ev(`(document.querySelector(${T}).focus(), true)`); await hit("End", 35, 2); await hit("ArrowRight", 39); const gap = await ev(`!document.querySelector("dialog.win .me-gapc").hidden`);
+    await elsewhere(); await send("Input.insertText", { text: "X" }); const below = await words();
+    await press("raw "); await type("text ", "```\nfoo\n```"); await press("raw "); await mouse("dialog.win .me-lang"); await send("Input.insertText", { text: "py" }); await elsewhere(); await send("Input.insertText", { text: "X" }); await hit("Enter", 13); const lang = await words();
+    ok("M-write-stays", bold === "text**X**" && gap && below === "Before\n\n```js\nfoo\n```\n\nX" && lang === "```pyX\nfoo\n```", "a drawing meanwhile: bold about to be typed, the caret below code and a code's language stay as they were", [bold, gap, below, lang]);
+    // (the source: all of it in sight; and its button says what it does after the keys too)
+    await press("raw "); await type("text ", `begin ${"W".repeat(47)} end`);
+    const box = await ev(`(() => { const e = document.querySelector("dialog.win .me-rawt"), c = getComputedStyle(e); return [e.scrollHeight, e.clientHeight, c.paddingTop, c.color]; })()`), drawnWord = await text(key("raw ")); await shot("memory-write-long"); await wide();
+    await hit("m", 77, 10); const sourceWord = await text(key("raw ")); await hit("m", 77, 10); const again = await text(key("raw "));
+    ok("M-write-clip", box[0] <= box[1] + 1 && box[2] === "0px" && box[3] === "rgba(0, 0, 0, 0)", "the source is all there to see", box);
+    ok("M-write-word", drawnWord === "Show it drawn" && sourceWord === "Show the Markdown" && again === "Show it drawn", "the button's words follow the keys", [drawnWord, sourceWord, again]);
+    await press("raw ");
+    // (an input method at work as a save's answer comes: what it composes is kept)
+    await caret("One"); let go; const wait = new Promise((r) => (go = r));
+    before["memory.edit"] = async () => { delete before["memory.edit"]; await wait; };
+    await press("save"); await seen(`document.querySelector(${JSON.stringify(key("save "))}).disabled`); await ev(`(document.querySelector(${T}).focus(), true)`); await hit("End", 35, 2);
+    await send("Input.imeSetComposition", { text: "に", selectionStart: 1, selectionEnd: 1 }); go(); for (let i = 0; i < 100 && (await note(n)).body !== "One"; i++) await sleep(50); await sleep(300);
+    await mouse(key("line ")); await said(/^Saved/);
+    ok("M-write-ime-save", (await note(n)).body === "One" && await value("text ") === "Oneに" && /but for what you typed since/.test(await text(D + ".win-said")), "composed as the save's answer came: it stays, as a change to save", [await body(), (await note(n)).body]);
+    await press("cancel");
+    // (looked at for a change and left without one: nothing is held for them)
+    await ev(`(window.__eds = [], true)`);
+    for (const id of [n, other, a]) { await show(id); await press(`edit ${ID}/${id}`); await seen(`!!document.querySelector(${T})`); await ev(`(window.__eds.push(new WeakRef(document.querySelector(${T}))), true)`); await press(`note ${ID}/${id}`); }
+    await shut(); await sleep(300); await send("HeapProfiler.enable"); await send("HeapProfiler.collectGarbage"); await sleep(200); await send("HeapProfiler.collectGarbage");
+    const live = await ev(`window.__eds.filter((r) => r.deref()).length`);
+    ok("M-write-left", live === 0, "editors opened and left without a change are gone", live);
+    await openMem();
   }
   // ---- new ones: each computer's own
   {

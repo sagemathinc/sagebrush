@@ -39,3 +39,4 @@
 .win .mem-write .me { box-sizing: border-box; min-height: 9em; max-height: 45vh; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); --fg: var(--ink); --dim: var(--muted); --dim2: var(--muted); }
 .win .mem-write .me-on { outline: 2px solid var(--accent); outline-offset: -1px; }
 .win .mem-write .me-c { min-height: 7.5em; }
+.win .mem-write { margin: 8px 0; }

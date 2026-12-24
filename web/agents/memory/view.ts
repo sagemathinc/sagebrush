@@ -10,7 +10,7 @@
 // - Words being typed stay till they're kept or thrown away: through a change of the list, a save under way, the window
 //   closed (the note's line says that they wait) and the page loaded again: they're in the tab's storage, which has of a
 //   note only the fields the person changed, whole as they'd be saved. A note changed elsewhere meanwhile: what they didn't touch is as it is now, and of what they did they see both.
-import { cut, el, type Kid, makeWindow, type Props, when, ago, whole, written } from "../window/window";
+import { cut, el, stays, type Kid, makeWindow, type Props, when, ago, whole, written } from "../window/window";
 import type { Answer } from "../window/computers";
 import { approvedNow, current, type Entry, type Host, type Memory, type Note, replaced, waits } from "./data";
 import css from "./memory.css" with { type: "text" };
@@ -99,7 +99,8 @@ export function mountMemory(o: ViewOptions): View {
     if (busy.has(key)) return;
     busy.add(key); said = ""; draw();
     let r: Answer<T>;
-    try { r = await memory.call<T>(host, method, version === undefined ? params : { ...params, version }); } finally { busy.delete(key); }
+    // (what an input method composes then is typed too: in before it's said what was saved)
+    try { r = await memory.call<T>(host, method, version === undefined ? params : { ...params, version }); await win.quiet(); } finally { busy.delete(key); }
     // (an older computer, which can't be told what was read: nothing is changed there)
     if ("no" in r && /no field version/.test(r.no)) r = { no: `${memory.get(host)?.name} runs an older host program, which can't change notes from here. Update it there: nothing was changed.` };
     // (what the computer changed comes by itself, memory.note; no answer: it's read again)
@@ -126,42 +127,73 @@ export function mountMemory(o: ViewOptions): View {
     return [e, ...(saysMore(n.body, e) ? [el("p", "mem-none", {}, "As it's written, which is what agents are given:"), el("div", "mem-text", { tabIndex: 0, "data-scroll": `source ${key}`, "data-key": `source ${key}`, role: "region", "aria-label": "The note as it's written" }, ...whole([["", n.body]]))] : [])];
   }
   function words(key: string, d: Draft): HTMLElement[] {
-    const line = el("input", "", { type: "text", value: d.description, maxLength: 200, "data-key": `line ${key}` }), ed = writer(key, d), hidden = written(d.body).filter((x) => x.hidden).length;
+    const line = el("input", "", { type: "text", value: d.description, maxLength: 200, "data-key": `line ${key}` }), w = writer(key, d), ed = w.ed;
     const theirs = (f: (typeof FIELDS)[number]) => (d.theirs?.[f] === undefined ? [] : [el("div", "mem-theirs", {}, el("p", "", {}, "Changed elsewhere meanwhile. Save puts yours in its place:"), el("div", "mem-text", { tabIndex: 0, "data-scroll": `theirs ${f} ${key}` }, ...whole([["", d.theirs[f]!]])))]);
     const at = key === "new" ? `new ${freshOn}` : key;
     line.oninput = () => { d.description = line.value; keep(at); };
-    const raw = button(ed.ta ? "Show it drawn" : "Show the Markdown", `raw ${key}`, () => { ed.setRaw(!ed.ta); ed.focus(); raw.textContent = ed.ta ? "Show it drawn" : "Show the Markdown"; }, "");
+    w.raw = button("", `raw ${key}`, () => { ed.setRaw(!ed.ta); ed.focus(); }, "");
+    w.unseen = el("p", "mem-none");
+    named(w); unseen(w);
     return [field("In one line", line), ...theirs("description"),
-      el("div", "mem-field mem-write", {}, el("div", "mem-head", {}, el("span", "", {}, "The rest"), raw), ed.el),
-      hidden > 0 && el("p", "mem-none", {}, `${hidden === 1 ? "A character" : `${hidden} characters`} in it ${hidden === 1 ? "doesn't" : "don't"} show here. Cancel to see where: the note has them written out.`), ...theirs("body")].filter((x): x is HTMLElement => !!x);
+      el("div", "mem-write", {}, el("div", "mem-head", {}, el("span", "", {}, "The rest"), w.raw), stays(ed.el)), w.unseen,
+      ...theirs("body")];
   }
   /** The Markdown editor of a draft's text: one for each draft, there through every drawing of the window, so that its caret
    *  and what can be undone stay. `key`: whose words they are now (words for a new note become a change to it). */
-  const writers = new Map<Draft, { ed: Editor; key: string; d: Draft }>();
-  function writer(key: string, d: Draft): Editor {
+  type Writer = { ed: Editor; key: string; d: Draft; /** the button beside it, and what is said under it */ raw?: HTMLElement; unseen?: HTMLElement };
+  const writers = new Map<Draft, Writer>();
+  function writer(key: string, d: Draft): Writer {
     let w = writers.get(d);
     if (!w) {
-      const its = { key, d } as { ed: Editor; key: string; d: Draft };
+      const its = { key, d } as Writer;
       its.ed = new Editor(document.createDocumentFragment() as unknown as Element, {
         value: d.body, label: "The rest", breaks: true, fromHtml,
-        onChange: (v) => { its.d.body = v; keep(its.key === "new" ? `new ${freshOn}` : its.key); },
-        // (where Tab indents, the way out by keyboard is Escape, then Tab: that Escape doesn't close the window)
-        onKey: (e, ed) => e.key === "Escape" && !ed.leave && !ed.ta && (/^(code|cell)$/.test(ed.m.leafAt(ed.m.f).type) || ed.m.items().length > 0) && (ed.leave = true),
+        onChange: (v) => { its.d.body = v; unseen(its); keep(its.key === "new" ? `new ${freshOn}` : its.key); },
+        // (Tab indents an item or code and goes on in a table; the way out from there by keyboard is Escape, then Tab, and
+        //  that Escape doesn't close the window. From any other text Tab leaves, as it leaves a box.)
+        onKey: (e, ed) => {
+          if (ed.ta || ed.leave) return false;
+          const its = /^(code|cell|math)$/.test(ed.m.leafAt(ed.m.f).type) || ed.m.items().length > 0;
+          if (e.key === "Tab" && !its) ed.leave = true;
+          return e.key === "Escape" && its && (ed.leave = true);
+        },
+        onFocus: (ed) => { ed.leave = false; },
         onMode: () => named(its),
         math: (tex, display, into) => { into.append(el("span", display ? "math display" : "math", { "data-tex": tex }, tex)); o.typeset(into); },
       });
       writers.set(d, (w = its));
     }
     w.key = key;
-    named(w);
     // (changed elsewhere, or as it was saved: the caret stays at its words)
     if (w.ed.value !== d.body) w.ed.setFromOutside(d.body);
-    return w.ed;
+    return w;
   }
   /** What the window knows its box by: its caret and its place come back after a drawing. */
-  function named({ ed, key }: { ed: Editor; key: string }) { (ed.ta ?? ed.c).dataset.key = `text ${key}`; ed.el.dataset.scroll = `text ${key}`; }
-  /** The editors of words that were saved or dropped are over. */
-  function sweep() { const live = new Set(drafts.values()); for (const [d, w] of writers) if (!live.has(d)) { w.ed.destroy(); writers.delete(d); } }
+  function named({ ed, key, raw }: Writer) {
+    (ed.ta ?? ed.c).dataset.key = `text ${key}`; ed.el.dataset.scroll = `text ${key}`;
+    if (raw) raw.textContent = ed.ta ? "Show it drawn" : "Show the Markdown";
+  }
+  /** What doesn't show in the text as it is now, each by its name and place. */
+  function unseen({ d, unseen: e }: Writer) {
+    if (!e) return;
+    const l: string[] = [];
+    let n = 0, before = "";
+    for (const x of written(d.body)) if (!x.hidden) before = (before + x.text).slice(-40); else if (++n <= 5) l.push(`${x.text} ${before.trim() ? `after “${before.replace(/\s+/g, " ").trimStart().slice(-20)}”` : "at its start"}`);
+    e.hidden = !n;
+    e.textContent = n ? `${n === 1 ? "A character" : `${n.toLocaleString("en")} characters`} in it ${n === 1 ? "doesn't" : "don't"} show here: ${l.join(", ")}${n > 5 ? ", and more" : ""}.` : "";
+  }
+  /** The editors of words that were saved or dropped are over, and so is a change that isn't one, once it's out of sight. */
+  function sweep() {
+    const shown = !win.shown ? undefined : edits === "note" ? drafts.get(opened) : edits === "new" ? fresh() : undefined, blank = new Set<Draft>();
+    for (const [key, d] of [...drafts]) {
+      if (d === shown || d.sent || d.maybe) continue;
+      if (key.startsWith("new ")) { if (!d.body.trim() && !d.description.trim()) blank.add(d); continue; }
+      const n = memory.get(hostIn(key))?.notes.get(key.slice(key.indexOf("/") + 1));
+      if (n && !yours(key, n)) drafts.delete(key);
+    }
+    const live = new Set(drafts.values());
+    for (const [d, w] of writers) if (!live.has(d) || blank.has(d)) { w.ed.destroy(); writers.delete(d); }
+  }
   /** What a note says now, beside the words being typed for it. */
   function beside(key: string, d: Draft, n: Note) {
     // (back after the page was loaded again; the note changed since: whether in those words isn't known, so both are shown)
