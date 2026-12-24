@@ -24,7 +24,7 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement, pos?:
   document.querySelector(".tmenu")?.remove();
   const menu = Object.assign(document.createElement("div"), { className: "tmenu" });
   menu.setAttribute("role", "menu");
-  const item = (label: string, fn: () => void, danger = false) => { const b = Object.assign(document.createElement("button"), { type: "button", textContent: label, className: danger ? "danger" : "" }); b.setAttribute("role", "menuitem"); b.onclick = () => { menu.remove(); fn(); }; menu.append(b); };
+  const item = (label: string, fn: () => void, danger = false) => { const b = Object.assign(document.createElement("button"), { type: "button", textContent: label, className: danger ? "danger" : "" }); b.setAttribute("role", "menuitem"); b.onclick = (e) => { menu.remove(); /* (by key: on from the chat's row, not from the page's start) */ if (e.detail === 0) focusRow(t.id); fn(); }; menu.append(b); };
   item("Rename", () => renameThread(t, rowBtn));
   item(t.pinned ? "Unpin" : "Pin", () => { if (host) { hostAgents?.pin(t.id); return; } t.pinned = !t.pinned; save(); renderSidebar(); });
   if (host) item("Agent and model…", () => hostAgents?.settings(t.id));
@@ -54,7 +54,7 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement, pos?:
     menu.addEventListener("keydown", (e) => {
       const bs = [...menu.querySelectorAll<HTMLButtonElement>("button")], i = bs.indexOf(document.activeElement as HTMLButtonElement);
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length]?.focus(); }
-      else if (e.key === "Escape") { e.preventDefault(); menu.remove(); (rowBtn.isConnected ? rowBtn : document.querySelector<HTMLElement>(`#threads .thread[data-thread="${CSS.escape(t.id)}"]`))?.focus(); }
+      else if (e.key === "Escape") { e.preventDefault(); menu.remove(); focusRow(t.id); }
     });
   }
   const off = (e: Event) => { if (!menu.contains(e.target as Node)) { menu.remove(); removeEventListener("pointerdown", off, true); } };
@@ -73,6 +73,8 @@ function longPress(el: HTMLElement, f: (x: number, y: number) => void) {
   el.addEventListener("pointerup", stop); el.addEventListener("pointercancel", stop);
   el.addEventListener("click", (e) => { if (fired) { fired = false; e.preventDefault(); e.stopPropagation(); } }, true);
 }
+/** The keyboard on a chat's row, as the list is drawn now. */
+const focusRow = (id: string) => document.querySelector<HTMLElement>(`#threads .thread[data-thread="${CSS.escape(id)}"]`)?.focus();
 function renameThread(t: Thread, rowBtn: HTMLButtonElement) {
   // (the chat's row as it is now: a streaming reply redraws the list on every chunk, so the row the menu was opened from
   //  may be gone by the click, and an input put in its place would never be seen, #18026)
@@ -84,7 +86,7 @@ function renameThread(t: Thread, rowBtn: HTMLButtonElement) {
   input.focus(); input.select();
   let done = false;
   const finish = (keep: boolean) => { if (done) return; done = true; const v = input.value.trim().slice(0, 120); if (keep && v && v !== t.title) { t.title = v; if (hostAgents?.thread(t.id)) hostAgents.rename(t.id, v); else save(); } input.remove(); sidebarKey = ""; renderSidebar(); };
-  input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); } else if (e.key === "Escape") { e.preventDefault(); finish(false); } };
+  input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); focusRow(t.id); } else if (e.key === "Escape") { e.preventDefault(); finish(false); focusRow(t.id); } };
   input.onblur = () => finish(true);
 }
 async function deleteThread(t: Thread) {
@@ -122,6 +124,12 @@ let newHere = () => {};
 export function setNewHere(f: () => void) { newHere = f; }
 /** Which button of the list this is: its chat's or its section's, and which of theirs. */
 const buttonOf = (e: HTMLElement) => JSON.stringify([e.closest(".trow")?.querySelector<HTMLElement>(".thread")?.dataset.thread ?? e.dataset.asks ?? "", e.closest<HTMLElement>(".thost")?.dataset.key ?? "", e.classList[0] ?? ""]);
+const buttonLike = (was: string) => [...document.querySelectorAll<HTMLElement>("#threads button")].find((b) => buttonOf(b) === was);
+/** Where in the list the keyboard is now: puts it there again, if by then it's nowhere (a window over the page closed). */
+export function listPlace(): () => void {
+  const on = document.activeElement as HTMLElement | null, was = on?.closest("#threads") ? buttonOf(on) : "";
+  return () => { if (was && document.activeElement === document.body) buttonLike(was)?.focus({ preventScroll: true }); };
+}
 export let sidebarKey = "", sidebarPressed = false, sidebarPending = false;
 export function renderSidebar() {
   for (const f of hooks.sideRender) f();
@@ -134,7 +142,7 @@ export function renderSidebar() {
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
   const on = list.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
-  const back = on ? buttonOf(on) : "";
+  const back = on ? buttonOf(on) : "", rows = () => [...list.querySelectorAll<HTMLElement>(".thread")], nth = on ? rows().findIndex((r) => r.parentElement!.contains(on)) : -1;
   list.innerHTML = "";
   // (Pinned, then Recent, as chat apps list them; each chat its ⋯ menu: Rename, Pin, Delete)
   const all = [...state.threads].reverse(), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned);
@@ -184,7 +192,8 @@ export function renderSidebar() {
       if (!closed) s.body();
     }
   }
-  if (back) [...list.querySelectorAll<HTMLElement>("button")].find((b) => buttonOf(b) === back)?.focus({ preventScroll: true });
+  // (its chat deleted: the next one's row, or the last; with none, New chat)
+  if (back) (buttonLike(back) ?? (nth < 0 ? null : rows()[nth] ?? rows().at(-1) ?? $("#new")))?.focus({ preventScroll: true });
   /** The agents waiting for the person, on every host, the one waiting longest first: a click shows its chat with its
    *  questions beside it. */
   function inbox() {

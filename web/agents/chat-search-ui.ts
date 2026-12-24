@@ -544,10 +544,13 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
       if (input.value.trim()) run();
     },
     close() {
+      // (the keyboard was in what goes: on the button that opens it again)
+      const had = box.contains(document.activeElement);
       box.hidden = true;
       btn.setAttribute("aria-expanded", "false");
       clearTimeout(typing);
       o.list.hidden = false;
+      if (had) btn.focus();
     },
     state: () => ({
       open: !box.hidden, scope: scope.value, query,

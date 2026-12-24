@@ -27,7 +27,7 @@ import { submit as sendNow } from "./send";
 import { copyText, renderAll, renderComposer, schedule, scrollToEnd } from "./render";
 import { current, save, session, state } from "./session";
 import { draftsPending, dropOwnEarly, earlyDrafts, flushDrafts, forgetEarly, openedDraft, putDraft, readDrafts, setUnsent, showDraft, unsentIn } from "./drafts";
-import { renderSidebar } from "./sidebar";
+import { listPlace, renderSidebar } from "./sidebar";
 import { answersIn, bar, forgetAnswers, mountQuestions, openOf, show as showQuestions, sync as syncQuestions } from "./questions";
 import { delegateUi, draftOf, editor, openArtifact, setHostAgents, setOpenArtifact } from "./state";
 import { renderHeader } from "./header";
@@ -585,7 +585,9 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
 function dialog(cls: string, title: string) {
   document.querySelector(`dialog.${cls}`)?.remove();
   const d = el("dialog", { className: `arts-dlg ${cls}` }, el("h3", { textContent: title }));
-  d.addEventListener("close", () => d.remove());
+  // (opened from the chat list, which may have been drawn anew since: the keyboard back where it was in it)
+  const back = listPlace();
+  d.addEventListener("close", () => { d.remove(); back(); });
   // (a click outside it closes it)
   d.addEventListener("click", (e) => { if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); } });
   document.body.append(d);

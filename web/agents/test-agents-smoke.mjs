@@ -590,6 +590,52 @@ try {
     // (the chats, read as the page loads (chats-early.js): the next UI only)
     ok("N1b-chats-early", await ev(`window.__sbChatsEarly instanceof Promise && performance.getEntriesByName('sb-chats-early').length === 1`), "the next UI reads its chats as the page loads (chats-early.js)");
   }
+  // ---- the keyboard alone: after a chat is renamed, pinned or deleted from its ⋯, and the search closed, it goes on from
+  //  there, not from the page's start; the send menu opens with it; and the two headings show it
+  {
+    await fresh(1600, { query: "&ui=next&chat" });
+    const press = async (key, vk = { Enter: 13, Escape: 27, Tab: 9, ArrowDown: 40, ArrowUp: 38 }[key]) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: vk, ...(type === "keyDown" && key === "Enter" ? { text: "\r" } : {}) }); await sleep(120); };
+    // (where the keyboard is: a chat's row, else the element's id, label or name)
+    const on = () => ev(`(() => { const e = document.activeElement; return e.closest("#threads .trow")?.querySelector(".thread")?.dataset.thread ?? (e.id || e.getAttribute("aria-label") || e.tagName); })()`);
+    // (a chat's ⋯ opened with Enter, gone down to `label`, Enter)
+    const keyed = async (id, label) => {
+      await ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').closest(".trow").querySelector(".thread-more").focus(), true)`);
+      await press("Enter");
+      for (let i = 0; i < 12 && (await ev(`document.activeElement.textContent`)) !== label; i++) await press("ArrowDown");
+      await press("Enter");
+    };
+    const rows = () => ev(`[...document.querySelectorAll("#threads .thread")].map((b) => b.dataset.thread)`);
+    for (let k = 2; k <= 4; k++) { await click("#new"); await until(`document.querySelectorAll("#threads .thread").length >= ${k}`, 5000); await sleep(200); }
+    const [a, b, c] = await rows();
+    await keyed(b, "Rename");
+    await send("Input.insertText", { text: "Named by key" });
+    await press("Enter");
+    const named = await on(), title = await ev(`document.querySelector('#threads .thread[data-thread="${b}"]').textContent`);
+    await keyed(b, "Rename"); await press("Escape");
+    const left = await on();
+    ok("SM-key-rename", named === b && left === b && title === "Named by key", "a chat renamed with the keyboard, or the renaming left: the focus on its row", { b, named, left, title });
+    await keyed(b, "Pin");
+    ok("SM-key-pin", (await on()) === b && (await ev(`!!document.querySelector("#threads .tpin")`)), "…pinned: on its row, where it is now", { b, on: await on() });
+    await ev(`(window.confirm = () => true, true)`);
+    await keyed(a, "Delete");
+    await sleep(300);
+    ok("SM-key-delete", (await on()) === c && !(await rows()).includes(a), "…deleted: on the next chat's row", { a, c, on: await on(), rows: await rows() });
+    await ev(`(document.querySelector("#side-agents .sb-cs-btn").focus(), true)`);
+    await press("Enter");
+    await send("Input.insertText", { text: "stream" });
+    const inSearch = await ev(`document.activeElement.matches(".sb-cs input")`);
+    await press("Escape");
+    ok("SM-key-search", inSearch && (await ev(`document.activeElement.matches(".sb-cs-btn") && document.querySelector(".sb-cs").hidden`)), "the chat search closed with Escape: the focus on Search chats", { inSearch, on: await on() });
+    await ev(`(document.querySelector("#send-mode").focus(), true)`);
+    await press("Enter");
+    const m1 = await on(); await press("ArrowDown"); const m2 = await on(); await press("ArrowDown"); const m3 = await on(); await press("ArrowUp"); const m4 = await on();
+    await press("Escape");
+    ok("SM-key-send-menu", [m1, m2, m3, m4].join() === "send-primary,note,send-primary,note" && (await on()) === "send-mode" && (await ev(`document.querySelector("#send-menu").hidden`)), "the send menu opened with a key: its first entry has the focus, the arrows go round, Escape goes back to its button", { m1, m2, m3, m4, on: await on() });
+    const rings = [];
+    for (const id of ["side-agents", "side-files"]) { await ev(`(document.querySelector("#${id} .sec-h").focus(), true)`); rings.push(await ev(`(() => { const e = document.activeElement, s = getComputedStyle(e); return e.matches(".sec-h:focus-visible") && s.outlineStyle === "solid" && parseFloat(s.outlineWidth) >= 2; })()`)); }
+    ok("SM-key-headings", rings.every(Boolean), "the Agents and Files headings show the keyboard's focus", rings);
+    ok("SM-key-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  }
   // ---- N1: the agent chooser's Open model card (Claude/Codex in the tab, lp-proto=1): open models are reachable
   //  (they weren't: the header's status opened only Claude and Codex); and where the chooser can't load, the status
   //  opens its popover (it never opened in that mode)
