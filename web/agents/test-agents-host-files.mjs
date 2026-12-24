@@ -267,6 +267,39 @@ try {
     await reopen("dead.ipynb", `/x = 10  # mine/.test(${cell}?.value ?? "")`);
     let nbSaved = false; for (let i = 0; i < 100 && !nbSaved; i++) { nbSaved = /x = 10  # mine/.test(readFileSync(f2, "utf8")); await sleep(100); }
     ok("HF-dead-notebook", nbSaved, "a notebook's cell typed in while the host was away, in a tab that died: put back and saved", { file: readFileSync(f2, "utf8").slice(0, 200), cell: await ev(`${cell}?.value`) });
+    // (its page not quite ended as the file is opened, its lock still held: waited for)
+    const late = await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+      const k = Object.keys(localStorage).find((x) => x.startsWith("sb-host-file-kept:") && /late[12]/.test(x)), l = navigator.locks, query = l.query.bind(l);
+      if (!k) return;
+      window.__asked = 0; l.query = () => { window.__asked++; return query(); };
+      void l.request("sb-file-kept-" + JSON.parse(k.slice("sb-host-file-kept:".length))[2], () => new Promise((ok) => (window.__ended = ok)));
+    })()` });
+    const openLate = async (name) => {
+      writeFileSync(join(home, "proj", name), "late base");
+      await go(`${origin}/agents/?speed=20&home`);
+      T = await typedElsewhere(name, " and mine");
+      T.again();
+      await go(`${origin}/agents/?speed=20&home`);
+      await until(`${says("connected")} && !!${row("proj/")}`, 20000);
+      if (!(await seen(`!!${row(name)}`, 4000))) await press(row("proj/"));
+      await until(`!!${row(name)}`, 15000);
+      if (!(await seen(`window.__asked > 0`, 1000))) await press(row(name));
+      return await seen(`window.__asked > 0 && !!window.__ended`, 10000);
+    };
+    let heldOn = await openLate("late1.txt");
+    await sleep(500);
+    await ev(`(window.__ended(), true)`);
+    ok("HF-dead-late", heldOn && await on(join(home, "proj", "late1.txt"), "late base and mine", 6000) && /late base and mine/.test(await ev(shown)), "…also when that tab hasn't quite ended as the file is opened", { heldOn, file: readFileSync(join(home, "proj", "late1.txt"), "utf8"), pane: await ev(shown) });
+    // (…and its view closed while that's waited for: there when it's opened again)
+    await until(`!Object.keys(localStorage).some((k) => k.startsWith("sb-host-file-kept:"))`, 8000).catch(() => {});
+    heldOn = await openLate("late2.txt");
+    await press(vis(`#artifacts [data-close$="/late2.txt"]`));
+    const shut = await seen(`!${vis(`#artifacts [data-close$="/late2.txt"]`)}`, 5000);
+    await ev(`(window.__ended(), true)`);
+    await sleep(1000);
+    await press(row("late2.txt"));
+    ok("HF-dead-shut", heldOn && shut && await on(join(home, "proj", "late2.txt"), "late base and mine", 6000) && /late base and mine/.test(await ev(shown)), "…its view closed meanwhile: the text is there when the file is opened again", { heldOn, shut, file: readFileSync(join(home, "proj", "late2.txt"), "utf8"), pane: await ev(shown) });
+    await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: late.identifier });
     // (a tab still open keeps its own text: another that opens the file sees the file)
     T = await typedElsewhere("alive.txt", " of a tab still open", { alive: true });
     await T.ev(`(${row("dead.txt")}, true)`);

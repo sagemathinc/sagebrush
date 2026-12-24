@@ -98,8 +98,11 @@ export const mayBeLeft = (k: string) => { const [place, path] = fileOf(k); retur
 /** The text a page closed since left of file `k`, for a view of this kind: this page's from here on (the newest; an older
  *  one waits for the next opening). */
 export async function takeLeft(k: string, view: "text" | "notebook"): Promise<Kept | null> {
-  const [place, path] = fileOf(k), gone = await closed();
-  const r = rows().filter((r) => r.place === place && r.path === path && (r.row.as ?? "text") === view && gone(r)).sort((a, b) => b.row.at - a.row.at)[0];
+  const [place, path] = fileOf(k), its = () => rows().filter((r) => r.place === place && r.path === path && r.page !== page && (r.row.as ?? "text") === view);
+  let gone = await closed();
+  // (a tab that crashed or was just closed may take a moment to end)
+  for (const end = Date.now() + 1500; locks && Date.now() < end && its().some((r) => !gone(r)); ) { await new Promise((ok) => setTimeout(ok, 100)); gone = await closed(); }
+  const r = its().filter(gone).sort((a, b) => b.row.at - a.row.at)[0];
   return r ? take(r) : null;
 }
 function take(r: Left, to = keyOf(r.place, r.path)): Kept {

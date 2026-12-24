@@ -166,12 +166,29 @@ const keptIsOurs = (k: string) => { if (!over) return true; try { return session
 const handed = new Map<string, Kept>();
 function handTo(k: string, v: Kept) {
   letWait(k);
+  waitWith(k, v);
+}
+function waitWith(k: string, v: Kept) {
   handed.set(k, v);
   writeKept(k, v);
   const f = () => handed.has(k);
   leftBehind.set(k, f);
   unsavedDocs.set(f, k);
   guardLeave(); // (its old view's warning may be off already)
+}
+// (the views that wait while text left by a page that's gone is looked for, by file: the first one still there has it;
+//  none is, its tab closed meanwhile, say: it waits for the next)
+const looking = new Map<string, Set<(v: Kept | null) => boolean>>();
+function lookFor(k: string, view: "text" | "notebook", has: (v: Kept | null) => boolean) {
+  const now = looking.get(k);
+  if (now) { now.add(has); return; }
+  const all = new Set([has]);
+  looking.set(k, all);
+  void takeLeft(k, view).then((v) => {
+    looking.delete(k);
+    for (const f of all) if (f(v)) v = null;
+    if (v) waitWith(k, { ...v, as: view });
+  });
 }
 /** What waits at `k`, taken from there. */
 function letWait(k: string): Kept | null {
@@ -317,12 +334,13 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   const again = (c: Carry | null) => { h.el.replaceChildren(); mount(threadId, a, h, c); };
   // (text of it typed in a page that's gone (its tab closed, the browser ended) before it was saved: put back)
   const view = viewOf(a);
-  if (loc && view && !carry && !waits && mayBeLeft(key)) {
+  if (loc && view && !carry && !waits && (looking.has(key) || mayBeLeft(key))) {
     head.say("Loading…");
-    void takeLeft(key, view).then((v) => {
-      if (hosts.get(h.key) !== h) return;
+    lookFor(key, view, (v) => {
+      if (hosts.get(h.key) !== h) return false;
       if (v) { writeKept(key, v); toast(v.old ? `${name}: what you typed here before is back, but not the last of it, which couldn't be kept.` : `${name}: what you typed here before, and wasn't saved, is back.`, 6000); }
       again({ kept: v, edit: !!v, sel: null, focus: false });
+      return true;
     });
     return;
   }
