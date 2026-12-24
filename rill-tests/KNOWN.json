@@ -2169,6 +2169,51 @@
    "class": "not-implemented",
    "reason": "t[drop = 1] <- value of a difftime, an error in R 4.5.3: refused (A3)",
    "sha256": "3e0234264c81bf2cef347b2486f8878817e1f6b378342d54caa26dbd118d3274"
+  },
+  "rill-tests/lm/test_5.R#perfect-spread-overflow-origin": {
+   "class": "r-inexact",
+   "reason": "an exact fit: the residuals are 0, R has rounding noise whose squares overflow (documented deviation, design/rill.md section 14)",
+   "sha256": "b1f63a4b21b5ffb4f6e1f1c8b3e45468b4a09991c438a3a17d5920724660383d"
+  },
+  "rill-tests/lm/test_6.R#lm-qr-noise-zero": {
+   "class": "r-inexact",
+   "reason": "lm(): an element that decides a sign is 0 on paper: each program takes the sign of its own rounding error there (design/rill.md)",
+   "sha256": "f78155979476b2dfd20e04303b6692e8db2910a0a2dba17852b07961ec442521"
+  },
+  "rill-tests/lm/test_6.R#lm-qr-noise-mirror": {
+   "class": "r-inexact",
+   "reason": "lm(): an element that decides a sign is 0 on paper: each program takes the sign of its own rounding error there (design/rill.md)",
+   "sha256": "4bfe67fd857037efbf26fc31435fa039740afa1625754abdee5abee5fdad64d8"
+  },
+  "rill-tests/lm/test_6.R#lm-qr-noise-three": {
+   "class": "r-inexact",
+   "reason": "lm(): an element that decides a sign is 0 on paper: each program takes the sign of its own rounding error there (design/rill.md)",
+   "sha256": "0071839de89688939712061629ab7b4f8ab51b7016c70e2cc72468688992441a"
+  },
+  "rill-tests/lm/test_6.R#lm-qr-noise-dummy": {
+   "class": "r-inexact",
+   "reason": "lm(): an element that decides a sign is 0 on paper: each program takes the sign of its own rounding error there (design/rill.md)",
+   "sha256": "9f7829209e7a2eae972bb50e3c2fc990333f14fe0a4f6ad3895241fce0769260"
+  },
+  "rill-tests/lm/test_6.R#lm-qr-noise-behind": {
+   "class": "r-inexact",
+   "reason": "lm(): an element that decides a sign is 0 on paper: each program takes the sign of its own rounding error there (design/rill.md)",
+   "sha256": "e74913a2c39074ed84203c1ed9bce348c121ba3c341a8d2916feb36b4b0855e8"
+  },
+  "rill-tests/lm/test_6.R#lm-qr-noise-r-minus": {
+   "class": "r-inexact",
+   "reason": "lm(): an element that decides a sign is 0 on paper: each program takes the sign of its own rounding error there (design/rill.md)",
+   "sha256": "7df15cf0daa29999b64aa366acc94f92c7cab6b602498568338f11db128fe72f"
+  },
+  "rill-tests/stats/test_5.R#lm-zero-column": {
+   "class": "lapack-rounding",
+   "reason": "a residual that is 0 in exact arithmetic: 0 here, 2.22e-16 in R (design/rill.md section 14)",
+   "sha256": "9450f594183a9fe22e34034d057c39324f5d20aa31dd24a0295267b5f210679b"
+  },
+  "rill-tests/stats/test_5.R#lm-large-offset": {
+   "class": "lapack-rounding",
+   "reason": "y near 1e15 leaves 3 digits: the exact slope is 2.457 and the residual standard error 1.385; Rill has 2.392 and 1.510, R 2.348 and 1.597",
+   "sha256": "d0b7e554ce15afe1ce57d3f777c7ddeb3911e44397380dd1407c1cdd04399d9f"
   }
  },
  "format": 1

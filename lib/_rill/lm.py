@@ -179,8 +179,8 @@ def lm(sess, call, args):
     _check_lookup(sess, formula, terms, data)
     values, exprs, labels, attrs, nv, p = _design(sess, terms, data, call)
     # (the whole peak, reserved before the design is built: the variables' complete-case copies, the design, the
-    # QR's working copy and the fit's vectors)
-    with mem.reserve(0, "double", ((len(values) + 3 * (p + 2)) * nv, "double")):
+    # QR's working copy and its reflections, and the fit's vectors)
+    with mem.reserve(0, "double", ((len(values) + 4 * (p + 2)) * nv, "double")):
         return _fit(sess, call, args, terms, data, values, exprs, labels, attrs, nv, p)
 
 
