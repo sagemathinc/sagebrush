@@ -5581,10 +5581,18 @@ def sum(*args, **kw):
         sage: var('k n'); sum(k, k, 1, n)
         (k, n)
         1/2*n^2 + 1/2*n
+        sage: v = vector([1, 2]); sum([v]) is v, sum([v, v])
+        (True, (2, 4))
     """
     import builtins
     if len(args) >= 4:
         return symbolic_sum(*args, **kw)
+    if len(args) == 1 and not kw:
+        # (int(0) + v is v itself for a vector v in Sage, not a copy as 0 + v is)
+        terms = iter(args[0])
+        for first in terms:
+            return builtins.sum(terms, first if getattr(type(first), "_is_vector", False) else 0 + first)
+        return 0
     return builtins.sum(*args, **kw)
 
 
