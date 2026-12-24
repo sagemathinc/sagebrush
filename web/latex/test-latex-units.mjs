@@ -52,7 +52,7 @@ const NATCHUNK = [];
   NATCHUNK.push(["natbib-chunk-that-fails-no-section-number", /By \[\?\] in \[\?\] \[\?\], \[/.test(text(fa)) && fa.problems.some((p) => p.kind === "natbib"), text(fa).slice(0, 200)]);
   const after = await withChunks(before, { natbib: async () => { loads++; installNatbib(await import("./engine/natbib.mjs")); } }, () => eng.update(N));
   NATCHUNK.push(["natbib-chunk-loaded-and-rendered-again", loads === 1 && !after.needNatbib && /A: \(see Ann, 2000, p\.\s2\)/.test(text(after)), text(after).slice(0, 200)]);
-  const pre = [[N, true], [doc("\\usepackage[round,\n sort]{amsmath, natbib}"), true], [doc("", "aastex701"), true], [doc("", "elsarticle"), true], [doc("%\\usepackage{natbib}"), false], [doc("\\usepackage{natbibx}"), false], [doc(""), false]].filter(([t, w]) => declaresNatbib(t) !== w);
+  const pre = [[N, true], [doc("\\usepackage[round,\n sort]{amsmath, natbib}"), true], [doc("", "aastex701"), true], [doc("", "elsarticle"), true], ...["revtex4", "revtex4-1", " revtex4-2 ", "acmart"].map((c) => [doc("", c), true]), [doc("", "revtex4-3"), false], [doc("%\\usepackage{natbib}"), false], [doc("\\usepackage{natbibx}"), false], [doc(""), false]].filter(([t, w]) => declaresNatbib(t) !== w);
   NATCHUNK.push(["natbib-chunk-preloaded-where-declared", pre.length === 0, pre]);
 }
 
@@ -2062,7 +2062,8 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       //  letters; the class's options, and \\bibliographystyle's punctuation, unless an option or the class sets it)
       {
         const E = (...ls) => "\\begin{thebibliography}{9}\n" + ls.map(([k, l]) => "\\bibitem" + (l === null ? "" : "[" + l + "]") + "{" + k + "} " + k.toUpperCase() + ".\n").join("") + "\\end{thebibliography}\n";
-        const A = ["a", "Ann(2000)"], B = ["b", "Bob(2001)"], L = ["a", "Ann(2000)Ann and Al"], N = "\\usepackage{natbib}", S = (n) => "\\bibliographystyle{" + n + "}";
+        const A = ["a", "Ann(2000)"], B = ["b", "Bob(2001)"], L = ["a", "Ann(2000)Ann and Al"], C = ["c", "Cat(2002)"], D = ["d", "Dee(2003)"], N = "\\usepackage{natbib}", S = (n) => "\\bibliographystyle{" + n + "}";
+        const REV = "\\cite{a,b} \\onlinecite{a} \\onlinecite{a,b} \\onlinecite{a,b,c,d} \\onlinecite{a,b,d} \\textcite{a,b}";
         const PT = "\\citep{a,b} \\citet{a,b} ", yr = (...ys) => E(...ys.map((y, i) => ["ab"[i], "Ann(" + y + ")"]));
         const bad = [];
         for (const [cls, pre, body, lists, want] of [
@@ -2126,7 +2127,29 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
           ...["{revtex4-2}", "{revtex4-1}", "{acmart}"].map((c) => [c, N, "\\citep{c,a,b} \\cite{b,a} \\citet{c,a}", E(L, B, ["c", "Cat(2002)"]), "[1\u20133] [1, 2] Ann [1], Cat [3] References [1] A. [2] B. [3] C."]),
           ["{achemso}", N, "\\citep{c,a,b} \\citep[see][p. 2]{b}", E(L, B, ["c", "Cat(2002)"]), "1\u20133 see 2 p. 2 References [1] A. [2] B. [3] C."],
           ["[aps,rmp]{revtex4-2}", N, "\\citep{c,a,b} \\cite{b,a} \\citet{c,a}", E(L, B, ["c", "Cat(2002)"]), "(Ann, 2000; Bob, 2001; Cat, 2002) (Ann, 2000; Bob, 2001) Ann (2000); Cat (2002) References A. B. C."],
-          ["[aip,jcp]{revtex4-2}", N, "\\citep{c,a,b} \\citep[see][p. 2]{b} \\citet[see][p. 2]{b}", E(L, B, ["c", "Cat(2002)"]), "1\u20133 2 (p. 2) Bob see 2, p. 2 References [1] A. [2] B. [3] C."],
+          ["[aip,jcp]{revtex4-2}", N, "\\citep{c,a,b} \\citep[see][p. 2]{b} \\citet[see][p. 2]{b}", E(L, B, ["c", "Cat(2002)"]), "1\u20133 2 (p. 2) Bob see 2, p. 2 References 1 A. 2 B. 3 C."],
+          // (REVTeX and acmart with no \\usepackage{natbib}: they load it, so [1, 2], never "[Ann(2000)Ann and Al, Bob(2001)]";
+          //  revtex4's prb raised, 4-2's not; [superbib]'s list numbers raised; its \\onlinecite on the line and \\textcite,
+          //  "and" before the last in 4-1 and 4-2 but not in revtex4, nor before a range or in AIP's author-year)
+          ...["{revtex4}", "{revtex4-1}", "[aps,prl]{revtex4-2}", "{acmart}", "[natbib=false]{revtex4-2}", "[natbib=false,natbib]{acmart}"].map((c) => [c, "", "\\citep{c,a,b} \\cite[see][]{a} \\citet{c,a} \\citealp{a}", E(L, B, ["c", "Cat(2002)"]), "[1\u20133] [see 1] Ann [1], Cat [3] 1 References [1] A. [2] B. [3] C."]),
+          ["[prb]{revtex4}", "", REV, E(L, B, C, D), "1,2 1 1,2 1\u20134 1,2,4 Ann 1, Bob 2 References 1 A. 2 B. 3 C. 4 D."],
+          ["[prb]{revtex4-1}", "", REV, E(L, B, C, D), "1,2 1 1 and 2 1\u20134 1, 2, and 4 Ann 1 and Bob 2 References 1 A. 2 B. 3 C. 4 D."],
+          ["[prb]{revtex4-2}", "", REV, E(L, B, C, D), "[1, 2] 1 1 and 2 1\u20134 1, 2, and 4 Ann [1] and Bob [2] References [1] A. [2] B. [3] C. [4] D."],
+          ["{revtex4-1}", "", "\\onlinecite{a,b,c,e} \\onlinecite{a,c,d,e} \\onlinecite[see][p. 2]{a,c}", E(L, B, C, D, ["e", "Eve(2004)"]), "1\u20133, and 5 1, 3\u20135 see 1 and 3, p. 2 References [1] A. [2] B. [3] C. [4] D. [5] E."],
+          ["[superbib]{revtex4-2}", "", "\\cite{a,b} \\onlinecite{a,b,c}", E(L, B, C), "[1, 2] 1\u20133 References 1 A. 2 B. 3 C."],
+          ["[rmp]{revtex4-2}", "", REV, E(L, B, C, D), "(Ann, 2000; Bob, 2001) Ann, 2000 Ann, 2000 and Bob, 2001 Ann, 2000; Bob, 2001; Cat, 2002; and Dee, 2003 Ann, 2000; Bob, 2001; and Dee, 2003 Ann (2000) and Bob (2001) References A. B. C. D."],
+          ["[aip,author-year]{revtex4-1}", "", "\\cite{a,b} \\onlinecite{a,b} \\textcite{a,b}", E(L, B), "Ann (2000); Bob (2001) Ann, 2000; Bob, 2001 Ann (2000); Bob (2001) References A. B."],
+          ["[natbib=false]{acmart}", "", "\\cite{a}", E(["a", "AB"]), "[AB] References [AB] A."],
+          // (their natbib set again: REVTeX's raised \\citep has no brackets, its note in parentheses, \\citet's keeps them; AIP's
+          //  list numbers raised; acmart's \\cite in brackets by author and year, and its own two styles)
+          ["[prl]{revtex4-2}", "\\setcitestyle{super}", "\\cite{a,b} \\citet{a} \\cite[p. 2]{a}", E(L, B), "1,2 Ann[1] 1 (p. 2) References [1] A. [2] B."],
+          ["[aip,author-year]{revtex4-2}", "\\setcitestyle{numbers}", "\\cite{a,b} \\citet{a}", E(L, B), "(1; 2) Ann (1) References 1 A. 2 B."],
+          ["{acmart}", "\\citestyle{acmauthoryear}", "\\cite{a,b} \\citet{a} \\citep[p. 2]{a}", E(L, B), "[Ann 2000; Bob 2001] Ann [2000] [Ann 2000, p. 2] References A. B."],
+          ["{acmart}", "\\setcitestyle{authoryear}\\citestyle{acmnumeric}", "\\cite{a,b} \\citet{a}", E(L, B), "[1, 2] Ann [1] References [1] A. [2] B."],
+          ["{acmart}", "\\setcitestyle{authoryear}", "\\cite{a,b} \\citet{a}", E(L, B), "[Ann, 2000, Bob, 2001] Ann [2000] References A. B."],
+          ["[prb,author-year]{revtex4}", "", "\\cite{a,b} \\onlinecite{a,b}", E(L, B), "1,2 1,2 References 1 A. 2 B."],
+          ["[rmp]{revtex4-2}", "", "\\onlinecite{c,b,e} \\onlinecite{b,e,a} \\textcite{a,b,e}", E(L, B, ["e", "Bob(2004)"], C), "Bob, 2001, 2004; and Cat, 2002 Ann, 2000; Bob, 2001, 2004 Ann (2000); Bob (2001, 2004) References A. B. E. C."],
+          ["[rmp,longnamesfirst]{revtex4-1}", "", "\\onlinecite{n} \\citep{n}", E(["n", "Ann et~al.(2000)Ann, Bob, and Cat"]), "Ann, Bob, and Cat, 2000 (Ann et al., 2000) References N."],
           ["[authoryear]{revtex4-2}", N, "\\citep{a,b}", E(L, B), "[1, 2] References [1] A. [2] B."],
           ["{acmart}", N, "\\citep{a,b}", E(["a", null], ["b", null]), "[1, 2] References [1] A. [2] B."],
           ["[natbib=false]{acmart}", N, "\\citep{a,b}", E(A, B), "(Ann, 2000; Bob, 2001) References A. B."],
@@ -2298,9 +2321,14 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       const own = lines("article", OWN, ["\\citeauthor{a}, \\citeyear{b}, \\citealp{c}", "\\ifdefined\\citealt yes\\else no\\fi"]);
       const over = lines("article", "\\usepackage{natbib}\\providecommand{\\citealp}[1]{ALP-#1}\\renewcommand{\\citeyear}[1]{YR-#1}", ["\\citealp{b}, \\citeyear{b}"]);
       check("natbib-names-a-documents-own", own === "AUTH-a, YR-b, ALP-c | no" && over === "Dee, 2001, YR-b", { own, over });
-      // (a class whose natbib the preview doesn't follow (revtex4-2): said unsupported, never a "??" or a \label's number)
-      const rev = new Engine().update("\\documentclass{revtex4-2}\n\\begin{document}\\section{One}\\label{a} \\citeauthor{a} \\citealt{b}\n" + NUMBIB + "\\end{document}\n", { cold: true }).chunks.join("");
-      check("natbib-names-in-revtex-said-unsupported", /class="unk"[^>]*>\\citeauthor/.test(rev) && /class="unk"[^>]*>\\citealt/.test(rev) && !rev.includes("??"), rev.slice(0, 300));
+      // (a class whose natbib the preview doesn't follow (achemso): said unsupported, never a "??" or a \label's number;
+      //  \onlinecite is REVTeX's own, unsupported elsewhere, and a document's own before that)
+      const rev = new Engine().update("\\documentclass{achemso}\n\\begin{document}\\section{One}\\label{a} \\citeauthor{a} \\citealt{b}\n" + NUMBIB + "\\end{document}\n", { cold: true }).chunks.join("");
+      const sp = new Engine().update("\\documentclass[prb]{revtex4}\n\\begin{document}\\onlinecite{a,b}\n" + NUMBIB + "\\end{document}\n", { cold: true }).chunks.join("").replace(/<[^>]+>/g, "");
+      check("onlinecite-revtex4-prb-no-space", sp.startsWith("1,2"), sp.slice(0, 80));
+      const onl = ["\\documentclass{article}\\usepackage{natbib}", "\\documentclass{acmart}", "\\documentclass{article}\\newcommand{\\onlinecite}[1]{OWN-#1}"].map((h) => new Engine().update(h + "\n\\begin{document}\\onlinecite{a}\n" + NUMBIB + "\\end{document}\n", { cold: true }).chunks.join(""));
+      check("onlinecite-only-revtex", /class="unk"[^>]*>\\onlinecite/.test(onl[0]) && /class="unk"[^>]*>\\onlinecite/.test(onl[1]) && onl[2].includes("OWN-a"), onl.map((x) => x.slice(0, 200)));
+      check("natbib-names-in-achemso-said-unsupported", /class="unk"[^>]*>\\citeauthor/.test(rev) && /class="unk"[^>]*>\\citealt/.test(rev) && !rev.includes("??"), rev.slice(0, 300));
       // (a name with math inside \text: its text once, not KaTeX's copies)
       setKatex((src) => src.includes("text") ? src : "<span><math><semantics><mi>Wey</mi><annotation>W-in</annotation></semantics></math><span>Wey</span></span>");
       const mt = new Engine().update("\\documentclass{article}\n\\usepackage{natbib,amsmath}\n\\begin{document}\n$x \\text{ by \\citeauthor{n}}$\n\\begin{thebibliography}{1}\n\\bibitem[{$\\alpha$-Co}(2003)]{n} N.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join("");
@@ -2716,6 +2744,16 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       [R, "\\documentclass{elsarticle}\\biboptions{authoryear}\\setcitestyle{numbers}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{elsarticle-harv}", "(2; 3), Fox (1), 2020a"],
       [R, "\\documentclass[authoryear]{elsarticle}\\biboptions{numbers}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{elsarticle-harv}", "(Young, 2020a,b), Fox (2002), 2020a"],
       [R, "\\documentclass{elsarticle}\\biboptions{round}", "\\citep{a,b}, \\citet{c}, \\citeyear{a}\\bibliographystyle{elsarticle-harv}", "(2, 3), Fox (1), 2020a"],
+      // (\\bibliographystyle in the preamble runs at \\begin{document}, with its macros as they are then; one in a title counts
+      //  if the title is printed, a hook's not; an option by a macro, the package's or the class's; the command by \\let)
+      [R, "\\documentclass{article}\\usepackage[numbers]{natbib}\\newcommand{\\bst}{unsrtnat}\\bibliographystyle{\\bst}\\renewcommand{\\bst}{plain}", "\\citep{a,c}", "[2, 1]"],
+      ...["\\title{\\bibliographystyle{\\bst}}", "\\AddToHook{cmd/maketitle/after}{\\bibliographystyle{\\bst}}", "\\AddToHook{cmd/maketitle/after}[x]{\\bibliographystyle{\\bst}}"].map((t) => [R, "\\documentclass{article}\\usepackage[numbers]{natbib}\\newcommand{\\bst}{unsrtnat}" + t + "\\bibliographystyle{plain}", "\\citep{a,c}", "[2, 1]"]),
+      [R, "\\documentclass{article}\\usepackage[numbers]{natbib}\\newcommand{\\bst}{unsrtnat}\\title{T\\bibliographystyle{\\bst}}\\author{X}", "\\citep{a,c} QE\\maketitle\\bibliographystyle{plain}", "[1, 2]"],
+      [R, "\\newcommand{\\modeopt}{numbers}\\newcommand{\\bst}{plainnat}\\documentclass{article}\\usepackage[\\modeopt]{natbib}", "\\citep{a,b}\\bibliographystyle{\\bst}", "[1, 2]"],
+      [R, "\\newcommand{\\modeopt}{numbers}\\documentclass[\\modeopt]{article}\\usepackage{natbib}", "\\citep{a,b}\\bibliographystyle{plainnat}", "[1, 2]"],
+      ...["", "/before", "/end"].map((h) => [R, "\\documentclass{article}\\usepackage[round]{natbib}\\AddToHook{begindocument" + h + "}{\\bibliographystyle{unsrtnat}}", "\\citep{a,c}", "(Young, 2020; Fox, 2002)"]),
+      [R, "\\documentclass{article}\\usepackage[numbers]{natbib}\\let\\mybst\\bibliographystyle\\mybst{unsrtnat}", "\\citep{a,c}", "[1, 2]"],
+      [R, "\\documentclass{article}\\usepackage[round]{natbib}\\newcommand{\\bst}{plain}\\bibliographystyle{\\bst}\\AtBeginDocument{\\renewcommand{\\bst}{plainnat}}", "\\citep{a,c}", "(2; 1)"],
       // (AASTeX not in TeX Live: its own style, as its journals print citations)
       [R, "\\documentclass{aastex631}", "\\citep{a,b}, \\citet{c}", "(Young 2020a,b), Fox (2002)"],
       ]) {
@@ -2937,6 +2975,18 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       check("bib-author-year-crossref-names-once", cr.every((x) => x.includes("A: (Child, 2007); (Itor, 2007); Child (2008); Quill and Quoin (2008).") && x.includes("In Itor (2007)") && x.includes("Volume 4 of Quill and Quoin (2008)")) && cn.includes("A: [1]; [3]; Child [2]; Quill and Quoin [4].") && cn.includes("In Itor [3]") && cn.includes("of Quill and Quoin [4]"), { cr, cn });
       const got = [gc("", "apalike", "\\citep{b}; \\citet{b}; \\citep{n}"), gc("", "apalike", "\\citep{w}; \\citet{x}"), gc("", "plainnat", "\\citep{b}", "\\setcitestyle{numbers,open={[},close={]}}"), gc("[numbers]", "plainnat", "\\citeyearpar{m}; \\citeyear{l}; \\citet{m}"), gc("", "apalike", "\\citep{b}; \\citet{g}; \\citep{h}; \\citeyear{h}"), ...["apalike", "elsarticle-harv"].map((st) => gc("[numbers]", st, "\\citeyearpar{m}; \\citeyear{l}; \\citet{m}")), gc("[numbers]", "apalike", "\\citet{h}")].map((x) => /A: (.*?)\. ?Ref/.exec(x)?.[1]);
       check("bib-author-year-apalike-years-and-keys", JSON.stringify(got) === JSON.stringify(["(2); Young (2); (Gray)", "(WHO, 2020); WHO (2021)", "[1]", "[2010]; 2010; Ray [2]", "(Young, 2005); Noy (a); (Noy, b); b", "[2010b]; 2010a; Ray [2]", "[2010b]; 2010a; Ray [2]", "Noy [1]"]), got);
+    }
+    // (REVTeX from a .bib with no .bbl and no \\bibliographystyle: the class's own, numbered as cited, rmp's and AIP's
+    //  author-year by author; \\onlinecite's keys are cited ones; RMP's "????" for no year, AIP's three authors in full, a
+    //  year's last four letters or digits)
+    {
+      const NR = "@article{z, author={Zed Young}, title={Zeta}, journal={J}, year=2005}\n@article{t, author={Ann Baker and Carl Dunn and Eve Fox}, title={Tau}, journal={J}, year={submitted 2003}}\n@misc{n, author={Di Gray}, title={Nu}}\n@misc{o, author={Al One and Bo Two and others}, title={Om}, year={2001A}}\n";
+      const gr = (cls) => { const main = "\\documentclass" + cls + "\n\\begin{document}\nA: \\onlinecite{z}; \\textcite{t}; \\cite{n}; \\citet*{o}.\n\\bibliography{nr}\n\\end{document}\n", known = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/nr.bib", { text: NR }]]);
+        return /A: .*?\./.exec(renderInputs((c) => engineInputs("/ex/paper.tex", known, false, main, B.bblFor, c), (ei) => new Engine().update(main, { cold: true, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, version: inputsVersion(ei, 1) } })).r.chunks.join("").replace(/et(&nbsp;|\u00a0)al\./g, "et al").replace(/<[^>]+>/g, ""))?.[0]; };
+      const got = ["{revtex4}", "{revtex4-1}", "{revtex4-2}", "[aapm]{revtex4-2}", "[rmp]{revtex4}", "[rmp]{revtex4-1}", "[aip]{revtex4-2}", "[aip,author-year]{revtex4-2}", "[aip,author-numerical]{revtex4-1}"].map(gr);
+      const want = ["A: 1; Baker et al [2]; [3]; One, Two et al [4].", "A: 1; Baker et al [2]; [3]; One, Two et al [4].", "A: 1; Baker et al [2]; [3]; One, Two et al [4].", "A: 1; Baker, Dunn, and Fox2; 3; One, Two et al4.", "A: Young, 2005; Baker et al (submitted 2003); (Gray); One, Two et al (2001A).",
+        "A: Young, 2005; Baker et al (2003); (Gray, ????); One, Two et al (001A).", "A: 1; Baker, Dunn, and Fox2; 3; One, Two et al4.", "A: Young, 2005; Baker, Dunn, and Fox (2003); Gray; One, Two et al (001A).", "A: 4; Baker, Dunn, and Fox1; 2; One, Two et al3."];
+      check("bib-revtex-own-style", JSON.stringify(got) === JSON.stringify(want), got);
     }
     check("bib-author-year-not-for-plain-or-without-natbib", !/2005a/.test(pl) && /\[1\]/.test(pl) && !/2005a/.test(no) && /\[1\]/.test(no), { pl: pl.slice(0, 300), no: no.slice(0, 300) });
   }

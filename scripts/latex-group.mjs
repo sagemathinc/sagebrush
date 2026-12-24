@@ -278,9 +278,9 @@ export const LATEX_LAZY_CAPS = {
   DOCNAMES: { label: "the LaTeX document names chunk", raw: 17223, gzip: 7315 },
   // (natbib's citations: engine/natbib.mjs, the worker's, fetched when a document loads natbib (#22269, its numeric ones
   //  moved out of the main group). Dec 23 2026: 8,324 B / 3,706 B (Node v24's zlib,
-  //  level 9) measured + 64; with \setcitestyle, \bibpunct, \citestyle and \biboptions (Dec 24): 10,523 / 4,630
+  //  level 9) measured + 64; with \setcitestyle, \bibpunct, \citestyle and \biboptions (Dec 24): 11,630 / 5,055
   //  measured + 64)
-  NATBIB: { label: "the LaTeX natbib chunk", raw: 10587, gzip: 4694 },
+  NATBIB: { label: "the LaTeX natbib chunk", raw: 11694, gzip: 5119 },
   // (cleveref's and \nameref's texts, engine/refnames.mjs, and how code items are shown, engine/sageshow.mjs, moved out of the
   //  main group; TikZ's node text and the picture environment moved to the figures' chunk. Dec 22 2026: measured + 64)
   REFNAMES: { label: "the LaTeX reference names chunk", raw: 3359, gzip: 1650 },
@@ -315,11 +315,11 @@ export const LATEX_LAZY_CAPS = {
   //  (an @string's boundary spaces kept, and the stop after a .bib's last line), + 64)
   // (14,813 / 6,051: Dec 23 2026, @preamble's text, keys with parentheses and quoted values with a line starting "@":
   //  14,749 / 5,987 measured (bun 1.4.4, Node v24's zlib), + 64)
-  // (20,278 / 8,269: Dec 24 2026, natbib labels by style for a bibliography made from a .bib: 20,214 / 8,205 measured
+  // (20,718 / 8,416: Dec 24 2026, natbib labels by style for a bibliography made from a .bib: 20,654 / 8,352 measured
   //  (bun 1.4.4, Node v26's zlib), + 64)
-  // (19,942 / 8,162: Dec 24 2026, numbered or not as natbib's \setcitestyle, \bibpunct and \citestyle say:
-  //  19,878 / 8,098 measured the same way, + 64)
-  BIB: { label: "the LaTeX .bib chunk", raw: 19942, gzip: 8162 },
+  // (20,382 / 8,309: Dec 24 2026, numbered or not as natbib's \setcitestyle, \bibpunct and \citestyle say:
+  //  20,318 / 8,245 measured the same way, + 64)
+  BIB: { label: "the LaTeX .bib chunk", raw: 20382, gzip: 8309 },
   // (TeX Live's package and class names and LaTeX's documented command names, web/latex/tex-names.ts: the worker's,
   //  fetched when a document loads a package the preview doesn't list or uses a command it doesn't know; names only,
   //  with engine/classify.mjs. 96,791 / 36,027: Dec 7 2026, 96,727 / 35,963 measured, + 64)
