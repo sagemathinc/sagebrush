@@ -444,7 +444,8 @@ def _sweep(sess, call, vals):
     frame = is_df(x)
     if frame:
         from .dfops import as_matrix
-        b = as_matrix(sess, x)
+        # (its dimensions only: R formats nothing here, df/test_92.R)
+        b = as_matrix(sess, x, shown=False)
     else:
         b = bare(x)
     if not is_array(b) or set(b.attrs) - {"names", "dim", "dimnames"}:

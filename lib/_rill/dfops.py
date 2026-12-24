@@ -110,10 +110,25 @@ def _own_rows(df):
     return None if _is_auto_rows(rn) or not rn.data else [str(r) for r in rn.data]
 
 
-def as_matrix(sess, df, force=None):
+def _has_text(df):
+    return any(is_factor(c) or _is_time_column(c) or c.type == "character" for c in df.data)
+
+
+def refuse_own_format(sess, df):
+    """R formats a column of numbers beside strings with format() on a data frame's way to a matrix, so with the
+    program's method if it has one at the top level: refused (df/test_90.R).  Also for the functions that stop at the
+    strings right after it."""
+    if nrow_of(df) and _has_text(df):
+        from .dispatch import refuse_own_method
+        for c in df.data:
+            if c.type in ("integer", "double") and not (c.attrs and "class" in c.attrs):
+                refuse_own_method(sess, "format", (c.type, "numeric"), outside=True)
+
+
+def as_matrix(sess, df, force=None, shown=True):
     """as.matrix() of a data frame: numbers and logicals as their widest type; with any other column everything as
     strings, a column of numbers formatted together (so "1.5" beside "10.0"), NA and NaN as NA.  force:
-    rownames.force =, TRUE or FALSE."""
+    rownames.force =, TRUE or FALSE.  shown: whether the strings count, not only that there are some."""
     nr, nc = nrow_of(df), len(df.data)
     rows = _own_rows(df) if force is None else [str(r) for r in df.attrs["row.names"].data] if force else None
     names = list(_names(df))
@@ -122,9 +137,11 @@ def as_matrix(sess, df, force=None):
         # (with no columns the dimnames are there and hold nothing, R 4.5.3)
         attrs.setdefault("dimnames", RList([NULL, NULL]))
         return RVector("logical", [], attrs)
-    text = any(is_factor(c) or _is_time_column(c) or c.type == "character" for c in df.data)
+    text = _has_text(df)
     if any(c.type not in _NUMBERS + ("character",) for c in df.data):
         raise NotSupported("as.matrix() of a data frame with a column of this kind")
+    if shown:
+        refuse_own_format(sess, df)
     from .base import RANK, coerce
     kind = "character" if text else max((c.type for c in df.data), key=RANK.get)
     with mem.reserve(nr * nc, kind, (nr, kind), (nr + nc, "character")):
@@ -482,7 +499,7 @@ def _not(sess, name, f, e, args):
         if any(c.attrs and "class" in c.attrs for c in df.data):
             # (R gives a factor's column as NA, with a warning)
             raise NotSupported("! of a data frame with a column of this kind")
-        return f(sess, Lang(sym("!"), [(None, sym("x"))]), [(None, as_matrix(sess, df))])
+        return f(sess, Lang(sym("!"), [(None, sym("x"))]), [(None, as_matrix(sess, df, shown=False))])
 
 
 def math_(sess, name, f, e, args):

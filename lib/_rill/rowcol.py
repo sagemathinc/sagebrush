@@ -25,11 +25,13 @@ def _forced(v):
     return (yield v.expr) if isinstance(v, LazyArg) else v
 
 
-def _table(x, call, what):
+def _table(sess, x, call, what):
     """x as (columns, each a (type, values) pair, read lazily from a matrix; row names or None; column names or
     None; rows)."""
     from .frames import _is_auto_rows, is_df, nrow_of
     if is_df(x):
+        from .dfops import refuse_own_format
+        refuse_own_format(sess, x)
         n = nrow_of(x)
         cols = []
         for c in x.data:
@@ -130,7 +132,7 @@ def _sum_steps(sess, callback, call, args, what, by_row, mean):
             if k in a:
                 given[k] = yield from _forced(a[k])
         return _array_sums(sess, x, given, what, by_row, mean)
-    cols, rows, names, n = _table(x, call, what)
+    cols, rows, names, n = _table(sess, x, call, what)
     callback.frame_call, callback.frame_names, callback.depth = call, (what,), 1
     dims_arg = (yield from _forced(a["dims"])) if "dims" in a else None
     if dims_arg is NULL:
