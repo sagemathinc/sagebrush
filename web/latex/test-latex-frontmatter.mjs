@@ -268,10 +268,19 @@ check("the preload ignores a commented-out \\documentclass", !declaresFrontmatte
       ["solo", "onecolumn", "", "", R`\footnote{Solo}`, null, "x1Solo"],
       ["solo-two", "journal", "", "", R`\footnote{Solo}`, null, "x1"],
       ["solo-thanks", "journal", "", "", R`\thanks{Solo}`, null, "x1Solo"],
+      // (a technical note's author blocks are in the line, its class's table options or not: their footnotes print; one in a \parbox or underlined doesn't)
+      ["blocks-line", "technote,transmag", "", "", "T", R`\IEEEauthorblockN{Al\footnote{N}}\IEEEauthorblockA{Bo\footnote{A}}`, "TAlBox1NA"],
+      ["blocks-table", "transmag,onecolumn", "", "", "T", R`\IEEEauthorblockN{Al\footnote{N}}\IEEEauthorblockA{Bo\footnote{A}}`, "TAlBox1"],
+      ["blocks-box", "technote,transmag", "", "", "T", R`\IEEEauthorblockN{\mbox{Al\footnote{N}}}\IEEEauthorblockA{Bo}`, "TAlBox1"],
+      ["parbox", "technote", "", "", R`T\parbox{3cm}{U\footnote{F}}V\footnote{G}`, "Al", "TUVAlx1G"],
+      ["underline", "technote", "", "", R`T\underline{U\footnote{F}\thanks{H}}V`, R`\underline{Al\footnote{G}}`, "TUVAlx1H"],
     ]) {
       const got = new Engine().update(R`\documentclass[${opt}]{IEEEtran}` + pre + R`\begin{document}` + before + R`\title{${title}}` + (author === null ? "" : R`\author{${author}}`) + R`\maketitle x\footnote{c}\end{document}`).chunks.join("").replace(/<[^>]*>/g, "").replace(/\s+/g, "");
       check("ieee-notes-" + n, got === want + "1c", [got, want]);
     }
+    // (a box around the \\title itself isn't one in its line)
+    const got = new Engine().update(R`\documentclass[technote]{IEEEtran}\begin{document}\parbox{3cm}{\title{T\footnote{F}}\author{\underline{Al\footnote{G}}}}\maketitle x\end{document}`).chunks.join("").replace(/<[^>]*>/g, "").replace(/\s+/g, "");
+    check("ieee-notes-title-in-box", got === "TAlxF", got);
   }
 }
 // ---- installed for the worker's life: the next document, an article, renders exactly as before

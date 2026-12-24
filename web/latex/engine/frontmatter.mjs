@@ -280,7 +280,7 @@ function installIeee(proto, CMDS) {
   //  the authors as a table; in the others, a journal's, the class prints them in the line, "AliceNorth")
   const block = (css) => function (nodes, i, ctx, flow) {
     if (!conf(this) && !opt(this, "peerreviewca") && !opt(this, "transmag")) return i;
-    const [a, j] = this.arg(nodes, i); flow.html('<span style="display:block' + css + '">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j;
+    const [a, j] = this.arg(nodes, i); flow.html('<span style="display:block' + css + '">' + this.inline(a, Object.assign(this.innerCtx(ctx), { ieeeBox: ctx.ieeeBox })) + "</span>", ctx.st); return j;
   };
   own("IEEEauthorblockN", block("")); own("IEEEauthorblockA", block(";font-size:.9em"));
   // (\IEEEauthorrefmark{n}: \fnsymbol's marks, roman numerals after the ninth; transmag's are what is written)
@@ -331,21 +331,24 @@ function installIeee(proto, CMDS) {
     });
     this.meta.authN = 1; return j;
   };
-  const { sec, titleHtml, titleNotes, titleMark, hasTitle, innerCtx } = proto;
+  const { sec, titleHtml, titleNotes, titleMark, hasTitle, innerCtx, fieldThanks } = proto;
   // (the columns at the title: \onecolumn's or \twocolumn's, given before it, else the class's; a link's text is in the
   //  title's line, a box's isn't)
   for (const [k, nm] of [[1, "onecolumn"], [2, "twocolumn"]]) { const f = CMDS[nm]; CMDS[nm] = function (...a) { this.ieeeCols = k; return f.apply(this, a); }; }
   for (const nm of ["href", "hyperref", "hyperlink", "hypertarget"]) { const f = CMDS[nm]; CMDS[nm] = function (...a) { const was = this.ieeeLink; this.ieeeLink = true; try { return f.apply(this, a); } finally { this.ieeeLink = was; } }; }
+  // (boxes too, though their text is walked in the line's own context; not one around the \title itself)
+  for (const nm of ["parbox", "underline"]) { const f = CMDS[nm]; CMDS[nm] = function (...a) { const was = this.ieeeIn; this.ieeeIn = true; try { return f.apply(this, a); } finally { this.ieeeIn = was; } }; }
   // (an \IEEEmembership in a conference's title, author or note: its text, or nothing where the class leaves it out)
   const member = (R, s) => (s ? s.replace(/\u0001MB([^]*?)\u0001ME/g, locked(R) ? "" : "$1") : s);
   Object.assign(proto, {
     noNotes() { return this.ieee && locked(this); },
+    fieldThanks(...a) { const was = this.ieeeIn; this.ieeeIn = false; try { return fieldThanks.apply(this, a); } finally { this.ieeeIn = was; } },
     // (in a title's field neither a \thanks nor a \footnote has a mark; a \footnote's text is kept behind \u0001F, for titleNotes; one inside
     //  another note or a box (\mbox, a tabular, \textsuperscript) is lost; \u0001G before either's: one of a conference's membership)
     sec(n, ctx, flow) {
       if (!this.ieee || !this.inTF || (n.cmd !== "thanks" && n.cmd !== "footnote")) return sec.call(this, n, ctx, flow);
       const within = this.ieeeNote; this.ieeeNote = true; let r; try { r = this.captured(() => this.citing(n.cmd === "thanks" ? [this.inTF[1]] : this.citeTo, () => this.inline(n.kids, ctx))); } finally { this.ieeeNote = within; }
-      const h = n.cmd === "thanks" ? r[0] : within || (ctx.ieeeBox && !this.ieeeLink) ? "" : "\u0001F" + r[0], k = this.meta.thanks.push((h && this.ieeeMem ? "\u0001G" : "") + h) - 1; this.metaSage.thanks[k] = r[1];
+      const h = n.cmd === "thanks" ? r[0] : within || this.ieeeIn || (ctx.ieeeBox && !this.ieeeLink) ? "" : "\u0001F" + r[0], k = this.meta.thanks.push((h && this.ieeeMem ? "\u0001G" : "") + h) - 1; this.metaSage.thanks[k] = r[1];
     },
     innerCtx(ctx, clear) { const c = innerCtx.call(this, ctx, clear); if (this.ieee) c.ieeeBox = true; return c; },
     titleMark(...a) { titleMark.apply(this, a); this.titles[this.titles.length - 1].cols = this.ieeeCols; },
