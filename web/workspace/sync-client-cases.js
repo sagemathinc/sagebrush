@@ -145,7 +145,8 @@ async function settled(w, c) {
   // decided, never "not scanned yet" (two reads in two transactions: the other order raced a scan between them))
   const scanned = await metaGet(w.ws, `sync:${ns}:scanned`);
   if (!(scanned >= (await w.lastSeq()))) return false;
-  return (await outbox(w)) === 0 && c.debug().inflight === 0;
+  // (its own namespace's: a generation deleted since can leave a record it made and never sent, which says nothing here)
+  return !(await all(w.ws, "outbox")).some((r) => r.ns === ns) && c.debug().inflight === 0;
 }
 
 /** The op that made `path` is still to go: an undecided record, or past the scan's watermark. */

@@ -19,6 +19,6 @@ Sagebrush decides it modulo each prime power p^k of n. There f = p^j f1 with f1 
 
 **A truncated Groebner basis (refused).** `groebner_basis(deg_bound=...)` and `mult_bound=...` raise a `NotImplementedError`. (They were ignored.)
 
-**Division by a unit scalar over Z/n, n composite.** `x/Mod(3, 14)` over `Zmod(14)['x,z']` or `ZZ['x,z']` is `5*x` in Sagebrush (`3*5 = 15 = 1`), and `x/Mod(2, 14)` a `ZeroDivisionError`. Sage raises `TypeError: self must be an integral domain` for every scalar, `x/1` too.
+**Division by a unit scalar over Z/n, n composite.** `x/Mod(3, 14)` over `Zmod(14)['x,z']` or `ZZ['x,z']` is `5*x` in Sagebrush (`3*5 = 15 = 1`), and `x/Mod(2, 14)` is refused with Sage's `TypeError`. Sage raises `TypeError: self must be an integral domain` for every scalar, `x/1` too.
 
 **Variables in another order over RR (Sage's answer is wrong).** For `x` in `RR['x,z']` and `z` in `ZZ['z,x']`, Sage's `x + 2*z` is `3.00000000000000*x`, and `x == z` is `True`: it matches the variables by position. Over QQ it matches them by name (`x + 2*z`), as Sagebrush does over every ring.

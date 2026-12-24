@@ -3744,13 +3744,11 @@ def _set_title(ax, mx):
     st = _text_value(ax.subtitle.props["String"])
     weight = lambda h: "bold" if _m._text(h.props["FontWeight"]).lower() == "bold" else "normal"
     if t:
-        mx.set_title(_tex(ax.title, t))
-        mx._opts["title_weight"] = weight(ax.title)
+        mx.set_title(_tex(ax.title, t), fontweight=weight(ax.title))
         if st:
             mx._opts["subtitle"] = (_tex(ax.subtitle, st), weight(ax.subtitle))
     elif st:
-        mx.set_title(_tex(ax.subtitle, st))
-        mx._opts["title_weight"] = weight(ax.subtitle)
+        mx.set_title(_tex(ax.subtitle, st), fontweight=weight(ax.subtitle))
 
 
 def _draw_axes(ax, mx, mfig):

@@ -749,7 +749,18 @@ pub fn run() {
             // (the web view data folders of the last launch's other windows, gone before any window opens, windows.rs)
             #[cfg(desktop)]
             if let Ok(d) = disk::data_dir(app.handle()) {
-                windows::clear_webview_dirs(&d);
+                let left = windows::clear_webview_dirs(&d);
+                // (one its web view still holds: again for up to a minute, beside the app's start; no new window gets
+                // its number)
+                if !left.is_empty() {
+                    app.state::<windows::NextWindow>().skip(&left);
+                    std::thread::spawn(move || {
+                        let t = std::time::Instant::now();
+                        let still = windows::remove_left(left, std::time::Duration::from_secs(60), std::time::Duration::from_millis(250), windows::remove_found);
+                        let why: Vec<String> = still.iter().map(|(d, e)| format!("{}: {e}", d.path.file_name().unwrap_or_default().to_string_lossy())).collect();
+                        eprintln!("[windows] the last launch's web view data folders: {} after {} ms", if why.is_empty() { "removed".into() } else { format!("left ({})", why.join("; ")) }, t.elapsed().as_millis());
+                    });
+                }
                 // (and a previous launch's approvals window folder, before that window can open: signer.rs)
                 eprintln!("[signer] startup data folder: {}", signer::startup_cleanup(&d).code());
             }

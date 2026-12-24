@@ -10,6 +10,7 @@
 //   bun web/board/test-svg.mjs        (UPDATE=1: print the hashes)
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { crc32, deflateSync } from "node:zlib";
 import { cleanDoc, pageCount } from "./doc.ts";
 import { boardSvg, cutNotes } from "./svg.ts";
 import { texSvg } from "../../src/board-math.ts";
@@ -137,7 +138,9 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
   check(r.overflow.includes("m"), "text past a stadium's round ends said: " + r.overflow.join(", "));
   // (a picture alone in a circle keeps the 8 px clip, the board showing it square; a stadium's detail of code, at
   //  board.css's 10 px, fits its 240 x 75 and isn't said to be cut)
-  const png = "data:image/png;base64," + Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 1, 44, 0, 0, 1, 44, 8, 6, 0, 0, 0]).toString("base64");
+  const chunk = (kind, data) => { const n = Buffer.alloc(4), c = Buffer.alloc(4), d = Buffer.concat([Buffer.from(kind), Buffer.from(data)]); n.writeUInt32BE(data.length); c.writeUInt32BE(crc32(d)); return Buffer.concat([n, d, c]); };
+  const head = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", [0, 0, 1, 44, 0, 0, 1, 44, 8, 6, 0, 0, 0])]);
+  const url = (b) => "data:image/png;base64," + b.toString("base64"), png = url(Buffer.concat([head, chunk("IDAT", deflateSync(Buffer.alloc(300 * 1201, 200))), chunk("IEND", [])]));
   const q = boardSvg({ images: { tile: { w: 300, h: 300, src: png } }, nodes: [{ id: "pic", shape: "circle", w: 300, image: "tile" }, { id: "code", shape: "stadium", w: 240, h: 75, detail: "```\na\nb\nc\n```" }] });
   const qclips = [...q.svg.matchAll(/<clipPath id="c\d+">(.*?)<\/clipPath>/g)].map((m) => rx(m[1]));
   check(qclips[0] === "8" && !q.overflow.includes("code"), "a picture alone keeps the 8 px clip; a detail of code that fits isn't said to be cut: " + JSON.stringify({ qclips, overflow: q.overflow }));
@@ -159,10 +162,15 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
     ["xMinYMin", halves(par("xMinYMin")), "xMinYMin meet"], ["none, no viewBox", halves(par("none"), ""), "xMidYMid meet"], ["junk", halves(par("xMidYMid fill")), "xMidYMid meet"], ["png", png, "none"]]) {
     const s = boardSvg({ images: { p: { w: 200, h: 100, src } }, nodes: [{ id: "p", x: 0, y: 0, w: 120, h: 90, image: "p" }] }), im = s.svg.match(/<image [^>]*\/>/)?.[0] ?? "";
     const at = ["x", "y", "width", "height", "preserveAspectRatio"].map((k) => (im.match(new RegExp(` ${k}="([^"]*)"`)) ?? [])[1]).join(" ");
+    // (no note behind it, whose white what is transparent in it would show, #10502: the page's own background alone)
+    check((s.svg.match(/<rect /g) ?? []).length === (boardSvg({ nodes: [{ id: "p", x: 0, y: 0, w: 120, h: 90, text: "" }] }).svg.match(/<rect /g) ?? []).length - 1, `a picture alone (${name}): no box drawn behind it`);
     check(at === `0 0 120 90 ${want}` && !s.overflow.length, `a picture alone (${name}) in a box of another shape: placed as the board's <img> places it: ` + JSON.stringify({ at, overflow: s.overflow }));
   }
   const nobytes = boardSvg({ images: { tile: { w: 300, h: 300 } }, nodes: [{ id: "p", x: 0, y: 0, w: 300, image: "tile" }] });
   check(/<rect x="0" y="0" width="300" height="300" rx="4"/.test(nobytes.svg) && !nobytes.overflow.length, "a picture alone with no bytes: its box the whole note's: " + nobytes.overflow.join(", "));
+  // (and one whose file ends right after its header, of which a browser shows nothing: the same box, not an empty place)
+  const cut = boardSvg({ images: { tile: { w: 300, h: 300, src: url(head) } }, nodes: [{ id: "p", x: 0, y: 0, w: 300, image: "tile" }] });
+  check(cut.svg === nobytes.svg && !cut.svg.includes("<image"), "a picture alone cut off after its header: its box shown, as with no bytes");
   // (a circle's code block with a line of wide (CJK) characters reaching its round ends: said to be cut, a wide
   //  character counting a full em)
   const cjk = boardSvg({ nodes: [{ id: "cjk", shape: "circle", w: 140, h: 140, text: "```\nfirst\n2\n3\n4\n5\n6\n日本語の表示例\n```" }] });

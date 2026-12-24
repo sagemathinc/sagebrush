@@ -20,6 +20,7 @@ import {
   declaresMath,
   declaresNatbib,
   declaresTables,
+  declaresLengths,
   declaresRefNames,
   declaresSage,
 } from "./engine/pipeline.mjs";
@@ -35,6 +36,7 @@ import {
   installMathfix,
   installNatbib,
   installTables,
+  installLengths,
   installRefNames,
   installSageShow,
   installAlgorithms,
@@ -61,6 +63,8 @@ const loadFrontmatter = once(() => import(/* @vite-ignore */ new URL("sagebrush-
 const loadFigures = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-figures.js", self.location.href).href).then(installFigures));
 // (the tables' code, engine/tables.mjs: the same, when the text has a table or a render meets one (needTables))
 const loadTables = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-tables.js", self.location.href).href).then(installTables));
+// (the lengths', engine/lengths.mjs: the same (needLengths))
+const loadLengths = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-lengths.js", self.location.href).href).then(installLengths));
 const loadAlgorithms = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-algorithms.js", self.location.href).href).then(installAlgorithms));
 // (geometry's options, engine/geometry.mjs: a chunk of its own, fetched with KaTeX's when the text loads geometry, else
 //  when a render says so (needGeometry))
@@ -104,6 +108,7 @@ self.onmessage = async (e: MessageEvent) => {
       declaresMath(t0) && loadMath().catch(() => {}),
       declaresNatbib(t0) && loadNatbib().catch(() => {}),
       declaresTables(t0) && loadTables().catch(() => {}),
+      declaresLengths(t0) && loadLengths().catch(() => {}),
       declaresRefNames(t0) && loadRefNames().catch(() => {}),
       declaresSage(t0) && loadSageShow().catch(() => {}),
     ]);
@@ -138,6 +143,7 @@ self.onmessage = async (e: MessageEvent) => {
       algorithms: loadAlgorithms,
       exam: loadExam,
       tables: loadTables,
+      lengths: loadLengths,
       figures: loadFigures,
       geometry: loadGeometry,
       journals: loadJournals,
