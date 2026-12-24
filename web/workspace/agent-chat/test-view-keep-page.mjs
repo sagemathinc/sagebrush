@@ -162,6 +162,28 @@ try {
   await settle();
   check((await open("c1")) && !(await open("c2")), "a row the person closes stays closed as the turn is drawn again");
 
+  // ---- finished calls one after the other: one line of steps (its state kept as they are)
+  const steps = () => ev(`[...document.querySelectorAll('[data-turn="s1"] > details')].map((d) => (d.className === "steps" ? d.firstElementChild.textContent + (d.open ? " open" : "") : d.dataset.k))`);
+  const call = async (id, status, over = {}) => { await E("a", "s1", { type: "tool_call_started", call: id, tool: "Ran command", name: "Ran command", summary: id }); if (status) await E("a", "s1", { type: "tool_call_finished", call: id, status, duration_ms: 400, body: "out of " + id, ...over }); await settle(); };
+  await E("a", "s1", { type: "turn_started" });
+  await call("s1", "ok");
+  await click("s1");
+  check((await steps()).join() === "tool:s1" && (await open("s1")), "one finished call: its own row, which the person opens", await steps());
+  await call("s2");
+  check((await steps()).join() === "tool:s1,tool:s2" && (await open("s2")), "one that runs: a row of its own, open", await steps());
+  await E("a", "s1", { type: "tool_call_finished", call: "s2", status: "error", duration_ms: 500, body: "no" });
+  await settle();
+  check((await steps()).join() === "2 steps, 1 failed · 0.9 s open" && (await open("s1")) && !(await open("s2")), "it's over: both in one line, open as a row the person had opened is in it", await steps());
+  await ev(`document.querySelector("details.steps > summary").click(), true`);
+  await settle();
+  await E("a", "s1", { type: "thinking_delta", text: "hm" });
+  await call("s3", "ok", { duration_ms: 65_000 });
+  check((await steps()).join() === "3 steps, 1 failed · 1 min 6 s" && (await ev(`!!document.querySelector("details.steps details.thinking")`)), "the person closes the line: closed as it grows, the thinking between two calls in it", await steps());
+  await call("s4", "ok", { diff: { path: "a.py", before: "a", after: "b" } });
+  await call("s5", "ok");
+  await call("s6", "unknown");
+  check((await steps()).join("|") === "3 steps, 1 failed · 1 min 6 s|tool:s4|2 steps, 1 unknown · 0.8 s", "a file changed keeps its row, and the calls after it their own line", await steps());
+
   // ---- the classic page (no next): as before, a redraw draws each row as its default, and an empty chip is drawn
   await ev(`t.classic(), true`);
   await E("a", "u2", { type: "turn_started" });
