@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=28 runner=bun chrome
+// ci: web-runner-sync.1 order=51 runner=bun chrome
 // An agent's questions beside its chat, in the Agents page's next UI (page/questions.ts), in headless Chromium against
 // the assembled host with stand-ins for its agents: asked while another chat is shown, the list says who waits and
 // nothing opens by itself; a click there shows the chat with a box for each question beside the log, which is never

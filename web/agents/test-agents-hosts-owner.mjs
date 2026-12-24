@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=24 runner=bun chrome
+// ci: web-runner-sync.1 order=50 runner=bun chrome
 // Whose hosts these are, on the built Agents page: the classic UI (the default) has no account control, and the next UI
 // has one. In both, a host paired by one person isn't shown to the next one who signs in here, nor while the site hasn't
 // said who that is, and it's forgotten (web/workspace/hostlink/sign-out.ts); the same person's stays. The site's answer
