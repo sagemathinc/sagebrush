@@ -19,7 +19,8 @@
 // - …but where the view merges texts (DocEvents.merge) and the two sides changed different places, both are kept, with
 //   nothing asked: an agent that writes the file while the person types is the ordinary case. The merged text is shown,
 //   and written on the version it was merged with. Asked still: the same place changed on both sides, or a base that isn't
-//   known (text put back after a reload, a write that never answered).
+//   known (text put back after a reload, a write that never answered: what's there may have in it what the person has
+//   undone since). While an input method composes in the view, nothing is shown or merged: it's looked at after that.
 // - Unsaved text kept over a reload of the page (restore) keeps the version it came from until it's written or the
 //   person chooses: while the place can't be reached, and over any number of reloads, it's still theirs, and never
 //   written over a version they weren't asked about.
@@ -55,6 +56,8 @@ export type DocEvents = {
   /** `mine` and `theirs`, both made from `base`, as one text with all that either changed; null: they changed the same
    *  place, so the person is asked. Without it they're always asked. */
   merge?(base: string, mine: string, theirs: string): string | null;
+  /** whether an input method is composing in the view, so no text can be shown in it now: lookAgain() when it's done */
+  composing?(): boolean;
   /** the person's text now, where the view tells it late (a notebook's cells): asked before anything is decided on it;
    *  null: as told last */
   typed?(): string | null;
@@ -192,8 +195,12 @@ export class LocationDoc {
     if (n !== this.readNo || !this.alive || (chosen && !chosen())) return false;
     this.hear();
     const f = dec(r.bytes);
-    const known = this.base !== null && !this.draft && !this.unknown && this.disputed === null; // (`saved` is what both sides began with)
+    // (`saved` is what both sides began with, and nothing else of ours may be in theirs)
+    const known = this.base !== null && !this.draft && !this.unknown && !this.sent.length && this.disputed === null;
     const ours = f !== null && this.sent.some((x) => x.text === f.text && x.on !== r.sha256);
+    if (f && !ours && !chosen && f.text !== this.latest && r.sha256 !== this.baseSha() && this.ev.composing?.()) { this.recheck = true; return false; }
+    // (everything typed was undone, and a write of it that never answered is in what's there now, with a change of theirs)
+    const back = f !== null && this.unknown && !chosen && this.base !== null && !this.draft && this.latest === this.saved && f.text !== this.saved && !ours && this.sent.some((x) => x.text !== this.saved && this.ev.merge?.(this.saved, x.text, f.text) === f.text);
     this.looked(r.sha256, asked);
     const keep = !chosen || this.latest !== typed;
     // (a write of ours that landed without an answer: the person's text since is written over it, as after any save)
@@ -209,7 +216,7 @@ export class LocationDoc {
       this.lookAgain();
       return false;
     }
-    if (this.unsaved() && keep && f?.text !== this.latest) {
+    if ((this.unsaved() || back) && keep && f?.text !== this.latest) {
       const both = f && known && !chosen && r.sha256 !== this.baseSha() ? this.ev.merge?.(this.saved, this.latest, f.text) ?? null : null;
       if (this.draft) this.form = f; // (what its line endings are is known again)
       if (f && r.sha256 === this.baseSha()) {
@@ -388,8 +395,8 @@ export class LocationDoc {
     });
   }
   /** A change told while it couldn't be looked at: looked at now, if it can be. */
-  private lookAgain() {
-    if (!this.recheck || this.writing || this.st.kind === "loading" || this.st.kind === "conflict") return;
+  lookAgain() {
+    if (!this.recheck || this.ev.composing?.() || this.writing || this.st.kind === "loading" || this.st.kind === "conflict") return;
     this.recheck = false;
     void this.changedElsewhere();
   }
@@ -407,13 +414,13 @@ export class LocationDoc {
     // (the text the file had, but a write of ours never answered: read it first, whichever landed)
     if (value === this.saved && this.unknown) { await this.read(); return; }
     if (value === this.saved) { if (this.st.kind !== "clean") this.set({ kind: "clean" }); return; }
-    const sha = this.base.sha, out = this.fileText();
+    const sha = this.base.sha, out = this.fileText(), known = !this.sent.length;
     let r;
     try { r = await this.put(value, out, sha); }
     catch (e) { if (this.alive) this.set({ kind: "failed", why: msg(e) }); this.lookAgain(); return; }
     if (!this.alive) return;
-    // (changed there meanwhile: read, to merge the two, or ask)
-    if ("conflict" in r && this.ev.merge) { await this.read(); return; }
+    // (changed there meanwhile: read, to merge the two, or ask; a write before this one never answered: asked)
+    if ("conflict" in r && this.ev.merge && known) { await this.read(); return; }
     this.took(r, value, out);
     this.lookAgain();
   }
@@ -455,7 +462,7 @@ export class LocationDoc {
   private async changedElsewhere() {
     if (!this.alive) return;
     // (opening, already asking, or maybe our own write: looked at once that's over)
-    if (this.st.kind === "loading" || this.st.kind === "conflict" || this.writing) { this.recheck = true; return; }
+    if (this.st.kind === "loading" || this.st.kind === "conflict" || this.writing || this.ev.composing?.()) { this.recheck = true; return; }
     // (away: the location may be back)
     if (this.st.kind === "away") { await this.read(); return; }
     const before = this.done, no = ++this.checkNo;
