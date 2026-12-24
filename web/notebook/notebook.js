@@ -4281,7 +4281,11 @@ export function createNotebook(root, opts = {}) {
     // (a revert is not the store's document: the base stays until it is saved)
     if (keepLocal) shown.synced = syncedOf(rev, { ...doc, mode: m ?? mode });
     lastJson = dirty ? null : JSON.stringify(snapshot()); // a merged change still has to be saved
+    // (a save of it was refused, and what it had is in this record, written by another: no longer unsaved)
+    const stored = prior && rev !== undefined && !dirty && failed.has(shown) && !shown.inflight;
+    if (stored) { failed.delete(shown); busy.delete(shown); shown.busyError = null; }
     Promise.resolve().then(() => { loading = false; if (dirty) schedule(); });
+    if (stored) { leftSettled(shown); guard(); emit("saved", "saved"); }
     // (a mode from there that the reactive notebook takes, out of R, with no scheduler yet: started, as load does it)
     if (reactive() && !kernel.reactive) reactiveLoad(); else reactiveSync();
     seedTimes(); // (cells new from there)
