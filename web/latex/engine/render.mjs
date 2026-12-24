@@ -2250,7 +2250,7 @@ const CMDS = {
     return j2;
   },
   // (the first one is BibTeX's, for a .bbl made from a .bib, bib.ts; not one in a title's field)
-  bibliographystyle: function (nodes, i) { const [a, j] = this.arg(nodes, i); if (!this.inTF) this.bst ??= this.str(a).trim(); return j; },
+  bibliographystyle: function (nodes, i) { const [a, j] = this.arg(nodes, i); if (!this.inTF && !this.inPreamble) this.bst ??= this.str(a).trim(); return j; },
   bibliography: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.block('<div class="placeholder">[bibliography from ' + esc(this.str(a)) + ".bib: BibTeX is not run]</div>"); return j; },
   printindex: function (nodes, i, ctx, flow) { flow.block('<div class="placeholder">[index: not generated in this prototype]</div>'); return i; },
   includepdf: function (nodes, i, ctx, flow) { const [, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); flow.block('<div class="placeholder">[included PDF: ' + esc(this.str(a)) + "]</div>"); return j; },
@@ -2382,6 +2382,8 @@ export function render(events, intern, opts) {
   for (let k = 0; k < chunks.length; k++) if (chunks[k].includes('<span id="h')) chunks[k] = chunks[k].replace(HT_SPAN, (m) => (seen.has(m) ? "" : (seen.add(m), m)));
   const cites = R.citeKeys();
   cites.bst = R.bst ?? "";
+  // (natbib's part in a .bbl made from a .bib: undefined until its chunk is there)
+  cites.nat = R.natFor ?? (R.needNatbib ? undefined : null);
   const unknown = [...R.unknown].sort((a, b) => b[1] - a[1]).slice(0, 40);
   return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.pre.concat(R.problems), cites, beamer: R.cls === "beamer",
     needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer),

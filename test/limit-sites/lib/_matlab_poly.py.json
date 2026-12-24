@@ -1,0 +1,7 @@
+{
+ "lib/_matlab_poly.py :: accumarray_n :: cls = class_(vals) if known in (\"max\", \"min\") and class_(vals) != \"char\" else \\ #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the census matches max in the name of the function max given to accumarray"
+ }
+}

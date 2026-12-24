@@ -110,6 +110,11 @@ Where SciPy's value is wrong and the mathematical one is defined, Sagebrush give
 | `log_softmax(np.array([-20000, 20000], dtype="int16"))` (the same in a signed dtype) | -inf, -inf | -40000, 0 |
 | `softmax` and `log_softmax` of int8 or uint8 | float16 | float32, more precise: Sagebrush has no float16 |
 | `comb(-1, 0, repetition=True)` (scipy#27145), `comb(0, -1, repetition=True)` | nan | 0, as SciPy's own `exact=True` |
+| `hyp2f1(6.5, 7.5, -9.8, 0.1)`, `hyp2f1(1.05, 0.15, 2.2, 0.9999)` (cancelling series; c - a - b next to an integer) | 2.5277513394262727, inf | 2.527745006865793, 1.1550868138769306: mpmath's, as everywhere within a few conditioned ulps (src/runtime/hyp2f1.ts, notes/hyp2f1-design.md) |
+| `hyp2f1(-2, -1, -2, 1)`, `hyp2f1(1, -5, -5, -1)`: a polynomial or a truncated series that is exactly 0 | nan, nan | 0, 0 |
+| `hyp2f1(3, -3, 0.5, 1)`, `hyp2f1(3, -3, -1.5, 1)`: polynomials, b = -a | inf, nan | -1, -105 |
+| `hyp2f1(-5, -inf, -2.75, x)`: Cephes's recurrence in the degree on infinite terms | an infinity | nan |
+| `hyp2f1(3, -3, -1.5, +-inf)`: b = -a, of any degree from 3 on | nan or either infinity | the limit: -inf, +inf |
 
 The rows for `logsumexp`, `softmax`, `log_softmax` and `comb` are checked in test/python-upstream-issues.test.ts.
 
@@ -118,6 +123,10 @@ size of their sum) is at most 1024, or 64 times the number of terms if that is m
 equal exponents exactly, drops the groups that cancel and, if what is left is still ill-conditioned, evaluates it in
 big-integer arithmetic with increasing precision. That ends, since exponentials of distinct numbers are linearly
 independent (Lindemann-Weierstrass), so the sign is always the exact sum's.
+
+`hyp2f1`'s other values at NaN, infinite and singular arguments are SciPy's, also where another choice would be
+as good (a quadratic at x = inf has the sign of its first-order term; c = a = -n with |x| < 1 is (1-x)^-b, but
+c = b = -n is the series cut at x^n).
 
 `poch` of an integer order is the exact product of the double argument's factors, correctly rounded, where it
 is at most 2^22 bits (`_POCH_EXACT_BITS`); past that Cephes's algorithm as SciPy's, its product kept scaled. Any other order never takes a

@@ -100,6 +100,13 @@ Copyright (c) 2001 Python Software Foundation. See
   (`Modules/_csv.c`: its dialect checks, reader state machine, writer and
   dialect registry), ported to Python, for `lib/csv.py` (CPython 3.14's,
   unchanged).
+- `lib/random.py`: CPython 3.14.10's `Lib/random.py`, changed (the PSF License's clause 3 on derivative works): in a
+  reactive notebook's cell its generators start from the cell's seed, `choices` loops over a `range` and truncates with
+  `int`, and `os`, `itertools`, `bisect` and `_collections_abc` are imported at first use, each change marked, without
+  its timing test, fork hook and command line; `lib/_random_more.py`: the code of its longer distributions, unchanged,
+  loaded at their first use;
+  `src/runtime/modules.ts`'s `_random`: the interface, checks and messages of CPython 3.14's `_random` C module
+  (`Modules/_randommodule.c`).
 - `lib/pprint.py`: CPython 3.14's `Lib/pprint.py`, changed: without a
   `dataclasses` module no object is a dataclass.
 - `lib/pickle.py`: CPython 3.14's `Lib/pickle.py`, changed: protocol 4's
@@ -459,7 +466,8 @@ The filters, filter design, windows, splines, linear systems, waveforms
 and spectral analysis in `lib/scipy/signal` adapt SciPy 1.18.1's
 `scipy/signal` Python modules, identified at the top of each file.
 The array operations use NumPy, including its FFTs. The compiled signal
-kernels are replaced by Python and NumPy implementations. `upfirdn` in
+kernels are replaced by Python and NumPy implementations and by the
+typed-array loops in `src/runtime/signal.ts`. `upfirdn` in
 `_filter.py` follows `scipy/signal/_upfirdn.py` and `_upfirdn_apply.pyx`,
 which SciPy adapted from the "upfirdn" library, Copyright (c) 2009,
 Motorola, Inc, under the same BSD 3-Clause terms.
@@ -1215,6 +1223,10 @@ Cephes copyright 1984, 1985, 1987, 1989, 1993, 2000 Stephen L. Moshier.
 Incomplete elliptic integrals copyright 2014 Eric W. Moore.
 Modified Bessel functions copyright 2009 Pauli Virtanen (SciPy license)
 and copyright 2006 Xiaogang Zhang (Boost Software License 1.0 below).
+
+`src/runtime/hyp2f1.ts` takes the order of its tests at special points, and the
+values there, from the Cephes header `hyp2f1.h` (`special` and `first`); the
+numerical method is Sagebrush's own.
 
 For the Struve function:
 

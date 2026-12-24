@@ -54,7 +54,7 @@ async function keepFileCopy(path: string, text: string, signal?: AbortSignal): P
   }
 }
 export type Released = { ok: true } | { ok: false; why: string };
-type FileHost = { text: () => string; flush: () => Promise<void>; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
+type FileHost = { text: () => string; flush: () => Promise<void>; leave: () => Promise<boolean>; unsaved?: () => boolean; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
 // (a code or text file's colours, as the code page's (web/code/tokens.ts): up to this many characters; plain above)
 const FILE_COLOR_MAX = 256 * 1024;
 export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): FileHost {
@@ -70,9 +70,10 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
   let savedText: string | null = null; // (the text the file has, as far as this host knows)
   let timer = 0;
   let inflight: Promise<void> = Promise.resolve();
+  let writes = 0; // (those not ended yet: until then, what the file has isn't known)
   let stopped = false; // (a conflict or refusal: nothing more is written from here)
   let latest: () => string = () => text; // (the editor's current text, its unsent edits included)
-  // (an editor may give the file's text in a form of its own: without its last line end, with \n for \r\n. `drawn`: the
+  // (an editor may give the file's text in a form of its own: without its last line end or first blank lines, with \n for \r\n. `drawn`: the
   //  file's text as this one gives it, so one that's untouched is never taken for an edit; `asFile`: an edited text with
   //  the file's own line ends)
   let drawn: string | null = null, asFile = (t: string) => t;
@@ -92,6 +93,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
   const write = () => {
     clearTimeout(timer);
     const raw = latest(), now = value(); // (the text as it is now: what this write writes, whenever its turn comes)
+    writes++;
     inflight = inflight.then(async () => {
       if (!open || stopped || rev < 0) return;
       // (nothing new to write: said as saved once the text shown is the file's, so no "Saving…" stays, #1617)
@@ -108,7 +110,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         const code = (e as { code?: string }).code;
         say(code === "conflict" ? "Not saved: changed or replaced elsewhere since (your text stays here; reopen to see that version)" : `Not saved: ${(e as Error).message}`);
       }
-    });
+    }).finally(() => { writes--; });
     return inflight;
   };
   const changed = (value: string) => {
@@ -133,7 +135,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
   //  shown as it is now. With something typed, it stays as it is, and its write says so)
   let draw: ((t: string) => void) | null = null; // (the editor given another text; none: it can't be)
   let looking: Promise<void> | null = null, again = false;
-  const clean = () => alive && open && !stopped && guard === "open" && rev >= 0 && value() === savedText;
+  const clean = () => alive && open && !stopped && guard === "open" && rev >= 0 && !writes && value() === savedText;
   const look = () => {
     if (looking) { again = true; return; }
     looking = (async () => {
@@ -277,19 +279,22 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     say("Closing…");
   };
   let releasing: Promise<Released> | null = null; // (one release at a time)
+  // (a write under way counts, whatever the editor has now: typed back to what the file had, it's still to be written
+  //  again over what that write leaves)
+  const unsaved = () => alive && rev >= 0 && (writes > 0 || value() !== savedText);
   const doRelease = async (): Promise<Released> => {
     {
       if (!alive) return { ok: true };
       // (0) frozen first, before anything is awaited: the text kept below is the text shown
       freeze();
       // (1) the latest text, edits inside the editor's own debounce included, written: 3 s at most
-      if (open && !stopped && rev >= 0 && value() !== savedText) await Promise.race([write(), new Promise((r) => setTimeout(r, 3000))]);
+      if (open && !stopped && unsaved()) await Promise.race([write(), new Promise((r) => setTimeout(r, 3000))]);
       // (2) then this host's writer is closed: a write still queued or waiting for the lock is refused where it would write
       open = false;
       clearTimeout(timer);
       // (3) text the file doesn't have is kept as a copy before the editor goes; if it can't be, the editor stays
       const now = value();
-      if (rev >= 0 && now !== savedText) {
+      if (rev >= 0 && (writes > 0 || now !== savedText)) {
         const ctl = new AbortController();
         const t = setTimeout(() => ctl.abort(), 5000);
         try {
@@ -313,7 +318,19 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
   };
   return {
     text: () => value(),
-    flush: () => (alive && open && value() !== savedText ? write() : inflight),
+    flush: () => (open && unsaved() ? write() : inflight),
+    unsaved,
+    // (for as long as the write takes, and again for what is typed meanwhile; a conflict or a refusal ends it, unsaved,
+    //  and so does a write that changed nothing: another at once would do no more)
+    async leave() {
+      if (releasing) await releasing;
+      while (open && !stopped && unsaved()) {
+        const text = latest(), was = rev;
+        await write();
+        if (latest() === text && rev === was) break;
+      }
+      return !unsaved();
+    },
     // (one at a time: a Close, a thread switch and a Try again share the one under way)
     release: () => (releasing ??= doRelease().finally(() => (releasing = null))),
     dispose,
@@ -327,6 +344,28 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
 // editor's leave guard answers, its edit written or the person asked ({t: "may-close", id, ok}); only from that frame,
 // of this very origin. The file is the editor's to write: nothing here writes it.
 const TEX_CLOSE_MS = 30_000;
+/** Whether the page in `frame` (the LaTeX editor's, a board's) has everything kept, asked of it once `ready` is there
+ * (before that there is nothing in it to keep: nor in a page that never loaded, the network gone, say, whose document is
+ * the browser's own, null here); no answer within 30 seconds counts as no, and so does another page of this site there
+ * than the one it was given: nothing says what that one has. */
+export const askFrame = (frame: HTMLIFrameElement | null, ready: string): Promise<boolean> => new Promise((done) => {
+  const w = frame?.contentWindow;
+  if (!w) return done(true);
+  const d = frame!.contentDocument;
+  if (!d) return done(true);
+  const at = d.location.href;
+  if (!d.querySelector(ready)) return done(at === "about:blank" || new URL(at).searchParams.get("embed") === "1");
+  const id = crypto.randomUUID();
+  const t = setTimeout(() => { removeEventListener("message", on); done(false); }, TEX_CLOSE_MS);
+  const on = (e: MessageEvent) => {
+    if (e.source !== w || e.origin !== location.origin || e.data?.t !== "may-close" || e.data.id !== id) return;
+    clearTimeout(t);
+    removeEventListener("message", on);
+    done(e.data.ok === true);
+  };
+  addEventListener("message", on);
+  w.postMessage({ t: "may-close", id }, location.origin);
+});
 export function mountTexFrame(path: string, box: HTMLElement, wide = false): FileHost & { settle: () => Promise<void>; stay: () => void } {
   let alive = true;
   let frame: HTMLIFrameElement | null = null;
@@ -350,21 +389,9 @@ export function mountTexFrame(path: string, box: HTMLElement, wide = false): Fil
   );
   // (Copy: the file as read at open; the editor in the frame has the latest)
   void workspace!.read(path).then((r) => { if (typeof r.content === "string") text = r.content; else if (r.content instanceof Uint8Array) text = new TextDecoder().decode(r.content); }, () => {});
-  const mayClose = (): Promise<boolean> => new Promise((done) => {
-    const w = frame?.contentWindow;
-    // (no editor in the frame yet: nothing typed there to keep)
-    if (!w || !frame?.contentDocument?.querySelector(".tex-page .tex-main")) return done(true);
-    const id = crypto.randomUUID();
-    const t = setTimeout(() => { removeEventListener("message", on); done(false); }, TEX_CLOSE_MS);
-    const on = (e: MessageEvent) => {
-      if (e.source !== w || e.origin !== location.origin || e.data?.t !== "may-close" || e.data.id !== id) return;
-      clearTimeout(t);
-      removeEventListener("message", on);
-      done(e.data.ok === true);
-    };
-    addEventListener("message", on);
-    w.postMessage({ t: "may-close", id }, location.origin);
-  });
+  // (no editor in the frame yet: nothing typed there to keep. Its parts are there before it has read the file; it can
+  //  be typed in, and hears this question, from when its view is set (data-view), in one step with both)
+  const mayClose = () => askFrame(frame, ".tex-page[data-view] .tex-main");
   const dispose = async () => {
     alive = false;
     frame?.remove();
@@ -374,6 +401,8 @@ export function mountTexFrame(path: string, box: HTMLElement, wide = false): Fil
   return {
     text: () => (frame?.contentDocument?.querySelector<HTMLTextAreaElement>(".tex-src")?.value ?? text),
     flush: async () => {},
+    // (asked as before a close: its edit written, or the person asked in the frame)
+    leave: mayClose,
     // (renamed next: its last edit written first)
     settle: async () => { if (!(await mayClose())) throw new Error(`${path.split("/").pop()}'s last edit isn't written yet`); },
     stay: () => frame?.contentWindow?.postMessage({ t: "stay" }, location.origin),
