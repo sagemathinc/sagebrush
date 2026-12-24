@@ -1283,6 +1283,8 @@ class AlgebraicNumber:
         """
         from _sage_matrix import _inexact_parent
         if type(b).__name__ == "Expression":
+            if self and b.is_numeric() and not b:
+                return _zero_power(self)  # (SR(0)^sqrt(2) and SR(0.0)^sqrt(2) are 0)
             return self._inexact_symbolic(b, "**", True)
         return NotImplemented if _inexact_parent(b) is None else self._elsewhere(b, "**", True)
 
@@ -1410,6 +1412,7 @@ class AlgebraicNumber:
         if isinstance(o, complex) and type(o).__name__ not in _INEXACT_COMPLEX:
             return NotImplemented  # (Python's complex numbers have no order)
         if type(o).__name__ == "Expression":
+            from _sage_expr import _sum_with_i
             if o.variables():
                 return NotImplemented
             k = o._s[:1]
@@ -1417,8 +1420,9 @@ class AlgebraicNumber:
                 if type(self) is AlgebraicReal:
                     raise TypeError("no order between a real algebraic number and %s" % (o,))
             elif k != "n":
-                # (a rational number beside pi: the relation 2 < pi of SR)
-                relation = self._is_rational() and (o._s in ("c+", "c-") or o.is_real()) and not (type(self) is AlgebraicReal and o._s in ("c+", "c-"))
+                # (a rational number beside pi or pi + I: the relation 2 < pi of SR, typed from either side)
+                relation = self._is_rational() and not (type(self) is AlgebraicReal and o._s in ("c+", "c-")) and (
+                    o._s in ("c+", "c-") or o.is_real() or _sum_with_i(o) and (not self or type(self) is not AlgebraicReal))
                 return NotImplemented if relation else self._order_constant(o)
         if _complex_like(o):
             # by real part, then imaginary part, each of which can be infinite: AA(2) < CC(2, oo), CDF(-oo) < AA(2)

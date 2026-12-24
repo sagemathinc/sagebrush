@@ -1101,7 +1101,8 @@ class Expression:
     # --- relations: x == 2 is an equation; bool() decides it
     def _rel(self, op, other, left=False):
         """The relation self op other (other op self if left)."""
-        if op not in ("==", "!=") and _algebraic(other) and (not other._is_real() or _nonreal_algebraic(self)):
+        if op not in ("==", "!=") and _algebraic(other) and (
+                not other._is_real() or _nonreal_algebraic(self) and not (_sum_with_i(self) and other._is_rational())):
             # (an order with a non-real element of QQbar, on either side, is
             # QQbar's own, as before it converted: SR(2) > QQbar(I) and
             # SR(I) < QQbar(2) are True, as in Sage)

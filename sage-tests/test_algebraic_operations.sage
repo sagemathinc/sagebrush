@@ -1005,3 +1005,13 @@ for s in ("AA(2) + RealField(10,rnd='RNDU')(1)", "RealField(10,rnd='RNDU')(1) + 
 for s in ('round(AA(1/2) + AA(2).sqrt()/10^40, 0)', 'round(AA(1/2) - AA(2).sqrt()/10^40, 0)', 'round(AA(5/2), 0)', 'round(-AA(2).sqrt(), 0)', 'round(10^30*AA(2).sqrt(), 0)',
           'round(AA(2).sqrt(), 0.5)', 'round(AA(2).sqrt(), 1/3)', 'round(AA(2).sqrt(), "0")', 'round(AA(2).sqrt(), oo)'):
     show(s)
+# a rational number beside such a constant is a relation, typed from either side
+for q in (QQbar(2), QQbar(0), QQbar(1/3), AA(0)):
+    for c in (pi + I, sqrt(2) + I, pi + 2*I):
+        print(q < c, c > q, bool(q < c), bool(c > q), bool(q >= c), bool(c <= q), (q < c).lhs().parent())
+print(sorted([pi + I, QQbar(2)]), sorted([QQbar(2), pi + I]))
+# zeros of SR to an algebraic power
+for z in (SR(0), SR(0.0), SR(CC(0)), SR(RDF(0)), SR(RealField(100)(0))):
+    for e in (AA(2).sqrt(), QQbar(2).sqrt(), QQbar.zeta(5), -AA(2).sqrt(), QQbar.zeta(5)^2, QQbar(I)*sqrt(QQbar(2))):
+        try: print(z^e, (z^e + 1).parent())
+        except ValueError as err: print('ValueError')
