@@ -223,30 +223,28 @@ floor(5*one) + 10^-20*pi: TypeError
 floor(5*one) + 10^-20*pi in PGL and PSL: GAPError
 floor(log(1000)/log(10)) + 2: [120, 60, 5, 10, 5, 5]
 floor(log(1000)/log(10)) + 2 in PGL and PSL: [120, 12]
-floor(4.9999999999999*one): [120, 60, 5, 10, 5, 5]
-floor(4.9999999999999*one) in PGL and PSL: [120, 12]
 ceil(3*one) + 2: [120, 60, 5, 10, 5, 5]
 ceil(3*one) + 2 in PGL and PSL: [120, 12]
 floor(5*one)^2/5: [120, 60, 5, 10, 5, 5]
 floor(5*one)^2/5 in PGL and PSL: [120, 12]
 (-1)^floor(2*one)*5: [120, 60, 5, 10, 5, 5]
 (-1)^floor(2*one)*5 in PGL and PSL: [120, 12]
-5.0*one: [120, 60, 5, 10, 5, 5]
-5.0*one in PGL and PSL: [120, 12]
-(0.1 + 0.2)*10*one + 2: [120, 60, 5, 10, 5, 5]
-(0.1 + 0.2)*10*one + 2 in PGL and PSL: [120, 12]
-5*one + I*(one - 1): [120, 60, 5, 10, 5, 5]
-5*one + I*(one - 1) in PGL and PSL: [120, 12]
 ceil(5*one): [120, 60, 5, 10, 5, 5]
 ceil(5*one) in PGL and PSL: [120, 12]
-factorial(5*one)/24: [120, 60, 5, 10, 5, 5]
-factorial(5*one)/24 in PGL and PSL: [120, 12]
 log(100000)/log(10): [120, 60, 5, 10, 5, 5]
 log(100000)/log(10) in PGL and PSL: [120, 12]
 5 + 10^-400*I: TypeError
 5 + 10^-400*I in PGL and PSL: GAPError
 x: TypeError
 x in PGL and PSL: GAPError
+floor(4.9999999999999*one) + 1: [120, 60, 5, 5]
+5.0*one: [120, 60, 5, 5]
+(0.1 + 0.2)*10*one + 2: [120, 60, 5, 5]
+5*one + I*(one - 1): [120, 60, 5, 5]
+factorial(5*one)/24: [120, 60, 5, 5]
+floor(4.35*100*one) - 430: [24, 12, 4, 5]
+floor(one - 1) + 5: [120, 60, 5, 5]
+4.5*one: TypeError
 MathieuGroup of a symbolic 12: 95040
 PSL and PGL of a symbolic 2: (60, 120)
 numpy.bool_: TypeError

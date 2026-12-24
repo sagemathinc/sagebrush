@@ -73,15 +73,20 @@ def _domain_points(domain):
     return out
 
 
-def _named_degree(n):
+def _named_degree(n, double=False):
     """n as Integer(n) converts it (2.5 and 3/2 are refused, '3' and 3.0 are
-    3), as Sage's named groups take it."""
+    3), as Sage's named groups take it. A symbolic n is the integer that its
+    decimals show, sqrt(e^2)/e*5 too, which == does not decide; else what
+    Integer(n) says, or with double int(n), if n is as close to it as a
+    double shows."""
     import sage_all
     if hasattr(n, "_op") and n._op()[0] != "rational":
-        value = _symbolic_degree(n)
-        if value is None:
-            raise TypeError("%s is not an integer" % (n,))
-        return value
+        k = _whole_decimals(_settled(n))
+        if k is None and double:
+            k = int(n)
+            if not abs(float(n) - k) <= 2.0**-40:
+                raise TypeError("%s is not an integer" % (n,))
+        return sage_all._int_value(n) if k is None else k
     value = sage_all._int_value(n)
     if n is not None and not isinstance(n, (str, bytes)) and not bool(n == value):
         # (the symbolic 1/2 is 0 to int())
@@ -89,45 +94,21 @@ def _named_degree(n):
     return value
 
 
-def _symbolic_degree(n):
-    """The integer that the symbolic n is by its decimals, or None. ==
-    does not decide sqrt(e^2)/e*5, and expands products and powers. A
-    double is used where more digits do not help: a decimal in n has 53
-    bits, and factorial has no value to 200 bits."""
-    n = _settled(n)
-    k = _whole_decimals(n)
-    if k is None:
-        try:
-            if "." not in str(n):
-                n.n(200)
-                return None
-        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
-            pass
-        k = _whole_double(n, 2.0**-40)
-    return k
+# (a decimal has 53 bits; the others jump, so that decimals may show either side)
+_NOT_BY_DECIMALS = (".", "sgn(", "sign(", "heaviside(", "unit_step(", "frac(", "arg(", "arctan2(", "kronecker_delta(")
 
 
 def _whole_decimals(n):
-    """The integer that n without decimals in it is to 1900 bits, or None."""
+    """The integer that the symbolic n is to 1900 bits, or None."""
+    text = str(n)
+    if any(t in text for t in _NOT_BY_DECIMALS):
+        return None
     try:
-        if "." not in str(n):
-            near, far = n.n(200), n.n(2000)
-            k = int(near.real().round())
-            if abs(near - k) * 2**100 < 1 and abs(far - k) * 2**1900 < 1:
-                return k
-    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
-        pass
-    return None
-
-
-def _whole_double(n, error):
-    """The integer that n is as a double, up to the error, or None."""
-    try:
-        x = float(n)
-        k = round(x)
+        near, far = n.n(200), n.n(2000)
+        k = int(near.real().round())
+        return k if abs(near - k) * 2**100 < 1 and abs(far - k) * 2**1900 < 1 else None
     except (TypeError, ValueError, ArithmeticError, NotImplementedError):
         return None
-    return k if abs(x - k) <= error else None
 
 
 def _settled(n):
@@ -140,8 +121,6 @@ def _settled(n):
     tag, ops = n._op()[0], [_settled(x) for x in ops]
     if tag in ("fun:floor", "fun:ceil"):
         k = _whole_decimals(ops[0])
-        if k is None and "." in str(ops[0]):
-            k = _whole_double(ops[0], 2.0**-49 * abs(float(ops[0])))
         return n.operator()(ops[0]) if k is None else SR(k)
     if tag in ("add", "mul"):
         r = ops[0]
@@ -2063,7 +2042,7 @@ class SymmetricGroup(_Named):
         if not isinstance(n, (str, bytes, bytearray, memoryview)) and hasattr(n, "__iter__"):
             labels = list(n)
             n = len(labels)
-        n = _named_degree(n)
+        n = _named_degree(n, double=True)
         text = "Symmetric group of order %d! as a permutation group" % n
         if labels is not None and labels != list(range(1, n+1)):
             # A relabelled group is changed after it is built, so it never
@@ -2157,7 +2136,7 @@ class AlternatingGroup(_Named):
         (Alternating group of order 5!/2 as a permutation group, 60)
     """
     def __new__(cls, n):
-        n = _named_degree(n)
+        n = _named_degree(n, double=True)
         return _standard("alternating", n, cls, "Alternating group of order %d!/2 as a permutation group" % n)
 
     def __init__(self, n):
@@ -2221,7 +2200,7 @@ class MathieuGroup(_Named):
         [7920, 95040, 443520, 10200960, 244823040]
     """
     def __new__(cls, n):
-        n = _named_degree(n)
+        n = _named_degree(n, double=True)
         G = _named("mathieu", n, cls, "")
         G._text = "Mathieu group of degree %d and order %d as a permutation group" % (n, int(G.order()))
         G._simple = n in (11, 12, 21, 22, 23, 24)
@@ -2874,7 +2853,7 @@ class TransitiveGroup(_Named):
     """
 
     def __new__(cls, n, k):
-        n, k = _named_degree(n), _named_degree(k)
+        n, k = _named_degree(n, double=True), _named_degree(k, double=True)
         r = _call("transitive_group", n=n, k=k)
         G = object.__new__(cls)
         PermutationGroup.__init__(G, [PermutationGroupElement._make(g) for g in r["gens"]], domain=range(1, n + 1), canonicalize=False)
@@ -2929,7 +2908,7 @@ class TransitiveGroups:
     """
 
     def __init__(self, n):
-        self._n = _named_degree(n)
+        self._n = _named_degree(n, double=True)
         self._count = _call("transitive_group", n=self._n)
 
     def __repr__(self):

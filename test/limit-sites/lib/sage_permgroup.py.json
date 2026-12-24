@@ -165,17 +165,7 @@
   "owner": "permutation groups",
   "reason": "Projective points, transversals and enumeration each check a quarter of the session heap before allocation."
  },
- "lib/sage_permgroup.py :: _symbolic_degree :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "permutation groups",
-  "reason": "a symbolic degree without a numerical value is not taken for an integer; the constructor's TypeError follows, and nothing is refused for size"
- },
  "lib/sage_permgroup.py :: _whole_decimals :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "permutation groups",
-  "reason": "a symbolic degree without a numerical value is not taken for an integer; the constructor's TypeError follows, and nothing is refused for size"
- },
- "lib/sage_permgroup.py :: _whole_double :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
   "owner": "permutation groups",
   "reason": "a symbolic degree without a numerical value is not taken for an integer; the constructor's TypeError follows, and nothing is refused for size"
