@@ -237,6 +237,40 @@ check("the preload ignores a commented-out \\documentclass", !declaresFrontmatte
       ["date", ["technote", R`\date{Da\footnote{fd}\thanks{td}}`, R`T\footnote{fa}`, R`Al\thanks{tb}`, R`x\footnote{c}`], "T Al x 1 fa tb 1 c"],
       ["nested", ["technote", "", R`T\footnote{fa\footnote{inner} rest}`, "Al", R`x\footnote{c}`], "T Al x 1 fa rest 1 c"],
     ]) { const got = D(...a); check("ieee-notes-" + n, got === want, [got, want]); }
+    // (a \footnote in a box of the title's or an author's is lost, a \thanks isn't; the columns at \maketitle count, however
+    //  given; a membership left out takes its notes with it, nested ones too; a title of a note alone, no author given. The
+    //  texts pdflatex's, without their spaces: [name, options, preamble, before the title, title, author, text])
+    for (const [n, opt, pre, before, title, author, want] of [
+      ["box-mbox", "onecolumn", "", "", R`T\mbox{Q\footnote{Hid}}`, R`Al`, "TQAlx1"],
+      ["box-tab", "onecolumn", "", "", R`\begin{tabular}{c}T\footnote{Hid}\end{tabular}`, R`Al`, "TAlx1"],
+      ["box-sup", "onecolumn", "", "", R`T\textsuperscript{u\footnote{Hid}}`, R`Al`, "TuAlx1"],
+      ["box-author", "onecolumn", "", "", R`T`, R`\mbox{Al\footnote{Hid}}`, "TAlx1"],
+      ["box-raise", "onecolumn", "", "", R`T\raisebox{1pt}{u\footnote{Hid}}`, R`Al`, "TuAlx1"],
+      ["bold", "onecolumn", "", "", R`\textbf{T\footnote{Bo}} {\Large U\footnote{Gr}}`, R`Al`, "TUAlx1BoGr"],
+      ["href", "onecolumn", R`\usepackage{hyperref}`, "", R`\href{http://a.b}{T\footnote{Li}}`, R`Al`, "TAlx1Li"],
+      ["boxthanks", "onecolumn", "", "", R`T\mbox{Q\thanks{Th}}`, R`Al`, "TQAlx1Th"],
+      ["two-body", "onecolumn", "", R`\twocolumn`, R`T\footnote{TF}`, R`Al`, "TAlx1"],
+      ["two-pre", "onecolumn", R`\twocolumn`, "", R`T\footnote{TF}`, R`Al`, "TAlx1"],
+      ["one-body", "journal", "", R`\onecolumn`, R`T\footnote{TF}`, R`Al`, "TAlx1TF"],
+      ["one-pre", "journal", R`\onecolumn`, "", R`T\footnote{TF}`, R`Al`, "TAlx1TF"],
+      ["one-two", "journal", "", R`\onecolumn\twocolumn`, R`T\footnote{TF}`, R`Al`, "TAlx1"],
+      ["tech-two", "technote", "", R`\twocolumn`, R`T\footnote{TF}`, R`Al`, "TAlx1TF"],
+      ["conf-one", "conference", "", R`\onecolumn`, R`T\footnote{TF}`, R`Al\footnote{AF}`, "TAlx1TF"],
+      ["mem-note", "conference,onecolumn", "", "", R`T\IEEEmembership{M\footnote{Hid}}`, R`Al`, "TAlx1"],
+      ["mem-note-open", "conference,onecolumn", R`\IEEEoverridecommandlockouts`, "", R`T\IEEEmembership{M\footnote{Sh}}`, R`Al`, "TMAlx1Sh"],
+      ["mem-thanks-open", "conference,onecolumn", R`\IEEEoverridecommandlockouts`, "", R`T\IEEEmembership{M\thanks{Sh}}`, R`Al`, "TMAlx1Sh"],
+      ["nest-note", "conference,onecolumn", "", "", R`T\footnote{F\IEEEmembership{A\IEEEmembership{B}C}D}`, R`Al`, "TAlx1FD"],
+      ["nest-note-open", "conference,onecolumn", R`\IEEEoverridecommandlockouts`, "", R`T\footnote{F\IEEEmembership{A\IEEEmembership{B}C}D}`, R`Al`, "TAlx1FABCD"],
+      ["nest-title", "conference,onecolumn", "", "", R`T\IEEEmembership{A\IEEEmembership{B}C}D`, R`Al`, "TDAlx1"],
+      ["nest-title-open", "conference,onecolumn", R`\IEEEoverridecommandlockouts`, "", R`T\IEEEmembership{A\IEEEmembership{B}C}D`, R`Al`, "TABCDAlx1"],
+      ["nest-mix-open", "conference,onecolumn", R`\IEEEoverridecommandlockouts`, "", R`T\IEEEmembership{A\footnote{F\IEEEmembership{B}G}C}D`, R`Al`, "TACDAlx1FBG"],
+      ["solo", "onecolumn", "", "", R`\footnote{Solo}`, null, "x1Solo"],
+      ["solo-two", "journal", "", "", R`\footnote{Solo}`, null, "x1"],
+      ["solo-thanks", "journal", "", "", R`\thanks{Solo}`, null, "x1Solo"],
+    ]) {
+      const got = new Engine().update(R`\documentclass[${opt}]{IEEEtran}` + pre + R`\begin{document}` + before + R`\title{${title}}` + (author === null ? "" : R`\author{${author}}`) + R`\maketitle x\footnote{c}\end{document}`).chunks.join("").replace(/<[^>]*>/g, "").replace(/\s+/g, "");
+      check("ieee-notes-" + n, got === want + "1c", [got, want]);
+    }
   }
 }
 // ---- installed for the worker's life: the next document, an article, renders exactly as before
