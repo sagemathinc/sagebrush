@@ -1,0 +1,37 @@
+{
+ "cases": [
+  {
+   "id": "callback-in-dplyr-h20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a z\n1 1 5\n2 2 5\n"
+  },
+  {
+   "id": "callback-in-dplyr-h21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a z\n1 1 5\n2 2 5\n"
+  },
+  {
+   "id": "callback-in-dplyr-h22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "callback-in-dplyr-h23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "callback-in-dplyr-h24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "v1 \n 5 \n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_7807.R",
+ "format": "rill-out",
+ "v": 1
+}

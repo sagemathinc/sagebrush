@@ -13,11 +13,11 @@ import math
 
 from . import mem
 from .dfops import CARRIED, _plainly, carried, error, renewed
-from .eval import LazyArg, NotSupported, RError, _LoopJump, ended
+from .eval import LazyArg, NotSupported, RError, _LoopJump, _Promise, ended
 from .factors import is_factor
 from .framecol import unique_columns
 from .frames import _is_time_column, class_last, is_df, nrow_of
-from .values import MISSING, NULL, Lang, RList, RVector, sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, sym
 
 _CALL = Lang(sym("[<-"), [(None, sym("x")), (None, sym("i")), ("value", sym("value"))])
 _KINDS = ("logical", "integer", "double", "character")
@@ -465,13 +465,16 @@ def within(sess, call, args):
     """within(data, expr) at top level: expr evaluated with data's columns as variables, then the data with the
     variables as they are: changed ones in place, removed ones (rm(), or NULL) gone, new ones added, the last made
     first.  Of a data frame each new value is recycled to its rows; an error inside is refused."""
-    from .withdata import _jumps, _match_expr, _scope
+    from .withdata import Enclosed, _jumps, _match_expr, _scope, forwarded, own_environment, relay
     data = next((v for k, v in args if k == "data"), None)
-    expr = _match_expr(call, [(k, v.expr) for k, v in args if isinstance(v, LazyArg)])
+    expr = _match_expr(call, [(k, forwarded(sess, call, v.expr)) for k, v in args if isinstance(v, LazyArg)])
     frame = isinstance(data, RList) and is_df(data)
     if data is None or expr is None or not isinstance(data, RList) or \
             not frame and set(data.attrs or ()) != {"names"} or frame and set(data.attrs) - {"names", "class", "row.names", *CARRIED}:
         raise NotSupported("within() of this kind of value")
+    if isinstance(expr, _Promise):
+        # (lapply(frames, within, b <- a + 1): R evaluates it afresh among each frame's columns, never where it is written)
+        raise NotSupported("within() called by lapply() or another function's callback")
     if _jumps(expr):
         raise NotSupported("return, break or next inside within()")
     names = list(data.attrs["names"].data)
@@ -480,13 +483,21 @@ def within(sess, call, args):
     n = nrow_of(data) if frame else 0
     before = len(sess.warnings)
     with mem.reserve(len(data.data), "character"):
-        scope = WithinScope(_scope(data))
+        scope, enclosed = WithinScope(_scope(data)), own_environment(sess, expr)
         sess.note_bindings(scope)
         sess.scopes.append([scope, len(sess.stacks)])
         try:
-            sess.evaluate(expr)
-        except (RError, _LoopJump):
-            raise NotSupported("an error inside within()")
+            if enclosed:
+                with Enclosed(sess, data) as made_in:
+                    sess.evaluate(expr)
+                scope = made_in.bindings
+            else:
+                sess.evaluate(expr)
+        except _LoopJump:
+            raise NotSupported("return, break or next inside within()")
+        except RError as err:
+            relay(sess, err, ("within",))
+            raise
         finally:
             ended(sess.scopes.pop())
     sess.warnings[before:] = [(None if c is WithinScope.eval_call else c, m) for c, m in sess.warnings[before:]]
@@ -503,7 +514,7 @@ def within(sess, call, args):
                 continue
             old = data.data[names.index(k)] if k in names else None
             if v is not old:
-                if not isinstance(v, (RVector, RList) if not frame else RVector) or \
+                if not isinstance(v, (RVector, RList, RClosure, RBuiltin, Lang, Sym) if not frame else RVector) or \
                         frame and v.attrs and "dim" in v.attrs:
                     raise NotSupported("within() with a variable of this kind")
                 if frame:

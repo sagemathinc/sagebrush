@@ -249,7 +249,9 @@ def call_context(sess, err, konts):
         if err.call is None and sess._in_eval():
             from .evalenv import own_context
             err.call = own_context(sess).call
-        elif err.call is None and sess.frame is not None and not sess.frame.left and _running(sess, sess.frame):
+        elif err.call is None and sess.frame is not None and not sess.frame.left and not sess.scopes and (
+                _running(sess, sess.frame)):
+            # (not of an error among with()'s data, which R names by a call of its own)
             err.call = sess.frame.call
     if isinstance(err.call, ShownCall) and isinstance(err.call.shown, HiddenCall):
         err.call = err.call.shown
@@ -263,6 +265,9 @@ def call_context(sess, err, konts):
             frames += sess.nested[i]
         names, whole = frame_names(sess, sess.stacks[i], err if i == last else None)
         frames += names
+        if i == last and sess.eval_used and not whole:
+            from .withdata import among_frames
+            frames += among_frames(sess, err, sess.stacks[i])
         if whole:
             # (nor the frames of the code that raised it)
             err.frames = None
@@ -344,7 +349,7 @@ def stop_call(sess):
                                                                                      ("Map", "mapply")):
             return ANONYMOUS
         return c
-    return sess.frame.call if sess.frame is not None and not sess.frame.left else None
+    return sess.frame.call if sess.frame is not None and not sess.frame.left and not sess.scopes else None
 
 
 def context_call(sess, explicit=False, body=True):

@@ -195,6 +195,18 @@ class EnvFrame:
         self.hashed = hashed
 
 
+class PipeFrame(EnvFrame):
+    """The environment %>% runs its call in (dplyr/attach.py)."""
+    __slots__ = ()
+
+
+def pipes_only(frame):
+    """Whether frame is the global environment, or a pipe's in nothing but pipes there."""
+    while type(frame) is PipeFrame:
+        frame = frame.parent
+    return frame is None
+
+
 # (the search for a function, resumed past the global environment: packages and base are left)
 _PAST_GLOBAL = object()
 
@@ -285,6 +297,28 @@ class _Entry:
 _SHOWN = frozenset(("print", "format", "summary"))
 
 
+class Piped(_Entry):
+    """The left-hand side of a pipe, not to be read as the argument's own code: written `.`."""
+    __slots__ = ("expr",)
+    written = Sym(".")
+
+    def __init__(self, expr):
+        self.expr = expr
+
+    def enter(self, sess, konts):
+        return "eval", self.expr, None
+
+
+class PipedCall(Lang):
+    """The left-hand side of a pipe that is a pipe itself, whose own call substitute(.) shows: x %>% sum(1) %>%
+    { substitute(.) } is sum(., 1) (dplyr 1.2.1)."""
+    __slots__ = ("shown",)
+
+    def __init__(self, fn, args, shown):
+        Lang.__init__(self, fn, args)
+        self.shown = shown
+
+
 class _DefaultCall(ShownCall):
     """A call of a builtin as a generic's default method: it doesn't look for a method of the user's again."""
     __slots__ = ()
@@ -322,7 +356,7 @@ def argument_expr(e):
     R 4.5.3)."""
     while isinstance(e, _Promise):
         e = e.expr
-    return e.written if isinstance(e, _Literal) else e
+    return e.written if isinstance(e, (_Literal, Piped)) else e
 
 
 class ValuesCall(Lang):
@@ -453,11 +487,12 @@ class Callback:
     function's name by default, an empty tuple for hidden frames).  depth: the number of R's frames what it yields
     runs under, where frame_names doesn't tell (sysframes.py).  jump_call: the builtin's call where it isn't
     frame_call, which a break or next in what its yields evaluate crosses.  inline: whether what it evaluates is
-    compiled with the code around it (local() without envir, jumps._compiled)."""
-    __slots__ = ("steps", "preserve_visibility", "frame_call", "frame_names", "depth", "jump_call", "inline")
+    compiled with the code around it (local() without envir, jumps._compiled).  ends: the environment whose return()
+    ends it with the value: local()'s caller's (env/test_15.R local-late-return)."""
+    __slots__ = ("steps", "preserve_visibility", "frame_call", "frame_names", "depth", "jump_call", "inline", "ends")
 
     def __init__(self, steps, preserve_visibility=False, frame_call=None, frame_names=None, depth=None, jump_call=None,
-                 inline=False):
+                 inline=False, ends=UNFORCED):
         self.steps = steps
         self.preserve_visibility = preserve_visibility
         self.frame_call = frame_call
@@ -465,6 +500,7 @@ class Callback:
         self.depth = depth
         self.jump_call = jump_call
         self.inline = inline
+        self.ends = ends
 
     @staticmethod
     def call(target, args, shown=None, values=False, written=()):
@@ -723,8 +759,15 @@ class Session:
         if name in SYNTAX_CALLS:
             self.shadowed.add(name)
         own = self._own_scopes()
+        if not own:
+            # (with(NULL, ...): the environment around it)
+            frame = self._assignment_frame(name, superassign)
+            self._bindings(frame)[name] = val
+            if frame is not None:
+                frame.missing.discard(name)
+            return
         if not superassign:
-            (own[-1] if own else self.globals)[name] = val
+            own[-1][name] = val
             return
         for i in range(len(own) - 1, -1, -1):
             scope = own[i]
@@ -740,7 +783,7 @@ class Session:
             if home is not None:
                 home.missing.discard(name)
         else:
-            home = None if own and name in self.globals else self._past_global(name)
+            home = None if name in self.globals else self._past_global(name)
         (self.globals if home is None else home.bindings)[name] = val
 
     def _own_scopes(self):
@@ -1207,7 +1250,8 @@ class Session:
         for i in range(len(konts) - 1, -1, -1):
             k = konts[i]
             if (k[0] in ("closure", "closure_exit") and k[1] is frame
-                    or k[0] == "environment" and k[4] is frame or k[0] == "eval_exit" and k[1][4] is frame):
+                    or k[0] == "environment" and k[4] is frame or k[0] == "eval_exit" and k[1][4] is frame
+                    or k[0] == "callback" and k[1].ends is frame):
                 return i
         return None
 
@@ -2045,8 +2089,6 @@ class Session:
     def _enter_builtin(self, name, e, konts):
         # Check the resolved builtin, not the source spelling: aliases and
         # do.call must not bypass the guard, nor local functions named with hit it.
-        if name in ("with", "within", "transform", "subset") and self.frame is not None:
-            raise NotSupported("%s() called inside a user closure" % name)
         written = e
         f = self.function(name, e)
         args = e.args if name == "expression" else self._expand_dots(e.args, builtin=name not in SUBSCRIPTS)
@@ -2060,7 +2102,7 @@ class Session:
             # f <- function(...) mean(...); f(stop("x")) is "Error in mean(...) : x", never the expanded promises,
             # R 4.5.3)
             if isinstance(e, _AliasCall):
-                e = _AliasCall(name, args, e.alias, e.shown)
+                e = _AliasCall(name, args, e.alias, e.shown, made=e.made)
             elif name == "warning":
                 e = _AliasCall(name, args, name, written)
             else:
@@ -2197,7 +2239,7 @@ class Session:
             if frame[0] in LOOP_FRAMES and current is scope and columns is variable_columns and (
                     _own_entry(scopes) is variables) and (
                     not crossed and not (sequence and opaque) or variables is not None or columns is not None
-                    or self._has_context(frame[1], scope, i)):
+                    or self._has_context(frame[1], scope, i, scopes)):
                 return self._transfer(_LoopJump(call, jump), i, frame, konts)
             if frame[0] in ("closure", "closure_exit", "promise"):
                 current, crossed = frame[2], True
@@ -2245,10 +2287,10 @@ class Session:
         error_call = closure or (call if sequence and not uncalled else callback_call(self))
         raise RError("no loop for break/next, jumping to top level", error_call)
 
-    def _has_context(self, loop, scope, i):
+    def _has_context(self, loop, scope, i, scopes):
         """Whether loop catches a break or next from outside its own code (jumps.py)."""
         from .jumps import has_context
-        return has_context(self, loop, scope, i)
+        return has_context(self, loop, scope, i, scopes)
 
     def _r_closure(self, fn):
         """Whether builtin fn is a closure in R (its arguments run in its own context), not a primitive."""
@@ -2580,12 +2622,13 @@ class _AliasCall(ShownCall):
     an error's header names (r(text = ""), FUN(X[[i]], ...)), or None for the builtin's own call (R 4.5.3, a
     black box: "Calls: r -> read.table", "Calls: lapply -> FUN -> FUN", "Calls: do.call -> <Anonymous> -> FUN",
     d <- do.call; d("g", 1) is "Error in d("g", 1) : second argument must be a list")."""
-    __slots__ = ("alias", "values")
+    __slots__ = ("alias", "values", "made")
 
-    def __init__(self, name, args, alias, shown=None, values=False):
+    def __init__(self, name, args, alias, shown=None, values=False, made=False):
         ShownCall.__init__(self, sym(name), args, shown)
-        # (values: do.call()'s, a ValuesCall)
-        self.alias, self.values = alias, values
+        # (values: do.call()'s, a ValuesCall; made: a builtin's, of its function argument, evaluated in a frame of R's
+        # own: envs.HiddenFrame)
+        self.alias, self.values, self.made = alias, values, made
 
     @property
     def written(self):
@@ -2605,7 +2648,10 @@ def _named_call(name, call):
         alias, shown = "<Anonymous>", call if isinstance(call, ValuesCall) else None
     if alias == name and shown is call:
         return Lang(sym(name), call.args)
-    return _AliasCall(name, call.args, alias, shown, isinstance(call, ValuesCall))
+    values = isinstance(call, ValuesCall)
+    # (x %>% (get) is the pipe's call, in its environment)
+    made = isinstance(call.fn, RBuiltin) and not values and not getattr(call, "piped", False)
+    return _AliasCall(name, call.args, alias, shown, values, made)
 
 
 def _aliased(e, names):

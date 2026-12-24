@@ -1,0 +1,319 @@
+{
+ "cases": [
+  {
+   "id": "data-error-subset-line",
+   "status": 1,
+   "stderr": "Error in g(a) : bad\nCalls: subset -> subset.data.frame -> eval -> eval -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "data-error-subset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-subset-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-subset-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\"\n"
+  },
+  {
+   "id": "data-error-subset-arith",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'type' (character) of argument\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-subset-nofun",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"could not find function \\\"nofun\\\"\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-subset-closure",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-subset-select",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-subset-select-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-subset-select-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\"\n"
+  },
+  {
+   "id": "data-error-subset-select-arith",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'type' (character) of argument\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-subset-select-nofun",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"could not find function \\\"nofun\\\"\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-subset-select-closure",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-subset-drop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-subset-drop-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-subset-drop-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\"\n"
+  },
+  {
+   "id": "data-error-subset-drop-arith",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'type' (character) of argument\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-subset-drop-nofun",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"could not find function \\\"nofun\\\"\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-subset-drop-closure",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-subset-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-subset-vector-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-subset-vector-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\"\n"
+  },
+  {
+   "id": "data-error-subset-vector-arith",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'type' (character) of argument\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-subset-vector-nofun",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"could not find function \\\"nofun\\\"\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-subset-vector-closure",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-within-line",
+   "status": 1,
+   "stderr": "Error in g(a) : bad\nCalls: within -> within.data.frame -> eval -> eval -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "data-error-within",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-within-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-within-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\"\n"
+  },
+  {
+   "id": "data-error-within-arith",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'type' (character) of argument\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-within-nofun",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"could not find function \\\"nofun\\\"\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-within-closure",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-within-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-within-list-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-within-list-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\"\n"
+  },
+  {
+   "id": "data-error-within-list-arith",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'type' (character) of argument\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-within-list-nofun",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"could not find function \\\"nofun\\\"\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-within-list-closure",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-transform-line",
+   "status": 1,
+   "stderr": "Error in g(a) : bad\nCalls: transform -> transform.data.frame -> eval -> eval -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "data-error-transform",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-transform-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-transform-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\"\n"
+  },
+  {
+   "id": "data-error-transform-arith",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'type' (character) of argument\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-transform-nofun",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"could not find function \\\"nofun\\\"\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-transform-closure",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-caught-stop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\" \"c\" \"d\"\n"
+  },
+  {
+   "id": "data-error-caught-object",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"object 'zz' not found\" \"object 'zz' not found\" \"object 'zz' not found\"\n[4] \"object 'zz' not found\"\n"
+  },
+  {
+   "id": "data-error-caught-nested",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"deep\"\n"
+  },
+  {
+   "id": "data-error-caught-in-closure",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"big\"\n"
+  },
+  {
+   "id": "data-error-with-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-with-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-error-goes-on",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 3\n $ : num 2\n $ : logi NA\n $ : num 4\n"
+  }
+ ],
+ "file": "rill-tests/env/test_14.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -7,7 +7,7 @@ A list or data frame is evaluated in an EnvFrame of its named elements whose par
 there is gone afterwards, unless a function made there keeps it.  The running eval() is an EvalContext."""
 
 from . import mem
-from .envs import HiddenFrame, _arg, _current, _env, _frame, ancestor
+from .envs import DataFrame, HiddenFrame, _arg, _current, _env, _frame, ancestor
 from .eval import (DATA_LOCAL_CALLS, PLAIN, Callback, EnvFrame, NotSupported, RError, _AliasCall, _Exits)
 from .language import _children, written
 from .values import (INNER, MISSING, NULL, Formals, Lang, RClosure, REnv, RExpr, RList, RVector, ShownCall, Sym)
@@ -20,11 +20,13 @@ _LAPPLY_LOCAL = DATA_LOCAL_CALLS | {"X", "FUN", "...", "function", "~", "parent.
 class EvalContext:
     """A running eval(): the frame it evaluates in (None for the global environment), its call, which names an error or
     warning there without a call of its own, and the expressions on.exit() left it."""
-    __slots__ = ("frame", "call", "exits")
+    __slots__ = ("frame", "call", "among", "exits")
 
-    def __init__(self, frame, call):
+    def __init__(self, frame, call, among=False):
         self.frame = frame
         self.call = call
+        # (with()'s: its "Calls:" line has the functions whose arguments are evaluated there, errors.call_context)
+        self.among = among
         self.exits = []
 
 
@@ -195,18 +197,21 @@ def _bound(sess, parent, data):
     """An environment of data's named elements, the first of a repeated name.  (Rill lists an unhashed one's names
     from the last bound, R data's own order: names(environment()) in list(b = 1, a = 2) is "b" "a".)"""
     names = data.attrs.get("names") if data.attrs else None
-    first = {}
+    first, older = {}, {}
     for n, v in zip(names.data if names is not None else (), data.data):
         if n and n not in first:
             first[n] = v
-    frame = EnvFrame(parent, None)
+        elif n:
+            # (rm() uncovers the next: R 4.5.3, eval(quote({ rm(a); a }), list(a = 1, a = 3)) is 3)
+            older.setdefault(n, []).insert(0, v)
+    frame = DataFrame(parent, older) if older else EnvFrame(parent, None)
     for n in reversed(list(first)):
         frame.bindings[n] = first[n]
     sess.note_bindings(first)
     return frame
 
 
-def _run(sess, expr, frame, data, call):
+def _run(sess, expr, frame, data, call, among=False):
     """Steps evaluating expr in frame, or in an environment of data over it, under call."""
     if expr is MISSING:
         raise NotSupported("evaluating the empty symbol")
@@ -224,7 +229,15 @@ def _run(sess, expr, frame, data, call):
         if data is not None:
             frame = _bound(sess, frame, data)
         env = REnv(frame) if isinstance(frame, HiddenFrame) else _env(frame)
-        return (yield Callback.in_environment(expr, env, returns=True, context=EvalContext(frame, call)))
+        return (yield Callback.in_environment(expr, env, returns=True, context=EvalContext(frame, call, among)))
+
+
+def among(sess, expr, data, frames):
+    """The Callback evaluating expr in an environment of data over the current one, under frames, R's functions on the
+    "Calls:" line: with()."""
+    callback = Callback(None, preserve_visibility=True, frame_call=PLAIN, frame_names=frames, depth=len(frames))
+    callback.steps = _run(sess, expr, sess.frame, None if data is NULL else data, PLAIN, True)
+    return callback
 
 
 def eval_(sess, call, args):

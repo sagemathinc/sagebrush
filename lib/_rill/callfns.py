@@ -127,7 +127,7 @@ def left_out(name, e, args, plan):
     keep = [i for i, (_, v) in enumerate(args) if plan[i] is None or not _is_empty(v)]
     args = [(args[i][0], EMPTY_DOT if _is_empty(args[i][1]) else args[i][1]) for i in keep]
     shown = e.shown if isinstance(e, (ShownCall, _AliasCall)) and e.shown is not None else e
-    call = _AliasCall(name, args, e.alias, shown) if isinstance(e, _AliasCall) else ShownCall(e.fn, args, shown)
+    call = _AliasCall(name, args, e.alias, shown, made=e.made) if isinstance(e, _AliasCall) else ShownCall(e.fn, args, shown)
     return call, args, [plan[i] for i in keep]
 
 
@@ -149,7 +149,7 @@ def passed_empty(sess, name, e, args, own):
 def _with_args(name, e, args):
     """The call e with args for its arguments, shown as it was."""
     shown = e.shown if isinstance(e, (ShownCall, _AliasCall)) and e.shown is not None else e
-    return _AliasCall(name, args, e.alias, shown) if isinstance(e, _AliasCall) else ShownCall(e.fn, args, shown)
+    return _AliasCall(name, args, e.alias, shown, made=e.made) if isinstance(e, _AliasCall) else ShownCall(e.fn, args, shown)
 
 
 def absent_as_empty(sess, name, args):
@@ -196,6 +196,9 @@ def empty_left_out(sess, name, e, sig, args, plan, own):
     keep, given = [], any(p == first and not _is_empty(v) for (_, v), p in zip(args, plan))
     for i, (tag, v) in enumerate(args):
         if not _is_empty(v):
+            keep.append(i)
+        elif name in ("with", "within") and plan[i] is None:
+            # (what neither evaluates, or an empty expr: withdata.py, dfassign.py)
             keep.append(i)
         elif plan[i] is None and first != "..." and (not own or name in ("aggregate", "sweep")):
             # (one for the `...` of a function that has a first argument of its own may never be read; head() and
@@ -275,6 +278,9 @@ def match_arg(sess, call):
     else:
         frame = sess.frame
         formal = args["arg"]
+        if sess.scopes:
+            # (R 4.5.3 finds no choices there: f <- function(d, type = c("u", "v")) with(d, match.arg(type)) is an error)
+            raise NotSupported("match.arg() without choices inside with() or a dplyr verb")
         if frame is None or isinstance(frame, EnvFrame) or not isinstance(formal, Sym) or frame.left or \
                 sess._in_eval():
             raise NotSupported("match.arg() without choices outside a function's own formal")
@@ -420,6 +426,9 @@ def closure_special(sess, name, call, konts):
         # (a closure in R: its arguments' errors and call-less warnings are under its call, R 4.5.3)
         return sess._resume(Callback(ifelse(sess, call), frame_call=getattr(call, "written", call),
                                      frame_names=("ifelse",)), None, konts)
+    if name in ("Recall", "match.call") and sess.frame is not None and sess.scopes:
+        # (what runs there is the evaluation of the data's expression, not the function: errors in R 4.5.3)
+        raise NotSupported("%s() inside with() or a dplyr verb" % name)
     if name == "Recall":
         if sess._in_eval():
             err = RError("'Recall' called from outside a closure", call)
@@ -463,8 +472,10 @@ def closure_special(sess, name, call, konts):
         arg = sym(arg.data[0])
     if not isinstance(arg, Sym):
         raise RError("invalid use of 'missing'", call)
+    if not arg.name:
+        raise RError("attempt to use zero-length variable name", call)
     # (the name as it is: missing("a b") and missing(`a b`) too, R 4.5.3)
-    unfound = "'missing(%s)' did not find an argument" % arg.name
+    unfound = "'missing(%s)' did not find an argument" % ("..." if _dot_index(arg.name) is not None else arg.name)
     own = sess._own_scopes()
     if own or sess.data_columns is not None:
         # (among data the environment is the data's, whose variables aren't missing, R 4.5.3: with(list(y = 1),
@@ -490,7 +501,8 @@ def closure_special(sess, name, call, konts):
         raise RError(unfound)
     if arg.name not in frame.bindings and not (frame.dots is not None and
                                               (arg.name == "..." or _dot_index(arg.name) is not None)):
-        raise RError("'missing' can only be used for arguments", call)
+        # (named by the function's own call, R 4.5.3: f <- function() missing(zz); f() is "Error in f() :")
+        raise RError(unfound)
     sess.depth -= 1
     sess.visible = True
     return "return", None, lgl([sess._is_missing(arg.name, frame)])

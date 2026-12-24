@@ -1,0 +1,259 @@
+{
+ "cases": [
+  {
+   "id": "pipe-env-c29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 1 2\n"
+  },
+  {
+   "id": "pipe-env-c31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 12\n"
+  },
+  {
+   "id": "pipe-env-c32",
+   "status": 0,
+   "stderr": "Warning message:\nIn 4 %>% { : w\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "pipe-env-d1",
+   "status": 1,
+   "stderr": "Error in 4 %>% c({ : no\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pipe-env-d2",
+   "status": 1,
+   "stderr": "Error in 4 %>% c({ : no\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pipe-env-d3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  .\n1 1\n2 2\n"
+  },
+  {
+   "id": "pipe-env-d4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  . b\n1 1 3\n2 2 4\n"
+  },
+  {
+   "id": "pipe-env-d5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \".\" \"3\"\n[1] \"3\" \".\"\n[1] \".\"     \". + 1\"\n[1] \".\" \"\" \n"
+  },
+  {
+   "id": "pipe-env-d6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(x = .)\nf(x = .)\n"
+  },
+  {
+   "id": "pipe-env-d10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     . b\n[1,] 4 2\n"
+  },
+  {
+   "id": "pipe-env-d11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $  : Named num 1\n  ..- attr(*, \"names\")= chr \"a\"\n $ z: num 3\n"
+  },
+  {
+   "id": "pipe-env-d12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "pipe-env-d13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "pipe-env-d14",
+   "status": 1,
+   "stderr": "Error in stop(\"e\") %>% { : e\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pipe-env-d15",
+   "status": 1,
+   "stderr": "Error in stop(\"e\") %>% { : e\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pipe-env-d16",
+   "status": 0,
+   "stderr": "",
+   "stdout": ".\na b \n1 2 \n"
+  },
+  {
+   "id": "pipe-env-d17",
+   "status": 0,
+   "stderr": "",
+   "stdout": ".\na b \n1 2 \n"
+  },
+  {
+   "id": "pipe-env-d18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = v ~ u, data = .)\n\nCoefficients:\n(Intercept)            u  \n        1.0          0.6  \n\n"
+  },
+  {
+   "id": "pipe-env-d22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] \"function\"\n"
+  },
+  {
+   "id": "pipe-env-d23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 1 × 2\n      .     y\n  <dbl> <dbl>\n1     2     1\n  . y\nb 2 1\n"
+  },
+  {
+   "id": "pipe-env-d25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"foo\"\n[1] \"foo\"\n"
+  },
+  {
+   "id": "pipe-env-g1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"name\" \"TRUE\" \"TRUE\" \".\"   \n"
+  },
+  {
+   "id": "pipe-env-g3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list(3, z = .)\n                            z \n   \"name\" \"numeric\"    \"name\" \n"
+  },
+  {
+   "id": "pipe-env-g5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"\n[1] \".\"\n[1] \"2\"\n"
+  },
+  {
+   "id": "pipe-env-g7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2\n"
+  },
+  {
+   "id": "pipe-env-g9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ a: num 1\n $ b: chr \"x\"\n  [,1] [,2] [,3]\n.    1    2    3\n     4    5    6\n     [,1] [,2] [,3]\n[1,]    1    2    3\n[2,]    9    9    9\n"
+  },
+  {
+   "id": "pipe-env-g14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     .  \n[1,] 3 1\n[2,] 4 1\n  a b\n1 3 6\n2 4 8\nNULL\n"
+  },
+  {
+   "id": "pipe-env-g15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n.   1 2\n  a 1 1\n  b 1 0\n[1] \"4\" \"6\" \"8\"\ncyl\n 4  6  8 \n11  7 14 \n"
+  },
+  {
+   "id": "pipe-env-h1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n[1] 2\n[1] 8\n"
+  },
+  {
+   "id": "pipe-env-h4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n[1] 5\n[1] 5\n[1] 5\n"
+  },
+  {
+   "id": "pipe-env-h5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "pipe-env-h7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n  a\n2 2\n3 3\n"
+  },
+  {
+   "id": "pipe-env-h8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n[1] -5\n[1] -5\n"
+  },
+  {
+   "id": "pipe-env-h10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "pipe-env-h11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "pipe-env-h12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 15\n[1] 3 5 7\n"
+  },
+  {
+   "id": "pipe-env-h13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 2\n2 2 4\n"
+  },
+  {
+   "id": "pipe-env-h14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"grouped_df\" \"tbl_df\"     \"tbl\"        \"data.frame\"\n# A tibble: 2 × 2\n      g     m\n  <dbl> <dbl>\n1     1   1.5\n2     2   3.5\n"
+  },
+  {
+   "id": "pipe-env-h15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \".\"\n"
+  },
+  {
+   "id": "pipe-env-h16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n[1] 5\n[1] 4\n"
+  },
+  {
+   "id": "pipe-env-h17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n[1] 4\n[1] 10\n"
+  },
+  {
+   "id": "pipe-env-h18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n[1] 1\n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_7797.R",
+ "format": "rill-out",
+ "v": 1
+}

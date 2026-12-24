@@ -35,10 +35,10 @@ function py(src: string, cwd = ROOT) {
 
 test("closure and data-environment combinations refuse before using the wrong scope", () => {
   for (const source of [
-    "f <- function() with(list(x=2L),x); f()",
-    "with(list(x=2L),function()x)",
-    "x<-1L; w<-with; f<-function(){x<-2L; w(list(),x<<-3L);x}; f();x",
-    "x<-1L; f<-function(){x<-2L; do.call(with,list(list(),quote(x<<-3L)));x}; f();x",
+    "f<-function(d,n=0)with(d,Recall(d,1)); f(list(a=1))",
+    "f<-function(d,x)with(d,match.call()); f(list(a=1),2)",
+    'f<-function(d,type=c("u","v"))with(d,match.arg(type)); f(list(a=1))',
+    'g<-function(x)with(list(q=1),UseMethod("g")); g.default<-function(x)3; g(1)',
     "x<-10:11; f<-function(x)~x; model.frame(f(1:2))[[1L]]",
     "x<-10:11; g<-~x; f<-function(x)model.frame(g)[[1L]]; f(1:2)",
     'x<-10:11; f<-function(x)~x; e<-environment(f(1:2)); do.call("model.frame",list(quote(~x)),envir=e)[[1L]]',
@@ -54,6 +54,9 @@ test("closure and data-environment combinations refuse before using the wrong sc
 test("a function called among data's variables sees those of where it was made, its arguments data's", () => {
   for (const [source, expected] of [
     ["f <- function() 1L; with(list(x=2L),f())", "[1] 1\n"],
+    ["f <- function() with(list(x=2L),x); f()", "[1] 2\n"],
+    ["x<-1L; w<-with; f<-function(){x<-2L; w(list(),x<<-3L);x}; f();x", "[1] 3\n[1] 1\n"],
+    ["x<-1L; f<-function(){x<-2L; do.call(with,list(list(),quote(x<<-3L)));x}; f();x", "[1] 3\n[1] 1\n"],
     ["x <- 1L; f <- function() x; with(list(x=2L),c(f(),x))", "[1] 1 2\n"],
     ["f<-function(x)x*2L; d<-data.frame(x=10:11,y=1:2); model.frame(~f(y),d)[[1L]]", "[1] 2 4\n"],
     ["y<-100L; f<-function(x)x*y; d<-data.frame(x=10:11,y=1:2); model.frame(~f(x),d)[[1L]]", "[1] 1000 1100\n"],
@@ -727,7 +730,6 @@ test("eval() refuses what Rill can't follow as R does, never a wrong value", () 
     ["eval(quote(x), list(x = 1), NULL)", "enclos = NULL in eval"],
     ["x <- 1; eval(quote(x), 1)", "this frame number as envir in eval"],
     ['eval(quote(x), factor("a"))', "this kind of value as envir in eval"],
-    ["with(list(a = 1), eval(quote(a + 1)))", "eval\\(\\) inside with\\(\\) without envir"],
     ["lapply(list(quote(x <- 5)), eval)", "sapply\\(, eval\\) of an expression that uses the environment it runs in"],
     ['set <- function(n, v) assign(n, v, envir = parent.frame()); f <- function() { aa <- 0; lapply(expression(set("aa", 1)), eval); aa }; aa <- 7; f()',
      "assign\\(\\) of an expression sapply\\(, eval\\) evaluates"],
@@ -1804,11 +1806,10 @@ test("subset() refuses other kinds of x, extra arguments, a mismatched condition
     ["d <- data.frame(a = 1:3, b = 4:6); subset(d, se = b, s = {print(9); a > 1})", "subset\\(\\) with a partial name matching several arguments"],
     ["d <- data.frame(a = 1:3, b = 4:6); subset(d, sub = a > 1, s = b)", "subset\\(\\) with a partial name matching several arguments"],
     ["subset(data.frame(a = 1), TRUE, 1, FALSE, 9)", "subset\\(\\) with further arguments"],
-    ["subset(data.frame(a = 1), stop(\"no\"))", "an error inside subset\\(\\)'s arguments"],
-    ["subset(data.frame(a = 1), select = nope)", "an error inside subset\\(\\)'s arguments"],
-    ["f <- function(d) subset(d, a > 0); f(data.frame(a = 1))", "subset\\(\\) called inside a user closure"],
     ["invisible(lapply(list(data.frame(mpg = 0), data.frame(mpg = 30)), subset, mpg > 25))",
      "subset\\(\\) called by lapply\\(\\) or another function's callback"],
+    ["a <- 1; invisible(lapply(list(data.frame(a = 2)), within, b <- a))",
+     "within\\(\\) called by lapply\\(\\) or another function's callback"],
   ]) {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);

@@ -57,7 +57,7 @@ const PROGRAMS: [string, string, string][] = [
 const REFUSED: [string, string, string][] = [
  ["withCallingHandlers(with(list(a = 1), stop(\"x\")), error = function(e) cat(\"K\\n\"))\n", "K\n", "Error: x\n"],
  ["tryCatch(with(list(a = 1), stop(\"x\")), warning = function(w) 1)\n", "", "Error: x\n"],
- ["cat(tryCatch(with(list(a = 1), stop(\"x\")), error = function(e) conditionMessage(e)), \"\\n\"); with(list(a = 1), stop(\"x\"))\n", "x \n", "this error inside with()"],
+ ["cat(tryCatch(with(list(a = 1), stop(\"x\")), error = function(e) conditionMessage(e)), \"\\n\"); with(list(a = 1), stop(\"x\"))\n", "x \n", "Error: x\n"],
  ["e <- tryCatch(stop(\"a\"), error = function(e) e); conditionMessage(e); is.null(conditionCall(e)); conditionCall(e)\n", "[1] \"a\"\n[1] FALSE\n", "doesn't support printing this value"],
  ["e <- tryCatch(stop(\"a\"), error = function(e) e); e\n", "", "a call of its own code"],
  ["e <- tryCatch(stop(\"a\"), error = function(e) e); as.character(e)\n", "", "a call of its own code"],

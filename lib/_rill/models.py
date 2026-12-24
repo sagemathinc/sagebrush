@@ -31,7 +31,7 @@ matrix of a column per coefficient, rows named by the frame's rows:
 """
 
 from . import mem
-from .eval import PLAIN, NotSupported, RError, Shortened
+from .eval import PLAIN, NotSupported, RError, Shortened, pipes_only
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, cplx_na, sym
 
 # a number's one pick in a term's plan, shared
@@ -97,15 +97,51 @@ def _check_environment(sess, formula, fn):
     """Refuse what R evaluates in an environment Rill doesn't have: a call inside with() (R looks a variable up in
     the formula's environment, not the caller's), or a formula made inside with() (R's environment is with()'s)."""
     from .formula import GLOBAL_ENV, LEXICAL_ENV
-    if sess.frame is not None:
+    made = formula.attrs.get(".Environment", GLOBAL_ENV)
+    if not pipes_only(sess.frame):
         raise NotSupported("%s() inside a user closure" % fn)
     if sess.scopes:
         # (with(NULL, ...) too: its assignments go where R's don't, and a nested model frame's lookups differ)
         raise NotSupported("%s() inside with()" % fn)
-    if formula.attrs.get(".Environment", GLOBAL_ENV) is LEXICAL_ENV:
+    if made is LEXICAL_ENV:
         raise NotSupported("%s() of a formula made in a non-global environment" % fn)
-    if formula.attrs.get(".Environment", GLOBAL_ENV) is not GLOBAL_ENV:
+    if made is not GLOBAL_ENV and made.frame is None:
         raise NotSupported("%s() of a formula made inside with()" % fn)
+    check_pipes(sess, made, fn, lambda: _looked_up(formula, fn))
+
+
+def check_pipes(sess, made, fn, looked_up):
+    """Refuse a formula whose environment, made, isn't the one looked_up()'s names are looked up in.
+    (Its variables are looked up where the call runs: a pipe between there and where the formula was made must not
+    # have one of them: v <- 1:4; f <- v ~ k; d %>% { v <- .$p; aggregate(f, ., sum) } takes the first v, R 4.5.3.)"""
+    frame, names = sess.frame, None
+    while frame is not made.frame:
+        if frame is None:
+            raise NotSupported("%s() of a formula made in another pipe" % fn)
+        names = looked_up() if names is None else names
+        if any(n in names for n in frame.bindings):
+            raise NotSupported("%s() of a formula made outside the pipe that has its variables" % fn)
+        frame = frame.parent
+
+
+def _looked_up(formula, fn):
+    """The names formula's evaluation may look up: but for a "." that is a term by itself on the right, or all of
+    aggregate()'s left side, which stands for data's other columns."""
+    from .formula import FORMULA_OPS
+
+    def names(e, terms):
+        if isinstance(e, Sym):
+            return set() if terms and e.name == "." else {e.name}
+        if not isinstance(e, Lang):
+            return set()
+        terms = terms and isinstance(e.fn, Sym) and e.fn.name in FORMULA_OPS
+        return names(e.fn, False).union(*(names(a, terms) for _, a in e.args))
+
+    sides = [a for _, a in formula.args]
+    found = names(sides[-1], True)
+    if len(sides) == 2 and not (fn == "aggregate" and isinstance(sides[0], Sym) and sides[0].name == "."):
+        found |= names(sides[0], False)
+    return found
 
 
 def _eval_variable(sess, expr, columns):
