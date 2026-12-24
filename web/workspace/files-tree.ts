@@ -196,7 +196,7 @@ async function writeFree(io: PlaceIO, to: string, bytes: Uint8Array): Promise<st
 /** (`made`: what it has made there: a folder (null), a file with the version it was written as (undefined: not known)) */
 /** (`read`: each file's etag as it was read, a move's, checked before the original goes; `id`: which file it is, the one
  *  asked for, of the place's own copy) */
-type Copying = { made?: Map<string, string | null | undefined>; read?: Map<string, string | undefined>; id?: string; missing?: number; whole?: boolean; files: number; bytes: number; tick?: (n: Copying) => void; batch?: Batch | null; cancelled?: () => boolean };
+type Copying = { made?: Map<string, string | null | undefined>; read?: Map<string, string | undefined>; id?: string; missing?: number; /** whiteboards among them */ boards?: number; whole?: boolean; files: number; bytes: number; tick?: (n: Copying) => void; batch?: Batch | null; cancelled?: () => boolean };
 /** A file or folder copied from one place to another, by reading and writing; how many files and bytes. In a folder it
  *  made itself (`fresh`), its files are read a few at a time and written in the place's batches (My files: a version per
  *  batch, not per file: William, Dec 19, 175 files made 175 versions). */
@@ -247,6 +247,7 @@ async function copyAcross(src: PlaceIO, from: string, kind: string, dst: PlaceIO
   if (b) { b.write(to, bytes); n.made?.set(to, undefined); }
   else { const w = await dst.write(to, bytes, { create: true }); if (w.conflict) throw new Error(`${baseOf(to)} is already there, or a name that looks the same`); n.made?.set(to, w.version); }
   n.files++; n.bytes += bytes.length;
+  if (/\.board\.json$/i.test(to)) n.boards = (n.boards ?? 0) + 1;
   n.tick?.(n);
   return n;
 }
@@ -1280,7 +1281,7 @@ export function createFiles(hooks: TreeHooks) {
               if (c.files >= total) say(`saving ${total.toLocaleString("en")} files`);
               else if (Date.now() - saidAt > 200) { saidAt = Date.now(); say(`copying ${c.files.toLocaleString("en")} of ${total.toLocaleString("en")} files`); }
             }, () => tr.cancelled, { whole: cut, made, read, id: it.kind === "dir" ? undefined : it.id }).finally(() => filling.delete(at));
-            let n: { files: number; bytes: number; missing?: number } = { files: 0, bytes: 0 };
+            let n: { files: number; bytes: number; missing?: number; boards?: number } = { files: 0, bytes: 0 };
             if (cut) await followed(was, now, async () => {
               // (stopped or failed partway: what this move had made there goes to that place's Trash, never what came into
               //  that folder otherwise; the folder is whole where it was, so moving it again makes it once)
@@ -1294,7 +1295,7 @@ export function createFiles(hooks: TreeHooks) {
               try { await src.trash(it.path, { ...expecting(it.id), ...(made ? {} : { sha256: read!.get(it.path) }) }); }
               catch (e) { throw new Error(`${errText(e)}. ${baseOf(it.path)} is still in ${labelOf(it.place)}, as it is now; ${where} has the copy made before`); }
             }); else n = await across();
-            if (drawsIn(it.place) && !drawsIn(target.place)) boards += [to, ...(made?.keys() ?? [])].filter((x) => /\.board\.json$/i.test(x)).length;
+            if (drawsIn(it.place) && !drawsIn(target.place)) boards += n.boards ?? 0;
             files += n.files; bytes += n.bytes; missing += n.missing ?? 0; if (it.kind === "dir") folders++;
           }
         });

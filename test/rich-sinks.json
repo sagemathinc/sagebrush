@@ -957,7 +957,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/hosts.ts :: askToPair :: d.innerHTML = `<h3>Pair this browser with ${known ? esc(known) : \"a host\"}?</h3> #0": {
+  "web/agents/page/hosts.ts :: askToPair :: d.innerHTML = `<h3></h3> #0": {
    "kind": "host",
    "owner": "host"
   },

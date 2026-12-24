@@ -19,7 +19,7 @@ import { openFromSide, refreshSideFiles } from "./side";
 import { delegateUi, hosts, openArtifact, setFullscreen, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 import { over } from "./left";
-import { hasUnsaved, locationArtifactId } from "./location-file";
+import { atHost, hasUnsaved, locationArtifactId } from "./location-file";
 
 // (B0: Home is where the app opens: a chat only when the address names one (?chat, the current one if empty), asks for
 //  a new one (?new), or pairs (a pair link: pair-link.ts has taken it out of the address already, and keeps it on its
@@ -243,9 +243,14 @@ export function placeRender(a: Artifact | undefined) {
 
 /** Home with no file shown: the files still open there, one press away. */
 function openTabs() {
-  const p = $("#home-open");
-  p.hidden = !FILES.artifacts.length;
-  p.replaceChildren("Open now: ", ...FILES.artifacts.map((a) => Object.assign(document.createElement("button"), { type: "button", textContent: a.title, title: a.path ?? "", onclick: () => void goHome(true, a.id) })));
+  const p = $("#home-open"), files = FILES.artifacts;
+  p.hidden = !files.length;
+  p.replaceChildren("Open now: ", ...files.map((a) => {
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: a.title, title: a.path ?? "", onclick: () => void goHome(true, a.id) });
+    b.toggleAttribute("data-at-host", atHost(a));
+    return b;
+  }));
+  p.toggleAttribute("data-at-host", files.every(atHost));
 }
 
 // (a new document from Home: in this browser's files, at their top, under the next free name, opened at once in Home)

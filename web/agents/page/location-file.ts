@@ -92,6 +92,10 @@ export function placeArtifact(place: string, path: string): Artifact {
   return TEXT_KINDS.has(ext) ? { ...tab, kind: "markdown" } : ext === "ipynb" ? { ...tab, kind: "notebook" } : /\.board\.json$/i.test(path) ? { ...tab, kind: "board" } : { ...tab, kind: "code", lang: ext };
 }
 
+/** Whether `a` is a file of one of this browser's hosts. What names one, or shows it, has `data-at-host`, by which it isn't
+ *  shown while it isn't known whose the hosts are (index.html, hosts-ask). */
+export const atHost = (a: Artifact) => !!a.location?.startsWith("machine:");
+
 /** A place that isn't connected in this page now, as a FileLocation: everything asked of it says so. */
 const isAway = new WeakSet<FileLocation>();
 function awayPlace(l: FileLocation): FileLocation {
@@ -280,7 +284,7 @@ const copyName = (path: string) => copyPath(path.split("/").pop()!);
 
 function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = null) {
   const path = a.path!;
-  h.el.toggleAttribute("data-at-host", !!a.location?.startsWith("machine:"));
+  h.el.toggleAttribute("data-at-host", atHost(a));
   // (the classic UI: a location's file never opens as the workspace file at the same path; said where it opens)
   if (!uiNext()) {
     h.el.innerHTML = `<div class="file-path">${esc(path)}</div><div class="file-body"><p class="muted" style="padding:12px">This file is from another place in your Files; it opens in the new Agents page (add <code>?ui=next</code> to the address).</p></div>`;

@@ -76,6 +76,20 @@ try {
   await P.ev(`(location.hash = ${JSON.stringify(H.transport.pairing().query)}, true)`);
   ok(await seen(`/^Pair this browser with lab box\\?/.test(${text(DLG)})`, 5000), "a link of a host this browser knows: asked about by its name", await P.ev(text(DLG)));
   await P.ev(`(${DLG}?.querySelector(".sb-no").click(), true)`);
+  {
+    const T = await B.tab();
+    await T.navigate(link());
+    let named = true;
+    try { await T.until(`/^Pair this browser with lab box\\?/.test(${text(DLG)}) && /paired with it already/.test(${text(DLG)})`, 5000); } catch { named = false; }
+    ok(named, "…also where the link opens a new tab", await T.ev(text(DLG)));
+    await B.send("Target.closeTarget", { targetId: T.targetId });
+  }
+  // (a host nobody here knows, reached through a relay that isn't this site's)
+  await P.ev(`(location.hash = "host=${"b".repeat(26)}&key=${"A".repeat(43)}&pair=${"C".repeat(26)}&relay=" + encodeURIComponent("wss://relay.sagebrush.example/relay"), true)`);
+  await P.until(`!!${DLG}?.querySelector(".sb-yes")`);
+  const far = await P.ev(text(DLG));
+  ok(/^Pair this browser with a host\?/.test(far) && /reached through another site, encrypted end to end/.test(far) && !/sagebrush\.example|wss?:/.test(far), "one behind another site's relay: said so, without its address", far);
+  await P.ev(`(${DLG}?.querySelector(".sb-no").click(), true)`);
 
   // ---- it's stopped: why, in words
   H.stop();

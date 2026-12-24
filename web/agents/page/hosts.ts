@@ -12,7 +12,7 @@ import { askNote } from "../../workspace/hostlink/loopback";
 import { forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
 import { allowedRelay, ownRelay, pageRelays, readPairing, scrubbed, siteServesRelay, type Pairing } from "../../workspace/hostlink/pair-url";
 import { installLine } from "../../workspace/hostlink/install-line";
-import { forgetKept, HOSTS_FORGOTTEN, linkEpoch, ownerAsked, ownerLeft } from "../../workspace/hostlink/sign-out";
+import { forgetKept, HOSTS_FORGOTTEN, linkEpoch, ownerAsked, ownerLeft, ownerSettled } from "../../workspace/hostlink/sign-out";
 import { keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
@@ -49,11 +49,12 @@ if (typeof location !== "undefined" && !("none" in found)) {
   try { history.replaceState(history.state, "", scrubbed(location.href)); } catch { /* (the code is single use and short-lived either way) */ }
 }
 
-/** How a host is reached, in the person's words. */
-export function reachedBy(h: { relay?: string; port?: number }): string {
+/** How a host is reached, in the person's words; `asking`: before it's paired, when another site's address says nothing to
+ *  them. */
+export function reachedBy(h: { relay?: string; port?: number }, asking = false): string {
   if (!h.relay) return `on this device, port ${h.port}`;
   const at = new URL(h.relay).host;
-  return `through ${at === location.host ? "this site" : at}, encrypted end to end`;
+  return `through ${at === location.host ? "this site" : asking ? "another site" : at}, encrypted end to end`;
 }
 
 const UNSURE = "This browser couldn't make sure whose hosts these are. Close this site's other tabs, then try again.";
@@ -158,16 +159,21 @@ function askToPair(link: Pairing) {
   d.addEventListener("cancel", (e) => { if (sent) e.preventDefault(); else stop.abort(); });
   d.addEventListener("close", () => { if (sent) { document.body.append(d); d.showModal(); } else stop.abort(); });
   const note = askNote(link);
-  // (its name is the host's to say, once paired; a host this browser knows has said it. Not while it's being asked whose
-  //  the hosts here are)
-  const known = ownerAsked() ? undefined : hostRecords().find((x) => x.id === link.host && x.key === link.key)?.name;
-  d.innerHTML = `<h3>Pair this browser with ${known ? esc(known) : "a host"}?</h3>
-    <p>${known ? "This browser is paired with it already: pair again if it can't connect." : `The host is reached ${esc(reachedBy(link))}. You'll see its name once you're paired.`}</p>
+  d.innerHTML = `<h3></h3>
+    <p class="sb-hosts-which"></p>
     <p class="sb-hosts-warn"><b>${esc(WARNING)}</b></p>${note && `
     <p class="sb-hosts-ask">${esc(note)}</p>`}
     <p class="muted small">Once paired, the host knows this browser by a key that stays in this browser and can't be copied out of it.</p>
     <p class="sb-hosts-msg" role="status"></p>
     <div class="row"><button type="button" class="sb-no">Cancel</button> <button type="button" class="sb-yes primary">Pair</button></div>`;
+  // (its name is the host's to say, once paired; a host this browser knows has said it. Only once it's known whose the
+  //  hosts here are)
+  const name = () => {
+    const known = ownerSettled() ? hostRecords().find((x) => x.id === link.host && x.key === link.key)?.name : undefined;
+    (d.querySelector("h3") as HTMLElement).textContent = `Pair this browser with ${known ?? "a host"}?`;
+    (d.querySelector(".sb-hosts-which") as HTMLElement).textContent = known ? "This browser is paired with it already: pair again if it can't connect." : `The host is reached ${reachedBy(link, true)}. You'll see its name once you're paired.`;
+  };
+  name();
   const msg = d.querySelector(".sb-hosts-msg") as HTMLElement;
   const no = d.querySelector(".sb-no") as HTMLButtonElement;
   no.onclick = () => { stop.abort(); d.close(); };
@@ -180,7 +186,7 @@ function askToPair(link: Pairing) {
   const drop = () => { if (!d.open && !sent) return; dropped = true; sent = false; stop.abort(); d.close(); d.remove(); toast("Sign out was chosen in this browser, so this pairing was stopped. To pair, open a new link from the host.", 5000); };
   // (the hosts of somebody who used this browser before are forgotten as the page learns who is signed in now: this link
   //  is that person's own, and Pair waits for it. Asked as the link is shown, so it's known whose link this is)
-  void knowOwner();
+  void knowOwner().then(name);
   const forgotten = (e: Event) => { if ((e as CustomEvent).detail !== "other") drop(); };
   window.addEventListener(HOSTS_FORGOTTEN, forgotten);
   d.addEventListener("close", () => { if (!d.isConnected || dropped) window.removeEventListener(HOSTS_FORGOTTEN, forgotten); });
@@ -200,6 +206,7 @@ function askToPair(link: Pairing) {
       if (linkEpoch() === at) relays = found;
     }
     if (!relays) { msg.textContent = UNSURE; yes.disabled = false; yes.textContent = "Try again"; return; }
+    name();
     try { r = await pairFromLink(link, { relays, token: hostLinkAuth.token, name: browserName(), signal: stop.signal, onCode: () => { sent = true; no.disabled = true; } }); }
     catch (e) { r = { ok: false, message: String((e as Error)?.message ?? e).slice(0, 300) }; }
     finally { sent = false; no.disabled = false; }
