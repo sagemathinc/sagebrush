@@ -201,9 +201,9 @@ export function nextList(list, p) {
 }
 
 // ---- GitHub
+const sleepSync = (ms) => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 // (gh with exactly this token: the workflow's for reading runs, jobs, commits and logs and for issues, the App's only for
 // the list's branch and pull request; raw: the answer's bytes)
-const sleepSync = (ms) => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 export const ghWith = (token, raw = false) => (args, input) =>
   execFileSync("gh", args, { encoding: raw ? "buffer" : "utf8", maxBuffer: raw ? 1 << 24 : 1 << 28, input, env: { ...process.env, GH_TOKEN: token }, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
 const json = (s) => (s.trim() ? JSON.parse(s) : null);
