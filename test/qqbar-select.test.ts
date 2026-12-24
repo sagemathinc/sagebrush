@@ -50,8 +50,13 @@ def wide(f, d):
     return roots(f, d)
 qb._roots = wide
 try:
-    qb._root_of_unity(5)
+    qb._root_near(qb._factor([-1, 0, 0, 0, 0, 1]), qb.AlgebraicNumber)
 except ArithmeticError:
     print("refused")
-`), "refused\n");
+# A root of unity has a known place and is not looked for among the roots.
+# Of the fifth roots only e^(2 pi i/5) is in the open first quadrant.
+z = qb._root_of_unity(5)
+qb._roots = roots
+print(z^5 == 1, z != 1, z.real() > 0, z.imag() > 0)
+`), "refused\nTrue True True True\n");
 });

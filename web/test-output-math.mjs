@@ -168,7 +168,7 @@ try {
 } finally {
   chrome.kill("SIGKILL");
   server.stop(true);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 console.log(failures ? `FAILED: ${failures}` : "all passed");
 process.exit(failures ? 1 : 0);
