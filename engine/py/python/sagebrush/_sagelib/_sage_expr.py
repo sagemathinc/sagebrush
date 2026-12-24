@@ -9053,55 +9053,232 @@ def _int_args(f, v, a, b):
     return f, _var_name(v), a, b
 
 
-def _solved_assumptions(equations, v):
-    """{symbol: value} from equations lhs == rhs, each linear in a symbol with
-    a numerical coefficient; no value names a solved symbol, so the order of
-    the equations does not matter. An equation in the variable v, or with no
-    such symbol, is left out."""
-    out = {}
-    for sides in equations:
-        try:
-            sides = [t.subs(out) for t in sides] if out else sides
-            e = sides[0] - sides[1]
-            names = e._names()
-            if not names or v in names:
-                continue
-            first = [str(t) for t in sides if t._op()[0] == "symbol"]
-            for n in first + [n for n in names if n not in first]:
-                u = Expression(_sym_s(n))
-                slope = e.diff(u)
-                if slope._names() or slope.is_trivial_zero():
-                    continue
-                value = sides[1 - [str(t) for t in sides].index(n)] if n in first else (-e.subs({u: 0}) / slope).expand()
-                if n in value._names():
-                    continue
-                if not value._names() and "." in str(value) and float(value).is_integer():
-                    value = _expr(int(float(value)))   # (-1.0 is -1, as in Sage)
-                out = {k: t.subs({u: value}) for k, t in out.items()}
-                out[u] = value
-                break
-        except (ArithmeticError, RuntimeError, TypeError, ValueError):
+def _linear_value(e, sides, v):
+    """(symbol, value) from the equation e = lhs - rhs == 0, linear in the
+    symbol with a coefficient that is not 0: a number, or c in a*c == 1 or
+    a*c == c^2 + 1, where 0 is no solution. None without such a symbol."""
+    names = [n for n in e._names() if n != v]
+    alone = [str(t) for t in sides]
+    names.sort(key=lambda n: alone.index(n) if n in alone else 2)
+    other = None
+    for n in names:
+        u = Expression(_sym_s(n))
+        slope = e.diff(u).expand()
+        if n in slope._names() or slope.is_zero():
             continue
-    return out
+        rest = e.subs({u: 0})
+        if slope._names():
+            # (rest where the coefficient, a multiple of one symbol, is 0)
+            zero = slope._names()
+            left = rest
+            if len(zero) == 1 and rest._names() and not (slope / Expression(_sym_s(zero[0])))._names():
+                left = rest.subs({Expression(_sym_s(zero[0])): 0})
+            if other is None and not left._names() and not left.is_zero():
+                other = u, -rest / slope
+            continue
+        value = sides[1 - alone.index(n)] if n in alone else None
+        if value is None or n in value._names():
+            value = (-rest / slope).expand()
+        return u, value
+    return other
 
 
-def _at_values(r, values):
-    """The integral r at the given values of its parameters, or None where it
-    has none: x^(a + 1)/(a + 1) at a = -1."""
+def _split_equation(e):
+    """Expressions one of which is 0 when e is: the factors of its numerator,
+    or a - r for the roots r of a polynomial in the one symbol a."""
+    parts = []
+    whole = e.simplify_rational().factor()
+    for t in whole.operands() if whole._op()[0] == "mul" else [whole]:
+        op = t._op()
+        if op[0] == "pow":
+            power = Expression(op[2])
+            if not power._names() and power < 0:
+                continue
+            t = Expression(op[1])
+        if t._names():
+            parts.append(t)
+    if len(parts) != 1:
+        return parts
+    e, names = parts[0], parts[0]._names()
+    if len(names) == 1:
+        u = Expression(_sym_s(names[0]))
+        if e.is_polynomial(u) and e.degree(u) > 1:
+            try:
+                return [u - r for r, _ in e.roots(u)]
+            except RuntimeError:
+                pass   # (no explicit roots)
+    return parts
+
+
+def _term_value(e):
+    """(term, value) from e == 0, for a term that is no symbol, as sin(a) or
+    a^2 in a^2 + b^2 - 1: the equation as a rule for that term."""
+    e = e.expand()
+    for t in e.operands() if e._op()[0] == "add" else [e]:
+        factors = t.operands() if t._op()[0] == "mul" else [t]
+        c, u = _expr(1), _expr(1)
+        for g in factors:
+            c, u = (c, u * g) if g._names() else (c * g, u)
+        if u._names() and u._op()[0] != "symbol":
+            return u, ((c * u - e) / c).expand()
+    return None
+
+
+def _solved_assumptions(equations, v):
+    """The solutions of the equations lhs == rhs taken together, each a dict
+    {symbol or term: value} in which no value names a solved symbol: several
+    for a^2 == 1, none for a contradiction. An equation in the variable v is
+    left out, and so is one that nothing here can use."""
+    found, steps = [], 0
+    todo = [({}, list(equations))]
+    while todo:
+        steps += 1
+        out, pending = todo.pop()
+        left, rule, consistent = [], None, True
+        for sides in pending:
+            try:
+                sides = [t.subs(out) for t in sides] if out else sides
+                e = (sides[0] - sides[1]).expand()
+                if not e._names():
+                    if not e.is_zero() and abs(e.n()) > 1e-9:
+                        consistent = False
+                        break
+                    continue
+            except (ArithmeticError, RuntimeError, TypeError, ValueError):
+                continue
+            if v not in e._names():
+                left.append((e, sides))
+        if not consistent:
+            continue
+        # The linear equations first, then one splits into cases, then one
+        # serves as a rule for a term.
+        for way in ("linear", "split", "term"):
+            for k, (e, sides) in enumerate(left):
+                rest = [q for _, q in left[:k] + left[k + 1:]]
+                try:
+                    if way == "split":
+                        parts = _split_equation(e) if steps < 100 else [e]
+                        if len(parts) != 1 or (parts[0] - e).expand()._names():
+                            rule = [(out, rest + [[t, _expr(0)]]) for t in parts]
+                            break
+                        continue
+                    pair = _linear_value(e, sides, v) if way == "linear" else _term_value(e)
+                    if pair is None:
+                        continue
+                    u, value = pair
+                    if not value._names() and "." in str(value) and float(value).is_integer():
+                        value = _expr(int(float(value)))   # (-1.0 is -1, as in Sage)
+                    now = {}
+                    for t, w in out.items():
+                        if way == "linear" and t._op()[0] != "symbol" and str(u) in t._names():
+                            rest.append([t, w])   # (a rule for a term in u: used again)
+                        else:
+                            now[t] = w.subs({u: value})
+                    now[u] = value
+                    rule = [(now, rest)]
+                    break
+                except (ArithmeticError, RuntimeError, TypeError, ValueError):
+                    continue
+            if rule is not None:
+                break
+        if rule is None:
+            found.append(out)
+        else:
+            todo.extend(reversed(rule))
+    if len(found) > 1:
+        found = [out for out in found if _admitted(out)]
+    return found
+
+
+def _admitted(values):
+    """Whether the assumed inequalities allow the values: a < 0 leaves -1 of
+    the roots of a^2 == 1."""
+    for q in _ASSUMPTIONS:
+        if isinstance(q, Expression) and q._op()[0].startswith("rel:") and q._op()[0] != "rel:Eq":
+            try:
+                q = q.subs(values)
+                if not isinstance(q, Expression) or not q._names():
+                    if not bool(q):
+                        return False
+            except (ArithmeticError, RuntimeError, TypeError, ValueError):
+                continue
+    return True
+
+
+def _divides_by_zero(e):
+    """Whether e has a denominator that is 0, written out or not:
+    1/((1 + sqrt(2))^2 - 2*sqrt(2) - 3)."""
+    todo, seen = [e], set()
+    while todo:
+        t = todo.pop()
+        if t._s in seen:
+            continue
+        seen.add(t._s)
+        op = t._op()
+        if op[0] == "symbol" or len(op) < 2:
+            continue
+        parts = t.operands()
+        if op[0] == "pow" and not parts[1]._names() and parts[1].n().real() < 0:
+            base = parts[0].expand()
+            if base.is_trivial_zero() or (base.simplify_rational().is_trivial_zero() if base._names() else base.is_zero()):
+                return True
+        todo.extend(parts)
+    return False
+
+
+def _at_values(t, values):
+    """t at the given values, those of symbols first. A term as a^2 is only
+    found in what that gives once it is expanded."""
+    terms = {u: w for u, w in values.items() if u._op()[0] != "symbol"}
+    if not terms:
+        return t.subs(values)
+    t = t.subs({u: w for u, w in values.items() if u not in terms})
+    return t.subs(terms) if len(terms) == len(values) else t.expand().subs(terms)
+
+
+def _reduced_powers(e):
+    """e with each exponent that is a number, once its fractions cancel,
+    written as that number: x^(b/(b + c) + c/(b + c) - 2) is x^(-1)."""
+    todo, rules = [e], {}
+    while todo:
+        t = todo.pop()
+        op = t._op()
+        if op[0] == "symbol" or len(op) < 2:
+            continue
+        parts = t.operands()
+        if op[0] == "pow" and parts[1]._names():
+            # (its value at one point, if the difference is 0 everywhere)
+            point = {Expression(_sym_s(n)): _expr(97 + 10*k*k) for k, n in enumerate(parts[1]._names())}
+            power = parts[1].subs(point)
+            if (parts[1] - power).simplify_rational().is_trivial_zero():
+                rules[t] = parts[0]**power
+                continue
+        todo.extend(parts)
+    return e.subs(rules) if rules else e
+
+
+def _no_value(r, values):
+    """Whether the integral r has no value at the given values of its
+    parameters: x^(a + 1)/(a + 1) at a = -1."""
     try:
-        r = r.subs(values)
+        r = _at_values(r, values)
     except (ArithmeticError, ValueError):
-        return None
+        return True
     except (RuntimeError, TypeError):
-        return r   # (not shown to have none)
-    return None if r._s in ("cu", "co") else r
+        return False   # (not shown to have none)
+    try:
+        return r._s in ("cu", "co") or _divides_by_zero(r)
+    except (ArithmeticError, RuntimeError, TypeError, ValueError):
+        return False
 
 
 def _integrate_assumed(r, f, v, ends):
     """The integral r of f, computed again at the assumed values of the
     parameters when it has none there: x^(a + 1)/(a + 1) under a == -1. An
     unevaluated definite integral is computed again when the antiderivative
-    has none there; at other values it keeps its parameters."""
+    has none there; at other values it keeps its parameters. Where the
+    equalities leave a choice (a^2 == 1), r stands while one of the values
+    suits it, as it does with no assumption."""
     equations = [[Expression(t) for t in q._op()[1:]] for q in _ASSUMPTIONS
                  if isinstance(q, Expression) and q._op()[0] == "rel:Eq"]
     while equations:
@@ -9113,41 +9290,70 @@ def _integrate_assumed(r, f, v, ends):
             size = len(linked)
             linked = linked.union(*[u for _, u in named if u & linked])
         equations = [q for q, u in named if u & linked]
-        values = _solved_assumptions(equations, v)
-        if not any(str(u) in names for u in values):
-            return r
         general = r
         if ends and "integrate" in r._s:
             general = _integral(f, v, [])
-        if _at_values(general, values) is not None:
-            return r
+
+        def missing(some):
+            # the solutions of some equations, if general has a value at none
+            cases = _solved_assumptions(some, v)
+            hit = any(names.intersection(u._names()) for values in cases for u in values)
+            return cases if hit and all(_no_value(general, values) for values in cases) else None
+
         # (only the equations it takes: the other parameters keep their names)
-        need = list(equations)
-        for q in equations:
-            rest = [t for t in need if t is not q]
-            if _at_values(general, _solved_assumptions(rest, v)) is None:
-                need = rest
-        values = _solved_assumptions(need, v)
-        try:
-            parts = [t.subs(values) for t in [f] + ends]
-        except (ArithmeticError, ValueError):
-            return r   # (f itself has no value there)
-        if all(t._s == u._s for t, u in zip(parts, [f] + ends)):
+        cases = None
+        for q in reversed(equations):
+            cases = cases or missing([q])
+        if cases is None and len(equations) > 1:
+            cases, need = missing(equations), list(equations)
+            for q in equations if cases else ():
+                rest = [t for t in need if t is not q]
+                fewer = missing(rest)
+                if fewer:
+                    need, cases = rest, fewer
+        if cases is None:
             return r
-        f, ends = parts[0], parts[1:]
-        # (a constant factor c in front: the engine leaves c/x between bounds)
-        c, g = _expr(1), f
-        if ends and f._op()[0] == "mul":
-            c, g = _expr(1), _expr(1)
-            for t in f.operands():
-                c, g = (c, g * t) if v in t._names() else (c * t, g)
-        try:
-            r = c * _integral(g, v, ends)
-        except ValueError:
-            if not set(g._names()) - {v} and not any(t._names() for t in ends):
-                raise   # (divergent)
+        settled = {}
+        for values in cases:
+            try:
+                parts = [_reduced_powers(_at_values(t, values)) for t in [f] + ends]
+                if _divides_by_zero(parts[0]):
+                    continue
+            except (ArithmeticError, ValueError):
+                continue   # (f itself has no value there)
+            settled["|".join(t._s for t in parts)] = parts
+        if not settled or "|".join(t._s for t in [f] + ends) in settled:
             return r
+        if len(settled) > 1:
+            # (one answer for all the cases, or none)
+            answers = {}
+            for g, *bounds in settled.values():
+                t = _integrate_assumed(_integral_at(g, v, bounds), g, v, bounds)
+                answers[t._s] = t
+            return t if len(answers) == 1 else _held_integral(f, v, ends)
+        [(f, *ends)] = settled.values()
+        r = _integral_at(f, v, ends)
     return r
+
+
+def _integral_at(f, v, ends):
+    """The integral of f at values of its parameters just put in."""
+    # (a constant factor c in front: the engine leaves c/x between bounds)
+    c, g = _expr(1), f
+    if ends and f._op()[0] == "mul":
+        c, g = _expr(1), _expr(1)
+        for t in f.operands():
+            c, g = (c, g * t) if v in t._names() else (c * t, g)
+    try:
+        r = c * _integral(g, v, ends)
+        if _divides_by_zero(r):
+            # (an exponent or coefficient that is only a number once expanded)
+            r = c * _integral(g.expand(), v, ends)
+        return _held_integral(f, v, ends) if _divides_by_zero(r) else r
+    except ValueError:
+        if not set(g._names()) - {v} and not any(t._names() for t in ends):
+            raise   # (divergent)
+        return _held_integral(f, v, ends)
 
 
 def _integral(f, v, ends):
@@ -9201,6 +9407,18 @@ def integrate(f, *args, **kw):
         sage: var('a'); assume(a == -1); integrate(x^a, x); forget()
         a
         log(x)
+
+    Several assumed equalities are solved together; at other values, and
+    after forget(), the general answer stands::
+
+        sage: var('a b'); assume(a + b == 1, a == b)
+        (a, b)
+        sage: integrate(x^(a - b - 1), x)
+        log(x)
+        sage: integrate(1/x^(2*a), x), integrate(1/x^(2*a), x, 1, 2)  # sagebrush only
+        (log(x), log(2))
+        sage: forget(); integrate(x^(a - b - 1), x)  # sagebrush only
+        x^(a - b)/(a - b)
 
     Without a closed form, N finds a narrow peak far from 0, of area
     pi/sqrt(2)/(1 + log(1000)) here::

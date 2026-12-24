@@ -92,3 +92,15 @@ used after forget() 0.25
 on a background ['2.00018128', '1.99981872', '0.0001812804954', '5.841652265']
 a tail ['0.785398163', '0.889562414']
 constants [NaN, inf, -inf, 6.0]
+a == 1 - a [(log(x), log(2)), (log(x), log(2))]
+a + b == 1, a == b (log(x), log(x))
+sines 1/2*x - 1/4*sin(2*b*x)/b
+b == a log(x)
+a - b == 3, a + b == 1 (log(x), log(x))
+cancelling log(x)
+three parameters [log(x), log(x), log(x)]
+a*b == 1, a == b (log(x), log(x))
+a^2 == 2*a + 1 log(x)
+a^2 + b^2 == 1 log(x)
+a^2 == 4, a + b == 1 log(x)
+sin(a) == 0 log(x)

@@ -138,3 +138,24 @@ row('used after forget()', lambda: near(H.subs(a=3)))
 row('on a background', lambda: [near(integral(e, x, 0, 1, hold=True), 10) for e in (2 + exp(-(10000*x - 5000)^4), 2 - exp(-(10000*x - 5000)^4), exp(-(10000*x - 5000)^4), 5 + cos(x) + exp(-(10000*x - 5000)^4))])
 row('a tail', lambda: [near(integral(e, x, 1, oo, hold=True), 9) for e in (1/(1 + x^2), 1/(1 + x^2) + 1/(1 + (30*(x - 3))^2))])
 row('constants', lambda: [N(integral(e, x, 0, oo, hold=True)) for e in (0, 2, -2)] + [N(integral(2, x, 0, 3, hold=True))])
+
+# equalities that decide a parameter only together, or with it on both sides
+def both(rs, g):
+    # (the two orders; the same answer twice is shown once)
+    out = []
+    for q in (rs, rs[::-1]):
+        forget()
+        out.append(given(q, g))
+    return out[0] if str(out[0]) == str(out[1]) else out
+row('a == 1 - a', lambda: [given([r], lambda: (integral(1/x^(2*a), x), integral(1/x^(2*a), x, 1, 2))) for r in (a == 1 - a, 1 - a == a)])
+row('a + b == 1, a == b', lambda: both([a + b == 1, a == b], lambda: (integral(x^(a - b - 1), x), integral(x^(a + b - 2), x))))
+row('sines', lambda: both([a + b == 1, a == b], lambda: integral(sin(a*x)*sin(b*x), x)))
+row('b == a', lambda: both([a + b == 1, b == a], lambda: integral(x^(a - b - 1), x)))
+row('a - b == 3, a + b == 1', lambda: both([a - b == 3, a + b == 1], lambda: (integral(x^(a - b - 4), x), integral(x^(a + b - 2), x))))
+row('cancelling', lambda: given([a + b == b - 1], lambda: integral(x^a, x)))
+row('three parameters', lambda: both([a + b + c == 0, a - b == 1, b == c], lambda: [integral(x^(e - 1), x) for e in (a - b - 1, a + b + c, b - c)]))
+row('a*b == 1, a == b', lambda: both([a*b == 1, a == b], lambda: (integral(x^(a - b - 1), x), integral(x^(a*b - 2), x))))
+row('a^2 == 2*a + 1', lambda: given([a^2 == 2*a + 1], lambda: integral(x^(a^2 - 2*a - 2), x)))
+row('a^2 + b^2 == 1', lambda: given([a^2 + b^2 == 1], lambda: integral(x^(a^2 + b^2 - 2), x)))
+row('a^2 == 4, a + b == 1', lambda: both([a^2 == 4, a + b == 1], lambda: integral(x^(a + b - 2), x)))
+row('sin(a) == 0', lambda: given([sin(a) == 0], lambda: integral(x^(sin(a) - 1), x)))
