@@ -62,7 +62,8 @@ export function rawTree(source: string, filename: string, mode: "exec" | "eval" 
 /** opts.optimize: compile()'s: at 1 an assert statement never runs and __debug__ is False, at 2 the docstrings go too. */
 export function parse(source: string, filename: string, mode: "exec" | "eval" | "single" = "exec", opts: { sage?: boolean; transform?: (tree: any) => void; warn?: (w: ParseWarning) => void; interactive?: boolean; future?: boolean; optimize?: number } = {}): A.Module {
   if (opts.sage) source = preparse(source);
-  const lines = source.split("\n");
+  // (a file's byte order mark is no part of its first line)
+  const lines = (source.charCodeAt(0) === 0xfeff ? source.slice(1) : source).split("\n");
   let tree: any;
   try {
     tree = pyparse(source, mode, { sage: opts.sage, warn: opts.warn, interactive: opts.interactive });
@@ -818,7 +819,10 @@ class Convert {
   // (code compiled by a call of compile, exec or eval inherits its caller's `from __future__ import annotations`, as
   // CPython's PyEval_MergeCompilerFlags: only the compiler knows which code calls)
   inheriting(c: Extract<A.Expr, { k: "Call" }>): A.Expr {
-    if (!this.futureAnnotations || c.func.k !== "Name") return c;
+    if (!this.futureAnnotations) return c;
+    // (builtins.compile and the like: the builtins found by an attribute's name, any other function left as it is)
+    if (c.func.k === "Attribute" && ["compile", "exec", "eval"].includes(c.func.attr)) return { ...c, func: this.intrinsic("future_compile", [c.func], c.line) };
+    if (c.func.k !== "Name") return c;
     if (c.func.id === "compile") return { ...c, func: this.intrinsic("future_compile", [c.func], c.line) };
     return c.func.id === "exec" || c.func.id === "eval" ? { ...c, future: true } : c;
   }

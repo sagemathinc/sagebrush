@@ -53,7 +53,7 @@ const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sand
 const cleanup = async () => {
   server.close();
   if (chrome.exitCode === null && chrome.signalCode === null) await new Promise((r) => { chrome.once("exit", r); setTimeout(r, 5000).unref(); chrome.kill(); });
-  try { rmSync(profile, { recursive: true, force: true }); } catch {}
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}
 };
 setTimeout(() => { console.log("FAIL the run did not finish in 120 s"); cleanup().finally(() => process.exit(1)); }, 120_000).unref();
 

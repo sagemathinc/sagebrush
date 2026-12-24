@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=24 runner=bun chrome
+// ci: web-runner-sync.1 order=50 runner=bun chrome
 // Whose hosts these are, on the built Agents page: the classic UI (the default) has no account control, and the next UI
 // has one. In both, a host paired by one person isn't shown to the next one who signs in here, nor while the site hasn't
 // said who that is, and it's forgotten (web/workspace/hostlink/sign-out.ts); the same person's stays. The site's answer
@@ -105,10 +105,11 @@ try {
     set("sb-files-v1", { lists: { ["machine:${H.id}\\u0000/"]: { at: 1, entries: [{ name: "secret-plan.txt", kind: "file", size: 1 }] } } });
     set("sb-files-open-v1", ["machine:${H.id}\\u0000/", "browser\\u0000/"]); set("sb-files-recent-v1", ["lab-box:/secret-plan.txt", "browser:/mine.txt"]); set("sb-files-seen-v1", ["machine:${H.id}", "browser"]);
     sessionStorage.setItem("sb-host-draft-v1", JSON.stringify([{ id: "${NEW}", host: "${H.id}", key: "k1", choice: { agent: "claude" }, artifacts: [], title: "A new one" }]));
+    sessionStorage.setItem("sb-host-board-drafts-v1", JSON.stringify({ "${H.id}/t0123456789": "a secret reply", "new/host": "${H.id}", "new/text": "a secret order" }));
     await new Promise((ok) => { const r = indexedDB.open("sagebrush-host-chats-v1", 1); r.onupgradeneeded = () => { for (const s of ["chats", "seen"]) r.result.createObjectStore(s, { keyPath: ["host", "chat"] }); }; r.onsuccess = () => { r.result.close(); ok(); }; });
     return true;
   })()`); };
-  const left = () => P.ev(`(async () => ({ answers: localStorage.getItem("sb-host-answers-v1") ?? "", lists: localStorage.getItem("sb-host-chat-lists-v1") ?? "", pins: localStorage.getItem("sb-host-chat-pins-v1") ?? "", drafts: localStorage.getItem("sagebrush-agents-drafts-v1") ?? "", tabs: localStorage.getItem("sb-home-tabs-v1") ?? "", tree: ["sb-files-v1", "sb-files-open-v1", "sb-files-seen-v1", "sb-files-recent-v1"].map((k) => localStorage.getItem(k)).join(), fresh: sessionStorage.getItem("sb-host-draft-v1") ?? "", dbs: (await indexedDB.databases()).map((d) => d.name).join() }))()`);
+  const left = () => P.ev(`(async () => ({ answers: localStorage.getItem("sb-host-answers-v1") ?? "", lists: localStorage.getItem("sb-host-chat-lists-v1") ?? "", pins: localStorage.getItem("sb-host-chat-pins-v1") ?? "", drafts: localStorage.getItem("sagebrush-agents-drafts-v1") ?? "", tabs: localStorage.getItem("sb-home-tabs-v1") ?? "", tree: ["sb-files-v1", "sb-files-open-v1", "sb-files-seen-v1", "sb-files-recent-v1"].map((k) => localStorage.getItem(k)).join(), fresh: sessionStorage.getItem("sb-host-draft-v1") ?? "", board: sessionStorage.getItem("sb-host-board-drafts-v1") ?? "", dbs: (await indexedDB.databases()).map((d) => d.name).join() }))()`);
   // (what a person can see: words in elements that are shown)
   const words = () => P.ev(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let s = ""; for (let n; (n = w.nextNode()); ) if (n.parentElement.checkVisibility({ visibilityProperty: true })) s += n.data + "\\n"; return s + (document.querySelector("#editor")?.innerText ?? ""); })()`);
   const HERS = /lab box|vault|Waiting for you|Quiet moduli|secret-plan|A new one/;
@@ -128,7 +129,7 @@ try {
     await new Promise((r) => setTimeout(r, 300));
     const l = await left(), x = await words();
     ok(!HERS.test(x) && dials === 0, `…${what}: nor after it`, { dials, w: HERS.exec(x)?.[0] });
-    ok(!l.answers.includes(CHAT) && !l.lists.includes(CHAT) && !l.pins.includes(CHAT) && !l.drafts.includes("lab box") && !l.tabs.includes("secret-plan") && !/secret|abcdefghijklmnopqrstuvwxyz/.test(l.tree) && l.tree.includes("browser:/mine.txt") && !l.fresh.includes(NEW) && !l.dbs.includes("sagebrush-host-chats-v1"), `…${what}: and what this browser kept of its chats and files is gone`, l);
+    ok(!l.answers.includes(CHAT) && !l.lists.includes(CHAT) && !l.pins.includes(CHAT) && !l.drafts.includes("lab box") && !l.tabs.includes("secret-plan") && !/secret|abcdefghijklmnopqrstuvwxyz/.test(l.tree) && l.tree.includes("browser:/mine.txt") && !l.fresh.includes(NEW) && !/secret/.test(l.board) && !l.dbs.includes("sagebrush-host-chats-v1"), `…${what}: and what this browser kept of its chats and files is gone`, l);
   }
   // (the same person: their hosts as they were, once the site has said so, at the chat the address names)
   who = "acct-1"; held = null;
@@ -190,12 +191,64 @@ try {
     answer = hold();
     await typed("while it is open", async (T) => { answer(); ok(await seen(T, `/words for the lab box\\s+while it is open/.test(document.querySelector("#editor").innerText)`), "the answer comes in the tab they were typed in: after the draft", await box(T)); });
     ok((await early()) === "", "…and kept once", await early());
+    // (a storage that takes no draft: the words stay where they are, for the next page)
+    await seed();
+    answer = hold();
+    await typed("no room yet", async (T) => {
+      await T.ev(`(() => { const put = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === "sagebrush-agents-drafts-v1") throw new DOMException("full", "QuotaExceededError"); return put.call(this, k, v); }; return true; })()`);
+      answer(); await seen(T, `/no room yet/.test(document.querySelector("#editor").innerText) && !document.body.classList.contains("host-opening")`); await new Promise((r) => setTimeout(r, 700));
+    });
+    ok(/no room yet/.test(await early()) && !(await left()).drafts.includes("no room yet"), "the draft can't be stored: the words are kept where they were", { early: await early(), drafts: (await left()).drafts });
+    await go(`&chat=${CHAT}`);
+    ok(await seen(P, `/words for the lab box\\s+no room yet/.test(document.querySelector("#editor").innerText)`) && (await early()) === "", "…and are in the draft when the page is next opened", { box: await box(P), early: await early() });
     await seed();
     answer = hold();
     await typed("seen from elsewhere");
     answer();
     await go();
     ok(await seen(P, `(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "").includes("words for the lab box\\\\n\\\\nseen from elsewhere") && !localStorage.getItem("sb-host-early-v1")`), "the page opened at another chat: that chat's draft has them", (await left()).drafts);
+    // (two tabs, both without an answer: one gets its own, while the other's words are still being written)
+    await seed();
+    const a1 = hold();
+    await typed("unfinis", async (T) => {
+      const wait1 = held, a2 = hold();
+      await typed("whole", async (U) => {
+        held = null; a2();
+        ok(await seen(U, `/words for the lab box\\s+whole/.test(document.querySelector("#editor").innerText)`), "two tabs without an answer: the one that gets it has its words after the draft", await box(U));
+        await new Promise((r) => setTimeout(r, 500));
+        const k = JSON.parse((await early()) || "[]");
+        ok(!(await left()).drafts.includes("unfinis") && k.length === 1 && k[0].text === "unfinis", "…and leaves the other's, still being written, to that one", { k, drafts: (await left()).drafts });
+      });
+      // (the other tab had the focus meanwhile)
+      await B.send("Target.activateTarget", { targetId: T.targetId });
+      await T.until(`(document.querySelector("#editor textarea") ?? document.querySelector("#editor .mb-block")?.click(), !!document.querySelector("#editor textarea"))`);
+      await T.ev(`(() => { const t = [...document.querySelectorAll("#editor textarea")].at(-1); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
+      await T.send("Input.insertText", { text: "hed no more" }); await new Promise((r) => setTimeout(r, 300));
+      a1(); await wait1;
+      ok(await seen(T, `document.querySelector("#editor").innerText.trim().replace(/\\s*\\n\\s*/g, "|") === "words for the lab box|whole|unfinished no more"`) && (await early()) === "", "…which then has both, each once", { box: await box(T), early: await early() });
+    });
+    // (a browser without locks, as at a plain http address: this tab's page loaded again has its words at once; another
+    //  tab's, open for all that is known, are left to it until it has said nothing for three minutes)
+    {
+      await seed();
+      const T = await B.tab(), a4 = hold();
+      await T.send("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(Navigator.prototype, "locks", { configurable: true, value: undefined }); { const t = window.setTimeout; window.setTimeout = (f, ms, ...a) => t(f, ms === 60000 ? 1500 : ms, ...a); }` });
+      const load = async () => { const n = T.loads; await T.send("Page.navigate", { url: `${origin}/agents/?ui=next&n=${Math.random()}&chat=${CHAT}` }); await T.until(`document.readyState === "complete" && !!document.querySelector("#editor .mb")`, 20_000); return n; };
+      await load();
+      await T.ev(`(document.querySelector("#editor .mb-block")?.click(), document.querySelector("#editor textarea")?.focus(), true)`);
+      await T.send("Input.insertText", { text: "check table" }); await new Promise((r) => setTimeout(r, 100));
+      await P.ev(`(localStorage.setItem("sb-host-early-v1", JSON.stringify([...JSON.parse(localStorage.getItem("sb-host-early-v1") ?? "[]"), { chat: ${JSON.stringify(CHAT)}, page: "elsewhere", of: "acct-1", at: Date.now() - 170000, text: "from an open tab" }])), true)`);
+      await load(); a4();
+      const own = await seen(T, `document.querySelector("#editor").innerText.trim().replace(/\\s*\\n\\s*/g, "|") === "words for the lab box|check table"`), left1 = await early();
+      ok(own && /from an open tab/.test(left1) && !/check table/.test(left1), "no locks: loaded again at once, the words are in the draft; another tab's are left to it", [await box(T), left1]);
+      ok(await seen(T, `/check table\\s+from an open tab/.test(document.querySelector("#editor").innerText)`, 15_000) && (await early()) === "", "…and are taken once that tab has long said nothing", [await box(T), await early()]);
+      await B.send("Target.closeTarget", { targetId: T.targetId });
+    }
+    // (an account that never comes back)
+    const old = (at) => P.ev(`(localStorage.setItem("sb-host-early-v1", JSON.stringify([{ chat: ${JSON.stringify(CHAT)}, page: "gone", of: "acct-9", at: Date.now() - ${at} * 86400000, text: "long ago" }])), true)`);
+    await old(29); await go(); const young = await early();
+    await old(31); await go();
+    ok(young.includes("long ago") && (await early()) === "", "another account's words go from the storage after 30 days, when a page opens", [young, await early()]);
   }
   {
     who = "acct-1"; held = null;
@@ -214,6 +267,15 @@ try {
     await new Promise((r) => setTimeout(r, 500));
     const k = JSON.parse((await early()) || "[]");
     ok(!HERS.test(await words()) && k.length === 1 && k[0].of === "acct-1" && k[0].text === "the vault on the right", "…nor after a reload; it stays kept for the first one", k);
+    // (typed by whoever is there when the answer comes, which is another account's: kept for nobody)
+    await seed();
+    { const a3 = hold(); await typed("the attic", async (T) => { a3(); await seen(T, `!document.body.classList.contains("host-opening")`); await new Promise((r) => setTimeout(r, 700)); }); }
+    ok(!(await early()).includes("attic") && (await early()).includes("vault") && !(await left()).drafts.includes("attic") && !/attic/.test(await words()), "typed in a page that's open when another account's answer comes: kept for neither", { early: await early(), drafts: (await left()).drafts });
+    // (the same host paired by the other account too, the same chat opened: theirs, without the first one's words)
+    await seed();
+    await P.ev(`(localStorage.setItem("sb-hosts-owner", "acct-2"), true)`);
+    await go(`&chat=${CHAT}`);
+    ok(await seen(P, `/words for the lab box/.test(document.querySelector("#editor").innerText)`) && !/vault on/.test(await box(P)) && !(await left()).drafts.includes("vault on") && JSON.parse(await early()).length === 1, "…nor where the other account has the same host and chat; still kept", { box: await box(P), early: await early() });
     // (that person again, the host paired anew)
     who = "acct-1";
     await seed();

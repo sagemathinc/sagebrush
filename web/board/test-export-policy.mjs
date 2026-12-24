@@ -4,7 +4,8 @@
 // its pictures are at, in whichever form and on whichever page.  Opened from file:, with the engine in it and without:
 // its code runs, its math draws, a picture it names shows, and it exports again to a file that does the same.  A script
 // that isn't the file's own doesn't run, nor does a picture from a site it doesn't name load: a line with its address says
-// so.  From a site a policy can't name, a file carries its engine.  The frame's page
+// so.  From a site a policy can't name, a file carries its engine.  A 3D plot, a k3d plot and an animation made in the
+// file work there, and so does the page each is saved as, which states its own policy.  The frame's page
 // (frameHtml) states none: its server does.  The site here is this test's own server; pictures' sites are answered by the test, so nothing leaves
 // the machine.  Build web/dist first, then
 //   bun web/board/test-export-policy.mjs
@@ -129,6 +130,13 @@ const longBoard = {
   pages: [{ nodes: [{ id: "a", text: "short" }] }, { nodes: [{ id: "stars", text: "*a **b ".repeat(6000) }, { id: "log", text: "2026-12-23 [info] step _one_ of *many\n".repeat(13000) }] }],
 };
 const manyBoard = { ...longBoard, pages: [longBoard.pages[0], { nodes: Array.from({ length: 60 }, (_, i) => ({ id: "p" + i, text: `![a](https://p${i}.example/p.png) ` + "*a **b ".repeat(500) })) }] };
+// (each kind: an item that shows it, and one that prints the page it is saved as)
+const PLOTS = {
+  "a 3D plot": ["from sage_plot3d import sphere\ng = sphere()\ng", 'g.save("s.html")\nprint(open("s.html").read() + "END")'],
+  "a k3d plot": ["import k3d, numpy as np\np = k3d.plot()\np += k3d.mesh(np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], dtype=np.float32), np.array([[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]], dtype=np.uint32))\np", 'print(p.get_snapshot() + "END")'],
+  "an animation": ["import matplotlib.pyplot as plt\nfrom matplotlib.animation import FuncAnimation\nfig, (ax, im) = plt.subplots(1, 2)\nline, = ax.plot([0, 1], [0, 1])\npicture = im.imshow([[(i * j) % 7 for i in range(200)] for j in range(200)])\ndef step(i):\n    line.set_ydata([0, i])\n    return line,\na = FuncAnimation(fig, step, frames=5, interval=200)\na", 'a.save("a.html")\nprint(open("a.html").read() + "END")'],
+};
+const plotsBoard = { format: "sagebrush-board", version: 1, title: "Plots", layout: "grid", nodes: Object.values(PLOTS).flatMap(([show, print], i) => [{ id: "plot" + i, code: show, hideCode: true, w: 700 }, { id: "page" + i, code: print, hideCode: true, h: 100 }]) };
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".wasm": "application/wasm", ".css": "text/css", ".woff2": "font/woff2" };
 let noWasm = false; // (the engine's WASM not to be had, at either of its addresses)
 const server = createServer((req, res) => {
@@ -139,6 +147,7 @@ const server = createServer((req, res) => {
   if (path === "/board/examples/policy.board.json") body = JSON.stringify(board);
   else if (path === "/board/examples/forms.board.json") body = JSON.stringify(formsBoard);
   else if (path === "/board/examples/refused.board.json") body = JSON.stringify(refusedBoard);
+  else if (path === "/board/examples/plots.board.json") body = JSON.stringify(plotsBoard);
   else if (path === "/board/examples/slow.board.json") body = JSON.stringify(slowBoard);
   else if (path === "/board/examples/long.board.json") body = JSON.stringify(longBoard);
   else if (path === "/board/examples/many.board.json") body = JSON.stringify(manyBoard);
@@ -149,7 +158,7 @@ const server = createServer((req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const site = `http://127.0.0.1:${server.address().port}/`;
 const dir = mkdtempSync(join(tmpdir(), "sb-export-policy-")), profile = mkdtempSync(join(tmpdir(), "sb-export-policy-prof-"));
-const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", "--window-size=1280,800", "--host-resolver-rules=MAP my_host 127.0.0.1", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--remote-debugging-port=0", "--window-size=1280,800", "--host-resolver-rules=MAP my_host 127.0.0.1", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
 process.on("exit", () => { try { chrome.kill("SIGKILL"); } catch {} });
 let at = "starting Chrome";
 const DEADLINE = Number(process.env.SB_TEST_DEADLINE) || 300_000;
@@ -326,7 +335,8 @@ try {
     if (k === "group") {
       await ev(`window.board.focus([${JSON.stringify(id)}], true)`);
       await until(`!!${card(id)}?.querySelector("button.remote-picture")`, 5000);
-      check(await ev(`(() => { const b = ${card(id)}.querySelector("button.remote-picture"), r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()`), `${id}: the button for a picture can be pressed`);
+      // (once the board has come to rest there: until then the button is on its way to where it's looked for)
+      check(await until(`(() => { const b = ${card(id)}.querySelector("button.remote-picture"), r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()`, 5000), `${id}: the button for a picture can be pressed`);
     }
     await press(id);
     check(await until(fits(id), 5000), `${id}: as tall as its lines need: ${await size(id)}`);
@@ -423,6 +433,45 @@ try {
   const bareAgain = await ev("window.sagebrush.board.exportHtml().catch((e) => 'failed: ' + e)");
   check(/^<!doctype html>/i.test(bareAgain) && !/<script[^>]* data-sb-engine="sagebrush/.test(bareAgain), "...and is downloaded again without it: " + bareAgain.slice(0, 80));
   await ev("localStorage.clear(), 1");
+
+  // plots made in the file, and the page each is saved as
+  at = "plots";
+  check(await goto(`${site}board/?doc=${encodeURIComponent("examples/plots.board.json")}`), "a board of plots opens on the site");
+  const turns = async () => {
+    // (the view that is in sight, where the pointer reaches it)
+    const find = "(() => { for (const c of document.querySelectorAll('canvas')) { if (!c.sagebrush) continue; const r = c.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + Math.min(r.height, 500) / 2; if (document.elementFromPoint(x, y) === c) { window.__c = c; return [x, y]; } } return null; })()";
+    if (!(await until("!!" + find, 15000))) return false;
+    await sleep(500);
+    const at_ = await ev(find);
+    if (!at_) return false;
+    const view = "JSON.stringify(window.__c.sagebrush.view)", before = await ev(view), drawn = await ev("window.__c.toDataURL()");
+    const mouse = (type, dx) => send("Input.dispatchMouseEvent", { type, x: at_[0] + dx, y: at_[1], button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+    await mouse("mousePressed", 0); await mouse("mouseMoved", 40); await sleep(100); await mouse("mouseMoved", 50); await sleep(100); await mouse("mouseReleased", 50); await sleep(200);
+    return (await ev(view)) !== before && (await ev("window.__c.toDataURL()")) !== drawn;
+  };
+  const plays = async () => {
+    await until("!!document.querySelector('.sb-frame')", 15000);
+    const seen = new Set();
+    for (let i = 0; i < 30; i++) { seen.add(await ev("[...document.querySelectorAll('.sb-frame')].map((e) => { const c = getComputedStyle(e); return c.visibility + c.opacity + c.display; }).join()")); await sleep(60); }
+    return seen.size >= 4;
+  };
+  const plotFiles = { "with Python": await ev("window.sagebrush.board.exportHtml({ python: true })"), "without Python": await ev("window.sagebrush.board.exportHtml()") };
+  for (const [what, html] of Object.entries(plotFiles)) for (const [i, kind] of Object.keys(PLOTS).entries()) {
+    await ev("localStorage.clear(), 1").catch(() => {});
+    const does = kind === "an animation" ? plays : turns;
+    check(await goto(save("k.html", html)), `${what}, ${kind}: the board's file opens`);
+    const text = `window.sagebrush.board.outputs().then((os) => os.find((o) => o.id === "page${i}")?.output ?? "")`;
+    check(await until(`${text}.then((t) => /END/.test(t))`, 120000), `${what}, ${kind}: the board's code runs`);
+    await ev(`window.board.focus(["plot${i}"], true)`);
+    check(await does(), `${what}, ${kind}: it ${does === plays ? "plays" : "turns"} in the board's file`);
+    check((await refusals()).length === 0, `${what}, ${kind}: nothing refused there: ${(await refusals()).slice(0, 3).join(", ")}`);
+    const page = /(<!doctype[^]*)END/i.exec(await ev(text))?.[1] ?? "", own = inlineScripts(page);
+    check(directive(page, "default-src") === "default-src 'none'" && (does === plays ? own.length === 0 && !directive(page, "script-src") : own.length === 1 && directive(page, "script-src") === "script-src " + hash(own[0])),
+      `${what}, ${kind}: the page it is saved as states its policy: ${policyOf(page)}`);
+    check(await goto(save("l.html", page), does === plays ? "!!document.querySelector('.sb-frame')" : "!!document.querySelector('canvas')?.sagebrush"), `${what}, ${kind}: that page opens`);
+    check(await does(), `${what}, ${kind}: ...and does the same`);
+    check((await refusals()).length === 0, `${what}, ${kind}: ...nothing refused: ${(await refusals()).slice(0, 3).join(", ")}`);
+  }
 
   // long texts: exporting doesn't render those that can't show a picture, and gives the page its turn between the others
   at = "long texts";

@@ -334,6 +334,35 @@ def resultant(a, b):
     return int(call("poly_resultant", a=_enc_hex(a), b=_enc_hex(b)), 16)
 
 
+def xgcd(a, b):
+    """(r, s, t) for integer polynomials a and b (constant term first):
+    s a + t b = r = Res(a, b), deg s < deg b, deg t < deg a.  None when these
+    conditions don't have exactly one solution with r nonzero: a common
+    factor of positive degree, two constants, or a zero argument.
+
+    >>> from sagebrush.poly import xgcd
+    >>> xgcd([1, 0, 1], [0, 3])
+    (9, [9], [0, -3])
+    >>> xgcd([-1, 1], [-1, 0, 1])
+    """
+    r = call("poly_xgcd", a=_enc_hex(a), b=_enc_hex(b))
+    return None if r is None else (int(r[0], 16), _ints(r[1]), _ints(r[2]))
+
+
+def qxgcd(a, b, da=1, db=1):
+    """The monic gcd g of the nonzero polynomials a / da and b / db over Q (a
+    and b integer coefficients, constant term first, da and db positive), and
+    its cofactors of least degree: g = s (a / da) + t (b / db).  The engine's
+    tokens for g, s and t: `num[/den]` in hex, in lowest terms, joined by
+    commas.
+
+    >>> from sagebrush.poly import qxgcd
+    >>> qxgcd([1, 0, 1], [0, 3], 1, 2)
+    ['1', '1', '0,-2/3']
+    """
+    return call("poly_xgcd", a=_enc_hex(a), b=_enc_hex(b), da=format(da, "x"), db=format(db, "x"))
+
+
 def gcd(a, b):
     """The gcd in Z[x] of integer polynomials, with positive leading
     coefficient (constant term first; [] if both are zero)."""

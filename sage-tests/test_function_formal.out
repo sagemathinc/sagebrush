@@ -1,0 +1,247 @@
+sin 0 | sin(0)
+sin 1 | sin(1)
+sin -1 | sin(-1)
+sin 1/2 | sin(1/2)
+sin 2.00000000000000 | sin(2.00000000000000)
+sin pi | sin(pi)
+sin x | sin(x)
+sin built-in | sin(1)
+sin two arguments | sin(x, y)
+sin equal to the built-in | False
+sin its operator | True
+sin name | ('sin', 'sin')
+sin derivative | (diff(sin(x), x), 2*x*D[0](sin)(x^2), diff(sin(x), x, x))
+sin latex | {\rm sin}\left(x\right)
+cos 0 | cos(0)
+cos 1 | cos(1)
+cos -1 | cos(-1)
+cos 1/2 | cos(1/2)
+cos 2.00000000000000 | cos(2.00000000000000)
+cos pi | cos(pi)
+cos x | cos(x)
+cos built-in | cos(1)
+cos two arguments | cos(x, y)
+cos equal to the built-in | False
+cos its operator | True
+cos name | ('cos', 'cos')
+cos derivative | (diff(cos(x), x), 2*x*D[0](cos)(x^2), diff(cos(x), x, x))
+cos latex | {\rm cos}\left(x\right)
+exp 0 | exp(0)
+exp 1 | exp(1)
+exp -1 | exp(-1)
+exp 1/2 | exp(1/2)
+exp 2.00000000000000 | exp(2.00000000000000)
+exp pi | exp(pi)
+exp x | exp(x)
+exp built-in | e
+exp two arguments | exp(x, y)
+exp equal to the built-in | False
+exp its operator | True
+exp name | ('exp', 'exp')
+exp derivative | (diff(exp(x), x), 2*x*D[0](exp)(x^2), diff(exp(x), x, x))
+exp latex | {\rm exp}\left(x\right)
+log 0 | log(0)
+log 1 | log(1)
+log -1 | log(-1)
+log 1/2 | log(1/2)
+log 2.00000000000000 | log(2.00000000000000)
+log pi | log(pi)
+log x | log(x)
+log built-in | 0
+log two arguments | log(x, y)
+log equal to the built-in | False
+log its operator | True
+log name | ('log', 'log')
+log derivative | (diff(log(x), x), 2*x*D[0](log)(x^2), diff(log(x), x, x))
+log latex | {\rm log}\left(x\right)
+gamma 0 | gamma(0)
+gamma 1 | gamma(1)
+gamma -1 | gamma(-1)
+gamma 1/2 | gamma(1/2)
+gamma 2.00000000000000 | gamma(2.00000000000000)
+gamma pi | gamma(pi)
+gamma x | gamma(x)
+gamma built-in | 1
+gamma two arguments | gamma(x, y)
+gamma equal to the built-in | False
+gamma its operator | True
+gamma name | ('gamma', 'gamma')
+gamma derivative | (diff(gamma(x), x), 2*x*D[0](gamma)(x^2), diff(gamma(x), x, x))
+gamma latex | \gamma\left(x\right)
+floor 0 | floor(0)
+floor 1 | floor(1)
+floor -1 | floor(-1)
+floor 1/2 | floor(1/2)
+floor 2.00000000000000 | floor(2.00000000000000)
+floor pi | floor(pi)
+floor x | floor(x)
+floor built-in | 1
+floor two arguments | floor(x, y)
+floor equal to the built-in | False
+floor its operator | True
+floor name | ('floor', 'floor')
+floor derivative | (diff(floor(x), x), 2*x*D[0](floor)(x^2), diff(floor(x), x, x))
+floor latex | {\rm floor}\left(x\right)
+abs 0 | abs(0)
+abs 1 | abs(1)
+abs -1 | abs(-1)
+abs 1/2 | abs(1/2)
+abs 2.00000000000000 | abs(2.00000000000000)
+abs pi | abs(pi)
+abs x | abs(x)
+abs built-in | 1
+abs two arguments | abs(x, y)
+abs equal to the built-in | False
+abs its operator | True
+abs name | ('abs', 'abs')
+abs derivative | (diff(abs(x), x), 2*x*D[0](abs)(x^2), diff(abs(x), x, x))
+abs latex | {\rm abs}\left(x\right)
+sqrt 0 | sqrt(0)
+sqrt 1 | sqrt(1)
+sqrt -1 | sqrt(-1)
+sqrt 1/2 | sqrt(1/2)
+sqrt 2.00000000000000 | sqrt(2.00000000000000)
+sqrt pi | sqrt(pi)
+sqrt x | sqrt(x)
+sqrt built-in | 1
+sqrt two arguments | sqrt(x, y)
+sqrt equal to the built-in | False
+sqrt its operator | True
+sqrt name | ('sqrt', 'sqrt')
+sqrt derivative | (diff(sqrt(x), x), 2*x*D[0](sqrt)(x^2), diff(sqrt(x), x, x))
+sqrt latex | {\rm sqrt}\left(x\right)
+factorial 0 | factorial(0)
+factorial 1 | factorial(1)
+factorial -1 | factorial(-1)
+factorial 1/2 | factorial(1/2)
+factorial 2.00000000000000 | factorial(2.00000000000000)
+factorial pi | factorial(pi)
+factorial x | factorial(x)
+factorial built-in | 1
+factorial two arguments | factorial(x, y)
+factorial equal to the built-in | False
+factorial its operator | True
+factorial name | ('factorial', 'factorial')
+factorial derivative | (diff(factorial(x), x), 2*x*D[0](factorial)(x^2), diff(factorial(x), x, x))
+factorial latex | {\rm factorial}\left(x\right)
+zeta 0 | zeta(0)
+zeta 1 | zeta(1)
+zeta -1 | zeta(-1)
+zeta 1/2 | zeta(1/2)
+zeta 2.00000000000000 | zeta(2.00000000000000)
+zeta pi | zeta(pi)
+zeta x | zeta(x)
+zeta built-in | Infinity
+zeta two arguments | zeta(x, y)
+zeta equal to the built-in | False
+zeta its operator | True
+zeta name | ('zeta', 'zeta')
+zeta derivative | (diff(zeta(x), x), 2*x*D[0](zeta)(x^2), diff(zeta(x), x, x))
+zeta latex | \zeta\left(x\right)
+erf 0 | erf(0)
+erf 1 | erf(1)
+erf -1 | erf(-1)
+erf 1/2 | erf(1/2)
+erf 2.00000000000000 | erf(2.00000000000000)
+erf pi | erf(pi)
+erf x | erf(x)
+erf built-in | erf(1)
+erf two arguments | erf(x, y)
+erf equal to the built-in | False
+erf its operator | True
+erf name | ('erf', 'erf')
+erf derivative | (diff(erf(x), x), 2*x*D[0](erf)(x^2), diff(erf(x), x, x))
+erf latex | {\rm erf}\left(x\right)
+arctanh 0 | arctanh(0)
+arctanh 1 | arctanh(1)
+arctanh -1 | arctanh(-1)
+arctanh 1/2 | arctanh(1/2)
+arctanh 2.00000000000000 | arctanh(2.00000000000000)
+arctanh pi | arctanh(pi)
+arctanh x | arctanh(x)
+arctanh built-in | +Infinity
+arctanh two arguments | arctanh(x, y)
+arctanh equal to the built-in | False
+arctanh its operator | True
+arctanh name | ('arctanh', 'arctanh')
+arctanh derivative | (diff(arctanh(x), x), 2*x*D[0](arctanh)(x^2), diff(arctanh(x), x, x))
+arctanh latex | {\rm arctanh}\left(x\right)
+psi 0 | psi(0)
+psi 1 | psi(1)
+psi -1 | psi(-1)
+psi 1/2 | psi(1/2)
+psi 2.00000000000000 | psi(2.00000000000000)
+psi pi | psi(pi)
+psi x | psi(x)
+psi built-in | -euler_gamma
+psi two arguments | psi(x, y)
+psi equal to the built-in | False
+psi its operator | True
+psi name | ('psi', 'psi')
+psi derivative | (diff(psi(x), x), 2*x*D[0](psi)(x^2), diff(psi(x), x, x))
+psi latex | \psi\left(x\right)
+at 0 | (sin(0), sin(0) + 1, sin(sin(0)), sin(0))
+not the same term | (2, False)
+same term | 0
+substituted | (3, 3, 3)
+keyword | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+nargs | ERR TypeError Symbolic function g takes exactly 1 arguments (2 given)
+nargs right | g(x, y)
+not a string | ERR TypeError expect string as first argument
+latex call | \Phi\left(x\right)
+latex two | \Phi\left(x, y\right)
+latex power | \Phi\left(x\right)^{2} + 1
+latex half | \frac{1}{2} \, \Phi\left(x\right)
+latex relation | \Phi\left(x\right) = 0
+latex list | \left[\Phi\left(x\right), \Phi\left(y\right)\right]
+latex matrix | \left(\begin{array}{r}
+\Phi\left(x\right)
+\end{array}\right)
+latex function | \Phi
+latex operator | \Phi
+latex no arguments | \Phi\left(\right)
+latex d1 | \frac{\partial}{\partial x}\Phi\left(x\right)
+latex d2 | \frac{\partial^{2}}{(\partial x)^{2}}\Phi\left(x\right)
+latex d3 | \frac{\partial^{3}}{(\partial x)^{2}\partial y}\Phi\left(x, y\right)
+latex d5 | \frac{\partial^{5}}{(\partial x)^{2}(\partial y)^{3}}\Phi\left(x, y\right)
+latex at a point | \mathrm{D}_{0}\left(\Phi\right)\left(2\right)
+latex chain | 2 \, x \mathrm{D}_{0}\left(\Phi\right)\left(x^{2}\right)
+latex two chain | 2 \, \mathrm{D}_{0, 1}\left(\Phi\right)\left(x, 2 \, y\right)
+latex product | \Phi\left(x\right) \frac{\partial}{\partial x}\Phi\left(x\right)
+latex quotient | \frac{1}{\frac{\partial}{\partial x}\Phi\left(x\right)}
+printed | (F(x), diff(F(x), x), F, 'F')
+another function | (True, F(x) == F(x), 0, F\left(x\right), F\left(x\right))
+sin renamed | 2 \, S\left(x\right)
+several | \left[P\left(x\right), P\left(x\right)\right]
+empty | h\left(x\right)
+not a string | ERR TypeError Expected str, got float
+alpha | \alpha\left(y\right)
+alpha' | \frac{\partial}{\partial y}\alpha\left(y\right)
+Phi | \Phi\left(y\right)
+Phi' | \frac{\partial}{\partial y}\Phi\left(y\right)
+varphi | \varphi\left(y\right)
+varphi' | \frac{\partial}{\partial y}\varphi\left(y\right)
+foo | {\rm foo}\left(y\right)
+foo' | \frac{\partial}{\partial y}{\rm foo}\left(y\right)
+f1 | f_{1}\left(y\right)
+f1' | \frac{\partial}{\partial y}f_{1}\left(y\right)
+f_1 | f_{1}\left(y\right)
+f_1' | \frac{\partial}{\partial y}f_{1}\left(y\right)
+foo_bar | {\rm foo}_{{\rm bar}}\left(y\right)
+foo_bar' | \frac{\partial}{\partial y}{\rm foo}_{{\rm bar}}\left(y\right)
+a1b | {\rm a1b}\left(y\right)
+a1b' | \frac{\partial}{\partial y}{\rm a1b}\left(y\right)
+foo12 | {\rm foo}_{12}\left(y\right)
+foo12' | \frac{\partial}{\partial y}{\rm foo}_{12}\left(y\right)
+ab_cd3 | {\rm ab}_{{\rm cd}_{3}}\left(y\right)
+ab_cd3' | \frac{\partial}{\partial y}{\rm ab}_{{\rm cd}_{3}}\left(y\right)
+f_ab_c | f_{{\rm ab}_{c}}\left(y\right)
+f_ab_c' | \frac{\partial}{\partial y}f_{{\rm ab}_{c}}\left(y\right)
+_f | _{f}\left(y\right)
+_f' | \frac{\partial}{\partial y}_{f}\left(y\right)
+f_ | f\left(y\right)
+f_' | \frac{\partial}{\partial y}f\left(y\right)
+a_b_1 | a_{b_{1}}\left(y\right)
+a_b_1' | \frac{\partial}{\partial y}a_{b_{1}}\left(y\right)
+hbar | {\rm hbar}\left(y\right)
+hbar' | \frac{\partial}{\partial y}{\rm hbar}\left(y\right)

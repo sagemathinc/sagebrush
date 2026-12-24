@@ -299,7 +299,7 @@ const progress = (what) => { step = what; emit.step((Date.now() - t0) / 1000, wh
 const deadline = setTimeout(() => {
   emit.deadline(step, errors);
   try { process.kill(-chrome.pid, "SIGKILL"); } catch {}
-  try { rmSync(profile, { recursive: true, force: true }); rmSync(site, { recursive: true, force: true }); } catch {}
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); rmSync(site, { recursive: true, force: true }); } catch {}
   process.exit(2);
 }, DEADLINE_MS);
 try {
