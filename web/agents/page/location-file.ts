@@ -482,6 +482,9 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   const off = onLocations(moved);
   const letGo = () => { gone = true; off(); ro.disconnect(); clearTimeout(timer); unsavedDocs.delete(isUnsaved); guardLeave(); };
   function show(focus = true) {
+    // (too large, or shown as it is: that stays; and never a field whose text the doc wouldn't keep)
+    if (large || shownAsIs) return;
+    if (mode === "edit" && !doc.holds()) mode = "view";
     toggle.textContent = mode === "edit" ? "View" : "✎ Edit";
     toggle.title = mode === "edit" ? "Back to reading it" : `Edit it here (saved to ${loc.label} as you type)`;
     if (mode === "edit" && isMd) {

@@ -174,6 +174,26 @@ try {
     writeFileSync(join(kinds, n), small);
     ok(await seen(`${looks} && !/Too large/.test(${ART})`, 20_000), "\u2026small again: shown", await P.ev(`${ART}.slice(0, 200)`));
   }
+  // ---- too large while it's edited: no field till it can be edited again, whatever is pressed
+  const FIELD = `!!document.querySelector("#artifacts .pane-host:not([hidden]) :is(.code-edit, .mb)")`;
+  const RELOAD = `document.querySelector("#artifacts .pane-host:not([hidden]) .place-head .place-reload:not([hidden])")`;
+  const large = `/Too large to open here \\(66 MB\\)/.test(${ART}) && ${DLS}.length === 1`;
+  for (const n of ["notes.csv", "notes.md"]) {
+    const f = join(kinds, n);
+    writeFileSync(f, "first line\n");
+    await press(row(`/proj/kinds/${n}`));
+    await opened("first line");
+    await press(`document.querySelector("#artifacts .pane-host:not([hidden]) .place-head .mode-toggle:not([hidden]):not(.place-copy):not(.place-reload)")`);
+    ok(await seen(FIELD), `(${n}: in the editor)`);
+    writeFileSync(f, grown);
+    ok(await seen(`${large} && !${FIELD}`, 20_000), `${n}, too large while it's edited: said, with one Download, and no field`, await P.ev(`[${ART}.slice(0, 200), ${DLS}.length, ${FIELD}]`));
+    ok(await P.ev(`(() => { const b = ${RELOAD}; b?.click(); return !!b; })()`), "(Reload pressed)");
+    await new Promise((r) => setTimeout(r, 1500));
+    ok(await P.ev(`${large} && !${FIELD}`), "\u2026Reload: still said, with its Download, and no field", await P.ev(`[${ART}.slice(0, 200), ${DLS}.length, ${FIELD}]`));
+    writeFileSync(f, "small again\n");
+    await opened("small again");
+    ok(await seen(`${FIELD} && !/Too large/.test(${ART})`, 20_000), "\u2026small again: in the editor, with its text", await P.ev(`[${ART}.slice(0, 200), ${FIELD}]`));
+  }
   // (too large from the start)
   for (const n of ["big.ipynb", "big.board.json", "big.tex"]) {
     await press(row(`/proj/kinds/${n}`));
