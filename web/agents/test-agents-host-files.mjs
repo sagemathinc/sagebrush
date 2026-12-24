@@ -192,6 +192,110 @@ try {
   H = startHost({ ...hostOpts, port: port3 });
   ok("HF-reload-saved", await savedOnHost("# Notes\n\nDEF draft", 30000), "…the host back: that text saved to it, on the version it started from", readFileSync(file, "utf8"));
 
+  // ---- typed while the host is away in another tab, which dies (no page of it says goodbye): the text is put back when the
+  //      file is opened again
+  {
+    // (of the tab shown: Home keeps the others it had)
+    const vis = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].find((x) => x.offsetParent)`;
+    const box = vis("#artifacts textarea.lf-edit"), word = `(${vis("#artifacts .saved")}?.textContent ?? "")`, shown = `(${box}?.value ?? "") + " " + (${vis("#artifacts .file-body")}?.textContent ?? "")`;
+    const cell = vis("#artifacts .nb-root .cell textarea");
+    const keptHere = () => ev(`Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:")).map((k) => k + localStorage.getItem(k)).join(" ")`);
+    // (this tab leaves the file, and has nothing kept)
+    await until(`/Saved/.test(${word})`, 10000);
+    ok("HF-kept-none", !/sb-host-file-kept/.test(await keptHere()), "text that is saved isn't kept any more", await keptHere());
+    const typedElsewhere = async (name, words, { alive = false } = {}) => {
+      const t = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json()), w = new WebSocket(t.webSocketDebuggerUrl), wait = new Map();
+      await new Promise((r) => (w.onopen = r));
+      let k = 0;
+      w.onmessage = (e) => { const m = JSON.parse(e.data); wait.get(m.id)?.(m.result); if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); };
+      const send = (method, params = {}) => new Promise((r) => { wait.set(++k, r); w.send(JSON.stringify({ id: k, method, params })); });
+      const ev = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.value;
+      const until = async (expr, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (await ev(expr)) return true; throw new Error("timeout in another tab: " + expr); };
+      const die = async () => { void send("Page.crash"); await sleep(300); await fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`); w.close(); await sleep(300); };
+      await send("Runtime.enable");
+      await send("Page.navigate", { url: `${origin}/agents/?speed=20&home` });
+      await until(`document.readyState === "complete" && !!${row("proj/")} && ${says("connected")}`);
+      if (!(await until(`!!${row(name)}`, 4000).catch(() => false))) await ev(`(${row("proj/")}.click(), true)`);
+      await until(`!!${row(name)}`);
+      await ev(`(${row(name)}.click(), true)`);
+      const at = /ipynb$/.test(name) ? cell : box;
+      if (at === box) { await until(`!!${toggle}`); await ev(`(${toggle}.click(), true)`); }
+      await until(`!!${at}`, 30000); await sleep(500);
+      const p = H.transport.loopbackPort;
+      H.stop();
+      await until(says("offline"), 10000);
+      await ev(`(() => { const ta = ${at}; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return true; })()`);
+      await send("Input.insertText", { text: words });
+      await until(`/not connected/.test(${at === cell ? `document.querySelector(".pane-bar")?.textContent` : word})`);
+      await sleep(900);
+      if (!alive) await die();
+      return { ev, die, again: () => { H = startHost({ ...hostOpts, port: p }); } };
+    };
+    const reopen = async (name, there = `/dead|alive|base/.test(${shown})`) => {
+      await go(`${origin}/agents/?speed=20&home`);
+      await until(`${says("connected")} && !!${row("proj/")}`, 20000);
+      if (!(await seen(`!!${row(name)}`, 4000))) await press(row("proj/"));
+      await until(`!!${row(name)}`, 15000);
+      await press(row(name));
+      await seen(there, 30000);
+    };
+    const f1 = join(home, "proj", "dead.txt"), on = (f, want, ms = 10000) => (async () => { for (const t = Date.now(); Date.now() - t < ms; await sleep(100)) if (readFileSync(f, "utf8") === want) return true; return false; })();
+    writeFileSync(f1, "dead base");
+    writeFileSync(join(home, "proj", "alive.txt"), "alive base");
+    await go(`${origin}/agents/?speed=20&home`);
+    let T = await typedElsewhere("dead.txt", " and mine");
+    T.again();
+    await reopen("dead.txt");
+    ok("HF-dead-back", await on(f1, "dead base and mine") && /dead base and mine/.test(await ev(shown)), "typed while the host was away, in a tab that died: put back when the file is opened again, and saved, for the file is as it was", { file: readFileSync(f1, "utf8"), pane: await ev(shown) });
+    ok("HF-dead-done", await seen(`/Saved/.test(${word}) && !Object.keys(localStorage).some((k) => k.startsWith("sb-host-file-kept:"))`, 5000), "…and once it's saved, not kept any more", await keptHere());
+    // (the file changed there meanwhile: asked, and nothing written over it)
+    T = await typedElsewhere("dead.txt", " more of mine");
+    writeFileSync(f1, "dead theirs");
+    T.again();
+    await reopen("dead.txt");
+    const asks = await seen(`/changed elsewhere/.test(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "") && /mine more of mine/.test(${shown})`, 10000);
+    await sleep(1500);
+    ok("HF-dead-asks", asks && readFileSync(f1, "utf8") === "dead theirs", "…the file changed there since: the text is shown and the bar asks, nothing written over the newer file", { file: readFileSync(f1, "utf8"), pane: await ev(shown) });
+    await press(`[...document.querySelectorAll('.pane-bar button')].find((b) => /Reload theirs/.test(b.textContent))`);
+    ok("HF-dead-dropped", await seen(`/dead theirs/.test(${shown}) && !Object.keys(localStorage).some((k) => k.startsWith("sb-host-file-kept:"))`, 8000), "…thrown away by the person's choice: kept no more", await keptHere());
+    // (a notebook: its cells)
+    const f2 = join(home, "proj", "dead.ipynb");
+    writeFileSync(f2, JSON.stringify({ cells: [{ cell_type: "code", execution_count: null, id: "c1", metadata: {}, outputs: [], source: ["x = 1"] }], metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 }));
+    T = await typedElsewhere("dead.ipynb", "0  # mine");
+    T.again();
+    await reopen("dead.ipynb", `/x = 10  # mine/.test(${cell}?.value ?? "")`);
+    let nbSaved = false; for (let i = 0; i < 100 && !nbSaved; i++) { nbSaved = /x = 10  # mine/.test(readFileSync(f2, "utf8")); await sleep(100); }
+    ok("HF-dead-notebook", nbSaved, "a notebook's cell typed in while the host was away, in a tab that died: put back and saved", { file: readFileSync(f2, "utf8").slice(0, 200), cell: await ev(`${cell}?.value`) });
+    // (a tab still open keeps its own text: another that opens the file sees the file)
+    T = await typedElsewhere("alive.txt", " of a tab still open", { alive: true });
+    await T.ev(`(${row("dead.txt")}, true)`);
+    const p = H.transport.loopbackPort;
+    await go(`${origin}/agents/?speed=20&home`);
+    await until(`!!${place}`, 10000); await sleep(1000);
+    const its = await keptHere();
+    ok("HF-alive-own", /of a tab still open/.test(its) && /of a tab still open/.test(await T.ev(shown)) && !/of a tab still open/.test(await ev(shown)), "text of a tab still open stays that tab's", { its, pane: await ev(shown) });
+    // (too long to be kept: said)
+    await T.ev(`(() => { const t = ${box}; t.value = "x".repeat(600000); t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+    let said = ""; for (let i = 0; i < 60 && !/too long/.test(said); i++) { await sleep(100); said = await T.ev(`document.querySelector('.pane-bar')?.textContent ?? ""`); }
+    await T.ev(`(() => { const t = ${box}; t.value = "alive short"; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+    await sleep(1500);
+    ok("HF-kept-long", /too long to be kept/.test(said) && !/too long/.test(await T.ev(`document.querySelector('.pane-bar')?.textContent ?? ""`)), "one too long to be kept is said, until it's shorter", said.slice(0, 300));
+    // (the host forgotten: that text goes from this browser's storage, and isn't written there again)
+    await T.die();
+    const forgot = await ev(`(async () => { const k = "sb-hosts-v1", was = localStorage.getItem(k), n = Object.keys(localStorage).filter((x) => x.startsWith("sb-host-file-kept:")).length; return n; })()`);
+    ok("HF-kept-left", forgot === 1, "(the text of the tab that died is kept)", forgot);
+    H = startHost({ ...hostOpts, port: p });
+    await reopen("alive.txt");
+    ok("HF-alive-later", await on(join(home, "proj", "alive.txt"), "alive short"), "…and put back once that tab is gone", readFileSync(join(home, "proj", "alive.txt"), "utf8"));
+    // (as it was before this: notes.txt shown beside the chat)
+    await go(`${origin}/agents/?speed=20&chat`);
+    await until(`!!${row("proj/")}`, 15000);
+    if (!(await seen(`!!${row("notes.txt")}`, 4000))) await press(row("proj/"));
+    await until(`!!${row("notes.txt")}`, 10000);
+    await press(row("notes.txt"));
+    await until(`/DEF draft/.test(${shown})`, 10000);
+  }
+
   // ---- the host started on another port and paired again from its fresh link: the open tab follows it (the file as
   //      it is now, and saved through the new link)
   await until(`/Saved/.test(${savedWord})`, 10000);
@@ -256,11 +360,13 @@ try {
   const plus = await ev(`(() => { const b = document.getElementById("sb-hosts-btn"), r = b?.getBoundingClientRect(), s = document.querySelector("nav.side").getBoundingClientRect(); return b && { text: b.textContent, w: r.width, inside: r.left >= s.left && r.right <= s.right, top: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b }; })()`);
   ok("HF-entry", plus?.text === "+ Host" && plus.w > 20 && plus.inside && plus.top, "+ Host beside the Files heading: seen, in the sidebar, clickable", plus);
 
-  // ---- forgotten: the host's node goes, and its connection isn't opened again
+  // ---- forgotten: the host's node goes, and its connection isn't opened again (nor is text of its files kept for later)
+  await ev(`(localStorage.setItem('sb-host-file-kept:["${LOC}","/proj/notes.txt","gone"]', JSON.stringify({ text: "left behind", base: null, at: Date.now() })), true)`);
   await press(`document.getElementById("sb-hosts-btn")`);
   await until(`!!document.querySelector('.sb-hosts-list .sb-forget')`, 5000);
   await press(`document.querySelector('.sb-hosts-list .sb-forget')`);
   ok("HF-forgotten", await seen(`!${place} && !/lab box/.test(document.querySelector('#side-files-body')?.textContent ?? "")`, 10000), "Forget: the host's node leaves the Files tree");
+  ok("HF-forgotten-kept", !(await ev(`Object.keys(localStorage).some((k) => k.startsWith("sb-host-file-kept:"))`)), "…and the unsaved text kept of its files goes from this browser's storage");
   await ev(`(document.querySelector("dialog[open]")?.close(), true)`);
   ok("HF-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
