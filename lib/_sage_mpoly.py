@@ -6276,7 +6276,7 @@ class MPolynomialIdeal:
             return all(abs(int(_exact_div(f, d)._d.get(zero, 0))) == 1 for f in (A[0], B[0]))
         try:
             G, H = list(self._groebner()), list(o._groebner())
-        except NotImplementedError:
+        except (NotImplementedError, ZeroDivisionError):
             G, H = [], None
         if G == H:
             return True

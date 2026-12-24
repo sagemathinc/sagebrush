@@ -93,3 +93,9 @@ for n in (4, 6, 9):
                   right(lambda: R.ideal(x) <= I, False), right(lambda: R.ideal(a*x) <= I, True))
         J = R.ideal(x, y)
         print(n, o, x in J, x + a*y in J, R(1) in J, R(a) in J)
+# equality where the basis can't be made: decided by the images over GF(p)
+for n in (4, 6):
+    for o in ('negdegrevlex', 'neglex'):
+        R = PolynomialRing(Zmod(n), 'x,y', order=o); x, y = R.gens()
+        print(n, o, R.ideal([2*x, 2*y + x^2]) == R.ideal([x]), R.ideal([x]) != R.ideal([2*x, 2*y + x^2]),
+              right(lambda: R.ideal([2*x, 2*y + x^2]) == R.ideal([2*x + 2*y + x^2, 2*x]), True), R.ideal([2*x, y]) == R.ideal([x, y]))
