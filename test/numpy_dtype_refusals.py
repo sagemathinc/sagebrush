@@ -82,8 +82,8 @@ check("np.dtype([('a','i4',2),('b','S7')], align=True)", "|V16", "structured dty
 check("np.dtype('f8', align=True)", "<f8")
 check("np.dtype('f8', align=False)", "<f8")
 check("np.dtype('f8', copy=True)", "<f8", "dtype with copy=True or metadata is not supported yet")
-check("np.dtype('>i2')", ">i2", "non-native byte order dtype '>i2' is not supported yet")
-check("np.zeros(1, '>h')", ">i2", "non-native byte order dtype '>h' is not supported yet")
+check("np.dtype('>i2')", ">i2")
+check("np.zeros(1, '>h')", ">i2")
 check("np.dtype('<u4')", "<u4")
 check("np.dtype('>u1')", "|u1")
 check("np.ndarray((2,), 'i2')", "<i2")
@@ -93,7 +93,7 @@ check("np.dtype('>S7')", "|S7", flexible(">S7"))
 check("np.dtype('V')", "|V0", flexible("V", "void"))
 check("np.dtype('2i4')", "|V8", "subarray dtype is not supported yet")
 check("np.array([([1,2],1)], dtype=[('x','i4',2),('y','i4')])", "|V12", record)
-check("np.dtype('>i02')", ">i2", "non-native byte order dtype '>i02' is not supported yet")
+check("np.dtype('>i02')", ">i2")
 check("np.dtype('T')", "StringDType()", "dtype 'T' is not supported yet")
 check("np.dtype('O4')", "|O", "dtype 'O4' is not supported yet")
 check("np.dtype('f8', metadata={})", "<f8", "dtype with copy=True or metadata is not supported yet")
@@ -165,13 +165,16 @@ check("np.isin(np.array([b'x'],object),[b'x'])", ("|b1", [True]))
 check("np.array([b'',np.int8(-1),np.uint8(2)])", "|S4", ours="|O")
 check("np.array([np.int8(-1),np.uint8(2),b''])", "|S6", ours="|O")
 
-# A buffer reader accepts non-native data and returns native values.
-# Array constructors and casts must refuse to claim that byte order.
+# Non-native data keeps its byte order, in a buffer reader and in the
+# array constructors and casts, whatever kind of text names the dtype.
 for spec in ("b'>i2'", "np.str_('>i2')", "np.array(['>i2'])[0]"):
     check(r"np.frombuffer(b'\x00\x01\x00\x02',dtype=" + spec + ").tolist()", [1, 2])
     for expr in ("np.array([1],dtype={})", "np.asarray([1],dtype={})", "np.zeros(1,dtype={})",
                  "np.ones(1,dtype={})", "np.full(1,2,dtype={})", "np.array([1]).astype({})"):
-        check(expr.format(spec), ">i2", "non-native byte order dtype '>i2' is not supported yet")
+        check(expr.format(spec), ">i2")
+    check("np.dtype('>i2') == " + spec, True)
+    check("np.dtype('<i2') == " + spec, False)
+    check("np.ndarray((1,), " + spec + ", b'\\x01\\x00').tolist()", [256])
 check(r"np.frombuffer(b'\x01\x00',dtype=b'<i2').tolist()", [1])
 check(r"np.frombuffer(b'x\x3f\xc0\x00\x00',dtype=b'>f4',offset=1).tolist()", [1.5])
 

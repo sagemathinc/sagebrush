@@ -64,6 +64,36 @@
   "owner": "real/complex arithmetic",
   "row": "inv-17"
  },
+ "lib/_sage_real.py :: RealNumberMP._binary_str :: if 4 * D > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage arithmetic"
+ },
+ "lib/_sage_real.py :: RealNumberMP._binary_str :: limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage arithmetic"
+ },
+ "lib/_sage_real.py :: RealNumberMP._binary_str :: raise _memguard.memory_guard(\"binary real string\", 4 * D, limit, \"one string\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage arithmetic"
+ },
  "lib/_sage_real.py :: RealNumberMP._trig_W :: if self._m and not self._special and self._mag() > _TRIG_MAX_MAG: #0": {
   "class": "2+3",
   "owner": "real/complex arithmetic",
@@ -73,6 +103,51 @@
   "class": "2+3",
   "owner": "real/complex arithmetic",
   "row": "inv-17"
+ },
+ "lib/_sage_real.py :: RealNumberMP.nearby_rational :: R = self._other(max_error)[1] or self._R #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "Coercion into the common real field for a user-supplied approximation bound."
+ },
+ "lib/_sage_real.py :: RealNumberMP.nearby_rational :: bound = sa._int_value(max_denominator) #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "User-supplied approximation bounds and exclusivity check."
+ },
+ "lib/_sage_real.py :: RealNumberMP.nearby_rational :: center = R(float(self) if self._uses_double(max_error) else self) #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "Coercion into the common real field for a user-supplied approximation bound."
+ },
+ "lib/_sage_real.py :: RealNumberMP.nearby_rational :: def nearby_rational(self, max_error=None, max_denominator=None): #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "User-supplied approximation bounds and exclusivity check."
+ },
+ "lib/_sage_real.py :: RealNumberMP.nearby_rational :: error = abs(R(max_error)) #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "Coercion into the common real field for a user-supplied approximation bound."
+ },
+ "lib/_sage_real.py :: RealNumberMP.nearby_rational :: if (max_error is None) == (max_denominator is None): #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "User-supplied approximation bounds and exclusivity check."
+ },
+ "lib/_sage_real.py :: RealNumberMP.nearby_rational :: if max_denominator is not None: #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "User-supplied approximation bounds and exclusivity check."
+ },
+ "lib/_sage_real.py :: RealNumberMP.nearby_rational :: q = abs(x).limit_denominator(bound) #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "User-supplied approximation bounds and exclusivity check."
+ },
+ "lib/_sage_real.py :: RealNumberMP.nearby_rational :: raise ValueError(\"Must specify exactly one of max_error or max_denominator in nearby_rational()\") #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "User-supplied approximation bounds and exclusivity check."
  },
  "lib/_sage_real.py :: RealNumberMP.nextabove :: return RealNumberMP(R, -((1 << p) - 1), _EMAX - p) #0": {
   "class": "none",
@@ -138,6 +213,11 @@
   "class": "coverage",
   "owner": "symbolic numerical evaluation",
   "reason": "Ziv refinement within the existing real field precision range. Refuse when the endpoints still round differently."
+ },
+ "lib/_sage_real.py :: _complex_order :: raise NotImplementedError(\"order of element not known\") #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "Order unknown near the unit circle."
  },
  "lib/_sage_real.py :: _complex_result :: except NotImplementedError: #0": {
   "class": "none",

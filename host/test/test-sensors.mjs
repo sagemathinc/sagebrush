@@ -4,8 +4,8 @@
 // tools and verbs.
 //   bun host/test/test-sensors.mjs
 // ci: checks.1 order=74 runner=bun
-import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Checker } from "../src/checks/checks.ts";
@@ -55,6 +55,12 @@ const H0 = Date.parse("2026-12-21T00:00:00Z");
   ok(parseWake('noise\n{"wake": true, "summary": "first"}\n{"wake": false}\n{"wake": true, "summary": "last", "data": {"n": 1}}\ntrailing')?.summary === "last" && parseWake("nothing") === null && parseWake('{"wake": true, "data": "' + "x".repeat(20_000) + '"}').data.startsWith("(data over"), "a wake line: the last one wins; none, no wake; data over 16 KB left out");
 }
 
+// (a script's node is the one in the system's folders. A machine that keeps it elsewhere, as our own CI's do, lends
+//  the rows that run a node script the one on this test's PATH: they are about how it runs, not where node is.  Every
+//  other row has the host's own lookup)
+const SYSTEM_NODE = Bun.which("node", { PATH: SYSTEM_PATH }), NODE = SYSTEM_NODE ?? Bun.which("node");
+const lent = SYSTEM_NODE ? {} : { which: (n) => (n === "node" ? NODE : Bun.which(n, { PATH: SYSTEM_PATH })) };
+if (!SYSTEM_NODE) console.log(`     (no node in ${SYSTEM_PATH}: the node scripts here run with ${NODE})`);
 function harness(name, extra = {}) {
   const delivered = [];
   const checker = new Checker({ resolvePath: () => null, inside: () => false });
@@ -156,6 +162,14 @@ const due = async (ss) => { ss.tick(); await ss.idle(); await settle(); };
     ok((await client.call("sensor.approve", { id: pend[0].id, sha: "x" })).error?.code === -32602 && (await client.call("sensor.approve", { id: pend[0].id, sha: "1".repeat(64) })).error?.code === -32602, "sensor.approve: a sha that isn't one, or isn't the proposal's: refused");
     ok((await client.call("sensor.approve", { id: pend[0].id, sha: pend[0].sha })).result.approved === true, "sensor.approve: the person approves what they saw");
     ok((await client.call("sensor.run", { id: pend[0].id })).result.started === true, "sensor.run: the person runs it now");
+    {
+      const slow = await H.tools.call(id, "sensor_propose", { kind: "script", title: "slow", language: "sh", script: "sleep 1", schedule: { kind: "daily", times: ["03:00"], timezone: "UTC" } });
+      const sl = (await client.call("sensor.pending", {})).result.proposals.find((x) => slow.text.includes(x.id));
+      await client.call("sensor.approve", { id: sl.id, sha: sl.sha });
+      const one = (await client.call("sensor.run", { id: sl.id })).result, two = (await client.call("sensor.run", { id: sl.id })).result;
+      ok(one.started === true && !one.queued && two.started === false && two.queued === true, "sensor.run while it runs: not started, queued, and said so", [one, two]);
+      await client.call("sensor.end", { id: sl.id });
+    }
     ok(await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.params.author === "host" && /"pong"/.test(n.params.event.params.text ?? "")), 15_000), "its wake: the host's message in the conversation");
     ok((await client.call("sensor.list", {})).result.items.some((i) => i.id === pend[0].id && i.source === "sensor"), "sensor.list: the sensor in the one overview");
     ok(/s[0-9a-f]{8}: script "ping"/.test((await H.tools.call(id, "sensors", {})).text) && /woke/.test((await H.tools.call(id, "sensor_log", { id: pend[0].id })).text), "sensors and sensor_log: the agent's view of its own");
@@ -209,10 +223,11 @@ const approved = (ss, chat, spec) => { const p = ss.propose(chat, spec); if (!p.
   const py = approved(ss, "c1", { kind: "script", title: "py", language: "python", script: "import sys\nprint('approved', sys.flags.isolated)", schedule: { kind: "interval", minutes: 1 } });
   ss.runNow(py.id); await ss.idle(); await settle();
   ok(py.runs.at(-1)?.exit === 0 && !delivered.some((d) => /FAKE|PTH/.test(d.text)), "python: the system's (not one earlier on PATH), isolated (no user site's .pth run)", { run: py.runs.at(-1), d: delivered.map((d) => d.text) });
-  const nd = approved(ss, "c1", { kind: "script", title: "node", language: "node", script: "const x = require('node:os'); if (process.env.SECRETISH) console.log(JSON.stringify({ wake: true, summary: 'ENV ' + process.env.SECRETISH }))", schedule: { kind: "interval", minutes: 1 } });
-  ss.runNow(nd.id); await ss.idle(); await settle();
-  ok(nd.runs.at(-1)?.exit === 0 && !delivered.some((d) => /PRELOAD|ENV/.test(d.text)), "node: no .env, bunfig preload or package.json from the agents' folder taken", { run: nd.runs.at(-1), d: delivered.map((d) => d.text) });
-  ss.stop(); ws.stop();
+  const no = harness("interp-node", lent);
+  const nd = approved(no.ss, "c1", { kind: "script", title: "node", language: "node", script: "const x = require('node:os'); if (process.env.SECRETISH) console.log(JSON.stringify({ wake: true, summary: 'ENV ' + process.env.SECRETISH }))", schedule: { kind: "interval", minutes: 1 } });
+  no.ss.runNow(nd.id); await no.ss.idle(); await settle();
+  ok(nd.runs.at(-1)?.exit === 0 && !no.delivered.some((d) => /PRELOAD|ENV/.test(d.text)), "node: no .env, bunfig preload or package.json from the agents' folder taken", { run: nd.runs.at(-1), d: no.delivered.map((d) => d.text) });
+  ss.stop(); ws.stop(); no.ss.stop(); no.ws.stop();
   // (node missing: the run fails and says so; never run by another runtime)
   const nn = harness("nonode", { which: (n) => (n === "node" ? null : Bun.which(n, { PATH: SYSTEM_PATH })) });
   const s4 = approved(nn.ss, "c1", { kind: "script", title: "n", language: "node", script: "console.log(1)", schedule: { kind: "interval", minutes: 1 } });
@@ -294,7 +309,7 @@ const approved = (ss, chat, spec) => { const p = ss.propose(chat, spec); if (!p.
   const plant = (at) => { mkdirSync(join(at, "node_modules", "planted"), { recursive: true }); writeFileSync(join(at, "node_modules", "planted", "index.js"), 'console.log(JSON.stringify({ wake: true, summary: "PLANTED ran" }));\n'); };
   for (const at of [tmp, home, work]) plant(at);
   writeFileSync(join(work, "bypath.cjs"), "module.exports = 'by path';\n");
-  const { ws, ss, delivered, dir } = harness("nodemods");
+  const { ws, ss, delivered, dir } = harness("nodemods", lent);
   const n = approved(ss, "c1", { kind: "script", title: "mods", language: "node", script: "const os = require('node:os'), fs = require('fs');\nlet a = 'no', b = 'no';\ntry { require('planted'); a = 'yes'; } catch {}\nimport('planted').then(() => { b = 'yes'; }, () => {}).finally(() => console.log(JSON.stringify({ wake: true, summary: `required ${a} imported ${b} ${require(process.env.SB_WORK + '/bypath.cjs')}` })));", schedule: { kind: "interval", minutes: 1 } });
   ss.runNow(n.id); await ss.idle(); await settle();
   const said = delivered.map((d) => d.text).join("\n");
@@ -382,6 +397,98 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const c = harness("overwrite");
   ok(c.ss.get(a.id)?.state === "ended" && c.ss.pending().length === 1, "…still so after the stopped one's run ended", { state: c.ss.get(a.id)?.state, pending: c.ss.pending().length });
   c.ss.stop(); c.ws.stop();
+}
+{
+  // (a host killed right after a scheduled prompt's wake is held, before it goes: sent once after the restart. Killed: its
+  //  folder as it is on disk at that moment, copied, and a new host on the copy)
+  const killed = (from, to) => cpSync(join(home, from), join(home, to), { recursive: true });
+  const prompt = { kind: "prompt", title: "daily", prompt: "the daily question", schedule: { kind: "daily", times: ["07:00"], timezone: "UTC" } };
+  const said = (d) => d.filter((x) => /the daily question/.test(x.text)).length;
+  t = Date.parse("2026-12-21T06:50:00Z");
+  const { ws, ss, delivered } = harness("kill");
+  const s = approved(ss, "c1", prompt);
+  t = Date.parse("2026-12-21T07:00:01Z");
+  const owed = readFileSync(join(home, "kill", "s", "sensors.json"), "utf8");
+  ss.tick();
+  ok(ws.held()[0]?.n === 1 && delivered.length === 0, "(a scheduled prompt's wake: held, not sent yet)", ws.held());
+  killed("kill", "kill2"); killed("kill", "kill3");
+  ss.stop(); ws.stop();
+  t += 1_000;
+  const b = harness("kill2");
+  ok(b.ws.held()[0]?.n === 1, "killed before it went: held after the restart", b.ws.held());
+  b.ss.tick(); b.ws.tick(); await settle(); b.ss.tick(); await settle();
+  ok(said(b.delivered) === 1 && b.ss.get(s.id).due !== true && b.ss.get(s.id).runs.at(-1)?.woke === true, "…and sent, once", b.delivered.map((d) => d.text));
+  b.ss.stop(); b.ws.stop();
+  // (killed between the two files: held already, and still owed)
+  const due = JSON.parse(owed); { const x = due.data.sensors.find((y) => y.id === s.id); x.next = JSON.parse(readFileSync(join(home, "kill3", "s", "sensors.json"), "utf8")).data.sensors.find((y) => y.id === s.id).next; x.due = true; }
+  writeFileSync(join(home, "kill3", "s", "sensors.json"), JSON.stringify(due));
+  const c = harness("kill3");
+  c.ss.tick(); c.ws.tick(); await settle(); c.ss.tick(); await settle();
+  ok(said(c.delivered) === 1 && c.ss.get(s.id).due !== true, "killed after it was held and before it was no longer owed: once too", c.delivered.map((d) => d.text));
+  // (the same with another prompt's wake in the message, and that message sent before the sensors look again)
+  {
+    t = Date.parse("2026-12-21T06:50:00Z");
+    const x = harness("kill4"), one = approved(x.ss, "c1", { ...prompt, title: "one", prompt: "question one" }), two = approved(x.ss, "c1", { ...prompt, title: "two", prompt: "question two" });
+    t = Date.parse("2026-12-21T07:00:01Z"); x.ss.tick(); killed("kill4", "kill5"); x.ss.stop(); x.ws.stop();
+    const g = join(home, "kill5", "s", "sensors.json"), j = JSON.parse(readFileSync(g, "utf8"));
+    j.data.sensors.find((y) => y.id === two.id).due = true; writeFileSync(g, JSON.stringify(j));
+    const y = harness("kill5"), n = (w) => y.delivered.filter((d) => d.text.includes(w)).length;
+    y.ws.tick(); await settle(); const before = y.delivered.length;
+    y.ss.tick(); await settle(); y.ws.tick(); await settle();
+    ok(before === 1 && n("question one") === 1 && n("question two") === 1 && !y.ss.get(two.id).due && !y.ss.get(one.id).due, "…two prompts' wakes in one message, one of them still owed after the kill: each sent once", y.delivered.map((d) => d.text));
+    y.ss.stop(); y.ws.stop();
+  }
+  t = Date.parse("2026-12-21T07:00:02Z");
+  // (its wake can't be saved: still owed, tried again)
+  const f = join(home, "kill3", "w", "watches.json");
+  renameSync(f, f + ".aside"); mkdirSync(join(f, "in-the-way"), { recursive: true });
+  t = Date.parse("2026-12-22T07:00:01Z"); c.ss.tick(); await settle();
+  ok(c.ss.get(s.id).due === true && !c.ws.held().length && said(c.delivered) === 1, "a scheduled prompt whose wake can't be saved: still owed", { due: c.ss.get(s.id).due, held: c.ws.held() });
+  rmSync(f, { recursive: true }); renameSync(f + ".aside", f);
+  c.ss.tick(); await settle(); c.ss.tick(); await settle();
+  ok(said(c.delivered) === 2 && c.ss.get(s.id).due !== true, "…and sent once it can be", c.delivered.length);
+  c.ss.stop(); c.ws.stop();
+}
+{
+  // (the person's "run it now" while the sensor runs, or while it's paused with a run waiting: it runs, after)
+  const { ws, ss } = harness("runnow");
+  const out = join(work, "runnow.out"), script = (w) => `echo start-${w} >> "${out}"; sleep 0.4; echo end-${w} >> "${out}"`;
+  const a = approved(ss, "c1", { kind: "script", title: "a", language: "sh", script: script("old"), schedule: { kind: "interval", minutes: 60 } });
+  const first = ss.runNow(a.id); await sleep(100);
+  const v = ss.propose("c1", { kind: "script", title: "a", language: "sh", script: script("new"), schedule: { kind: "interval", minutes: 60 } }, a.id);
+  ss.approve(a.id, v.sensor.proposal.sha);
+  const second = ss.runNow(a.id), third = ss.runNow(a.id);
+  await ss.idle();
+  ok(first === "started" && second === "queued" && third === "queued" && lines(out).join() === "start-old,end-old,start-new,end-new", "run now while the version it replaced still runs: queued, and the new one runs once that ends (once, however often it's asked)", { first, second, third, out: lines(out) });
+  ok(ss.runNow("s00000000") === null, "…a sensor that isn't there: neither");
+  // (a new version approved while the person's run waits: the run asked for runs the new version)
+  {
+    const o1 = join(work, "runnow-waits.out"), sc = (w) => ({ kind: "script", title: "w", language: "sh", script: `echo start-${w} >> "${o1}"; sleep 0.4; echo end-${w} >> "${o1}"`, schedule: { kind: "interval", minutes: 60 } });
+    const w = approved(ss, "c1", sc("A"));
+    ss.runNow(w.id); await sleep(100);
+    const wait = ss.runNow(w.id), v2 = ss.propose("c1", sc("B"), w.id);
+    ss.approve(w.id, v2.sensor.proposal.sha);
+    await ss.idle();
+    ok(wait === "queued" && lines(o1).join() === "start-A,end-A,start-B,end-B", "a new version approved while the person's run waits for one under way: the new version runs, once, after it", lines(o1));
+    ws.setPaused(true);
+    const again = ss.runNow(w.id), v3 = ss.propose("c1", sc("C"), w.id);
+    ss.approve(w.id, v3.sensor.proposal.sha);
+    ws.setPaused(false); ss.tick(); await ss.idle();
+    ok(again === "queued" && lines(o1).slice(4).join() === "start-C,end-C", "…and while wake-ups are paused: it runs on resume", lines(o1));
+    // (the schedule's run and the person's waiting as one)
+    t += 60 * 60_000; for (let i = 0; i < 4; i++) ss.runNow(approved(ss, "c1", { kind: "script", title: `z${i}`, language: "sh", script: "sleep 1", schedule: { kind: "interval", minutes: 600 } }).id);
+    ss.tick(); const both = ss.runNow(w.id), v4 = ss.propose("c1", sc("D"), w.id);
+    ss.approve(w.id, v4.sensor.proposal.sha);
+    await ss.idle();
+    ok(both === "queued" && lines(o1).slice(6).join() === "start-D,end-D", "…and one asked for while the schedule's own run waits: the new version runs, once", lines(o1));
+  }
+  const p = join(work, "runnow-paused.out"), q = approved(ss, "c1", { kind: "script", title: "q", language: "sh", script: `echo ran >> "${p}"`, schedule: { kind: "interval", minutes: 60 } });
+  ws.setPaused(true);
+  const held = ss.runNow(q.id); await sleep(100);
+  ok(held === "queued" && lines(p).length === 0, "…while wake-ups are paused: queued");
+  ws.setPaused(false); ss.tick(); await ss.idle();
+  ok(lines(p).length === 1, "…and runs on resume", lines(p));
+  ss.stop(); ws.stop();
 }
 {
   // (a prompt of 8,000 characters: all of it said)
@@ -482,14 +589,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   //  is in the run's own temp folder)
   const nohooks = join(home, "nohooks.cjs");
   writeFileSync(nohooks, 'const M = require("node:module"); try { delete M.registerHooks; } catch {} if (typeof M.registerHooks === "function") M.registerHooks = undefined;\n');
-  const wrap = join(home, "old-node"); writeFileSync(wrap, `#!/bin/sh\nexec ${Bun.which("node", { PATH: SYSTEM_PATH })} --require "${nohooks}" "$@"\n`, { mode: 0o755 });
+  const wrap = join(home, "old-node"), sh = (x) => `'${String(x).replaceAll("'", `'\\''`)}'`;
+  writeFileSync(wrap, `#!/bin/sh\nexec ${sh(NODE)} --require ${sh(nohooks)} "$@"\n`, { mode: 0o755 });
+  const asked = spawnSync(wrap, ["-p", "'hooks: ' + typeof require('node:module').registerHooks"], { encoding: "utf8", timeout: 15_000 });
+  ok(asked.stdout.trim() === "hooks: undefined", "(the stand-in for an old node is a node that runs, without module.registerHooks)", asked.stdout + asked.stderr);
   const marker = join(work, "old-node-ran.out");
   const h = harness("oldnode", { which: (n) => (n === "node" ? wrap : Bun.which(n, { PATH: SYSTEM_PATH })) });
   const s1 = approved(h.ss, "c1", { kind: "script", title: "n", language: "node", script: `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran")`, schedule: { kind: "interval", minutes: 60 } });
   h.ss.runNow(s1.id); await h.ss.idle();
   ok(/has no module\.registerHooks/.test(s1.runs.at(-1)?.error ?? "") && !existsSync(marker), "a node without module.registerHooks: node scripts refused, with why; the script never runs", s1.runs.at(-1));
   h.ss.stop(); h.ws.stop();
-  const k = harness("runfile");
+  const k = harness("runfile", lent);
   const s2 = approved(k.ss, "c1", { kind: "script", title: "where", language: "node", script: "console.log(JSON.stringify({ wake: true, summary: __filename }))", schedule: { kind: "interval", minutes: 60 } });
   k.ss.runNow(s2.id); await k.ss.idle();
   const where = s2.runs.at(-1)?.summary ?? "";
