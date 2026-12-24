@@ -242,7 +242,8 @@ const until = async (f, ms = 2000) => { const t = Date.now(); while (Date.now() 
 //      undone since, so with another's change there too they're asked, nothing merged
 {
   const merge = (b, m, t) => { const r = mergeText(b, m, t); return r.conflicts ? null : resolveText(r, {}); };
-  for (const [what, mine, told] of [["and more typed", "a\nb\nc\nd\nE\n", false], ["and more typed, told of theirs", "a\nb\nc\nd\nE\n", true], ["nothing else typed", "a\nb\nc\nd\ne\n", false]]) {
+  const now = "A\nb\nC\nd\ne\n", near = "A\nB\nc\nd\ne\n";
+  for (const [what, mine, told, theirs] of [["and more typed", "a\nb\nc\nd\nE\n", false, now], ["and more typed, told of theirs", "a\nb\nc\nd\nE\n", true, now], ["nothing else typed", "a\nb\nc\nd\ne\n", false, now], ["nothing else typed, theirs on the next line", "a\nb\nc\nd\ne\n", false, near], ["nothing else typed, told of it on the next line", "a\nb\nc\nd\ne\n", true, near]]) {
     const L = stand({ "/un.txt": "a\nb\nc\nd\ne\n" }), write = L.writeIfUnchanged, shown = [];
     const d = new LocationDoc(L, "/un.txt", { text: (t) => shown.push(t), state: () => {}, merge });
     await until(() => d.state().kind === "clean");
@@ -252,11 +253,28 @@ const until = async (f, ms = 2000) => { const t = Date.now(); while (Date.now() 
     L.writeIfUnchanged = write;
     d.edit(mine);
     L.quiet = !told;
-    await L.theirs("/un.txt", "A\nb\nC\nd\ne\n");
+    await L.theirs("/un.txt", theirs);
     L.quiet = false;
     if (!told) await d.save();
-    ok(await until(() => d.state().kind === "conflict") && L.now("/un.txt") === "A\nb\nC\nd\ne\n" && d.text() === mine && shown.length === 1, `an unanswered write undone since (${what}), and theirs beside it: asked, what was undone isn't brought back`, { st: d.state(), file: L.now("/un.txt"), text: d.text() });
-    d.dispose();
+    ok(await until(() => d.state().kind === "conflict") && L.now("/un.txt") === theirs && d.text() === mine && shown.length === 1, `an unanswered write undone since (${what}), and theirs beside it: asked, what was undone isn't brought back`, { st: d.state(), file: L.now("/un.txt"), text: d.text() });
+    // (their text is in no file: kept as any that couldn't be saved; the place connected again first, once, reads it anew)
+    if (told) { await d.connect({ ...L, id: "machine:test" }); await sleep(20); }
+    const asks = d.unsaved() && d.state().kind === "conflict", r = await d.close();
+    ok(asks && r === null && L.now("/un (copy).txt") === mine && L.now("/un.txt") === theirs, `…and closed then (${what}): kept as a copy, theirs untouched`, { asks, r, copy: L.now("/un (copy).txt"), creates: L.creates });
+  }
+  // (…answered: Keep mine writes it, Reload theirs drops it, and it's saved then)
+  for (const keep of [true, false]) {
+    const L = stand({ "/un.txt": "a\nb\nc\n" }), write = L.writeIfUnchanged;
+    const d = new LocationDoc(L, "/un.txt", { text: () => {}, state: () => {}, merge });
+    await until(() => d.state().kind === "clean");
+    L.quiet = true;
+    L.writeIfUnchanged = async (...a) => { await write(...a); throw Object.assign(new Error("no answer"), { code: "offline" }); };
+    d.edit("A\nb\nc\n"); await d.save(); L.writeIfUnchanged = write; d.edit("a\nb\nc\n");
+    await L.theirs("/un.txt", "A\nb\nC\n"); L.quiet = false; await d.save();
+    await until(() => d.state().kind === "conflict");
+    await (keep ? d.keepMine() : d.reloadTheirs());
+    const want = keep ? "a\nb\nc\n" : "A\nb\nC\n";
+    ok(d.state().kind === "clean" && !d.unsaved() && L.now("/un.txt") === want && d.text() === want && (await d.close()) === null && !L.creates.length, `…${keep ? "Keep mine writes" : "Reload theirs drops"} what was undone: saved, no copy at its close`, { st: d.state(), file: L.now("/un.txt"), creates: L.creates });
   }
 }
 // 15d. while an input method composes in the view, no text is given to it; what came meanwhile is once it's done
@@ -301,9 +319,43 @@ const until = async (f, ms = 2000) => { const t = Date.now(); while (Date.now() 
     [range, "words put in within it", "pick [one now]", "pick [one just now]"],
     [range, "signs put in around it", "f([x])", "f(g([x]), y)"],
     [range, "its line's start, a line put in above", "[x] = 1\n", "import os\n[x] = 2\n"],
+    [caret, "after a name that moved in its line", "total = price| * count", "total = base + price|"],
+    [caret, "in a name that moved in its line", "total = pr|ice * count", "total = base + pr|ice"],
+    [caret, "after a name now the last of more", "f(a, bb|)", "f(x + y, z - 1, bb|)"],
+    [range, "its line's start, words put in before it and a line above", "[read]()\n", "import data\ndata.[read]()\n"],
+    [range, "…in a paragraph of its own", "[one] now", "intro\n\njust [one] now"],
+    [range, "its first word replaced: a caret after it all", "pick [one now] here", "pick two now[] here"],
+    [range, "its last word replaced", "pick [one now] here", "pick one then[] here"],
     [range, "all of it replaced: a caret after that", "pick [one] now", "pick two[] now"],
     [range, "taken out", "pick [one ]now", "pick []now"],
   ]) { const got = f(a, want.replace(/[|[\]]/g, "")); ok(got === want, `where it is then, ${f === caret ? "the caret" : "a selection"}: ${what}`, { got, want }); }
+}
+// 15f. …at random: a selection is from its first word there still to its last, never a word more; a caret after a word that's
+//      there still is after it
+{
+  let seed = 11;
+  const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n; }, bad = [], N = 4000;
+  let kept = 0, grown = 0, tight = 0;
+  const word = (from, k) => [0, 1, 2].map((p) => String.fromCharCode(from + (Math.floor(k / 12 ** p) % 12))).join("") + String.fromCharCode(from + (k % 7));
+  for (let r = 0; r < N && bad.length < 3; r++) {
+    // (each word once: the first text's of a-l, those put in of N-Y; signs, spaces and lines' ends as they fall)
+    const gap = () => [" ", " ", " ", "\n", "\n\n", " + ", ".", ", "][rnd(8)], n = 3 + rnd(14), W = Array.from({ length: n }, (_, i) => word(97, i * 5 + 1)), G = W.map(gap);
+    const place = []; let a = "";
+    W.forEach((w, i) => { place.push(a.length); a += w + G[i]; });
+    let put = 0, b = "";
+    const some = () => word(78, put++), out = W.map((w, i) => {
+      const x = rnd(9);
+      return (rnd(6) ? "" : some() + gap()) + (x === 0 ? "" : x === 1 ? some() + gap() : w + (rnd(8) ? G[i] : gap()));
+    });
+    b = out.join("");
+    const i = rnd(n), j = i + rnd(Math.min(5, n - i)), at = placesIn(a, b), [s, e] = at.range(place[i], place[j] + W[j].length), got = b.slice(s, e), ends = [b.indexOf(W[i]), b.indexOf(W[j])];
+    const found = got.match(/[a-l]{4}|[N-Y]{4}/g) ?? [], mine = new Set(W.slice(i, j + 1));
+    if (got && (!mine.has(found[0]) || !mine.has(found.at(-1)) || found.some((w) => /[a-l]/.test(w) && !mine.has(w)) || !got.startsWith(found[0]) || !got.endsWith(found.at(-1)))) { grown++; bad.push(["grown", a, b, W[i], W[j], got]); }
+    if (got) kept++;
+    if (ends[0] >= 0 && ends[1] >= 0 ? s !== ends[0] || e !== ends[1] + W[j].length : got) { tight++; bad.push(["not where they are", a, b, W[i], W[j], got]); }
+    if (ends[0] >= 0 && at.at(place[i] + W[i].length) !== ends[0] + W[i].length) bad.push(["caret", a, b, W[i], at.at(place[i] + W[i].length)]);
+  }
+  ok(!bad.length && kept > N / 2, `${N} texts changed at random: a selection never grows, and is where its words are`, { kept, grown, tight, bad });
 }
 // 16. a copy's name never over another file
 {

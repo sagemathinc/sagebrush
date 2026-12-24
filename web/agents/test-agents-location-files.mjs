@@ -505,6 +505,8 @@ try {
     ["selection", "pick one now\n", [5, 8], "pick just one now\n", "two", "pick just two now\n"],
     ["name", "x=foo+y\n", [5, 5], "total=foo+bar\n", "s", "total=foos+bar\n"],
     ["line-start", "x = 1\ny = 2\n", [0, 0], "import os\nx = 5\ny = 2\n", "my_", "import os\nmy_x = 5\ny = 2\n"],
+    ["selection-line", "read()\n", [0, 4], "import data\ndata.read()\n", "load", "import data\ndata.load()\n"],
+    ["moved", "total = price * count\n", [13, 13], "total = base + price\n", "s", "total = base + prices\n"],
   ]) for (const p of ["/z.py", "/z.md"]) {
     await writeIn(p, text, text.split("\n")[0]);
     await ev(`(${FIELD}.setSelectionRange(${sel}), window.__testLoc.theirs("${p}", ${JSON.stringify(theirs)}), true)`);
@@ -513,6 +515,23 @@ try {
     await settle(`window.__testLoc.files.get("${p}").t === ${JSON.stringify(want)} && ${label} === "Saved"`, 3000);
     ok(`LF-place-${id}-${p.slice(3)}`, (await fileText(p)) === want, "changed around where the next key goes: it goes there, and nothing of theirs is lost", await fileText(p));
     await shut(p);
+  }
+  // (a write whose answer is lost, undone, and theirs there too: asked, and closed then, what the person has is a copy)
+  {
+    const text = "a\nb\nc\nd\ne\n", theirs = "A\nb\nC\nd\ne\n";
+    await writeIn("/un.py", text, "a");
+    const loc = `globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test")`;
+    await ev(`(() => { const l = ${loc}, w = l.writeIfUnchanged; window.__back = () => { l.writeIfUnchanged = w; }; l.writeIfUnchanged = async (p, bytes) => { const f = window.__testLoc.files.get(p); f.t = new TextDecoder().decode(bytes); f.v += 1000; throw Object.assign(new Error("no answer"), { code: "offline" }); }; ${FIELD}.setSelectionRange(0, 1); return true; })()`);
+    await send("Input.insertText", { text: "A" });
+    await settle(`/Not saved/.test(${label})`, 4000);
+    await ev(`(window.__back(), ${FIELD}.setSelectionRange(0, 1), true)`);
+    await send("Input.insertText", { text: "a" });
+    await ev(`(window.__testLoc.theirs("/un.py", ${JSON.stringify(theirs)}), true)`);
+    await settle(`/changed elsewhere/.test(${bar})`, 4000);
+    const asked = await ev(bar);
+    await shut("/un.py");
+    await settle(`window.__testLoc.files.has("/un (copy).py")`, 5000);
+    ok("LF-undone-kept", /changed elsewhere/.test(asked) && (await ev(`window.__testLoc.files.get("/un (copy).py")?.t`)) === text && (await fileText("/un.py")) === theirs, "an unanswered write undone, theirs beside it, then closed: the text as it was is kept as a copy", { asked, files: await ev(`[...window.__testLoc.files].map(([k, v]) => [k, v.t]).filter(([k]) => /un/.test(k))`) });
   }
   // (an input method composing: what it has written so far isn't kept beside what it ends with)
   for (const p of ["/z.py", "/z.md"]) {
