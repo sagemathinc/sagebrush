@@ -1147,6 +1147,9 @@ class IntegerMod:
             if na % nb == 0:
                 return self._v % nb == b._v
             return False
+        if type(b) in (float, complex):
+            # (a Python float or complex is in no ring with a residue: only the zeros are equal, as in Sage)
+            return b == 0 and not self
         if _inexact(b) is not None:
             return refuse_inexact(self, b, "==")
         try:
@@ -3340,6 +3343,9 @@ class FiniteFieldElement:
             except TypeError:
                 return False
             return a._c == b._c
+        if type(b) in (float, complex):
+            # (a Python float or complex is in no ring with a residue: only the zeros are equal, as in Sage)
+            return b == 0 and not self
         if _inexact(b) is not None:
             return refuse_inexact(self, b, "==")
         try:
@@ -4115,6 +4121,8 @@ class RingExtensionElement_ff:
         return RingExtensionElement_ff(self._L, self._x ** e)
 
     def __eq__(self, o):
+        if type(o) in (float, complex):
+            return self._x == o  # (the zeros alone, as for the field's own elements)
         y = self._L._lift(o)
         return y is not None and self._x == y
 
@@ -5703,6 +5711,9 @@ class Polynomial_ff:
         return b._fraction(self)
 
     def __eq__(self, b):
+        if type(b) in (float, complex) and _is_ff_base(self._ring._base):
+            # (a Python float or complex is in no ring with these polynomials: only the zeros are equal, as in Sage)
+            return b == 0 and not self
         if _inexact(b) is not None:
             return refuse_inexact(self, b, "==")
         if isinstance(b, Polynomial_ff) and b._ring._name != self._ring._name:
