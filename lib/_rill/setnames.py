@@ -14,11 +14,12 @@ def _made_text(nm):
     return isinstance(nm, (RExpr, RList)) or isinstance(nm, Lang) and isinstance(nm.fn, Sym) and nm.fn.name == "~"
 
 
-def _as_names(nm):
+def _as_names(sess, nm):
     """nm as a value names_assign() takes: a list's elements as text [nm-types]."""
     if isinstance(nm, (RClosure, RBuiltin, REnv)):
         # [nm-types-language, r4-setnames-names-first]
-        kind = "closure" if isinstance(nm, RClosure) else "builtin" if isinstance(nm, RBuiltin) else "environment"
+        from .listops import function_type
+        kind = "environment" if isinstance(nm, REnv) else function_type(sess, nm)
         raise RError("cannot coerce type '%s' to vector of type 'character'" % kind)
     if _made_text(nm):
         # (the parts of a formula or an expression vector as text [nm-types-language, nm-types-19])
@@ -40,7 +41,7 @@ def set_names(sess, call, args):
         return x    # [object-null, object-without-names]
     if not _made_text(nm):
         # (what can't be names is an error whatever object is: r4-setnames-names-first)
-        nm = _as_names(nm)
+        nm = _as_names(sess, nm)
     if x is NULL:
         raise RError("attempt to set an attribute on NULL")     # [object-null]
     if isinstance(x, (Sym, RClosure, RBuiltin, REnv)):
@@ -53,7 +54,7 @@ def set_names(sess, call, args):
     from .listops import text_room
     # (the names' text stays while the value is made)
     with mem.hold(sum(text_room(nm))):
-        return names_assign(sess, None, [("x", x), ("value", _as_names(nm))])
+        return names_assign(sess, None, [("x", x), ("value", _as_names(sess, nm))])
 
 
 ENTRIES = {"setNames": set_names}

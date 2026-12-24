@@ -113,6 +113,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"argument \\\"nm\\\" is missing, with no default\"\n[1] \"argument \\\"nm\\\" is missing, with no default\"\n[1] \"argument \\\"nm\\\" is missing, with no default\"\nnm\nran\na \n1 \n"
+  },
+  {
+   "id": "r4-setnames-function-kinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"cannot coerce type 'closure' to vector of type 'character'\"\n[1] \"cannot coerce type 'builtin' to vector of type 'character'\"\n[1] \"cannot coerce type 'builtin' to vector of type 'character'\"\n[1] \"cannot coerce type 'closure' to vector of type 'character'\"\n[1] \"cannot coerce type 'builtin' to vector of type 'character'\"\n[1] \"cannot coerce type 'closure' to vector of type 'character'\"\n[1] \"cannot coerce type 'builtin' to vector of type 'character'\"\n[1] \"cannot coerce type 'closure' to vector of type 'character'\"\n[1] \"cannot coerce type 'special' to vector of type 'character'\"\n[1] \"cannot coerce type 'builtin' to vector of type 'character'\"\n[1] \"cannot coerce type 'environment' to vector of type 'character'\"\n"
   }
  ],
  "file": "rill-tests/fac/test_913.R",
