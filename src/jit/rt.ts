@@ -479,6 +479,29 @@ export const H = {
   copy(a: NDArray): NDArray {
     return ndCopy(a);
   },
+  /**
+   * Whether NumPy's iterator runs down the columns of these operands: it then keeps their result in column order, and
+   * a later sum adds in that order (numpy.ts iterAxisOrder, for two axes).
+   */
+  columns(shape: number[], xs: { shape: number[]; strides: number[]; ndim: number }[]): boolean {
+    let down = false;
+    if (shape.length === 2) for (const x of xs) {
+      const across = x.shape[x.ndim - 1] === 1 ? 0 : Math.abs(x.strides[x.ndim - 1]);
+      const below = x.ndim < 2 || x.shape[0] === 1 ? 0 : Math.abs(x.strides[0]);
+      if (!across || !below) continue;
+      if (across <= below) return false;
+      down = true;
+    }
+    return down;
+  },
+  /** Its elements follow each other in memory, by rows or by columns: a sum of it runs through memory. */
+  packed: (a: NDArray): boolean => a.isC() || (a.ndim === 2 && a.strides[0] === 1 && a.strides[1] === a.shape[0]),
+  /** An array allocated with its axes exchanged, as one in column order. */
+  turned(a: NDArray): NDArray {
+    a.shape.reverse();
+    a.strides.reverse();
+    return a;
+  },
   /** The shape two operands broadcast to (NumPy's rule), or a deopt where NumPy raises. */
   bshape(a: number[], b: number[]): number[] {
     const n = Math.max(a.length, b.length), out: number[] = [];
@@ -491,7 +514,7 @@ export const H = {
   },
   /** A contiguous sum with a float64 accumulator (including integer means): the runtime's pairwise sum, in its order. */
   sumF(a: NDArray): number {
-    if (!(a.ndim === 1 && a.strides[0] > 0) && !a.isC()) bail("a strided sum");
+    if (!(a.ndim === 1 && a.strides[0] > 0) && !H.packed(a)) bail("a strided sum");
     // (0 + the pairwise sum, as the interpreter's fold from 0: pairwise starts from -0, so an empty or all -0.0 array
     //  would give -0.0 where NumPy gives 0.0)
     const r = 0 + NS.pairwise(a.data, a.offset, a.size, a.ndim === 1 ? a.strides[0] : 1);
@@ -516,7 +539,7 @@ export const H = {
   },
   /** np.sum of an int64 or bool array, exact within ±(2^53-1); Stop polled every 2^16 elements. */
   sumI(c: Ctx, a: NDArray): number {
-    if (!a.isC()) bail("a strided sum");
+    if (!H.packed(a)) bail("a strided sum");
     if (a.dt === D.bool) return H.sumB(c, a.data as unknown as Uint8Array, a.offset, a.size);
     const d = a.data, o = a.offset, n = a.size;
     // (while the sizes add up to at most 2**53 - 1, every partial sum is exact)

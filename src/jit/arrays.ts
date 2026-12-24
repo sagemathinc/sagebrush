@@ -102,6 +102,24 @@ const E = {
     return Math.abs(r) >= 2 ** -126 || x === 0 ? r : NaN;
   },
   make: (dt: typeof D.float64, shape: number[]): NDArray => empty(shape, dt),
+  /**
+   * Whether NumPy keeps the result of these operations in column order (H.columns): decided for one operation after
+   * the other, as each makes an array that is an operand of the next.
+   */
+  columns(root: Step, xs: any[]): boolean {
+    const seen = new Map<Step, { shape: number[]; strides: number[]; ndim: number }>();
+    const made = (s: Step): { shape: number[]; strides: number[]; ndim: number } => {
+      let r = seen.get(s);
+      if (r) return r;
+      const from = s.map(x => typeof x !== "number" ? made(x) : xs[x] instanceof NDArray ? xs[x] : null).filter(x => x !== null);
+      const shape: number[] = from.map(x => x.shape).reduce(H.bshape), down = H.columns(shape, from);
+      r = { shape, ndim: shape.length, strides: shape.length < 2 ? [1] : shape[0] * shape[1] === 0 ? [0, 0] : down ? [1, shape[0]] : [shape[1], 1] };
+      seen.set(s, r);
+      return r;
+    };
+    const { strides, shape } = made(root);
+    return shape.length === 2 && strides[0] === 1 && shape[0] > 1 && shape[1] > 1;
+  },
   take(n: number): Float64Array {
     const r = room;
     room = null;
@@ -127,6 +145,8 @@ const E = {
   mod: (x: number, y: number) => y === 0 || y - y !== 0 ? NaN : O.floatDivmod(x, y)[1],
 };
 
+/** The operands of one operation: other operations, or leaves by their number. */
+type Step = (Step | number)[];
 // What is not finite stays so through these: only their result is tested. In x / y that holds for x.
 const CARRIES = ["add", "sub", "mul", "neg", "abs", "sqrt"];
 /** Room for the result of an operation in place. Taken out of here while in use: a signal handler can call another. */
@@ -179,11 +199,16 @@ function kernel(root: Inst, inner: Set<Inst>, inplace: boolean): { leaves: Value
     names.set(i, name);
     return name;
   };
+  const steps = new Map<Inst, Step>();
+  const step = (i: Inst): Step => {
+    if (!steps.has(i)) steps.set(i, i.args.map(v => inner.has(v as Inst) ? step(v as Inst) : leaves.indexOf(v)));
+    return steps.get(i)!;
+  };
   const result = visit(root, true), ty = root.ty as Ty & { k: "arr" };
   const arrays = leaves.map((v, k) => v.ty!.k === "arr" ? k : -1).filter(k => k >= 0);
   const all = (f: (k: number) => string, by: string) => arrays.map(f).join(by);
   const head = leaves.map((v, k) => v.ty!.k === "arr"
-    ? `const d${k} = x${k}$.data, w${k} = x${k}$.ndim - 1, r${k} = w${k} === 1 && x${k}$.shape[0] !== 1 ? x${k}$.strides[0] : 0, s${k} = x${k}$.shape[w${k}] !== 1 ? x${k}$.strides[w${k}] : 0; let p${k} = x${k}$.offset;`
+    ? `const d${k} = x${k}$.data, w${k} = x${k}$.ndim - 1; let r${k} = w${k} === 1 && x${k}$.shape[0] !== 1 ? x${k}$.strides[0] : 0, s${k} = x${k}$.shape[w${k}] !== 1 ? x${k}$.strides[w${k}] : 0, p${k} = x${k}$.offset;`
     : `if (typeof x${k}$ === "bigint") H.bail("an int past 2**53"); const x${k} = +x${k}$;`);
   const body = (at: (k: number) => string) => [...first.map(l => l.replace(/AT(\d+)/, (_, k) => at(+k))), ...lines, `o[q + j] = ${result};`].join("\n");
   const shape = arrays.length === 1 ? `x${arrays[0]}$.shape.slice()` : `[${all(k => `x${k}$.shape`, ", ")}].reduce(H.bshape).slice()`;
@@ -192,7 +217,11 @@ function kernel(root: Inst, inner: Set<Inst>, inplace: boolean): { leaves: Value
     `let bad = 0; const S = 9007199254740991;`, ...head, ...once,
     `const shape = ${shape};`,
     `let n = shape[shape.length - 1], m = shape.length === 2 ? shape[0] : 1;`,
-    inplace ? `const direct = E.direct(c, target, last, own, shape, [${all(k => `x${k}$`, ", ")}]), o = direct ? target.data : E.take(m * n), start = direct ? target.offset : 0;` : `const out = E.make(E.${ty.el.rep}, shape), o = out.data;`,
+    inplace ? `const direct = E.direct(c, target, last, own, shape, [${all(k => `x${k}$`, ", ")}]), o = direct ? target.data : E.take(m * n), start = direct ? target.offset : 0;` : [
+      // (an operand whose rows are closer together than its columns: the loop runs down the columns)
+      `let out; if (m > 1 && (${all(k => `(r${k} !== 0 && Math.abs(r${k}) < Math.abs(s${k}))`, " || ")}) && E.columns(STEPS, [${leaves.map((_, k) => `x${k}$`).join(", ")}])) {`,
+      `const t = m; m = n; n = t; ${arrays.map(k => `{ const t = r${k}; r${k} = s${k}; s${k} = t; }`).join(" ")}`,
+      `out = H.turned(E.make(E.${ty.el.rep}, [m, n])); } else out = E.make(E.${ty.el.rep}, shape);`, `const o = out.data;`].join("\n"),
     // (rows that follow each other are one row)
     `if (m > 1 && ${all(k => `s${k} === 1 && r${k} === n`, " && ")}) { n *= m; m = 1; }`,
     `for (let i = 0, q = ${inplace ? "start" : 0}; i < m; i++, q += n) {`, `if (INTR[0] & 17) H.intr(c);`,
@@ -203,7 +232,7 @@ function kernel(root: Inst, inner: Set<Inst>, inplace: boolean): { leaves: Value
     inplace ? `if (!direct) E.give(c, target, last, own, o, shape); return target;` : `return out;`, `};`,
   ].join("\n");
   // eslint-disable-next-line @typescript-eslint/no-implied-eval
-  return { leaves, src, run: new Function("H", "INTR", "E", src)(H, INTR, E) };
+  return { leaves, src, run: new Function("H", "INTR", "E", "STEPS", src)(H, INTR, E, step(root)) };
 }
 
 /**

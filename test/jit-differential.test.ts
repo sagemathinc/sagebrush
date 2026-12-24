@@ -59,7 +59,8 @@ function snapshot(x: any): unknown {
   if (x instanceof NDArray) {
     const bytes = Buffer.from(x.data.buffer, x.data.byteOffset, x.data.byteLength);
     const w = x.data.BYTES_PER_ELEMENT;
-    return [Obj.typeName(x), x.dt.name, x.shape, positions(x).map(i => bytes.toString("hex", w * i, w * (i + 1))).join("")];
+    // (the order in memory too: a later sum adds in it)
+    return [Obj.typeName(x), x.dt.name, x.shape, x.shape.map((n, d) => n > 1 && x.size ? x.strides[d] : 0), positions(x).map(i => bytes.toString("hex", w * i, w * (i + 1))).join("")];
   }
   if (Array.isArray(x)) return [Obj.typeName(x), x.map(snapshot)];
   if (x instanceof Obj.FloatBox) return ["FloatBox", floatBits(x, x.v)];
@@ -181,7 +182,7 @@ function edges(): Row[] {
     ["return a.sum(), np.mean(a)", "np.array([np.inf, -np.inf]), 0, 0", "undo"],
     ["return a.sum(), np.mean(a)", "np.array([np.inf, 1.0]), 0, 0"],
     ["return a.sum(), np.mean(a)", "np.array([np.nan, 1.0]), 0, 0"],
-    ["b = np.copy(a)\nreturn b, a.copy(), b.sum()", "np.arange(6.0).reshape(2, 3).T, 0, 0", "undo"],
+    ["b = np.copy(a)\nreturn b, a.copy(), b.sum()", "np.arange(6.0).reshape(2, 3).T, 0, 0"],
     ["return x.sqrt()", "None, 2.0, 0", "refuse"],
     ["return x.isfinite()", "None, np.float64(2.0), 0", "refuse"],
     // what Codex's review of enumerate, zip, seeds and defaults found
@@ -3293,6 +3294,17 @@ function edges(): Row[] {
   for (const op of ["/", "//", "%"]) for (const x of ["5", "2**54", "5.", "np.float64(5.)"])
     risks.push([`return x ${op} y`, `${x}, 0`]);
   for (const [body, xy] of risks) rows.push([prefix + body, "np.ones(2), " + xy, "undo"]);
+  // operands in every order in memory: the result's order is NumPy's, and with it the last digit of a sum of it
+  const layouts = ["m", "m.T", "m.T[::-1]", "m[::2]", "m.T[:, ::2]", "m[:1]", "m.T[:1]", "m[:, :1]", "m.T[:, :1]", "m[0]", "m[:0]", "q", "q.T"];
+  const other = (s: string) => s.replace("m", "(m * 0.7)").replace("q", "(q + 0.3)");
+  const wide = layouts.filter(s => s !== "m[0]");
+  for (const u of wide) {
+    const at = (args: string) => args.replace(/\bm\b/g, "(np.arange(1., 36.).reshape(5, 7) / 7)").replace(/\bq\b/g, "(np.arange(1., 26.).reshape(5, 5) / 9)");
+    rows.push(["b = a * 1.1\nreturn b", at(`${u}, 0, 0`), "any"], ["b = a * 1.1\nreturn np.sum(b), np.mean(b), np.sum(a)", at(`${u}, 0, 0`), "any"],
+      ["return np.sqrt(a), a > 0.5, np.sqrt(a) + a", at(`${u}, 0, 0`), "any"]);
+    for (const v of layouts) rows.push(["b = a + x\nreturn b, b < x", at(`${u}, ${other(v)}, 0`), "any"],
+      ["b = (a + x) * y\nreturn b, np.sum(b)", at(`${u}, ${other(v)}, ${u}`), "any"], ["b = (a + x) * y\nreturn b", at(`${other(v)}, ${u}, ${v}`), "any"]);
+  }
   return rows;
 }
 
