@@ -74,7 +74,8 @@ retried). A dropped message isn't a duplicate: sending it again (the same id) ru
   steer the turn can take now is recorded (`dispatching`) before the agent is given it (one it can't take is queued
   like any message, never recorded as on its way): if that can't be written the agent never gets it and the send
   fails (sending it again runs it once); once it is, it's sent (sending it again is a duplicate), and a restart that
-  finds no outcome after it reports it `possibly_delivered` and doesn't run it again;
+  finds no outcome after it reports it `possibly_delivered` and doesn't run it again. A steer may name the turn it's for
+  (`turn`): if that one isn't running, it's refused (`NOT_ALLOWED`), and nothing of it is logged;
 - or else is queued (`queued`). Queued messages run together as the next turn when this one ends (one of Claude
   Code's own commands, `/compact`, in a turn of its own: its line has `command`), before anything sent later, even if the turn's chunk couldn't be closed (it stays in `live.jsonl` and closes later).
 
@@ -98,7 +99,7 @@ outright. If the move fails, the conversation stays as it was and removing can b
 ```
 chat.create {agent: "claude"|"codex", title?, key?}         -> {conversation}   (the same key again: the one it made)
 chat.list {}                                                -> {chats: [meta + last, running, queued], claudeModels}
-chat.send {conversation, id, text, steer?}                  -> {state: started|delivered|queued|duplicate}
+chat.send {conversation, id, text, steer?, turn?}           -> {state: started|delivered|queued|duplicate}
 chat.events {conversation, after, max?}                     -> {events, last}
 chat.questions {conversation}                               -> {questions}   (its agent's open questions: docs/tools.md)
 chat.answer {conversation, question, id, text}              -> {state: as chat.send, or closed}

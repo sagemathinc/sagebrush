@@ -76,6 +76,9 @@ type Msg = { id: string; text: string; context?: unknown; command?: boolean };
 /** What of `q` runs as the next turn, and what waits for the one after: a command has a turn of its own. */
 const nextTurn = (q: Msg[]): [Msg[], Msg[]] => { const i = q.findIndex((x) => x.command), n = i < 0 ? q.length : i || 1; return [q.slice(0, n), q.slice(n)]; };
 
+/** Guidance for a turn that isn't running (any more): not taken, so the person has it back. */
+export class TurnOver extends Error { constructor() { super("the turn it was for has ended"); } }
+
 /** a question's text in the list, at most */
 const LIST_ASK = 300;
 const cut = (s: string, max: number) => { const c = [...s]; return c.length > max ? c.slice(0, max - 1).join("") + "…" : s; };
@@ -359,14 +362,16 @@ export class Chats {
   /** A message for the conversation: the person's, or (from) another agent's on this host (P6 messaging): logged as
    *  that agent's, given to the turn framed as quoted material from it, never as the person's instructions. `id` is
    *  the client's own, so a resend is harmless. No message closes a question but the answer to it (`answers`, from
-   *  answer() below). */
-  send(chat: string, m: { id: string; text: string; steer?: boolean; from?: string; context?: unknown; answers?: Question }): SendResult {
+   *  answer() below). `turn`: the turn a steer is for: into no other, nor one of its own (TurnOver). */
+  send(chat: string, m: { id: string; text: string; steer?: boolean; turn?: string; from?: string; context?: unknown; answers?: Question }): SendResult {
     if (this.paused) throw new Error(this.paused);
     const l = this.logs.get(chat);
     if (!l) throw new Error("no such conversation");
     const seen = this.seenIds(l);
     if (seen.has(m.id)) return "duplicate";
     if (this.withdrawn.has(`${chat}\0${m.id}`)) return "withdrawn";
+    const runs = this.running.get(chat);
+    if (m.turn !== undefined && (runs?.id !== m.turn || runs.ended)) throw new TurnOver();
     const text = m.text.slice(0, MAX_MESSAGE);
     // (what's owed goes first, so receipts keep their order: a log that won't take those won't take this message)
     const owing = this.payOwed(l);

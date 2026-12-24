@@ -295,12 +295,12 @@ export async function openHostChats(id: string) {
     const on = `${conv}:${msg}`;
     if (sending.has(on)) return;
     sending.add(on);
-    const running = !q<HTMLElement>(".hc-stop").hidden;
+    const running = !q<HTMLElement>(".hc-stop").hidden, turn = running && steer.checked ? l!.chats.turnIn(conv) : undefined;
     // (a message that isn't to go into the running turn waits for the next one, and closes no question)
     const asked = running && !steer.checked ? undefined : l!.chats.waiting(conv)[0];
     const r = await (async () => {
       if (!(await ensure())) return null;
-      if (!asked) return l!.chats.send(conv, msg, { steer: running && steer.checked });
+      if (!asked) return l!.chats.send(conv, msg, { steer: running && steer.checked, turn });
       const id = l!.chats.idFor(conv, msg), a = await l!.chats.answer(conv, asked.id, msg, id);
       if ("failed" in a) { l!.chats.unanswered(conv, msg, id); return a; }
       return a.state === "closed" ? { failed: "that question was answered or dismissed meanwhile" } : a;

@@ -5,6 +5,7 @@
 //   - a message without an answer stays in the chat, in doubt; it's never said not to be sent;
 //   - one the person takes back never runs, whenever it's delivered;
 //   - one sent twice runs once;
+//   - guidance for a turn goes into that one, or back to the person: into no other turn, and it's no turn of its own;
 //   - what comes after the page stopped waiting isn't done, also when this device or the host slept, or a clock was set;
 //   - all of it also when the page is loaded again at any moment, or another connection brings the message;
 //   - a host from before all this: nothing is sent to it again by itself; the same, but for what only a newer host can promise.
@@ -73,7 +74,7 @@ async function page({ ms = 1500, old = false, on = {}, kept } = {}) {
 async function reloaded(P) {
   const kept = structuredClone([...P.chats.unansweredAll(), ...P.chats.takenAll().map((x) => ({ ...x, taken: true }))]), Q = await page({ kept });
   P.drop();
-  for (const x of kept) if (x.taken) Q.chats.keepTaken(x.conversation, x.text, x.id, x.told); else Q.chats.unanswered(x.conversation, x.text, x.id, x.at, x.steer, x.passed);
+  for (const x of kept) if (x.taken) Q.chats.keepTaken(x.conversation, x.text, x.id, x.told); else Q.chats.unanswered(x.conversation, x.text, x.id, x.at, x.steer, x.passed, x.turn);
   return Object.assign(Q, { kept });
 }
 /** the messages the host's log says were taken back */
@@ -266,6 +267,61 @@ try {
     await idle(c.id); await sleep(100);
     ok(turnsIn(c.id) === 1, "…one turn in all", turnsIn(c.id));
     Q.drop();
+  }
+  // (…and that one has ended by then, and the next runs: with the page loaded again or not; kept by a page that didn't say
+  //  which turn; and to a host that isn't told which)
+  for (const how of ["loaded again", "not loaded again", "kept without its turn", "found over by the host"]) {
+    const P = await page(), c = await P.chats.create("claude");
+    let t = await P.chats.open(c.id);
+    writeFileSync(process.env.STUB_HOLD, "sales");
+    await P.chats.send(c.id, "summarize sales"); await P.chats.send(c.id, "review expenses");
+    await until(() => P.chats.turnIn(c.id), 5000);
+    const first = P.chats.turnIn(c.id);
+    P.line.freeze();
+    const sent = P.chats.send(c.id, "only December", { steer: true });
+    await sleep(100);
+    let Q = P;
+    if (how !== "not loaded again") { Q = await reloaded(P); ok(Q.kept.some((x) => x.text === "only December" && x.steer && x.turn === first), "(kept with the turn it's for)", Q.kept); }
+    else { await sent; P.drop(); }
+    if (how === "kept without its turn") { const x = Q.kept.find((x) => x.steer); Q.chats = new HostChats(Q.caller, Q.chats.on); Q.chats.unanswered(c.id, x.text, x.id, x.at, true); }
+    const next = async () => { writeFileSync(process.env.STUB_HOLD, "expenses"); return until(() => turnsIn(c.id) === 2 && H.chats.isRunning(c.id), 10_000); };
+    if (how === "found over by the host") {
+      // (the page read the log while the first still ran; it ends before the host has the message)
+      await Q.open();
+      const real = Q.client;
+      Q.client = { ...real, dated: true, call: async (m, p, ms) => { if (m === "chat.send") { ok(p.turn === first, "(the host is told which turn it's for)", p); await next(); } return real.call(m, p, ms); } };
+    } else ok(await next(), "(the turn it was for ends, and the next one runs)");
+    if (!Q.client) await Q.open();
+    t = await Q.chats.open(c.id); await Q.chats.resume();
+    ok(await until(() => Q.boxed.join() === "only December", 5000) && box(Q) === "unsent:only December", `guidance for a turn that ended, another running by then (${how}): its words are the person's again`, [Q.boxed, box(Q)]);
+    await sleep(200);
+    ok(!said(c.id).includes("only December") && !user(t, "only December").length && await until(() => !Q.chats.takenAll().length, 3000), "…it didn't go into that one, and isn't in the chat", said(c.id));
+    rmSync(process.env.STUB_HOLD); await idle(c.id); await sleep(100);
+    ok(turnsIn(c.id) === 2 && !said(c.id).includes("only December"), "…nor did it run after", [turnsIn(c.id), said(c.id)]);
+    Q.drop();
+  }
+  // (sent as that turn ends, nothing frozen; and by hand, to a host from before it was told which turn)
+  {
+    const P = await page(), c = await P.chats.create("claude"), t = await P.chats.open(c.id), real = P.client;
+    writeFileSync(process.env.STUB_HOLD, "sales");
+    await P.chats.send(c.id, "summarize sales"); await P.chats.send(c.id, "review expenses");
+    await until(() => P.chats.turnIn(c.id), 5000);
+    const first = P.chats.turnIn(c.id), next = async () => { writeFileSync(process.env.STUB_HOLD, "expenses"); await until(() => turnsIn(c.id) === 2, 10_000); };
+    P.client = { ...real, dated: true, call: async (m, p, ms) => { if (m === "chat.send") await next(); return real.call(m, p, ms); } };
+    const r = await P.chats.send(c.id, "only December", { steer: true });
+    ok(r.failed === "the turn it was for has ended" && !said(c.id).includes("only December") && !user(t, "only December").length, "guidance sent as its turn ends: refused, and why; it isn't in the chat, nor in the next turn", [r, said(c.id)]);
+    P.client = real;
+    await until(() => P.chats.turnIn(c.id) && P.chats.turnIn(c.id) !== first, 5000);
+    const late = await P.chats.send(c.id, "only December", { steer: true, turn: first });
+    ok(late.failed === "the turn it was for has ended" && !said(c.id).includes("only December"), "…said for that turn once it's known to be over: not sent", late);
+    P.old = true;
+    P.chats.unanswered(c.id, "only January", "m-jan", Date.now(), true, false, first);
+    const again = await P.chats.sendAgain(c.id, "m-jan"); await sleep(200);
+    ok(again?.refused && again.unsure === "the turn it was for has ended" && !said(c.id).includes("only January") && user(t, "only January")[0]?.doubt, "…sent again by hand, to an older host: not into the turn that runs now, and why; it stays, in doubt", [again, said(c.id)]);
+    P.old = false;
+    const now = await P.chats.send(c.id, "only expenses", { steer: true });
+    ok(now.state === "delivered" && turnsIn(c.id) === 2, "…guidance for the one that runs goes into it", now);
+    rmSync(process.env.STUB_HOLD); await idle(c.id); P.drop();
   }
   // ---- a second connection (another tab, another device) brings the message, waiting behind a turn, after it was taken back here
   {

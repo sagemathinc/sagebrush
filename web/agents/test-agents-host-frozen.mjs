@@ -229,6 +229,33 @@ try {
     await settled();
     ok("HZ-steer-one", count() === n0 && once("go this way") === 1, "…and never runs as a turn of its own", { turns: count(), n0, said: said(A) });
   }
+  // ---- …and that turn has ended by then, and the next one runs: the words are the person's again
+  for (const how of ["the page loaded again", "the page as it was", "sent while nothing is reached"]) {
+    const words = `guidance, ${how}`, first = `sales, ${how}`, second = `expenses, ${how}`, n0 = count();
+    writeFileSync(process.env.STUB_HOLD, first);
+    await say(first);
+    await until(`document.querySelector("#send").textContent === "Steer"`, 10000);
+    H.chats.send(A, { id: `m-next-${n0}`, text: second });
+    await sleep(200);
+    const next = async () => { writeFileSync(process.env.STUB_HOLD, second); for (let i = 0; i < 100 && count() < n0 + 2; i++) await sleep(50); };
+    frozen = true;
+    if (how === "sent while nothing is reached") { await until(`!document.querySelector("#threads .thost .conn.on")`, 40000); await next(); }
+    await type(words); await click("#send");
+    if (how === "the page as it was") await until(inDoubt(words), 20000); else await sleep(400);
+    held.splice(0); // (that line never delivers it)
+    if (how !== "sent while nothing is reached") await next();
+    if (how === "the page loaded again") await go(`${origin}/agents/?speed=20&chat=${A}`);
+    thaw(); await connected();
+    const got = await seen(`${inBox}.includes(${JSON.stringify(words)}) && !${row(words)}`, 20000);
+    await sleep(1000);
+    ok("HZ-steer-next", got && (await ev(inBox)).includes(words) && !once(words) && count() === n0 + 2, `guidance for a turn that ended, the next one running (${how}): it doesn't go into that one, and is in the box again`, { box: await ev(inBox), said: said(A), turns: [n0, count()] });
+    rmSync(process.env.STUB_HOLD);
+    await settled();
+    ok("HZ-steer-kept", !once(words) && count() === n0 + 2 && (await ev(inBox)).includes(words), "…it stays there, and doesn't run after", { box: await ev(inBox), said: said(A) });
+    // (sent now, it's a message like any)
+    await box(); await enter(); await until(turns(n0 + 3), 15000);
+    ok("HZ-steer-then", once(words) === 1, "…until the person sends it", said(A));
+  }
 
   // ---- a host from before calls had a time and could be taken back
   {

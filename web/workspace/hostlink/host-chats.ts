@@ -54,8 +54,8 @@ type Caller = { call(method: string, params?: unknown, ms?: number): Promise<Rep
  *  - in the box, neither: it didn't go, and only its id is kept, for the same words sent again. */
 type Sent = {
   conversation: string; id: string; text: string; at?: number; taken?: true; told?: true;
-  /** it was for the turn that ran then */
-  steer?: true;
+  /** guidance for a turn that ran then: that one's id (none: kept by a page from before it was) */
+  steer?: true; turn?: string;
   /** the host has one that was sent after it */
   passed?: true;
   /** a call with it is on its way; one got no answer; one was refused on this connection */
@@ -71,6 +71,8 @@ export type SendOutcome = { state: string; id: string } | { failed: string; id: 
 /** a send without an answer goes again by itself for this long */
 export const RESEND_MS = 120_000;
 const NO_METHOD = -32601;
+/** why guidance for a turn isn't sent, once that one isn't running (the host says the same: chats.ts TurnOver) */
+const TURN_OVER = "the turn it was for has ended";
 /** A conversation as this browser keeps it: its thread, and the last event in it. */
 export type KeptChat = { thread: Thread; last: number; turnSeq: number };
 type Conv = { thread: Thread; last: number; turnSeq: number; loading: Promise<void> | null; asking?: string; again?: boolean; problem?: string; sending?: Set<string> };
@@ -269,20 +271,23 @@ export class HostChats {
   }
 
   /** Send the person's message: it starts a turn, is steered into the running one (steer, when the agent takes it),
-   *  or waits for the next. `id`: the message's own id, to send the same message again harmlessly. */
-  async send(conversation: string, text: string, o: { steer?: boolean; id?: string } = {}): Promise<SendOutcome> {
+   *  or waits for the next. `id`: the message's own id, to send the same message again harmlessly. `turn`: the one it's to
+   *  be steered into (default: the one running); it goes into no other, and starts none. */
+  async send(conversation: string, text: string, o: { steer?: boolean; turn?: string; id?: string } = {}): Promise<SendOutcome> {
     const id = o.id ?? this.idFor(conversation, text), had = this.sent.get(id), t = this.convs.get(conversation)?.thread;
+    const runs = this.turnIn(conversation), turn = o.steer ? o.turn ?? runs : undefined;
     let p = had;
     if (!p || p.at === undefined) {
+      if (t && turn !== runs && o.steer) return { failed: TURN_OVER, id };
       const full = this.full(text);
       if (full) return { failed: full, id };
       if (p) this.forget(p);
-      this.sent.set(id, (p = { conversation, id, text, at: Date.now(), ...(o.steer && !(t && !runningTurn(t)) ? { steer: true as const } : {}) }));
+      this.sent.set(id, (p = { conversation, id, text, at: Date.now(), ...(o.steer && (turn || !t) ? { steer: true as const } : {}), ...(turn ? { turn } : {}) }));
     }
     // (shown at once; its own event from the host then says where it goes)
     if (this.show(p)) this.on.change?.(conversation);
     p.going = true;
-    const r = await this.client.call("chat.send", { conversation, id, text, ...(o.steer ? { steer: true } : {}) });
+    const r = await this.client.call("chat.send", { conversation, id, text, ...(o.steer ? { steer: true } : {}), ...(p.turn ? { turn: p.turn } : {}) });
     p.going = false;
     const state = (r.result as { state?: string } | undefined)?.state;
     // (settled meanwhile: its event came, though its answer may not have; or it was taken back elsewhere)
@@ -295,7 +300,7 @@ export class HostChats {
       this.forget(p);
       this.unshow(p);
       // (these are words from the box, whose first sending was taken back elsewhere: a message of their own)
-      return had && had !== p ? this.send(conversation, text, { steer: o.steer }) : { state, id };
+      return had && had !== p ? this.send(conversation, text, { steer: o.steer, turn: o.turn }) : { state, id };
     }
     if (state) {
       this.landed(p);
@@ -329,6 +334,10 @@ export class HostChats {
     const l = [...this.sent.values()].filter((p) => p.at !== undefined);
     return l.length >= UNSURE_MAX || l.reduce((n, p) => n + p.text.length, text.length) > UNSURE_CHARS ? `${l.length} messages to this host have no answer yet` : null;
   }
+  /** The turn that runs in a conversation, as far as it's read here. */
+  turnIn(conversation: string): string | undefined { const t = this.convs.get(conversation)?.thread; return t && runningTurn(t, "agent")?.turn_id; }
+  /** Guidance whose turn isn't the one that runs: it's for no other. */
+  private over(p: Sent): boolean { return !!p.steer && (!p.turn || p.turn !== this.turnIn(p.conversation)); }
   private entry(p: Sent): UserEntry | undefined { return this.convs.get(p.conversation)?.thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === p.id); }
   /** Whether the host's log, as far as it's read here, has it. */
   private logged(p: Sent): boolean { return !!this.entry(p) && !this.convs.get(p.conversation)!.sending?.has(p.id); }
@@ -336,7 +345,7 @@ export class HostChats {
   private show(p: Sent): boolean {
     const c = this.convs.get(p.conversation);
     if (!c || p.at === undefined || this.entry(p)) return false;
-    c.thread.entries.push({ kind: "user", id: p.id, text: p.text, mode: p.steer && runningTurn(c.thread) ? "steer" : "sent", time: p.at, ...(p.doubt ? { doubt: true as const } : {}) });
+    c.thread.entries.push({ kind: "user", id: p.id, text: p.text, mode: p.steer && !this.over(p) ? "steer" : "sent", time: p.at, ...(p.doubt ? { doubt: true as const } : {}) });
     (c.sending ??= new Set()).add(p.id);
     return true;
   }
@@ -354,7 +363,7 @@ export class HostChats {
     if (this.logged(p)) return p.taken ? "tell" : "there";
     // (the host could still get it from a frozen connection, if it takes what comes late)
     if (p.at === undefined || p.going || !read || !this.client.dated) return "wait";
-    return p.refused || p.passed || Date.now() - p.at >= RESEND_MS || (p.steer && !runningTurn(this.convs.get(p.conversation)!.thread)) ? "back" : "again";
+    return p.refused || p.passed || Date.now() - p.at >= RESEND_MS || this.over(p) ? "back" : "again";
   }
   /** …for each of a conversation, in the order they were sent, and done. */
   private settle(conversation: string, read: boolean) {
@@ -375,10 +384,13 @@ export class HostChats {
     this.forget(p);
     if (p.at === undefined) this.on.landed?.(p.conversation, p.text);
   }
-  /** One in doubt, sent once more, with its own id. */
+  /** One in doubt, sent once more, with its own id. (Guidance whose turn is over isn't: it's given back once the host's log
+   *  says that this one never came.) */
   async sendAgain(conversation: string, id: string): Promise<SendOutcome | null> {
     const p = this.sent.get(id);
-    return p?.at === undefined || p.going ? null : this.send(conversation, p.text, { id, steer: p.steer });
+    if (p?.at === undefined || p.going) return null;
+    if (this.over(p)) { p.refused = true; void this.catchUp(conversation); return { unsure: TURN_OVER, id, refused: true }; }
+    return this.send(conversation, p.text, { id, steer: p.steer, turn: p.turn });
   }
   /** The person takes back a message in doubt: its words are theirs at once (on.back), and the host is told. */
   async takeBack(conversation: string, id: string): Promise<{ was: Told; text: string } | null> {
@@ -425,9 +437,9 @@ export class HostChats {
   idFor(conversation: string, text: string): string { return this.of(conversation).find((p) => p.text === text && p.at === undefined && !p.taken)?.id ?? newId(); }
   /** A message whose fate isn't known, from before the page was loaded again, or sent otherwise (an answer to a question):
    *  in doubt since `at`, or in the box. */
-  unanswered(conversation: string, text: string, id: string, at?: number, steer?: boolean, passed?: boolean) {
+  unanswered(conversation: string, text: string, id: string, at?: number, steer?: boolean, passed?: boolean, turn?: string) {
     if (this.sent.has(id)) return;
-    const p: Sent = { conversation, id, text, ...(at === undefined ? {} : { at, doubt: true }), ...(steer ? { steer: true as const } : {}), ...(passed ? { passed: true as const } : {}) };
+    const p: Sent = { conversation, id, text, ...(at === undefined ? {} : { at, doubt: true }), ...(steer ? { steer: true as const } : {}), ...(turn ? { turn } : {}), ...(passed ? { passed: true as const } : {}) };
     this.sent.set(id, p);
     this.show(p);
   }
@@ -438,8 +450,8 @@ export class HostChats {
   /** Whether what the host says next may be that it has a message of this conversation which got no answer. */
   waitsForAnswer(conversation: string): boolean { return this.of(conversation).some((p) => p.doubt || !p.going); }
   /** The messages whose fate isn't known, in the order they were sent, for the page to keep as it goes; on their way too. */
-  unansweredAll(): { conversation: string; id: string; text: string; at?: number; steer?: true; passed?: true }[] {
-    return [...this.sent.values()].filter((p) => !p.taken).map(({ conversation, id, text, at, steer, passed }) => ({ conversation, id, text, ...(at === undefined ? {} : { at }), ...(steer ? { steer } : {}), ...(passed ? { passed } : {}) }));
+  unansweredAll(): { conversation: string; id: string; text: string; at?: number; steer?: true; turn?: string; passed?: true }[] {
+    return [...this.sent.values()].filter((p) => !p.taken).map(({ conversation, id, text, at, steer, turn, passed }) => ({ conversation, id, text, ...(at === undefined ? {} : { at }), ...(steer ? { steer } : {}), ...(turn ? { turn } : {}), ...(passed ? { passed } : {}) }));
   }
   /** …and those taken back that the host hasn't confirmed. */
   takenAll(): { conversation: string; id: string; text: string; told?: true }[] {
