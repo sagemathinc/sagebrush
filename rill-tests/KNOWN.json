@@ -3419,6 +3419,311 @@
    "class": "not-implemented",
    "reason": "a method among with()'s data: refused by name (A3: S3 methods; design/rill.md section 14)",
    "sha256": "e85fc71feee5933ba387157542969faac31a73898b31ac704e54d2138c6b1583"
+  },
+  "rill-tests/distributions/test_8.R#d8-qbinom-size": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, for a size in [-1/2, 0) too, where R gives -0; print gives 0 in both",
+   "sha256": "18667eee78fe58960bb72988bc05738b3af05d48f4eb56f4e3c60359e7e76a71"
+  },
+  "rill-tests/distributions/test_9.R#d9-dnorm-near-mean": {
+   "class": "r-inexact",
+   "reason": "R's densities within 5 sd of the mean are up to 8 ulps from the exact ones; exact 0.110920834679455543 and 0.0656158147746766023 (200 bits)",
+   "sha256": "4671f8b7bd9766c4c307c2b9bb48dd4b4d01344b3435e3b0ec633c7dfe9ff429"
+  },
+  "rill-tests/distributions/test_9.R#d9-dnorm-last": {
+   "class": "r-inexact",
+   "reason": "R gives 0 from about z = 38.57 on, where the exact density, 3.0e-324 at 38.575, still rounds to the smallest double",
+   "sha256": "f4fd85081c460977f3926ecc656cb05007c1a80c3f705b20bc85c49da94b7a9a"
+  },
+  "rill-tests/distributions/test_9.R#d9-dnorm-wide": {
+   "class": "r-inexact",
+   "reason": "x - mean is past the doubles, z = 3.4 is not: the exact density is 1.232219168473020e-311, its log -715.8951",
+   "sha256": "fe7550e44ea4d373e3df5b75abc74ce92f93ca46c8e6c4326364a61f358fe0d7"
+  },
+  "rill-tests/distributions/test_9.R#d9-dnorm-deep": {
+   "class": "r-inexact",
+   "reason": "exp(-z^2 / 2) is subnormal here and has few digits, the density isn't: exact 1.99103619048361682e-109, 9.73984679382090146e-111, 1.04123809487226171e-112 (200 bits)",
+   "sha256": "53533c63466dcba4639efda5fc300aaa68f89446d457162216740595883bd236"
+  },
+  "rill-tests/distributions/test_9.R#d9-dnorm-scaled": {
+   "class": "r-inexact",
+   "reason": "R's densities are up to z^2 ulps off for an sd other than 1; exact 2.105208764112090e-196, 6.529076060208404e-141, 5.124465523838681e-228, 8.273967411667140e-79, 3.019283595875380e-19",
+   "sha256": "e4c47633885ec2b78b49ce42edaf38e26564a5030cd325ab5eae2728422ec6e0"
+  },
+  "rill-tests/distributions/test_9.R#d9-dnorm-smallest-sd": {
+   "class": "r-inexact",
+   "reason": "z = 10: the exact density is 7.69459862670264122e+287 (200 bits), R gives Inf",
+   "sha256": "5998963e2d6ef0e7d2ae909e3cae95133848088d5a44f873cb023d4d0d19f004"
+  },
+  "rill-tests/distributions/test_9.R#d9-dnorm-log-order": {
+   "class": "r-inexact",
+   "reason": "another order of the sum: exact -5.270521284434292679 and -2.155229265078827807 (250 bits), R is one double further off",
+   "sha256": "ac6148f53a87b45a4887cb6f3acea9aed0ae320faa75e6b14f5461dd1bdaea98"
+  },
+  "rill-tests/distributions/test_9.R#d9-dnorm-zero": {
+   "class": "r-inexact",
+   "reason": "R's density is 0 from z = 38.57 on whatever sd; exact 2.40801265505495637e-126, 2.0890872494291343e-131 (200 bits)",
+   "sha256": "263cb802a096250a1f9339b94006aca679c6e55dd05f0de3b988c25994695546"
+  },
+  "rill-tests/distributions/test_9.R#d9-dnorm-end": {
+   "class": "r-inexact",
+   "reason": "R's density is 0 from z = 38.57 on whatever sd; exact 4.5437e-53, 2.5478e-53, 1.4283e-53, 6.6000e-54, 1.178e-322, 8.108e-324, 5.57e-325 (mpmath, 200 bits)",
+   "sha256": "da23d01e7be76519df0a355e11afb7f3194ef8fcd0d75fb812bb80600b351ac0"
+  },
+  "rill-tests/dist-inexact/test_1.R#r-matched-dnorm-9": {
+   "class": "r-inexact",
+   "reason": "R's density is 0 from z = 38.57 on whatever sd; at z = 40 the exact one is 1.23686027374622185e-77 (200 bits)",
+   "sha256": "be1e6be1e48efb865d5e667696ad71e56f1c7dc41a7147ed47398fb2e0f14985"
+  },
+  "rill-tests/distributions/test_10.R#d10-exp-upper": {
+   "class": "r-inexact",
+   "reason": "R's exponent rate * x is off in its last bit, which counts rate * x times in the result; exact, the first and the third: 1.88486415337185328e-92, 1.91303759755611245e-22 (mpmath, 200 bits)",
+   "sha256": "709de0bccb4558cc91db44c962aa7e0758292d78bffc4429115e51bfe0d0a7b8"
+  },
+  "rill-tests/distributions/test_10.R#d10-qexp-quotient": {
+   "class": "r-inexact",
+   "reason": "exact 1.30898675982022153, 3.28940727570578007 and 0.373378234477725018 (200 bits): R is one double off",
+   "sha256": "bb4b14bdb9e0e8801b0f0431638a4b343a1c4d71efb859785508955329839483"
+  },
+  "rill-tests/distributions/test_10.R#d10-exp-small-rate": {
+   "class": "r-inexact",
+   "reason": "R takes a rate below 2^-1024 as 0; the exact values are 1 - exp(-0.01) = 0.00995, -0.01, 1e-310, its log -713.8 and 1e300",
+   "sha256": "443902a009fa4ba9c1a2d18355f817525e7e1807014a04ac59fa2cc255cd2002"
+  },
+  "rill-tests/distributions/test_11.R#d11-qunif-upper": {
+   "class": "r-inexact",
+   "reason": "exact -0.470000000000000033 and -1.03000000000000010 (200 bits, for these doubles): R is within 2 ulps of the larger end, Rill within 1",
+   "sha256": "99c98bacaf1e7e49a425298c1d821bfc0644785782cd2fe26e370a1926394f76"
+  },
+  "rill-tests/distributions/test_11.R#d11-qunif-near-zero": {
+   "class": "r-inexact",
+   "reason": "the exact quantiles are -p, exp(p) - 1 and -exp(p): R loses their digits, or all of them, beside the end at -1",
+   "sha256": "375f6411ca7f0c4de476a9e23245c64a33dd812da42a37b4452f9a3f873ff529"
+  },
+  "rill-tests/distributions/test_11.R#d11-qunif-wide": {
+   "class": "r-inexact",
+   "reason": "max - min is past the doubles, the quantiles are not: R gives NaN and Inf",
+   "sha256": "d8e057b22b2ecca7d5af3766675674218874fb4efea4cc6cb60e5d914675afc5"
+  },
+  "rill-tests/distributions/test_11.R#d11-qunif-lower": {
+   "class": "r-inexact",
+   "reason": "R is within 2 ulps of the larger end, Rill within 1; exact for 0.9 on [-1.1, -0.4] -0.470000000000000013 (200 bits)",
+   "sha256": "207d3ae1499d7d2dfb1bb43e7650d1f81a7c5bf1f62b29024d246b6a691a914a"
+  },
+  "rill-tests/distributions/test_11.R#d11-qunif-lower-end": {
+   "class": "r-inexact",
+   "reason": "P(X <= max) = 1, so the quantile of 1 is max; and exactly -3.3306690738754696e-16 for 1 - 2^-53 on [-3, 0]: R's min + p (max - min) is rounded at the size of the interval",
+   "sha256": "6041710256e5f16458066ac255dfb75981e82edde7905196198fbba9e8bb198b"
+  },
+  "rill-tests/distributions/test_11.R#d11-qunif-halves": {
+   "class": "r-inexact",
+   "reason": "R is within 2 ulps of the larger end, Rill within 1; exact -0.744000000000000105, -0.654700000000000026, -0.650000000000000022, -0.645300000000000018, -0.55599999999999994, and the same back",
+   "sha256": "6beb0ac8ae1aa8a8aa83ef33194b4e289c13badc9d21ab20c69f22c0fe3d2590"
+  },
+  "rill-tests/tails/test_1.R#t17": {
+   "class": "r-inexact",
+   "reason": "the density is (1 + x/5)^-6 at x = 1e-30, its log -1.2e-30 (mpmath); R gives -1e-30",
+   "sha256": "c17ac1a0d03eafb075008d1a457ab6dac42b57a7c4beb5126b58411d1fce3da1"
+  },
+  "rill-tests/tails/test_1.R#t18": {
+   "class": "r-inexact",
+   "reason": "P(Z <= -38.48) = 3.0423151e-324 (mpmath), 0.616 of the smallest double, which is therefore the nearest one; R gives 0",
+   "sha256": "424fbc75ebec97600effddaf662d30f99dd4b49fe69e587f5a5787ca583cb418"
+  },
+  "rill-tests/tails/test_1.R#t19": {
+   "class": "r-inexact",
+   "reason": "the density is (1 + x/5)^-6 at x = 1e-20, its log -1.2e-20 (mpmath); R gives -1e-20",
+   "sha256": "f9e8f927e2ac6bc12378f24670aea7cf59bfb23e0a2dfbb47bc3da8403f1e39e"
+  },
+  "rill-tests/tails/test_1.R#t22": {
+   "class": "r-inexact",
+   "reason": "exact: 0.0026273580250990726248 (mpmath), Rill's is the nearest double; R is 4 units in the last place off",
+   "sha256": "4c32cc0d0f85593401e426e92a9233fbeeb453b06fc863983616cbdfd9388d29"
+  },
+  "rill-tests/tails/test_1.R#t23": {
+   "class": "r-inexact",
+   "reason": "exact: -7.8751955743075689603e+62 (mpmath), Rill's is the nearest double; R is 2 units in the last place off",
+   "sha256": "9476356c820540080ec50a57657fc3f70e6e3911fb556d9f8389b224a4c4ed2e"
+  },
+  "rill-tests/tails/test_1.R#t24": {
+   "class": "r-inexact",
+   "reason": "exact: 1.7748443057223354e-30 (mpmath, 900 bits); R gives 0",
+   "sha256": "bf42304519c8b8d5206a2038d3bf7a99518fed4507bdca341095272b738aa357"
+  },
+  "rill-tests/distributions/test_8.R#d8-qnorm-log-centre": {
+   "class": "r-inexact",
+   "reason": "exactly 2.9064941568900345e-17, 1.6821076280248870e-16, -1.1008087966468800e-16, 0.64586998620126358, 1.4263501089171918; Rill is within 2 units in the last place, R farther (section 14)",
+   "sha256": "ecb2d4e8cdff3118504716084057b09a2f623bf03e3bd4ccf34a33c55e937857"
+  },
+  "rill-tests/quant/test_1.R#quant-2": {
+   "class": "r-inexact",
+   "reason": "R's quantile is 5 units in the last place off: exactly -29.63818020329221195, whose nearest double Rill gives (design/rill.md section 14)",
+   "sha256": "11e9c43f8ed3dcbf1b0f45cb26216199a0d8b060bdd5eb05bfed21a7d484772a"
+  },
+  "rill-tests/quant/test_1.R#quant-3": {
+   "class": "r-inexact",
+   "reason": "the exact quantile is 1.6821076280248870e-16, whose nearest double Rill gives; R 2.78e-16 (design/rill.md section 14)",
+   "sha256": "d89a83715bf50a8d13416ce20e074d17e474f16220a956110866b7eb414bd73a"
+  },
+  "rill-tests/quant/test_1.R#quant-6": {
+   "class": "r-inexact",
+   "reason": "the mean of the two doubles is nearest to 0.37695384216667288 (exact fractions); R's is one double lower (design/rill.md section 14)",
+   "sha256": "0336e7222c87fdd064b4cd8d232632dc2fe701a727620d67e92b9ff6b97c8edd"
+  },
+  "rill-tests/quant/test_1.R#quant-7": {
+   "class": "zero-sign",
+   "reason": "the mean of two negative zeros is -0 in Rill, as the IEEE sum gives it, and +0 in R (design/rill.md section 14)",
+   "sha256": "d28657d2957201fe0711c336b0105fde9560268d59a15936309f61fff2e80cc5"
+  },
+  "rill-tests/distributions/test_14.R#d14-qexp-rate-zero": {
+   "class": "r-inexact",
+   "reason": "the limit for a rate of 0 is Inf for every p > -Inf; R gives NaN for -760 and -800",
+   "sha256": "8aad1d61fe4b7147af015903bae0a65c713898789c74bcefa91dc8b23e5aa53e"
+  },
+  "rill-tests/distributions/test_14.R#d14-qexp-tiny-rate": {
+   "class": "r-inexact",
+   "reason": "exact 3.66787458417769842e-38, 8.63363637721391265e-21 and 2.8223507304719457e-14 (mpmath); R gives NaN, NaN and Inf",
+   "sha256": "86dfe0797fb100a7d4eb2bdf43580e4dc800a2a6cde69570e55d3805ee531bee"
+  },
+  "rill-tests/distributions/test_14.R#d14-dexp-far": {
+   "class": "r-inexact",
+   "reason": "exact 4.18873988004803373e-22 and 8.63363637721345793e-31 (mpmath); R gives 4.1996e-22 and 0",
+   "sha256": "58b8f55de50f7669f299168551a3e2941b635189853f6cf312d6bddf871f92e9"
+  },
+  "rill-tests/distributions/test_14.R#d14-dexp-least-rate": {
+   "class": "r-inexact",
+   "reason": "the density is rate exp(-rate), 2^-1074 to all its digits; R gives 0",
+   "sha256": "4047b75c8f6953b43adb408113122e417cc8d9bf25c0a4cc65c64b9b82ca6bd0"
+  },
+  "rill-tests/distributions/test_14.R#d14-dexp-log": {
+   "class": "r-inexact",
+   "reason": "exact -0.111157912223976347 and 8.04284576736393003e-6 (mpmath): R's second is 5e-11 of its size off",
+   "sha256": "ca6616911a1da7ea0a1d0f6e286baafe7e4dc56e1f1fb1237a2d229d670c0fff"
+  },
+  "rill-tests/distributions/test_14.R#d14-qunif-far": {
+   "class": "r-inexact",
+   "reason": "exact 2.82235073e-16, 8.633636377e-23 and 3.667874584e-40 (mpmath), the last also from the other end; R gives 4.940656e-16, 0 and 0",
+   "sha256": "c9f668721ee8f09792157985ac5eb16f1507e93fdd202c46c77a44d4d0860b87"
+  },
+  "rill-tests/dist-inexact/test_1.R#r-matched-dexp-10": {
+   "class": "r-inexact",
+   "reason": "exact 2.80516927170991085e-22 (mpmath); R gives 2.8124e-22",
+   "sha256": "c191ccca770e6cdb9772f192558befaf811245c11787bf68b29685a8913223c9"
+  },
+  "rill-tests/dist-inexact/test_1.R#r-matched-qexp-35": {
+   "class": "r-inexact",
+   "reason": "exact 3.39933353027997462e-135 (mpmath); R gives 0",
+   "sha256": "e06bbaf3514997dae00573b31c34e3ab8bc183fd293346c4a460ac174045fff2"
+  },
+  "rill-tests/distributions/test_14.R#d14-dexp-log-one": {
+   "class": "r-inexact",
+   "reason": "exact 2.00706811296523272e-47 and -1.3010426067133408e-18 (mpmath); R gives 7.3955709864469857e-32 and -4.3368086899420177e-19",
+   "sha256": "ff1976bdafb6647038f3da7e8baf9b7d2153b8600d2fff0f529cbecc65eabd97"
+  },
+  "rill-tests/distributions/test_40.R#d40-qnorm-far-mean": {
+   "class": "r-inexact",
+   "reason": "sd * z is past the doubles, the quantile isn't: exactly -9.5888354872514461e307 and 9.5888354872561134e307 (mpmath, 400 bits); R gives an infinity (design/rill.md section 14)",
+   "sha256": "91cdedcc94e602079cd0fd7cd0651642211d20a8e327fa52de6dc7b8db1b372b"
+  },
+  "rill-tests/distributions/test_40.R#d40-qnorm-far-mean-log": {
+   "class": "r-inexact",
+   "reason": "the third quantile is exactly -1.12842712474619e308: only sd * z is past the doubles, and R gives -Inf (design/rill.md section 14)",
+   "sha256": "b2394943fcd3cb71153fab1119c6dd32c853e168f62b4c50199187ee6c157dd9"
+  },
+  "rill-tests/distributions/test_40.R#d40-pnorm-wide": {
+   "class": "r-inexact",
+   "reason": "x - mean is past the doubles, z isn't: exactly 0.99865010196836991 at z = 3, and 1/2 for sd = Inf; R gives 1 and 0 (design/rill.md section 14)",
+   "sha256": "69223b57f7b6874023a550ac89263cdf92283d1a1ca64dfb733ba6d7c671a073"
+  },
+  "rill-tests/distributions/test_40.R#d40-unif-wide": {
+   "class": "r-inexact",
+   "reason": "max - min is past the doubles: exactly 1/2, 1, 16/27, -log(2), a density of 5e-309 and its log -709.8894; R gives 0 and -Inf (design/rill.md section 14)",
+   "sha256": "887c4f26e82d3958ff18a3ea66fb2740e58e49fcfd90a5c0b061988b1795e296"
+  },
+  "rill-tests/distributions/test_7.R#d7-pnorm-difference-overflows": {
+   "class": "r-inexact",
+   "reason": "x - mean is past the doubles, z isn't: exactly 0.9986501 at z = 3, and 1/2 for sd = Inf; R gives 1 and 0 (design/rill.md section 14)",
+   "sha256": "ff35cde17f457fb051322183d673bad989e799fe5c93ae900f64692a712509cc"
+  },
+  "rill-tests/quant/test_3.R#quant-13": {
+   "class": "r-inexact",
+   "reason": "exactly 5.9133457784173251e-5, 7.0178740534005379e-10, -1.1008087966468800e-16, 2.9064941568900345e-17: Rill's are the nearest doubles, R's 13,000 units off or more (section 14)",
+   "sha256": "3fae1cc93eadb7e082842fd4ac62f0ffb2abc1b82120b06a891b4b5c42899c22"
+  },
+  "rill-tests/quant/test_3.R#quant-14": {
+   "class": "r-inexact",
+   "reason": "exactly -5.9133457784173251e-5 and -7.0178740534005379e-10: Rill's are the nearest doubles, R's 4,677 units off or more (design/rill.md section 14)",
+   "sha256": "736d92ad09f998ef85b46e7508117dfd3fb4704718e7db84f735783ef260ece0"
+  },
+  "rill-tests/quant/test_3.R#quant-15": {
+   "class": "r-inexact",
+   "reason": "exactly 0.98778150101257966, -0.24565358098498875, -0.99933001040870463, -1.0058778496198204, 1.0026253630294586, 0.99914434836630358: R up to 5 units off, Rill 1.3 (section 14)",
+   "sha256": "127a1743f42e9e731181d44adebe74edcac2a81abfac21c14ed3a6778d0429f3"
+  },
+  "rill-tests/quant/test_3.R#quant-17": {
+   "class": "r-inexact",
+   "reason": "exactly -2.7838631627671694, -1.7688027676180845, -1.3911828143255685, -1.4969317203738320: Rill is within 1 unit in the last place, R up to 4 off (design/rill.md section 14)",
+   "sha256": "408298f1487ac2a4265636bdbef7d6effd71b6e42ff1ee89bfeda8083ac37d18"
+  },
+  "rill-tests/quant/test_3.R#quant-18": {
+   "class": "r-inexact",
+   "reason": "the log of P(X <= 1) against p, less the allowance, by 4,500-bit sums: 2, 1, 2; R's quantile is a step up for the second (design/rill.md section 14)",
+   "sha256": "b7dccc5094f2d3bfc40c4f066ccbfff141108f36402be7f639619edc208f0679"
+  },
+  "rill-tests/quant/test_3.R#quant-19": {
+   "class": "r-inexact",
+   "reason": "the log of P(X = 0) against p, less the allowance, by 4,500-bit sums: 1, 0, 1 for both; R's quantile is a step down for the first and third (design/rill.md section 14)",
+   "sha256": "6c54e87ea949b0447d48cd52e002bb1b3f3f7fb7a00cf3020c1886f8aa32c0cb"
+  },
+  "rill-tests/quant/test_3.R#quant-20": {
+   "class": "r-inexact",
+   "reason": "the log of P(X = 0) against p, less the allowance, by 4,500-bit sums: 1, 0, 1; R's quantile is a step up for the second (design/rill.md section 14)",
+   "sha256": "f9d73f4e9135d23689b80b427bd82079f9abe4b94c41cd67a49c13be31dd0cd2"
+  },
+  "rill-tests/quant/test_3.R#quant-21": {
+   "class": "r-inexact",
+   "reason": "log P(X = 0) = -lambda exactly, so 0 passes for the first four; for the last the exact quantile rounds to 1.7386519238265402e291 (3,400 bits); R gives Inf (design/rill.md section 14)",
+   "sha256": "c43dc12685dc9c6a4855aa3ea77064910cdb18701180e29da59cfb102c3fb434"
+  },
+  "rill-tests/quant/test_3.R#quant-22": {
+   "class": "r-inexact",
+   "reason": "log P(X = 0) = size * log(1/2) = -1.2461e308 is above p, so the quantile is 0; R gives NaN (design/rill.md section 14)",
+   "sha256": "cd1e08737d8c2b02ecdbb5546c96352f721d5d8e2372c85d24bd92c106209173"
+  },
+  "rill-tests/quant/test_3.R#quant-26": {
+   "class": "r-inexact",
+   "reason": "the tail's second term decides, and the least count is exact; R's qbinom gives 0 for the second call (design/rill.md section 14)",
+   "sha256": "d8ce6e6f0011f7716f42e60a0259daeebfde7c71b19e6378dd817364d428c498"
+  },
+  "rill-tests/quant/test_3.R#quant-27": {
+   "class": "r-inexact",
+   "reason": "last places of qnorm of a log probability: within 2.6 units of the exact quantiles here, as in design/rill.md section 14",
+   "sha256": "f6f820f75d220fa31854ee738844ddbed8800346bd1aaf65283455817949be2f"
+  },
+  "rill-tests/quant/test_3.R#quant-28": {
+   "class": "r-inexact",
+   "reason": "the quantile of the double log(0.5) is 2.9e-17, not 0, so an infinite sd makes it infinite; R gives NaN (design/rill.md section 14)",
+   "sha256": "c6593e7de9fba7f781763a3737cd6f7242904067d8d238c640979351d14da561"
+  },
+  "rill-tests/distributions/test_40.R#d40-pexp-tiny": {
+   "class": "r-inexact",
+   "reason": "exactly -921.03403719761827, -743.84034555273458, -1488.8801438427625, -725.31430429312439; rate * x is below 2^-1022 and has lost digits in R (design/rill.md section 14)",
+   "sha256": "70bef6e1041c8a44b2d3653d71e79bc9f3a3a17e8895d42f318b1a852a5d530a"
+  },
+  "rill-tests/distributions/test_40.R#d40-pexp-round-trip": {
+   "class": "r-inexact",
+   "reason": "qexp(-800, 1e-310, log.p = TRUE) is 3.667875e-38 and its log probability -800; R's quantile there is NaN (design/rill.md section 14)",
+   "sha256": "22d695b4ed9d6cc867730642e2cd9752c65d71eba6f78cc76115f8736cce2b04"
+  },
+  "rill-tests/distributions/test_40.R#d40-qnorm-infinite-mean": {
+   "class": "r-inexact",
+   "reason": "mean + sd * z with an infinite mean and a finite sd * z is the mean; R gives NaN where sd * z alone is past the doubles (design/rill.md section 14)",
+   "sha256": "052759925ef182e82280355207472a254f7b5c33ba65ee1716f8eccb176107a9"
+  },
+  "rill-tests/distributions/test_40.R#d40-qnorm-infinite-mean-far": {
+   "class": "r-inexact",
+   "reason": "mean + sd * z with an infinite mean and a finite sd * z is the mean; R gives NaN where sd * z alone is past the doubles (design/rill.md section 14)",
+   "sha256": "fd5838e3a40a4b79f32e235f06c2bb1e71a6991813f1b7c43da2610f4f22c7b2"
   }
  },
  "format": 1

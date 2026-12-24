@@ -108,6 +108,7 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
     if (/^_rill\/(gl|vecops)\.py$/.test(path)) return "rill-vectors"; // sort, order, which, range, cumsum, %in%, any, all, gl
     if (/^_rill\/(textfns|regex|rxfollow|rxread|rxsame)\.py$/.test(path)) return "rill-text"; // grepl, sub, gsub, strsplit, strtoi, ...: regular expressions
     if (/^_rill\/(rare|seqs)\.py$/.test(path)) return "rill-seqs"; // seq, rep in full; the rare forms of stop, [[ and complex
+    if (/^_rill\/(_distmath|dist|rng)\.py$/.test(path)) return "rill-dist"; // dnorm, pt, qf, ...; rnorm, runif, sample, set.seed
     if (path === "_rill/group.py") return "rill-group"; // split, tapply, by, ave, rowsum, interaction
     if (/^_rill\/(alleq|dfassign|dfbind|dfops|merge)\.py$/.test(path)) return "rill-df"; // what works on data frames: cbind, rbind, merge, stack, [<-, all.equal
     if (/^_rill\/(ftables|margins|tablefns)\.py$/.test(path)) return "rill-tables"; // tables and margins: xtabs, addmargins, sweep, ftable
