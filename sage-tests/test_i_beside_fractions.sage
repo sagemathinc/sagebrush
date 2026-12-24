@@ -44,3 +44,13 @@ print((t^2 + 1)(I), (t^2 + 1).subs(t=I), (t + I)(1 + I), (t + I)(t + 1), (I*t^2 
 print(c == I, I == c, hash(c) == hash(I), {I: 1}.get(c), [c].index(I), c*I, c - I, c + sqrt(2), c + j, j*c, c == j, j in G, c in Q)
 print(q + t, t*q, q == t, t - q, q + c, t + j, gcd(q^2 + 1, t - I), G['t'](q + 1), Q['t'](t + I), (t^2 + 1).factor(), (t^2 + 1).roots(), G['t']([I, 1]), G['t']([j, 1]))
 print(T(lambda: (l^2 + 1)(I)), T(lambda: (GF(7)['y'].gen() + 1)(I)), (QQbar['y'].gen() + 1)(I))
+# that field, its copies as a base ring or a parent and those of its elements: equal, with one hash; quotients both ways
+B = G['t'].base_ring(); z = (t^2 + 1)(I)
+for F in (B, parent(z), parent(c), parent(I/2), Frac(G['t']).base_ring()):
+    print(G == F, F == G, hash(G) == hash(F), len({G, F}), {G: 7}.get(F), {F: 7}.get(G), F in {QQ, G}, F in [QQ, G], len({G['t'], F['t'], PolynomialRing(G, 't')}), len({MatrixSpace(G, 2), MatrixSpace(F, 2)}))
+print(len({G, Q}), {G: 1, Q: 2}[B], {G: 1, Q: 2}[Q], len({G, B, Q, QQbar, QQ, QuadraticField(-1, 'i')}))
+for a in (I, 1 + 2*I, c, j, j/2 - 1, Q(3), I*0):
+    for f in (t, q, t + I, q^2 + j, 1/t, 1/q):
+        print(T(lambda: a/f), T(lambda: f/(a + 5)), T(lambda: a*f), T(lambda: a - f))
+C4.<w> = CyclotomicField(4); C8.<e> = CyclotomicField(8); y = C8['y'].gen()
+print(T(lambda: w/y), T(lambda: (w + 1)/(y + e)), T(lambda: QuadraticField(5).gen()/y))

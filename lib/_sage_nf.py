@@ -2671,7 +2671,8 @@ class _GaussianField(NumberField_absolute):
     def __eq__(self, other):
         return self is other or other is not None and other is _COORDINATES
 
-    __hash__ = NumberField_absolute.__hash__
+    def __hash__(self):
+        return hash(_gaussian_coordinates())  # (equal, so with one hash)
 
     def __call__(self, x):
         from _sage_expr import Expression, I

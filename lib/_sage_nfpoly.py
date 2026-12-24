@@ -831,7 +831,7 @@ class Polynomial_nf:
         if _sage_nf._is_container(b):
             return NotImplemented
         from _sage_poly import Polynomial
-        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base or isinstance(b, Polynomial) and self._coerce(b) is None:
+        if (isinstance(b, Polynomial) or isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base) and self._coerce(b) is None:
             return NotImplemented  # (y/(a*x), for y of QQ['y']: the conversion renames y)
         # (nor anything over another number field, a series over K say: its
         # rational coefficients would convert, as master never did)
