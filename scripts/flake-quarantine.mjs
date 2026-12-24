@@ -201,6 +201,7 @@ export function nextList(list, p) {
 }
 
 // ---- GitHub
+const sleepSync = (ms) => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 // (gh with exactly this token: the workflow's for reading runs, jobs, commits and logs and for issues, the App's only for
 // the list's branch and pull request; raw: the answer's bytes)
 export const ghWith = (token, raw = false) => (args, input) =>
@@ -311,9 +312,21 @@ export function flakesIn(runs, logOf, crates = {}, at = repoAt()) {
 
 // The flakes in ci.yml's trains, stress runs and pushes created since `since` (ISO): [{test, run}], each read from
 // GitHub.  (A change GitHub lists 300 files of, its comparison's limit, isn't known whole, so its run's failures don't
-// count.)
-export function collect(gh, repo, since, crates, at = repoAt()) {
+// count.)  A run whose jobs GitHub doesn't give is left out and added to `unread`, so that one doesn't keep every other
+// run's flakes from being filed; `pause` waits that many ms before a question GitHub failed at is asked again.
+export function collect(gh, repo, since, crates, at = repoAt(), { unread = [], pause = sleepSync } = {}) {
   const pages = (path) => json(gh(["api", "--paginate", "--slurp", path])) ?? [];
+  // (GitHub's own errors, 5xx, pass: asked three times in all)
+  const again = (f) => {
+    for (let n = 1; ; n++) {
+      try {
+        return f();
+      } catch (e) {
+        if (n === 3 || !/\(HTTP 5\d\d\)/.test(String(e.message))) throw e;
+        pause(n * 5000);
+      }
+    }
+  };
   const runs = [];
   for (const event of ["pull_request", "push"])
     for (const p of pages(`repos/${repo}/actions/workflows/ci.yml/runs?event=${event}&created=>=${since}&per_page=100`))
@@ -322,11 +335,20 @@ export function collect(gh, repo, since, crates, at = repoAt()) {
   const jobsOf = (r) => {
     const seen = new Map();
     for (let n = 1; n <= (r.run_attempt ?? 1); n++)
-      for (const p of pages(`repos/${repo}/actions/runs/${r.id}/attempts/${n}/jobs?per_page=100`))
+      // (a rerun's jobs in smaller pages: GitHub takes about 10 s to list 70 of them at once, and answers 502 past that)
+      for (const p of again(() => pages(`repos/${repo}/actions/runs/${r.id}/attempts/${n}/jobs?per_page=${n === 1 ? 100 : 30}`)))
         for (const j of p.jobs ?? []) seen.set(j.id, { id: j.id, name: j.name, conclusion: j.conclusion });
     return [...seen.values()];
   };
-  const withJobs = runs.map((r) => ({ r, jobs: jobsOf(r) }));
+  const withJobs = runs.flatMap((r) => {
+    try {
+      return [{ r, jobs: jobsOf(r) }];
+    } catch (e) {
+      console.error(`flake-quarantine: run ${r.id}'s jobs unreadable, left out: ${String(e.message).trim().split("\n").at(-1)}`);
+      unread.push(r.id);
+      return [];
+    }
+  });
   if (!withJobs.some(({ jobs }) => jobs.some((j) => j.conclusion === "failure"))) return [];
   const commits = new Map();
   const commit = (sha) => {
@@ -403,7 +425,10 @@ function main(argv) {
   const repoUrl = `https://github.com/${repo}`;
   const now = new Date(), today = day(now.toISOString());
   const since = new Date(now - hours * 3600000).toISOString().slice(0, 19) + "Z";
-  const flakes = collect(gh, repo, since, crateDirs());
+  const unread = [];
+  const flakes = collect(gh, repo, since, crateDirs(), repoAt(), { unread });
+  // (red at the end, the other runs' flakes filed: a run left out isn't passed over in silence)
+  if (unread.length) process.exitCode = 1;
   const issues = JSON.parse(gh(["api", "--paginate", "--slurp", `repos/${repo}/issues?labels=${LABEL}&state=all&since=${addDays(today, -60)}T00:00:00Z&per_page=100`]))
     .flat().filter((i) => !i.pull_request).map((i) => ({ ...i, labels: i.labels.map((l) => l.name) }));
   const list = JSON.parse(readFileSync(LIST, "utf8"));

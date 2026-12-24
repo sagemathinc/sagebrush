@@ -43,7 +43,7 @@ const O = "https://guard.test";
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const hashOf = (id) => createHash("sha256").update("sagebrush-account\n" + id).digest("hex");
 const G3 = "6d6d6d6d-0013-4d6d-8d6d-6d6d6d6d6d13";
-const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
+const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 // (SYNC_TEST_PIN_MS: the test entry's seams on, so the alarm gives back a claim's slack in 300 ms, not a minute)
 const shareBindings = { SYNC_TEST_PIN_MS: "1000", SYNC_URL_KEY: "url-key", FILES_ORIGIN: "https://files.test", SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" };
 const dir = mkdtempSync(join(tmpdir(), "sync-guard-"));

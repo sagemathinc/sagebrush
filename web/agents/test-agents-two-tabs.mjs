@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=52 runner=bun chrome
+// ci: web-runner-sync.1 order=21 runner=bun chrome
 // Two tabs of one browser on the next UI (?ui=next), each paired with an agent of its own (two stand-ins of a14-cases.mjs,
 // each keeping a log), over the chats they share. A message queued for the first agent goes to that one alone, once,
 // however long it is lost; with it lost for good or its tab closed, the other tab says for whom the message waits, and
@@ -76,7 +76,8 @@ const press = (P, text, button) => P.ev(`(() => { const b = [...${row(text)}.que
 const newChat = (P) => P.ev(`(document.querySelector('#new').click(), true)`);
 
 const C1 = agent("Claude", "1".repeat(16)), C2 = agent("Other agent", "2".repeat(16));
-const B = await browser();
+// (without Chrome's back/forward cache, as test-agents-old-waiting.mjs)
+const B = await browser({ args: ["--disable-features=BackForwardCache"] });
 try {
   let P = await open(B, C1);
   await send(P, "first");
