@@ -14,6 +14,7 @@ own sizes), with Sagebrush's sentence on the next line.
 """
 
 import math
+import time
 import _memguard
 
 # below this, an operation is admitted without reading the host's memory (reading it costs
@@ -42,17 +43,30 @@ PAIR_BYTES = 192
 R_ELEMENT_BYTES = {"logical": 4, "integer": 4, "double": 8, "complex": 16, "character": 8, "list": 8}
 
 _open = [0]     # the bytes reserved by operations still running in this session
+# the last reading of the host's memory: [bytes, when]. A reading costs some 0.1 ms, a small reservation 0.001, and a loop
+# over 200,000 elements that holds more than SMALL_BYTES makes one for each. So a reading is used again until SMALL_BYTES
+# more have been reserved, or for READING_SECONDS (at 0.1 ms each, readings then take 0.2 percent of the time). What was
+# reserved since is taken off it, given back or not, as the results of those operations may still be there. No reservation
+# goes unchecked.
+READING_SECONDS = 0.05
+_reading = [None, 0.0]
+_since = [0]    # the bytes reserved since that reading, all together
 
 
 def _allowance():
     """(bytes, unmeasured reason or None) available to a new reservation now (the memory figure's module is
     imported here, on the first reservation above SMALL_BYTES, never at Rill's start)."""
-    import _capacity
-    rec = _capacity.capacity()
-    g = _capacity.effective_guard_bytes(rec)
-    if g is None:
-        return None, "no memory figure"
-    return max(0, int(g) - _open[0]), None
+    now = time.monotonic()
+    if _reading[0] is None or _since[0] > SMALL_BYTES or not 0 <= now - _reading[1] < READING_SECONDS:
+        import _capacity
+        rec = _capacity.capacity()
+        g = _capacity.effective_guard_bytes(rec)
+        if g is None:
+            _reading[0] = None
+            return None, "no memory figure"
+        _reading[:] = int(g), now
+        _since[0] = 0
+    return max(0, _reading[0] - _open[0] - _since[0]), None
 
 
 def r_size(nbytes):
@@ -75,6 +89,8 @@ class Reservation:
 
     def __enter__(self):
         need = self.nbytes
+        if need > SMALL_BYTES:
+            _reading[0] = None  # (a large one is always measured against a new reading)
         # (a small reservation skips the check, unless the reservations already open take the total past
         # SMALL_BYTES: a staged operation's later part is admitted against what its earlier parts still hold)
         if need > SMALL_BYTES or (_open[0] and _open[0] + need > SMALL_BYTES):
@@ -93,6 +109,7 @@ class Reservation:
                 e.r_bytes = self.r_bytes
                 raise e
         _open[0] += need
+        _since[0] += need  # (so after a large one, given back or not, the next check takes a new reading too)
         return self
 
     def __exit__(self, *exc):

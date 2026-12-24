@@ -650,6 +650,10 @@
    "decision": "internal",
    "why": "ExitStack holding the dplyr verbs' memory reservations; no I/O"
   },
+  "import:time": {
+   "decision": "internal",
+   "why": "how old the last reading of the host's free memory is (mem.py); no program sees the clock through it"
+  },
   "import:math": {
    "decision": "internal",
    "why": "arithmetic only"

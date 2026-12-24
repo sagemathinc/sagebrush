@@ -1201,6 +1201,61 @@ print(json.dumps(r))
   assert.deepEqual(got, { small: 1 << 20, alone: 16, at: 256 * 1024 * 1024, past: "refused", open: 0 });
 });
 
+// A loop that holds more than SMALL_BYTES makes a small reservation for each element: one reading of the host's memory
+// serves many of them, but every one is checked, and what was reserved since is taken off that reading.
+test("§8.5: small reservations share a reading of the host's memory, and none goes unchecked", () => {
+  const got = py(`
+import json
+import _capacity, _memguard
+from _rill import mem
+real, readings, free, now = _capacity.capacity, [0], [1 << 40], [1000.0]
+_capacity.capacity = lambda: readings.__setitem__(0, readings[0] + 1)
+_capacity.effective_guard_bytes = lambda rec: free[0]
+class Clock:
+    monotonic = staticmethod(lambda: now[0])
+mem.time = Clock
+r, S = {}, mem.SMALL_BYTES
+def read(what, n):
+    before = readings[0]
+    for _ in range(n):
+        with mem.Reservation(1024, 0, "small"):
+            pass
+    r[what] = readings[0] - before
+def refused(need):
+    try:
+        with mem.Reservation(need, 0, "one"):
+            return False
+    except _memguard.SagebrushMemoryError:
+        return True
+with mem.Reservation(2 * S, 0, "held"):
+    read("ten", 10)
+    read("4 MiB of them", 4096)
+    now[0] += 1
+    read("after a while", 1)
+    # (what is large is always measured anew)
+    before = readings[0]
+    free[0] = 5 * S
+    r["large"] = [refused(3 * S), refused(3 * S + 1), readings[0] - before]
+    # (a large one, given back: its result may still be there, so the next small one is measured anew, at once)
+    free[0] = 6 * S
+    r["after a large one"] = [refused(3 * S)]
+    free[0] = 0
+    r["after a large one"].append(refused(1))
+    # (memory goes, unseen by the reading: the bytes reserved since, given back or not, still count against it)
+    free[0] = 2 * S + 64 * 1024
+    now[0] += 1
+    r["admitted"] = next(i for i in range(1000) if refused(1024))
+    before = readings[0]
+    free[0] = 0
+    now[0] += 1
+    r["gone"] = [refused(1), readings[0] - before]
+r["open"] = mem.open_bytes()
+print(json.dumps(r))
+`);
+  // (64 KiB free: the first reads anew and is admitted against all of it, the next 63 against what those before it left)
+  assert.deepEqual(got, { ten: 1, "4 MiB of them": 4, "after a while": 1, large: [false, true, 2], "after a large one": [false, true], admitted: 64, gone: [true, 1], open: 0 });
+});
+
 // print(max =) of a matrix, with or without element names, that max doesn't shorten prints as without it
 // (R 4.5.3: the matrix, then attr(,"names") and the names); one max shortens is still refused.
 test("print(max =) of a named matrix it doesn't shorten prints the matrix and its names", () => {
