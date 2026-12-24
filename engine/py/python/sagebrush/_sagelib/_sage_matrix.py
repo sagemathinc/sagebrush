@@ -4649,7 +4649,7 @@ def vector(*args):
         # (converted, or refused, by the ring that was asked for: vector(QQ, [w]) kept the symbol)
         try:
             entries = [ring(x) if type(x).__name__ == "Expression" else x for x in entries]
-        except (TypeError, ValueError, NotImplementedError):
+        except (TypeError, ValueError):
             raise TypeError("unable to convert the entries %r to elements of %r" % (entries, ring))
     elif ring is None and any(_is_sr_scalar(x) for x in entries):
         # (an element of a number field beside symbolic entries: in SR, by the field's embedding)

@@ -7653,8 +7653,8 @@ def _ring_element(P, x):
         return n
     try:
         q = P.fraction_field()(n, d)
-    except (TypeError, NotImplementedError, AttributeError):
-        q = None  # (over Z/nZ)
+    except (TypeError, AttributeError):
+        q = None  # (over Z/nZ, and the p-adics' rings)
     if q is None or q.denominator() != 1:
         raise TypeError("fraction must have unit denominator")
     return q.numerator()

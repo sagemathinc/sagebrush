@@ -249,7 +249,7 @@ class PolynomialRing_nf_:
 
             sage: w = SR.var('w'); R(SR.var('y')^2 + 1/2)
             y^2 + 1/2
-            sage: R(w)  # sagebrush only (Sage: NotImplementedError: symbol)
+            sage: R(w)  # sagebrush only (Sage refuses it in other words)
             Traceback (most recent call last):
             ...
             TypeError: w is not a variable of Univariate Polynomial Ring in y over Number Field in a with defining polynomial x^2 - 5
