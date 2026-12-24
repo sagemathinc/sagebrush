@@ -541,6 +541,9 @@ export function openMemory(o: MemoryOptions) {
     const pendingReplace = !!waiting && !waiting.superseded_by;
     if (what.confirm === true && !OWN_WORD(n.kind) && !pendingReplace) return { ok: false, why: "only a decision or profile note, or a new version waiting to replace another, is confirmed" };
     if (what.approve !== undefined && n.kind !== "brief") return { ok: false, why: "only a brief is approved" };
+    // (what gives a note more weight, or brings it back, isn't done with a known key in its name; it can still be put away,
+    //  and a pin or an approval taken off)
+    if ((what.pinned || what.confirm || what.approve || what.archived === false) && inName(names(n), known())) return { ok: false, why: NAMED };
     // (their confirm or approval makes it the host's; pinned, put away or brought back, it's still what it was)
     const own = !!n.untrusted && (what.confirm === true || what.approve === true);
     const next: Note = { ...(own ? vouched(n, what.confirm === true) : n), updated: now(), version: n.version + 1 };

@@ -136,6 +136,18 @@ for (const key of ["samplexy", "vn3-wt8slr5-hd1"]) {
     const plain = M.edit(a.id, { body: "none" });
     ok(plain.ok && plain.warn === undefined && M.change(a.id, { pinned: true }, P).warn === undefined, "…and nothing is said of a key where there is none", plain);
   }
+  {
+    // (pinned, confirmed, approved or brought back: not with a key in its name, its PR or a check; put away: yes)
+    const { M, dir, learn } = kit("later-weight");
+    const pr = M.write({ kind: "task", description: "Ship", pr: { repo: `a/${K}`, number: 1 } }, A).note, brief = M.write({ kind: "brief", name: `run-${K}`, description: "How to run", body: "x" }, A).note;
+    const said = M.write({ kind: "decision", description: "Tabs", checks: [{ kind: "file-exists", path: `/${K}` }] }, A).note, was = M.write({ kind: "task", description: "Old", pr: { repo: `${K}/a`, number: 2 } }, A).note, on = M.write({ kind: "brief", name: `on-${K}`, description: "In force", body: "y" }, A).note;
+    M.change(was.id, { archived: true }, P); M.change(on.id, { approve: true, pinned: true }, P);
+    learn();
+    const before = onDisk(dir), no = [M.change(pr.id, { pinned: true }, P), M.change(brief.id, { approve: true }, P), M.change(brief.id, { pinned: true, archived: true }, P), M.change(said.id, { confirm: true }, P), M.change(was.id, { archived: false }, P)];
+    ok(no.every((r) => !r.ok && NAMED.test(r.why) && !r.why.includes(K)) && onDisk(dir) === before && !M.standing(S).includes(`a/${K}`) && !M.standing(S).includes(`run-${K}`), "a key learned later in a PR, a brief's name or a check: not pinned, approved, confirmed or brought back, and why", no);
+    const off = [M.change(on.id, { pinned: false }, P), M.change(on.id, { approve: false }, P), ...[pr, brief, said, on].map((n) => M.change(n.id, { archived: true }, P))];
+    ok(off.every((r) => r.ok) && !M.standing(S).includes(K), "…its pin and approval are taken off, and it's put away", off);
+  }
   for (const last of [false, true]) {
     // (briefs named before their keys were known, the newer one or the older one: each found by its own name, as approved)
     const { M, learn } = kit(`later-name${last}`), mk = (name, body) => { t += 1000; const b = M.write({ kind: "brief", name, description: `About ${name.slice(4, 7)}`, body }, P).note; M.change(b.id, { approve: true }, P); return b; };
