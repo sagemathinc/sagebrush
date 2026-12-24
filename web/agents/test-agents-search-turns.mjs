@@ -37,6 +37,7 @@ const CHATS = [
   ], { reader: READ }),
   chat("split", [user("s1", "go"), turn("ts", [said("ms", "first kiwi"), { kind: "steer", id: "s2" }, said("ms", "second kiwi")]), user("s2", "keep going", { mode: "steer", receipt: "delivered" })]),
   chat("beeps", [user("b1", "beep ".repeat(10_005)), turn("tb", [said("mb", "last beep")])]),
+  chat("macros", [user("d1", "name it"), turn("td", [said("md", "$\\newcommand{\\Later}{\\mathbf{L}}$ named")]), user("d2", "and $x\\Later$ again")]),
   chat("notes", Array.from({ length: 51 }, (_, i) => user("n" + i, "a mango", { mode: "note" }))),
 ];
 
@@ -130,6 +131,26 @@ try {
     await sleep(500);
     const c2 = await look();
     ok("ST-find-closed", !c1.open && c1.list && !c1.marks && before.open && !c2.open && c2.list && !c2.turn && !c2.marks, "the bar closed with a search still to come: nothing highlighted, no turn opened", { c1, c2 });
+  }
+
+  // ---- a macro's definition revised (by another tab here) in a turn not shown: the open turn's formulas drawn again
+  await open("macros");
+  {
+    await ev(`(document.querySelector('.rd-toggle [data-view=turns]').click(), true)`);
+    await until(`!!document.querySelector('#reader-list .rl-row[data-id="u:d2"]')`, 5000);
+    await click('#reader-list .rl-row[data-id="u:d2"]');
+    const drawn = (c) => until(`window.__sbFind.openTurn() === "u:d2" && document.querySelector('#log .katex .${c}')?.textContent === "L"`, 5000);
+    const first = await drawn("mathbf");
+    const next = JSON.parse(JSON.stringify(CHATS.find((c) => c.id === "macros")));
+    next.entries[1].parts = [{ ...said("md", "$\\newcommand{\\Later}{\\mathsf{L}}$ named"), revision: 2 }];
+    await ev(`(async () => {
+      const db = await new Promise((r, no) => { const q = indexedDB.open("sagebrush-agents-chats"); q.onsuccess = () => r(q.result); q.onerror = () => no(q.error); });
+      await new Promise((r, no) => { const tx = db.transaction("threads", "readwrite"); tx.objectStore("threads").put({ id: "macros", rev: 9, at: Date.now(), json: ${JSON.stringify(JSON.stringify(next))} }); tx.oncomplete = r; tx.onerror = () => no(tx.error); });
+      db.close();
+      new BroadcastChannel("sagebrush-agents-chats-v1").postMessage({ from: "another tab", chats: ["macros"] });
+    })()`);
+    const then = await drawn("mathsf");
+    ok("ST-macros-revised", first && then, "a definition revised in a turn not shown: the open turn's formula drawn again with it", { first, then, look: await look(), html: await ev(`document.querySelector('#log .katex')?.outerHTML.slice(-300) ?? document.querySelector('#log').innerText.slice(0, 200)`) });
   }
 
   // ---- the Turns button's keys: j, then o; j, then Enter
