@@ -1920,7 +1920,7 @@ class Emitter {
     if (e.k === "id" && this.isVar(e.name, scope)) {
       const v = this.varRead(e.name, scope);
       if (print) this.emit(`_m.display(${JSON.stringify(e.name)}, ${v})`);
-      else this.emit(v);
+      else this.emit(this.isLocal(e, scope) ? `_m.given(${v})` : v);
       return;
     }
     if (e.k === "id" && this.importCall(e.name, [], "0", scope)) e = { k: "index", e, brace: false, args: [], frame: { code: "", n: 0, cur: 0 } };
@@ -2025,7 +2025,12 @@ class Emitter {
     let code: string;
     if (r.k === "index" && !r.brace) code = this.indexExpr(r, scope, n);
     else if (r.k === "id" && !this.isVar(r.name, scope)) code = `_m.call(${this.lookup(r.name, scope)}, [], ${n})`;
-    else if ((r.k === "index" && r.brace) || r.k === "field" || r.k === "dynfield") code = `_m.cps(${this.csList(r, scope)})`;
+    else if (r.k === "index" && r.brace) code = `_m.cps(${this.csList(r, scope)})`;
+    else if (r.k === "field" || r.k === "dynfield") {
+      // (a method is called for all n)
+      const name = r.k === "field" ? JSON.stringify(r.name) : `_m.fieldname(${this.expr(r.name, scope)})`;
+      code = `_m.field_n(${this.fieldBase(r.e, scope)}, ${name}, ${n}${this.classCtx ? `, ${JSON.stringify(this.classCtx)}` : ""})`;
+    }
     else code = this.expr(r, scope);
     this.emit(`${t} = _m.nout(${code}, ${n})`);
     let off = "0";
@@ -2143,6 +2148,11 @@ class Emitter {
 
   isVar(name: string, scope: Scope) {
     return scope.vars.has(name);
+  }
+
+  /** whether e names a function's or an anonymous function's own variable, which may have no value (_m.Undef) */
+  isLocal(e: Expr, scope: Scope): e is Extract<Expr, { k: "id" }> {
+    return e.k === "id" && !!(scope.fn || scope.anon) && this.isVar(e.name, scope) && !scope.globals.has(e.name) && !scope.caps?.has(e.name);
   }
 
   /** whether a name is a function of this file that its code can call directly: a local function, or a nested one */
@@ -2523,7 +2533,12 @@ class Emitter {
 
   /** arguments (or elements): c{:} and s.f expand to their values */
   argList(args: Expr[], scope: Scope, joined = false): string {
-    const parts = args.map((a) => {
+    // (a variable is read before the arguments after it run: with no value it is an error there, not after them. Those
+    // that run nothing of the program's need no check here, as the call checks its arguments)
+    let runs = -1;
+    args.forEach((a, k) => { if (!(["num", "str", "colon", "handle", "end"].includes(a.k) || (a.k === "id" && this.isVar(a.name, scope)))) runs = k; });
+    const parts = args.map((a, k) => {
+      if (k < runs && this.isLocal(a, scope)) return `_m.given(${this.expr(a, scope)})`;
       if (joined && a.k === "matrix" && a.cell) return `_m.cell_lit([${a.rows.map((r) => this.argList(r, scope)).join(", ")}], False)`;
       if ((a.k === "index" && a.brace) || a.k === "field" || a.k === "dynfield") return `*${this.csList(a, scope)}`;
       return this.expr(a, scope);

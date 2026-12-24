@@ -217,9 +217,10 @@ if (process.platform === "linux") {
   r = await exec(v1, ["install", "--no-start", "--dir", dirM, "--name", "mine"], { PATH: `${stubs}:${process.env.PATH}` });
   r = await exec(layout(dirM).current, ["uninstall"], { PATH: `${stubs}:${process.env.PATH}` });
   ok(r.code === 0 && !existsSync(unitM) && existsSync(unit) && cfgOf(dirI).data.service, "a second host's own bin/current uninstall, without --dir: its own service, not the first's", r.out);
-  // (three first installs at once: one after the other, each whole)
+  // (three first installs at once: one after the other, each whole. The agents' folder inside the host's: made before it's
+  //  a host's, so the others meet it half done)
   const dirP = join(home, "atonce");
-  const three = await Promise.all([1, 2, 3].map(() => exec(v1, ["install", "--no-start", "--dir", dirP, "--name", "atonce"], { PATH: `${stubs}:${process.env.PATH}` })));
+  const three = await Promise.all([1, 2, 3].map(() => exec(v1, ["install", "--no-start", "--dir", dirP, "--name", "atonce", "--work", join(dirP, "work")], { PATH: `${stubs}:${process.env.PATH}` })));
   ok(three.every((x) => x.code === 0) && linkVersion(layout(dirP).current) === "0.1.1" && readdirSync(join(dirP, "versions", "0.1.1")).join() === "sagebrush-host" && !existsSync(join(dirP, "state", "install.lock")), "three installs at once on a new folder: each works, one after the other", three.map((x) => x.out));
   mkdirSync(join(dirP, "state"), { recursive: true }); writeFileSync(join(dirP, "state", "install.lock"), "sagebrush-host 4194305\n");
   r = await exec(v1, ["uninstall", "--dir", dirP], { PATH: `${stubs}:${process.env.PATH}` });
