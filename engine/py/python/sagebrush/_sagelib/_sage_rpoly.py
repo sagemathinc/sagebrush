@@ -526,23 +526,28 @@ class PolynomialRingInexact:
             return PolynomialInexact(self, [B(c) for c in x._c])
         if hasattr(x, "_c") and hasattr(x, "_ring") and hasattr(x, "variable_name"):
             return PolynomialInexact(self, [B(c) for c in x._c])
+        from _sage_poly import _numbers, _symbolic_poly
         if isinstance(x, (list, tuple)):
-            return PolynomialInexact(self, [B(c) for c in x])
+            return PolynomialInexact(self, [B(c) for c in _numbers(x, B)])
         if isinstance(x, str):
             # (its numbers exact: 1/3 is the base's, not the float's)
             from _sage_ff import _eval_str
             return self(_eval_str(x, self._name, self.gen(), _sa().QQ, decimals="exact"))
-        if type(x).__name__ == "Expression" and not x.is_numeric():
-            v = _sa().SR.var(self._name)
-            others = [str(u) for u in x.variables() if str(u) != self._name]
-            if others:
-                # (Sage names the first other variable: RR['t'](x + y) is "x is
-                # not a variable of Univariate Polynomial Ring in t over ...")
-                raise TypeError("%s is not a variable of %r" % (others[0], self))
-            d = int(x.degree(v))
-            _admit(d + 1, "Converting an expression of degree %d to a dense polynomial" % d)
-            return PolynomialInexact(self, [B(x.coefficient(v, i)) for i in range(d + 1)])
-        return PolynomialInexact(self, [B(x)])  # (the base reads pi to its own precision)
+        p = _symbolic_poly(x, self)
+        if p is not None:
+            return p
+        return PolynomialInexact(self, [B(x)])
+
+
+def _num(e):
+    """A numeric symbolic expression as a Python or Sage number (exact if it is)."""
+    try:
+        return e.pyobject()
+    except Exception:
+        try:
+            return float(e)
+        except TypeError:
+            return complex(e)
 
 
 class PolynomialInexact:
