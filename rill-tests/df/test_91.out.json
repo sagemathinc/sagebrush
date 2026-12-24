@@ -1,0 +1,199 @@
+{
+ "cases": [
+  {
+   "id": "subset-of-everyday-calls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  cyl      mpg\n1   4 28.07500\n2   6 20.56667\n3   8 15.40000\n  cyl      mpg\n1   4 25.90000\n2   6 20.56667\n3   8 15.40000\n  cyl am      mpg       hp\n1   4  0 23.60000  78.5000\n2   6  0 18.50000 123.0000\n3   4  1 28.07500  81.8750\n4   6  1 20.56667 131.6667\n5   8  1 15.40000 299.5000\n     Species Sepal.Length Sepal.Width Petal.Length Petal.Width\n1 versicolor     6.450000    2.890000     4.585000    1.420000\n2  virginica     6.778049    3.036585     5.682927    2.056098\n  wool tension   breaks\n1    A       L 44.55556\n2    B       L 28.22222\n3    A       H 24.55556\n4    B       H 18.77778\n     feed weight\n1  casein     12\n2 soybean     14\n"
+  },
+  {
+   "id": "subset-with-missing-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Month    Ozone\n1     5 45.00000\n2     6 40.50000\n3     7 65.39130\n4     8 72.94118\n5     9 57.00000\n  Month Temp\n1     5    7\n2     6    3\n3     7   21\n4     8   19\n5     9    9\n  Month Temp\n1     5    7\n2     6    3\n3     7   21\n4     8   19\n5     9    9\n  Month    Ozone\n1     5 29.66667\n2     6       NA\n3     7 72.00000\n4     8 21.33333\n5     9 82.33333\n  Month    Ozone\n1     5 45.00000\n2     6 40.50000\n3     7 65.39130\n4     8 72.94118\n5     9 57.00000\n"
+  },
+  {
+   "id": "subset-by-an-index",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  cyl                  mpg\n1   4       22.8 24.4 22.8\n2   6 21 21 21.4 18.1 19.2\n3   8            18.7 14.3\n  cyl                         mpg\n1   4      21.5 27.3 26 30.4 21.4\n2   6                        19.7\n3   8 15.5 15.2 13.3 19.2 15.8 15\n  cyl       mpg\n1   4 22.8 22.8\n2   6     21 21\n  cyl   mpg\n1   6 21 21\n  cyl mpg\n1   6  21\n  cyl                                        mpg\n1   4                     22.8 22.8 30.4 21.5 26\n2   6                                    21 17.8\n3   8 18.7 14.3 17.3 10.4 14.7 15.2 19.2 15.8 15\n  cyl  mpg\n1   4 32.4\n2   6 18.1\n  cyl                                                                 mpg\n1   4                22.8 24.4 22.8 32.4 30.4 33.9 21.5 27.3 26 30.4 21.4\n2   6                                      21 21 21.4 18.1 19.2 17.8 19.7\n3   8 18.7 14.3 16.4 17.3 15.2 10.4 10.4 14.7 15.5 15.2 13.3 19.2 15.8 15\n  cyl                                                                 mpg\n1   4                22.8 24.4 22.8 32.4 30.4 33.9 21.5 27.3 26 30.4 21.4\n2   6                                      21 21 21.4 18.1 19.2 17.8 19.7\n3   8 18.7 14.3 16.4 17.3 15.2 10.4 10.4 14.7 15.5 15.2 13.3 19.2 15.8 15\n  cyl                         mpg\n1   4 32.4 30.4 33.9 27.3 26 30.4\n  cyl                                   mpg\n1   4 22.8 32.4 30.4 33.9 27.3 26 30.4 21.4\n2   6                            21 21 19.7\n3   8                               15.8 15\n  cyl   mpg\n1   6 21 21\n"
+  },
+  {
+   "id": "subset-past-the-end-of-a-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "subscript out of bounds \nsubscript out of bounds \nsubscript out of bounds \n(subscript) logical subscript too long \n  g y  x\n1 a 4  8\n2 b 6 12\n  g y x\n1 a 4 8\n2 b 4 8\n  g y x\n1 a 1 2\n  g y x\n1 a 1 2\n2 b 2 4\n"
+  },
+  {
+   "id": "subset-in-a-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 a 3\n2 b 6\n  g y\n1 a 3\n2 b 4\n[[1]]\n  g y\n1 a 1\n2 b 2\n\n[[2]]\n  g y\n1 a 3\n2 b 4\n\n  g  w\n1 a 30\n2 b 40\n  g y\n1 a 4\n2 b 4\n  g y\n1 a 3\n2 b 6\n  g y\n1 a 1\n2 b 2\n"
+  },
+  {
+   "id": "subset-in-the-caller-not-found",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'y' not found \n  g y\n1 a 4\n2 b 2\n"
+  },
+  {
+   "id": "subset-of-a-formula-from-elsewhere-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 a 1\n2 b 2\n"
+  },
+  {
+   "id": "subset-of-a-formula-from-elsewhere-by-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 b 6\n"
+  },
+  {
+   "id": "subset-without-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  y\n1 a  7\n2 b 14\n  g  y\n1 a  7\n2 b 14\n"
+  },
+  {
+   "id": "subset-without-data-by-strings",
+   "status": 1,
+   "stderr": "Error: no rows to aggregate\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "subset-by-a-part-of-a-row-name-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  cyl  mpg\n1   4 32.4\n"
+  },
+  {
+   "id": "subset-by-a-matrix-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  cyl      mpg\n1   4 22.80000\n2   6 21.13333\n"
+  },
+  {
+   "id": "subset-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "no rows to aggregate \nno rows to aggregate \nno rows to aggregate \nobject 'nosuch' not found \ninvalid subscript type 'list' \ninvalid subscript type 'complex' \nonly 0's may be mixed with negative subscripts \nobject 'nosuch1' not found \n"
+  },
+  {
+   "id": "subset-no-rows",
+   "status": 1,
+   "stderr": "Error: no rows to aggregate\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "subset-of-a-column-not-there",
+   "status": 1,
+   "stderr": "Error: object 'nosuch' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "subset-of-the-wrong-type",
+   "status": 1,
+   "stderr": "Error: invalid subscript type 'list'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "subset-of-both-signs",
+   "status": 1,
+   "stderr": "Error: only 0's may be mixed with negative subscripts\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "subset-is-evaluated-once",
+   "status": 0,
+   "stderr": "",
+   "stdout": "once\n  g y\n1 a 3\n2 b 6\nbefore the lengths\nvariable lengths differ (found for 'g') \n"
+  },
+  {
+   "id": "subset-and-factor-levels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  f y\n1 a 4\n'data.frame':\t1 obs. of  2 variables:\n $ f: Factor w/ 3 levels \"b\",\"a\",\"z\": 2\n $ y: int 4\n"
+  },
+  {
+   "id": "subset-with-other-options",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y.1 y.2\n1 a   3   5\n2 b   2   6\n  g  y\n1 a  8\n2 b 12\n  g h   log(y)\n1 a p 1.609438\n2 b p 2.079442\n3 a q 1.098612\n  g y.n y.s\n1 a   2   8\n2 b   3  12\n"
+  },
+  {
+   "id": "subset-given-to-the-other-methods",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  c        x\n1 4 26.66364\n2 6 19.74286\n3 8 15.10000\n"
+  },
+  {
+   "id": "subset-strings-and-variables-from-elsewhere",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 1 1\nsubscript out of bounds \n  g y w\n1 1 1 1\n  g y\n1 1 1\n2 2 4\n  g y\n1 2 4\n  g y\n1 1 1\n2 2 3\n  g y\n1 1 5\n"
+  },
+  {
+   "id": "subset-strings-without-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 1 1\n2 2 6\n  g q y\n1 1 2 2\n  g y\n1 2 3\n"
+  },
+  {
+   "id": "subset-before-na-action",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 1 1\nsubset \nobject 'nosuch' not found \nna.action \nvariable lengths differ (found for 'g') \ninvalid subscript type 'builtin' \n  g y\n1 1 1\n2 2 3\n"
+  },
+  {
+   "id": "names-of-the-response-for-fun",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g    y\n1 1 a, c\n2 2    d\n  h k.p k.q\n1 1   3   1\n2 2   2   7\n  h k.q k.p\n1 1   1   3\n2 2   2   7\n  h k.q k.p\n1 1   1   3\n2 2   2   7\n  h k.p k.q\n1 1   3   4\n2 2   2   9\n  h k.1 k.2\n1 1   1   3\n2 2   2   7\n  h k\n1 1 1\n2 2 2\n  h   k.p   k.q\n1 1 FALSE FALSE\n2 2 FALSE FALSE\n  h k\n1 1 4\n2 2 9\n  h k.1 k.2\n1 1   p   p\n2 2   r   r\n  w s.u s.v\n1 1   1   2\n  w s.u s.v\n1 1   X  YY\n  w   l.i   l.j\n1 1  TRUE FALSE\n'data.frame':\t2 obs. of  2 variables:\n $ h: num  1 2\n $ k: int [1:2, 1:2] 3 2 1 7\n  ..- attr(*, \"dimnames\")=List of 2\n  .. ..$ : NULL\n  .. ..$ : chr [1:2] \"p\" \"q\"\n  h k.1 k.2\n1 1   3   1\n2 2   2   7\n"
+  },
+  {
+   "id": "names-of-the-response-dropped",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g    y    g\n1 1 NULL NULL\n2 2 NULL NULL\n  g    y    z\n1 1 TRUE TRUE\n2 2 TRUE TRUE\n  Group.1    x\n1       1 NULL\n2       2 NULL\n  g    y\n1 1 NULL\n2 2 NULL\n  g    y\n1 1 1, 2\n2 2    3\n"
+  },
+  {
+   "id": "subset-with-the-formula-anywhere",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 1 2\n2 2 7\n  g y\n1 1 2\n2 2 7\n  g y z\n1 1 2 2\n2 2 7 7\n  g y\n1 1 3\n2 2 7\n"
+  },
+  {
+   "id": "by-a-formula-and-a-subset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "..1 used in an incorrect context, no ... to look in \n..3 used in an incorrect context, no ... to look in \n..1 used in an incorrect context, no ... to look in \nobject 'nosuch' not found \n  g y\n1 1 2\n  g y\n1 1 2\n  g y\n1 1 5\n  g y\n1 1 5\nobject 'y' not found \n..1 used in an incorrect context, no ... to look in \n"
+  },
+  {
+   "id": "by-a-formula-and-a-subset-uncaught",
+   "status": 1,
+   "stderr": "Error: ..1 used in an incorrect context, no ... to look in\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "subset-of-large-numbers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 1 1\nno rows to aggregate \n  g y\n1 1 3\n2 2 3\n  g y\n1 1 2\n2 2 3\nonly 0's may be mixed with negative subscripts \nonly 0's may be mixed with negative subscripts \n  g y\n1 1 2\n  g y\n1 1 3\n  g y\n1 1 3\n2 2 3\nno rows to aggregate \n"
+  },
+  {
+   "id": "subset-of-large-numbers-and-several-variables-refused",
+   "status": 0,
+   "stderr": "Warning message:\nNAs introduced by coercion to integer range \n",
+   "stdout": "  g y z\n1 1 1 1\n"
+  },
+  {
+   "id": "subset-by-a-part-of-a-response-name-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  c(1, 1) y\n1       1 1\n"
+  }
+ ],
+ "file": "rill-tests/df/test_91.R",
+ "format": "rill-out",
+ "v": 1
+}

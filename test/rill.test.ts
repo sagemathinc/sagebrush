@@ -35,10 +35,11 @@ function py(src: string, cwd = ROOT) {
 
 test("closure and data-environment combinations refuse before using the wrong scope", () => {
   for (const source of [
-    "f <- function() with(list(x=2L),x); f()",
     "with(list(x=2L),function()x)",
-    "x<-1L; w<-with; f<-function(){x<-2L; w(list(),x<<-3L);x}; f();x",
-    "x<-1L; f<-function(){x<-2L; do.call(with,list(list(),quote(x<<-3L)));x}; f();x",
+    "f<-function(d,n=0)with(d,Recall(d,1)); f(list(a=1))",
+    "f<-function(d,x)with(d,match.call()); f(list(a=1),2)",
+    'f<-function(d,type=c("u","v"))with(d,match.arg(type)); f(list(a=1))',
+    'g<-function(x)with(list(q=1),UseMethod("g")); g.default<-function(x)3; g(1)',
     "x<-10:11; f<-function(x)~x; model.frame(f(1:2))[[1L]]",
     "x<-10:11; g<-~x; f<-function(x)model.frame(g)[[1L]]; f(1:2)",
     'x<-10:11; f<-function(x)~x; e<-environment(f(1:2)); do.call("model.frame",list(quote(~x)),envir=e)[[1L]]',
@@ -54,6 +55,9 @@ test("closure and data-environment combinations refuse before using the wrong sc
 test("a function called among data's variables sees those of where it was made, its arguments data's", () => {
   for (const [source, expected] of [
     ["f <- function() 1L; with(list(x=2L),f())", "[1] 1\n"],
+    ["f <- function() with(list(x=2L),x); f()", "[1] 2\n"],
+    ["x<-1L; w<-with; f<-function(){x<-2L; w(list(),x<<-3L);x}; f();x", "[1] 3\n[1] 1\n"],
+    ["x<-1L; f<-function(){x<-2L; do.call(with,list(list(),quote(x<<-3L)));x}; f();x", "[1] 3\n[1] 1\n"],
     ["x <- 1L; f <- function() x; with(list(x=2L),c(f(),x))", "[1] 1 2\n"],
     ["f<-function(x)x*2L; d<-data.frame(x=10:11,y=1:2); model.frame(~f(y),d)[[1L]]", "[1] 2 4\n"],
     ["y<-100L; f<-function(x)x*y; d<-data.frame(x=10:11,y=1:2); model.frame(~f(x),d)[[1L]]", "[1] 1000 1100\n"],
@@ -1042,16 +1046,16 @@ test("a Date's empty replacement matches value and x by name as R's method, or r
   }
 });
 
-// (the automatic Codex review of #3580 at 165286b7) aggregate() of a vector or by a formula never takes a global
-// function named as one of R's for R's own: R's own array() gives an array, which is refused
-test("aggregate() with FUN = \"array\" shadowed globally is refused, not the global function's value", () => {
-  for (const call of ['aggregate(1:2, list(g = 1:2), FUN = "array")',
-                      'aggregate(y ~ g, data.frame(y = 1:2, g = 1:2), FUN = "array")']) {
+// (the automatic Codex review of #3580 at 165286b7) array() and is.array() are found from R's namespace by
+// aggregate()'s default and formula methods, not a global binding of the same name
+test("aggregate() with FUN = \"array\" shadowed globally calls R's own array(), not the global function", () => {
+  // (R 4.5.3: a list column of the groups' values, where the global sum would give 3 and 3)
+  for (const call of ['aggregate(1:3, list(g = c(1, 1, 2)), FUN = "array")',
+                      'aggregate(x ~ g, data.frame(x = 1:3, g = c(1, 1, 2)), FUN = "array")']) {
     const src = "`array` <- sum; " + call;
     const r = rill(src, ROOT);
-    assert.equal(r.status, 1, src);
-    assert.equal(r.stdout, "", src);
-    assert.match(r.stderr, /doesn't support aggregate\(\) whose FUN returns other than one value yet/, src);
+    assert.equal(r.stderr, "", src);
+    assert.equal(r.stdout, "  g    x\n1 1 1, 2\n2 2    3\n", src);
   }
 });
 
@@ -1587,6 +1591,61 @@ print(json.dumps(out))
   }
 });
 
+// callbacks' one-value results in sapply() and Filter(), a long list's x[-1], and identical() of long calls, which
+// makes nothing as long as they are (on the host's CPython, whose tracemalloc counts every allocation)
+test("§8.5: sapply(), Filter(), x[-1] and identical() of calls stay within their reservations (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+def run(code):
+    for e in parse(code):
+        s.evaluate(e)
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+run("s <- rep(list(quote(a)), 20000); q <- as.call(s); r <- as.call(s); e <- as.expression(s); u <- as.expression(s)")
+# (a callback whose later results are numbers, after 16,384 NULLs; and two calls with 20,000 formals each)
+run("h <- 1:32767; z <- function(i) if (i <= 16384L) NULL else i + 1L")
+formals = ", ".join("a%d" % i for i in range(20000))
+run("fq <- quote(function(%s) 1); fr <- quote(function(%s) 1)" % (formals, formals))
+for code in ["x <- sapply(s, is.name)", "x <- sapply(q, is.name)", "x <- lapply(e, is.name)", "x <- Filter(is.name, s)",
+             "x <- Filter(is.name, q)", "x <- Filter(is.name, e)", "x <- s[-1]", "x <- q[-1]", "x <- identical(q, r)",
+             "x <- identical(e, u)", "x <- sapply(h, z)", "x <- lapply(h, z)", "x <- Filter(z, h)", "x <- Filter(length, s)",
+             "x <- identical(fq, fr)"]:
+    # (run once unmeasured: a module's first use is no part of it)
+    run(code)
+    run("x <- NULL")
+    reserved[0] = 0
+    tracemalloc.start()
+    run(code)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code] = [peak, reserved[0], mem.open_bytes()]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!));
+  assert.equal(got.length, 15);
+  for (const [code, [peak, reserved, open]] of got) {
+    if (code.includes("identical")) assert.ok(peak < 50000, `${code}: ${peak} bytes for 20,000 parts`);
+    else {
+      assert.ok(peak > 400000, `${code}: the measure saw the result (${peak})`);
+      assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    }
+    assert.equal(open, 0, code);
+  }
+});
+
 // lengths(): R dispatches lengths() on x's class and length() on each element's; Rill's length() doesn't, so a
 // class with its own method is refused rather than answered without it
 test("lengths() refuses a class with its own lengths() or length() method", () => {
@@ -1806,9 +1865,10 @@ test("subset() refuses other kinds of x, extra arguments, a mismatched condition
     ["subset(data.frame(a = 1), TRUE, 1, FALSE, 9)", "subset\\(\\) with further arguments"],
     ["subset(data.frame(a = 1), stop(\"no\"))", "an error inside subset\\(\\)'s arguments"],
     ["subset(data.frame(a = 1), select = nope)", "an error inside subset\\(\\)'s arguments"],
-    ["f <- function(d) subset(d, a > 0); f(data.frame(a = 1))", "subset\\(\\) called inside a user closure"],
     ["invisible(lapply(list(data.frame(mpg = 0), data.frame(mpg = 30)), subset, mpg > 25))",
      "subset\\(\\) called by lapply\\(\\) or another function's callback"],
+    ["a <- 1; invisible(lapply(list(data.frame(a = 2)), within, b <- a))",
+     "within\\(\\) called by lapply\\(\\) or another function's callback"],
   ]) {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
@@ -4221,9 +4281,10 @@ cases = {
   # groups' starts, an index each; the vector's codes and its tables of distinct values, aggregate.TABLE_ROW_BYTES
   # a row), then, the larger, FUN's results: 50 groups of one row, each result's value (at most a string), its
   # coerced copy (at most a double) and three slots, the sorted rows and starts still held, one group's rows of the
-  # widest column, and the grouping column)
-  "aggregate(x, list(j), length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 32 + 50 * 32,
-  "aggregate(z ~ j, FUN = length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 64 + 50 * 32,
+  # widest column, and the grouping column,
+  # and aggregate.RESULT_BYTES for the value FUN returns)
+  "aggregate(x, list(j), length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 32 + 50 * 32 + 50 * 256,
+  "aggregate(z ~ j, FUN = length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 64 + 50 * 32 + 50 * 256,
   # (merge: two columns' plan, a slot and merge._PLAN_BYTES each, no new names; the 100 rows of both sides: their key
   # columns, the keys and the joined texts at a string each, and 6 integers a row; then the result, 50 rows of at most
   # two columns, the key column twice, 5 integers a row, and two strings for each of the two columns)
@@ -6023,6 +6084,111 @@ print(json.dumps([[max(held[k]) - base, reserved[k], len(held[k])] for k in (1, 
   }
 });
 
+// (Codex on #23862) the values of a function of the program's own are kept until the last group's: 32 of 20,000 integers
+// are refused under a 2 MiB allowance, in a list too; one vector they all share counts once; nothing stays reserved
+test("§8.5: aggregate() reserves the values of a function of the program's own while it keeps them", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+real, out = mem._allowance, []
+for fun, limit in (("rep(v, 20000)", 2), ("rep(v, 20000)", 1024), ("list(rep(v, 20000))", 2), ("k", 4)):
+    s = Session(lambda t: None, lambda t: None)
+    s.evaluate(parse("k <- rep(1L, 20000)")[0])
+    mem._reading[1] = None
+    mem._allowance = lambda: ((limit << 20) - mem.open_bytes(), None)
+    try:
+        s.evaluate(parse("aggregate(1:32, list(1:32), function(v) %s, simplify = FALSE)" % fun)[0])
+        r = "ok"
+    except Exception as e:
+        r = type(e).__name__
+    finally:
+        mem._allowance = real
+    out.append([r, mem.open_bytes()])
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, [["SagebrushMemoryError", 0], ["ok", 0], ["SagebrushMemoryError", 0], ["ok", 0]]);
+});
+
+// (Codex on #23903) a builtin's results of several elements too: 32 of four strings of 8,193 characters are refused under
+// a 2 MiB allowance, with nothing left reserved
+test("§8.5: aggregate() reserves a builtin's strings of several elements while it keeps them", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+real, out = mem._allowance, []
+for limit in (2, 1024):
+    s = Session(lambda t: None, lambda t: None)
+    s.evaluate(parse('k <- rep(paste(rep("x", 4096), collapse = " "), 4)')[0])
+    mem._reading[1] = None
+    mem._allowance = lambda: ((limit << 20) - mem.open_bytes(), None)
+    try:
+        s.evaluate(parse("aggregate(1:32, list(1:32), paste0, k, simplify = FALSE)")[0])
+        r = "ok"
+    except Exception as e:
+        r = type(e).__name__
+    finally:
+        mem._allowance = real
+    out.append([r, mem.open_bytes()])
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, [["SagebrushMemoryError", 0], ["ok", 0]]);
+});
+
+// (Codex on #23915) what a result holds beyond its elements: a builtin's strings of several elements; attributes of its own on
+// elements all share; the vector in a call, and the one a function's environment keeps.  5 to 10 MB each, refused under
+// a 2 MiB allowance; the environment FUN was made in, there without it, isn't counted.  Filter()'s flags are reserved
+// before they are put together
+test("§8.5: aggregate() reserves what attributes, calls and functions in its results hold; Filter() its flags", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+real = mem._allowance
+s = Session(lambda t: None, lambda t: None)
+for src in ("u <- 1L", "k <- rep(1L, 20000)", "big <- function() { b <- rep(1, 20000); function(v) list(function() v) }", "f <- big()"):
+    s.evaluate(parse(src)[0])
+srcs = ['aggregate(rep("a", 100), list(rep(1:50, 2)), strrep, 50000)',
+        'aggregate(1:64, list(1:64), function(v) { y <- u; attr(y, "extra") <- rep(v, 20000); y }, simplify = FALSE)',
+        'aggregate(1:64, list(1:64), function(v) { z <- rep(v, 20000); list(call("f", z)) }, simplify = FALSE)',
+        'aggregate(1:64, list(1:64), function(v) { z <- rep(v, 20000); list(function() z) }, simplify = FALSE)',
+        'aggregate(1:64, list(1:64), f, simplify = FALSE)',
+        'Filter(function(i) k, 1:32)']
+out = []
+for src in srcs:
+    e = parse(src)[0]
+    for limit in (2, 1024):
+        if limit == 2:
+            s.evaluate(e)
+            tracemalloc.start()
+        mem._reading[1] = None
+        mem._allowance = lambda: ((limit << 20) - mem.open_bytes(), None)
+        try:
+            s.evaluate(e)
+            r = "ok"
+        except _memguard.SagebrushMemoryError:
+            r = "refused"
+        finally:
+            mem._allowance = real
+        if limit == 2:
+            peak = tracemalloc.get_traced_memory()[1]
+            tracemalloc.stop()
+        out.append([r, mem.open_bytes()] + [peak < 3 << 20] * (limit == 2))
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout);
+  const over = [["refused", 0, true], ["ok", 0]];
+  assert.deepEqual(got, [...over, ...over, ...over, ...over, ["ok", 0, true], ["ok", 0], ...over]);
+});
+
 // (review of aggregate()) long string results: 1,000 of 8,192 characters, each kept until its column is made, stay
 // within what aggregate() has reserved at each FUN's return (CPython's traced memory, beyond the inputs); and with no
 // memory, each method is refused at its first reservation, before it builds anything per row of its 50,000
@@ -6078,6 +6244,8 @@ for src in ['s <- paste(rep("x", 4096), collapse = "")', "x <- rep(s, 2000)", "g
     s.evaluate(parse(src)[0])
 out = {}
 tracemalloc.start()
+# (the call's modules imported first, so what is measured is its own data)
+s.evaluate(parse('r <- aggregate(x[1:2], list(g[1:2]), paste, collapse = "")')[0])
 # (1,000 results of 8,192 characters: at each FUN's return, what aggregate holds beyond its inputs is reserved)
 worst = [None]
 inside = [False]

@@ -185,8 +185,8 @@ def _values(v, nested, scipen, budget=None, digits=3):
 def _date_line(v, in_df, depth, width):
     """A Date vector's line and its names line.  At the top it shows the dates whose widths, a space each, total at
     most the line's width less 10 (16 with names); inside a list or data frame one more for each 19 columns, of at
-    most 4: 2 from 73 columns at the first level, 3 from 92, 4 from 111, 3 columns later a level (fitted to R 4.5.3
-    over widths 15 to 260, rill-tests/str/); always the first."""
+    most 4: none below 54 columns at the first level, 2 from 73, 3 from 92, 4 from 111, 3 columns later a level (fitted
+    to R 4.5.3 over widths 15 to 260, rill-tests/str/); at the top always the first."""
     from .dates import as_character
     n = len(v.data)
     if v.type != "double" or set(v.attrs) - {"names", "class"} or list(v.attrs["class"].data) != ["Date"]:
@@ -197,7 +197,7 @@ def _date_line(v, in_df, depth, width):
             raise NotSupported("str() of an empty Date with names")
         return "'Date' num" + (" " if in_df else "(0) "), []
     if depth:
-        k = max(1, min(NESTED_STRINGS, (width - 32 - 3 * depth) // 19))
+        k = max(0, min(NESTED_STRINGS, (width - 32 - 3 * depth) // 19))
         shown = as_character(RVector("double", v.data[:k], {"class": v.attrs["class"]})).data
     else:
         shown, used = [], 0
@@ -392,9 +392,9 @@ def str_lines(x, scipen=0, width=WIDTH):
             line, after = _vector_line(v, in_df, depth, scipen, width)
             out.append(prefix + line)
             out.extend(after)
-        elif isinstance(v, Lang) and not v.attrs and len(fmt.deparse(v, scipen)) <= 50:
-            # (a longer call is cut to the width in a way not checked here)
-            out.append(prefix + "language " + fmt.deparse(v, scipen))
+        elif isinstance(v, Lang) and not v.attrs:
+            from .language import call_line
+            out.append(prefix + call_line(v, scipen, width))
         else:
             raise NotSupported("str() of this kind of value")
     return out

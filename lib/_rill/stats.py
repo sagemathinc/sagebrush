@@ -316,6 +316,80 @@ def _quantiles(sess, x, probs, na_rm, t, call, what="quantile"):
     return [_quantile1(xs, p, t) for p in probs]
 
 
+def _naming(v):
+    """quantile's names = as R reads it before anything of it is looked at: True, False, or None for NA."""
+    if v is MISSING:
+        return True
+    if isinstance(v, RVector) and v.type != "character" and len(v.data) > 1:
+        raise RError("'length = %d' in coercion to 'logical(1)'" % len(v.data), PLAIN)
+    if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double", "complex"):
+        if v is NULL or isinstance(v, (RVector, RList)) and len(v.data) == 1 and not v.attrs:
+            raise RError("invalid 'x' type in 'x && y'", PLAIN)
+        raise NotSupported("quantile(names =) of this kind")
+    from .values import cplx_na
+    e = v.data[0] if v.data else None
+    return None if e is None or e != e or v.type == "complex" and cplx_na(e) else e != 0
+
+
+def _names_wanted(v, probs):
+    """Whether quantile() names its result."""
+    named = _naming(v)
+    if named is None and probs:
+        raise RError("missing value where TRUE/FALSE needed", PLAIN)
+    return bool(named and probs)
+
+
+def _has_missing(x):
+    from .values import cplx_na
+    if x.type == "character":
+        return any(e is None for e in x.data)
+    if x.type == "complex":
+        return any(cplx_na(z) or z != z for z in x.data)
+    return any(_missing(e) for e in x.data)
+
+
+def next_read(sess, name, plan, order, done):
+    """order, mean()'s or quantile()'s (eval.READ_ORDER), once the arguments in done are evaluated: without those R 4.5.3
+    doesn't read, and cut short where it raises its error first, which the function then does
+    (stats/test_43.R)."""
+    k = len(done)
+    given = {plan[j]: v for j, (_, v) in zip(order, done)}
+    if k == len(order) or "x" not in given:
+        return order
+    x, last, following, cut = given["x"], plan[order[k - 1]], plan[order[k]], type(order)(order[:k])
+    if name == "mean":
+        return order if averaged(x) else cut
+    if following == "type":
+        return order
+    if x is NULL:
+        x = RVector("double", [])
+    if not isinstance(x, RVector) or _is_factor(x):
+        return cut
+    try:
+        t = _type(given["type"], PLAIN) if "type" in given else 7
+        if following == "na.rm":
+            return order
+        if last in ("x", "type", "na.rm") and not ("na.rm" in given and _flag(given["na.rm"], "")) and _has_missing(x):
+            return cut
+        if following == "probs":
+            return order
+        probs = _probs(given["probs"], PLAIN, t) if "probs" in given else [0.5]
+        if following == "fuzz":
+            return order
+        if x.type == "character" and t not in (1, 3) or following == "digits" and not _names_wanted(
+                given.get("names", MISSING), probs):
+            return cut
+    except (RError, NotSupported):
+        return cut
+    return order
+
+
+def averaged(x):
+    """Whether mean.default(x) goes on to na.rm and trim: anything but its warning's kinds."""
+    return not (x is NULL or isinstance(x, RList) or isinstance(x, RVector) and (
+        x.type == "character" or _is_factor(x) and x.type == "integer"))
+
+
 def quantile(sess, call, args):
     x = _arg(args, "x")
     for name, _ in args:
@@ -333,21 +407,20 @@ def quantile(sess, call, args):
         return restore(quantile(sess, call, [(name, numbers(v) if v is x else v) for name, v in args]), x)
     if not isinstance(x, RVector) or (x.attrs and set(x.attrs) - {"names", "dim", "dimnames"}):
         raise NotSupported("quantile() of this kind of value")
-    na_rm = _arg(args, "na.rm")
-    na_rm = False if na_rm is MISSING else _flag(na_rm, "quantile(na.rm =)")
-    from .values import cplx_na
-    missing = (lambda e: e is None) if x.type == "character" else \
-        (lambda z: cplx_na(z) or z != z) if x.type == "complex" else _missing
-    if not na_rm and any(missing(e) for e in x.data):
-        raise RError("missing values and NaN's not allowed if 'na.rm' is FALSE", mcall)
     t = _arg(args, "type")
     t = 7 if t is MISSING else _type(t, mcall)
+    na_rm = _arg(args, "na.rm")
+    na_rm = False if na_rm is MISSING else _flag(na_rm, "quantile(na.rm =)")
+    if not na_rm and _has_missing(x):
+        raise RError("missing values and NaN's not allowed if 'na.rm' is FALSE", mcall)
     probs = _arg(args, "probs")
     probs = [0.0, 0.25, 0.5, 0.75, 1.0] if probs is MISSING else _probs(probs, mcall, t)
-    names = _arg(args, "names")
-    names = True if names is MISSING else _flag(names, "quantile(names =)")
+    if x.type == "character" and t == 7 and any(e is not None for e in x.data):
+        # (before names and digits are read)
+        raise _quantile_error()
+    names = _names_wanted(_arg(args, "names"), probs)
     digits = _arg(args, "digits")
-    digits = 7 if digits is MISSING or not (names and probs) else _digits(sess, digits, mcall)
+    digits = 7 if digits is MISSING or not names else _digits(sess, digits, mcall)
     if x.type == "complex":
         raise NotSupported("quantile() of complex numbers")
     rtype = "character" if x.type == "character" else "double"
@@ -1186,6 +1259,11 @@ def _two(sess, call, x, y, use, method, cor):
     data frame beside another value: R's errors, else refused."""
     if y is NULL and not _is_frame(x):
         raise RError("supply both 'x' and 'y' or a matrix-like 'x'", call)
+    for v in (x, y):
+        # (dfops is loaded only for a column that may be shown as strings, not before the check for missing values)
+        if _is_frame(v) and any(c.type == "character" or c.attrs and "class" in c.attrs for c in v.data):
+            from .dfops import refuse_own_format
+            refuse_own_format(sess, v)
     _need_numeric(x, "x", cor, call)
     if y is not NULL:
         _need_numeric(y, "y", cor, call)

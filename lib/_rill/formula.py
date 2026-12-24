@@ -25,7 +25,7 @@ came before, otherwise 2 (`y ~ a + a:b` codes a:b's a 2, its b 1).
 """
 
 from . import fmt, mem
-from .eval import PLAIN, NotSupported, RError
+from .eval import PLAIN, NotSupported, RError, pipes_only
 from .values import GLOBAL_ENV, MISSING, NULL, Formals, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RVector, Sym, sym
 
 FORMULA_OPS = frozenset(("+", "-", ":", "*", "/", "%in%", "^", "("))
@@ -50,8 +50,11 @@ LEXICAL_ENV = REnv()
 
 
 def mark_with(sess, f):
-    """f, made inside with() with data of its own: with with()'s environment, not the global one (R 4.5.3)."""
+    """f, made inside with() with data of its own: with with()'s environment, not the global one (R 4.5.3).  One made
+    in a pipe has the pipe's, but for one among data there."""
     if is_formula(f) and sess.frame is not None:
+        if pipes_only(sess.frame) and not sess._own_scopes():
+            return Lang(f.fn, f.args, {**f.attrs, ".Environment": REnv(sess.frame)})
         # Keep non-global provenance until lexical formula environments are
         # implemented; model evaluation must not silently fall back to globals.
         return Lang(f.fn, f.args, {**f.attrs, ".Environment": LEXICAL_ENV})

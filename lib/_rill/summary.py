@@ -290,7 +290,7 @@ def frames_memory(args):
                                     if _is_frame(v) and len(v.data) > 1 and all(isinstance(c, RVector) for c in v.data)])
 
 
-def frame_summaries(call, args, fn):
+def frame_summaries(sess, call, args, fn):
     """sum, prod, min, max or range (fn) with a data frame among args: args with a data frame that comes first as one
     vector of all its values, and the call later errors and warnings name; or R's error (R 4.5.3)."""
     if not any(_is_frame(v) for _, v in args):
@@ -314,15 +314,15 @@ def frame_summaries(call, args, fn):
         # (a na.rm with names or of another length is one more value, and nothing is left out: na-rm-with-names; one
         # without values doesn't count: na-rm-without-values)
         if given is NULL or isinstance(given, (RVector, RList)) and not given.data:
-            return [(name, _frame_values(v, fn)) for name, v in vals], PLAIN
+            return [(name, _frame_values(sess, v, fn)) for name, v in vals], PLAIN
         if not isinstance(given, RVector) or given.attrs and "class" in given.attrs:
             raise NotSupported("%s() of a data frame with this na.rm" % fn)
-        return [(name, _frame_values(v, fn)) for name, v in vals] + [(None, RVector(given.type, given.data))], PLAIN
+        return [(name, _frame_values(sess, v, fn)) for name, v in vals] + [(None, RVector(given.type, given.data))], PLAIN
     # (every argument but na.rm goes the data frame's way, range()'s finite = included, checked from left to right)
-    return [(name, v if name == "na.rm" else _frame_values(v, fn)) for name, v in args], PLAIN
+    return [(name, v if name == "na.rm" else _frame_values(sess, v, fn)) for name, v in args], PLAIN
 
 
-def _frame_values(v, fn):
+def _frame_values(sess, v, fn):
     """An argument of a data frame's summary as a plain vector: a data frame's values in the widest type of its columns,
     which must be numbers, logicals or complex (?groupGeneric); a data frame without rows is not checked, R 4.5.3."""
     if v is NULL:
@@ -331,6 +331,9 @@ def _frame_values(v, fn):
     cols = v.data if frame else [v]
     if frame and not (cols and v.attrs["row.names"].data):
         return RVector("logical", [])
+    if frame:
+        from .dfops import refuse_own_format
+        refuse_own_format(sess, v)
     for c in cols:
         cls = c.attrs["class"].data if isinstance(c, (RVector, RList)) and c.attrs and "class" in c.attrs else ()
         if isinstance(c, RList) or isinstance(c, RVector) and (
@@ -412,7 +415,7 @@ def _sum(sess, call, args):
 
 def _sum_held(sess, call, args):
     factor_summary(sess, call, args, "sum")
-    args, call = frame_summaries(call, args, "sum")
+    args, call = frame_summaries(sess, call, args, "sum")
     na_rm = _na_rm(args, call)
     vs = _values(args, "sum")
     t = _top(vs)
@@ -551,7 +554,7 @@ def prod(sess, call, args):
 
 def _prod_held(sess, call, args):
     factor_summary(sess, call, args, "prod")
-    args, call = frame_summaries(call, args, "prod")
+    args, call = frame_summaries(sess, call, args, "prod")
     na_rm = _na_rm(args, call)
     vs = _values(args, "prod")
     t = _top(vs)
@@ -598,7 +601,7 @@ def _extreme_held(sess, call, args, which):
     f = factor_summary(sess, call, args, which)
     if f is not None:
         return f
-    args, call = frame_summaries(call, args, which)
+    args, call = frame_summaries(sess, call, args, which)
     na_rm = _na_rm(args, call)
     vs = _values(args, which)
     t = _top(vs)

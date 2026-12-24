@@ -218,7 +218,9 @@ The order of an environment's names, which as.list(), eapply(), names() and ls(s
   the components is arbitrary for hashed environments" (?eapply).  A program that needs R's results to match sorts them:
   ls(e), as.list(e, sorted = TRUE).  env.profile() isn't there.
 - as.list() and eapply() force the promises of a hashed environment.  With two or more whose order could show (a call
-  that isn't known to write and change nothing), they are refused.
+  that isn't known to write and change nothing, or a method of the program's that one may reach), they are refused.  One
+  promise is forced before the other values are taken, and refused if it bound, made or removed another of the names
+  listed; one that removes itself, alone there, gives its value without a name, as in R (rill-tests/env/test_17.R).
 
 The search path: a position or an entry's name (as.environment(), pos.to.env(), pos and where) is the global
 environment, an attached object's own environment (its bindings are the map lookup reads), or a marker for a
@@ -234,7 +236,9 @@ a method too, sees the variables of where it was made and not the data's; its ar
 see the data wherever they are forced (eval._ScopedPromise).  Refused: a function made there, and parent.frame() of one
 called there, whose environments would be the data's own.  A return(), break or next written in an argument belongs to
 the data it is written among, not to a with() in which it is evaluated later.  x <<- v in a dplyr verb starts at the
-function the verb is called in; .env, which hides a variable of that name in a verb, is refused.
+function the verb is called in; .env, which hides a variable of that name in a verb, is refused.  with(), subset(),
+within() and transform() in a function find the data's variables first, then the function's own; Recall(), match.call(),
+UseMethod() and match.arg() without choices, which there don't see the function, are refused.
 
 Code evaluated in an attached object's environment finds names past it as R does, never in the global environment:
 where Rill's lookup, along the whole search path, may find a name R's wouldn't, it is refused, and once the object is
@@ -663,6 +667,7 @@ R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single sourc
 | `pt`, `pf`, `dt`, `df` in the last digits | `sprintf("%.17g", pf(40, 3, 28, lower.tail = FALSE))` | `"2.9595879507409857e-10"` | `"2.9595879507409888e-10"` (the nearest double) |
 | `gamma`, and `choose` with `k >= 30` (plan80 family 2) | `sprintf("%.17g", gamma(30))` | `"8.8417619937397008e+30"` (1 ulp off 29!) | `"8.8417619937397019e+30"` (correctly rounded) |
 | `mean()` of doubles and complex numbers, and the mean in `summary()` | `print(mean(c(1e19, 1, -1e19)), digits = 17)` | `0.66666666666666663` | `0.33333333333333331` (exact: 1/3) |
+| `sum()` and `prod()` of one vector, and `mean()`, where the exact result is `M`, the largest double, or above it by less than half the distance to the next, so that `M` is the nearest double (`vec/test_91.R`). R's help pages don't mention it, and `cumsum()`, `rowSums()` and `sum(M, 2^960)` give `M` in R too | `M <- .Machine$double.xmax; sum(c(M, 2^960))`; `prod(c(5, M / 5))`; `mean(c(M, M, M))` | `Inf`; `Inf`; `Inf` | `1.797693e+308`; `1.797693e+308`; `1.797693e+308` (each `M`) |
 | `formatC` with the `0` flag and a negative width (#22297) | `formatC(5, width = -8, flag = "0")` | `"50000000"` | `"5       "` (spaces) |
 | `perl = TRUE` patterns on which R's engine reaches its match limit | `grepl("(\\w+\\s?)+$", paste0(strrep("word ", 40), "! ab"), perl = TRUE)` | `FALSE`, with the warning `match limit exceeded` | `TRUE` (the match is there) |
 | `merge()`: rows with the same key, and rows without a match (#23097) | `merge(data.frame(k = rep(1:3, 3), v = 1:9), data.frame(k = 1:3, w = 4:6))$v` | `1 7 4 2 5 8 6 3 9` | `1 4 7 2 5 8 3 6 9` (they keep their order) |

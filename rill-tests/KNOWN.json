@@ -905,11 +905,6 @@
    "reason": "A5 graphics: boxplot() of a formula made in a function that has returned; its environment is not kept, so variables data does not have are refused.",
    "sha256": "128e3ce6a059ea597ccadb414fc85365f87a8e0ad08f10833d470ce354a7ddd7"
   },
-  "rill-tests/apply/test_22464.R#aggregate-c-1-5-9-list-g-c-1-1-2-p-68": {
-   "class": "not-implemented",
-   "reason": "phase B: more than one value from aggregate()'s FUN",
-   "sha256": "f5599d1bb4bc92058a4ac3c132936248d038ccad5f1606e2df7e3065146b4450"
-  },
   "rill-tests/apply/test_22464.R#mapply-function-x-y-y-1-2-moreargs-72": {
    "class": "not-implemented",
    "reason": "phase B: quoted code in mapply()'s MoreArgs that the function uses, evaluated by R in mapply's own frame; refused",
@@ -3755,11 +3750,6 @@
    "reason": "aggregate() of a formula with `.` where a column named on the left is repeated (B)",
    "sha256": "d06869dc3f6da6e8cdf34c4df36bb7422ecaa9077ff3cdc6c7f2aa7b7f1f42c0"
   },
-  "rill-tests/group/test_6.R#fun-identity": {
-   "class": "not-implemented",
-   "reason": "aggregate() whose FUN returns other than one value (B)",
-   "sha256": "f5599d1bb4bc92058a4ac3c132936248d038ccad5f1606e2df7e3065146b4450"
-  },
   "rill-tests/group/test_6.R#lapply-without-its-function": {
    "class": "internal-call",
    "reason": "the \"Calls:\" line goes on inside R's own function, where Rill's ends at FUN; the message and header are R's (design/rill.md §14)",
@@ -3783,12 +3773,7 @@
   "rill-tests/group/test_6.R#whose-function-modifyList": {
    "class": "not-implemented",
    "reason": "the error of a FUN that takes a list (B)",
-   "sha256": "f5599d1bb4bc92058a4ac3c132936248d038ccad5f1606e2df7e3065146b4450"
-  },
-  "rill-tests/group/test_6.R#whose-function-str": {
-   "class": "not-implemented",
-   "reason": "a FUN that gives NULL (B)",
-   "sha256": "6e2126c05fcb418e2c83cd7166c0501333a167a293bf827fc3521e82cd14075c"
+   "sha256": "6cbb8ded6a8f0716a66e842c3f66cccc8f3188d6d129acd2a96dbc8ee2f250b3"
   },
   "rill-tests/group/test_6.R#fun-local": {
    "class": "not-implemented",
@@ -3889,6 +3874,91 @@
    "class": "not-implemented",
    "reason": "the scipen that counts for min() after options() and a function that calls itself (B)",
    "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
+  },
+  "rill-tests/df/test_41.R#agg-89": {
+   "class": "not-implemented",
+   "reason": "a function made inside with() (B)",
+   "sha256": "800f0ad0deb78de85e69551ae250870c956ddefd7abcb43f233dae9f915431dc"
+  },
+  "rill-tests/df/test_41.R#agg-159": {
+   "class": "not-implemented",
+   "reason": "a function made inside with() (B)",
+   "sha256": "800f0ad0deb78de85e69551ae250870c956ddefd7abcb43f233dae9f915431dc"
+  },
+  "rill-tests/df/test_41.R#agg-164": {
+   "class": "not-implemented",
+   "reason": "Negate() (B)",
+   "sha256": "db34dffb3c58509ca608508e4d849a607a551ddb90e2fb3abd75ab7e6cf1c18b"
+  },
+  "rill-tests/df/test_41.R#agg-175": {
+   "class": "not-implemented",
+   "reason": "a function made inside with() (B)",
+   "sha256": "800f0ad0deb78de85e69551ae250870c956ddefd7abcb43f233dae9f915431dc"
+  },
+  "rill-tests/df/test_90.R#its-caller-refused": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a function aggregate() calls (B)",
+   "sha256": "2094c3e6a19d779241d6682c1c06420055a2211cc1eb2f7d5e3a92e6359e77f8"
+  },
+  "rill-tests/df/test_90.R#merge-with-a-matrix-column-refused": {
+   "class": "not-implemented",
+   "reason": "merge() of a data frame with a matrix column (B)",
+   "sha256": "e723f29f4bc4fbecd19c8c9e97fd2e85550ff4df828fca7aa8154c2e366fc7dc"
+  },
+  "rill-tests/df/test_90.R#a-shared-class-refused": {
+   "class": "not-implemented",
+   "reason": "results of one class that c() has a method for (B)",
+   "sha256": "b455d067b9c284ae45926a9266fb7457b45e6dd8830ae3eb960683519a355242"
+  },
+  "rill-tests/df/test_90.R#a-shared-class-with-a-method-refused": {
+   "class": "not-implemented",
+   "reason": "results of one class that c() has a method for (B)",
+   "sha256": "b455d067b9c284ae45926a9266fb7457b45e6dd8830ae3eb960683519a355242"
+  },
+  "rill-tests/df/test_90.R#a-cbind-of-the-programs-own-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate() of a formula with a cbind() of the program itself (B)",
+   "sha256": "92c4edc29170390a958f9f625b99ebd8f0ce19533f2cca6d2a4f0ccd272c3b93"
+  },
+  "rill-tests/df/test_90.R#lm-of-a-matrix-column-refused": {
+   "class": "not-implemented",
+   "reason": "lm() with a variable that is a matrix (B)",
+   "sha256": "93219dce08eacdee7fe980bc947afadc853a14b6623eb2f2b9f06fca24356e1e"
+  },
+  "rill-tests/df/test_92.R#a-cbind-seen-by-the-formula-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate() of a formula of several variables made in another function (B)",
+   "sha256": "a8e375d822e73e7f835b817293779ec13639616dbc2a76ef5b1b25b59dbdc77c"
+  },
+  "rill-tests/df/test_92.R#a-cbind-of-the-programs-own-and-a-dot-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate() of a formula with a cbind() of the program's own (B)",
+   "sha256": "92c4edc29170390a958f9f625b99ebd8f0ce19533f2cca6d2a4f0ccd272c3b93"
+  },
+  "rill-tests/df/test_92.R#a-length-method-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate() whose FUN returns values of a class with a length() method (B)",
+   "sha256": "94ed4716885f03063f66268b779032a295678fe3710f7501d88d5bd7c6909386"
+  },
+  "rill-tests/df/test_92.R#a-names-method-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate() whose FUN returns values of a class with a names() method (B)",
+   "sha256": "94ed4716885f03063f66268b779032a295678fe3710f7501d88d5bd7c6909386"
+  },
+  "rill-tests/df/test_91.R#subset-of-a-formula-from-elsewhere-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate(subset =) of a function's variable with a formula made elsewhere (B)",
+   "sha256": "ab7e1530a0f80360b4275ed5a80da221f19942d342f833a7c6d61028d6a226ae"
+  },
+  "rill-tests/df/test_91.R#subset-by-a-part-of-a-row-name-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate(subset =) by a part of a row's name (B)",
+   "sha256": "12ef5ef0ccd2365a64c9e9c14fbc4bb0dc35d7dad655fc6f91e2192d086e596d"
+  },
+  "rill-tests/df/test_91.R#subset-by-a-matrix-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate(subset =) by a matrix of numbers (B)",
+   "sha256": "8900f60a1d41123a6106a6bc9ab5f1e9ed69af837ec5bed20eeb3d10063e17b1"
   },
   "rill-tests/lm/test_5.R#perfect-both-infinite": {
    "class": "r-inexact",
@@ -4019,6 +4089,791 @@
    "class": "not-implemented",
    "reason": "a formula made in a function, whose variables R finds there (B)",
    "sha256": "4c46e1fff4db4c8c44ebf996f9de9b03d5d2dc792a7db9af8f35f276252c02c1"
+  },
+  "rill-tests/df/test_91.R#subset-of-large-numbers-and-several-variables-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate(cbind(...) ~ g, subset =) by a row number past the integers, where R warns too: refused (B)",
+   "sha256": "d9a1a5eb9642467e1fed29a41ba09300b6d92d75a2c059cf851d808da2d84ff9"
+  },
+  "rill-tests/df/test_91.R#subset-by-a-part-of-a-response-name-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate(subset =) by a part of a name of the response: refused (B)",
+   "sha256": "12ef5ef0ccd2365a64c9e9c14fbc4bb0dc35d7dad655fc6f91e2192d086e596d"
+  },
+  "rill-tests/df/test_93.R#droplevels-except-infinite-refused": {
+   "class": "not-implemented",
+   "reason": "droplevels(except = Inf) of a data frame (B)",
+   "sha256": "62898d4e41e8274fa4f4b4c8b0c27210371fae937332d302c11221f98dafee0d"
+  },
+  "rill-tests/df/test_93.R#cut-by-a-factor-as-a-count-refused": {
+   "class": "not-implemented",
+   "reason": "cut() with a factor as the number of intervals (B)",
+   "sha256": "8df21c97d16f2fbc0bb70e1729400204e6ab7f7a878ab4f6081a9f59b8d4eece"
+  },
+  "rill-tests/df/test_93.R#as-vector-of-a-quotient-between-levels-refused": {
+   "class": "not-implemented",
+   "reason": "as.vector() of a factor whose codes aren't its levels' positions (B)",
+   "sha256": "181f02a579500d467d0a83b6ac631ff1acf9b07762805be1e915be39b766c46f"
+  },
+  "rill-tests/df/test_93.R#aggregate-by-a-quotient-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate() by a factor whose codes aren't its levels' positions (B)",
+   "sha256": "0dbf18252131f7ce7c9b89a2a75f568d131094fb43975f7daa8b688b84564e42"
+  },
+  "rill-tests/df/test_93.R#diff-past-the-integers-refused": {
+   "class": "not-implemented",
+   "reason": "diff() of a lag and differences whose product is past the integers (B)",
+   "sha256": "d109d39532312fcf2e7d7dd0f1dc77c22b898c035e7855925b1bdea7c8a378fe"
+  },
+  "rill-tests/df/test_93.R#sum-of-factors-of-no-elements-refused": {
+   "class": "not-implemented",
+   "reason": "Rill gap: a sum of an ordered and a plain factor of no elements where one is another call's value, whose attributes the result can take: refused (B)",
+   "sha256": "89788c95b55c1673fe087b1b675078033fa296fff2f07f79d0d046c6c4a40856"
+  },
+  "rill-tests/df/test_93.R#data-of-a-hundred-thousand-refused": {
+   "class": "not-implemented",
+   "reason": "Rill gap: data() of an expression with a whole number whose double is written with an exponent (100000L): refused (B)",
+   "sha256": "0f8abb9ba6fd65fe8507dc98c8780fdab5fcf0638fcf9dc97cd0c617be250486"
+  },
+  "rill-tests/dplyr/test_7800.R#pipe-formula-g12": {
+   "class": "not-implemented",
+   "reason": "aggregate() in a pipe that has a variable of a formula made outside it (A4; refused in words, never the pipe's value)",
+   "sha256": "dc9830c13099c92811e7b73c71a03898dfe949a5fe925eb135accbf3d600bbec"
+  },
+  "rill-tests/dplyr/test_7800.R#pipe-formula-h2": {
+   "class": "not-implemented",
+   "reason": "model.frame() in a pipe of a formula made outside it with a `.` of its own (A4; refused in words, never the pipe's value)",
+   "sha256": "a10d05556ac6bab7b46c1a582a89dda326a59f3471182d869a561b652a55e1da"
+  },
+  "rill-tests/dplyr/test_7800.R#pipe-formula-h14": {
+   "class": "not-implemented",
+   "reason": "model.frame() of a formula made in a pipe that has ended (A4; refused in words, never another variable's value)",
+   "sha256": "c1b8f4ddce53a0bb748b60f79f2e2d550d575c93cd8e33301325bbc754f6dbd5"
+  },
+  "rill-tests/dplyr/test_15.R#dot-formula-quotes-dot": {
+   "class": "not-implemented",
+   "reason": "%>% with `.` in an across() function that quotes its argument (B)",
+   "sha256": "3b3e0c2fac1f6ca6a1b082abc07b15e25b28b5cf5cd9623ec6b9265fed87fabe"
+  },
+  "rill-tests/dplyr/test_15.R#dot-formula-assigns-dot": {
+   "class": "not-implemented",
+   "reason": "%>% with `.` in an across() function that assigns its argument (B)",
+   "sha256": "0a08f5b06b248a59aea880f9c80e665bb529595a782580309bf750a79b633fac"
+  },
+  "rill-tests/dplyr/test_15.R#dot-alone-at-the-left": {
+   "class": "not-implemented",
+   "reason": "a function made by . %>% (B)",
+   "sha256": "4005b7610e75f83e64cb8fdba9081237813e4e45b281a5761d1d004ad0be5420"
+  },
+  "rill-tests/dplyr/test_15.R#dot-alone-as-across-function": {
+   "class": "not-implemented",
+   "reason": "a function made by . %>% (B)",
+   "sha256": "4005b7610e75f83e64cb8fdba9081237813e4e45b281a5761d1d004ad0be5420"
+  },
+  "rill-tests/dplyr/test_15.R#dot-alone-at-the-left-bound": {
+   "class": "not-implemented",
+   "reason": "a function made by . %>% (B)",
+   "sha256": "4005b7610e75f83e64cb8fdba9081237813e4e45b281a5761d1d004ad0be5420"
+  },
+  "rill-tests/dplyr/test_15.R#dot-function-named-dot-at-the-left": {
+   "class": "not-implemented",
+   "reason": "a function made by . %>% (B)",
+   "sha256": "4005b7610e75f83e64cb8fdba9081237813e4e45b281a5761d1d004ad0be5420"
+  },
+  "rill-tests/dplyr/test_15.R#dot-formula-with-two-sides": {
+   "class": "not-implemented",
+   "reason": "across() of a two-sided formula, an error in dplyr (B)",
+   "sha256": "5162e1b487a3e1b40bc10ca5a3f0105b42009c3affdf1ea100028a1de732fe4f"
+  },
+  "rill-tests/dplyr/test_15.R#dot-as-a-field-name": {
+   "class": "not-implemented",
+   "reason": "$ with the name `.` (B)",
+   "sha256": "1bd9c4822589ffc037db37ce3db22bf5134240a1b2597bfe6da7190e6c40d98f"
+  },
+  "rill-tests/dplyr/test_7801.R#field-named-dot": {
+   "class": "not-implemented",
+   "reason": "$ with the name `.` (B)",
+   "sha256": "1bd9c4822589ffc037db37ce3db22bf5134240a1b2597bfe6da7190e6c40d98f"
+  },
+  "rill-tests/dplyr/test_7804.R#pipe-return-with-an-argument-too": {
+   "class": "not-implemented",
+   "reason": "%>% return() with an argument of its own, where R takes the first (B)",
+   "sha256": "bf574e5d47270a0b1dcc69efd36599453585979a8773b0e00fa3517b4e98a889"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-nested-across": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-across-column-taken": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-across-in-parentheses": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-across-in-braces": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-function-of-dot": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-across-piped-on": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-if-any-filter": {
+   "class": "not-implemented",
+   "reason": "if_any() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "71b459dc58b99f5929b1472c0e0b1246ac36769b1863bf571d1dee8127f3e0e0"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-if-any-two-columns": {
+   "class": "not-implemented",
+   "reason": "if_any() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "71b459dc58b99f5929b1472c0e0b1246ac36769b1863bf571d1dee8127f3e0e0"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-beside-a-field": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-after-another-step": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-group-by-across": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-beside-a-call-of-get": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7806.R#parenthesized-assigns-g": {
+   "class": "not-implemented",
+   "reason": "refused by name: . %>% f, a function made by a pipe (B)",
+   "sha256": "4005b7610e75f83e64cb8fdba9081237813e4e45b281a5761d1d004ad0be5420"
+  },
+  "rill-tests/dplyr/test_7806.R#dot-function-column-x": {
+   "class": "not-implemented",
+   "reason": "refused by name: across() of a function with %>% and its dot in this form (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7806.R#dot-function-column-x-b": {
+   "class": "not-implemented",
+   "reason": "refused by name: if_any() of a function with %>% and its dot in this form (B)",
+   "sha256": "71b459dc58b99f5929b1472c0e0b1246ac36769b1863bf571d1dee8127f3e0e0"
+  },
+  "rill-tests/dplyr/test_7806.R#dot-function-column-x-all": {
+   "class": "not-implemented",
+   "reason": "refused by name: if_all() of a function with %>% and its dot in this form (B)",
+   "sha256": "d2791f2bf41fa42677e7273962edf1559827f13a2251951cf931e0344f7aa3bf"
+  },
+  "rill-tests/dplyr/test_7806.R#dot-function-column-x-c": {
+   "class": "not-implemented",
+   "reason": "refused by name: across() of a function with %>% and its dot in this form (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7806.R#dot-function-column-x-d": {
+   "class": "not-implemented",
+   "reason": "refused by name: across() of a function with %>% and its dot in this form (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7806.R#column-named-dot": {
+   "class": "not-implemented",
+   "reason": "refused by name: across() of a function with %>% and its dot in this form (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7806.R#column-named-dot-b": {
+   "class": "not-implemented",
+   "reason": "refused by name: across() of a function with %>% and its dot in this form (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7806.R#column-named-dot-d": {
+   "class": "not-implemented",
+   "reason": "refused by name: across() of a function with %>% and its dot in this form (B)",
+   "sha256": "398dee3acf09eccba9e15c6ae2176409c93b771a5dd63f22c78db845a6bfabfc"
+  },
+  "rill-tests/dplyr/test_7806.R#more-11": {
+   "class": "not-implemented",
+   "reason": "refused by name: a closure created inside a data environment (B)",
+   "sha256": "186b34f3a85b90125b56b270f15d7efb47934c2d7db1001d6d46bdc29f2f20bb"
+  },
+  "rill-tests/dplyr/test_7806.R#more-16": {
+   "class": "not-implemented",
+   "reason": "refused by name: across() of a function with %>% and its dot in this form (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7806.R#more-17": {
+   "class": "not-implemented",
+   "reason": "refused by name: across() of a function with %>% and its dot in this form (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7806.R#more-19": {
+   "class": "not-implemented",
+   "reason": "refused by name: stack(select =) inside a function (B)",
+   "sha256": "077f33fd47510b2f7c24958985065d8a8155fa6619fa4bbe822412df01492c28"
+  },
+  "rill-tests/dplyr/test_7806.R#more-22": {
+   "class": "not-implemented",
+   "reason": "refused by name: lm() of a formula made outside the pipe that has its variables (B)",
+   "sha256": "751c0df75740c627fb3304930e7f20e28334ae38a95507eef2f9277e9ffc8640"
+  },
+  "rill-tests/dplyr/test_7806.R#more-24": {
+   "class": "not-implemented",
+   "reason": "refused by name: model.frame() of a formula made outside the pipe that has its variables (B)",
+   "sha256": "a10d05556ac6bab7b46c1a582a89dda326a59f3471182d869a561b652a55e1da"
+  },
+  "rill-tests/dplyr/test_7806.R#more-25": {
+   "class": "not-implemented",
+   "reason": "refused by name: lm() of a formula made in another pipe (B)",
+   "sha256": "3934fda505e9c0a1dceb741e781b139a70dcf453ccc57a7dddcadbe28fb95a41"
+  },
+  "rill-tests/dplyr/test_7806.R#more-27": {
+   "class": "not-implemented",
+   "reason": "refused by name: within() of this kind of value (B)",
+   "sha256": "28ee6c681dfb8117167a579b29c3f52f60ac92ab21a309b3edc03a95ce3255ca"
+  },
+  "rill-tests/dplyr/test_7806.R#more-29": {
+   "class": "not-implemented",
+   "reason": "refused by name: a closure created inside a data environment (B)",
+   "sha256": "800f0ad0deb78de85e69551ae250870c956ddefd7abcb43f233dae9f915431dc"
+  },
+  "rill-tests/dplyr/test_7806.R#column-named-dot-piped": {
+   "class": "not-implemented",
+   "reason": "refused by name: across() of a function with %>% and its dot in this form (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7806.R#lm-with-formula": {
+   "class": "not-implemented",
+   "reason": "refused by name: lm() of a formula made in another environment, with variables data doesn't have (B)",
+   "sha256": "9bf95412a396daab977ebca669c7979db3d2dc0eb3ebaab8943f557a014c45ff"
+  },
+  "rill-tests/dplyr/test_7806.R#model-frame-with-formula": {
+   "class": "not-implemented",
+   "reason": "refused by name: model.frame() of a formula made in a non-global environment (B)",
+   "sha256": "67a4c4871ede23c7359cb205e1f09ccdc58dd704da011b1ebe6b18b1f7aea74f"
+  },
+  "rill-tests/dplyr/test_7806.R#xtabs-with-formula": {
+   "class": "not-implemented",
+   "reason": "refused by name: model.frame() of a formula made in a non-global environment (B)",
+   "sha256": "67a4c4871ede23c7359cb205e1f09ccdc58dd704da011b1ebe6b18b1f7aea74f"
+  },
+  "rill-tests/dplyr/test_7806.R#lm-with-formula-other-data": {
+   "class": "not-implemented",
+   "reason": "refused by name: lm() of a formula made in another environment, with variables data doesn't have (B)",
+   "sha256": "9bf95412a396daab977ebca669c7979db3d2dc0eb3ebaab8943f557a014c45ff"
+  },
+  "rill-tests/dplyr/test_7806.R#lm-with-formula-kept": {
+   "class": "not-implemented",
+   "reason": "refused by name: lm() of a formula made in another environment, with variables data doesn't have (B)",
+   "sha256": "9bf95412a396daab977ebca669c7979db3d2dc0eb3ebaab8943f557a014c45ff"
+  },
+  "rill-tests/dplyr/test_7806.R#lm-with-formula-piped": {
+   "class": "not-implemented",
+   "reason": "refused by name: lm() of a formula made in another environment, with variables data doesn't have (B)",
+   "sha256": "9bf95412a396daab977ebca669c7979db3d2dc0eb3ebaab8943f557a014c45ff"
+  },
+  "rill-tests/dplyr/test_7806.R#aggregate-with-formula": {
+   "class": "not-implemented",
+   "reason": "refused by name: aggregate() of a formula made in a non-global environment (B)",
+   "sha256": "2cd3952321fbba0cb59a6fd97a1d9723ede9367e5cc5e4ce3d41b7aca448cbfc"
+  },
+  "rill-tests/dplyr/test_7806.R#lm-with-with-formula": {
+   "class": "not-implemented",
+   "reason": "refused by name: lm() of a formula made in another environment, with variables data doesn't have (B)",
+   "sha256": "9bf95412a396daab977ebca669c7979db3d2dc0eb3ebaab8943f557a014c45ff"
+  },
+  "rill-tests/dplyr/test_7806.R#parentheses-order-11": {
+   "class": "not-implemented",
+   "reason": "refused by name: an error in a call made with values (B)",
+   "sha256": "fb21abc107f72d35c56675d8bd12ece214911c8917326ad106f800143825d83e"
+  },
+  "rill-tests/dplyr/test_7806.R#lm-with-formula-call": {
+   "class": "not-implemented",
+   "reason": "refused by name: lm() of a formula made in another environment, with variables data doesn't have (B)",
+   "sha256": "9bf95412a396daab977ebca669c7979db3d2dc0eb3ebaab8943f557a014c45ff"
+  },
+  "rill-tests/dplyr/test_7806.R#lm-within-formula": {
+   "class": "not-implemented",
+   "reason": "refused by name: lm() of a formula made in another environment, with variables data doesn't have (B)",
+   "sha256": "9bf95412a396daab977ebca669c7979db3d2dc0eb3ebaab8943f557a014c45ff"
+  },
+  "rill-tests/dplyr/test_7806.R#lm-with-as-formula": {
+   "class": "not-implemented",
+   "reason": "refused by name: lm() of a formula made in another environment, with variables data doesn't have (B)",
+   "sha256": "9bf95412a396daab977ebca669c7979db3d2dc0eb3ebaab8943f557a014c45ff"
+  },
+  "rill-tests/vec/test_91.R#v91-sum-past-largest": {
+   "class": "r-inexact",
+   "reason": "R gives Inf for a result whose nearest double is the largest one; Rill gives that double (documented deviation, design/rill.md section 14)",
+   "sha256": "5b34a5f150aaa362a29a73fb06f1a9aed89641cb256c8614445227f6439fb0c5"
+  },
+  "rill-tests/vec/test_91.R#v91-prod-past-largest": {
+   "class": "r-inexact",
+   "reason": "R gives Inf for a result whose nearest double is the largest one; Rill gives that double (documented deviation, design/rill.md section 14)",
+   "sha256": "c7532d4ac00eb6fb5c1cdeaae69e00b7ea9eaa91f08be619c32512f2bd821906"
+  },
+  "rill-tests/vec/test_91.R#v91-mean-largest-three": {
+   "class": "r-inexact",
+   "reason": "R gives Inf for a result whose nearest double is the largest one; Rill gives that double (documented deviation, design/rill.md section 14)",
+   "sha256": "349f68121f2ffb70fd69aafe2cddf4d6bb6bef2daf79815479b745c2c3010dc7"
+  },
+  "rill-tests/df/test_90.R#df90-var-own-format": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_90.R#df90-var-own-format-y": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "404c9e9140b5918dc5be58c48a6c97409eaff9f6521d50766dea1d040a1717fd"
+  },
+  "rill-tests/df/test_90.R#df90-var-own-format-factor": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9a2110711de65a670242cc44bd910d81196eb1dd9bd4be096741f7276924d634"
+  },
+  "rill-tests/df/test_90.R#df90-as-matrix-own-format": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_90.R#df90-t-own-format": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_90.R#df90-apply-own-format": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_90.R#df90-index-own-format": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-cor": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-cov": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-cor-y": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-cor-strings-y": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-cov-spearman": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-scale": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-rowsums": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-colsums": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-rowmeans": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-colmeans": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-sum": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-prod": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-min": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-max": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-range": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-sum-second": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/env/test_17.R#length-method-as-list": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#length-method-eapply": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "330df200172b59b5272f3b4f34a3000663bebe3f6350367fc7857cbe0c4cb6ed"
+  },
+  "rill-tests/env/test_17.R#rebinds-as-list": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#rebinds-eapply": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "c8d7e0460c1bf4396762f3394cc2470bf66a78bc53d828d29f2b24f38559ebb1"
+  },
+  "rill-tests/env/test_17.R#rebinds-element": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#rebinds-element-names": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#rebinds-list-deep": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#rebinds-unsorted": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#rebinds-assign": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#rebinds-super": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#rebinds-by-function": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#makes-another": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#removes-another": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#removes-and-makes": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#rebinds-hidden-all": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#length-method-top": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#ops-method": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#ops-group": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#math-group": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#summary-group": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#dollar-method": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#subset-method": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#subset2-method": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#mean-method": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#c-method": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#names-method": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#method-a-builtin": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#attached-rebinds": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#rev-method": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#again-n1-l": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#again-n1-e": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "c8d7e0460c1bf4396762f3394cc2470bf66a78bc53d828d29f2b24f38559ebb1"
+  },
+  "rill-tests/env/test_17.R#again-n2-l": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#again-n2-e": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "c8d7e0460c1bf4396762f3394cc2470bf66a78bc53d828d29f2b24f38559ebb1"
+  },
+  "rill-tests/env/test_17.R#again-n3-l": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#again-n3-e": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "c8d7e0460c1bf4396762f3394cc2470bf66a78bc53d828d29f2b24f38559ebb1"
+  },
+  "rill-tests/env/test_17.R#again-n3b-l": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#again-n3b-e": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "c8d7e0460c1bf4396762f3394cc2470bf66a78bc53d828d29f2b24f38559ebb1"
+  },
+  "rill-tests/env/test_17.R#again-n4b-l": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#again-n4b-e": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "c8d7e0460c1bf4396762f3394cc2470bf66a78bc53d828d29f2b24f38559ebb1"
+  },
+  "rill-tests/env/test_17.R#again-n4e-l": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#again-n4e-e": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "c8d7e0460c1bf4396762f3394cc2470bf66a78bc53d828d29f2b24f38559ebb1"
+  },
+  "rill-tests/env/test_17.R#again-n5-l": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#again-n5-e": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "330df200172b59b5272f3b4f34a3000663bebe3f6350367fc7857cbe0c4cb6ed"
+  },
+  "rill-tests/env/test_17.R#again-n5b-l": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#again-n5b-e": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "330df200172b59b5272f3b4f34a3000663bebe3f6350367fc7857cbe0c4cb6ed"
+  },
+  "rill-tests/env/test_17.R#again-n5c-l": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#again-n5c-e": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "330df200172b59b5272f3b4f34a3000663bebe3f6350367fc7857cbe0c4cb6ed"
+  },
+  "rill-tests/env/test_17.R#again-n5d-l": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#again-n5d-e": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "330df200172b59b5272f3b4f34a3000663bebe3f6350367fc7857cbe0c4cb6ed"
+  },
+  "rill-tests/env/test_17.R#again-n6-l": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#again-n6-e": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "330df200172b59b5272f3b4f34a3000663bebe3f6350367fc7857cbe0c4cb6ed"
+  },
+  "rill-tests/env/test_17.R#again-n7-l": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#again-n7-e": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "330df200172b59b5272f3b4f34a3000663bebe3f6350367fc7857cbe0c4cb6ed"
+  },
+  "rill-tests/env/test_17.R#again-n12-l": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#again-n12-e": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "c8d7e0460c1bf4396762f3394cc2470bf66a78bc53d828d29f2b24f38559ebb1"
+  },
+  "rill-tests/env/test_17.R#itself-g": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "c8d7e0460c1bf4396762f3394cc2470bf66a78bc53d828d29f2b24f38559ebb1"
+  },
+  "rill-tests/env/test_17.R#itself-j": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "01e514b1d2bb1e4a812584c6f0f6beb7bba99728096dbbb6d3865fe3c3f6386c"
+  },
+  "rill-tests/env/test_17.R#makes-another-no-hash": {
+   "class": "not-implemented",
+   "reason": "a promise makes a binding while its environment is listed, where R's own code raises an error: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "a48efa0c502ee4b0526d8a991a32b53317abccf0ac0e72dc3b8a50cd223143f6"
+  },
+  "rill-tests/env/test_17.R#attached-promises-method": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#attached-list-method": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#method-dataset": {
+   "class": "not-implemented",
+   "reason": "the program has a method a promise may call, and R's arbitrary order of a hashed environment would show in the output: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#replaces-itself-no-hash": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "01e514b1d2bb1e4a812584c6f0f6beb7bba99728096dbbb6d3865fe3c3f6386c"
+  },
+  "rill-tests/env/test_17.R#made-again-no-hash": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "01e514b1d2bb1e4a812584c6f0f6beb7bba99728096dbbb6d3865fe3c3f6386c"
+  },
+  "rill-tests/env/test_17.R#made-again-no-hash-eapply": {
+   "class": "not-implemented",
+   "reason": "a promise changes the bindings it is listed with, and R's arbitrary order of a hashed environment decides the result: refused by name (A3; design/rill.md 5.9)",
+   "sha256": "310ccda55ad950358cc60c5f9956a28ab509b5cb0d2cfc5c19d50de48e5b7ad0"
+  },
+  "rill-tests/df/test_95.R#dot-data-not-a-frame-the-third-time": {
+   "class": "not-implemented",
+   "reason": "data = that is a list, not a data frame (B)",
+   "sha256": "8f6cf11542dc55a096e1e66f796973baf75fd4f571c30c0cb7675d4982941060"
+  },
+  "rill-tests/stats/test_43.R#quantile-of-dates-by-type-one": {
+   "class": "not-implemented",
+   "reason": "quantile() of dates (B)",
+   "sha256": "ef013e381ff60bab0d8cca25b805c482307cfbc54f094b4f057c243ba3c65ea7"
   }
  },
  "format": 1

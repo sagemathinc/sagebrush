@@ -1,0 +1,151 @@
+{
+ "cases": [
+  {
+   "id": "matcol-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g n k\n1 a 1 2\n2 b 1 2\n"
+  },
+  {
+   "id": "matcol-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.n x.k note\n1 a   1   2 <NA>\n"
+  },
+  {
+   "id": "matcol-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.n x.k note\n1 a   1   2 <NA>\n  g x.n x.k note\n1 a   1   2 <NA>\n"
+  },
+  {
+   "id": "matcol-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    g x.n x.k note\n1   a   1   2 <NA>\n1.1 a   1   2 <NA>\n"
+  },
+  {
+   "id": "matcol-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.n x.k note\n2 b   1   2 <NA>\n1 a   1   2 <NA>\n  g x.n x.k note\n1 a   1   2 <NA>\n2 b   1   2 <NA>\n"
+  },
+  {
+   "id": "matcol-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.n x.k note\n2 b   1   2 <NA>\n  g x.n x.k note\n2 b   1   2 <NA>\n"
+  },
+  {
+   "id": "matcol-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x    l    s\n1 a 1    1 <NA>\n2 a 2 2, 3 <NA>\n  g x    l    s\n2 a 2 2, 3 <NA>\n  g x    l    s\n1 a 1    1 <NA>\n2 a 2 2, 3 <NA>\n"
+  },
+  {
+   "id": "matcol-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     s    l\n1 <NA>    1\n2 <NA> 2, 3\n"
+  },
+  {
+   "id": "matcol-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    x.n x.k\n1 a   1   2\n2 b   1   2\n"
+  },
+  {
+   "id": "matcol-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k x.1 x.2\n1 0   7  14\n2 1   1   8\n3 2   2   9\n4 3   3  10\n5 4   4  11\n6 5   5  12\n7 6   6  13\n  a b\n1 1 1\n2 2 2\n [ reached 'max' / getOption(\"max.print\") -- omitted 1 rows ]\n  a b\n1 1 1\n2 2 2\n [ reached 'max' / getOption(\"max.print\") -- omitted 2 rows ]\n"
+  },
+  {
+   "id": "narrow-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ g: int  1 2\n $ V: Date, format:  ...\n"
+  },
+  {
+   "id": "narrow-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ g: int  1 2\n $ V: Date, format:  ...\n"
+  },
+  {
+   "id": "narrow-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ g: int  1 2\n $ V: Date, format:  ...\n"
+  },
+  {
+   "id": "narrow-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ g: int  1 2\n $ V: Date, format: \"2024-02-09\" ...\n"
+  },
+  {
+   "id": "narrow-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t9 obs. of  2 variables:\n $ g: int  1 2 3 4 5 6 7 8 9\n $ V: Date, format: \"2024-02-09\" ...\n"
+  },
+  {
+   "id": "narrow-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t9 obs. of  2 variables:\n $ g: int  1 2 3 4 5 6 7 8 9\n $ V: Date, format: \"2024-02-09\" ...\n"
+  },
+  {
+   "id": "narrow-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t9 obs. of  2 variables:\n $ g: int  1 2 3 4 5 6 7 8 9\n $ V: Date, format: \"2024-02-09\" ...\n"
+  },
+  {
+   "id": "narrow-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t9 obs. of  2 variables:\n $ g: int  1 2 3 4 5 6 7 8 9\n $ V: Date, format: \"2024-02-09\" \"2024-02-10\" ...\n"
+  },
+  {
+   "id": "narrow-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ g           : int  1 2\n $ Verylongname: Date, format:  ...\n"
+  },
+  {
+   "id": "narrow-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ g           : int  1 2\n $ Verylongname: Date, format: \"2024-02-09\" ...\n"
+  },
+  {
+   "id": "narrow-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": " Date[1:2], format: \"2024-02-09\" \"2024-02-10\"\n"
+  },
+  {
+   "id": "narrow-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": " Date[1:2], format: \"2024-02-09\" ...\n"
+  },
+  {
+   "id": "narrow-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  3 variables:\n $ a: chr  \"x\" \"y\"\n $ b: num  1.5 1.5\n $ f: Factor w/ 2 levels \"u\",\"v\": 1 2\n"
+  },
+  {
+   "id": "narrow-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 3\n $ a: Date[1:1], format:  ...\n $ b: int [1:20] 1 2 3 4 5 6 7 8 9 10 ...\n $ c: chr [1:26] \"a\" \"b\" \"c\" \"d\" ...\nList of 3\n $ a: Date[1:4], format:  ...\n $ b: int [1:20] 1 2 3 4 5 6 7 8 9 10 ...\n $ c: chr [1:26] \"a\" \"b\" \"c\" \"d\" ...\nList of 2\n $ a: Date[1:1], format:  ...\n $ b:List of 1\n  ..$ c: Date[1:10], format:  ...\nList of 2\n $ a: Date[1:1], format: \"2024-02-08\"\n $ b:List of 1\n  ..$ c: Date[1:10], format:  ...\nList of 2\n $ a: Date[1:1], format: \"2024-02-08\"\n $ b:List of 1\n  ..$ c: Date[1:10], format: \"2024-02-08\" ...\n"
+  }
+ ],
+ "file": "rill-tests/df/test_82.R",
+ "format": "rill-out",
+ "v": 1
+}

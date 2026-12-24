@@ -93,6 +93,10 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get
 # use; R 4.5.3, rill-tests/stats/test_23.R; stats.next_arguments)
 SPREAD_ORDER = {"cor": ("use", "method", "y", "x"), "cov": ("use", "method", "y", "x"), "var": ("na.rm", "use", "x", "y"),
                 "sd": ("na.rm", "x")}
+# (the summaries' orders, R 4.5.3, what a value changes in them being stats.next_read's; what falls to their `...` is
+# never read: df/test_92 the-order-of-*)
+READ_ORDER = {"mean": ("x", "na.rm", "trim"), "median": ("x", "na.rm"),
+              "quantile": ("x", "type", "na.rm", "probs", "fuzz", "names", "digits")}
 LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "det", "as.table", "aggregate", "plot", "boxplot",
              "seq", "merge", "weighted.mean"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
@@ -100,6 +104,7 @@ LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "d
 # (as.difftime of numbers never reads format and tz, and units only once tim is known to be numbers, R 4.5.3)
 LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime": {"format", "units", "tz"},
                 "xtabs": {"subset", "na.action"}, "ftable": {"subset"},
+                "cut": {"breaks", "labels", "include.lowest", "right", "dig.lab", "ordered_result", None},
                 # (x, w, na.rm, however the call is written: stats/test_41 weighted-argument-order)
                 "weighted.mean": {"w", "na.rm"},
                 # (read in an order of its own, or never: df/test_89.R merge-reads-*)
@@ -195,6 +200,18 @@ class EnvFrame:
         self.hashed = hashed
 
 
+class PipeFrame(EnvFrame):
+    """The environment %>% runs its call in (dplyr/attach.py)."""
+    __slots__ = ()
+
+
+def pipes_only(frame):
+    """Whether frame is the global environment, or a pipe's in nothing but pipes there."""
+    while type(frame) is PipeFrame:
+        frame = frame.parent
+    return frame is None
+
+
 # (the search for a function, resumed past the global environment: packages and base are left)
 _PAST_GLOBAL = object()
 
@@ -285,6 +302,28 @@ class _Entry:
 _SHOWN = frozenset(("print", "format", "summary"))
 
 
+class Piped(_Entry):
+    """The left-hand side of a pipe, not to be read as the argument's own code: written `.`."""
+    __slots__ = ("expr",)
+    written = Sym(".")
+
+    def __init__(self, expr):
+        self.expr = expr
+
+    def enter(self, sess, konts):
+        return "eval", self.expr, None
+
+
+class PipedCall(Lang):
+    """The left-hand side of a pipe that is a pipe itself, whose own call substitute(.) shows: x %>% sum(1) %>%
+    { substitute(.) } is sum(., 1) (dplyr 1.2.1)."""
+    __slots__ = ("shown",)
+
+    def __init__(self, fn, args, shown):
+        Lang.__init__(self, fn, args)
+        self.shown = shown
+
+
 class _DefaultCall(ShownCall):
     """A call of a builtin as a generic's default method: it doesn't look for a method of the user's again."""
     __slots__ = ()
@@ -322,7 +361,7 @@ def argument_expr(e):
     R 4.5.3)."""
     while isinstance(e, _Promise):
         e = e.expr
-    return e.written if isinstance(e, _Literal) else e
+    return e.written if isinstance(e, (_Literal, Piped)) else e
 
 
 class ValuesCall(Lang):
@@ -647,6 +686,7 @@ class Session:
         self.last_warnings = []
         self.warnings = []      # (call or None, message), printed after the statement
         self.on_warning = None  # called for each warning first (envs.py _force_quiet)
+        self.on_program = None  # and for each function of the program's, a method found for a value too
         self.write_out = write_out
         self.write_err = write_err
         # (its own two, which top_level() gives back where Stop left another's, capture.output()'s)
@@ -723,8 +763,15 @@ class Session:
         if name in SYNTAX_CALLS:
             self.shadowed.add(name)
         own = self._own_scopes()
+        if not own:
+            # (with(NULL, ...): the environment around it)
+            frame = self._assignment_frame(name, superassign)
+            self._bindings(frame)[name] = val
+            if frame is not None:
+                frame.missing.discard(name)
+            return
         if not superassign:
-            (own[-1] if own else self.globals)[name] = val
+            own[-1][name] = val
             return
         for i in range(len(own) - 1, -1, -1):
             scope = own[i]
@@ -740,7 +787,7 @@ class Session:
             if home is not None:
                 home.missing.discard(name)
         else:
-            home = None if own and name in self.globals else self._past_global(name)
+            home = None if name in self.globals else self._past_global(name)
         (self.globals if home is None else home.bindings)[name] = val
 
     def _own_scopes(self):
@@ -1072,6 +1119,9 @@ class Session:
                                 from .textfns import next_arguments
                             elif e.fn.name in SPREAD_ORDER:
                                 from .stats import next_arguments
+                            elif e.fn.name in READ_ORDER:
+                                from .stats import next_read
+                                next_arguments = next_read
                             else:
                                 from .conns import next_arguments
                             order = next_arguments(self, e.fn.name, plan, order, done)
@@ -1342,6 +1392,8 @@ class Session:
     def _enter_closure(self, closure, call, konts, recall=None, method=None):
         from .args import match
         from .mem import reserve
+        if self.on_program is not None:
+            self.on_program()
         actuals = self._expand_dots((recall or call).args) if method is None else method.actuals
         definition = closure.definition.args
         formals = definition[0][1].items
@@ -1705,6 +1757,8 @@ class Session:
     def _call_values(self, name, args, plan):
         if name in CALLBACK_DOTS:
             args = [(tag, self._argument(value.expr) if isinstance(value, LazyArg) else value) for tag, value in args]
+        elif name in READ_ORDER and plan is not None:
+            args, plan = _read(args, plan)
         return _named(args, plan)
 
     def callback_function(self, value, call):
@@ -2045,8 +2099,6 @@ class Session:
     def _enter_builtin(self, name, e, konts):
         # Check the resolved builtin, not the source spelling: aliases and
         # do.call must not bypass the guard, nor local functions named with hit it.
-        if name in ("with", "within", "transform", "subset") and self.frame is not None:
-            raise NotSupported("%s() called inside a user closure" % name)
         written = e
         f = self.function(name, e)
         args = e.args if name == "expression" else self._expand_dots(e.args, builtin=name not in SUBSCRIPTS)
@@ -2197,7 +2249,7 @@ class Session:
             if frame[0] in LOOP_FRAMES and current is scope and columns is variable_columns and (
                     _own_entry(scopes) is variables) and (
                     not crossed and not (sequence and opaque) or variables is not None or columns is not None
-                    or self._has_context(frame[1], scope, i)):
+                    or self._has_context(frame[1], scope, i, scopes)):
                 return self._transfer(_LoopJump(call, jump), i, frame, konts)
             if frame[0] in ("closure", "closure_exit", "promise"):
                 current, crossed = frame[2], True
@@ -2245,10 +2297,10 @@ class Session:
         error_call = closure or (call if sequence and not uncalled else callback_call(self))
         raise RError("no loop for break/next, jumping to top level", error_call)
 
-    def _has_context(self, loop, scope, i):
+    def _has_context(self, loop, scope, i, scopes):
         """Whether loop catches a break or next from outside its own code (jumps.py)."""
         from .jumps import has_context
-        return has_context(self, loop, scope, i)
+        return has_context(self, loop, scope, i, scopes)
 
     def _r_closure(self, fn):
         """Whether builtin fn is a closure in R (its arguments run in its own context), not a primitive."""
@@ -2678,6 +2730,11 @@ def _argument_order(name, sig, plan, count):
                 # (y isn't read when x, which var reads first, is missing)
                 name == "var" and "x" not in plan and plan[j] == "y")]
             order = _FileOrder(sorted(order, key=lambda j: fs.index(plan[j])))
+        if name in READ_ORDER and "x" in plan:
+            fs = READ_ORDER[name]
+            order = sorted((j for j in order if plan[j] is not None), key=lambda j: fs.index(plan[j]))
+            if len(order) > 1 and name != "median":
+                order = _FileOrder(order)
         if name in TEXT_ORDER:
             order.sort(key=lambda j: TEXT_ORDER[name].index(plan[j]))
             for formal in sig.required:
@@ -2702,11 +2759,13 @@ def _argument_order(name, sig, plan, count):
             # (R 4.5.3's rm forces pos only through envir's default: rm(z, pos = {x <- 1; 1}, envir = e) leaves x
             # alone, #16133)
             order = [j for j in order if plan[j] != "pos"]
-        if name == "cut" and "breaks" not in plan:
-            # (R 4.5.3's cut.default forces only x before its missing breaks is an error:
-            # cut(1:3, labels = print("L")) prints nothing)
-            order = [j for j in order if plan[j] == "x"]
     return order
+
+
+def _read(args, plan):
+    """args without those never read (READ_ORDER), and their plan."""
+    kept = [j for j, (_, v) in enumerate(args) if not isinstance(v, LazyArg)]
+    return [args[j] for j in kept], [plan[j] for j in kept]
 
 
 def _first_later(sig, formal):

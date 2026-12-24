@@ -1,0 +1,85 @@
+{
+ "cases": [
+  {
+   "id": "pipe-return-last",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "pipe-return-after-a-step",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "pipe-return-leaves-the-pipe-alone",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n"
+  },
+  {
+   "id": "pipe-return-by-name-alone",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n[1] 3\n"
+  },
+  {
+   "id": "pipe-return-of-a-verb",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n1 2\n"
+  },
+  {
+   "id": "pipe-return-and-on-exit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "bye\n[1] 3\n"
+  },
+  {
+   "id": "pipe-return-in-loops-and-if",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3 5\n"
+  },
+  {
+   "id": "pipe-return-in-braces-of-a-pipe",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "pipe-return-recursive",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 120\n"
+  },
+  {
+   "id": "pipe-return-invisible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "pipe-return-inside-a-chain",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no function to return from, jumping to top level\"\n[1] 4\n"
+  },
+  {
+   "id": "pipe-return-in-across",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n1 1\n2 2\n  a\n1 9\n2 9\n"
+  },
+  {
+   "id": "pipe-return-with-an-argument-too",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_7804.R",
+ "format": "rill-out",
+ "v": 1
+}

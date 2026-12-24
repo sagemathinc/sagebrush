@@ -53,6 +53,12 @@ const MORE: [string, string, string, number][] = [
   "",
   0
  ],
+ [
+  "x <- 10; f <- function(y) transform(data.frame(x=1:2),z=y); print(f(x+1)$z)\n",
+  "[1] 11 11\n",
+  "",
+  0
+ ],
  // (R's message; its header names a call of its own code, so Rill gives the message alone)
  [
   "print(transform(data.frame(x=integer(0)),y=1:3))\n",
@@ -63,10 +69,6 @@ const MORE: [string, string, string, number][] = [
 ];
 const REFUSED: [string, string][] = [
  [
-  "x <- 10; f <- function(y) transform(data.frame(x=1:2),z=y); print(f(x+1)$z)\n",
-  "transform() called inside a user closure"
- ],
- [
   "print(rownames(transform(data.frame(x=1:2),row.names=c(\"a\",\"b\"))))\n",
   "transform() with data.frame()'s options"
  ],
@@ -76,7 +78,7 @@ const REFUSED: [string, string][] = [
  ],
  [
   "f <- function() {transform(data.frame(x=1),y=return(4)); 42}; print(f())\n",
-  "transform() called inside a user closure"
+  "return, break or next inside transform()"
  ],
  [
   "for(i in 1:2) transform(data.frame(x=1:2),y=break); print(42)\n",
@@ -94,4 +96,20 @@ test("transform() of a data frame, as R", { timeout: 300000 }, () => {
     assert.equal(status, 1, p);
     assert.ok(err.includes("doesn't support " + what), p + " " + err);
   });
+});
+
+// The left side of a pipe that is a pipe itself is its last call, `.` put in (magrittr's own nesting of a chain).
+test("rill: substitute(.) in a chain of pipes is the step before, and a call made in parentheses is refused", () => {
+  const lib = "library(dplyr, warn.conflicts = FALSE); x <- 4; ";
+  const [value, shown, first, made] = run([
+    lib + "x %>% sum(1) %>% { eval(substitute(.)) }\n",
+    lib + "x %>% sum(1) %>% { deparse(substitute(.)) }\n",
+    lib + "x %>% { deparse(substitute(.)) }\n",
+    lib + "5 %>% (quote(sum(1)))\n",
+  ]);
+  assert.deepEqual(value, ["[1] 6\n", "", 0]);
+  assert.deepEqual(shown, ['[1] "sum(., 1)"\n', "", 0]);
+  assert.deepEqual(first, ['[1] "x"\n', "", 0]);
+  assert.equal(made![2], 1);
+  assert.match(made![1], /doesn't support %>% of a call made in parentheses/);
 });

@@ -8,7 +8,7 @@ them.  The empty symbol (a formal without a default, an empty argument) is MISSI
 its own stack: a tree can be thousands of calls deep."""
 
 from . import fmt, mem
-from .eval import (EMPTY_DOT, PLAIN, UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError, _dot_index, _Literal, _Promise,
+from .eval import (EMPTY_DOT, PLAIN, UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, Piped, PipedCall, RError, _dot_index, _Literal, _Promise,
                    plain_error)
 from .parse import CONTEXT_LINE_BYTES, ParseError, Parser
 from .values import (EMPTY_ENV, MISSING, NULL, UNKNOWN_FIELD, BareFormals, Formals, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, RVector,
@@ -141,6 +141,14 @@ def _call(parts, attrs):
     return Lang(fn, parts[1:], attrs) if tag is None else TaggedCall(fn, parts[1:], attrs, tag)
 
 
+def _check_names(names, call):
+    """The names of a call's arguments or a pairlist's elements are symbols, whose length has a limit (R 4.5.3:
+    rill-tests/lang/test_25.R)."""
+    if any(n is not None and len(n) > 2500 for n in names):
+        for n in names:
+            check_name(n or "", call)
+
+
 def like(x, lst):
     """lst as x's kind."""
     if isinstance(x, RPairlist) and not lst.data:
@@ -225,6 +233,12 @@ def written(e):
             if e.written is None:
                 raise NotSupported("the expression of an argument a builtin passed")
             return e.written
+        elif isinstance(e, Piped):
+            return e.written
+        elif type(e) is PipedCall:
+            if e.shown is None:
+                raise NotSupported("substitute() of a %>% to a function in parentheses")
+            return e.shown
         else:
             return MISSING if e is EMPTY_DOT else e
 
@@ -444,6 +458,9 @@ def _bquote(sess, call, args):
                     n = len(got.data)
                     held.add(mem.hold(_element_bytes(got) + 4 * n * SLOT, n))
                     many[k] = _elements(got)
+                    for j in _na_names(got, 0):
+                        # (an argument's name is never NA, R 4.5.3: rill-tests/lang/test_21.R na-names-spliced)
+                        many[k][j] = ("NA", many[k][j][1])
             if many and node.fn is FUNCTION and any(len(m) != 1 for m in many.values()):
                 raise NotSupported("a function's body replaced by other than one expression")
         return tag, node, enumerate(parts), many, []
@@ -520,7 +537,11 @@ def _elements(v):
 
 def lines(sess, v, **how):
     """v's deparse as lines; refused where it holds a function of R's own, whose source Rill doesn't show."""
-    out = fmt.deparse_lines(v, scipen=sess.options["scipen"], **how)
+    return _lines(v, sess.options["scipen"], **how)
+
+
+def _lines(v, scipen, **how):
+    out = fmt.deparse_lines(v, scipen=scipen, **how)
     if any(fmt.UNSHOWN in s for s in out) and fmt.unshown(fmt.pieces(v, how.get("attributes", False))):
         raise NotSupported("deparsing one of R's own functions, or this kind of value")
     return out
@@ -652,6 +673,7 @@ def as_call(sess, call, args):
     with _pairs(len(x.data), 5):
         if names is not None:
             # (the function's own name goes, R 4.5.3)
+            _check_names(names.data, call)
             x = RList(x.data, {"names": chr_([""] + ["NA" if n is None else n for n in names.data[1:]])})
         return call_of(x)
 
@@ -679,7 +701,8 @@ def as_expression(sess, call, args):
         out = _named_list(_elements(x), RExpr)
         if isinstance(x, RList):
             unnamed = _na_names(x, 0)
-            if unnamed and out.attrs is None:
+            # (names that are all "" stay: as.expression(list(1, a = 2)[1]), R 4.5.3)
+            if out.attrs is None and x.attrs and "names" in x.attrs:
                 out.attrs = {"names": chr_([""] * n)}
             for k in unnamed:
                 out.attrs["names"].data[k] = None
@@ -1063,6 +1086,8 @@ def _put(x, i, value, call):
     """items(x) with element i replaced, added, or removed by NULL."""
     lst = items(x)
     k, name = _placed(lst, i, call)
+    if name is not None and not isinstance(x, RExpr):
+        check_name(name, call)
     if value is NULL and name is None and k >= len(lst.data) and isinstance(x, (Lang, RPairlist)):
         raise RError("subscript out of bounds", call)
     # (a far subscript fills all places before it)
@@ -1114,10 +1139,15 @@ def _setter(sess, f, call, args):
         return None
     if len(args) != 3:
         raise NotSupported("[[<- of a language object with these arguments")
+    if value is NULL and isinstance(x, (Lang, RPairlist)) and isinstance(i, RVector) and i.type == "character" and \
+            _placed(items(x), i, call)[1] is not None:
+        # (R 4.5.3, where z$a <- NULL leaves z as it is: rill-tests/lang/test_21.R part-removed-not-there)
+        raise RError("subscript out of bounds", call)
     if value is NULL and isinstance(x, Lang):
         return _removed(x, i, call)
-    if isinstance(x, RExpr) and isinstance(value, (RList, REnv, RClosure, RBuiltin)) and not isinstance(value, RPairlist):
-        # (R 4.5.3)
+    if isinstance(x, RExpr) and isinstance(value, (RList, REnv, RClosure, RBuiltin)) and not isinstance(value, RPairlist) \
+            and _length_of(i) == 1:
+        # (R 4.5.3; a longer subscript sets a part of an element: rill-tests/lang/test_22.R part-of-an-element)
         if isinstance(value, RBuiltin):
             raise NotSupported("[[<- of an expression vector with one of R's own functions")
         raise RError("incompatible types (from expression to %s) in %s" % (
@@ -1180,10 +1210,26 @@ def _names_setter(sess, f, call, args):
     lst = items(x)
     if value is NULL:
         return like(x, RList(lst.data))
-    if not (isinstance(value, RVector) and value.type == "character" and len(value.data) == len(lst.data)
-            and None not in value.data):
+    n = len(lst.data)
+    if isinstance(value, RList) and not value.attrs:
+        # (each part's text: names(q) <- c("", quote(k), "w"))
+        value = chr_(as_character(RExpr(value.data)))
+    if not isinstance(value, RVector) or value.attrs and "dim" in value.attrs:
         raise NotSupported("names<- of a language object with this value")
-    return like(x, RList(lst.data, {"names": chr_(list(value.data))}))
+    if len(value.data) > n:
+        raise RError("'names' attribute [%d] must be the same length as the vector [%d]" % (len(value.data), n), call)
+    from .assign import _as_text
+    value = _as_text(value)
+    with mem.reserve(n, "character", extra_bytes=mem.text_extra(value)):
+        names = [element_text(value.type, e) for e in value.data] + [None] * (n - len(value.data))
+        if not isinstance(x, RExpr):
+            # (an expression vector keeps an NA name; a call and a pairlist have none, nor names that are all empty, R
+            # 4.5.3: rill-tests/lang/test_21.R names-assigned-*)
+            names = [e or "" for e in names]
+            if not any(names):
+                return like(x, RList(lst.data))
+            _check_names(names, call)
+        return like(x, RList(lst.data, {"names": chr_(names)}))
 
 
 def _as_character(sess, f, call, args):
@@ -1251,6 +1297,9 @@ def _compared(v):
 
 
 def _pasted(v):
+    if isinstance(v, Lang) and v.attrs and "class" in v.attrs and not (isinstance(v.fn, Sym) and v.fn.name == "~"):
+        # (R 4.5.3 looks for the function: could not find function "zz")
+        raise NotSupported("paste() of a formula whose function was replaced")
     return chr_(as_character(v))
 
 
@@ -1297,15 +1346,57 @@ def _combine(sess, f, call, args):
         return out
 
 
+# what str() shows of a call or a symbol at most, and the end of one cut to that (R 4.5.3, rill-tests/lang/test_23.R
+# str-call-cut)
+STR_WIDTH, CUT = 128, "| __truncated__"
+
+
+def _cut(s):
+    """s, or what fits of it in columns (R 4.5.3: rill-tests/lang/test_25.R)."""
+    if fmt.width(s) <= STR_WIDTH:
+        return s
+    room, n = STR_WIDTH - len(CUT), 0
+    for c in s:
+        room -= fmt.width(c)
+        if room < 0:
+            break
+        n += 1
+    return s[:n] + CUT
+
+
+def call_line(x, scipen, width):
+    """str()'s line for call x, alone or in a list: a brace block's statements between "; ", of another call that takes
+    more lines the first two (R 4.5.3, rill-tests/lang/test_23.R str-braces, str-call-lines).  A line may break once it
+    is longer than options(width) less 10, and never before 20 (str-call-width)."""
+    cutoff = max(20, width - 10)
+    if _dotted(x, "{"):
+        # (more lines than these are cut anyway)
+        text = [s.strip() for s in _lines(x, scipen, cutoff=cutoff, most=STR_WIDTH + 2)[1:]]
+        if text[-1] == "}" and len(text) <= STR_WIDTH:
+            text.pop()
+            shown = "{  %s }" % "; ".join(text) if text else "{ }"
+        else:
+            shown = "{  " + "; ".join(text)
+        shown = _cut(shown)
+    else:
+        text = _lines(x, scipen, cutoff=cutoff, most=3)
+        shown = _cut(" ".join(text[:2])) + (" ..." if len(text) > 2 else "")
+    return ('language, mode "(": ' if _dotted(x, "(") else "language ") + shown
+
+
 def _str(sess, f, call, args):
     x = args[0][1]
     if len(args) > 1 or isinstance(x, RPairlist) or isinstance(x, Lang) and x.attrs is not None or x is MISSING:
         return None
-    text = lines(sess, x)
-    if len(text) > 1 or len(text[0]) > 60:
-        raise NotSupported("str() of a long language object")
-    sess.write_out((" symbol %s\n" if isinstance(x, Sym) else " language %s\n" if isinstance(x, Lang) else "  %s\n")
-                   % (x.name if isinstance(x, Sym) else text[0]))
+    if isinstance(x, RExpr):
+        text = lines(sess, x)
+        if len(text) > 1 or len(text[0]) > 60:
+            raise NotSupported("str() of a long expression vector")
+        sess.write_out("  %s\n" % text[0])
+    elif isinstance(x, Sym):
+        sess.write_out(" symbol %s\n" % _cut(x.name))
+    else:
+        sess.write_out(" %s\n" % call_line(x, sess.options["scipen"], sess.options["width"]))
     sess.visible = False
     return NULL
 

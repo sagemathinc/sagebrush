@@ -313,9 +313,10 @@ jobs:
         #  5, so a fast pull request runs exactly shard 1's files)
         shard: ${{ fromJSON(needs.changes.outputs.node_tests_shards) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    # (40: shard 1 took 28-29 min on some runners on Dec 3 2026, with 2 shards by file position; the packed shards
-    #  take 12-19, so this is only the ceiling for a stuck one)
-    timeout-minutes: 40
+    # (55, a guard against a stuck shard, not a budget: the packed shards take 22-29 min on most runners, but one kind
+    #  of runner needs about 1.5 times that, 45-50 min; at 40 it cut a shard whose tests all passed, Dec 24 2026.
+    #  Each test keeps its own limit of 5 min, below)
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

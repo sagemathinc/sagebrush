@@ -14,7 +14,7 @@ the decomposition, qraux, pivot, tol, rank), df.residual, call and terms, class 
 import math
 
 from . import fmt, mem
-from .eval import PLAIN, NotSupported, RError, method_call
+from .eval import PLAIN, NotSupported, RError, method_call, pipes_only
 from .qr import coef, decompose, qty, residuals
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
 
@@ -66,14 +66,17 @@ def _check_lookup(sess, formula, terms, data):
     (the caller's): a formula made inside a function or with() (make <- function() { x <- 1:4; y ~ x }; lm(make())
     fits make()'s x, not the caller's), or lm() called inside one with a formula made at top level."""
     from .formula import GLOBAL_ENV
+    from .models import check_pipes
     names = set(data.attrs["names"].data) if data is not None else set()
     exprs = [e for _, e in terms.attrs["variables"].args]
     if all(isinstance(e, Sym) and e.name in names for e in exprs):
         return
-    if formula.attrs.get(".Environment", GLOBAL_ENV) is not GLOBAL_ENV:
+    made = formula.attrs.get(".Environment", GLOBAL_ENV)
+    if made is not GLOBAL_ENV and (made.frame is None or not pipes_only(made.frame)):
         raise NotSupported("lm() of a formula made in another environment, with variables data doesn't have")
-    if sess.frame is not None or sess.scopes:
+    if not pipes_only(sess.frame) or sess.scopes:
         raise NotSupported("lm() inside a function or with(), with variables data doesn't have")
+    check_pipes(sess, made, "lm", lambda: {e.name for e in exprs if isinstance(e, Sym) and e.name not in names})
 
 
 def _has_dot(e):
@@ -99,6 +102,11 @@ def _design(sess, terms, data, call):
     for e, v in zip(exprs, values):
         if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double") or _is_factor(v):
             raise NotSupported("lm() with a variable that isn't numeric (factors come with model.matrix)")
+        if v.attrs and "dim" in v.attrs and (any(k != 1 for k in v.attrs["dim"].data[1:]) or
+                                             e is exprs[0] and not set(v.attrs) <= {"dim", "dimnames"}):
+            # (R fits each of its columns: a matrix response gives one model a column.  One column is a vector:
+            # lm-of-a-matrix-of-one-column)
+            raise NotSupported("lm() with a variable that is a matrix")
         if v.type == "logical" and e is not exprs[0]:
             # (R 4.5.3 expands a logical predictor to xFALSE and xTRUE columns, as it does a factor: refused)
             raise NotSupported("lm() with a logical predictor (its columns come with model.matrix)")
@@ -115,6 +123,8 @@ def _design(sess, terms, data, call):
 def _build(values, exprs, labels, attrs, data, n, p, call):
     # (row names: the data frame's when the variables have its rows, else the response's names, else 1..n)
     yn = values[0].attrs.get("names") if values[0].attrs else None
+    if values[0].attrs and "dimnames" in values[0].attrs and values[0].attrs["dimnames"].data[0] is not NULL:
+        yn = values[0].attrs["dimnames"].data[0]
     if data is not None and len(data.attrs["row.names"].data) == n:
         rows = [str(r) for r in data.attrs["row.names"].data]
     elif data is None and yn is not None:

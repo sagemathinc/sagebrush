@@ -88,7 +88,8 @@ def index_list(x, i, call):
     n = len(x.data)
     names = names_of(x)
     bound = max(n, len(i.data)) if isinstance(i, RVector) else 0
-    with mem.reserve(bound, "list", (bound, "integer"), *([(bound, "character")] if names is not None else [])):
+    # (the elements, and the positions with their list; a list that grows takes up to an eighth more)
+    with mem.reserve(bound, "list", (bound, "integer"), (bound, "list"), (bound // 4, "list"), *([(bound, "character")] if names is not None else [])):
         picks = _positions(i, x, call)
         data = [x.data[p] if p is not None and p < n else NULL for p in picks]
         if names is None:
@@ -321,6 +322,9 @@ def _leaves(x):
     while stack:
         lst, i, depth_chars = stack.pop()
         if i >= len(lst.data):
+            # (names that are all empty count, a list's as a vector's: names(unlist(list(1, a = 2)[1])) is "", R 4.5.3,
+            # rill-tests/list/test_22790.R unlist-empty-names)
+            any_name = any_name or names_of(lst) is not None
             continue
         stack.append((lst, i + 1, depth_chars))
         _only_names(lst, "unlist()")
@@ -330,8 +334,6 @@ def _leaves(x):
         # (an NA name is a tag, written "NA": _unlist_names)
         tag = "NA" if tag is None else tag
         tag_chars = depth_chars + (len(tag) + 1 if tag else 0)
-        if tag:
-            any_name = True
         if v is NULL:
             others += lst is x
             continue
