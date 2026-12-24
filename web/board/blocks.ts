@@ -218,8 +218,17 @@ export class BlockEditor {
   follow(v: string, to: Places) {
     if (this.active < 0) { this.value = v; return; }
     const ta = this.ta, from = this.fieldOffset, was = ta.value;
-    let s = to.at(from), z = Math.max(s, to.at(from + was.length));
+    let s = to.near(from), z = Math.max(s, to.near(from + was.length));
     const caret = to.range(from + ta.selectionStart, from + ta.selectionEnd);
+    // (the word it's in went to another block: that one is written in)
+    if (caret[0] < s || caret[1] > z) {
+      let k = /^(?:[ \t]*\n)*/.exec(v)![0].length;
+      for (const b of splitBlocks(v)) {
+        const e = k + b.src.length;
+        if (caret[0] <= e) { s = k; z = Math.max(e, caret[1]); break; }
+        k = e + b.sep.length;
+      }
+    }
     // (whole lines; all of it taken out there: an empty block where it was)
     if (z > s || (s > 0 && v[s - 1] !== "\n")) {
       s = s && v.lastIndexOf("\n", s - 1) + 1;

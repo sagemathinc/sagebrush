@@ -508,7 +508,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
       } else if (mode === "edit" && ed) {
         if (mdValue() === t) return;
         const was = whole(ed.value), p = placesIn(was, t), k = edHead.length;
-        ed.follow(t, { at: (x) => p.at(x + k), range: (s, e) => p.range(s + k, e + k) });
+        ed.follow(t, { at: (x) => p.at(x + k), near: (x) => p.near(x + k), range: (s, e) => p.range(s + k, e + k) });
         // (the blank lines around it, as they are there now; theirs unchanged: as they were before what's being typed)
         if (headOf(t) !== headOf(was)) edHead = headOf(t);
         if (tailOf(t) !== tailOf(was)) edTail = tailOf(t);
