@@ -2689,6 +2689,26 @@
    "class": "not-implemented",
    "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
    "sha256": "6760efeaf62622f250839b1cca8bf40c0c0ae896e18dbfa3630a36513779fa19"
+  },
+  "rill-tests/s3/test_3.R#next-dots-factor": {
+   "class": "not-implemented",
+   "reason": "NextMethod() from the program's method for a class of R's to R's own: refused (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "237e3c5b1a2b7c515f2eb00737dcdbf08d87331048ecd5609e6f58d6b67f5a21"
+  },
+  "rill-tests/s3/test_3.R#next-dots-format-date": {
+   "class": "not-implemented",
+   "reason": "NextMethod() from the program's method for a class of R's to R's own: refused (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "e1c7778f558aec3ced82d895337bd4801e1749e8e36bff6a625e16927b1f61f3"
+  },
+  "rill-tests/s3/test_3.R#next-dots-summary-factor": {
+   "class": "not-implemented",
+   "reason": "NextMethod() from the program's method for a class of R's to R's own: refused (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "6f19d10b5f2258e65abcb02ce7218e3c8e534124c9b5430929560439b7035dc9"
+  },
+  "rill-tests/s3/test_3.R#next-dots-data-frame": {
+   "class": "not-implemented",
+   "reason": "NextMethod() from the program's method for a class of R's to R's own: refused (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "04586b99b5b947b89735e3a3652816ce2b4a329d900b97bfe28cac160ac91429"
   }
  },
  "format": 1

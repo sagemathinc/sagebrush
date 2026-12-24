@@ -1763,6 +1763,102 @@
    "status": 1,
    "stderr": "Error in summary.default() : \n  argument \"object\" is missing, with no default\nCalls: summary -> summary.default -> is.factor\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "next-dots-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m [1] 1\n"
+  },
+  {
+   "id": "next-dots-integer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m [1] 1 2 3\n"
+  },
+  {
+   "id": "next-dots-format-numeric",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1.23\"\n"
+  },
+  {
+   "id": "next-dots-format-date",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"18262\"\n"
+  },
+  {
+   "id": "next-dots-looked-at",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1.23\"\n"
+  },
+  {
+   "id": "next-dots-integer-then-numeric",
+   "status": 0,
+   "stderr": "",
+   "stdout": "i n [1] \"    7\"\n"
+  },
+  {
+   "id": "next-dots-changed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "i [1] \"  7.5\"\n"
+  },
+  {
+   "id": "next-dots-summary",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.50    1.69    1.88    1.88    2.06    2.25 \n"
+  },
+  {
+   "id": "next-dots-summary-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m\na b \n1 1 \n"
+  },
+  {
+   "id": "next-dots-object-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.00    1.75    2.50    2.50    3.25    4.00 \n"
+  },
+  {
+   "id": "next-dots-x-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m [1] 2.5\n"
+  },
+  {
+   "id": "next-dots-through-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m [1] 1.23\n"
+  },
+  {
+   "id": "next-dots-digits-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "d 3 [1] 1.23\n"
+  },
+  {
+   "id": "next-dots-own-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "foo [1] 1.23\nattr(,\"class\")\n[1] \"foo\"\n"
+  },
+  {
+   "id": "next-dots-effects",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x m [1] 1.23\n[1] 1\n"
+  },
+  {
+   "id": "next-dots-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a \n\"1.2\" \n"
   }
  ],
  "file": "rill-tests/s3/test_3.R",

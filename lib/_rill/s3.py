@@ -678,12 +678,17 @@ def _next_shown(sess, m, v):
     return RBuiltin(generic), generic, []
 
 
-def _dispatched(frame):
-    """The value of a method's frame that NextMethod() hands on for the first argument, as it is now; or None."""
-    formals = frame.closure.definition.args[0][1].items
-    v = frame.bindings.get(formals[0][0]) if formals and formals[0][0] != "..." else \
-        frame.actuals[0][1] if frame.actuals else None
-    return v.value if isinstance(v, (_Promise, _Literal)) else v
+def _dispatched(frame, generic):
+    """What a method's frame hands on, as it is now, for the argument generic looked for a method on, and its value
+    (UNFORCED: not looked at yet; None: none).  That is not always the first one: print(digits = 3, x), whose method
+    may have `...` alone (rill-tests/s3/test_3.R, next-dots-*)."""
+    i = position(generic, Lang(sym(generic), frame.actuals)) if frame.actuals else 0
+    if i >= len(frame.actuals):
+        return None, None
+    formal = frame.plan[i]
+    v = frame.actuals[i][1] if formal is None else frame.bindings.get(formal)
+    value = v.value if isinstance(v, (_Promise, _Literal)) else v
+    return v, None if value is MISSING else value
 
 
 def refuse_fun(sess, caller, name, values):
@@ -725,10 +730,10 @@ def next_method(sess, call):
     # (from a method of the function's own R 4.5.3 looks for no group's: sum.foo's NextMethod() passes Summary.bar over,
     # as Summary.foo's doesn't)
     grouped = m.classes and getattr(m.call.fn, "name", "").startswith(GROUP.get(m.generic, m.generic) + ".")
-    rest, v = m.classes[1:], _dispatched(frame) if m.generic in SHOWN and m.classes else None
+    rest, (given, v) = m.classes[1:], _dispatched(frame, m.generic) if m.generic in SHOWN and m.classes else (None, None)
     if v is UNFORCED:
         # (the method before went on without looking at its argument)
-        v = yield frame.bindings[frame.closure.definition.args[0][1].items[0][0]]
+        v = yield given
     if v is not None and not user_marked(v):
         found = _among(sess, _next_shown, m, v)
     elif type(m) is _InsideMethod and "condition" in rest:

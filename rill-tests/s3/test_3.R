@@ -710,3 +710,35 @@ print.default <- function(x,...) cat("D\n"); print()
 format.default <- function(x,...) "D"; format()
 #-- reach-none-98
 summary()
+#-- next-dots-factor
+print.factor <- function(...) { cat("m "); NextMethod() }; x <- factor("a"); print(digits = 3, x)
+#-- next-dots-integer
+print.integer <- function(...) { cat("m "); NextMethod() }; print(digits = 3, 1:3)
+#-- next-dots-format-numeric
+format.numeric <- function(...) NextMethod(); format(digits = 3, 1.23456)
+#-- next-dots-format-date
+format.Date <- function(...) NextMethod(); format(format = "%Y", as.Date("2020-01-01"))
+#-- next-dots-looked-at
+format.numeric <- function(...) { list(...); NextMethod() }; format(digits = 3, 1.23456)
+#-- next-dots-integer-then-numeric
+format.integer <- function(...) { cat("i "); NextMethod() }; format.numeric <- function(...) { cat("n "); NextMethod() }; format(width = 5, 7L)
+#-- next-dots-changed
+format.integer <- function(x, ...) { cat("i "); x <- x + 0.5; NextMethod() }; format(width = 5, 7L)
+#-- next-dots-summary
+summary.numeric <- function(...) { cat("m\n"); NextMethod() }; summary(digits = 3, c(1.5, 2.25))
+#-- next-dots-summary-factor
+summary.factor <- function(x, ...) { cat("m\n"); NextMethod() }; summary(maxsum = 5, factor(c("a", "b")))
+#-- next-dots-object-named
+summary.integer <- function(...) { cat("m\n"); NextMethod() }; summary(object = 1:4)
+#-- next-dots-x-named
+print.numeric <- function(...) { cat("m "); NextMethod() }; y <- 2.5; print(x = y)
+#-- next-dots-through-dots
+print.numeric <- function(...) { cat("m "); NextMethod() }; f <- function(...) print(...); f(digits = 3, 1.23456)
+#-- next-dots-digits-first
+print.numeric <- function(digits, ...) { cat("d", digits, ""); NextMethod() }; print(digits = 3, 1.23456)
+#-- next-dots-own-class
+print.foo <- function(...) { cat("foo "); NextMethod() }; print.numeric <- function(...) { cat("num "); NextMethod() }; print(digits = 3, structure(1.23456, class = "foo"))
+#-- next-dots-effects
+print.numeric <- function(...) { cat("m "); NextMethod() }; n <- 0; print(digits = { n <- n + 1; 3 }, { cat("x "); 1.23456 }); n
+#-- next-dots-data-frame
+format.data.frame <- function(...) NextMethod(); format(digits = 2, data.frame(a = 1.234))
