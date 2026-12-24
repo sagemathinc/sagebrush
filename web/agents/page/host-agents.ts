@@ -112,9 +112,9 @@ function sync() {
     const proxy = { call: (m: string, p?: unknown, ms?: number) => (link.client ? link.client.call(m, p, ms) : Promise.resolve({ closed: { code: 1006, reason: link.down ?? "not connected" } })) };
     const l: Live = { record: r, link, chats: new HostChats(proxy, { list: () => listed(l), change: (c) => drawn(l, c), landed: (c, text) => landed(c, text) }), models: null, gen: 0, catching: null, asking: null, listed: false, known: new Set(), doubted: new Map(), off: () => {} };
     if (Array.isArray(lists[id])) l.chats.chats = lists[id].filter((c) => c && typeof c.id === "string").map((c) => ({ ...c, running: false }));
-    const onNotify = (m: string, p: unknown) => l.chats.notify(m, p), onState = () => { void catchUp(l); redraw(); };
-    link.notify.add(onNotify); link.state.add(onState); link.tried.add(redraw); updates.told.add(redraw);
-    l.off = () => { link.notify.delete(onNotify); link.state.delete(onState); link.tried.delete(redraw); updates.told.delete(redraw); };
+    const onNotify = (m: string, p: unknown) => l.chats.notify(m, p), onState = () => { void catchUp(l); redraw(); }, onAnswers = () => { if (!l.catching) l.catching = l.chats.recheck().finally(() => caughtUp(l)); };
+    link.notify.add(onNotify); link.state.add(onState); link.tried.add(redraw); updates.told.add(redraw); link.answers.add(onAnswers);
+    l.off = () => { link.notify.delete(onNotify); link.state.delete(onState); link.tried.delete(redraw); updates.told.delete(redraw); link.answers.delete(onAnswers); };
     link.busy = () => l.chats.chats.filter((c) => c.running).length;
     live.set(id, l);
     void openLink(r, link).then(() => { void catchUp(l); redraw(); });
@@ -197,9 +197,10 @@ function catchUp(l: Live): Promise<void> {
   l.gen = l.link.gen;
   // (what may be chosen is asked beside it: a slow answer holds up no message)
   if (!l.models) l.asking ??= l.chats.models().then((m) => { l.asking = null; if (m) { l.models = m; redraw(); } }, () => { l.asking = null; });
-  l.catching = l.chats.resume().finally(() => { l.catching = null; if (l.link.client && l.gen !== l.link.gen) void catchUp(l); else redraw(); });
+  l.catching = l.chats.resume().finally(() => caughtUp(l));
   return l.catching;
 }
+function caughtUp(l: Live) { l.catching = null; if (l.link.client && l.gen !== l.link.gen) void catchUp(l); else redraw(); }
 /** The host's connection, opened again if it dropped; false (and said) when it can't be. */
 async function ensure(l: Live): Promise<boolean> {
   if (live.get(l.record.id) !== l) return false; // (forgotten, or paired anew: never reached by what was before)
@@ -649,8 +650,8 @@ function settings(chat: string) {
   body.querySelector("select")?.focus();
 }
 
-const stateOf = (l: Live): "on" | "wait" | "off" => (l.link.client ? "on" : l.link.away || l.link.opening ? "wait" : "off");
-const words = (l: Live) => (l.link.client ? "connected" : l.link.away ? `${l.link.away}…` : l.link.opening ? "connecting…" : "not connected");
+const stateOf = (l: Live): "on" | "wait" | "off" => (l.link.client ? (l.link.quiet ? "wait" : "on") : l.link.away || l.link.opening ? "wait" : "off");
+const words = (l: Live) => (l.link.client ? (l.link.quiet ? "not answering…" : "connected") : l.link.away ? `${l.link.away}…` : l.link.opening ? "connecting…" : "not connected");
 
 /** the hosts' pages open now: drawn again as their chats change */
 const panels = new Set<() => void>();
@@ -742,8 +743,8 @@ const hostAgents: import("./state").HostAgents = {
   label(id) {
     const d = drafts.get(id), l = d ? live.get(d.host) : hostOf(id);
     if (!l) return null;
-    const s = summaryOf(id), c: Choice = d ? d.choice : { agent: s?.agent ?? "claude", model: s?.model };
-    return { agent: AGENT_NAMES[c.agent] ?? "The host's agent", model: modelsOf(l, c.agent).find((m) => m.slug === (c.model || defaultModel(l, c.agent)))?.name ?? "", host: l.record.name, state: l.link.client ? "on" : l.link.away || l.link.opening ? "wait" : "" };
+    const s = summaryOf(id), c: Choice = d ? d.choice : { agent: s?.agent ?? "claude", model: s?.model }, at = stateOf(l);
+    return { agent: AGENT_NAMES[c.agent] ?? "The host's agent", model: modelsOf(l, c.agent).find((m) => m.slug === (c.model || defaultModel(l, c.agent)))?.name ?? "", host: l.record.name, state: at === "off" ? "" : at, words: words(l) };
   },
   about(id) { const l = hostOf(id), c = summaryOf(id); return l && c ? { host: l.record.id, title: titleOf(c), agent: AGENT_NAMES[c.agent] ?? "its agent" } : null; },
   running: () => [...live.values()].flatMap((l) => (l.link.client ? l.chats.chats.filter((c) => c.running).map((c) => ({ id: c.id, title: titleOf(c), agent: AGENT_NAMES[c.agent] ?? "The agent", host: l.record.name })) : [])),

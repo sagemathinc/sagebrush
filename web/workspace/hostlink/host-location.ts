@@ -25,6 +25,8 @@ export type HostConn = {
   onNotify(cb: (method: string, params: unknown) => void): () => void;
   /** told when the connection opens or closes */
   onState(cb: () => void): () => void;
+  /** it opens again by itself (the page's own link does): nothing is tried from here */
+  persists?: true;
 };
 
 export const HOST_TRASH_DIR = "trash:";
@@ -75,11 +77,11 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
   // (folders watched on this connection, oldest first; watched again when the connection comes back)
   const watched: string[] = [];
 
-  // (while it can't be reached and something shows it: tried again now and then (5 s, doubling to a minute), so a host
-  //  that comes back is shown again without the person having to do anything)
+  // (while it can't be reached and something shows it, over a connection that doesn't do so by itself: tried again
+  //  now and then (5 s, doubling to a minute), so a host that comes back is shown again without the person having to do anything)
   let retry: ReturnType<typeof setTimeout> | null = null, backoff = RETRY_MIN_MS, closed = false;
   const tryAgain = () => {
-    if (retry || closed || conn.online() || listeners.size === 0) return;
+    if (conn.persists || retry || closed || conn.online() || listeners.size === 0) return;
     retry = setTimeout(async () => {
       retry = null;
       if (closed || conn.online()) return;

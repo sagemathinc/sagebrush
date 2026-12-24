@@ -232,6 +232,13 @@ const rec = hostRecords(storage)[0];
   ok(list.result?.devices?.some((d) => d.current && d.name === "test browser" && d.kind === "browser"), "the host lists this browser, kind browser, by its name", list.result);
   ok((await o.client.call("chat.echo", { text: "hi" })).result?.said === "hi", "and a call goes through");
   o.client.close();
+  const ways = [], seenBy = (a, o) => { ways.push("port" in a.way ? "port" : "relay"); return connectHost(a, o); }, may = async () => "granted";
+  // (tried by the page itself, nobody having asked for it: the person isn't asked about this device either)
+  const asked = await openHost({ ...rec, relay: undefined, port: H.loopbackPort }, { ...opts, connect: seenBy, loopback: async () => "prompt", quiet: true });
+  ok("failed" in asked && !ways.length, "tried by the page itself: no way in that the browser would ask the person about", { ways, asked });
+  const mine = await openHost({ ...rec, relay: undefined, port: H.loopbackPort }, { ...opts, connect: seenBy, loopback: may, quiet: true });
+  ok(!!mine.client && ways.join() === "port", "…while one it won't ask about is tried", ways);
+  mine.client?.close();
   const loop = await openHost({ ...rec, relay: undefined, port: H.loopbackPort }, opts);
   ok("client" in loop && loop.hello.result?.paired === "known", "the same device key over the host's loopback way in", loop);
   if ("client" in loop) loop.client.close();

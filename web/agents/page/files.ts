@@ -15,6 +15,7 @@ import { hostKey, renderArtifacts, type Host } from "./pane";
 import { movedKept, placeArtifact } from "./location-file";
 import { save, state } from "./session";
 import { setHeadKey, setOpenArtifact } from "./state";
+import { isQuiet, onQuiet } from "./host-live";
 import { hooks } from "./hooks";
 import { type OpenInto, openInto, stillThere, type TabHow } from "./tabs";
 import { LIMITS, type Entry } from "../../workspace/api";
@@ -427,11 +428,14 @@ let tree: Files | null = null;
 /** The tree, once mounted (tests and later slices: its search, the shown row). */
 export const filesTree = () => tree;
 const placeIcon = (loc: FileLocation) => (loc.kind === "browser" ? "💻" : loc.kind === CLOUD_PLACE ? "☁" : "🖥");
+/** a host that's connected, but hasn't answered just now (page/host-live.ts) */
+const silentHost = (loc: FileLocation) => loc.kind === "machine" && isQuiet(loc.id.slice("machine:".length));
 // (a place's line: whether it's live, and whether the person changes files there from here)
 function placeLine(loc: FileLocation): string {
   const st = loc.status();
   if (st === "offline") return "offline";
   if (st === "locked") return "locked: sign in to read it";
+  if (silentHost(loc)) return "not answering…";
   if (loc.kind === "browser") return loc.writable() ? "on this device" : "read only (its storage needs attention)";
   return loc.writable() ? "connected" : "read only here";
 }
@@ -458,7 +462,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   if (!locations().some((l) => l.id === "browser")) registerLocation(browserLocation(ws, "This browser"));
   const ios = new WeakMap<FileLocation, PlaceIO>();
   const ioOf = (loc: FileLocation) => { let io = ios.get(loc); if (!io) ios.set(loc, (io = placeIOOf(loc, loc.kind === "browser" ? { maxBytes: LIMITS.maxFileBytes } : {}))); return io; };
-  const places = (): TreePlace[] => locations().map((loc) => ({ place: loc.id, label: loc.label, io: ioOf(loc), state: loc.status() === "online" ? "connected" : "offline", line: placeLine(loc), icon: placeIcon(loc), writable: loc.writable(), kind: loc.kind }));
+  const places = (): TreePlace[] => locations().map((loc) => ({ place: loc.id, label: loc.label, io: ioOf(loc), state: loc.status() === "online" ? "connected" : "offline", slow: silentHost(loc), line: placeLine(loc), icon: placeIcon(loc), writable: loc.writable(), kind: loc.kind }));
   // (an artifact's file as the tree names it: a place's own, or this browser's)
   // (a moved file's view: what it hasn't written goes to the one opened for it now; this browser's own Markdown and code
   //  view keeps what a refused save left as a copy, as its close does)
@@ -555,6 +559,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   tree.mount(box);
   // (a place registered or gone: drawn again; each place's own changes, its state's too, the tree follows itself)
   onLocations(() => tree?.refresh());
+  onQuiet.add(() => tree?.redraw());
   tree.refresh();
   // (the pane's file changed: the highlight follows)
   let shownKey = "";

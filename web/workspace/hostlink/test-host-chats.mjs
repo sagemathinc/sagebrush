@@ -295,6 +295,22 @@ try {
   release();
   const tf = await opening;
   ok(users(tf).map((u) => u.text).join() === "a,b", "a notification that comes during a catch-up isn't lost: [1, 2], once each", users(tf).map((u) => u.text));
+
+  // ---- calls without an answer, on a connection that stays open: read again once the host answers, not over and over
+  let mute = false, asked = 0;
+  const Mute = new HostChats({ call: (m, p) => { if (m === "chat.events") asked++; return Promise.resolve(mute && m === "chat.events" ? { timeout: true } : { result: m === "chat.events" ? { events: [ev(1, "a"), ev(2, "b")].filter((x) => x.seq > p.after), last: 2 } : { chats: [] } }); } });
+  mute = true;
+  const tm = await Mute.open(conv);
+  ok(!users(tm).length && /didn't answer in time/.test(Mute.problem(conv) ?? ""), "a chat opened while the host doesn't answer: not read, and why", Mute.problem(conv));
+  asked = 0;
+  for (let i = 0; i < 6; i++) await Mute.recheck();
+  ok(asked === 3, "a host that never gets to it: asked again a few times, not for ever", asked);
+  mute = false;
+  await Mute.resume();
+  ok(users(tm).map((u) => u.text).join() === "a,b" && !Mute.problem(conv), "connected anew: read");
+  mute = true; await Mute.catchUp(conv); mute = false;
+  await Mute.recheck();
+  ok(!Mute.problem(conv) && users(tm).length === 2, "it answers again on the same connection: read, nothing twice", Mute.problem(conv));
 } finally {
   clearInterval(pump);
   client.close?.();

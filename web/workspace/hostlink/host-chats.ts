@@ -44,6 +44,8 @@ type Conv = { thread: Thread; last: number; turnSeq: number; loading: Promise<vo
 const EVENTS_PAGE = 500;
 /** at most this many sends without an answer are remembered in a conversation */
 const PENDING_MAX = 50;
+/** how often in a row, never read whole, it's looked again on one connection */
+const LOOKS_MAX = 3;
 /** the agents' names, as a turn says who ran it */
 export const AGENT_NAMES: Record<AgentKind, string> = { claude: "Claude Code", codex: "Codex", open: "Open model" };
 /** the host's code for a reply too big for the connection (a page of events: asked again in smaller pages) */
@@ -212,7 +214,21 @@ export class HostChats {
   }
 
   /** After the connection comes back: the list, and each open conversation's events since. */
-  async resume() { await this.refresh(); await Promise.all([...this.convs.keys()].map((k) => this.catchUp(k))); }
+  async resume() { this.looks = 0; await this.look(); }
+  /** After the host answers again on the same connection, a call having got no answer: read again, as above; not over and
+   *  over, where the host is only slow. */
+  async recheck() {
+    if (this.looks >= LOOKS_MAX) return;
+    this.looks++;
+    if (await this.look()) this.looks = 0;
+  }
+  private looks = 0;
+  /** (true: all of it was read) */
+  private async look() {
+    const no = await this.refresh();
+    await Promise.all([...this.convs.keys()].map((k) => this.catchUp(k)));
+    return no === null && ![...this.convs.values()].some((c) => c.problem);
+  }
 
   /** A new conversation. `key`: the same one again gives the one it made, when the answer was lost on the way. */
   async create(agent: AgentKind, title = "", key?: string): Promise<{ id: string; agent: AgentKind; title: string } | { failed: string }> {

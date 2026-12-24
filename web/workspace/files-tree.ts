@@ -23,7 +23,7 @@ export type Entry = { name: string; kind: "file" | "dir" | "link"; size: number;
 export type Expected = { id?: string; sha256?: string };
 /** A place the tree shows (one per registered location): its key (`place`, the location's id), its heading, its files,
  *  how it is (`state`, and its line's words), its icon, and whether the person can change files there. */
-export type TreePlace = { place: string; label: string; io: PlaceIO; state: HostState; line: string; icon?: string; writable: boolean; kind?: string };
+export type TreePlace = { place: string; label: string; io: PlaceIO; state: HostState; line: string; /** connected, but not answering just now */ slow?: boolean; icon?: string; writable: boolean; kind?: string };
 /** A file or folder of a place, as the tree names it: its place's key and its path there. */
 export type TreeAddr = { place: string; path: string };
 /** What the tree's Trash shows of a place's Trash: each entry's name, where it is in the Trash, the folder it was in
@@ -927,7 +927,7 @@ export function createFiles(hooks: TreeHooks) {
       if (placeOf(r.place)?.pl.writable !== false) acts.append(plus, act("🗀", "New folder", () => startNew(plusTarget(r), "folder")), act("⇪", "Upload", () => pickUpload(plusTarget(r))));
       d.append(acts);
       const st = el("div", `ft-status${r.off ? " off" : ""}`, statusOf(r));
-      { const state = placeOf(r.place)?.pl.state; const dot = el("span", `ft-dot ${state === "connected" ? "on" : state === "connecting" ? "wait" : "off"}`); st.prepend(dot); }
+      { const pl = placeOf(r.place)?.pl, state = pl?.state; const dot = el("span", `ft-dot ${state === "connected" ? (pl?.slow ? "wait" : "on") : state === "connecting" ? "wait" : "off"}`); st.prepend(dot); }
       d.append(st);
     }
     // (every folder (a host's, one in Cloud, My files, a subfolder): its own "+", on hover or focus (William, Dec 19:
@@ -1017,7 +1017,11 @@ export function createFiles(hooks: TreeHooks) {
     if (r.kind !== "file" && r.kind !== "link") return;
     const p = placeOf(r.place);
     // (offline, a file that's all on this device still opens)
-    if (!p || !p.io.live() && r.entry?.cached !== "all") return hooks.toast(`${labelOf(r.place)} is offline: its files open when it's back`, { ms: 4000 });
+    if (!p || !p.io.live() && r.entry?.cached !== "all") {
+      // (and it's tried now)
+      if (p) void load(r.place, parentOf(r.path), undefined, true);
+      return hooks.toast(`${labelOf(r.place)} is offline: its files open when it's back`, { ms: 4000 });
+    }
     // (a damaged or missing file: why, said; nothing opened)
     if (r.entry?.error) return hooks.toast(`${r.name}: ${r.entry.error}`, { ms: 5000 });
     const a = addrOf(r);
@@ -1543,8 +1547,12 @@ export function createFiles(hooks: TreeHooks) {
       sc.addEventListener("scroll", onScroll, { passive: true });
       if (typeof ResizeObserver !== "undefined") new ResizeObserver(onScroll).observe(sc);
     }
-    // (this computer's network back: each place that was offline tried)
-    window.addEventListener("online", () => { for (const { place, io } of hooks.places()) if (!io.live()) void load(place, "/", undefined, true); });
+    // (this computer's network back: each place that was offline tried; in the background, once the page is looked at)
+    const online = () => {
+      if (document.visibilityState === "hidden") { document.addEventListener("visibilitychange", online, { once: true }); return; }
+      for (const { place, io } of hooks.places()) if (!io.live()) void load(place, "/", undefined, true);
+    };
+    window.addEventListener("online", online);
     root.addEventListener("pointerdown", (e) => { if (e.button === 0) pressed = true; });
     const released = () => { if (!pressed) return; pressed = false; drawSoon(); };
     for (const t of ["pointerup", "pointercancel", "dragend", "drop", "blur"]) window.addEventListener(t, released, true);

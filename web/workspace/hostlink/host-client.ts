@@ -10,6 +10,7 @@
 //   at once.
 // - A call resolves to {result} or {error}, or {closed}/{timeout}; it never throws. Messages from the host that aren't
 //   replies (device.added, ...) go to onNotify.
+// - A connection can freeze without closing: alive() asks the host whether it's there.
 // The Noise modules are loaded when a connection first opens (a chunk of their own), never at a page's start.
 import { relayUrl } from "../../../host/src/relay/address.ts";
 import type { DeviceKey } from "./device-key";
@@ -26,6 +27,8 @@ export type ConnectOptions = {
   WebSocketImpl?: typeof WebSocket;
   onNotify?: (method: string, params: unknown) => void;
   onClose?: (c: { code: number; reason: string }) => void;
+  /** a call got no answer in its time: the connection may have frozen (alive()) */
+  onTimeout?: () => void;
   /** how long the way in may take to open (the relay's sign-in, the socket and the handshake): then it fails, and the
    *  next way is tried; a relay that takes the socket but never answers can't hold anything up */
   handshakeMs?: number;
@@ -39,8 +42,15 @@ export type ConnectOptions = {
 export type Failed = { code: number; reason: string; unopened?: true; silent?: true };
 export const HANDSHAKE_MS = 10_000;
 export const ASK_MS = 60_000;
+/** a host that has said nothing for so long after a ping isn't answering, for now */
+export const SLOW_MS = 3000;
 export type HostClient = {
   call(method: string, params?: unknown, ms?: number): Promise<Reply>;
+  /** Whether the host still answers: asked with a ping, and given longer while something big is on its way. `slow`: told
+   *  once if nothing at all has been heard SLOW_MS after (and that longer). */
+  alive(ms?: number, slow?: () => void): Promise<boolean>;
+  /** how long ago (ms) anything was heard from the host */
+  silent(): number;
   close(code?: number, reason?: string): void;
   readonly closed: Promise<{ code: number; reason: string }>;
 };
@@ -121,6 +131,9 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
 
   // (the messages in, one at a time: message 2 needs one more WebCrypto step before the core may read it)
   let queue: Promise<void> = Promise.resolve();
+  // (the messages heard, and the calls without an answer yet, with their size)
+  let heard = 0, heardAt = performance.now();
+  const out = new Map<number, number>();
   ws.onopen = () => {
     opened = true;
     if (asks) { clearTimeout(shake); shake = setTimeout(late, limit); }
@@ -128,6 +141,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
     ws.send(hs.message as Uint8Array<ArrayBuffer>);
   };
   ws.onmessage = (e: MessageEvent) => {
+    heard++; heardAt = performance.now();
     queue = queue.then(async () => {
       if (ended) return;
       if (!(e.data instanceof ArrayBuffer)) { kill(4400, "not a channel message"); return; }
@@ -160,11 +174,20 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
       if (!ch) return Promise.resolve({ closed: { code: 4400, reason: "the channel isn't open" } });
       const id = ++n;
       return new Promise<Reply>((resolve) => {
-        const t = setTimeout(() => { waiting.delete(id); resolve({ timeout: true }); }, ms);
-        waiting.set(id, (r) => { clearTimeout(t); resolve(r); });
-        try { for (const m of ch!.seal(JSON.stringify({ jsonrpc: "2.0", id, method, params }))) ws.send(m as Uint8Array<ArrayBuffer>); }
-        catch { waiting.delete(id); clearTimeout(t); resolve({ error: { code: -32603, message: "the call is too large to send" } }); }
+        const t = setTimeout(() => { waiting.delete(id); out.delete(id); resolve({ timeout: true }); try { o.onTimeout?.(); } catch {} }, ms);
+        waiting.set(id, (r) => { clearTimeout(t); out.delete(id); resolve(r); });
+        try { const text = JSON.stringify({ jsonrpc: "2.0", id, method, params }); out.set(id, text.length); for (const m of ch!.seal(text)) ws.send(m as Uint8Array<ArrayBuffer>); }
+        catch { waiting.delete(id); out.delete(id); clearTimeout(t); resolve({ error: { code: -32603, message: "the call is too large to send" } }); }
       });
+    },
+    silent: () => performance.now() - heardAt,
+    async alive(ms = 10_000, slow) {
+      // (what a big call left on the socket goes before the ping: a slow line gets the time for it, 50 KB a second. A host
+      //  that doesn't know the ping says so, which will do)
+      const at = heard, bytes = Math.max(ws.bufferedAmount || 0, [...out.values()].reduce((a, b) => a + b, 0));
+      const late = slow && setTimeout(() => { if (heard === at && !ended) slow(); }, SLOW_MS + bytes / 50);
+      const r = await client.call("ping", {}, ms + bytes / 50).finally(() => clearTimeout(late));
+      return !!(r.result || r.error) || (!r.closed && heard !== at);
     },
     close(code = 1000, reason = "") { kill(code, reason); },
   };

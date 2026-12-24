@@ -52,7 +52,7 @@ export type HostAgents = {
   nowId(id: string): string;
   remote(t: { id: string }): import("../../workspace/agent-chat/session").RemoteChat | null;
   /** its agent and host in words, for the header, the composer and Stop, and how the host is reached */
-  label(id: string): { agent: string; model: string; host: string; state: "on" | "wait" | "" } | null;
+  label(id: string): { agent: string; model: string; host: string; state: "on" | "wait" | ""; words: string } | null;
   /** the computer a chat is on, by its id, with its name and its agent's as that computer lists it */
   about(id: string): { host: string; title: string; agent: string } | null;
   /** the chats with a turn running, on the computers connected now */

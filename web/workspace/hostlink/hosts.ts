@@ -136,7 +136,7 @@ export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResu
 
 /** Connect to a remembered host and say hello (this browser's device key, no code): the client, or why not (`blocked`:
  *  the browser says it blocks this device, the host's only way in). */
-export async function openHost(r: HostRecord, o: Omit<PairOptions, "storage" | "name">): Promise<{ client: HostClient; hello: Reply } | { failed: string; blocked?: boolean }> {
+export async function openHost(r: HostRecord, o: Omit<PairOptions, "storage" | "name"> & { /** nobody asked for it now: no way in is tried that the browser would ask the person about */ quiet?: boolean }): Promise<{ client: HostClient; hello: Reply } | { failed: string; blocked?: boolean; /** the host answered, and said no */ refused?: true }> {
   // (a sign-out at any point ends it (sign-out.ts): no other way in is tried, and no connection given back)
   const epoch = linkEpoch(), signedOut = { failed: "signed out" };
   let device: DeviceKey;
@@ -146,11 +146,12 @@ export async function openHost(r: HostRecord, o: Omit<PairOptions, "storage" | "
   for (const a of addressesOf(r)) {
     if (linkEpoch() !== epoch) return signedOut;
     if ("relay" in a.way && !allowedRelay(a.way.relay, o.relays)) continue;
+    if (o.quiet && onThisDevice(a.way) && (await (o.loopback ?? loopbackState)()) === "prompt") continue;
     const c = await dial(a, { ...o, device });
     if ("failed" in c) { last = c.failed.reason || `closed (${c.failed.code})`; fails.push({ way: a.way, ...c.failed }); continue; }
     const h = await hello(c.client);
     if (linkEpoch() !== epoch) { c.client.close(1000, "signed out"); return signedOut; }
-    if (h.error) { c.client.close(1000, "refused"); return { failed: h.error.message }; }
+    if (h.error) { c.client.close(1000, "refused"); return { failed: h.error.message, refused: true }; }
     // (no answer to hello (the connection closed, or timed out): this way didn't work; the next is tried)
     if (h.result === undefined) { c.client.close(1000, "no hello"); last = h.closed ? (h.closed.reason || `closed (${h.closed.code})`) : "the host didn't answer"; fails.push({ way: a.way, code: h.closed?.code ?? 4408, reason: last }); continue; }
     return { client: c.client, hello: h };
