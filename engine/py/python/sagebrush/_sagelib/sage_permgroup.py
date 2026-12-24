@@ -2145,7 +2145,7 @@ class DihedralGroup(_Named):
         if n < 1:
             raise ValueError("n must be positive")
         # (the rotation, and the reflection that reverses 1, ..., n, as Sage documents them)
-        gens = [list(range(1, n)) + [0], list(range(n - 1, -1, -1))] if n >= 3 else None
+        gens = [list(range(1, n)) + [0], list(range(n - 1, -1, -1))] if n >= 3 else [[0, 1, 3, 2], [1, 0, 2, 3]] if n == 2 else None
         return _standard("dihedral", n, cls, "Dihedral group of order %d as a permutation group" % (2 * n), gens)
 
     def __init__(self, n):
