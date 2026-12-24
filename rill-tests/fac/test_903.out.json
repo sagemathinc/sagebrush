@@ -1,0 +1,289 @@
+{
+ "cases": [
+  {
+   "id": "S1-beyond",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\"\n[1] NA\nNULL\n[1] NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\"\n[1] \"q\" NA \nNULL\n[1]  1 NA\n[1] \"integer\"\n[1] \"factor\"\ncharacter(0)\n[1] NA\nNULL\n[1] NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\"\nNULL\nNULL\n[1] NA\n"
+  },
+  {
+   "id": "S1-drop-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"b\"\n[1] \"r\" \"p\" NA \nNULL\n[1]  1  1 NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"b\"\n[1] \"p\" \"r\"\nNULL\n[1] 1 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"b\"\n[1] \"p\" \"r\"\nNULL\n[1] 1 1\n"
+  },
+  {
+   "id": "S1-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"z\"\n[1] \"p\" \"q\"\nNULL\n[1] 2 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"z\"\ncharacter(0)\nNULL\ninteger(0)\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"z\"\ncharacter(0)\nNULL\ninteger(0)\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"z\"\ncharacter(0)\nNULL\ninteger(0)\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\"\n[1] \"p\" \"q\"\nNULL\n[1] 2 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"z\"\n[1] \"p\" \"q\"\nNULL\n[1] 2 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\"\n[1] \"p\" \"q\"\nNULL\n[1] 2 1\n"
+  },
+  {
+   "id": "S1-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"p\" \"r\"\nNULL\n[1] 2 3\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"p\" \"q\" \"r\" \"s\"\nNULL\n[1] 2 1 3 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\ncharacter(0)\nNULL\ninteger(0)\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"p\" \"r\"\nNULL\n[1] 2 3\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"p\" \"r\" \"s\"\nNULL\n[1] 2 3 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"p\" NA  \"r\" NA \nNULL\n[1]  2 NA  3 NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] NA\nNULL\n[1] NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\ncharacter(0)\nNULL\ninteger(0)\n"
+  },
+  {
+   "id": "S1-matrix-index",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] 2 1 3 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] 2 3\n"
+  },
+  {
+   "id": "S1-misc",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] NA NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] 2 1 3\nerror: only 0's may be mixed with negative subscripts\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1]  2 NA\nerror: invalid subscript type 'list'\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] 1 2\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] 1 3\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] 2 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\ninteger(0)\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] NA  1 NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] NA  2\nerror: only 0's may be mixed with negative subscripts\nerror: only 0's may be mixed with negative subscripts\n"
+  },
+  {
+   "id": "S1-mixed-sign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: only 0's may be mixed with negative subscripts\nerror: only 0's may be mixed with negative subscripts\n"
+  },
+  {
+   "id": "S1-na-inf",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] NA NA NA NA\nNULL\n[1] NA NA NA NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] NA\nNULL\n[1] NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"p\" NA \nNULL\n[1]  2 NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] NA\nNULL\n[1] NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] NA\nNULL\n[1] NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] NA\nNULL\n[1] NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] NA\nNULL\n[1] NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] NA\nNULL\n[1] NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"p\" \"q\" \"r\" \"s\"\nNULL\n[1] 2 1 3 1\n"
+  },
+  {
+   "id": "S1-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"q\"\nNULL\n[1] 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"r\" NA  NA \nNULL\n[1]  3 NA NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] NA\nNULL\n[1] NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] NA\nNULL\n[1] NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\"\nNULL\nNULL\n[1] NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] NA\nNULL\n[1] NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] NA\nNULL\n[1] NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"NA\"\nNULL\n[1] 3\n"
+  },
+  {
+   "id": "S1-of-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\"\nNULL\nNULL\ninteger(0)\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\"\nNULL\nNULL\n[1] NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\"\nNULL\nNULL\ninteger(0)\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\"\nNULL\nNULL\n[1] NA\n[1] \"integer\"\n[1] \"factor\"\ncharacter(0)\nNULL\nNULL\ninteger(0)\n[1] \"integer\"\n[1] \"factor\"\ncharacter(0)\nNULL\nNULL\n[1] NA\n"
+  },
+  {
+   "id": "S1-other-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] 1 2\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] 1\nerror: invalid subscript type 'complex'\nerror: invalid subscript type 'list'\nerror: invalid subscript type 'closure'\nerror: invalid subscript type 'symbol'\nerror: invalid subscript type 'environment'\n"
+  },
+  {
+   "id": "S1-positions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"q\"\nNULL\n[1] 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"r\" \"p\" \"p\"\nNULL\n[1] 3 2 2\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"p\" \"q\"\nNULL\n[1] 2 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"q\"\nNULL\n[1] 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\ncharacter(0)\nNULL\ninteger(0)\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"q\" \"r\" \"s\"\nNULL\n[1] 1 3 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"q\" \"r\" \"s\"\nNULL\n[1] 1 3 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\ncharacter(0)\nNULL\ninteger(0)\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"q\" \"r\" \"s\"\nNULL\n[1] 1 3 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"q\" \"r\" \"s\"\nNULL\n[1] 1 3 1\n"
+  },
+  {
+   "id": "S10-same-as-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: object 'L' not found\n"
+  },
+  {
+   "id": "S2-bad",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: missing value where TRUE/FALSE needed\nerror: argument is not interpretable as logical\nerror: argument is not interpretable as logical\nerror: argument is of length zero\nerror: argument is of length zero\nerror: the condition has length > 1\nerror: the condition has length > 1\nerror: argument is not interpretable as logical\nerror: argument is of length zero\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"c\"\nNULL\nNULL\n[1] 1 2\nerror: argument is not interpretable as logical\nerror: argument is not interpretable as logical\n"
+  },
+  {
+   "id": "S2-missing-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] 1 3\n"
+  },
+  {
+   "id": "S2-names-of-drop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: incorrect number of dimensions\nerror: incorrect number of dimensions\nerror: incorrect number of dimensions\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"c\"\nNULL\nNULL\n[1] 1 2\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"c\"\nNULL\nNULL\n[1] 1 2\nerror: incorrect number of dimensions\n"
+  },
+  {
+   "id": "S2-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] 1 3\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"c\"\nNULL\nNULL\n[1] 1 2\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] 1 3\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"c\"\nNULL\nNULL\n[1] 1 2\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] 1 3\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"c\"\nNULL\nNULL\n[1] 1 2\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"c\"\nNULL\nNULL\n[1] 1 2\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"c\"\nNULL\nNULL\n[1] 1 2\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] 1 3\nerror: argument is not interpretable as logical\nerror: argument is not interpretable as logical\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"c\"\nNULL\nNULL\n[1] 1 2\n"
+  },
+  {
+   "id": "S3-attribute-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"character\"\n[1] \"character\"\nNULL\nNULL\nNULL\n[1] \"names\"  \"levels\" \"class\" \n[1] \"character\"\n[1] \"character\"\nNULL\nNULL\nNULL\n[1] \"names\"  \"levels\" \"class\" \n[1] \"character\"\n[1] \"character\"\nNULL\nNULL\nNULL\n[1] \"names\"  \"levels\" \"class\" \n[1] \"character\"\n[1] \"character\"\nNULL\nNULL\nNULL\n[1] \"names\"  \"levels\" \"class\" \nerror: object 'g' not found\nerror: object 'g' not found\n"
+  },
+  {
+   "id": "S3-attributes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"p\" \"q\"\nNULL\n[1] 2 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"p\" \"q\" \"r\"\nNULL\n[1] 2 1 3\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"p\" \"q\" \"r\"\nNULL\n[1] 2 1 3\n[1] \"character\"\n[1] \"character\"\nNULL\nNULL\nNULL\n[1] \"names\"  \"levels\" \"class\" \n[1] \"character\"\n[1] \"character\"\nNULL\nNULL\nNULL\n[1] \"levels\" \"class\" \n[1] \"character\"\n[1] \"character\"\nNULL\nNULL\nNULL\n[1] \"levels\" \"class\" \n"
+  },
+  {
+   "id": "S3-contrasts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"p\" \"q\"\nNULL\n[1] 2 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\"\n[1] \"p\" \"q\"\nNULL\n[1] 2 1\n[1] \"character\"\n[1] \"character\"\nNULL\nNULL\nNULL\n[1] \"names\"  \"levels\" \"class\" \n[1] \"character\"\n[1] \"character\"\nNULL\nNULL\nNULL\n[1] \"names\"  \"levels\" \"class\" \n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] 2 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\"\nNULL\nNULL\n[1] 2 1\n"
+  },
+  {
+   "id": "S3-dim",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\n"
+  },
+  {
+   "id": "S3-dim-drop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\n"
+  },
+  {
+   "id": "S3-dim-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\n"
+  },
+  {
+   "id": "S3-dim-one-more",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\n"
+  },
+  {
+   "id": "S3-dimnames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\n"
+  },
+  {
+   "id": "S3-own-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: object 'g' not found\nerror: object 'g' not found\nerror: object 'o' not found\nerror: object 'o' not found\n"
+  },
+  {
+   "id": "S4-duplicated-levels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\n"
+  },
+  {
+   "id": "S4-levels-kinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\n"
+  },
+  {
+   "id": "S4-na-level",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" NA \nNULL\nNULL\n[1] 3\n[1] \"integer\"\n[1] \"factor\"\n[1] NA\nNULL\nNULL\n[1] 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"b\" NA \nNULL\nNULL\n[1] 2 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\"\nNULL\nNULL\n[1] 1 2\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" NA \nNULL\nNULL\n[1]  1 NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" NA \nNULL\nNULL\n[1] 1 2\nerror: object 'g' not found\nerror: object 'g' not found\nerror: object 'g' not found\n"
+  },
+  {
+   "id": "S4-na-level-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] NA  \"a\"\nNULL\nNULL\n[1] 2 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" NA \nNULL\nNULL\n[1] 1 2\n[1] \"integer\"\n[1] \"factor\"\n[1] NA  \"b\" \"a\"\nNULL\nNULL\n[1] 2 1 3\n"
+  },
+  {
+   "id": "S4-ordered",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"ordered\" \"factor\" \n[1] \"lo\"  \"mid\" \"hi\" \nNULL\nNULL\n[1] 3\n[1] \"integer\"\n[1] \"ordered\" \"factor\" \n[1] \"lo\"  \"mid\" \"hi\" \nNULL\nNULL\n[1] 1 3\n[1] \"integer\"\n[1] \"ordered\" \"factor\" \n[1] \"lo\" \"hi\"\nNULL\nNULL\n[1] 1 2\n[1] \"integer\"\n[1] \"ordered\" \"factor\" \n[1] \"hi\"\nNULL\nNULL\n[1]  1 NA\n"
+  },
+  {
+   "id": "S4-unused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"z\" \"b\" \"y\" \"a\"\nNULL\nNULL\n[1] 2\n[1] \"integer\"\n[1] \"factor\"\n[1] \"b\" \"a\"\nNULL\nNULL\n[1] 1 2\n[1] \"integer\"\n[1] \"factor\"\n[1] \"z\" \"b\" \"y\" \"a\"\nNULL\nNULL\ninteger(0)\n[1] \"integer\"\n[1] \"factor\"\ncharacter(0)\nNULL\nNULL\ninteger(0)\n"
+  },
+  {
+   "id": "S5-codes-not-integer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"double\"\n[1] \"numeric\"\nNULL\nNULL\nNULL\n[1] 1.5 2.0\n[1] \"character\"\n[1] \"character\"\nNULL\nNULL\nNULL\n[1] \"integer\"\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\"\nNULL\nNULL\n[1] 1 2\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\"\nNULL\nNULL\n[1] 1 2\n[1] \"character\"\n[1] \"character\"\nNULL\nNULL\nNULL\n[1] \"logical\"\n[1] \"double\"\n[1] \"numeric\"\n[1] \"a\" \"b\"\nNULL\nNULL\n[1] 1.5 2.0\nattr(,\"levels\")\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "S5-fractional",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\n"
+  },
+  {
+   "id": "S5-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\"\nNULL\nNULL\n[1] NA NA\n[1] \"integer\"\n[1] \"factor\"\ncharacter(0)\nNULL\nNULL\n[1] NA NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\"\nNULL\nNULL\n[1] NA  1\nerror: object 'g' not found\nerror: object 'g' not found\n"
+  },
+  {
+   "id": "S5-outside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\nerror: object 'f' not found\n"
+  },
+  {
+   "id": "S6-forms",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\"\nNULL\nNULL\n[1] 1\n[1] \"list\"\n[1] \"list\"\nNULL\nNULL\nNULL\n[[1]]\n[1] b a\nLevels: a b\n\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] 1\n"
+  },
+  {
+   "id": "S6-more-subscripts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: incorrect number of dimensions\nerror: incorrect number of dimensions\nerror: incorrect number of dimensions\nerror: incorrect number of dimensions\nerror: incorrect number of dimensions\nerror: incorrect number of dimensions\nerror: incorrect number of dimensions\n"
+  },
+  {
+   "id": "S6-named-subscripts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"q\"\nNULL\n[1] 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"q\"\nNULL\n[1] 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\n[1] \"q\"\nNULL\n[1] 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\"\n[1] \"q\"\nNULL\n[1] 1\n"
+  },
+  {
+   "id": "S6-trailing-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: incorrect number of dimensions\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] 2 1 3\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] 2 1 3\nerror: formal argument \"drop\" matched by multiple actual arguments\n"
+  },
+  {
+   "id": "S6-x-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: x\n"
+  },
+  {
+   "id": "S7-evaluation",
+   "status": 0,
+   "stderr": "",
+   "stdout": "i\ndrop\n[1] \"integer\"\n[1] \"factor\"\n[1] \"b\"\nNULL\nNULL\n[1] 1\ndrop\ni\n[1] \"integer\"\n[1] \"factor\"\n[1] \"b\"\nNULL\nNULL\n[1] 1\ni\nj\ndrop\nerror: incorrect number of dimensions\ndrop\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\" \"c\"\nNULL\nNULL\n[1] 2 1 3\n"
+  },
+  {
+   "id": "S7-stop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: i\nerror: drop\nerror: drop\nerror: only 0's may be mixed with negative subscripts\nerror: incorrect number of dimensions\nerror: i\nerror: invalid subscript type 'symbol'\n"
+  },
+  {
+   "id": "S7-x",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\ni\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\" \"b\"\nNULL\nNULL\n[1] 2\n"
+  },
+  {
+   "id": "S8-user-methods",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: object 'g' not found\nerror: object 'r' not found\nerror: object 'g' not found\nerror: object 'r' not found\n"
+  },
+  {
+   "id": "S9-long",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"integer\"\nNULL\nNULL\nNULL\n[1] 50\n[1] \"integer\"\n[1] \"integer\"\nNULL\nNULL\nNULL\n[1]  1  2  3 NA NA\n"
+  },
+  {
+   "id": "S9-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "p q \nb a \nLevels: a b c\np q \nb a \nLevels: a b\n   p <NA> \n   b <NA> \nLevels: a b c\nfactor()\nLevels: a b c\n<NA> \n<NA> \nLevels: a b c\n[1] hi\nLevels: lo < hi\n"
+  }
+ ],
+ "file": "rill-tests/fac/test_903.R",
+ "format": "rill-out",
+ "v": 1
+}

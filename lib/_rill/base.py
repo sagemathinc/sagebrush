@@ -2610,7 +2610,7 @@ FORMALS = {
     "interaction": Closure(DOTS, "drop", "sep", "lex.order"),
     "relevel": Closure("x", "ref", DOTS),
     "addNA": Closure("x", "ifany"),
-    "gl": Closure("n", "k", "length", "labels", "ordered", required=("n", "k")),
+    "gl": Closure("n", "k", "length", "labels", "ordered"),
     "as.vector": Closure("x", "mode", required=("x",)),
     "cut": Closure("x", "breaks", "labels", "include.lowest", "right", "dig.lab", "ordered_result", DOTS,
                    required=("x",)),

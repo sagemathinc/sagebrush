@@ -1,0 +1,175 @@
+{
+ "cases": [
+  {
+   "id": "F-matrix-nmax",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: hash table is full\nerror: hash table is full\nerror: hash table is full\nerror: hash table is full\n"
+  },
+  {
+   "id": "F-matrix-nmax-sizes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor codes  levels  \n"
+  },
+  {
+   "id": "F-table-by-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor codes 1 1 levels |1| names |a| |b| \nfactor codes NA NA levels  names |a| |b| \nfactor codes 1 1 levels |1| names |a| |b| \nfactor codes 1 levels |1| |2| \nfactor codes NA levels |1| |2| \nfactor codes NA NA levels |TRUE| names |a| |b| \nfactor codes NA levels  \nfactor codes 1 levels |TRUE| \n"
+  },
+  {
+   "id": "F-noquote-by-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor codes 1 2 levels |1| |2| \nfactor codes 1 levels |100000| \nfactor codes NA levels |1e+05| \nfactor codes NA levels |1e+05| \nfactor codes 1 levels |100000| \nfactor codes NA levels |1e+05| \nfactor codes NA levels |1| \n"
+  },
+  {
+   "id": "F-asis-by-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor codes 1 2 levels |1| |2| \nfactor codes NA levels |1e+05| \nfactor codes NA levels |1| \nfactor codes 1 levels |1| \nfactor codes 1 levels |1e+05| \n"
+  },
+  {
+   "id": "F-matrix-by-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor codes NA 1 2 3 levels |2| |3| |4| \nfactor codes NA levels  \nfactor codes NA 1 levels |2| names |a| |b| \nfactor codes 1 levels |1e+05| \nfactor codes 1 levels |1e+05| \nfactor codes NA levels  \n"
+  },
+  {
+   "id": "F-nmax-not-read",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor codes 1 levels |a| \nfactor codes 1 levels |a| \nfactor codes 1 levels |a| \nfactor codes 1 levels |a| \n"
+  },
+  {
+   "id": "F-list-nmax",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'nmax' must be positive\nerror: 'nmax' must be positive\nerror: 'nmax' must be positive\nfactor codes 1 1 levels |a| \nfactor codes NA NA levels  \nfactor codes 1 1 levels |a| \nfactor codes 1 1 levels |NA| \nfactor codes 1 1 levels |NA| \nfactor codes 1 1 levels NA \nfactor codes 1 levels |NULL| \nfactor codes 1 1 levels |1| names |a| |b| \nfactor codes 1 1 levels |L| \nfactor codes 2 1 levels |2| |1| \nfactor codes 2 1 levels |p| |q| \nfactor codes 1 1 levels |1| \nfactor codes NA NA 1 levels |1e+05| \n"
+  },
+  {
+   "id": "F-nan-counts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: hash table is full\nfactor codes 4 4 1 3 2 levels |1| |2| |3| |NaN| \nfactor codes 3 NA 2 1 levels |1| |3| |NaN| \nfactor codes 2 NA 2 1 levels |1| |NaN| \nfactor codes 1 1 3 2 levels |0| |1| |3| \nerror: hash table is full\n"
+  },
+  {
+   "id": "F-na-nan-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor codes 2 1 3 levels |1| |NaN| NA \nfactor codes 2 1 3 levels |1| NA |NaN| \nfactor codes 3 1 2 levels |a| |NaN| NA \nfactor codes 1 NA levels NA \nfactor codes 2 1 NA levels |1| NA \nfactor codes 2 1 3 levels |1| NA |NaN| \nfactor codes 2 1 NA levels |1| NA \nfactor codes 2 1 levels |NaN| |1| \nfactor codes 2 1 levels |NaN| |1| \nfactor codes 2 1 levels |NaN| |1| \nfactor codes 1 NA levels NA \nfactor codes NA 1 levels |NaN| \nfactor codes NA levels |NaN| \nfactor codes 3 2 levels |NaN| NA |1| \nfactor codes 1 2 levels |TRUE| NA \n"
+  },
+  {
+   "id": "F-na-level-grid",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor codes 1 NA levels |a| \nfactor codes 1 2 levels |a| NA \nfactor codes 1 NA levels |a| \nfactor codes 2 1 levels NA |a| \nfactor codes 2 1 levels NA |a| \nfactor codes 1 3 2 levels |a| |b| NA \nfactor codes 1 2 NA levels |a| NA \nfactor codes 1 2 NA levels |a| NA \nfactor codes 1 NA 2 levels |a| |b| \nfactor codes 1 2 1 levels |x| |y| \nfactor codes 1 NA 2 levels |x| NA \nordered factor codes 1 2 levels |a| NA \nfactor codes 2 1 levels |b| |a| \n"
+  },
+  {
+   "id": "F-labels-places",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid 'labels'; length 3 should be 1 or 2\nfactor codes 1 2 1 levels |x| |y| \nfactor codes 1 2 1 levels NA |y| \nfactor codes 1 2 levels |x1| |x2| \nfactor codes 1 levels NA \nfactor codes 1 levels || \nfactor codes 1 2 levels |1| |2| \nfactor codes NA levels |1.5| \nfactor codes NA levels  \nerror: invalid 'labels'; length 2 should be 1 or 0\nfactor codes 1 2 levels |q| |p| \nfactor codes 2 1 levels |L2| |L1| \nfactor codes 1 2 3 4 5 6 7 8 9 10 11 12 levels |L1| |L2| |L3| |L4| |L5| |L6| |L7| |L8| |L9| |L10| |L11| |L12| \nfactor codes 1 2 levels |L1| |L2| \n"
+  },
+  {
+   "id": "F-duplicated-places",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: factor level [3] is duplicated\nerror: factor level [3] is duplicated\nerror: invalid 'labels'; length 3 should be 1 or 4\nfactor codes 1 levels |p| |q| |r| |s| \nfactor codes 2 levels |L1| |L2| |L3| |L4| \nfactor codes 1 levels |a| \nerror: factor level [2] is duplicated\nerror: factor level [2] is duplicated\nerror: factor level [2] is duplicated\nfactor codes 2 levels |p| |q| \nerror: factor level [2] is duplicated\nerror: invalid 'labels'; length 3 should be 1 or 2\nerror: invalid 'labels'; length 3 should be 1 or 1\nerror: factor level [2] is duplicated\nfactor codes NA levels  \nfactor codes 1 levels NA |NA| \n"
+  },
+  {
+   "id": "F-compare-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor codes 2 levels |1.0| |1| \nfactor codes 1 levels |100000| |1e+05| \nfactor codes 2 levels |100000| |1e+05| \nfactor codes NA levels |100000| \nfactor codes 1 levels |1e+05| \nfactor codes 1 levels |1| \nfactor codes NA levels |1| \nfactor codes 1 levels |TRUE| \nfactor codes NA levels |TRUE| \nfactor codes NA levels |TRUE| \nfactor codes 1 levels |1+0i| \nfactor codes NA levels |1+0i| \nfactor codes NA levels |1| \nfactor codes NA levels |1| \nfactor codes 1 levels |1| \nfactor codes 1 levels |0.3| \nfactor codes 1 levels |0| \nfactor codes 2 1 levels |0| |1| \nfactor codes NA levels |19724| \nfactor codes 1 levels |2024-01-02| \n"
+  },
+  {
+   "id": "F-exclude-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor codes NA 1 levels |2| \nfactor codes 1 2 levels |1| |2| \nfactor codes NA 1 levels |2| \nfactor codes NA 1 levels |2| \nfactor codes 1 2 levels |1| |2| \nfactor codes NA 1 levels |FALSE| \nfactor codes NA 1 levels |FALSE| \nfactor codes 2 1 levels |FALSE| |TRUE| \nfactor codes NA 1 levels |2| \nfactor codes NA 1 levels |2| \nfactor codes NA levels  \nfactor codes 1 levels |1e+05| \nfactor codes NA levels  \nfactor codes NA levels  \nfactor codes NA levels  \nfactor codes 1 levels |0.3| \nfactor codes NA NA levels  \nfactor codes 1 levels |1+0i| \nfactor codes NA levels  \nfactor codes 1 NA levels |a| \n"
+  },
+  {
+   "id": "F-limit-sides",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor codes 3 1 2 levels |1| |2| |3| \nerror: hash table is full\nerror: hash table is full\nfactor codes 3 1 2 4 levels |1| |2| |3| |4| \nfactor codes 2 1 levels |a| |c| \nfactor codes 3 1 2 4 5 levels |a| |b| |c| |d| |e| \nfactor codes 3 1 2 4 5 levels |a| |b| |c| |d| |e| \nerror: hash table is full\nfactor codes 3 1 2 4 5 levels |a| |b| |c| |d| |e| \nerror: 'nmax' must be positive\nerror: 'nmax' must be positive\nfactor codes  levels  \nfactor codes  levels  \nerror: cannot xtfrm data frames\n"
+  },
+  {
+   "id": "F-collation",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor codes 10 7 8 9 3 4 5 6 2 1 levels || | a| |_a| |1| |10| |9| |a| |A| |b| |B| \nfactor codes 3 4 1 5 2 levels |co op| |co_op| |co-op| |coop| |CoOp| \nfactor codes 2 3 4 1 5 6 levels | x| |x| |X| |x | |x1| |X1| \nfactor codes 2 4 1 5 3 levels |ea| |éa| |Éa| |eb| |Eb| \nfactor codes 3 1 2 4 levels |strasse| |Strasse| |straße| |strassf| \nfactor codes 1 2 3 levels |a\u0001| |a| |\u0001a| \nfactor codes 1 2 3 levels |a| |a\u0001| |\u0001a| \nfactor codes 4 1 3 5 2 levels |o| |O| |ö| |ø| |p| \nfactor codes 1 3 4 2 levels |a\tb| |a\nb| |a b| |ab| \n"
+  },
+  {
+   "id": "F-complex-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor codes 4 2 1 3 levels |-1+0i| |1-2i| |1+0i| |1+2i| \nfactor codes 3 2 1 levels |0-3i| |0+3i| |2+0i| \nfactor codes 2 2 1 1 levels |1+0i| |1+2i| \n"
+  },
+  {
+   "id": "F-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor codes 1 1 levels |1| names |b| |a| \nfactor codes 1 2 levels |1| |2| names |b| || \nfactor codes 1 2 levels |1| |2| names NA |x| \nfactor codes 1 2 levels |a| |b| names |p| |q| \nfactor codes 1 2 levels |1| |2| names |a| |b| \nfactor codes 1 2 levels |1| |2| \nfactor codes 1 levels |l| names |b| \n"
+  },
+  {
+   "id": "F-drop-na-level",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor codes 1 2 levels |a| NA \nfactor codes 1 2 levels |a| |b| \nfactor codes 1 NA levels |a| \nfactor codes 1 2 levels |a| NA \nfactor codes 1 levels |a| \nfactor codes 2 1 levels NA |a| \nfactor codes 3 2 levels |b| NA |a| \n"
+  },
+  {
+   "id": "F-drop-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor codes 1 levels |a| \nfactor codes 1 levels |a| \nerror: argument is not interpretable as logical\nerror: missing value where TRUE/FALSE needed\nerror: argument is of length zero\nerror: the condition has length > 1\nfactor codes 1 levels |a| |b| \nerror: only 0's may be mixed with negative subscripts\nerror: invalid subscript type 'list'\nerror: incorrect number of dimensions\nerror: missing value where TRUE/FALSE needed\nordered factor codes 1 levels |a| \nordered factor codes 1 levels |a| |b| \nfactor codes 1 levels |b| names |q| \nfactor codes 2 1 levels |a| |b| names |q| |p| \nfactor codes 1 NA levels |a| |b| \nfactor codes 1 2 NA levels |a| |b| \nfactor codes NA NA levels |a| |b| \n"
+  },
+  {
+   "id": "F-sorted-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: hash table is full\nerror: hash table is full\nerror: hash table is full\nerror: hash table is full\nerror: hash table is full\nerror: hash table is full\n"
+  },
+  {
+   "id": "F-matrix-stop-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor codes 1 2 1 2 levels |NaN| NA \nfactor codes 1 2 1 2 levels NA |NaN| \nfactor codes 1 3 1 4 2 4 levels |1| |2| |NaN| NA \nfactor codes 1 1 2 2 levels |0.3| |1| \n"
+  },
+  {
+   "id": "F-duplicated-mixed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: factor level [3] is duplicated\nerror: factor level [3] is duplicated\nfactor codes 1 levels |a| \nerror: factor level [2] is duplicated\n"
+  },
+  {
+   "id": "F-frame-nmax",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "F-argument-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: formal argument \"levels\" matched by multiple actual arguments\nerror: formal argument \"levels\" matched by multiple actual arguments\nerror: argument 2 matches multiple formal arguments\nerror: formal argument \"levels\" matched by multiple actual arguments\nfactor codes 1 levels |x| \nerror: unused argument (l = \"a\")\nerror: formal argument \"levels\" matched by multiple actual arguments\nerror: formal argument \"ordered\" matched by multiple actual arguments\nerror: unused argument (ord = TRUE)\nerror: argument 2 matches multiple formal arguments\nerror: unused argument (foo = 1)\nordered factor codes 1 levels |a| \nerror: unused argument (7)\n"
+  },
+  {
+   "id": "F-matrix-nmax-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor codes 1 1 2 2 1 2 1 2 levels |1| |2| \n"
+  },
+  {
+   "id": "F-list-same",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\nLevels: 1\nerror: unimplemented type 'list' in 'orderVector1'\n\nerror: unimplemented type 'list' in 'orderVector1'\n\n[1] 1 1\nLevels: 1\nerror: unimplemented type 'list' in 'orderVector1'\n\nerror: unimplemented type 'list' in 'orderVector1'\n\n[1] list(1) list(1)\nLevels: list(1)\nerror: unimplemented type 'list' in 'orderVector1'\n\nerror: unimplemented type 'list' in 'orderVector1'\n\nerror: unimplemented type 'list' in 'orderVector1'\n\n[1] c(a = 1) c(a = 1)\nLevels: c(a = 1)\nerror: unimplemented type 'list' in 'orderVector1'\n\nerror: unimplemented type 'list' in 'orderVector1'\n\nerror: unimplemented type 'list' in 'orderVector1'\n\n[1] NA NA\nLevels: NA\n[1] NULL NULL\nLevels: NULL\nerror: unimplemented type 'list' in 'orderVector1'\n\n"
+  }
+ ],
+ "file": "rill-tests/fac/test_906.R",
+ "format": "rill-out",
+ "v": 1
+}

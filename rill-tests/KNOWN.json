@@ -65,6 +65,16 @@
    "reason": "raw vectors, refused before any argument runs; deferred by A1.2's scope (A1.6)",
    "sha256": "b8379960d0c5edf057ff9128fc00ef2d906363154f85b7e4cdf81d15752407bf"
   },
+  "rill-tests/access/test_5.R#drop-factor-error-negative-first": {
+   "class": "internal-call",
+   "reason": "R's header names one of its own calls; Rill names the subscript the user wrote, the message the same (design/rill.md §14)",
+   "sha256": "34eb8f3d7a0619668427253725bd2294816d26eb0f62afcafb3af0a49c23f1c5"
+  },
+  "rill-tests/access/test_5.R#drop-factor-error-extra-subscript": {
+   "class": "internal-call",
+   "reason": "R's header names one of its own calls; Rill names the subscript the user wrote, the message the same (design/rill.md §14)",
+   "sha256": "c88b6cbc70536662c8f8b68338bd95df1d4980df6594584364bf2f095b5c800e"
+  },
   "rill-tests/args/test_1.R#options-old-visible": {
    "class": "not-implemented",
    "reason": "lists: options()'s value printed (A1.6)",
@@ -259,6 +269,101 @@
    "class": "not-implemented",
    "reason": "R's Calls: line also lists the closure-in-R builtin a forwarded ... reaches (f -> mean); Rill omits that frame; the header matches R (A1.3: S3 dispatch frames)",
    "sha256": "59d55029411a04bd38110f37977d700cf802cbf49b8e2ea7108de47ff1016275"
+  },
+  "rill-tests/fac/test_901.R#labels-count-too-few": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_901.R#labels-structure-too-few": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_901.R#labels-na-too-few": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_901.R#labels-types-too-few": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_901.R#labels-attributes-too-few": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_901.R#labels-list-as-levels-too-few": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_901.R#ordered-odd-labels-too-few": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_901.R#print-code-without-level": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_902.R#G-evaluation": {
+   "class": "not-implemented",
+   "reason": "factor()'s arguments are evaluated in the order written, R's when each is first used (A3: lazy arguments)",
+   "sha256": "a89b0b303a92517453c2eb0d56bde676660ffcea2742a2f52827a7073b02a0d5"
+  },
+  "rill-tests/fac/test_902.R#G-stop-each": {
+   "class": "not-implemented",
+   "reason": "factor()'s arguments are evaluated in the order written, R's when each is first used (A3: lazy arguments)",
+   "sha256": "0d9ff0d66bb93c6c89bd6fce919ca796bfa7d30ad865d18f27e74c99b6c9ccae"
+  },
+  "rill-tests/fac/test_902.R#G-conversion-of-x": {
+   "class": "not-implemented",
+   "reason": "factor()'s arguments are evaluated in the order written, R's when each is first used (A3: lazy arguments)",
+   "sha256": "5980fcc71d811fb2c83219afaaa3b02f8e9fabf79dcb0032ae3ce3f5ed782c24"
+  },
+  "rill-tests/fac/test_902.R#E-ordered-fun": {
+   "class": "not-implemented",
+   "reason": "ordered(x, ordered = TRUE): the same error with another text (A3)",
+   "sha256": "97084a2c0023149e67f20a8b05c204b445265ca1de19571ad9c7f982d854f400"
+  },
+  "rill-tests/fac/test_902.R#F-before-ordered": {
+   "class": "not-implemented",
+   "reason": "factor(list, nmax = 1): two things are wrong, and R reports the other one first (A3)",
+   "sha256": "10bd943a050091ea02630a56caf7be4f0608a93bb1ab96e35ae1a03e9535662d"
+  },
+  "rill-tests/fac/test_905.R#gl-ordered-factor-times": {
+   "class": "not-implemented",
+   "reason": "gl() of two factors without length: refused (A3)",
+   "sha256": "0036fdd9285812f5a34571ca3d4cf41d4c98bc057a0e48d899a4f087ad85709b"
+  },
+  "rill-tests/fac/test_906.R#F-nmax-not-read": {
+   "class": "loop-order",
+   "reason": "factor() evaluates its arguments first: nmax = is read although levels = is given (R doesn't read it there; design/rill.md)",
+   "sha256": "03b04be224683a112c3534b84c064d601d1cbf70be62cd1985bfda67ce4b20ea"
+  },
+  "rill-tests/fac/test_906.R#F-argument-names": {
+   "class": "not-implemented",
+   "reason": "factor(): two abbreviations of one argument, or an argument given twice, get another message than R's (design/rill.md; C)",
+   "sha256": "257e7be429a82a5f5f7383623e3b7ab697942159fcee011ca6d26f6a3f3d2ab3"
+  },
+  "rill-tests/fac/test_908.R#fr2-gl-too-few-labels": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_908.R#fr2-nmax-complex-nan": {
+   "class": "not-implemented",
+   "reason": "factor(nmax =) of complex numbers with NA or NaN, where it matters how they are counted: refused (A3)",
+   "sha256": "ad0f07a56ed2c0f776aaeb07f0914fdc228259372f07f4a5bd0ea291a64389c7"
+  },
+  "rill-tests/fac/test_908.R#fr2-nmax-complex-na": {
+   "class": "not-implemented",
+   "reason": "factor(nmax =) of complex numbers with NA or NaN, where it matters how they are counted: refused (A3)",
+   "sha256": "ad0f07a56ed2c0f776aaeb07f0914fdc228259372f07f4a5bd0ea291a64389c7"
   },
   "rill-tests/fuzz/test_2.R#fuzz-14678-match-complex-na-one-incomparable": {
    "class": "r-inexact",
@@ -919,26 +1024,6 @@
    "class": "not-implemented",
    "reason": "`[<-`(f, i, v) with the value unnamed: R 4.5.3's `[<-.factor` errors (\"value\" missing) under the method's call (not fitted); refused (B)",
    "sha256": "2c91f937b62419bef327dadef67368a8a962ab79b63faeebe24a8fff9618ad61"
-  },
-  "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message the same",
-   "sha256": "4854fb64a8fda32e99c7e1f1513eb8b38ef6ec50bc65bfc289a47de1829d921f"
-  },
-  "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error-in-function": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message and the frames the same",
-   "sha256": "db97d56247b59c88d15f0249f2df4130355592aaa03b2351981a2a48c5ec1aa7"
-  },
-  "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error-later": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message the same",
-   "sha256": "86d8988af6466acb11c0ef9c012407650bd075b4775e586c96f970c34e9f23cf"
-  },
-  "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error-ordered": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message the same",
-   "sha256": "bfaa6c28cb0f99ec145a2173652f4eeafe6483be4f28bbf04ec1010d08ae9e14"
   },
   "rill-tests/vec/test_12.R#range-frame-recursive-null": {
    "class": "not-implemented",
@@ -2689,6 +2774,26 @@
    "class": "not-implemented",
    "reason": "merge() by the row names of a data frame with an empty column name (B)",
    "sha256": "c7d69d9e8444ae54d004901dca0110182b2318bd1642750781233fe1e329572a"
+  },
+  "rill-tests/vec/test_902.R#nm-types-8": {
+   "class": "not-implemented",
+   "reason": "raw vectors (A3)",
+   "sha256": "b8379960d0c5edf057ff9128fc00ef2d906363154f85b7e4cdf81d15752407bf"
+  },
+  "rill-tests/vec/test_902.R#nm-types-11": {
+   "class": "not-implemented",
+   "reason": "as.POSIXct() is not there yet (A3)",
+   "sha256": "79e49ec6dab865067589f4f582f5835bc66c31c3604506eda5ddc6dda3537c66"
+  },
+  "rill-tests/vec/test_902.R#nm-types-12": {
+   "class": "not-implemented",
+   "reason": "as.POSIXlt() is not there yet (A3)",
+   "sha256": "9abdf0c240124d4cb2785d4d54e61edd3afdb76693fbeb53dccc45e4ddb4b8e2"
+  },
+  "rill-tests/vec/test_902.R#nm-types-20": {
+   "class": "not-implemented",
+   "reason": "pairlist() is not there yet (A3)",
+   "sha256": "4688c3f0867be5f62a8aa7910bcb38c72e75da6dad2b6905c8c31d23d66d8246"
   }
  },
  "format": 1

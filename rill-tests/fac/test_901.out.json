@@ -1,0 +1,397 @@
+{
+ "cases": [
+  {
+   "id": "basic-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 1 2 2 2\nLevels: 1 2\n[1] 1 2 3\nLevels: 1 2 3\n[1] Control Control Control Treat   Treat   Treat  \nLevels: Control Treat\n[1] 1 2 1 2 1 2\nLevels: 1 < 2\n[1] 1\nLevels: 1\n"
+  },
+  {
+   "id": "basic-structure",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"levels\" \"class\" \n[1] \"character\"\nNULL\nNULL\n[1] 1 1 2 2\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] TRUE\n"
+  },
+  {
+   "id": "n-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor()\nLevels: \ninteger(0)\ncharacter(0)\n[1] \"levels\" \"class\" \nfactor()\nLevels: \n[1] <NA> <NA>\nLevels: \nfactor()\nLevels: \nfactor()\nLevels: a\nfactor()\nLevels: \nfactor()\nLevels: \n[1] <NA>\nLevels: \n"
+  },
+  {
+   "id": "n-fraction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 2 2 1\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 1 1 2 2 2 1\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 1 2 2 1\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 1 2 2 1 1\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] NA\ncharacter(0)\n[1] \"levels\" \"class\" \n[1] NA\ncharacter(0)\n[1] \"levels\" \"class\" \n[1] 1 1 1\n[1] \"1\"\n[1] \"levels\" \"class\" \n"
+  },
+  {
+   "id": "n-near-integer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 2 3\n[1] \"1\" \"2\" \"3\"\n[1] \"levels\" \"class\" \n[1] 1 2 3\n[1] \"1\" \"2\" \"3\"\n[1] \"levels\" \"class\" \n"
+  },
+  {
+   "id": "n-negative",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n"
+  },
+  {
+   "id": "n-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n"
+  },
+  {
+   "id": "n-infinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n"
+  },
+  {
+   "id": "n-types",
+   "status": 0,
+   "stderr": "Warning message:\nIn gl(\"a\", 2, 4) : NAs introduced by coercion\nWarning message:\nIn gl(\"a\", 2, 4, labels = c(\"a\", \"b\")) : NAs introduced by coercion\nWarning message:\n‘*’ not meaningful for factors \nWarning message:\nfirst element used of 'length.out' argument \nWarning message:\nfirst element used of 'length.out' argument \nWarning message:\nfirst element used of 'length.out' argument \n",
+   "stdout": "[1] 1 1 2 2\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 1\n[1] \"1\"\n[1] \"levels\" \"class\" \ninteger(0)\ncharacter(0)\n[1] \"levels\" \"class\" \n[1] \"error: non-numeric argument to binary operator\"\n[1] 1 1 2 2\nLevels: 1 2\n[1] a a b b\nLevels: a b\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: invalid 'length.out' value\"\n[1] \"error: invalid 'length.out' value\"\n[1] 1 1 1 1\nLevels: 1\n[1] a a a a\nLevels: a b\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] 1 1 2 2\nLevels: 1 2\n[1] a a b b\nLevels: a b\n"
+  },
+  {
+   "id": "n-types-more",
+   "status": 0,
+   "stderr": "Warning message:\nfirst element used of 'length.out' argument \n",
+   "stdout": "[1] 1 1 2 2\nLevels: 1 2\n[1] 1 1 2 2\nLevels: 1 2\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n"
+  },
+  {
+   "id": "n-long",
+   "status": 0,
+   "stderr": "Warning message:\nfirst element used of 'length.out' argument \nWarning message:\nfirst element used of 'length.out' argument \nWarning message:\nfirst element used of 'length.out' argument \nWarning message:\nfirst element used of 'length.out' argument \nWarning message:\nfirst element used of 'length.out' argument \nWarning message:\nfirst element used of 'length.out' argument \nWarning message:\nfirst element used of 'length.out' argument \n",
+   "stdout": "[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n"
+  },
+  {
+   "id": "n-named-dim",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 2 2\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 1 2 2\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 1 2 2\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 1 2 2\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 1 2 2\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 1 2 2\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n"
+  },
+  {
+   "id": "k-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] <NA> <NA> <NA> <NA>\nLevels: 1 2\ninteger(0)\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] <NA>\nLevels: 1\n"
+  },
+  {
+   "id": "k-fraction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 2 2 1\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 1 2 2 1\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 2 1\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 2 3 1\n[1] \"1\" \"2\" \"3\"\n[1] \"levels\" \"class\" \n[1] 1 2 3 1 2 3\n[1] \"1\" \"2\" \"3\"\n[1] \"levels\" \"class\" \n[1] NA\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] NA NA NA NA\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] NA\n[1] \"1\" \"2\" \"3\" \"4\"\n[1] \"levels\" \"class\" \ninteger(0)\n[1] \"1\" \"2\" \"3\" \"4\"\n[1] \"levels\" \"class\" \n[1] 1 2 1\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 1 2 2\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n [1]  1  2  3  4  5  6  7  8  9 10  1\n [1] \"1\"  \"2\"  \"3\"  \"4\"  \"5\"  \"6\"  \"7\"  \"8\"  \"9\"  \"10\"\n[1] \"levels\" \"class\" \n"
+  },
+  {
+   "id": "k-negative",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'length.out' value\"\n[1] <NA> <NA> <NA> <NA>\nLevels: 1 2\nfactor()\nLevels: \nfactor()\nLevels: \n"
+  },
+  {
+   "id": "k-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'length.out' value\"\nfactor()\nLevels: \n"
+  },
+  {
+   "id": "k-types",
+   "status": 0,
+   "stderr": "Warning message:\nNAs introduced by coercion \nWarning message:\n‘*’ not meaningful for factors \n",
+   "stdout": "[1] 1 2\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \ninteger(0)\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] \"error: non-numeric argument to binary operator\"\n[1] 1 1 2 2\nLevels: 1 2\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'length.out' value\"\n[1] \"error: invalid 'length.out' value\"\n[1] 1 2 1 2\nLevels: 1 2\n[1] \"error: unimplemented type 'NULL' in 'rep3'\\n\"\n[1] \"error: unimplemented type 'NULL' in 'rep3'\\n\"\n[1] \"error: non-numeric argument to binary operator\"\n[1] 1 1 2 2\nLevels: 1 2\n[1] 1 1 2 2\nLevels: 1 2\n[1] 1 1 2 2\nLevels: 1 2\n"
+  },
+  {
+   "id": "k-long",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n"
+  },
+  {
+   "id": "length-shorter-longer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\nLevels: 1 2\n[1] 1 1 1 2\nLevels: 1 2\n[1] 1 1 1 2 2\nLevels: 1 2\n[1] 1 1 1 2 2 2\nLevels: 1 2\n[1] 1 1 1 2 2 2 1\nLevels: 1 2\n [1] 1 1 1 2 2 2 1 1 1 2 2 2 1 1 1 2 2 2 1 1\nLevels: 1 2\n[1] 1 1\nLevels: 1 2 3\ninteger(0)\n[1] \"1\" \"2\" \"3\"\n[1] \"levels\" \"class\" \n"
+  },
+  {
+   "id": "length-fraction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 1\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 2 1\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 2 1\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 2 1\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \ninteger(0)\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 2 1 2\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n"
+  },
+  {
+   "id": "length-negative-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error: invalid 'length.out' value\"\nfactor()\nLevels: 1 2\n[1] \"error: invalid 'length.out' value\"\n[1] \"error: invalid 'length.out' value\"\n[1] \"error: invalid 'length.out' value\"\n[1] \"error: invalid 'length.out' value\"\n[1] \"error: invalid 'length.out' value\"\n"
+  },
+  {
+   "id": "length-types",
+   "status": 0,
+   "stderr": "Warning message:\nNAs introduced by coercion \n",
+   "stdout": "[1] 1 2 1 2\nLevels: 1 2\n[1] 1\nLevels: 1 2\nfactor()\nLevels: 1 2\n[1] 1 2 1 2\nLevels: 1 2\n[1] \"error: invalid 'length.out' value\"\n[1] \"error: invalid 'length.out' value\"\n[1] 1\nLevels: 1 2\n[1] \"error: invalid 'length.out' value\"\n[1] \"error: invalid 'length.out' value\"\n[1] 1 2 1 2\nLevels: 1 2\n"
+  },
+  {
+   "id": "length-long",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error: invalid 'length.out' value\"\n[1] \"error: invalid 'length.out' value\"\n[1] \"error: invalid 'length.out' value\"\n[1] \"error: invalid 'length.out' value\"\n"
+  },
+  {
+   "id": "labels-count",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a a b b\nLevels: a b\n[1] a a\nLevels: a\n[1] a a b b\nLevels: a b c\nfactor()\nLevels: a b\nfactor()\nLevels: a b\nfactor()\nLevels: a\n"
+  },
+  {
+   "id": "labels-count-too-few",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error: malformed factor\"\n[1] \"error: malformed factor\"\n[1] \"error: malformed factor\"\n[1] \"error: malformed factor\"\n[1] \"error: malformed factor\"\n"
+  },
+  {
+   "id": "labels-structure",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 2 2\n[1] \"a\" \"b\" \"c\"\n[1] \"levels\" \"class\" \n[1] 1 1\n[1] \"a\"\n[1] \"levels\" \"class\" \n[1] 1 1 2 2\n[1] \"a\" \"b\"\n[1] \"levels\" \"class\" \n"
+  },
+  {
+   "id": "labels-structure-too-few",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 2 2\n[1] \"a\"\n[1] \"levels\" \"class\" \n$levels\ncharacter(0)\n\n$class\n[1] \"factor\"\n\n$levels\ncharacter(0)\n\n$class\n[1] \"factor\"\n\n"
+  },
+  {
+   "id": "labels-duplicated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error: factor level [2] is duplicated\"\n[1] \"error: factor level [3] is duplicated\"\n[1] \"error: factor level [2] is duplicated\"\n[1] \"error: factor level [2] is duplicated\"\n[1] 1 2\n[1] \"\"  \"a\"\n[1] \"levels\" \"class\" \n"
+  },
+  {
+   "id": "labels-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a    a    <NA> <NA>\nLevels: a <NA>\n[1] \"error: factor level [2] is duplicated\"\n[1] 1 2\n[1] \"NaN\" \"1\"  \n[1] \"levels\" \"class\" \n[1] FALSE FALSE\n[1] \"a\" NA \n"
+  },
+  {
+   "id": "labels-na-too-few",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error: malformed factor\"\n"
+  },
+  {
+   "id": "labels-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n[1] \"10\" \"20\"\n[1] \"levels\" \"class\" \n[1] \"error: factor level [2] is duplicated\"\n[1] 1 2\n[1] \"0.333333333333333\" \"1e+15\"            \n[1] \"levels\" \"class\" \n[1] \"error: factor level [2] is duplicated\"\n[1] 1 2\n[1] \"1e+05\" \"1\"    \n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"100000\" \"1\"     \n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"TRUE\"  \"FALSE\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"0+1i\" \"2+0i\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"z\" \"y\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"2020-01-01\" \"2020-01-02\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"a\" \"b\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"a\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"a\"   \"1:2\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"f\" \"x\"\n[1] \"levels\" \"class\" \n[1] \"error: cannot coerce type 'closure' to vector of type 'character'\"\n"
+  },
+  {
+   "id": "labels-types-too-few",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error: malformed factor\"\n"
+  },
+  {
+   "id": "labels-attributes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n[1] \"a\" \"b\"\n[1] \"levels\" \"class\" \n[1] 1 1\n[1] \"a\"\n[1] \"levels\" \"class\" \n[1] 1 2 3 4\n[1] \"a\" \"b\" \"c\" \"d\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"a\" \"b\"\n[1] \"levels\" \"class\" \n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "labels-attributes-too-few",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] \"a\"\n[1] \"levels\" \"class\" \n"
+  },
+  {
+   "id": "labels-list-as-levels-too-few",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] \"1:2\" \"3\"  \n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"a\"\n[1] \"levels\" \"class\" \n"
+  },
+  {
+   "id": "labels-own-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "labels-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] \"1\"  \"2\"  \"3\"  \"4\"  \"5\"  \"6\"  \"7\"  \"8\"  \"9\"  \"10\" \"11\" \"12\"\n[1] \"99999\"  \"100000\"\n[1] \"1\" \"2\" \"3\"\n"
+  },
+  {
+   "id": "ordered-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] \"error: missing value where TRUE/FALSE needed\"\n[1] 1 2\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] \"error: argument is not interpretable as logical\"\n[1] 1 2\nLevels: 1 < 2\n[1] 1 2\nLevels: 1 < 2\n[1] 1 2\nLevels: 1 2\n[1] \"error: argument is not interpretable as logical\"\n[1] \"error: argument is not interpretable as logical\"\n[1] \"error: argument is of length zero\"\n[1] \"error: argument is of length zero\"\n[1] \"error: the condition has length > 1\"\n[1] \"error: the condition has length > 1\"\n[1] \"error: argument is not interpretable as logical\"\n[1] 1 2\nLevels: 1 < 2\n[1] 1 2\nLevels: 1 < 2\n[1] \"error: argument is not interpretable as logical\"\n[1] 1 2\nLevels: 1 < 2\n"
+  },
+  {
+   "id": "ordered-odd-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ordered()\nLevels: \n[1] \"error: factor level [2] is duplicated\"\n[1] a    <NA>\nLevels: a < <NA>\n[1]  TRUE FALSE\n"
+  },
+  {
+   "id": "ordered-odd-labels-too-few",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error: malformed factor\"\n[1] \"error: malformed factor\"\n"
+  },
+  {
+   "id": "missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error: argument \\\"n\\\" is missing, with no default\"\n[1] \"error: argument \\\"k\\\" is missing, with no default\"\n[1] \"error: argument \\\"n\\\" is missing, with no default\"\n[1] \"error: argument \\\"k\\\" is missing, with no default\"\n[1] \"error: argument \\\"n\\\" is missing, with no default\"\n[1] \"error: argument \\\"n\\\" is missing, with no default\"\n[1] \"error: argument \\\"k\\\" is missing, with no default\"\n[1] \"error: argument \\\"k\\\" is missing, with no default\"\n[1] a a b b\nLevels: a b\n"
+  },
+  {
+   "id": "argument-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 2\nLevels: 1 2\n[1] \"error: argument 3 matches multiple formal arguments\"\n[1] a a b b\nLevels: a b\n[1] 1 1 2 2\nLevels: 1 < 2\n[1] 1 2\nLevels: 1 2\n[1] a a b b\nLevels: a < b\n[1] \"error: unused argument (1)\"\n[1] \"error: unused argument (foo = 1)\"\n[1] \"error: unused argument (Length = 3)\"\n[1] \"error: unused argument (N = 2)\"\n"
+  },
+  {
+   "id": "two-wrong",
+   "status": 0,
+   "stderr": "Warning message:\nIn gl(\"a\", \"b\") : NAs introduced by coercion\nWarning message:\nIn gl(\"a\", 1, 3, ordered = NA) : NAs introduced by coercion\nWarning message:\nNAs introduced by coercion \nWarning message:\nNAs introduced by coercion \n",
+   "stdout": "[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: argument must be coercible to non-negative integer\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'length.out' value\"\n[1] \"error: invalid 'length.out' value\"\n[1] \"error: missing value where TRUE/FALSE needed\"\n[1] \"error: factor level [2] is duplicated\"\n[1] \"error: invalid 'length.out' value\"\n[1] \"error: invalid 'times' value\"\n[1] \"error: invalid 'length.out' value\"\n"
+  },
+  {
+   "id": "lazy-all",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n\nk\nlength\nlabels\nordered\n[1] a a b b\nLevels: a b\n"
+  },
+  {
+   "id": "lazy-ordered-true",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n\nk\nlength\nlabels\nordered\n[1] a a b b\nLevels: a < b\n"
+  },
+  {
+   "id": "lazy-default-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n\nk\nlabels\nordered\n[1] a a b b\nLevels: a b\n"
+  },
+  {
+   "id": "lazy-default-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n\nk\nlength\nordered\n[1] 1 1 2 2\nLevels: 1 2\nn\nk\n[1] 1 1 2 2\nLevels: 1 2\n"
+  },
+  {
+   "id": "lazy-n-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n\nk\nlength\nlabels\nordered\nfactor()\nLevels: \n"
+  },
+  {
+   "id": "lazy-wrong-n",
+   "status": 0,
+   "stderr": "Warning message:\nIn gl({ : NAs introduced by coercion\nWarning message:\nfirst element used of 'length.out' argument \n",
+   "stdout": "n\n[1] \"error: argument must be coercible to non-negative integer\"\nn\n[1] \"error: argument must be coercible to non-negative integer\"\nn\n[1] \"error: argument must be coercible to non-negative integer\"\nn\n[1] \"error: argument must be coercible to non-negative integer\"\nn\n[1] \"error: argument must be coercible to non-negative integer\"\nn\n[1] \"error: bad n\"\n"
+  },
+  {
+   "id": "lazy-wrong-k",
+   "status": 0,
+   "stderr": "Warning message:\nNAs introduced by coercion \n",
+   "stdout": "n\nk\n[1] \"error: invalid 'times' value\"\nn\nk\n[1] \"error: invalid 'times' value\"\nn\nk\n[1] \"error: invalid 'times' value\"\nn\nk\nlength\nlabels\nordered\n[1] <NA> <NA> <NA> <NA>\nLevels: a b\nn\nk\n[1] \"error: bad k\"\n"
+  },
+  {
+   "id": "lazy-wrong-length",
+   "status": 0,
+   "stderr": "Warning message:\nNAs introduced by coercion \n",
+   "stdout": "n\nk\nlength\n[1] \"error: invalid 'length.out' value\"\nn\nk\nlength\n[1] \"error: invalid 'length.out' value\"\nn\nk\nlength\n[1] \"error: invalid 'length.out' value\"\nn\nk\nlength\n[1] \"error: bad length\"\n"
+  },
+  {
+   "id": "lazy-wrong-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n\nk\nlength\nlabels\nordered\n[1] a a b b\nLevels: a b\nn\nk\nlength\nlabels\n[1] \"error: factor level [2] is duplicated\"\nn\nk\nlength\nlabels\n[1] \"error: bad labels\"\n"
+  },
+  {
+   "id": "lazy-wrong-ordered",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n\nk\nlength\nlabels\nordered\n[1] \"error: missing value where TRUE/FALSE needed\"\nn\nk\nlength\nlabels\nordered\n[1] \"error: bad ordered\"\nn\n[1] \"error: k\"\n"
+  },
+  {
+   "id": "lazy-changes-n",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 1 2 1 2\nLevels: 1 2\n[1] 3\n"
+  },
+  {
+   "id": "use-in-interaction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n    1 2 3\n  1 1 1 1\n  2 1 1 1\n [1] 1 1 2 2 3 3 1 1 2 2 3 3\n[1] 4\n"
+  },
+  {
+   "id": "print-code-without-level",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error: malformed factor\"\n[1] FALSE FALSE FALSE FALSE\n[1] 1 1 2 2\n[1] \"error: malformed factor\"\n[1] \"a\"\n"
+  },
+  {
+   "id": "gl-element-formula",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] 1 1 2 2 3 3 1 1 2 2 3 3 1 1\n[1] 1 1 1 2 2 2 3\n[1] 1 1 1 1 1 1\n [1] 1 2 3 4 5 6 7 1 2 3\n"
+  },
+  {
+   "id": "gl-no-group",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA NA\n[1] NA NA\n[1] NA NA\n[1] 0\n"
+  },
+  {
+   "id": "gl-cut-before-and-after",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n[1] \"1\" \"2\"\n[1] 1 1 2 2 1 1\n[1] 3\n"
+  },
+  {
+   "id": "gl-first-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument must be coercible to non-negative integer \ninvalid 'times' value \ninvalid 'length.out' value \nfactor level [2] is duplicated \n"
+  },
+  {
+   "id": "gl-k-missing-n-wrong",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument must be coercible to non-negative integer \n"
+  },
+  {
+   "id": "gl-labels-of-a-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"f\" \"x\"\n[1] \"g\" \"1\" \"b\"\n"
+  },
+  {
+   "id": "setnames-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\"\na b \n3 4 \nnm object a \n1 \n"
+  },
+  {
+   "id": "setnames-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 2 \n1 2 \n  a \n\"a\" \n"
+  },
+  {
+   "id": "setnames-formula-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "~ y x \n1 2 3 \n"
+  }
+ ],
+ "file": "rill-tests/fac/test_901.R",
+ "format": "rill-out",
+ "v": 1
+}

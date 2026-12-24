@@ -1,0 +1,127 @@
+{
+ "cases": [
+  {
+   "id": "fr2-frame-in-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"list(x = 1)\"\n[1] \"list(x = 1)\"\n[1] \"list(x = 1)\"\n[1] \"list(x = 1)\"\n[1] \"list(x = 1)\"\n[1] \"list(x = 1)\"\n[1] \"list(x = 1:3, y = c(\\\"a\\\", \\\"b\\\", \\\"c\\\"))\"\n[2] \"list()\"                                   \n[3] \"2\"                                        \n[1] \"list(a = list(x = 1))\"\n[1] 1\n[1] \"unimplemented type 'list' in 'orderVector1'\\n\"\n"
+  },
+  {
+   "id": "fr2-classed-list-in-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"list(a = 1, 2)\"\n[1] \"1:2\"     \"c(1, 2)\"\n"
+  },
+  {
+   "id": "fr2-one-dimension-in-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"c(`1` = 2, `2` = 3, `3` = 1)\"\n[1] \"c(a = 1)\"\n[1] \"list(c(a = 1))\"\n"
+  },
+  {
+   "id": "fr2-gl-enough-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a\nLevels: a\n[1] a b\nLevels: a b\n[1] a a b b\nLevels: a b\n[1] <NA> <NA>\nLevels: a\n[1] <NA> <NA> <NA>\nLevels: a\n"
+  },
+  {
+   "id": "fr2-gl-too-few-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" NA \n[1]  1 NA\n[1] \"malformed factor\"\n"
+  },
+  {
+   "id": "fr2-codes-without-level",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] \"malformed factor\"\ncharacter(0)\n[1] \"malformed factor\"\n"
+  },
+  {
+   "id": "fr2-empty-drop-twice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] 1\nLevels: 1 2 3\n[1] 1\nLevels: 1 2 3\n"
+  },
+  {
+   "id": "fr2-list-complex-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"NA\"\n[1] \"c(0+1i, NA)\"\n[1] \"list(NA)\"\n[1] 1\n[1] \"unimplemented type 'list' in 'orderVector1'\\n\"\n"
+  },
+  {
+   "id": "fr2-nested-deep",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "fr2-language-in-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n[1] \"unimplemented type 'list' in 'orderVector1'\\n\"\n"
+  },
+  {
+   "id": "fr2-nmax-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] \"hash table is full\"\n[1] 1\n[1] \"hash table is full\"\n"
+  },
+  {
+   "id": "fr2-nmax-complex-nan",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"hash table is full\"\n"
+  },
+  {
+   "id": "fr2-nmax-complex-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "fr2-call-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"~\" \"x\"\n[1] \"+\" \"a\" \"b\"\n[1] \"+\" \"a\" \"b\"\n[1] \"~\" \"x\"\n[1] \"a b\" \"`+`\"\n[1] \"[\" \"x\" \"\"  \"1\"\n[1] \"~\" \"x\"\n"
+  },
+  {
+   "id": "fr2-call-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  2  1 NA\n[1] \"\"  \"b\" \"\" \n"
+  },
+  {
+   "id": "fr2-complex-nan-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"complex(real=1, imaginary=NaN)\"\n[1] \"complex(real=1, imaginary=NaN)\"\n[1] \"list(complex(real=1, imaginary=NaN))\"\n[1] \"list(complex(real=1, imaginary=NaN))\"\n[1] \"complex(real=1, imaginary=NaN)\"                \n[2] \"c(complex(real=1, imaginary=NaN), 0+1i)\"       \n[3] \"list(a = complex(real=1, imaginary=NaN))\"      \n[4] \"complex(real=0.333333333333333, imaginary=NaN)\"\n[5] \"complex(real=-Inf, imaginary=NaN)\"             \n[1] \"complex(real=1, imaginary=NaN)\"\n[1] 1\n"
+  },
+  {
+   "id": "fr2-complex-na-part",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"complex(real=NA, imaginary=2)\"   \"complex(real=-0, imaginary=NA)\" \n[3] \"complex(real=NaN, imaginary=NA)\"\n"
+  },
+  {
+   "id": "fr2-call-complex-nan",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"f\"                              \"complex(real=1, imaginary=NaN)\"\n"
+  },
+  {
+   "id": "fr2-expression-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] NA\n[1] \"a\"     \"b + 1\"\n[1] \"a\"     \"b + 1\"\n[1] v\nLevels: u v\n"
+  },
+  {
+   "id": "fr2-expression-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\nu v \na a \nLevels: a\n[1] \"unimplemented type 'expression' in 'orderVector1'\\n\"\n[1] f(x) 2   \nLevels: f(x) 2\ncharacter(0)\n"
+  }
+ ],
+ "file": "rill-tests/fac/test_908.R",
+ "format": "rill-out",
+ "v": 1
+}

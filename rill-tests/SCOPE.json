@@ -424,7 +424,18 @@
   "rill-tests/apply/test_42.R",
   "rill-tests/apply/test_43.R",
   "rill-tests/apply/test_44.R",
-  "rill-tests/apply/test_47.R"
+  "rill-tests/apply/test_47.R",
+  "rill-tests/fac/test_901.R",
+  "rill-tests/fac/test_902.R",
+  "rill-tests/fac/test_903.R",
+  "rill-tests/fac/test_904.R",
+  "rill-tests/fac/test_905.R",
+  "rill-tests/fac/test_906.R",
+  "rill-tests/fac/test_907.R",
+  "rill-tests/fac/test_908.R",
+  "rill-tests/fac/test_911.R",
+  "rill-tests/vec/test_901.R",
+  "rill-tests/vec/test_902.R"
  ],
  "format": 1,
  "note": "The case files the Rill corpus replay covers (design/rill.md §7; grader's conditions, Nov 7): whole files, never a held-out one; the scope only grows, and a removal needs a stated reason in its PR."

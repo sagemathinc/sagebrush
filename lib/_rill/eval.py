@@ -62,6 +62,8 @@ TEXT_ORDER = {"grep": ("pattern", "x", "ignore.case", "value", "perl", "fixed", 
               "regmatches<-": ("x", "m", "invert", "value"), "regexec": ("text", "perl", "pattern", "ignore.case", "fixed", "useBytes")}
 for _name in ("grepl", "sub", "gsub", "regexpr", "gregexpr"):
     TEXT_ORDER[_name] = ("x", "text", "pattern", "replacement", "ignore.case", "perl", "fixed", "useBytes")
+# (setNames() evaluates nm, then object, however the call is written, R 4.5.3: rill-tests/vec/test_10.R setnames-5)
+TEXT_ORDER["setNames"] = ("nm", "object")
 # (the file functions' orders, R 4.5.3, None for `...`; what a value changes in them is conns.next_arguments's)
 FILE_ORDER = {"writeLines": ("text", "con", "sep"), "readLines": ("con", "n", "ok", "warn", "encoding"),
               "cat": ("file", None, "sep", "append"), "file": ("description", "open", "encoding"),
@@ -73,7 +75,7 @@ FILE_ORDER = {"writeLines": ("text", "con", "sep"), "readLines": ("con", "n", "o
 # not one: R has no function of that name, ??x is ? of ?x)
 HELP_FORMS = {"help", "?", "example", "demo", "help.start", "help.search"}
 # (array(, 2) is array(NA, 2), setNames(, x) is setNames(x, x), and subset(d, , b) leaves the condition out: R 4.5.3)
-EMPTY_ARGS = {"[", "[[", "outer", "%o%", "list", "library", "require", "array", "setNames", "subset", "expression",
+EMPTY_ARGS = {"[", "[[", "outer", "%o%", "list", "library", "require", "array", "gl", "setNames", "subset", "expression",
               "alist", "write.table", "write.csv", "write.csv2", "sample",
               "sample.int"} | _T_F_DISTRIBUTIONS | HELP_FORMS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
@@ -111,7 +113,7 @@ LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime":
 # mode 'function' was not found", and Map(3, stop("x")) is the non-function error, not x)
 # (the set functions and noquote read their second argument after the first, or never: onneed.py)
 PROMISED_ARGS = {"mapply", "Map", "Filter", "Reduce", "do.call", "combn", "row", "col", "upper.tri", "lower.tri", "modifyList",
-                 "make.names", "inverse.rle", "union", "setdiff", "intersect", "is.element", "noquote",
+                 "make.names", "inverse.rle", "union", "setdiff", "intersect", "is.element", "noquote", "gl",
                  "write.table", "write.csv", "write.csv2"}
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
@@ -2562,10 +2564,6 @@ def _argument_order(name, sig, plan, count):
         if name in FORMULA_DRAWN:
             # (x comes first, whatever its place in the call: graphics/test_12 points-x-first)
             order.sort(key=lambda j: plan[j] != "x")
-        if name == "setNames":
-            # (R 4.5.3's setNames forces nm before object, its default: set.seed(42); setNames(runif(1), runif(1))
-            # names the second draw with the first)
-            order.sort(key=lambda j: plan[j] != "nm")
         if name == "list2env":
             # (R 4.5.3's list2env forces envir first, then hash, parent and size only for new.env() when envir is
             # NULL, then x: the evaluator forces envir, and the builtin the others, #16133, #16642)

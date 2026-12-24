@@ -1,39 +1,58 @@
-"""setNames(object = nm, nm) (R-80 family #10), as R 4.5.3 gives it (rill-tests/vec/test_10.R, R as a black
-box): object with its names set to nm, as names(x) <- value sets them (assign.names_assign: shorter names are
-padded with NA, NULL removes them), and returned visibly.  object left out, setNames(, x) or setNames(nm = x), is
-nm itself, which then names its own elements.
+"""setNames(object = nm, nm): object with the names nm (help page stats/setNames).
 
-An error of names<- has R's message, without a call ("'names' attribute [3]
-must be the same length as the vector [2]").  Refused: arrays and matrices as object (R gives a matrix a names
-attribute beside its dim), and whatever names<- refuses.
-
-Memory (design §8.5): names<- reserves the names it builds; object's elements are shared, never copied.
+In every recorded case of R 4.5.3 the value is the one names<- gives, so assign.names_assign makes it; here are the
+default of object, and the values that names<- finds without names.  The names in brackets are recorded cases.
 """
-
+from . import mem
 from .assign import names_assign
-from .eval import PLAIN, NotSupported, RError
-from .values import MISSING
+from .eval import NotSupported, RError
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RVector, Sym
+
+
+def _made_text(nm):
+    """Whether nm is a list, an expression vector or a formula, whose parts are written as text."""
+    return isinstance(nm, (RExpr, RList)) or isinstance(nm, Lang) and isinstance(nm.fn, Sym) and nm.fn.name == "~"
+
+
+def _as_names(nm):
+    """nm as a value names_assign() takes: a list's elements as text [nm-types]."""
+    if isinstance(nm, (RClosure, REnv)):
+        # [nm-types-language]
+        kind = "closure" if isinstance(nm, RClosure) else "environment"
+        raise RError("cannot coerce type '%s' to vector of type 'character'" % kind)
+    if _made_text(nm):
+        # (the parts of a formula or an expression vector as text [nm-types-language, nm-types-19])
+        from .listops import strings_of
+        return RVector("character", strings_of(nm))
+    if nm is not NULL and not isinstance(nm, RVector):
+        raise NotSupported("setNames(nm =) of this kind of value")
+    return nm
 
 
 def set_names(sess, call, args):
-    obj = next((v for n, v in args if n == "object"), MISSING)
-    nm = next((v for n, v in args if n == "nm"), MISSING)
+    given = dict(args)
+    nm, x = given.get("nm", MISSING), given.get("object", MISSING)
     if nm is MISSING:
-        # (setNames(1, ): nm given empty is R's error, in the call, before object is used)
-        raise RError('argument "nm" is missing, with no default', call)
-    if obj is MISSING:
-        obj = nm
-    if getattr(obj, "attrs", None) and "dim" in obj.attrs:
-        raise NotSupported("setNames() of an array or a matrix")
-    try:
-        out = names_assign(sess, call, [(None, obj), ("value", nm)])
-    except RError as err:
-        if err.frames is None:
-            err.call = PLAIN
-            err.frames = ("setNames",)
-        raise
-    sess.visible = True
-    return out
+        raise RError('argument "nm" is missing, with no default', call)     # [nm-missing]
+    if x is MISSING:
+        x = nm      # [object-missing]
+    if nm is NULL and (x is NULL or isinstance(x, (Sym, RClosure, RBuiltin, REnv))):
+        return x    # [object-null, object-without-names]
+    if x is NULL:
+        raise RError("attempt to set an attribute on NULL")     # [object-null]
+    if isinstance(x, (Sym, RClosure, RBuiltin, REnv)):
+        if not isinstance(nm, (RVector, RList)):
+            raise NotSupported("setNames() of this kind of value with these names")
+        raise RError("names() applied to a non-vector")     # [object-without-names]
+    if isinstance(x, Lang):
+        raise NotSupported("setNames() of a call")
+    # (names<-'s errors come without a call: rill-tests/vec/test_10.R setnames-4)
+    if not _made_text(nm):
+        return names_assign(sess, None, [("x", x), ("value", _as_names(nm))])
+    from .listops import text_room
+    # (the names' text stays while the value is made)
+    with mem.hold(sum(text_room(nm))):
+        return names_assign(sess, None, [("x", x), ("value", _as_names(nm))])
 
 
 ENTRIES = {"setNames": set_names}

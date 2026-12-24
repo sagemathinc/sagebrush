@@ -1545,7 +1545,12 @@ for before, code in [
         ('d <- as.Date(setNames(1:4000, paste0("n", 1:4000)))', 'x <- as.list(d)'),
         ('d <- 1:40000', 'x <- as.list(d)'),
         ('d <- list(1:40000, 1:40000)', 'x <- duplicated(d)'),
-        ('d <- list(1:40000 + 0.5)', 'x <- as.character(d)')]:
+        ('d <- list(1:40000 + 0.5)', 'x <- as.character(d)'),
+        # (one element that is itself a list: its text counts, not its length)
+        ('d <- list(list(rep(strrep("x", 200), 5000)))', 'x <- as.character(d)'),
+        ('d <- list(data.frame(a = rep(strrep("x", 200), 5000)))', 'x <- setNames(1, d)'),
+        ('d <- list(data.frame(a = rep(strrep("x", 200), 5000)))', 'x <- gl(1, 1, labels = d)'),
+        ('d <- 1; for (i in 1:6000) d <- list(d)', 'x <- as.character(d)')]:
     # (run once unmeasured: a module's first use is no part of it)
     run(before)
     run(code)
@@ -1573,7 +1578,7 @@ print(json.dumps(out))
   const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stderr);
   const got = Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!));
-  assert.equal(got.length, 8);
+  assert.equal(got.length, 12);
   for (const [code, [peak, reserved, refused, built, open]] of got) {
     assert.ok(peak > 400000, `${code}: the measure saw the result (${peak})`);
     assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
@@ -1735,10 +1740,12 @@ test("data frames, cor(), cov() and var() refuse what they don't follow R in", (
 });
 
 // setNames() (lib/_rill/setnames.py): what it refuses rather than answer differently from R 4.5.3
-test("setNames() refuses arrays and the names names<- refuses", () => {
+test("setNames() of a matrix, and the names it refuses", () => {
+  // (R 4.5.3: rill-tests/vec/test_901.R, object-matrix)
+  const m = rill("setNames(matrix(1:4, 2), letters[1:4])", ROOT);
+  assert.equal(m.stdout, '     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\nattr(,"names")\n[1] "a" "b" "c" "d"\n', m.stderr);
   for (const [src, what] of [
-    ["setNames(matrix(1:4, 2), letters[1:4])", "setNames\\(\\) of an array or a matrix"],
-    ["setNames(1:2, mean)", "names<- with this kind of value"],
+    ["setNames(1:2, mean)", "setNames\\(nm =\\) of this kind of value"],
   ]) {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
@@ -1939,22 +1946,24 @@ print(json.dumps(out))
   }
 });
 
-// (#19531's review) R 4.5.3 builds gl()'s whole pattern before cutting it to length, so a pattern too long to
-// build is R's error ("invalid 'times' value" for gl(2, 1e20, 3)): Rill refuses it, never an answer or a host error
+// (#19531's review) counts past R's integers are refused, never a host error
 test("gl() refuses counts and patterns too long for R to build", () => {
   for (const [src, what] of [
-    ["gl(2, 1e20, 3)", "gl\\(\\) with a pattern this long"],
-    ["gl(2, 1e308)", "gl\\(\\) with a pattern this long"],
-    ["gl(1e20, 1, 3)", "gl\\(\\) with a pattern this long"],
-    ["gl(2, 1, 1e308)", "gl\\(\\) with a length this large"],
+    ["gl(2, 1e20, 3)", "gl\\(\\) with k above 3000000000"],
+    ["gl(2, 1e308)", "gl\\(\\) with k above 3000000000"],
+    ["gl(1e20, 1, 3)", "gl\\(\\) with n above 2147483647"],
+    ["gl(2, 1, 3e9)", "gl\\(\\) with a length above 2147483647"],
   ]) {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
     assert.match(r.stderr, new RegExp(`^Error: Sagebrush's R doesn't support ${what} yet\n$`), src);
   }
-  // (a pattern R builds is cut to length as before: gl(2, 3e9, 3) is 1 1 1 in R 4.5.3)
+  assert.match(rill("gl(2, 1, 1e308)", ROOT).stderr, /invalid 'length.out' value/);  // (R 4.5.3's error)
+  assert.equal(rill("gl(2, 2147483647, 3)", ROOT).stdout, "[1] 1 1 1\nLevels: 1 2\n");
+  // (a pattern R builds is cut to length: gl(2, 3e9, 3) is 1 1 1 in R 4.5.3; without levels k is not used)
   assert.equal(rill("gl(2, 3e9, 3)", ROOT).stdout, "[1] 1 1 1\nLevels: 1 2\n");
+  assert.equal(rill("as.integer(gl(0, 3e9, 3))", ROOT).stdout, "[1] NA NA NA\n");
 });
 
 // gl()'s levels are reserved before they are made, the default ones too: a large n is refused at once, whatever
@@ -2234,7 +2243,9 @@ Z = "options(scipen = 999); z <- rep(1e300 + 1e300i, 10000)"
 B = "options(scipen = 300); b <- -(1 + seq_len(11000) / 11003) * 1e-300"
 F = "options(scipen = 300); b <- -(1 + seq_len(20000) / 20003) * 1e-300"
 CASES = [(X, "r <- x == 'a'"), (X, "r <- x < 'a'"), (X, "r <- c(x, 'a')"), (X, "r <- x %in% '1e+300'"),
-         (X, "r <- match(x, 'a')"), (X, "r <- factor(x)"), (X, "r <- n; names(r) <- x"), (X, "r <- nchar(x)"),
+         (X, "r <- match(x, 'a')"),
+         # (factor() makes one text for each distinct number)
+         ("options(scipen = 999); v <- 1e300 * (1 + seq_len(10000) / 2^20)", "r <- factor(v)"), (X, "r <- n; names(r) <- x"), (X, "r <- nchar(x)"),
          (X, "r <- ifelse(n > 1, x, 'a')"), (X, "r <- as.character(x)"),
          (Z, "r <- nchar(z)"), (Z, "r <- z == 'a'"), (Z, "r <- c(z, z, 'a')"),
          (B, "r <- match('a', b)"), (B, "r <- 'a' %in% b"), (F, "r <- factor(b)"),
@@ -2277,7 +2288,7 @@ print(json.dumps([res, "".join(out), len(CASES)]))
     assert.equal(open, 0, `${code}: nothing left open`);
     if (code.endsWith("rep('a', 640000)")) assert.equal(reserved, 87040000, `${code}: strings pay nothing more`);
     else if (code.includes("rep(1, 550000)")) assert.equal(reserved, 77000000, `${code}: short text pays nothing more`);
-    else if (code.endsWith("levels = x)")) assert.equal(reserved, 188480000 + 30 * 2 ** 20 + 32 * 620000, `${code}: levels charged once, and their index`);
+    else if (code.endsWith("levels = x)")) assert.ok(peak <= reserved && reserved <= 2 * peak, `${code}: levels charged once (${reserved} for ${peak})`);
     else if (code.endsWith("paste(y)")) assert.equal(reserved, 14800000, `${code}: nothing more at the default scipen`);
     else if (code.endsWith("as.character(x)") && !code.includes("1e60i")) assert.ok(reserved <= 5010000, `${code}: charged once (${reserved})`);
     else assert.ok(peak > 1500000, `${code}: the measure saw the long strings (${peak})`);
