@@ -1,0 +1,7 @@
+{
+ "src/jit/sage.ts :: lcm :: return r <= Number.MAX_SAFE_INTEGER ? r : NaN; #0": {
+  "class": "none",
+  "owner": "jit",
+  "reason": "The kernel on doubles answers within 2^53; past it the library's exact lcm is called, so nothing is refused"
+ }
+}
