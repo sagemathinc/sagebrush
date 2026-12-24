@@ -97,7 +97,7 @@ matrix [[9, 12, 15], [12, 17, 22], [15, 22, 29]]
 `);
 });
 
-test("array and asarray: a scalar result and a buffer are never shared, and order is checked", () => {
+test("array and asarray: a scalar result is never shared, a buffer is, and order is checked", () => {
   const out = py(`
 import numpy as np
 
@@ -112,9 +112,9 @@ for f in (np.array, np.asarray):
             print(type(e).__name__, str(e).splitlines()[0][:60])
     print(f(y, copy=None) is y, f(z, copy=None) is z)
 `);
-  // (a buffer without a cast is shared in NumPy; refused by name here)
+  // (a buffer without a cast is shared)
   const each = `ValueError Unable to avoid copy while creating an array as requested.
-NotImplementedError an array sharing a bytearray's or memoryview's memory (copy=
+[97 98]
 ValueError Unable to avoid copy while creating an array as requested.
 ValueError order must be one of 'C', 'F', 'A', or 'K' (got 'X')
 ValueError order must be one of 'C', 'F', 'A', or 'K' (got 'Fortran')

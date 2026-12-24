@@ -30,7 +30,8 @@ def _float(a):
 def _single(*xs):
     """True when every input, as an array (a list of float32 values too), is float32: NumPy's result type is then
     single precision; it computes in double and casts the results back, and so does Sagebrush"""
-    return all(_np.asarray(x).dtype == _np.float32 for x in xs)
+    # (by name: a byte-swapped float32 too)
+    return all(_np.asarray(x).dtype.name == "float32" for x in xs)
 
 
 def _to_single(r):
@@ -347,7 +348,7 @@ def eig(a):
         from numpy._linalg_complex import ceig
         return EigResult(*ceig(a))
     # (complex64 for float32, as NumPy's)
-    t = _np.complex64 if a.dtype == _np.float32 else _np.complex128
+    t = _np.complex64 if _single(a) else _np.complex128
     w, v = _eig(a)
     return EigResult(_np.asarray(w).astype(t), _np.asarray(v).astype(t))
 
@@ -520,7 +521,7 @@ def _complex_svals(A, hermitian=False):
     hermitian: the Hermitian matrix of A's lower triangle (its diagonal's real part), as NumPy's eigvalsh reads it.
     Not finite (not hermitian), as LAPACK leaves it: a NaN entry with no infinite part is "SVD did not converge", else
     every value NaN (rank 0); hermitian ones go to the real eigvalsh as they are"""
-    t = _np.float32 if A.dtype == _np.complex64 else _np.float64
+    t = _np.float32 if A.dtype.name == "complex64" else _np.float64
     if hermitian:
         if A.shape[-1] != A.shape[-2]:
             raise LinAlgError("Last 2 dimensions of the array must be square")
