@@ -4,7 +4,7 @@
 // and goes on after the host stopped in the middle, whichever way it stopped.
 //   bun host/test/test-install.mjs
 // ci: checks.1 order=66 runner=bun
-import { cpSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { agentPrograms } from "../src/agents/programs.ts";
 import { startHost } from "../src/main.ts";
@@ -194,17 +194,19 @@ for (const how of ["stopped", "killed"]) {
   ok(times("hold on") === 0 && prep(H, a.id).at(-1).state === "load", "…which doesn't begin just before the restart", prep(H, a.id).at(-1));
   H.chats.paused = null;
   ok(await ended(H, a.id) && times("hold on") === 1, "…and does once that's given up");
+  ok(!existsSync(join(home, "h6", "chats", a.id, "waiting.json")), "(nothing is kept of what waited once it has begun)");
   H.stop();
 }
 {
-  // ---- a wake (its watch gives it again after a restart, so it's never taken up as the person's is)
+  // ---- a wake: taken up after a restart as the person's messages are, so its watch doesn't give it again
   fresh(); R.limit = 1_000_000;
   let H = start("h7"); const a = H.chats.create("claude");
   H.chats.wake(a.id, { id: "w1", text: "wake words" }); await partWay(H, a.id);
   ok(H.chats.had(a.id, "w1") === null, "a wake whose turn waits: not known yet to have arrived");
-  H.stop(); R.limit = Infinity; H = start("h7"); await sleep(300);
-  ok(!H.chats.isRunning(a.id) && H.chats.had(a.id, "w1") === false, "…and stopped there, it never did, so its watch gives it again");
-  H.chats.wake(a.id, { id: "w1", text: "wake words" });
+  H.stop(); H = start("h7");
+  ok(H.chats.isRunning(a.id) && H.chats.had(a.id, "w1") === null, "…nor is it after a restart, where it waits again");
+  R.limit = Infinity;
+  ok(H.chats.wake(a.id, { id: "w1", text: "wake words" }) === true, "…and stopped there, it goes on after the restart: given again, it's the one that's there");
   ok(await until(() => times("wake words") === 1 && !H.chats.isRunning(a.id)) && H.chats.had(a.id, "w1") === true, "…and it runs once");
   H.stop();
 }
@@ -220,7 +222,7 @@ const idle = (H, id) => until(() => !H.chats.isRunning(id));
   await idle(H, a.id); await idle(H, b.id); H.stop();
   fresh(); H = start("h8");
   ok(H.chats.list().every((x) => x.queued === 1 && !x.running) && H.chats.openQuestions(b.id)[0]?.id === q, "the host stopped after a failed install: what waited behind it still waits, a question whose answer wasn't given is open", H.chats.list());
-  ok(H.chats.retry(a.id, prep(H, a.id).at(-1).turn) && H.chats.retry(b.id, prep(H, b.id).at(-1).turn) && await until(() => ["in front", "behind that", "behind an answer"].every((w) => times(w) === 1)) && times("this one") === 0, "…and Try again gives it", given().slice(-3));
+  ok(H.chats.retry(a.id, prep(H, a.id).at(-1).turn) && H.chats.retry(b.id, prep(H, b.id).at(-1).turn) && await until(() => ["in front", "behind that", "behind an answer"].every((w) => times(w) === 1)) && times("this one") === 1 && !H.chats.openQuestions(b.id).length, "…and Try again gives it, the answer too, its question closed", given().slice(-3));
   await idle(H, a.id); await idle(H, b.id); H.stop();
 }
 
@@ -259,6 +261,173 @@ for (const what of ["everything", "only that"]) {
   ok(times(wake.text) === 0 && H.chats.had(a.id, "w1") === false && H.chats.retry(a.id, turn) === false, "a wake not given for that: only its watch gives it again");
   H.chats.wake(a.id, wake); await until(() => times(wake.text) === 1); await idle(H, a.id);
   ok(times(wake.text) === 1 && H.chats.had(a.id, "w1") === true, "…and it runs once");
+  H.stop();
+}
+
+// ---- what waited is what was sent: in its order, with what it came with, on its turn's model, a command or a wake alone
+const LOG_FULL = () => { throw new Error("ENOSPC: no space left on device"); };
+/** what the agent was given from the `n`th on, in order; and on which models */
+const since = (n) => given().slice(n), models = (n) => readFileSync(process.env.STUB_REQUESTS, "utf8").trim().split("\n").slice(n).map((l) => JSON.parse(l).model);
+const receipts = (H, id, m) => evs(H, id).filter((e) => e.method === "chat.receipt" && e.params.id === m).map((e) => e.params.state + (e.params.reason ? `:${e.params.reason}` : ""));
+const quiet = async (H, id) => { await until(() => !H.chats.isRunning(id) && !H.chats.list().find((x) => x.id === id).queued); await sleep(50); };
+const failedTurn = async (H, id) => { await until(() => prep(H, id).at(-1)?.state === "failed" && !H.chats.isRunning(id)); return prep(H, id).at(-1).turn; };
+{
+  // (Stop, while the log can't be written)
+  fresh(); R.limit = 1_000_000;
+  let H = start("i1"); const a = H.chats.create("claude"), w = H.chats.create("claude"), L = H.chats.get(a.id), W = H.chats.get(w.id);
+  H.chats.send(a.id, { id: "m1", text: "cancel this" }); H.chats.send(a.id, { id: "m2", text: "and what's behind it" }); H.chats.wake(w.id, { id: "w1", text: "a wake stopped" });
+  await partWay(H, a.id); await partWay(H, w.id);
+  L.append = W.append = LOG_FULL;
+  const said = [a, w].map((c) => { try { return H.chats.interrupt(c.id); } catch (e) { return e.message; } });
+  ok(said.every((x) => /^stopped, but this host can't write that down/.test(x)) && await until(() => !H.chats.isRunning(a.id)), "Stop, and the log can't be written: stopped, and said that a restart may run it", said);
+  delete L.append; delete W.append; H.stop();
+  R.limit = Infinity; H = start("i1"); await sleep(300);
+  ok(!H.chats.isRunning(a.id) && !H.chats.isRunning(w.id) && turnEvents(H, a.id).at(-1).outcome === "interrupted", "…written once it can be: the next start doesn't take it up");
+  H.chats.send(a.id, { id: "m3", text: "after the stop" });
+  await until(() => times("after the stop") === 1); await quiet(H, a.id);
+  ok(times("cancel this") === 0 && times("and what's behind it") === 0 && times("a wake stopped") === 0 && H.chats.had(w.id, "w1") === true, "…and nothing of it ever runs", given().slice(-2));
+  H.stop();
+}
+for (const [first, second] of [["plain words", "/compact"], ["/compact", "plain words"]]) {
+  // (a command and other words, the install failed between them)
+  fresh(); R.status = 404;
+  const H = start(`i2-${first.length}`), a = H.chats.create("claude"), n = given().length;
+  H.chats.send(a.id, { id: "m1", text: first }); await failedTurn(H, a.id); fresh();
+  ok(H.chats.send(a.id, { id: "m2", text: second }) === "queued", `"${second}" after "${first}" failed: behind it`);
+  await until(() => since(n).length === 2); await quiet(H, a.id);
+  ok(JSON.stringify(since(n)) === JSON.stringify([first, second]) && turnEvents(H, a.id).filter((e) => e.type === "turn_finished").map((e) => e.outcome).join() === "error,completed,completed", "…each in a turn of its own, in that order", since(n));
+  H.stop();
+}
+{
+  // (a command that was queued)
+  fresh(); R.limit = 1_000_000;
+  const H = start("i3"), a = H.chats.create("claude"), n = given().length;
+  H.chats.send(a.id, { id: "m1", text: "one" }); await partWay(H, a.id); H.chats.send(a.id, { id: "m2", text: "/compact" });
+  R.status = 404; R.breakAt = 1_000_000; await failedTurn(H, a.id); fresh();
+  H.chats.send(a.id, { id: "m3", text: "three" });
+  await until(() => since(n).length === 3); await quiet(H, a.id);
+  ok(JSON.stringify(since(n)) === '["one","/compact","three"]', "a command that waited behind one that failed: alone, in its place", since(n));
+  // (the same words again are the person's own try: once, and the first is said not to have run)
+  fresh(); rmSync(join(home, "i3", "agents"), { recursive: true, force: true }); R.status = 404;
+  H.chats.send(a.id, { id: "s1", text: "say it twice" }); await failedTurn(H, a.id); fresh();
+  ok(H.chats.send(a.id, { id: "s2", text: "say it twice" }) === "started" && await until(() => times("say it twice") === 1) && receipts(H, a.id, "s1").join() === "dropped:said_again", "the same words sent again after a failure: they run once, and the first is said not to have", receipts(H, a.id, "s1"));
+  await quiet(H, a.id); H.stop();
+}
+{
+  // (an answer, its turn's install failed after a restart: its question is open again, and only the new answer counts)
+  fresh(); R.limit = 1_000_000;
+  let H = start("i4"); const a = H.chats.create("claude"), n = given().length;
+  H.chats.ask(a.id, [{ text: "Which colour?" }]); const q = H.chats.openQuestions(a.id)[0].id;
+  H.chats.answer(a.id, q, { id: "red", text: "red" }); await partWay(H, a.id); H.stop();
+  R.status = 404; H = start("i4");
+  const turn = await failedTurn(H, a.id);
+  ok(H.chats.openQuestions(a.id)[0]?.id === q, "an answer waited, a restart, its install failed: the question is open again");
+  fresh(); H.chats.answer(a.id, q, { id: "blue", text: "blue" });
+  await until(() => since(n).length); await quiet(H, a.id);
+  ok(since(n).length === 1 && /blue$/.test(since(n)[0]) && !/red/.test(since(n)[0]) && !H.chats.retry(a.id, turn), "…and answered again, only that answer is given", since(n));
+  H.stop();
+}
+for (const restart of [false, true]) {
+  // (an answer only, tried again)
+  fresh(); R.status = 404;
+  const dir = `i5-${restart}`; let H = start(dir); const a = H.chats.create("claude"), b = H.chats.create("claude"), n = given().length;
+  for (const c of [a, b]) { H.chats.ask(c.id, [{ text: "Tea or coffee?" }]); H.chats.answer(c.id, "q1", { id: "m1", text: `tea ${c.id}` }); }
+  const turn = await failedTurn(H, a.id), other = await failedTurn(H, b.id);
+  if (restart) { H.stop(); H = start(dir); }
+  fresh();
+  H.chats.dismiss(b.id, "q1");
+  ok(H.chats.retry(a.id, turn) === true && !H.chats.openQuestions(a.id).length && H.chats.retry(b.id, other) === false, `Try again after an answer's install failed${restart ? ", and a restart" : ""}: the answer is tried, but not one whose question was closed since`);
+  await until(() => since(n).length); await quiet(H, a.id);
+  ok(since(n).length === 1 && since(n)[0].startsWith(`[The person's answer to your question q1, "Tea or coffee?"]\ntea ${a.id}`) && !H.chats.openQuestions(a.id).length, "…once, as an answer", since(n));
+  H.stop(); H = start(dir);
+  ok(!H.chats.openQuestions(a.id).length, "…and its question stays closed after a restart");
+  H.stop();
+}
+for (const how of ["stopped", "killed", "failed"]) {
+  // (what was open beside each message, and the model of the turn)
+  fresh(); R.limit = 1_000_000;
+  let dir = `i6-${how}`, H = start(dir); const a = H.chats.create("claude"), n = given().length, at = (d) => join(home, d, "chats", a.id, "waiting.json");
+  H.chats.set(a.id, { model: "claude-sonnet-5-6" });
+  H.chats.send(a.id, { id: "m1", text: "edit this", context: { open: [{ address: "a.txt", shown: true }] } });
+  H.chats.send(a.id, { id: "m2", text: "/compact" }); H.chats.send(a.id, { id: "m3", text: "and this", context: { open: [{ address: "b.txt", shown: true }] } });
+  await partWay(H, a.id);
+  H.chats.set(a.id, { model: "claude-opus-5-6" });
+  if (how === "killed") { cpSync(join(home, dir), join(home, `${dir}-2`), { recursive: true }); H.chats.interrupt(a.id); dir += "-2"; }
+  if (how === "failed") { R.status = 404; R.breakAt = 1_000_000; await failedTurn(H, a.id); }
+  ok((statSync(at(dir)).mode & 0o777) === 0o600 && !evs(H, a.id).some((e) => /[ab]\.txt/.test(JSON.stringify(e))), "(what was open is the host's own, and not in the log)");
+  H.stop(); fresh(); H = start(dir);
+  if (how === "failed") H.chats.retry(a.id, prep(H, a.id).at(-1).turn);
+  await until(() => since(n).length === 3); await quiet(H, a.id);
+  const [x, y, z] = since(n);
+  ok(/^edit this\n\n\[Sagebrush: shown beside this chat: "a\.txt"/.test(x) && y === "/compact" && /^and this\n\n\[Sagebrush: shown beside this chat: "b\.txt"/.test(z) && since(n).length === 3, `${how} while it waited: each message with what was open as it was sent`, since(n));
+  // (a turn tried again is a new one, on the model chosen now)
+  ok(models(n).join() === (how === "failed" ? "claude-opus-5-6,claude-opus-5-6,claude-opus-5-6" : "claude-sonnet-5-6,claude-opus-5-6,claude-opus-5-6"), "…and on the model its turn started with, those after it on the one chosen since", models(n));
+  ok(!existsSync(at(dir)), "…and what was kept of it is gone");
+  H.stop();
+}
+{
+  // (killed as a turn tried again began: its first events are written, not yet that its messages started)
+  fresh(); R.status = 404;
+  let H = start("i11"); const a = H.chats.create("claude"), n = given().length;
+  H.chats.send(a.id, { id: "m1", text: "tried once" }); H.chats.send(a.id, { id: "m1b", text: "and this" }); await failedTurn(H, a.id);
+  fresh(); R.limit = 1_000_000; H.chats.send(a.id, { id: "m2", text: "/compact" }); await partWay(H, a.id);
+  const on = join(home, "i11-2"), log = join(on, "chats", a.id, "live.jsonl"); cpSync(join(home, "i11"), on, { recursive: true });
+  const lines = readFileSync(log, "utf8").split("\n"), cut = lines.findIndex((x) => x.includes('"state":"started"'));
+  ok(cut > 0 && lines.slice(0, cut).some((x) => x.includes('"load"')), "(cut there)");
+  writeFileSync(log, lines.slice(0, cut).join("\n") + "\n");
+  H.chats.interrupt(a.id); H.stop(); fresh();
+  for (let k = 0; k < 2; k++) { H = start("i11-2"); await until(() => since(n).length === 2); await quiet(H, a.id); H.stop(); }
+  ok(JSON.stringify(since(n)) === '["tried once\\n\\nand this","/compact"]' && evs(H, a.id).filter((e) => e.params.state === "dropped").length === 0, "a host killed just as a turn tried again began: its messages run, once", since(n));
+}
+{
+  // (a message whose id was sent before and dropped: its place is where it was sent again)
+  fresh(); R.limit = 1_000_000;
+  let H = start("i7"); const a = H.chats.create("claude"), n = given().length;
+  H.chats.send(a.id, { id: "m1", text: "first" }); await partWay(H, a.id);
+  H.chats.send(a.id, { id: "m2", text: "sent twice" }); H.chats.interrupt(a.id); await idle(H, a.id);
+  H.chats.send(a.id, { id: "m3", text: "third" }); H.chats.send(a.id, { id: "m4", text: "fourth" }); H.chats.send(a.id, { id: "m2", text: "sent twice" });
+  await partWay(H, a.id); H.stop(); fresh(); H = start("i7");
+  await until(() => since(n).length === 2); await quiet(H, a.id);
+  ok(JSON.stringify(since(n)) === '["third","fourth\\n\\nsent twice"]', "a restart gives them in the order they were sent", since(n));
+  H.stop();
+}
+{
+  // (a wake never takes the person's message with it, nor the other way round)
+  fresh(); R.status = 404;
+  const H = start("i8"), a = H.chats.create("claude"), b = H.chats.create("claude"), n = given().length;
+  H.chats.send(a.id, { id: "m1", text: "mine" }); const turn = await failedTurn(H, a.id);
+  H.chats.wake(b.id, { id: "w1", text: "an early wake" }); await failedTurn(H, b.id); fresh();
+  ok(H.chats.wake(a.id, { id: "w1", text: "reminder" }) === "busy" && !H.chats.isRunning(a.id) && R.asked.length === 0, "a wake where the person's message waits to be tried again: held");
+  ok(H.chats.retry(a.id, turn) && await until(() => times("mine") === 1), "…that's still there to try");
+  await quiet(H, a.id);
+  ok(H.chats.wake(a.id, { id: "w1", text: "reminder" }) === true && await until(() => times("reminder") === 1), "…and then the wake comes");
+  await quiet(H, a.id);
+  H.chats.send(b.id, { id: "m1", text: "my words" }); await until(() => times("my words") === 1); await quiet(H, b.id);
+  ok(JSON.stringify(since(n)) === '["mine","reminder","an early wake","my words"]', "a message after a wake whose install failed: the wake first, in a turn of its own", since(n));
+  H.stop();
+}
+for (const how of ["stopped", "killed", "an update now"]) {
+  // (the person's message behind a wake that waits)
+  fresh(); R.limit = 1_000_000;
+  let dir = `i9-${how.length}`, H = start(dir); const a = H.chats.create("claude"), n = given().length, wake = { id: "w1", text: "a slow wake" };
+  H.chats.wake(a.id, wake); await partWay(H, a.id); H.chats.send(a.id, { id: "m1", text: "behind the wake" });
+  if (how === "killed") { cpSync(join(home, dir), join(home, `${dir}-2`), { recursive: true }); H.chats.interrupt(a.id); dir += "-2"; }
+  if (how === "an update now") { H.chats.paused = "the host is restarting"; H.chats.interruptAll(); ok(H.chats.busy() === 0, "(an update now doesn't wait for it)"); }
+  H.stop(); fresh(); H = start(dir);
+  ok(H.chats.wake(a.id, wake) === true, `${how} while a wake waited: it waits on, given again it's the same`);
+  await until(() => since(n).length === 2); await quiet(H, a.id);
+  ok(JSON.stringify(since(n)) === '["a slow wake","behind the wake"]' && !receipts(H, a.id, "m1").some((x) => x.startsWith("dropped")), "…and what was behind it: both once", [since(n), receipts(H, a.id, "m1")]);
+  H.stop();
+}
+{
+  // (an install that ends with nobody waiting for it)
+  fresh(); R.limit = 1_000_000; const told = [];
+  const H = start("i10"), a = H.chats.create("codex"), say = H.transport.notify;
+  H.transport.notify = (m, p) => { told.push(m); return say.call(H.transport, m, p); };
+  H.chats.send(a.id, { id: "m1", text: "stopped early" }); await partWay(H, a.id); H.chats.interrupt(a.id); await idle(H, a.id);
+  ok(!told.includes("accounts.changed"), "(nothing said before it's there)");
+  R.limit = Infinity; await until(() => told.includes("accounts.changed"));
+  ok(!!H.programs.find("codex") && told.includes("accounts.changed"), "an install that ends after Stop: the pages are told", told);
   H.stop();
 }
 R.stop();

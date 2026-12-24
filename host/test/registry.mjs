@@ -33,7 +33,7 @@ export async function registry(home, { mb = 4 } = {}) {
     let gone = false;
     res.on("close", () => (gone = true));
     for (let at = from; at < all.length && !gone;) {
-      if (R.breakAt !== null && at >= R.breakAt) { R.breakAt = null; R.status = R.then ?? R.status; return res.destroy(); }
+      if (R.breakAt !== null && at >= R.breakAt) { R.breakAt = null; R.status = R.then ?? R.status; await new Promise((r) => setTimeout(r, 50)); return res.destroy(); } // (what was written goes out first)
       const to = Math.min(all.length, at + (32 << 10), R.limit, R.breakAt ?? Infinity);
       if (to <= at) { await new Promise((r) => setTimeout(r, 10)); continue; }
       res.write(all.subarray(at, to)); at = to;

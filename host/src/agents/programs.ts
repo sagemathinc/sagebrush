@@ -99,6 +99,8 @@ export type ProgramsOptions = {
   platform?: string;
   /** a program on the PATH (default: Bun.which) */
   which?: (name: string) => string | null;
+  /** a program was installed, whoever waits for it (nobody may, any more) */
+  installed?: (k: AgentKind) => void;
   /** shorter times (tests) */
   stallMs?: number; retryMs?: number;
 };
@@ -178,7 +180,7 @@ export function agentPrograms(o: ProgramsOptions) {
       }
     })();
     installing.set(k, me);
-    void me.job.finally(() => installing.delete(k)).catch(() => {});
+    void me.job.finally(() => installing.delete(k)).then(() => o.installed?.(k)).catch(() => {});
     return me.job;
   }
 

@@ -3,12 +3,14 @@
 // costs only what's new. On disk, per conversation (a folder named by its id):
 //   meta.json             what the conversation is: a versioned state file (state-file.ts, CHAT_META)
 //   live.jsonl            the events since the last closed chunk, one JSON object per line, appended
+//   waiting.json          only while a turn waits for its agent's program: what its messages came with that no event says
+//                         (WAITING), so a restart gives them as they were sent
 //   chunks/<a>-<b>.jsonl  closed chunks of events a..b, never changed again (Cloud keeps them as they close)
 // An event is {seq, t, method, params}: "chat.message" (a message, the person's or an agent's; one that starts a turn of
 // its own names it, turn_id), "chat.receipt" (what became of a message: delivered into a running turn, queued for the
 // next one, started with the next one, or dropped), "chat.ask" and "chat.dismiss" (questions.ts) or "turn.event" (a turn's event, as the drivers emit them, with the
 // agent that ran it). Messages and receipts are synced to disk as they're written (what a restart recovers from). The line format's version is meta's `log`; a log newer than this host reads is refused.
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { readState, writeState, type StateFormat } from "../state-file.ts";
 import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
@@ -62,12 +64,28 @@ export const CHAT_META: StateFormat<ChatMeta | null> = {
 };
 export const validOption = (s: string) => OPT_RE.test(s);
 
+/** A turn that waits: its messages' ids (`of`; their receipts come after its first events), the model and thinking level
+ *  it started with, and what was open beside the chat as each of its messages, and of those behind it, was sent (by the
+ *  message's id). */
+export type Waits = { turn: string; of: string[]; model?: string; effort?: string; context: Record<string, unknown> };
+export const WAITING: StateFormat<Waits | null> = {
+  name: "waiting turn",
+  version: 1,
+  initial: () => null,
+  check(d: any) {
+    if (!d || typeof d.turn !== "string" || !Array.isArray(d.of) || !d.context || typeof d.context !== "object" || [d.model, d.effort].some((v) => v !== undefined && !(typeof v === "string" && OPT_RE.test(v)))) throw new Error("a turn that waits");
+    return d;
+  },
+};
+
 const chunkName = /^(\d{12})-(\d{12})\.jsonl$/;
 const pad = (n: number) => String(n).padStart(12, "0");
 
 export class ConversationLog {
   readonly dir: string;
   meta: ChatMeta;
+  /** the turn that waits, if one does (saveWaits) */
+  waits: Waits | null = null;
   private live: LogEvent[] = [];
   private chunks: { a: number; b: number; file: string }[] = [];
   last = 0;
@@ -88,6 +106,8 @@ export class ConversationLog {
       if (!m) throw new Error(`${dir}: no conversation here`);
       if (m.log > LOG_FORMAT) throw new Error(`${dir}: its log was written by a newer host (format ${m.log}; this host reads up to ${LOG_FORMAT}): upgrade this host`);
       this.meta = m;
+      // (one that can't be read costs the messages what they came with, never the conversation)
+      try { this.waits = readState(join(dir, "waiting.json"), WAITING); } catch {}
     }
     for (const f of readdirSync(join(dir, "chunks"))) {
       const m = chunkName.exec(f);
@@ -132,6 +152,13 @@ export class ConversationLog {
 
   /** Write the meta (or `next`, which becomes the meta only once it's on disk). */
   saveMeta(next: ChatMeta = this.meta) { writeState(join(this.dir, "meta.json"), CHAT_META, next); this.meta = next; }
+
+  /** Write what the turn that waits needs after a restart; null: none waits. */
+  saveWaits(next: Waits | null) {
+    const f = join(this.dir, "waiting.json");
+    if (next) writeState(f, WAITING, next); else if (existsSync(f)) rmSync(f, { force: true });
+    this.waits = next;
+  }
 
   /** A new event: numbered, and on disk before anyone hears of it; with `sync` (messages and receipts, what a restart
    *  recovers from), synced to the disk too before this returns. */

@@ -42,7 +42,7 @@ const readJson = <T>(k: string, def: T): T => { try { const v = JSON.parse(local
 const writeJson = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
 type Choice = { agent: AgentKind; model?: string; effort?: string };
-type Live = { record: HostRecord; link: HostLink; chats: HostChats; models: Models | null; gen: number; catching: Promise<void> | null; asking: Promise<void> | null; listed: boolean; known: Set<string>; doubted: Map<string, ChatSummary | null>; off: () => void };
+type Live = { record: HostRecord; link: HostLink; chats: HostChats; models: Models | null; gen: number; catching: Promise<void> | null; asking: Promise<void> | null; again: boolean; listed: boolean; known: Set<string>; doubted: Map<string, ChatSummary | null>; off: () => void };
 /** a new chat, until its first message has made it on its host. `key`: its own name for it, so asked twice (an answer
  *  lost on the way) the host makes it once; `sent`: its first message as last tried, with its id; `named`: by the person;
  *  `made`: its chat there, once the host has made it (it refused what was chosen, or its answer was lost): still this one
@@ -113,13 +113,12 @@ function sync() {
     const link = linkOf(r), updates = updatesOf(link);
     factsOf(link);
     const proxy = { call: (m: string, p?: unknown, ms?: number) => (link.client ? link.client.call(m, p, ms) : Promise.resolve({ closed: { code: 1006, reason: link.down ?? "not connected" } })) };
-    const l: Live = { record: r, link, chats: new HostChats(proxy, { list: () => listed(l), change: (c) => drawn(l, c), landed: (c, text) => landed(c, text) }), models: null, gen: 0, catching: null, asking: null, listed: false, known: new Set(), doubted: new Map(), off: () => {} };
+    const l: Live = { record: r, link, chats: new HostChats(proxy, { list: () => listed(l), change: (c) => drawn(l, c), landed: (c, text) => landed(c, text) }), models: null, gen: 0, catching: null, asking: null, again: false, listed: false, known: new Set(), doubted: new Map(), off: () => {} };
     if (Array.isArray(lists[id])) l.chats.chats = lists[id].filter((c) => c && typeof c.id === "string").map((c) => ({ ...c, running: false }));
     const onNotify = (m: string, p: unknown) => {
       l.chats.notify(m, p);
-      // (Codex was just installed there: only now can it say its models)
-      const e = m === "chat.event" ? (p as { event?: { params?: { agent?: unknown; event?: { type?: unknown; state?: unknown } } } } | null)?.event?.params : null;
-      if (e?.agent === "codex" && e.event?.type === "model_prep" && e.event.state === "ready") askModels(l);
+      // (Codex may have been installed there: only then can it say its models. Asked already, the answer may be from before)
+      if (m === "accounts.changed" && !l.models?.codex.models.length) { if (l.asking) l.again = true; else askModels(l); }
     }, onState = () => { void catchUp(l); redraw(); };
     link.notify.add(onNotify); link.state.add(onState); link.tried.add(redraw); updates.told.add(redraw);
     l.off = () => { link.notify.delete(onNotify); link.state.delete(onState); link.tried.delete(redraw); updates.told.delete(redraw); };
@@ -198,7 +197,10 @@ function unsentWords(text: string) {
   // (in the words, not on a button: a person still typing closes nothing)
   box.focus();
 }
-function askModels(l: Live) { l.asking ??= l.chats.models().then((m) => { l.asking = null; if (m) { l.models = m; redraw(); } }, () => { l.asking = null; }); }
+function askModels(l: Live) {
+  const over = () => { l.asking = null; if (l.again) { l.again = false; if (!l.models?.codex.models.length) askModels(l); } };
+  l.asking ??= l.chats.models().then((m) => { if (m) { l.models = m; redraw(); } over(); }, over);
+}
 /** After the connection (re)opened: the list, each open chat's events since, and what may be chosen. */
 function catchUp(l: Live): Promise<void> {
   if (l.catching) return l.catching;

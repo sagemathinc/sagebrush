@@ -117,7 +117,8 @@ try {
   await P.ev(`(document.querySelector("#stop").click(), true)`);
   ok(await seen(`${card} === "Stopped before Codex was installed: it didn't get your message."`), "HI-stop: Stop ends the waiting, and says so", await P.ev(log));
   R.limit = Infinity;
-  ok(await until(() => !!H.programs.find("codex"), 60_000) && times("write a haiku") === 0, "HI-stop-goes-on: the install goes on, the message doesn't run");
+  const said = () => H.chats.get(c).after(0, 1e6).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text).join("");
+  ok(await until(() => !!H.programs.find("codex"), 60_000) && (await sleep(500), said() === ""), "HI-stop-goes-on: the install goes on, the message doesn't run", said());
   ok(await until(() => modelsAsked > asked0, 10_000), "HI-models: Codex there now: its models are asked for again");
   await say("write a sonnet");
   ok(await seen(`document.querySelectorAll("#log .turn").length === 3 && !/Working/.test(${log}) && /sonnet/.test(${text("#log .turn:last-of-type")})`), "HI-next: the next message is answered at once", await P.ev(log));

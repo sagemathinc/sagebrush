@@ -21,7 +21,8 @@
 //   chat.dismiss {conversation, question}                  -> {dismissed}   (false: it wasn't open)
 //   chat.events {conversation, after, max?}                -> {events, last}   (in order, a page at most max events and
 //                                                             about 4 MiB; ask again after the last one given)
-//   chat.interrupt {conversation}                          -> {interrupted}
+//   chat.interrupt {conversation}                          -> {interrupted}   (an error: it's stopped, but the host can't
+//                                                             write that down, so a restart may run it)
 //   chat.retry {conversation, turn}                        -> {retried}   (the conversation's last turn, whose agent's
 //                                                             program couldn't be installed: its messages, in a new
 //                                                             turn; false: nothing to try again, or it was already)
@@ -30,7 +31,8 @@
 //   chat.remove {conversation}                             -> {removed}
 //   chat.models {}                                         -> what chat.set may choose, per agent (agents/models.ts)
 // Notifications to every paired client: chat.event {event} (each new event, as chat.events gives it) and chat.list
-// {chats} (when the list changes). A client that missed some (it was offline) asks chat.events after its last seq.
+// {chats} (when the list changes); and accounts.changed {} when an agent's program was installed here (its models may be
+// asked for now, chat.models). A client that missed some (it was offline) asks chat.events after its last seq.
 import type { Chats } from "../chats/chats.ts";
 import { CHAT_ID_RE } from "../chats/log.ts";
 import { QUESTION_ID_RE } from "../chats/questions.ts";
