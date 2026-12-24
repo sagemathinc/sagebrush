@@ -4,7 +4,7 @@
 // while it's being read; an older host; one forgotten; what needs the person.
 //   bun web/agents/test-agents-board-data.mjs
 import { needs, openBoards } from "./board/data.ts";
-import { BOARD_DRAFTS, forgetKept } from "../workspace/hostlink/sign-out.ts";
+import { BOARD_DRAFTS, forgetKept, HOST_TERMS } from "../workspace/hostlink/sign-out.ts";
 
 let fails = 0, checks = 0;
 const ok = (cond, msg, detail) => { checks++; if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : ""}`); };
@@ -78,6 +78,11 @@ globalThis.localStorage = mem(); globalThis.sessionStorage = mem();
 const typed = (v) => { sessionStorage.setItem(BOARD_DRAFTS, JSON.stringify(v)); forgetKept("a"); return sessionStorage.getItem(BOARD_DRAFTS); };
 ok(typed({ "a/t1": "x", "a/t1/to": "[]", "b/t1": "y", "new/host": "a", "new/text": "z", "new/to": "[]", "last/host": "a" }) === '{"b/t1":"y"}', "a computer forgotten: what was typed for it goes, also the form", sessionStorage.getItem(BOARD_DRAFTS));
 ok(typed({ "a/t1": "x", "new/host": "b", "new/text": "z", "last/host": "b" }) === '{"new/host":"b","new/text":"z","last/host":"b"}', "…and one for another computer stays", sessionStorage.getItem(BOARD_DRAFTS));
+{
+  // (the tab's own terminals there: page/host-term.ts)
+  const at = (host) => ({ host, id: `t-${host}`, name: "proj", what: { folder: "/proj" } }), left = (...a) => { sessionStorage.setItem(HOST_TERMS, JSON.stringify([at("a"), at("b")])); forgetKept(...a); return JSON.parse(sessionStorage.getItem(HOST_TERMS)); };
+  ok(left("a").map((x) => x.host).join() === "b" && left().length === 0 && left(undefined, true).length === 0, "a computer forgotten: this tab's terminals there go, another's stay; a sign-out, here or in another tab: none is left");
+}
 
 console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
 process.exit(fails ? 1 : 0);
