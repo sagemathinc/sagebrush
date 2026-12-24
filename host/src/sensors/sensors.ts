@@ -497,6 +497,24 @@ export function openSensors(o: SensorsOptions) {
       changed();
       return true;
     },
+    /** The person pauses one that runs: its schedule stops until they resume it, and a run owed is let go (one under way
+     *  ends as it would). They may still run it by hand. */
+    suspend(id: string): boolean {
+      if (!st.sensors.some((x) => x.id === id && x.state === "active")) return false;
+      apply((t) => { const x = t.sensors.find((y) => y.id === id)!; x.state = "paused"; x.why = "by the person"; x.next = null; x.due = false; });
+      changed();
+      return true;
+    },
+    /** Its runs kept, the last first; null: no such sensor. */
+    runs(id: string): Run[] | null { const s = st.sensors.find((x) => x.id === id); return s ? s.runs.toReversed() : null; },
+    /** What the person approved, read from the approved copy, checked as it is before each run: a copy that changed since
+     *  is never shown as theirs. */
+    approved(id: string): { ok: true; sha: string; at: number; spec: Spec } | { ok: false; why: string } {
+      const s = st.sensors.find((x) => x.id === id && x.state !== "ended");
+      if (!s?.approved) return { ok: false, why: "no approved sensor with that id" };
+      const v = approvedSpec(s);
+      return v.ok ? { ok: true, sha: s.approved.sha, at: s.approved.at, spec: v.spec } : v;
+    },
     /** The person resumes a paused one (its fails cleared). A copy that changed needs approving again, not resuming. */
     resume(id: string): { ok: true } | { ok: false; why: string } {
       const s = st.sensors.find((x) => x.id === id && x.state === "paused");
