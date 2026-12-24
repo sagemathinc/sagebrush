@@ -29,6 +29,12 @@ const MAX_VERB = 1 << 20;   // characters kept from one verbatim block
 const TIME_LIMIT_MS = 2500;
 const MAX_EVENTS = 3000000;
 const PMARK = 16;
+// (natbib loaded: whether by number, and its settings defined; and its \natexlab, a macro that drops its argument by number:
+//  Machine's sb@setcitestyle. Only where the renderer's citations are by number too, sb:natref, the options' mode: it doesn't
+//  follow \setcitestyle and its like, and prints REVTeX's, acmart's and achemso's labels as they are, and "[Doe, 2001]" for
+//  both of an author's papers of a year would tell them apart no more)
+const natLoad = (m, num, els) => { for (const k of ["sb:natnum", "sb:natref"]) m.setS(k, num ? "1" : "", true); for (const nm of ["setcitestyle", "citestyle", "bibpunct", ...(els ? ["biboptions"] : [])]) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
+const natLab = (m) => m.defineMacro("natexlab", meaning("macro", { pre: [], delims: [[]], body: m.getS("sb:natnum") && m.getS("sb:natref") ? [] : [mkChar(PMARK, 1)], long: false, prot: false }));
 const SAGE_MAX_CODE = 65536;   // UTF-8 bytes of one \sage / \sageplot argument (plan r4 section 8: 64 KiB per item)
 // source positions, for keeping the source and the preview in sync: each line of the main file that yields a token
 // marks its start offset ({k: "pos", at, ep}). ep is the pipeline's run (setPosEpoch): the incremental layer reuses
@@ -977,7 +983,7 @@ export class Machine extends CoreMachine {
         if (g?.env === env) { g.raw = raw; if (f?.path === this.mainPath) { g.bm = { k: "bpos", at: f.line === null ? f.pos : f.lineStart ?? 0, ep: POS_EPOCH }; this.mark(g.bm); } }
       }
       if (CELL_ENVS.test(env) && this.getS("m:" + env) === undefined) { this.beginGroup("cell"); const g = this.top(); g.at = this.ev.length; g.env = env; }
-      if (env === "document") { this.setS("sb:indoc", 1, true); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body);
+      if (env === "document") { this.setS("sb:indoc", 1, true); if (this.getS("sb:natbib")) natLab(this); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body);
         // (beamer's \titlepage prints the date too; elsewhere the name is only an environment's)
         if (this.getS("sb:cls") === "beamer" && this.getS("m:titlepage") === undefined) this.letTo(this.csTok("titlepage"), this.csTok("sb@titlepage"), true); }
       DOC_NAMES?.begun(this, env);
@@ -1082,6 +1088,8 @@ export class Machine extends CoreMachine {
         //  and \citealt and the rest undefined there, said so: without the mark they'd have no author, year or number)
         if (!off) {
           this.setS("sb:natbib", "1", true);
+          // (elsarticle's citations are numbers unless [authoryear]; the others' are their labels here, letters kept)
+          { const els = cls === "elsarticle"; natLoad(this, els && lastClassOpt(co, "authoryear") === null, els); }
           if (cls === "elsarticle" || /^aastex/.test(cls)) natAlts(this);
           if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: this.passed("natbib", ["numbers", ...pass].join(",")) });
           else if (cls === "elsarticle" || /^aastex/.test(cls)) this.mark({ k: "natbib", opt: this.passed("natbib", pass.join(",")) });
@@ -1155,9 +1163,28 @@ export class Machine extends CoreMachine {
     //  and after it: loaded again, natbib defines nothing)
     const NAT_ALT = ["citealt", "citealp", "citeauthor", "citeyear", "citeyearpar"];
     const natAlts = (m) => { if (m.getS("sb:natalt")) return; m.setS("sb:natalt", "1", true); for (const nm of NAT_ALT) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
+    // (\natexlab{a}, the letter BibTeX gives a year: natbib defines it at \begin{document}, over the document's own, and
+    //  again at each of these settings there, for its group: a macro that drops the letter by number, else prints it. sb:natnum
+    //  the mode: the options', then the last setting's; \bibpunct's and \citestyle's outlive their group, \setcitestyle's
+    //  doesn't. The settings then go to the renderer as they were)
+    const NAT_STYLES = /^(?:(plain|abbrv|unsrt|alpha|cospar|esa|nature)|(?:plain|abbrv|unsrt)nat|agu|named|aa|agsm|kluwer|dcu|egu|copernicus|chicago|nlinproc)$/;   // ([1]: by number)
+    for (const [nm, args] of [["setcitestyle", 1], ["citestyle", 1], ["bibpunct", 6], ["biboptions", 1]]) P.prim("sb@" + nm, function () {
+      const o = nm === "bibpunct" ? this.readOptRaw() : null, a = Array.from({ length: args }, () => this.readArgRaw()), g = nm !== "setcitestyle", x = this.toks2str(this.expanded(a[nm === "bibpunct" ? 3 : 0]));
+      let v;   // (the mode it sets, undefined for none; null for a \citestyle natbib doesn't know, which changes nothing)
+      if (nm === "bibpunct") v = /^[ns]$/.test(x);
+      else if (nm === "citestyle") { const s = NAT_STYLES.exec(x); v = s ? !!s[1] : null; }
+      else for (const o of x.split(",")) if (o === "authoryear") v = false; else if (!g && /^(numbers|super)$/.test(o)) v = true;
+      // (elsarticle's \biboptions: natbib's options, before the document and any of the others)
+      if (nm === "biboptions") { if (v === false && !this.getS("sb:indoc") && !this.getS("sb:natset")) this.setS("sb:natnum", "", true); }
+      else if (v !== null) { this.setS("sb:natset", "1", true); if (v !== undefined) this.setS("sb:natnum", v ? "1" : "", g); if (this.getS("sb:indoc")) natLab(this); }
+      this.emit(this.csTok(nm));
+      this.pushList([...(o ? [mkChar(CAT.OTHER, 91), ...o, mkChar(CAT.OTHER, 93)] : []), ...a.flatMap((x) => [mkChar(CAT.BGROUP, 123), ...x, mkChar(CAT.EGROUP, 125)])]);
+    });
     const usePkg = (core) => function (t) {
       const opt = this.readOptRaw(); const names = this.pkgNames(), optsOf = (n) => this.passed(n, opt ? this.toks2str(opt) : "");
-      if (names.split(",").some((x) => x.trim() === "natbib")) { this.mark({ k: "natbib", opt: optsOf("natbib") }); this.setS("sb:natbib", "1", true); natAlts(this); }
+      if (names.split(",").some((x) => x.trim() === "natbib")) { this.mark({ k: "natbib", opt: optsOf("natbib") });
+        if (!this.getS("sb:natbib")) { const os = new Set((optsOf("natbib") + "," + (this.getS("opt:cls")?.data ?? []).map((l) => this.toks2str(l)).join(",")).split(",").map((x) => x.trim())); natLoad(this, !os.has("authoryear") && (os.has("numbers") || os.has("super"))); }
+        this.setS("sb:natbib", "1", true); natAlts(this); }
       // (geometry's options, its page: page.mjs)
       // (and \geometry defined, as the package defines it: a document's own \geometry, without the package, stays its own)
       if (names.split(",").some((x) => x.trim() === "geometry")) {

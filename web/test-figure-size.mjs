@@ -91,7 +91,7 @@ try {
   ok(false, "threw: " + (e?.stack ?? e));
 } finally {
   kill();
-  try { rmSync(profile, { recursive: true, force: true }); } catch {}
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}
 }
 console.log(fails.length ? `${fails.length} of ${checks} failed` : `${checks}/${checks} checks passed`);
 process.exit(fails.length ? 1 : 0);
