@@ -8806,6 +8806,8 @@ def reshape_(x, *args):
     t = type(x)
     if t is Cell or t is Struct or t is StrArr or t is ObjArr:
         return x._like([cp(e) for e in x.a], d)
+    if getattr(x, "mclass", None) in _DATE_CLASSES:
+        return x._like(x.a, d)
     r = _arr(x).reshape(_stored(d)).copy()
     return Char(r) if t is Char else _box(r)
 
@@ -8821,11 +8823,22 @@ def squeeze_(x):
     return reshape_(x, np.array([float(v) for v in nd]).reshape((len(nd), 1)))
 
 
+_DATE_CLASSES = ("datetime", "duration", "calendarDuration")
+
+
 @_bs("permute")
 def permute_(x, order):
     o = [int(v) - 1 for v in _arr(order).reshape(-1)]
     nd = len(o)
     d = list(_dims(x)) + [1] * (nd - len(_dims(x)))
+    if type(x) is Str:
+        return x
+    if type(x) in (Cell, Struct, StrArr, ObjArr) or getattr(x, "mclass", None) in _DATE_CLASSES:
+        # (a container: its elements' places permuted)
+        at = np.transpose(np.arange(_numel(x), dtype=np.int64).reshape(tuple(reversed(d))),
+                          [nd - 1 - o[nd - 1 - ax] for ax in range(nd)])
+        k, shape = _contig(at).reshape(-1), _canon_dims(tuple(reversed(at.shape)))
+        return x._like(x.a[k] if isinstance(x, ValueObj) else [cp(x.a[i]) for i in k.tolist()], shape)
     a = _arr(x).reshape(tuple(reversed(d)))
     # (MATLAB dimension k is stored axis nd-1-k)
     axes = [nd - 1 - o[nd - 1 - ax] for ax in range(nd)]
@@ -12385,7 +12398,8 @@ def _ws_call(name, ns, args, nargout, decl=None, pv=None):
             # (a file on the search path before the built-in of its name, as the function that runs: 2, Codex round
             # 1 on #9949)
             return 2.0
-        if kind in (None, "builtin") and n in _B:
+        if kind in (None, "builtin") and (n in _B or n in ("clear", "clearvars", "exist", "who", "whos", "which", "run")):
+            # (the last ones: the compiler's own)
             return 5.0
         if kind == "dir" or kind == "file" or kind is None:
             import os
@@ -14572,6 +14586,12 @@ for _n in ("rref", "nextpow2", "cumtrapz", "unwrap", "deg2rad", "rad2deg", "cart
            "vecnorm", "dec2base", "residue", "validatestring", "isoutlier", "rmoutliers", "paddata",
            "trimdata", "resize", "allfinite"):
     _B[_n] = _lazy_builtin("_matlab_numeric_more", _n)
+
+# (lib/_matlab_everyday.py: lazy too)
+for _n in ("atan2d", "cart2sph", "sph2cart", "ipermute", "shiftdim", "strjust", "strvcat", "rms", "rmse", "iqr",
+           "polyarea", "inpolygon", "topkrows", "uniquetol", "ismembertol", "findgroups", "splitapply", "pagemtimes",
+           "pagetranspose", "pagectranspose", "swapbytes", "rgb2hsv", "hsv2rgb"):
+    _B[_n] = _lazy_builtin("_matlab_everyday", _n)
 
 # (lib/_matlab_krylov.py: the Krylov solvers, lazy too)
 for _n in ("pcg", "minres", "gmres", "bicgstab", "lsqr"):
