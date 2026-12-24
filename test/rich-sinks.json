@@ -931,6 +931,22 @@
    "kind": "host",
    "owner": "host"
   },
+  "web/agents/page/hosts.ts :: hostsList :: box.innerHTML = list.length #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/hosts.ts :: askToPair :: d.innerHTML = `<h3>Pair this browser with a host?</h3> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/hosts.ts :: refused :: d.innerHTML = `<h3>This pairing link can't be used</h3><p>${esc(message)}</p><p class=\"muted small\">${esc(WARNING)}</p><div class=\"row\"><button type=\"button\" class=\"sb-close\">Close</button></div>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/board/export.ts :: pictureUrls :: const read = new DOMParser().parseFromString(markdown(s, { remote: true }), \"text/html\"); #0": {
+   "kind": "none",
+   "owner": "host"
+  },
   "web/fallback/octave-checks.mjs :: result :: const doc = new DOMParser().parseFromString(html, \"text/html\"); #0": {
    "kind": "none",
    "owner": "host"
@@ -938,6 +954,16 @@
   "web/agents/page/location-file.ts :: mount :: h.el.innerHTML = `<div class=\"file-path\">${esc(path)}</div><div class=\"file-body\"><p class=\"muted\" style=\"padding:12px\">This file is from another place in your Files; it opens in the new Agents page (add <code>?ui=next</code> to the address).</p></div>`; #0": {
    "kind": "host",
    "owner": "host"
+  },
+  "web/cloud/linux/src/frame-client.js :: bootLinux :: xt = new Terminal({ cursorBlink: true, fontSize: 13, fontFamily: \"monospace\", scrollback: 5000, theme: { background: \"#0e1116\" }, linkHandler }); #0": {
+   "kind": "rich",
+   "owner": "terminal",
+   "readers": []
+  },
+  "web/cloud/linux/src/frame-client.js :: bootLinux :: try { const { WebLinksAddon } = await import(WEB_LINKS); xt.loadAddon(new WebLinksAddon((e, uri) => linkHandler.activate(e, uri))); } catch {} #0": {
+   "kind": "rich",
+   "owner": "terminal",
+   "readers": []
   },
   "web/agents/chat-search-ui.ts :: iconButton :: b.innerHTML = ICON; #0": {
    "kind": "host",
@@ -1009,7 +1035,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/workspace/agent-chat/view.ts :: turnNode :: div.innerHTML = `<div class=\"who\"><span class=\"avatar\" data-agent=\"${kind}\"${kind === \"open\" ? ` title=\"${PI_TITLE}\"` : \"\"}>${kind === \"open\" ? PI_MARK : \"✳\"}</span>${esc(name)}${tag ? \" \" + tag : \"\"}</div>${info ? `<div class=\"who-info\">${esc(info)}</div>` : \"\"}${parts.join(\"\")}${status}${retryLine}`; #0": {
+  "web/workspace/agent-chat/view.ts :: k :: div.innerHTML = `<div class=\"who\"><span class=\"avatar\" data-agent=\"${kind}\"${kind === \"open\" ? ` title=\"${PI_TITLE}\"` : \"\"}>${kind === \"open\" ? PI_MARK : \"✳\"}</span>${esc(name)}${tag ? \" \" + tag : \"\"}</div>${info ? `<div class=\"who-info\">${esc(info)}</div>` : \"\"}${parts.join(\"\")}${status}${retryLine}`; #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -1033,6 +1059,42 @@
   },
   "web/agents/chips.ts :: markAddresses :: t.innerHTML = escaped; #0": {
    "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/host-chats.ts :: draw :: list.innerHTML = chats.length #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/host-chats.ts :: drawChat :: if (!c || !t) { head.innerHTML = `<p class=\"muted\">Pick a chat, or start one.</p>`; log.replaceChildren(); ask.hidden = true; return; } #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/host-chats.ts :: openArtifact :: v.innerHTML = `<div class=\"hc-top\"><h3>${esc(a.title)}</h3>${a.path ? `<span class=\"muted small\">${esc(a.path)}</span>` : \"\"}<button type=\"button\" class=\"hc-close ghost\" aria-label=\"Close\">✕</button></div>${body}`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/host-chats.ts :: openHostChats :: d.innerHTML = `<div class=\"hc-top\"><h3>Chats on ${esc(record.name)}</h3><span class=\"hc-state muted small\" role=\"status\"></span><button type=\"button\" class=\"hc-close ghost\" aria-label=\"Close\">✕</button></div> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/host-chats.ts :: opt :: head.innerHTML = `<b class=\"hc-title\">${esc(c.title || \"New chat\")}</b> <span class=\"muted small\">${esc(AGENT_NAMES[c.agent] ?? c.agent)}</span><span class=\"hc-grow\"></span> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/host-chats.ts :: sel :: if (asking) ask.innerHTML = `<b>The agent asks:</b> ${esc(asking)}<br><small class=\"muted\">${first && running && !steer.checked ? \"Your next message waits for the next turn and doesn't answer this: to answer now, tick “Steer into the running turn”.\" : \"Your next message answers it.\"}</small>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/hosts.ts :: openHostsDialog :: d.innerHTML = `<h3>${none ? \"Add a host\" : \"Your hosts\"}</h3><p class=\"sb-hosts-what\">A host is a computer of yours where Claude Code or Codex works for you. You talk to it from here.</p><div class=\"arts-list sb-hosts-list\"></div><div class=\"sb-hosts-add\"><p><b>${none ? \"On that computer\" : \"To add another, on that computer\"}</b>, run this in a terminal:</p><p class=\"sb-hosts-cmd\"><code>${esc(START)}</code> <button type=\"button\" class=\"sb-copy\">Copy</button></p><p class=\"muted small\">It shows a pairing link once it's running: open that link in this browser. The Sagebrush agent host has to be installed there first.</p></div><div class=\"row\"><button type=\"button\" class=\"sb-close\">Close</button></div>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/questions.ts :: draw :: ask.innerHTML = `<div class=\"board-text\">${md(b.q.text)}</div>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/mdedit/from-html.ts :: fromHtml :: const body = new DOMParser().parseFromString(html, \"text/html\").body; #0": {
+   "kind": "none",
    "owner": "host"
   }
  }

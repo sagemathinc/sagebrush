@@ -98,7 +98,7 @@ try {
   try { ws?.close(); } catch {}
   chrome.kill();
   await sleep(200);
-  try { rmSync(profile, { recursive: true, force: true }); } catch {}
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}
 }
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}` : `ok: the LaTeX editor's File ▸ Share…, ${checks} checks`);
 process.exit(fails.length ? 1 : code);

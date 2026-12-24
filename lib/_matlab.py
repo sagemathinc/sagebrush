@@ -155,6 +155,9 @@ def _undefined_message(name):
 
 
 def _undefined(name):
+    if not name:
+        # (a variable without a name: an argument that an anonymous function's call left out)
+        return missing_arg()
     return MatlabError(_undefined_message(name), "MATLAB:UndefinedFunction")
 
 
@@ -559,7 +562,7 @@ def _dims(v):
     if t is Sparse:
         return (v.m, v.n)
     if isinstance(v, Undef):
-        raise _undefined(v.name or "?")
+        raise _undefined(v.name)
     if isinstance(v, ValueObj):
         return v.shape
     return (1, 1)
@@ -579,6 +582,8 @@ def _numel(v):
         return v.m * v.n
     if isinstance(v, ValueObj):
         return len(v.a)
+    if type(v) is Undef:
+        raise _undefined(v.name)
     return 1
 
 
@@ -2446,14 +2451,21 @@ def mfield(obj, name, ctx=None):
     if t is Obj:
         return _cd().get(obj, name, ctx, False)
     if t is ObjArr:
+        if name in obj.cls.props or name in obj.cls.consts:
+            _one_base(len(obj.a), "f")
         return _cd().get_array(obj, name, ctx, False)
     if t is Builtin and obj in _CD_CTORS:
         return _cd().static(_CD_CTORS[obj], name, False, ctx)
+    if t is MapObj and name in obj.methods:
+        # (m.isKey(k) is isKey(m, k))
+        return Builtin(lambda nargout, *a: _B[name].call(nargout, [obj] + list(a)), name, (0, None))
     return field_b(obj, name)
 
 
 def cfield_b(obj, name, ctx):
     """cfield as the base of a further index (field_b)"""
+    if type(obj) is ObjArr and (name in obj.cls.props or name in obj.cls.consts):
+        _one_base(len(obj.a), "f")
     return field_b(obj, name) if type(obj) in (Struct, HandleArr) else cfield(obj, name, ctx)
 
 
@@ -2580,6 +2592,26 @@ def cp(v):
 def cps(vals):
     """a comma-separated list's values, each copied"""
     return [cp(v) for v in vals]
+
+
+def _is_method(obj, name):
+    """whether obj.name is a method (a property of that name comes first), a class's static method or a namespace's
+    function, which obj.name calls"""
+    t = type(obj)
+    if t is MapObj:
+        return name in obj.methods
+    if t is Namespace:
+        return type(obj.member(name)) in (Builtin, Function)
+    cd = obj.cls if t is Obj or t is ObjArr else _CD_CTORS.get(obj) if t is Builtin else None
+    return cd is not None and name in cd.methods and name not in cd.props and name not in cd.consts
+
+
+def field_n(obj, name, nargout, ctx=None):
+    """[v1, ..., vn] = obj.name: a method called once for its outputs, or a list's values, each copied"""
+    if _is_method(obj, name):
+        m = mfield(obj, name, ctx)
+        return m.call(nargout, [])
+    return cps(field_cs(obj, name) if ctx is None else field_cs(obj, name, ctx))
 
 
 def cp_def(v):
@@ -3118,6 +3150,10 @@ def paren(obj, args, nargout=1):
                     return x
                 return _box1(x, obj)
     if t is Builtin or t is Function or t is Anon or t is Handle:
+        for a in args:
+            if type(a) is Undef:
+                # (the arguments are evaluated before any call: isempty(x), like f(x), of an x with no value is an error)
+                raise _undefined(a.name)
         r = obj.call(nargout, args)
         if nargout == 1 and r is NOVAL:
             raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
@@ -3209,6 +3245,13 @@ def inargs(a, names, varargin, name):
 def varargin_(a, n):
     # (no more arguments: a 0-by-0 cell array, as MATLAB's)
     return Cell(list(a[n:]), (1, len(a) - n)) if len(a) > n else Cell([], (0, 0))
+
+
+def given(v):
+    """v, a variable read before what follows it runs (src/matlab.ts): an error when it has no value"""
+    if type(v) is Undef:
+        raise _undefined(v.name)
+    return v
 
 
 def missing_arg():
@@ -3611,17 +3654,25 @@ def _combine(vecs, d):
     return _canon(_contig(pos))
 
 
+def _quoted_colons(args):
+    """an index's arguments with ':' as text for a colon: A(idx{:}) with idx = {':', 2} is A(:, 2)"""
+    for a in args:
+        if type(a) is Char:
+            return [COLON if type(a) is Char and _numel(a) == 1 and a.text() == ":" else a for a in args]
+    return args
+
+
 def index(obj, args):
     """obj(args)"""
     t = type(obj)
     if t is Obj:
         # (one object: obj(1) is itself; obj([1 1 1]) an array of it)
         if _cd()._ones(args):
-            return obj
+            return cp(obj)
         obj = ObjArr(obj.cls, [obj], (1, 1))
         t = ObjArr
     # fast paths: one or two scalar subscripts of an array
-    if t is np.ndarray and len(args) <= 2 and type(args[0]) is float and (len(args) == 1 or type(args[1]) is float):
+    if t is np.ndarray and args and len(args) <= 2 and type(args[0]) is float and (len(args) == 1 or type(args[1]) is float):
         if len(args) == 1:
             a0 = args[0]
             k = int(a0) if 1 <= a0 <= obj.size else _NOIX
@@ -3634,6 +3685,7 @@ def index(obj, args):
             j = int(a1) if 1 <= a1 <= obj.shape[0] else _NOIX
             if i == a0 and j == a1:
                 return _box1(obj[j - 1, i - 1], obj)
+    args = _quoted_colons(args)
     if t is float or t is bool or t is complex:
         for a in args:
             if not (a is COLON or (type(a) is float and a == 1.0) or a is True):
@@ -3660,7 +3712,7 @@ def index(obj, args):
         items = [cp(obj.a[int(k)]) for k in pos.reshape(-1)]
         return obj._like(items, out)
     if t is Sparse:
-        return _sp.index(obj, args)
+        return _sp.index(obj, args) if args else cp(obj)
     if isinstance(obj, HandleObj):
         pos, out = _positions((1, 1), args)
         return obj if pos.size == 1 else HandleArr([obj] * pos.size, out)
@@ -3730,7 +3782,7 @@ def brace_cs(obj, args):
             k = int(a0) if 1 <= a0 <= len(obj.a) else _NOIX
             if k == a0:
                 return [obj.a[k - 1]]
-        pos, out = _positions(obj.shape, args)
+        pos, out = _positions(obj.shape, _quoted_colons(args))
         return [obj.a[int(k)] for k in pos.reshape(-1)]
     if t is StrArr or t is Str:
         r = index(obj, args)
@@ -3775,6 +3827,8 @@ def field_b(obj, name):
         if type(obj) is Struct and name not in obj.fields:
             return field(obj, name)  # (its error)
         _one_base(len(obj.a), "f")
+    elif type(obj) is ObjArr and (name in obj.cls.props or name in obj.cls.consts):
+        _one_base(len(obj.a), "f")
     return field(obj, name)
 
 
@@ -3788,6 +3842,9 @@ def field_cs(obj, name, ctx=None):
     if type(obj) is Obj:
         return [_cd().get(obj, name, ctx, True)]
     if type(obj) is ObjArr:
+        if name not in obj.cls.props and name not in obj.cls.consts:
+            # (a method, called once with the array)
+            return [_cd().get_array(obj, name, ctx, True)]
         # (arr.p: a comma-separated list, one value an element)
         return [_cd().get(o, name, ctx, True) for o in obj.a]
     if type(obj) is Builtin and obj in _CD_CTORS:
@@ -3903,6 +3960,7 @@ _CS_MAX = 100000
 def _cs_cardinality(dims, args):
     """how many elements v(args) selects, from the subscripts alone (no positions are built):
     their product, as _positions forms it"""
+    args = _quoted_colons(args)
     n = len(args)
     if n == 0:
         return _prod(dims)
@@ -4004,6 +4062,9 @@ def _asg(cur, path, i, v):
     if kind == "f" and type(cur) is ObjArr:
         raise _err("Assigning to %d elements using a simple assignment statement is not supported. Consider using "
                    "comma-separated list assignment." % len(cur.a), "MATLAB:index:expected_one_output_for_assignment")
+    if kind == "f" and type(cur) is MapObj:
+        # (a map has no property to set, nor a part of one: m.values{1} = v)
+        cur.mset(arg, v)
     if kind == "f" and isinstance(cur, HandleObj):
         # (a handle: its property is set, every variable holding it sees the change)
         if last:
@@ -4038,6 +4099,11 @@ def _asg(cur, path, i, v):
             s.fields.append(arg)
         d[arg] = v
         return s
+    if kind == "p" and type(cur) is MapObj:
+        # (s.m(key) = v: the map itself changes)
+        if not last or len(arg) != 1:
+            raise _err("Only one level of indexing is supported by a containers.Map.", "MATLAB:Containers:Map:OneLevel")
+        return set1(cur, arg[0], v)
     if kind == "p":
         if last:
             return _assign_paren(cur, arg, v)
@@ -4092,9 +4158,12 @@ def _asg(cur, path, i, v):
     if last:
         return _assign_paren(c, arg, Cell([v], (1, 1)), brace=True)
     try:
-        inner = brace(c, arg)
+        inner = brace_cs(c, arg)
     except MatlabError:
-        inner = None
+        inner = []
+    # (one value only, before anything is changed: a map's elements are shared)
+    _one_base(len(inner), "b")
+    inner = inner[0] if inner else None
     if inner is not None and _isempty_double(inner):
         inner = None
     nv = _asg(inner, path, i + 1, v)
@@ -4143,6 +4212,56 @@ def _as_struct(cur):
     raise _err("Unable to perform assignment because dot indexing is not supported for variables of this type.", "MATLAB:dotAssignToNonStruct")
 
 
+def _empty_selection(dims, args):
+    """the indices of each subscript (None for a colon) if dims is empty and, beside a colon, a subscript selects
+    nothing; else None"""
+    if len(args) < max(len(dims), 2) or 0 not in dims or not any(a is COLON for a in args):
+        return None
+    d = list(dims) + [1] * (len(args) - len(dims))
+    sel = [None if a is COLON else _ivec(a, d[k], k, True)[0] for k, a in enumerate(args)]
+    return sel if any(x is not None and x.size == 0 for x in sel) else None
+
+
+def _grow_empty(dims, sel, vdims):
+    """_grow_dims for an empty array and subscripts of which one selects nothing (sel: their indices, None for a colon):
+    no element is assigned, but the size can change. If the right side is a scalar or has the selection's shape, single
+    dimensions aside, an index past the end extends its dimension; and in an array whose dimensions are all 0 a colon
+    takes its length from the right side, 1 from a scalar. Otherwise the size stays. (As GNU Octave does.)"""
+    new = not any(dims)
+    d = list(dims) + [1] * (len(sel) - len(dims))
+    sizes = [x.size if x is not None else None if new else d[k] for k, x in enumerate(sel)]
+    if _prod(vdims) == 1:
+        sizes = [1 if c is None else c for c in sizes]
+    else:
+        # (a colon's length: from the right side's dimension at its place among the subscripts that aren't scalars; if
+        # the right side has more dimensions than those, the next one that isn't 1, which with two subscripts passes the
+        # other subscript's)
+        want = [x for x in vdims if x != 1]
+        count = sum(c != 1 for c in sizes)
+        if new and len(vdims) < count:
+            return dims
+        if None in sizes:
+            by_place = len(vdims) == count or len(sel) == 2
+            rest = iter(vdims if len(vdims) == count else want)
+            for k, c in enumerate(sizes):
+                if c is None:
+                    sizes[k] = next(rest, 1)
+                elif by_place and c != 1:
+                    next(rest, 1)
+        if [c for c in sizes if c != 1] != want:
+            return dims
+    out = []
+    for k, x in enumerate(sel):
+        if x is None:
+            out.append(sizes[k] if new else d[k])
+        else:
+            need = int(np.max(x)) + 1 if x.size else 0
+            out.append(need if new else max(d[k], need))
+    while len(out) > 2 and out[-1] == 1:
+        out.pop()
+    return tuple(out)
+
+
 def _grow_dims(dims, args, vdims):
     """the dimensions after an assignment through args (grown as needed)"""
     n = len(args)
@@ -4183,13 +4302,9 @@ def _grow_dims(dims, args, vdims):
         return tuple(list(grown[:n - 1]) + list(dims[n - 1:])) if grown[:n - 1] != d[:n - 1] else dims
     # vdims: the right side's non-singleton dimensions, for colons over empty dimensions
     vnon = [x for x in vdims if x != 1]
-    none = _prod(dims) == 0 and any(a is not COLON and _ivec(a, d[k], k, True)[0].size == 0 for k, a in enumerate(args))
     for k in range(n):
         a = args[k]
         if a is COLON:
-            if none:
-                # (another subscript selects nothing: nothing is assigned, and the colon adds nothing)
-                continue
             if d[k] == 0 and _prod(dims) == 0:
                 d[k] = vnon.pop(0) if vnon else 1
             elif vnon and d[k] == vnon[0]:
@@ -4260,8 +4375,12 @@ def _assign_paren(cur, args, v, brace=False):
 
 def _assign_paren_any(cur, args, v, brace=False):
     """cur(args) = v (brace: v is a 1-by-1 Cell holding the value of cur{args} = v)"""
+    if type(v) is Char and v.a.size and getattr(cur, "mclass", None) == "datetime":
+        # (a character vector is one date, not its characters)
+        v = cur.convert(v)
     if isinstance(cur, Undef):
         cur = None
+    args = _quoted_colons(args)
     if type(v) is _NullAssign:
         if type(cur) is Sparse:
             return _sp.delete(cur, args)
@@ -4326,7 +4445,9 @@ def _assign_paren_any(cur, args, v, brace=False):
         cur.a.append(v.a[0])
         cur.shape = (len(cur.a), 1) if dims[1] == 1 and dims[0] != 1 else (1, len(cur.a))
         return cur
-    nd = _grow_dims(dims, args, vd)
+    # (an empty array and a subscript that selects nothing: only the size can change)
+    none = _empty_selection(dims, args)
+    nd = _grow_dims(dims, args, vd) if none is None else _grow_empty(dims, none, vd)
     # (the growth's refusals first, MATLAB:pmaxsize past 2^48 bytes, before any index is made: A(:,1) = 1 on a
     # 2^45-by-0 A is refused, its 2^45 positions never built)
     grows = tuple(nd) != tuple(dims)
@@ -4336,7 +4457,7 @@ def _assign_paren_any(cur, args, v, brace=False):
         # or more is MATLAB:array:SizeLimitExceeded, as when the array itself is made)
         with made:
             pass
-    pos, out = _positions(nd, args)
+    pos, out = _positions(nd, args) if none is None else (np.zeros(0, dtype=np.int64), (0,))
     pos = pos.reshape(-1)
     nv = _numel(v)
     if brace and pos.size != 1:
@@ -5470,11 +5591,12 @@ def _blocks(v):
             return [], ["  %s empty string array" % _dimstr(d)], True
         rows = d[0]
         cols = _prod(d[1:])
-        texts = [['"%s"' % _newlines_shown(v.a[j * rows + i]) if v.a[j * rows + i] is not None else "<missing>"
+        # (a tab as an arrow, compose's page)
+        texts = [['"%s"' % _newlines_shown(v.a[j * rows + i]).replace("\t", "\u2192") if v.a[j * rows + i] is not None else "<missing>"
                   for i in range(rows)] for j in range(cols)]
         w = [max(len(t) for t in c) for c in texts]
         lines = ["".join("    " + texts[j][i].ljust(w[j]) for j in range(cols)) for i in range(rows)]
-        return ["  %s string array" % _dimstr(d)], ["\n".join(lines)], True
+        return ["  %s string%s" % (_dimstr(d), "" if _doc_layout() else " array")], ["\n".join(lines)], True
     if t is Cell:
         h, b = _cell_blocks(v)
         return h, b, False
@@ -5533,7 +5655,7 @@ def _nd_pages(v):
                 idx.append(k % x + 1)
                 k //= x
             page = v.a[p * r * c:(p + 1) * r * c]
-            out.append(("(:,:,%s)" % ",".join(str(i) for i in idx), Cell(page, (r, c)) if type(v) is Cell else _strarr(page, (r, c))))
+            out.append(("(:,:,%s)" % ",".join(str(i) for i in idx), type(v)(page, (r, c))))
         return out
     for suffix, p in _pages(v):
         pv = Char(_contig(p)) if type(v) is Char else _box(_contig(p))
@@ -5559,7 +5681,8 @@ def display(name, v):
     if _is_nd(v):
         # A(:,:,1) = ... page by page (logical and integer arrays: their class first)
         cls = class_(v)
-        pre = ("  %s %s array" % (_dimstr(_dims(v)), cls)) if cls not in ("double", "char") else None
+        pre = ("  %s %s%s" % (_dimstr(_dims(v)), cls, "" if cls == "string" and _doc_layout() else " array")) if cls not in (
+            "double", "char") else None
         if _doc_layout():
             out = ["%s = %s" % (name, pre.strip() if pre else "")]
             for suffix, pv in _nd_pages(v):
@@ -11992,6 +12115,8 @@ def ws_call(name, ns, args, nargout, decl=None, pv=None, prompt=False):
     asked for (x = save) is MATLAB's error, raised before the call for those with no
     outputs at all, as MATLAB's, so nothing is written or cleared (_ws_call, after a program's own file of the
     name, which may give one)"""
+    for a in args:
+        given(a)
     if prompt and name == "clear" and [_text(a) for a in args] in (["all"], ["-all"]) and "all" not in _ws_vars(ns) and ws_own(name, pv) is None:
         # (at the prompt, a cell's own code, clear all clears the import list too)
         _base_imports.clear()
@@ -12217,6 +12342,8 @@ _PYKW = set(("False None True and as assert async await break class continue def
 
 def case_match(v, c):
     """whether switch value v matches case value c (a cell: any of its elements)"""
+    if type(c) is Undef:
+        raise _undefined(c.name)
     if type(c) is Cell:
         for e in c.a:
             if case_match(v, e):
@@ -12819,7 +12946,8 @@ def getfield_n(s, *path):
     cur = s
     for p in path:
         if type(p) is Cell:
-            cur = index(cur, list(p.a))
+            # (a map's key, which ':' can be)
+            cur = paren(cur, list(p.a)) if type(cur) is MapObj else index(cur, list(p.a))
         else:
             cur = field(cur, _text(p))
     return cp(cur)
@@ -14031,6 +14159,7 @@ class MapObj(HandleObj):
     """containers.Map: a handle object (every variable holding it shares it) from keys, char vectors or real scalars,
     to values; keys(m) and values(m) list them in key order, as MATLAB's containers.Map page says"""
     _mclass = "containers.Map"
+    methods = ("isKey", "keys", "length", "remove", "values")
 
     def __init__(self, keytype="char", valuetype="any"):
         HandleObj.__init__(self)
@@ -14039,6 +14168,7 @@ class MapObj(HandleObj):
         self.valuetype = valuetype
 
     def key(self, k):
+        given(k)
         if self.keytype == "char":
             if not _istext(k) or type(k) is StrArr:
                 raise _err("Specified key type does not match the type expected for this container.", "MATLAB:Containers:TypeMismatch")
@@ -14074,6 +14204,8 @@ class MapObj(HandleObj):
         return Char(kk) if self.keytype == "char" else (kk if self.keytype == "double" else _finish(np.array([[kk]]), self.keytype))
 
     def mget(self, name):
+        if name in self.methods:
+            return _B[name].call(1, [self])
         low = name.lower()
         if low == "count":
             return float(len(self.d))
@@ -14327,7 +14459,7 @@ for _n in ("jsonencode", "jsondecode"):
 # (lib/_matlab_extra.py: fread and fwrite, containers.Map and its functions, and the elementary, text and file
 # functions after them; lazy too)
 for _n in ("fread", "fwrite", "containers.Map", "keys", "values", "isKey", "remove", "sinpi", "cospi", "reallog",
-           "realsqrt", "num2hex", "bsxfun", "compose", "readmatrix"):
+           "realsqrt", "num2hex", "bsxfun", "compose", "readmatrix", "substruct", "subsref", "subsasgn"):
     _B[_n] = _lazy_builtin("_matlab_extra", _n)
 
 # (lib/_matlab_signal.py: the windows and the spectral analysis functions, lazy too)
@@ -14668,7 +14800,7 @@ _lazy_family("_matlab_eigs", ("eigs",))
 _lazy_family("_matlab_arguments", ("nargin", "nargout", "narginchk", "nargoutchk"))
 _lazy_family("_matlab_arrays", ("anynan", "issorted", "setxor", "typecast"))
 _lazy_family("_matlab_text", ("strtok", "base2dec"))
-_lazy_family("_matlab_fileio", ("fscanf", "fseek", "ftell"))
+_lazy_family("_matlab_fileio", ("fscanf", "fseek", "ftell", "sscanf"))
 import _matlab_special  # noqa: E402,F401  (special functions)
 # (lib/_matlab_more.py, split, replace, pad and the others, dec2bin, sub2ind, ind2sub, mat2cell: lazy, in the chunk
 # matlab-text (web/lib-chunks.mts), imported by the first call of one of its built-ins)
