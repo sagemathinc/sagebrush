@@ -46,6 +46,10 @@ impl Pattern {
         Pattern::start(self.array.clone(), phase + along)
     }
 
+    pub fn period(&self) -> f64 {
+        self.array.iter().sum()
+    }
+
     fn start(array: Vec<f64>, offset: f64) -> Option<Pattern> {
         let period: f64 = array.iter().sum();
         if !(period > 0.0 && period.is_finite()) {
@@ -135,13 +139,54 @@ impl Seg {
         }
     }
 
-    /// The control points of the piece from t0 to t1, and how many they are.
-    pub fn hull(&self, t0: f64, t1: f64) -> ([P; 4], usize) {
-        let (a, b) = (self.at(t0), self.at(t1));
+    /// Its points: the ends, and a curve's control points between them.
+    pub fn points(&self) -> &[P] {
         match self {
-            Seg::Line(_) => ([a, b, b, b], 2),
-            Seg::Quad(p) => ([a, blossom2(p, t0, t1), b, b], 3),
-            Seg::Cubic(p) => ([a, blossom3(p, t0, t0, t1), blossom3(p, t0, t1, t1), b], 4),
+            Seg::Line(p) => p,
+            Seg::Quad(p) => p,
+            Seg::Cubic(p) => p,
+        }
+    }
+
+    pub fn end(&self) -> P {
+        match self {
+            Seg::Line([.., p]) | Seg::Quad([.., p]) | Seg::Cubic([.., p]) => *p,
+        }
+    }
+
+    pub fn map(&self, f: &impl Fn(P) -> P) -> Seg {
+        match self {
+            Seg::Line(p) => Seg::Line(p.map(f)),
+            Seg::Quad(p) => Seg::Quad(p.map(f)),
+            Seg::Cubic(p) => Seg::Cubic(p.map(f)),
+        }
+    }
+
+    /// Its two halves, whose outer ends are exactly its own: a t near 1 can't tell apart the points of a curve that
+    /// comes from very far away.
+    pub fn halves(&self) -> (Seg, Seg) {
+        let mid = |a: P, b: P| P((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+        match *self {
+            Seg::Line([a, b]) => (Seg::Line([a, mid(a, b)]), Seg::Line([mid(a, b), b])),
+            Seg::Quad([a, b, c]) => {
+                let (p, q) = (mid(a, b), mid(b, c));
+                (Seg::Quad([a, p, mid(p, q)]), Seg::Quad([mid(p, q), q, c]))
+            }
+            Seg::Cubic([a, b, c, d]) => {
+                let (p, q, r) = (mid(a, b), mid(b, c), mid(c, d));
+                let (u, v) = (mid(p, q), mid(q, r));
+                (Seg::Cubic([a, p, u, mid(u, v)]), Seg::Cubic([mid(u, v), v, r, d]))
+            }
+        }
+    }
+
+    /// The whole segment, after the path's current point.
+    pub fn add_to(&self, pb: &mut PathBuilder) {
+        let f = |q: P| (q.0 as f32, q.1 as f32);
+        match *self {
+            Seg::Line([_, p]) => pb.line_to(f(p).0, f(p).1),
+            Seg::Quad([_, p, q]) => pb.quad_to(f(p).0, f(p).1, f(q).0, f(q).1),
+            Seg::Cubic([_, p, q, r]) => pb.cubic_to(f(p).0, f(p).1, f(q).0, f(q).1, f(r).0, f(r).1),
         }
     }
 

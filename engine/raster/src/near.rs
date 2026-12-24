@@ -4,88 +4,100 @@
 //! tiny-skia clips an edge in f32.  An edge that ends 10^7 pixels away is
 //! then a pixel off inside the picture, a shape 10^9 pixels wide is not
 //! drawn, and an edge 10^10 pixels long can leave the picture's rows and
-//! panic.  So such a path (a long line or a polygon in a plot of a small
-//! part of it) is cut in f64, to the picture and a margin:
-//! - a filled one as polygons, with Sutherland and Hodgman's method.  What
-//!   it adds runs along the cut, outside the picture, so the winding number
-//!   of each point of the picture stays;
+//! panic.  So such a contour (a long line or a polygon in a plot of a small
+//! part of it) is cut in f64, in pixels, to a box around the picture:
+//! - a filled one with Sutherland and Hodgman's method.  What it adds runs
+//!   along the box, outside the picture, so the winding number of each
+//!   point of the picture stays;
 //! - a stroked one as the pieces of its line, cut so far outside that no
 //!   cap or join there is seen.
 //!
-//! A path within FAR pixels is left as it is.
+//! Curves are not made into lines: one is halved by its control points
+//! until each piece is in the box or out of the picture, and a piece in the
+//! box is drawn as the curve it is.  A contour within FAR pixels is left as
+//! it is, and so is a path of such contours.
 
-use crate::dash::{contours, dash_contour, Contour, Pattern, Seg, MIN_SPAN, P};
+use crate::dash::{contours, dash, dash_contour, Contour, Pattern, Seg, MIN_SPAN, P};
 use crate::Fail;
 use std::borrow::Cow;
-use tiny_skia::{LineJoin, Path, PathBuilder, PathStroker, Stroke, Transform};
+use tiny_skia::{LineJoin, Path, PathBuilder, PathSegment, PathStroker, Stroke, Transform};
 
 /// Where tiny-skia's drawing is still right to a small part of a pixel.
 pub const FAR: f64 = 1e5;
-/// The margin around the picture, in pixels.
-const MARGIN: f64 = 16.0;
-/// How far a line may be from the curve it stands for, in pixels.
-const TOLERANCE: f64 = 0.02;
+/// From the picture to the box, in pixels.
+const MARGIN: f64 = 4096.0;
+/// How often a curve is halved.  f32 coordinates differ by less than 2^278
+/// times each other, and a curve that is not in the box by then is a point
+/// or passes through its side.
+const HALVINGS: u32 = 300;
 
-/// The picture and its margin in a path's own coordinates: x from lo.0 to
-/// hi.0 and y from lo.1 to hi.1.
+/// The map from a path's coordinates to pixels, in f64.
+#[derive(Clone, Copy)]
+struct Map {
+    a: f64,
+    b: f64,
+    c: f64,
+    d: f64,
+    e: f64,
+    f: f64,
+}
+
+impl Map {
+    /// None without an inverse: SVG draws nothing then.
+    fn of(t: &Transform) -> Option<Map> {
+        let m = Map { a: t.sx as f64, b: t.ky as f64, c: t.kx as f64, d: t.sy as f64, e: t.tx as f64, f: t.ty as f64 };
+        let det = m.det();
+        (det != 0.0 && det.is_finite()).then_some(m)
+    }
+
+    fn det(&self) -> f64 {
+        self.a * self.d - self.b * self.c
+    }
+
+    fn to(&self, p: P) -> P {
+        P(self.a * p.0 + self.c * p.1 + self.e, self.b * p.0 + self.d * p.1 + self.f)
+    }
+
+    /// The vector that becomes (x, y) pixels.
+    fn back(&self, x: f64, y: f64) -> P {
+        P((self.d * x - self.c * y) / self.det(), (self.a * y - self.b * x) / self.det())
+    }
+}
+
+/// The picture and its margin, in pixels.
 struct Window {
     lo: P,
     hi: P,
-    tol: f64,
 }
 
+type Side = (bool, f64, f64);
+
 impl Window {
-    /// None where the path is within FAR of the picture.  reach: how far a stroke goes from its line.
-    fn of(path: &Path, t: &Transform, (w, h): (u32, u32), reach: f64) -> Option<Window> {
-        let (a, b, c, d) = (t.sx as f64, t.ky as f64, t.kx as f64, t.sy as f64);
-        let (e, f) = (t.tx as f64, t.ty as f64);
-        let r = path.bounds();
-        let corners = |l: f64, t: f64, r: f64, b: f64| [P(l, t), P(r, t), P(r, b), P(l, b)];
-        let det = a * d - b * c;
-        let near = corners(r.left() as f64, r.top() as f64, r.right() as f64, r.bottom() as f64)
-            .iter()
-            .all(|p| (a * p.0 + c * p.1 + e).abs().max((b * p.0 + d * p.1 + f).abs()) <= FAR);
-        if near {
-            return None;
-        }
-        let (mut lo, mut hi) = (P(f64::INFINITY, f64::INFINITY), P(f64::NEG_INFINITY, f64::NEG_INFINITY));
-        for p in corners(-MARGIN, -MARGIN, w as f64 + MARGIN, h as f64 + MARGIN) {
-            let (x, y) = (p.0 - e, p.1 - f);
-            let q = P((d * x - c * y) / det, (a * y - b * x) / det);
-            lo = P(lo.0.min(q.0), lo.1.min(q.1));
-            hi = P(hi.0.max(q.0), hi.1.max(q.1));
-        }
-        let scale = (PathStroker::compute_resolution_scale(t) as f64).max(f64::MIN_POSITIVE);
-        Some(Window { lo: P(lo.0 - reach, lo.1 - reach), hi: P(hi.0 + reach, hi.1 + reach), tol: TOLERANCE / scale })
+    fn of((w, h): (u32, u32), reach: P) -> Window {
+        Window { lo: P(-MARGIN - reach.0, -MARGIN - reach.1), hi: P(w as f64 + MARGIN + reach.0, h as f64 + MARGIN + reach.1) }
     }
 
     /// The four sides: (across x or y, the side's place, which way is in).
-    fn sides(&self) -> [(bool, f64, f64); 4] {
+    fn sides(&self) -> [Side; 4] {
         [(true, self.lo.0, 1.0), (true, self.hi.0, -1.0), (false, self.lo.1, 1.0), (false, self.hi.1, -1.0)]
     }
 
-    /// Whether the points are all outside one side, and so all between them.
-    fn outside(&self, ps: &[P]) -> bool {
-        self.sides().iter().any(|&s| ps.iter().all(|&p| !inside(s, p)))
-    }
-
-    /// The segment's points from its second on, to `each`, with the length up
-    /// to each if `long`.  A piece outside one side is one line there.
-    fn flatten(&self, s: &Seg, long: bool, each: &mut impl FnMut(P, f64)) {
-        let mut stack = vec![(0.0f64, 1.0f64)];
-        while let Some((t0, t1)) = stack.pop() {
-            let (a, b) = (s.at(t0), s.at(t1));
-            let (hull, n) = s.hull(t0, t1);
-            let out = self.outside(&hull[..n]);
-            // (in f64 a t has 52 bits)
-            if out || s.flat(t0, t1, self.tol) || t1 - t0 <= 1e-15 {
-                let len = if !long { 0.0 } else if out { length(s, t0, t1, self.tol) } else { a.dist(b) };
-                each(b, len);
-                continue;
+    /// The segment's pieces in order, each a line, or a curve that is all in the window.
+    fn pieces(&self, s: &Seg, each: &mut impl FnMut(&Seg)) {
+        let mut stack = vec![(*s, 0)];
+        while let Some((s, n)) = stack.pop() {
+            let ps = s.points();
+            let out = self.sides().iter().any(|&side| ps.iter().all(|&p| !inside(side, p)));
+            if out || n == HALVINGS {
+                // (all beyond one side: there a line is as good)
+                each(&Seg::Line([ps[0], ps[ps.len() - 1]]));
+            } else if matches!(s, Seg::Line(_)) || ps.iter().all(|&p| self.sides().iter().all(|&side| inside(side, p))) {
+                each(&s);
+            } else {
+                let (a, b) = s.halves();
+                stack.push((b, n + 1));
+                stack.push((a, n + 1));
             }
-            let tm = (t0 + t1) / 2.0;
-            stack.push((tm, t1));
-            stack.push((t0, tm));
         }
     }
 
@@ -103,27 +115,197 @@ impl Window {
     }
 }
 
-fn inside((x, at, sign): (bool, f64, f64), p: P) -> bool {
+fn inside((x, at, sign): Side, p: P) -> bool {
     ((if x { p.0 } else { p.1 }) - at) * sign >= 0.0
 }
 
-/// Where the line from a to b crosses a side.  (The products of two of the path's f32 coordinates are exact in f64, so
-/// this is right however far a and b are, where a + (b - a) * u would lose what they have in common.)
-fn crossing((x, at, _): (bool, f64, f64), a: P, b: P) -> P {
+/// Where the line from a to b crosses a side, to twice f64's precision: the ends may be far away and the place near.
+fn crossing((x, at, _): Side, a: P, b: P) -> P {
     let ((a0, a1), (b0, b1)) = if x { ((a.0, a.1), (b.0, b.1)) } else { ((a.1, a.0), (b.1, b.0)) };
-    let other = (a1 * b0 - b1 * a0 + at * (b1 - a1)) / (b0 - a0);
+    let along = Two::sum(at, -a0).by(Two::sum(b1, -a1)).over(Two::sum(b0, -a0)).add(Two(a1, 0.0));
+    let other = along.0 + along.1;
     if x { P(at, other) } else { P(other, at) }
 }
 
-/// Whether `t` has an inverse: without one SVG draws nothing.
-fn invertible(t: &Transform) -> bool {
-    let det = t.sx as f64 * t.sy as f64 - t.kx as f64 * t.ky as f64;
-    det != 0.0 && det.is_finite()
+/// Whether all the path's points, a lone one's too, are within FAR of the picture.
+fn near(path: &Path, m: &Map) -> bool {
+    path.points().iter().all(|p| {
+        let p = m.to(P(p.x as f64, p.y as f64));
+        p.0.abs().max(p.1.abs()) <= FAR
+    })
 }
 
-/// The length of a curve's piece, as the dasher measures it.
-fn length(s: &Seg, t0: f64, t1: f64, tol: f64) -> f64 {
-    let (mut d, mut stack) = (0.0, vec![(t0, t1)]);
+/// The path's contours of some length, in pixels.
+fn in_pixels(path: &Path, m: &Map) -> Vec<(Vec<Seg>, bool)> {
+    contours(path).into_iter().map(|(s, closed)| (s.iter().map(|s| s.map(&|p| m.to(p))).collect(), closed)).collect()
+}
+
+/// The path's contours, each as a path; one of no length, a dot with round caps, too.
+fn split(path: &Path) -> Vec<Path> {
+    let (mut out, mut pb) = (vec![], PathBuilder::new());
+    for s in path.segments() {
+        if let PathSegment::MoveTo(_) = s {
+            out.extend(std::mem::take(&mut pb).finish());
+        }
+        put(&mut pb, s);
+    }
+    out.extend(pb.finish());
+    out
+}
+
+fn put(pb: &mut PathBuilder, s: PathSegment) {
+    match s {
+        PathSegment::MoveTo(p) => pb.move_to(p.x, p.y),
+        PathSegment::LineTo(p) => pb.line_to(p.x, p.y),
+        PathSegment::QuadTo(p, q) => pb.quad_to(p.x, p.y, q.x, q.y),
+        PathSegment::CubicTo(p, q, r) => pb.cubic_to(p.x, p.y, q.x, q.y, r.x, r.y),
+        PathSegment::Close => pb.close(),
+    }
+}
+
+/// The path with each of its points moved, a contour as it was: its curves and its close.
+fn moved(path: &Path, f: impl Fn(P) -> P, pb: &mut PathBuilder) {
+    let f = |p: tiny_skia::Point| {
+        let q = f(P(p.x as f64, p.y as f64));
+        tiny_skia::Point { x: q.0 as f32, y: q.1 as f32 }
+    };
+    for s in path.segments() {
+        put(pb, match s {
+            PathSegment::MoveTo(p) => PathSegment::MoveTo(f(p)),
+            PathSegment::LineTo(p) => PathSegment::LineTo(f(p)),
+            PathSegment::QuadTo(p, q) => PathSegment::QuadTo(f(p), f(q)),
+            PathSegment::CubicTo(p, q, r) => PathSegment::CubicTo(f(p), f(q), f(r)),
+            PathSegment::Close => PathSegment::Close,
+        });
+    }
+}
+
+fn emit(pb: &mut PathBuilder, segs: &[Seg], closed: bool, f: impl Fn(P) -> P) {
+    let Some(first) = segs.first() else { return };
+    let start = f(first.points()[0]);
+    pb.move_to(start.0 as f32, start.1 as f32);
+    for s in segs {
+        s.map(&f).add_to(pb);
+    }
+    if closed {
+        pb.close();
+    }
+}
+
+/// What to fill for `path`, and the transform to fill it with: itself where
+/// it is near, else in pixels its part around the picture; None if nothing
+/// of it is there.
+pub fn fill<'a>(path: &'a Path, t: &Transform, size: (u32, u32)) -> Option<(Cow<'a, Path>, Transform)> {
+    let m = Map::of(t)?;
+    if near(path, &m) {
+        return Some((Cow::Borrowed(path), *t));
+    }
+    let win = Window::of(size, P(0.0, 0.0));
+    let mut pb = PathBuilder::new();
+    for part in split(path) {
+        if near(&part, &m) {
+            moved(&part, |p| m.to(p), &mut pb);
+            continue;
+        }
+        // (the edges, each from its first point to its last; a fill closes what is open)
+        let (mut edges, mut next): (Vec<Seg>, Vec<Seg>) = (vec![], vec![]);
+        for s in in_pixels(&part, &m).iter().flat_map(|(segs, _)| segs) {
+            win.pieces(s, &mut |s| edges.push(*s));
+        }
+        if let (Some(a), Some(b)) = (edges.first(), edges.last()) {
+            let (a, b) = (a.points()[0], b.end());
+            if a != b {
+                edges.push(Seg::Line([b, a]));
+            }
+        }
+        for side in win.sides() {
+            next.clear();
+            // (where the kept edges have come to, and where they began)
+            let (mut at, mut start): (Option<P>, Option<P>) = (None, None);
+            for s in &edges {
+                let (mut a, mut b) = (s.points()[0], s.end());
+                let kept = match (inside(side, a), inside(side, b)) {
+                    (false, false) => continue,
+                    (true, true) => *s,
+                    (ina, _) => {
+                        // (a line: a curve is all in the window)
+                        let c = crossing(side, a, b);
+                        if ina { b = c } else { a = c }
+                        Seg::Line([a, b])
+                    }
+                };
+                if let Some(p) = at.filter(|p| *p != a) {
+                    next.push(Seg::Line([p, a]));
+                }
+                start = start.or(Some(a));
+                next.push(kept);
+                at = Some(kept.end());
+            }
+            if let (Some(p), Some(q)) = (at, start) {
+                if p != q {
+                    next.push(Seg::Line([p, q]));
+                }
+            }
+            std::mem::swap(&mut edges, &mut next);
+        }
+        emit(&mut pb, &edges, true, |p| p);
+    }
+    Some((Cow::Owned(pb.finish()?), Transform::identity()))
+}
+
+/// Two numbers whose sum is a value to twice f64's precision.  A line of 2^60
+/// units so has its place in the picture, and its dashes theirs.
+#[derive(Clone, Copy)]
+struct Two(f64, f64);
+
+impl Two {
+    fn sum(a: f64, b: f64) -> Two {
+        let s = a + b;
+        let v = s - a;
+        Two(s, (a - (s - v)) + (b - v))
+    }
+    fn add(self, o: Two) -> Two {
+        let s = Two::sum(self.0, o.0);
+        Two::sum(s.0, s.1 + self.1 + o.1)
+    }
+    fn by(self, o: Two) -> Two {
+        let p = self.0 * o.0;
+        Two::sum(p, self.0.mul_add(o.0, -p) + self.0 * o.1 + self.1 * o.0)
+    }
+    fn over(self, o: Two) -> Two {
+        let q = self.0 / o.0;
+        let r = self.add(o.by(Two(-q, 0.0)));
+        Two::sum(q, (r.0 + r.1) / o.0)
+    }
+    fn sqrt(self) -> Two {
+        let r = self.0.sqrt();
+        if r == 0.0 || !r.is_finite() {
+            return Two(r, 0.0);
+        }
+        Two::sum(r, (r.mul_add(-r, self.0) + self.1) / (2.0 * r))
+    }
+    /// The remainder by m, exact but for the last sum.
+    fn modulo(self, m: f64) -> f64 {
+        ((self.0 % m) + (self.1 % m)).rem_euclid(m)
+    }
+}
+
+/// How long the line from a to b (pixels) is on the path, by whole periods.
+fn line_length(m: &Map, a: P, b: P, period: f64) -> f64 {
+    let (x, y) = (Two::sum(b.0, -a.0), Two::sum(b.1, -a.1));
+    let det = m.det();
+    let k = |v: f64| Two(v, 0.0).over(Two(det, 0.0));
+    let u = x.by(k(m.d)).add(y.by(k(-m.c)));
+    let v = y.by(k(m.a)).add(x.by(k(-m.b)));
+    u.by(u).add(v.by(v)).sqrt().modulo(period)
+}
+
+/// The length of a curve on the path, as the dasher measures it; a long one's to 10^-7 of its size.
+fn curve_length(m: &Map, s: &Seg, tol: f64) -> f64 {
+    let s = s.map(&|p| m.back(p.0, p.1));
+    let ps = s.points();
+    let tol = (ps.iter().map(|p| p.dist(ps[0])).fold(0.0f64, |a, b| a.max(b)) * 1e-7).max(tol);
+    let (mut d, mut stack) = (0.0, vec![(0.0, 1.0)]);
     while let Some((t0, t1)) = stack.pop() {
         if t1 - t0 > MIN_SPAN && !s.flat(t0, t1, tol) {
             let tm = (t0 + t1) / 2.0;
@@ -136,114 +318,117 @@ fn length(s: &Seg, t0: f64, t1: f64, tol: f64) -> f64 {
     d
 }
 
-fn polyline(pb: &mut PathBuilder, ps: &[P], closed: bool) {
-    pb.move_to(ps[0].0 as f32, ps[0].1 as f32);
-    for p in &ps[1..] {
-        pb.line_to(p.0 as f32, p.1 as f32);
-    }
-    if closed {
-        pb.close();
-    }
+/// A curve as lines.
+fn chords(s: &Seg) -> Vec<Seg> {
+    let at = |i: i32| if i == 0 { s.points()[0] } else if i == 64 { s.end() } else { s.at(i as f64 / 64.0) };
+    (0..64).map(|i| Seg::Line([at(i), at(i + 1)])).collect()
 }
 
-/// What to fill for `path`: itself where it is near, else its part around the
-/// picture; None if nothing of it is there.
-pub fn fill<'a>(path: &'a Path, t: &Transform, size: (u32, u32)) -> Option<Cow<'a, Path>> {
-    if !invertible(t) {
-        return None;
-    }
-    let Some(win) = Window::of(path, t, size, 0.0) else { return Some(Cow::Borrowed(path)) };
-    let mut pb = PathBuilder::new();
-    let (mut ps, mut next): (Vec<P>, Vec<P>) = (vec![], vec![]);
-    for (segs, _) in contours(path) {
-        ps.clear();
-        ps.extend(segs.first().map(|s| s.at(0.0)));
-        for s in &segs {
-            win.flatten(s, false, &mut |p, _| ps.push(p));
+/// What to stroke for `path`, dashed if there is a pattern, and the
+/// transform to stroke it with: as `fill`, in the path's own units.
+pub fn stroke<'a>(path: &'a Path, s: &Stroke, dashes: Option<&Pattern>, t: &Transform, size: (u32, u32)) -> Result<Option<(Cow<'a, Path>, Transform)>, Fail> {
+    let Some(m) = Map::of(t) else { return Ok(None) };
+    let scale = PathStroker::compute_resolution_scale(t);
+    // (tiny-skia's stroker squares a curve's coordinates in f32, and panics where that overflows)
+    let huge = |v: f64| v > 1e15;
+    let r = path.bounds();
+    let plain = huge(s.width as f64) || [r.left(), r.right(), r.top(), r.bottom()].iter().any(|v| huge(v.abs() as f64));
+    if near(path, &m) && !(plain && path.segments().any(|s| matches!(s, PathSegment::QuadTo(..) | PathSegment::CubicTo(..)))) {
+        return Ok(match dashes {
+            Some(d) => dash(path, d, scale)?.map(Cow::Owned),
+            None => Some(Cow::Borrowed(path)),
         }
-        for side in win.sides() {
-            next.clear();
-            for (i, &b) in ps.iter().enumerate() {
-                let a = ps[if i == 0 { ps.len() - 1 } else { i - 1 }];
-                if inside(side, a) != inside(side, b) {
-                    next.push(crossing(side, a, b));
-                }
-                if inside(side, b) {
-                    next.push(b);
-                }
-            }
-            std::mem::swap(&mut ps, &mut next);
-        }
-        if ps.len() > 2 {
-            polyline(&mut pb, &ps, true);
-        }
-    }
-    pb.finish().map(Cow::Owned)
-}
-
-/// What to stroke for `path`, dashed if there is a pattern: as `fill`.
-pub fn stroke<'a>(path: &'a Path, s: &Stroke, dashes: Option<&Pattern>, t: &Transform, size: (u32, u32)) -> Result<Option<Cow<'a, Path>>, Fail> {
-    if !invertible(t) {
-        return Ok(None);
+        .map(|p| (p, *t)));
     }
     let corner = if matches!(s.line_join, LineJoin::Miter | LineJoin::MiterClip) { s.miter_limit.max(1.5) } else { 1.5 };
-    let Some(win) = Window::of(path, t, size, s.width as f64 / 2.0 * corner as f64) else {
-        return Ok(match dashes {
-            Some(d) => crate::dash::dash(path, d, PathStroker::compute_resolution_scale(t))?.map(Cow::Owned),
-            None => Some(Cow::Borrowed(path)),
-        });
-    };
+    let reach = s.width as f64 / 2.0 * corner as f64;
+    let win = Window::of(size, P(reach * m.a.hypot(m.c), reach * m.b.hypot(m.d)));
+    // The new path's origin: the path's own, unless the picture is so far from it that f32 loses parts of a pixel.
+    let middle = P(size.0 as f64 / 2.0, size.1 as f64 / 2.0);
+    let at = m.back(middle.0 - m.e, middle.1 - m.f);
+    let shift = at.0.abs().max(at.1.abs()) * scale as f64 > FAR;
+    let origin = if shift { middle } else { P(m.e, m.f) };
+    let place = |p: P| m.back(p.0 - origin.0, p.1 - origin.1);
+    let t = Transform { tx: origin.0 as f32, ty: origin.1 as f32, ..*t };
+
     let mut pb = PathBuilder::new();
-    for (segs, closed) in contours(path) {
-        // the pieces of the line in the window, and how far along it each starts
-        let mut pieces: Vec<(Vec<P>, f64)> = vec![];
-        let (Some(start), mut whole) = (segs.first().map(|s| s.at(0.0)), true) else { continue };
-        let (mut a, mut along, mut open) = (start, 0.0, false);
-        for s in &segs {
-            win.flatten(s, dashes.is_some(), &mut |b, len| {
-                match win.cut(a, b) {
-                    Some((p, q)) => {
-                        if !open || p != a {
-                            pieces.push((vec![p], along + a.dist(p)));
-                            whole = whole && p == a && pieces.len() == 1;
-                        }
-                        pieces.last_mut().unwrap().0.push(q);
-                        open = q == b;
-                        whole = whole && open;
+    let tol = 0.5 / (scale as f64).max(f64::MIN_POSITIVE);
+    for part in split(path) {
+        if near(&part, &m) && !plain {
+            // (as it is, or as it is but for the origin)
+            let own = |p: P| if shift { place(m.to(p)) } else { p };
+            match dashes {
+                Some(d) => {
+                    if let Some(p) = dash(&part, d, scale)? {
+                        moved(&p, own, &mut pb);
                     }
-                    None => (open, whole) = (false, false),
                 }
-                along += len;
-                a = b;
-            });
-        }
-        if let Some(d) = dashes {
-            // (a dash over a closed contour's start is two, which meet there)
-            for (ps, from) in &pieces {
-                let lines = ps.windows(2).map(|w| Seg::Line([w[0], w[1]])).collect();
-                if let Some(d) = d.later(*from) {
-                    dash_contour(&Contour::measure(lines, false, win.tol), &d, 0.0, &mut pb)?;
-                }
+                None => moved(&part, own, &mut pb),
             }
             continue;
         }
-        if closed && whole {
-            // (its last point is its first, which the close goes back to)
-            let ps = &pieces[0].0;
-            polyline(&mut pb, &ps[..ps.len() - 1], true);
-            continue;
-        }
-        if closed && open && pieces.len() > 1 && pieces[0].0[0] == start {
-            // (the contour's start is in the picture: a corner, not two ends)
-            let (first, _) = pieces.swap_remove(0);
-            // the last piece is where the first was, unless there were only two
-            pieces[0].0.extend_from_slice(&first[1..]);
-        }
-        for (ps, _) in &pieces {
-            polyline(&mut pb, ps, false);
+        for (segs, closed) in in_pixels(&part, &m) {
+            // the pieces of the line in the window, and how far along it each starts
+            let period = dashes.map_or(1.0, Pattern::period);
+            let mut found: Vec<(Vec<Seg>, f64)> = vec![];
+            let Some(start) = segs.first().map(|s| s.points()[0]) else { continue };
+            let (mut along, mut open, mut whole) = (0.0, false, true);
+            for s in &segs {
+                win.pieces(s, &mut |s| {
+                    let (a, b) = (s.points()[0], s.end());
+                    let kept = match s {
+                        Seg::Line(_) => win.cut(a, b).map(|(p, q)| Seg::Line([p, q])),
+                        s => Some(*s),
+                    };
+                    if let Some(k) = kept {
+                        let p = k.points()[0];
+                        if !open || p != a {
+                            whole = whole && p == a && found.is_empty();
+                            let from = if dashes.is_some() { along + line_length(&m, a, p, period) } else { 0.0 };
+                            found.push((vec![], from));
+                        }
+                        if let Some(last) = found.last_mut() {
+                            if plain && !matches!(k, Seg::Line(_)) {
+                                last.0.extend(chords(&k));
+                            } else {
+                                last.0.push(k);
+                            }
+                        }
+                        open = k.end() == b;
+                    } else {
+                        open = false;
+                    }
+                    whole = whole && open;
+                    if dashes.is_some() {
+                        let long = if let Seg::Line(_) = s { line_length(&m, a, b, period) } else { curve_length(&m, s, tol) };
+                        along = (along + long) % period;
+                    }
+                });
+            }
+            if let Some(d) = dashes {
+                // (a dash over a closed contour's start is two, which meet there)
+                for (segs, from) in &found {
+                    let segs = segs.iter().map(|s| s.map(&place)).collect();
+                    if let Some(d) = d.later(*from) {
+                        dash_contour(&Contour::measure(segs, false, tol), &d, 0.0, &mut pb)?;
+                    }
+                }
+                continue;
+            }
+            if closed && open && !whole && found.len() > 1 && found[0].0[0].points()[0] == start {
+                // (the contour's start is in the picture: a corner, not two ends)
+                let (first, _) = found.swap_remove(0);
+                // the last piece is where the first was, unless there were only two
+                found[0].0.extend(first);
+            }
+            for (segs, _) in &found {
+                // (the line back to a closed contour's start is its close)
+                let back = closed && whole && matches!(segs.last(), Some(Seg::Line(_)));
+                emit(&mut pb, &segs[..segs.len() - back as usize], closed && whole, place);
+            }
         }
     }
-    Ok(pb.finish().map(Cow::Owned))
+    Ok(pb.finish().map(|p| (Cow::Owned(p), t)))
 }
 
 #[cfg(test)]
@@ -331,6 +516,72 @@ mod tests {
     fn a_wide_mark_over_letters() {
         for d in ["M-1 0L1e12 0L0 -1e12Z", "M-1e12 0L1e12 0L1e12 -1L-1e12 -1Z"] {
             alphas(&format!(r#"<text x="10" y="80" font-size="40"><tspan data-over="{d}" data-wide="1">x</tspan></text>"#));
+        }
+    }
+
+    fn opaque(body: &str) -> usize {
+        alphas(body).iter().filter(|&&a| a == 255).count()
+    }
+
+    #[test]
+    fn a_transform_that_shears_moves_or_squeezes_a_far_shape() {
+        assert_eq!(opaque(r#"<path d="M-1e12 -1e12H1e12V1e12H-1e12Z" transform="matrix(1 1 1 1.0000001 0 0)"/>"#), 10_000);
+        assert_eq!(opaque(r#"<rect width="8589934592" height="100" transform="translate(-4294967296)"/>"#), 10_000);
+        let clip = r#"<clipPath id="a"><rect width="8589934592" height="100" transform="translate(-4294967296)"/></clipPath><rect width="100" height="100" clip-path="url(#a)"/>"#;
+        assert_eq!(opaque(clip), 10_000);
+        same(r#"<path d="M0 0Q100 0 100 1e20H0Z" transform="scale(1 1e-14)"/>"#, r#"<path d="M0 0Q100 0 100 1e6H0Z"/>"#, 2);
+        same(r#"<path d="M0 0Q50 16777216 100 0ZM200000 0h10v10Z" transform="scale(1 0.000003814697265625)"/>"#, r#"<path d="M0 0Q50 64 100 0Z"/>"#, 1);
+        same(
+            r#"<path stroke="black" stroke-width="10" d="M0 50H8589934592" transform="translate(-4294967296 0)"/>"#,
+            r#"<rect y="45" width="100" height="10"/>"#,
+            0,
+        );
+    }
+
+    #[test]
+    fn a_near_contour_is_drawn_as_it_is_beside_a_far_one() {
+        let path = |how: &str, d: &str| format!(r#"<path fill="none" stroke="black" {how} d="{d}"/>"#);
+        for (how, d) in [
+            (r#"stroke-width="20" stroke-linecap="round""#, "M50 50h0"),
+            (r#"stroke-width="12" stroke-dasharray="200 10""#, "M20 20H60V60H20Z"),
+            (r#"stroke-width="10" stroke-dasharray="300 50""#, "M30 30H80V80H30Z"),
+            (r#"stroke-width="50" stroke-linecap="square""#, "M50 50Q50 55 99 55"),
+        ] {
+            same(&path(how, &format!("{d}M200000 0h10")), &path(how, d), 0);
+        }
+        // the start of a curve that goes far keeps its direction, and so its cap
+        let how = r#"stroke-width="50" stroke-linecap="square""#;
+        let a = alphas(&path(how, "M50 50Q50 90 2e6 90"));
+        assert!((26..50).all(|y| (26..74).all(|x| a[y * 100 + x] == 255)));
+    }
+
+    #[test]
+    fn a_curve_from_very_far_ends_where_it_ends() {
+        let b = 1u64 << 60;
+        for d in [format!("M{b} 50Q{b} 50 50 50"), format!("M{b} 50C{b} 50 {b} 50 50 50")] {
+            same(&format!(r#"<path fill="none" stroke="black" stroke-width="10" d="{d}"/>"#), r#"<rect x="50" y="45" width="50" height="10"/>"#, 0);
+        }
+    }
+
+    #[test]
+    fn a_dash_pattern_is_in_place_on_the_longest_lines() {
+        let b = 1u64 << 60;
+        let line = |dash: &str, d: &str| format!(r#"<path fill="none" stroke="black" stroke-width="6" stroke-dasharray="{dash}" d="{d}"/>"#);
+        // (2^60 is a whole number of periods of 16, and one more than one of 11)
+        same(&line("8 8", &format!("M-{b} 50H{b}")), &line("8 8", "M0 50H300"), 0);
+        same(&line("7 4", &format!("M-{b} 50H{b}")), &line("7 4", "M-1 50H300"), 0);
+        // a diagonal of sides 3 and 4: the reference starts 50 before the origin
+        let c = 1u64 << 57;
+        let offset = (5 * c as u128 - 50) % 11;
+        let near = format!(r#"<path fill="none" stroke="black" stroke-width="6" stroke-dasharray="7 4" stroke-dashoffset="{offset}" d="M-30 -40L300 400"/>"#);
+        same(&line("7 4", &format!("M-{} -{}L{} {}", 3 * c, 4 * c, 3 * c, 4 * c)), &near, 1);
+    }
+
+    #[test]
+    fn a_far_dot_and_a_curve_past_f32s_squares_do_not_panic() {
+        same("<path d=\"M-7e28 -5e27ZM5e26 -1e35L0 0L-1.4e-9 3e18L6e13 0\"/>", "<path d=\"M0 -9V109H109V-9Z\"/>", 0);
+        for d in ["M0 -7e11Q-1e35 0 3e26 1e26", "M0 -7e11C0 -1e35 3e26 0 -1e26 9"] {
+            alphas(&format!(r#"<path fill="none" stroke="black" stroke-width="7e32" d="{d}"/>"#));
         }
     }
 }

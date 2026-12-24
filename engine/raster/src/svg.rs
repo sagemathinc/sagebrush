@@ -917,7 +917,7 @@ fn draw_path(pix: &mut Pixmap, path: &tiny_skia::Path, st: &Style, t: Transform,
             Fill::Color(c) => Some(c),
             Fill::Current => Some(st.color),
         };
-        if let (Some(c), Some(p)) = (c, near::fill(path, &t, size)) {
+        if let (Some(c), Some((p, t))) = (c, near::fill(path, &t, size)) {
             pix.fill_path(&p, &solid(c, st.fill_opacity), st.fill_rule, t, mask);
         }
     }
@@ -934,11 +934,11 @@ fn draw_path(pix: &mut Pixmap, path: &tiny_skia::Path, st: &Style, t: Transform,
             // SVG can't use draws the stroke solid, as tiny-skia did
             let pattern = st.dash.as_ref().and_then(|d| dash::Pattern::new(d, st.dash_offset));
             let paint = solid(c, st.stroke_opacity);
-            if let Some(p) = near::stroke(path, &s, pattern.as_ref(), &t, size)? {
+            if let Some((p, t)) = near::stroke(path, &s, pattern.as_ref(), &t, size)? {
                 let scale = PathStroker::compute_resolution_scale(&t);
                 if (s.width * scale) as f64 <= near::FAR {
                     pix.stroke_path(&p, &paint, &s, t, mask);
-                } else if let Some(p) = p.stroke(&s, scale).as_ref().and_then(|p| near::fill(p, &t, size)) {
+                } else if let Some((p, t)) = p.stroke(&s, scale).as_ref().and_then(|p| near::fill(p, &t, size)) {
                     pix.fill_path(&p, &paint, FillRule::Winding, t, mask);
                 }
             }
@@ -978,8 +978,8 @@ fn clip_mask<'a>(ctx: &mut Ctx<'a>, el: &Element, t: Transform, parent: Option<&
                     None => ct,
                 };
                 let rule = if e.attr("clip-rule") == Some("evenodd") { FillRule::EvenOdd } else { FillRule::Winding };
-                if let Some(p) = near::fill(&p, &et, (ctx.w, ctx.h)) {
-                    m.fill_path(&p, rule, true, et);
+                if let Some((p, t)) = near::fill(&p, &et, (ctx.w, ctx.h)) {
+                    m.fill_path(&p, rule, true, t);
                 }
             } else if !matches!(e.name.as_str(), "title" | "desc") {
                 return Err(Fail::Input(format!("a <{}> in a clipPath", e.name)));
