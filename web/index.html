@@ -2222,7 +2222,9 @@ function sayNotLeft(err) {
   statusEl.textContent = m;
   wsBrowser?.say(m);
 }
-addEventListener("unhandledrejection", (ev) => { if (ev.reason?.leaving) { ev.preventDefault(); sayNotLeft(ev.reason); } });
+addEventListener("unhandledrejection", (ev) => { if (ev.reason?.leaving) { ev.preventDefault(); sayNotLeft(ev.reason); }
+  // (an opening another took the place of: what the person asked for last is shown, nothing went wrong)
+  else if (ev.reason?.navWon) ev.preventDefault(); });
 // (closing the page while notebooks left have saves still being written,
 // or not kept: the browser asks first, they are only here; the shown
 // one's own saves don't count.  The listener is there only meanwhile: a

@@ -3259,17 +3259,20 @@ export function createNotebook(root, opts = {}) {
     if (seq === mine.saveSeq && mine.followers?.has(shown) && !shown.inflight) lastJson = null;
   }
   function saveSucceeded(mine, seq) {
+    aside.delete(mine);
     if (unkept.get(mine)?.why?.shown) unkept.delete(mine); // (an earlier text of it, refused, its copy not kept)
     if ((failed.get(mine)?.seq ?? Infinity) <= seq) failed.delete(mine);
   }
   // (`why`: absent for a conflict (changed elsewhere); for a save refused or failed again when sent once more,
   // { refused, message }, passed to the page so that what it names and says is what happened)
+  const aside = new WeakMap(); // (a document whose last save was kept as a copy only, until one of it is made: saveFailure)
   async function keepDetached(key, doc, theirs, why = null) {
     if (discarded.has(key)) return;
     const what = why ? `couldn't be saved${why.shown ? "" : " after it was closed here"} (${why.refused ? "refused" : "failed"}: ${why.message})` : "changed elsewhere after it was closed here";
     try {
       if (!detachedConflict) throw new Error(`${what}, and not kept`);
       await detachedConflict(doc, theirs, key, why);
+      aside.set(key, new Error(`${doc.name ?? "a notebook"} ${what}: your changes are in a copy`));
       unkept.delete(key);
       leftSettled(key);
       guard();
@@ -4682,7 +4685,7 @@ export function createNotebook(root, opts = {}) {
     saveFailure(key) {
       const f = failed.get(key);
       if (f) return key === shown ? f.error : Object.assign(new Error(`${f.sent?.name ?? "a notebook"}, a notebook you left: ${f.error?.message ?? f.error}`), { left: key });
-      return unkept.get(key)?.error ?? null;
+      return unkept.get(key)?.error ?? aside.get(key) ?? null;
     },
     /** Resolves once no save of the notebook or file `key` (its store's id or saveKey) is under way. */
     async settled(key) { while (unsettled.has(key)) await unsettled.get(key); },
