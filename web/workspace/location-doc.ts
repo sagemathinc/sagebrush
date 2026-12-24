@@ -135,6 +135,7 @@ export class LocationDoc {
   private sent: Flight[] = []; // (writes of ours that may have landed, or may yet, without an answer)
   private readMs = 0; // (how long the slowest read of it took: a big file on a slow line isn't given up on)
   private unknown = false; // (one of them since the file was last looked at: what it has isn't known)
+  private undone = false; // (asked about a file that may have in it a write of ours that the person has undone since: what they have is in no file, and nothing's merged)
   private disputed: string | null = null; // (the version the view can't show, asked about: the text here didn't come from it)
   private choice = 0; // (each click on the question numbered: the last one counts)
   private asks = 0; // (each time the person is asked numbered)
@@ -160,7 +161,7 @@ export class LocationDoc {
   /** the sha the person's text came from (to keep unsaved text across a reload: restore) */
   baseSha(): string | null { return this.draft ? this.draft.base : this.base && this.base.sha !== this.disputed ? this.base.sha : null; }
   /** whether some of the person's text isn't in the file */
-  unsaved(): boolean { return this.draft !== null || (this.base !== null && (this.latest !== this.saved || this.unknown)); }
+  unsaved(): boolean { return this.draft !== null || (this.base !== null && (this.latest !== this.saved || this.unknown || this.undone)); }
   /** the last write of ours that hasn't answered, if any (kept with unsaved text over a reload of the page: restore) */
   unanswered(): Sent | null { const x = this.sent.at(-1); return x ? { text: x.text, on: x.on } : null; }
   /** whether a write of ours may still land, on the file as it was last seen */
@@ -196,11 +197,17 @@ export class LocationDoc {
     this.hear();
     const f = dec(r.bytes);
     // (`saved` is what both sides began with, and nothing else of ours may be in theirs)
-    const known = this.base !== null && !this.draft && !this.unknown && !this.sent.length && this.disputed === null;
+    const known = this.base !== null && !this.draft && !this.unknown && !this.undone && !this.sent.length && this.disputed === null;
+    const unsure = this.unknown || this.sent.length > 0;
     const ours = f !== null && this.sent.some((x) => x.text === f.text && x.on !== r.sha256);
     if (f && !ours && !chosen && f.text !== this.latest && r.sha256 !== this.baseSha() && this.ev.composing?.()) { this.recheck = true; return false; }
-    // (everything typed was undone, and a write of it that never answered is in what's there now, with a change of theirs)
-    const back = f !== null && this.unknown && !chosen && this.base !== null && !this.draft && this.latest === this.saved && f.text !== this.saved && !ours && this.sent.some((x) => x.text !== this.saved && this.ev.merge?.(this.saved, x.text, f.text) === f.text);
+    // (everything typed was undone, and a write of it that never answered may be in what's there now, with a change of
+    //  theirs: it isn't only where that has the place as it was before the write)
+    const back = f !== null && this.unknown && !chosen && this.base !== null && !this.draft && this.latest === this.saved && f.text !== this.saved && !ours && this.sent.some((x) => {
+      if (x.text === this.saved || !this.ev.merge) return false;
+      const both = this.ev.merge(this.saved, x.text, f.text);
+      return both === null || both === f.text;
+    });
     this.looked(r.sha256, asked);
     const keep = !chosen || this.latest !== typed;
     // (a write of ours that landed without an answer: the person's text since is written over it, as after any save)
@@ -208,6 +215,7 @@ export class LocationDoc {
       this.base = { sha: r.sha256, version: r.version };
       this.saved = f!.text;
       this.form = f;
+      this.undone = false;
       this.draft = null;
       this.theirs = null;
       this.done++;
@@ -223,6 +231,7 @@ export class LocationDoc {
         this.base = { sha: r.sha256, version: r.version };
         this.saved = f.text;
         this.form = f;
+        this.undone = false;
         this.draft = null;
         this.theirs = null;
         this.set({ kind: this.loc.writable() ? "saving" : "clean" });
@@ -239,11 +248,13 @@ export class LocationDoc {
         void this.save();
       } else {
         this.theirs = { version: r.version, sha: r.sha256 };
+        this.undone ||= back || unsure;
         this.set({ kind: "conflict", why: "changed" });
       }
       this.lookAgain();
       return false;
     }
+    this.undone = false;
     this.draft = null;
     this.theirs = null;
     this.failedChoice = null;
@@ -421,6 +432,7 @@ export class LocationDoc {
     if (!this.alive) return;
     // (changed there meanwhile: read, to merge the two, or ask; a write before this one never answered: asked)
     if ("conflict" in r && this.ev.merge && known) { await this.read(); return; }
+    if ("conflict" in r && !known) this.undone = true;
     this.took(r, value, out);
     this.lookAgain();
   }
@@ -432,6 +444,7 @@ export class LocationDoc {
       this.base = { sha: r.sha256, version: r.version };
       this.saved = value;
       this.form = dec(enc.encode(out));
+      this.undone = false;
       this.draft = null;
       this.theirs = null;
       this.set(this.latest === value ? { kind: "clean" } : { kind: "saving" });
@@ -449,6 +462,7 @@ export class LocationDoc {
     this.base = { sha: r.sha256, version: r.version };
     this.form = f;
     this.saved = f.text;
+    this.undone = false;
     this.draft = null;
     this.theirs = null;
     this.failedChoice = null;
