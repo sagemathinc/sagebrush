@@ -2,7 +2,7 @@
 ends, a return() with no function of its own running (in a loop of the global environment, eval()'s and with()'s), and
 the end of the host's own stack in deeply nested evaluations."""
 
-from .eval import LOOP_FRAMES, UNFORCED, EnvFrame, LazyArg, NotSupported, RError, _Promise, _ReturnJump
+from .eval import LOOP_FRAMES, UNFORCED, EnvFrame, LazyArg, NotSupported, RError, _own_entry, _Promise, _ReturnJump
 from .values import NULL, Lang, Sym
 
 # (a return() in an argument, in a loop at top level, R 4.5.3.  Of the first, called with at least so many arguments, it
@@ -204,8 +204,14 @@ def returned(sess, e, val, konts):
         from .errors import context_call
         raise RError("no function to return from, jumping to top level", context_call(sess))
     jump = _ReturnJump(sess.frame, val, sess.visible)
-    if sess.scopes or sess.data_columns is not None:
-        raise jump
+    jump.written = _own_entry(sess.scopes)
+    if jump.written is not None:
+        if jump.written[1]:
+            raise jump
+        # (written in a with() that has ended, R 4.5.3: h <- with(list(y = 2), F(return(y))); h() is an error in h())
+        raise RError("no function to return from, jumping to top level", _argument_call(sess, konts))
+    if sess.data_columns is not None:
+        raise NotSupported("return() in a model formula's variable")
     if sess.frame is None:
         outer, i, context = None, len(konts) - 1, False
         while i >= 0 and not _promised(sess, konts[i]):
@@ -221,6 +227,10 @@ def returned(sess, e, val, konts):
         if (k[1] if k[0] in ("closure", "closure_exit") else k[4] if k[0] == "environment" else
                 k[1][4] if k[0] == "eval_exit" else UNFORCED) is sess.frame:
             raise jump
+    from .withdata import NULLS
+    if (sess.frame, None) in NULLS:
+        # (a with(NULL, ...) that runs in the environment the return() is written in ends with it)
+        raise jump
     raise RError("no function to return from, jumping to top level", _argument_call(sess, konts) or (e if context else None))
 
 

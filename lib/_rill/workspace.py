@@ -48,7 +48,8 @@ def _flag(v, what):
 def _frame(sess):
     """The environment ls, rm and exists(inherits = FALSE) act on: the innermost with() environment, else the
     global one (rill-tests/env/test_2.R)."""
-    return sess.scopes[-1][0] if sess.scopes else sess._bindings(sess.frame)
+    own = sess._own_scopes()
+    return own[-1] if own else sess._bindings(sess.frame)
 
 
 def _target(sess, call, args, what):
@@ -61,7 +62,7 @@ def _target(sess, call, args, what):
         pos = _arg(args, "name")
         pos = _arg(args, "pos") if pos is None else pos
         if pos is None:
-            return _frame(sess), (False if sess.scopes else sess.frame)
+            return _frame(sess), (False if sess._own_scopes() else sess.frame)
         frame = envs._frame(sess, pos, call, what, kind="pos")
     return envs._bindings(sess, frame, what), frame
 
@@ -131,6 +132,9 @@ def _ls(sess, call, args):
     a = _arg(args, "sorted")
     srt = True if a is None else _flag(a, "sorted")
     env, frame = _target(sess, call, args, "ls()")
+    if ".data" in env or getattr(frame, "mask", None) is not None:
+        # (dplyr's masks: what R lists for one isn't its columns)
+        raise NotSupported("ls() of a dplyr verb's environment")
     env = envs.names_of(frame, env)
     if not srt and frame is False:
         raise NotSupported("ls(sorted = FALSE) of a with() environment")

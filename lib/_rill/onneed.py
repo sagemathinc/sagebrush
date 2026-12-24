@@ -6,10 +6,11 @@ from .eval import Callback, NotSupported, RError, _condition
 from .values import MISSING, RPairlist, user_marked
 
 
-def on_need(name, body):
-    """The builtin name whose steps are body(sess, call, args), a generator that reads each argument with value()."""
+def on_need(name, body, own_visibility=False):
+    """The builtin name whose steps are body(sess, call, args), a generator that reads each argument with value().
+    own_visibility: the steps set sess.visible themselves."""
     def run(sess, call, args):
-        return Callback(_steps(name, call, body(sess, call, args)), frame_call=call, frame_names=(name,))
+        return Callback(_steps(name, call, body(sess, call, args)), own_visibility, frame_call=call, frame_names=(name,))
     return run
 
 

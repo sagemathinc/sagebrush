@@ -584,7 +584,8 @@ export class IdbStore {
    * instead of j: the stored j kept (a save whose T1 was refused, 2c-1d-iii §1); `unjournaled`: the record's mark
    * (true or "too-large"), written with it, or none; `at` with `proof`: the versions the record's value is (its base's
    * proof, web/journal/store.js), written with it, or none (a value no version holds); `from` with `proof`, a marked
-   * record's: the versions its value was merged with (its base's proof). */
+   * record's: the versions its value was merged with (its base's proof).  `opts.committed(rev)`: called as the write
+   * commits, before any other store or tab is told of it and before any read that finds it resolves. */
   async save(doc, opts = {}) {
     if (!this.db) return "not saved: this browser has no storage";
     if (retiredConnections.has(this.db)) return "not saved: notebook storage changed, reload this page";
@@ -641,7 +642,7 @@ export class IdbStore {
           noteToken(tx, { ident: this.id, rev: rec.rev, kind: "notebook", chain: null }).catch(() => { try { tx.abort(); } catch {} });
         }
       };
-      tx.oncomplete = () => resolve(result);
+      tx.oncomplete = () => { resolve(result); if (result?.rec) opts.committed?.(result.rec.rev); };
       tx.onerror = () => reject(tx.error);
       // (stopped without a request's error (out of room at its commit, or a handler that threw): not saved, said, never
       // a save left waiting (2c-1d-iii D1))

@@ -13,7 +13,7 @@ import math
 
 from . import mem
 from .dfops import CARRIED, _plainly, carried, error, renewed
-from .eval import LazyArg, NotSupported, RError, _LoopJump
+from .eval import LazyArg, NotSupported, RError, _LoopJump, ended
 from .factors import is_factor
 from .framecol import unique_columns
 from .frames import _is_time_column, class_last, is_df, nrow_of
@@ -482,13 +482,13 @@ def within(sess, call, args):
     with mem.reserve(len(data.data), "character"):
         scope = WithinScope(_scope(data))
         sess.note_bindings(scope)
-        sess.scopes.append((scope, len(sess.stacks)))
+        sess.scopes.append([scope, len(sess.stacks)])
         try:
             sess.evaluate(expr)
         except (RError, _LoopJump):
             raise NotSupported("an error inside within()")
         finally:
-            sess.scopes.pop()
+            ended(sess.scopes.pop())
     sess.warnings[before:] = [(None if c is WithinScope.eval_call else c, m) for c, m in sess.warnings[before:]]
     made = [k for k in scope if k not in names]
     made.reverse()

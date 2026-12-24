@@ -117,8 +117,6 @@ def _enter(sess, e, st, what, k):
     f = user_function(sess, name)
     value = st["new"] if what == "set" else None
     if isinstance(f, RClosure):
-        if sess.scopes or sess.data_columns is not None:
-            raise NotSupported("a user closure called inside a data environment")
         tmp = _Promise(sym("*tmp*"), sess.frame)
         tmp.value = x
         actuals = [(None, tmp)] + [(t, sess._promise(a)) for t, a in lv.args[1:]]

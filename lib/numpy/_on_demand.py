@@ -659,6 +659,18 @@ def savetxt(fname, X, fmt="%.18e", delimiter=" ", newline="\n", header="", foote
             f.write(text)
 
 
+def _loadtxt_int(dtype):
+    """The reader of an integer field: one the dtype can't hold is a ValueError, as in NumPy's C reader (bool: an int64)"""
+    lo, hi = (-2 ** 63, 2 ** 63 - 1) if dtype.kind == "b" else (int(np.iinfo(dtype).min), int(np.iinfo(dtype).max))
+
+    def conv(t):
+        v = int(t)
+        if lo <= v <= hi:
+            return v
+        raise ValueError
+    return conv
+
+
 def _loadtxt_field(t, conv, dtype, row, col):
     """One field as NumPy's C reader reads it: Python's whitespace around an ASCII number with no underscores (a complex
     one by its own grammar, which may have such whitespace inside its parentheses)"""
@@ -746,8 +758,16 @@ def loadtxt(fname, dtype=float, comments="#", delimiter=None, skiprows=0, usecol
 
 def _loadtxt_rows(lines, dtype, comment, markers, delimiter, skiprows, usecols):
     import numpy as _self
+    if comment is not None:
+        # (the checks of NumPy's C reader, whose delimiter None is any whitespace)
+        if comment in "\r\n":
+            raise TypeError("control character 'comment' cannot be a newline (`\\r` or `\\n`).")
+        if comment == delimiter:
+            raise TypeError("The values for control characters 'comment' and 'delimiter' are incompatible")
+        if delimiter is None and comment.isspace():
+            raise TypeError("The values for control characters 'delimiter' and 'comment' are incompatible")
     kind = _self.dtype(dtype).kind
-    conv = str if kind in "UO" else _loadtxt_complex if kind == "c" else int if kind in "iub" else float
+    conv = str if kind in "UO" else _loadtxt_complex if kind == "c" else _loadtxt_int(_self.dtype(dtype)) if kind in "iub" else float
     rows, ncols = [], None
     # (as NumPy's C reader: a line ends at a newline only, not at str.splitlines' other ends; with a delimiter, a
     # line of blanks is a row, and a field's blanks are its own)

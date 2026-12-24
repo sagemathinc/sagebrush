@@ -1,0 +1,13 @@
+{
+ "cases": [
+  {
+   "id": "cut-near-breaks",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  2  1  1  2 NA NA  1\n[1]  2  2  1 NA NA  1  1\n[1]  1  1  1  2 NA NA  1\n[1]  2  1  1  2 NA  1  1\n[1]  2  2  1  2 NA  1  1\n[1] 2 1 1\n"
+  }
+ ],
+ "file": "rill-tests/fac/test_15.R",
+ "format": "rill-out",
+ "v": 1
+}
