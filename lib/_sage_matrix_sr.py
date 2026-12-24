@@ -712,6 +712,7 @@ class _SRFractions:
         # (over QQ(I) a multivariate ring in one variable can't factor yet)
         self.ring = _sa().PolynomialRing(self.field, max(len(atoms), 2), "g")
         self.gens = dict(zip([t._s for t in self.atoms], self.ring.gens()))
+        self.sums = {}
 
     def _parts(self, c):
         """The rational coefficients of a constant c (of 1, and of I)."""
@@ -743,9 +744,12 @@ class _SRFractions:
             if c == 0 and n < 0:
                 raise ZeroDivisionError("division by zero")
             return c ** n, {p: k * n for p, k in powers.items()}
-        values = [self.value(u) for u in t.operands()]
         if op == "add":
-            return self._sum(values, reduced)
+            key = t._s, reduced
+            if key not in self.sums:
+                self.sums[key] = self._sum([self.value(u) for u in t.operands()], reduced)
+            return self.sums[key]
+        values = [self.value(u) for u in t.operands()]
         c, powers = self.number(1), {}
         for d, other in values:
             c *= d
@@ -773,7 +777,9 @@ class _SRFractions:
         powers = dict(least)
         if reduced:
             total, content = self._normalized(total)
-            for p, n in [] if total.is_constant() else total.factor():
+            degree = max(sum(e) for e in total.dict())
+            # (a polynomial of degree 1 is irreducible)
+            for p, n in [(total, 1)][:degree] if degree < 2 else total.factor():
                 p, u = self._normalized(p)
                 powers[p] = powers.get(p, 0) + n
             # (the product of the normalized factors is normalized)
@@ -799,7 +805,7 @@ class _SRFractions:
     def expression(self, denominator, restore):
         """A denominator as an integer times a product of powers in SR."""
         content, powers = denominator
-        d = _sa().SR(content)
+        d = _sa().SR(1)
         for p, n in powers.items():
             q = _sa().SR(0)
             for exponents, c in p.dict().items():
@@ -812,19 +818,23 @@ class _SRFractions:
                 q += term
             if n == 1 and content != 1 and len(powers) == 1:
                 q = (q * content).expand()
-                d = _sa().SR(1)
+                content = 1
             d *= q.subs(restore) ** n
-        return d
+        return content * d
 
 
 def _sr_associated(a, b, integral=False):
-    """Whether a/b is a constant in QQ or QQ(I) (an integer if integral)."""
+    """Whether a/b is a constant in QQ or QQ(I). If integral, one that is
+    rational, or rational times I, is also an integer (times I)."""
     if a._s == b._s:
         return True
     t = _sr_rational_form(a / b)[0]
     fractions = _SRFractions([t])
     c, powers = fractions.value(t)
-    return not powers and (not integral or all(q.denominator == 1 for q in fractions._parts(c)))
+    if powers or not integral:
+        return not powers
+    parts = [q for q in fractions._parts(c) if q]
+    return len(parts) == 2 or parts[0].denominator == 1
 
 
 def _sr_written_denominator(x, den):
@@ -834,6 +844,13 @@ def _sr_written_denominator(x, den):
     factored = fraction.factor().denominator()
     if _sr_associated(factored.subs(restore), den, integral=True):
         den = factored
+    elif den._op()[0] == "add":
+        # A sum inside a power or product, such as 1/(sqrt(2)/x - 1).
+        factored = fraction.simplify_rational().factor().denominator()
+        if factored._op()[0] == "add" and str(factored).startswith("-"):
+            factored = (-factored).expand()  # x - 1, not -x + 1
+        if _sr_associated(factored.subs(restore), den, integral=True):
+            den = factored
     # Keep a common denominator in its original form, e.g. x^2 - 1.
     if fraction._op()[0] == "add":
         raw = _sa().SR(1)
@@ -841,7 +858,7 @@ def _sr_written_denominator(x, den):
             raw = _sr_lcm(raw, term.denominator(), entry=True)
         scale = _sr_rational((raw / den).factor())
         if isinstance(scale, (int, _F)):
-            if scale == 1:
+            if scale == 1 or scale == -1:
                 den = raw
             else:
                 if raw._op()[0] == "add":
@@ -851,6 +868,8 @@ def _sr_written_denominator(x, den):
                     numerator = (fraction * raw).factor().expand()
                     if numerator._op()[0] == "add" and raw._op()[0] != "add":
                         den = raw
+        elif _sr_associated(raw.subs(restore), den.subs(restore), integral=True):
+            den = raw  # (they differ by a factor with I)
     else:
         raw = fraction.denominator()
         if raw._s != den._s and raw._op()[0] == "add":
@@ -1043,18 +1062,28 @@ def common_denominator(entries):
     one = d = _sa().SR(1)
     initial = None
     content, powers = 1, {}
+    known = {}
     for x, form in zip(entries, forms):
-        n, factors = value = fractions.denominator(form)
-        den = fractions.expression(value, restore)
-        written = _sr_written_denominator(x, den) if factors else den
-        if _sr_associated(written, den, integral=True):
-            den = written
+        if form._s in known:
+            n, factors = known[form._s]
+        else:
+            n, factors = known[form._s] = fractions.denominator(form)
         content = _math.lcm(content, n)
         for p, k in factors.items():
             powers[p] = max(k, powers.get(p, 0))
+        if len(powers) > 6:
+            # The search for Sage's form expands products of these factors,
+            # which takes 2^n steps for n of them (#22766).
+            d = None
+        if d is None:
+            continue
+        den = fractions.expression((n, factors), restore)
+        written = _sr_written_denominator(x, den) if factors else den
+        if _sr_associated(written, den, integral=True):
+            den = written
         written = _sr_lcm(d, den, initial=initial)
         least = fractions.expression((content, powers), restore)
         d = written if roots or _sr_associated(written, least) else least
         if initial is None and d._s != one._s:
             initial = d
-    return d
+    return fractions.expression((content, powers), restore) if d is None else d

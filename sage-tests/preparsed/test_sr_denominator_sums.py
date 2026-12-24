@@ -1,5 +1,5 @@
 # Generated from ../test_sr_denominator_sums.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_0 = Integer(0); _sage_const_7 = Integer(7); _sage_const_80 = Integer(80); _sage_const_3 = Integer(3); _sage_const_1p5 = RealNumber('1.5'); _sage_const_20 = Integer(20); _sage_const_8 = Integer(8); _sage_const_60 = Integer(60)# matrix(SR).denominator() of sums that factor() leaves uncombined, such as 1/x - 1.
+_sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_0 = Integer(0); _sage_const_7 = Integer(7); _sage_const_80 = Integer(80); _sage_const_3 = Integer(3); _sage_const_1p5 = RealNumber('1.5'); _sage_const_20 = Integer(20); _sage_const_8 = Integer(8); _sage_const_60 = Integer(60); _sage_const_5 = Integer(5); _sage_const_23 = Integer(23); _sage_const_12 = Integer(12); _sage_const_24 = Integer(24)# matrix(SR).denominator() of sums that factor() leaves uncombined, such as 1/x - 1.
 var('x y')
 for s in [_sage_const_1 /x, -_sage_const_1 /x, _sage_const_2 /x, _sage_const_1 /(_sage_const_2 *x), _sage_const_1 /(x+_sage_const_1 ), -_sage_const_1 /(x+_sage_const_1 ), _sage_const_1 /(x*y), _sage_const_1 /(x**_sage_const_2 -_sage_const_1 ), _sage_const_1 /(x-_sage_const_1 ), y/x, _sage_const_1 /x**_sage_const_2 , _sage_const_1 /(x+y), _sage_const_1 /(y+_sage_const_1 ), _sage_const_1 /sin(x)]:
     d = matrix(SR, [[s - _sage_const_1 ]]).denominator()
@@ -46,3 +46,8 @@ for k in range(_sage_const_60 ):
     q = R(n.expand()) / (R(d.expand()) * lcm([R(b.denominator()) for a, b in v]))
     if not R(q.numerator()).degree() == _sage_const_0  == R(q.denominator()).degree(): bad.append(v)
 print(len(bad), bad[:_sage_const_3 ])
+# Constants: Sage's sign and factor where the coefficients have roots or I, and many different denominators.
+for v in [[_sage_const_1 /(sqrt(_sage_const_2 )/x - _sage_const_1 )], [_sage_const_1 /((_sage_const_1  + I)*x + _sage_const_1 )], [_sage_const_1 /(I*x + _sage_const_1 ) + _sage_const_1 /(I*x - _sage_const_1 )], [_sage_const_1 /((_sage_const_2  + I)*x + _sage_const_5 )], [_sage_const_1 /((_sage_const_1  + I)*x + _sage_const_2 )], [_sage_const_1 /x + _sage_const_1 /(I*x + y)], [_sage_const_1 /(x + k) for k in range(_sage_const_1 , _sage_const_23 )]]:
+    print(v[:_sage_const_3 ], '|', matrix(SR, [v]).denominator())
+print(matrix(SR, [[_sage_const_1 /((_sage_const_1  + I)*x + _sage_const_1 ), _sage_const_1 /((_sage_const_1  - I)*x + _sage_const_1 )]]).denominator().expand())
+print(matrix(SR, _sage_const_12 , _sage_const_12 , lambda i, j: _sage_const_1 /(x + i + j + _sage_const_1 )).denominator() == prod([x + k for k in range(_sage_const_1 , _sage_const_24 )]))

@@ -45,3 +45,8 @@ for k in range(60):
     q = R(n.expand()) / (R(d.expand()) * lcm([R(b.denominator()) for a, b in v]))
     if not R(q.numerator()).degree() == 0 == R(q.denominator()).degree(): bad.append(v)
 print(len(bad), bad[:3])
+# Constants: Sage's sign and factor where the coefficients have roots or I, and many different denominators.
+for v in [[1/(sqrt(2)/x - 1)], [1/((1 + I)*x + 1)], [1/(I*x + 1) + 1/(I*x - 1)], [1/((2 + I)*x + 5)], [1/((1 + I)*x + 2)], [1/x + 1/(I*x + y)], [1/(x + k) for k in range(1, 23)]]:
+    print(v[:3], '|', matrix(SR, [v]).denominator())
+print(matrix(SR, [[1/((1 + I)*x + 1), 1/((1 - I)*x + 1)]]).denominator().expand())
+print(matrix(SR, 12, 12, lambda i, j: 1/(x + i + j + 1)).denominator() == prod([x + k for k in range(1, 24)]))
