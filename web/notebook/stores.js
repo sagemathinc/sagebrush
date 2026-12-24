@@ -559,8 +559,9 @@ export class IdbStore {
   }
   /** Empty Trash takes the workspace lock exclusively. Keep it shared from the existence check
    * through the update, including a detached writer's recovery. Other writers can share it, so
-   * still compare and swap against the revision that supplied the document. */
-  updateExisting(change, { patches = null, recover = null } = {}) {
+   * still compare and swap against the revision that supplied the document. `turn`: the save's, if it was queued
+   * (the journal store's queued). */
+  updateExisting(change, { patches = null, recover = null, turn = null } = {}) {
     return underLock(false, async () => {
       let current = await this.loadRecord();
       if (!current) return { removed: true };
@@ -572,7 +573,7 @@ export class IdbStore {
         if (recover) current = await recover();
         const doc = change(current);
         if (!doc) return { conflict: current };
-        return await this.save({ ...doc, baseRev: current.rev ?? 0 }, { lockHeld: true });
+        return await this.save({ ...doc, baseRev: current.rev ?? 0 }, { lockHeld: true, ...(turn ? { turn } : {}) });
       } finally {
         lockedUpdates.delete(this);
         if (patches) lockedUpdates.delete(patches);
