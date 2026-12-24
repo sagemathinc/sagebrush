@@ -1583,7 +1583,7 @@ export function createNotebook(root, opts = {}) {
     });
     // (a run of this cell is on its way: unqueue() leaves its marks and Stop alone until it ends)
     // (the cell object counted, not `cell` as done() may rebind it to the one a reopened notebook shows)
-    const counted = cell, input = store?.recorder?.input;
+    const counted = cell, input = store?.inputJournal;
     // Only a started run owns the output. A queued Run all cell still shows the previous run.
     const replaceOutput = () => { clear(); counted.executing = executed; };
     let started = false, below;
@@ -2270,7 +2270,7 @@ export function createNotebook(root, opts = {}) {
   }
   // execCommand sends its input event synchronously, with type insertText.
   function insertCompletion(cell, text) {
-    const input = store?.recorder?.input;
+    const input = store?.inputJournal;
     if (input) input.completing = cell.ta;
     try { document.execCommand("insertText", false, text); }
     finally { if (input) input.completing = null; }
@@ -2662,12 +2662,13 @@ export function createNotebook(root, opts = {}) {
     announce("Cell restored");
     reactiveSync();
   }
-  function paste(cell, above) {
+  function paste(cell, above, e) {
     if (!clip) return;
     let at = cell, first = null;
     for (const c of above ? [...clip].reverse() : clip) {
       const n = addCell(c.code, above ? { before: (first ?? at).el } : { after: at.el }, false, c.type);
       if (keepsAttachments(n.type)) n.attachments = copyAttachments(c.attachments);
+      store?.inputJournal?.pasteCell(e, n.id, n.ta.value);
       if (n.type === "markdown") renderMd(n);
       if (above) first = n; else at = n;
     }
@@ -2709,7 +2710,7 @@ export function createNotebook(root, opts = {}) {
           case "d": if (twice("d")) remove(cell, true); break;
           case "z": undelete(); break;
           case "x": clip = [{ type: cell.type, code: cell.ta.value, attachments: copyAttachments(cell.attachments) }]; remove(cell, true); break;
-          case "v": paste(cell, e.shiftKey); break;
+          case "v": paste(cell, e.shiftKey, e); break;
           case "m": if (e.shiftKey) merge(cell); else if (cell.type !== "markdown") { setType(cell, "markdown"); schedule(); select(cell); } break;
           case "y": if (cell.type !== "code") { setType(cell, "code"); schedule(); select(cell); } break;
           case "r": if (cell.type !== "raw") { setType(cell, "raw"); schedule(); select(cell); } break;
@@ -3049,6 +3050,7 @@ export function createNotebook(root, opts = {}) {
         typed = true; cell.blocksText = v; setText(cell, v); cell.ta.dispatchEvent(new Event("input"));
       },
       onKey: (e) => mdKey(cell, e),
+      onBlockKey: (e, from, to) => { if (!locked()) store?.inputJournal?.blockKey(e, cell.id, from, to); },
       onEdge: (up) => { const to = up ? prevCell(cell) : nextCell(cell); if (!to) return false; edit(to, up ? "end" : "start"); return true; },
     });
     cell.blocks = b;
@@ -4244,7 +4246,7 @@ export function createNotebook(root, opts = {}) {
   }
   // Set a cell's text, keeping the caret where it was if it is being edited.
   function setInput(cell, text, agent) {
-    if (agent && cell.ta.value !== text) store?.recorder?.input?.agent(agent, cell.id, cell.ta.value, text);
+    if (agent && cell.ta.value !== text) store?.inputJournal?.agent(agent, cell.id, cell.ta.value, text);
     const focused = document.activeElement === cell.ta, s0 = cell.ta.selectionStart, s1 = cell.ta.selectionEnd;
     setText(cell, text);
     if (focused) cell.ta.setSelectionRange(Math.min(s0, text.length), Math.min(s1, text.length));
@@ -4288,7 +4290,7 @@ export function createNotebook(root, opts = {}) {
       const cell = cellById(c.id);
       if (!cell) throw new Error(`no cell ${c.id}`);
       if (c.type && c.type !== cell.type) {
-        if (agent && (c.code == null || c.code === cell.ta.value)) store?.recorder?.input?.agent(agent, cell.id, "", "");
+        if (agent && (c.code == null || c.code === cell.ta.value)) store?.inputJournal?.agent(agent, cell.id, "", "");
         setType(cell, c.type);
       }
       if (typeof c.code === "string" && c.code !== cell.ta.value) setInput(cell, c.code, agent);
@@ -4300,7 +4302,7 @@ export function createNotebook(root, opts = {}) {
       const after = c.after === null ? null : c.after !== undefined ? cellById(c.after) : cells().at(-1);
       if (c.after && !after) throw new Error(`no cell ${c.after}`);
       const cell = addCell(c.code ?? "", after ? { after: after.el } : { first: true }, false, c.type ?? "code", c.id ?? null);
-      if (agent) store?.recorder?.input?.agent(agent, cell.id, "", cell.ta.value);
+      if (agent) store?.inputJournal?.agent(agent, cell.id, "", cell.ta.value);
       ids.push(cell.id);
       if (cell.type === "markdown") renderMd(cell);
       else if (cell.type === "code") changed.push(cell.id);
@@ -4309,7 +4311,7 @@ export function createNotebook(root, opts = {}) {
     for (const id of changes.remove ?? []) {
       const cell = cellById(id);
       if (!cell) continue;
-      if (agent) store?.recorder?.input?.agent(agent, cell.id, cell.ta.value, "");
+      if (agent) store?.inputJournal?.agent(agent, cell.id, cell.ta.value, "");
       if (active === cell) activate(null);
       cell.el.remove();
       runOver(cell);
