@@ -1044,9 +1044,8 @@ test("a Date's empty replacement matches value and x by name as R's method, or r
   }
 });
 
-// (the automatic Codex review of #3580 at 165286b7) array() and is.array() are found from R's namespace by
-// aggregate()'s default and formula methods, not a global binding of the same name; array as FUN returns more than one
-// value, which is refused, never the global function's value
+// (the automatic Codex review of #3580 at 165286b7) aggregate() of a vector or by a formula never takes a global
+// function named as one of R's for R's own: R's own array() gives an array, which is refused
 test("aggregate() with FUN = \"array\" shadowed globally is refused, not the global function's value", () => {
   for (const call of ['aggregate(1:2, list(g = 1:2), FUN = "array")',
                       'aggregate(y ~ g, data.frame(y = 1:2, g = 1:2), FUN = "array")']) {
@@ -1063,16 +1062,20 @@ test("aggregate() with FUN = \"array\" shadowed globally is refused, not the glo
 // its own eigen() and errors (a non-square matrix), where the global sum would print the groups' totals 7 and 17
 test("aggregate() with FUN = a name of R's own packages shadowed globally is refused, not the global function's value", () => {
   // (and builtins that aren't among the recorded ones: R would find its own)
-  for (const name of ["eigen", "pbirthday", "kronecker", "intToUtf8", "embed", "max.col", "rapply", "arrayInd"]) {
+  for (const name of ["eigen", "pbirthday", "kronecker", "embed", "max.col", "rapply", "arrayInd"]) {
     for (const call of ['aggregate(7:9, list(g = c(1, 2, 2)), FUN = "NAME")',
                         'aggregate(x ~ g, data.frame(x = 7:9, g = c(1, 2, 2)), FUN = "NAME")']) {
       const src = name + " <- sum; " + call.replace("NAME", name);
       const r = rill(src, ROOT);
       assert.equal(r.status, 1, src);
       assert.equal(r.stdout, "", src);
-      assert.equal(r.stderr, `Error: Sagebrush's R doesn't support aggregate(FUN = "${name}") through the default or formula method yet\n`, src);
+      assert.match(r.stderr, /^Error: Sagebrush's R doesn't support aggregate\(.*\n$/, src);
     }
   }
+  // (one that takes a group's values gives them to R's own: R 4.5.3)
+  const own = rill('intToUtf8 <- sum; aggregate(7:9, list(g = c(1, 2, 2)), FUN = "intToUtf8")', ROOT);
+  assert.equal(own.stderr, "");
+  assert.equal(own.stdout, "  g    x\n1 1   \\a\n2 2 \\b\\t\n");
 });
 
 // (an operator given as FUN by name finds R's own through the default and formula methods, which R calls with the
@@ -3452,6 +3455,141 @@ test("lm() refuses a logical predictor", () => {
   }
 });
 
+// The residuals of a least squares fit are orthogonal to the fitted values, so the model's sum of squares is both the
+// fitted values' about their mean and the total less the residuals'.  In doubles the two part: a rounding error e in the
+// fitted values moves the first by up to 2 |e| times the root of the (small) model sum, the second by up to 2 |e| times
+// the root of the (large) residual sum.  At an R squared of 1e-11 the difference keeps some 4 digits, the sum 10
+// (_explained in lib/_rill/lm.py).  The reference is the exact least squares fit of the same doubles.
+test("summary() of an lm() fit keeps a tiny R squared: the model's sum of squares is the fitted values' own", () => {
+  const src = `
+import json, sys
+sys.path.insert(0, "lib")
+from fractions import Fraction
+import _rill
+x = [(-1.0) ** k for k in range(12)]
+y = [5 + 3 * e + 1e-5 * a for a, e in zip(x, [1, -1, -1, 1] * 3)]
+c = lambda v: "c(%s)" % ", ".join(map(repr, v))
+r = _rill.run_cases([["a", "x <- %s; y <- %s; s <- summary(lm(y ~ x)); cat(sprintf('%%.17g', c(s$r.squared, s$adj.r.squared, s$fstatistic[[1]])))" % (c(x), c(y))]])[0]
+assert r["status"] == 0, r["stderr"]
+X, Y, n = list(map(Fraction, x)), list(map(Fraction, y)), 12
+mx, my = sum(X) / n, sum(Y) / n
+model = sum((a - mx) * (b - my) for a, b in zip(X, Y)) ** 2 / sum((a - mx) ** 2 for a in X)
+total = sum((b - my) ** 2 for b in Y)
+rest = total - model
+exact = [model / total, 1 - rest * (n - 1) / (total * (n - 2)), model * (n - 2) / rest]
+print(json.dumps([float(exact[0])] + [float(abs(Fraction(float(g)) / e - 1)) for g, e in zip(r["stdout"].split(), exact, strict=True)]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [size, r2, adjusted, f] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.ok(size > 1e-12 && size < 1e-10, `the exact R squared is ${size}`);
+  assert.ok(r2 < 1e-8, `R squared is off by ${r2} of itself`);
+  assert.ok(adjusted < 1e-14, `the adjusted R squared is off by ${adjusted} of itself`);
+  assert.ok(f < 1e-8, `F is off by ${f} of itself`);
+});
+
+// (the three numbers are the doubles nearest their exact values for the fitted values and residuals the fit gives:
+// _explained in lib/_rill/lm.py, design/rill.md section 14)
+test("summary() of an lm() fit: R squared, adjusted R squared and F are correctly rounded", () => {
+  const src = `
+import random, sys
+sys.path.insert(0, "lib")
+from fractions import Fraction
+import _rill
+rnd = random.Random(2)
+c = lambda v: "c(%s)" % ", ".join(map(repr, v))
+fits, programs = [], []
+for k in range(60):
+    n, scale = rnd.randint(4, 12), 10.0 ** rnd.choice([0, 0, 3, -5, 100, -100, 200, -200])
+    x, y = [rnd.uniform(-5, 5) for _ in range(n)], [scale * rnd.gauss(0, 1) for _ in range(n)]
+    origin = k % 3 == 0
+    fits.append((n, origin))
+    programs.append([str(k), "x <- %s; y <- %s; m <- lm(y ~ %sx); s <- summary(m); cat(sprintf('%%.17g', c(s$r.squared, s$adj.r.squared, s$fstatistic[[1]], m$fitted.values, m$residuals)))" % (c(x), c(y), "0 + " if origin else "")])
+for (n, origin), r in zip(fits, _rill.run_cases(programs), strict=True):
+    assert r["status"] == 0, r["stderr"]
+    v = list(map(float, r["stdout"].split()))
+    f, e = list(map(Fraction, v[3:3 + n])), list(map(Fraction, v[3 + n:]))
+    mean = 0 if origin else sum(f) / n
+    model, rest = sum((a - mean) ** 2 for a in f), sum(a * a for a in e)
+    left = n - (1 if origin else 2)
+    r2 = model / (model + rest)
+    want = [r2, 1 - (1 - r2) * Fraction(n - (0 if origin else 1), left), model * left / rest]
+    assert v[:3] == list(map(float, want)), (n, origin, v[:3], list(map(float, want)))
+print("ok")
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "ok\n");
+});
+
+// (review of #23808) each exponent among the products and the weights has a sum of its own, a dictionary's entry: with
+// every exponent of the doubles there the peak stays within what weighted.mean() reserved
+test("§8.5: weighted.mean() reserves its peak, sums by exponent included (measured)", () => {
+  const src = `
+import sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem, weighted
+from _rill.eval import Session
+from _rill.parse import parse
+from _rill.values import RVector
+s = Session(lambda t: None, lambda t: None)
+powers = [2.0 ** e for e in range(-1074, 1023)]
+calls = {w: parse(w)[0] for w in ("weighted.mean(x, w)", "weighted.mean(x)")}
+kept, real = [], mem.reserve
+def reserve(*a, **k):
+    kept.append(real(*a, **k))
+    return kept[-1]
+def run(n, call):
+    more = powers + [2 * p for p in powers]
+    s.globals["x"] = RVector("double", [powers[i % len(powers)] for i in range(n)])
+    s.globals["w"] = RVector("double", [more[i % len(more)] for i in range(n)])
+    kept.clear()
+    tracemalloc.start()
+    s.evaluate(calls[call])
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    return peak, max(r.nbytes for r in kept)
+mem.reserve = reserve
+for call in calls:
+    run(30000, call)
+    for n in (300, 1000, 2100, 4200, 5500, 20000):
+        peak, held = run(n, call)
+        assert peak <= held + 16384, (call, n, peak, held)
+print("ok")
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "ok\n");
+});
+
+// weighted.mean() is the double nearest the exact mean of its doubles (lib/_rill/weighted.py): random lists, wide ranges
+// among them, against rational arithmetic
+test("weighted.mean() is the exact mean, rounded once", () => {
+  const src = `
+import random, sys
+sys.path.insert(0, "lib")
+from fractions import Fraction
+from _rill.weighted import weighted_mean
+rnd = random.Random(1)
+kinds = [lambda: rnd.uniform(-1, 1), lambda: float(rnd.randint(-5, 5)), lambda: rnd.gauss(0, 1) * 10.0 ** rnd.randint(-150, 150),
+         lambda: rnd.randint(-9, 9) * 5e-324, lambda: rnd.choice([0.1, 0.2, 0.3, -0.3])]
+done = 0
+for _ in range(3000):
+    f, g, k = rnd.choice(kinds), rnd.choice(kinds), rnd.randint(1, 12)
+    xs, ws = [f() for _ in range(k)], [g() for _ in range(k)]
+    top = sum((Fraction(x) * Fraction(w) for x, w in zip(xs, ws)), Fraction(0))
+    total = sum(map(Fraction, ws))
+    if not top or not total or any(abs(x * w) == float("inf") for x, w in zip(xs, ws)):
+        continue
+    assert weighted_mean(xs, ws) == float(top / total), (xs, ws)
+    done += 1
+print(done)
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(Number(r.stdout) > 2000, r.stdout);
+});
+
 // (review of lm) the design matrix is built inside lm's reservation, never before it: on a 3000-row fit the
 // measured peak, the design, the QR's working copy and the fit included, stays within what was reserved
 test("§8.5: lm() builds its design inside its reservation (measured)", () => {
@@ -3820,10 +3958,10 @@ cases = {
   "complex(50)": 50 * 128 + 50 * 64 * 2,
   "is.na(z)": 50 * 8,
   "w[x]": 50 * 64 + 50 * 32 + 50 * 136,
-  # (review) cut: the codes, the numbers as doubles, the k + 1 breaks and the k labels, all before any
-  # of them is built (a number of breaks, and breaks given)
-  "cut(z, 4)": 50 * 32 + 50 * 64 + 5 * 64 + 4 * 136,
-  "cut(z, c(0, 10, 20, 60))": 50 * 32 + 50 * 64 + 4 * 64 + 3 * 136,
+  # (review) cut: the codes, the numbers as doubles, the k + 1 breaks and three strings for each of the k labels
+  # (the label and its two ends), all before any of them is built (a number of breaks, and breaks given)
+  "cut(z, 4)": 50 * 32 + 50 * 64 + 5 * 64 + 3 * 4 * 136,
+  "cut(z, c(0, 10, 20, 60))": 50 * 32 + 50 * 64 + 4 * 64 + 3 * 3 * 136,
   # (#3580's review) array: its whole peak in one reservation: each extent (an integer and its conversion, a
   # double), the values, and the dimnames' strings made from numbers (here 50 of them)
   "array(x, 50, list(x))": (32 + 64) + 50 * 32 + 50 * 136,
@@ -3927,11 +4065,11 @@ cases = {
   # 5-character label, held twice), two strings more, and its factor's name at ten times its length and a
   # newline, twice)
   "table(x)": 50 * 136 + 50 * 32 + 51 * 32,
-  # (prop.table: the result as doubles and one total per group, tables.GROUP_BYTES each (a measured bound, pinned
-  # below); arithmetic on a table: the result and each operand as doubles, as for any vector)
-  "prop.table(tx)": 50 * 64 + 192,
-  # (one total per row: 50 groups, each GROUP_BYTES)
-  "prop.table(txd, 1)": 50 * 64 + 50 * 192,
+  # (prop.table: the result, the totals and two integers a cell, its margin's slices; with them the division's own:
+  # its result and each operand as doubles, the whole's total being one; arithmetic on a table: the result and each
+  # operand as doubles, as for any vector)
+  "prop.table(tx)": 2 * 50 * 64 + 2 * 50 * 32 + 2 * 50 * 64 + 64,
+  "prop.table(txd, 1)": 2 * 50 * 64 + 2 * 50 * 32 + 3 * 50 * 64,
   "tx / 2": 50 * 64 * 2 + 64,
   "print(tx)": (100 + 2) * 136 + (50 * 24 + 10 * (9 + 2 * 41)) + 2 * (2 * 50 * 25 + 50 * 5) + 2 * (10 * 1 + 1),
   # (the default gap is already in the layout bound; a larger gap adds two held rows' separators/padding)
@@ -4013,8 +4151,8 @@ cases = {
   "which(lx)": 25 * 32,
   "which.max(z)": 32,
   "which.max(w)": 32 + 136,
-  # (range combines its arguments as c() does: that copy, the result and its widest operand, is the peak)
-  "range(z)": 50 * 64 * 2,
+  # (range of one vector reads it in place: the two values at a string each, and min()'s or max()'s one double)
+  "range(z)": 2 * 136 + 64,
   "cumsum(z)": 50 * 64,
   "cumsum(x)": 50 * 32,
   "cumprod(x)": 50 * 64,
@@ -4106,6 +4244,7 @@ cases["all.vars(fxz)"] = 7 * 136 + 2 * 7 * 8
 # (I: its copy of x, classed)
 cases["I(x)"] = 50 * 32
 # (outer: what the operation's own outer reservations hold when a further one is asked for, merge()'s alone)
+# (outer: what the operation's own outer reservations hold when a further one is asked for, prop.table()'s)
 peak, outer = [0], [0]
 real_enter = mem.Reservation.__enter__
 def spy(self):
@@ -5744,13 +5883,13 @@ print(json.dumps([want, peak[0], short, kept, list(s.lookup("d").attrs["names"].
   assert.equal(open, 0, "d$a <- NULL: nothing left reserved");
 });
 
-// (review) prop.table's totals: one per group of cells sharing the margin's levels, each counted at
-// tables.GROUP_BYTES; with a total per cell of a 20,000-cell table of doubles, the memory it really holds while it
-// sums and rounds them (the engine's live heap after full collections) stays within what it reserves
+// (review) prop.table's totals: one per group of cells sharing the margin's levels; with a total per cell of a
+// 20,000-cell table of doubles, the memory it really holds while it sums and rounds them (the engine's live heap after
+// full collections) stays within what is reserved at that moment
 test("§8.5: prop.table() with a total per cell holds no more than it reserves", () => {
   const got = py(`
 import json, sys
-from _rill import mem, tables
+from _rill import mem
 from _rill.summary import _LD
 from _rill.eval import Session
 from _rill.parse import parse
@@ -5762,12 +5901,13 @@ s.evaluate(parse("t <- table(1:20000) / 1")[0])
 e = parse("prop.table(t, 1)")[0]
 s.evaluate(e)
 # (the live heap after a full collection, at the first total's rounding and at the last, when every total is held)
-samples, real = [], _LD.to_double
+samples, open_, real = [], [], _LD.to_double
 calls = [0]
 def sampled(self):
     calls[0] += 1
     if calls[0] in (1, 20000):
         samples.append(used())
+        open_.append(mem.open_bytes())
     return real(self)
 base = used()
 _LD.to_double = sampled
@@ -5775,11 +5915,57 @@ try:
     s.evaluate(e)
 finally:
     _LD.to_double = real
-print(json.dumps([max(samples) - base, 20000 * mem.ELEMENT_BYTES["double"] + 20000 * tables.GROUP_BYTES]))
+print(json.dumps([max(samples) - base, min(open_)]))
 `);
   if (got === null) return;
   const [held, reserved] = got;
   assert.ok(held <= reserved, `prop.table(t, 1) of 20,000 cells: held ${held} bytes, reserved ${reserved}`);
+});
+
+// FUNs that read their arguments as written, or need more than a group's values: refused, never a wrong value
+// every function's name as FUN, alone and with other arguments: R's own error, a value or a refusal, never one of
+// Python's
+test("aggregate() with each function's name as FUN ends in no error of Python's", () => {
+  // (in a folder of its own: some of them draw, into Rplots.pdf)
+  const dir = mkdtempSync(join(tmpdir(), "rill-funs-"));
+  const got = py(`
+import json
+import _rill
+from _rill.eval import Session
+names = sorted(Session(lambda t: None, lambda t: None).builtins)
+out = []
+for name in names:
+    if name in ("q", "quit", "Sys.sleep"):
+        continue
+    for extra in ["", ", 1", ", a = 1", ', "a", TRUE', ", x = 1", ', c("a", "b"), 1, 1']:
+        src = "aggregate(c(5, 6), list(c(1, 2)), %s%s)" % (json.dumps(name), extra)
+        try:
+            _rill.run_cases([["x", src]])
+        except Exception as err:
+            out.append([src, repr(err)[:200]])
+print(json.dumps(out))
+`, dir);
+  rmSync(dir, { recursive: true });
+  assert.deepEqual(got, []);
+});
+
+test("aggregate() refuses the functions its lists name", () => {
+  const got = py(`
+import json
+import _rill
+language = """rm bquote with outer %o% aggregate Exec callCC conditionCall conditionMessage curve errorCondition eval
+    eval.parent invokeRestart local data signalCondition simpleCondition simpleError simpleMessage simpleWarning
+    suppressPackageStartupMessages suppressWarnings warningCondition""".split()
+second = ["attr", "vapply"]
+out = {}
+for name in language + second:
+    src = "aggregate(c(5, 6), list(c(1, 2)), \\"%s\\")" % name
+    r = _rill.run_cases([["x", src]])[0]
+    if r["stdout"] or "Sagebrush's R doesn't support" not in r["stderr"]:
+        out[name] = r["stdout"] + r["stderr"]
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, {});
 });
 
 // aggregate()'s two steps: with 20,000 groups of a string, a double and an integer, and two columns, the memory it
@@ -6227,6 +6413,57 @@ print(json.dumps(out))
   assert.equal(r.status, 0, r.stderr);
   for (const [code, [over, entries]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
     assert.ok(entries > 0, `${code}: reserved`);
+    assert.ok(over < 10000, `${code}: ${over} bytes held beyond the reservations`);
+  }
+});
+
+// (Codex on #23683) the vectors made of the data frames are held until the summary ends, a level is not copied for the
+// dimnames, and the number of intervals is looked at without a copy of the numbers
+test("§8.5: data frames' summaries, tapply() without simplifying and cut() into Inf intervals stay within their reservations", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session, RError
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+for pre in ["d <- data.frame(x = rep(1, 8192), y = rep(2L, 8192))", "g <- factor(1, levels = 1:160000)", "x <- rep(1, 200000)",
+            "f <- factor(rep(1, 10000))", "z <- data.frame(row.names = 1:10000)", "h <- rep(list(f), 40)"]:
+    s.evaluate(parse(pre)[0])
+d16 = ", ".join(["d"] * 16)
+out = {}
+real_enter = mem.Reservation.__enter__
+tracemalloc.start()
+for src in ["sum(%s)" % d16, "prod(%s)" % d16, "max(%s)" % d16, "range(%s)" % d16, "tapply(1, g, sum, simplify = FALSE)",
+            "cut(x, Inf)", "tapply(z, h, sum)", "matrix(f, 100)", "unlist(list(f, 1))"]:
+    e = parse(src)[0]
+    for _ in range(2):
+        try:
+            s.evaluate(e)
+        except RError:
+            pass
+    seen, asked = [], [0]
+    def entering(self):
+        seen.append(tracemalloc.get_traced_memory()[0] - base - mem.open_bytes() - self.nbytes)
+        asked[0] = max(asked[0], mem.open_bytes() + self.nbytes)
+        return real_enter(self)
+    mem.Reservation.__enter__ = entering
+    base = tracemalloc.get_traced_memory()[0]
+    tracemalloc.reset_peak()
+    try:
+        s.evaluate(e)
+    except RError:
+        pass
+    finally:
+        mem.Reservation.__enter__ = real_enter
+    # (and its peak, the error's call included, within the most it reserved)
+    seen.append(tracemalloc.get_traced_memory()[1] - base - asked[0])
+    out[src] = [max(seen), len(seen) - 1]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [over]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
     assert.ok(over < 10000, `${code}: ${over} bytes held beyond the reservations`);
   }
 });

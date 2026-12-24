@@ -201,7 +201,8 @@ def _own_expression(sess, expr, data, what):
 class _DataScope:
     """scope, a data argument's values, as the innermost scope while its expression runs.  A callback's (alone) is
     enclosed by the global environment, as lapply's own frame is: with(batch, sapply(frames, with, sum(x > cutoff)))
-    finds the global cutoff, never batch's (R 4.5.3), nor a dplyr verb's columns."""
+    finds the global cutoff, never batch's (R 4.5.3), nor a model's data (rill-tests/env/test_12.R).  The depth of the
+    evaluations kept with the scope: a warning inside names no call that with() stands in (warning_call)."""
     __slots__ = ("sess", "scope", "alone", "held")
 
     def __init__(self, sess, scope, alone):
@@ -397,9 +398,7 @@ def with_(sess, call, args):
     with mem.reserve(len(data.data) if isinstance(data, RList) else 0, "character"):
         scope = _scope(data)
         if expr is None:
-            err = RError("argument is missing, with no default", PLAIN)
-            err.frames = FRAMES
-            raise err
+            raise RError("argument is missing, with no default", PLAIN)
         if isinstance(scope, dict):
             # (an element named like syntax is a binding R's call lookup sees: eval.SYNTAX_CALLS)
             sess.note_bindings(scope)
@@ -433,9 +432,7 @@ def with_(sess, call, args):
                 jump.state = closure or PLAIN, sequence, opaque, uncalled, True
                 raise
             # (break or next with no loop inside expr: R's eval() has none to jump to)
-            err = RError("no loop for break/next, jumping to top level", PLAIN)
-            err.frames = FRAMES
-            raise err
+            raise RError("no loop for break/next, jumping to top level", PLAIN)
         except RError as err:
             relay(sess, err, FRAMES)
             raise
@@ -455,10 +452,6 @@ def _syntactic(name):
 _FRAME_OPTIONS = frozenset(("row.names", "check.rows", "check.names", "fix.empty.names", "stringsAsFactors"))
 
 
-class TransformScope(dict):
-    """transform()'s scope: its warnings show no call, R's being one of its own code's."""
-
-
 def _jumps(e):
     """Whether expression e calls return, break or next outside a function it defines."""
     if isinstance(e, Lang):
@@ -476,10 +469,10 @@ def transform_(sess, call, args):
     with() evaluates (in an environment of the frame's original columns, so a later one doesn't see an earlier
     one's value); a name the frame has replaces that column in place, the others are added after, in order; a value
     of length one, or one dividing the rows, is recycled (a factor too); the result, always visible, is a plain data
-    frame (a tibble's too) keeping the row names.  Refused: unnamed arguments, repeated or non-syntactic names,
-    data.frame()'s options (row.names =, stringsAsFactors = and the rest), values with element names (R takes row
-    names from them, or warns), values that aren't plain atomic vectors or factors, lengths that don't fit (any
-    value for a frame of no rows), return, break or next, and an error inside an argument."""
+    frame keeping the row names (without arguments, the data as they are). Refused: unnamed arguments, repeated or non-
+    syntactic names, data.frame()'s options (row.names =, stringsAsFactors = and the rest), values with element names
+    (R takes row names from them, or warns), values that aren't plain atomic vectors or factors, lengths that don't fit
+    (any value for a frame of no rows), return, break or next, and an error inside an argument."""
     from .factors import is_factor
     from .frames import _auto_rows, _is_time_column, data_frame, is_df, make_df, nrow_of
     data = next((v for n, v in args if n == "_data"), None)
@@ -502,7 +495,7 @@ def transform_(sess, call, args):
         raise NotSupported("return, break or next inside transform()")
     n = nrow_of(data)
     with mem.reserve(len(data.data), "character"):
-        scope = TransformScope(_scope(data))
+        scope = _scope(data)
         try:
             with Enclosed(sess, data) if not alone and any(own_environment(sess, e) for _, e in dots) else \
                     _DataScope(sess, scope, alone):
@@ -541,7 +534,7 @@ def transform_(sess, call, args):
     if not values:
         return data
     # (no rows: no row names either, not even the type of their own, R 4.5.3)
-    out = make_df(cols, cnames, data.attrs["row.names"] if n or not gone else _auto_rows(0))
+    out = make_df(cols, cnames, data.attrs["row.names"] if n else _auto_rows(0))
     if not added:
         return out
     from .dfops import _plainly

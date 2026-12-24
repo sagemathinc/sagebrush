@@ -32,6 +32,9 @@ def margin_of(x, margin):
     """The dimensions of x that margin names or numbers, 0-based, in its order."""
     if not isinstance(margin, RVector) or not margin.data or margin.type not in ("integer", "double", "character"):
         raise NotSupported("this kind of margin")
+    if any(has_class(margin, c) for c in ("factor", "Date", "POSIXt")):
+        # (errors in R: rill-tests/table/, margin-date)
+        raise NotSupported("a margin of this class")
     n = len(dim_of(x))
     if margin.type == "character":
         titles = titles_of(x)

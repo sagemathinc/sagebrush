@@ -1,0 +1,43 @@
+{
+ "cases": [
+  {
+   "id": "weighted-limit-products",
+   "status": 0,
+   "stderr": "",
+   "stdout": "3.59538626972463e+307 -3.59538626972463e+307 Inf 8.98846567431158e+307 Inf 2.99615522477053e+307 Inf Inf 5.99231044954105e+307 5.99231044954105e+307 "
+  },
+  {
+   "id": "weighted-limit-weights",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0.5 0.5 0 0.5 0 0.5 1 "
+  },
+  {
+   "id": "weighted-limit-alone",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5.99231e+307\n[1] Inf\n[1] Inf\n[1] -Inf\n"
+  },
+  {
+   "id": "weighted-omitted-passed-on",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 1.666667\n[1] 2\n[1] 2\n[1] 2\n[1] 2\n[1] 1.666667\n[1] 2\n[1] 1.666667\n"
+  },
+  {
+   "id": "weighted-omitted-used",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"w\" is missing, with no default \nargument \"w\" is missing, with no default \nargument \"n\" is missing, with no default \ndflt \nargument \"x\" is missing, with no default \nnone [1] 2\n[1] 1.666667\n"
+  },
+  {
+   "id": "weighted-unused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2.333333\n[1] 2.333333\n[1] NA\n[1] 2.5\n[1] 1.666667\n[1] 2\n[1] 1.666667\n'x' and 'w' must have the same length \n[1] 1.666667\n"
+  }
+ ],
+ "file": "rill-tests/stats/test_42.R",
+ "format": "rill-out",
+ "v": 1
+}

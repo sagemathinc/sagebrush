@@ -15,15 +15,10 @@ import math
 
 from . import factors, fmt, frames, mem
 from .base import _digits_integer, _is_table_class
-from .eval import PLAIN, NotSupported, RError, argument_expr, method_call
+from .eval import PLAIN, NotSupported, RError, argument_expr, method_call, plain_call
 from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, has_class
 
 USE_NA = ("no", "ifany", "always")
-# (prop.table's live bytes per group total while it sums, beyond the result's doubles: its list slot, an extended
-# accumulator (an object and its integer) and the transient ones each addition and the rounding make.  With a total
-# per cell of 20,000, the CLI's engine holds 738,576 bytes in all (its heap after full collections; test/rill.test.ts
-# pins it within the reservation) and CPython's tracemalloc 2,724,736; 192 covers both)
-GROUP_BYTES = 192
 
 
 # The other generics R's own function of each of base.TABLE_BUILTINS runs a program's method of on a table, by the
@@ -376,84 +371,50 @@ def table(sess, call, args):
                                        "class": RVector("character", ["table"])})
 
 
+# (what prop.table() holds for each total of a margin beside 2 doubles and 2 integers a cell: its vector and the list of
+# its cells.  167 bytes in the engine, measured with 20,000 totals of one cell: test/rill.test.ts, prop.table() with a
+# total per cell holds no more than it reserves)
+_TOTAL_BYTES = 192
+
+
 def prop_table(sess, call, args):
-    """prop.table(x, margin = NULL) and proportions() (R 4.5.3, rill-tests/table/): x divided by its sum, or with a
-    margin by the sums over the cells that share the margin's levels (a row's for 1, a column's for 2, each cell's
-    own for both); a table stays a table, its attributes in the order arithmetic gives them (class, dim, dimnames).
-    A vector without a dim is divided by its sum, its names kept.  An empty table, a margin that isn't one or both
-    of the dims, and anything but a table or a numeric vector are refused."""
-    x, margin = _arg(args, "x"), _arg(args, "margin")
-    if not isinstance(x, RVector) or x.type not in ("logical", "integer", "double"):
-        raise NotSupported("prop.table() of this kind of value")
-    if is_table(x):
-        extents = _parts(x)[0]
-        if 0 in extents:
-            raise NotSupported("prop.table() of an empty table")
-    elif x.attrs and "dim" in x.attrs and set(x.attrs) <= {"names", "dim", "dimnames"}:
-        extents = list(x.attrs["dim"].data)
-        if 0 in extents:
-            raise NotSupported("prop.table() of an empty array")
-    elif x.attrs and set(x.attrs) != {"names"} or factors.is_factor(x):
-        raise NotSupported("prop.table() of a value with attributes other than names")
-    else:
-        extents = [len(x.data)]
-    array = is_table(x) or x.attrs and "dim" in x.attrs
-    if array and isinstance(margin, RVector) and margin.type == "character" and not margin.attrs:
-        from .margins import margin_of
-        margin = RVector("integer", [k + 1 for k in margin_of(x, margin)])
-    if margin is MISSING or margin is NULL:
-        keep = []
-    elif array and isinstance(margin, RVector) and margin.type in ("logical", "integer", "double") \
-            and not margin.attrs and len(margin.data) == 1 and (margin.data[0] is None or margin.data[0] != margin.data[0]
-                                                               or margin.data[0] > len(extents)):
-        # (one margin that is NA, NaN or past the dims: R's error from the apply() inside, R 4.5.3)
-        err = RError("'MARGIN' does not match dim(X)", PLAIN)
-        err.frames = ("prop.table", "sweep", "aperm", "array", "marginSums", "apply")
-        raise err
-    elif array and isinstance(margin, RVector) and margin.type in ("integer", "double") and not margin.attrs \
-            and 0 < len(margin.data) <= len(extents) and len(set(margin.data)) == len(margin.data) \
-            and all(m is not None and m == m and not math.isinf(m) and m == int(m) and 1 <= m <= len(extents)
-                    for m in margin.data):
-        keep = sorted(int(m) - 1 for m in margin.data)
-    else:
-        raise NotSupported("prop.table(margin =) other than NULL or the table's dims")
-    if any(e is None or (x.type == "double" and e != e) for e in x.data):
-        raise NotSupported("prop.table() of a value with NA or NaN")
-    n = len(x.data)
-    groups = 1
-    for k in keep:
-        groups *= extents[k]
-    # (the result as doubles; and one total per group of cells sharing the margin's levels, kept in one list: an
-    # extended accumulator while summing, GROUP_BYTES each with its slot, measured, then its double in its place)
-    with mem.reserve(n, "double", extra_bytes=groups * GROUP_BYTES):
-        def group(i):
-            # (the cell's position among the margin's level combinations: its index along each kept dim)
-            at, stride, rest = 0, 1, i
-            for k, d in enumerate(extents):
-                if k in keep:
-                    at += (rest % d) * stride
-                    stride *= d
-                rest //= d
-            return at
-        # (each total as sum() gives it, ?proportions: "divided by the appropriate marginal sums"; ?sum: "Where
-        # possible extended-precision accumulators are used": doubles rounded once at the end, integers exact;
-        # R 4.5.3, rill-tests/table/test_15.R#prop-table-extended-total)
-        from .summary import _LD
-        double = x.type == "double"
-        sums = [_LD() if double else 0] * groups
-        for i, e in enumerate(x.data):
-            g = group(i)
-            sums[g] = sums[g].add(_LD.of(e)) if double else sums[g] + int(e)
-        for g in range(groups):
-            sums[g] = sums[g].to_double() if double else float(sums[g])
-        out = []
-        for i, e in enumerate(x.data):
-            s = sums[group(i)]
-            out.append(float(e) / s if s else (math.nan if e == 0 else math.copysign(math.inf, e)))
-        if is_table(x):
-            return RVector("double", out, {"class": x.attrs["class"], "dim": x.attrs["dim"],
-                                           "dimnames": x.attrs["dimnames"]})
-        return RVector("double", out, dict(x.attrs) if x.attrs else None)
+    """prop.table(x, margin) and proportions(): "entries of x, divided by the appropriate marginal sums" (their page):
+    by the sum of all of them, or each by the sum over its own part of the margin."""
+    from .margins import _numbers, _slices, _sum_type, _total, margin_of
+    from .tablefns import bare, dim_of, is_array, is_table
+    x = _numbers(_arg(args, "x"), "prop.table()")
+    margin = _arg(args, "margin")
+    b, n = bare(x), len(x.data)
+    whole = margin is MISSING or margin is NULL or isinstance(margin, RVector) and not margin.data
+    with mem.reserve(n, "double", (n, "double"), (2 * n, "integer")):
+        if whole:
+            sums = _total(sess, b.type, b.data)
+        else:
+            if not is_array(b) or "names" in b.attrs:
+                raise NotSupported("prop.table() of a vector over a margin")
+            if isinstance(margin, RVector) and margin.type == "logical" and margin.data[0] is None and len(margin.data) == 1:
+                margin = RVector("integer", [None])  # (NA matches no dimension: tabarith-margin-na)
+            keep = margin_of(b, margin)
+            extents = dim_of(b)
+            with mem.reserve(0, "list", extra_bytes=_TOTAL_BYTES * math.prod(extents[k] for k in keep)):
+                cells = list(_slices(extents, keep))
+                parts = [_total(sess, b.type, [b.data[i] for i in at]) for at in cells]
+                sums = RVector(_sum_type(b.type, parts), [None] * n)
+                for at, total in zip(cells, parts):
+                    for i in at:
+                        sums.data[i] = total.data[0]
+        out = sess.builtins["/"](sess, plain_call("/"), [(None, RVector(b.type, b.data)), (None, sums)])
+    attrs = dict(b.attrs or {})
+    if is_table(x) and not n:
+        # (without cells the class goes: math/test_33 prop-table-without-cells)
+        if "call" in x.attrs:
+            raise NotSupported("prop.table() of xtabs() without cells")
+    elif is_table(x):
+        # (class first, as arithmetic gives it; the dim before it over a margin of counts that were doubles, R 4.5.3:
+        # rill-tests/arr/test_3.R arr3-34 to arr3-41)
+        first = {} if whole or b.type != "double" else {"dim": attrs.pop("dim")}
+        attrs = {**first, **{k: x.attrs[k] for k in ("class", "call") if k in x.attrs}, **attrs}
+    return RVector(out.type, out.data, attrs or None)
 
 
 # ---------------------------------------------------------------- as.table, is.table
