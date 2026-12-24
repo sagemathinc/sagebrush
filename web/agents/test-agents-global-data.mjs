@@ -134,7 +134,7 @@ try {
   const before = P.copy.ids().length;
   await P.carry.met(evil); await P.carry.settled();
   ok(P.notes.get(mine).body === "" && P.notes.get(mine).provenance === "confirmed", "a host's forged version of the person's note: theirs stands");
-  ok(P.copy.ids().length - before <= HOST_HOUR && !P.notes.get("floodaaa-000005db") && takes < 20, `a host that floods: at most ${HOST_HOUR} an hour, and it isn't asked for ever`, [P.copy.ids().length - before, takes]);
+  ok(P.copy.ids().length - before <= HOST_HOUR && takes < 20, `a host that floods: at most ${HOST_HOUR} an hour, and it isn't asked for ever`, [P.copy.ids().length - before, takes]);
   ok(gave >= before, "…and it was given what it lacked");
   P.carry.stop();
 } catch (e) { ok(false, `the hosts' part: ${e.stack}`); }

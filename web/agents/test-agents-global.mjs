@@ -143,7 +143,7 @@ try {
   ok("G-index", p2.startsWith("run the quokka harness") && p2.includes(lesson) && !/own word[^]*Fridays/.test(p2) && /relayed by an agent, not confirmed/.test(p2), "the next message brings the notes there are, the decision as not confirmed", p2);
   await answered();
   // the window, from a chat's menu; confirmed by the person
-  const openMem = async () => { await ev(`(document.querySelector("#threads .thread.on .more, #threads .thread .more, #threads .thread [aria-haspopup]").click(), true)`); await until(`[...document.querySelectorAll("[role=menuitem], .menu button")].some((b) => b.textContent === "Memory…")`); await ev(`([...document.querySelectorAll("[role=menuitem], .menu button")].find((b) => b.textContent === "Memory…").click(), true)`); await until(`!!document.querySelector("dialog.win")`); };
+  const openMem = async () => { await ev(`(document.querySelector('#threads [data-thread="${turn.chat}"]').dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 60, clientY: 200 })), true)`); await until(`[...document.querySelectorAll(".tmenu button")].some((b) => b.textContent === "Memory…")`); await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Memory…").click(), true)`); await until(`!!document.querySelector("dialog.win")`); };
   await openMem();
   ok("G-window", await seen(`/Waiting for you[^]*Never deploy on Fridays[^]*Kept[^]*quokka/.test(document.querySelector("dialog.win .win-body").innerText)`), "the Memory window opens from a chat's menu, what waits first", await text(D));
   await mouse(key(`note global/${says}`));
