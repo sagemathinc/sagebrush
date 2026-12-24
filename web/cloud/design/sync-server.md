@@ -101,6 +101,7 @@ This is the server side of design/workspace-files.md §7 (backup and sync) and �
   - the account object then counts the socket against the account's and the session's limits (§8, LIMIT-D817-4).
     - **The counts are leases,** in `doc_sockets(doc, session_hash, socket_id, expires)`, each 15 minutes long. The document object renews a socket's lease at its 10-minute recheck while the socket is in use, and releases it on close.
     - A lease that isn't renewed (a lost close report, or an evicted object) expires by itself. So capacity is never stranded for more than 15 minutes, and the counts are always the live leases, never a counter that can drift.
+    - A socket that was only quiet for longer than its lease, its session live, is closed at its next message with 4411 (session check due): its client asks for a new ticket and connects again. A revoked session's is closed with `revoked` and 4401.
 
 **A document socket's batches are decided by the account object** (LIMIT-6D6-1, CORR-6D6-2, CORR-6D6-3):
 - the document object hands each one to the account object, which checks the session isn't revoked, applies the account's rates, pins its blobs, has the document decide it, and records the head itself;
