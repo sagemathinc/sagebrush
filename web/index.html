@@ -2465,7 +2465,7 @@ async function resumeFrom(srcId, at) {
   const { id: _i, rev: _r, updated: _u, cells: _c, mode: _m, ...meta } = src;
   const name = `${src.name || "Untitled"} (at version ${v.index + 1})`;
   if (plan.session && !plan.blocking.length) kernelFor(id).journal.continueSession(plan, id);
-  await open(await storeFor(id, { ...meta, id, name, mode: doc.mode, cells: doc.cells }), id);
+  await open(await storeForNew(id, { ...meta, id, name, mode: doc.mode, cells: doc.cells }), id);
   return { plan, version: v.index + 1 };
 }
 async function replayResumed({ plan, version }) {
@@ -3055,6 +3055,7 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   // reload) keeps it)
   if (current.id !== id || current.kind !== kind) inputNotAppliedCount = 0;
   current = { id, kind };
+  unshown = store.initial && madeNow.has(store.initial) ? { id, initial: store.initial } : unshown?.id === id ? unshown : null;
   if (fbReq && fbReq.doc !== id) filesBar(false); // (another document shown: its prompt closed unanswered)
   perms.provenance(id, how);
   filesBar(false);
@@ -3075,7 +3076,8 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   const attachP = nb.attach(store, myHold);
   attaching = { id, store, done: attachP.then(() => {}, () => {}) };
   const doc = await attachP;
-  unshown.delete(id);
+  if (store.initial) madeNow.delete(store.initial);
+  if (unshown?.id === id) unshown = null;
   // (the CoCalc entry's trust bar follows the document shown: a project file's link, else the project's)
   entryBar?.setPath(kind === "cocalc" ? id.slice("cocalc:".length) : "");
   // Attach has made the cells; their rectangles below force the first
@@ -3384,7 +3386,7 @@ async function openDocument(doc, here = false, made = "elsewhere", guard = null,
   if (made === "host") { hostMade(id); perms.provenance(id, "host"); made = "elsewhere"; }
   madeAs.set(id, here ? "person" : made);
   const { here: _h, ...rest } = doc;
-  return openStore(await storeFor(id, { ...rest, ...(here ? { here: true } : {}), id, cells: (doc.cells ?? []).map((c) => (c.id ? c : { ...c, id: cellId() })) }), id, guard, intent);
+  return openStore(await storeForNew(id, { ...rest, ...(here ? { here: true } : {}), id, cells: (doc.cells ?? []).map((c) => (c.id ? c : { ...c, id: cellId() })) }), id, guard, intent);
 }
 // (a store just made for a notebook of this browser, opened; let go, its lock with it, if it isn't: a switch refused
 // before anything was detached (another opened meanwhile), or a read that failed, else the next try would queue
@@ -3415,7 +3417,7 @@ async function openId(id, guard = null, intent = null) {
     const doc = await idb(db, "notebooks", "readonly", (st) => st.get(id));
     // (tests: the read done, the store not made yet)
     await shareTest.afterRead?.(id);
-    if (!doc && !unshown.has(id)) return await openArrived(id, intent);
+    if (!doc && unshown?.id !== id) return await openArrived(id, intent);
     const st = await storeFor(id);
     await openStore(st, id, guard, intent);
     savedEl.textContent = "opened";
@@ -5224,7 +5226,7 @@ async function openBundle(bytes) {
   const b = await readBundle(bytes);
   const id = newId();
   await keepBundle(b, id, { hdb: await historyDbReady, bdb: await blobDbReady });
-  await open(await storeFor(id, { ...b.notebook, id }), id);
+  await open(await storeForNew(id, { ...b.notebook, id }), id);
   return id;
 }
 window.sagebrush.bundle = makeBundle;
@@ -6300,11 +6302,13 @@ function recreating(run) { return session.recreating(run); }
 function ownNotebook() { return session.ownNotebook(); }
 function docSyncReload() { return session.docSyncReload(); }
 let journalKit = null;
-// (the text of each notebook made here and not shown yet, by id: an open of it that fails, and one asked for by its id
-//  alone after that (sync's reopen, "Try again"), would else find no record, and make an empty one)
-const unshown = new Map();
-async function storeFor(id, initial) {
-  if (initial) unshown.set(id, initial); else initial = unshown.get(id);
+// (the notebook made here that this page is on (`current`) and has not shown yet, its open under way or failed: its id
+//  and text, as it may have no record. Asked for by its id alone (sync's reopen, "Try again"), it would else be made
+//  empty. One at most: none once it is shown, or the page goes to another. `madeNow`: the texts of those never shown)
+let unshown = null;
+const madeNow = new WeakSet();
+const storeForNew = (id, doc) => { madeNow.add(doc); return storeFor(id, doc); };
+async function storeFor(id, initial = unshown?.id === id ? unshown.initial : undefined) {
   const fence = db ? await idb(db, "notebooks", "readonly", (st) => st.get(FENCE)).catch(() => undefined) : undefined;
   if (fence?.phase !== "journal") return new IdbStore(db, id, initial);
   const [hdb, mod] = await Promise.all([historyDbReady, loadHistory()]);
