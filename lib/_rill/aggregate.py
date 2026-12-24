@@ -69,6 +69,8 @@ _NA_ACTIONS = ("na.omit", "na.exclude", "na.pass")
 _FACTOR_FUNS = {"length", "paste", "paste0"}
 # a kept string's bytes per character (UCS-4, its widest storage)
 STRING_CHAR_BYTES = 4
+# (a result as it is kept until its column is made, the value around its elements: measured by test/rill.test.ts, §8.5)
+RESULT_BYTES = 256
 # (a distinct value's entries in a grouping vector's tables of them, as factor() builds them: bounded per row,
 # measured on the CLI's engine (its heap after full collections) and CPython's tracemalloc; test/rill.test.ts pins
 # aggregate()'s two steps within their reservations)
@@ -452,7 +454,7 @@ def _steps(sess, path, name, xnames, xcols, keys, extra, n, flags, held=0):
     # result's value (at most a string) and type, and its cell in the column they make, a copy if it is coerced; the
     # grouping columns)
     with mem.reserve(g * m, "character", (g * m, "double"), (3 * g * m, "list"), (2 * n, "integer"),
-                     (n, widest), *[(g, v.type) for _, v in keys], extra_bytes=held):
+                     (n, widest), *[(g, v.type) for _, v in keys], extra_bytes=held + g * m * RESULT_BYTES):
         out = []
         for _, v in keys:
             attrs = {a: v.attrs[a] for a in ("levels", "class")} if _factors().is_factor(v) else None
@@ -484,11 +486,11 @@ def _own_results(sess, fun, xcols, rows, starts, extra, simplified):
             values.append((yield _invoke(fun, [(None, part)], extra, FUN_CALL, FUN_ARGS)))
         if not columns:
             simplify = simplified()
-        columns.append(_combined(values, simplify))
+        columns.append(_combined(sess, values, simplify))
     return columns
 
 
-def _combined(values, simplify=True):
+def _combined(sess, values, simplify):
     """A column of FUN's values, one for each group (R 4.5.3): a vector of single values, as unlist() makes it; a matrix
     whose rows are values of one length; else, and with simplify FALSE, a list column."""
     from .base import coerce_elt
@@ -500,10 +502,20 @@ def _combined(values, simplify=True):
     if not simplify or not k:
         return RList(list(values))
     lists = [isinstance(v, RList) for v in values]
+    own = {tuple(v.attrs["class"].data) if v.attrs and "class" in v.attrs else None for v in values}
+    classed = len(own) == 1 and None not in own
+    if classed and ("noquote" in next(iter(own)) or sess.has_shown("c")):
+        # (R joins values of one class by c()'s method for it, which keeps the class)
+        raise NotSupported("aggregate() whose FUN returns values of this class")
     if any(lists):
         if k > 1 or not all(lists):
             raise NotSupported("aggregate() whose FUN returns lists of several values")
-        return RList([v.data[0] for v in values])
+        # (c() keeps the names of lists of one class, a data frame's too)
+        heads = [_value_names(v) for v in values] if classed else [None]
+        if any(h is not None for h in heads) and (None in heads or any(h[0] is None for h in heads)):
+            raise NotSupported("aggregate() whose FUN returns lists some of which have names")
+        return RList([v.data[0] for v in values],
+                     None if heads[0] is None else {"names": RVector("character", [h[0] for h in heads])})
     f = _factors()
     kinds = {"factor" if f.is_factor(v) else tuple(v.attrs["class"].data) if is_time(v) else None for v in values}
     if any(v.type not in _RANK for v in values):
@@ -736,10 +748,14 @@ def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, 
                 kept = mem.reserve(0, "list", extra_bytes=STRING_CHAR_BYTES * len(r.data[0]))
                 kept.__enter__()
                 held.append(kept)
+            elif isinstance(r, RVector) and len(r.data) > 1:
+                kept = mem.reserve(len(r.data), r.type)
+                kept.__enter__()
+                held.append(kept)
             values.append(r)
         if not columns:
             simplify = simplified()
-        columns.append(_combined(values, simplify))
+        columns.append(_combined(sess, values, simplify))
     return columns
 
 
@@ -912,6 +928,10 @@ def _formula_method(sess, call, x, rest, depth=0):
         left = [sym(c) for c in dict.fromkeys(data.attrs["names"].data) if c not in taken]
         names = [e.name for e in left]
     elif isinstance(lhs, Lang) and isinstance(lhs.fn, Sym) and lhs.fn.name == "cbind":
+        from .values import RBuiltin
+        own = _bound_function(sess, "cbind")
+        if own is not None and not (isinstance(own, RBuiltin) and own.name == "cbind"):
+            raise NotSupported("aggregate() of a formula with a cbind() of the program's own")
         if any(n == "deparse.level" for n, _ in lhs.args):
             # (a control argument, not a column: its names are R's V1, ... then; not modelled yet)
             raise NotSupported("aggregate() of a formula with cbind(deparse.level =)")

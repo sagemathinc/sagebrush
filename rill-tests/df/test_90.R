@@ -28,3 +28,15 @@ withCallingHandlers(aggregate(x ~ g, d, function(x) { warning("careful"); 1 }), 
 tryCatch(aggregate(x ~ g, d, function(x, p) mean(x) * p), error = function(e) cat(conditionMessage(e), "\n"))
 #-- merge-with-a-matrix-column-refused
 d <- data.frame(g = c(1, 1, 2), x = c(3, 5, 8)); merge(aggregate(x ~ g, d, function(x) c(a = min(x), b = max(x))), d)
+#-- a-shared-class-refused
+d <- data.frame(g = c("a", "b", "a"), x = 1:3); aggregate(d$x, d["g"], function(v) noquote(paste(v, collapse = "-")))
+#-- a-shared-class-with-a-method-refused
+d <- data.frame(g = c("a", "b", "a"), x = 1:3); c.money <- function(...) 1; r <- aggregate(d$x, d["g"], function(v) structure(sum(v), class = "money")); r$x
+#-- a-class-without-a-method
+d <- data.frame(g = c("a", "b", "a"), x = 1:3); r <- aggregate(d$x, d["g"], function(v) structure(sum(v), class = "money")); class(r$x); r
+#-- frames-as-results
+d <- data.frame(g = c("a", "b", "a"), x = 1:3); r <- aggregate(d$x, d["g"], function(v) data.frame(k = sum(v))); names(r$x); r$x$k; r; str(r); r[2, ]; s <- aggregate(x ~ g, d, function(v) structure(list(a = sum(v)), class = "foo")); names(s$x); s
+#-- a-cbind-of-the-programs-own-refused
+d <- data.frame(h = c(1, 1, 2), x = 1:3, y = 4:6); f <- function(d) { cbind <- function(p, q) p + q; aggregate(cbind(x, y) ~ h, d, function(v) mean(v)) }; f(d)
+#-- lm-of-a-matrix-column-refused
+d <- data.frame(g = c("a", "b", "a", "b", "c", "c"), h = c(1, 1, 2, 2, 1, 3), x = c(1.5, 2, 3, 4, 5, 7)); u <- aggregate(x ~ g + h, d, function(v) c(v[1], v[1]^2 + 1)); round(lm(h ~ x, data = u)$coefficients, 6)

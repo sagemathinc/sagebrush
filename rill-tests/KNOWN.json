@@ -3969,6 +3969,26 @@
    "class": "not-implemented",
    "reason": "merge() of a data frame with a matrix column (B)",
    "sha256": "e723f29f4bc4fbecd19c8c9e97fd2e85550ff4df828fca7aa8154c2e366fc7dc"
+  },
+  "rill-tests/df/test_90.R#a-shared-class-refused": {
+   "class": "not-implemented",
+   "reason": "results of one class that c() has a method for (B)",
+   "sha256": "b455d067b9c284ae45926a9266fb7457b45e6dd8830ae3eb960683519a355242"
+  },
+  "rill-tests/df/test_90.R#a-shared-class-with-a-method-refused": {
+   "class": "not-implemented",
+   "reason": "results of one class that c() has a method for (B)",
+   "sha256": "b455d067b9c284ae45926a9266fb7457b45e6dd8830ae3eb960683519a355242"
+  },
+  "rill-tests/df/test_90.R#a-cbind-of-the-programs-own-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate() of a formula with a cbind() of the program itself (B)",
+   "sha256": "92c4edc29170390a958f9f625b99ebd8f0ce19533f2cca6d2a4f0ccd272c3b93"
+  },
+  "rill-tests/df/test_90.R#lm-of-a-matrix-column-refused": {
+   "class": "not-implemented",
+   "reason": "lm() with a variable that is a matrix (B)",
+   "sha256": "93219dce08eacdee7fe980bc947afadc853a14b6623eb2f2b9f06fca24356e1e"
   }
  },
  "format": 1

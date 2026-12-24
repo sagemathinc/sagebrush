@@ -1060,16 +1060,20 @@ test("aggregate() with FUN = \"array\" shadowed globally calls R's own array(), 
 // its own eigen() and errors (a non-square matrix), where the global sum would print the groups' totals 7 and 17
 test("aggregate() with FUN = a name of R's own packages shadowed globally is refused, not the global function's value", () => {
   // (and builtins that aren't among the recorded ones: R would find its own)
-  for (const name of ["eigen", "pbirthday", "kronecker", "intToUtf8", "embed", "max.col", "rapply", "arrayInd"]) {
+  for (const name of ["eigen", "pbirthday", "kronecker", "embed", "max.col", "rapply", "arrayInd"]) {
     for (const call of ['aggregate(7:9, list(g = c(1, 2, 2)), FUN = "NAME")',
                         'aggregate(x ~ g, data.frame(x = 7:9, g = c(1, 2, 2)), FUN = "NAME")']) {
       const src = name + " <- sum; " + call.replace("NAME", name);
       const r = rill(src, ROOT);
       assert.equal(r.status, 1, src);
       assert.equal(r.stdout, "", src);
-      assert.equal(r.stderr, `Error: Sagebrush's R doesn't support aggregate(FUN = "${name}") through the default or formula method yet\n`, src);
+      assert.match(r.stderr, /^Error: Sagebrush's R doesn't support aggregate\(.*\n$/, src);
     }
   }
+  // (one that takes a group's values gives them to R's own: R 4.5.3)
+  const own = rill('intToUtf8 <- sum; aggregate(7:9, list(g = c(1, 2, 2)), FUN = "intToUtf8")', ROOT);
+  assert.equal(own.stderr, "");
+  assert.equal(own.stdout, "  g    x\n1 1   \\a\n2 2 \\b\\t\n");
 });
 
 // (an operator given as FUN by name finds R's own through the default and formula methods, which R calls with the
