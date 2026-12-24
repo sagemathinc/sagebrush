@@ -3513,7 +3513,8 @@ class _ObjectExpression(Expression):
         import operator
         a = self._value
         b = other._value if isinstance(other, _ObjectExpression) else other
-        if not isinstance(a, float) and (isinstance(b, int) or type(b) is type(a)):
+        # (an infinite float too: inf*2 is inf, as Sage's matrix entry)
+        if (not isinstance(a, float) or a - a != 0) and (isinstance(b, int) or type(b) is type(a)):
             f = {"add": operator.add, "sub": operator.sub, "mul": operator.mul,
                  "div": operator.truediv, "pow": operator.pow}[op]
             return _ObjectExpression(f(b, a) if rev else f(a, b))
@@ -3602,6 +3603,17 @@ class _SymbolicRing:
             (True, Symbolic Ring)
         """
         return True
+
+    def characteristic(self):
+        """The characteristic, 0.
+
+        EXAMPLES::
+
+            sage: SR.characteristic(), SR['t, u'].characteristic()
+            (0, 0)
+        """
+        import sage_all
+        return sage_all.Integer(0)
 
     def __getitem__(self, names):
         from _sage_poly import PolynomialRing
