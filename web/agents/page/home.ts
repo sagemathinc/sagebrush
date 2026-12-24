@@ -11,12 +11,12 @@ import { freePath } from "../../workspace/paths";
 import { mergeList3 } from "../../workspace/agent-chat/thread-merge";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
-import { artifactBrowser, hostKey, lastOpen, leaveHosts, mayClosePane, mayLeaveThread, moveHost, renderArtifacts } from "./pane";
-import { renderAll } from "./render";
+import { artifactBrowser, hostKey, lastOpen, leaveHosts, leaving, mayClosePane, mayLeaveThread, moveHost, renderArtifacts } from "./pane";
+import { renderAll, scrollToEnd } from "./render";
 import { current, save, session, state } from "./session";
 import { open3d, space3dHere } from "./files";
 import { openFromSide, refreshSideFiles } from "./side";
-import { delegateTasks, delegateUi, hosts, openArtifact, setFullscreen, setOpenArtifact, workspace } from "./state";
+import { delegateTasks, delegateUi, hostAgents, hosts, openArtifact, setFullscreen, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 import { over } from "./left";
 import { hasUnsaved, locationArtifactId } from "./location-file";
@@ -171,12 +171,17 @@ export async function openInHome(a: Artifact) {
 /** The message board (board.ts), a place that lies over the others: whether it's shown; `pop`: Back or Forward went to
  *  another entry (true: it was the board's); `moved`: the place under it was drawn. */
 export const boardPlace: { on: boolean; pop: (q: URLSearchParams) => boolean; moved: () => void } = { on: startQ.has("board") && uiNext(), pop: () => false, moved: () => {} };
-const TASK = " task:", taskOver = () => (fileMode ? null : delegateUi?.showing() ?? null);
+/** The task the address names over the chat shown, while the agent hasn't listed its tasks (a page just loaded, Tasks
+ *  turned off, the agent away): shown once it's listed (taskListed), unless the person goes on in the chat meanwhile. */
+let awaited: { chat: string; task: string } | null = null;
+const TASK = " task:", taskOver = () => (fileMode ? null : delegateUi?.showing() ?? (awaited?.chat === state.current ? awaited.task : null));
 const placeKey = () => (fileMode ? "home" : `chat:${state.current}${taskOver() ? TASK + taskOver() : ""}`);
 let popping = false; // (a task's view being closed for the place Back or Forward went to: the address is that place's already)
+let going = false; // (Back or Forward on its way to a task's entry, the chat it's over not shown yet)
 export function syncPlaceUrl(settled = false) {
   // (a document that is over loads afresh where the address says: it no longer moves it)
-  if (!placeReady || over || popping) return;
+  if (!placeReady || over || popping || going) return;
+  if (awaited && (fileMode || awaited.chat !== state.current || delegateUi.showing() !== null)) awaited = null;
   if (boardPlace.on) boardPlace.moved();
   // (the address is the board's while it's shown; what comes after it is a new entry)
   if (boardPlace.on) { placePushed = "board"; return; }
@@ -187,19 +192,24 @@ export function syncPlaceUrl(settled = false) {
   const url = location.pathname + "?" + ours + (extra ? "&" + extra : "") + location.hash;
   if (url === location.pathname + location.search + location.hash) { placePushed = placeKey(); return; }
   const key = placeKey();
-  // (a task closed: on the way to another place, the chat under it is no step of its own; an entry only if it stays)
-  if (!settled && placePushed.startsWith(key + TASK)) { setTimeout(() => syncPlaceUrl(true), 300); return; }
+  // (a task closed: on the way to another place, the chat under it is no step of its own; an entry only if it stays, so
+  //  not while it's being left, the person asked whether a running cell may be stopped)
+  if ((!settled || leaving) && placePushed.startsWith(key + TASK)) { setTimeout(() => syncPlaceUrl(true), 300); return; }
   if (placePushed && placePushed !== key) history.pushState(history.state, "", url);
   else history.replaceState(history.state, "", url);
   placePushed = key;
 }
+let pops = 0; // (which Back or Forward is the last)
 function onPopState() {
   if (over) return;
+  const pop = ++pops;
+  going = false;
+  awaited = null;
   const q = new URLSearchParams(location.search);
   if (boardPlace.pop(q)) return;
-  // (a task's own entry: its view again, over the chat shown; one not listed now (the agent away): the chat it was over)
-  const task = q.get("task");
-  if (task && delegateTasks.task(task)) { placePushed = `chat:${state.current}${TASK}${task}`; delegateUi.show(task); return; }
+  // (a task's own entry: its view again, over the chat it was opened over)
+  const task = q.get("task"), over1 = q.get("chat");
+  if (task && over1 && session.chat(over1)) { void toTask(over1, task, pop); return; }
   const leaveTask = () => { popping = true; delegateUi.close(); popping = false; };
   if (q.has("home")) {
     leaveTask();
@@ -216,6 +226,45 @@ function onPopState() {
   const row = [...document.querySelectorAll<HTMLButtonElement>("#threads .thread")].find((b) => b.dataset.thread === id);
   if (row) row.click();
   else void leaveFiles().then(async (ok) => { if (!ok) return; if (id !== state.current) { if (!(await mayLeaveThread()) || !session.chat(id)) return; state.current = id; setOpenArtifact(lastOpen(current())); save(); } renderAll(); });
+}
+
+/** Back or Forward to a task's entry: its chat shown first, if another place is, then the task over it. */
+async function toTask(id: string, task: string, pop: number) {
+  going = true;
+  if (fileMode || state.current !== id) {
+    if (delegateUi.showing() !== null) delegateUi.close();
+    if (hostAgents?.has(id)) await hostAgents.open(id);
+    else if (id === state.current ? await leaveFiles() : (await mayLeaveThread()) && !!session.chat(id) && pop === pops) {
+      state.current = id;
+      setOpenArtifact(lastOpen(current()));
+      save();
+      renderAll();
+      scrollToEnd(true);
+    }
+    // (gone on to another entry meanwhile)
+    if (pop !== pops) return;
+  }
+  going = false;
+  // (the person stayed where they were: the address says that place)
+  if (fileMode || state.current !== id) { placePushed = placeKey(); syncPlaceUrl(); return; }
+  if (!openTask(task)) { going = true; delegateUi.close(); going = false; awaited = { chat: id, task }; placePushed = placeKey(); renderAll(); taskListed(); }
+}
+/** A task's view over the chat shown, at its own entry; false: it isn't listed now. */
+function openTask(task: string): boolean {
+  if (delegateTasks.state() !== "on" || !delegateTasks.task(task)) return false;
+  awaited = null;
+  placePushed = `chat:${state.current}${TASK}${task}`;
+  delegateUi.show(task);
+  return true;
+}
+/** The agent's tasks changed: the one the address names is shown once it's listed; one it doesn't have (any more) leaves
+ *  the address the chat's. */
+export function taskListed() {
+  if (!awaited || !placeReady || over || going || boardPlace.on || fileMode || awaited.chat !== state.current || delegateUi.showing() !== null) return;
+  if (openTask(awaited.task) || !delegateTasks.listed) return;
+  awaited = null;
+  placePushed = placeKey();
+  syncPlaceUrl();
 }
 
 /** renderArtifacts' part for the places (the next UI only): the body's classes for Home, Home's tab kept, the address. */
@@ -301,6 +350,8 @@ export function mountHome() {
     b.onclick = () => void homeNew(b.dataset.home);
   }
   addEventListener("popstate", onPopState);
+  // (the person writes in the chat: it stays, and the address is its own)
+  $("#editor").addEventListener("input", () => { if (!awaited) return; awaited = null; placePushed = placeKey(); syncPlaceUrl(); });
 }
 
 /** The place the address names, as the page's first full draw shows it (after the chat it names is made current):
@@ -312,4 +363,7 @@ export function startPlace() {
     setOpenArtifact(homeTab(startHome) ?? homeTab(homeOpen));
   }
   placeReady = true;
+  // (the address names a task over this chat, and the agent isn't connected yet)
+  const task = startQ.get("task");
+  if (task && !fileMode && startQ.get("chat") === state.current) { awaited = { chat: state.current, task }; placePushed = placeKey(); taskListed(); }
 }

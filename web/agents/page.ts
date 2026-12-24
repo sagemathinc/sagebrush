@@ -80,7 +80,7 @@ import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles 
 import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
 import { loadAfresh, loading, onCalledOff, say, setHold } from "./page/afresh";
 import { over, setOver, started } from "./page/left";
-import { fileMode, leaveFiles, mountHome, startPlace, syncPlaceUrl } from "./page/home";
+import { fileMode, leaveFiles, mountHome, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
 import { mountBoardPlace } from "./page/board";
 import { watchPageBuild } from "./page/page-version";
@@ -292,7 +292,7 @@ if (uiNext()) {
 }
 const startedOn = state.current;
 // (Delegate, for an agent on this computer that offers it: delegate.ts's tasks, drawn by delegate-ui.ts)
-const delegateTasks = new DelegateTasks({ changed: () => delegateUi?.render() });
+const delegateTasks = new DelegateTasks({ changed: () => { delegateUi?.render(); taskListed(); } });
 setDelegateTasks(delegateTasks);
 const delegateUi = mountDelegate({
   tasks: delegateTasks,
