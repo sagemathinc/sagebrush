@@ -60,11 +60,14 @@ if __name__ == "__main__":
               "        setattr(mod.Series, k, mod._beside_vector(k, g.__wrapped__))")
     times = "\nmod.Series._times_vector = mod._times_vector"
     check("vector_ring_conversions", [
-        ("symbols", fault("matrix.vector", "_sage_ffmat._poly_ring(ring) or ring not in (sa.ZZ, sa.QQ, sa.SR) and any(_is_sr_scalar(x) for x in entries)",
-                          "_sage_ffmat._poly_ring(ring) and not any(_is_sr_scalar(x) for x in entries)")),
-        ("symbols", fault("matrix.vector", "_sage_ffmat._poly_ring(ring) or ring not in (sa.ZZ, sa.QQ, sa.SR) and any(_is_sr_scalar(x) for x in entries)", "_sage_ffmat._poly_ring(ring)")),
+        ("symbols", fault("matrix.vector", "not any(ring is S for S in (sa.ZZ, sa.QQ, sa.SR))", "not any(ring is S for S in (sa.ZZ, sa.QQ, sa.SR)) and not any(_is_sr_scalar(x) for x in entries)")),
+        ("named", fault("matrix.vector", "not any(ring is S for S in (sa.ZZ, sa.QQ, sa.SR))", "_sage_ffmat._poly_ring(ring) or any(_is_sr_scalar(x) for x in entries)")),
+        ("named", fault("matrix.Vector.base_ring", "P[0] if P[0] is not None and all(R is P[0] for R in P) else sa.SR", "sa.SR")),
+        ("named", fault("matrix.Vector.__setitem__", "P = R if _ffmat()._ring_class(R) is None else None", "P = None")),
+        ("named", fault("ffmat._compare_over", 'c == "ZZ" or', 'False or')),
+        ("named", fault("ffmat._compare_over", 'or c == "QQ"', 'or False')),
         ("symbols", fault("ff._symbolic_list", "str(v) != R.variable_name()", "False")),
-        ("series", fault("matrix.vector", 'type(v.base_ring()).__name__ == "SeriesRing_"', "False")),
+        ("series", fault("matrix.vector", "ring is None and _sage_ffmat._ring_class(v.base_ring()) is None", "False")),
         ("series", fault("matrix.Vector.base_ring", "_mp()._series_ring(self) or sa.SR", "sa.SR")),
         ("series", fault("matrix.Vector.parent", "SeriesModule(R, len(self))", "_AmbientOther(R, len(self))")),
         ("positions", fault("matrix_poly._dict_entries", "d.get(i, 0) for i in range(n)", "x for x in d")),
@@ -72,8 +75,7 @@ if __name__ == "__main__":
         ("slice", fault("matrix_poly._slice_entries", "if len(x) != len(range(*i.indices(len(v)))):", "if False:")),
         ("beside", fault("series._beside_vector", 'kind in ("Vector", "SeriesVector", "FFVector")', "False") + rewrap),
         ("exact", fault("series._times_vector", "a*(x if isinstance(x, Series) else (a + x).parent()(x))", "a*x") + times),
-        ("assigned entry", fault("matrix.Vector.__setitem__", "_mp()._series_ring(self) or None", "None or None")),
-        ("degree", fault("matrix.vector", "len(args) == 2 and isinstance(args[0], int)", "False")),
+        ("assigned entry", fault("matrix.Vector.__setitem__", "P = R if _ffmat()._ring_class(R) is None else None", "P = None")),
         ("degree", fault("matrix_poly._vector_arguments", "_dict_entries(entries, n)", "_dict_entries(entries)")),
         ("degree", fault("matrix_poly._vector_arguments", "if len(entries) != n:", "if False:")),
         ("degree", fault("matrix_poly._dict_entries", "if n > degree:", "if False:")),

@@ -475,7 +475,11 @@ class Vector(list):
             ...
             TypeError: Unable to coerce a to a rational
         """
-        P = (_polynomials_ring(self) or any(type(a).__name__ == "Series" for a in self) and _mp()._series_ring(self) or None) if type(self) is Vector else None
+        P = _polynomials_ring(self) if type(self) is Vector else None
+        if P is None and type(self) is Vector and (self._ring is not None or any(not isinstance(a, (int, _F)) for a in self)):
+            # (power series, intervals, residues of polynomials)
+            R = self.base_ring()
+            P = R if _ffmat()._ring_class(R) is None else None
         list.__setitem__(self, i, _mp()._slice_entries(self, P, i, x) if isinstance(i, slice) else x if P is None else _mp()._converted(P, x))
 
     # in place: the vector operations, giving a new vector as in Sage, never list concatenation or repetition
@@ -897,7 +901,9 @@ class Vector(list):
             [_F(x) for x in self]
             return sa.QQ
         except (TypeError, ValueError):
-            return sa.SR
+            # (the one ring of the entries, integers beside them: an interval field, a quotient ring)
+            P = [_ffmat()._scalar_parent(x) for x in self if not isinstance(x, int)]
+            return P[0] if P[0] is not None and all(R is P[0] for R in P) else sa.SR
 
     def parent(self):
         """The ambient space.
@@ -5049,8 +5055,9 @@ def vector(*args, **kwds):
             v = Vector(_sr_entry(x, False) for x in entries)
             v._ring = ring
             return v
-    if ring is not None and (_sage_ffmat._poly_ring(ring) or ring not in (sa.ZZ, sa.QQ, sa.SR) and any(_is_sr_scalar(x) for x in entries)):
-        # (a symbol is the ring's variable, or refused)
+    if ring is not None and not any(ring is S for S in (sa.ZZ, sa.QQ, sa.SR)):
+        # (every entry in the ring named, and the ring kept: vector(GF(2)['x,y'], [1, 0])
+        # was over ZZ, its double (2, 0); a symbol is the ring's variable, or refused)
         v = Vector([ring(x) for x in entries])
         v._ring = ring
         return v
@@ -5068,8 +5075,8 @@ def vector(*args, **kwds):
     else:
         v = Vector(_norm(x) for x in entries)
     sa = _sa()
-    if ring is None and type(v.base_ring()).__name__ == "SeriesRing_":
-        # (the numbers beside power series are in their ring)
+    if ring is None and _sage_ffmat._ring_class(v.base_ring()) is None:
+        # (the numbers beside power series, intervals or residues of polynomials are in their ring)
         return Vector(map(v.base_ring(), v))
     if ring is None and (v.base_ring() is sa.QQ or v.base_ring() is sa.ZZ and any(_is_rational(x) for x in entries)):
         # (vector([1/2, 2]) is over QQ by its entries: its 2 is in QQ; so is

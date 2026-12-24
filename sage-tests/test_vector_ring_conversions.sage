@@ -85,3 +85,22 @@ for S in (PowerSeriesRing(QQ,'t'), PowerSeriesRing(ZZ,'t'), LaurentSeriesRing(QQ
             print("assigned entry", v, v[1] == 0, v+v, 3*v, parent(v[1]) == v.base_ring())
         v[0:2] = [10,t]
         print("assigned entry", v, v+v, [parent(e) == v.base_ring() for e in v])
+
+# the ring named is the ring of every entry, with a degree or without, dense or by position
+F2 = GF(2)['x,y']
+def same(v, w):
+    try:
+        return v == w
+    except NotImplementedError:
+        return 'refused'
+for R in [F2, F2.fraction_field(), GF(4, 'b')['x,y'], GF(5)['x,y'], QQ['x,y'], SR['x,y'], QQ['t']['X,Y'], LaurentSeriesRing(GF(2), 't'), GF(2)['x'].quotient(GF(2)['x'].gen()^2 + 1), RIF]:
+    for v in [vector(R, 2, [1, 0]), vector(R, [1, 0]), vector(R, 2, {0: 1}), vector(R, {1: 1}), vector(R, 2, {0: 1}, sparse=True), vector(R, [1, 1], sparse=True)]:
+        print("named", v, v.base_ring() == R, v + v, (v + v).base_ring() == R, 3*v, v[0].parent() == R, (v + v)[0] == 0)
+    v = vector(R, [1, 0]); v[1] = 3
+    print("named", v, v + v, same(v, vector([1, 3])), same(vector([1, 3]), v), same(v, vector([1, 0])), same(vector([R(1), 0]), vector(R, [1, 0])), vector([R(1), 0]).base_ring() == R)
+v = vector(ZZ['x,y'], [1, 0]); print("named", v.base_ring(), v + v, same(v, vector([1, 0])))
+try:
+    print("named", vector(ZZ['x,y'], [1/2, 0]))
+except TypeError:
+    print("named TypeError")
+print("named", same(vector(RIF, [1, 0]), vector([1/2, 0])), same(vector(LaurentSeriesRing(QQ, 't'), [1/2, 0]), vector([1/2, 0])))

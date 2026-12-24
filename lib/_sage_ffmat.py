@@ -1235,6 +1235,8 @@ def _meet_ring(R, S):
                 return (R.gen(0) * S.gen(0)).parent()
             except TypeError:
                 return None  # (GF(7) and QQ['g, h'])
+            except AttributeError:
+                pass  # (an interval field has no generator)
         return _vector_pushout(R, S)
     if not _tower(R):
         R, S = S, R
@@ -1558,6 +1560,10 @@ def _compare_over(R, S):
         False
     """
     if not {type(R).__name__, type(S).__name__} & _POLYNOMIAL_RINGS:
+        for c, X in ((_ring_class(R), S), (_ring_class(S), R)):
+            # (ZZ is in every ring, QQ in every field of characteristic 0: an interval field, Laurent series)
+            if _ring_class(X) is None and (c == "ZZ" or c == "QQ" and getattr(X, "is_field", bool)() and _characteristic(X) == 0):
+                return X, False
         return _vector_pushout(R, S), False
     if _sa().SR in (R, S):
         return _sa().SR, False
