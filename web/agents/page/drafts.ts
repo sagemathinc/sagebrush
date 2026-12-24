@@ -1,5 +1,6 @@
 // The Agents page (web/agents/page.ts): the composer's drafts.
 import type { Thread } from "../../workspace/agent-chat/events";
+import { hooks } from "./hooks";
 import { chatStore, current, state } from "./session";
 import { over } from "./left";
 import { STORE, dictation, draftOf, editor, hostAgents, setDraftOf } from "./state";
@@ -104,6 +105,10 @@ export function flushDrafts() {
       else if (!t.trim() || chatStore || stored?.has(id) || there(id)) draftsPending.delete(id);
     }
   } catch {} // (refused: still waiting, in draftsPending, written with the next draft's write)
+}
+export function draftChanged(value: string, byPage: boolean) {
+  if (!byPage && draftOf) putDraft(draftOf, value);
+  for (const f of hooks.draftChange) f();
 }
 /** What's typed in a host's chat the page opened at, before it's known whose the hosts are: the draft kept for it is
  *  neither shown nor written over meanwhile. They're kept at once too, apart from the drafts and marked with the account

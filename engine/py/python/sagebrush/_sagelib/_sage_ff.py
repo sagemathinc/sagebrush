@@ -4766,11 +4766,16 @@ class PolynomialRing_ff_(_ParentMethods):
                 return x
             return Polynomial_ff(self, [B(c) for c in x._c])
         if isinstance(x, (list, tuple)):
-            return Polynomial_ff(self, [B(c) for c in x])
+            from _sage_poly import _numbers
+            return Polynomial_ff(self, [B(c) for c in _numbers(x, B)])
         if isinstance(x, str):
             r = _eval_str(x, self._name, self.gen(), lambda n: Polynomial_ff(self, [B(n)]))
             return r if isinstance(r, Polynomial_ff) and r._ring is self else self(r)
-        if _has_coefficients(x) or _is_symbolic(x):
+        from _sage_poly import _symbolic_poly
+        p = _symbolic_poly(x, self)
+        if p is not None:
+            return p
+        if _has_coefficients(x):
             return Polynomial_ff(self, [B(c) for c in x.list()])
         if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, (FiniteFieldElement, IntegerMod, int, float)):
             # (another object that only looks like a polynomial converts as an integer by its __index__ or _integer_,

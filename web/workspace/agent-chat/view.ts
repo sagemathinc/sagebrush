@@ -1,6 +1,7 @@
 // The agents chat's turn view (web/agents, and the chat panel to come): a person's message and an agent's turn as DOM
 // nodes, its tool calls, permission prompts and artifact cards, as the Agents page has always drawn them. What a click
 // does (answering a prompt, opening an artifact) and how Markdown is rendered are the caller's, passed in.
+import { messageKey } from "./preface";
 import { ATTENTION_STATES, TOOL_STATUSES, codeLine, count, errorLine, langOf, own, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
 import { PI_MARK, PI_TITLE } from "./pi-mark";
 import { fileIcon, iconHtml, type IconName } from "../icons";
@@ -42,6 +43,14 @@ export function steerTag(e: UserEntry): string {
   return "Steering: the agent reads it at its next step";
 }
 
+function disclosure(e: UserEntry) {
+  if (typeof e.context !== "string" || !e.context) return "";
+  const label = e.receipt === "rejected" ? "Task updates weren’t sent to the agent"
+    : e.mode === "steer" && e.receipt !== "delivered" && e.receipt !== "queued" ? "Task updates awaiting confirmation"
+    : "Sagebrush also told the agent: task updates (from the task agents' work)";
+  return `<details class="told" data-k="told:${esc(messageKey(e.id))}"><summary>${label}</summary><pre>${esc(e.context.slice(0, 4000))}</pre></details>`;
+}
+
 /** Which question of the agent's a message answers. */
 const answersTag = (e: UserEntry) => (e.answers ? `<div class="tag answers">Answers: ${esc(e.answers)}</div>` : "");
 
@@ -74,7 +83,8 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
     answersTag(e) +
     (e.unsent ? `<div class="tag">${UNSENT[cls(e.unsent_why ?? "", ["full", "over", "disconnected", "run"]) as "full"] ?? UNSENT.unknown}</div>` : e.mode === "queued" ? `<div class="tag">${un.waitsFor === undefined ? "Queued: sent when the current turn ends" : `Queued for ${esc(un.waitsFor)}: sent once ${esc(un.waitsFor)} is connected and says it doesn't have it`}</div>` : "") +
     (e.mode === "note" ? `<div class="tag">Note: not sent to the agent</div>` : "") +
-    (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : "");
+    (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : "") +
+    disclosure(e);
   if (e.mode === "queued" && (un.send || un.remove)) {
     const row = document.createElement("div");
     row.className = "att-actions";
@@ -145,7 +155,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
     } else if (p.kind === "steer") {
       // (the person's steer, where it went into the turn)
       const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === p.id);
-      if (u) parts.push(`<div class="user steer inline-steer" data-steer="${esc(u.id)}" data-part="${pi}"><div class="bubble board-text">${(h.said ?? h.md)(u.text)}</div>${answersTag(u)}<div class="tag">${steerTag(u)}</div></div>`);
+      if (u) parts.push(`<div class="user steer inline-steer" data-steer="${esc(u.id)}" data-part="${pi}"><div class="bubble board-text">${(h.said ?? h.md)(u.text)}</div>${answersTag(u)}<div class="tag">${steerTag(u)}</div>${disclosure(u)}</div>`);
     } else if (p.kind === "artifact") {
       const a = thread.artifacts.find((x) => x.id === p.id);
       if (a) parts.push(`<button class="artifact-card" data-artifact="${esc(a.id)}"><span class="ai">${artifactIcon(a)}</span><span><b>${esc(a.title)}</b><small>${artifactLabel(a)} · click to open</small></span></button>`);

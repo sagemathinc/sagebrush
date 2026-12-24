@@ -53,6 +53,18 @@ const u = userNode({ kind: "user", id: "u", mode: HOSTILE, text: "hi" }, hooks.m
 check(u.className === "user other", "a kept message with a hostile mode: class other", u.className);
 // (a steer's line: what the agent said became of it; a hostile receipt or reason is never written into the page)
 {
+  {
+    // (what the page told the agent with a message: shown under it, folded, as text)
+    const told = userNode({ kind: "user", id: "c", mode: "sent", text: "what changed?", context: "[Sagebrush: <b>task</b> merged]" }, hooks.md);
+    const html = told.innerHTML;
+    const delivered = { kind: "user", id: "s", mode: "steer", text: "go", receipt: "delivered", context: "[<updates>]" };
+    const inline = turnNode({ ...t, entries: [delivered] }, { ...turn, parts: [{ kind: "steer", id: "s" }] }, hooks).innerHTML;
+    check(inline.includes("inline-steer") && inline.includes("<pre>[&lt;updates&gt;]</pre>"), "delivered steer keeps its disclosure inside the turn", inline);
+    const busy = userNode({ kind: "user", id: "r", mode: "steer", text: "go", receipt: "rejected", receipt_reason: "busy", context: "[updates]" }, hooks.md).innerHTML;
+    check(busy.includes("Task updates weren’t sent to the agent") && !busy.includes("also told") && busy.includes("<pre>[updates]</pre>"), "busy steer disclosure says the updates were not sent", busy);
+    check(/<details class="told" data-k="told:c"><summary>Sagebrush also told the agent: task updates \(from the task agents' work\)<\/summary><pre>\[Sagebrush: &lt;b&gt;task&lt;\/b&gt; merged\]<\/pre><\/details>/.test(html) && !/<details[^>]* open/.test(html), "a message with a preface: shown folded under it, as text (its markup escaped)", html);
+    check(!/details class="told"/.test(userNode({ kind: "user", id: "d", mode: "sent", text: "hi" }, hooks.md).innerHTML), "a message without one: nothing extra");
+  }
   const tag = (e) => userNode({ kind: "user", id: "s", mode: "steer", text: "go", ...e }, hooks.md).innerHTML.match(/<div class="tag">(.*?)<\/div>/)?.[1];
   check(tag({}) === "Steering: the agent reads it at its next step", "a steer, no receipt yet: steering", tag({}));
   check(tag({ receipt: "delivered" }) === "Delivered to the running turn", "delivered", tag({ receipt: "delivered" }));

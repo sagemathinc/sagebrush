@@ -3,6 +3,7 @@
 // registered, the page is as it was.
 import type { Artifact, Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import type { HostRecord } from "../../workspace/hostlink/hosts";
+import type { SessionHost } from "../../workspace/agent-chat/session";
 import type { Host } from "./pane";
 
 /** An item of a chat's ⋯ menu in the chat list, before Delete: shown where `shows` says (always without it). `host`: one
@@ -18,6 +19,8 @@ export type PaneHost = { claims: (a: Artifact) => boolean; mount: (threadId: str
 export type PageSlots = { headerTools: HTMLElement };
 
 export const hooks = {
+  /** Optional context supplied at send time, only for a paired chat. */
+  preface: undefined as SessionHost["preface"],
   /** Once, as the page starts, after the composer is mounted: its slots for controls. */
   start: [] as ((slots: PageSlots) => void)[],
   /** What the chat's log shows of the chat shown, asked as it's drawn: the first answer that isn't null wins (the Turns
@@ -37,6 +40,8 @@ export const hooks = {
   hostPanel: [] as { label: string; run: (host: string) => void }[],
   /** Whenever the chat list may have changed (renderSidebar), before it's drawn. */
   sideRender: [] as (() => void)[],
+  /** After the composer's draft changes. */
+  draftChange: [] as (() => void)[],
   /** A chat's ⋯ menu's items. */
   sideMenuItems: [] as SideMenuItem[],
   /** After the person opened a file beside a chat (its tab, its card in the log, the Files tree), with the artifact's id. */

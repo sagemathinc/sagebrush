@@ -1,6 +1,7 @@
 // The agents chat's conversation, apart from any page that draws it (the Agents page, and the chat panel to come): the
 // threads, the person's messages and their queue, the paired agent's turns and permission cards, and a scripted turn
 // where the page offers one. Drawing, persistence and the page's words are the host's, passed in.
+import { messageKey, splitPreface, withPreface } from "./preface";
 import { apply, awayTurn, chatAgent, dropWithheldInputs, newThread, type Draft, type Gap, type RunPlace, type Thread, type Turn, type TurnEvent, type UserEntry } from "./events";
 import { UNTITLED, isNamed, retitle, titled, titleOf } from "./title";
 import { putRuns, runsOf } from "./thread-merge";
@@ -80,6 +81,9 @@ export interface SessionHost {
   changed(all: boolean): void;
   /** a message didn't go to the agent: its queue is full, it's over the connection's limit, or the agent is gone */
   notSent(why: "full" | "over" | "disconnected"): void;
+  /** What to tell the agent in front of the person's next message, taken once (the Agents page: task updates since
+   *  its last message); none: null */
+  preface?(thread: Thread): { text: string; done(ok: boolean): void } | null;
 }
 
 /** A chat on one of the person's hosts, as the session needs it. */
@@ -799,7 +803,8 @@ export class ChatSession {
       else { entry.mode = "queued"; this.setQueue(thread, [...this.waiting(thread), entry]); }
     } else if (mode === "steer") {
       // (into the running turn, never interrupting it: the agent's receipts say what became of it)
-      const sent = this.host.pairing()?.notifyWhy("chat.message", { conversation: thread.id, id: entry.id, author: "person", text: entry.text, steer: true });
+      const pairing = this.host.pairing();
+      const sent = pairing && this.message(pairing, thread, entry);
       if (sent !== "ok") {
         thread.entries.pop();
         this.host.notSent(this.why(sent));
@@ -964,6 +969,35 @@ export class ChatSession {
     this.host.changed(true);
   }
 
+  // A successful socket write can still be followed by a busy rejection. Settle each
+  // steer independently, against the queue it came from, on its final receipt.
+  private pending = new WeakMap<UserEntry, (ok: boolean) => void>();
+
+  /** Sends a message to the paired agent, with the page's note in front of it if there is one. Its id says so only once it
+   *  has gone: one that couldn't go waits, or is left to the person, under the id it had. */
+  private message(pairing: AgentPairing, thread: Thread, entry: UserEntry) {
+    const steer = entry.mode === "steer", plain = messageKey(entry.id);
+    const say = (id: string, text: string) => pairing.notifyWhy("chat.message", { conversation: thread.id, id, author: "person", text, ...(steer ? { steer: true } : {}) });
+    const note = this.host.preface?.(thread), text = note && withPreface(note.text, entry.text);
+    let sent: ReturnType<typeof say> = "over";
+    if (note && text) {
+      const id = `sbp.${note.text.length}.${plain}`;
+      sent = say(id, text);
+      if (sent === "ok") {
+        // (what was kept under its first id is done with)
+        this.sure.delete(plain);
+        this.chose.delete(plain);
+        entry.id = id;
+        entry.context = note.text;
+        if (steer) this.pending.set(entry, note.done); else note.done(true);
+        return sent;
+      }
+    }
+    note?.done(false);
+    // (over this connection's limit with the note: alone, and the note waits for the next one)
+    return sent === "over" ? say(entry.id, entry.text) : sent;
+  }
+
   /** A part of this run's log is lost to the chat, and its place goes on past it: what the log says from there on no longer
    *  tells whether a message written for the run before has gone. Kept with the message, as the next to ask may be another
    *  tab. (One this tab knows hasn't gone still hasn't) */
@@ -1067,7 +1101,7 @@ export class ChatSession {
       if (instance) this.at(thread, instance);
       this.liveRunning.add(thread.id);
       this.runningId.delete(thread.id);
-      const sent = pairing.notifyWhy("chat.message", { conversation: thread.id, id: entry.id, author: "person", text: entry.text });
+      const sent = this.message(pairing, thread, entry);
       if (sent !== "ok") {
         this.liveRunning.delete(thread.id);
         // (a queued message that can't go now is still queued, first, and tried again; one over the connection's limit
@@ -1234,6 +1268,10 @@ export class ChatSession {
     // ("delivered" and "rejected" are final: no late or repeated receipt brings a steer back)
     if (entry && entry.receipt !== "delivered" && entry.receipt !== "rejected") {
       entry.receipt = p.state;
+      if (p.state !== "steering") {
+        this.pending.get(entry)?.(p.state !== "rejected");
+        this.pending.delete(entry);
+      }
       if (typeof p.reason === "string") entry.receipt_reason = p.reason.slice(0, 16);
       if (p.state === "delivered") this.steeredInto(thread, entry, typeof p.turn_id === "string" ? p.turn_id : undefined, seqOk(p.seq) ? p.seq : undefined);
     }
@@ -1305,7 +1343,7 @@ export class ChatSession {
     const known = thread.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === p.turn_id);
     // (a message still waiting here that the agent runs a turn for has gone, though no log said so)
     const of = typeof p.in_reply_to === "string" && p.in_reply_to.length <= 200 ? p.in_reply_to : "";
-    const asks = of && !known?.here ? thread.entries.find((e): e is UserEntry => e.kind === "user" && e.id === of && e.mode === "queued") : undefined;
+    const asks = of && !known?.here ? thread.entries.find((e): e is UserEntry => e.kind === "user" && messageKey(e.id) === messageKey(of) && e.mode === "queued") : undefined;
     if (asks) this.taken(thread, asks);
     const left = !!known?.left && p.event.type !== "turn_finished";
     if (left) {
@@ -1414,10 +1452,15 @@ export class ChatSession {
     if (gap) c.agent_seq = gap.after;
     for (const e of p.events as Entry[]) {
       // (a message the page has is the person's: the log says it went, wherever its number is)
-      const mine = e.method === "chat.message" ? thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === e.params.id) : undefined;
+      const mine = e.method === "chat.message" ? thread.entries.find((x): x is UserEntry => x.kind === "user" && messageKey(x.id) === messageKey(e.params.id as string)) : undefined;
       const blind = this.blind.get(thread.id);
       if (blind && blind.id === e.params.id) blind.logged = true;
-      if (mine) this.taken(thread, mine);
+      if (mine) {
+        this.taken(thread, mine);
+        // (a copy kept from before it went out with a note: the same message, now under the id the agent knows)
+        const sp = mine.id === e.params.id ? undefined : splitPreface(e.params.id as string, e.params.text as string);
+        if (sp?.context) { mine.id = e.params.id as string; mine.context = sp.context; }
+      }
       liveBefore(e.seq);
       if (h.items[0]?.seq === e.seq) liveBefore(e.seq + 1);
       if (e.seq <= (c.agent_seq ?? 0)) continue;
@@ -1430,7 +1473,11 @@ export class ChatSession {
       else {
         const m = e.params as { id: string; text: string };
         // (a message the person sent from another tab: shown as sent; never queued again, never sent again)
-        if (e.method === "chat.message" && !mine) thread.entries.push({ kind: "user", id: m.id, text: m.text, mode: (e.params as { steer?: unknown }).steer === true ? "steer" : "sent", time: Date.now() });
+        if (e.method === "chat.message" && !mine) {
+          // (the person's own words, and apart from them the note the page put in front, if it did)
+          const sp = splitPreface(m.id, m.text);
+          thread.entries.push({ kind: "user", id: m.id, text: sp.text, ...(sp.context ? { context: sp.context } : {}), mode: (e.params as { steer?: unknown }).steer === true ? "steer" : "sent", time: Date.now() });
+        }
       }
       c.agent_seq = Math.max(c.agent_seq ?? 0, e.seq);
       if (gap) this.place(thread, gap, e.seq, before);

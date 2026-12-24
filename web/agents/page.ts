@@ -72,7 +72,7 @@ import { $, setText, toast } from "./page/dom";
 import { fileOnWay, mdWanted, mountMd } from "./page/md-composer";
 import { mountComposerSize } from "./page/composer-size";
 import * as pictures from "./page/pictures";
-import { draftsPending, draftsUnkept, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
+import { draftChanged, draftsPending, draftsUnkept, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
 import { LATEX_URL } from "./page/files";
 import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
@@ -232,7 +232,7 @@ const editor: ReturnType<typeof mountComposer> = mountComposer({
   render: uiNext() ? composerRender : md,
   ...(uiNext() ? { highlight: composerHighlight } : {}),
   typeset: (el) => typeset(el),
-  changed: (v) => { if (draftOf) putDraft(draftOf, v); },
+  changed: draftChanged,
   smartPaste: uiNext(),
 });
 setEditor(editor);
@@ -335,8 +335,7 @@ const delegateUi = mountDelegate({
   // (a workspace file only: a file of another place (a.location) isn't this browser's workspace's to hand over)
   openPath: () => { const a = current().artifacts.find((x) => x.id === openArtifact); return a && !a.location ? (a.path ?? null) : null; },
   draft: () => editor.value,
-  // (the Pair chat shown, once something has been said in it: a brief is drafted from it, the agent saying if it can't)
-  conversation: () => { const t = current(); return t.entries.some((e) => e.kind === "turn" || e.kind === "user") ? t.id : null; },
+  onDraft: (f) => { hooks.draftChange.push(f); },
   clearDraft: () => { editor.value = ""; putDraft(draftOf || current().id, "", true); },
   // (a workspace document as the task's copy starts from it: a notebook's .ipynb text, a text file's text; its path as
   //  the protocol has it, relative)

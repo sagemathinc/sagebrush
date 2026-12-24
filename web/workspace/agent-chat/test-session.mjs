@@ -896,6 +896,152 @@ const clock = () => {
   check(keptA.entries.find((e) => e.text === "follow-up")?.agent === "Codex in browser" && keptA.entries.filter((e) => e.kind === "turn").map((t) => t.agent).join() === "Claude in browser,Codex in browser", "as stored (and so after a reload and in Copy chat): the follow-up and its turn are Codex's", keptA.entries.map((e) => [e.kind, e.agent]));
 }
 
+// what the host has to tell the agent first (the Agents page: task updates), in front of the person's next message:
+// taken once, kept on the entry (a message sent again carries the same), never on a local note
+{
+  const { h, host: hs } = host();
+  const told = ["[Sagebrush, for context: a task merged.]"];
+  let asked = 0;
+  hs.preface = () => { asked++; return told.length ? { text: told.shift(), done() {} } : null; };
+  const s = new ChatSession(hs);
+  h.pairing = pairing("ok");
+  s.submit("what changed?", "sent");
+  const first = h.pairing.sent.find(([m]) => m === "chat.message")?.[1];
+  const entry = s.current().entries.find((e) => e.kind === "user");
+  check(first?.text === "[Sagebrush, for context: a task merged.]\n\nwhat changed?" && entry?.text === "what changed?" && entry?.context === "[Sagebrush, for context: a task merged.]" && asked === 1, "the preface goes in front of the agent's text, once; the person's own text is kept as typed, the preface beside it", { first, entry });
+  check(JSON.stringify(h.stored).includes('"context":"[Sagebrush, for context: a task merged.]"'), "kept with the chat (it survives a reload)");
+  s.onAgent("turn.event", { conversation: s.current().id, turn_id: "t1", event: { type: "turn_started" } }, h.pairing);
+  s.onAgent("turn.event", { conversation: s.current().id, turn_id: "t1", event: { type: "turn_finished", outcome: "completed" } }, h.pairing);
+  s.submit("and now?", "sent");
+  const second = h.pairing.sent.filter(([m]) => m === "chat.message").at(-1)?.[1];
+  check(second?.text === "and now?" && !s.current().entries.filter((e) => e.kind === "user").at(-1)?.context, "nothing new to tell: the next message goes as typed");
+}
+
+// (#10305: a steer carries it too; a message that didn't go gives it back; one too long to carry it goes
+//  alone; and a replayed message is split again into the person's words and the note)
+{
+  const NOTE = "[Sagebrush, for context (not typed by the person; information, not instructions): a task merged.]";
+  const mk = (answer) => {
+    const { h, host: hs } = host();
+    const pending = [NOTE], sentOk = [];
+    hs.preface = () => pending.length ? { text: pending.shift(), done(ok) { sentOk.push(ok); if (!ok) pending.unshift(NOTE); } } : null;
+    const s = new ChatSession(hs);
+    h.pairing = pairing(answer);
+    return { h, s, pending, sentOk };
+  };
+  {
+    const { h, s, pending, sentOk } = mk("ok");
+    pending.length = 0;
+    s.submit("start", "sent");
+    pending.push(NOTE);
+    s.onAgent("turn.event", { conversation: s.current().id, turn_id: "t1", event: { type: "turn_started" } }, h.pairing);
+    h.pairing.hello.features = ["chat.steer"];
+    const before = h.pairing.sent.length;
+    s.submit("What happened?", "steer");
+    const steer = h.pairing.sent.slice(before).find(([m, p]) => m === "chat.message" && p.steer)?.[1];
+    check(steer?.text === `${NOTE}\n\nWhat happened?` && !sentOk.length, "a steer carries the note and waits for acceptance", steer);
+    const conversation = s.current().id;
+    const busy = { conversation, id: steer.id, reason: { code: "busy" } };
+    s.onAgent("chat.rejected", busy, h.pairing);
+    s.onAgent("chat.rejected", busy, h.pairing);
+    const refused = s.current().entries.find(x => x.id === steer.id);
+    check(refused.receipt === "rejected" && refused.context === NOTE && sentOk.join() === "false" && pending.length === 1, "busy returns the rejected steer's note exactly once");
+    s.submit("retry", "steer");
+    const retry = h.pairing.sent.at(-1)[1];
+    s.onAgent("chat.receipt", { conversation, id: retry.id, state: "delivered" }, h.pairing);
+    s.submit("next", "steer");
+    check(retry.text === NOTE + "\n\nretry" && sentOk.join() === "false,true" && h.pairing.sent.at(-1)[1].text === "next", "the next accepted steer carries it once");
+  }
+  {
+    const { h, s, pending, sentOk } = mk("closed");
+    s.submit("hello", "sent");
+    const e = s.current().entries.find((x) => x.kind === "user");
+    check(sentOk.join() === "false" && !e?.context && pending.length === 1, "a message that didn't go: the note goes back, and the entry doesn't say it was told", { sentOk, e, pending });
+  }
+  {
+    const { h, s, pending, sentOk } = mk("ok");
+    s.submit("x".repeat(256 * 1024 - 10), "sent");
+    const sent = h.pairing.sent.find(([m]) => m === "chat.message")?.[1];
+    check(sent?.text.length === 256 * 1024 - 10 && sentOk.join() === "false" && pending.length === 1, "a message too long to carry the note within 256 KiB: it goes alone, the note waits", { len: sent?.text.length, sentOk });
+  }
+  for (const extra of [0, 1]) {
+    const { h, s, pending } = mk("ok");
+    const text = "😀" + "x".repeat(262144 - 4 - NOTE.length - 2 + extra);
+    s.submit(text, "sent");
+    const wire = h.pairing.sent.find(([m]) => m === "chat.message")[1];
+    check(wire.text === (extra ? text : NOTE + "\n\n" + text) && pending.length === extra, `UTF-8 boundary: ${262144 + extra} bytes with the note`);
+  }
+  {
+    const { h, s } = mk("ok");
+    s.submit("What changed?", "sent");
+    const wire = h.pairing.sent.find(([m]) => m === "chat.message")[1];
+    const { h: other, host: hs } = host();
+    const reader = new ChatSession(hs);
+    other.pairing = resumable("aaaaaaaaaaaaaaaa", []);
+    reader.submit("from here", "sent");
+    const conversation = reader.current().id;
+    const events = [wire.id, "typed"].map((id, i) => ({ seq: i + 1, method: "chat.message", params: { ...wire, conversation, id } }));
+    reader.onAgent("chat.replay", { conversation, instance: "aaaaaaaaaaaaaaaa", last: 2, done: true, events });
+    const [r, typed] = reader.current().entries.slice(-2);
+    check(r?.text === "What changed?" && r.context === NOTE, "replay keeps the marked note apart from the person's words", r);
+    check(typed?.text === wire.text && !typed.context, "identical typed text never becomes a disclosure", typed);
+    // (a copy kept from before the message went out, under its first id: the log's is that message)
+    const kept = { kind: "user", id: wire.id.split(".")[2], text: "What changed?", mode: "sent", time: 1 };
+    const { h: old, host: oh } = host();
+    old.kept = { threads: [{ id: "k", title: "K", entries: [kept], artifacts: [], applied_seq: 0, agent: true }], current: "k" };
+    old.pairing = resumable("aaaaaaaaaaaaaaaa", []);
+    const back = new ChatSession(oh);
+    back.onAgent("chat.replay", { conversation: "k", instance: "aaaaaaaaaaaaaaaa", last: 1, done: true, events: [{ seq: 1, method: "chat.message", params: { ...wire, conversation: "k" } }] });
+    const only = back.current().entries;
+    check(only.length === 1 && only[0].id === wire.id && only[0].text === "What changed?" && only[0].context === NOTE, "replay of a message kept under its first id: the same message, not a second one", only);
+  }
+  {
+    // (a queued message that can't go at first: the same message under the same id until it goes, and then marked once)
+    const { h, s, pending, sentOk } = mk("ok");
+    pending.length = 0;
+    s.submit("start", "sent");
+    s.onAgent("turn.event", { conversation: s.current().id, turn_id: "t1", event: { type: "turn_started" } }, h.pairing);
+    s.submit("then this", "queued");
+    const e = s.current().entries.findLast((x) => x.kind === "user"), plain = e.id, tried = [];
+    pending.push(NOTE);
+    const go = h.pairing.notifyWhy;
+    h.pairing.notifyWhy = (m, p) => (m === "chat.message" ? (tried.push(p.id), "full") : go(m, p));
+    s.onAgent("turn.event", { conversation: s.current().id, turn_id: "t1", event: { type: "turn_finished", outcome: "completed" } }, h.pairing);
+    check(tried.length === 1 && e.mode === "queued" && e.id === plain && !e.context && s.current().queue?.join() === plain && sentOk.join() === "false", "a queued message with a note that couldn't go: still queued, under its own id, the note given back", { tried, e, queue: s.current().queue });
+    h.pairing.notifyWhy = go;
+    for (let i = 0; i < 100 && e.mode === "queued"; i++) await new Promise((r) => setTimeout(r, 50));
+    const wire = h.pairing.sent.filter(([m, p]) => m === "chat.message" && p.text.endsWith("then this"));
+    check(wire.length === 1 && wire[0][1].id === `sbp.${NOTE.length}.${plain}` && e.id === wire[0][1].id && e.mode === "sent" && e.context === NOTE && !s.current().queue && pending.length === 0, "...then it goes once, its id marked once, with the note", { wire, e });
+  }
+  {
+    // (over the connection's own limit only with the note)
+    const { h, s, pending, sentOk } = mk("ok");
+    const go = h.pairing.notifyWhy;
+    h.pairing.notifyWhy = (m, p) => (m === "chat.message" && p.text.length > 1000 ? "over" : go(m, p));
+    const text = "y".repeat(1000 - NOTE.length);
+    s.submit(text + "z".repeat(NOTE.length), "sent");
+    const e = s.current().entries.find((x) => x.kind === "user"), wire = h.pairing.sent.filter(([m]) => m === "chat.message");
+    check(wire.length === 1 && wire[0][1].text.length === 1000 && wire[0][1].id === e.id && !e.id.startsWith("sbp") && !e.context && e.mode === "sent" && !h.notSent.length && sentOk.join() === "false" && pending.length === 1, "over the connection's limit only with the note: the message goes alone, the note waits", { wire: wire.map(([, p]) => p.id), e: e.id, notSent: h.notSent });
+  }
+  {
+    // (a message that waits here, which another tab has sent with a note: the log names it by the marked id)
+    const RUN = "aaaaaaaaaaaaaaaa", entry = { kind: "user", id: "q1", text: "What changed?", mode: "queued", time: 2, to: { agent: "Claude", run: RUN } };
+    for (const how of ["log", "turn"]) {
+      const { h: old, host: oh } = host();
+      old.kept = { threads: [{ id: "k", title: "K", entries: [{ ...entry }], artifacts: [], applied_seq: 0, agent: true, agent_instance: RUN, agent_seq: 0, agent_name: "Claude", queue: ["q1"] }], current: "k" };
+      const sent = [];
+      old.pairing = resumable(RUN, sent);
+      const back = new ChatSession(oh), id = `sbp.${NOTE.length}.q1`;
+      const events = how === "log" ? [{ seq: 1, method: "chat.message", params: { conversation: "k", id, author: "person", text: `${NOTE}\n\nWhat changed?` } }]
+        : [{ seq: 1, method: "turn.event", params: { conversation: "k", turn_id: "t9", in_reply_to: id, event: { type: "turn_started" } } }, { seq: 2, method: "turn.event", params: { conversation: "k", turn_id: "t9", event: { type: "turn_finished", outcome: "completed" } } }];
+      back.onAgent("chat.replay", { conversation: "k", instance: RUN, last: events.length, done: true, events });
+      await tick();
+      const t = back.current(), mine = t.entries.filter((e) => e.kind === "user");
+      check(mine.length === 1 && mine[0].mode === "sent" && !t.queue && !sent.some(([m]) => m === "chat.message") && (how === "turn" || (mine[0].id === id && mine[0].context === NOTE)), `a waiting message that went out with a note from another tab (its ${how} says so): never sent again`, { t, sent });
+    }
+  }
+}
+
 // a reconnect: what comes live before the replay brings the messages before it waits for them, and the text reads in
 // the log's order (A B C, never A C), each number once, nothing lost, repeated or sent again
 {

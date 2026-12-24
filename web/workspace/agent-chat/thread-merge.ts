@@ -22,10 +22,11 @@
 import type { Artifact, Gap, Part, RunPlace, Thread, ToolCall, Turn, UserEntry } from "./events";
 import { chatAgent, withoutWithheld } from "./events";
 import { mergeReader } from "./reader-model";
+import { messageKey } from "./preface";
 import { isNamed, titled, titleOf } from "./title";
 
 type Entry = UserEntry | Turn;
-export const entryKey = (e: Entry) => (e.kind === "turn" ? "t:" + e.turn_id : "u:" + e.id);
+export const entryKey = (e: Entry) => (e.kind === "turn" ? "t:" + e.turn_id : "u:" + messageKey(e.id));
 
 /** `first` with what only `second` has put in: every item of both, once; `pick` chooses between the two copies of an
  *  item both have; `only`, which of second's may go in. Each goes just before the item that follows it in `second`
@@ -112,8 +113,9 @@ export function places(entries: Entry[]): number[] {
 
 const RECEIPT: Record<string, number> = { steering: 1, queued: 2, delivered: 3, rejected: 3 };
 /** How far on a copy of the person's message is: gone, its receipt (final ones last), settled; else what was last said of
- *  one that waits, and as last said, marked not sent before waiting (its Send button is the person's). */
-const userRank = (u: UserEntry) => [u.mode === "queued" ? 0 : 1, RECEIPT[u.receipt ?? ""] ?? 0, u.settled ? 1 : 0, u.v ?? 0, u.unsent ? 1 : 0];
+ *  one that waits, and as last said, marked not sent before waiting (its Send button is the person's). Of two that have
+ *  gone, first the one with the id it went out under (preface.ts), which the agent's receipts, turns and log name. */
+const userRank = (u: UserEntry) => [u.mode === "queued" ? 0 : 1, RECEIPT[u.receipt ?? ""] ?? 0, u.settled ? 1 : 0, u.mode !== "queued" && messageKey(u.id) !== u.id ? 1 : 0, u.v ?? 0, u.unsent ? 1 : 0];
 const furtherUser = (m: UserEntry, t: UserEntry) => further(m, t, userRank);
 
 // ---- turns

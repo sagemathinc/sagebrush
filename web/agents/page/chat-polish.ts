@@ -3,6 +3,7 @@
 // turn; a chat's Clone… and Clear context… (chat-clone.ts, chat-clear.ts; "/clear" in the composer); and which Escape
 // may stop a running turn. In the classic UI nothing here runs, and the page is as it was.
 import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
+import { messageKey } from "../../workspace/agent-chat/preface";
 import { cloneDialog, clonePreamble, openFilesOf, type CloneOpts } from "../chat-clone";
 import { clearDialog } from "../chat-clear";
 import { mountCopyCode } from "../copy-code";
@@ -30,7 +31,7 @@ const asks = (e: UserEntry | Turn): e is UserEntry => e.kind === "user" && !e.ma
  *  queued behind another turn), not known: null. A steer the agent queued had a turn of its own; one whose fate isn't
  *  known may have. */
 function messageOf(t: Thread, turn: Turn): UserEntry | null {
-  if (turn.answers !== undefined) return t.entries.find((e): e is UserEntry => asks(e) && e.id === turn.answers) ?? null;
+  if (turn.answers !== undefined) return t.entries.find((e): e is UserEntry => asks(e) && messageKey(e.id) === messageKey(turn.answers!)) ?? null;
   let one: UserEntry | null = null;
   for (let k = t.entries.indexOf(turn) - 1; k >= 0; k--) {
     const e = t.entries[k];
