@@ -11,6 +11,7 @@
 import type { Entry, Version, Workspace } from "./api";
 import type { Outcome, SyncEntry, SyncOp } from "./sync-reduce";
 import { inTx, req } from "./db";
+import { entriesOf } from "./sync-rewrite";
 import { MAX_NAME, MAX_PATH, TRASH, join, nameOf, parentOf, splitExt, within } from "./paths";
 
 type Kept = { at: string; bytes: Uint8Array };
@@ -18,8 +19,6 @@ const KEPT = "conflictText:";
 /** A namespace's first dseq whose writes count: those before it were this device's before its first sync there (after a
  * reset, which reads the log again from its start), and what came of them was settled then. */
 export const noCopyFrom = (ns: string) => `sync:${ns}:nocopyFrom`;
-/** At most so many tries for a free name, in one folder. */
-const TRIES = 50;
 /** An extension longer than this is a part of the name, cut as the rest is. */
 const EXT = 20;
 
@@ -51,8 +50,9 @@ async function bytesOf(tx: IDBTransaction, fid: string, sha256: string): Promise
   return v ? ((await req(tx.objectStore("versionBytes").get(v.id!))) as Uint8Array | undefined) : undefined;
 }
 
-/** The names to try for a copy of what was at `at`, folder by folder: its own, then each above it where a name of use fits. */
-export function* copyFolders(at: string, device: string): Generator<string[]> {
+/** The names for a copy of what was at `at`, folder by folder: its own, then each above it where a name of use fits.  In each,
+ * the k-th name, from 1. */
+export function* copyFolders(at: string, device: string): Generator<{ folder: string; name: (k: number) => string }> {
   const name = nameOf(at);
   let [stem, ext] = splitExt(name);
   if (ext.length > EXT) [stem, ext] = [name, ""];
@@ -60,17 +60,32 @@ export function* copyFolders(at: string, device: string): Generator<string[]> {
   // (from Trash: a copy is made in place)
   let folder = within(at, TRASH) ? "/" : parentOf(at);
   for (;;) {
-    // (room for " (50)" too)
-    const room = Math.min(MAX_NAME, MAX_PATH - (folder === "/" ? 1 : folder.length + 1)) - tag.length - ext.length - 5;
-    if (room >= Math.min(8, stem.length)) {
-      let s = stem.slice(0, room);
-      if (/[\ud800-\udbff]$/.test(s)) s = s.slice(0, -1);
-      s = s.trim() || "file";
-      yield Array.from({ length: TRIES }, (_, k) => join(folder, `${s}${tag}${k ? ` (${k + 1})` : ""}${ext}`));
-    }
-    if (folder === "/") return;
-    folder = parentOf(folder);
+    const here = folder, room = Math.min(MAX_NAME, MAX_PATH - (here === "/" ? 1 : here.length + 1)) - tag.length - ext.length;
+    // (room for " (9999)" too)
+    if (room - 7 >= Math.min(8, stem.length)) yield {
+      folder: here,
+      name: (k) => {
+        const n = k > 1 ? ` (${k})` : "";
+        let s = stem.slice(0, room - Math.max(5, n.length));
+        if (/[\ud800-\udbff]$/.test(s)) s = s.slice(0, -1);
+        return join(here, `${s.trim() || "file"}${tag}${n}${ext}`);
+      },
+    };
+    if (here === "/") return;
+    folder = parentOf(here);
   }
+}
+/** The first k whose name is free, near enough: twice as far each time until one is, then the gap halved.  So any number of
+ * copies of one name is made, each by a few looks. */
+async function freeFrom(taken: (k: number) => Promise<boolean>): Promise<number> {
+  let hi = 1, lo = 0;
+  while (await taken(hi)) [lo, hi] = [hi, hi * 2];
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (await taken(mid)) lo = mid;
+    else hi = mid;
+  }
+  return hi;
 }
 
 /** The texts kept, each made a file.  True: some can't be made yet (no room), and are for a later try. */
@@ -78,33 +93,40 @@ export async function makeNoCopies(w: Workspace): Promise<boolean> {
   const keys = (await inTx(w.ws, "meta", "readonly", (tx) => req(tx.objectStore("meta").getAllKeys(IDBKeyRange.bound(KEPT, KEPT + "\uffff"))))) as string[];
   let left = false;
   for (const key of keys) {
+    // (each by itself: one that can't be made says nothing of the next, smaller or in another folder)
     try {
       const x = (await inTx(w.ws, "meta", "readonly", (tx) => req(tx.objectStore("meta").get(key)))) as Kept | undefined;
       if (x) await makeOne(w, key, x);
     } catch (e) {
       console.warn("sync: a conflict's text couldn't be made a file yet:", e);
       left = true;
-      // (the whole workspace is full: so for the next one too.  Another may be small enough, or in a folder with room)
-      const { code, folderFull } = e as { code?: string; folderFull?: string };
-      if (code === "limit" && folderFull === undefined) break;
     }
   }
   return left;
 }
+/** Where the file it was a text of is now (it, or its folder, renamed since); not in Trash. */
+async function placeNow(w: Workspace, key: string): Promise<string | undefined> {
+  const fid = key.slice(KEPT.length, key.lastIndexOf(":"));
+  const e = await inTx(w.ws, "entries", "readonly", async (tx) => (await entriesOf(tx)).byIdent(fid));
+  return e && !within(e.path, TRASH) ? e.path : undefined;
+}
 async function makeOne(w: Workspace, key: string, x: Kept) {
   let last: unknown;
-  for (const names of copyFolders(x.at, w.device)) for (const p of names) {
-    if (await w.stat(p)) continue;
-    try {
-      await w.createKept(p, x.bytes, key);
-      return;
-    } catch (err) {
-      const { code, folderFull } = err as { code?: string; folderFull?: string };
-      last = err;
-      if (code === "exists") continue;
-      // (that folder is full, or no folder now: the next one up)
-      if (folderFull !== undefined || code === "invalid" || code === "missing") break;
-      throw err;
+  for (const { folder, name } of copyFolders((await placeNow(w, key)) ?? x.at, w.device)) {
+    // (a name taken between the look and the making, by another tab: looked for again)
+    for (let tries = 0; tries < 5; tries++) {
+      try {
+        await w.createKept(name(await freeFrom(async (k) => !!(await w.stat(name(k))))), x.bytes, key);
+        return;
+      } catch (err) {
+        last = err;
+        const { code, current } = err as { code?: string; current?: { folderFull?: string } };
+        if (code === "exists") continue;
+        // (that folder is full, or no folder now: the next one up.  So too with no room for that folder made again and the
+        // file in it: the file alone may fit further up)
+        if (code === "invalid" || code === "missing" || (code === "limit" && (current?.folderFull !== undefined || (folder !== "/" && !(await w.stat(folder)))))) break;
+        throw err;
+      }
     }
   }
   throw last ?? new Error("no name for it is free");
