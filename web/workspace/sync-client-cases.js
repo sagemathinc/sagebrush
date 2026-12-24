@@ -7077,6 +7077,41 @@ async function sealedEchoFirst() {
   }
 }
 
+async function sealedEchoOther() {
+  // (this device's own sealed op, confirmed, but its page never applied: read again, it is taken only if it is the envelope
+  // confirmed here, the chain's last link; any other, though it opens, is not this device's: halted, diverged)
+  for (const other of [false, true]) {
+    const tag = other ? "another envelope" : "the same envelope";
+    const f = await sealedFixture(await account()), w = await fresh(), e2e = { keys: f.provider, kit: f.kit }, base = W.confirmedIndex(w);
+    let failed = 0;
+    const c = viewClient(w, { e2e, onIndex: async (page) => {
+      if (!page.ops.some((o) => o.path === "/again")) return base(page);
+      failed++;
+      throw new Error("the page isn't kept (a test's)");
+    } });
+    check(await until(() => settled(w, c)), `sealed echo again (${tag}): synced`);
+    await w.mkdir("/again");
+    const { fid } = await w.stat("/again"), entry = () => W.confirmedEntry(w, nsOf(c), fid);
+    check(await until(async () => failed > 0 && (await outbox(w)) === 0, 15_000), `sealed echo again (${tag}): confirmed, its page not applied: ` + J([failed, c.status]));
+    check((await entry()) === undefined, `sealed echo again (${tag}): (the folder isn't in the confirmed index)`);
+    await stop(c);
+    const ns = nsOf(c), k = `sync:${ns}:sealedPrev`, last = await metaGet(w.ws, k), cursor0 = await metaGet(w.ws, `sync:${ns}:cursor`);
+    check(last?.dseq >= 1 && typeof last.hash === "string", `sealed echo again (${tag}): (the chain's last link is kept): ` + J(last));
+    if (other) await metaPutRaw(w.ws, k, { ...last, hash: (last.hash[0] === "A" ? "B" : "A") + last.hash.slice(1) });
+    const c2 = viewClient(w, { e2e });
+    if (other) {
+      // (halted as diverged, then as one that can't rebuild from sealed ops yet: the reason is the one recorded)
+      check(await until(async () => c2.debug().halted === "sealed-rebuild" && (await metaGet(w.ws, `sync:${ns}:rebuild`))?.why === "diverged", 15_000), `sealed echo again (${tag}): halted, diverged: ` + J([c2.debug().halted, await metaGet(w.ws, `sync:${ns}:rebuild`), c2.status]));
+      check((await metaGet(w.ws, `sync:${ns}:cursor`)) === cursor0 && (await entry()) === undefined && c2.status.state !== "synced", `sealed echo again (${tag}): nothing of it applied, and nothing says synced: ` + J(c2.status));
+    } else {
+      check(await until(async () => (await settled(w, c2)) && (await metaGet(w.ws, `sync:${ns}:cursor`)) > (cursor0 ?? 0), 15_000), `sealed echo again (${tag}): read: ` + J([c2.debug().halted, c2.status]));
+      const e = await entry(), op = (await serverOps(w)).mine.find((o) => o.dseq === last.dseq);
+      check(e?.path === "/again" && op && e.seq === op.seq, `sealed echo again (${tag}): and applied: the folder in the confirmed index, at its op's seq: ` + J([e, op?.seq]));
+    }
+    await stop(c2);
+  }
+}
+
 async function sealedEchoNoKit() {
   // (this device's own sealed op, read back by a client given no sealing module: not read, halted, said)
   const id = await account();
@@ -8701,6 +8736,7 @@ const CASES = {
   sealedTamper,
   sealedEchoFirst,
   sealedEchoNoKit,
+  sealedEchoOther,
   sealedEchoMalformed,
   sealedPull,
   sealedPullHalt,
