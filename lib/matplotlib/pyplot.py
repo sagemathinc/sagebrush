@@ -7458,8 +7458,7 @@ class Axes:
         from matplotlib._axes_geometry import _uses_grid
         if (getattr(self.figure, "_subplotpars", None) is not None and not getattr(self, "_cbs", None)
                 and getattr(self, "_cb_of", None) is None and _uses_grid(self)) \
-                or ((self.__dict__.get("_applied") is not None or self.__dict__.get("_box_aspect") is not None)
-                    and self._opts.get("log_autoscale") != "domain"):  # (MATLAB's axes: the ticks of the box before its aspect)
+                or self.__dict__.get("_applied") is not None or self.__dict__.get("_box_aspect") is not None:
             # (subplots_adjust's subplot parameters, or an aspect: these axes' own size, as _placed puts them, in the box
             # as the aspect was last applied to it, by a draw or get_position, as matplotlib's tick space reads it;
             # signed: a box of negative width, as negative spacing gives, leaves one tick interval, as matplotlib's)
