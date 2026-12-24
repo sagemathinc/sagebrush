@@ -33,7 +33,8 @@
 // 8: a title stored just after its notebook was opened again isn't replaced by the older one that opening had read;
 // 9: a refusal that lands after the notebook was told of another save doesn't stand until the next edit;
 // 10: nor does one from before the notebook was told, by another tab's save, of what it had;
-// 11: a refused text that a later one follows isn't sent after it, nor kept as a copy, through a failed open too.
+// 11: a refused text that a later one follows isn't sent after it, nor kept as a copy, through a failed open too;
+// 12: a notebook kept as a new one, whose open failed, is never opened without its text.
 // Serve web/dist first (python3 web/serve.py 8765), then
 //   node web/page/test-open-typing.mjs
 import { devtoolsPort, launchChrome } from "../test-port.mjs";
@@ -292,6 +293,29 @@ try {
             const end = await s.loadRecord(); off();
             return [first, said.at(-1).split(" ")[0], document.querySelector("#saved").textContent.split(" ")[0], nb.leftOutstanding, end.mark, end.other ?? 0]; })()`);
           say(J(got) === J(["the test's refusal", "saved", "saved", 0, 1, same ? 0 : 2]), `a save refused, then the notebook told ${same ? "as another tab stored it, with the same in it" : "with another change of it"}: said to be saved`, got);
+        }
+      }
+      if (on) {
+        // 12. "Keep it as a new notebook", whose open fails, then sync's reopen of it: it has the text kept, by that reopen,
+        // or by "Try again" once that fails too
+        const press = (label) => ev(`[...document.querySelectorAll("#writerbar button")].find((b) => b.textContent === ${J(label)} && !b.disabled)?.click()`), fail = (times) => ev(`(() => { let left = ${times}; const T = ${S}.shareTest; T.beforeAttach = () => { if (left-- > 0) throw new Error("the test's failed read"); T.beforeAttach = null; }; })()`);
+        const nav = `${S}.trashTest.nav`, bar = `document.querySelector("#writerbar").textContent`;
+        for (const again of [false, true]) {
+          const d = await create(), other = await create();
+          await open(d);
+          await type(" + kept");
+          await fail(99);
+          await ev(`${S}.open(${J(other)}).then(() => 1, () => 1)`);
+          const text = await shown();
+          await press("Keep it as a new notebook");
+          await until(`[...document.querySelectorAll("#writerbar button")].every((b) => !b.disabled)`);
+          await sleep(200);
+          await fail(again ? 1 : 0);
+          const re = await ev(`${nav}.reopen()`);
+          if (again) await press("Try again");
+          const opened = await until(`${NB}.store && ${editable}`, 5000), id = await ev(`${NB}.store?.id`);
+          say(/kept$/.test(text) && re === !again && opened && id !== d && id !== other && (await shown()) === text && (await type(" + 20")) && (await has(() => stored(id), "+ kept + 20")), `a notebook kept as a new one, its open failed, then opened again by ${again ? '"Try again"' : "sync's reopen"}: with its text`, { text, re, opened, shown: await shown(), bar: await ev(bar) });
+          if (!opened) { await fail(0); await open(d); }
         }
       }
       if (!on) {
