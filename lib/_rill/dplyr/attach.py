@@ -23,7 +23,7 @@ from ..tibble import head_tbl_df, index_tbl_df, print_tbl_df, tail_tbl_df
 from .rlang import RlangError
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
 from .mask import Dot, Mask, Quosure, column_name, evaluate, pronoun_get, quosures
-from .tidyselect import SelectError, select_columns
+from .tidyselect import Names, SelectError, select_columns
 
 
 def _unevaluated(f):
@@ -102,8 +102,9 @@ def _recycled(v, n, hold=None):
     if _length(v) == n:
         return v
     if _length(v) == 1:
-        attrs = {k: a for k, a in (v.attrs or {}).items() if k != "names"} or None
-        r = mem.reserve(n, "list" if isinstance(v, RList) else v.type)
+        attrs = dict(v.attrs or {}) or None
+        named = attrs is not None and "names" in attrs
+        r = mem.reserve(n, "list" if isinstance(v, RList) else v.type, *([(n, "character")] if named else []))
         if hold is None:
             with r:
                 return _repeated(v, n, attrs)
@@ -120,6 +121,9 @@ def _recycled(v, n, hold=None):
 
 
 def _repeated(v, n, attrs):
+    if attrs and "names" in attrs:
+        # (the one element's name with it: names(mutate(d, z = c(a = 1))$z) is "a", "a", ..., dplyr 1.2.1)
+        attrs = {**attrs, "names": RVector("character", list(attrs["names"].data) * n)}
     if isinstance(v, RList):
         return RList(v.data * n, attrs)
     # (list(): a packed value's data has no list operators, packed.py)
@@ -133,6 +137,7 @@ def filter_(sess, call, args):
     data, dots = yield from _data_and_dots(sess, call, args, "filter")
     if classed(data, "grouped_df"):
         return groups.grouped_filter(sess, call, data, dots)
+    groups.check_conditions(columns(data), dots)
     n = nrow_of(data)
     # (the whole peak, admitted before anything is built, as d[rows, , drop = FALSE] admits it: the copy of up to
     # n rows, the row mask and the row positions; each condition's own value is its expression's)
@@ -157,7 +162,7 @@ def filter_(sess, call, args):
 def select_(sess, call, args):
     data, dots = yield from _data_and_dots(sess, call, args, "select")
     cols = columns(data)
-    names = [k for k, _ in cols]
+    names = Names([k for k, _ in cols], [c for _, c in cols])
     try:
         chosen = select_columns(sess, dots, names)
     except SelectError as err:
@@ -186,16 +191,39 @@ def mutate_(sess, call, args):
         return mutate_columns(sess, call, data, dots, "mutate", hold)
 
 
-def mutate_columns(sess, call, data, dots, verb, hold=None):
+def spliced(v, n, verb):
+    """The columns of an unnamed argument that gave a data frame (across()'s), which join the verb's own, each a
+    vector of n elements or one."""
+    out = []
+    for k, c in columns(v):
+        if not isinstance(c, RVector) or c.attrs and "dim" in c.attrs or len(c.data) not in (1, n):
+            raise NotSupported("%s() of a data frame with these columns" % verb)
+        out.append((k, c))
+    return out
+
+
+def mutate_columns(sess, call, data, dots, verb, hold=None, made=None):
     """data with the columns dots make, as mutate() makes them (group_by() and count() make theirs so too).  With
-    `hold`, the recycled columns' reservations stay open until the caller's result is built (_recycled)."""
+    `hold`, the recycled columns' reservations stay open until the caller's result is built (_recycled).  made, a
+    list, gets the names of the columns each argument made."""
     n = nrow_of(data)
     mask = Mask(columns(data))
     for name, e in dots:
         if name in (".by", ".keep", ".before", ".after"):
             raise NotSupported("mutate(%s =)" % name)
         v = evaluate(sess, mask, e, verb, call, name)
+        if name is None and is_df(v):
+            new = spliced(v, n, verb)
+            for k, c in new:
+                mask.set(k, _recycled(c, n, hold))
+            if hold is not None:
+                hold.prune(mask.cols.values())
+            if made is not None:
+                made.append([k for k, _ in new])
+            continue
         col = column_name(name, e)
+        if made is not None:
+            made.append([col])
         if v is NULL:
             mask.drop(col)
             if hold is not None:
@@ -206,10 +234,8 @@ def mutate_columns(sess, call, data, dots, verb, hold=None):
             continue
         if isinstance(v, RList) or not isinstance(v, RVector):
             raise NotSupported("a mutate() value that isn't a vector")
-        if v.attrs and ("dim" in v.attrs or "names" in v.attrs and len(v.attrs) > 1):
+        if v.attrs and "dim" in v.attrs:
             raise NotSupported("a mutate() value with these attributes")
-        if v.attrs and set(v.attrs) == {"names"}:
-            v = RVector(v.type, v.data)
         mask.set(col, _recycled(v, n, hold))
         if hold is not None:
             # (after the set: a replaced buffer stays reserved while its replacement is built)
@@ -247,15 +273,18 @@ def arrange_(sess, call, args):
 def _arranged(sess, call, data, dots, n):
     mask = Mask(columns(data))
     keys = []
-    for name, e in dots:
+    for i, (name, e) in enumerate(dots):
         if name is not None:
             raise NotSupported("arrange(%s =)" % name)
         key = e.expr if isinstance(e, Quosure) else e
         descending = isinstance(key, Lang) and isinstance(key.fn, Sym) and key.fn.name == "desc" and len(key.args) == 1
         if descending:
             e = Quosure(key.args[0][1], e.env) if isinstance(e, Quosure) else key.args[0][1]
-        # (its errors number the key: "In argument: `..1 = x`.")
-        v = evaluate(sess, mask, e, "arrange", call, "..%d" % (len(keys) + 1))
+        # (its errors number the argument: "In argument: `..1 = x`.")
+        v = evaluate(sess, mask, e, "arrange", call, "..%d" % (i + 1))
+        if is_df(v):
+            keys += [(_key(_recycled(c, n)), descending) for _, c in spliced(v, n, "arrange")]
+            continue
         if not isinstance(v, RVector):
             raise NotSupported("arrange() by something other than a vector")
         keys.append((_key(_recycled(v, n)), descending))
@@ -273,10 +302,16 @@ def _arranged(sess, call, data, dots, n):
 
 
 def desc_(sess, call, args):
-    """desc(x) outside arrange(): -xtfrm(x), numbers only here."""
+    """desc(x) outside arrange(): -xtfrm(x), where a factor's is its codes and strings' is their least ranks."""
     if len(args) != 1:
         raise RError("unused argument", call)
     x = args[0][1]
+    if is_factor(x):
+        x = RVector("integer", [None if v is None else int(v) for v in x.data])
+    elif isinstance(x, RVector) and x.type == "character" and not x.attrs:
+        from ..vecops import rank
+        x = rank(sess, call, [("x", x), ("na.last", RVector("character", ["keep"])),
+                              ("ties.method", RVector("character", ["min"]))])
     if not (isinstance(x, RVector) and x.type in ("double", "integer", "logical") and not x.attrs):
         raise NotSupported("desc() of something other than numbers outside arrange()")
     return RVector("double" if x.type == "double" else "integer",
@@ -371,8 +406,6 @@ def _tibbled(sess, call, args, names, hold):
         v = evaluate(sess, mask, e)
         if not isinstance(v, RVector) or v.attrs and "dim" in v.attrs:
             raise NotSupported("a tibble() column that isn't a vector")
-        if v.attrs and set(v.attrs) == {"names"}:
-            v = RVector(v.type, v.data)
         n = len(v.data)
         if size is None or n == size:
             size = n
@@ -424,6 +457,25 @@ ENTRIES = {
 }
 
 from . import glimpse, groups, vecs
+
+
+# (across.py is read at the first use of one of these, or by a selection's where(): a chunk of its own,
+# web/lib-chunks.mts)
+def _across(name, unevaluated=True):
+    def f(sess, call, args):
+        from . import across
+        return across.ENTRIES[name](sess, call, args)
+    f.unevaluated = unevaluated
+    return f
+
+
+def _by_group(name):
+    def f(sess, call, args):
+        from . import across
+        return across.STEPS[name](sess, call, args)
+    return f
+
+
 ENTRIES.update(vecs.ENTRIES)
 ENTRIES.update({
     "group_by": _trampolined(groups.group_by_steps),
@@ -437,6 +489,10 @@ ENTRIES.update({
     "n_distinct": groups.n_distinct_,
     "glimpse": glimpse.glimpse_,
 })
+ENTRIES.update({k: _across(k) for k in ("across", "pick", "where", "if_any", "if_all")})
+ENTRIES["cur_column"] = _across("cur_column", False)
+ENTRIES.update({k: _trampolined(_by_group(k), preserve_visibility=k == "group_walk")
+                for k in ("group_modify", "group_map", "group_walk")})
 
 METHODS = {
     "print.tbl_df": print_tbl_df,

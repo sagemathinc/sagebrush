@@ -2214,6 +2214,121 @@
    "class": "lapack-rounding",
    "reason": "y near 1e15 leaves 3 digits: the exact slope is 2.457 and the residual standard error 1.385; Rill has 2.392 and 1.510, R 2.348 and 1.597",
    "sha256": "d0b7e554ce15afe1ce57d3f777c7ddeb3911e44397380dd1407c1cdd04399d9f"
+  },
+  "rill-tests/dplyr/test_9.R#assigning-a-column-refused": {
+   "class": "not-implemented",
+   "reason": "across(): a function written in the call that assigns a column's name changes .x itself in R, which substitutes the column for .x; refused (phase D)",
+   "sha256": "fb72ba1c8c2bb9291085bcfa2800cad42afa1f97c43978f9084f48677bfb266e"
+  },
+  "rill-tests/dplyr/test_9.R#inner-function-refused": {
+   "class": "not-implemented",
+   "reason": "across(): .x inside a function within a formula isn't found in R (its error); refused (phase D)",
+   "sha256": "5cc1b1252ab1e138beee763b2128b883f266bb88439f25fbe526967ff5071692"
+  },
+  "rill-tests/dplyr/test_9.R#more-arguments-refused": {
+   "class": "not-implemented",
+   "reason": "across(.cols, .fns, ...) is deprecated in dplyr 1.2.1 and warns in the verb's own wording, which Rill doesn't have yet; refused (phase D)",
+   "sha256": "9ada931fad0ec9f92b6223188014bdd2707528cffc99672e5fdb4d268d121a6e"
+  },
+  "rill-tests/dplyr/test_10.R#condition-after-if-any-refused": {
+   "class": "not-implemented",
+   "reason": "filter(): a condition after if_any() or if_all() sees the columns as lists in dplyr 1.2.1, mostly an error; refused (phase D)",
+   "sha256": "dc0f085f0f9d04eb06cbda49cf57767e8fda67daa029c6f0c9d63b46e165c467"
+  },
+  "rill-tests/dplyr/test_10.R#condition-after-if-any-grouped-refused": {
+   "class": "not-implemented",
+   "reason": "filter(): a condition after if_any() or if_all() sees the columns as lists in dplyr 1.2.1, mostly an error; refused (phase D)",
+   "sha256": "dc0f085f0f9d04eb06cbda49cf57767e8fda67daa029c6f0c9d63b46e165c467"
+  },
+  "rill-tests/dplyr/test_10.R#assigns-and-reads-refused": {
+   "class": "not-implemented",
+   "reason": "across(): a function written in the call that assigns its argument, which is the column itself in R, and reads a column by name; refused (phase D)",
+   "sha256": "5158c8476772178b00cf14a420f83197ec0c3e40174cae4d13d2869cb2894963"
+  },
+  "rill-tests/dplyr/test_10.R#assigns-and-reads-formula-refused": {
+   "class": "not-implemented",
+   "reason": "across(): a formula that assigns .x, which is the column itself in R, and reads a column by name; refused (phase D)",
+   "sha256": "5158c8476772178b00cf14a420f83197ec0c3e40174cae4d13d2869cb2894963"
+  },
+  "rill-tests/dplyr/test_10.R#outer-assignment-refused": {
+   "class": "not-implemented",
+   "reason": "<<- of a column in a verb's argument is an error in R, whose text shows its own code; refused (phase D)",
+   "sha256": "f2ae6ac76d650c6df50b67ca6cf4c80474312c7f01b6088567bb5412880a901c"
+  },
+  "rill-tests/dplyr/test_10.R#outer-assignment-here-refused": {
+   "class": "not-implemented",
+   "reason": "<<- of a column in a verb's argument is an error in R, whose text shows its own code; refused (phase D)",
+   "sha256": "f2ae6ac76d650c6df50b67ca6cf4c80474312c7f01b6088567bb5412880a901c"
+  },
+  "rill-tests/dplyr/test_10.R#group-modify-kinds-refused": {
+   "class": "not-implemented",
+   "reason": "group_modify() whose parts have columns of different kinds: vctrs' error or its common type; refused (phase D)",
+   "sha256": "d9684d0d85099ad23a06ca0d0efb1a95668eaa8d506906996e26de787c1d8aa8"
+  },
+  "rill-tests/dplyr/test_10.R#group-map-tbl-refused": {
+   "class": "not-implemented",
+   "reason": "group_map(.tbl =) goes to the function's own arguments in R; refused (phase D)",
+   "sha256": "76b381d080257321a4045a8aedb9b3049d52f4185448f8d69e582fdd3a1029f5"
+  },
+  "rill-tests/dplyr/test_10.R#where-alone-refused": {
+   "class": "not-implemented",
+   "reason": "where() outside a selection gives a function; refused (phase D)",
+   "sha256": "3edaca945950d0f05279cecfb83cb2c76c1eee874633f2e7a5bb80242893d044"
+  },
+  "rill-tests/dplyr/test_10.R#names-from-a-column-refused": {
+   "class": "not-implemented",
+   "reason": "across(.names =) that reads a column; refused (phase D)",
+   "sha256": "8c0adaddcfb80651ff2f34c7017ff052a0d7cac29b24244b2591337457179953"
+  },
+  "rill-tests/dplyr/test_10.R#nested-pick-refused": {
+   "class": "not-implemented",
+   "reason": "pick() inside a verb in a verb's argument selects from the outer data in dplyr 1.2.1; refused (phase D)",
+   "sha256": "c467692aaa1f8e35729ce0ff0718b037b8439e7f00264d9e9baede2e233dff3e"
+  },
+  "rill-tests/dplyr/test_10.R#empty-list-inside-refused": {
+   "class": "not-implemented",
+   "reason": "if_any() with an empty list of functions inside an argument is an error of dplyr's own code; refused (phase D)",
+   "sha256": "e95629e84bd76a550e5fd20b571f6e27a23f7498b280632ed1417fa8d1ada76f"
+  },
+  "rill-tests/dplyr/test_10.R#mask-listed-refused": {
+   "class": "not-implemented",
+   "reason": "ls() of a verb's environment; refused (phase D)",
+   "sha256": "4176245e06ff8d5ea81df2df8fee555539974598102dc1efdafbdbc0d6048142"
+  },
+  "rill-tests/dplyr/test_10.R#env-pronoun-refused": {
+   "class": "not-implemented",
+   "reason": "the .env pronoun; refused (phase D)",
+   "sha256": "f255f9fd6b251061e0eb114db062f6d79d94f71e3ae7e2c54420ecc2441b35e7"
+  },
+  "rill-tests/dplyr/test_10.R#an-argument-inside-a-function-refused": {
+   "class": "not-implemented",
+   "reason": "a function in across() that uses its argument inside another function: dplyr's rewriting of the function decides what it sees (phase D)",
+   "sha256": "514883492e8ebdcc465017535c41b4fa08aaca4548f4fbc8bd3f5475776e0343"
+  },
+  "rill-tests/dplyr/test_10.R#a-function-after-its-verb-refused": {
+   "class": "not-implemented",
+   "reason": "a function that reads a column after its verb has ended (phase D)",
+   "sha256": "e6085b632a842aeb2ffea52834189b509078108ac3aa25fab72abcfac1090f5b"
+  },
+  "rill-tests/dplyr/test_10.R#where-of-dots-refused": {
+   "class": "not-implemented",
+   "reason": "where() of the caller's dots (phase D)",
+   "sha256": "97cda16cf0e4d5f4f86a135b9b3e84dd5510b435e804be2f791542bc74c71c4e"
+  },
+  "rill-tests/dplyr/test_10.R#stopifnot-in-a-function-refused": {
+   "class": "not-implemented",
+   "reason": "stopifnot() in across()'s function: its message shows the condition with the column's name (phase D)",
+   "sha256": "41c2e331dca2c3bf5502cce40c7018e7a34e0efa9ddf6998e8b7d963e32d6ae7"
+  },
+  "rill-tests/dplyr/test_10.R#a-broken-position-refused": {
+   "class": "not-implemented",
+   "reason": "across() of a position that isn't a whole number (phase D)",
+   "sha256": "c5ecda25db8e5a77a39962a27a2caf2b0c5d27bbae53cf24d0fbc18c7e866930"
+  },
+  "rill-tests/dplyr/test_10.R#a-failing-call-of-three-lines-refused": {
+   "class": "not-implemented",
+   "reason": "an error in a call that doesn't fit on two lines (phase D)",
+   "sha256": "314f0f4928796f94355808c921e6529dce7cf4299a778c16dbbaf33473d3f128"
   }
  },
  "format": 1
