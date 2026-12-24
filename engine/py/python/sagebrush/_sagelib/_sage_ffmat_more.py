@@ -9,7 +9,7 @@ import itertools
 from fractions import Fraction as _F
 
 import _sage_ff as _ff
-from _sage_ffmat import (FFMatrix, FFVector, FFSubspace, _Basis, _admit_size, _complex_kind, _echelon, _field_elements, _in_ring,
+from _sage_ffmat import (FFMatrix, FFVector, FFSubspace, _Basis, _nf_ring, _admit_size, _complex_kind, _echelon, _field_elements, _in_ring,
                          _mod_ring, _never_meets, _num_kind, _pushout, _real_numeric_kind, _real_part_field, _rhs_entries,
                          _ring_class, _scalar_parent, _vector_pushout, identity_matrix, _sa, _vec_base)
 
@@ -742,7 +742,7 @@ class FFMatrixMethods:
         # (RDF, CDF, ...: the numpy route of __getattr__)
         return self.__getattr__(name)(*args, **kwds)
 
-    def _split_eigenvalues(self, what):
+    def _split_eigenvalues(self, what, extend=None):
         # [(eigenvalue, algebraic multiplicity)] in Sage's order (that of the
         # charpoly's factorization), when the charpoly splits over the field
         if not self.is_square():
@@ -751,29 +751,51 @@ class FFMatrixMethods:
         if hasattr(self._base, "_split_eigenvalues"):
             return self._base._split_eigenvalues(self.charpoly())
         for g, e in self.charpoly().factor():
-            if g.degree() != 1:
+            d = int(g.degree())
+            if d == 1:
+                out.append((-g[0] / g[1], int(e)))
+            elif extend is None:
                 raise NotImplementedError(what)
-            out.append((-g[0] / g[1], int(e)))
+            elif extend:
+                if not _ff._is_finite_field(self._base) or not self._base.is_prime_field():
+                    raise NotImplementedError(what)
+                # Conjugates occur in reverse factor order (the factors
+                # x - r are ordered by the coordinates of -r).
+                K = _ff.GF(int(self._base.order()) ** d)
+                roots = g.roots(K, multiplicities=False)
+                if len(roots) != d:
+                    raise NotImplementedError(what)
+                # Above the small-field representation, odd characteristic
+                # orders -r by polynomial degree, then constant term first.
+                if K._q >= 2 ** 16 and K._p != 2:
+                    def factor_key(r):
+                        coeffs = (-r).polynomial().list()
+                        return len(coeffs), coeffs
+                    roots.sort(key=factor_key)
+                out.extend((r, int(e)) for r in reversed(roots))
         return out
 
     def eigenvalues(self, *args, **kwds):
         """The eigenvalues, with multiplicity, in the order of the
-        characteristic polynomial's factorization. Where it does not split
-        over the field, Sage's eigenvalues live in extension fields, not
-        modelled here: NotImplementedError.
+        characteristic polynomial's factorization, extending a prime
+        field for each nonsplit factor unless extend=False.
 
         EXAMPLES::
 
             sage: matrix(GF(101), [[2, 1, 0], [0, 2, 0], [0, 0, 3]]).eigenvalues()
             [3, 2, 2]
-            sage: matrix(GF(101), [[0, 1], [3, 0]]).eigenvalues()  # sagebrush only (Sage: [31*z2 + 39, 70*z2 + 62], in GF(101^2))
-            Traceback (most recent call last):
-            ...
-            NotImplementedError: eigenvalues of a matrix whose characteristic polynomial does not split over Finite Field of size 101 are not supported yet (Sage gives them in extension fields)
+            sage: matrix(GF(101), [[0, 1], [3, 0]]).eigenvalues()
+            [31*z2 + 39, 70*z2 + 62]
         """
         if getattr(self._base, "_numeric", False):
             return self._numeric_route("eigenvalues", args, kwds)
-        ev = self._split_eigenvalues("eigenvalues of a matrix whose characteristic polynomial does not split over %r are not supported yet (Sage gives them in extension fields)" % self._base)
+        extend = kwds.get("extend", args[0] if args else True)
+        algorithm = kwds.get("algorithm", args[1] if len(args) > 1 else None)
+        if algorithm not in (None, "sage"):
+            if algorithm in ("flint", "mpmath", "pari", "pari_charpoly"):
+                raise NotImplementedError("eigenvalue algorithm '%s' is not available over %r" % (algorithm, self._base))
+            raise ValueError("algorithm value not recognized")
+        ev = self._split_eigenvalues("extension eigenvalues over %r are not supported" % self._base, bool(extend))
         return [lam for lam, e in ev for _ in range(e)]
 
     def _square_for(self, side):
@@ -1487,6 +1509,8 @@ def _matrix_divide(A, B):
         (-1, 3)
     """
     RA, RB = A.base_ring(), B.base_ring()
+    if RA is not RB and (_nf_ring(RA) or _nf_ring(RB)):
+        return B.solve_left(A)
     # (B's ring first: of RDF and RR, or CDF and CC, B's, as Sage's
     # B.solve_left(A): matrix(RR, ...)/matrix(RDF, ...) is over RDF)
     R = RA if RA is RB else _vector_pushout(RB, RA)

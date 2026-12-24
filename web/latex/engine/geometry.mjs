@@ -13,6 +13,9 @@ const QUAD = { 10: 10, 11: 10.95, 12: 11.74988 }, XH = { 10: 4.30554, 11: 4.7145
 // (and a register's, a factor of it or its own: 0.8\paperwidth, -\headsep; the factor to TeX's 1/65536; reg: the
 //  registers' values in pt; one not among them is none)
 function len(s, pt, reg) {
+  // (\dimexpr's sums, each term a length or a factor of a register)
+  const e = /^\s*\\dimexpr(?![a-z])([^()*/]*)$/i.exec(s ?? "");
+  if (e) { let t = 0; for (const x of e[1].trim().replace(/\\relax$/, "").match(/[+-][\s+-]*[^+-]*|[^+-]+/g) ?? [""]) { const v = len(x, pt, reg); if (v == null) return null; t += v; } return t; }
   // (each run of spaces or digits read one way only, so a long one costs its length; past TeX's largest length, none)
   // (any signs before it, and TeX's decimal comma)
   const m = /^((?:[+-]\s*)*)(?:(\d+(?:[.,]\d*)?|[.,]\d+)\s*)?(?:\\([a-z]+)|([a-z]{2}))$/i.exec((s ?? "").trim());
@@ -46,6 +49,9 @@ export function install() {
     //  to them
     let reg = {};
     const L = (v) => (v == null ? null : len(v, c.pt, reg)), on = (v) => v == null || v === "true";
+    // (a paper by its name; one of its sides set, an unread one said (bad))
+    const named = (s, n) => { s.size = PAPER[n].map((x) => x * MM); s.named = true; s.bad = [false, false]; };
+    const read = (s, i, v) => { const x = L(v), ok = x > 0; s.bad = s.bad.map((b, k) => (k === i ? !ok : b)); if (ok) s.size = i ? [s.size[0], x] : [x, s.size[1]]; };
     const step = (s, key, v) => {
       let m;
       switch (key) {
@@ -66,10 +72,10 @@ export function install() {
         case "ignoreheadfoot": if (on(v)) s.head = s.foot = false; break;
         case "ignoremp": if (on(v)) s.mp = false; break;
         case "ignoreall": if (on(v)) s.head = s.foot = s.mp = false; break;
-        case "paper": case "papername": if ((m = /^(\w+)paper$/.exec(v ?? "")) && PAPER[m[1]]) { s.size = PAPER[m[1]].map((x) => x * MM); s.named = true; } break;
-        case "paperwidth": s.size = [L(v) ?? s.size[0], s.size[1]]; break;
-        case "paperheight": s.size = [s.size[0], L(v) ?? s.size[1]]; break;
-        case "papersize": { const [w, h] = two(v); if (L(w) && L(h)) { step(s, "paperwidth", w); reg = late(s, reg); step(s, "paperheight", h); } break; }
+        case "paper": case "papername": if ((m = /^(\w+)paper$/.exec(v ?? "")) && Object.hasOwn(PAPER, m[1])) named(s, m[1]); break;
+        case "paperwidth": if (v != null) read(s, 0, v); break;
+        case "paperheight": if (v != null) read(s, 1, v); break;
+        case "papersize": if (v != null) { const [w, h] = two(v); read(s, 0, w); reg = late(s, reg); read(s, 1, h); } break;
         case "margin": [s.L, s.T] = two(v).map(L); s.R = s.L; s.B = s.T; break;
         case "hmargin": [s.L, s.R] = two(v).map(L); break;
         case "vmargin": [s.T, s.B] = two(v).map(L); break;
@@ -100,10 +106,10 @@ export function install() {
         case "nofoot": if (on(v)) s.fskip = 0; break;
         case "noheadfoot": if (on(v)) s.hh = s.hsep = s.fskip = 0; break;
         case "nomarginpar": if (on(v)) s.mpw = s.mpsep = 0; break;
-        default: if ((m = /^(\w+)paper$/.exec(key)) && PAPER[m[1]]) { s.size = PAPER[m[1]].map((x) => x * MM); s.named = true; }
+        default: if ((m = /^(\w+)paper$/.exec(key)) && Object.hasOwn(PAPER, m[1])) named(s, m[1]);
       }
     };
-    const base = { L: null, R: null, T: null, B: null, W: null, H: null, TW: null, TH: null, hs: null, vs: null, hr: null, vr: null, head: false, foot: false, mp: false, pass: false, hh: c.hf[0], hsep: c.hf[1], fskip: c.hf[2], mpsep: c.hf[3], mpw: null, csep: 10, bo: 0, size: [c.pw, c.ph], named: false, land: c.land, two: c.side2, cols: false };
+    const base = { L: null, R: null, T: null, B: null, W: null, H: null, TW: null, TH: null, hs: null, vs: null, hr: null, vr: null, head: false, foot: false, mp: false, pass: false, hh: c.hf[0], hsep: c.hf[1], fskip: c.hf[2], mpsep: c.hf[3], mpw: null, csep: 10, bo: 0, size: [c.pw, c.ph], named: false, bad: [false, false], land: c.land, two: c.side2, cols: false };
     for (const o of c.co) if (o && !o.includes("=") && o !== "landscape" && o !== "portrait") step(base, o, null);
     const layout = (s) => {
       const side2 = s.two;
@@ -131,7 +137,7 @@ export function install() {
       const mp1 = s.mp ? (s.mpw ?? c.mp()) + s.mpsep : 0, mp = s.cols ? 2 * mp1 : mp1, hd = s.head ? s.hh + s.hsep : 0, ft = s.foot ? s.fskip : 0;
       const [tot, l] = side(pw - s.bo, s.L, s.R, s.W != null ? s.W + mp : s.TW, s.hs, s.hr ?? (side2 ? 0.4 : 0.5), s.hr);
       const [totH, t] = side(ph, s.T, s.B, s.H != null ? s.H + hd + ft : s.TH, s.vs, s.vr ?? 0.4, s.vr);
-      return { pw, ph, tw: tot - mp, left: s.bo + (s.cols ? l + mp1 : l), th: totH - hd - ft, top: t + hd };
+      return { pw, ph, tw: tot - mp, left: s.bo + (s.cols ? l + mp1 : l), th: totH - hd - ft, top: t + hd, unread: s.bad.includes(true) };
     };
     // (the registers an option can be a factor of: the class's, then what each \usepackage or \geometry sets for the
     //  next; reset, the class's again. The columns' width (\columnwidth, \linewidth, \hsize) stays the class's, 0 in the
@@ -152,7 +158,7 @@ export function install() {
     const late = (s, reg, own = { paperwidth: s.size[0], paperheight: s.size[1] }) => (c.known ? { ...reg, ...own, headheight: s.hh, headsep: s.hsep, footskip: s.fskip, marginparwidth: s.mpw ?? c.mp(), marginparsep: s.mpsep, columnsep: s.csep } : { ...reg, ...own });
     const reg0 = regs(c, base);
     // (what pass puts back to the class's: the registers)
-    const own = Object.fromEntries(["hh", "hsep", "fskip", "mpsep", "mpw", "csep", "bo", "size", "named", "two", "cols"].map((k) => [k, base[k]]));
+    const own = Object.fromEntries(["hh", "hsep", "fskip", "mpsep", "mpw", "csep", "bo", "size", "named", "bad", "two", "cols"].map((k) => [k, base[k]]));
     let s = { ...base }, page = null, again = [], work = 0, held = false;
     reg = reg0;
     for (const o of c.geom) {
@@ -170,7 +176,7 @@ export function install() {
       // (the options so far that set a register are read again, from the class's paper: headsep=2\headsep doubles it at each
       //  \geometry, headsep=.1\paperwidth stays; needed only when one is a factor or waits, and to a bound)
       const all = (work += n) < 2e5 && (held || again.slice(0, n).some(([, v]) => v?.includes("\\")));
-      if (all && n) { s.size = base.size; s.named = base.named; }
+      if (all && n) { s.size = base.size; s.named = base.named; s.bad = base.bad; }
       for (const [key, v] of all ? again : again.slice(n)) { reg = late(s, reg); step(s, key, v); }
       held = false; page = layout(s);
       // (a scale is the body's size from there on, whatever the paper or scale given later)
