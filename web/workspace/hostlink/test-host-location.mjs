@@ -18,7 +18,7 @@ import { check, until } from "../../../host/test/kit.mjs";
 import { hostLocation, HOST_TRASH_DIR, READ_MAX, WATCH_ALL, WATCH_MAX } from "./host-location.ts";
 import { LocationDoc } from "../location-doc.ts";
 import { download, DOWNLOAD_MAX, leftWords } from "../place-download.ts";
-import { walk } from "./host-download.ts";
+import { ENTRIES_MAX, walk } from "./host-download.ts";
 
 const { ok, done } = check("host-location");
 // (the host's home and a folder outside it, both in one temp folder, removed at the end unless KEEP=1)
@@ -432,6 +432,17 @@ try {
     ok(both.files?.length === n && both.folders.length === n, "20,000 folders beside them: taken too", both.message);
     const more = await tooMany({ ...empty, "/d": [...dirs, dir("e")], "/d/e": [] });
     ok(/^more than 20,000 folders,/.test(more), "\u2026one more folder: refused, said as folders", more);
+    // (links and what isn't a file: left out, but looked at, so they're bounded too)
+    const links = (n) => Array.from({ length: n }, (_, i) => ({ name: `l${i}`, kind: "link" })), half = ENTRIES_MAX / 2;
+    const all = await go({ "/d": [dir("s"), ...links(half - 1)], "/d/s": links(half) }).catch((e) => e);
+    ok(all.left?.links === ENTRIES_MAX - 1, "links, as many as are looked at for one download: counted as left out", all.message);
+    const over = await tooMany({ "/d": [dir("s"), ...links(half)], "/d/s": links(half) });
+    ok(/^more than 100,000 files, folders and links,/.test(over), "\u2026one more, in one folder or several: refused", over);
+    for (const kind of ["link", "other", undefined]) {
+      let asked = 0;
+      const e = await walk(async (_m, { offset, limit }) => { if (++asked > 200) throw code("denied"); return { entries: Array.from({ length: limit }, (_, i) => ({ name: `x${offset + i}`, kind })), total: offset + 2 * limit, version: "1" }; }, abs, "/d", DOWNLOAD_MAX, quick).catch((e) => e);
+      ok(e.reason === "too_large" && asked === 51, `a list of nothing but ${kind === "link" ? "links" : kind ? "what isn't a file" : "what has no kind"}, and no end: given up`, { asked, said: e.message });
+    }
   }
 } finally {
   clearInterval(pump);
