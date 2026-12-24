@@ -6722,7 +6722,7 @@ def _cc_sqrt(z):
     return ComplexNumber(re, im)
 
 
-from _sage_real import _complex_order
+from _sage_real import _complex_comparison
 
 
 class ComplexNumber(complex):
@@ -7259,10 +7259,10 @@ class ComplexNumber(complex):
         z = self._as_mp().__rpow__(b)
         return NotImplemented if z is NotImplemented else self._from_mp(z)
 
-    __lt__ = _complex_order(int.__lt__)
-    __gt__ = _complex_order(int.__gt__)
-    __le__ = _complex_order(int.__le__)
-    __ge__ = _complex_order(int.__ge__)
+    __lt__ = _complex_comparison(int.__lt__)
+    __gt__ = _complex_comparison(int.__gt__)
+    __le__ = _complex_comparison(int.__le__)
+    __ge__ = _complex_comparison(int.__ge__)
 
     def __eq__(self, o):
         if getattr(o, "_gaussian", False):

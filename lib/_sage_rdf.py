@@ -1146,11 +1146,11 @@ class ComplexDoubleElement:
     def __rpow__(self, b):
         return CDF(b) ** self
 
-    from _sage_real import _complex_order
-    __lt__ = _complex_order(int.__lt__)
-    __gt__ = _complex_order(int.__gt__)
-    __le__ = _complex_order(int.__le__)
-    __ge__ = _complex_order(int.__ge__)
+    from _sage_real import _complex_comparison
+    __lt__ = _complex_comparison(int.__lt__)
+    __gt__ = _complex_comparison(int.__gt__)
+    __le__ = _complex_comparison(int.__le__)
+    __ge__ = _complex_comparison(int.__ge__)
 
     def __eq__(self, o):
         if type(o).__name__ == "ndarray":
