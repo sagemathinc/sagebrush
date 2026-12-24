@@ -3,7 +3,7 @@ them their arguments as promises): setdiff(NULL, stop("y")) is NULL, combn(4, 5,
 is "n < m", R 4.5.3."""
 
 from .eval import Callback, NotSupported, RError, _condition
-from .values import MISSING, user_marked
+from .values import MISSING, RPairlist, user_marked
 
 
 def on_need(name, body):
@@ -24,6 +24,9 @@ def value(promise, name, own=False):
     if not own and user_marked(v):
         # (these arguments don't pass Session._apply's own check: s3.checked)
         raise NotSupported("%s() of a value with attributes or a class of its own" % name)
+    if isinstance(v, RPairlist):
+        from .language import refuse_pairlist
+        refuse_pairlist(name)
     return v
 
 
