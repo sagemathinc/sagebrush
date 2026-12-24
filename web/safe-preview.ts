@@ -26,6 +26,8 @@ const PREVIEW_DATA = new Set(("data-box data-c data-edges data-name data-frame d
 const PREVIEW_PROPS = new Set([...PROPS, "top", "left", "right", "bottom", "position", "aspect-ratio", "gap", "align-items", "justify-content",
   "flex", "flex-direction", "flex-wrap", "overflow", "border-top-width", "border-bottom-width", "border-left-width", "border-right-width",
   "border-top-style", "border-bottom-style", "border-left-style", "border-right-style", "background", "column-count", "--sfs", "--spx"]);
+// (a sum of lengths, calc(100.00% + -10.00pt), as the LaTeX renderer writes a width of a share and a fixed part)
+const SUM = /^calc\(-?[\d.]+(?:%|pt|em|vh)(?: \+ -?[\d.]+(?:%|pt|em|vh)){1,3}\)$/;
 const POSITION = new Set(["relative", "absolute", "static"]);
 // (KaTeX repeats a few styles and class lists thousands of times: each checked once, the answers kept. Bounded in
 //  what they hold, not only in how many: each cache at most CACHE_LIMITS.entries entries and CACHE_LIMITS.chars UTF-16
@@ -58,9 +60,10 @@ function checkPreviewStyle(css: string): string {
     const i = decl.indexOf(":");
     if (i < 0) continue;
     const prop = decl.slice(0, i).trim().toLowerCase(), value = decl.slice(i + 1).trim();
-    // (a slide's aspect-ratio, 128/96: the one value with a slash)
-    if (prop === "aspect-ratio") { if (/^\d+(?:\.\d+)?\s*\/\s*\d+(?:\.\d+)?$/.test(value)) out.push(`${prop}:${value}`); continue; }
-    if (!PREVIEW_PROPS.has(prop) || !value || !VALUE.test(value) || /url|expression|javascript|image|var\(|attr\(|\\/i.test(value)) continue;
+    // (two values of their own: a slide's aspect-ratio, 128/96, the one with a slash, and a TikZ node's text's opacity, a
+    //  number from 0 to 1 and nothing else)
+    if (prop === "aspect-ratio" || prop === "opacity") { if ((prop === "opacity" ? /^([01]|0?\.\d+)$/ : /^\d+(?:\.\d+)?\s*\/\s*\d+(?:\.\d+)?$/).test(value)) out.push(`${prop}:${value}`); continue; }
+    if (!PREVIEW_PROPS.has(prop) || !value || !(VALUE.test(value) || SUM.test(value)) || /url|expression|javascript|image|var\(|attr\(|\\/i.test(value)) continue;
     if (prop === "display" && !DISPLAY.has(value.toLowerCase())) continue;
     if (prop === "position" && !POSITION.has(value.toLowerCase())) continue;
     if (prop.startsWith("--") && !/^-?[\d.]+[a-z%]*$/i.test(value)) continue;

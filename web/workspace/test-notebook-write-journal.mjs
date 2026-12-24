@@ -370,6 +370,164 @@ try {
       "W4d: after Run all, the journal stores positions", run.content.cells);
     check(J(merged.content.cells.map(c => c.n)) === '[null,"1","2","3"]' && merged.content.cells[2].outputs[0]?.execution_count === 2 && next.ok,
       "W4e: a journal merge renumbers before saving and accepts a write based on that revision", { next, cells: merged.content.cells });
+    // #15454: what the tab showing it has of a cell and the write doesn't name (its run time, its metadata) goes too, as
+    // with no tab showing it: kept, the record was not the document written, and a saved write was answered "busy"
+    const full = await read(A, p), ran = [{ id: "a", code: "sum(range(10))", metadata: { tags: ["t"] } }, { id: "b", code: "2 + 2" }];
+    const w0 = await write(A, p, { cells: ran }, full.rev);
+    await A.ev(`(async () => { const nb = ${NB}; await nb.runAll(); await nb.saved(); })()`);
+    const timed = await read(A, p);
+    const w1 = await write(A, p, { cells: ran.map(({ id, code }) => ({ id, code })) }, timed.rev);
+    const bare = await read(A, p);
+    check(w0.ok && timed.content.cells.every((c) => typeof c.ms === "number" && c.outputs.length) && timed.content.cells[0].metadata?.tags,
+      "W4f: after Run all, the cells have outputs, run times and metadata", { w0, cells: timed.content.cells });
+    check(w1.ok && w1.rev === bare.rev && bare.content.cells.length === 2 && bare.content.cells.every((c) => c.ms == null && !c.metadata && !c.outputs?.length),
+      "W4f: …and a whole write that names none of them is confirmed, and none is kept", { w1, cells: bare.content.cells });
+    // and the rest of what that tab keeps in its own form: the mark on outputs made on another computer (none here to
+    // draw again), the "run by hand" mark (its look too), a line end of CR LF, and a notebook of no cells
+    const marked = [{ id: "a", code: "import json", metadata: { sagebrush: { hostOutputs: true, manual: true } } }];
+    const w2a = await write(A, p, { cells: marked }, bare.rev);
+    const look = () => A.ev(`document.querySelector("#cells .cell").classList.contains("manual")`);
+    const by = await look(), w2b = await write(A, p, { cells: [{ id: "a", code: "import json" }] }, w2a.rev), plain = await read(A, p);
+    check(w2a.ok && by && w2b.ok && !plain.content.cells[0].metadata && !(await look()), "W4g: a write without a cell's marks is confirmed, and they go", { w2a, by, w2b, cells: plain.content.cells });
+    const w3 = await write(A, p, { cells: [{ id: "a", code: "x = 1\r\ny = 2\rz = 3" }] }, w2b.rev), lf = await read(A, p);
+    check(w3.ok && lf.content.cells[0].code === "x = 1\ny = 2\nz = 3", "W4h: a write with CR LF line ends is confirmed", { w3, cells: lf.content?.cells });
+    const w4 = await write(A, p, { cells: [] }, lf.rev), none = await read(A, p);
+    check(w4.ok && none.content.cells.length === 1 && none.content.cells[0].code === "", "W4i: a write of no cells is confirmed: one empty cell", { w4, cells: none.content?.cells });
+  }
+  // W4j-W4o: a whole write that takes a cell's marks away, in the tab showing it and in one that follows
+  const opened = async (x, ref) => { await x.go(`${base}?nb=${ref}&reactive=1`); return x.until(`!!(${NB}.store.journaled && ${NB}.store.writer && ${NB}.store.ready && ${NB}.reactive)`, 15000); };
+  // (its first load may save: the revision read again)
+  const revOf = async (p) => (await read(A, p)).rev;
+  const manual = { sagebrush: { manual: true } };
+  const seen = (x, i) => x.ev(`(() => { const c = ${NB}.cells()[${i}]; return { manual: c.el.classList.contains("manual"), title: c.runb.title, time: c.time.textContent + " | " + c.time.title }; })()`);
+  // W4j: never run, the manual cell's old code isn't run by the write that replaces it (what it reads deleted with it)
+  for (const by of ["as opened", "marked in the page"]) {
+    const p = `/w4j-${by.replaceAll(" ", "-")}.ipynb`;
+    await create(A, p, nbJson([]));
+    const cells = [{ id: "a", code: "x = 1" }, { id: "b", code: "print('old')\ny = x", ...(by === "as opened" ? { metadata: manual } : {}) }];
+    await write(A, p, { cells }, await revOf(p));
+    const writer = await opened(A, await refOf(A, p));
+    await A.ev(`(async () => {
+      const nb = ${NB}, h = nb.reactive.host, f = h.execute.bind(h);
+      window.__sent = [];
+      h.execute = (id, code, ...r) => { window.__sent.push(code); return f(id, code, ...r); };
+      await nb.reactive.plan([]);
+      if (${by !== "as opened"}) nb.setManual(nb.cells()[1], true);
+      await nb.saved();
+    })()`);
+    const r = await read(A, p), w = await write(A, p, { cells: [{ id: "b", code: "print('new')" }] }, r.rev);
+    await A.ev(`${NB}.reactive.plan([])`);
+    await sleep(1000);
+    const after = await read(A, p), sent = await A.ev("window.__sent");
+    check(writer && r.content.cells[1].metadata?.sagebrush?.manual && w.ok && w.rev === after.rev && !sent.length && codesOf(after)[0] === "print('new')",
+      `W4j: a manual cell (${by}) replaced: its old code isn't run, and nothing is saved after the write`, { writer, w, rev: after.rev, sent });
+  }
+  // W4k: a raw cell's text is kept as given, with no tab showing it and in one that does, also once another cell is edited
+  {
+    const p = "/w4k.ipynb", raw = (code) => ({ id: "raw", type: "raw", code });
+    await create(A, p, nbJson(["1"]));
+    const w = await write(A, p, { cells: [raw("a\r\nb\rc"), { id: "c", code: "1" }] }, await revOf(p)), shut = await read(A, p);
+    check(w.ok && codesOf(shut)[0] === "a\r\nb\rc", "W4k: a raw cell's line ends are kept, no tab showing it", { w, codes: codesOf(shut) });
+    const writer = await opened(A, await refOf(A, p));
+    const w2 = await write(A, p, { cells: [raw("d\r\ne\rf"), { id: "c", code: "1" }] }, await revOf(p));
+    await A.ev(`(async () => { const nb = ${NB}; nb.setInput(nb.cells()[1], "2"); await nb.saved(); })()`);
+    const open = await read(A, p);
+    await A.ev(`(async () => { const nb = ${NB}; nb.setInput(nb.cells()[0], "typed"); await nb.saved(); })()`);
+    const typed = await read(A, p);
+    check(writer && w2.ok && J(codesOf(open)) === J(["d\r\ne\rf", "2"]) && codesOf(typed)[0] === "typed", "W4k: …and in the tab that shows it, until it is edited", { writer, w2, open: codesOf(open), typed: codesOf(typed) });
+  }
+  // W4l: a tab that follows drops them too
+  {
+    const p = "/w4l.ipynb";
+    await create(A, p, nbJson(["1"]));
+    await write(A, p, { cells: [{ id: "a", code: "x = 1", ms: 20, metadata: manual }] }, await revOf(p));
+    const ref = await refOf(A, p), writer = await opened(A, ref), F = await tab(`${base}?nb=${ref}&reactive=1`);
+    tabs.push(F);
+    const cell = () => F.ev(`(() => { const { ms = null, metadata = null } = ${NB}.snapshot().cells[0]; return { ms, metadata }; })()`);
+    const follows = await F.until(`${NB}.store.readOnly === "other" && !!${NB}.reactive`), had = await cell(), was = await seen(F, 0);
+    const w2 = await write(A, p, { cells: [{ id: "a", code: "x = 2" }] }, await revOf(p));
+    const got = await F.until(`${NB}.snapshot().cells[0].code === "x = 2"`, 10000), has = await cell(), look = await seen(F, 0);
+    check(writer && follows && had.ms === 20 && had.metadata && was.manual && w2.ok && got && has.ms === null && has.metadata === null && !look.manual && look.title === "Run (Shift+Enter)",
+      "W4l: a tab that follows drops the replaced cell's manual mark and run time", { writer, follows, had, was, w2, got, has, look });
+    await F.close();
+  }
+  // W4p: in a tab that follows, a raw cell's text goes when code replaces it, and a run time when raw text does
+  {
+    const p = "/w4p.ipynb";
+    await create(A, p, nbJson(["1"]));
+    await write(A, p, { cells: [{ id: "a", type: "raw", code: "x = 1\r\nprint(x)" }, { id: "b", code: "x = 1", ms: 20, metadata: manual }] }, await revOf(p));
+    const ref = await refOf(A, p), writer = await opened(A, ref), F = await tab(`${base}?nb=${ref}&reactive=1`);
+    tabs.push(F);
+    const follows = await F.until(`${NB}.store.readOnly === "other" && !!${NB}.reactive`), had = await F.ev(`${NB}.snapshot().cells[1].ms`);
+    const step = async (cells, type) => {
+      const w = await write(A, p, { cells }, await revOf(p));
+      await F.until(`${NB}.cells()[1].type === ${J(type)}`, 10000);
+      return w.ok;
+    };
+    const ok1 = await step([{ id: "a", code: "print(42)" }, { id: "b", type: "raw", code: "notes" }], "raw");
+    const ok2 = await step([{ id: "a", code: "print(42)" }, { id: "b", code: "x = 2" }], "code");
+    const there = await F.ev(`${NB}.snapshot().cells.map(({ code, ms = null }) => ({ code, ms }))`);
+    check(writer && follows && had === 20 && ok1 && ok2 && J(there) === J([{ code: "print(42)", ms: null }, { code: "x = 2", ms: null }]),
+      "W4p: a tab that follows keeps no raw text of a cell made code, nor its run time from before it was raw", { writer, follows, had, ok1, ok2, there });
+    await F.close();
+  }
+  // W4q: a manual cell that changes a list, replaced: a Run of the list's reader runs the new code first, never the old
+  {
+    const p = "/w4q.ipynb";
+    await create(A, p, nbJson(["1"]));
+    const cells = [{ id: "a", code: "v = []" }, { id: "b", code: "v.append(1)", metadata: manual }, { id: "c", code: "print(v)" }];
+    await write(A, p, { cells }, await revOf(p));
+    const writer = await opened(A, await refOf(A, p));
+    cells[1] = { id: "b", code: "v.append(2)", metadata: { tags: ["edited"] } };
+    const w = await write(A, p, { cells }, await revOf(p));
+    const got = await A.ev(`(async () => { const nb = ${NB}; await nb.run(nb.cells()[2]); await nb.saved(); return { out: nb.cells()[2].out.textContent.trim(), stale: [...nb.reactive.stale] }; })()`);
+    check(writer && w.ok && got.out === "[2]" && !got.stale.length, "W4q: a manual cell changing a list, replaced: running the list's reader runs the new code first", { writer, w, got });
+  }
+  // W4m: what the writer's tab says of a manual cell goes with its mark, and comes with it
+  {
+    const p = "/w4m.ipynb";
+    await create(A, p, nbJson(["1"]));
+    await write(A, p, { cells: [{ id: "a", code: "x = 1" }, { id: "b", code: "y = x", metadata: manual }] }, await revOf(p));
+    const writer = await opened(A, await refOf(A, p));
+    await A.ev(`(async () => { const nb = ${NB}; await nb.runAll(); nb.setInput(nb.cells()[0], "x = 2"); await nb.run(nb.cells()[0]); await nb.saved(); })()`);
+    const r = await read(A, p), was = await seen(A, 1);
+    const w = await write(A, p, { cells: r.content.cells.map(({ metadata: _m, ...c }) => c) }, r.rev), now = await seen(A, 1);
+    check(writer && was.manual && /a manual cell/.test(was.time) && w.ok && !now.manual && /^stale/.test(now.time) && !/manual/.test(now.time), "W4m: a stale manual cell's mark gone: still stale, no longer said to be manual", { writer, was, w, now });
+    const w2 = await write(A, p, { cells: [{ id: "a", code: "x = 2" }, { id: "new", code: "z = x", metadata: manual }] }, w.rev), inserted = await seen(A, 1);
+    check(w2.ok && inserted.manual, "W4m: a manual cell a write inserts looks manual at once", { w2, inserted });
+    await A.ev(`(async () => { const nb = ${NB}; nb.setManual(nb.cells()[1], true); await nb.saved(); })()`);
+    const had = await seen(A, 1), w3 = await write(A, p, { cells: [{ id: "new", type: "raw", code: "text" }] }, await revOf(p)), raw = await seen(A, 0);
+    const w4 = await write(A, p, { cells: [{ id: "new", code: "z = 1" }] }, w3.rev), code = await seen(A, 0);
+    check(had.manual && w3.ok && !raw.manual && w4.ok && !code.manual && code.title === "Run (Shift+Enter)", "W4m: a manual cell replaced by raw text, then by code: no manual look left", { had, w3, raw, w4, code });
+  }
+  // W4n: a run time given as undefined is none, as one left out
+  {
+    const p = "/w4n.ipynb";
+    await create(A, p, nbJson(["1"]));
+    await write(A, p, { cells: [{ id: "a", code: "x = 1", ms: 20 }] }, await revOf(p));
+    const writer = await opened(A, await refOf(A, p)), had = (await read(A, p)).content.cells[0].ms;
+    const w2 = await A.ev(`${W}.write(${J(p)}, { cells: [{ id: "a", code: "x = 1", ms: undefined }] }, { base: ${await revOf(p)} }).then(() => ({ ok: true }), (e) => ({ ok: false, code: e.code }))`);
+    const r = await read(A, p);
+    check(writer && had === 20 && w2.ok && r.content.cells[0].ms == null, "W4n: a write whose ms is undefined is confirmed, the run time gone", { writer, had, w2, cells: r.content.cells });
+  }
+  // W4o: outputs kept, their mark (made on another computer) not named: drawn again at once as this page draws any
+  // unmarked HTML, made safe, the same as when the notebook is next opened
+  {
+    const p = "/w4o.ipynb";
+    await create(A, p, nbJson(["1"]));
+    const html = '<b id="hostmark" onclick="window.__bad = 1">h</b><img src="data:," onerror="window.__bad = 1"><script>window.__bad = 1</script>';
+    const cell = { id: "a", code: "f()", outputs: [{ output_type: "display_data", data: { "text/html": html, "text/plain": "h" }, metadata: {} }] };
+    const drawn = () => A.ev(`(() => { const o = ${NB}.cells()[0].out, h = o.querySelector(".html-out"); return { hosts: o.querySelectorAll("sb-host-output").length, html: h?.innerHTML ?? null, bad: window.__bad ?? null }; })()`);
+    await write(A, p, { cells: [{ ...cell, metadata: { sagebrush: { hostOutputs: true } } }] }, await revOf(p));
+    const writer = await opened(A, await refOf(A, p));
+    const isolated = await drawn(), w2 = await write(A, p, { cells: [cell] }, await revOf(p));
+    await sleep(300);
+    const now = await drawn(), r = await read(A, p);
+    await opened(A, await refOf(A, p));
+    const next = await drawn();
+    check(writer && isolated.hosts === 1 && isolated.html === null && w2.ok && !r.content.cells[0].metadata && J(r.content.cells[0].outputs) === J(cell.outputs)
+      && now.hosts === 0 && /<b[^>]*>h<\/b>/.test(now.html ?? "") && !/onclick|onerror|<script/i.test(now.html) && now.bad === null && next.html === now.html && next.hosts === 0,
+      "W4o: a marked cell's outputs kept by a write that names no metadata: drawn again unmarked, through the safe HTML path", { writer, isolated, w2, now, next, cell: r.content.cells[0] });
   }
   // W3b: open an imported notebook as its writer. The prompt is [1], the cell count 9 and the result count 7.
   {
@@ -441,6 +599,48 @@ try {
     check(writer && follows && paused && took && o && !o.ok && o.code === "conflict" && commits === 0 && rc?.codes?.[0]?.includes("7") && !/agent/.test(J([rc, shownC])), "W5: the holder held after its save while the person takes the notebook over in another tab: nothing applied there (no commit reached), the person's text kept, and the write ends as a conflict", { writer, follows, paused, took, o, commits, rc, shownC });
     await B.ev(`window.__sbTestWritePause = null`);
     await C.close(); await B.close();
+  }
+  // W5d: an agent's write whose save fails (the workspace's lock held elsewhere past the save's 10 s, its version already
+  // in the history) is taken back; what the person typed meanwhile stays, there and once saved and opened again, in
+  // cells the write left alone, changed and added; nothing of the write does in the cells not typed in
+  {
+    const k = "w5d", p = "/w5d.ipynb";
+    await create(A, p, nbJson(["1"]));
+    const cells = [{ id: "x", code: "x = 1" }, { id: "y", code: "y = 1" }, { id: "z", code: "z = 1" }, { id: "gone", code: "g = 1" }, { id: "raw", type: "raw", code: "a\r\nb\rc" }];
+    await write(A, p, { cells }, await revOf(p));
+    const ref = await refOf(A, p), B = await tab(`${base}?nb=${ref}`);
+    tabs.push(B);
+    const writer = await B.until(`!!(${NB}.store.journaled && ${NB}.store.writer && ${NB}.store.ready && ${NB}.store.history?.head())`, 15000);
+    const r = await read(A, p);
+    await pauseAt(B, "commit");
+    const marks = { tags: ["agent"] }, [x, y, z, , ...rest] = cells;
+    const doc = { tag: "agent", cells: [{ ...x, code: "x = 2", metadata: marks }, { ...y, metadata: marks }, { ...z, code: "z = 2", metadata: marks }, { id: "new", code: "n = 1" }, { id: "new2", code: "m = 1" }, ...rest] };
+    await A.ev(`(() => { window.__w ??= {}; window.__w[${J(k)}] = null; window.__sbTestWs.asAgent(${J(AUTHOR)}).write(${J(p)}, ${J(doc)}, { base: ${r.rev} }).then((r) => { window.__w[${J(k)}] = { ok: true, rev: r.rev }; }, (e) => { window.__w[${J(k)}] = { ok: false, code: e.code ?? null, msg: e.message }; }); return true; })()`);
+    const paused = await B.until(`window.__wp.at === "commit"`, 10000);
+    const C = await tab(base);
+    tabs.push(C);
+    // (its version kept first, then the lock taken, then its record's save asked for)
+    const versions = `${NB}.store.history.versions().length`, had = await B.ev(versions);
+    await B.ev(`(window.sagebrush.notebook.store.t2Hold = new Promise((go) => { window.__t2 = go; }), true)`);
+    await resume(B);
+    const applied = await B.until(`${NB}.snapshot().cells[0].code === "x = 2" && ${versions} > ${had}`, 5000);
+    await C.ev(`new Promise((had) => { navigator.locks.request("sagebrush-workspace", () => new Promise((go) => { window.__letGo = go; had(true); })); })`);
+    await B.ev(`(window.sagebrush.notebook.store.t2Hold = null, window.__t2(), true)`);
+    // (typed as the save fails, before the write is taken back: any earlier than half a second, and a next save has it)
+    await B.ev(`(() => { const off = ${NB}.on("saved", (s) => { if (!/^not saved/.test(s)) return; off(); for (const [id, more] of [["x", "  # mine"], ["y", "  # keep this note"], ["new", "  # and this"]]) { const c = ${NB}.cells().find((c) => c.id === id); c.ta.value += more; c.ta.dispatchEvent(new Event("input", { bubbles: true })); } }); return true; })()`);
+    const back = await B.until(`${NB}.snapshot().cells.some((c) => c.code === "z = 1")`, 15000);
+    await C.ev(`(window.__letGo(), true)`);
+    const o = await outcome(A, k, 60000);
+    await B.ev(`(async () => { for (let i = 0; i < 5; i++) { try { await ${NB}.saved(); return true; } catch { await new Promise((r) => setTimeout(r, 500)); } } return false; })()`);
+    const want = [["x", "x = 2  # mine"], ["y", "y = 1  # keep this note"], ["z", "z = 1"], ["gone", "g = 1"], ["new", "n = 1  # and this"], ["raw", "a\r\nb\rc"]].sort();
+    const is = (d) => J(d.cells.map((c) => [c.id, c.code]).sort()) === J(want) && d.cells.every((c) => c.id === "x" || !c.metadata) && d.tag === undefined;
+    const now = await B.ev(`${NB}.snapshot()`), kept = (await read(A, p)).content;
+    await B.close();
+    const D = await tab(`${base}?nb=${ref}`);
+    tabs.push(D);
+    const next = await D.ev(`${NB}.snapshot()`);
+    check(writer && paused && applied && back && o && !o.ok && is(now) && is(kept) && is(next), "W5d: an agent's write whose save fails is taken back, and what the person typed just before it failed stays", { writer, paused, applied, back, o, now: now.cells, tag: now.tag, kept: is(kept), next: is(next) });
+    await D.close(); await C.close();
   }
   // W5b (S1): the holder held at the commit (after "ready") while the person takes the notebook over: it applies
   // nothing (its page never shows the agent's text), and the write then ends as a conflict
@@ -677,7 +877,7 @@ try {
   chrome.kill();
   server?.kill();
   await sleep(300);
-  try { rmSync(profile, { recursive: true, force: true }); } catch {}
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}
 }
 console.log(`\n${checks - fails.length}/${checks} checks passed`);
 if (fails.length) { console.log("FAILED:\n  " + fails.join("\n  ")); process.exit(1); }

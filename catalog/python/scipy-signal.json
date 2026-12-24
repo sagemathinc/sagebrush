@@ -46,7 +46,9 @@
         "expected": "(array([0.75 , 3.25 , 2.125, 0.875]), array([1.5, 1.5, 2.5, 2.5]), array([0.75, 2.25, 6.5 , 9.5 ]), array([ 1.5  ,  5.5  ,  8.625, 10.375]))\n"
       }
     ],
-    "differs": [],
+    "differs": [
+      "With a prominence below 0 in prominence_data, a peak at the first sample has its right crossing there, and one at the last its left; SciPy 1.18.1 reads outside x for them."
+    ],
     "status": "full",
     "upstream_version": "SciPy 1.18.1"
   }

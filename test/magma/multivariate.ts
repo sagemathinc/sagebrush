@@ -271,7 +271,7 @@ T:=[[a],[6],[1/2,K!2]];
 T:=[[K!2,1/2],[6],[a]];
 T:=[[K|1/2],[6],[a]]; Type(T[1][1]); T[2][1]+1;
 `).replace(/\s+/g, " ");
-  assert.equal(out.match(/a sequence mixing rational and finite-field elements is not supported yet/g)?.length, 2, out);
+  assert.equal(out.match(/Runtime error in \[ ... \]: No valid universe containing all elements/g)?.length, 2, out);
   assert.match(out, /RngMPolElt 2 $/);
 });
 

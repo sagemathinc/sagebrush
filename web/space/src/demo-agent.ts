@@ -10,7 +10,60 @@ import type { AgentSession } from "./session.ts";
 const PRIMES = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47];
 // Recognize label-like tokens before checking their syntax. A dotted label
 // must never fall back to the current curve. 3D and 4-space describe the view.
-const label = (text: string) => /\b(?!3d\b|4-?space\b)\d+[._-]?[a-z][a-z\d]*(?:[._-][a-z\d]+)*\b/i.exec(text)?.[0];
+// A label may be typed with spaces: "11 a 1", "11 a1" and "11a 1" are 11a1. What follows the number decides. A mark, the
+// end or a word of FOLLOW leaves it the curve's; a counted thing, after words of KIND only, makes it a count ("11a 5
+// rational points" is about 11a). Anything else is returned as typed, and so is "11 a" alone: send refuses them by name.
+// A guess would be silently wrong, so these lists are closed: a word in none of them is refused, never read either way.
+// Conductors start at 11, so "5 a" is no label; nor is a number after a word of BOUND ("up to 50 a"), or before the
+// article of PHRASE ("11 a second time"); and "20 x 20" is a size, though 1600 x 1 is a curve.
+const words = (s: string) => new Set(s.split(" "));
+const LABEL = /\b(?!3d\b|4-?space\b|\d+(?:st|nd|rd|th)\b)\d+[._-]?[a-z][a-z\d]*(?:[._-][a-z\d]+)*\b/i;
+const FOLLOW = words("a adding again also an and as at because but displaying drawing excluding for from having here highlighting if in " +
+  "including instead is it its marking modulo mod not now omitting on once only or over please plotting plus rather reduced showing since so " +
+  "that thanks the then this to together too twice using via when where which while with without");
+const KIND = words("additional affine algebraic big bigger black blue bright colored coloured complex different distinct equal extra finite " +
+  "generating green independent infinite integer integral large larger more new nontrivial obvious of other random rational real red separate " +
+  "small smaller torsion very white yellow");
+const COUNTED = /^(?:x|d|by|dim(?:ension(?:al|s)?)?|percent|(?:axe|color|colour|copie|curve|degree|digit|dot|generator|line|panel|picture|pixel|plot|point|prime|second|sheet|step|surface|tick|time)s?)$/;
+const BOUND = String.raw`\b(?:mod|modulo|primes?|below|under|up\s+to|at\s+(?:least|most)|(?:less|more|greater|larger|smaller)\s+than)\s+`;
+const PHRASE = /^\s+(?:\d+(?:st|nd|rd|th)|second|third|fourth|fifth|bit|little|few|couple|lot|while|moment)\b/i;
+const NUMBER = /^\s+(\d+)(?![\w/^*%-]|\.\d)/;
+const SPACED = new RegExp(String.raw`(?<![\w.^-]|${BOUND})(?![2-4]\s+d\b)(\d+)\s+(?:([a-z]{1,2})(\d+)\b|([a-z])\b)`, "gi");
+function follows(rest: string): "label" | "count" | "unclear" {
+  // ("2 or 3 points", "2 to 5 points": a count if the last number is one, else unclear)
+  const range = /^\s+(?:and|or|to)\s+\d+(?![\w.])/i.exec(rest);
+  if (range) return follows(rest.slice(range[0].length)) === "count" ? "count" : "unclear";
+  if (!/^\s+\w/.test(rest)) return "label";
+  for (let first = true; ; first = false) {
+    const word = /^\s+([a-z]+)\b(?!-)/i.exec(rest), w = word?.[1].toLowerCase();
+    if (!w) return "unclear";
+    if (COUNTED.test(w)) return "count";
+    if (!KIND.has(w)) return first && FOLLOW.has(w) ? "label" : "unclear";
+    rest = rest.slice(word![0].length);
+  }
+}
+// (name, the label as far as typed, with a number after a space joined, or left out as a count, or kept with its space)
+function numbered(name: string, joined: string, rest: string): string {
+  const n = NUMBER.exec(rest), how = n && follows(rest.slice(n[0].length));
+  return how === "label" ? joined + n![1] : how === "unclear" ? `${name} ${n![1]}` : name;
+}
+function label(text: string): string | undefined {
+  const whole = LABEL.exec(text);
+  for (const m of text.matchAll(SPACED)) {
+    if (whole && whole.index < m.index) break;
+    const rest = text.slice(m.index + m[0].length), N = Number(m[1]);
+    if (/^x$/i.test(m[2] ?? m[4])) {
+      // (a class x needs a conductor with 24 classes, and no class has 10 curves)
+      const k = m[3] ?? NUMBER.exec(rest)?.[1];
+      if (N < 1000 || (k !== undefined && Number(k) > 9)) continue;
+    }
+    if (m[3]) return m[1] + m[2] + m[3];
+    if (NUMBER.test(rest)) return numbered(m[0], m[1] + m[4], rest);
+    if (N > 10 && !(m[4] === "a" && PHRASE.test(rest))) return m[0];
+  }
+  if (!whole) return undefined;
+  return /^\d+[a-z]+$/i.test(whole[0]) ? numbered(whole[0], whole[0], text.slice(whole.index + whole[0].length)) : whole[0];
+}
 const lastJson = (out: string) => { for (const l of String(out).trim().split("\n").reverse()) { try { if (l.startsWith("{")) return JSON.parse(l); } catch {} } return null; };
 // (the Weierstrass equation from its a-invariants, as TeX)
 function equation(a: string[]) {

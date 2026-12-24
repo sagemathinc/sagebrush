@@ -15,11 +15,16 @@ export function isElsewhere(e: Entry, here: ContentHere): boolean {
   return (e.kind === "notebook" || e.kind === "board") && !!e.ref && !here[e.kind].has(e.ref);
 }
 
+/** A notebook on another device, on a site whose server doesn't sync notebooks' contents (doc-sync-switch.ts
+ * stayAsker): it never arrives here by itself, and this says so. */
+export const staysThere = (name: string) => `${name} is only on another device: notebooks aren't synced on this site yet. To have it here, download it there and upload it here.`;
+
 /** A row's name's hover: its path, with why it reads as it does (another device's, or renamed by the server's index),
  * and for a file or document its last-modified time (`when`: how it is written), so the time is there even where the
- * list is too narrow to show its column, and duplicates can be told apart. */
-export function fileRowTitle(e: Entry, here: ContentHere, when: (t: number) => string): string {
-  const why = isElsewhere(e, here) ? `${e.path}: on another device; its content arrives once that device syncs it` : e.renamed?.to === e.path ? `${e.path}: renamed from ${e.renamed.from.slice(e.renamed.from.lastIndexOf("/") + 1)}: another device has one with that name` : e.path;
+ * list is too narrow to show its column, and duplicates can be told apart. `stay`: notebooks' contents don't sync on
+ * this site. */
+export function fileRowTitle(e: Entry, here: ContentHere, when: (t: number) => string, stay = false): string {
+  const why = stay && e.kind === "notebook" && isElsewhere(e, here) ? staysThere(e.path) : isElsewhere(e, here) ? e.fetchFailed?.room ? `${e.path}: another device has a newer version; this browser has no room for both, so what this device has stays until there is` : `${e.path}: on another device; its content arrives once that device syncs it` : e.renamed?.to === e.path ? `${e.path}: renamed from ${e.renamed.from.slice(e.renamed.from.lastIndexOf("/") + 1)}: another device has one with that name` : e.path;
   return e.kind === "folder" ? why : `${why}\nLast modified ${when(e.updated)}`;
 }
 
@@ -28,7 +33,7 @@ export function fileRowTitle(e: Entry, here: ContentHere, when: (t: number) => s
 export function fileRowMeta(e: Entry, here: ContentHere): string {
   if (e.missing) return "missing";
   // (a data file whose downloads fail says so, B5: never "on another device" in silence)
-  if (isElsewhere(e, here)) return e.fetchFailed ? (e.fetchFailed.final ? `not downloaded: ${e.fetchFailed.why}` : "download failed, retrying") : "on another device";
+  if (isElsewhere(e, here)) return e.fetchFailed ? (e.fetchFailed.room ? "not synced: no room in this browser for both versions" : e.fetchFailed.final ? `not downloaded: ${e.fetchFailed.why}` : "download failed, retrying") : "on another device";
   if (e.renamed?.to === e.path) return "(renamed)";
   if (e.kind === "file") return fmtSize(e.size ?? 0);
   if (e.kind === "folder") return "";

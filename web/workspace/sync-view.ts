@@ -22,6 +22,8 @@ import type { OutboxRecord } from "./sync-outbox";
 import type { Pending } from "./sync-pins";
 import { pinOfCurrent, charge, liveLease } from "./sync-pins";
 import { GONE, pendingOf, putPending, stateOf } from "./sync-pins";
+import { keptAt } from "./sync-kept";
+import { keptIn } from "./sync-kept-list";
 
 const keyOf = (p: string) => p.normalize("NFC");
 const nkeyOf = (p: string) => parentOf(p) + "\u0000" + nameOf(p).normalize("NFC");
@@ -123,20 +125,24 @@ async function prefetchIds(tx: IDBTransaction, ns: string, prefix: string, journ
 }
 
 /** One identity's local intents (C3's layers, by key): its outbox records, its journal record, its pending state. */
-async function intentsOf(tx: IDBTransaction, ns: string, scanned: number | undefined, id: string, journalNs: string, pre?: Prefetched, replacedBelow?: number) {
+async function intentsOf(tx: IDBTransaction, ns: string, scanned: number | undefined, id: string, journalNs: string, pre?: Prefetched, replacedBelow?: number, coming?: SyncOp[]) {
   const here = inRange(pre, id);
   const out0 = here ? (pre!.out.get(id) ?? []) : ((await req(tx.objectStore("outbox").index("byIdent").getAll([ns, id]))) as OutboxRecord[]);
-  const out = replacedBelow === undefined ? out0 : out0.filter((r) => r.dseq >= replacedBelow);
+  const out: Pick<OutboxRecord, "dseq" | "op">[] = replacedBelow === undefined ? [...out0] : out0.filter((r) => r.dseq >= replacedBelow);
+  if (coming) for (const op of coming) if (!out.some((r) => r.dseq === op.dseq)) out.push({ dseq: op.dseq, op: op as unknown as OutboxRecord["op"] });
   const j = here ? pre!.j.get(id) : ((await req(tx.objectStore("adoptJournal").get([journalNs, id]))) as JournalRecord | undefined);
   const p = here ? pre!.pend.get(id) : ((await req(tx.objectStore("pending").get(id))) as Pending | undefined);
   const st = p?.byNs?.[ns];
   const unscanned = p?.latest && (scanned === undefined || p.latest.seq > scanned) ? p.latest : undefined;
   const journal = j && !j.sent ? j : undefined;
-  const own = out.length > 0 || !!st?.held || !!st?.successor || !!unscanned, any = own || !!journal;
+  const own = out.length > 0 || !!st?.held || !!st?.successor || !!st?.again || !!unscanned, any = own || !!journal;
   // (`content`: its bytes here stay until they are decided; a journal's file that wasn't edited here (#22836), or is in
   // Trash with bytes not known to be an edit (#22868: never sent), takes the confirmed ones)
   return { out: out.sort((a, b) => a.dseq - b.dseq), record: j, journal, unscanned, any, own, content: own || (!!journal && journal.bases?.length !== 0 && !(journal.trashed && !journal.bases)), unsent: st?.unsent?.sha256 };
 }
+
+/** Folders' views by identity, each with what it was reduced from. */
+export type FolderViews = Map<string, { from: string; v: View }>;
 
 export type ViewContext = {
   w: Workspace;
@@ -150,6 +156,9 @@ export type ViewContext = {
   /** the journal's prefix in adoptJournal (the first sync's `ns`, or a committed reissue generation's), if not the one
    * draining now */
   journalNs?: string;
+  /** this device's own ops still to come in the read this page is of (sync-confirmed.ts): their records left the outbox as
+   * the read came, and until their own page they are what they were there, intents */
+  coming?: SyncOp[];
   /** the pins' cap, read before the transaction (capNow) */
   cap: number;
   /** a rebuild's view (D6 r4): nothing is deleted, an entry the view names gone is kept and listed too */
@@ -159,6 +168,10 @@ export type ViewContext = {
   range?: { lo: string; hi: string; prefix: string };
   /** (D11) the identities given, read at once before the view is computed (the replay's pages) */
   prefetch?: { ids: string[]; prefix: string; rows?: Map<string, SyncEntry> };
+  /** (D11) a replay's pages: where the view puts each folder with intents, kept from one page to the next with what it was
+   * reduced from (the confirmed index doesn't change while a replay is pending).  A folder's move reads all of its folders:
+   * once a replay, not once a page */
+  views?: FolderViews;
   /** a rebuild's view: records below this dseq are the replaced prefix, not intents (their identities' state is in
    * the committed journal, a layer of its own; retire removes them next) */
   replacedBelow?: number;
@@ -189,12 +202,13 @@ export async function viewer(c: ViewContext) {
   const journalNs = c.journalNs ?? ((await req(meta.get(`sync:${ns}:journal`))) as string | undefined) ?? ns;
   const now = c.now ?? Date.now();
   const ops: Op[] = [], gone: Entry[] = [], listed: [string, ListedWhy][] = [];
-  let synthSeq = 2 ** 52;
+  let synthSeq = 2 ** 52, kept: Set<string> | undefined;
   const pre = c.range ? await prefetch(tx, ns, c.range.prefix, journalNs, c.range.lo, c.range.hi, ev) : c.prefetch ? await prefetchIds(tx, ns, c.prefetch.prefix, journalNs, c.prefetch.ids, ev, c.prefetch.rows) : undefined;
   // (an identity's intents read once a page: a folder's are asked for by each of its entries' reductions)
-  const seen = new Map<string, Awaited<ReturnType<typeof intentsOf>>>();
+  const seen = new Map<string, Awaited<ReturnType<typeof intentsOf>>>(), coming = new Map<string, SyncOp[]>();
+  for (const o of c.coming ?? []) { const id = o.fid ?? o.ref; if (id) coming.set(id, [...(coming.get(id) ?? []), o]); }
   const intents = async (tx: IDBTransaction, ns: string, scanned: number | undefined, id: string, journalNs: string, pre?: Prefetched, below?: number) => {
-    if (!seen.has(id)) seen.set(id, await intentsOf(tx, ns, scanned, id, journalNs, pre, below));
+    if (!seen.has(id)) seen.set(id, await intentsOf(tx, ns, scanned, id, journalNs, pre, below, coming.get(id)));
     return seen.get(id)!;
   };
   // (the confirmed index doesn't change while a view is applied (the view writes entries): what it answers is kept
@@ -263,23 +277,44 @@ export async function viewer(c: ViewContext) {
     return [];
   };
 
+  /** Whether this device has any intent at all, asked once a page: most often none, and then no folder is asked for its. */
+  let intending: Promise<boolean> | undefined;
+  const anyIntents = () => (intending ??= c.coming?.length ? Promise.resolve(true) : Promise.all([
+    req(tx.objectStore("outbox").count(IDBKeyRange.bound([ns, -Infinity], [ns, Infinity]))),
+    req(tx.objectStore("pending").count()),
+    req(tx.objectStore("adoptJournal").count(IDBKeyRange.bound([journalNs, ""], [journalNs, "\uffff"]))),
+  ]).then((n) => n.some((x) => x > 0)));
   /** `v`, the confirmed state of an entry with no intent of its own, by its folder's view if either is in Trash: the
-   * folder's removal or restore may be still to go, and what is in it goes with it (#22984).  Each folder once a page. */
+   * folder's removal or restore may be still to go, and what is in it goes with it (#22984).  In a large move's replay, by its
+   * folder's view wherever it is: all that is in the folder is asked for there, and were it sent to where it was before a
+   * rename still to go, that would be tried for ever.  Each folder once a page. */
   const inViews = new Map<string, Promise<View>>();
   const inFolder = async (v: View, local: Entry | undefined): Promise<View> => {
-    if (v.kind !== "entry" || !local || v.e.trashed || local.trashed || !(within(local.path, TRASH) || within(v.e.path, TRASH))) return v;
+    if (v.kind !== "entry" || !local || v.e.trashed || local.trashed) return v;
+    if (!(within(local.path, TRASH) || within(v.e.path, TRASH)) && (!c.views || local.path === v.e.path || !(await anyIntents()))) return v;
     const f = await folderAt(parentOf(local.path)), was = f?.ident ? await store.byId(f.ident) : undefined;
     // (only in the folder it is in there too)
     if (!f?.ident || !was || parentOf(v.e.path) !== was.path) return v;
-    if (!inViews.has(f.ident)) inViews.set(f.ident, viewOf(f.ident, f).then((x) => x.v));
+    if (!inViews.has(f.ident)) inViews.set(f.ident, viewOf(f.ident, f, true).then((x) => x.v));
     const up = await inViews.get(f.ident)!;
     return up.kind === "entry" && up.e.path !== was.path ? { kind: "entry", e: { ...v.e, path: join(up.e.path, nameOf(v.e.path)) } } : v;
   };
 
-  /** The view of `id`: its confirmed state, or (with local intents) its placement with them reduced on top. */
-  const viewOf = async (id: string, local: Entry | undefined): Promise<{ v: View; intent: boolean; content: boolean; unsent?: string }> => {
-    const mine = await intents(tx, ns, scanned, id, journalNs, pre, c.replacedBelow);
-    if (!mine.any) return { v: await inFolder(await confirmedOf(id), local), intent: false, content: false, unsent: mine.unsent };
+  /** The view of `id`: its confirmed state, or (with local intents) its placement with them reduced on top.  `place`: only
+   * where a folder goes, from the replay's kept views if that was reduced from the same. */
+  const viewOf = async (id: string, local: Entry | undefined, place = false): Promise<{ v: View; intent: boolean; content: boolean; unsent?: string }> => {
+    let mine = await intents(tx, ns, scanned, id, journalNs, pre, c.replacedBelow);
+    if (!mine.any) {
+      const v = await confirmedOf(id);
+      // (a first visit's notebook kept off sync (sync-kept.ts): placed as if its create were waiting, so a confirmed
+      // entry of its name makes it `name (2)` here, and it is never taken for one the server lost)
+      // (only where it was made or put so: one a tab of an older build moved stays where it is)
+      const made = v.kind === "none" && local?.kind === "notebook" ? keptAt(local) : undefined;
+      if (!local || !made || !(kept ??= new Set(await keptIn(meta))).has(id)) return { v: await inFolder(v, local), intent: false, content: false, unsent: mine.unsent };
+      mine = { ...mine, any: true, journal: { ns: journalNs, id, parent: "", name: made + ".ipynb", kind: local.kind, trashed: false } };
+      // (moved aside: marked renamed and retitled, as this device's own create is)
+      (c.ownPlaced ??= new Map()).set(id, local.path);
+    }
     let content = mine.content;
     // (its folders' intents first, top-down, then its own: a folder made or moved here and not yet confirmed is
     // where its entries go; each by key, at most the workspace's depth)
@@ -292,12 +327,16 @@ export async function viewer(c: ViewContext) {
       }
     }
     chain.push([id, local]);
+    let from: string | undefined;
     try {
       const each: [string, Entry | undefined, typeof mine][] = [];
       for (const [x, e] of chain) {
         const m = x === id ? mine : await intents(tx, ns, scanned, x, journalNs, pre, c.replacedBelow);
         if (m.any) each.push([x, e, m]);
       }
+      from = c.views && local?.kind === "folder" ? JSON.stringify([scanned, chain.map(([x, e]) => [x, e?.path, e?.trashed]), each.map(([x, , m]) => [x, m])]) : undefined;
+      const had = place && from !== undefined ? c.views!.get(id) : undefined;
+      if (had && had.from === from) return { v: had.v, intent: true, content, unsent: mine.unsent };
       // (nor are the bytes of one in a folder in Trash here kept, unless known to be an edit: as one in Trash itself.  By the
       // journal's own folders: one that another device moved in there since isn't meant)
       if (content && !mine.own && !mine.journal?.bases) {
@@ -320,7 +359,10 @@ export async function viewer(c: ViewContext) {
       return { v: { kind: "none" }, intent: true, content };
     }
     const e = await entryIn(base, store, id);
-    if (e) return { v: { kind: "entry", e }, intent: true, content, unsent: mine.unsent };
+    if (e) {
+      if (from !== undefined) c.views!.set(id, { from, v: { kind: "entry", e } });
+      return { v: { kind: "entry", e }, intent: true, content, unsent: mine.unsent };
+    }
     return { v: (await store.gone(id)) !== undefined ? { kind: "gone" } : { kind: "none" }, intent: true, content };
   };
 
@@ -393,6 +435,9 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
     return true;
   };
   for (const it of items.values()) if (it.e && it.v.kind === "entry" && it.v.e.path !== it.e.path && !(await large(it))) await lift(it, it.v.e.path);
+  // (one that is at its place, but in a folder that moves on: at that place still, in the one that has the name now)
+  const staying = (top?: string) => [...items.values()].filter((it) => it.e && it.v.kind === "entry" && it.v.e.path === it.e.path && moved.has(it.id) && lifted.has(it.e.path) && !tops.has(it.e.path) && (top === undefined || it.e.path.startsWith(top + "/")));
+  for (const it of staying()) tops.set(it.e!.path, { item: it, to: it.e!.path });
   // (a descendant whose new path is exactly where its moved folder takes it is carried by that folder, not placed
   // (or logged) on its own: a remote move of a 100,000-entry folder is one change here, as the workspace's own is)
   for (const [old, t] of [...tops]) {
@@ -444,9 +489,16 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
       // (the entry in the way: recomputed (its view may move it on); one that stays makes this one a copy beside it)
       const oid = occ.ident;
       let moved = false;
-      if (oid && !items.has(oid)) {
-        const it: Item = { id: oid, e: occ, ...(await viewOf(oid, occ)) };
+      // (one recomputed in this page already: only if it has no place on the server, for the same)
+      const known = oid ? items.get(oid) : undefined;
+      if (oid && (!known || (known.v.kind !== "entry" && known.intent))) {
+        const it: Item = known ?? { id: oid, e: occ, ...(await viewOf(oid, occ)) };
         items.set(oid, it);
+        // (one to be made again (#22856) isn't on the server, where this one has the place: it steps aside, as it would there)
+        if (it.v.kind !== "entry" && it.intent && !within(occ.path, TRASH) && stateOf(await pendingOf(tx, oid), ns).again) {
+          const aside = await freeIn(occ.path);
+          if (aside) it.v = { kind: "entry", e: { id: oid, path: aside, kind: occ.kind, ...(occ.kind !== "file" && occ.kind !== "folder" ? { ref: oid } : { fid: occ.fid }), ...(occ.kind === "file" ? { sha256: occ.sha256, size: occ.size } : {}), created: occ.created, updated: occ.updated } as SyncEntry };
+        }
         if (it.v.kind === "entry" && keyOf(it.v.e.path) !== keyOf(occ.path)) {
           if (await large(it)) {
             // (a large occupant moving on: a debt; it stays, so this one is placed beside it below)
@@ -454,6 +506,14 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
           await lift(it, it.v.e.path);
           const at = queue.findIndex((q, i) => i > qi && depth(q.to) > depth(it.v.kind === "entry" ? it.v.e.path : "/"));
           queue.splice(at < 0 ? queue.length : at, 0, { item: it, to: it.v.e.path, old: occ.path });
+          // (what is in it but has its place here, in the one that takes the name: after that one; shallowest first)
+          for (const x of staying(occ.path).sort((p, q) => depth(p.e!.path) - depth(q.e!.path))) {
+            const old = x.e!.path, up = [...tops.keys()].filter((p) => old.startsWith(p + "/")).sort((p, q) => q.length - p.length)[0];
+            if (up !== occ.path && tops.get(up)!.to + old.slice(up.length) === old) continue;
+            tops.set(old, { item: x, to: old });
+            const after = queue.findIndex((q, i) => i > qi && depth(q.to) > depth(old));
+            queue.splice(after < 0 ? queue.length : after, 0, { item: x, to: old, old });
+          }
           moved = true;
           }
         }
@@ -571,7 +631,8 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
       st.delete(cur.path);
       if (cur.kind === "file" && cur.fid) {
         meta.put(1, GONE + cur.fid);
-        if (cur.migrated && !cur.remote) {
+        // (another device's version listed, its bytes not down yet: this device's own may still be here (#23025))
+        if (cur.migrated) {
           const pin = lease ? await pinOfCurrent(tx, cur.fid, cur.sha256) : undefined;
           if (!pin || !(await charge(tx, pin, { orphan: true }, c.cap))) tx.objectStore("fileBytes").delete(cur.fid);
         }
@@ -589,6 +650,8 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
  * fetch queued (L1: `fetch`, the index byFetch).  Returns whether it changed. */
 function contentOf(n: Entry, v: SyncEntry): boolean {
   if (n.kind !== "file" || !v.sha256 || v.sha256 === n.sha256) return false;
+  // (the size of what is here until then, for the download's reservation: a value's length isn't known without reading it)
+  if (!n.remote) n.had = n.size ?? 0;
   n.sha256 = v.sha256;
   n.size = v.size ?? 0;
   n.rev = (n.rev ?? 0) + 1;

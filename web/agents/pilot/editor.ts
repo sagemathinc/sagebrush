@@ -16,7 +16,7 @@ export const sendKeyHint = () => (enterSends() ? "Enter sends · Shift+Enter for
 const attachments: Record<string, Record<string, string>> = {};
 let nextId = 1;
 /** Markdown as the pilot shows it, pictures attached in this page included */
-export const md = (src: string) => markdown(src, { remote: "click", attachments } as Parameters<typeof markdown>[1]);
+export const md = (src: string) => markdown(src, { texParens: true, remote: "click", attachments } as Parameters<typeof markdown>[1]);
 
 export type Editor = { el: HTMLElement; get value(): string; set value(v: string); focus(): void; editor: BlockEditor };
 export function makeEditor(o: { value?: string; placeholder?: string; onChange?: (v: string) => void; onSend?: () => void; onQueue?: () => void; minRows?: number }): Editor {

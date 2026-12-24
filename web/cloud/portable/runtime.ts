@@ -11,17 +11,31 @@
 // entry is set exactly.  So an entry may be stale (early, or for an alarm that
 // is gone) but never missing; a stale one wakes its object, which then reads
 // its own alarm.
+//
+// Its table is `object_alarms`.  Builds before December 23, 2026 kept theirs in
+// `alarms`.  They can't see an alarm a newer build stored (actor.ts,
+// renameAlarm), so when one ran again on newer data it removed the entry of
+// each such object it opened.  `object_alarms` is a table they don't know:
+// nothing of it is lost, and after the next upgrade those alarms run.  What
+// `alarms` holds is taken in at every start, and an entry leaves it once this
+// build has opened its object.
 
 import { Database } from "bun:sqlite";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { PortableActor, type ActorOptions, type PortableState, type RuntimeHooks } from "./actor";
-import { openDatabase } from "./disk-gate";
+import { gate, openDatabase } from "./disk-gate";
 
 export interface ClassDef {
   /** Construct the server class for one object, given its state (and its object, for gated bindings). */
   construct: (state: PortableState, actor: PortableActor) => object;
+  /**
+   * Its objects live in memory only: no file, no alarm in the index, and each is let go once nothing is connected to it.
+   * For a class whose state is about its sockets (the relay's HostRelay): they end with the process, and so does it.
+   * Whoever asks for such an object by a name of their own choosing costs the site no file and no disk write.
+   */
+  memory?: boolean;
 }
 
 export interface RuntimeOptions {
@@ -35,6 +49,8 @@ export interface RuntimeOptions {
 }
 
 const MAX_TIMER_MS = 3_600_000;
+/** The index couldn't be read: looked at again after this long */
+const INDEX_RETRY_MS = 5000;
 
 export class PortableRuntime {
   readonly index: Database;
@@ -42,6 +58,7 @@ export class PortableRuntime {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private timerAt = Infinity;
   private firing = false;
+  private closed = false;
   /** objects refused in this process: their index entries stay, for after an operator's clearance and a restart */
   private parked = new Set<string>();
   readonly alarmLog: Array<{ actor: string; at: number; ran: number; outcome: string }> = [];
@@ -55,7 +72,8 @@ export class PortableRuntime {
       const r = this.index.query("SELECT * FROM pragma_journal_mode(), pragma_synchronous()").get() as { journal_mode: string; synchronous: number };
       if (r.journal_mode !== "wal" || Number(r.synchronous) !== 2) throw new Error(`runtime.sqlite: pragmas not in effect: ${JSON.stringify(r)}`);
     }
-    this.index.run("CREATE TABLE IF NOT EXISTS alarms (class TEXT NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (class, name))");
+    for (const t of ["object_alarms", "alarms"]) this.index.run(`CREATE TABLE IF NOT EXISTS ${t} (class TEXT NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (class, name))`);
+    this.index.run("INSERT INTO object_alarms (class, name, at) SELECT class, name, at FROM alarms WHERE true ON CONFLICT (class, name) DO UPDATE SET at = min(at, excluded.at)");
   }
 
   /** Where an object's database lives: by class and a digest of its name. */
@@ -72,14 +90,17 @@ export class PortableRuntime {
       if (!def) throw new Error(`no class ${cls}`);
       const options: ActorOptions = {
         name,
-        file: this.file(cls, name),
+        file: def.memory ? null : this.file(cls, name),
         stateDir: this.opts.stateDir,
         hooks: this.opts.hooks,
         busyTimeoutMs: this.opts.busyTimeoutMs,
         groupCommit: this.opts.groupCommit,
         countWrites: this.opts.countWrites,
         construct: (state) => def.construct(state, actor),
-        onAlarm: (at, phase) => (phase === "widen" ? this.widenAlarm(cls, name, at) : this.indexAlarm(cls, name, at)),
+        onAlarm: def.memory
+          ? (at, phase) => (phase === "exact" ? this.memoryAlarm(actor, at) : undefined)
+          : (at, phase) => (phase === "widen" ? this.widenAlarm(cls, name, at) : this.indexAlarm(cls, name, at)),
+        onSocketsGone: def.memory ? () => this.letGo(key, actor) : undefined,
       };
       const actor = new PortableActor(options);
       this.opened.add(actor);
@@ -89,17 +110,52 @@ export class PortableRuntime {
     return p;
   }
 
+  /** The timers of the memory classes' alarms (none is in the index: it's for what a restart must still run) */
+  private timers = new Map<PortableActor, ReturnType<typeof setTimeout>>();
+  private memoryAlarm(actor: PortableActor, at: number | null, minDelay = 0): void {
+    clearTimeout(this.timers.get(actor));
+    this.timers.delete(actor);
+    if (at === null || actor.state === "closed" || actor.state === "refused") return;
+    this.timers.set(actor, setTimeout(async () => {
+      this.timers.delete(actor);
+      const outcome = await actor.runAlarm();
+      // (run, or failed: its commit has set the next one; early, or an alarm running already: looked at again)
+      if ((outcome === "later" || outcome === "busy") && !this.timers.has(actor)) this.memoryAlarm(actor, actor.alarmRow()?.at ?? null, outcome === "busy" ? 1000 : 0);
+    }, Math.min(MAX_TIMER_MS, Math.max(minDelay, at - Date.now()))));
+  }
+  /** A memory class's object with nothing connected goes, a moment later (what is still running finishes first). */
+  private letGo(key: string, actor: PortableActor): void {
+    setTimeout(() => {
+      if (actor.sockets.size > 0 || !this.opened.has(actor)) return;
+      if (actor.state === "opening" || (actor.state === "ready" && !actor.idle)) return this.letGo(key, actor);
+      this.actors.delete(key);
+      this.opened.delete(actor);
+      this.memoryAlarm(actor, null);
+      actor.close();
+    }, 100);
+  }
+
+  /** Run `f` on every open object of a class, one event each. */
+  async each(cls: string, f: (instance: object) => unknown): Promise<void> {
+    await Promise.all([...this.actors].filter(([k]) => k.startsWith(`${cls}\u0000`)).map(async ([, p]) => {
+      const actor = await p;
+      if (actor.state === "ready") await actor.submit("rpc", () => f(actor.instance!));
+    }));
+  }
+
   /** Before a COMMIT: the index gains `at`, or keeps an earlier entry; nothing is deleted or moved later. */
   private widenAlarm(cls: string, name: string, at: number | null): void {
     if (at === null) return;
-    this.index.query("INSERT INTO alarms (class, name, at) VALUES (?, ?, ?) ON CONFLICT (class, name) DO UPDATE SET at = min(at, excluded.at)").run(cls, name, at);
+    this.index.query("INSERT INTO object_alarms (class, name, at) VALUES (?, ?, ?) ON CONFLICT (class, name) DO UPDATE SET at = min(at, excluded.at)").run(cls, name, at);
     if (at < this.timerAt) this.schedule();
   }
 
   /** Record an object's alarm in the index exactly, durably (null: none): after its COMMIT, or after an open. */
   private indexAlarm(cls: string, name: string, at: number | null): void {
-    if (at === null) this.index.query("DELETE FROM alarms WHERE class = ? AND name = ?").run(cls, name);
-    else this.index.query("INSERT INTO alarms (class, name, at) VALUES (?, ?, ?) ON CONFLICT (class, name) DO UPDATE SET at = excluded.at").run(cls, name, at);
+    if (at === null) this.index.query("DELETE FROM object_alarms WHERE class = ? AND name = ?").run(cls, name);
+    else this.index.query("INSERT INTO object_alarms (class, name, at) VALUES (?, ?, ?) ON CONFLICT (class, name) DO UPDATE SET at = excluded.at").run(cls, name, at);
+    // (an older build's entry, now covered above; without one nothing is written)
+    this.index.query("DELETE FROM alarms WHERE class = ? AND name = ?").run(cls, name);
     if (at !== null && at < this.timerAt) this.schedule();
   }
 
@@ -109,7 +165,7 @@ export class PortableRuntime {
   }
 
   private schedule(minDelay = 0): void {
-    const rows = this.index.query("SELECT class, name, at FROM alarms ORDER BY at").all() as { class: string; name: string; at: number }[];
+    const rows = this.index.query("SELECT class, name, at FROM object_alarms ORDER BY at").all() as { class: string; name: string; at: number }[];
     const next = rows.find((r) => !this.parked.has(`${r.class}\u0000${r.name}`));
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
@@ -127,7 +183,7 @@ export class PortableRuntime {
     if (this.firing) return;
     this.firing = true;
     try {
-      const due = (this.index.query("SELECT class, name, at FROM alarms WHERE at <= ? ORDER BY at").all(Date.now()) as { class: string; name: string; at: number }[]).filter((d) => !this.parked.has(`${d.class}\u0000${d.name}`));
+      const due = (this.index.query("SELECT class, name, at FROM object_alarms WHERE at <= ? ORDER BY at").all(Date.now()) as { class: string; name: string; at: number }[]).filter((d) => !this.parked.has(`${d.class}\u0000${d.name}`));
       await Promise.all(due.map(async (d) => {
         let outcome = "refused";
         try {
@@ -144,11 +200,23 @@ export class PortableRuntime {
         }
         if (this.alarmLog.length < 1000) this.alarmLog.push({ actor: d.name, at: d.at, ran: Date.now(), outcome });
       }));
-    } finally {
       this.firing = false;
       // (an alarm still due here was busy, already running or its object opening: looked at again in a second, never in a loop)
       this.schedule(1000);
+    } catch (e) {
+      this.firing = false;
+      this.indexFailed(e);
     }
+  }
+
+  /** The timer's own read of the index failed, and nobody is waiting for it: an error left to itself would end the
+   * process.  After a disk error the site is stopped as it is (disk-gate.ts); else the alarms are looked at again */
+  private indexFailed(e: unknown): void {
+    if (this.closed || gate()?.poisoned) return;
+    console.error(`sagebrush: the alarms' index couldn't be read (${(e as Error)?.message ?? e}): tried again in ${INDEX_RETRY_MS / 1000} seconds`);
+    if (this.timer) clearTimeout(this.timer);
+    this.timerAt = Date.now() + INDEX_RETRY_MS;
+    this.timer = setTimeout(() => void this.fire(), INDEX_RETRY_MS);
   }
 
   /** Totals over the objects open now (cheap: no per-object detail). */
@@ -173,7 +241,7 @@ export class PortableRuntime {
 
   async health() {
     const actors = await Promise.all([...this.actors.values()].map((p) => p.then((a) => a.health(), (e) => ({ error: String(e) }))));
-    const alarms = this.index.query("SELECT class, name, at FROM alarms ORDER BY at").all() as { class: string; name: string; at: number }[];
+    const alarms = this.index.query("SELECT class, name, at FROM object_alarms ORDER BY at").all() as { class: string; name: string; at: number }[];
     const now = Date.now();
     return {
       actors,
@@ -203,6 +271,8 @@ export class PortableRuntime {
         return (f as (...a: unknown[]) => unknown).apply(inst, input);
       });
       caller?.afterOutbound(what);
+      // (asked something without a socket, as a revoke is)
+      if (this.opts.classes[cls].memory && actor.sockets.size === 0) this.letGo(`${cls}\u0000${name}`, actor);
       return isFetch ? out : structuredClone(out);
     };
     const id = portableId(name);
@@ -222,7 +292,9 @@ export class PortableRuntime {
   }
 
   close(): void {
+    this.closed = true;
     if (this.timer) clearTimeout(this.timer);
+    for (const t of this.timers.values()) clearTimeout(t);
     this.index.close();
   }
 

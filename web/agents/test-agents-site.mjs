@@ -15,7 +15,7 @@ const ok = (c, what) => (console.log(`${c ? "ok  " : "FAIL"} ${what}`), c || fai
 // (open-models.js: the next UI's open models, a chunk of their own the page fetches only when a chat needs it;
 //  webllm-worker.js: WebLLM's worker, for a model on this browser's GPU, fetched only when a chat uses one)
 // (build.json: the page's build id, page/page-version.ts; chats-early.js: the next UI's chats read as the page loads)
-const FILES = ["agents.js", "build.json", "chats-early.js", "connect.md", "connect/copy.js", "connect/index.html", "fleet/fleet.js", "fleet/host.js", "fleet/index.html", "index.html", "open-models.js", "webllm-worker.js"];
+const FILES = ["agents.js", "build.json", "chats-early.js", "connect.md", "connect/copy.js", "connect/index.html", "fleet/fleet.js", "fleet/host.js", "fleet/index.html", "index.html", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "memory.js"].sort();
 // (a directory's files, as paths under it, sorted)
 const walk = (dir, rel = "") => existsSync(join(dir, rel)) ? readdirSync(join(dir, rel), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(dir, rel + e.name + "/") : [rel + e.name]).sort() : [];
 const dist = join(web, "dist", "agents");
@@ -28,6 +28,8 @@ ok(/<script[^>]+src="\/agents\/fleet\/fleet\.js"/.test(fleetHtml) && !/agents\.j
 ok(/<a href="\/agents\/connect\/">/.test(html), "its help box links to \"How to connect your agent\", /agents/connect/ (a directory's index: served without .html on every host)");
 // (the help box and the connect page name one sagebrush-agent release, the same one, with the same sha256: a new
 // release changes the URL, the sha and every "sagebrush-agent X.Y.Z" mention together, in both pages)
+const reference = readFileSync(join(dist, "connect.md"), "utf8");
+ok(reference.includes("**Tasks (optional):** with **Tasks** on") && !/\bDelegate\b/.test(reference), "the connection reference names the Tasks switch");
 const conn0 = existsSync(join(dist, "connect", "index.html")) ? readFileSync(join(dist, "connect", "index.html"), "utf8") : "";
 const release = (t) => ({ v: [...new Set([...t.matchAll(/sagebrush-agent(?:-|(?:<\/code>)?\s+)(\d+\.\d+\.\d+)/g)].map((m) => m[1]))], sha: [...new Set([...t.matchAll(/\b[0-9a-f]{64}\b/g)].map((m) => m[0]))] });
 const rh = release(html), rc = release(conn0);
@@ -116,7 +118,8 @@ ok(JSON.stringify(cmds) === JSON.stringify([`npx -y ${tgz}`, `npx -y ${tgz} --or
 //  of the same host), with no wss: source of any other host added but the machines' ways in, exactly (web/csp-policy.mts
 //  MACHINE_WAYS, for the fleet page's terminal on a machine; web/test-machine-csp.mjs pins that list))
 {
-  const WAYS = ["wss://*.proxy.runpod.net", "wss://*.trycloudflare.com"];
+  // (plus the relays the build names, exactly: csp-policy.mts RELAY_ORIGINS, none unless SAGEBRUSH_RELAY_ORIGINS is set)
+  const WAYS = ["wss://*.proxy.runpod.net", "wss://*.trycloudflare.com", ...(await import("../csp-policy.mts")).RELAY_ORIGINS];
   const rule = /^\/agents\/\*\n((?:[ \t].*\n?)*)/m.exec(readFileSync(join(web, "dist", "_headers"), "utf8"))?.[1] ?? "";
   const connect = /connect-src ([^;]*)/.exec(rule)?.[1] ?? "";
   const words = connect.split(/\s+/), rest = words.filter((w) => !WAYS.includes(w)).join(" ");

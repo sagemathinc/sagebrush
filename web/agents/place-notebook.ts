@@ -27,6 +27,8 @@ export type PlaceNotebook = {
   /** Its place connected again (or gone: a stand-in that says so): its file read and written through that one. */
   connect(loc: FileLocation): void;
   flush(): Promise<void>;
+  /** What the person changed saved now if need be: true only once the file has the notebook as it is shown. */
+  leave(): Promise<boolean>;
   /** The notebook as .ipynb text (Copy, Download a copy). */
   text(): string;
   isRunning(): boolean;
@@ -165,7 +167,7 @@ export function mountPlaceNotebook(o: {
         if (m) { c.id = m.id; taken.add(m.id); }
       });
     }
-    for (const c of d.cells) if (!c.type) c.metadata = { ...(c.metadata ?? {}), sagebrush: { ...(c.metadata?.sagebrush ?? {}), hostOutputs: true } };
+    for (const c of d.cells) if (!c.type) c.metadata = mod.withMark(c.metadata, "hostOutputs", true);
     return d;
   }
   /** The file changed where it is, and nothing of the person's was unsaved in the doc: shown in place (an agent's edit
@@ -258,7 +260,16 @@ export function mountPlaceNotebook(o: {
       },
       subscribe: (f: (d: unknown) => void) => { remote = f; return () => { if (remote === f) remote = null; }; },
     };
-    comp = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: reactiveHere(), analyzer, remotePictures: "click", ...((locked = !doc.writable()) ? { readOnly: true } : {}) });
+    // (a language the interpreter doesn't run (GNU Octave, GNU R, CPython): a Run is refused before it clears a cell, said
+    //  on the pane's warning line, and nothing done here replaces a saved output)
+    const cantRun = (m: unknown): string | null => mod.WorkerKernel.cantRun(m);
+    let refused = false;
+    const refuseRun = () => {
+      const why = cantRun(comp?.mode);
+      if (why) { chrome.warn(why); refused = true; } else if (refused) { refused = false; if (!warned) chrome.unwarn(); }
+      return !!why;
+    };
+    comp = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: reactiveHere(), analyzer, remotePictures: "click", refuseRun, cantRun: (m: string) => !!cantRun(m), ...((locked = !doc.writable()) ? { readOnly: true } : {}) });
     if (!alive) { comp.destroy?.(); return; }
     await comp.attach(store);
     if (!alive) return;
@@ -320,6 +331,13 @@ export function mountPlaceNotebook(o: {
     connect(l) {
       loc = l;
       void doc.connect(l).then(() => { if (alive) lock(); });
+    },
+    async leave() {
+      if (!alive) return true;
+      // (its cells still being put in place: they are the file's; none yet: nothing typed, unless put back from before)
+      if (comp && !shownText) await ready.catch(() => {});
+      if (alive && comp && shownText) { comp.flush(); await comp.saved(); }
+      return !alive || (!me.unsaved() && (!comp || !shownText || now() === shownText));
     },
     async flush() { if (alive && comp) { comp.flush(); await comp.saved(); } },
     text: () => (comp && mod ? mod.toIpynb(comp.snapshot()) : doc.text()),

@@ -6,6 +6,7 @@ import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
 import * as render from "./engine/render.mjs";
 render.installTables(await import("./engine/tables.mjs"));
+render.installLengths(await import("./engine/lengths.mjs"));
 import { htmlText } from "../../bench/latex/fidelity.mjs";
 import { safePreviewHtml } from "../safe-preview.ts";
 import { installRefNames, installSageShow } from "./engine/render.mjs";

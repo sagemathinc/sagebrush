@@ -20,6 +20,11 @@ ok(LAZY.includes("sagebrush-plotly.js") && !SHELL.includes("sagebrush-plotly.js"
 ok(["sagebrush-pdf.js", "sagebrush-pdf-worker.js", "sagebrush-pdf-cmaps.bin", "sagebrush-pdf-openjpeg.wasm", "sagebrush-pdf-jbig2.wasm"].every((f) => LAZY.includes(f) && !SHELL.includes(f) && DIGESTS[f]?.size > 0), "the PDF preview's chunk and worker are lazy, never installed as shell, and verified by their digests");
 const invText = readFileSync(join(here, "dist", "offline-inventory.json"), "utf8"), inv = JSON.parse(invText);
 
+const jit = LAZY.filter(f => /^lib\/mod-jit\.pre\.[0-9a-f]{16}\.json$/.test(f));
+const broker = JSON.parse(readFileSync(join(here, "dist", "runner-fetch.json"), "utf8"));
+ok(jit.length === 1 && !SHELL.includes(jit[0]) && DIGESTS[jit[0]]?.size > 0 && broker.files.includes(jit[0]),
+  "one lazy JIT chunk in the offline and runner lists, outside the shell");
+
 // K3: the built inventory partitions LAZY exactly, and names no path or hash
 const CHUNK = /^lib\/([a-z0-9][a-z0-9-]*)\.(?:src|pre)\.[0-9a-f]{16}\.json$/;
 const owner = (p) => {
@@ -27,6 +32,18 @@ const owner = (p) => {
   return hits.map((it) => it.id);
 };
 const owners = LAZY.map(owner);
+const widgets = LAZY.filter((p) => CHUNK.exec(p)?.[1] === "mod-ipywidgets");
+ok(widgets.length === 2 && ["src", "pre"].every((kind) => widgets.some((p) => p.includes("." + kind + "."))) &&
+  widgets.every((p) => owner(p)[0] === "scientific" && !SHELL.includes(p)) && !inv.items.some((it) => it.id === "ipywidgets"),
+  "ipywidgets's two lazy files, in their own group, are the Scientific item's (as they were inside sci): " + JSON.stringify(widgets));
+// (a browser that chose "keep everything downloaded" with Scientific Python before ipywidgets left sci: sw.js's keepUp
+// fetches only the item ids it consented to, never a new one; those ids still cover the widgets, so they stay offline)
+{
+  const consented = ["python", "scientific", "modules"];
+  const kept = LAZY.filter((_, i) => consented.includes(owners[i][0]));
+  ok(widgets.every((p) => kept.includes(p)) && LAZY.filter((p) => CHUNK.exec(p)?.[1] === "sci").every((p) => kept.includes(p)),
+    "a profile that consented to python, scientific and modules before the split still keeps sci and the widget files: " + JSON.stringify(widgets.map((p) => kept.includes(p))));
+}
 ok(owners.every((o) => o.length === 1), `K3: each of the ${LAZY.length} LAZY paths is in exactly one item (${owners.filter((o) => o.length !== 1).length} not)`);
 const files = Object.fromEntries(inv.items.map((it) => [it.id, owners.filter((o) => o[0] === it.id).length]));
 ok(inv.items.every((it) => it.files === files[it.id] && it.files > 0), "K3: each item's file count is its paths' count, and none is empty");

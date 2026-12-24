@@ -563,6 +563,33 @@ try {
     await ev(`(() => { const nb = sagebrush.notebook; if (window.__gsStoreW) Object.defineProperty(nb, "store", window.__gsStoreW); else delete nb.store; return 1; })()`);
   }
 
+  // a template reopened on A while its write is pending, the page then showing B, which has no outline: A's note once
+  // the write lands is about A's outline; and so is the note of the dialog that made the write
+  for (const reopened of [true, false]) {
+    const tpl = `document.querySelector("dialog.gs-tpl")`;
+    const show = (id) => ev(`(() => { const s = { readOnly: false, id: ${JSON.stringify(id)} }; Object.defineProperty(sagebrush.notebook, "store", { get: () => s, configurable: true }); return 1; })()`);
+    await ev(`(() => { const nb = sagebrush.notebook; window.__gsStoreP = Object.getOwnPropertyDescriptor(nb, "store"); window.__gsSavedP = nb.saved; nb.saved = () => new Promise((r) => (window.__gsLand = r)); return 1; })()`);
+    await show(`doc-pa${reopened}`);
+    await load(notebook(outline([1, 3, 1])));
+    await openT();
+    await until(`document.querySelectorAll("dialog.gs-tpl tr").length === 4 && !/Measuring/.test(${tpl}.innerText)`, 20000);
+    await click("Save outline");
+    if (reopened) {
+      await ev(`${tpl}.remove()`);
+      await openT();
+      await until(`document.querySelectorAll("dialog.gs-tpl tr").length === 4 && !/Measuring/.test(${tpl}.innerText)`, 20000);
+    }
+    const waiting = await ev(`${tpl}.innerText`);
+    await show("doc-pb");
+    await load(notebook({}));
+    await ev(`(() => { window.__gsLand(); return 1; })()`);
+    await until(`!/Saving…/.test(${tpl}.innerText)`, 5000);
+    const t = await ev(`${tpl}.innerText`);
+    ok(/Saving…/.test(waiting) && /Saved in this notebook/.test(t) && !/Not saved yet/.test(t), `a template ${reopened ? "opened again" : "left open"} as its outline is written says it is saved, the page showing a notebook without one by then: ${t.replace(/\s+/g, " ").slice(-260)}`);
+    await ev(`${tpl}?.remove()`);
+    await ev(`(() => { const nb = sagebrush.notebook; if (window.__gsStoreP) Object.defineProperty(nb, "store", window.__gsStoreP); else delete nb.store; nb.saved = window.__gsSavedP; return 1; })()`);
+  }
+
   // a failed save is its notebook's own: another notebook then shown in this page, with its own store, has its own status
   {
     await ev(`(() => { const nb = sagebrush.notebook; window.__gsStoreA = Object.getOwnPropertyDescriptor(nb, "store"); window.__gsSavedA = nb.saved; const a = { readOnly: false }; Object.defineProperty(nb, "store", { get: () => a, configurable: true }); nb.saved = () => Promise.reject(new Error("the write timed out")); return 1; })()`);
@@ -907,6 +934,52 @@ try {
       }
       await ev(`(() => { const nb = sagebrush.notebook; nb.detach(); nb.discardUnsaved(); return 1; })()`);
     }
+  }
+
+  // through the notebook's own save queue: A's template left open while its outline is written, the page showing B by
+  // then.  A's write fails, B's own failing or not; or A's file was changed by something else, its text kept
+  // as a copy only, or not at all: never "Saved"; A's written: Saved
+  for (const [aOk, bOk, how] of [[false, true, "fail"], [false, false, "fail"], [false, true, "copy"], [false, true, "lost"], [true, true, "ok"]]) {
+    const docOfName = (n) => ({ ...notebook({}), name: `Homework ${n}` });
+    await ev(`(async () => { const s = window.__gsMk("rA", ${JSON.stringify(docOfName("A"))}); await sagebrush.notebook.attach(s); s.mode = "hold"; return 1; })()`);
+    await openT();
+    await until(`document.querySelectorAll("dialog.gs-tpl tr").length === 4 && !/Measuring/.test(document.querySelector("dialog.gs-tpl").innerText)`, 20000);
+    await click("Save outline");
+    await ev(`(async () => { const s = window.__gsMk("rB", ${JSON.stringify(docOfName("B"))}); const nb = sagebrush.notebook; await nb.attach(s); s.mode = "${bOk ? "ok" : "fail"}"; sagebrush.notebook.setMeta({ metadata: { x: 1 } }); const a = window.__gsStores.rA;
+      window.__gsCopy = ${how === "copy" ? "nb.onDetachedConflict(async () => {})" : how === "lost" ? 'nb.onDetachedConflict(async () => { throw new Error("no room"); })' : "undefined"};
+      if (${how === "copy" || how === "lost"}) a.held.splice(0).forEach((h) => h.no(Object.assign(new Error("changed by something else"), { replaced: true })));
+      else a.release("${how}");
+      return 1; })()`);
+    await until(`!/Saving…/.test(document.querySelector("dialog.gs-tpl").innerText)`, 10000);
+    const t = await ev(`document.querySelector("dialog.gs-tpl").innerText`);
+    ok(!/Saving…/.test(t) && (aOk ? /Saved in this notebook/.test(t) && !/Not saved/.test(t) : (how === "lost" ? /Not saved: no room/ : /Not saved: Homework A/).test(t) && !/Saved in this notebook/.test(t)), `A's template left open, its write ${{ ok: "made", fail: "failing", copy: "kept as a copy only", lost: "kept nowhere" }[how]}, B's ${bOk ? "made" : "failing"}: ${aOk ? "Saved" : "Not saved"}: ${t.replace(/\s+/g, " ").slice(-240)}`);
+    await ev(`(() => { document.querySelector("dialog.gs-tpl")?.remove(); const nb = sagebrush.notebook; if (window.__gsCopy !== undefined) nb.onDetachedConflict(window.__gsCopy); nb.detach(); nb.discardUnsaved(); return 1; })()`);
+  }
+
+  // A's outline kept as a copy only, A being shown again by then: not "Saved" either; and it still says so once an
+  // outline of B's has been saved in between; made at last: Saved
+  {
+    const docOfName = (n) => ({ ...notebook({}), name: `Homework ${n}` }), tpl = () => ev(`document.querySelector("dialog.gs-tpl").innerText`);
+    const ready = () => until(`document.querySelectorAll("dialog.gs-tpl tr").length === 4 && !/Measuring|Saving…/.test(document.querySelector("dialog.gs-tpl").innerText)`, 20000);
+    const attach = (k, n, mode) => ev(`(async () => { const s = window.__gsMk(${JSON.stringify(k)}, ${JSON.stringify(docOfName(n))}); await sagebrush.notebook.attach(s); s.mode = "${mode}"; return 1; })()`);
+    await attach("rA", "A", "hold");
+    await openT(); await ready();
+    await click("Save outline");
+    await ev(`(async () => { const nb = sagebrush.notebook, a = window.__gsStores.rA; window.__gsCopy = nb.onDetachedConflict(async () => {}); await nb.attach(window.__gsMk("rB", ${JSON.stringify(docOfName("B"))})); const back = nb.attach(window.__gsMk("rA", ${JSON.stringify(docOfName("A"))})); await new Promise((r) => setTimeout(r, 100)); a.held.splice(0).forEach((h) => h.no(Object.assign(new Error("changed by something else"), { replaced: true }))); await back; return 1; })()`);
+    await until(`!/Saving…/.test(document.querySelector("dialog.gs-tpl").innerText)`, 10000);
+    let t = await tpl();
+    ok(/Not saved: Homework A/.test(t) && !/Saved in this notebook/.test(t), `A's outline kept as a copy only, A shown again: Not saved: ${t.replace(/\s+/g, " ").slice(-240)}`);
+    await attach("rB", "B", "ok");
+    await openT(); await ready(); await click("Save outline");
+    await until(`/Saved in this notebook/.test(document.querySelector("dialog.gs-tpl").innerText)`, 10000);
+    ok(true, "B's outline saved in between: Saved");
+    await attach("rA", "A", "ok");
+    await openT(); await ready();
+    t = await tpl();
+    ok(/Not saved: Homework A/.test(t), `A's template opened again after that: still Not saved: ${t.replace(/\s+/g, " ").slice(-240)}`);
+    await click("Save outline");
+    ok(await until(`/Saved in this notebook/.test(document.querySelector("dialog.gs-tpl").innerText) && !/Not saved/.test(document.querySelector("dialog.gs-tpl").innerText)`, 10000), "A's outline saved at last: Saved");
+    await ev(`(() => { document.querySelector("dialog.gs-tpl")?.remove(); const nb = sagebrush.notebook; nb.onDetachedConflict(window.__gsCopy); nb.detach(); nb.discardUnsaved(); return 1; })()`);
   }
 
   // (#5971) an outline this page can't read (an unknown version): Remove outline isn't offered while the exercises are

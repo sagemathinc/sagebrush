@@ -7,6 +7,7 @@ import { DECIMAL_SUPPLEMENT } from "./str-unicode-data";
 import {
   checkArity, ListLayout, TupleLayout, T, PyType, FloatBox, PyDict, dictMeta, PyBytes, PyByteArray, checkResizable, DONE, NotImplemented, Ellipsis,
   builtinType, markRaised, objectType, typeOf, typeName, lookupType, isOwnSlot, isType, raise, pyfn, builtin, sig, tuple,
+  classSet, classDelete, firstAddedName,
   isinstance, attrName, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
   bindMethod, bindArgs, genericDelattr, setDictClearedOf, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, storeSlot, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
   hooks, unbox, toPyExc, instanceDict, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords, adoptInstanceDict, dictDeleteEntry, strBucket,
@@ -29,9 +30,10 @@ import { repr, str, defaultRepr, dictRepr, setRepr, format, formatConvert, forma
 
 // Store a builtin method (a JS function taking self first) in a type's dict.
 // (range: its positional counts, self included, when f's own parameter list doesn't say them)
-export function method(cls: PyType, name: string, f: any, s: Signature | null = null, range?: [number, number]) {
+// (shown: the name a wrong count's message gives, "Random.random" where CPython's is the qualified one)
+export function method(cls: PyType, name: string, f: any, s: Signature | null = null, range?: [number, number], shown = name) {
   if (s !== null) f.$sig = s;
-  f = checkArity(f, name, true, range);
+  f = checkArity(f, shown, true, range);
   pyfn(f, name, s);
   f.$builtinMethod = true;
   f.$owner = cls; // the type whose instances this method is for (a receiver check applies everywhere it is called)
@@ -48,17 +50,18 @@ export function method(cls: PyType, name: string, f: any, s: Signature | null = 
 export function allocator(owner: PyType, f: (cls: any, ...args: any[]) => any, kw?: (pos: any[], names: string[], values: any[]) => any) {
   const check = (cls: any) => {
     if (cls === owner) return;
-    if (!isType(cls)) raise(T.TypeError, `${owner.$name}.__new__(X): X is not a type object (${typeName(cls)})`);
-    if (!cls.$mro.includes(owner)) raise(T.TypeError, `${owner.$name}.__new__(${cls.$name}): ${cls.$name} is not a subtype of ${owner.$name}`);
+    if (!isType(cls)) raise(T.TypeError, `${tpName(owner)}.__new__(X): X is not a type object (${typeName(cls)})`);
+    if (!cls.$mro.includes(owner)) raise(T.TypeError, `${tpName(owner)}.__new__(${tpName(cls)}): ${tpName(cls)} is not a subtype of ${tpName(owner)}`);
   };
-  const nw: any = pyfn(function __new__(cls: any, ...args: any[]) {
-    if (cls === undefined) raise(T.TypeError, `${owner.$name}.__new__(): not enough arguments`);
+  // (a builtin_function_or_method whose __self__ is the type, as CPython's tp_new_wrapper)
+  const nw: any = builtin(function __new__(cls: any, ...args: any[]) {
+    if (cls === undefined) raise(T.TypeError, `${tpName(owner)}.__new__(): not enough arguments`);
     check(cls);
     return f(cls, ...args);
   }, "__new__");
   if (kw !== undefined) {
     nw.$kw = (pos: any[], names: string[], values: any[]) => {
-      if (pos.length === 0) raise(T.TypeError, `${owner.$name}.__new__(): not enough arguments`);
+      if (pos.length === 0) raise(T.TypeError, `${tpName(owner)}.__new__(): not enough arguments`);
       check(pos[0]);
       return kw(pos, names, values);
     };
@@ -86,12 +89,13 @@ function descrReceiver(d: { owner: PyType; name: string }, o: any): void {
 // (a type as descriptors' messages and reprs name it, owner or receiver: CPython's tp_name, "typing.TypeVar" for a
 // C type that lib/ writes in Python (cTypeMember), else the type's name; a receiver otherwise as typeName names it,
 // a runtime type's own tp_name included: "datetime.date")
-const tpName = (c: PyType): string => ((c as any).$cType === true ? `${String(unbox(typeModule(c)))}.${c.$qualname ?? c.$name}` : c.$name);
+const tpName = (c: PyType): string => (c === undefined ? "" : (c as any).$cType === true ? `${String(unbox(typeModule(c)))}.${c.$qualname ?? c.$name}` : (c as any).$tpName ?? c.$name);
 
 // ------------------------------------------------------------------ object, type
 
 const object = objectType("object", [], new Map(), "builtins");
 T.object = object;
+objectNew.$newOf = object; // (its __self__; no $allocator, whose check it hasn't)
 object.$dict.set("__init__", objectInit);
 object.$dict.set("__new__", objectNew);
 object.$dict.set("__setattr__", objectSetattr);
@@ -194,7 +198,7 @@ export function typeModule(c: PyType): any {
   const m = c.$dict.get("__module__");
   return m === undefined || typeOf(m) === T.getset_descriptor ? c.$module : m;
 }
-getset(type, "__module__", typeModule, (c, v) => c.$dict.set("__module__", v));
+getset(type, "__module__", typeModule, (c, v) => classSet(c, "__module__", v));
 getset(type, "__mro__", (c) => tuple(c.$mro.slice()));
 // (a class's own __abstractmethods__, never inherited, type's itself none: CPython's type_abstractmethods; setting it
 // sets the class abstract by its truth, as type_set_abstractmethods sets Py_TPFLAGS_IS_ABSTRACT)
@@ -204,12 +208,12 @@ getset(type, "__abstractmethods__", (c) => {
   return v;
 }, (c, v) => {
   const abstract = O.truth(v);
-  c.$dict.set("__abstractmethods__", v);
+  classSet(c, "__abstractmethods__", v);
   (c as any).$abstract = abstract;
   bumpVersion(c);
 }, (c) => {
   if (!c.$dict.has("__abstractmethods__")) raise(T.AttributeError, "__abstractmethods__");
-  c.$dict.delete("__abstractmethods__");
+  classDelete(c, "__abstractmethods__");
   (c as any).$abstract = false;
   bumpVersion(c);
 });
@@ -352,13 +356,13 @@ function sameSlotsAdded(a: any, b: any): boolean {
 // CPython's compatible_for_assignment: the same deallocator, and the same layout, found by climbing each type to the
 // highest base it adds nothing to; else its TypeError
 export function compatibleForAssignment(oldto: any, newto: any, attr: string): void {
-  if (layoutOf(newto).gc !== layoutOf(oldto).gc) raise(T.TypeError, `${attr} assignment: '${newto.$name}' deallocator differs from '${oldto.$name}'`);
+  if (layoutOf(newto).gc !== layoutOf(oldto).gc) raise(T.TypeError, `${attr} assignment: '${tpName(newto)}' deallocator differs from '${tpName(oldto)}'`);
   let nb = newto, ob = oldto;
   while (compatibleWithTpBase(nb)) nb = tpBase(nb);
   while (compatibleWithTpBase(ob)) ob = tpBase(ob);
   const lo = layoutOf(oldto), ln = layoutOf(newto);
   if ((nb === ob || (tpBase(nb) === tpBase(ob) && sameSlotsAdded(nb, ob))) && lo.inline === ln.inline && lo.mdict === ln.mdict && lo.mweak === ln.mweak) return;
-  raise(T.TypeError, `${attr} assignment: '${newto.$name}' object layout differs from '${oldto.$name}'`);
+  raise(T.TypeError, `${attr} assignment: '${tpName(newto)}' object layout differs from '${tpName(oldto)}'`);
 }
 // (CPython's solid_base, by these layouts: the nearest type along tp_base whose shape (size and item size) differs
 // from its base's solid base)
@@ -424,22 +428,86 @@ method(mappingproxy, "__hash__", (p: MappingProxy) => O.hashExact(p.m)); // (as 
 
 // (a class's own __dict__ descriptor's get, set and delete: object's __dict__ getset's, below, but for a cleared class's)
 let classDict: { get: (o: any) => any; set: (o: any, v: any) => void; del: (o: any) => void };
-getset(type, "__dict__", (c) => {
-  const d = new PyDict();
-  // (a builtin method leaves the type's dict as its receiver-checking form, so
-  // vars(cls)[name](receiver, ...) cannot run it on a wrong receiver)
-  for (const [k, v] of c.$dict) dictSet(d, k, v !== null && typeof v === "function" && v.$owner !== undefined ? selfChecked(v) : v);
+// The Map behind a class's __dict__: the class's own names as they are now, read-only, so the one dict over it is the
+// type's own dict, as CPython's is, and its views and iterators follow the class (#5995)
+class ClassMap {
+  constructor(public cls: any) {}
   // The class that first gives its instances a __dict__ shows the slot: a descriptor of its own, as CPython's
   // (`<attribute '__dict__' of 'C' objects>`, __objclass__ C), made once, the object's __dict__ get and set.
   // (inspect.getattr_static reads its owner: object's in its place hid every instance's values)
   // (not once sys._clear_type_descriptors took it out, as CPython's)
-  if (c.$ctor !== null && c !== object && !(c as any).$dictDescrCleared && !c.$dict.has("__slots__") && !c.$dict.has("__dict__") && c.$bases.every((b: any) => b.$ctor === null || b === object || b.$jsBase !== null)) {
-    dictSet(d, "__dict__", ((c as any).$dictDescr ??= new GetSet(c, "__dict__", classDict.get, classDict.set, classDict.del)));
+  private slot(): GetSet | undefined {
+    const c = this.cls;
+    if (c.$dictDescrCleared || !ownsDict(c) || c.$dict.has("__dict__")) return undefined;
+    return (c.$dictDescr ??= new GetSet(c, "__dict__", classDict.get, classDict.set, classDict.del));
   }
-  // (read-only, as CPython's: a class's attributes are set with setattr)
+  get(k: any): any {
+    const v = this.cls.$dict.get(k);
+    if (v === undefined) return k === "__dict__" ? this.slot() : undefined;
+    // (a builtin method leaves the type's dict as its receiver-checking form, so
+    // vars(cls)[name](receiver, ...) cannot run it on a wrong receiver)
+    return typeof v === "function" && (v as any).$owner !== undefined ? selfChecked(v) : v;
+  }
+  has(k: any): boolean {
+    return this.cls.$dict.has(k) || (k === "__dict__" && this.slot() !== undefined);
+  }
+  get size(): number {
+    return this.cls.$dict.size + (this.slot() === undefined ? 0 : 1);
+  }
+  // (written only by a program the proxy handed the dict itself, as CPython's does to an operand's own __eq__: the
+  // class's attributes then, as there; not a builtin type's)
+  private writable(k: any): PyType {
+    if (this.cls.$heap !== true || typeof k !== "string") raise(T.TypeError, "a class's __dict__ is read-only: set the class's attributes with setattr()");
+    bumpVersion(this.cls);
+    return this.cls;
+  }
+  set(k: any, v: any): this {
+    classSet(this.writable(k), k, v);
+    return this;
+  }
+  delete(k: any): boolean {
+    return this.cls.$dict.has(k) && classDelete(this.writable(k), k);
+  }
+  clear(): never {
+    return this.writable(null) as never;
+  }
+  // (the __dict__ slot after the names the class was made with, before those added since)
+  *keys(): Generator<string, void, undefined> {
+    let slot = this.slot() !== undefined;
+    for (const k of this.cls.$dict.keys()) {
+      if (slot && k === firstAddedName(this.cls)) {
+        slot = false;
+        yield "__dict__";
+      }
+      yield k;
+    }
+    if (slot) yield "__dict__";
+  }
+  *values(): Generator<any, void, undefined> {
+    for (const k of this.keys()) yield this.get(k);
+  }
+  *entries(): Generator<[string, any], void, undefined> {
+    for (const k of this.keys()) yield [k, this.get(k)];
+  }
+  [Symbol.iterator](): Generator<[string, any], void, undefined> {
+    return this.entries();
+  }
+  forEach(f: (v: any, k: string) => void): void {
+    for (const [k, v] of this.entries()) f(v, k);
+  }
+}
+const classDicts = new WeakMap<object, PyDict>();
+// (read-only, as CPython's: a class's attributes are set with setattr)
+getset(type, "__dict__", (c) => {
+  let d = classDicts.get(c);
+  if (d === undefined) {
+    d = new PyDict();
+    (d as any).$m = new ClassMap(c);
+    classDicts.set(c, d);
+  }
   return new MappingProxy(d);
 });
-getset(type, "__doc__", (c) => c.$dict.get("__doc__") ?? null, (c, v) => void c.$dict.set("__doc__", v));
+getset(type, "__doc__", (c) => c.$dict.get("__doc__") ?? null, (c, v) => void classSet(c, "__doc__", v));
 // A class's annotations (PEP 649/749): its own __annotations__ if its body
 // set one, else those kept in __annotations_cache__, else what its
 // __annotate_func__ gives (the body's __annotate__), kept; a class made by
@@ -451,7 +519,7 @@ const immutableAnnot = (c: any, name: string): never => raise(T.TypeError, `cann
 // CPython's type_get_type_params; set on a class made by a class statement only
 getset(type, "__type_params__", (c) => (c === type || !c.$dict.has("__type_params__") ? tuple([]) : c.$dict.get("__type_params__")), (c, v) => {
   if (!c.$heap) immutableAnnot(c, "__type_params__");
-  c.$dict.set("__type_params__", v);
+  classSet(c, "__type_params__", v);
   bumpVersion(c);
 }, (c) => raise(T.TypeError, `cannot delete '__type_params__' attribute of immutable type '${c.$name}'`));
 // (none yet: None, kept as __annotate_func__, as CPython's type_get_annotate)
@@ -459,15 +527,15 @@ getset(type, "__annotate__", (c) => {
   if (!c.$heap) noAnnot(c, "__annotate__");
   if (c.$dict.has("__annotate__")) return c.$dict.get("__annotate__");
   if (!c.$dict.has("__annotate_func__")) {
-    c.$dict.set("__annotate_func__", null);
+    classSet(c, "__annotate_func__", null);
     bumpVersion(c);
   }
   return c.$dict.get("__annotate_func__");
 }, (c, v) => {
   if (!c.$heap) immutableAnnot(c, "__annotate__");
   checkAnnotate(v);
-  c.$dict.set("__annotate_func__", v);
-  if (v !== null) c.$dict.delete("__annotations_cache__");
+  classSet(c, "__annotate_func__", v);
+  if (v !== null) classDelete(c, "__annotations_cache__");
   bumpVersion(c);
 }, () => raise(T.TypeError, "cannot delete __annotate__ attribute"));
 getset(type, "__annotations__", (c) => {
@@ -476,26 +544,26 @@ getset(type, "__annotations__", (c) => {
   if (c.$dict.has("__annotations_cache__")) return c.$dict.get("__annotations_cache__");
   const a = c.$dict.has("__annotate__") ? c.$dict.get("__annotate__") : (c.$dict.get("__annotate_func__") ?? null);
   const d = a !== null && a !== undefined ? callAnnotate(a) : new PyDict();
-  c.$dict.set("__annotations_cache__", d);
+  classSet(c, "__annotations_cache__", d);
   bumpVersion(c);
   return d;
 }, (c, v) => {
   if (!c.$heap) immutableAnnot(c, "__annotations__");
-  c.$dict.delete("__annotations__");
-  c.$dict.set("__annotations_cache__", v);
+  classDelete(c, "__annotations__");
+  classSet(c, "__annotations_cache__", v);
   dropAnnotate(c);
 }, (c) => {
   // (what is kept deleted, and the provider with it: the next read {}, as
   // CPython's type_set_annotations; nothing kept, AttributeError)
   if (!c.$heap) immutableAnnot(c, "__annotations__");
-  if (c.$dict.has("__annotations__")) c.$dict.delete("__annotations__");
-  else if (c.$dict.has("__annotations_cache__")) c.$dict.delete("__annotations_cache__");
+  if (c.$dict.has("__annotations__")) classDelete(c, "__annotations__");
+  else if (c.$dict.has("__annotations_cache__")) classDelete(c, "__annotations_cache__");
   else raise(T.AttributeError, "__annotations__");
   dropAnnotate(c);
 });
 function dropAnnotate(c: any): void {
-  c.$dict.delete("__annotate_func__");
-  c.$dict.delete("__annotate__");
+  classDelete(c, "__annotate_func__");
+  classDelete(c, "__annotate__");
   bumpVersion(c);
 }
 method(type, "__repr__", (c: any) => repr(c));
@@ -512,7 +580,7 @@ const typeCallM = method(type, "__call__", (c: any, ...args: any[]) => construct
 typeCallM.$kw = (pos: any[], names: string[], values: any[]) => constructPlainKw(pos[0], pos.slice(1), names, values);
 hooks.typeCall = typeCallM;
 // type.__new__(mcls, name, bases, ns, **kw)
-const typeNew = pyfn(function __new__(mcls: any, ...args: any[]) {
+const typeNew = builtin(function __new__(mcls: any, ...args: any[]) {
   if (args.length === 1 && mcls === type) return typeOf(args[0]);
   if (args.length !== 3) raise(T.TypeError, "type() takes 1 or 3 arguments");
   return typeNewImpl(mcls, args[0], args[1], args[2], new Map());
@@ -521,6 +589,7 @@ typeNew.$kw = (pos: any[], names: string[], values: any[]) => {
   if (pos.length !== 4) raise(T.TypeError, "type.__new__() takes exactly 3 arguments");
   return typeNewImpl(pos[0], pos[1], pos[2], pos[3], new Map(names.map((n, i) => [n, values[i]])));
 };
+typeNew.$newOf = type;
 type.$dict.set("__new__", typeNew);
 function typeNewImpl(mcls: any, name: any, bases: any, ns: any, kw: Map<string, any>): PyType {
   if (!isType(mcls) || !mcls.$mro.includes(type)) raise(T.TypeError, `type.__new__(X): X is not a type object (${typeName(mcls)})`);
@@ -583,6 +652,8 @@ export class PyMember {
   // (a CPython T_OBJECT member's reads, not T_OBJECT_EX's: unset, it reads None and deletes quietly, as
   // defaultdict's default_factory; set by sys._sagebrush_member_none)
   noneUnset = false;
+  // (a CPython exception's own field, SystemExit's code: never an entry of the instance's __dict__)
+  field = false;
   constructor(public owner: PyType, public name: string, offset: number) {
     this.key = `$slot@${offset}`;
   }
@@ -597,7 +668,7 @@ const memberOf = (d: PyMember, o: any) => {
   const v = o[d.key];
   // (unset, an instance __dict__ entry of its name, as a pickle made before defaultdict's default_factory was a slot
   // leaves it when a subclass's own __setstate__ restores its state; else None)
-  if (v === undefined && d.noneUnset) return hasInstanceDict(o) ? (dictGet(instanceDict(o), d.name) ?? null) : null;
+  if (v === undefined && d.noneUnset) return !d.field && hasInstanceDict(o) ? (dictGet(instanceDict(o), d.name) ?? null) : null;
   return v === undefined ? raise(T.AttributeError, `'${typeName(o)}' object has no attribute '${d.name}'`) : v;
 };
 const memberGet = method(memberType, "__get__", (d: PyMember, o: any = undefined, t: any = null) => {
@@ -651,7 +722,7 @@ method(getsetType, "__repr__", (d: GetSet) => `<attribute '${d.name}' of '${tpNa
 const cTypeClass = (cls: any): PyType => (isType(cls) && (cls as any).$heap === true ? (cls as PyType) : raise(T.TypeError, "a heap type expected"));
 const cTypeSet = (c: PyType, name: string, d: PyMember | GetSet): null => {
   (c as any).$cType = true;
-  c.$dict.set(name, d);
+  classSet(c, name, d);
   bumpVersion(c);
   return null;
 };
@@ -1032,7 +1103,10 @@ callSlot(method(bfType, "__call__", (f: any, ...a: any[]) => f(...a)));
 
 // (pickled as CPython's: by name, getattr(obj, name) when bound)
 const builtinGetattr = () => getattr(hooks.importModule("builtins"), "getattr");
-method(bfType, "__reduce__", (f: any) => (f.$self !== undefined ? tuple([builtinGetattr(), tuple([f.$self, f.__name__ ?? f.name])]) : f.__qualname__ ?? f.__name__ ?? f.name));
+// (a type's __new__ is bound to the type: pickled as getattr(type, "__new__"))
+const newOf = (f: any) => f.$allocator ?? f.$newOf;
+getset(bfType, "__self__", (f) => newOf(f) ?? raise(T.AttributeError, "'builtin_function_or_method' object has no attribute '__self__'"));
+method(bfType, "__reduce__", (f: any) => (newOf(f) !== undefined ? tuple([builtinGetattr(), tuple([newOf(f), "__new__"])]) : f.$self !== undefined ? tuple([builtinGetattr(), tuple([f.$self, f.__name__ ?? f.name])]) : f.__qualname__ ?? f.__name__ ?? f.name));
 // A builtin type's method, unbound (typeOf): method_descriptor, or a slot's
 // wrapper_descriptor, as CPython's; pickled as getattr(type, name)
 for (const [tname, kind] of [["method_descriptor", "method"], ["wrapper_descriptor", "slot wrapper"]] as const) {
@@ -1041,6 +1115,7 @@ for (const [tname, kind] of [["method_descriptor", "method"], ["wrapper_descript
   getset(dt, "__name__", (f) => f.__name__ ?? f.name);
   getset(dt, "__qualname__", (f) => f.__qualname__ ?? f.name);
   getset(dt, "__doc__", (f) => f.__doc__ ?? null);
+  getset(dt, "__text_signature__", (f) => f.__text_signature__ ?? null);
   getset(dt, "__objclass__", (f) => f.$owner);
   callSlot(method(dt, "__call__", (f: any, ...a: any[]) => f(...a)));
   method(dt, "__get__", (f: any, o: any = undefined, t: any = null) => {
@@ -1048,7 +1123,7 @@ for (const [tname, kind] of [["method_descriptor", "method"], ["wrapper_descript
     if (o === null) return t === null ? raise(T.TypeError, "__get__(None, None) is invalid") : f;
     return bindMethod(selfChecked(f), o);
   });
-  method(dt, "__repr__", (f: any) => `<${kind} '${f.__name__ ?? f.name}' of '${f.$owner?.$name}' objects>`);
+  method(dt, "__repr__", (f: any) => `<${kind} '${f.__name__ ?? f.name}' of '${tpName(f.$owner)}' objects>`);
   method(dt, "__reduce__", (f: any) => tuple([builtinGetattr(), tuple([f.$owner, f.__name__ ?? f.name])]));
 }
 // (CPython's MethodType(func, obj): any callable, called with the object first; a function binds as before)
@@ -1529,7 +1604,38 @@ const Exception = exc("Exception", BaseException);
 exc("SystemExit", BaseException, (c) => {
   method(c, "__init__", (self: any, ...args: any[]) => {
     self.args = tuple(args);
-    self.code = args.length === 0 ? null : args.length === 1 ? args[0] : tuple(args);
+    // (called again with no arguments, it keeps the code, as CPython's SystemExit_init)
+    if (args.length > 0) self.$code = args.length === 1 ? args[0] : tuple(args);
+    return null;
+  });
+  // (its code a field of the exception, a member descriptor as CPython's, so a subclass's own `code = 0`, property or
+  // descriptor is what e.code and the exit status read, #16458; deleting it sets it to None)
+  const code = new PyMember(c, "code", 0);
+  code.key = "$code";
+  code.noneUnset = code.field = true;
+  c.$dict.set("code", code);
+  // (copied and pickled with its code: an entry "code" of the state, as where it was kept in the instance dict, or
+  // "$code" where that name is an entry of the instance dict or the class's own)
+  const own = (self: any) => lookupType(typeOf(self), "code") !== code;
+  method(c, "__getstate__", (self: any) => {
+    const state = object.$dict.get("__getstate__")(self);
+    if (self.$code === undefined) return state;
+    const slotted = Array.isArray(state), base = slotted ? state[0] : state, d = new PyDict();
+    if (base instanceof PyDict) for (const k of O.toArray(base)) dictSet(d, k, dictGet(base, k));
+    dictSet(d, own(self) || dictGet(d, "code") !== undefined ? "$code" : "code", self.$code);
+    return slotted ? tuple([d, state[1]]) : d;
+  });
+  method(c, "__setstate__", (self: any, state: any) => {
+    if (state === null) return null;
+    const [dict, slots] = Array.isArray(state) && state.length === 2 ? state : [state, null];
+    if (!(dict === null || dict instanceof PyDict) || !(slots === null || slots instanceof PyDict)) raise(T.TypeError, "state is not a dictionary");
+    const rest = new PyDict(), key = dict !== null && dictGet(dict, "$code") !== undefined ? "$code" : own(self) ? null : "code";
+    if (dict !== null) for (const k of O.toArray(dict)) {
+      if (k === key) self.$code = dictGet(dict, k);
+      else dictSet(rest, k, dictGet(dict, k));
+    }
+    if (rest.$m.size > 0) callObj(getattr(instanceDict(self), "update"), [rest]);
+    if (slots !== null) for (const k of O.toArray(slots)) setattr(self, k, dictGet(slots, k));
     return null;
   });
 });
@@ -1750,7 +1856,9 @@ const SyntaxError = exc("SyntaxError", Exception, (c) => {
   });
   method(c, "__str__", (self: any) => {
     const msg = str(self.msg ?? null);
-    const file = typeof self.filename === "string" ? self.filename.slice(self.filename.lastIndexOf("/") + 1) : null;
+    // (a str subclass its own characters, whatever its methods say, as CPython reads it)
+    const name: any = unbox(self.filename ?? null);
+    const file = typeof name === "string" ? name.slice(name.lastIndexOf("/") + 1) : null;
     const line = O.isPyInt(self.lineno) && typeof self.lineno !== "boolean" ? str(self.lineno) : null;
     if (file !== null && line !== null) return `${msg} (${file}, line ${line})`;
     if (file !== null) return `${msg} (${file})`;
@@ -2023,6 +2131,20 @@ function scanInt(t: IntText, base: number): IntScan {
   // passes, leading, trailing and body: never by a position, which the
   // trailing pass counts from the other end, the hardening review PR134-INTR-1)
   let work = 0;
+  // Signed hex coefficient lists from the engine: validate a plain
+  // token in one pass. Stay within a polling interval, accounting
+  // for the scan even on a miss. intOfScan still admits the digits.
+  if (base === 16 && typeof t === "string" && n < POLL) {
+    if (/^-?[0-9a-fA-F]+$/.test(t)) {
+      r.ok = true;
+      r.neg = t[0] === "-";
+      r.start = r.neg ? 1 : 0;
+      r.end = n;
+      r.digits = n - r.start;
+      return r;
+    }
+    work = n;
+  }
   const poll = () => {
     if (++work >= POLL) {
       work = 0;
@@ -2192,18 +2314,18 @@ export function intCall(x: any = undefined, base: any = undefined): any {
   if (typeof x === "bigint") return x;
   if (typeof x === "boolean") return +x;
   if (x instanceof FloatBox) return intCall(x.v === 0 ? 0 : x.v);
-  if (typeof x === "string" || x instanceof PyBytes) return intCall(x, 10);
-  // (a view of its bytes, not a copy; the error shows them as bytes, as
+  // (a bytes or bytearray subclass's own __int__ or __index__ goes first, below)
+  if (typeof x === "string" || (x instanceof PyBytes && lookupType(typeOf(x), "__int__") === undefined && lookupType(typeOf(x), "__index__") === undefined)) return intCall(x, 10);
+  for (const name of ["__int__", "__index__"]) if (lookupType(typeOf(x), name) !== undefined) return O.intResult(name, O.lookupSpecial(x, name)(x));
+  // (a str subclass's text, then a buffer, read in place and held while it is; the error shows its bytes as bytes, as
   // CPython's)
-  const view = O.bufferViewOf(x);
-  if (view !== undefined) return intFromText(view, 10);
-  for (const name of ["__int__", "__index__", "__trunc__"]) {
-    const f = lookupType(typeOf(x), name);
-    if (f !== undefined) {
-      if (name !== "__trunc__") return O.intResult(name, O.lookupSpecial(x, name)(x));
-      const r = f(x);
-      if (!O.isPyInt(r) && !(r instanceof PrimBox && isinstance(r, int))) raise(T.TypeError, `${name}() returned non-int (type ${typeName(r)})`);
-      return typeof r === "boolean" ? +r : unbox(r);
+  if (x instanceof StrLayout) return intCall(x, 10);
+  const got = O.takeOrNone(x);
+  if (got !== undefined) {
+    try {
+      return intFromText(got[0], 10);
+    } finally {
+      got[1]();
     }
   }
   raise(T.TypeError, `int() argument must be a string, a bytes-like object or a real number, not '${typeName(x)}'`);
@@ -2222,12 +2344,12 @@ method(int, "bit_length", (x: any) => {
   return (h.length - 1) * 4 + (32 - Math.clz32(parseInt(h[0], 16)));
 });
 method(int, "bit_count", (x: any) => [...absBig(x).toString(2)].filter((c) => c === "1").length);
-method(int, "conjugate", (x: any) => +x);
 // (an exact int, for a bool or an int subclass instance too, as CPython's)
 const exactInt = (x: any) => {
   const v = unbox(x);
   return typeof v === "boolean" ? +v : v;
 };
+method(int, "conjugate", exactInt);
 method(int, "__index__", exactInt);
 method(int, "__trunc__", exactInt);
 method(int, "__floor__", exactInt);
@@ -2335,22 +2457,19 @@ export function floatCall(x: any = 0): any {
   const v = floatCallSafe(x) ?? O.fv(x);
   if (v !== undefined) return O.mkfloat(v);
   if (x instanceof StrLayout) return floatCall(x.$v);
-  let bytes = O.bufferViewOf(x);
-  // (a Python class's buffer, its __buffer__'s memoryview, as CPython's PyObject_GetBuffer)
-  // (one that cannot give its buffer is no buffer: the TypeError below, as CPython's)
-  if (bytes === undefined && lookupType(typeOf(x), "__buffer__") !== undefined) {
+  // (a bytes or bytearray, a subclass's too, as it is; else a buffer, a Python class's __buffer__ too, as CPython's
+  // PyObject_GetBuffer: one that cannot give it is no buffer, the TypeError below)
+  const got: [Uint8Array, () => void] | undefined =
+    x instanceof PyBytes ? [x.a.subarray(0, x.n), NO_RELEASE] : pyExporter(x) && O.ndarrayBytes.of?.(x, true) !== undefined ? undefined : O.takeOrNone(x);
+  if (got !== undefined) {
     try {
-      const view = O.lookupSpecial(x, "__buffer__")(x, 0);
-      if (typeName(view) === "memoryview") bytes = O.bufferViewOf(view);
-    } catch (e) {
-      if (!isinstance(toPyExc(e), T.Exception)) throw e;
+      const text = Buffer.from(got[0].buffer, got[0].byteOffset, got[0].length).toString("latin1");
+      const literal = /[^\x00-\x7f]/.test(text) ? undefined : parseFloatLiteral(text);
+      if (literal === undefined) raise(T.ValueError, `could not convert string to float: ${repr(x)}`);
+      return O.mkfloat(literal);
+    } finally {
+      got[1]();
     }
-  }
-  if (bytes !== undefined) {
-    const text = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length).toString("latin1");
-    const literal = /[^\x00-\x7f]/.test(text) ? undefined : parseFloatLiteral(text);
-    if (literal === undefined) raise(T.ValueError, `could not convert string to float: ${repr(x)}`);
-    return O.mkfloat(literal);
   }
   raise(T.TypeError, `float() argument must be a string or a real number, not '${typeName(x)}'`);
 }
@@ -2497,11 +2616,15 @@ const S = builtinType("str", [object], (x: any = "", encoding: any = undefined, 
     };
     const enc = encoding === undefined ? "utf-8" : strOf(encoding, "encoding");
     const err = errors === undefined ? "strict" : strOf(errors, "errors");
-    if (x instanceof PyBytes) return decode(x, enc, err);
+    // (a bytes as it is, a bytearray subclass's by its own __buffer__)
+    if (x instanceof PyBytes && !(x instanceof PyByteArray && pyExporter(x))) return decode(x, enc, err);
     if (typeof unbox(x) === "string") raise(T.TypeError, "decoding str is not supported");
-    const b = O.bufferOf(x);
-    if (b === undefined) raise(T.TypeError, `decoding to str: need a bytes-like object, ${typeName(x)} found`);
-    return decode(new PyBytes(b.slice()), enc, err);
+    const got = O.takeOrNone(x) ?? raise(T.TypeError, `decoding to str: need a bytes-like object, ${typeName(x)} found`);
+    try {
+      return decode(new PyBytes(got[0].slice()), enc, err);
+    } finally {
+      got[1]();
+    }
   }
   // (a __str__ returning a str subclass instance gives that instance, as
   // CPython's PyObject_Str; str's own __str__ gives an exact copy)
@@ -2595,6 +2718,19 @@ function rsplitWhitespace(s: string, maxsplit: number): string[] {
   }
   return out.reverse();
 }
+// (PySequence_Fast's: what is not iterable is "can only join an iterable"; an iterator's own errors are kept)
+// (a subclass of list or tuple is iterated, its own __iter__ with it)
+const plainList = (x: any): boolean => Array.isArray(x) && (x as any).$cls === undefined;
+function joinItems(items: any): any[] {
+  let it: any;
+  try {
+    it = O.iter(items);
+  } catch (e: any) {
+    if (isinstance(toPyExc(e), T.TypeError)) raise(T.TypeError, "can only join an iterable");
+    throw e;
+  }
+  return O.toArray(it);
+}
 // start and end as UTF-16 offsets, from code-point positions (a start past
 // the end stays past it)
 function clampRange(s: string, start: any, end: any): [number, number] {
@@ -2610,7 +2746,7 @@ function clampRange(s: string, start: any, end: any): [number, number] {
   return [a > n ? s.length + 1 : SP.unitOf(p, a), SP.unitOf(p, Math.max(b, 0))];
 }
 method(S, "join", (sep: string, items: any) => {
-  const parts = Array.isArray(items) ? items : O.toArray(items);
+  const parts = plainList(items) ? items : joinItems(items);
   let out = parts;
   for (let i = 0; i < parts.length; i++) {
     if (typeof parts[i] === "string") continue;
@@ -2637,9 +2773,8 @@ method(S, "rsplit", (s: string, sep: any = null, maxsplit: any = -1) => {
   if (sep === null) return m < 0 ? splitWhitespace(s, -1) : rsplitWhitespace(s, m);
   sep = needStr(sep, "must be str or None");
   if (sep === "") raise(T.ValueError, "empty separator");
-  const parts = SP.split(s, sep);
-  if (m >= 0 && parts.length > m + 1) return [parts.slice(0, parts.length - m).join(sep), ...parts.slice(parts.length - m)];
-  return parts;
+  // (its matches taken from the right: "a,,,b" by ",," is "a," and "b")
+  return SP.rsplit(s, sep, m);
 }, sig(["self", "sep", "maxsplit"]));
 // Python's line boundaries; LS and PS are built from char codes.
 const LINE_BREAK = new RegExp("\\r\\n|[\\n\\r\\v\\f\\x1c\\x1d\\x1e\\x85" + String.fromCharCode(0x2028, 0x2029) + "]", "g");
@@ -2657,7 +2792,37 @@ method(S, "splitlines", (s: string, keepends: any = false) => {
 method(S, "strip", (s: string, chars: any = null) => stripChars(s, chars, true, true));
 method(S, "lstrip", (s: string, chars: any = null) => stripChars(s, chars, true, false));
 method(S, "rstrip", (s: string, chars: any = null) => stripChars(s, chars, false, true));
-method(S, "replace", (s: string, a: string, b: string, count: any = -1) => {
+// A method whose arguments CPython's _PyArg_UnpackKeywords reads: the first `need` by position only and required, the
+// others also by name; its messages
+export function clinicMethod(cls: PyType, name: string, params: string[], need: number, f: any): void {
+  const n = params.length;
+  const call = (self: any, pos: any[], names: string[], values: any[]): any => {
+    const given = pos.length + names.length;
+    if (given > n) raise(T.TypeError, `${name}() takes at most ${n} argument${n === 1 ? "" : "s"} (${given} given)`);
+    if (pos.length < need) raise(T.TypeError, `${name}() takes at least ${need} positional argument${need === 1 ? "" : "s"} (${pos.length} given)`);
+    if (names.length === 0) return f(self, ...pos);
+    const a = pos.slice();
+    for (let i = 0; i < names.length; i++) {
+      const j = params.indexOf(names[i]);
+      if (j < need) raise(T.TypeError, `${name}() got an unexpected keyword argument '${names[i]}'`);
+      if (j < pos.length) raise(T.TypeError, `argument for ${name}() given by name ('${names[i]}') and position (${j + 1})`);
+      a[j] = values[i];
+    }
+    for (let i = 0; i < a.length; i++) if (!(i in a)) a[i] = undefined;
+    return f(self, ...a);
+  };
+  const m = method(cls, name, (self: any, ...pos: any[]) => call(self, pos, [], []), sig(["self", ...params], { posonly: need + 1 }), [1, Infinity]);
+  m.$argRange = [1 + need, 1 + n];
+  const plain = m.$kw;
+  m.$kw = (pos: any[], names: string[], values: any[]): any => {
+    if (pos.length === 0) raise(T.TypeError, `unbound method ${cls.$name}.${name}() needs an argument`);
+    // (a receiver of another type is refused as by any method)
+    if (!isinstance(pos[0], cls)) return plain !== undefined ? plain(pos.slice(0, 1), [], []) : m(pos[0]);
+    return call(pos[0], pos.slice(1), names, values);
+  };
+}
+// (count by keyword too, as Python 3.13's)
+clinicMethod(S, "replace", ["old", "new", "count"], 2, (s: string, a: string, b: string, count: any = -1) => {
   a = needStr(a, "replace() argument 1 must be str");
   b = needStr(b, "replace() argument 2 must be str");
   let c = Number(AC.ssizeArg(count));
@@ -3000,13 +3165,15 @@ method(S, "expandtabs", (s: string, ts: any = 8) => {
     }
   }
   return SP.checkSeams(out, seams);
-});
-method(S, "format", (s: string, ...args: any[]) => strFormat(s, args, new Map()));
-S.$dict.get("format").$kw = (pos: any[], names: string[], values: any[]) => strFormat(pos[0], pos.slice(1), new Map(names.map((n, i) => [n, values[i]])));
-method(S, "format_map", (s: string, m: any) => strFormat(s, [], m));
+}, sig(["self", "tabsize"]));
+// (the arguments as they are, a str subclass's instance formatted by its own methods: $keepArgs)
+method(S, "format", (s: any, ...args: any[]) => strFormat(unbox(s), args, new Map())).$keepArgs = true;
+S.$dict.get("format").$kw = (pos: any[], names: string[], values: any[]) => strFormat(unbox(pos[0]), pos.slice(1), new Map(names.map((n, i) => [n, values[i]])));
+method(S, "format_map", (s: any, m: any) => strFormat(unbox(s), null, m)).$keepArgs = true;
 method(S, "__len__", (s: string) => SP.cpLen(s));
 method(S, "__contains__", (s: string, x: any) => O.contains(s, x));
-method(S, "__getitem__", (s: string, k: any) => O.getitem(s, k));
+// (the index as it is, a TypeError or IndexError naming its own class: $keepArgs)
+method(S, "__getitem__", (s: any, k: any) => O.getitem(unbox(s), k)).$keepArgs = true;
 method(S, "__add__", (s: string, x: any) => ((x = unbox(x)), typeof x === "string" ? SP.glue(s, x) : NotImplemented));
 // (a builtin sequence's own repeat takes an index, else a TypeError, never
 // NotImplemented, as CPython's wrapper of its sq_repeat)
@@ -3038,7 +3205,8 @@ function decimalFieldIndex(field: string): number | bigint | null {
 }
 
 // str.format: "{0.attr[key]!r:>{width}}"
-export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
+// (args null: format_map's, which has none)
+export function strFormat(s: string, args: any[] | null, kw: any): string | StrLayout {
   let out = "";
   // (a template that is one field and nothing else: its __format__ result itself, a str
   // subclass's instance too, as CPython's unicode writer hands back its sole string; an
@@ -3061,72 +3229,112 @@ export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
       }
     }
     if (typeof first !== "string") {
+      if (args === null) raise(T.ValueError, "Format string contains positional fields");
       if (first >= args.length) raise(T.IndexError, `Replacement index ${first} out of range for positional args tuple`);
       v = args[first];
     } else if (kw instanceof Map) {
       if (!kw.has(first)) throw markRaised(T.KeyError(first));
       v = kw.get(first);
     } else v = O.getitem(kw, first);
-    let rest = m[2];
-    while (rest.length) {
-      const a = /^\.([^.[]+)/.exec(rest);
-      if (a) {
-        v = getattr(v, a[1]);
-        rest = rest.slice(a[0].length);
-        continue;
-      }
-      const b = /^\[([^\]]+)\]/.exec(rest);
-      if (!b) raise(T.ValueError, "Only '.' or '[' may follow ']' in format field specifier");
-      v = O.getitem(v, decimalFieldIndex(b[1]) ?? b[1]);
-      rest = rest.slice(b[0].length);
+    // (CPython's FieldNameIterator_next)
+    const rest = m[2];
+    let i = 0;
+    while (i < rest.length) {
+      const dot = rest[i] === ".";
+      if (!dot && rest[i] !== "[") raise(T.ValueError, "Only '.' or '[' may follow ']' in format field specifier");
+      const start = ++i;
+      while (i < rest.length && (dot ? rest[i] !== "." && rest[i] !== "[" : rest[i] !== "]")) i++;
+      if (!dot && i >= rest.length) raise(T.ValueError, "Missing ']' in format string");
+      const name = rest.slice(start, i);
+      const index = dot ? null : decimalFieldIndex(name);
+      if (!dot) i++;
+      if (name === "") raise(T.ValueError, "Empty attribute in format string");
+      v = dot ? getattr(v, name) : O.getitem(v, index ?? name);
     }
     return v;
   };
   const expand = (t: string, depth: number): string => {
+    // (CPython's MarkupIterator_next and parse_field, Objects/stringlib/unicode_format.h, so that its error comes first)
     let r = "";
     const seams: number[] = [];
-    let i = 0;
-    while (i < t.length) {
-      const c = t[i];
-      if (c === "{") {
-        if (t[i + 1] === "{") {
-          r += "{";
-          i += 2;
-          continue;
+    const end = t.length;
+    let pos = 0;
+    while (pos < end) {
+      const start = pos;
+      let c = "";
+      while (pos < end) {
+        const d = t[pos++];
+        if (d === "{" || d === "}") {
+          c = d;
+          break;
         }
-        let j = i + 1, level = 1;
-        while (j < t.length && level > 0) {
-          if (t[j] === "{") level++;
-          else if (t[j] === "}") level--;
-          j++;
-        }
-        if (level > 0) raise(T.ValueError, "expected '}' before end of string");
-        const m = /^([^!:]*)(?:!([rsa]))?(?::(.*))?$/s.exec(t.slice(i + 1, j - 1));
-        if (m === null) raise(T.ValueError, "invalid format string");
-        const v = formatConvert(lookup(m[1]), m[2] ?? null);
-        let spec = m[3] ?? "";
-        if (spec.includes("{")) {
-          if (depth > 1) raise(T.ValueError, "Max string recursion exceeded");
-          spec = expand(spec, depth + 1);
-        }
-        // (a field's ends are seams: no lone surrogates joined)
-        seams.push(r.length);
-        const f = format(v, spec);
-        if (depth === 0 && i === 0 && j === t.length && unbox(f) !== "") sole = f;
-        r += unbox(f);
-        seams.push(r.length);
-        i = j;
-      } else if (c === "}") {
-        if (t[i + 1] !== "}") raise(T.ValueError, "Single '}' encountered in format string");
-        r += "}";
-        i += 2;
-      } else {
-        r += c;
-        i++;
       }
+      if (c === "") {
+        r += t.slice(start, pos);
+        break;
+      }
+      if (c === "}" && t[pos] !== c) raise(T.ValueError, "Single '}' encountered in format string");
+      if (pos >= end) raise(T.ValueError, "Single '{' encountered in format string");
+      if (t[pos] === c) {
+        // (an escaped brace: no field follows this literal text)
+        r += t.slice(start, pos++);
+        continue;
+      }
+      r += t.slice(start, pos - 1);
+      // the field's name, up to a : or ! outside brackets, or its end
+      const name = pos;
+      c = "";
+      while (pos < end) {
+        c = t[pos++];
+        if (c === "{") raise(T.ValueError, "unexpected '{' in field name");
+        if (c === "[") while (pos < end && t[pos] !== "]") pos++;
+        else if (c === "}" || c === ":" || c === "!") break;
+      }
+      const field = t.slice(name, pos - 1);
+      let conv: string | null = null, spec = "";
+      if (c === "!") {
+        if (pos >= end) raise(T.ValueError, "end of string while looking for conversion specifier");
+        conv = String.fromCodePoint(t.codePointAt(pos)!);
+        pos += conv.length;
+        if (pos < end) {
+          c = t[pos++];
+          if (c !== "}" && c !== ":") raise(T.ValueError, "expected ':' after conversion specifier");
+        }
+      }
+      if (c === "!" || c === ":") {
+        const from = pos;
+        let level = 1;
+        while (pos < end && level > 0) {
+          c = t[pos++];
+          if (c === "{") level++;
+          else if (c === "}") level--;
+        }
+        if (level > 0) raise(T.ValueError, "unmatched '{' in format spec");
+        spec = t.slice(from, pos - 1);
+      } else if (c !== "}") raise(T.ValueError, "expected '}' before end of string");
+      let v = lookup(field);
+      // (a NUL is no conversion, as CPython's, which marks a field without one by it)
+      if (conv !== null && conv !== "\0") {
+        if (conv !== "r" && conv !== "s" && conv !== "a") {
+          const k = conv.codePointAt(0)!;
+          raise(T.ValueError, `Unknown conversion specifier ${k > 32 && k < 127 ? conv : "\\x" + k.toString(16)}`);
+        }
+        v = formatConvert(v, conv);
+      }
+      if (spec.includes("{")) {
+        if (depth > 0) raise(T.ValueError, "Max string recursion exceeded");
+        spec = expand(spec, depth + 1);
+      }
+      // (a field's ends are seams: no lone surrogates joined)
+      seams.push(r.length);
+      const f = format(v, spec);
+      if (depth === 0 && start === 0 && name === 1 && pos === end && unbox(f) !== "") sole = f;
+      r += unbox(f);
+      seams.push(r.length);
     }
     return SP.checkSeams(r, seams);
   };
+  // (a field's specification may have fields of its own, theirs none)
   out = expand(s, 0);
   return sole ?? out;
 }
@@ -3281,7 +3489,7 @@ method(list, "extend", (a: any[], x: any) => {
   return null;
 });
 method(list, "insert", (a: any[], i: any, x: any) => {
-  let j = Number(O.index(i));
+  let j = Number(AC.ssizeArg(i));
   if (j < 0) j = Math.max(0, j + a.length);
   a.splice(Math.min(j, a.length), 0, x);
   return null;
@@ -4223,6 +4431,13 @@ function toBytes(x: any, encoding: any = undefined, errors: any = undefined, arr
   // (a Python-level exporter (PEP 688) through its __buffer__(0), a bytes subclass's own too, the view released after
   // with __release_buffer__; then the runtime's own buffers)
   if (pyExporter(x)) {
+    // (the constructors ask for any buffer, a strided one too; extend for a contiguous one)
+    if (!extend) {
+      const b = O.bytesHooks.take(x, true)!;
+      const r = b[0].slice();
+      b[1]();
+      return r;
+    }
     const view = O.lookupSpecial(x, "__buffer__")(x, 0);
     if (typeOf(view) !== T.memoryview) raise(T.TypeError, "__buffer__ returned non-memoryview object");
     const got = (O.bufferViewOf(view) ?? raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous")).slice();
@@ -4276,25 +4491,41 @@ const bytesType = builtinType("bytes", [object], (x: any = undefined, enc: any =
 const bytearray = builtinType("bytearray", [object], (x: any = undefined, enc: any = undefined, errors: any = undefined) => new PyByteArray(toBytes(x, enc, errors, true)));
 bindClass(PyBytes, bytesType);
 bindClass(PyByteArray, bytearray);
+// (PyBytes_Check: a bytes, not a bytearray)
+const ownBytes = (x: any): boolean => x instanceof PyBytes && !(x instanceof PyByteArray);
 // bytes.__bytes__, as CPython's: the object itself when it is exactly bytes, else a plain bytes copy (super().__bytes__()
 // in a subclass's override)
 method(bytesType, "__bytes__", (b: PyBytes) => (typeOf(b) === bytesType ? b : new PyBytes(b.a.slice(0, b.n))));
 for (const bt of [bytesType, bytearray]) {
   method(bt, "decode", (b: PyBytes, encoding: any = "utf-8", errors: any = "strict") => decode(b, encoding, errors), sig(["self", "encoding", "errors"]));
-  method(bt, "hex", (b: PyBytes, sep: any = undefined, bps: any = undefined) => bytesHex(b.a.subarray(0, b.n), sep, bps));
+  clinicMethod(bt, "hex", ["sep", "bytes_per_sep"], 0, (b: PyBytes, sep: any = undefined, bps: any = undefined) => bytesHex(b.a.subarray(0, b.n), sep, bps));
+  method(bt, "__contains__", (b: PyBytes, x: any) => O.bytesContains(b, x));
   // translate(table, /, delete=b'') as CPython's: table a 256-byte buffer or
   // None, delete a buffer, each C-contiguous (a strided memoryview is
   // CPython's BufferError); the result the receiver's base type (an exact
   // bytes left as it was is itself); CPython's argument messages
-  const contiguous = (x: any): Uint8Array => {
-    if (O.bufferViewOf(x) === undefined && O.bufferOf(x) !== undefined) raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
-    return AC.bufferArg(x);
+  // (each buffer held until the result is made, then released in order)
+  const contiguous = (x: any, held: (() => void)[]): Uint8Array => {
+    const b = O.bytesHooks.take(x);
+    if (b === undefined) return AC.bufferArg(x);
+    held.push(b[1]);
+    return b[0];
   };
-  const translate = (b: PyBytes, table: any, del: any) => {
-    const t = table === null ? null : contiguous(table);
+  const withHeld = <R>(run: (held: (() => void)[]) => R): R => {
+    const held: (() => void)[] = [];
+    try {
+      return run(held);
+    } finally {
+      releaseAll(held);
+    }
+  };
+  const translate = (b: PyBytes, table: any, del: any) => withHeld((held) => {
+    // (bytes.translate reads a bytes object, a subclass's too, as it is, never by its __buffer__)
+    const readable = (x: any): Uint8Array => (bt === bytesType && ownBytes(x) ? x.a.subarray(0, x.n) : contiguous(x, held));
+    const t = table === null ? null : readable(table);
     if (t !== null && t.length !== 256) raise(T.ValueError, "translation table must be 256 characters long");
     const drop = new Uint8Array(256);
-    if (del !== undefined) for (const v of contiguous(del)) drop[v] = 1;
+    if (del !== undefined) for (const v of readable(del)) drop[v] = 1;
     const src = b.a.subarray(0, b.n), out = new Uint8Array(b.n);
     let n = 0, same = true;
     for (let i = 0; i < src.length; i++) {
@@ -4309,7 +4540,7 @@ for (const bt of [bytesType, bytearray]) {
     }
     if (same && typeOf(b) === bytesType) return b;
     return bt === bytearray ? new PyByteArray(out.slice(0, n)) : new PyBytes(out.slice(0, n));
-  };
+  });
   const arity = (k: number) => {
     if (k === 0) raise(T.TypeError, "translate() takes at least 1 positional argument (0 given)");
     if (k > 2) raise(T.TypeError, `translate() takes at most 2 arguments (${k} given)`);
@@ -4333,12 +4564,14 @@ for (const bt of [bytesType, bytearray]) {
   // frm's bytes to to's, a bytes for either type
   const mk: any = pyfn((...a: any[]) => {
     if (a.length !== 2) raise(T.TypeError, `maketrans expected 2 arguments, got ${a.length}`);
-    const frm = contiguous(a[0]), to = contiguous(a[1]);
-    if (frm.length !== to.length) raise(T.ValueError, "maketrans arguments must have same length");
-    const out = new Uint8Array(256);
-    for (let i = 0; i < 256; i++) out[i] = i;
-    for (let i = 0; i < frm.length; i++) out[frm[i]] = to[i];
-    return new PyBytes(out);
+    return withHeld((held) => {
+      const frm = contiguous(a[0], held), to = contiguous(a[1], held);
+      if (frm.length !== to.length) raise(T.ValueError, "maketrans arguments must have same length");
+      const out = new Uint8Array(256);
+      for (let i = 0; i < 256; i++) out[i] = i;
+      for (let i = 0; i < frm.length; i++) out[frm[i]] = to[i];
+      return new PyBytes(out);
+    });
   }, "maketrans");
   mk.__qualname__ = `${bt.$name}.maketrans`;
   mk.$builtinMethod = true;
@@ -4367,30 +4600,60 @@ for (const bt of [bytesType, bytearray]) {
 // contiguous memoryview refused with no release, as slot_bf_getbuffer; else contiguous (a strided or released
 // memoryview: none); any failure none, its error cleared, as bytearray_richcompare clears it
 const NO_RELEASE = () => {};
+// (the memory of x held where it is until the release, as a Py_buffer holds it: a bytearray or array, x itself or the
+// one a memoryview is of, is not re-sized meanwhile, and the view not released)
+const pin = (x: any): (() => void) => {
+  const view = typeOf(x) === T.memoryview ? x : undefined, of = view === undefined ? x : view.obj;
+  const o = of instanceof PyByteArray || (O.arrayHooks.cls !== null && of instanceof O.arrayHooks.cls) ? of : undefined;
+  if (view === undefined && o === undefined) return NO_RELEASE;
+  if (view !== undefined) view.$exports++;
+  if (o !== undefined) o.$exports++;
+  return () => {
+    if (view !== undefined) view.$exports--;
+    if (o !== undefined) o.$exports--;
+  };
+};
+// (every buffer held released in the order taken, one whose release fails with a KeyboardInterrupt or a Stop too)
+const releaseAll = (held: (() => void)[]): void => {
+  let failed: { e: any } | null = null;
+  for (const release of held) {
+    try {
+      release();
+    } catch (e) {
+      failed ??= { e };
+    }
+  }
+  if (failed !== null) throw failed.e;
+};
 // (a Python exception from __release_buffer__ is CPython's unraisable one: reported there, the result kept; a
 // KeyboardInterrupt, a Stop, and a runtime fault or limit go on, as bytes.fromhex's)
 const keptThroughRelease = (e: any) => e !== null && typeof e === "object" && isinstance(e, T.BaseException) && !isinstance(e, T.KeyboardInterrupt);
 function simpleBuffer(s: any): [Uint8Array, () => void] | undefined {
+  // (an ndarray's raw bytes, when it is C-contiguous)
+  const raw = O.ndarrayBytes.of?.(s, true);
+  if (raw !== undefined) return raw === null ? undefined : [raw, NO_RELEASE];
   if (!pyExporter(s)) {
-    // (a bytearray's export held until released, as bytearray_getbuffer counts it: not re-sized meanwhile)
-    if (s instanceof PyByteArray) {
-      s.$exports++;
-      return [s.a.subarray(0, s.n), () => void s.$exports--];
-    }
-    if (s instanceof PyBytes) return [s.a.subarray(0, s.n), NO_RELEASE];
+    if (s instanceof PyBytes) return [s.a.subarray(0, s.n), pin(s)];
     const v = O.bufferViewOf(s);
-    return v === undefined ? undefined : [v, NO_RELEASE];
+    return v === undefined ? undefined : [v, pin(s)];
   }
-  let view: any;
   try {
-    view = O.lookupSpecial(s, "__buffer__")(s, 0);
+    return exportedBuffer(s);
   } catch (e) {
     if (!keptThroughRelease(e)) throw e;
     return undefined;
   }
-  const buf = typeOf(view) === T.memoryview ? O.bufferViewOf(view) : undefined;
-  if (buf === undefined) return undefined;
+}
+const notContiguous = (x: any): never =>
+  typeOf(x) === T.memoryview && x.released ? raise(T.ValueError, "operation forbidden on released memoryview object") : raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
+// (a Python exporter's, with whatever error it has)
+function exportedBuffer(s: any): [Uint8Array, () => void] {
+  const view = O.lookupSpecial(s, "__buffer__")(s, 0);
+  if (typeOf(view) !== T.memoryview) raise(T.TypeError, "__buffer__ returned non-memoryview object");
+  const buf: Uint8Array = O.bufferViewOf(view) ?? notContiguous(view);
+  const unpin = pin(view);
   const release = () => {
+    unpin();
     // (a class statement's own __release_buffer__ only, as the join's: bytearray's built-in one is for a direct call)
     const rel = lookupType(typeOf(s), "__release_buffer__");
     if (rel === undefined || rel === lookupType(bytearray, "__release_buffer__")) return;
@@ -4404,6 +4667,39 @@ function simpleBuffer(s: any): [Uint8Array, () => void] | undefined {
 }
 // (PyObject_CheckBuffer: an exporter at all, one whose export would be refused, a strided or released memoryview,
 // included)
+// (an array whose bytes are apart, NumPy's, copied; a memoryview or a Python exporter of such has none)
+const plainBuffer = (s: any): [Uint8Array, () => void] | undefined => {
+  if (typeOf(s) === T.memoryview || pyExporter(s)) return undefined;
+  const b = O.bufferOf(s);
+  return b === undefined ? undefined : [b, NO_RELEASE];
+};
+O.bytesHooks.cleared = (e) => keptThroughRelease(e);
+O.bytesHooks.pin = pin;
+O.bytesHooks.take = (x, apart = false) => {
+  const t = typeOf(x);
+  if (t === bytesType || t === bytearray) return [x.a.subarray(0, x.n), pin(x)];
+  if (!isBuffer(x)) return undefined;
+  const copied = (v: any): [Uint8Array, () => void] => [O.bufferOf(v)!.slice(), NO_RELEASE];
+  const raw = O.ndarrayBytes.of?.(x, true);
+  if (raw) return [raw, NO_RELEASE];
+  if (raw === null) {
+    const all = O.ndarrayBytes.of?.(x, false);
+    if (all) return apart ? [all, NO_RELEASE] : raise(T.ValueError, "ndarray is not C-contiguous");
+    return undefined; // (a string or object array's storage has another layout here)
+  }
+  if (!pyExporter(x)) return simpleBuffer(x) ?? plainBuffer(x) ?? (apart ? copied(x) : notContiguous(x));
+  if (!apart) return exportedBuffer(x);
+  // (through a memoryview: a Python __buffer__'s own errors, and its release)
+  const m = callObj(T.memoryview, [x]), release = () => void callObj(getattr(m, "release"), []);
+  const b = O.bufferViewOf(m);
+  if (b !== undefined) {
+    const unpin = pin(m);
+    return [b, () => (unpin(), release())];
+  }
+  const c = copied(m);
+  release();
+  return c;
+};
 const isBuffer = (s: any): boolean =>
   s instanceof PyBytes || isinstance(s, T.memoryview) || lookupType(typeOf(s), "__buffer__") !== undefined || O.bufferOf(s) !== undefined;
 
@@ -4453,14 +4749,91 @@ const grow = (b: PyByteArray, extra: number) => {
   }
 };
 method(bytearray, "append", (b: PyByteArray, x: any) => {
-  if (!O.isPyInt(x)) raise(T.TypeError, `'${typeName(x)}' object cannot be interpreted as an integer`);
-  if (x < 0 || x > 255) raise(T.ValueError, "byte must be in range(0, 256)");
+  const v = O.byteValue(x);
   checkResizable(b);
   grow(b, 1);
-  b.a[b.n++] = Number(x);
+  b.a[b.n++] = v;
   return null;
 });
+// (each as CPython's Objects/bytearrayobject.c: the arguments converted first, an index past either end clamped, a
+// re-size refused while the buffer is exported)
+method(bytearray, "insert", (b: PyByteArray, index: any, item: any) => {
+  let i = Number(AC.ssizeArg(index));
+  const v = O.byteValue(item);
+  checkResizable(b);
+  if (i < 0) i = Math.max(0, i + b.n);
+  if (i > b.n) i = b.n;
+  grow(b, 1);
+  b.a.copyWithin(i + 1, i, b.n++);
+  b.a[i] = v;
+  return null;
+});
+method(bytearray, "remove", (b: PyByteArray, value: any) => {
+  const v = O.byteValue(value);
+  const i = b.a.subarray(0, b.n).indexOf(v);
+  if (i < 0) raise(T.ValueError, "value not found in bytearray");
+  checkResizable(b);
+  b.a.copyWithin(i, i + 1, b.n--);
+  return null;
+});
+method(bytearray, "reverse", (b: PyByteArray) => {
+  b.a.subarray(0, b.n).reverse();
+  return null;
+});
+method(bytearray, "clear", (b: PyByteArray) => {
+  if (b.n === 0) return null;
+  checkResizable(b);
+  b.a = new Uint8Array(0);
+  b.n = 0;
+  return null;
+});
+method(bytearray, "copy", (b: PyByteArray) => new PyByteArray(b.a.slice(0, b.n)));
+// (Python 3.14's: the bytes added are zeros)
+method(bytearray, "resize", (b: PyByteArray, size: any) => {
+  const given = AC.ssizeArg(size), n = Number(given);
+  if (n < 0) raise(T.ValueError, `Can only resize to positive sizes, got ${given}`);
+  if (n === b.n) return null;
+  checkResizable(b);
+  if (n > b.n) {
+    if (n > 2 ** 33) raise(T.MemoryError);
+    grow(b, n - b.n);
+    b.a.fill(0, b.n, n);
+  }
+  b.n = n;
+  return null;
+});
+// b += x in place, so that every name of b sees it, as CPython's bytearray_iconcat: x a C-contiguous buffer, any
+// failure to have one a TypeError; b itself is a buffer exported while b is re-sized
+method(bytearray, "__iadd__", (b: PyByteArray, x: any) => {
+  // (never an ndarray's: NumPy adds the items there)
+  const buf = isBuffer(x) && O.ndarrayBytes.of?.(x, true) === undefined ? simpleBuffer(x) : undefined;
+  if (buf === undefined) return raise(T.TypeError, `can't concat ${typeName(x)} to ${typeName(b)}`);
+  try {
+    const n = buf[0].length;
+    if (n === 0) return b;
+    checkResizable(b);
+    grow(b, n);
+    b.a.set(buf[0], b.n);
+    b.n += n;
+    return b;
+  } finally {
+    buf[1]();
+  }
+});
 method(bytearray, "extend", (b: PyByteArray, x: any) => {
+  if (typeof x === "string" || x instanceof StrLayout) {
+    // (its items as any iterable's; a str's own, of which none is an integer)
+    const out: number[] = [], it = O.iter(x);
+    for (let v = it.$next(); v !== DONE; v = it.$next()) {
+      if (typeof v === "string") raise(T.TypeError, `expected iterable of integers; got: '${typeName(x)}'`);
+      out.push(O.byteValue(v));
+    }
+    x = new PyBytes(Uint8Array.from(out));
+  } else if (!(x instanceof PyBytes) && isBuffer(x)) {
+    const b = simpleBuffer(x) ?? plainBuffer(x) ?? raise(T.TypeError, `can't set bytearray slice from ${typeName(x)}`);
+    x = new PyBytes(b[0].slice());
+    b[1]();
+  }
   // an iterable of bytes, never a count (extend(5) added five zero bytes)
   if (O.isPyInt(x) || (typeof x === "object" && x !== null && O.bufferOf(x) === undefined
       && lookupDunder(x, "__iter__") === undefined && lookupDunder(x, "__getitem__") === undefined)) {
@@ -4500,7 +4873,7 @@ method(bytearray, "pop", (b: PyByteArray, i: any = -1) => {
 // i = counter/index, f = callable, a/get = reverse sequence/accessor.
 
 // Expose an internal iterator class as a Python type.
-function iteratorType(name: string, jsClass: any, call?: (...a: any[]) => any): PyType {
+export function iteratorType(name: string, jsClass: any, call?: (...a: any[]) => any): PyType {
   const iteratorClass = builtinType(name, [object], call ?? (() => raise(T.TypeError, `cannot create '${name}' instances`)));
   bindClass(jsClass, iteratorClass);
   method(iteratorClass, "__iter__", (iterator: any) => iterator);
@@ -4883,6 +5256,17 @@ getset(object, "__class__", (o) => typeOf(o), (o, c) => {
   if (!isType(c)) raise(T.TypeError, `__class__ must be set to a class, not '${typeName(c)}' object`);
   const old: any = typeOf(o);
   const modules = c.$mro.includes(moduleType) && old.$mro.includes(moduleType);
+  // (over a layout classes add nothing to, _random.Random's, which is a mutable type itself in CPython: any two whose
+  // CPython layouts agree; one of another layout is refused there, in CPython's words)
+  const joins = (t: any): boolean => t.$jsBase?.$joins === true;
+  if ((joins(old) || joins(c)) && (joins(old) || old.$heap === true) && (joins(c) || (c as any).$heap === true) && o !== null && typeof o === "object") {
+    compatibleForAssignment(old, c, "__class__");
+    if (c === old) return;
+    if (joins(old) && joins(c) && c.$ctor !== null) {
+      Object.setPrototypeOf(o, c.$ctor!.prototype);
+      return;
+    }
+  }
   if ((!modules && ((c as any).$heap !== true || old.$heap !== true)) || c.$ctor === null || c.$jsBase !== null || old.$jsBase !== null || o === null || typeof o !== "object")
     raise(T.TypeError, "__class__ assignment only supported for mutable types or ModuleType subclasses");
   compatibleForAssignment(old, c, "__class__");
@@ -4905,6 +5289,7 @@ const noDict = (o: any): never => raise(T.AttributeError, `'${typeName(o)}' obje
 const dictOf = (o: any): any => (hasInstanceDict(o) ? instanceDict(o) : noDict(o));
 const setDictOf = (o: any, v: any): void => {
   if (!hasInstanceDict(o)) noDict(o);
+  if (isinstance(o, T.module)) raise(T.AttributeError, "readonly attribute");
   if (!(v instanceof PyDict)) raise(T.TypeError, `__dict__ must be set to a dictionary, not a '${typeName(v)}'`);
   // (the dict becomes the instance's own, as CPython's, never a copy: one that cannot be shared is refused in words,
   // nothing changed; design/python-deviations.md, "Assigning __dict__ shares the dict or refuses")
@@ -4944,7 +5329,7 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
     replace: ["b", "b", "i"], removeprefix: ["b"], removesuffix: ["b"], center: ["i", "c"], ljust: ["i", "c"], rjust: ["i", "c"],
     zfill: ["i"], expandtabs: ["t"], splitlines: ["p"],
   };
-  const names = ["split", "rsplit", "strip", "lstrip", "rstrip", "partition", "rpartition", "replace", "index", "rindex", "find", "rfind", "count", "startswith", "endswith", "upper", "lower", "splitlines", "center", "ljust", "rjust", "zfill", "isdigit", "isalpha", "isspace", "isalnum", "isupper", "islower", "title", "capitalize", "swapcase", "removeprefix", "removesuffix", "expandtabs", "join"];
+  const names = ["split", "rsplit", "strip", "lstrip", "rstrip", "partition", "rpartition", "replace", "index", "rindex", "find", "rfind", "count", "startswith", "endswith", "upper", "lower", "splitlines", "center", "ljust", "rjust", "zfill", "isdigit", "isalpha", "isspace", "isalnum", "isupper", "islower", "istitle", "isascii", "title", "capitalize", "swapcase", "removeprefix", "removesuffix", "expandtabs", "join"];
   // (the methods whose bytes semantics are ASCII's, as CPython's bytes_methods.c: only A-Z and a-z are letters and
   // change case, 0-9 digits, space, \t, \n, \r, \v and \f whitespace, and \n, \r and \r\n line ends; any other
   // byte, 0x80-0xff too, is neither and stays as it is.  Each takes the receiver's bytes and the arguments as
@@ -5029,6 +5414,18 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
     isspace: (b) => all(b, ws),
     islower: (b) => onlyCase(b, lo, up),
     isupper: (b) => onlyCase(b, up, lo),
+    // (upper-case letters only after what is no letter, lower-case ones only after a letter, and a letter at all)
+    istitle: (b) => {
+      let cased = false, prev = false;
+      for (let i = 0; i < b.length; i++) {
+        const u = up(b[i]), l = lo(b[i]);
+        if ((u && prev) || (l && !prev)) return false;
+        prev = u || l;
+        cased ||= prev;
+      }
+      return cased;
+    },
+    isascii: (b) => b.every((k) => k < 128),
     strip: (b, chars = null) => (chars === null ? stripB(b, true, true) : undefined),
     lstrip: (b, chars = null) => (chars === null ? stripB(b, true, false) : undefined),
     rstrip: (b, chars = null) => (chars === null ? stripB(b, false, true) : undefined),
@@ -5071,17 +5468,49 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
       };
       const m = function (self: PyBytes, ...args: any[]) {
         // (each item bytes-like: a memoryview too)
-        if (name === "join") return back(f(latin(self), O.toArray(args[0]).map((v, i) => {
-          const b = typeof v === "string" ? undefined : O.bufferOf(v);
-          if (b === undefined) raise(T.TypeError, `sequence item ${i}: expected a bytes-like object, ${typeName(v)} found`);
-          return latinOf(b);
-        })), Cls);
+        // (every item's buffer taken, then all read, then all released, as CPython's; the receiver held throughout)
+        if (name === "join") return O.whileHeld(self, () => {
+          const items = plainList(args[0]) ? args[0].slice() : joinItems(args[0]), parts: string[] = new Array(items.length);
+          const held: (() => void)[] = [], late: [number, Uint8Array][] = [];
+          try {
+            for (let i = 0; i < items.length; i++) {
+              const v = items[i];
+              if (typeOf(v) === bytesType) {
+                parts[i] = latin(v);
+                continue;
+              }
+              const b = isBuffer(v) ? simpleBuffer(v) ?? plainBuffer(v) : undefined;
+              if (b === undefined) raise(T.TypeError, `sequence item ${i}: expected a bytes-like object, ${typeName(v)} found`);
+              held.push(b[1]);
+              late.push([i, b[0]]);
+            }
+            for (const [i, b] of late) parts[i] = latinOf(b);
+            return back(f(latin(self), parts), Cls);
+          } finally {
+            releaseAll(held);
+          }
+        });
         // (bytes' startswith and endswith: a bytes-like object or a tuple of
         // them, each checked only when reached, with CPython's messages)
         if (name === "startswith" || name === "endswith") {
-          const bytesLike = (x: any): string | undefined => {
-            const b = typeof x === "string" ? undefined : O.bufferOf(x);
-            return b === undefined ? undefined : Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
+          const matches = (x: any, item: boolean): boolean | undefined => {
+            // (a bytes object, a subclass's too, as it is; a TypeError from another's buffer is that of no buffer; the
+            // buffer held while it is compared)
+            if (ownBytes(x)) return f(latin(self), latinOf(x.a.subarray(0, x.n)), ...rest);
+            return O.whileHeld(self, () => {
+              let b: [Uint8Array, () => void] | undefined;
+              try {
+                b = O.bytesHooks.take(x);
+              } catch (e: any) {
+                if (item || !isinstance(toPyExc(e), T.TypeError)) throw e;
+              }
+              if (b === undefined) return undefined;
+              try {
+                return f(latin(self), latinOf(b[0]), ...rest);
+              } finally {
+                b[1]();
+              }
+            });
           };
           // (start and end converted once, first, as for str: plain numbers
           // after that, which str's method takes as they are)
@@ -5089,62 +5518,67 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
           const rest = raw.map((v) => (v === undefined || v === null ? v : O.sliceIndex(v, 0)));
           if (isinstance(x, T.tuple)) {
             for (const p of x as any[]) {
-              const t = bytesLike(p);
+              const t = matches(p, true);
               if (t === undefined) raise(T.TypeError, `a bytes-like object is required, not '${typeName(p)}'`);
-              if (f(latin(self), t, ...rest)) return true;
+              if (t) return true;
             }
             return false;
           }
-          const t = bytesLike(x);
-          if (t === undefined) raise(T.TypeError, `${name} first arg must be bytes or a tuple of bytes, not ${typeName(x)}`);
-          return f(latin(self), t, ...rest);
+          return matches(x, false) ?? raise(T.TypeError, `${name} first arg must be bytes or a tuple of bytes, not ${typeName(x)}`);
         }
         // (each argument converted as CPython's clinic does, whether or not
         // it is needed: bytes-like ones through the buffer protocol, a
         // fill byte, None where it means the default; the correctness review A08, A09)
         const kinds = BYTES_ARGS[name];
         if (kinds !== undefined) {
-          // (a bytes-like argument held as its live view, a bytearray's
-          // export counted, until every argument is converted: a later
-          // __index__ may write into it, not resize it, as CPython's Py_buffer)
-          // (a memoryview's or array's bytes are a copy, with no export
-          // held: one taken before an argument whose conversion runs Python
-          // code, which could write into or release its exporter, is
-          // refused, never an answer from the copy, the correctness review CORR-3C7-5)
+          // (a bytes-like argument held as its live view until the result is made, and released then, in the arguments'
+          // order: a later __index__ may write into it, not resize it, as CPython's Py_buffer)
+          // (a NumPy array's bytes are a copy: one taken before an argument whose conversion runs Python code, which
+          // could write into it, is refused, never an answer from the copy, the correctness review CORR-3C7-5)
           const out = args.slice();
-          const held: any[] = [];
+          const held: (() => void)[] = [];
           let copied = false;
           // (an int or int subclass is taken by its value, a builtin
           // buffer by its bytes: only another object's __index__ or
           // __buffer__ runs Python code)
           const runsCode = (a: any, k: string) =>
-            k === "p" ? typeof a !== "boolean" : k === "i" || k === "t" ? !(typeof a === "number" || typeof a === "bigint" || typeof a === "boolean" || typeOf(a).$mro.includes(T.int)) : k === "c" ? false : !(a instanceof PyBytes) && (typeOf(a) as any).$heap === true;
+            k === "p" ? typeof a !== "boolean" : k === "i" || k === "t" ? !(typeof a === "number" || typeof a === "bigint" || typeof a === "boolean" || typeOf(a).$mro.includes(T.int)) : k === "c" ? false : (a instanceof PyBytes ? pyExporter(a) : (typeOf(a) as any).$heap === true);
           try {
             const one = (i: number) => {
               const a = args[i], k = (kinds[i] ?? "*").replace("!", "");
               if (a === undefined || k === "*" || (k === "b?" && a === null)) return;
-              if (copied && runsCode(a, k)) raise(T.NotImplementedError, `${typeName(self)}.${name}() with a memoryview or array argument before one converted by Python code is not supported yet`);
+              if (copied && runsCode(a, k)) raise(T.NotImplementedError, `${typeName(self)}.${name}() with a NumPy array argument before one converted by Python code is not supported yet`);
               if (k === "i") out[i] = AC.ssizeArg(a);
               else if (k === "t") out[i] = AC.cIntArg(a);
               else if (k === "p") out[i] = O.truth(a);
               else if (k === "c") out[i] = String.fromCharCode(AC.byteCharArg(name, `argument ${i + 1}`, a));
+              else if (ownBytes(a) && !pyExporter(a)) out[i] = AC.bufferArg(a);
               else {
-                out[i] = AC.bufferArg(a);
-                if (a instanceof PyByteArray) {
-                  a.$exports++;
-                  held.push(a);
-                } else if (!(a instanceof PyBytes)) copied = true;
+                const own = kinds[i].endsWith("!") ? self : null, whole = Cls !== PyBytes && (name === "partition" || name === "rpartition"); // (these two make a bytearray of it)
+                const b = O.whileHeld(own, () => O.bytesHooks.take(a, whole));
+                if (b === undefined) out[i] = AC.bufferArg(a);
+                else if (whole) {
+                  out[i] = b[0].slice();
+                  b[1]();
+                } else {
+                  out[i] = b[0];
+                  held[i] = own === null ? b[1] : () => O.whileHeld(own, b[1]);
+                  copied ||= O.ndarrayBytes.of?.(a, true) !== undefined;
+                }
               }
             };
             for (let i = 0; i < args.length; i++) if (!(kinds[i] ?? "").endsWith("!")) one(i);
             for (let i = 0; i < args.length; i++) if ((kinds[i] ?? "").endsWith("!")) one(i);
             for (let i = 0; i < out.length; i++) if (out[i] instanceof Uint8Array) out[i] = latinOf(out[i]);
+            // (a bytes object past Py_ssize_t's limit: CPython's _PyBytes_FromSize)
+            if (Cls === PyBytes && kinds[0] === "i" && name !== "split" && name !== "rsplit" && out[0] !== undefined && BigInt(out[0]) > 2n ** 63n - 34n) raise(T.OverflowError, "byte string is too large");
+            const r = run(self, out);
+            // (a bytes' separator given back is the object itself, of whatever type)
+            if (Cls === PyBytes && (name === "partition" || name === "rpartition") && r[1].n > 0) return tuple([r[0], args[0], r[2]]);
+            return r;
           } finally {
-            for (const a of held) a.$exports--;
+            releaseAll(held.filter((r) => r !== undefined));
           }
-          // (a bytes object past Py_ssize_t's limit: CPython's _PyBytes_FromSize)
-          if (Cls === PyBytes && kinds[0] === "i" && name !== "split" && name !== "rsplit" && out[0] !== undefined && BigInt(out[0]) > 2n ** 63n - 34n) raise(T.OverflowError, "byte string is too large");
-          return run(self, out);
         }
         // (find, rfind, index, rindex and count: start and end first, each
         // converted once, as slice indices, then the subject: an int byte or
@@ -5152,34 +5586,37 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
         if (intArg) {
           const idx = args.slice(1).map((a) => (a === undefined ? a : O.sliceIndexExact(a)));
           const a = args[0];
-          let sub: string;
-          if (O.isPyInt(a)) {
-            const v = Number(a);
-            if (!(v >= 0 && v < 256)) raise(T.ValueError, "byte must be in range(0, 256)");
-            sub = String.fromCharCode(v);
-          } else {
-            const b = typeof a === "string" ? undefined : O.bufferOf(a);
-            if (b === undefined) raise(T.TypeError, `argument should be integer or bytes-like object, not '${typeName(a)}'`);
-            sub = latinOf(b);
-          }
-          // (one byte looked for forward: searched in the receiver's bytes between start and end, not in a latin-1
-          // copy of all of it, so a scan of a large buffer a line at a time, as BufferedReader.readline's, is linear)
-          if (sub.length === 1 && (name === "find" || name === "index")) {
-            const n = self.n;
-            let a = O.sliceIndex(idx[0], 0), e = O.sliceIndex(idx[1], n);
-            if (a < 0) a = Math.max(0, a + n);
-            if (e < 0) e = Math.max(0, e + n);
-            e = Math.min(e, n);
-            const j = a < e ? self.a.subarray(a, e).indexOf(sub.charCodeAt(0)) : -1;
-            if (j < 0 && name === "index") raise(T.ValueError, "subsection not found");
-            return j < 0 ? -1 : j + a;
-          }
-          if (name === "index" || name === "rindex") {
-            const j = S.$dict.get(name === "index" ? "find" : "rfind")(latin(self), sub, ...idx);
-            if (j < 0) raise(T.ValueError, "subsection not found");
-            return j;
-          }
-          return f(latin(self), sub, ...idx);
+          const search = (sub: string): any => {
+            // (one byte looked for forward: searched in the receiver's bytes between start and end, not in a latin-1
+            // copy of all of it, so a scan of a large buffer a line at a time, as BufferedReader.readline's, is linear)
+            if (sub.length === 1 && (name === "find" || name === "index")) {
+              const n = self.n;
+              let a = O.sliceIndex(idx[0], 0), e = O.sliceIndex(idx[1], n);
+              if (a < 0) a = Math.max(0, a + n);
+              if (e < 0) e = Math.max(0, e + n);
+              e = Math.min(e, n);
+              const j = a < e ? self.a.subarray(a, e).indexOf(sub.charCodeAt(0)) : -1;
+              if (j < 0 && name === "index") raise(T.ValueError, "subsection not found");
+              return j < 0 ? -1 : j + a;
+            }
+            if (name === "index" || name === "rindex") {
+              const j = S.$dict.get(name === "index" ? "find" : "rfind")(latin(self), sub, ...idx);
+              if (j < 0) raise(T.ValueError, "subsection not found");
+              return j;
+            }
+            return f(latin(self), sub, ...idx);
+          };
+          if (!O.isPyInt(a)) return O.whileHeld(self, () => {
+            const b = O.bytesHooks.take(a) ?? raise(T.TypeError, `argument should be integer or bytes-like object, not '${typeName(a)}'`);
+            try {
+              return search(latinOf(b[0]));
+            } finally {
+              b[1]();
+            }
+          });
+          const v = Number(a);
+          if (!(v >= 0 && v < 256)) raise(T.ValueError, "byte must be in range(0, 256)");
+          return search(String.fromCharCode(v));
         }
         const conv = args.map((a, i) => {
           // (find, rfind, index, rindex and count: after the subject, start
@@ -5198,10 +5635,12 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
       };
       // (str's signature and positional counts, as CPython's bytes methods': excess arguments a TypeError before any
       // is converted, whichever implementation runs)
-      method(bt, name, m, f.$sig ?? null, f.$argRange);
+      method(bt, name, m, name === "replace" ? null : f.$sig ?? null, f.$argRange);
     }
   }
-  const fromhex = (cls: any, s: any) => {
+  const fromhex = (cls: any, ...given: any[]) => {
+    if (given.length !== 1) raise(T.TypeError, `${cls.$mro.includes(bytearray) ? "bytearray" : "bytes"}.fromhex() takes exactly one argument (${given.length} given)`);
+    let s = given[0];
     // (a str, or any bytes-like object read byte by byte, as CPython 3.14's: bytes, bytearray, a memoryview, an
     // array; a byte past ASCII is a non-hexadecimal one at its position)
     if (typeof s !== "string" && isinstance(s, T.str)) s = unbox(s);
@@ -5210,29 +5649,10 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
       const bad = s.search(/[^\x00-\x7f]/);
       if (bad >= 0) raise(T.ValueError, `non-hexadecimal number found in fromhex() arg at position ${bad}`);
     } else {
-      // (a contiguous buffer only, as PyObject_GetBuffer's PyBUF_SIMPLE: a strided memoryview CPython's BufferError; a
-      // Python-level exporter (PEP 688) through its __buffer__(0), the view released after with __release_buffer__)
-      let buf: Uint8Array | undefined = s instanceof PyBytes ? s.a.subarray(0, s.n) : O.bufferViewOf(s);
-      if (buf === undefined && O.bufferOf(s) !== undefined) raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
-      if (buf === undefined && lookupType(typeOf(s), "__buffer__") !== undefined) {
-        const exporter = s;
-        const view = O.lookupSpecial(exporter, "__buffer__")(exporter, 0);
-        if (typeOf(view) !== T.memoryview) raise(T.TypeError, "__buffer__ returned non-memoryview object");
-        buf = O.bufferViewOf(view);
-        if (buf === undefined) raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
-        buf = buf.slice();
-        // (an exception from __release_buffer__ is CPython's unraisable one: reported there, the result kept)
-        if (lookupType(typeOf(exporter), "__release_buffer__") !== undefined) {
-          try {
-            O.lookupSpecial(exporter, "__release_buffer__")(exporter, view);
-          } catch (e) {
-            // (Sagebrush has no unraisable hook: a Python exception from it lets the result stand, as CPython's; but a
-            // KeyboardInterrupt, a Stop whose flag is already consumed, goes on, so the Stop is never lost (CPython
-            // would report it as unraisable), and a runtime fault or limit, no Python exception, is never hidden)
-            if (e === null || typeof e !== "object" || !isinstance(e, T.BaseException) || isinstance(e, T.KeyboardInterrupt)) throw e;
-          }
-        }
-      }
+      // (a contiguous buffer only, as PyObject_GetBuffer's PyBUF_SIMPLE)
+      const got = O.bytesHooks.take(s);
+      const buf = got?.[0].slice();
+      got?.[1]();
       if (buf === undefined) raise(T.TypeError, `fromhex() argument must be str or bytes-like, not ${typeName(s)}`);
       let t = "";
       for (let i = 0; i < buf.length; i++) t += String.fromCharCode(buf[i]);
@@ -5445,6 +5865,11 @@ function unboxing(f: any): any {
     return keep ? f(self, ...args) : f(unbox(self), ...args.map(unbox));
   };
   pyfn(w, f.__name__, f.$sig ?? null);
+  // (keywords: the base method's own way with them, or its refusal of them)
+  if (f.$kw !== undefined) (w as any).$kw = (pos: any[], names: string[], values: any[]) => (keep ? f.$kw(pos, names, values) : f.$kw(pos.map(unbox), names, values.map(unbox)));
+  // (arguments already bound by the signature: past the positional count's check, as the base method's own)
+  (w as any).$argRange = f.$argRange;
+  if (f.$raw !== undefined) (w as any).$raw = (self: any, ...args: any[]) => (keep ? f.$raw(self, ...args) : f.$raw(unbox(self), ...args.map(unbox)));
   (w as any).$builtinMethod = true;
   (w as any).$owner = f.$owner; // (the base type's: a str subclass's upper is str's, checked as str's)
   (w as any).__qualname__ = f.__qualname__;
@@ -5676,11 +6101,14 @@ export function simpleNamespace(fields: Record<string, any>): any {
 // bytes_per_sep > 0, from the left when < 0.
 export function bytesHex(a: Uint8Array, sep: any = undefined, bps: any = undefined): string {
   const h = Buffer.from(a).toString("hex");
-  if (sep === undefined || sep === null) return h;
-  if (sep instanceof PyBytes) sep = decode(sep, "ascii");
+  const k = bps === undefined ? 1 : Number(AC.cIntArg(bps));
+  if (sep === undefined) return h;
+  // (as CPython's _Py_strhex_impl: len(sep) first, then its type)
+  if (O.len(sep) !== 1) raise(T.ValueError, "sep must be length 1.");
+  sep = unbox(sep);
+  if (sep instanceof PyBytes && !(sep instanceof PyByteArray)) sep = String.fromCharCode(sep.a[0]);
   if (typeof sep !== "string") raise(T.TypeError, "sep must be str or bytes.");
-  if ([...sep].length !== 1) raise(T.ValueError, "sep must be length 1.");
-  let k = bps === undefined ? 1 : Number(bps);
+  if (sep.charCodeAt(0) > 127) raise(T.ValueError, "sep must be ASCII.");
   if (k === 0 || a.length === 0) return h;
   const groups: string[] = [];
   const n = a.length, size = Math.abs(k);
@@ -5694,7 +6122,7 @@ export function bytesHex(a: Uint8Array, sep: any = undefined, bps: any = undefin
 
 // bytes % args
 for (const [bt, Cls] of [[T.bytes, PyBytes], [T.bytearray, PyByteArray]] as const) {
-  method(bt, "__mod__", (b: PyBytes, x: any) => new Cls(encode(percentFormat(decode(b, "latin1"), x, true), "latin1").a));
+  method(bt, "__mod__", (b: PyBytes, x: any) => O.whileHeld(b, () => new Cls(encode(percentFormat(decode(b, "latin1"), x, true), "latin1").a)));
 }
 
 // Big ranges share the range type: each method dispatches on the class.
@@ -6073,7 +6501,7 @@ T.GenericAlias = genericAliasType;
 // Pickling support as in CPython's Objects/typeobject.c (reduce_newobj).
 {
   const copyreg = () => hooks.importModule("copyreg");
-  method(object, "__getstate__", (self: any) => {
+  const objectGetstate = method(object, "__getstate__", (self: any) => {
     let state: any = null;
     if (hasInstanceDict(self)) {
       // The live attribute dict keeps the original key objects and excludes layout fields.
@@ -6135,7 +6563,11 @@ T.GenericAlias = genericAliasType;
         args = result;
       }
     }
-    const state = stateOf(self);
+    const getstate = getattr(self, "__getstate__");
+    // (a type whose state no attribute holds, _random.Random and its subclasses: with object's own __getstate__,
+    // however it is reached, and no __getnewargs__ it would come back unseeded: CPython's object_getstate refuses)
+    if (cls.$jsBase?.$joins === true && gna === undefined && lookupType(cls, "__getnewargs__") === undefined && getstate?.$self === self && isOwnSlot(getstate.$func, objectGetstate)) raise(T.TypeError, `cannot pickle '${typeName(self)}' object`);
+    const state = callObj(getstate, []);
     const listitems = Array.isArray(self) && !(self as any).$t ? O.iter(self) : null;
     const dictitems = self instanceof PyDict ? O.iter(callObj(getattr(self, "items"), [])) : null;
     if (kwargs !== null && kwargs.$m.size) {

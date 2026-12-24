@@ -12,8 +12,8 @@ import { deleteBatch, deleteVolume } from "./r2-delete.mjs";
 import { R2_AUTH, r2Config } from "./r2-auth.mjs";
 import { testMode, type Namespace, type SyncEnv } from "../../sync/env.ts";
 
-/** The account object's one method a commit calls (web/cloud/sync/account.ts; SyncEnv's SyncAccount type is core's) */
-type VolumeHeadNotice = { volumeHead(a: { vid: string; generation: number; snapshot: string; device: string }): Promise<void> };
+/** what a volume asks of its account's object (web/cloud/sync/account.ts): what a device is to it now, to know a volume is gone, and to tell its sockets of a new HEAD */
+type VolumeAccount = { cloudDevice(a: { device: string }): Promise<"session" | "current" | "none">; volumeGone(a: { vid: string }): Promise<void>; volumeHead(a: { vid: string; generation: number; snapshot: string; device: string }): Promise<void> };
 
 export const VOLUME = {
   /** a push's lease, renewed while it uploads */
@@ -67,6 +67,7 @@ export interface CloudBucket {
   head(key: string): Promise<R2Obj | null>;
   get(key: string, o?: { range?: { offset: number; length?: number } | { suffix: number } }): Promise<R2Body | null>;
   put(key: string, value: ReadableStream | ArrayBuffer | ArrayBufferView | string, o?: { sha256?: string; onlyIf?: Headers | { etagMatches?: string } }): Promise<R2Obj | null>;
+  delete(keys: string | string[]): Promise<void>;
   list(o: { prefix: string; cursor?: string; limit?: number }): Promise<{ objects: R2Obj[]; truncated: boolean; cursor?: string }>;
   delete(keys: string | string[]): Promise<void>;
 }
@@ -136,6 +137,11 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     if (d && d !== "deciding") return err(410, "deleted", "this volume was deleted");
     return { ok: vid };
   }
+  /** Whether this volume is that account's, and not deleted: a key is stored for no other (server.ts). */
+  async owned(a: { owner: string }): Promise<VolResult<true>> {
+    const o = this.own(a.owner);
+    return "error" in o ? o : { ok: true };
+  }
   /** own(), for a call that writes: refused as well while a sweep decides. */
   private ownToWrite(owner: string): VolResult<string> {
     const o = this.own(owner);
@@ -203,15 +209,17 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
       // (HEAD last: it is what makes the volume exist. A write that fails before it removes what this create wrote, so
       // nothing is left unreachable and a retry of the same id starts clean)
       const keyId = keyFile ? hexOf(await crypto.subtle.digest("SHA-256", keyFile)) : undefined;
+      // (each key named before its write: a write whose answer is lost may still have landed)
       const written: string[] = [];
       try {
-        await b.put(keys.config(a.vid), config);
         written.push(keys.config(a.vid));
+        await b.put(keys.config(a.vid), config);
         if (keyFile && keyId) {
           written.push(keys.key(a.vid, keyId));
           await b.put(keys.key(a.vid, keyId), keyFile, { sha256: keyId });
         }
         const head: Head = { v: 1, snapshot: null, generation: 0, device: a.device, time_ms: Date.now(), declared_bytes: 0, index: [], locator: null, sealed_meta: a.sealed_meta };
+        written.unshift(keys.head(a.vid));
         const put = await b.put(keys.head(a.vid), JSON.stringify(head), { onlyIf: new Headers({ "if-none-match": "*" }) });
         if (!put) return err(409, "conflict", "this volume exists");
       } catch (e) {
@@ -228,6 +236,35 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     }
   }
   private creating = false;
+
+  // ---- an account's volumes (§1b), kept by the object named "own:<owner>" as its own volume is: a row for each volume
+  // ever started, written before anything of it is stored, so one whose creation died partway is found by its id and no
+  // scan of the bucket is ever needed. Ids and times only: no names, no paths. Here and not in the account's sync
+  // object, whose data "Delete my synced data" drops: a volume outlives that. The ids are the server's own
+  // (cloud-route.ts makes them); no request names one here.
+  private volumesTable() {
+    this.sql.exec("CREATE TABLE IF NOT EXISTS volumes (vid TEXT PRIMARY KEY, owner TEXT NOT NULL, created_ms INTEGER NOT NULL, state TEXT NOT NULL)");
+  }
+  /** A volume about to be made: its row, "creating", before its first write. */
+  async volumeIntent(a: { owner: string; vid: string }): Promise<void> {
+    this.volumesTable();
+    this.sql.exec("INSERT INTO volumes (vid, owner, created_ms, state) VALUES (?, ?, ?, 'creating')", a.vid, a.owner, Date.now());
+  }
+  /** It exists now. */
+  async volumeLive(a: { owner: string; vid: string }): Promise<void> {
+    this.volumesTable();
+    this.sql.exec("UPDATE volumes SET state = 'live' WHERE vid = ? AND owner = ?", a.vid, a.owner);
+  }
+  /** It was refused before anything was written (a malformed request): no row is kept. */
+  async volumeRefused(a: { owner: string; vid: string }): Promise<void> {
+    this.volumesTable();
+    this.sql.exec("DELETE FROM volumes WHERE vid = ? AND owner = ? AND state = 'creating'", a.vid, a.owner);
+  }
+  /** The account's volumes, oldest first. */
+  async volumeRows(a: { owner: string }): Promise<{ vid: string; created_ms: number; state: "creating" | "live" }[]> {
+    this.volumesTable();
+    return (this.sql.exec("SELECT vid, created_ms, state FROM volumes WHERE owner = ? ORDER BY created_ms, vid", a.owner).toArray() as { vid: string; created_ms: number; state: "creating" | "live" }[]).map((r) => ({ vid: r.vid, created_ms: Number(r.created_ms), state: r.state }));
+  }
 
   // ---- an account's own volume, its "My files" (cloud-route.ts GET and POST own): kept by the object named
   // "own:<owner>", never by a volume's own object (it has no vid of its own), so it is one per account and one at a
@@ -358,6 +395,10 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     if (!cur) return err(404, "missing", "no such volume");
     const now = (h: Head) => ({ snapshot: h.snapshot, generation: h.generation });
     if (a.base_generation !== cur.head.generation) return err(409, "conflict", "HEAD has moved", now(cur.head));
+    // (a push's base is the generation its snapshot was made from, said when it was opened, and it can't be renamed to
+    // the newest one: the same objects sent again under HEAD's number after a 409 would replace the other device's
+    // change with nothing said, #22836's loss for a whole volume. 409, as a stale base: pull, merge, open a push on HEAD)
+    if (push.base_generation !== a.base_generation) return err(409, "conflict", "this push was opened on another generation", now(cur.head));
 
     // (the staging, all of it: each name 64 hex, its stored SHA-256 its name (R2 checked it at the PUT; checked again here))
     const b = this.bucket(), prefix = keys.staging(vid, a.push_id);
@@ -397,6 +438,10 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
 
     // (the swap: HEAD as read, or nothing)
     await this.gate("swap");
+    // (the device again, at the swap: one removed while its commit was copying publishes nothing. Asked before the lease,
+    // so that nothing is awaited between the lease's check and the swap)
+    const still = await this.stillDevice(a.owner, a.device);
+    if (still) return still;
     // (the lease again, at the swap: a commit slower than its lease publishes nothing)
     if (!this.livePush(a.push_id, a.device)) return err(410, "gone", "this push's lease ended during the commit: nothing was committed");
     const next: Head = { v: 1, snapshot: a.snapshot, generation: a.base_generation + 1, device: a.device, time_ms: Date.now(), declared_bytes: a.declared_bytes, index: a.index, locator, sealed_meta: cur.head.sealed_meta };
@@ -409,10 +454,18 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     this.set("declared_bytes", String(a.declared_bytes));
     // (the account's sockets are told; a failure to tell is a later pull's, never the commit's)
     try {
-      const ns = this.env.SYNC_ACCOUNT as Namespace<VolumeHeadNotice> | undefined;
+      const ns = this.env.SYNC_ACCOUNT as Namespace<VolumeAccount> | undefined;
       if (ns) await ns.get(ns.idFromName("acct:" + a.owner)).volumeHead({ vid, generation: next.generation, snapshot: a.snapshot, device: a.device });
     } catch {}
     return { ok: { generation: next.generation } };
+  }
+
+  /** Null if `device` is still one of account `owner`'s; else the refusal (also when its account can't say). */
+  private async stillDevice(owner: string, device: string): Promise<VolErr | null> {
+    const ns = this.env.SYNC_ACCOUNT as Namespace<VolumeAccount> | undefined;
+    const is = ns ? await ns.get(ns.idFromName("acct:" + owner)).cloudDevice({ device }).catch(() => null) : null;
+    if (is === null) return err(503, "unavailable", "this device's membership couldn't be checked; nothing was committed");
+    return is === "none" ? err(403, "removed", "this device isn't one of the account's now: nothing was committed") : null;
   }
 
   /**
@@ -536,7 +589,17 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     } catch {
       return err(503, "unavailable", "the delete was cut short: call again");
     }
-    return { ok: quiet ? { state: "deleted" } : { state: "deleting", stuck: false } };
+    if (!quiet) return { ok: { state: "deleting", stuck: false } };
+    // (its wrapped keys last, and a key's PUT that found the volume before this began: nothing of it is left once this
+    // says "deleted". A volume with no owner was never one a key could be stored for)
+    const owner = this.get("owner"), accounts = this.env.SYNC_ACCOUNT as Namespace<VolumeAccount> | undefined;
+    if (owner && accounts)
+      try {
+        await accounts.get(accounts.idFromName("acct:" + owner)).volumeGone({ vid });
+      } catch {
+        return err(503, "unavailable", "the volume's keys couldn't be deleted: call again");
+      }
+    return { ok: { state: "deleted" } };
   }
 }
 

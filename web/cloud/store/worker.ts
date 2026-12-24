@@ -36,7 +36,7 @@ function wire(w: WorkerEnv): Env {
   // (each volume's ledger: the Durable Object named "<bucket>/<volume>", in the bucket's jurisdiction)
   const space = (j: Jurisdiction) => (j === "none" ? w.LEDGER : w.LEDGER.jurisdiction(j));
   const object = (j: Jurisdiction, b: string, v: string) => { const ns = space(j); return ns.get(ns.idFromName(`${b}/${v}`)); };
-  const claimLedger = async (b: string, v: string, recorded = false) => { const j = table.get(b); if (j) await object(j, b, v).claim(j, recorded); };
+  const claimLedger = async (b: string, v: string, recorded = false) => { const j = table.get(b); if (j) await object(j, b, v).claim(j, recorded, b, v); };
   // (looked for in every jurisdiction, by the object's id only: no name leaves the volume's own)
   const strayLedger = async (b: string, v: string) => {
     const now = table.get(b);

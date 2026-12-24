@@ -47,18 +47,20 @@ print(np.load('${dir}/f.npy').tolist())
 });
 
 test("GridSpec places axes where matplotlib does", () => {
-  // (the positions matplotlib 3.x gives for figure 3's grid, from its own get_position)
+  // (the positions Matplotlib 3.11.1's own get_position gives for figure 3's grid)
   const out = cli("-c", `
+import matplotlib.pyplot as plt
 from matplotlib.gridspec import GridSpec
+fig = plt.figure()
 gs = GridSpec(3, 5, width_ratios=[1, 1, 1, 1, 0.1], wspace=0.075, hspace=0.075)
 for spec in [gs[0, 0], gs[1, 2], gs[:, 4], gs[2, 3]]:
-    print(" ".join("%.6f" % v for v in spec.get_position()))
+    print(" ".join("%.6f" % v for v in spec.get_position(fig).bounds))
 `);
   assert.deepEqual(out.trim().split("\n"), [
-    "0.125000 0.120000 0.178325 0.244444",
-    "0.503584 0.382778 0.178325 0.244444",
-    "0.882168 0.120000 0.017832 0.770000",
-    "0.692876 0.645556 0.178325 0.244444",
+    "0.125000 0.635556 0.178325 0.244444",
+    "0.503584 0.372778 0.178325 0.244444",
+    "0.882168 0.110000 0.017832 0.770000",
+    "0.692876 0.110000 0.178325 0.244444",
   ]);
 });
 

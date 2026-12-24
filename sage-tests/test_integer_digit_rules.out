@@ -1,0 +1,254 @@
+Decimal digit -> TypeError
+Decimal base -> TypeError
+Decimal keyword base -> TypeError
+Decimal no digits -> TypeError
+whole Decimal digit -> TypeError
+whole Decimal base -> TypeError
+whole Decimal keyword base -> TypeError
+whole Decimal no digits -> TypeError
+Fraction digit -> TypeError
+Fraction base -> TypeError
+Fraction keyword base -> TypeError
+Fraction no digits -> TypeError
+float32 digit -> TypeError
+float32 base -> TypeError
+float32 keyword base -> TypeError
+float32 no digits -> TypeError
+float64 digit -> 23
+float64 base -> 7
+float64 keyword base -> 7
+float64 no digits -> 0
+float64 3.5 digit -> TypeError
+float64 3.5 base -> TypeError
+float64 3.5 keyword base -> TypeError
+float64 3.5 no digits -> TypeError
+int8 digit -> 23
+int8 base -> 7
+int8 keyword base -> 7
+int8 no digits -> 0
+uint64 digit -> 23
+uint64 base -> 7
+uint64 keyword base -> 7
+uint64 no digits -> 0
+numpy bool digit -> TypeError
+numpy bool base -> TypeError
+numpy bool keyword base -> TypeError
+numpy bool no digits -> TypeError
+array digit -> TypeError
+array base -> TypeError
+array keyword base -> TypeError
+array no digits -> TypeError
+ByInt digit -> TypeError
+ByInt base -> TypeError
+ByInt keyword base -> TypeError
+ByInt no digits -> TypeError
+ByIndex digit -> TypeError
+ByIndex base -> TypeError
+ByIndex keyword base -> TypeError
+ByIndex no digits -> TypeError
+ByRing digit -> 23
+ByRing base -> TypeError
+ByRing keyword base -> TypeError
+ByRing no digits -> TypeError
+BadRing digit -> TypeError
+BadRing base -> TypeError
+BadRing keyword base -> TypeError
+BadRing no digits -> TypeError
+Raises digit -> ValueError
+Raises base -> TypeError
+Raises keyword base -> TypeError
+Raises no digits -> TypeError
+SubInt digit -> 23
+SubInt base -> 7
+SubInt keyword base -> 7
+SubInt no digits -> 0
+SubStr digit -> 23
+SubStr base -> TypeError
+SubStr keyword base -> TypeError
+SubStr no digits -> TypeError
+Low digit -> 24
+Low base -> TypeError
+Low keyword base -> TypeError
+Low no digits -> TypeError
+High digit -> 24
+High base -> 9
+High keyword base -> 9
+High no digits -> 0
+One digit -> 21
+One base -> 3
+One keyword base -> 3
+One no digits -> 0
+Unread digit -> TypeError
+Unread base -> TypeError
+Unread keyword base -> TypeError
+Unread no digits -> TypeError
+float digit -> 23
+float base -> 7
+float keyword base -> 7
+float no digits -> 0
+inf digit -> OverflowError
+inf base -> OverflowError
+inf keyword base -> OverflowError
+inf no digits -> OverflowError
+-inf digit -> OverflowError
+-inf base -> TypeError
+-inf keyword base -> TypeError
+-inf no digits -> TypeError
+nan digit -> ValueError
+nan base -> TypeError
+nan keyword base -> TypeError
+nan no digits -> TypeError
+complex digit -> TypeError
+complex base -> TypeError
+complex keyword base -> TypeError
+complex no digits -> TypeError
+True digit -> 21
+True base -> TypeError
+True keyword base -> TypeError
+True no digits -> TypeError
+None digit -> 20
+None base -> TypeError
+None keyword base -> TypeError
+None no digits -> TypeError
+QQ digit -> 23
+QQ base -> 7
+QQ keyword base -> 7
+QQ no digits -> 0
+1/2 digit -> TypeError
+1/2 base -> TypeError
+1/2 keyword base -> TypeError
+1/2 no digits -> TypeError
+RDF digit -> 23
+RDF base -> 7
+RDF keyword base -> 7
+RDF no digits -> 0
+CDF digit -> TypeError
+CDF base -> TypeError
+CDF keyword base -> TypeError
+CDF no digits -> TypeError
+SR digit -> 23
+SR base -> 7
+SR keyword base -> 7
+SR no digits -> 0
+SR 1/2 digit -> TypeError
+SR 1/2 base -> TypeError
+SR 1/2 keyword base -> TypeError
+SR 1/2 no digits -> TypeError
+GF digit -> 23
+GF base -> 7
+GF keyword base -> 7
+GF no digits -> 0
+Mod digit -> 23
+Mod base -> 7
+Mod keyword base -> 7
+Mod no digits -> 0
+padic digit -> 23
+padic base -> 7
+padic keyword base -> 7
+padic no digits -> 0
+QQbar digit -> 23
+QQbar base -> 7
+QQbar keyword base -> 7
+QQbar no digits -> 0
+poly digit -> 23
+poly base -> 7
+poly keyword base -> 7
+poly no digits -> 0
+nf digit -> 23
+nf base -> 7
+nf keyword base -> 7
+nf no digits -> 0
+nf gen digit -> TypeError
+nf gen base -> TypeError
+nf gen keyword base -> TypeError
+nf gen no digits -> TypeError
+list digit -> TypeError
+list base -> TypeError
+list keyword base -> TypeError
+list no digits -> TypeError
+tuple digit -> TypeError
+tuple base -> TypeError
+tuple keyword base -> TypeError
+tuple no digits -> TypeError
+range digit -> TypeError
+range base -> TypeError
+range keyword base -> TypeError
+range no digits -> TypeError
+dict digit -> TypeError
+dict base -> TypeError
+dict keyword base -> TypeError
+dict no digits -> TypeError
+vector digit -> TypeError
+vector base -> TypeError
+vector keyword base -> TypeError
+vector no digits -> TypeError
+type digit -> TypeError
+type base -> TypeError
+type keyword base -> TypeError
+type no digits -> TypeError
+Rev -> (12, 12)
+Rev base 1 -> TypeError
+RevT -> (12, 12)
+RevT base 1 -> TypeError
+Iter -> (21, 21)
+Iter base 1 -> TypeError
+Short -> (1, 1)
+Short base 1 -> TypeError
+Long -> IndexError
+Long base 1 -> TypeError
+Itself -> (7, 7)
+Itself base 1 -> 7
+Named -> (21, 21)
+Named base 1 -> TypeError
+NamedT -> (21, 21)
+NamedT base 1 -> TypeError
+item 0
+item 1
+items and digits in turn -> TypeError
+the base first -> TypeError
+cycle type -> TypeError
+cycle type -> ([3, 2], True, 3, [3, 2, 5], 1, True, True, 3, 2, (3, 2))
+cycle types -> [[1, 1, 1, 1], [2, 1, 1], [2, 2], [3, 1], [4]]
+no fixed points -> [2]
+two bases -> TypeError
+two bases -> TypeError
+base only -> NotImplementedError
+base only -> 0
+4/2, 2 -> NotImplementedError
+4/2, base=2 -> NotImplementedError
+4/2, Integer -> 2
+GF, 2 -> NotImplementedError
+GF, base=2 -> NotImplementedError
+GF, Integer -> 3
+Mod, 2 -> NotImplementedError
+Mod, base=2 -> NotImplementedError
+Mod, Integer -> 3
+padic, 2 -> NotImplementedError
+padic, base=2 -> NotImplementedError
+padic, Integer -> 3
+poly, 2 -> NotImplementedError
+poly, base=2 -> NotImplementedError
+5, 2 -> 5
+5, base=2 -> 5
+5, Integer -> 5
+2.0, 2 -> 2
+2.0, base=2 -> 2
+2.0, Integer -> 2
+True, 2 -> 1
+True, base=2 -> 1
+True, Integer -> 1
+None, 2 -> 0
+None, base=2 -> 0
+None, Integer -> 0
+SR, 2 -> 3
+SR, base=2 -> 3
+SR, Integer -> 3
+ByRing, 2 -> 3
+ByRing, base=2 -> 3
+ByRing, Integer -> 3
+'11', 2 -> 3
+'11', base=2 -> 3
+'11', Integer -> 3
+QQbar, 2 -> 3
+QQbar, base=2 -> 3
+QQbar, Integer -> 3
