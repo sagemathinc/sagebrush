@@ -99,10 +99,12 @@ try {
       if (r.code !== 0) bad.push(`${j[0]}, ${j[2]}, ${j[3]}: ${r.signal ? `not done in ${LIMIT / 1000} s` : `exit ${r.code}`}`);
     }
   }));
-  // (text nested deep: as deep as with Marked's lexer. Where the stack ends differs a little from run to run in Bun)
+  // (text nested deep: as deep as with Marked's lexer. Where the stack ends differs from process to process in Bun, on
+  //  either side: the most of three processes each)
   const deep = (engine, nest, which) => new Promise((done) => execFile(engine, [join(dir, "long.mjs"), "deep", nest, which], { encoding: "utf8" }, (e, out) => done(e ? 0 : Number(out))));
   for (const [name, engine] of [["Bun", process.execPath], ["Node", "node"]]) await Promise.all(["> ", "- ", "> - "].map(async (nest) => {
-    const [theirs, ours] = await Promise.all([deep(engine, nest, "marked"), deep(engine, nest, "ours")]);
+    const most = async (which) => Math.max(...(await Promise.all([1, 2, 3].map(() => deep(engine, nest, which)))));
+    const [theirs, ours] = await Promise.all([most("marked"), most("ours")]);
     ok(theirs > 300 && ours >= theirs * 0.92, `${name}: ${JSON.stringify(nest)} nested ${ours} deep, ${theirs} with Marked's lexer`);
   }));
   ok(!bad.length, `${LINES} lines (100000 in short runs) of each kind, in Bun and in Node: each within ${LIMIT / 1000} s (the slowest ${slowest} ms)${bad.length ? "\n  " + bad.join("\n  ") : ""}`);
