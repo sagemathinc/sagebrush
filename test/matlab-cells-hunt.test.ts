@@ -158,3 +158,13 @@ test("a mask without a true grows nothing in a list on the left, an empty list o
     "d = {1;2}; [d{[false;true],1}] = deal(5); e = {1;2}; [e{[false;true],2}] = deal(5);",
   ]);
 });
+
+test("lists on the left: every target's subscripts are made before the assignment", () => {
+  check([
+    "isequal(c, {1,2,5}) && isequal(d, {1,2,4,5}) && isequal(e, {7,8,3})", "isequal([s.a], [1 2 6]) && isequal(t.c, {1,2,6})", "n == 3 && isequal(f, {1,4,5})", "isequal(k, {[3 1],2,9})",
+  ], [], [
+    "c = {1,2}; [c{end+1}, c{end+1}] = deal(4, 5); d = {1,2}; [d{end+1}, d{end+2}] = deal(4, 5); e = {1,2,3}; [e{1:end-1}] = deal(7, 8);",
+    "s = struct('a', {1,2}); [s(end+1).a, s(end+1).a] = deal(5, 6); t.c = {1,2}; [t.c{end+1}, t.c{end+1}] = deal(5, 6);",
+    "f = {1,2,3}; n = 2; [n, f{n:n+1}] = deal(3, 4, 5); k = {[3 1],2}; [k{2}, k{k{1}(1)}] = deal(2, 9);",
+  ]);
+});
