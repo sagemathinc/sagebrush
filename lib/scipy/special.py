@@ -1416,6 +1416,9 @@ def _legendre(n, x):
 
 
 def _lpmv(m, v, x):
+    if _math.isinf(v):
+        # (SciPy's: inf at x = -1 for an integer or infinite order, and past 1 for order 0)
+        return _INF if x == -1 and (_math.isinf(m) or m == _math.floor(m)) or m == 0 and x > 1 else _NAN
     if abs(x) > 1 and (m != 0 or x < 0 and v != _math.floor(v)):
         return _NAN
     if v != _math.floor(v) or m != _math.floor(m):
@@ -1424,8 +1427,6 @@ def _lpmv(m, v, x):
         v = -v - 1
     if m == 0 and abs(x) > 1:
         # (a polynomial, at every x; by abs(x), where no two terms of the recurrence cancel, past the doubles too)
-        if _math.isinf(v):
-            return _INF if x > 0 else _NAN  # (SciPy's)
         r = _legendre(v, abs(x))
         return -r if x < 0 and v % 2 == 1 else r
     return float(_S.assoc_legendre_p(int(v), int(m), x))

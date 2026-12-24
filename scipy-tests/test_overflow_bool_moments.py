@@ -22,6 +22,8 @@ for v in (0, 1, 2, 3, 7, -1, -3):
     show("lpmv %d" % v, sp.lpmv(0, v, np.array([-3., -1.5, -1., .5, 1., 2., 50.])), 13)
 show("lpmv far", (sp.lpmv(0, np.array([0, 1, 2]), -np.inf), sp.lpmv(0, np.array([0, 1, 3]), np.array([[-1e200], [1e200]]))))
 show("lpmv order 1", sp.lpmv(1, 3, np.array([-2., .5, 2.])), 13)
+show("lpmv infinite degree", (sp.lpmv(np.array([[0], [1], [-2], [.5]]), np.inf, np.array([-np.inf, -1.5, -1., -.5, .5, 1., 1.5, np.inf])),
+                              sp.lpmv(0, -np.inf, np.array([-2., -1., 2.]))))
 flags = np.array([True, False, True])
 for name in ("beta", "betaln", "binom", "poch", "gammainc", "gammaincc", "gammaincinv", "gammainccinv", "jv", "yv", "iv", "kv",
              "xlogy", "xlog1py", "rel_entr", "kl_div"):
