@@ -4086,9 +4086,10 @@ cases = {
   # groups' starts, an index each; the vector's codes and its tables of distinct values, aggregate.TABLE_ROW_BYTES
   # a row), then, the larger, FUN's results: 50 groups of one row, each result's value (at most a string), its
   # coerced copy (at most a double) and three slots, the sorted rows and starts still held, one group's rows of the
-  # widest column, and the grouping column)
-  "aggregate(x, list(j), length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 32 + 50 * 32,
-  "aggregate(z ~ j, FUN = length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 64 + 50 * 32,
+  # widest column, and the grouping column,
+  # and aggregate.RESULT_BYTES for the value FUN returns)
+  "aggregate(x, list(j), length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 32 + 50 * 32 + 50 * 256,
+  "aggregate(z ~ j, FUN = length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 64 + 50 * 32 + 50 * 256,
   # (merge: two columns' plan, a slot and merge._PLAN_BYTES each, no new names; the 100 rows of both sides: their key
   # columns, the keys and the joined texts at a string each, and 6 integers a row; then the result, 50 rows of at most
   # two columns, the key column twice, 5 integers a row, and two strings for each of the two columns)
