@@ -2,11 +2,12 @@
 // names defined on every incoming edge are readable at a join. A loop carries
 // the entry bindings it can change, with a private induction variable for for.
 import type { Expr, Stmt } from "../ast";
-import { Builder, type Block, type Inst, type Op, type Ty, type Value, NONE, arr, tyKey, union } from "./ir";
+import { Builder, type Block, type Fn, type Inst, type Op, type Ty, type Value, NONE, arr, rpo, successors, tyKey, union } from "./ir";
 import { infer, refuse } from "./infer";
 import { PYTHON, PY_INT, PY_BOOL, PY_FLOAT, NP_FLOAT, NP_INT, NP_BOOL } from "./contract-python";
 import { bail, type Ctx } from "./rt";
-import { arrayOp, pythonIndex, runtimeCall, randomDraw } from "./python-ops";
+import { SELF } from "./emit-js";
+import { arrayOp, pythonIndex, runtimeCall, randomDraw, copied } from "./python-ops";
 
 export type Def = Extract<Stmt, { k: "FunctionDef" }>;
 export interface Binding { kind: string; value: any }
@@ -14,6 +15,8 @@ export interface Scope {
   lookup(e: Expr): Binding;
   global(e: Expr): { ty: Ty; read: () => any };
   callee(f: any, args: Ty[]): { ty: Ty; run: Function };
+  /** Whether `f` is the function being lowered. */
+  self(f: any): boolean;
 }
 const binary: Record<string, Op> = { "+": "add", "-": "sub", "*": "mul", "/": "div", "//": "fdiv", "%": "mod", "**": "pow",
   "&": "band", "|": "bor", "^": "bxor", "<<": "shl", ">>": "shr" };
@@ -38,8 +41,34 @@ function bindings(body: Stmt[], names = new Set<string>()) {
   return names;
 }
 
+// a[i][j] of a 2-D array is a[i, j] where the row a[i] has no other use: no
+// view is made. A row kept in a variable outside the inner loop stays a view.
+function directElements(fn: Fn) {
+  const uses = new Map<Value, (Inst | null)[]>(), home = new Map<Inst, Block>();
+  const use = (v: Value, i: Inst | null) => { uses.get(v)?.push(i) ?? uses.set(v, [i]); };
+  for (const b of rpo(fn)) {
+    for (const i of b.insts) {
+      home.set(i, b);
+      for (const x of i.args) use(x, i);
+    }
+    const t = b.term!;
+    if (t.k === "ret" && t.value) use(t.value, null);
+    if (t.k === "cbr") use(t.cond, null);
+    for (const [, args] of successors(b)) for (const x of args) use(x, null);
+  }
+  for (const [row, b] of home) {
+    const [a, index] = row.args;
+    if (row.op !== "slice" || row.args.length !== 2 || a.ty?.k !== "arr" || a.ty.rank !== 2) continue;
+    const us = uses.get(row) ?? [];
+    if (!us.length || !us.every(u => u && (u.op === "load" || u.op === "store") && u.flavor === "py" && u.args[0] === row &&
+        u.args.lastIndexOf(row) === 0 && home.get(u) === b)) continue;
+    for (const u of new Set(us as Inst[])) u.args.splice(0, 1, a, index);
+    b.insts.splice(b.insts.indexOf(row), 1);
+  }
+}
+
 type Env = Map<string, Value>;
-type Rule = (args: Ty[]) => { ty: Ty; op?: Op; imm?: unknown };
+type Rule = (args: Ty[]) => { ty: Ty | null; op?: Op; imm?: unknown };
 export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
   const p = def.args;
   if (def.isAsync || p.vararg || p.kwarg || p.kwonly.length || types.length !== p.args.length) refuse("this parameter list");
@@ -109,7 +138,9 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
       case "BinOp": return bin(e.op, expr(e.left), expr(e.right));
       case "UnaryOp": {
         const x = expr(e.operand);
-        if (e.op === "+") return b.emit("neg", [b.emit("neg", [x])]);
+        // (+x of a float is x itself)
+        if (e.op === "+") return defer([x], ([t]) => t.k === "scalar" && !(t.rep === "bool" && t.box === "np") ?
+          { op: "cast", ty: t.rep === "bool" ? PY_INT : t } : refuse("+ of this value"));
         return b.emit(e.op === "not" ? "not" : e.op === "~" ? "inv" : "neg", [x]);
       }
       case "IfExp": return choose(expr(e.test), () => expr(e.body), () => expr(e.orelse));
@@ -183,6 +214,16 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
       return i;
     }
     if (kw || (method && e.args.length)) refuse("arguments for " + kind);
+    if (kind === "jit" && scope.self(value)) {
+      // The result has the type of the returns inferred so far. A recursion
+      // without a loop is still interruptible.
+      b.fn.entry.poll = true;
+      return defer(xs, ts => {
+        if (ts.length !== types.length || ts.some((t, k) => tyKey(t) !== tyKey(types[k])))
+          return refuse("a recursive call with arguments of other types");
+        return { ty: b.fn.ret, imm: SELF };
+      }, "call");
+    }
     if (kind === "jit") return defer(xs, ts => {
       const sub = scope.callee(value, ts);
       return { ty: sub.ty, imm: sub.run };
@@ -197,10 +238,11 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
       if (kind === "abs") return b.emit("abs", xs);
       if (kind === "int" || kind === "float" || kind === "bool")
         return b.emit("cast", xs, { ty: kind === "int" ? PY_INT : kind === "float" ? PY_FLOAT : PY_BOOL });
-      if (["np.copy", "method.copy"].includes(kind)) return b.emit("copy", xs);
+      if (kind === "method.copy") return b.emit("copy", xs);
+      if (kind === "np.copy") return defer(xs, ([t]) => copied(value, t));
       if (["np.median", "np.sum", "np.mean", "method.mean", "method.sum"].includes(kind))
         return b.emit("reduce", xs, { imm: kind.split(".")[1], deopt: kind });
-      if (["math.sqrt", "math.floor", "math.ceil", "math.fabs"].includes(kind))
+      if (["math.sqrt", "math.floor", "math.ceil", "math.trunc", "math.fabs"].includes(kind))
         return b.emit("math", xs, { imm: kind.slice(5), deopt: kind });
     }
     return defer(xs, ts => runtimeCall(kind, value, ts));
@@ -212,6 +254,7 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
   function assign(t: Expr, v: Value) {
     if (t.k === "Name") env.set(t.id, v);
     else if (t.k === "Subscript") b.emit("store", [...address(t), v], { flavor: "py", effect: "store" });
+    else if ((t.k === "Tuple" || t.k === "List") && !t.elts.length) refuse("unpacking into no variables");
     else if (t.k === "Tuple") t.elts.forEach((x, k) => {
       assign(x, defer([v], ([ty]) => ty.k === "tuple" && ty.els.length === t.elts.length ?
         { op: "item", imm: k, ty: ty.els[k] } : refuse("unpacking this value")));
@@ -340,7 +383,7 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
   }
   statements(def.body);
   if (!b.block.term) b.ret(null);
-  infer(b.fn, { ...PYTHON, result(i, ts) {
+  infer(b.fn, { ...PYTHON, deferred: rules, result(i, ts) {
     const rule = rules.get(i);
     if (!rule && ts.some(t => t.k === "arr") &&
         ["neg", "cmp", "add", "sub", "mul", "div"].includes(i.op)) {
@@ -374,5 +417,6 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
     return r.ty;
   } });
   for (const i of rules.keys()) if (i.op === "item") i.args.length = 1;
+  directElements(b.fn);
   return b.fn;
 }

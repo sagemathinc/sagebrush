@@ -98,6 +98,8 @@ def cumtrapz_(*args):
         raise _err("cumtrapz: Sagebrush integrates arrays of at most 2 dimensions.")
     if dim is None:
         dim = _m._default_dim(d)
+    elif dim < 1:
+        raise _err("Dimension argument must be a positive integer scalar within indexing range.", "MATLAB:getdimarg:invalidDim")
     single = _m.class_(y) == "single" or (x is not None and _m.class_(x) == "single")
     Y = _mat(y)
     cplx = Y.dtype.kind == "c"

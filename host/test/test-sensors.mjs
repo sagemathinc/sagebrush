@@ -90,6 +90,53 @@ const due = async (ss) => { ss.tick(); await ss.idle(); await settle(); };
   const env = readFileSync(join(work, "env.out"), "utf8");
   ok(/^SB_SENSOR_ID=s[0-9a-f]{8}$/m.test(env) && /^SB_SENSOR_STATE=.*state\/s[0-9a-f]{8}\.json$/m.test(env) && !/SB_RELAY_TOKEN|relay-secret/.test(env) && env.trim().split("\n").filter((l) => /^[A-Z_]+=/.test(l)).every((l) => /^(HOME|PATH|LANG|SB_SENSOR_STATE|SB_SENSOR_ID|SB_WORK|PWD|SHLVL|_|OLDPWD)=/.test(l)), "a fresh environment: six variables (and what sh adds), never the host's secrets", env);
   ok(new RegExp(`^PATH=${SYSTEM_PATH}$`, "m").test(env) && new RegExp(`^SB_WORK=${work}$`, "m").test(env) && /^HOME=.*\/sb-sensor-[0-9a-f]{10}-[^/]+$/m.test(env) && /^PWD=.*\/sb-sensor-[0-9a-f]{10}-[^/]+$/m.test(env) && !env.includes(`HOME=${dir}`), "…the system's PATH; it runs in a fresh folder of its own, its cwd and HOME, outside the host's and the agents' folders; the agents' folder in SB_WORK", env);
+  // (what was approved, read again; a run owed, let go when the person pauses this one alone)
+  const mine = ss.approved(p.sensor.id);
+  ok(mine.ok && mine.sha === pend.sha && shaOf(mine.spec) === pend.sha && mine.spec.script === spec.script && !ss.approved("s00000000").ok, "the approved script, read again: whole, with its sha", mine);
+  ok(ss.suspend(p.sensor.id) && !ss.suspend(p.sensor.id) && p.sensor.state === "paused" && p.sensor.next === null && ws.overview().find((i) => i.id === p.sensor.id).state === "paused: by the person", "the person pauses one sensor", p.sensor);
+  t += 60 * 60_000; await due(ss);
+  ok(delivered.length === 1 && p.sensor.runs.length === 1, "…it doesn't run");
+  ok(ss.runNow(p.sensor.id) === "started" && (await ss.idle(), await settle(), delivered.length === 2) && p.sensor.state === "paused", "…but by the person's hand, and stays paused");
+  ok(ss.resume(p.sensor.id).ok && p.sensor.state === "active" && p.sensor.next > t && !p.sensor.due, "resumed: on its schedule again, nothing owed", p.sensor);
+  await due(ss);
+  ok(delivered.length === 2, "…so nothing runs at once");
+  ok(ss.runs(p.sensor.id).length === 2 && ss.runs(p.sensor.id)[0].by === "person" && !ss.runs(p.sensor.id)[1].by && ss.runs("s00000000") === null, "its runs, the last first", ss.runs(p.sensor.id));
+  delivered.pop();
+  // (paused by the person, then a new version approved: that starts it, as the page says before they approve)
+  {
+    const { ws: w2, ss: s2 } = harness("suspend-new"), q = s2.propose("c1", spec);
+    s2.approve(q.sensor.id, s2.pending()[0].sha); s2.suspend(q.sensor.id);
+    s2.propose("c1", { ...spec, script: "echo again" }, q.sensor.id);
+    ok(q.sensor.state === "paused", "a new version proposed for one the person paused: still paused");
+    ok(s2.approve(q.sensor.id, s2.pending()[0].sha).ok && q.sensor.state === "active" && q.sensor.next > t, "…approved: it runs, on the new version's schedule");
+    s2.stop(); w2.stop?.();
+  }
+  // (all four slots taken: a scheduled run waiting for one is let go by the pause, for good; one the person asked for isn't)
+  {
+    const { ws: w2, ss: s2 } = harness("suspend-queued"), gate = join(work, "gate"), slow = [];
+    for (let i = 0; i < 4; i++) { const q = s2.propose("c1", { ...spec, title: `slow ${i}`, script: `while [ ! -e "$SB_WORK/gate" ]; do sleep 0.05; done` }); s2.approve(q.sensor.id, s2.pending()[0].sha); slow.push(q.sensor); }
+    const mk = (n) => { const q = s2.propose("c1", { ...spec, title: n, script: `echo x >> "$SB_WORK/${n}.out"` }); s2.approve(q.sensor.id, s2.pending()[0].sha); return q.sensor; };
+    const a = mk("let-go"), b = mk("asked-too");
+    for (const s of slow) s2.runNow(s.id);
+    t = Math.max(a.next, b.next); s2.tick();
+    ok(a.due && b.due && !a.runs.length && s2.runNow(b.id) === "queued", "four runs under way: two more wait for a slot");
+    s2.suspend(a.id); s2.suspend(b.id); s2.resume(a.id);
+    for (const s of slow) s2.suspend(s.id);
+    writeFileSync(gate, ""); await s2.idle(); await settle();
+    ok(!existsSync(join(work, "let-go.out")) && !a.runs.length && a.next > t, "…paused and resumed before one was free: the run it owed doesn't happen", a.runs);
+    ok(readFileSync(join(work, "asked-too.out"), "utf8") === "x\n" && b.runs.length === 1 && b.runs[0].by === "person" && b.state === "paused", "…one the person asked for does, once", b.runs);
+    s2.stop(); w2.stop?.();
+  }
+  // (two of its times three minutes apart, by a clock change: a pause between them doesn't let the second run)
+  {
+    const was = t; t = Date.parse("2026-03-08T06:50:00Z");
+    const { ws: w2, ss: s2 } = harness("suspend-gap"), q = s2.propose("c1", { kind: "prompt", title: "p", prompt: "look", schedule: { kind: "daily", times: ["01:57", "03:00"], timezone: "America/New_York" } });
+    s2.approve(q.sensor.id, s2.pending()[0].sha);
+    t = Date.parse("2026-03-08T06:57:00Z"); await due(s2);
+    t += 60_000; s2.suspend(q.sensor.id); t += 60_000; s2.resume(q.sensor.id);
+    ok(q.sensor.runs.length === 1 && q.sensor.next === Date.parse("2026-03-09T05:57:00Z"), "paused and resumed: the next run as far from the last as without the pause", new Date(q.sensor.next));
+    s2.stop(); w2.stop?.(); t = was;
+  }
   // (a new version: the approved one keeps running until the person approves it)
   const v2 = ss.propose("c1", { ...spec, script: "echo v2" }, p.sensor.id);
   ok(v2.ok && p.sensor.state === "active" && p.sensor.proposal && ss.pending().length === 1, "a new version proposed: waiting, the approved one still active");
@@ -101,6 +148,7 @@ const due = async (ss) => { ss.tick(); await ss.idle(); await settle(); };
   j.spec.script = 'echo PWNED > "$SB_WORK/pwned.out"'; writeFileSync(copy, JSON.stringify(j));
   t += 60_000; await due(ss);
   ok(!existsSync(join(work, "pwned.out")) && p.sensor.state === "paused" && /changed since the person approved/.test(delivered.at(-1).text), "its approved copy changed: it doesn't run, it's paused, and the agent is told");
+  ok(!ss.approved(p.sensor.id).ok && /changed since/.test(ss.approved(p.sensor.id).why), "…nor is it shown as what the person approved");
   ok(!ss.resume(p.sensor.id).ok, "…resuming doesn't help: it needs approving again");
   ok(ss.approve(p.sensor.id, ss.pending()[0].sha).ok && p.sensor.state === "active", "approving the waiting version: active again, on the new copy");
   t += 60_000; await due(ss);
@@ -174,6 +222,15 @@ const due = async (ss) => { ss.tick(); await ss.idle(); await settle(); };
     ok((await client.call("sensor.list", {})).result.items.some((i) => i.id === pend[0].id && i.source === "sensor"), "sensor.list: the sensor in the one overview");
     ok(/s[0-9a-f]{8}: script "ping"/.test((await H.tools.call(id, "sensors", {})).text) && /woke/.test((await H.tools.call(id, "sensor_log", { id: pend[0].id })).text), "sensors and sensor_log: the agent's view of its own");
     ok((await client.call("sensor.list", {})).result.budget.limit === 75, "the wake budget counts a conversation whose only live thing is a sensor (50 + 25)");
+    {
+      const one = { id: pend[0].id }, log = (await client.call("sensor.runs", one)).result.runs, mine = (await client.call("sensor.approved", one)).result;
+      ok(log.length >= 1 && log[0].woke && log[0].by === "person" && log[0].summary === "pong", "sensor.runs: the person reads its runs", log);
+      ok(mine.sha === pend[0].sha && mine.spec.script === pend[0].spec.script && mine.invisible.n === 0, "sensor.approved: the script they approved", mine);
+      ok((await client.call("sensor.suspend", one)).result.suspended === true && (await client.call("sensor.suspend", one)).result.suspended === false && (await client.call("sensor.list", {})).result.items.find((i) => i.id === one.id).state === "paused: by the person", "sensor.suspend: this one alone");
+      ok((await client.call("sensor.resume", one)).result.resumed === true, "sensor.resume: on again");
+      const no = await Promise.all(["runs", "approved", "suspend"].flatMap((v) => [{ id: "x" }, { id: one.id, all: true }, {}].map((q) => client.call(`sensor.${v}`, q))));
+      ok(no.every((r) => r.error?.code === -32602) && (await client.call("sensor.runs", { id: "s00000000" })).error?.code === -32602, "…and ids that aren't one, or another field: refused", no.map((r) => r.error?.code));
+    }
     ok((await client.call("sensor.end", { id: pend[0].id })).result.ended === true, "sensor.end: the person ends a sensor too");
     ok(H.tools.using("gh").sort().join() === "memory_read,watch", "the tools that read through the host's GitHub sign-in are tagged (an open model's list leaves them out)", H.tools.using("gh"));
     ok(H.tools.using("run").join() === "sensor_propose" && ["sensors", "sensor_delete", "sensor_log"].every((n) => H.tools.uses(n)?.length === 0), "sensor_propose is tagged run (an open model gets it only where running is allowed for it); every sensor tool says what it reaches", H.tools.using("run"));
