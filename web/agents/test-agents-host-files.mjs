@@ -413,29 +413,29 @@ try {
 
     // (moved to where its view can't take it: a copy beside it, or in the view)
     const keys = async (k, code, vk, modifiers = 0) => { for (const type of ["rawKeyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk, modifiers }); };
-    writeFileSync(at("base6.txt"), "base"); writeFileSync(at("base7.ipynb"), book("x = 1"));
+    writeFileSync(at("base6.csv"), "base"); writeFileSync(at("base7.ipynb"), book("x = 1"));
     await leaveAll();
-    T = await typedElsewhere("base6.txt", " moved draft"); T.again();
-    // (and two other tabs' of the same file, closed since too)
-    for (const [i, text] of ["base second draft", "base third draft"].entries()) await ev(`(localStorage.setItem("sb-host-file-kept:" + ${JSON.stringify(JSON.stringify([LOC, "/proj/base6.txt", "gone" + i]))}, JSON.stringify({ text: "${text}", base: null, at: Date.now() - ${60000 * (i + 1)} })), true)`);
+    T = await typedElsewhere("base6.csv", " moved draft"); T.again();
+    // (and two other tabs' of the same file, closed since too; a file this browser shows in the pane, where one text waits)
+    for (const [i, text] of ["base second draft", "base third draft"].entries()) await ev(`(localStorage.setItem("sb-host-file-kept:" + ${JSON.stringify(JSON.stringify([LOC, "/proj/base6.csv", "gone" + i]))}, JSON.stringify({ text: "${text}", base: null, at: Date.now() - ${60000 * (i + 1)} })), true)`);
     T = await typedElsewhere("base7.ipynb", " # renamed draft"); T.again();
     // (neither is a tab of Home's: shown, its text would be saved before the file is moved)
     await go(`${origin}/agents/?speed=20&chat`); await ev(`(localStorage.removeItem("sb-home-tabs-v1"), true)`);
     await go(`${origin}/agents/?speed=20&home`);
     await until(says("connected"), 20000);
-    if (!(await seen(`!!${row("base6.txt")}`, 4000))) await press(row("proj/"));
-    await until(`!!${row("base6.txt")} && !!${row("base7.ipynb")}`, 15000);
+    if (!(await seen(`!!${row("base6.csv")}`, 4000))) await press(row("proj/"));
+    await until(`!!${row("base6.csv")} && !!${row("base7.ipynb")}`, 15000);
     const mine = `[...document.querySelectorAll('#side-files-body .ft-row.ft-place')].find((r) => r.dataset.place === "browser")`;
-    await ev(`(${row("base6.txt")}.focus(), true)`); await keys("x", "KeyX", 88, 2); await ev(`(${mine}.focus(), true)`); await keys("v", "KeyV", 86, 2);
+    await ev(`(${row("base6.csv")}.focus(), true)`); await keys("x", "KeyX", 88, 2); await ev(`(${mine}.focus(), true)`); await keys("v", "KeyV", 86, 2);
     const REG = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
-    for (let i = 0; i < 100 && existsSync(at("base6.txt")); i++) await sleep(100);
+    for (let i = 0; i < 100 && existsSync(at("base6.csv")); i++) await sleep(100);
     await sleep(1500);
     const inBrowser = await ev(`(async () => { const L = ${REG}; const out = {}; for (const e of await L.list("/")) if (/base6/.test(e.path)) out[e.path] = new TextDecoder().decode((await L.read(e.path)).bytes); return out; })()`);
-    if (!(await seen(`!!${row("base6.txt", "browser")}`, 3000))) await press(mine);
-    if (await seen(`!!${row("base6.txt", "browser")}`, 5000)) await press(row("base6.txt", "browser"));
+    if (!(await seen(`!!${row("base6.csv", "browser")}`, 3000))) await press(mine);
+    if (await seen(`!!${row("base6.csv", "browser")}`, 5000)) await press(row("base6.csv", "browser"));
     await seen(`/base/.test(${shown})`, 8000);
     const pane6 = await ev(shown), kept6 = await keptHere();
-    ok("HF-moved-browser", !existsSync(at("base6.txt")) && (/base moved draft/.test(JSON.stringify(inBrowser)) || /base moved draft/.test(pane6)) && ["second", "third"].every((x) => JSON.stringify(inBrowser).includes(`base ${x} draft`)) && !/browser|base6/.test(kept6), "three closed tabs' texts, its file moved to this browser: there, in its view or as a copy, and kept no more under the host", { inBrowser, pane6, kept6 });
+    ok("HF-moved-browser", !existsSync(at("base6.csv")) && (/base moved draft/.test(JSON.stringify(inBrowser)) || /base moved draft/.test(pane6)) && ["second", "third"].every((x) => (JSON.stringify(inBrowser) + pane6).includes(`base ${x} draft`)) && !/browser|base6/.test(kept6), "three closed tabs' texts, its file moved to this browser: there, in its view or as a copy, and kept no more under the host", { inBrowser, pane6, kept6 });
     const kept7 = (await keptHere()).slice(0, 600);
     await ev(`(${row("base7.ipynb")}.focus(), true)`); await keys("F2", "F2", 113);
     await until(`!!document.querySelector("#side-files-body input")`, 5000);
