@@ -2743,9 +2743,9 @@ export function createNotebook(root, opts = {}) {
     const cls = cell.el.classList;
     // (a Run waiting behind another action: what the action before its own says (the one in flight: done; a reset after
     // a language switch: stale) doesn't clear its queued mark; its own action's queued, or an error (which never
-    // queues it), ends the wait, and is shown)
+    // queues it) or why it isn't run (a note), ends the wait, and is shown)
     if (cell.waitingRun) {
-      if (st.state === "stale" || st.state === "running" || st.state === "done") return;
+      if ((st.state === "stale" && !(st.why === "changed" && st.note)) || st.state === "running" || st.state === "done") return;
       cell.waitingRun = false;
     }
     clearProblem(cell);
@@ -4963,7 +4963,11 @@ export function createNotebook(root, opts = {}) {
       // type and metadata: a change here only is kept
       if (cellType(rc) !== c.type) {
         if (b && b.type === cellType(rc)) dirty = true;
-        else setType(c, rc.type);
+        else {
+          setType(c, rc.type);
+          // (prose made code there, its text the same: code that a Run already waiting never had on the page)
+          if (opts.holdRemote?.()) fromElsewhere.add(c.version = Object.freeze({ text: c.version.text }));
+        }
       }
       // (the host mark goes with the outputs it marks, whichever side's are kept, not with the metadata's merge)
       const localMark = c.type === "code" && sbOf(c).hostOutputs === true;
