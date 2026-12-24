@@ -9,12 +9,11 @@ import type { chatHere } from "../chat-here";
 import type { DelegateTasks } from "../delegate";
 import type { mountDelegate } from "../delegate-ui";
 import type { Host } from "./pane";
-import { linuxOrigin } from "../../workspace/linux-origin";
 
 // (Claude and Codex in the browser (page/linux.ts, linux-frame.ts), declared before anything renders: only where this
 //  page has a Linux origin to frame (workspace/linux-origin.ts: DEV, or a loopback page given one), and, while they're
 //  new, only with localStorage lp-proto=1 (or on the prototype's own ports, 41959 and 41961, as before))
-export const LINUX_PROTO = !!linuxOrigin() && ((/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && (location.port === "41959" || location.port === "41961")) || (() => { try { return localStorage.getItem("lp-proto") === "1"; } catch { return false; } })());
+export const LINUX_PROTO = (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && (location.port === "41959" || location.port === "41961")) || (() => { try { return localStorage.getItem("lp-proto") === "1"; } catch { return false; } })();
 // (the in-browser agents: each chat's own agent, chosen per chat; nothing starts until a turn needs it)
 type LinuxAgents = {
   agentOf(chat: string): { name: string; short: string } | null;
