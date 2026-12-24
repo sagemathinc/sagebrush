@@ -556,7 +556,7 @@ function hostile(n: number, seed: number): Row[] {
       ...size % 4 ? [] : [`(${v}).reshape(-1, 4)`, `(${v}).reshape(4, -1).T`, `np.asfortranarray((${v}).reshape(-1, 4))`, `moved(${v}, 1).reshape(-1, 4)`]]);
   };
   const number = () => pick(["np.True_", "np.False_", "True", "np.float64(1.5)", "np.float64('nan')", "np.int64(3)", "np.int64(0)", "np.float32(0.5)", "np.int32(-2)", "2", "0", "0.5", "-0.0", "float('nan')", "2**53 + 1", "(1, 2.5)", "None"]);
-  const step = () => pick(["1", "-1", "3", "2**52", "-2**52", "2**53 - 1", "2**53 + 1", "-2**53 - 1", "2**63", "7*2**60"]);
+  const step = () => pick([1n, -1n, 3n, 2n ** 52n, -(2n ** 52n), 2n ** 53n - 1n, 2n ** 53n + 1n, -(2n ** 53n) - 1n, 2n ** 63n, 7n * 2n ** 60n]);
   const end = () => pick(["0", "1", "5", "-3", "len(a)", "2**53", "-2**54", "2**64"]);
   const range = () => `range(${end()}, ${end()}, ${step()})`;
   // (no arrays or numbers without a bound)
@@ -586,8 +586,12 @@ function hostile(n: number, seed: number): Row[] {
     const size = pick([4, 4, 8, 20, 21, 5]), large = pick([0, 0, 0, 0, 0, 8196]), kind = pick(kinds);
     const lines = Array.from({ length: pick([1, 1, 2, 2, 3]) }, line);
     // (each result in a variable of its own, as one of two types is refused)
-    lines.forEach((l, k) => { lines[k] = l.replace(/\bv\b/g, "v" + k); });
-    const v = "v" + (lines.length - 1);
+    let v = "x";
+    lines.forEach((l, k) => {
+      const uses = l.replace(/= v$/, "= " + v), makes = /\bv = /.test(uses);
+      lines[k] = uses.replace(/\bv = /g, `v${k} = `);
+      if (makes) v = "v" + k;
+    });
     const body = ["b, x = x, y", pick(["s = 0", "s = 0.0"]), `for i in range(${pick([1, 1, 2, 3])}):`, ...lines.map(l => "    " + l),
       ...pick([true, false, false]) ? ["a[len(a)]"] : [], `return ${pick([v, v + ", s", "b, " + v, `${v}, ${v}, x`, "x", "a, b, s"])}`].join("\n");
     const same = pick([true, true, false]);
