@@ -26,7 +26,7 @@ import { lastOpen, mayLeaveThread } from "./pane";
 import { submit as sendNow } from "./send";
 import { copyText, renderAll, renderComposer, schedule, scrollToEnd } from "./render";
 import { current, save, session, state } from "./session";
-import { draftsPending, flushDrafts, openedDraft, putDraft, readDrafts, setUnsent, showDraft, unsentIn } from "./drafts";
+import { draftsPending, earlyDrafts, flushDrafts, forgetEarly, openedDraft, putDraft, readDrafts, setUnsent, showDraft, unsentIn } from "./drafts";
 import { renderSidebar } from "./sidebar";
 import { answersIn, bar, forgetAnswers, mountQuestions, openOf, show as showQuestions, sync as syncQuestions } from "./questions";
 import { delegateUi, draftOf, editor, openArtifact, setHostAgents, setOpenArtifact } from "./state";
@@ -232,6 +232,7 @@ function listed(l: Live) {
   settle();
   for (const c of left) l.chats.close(c);
   if (ask.length) void letGo(l, ask);
+  earlyDrafts(isHere);
   if (first) goWanted();
   redraw();
 }
@@ -243,6 +244,7 @@ async function letGo(l: Live, ids: string[]) {
   if (!sure.length) return;
   for (const c of sure) { putDraft(c, ""); forgetAnswers(c, true); cache.drop(l.record.id, c); }
   flushDrafts();
+  forgetEarly(...sure);
   unpin(...sure);
   const lists = readJson<Record<string, ChatSummary[]>>(LISTS, {}), k = lists[l.record.id];
   if (Array.isArray(k)) { lists[l.record.id] = k.filter((c) => !sure.includes(c?.id)); writeJson(LISTS, lists); }
@@ -269,6 +271,7 @@ function opened() {
   setOpening(null);
   if (!ownerSettled()) { settle(); return; }
   begin();
+  earlyDrafts(isHere);
   if (session.chat(id)) {
     openedDraft(id, words);
     if (id === state.current && !fileMode) { setOpenArtifact(lastOpen(current())); renderAll(); scrollToEnd(true); }
@@ -282,6 +285,7 @@ function opened() {
 const want = (id: string) => { wanted = { id, from: state.current, text: unsentIn(state.current), said: current().entries.length, till: Date.now() + 60_000 }; };
 /** This page's hosts, new chats and unanswered messages as this browser kept them: once it's known whose they are. */
 let begun = false;
+const isHere = (id: string) => !!session.chat(id);
 function begin() { begun = true; sync(); restoreDrafts(); restoreSent(); }
 function unpin(...ids: string[]) { const p = readJson<Record<string, true>>(PINS, {}); if (ids.some((x) => p[x])) { for (const x of ids) delete p[x]; writeJson(PINS, p); } }
 const titleOf = (c: ChatSummary) => c.title || "New chat";
@@ -883,7 +887,7 @@ if (typeof window !== "undefined" && uiNext()) {
   hooks.paneShown.push(() => { if (!fileMode && drafts.has(state.current)) keepDrafts(); const l = !fileMode && openArtifact !== undefined ? hostOf(state.current) : undefined; if (l) keep(l, state.current); });
   hooks.start.push(() => {
     const ready = ourHosts() !== null, asked = new URLSearchParams(location.search).get("chat");
-    if (ready) begin();
+    if (ready) { begin(); earlyDrafts(isHere); }
     else {
       const id = asked ?? state.current;
       if (isHostChat(id) || isNewHostChat(id)) setOpening(newThread(id, "New chat"));
@@ -896,7 +900,7 @@ if (typeof window !== "undefined" && uiNext()) {
   onOurs.add(() => {
     if (begun) changed();
     else if (opening) opened();
-    else if (ownerSettled()) begin();
+    else if (ownerSettled()) { begin(); earlyDrafts(isHere); }
   });
   const changed = () => { sync(); settle(); };
   window.addEventListener(HOSTS_CHANGED, changed);
