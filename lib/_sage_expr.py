@@ -1101,6 +1101,15 @@ def _meet_i(c, f):
     return None if i is None else (R(f), R(i))
 
 
+def _own(c, f):
+    """The constant c = a + b*I in the ring of coefficients of f, a polynomial in several variables or a fraction of
+    them, when that is QQbar or a number field with a root of -1; else None."""
+    from _sage_frac import _own_i
+    B = (f._num if type(f).__name__ == "MFraction" else f).parent().base_ring()
+    i = _own_i(c, B)
+    return None if i is None or type(i) is Expression else i
+
+
 def _over_qqbar(f):
     """f is a polynomial in one variable over QQbar."""
     import sage_all as sa
@@ -1152,8 +1161,8 @@ class Expression:
             (True, True)
         """
         if self._gaussian:
-            from _sage_nf import _gaussian_field
-            return _gaussian_field()
+            from _sage_nf import _gaussian_coordinates
+            return _gaussian_coordinates()
         return SR_parent
 
     # --- arithmetic
@@ -1181,6 +1190,10 @@ class Expression:
             return NotImplemented
         if self._gaussian and (_exp_in_own_field(other) or _algebraic(other)):
             return self._gaussian_op(op, other, rev)
+        if type(other).__name__ == "FractionFieldElement" and (self._gaussian or other._num.parent().base_ring() is SR_parent):
+            return NotImplemented  # (I + 1/t, or 1/t over SR: the fraction's own sum)
+        if self._gaussian and op != "pow" and type(other).__name__ in ("MPolynomial", "MFraction") and _own(self, other) is not None:
+            return NotImplemented  # (a + I for a of K['a, b'], K with a root of -1: the polynomial's own sum)
         if self._gaussian and op != "pow" and (type(other).__name__ == "Polynomial_nf" or _over_qqbar(other)):
             # (y over QQbar or a number field with a root i of -1: i + y, a polynomial, as y + I)
             m = _meet_i(self, other)
@@ -1400,12 +1413,24 @@ class Expression:
         """
         if type(other) in (float, complex, bool):
             return NotImplemented
+        if self._gaussian and type(other).__name__ == "FractionFieldElement" and _DUNDER_REL[op] in ("==", "!="):
+            return self == other if _DUNDER_REL[op] == "==" else self != other
         return self._rel(_DUNDER_REL[op], other, left=True)
 
     def __eq__(self, o):
+        if self._gaussian and type(o).__name__ in ("MPolynomial", "MFraction") and (i := _own(self, o)) is not None:
+            return o == i
+        if self._gaussian and type(o).__name__ == "FractionFieldElement" and o._num.parent().base_ring() is not SR_parent:
+            r = o.__eq__(self)
+            return False if r is NotImplemented else r
         return self._rel("==", o) if not self._gaussian or type(o).__name__ not in ("Polynomial", "Polynomial_nf") and not _over_qqbar(o) else self._is_constant(o)
 
     def __ne__(self, o):
+        if self._gaussian and type(o).__name__ in ("MPolynomial", "MFraction") and (i := _own(self, o)) is not None:
+            return o != i
+        if self._gaussian and type(o).__name__ == "FractionFieldElement" and o._num.parent().base_ring() is not SR_parent:
+            r = o.__ne__(self)
+            return True if r is NotImplemented else r
         return self._rel("!=", o) if not self._gaussian or type(o).__name__ not in ("Polynomial", "Polynomial_nf") and not _over_qqbar(o) else not self._is_constant(o)
 
     def _is_constant(self, f):

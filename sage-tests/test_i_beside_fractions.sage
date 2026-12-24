@@ -54,3 +54,26 @@ for a in (I, 1 + 2*I, c, j, j/2 - 1, Q(3), I*0):
         print(T(lambda: a/f), T(lambda: f/(a + 5)), T(lambda: a*f), T(lambda: a - f))
 C4.<w> = CyclotomicField(4); C8.<e> = CyclotomicField(8); y = C8['y'].gen()
 print(T(lambda: w/y), T(lambda: (w + 1)/(y + e)), T(lambda: QuadraticField(5).gen()/y))
+# polynomials in several variables, fractions, floats, symbols, vectors and matrices over the parent of I
+K = parent(I); a, b = K['a,b'].gens(); t = K['t'].gen(); x, y = var('x,y'); V = vector(K, [1, I])
+print(a + b, a + I, I + a, I in K['a,b'], a + 3, 2*a, a^2, (a + b)^2, a/2, 1/a, gcd(a^2 - b^2, a - b), (a + 2*b).monomials(), (a*b + I)(I, 2), (a - I)*(a + I))
+print(T(lambda: t + 1.5), T(lambda: 1.5*t), T(lambda: t(1.5)), T(lambda: (t^2 + 1)(1.5)), T(lambda: t + CC(1,2)), T(lambda: (t + I)(0.5r)), t == 1.5, T(lambda: (a + I)(1.5, 2)))
+for c in (x, x*y, x + I, sin(x), sqrt(2), pi):
+    for f in (1/t, 1/(t + I), t, 1/a):
+        print(T(lambda: c*f), T(lambda: f*c), T(lambda: f/c), T(lambda: c/f), bool(f == c), T(lambda: f - c) if c in (x, x*y, x + I) else None)
+for c in (1.5, RDF(2), CC(1,2), 0.5r):
+    for f in (1/t, (t + I)/t):
+        print(T(lambda: c*f), T(lambda: f + c), T(lambda: f/c) if parent(c) is not float else None, f == c)
+for f in (matrix(K, 2, [1, I, -I, 2]), matrix(K, [[1, 2], [3, 4]]), identity_matrix(K, 2), MatrixSpace(K, 2)([1,2,3,4]), matrix([[t, I], [1, t]]), matrix([[a, I], [1, b]])):
+    print(f.parent())
+    print(f, f.det(), I*f, f*2 - f, f^2, f.transpose(), f == f*1, f == 1.5, f*vector(f.base_ring(), [1, 2]), sep='\n')
+print(T(lambda: matrix(K, 2, [1, I, -I, 2])*x), T(lambda: matrix(K, [[1, 2], [3, 4]]) + 1.5), T(lambda: matrix([[t, I], [1, t]])*a), T(lambda: matrix(QQ, [[1, 2], [3, 4]]) + V), sep='\n')
+print(matrix(K, [[1, I], [2, 3]]).inverse(), matrix(K, [[1, I], [2, 3]]).charpoly(), sep='\n')
+print(T(lambda: I*V), T(lambda: V.norm()), V.norm(1), T(lambda: V*x), T(lambda: V + vector(RDF, [1, 0])), V*V, V == vector([1, I]), T(lambda: vector([t, I])*2))
+for K2 in (QuadraticField(-1, 'j'), CyclotomicField(4), CyclotomicField(8), QuadraticField(2)):
+    g = K2.gen()
+    print(T(lambda: g*t), T(lambda: t + g), T(lambda: g/t), g in K['t'], T(lambda: K2['t'].gen()*t), K2['t'].gen() == t)
+for c in (QQbar(I), QQbar(3)):
+    print(T(lambda: c*t), T(lambda: t - c), T(lambda: t/c), c in K['t'], c in K, T(lambda: (t^2 + 1)(c)))
+print(K(QQbar(I)/2 + 1), QuadraticField(2)(AA(2).sqrt()/3), T(lambda: QuadraticField(2)['t'].gen() + RR['t'].gen()), T(lambda: 1/QuadraticField(2)['t'].gen() - x))
+print(T(lambda: 1/CC['t'].gen() + 1), T(lambda: ~RDF['t'].gen()), K(3 + 4*I).real(), K(3 + 4*I).imag(), K(3 + 4*I).log())

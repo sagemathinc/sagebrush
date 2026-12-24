@@ -73,8 +73,18 @@ def _over_sr(x):
     return type(x).__name__ in ("MPolynomial", "MFraction", "FractionFieldElement", "_TowerPolynomial") and _ffmat()._symbolic_several(x.parent())
 
 
+def _own_i(es):
+    """The entries es, some of them polynomials or their fractions: the built-in a + b*I as elements of their field,
+    parent(I), where es has no other symbolic entry (matrix([[t, I], [1, t]]) for t in QQ[t] is over QQ(I)[t])."""
+    if not any(getattr(x, "_gaussian", False) for x in es) or any(_is_sr_scalar(x) and not x._gaussian or _over_sr(x) for x in es):
+        return es
+    from _sage_nf import _gaussian_coordinates
+    K = _gaussian_coordinates()
+    return [K(x) if getattr(x, "_gaussian", False) else x for x in es]
+
+
 def _meets_polynomials(es):
-    return any(_over_sr(x) for x in es) or any(type(x).__name__ in _POLYNOMIALS for x in es) and not any(_is_sr_scalar(x) for x in es)
+    return any(_over_sr(x) for x in es) or any(type(x).__name__ in _POLYNOMIALS for x in es) and not any(_is_sr_scalar(x) for x in _own_i(es))
 
 
 def _one_ring(rows):
@@ -87,6 +97,10 @@ def _one_ring(rows):
     es = [x for r in rows for x in r]
     if not any(type(x).__name__ in _POLYNOMIALS for x in es):
         return None, rows
+    if any(getattr(x, "_gaussian", False) for x in es):
+        es = _own_i(es)
+        it = iter(es)
+        rows = [[next(it) for x in r] for r in rows]
     if any(_is_sr_scalar(x) for x in es) and not any(_over_sr(x) for x in es):
         # (over SR)
         return None, [[_symbolic_polynomial(x) for x in r] for r in rows]
@@ -317,6 +331,9 @@ def _over_one(f, op, left=False):
             if c is not None:
                 # (I is in QQ[I] in Sage, which meets RR in CC)
                 o = m._complexified(R.base_ring())(c)
+        if getattr(o, "_gaussian", False) and R is not sa.SR and not m._symbolic_several(R):
+            from _sage_nf import _gaussian_coordinates
+            o = _gaussian_coordinates()(o)  # (a + b*I, an element of a field)
         S = o.base_ring() if whole else sa.ZZ if isinstance(o, int) else sa.QQ if isinstance(o, _F) else m._scalar_parent(o)
         if whole and op != "/" and (R is sa.SR) != (S is sa.SR) and not m._symbolic_several(R) and not m._symbolic_several(S):
             # (over SR, as Sage)

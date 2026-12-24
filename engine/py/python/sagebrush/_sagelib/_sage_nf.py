@@ -472,8 +472,8 @@ class NumberField_absolute(_ParentMethods):
                 if name != self._name or self._n == 1:
                     raise NameError("unknown generator")
             return self(_eval_str(x, self._name, self.gen(), _sa().QQ))
-        if _is_expression(x) and _nf_embedded(self):
-            y = _more()._from_expression(x, self)
+        if (_is_expression(x) or _is_algebraic(x)) and _nf_embedded(self):
+            y = (_more()._from_expression if _is_expression(x) else _more()._from_algebraic)(x, self)
             if y is not None:
                 return y
         elif _is_expression(x):
@@ -594,6 +594,12 @@ class NumberField_absolute(_ParentMethods):
                     or x._K != self and _nf_embedded(self) and _more()._embedded_image(x, self) is not None)
         if isinstance(x, (int, _F, _sa().Rational)):
             return True
+        if _is_algebraic(x) and _nf_embedded(self):
+            try:
+                # (an element of AA is in no field with a complex embedding, as Sage)
+                return _more()._from_algebraic(x, self) is not None and (x.parent() is not _sa().AA or _more()._nf_real(self))
+            except TypeError:
+                return False
         if _inexact_number(x) and (self._emb is not None or hasattr(self, "_cyclotomic_order")):
             if (self._embedding_key is not None and self._embedding_key[0] == "complex"
                     and self._chosen_root()._is_real()):
@@ -1804,7 +1810,8 @@ def _more():
 _MORE = frozenset((
     "_common", "_in_field", "_number", "_order", "_polynomial_op", "_sign", "abs", "ceil", "conjugate", "divides", "factor", "floor",
     "gcd", "is_integer", "is_one", "is_prime", "is_square", "is_unit", "lcm", "n", "numerical_approx", "round", "sign", "xgcd"))
-_MORE_ELEMENT = _MORE | {"_principal", "_symbolic_", "denominator", "numerator", "sqrt"}  # (an absolute field's elements only)
+_MORE_ELEMENT = _MORE | {"_part", "_principal", "_symbolic_", "denominator", "imag", "imag_part", "log", "numerator", "real", "real_part",
+                         "sqrt"}  # (an absolute field's elements only)
 _LATE = frozenset(("__float__", "__complex__", "__int__", "__round__", "__abs__", "__floordiv__", "__rfloordiv__", "__rpow__", "__lt__",
                    "__le__", "__gt__", "__ge__"))
 
@@ -2670,45 +2677,21 @@ def _unique(K):
     return K
 
 
-class _GaussianField(NumberField_absolute):
-    """The parent of the distinguished I, whose elements use the symbolic wire format."""
-
-    def __eq__(self, other):
-        return self is other or other is not None and other is _COORDINATES
-
-    def __hash__(self):
-        return hash(_gaussian_coordinates())  # (equal, so with one hash)
-
-    def __call__(self, x):
-        from _sage_expr import Expression, I
-        if isinstance(x, Expression) and x._s.startswith(("n", "z")):
-            return x if x._gaussian else Expression(x._s, gaussian=True)
-        a, b = super().__call__(x)._c
-        return _q(a) + _q(b) * I
-
-    def gen(self, i=0):
-        if i != 0:
-            raise IndexError("only one generator")
-        return self([0, 1])
-
-    def __contains__(self, x):
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
-            return False
-
-
-_GAUSSIAN = None
-
-
 _COORDINATES = None
 
 
 def _gaussian_coordinates():
-    """The field of I once more, with elements a + b*I that have coordinates,
-    for polynomials over it: equal to the parent of I, and as in Sage not to
-    QuadraticField(-1, 'I')."""
+    """The field of I, whose elements a + b*I have coordinates (I itself is an
+    expression that says it is in this field): as in Sage not equal to
+    QuadraticField(-1, 'I').
+
+    EXAMPLES::
+
+        sage: K = parent(I); K, K(I) == I, K.gen() == I, I in K, K == QuadraticField(-1, 'I')
+        (Number Field in I with defining polynomial x^2 + 1 with I = 1*I, True, True, True, False)
+        sage: matrix(K, [[1, I], [3, 4]]).det(), K['a,b'].gen(0) + I, vector(K, [1, I])*I
+        (-3*I + 4, a + I, (I, -1))
+    """
     global _COORDINATES
     if _COORDINATES is None:
         K = NumberField_absolute([1, 0, 1], "I", "1*I", irreducible=True)
@@ -2720,16 +2703,7 @@ def _gaussian_coordinates():
 def _both_q_i(K, L):
     """Whether one of K and L is the field of I and the other
     QuadraticField(-1, 'I'), which map to each other."""
-    mine = lambda F: F is _COORDINATES or type(F) is _GaussianField
-    return (mine(K) or mine(L)) and (K._uf, K._name, K._emb) == (L._uf, L._name, L._emb)
-
-
-def _gaussian_field():
-    global _GAUSSIAN
-    if _GAUSSIAN is None:
-        _GAUSSIAN = _GaussianField([1, 0, 1], "I", "1*I", irreducible=True)
-        _GAUSSIAN._embedding_key = ("complex", 1)
-    return _GAUSSIAN
+    return (K is _COORDINATES or L is _COORDINATES) and (K._uf, K._name, K._emb) == (L._uf, L._name, L._emb)
 
 
 def QuadraticField(D, name="a", names=None, **kwds):

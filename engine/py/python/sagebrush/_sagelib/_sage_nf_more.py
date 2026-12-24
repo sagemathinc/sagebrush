@@ -250,6 +250,35 @@ def _quadratic_parts(x):
     return x._c[0] - x._c[1] * h1 / 2, x._c[1] * s / 2, D
 
 
+def _gaussian_parts(x):
+    """The rational numbers (a, b) with x = a + b*I in the quadratic field of x, a field with a root of -1 and an
+    embedding; None for another field."""
+    t = _quadratic_parts(x) if _nf_embedded(x._K) else None
+    r = None if t is None or t[2] >= 0 else _rational_root(-t[2])
+    return None if r is None else (t[0], t[1] * r)
+
+
+def _vector_norm(xs, p):
+    """The norm (p = 1, 2 or Infinity) of the elements xs of a field of a + b*I, and the Euclidean one over a
+    quadratic field when its square is rational, in SR; None for any other."""
+    sa = _sa()
+    g = [_gaussian_parts(x) for x in xs]
+    if None in g:
+        t = [_quadratic_parts(x) for x in xs] if _nf_embedded(xs[0]._K) else [None]
+        if p != 2 or None in t:
+            return None
+        # (|p + q*sqrt(D)|^2 = p^2 + q^2*|D|, and 2*p*q*sqrt(D) in a real field)
+        if t[0][2] > 0 and sum(a * b for a, b, D in t):
+            return None
+        return sa.SR(sa.QQ(sum(a * a + b * b * abs(D) for a, b, D in t))).sqrt()
+    q = [a * a + b * b for a, b in g]
+    if p == 2:
+        return sa.SR(sa.QQ(sum(q))).sqrt()
+    if p == 1:
+        return sum((sa.SR(sa.QQ(c)).sqrt() for c in q), sa.SR(0))
+    return sa.SR(sa.QQ(max(q))).sqrt() if p == sa.Infinity else None
+
+
 def _gaussian_of(x):
     """(a, b), rational, with x = a + b*i for the i of x's field by its embedding (_i_of); None for another x."""
     from _sage_ffmat_nf import _i_of
@@ -292,9 +321,24 @@ def _from_expression(e, K):
         z = QQbar(e)
     except (TypeError, ValueError, NotImplementedError, ArithmeticError):
         return None
+    return _from_algebraic(z, K, e)
+
+
+def _from_algebraic(z, K, e=None):
+    """The element z of QQbar or AA in the number field K: a rational one in any field, another by the embedding of a
+    quadratic K; None where that is not known here, TypeError (which names e) when z is not in K.
+
+    EXAMPLES::
+
+        sage: K = QuadraticField(2); K(AA(2).sqrt()/3), QuadraticField(-1, 'i')(QQbar(I) + 1), QQbar(I) in K
+        (1/3*a, i + 1, False)
+    """
+    e = z if e is None else e
     m = z.minpoly()
     if m.degree() == 1:
         return K(-_F(m[0]))
+    if K._n != 2:
+        return None
     g = K.gen()
     D = _quadratic_parts(g)[2]
     if m.degree() == 2:
@@ -921,6 +965,44 @@ class ElementMethods:
             if c:
                 s = s + _expr(c) * exp(_expr(_F(2 * k, n)) * pi * I)
         return s
+
+    def real(self):
+        """The real part of an element a + b*i, in QQ; an element of a field with a real embedding itself.
+
+        EXAMPLES::
+
+            sage: z = parent(I)(3 + 4*I); z.real(), z.imag(), z.log()
+            (3, 4, log(4*I + 3))
+            sage: a = QuadraticField(2).gen(); a.real(), a.imag()
+            (a, 0)
+        """
+        return self._part("real")
+
+    def imag(self):
+        """The imaginary part of an element a + b*i, in QQ; 0 in a field with a real embedding."""
+        return self._part("imag")
+
+    def real_part(self):
+        """The real part of an element a + b*i, in QQ."""
+        return self._part("real_part")
+
+    def imag_part(self):
+        """The imaginary part of an element a + b*i, in QQ."""
+        return self._part("imag_part")
+
+    def _part(self, name):
+        t = _gaussian_parts(self)
+        if t is not None:
+            return _sa().QQ(t[name.startswith("imag")])
+        if len(name) == 4 and _nf_embedded(self._K) and _nf_real(self._K) and self._K._n == 2:
+            return self if name == "real" else _sa().QQ(0)
+        raise AttributeError("'%s' object has no attribute '%s'" % (type(self).__name__, name))
+
+    def log(self, *base):
+        """The logarithm of an element a + b*i, in SR."""
+        if _gaussian_parts(self) is None:
+            raise AttributeError("'%s' object has no attribute 'log'" % type(self).__name__)
+        return _sa().SR(self).log(*base)
 
     def denominator(self):
         """The least positive integer d with integer coordinates of d times the element.

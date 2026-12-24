@@ -961,6 +961,11 @@ class MPolynomialRing_(_ParentMethods):
             if len(cs) <= 1:
                 return self(cs[0] if cs else 0)
             raise TypeError("cannot convert %r into %r" % (x, self))
+        if getattr(x, "_gaussian", False):
+            from _sage_frac import _own_i
+            i = _own_i(x, self._base)
+            if i is not None and not hasattr(i, "_op"):
+                return self(i)
         if hasattr(x, "_s") and hasattr(x, "_op"):
             if self._base is _sa().SR:
                 # (the symbol t is a constant of SR['t, u'], not its variable)
@@ -2346,6 +2351,10 @@ class MPolynomial:
             TypeError: unsupported operand parent(s) for *: 'Ring of integers modulo 6' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7'
         """
         t = None
+        if getattr(o, "_gaussian", False):
+            from _sage_frac import _own_i
+            i = _own_i(o, self._ring._base)
+            o = o if i is None else i
         if op in _ARITHMETIC and type(o).__name__ == "Expression":
             t = _symbolic(self, o)
         elif op == "*" or op == "/" and not reflected:
@@ -3941,18 +3950,24 @@ def _common_parent(B, vals):
     return T
 
 
+def _own_value(B, x):
+    """The value x of a variable, the built-in a + b*I as an element of B where B is QQbar or a number field with a
+    root of -1."""
+    if getattr(x, "_gaussian", False) and (B is _sa().QQbar or _ring_kind(B) == "nf"):
+        from _sage_frac import _own_i
+        i = _own_i(x, B)
+        return x if i is None else i
+    return x
+
+
 def _value_over(B, x):
     """(x, zero) in the common parent of the ring B of the coefficients of a
     polynomial in one variable and the point x (TypeError: there is none);
     (x, None) if that is not known here."""
+    x = _own_value(B, x)
     P = getattr(x, "parent", None)
     if type(x) is int or callable(P) and P() is B:
         return x, None
-    if getattr(x, "_gaussian", False) and (B is _sa().QQbar or _ring_kind(B) == "nf"):
-        # (I is an element of B, if B has it)
-        from _sage_frac import _own_i
-        i = _own_i(x, B)
-        x = x if i is None else i
     _frac_more()._check_values(B, [x])
     T = _common_parent(B, [x])
     if T is not None:
@@ -3972,6 +3987,7 @@ def _evaluate_at(f, vals):
     if f._d and _nested(B):
         # (over a base ring with variables of its own, only the values of variables that occur count, as in Sage)
         vals = [v if any(e[i] for e in f._d) else 0 for i, v in enumerate(vals)]
+    vals = [_own_value(B, v) for v in vals]
     _frac_more()._check_values(B, vals)
     T = _common_parent(B, vals)
     if T is not None and (B.characteristic() or _ring_kind(B) == "nf"):
@@ -3979,6 +3995,9 @@ def _evaluate_at(f, vals):
         # GF(49): the terms alone might not meet)
         vals = [_to_parent(T, v) for v in vals]
     out = _evaluate(f, vals)
+    if T is None and type(out).__name__ == "NumberFieldElement" and any(type(v).__name__ == "Expression" for v in vals):
+        # (a constant at x is in SR, as in Sage)
+        return _sa().SR(out)
     if T is None or _sa().parent(out) is T:
         return out
     try:

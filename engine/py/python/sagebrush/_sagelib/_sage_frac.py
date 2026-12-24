@@ -258,6 +258,36 @@ def _inexact_ring(x):
     return None
 
 
+def _embedded_meet(a, b):
+    """The fraction a and b in the fractions over the real or complex field where they meet, when one is exact over a
+    number field with an embedding or over QQbar or AA, and the other a real or complex number, or a polynomial or a
+    fraction over such a field in the same variable; None for all else.
+
+    EXAMPLES::
+
+        sage: t = parent(I)['t'].gen(); 1/t + 1.5, (1/t*RDF(2)).parent()
+        ((1.50000000000000*t + 1.00000000000000)/t, Fraction Field of Univariate Polynomial Ring in t over Complex Double Field)
+        sage: t = QuadraticField(2)['t'].gen(); 1/t - RR['t'].gen()
+        (-t^2 + 1.00000000000000)/t
+    """
+    p, q = a._num, b._num if isinstance(b, FractionFieldElement) else b
+    from _sage_rpoly import _embedded_polynomial
+    C, number = _inexact_ring(q), True
+    if C is None:
+        x = p if type(p).__name__ == "PolynomialInexact" else q
+        if type(x).__name__ != "PolynomialInexact" or not hasattr(q, "variable_name") or q.variable_name() != p.variable_name():
+            return None
+        C, number = x.base_ring(), False
+    exact = q if type(p).__name__ == "PolynomialInexact" else p
+    if not _embedded_polynomial(exact):
+        return None
+    K = exact.base_ring()
+    import _sage_mpoly
+    P = _sage_mpoly._common_base(K, C)[p.variable_name()]
+    into = lambda f: FractionFieldElement(P(f._num.list()), P(f._den.list()), False)
+    return into(a), into(b) if q is not b else FractionFieldElement(P([b] if number else b.list()), P(1), False)
+
+
 def _pair(a, b, op, reverse=False):
     """a (a fraction or an element of a quotient) and b in their common
     parent, for the operator op; (a, None) if b is nothing they can meet.
@@ -269,6 +299,11 @@ def _pair(a, b, op, reverse=False):
         return a, b
     if isinstance(a, FractionFieldElement):
         R = a._num.parent()
+        if type(b).__name__ == "Expression" and not b._gaussian and not R.characteristic() and R.base_ring() is not _sa().SR:
+            return a, None  # (the expression's own sum, in SR)
+        t = _embedded_meet(a, b)
+        if t is not None:
+            return t
         if any(type(getattr(t, "_num", t)).__name__ in ("PolynomialInexact", "_TowerPolynomial") for t in (a, b)):
             p = b._num if isinstance(b, FractionFieldElement) else b
             kind = type(p).__name__
@@ -410,7 +445,8 @@ def _meet_fraction(a, b):
             b = _F(b)
             return a, FractionFieldElement(R(b.numerator), R(b.denominator))
         C = _exact_meet(B, P)
-        if C is None or not C.is_integral_domain() or C is not B and C != B and _foreign_nf_operand(b, R):
+        if C is None or not C.is_integral_domain() or C is not B and C != B and _foreign_nf_operand(b, R) and (
+                not type(B).__name__.startswith("NumberField")):
             return False
         n, d = b, None
     T = R if C is B or C == B else PolynomialRing(C, str(R.variable_name()))
@@ -678,6 +714,22 @@ class FractionFieldElement:
         if self._den == 1:
             return str(latex(self._num))
         return "\\frac{%s}{%s}" % (latex(self._num), latex(self._den))
+
+    def _symbolic_(self, R=None):
+        """The fraction as an expression, None if it has none (characteristic p, a field without an embedding).
+
+        EXAMPLES::
+
+            sage: t = QQ['t'].gen(); SR((t + 1)/(t^2 - 2)), 1/t + sqrt(2), 1/t*SR.var('x')
+            ((t + 1)/(t^2 - 2), sqrt(2) + 1/t, x/t)
+        """
+        if self._num.parent().characteristic():
+            return None
+        SR = _sa().SR
+        try:
+            return SR(self._num) / SR(self._den)
+        except TypeError:
+            return None  # (over a number field without an embedding)
 
     def _coerce(self, o):
         if isinstance(o, FractionFieldElement):

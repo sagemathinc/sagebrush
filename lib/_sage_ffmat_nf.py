@@ -15,8 +15,7 @@ def _nf_meet(R, S, a, b):
         return _nf_pushout(R, S)
     # (a number field without an embedding, and a relative one, meets
     # nothing else: Sage's TypeError.  With one, it meets SR, and AA (a
-    # real field) and QQbar, by its embedding, and the numerical fields:
-    # not modelled)
+    # real field), QQbar and the numerical fields, by its embedding)
     import _sage_nf
     K, X, c = (R, S, b) if a in ("nf", "rel") else (S, R, a)
     if not _sage_nf._nf_embedded(K):
@@ -25,6 +24,11 @@ def _nf_meet(R, S, a, b):
         return X
     if c == "AA":
         return X if _sage_nf._more()._nf_real(K) else None
+    if c == "num":
+        from _sage_mpoly import _join
+        J = _join(K, X)
+        if J is not None:
+            return J
     raise NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
 
 
@@ -92,11 +96,11 @@ def _i_scalar(K, o):
 
 def _nf_pushout(R, S):
     """Where two number fields R and S meet, as Sage: the one of two
-    cyclotomic fields the other maps into (R when each does); a relative
-    field, for its base field and the cyclotomic fields inside that; None
-    for fields of which neither holds the other, or without an embedding;
-    NotImplementedError where one holds the other by their embeddings
-    (QuadraticField(5) in CyclotomicField(5)): not modelled."""
+    cyclotomic fields the other maps into (R when each does), or the one
+    that holds the other by their embeddings; a relative field, for its base
+    field and the cyclotomic fields inside that; None for fields of which
+    neither holds the other, or without an embedding; NotImplementedError
+    where the base of a relative field holds the other: not modelled."""
     import _sage_nf
     for L, K in ((R, S), (S, R)):
         if _rel_base(L):
@@ -116,6 +120,10 @@ def _nf_pushout(R, S):
             return None
         if not (_sage_nf._more()._nf_inside(R, S) or _sage_nf._more()._nf_inside(S, R)):
             return None
+        from _sage_mpoly import _join
+        J = _join(R, S)
+        if J is not None:
+            return J
     raise NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
 
 
@@ -206,7 +214,7 @@ def _matrix_ring(R, S, op):
         if _sage_nf._nf_embedded(R) and _sage_nf._nf_embedded(S) and _cyclo_meet(R, S) is None:
             # (QuadraticField(5) in CyclotomicField(5), by their embeddings)
             inside = _sage_nf._more()._nf_inside
-            return S if inside(R, S) else R if inside(S, R) else None
+            return R if inside(S, R) else S if inside(R, S) else None
     if {a, b} == {"nf", "num"}:
         import _sage_nf
         K, N = (R, S) if a == "nf" else (S, R)

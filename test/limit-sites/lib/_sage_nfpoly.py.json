@@ -8,5 +8,10 @@
   "class": "none",
   "owner": "number fields",
   "reason": "Sage's TypeError for a named method (gcd, xgcd, quo_rem, lcm, divides, pow's modulus) given an operand that doesn't coerce into K[t]: semantics, not a limit"
+ },
+ "lib/_sage_nfpoly.py :: _beside_inexact :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % ((op, b.parent(), a._ring) if rev else (op, a._ring, b.parent()))) #0": {
+  "class": "none",
+  "owner": "Sage number fields",
+  "reason": "Sage's TypeError: a real algebraic number and a field with a complex embedding have no common parent"
  }
 }

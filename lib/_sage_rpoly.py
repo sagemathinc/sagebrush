@@ -187,6 +187,11 @@ def _algebraic_poly(x):
     return qb is not None and type(x).__name__ == "Polynomial_ff" and x.base_ring() in (qb.AA, qb.QQbar)
 
 
+def _embedded_polynomial(x):
+    """Whether x is a polynomial over AA or QQbar, or over a number field with an embedding."""
+    return _algebraic_poly(x) or type(x).__name__ == "Polynomial_nf" and _embedded(x.base_ring())
+
+
 def _refuse_mixed(a, b):
     raise NotImplementedError("arithmetic with %s and %s together is not available in sagebrush yet" % (a, b))
 
@@ -476,8 +481,13 @@ class PolynomialRingInexact:
         return _sa().PolynomialRing(self, names)
 
     def fraction_field(self):
-        if type(self._base).__name__ not in ("_RealField", "RealField_"):
-            raise NotImplementedError("the fraction field of %r is not available in sagebrush yet" % (self,))
+        """The fractions of polynomials over a real or complex field: a common factor is not cancelled.
+
+        EXAMPLES::
+
+            sage: t = CC['t'].gen(); 1/t + 1/t, RDF['t'].gen()/2/RDF['t'].gen()
+            (2.00000000000000*t/t^2, 0.5*t/t)
+        """
         from _sage_frac import FractionField_
         return FractionField_(self)
 
@@ -823,13 +833,20 @@ class PolynomialInexact:
                 self._refuse_parents(other, rev, sym)
             o = R(other)
             return (o, self) if rev else (self, o)
-        if _algebraic_poly(other):
-            # (over the real or complex field, as Sage: AA[x] beside RR[x] in RR[x], QQbar[x] in CC[x])
+        if _embedded_polynomial(other) and (type(other).__name__ != "Polynomial_nf" or other.variable_name() == R._name):
+            # (over the real or complex field, as Sage: AA[x] beside RR[x] in RR[x], QQbar[x] in CC[x], a number
+            # field's by its embedding)
             if other.variable_name() != R._name:
                 self._refuse_parents(other, rev, sym)
-            from _sage_ffmat import _complexified
-            S = self._ring_over(_complexified(R._base) if other.base_ring() is _sys.modules["_sage_qqbar"].QQbar else R._base)
+            from _sage_mpoly import _join
+            S = self._ring_over(_join(R._base, other.base_ring()))
             o, a = PolynomialInexact(S, [S._base(c) for c in other.list()]), self._in(S)
+            return (o, a) if rev else (a, o)
+        if type(other).__name__ == "NumberFieldElement" and _embedded(other.parent()):
+            # (a number of a field with an embedding: w*t for w in QQ(sqrt(2)) and t in RR[t] is in RR[t], as Sage)
+            from _sage_mpoly import _join
+            S = self._ring_over(_join(R._base, other.parent()))
+            o, a = PolynomialInexact(S, [S._base(other)]), self._in(S)
             return (o, a) if rev else (a, o)
         _refuse_foreign(self, other, rev, sym)
         s = _scalar(other)
@@ -895,11 +912,14 @@ class PolynomialInexact:
         r = self._symbolic(other, lambda a, b: a / b, False)
         if r is not None and r is not NotImplemented:
             return r
-        if isinstance(other, PolynomialInexact) or type(other).__name__ == "Polynomial" or _algebraic_poly(other):
+        if isinstance(other, PolynomialInexact) or type(other).__name__ == "Polynomial" or _embedded_polynomial(other):
             if other.variable_name() != self._ring._name:
                 _refuse_types(self, other)
             a, b = self._operands(other, False, "/")
             return a.parent().fraction_field()(a, b)
+        if type(other).__name__ == "NumberFieldElement" and _embedded(other.parent()):
+            a, b = self._operands(other, False, "/")
+            return a._divide(b._c[0]) if b else a / 0
         _refuse_foreign(self, other, False, "/")
         s = _scalar(other)
         if s is None:
@@ -918,8 +938,8 @@ class PolynomialInexact:
     def __rtruediv__(self, other):
         if type(other) is complex and not self._complex_divides():
             _refuse_types(other, self)
-        algebraic = _algebraic_poly(other)
-        if (algebraic or type(other).__name__ == "Polynomial") and other.variable_name() != self._ring._name:
+        algebraic = _embedded_polynomial(other) or type(other).__name__ == "NumberFieldElement" and _embedded(other.parent())
+        if (_embedded_polynomial(other) or type(other).__name__ == "Polynomial") and other.variable_name() != self._ring._name:
             _refuse_types(other, self)
         if not algebraic:
             _refuse_foreign(self, other, True, "/")
@@ -928,6 +948,9 @@ class PolynomialInexact:
             return NotImplemented
         a, b = p
         return a.parent().fraction_field()(a, b)
+
+    def __invert__(self):
+        return self._ring(1) / self
 
     def _quo_rem(self, divisor):
         """Long division at the coefficient precision, dropping the
