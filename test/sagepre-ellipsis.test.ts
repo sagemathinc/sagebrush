@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseEllipsis, preparse, stripLiterals } from "../src/sagepre";
+import { parseEllipsis, preparse, readCode } from "../src/sagepre";
 
 // Sage's ellipsis ranges ([a..b], (a..b), [a,b..c; s]) in one pass: the same text as the rewrite it replaces, which
 // searched again from the start for each `..` and scanned across the source for each one's block, so (number of `..`)
@@ -74,7 +74,7 @@ test("ellipsis ranges: the same text as the old rewrite, on Sage programs and ge
   ]) assert.equal(parseEllipsis(src), want, src);
   // every Sage program of the sage-tests, as the preparser sees it (literals and comments out)
   const dir = join(__dirname, "..", "..", "sage-tests");
-  for (const f of readdirSync(dir)) if (f.endsWith(".sage")) check(stripLiterals(readFileSync(join(dir, f), "utf8"))[0], f);
+  for (const f of readdirSync(dir)) if (f.endsWith(".sage")) check(readCode(readFileSync(join(dir, f), "utf8"))![0].text, f);
   // generated: nested brackets of every kind (mismatched and unclosed ones too), lists with .., ..., ;, commas at each level
   let seed = 1850;
   const rnd = (k: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >>> 12) % k; };

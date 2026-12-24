@@ -27,91 +27,154 @@ import sys
 
 _OPEN, _CLOSE = "([{", ")]}"
 
+# (a whole word: the if of `0 if"a"else 1` is no prefix f)
+_PREFIX = re.compile(r"(?<!\w)(?:[bft]?r|r?[bft]|u)\Z", re.I)
+# In code: a run without strings, comments, brackets and what may end a field; in a string: a run of plain text, an
+# escape (r"\"" has a quote in it, raw or not), and \N{EM DASH}, a character and not a field unless the string is raw
+_RUN = re.compile(r"""[^#'"()\[\]{}:!]+""")
+_COMMENT = re.compile(r"[^\r\n]*")
+_TEXT = re.compile(r"""[^\\'"{}\r\n]+""")
+_ESCAPE = re.compile(r"\\(?:\r\n|.)?", re.S)
+_NAMED = re.compile(r"""\\N\{[^{}'"\\\r\n]*\}?""")
 
-def _literal_end(code, i, field=False):
-    """The end of the comment or string literal that starts at code[i] (a # or a quote).
-
-    field: code[i] is in an f-string's replacement field, where a comment also ends at a bare carriage return, and an
-    f-string's own fields are skipped whole, so a quote they reuse (PEP 701) does not end it: f"{ ":" }" in a field."""
-    n = len(code)
-    c = code[i]
-    if c == "#":
-        m = re.compile(r"[\r\n]" if field else r"\n").search(code, i)
-        return n if m is None else m.start()
-    triple = code.startswith(c * 3, i)
-    q = c * 3 if triple else c
-    k = i
-    while k and code[k - 1].isalpha():
-        k -= 1
-    fstr = field and code[k:i].lower() in ("f", "rf", "fr")
-    j = i + len(q)
-    while j < n:
-        if code[j] == "\\":
-            j += 2
-            continue
-        if code.startswith(q, j):
-            return j + len(q)
-        if not triple and code[j] == "\n":
-            break
-        if fstr and code[j] == "{":
-            if code[j + 1:j + 2] == "{":
-                j += 2
-                continue
-            j = _field_end(code, j)
-            continue
-        j += 1
-    return j
+# The f-strings and fields open at once that are read: past 149 f-strings, each with a field and two more in its format
+# specs, Python refuses the source ("too many nested f-strings or t-strings")
+_MAX_OPEN = 1000
 
 
-def _field_end(code, j):
-    """The end of the f-string replacement field that starts at code[j] (a {), with the fields nested in its spec."""
-    n, depth, j = len(code), 0, j + 1
-    while j < n:
-        d = code[j]
-        if d in "#'\"":
-            j = _literal_end(code, j, True)
-            continue
-        if d in "([{":
-            depth += 1
-        elif d in ")]}":
-            if not depth:
-                break
-            depth -= 1
-        elif not depth and (d == ":" or d == "!" and code[j + 1:j + 2] != "="):
-            break
-        j += 1
-    # (its conversion and format spec: a { starts a nested field, a } ends this one)
-    while j < n:
-        if code[j] == "{":
-            j = _field_end(code, j)
-            continue
-        if code[j] == "}":
-            return j + 1
-        j += 1
-    return n
+class _Code:
+    """Code, the source itself or an f-string field's expression, with its strings and comments taken out: each is a
+    placeholder \\0N\\0 in the text (a string's prefix stays before it).
+
+    around: the f-string whose field it is (None: the source); end: what ends the field, one of ! : }; done: its
+    Python, for a field with its {."""
+
+    def __init__(self, around=None):
+        self.text, self.lits, self.around, self.end, self.done = [], [], around, "", ""
+
+    def literal(self, lit):
+        self.text.append("\0%d\0" % len(self.lits))
+        self.lits.append(lit)
 
 
-def _strip(code):
-    """String literals and comments replaced by \\0N\\0 placeholders."""
-    lits = []
-    out = []
-    i, n = 0, len(code)
+class _String:
+    """A string from its opening quote on, parts: its text as written and, if it has fields, their code.
+
+    around: the f-string it is in a field of, or None; quotes: those of the one-quote f-strings around its fields' code,
+    its own included."""
+
+    def __init__(self, quote, prefix, around, parts):
+        self.quote, self.around, self.parts = quote, around, parts
+        self.raw, self.fields = "r" in prefix, "f" in prefix or "t" in prefix
+        self.quotes = (around.quotes if around else "") + (quote if len(quote) == 1 else "")
+
+
+def _read(source):
+    """The source's code, and every field's in the order they open (so an inner one comes after those around it); None
+    when f-strings are nested past Python's limit.
+
+    One pass, with the open strings and fields on a stack, reading them as CPython 3.12 and later do (src/py-scan.ts
+    is the same scanner): a field is code, with its own strings, comments, line breaks and f-strings, whatever quotes
+    these use (PEP 701); {{ and }} are text, but not in a format spec, where a { always opens a field.  A string left
+    open ends at its line's end, or the source's, and no text is lost."""
+    root = _Code()
+    codes = [root]
+    # (the open strings and fields: [the _Code or _String, open brackets, whether a field is past its ! or a string
+    #  is in a format spec])
+    stack = [[root, 0, False]]
+    i, n = 0, len(source)
     while i < n:
-        c = code[i]
-        if c in "#'\"":
-            # (a string prefix, r, b, f, ..., stays in the code)
-            j = _literal_end(code, i)
-            lits.append(code[i:j])
-            out.append("\0%d\0" % (len(lits) - 1))
-            i = j
-            continue
-        out.append(c)
-        i += 1
-    return "".join(out), lits
-
-
-def _restore(code, lits):
-    return re.sub(r"\0(\d+)\0", lambda m: lits[int(m.group(1))], code)
+        top = stack[-1]
+        item, c = top[0], source[i]
+        if isinstance(item, _Code):
+            # (a conversion's text is the f-string's)
+            put = item.around.parts.append if top[2] else item.text.append
+            field = item.around is not None and not top[1]
+            if c == "#":
+                j = _COMMENT.match(source, i).end()
+                if top[2]:
+                    put(source[i:j])
+                else:
+                    item.literal(source[i:j])
+            elif c in "'\"":
+                q = c * 3 if source.startswith(c * 3, i) else c
+                j = i + len(q)
+                p = _PREFIX.search(source, max(0, i - 3), i)
+                # (one in a conversion, x!"a", which Python refuses, is more of the text around it)
+                f = _String(q, p.group().lower() if p else "", item.around, item.around.parts if top[2] else [])
+                f.parts.append(q)
+                if not top[2]:
+                    item.literal(f)
+                stack.append([f, 0, False])
+            elif c == "}" and field:
+                j = i + 1
+                item.end = item.end or c
+                item.around.parts.append(c)
+                stack.pop()
+            elif c in _OPEN:
+                j = i + 1
+                top[1] += 1
+                put(c)
+            elif c in _CLOSE:
+                j = i + 1
+                top[1] = max(0, top[1] - 1)
+                put(c)
+            elif c == ":" and field:
+                # (a : outside brackets always starts the spec, f'{x:=>8}': a walrus in a field is parenthesised)
+                j = i + 1
+                item.end = item.end or c
+                item.around.parts.append(c)
+                stack.append([item.around, 0, True])
+            elif c == "!" and field and not top[2] and source[i + 1:i + 2] != "=":
+                j = i + 1
+                item.end, top[2] = c, True
+                item.around.parts.append(c)
+            else:
+                m = _RUN.match(source, i)
+                j = m.end() if m else i + 1
+                put(source[i:j])
+        else:
+            # (the string's text, or a format spec's in it, then above the spec's field)
+            spec, put = top[2], item.parts.append
+            if c == "\\":
+                if item.fields and source[i + 1:i + 2] in ("{", "}"):
+                    j = i + 1
+                else:
+                    m = _NAMED.match(source, i) if item.fields and not item.raw else None
+                    j = (m or _ESCAPE.match(source, i)).end()
+                put(source[i:j])
+            elif source.startswith(item.quote, i) or len(item.quote) == 1 and c in "\r\n":
+                # (closed, or left open at its line's end, or in a spec, for Python to refuse)
+                j = i if c in "\r\n" else i + len(item.quote)
+                put(source[i:j])
+                while stack[-1][0] is not item or stack[-1][2]:
+                    stack.pop()
+                stack.pop()
+            elif item.fields and c == "{":
+                if not spec and source[i + 1:i + 2] == "{":
+                    j = i + 2
+                    put("{{")
+                else:
+                    j = i + 1
+                    code = _Code(item)
+                    codes.append(code)
+                    put(code)
+                    stack.append([code, 0, False])
+            elif item.fields and c == "}":
+                j = i + 1
+                if spec:
+                    del stack[-2:]
+                elif source[i + 1:i + 2] == "}":
+                    j = i + 2
+                put(source[i:j])
+            else:
+                m = _TEXT.match(source, i)
+                j = m.end() if m else i + 1
+                put(source[i:j])
+        i = j
+        if len(stack) > _MAX_OPEN:
+            return None
+    return codes
 
 
 def _containing_block(code, i):
@@ -225,9 +288,9 @@ def _statements(s):
 
 
 def _trailing_comment(line, lits):
-    # (the line without its comment, and the comment: a placeholder of a literal starting with '#', last on the line)
+    # (the line without its comment, and the comment: a placeholder too, last on the line)
     c = re.search(r"\s*(\0(\d+)\0)\s*$", line)
-    if c and lits and lits[int(c.group(2))].startswith("#"):
+    if c and lits and isinstance(lits[int(c.group(2))], str):
         return line[:c.start()], c.group(1)
     return line, ""
 
@@ -318,17 +381,13 @@ def _expression(code):
     return code
 
 
-def _literals(code, lits, quotes=None):
-    """The \\0N\\0 placeholders put back, each f-string's fields preparsed (and those of an f-string in a field).
-
-    quotes: in a field, the quotes of the f-strings around it that end with one character (None: not in a field)."""
+def _literals(text, code):
+    """The \\0N\\0 placeholders in the text put back, the code of an f-string's fields done before."""
     def lit(m):
-        prefix, s = m.group(1), lits[int(m.group(2))]
-        if re.search(r"[fF]", prefix):
-            s = _fstring(s, raw=bool(re.search(r"[rR]", prefix)), quotes=quotes)
-        return prefix + s
+        s = code.lits[int(m.group(1))]
+        return s if isinstance(s, str) else "".join([p if isinstance(p, str) else p.done for p in s.parts])
 
-    return re.sub(r"([rRbBuUfF]*)\0(\d+)\0", lit, code)
+    return re.sub(r"\0(\d+)\0", lit, text)
 
 
 def _requote(expr, quotes):
@@ -342,88 +401,43 @@ def _requote(expr, quotes):
                   expr)
 
 
-# (a backslash and the \\ or \N{...} name after it, in an f-string that isn't raw: \N{EM DASH} is text, not a field)
-_ESCAPE = re.compile(r"\\(?:\\|N\{[^{}]*\})")
-
-
-def _fstring(lit, raw=False, quotes=None):
-    # (the quotes its fields' strings can't use when it is in a field: its own, if one character, and those around it)
-    inside = (quotes or "") + ("" if lit[:3] in ("'''", '"""') else lit[:1])
-    # (fields: how many replacement fields are open past their expression, in a conversion or format spec, where a {
-    # always starts a nested field and a } ends the field: {{ and }} are escapes only in the literal text, so
-    # f'{x:{{8}.pop()}}' has the nested field {{8}.pop()})
-    out, i, fields = [], 0, 0
-    while i < len(lit):
-        c = lit[i]
-        esc = None if raw or c != "\\" else _ESCAPE.match(lit, i)
-        if esc:
-            out.append(esc.group())
-            i = esc.end()
-            continue
-        if c in "{}" and lit[i + 1:i + 2] == c and not fields:
-            out.append(c + c)
-            i += 2
-            continue
-        if c == "}" and fields:
-            fields -= 1
-        if c != "{":
-            out.append(c)
-            i += 1
-            continue
-        fields += 1
-        depth, j = 0, i + 1
-        while j < len(lit):
-            d = lit[j]
-            if d in "#'\"":
-                # (a string or comment in the field is skipped whole: its :, ! or brackets are not the field's)
-                j = _literal_end(lit, j, True)
-                continue
-            if d in "([{":
-                depth += 1
-            elif d in ")]":
-                depth -= 1
-            elif d == "}" and depth == 0:
-                break
-            elif d == "}":
-                depth -= 1
-            elif d == ":" and depth == 0:
-                # (a top-level : always starts the format spec, f'{x:=>8}': a walrus in a field is parenthesised)
-                break
-            elif d == "!" and depth == 0 and lit[j + 1:j + 2] != "=":
-                break
-            j += 1
-        inner, ls = _strip(lit[i + 1:j])
-        expr = _expression(inner)
-        if quotes is not None:
-            # (an f-string in another's field: the strings the preparser adds take a quote that none of the f-strings
-            # around them ends with, as Sage writes them, so the code is the same on every Python version)
-            expr = _requote(expr, inside)
-        elif lit[:1] == "'" and lit[:3] != "'''" and sys.version_info < (3, 12):
-            # (before Python 3.12 a field can't reuse its string's quote, though a '''-string's field can use ':
-            # the quotes the preparser adds, ComplexNumber(0, '1'), are then the other kind; from 3.12 on they stay
-            # as Sage writes them, so a debug field, f'{1j=}', shows Sage's text; the field's own strings are still
-            # placeholders here)
-            debug = re.fullmatch(r"(.*[^=!<>])(=\s*)", inner, re.S)
-            text = _literals(_expression(debug.group(1)), ls, inside) + debug.group(2) if debug else ""
-            if debug and "'" in text and not raw:
-                # (a debug field whose text has the string's quote: written out as the literal text Python 3.12
-                # would show, quote escaped, then the value, as = gives it: repr unless a conversion or a format
-                # spec follows; so f'{1j=}' shows ComplexNumber(0, '1')= on 3.10 too.  Not in a raw string, where
-                # \' keeps its backslash: there Sage's preparse() itself writes rf'{ComplexNumber(0, "1")=}')
-                esc = text.replace("\\", "\\\\").replace("{", "{{").replace("}", "}}").replace("'", "\\'")
-                out.append(esc + "{" + _literals(_expression(debug.group(1)).replace("'", '"'), ls, inside)
-                           + ("!r" if lit[j:j + 1] == "}" else ""))
-                i = j
-                continue
-            expr = expr.replace("'", '"')
-        out.append("{" + _literals(expr, ls, inside))
-        i = j
-    return "".join(out)
+def _field(code):
+    """An f-string's field from its { to the end of its expression, preparsed."""
+    fstring, inner = code.around, "".join(code.text)
+    expr = _expression(inner)
+    if fstring.around is not None:
+        # (an f-string in another's field: the strings the preparser adds take a quote that none of the f-strings
+        # around them ends with, as Sage writes them, so the code is the same on every Python version)
+        expr = _requote(expr, fstring.quotes)
+    elif fstring.quote == "'" and sys.version_info < (3, 12):
+        # (before Python 3.12 a field can't reuse its string's quote, though a '''-string's field can use ':
+        # the quotes the preparser adds, ComplexNumber(0, '1'), are then the other kind; from 3.12 on they stay
+        # as Sage writes them, so a debug field, f'{1j=}', shows Sage's text; the field's own strings are still
+        # placeholders here)
+        debug = re.fullmatch(r"(.*[^=!<>])(=\s*)", inner, re.S)
+        text = _literals(_expression(debug.group(1)), code) + debug.group(2) if debug else ""
+        if debug and "'" in text and not fstring.raw:
+            # (a debug field whose text has the string's quote: written out as the literal text Python 3.12
+            # would show, quote escaped, then the value, as = gives it: repr unless a conversion or a format
+            # spec follows; so f'{1j=}' shows ComplexNumber(0, '1')= on 3.10 too.  Not in a raw string, where
+            # \' keeps its backslash: there Sage's preparse() itself writes rf'{ComplexNumber(0, "1")=}')
+            esc = text.replace("\\", "\\\\").replace("{", "{{").replace("}", "}}").replace("'", "\\'")
+            return (esc + "{" + _literals(_expression(debug.group(1)).replace("'", '"'), code)
+                    + ("!r" if code.end == "}" else ""))
+        expr = expr.replace("'", '"')
+    return "{" + _literals(expr, code)
 
 
 def preparse(source):
     """Sage source to Python source (for `from sagebrush.sage import *`)."""
-    code, lits = _strip(source)
-    code = _expression(code)
-    code = "\n".join(_calculus(_generators(line, lits), lits) for line in code.split("\n"))
-    return _literals(code, lits)
+    # (a NUL, which Python refuses, is the placeholders')
+    codes = None if "\0" in source else _read(source)
+    if codes is None:
+        return source
+    # (inner fields first, so each one's text is made once from theirs, without recursion)
+    for code in reversed(codes[1:]):
+        code.done = _field(code)
+    root = codes[0]
+    text = _expression("".join(root.text))
+    text = "\n".join(_calculus(_generators(line, root.lits), root.lits) for line in text.split("\n"))
+    return _literals(text, root)

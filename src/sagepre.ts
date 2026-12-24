@@ -13,135 +13,83 @@
 //   R.0                        R.gen(0)
 //   R.<x,y> = ...              R = ...; (x, y,) = R._first_ngens(2)
 //   f(x, y) = expr             __tmp__=var("x,y"); f = symbolic_expression(expr).function(x,y)
+//
+// An f-string's fields are code (a t-string's too), read as Python 3.12 and later read them: src/py-scan.ts.
+import { PyScanner, type PyFrame } from "./py-scan";
 
-/** The end of the comment or string literal that starts at code[i] (a # or a quote).
- *
- *  field: code[i] is in an f-string's replacement field, where a comment also ends at a bare carriage return, and an
- *  f-string's own fields are skipped whole, so a quote they reuse (PEP 701) does not end it: f"{ ":" }" in a field. */
-function literalEnd(code: string, i: number, field = false): number {
-  const n = code.length, c = code[i];
-  if (c === "#") {
-    const m = (field ? /[\r\n]/g : /\n/g);
-    m.lastIndex = i;
-    const e = m.exec(code);
-    return e ? e.index : n;
-  }
-  const triple = code.startsWith(c.repeat(3), i);
-  const q = triple ? c.repeat(3) : c;
-  let k = i;
-  while (k && /[A-Za-z]/.test(code[k - 1])) k--;
-  const fstr = field && ["f", "rf", "fr"].includes(code.slice(k, i).toLowerCase());
-  let j = i + q.length;
-  while (j < n) {
-    if (code[j] === "\\") { j += 2; continue; } // r"\"" is still a quote inside, raw or not
-    if (code.startsWith(q, j)) return j + q.length;
-    if (!triple && code[j] === "\n") break; // unterminated: leave it to the parser
-    if (fstr && code[j] === "{") {
-      j = code[j + 1] === "{" ? j + 2 : fieldEnd(code, j);
-      continue;
+/** Code, the source itself or an f-string field's expression, with its strings and comments taken out: each is a
+ *  placeholder \0N\0 in the text (a string's prefix stays before it). */
+type Code = {
+  text: string;
+  lits: (string | FString)[];
+  /** The quotes of the one-quote f-strings around it, and whether these are two or more, one in a field of another. */
+  quotes: string;
+  nested: boolean;
+};
+/** An f-string from its opening quote on: its text as written and its fields' expressions. */
+type FString = { parts: (string | Code)[]; quotes: string };
+
+// The f-strings and fields open at once that are read: past 149 f-strings, each with a field and two more in its format
+// specs, Python refuses the source ("too many nested f-strings or t-strings")
+const PY_MAX_FRAMES = 1000;
+
+/** The source's code, and every field's in the order they open (so an inner one comes after those around it); null
+ *  when f-strings are nested past Python's limit. In one pass, whatever the nesting. */
+export function readCode(source: string): Code[] | null {
+  const scan = new PyScanner();
+  const root: Code = { text: "", lits: [], quotes: "", nested: false }, all = [root];
+  // (what the text read goes to: a Code, or the f-string that a field's conversion and format spec belong to)
+  const into: (Code | FString)[] = [root];
+  let at = 0; // (the text before it is placed)
+  const place = (i: number) => {
+    const t = into[into.length - 1], s = source.slice(at, i);
+    if (s) {
+      if ("lits" in t) t.text += s;
+      else t.parts.push(s);
     }
-    j++;
-  }
-  return j;
-}
-
-/** The end of the f-string replacement field that starts at code[j] (a {), with the fields nested in its spec. */
-function fieldEnd(code: string, j: number): number {
-  const n = code.length;
-  let depth = 0;
-  for (j++; j < n; j++) {
-    const d = code[j];
-    if (d === "#" || d === "'" || d === '"') { j = literalEnd(code, j, true) - 1; continue; }
-    if ("([{".includes(d)) depth++;
-    else if (")]}".includes(d)) {
-      if (!depth) break;
-      depth--;
-    } else if (!depth && (d === ":" || (d === "!" && code[j + 1] !== "="))) break;
-  }
-  // (its conversion and format spec: a { starts a nested field, a } ends this one)
-  while (j < n) {
-    if (code[j] === "{") { j = fieldEnd(code, j); continue; }
-    if (code[j] === "}") return j + 1;
-    j++;
-  }
-  return n;
-}
-
-/** Replace string literals and comments by placeholders \0N\0; returns the
- *  code and the literals (restored by `restore`). */
-export function stripLiterals(code: string): [string, string[]] {
-  const lits: string[] = [];
-  let out = "";
-  let i = 0;
-  const n = code.length;
-  while (i < n) {
-    const c = code[i];
-    if (c === "#" || c === "'" || c === '"') {
-      // a string prefix (r, b, f, u, rb, ...) stays in the code
-      const j = literalEnd(code, i);
-      lits.push(code.slice(i, j));
-      out += `\0${lits.length - 1}\0`;
-      i = j;
-      continue;
-    }
-    out += c;
-    i++;
-  }
-  return [out, lits];
-}
-
-export const restore = (code: string, lits: string[]) => code.replace(/\0(\d+)\0/g, (_, k) => lits[+k]);
-
-// (a backslash and the \\ or \N{...} name after it, in an f-string that isn't raw: \N{EM DASH} is text, not a field)
-const FSTRING_ESCAPE = /\\(?:\\|N\{[^{}]*\})/y;
-
-/** An f-string's replacement fields, preparsed (not their format specs). */
-function preparseFString(lit: string, raw: boolean, f: (code: string) => string): string {
-  // (fields: how many replacement fields are open past their expression, in a conversion or format spec, where a {
-  // always starts a nested field and a } ends the field: {{ and }} are escapes only in the literal text, so
-  // f'{x:{{8}.pop()}}' has the nested field {{8}.pop()})
-  let out = "", i = 0, fields = 0;
-  while (i < lit.length) {
-    const c = lit[i];
-    if (c === "\\" && !raw) {
-      FSTRING_ESCAPE.lastIndex = i;
-      const esc = FSTRING_ESCAPE.exec(lit);
-      if (esc) {
-        out += esc[0];
-        i += esc[0].length;
-        continue;
+    at = i;
+  };
+  const literal = (code: Code, lit: string | FString) => { code.text += `\0${code.lits.push(lit) - 1}\0`; };
+  for (let i = 0; i < source.length;) {
+    const from = i, t = into[into.length - 1];
+    i = scan.step(source, i);
+    if (scan.stack.length > PY_MAX_FRAMES) return null;
+    if (scan.token === "comment" && "lits" in t) {
+      place(from);
+      literal(t, source.slice(from, at = i));
+    } else if (scan.token === "open") {
+      const str = scan.top as PyFrame & { k: "str" };
+      if (str.f) {
+        place(from);
+        // (one in a conversion, x!f"a", which Python refuses, is more of the text around it)
+        const f: FString = { parts: "lits" in t ? [] : t.parts, quotes: t.quotes + (str.q.length === 1 ? str.q : "") };
+        if ("lits" in t) literal(t, f);
+        into.push(f);
+      } else {
+        const depth = scan.stack.length;
+        while (i < source.length && scan.stack.length >= depth) i = scan.step(source, i);
+        if ("lits" in t) {
+          place(from);
+          literal(t, source.slice(from, at = i));
+        }
       }
+    } else if (scan.token === "field") {
+      place(i);
+      // (into: the source, an f-string, a field of it, an f-string there, ...)
+      const code: Code = { text: "", lits: [], quotes: (t as FString).quotes, nested: into.length > 2 };
+      (t as FString).parts.push(code);
+      all.push(code);
+      into.push(code);
+    } else if (scan.token === "conv" || scan.token === "spec" || scan.token === "end") {
+      place(from);
+      if ("lits" in t) into.pop();
+    } else if (scan.token === "close" || scan.token === "broken") {
+      place(i);
+      into.pop();
     }
-    if ((c === "{" || c === "}") && lit[i + 1] === c && !fields) {
-      out += c + c;
-      i += 2;
-      continue;
-    }
-    if (c === "}" && fields) fields--;
-    if (c !== "{") {
-      out += c;
-      i++;
-      continue;
-    }
-    fields++;
-    // the expression runs to a top-level !, : or }; a string or comment in it is skipped whole (its :, ! or brackets
-    // are not the field's)
-    let depth = 0, j = i + 1;
-    for (; j < lit.length; j++) {
-      const d = lit[j];
-      if (d === "#" || d === "'" || d === '"') { j = literalEnd(lit, j, true) - 1; continue; }
-      if ("([{".includes(d)) depth++;
-      else if (")]".includes(d)) depth--;
-      else if (d === "}" && depth === 0) break;
-      else if (d === "}") depth--;
-      // (a top-level : always starts the format spec, f'{x:=>8}': a walrus in a field is parenthesised)
-      else if (d === ":" && depth === 0) break;
-      else if (d === "!" && depth === 0 && lit[j + 1] !== "=") break;
-    }
-    out += "{" + f(lit.slice(i + 1, j));
-    i = j;
   }
-  return out;
+  place(source.length);
+  return all;
 }
 
 // Python's tokenizer refuses brackets nested deeper than this ("too many
@@ -294,7 +242,7 @@ export function preparseNumbers(code: string): string {
 // (names as Python allows them: letters of any script, e.g. the reactive
 // notebook's page-order scoping renames K to Kʹ2)
 const GENS = /^(\s*)([\p{L}_][\p{L}\p{N}_]*)\.<\s*([\p{L}_][\p{L}\p{N}_\s,]*)>\s*=\s*(.+?)\s*$/u;
-function generators(line: string, lits?: string[]): string {
+function generators(line: string, lits: Code["lits"]): string {
   // (a comment after the declaration stays after it: P.<t> = QQ[]  # c; it
   // was part of the constructor, which then took no names)
   const hash = commentStart(line, lits);
@@ -323,52 +271,36 @@ function generator(stmt: string): string {
   return `${indent}${name} = ${rhs}; (${names.join(", ")},) = ${name}._first_ngens(${names.length})`;
 }
 
-/** A line's statements: split at each ';' outside brackets and strings (and
- *  before a comment), in one pass; joined with ';' they are the line again. */
+/** A line's statements: split at each ';' outside brackets (its strings and comment are placeholders), in one pass;
+ *  joined with ';' they are the line again. */
 function statements(s: string): string[] {
   const out: string[] = [];
-  let depth = 0, quote = "", at = 0;
+  let depth = 0, at = 0;
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
-    if (quote) {
-      if (c === "\\") i++;
-      else if (c === quote) quote = "";
-    } else if (c === "'" || c === '"') quote = c;
-    else if (c === "(" || c === "[" || c === "{") depth++;
+    if (c === "(" || c === "[" || c === "{") depth++;
     else if (c === ")" || c === "]" || c === "}") depth--;
     else if (c === ";" && depth === 0) {
       out.push(s.slice(at, i));
       at = i + 1;
-    } else if (c === "#") break;
+    }
   }
   out.push(s.slice(at));
   return out;
 }
 
-/** The index of a '#' starting a comment (outside strings), or -1; with
- * lits, s is stripLiterals' output, where a comment is the placeholder of
- * a literal starting with '#'. */
-function commentStart(s: string, lits?: string[]): number {
-  if (lits) {
-    const re = /\0(\d+)\0/g;
-    for (let m = re.exec(s); m; m = re.exec(s)) if (lits[+m[1]].startsWith("#")) return m.index;
-    return -1;
-  }
-  let quote = "";
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (quote) {
-      if (c === "\\") i++;
-      else if (c === quote) quote = "";
-    } else if (c === "'" || c === '"') quote = c;
-    else if (c === "#") return i;
+/** The index of a line's comment, the placeholder of a literal starting with '#', or -1. */
+function commentStart(s: string, lits: Code["lits"]): number {
+  for (const m of s.matchAll(/\0(\d+)\0/g)) {
+    const lit = lits[+m[1]];
+    if (typeof lit === "string" && lit.startsWith("#")) return m.index;
   }
   return -1;
 }
 
 // f(x,y) = expr at the start of a statement (Sage's preparse_calculus).
 const CALC = /^(\s*)([\p{L}_][\p{L}\p{N}_]*)\s*\(([^()=]+)\)\s*=(?!=)\s*(.+)$/u;
-function calculus(line: string, lits?: string[]): string {
+function calculus(line: string, lits: Code["lits"]): string {
   // (a comment after the definition stays after it: f(x) = x^2  # c)
   const hash = commentStart(line, lits);
   const code = hash < 0 ? line : line.slice(0, hash);
@@ -404,29 +336,23 @@ function expression(code: string): string {
 
 /** The whole preparser, on a module's source. */
 export function preparse(source: string): string {
-  // (nothing to do without digits, .., R.<x> or f(x) = ...)
-  if (!/\.\.|\d|\.<|\)\s*=(?!=)/.test(source)) return source;
-  const [code, lits] = stripLiterals(source);
-  let L = expression(code);
-  L = L.split("\n").map((line) => calculus(generators(line, lits), lits)).join("\n");
-  return restoreLiterals(L, lits);
-}
-
-/** The literals put back. f-strings: their fields are code (prefix letters stay before the placeholder), and so
- *  are the fields of an f-string in a field, f'{f"{1.5}"}', as Sage preparses them. quotes: in a field, the quotes
- *  of the f-strings around it that end with one character (undefined: not in a field). */
-function restoreLiterals(code: string, lits: string[], quotes?: string): string {
-  return code.replace(/([rRbBuUfF]*)\0(\d+)\0/g, (_, prefix: string, k: string) => {
-    const lit = lits[+k];
-    if (!/[fF]/.test(prefix)) return prefix + lit;
-    // (the quotes its fields' strings can't use when it is in a field: its own, if one character, and those around it)
-    const inside = (quotes ?? "") + (lit.startsWith(lit[0].repeat(3)) ? "" : lit[0]);
-    return prefix + preparseFString(lit, /[rR]/.test(prefix), (c) => {
-      const [s, ls] = stripLiterals(c);
-      const e = expression(s);
-      return restoreLiterals(quotes === undefined ? e : requote(e, inside), ls, inside);
-    });
-  });
+  // (nothing to do without digits, .., R.<x> or f(x) = ...; and a NUL, which Python refuses, is the placeholders')
+  if (!/\.\.|\d|\.<|\)\s*=(?!=)/.test(source) || source.includes("\0")) return source;
+  const all = readCode(source);
+  if (!all) return source;
+  // (inner fields first, so each one's text is made once from theirs, without recursion)
+  const done = new Map<Code, string>();
+  for (let k = all.length - 1; k >= 0; k--) {
+    const { text, lits, quotes, nested } = all[k];
+    let L = expression(text);
+    if (nested) L = requote(L, quotes);
+    if (k === 0) L = L.split("\n").map((line) => calculus(generators(line, lits), lits)).join("\n");
+    done.set(all[k], L.replace(/\0(\d+)\0/g, (_, n: string) => {
+      const lit = lits[+n];
+      return typeof lit === "string" ? lit : lit.parts.map((p) => (typeof p === "string" ? p : done.get(p)!)).join("");
+    }));
+  }
+  return done.get(all[0])!;
 }
 
 /** The strings the preparser added to a field, RealNumber('1.5'), in a quote none of the f-strings around it ends

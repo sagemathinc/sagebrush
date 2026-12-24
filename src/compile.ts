@@ -10,6 +10,7 @@ import { rawTree } from "./frontend";
 import { astValue } from "./ast-tree";
 import { TokState, decodeBytes } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
+import { PyScanner } from "./py-scan";
 import { analyze, SyntaxErr } from "./scope";
 import { Emitter, Compiled } from "./emit";
 import { encodeLineMap, expandLineMap } from "./linemap";
@@ -219,22 +220,16 @@ function inCellMagicBody(e: PySyntaxError | null, opts: CompileOptions): PySynta
   return new PySyntaxError(e.msg, e.filename, lineno, e.text, e.offset, lineno, e.end_offset, e.type);
 }
 
-/** The brackets a source leaves open, as the text that closes them (strings and comments skipped). */
+/** The brackets a source leaves open, as the text that closes them (strings, their fields and comments skipped). */
 function openBrackets(src: string): string {
-  const stack: string[] = [];
+  const stack: string[] = [], scan = new PyScanner();
   const pairs: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
-  for (let i = 0; i < src.length; i++) {
+  for (let i = 0; i < src.length;) {
     const c = src[i];
-    if (c === "#") { while (i < src.length && src[i] !== "\n") i++; continue; }
-    if (c === "'" || c === '"') {
-      const q = src.startsWith(c.repeat(3), i) ? c.repeat(3) : c;
-      i += q.length;
-      while (i < src.length && !src.startsWith(q, i)) { if (src[i] === "\\") i++; else if (q.length === 1 && src[i] === "\n") break; i++; }
-      i += q.length - 1;
-      continue;
-    }
+    i = scan.step(src, i);
+    if (scan.token !== "bracket" || scan.stack.length > 1) continue;
     if (pairs[c]) stack.push(pairs[c]);
-    else if (c === ")" || c === "]" || c === "}") { if (stack[stack.length - 1] === c) stack.pop(); else return ""; }
+    else if (stack.pop() !== c) return "";
   }
   return stack.reverse().join("");
 }

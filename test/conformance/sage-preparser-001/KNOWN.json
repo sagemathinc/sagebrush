@@ -170,30 +170,6 @@
         }
       }
     },
-    "fstring-14": {
-      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
-      "observed": {
-        "id": "fstring-14",
-        "preparse": {
-          "value": "ans = f\"{\"(ellipsis_range(Integer(1),Ellipsis,Integer(3)))\"}\""
-        },
-        "result": {
-          "value": "(ellipsis_range(1,Ellipsis,3))"
-        }
-      }
-    },
-    "fstring-15": {
-      "reason": "Preparse text differs; evaluated observation matches Sage.",
-      "observed": {
-        "id": "fstring-15",
-        "preparse": {
-          "value": "ans = f'{'2**Integer(3)'}'"
-        },
-        "result": {
-          "value": "2^3"
-        }
-      }
-    },
     "generator-short": {
       "reason": "Preparse text differs; evaluated observation matches Sage.",
       "observed": {

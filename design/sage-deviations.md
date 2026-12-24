@@ -33,6 +33,28 @@ the `r` suffixes.
 Ruling: December 15, 2026 (Sage's text is invalid Python, so Sagebrush keeps the result that runs).  Pinned by
 `test/sage-deviations.test.ts`, and the Sagebrush text by `test/sagepre-statements.test.ts`.
 
+## Strings are read as Python 3.14 reads them, t-strings too
+
+Sagebrush's preparser finds the strings of a source as CPython's tokenizer does (PEP 701 and PEP 750). Sage 10.10 does
+the same for f-strings that reuse the quotes around them, but differs in three places, where it changes the text of a
+string or leaves Sage syntax in code. Each row below is Sage 10.10's own output.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `t"{d["1.5"]}"` | `t"{d["1.gen(5)"]}"` | `t"{d["1.5"]}"` |
+| `t"{1.5r} 2.5"` | `t"{1.5r} 2.5"`, a `SyntaxError` | `t"{1.5} 2.5"` |
+| `0r if"{1.5}"else 1r` | `0 if"{RealNumber('1.5')}"else 1` | `0 if"{1.5}"else 1` |
+| `f"{x:{x:{1.5r}}}"` | `f"{x:{x:{1.5r}}}"`, a `SyntaxError` | `f"{x:{x:{1.5}}}"` |
+
+Sage does not know the prefix `t`, so the text and the fields of a t-string change places when a field reuses the
+quotes. In Sagebrush a t-string's fields are Sage code, as an f-string's are: `t"{1.5}"` holds a real number of Sage,
+where Sage 10.10 leaves a Python float, and the interpolation's `expression` is the preparsed text,
+`RealNumber('1.5')`. The `f` that ends the word `if` is no prefix, so the string after it is plain text. A field may be
+nested two format specs deep, and is code there too.
+
+Pinned by `test/sage-deviations.test.ts`, and for both preparsers by `test/sagepre-strings.test.ts`, which also compares
+random nested f-strings with CPython.
+
 ## Certified numerical approximations
 
 On December 13, 2026, the ruling for `N()`, `n()` and `numerical_approx()` was to
