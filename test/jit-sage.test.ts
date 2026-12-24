@@ -20,15 +20,18 @@ def show(r):
         return type(r).__name__ + "[" + ", ".join(show(x) for x in r) + "]"
     return type(r).__name__ + ":" + repr(r)
 def objects(r):
-    return [q for x in r for q in objects(x)] if isinstance(r, tuple) else [r] if type(r).__name__ == "Rational" else []
+    return [q for x in r for q in objects(x)] if isinstance(r, tuple) else [r] if type(r).__name__ == "Rational" or isinstance(r, np.ndarray) else []
 unmarked = False
 def run(f, args, on):
+    # (arrays of its own for each run, one object where it was one; what the call leaves in them counts)
+    own = {id(a): a.copy() for a in args if isinstance(a, np.ndarray)}
+    args = [own.get(id(a), a) for a in args]
     _njit.enable(on)
     try:
         r = f(*args)
         # (without a marker, what is one object in Python is one here)
-        same = [[x is y for y in objects(r) + list(args)] for x in objects(r)] if unmarked else ""
-        return show(r) + str(same)
+        same = [[x is y for y in objects(r) + args] for x in objects(r)] if unmarked else ""
+        return show(r) + str(same) + (show([a for a in args if isinstance(a, np.ndarray)]) if own else "")
     except Exception as e:
         return type(e).__name__ + ": " + str(e)
     finally:
@@ -326,7 +329,7 @@ test("Sage's integers in enumerate, zip, divmod, defaults and loops over a tuple
   assert.ok(m.compile > 30, JSON.stringify(m));
 });
 
-test("Sage functions without a marker: the same values, types and Rational objects, and every check agrees", async () => {
+test("Sage functions without a marker: the same values, types and objects, and every check agrees", async () => {
   const old = { ...tuning };
   unmarked = auto.on = watching.every = true;
   tuning.hot = 0;
@@ -342,7 +345,7 @@ test("Sage functions without a marker: the same values, types and Rational objec
       rows.push(["return half", "0, 0, 0"], ["return half, half", "0, 0, 0"], ["return half + 0*x", "0, 0, 0"]);
       add(await batchWith("half = 4/2\n", rows));
       const total = process.env.JIT_LONG ? 6000 : 400;
-      for (let k = 0; k < total; k += 200) for (const source of [mixed(200, k), programs(200, k)]) {
+      for (let k = 0; k < total; k += 200) for (const source of [mixed(200, k), programs(200, k), arrays(200, k)]) {
         const m = await moduleOf(source);
         for (const [f, args] of m.cases) for (let again = 0; again < 2; again++) {
           const r = compare(m, f, args, f.__name__ + source.split("@njit\n").find(x => x.startsWith(`def ${f.__name__}(`)));
@@ -357,4 +360,49 @@ test("Sage functions without a marker: the same values, types and Rational objec
     Object.assign(tuning, old);
     unmarked = auto.on = watching.every = false;
   }
+});
+
+/** Random programs of whole arrays: in-place operations, and other names for the arrays they change. */
+function arrays(n: number, first: number): string {
+  let seed = 0x3a7d + first;
+  const pick = <T>(xs: T[]) => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return xs[Math.floor(seed * xs.length / 2 ** 32)];
+  };
+  const value = () => pick(["2", "3", "float(1)/2", "x", "a", "b", "c", "a + 1", "b*x", "a/2", "c^2", "1/x", "-b"]);
+  const line = () => pick([
+    () => `${pick(["a", "a", "b", "c"])} ${pick(["/=", "/=", "^=", "**=", "+=", "-=", "*=", "//=", "%="])} ${value()}`,
+    () => `${pick(["a", "b", "c"])} ${pick(["/=", "^=", "**="])} ${pick(["2", "x"])}`, () => `${pick(["b", "c"])} = ${pick(["a", "b", "c"])}`,
+    () => `${pick(["a", "b", "c"])} = ${value()} + a`, () => `s += ${pick(["a", "b", "c"])}[${pick(["0", "1", "-1"])}]`])();
+  const out: string[] = [];
+  for (let k = first; k < first + n; k++) {
+    const lines = Array.from({ length: pick([1, 2, 3, 4]) }, line);
+    if (pick([true, false, false])) lines.push(`for i in ${pick(["[1..2]", "range(2)", "srange(3)"])}:`, ...Array.from({ length: pick([1, 2]) }, () => "    " + line()));
+    if (pick([true, false, false])) lines.push(`if ${pick(["x > 2", "s > 1"])}:`, "    " + line(), "else:", "    " + line());
+    const floats = ["np.array([1.5, -2.0, 4.0])", "np.array([0.25, 3.0, 1.0])"], a = pick([...floats, ...floats, "np.array([1, 2, 5])"]);
+    out.push("@njit", `def a${k}(a, b, x):`, "    c = a", "    s = float(0)", ...lines.map(l => "    " + l), `    return ${pick(["s", "s, c[0]", "c", "a", "a, c", "b, s"])}`,
+      `q = ${a}`, `cases.append((a${k}, (q, ${pick(["q", pick(floats), "np.array([2, 1, 3])"])}, ${pick(["2", "3", "float(0.5)", "float(1)", "float(2)"])})))`);
+  }
+  return "np.seterr(all='ignore')\n" + out.join("\n") + "\n";
+}
+test("in-place operations on an array change it for everyone who has it", async () => {
+  const rows: Row[] = [];
+  for (const op of ["/=", "^=", "**=", "+=", "-=", "*=", "//=", "%="]) for (const y of ["2", "y", "a", "z", "z + 1"]) {
+    // (an array as an exponent is not compiled)
+    const how = /[az]/.test(y) && (op === "^=" || op === "**=") ? "refuse" : "compile";
+    rows.push(
+    [`a = x\na ${op} ${y.replace("a", "x")}\nreturn x[2], a[1]`, "np.array([1.0, 2.0, 4.0]), 3, np.array([3.0, 0.5, 2.0])", how],
+    [`x ${op} ${y.replace("a", "x")}\nreturn 0`, "np.array([1.0, 2.0, 4.0]), 3, np.array([3.0, 0.5, 2.0])", how]);
+  }
+  // (a quotient that an array of integers can't hold is an error in both; a number that becomes an array is a new one)
+  rows.push(["x /= 2\nreturn x", "np.arange(3), 0, 0", "refuse"], ["x ^= 2\nreturn x", "np.arange(3), 0, 0", "compile"],
+    ["y /= x\nreturn y", "np.array([1.0, 2.0]), float(3), 0", "compile"], ["y ^= x\nreturn y", "np.array([1.0, 2.0]), float(3), 0", "refuse"]);
+  await batch(rows);
+  const total = process.env.JIT_LONG ? 6000 : 400, count: Record<string, number> = { compile: 0, undo: 0, refuse: 0 };
+  for (let k = 0; k < total; k += 200) {
+    const source = arrays(200, k), m = await moduleOf(source);
+    for (const [f, args] of m.cases) count[compare(m, f, args, source.split("@njit\n").find(x => x.startsWith(`def ${f.__name__}(`))!).how]++;
+  }
+  console.log(`arrays, ${total} calls: ${JSON.stringify(count)}`);
+  assert.ok(count.compile > total / 4, JSON.stringify(count));
 });
