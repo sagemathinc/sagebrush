@@ -211,6 +211,10 @@ def _one_key(a, b, inc):
             raise NotSupported("merge(incomparables =) of this kind")
         # (as the type of x's key, where match() takes the type both have together: 2.7 is 2 for whole numbers in x and
         # doubles in y, but not the other way round, incomparables-of-another-type)
+        if p.type == "logical" and t == "integer" and inc.type == "double" and \
+                any(e is not None and e == e and not e.is_integer() for e in inc.data):
+            # (R excludes FALSE too then: incomparables-a-fraction-beside-a-logical-key)
+            raise NotSupported("merge(incomparables =) of a fraction beside logical and integer keys")
         bad = _incomparable_keys(inc, p.type)
         out = [_key(e, p.type) in bad for e in p.data]
         if len(bad) > 1:
@@ -308,15 +312,15 @@ def _of_x(c, rows):
     return out
 
 
-def _same_named(columns, names):
+def _same_named(columns, names, rows):
     """Refuses a column of x whose name an earlier one has, before rows that only y has are added, unless it keeps its
     type: R's added rows go by the names, and the later column gets the earlier one's type (a 2 beside "p" becomes
-    "2"; same-names-of-two-types)."""
+    "2"; same-names-of-two-types).  rows: x's; with none a wider type isn't kept either (-without-rows)."""
     first = {}
     for c, s in zip(columns, names):
         d = first.setdefault(s, c)
         if d is not c and (set(c.attrs or ()) | set(d.attrs or ())) - {"names"} or d.type != c.type and \
-                not (d.type in _NUMBERS and c.type in _NUMBERS and _NUMBERS.index(d.type) < _NUMBERS.index(c.type)):
+                not (rows and d.type in _NUMBERS and c.type in _NUMBERS and _NUMBERS.index(d.type) < _NUMBERS.index(c.type)):
             raise NotSupported("merge() adding rows below two columns of one name and of different types")
 
 
@@ -430,7 +434,7 @@ def _joined(sess, x, y, bx, by_, inc, all_x, all_y, sort, keys, left, right, nam
             yi = [j for i in matched for j in partners[kx[i]]] + [None] * len(alone_x) + alone_y
             cols = [_take(c, xi) for c in xs]
             if alone_y:
-                _same_named([*xs, *(x.data[j] for j in left)], [*keys, *named[0]])
+                _same_named([*xs, *(x.data[j] for j in left)], [*keys, *named[0]], m)
                 cols = [_bound_rows(sess, c, _take(d, alone_y)) for c, d in zip(cols, ys)]
             order = range(rows)
             if sort:

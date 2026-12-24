@@ -238,7 +238,7 @@
    "id": "incomparables-as-the-key-of-x",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] 2 3 4\n[1] 1 2 3 4\n[1] 1 3 4\n[1] 1 2 3 4\n[1] 2 3 4\n[1] 2 3 4\n[1] 2 3 4\n[1] \"1\" \"2\" \"3\" \"4\"\n[1] 1 3 4\n[1] \"1\" \"3\" \"4\"\n[1] 2 3 4\n[1] \"1\" \"2\" \"3\" \"4\"\n[1] \"1\" \"3\" \"4\"\nlogical(0)\n[1] TRUE\nlogical(0)\ninteger(0)\n[1] k\n<0 rows> (or 0-length row.names)\n   k\n1 NA\n"
+   "stdout": "[1] 2 3 4\n[1] 1 2 3 4\n[1] 1 3 4\n[1] 1 2 3 4\n[1] 2 3 4\n[1] 2 3 4\n[1] 2 3 4\n[1] \"1\" \"2\" \"3\" \"4\"\n[1] 1 3 4\n[1] \"1\" \"3\" \"4\"\n[1] 2 3 4\n[1] \"1\" \"2\" \"3\" \"4\"\n[1] \"1\" \"3\" \"4\"\nlogical(0)\n[1] TRUE\ninteger(0)\n[1] k\n<0 rows> (or 0-length row.names)\n   k\n1 NA\n"
   },
   {
    "id": "same-names-that-keep-their-types",
@@ -251,6 +251,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "'data.frame':\t2 obs. of  3 variables:\n $ k: num  1 2\n $ v: chr  \"p\" NA\n $ v: chr  \"2\" NA\n"
+  },
+  {
+   "id": "same-names-of-two-types-without-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t1 obs. of  3 variables:\n $ k: int 2\n $ v: int NA\n $ v: int NA\n"
+  },
+  {
+   "id": "same-names-of-one-type-without-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t1 obs. of  3 variables:\n $ k: int 2\n $ v: int NA\n $ v: int NA\n"
   },
   {
    "id": "same-names-of-two-types-after-the-suffix",
@@ -293,6 +305,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 1 2 3 2 2\n[1] 2 1 3 1 1\n"
+  },
+  {
+   "id": "incomparables-a-fraction-beside-a-logical-key",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] k\n<0 rows> (or 0-length row.names)\n"
+  },
+  {
+   "id": "incomparables-a-fraction-beside-logical-and-double-keys",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      k\n1 FALSE\n      k\n1 FALSE\n      k\n1 FALSE\n"
+  },
+  {
+   "id": "incomparables-row-of-y-without-a-match",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k  i j\n1 2  2 2\n2 3 NA 3\n"
   },
   {
    "id": "incomparables-text-beside-numbers",

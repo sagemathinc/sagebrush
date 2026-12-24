@@ -185,7 +185,7 @@ i <- data.frame(k = 1:4); d <- data.frame(k = c(1, 2, 3, 4)); s <- data.frame(k 
 for (v in list(1.5, 2.7, TRUE)) { print(merge(i, d, incomparables = v)$k); print(merge(d, i, incomparables = v)$k) }
 for (v in list(1.5, 2, TRUE)) { print(merge(i, s, incomparables = v)$k); print(merge(s, i, incomparables = v)$k) }
 merge(s, i, incomparables = "2")$k
-for (v in list(2, 0, 0.5)) print(merge(l, i, incomparables = v)$k)
+for (v in list(2, 0)) print(merge(l, i, incomparables = v)$k)
 merge(i, l, incomparables = 1.5)$k
 merge(data.frame(k = NA), data.frame(k = c(NA, 1)), incomparables = NaN)
 merge(data.frame(k = c(NA, 1)), data.frame(k = NA), incomparables = NaN)
@@ -199,6 +199,12 @@ str(suppressWarnings(merge(D(k = 1, v.y = "p", v = 1), D(k = 1:2, v = 5), by = "
 #-- same-names-of-two-types
 D <- function(...) data.frame(..., check.names = FALSE)
 str(suppressWarnings(merge(D(k = 1, v = "p", v = 2), D(k = 2), by = "k", all = TRUE)))
+#-- same-names-of-two-types-without-rows
+x <- data.frame(k = 1:2, v = 1:2, v = c(1.5, 2), check.names = FALSE)
+str(suppressWarnings(merge(x[0, ], data.frame(k = 2L), by = "k", all = TRUE)))
+#-- same-names-of-one-type-without-rows
+x <- data.frame(k = 1:2, v = 1:2, v = 3:4, check.names = FALSE)
+str(suppressWarnings(merge(x[0, ], data.frame(k = 2L), by = "k", all = TRUE)))
 #-- same-names-of-two-types-after-the-suffix
 str(suppressWarnings(merge(data.frame(k = 1, a = "p", a.x = 2), data.frame(k = 2, a = 1), by = "k", all = TRUE)))
 #-- same-names-of-the-key-and-a-column
@@ -222,6 +228,14 @@ f <- data.frame(k = 1:3, v = factor(c("a", NA, "b"), levels = c("a", NA, "b"), e
 as.integer(merge(f, data.frame(k = 2:5), all = TRUE)$v)
 f <- data.frame(k = 1:3, v = factor(c("a", NA, "b"), levels = c(NA, "a", "b"), exclude = NULL))
 as.integer(merge(f, data.frame(k = 2:5), all = TRUE)$v)
+#-- incomparables-a-fraction-beside-a-logical-key
+merge(data.frame(k = c(TRUE, FALSE)), data.frame(k = 0:1), incomparables = 0.5)
+#-- incomparables-a-fraction-beside-logical-and-double-keys
+l <- data.frame(k = c(TRUE, FALSE))
+merge(l, data.frame(k = c(0, 1)), incomparables = 0.5); merge(l, l, incomparables = -0.9)
+merge(l, data.frame(k = 0:1), incomparables = 2)
+#-- incomparables-row-of-y-without-a-match
+merge(data.frame(k = 1:2, i = 1:2), data.frame(k = c(1, 2, 3), j = 1:3), incomparables = 1.5, all.y = TRUE)
 #-- incomparables-text-beside-numbers
 u <- data.frame(k = 1:4)
 merge(u, u, incomparables = "2")$k
