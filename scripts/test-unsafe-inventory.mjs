@@ -136,6 +136,18 @@ ok(scan(files, tree({ "engine/Cargo.toml": ws, "engine/a/Cargo.toml": member, "s
     ["a second sweep line in ci.yml", ".github/workflows/ci.yml", 'env:\n  RUSTFLAGS: "--force-warn unsafe-code"\n  X: "--force-warn unsafe-code"\n'],
     ["Rust outside engine/ naming the lint", "web/x.rs", "#![allow(unsafe_code)]\n"],
   ]) ok(errsOf({ [f]: t }).length > 0, `U3a refused: ${what}`);
+  // a library kept as published that forbids unsafe code itself: that line in that file, and nothing beside it
+  const lib = "app/src-tauri/vendor/tiny_http/src/lib.rs", forbid = "//! docs\n#![forbid(unsafe_code)]\n#![deny(rust_2018_idioms)]\n";
+  const vendored = (t, f = lib) => scan([...files, f], tree({ ...base, "web/x.rs": "", [f]: t })).errors;
+  ok(vendored(forbid).length === 0, "U3a: the vendored library's own forbid line passes");
+  for (const [what, t, f] of [
+    ["the vendored library without its forbid line", "//! docs\n"],
+    ["the vendored library's forbid turned into an allow", forbid.replace("forbid(", "allow(")],
+    ["an allow beside the vendored library's forbid", forbid + "#[allow(unsafe_code)]\nfn x() {}\n"],
+    ["a second forbid line in the vendored library", forbid + "#![forbid(unsafe_code)]\n"],
+    ["the same line in another file of the library", forbid, "app/src-tauri/vendor/tiny_http/src/util/mod.rs"],
+    ["the same line in the app's own source", forbid, "app/src-tauri/src/lib.rs"],
+  ]) ok(vendored(t, f).length > 0, `U3a refused: ${what}`);
 }
 
 // ---- #234 r2 U1: compiler sites against the pinned items (synthetic cargo JSON)
