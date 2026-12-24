@@ -1949,6 +1949,16 @@
    "class": "r-inexact",
    "reason": "log P(X = 0) = size * log(1/2) = -1.2461e308 is above p, so the quantile is 0; R gives NaN (design/rill.md section 14)",
    "sha256": "cd1e08737d8c2b02ecdbb5546c96352f721d5d8e2372c85d24bd92c106209173"
+  },
+  "rill-tests/distributions/test_40.R#d40-pexp-tiny": {
+   "class": "r-inexact",
+   "reason": "exactly -921.03403719761827, -743.84034555273458, -1488.8801438427625, -725.31430429312439; rate * x is below 2^-1022 and has lost digits in R (design/rill.md section 14)",
+   "sha256": "70bef6e1041c8a44b2d3653d71e79bc9f3a3a17e8895d42f318b1a852a5d530a"
+  },
+  "rill-tests/distributions/test_40.R#d40-pexp-round-trip": {
+   "class": "r-inexact",
+   "reason": "qexp(-800, 1e-310, log.p = TRUE) is 3.667875e-38 and its log probability -800; R's quantile there is NaN (design/rill.md section 14)",
+   "sha256": "22d695b4ed9d6cc867730642e2cd9752c65d71eba6f78cc76115f8736cce2b04"
   }
  },
  "format": 1

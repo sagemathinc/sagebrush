@@ -65,6 +65,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1]  0.000000e+00 9.881313e-324\n[1] 9.881313e-324  0.000000e+00\n[1] 4.940656e-324  0.000000e+00\n"
+  },
+  {
+   "id": "d40-pexp-tiny",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-Inf\"                \"-743.74692474082133\" \"-Inf\"               \n[4] \"-725.31430429464274\"\n"
+  },
+  {
+   "id": "d40-pexp-round-trip",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"NaN\"\n"
+  },
+  {
+   "id": "d40-pexp-not-tiny",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-708.39641853226408\" \"-707.70327135170419\"\n[1] -Inf\n[1] 0\n[1] 0\n"
   }
  ],
  "file": "rill-tests/distributions/test_40.R",

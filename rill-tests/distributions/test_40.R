@@ -24,3 +24,11 @@ p <- c(0.5, 0.25, 0.125, 0, 1, 1 - 2^-53, 0.75); sapply(p, function(p) all(qunif
 qunif(log(0.5), 0, 5e-324, log.p = TRUE); qunif(log(0.5), 0, 5e-324, lower.tail = FALSE, log.p = TRUE)
 #-- d40-qunif-subnormal
 qunif(c(0.25, 0.75), 0, 1e-323); qunif(c(0.25, 0.75), 0, 1e-323, lower.tail = FALSE); qunif(c(0.4, 0.6), 0, 5e-324, lower.tail = FALSE)
+#-- d40-pexp-tiny
+# (rate x underflows, its log doesn't)
+sprintf("%.17g", c(pexp(1e-200, 1e-200, log.p = TRUE), pexp(3e-162, 3e-162, log.p = TRUE), pexp(5e-324, 5e-324, log.p = TRUE), pexp(1e-15, 1e-300, log.p = TRUE)))
+#-- d40-pexp-round-trip
+suppressWarnings(sprintf("%.13g", pexp(qexp(-800, 1e-310, log.p = TRUE), 1e-310, log.p = TRUE)))
+#-- d40-pexp-not-tiny
+# (2^-1022 and more, a rate of 0, and the other tail)
+sprintf("%.17g", pexp(2^-511, c(2^-511, 2^-510), log.p = TRUE)); pexp(5, 0, log.p = TRUE); pexp(1e-200, 1e-200, lower.tail = FALSE, log.p = TRUE); pexp(1e-200, 1e-200)

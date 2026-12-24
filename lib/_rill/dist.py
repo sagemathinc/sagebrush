@@ -674,6 +674,11 @@ def pexp(x, rate, lower, log_p):
     if y == -INF:
         # (rate = -Inf: the formulas' values, 1 - Inf and Inf: test_2.R, dist2-39 and dist2-42)
         return INF if not lower else NAN if log_p else -INF
+    if log_p and lower and y < 2.0 ** -1022 and rate:
+        # (rate x is subnormal or 0, though its log isn't out of reach.  log(1 - exp(-y)) = log(y) - y / 2 + ... (DLMF 4.6.1), and
+        # y = m 2^e with m from the two significands, rounded once: test_40.R, d40-pexp-tiny)
+        (m, e), (m1, e1) = math.frexp(rate), math.frexp(x)
+        return math.log(m * m1) + (e + e1) * LN2
     if log_p:
         # (-0 for a lower tail that rounds to 1: test_6.R, d6-zero-punif-pexp)
         # (expm1 up to y = log(2), then log1p, as in _log1mexp, but with the exact product in the exponent)
