@@ -3945,11 +3945,6 @@
    "reason": "refused by name: across() of a function with %>% and its dot in this form (B)",
    "sha256": "398dee3acf09eccba9e15c6ae2176409c93b771a5dd63f22c78db845a6bfabfc"
   },
-  "rill-tests/dplyr/test_7806.R#more-11": {
-   "class": "not-implemented",
-   "reason": "refused by name: a closure created inside a data environment (B)",
-   "sha256": "186b34f3a85b90125b56b270f15d7efb47934c2d7db1001d6d46bdc29f2f20bb"
-  },
   "rill-tests/dplyr/test_7806.R#more-16": {
    "class": "not-implemented",
    "reason": "refused by name: across() of a function with %>% and its dot in this form (B)",
@@ -3984,11 +3979,6 @@
    "class": "not-implemented",
    "reason": "refused by name: within() of this kind of value (B)",
    "sha256": "28ee6c681dfb8117167a579b29c3f52f60ac92ab21a309b3edc03a95ce3255ca"
-  },
-  "rill-tests/dplyr/test_7806.R#more-29": {
-   "class": "not-implemented",
-   "reason": "refused by name: a closure created inside a data environment (B)",
-   "sha256": "800f0ad0deb78de85e69551ae250870c956ddefd7abcb43f233dae9f915431dc"
   },
   "rill-tests/dplyr/test_7806.R#column-named-dot-piped": {
    "class": "not-implemented",
