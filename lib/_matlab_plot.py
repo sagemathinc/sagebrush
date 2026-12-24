@@ -3497,7 +3497,8 @@ def _bin_integer(x):
 def _hc_args(args, name="histcounts"):
     """histcounts' and discretize's data, and its edges (given, or chosen as histogram's)"""
     X = args[0]
-    data = [v for v in _vec(X) if v == v]
+    # (automatic bins cover the finite values: Inf is counted only where an edge given is Inf)
+    data = [v for v in _vec(X) if math.isfinite(v)]
     rest = list(args[1:])
     edges = nbins = last = None
     if rest and not _m._istext(rest[0]):
@@ -3744,13 +3745,11 @@ def _set_title(ax, mx):
     st = _text_value(ax.subtitle.props["String"])
     weight = lambda h: "bold" if _m._text(h.props["FontWeight"]).lower() == "bold" else "normal"
     if t:
-        mx.set_title(_tex(ax.title, t))
-        mx._opts["title_weight"] = weight(ax.title)
+        mx.set_title(_tex(ax.title, t), fontweight=weight(ax.title))
         if st:
             mx._opts["subtitle"] = (_tex(ax.subtitle, st), weight(ax.subtitle))
     elif st:
-        mx.set_title(_tex(ax.subtitle, st))
-        mx._opts["title_weight"] = weight(ax.subtitle)
+        mx.set_title(_tex(ax.subtitle, st), fontweight=weight(ax.subtitle))
 
 
 def _draw_axes(ax, mx, mfig):

@@ -182,6 +182,33 @@ export function pictureSize(type: string, base64: string): { w: number; h: numbe
   return t === null ? null : svgSize(t);
 }
 
+/** Whether a raster picture has any pixels after its header, by its form (a file cut off right after its size has none,
+ * and a browser shows nothing for it): a PNG's image data, a JPEG's scan, a GIF's image. Other kinds: taken as they are. */
+export function hasPixels(type: string, base64: string): boolean {
+  const size = Math.floor((base64.length * 3) / 4), at = (i: number, n: number): string => {
+    if (i >= size) return "";
+    const a = Math.floor(i / 3) * 4, b = Math.ceil((i + n) / 3) * 4;
+    try { return atob(base64.slice(a, b)).slice(i % 3, (i % 3) + n); } catch { return ""; }
+  };
+  const num = (s: string) => [...s].reduce((v, c) => v * 256 + c.charCodeAt(0), 0);
+  if (type === "image/png") {
+    for (let i = 8; ;) { const h = at(i, 9); if (h.length < 9) return false; const n = num(h.slice(0, 4)); if (h.slice(4, 8) === "IDAT" && n > 0) return true; if (h.slice(4, 8) === "IEND") return false; i += 12 + n; }
+  }
+  if (type === "image/jpeg") {
+    for (let i = 2; ;) { const h = at(i, 5); if (h.length < 5 || h[0] !== "\xff") return false; if (h[1] === "\xff") { i++; continue; } if (h[1] === "\xda") return at(i + 2 + num(h.slice(2, 4)), 1) !== ""; i += 2 + num(h.slice(2, 4)); }
+  }
+  if (type === "image/gif") {
+    const table = (f: string) => (f.charCodeAt(0) & 128 ? 3 * 2 ** ((f.charCodeAt(0) & 7) + 1) : 0);
+    for (let i = 13 + table(at(10, 1)); ;) {
+      const h = at(i, 10);
+      if (h[0] === ",") return at(i + 10 + table(h.slice(9)) + 1, 2).charCodeAt(0) > 0;
+      if (h[0] !== "!") return false;
+      for (i += 2; ;) { const n = at(i, 1); if (!n) return false; i += 1 + n.charCodeAt(0); if (n === "\0") break; }
+    }
+  }
+  return true;
+}
+
 const b64utf8 = (t: string) => { const b = new TextEncoder().encode(t); let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
 /** An SVG as a board picture's data: URL in its one form (base64), from its text or from a data: URL a
  * browser takes (base64, or percent-encoded text, any case of the type); null if it isn't one, is past

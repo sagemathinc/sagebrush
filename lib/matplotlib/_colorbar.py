@@ -461,7 +461,14 @@ def colorbar(fig, mappable, cax, ax, **kw):
         # room taken from the axes' right side, as matplotlib does
         # (a twin's (twinx) room its host's: both shrink, as matplotlib's twinned Axes)
         from matplotlib._axes_geometry import colorbar_geometry, root
+        if ax is None and type(mappable).__name__ == "ScalarMappable":
+            raise ValueError("Unable to determine Axes to steal space for Colorbar. Either provide the *cax* argument to "
+                             "use as the Axes for the Colorbar, provide the *ax* argument to steal space from it, or add "
+                             "*mappable* to an Axes.")
         parent = root(ax if ax is not None else fig.gca())
+        # (on the figure its Axes is on, whichever was asked, as matplotlib's)
+        fig = parent.figure
+        current = fig.gca()
         # (get_position reports matplotlib's make_axes geometry: the
         # arguments kept, and the parent's box before any colorbar)
         g = colorbar_geometry(kw)
@@ -514,6 +521,8 @@ def colorbar(fig, mappable, cax, ax, **kw):
             cax._opts["exact"] = cax._cb_exact = True
         parent._cbs = getattr(parent, "_cbs", []) + [g]
         cax._cb_of = (parent, len(parent._cbs) - 1)
+        if g["panchor"] is not False and getattr(parent, "name", None) != "3d":
+            parent.set_anchor(g["panchor"])
         if getattr(parent, "name", None) != "3d":
             # (a 2-D Axes drawn in the box matplotlib's geometry leaves it: _placed; a 3-D one keeps its own square,
             # its _draw_rect)

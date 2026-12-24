@@ -52,7 +52,7 @@ def label(ax, a, o):
     # (a horizontal label's own x and va, a vertical one's y and va: what sets it off from the panel's)
     at, turn = (t._x, 0) if a == "x" else (t._y, 90)
     if not _own(t) and not t._va_given and at == 0.5 and t._ha == "center" and t._rotation == turn \
-            and t._size * _PT == o.get("label_size"):
+            and t._size * _PT == o.get(a + "label_size", o.get("label_size")):
         return None
     return _Drawn(a, t, o[a + "label"])
 
@@ -77,7 +77,7 @@ class _Drawn:
                 py = max(y, above - 14) if self.pad is None else above - self.pad * _PT
             usual = o.get("title_color")
         else:
-            size, usual = float(o.get("label_size", 12)), o.get("label_color")
+            size, usual = float(o.get(kind + "label_size", o.get("label_size", 12))), o.get("label_color")
             if kind == "x":
                 # (y, the panel's baseline: the label's, over the plot, else its top edge is what is placed)
                 over = o.get("xaxis_side") == "top"
