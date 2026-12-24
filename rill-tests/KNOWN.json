@@ -2200,6 +2200,11 @@
    "reason": "lm() with a coefficient past the largest double beside others: refused (A3, design/rill.md)",
    "sha256": "f8545c0a76e1e6d312540f4d42808d6afe1347bfd6039102a0ee25e1608978b8"
   },
+  "rill-tests/lm/test_10.R#explained-constant-response": {
+   "class": "r-inexact",
+   "reason": "a constant response: residuals and spread are exactly 0, so R squared and F are 0 / 0, NaN; R shows rounding noise (design/rill.md section 14)",
+   "sha256": "d9d0a3843d1d3f262aead51b6684538362037fe9f9335a5bc1776367b1912484"
+  },
   "rill-tests/stats/test_5.R#lm-zero-column": {
    "class": "lapack-rounding",
    "reason": "a residual that is 0 in exact arithmetic: 0 here, 2.22e-16 in R (design/rill.md section 14)",

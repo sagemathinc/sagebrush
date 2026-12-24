@@ -71,6 +71,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "                        value     numdf     dendf \n0.4846522 0.3558152 3.7617477 1.0000000 4.0000000 \n"
+  },
+  {
+   "id": "explained-constant-response",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.4875549\n[1] 0.3167399\n[1] 2.854286\n[1] TRUE\n"
   }
  ],
  "file": "rill-tests/lm/test_10.R",
