@@ -154,7 +154,7 @@ try {
     d.ws.close();
   } finally {
     chrome2.kill();
-    try { rmSync(profile2, { recursive: true, force: true }); } catch {}
+    try { rmSync(profile2, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}
   }
   await a.send("Page.bringToFront");
 
