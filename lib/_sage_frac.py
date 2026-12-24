@@ -393,6 +393,8 @@ def _meet_quotient(a, b):
         P = _number_parent(b)
         if P is None:
             return None
+        if type(Q) is QuotientRing_ and _is_absolute_nf_element(b) and b.parent() is not P:
+            return False  # (an element of an order: Sage's meeting over its field, for some moduli, is not here)
     C = _exact_meet(B, P)
     if C is None or C.characteristic() == 1 and B.characteristic() != 1:
         return False

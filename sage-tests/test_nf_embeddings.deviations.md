@@ -20,4 +20,3 @@
 | `abs(5*i)`, `abs(w - 1)` where the norm is no square, but the value is in Sage's real quadratic field | `sqrt3` in `QuadraticField(3, 'sqrt3')` | `sqrt(3)` in SR |
 | `SR(b)`, `2^b` for `b` of degree 3 or more that is no positive radical | an expression in radicals | `NotImplementedError` |
 | Equal expressions | `1/4*sqrt(5) + 1/4*I*sqrt(...)`, `4^(1/3)` | `1/4*I*sqrt(...) + 1/4*sqrt(5)`, `2^(2/3)` |
-| `QuadraticField(2)(u)`, and `u in QuadraticField(2)`, for `u` = `zeta24^3 + zeta24^-3`, which is $\sqrt2$; the same for the five other fields of that line | `TypeError` and `False` when this file is run; the element and `True` in a new session | the element and `True` |

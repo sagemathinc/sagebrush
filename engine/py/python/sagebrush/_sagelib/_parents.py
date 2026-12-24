@@ -236,9 +236,19 @@ def _ring_characteristic(R):
     try:
         if not hasattr(R, "characteristic") and hasattr(R, "ring"):
             R = R.ring()  # (a field of fractions)
-        return int(getattr(R, "characteristic", int)())
+        return 0 if _over_symbols(R) else int(getattr(R, "characteristic", int)())
     except (TypeError, NotImplementedError):
         return 0
+
+
+def _over_symbols(R):
+    """Whether R is SR or a ring over it."""
+    while not getattr(R, "_symbolic_ring", False):
+        B = R.base_ring() if hasattr(R, "base_ring") else R
+        if B is R:
+            return False
+        R = B
+    return True
 
 
 def _is_real(x):

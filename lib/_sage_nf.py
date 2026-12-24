@@ -25,7 +25,7 @@ import sys as _sys
 def _is_quotient_element(x):
     """Whether x is an element of a quotient ring R/(f) or of a relative extension."""
     m = _sys.modules.get("_sage_frac")
-    return m is not None and isinstance(x, m.QuotientElement)
+    return m is not None and isinstance(x, m.QuotientElement) or type(x).__name__ == "QuotientRingElement"
 
 
 class _NumberFieldMap:
@@ -247,7 +247,7 @@ def _generator_name(name, names=None):
     return _sa()._poly_var_name(names)
 
 
-from _parents import ParentMethods as _ParentMethods, number_field_member as _number_field_member, _ALGEBRAIC, _is_a, _layer, _rational  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, number_field_member as _number_field_member, _ALGEBRAIC, _POLYNOMIALS, _is_a, _layer, _rational  # Sage's generic parent methods (defaults)
 class NumberField_absolute(_ParentMethods):
     """K = Q[x]/(f), f irreducible over Q; the arithmetic on the integral
     monic model h of f (_monic_model), the generator a = y/d for h's root y.
@@ -475,6 +475,8 @@ class NumberField_absolute(_ParentMethods):
                     return self((p.list() + [0] * self._n)[:self._n])
                 raise TypeError("unable to convert %s to %s" % (x, self))
         kind, v = _layer(x)
+        if kind == "constant" and _is_a(v, _POLYNOMIALS) and _layer(v)[0] != "constant":
+            raise TypeError("%s is not a constant polynomial" % (v,))  # (t in QQ['t']['x'])
         if kind == "constant" and not _is_nf_polynomial(x) and type(x).__name__ not in ("Polynomial", "Series"):
             return self(v)  # (a constant of a ring of polynomials or fractions; Sage refuses a series)
         if _is_a(x, _ALGEBRAIC) or _is_expression(x):
@@ -2108,7 +2110,7 @@ class NumberFieldElement(_RationalValue):
             # Otherwise only rationals compare across different fields.
             if all(c == 0 for c in self._c[1:]) and all(c == 0 for c in other._c[1:]):
                 return self._c[0] == other._c[0]
-            return type(self) is type(other) and _nf_embedded(self._K) and _nf_embedded(other._K) and _more()._same_number(self, other)
+            return _nf_embedded(self._K) and _nf_embedded(other._K) and _more()._same_number(self, other)
         from _sage_poly import Polynomial
         if isinstance(other, Polynomial):
             if other.degree() > 0:

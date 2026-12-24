@@ -1191,6 +1191,8 @@ def _map_vars(f, R, convert=False):
     ring's names are R's and it has no more generators (ZZ['z', 'x'](x) is
     z, as in Sage; arithmetic and == still match names)."""
     S = f._ring
+    if getattr(R._base, "_symbolic_ring", False) and not getattr(S._base, "_symbolic_ring", False) and S.characteristic():
+        raise TypeError("no conversion of a polynomial over %s to one over the Symbolic Ring" % S._base)
     _admit_conversion(len(f._d), R, S._n)
     # the target's names by position, once: linear in the two arities (a
     # list search per name was quadratic: adding zero ideals over rings of

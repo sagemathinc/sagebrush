@@ -1,0 +1,10 @@
+1 True True True True
+2 TypeError TypeError TypeError TypeError
+3 True True True True True True
+4 False False False False
+5 True True
+5b True True True True
+6 2 1
+7 TypeError TypeError
+8 TypeError TypeError
+9 0 False

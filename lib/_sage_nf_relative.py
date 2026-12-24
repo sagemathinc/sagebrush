@@ -6,7 +6,7 @@ from fractions import Fraction as _F
 import sys as _sys
 
 from _sage_frac import QuotientRing_, QuotientElement
-from _sage_nf import (_NumberFieldMap, NumberField_absolute, _ParentMethods, _RationalValue, _inexact_number, _is_expression,
+from _sage_nf import (_NumberFieldMap, NumberField_absolute, _ParentMethods, _RationalValue, _inexact_number, _is_algebraic, _is_expression,
                       _is_nf_polynomial, _more, _sa)
 
 
@@ -52,6 +52,8 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
         if _is_expression(x):
             # (a variable was read as a polynomial in the generator: L(x) was r)
             x = _sa().QQ(x)
+        if type(x).__name__ == "MPolynomial" and _is_algebraic(x.base_ring().one()):
+            raise TypeError("no conversion of a polynomial over %s into this field" % x.base_ring())
         return self._element(self, super().__call__(x).lift())
 
     def gen(self, i=0):
@@ -106,7 +108,7 @@ def _relative_op(method, reflected):
     """In mixed arithmetic extend the coefficient field, keeping the variable."""
     def op(self, other):
         from _sage_poly import Polynomial
-        from _sage_nf import _is_algebraic, _is_container, _is_vector
+        from _sage_nf import _is_container, _is_vector
         # (a vector or matrix scales itself; its entries are not coordinates)
         if isinstance(other, (str, dict)) or _is_container(other) or _is_vector(other) or _is_expression(other):
             return NotImplemented

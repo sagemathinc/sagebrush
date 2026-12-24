@@ -9,7 +9,7 @@ from sys import modules as _modules
 
 from _parents import (parent_of, _ZZ, _ALGEBRAIC, _FRACTIONS, _INTERVAL, _NUMBER_FIELD, _POLYNOMIALS,
                       _POLYNOMIALS_SERIES, _SERIES, _SEVERAL, _TOWER, _characteristic, _embedded, _finite,
-                      _has_embedding, _is_a, _is_real, _layer, _parent_QQ, _rational, _ring_characteristic,
+                      _has_embedding, _is_a, _is_real, _layer, _over_symbols, _parent_QQ, _rational, _ring_characteristic,
                       _series_value)
 
 
@@ -512,16 +512,6 @@ def series_member(R, x):
         except (TypeError, ValueError, ArithmeticError):
             return False
     return polynomial_member(R, x) if _names_of(x) == {name} else _in_base(B, x)
-
-
-def _over_symbols(R):
-    """Whether R is SR or a ring over it."""
-    while not getattr(R, "_symbolic_ring", False):
-        B = R.base_ring() if hasattr(R, "base_ring") else R
-        if B is R:
-            return False
-        R = B
-    return True
 
 
 def _names_of(x):
