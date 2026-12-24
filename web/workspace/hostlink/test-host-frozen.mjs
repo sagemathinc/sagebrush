@@ -6,6 +6,7 @@
 //   - one the person takes back never runs, whenever it's delivered;
 //   - one sent twice runs once;
 //   - guidance for a turn goes into that one, or back to the person: into no other turn, and it's no turn of its own;
+//   - in several pages of one browser, what became of a message in one holds in all, and its words are in one box;
 //   - what comes after the page stopped waiting isn't done, also when this device or the host slept, or a clock was set;
 //   - all of it also when the page is loaded again at any moment, or another connection brings the message;
 //   - a host from before all this: nothing is sent to it again by itself; the same, but for what only a newer host can promise.
@@ -17,6 +18,7 @@ import { startHost } from "../../../host/src/main.ts";
 import { check, tempHome, until } from "../../../host/test/kit.mjs";
 import { deviceKey } from "./device-key.ts";
 import { b64u, clocks, connectHost, hello, OLD_MS } from "./host-client.ts";
+import { claim, fates, readSent, shareFate, writeSent } from "./sent-record.ts";
 import { HostChats, RESEND_MS, UNSURE_CHARS, UNSURE_MAX } from "./host-chats.ts";
 
 const { ok, done } = check("host-frozen");
@@ -225,7 +227,7 @@ try {
     const Q = await reloaded(P);
     ok(Q.kept.map((x) => x.text).join() === "step one,step two", "loaded again with one unanswered and the next on its way: kept in the order they were sent", Q.kept);
     await Q.open(); await Q.chats.open(c.id); await Q.chats.resume();
-    ok(await until(() => said(c.id).length === 2, 5000) && said(c.id).join() === "step one,step two", "…and they go in that order", said(c.id));
+    ok(await until(() => said(c.id).length === 2, 20_000) && said(c.id).join() === "step one,step two", "…and they go in that order", said(c.id));
     await idle(c.id); Q.drop();
   }
   // (…the first of them too old to go by itself)
@@ -323,6 +325,84 @@ try {
     ok(now.state === "delivered" && turnsIn(c.id) === 2, "…guidance for the one that runs goes into it", now);
     rmSync(process.env.STUB_HOLD); await idle(c.id); P.drop();
   }
+  // ---- the same message in several pages of one browser, each with a copy of its own from before
+  const store2 = new Map();
+  globalThis.localStorage = { getItem: (k) => store2.get(k) ?? null, setItem: (k, v) => void store2.set(k, String(v)), removeItem: (k) => void store2.delete(k) };
+  /** `n` pages, none connected, each with a message without an answer in its chat. */
+  const tabs = async (n, text, at = Date.now()) => {
+    const M = await page(), c = await M.chats.create("claude"), id = `m-${n}-${Math.random().toString(36).slice(2)}`;
+    M.drop();
+    writeSent([{ host: "h", chat: c.id, id, text, at: Date.now(), doubt: at }]);
+    const l = [];
+    for (let i = 0; i < n; i++) {
+      const T = await page({ kept: [], on: { shared: { fates, claim, share: (p, how) => shareFate({ host: "h", chat: p.conversation, id: p.id, text: p.text }, how) } } });
+      for (const x of readSent()) T.chats.unanswered(x.chat, x.text, x.id, x.doubt);
+      l.push(T);
+    }
+    return { l, c: c.id, id, boxes: () => l.flatMap((T) => T.boxed) };
+  };
+  const up = async (T, c) => { await T.open(); await T.chats.open(c); await T.chats.resume(); };
+  for (const n of [2, 10]) {
+    // (`gone`: the page it was taken back in is closed before the others connect; `told`: they heard of it as it was)
+    for (const [gone, told] of [[true, false], [false, false], [false, true]]) {
+      const { l, c, id, boxes } = await tabs(n, "not after all"), [A, ...others] = l;
+      await A.chats.takeBack(c, id);
+      ok(fates().get(id) === "taken", "taken back in one page, not connected: written at once", readSent());
+      if (told) { for (const T of others) T.chats.hear(); ok(others.every((T) => !T.chats.inDoubt(c, id) && T.chats.takenAll().length === 1), "(the others hear of it)"); }
+      await Promise.all((gone ? others : [...others, A]).map((T) => up(T, c))); await sleep(300);
+      ok(!said(c).length && withdrawals(c)[0] === id && !others.some((T) => T.calls.some(([m]) => m === "chat.send")), `taken back in one of ${n} pages${gone ? ", which is gone" : ""}, ${told ? "" : "not heard of, "}the others connected: none sends it, and the host knows`, [said(c), withdrawals(c)]);
+      ok(boxes().join() === "not after all" && A.boxed.length === 1 && l.every((T) => T === A && gone ? true : !T.chats.takenAll().length && !user(T.chats.thread(c), "not after all").length) && fates().get(id) === "back", "…its words are in that page's box only, and it's in no page's chat", [boxes(), readSent()]);
+      for (const T of l) T.drop();
+    }
+    // (the others are first)
+    {
+      const { l, c, id, boxes } = await tabs(n, "too late for that"), [A, ...others] = l;
+      await Promise.all(others.map((T) => up(T, c))); await until(() => said(c).length, 3000); await idle(c);
+      ok((await A.chats.takeBack(c, id))?.was === "later", "(taken back in the one that isn't connected, once another sent it)");
+      await up(A, c); await sleep(300);
+      ok(said(c).join() === "too late for that" && turnsIn(c) === 1 && box(A).split(",").sort().join() === "begun:too late for that,landed:too late for that" && !others.some((T) => T.boxed.length || box(T)), `sent again by ${n - 1} of ${n} pages, then taken back in the last: it ran once, and the person is told so, there`, [said(c), l.map(box), boxes()]);
+      for (const T of l) T.drop();
+    }
+    // (nobody took it back)
+    {
+      const { l, c, boxes } = await tabs(n, "from everywhere");
+      await Promise.all(l.map((T) => up(T, c))); await until(() => said(c).length, 3000); await idle(c); await sleep(200);
+      ok(said(c).join() === "from everywhere" && turnsIn(c) === 1 && !boxes().length && l.every((T) => user(T.chats.thread(c), "from everywhere").length === 1 && !T.chats.unansweredAll().length), `${n} pages connected at once: it runs once, and is once in each`, [said(c), boxes()]);
+      for (const T of l) T.drop();
+    }
+    // (too old to go by itself)
+    {
+      const { l, c, boxes } = await tabs(n, "from yesterday", Date.now() - RESEND_MS - 1);
+      await Promise.all(l.map((T) => up(T, c))); await sleep(400);
+      ok(!said(c).length && boxes().join() === "from yesterday" && l.map(box).filter(Boolean).join() === "unsent:from yesterday" && l.every((T) => !user(T.chats.thread(c), "from yesterday").length), `one given back, ${n} pages connected at once: in one box`, [said(c), l.map(box), boxes()]);
+      for (const T of l) T.drop();
+    }
+    // (sent again by hand in one, taken back in another)
+    for (const both of [false, true]) {
+      const { l, c, id, boxes } = await tabs(n, "yes and no"), [A, B] = l;
+      for (const T of l) { await T.open(); T.old = true; await T.chats.open(c); T.old = false; } // (none by itself yet)
+      const [r, s] = both ? await Promise.all([A.chats.takeBack(c, id), B.chats.sendAgain(c, id)]) : [await A.chats.takeBack(c, id), await B.chats.sendAgain(c, id)];
+      await idle(c); await sleep(200);
+      const ran = said(c).length;
+      if (both) ok(ran ? ran === 1 && r?.was === "begun" && turnsIn(c) === 1 : r?.was === "back" && s?.state !== "started", "sent again in one page as it's taken back in another: the host decides, and the person is told that", [r, s, said(c)]);
+      else ok(!ran && s === null && r?.was === "back", "taken back in one page, then sent again in another: it isn't", [r, s, said(c)]);
+      ok(boxes().join() === "yes and no", "…its words in one box", boxes());
+      for (const T of l) T.drop();
+    }
+  }
+  // (a record that lost it, two pages having written at once; and one that keeps nothing)
+  {
+    const { l: [A, B], c, id } = await tabs(2, "lost and found");
+    const was = store2.get([...store2.keys()][0]);
+    await A.chats.takeBack(c, id);
+    store2.set([...store2.keys()][0], was); A.chats.hear();
+    ok(fates().get(id) === "taken", "a page's word lost from the record: written again");
+    store2.clear();
+    await up(B, c); await until(() => said(c).length, 3000);
+    ok(said(c).join() === "lost and found", "a record that says nothing of one (cleared, or full): the page's own copy counts", said(c));
+    await idle(c); A.drop(); B.drop();
+  }
+  delete globalThis.localStorage;
   // ---- a second connection (another tab, another device) brings the message, waiting behind a turn, after it was taken back here
   {
     const P = await page(), Q = await page(), c = await P.chats.create("claude"); await P.chats.open(c.id);

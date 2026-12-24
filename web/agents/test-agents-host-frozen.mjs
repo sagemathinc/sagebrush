@@ -4,7 +4,7 @@
 // through a line that can be frozen and let go. The message stays in its chat, in doubt, with Take back; it's never said
 // not to be sent; the page finds the connection dead, opens another, and the message runs once; one taken back never
 // runs, though the page was loaded again meanwhile and the frozen line delivers it; one on its way as the page is loaded
-// again runs once, in its order, guidance in the turn it was for; and a host from before all this is sent nothing again by
+// again runs once, in its order, guidance in the turn it was for; what's taken back in one tab is so in all; and a host from before all this is sent nothing again by
 // itself, and says it can't take a message back.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-frozen.mjs
 import { spawn } from "node:child_process";
@@ -255,6 +255,62 @@ try {
     // (sent now, it's a message like any)
     await box(); await enter(); await until(turns(n0 + 3), 15000);
     ok("HZ-steer-then", once(words) === 1, "…until the person sends it", said(A));
+  }
+
+  // ---- the same message in several tabs: taken back in one while nothing is reached, the others don't send it
+  {
+    const B = H.chats.create("claude", "Another").id, others = [];
+    const tab = async (id) => {
+      const { targetId } = await send("Target.createTarget", { url: `${origin}/agents/?speed=20&chat=${id}` });
+      let t; for (let i = 0; i < 200 && !(t = (await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json())).find((x) => x.id === targetId)); i++) await sleep(50);
+      const ws = new WebSocket(t.webSocketDebuggerUrl), w = new Map(); let k = 0;
+      await new Promise((r) => (ws.onopen = r));
+      ws.onmessage = (e) => { const m = JSON.parse(e.data); w.get(m.id)?.(m.result); w.delete(m.id); };
+      const run = (expression) => new Promise((r) => { w.set(++k, (x) => r(x?.result?.value)); ws.send(JSON.stringify({ id: k, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } })); });
+      return { id: targetId, run, until: async (expr, ms = 60000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await run(`!!(${expr})`)) return true; await sleep(100); } return false; } };
+    };
+    for (const [n, gone] of [[2, true], [2, false], [10, true]]) {
+      const words = `not in any of ${n} tabs${gone ? ", the first gone" : ""}`, n0 = count(), w0 = withdrawn(), how = `taken back in one of ${n} tabs${gone ? ", which goes" : ""}`;
+      frozen = true;
+      await say(words);
+      await until(inDoubt(words), 20000);
+      await go(`${origin}/agents/?speed=20&chat=${A}`); // (now it's in the browser's record)
+      await until(inDoubt(words), 8000);
+      for (let i = 1; i < n; i++) others.push(await tab(i === 1 ? A : B));
+      ok("HZ-tabs-there", (await Promise.all(others.map((t) => t.until(`document.querySelector('#editor .mb')`)))).every(Boolean) && await others[0].until(inDoubt(words), 10000), `(${n - 1} more, one showing it, in doubt)`);
+      await press(words, "Take back");
+      ok("HZ-tabs-heard", await others[0].until(`!${row(words)}`, 5000) && !String(await others[0].run(inBox)).includes(words) && (await ev(inBox)).includes(words), `${how}, nothing reached: gone from the other's chat too, and its words are in the first's box only`, { other: await others[0].run(log), box: await others[0].run(inBox) });
+      if (gone) await send("Page.navigate", { url: "about:blank" });
+      held.splice(0); // (that line never delivers it)
+      thaw();
+      const up = await Promise.all(others.map((t) => t.until(`document.querySelector("#threads .thost .conn.on")`)));
+      await sleep(1500);
+      ok("HZ-tabs-never", up.every(Boolean) && !once(words) && count() === n0 && withdrawn() > w0, "…the others connected: none sends it, and the host knows it was taken back", { up, said: said(A).slice(-3), withdrawn: withdrawn() - w0 });
+      for (const t of others.splice(0)) await send("Target.closeTarget", { targetId: t.id });
+      if (gone) await go(`${origin}/agents/?speed=20&chat=${A}`);
+      await connected();
+      ok("HZ-tabs-kept", await seen(`${inBox}.includes(${JSON.stringify(words)})`, 5000) && !once(words), "…its words are still the person's", { box: await ev(inBox) });
+      await box(); await enter(); await until(turns(n0 + 1), 15000);
+    }
+    // (one too old to go by itself, every tab connected at once)
+    const words = "given back to one", n0 = count();
+    frozen = true;
+    await say(words);
+    await until(inDoubt(words), 20000);
+    await go(`${origin}/agents/?speed=20&setup=1`);
+    await ev(`(() => { const k = "sb-host-sent-v1"; localStorage.setItem(k, JSON.stringify(JSON.parse(localStorage.getItem(k)).map((x) => (x.doubt ? { ...x, doubt: x.doubt - 600000 } : x)))); })()`);
+    await send("Page.navigate", { url: "about:blank" });
+    for (let i = 0; i < 6; i++) others.push(await tab(A));
+    await Promise.all(others.map((t) => t.until(inDoubt(words))));
+    held.splice(0); thaw();
+    const gone = await Promise.all(others.map((t) => t.until(`document.querySelector("#threads .thost .conn.on") && !${row(words)}`)));
+    await sleep(1500);
+    const boxes = await Promise.all(others.map((t) => t.run(inBox)));
+    ok("HZ-tabs-one-box", gone.every(Boolean) && boxes.filter((x) => String(x).includes(words)).length === 1 && !once(words) && count() === n0, "one given back, six tabs connected at once: its words are in one box", { gone, boxes, said: said(A).slice(-2) });
+    for (const t of others.splice(0)) await send("Target.closeTarget", { targetId: t.id });
+    await go(`${origin}/agents/?speed=20&chat=${A}`); await connected();
+    await until(`${inBox}.includes(${JSON.stringify(words)})`, 5000);
+    await box(); await enter(); await until(turns(n0 + 1), 15000);
   }
 
   // ---- a host from before calls had a time and could be taken back
