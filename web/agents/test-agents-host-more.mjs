@@ -321,7 +321,11 @@ try {
   await type("words of a removed chat"); await sleep(500);
   const there0 = /words of a removed chat/.test(JSON.stringify(await drafts()));
   await pick(A);
+  // (typed there before the page knew who is signed in, in a page closed since; and another account's)
+  await ev(`(localStorage.setItem("sb-host-early-v1", JSON.stringify(["", "somebody-else"].map((of, i) => ({ chat: ${JSON.stringify(E.id)}, page: "closed" + i, of, at: Date.now(), text: "early words " + i })))), true)`);
   await there("chat.remove", { conversation: E.id });
+  ok("HM-removed-early", await seen(`!/early words 0/.test(localStorage.getItem("sb-host-early-v1") ?? "") && !/early words/.test(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "")`, 5000) && /early words 1/.test(await ev(`localStorage.getItem("sb-host-early-v1") ?? ""`)), "a chat removed from elsewhere: nor are the words typed there early; another account's are left to it", await ev(`localStorage.getItem("sb-host-early-v1")`));
+  await ev(`(localStorage.removeItem("sb-host-early-v1"), true)`);
   ok("HM-removed-words", there0 && await seen(`!localStorage.getItem("sagebrush-agents-drafts-v1")?.includes("words of a removed chat") && !(${onPage}).includes("${E.id}")`, 5000), "a chat removed from elsewhere: its words aren't left in this browser", { there0, drafts: await drafts() });
 
   // ---- a file of this browser beside a chat there: this browser's, also after another message, another chat, a reload

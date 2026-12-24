@@ -191,6 +191,16 @@ try {
     answer = hold();
     await typed("while it is open", async (T) => { answer(); ok(await seen(T, `/words for the lab box\\s+while it is open/.test(document.querySelector("#editor").innerText)`), "the answer comes in the tab they were typed in: after the draft", await box(T)); });
     ok((await early()) === "", "…and kept once", await early());
+    // (a storage that takes no draft: the words stay where they are, for the next page)
+    await seed();
+    answer = hold();
+    await typed("no room yet", async (T) => {
+      await T.ev(`(() => { const put = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === "sagebrush-agents-drafts-v1") throw new DOMException("full", "QuotaExceededError"); return put.call(this, k, v); }; return true; })()`);
+      answer(); await seen(T, `/no room yet/.test(document.querySelector("#editor").innerText) && !document.body.classList.contains("host-opening")`); await new Promise((r) => setTimeout(r, 700));
+    });
+    ok(/no room yet/.test(await early()) && !(await left()).drafts.includes("no room yet"), "the draft can't be stored: the words are kept where they were", { early: await early(), drafts: (await left()).drafts });
+    await go(`&chat=${CHAT}`);
+    ok(await seen(P, `/words for the lab box\\s+no room yet/.test(document.querySelector("#editor").innerText)`) && (await early()) === "", "…and are in the draft when the page is next opened", { box: await box(P), early: await early() });
     await seed();
     answer = hold();
     await typed("seen from elsewhere");

@@ -180,6 +180,17 @@ const macKey = new Uint8Array(32).fill(7);
   { const d5 = join(home, "board5"); mkdirSync(d5); const s5 = () => openBoard({ dir: d5, macKey, person: openPerson({ dir: d5, seqFile: join(home, "seq5.json"), macKey, host: "h", now: () => t }), now: () => t }), y = s5(); y.personPost({ title: "The first", text: "Hello all." }, P);
     const g5 = y.forTurn("n".repeat(16), host), g6 = s5().forTurn("m".repeat(16), host);
     ok([g5, g6].every((x) => part(x).includes("Hello all.") && !x.includes("may have had")), "a new board's first instruction: nobody is said to have had it, also after a restart", [g5, g6]); }
+  // (what was told is gone, and the person's posts can't be read either: not taken for a new board, where nobody had anything)
+  { const d6 = join(home, "board6"); mkdirSync(d6); const s6 = () => openBoard({ dir: d6, macKey, person: openPerson({ dir: d6, seqFile: join(home, "seq6.json"), macKey, host: "h", now: () => t }), now: () => t }), c = "v".repeat(16), y = s6(), q = y.personPost({ title: "Stop", text: "Hold the release." }, P);
+    y.forTurn(c, host); y.startedTurn(c, true); y.personWithdraw(q.post.id, P);
+    const f = join(d6, "person.json"), was = readFileSync(f, "utf8"); rmSync(join(d6, "told.json")); writeFileSync(f, "not json"); const z = s6(), none = z.person.all().length === 0 && !!z.person.trouble();
+    writeFileSync(f, was); const out = s6().forTurn(c, host);
+    ok(none && new RegExp(`${q.post.id}[^]*the person withdrew it`).test(out), "what was told is gone while the person's posts couldn't be read: a withdrawal is still told once they can be", [none, out]);
+    // (one in doubt has its text with what doesn't show written out)
+    const k = JSON.parse(was); k.data.posts[0].text = "Hold\u200b the release."; writeFileSync(f, JSON.stringify(k));
+    const T = new VerbTable(), x = s6(); registerBoardVerbs(T, x, { paired: () => true, memory: { all: () => [], get: () => undefined }, reach: () => ({ agents: [], wakes: [] }), wake: () => false, woken: () => false });
+    const m = (await T.call("board.mine", {}, { peer: { kind: "browser", id: "x" }, conn: { key: "x", paired: true } })).result?.posts[0];
+    ok(m?.doubt === true && m.reads === "Hold<U+200B> the release.", "a post in doubt, by a device still paired: the page has what it reads as, for the person to say yes to", m); }
   { const n = "n".repeat(16), g = b.personPost({ title: "Docs only", text: "The quokka is grey.", scope: "group:docs" }, P), to = b.personPost({ title: "For one", text: "The wombat is brown.", to: ["docs"] }, P), y = open(), out = y.forTurn(n, host, "tests");
     ok(g.ok && to.ok && !/quokka|Docs only/.test(out) && !part(out).includes("wombat") && !out.includes("no longer hold") && part(out).includes("Fix the rank") && !part(out).includes("may have had"), "a new conversation, before anybody was told of anything: nothing of a post that isn't for it, nor that it may have had one", out);
     rmSync(join(dir, "told.json"), { force: true }); const lost = open().forTurn(n, host, "tests");
