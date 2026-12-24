@@ -471,6 +471,49 @@ try {
   const press17k = await at17k();
   ok(press17k.text === "first words" && press17k.caret === 0, "T17: …a click on another paragraph still writes there, where it was", press17k);
 
+  // ---- T17: …with links and a wide table in what's written, after a touch that scrolls it, and in a long one, at whose
+  //      end the caret is in sight
+  const tab18k = async (mods = 0) => { await P.key("Tab", { modifiers: mods }); await sleep(200); };
+  const wide18k = `| ${"wide ".repeat(80)}| b |\n| --- | --- |\n| [in](#t) | 2 |`;
+  for (const [name, text] of [["a link", "[read](#info)"], ["links and a wide table before and after it", `[one](#a)\n\n${wide18k}\n\n\\[ ${"x + ".repeat(120)}y \\]\n\nlast [two](#b)`]]) {
+    const id = await fresh(P, "");
+    await P.ev(`(document.querySelector('#editor textarea') ?? document.querySelector('#editor .mb')).focus()`); await sleep(100);
+    await P.send("Input.insertText", { text });
+    await tab18k(); const out = await at17k(); await tab18k(8); const back = await at17k();
+    await P.send("Input.insertText", { text: "!" }); await sleep(500);
+    const draft = await draftOfChat(P, id);
+    await tab18k(8); const before = await at17k();
+    // (written in in the middle: what's after it is no stop either)
+    await P.ev(`(() => { const b = document.querySelector('#editor .mb-block'), r = b.getBoundingClientRect(), o = { bubbles: true, cancelable: true, clientX: r.x + 2, clientY: r.y + 5 }; b.dispatchEvent(new MouseEvent('click', o)); })()`); await sleep(200);
+    const first = await at17k(); await tab18k(); const after = await at17k();
+    ok(!out.box && back.box && back.text !== null && draft === text + "!" && !before.box && first.box && !after.box, `T17: with ${name}, Shift+Tab goes into the box at the end of it, and Tab and Shift+Tab leave it`, { out, back, draft: draft?.slice(-60), before, first, after });
+  }
+  const id18k = await fresh(P, ""), long18k = Array.from({ length: 36 }, (_, i) => `Paragraph ${i}`).join("\n\n");
+  await P.ev(`(document.querySelector('#editor textarea') ?? document.querySelector('#editor .mb')).focus()`); await sleep(100);
+  await P.send("Input.insertText", { text: long18k });
+  await tab18k();
+  const scroller18k = `(() => { let e = document.querySelector('#editor .mb'); while (e && !(e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement; return e; })()`;
+  await P.ev(`(${scroller18k}.scrollTop = 0, true)`);
+  const sight18k = () => P.ev(`(() => { const t = document.activeElement, r = t.getBoundingClientRect(), s = ${scroller18k}.getBoundingClientRect(); return { tag: t.tagName, caret: t.selectionStart ?? null, top: r.top, bottom: r.bottom, from: s.top, to: s.bottom }; })()`);
+  const seen18k = (r) => r.tag === "TEXTAREA" && r.caret === 12 && r.top >= r.from - 1 && r.bottom <= r.to + 1;
+  await tab18k(8);
+  const long18ka = await sight18k();
+  ok(seen18k(long18ka), "T17: Shift+Tab into a long message: its end is in sight, the caret there", long18ka);
+  await tab18k();
+  await P.ev(`(window.__ev18 = [], ['pointerdown', 'pointercancel'].forEach((k) => addEventListener(k, (e) => __ev18.push(k), true)), ${scroller18k}.scrollTop = 0, true)`);
+  await P.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+  const at18k = await P.ev(`(() => { const r = ${scroller18k}.getBoundingClientRect(); return [r.x + r.width / 2, r.bottom - 12]; })()`);
+  await P.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: at18k[0], y: at18k[1] }] });
+  for (let i = 1; i <= 6; i++) { await P.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: at18k[0], y: at18k[1] - 12 * i }] }); await sleep(30); }
+  await P.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await P.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await sleep(700);
+  const ev18k = await P.ev(`__ev18`);
+  await tab18k(8);
+  const long18kb = await sight18k();
+  await P.send("Input.insertText", { text: "!" }); await sleep(500);
+  ok(ev18k.includes("pointercancel") && seen18k(long18kb) && (await draftOfChat(P, id18k)) === long18k + "!", "T17: …and after a touch that scrolled it", { ev18k, long18kb, end: (await draftOfChat(P, id18k))?.slice(-20) });
+
   // ---- T12: the workspace's own limit (a folder of 10,000 entries): the attachment is refused by it, nothing added
   const id12 = await fresh(P, "full");
   const filled = await P.ev(`(async () => {

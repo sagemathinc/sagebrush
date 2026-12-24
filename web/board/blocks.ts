@@ -223,10 +223,15 @@ export class BlockEditor {
       this.pressed = true;
       // (no click came: shown again if the focus went elsewhere; a touch's
       // mouse events, and its click, come a little after it ends)
-      addEventListener("pointerup", () => setTimeout(() => {
-        if (this.pressed && !this.el.contains(document.activeElement)) this.deactivate();
-        this.pressed = false;
-      }, 400), { once: true });
+      // (a touch that scrolls ends in a pointercancel, and no click comes)
+      const up = () => {
+        removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+        setTimeout(() => {
+          if (this.pressed && !this.el.contains(document.activeElement)) this.deactivate();
+          this.pressed = false;
+        }, 400);
+      };
+      addEventListener("pointerup", up); addEventListener("pointercancel", up);
     });
     this.el.addEventListener("click", (e) => {
       this.pressed = false;
@@ -234,8 +239,21 @@ export class BlockEditor {
       const v = (e.target as Element).closest?.(".mb-block") as HTMLElement | null, i = v ? this.views.indexOf(v) : -1;
       if (i >= 0) this.activate(i, { x: e.clientX, y: e.clientY });
     });
-    // (reached with the keyboard: written in at its end; a press goes on to its click, which puts the caret there)
-    this.el.addEventListener("focus", () => { if (!this.pressed) this.focus(); });
+    // (with a name: reached with the keyboard, itself or something shown in it, it's written in, the caret at its end and in
+    //  sight; a press goes on to its click, which puts the caret there)
+    if (o.label) {
+      this.el.addEventListener("focusin", (e) => {
+        if (this.pressed || e.target === this.ta || this.el.contains(e.relatedTarget as Node | null)) return;
+        this.focus();
+        const end = document.createElement("div");
+        this.box.after(end); end.scrollIntoView({ block: "nearest" }); end.remove();
+      });
+      // (and Tab leaves it: what's shown before and after the block being written is no stop of its own, a link, or a wide
+      //  table or formula, which can be scrolled)
+      this.ta.addEventListener("keydown", (e) => {
+        if (e.key === "Tab") for (const v of this.views) if (v !== this.box) for (const x of [v, ...v.querySelectorAll<HTMLElement>("*")]) if (x.tabIndex >= 0 || x.scrollWidth > x.clientWidth || x.scrollHeight > x.clientHeight) x.setAttribute("tabindex", "-1");
+      });
+    }
     this.renderAll();
   }
 
