@@ -37,7 +37,19 @@ file seeded with content (CRLF too) before they open, and what a handle reports 
 operation's exception is caught and its type printed. Added after #14313's reviews, each of which found the next
 append-mode position or truncation edge. Not pinned in CI; a gate for any change to `open()`'s appenders.
 
-Next, in order: str/bytes, then numbers, then containers, control flow, attributes and the standard library.
+### strings (`gen/strings.cjs`)
+
+str, bytes and bytearray: 60 independent checks a program, each `P(lambda: expression)`, which prints the value's type
+and repr or the exception's type and text. The operations: every method of the three types with drawn arguments (of the
+wrong type at times), indexing and slicing, comparison, `in`, repetition, `%` formatting of str and bytes, `format()`
+and f-string specifications, `str.format` fields, the conversions between text, bytes and numbers, encoding and decoding
+with each error handler, and a bytearray's changes in place. No files: it is compared by lines, not by `run.py`:
+
+`python3 lines.py --seeds 1-200 --ref "python3 -I" --impl "node dist/src/cli.js" [--skip REGEX]` prints each kind of
+difference once, with a seed and the check, which is its own minimal program. The checks that differed are in
+`test/str_bytes_cases.py`.
+
+Next, in order: numbers, then containers, control flow, attributes and the standard library.
 
 ## Running
 

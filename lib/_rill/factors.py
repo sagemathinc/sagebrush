@@ -373,7 +373,8 @@ def cut(sess, call, args):
 
 
 def _interval(e, breaks, right, lowest):
-    """The 1-based interval holding e, or None (outside, or on an excluded end)."""
+    """The 1-based interval holding e, or None (outside, or on an excluded end): (a, b] or [a, b) as ?cut defines
+    them, compared exactly, so 0.1 * 3 lies above a break of 0.3 (R 4.5.3, rill-tests/fac/test_15.R#cut-near-breaks)."""
     k = len(breaks) - 1
     for i in range(k):
         a, b = breaks[i], breaks[i + 1]

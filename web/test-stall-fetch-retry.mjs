@@ -206,7 +206,10 @@ ok(!transientFetch(new TypeError("Failed to fetch")) && transientFetch({ status:
 // (the page's fetch for the runner goes through it, with its options as before, and its fetches end with the runner)
 {
   const src = readFileSync(new URL("./notebook/runner-worker.js", import.meta.url), "utf8");
-  ok(/import \{ fetchMoving, fetchMovingRetried \} from "\.\.\/stall-fetch\.js";/.test(src) && /const get = retriedFetch\(raw, swControlled\(\)\) \? fetchMovingRetried : fetchMoving;\n[^]*?u = await get\(raw, \{ redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this\.fetches\.signal \}\)/.test(src) && !/\bfetchMoving(Retried)?\(/.test(src), "web/notebook/runner-worker.js fetchFor fetches through fetchMovingRetried (once for the service worker's package files), credentials omitted, no redirect, with the runner's signal");
+  // (the one other fetch: library files read ahead, never a package file, as `allowed` has none)
+  const EARLY = 'if (!urls.every((u) => this.allowed.has(u))) return false;\n    for (const u of urls) if (!this.ahead.has(u)) this.ahead.set(u, fetchMovingRetried(u, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this.fetches.signal })';
+  ok(src.split(EARLY).length === 2, "web/notebook/runner-worker.js early fetches allowed files only, with the same options");
+  ok(/import \{ fetchMoving, fetchMovingRetried \} from "\.\.\/stall-fetch\.js";/.test(src) && /const get = retriedFetch\(raw, swControlled\(\)\) \? fetchMovingRetried : fetchMoving;\n[^]*?u = await get\(raw, \{ redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this\.fetches\.signal \}\)/.test(src) && !/\bfetchMoving(Retried)?\(/.test(src.replace(EARLY, "")), "web/notebook/runner-worker.js fetchFor fetches through fetchMovingRetried (once for the service worker's package files), credentials omitted, no redirect, with the runner's signal");
   ok(/const giveUp = \(\) => \{ try \{ navigator\.serviceWorker\.controller\?\.postMessage\(\{ pkgGiveUp: raw \}\); \} catch \{\} \};\n\s*if \(get === fetchMoving\) this\.fetches\.signal\.addEventListener\("abort", giveUp, \{ once: true \}\);/.test(src) && /\} finally \{\n\s*this\.fetches\.signal\.removeEventListener\("abort", giveUp\);/.test(src), "…and when the runner's fetches end, it tells the service worker of a package file it fetches once ({pkgGiveUp}), while that fetch is in flight");
   ok(/\} catch \(e\) \{\n\s*if \(get === fetchMoving\) giveUp\(\);\n\s*throw e;/.test(src), "…and when its once-only fetch failed (its stall bound, say), it tells the service worker too");
   ok(/terminate\(\) \{\n    this\.closed = true;\n    this\.fetches\.abort\(/.test(src), "…and terminate() aborts the runner's fetches");
@@ -220,7 +223,7 @@ ok(!transientFetch(new TypeError("Failed to fetch")) && transientFetch({ status:
   const had = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: { serviceWorker: { controller: { postMessage: (m) => posted.push(m) } } } });
   const pkg = "https://h.example/pkgset/" + "f".repeat(64) + ".json", lib = "https://h.example/lib/a.json";
-  const runner = () => Object.assign(Object.create(RunnerWorker.prototype), { base: "https://h.example/", indexes: new Map(), allowed: new Set([pkg, lib]), zones: new Set(), mounted: new Set(), fetches: new AbortController(), closed: false, port: { postMessage: () => {} } });
+  const runner = () => Object.assign(Object.create(RunnerWorker.prototype), { base: "https://h.example/", indexes: new Map(), allowed: new Set([pkg, lib]), zones: new Set(), mounted: new Set(), ahead: new Map(), fetches: new AbortController(), closed: false, port: { postMessage: () => {} } });
   globalThis.fetch = async () => { throw stalledError(20000); };
   const w = runner();
   await w.fetchFor(1, pkg);
@@ -233,6 +236,26 @@ ok(!transientFetch(new TypeError("Failed to fetch")) && transientFetch({ status:
   if (had) Object.defineProperty(globalThis, "navigator", had); else delete globalThis.navigator;
   ok(failed.length === 1 && failed[0].pkgGiveUp === pkg && w.fetches.signal.aborted === false && libFailed.length === 0 && got.length === 0,
     `fetchFor: a failed fetch of a package file the service worker answers tells it ({pkgGiveUp}); nothing for one that was served or one tried here (${JSON.stringify([failed, libFailed, got])})`);
+  // (files read ahead: one that isn't allowed is refused with nothing fetched; one that came is handed over once, not
+  // fetched again; one that failed is fetched when it is asked for)
+  const asked = [], out = [];
+  let down = false;
+  globalThis.fetch = async (u) => { asked.push(String(u)); if (down) throw stalledError(20000); return new Response(BYTES); };
+  const e = runner();
+  e.allowed = new Set([lib]);
+  e.port.postMessage = (m) => out.push(m.bytes?.byteLength ?? null);
+  const refused = await e.early([lib, pkg]), none = asked.splice(0);
+  const had1 = await e.early([lib]);
+  await e.fetchFor(1, lib);
+  const once = asked.splice(0);
+  await e.fetchFor(2, lib);
+  const again = asked.splice(0);
+  down = true;
+  const missed = await e.early([lib]);
+  down = false; asked.length = 0;
+  await e.fetchFor(3, lib);
+  ok(refused === false && none.length === 0 && had1 === true && once.length === 1 && again.length === 1 && missed === false && asked.length === 1 && out.length === 3 && out.every((n) => n === BYTES.length),
+    `early: only allowed files, each handed over once, a failed one fetched when asked for (${JSON.stringify([refused, none, had1, once, again, missed, asked, out])})`);
 }
 console.log(fails.length ? `${fails.length} of ${n} failed` : `${n}/${n} passed`);
 process.exit(fails.length ? 1 : 0);

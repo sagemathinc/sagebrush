@@ -143,6 +143,210 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "stats-sum-digits-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    Min.  1st Qu.   Median     Mean  3rd Qu.     Max.     NA's \n\"  1.23\" \"175.93\" \"350.62\" \"350.62\" \"525.31\" \"700.00\"      \"1\" \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n\"  1.2\" \"175.9\" \"350.6\" \"350.6\" \"525.3\" \"700.0\"     \"1\" \n    Min.  1st Qu.   Median     Mean  3rd Qu.     Max.     NA's \n\"  1.23\" \"175.93\" \"350.62\" \"350.62\" \"525.31\" \"700.00\"      \"1\" \n    Min.  1st Qu.   Median     Mean  3rd Qu.     Max.     NA's \n\"  1.23\" \"175.93\" \"350.62\" \"350.62\" \"525.31\" \"700.00\"      \"1\" \n        price  weight\nMin.    \"1.23\" \"10\"  \n1st Qu. \"2.35\" \"13\"  \nMedian  \"3.46\" \"15\"  \nMean    \"3.46\" \"15\"  \n3rd Qu. \"4.57\" \"18\"  \nMax.    \"5.68\" \"20\"  \n"
+  },
+  {
+   "id": "stats-sum-digits-several",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n\"  1.2\" \"  1.6\" \"  2.0\" \"234.4\" \"351.0\" \"700.0\" \n     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. \n\"  1.235\" \"  1.617\" \"  2.000\" \"234.412\" \"351.000\" \"700.000\" \n     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. \n\"  1.235\" \"  1.617\" \"  2.000\" \"234.412\" \"351.000\" \"700.000\" \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   \"NA\"    \"NA\"    \"NA\"    \"NA\"    \"NA\"    \"NA\" \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  \"NaN\"   \"NaN\"   \"NaN\"   \"NaN\"   \"NaN\"   \"NaN\" \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n   \"NA\"    \"NA\"    \"NA\"    \"NA\"    \"NA\"    \"NA\"      NA \n     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. \n\"1.0e-07\" \"2.5e-01\" \"5.0e-01\" \"5.0e-01\" \"7.5e-01\" \"1.0e+00\" \n     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. \n\"1.0e-07\" \"1.0e+00\" \"2.0e+00\" \"2.3e+02\" \"3.5e+02\" \"7.0e+02\" \n          Min.        1st Qu.         Median           Mean        3rd Qu. \n\"  0.00000010\" \"  1.00000005\" \"  2.00000000\" \"234.00000003\" \"351.00000000\" \n          Max. \n\"700.00000000\" \n     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. \n\"1.0e-07\" \"7.5e-01\" \"1.5e+00\" \"2.3e+02\" \"3.5e+02\" \"7.0e+02\" \n[1] \"invalid value 0 for 'digits' argument\"\n"
+  },
+  {
+   "id": "stats-sum-own-table-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": " g    \n u:2  \n v:1  \n    g           d             \n u   :1   Min.   :2024-01-01  \n NA's:1   1st Qu.:2024-01-01  \n          Median :2024-01-02  \n          Mean   :2024-01-02  \n          3rd Qu.:2024-01-02  \n          Max.   :2024-01-03  \n"
+  },
+  {
+   "id": "stats-format-nsmall-none",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Inf\" \"Inf\"\n[1] \"Inf\" \" NA\"\n[1] \" NA\" \"NaN\"\n[1] \"NA\" \"NA\"\n[1] \" -Inf\" \"1.000\"\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n  \"Inf\"   \"Inf\"   \"Inf\"   \"Inf\"   \"Inf\"   \"Inf\"     \"1\" \n"
+  },
+  {
+   "id": "stats-sum-digits-missing-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  \" NA\"   \"Inf\"   \"Inf\"   \"Inf\"   \"Inf\"   \"Inf\" \n"
+  },
+  {
+   "id": "stats-sum-digits-missing-zeros",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   \" 0\"    \"NA\"    \" 0\"    \"NA\"    \" 0\"    \"NA\" \n"
+  },
+  {
+   "id": "stats-sum-own-table-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": " g    \n u:1  \n"
+  },
+  {
+   "id": "stats-sum-print-digits-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.23    1.62    2.00  234.41  351.00  700.00 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.2     1.6     2.0   234.4   351.0   700.0 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  1.235   1.617   2.000 234.412 351.000 700.000 \n[1] \"invalid 'digits'\"\n"
+  },
+  {
+   "id": "stats-sum-print-digits-several",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n1.0e-07 2.5e-01 5.0e-01 5.0e-01 7.5e-01 1.0e+00 \n"
+  },
+  {
+   "id": "stats-sum-print-digits-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid value 0 for 'digits' argument\"\n"
+  },
+  {
+   "id": "stats-sum-frame-digits-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid value 0 for 'digits' argument\"\n"
+  },
+  {
+   "id": "stats-sum-digits-tiny",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n 1e-305  1e-305  1e-305  1e-305  1e-305  1e-305 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n 1e-305  1e-305  1e-305  1e-305  1e-305  1e-305 \n    Min.  1st Qu.   Median     Mean  3rd Qu.     Max. \n\"1e-305\" \"1e-305\" \"1e-305\" \"1e-305\" \"1e-305\" \"1e-305\" \n    Min.  1st Qu.   Median     Mean  3rd Qu.     Max. \n\"1e-305\" \"1e-305\" \"1e-305\" \"1e-305\" \"1e-305\" \"1e-305\" \n       Min.     1st Qu.      Median        Mean     3rd Qu.        Max. \n\"3.00e-306\" \"4.75e-306\" \"6.50e-306\" \"6.50e-306\" \"8.25e-306\" \"1.00e-305\" \n"
+  },
+  {
+   "id": "stats-sum-print-digits-large",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    Inf     Inf     Inf     Inf     Inf     Inf \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n      2   30866   61729   61729   92593  123457       1 \n"
+  },
+  {
+   "id": "stats-sum-print-digits-unread",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in days\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n   Length     Class      Mode \n        1 character character \n   Mode    TRUE    NA's \nlogical       1       1 \n       d             \n Min.   :2021-01-01  \n 1st Qu.:2021-01-01  \n Median :2021-01-01  \n Mean   :2021-01-01  \n 3rd Qu.:2021-01-01  \n Max.   :2021-01-01  \n       d             \n Min.   :2021-01-01  \n 1st Qu.:2021-01-01  \n Median :2021-01-01  \n Mean   :2021-01-01  \n 3rd Qu.:2021-01-01  \n Max.   :2021-01-01  \n< table of extent 0 x 0 >\n"
+  },
+  {
+   "id": "stats-sum-print-digits-own-format",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n"
+  },
+  {
+   "id": "stats-sum-print-digits-fraction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   0.00    0.25    0.50    0.50    0.75    1.00 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  0.123   0.343   0.562   0.562   0.781   1.000 \n       x        \n Min.   :0.123  \n 1st Qu.:0.343  \n Median :0.562  \n Mean   :0.562  \n 3rd Qu.:0.781  \n Max.   :1.000  \n"
+  },
+  {
+   "id": "stats-sum-print-digits-fraction-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n1.0e-07 2.5e-01 5.0e-01 5.0e-01 7.5e-01 1.0e+00 \n"
+  },
+  {
+   "id": "stats-sum-print-digits-fraction-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n1.0e-07 2.5e-01 5.0e-01 5.0e-01 7.5e-01 1.0e+00 \n"
+  },
+  {
+   "id": "stats-sum-frame-digits-fraction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x          \n Min.   :1.0e-07  \n 1st Qu.:2.5e-01  \n Median :5.0e-01  \n Mean   :5.0e-01  \n 3rd Qu.:7.5e-01  \n Max.   :1.0e+00  \n"
+  },
+  {
+   "id": "stats-sum-print-digits-own-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "stats-sum-print-digits-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n                                                \n"
+  },
+  {
+   "id": "stats-sum-frame-digits-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x     \n Min.   :NA  \n 1st Qu.:NA  \n Median :NA  \n Mean   :NA  \n 3rd Qu.:NA  \n Max.   :NA  \n"
+  },
+  {
+   "id": "stats-sum-digits-integer-limit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   \"NA\"    \"NA\"    \"NA\"    \"NA\"    \"NA\"    \"NA\" \n"
+  },
+  {
+   "id": "stats-sum-digits-integer-below-limit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  \"1.0\"   \"1.5\"   \"2.0\"   \"2.0\"   \"2.5\"   \"3.0\" \n"
+  },
+  {
+   "id": "stats-sum-digits-zeros-several",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  \"  0\"   \"Inf\"   \"Inf\"   \"Inf\"   \"Inf\"   \"Inf\" \n"
+  },
+  {
+   "id": "stats-sum-digits-named-huge",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid value -2147483648 for 'digits' argument\"\n"
+  },
+  {
+   "id": "stats-sum-digits-large-and-small",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      Min.    1st Qu.     Median       Mean    3rd Qu.       Max. \n\" 0.0e+00\" \"2.5e+299\" \"5.0e+299\" \"5.0e+299\" \"7.5e+299\" \"1.0e+300\" \n    Min.  1st Qu.   Median     Mean  3rd Qu.     Max. \n 0.0e+00 2.5e+299 5.0e+299 5.0e+299 7.5e+299 1.0e+300 \n"
+  },
+  {
+   "id": "stats-sum-digits-large-and-small-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    Min.  1st Qu.   Median     Mean  3rd Qu.     Max. \n1.0e-250 2.5e+199 5.0e+199 5.0e+199 7.5e+199 1.0e+200 \n"
+  },
+  {
+   "id": "stats-sum-print-digits-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n                                                \n"
+  },
+  {
+   "id": "stats-sum-print-digits-missing-zeros",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      0               0               0         \n"
+  },
+  {
+   "id": "stats-sum-print-digits-missing-inf",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   -Inf                                     Inf \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    Inf     Inf     Inf     Inf     Inf     Inf \n"
+  },
+  {
+   "id": "stats-sum-print-digits-count",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n    1.0     1.2     1.5     1.5     1.8     2.0       1 \n     Min.   1st Qu.    Median      Mean   3rd Qu.      Max.      NA's \n     1.00      1.25      1.50      1.50      1.75      2.00 0.1234568 \n"
+  },
+  {
+   "id": "stats-sum-print-digits-count-changed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       Min.     1st Qu.      Median        Mean     3rd Qu.        Max. \n        1.0         1.2         1.5         1.5         1.8         2.0 \n       NA's \n0.123456789 \n"
+  },
+  {
+   "id": "stats-sum-frame-digits-count",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x         \n Min.   :0.0012  \n 1st Qu.:0.5009  \n Median :1.0006  \n Mean   :1.0006  \n 3rd Qu.:1.5003  \n Max.   :2.0000  \n NA's   :1       \n"
   }
  ],
  "file": "rill-tests/stats/test_6.R",

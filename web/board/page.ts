@@ -1150,6 +1150,9 @@ function openTex(e: Entry, tab: boolean): boolean {
   return true;
 }
 function openEntry(e: Entry, how: "here" | "tab") {
+  // (a file: in the LaTeX editor or the code page, as the file panel opens one (openFile below); a gallery's LaTeX copy
+  //  is one, #18167. Neither: nothing to open it in here)
+  if (e.kind === "file") return void (openTex(e, how === "tab") || openCode(e, how === "tab"));
   const url = e.kind === "board" ? location.pathname + "?doc=local:" + e.ref : "/?nb=" + encodeURIComponent(e.ref!);
   // (in the app, a new window of its own, by the document's path; one another window shows brought to the front instead:
   // app/src-tauri/src/windows.rs window_open, #1541)

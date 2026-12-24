@@ -235,6 +235,11 @@
    "reason": "R's log ppois(0, 1e-300) is -0x1.56e1fc2f8f3e8p-997, 143 ulps below exact ...359 (Rill's), R's quantile one step up",
    "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
   },
+  "rill-tests/distributions/test_3.R#dist3-64": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "898bce903bb87df4c0695edb89e54271e4ad95a7e592d51111659059aaf056e3"
+  },
   "rill-tests/distributions/test_4.R#f-inexact-tail-precision": {
    "class": "r-inexact",
    "reason": "R 4.5.3 is 6.381 ulps from the 200-bit reference 2.959587950740988983169618114914452e-10",
@@ -541,9 +546,9 @@
    "sha256": "a24badeede9d53be7737a04bd31878f9475468c08bec8db6cfa4acb056cab9b5"
   },
   "rill-tests/stats/test_902.R#c-digits-na-warn": {
-   "class": "r-inexact",
-   "reason": "formatC(100 * 1e-7, digits = 16, format = \"fg\") to 16 digits is 0.000009999999999999999 (Rill's); R prints 0.00001",
-   "sha256": "b61efc8f9f781cea412f5e400682138d3d60c00dc5a9f071e6d456c007cccbb1"
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\") of a number this close below a power of ten: refused (A3, design/rill.md)",
+   "sha256": "72fc11317de5b9e490532efc5d6385746b916c81a026fab576c6c13510f34427"
   },
   "rill-tests/stats/test_902.R#d-type7-inf": {
    "class": "r-inexact",
@@ -1007,23 +1012,33 @@
   },
   "rill-tests/print/test_10.R#fg-zero-negative-scientific-carry": {
    "class": "not-implemented",
-   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
-   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+   "reason": "A1.6: fg with digits = 0 is refused for a number other than 0; the oracle's output depends on the context, Audit #3376",
+   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
   },
   "rill-tests/print/test_10.R#fg-zero-positive-scientific-carry": {
    "class": "not-implemented",
-   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
-   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+   "reason": "A1.6: fg with digits = 0 is refused for a number other than 0; the oracle's output depends on the context, Audit #3376",
+   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
   },
   "rill-tests/print/test_10.R#fg-zero-scalar-context": {
    "class": "not-implemented",
-   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
-   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+   "reason": "A1.6: fg with digits = 0 is refused for a number other than 0; the oracle's output depends on the context, Audit #3376",
+   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
   },
   "rill-tests/print/test_10.R#fg-zero-vector-context": {
    "class": "not-implemented",
-   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
-   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+   "reason": "A1.6: fg with digits = 0 is refused for a number other than 0; the oracle's output depends on the context, Audit #3376",
+   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
+  },
+  "rill-tests/print/test_10.R#fg-nonzero-scientific-neighbors": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_10.R#fg-zero-no-scientific-carry": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg with digits = 0; refused (B)",
+   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
   },
   "rill-tests/print/test_17230.R#fmtc-17230-negative-width-zero": {
    "class": "r-inexact",
@@ -1035,10 +1050,30 @@
    "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
    "sha256": "7199f31f98926041210bd49edf9d25433a81079154e4971f8151e279bf0962ae"
   },
+  "rill-tests/print/test_17230.R#fmtc-17230-fg-zero-controls": {
+   "class": "not-implemented",
+   "reason": "A1.6: fg with digits = 0 is refused for a number other than 0",
+   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
+  },
   "rill-tests/print/test_22297.R#fmtc-22297-negative-width-zero-flag": {
    "class": "r-inexact",
    "reason": "a deliberate deviation: R pads a left-justified number with zeros on the right, which changes its value; C's printf says \"-\" overrides \"0\", so Rill pads with spaces (design/rill.md §14)",
    "sha256": "bc6d357d7c9b456478729c4668d001116c347efff60d8c27c6617eaa4bdd6c4b"
+  },
+  "rill-tests/print/test_22297.R#fmtc-22297-fg-small-unpadded": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
+   "sha256": "7149a25f5f2d779b24cf34a226140eeceae33d9f93f3c827228d42fcdcce98da"
+  },
+  "rill-tests/print/test_22297.R#fmtc-22297-fg-negative-fractional-digits": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg with digits = 0; refused (B)",
+   "sha256": "438dd3edd0edbee0ea30689f3de4821d97a0b4272303927e2a98f97d291e0f97"
+  },
+  "rill-tests/print/test_22297.R#fmtc-22297-negative-text-width": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg with digits = 0; refused (B)",
+   "sha256": "891b0af1af8fb1a48155ed4d7fae35c96bfa96ad7384e09961f3c1c8c60783f5"
   },
   "rill-tests/print/test_4.R#pval-out-dec": {
    "class": "not-implemented",
@@ -1054,6 +1089,11 @@
    "class": "r-inexact",
    "reason": "a deliberate deviation: R pads a left-justified number with zeros on the right, which changes its value; C's printf says \"-\" overrides \"0\", so Rill pads with spaces (design/rill.md §14)",
    "sha256": "65953b35b977a95539c5251335c86b32fc189c1dd56318a26bc06f00c340a8cb"
+  },
+  "rill-tests/print/test_6.R#formatc-conversions": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
+   "sha256": "2cf52cddcc7e0c33ddd5acdf2c77edd9cbb2a495340218a770d3b99894236178"
   },
   "rill-tests/stats/test_5.R#lm-factor-refused": {
    "class": "not-implemented",
@@ -1438,7 +1478,7 @@
   "rill-tests/graphics/test_3.R#boxplot-formula-environment-values": {
    "class": "not-implemented",
    "reason": "A5 graphics: boxplot() of a formula made in a function that has returned; its environment is not kept, so variables data does not have are refused.",
-   "sha256": "99062bdb6297a1e3150fddc25ddae677d5dc03502e3719305c5de3ca6906624d"
+   "sha256": "128e3ce6a059ea597ccadb414fc85365f87a8e0ad08f10833d470ce354a7ddd7"
   },
   "rill-tests/apply/test_22464.R#aggregate-c-1-5-9-list-g-c-1-1-2-p-68": {
    "class": "not-implemented",
@@ -1714,6 +1754,86 @@
    "class": "not-implemented",
    "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
    "sha256": "604505d47773d78a575b2a2b555a7e63b72eda6dc1e5bac1fe0c0b4dc80d8109"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-digits-missing-zeros": {
+   "class": "not-implemented",
+   "reason": "format(digits =) of a summary with infinite, missing or all zero values and a missing one among several digits (A3: statistics)",
+   "sha256": "9b7b3b7f9597259f0460e5d60684799f7f2d8c52b2c39cec4155a11d4e5921c3"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-digits-missing-refused": {
+   "class": "not-implemented",
+   "reason": "format(digits =) of a summary with infinite, missing or all zero values and a missing one among several digits (A3: statistics)",
+   "sha256": "9b7b3b7f9597259f0460e5d60684799f7f2d8c52b2c39cec4155a11d4e5921c3"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-print-digits-several": {
+   "class": "not-implemented",
+   "reason": "digits = of a summary's print() or a data frame's summary() that isn't one number from 1 to 22 (A3: statistics)",
+   "sha256": "5775bc0bf4ea86bd8ce3b1bab131560d6da5c20a2a4232efcb54d1e2a73b25d6"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-print-digits-zero": {
+   "class": "not-implemented",
+   "reason": "digits = of a summary's print() or a data frame's summary() that isn't one number from 1 to 22 (A3: statistics)",
+   "sha256": "5775bc0bf4ea86bd8ce3b1bab131560d6da5c20a2a4232efcb54d1e2a73b25d6"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-print-digits-fraction-refused": {
+   "class": "not-implemented",
+   "reason": "print(digits =) of a summary where R reads more than the first whole number (A3: statistics)",
+   "sha256": "5775bc0bf4ea86bd8ce3b1bab131560d6da5c20a2a4232efcb54d1e2a73b25d6"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-print-digits-fraction-one": {
+   "class": "not-implemented",
+   "reason": "print(digits =) of a summary where R reads more than the first whole number (A3: statistics)",
+   "sha256": "5775bc0bf4ea86bd8ce3b1bab131560d6da5c20a2a4232efcb54d1e2a73b25d6"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-print-digits-own-print": {
+   "class": "not-implemented",
+   "reason": "a print.summaryDefault the program defines (A3: statistics)",
+   "sha256": "4811b6e67cae6e95728d60394d4881553af82c2c0cbb2cfe7cb0c7b102702212"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-print-digits-factor": {
+   "class": "not-implemented",
+   "reason": "digits = a factor for a summary: R's values are missing (A3: statistics)",
+   "sha256": "5775bc0bf4ea86bd8ce3b1bab131560d6da5c20a2a4232efcb54d1e2a73b25d6"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-frame-digits-factor": {
+   "class": "not-implemented",
+   "reason": "digits = a factor for a summary: R's values are missing (A3: statistics)",
+   "sha256": "9b7b3b7f9597259f0460e5d60684799f7f2d8c52b2c39cec4155a11d4e5921c3"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-digits-integer-limit": {
+   "class": "not-implemented",
+   "reason": "format(digits =) of a summary, integers R adds past the largest one (A3: statistics)",
+   "sha256": "9b7b3b7f9597259f0460e5d60684799f7f2d8c52b2c39cec4155a11d4e5921c3"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-digits-zeros-several": {
+   "class": "not-implemented",
+   "reason": "format(digits =) of a summary of zeros with more numbers than zeros: R warns (A3: statistics)",
+   "sha256": "b07271cc59744384038e6ba9075e77befb2e7f50a62c42b9f7292bd1d19e2afd"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-digits-named-huge": {
+   "class": "not-implemented",
+   "reason": "format(digits =) of a summary, a named number that is no integer: R warns (A3: statistics)",
+   "sha256": "9b7b3b7f9597259f0460e5d60684799f7f2d8c52b2c39cec4155a11d4e5921c3"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-print-digits-missing": {
+   "class": "not-implemented",
+   "reason": "print(digits =) of a summary with a missing one among several digits (A3: statistics)",
+   "sha256": "5775bc0bf4ea86bd8ce3b1bab131560d6da5c20a2a4232efcb54d1e2a73b25d6"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-print-digits-missing-zeros": {
+   "class": "not-implemented",
+   "reason": "print(digits =) of a summary with a missing one among several digits (A3: statistics)",
+   "sha256": "5775bc0bf4ea86bd8ce3b1bab131560d6da5c20a2a4232efcb54d1e2a73b25d6"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-print-digits-count-changed": {
+   "class": "not-implemented",
+   "reason": "print(digits =) of a summary where R reads more than the first whole number (A3: statistics)",
+   "sha256": "5775bc0bf4ea86bd8ce3b1bab131560d6da5c20a2a4232efcb54d1e2a73b25d6"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-digits-large-and-small-kept": {
+   "class": "not-implemented",
+   "reason": "print(digits =) of a summary where R reads more than the first whole number (A3: statistics)",
+   "sha256": "5775bc0bf4ea86bd8ce3b1bab131560d6da5c20a2a4232efcb54d1e2a73b25d6"
   },
   "rill-tests/str/test_802.R#regex-deep-braces": {
    "class": "not-implemented",
@@ -2054,6 +2174,331 @@
    "class": "not-implemented",
    "reason": "the text of a call that holds a complex number with a NaN part: refused (A3)",
    "sha256": "5fd69e3765054e927aff816a2b771e9f670f40defb30f016146285c318dee1b5"
+  },
+  "rill-tests/mat/test_12.R#solve-singular-hilbert-number": {
+   "class": "lapack-rounding",
+   "reason": "the condition number of a matrix this near to singular is all rounding: R 4.5.3 on OpenBLAS prints another one than LAPACK's reference order",
+   "sha256": "d1d5b28031d2e76e71351e713b7d0d13ca4e64995891e10ee459c7a63b5b92e8"
+  },
+  "rill-tests/mat/test_12.R#solve-diagonal-near-tol-past-64-refused": {
+   "class": "not-implemented",
+   "reason": "solve() of a matrix with more than 64 columns whose reciprocal condition number is within a factor 8 of tol: rounding decides, refused (B)",
+   "sha256": "58fde8d5e795d76428a23394e8c52512d88901ea242bff1a8bec2804a5858384"
+  },
+  "rill-tests/mat/test_12.R#solve-large-tol-equal-refused": {
+   "class": "not-implemented",
+   "reason": "solve(tol =) equal to the estimate of the reciprocal condition number to 9 digits: rounding decides, refused (B)",
+   "sha256": "58fde8d5e795d76428a23394e8c52512d88901ea242bff1a8bec2804a5858384"
+  },
+  "rill-tests/mat/test_12.R#solve-large-near-singular-refused": {
+   "class": "not-implemented",
+   "reason": "solve() of a matrix with more than 64 columns whose reciprocal condition number is within a factor 8 of tol: rounding decides, refused (B)",
+   "sha256": "58fde8d5e795d76428a23394e8c52512d88901ea242bff1a8bec2804a5858384"
+  },
+  "rill-tests/mat/test_12.R#solve-large-tiny-refused": {
+   "class": "not-implemented",
+   "reason": "solve() of a matrix with more than 64 columns and entries below 1e-300, where R's estimate underflows: refused (B)",
+   "sha256": "b8018040d8ba923c20448719644df48851e2ffbe30f997a3131c0829a884779c"
+  },
+  "rill-tests/mat/test_12.R#det-zero-or-infinite-refused": {
+   "class": "not-implemented",
+   "reason": "det() where one order of LAPACK's steps gives 0 and another overflows: rounding decides, refused (B)",
+   "sha256": "b0f3c12f284a5d90963989893f430440aa2a3aaa4d1e149820a2db57515158fa"
+  },
+  "rill-tests/mat/test_12.R#det-infinite-or-zero-refused": {
+   "class": "not-implemented",
+   "reason": "det() where one order of LAPACK's steps gives 0 and another overflows: rounding decides, refused (B)",
+   "sha256": "b0f3c12f284a5d90963989893f430440aa2a3aaa4d1e149820a2db57515158fa"
+  },
+  "rill-tests/graphics/test_7.R#plot-no-arguments": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (design/rill.md §14, Condition calls), the message the same",
+   "sha256": "b0c5265c1772da79dd1a43186a767a2b89b64beff6c5423b1640a1c43b2ce1eb"
+  },
+  "rill-tests/graphics/test_7.R#plot-only-named": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (design/rill.md §14, Condition calls), the message the same",
+   "sha256": "7481078da4da30ba33eb533f022d1549b61316581af8b2a427be7792beae5c7e"
+  },
+  "rill-tests/graphics/test_7.R#plot-y-only": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (design/rill.md §14, Condition calls), the message the same",
+   "sha256": "7b27c9867595758dfd8c006470e3db01cb1b62b05c7c3a2bb24d6feab120e910"
+  },
+  "rill-tests/graphics/test_2.R#curve-bare-name-not-function": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (design/rill.md §14, Condition calls), the message the same",
+   "sha256": "f5f94bb2e82e043cef30909a3d596be63fc3f7a056539208fae6f43d30d6f933"
+  },
+  "rill-tests/graphics/test_2.R#curve-bare-name-unbound": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (design/rill.md §14, Condition calls), the message the same",
+   "sha256": "f5f94bb2e82e043cef30909a3d596be63fc3f7a056539208fae6f43d30d6f933"
+  },
+  "rill-tests/graphics/test_2.R#curve-type-kept": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (design/rill.md §14, Condition calls), the message the same",
+   "sha256": "6f9a663134605e210c5af4f5ff68119ba97b5f6c07351bfecf13eafadb9ac5c9"
+  },
+  "rill-tests/graphics/test_5.R#qqline-probs": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (design/rill.md §14, Condition calls), the message the same",
+   "sha256": "e2b287a0896c20960f9dbe89825f759850485dfc6ef00e18905c9e989ca3287d"
+  },
+  "rill-tests/graphics/test_4.R#legend-columns": {
+   "class": "layout-undocumented",
+   "reason": "legend() adds its lengths up plainly, in an order R's documentation doesn't give; a returned position can print one apart in its last digit (design/rill.md, \"Drawn positions\")",
+   "sha256": "416e18d15fd5ff873a93f505870fe290b31c7979d59aa9080ab731bf839028e1"
+  },
+  "rill-tests/graphics/test_4.R#legend-text-start-rounding": {
+   "class": "layout-undocumented",
+   "reason": "legend() adds its lengths up plainly, in an order R's documentation doesn't give; a returned position can print one apart in its last digit (design/rill.md, \"Drawn positions\")",
+   "sha256": "a4192387f5bb1e8935115afd7402cf13ced3c0d85f8119189a2f21f9f2f92596"
+  },
+  "rill-tests/graphics/test_9.R#legend-places": {
+   "class": "layout-undocumented",
+   "reason": "legend() adds its lengths up plainly, in an order R's documentation doesn't give; a returned position can print one apart in its last digit (design/rill.md, \"Drawn positions\")",
+   "sha256": "de7450bb15a26676a6a3753e7bfd131543f7a3c21cb3fe5792341a36a2351094"
+  },
+  "rill-tests/fuzz/test_17106.R#fuzz-17106-computed-na": {
+   "class": "layout-undocumented",
+   "reason": "?NaN: whether NaN or NA comes out of a computation with both \"is not guaranteed and may depend on the R platform\"; Rill keeps no mark of an NA that arithmetic made (design/rill.md §14)",
+   "sha256": "d0a0519d871770c7414e558eafd5e16467b1cf456ab5e5207e1b26bc961c159a"
+  },
+  "rill-tests/distributions/test_7.R#d7-qpois-upper-inexact": {
+   "class": "r-inexact",
+   "reason": "1660 is R's measured allowance (limit 72 u, u = 2^-53) on the exact tail, P(X <= 1660) = 72.880329 u; without it 1662. R's 1661 is from its upper tail, an ulp off: 1 - 72 u for 1 - 73 u",
+   "sha256": "b121f6c1f4ae610eaf68b5075b93a9a26eb5e5943a94285fd5adf783f49d2fd0"
+  },
+  "rill-tests/distributions/test_7.R#d7-zero-sign-upper-centre": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "1b2f99617570a02167b4e30a562bba2687b719dc212c7fff87eb7be44634ae11"
+  },
+  "rill-tests/distributions/test_7.R#d7-zero-sign-upper-centre-log": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "1b2f99617570a02167b4e30a562bba2687b719dc212c7fff87eb7be44634ae11"
+  },
+  "rill-tests/distributions/test_7.R#d7-zero-sign-complement-twice": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "1b2f99617570a02167b4e30a562bba2687b719dc212c7fff87eb7be44634ae11"
+  },
+  "rill-tests/distributions/test_7.R#d7-zero-sign-root-order": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "2b8aaa3ecfc9e22acd9e1fc2ad5b676f45f5212b7924ac85bf0e4b755bc5f9a6"
+  },
+  "rill-tests/distributions/test_5.R#d5-zero-sign-pois": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "c70778c3fba92dfdd37e048899341df918bf09557b062063ef71129323235ff3"
+  },
+  "rill-tests/distributions/test_5.R#d5-zero-sign-upper": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "c70778c3fba92dfdd37e048899341df918bf09557b062063ef71129323235ff3"
+  },
+  "rill-tests/distributions/test_5.R#d5-zero-sign-binom": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "c70778c3fba92dfdd37e048899341df918bf09557b062063ef71129323235ff3"
+  },
+  "rill-tests/distributions/test_5.R#d5-zero-sign-tiny": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "0c55f5ed156b97a3e2ed88911f6298e93d28beaa8538d4672a604b0449d1ea23"
+  },
+  "rill-tests/distributions/test_5.R#d5-qbinom-size": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, for a size in [-1/2, 0) too, where R gives -0; print gives 0 in both",
+   "sha256": "bf086c3025688cf00cf3850d1a8d654f9477c482ceb002d0f2039a1fb09316e7"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-start": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "fc0e14ec0dc9b3046855a09cdd110d6bb22ec09476ddedc77c486b5d99bc4f37"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-qpois-top": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "fc0e14ec0dc9b3046855a09cdd110d6bb22ec09476ddedc77c486b5d99bc4f37"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-qpois-bottom": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "fc0e14ec0dc9b3046855a09cdd110d6bb22ec09476ddedc77c486b5d99bc4f37"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-qpois-upper": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "fc0e14ec0dc9b3046855a09cdd110d6bb22ec09476ddedc77c486b5d99bc4f37"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-qpois-log": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "1b2f99617570a02167b4e30a562bba2687b719dc212c7fff87eb7be44634ae11"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-qpois-upper-log": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "fc0e14ec0dc9b3046855a09cdd110d6bb22ec09476ddedc77c486b5d99bc4f37"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-qbinom-top": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "fc0e14ec0dc9b3046855a09cdd110d6bb22ec09476ddedc77c486b5d99bc4f37"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-qbinom-bottom": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "fc0e14ec0dc9b3046855a09cdd110d6bb22ec09476ddedc77c486b5d99bc4f37"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-qbinom-upper": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "fc0e14ec0dc9b3046855a09cdd110d6bb22ec09476ddedc77c486b5d99bc4f37"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-qbinom-log": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "fc0e14ec0dc9b3046855a09cdd110d6bb22ec09476ddedc77c486b5d99bc4f37"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-qbinom-upper-log": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "fc0e14ec0dc9b3046855a09cdd110d6bb22ec09476ddedc77c486b5d99bc4f37"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-qbinom-prob": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, for a size in [-1/2, 0) too, where R gives -0; print gives 0 in both",
+   "sha256": "01369b751168492b1f6605456d0f41d23c67e293d52e90ab6359528a3a0cd7e8"
+  },
+  "rill-tests/distributions/test_13.R#d13-tie-inexact": {
+   "class": "r-inexact",
+   "reason": "P(X <= 0) and P(X > 1) are exactly halfway between two doubles, so the even one (Rill's); R's own pbinom gives the odd one for both, and its quantile is one step up",
+   "sha256": "ccb2eca369c67de3e579c4c12606e40c8d153550da2221232ae748c25ad5a8b6"
+  },
+  "rill-tests/distributions/test_13.R#d13-subnormal-tie": {
+   "class": "r-inexact",
+   "reason": "every tail is exactly 2^-1075, halfway between 0 and 2^-1074, so 0 as a double and below p; R's own tail rounds up here, but down for sizes 25 and 43 (d7-subnormal-p)",
+   "sha256": "d3ae62c51f4ae827ebbffc937c51afbc292e54572dfdf953f9e7e65027be5230"
+  },
+  "rill-tests/distributions/test_13.R#d13-subnormal-pois": {
+   "class": "r-inexact",
+   "reason": "P(X > 1) is 60.5 (1 - 2^-533) times 2^-1074, so 60 as a double and below p; R's quantile is one step up",
+   "sha256": "1ca20bd3bb59a21aa24f379c6c77d4850fe626a7224f443d458a18ba1c9daa4b"
+  },
+  "rill-tests/print/test_34.R#mark-half-unit-2-digits-refused": {
+   "class": "not-implemented",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of its last digit, 22 or more places from the units: R doesn't always follow the exact value there, so it is refused (A3)",
+   "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
+  },
+  "rill-tests/print/test_34.R#mark-half-unit-5-digits-refused": {
+   "class": "not-implemented",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of its last digit, 22 or more places from the units: R doesn't always follow the exact value there, so it is refused (A3)",
+   "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
+  },
+  "rill-tests/print/test_34.R#mark-half-unit-7-digits-refused": {
+   "class": "not-implemented",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of its last digit, 22 or more places from the units: R doesn't always follow the exact value there, so it is refused (A3)",
+   "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
+  },
+  "rill-tests/print/test_34.R#mark-half-unit-small-refused": {
+   "class": "not-implemented",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of its last digit, 22 or more places from the units: R doesn't always follow the exact value there, so it is refused (A3)",
+   "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
+  },
+  "rill-tests/print/test_34.R#mark-half-unit-14-digits-refused": {
+   "class": "not-implemented",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of its last digit, 22 or more places from the units: R doesn't always follow the exact value there, so it is refused (A3)",
+   "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
+  },
+  "rill-tests/print/test_34.R#mark-half-unit-last-digit-0-refused": {
+   "class": "not-implemented",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of its last digit, 22 or more places from the units: R doesn't always follow the exact value there, so it is refused (A3)",
+   "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
+  },
+  "rill-tests/print/test_34.R#mark-half-unit-prettynum-refused": {
+   "class": "not-implemented",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of its last digit, 22 or more places from the units: R doesn't always follow the exact value there, so it is refused (A3)",
+   "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
+  },
+  "rill-tests/print/test_7.R#formatC-fixed-significant-carry": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_9.R#formatC-small-negative-carry": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_9.R#formatC-carry-exponent-grid": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_9.R#formatC-positive-small-carry": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_8.R#formatC-negative-carry": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_8.R#formatC-negative-noncarry": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_14.R#fg-close-below-a-power-refused": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number less than 3e-12 of it below a power of ten; refused (B)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_14.R#fg-no-digits-refused": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg with digits = 0; refused (B)",
+   "sha256": "993207eec36fea3f029753883f1719fd428a858021d0612235fc91adf40d5704"
+  },
+  "rill-tests/print/test_14.R#fg-below-a-power-without-a-carry-refused": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number less than 3e-12 of it below a power of ten (B)",
+   "sha256": "1ca51ecc4c818420729084326cae9f6dd92aa8d7cc34662a5a847fb317d2b1b5"
+  },
+  "rill-tests/print/test_14.R#fg-double-below-its-power-with-a-point-refused": {
+   "class": "not-implemented",
+   "reason": "formatC(flag = \"#\") in format fg of the double below a power of ten past 1e22 (B)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/fuzz/test_16043.R#fuzz-16043-formatc-digits-zero-controls": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg with digits = 0; refused (B)",
+   "sha256": "2cf9bf8b6aca011ce783cf8f0aff34f5e63d58e5c21f8deb3dc9d74c180f3520"
+  },
+  "rill-tests/pretty/test_2.R#eps-correct-zero-end-tiny": {
+   "class": "not-implemented",
+   "reason": "pretty(eps.correct =) of a range that ends at 0 with a unit below 2.2e-298: how R moves a 0 end is not known there (B)",
+   "sha256": "b51270e9a8bd2bd42d54403fccc424b00eed139399ca6facce3f1e0a665d583c"
+  },
+  "rill-tests/pretty/test_2.R#a-point-among-the-smallest-doubles-refused": {
+   "class": "not-implemented",
+   "reason": "pretty() of one value whose test for a small range underflows (B)",
+   "sha256": "cb8425c07265383687a76ceea4819830ed2a8e4157f48859cb1af9bc89837ada"
+  },
+  "rill-tests/pretty/test_2.R#a-break-past-the-largest-double-refused": {
+   "class": "not-implemented",
+   "reason": "pretty() with a break past the largest double (B)",
+   "sha256": "9f54823953f39bcfb58ee1e486a7479cea8f90c87aa4c2723628e9b42a596806"
+  },
+  "rill-tests/pretty/test_2.R#a-range-wider-than-the-largest-double-refused": {
+   "class": "not-implemented",
+   "reason": "pretty() of a range wider than the largest double (B)",
+   "sha256": "9f54823953f39bcfb58ee1e486a7479cea8f90c87aa4c2723628e9b42a596806"
   }
  },
  "format": 1

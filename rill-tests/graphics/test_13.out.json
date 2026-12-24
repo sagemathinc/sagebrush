@@ -1,0 +1,85 @@
+{
+ "cases": [
+  {
+   "id": "curve-missing-end",
+   "status": 0,
+   "stderr": "",
+   "stdout": "drawn\nerror: 'to' must be a finite number \nerror: 'from' must be a finite number \nerror: 'from' must be a finite number \nerror: 'from' must be a finite number \nerror: 'to' must be a finite number \nerror: 'to' must be a finite number \nerror: 'from' must be a finite number \nerror: 'from' must be a finite number \n"
+  },
+  {
+   "id": "curve-number-of-points",
+   "status": 0,
+   "stderr": "",
+   "stdout": "drawn\nerror: 'length.out' must be a non-negative number \nerror: 'length.out' must be a non-negative number \nerror: 'length.out' must be a non-negative number \nerror: 'length.out' must be a finite number \n"
+  },
+  {
+   "id": "curve-length-of-result",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'expr' did not evaluate to an object of length 'n' \ndrawn\nerror: 'expr' did not evaluate to an object of length 'n' \nerror: 'expr' did not evaluate to an object of length 'n' \ndrawn\nerror: 'expr' did not evaluate to an object of length 'n' \n"
+  },
+  {
+   "id": "curve-length-of-result-header",
+   "status": 1,
+   "stderr": "Error in curve(1:3 + 0 * x[1], 0, 1, n = 4) : \n  'expr' did not evaluate to an object of length 'n'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "curve-type-n-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$x\n[1] 0.50 0.75 1.00\n\n$y\n[1] 0.2500 0.5625 1.0000\n\n$x\n[1] 0.50 0.75 1.00\n\n$y\n[1] 0.2500 0.5625 1.0000\n\n$x\n[1] 0.50 0.75 1.00\n\n$y\n[1] 0.4794255 0.6816388 0.8414710\n\n"
+  },
+  {
+   "id": "plot-type-before-colour",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid plot type 'z' \nerror: invalid color name 'nocolor' \nerror: invalid plot type 'z' \ndrawn\n"
+  },
+  {
+   "id": "curve-type-before-colour",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid plot type 'z' \nerror: invalid color name 'nocolor' \nerror: invalid plot type 'z' \nerror: invalid plot type 'z' \nerror: invalid color name 'nocolor' \ndrawn\n"
+  },
+  {
+   "id": "lines-points-type-before-colour",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid plot type 'z' \nerror: invalid color name 'nocolor' \nerror: invalid plot type 'z' \nerror: invalid color name 'nocolor' \n"
+  },
+  {
+   "id": "plot-x-limits-before-y-limits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: need finite 'xlim' values \nerror: need finite 'ylim' values \nerror: need finite 'xlim' values \ndrawn\n"
+  },
+  {
+   "id": "curve-x-limits-before-y-limits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: need finite 'xlim' values \nerror: need finite 'ylim' values \ndrawn\n"
+  },
+  {
+   "id": "plot-lengths-before-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'x' and 'y' lengths differ \nerror: invalid plot type 'z' \nerror: 'x' and 'y' lengths differ \ndrawn\n"
+  },
+  {
+   "id": "matlines-rows-before-missing-plot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'x' and 'y' must have same number of rows \nerror: plot.new has not been called yet \nerror: 'x' and 'y' must have same number of rows \nerror: plot.new has not been called yet \nerror: 'x' and 'y' must have same number of rows \ndrawn\ndrawn\n"
+  },
+  {
+   "id": "matplot-type-before-colour",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid plot type 'z' \nerror: invalid color name 'nocolor' \nerror: invalid plot type 'z' \ndrawn\nerror: invalid plot type 'z' \nerror: invalid color name 'nocolor' \nerror: invalid plot type 'z' \n"
+  }
+ ],
+ "file": "rill-tests/graphics/test_13.R",
+ "format": "rill-out",
+ "v": 1
+}
