@@ -82,7 +82,7 @@
    "id": "drop-forwarded-scaled",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] 3 0 0\n     [,1] [,2]\n[1,]   -1   -1\n[2,]    0    0\n[3,]    1    1\n[1] 0\n     [,1]\n[1,]   -1\n[1] \"incorrect number of dimensions\"\n     [,1] [,2]\n[1,]   -1   -1\n[2,]    0    0\n[3,]    1    1\nattr(,\"scaled:center\")\n[1] 2 5\nattr(,\"scaled:scale\")\n[1] 1 1\n"
+   "stdout": "[1] 3 0 0\n     [,1] [,2]\n[1,]   -1   -1\n[2,]    0    0\n[3,]    1    1\n[1] 0\n     [,1] [,2]\n[1,]   -1   -1\n[2,]    0    0\n[3,]    1    1\nattr(,\"scaled:center\")\n[1] 2 5\nattr(,\"scaled:scale\")\n[1] 1 1\n     [,1] [,2]\n[1,]   -1   -1\n[2,]    0    0\n[3,]    1    1\nattr(,\"scaled:center\")\n[1] 2 5\nattr(,\"scaled:scale\")\n[1] 1 1\n     [,1]\n[1,]   -1\n[1] \"incorrect number of dimensions\"\n     [,1] [,2]\n[1,]   -1   -1\n[2,]    0    0\n[3,]    1    1\nattr(,\"scaled:center\")\n[1] 2 5\nattr(,\"scaled:scale\")\n[1] 1 1\n"
   },
   {
    "id": "drop-forwarded-matrix",
@@ -155,6 +155,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"unused argument (drop = 1)\"\n"
+  },
+  {
+   "id": "assign-difftime-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in secs\n[1] 1 9 3\nTime differences in secs\n[1] 7 9 3\n"
   }
  ],
  "file": "rill-tests/access/test_6.R",

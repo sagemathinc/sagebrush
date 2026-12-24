@@ -1558,7 +1558,7 @@
   "rill-tests/access/test_6.R#drop-assign-difftime": {
    "class": "not-implemented",
    "reason": "t[drop = 1] <- value of a difftime, an error in R 4.5.3: refused (A3)",
-   "sha256": "f894a83344dc113e0da99975e934c2dcb1b583c457f1721d58c84f313403a786"
+   "sha256": "3e0234264c81bf2cef347b2486f8878817e1f6b378342d54caa26dbd118d3274"
   }
  },
  "format": 1

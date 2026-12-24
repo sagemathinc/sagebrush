@@ -102,6 +102,8 @@ y <- cols(x, drop = FALSE)
 c(dim(y), sum(y^2))
 cols(x, drop = TRUE, simplify = TRUE)
 picks(x, drop = FALSE, drop = 2)
+x[drop = FALSE, drop = ]
+x[drop = , drop = ]
 picks(x, 1, drop = FALSE, drop = 1)
 tryCatch(picks(x, 1, 1, drop = TRUE, drop = FALSE), error = function(e) conditionMessage(e))
 x[, drop = FALSE]
@@ -166,3 +168,9 @@ tryCatch({ d[1, 1, drop = FALSE] <- 9L; d }, error = function(e) conditionMessag
 #-- drop-assign-difftime
 t <- as.difftime(1:2, units = "secs")
 tryCatch({ t[drop = 1] <- 9; t }, error = function(e) conditionMessage(e))
+#-- assign-difftime-named
+t <- as.difftime(1:3, units = "secs")
+t[x = 2] <- 9
+t
+t[i = 1] <- 7
+t
