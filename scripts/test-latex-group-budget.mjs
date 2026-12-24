@@ -74,6 +74,8 @@ check(LATEX_CAPS.raw === 400000 && LATEX_CAPS.gzip === 140000, "the group's ceil
 // (agent 71,735 / 24,521 B: Nov 28 2026, #1962 merged with master: CI's 71,671 / 24,457 on 1e35108e, + 64)
 // (agent 71,996 / 24,544 B: Dec 16 2026, #16907 the Agents page's composer and steering in agent-chat: CI's 71,932 / 24,527
 //  on train auto-1216-0909, + 64; was 71,819 / 24,544)
+// (agent 72,448 / 24,788 B: Dec 23 2026, #9987 Delegate's missing-reason, remembered choice, whole-character titles and
+//  pinned Allow: 72,384 / 24,724 measured on a fresh build of the head merged with master 54f4079c, + 64; was 71,996 / 24,576)
 // (tools 18,359 / 7,685 B: Dec 10 2026, latex_check's message for an undefined control sequence in math (#5907): 18,295 /
 //  7,621 measured + 64; was 18,228 / 7,640)
 // (bib 13,959 / 5,662 B: Dec 13 2026, an @string's boundary spaces kept across # (#5733): 13,895 / 5,598 measured + 64;
@@ -85,24 +87,28 @@ check(LATEX_CAPS.raw === 400000 && LATEX_CAPS.gzip === 140000, "the group's ceil
 //  18,618 / 7,712 measured + 64; was 18,365 / 7,690)
 // (figures 50,991 / 19,423 B: Dec 18 2026, TikZ's drawing moved to a lazy chunk of its own: 50,927 / 19,359 measured + 64)
 // (math 3,363 / 1,521 B: Dec 22 2026, the math fix-ups, a lazy chunk of their own: 3,299 / 1,457 measured + 64, Node's gzip)
+// (math 4,436 / 2,025 B: Dec 19 2026, a document's own math symbols (\DeclareMathSymbol): 4,372 / 1,961 measured + 64)
+// (math 5,390 / 2,374 B: Dec 20 2026, a \mathalpha letter in a math alphabet: 5,326 / 2,310 measured + 64, Node's gzip)
 // (one chunk a line, sorted by name: a new chunk adds its line, and no count is written anywhere below, so two changes
 //  that each add a chunk don't conflict)
 const lazyPinned = {
-  AGENT: [71996, 24576],
+  AGENT: [72448, 24788],
   ALGORITHMS: [9046, 3612],
-  BEAMER: [14777, 6199],
-  BIB: [14158, 5765],
+  BEAMER: [14849, 6226],
+  BIB: [14813, 6051],
   COMMENTS: [16384, 6144],
   COMMENTS_DOC: [41864, 16405],
   DOC: [3584, 1792],
   DOCNAMES: [17223, 7315],
-  FIGURES: [71293, 26959],
-  FRONTMATTER: [9463, 3737],
-  GEOMETRY: [6648, 2995],
+  EXAM: [5887, 2782],
+  FIGURES: [71949, 27172],
+  FRONTMATTER: [14219, 5587],
+  GEOMETRY: [6979, 3180],
   HL: [4474, 2419],
-  INTERACT: [9687, 3931],
+  INTERACT: [10264, 4129],
   JOURNALS: [2064, 858],
-  MATH: [3363, 1521],
+  LENGTHS: [6707, 3210],
+  MATH: [5390, 2374],
   NAMES: [96791, 36027],
   NATBIB: [8388, 3770],
   PRESENT: [16384, 6144],
@@ -111,7 +117,7 @@ const lazyPinned = {
   RUN: [20122, 7934],
   SAGESHOW: [8956, 3881],
   SHARE: [4473, 2270],
-  TABLES: [10770, 4659],
+  TABLES: [12668, 5559],
   TOOLS: [26452, 10727],
   VIEW: [3378, 1672],
 };

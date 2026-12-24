@@ -31,7 +31,7 @@ import * as Cx from "./complex";
 import * as FO from "./file-once";
 import { cIntArg } from "./argconv";
 import { admitHeap } from "./heap";
-import { decodeSource, sourceCoding } from "./source-coding";
+import { readSource } from "./source-coding";
 O.complexHooks.pow = Cx.complexPow;
 
 O.arrayHooks.cls = Arr.PyArray;
@@ -717,19 +717,14 @@ const codeType = Ty.builtinTypeFor("code", CodeObject, "builtins", () => raise(T
 Ty.getset(codeType, "co_filename", (c) => c.filenameObj ?? c.filename);
 Ty.getset(codeType, "co_name", (c) => c.name);
 
-function bytesSource(b: Uint8Array, utf8: () => string): string {
-  const codec = sourceCoding(b);
-  return codec === null ? utf8() : decodeSource(b, codec);
-}
-function sourceOf(src: any, fn: string): [string, string] {
+function sourceOf(src: any, fn: string, filename = "<string>"): [string, string] {
   if (src instanceof CodeObject && src.mode === "frame") raise(T.NotImplementedError, `${fn}() of a frame's code object: sys._getframe's frames have no code to run`);
   if (src instanceof CodeObject) return [src.src, src.filename];
   // (bytes: in the codec a coding declaration names, PEP 263, else UTF-8)
-  if (src instanceof Obj.PyBytes) return [bytesSource(src.a.subarray(0, src.n), () => Ty.decode(src)), "<string>"];
-  const buf = O.bufferOf(src);
-  if (buf !== undefined) return [bytesSource(buf, () => Ty.decode(new Obj.PyBytes(buf.slice()))), "<string>"];
+  const buf = typeof src === "string" ? undefined : O.bufferOf(src);
+  if (buf !== undefined) return [readSource(buf, filename, "string"), filename];
   if (typeof src !== "string") raise(T.TypeError, `${fn}() arg 1 must be a string, bytes or code object`);
-  return [src, "<string>"];
+  return [src, filename];
 }
 
 // (what compile() was told of a code object's source; a source string's is only what its caller's code passes on)
@@ -806,7 +801,7 @@ function compileSource(src: any, rawFilename: any, mode: any, sage: boolean, opt
   //  displayLast), for a LaTeX sageblock's last-line value; compile() itself keeps CPython's three modes)
   // (the mode checked before the source is read, as CPython's: a coding declaration's error comes after it)
   if (mode !== "exec" && mode !== "eval" && mode !== "single" && !(sage && mode === "cell")) raise(T.ValueError, "compile() mode must be 'exec', 'eval' or 'single'");
-  const [text] = sourceOf(src, "compile");
+  const [text] = sourceOf(src, "compile", filename);
   M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage, optimize, future });
   const code = new CodeObject(text, filename, mode, sage);
   // (code compiled again, or run: what compile()'s optimize dropped stays dropped)
@@ -869,7 +864,8 @@ function compileFunction(inherited: boolean): any {
 const compileBuiltin = compileFunction(false);
 // (a call of compile in code with `from __future__ import annotations`: src/frontend.ts)
 const compileInheriting = compileFunction(true);
-B.intrinsics.future_compile = (f: any) => (f === compileBuiltin ? compileInheriting : f);
+const inheriting = new Map<any, any>([[compileBuiltin, compileInheriting]]);
+B.intrinsics.future_compile = (f: any) => inheriting.get(f) ?? f;
 B.builtins.compile = compileBuiltin;
 // compile() for Sage source (lib/sage_all.py's timeit): 2^3 is a power and
 // 1/2 exact when the code object runs
@@ -1181,13 +1177,13 @@ function displayValue(v: any, kind: "result" | "display" | "show"): boolean {
       }
       // (text only: printed, as before; none (its __repr__ raised, said): nothing)
       if ("text/plain" in b) {
-        if (result && host.result) host.result(() => B.stdout.write(b["text/plain"] + "\n"));
-        else B.stdout.write(b["text/plain"] + "\n");
+        if (result && host.result) host.result(() => B.stdout.show(b["text/plain"] + "\n"));
+        else B.stdout.show(b["text/plain"] + "\n");
       }
       return false;
     }
   }
-  B.stdout.write(displayText(v) + "\n");
+  B.stdout.show(displayText(v) + "\n");
   return false;
 }
 B.builtins.__pyjs_display__ = Obj.builtin((v: any, plain = false) => displayValue(v, plain ? "display" : "show"), "display");
@@ -1253,14 +1249,18 @@ B.builtins.input = Obj.builtin((...args: any[]) => {
   B.stdout.write(prompt + line + "\n");
   return line;
 }, "input");
-B.builtins.exec = Obj.builtin((src: any, gl: any = undefined, lo: any = undefined, ...more: any[]) => {
+// (inherited: as compile()'s)
+const execFunction = (inherited: boolean) => Obj.builtin((src: any, gl: any = undefined, lo: any = undefined, ...more: any[]) => {
   if (more.length) raise(T.TypeError, `exec() takes at most 3 positional arguments (${3 + more.length} given)`);
-  return execIn(src, gl ?? null, lo, null, null);
+  return execIn(src, gl ?? null, lo, null, null, undefined, undefined, inherited);
 }, "exec");
-B.builtins.eval = Obj.builtin((src: any, gl: any = undefined, lo: any = undefined, ...more: any[]) => {
+const evalFunction = (inherited: boolean) => Obj.builtin((src: any, gl: any = undefined, lo: any = undefined, ...more: any[]) => {
   if (more.length) raise(T.TypeError, `eval() takes at most 3 arguments (${3 + more.length} given)`);
-  return evalIn(src, gl ?? null, lo, null, null);
+  return evalIn(src, gl ?? null, lo, null, null, undefined, inherited);
 }, "eval");
+B.builtins.exec = execFunction(false);
+B.builtins.eval = evalFunction(false);
+inheriting.set(B.builtins.exec, execFunction(true)).set(B.builtins.eval, evalFunction(true));
 // (globals and locals by name too, as CPython 3.13's; exec's closure, which only a code object with free variables
 // takes: None here, a source string having none)
 // (CPython's argument parsing, in its order: the count of all the arguments, unknown ones too ("keyword" ones when none
@@ -1283,11 +1283,11 @@ function introArgs(name: string, pos: any[], names: string[], values: any[]): an
   }
   return args;
 }
-for (const name of ["eval", "exec"]) {
-  const f = B.builtins[name];
+for (const name of ["eval", "exec"]) for (const inherited of [false, true]) {
+  const f = inherited ? inheriting.get(B.builtins[name]) : B.builtins[name];
   f.$kw = (pos: any[], names: string[], values: any[]) => {
     const args = introArgs(name, pos, names, values);
-    if (name === "exec") return execIn(args[0], args[1] ?? null, args[2], null, null, undefined, args[3]);
+    if (name === "exec") return execIn(args[0], args[1] ?? null, args[2], null, null, undefined, args[3], inherited);
     return f(...args);
   };
 }
@@ -1455,6 +1455,7 @@ export function classDef(name: string, qualname: string, module: string, bases: 
 // ------------------------------------------------------------------ tracebacks
 
 export interface ScriptInfo {
+  sage?: boolean;
   filename: string;
   lines: string[]; // Python source lines
   lineMap: number[]; // JS line (1-based) -> Python line

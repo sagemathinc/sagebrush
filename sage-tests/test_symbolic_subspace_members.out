@@ -1,0 +1,16 @@
+Integer Ring True False False
+Rational Field True False False
+Algebraic Real Field True False False
+Algebraic Field True False False
+Real Field with 53 bits of precision True False False
+Complex Field with 53 bits of precision True False False
+Real Double Field True False False
+Complex Double Field True False False
+Univariate Polynomial Ring in t over Rational Field True False False
+Finite Field of size 5 False False False
+Ring of integers modulo 6 False False False
+Symbolic Ring True True False
+True True True False True True True False
+True False True True True
+True
+True False True

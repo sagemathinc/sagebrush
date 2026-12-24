@@ -55,7 +55,7 @@
       }
     ],
     "differs": [
-      "The %a conversion is refused, as is any % that begins no conversion.",
+      "The %a conversion is refused.",
       "A text conversion (%s, %c) of a value that is no character code is refused.",
       "On some inputs its answer differs from Octave's: fprintf('%d %d\\n', 2.5) gives printed '2.500000e+00 ', then double 1x1 13 where Octave gives printed '2.5 ', then double 1x1 4.",
       "It accepts some inputs Octave refuses: fprintf('%d %d\\n', 1 + 2i) gives printed '1 ', then double 1x1 2.",
@@ -117,7 +117,7 @@
     "kind": "function",
     "signature": "startIndex = regexp(str, expression)\n[tok, mat] = regexp(str, expression, 'tokens', 'match')\n[___] = regexp(___, outkey1, ..., outkeyN)\n___ = regexp(___, 'once')\n___ = regexp(___, option)",
     "summary": "Matches a regular expression in text: start and end indices, matches, tokens, named tokens, or the text split around matches.",
-    "doc": "Output keys are 'start', 'end', 'tokenExtents', 'match', 'tokens', 'names' and 'split', in the order asked for. 'once' gives the first match only. Options include 'ignorecase', 'freespacing' and 'emptymatch'. Lookahead, lookbehind, backreferences and named tokens (?<name>...) work.",
+    "doc": "Output keys are 'start', 'end', 'tokenExtents', 'match', 'tokens', 'names' and 'split', in the order asked for. 'once' gives the first match only. Options include 'ignorecase', 'freespacing' and 'emptymatch'. Lookahead, lookbehind, backreferences and named tokens (?<name>...) work. \\s and \\d are the ASCII characters of the documentation's lists, so a no-break space is no \\s. A string `str` gives string arrays.",
     "examples": [
       {
         "code": "regexp('ab12cd345', '\\d+', 'match')",
@@ -174,7 +174,7 @@
     ],
     "differs": [
       "The second output, an error message ([str, errmsg] = sprintf(...)), is not supported.",
-      "%a, and a % that begins no conversion, are refused.",
+      "%a is refused.",
       "Integers past 2^53 (int64(2^53) and beyond) are refused.",
       "On some inputs its answer differs from Octave's: sprintf('%s and %s', [], 'b') gives char 1x6 ['b and '] where Octave gives char 1x6 [' and b'].",
       "It refuses some inputs Octave accepts, e.g. sprintf('%s and %s', -1, 'b').",
@@ -186,6 +186,41 @@
       "fprintf",
       "num2str",
       "compose"
+    ],
+    "tags": [
+      "text"
+    ]
+  },
+  {
+    "name": "sscanf",
+    "kind": "function",
+    "signature": "A = sscanf(str, formatSpec)\nA = sscanf(str, formatSpec, sizeA)\n[A, n, errmsg, nextindex] = sscanf(___)",
+    "summary": "Reads numbers and text from a character vector or a string in a format.",
+    "doc": "The format repeats until the text ends or stops matching it.\n\n- Conversions: `%d %i %u %o %x` (with `l` for 64 bits), `%f %e %g`, `%s`, `%c` and `%[...]` with ranges or `^`. A width is the most characters read; `*` skips a field. Other text in the format must be there.\n- `sizeA`: `n` fields, or `[m n]` in columns, padded with zeros; `n` may be `Inf`.\n- Numbers give a column, text alone a character vector. A format of both gives numbers, the characters as their codes.\n- `%d` does not read a number with a decimal point, nor `%i` one such as `08`, whose leading zero means octal.\n- `n` counts the elements read into `A`: each character of a text field is one. `A` is `''` where nothing matched.\n- `errmsg` is empty unless the text stopped matching; `nextindex` is the position after what was read.",
+    "examples": [
+      {
+        "code": "A = sscanf('2.7183  3.1416  0.0073', '%f'); disp(A')",
+        "expected": "    2.7183    3.1416    0.0073\n"
+      },
+      {
+        "code": "disp(sscanf('10:20:30', '%d:%d:%d')')",
+        "expected": "    10    20    30\n"
+      },
+      {
+        "code": "[A, n, msg, next] = sscanf('12 apples', '%d'); fprintf('%d %d %d %s\\n', A, n, next, msg)",
+        "expected": "12 1 4 Input file or string does not contain specified format.\n"
+      }
+    ],
+    "differs": [
+      "White space listed in a bracket pattern without `^` is refused.",
+      "An int64 or uint64 result with integers that a double doesn't hold exactly is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "sprintf",
+      "str2double",
+      "fscanf",
+      "regexp"
     ],
     "tags": [
       "text"
@@ -350,6 +385,61 @@
     ],
     "tags": [
       "strings"
+    ]
+  },
+  {
+    "name": "dec2base",
+    "kind": "function",
+    "signature": "baseStr = dec2base(D, n)\nbaseStr = dec2base(D, n, minDigits)",
+    "summary": "Nonnegative integers as text in a base from 2 to 36.",
+    "doc": "One row for each element of D, padded with zeros to one width.",
+    "examples": [
+      {
+        "code": "dec2base(23, 12)",
+        "expected": "\nans =\n\n    '1B'\n\n"
+      },
+      {
+        "code": "dec2base([1023 122 14], 8)",
+        "expected": "\nans =\n\n  3×4 char array\n\n    '1777'\n    '0172'\n    '0016'\n\n"
+      }
+    ],
+    "differs": [
+      "An empty D is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "dec2bin",
+      "dec2hex"
+    ],
+    "tags": [
+      "text"
+    ]
+  },
+  {
+    "name": "validatestring",
+    "kind": "function",
+    "signature": "matchedStr = validatestring(str, validStrings)\nmatchedStr = validatestring(str, validStrings, argIdx)\nmatchedStr = validatestring(str, validStrings, funcName, varName, argIdx)",
+    "summary": "The valid string that a text begins, or an error that lists the valid ones.",
+    "doc": "Letters match in either case. When several match and each begins the next, the shortest is given.",
+    "examples": [
+      {
+        "code": "validatestring(\"WON\", [\"wind\" \"wonder\" \"when\"])",
+        "expected": "\nans = \n\n    \"wonder\"\n\n"
+      },
+      {
+        "code": "validatestring('rect', {'square', 'rectangle'})",
+        "expected": "\nans =\n\n    'rectangle'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "strcmpi",
+      "startsWith",
+      "validateattributes"
+    ],
+    "tags": [
+      "text"
     ]
   },
   {
