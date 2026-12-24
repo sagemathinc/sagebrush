@@ -287,7 +287,7 @@ function sum(it: any, start: any = 0): any {
 }
 // sum()'s total, item by item, as CPython's builtin_sum_impl keeps it: Python
 // ints first, then while the total is an exact float (or complex) and the
-// items are exact floats (or complex), or ints a C long holds, Neumaier's
+// items are exact floats (or complex), or ints, Neumaier's
 // compensated sum (3.12, 3.14), so sum([0.1] * 10) is 1.0; anything else is
 // added as it is.  An item is added when it comes, so a generator's items and
 // their __add__/__radd__ calls interleave as in CPython.  (The compiler's
@@ -301,13 +301,32 @@ export class SumAcc {
   s: any;
   small = 0;
   big = 0n;
+  // (CPython adds ints in a C long. Once an item or the total was past it, the items after are added as they are,
+  // with no compensation; near: the total can leave a long at the next item)
+  past = false;
+  near = false;
   f: CompSum | null = null;
   im: CompSum | null = null;
   constructor(start: any) {
     if (typeof start === "number" && isInt(start) && Math.abs(start) <= HALF_SAFE) {
       this.mode = 0;
       this.small = start;
+    } else if (typeof start === "bigint" || (typeof start === "number" && isInt(start))) {
+      this.mode = 0;
+      this.wide(BigInt(start));
     } else this.enter(start, 1);
+  }
+  // (an int past 2^52, or a small total grown past it, moves to big)
+  wide(v: bigint) {
+    this.big += v;
+    if (this.past) return;
+    if (v >= LONG || v < -LONG) this.past = true;
+    this.near = !this.past && (this.big > LONG_NEAR || this.big < -LONG_NEAR);
+  }
+  flush() {
+    const v = BigInt(this.small);
+    this.small = 0;
+    this.wide(v);
   }
   // the total is now s: the float, complex or general path, whichever is
   // the first of them from `from` on that applies
@@ -328,16 +347,23 @@ export class SumAcc {
     switch (this.mode) {
       case 0:
         if (typeof v === "number" && isInt(v)) {
-          if (v > HALF_SAFE || v < -HALF_SAFE) this.big += BigInt(v);
+          if (v > HALF_SAFE || v < -HALF_SAFE) this.wide(BigInt(v));
           else {
             this.small += v;
-            if (this.small > HALF_SAFE || this.small < -HALF_SAFE) {
-              this.big += BigInt(this.small);
-              this.small = 0;
-            }
+            if (this.small > HALF_SAFE || this.small < -HALF_SAFE) this.flush();
           }
-        } else if (typeof v === "bigint") this.big += v;
-        else this.enter(O.add(this.total(), v), 1);
+        } else if (typeof v === "bigint") this.wide(v);
+        else if (v === true) {
+          if (++this.small > HALF_SAFE) this.flush();
+        } else if (v === false) return;
+        else {
+          this.enter(O.add(this.total(), v), this.past ? 3 : 1);
+          return;
+        }
+        if (this.near) {
+          const t = this.big + BigInt(this.small);
+          if (t >= LONG || t < -LONG) this.near = !(this.past = true);
+        }
         return;
       case 1: {
         const x = exactFloat(v) ? O.fv(v)! : longValue(v);
@@ -375,13 +401,13 @@ export class SumAcc {
 }
 // an exact float (a JS number that is not an integer, or a boxed integral one)
 const exactFloat = (x: any) => (typeof x === "number" && !isInt(x)) || x instanceof FloatBox;
-// an int (or bool, or int subclass) as a double, if a C long holds it
+// an int (or bool, or int subclass) as a double, unless past the largest (CPython 3.14; 3.12 took only a C long's)
 function longValue(x: any): number | undefined {
   if (typeof x === "boolean") return +x;
   if (typeof x === "number") return isInt(x) ? x : undefined;
   const u = unbox(x);
   if (typeof u === "number" && isInt(u) && u !== x) return u;
-  if (typeof u === "bigint" && u >= -(2n ** 63n) && u < 2n ** 63n) return Number(u);
+  if (typeof u === "bigint" && Number.isFinite(Number(u))) return Number(u);
   return undefined;
 }
 // Neumaier's compensated sum, as CPython's sum keeps it
@@ -400,6 +426,7 @@ class CompSum {
   }
 }
 const HALF_SAFE = 2 ** 52;
+const LONG = 2n ** 63n, LONG_NEAR = LONG - 2n ** 53n;
 
 // (the list made as list(it) makes it, its length hint asked: CPython's PySequence_List)
 function sorted(it: any, key: any = null, reverse: any = false) {
