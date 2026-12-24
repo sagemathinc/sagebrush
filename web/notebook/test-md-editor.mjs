@@ -18,6 +18,7 @@ const fetched = () => ev(() => performance.getEntriesByType("resource").filter((
 const three = (md) => ev(async (md) => { const nb = sagebrush.notebook, was = nb.cells(), a = nb.addCell("x = 1", { first: true }), m = nb.addCell(md, { after: a.el }, false, "markdown"); nb.addCell("y = 2", { after: m.el }); for (const c of was) c.el.remove(); await nb.renderMd(m); }, md);
 // (a double-click beside the text of the shown cell's first paragraph)
 const write = async () => { const p = await ev(() => { const e = sagebrush.notebook.cells()[1].el.querySelector(".mdout > :first-child"); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.left + 2, r.top + 8]; }); await pg.mouse.click(...p, { clickCount: 2 }); };
+const item = async (k) => { await pg.click(".cell .me-more"); await pg.click(`.me-menu [data-k=${k}]`); };
 const made = () => pg.waitForFunction(() => !!sagebrush.notebook.cells()[1].blocks?.editor);
 try {
   await pg.waitForFunction(() => document.querySelector("#status")?.textContent.startsWith("ready") && document.querySelectorAll(".cell").length > 0);
@@ -33,14 +34,22 @@ try {
   eq("Shift+Enter: shown, the text untouched", [(await cell(1)).text, (await cell(1)).rendered, (await cell(2)).focus], [MD, true, true]);
   await write(); await made(); await press("Control+Shift+M"); await sleep(50);
   eq("its source", await ev(() => document.querySelector(".cell .me-rawt").value), MD);
-  await pg.click(".cell .me-tools [data-k=source]"); await press("Escape"); await sleep(50);
+  await item("source"); eq("back from it by the menu", await ev(() => !document.querySelector(".cell .me-rawt")), true); await press("Escape"); await sleep(50);
   eq("source and back: the text untouched", [(await cell(1)).text, (await cell(1)).focus], [MD, true]);
-  // the buttons: on the selection, and hidden or shown for every cell, which is kept
-  await three("one two"); await write(); await made(); await ev(() => sagebrush.notebook.cells()[1].blocks.focus({ a: 4, f: 7 })); await pg.click(".cell .me-tools [data-k=strong]");
-  eq("the button for bold", [(await cell(1)).text, (await cell(1)).focus, await ev(() => document.querySelector(".cell .me-tools [data-k=strong]").getAttribute("aria-pressed"))], ["one **two**", true, "true"]);
-  const bar = () => ev(() => ["me-tools", "me-md"].map((k) => !!document.querySelector(".cell ." + k).offsetWidth).join() + " " + localStorage.getItem("sagebrush-md-buttons"));
-  const bars = [await bar()]; await pg.click(".cell .me-aa"); bars.push(await bar()); await press("Control+Shift+f"); bars.push(await bar()); eq("the buttons hidden and shown", bars, ["true,false null", "false,true 0", "true,false 1"]);
-  eq("...the text untouched", (await cell(1)).text, "one **two**"); await three(MD); await write(); await made();
+  // the one menu, "…": on the selection, in the source view too, by the keyboard; it takes its own keys, and goes with its cell
+  const at = (a, f) => ev(([a, f]) => sagebrush.notebook.cells()[1].blocks.focus({ a, f }), [a, f]), menus = () => ev(() => document.querySelectorAll(".me-menu, .me-colors").length);
+  await three("one two"); await write(); await made(); await at(4, 7);
+  eq("no row of buttons, one small button", await ev(() => [document.querySelectorAll(".cell .me-tools").length, [...document.querySelectorAll(".cell .me button")].map((b) => b.textContent).join()]), [0, "…"]);
+  await pg.click(".cell .me-more"); eq("no file item: a cell takes none here", await ev(() => [!!document.querySelector(".me-menu [data-k=strong]"), !!document.querySelector(".me-menu [data-k=file]")]), [true, false]);
+  await pg.click(".me-menu [data-k=strong]"); eq("bold by the menu", [(await cell(1)).text, (await cell(1)).focus, await menus()], ["one **two**", true, 0]);
+  await pg.click(".cell .me-more"); eq("...checked in it", await ev(() => document.querySelector(".me-menu [data-k=strong]").getAttribute("aria-checked")), "true");
+  await press("Escape"); eq("Escape closes the menu, not the cell", [await menus(), (await cell(1)).focus, await ev(() => document.activeElement.isContentEditable)], [0, true, true]);
+  await press("Control+Shift+M"); await sleep(50); await ev(() => { const t = document.querySelector(".cell .me-rawt"); t.focus(); t.setSelectionRange(0, 3); }); await item("em");
+  eq("in the source view", [(await cell(1)).text, await ev(() => document.activeElement.className)], ["*one* **two**", "me-rawt"]); await press("Control+Shift+M"); await sleep(50);
+  await ev(() => document.querySelector(".cell .me-more").focus()); await press("Enter"); eq("by the keyboard: its first item", await ev(() => document.activeElement.dataset.k), "strong");
+  await press("ArrowDown", "ArrowUp", "ArrowUp"); eq("the arrows stay in it", [await ev(() => document.activeElement.dataset.k), (await cell(1)).made], ["source", true]); await press("Escape"); eq("...and back in the cell", (await cell(1)).focus, true);
+  await pg.click(".cell .me-more"); await ev(() => { const nb = sagebrush.notebook; nb.renderMd(nb.cells()[1]); }); await sleep(50); eq("the cell shown: its menu goes", await menus(), 0);
+  await three(MD); await write(); await made();
   // typing
   await ev((t) => { const c = sagebrush.notebook.cells()[1]; c.blocks.focus({ a: 7, f: 7 }); }); await press("~!", "Enter", "~New");
   eq("typed", (await cell(1)).text, MD.replace("# Title", "# Title!\n\nNew"));
@@ -92,6 +101,7 @@ try {
   await compose("に"); await compose("にほ"); await pg.cdp("Input.insertText", { text: "日" }); eq("composed in the source: once", (await said()).filter((x) => !x.startsWith("cursor")), ["insertCompositionText 1"]);
   await ev(() => { document.activeElement.blur(); }); await sleep(20); await ev(() => { __m.focus(); }); eq("back in the cell", (await said()).length, 1); await done();
   await told("- [ ] a"); await ev(() => __D.querySelector(".me-ck").click()); eq("a task ticked", await said().then((l) => l.filter((x) => !x.startsWith("cursor"))), ["insertReplacementText 1"]); await done();
+  await told("one two"); await ev(() => __m.focus({ a: 4, f: 7 })); await said(); await ev(() => __D.querySelector(".me-more").click()); await sleep(20); await ev(() => document.querySelector(".me-menu [data-k=strong]").click()); eq("a command of the menu: one entry", (await said()).filter((x) => !x.startsWith("cursor")), ["insertReplacementText 7"]); await done();
   await told("a "); await ev(() => { const d = new DataTransfer(); d.setData("text/plain", "x\ny"); __m.editor.c.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }); const pasted = await said(); await ev(() => [...__D.querySelectorAll(".me-bar button")].find((b) => b.textContent === "Code block").click()); const other = await said();
   eq("a paste, and another way for it", [pasted[0], other.filter((x) => !x.startsWith("cursor")).every((x) => x.startsWith("insertReplacementText")) && other.length > 0], ["insertFromPaste 3", true]); await done();
   // Escape: the bar under a paste goes first, then the cell is left

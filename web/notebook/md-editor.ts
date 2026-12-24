@@ -1,7 +1,7 @@
 // The new Markdown editor (web/mdedit) in a notebook's Markdown cell: a file of its own (sagebrush-mdeditor.js), fetched
 // when somebody first writes in such a cell with the option on (notebook.js openBlocks). What it gives back is used as the
 // block editor is (web/board/blocks.ts); the cell's textarea keeps the text, as it does there.
-import { buttons } from "../mdedit/buttons.ts";
+import { menu } from "../mdedit/buttons.ts";
 import { Editor } from "../mdedit/editor.ts";
 import { fromHtml } from "../mdedit/from-html.ts";
 import css from "../mdedit/editor.css" with { type: "text" };
@@ -11,20 +11,8 @@ const CELL_CSS = `
 .sbnb .cell .me { padding: 2px 10px; overflow: visible; --dim: var(--muted); --dim2: var(--muted); --line2: var(--line); }
 .sbnb .cell .me-c :is(h1, h2, h3, h4, h5, h6) { margin: .6em 0 .3em; line-height: 1.25; } .sbnb .cell .me-c h1 { font-size: 1.7em; } .sbnb .cell .me-c h2 { font-size: 1.4em; } .sbnb .cell .me-c h3 { font-size: 1.2em; }
 .sbnb .cell .me-c > :is(p, ul, ol, blockquote, .me-tb, .me-cb, .me-raw), .sbnb .cell .me-c blockquote > :not(:last-child) { margin: .5em 0; } .sbnb .cell .me-c > :first-child { margin-top: .2em; } .sbnb .cell .me-c .me-mb { margin: 1.3em 0; } .sbnb .cell .me-mb:not(.me-on) { line-height: 0; } .sbnb .cell .me-mb .me-atom { line-height: 1.5; } .sbnb .cell .me-c :is(.math.display, .katex-display) { margin: 0; }
-.sbnb .cell .me-foot { display: flex; align-items: center; gap: 4px; margin: 4px -6px 0; border-top: 1px solid var(--line); padding-top: 3px; } .sbnb .cell .me-foot .me-tools { flex: 1; } .sbnb .cell .me-foot [data-k=file] { display: none; }
-.sbnb .cell .me-foot > button { border: 1px solid var(--line); border-radius: 5px; background: var(--cell); color: var(--muted); font: 11px/1.5 ui-monospace, Menlo, monospace; padding: 0 5px; cursor: pointer; } .sbnb .cell .me-foot > button[aria-pressed=true] { background: var(--code); color: var(--fg); }
-.sbnb .cell .me-foot:not(.me-slim) > .me-md, .sbnb .cell .me-foot.me-slim > .me-tools { display: none; } .sbnb .cell .me-foot.me-slim { position: absolute; bottom: 2px; right: 4px; z-index: 1; margin: 0; padding: 0; border: 0; opacity: 0; } .sbnb .cell .me:is(:hover, :focus-within) > .me-foot.me-slim { opacity: 1; }
+.sbnb .cell .me > .me-more { position: absolute; bottom: 2px; right: 4px; z-index: 1; border: 1px solid var(--line); border-radius: 5px; background: var(--cell); color: var(--muted); font: 12px/1.4 system-ui, sans-serif; padding: 0 6px; cursor: pointer; opacity: 0; } .sbnb .cell .me:is(:hover, :focus-within) > .me-more, .sbnb .cell .me > .me-more[aria-expanded=true] { opacity: 1; }
 `;
-// (the row of buttons under the text, or only the two small ones that bring it back and show the source: for all cells,
-// kept for this browser)
-const BUTTONS = "sagebrush-md-buttons", feet = new Set<() => void>();
-let full = true;
-try { full = localStorage.getItem(BUTTONS) !== "0"; } catch {}
-function toggleButtons() {
-  full = !full;
-  try { localStorage.setItem(BUTTONS, full ? "1" : "0"); } catch {}
-  for (const f of feet) f();
-}
 export type Typed = { e: Event | null; type: string; chars: number };
 export interface Parts {
   value: string;
@@ -70,20 +58,18 @@ export function open(o: Parts) {
     const type = k?.key === "Enter" ? "insertParagraph" : k?.key === "Backspace" ? "deleteContentBackward" : k?.key === "Delete" ? "deleteContentForward" : y > s ? "insertReplacementText" : "deleteContent";
     return { e, type, chars: type.startsWith("delete") ? out : d };
   };
-  let tools: ReturnType<typeof buttons> | null = null;
   const moved = () => { if (ed.m.f === at) return; at = ed.m.f; if (ed.focused || ed.ta) o.onCaret(now, at); };
   const ed: Editor = new Editor(box, {
     value: o.value, placeholder: o.placeholder, label: "Markdown cell", breaks: false, fromHtml, remote: o.remote,
     onChange(v) { const h = how(v); text = v; at = ed.m.f; o.onChange(v, h); },
-    onSelect() { if (ed && !setting) moved(); tools?.refresh(); },
+    onSelect() { if (ed && !setting) moved(); },
     onFocus() { setTimeout(() => { if (el.contains(document.activeElement)) { at = -1; moved(); } }, 0); }, // (back in this cell: said again)
     onKey(e) {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") { toggleButtons(); return true; }
       if (e.key === "Escape" && ed.bar && !e.isComposing) { e.preventDefault(); ed.pasteBar(null); return true; } // (the bar under a paste first, then the cell)
       return o.onKey(e);
     },
     onEdge: (d) => o.onEdge(d < 0),
-    onMode: (on) => { source.setAttribute("aria-pressed", String(on)); el.append(foot); tools?.refresh(); },
+    onMode: () => el.append(more),
     file: (name) => { const url = o.picture("attachment:" + name); return url ? { url } : undefined; },
     picture: o.picture,
     math(tex, display, into) {
@@ -95,20 +81,12 @@ export function open(o: Parts) {
     },
   });
   const el = ed.el;
-  const source = Object.assign(document.createElement("button"), { type: "button", className: "me-md", textContent: "M↓", title: "Show the Markdown source (Ctrl+Shift+M)" });
-  source.setAttribute("aria-label", "Markdown source"); source.setAttribute("aria-pressed", "false");
-  source.onmousedown = (e) => e.preventDefault();
-  source.onclick = () => { ed.setRaw(!ed.ta); ed.focus(); };
-  tools = buttons(() => ed);
-  const aa = Object.assign(document.createElement("button"), { type: "button", className: "me-aa", textContent: "Aa" }), foot = document.createElement("div");
-  aa.setAttribute("aria-label", "Formatting buttons");
-  aa.onmousedown = (e) => e.preventDefault();
-  aa.onclick = toggleButtons;
-  const show = () => { foot.className = full ? "me-foot" : "me-foot me-slim"; aa.title = (full ? "Hide" : "Show") + " the formatting buttons (Ctrl+Shift+F)"; aa.setAttribute("aria-expanded", String(full)); };
-  show(); feet.add(show);
-  foot.append(tools.el, source, aa);
-  el.append(foot);
-  tools.refresh();
+  // (one small button in the corner, for all there is: the formatting, and the Markdown itself)
+  const more = Object.assign(document.createElement("button"), { type: "button", className: "me-more", textContent: "…", title: "Formatting" });
+  more.setAttribute("aria-label", "Formatting"); more.setAttribute("aria-haspopup", "menu"); more.setAttribute("aria-expanded", "false");
+  more.onmousedown = (e) => e.preventDefault();
+  more.onclick = (e) => menu(ed, more, { byKey: !e.detail });
+  el.append(more);
   for (const t of ["beforeinput", "keydown", "paste", "cut", "drop", "compositionend", "input", "pointerdown", "click", "keyup", "mouseup"]) el.addEventListener(t, (e) => { now = e; setTimeout(() => setTimeout(() => { if (now === e) now = null; }, 0), 0); }, true); // (a checkbox is ticked a moment after its click)
   for (const t of ["keyup", "mouseup"]) el.addEventListener(t, () => { if (ed.ta) moved(); });
   return {
@@ -128,6 +106,6 @@ export function open(o: Parts) {
     settle() { if (ed.comp) (ed.ta ?? ed.c).blur(); },
     /** the text as it is, after a change that isn't taken (read-only): nothing to undo */
     refuse(v: string) { const p = ed.m.f; text = v; setting = true; try { ed.load(v); ed.m.set(Math.min(p, v.length)); ed.draw(); } finally { setting = false; } at = ed.m.f; },
-    destroy() { this.settle(); feet.delete(show); ed.destroy(); },
+    destroy() { this.settle(); ed.destroy(); },
   };
 }
