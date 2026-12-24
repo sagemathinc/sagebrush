@@ -1,0 +1,28 @@
+.win { border: 1px solid var(--line); border-radius: 12px; padding: 0; width: min(680px, 95vw); max-height: min(86vh, 860px); background: var(--bg); color: var(--ink); font-size: 14px; line-height: 1.45; }
+.win[open] { display: flex; flex-direction: column; }
+.win *, .win *::before { box-sizing: border-box; }
+.win button { font: inherit; color: inherit; cursor: pointer; }
+.win button:disabled { opacity: .5; cursor: default; }
+.win :is(button, input, select, textarea, pre):focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
+.win .win-top { display: flex; align-items: center; gap: 8px; padding: 12px 12px 10px 18px; border-bottom: 1px solid var(--line); flex: none; }
+.win .win-title { flex: 1; min-width: 0; margin: 0; font-size: 16px; font-weight: 650; display: flex; align-items: center; gap: 8px; }
+.win .win-title > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.win .win-back { flex: none; border: 0; background: none; font-size: 13.5px; font-weight: 400; color: var(--muted); padding: 2px 6px 2px 0; }
+.win .win-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 18px 14px; }
+.win section { margin-top: 12px; }
+.win h4 { margin: 0 0 4px; font-size: 13.5px; font-weight: 650; }
+.win dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 14px; margin: 6px 0; font-size: 13.5px; }
+.win dt { color: var(--muted); }
+.win dd { margin: 0; overflow-wrap: anywhere; }
+.win .btn { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 4px 12px; font-size: 13px; }
+.win .btn:hover:not(:disabled) { border-color: #c9c5b8; }
+.win .btn.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+.win .btn.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+.win .win-said { flex: none; padding: 8px 18px; border-top: 1px solid var(--line); font-size: 13.5px; }
+.win .win-said:empty { display: none; }
+.win .win-x { flex: none; border: 0; background: none; min-width: 32px; height: 32px; border-radius: 8px; color: var(--muted); font-size: 15px; }
+.win :is(.win-x, .win-back):hover { background: var(--side); color: var(--ink); }
+@media (max-width: 600px) {
+  .win { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; margin: 0; }
+  .win .btn { min-height: 40px; }
+}
