@@ -216,6 +216,8 @@ class RealDoubleField_(_ParentMethods):
         return RealDoubleElement(_r.uniform(float(min), float(max)))
 
     def __contains__(self, x):
+        if hasattr(x, "_constant_in"):
+            return x._constant_in(self)  # (a multivariate polynomial or fraction)
         try:
             self(x)
             return True
@@ -804,6 +806,30 @@ class ComplexDoubleField_(_ParentMethods):
         """
         return ComplexDoubleElement(0.0, 1.0)
 
+    def __contains__(self, x):
+        """Whether x is a complex number.
+
+        EXAMPLES::
+
+            sage: 1 in CDF, 1/2 in CDF, CDF(1, 2) in CDF, QQ['t'](5) in CDF, QQ['t'].0 in CDF, '1' in CDF
+            (True, True, True, True, False, False)
+        """
+        if hasattr(x, "_constant_in"):
+            if x._constant_in(self):
+                return True
+            if type(x).__name__ in ("MFraction", "FractionFieldElement"):
+                from _sage_rpoly import is_inexact_field
+                if is_inexact_field(x.numerator().parent().base_ring()):
+                    raise TypeError("whether %s is in CDF is not known in sagebrush" % (x,))  # (x/x of RR[x] may not be reduced)
+            return False
+        if isinstance(x, (str, bytes, list, tuple, dict)):
+            return False
+        try:
+            self(x)
+            return True
+        except (TypeError, ValueError, ArithmeticError):
+            return False
+
     def __eq__(self, o):
         return isinstance(o, ComplexDoubleField_)
 
@@ -1087,6 +1113,11 @@ class ComplexDoubleElement:
             return NotImplemented  # (the matrix compares: c == A as A == c)
         if type(o).__name__ == "Expression":
             return NotImplemented  # (a symbolic relation, CDF(1, 2) == x, not False)
+        if type(o).__name__ == "Polynomial":
+            return NotImplemented  # (the polynomial compares: CDF(1) == R(1) as R(1) == CDF(1))
+        if type(o).__name__ in ("MPolynomial", "MFraction"):
+            from _sage_mpoly import _equals_double
+            return _equals_double(o, self)
         if type(o).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
             return NotImplemented  # (the element knows its embedding: CDF(3) == K(3) as K(3) == CDF(3))
         if isinstance(o, (str, bytes)):

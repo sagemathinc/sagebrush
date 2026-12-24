@@ -726,6 +726,24 @@ class FractionFieldElement:
             return hash((n, d))
         return hash((repr(n), repr(d)))
 
+    def _constant_in(self, K):
+        """Whether self is a constant that is in the ring K, for K's own
+        __contains__.
+
+        EXAMPLES::
+
+            sage: F = Frac(QQ['t']); F(2) in ZZ, F(1/2) in ZZ, F(1/2) in QQ, F.0 in QQ
+            (True, False, True, False)
+        """
+        n, d = self._num, self._den
+        from _sage_poly import QQ, _fractions_in, _scalar_in
+        if n.degree() > 0 or d.degree() > 0 or not _fractions_in(K):
+            return False
+        c, B = n[0], n.base_ring()
+        if d[0] != 1:
+            c, B = (c / d[0], B) if B.is_field() else (QQ(c) / QQ(d[0]), QQ)
+        return _scalar_in(c, B, K)
+
     def __bool__(self):
         return bool(self._num)
 
@@ -1329,6 +1347,21 @@ def _objgens(self):
 
 
 def _contains(self, x):
+    """Whether x is in the ring of polynomials self: an element of another
+    ring is where it is the element it converts to, which one in another
+    variable is not.
+
+    EXAMPLES::
+
+        sage: x = QQ['x'].0; [x in QQ['x'], x in ZZ['x'], x/2 in ZZ['x'], x in QQ['y'], x in GF(5)['x'], x in GF(5)['y']]
+        [True, True, False, False, False, False]
+        sage: 1/2 in QQ['y'], '2' in QQ['y'], [1, 2] in QQ['y'], QQ['x,y'](3) in QQ['x']
+        (True, False, False, True)
+    """
+    if isinstance(x, (str, bytes, list, tuple, dict)):
+        return False
+    if type(x).__name__ == "_TowerPolynomial" and x.is_constant() and x.base_ring() == self:
+        return True
     if _finite_polynomial(self, x) and not _compatible(self, x):
         return False
     if hasattr(x, "parent"):
@@ -1339,7 +1372,9 @@ def _contains(self, x):
             pass
     symbolic = any(c.__name__ == "Expression" for c in type(x).__mro__)  # (solve's equations, a subclass, too)
     try:
-        self(x)
+        y = self(x)
+        if type(x).__name__ in ("Polynomial", "Polynomial_ff", "Polynomial_nf", "FractionFieldElement"):
+            return bool(y == x)
     except (TypeError, ValueError, ArithmeticError):
         return False
     except NotImplementedError:

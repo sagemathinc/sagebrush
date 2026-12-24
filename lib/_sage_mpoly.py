@@ -302,6 +302,8 @@ class _Dom:
             return self.base(x)
         if isinstance(x, _F):
             return x
+        if type(x).__name__ in ("AlgebraicReal", "AlgebraicNumber") and x._gen is None:
+            return _F(x._q())
         try:
             return _F(x)
         except (TypeError, ValueError):
@@ -637,14 +639,15 @@ class MPolynomialRing_(_ParentMethods):
         return True
 
     def krull_dimension(self):
-        """The Krull dimension: the number of variables (over a field).
+        """The Krull dimension: the number of variables over a field, and
+        that of the base ring more over ZZ and rings of polynomials.
 
         EXAMPLES::
 
-            sage: QQ['x,y,z'].krull_dimension()
-            3
+            sage: QQ['x,y,z'].krull_dimension(), QQ['s']['x,y'].krull_dimension(), ZZ['s,t']['x,y'].krull_dimension()
+            (3, 3, 5)
         """
-        return _sa().Integer(self._n + (0 if self._base is not _sa().ZZ else 1))
+        return _sa().Integer(len(_tower_names(self)) + (0 if _root_ring(self) is not _sa().ZZ else 1))
 
     def zero(self):
         """0.
@@ -872,6 +875,11 @@ class MPolynomialRing_(_ParentMethods):
             (z + 2*x, y*x)
             sage: R(GF(5)['x,y,z'].gen()-1), R(GF(5)['x,y'].gen()-1)
             (x - 1, x + 4)
+            sage: A.<s,u> = QQ[]; B.<z,w> = A[]
+            sage: B(s), B(s*u), B(s) == s, z + B(s) - s
+            (s, s*u, True, z)
+            sage: A(B(s)), A['s','z'](s).degree()
+            (s, 0)
             sage: f = PolynomialRing(ZZ, 2, 'x,y')({(i, 0): 1 for i in range(1000)})
             sage: PolynomialRing(ZZ, 1100, 'z')(f)  # sagebrush only
             Traceback (most recent call last):
@@ -889,6 +897,8 @@ class MPolynomialRing_(_ParentMethods):
             if t is not None and t[0]._ring is self:
                 return t[1]
         if isinstance(x, MPolynomial):
+            if x._ring._base == self and x.is_constant():
+                return self(x.constant_coefficient())
             return _map_vars(x, self, convert=True)
         if isinstance(x, dict):
             from _sage_poly import _dict_coefficient, _dict_int
@@ -1114,6 +1124,28 @@ def _admit_conversion(nterms, R, n0=1):
         raise NotImplementedError("converting %d terms into a ring of %d generators exceeds sagebrush's limit of %d exponent entries" % (nterms, R._n, _MAX_CONVERT_ENTRIES))
 
 
+def _is_poly_ring(B):
+    """Whether B is a ring of polynomials: no field, and Sage divides in it
+    with remainders (its fraction field and the number fields are fields)."""
+    return _kind(B) is None and type(B).__name__.startswith(("PolynomialRing", "MPolynomialRing", "_TowerRing")) and not B.is_field()
+
+
+def _root_ring(B):
+    """The ring under the polynomial rings of the tower B."""
+    while _is_poly_ring(B):
+        B = B.base_ring()
+    return B
+
+
+def _tower_names(R):
+    """The variables of the tower of polynomial rings R, the outer first."""
+    names = []
+    while _is_poly_ring(R):
+        names += R._names if isinstance(R, MPolynomialRing_) else [R._name]
+        R = R.base_ring()
+    return names
+
+
 def _by_name(R, f):
     """f in the ring R, a polynomial of another ring by variable name: what
     arithmetic, ideals and monomial lookups use (R(f) converts by position
@@ -1143,6 +1175,10 @@ def _inexact_number(x):
     from _sage_matrix import _inexact_parent
     return _inexact_parent(x) is not None
 
+
+# Sage's words for Groebner bases and normal forms over a ring of polynomials
+# (computed over its fraction field they said that x is in (s*x)).
+_FIELDS_ONLY = "Can only reduce polynomials over fields."
 
 _NO_MAPPING = "Could not find a mapping of the passed element to this ring."
 
@@ -1513,7 +1549,16 @@ def _into(T, f):
 
 
 def _floor(f, g):
-    """f // g in their common ring: the quotient, in a fraction field."""
+    """f // g in their common ring: the quotient, in a fraction field.
+
+    EXAMPLES::
+
+        sage: A.<s> = QQ[]; B.<x,y> = A[]; f = (s^2 + 1)*x + s*y*x; f//(s*x), f.quo_rem(s*x)
+        (y, (y + s, x))
+    """
+    if isinstance(g, MPolynomial) and len(g._d) == 1 and _is_poly_ring(g._ring._base):
+        # (as Sage: by a single term only the terms it divides exactly count)
+        return _quotient_term(f, g)
     return f / g if not hasattr(f, "quo_rem") else f.quo_rem(g)[0]
 
 
@@ -2633,6 +2678,15 @@ class MPolynomial:
             (-2, x^2 + 2*x)
             sage: S.<u,v> = ZZ[]; (7*u*v + u).quo_rem(2*u), (7*u*v).quo_rem(4*v + 1)
             ((3*v, u*v + u), (2*u, -u*v - 2*u))
+
+        Over a ring of polynomials the coefficients are divided there, with
+        remainders::
+
+            sage: A.<s> = QQ[]; B.<x,y> = A[]
+            sage: (x + 1).quo_rem(s*x), ((s^2 + 1)*x).quo_rem(s*x), ((s^2 + 1)*x)//(s*x)
+            ((0, x + 1), (s, x), 0)
+            sage: D.<t> = ZZ[]; E.<p,q> = D[]; (q^2).quo_rem(2*q + 1) == (-1, q^2 + 2*q + 1), (q^2)//(p + q) == q - p
+            (True, True)
         """
         f, g = self._common(g)
         if not isinstance(f, MPolynomial):
@@ -2644,6 +2698,15 @@ class MPolynomial:
             raise NotImplementedError("Division of multivariate polynomials over non fields by non-monomials not implemented.")
         if R._base is _sa().ZZ:
             q = _quotient_zz(f, g)
+        elif _is_poly_ring(R._base):
+            if _root_ring(R._base) is _sa().ZZ:
+                # (as Sage: over ZZ in all the variables together, those of the coefficients first)
+                P, n = _flat_ring(R), R._n
+                turn = lambda h, k: MPolynomial(P, {e[k:] + e[:k]: c for e, c in h._d.items()})
+                q = _quotient_zz(*(turn(_flat_element(h, P), n) for h in (f, g)))
+                q = _unflat_element(turn(q, P._n - n), R)
+            else:
+                q = _divide_coefficients(f, g)
         elif R._dom.generic and not R._dom._ext() and not _is_number_field(R._base):
             # (over QQbar, AA and the inexact fields: in the term order)
             q = _divide(f, [g])[0][0]
@@ -2666,6 +2729,8 @@ class MPolynomial:
             True
             sage: S.<x,y> = Zmod(4)[]; (2*x).divides(2*x*y), (2*x).divides(x)
             (True, False)
+            sage: A.<s> = QQ[]; B.<x,y> = A[]; (s*x).divides(x), (s*x).divides(s^2*x*y)
+            (False, True)
         """
         f, g = self._common(other)
         if not isinstance(f, MPolynomial):
@@ -2708,6 +2773,23 @@ class MPolynomial:
         # (each monomial's variables sorted by name: QQ['x,y'] and QQ['y,x']
         # list them in different orders, R2-API-F1)
         return poly_hash({tuple(sorted((names[i], e) for i, e in enumerate(m) if e)): out(c) for m, c in self._d.items()})
+
+    def _constant_in(self, K):
+        """Whether self is a constant that is in the ring K (R(5) in QQ), for
+        K's own __contains__: a rational constant is not in GF(p), and one of
+        GF(p) in ZZ but not in QQ, as Sage.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]; [R(5) in K for K in (QQ, ZZ, RR, AA, GF(5))]
+            [True, True, True, True, False]
+            sage: x in QQ, R(1/2) in ZZ, GF(5)['x,y'](2) in GF(5), ZZ['x,y'](7) in GF(5)
+            (False, False, True, True)
+        """
+        if not self.is_constant():
+            return False
+        from _sage_poly import _scalar_in
+        return _scalar_in(self.constant_coefficient(), self._ring._base, K)
 
     def __bool__(self):
         return len(self) > 0
@@ -2978,6 +3060,8 @@ class MPolynomial:
             (2*x - 3, -2*x)
             sage: S.<u,v> = QuadraticField(2, 'd')[]; f = 2*u + 3*v; f.gcd(f*u), f.lcm(f)
             (2*u + 3*v, 2*u + 3*v)
+            sage: A.<s> = QQ[]; B.<x,y> = A[]; (s*x).gcd(s*y), B(s).gcd(s^2*x), (s*x)/(s*y)
+            (s, s, x/y)
         """
         f, g = self._common(other)
         if not isinstance(f, MPolynomial):
@@ -3051,6 +3135,12 @@ class MPolynomial:
             sage: ((a + b + 1)^2*(a^2 + a*b + 1)).factor()
             (a + b + 1)^2 * (a^2 + a*b + 1)
 
+        Over a ring of polynomials, whose elements are no units::
+
+            sage: A.<s> = QQ[]; B.<x,y> = A[]
+            sage: (s*x*y).factor(), (s^2*x - s*y).factor().value() == s^2*x - s*y, B(s).factor()
+            (s * y * x, True, s)
+
         Over number fields (Trager's norm method)::
 
             sage: K.<r> = NumberField(polygen(QQ)^2 - 2); P.<u,v> = K[]
@@ -3080,6 +3170,8 @@ class MPolynomial:
             sage: R.<x,y> = QQ[]; (x^2 + y).is_irreducible(), (x^2 - y^2).is_irreducible()  # sagebrush only (Sage's libsingular polynomials have no is_irreducible)
             (True, False)
         """
+        if _is_poly_ring(self._ring._base):
+            return _flat_element(self, _flat_ring(self._ring)).is_irreducible()
         F = self.factor()
         if self.is_constant() and self._ring._base.is_field():
             return False
@@ -3099,6 +3191,8 @@ class MPolynomial:
         """
         R = self._ring
         sa = _sa()
+        if _is_poly_ring(R._base):
+            return _flat_element(self, _flat_ring(R)).is_squarefree()
         if R._base is sa.ZZ:
             content = _int_content(self)
             if not content:
@@ -3223,6 +3317,8 @@ class MPolynomial:
             (0, -v)
         """
         R = self._ring
+        if _is_poly_ring(R._base):
+            raise TypeError(_FIELDS_ONLY)
         if isinstance(I, MPolynomialIdeal):
             if I._ring is not R and I._ring != R and (I._ring._base != R._base or I._ring._names != R._names):
                 # (rings with two term orders: the normal form of I's)
@@ -3311,6 +3407,10 @@ class MPolynomial:
 
             sage: R.<x,y> = QQ[]; (x + y).denominator(), (x/2 + y/3).denominator()
             (1, 6)
+            sage: A.<s> = QQ[]; B.<x,y> = A[]; (x/2 + s/3).denominator(), (x/s + 1/(s + 1)).denominator()
+            (6, s^2 + s)
+            sage: P.<w,z> = QQ[]; G = Frac(P); L.<m,n> = G[]; (m/G(2*w) + n/G(4*w)).denominator()
+            16*w
         """
         R = self._ring
         if not R._dom.generic and R._dom.p is None or _is_number_field(R._base):
@@ -3320,6 +3420,15 @@ class MPolynomial:
                     k = int(v.denominator)
                     d = d * k // math.gcd(d, k)
             return _sa().Integer(d)
+        if _is_poly_ring(R._base) and _root_ring(R._base) in (_sa().QQ, _sa().ZZ):
+            return _flat_element(self, _flat_ring(R)).denominator()
+        if type(R._base).__name__ == "_FractionField":
+            # (as Sage: d*b/gcd(d, b) by the terms, from the first one's own; its constant factors multiply)
+            ds = [c.denominator() for _, c in self._terms()]
+            d = ds[0] if ds else R._base.ring().one()
+            for b in ds:
+                d = d.lcm(b)
+            return d
         return R._base(1)
 
     def univariate_polynomial(self, R=None):
@@ -3961,6 +4070,57 @@ def _value_over(B, x):
     return x, None
 
 
+def _number_of(f):
+    """The number that a constant polynomial or fraction is, through all the
+    rings of polynomials below, or None: 3 of Frac(QQ[s])[x,y]."""
+    if hasattr(f, "_num"):
+        n, d = _number_of(f._num), _number_of(f._den)
+        return None if n is None or d is None else n / d
+    if not hasattr(f, "is_constant"):
+        return f
+    return _number_of(f.constant_coefficient()) if f.is_constant() else None
+
+
+def _equals_double(f, z):
+    """Whether f, a polynomial or a fraction, is the CDF number z.  Over ZZ
+    and QQ as f == z; over other rings only for the numbers that are written
+    exactly: Sage rounds sqrt(2) and 1/3 in QQbar down, and here both would be
+    the CDF(2).sqrt() that they are not in Sage."""
+    R = (f._num if isinstance(f, MFraction) else f)._ring
+    z = complex(z)
+    exact = _ring_kind(R._base) in ("ZZ", "QQ", "real", "complex") or all(math.isfinite(v) and math.ldexp(v, 32).is_integer() for v in (z.real, z.imag))
+    if not exact:
+        return False
+    if _is_poly_ring(R._base) or type(R._base).__name__ == "_FractionField":
+        c = _number_of(f)
+        return c is not None and bool(c == _sa().CDF(z))
+    # (asked of f alone: z == f would come back here)
+    return type(f).__eq__(f, _sa().CDF(z)) is True
+
+
+def _at_matrices(out, B, vals):
+    """out, the value of a polynomial over B at vals with matrices among
+    them, where all of these meet: 3 is 3 times the identity, also when the
+    variable at a matrix does not occur."""
+    if any(_sa().parent(v) in (_sa().SR, _sa().parent(_sa().infinity)) for v in vals):
+        return out  # (I is no number of QQbar here)
+    sizes = {(v.nrows(), v.ncols()) for v in vals if hasattr(v, "nrows")}
+    n, k = min(sizes)
+    if len(sizes) > 1 or n != k:
+        raise TypeError("no common parent of the matrices")
+    value = hasattr(out, "nrows")
+    try:
+        one = _sa().identity_matrix(_sa().ZZ, n)
+        t = out if value else out * one
+        for z in [B(0)] + [v.parent()(0) if callable(getattr(v, "parent", None)) else type(v)(0) for v in vals]:
+            t = t + (z if hasattr(z, "nrows") else z * one)
+        return t
+    except (TypeError, ValueError, NotImplementedError):
+        if value:
+            return out  # (the matrix is right, if not in the ring where all meet)
+        raise
+
+
 def _evaluate_at(f, vals):
     """f(vals), in the common parent of f's coefficients and all the values."""
     B = f._ring._base
@@ -3977,6 +4137,8 @@ def _evaluate_at(f, vals):
         # GF(49): the terms alone might not meet)
         vals = [_to_parent(T, v) for v in vals]
     out = _evaluate(f, vals)
+    if _ring_kind(B) in ("ZZ", "QQ", "mod", "ff", "nf") and any(hasattr(v, "nrows") for v in vals):
+        return _at_matrices(out, B, vals)
     if T is None or _sa().parent(out) is T:
         return out
     try:
@@ -4204,10 +4366,66 @@ def _pth_root(g, R, i, p):
     return MPolynomial(R, d)
 
 
+def _exact_coefficient(c, b):
+    """c/b in their ring of polynomials, or None (0) if b does not divide c."""
+    q = c // b
+    return q if q * b == c else None
+
+
+def _divide_coefficients(f, g, exact=False):
+    """The quotient of f by g, not 0, over a ring of polynomials B: where g's
+    leading monomial divides a term, their coefficients are divided in B and
+    what is left over stays in the remainder.  exact: f/g, or None if g does
+    not divide f.
+
+    The last variable is the main one, as over a field."""
+    import heapq
+    R = f._ring
+    B = R._base
+    k = _root_ring(B)
+    if _kind(k) in ("QQ", "mod", "ff", "nf"):
+        key = lambda e: tuple(-i for i in reversed(e))
+    elif k is _sa().ZZ or not R._order.is_global():
+        key = lambda e: (-sum(e),) + tuple(reversed(e))
+    else:
+        key = lambda e: tuple(-i for i in R._flat(e))
+    m = min(g._d, key=key)
+    lc = g._d[m]
+    tail = [(e, c) for e, c in g._d.items() if e != m]
+    p, q = dict(f._d), {}
+    heap = [(key(e), e) for e in p]
+    heapq.heapify(heap)
+    while heap:
+        _, e = heapq.heappop(heap)
+        c = p.pop(e, None)
+        if not c:
+            continue
+        a = None
+        if _divides_e(m, e):
+            a = _exact_coefficient(c, lc) if exact else c // lc
+        if not a:
+            if exact:
+                return None
+            continue
+        t = tuple(i - j for i, j in zip(e, m))
+        q[t] = a
+        for h, b in tail:
+            i = tuple(u + v for u, v in zip(h, t))
+            if i not in p:
+                heapq.heappush(heap, (key(i), i))
+                p[i] = -(a * b)
+            else:
+                p[i] = p[i] - a * b
+    return f._new(q)
+
+
 def _quotient_term(f, g):
     """The quotient of f by the single term g: its terms g divides."""
     dom = f._ring._dom
     m, c = g._leading()
+    if _is_poly_ring(f._ring._base):
+        d = {tuple(a - b for a, b in zip(e, m)): _exact_coefficient(v, c) for e, v in f._d.items() if _divides_e(m, e)}
+        return f._new({e: v for e, v in d.items() if v})
     c = None if c == dom.one else dom._inv(c)
     return f._new({tuple(a - b for a, b in zip(e, m)): v if c is None else dom._mul(v, c)
                    for e, v in f._d.items() if _divides_e(m, e)})
@@ -4312,6 +4530,8 @@ def _exact_div(f, g):
         return q
     if not f._d:
         return f._ring.zero()
+    if _is_poly_ring(f._ring._base):
+        return _divide_coefficients(f, g, True)
     (q,), r = _divide(f, [g])
     return q if not r._d else None
 
@@ -4427,6 +4647,9 @@ def _prime_gcd_lcm_compact(op, f, g):
 
 
 def _gcd(f, g):
+    if _is_poly_ring(f._ring._base):
+        P = _flat_ring(f._ring)
+        return _unflat_element(_gcd(_flat_element(f, P), _flat_element(g, P)), f._ring)
     R = f._ring
     if R._dom.p is not None and R._n:
         r = _prime_gcd_lcm("gcd", f, g)
@@ -4523,6 +4746,9 @@ def _gcd_shown(f, g):
     """The gcd in the normal form results have: over QQ integral and
     primitive with a positive leading coefficient, over a number field
     _primitive_nf's, else as _gcd's."""
+    if _is_poly_ring(f._ring._base):
+        P = _flat_ring(f._ring)
+        return _unflat_element(_gcd_shown(_flat_element(f, P), _flat_element(g, P)), f._ring)
     h = _gcd(f, g)
     if _is_number_field(f._ring._base):
         return _primitive_nf(h, f, g)
@@ -4991,6 +5217,14 @@ class MPolyFactorization(_FactorizationOrder, list):
 
 
 def _factor(f):
+    if f._d and _is_poly_ring(f._ring._base):
+        # (its constants are no units: s of QQ[s][x, y] is a factor of s*x, but as Sage a constant is not factored)
+        R = f._ring
+        if f.is_constant():
+            return MPolyFactorization([], f.constant_coefficient(), R)
+        F = _factor(_flat_element(f, _flat_ring(R)))
+        back = lambda g: _unflat_element(g, R) if isinstance(g, MPolynomial) else g
+        return MPolyFactorization([(back(g), e) for g, e in F], back(F.unit()), R)
     R = f._ring
     sa = _sa()
     dom = R._dom
@@ -5741,6 +5975,21 @@ class MFraction:
         """
         return _FractionField(self._num._ring)
 
+    def _constant_in(self, K):
+        # (as a polynomial's: Frac(R)(2) in QQ)
+        if not (self._num.is_constant() and self._den.is_constant()):
+            return False
+        from _sage_poly import _fractions_in, _scalar_in
+        B = self._num._ring._base
+        if _ring_kind(B) in ("real", "complex") or not _fractions_in(K):
+            return False
+        c, d = self._num.constant_coefficient(), self._den.constant_coefficient()
+        if B is _sa().ZZ:
+            c, d, B = _sa().QQ(c), _sa().QQ(d), _sa().QQ
+        c = c / d
+        # (over a ring of polynomials a fraction of it, 1/s)
+        return c._constant_in(K) if _is_poly_ring(B) else _scalar_in(c, B, K)
+
     def __bool__(self):
         return bool(self._num)
 
@@ -5870,7 +6119,14 @@ class MFraction:
             return o == self
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner != self._num.parent():
             return o == self
-        t = self._pair(o, "==")
+        try:
+            t = self._pair(o, "==")
+        except TypeError:
+            if not _nested(self._num._ring._base):
+                raise
+            # (3 over QQ[s] beside a number that has no ring with the coefficients)
+            c = _number_of(self)
+            return c is not None and bool(c == o)
         if t is None:
             return NotImplemented
         if not t:
@@ -6348,6 +6604,19 @@ class PolynomialSequence(list):
         super().__init__(items)
         self._ring = ring
 
+    def __repr__(self):
+        """The list, or its size from 20 polynomials on.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]; R.ideal(0).normal_basis(3), R.ideal(0).normal_basis(19)
+            ([y^3, x*y^2, x^2*y, x^3], Polynomial Sequence with 20 Polynomials in 2 Variables)
+        """
+        if len(self) < 20:
+            return super().__repr__()
+        used = {i for f in self for e in f._d for i, k in enumerate(e) if k}
+        return "Polynomial Sequence with %d Polynomials in %d Variables" % (len(self), len(used))
+
     def universe(self):
         """The ring of the polynomials.
 
@@ -6391,6 +6660,50 @@ class PolynomialSequence(list):
 
 # ------------------------------------------------------------------ ideals
 
+def _flat_ring(R):
+    """The ring with a variable for each of the tower R's, for the use here
+    (named anew: two levels may share a name)."""
+    return MPolynomialRing(_root_ring(R), None, ["v%d" % i for i in range(len(_tower_names(R)))])
+
+
+def _coefficient_list(c):
+    """The coefficients of c, in one variable, or a fraction that is a polynomial."""
+    return (c if hasattr(c, "list") else c.numerator() / c.denominator().constant_coefficient()).list()
+
+
+def _flat_element(f, P):
+    """f, over a tower of polynomial rings, in the ring P with a variable for
+    each of the tower's: the outer ones first."""
+    d = {}
+
+    def rec(c, B, e):
+        if not _is_poly_ring(B):
+            d[e] = P._dom._conv(c)
+        elif isinstance(c, MPolynomial):
+            for m, v in c._d.items():
+                rec(c._ring._dom._out(v), B.base_ring(), e + m)
+        else:
+            for i, v in enumerate(_coefficient_list(c)):
+                if v:
+                    rec(v, B.base_ring(), e + (i,))
+    rec(f, f._ring, ())
+    return MPolynomial(P, d)
+
+
+def _unflat_element(f, R):
+    """The element of the tower R that _flat_element takes to f."""
+    def build(d, S):
+        if not _is_poly_ring(S):
+            return S(f._ring._dom._out(d[()]))
+        k = S._n if isinstance(S, MPolynomialRing_) else 1
+        parts = {}
+        for e, c in d.items():
+            parts.setdefault(e[:k], {})[e[k:]] = c
+        parts = {e: build(c, S.base_ring()) for e, c in parts.items()}
+        return S(parts if isinstance(S, MPolynomialRing_) else {e: c for (e,), c in parts.items()})
+    return build(f._d, R)
+
+
 class MPolynomialIdeal:
     """An ideal of a multivariate polynomial ring.
 
@@ -6410,6 +6723,7 @@ class MPolynomialIdeal:
         self._gens = list(gens) or [ring.zero()]
         self._gb = None
         self._gb_proven = False
+        self._flattened = None
 
     def __repr__(self):
         return "Ideal (%s) of %r" % (", ".join(repr(g) for g in self._gens), self._ring)
@@ -6520,6 +6834,8 @@ class MPolynomialIdeal:
         # (cached with the proof flag it was computed under: one computed
         # without proof is not returned when proof is on, the systematic
         # review's G2; a proven one serves both)
+        if _is_poly_ring(self._ring._base):
+            raise TypeError(_FIELDS_ONLY)
         from _sage_lang import proof
         if self._gb is None or (proof.polynomial() and not self._gb_proven):
             if self._ring._base is _sa().ZZ:
@@ -6539,6 +6855,8 @@ class MPolynomialIdeal:
             sage: R.<x,y> = QQ[]; R.ideal(x, y).basis_is_groebner()
             True
         """
+        if self._ring._base is not _sa().ZZ:
+            self._over_field("basis_is_groebner")
         G = self._groebner()
         if self._ring._base is _sa().ZZ:
             # (the leading coefficients too: 2*x, 3*y miss x*y)
@@ -6610,11 +6928,30 @@ class MPolynomialIdeal:
 
     def _over_field(self, what):
         """Dimension, elimination and the like are written for a coefficient
-        field: over ZZ they are refused."""
+        field: over ZZ and rings of polynomials they are refused."""
+        if _is_poly_ring(self._ring._base):
+            if what in ("elimination_ideal", "intersection", "quotient"):
+                raise TypeError(_FIELDS_ONLY)
+            raise ValueError("Coefficient ring must be a field for function '%s'." % what)
         if self._ring._base is _sa().ZZ:
             raise NotImplementedError("%s for an ideal over ZZ (change_ring(QQ) gives the ideal over QQ)" % what)
 
     normal_form = reduce
+
+    def _flat(self):
+        """The ideal over a ring of polynomials A as one of k[A's variables,
+        the ring's] for the ring k under A: x is not in (s*x), in QQ[s][x]."""
+        R = self._ring
+        if not R._order.is_global():
+            raise TypeError(_FIELDS_ONLY)
+        if self._flattened is None:
+            P = _flat_ring(R)
+            self._flattened = MPolynomialIdeal(P, [_flat_element(g, P) for g in self._gens])
+        return self._flattened
+
+    def _in_order(self, R):
+        """The ideal in the ring R, the same but for its term order."""
+        return self if self._ring is R else MPolynomialIdeal(R, [MPolynomial(R, g._d) for g in self._gens])
 
     def __contains__(self, f):
         if type(f) is not int and self._ring._base is _sa().ZZ:
@@ -6626,6 +6963,9 @@ class MPolynomialIdeal:
             f = self._ring(f)
         except (TypeError, ValueError):
             return False
+        if _is_poly_ring(self._ring._base):
+            I = self._flat()
+            return _flat_element(f, I._ring) in I
         if not self._ring._order.is_global() and self._ring._base is not _sa().ZZ:
             # (membership in the localization at the origin)
             import _sage_mpoly_more
@@ -6642,11 +6982,14 @@ class MPolynomialIdeal:
     def __eq__(self, o):
         """Equality of ideals, by their reduced Groebner bases.  An element
         f of the ring (or a scalar of its base ring) is compared as the
-        ideal (f), as Sage compares it; anything else is unequal.
+        ideal (f), as Sage compares it; anything else is unequal.  The term
+        order of the ring does not matter, if it is a global one.
 
         EXAMPLES::
 
-            sage: R.<x,y> = QQ[]
+            sage: R.<x,y> = PolynomialRing(QQ, order='lex'); I = R.ideal(x^2 - y, y^2 - x)
+            sage: R.<x,y> = QQ[]; J = R.ideal(y^2 - x, x^2 - y); I == J, I != J, hash(I) == hash(J)
+            (True, False, True)
             sage: R.ideal(x) == 2*x, R.ideal(x, x^2) == x, R.ideal(x, y) == x, R.ideal(x*y) == x
             (True, True, False, False)
         """
@@ -6678,6 +7021,8 @@ class MPolynomialIdeal:
             if o._ring._order.is_global() != self._ring._order.is_global():
                 return False  # (an ideal of the polynomials and one of their localization, from either side)
             o = o.change_ring(self._ring)  # (another term order)
+        if _is_poly_ring(self._ring._base):
+            return self._gens == o._gens or self._flat() == o._flat()
         if self._ring._base is _sa().ZZ:
             if self._gens == o._gens:
                 return True
@@ -6692,7 +7037,11 @@ class MPolynomialIdeal:
     def __hash__(self):
         if not self._ring._order.is_global():
             return hash(tuple(g._leading()[0] for g in self._groebner()))
-        return hash(tuple(self._groebner()))
+        if _is_poly_ring(self._ring._base):
+            return hash(self._flat())
+        # (equal ideals of rings with different term orders have one hash)
+        R = self._ring
+        return hash(tuple(self._in_order(MPolynomialRing(R._base, None, R._names))._groebner()))
 
     def __le__(self, o):
         if hasattr(o, "_up"):
@@ -6852,9 +7201,10 @@ class MPolynomialIdeal:
             return _sa().Integer(0) if d < 0 else _sa().infinity
         return _sa().Integer(len(self.normal_basis()))
 
-    def normal_basis(self, _limit=None):
+    def normal_basis(self, degree=None, algorithm="singular", singular=None, _limit=None):
         """The standard monomials (those not divisible by a leading monomial
-        of the Groebner basis), for a zero-dimensional ideal.
+        of the Groebner basis), for a zero-dimensional ideal, or those of the
+        given degree, for any ideal.
 
         EXAMPLES::
 
@@ -6862,11 +7212,20 @@ class MPolynomialIdeal:
             [x*y, y, x, 1]
             sage: R.<x,y,z> = QQ[]; R.ideal(x^2, y^2, z^2, x*y*z).normal_basis()
             [y*z, x*z, z, x*y, y, x, 1]
+            sage: R.ideal(x^2, y^2, z^2).normal_basis(2), R.ideal(x*y, z).normal_basis(degree=2)
+            ([y*z, x*z, x*y], [y^2, x^2])
         """
         self._over_field("normal_basis")
         G = self._groebner()
         R = self._ring
-        if self.dimension() != 0:
+        if degree is not None:
+            degree = int(_sa().ZZ(degree))
+            if degree >= 0:
+                return PolynomialSequence(R, self._standard_monomials([g._leading()[0] for g in G], degree))
+        d = self.dimension()
+        if d < 0:
+            return PolynomialSequence(R, [])
+        if d != 0:
             raise ValueError("the ideal is not zero-dimensional")
         lms = [g._leading()[0] for g in G]
         n = R._n
@@ -6894,6 +7253,25 @@ class MPolynomialIdeal:
         rec(0, [])
         # as Singular's kbase: the last variable most significant, decreasing
         out.sort(key=lambda e: tuple(reversed(e)), reverse=True)
+        return PolynomialSequence(R, [MPolynomial(R, {e: R._dom.one}) for e in out])
+
+    def _standard_monomials(self, lms, degree):
+        """The monomials of the given degree that no monomial of lms divides,
+        in normal_basis's order."""
+        R = self._ring
+        out = []
+
+        def rec(i, e, left):
+            # (e: the exponents from the variable i on)
+            if any(_divides_e(m, (0,) * i + e) for m in lms):
+                return
+            if i == 0:
+                if not left:
+                    out.append(e)
+                return
+            for k in ([left] if i == 1 else range(left, -1, -1)):
+                rec(i - 1, (k,) + e, left - k)
+        rec(R._n, (), degree)
         return [MPolynomial(R, {e: R._dom.one}) for e in out]
 
     def _basis_ideal(self, basis):
@@ -8305,12 +8683,15 @@ class QuotientRing_:
             raise ValueError("the number of names must equal the number of generators")
         # (the elements are printed as polynomials in these names)
         self._show = MPolynomialRing_(R._base, names, R._order)
-        I.groebner_basis()
+        if not _is_poly_ring(R._base):
+            I.groebner_basis()
 
     def __repr__(self):
         return "Quotient of %r by the ideal (%s)" % (self._R, ", ".join(repr(g) for g in self._I._gens))
 
     def __call__(self, x=0):
+        if _is_poly_ring(self._R._base):
+            raise TypeError(_FIELDS_ONLY)
         if isinstance(x, QuotientRingElement):
             if x._Q is self:
                 return x
@@ -8623,6 +9004,10 @@ class QuotientRingElement:
 
     def __hash__(self):
         return hash(self._f)
+
+    def _constant_in(self, K):
+        # (as a polynomial's: Q(3) in QQ; no conversion to the inexact fields, as Sage)
+        return K in (_sa().ZZ, _sa().QQ) and self._f._constant_in(K)
 
     def __bool__(self):
         return bool(self._f._d)

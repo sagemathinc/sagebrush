@@ -565,6 +565,8 @@ class NumberField_absolute(_ParentMethods):
         return hash(self._field_key())
 
     def __contains__(self, x):
+        if hasattr(x, "_constant_in"):
+            return x._constant_in(self)  # (a multivariate polynomial or fraction)
         from _sage_poly import Polynomial
         if isinstance(x, Polynomial) or _is_nf_polynomial(x):
             return x.degree() <= 0 and x[0] in self
@@ -1975,6 +1977,11 @@ class NumberFieldElement(_RationalValue):
             return NotImplemented  # let the larger parent compare scalars
         if _is_tower_element(other) or _is_unit(other):
             return NotImplemented
+        if type(other).__name__ in ("MPolynomial", "MFraction"):
+            # (no irrational element is one of the floating-point numbers, as in Sage)
+            from _sage_rpoly import is_inexact_field
+            R = (other._num if type(other).__name__ == "MFraction" else other).parent()
+            return NotImplemented if self._is_rational() or not is_inexact_field(R.base_ring()) else False
         # elements of equal fields compare by coordinates; a nonconstant
         # polynomial is not implicitly a field element. Explicit K(x^2)
         # conversion is allowed, but equality must preserve matching hashes.
