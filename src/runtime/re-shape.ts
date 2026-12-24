@@ -62,9 +62,9 @@ export interface Shape {
 }
 
 const PARSE = Symbol("unparsed");
-const OPEN = /\((?:\?(?::|=|!|<=|<!|<([A-Za-z_]\w*)>|i:|-i:))?/y;
+const OPEN = /\((?:\?(?::|=|!|<=|<!|<([^>]+)>|i:|-i:))?/y;
 const BRACES = /\{(\d+)(?:(,)(\d*))?\}/y;
-const KREF = /\\k<([A-Za-z_]\w*)>/y;
+const KREF = /\\k<([^>]+)>/y;
 
 function parse(src: string): { root: Node; names: string[] } | null {
   let i = 0;
