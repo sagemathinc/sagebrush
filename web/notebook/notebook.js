@@ -4745,14 +4745,16 @@ export function createNotebook(root, opts = {}) {
   // The notebook on screen, let go and opened again (an open that failed goes back to it), a save of it having failed
   // meanwhile (`f`): shown with what that save had, as if never left, merged with the store's `doc`. The failed save goes
   // on being one, now of this showing (`shown`), until a save of it is made or a copy kept: this page may not be the
-  // notebook's writer now, and then sends nothing.
+  // notebook's writer now, and then sends nothing. Not if the record has all of it by now, written by another: it is
+  // stored, and nothing is sent.
   function loadUnsaved(doc, s, { key, typed: was }, f) {
     const { baseRev: _b, ...sent } = withLateResult(key, f.sent), base = key.synced;
     load(sent, s);
     store = s;
     shown.synced = base;
-    if (doc.rev !== undefined ? doc.rev !== base.rev : JSON.stringify(baseOf(doc.mode, doc.cells)) !== JSON.stringify(base.doc)) applyRemote(doc, true, true);
-    failed.set(shown, { ...f, st: s, seq: 0 });
+    let stored = false;
+    if (doc.rev !== undefined ? doc.rev !== base.rev : JSON.stringify(baseOf(doc.mode, doc.cells)) !== JSON.stringify(base.doc)) stored = applyRemote(doc, true, true) && doc.rev !== undefined;
+    if (!stored) failed.set(shown, { ...f, st: s, seq: 0 });
     keepFailed();
     outstanding.add(shown);
     // (what `key` followed, this showing follows: once it is stored, an older text of those isn't sent again)
@@ -4761,6 +4763,12 @@ export function createNotebook(root, opts = {}) {
     busy.delete(key);
     leftSettled(key);
     typed = was;
+    if (stored) {
+      holds(shown);
+      leftSettled(shown);
+      Promise.resolve().then(() => { if (store === s && !failed.has(shown)) emit("saved", "saved"); });
+      return { ...doc, ...meta };
+    }
     lastJson = null;
     Promise.resolve().then(() => { if (store === s) { lastJson = null; schedule(); } });
     return { ...doc, ...meta };
@@ -4846,7 +4854,9 @@ export function createNotebook(root, opts = {}) {
   // review's R2-DOC-F1: a second unrelated change restored an old value, an
   // unrelated change deleted a new cell).  Without keepLocal (a revert), the
   // incoming document replaces this one.
-  function applyRemote(doc, keepLocal = true, fromConflict = false) {
+  // `record`: the notebook's stored record, as its store tells it (never a merge or a take-back made here). Returns
+  // whether all that is shown now is in `doc`.
+  function applyRemote(doc, keepLocal = true, fromConflict = false, record = false) {
     const { cells: list, mode: m, rev, baseRev: _b, ...rest } = doc;
     // an older revision than the synced one (a late message) changes nothing
     if (keepLocal && rev !== undefined && shown.synced?.rev !== undefined && rev <= shown.synced.rev && !fromConflict) return;
@@ -5031,11 +5041,17 @@ export function createNotebook(root, opts = {}) {
     // (a revert is not the store's document: the base stays until it is saved)
     if (keepLocal) shown.synced = syncedOf(rev, { ...doc, mode: m ?? mode });
     lastJson = dirty ? null : JSON.stringify(snapshot()); // a merged change still has to be saved
+    // (a save of it was refused, and what it had is in this record, written by another: no longer unsaved)
+    const stored = record && prior && rev !== undefined && !dirty && !shown.inflight, refused = stored && failed.has(shown);
+    if (refused) { failed.delete(shown); busy.delete(shown); shown.busyError = null; }
     Promise.resolve().then(() => { loading = false; if (dirty) schedule(); });
+    if (stored) holds(shown);
+    if (refused) { leftSettled(shown); guard(); emit("saved", "saved"); }
     // (a mode from there that the reactive notebook takes, out of R, with no scheduler yet: started, as load does it)
     if (reactive() && !kernel.reactive) reactiveLoad(); else reactiveSync();
     seedTimes(); // (cells new from there)
     emit("remote", doc);
+    return !dirty;
   }
   // Replace the cells with a document's (TimeTravel's revert): matched by id
   // and updated in place as for a change made elsewhere, but this one is a
@@ -5482,7 +5498,7 @@ export function createNotebook(root, opts = {}) {
       // (`clean`, from a store that asks rather than merges: nothing here was unsaved, so what is shown is the base, however
       //  it was saved (the dialog's Overwrite isn't one of this notebook's own saves: an older base made the text it wrote
       //  a conflict, kept in a second cell))
-      unsubscribe = s.subscribe?.((d, o) => { if (o?.clean && !timer) shown.synced = syncedOf(undefined, snapshot()); applyRemote(d); }) ?? null;
+      unsubscribe = s.subscribe?.((d, o) => { if (o?.clean && !timer) shown.synced = syncedOf(undefined, snapshot()); applyRemote(d, true, false, !!s.appliesSaves); }) ?? null;
       // (2c-3: another device's changes reached this notebook's history: merged with the record by the store, then with
       // what this page shows, its unsaved edits merged cell by cell (applyRemote), and saved.  Every edit is kept, as in
       // CoCalc's Jupyter (plan-exact-only r1): nothing to say)
