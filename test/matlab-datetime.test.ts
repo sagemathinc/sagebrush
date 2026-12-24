@@ -131,11 +131,31 @@ test("the Command Window's display and the documentation's: datetime array heade
   assert.match(doc.stdout, /\{'text'\}    \{\[09-Jan-2019\]\}    \{\[1 hr\]\}/);
 });
 
+test("dates with slashes are read when a number past 12 shows which is the day", () => {
+  assert.deepEqual(lines([
+    "disp(datetime('12/25/2024'))",
+    "disp(datetime('12/18/2015 08:00:00'))",
+    "disp(datetime('25/12/2024 13:05'))",
+    "disp(datetime('12/18/2015 08:30:00 PM'))",
+    "disp(datetime('1/31/2024'))",
+    // (one of several texts shows it for them all)
+    "disp(datetime({'01/02/2024','01/31/2024',''}))",
+    "disp(datetime([\"01/02/2024\" \"31/01/2024\"]))",
+  ].join("\n")), [
+    "   25-Dec-2024", "   18-Dec-2015 08:00:00", "   25-Dec-2024 13:05:00", "   18-Dec-2015 20:30:00", "   31-Jan-2024",
+    "   02-Jan-2024   31-Jan-2024   NaT        ", "   01-Feb-2024   31-Jan-2024",
+  ]);
+});
+
 test("what comes in later parts is refused clearly: arithmetic and numeric functions, time zones", () => {
   for (const [code, msg] of [
     ["t = datetime(2020,1,1); y = sum(t)", /Arithmetic, comparisons and numeric functions on datetime values are not supported in Sagebrush yet/],
     ["t = datetime('2014-05-26 10:00Z','InputFormat','yyyy-MM-dd HH:mmX')", /Time zones are not supported in Sagebrush yet/],
     ["t = datetime('03/04/2020')", /Could not tell the month from the day in '03\/04\/2020'/],
+    // (one text with the day first, one with the month first)
+    ["t = datetime({'12/25/2024','25/12/2024'})", /Could not tell the month from the day/],
+    ["t = datetime('25/25/2024')", /Could not tell the month from the day/],
+    ["t = datetime('02/30/2024')", /Could not tell the month from the day/],
     ["t = datetime(2020,1,1,'TimeZone','UTC')", /Time zones are not supported in Sagebrush yet/],
   ] as [string, RegExp][]) {
     const r = run(code);
