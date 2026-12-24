@@ -1107,7 +1107,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/questions.ts :: draw :: ask.innerHTML = `<div class=\"board-text\">${md(b.q.text)}</div>`; #0": {
+  "web/agents/page/questions.ts :: draw :: ask.innerHTML = `<div class=\"board-text\">${md(writtenOut(b.q.text))}</div>`; #0": {
    "kind": "host",
    "owner": "host"
   },
