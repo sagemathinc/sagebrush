@@ -125,6 +125,30 @@
    "status": 0,
    "stderr": "",
    "stdout": "3.14 \n"
+  },
+  {
+   "id": "text-after-cat",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\na\n3.14\n[1] 1\n3.14\n[1] 1\n3.14\n[1] 1\n1.5 \n3.14\n num 1.5\na\n3.141593\na\n3.141593\n num 1.5\n3.141593\n num 1.5\na\n3.14159265\n"
+  },
+  {
+   "id": "text-after-options-and-paste",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"3.14\"\n"
+  },
+  {
+   "id": "text-after-options-and-as-character",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\n3.141593\n"
+  },
+  {
+   "id": "text-that-does-not-matter",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n[1] \"0\"\n[1] \"1.3\"\n num 1.5\n[1] \"b\"\n"
   }
  ],
  "file": "rill-tests/vec/test_84.R",

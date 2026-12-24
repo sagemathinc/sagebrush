@@ -5688,6 +5688,26 @@ print(json.dumps([max(samples) - base, 20000 * mem.ELEMENT_BYTES["double"] + 200
   assert.ok(held <= reserved, `prop.table(t, 1) of 20,000 cells: held ${held} bytes, reserved ${reserved}`);
 });
 
+// FUNs that read their arguments as written, or need more than a group's values: refused, never a wrong value
+test("aggregate() refuses the functions its lists name", () => {
+  const got = py(`
+import json
+import _rill
+language = """rm bquote with outer %o% aggregate Exec callCC conditionCall conditionMessage curve errorCondition eval
+    eval.parent identity invokeRestart local data signalCondition simpleCondition simpleError simpleMessage simpleWarning
+    suppressPackageStartupMessages suppressWarnings warningCondition""".split()
+second = "Reduce apply attr do.call eapply lapply sapply sweep vapply".split()
+out = {}
+for name in language + second:
+    src = "aggregate(c(5, 6), list(c(1, 2)), \\"%s\\")" % name
+    r = _rill.run_cases([["x", src]])[0]
+    if r["stdout"] or "Sagebrush's R doesn't support" not in r["stderr"]:
+        out[name] = r["stdout"] + r["stderr"]
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, {});
+});
+
 // aggregate()'s two steps: with 20,000 groups of a string, a double and an integer, and two columns, the memory it
 // really holds while it groups the rows and while FUN runs (the engine's live heap after full collections, sampled
 // at its tables' and results' building) stays within each step's reservation

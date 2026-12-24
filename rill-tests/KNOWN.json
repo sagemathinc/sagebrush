@@ -1599,6 +1599,36 @@
    "class": "not-implemented",
    "reason": "max() or min() of a number and a string after options(digits =), str() or format(digits =): R writes the number under the options of the last print (B)",
    "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
+  },
+  "rill-tests/vec/test_84.R#text-after-options-and-paste": {
+   "class": "not-implemented",
+   "reason": "paste() after options() decides the digits (B)",
+   "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
+  },
+  "rill-tests/vec/test_84.R#text-after-options-and-as-character": {
+   "class": "not-implemented",
+   "reason": "writeLines() after options() leaves the digits (B)",
+   "sha256": "252334a867379851f06813e10e78fc80f569b3ae6deb686a017d567ce7c2e006"
+  },
+  "rill-tests/group/test_6.R#whose-function-modifyList": {
+   "class": "not-implemented",
+   "reason": "the error of a FUN that takes a list (B)",
+   "sha256": "f5599d1bb4bc92058a4ac3c132936248d038ccad5f1606e2df7e3065146b4450"
+  },
+  "rill-tests/group/test_6.R#whose-function-str": {
+   "class": "not-implemented",
+   "reason": "a FUN that gives NULL (B)",
+   "sha256": "6e2126c05fcb418e2c83cd7166c0501333a167a293bf827fc3521e82cd14075c"
+  },
+  "rill-tests/group/test_6.R#fun-local": {
+   "class": "not-implemented",
+   "reason": "a FUN that evaluates its argument as written (B)",
+   "sha256": "5856c721f39eab5dd92ec3bb1e1de0320e0c207ddd4a0f6a28a2113e9db9bf8d"
+  },
+  "rill-tests/group/test_6.R#fun-local-of-the-program": {
+   "class": "not-implemented",
+   "reason": "a FUN that evaluates its argument as written (B)",
+   "sha256": "5856c721f39eab5dd92ec3bb1e1de0320e0c207ddd4a0f6a28a2113e9db9bf8d"
   }
  },
  "format": 1

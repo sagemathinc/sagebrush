@@ -67,3 +67,16 @@ options(digits = 3); cat(max(character(0), pi), "\n")
 str(1); cat(max(character(0), pi), "\n")
 #-- text-after-format
 x <- format(c(1.5, pi), digits = 3); cat(max(character(0), pi), "\n")
+#-- text-after-cat
+o <- function() { options(digits = 7, scipen = 0); print(1); options(digits = 3) }
+w <- function() writeLines(max(character(0), pi))
+o(); cat("a\n"); w(); o(); cat(); w(); o(); cat(NULL); w(); o(); cat(1.5, "\n"); w()
+options(digits = 7); str(1.5); cat("a\n"); w(); x <- format(2.5, digits = 3); cat("a\n"); w(); str(1.5); cat(); w()
+options(digits = 3); str(1.5); options(digits = 9); cat("a\n"); w()
+#-- text-after-options-and-paste
+options(digits = 3); x <- paste(pi); max(character(0), pi)
+#-- text-after-options-and-as-character
+options(digits = 3); writeLines("a"); writeLines(max(character(0), pi))
+#-- text-that-does-not-matter
+options(digits = 3); max("a", 1.2345); min("0", 1.2345); max("1.3", 1.2345)
+str(1.5); max(c("a", "b"), 1.2345)

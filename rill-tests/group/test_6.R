@@ -279,3 +279,110 @@ n(aggregate(y ~ c("a  b", "c\nd", "    ")[g], d, length))
 aggregate(c(5, 6), list(c(1, 1)), identity)
 #-- lapply-without-its-function
 aggregate(c(5, 6), list(c(1, 1)), lapply)
+#-- whose-function-values
+f <- function(names) {
+  one <- function(n) {
+    assign(n, nchar, envir = globalenv())
+    tryCatch(paste(aggregate(12345, list(1), n)$x), error = function(e) "E")
+  }
+  r <- character(0)
+  for (n in names) r <- c(r, one(n))
+  cat(length(r), "names, the global function for:", (1:length(r))[r == "5"], "; an error for:", (1:length(r))[r == "E"], "\n")
+}
+f(c(
+  "!", "+", "-", "Arg", "Conj", "IQR", "Im", "Mod", "NCOL", "NROW", "Re", "abs", "acos", "all", "any", "anyDuplicated",
+  "anyNA", "as.double", "as.integer", "as.logical", "as.numeric", "as.vector", "asin", "atan", "bitwNot", "ceiling",
+  "class", "complete.cases", "cos", "cospi", "cummax", "cummin", "cumprod", "cumsum", "deparse", "deparse1",
+  "dexp", "dnorm", "dunif", "duplicated", "environmentName", "evalq", "exp", "expm1", "factorial", "file.path",
+  "floor", "format", "format.pval", "formatC", "gamma", "head", "is.array", "is.call", "is.character", "is.complex",
+  "is.data.frame", "is.double", "is.environment", "is.expression", "is.factor", "is.finite", "is.function",
+  "is.infinite", "is.integer", "is.language", "is.list", "is.logical", "is.matrix", "is.na", "is.name", "is.nan",
+  "is.null", "is.numeric", "is.object"))
+#-- whose-function-values-2
+f <- function(names) {
+  one <- function(n) {
+    assign(n, nchar, envir = globalenv())
+    tryCatch(paste(aggregate(12345, list(1), n)$x), error = function(e) "E")
+  }
+  r <- character(0)
+  for (n in names) r <- c(r, one(n))
+  cat(length(r), "names, the global function for:", (1:length(r))[r == "5"], "; an error for:", (1:length(r))[r == "E"], "\n")
+}
+f(c(
+  "is.ordered", "is.pairlist", "is.symbol", "is.table", "is.vector", "isFALSE", "isTRUE", "lengths", "log",
+  "log10", "log1p", "log2", "mad", "margin.table", "marginSums", "max", "mean", "median", "min", "mode", "na.omit",
+  "nextn", "nlevels", "order", "pexp", "pmax", "pmin", "pnorm", "prettyNum", "prod", "prop.table", "proportions",
+  "punif", "qexp", "qnorm", "qunif", "rank", "rep", "rev", "round", "sd", "seq_along", "sign", "signif", "sin",
+  "sinpi", "sort", "sqrt", "storage.mode", "strtoi", "structure", "sum", "tail", "tan", "tanpi", "tolower",
+  "toupper", "trimws", "trunc", "typeof", "unclass", "unique", "unlist", "unname", "var", "which.max", "which.min",
+  "zapsmall"))
+#-- whose-function-errors
+f <- function(names) {
+  one <- function(n) {
+    assign(n, nchar, envir = globalenv())
+    tryCatch(paste(aggregate(12345, list(1), n)$x), error = function(e) "E")
+  }
+  r <- character(0)
+  for (n in names) r <- c(r, one(n))
+  cat(length(r), "names, the global function for:", (1:length(r))[r == "5"], "; an error for:", (1:length(r))[r == "E"], "\n")
+}
+f(c(
+  ".bincode", "Filter", "R.Version", "Sys.Date", "Sys.getlocale", "Sys.time", "addmargins", "aperm",
+  "append", "as.call", "as.difftime", "as.environment", "as.formula", "attr<-", "attributes<-", "basename",
+  "bitwAnd", "bitwOr", "bitwXor", "call", "chartr", "choose", "class<-", "colMeans", "colSums", "cor", "cov",
+  "cut", "dbinom", "delayedAssign", "df", "difftime", "dirname", "dpois", "dt", "endsWith", "exists", "file.exists",
+  "findInterval", "formula", "get", "get0", "geterrmessage", "gl", "gregexpr", "grep", "grepl", "gsub", "inherits",
+  "l10n_info", "ls", "match", "merge", "mget", "nargs", "oldClass<-", "parent.env", "path.expand", "pbinom",
+  "pf", "pos.to.env", "ppois", "printCoefmat", "pt", "qbinom", "qf", "qpois", "qqline", "qqplot", "qt", "regexec",
+  "regexpr", "regmatches", "regmatches<-", "rep_len", "rowMeans", "rowSums", "search", "searchpaths", "setNames",
+  "sprintf", "startsWith", "strrep", "strsplit", "sub", "substr", "substring", "sys.nframe", "sys.on.exit",
+  "tapply", "terms", "units", "units<-", "writeLines"))
+#-- whose-function-utils
+for (n in c("head", "tail")) assign(n, nchar)
+aggregate(12345, list(1), "head")$x; aggregate(12345, list(1), "tail")$x; aggregate(q ~ g, data.frame(q = 12345, g = 1), "head")$q
+#-- whose-function-modifyList
+modifyList <- nchar
+tryCatch(aggregate(12345, list(1), "modifyList")$x, error = function(e) cat("E:", conditionMessage(e), "\n"))
+#-- whose-function-str
+str <- nchar
+r <- tryCatch(aggregate(12345, list(1), "str"), error = function(e) "E"); r
+#-- simplify-after-the-first-column
+d <- data.frame(p = 1:2, q = 5:6, g = c("a", "b"))
+f <- function(e) tryCatch(e, error = function(e) cat("E:", conditionMessage(e), "\n"))
+aggregate(cbind(p, q) ~ g, d, print, simplify = { cat("s\n"); TRUE })
+aggregate(. ~ g, d, print, simplify = { cat("s\n"); TRUE })
+aggregate(cbind(a = p, q, p) ~ g, d, print, simplify = { cat("s\n"); TRUE })
+r <- f(aggregate(cbind(p, q) ~ g, d, print, simplify = stop("S")))
+#-- drop-of-no-length
+f <- function(e) tryCatch(print(e), error = function(e) cat("E:", conditionMessage(e), "\n"))
+b <- list(c("a", "b"))
+f(aggregate(c(1, 2), b, sum, drop = list())); f(aggregate(c(1, 2), b, sum, drop = character(0))); f(aggregate(c(1, 2), b, sum, drop = integer(0)))
+f(aggregate(c(1, 2), b, sum, drop = NULL)); f(aggregate(c(1, 2), b, sum, drop = list(TRUE)))
+f(aggregate(c(1, 2), b, sum, simplify = list())); f(aggregate(c(1, 2), b, sum, simplify = character(0)))
+f(aggregate(c(1, 2), b, sum, drop = NaN)); f(aggregate(c(1, 2), b, sum, simplify = NaN))
+#-- flags-with-attributes
+b <- list(c("a", "b"))
+aggregate(c(1, 2), b, sum, drop = matrix(TRUE)); aggregate(c(1, 2), b, sum, simplify = matrix(TRUE))
+aggregate(c(1, 2), b, sum, drop = structure(FALSE, u = 1)); aggregate(c(1, 2), b, sum, simplify = structure(2, u = 1)); aggregate(c(1, 2), b, sum, drop = c(k = TRUE))
+#-- flags-without-columns
+d <- data.frame(p = 1:2, g = c("a", "b"))
+aggregate(d[0], d["g"], sum, drop = stop("D")); aggregate(d[0], d["g"], sum, drop = NA, simplify = stop("S"))
+aggregate(d[0], list(1:2, 1:2), sum, drop = FALSE)
+aggregate(d[0], d["g"], bitwAnd, size = stop("x")); aggregate(d[0], d["g"], match)
+#-- fun-without-its-other-arguments
+f <- function(e) tryCatch(print(e), error = function(e) cat("E:", conditionMessage(e), "\n"))
+a <- function(...) f(aggregate(c(5, 6), list(c(1, 2)), ...)$x)
+a(match); a(dbinom); a(pbinom); a(qbinom); a(dpois); a(ppois); a(qpois); a(dbinom, size = 7); a(dt); a("match"); a(dbinom, size = 7, prob = 0.5); a(match, c(6, 5))
+f(aggregate(x ~ g, data.frame(x = 5:6, g = 1:2), match))
+#-- fun-without-its-other-arguments-uncaught
+aggregate(c(5, 6), list(c(1, 2)), dbinom)
+#-- fun-local
+aggregate(c(5, 6), list(c(1, 2)), local)$x
+#-- fun-local-of-the-program
+local <- sum
+aggregate(c(5, 6), list(c(1, 2)), FUN = "local")$x
+#-- dot-and-the-response-repeated
+f <- function(e) tryCatch(print(e), error = function(e) cat("E:", conditionMessage(e), "\n"))
+a <- data.frame(y = 1:4, y = 5:8, g = c(1, 1, 2, 2), check.names = FALSE); f(aggregate(y ~ ., a, sum))
+f(aggregate(y ~ ., cbind(a, h = c(1, 2, 1, 2)), sum)); f(aggregate(y ~ ., a[c(3, 1, 2)], sum)); f(aggregate(y ~ ., a[c(1, 3, 2)], sum))
+b <- a[c(1, 2, 3, 3)]; names(b) <- c("y", "y", "g", "g"); f(aggregate(y ~ ., b, sum)); f(aggregate(log(y) ~ ., b, sum)); f(aggregate(g ~ ., a, sum))

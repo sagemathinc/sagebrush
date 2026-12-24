@@ -38,8 +38,8 @@ from .values import MISSING, NULL, Lang, MadeCall, RList, RVector, Sym, sym
 # a column's results take the highest of their types
 _RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 # builtins that read their arguments as language, which R's FUN(X[[i]], ...) hands them as X[[i]]: refused
-_LANGUAGE = set("""rm with outer %o% aggregate Exec callCC conditionCall conditionMessage curve errorCondition eval
-    eval.parent identity signalCondition simpleCondition simpleError simpleMessage simpleWarning
+_LANGUAGE = set("""rm bquote with outer %o% aggregate Exec callCC conditionCall conditionMessage curve errorCondition
+    eval eval.parent identity invokeRestart local data signalCondition simpleCondition simpleError simpleMessage simpleWarning
     suppressPackageStartupMessages suppressWarnings warningCondition""".split())
 # builtins that need a second argument: refused without extra ones
 _TWO_ARGUMENTS = set("Reduce apply attr do.call eapply lapply sapply sweep vapply".split())
@@ -247,14 +247,17 @@ def _bound_function(sess, name, global_only=False):
         frame = owner.parent
 
 
-def _flag(sess, v, wrong):
-    """drop's or simplify's value, True when not given; wrong: the message for another type (flags-of-other-values)."""
+def _flag(sess, v, wrong, empty=False):
+    """drop's or simplify's value, True when not given; wrong: the message for another type (flags-of-other-values);
+    empty: a string vector or list of no length has the message of any other value without one (drop-of-no-length)."""
     if v is MISSING:
         return True
     val = force_arg(sess, v)
+    if empty and isinstance(val, (RVector, RList)) and not val.data and "class" not in (val.attrs or ()):
+        raise _error("missing value where TRUE/FALSE needed", PLAIN, None)
     if val is NULL or isinstance(val, RList) or isinstance(val, RVector) and val.type == "character":
         raise _error(wrong, PLAIN, None)
-    if not isinstance(val, RVector) or val.type not in _RANK or set(val.attrs or ()) - {"names"}:
+    if not isinstance(val, RVector) or val.type not in _RANK or "class" in (val.attrs or ()):
         raise NotSupported("aggregate() with this value of simplify = or drop =")
     if len(val.data) > 1:
         raise _error("'length = %d' in coercion to 'logical(1)'" % len(val.data), PLAIN, None)
@@ -367,16 +370,17 @@ def _groups(keys, n, held=0):
         return rows, starts, cells
 
 
-def _aggregate(sess, path, name, xnames, xcols, keys, extra, n, flags, held=0, matrix=False):
+def _aggregate(sess, path, name, xnames, xcols, keys, extra, n, flags, held=0):
     """flags: drop and simplify where given, drop evaluated before FUN's extra arguments, simplify after the first
     variable's results (flags-order); held: the bytes of the caller's copies of the variables, kept until the result is
-    made; matrix: xcols are the columns of one variable."""
+    made."""
     from .frames import _auto_rows, class_last, make_df
     for col in xcols:
         _check_column(col, "a column")
     for _, v in keys:
         _check_column(v, "a grouping vector")
-    drop = _flag(sess, flags.get("drop", MISSING), "invalid argument type")
+    # (not asked for without a variable to aggregate: flags-without-columns)
+    drop = not xcols or _flag(sess, flags.get("drop", MISSING), "invalid argument type", True)
     rows, starts, cells = _groups(keys, n, held)
     g = len(starts) - 1
     if not drop and cells != g:
@@ -398,15 +402,18 @@ def _aggregate(sess, path, name, xnames, xcols, keys, extra, n, flags, held=0, m
         def simplified():
             if not _flag(sess, flags.get("simplify", MISSING), "invalid 'x' type in 'x && y'"):
                 raise NotSupported("aggregate(simplify =) other than TRUE")
-        results = _apply_fun(sess, path, name, xcols, rows, starts, extra, len(xcols) if matrix else 1, simplified)
+        results = _apply_fun(sess, path, name, xcols, rows, starts, extra, simplified)
         sess.visible = True
         return class_last(make_df(out + results, [t for t, _ in keys] + xnames, _auto_rows(g)))
 
 
-def _apply_fun(sess, path, name, xcols, rows, starts, extra, first, simplified):
+def _apply_fun(sess, path, name, xcols, rows, starts, extra, simplified):
     """FUN on each column's rows of each group; each column's results combined.  simplified() is called after the
-    first `first` columns."""
-    from .args import match
+    first column, of cbind() or `.` too (simplify-after-the-first-column)."""
+    from .args import check_required, match
+    if not xcols:
+        # (FUN isn't called, nor its arguments looked at: flags-without-columns)
+        return []
     if name in _TWO_ARGUMENTS and not extra:
         raise NotSupported("aggregate(FUN = %s) without its other arguments" % name)
     f = sess.function(name, None)
@@ -425,6 +432,13 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra, first, simplified):
             err.call = fun_call
             err.frames = path.frames("lapply", "FUN", "lapply")
             raise
+        try:
+            # (as FUN's own call would, from inside it, a function written in R: fun-without-its-other-arguments)
+            check_required(probe, sig, plan)
+        except RError as err:
+            err.call = fun_call
+            err.frames = [Shortened("aggregate ... aggregate.data.frame"), "lapply", "FUN", "lapply", "FUN"]
+            raise
     if name == "warning":
         # Check before any extra runs, then force in the same order as a
         # direct call, sharing the values across all groups.
@@ -440,13 +454,13 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra, first, simplified):
             raise NotSupported("aggregate() of a factor with FUN = %s" % name)
     held = []
     try:
-        return _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, extra, held, first, simplified)
+        return _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, extra, held, simplified)
     finally:
         for r in reversed(held):
             r.__exit__(None, None, None)
 
 
-def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, extra, held, first, simplified):
+def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, extra, held, simplified):
     from .base import coerce_elt
     from .eval import _named, plain_error, settled
     if name == "warning":
@@ -492,7 +506,7 @@ def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, 
             types.append(r.type)
         t = max(types, key=_RANK.get)
         columns.append(RVector(t, [coerce_elt(e, u, t) for e, u in zip(values, types)]))
-        if len(columns) == first:
+        if len(columns) == 1:
             simplified()
     return columns
 
@@ -663,7 +677,9 @@ def _formula_method(sess, call, x, rest):
         taken = _names(lhs)
         dnames = data.attrs["names"].data
         seen = set()
-        again = next((c for c in dnames if c in seen or seen.add(c)), None)
+        # (y ~ . alone leaves out every y, its first the response: dot-and-the-response-repeated)
+        twice = [c for c in dnames if c in seen or seen.add(c)]
+        again = next((c for c in twice if c not in taken), twice[0] if twice and not isinstance(lhs, Sym) else None)
         if again is not None:
             if again in taken:
                 raise NotSupported("aggregate() of a formula with `.` where a column named on the left is repeated")
@@ -723,7 +739,7 @@ def _formula_method(sess, call, x, rest):
     # R 4.5.3; a response may share one's name)
     from .frames import make_unique
     keys = list(zip(make_unique([label(e) for e in right]), values[m:]))
-    return _aggregate(sess, path, name, names, xv, keys, extra, n, got, held, matrix)
+    return _aggregate(sess, path, name, names, xv, keys, extra, n, got, held)
 
 
 def _na_action(sess, v):
