@@ -189,6 +189,8 @@ try {
   await press(`read ${ID}/${ping}`);
   ok("A-changes", await has(D + ".act-ask.open", /What changes, against the version you approved[^]*What for\s+Says how the night went\. → nothing[^]*The whole script, 1 line/) && await ev(`document.querySelectorAll("dialog.win .act-diff del").length === 2 && document.querySelector("dialog.win .act-diff ins")?.textContent === "+ echo two\\n"`), "what it changes, its fields and its lines, over the whole of it", await body());
   await shot("changes");
+  gone.add("sensor.approved"); await press("shut"); await press(`read ${ID}/${ping}`); await has(D + ".act-ask.open", /The whole script, 1 line/); await sleep(300);
+  ok("A-changes-older", await ev(`![...document.querySelector("dialog.win .act-ask.open").childNodes].some((x) => x.nodeType === 3) && !/What changes/.test(document.querySelector("dialog.win .act-ask.open").innerText)`), "a computer that can't say what was approved: the proposal alone", await body()); gone.clear();
   await press("no");
   ok("A-declined", await said(/The version you approved before stays\./) && (await verb(c1, "sensor.list")).items.some((i) => i.id === ping && i.state === "active"), "declined: the approved one runs on", await text(D));
   await press(`ask ${ID}/${ping}`);

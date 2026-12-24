@@ -135,7 +135,7 @@ export function mountActivity(o: ViewOptions): View {
       ...(p.replaces ? [el("p", "act-note", {}, old ? `This is a new version of one you approved, which is paused: ${old}. If you approve this one, it runs; if you decline, the old one stays, paused.` : "This is a new version of one you approved. The old one stays as it is until you approve this one, and if you decline.")] : []),
       facts,
       ...(seen || hidden ? [el("p", "act-warn", {}, `${plural(Math.max(seen, hidden), "character")} in it ${Math.max(seen, hidden) === 1 ? "doesn't" : "don't"} show. ${seen >= hidden ? "They're written out below, like U+202E." : `${h.name} found them at ${p.invisible.marks.map((m) => `line ${m.line} (${m.code})`).join(", ")}.`}`)] : []),
-      ...(p.replaces && read?.key === key && read.what === "was" ? (read.approved ? changes(read.approved, p) : read.no ? [!read.old && el("p", "act-note", {}, `What changes can't be shown: ${read.no}`)] : []) : []),
+      ...(p.replaces && read?.key === key && read.what === "was" ? (read.approved ? changes(read.approved, p) : read.no ? [!read.old && el("p", "act-note", {}, `What changes can't be shown: ${read.no}`)] : []) : []).filter((x): x is Node | string => !!x),
       el("div", "act-cap", {}, `The whole ${s.kind}, ${plural(lines, "line")}`), codeOf(p.id, s),
       el("div", "act-acts", {},
         button(p.replaces ? "Approve the new version" : "Approve", `yes ${key}`, (e) => { if (e.isTrusted) return ask(h.id, `yes ${key}`, "sensor.approve", { id: p.id, sha: p.sha }, () => { reading = null; return `Approved “${s.title}”.`; }); }, "btn primary", { disabled: !h.on || busy.has(`yes ${key}`) }),
