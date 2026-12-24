@@ -805,12 +805,48 @@ def _called_by_builtin(konts, i):
 
 def _written_call(konts, i):
     """Whether the function whose entry is konts[i], under a builtin's Callback, was called where the builtin was: by a
-    call the program wrote in an argument the builtin evaluates (suppressWarnings(f())), or by do.call()."""
-    if konts[i - 1][0] != "callback":
-        return False
-    call = konts[i][1].call
+    call the program wrote in an argument the builtin evaluates (suppressWarnings(f())), or by a do.call() that was
+    itself."""
+    call, i = konts[i][1].call, _before(konts, i)
     return type(call) is Lang and isinstance(call.fn, (Sym, Lang)) or \
-        isinstance(call, ValuesCall) and (konts[i - 1][1].frame_names or ("",))[-1] == "do.call"
+        isinstance(call, ValuesCall) and _is_do_call(konts, i) and _written_do_call(konts, i)
+
+
+def _is_do_call(konts, i):
+    return i >= 0 and konts[i][0] == "callback" and (konts[i][1].frame_names or ("",))[-1] == "do.call"
+
+
+def _written_do_call(konts, i):
+    """Whether the program called the do.call() of konts[i], or another such do.call() did: lapply(list(f), do.call,
+    args = list()) calls f from a frame of lapply()'s."""
+    while True:
+        call = konts[i][1].frame_call
+        if getattr(call, "made", False):
+            return False
+        call = getattr(call, "shown", None) or call
+        if type(call) is Lang and isinstance(call.fn, (Sym, Lang)):
+            return True
+        i = _before(konts, i)
+        if not (isinstance(call, ValuesCall) and _is_do_call(konts, i)):
+            return False
+
+
+def _generic_called(konts, i):
+    """The place of what called the builtin generic of the method whose entry is konts[i]."""
+    i = _before(konts, i)
+    while i >= 0 and (konts[i][0] == "paren" or konts[i][0] == "callback" and konts[i][1].frame_call is None):
+        i -= 1
+    return i
+
+
+def _before(konts, i):
+    """The place of what called the function or builtin whose entry is konts[i], past the mark of with(NULL, ...)."""
+    return i - 2 if i and _null_data(data_around(konts, i)) else i - 1
+
+
+def _null_data(data):
+    """Whether data (data_around) is only that of with(NULL, f()), evaluated in the environment around it."""
+    return data is not None and data[1] is None and all(type(scope) is NullScope for scope, _ in data[0])
 
 
 # (the arguments, of builtins that are closures in R, that R forces in the function's own frame, besides sysframes.py's:
@@ -1265,14 +1301,17 @@ def _caller(sess, frame):
                     # (a method UseMethod() or NextMethod() called has the generic's caller, R 4.5.3)
                     frame = k[2]
                     continue
-                if frame.s3 is not None and frame.s3.made:
+                at = _generic_called(konts, i) if frame.s3 is not None else -1
+                if frame.s3 is not None and (frame.s3.made or _is_do_call(konts, at) and not _written_do_call(konts, at)):
                     raise NotSupported("parent.frame() of a method a function like lapply() called")
-                if _called_by_builtin(konts, i) and not _written_call(konts, i):
+                data = data_around(konts, i)
+                null = _null_data(data)
+                if _called_by_builtin(konts, i - 1 if null else i) and not (
+                        _is_do_call(konts, at) or _written_call(konts, i)) or \
+                        null and any(scope.made for scope, _ in data[0]):
                     # (R's apply functions are closures: their frame would be FUN's parent)
                     raise NotSupported("parent.frame() of a function a builtin called")
-                data = data_around(konts, i)
-                # (with(NULL, f()) evaluates in the environment around it)
-                if data and not (data[1] is None and all(type(scope) is NullScope for scope, _ in data[0])):
+                if data and not null:
                     # (with()'s environment, which Rill marks but doesn't keep)
                     raise NotSupported("parent.frame() of a function called inside with()'s data")
                 return k[2]

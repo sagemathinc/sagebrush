@@ -251,6 +251,8 @@ class NullScope(dict):
     """with(NULL, ...)'s scope: no variables, and R evaluates in the enclosing (global) environment itself, so a
     formula made there keeps the global environment (R 4.5.3: with(NULL, y ~ x) prints y ~ x), and
     what is assigned there is assigned in it (Session._own_scopes()).  It stays empty."""
+    # (whether a builtin's callback made the call: lapply(list(NULL), with, f()))
+    made = False
 
 
 class MaskScope(dict):

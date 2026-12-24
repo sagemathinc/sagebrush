@@ -199,6 +199,8 @@ def _bound(sess, parent, data):
     names = data.attrs.get("names") if data.attrs else None
     first, older = {}, {}
     for n, v in zip(names.data if names is not None else (), data.data):
+        # (a missing name is the variable NA, R 4.5.3)
+        n = "NA" if n is None else n
         if n and n not in first:
             first[n] = v
         elif n:

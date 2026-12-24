@@ -400,3 +400,77 @@ print.a <- function(x, ...) NextMethod(); print.foo <- function(x, ...) cat(get(
 conditionMessage.my <- function(c) as.character(get("y", parent.frame())); f <- function() {y <- 5; e <- structure(class = c("my", "error", "condition"), list(message = "m", call = NULL)); conditionMessage(e)}; y <- 1; f()
 #-- generic-48
 conditionMessage.my <- function(c) as.character(get("y", parent.frame())); f <- function() {y <- 5; e <- structure(class = c("my", "error", "condition"), list(message = "m", call = NULL)); stop(e)}; y <- 1; f()
+#-- caller-1
+b<-2; g<-function(i) assign("b",1,parent.frame()); invisible(with(NULL,lapply(1,g))); b
+#-- caller-2
+b<-2; g<-function(i) assign("b",1,parent.frame()); invisible(with(NULL,tryCatch(stop("no"),error=g))); b
+#-- caller-3
+b<-2; g<-function() assign("b",1,parent.frame()); invisible(lapply(list(g),do.call,args=list())); b
+#-- caller-4
+b<-2; g<-function() get("b",parent.frame()); f<-function(){b<-5; sapply(list(g),do.call,args=list())}; f(); f2<-function(){b<-5; Map(do.call,list(g),list(list()))[[1]]}; f2(); f3<-function(){b<-5; mapply(do.call,list(g),MoreArgs=list(args=list()))}; f3()
+#-- caller-5
+b<-2; g<-function() get("b",parent.frame()); f<-function(){b<-5; do.call(do.call,list(g,list()))}; f(); f4<-function(){b<-5; do.call("do.call",list("g",list()))}; f4()
+#-- caller-6
+b<-2; g<-function() get("b",parent.frame()); f<-function(){b<-5; d<-do.call; d(g,list())}; f(); f5<-function(){b<-5; suppressWarnings(do.call(g,list()))}; f5()
+#-- caller-7
+g<-function() ls(parent.frame()); d<-list(1); names(d)<-NA_character_; with(d,g())
+#-- caller-8
+assign("NA",9); g<-function() get("NA",parent.frame()); d<-list(1); names(d)<-NA_character_; with(d,g()); with(d,`NA`); with(list(a=3),`NA`)
+#-- caller-9
+d<-list(1,2); names(d)<-c(NA,"b"); with(d,b); with(d,`NA`+b); with(d,ls()); eval(quote(`NA`),d); within(list(a=1),b<-a)$b
+#-- caller-11
+as.vector.foo<-function(...) get("y",parent.frame()); y<-1; x<-structure(1,class="foo"); g<-function() parent.frame()$x; with(list(y=8,x=x),as.vector(g()))
+#-- caller-12
+unlist.foo<-function(...) get("y",parent.frame()); y<-1; x<-structure(1,class="foo"); f<-function(){y<-5; unlist(x)}; f(); with(list(y=8,x=x),unlist(x))
+#-- caller-13
+cbind.foo<-function(...) get("y",parent.frame()); rbind.foo<-cbind.foo; y<-1; x<-structure(1,class="foo"); f<-function(){y<-5; c(cbind(x),rbind(1,x))}; f()
+#-- caller-15
+as.vector.foo<-function(x,...) {assign("y",99,parent.frame()); 1}; y<-1; x<-structure(3,class="foo"); f<-function(){y<-5; as.vector(x); y}; f(); y
+#-- caller-16
+g<-function() get("b",parent.frame()); b<-2; with(NULL,g()); f<-function(){b<-5; with(NULL,g())}; f(); f2<-function(){b<-6; with(NULL,suppressWarnings(g()))}; f2(); f3<-function(){b<-7; with(NULL,do.call(g,list()))}; f3()
+#-- caller-17
+g<-function(i) get("b",parent.frame()); b<-2; f<-function(){b<-5; with(NULL,sapply(1,function(i) g(i)))}; f(); with(NULL,with(NULL,g()))
+#-- caller-18
+g<-function(i) get("b",parent.frame()); b<-2; f<-function(){b<-5; with(list(b=9),lapply(1,g))}; f()
+#-- caller-19
+b<-2; g<-function(...) assign("b",1,parent.frame()); invisible(with(NULL,Reduce(g,1:2))); b; invisible(with(NULL,Filter(g,1:2))); b; invisible(with(NULL,withCallingHandlers(warning("x"),warning=function(w) {g(); invokeRestart("muffleWarning")}))); b
+#-- caller-20
+b<-2; g<-function(...) assign("b",1,parent.frame()); invisible(lapply(list(NULL),with,g())); b; f<-function(){b<-3; lapply(list(1),suppressWarnings); b}; f()
+#-- caller-21
+b<-2; g<-function(...) {assign("b",1,parent.frame()); 1}; invisible(sapply(1,function(i) {b<-4; do.call(g,list()); b})); b; invisible(vapply(list(g),do.call,1,args=list())); b
+#-- caller-22
+b<-2; g<-function(...) {assign("b",1,parent.frame()); 1}; tryCatch(stop("q"),error=function(e) {b<-4; g(); print(b)}); b; invisible(Reduce(function(a,h) do.call(h,list()),list(1,g))); b; r<-try(do.call(g,list())); b
+#-- caller-23
+g<-function() get("b",parent.frame()); b<-2; f<-function(q){b<-5; with(NULL,g())}; f(); f1<-function(q){b<-5; with(NULL,lapply(1,function(i) g()))[[1]]}; f1(); f2<-function(){b<-5; tryCatch(with(NULL,g()),error=function(e) 0)}; f2(); f3<-function(){b<-5; tryCatch(do.call(g,list()),finally=1)}; f3()
+#-- caller-24
+g<-function(x) UseMethod("g"); g.default<-function(x) get("b",parent.frame()); b<-2; f<-function(){b<-5; with(NULL,g(1))}; f(); f1<-function(){b<-5; do.call(g,list(1))}; f1(); f2<-function(){b<-5; do.call("do.call",list("g",list(1)))}; f2()
+#-- caller-25
+g<-function(x) UseMethod("g"); g.default<-function(x) get("b",parent.frame()); b<-2; f<-function(){b<-5; lapply(list(g),do.call,args=list(1))[[1]]}; f()
+#-- caller-26
+length.foo<-function(x) get("b",parent.frame()); b<-2L; z<-structure(1,class="foo"); f<-function(){b<-5L; do.call(length,list(z))}; f(); f1<-function(){b<-5L; with(NULL,length(z))}; f1(); f2<-function(){b<-5L; lapply(list(length),do.call,args=list(z))[[1]]}; f2()
+#-- caller-27
+d<-list(1,2,3); names(d)<-c(NA,"NA","b"); with(d,`NA`); with(d,{rm(`NA`); `NA`}); e<-evalq(environment(),d); get("NA",e); with(d,NA)
+#-- caller-29
+unlist.foo<-function(...) "m"; as.vector.foo<-function(...) "v"; cbind.foo<-function(...) "c"; x<-structure(list(1),class="foo"); unlist(x); as.vector(x); cbind(x,1); f<-function(){unlist(x)}; f(); sapply(list(x),unlist)
+#-- caller-31
+b<-2; g<-function() get("b",parent.frame()); f<-function(){b<-5; do.call(function() g(),list())}; f(); f1<-function(h){b<-5; h(g,list())}; f1(do.call); f2<-function(){b<-5; (do.call)(g,list())}; f2(); f3<-function(){b<-5; g|>do.call(list())}; f3()
+#-- caller-32
+b<-2; g<-function() get("b",parent.frame()); f<-function(){b<-5; sapply(list(g),"do.call",args=list())}; f()
+#-- caller-33
+b<-2; g<-function() get("b",parent.frame()); f<-function(){b<-5; Reduce(do.call,list(g,list()))}; f()
+#-- caller-34
+b<-2; g<-function() get("b",parent.frame()); f<-function(){b<-5; outer(1,1,function(i,j) do.call(g,list()))}; f(); f1<-function(){b<-5; tryCatch(stop("a"),error=function(e) do.call(g,list()))}; f1()
+#-- caller-35
+length.foo<-function(x) get("b",parent.frame()); b<-2L; z<-structure(1,class="foo"); f<-function(){b<-5L; suppressWarnings(length(z))}; f(); f1<-function(){b<-6L; suppressWarnings(do.call(length,list(z)))}; f1(); f2<-function(){b<-7L; do.call("do.call",list("length",list(z)))}; f2()
+#-- caller-36
+length.foo<-function(x) get("b",parent.frame()); b<-2L; z<-structure(1,class="foo"); f<-function(){b<-5L; sapply(list(z),length)}; f()
+#-- caller-37
+mean.foo<-function(x,...) get("b",parent.frame()); b<-2L; z<-structure(1,class="foo"); f2<-function(){b<-5L; lapply(list(mean),do.call,args=list(z))[[1]]}; f2(); f<-function(){b<-5L; mean(z)}; f(); f1<-function(){b<-5; with(list(q=1),mean(z))}; f1()
+#-- caller-38
+mean.foo<-function(x,...) get("b",parent.frame()); b<-2L; z<-structure(1,class="foo"); f<-function(){b<-5L; do.call(mean,list(z))}; f(); f3<-function(){b<-5L; do.call("mean",list(z))}; f3()
+#-- caller-39
+print.foo<-function(x,...) cat(get("b",parent.frame()),"\n"); b<-2L; z<-structure(1,class="foo"); f<-function(){b<-5L; print(z); do.call(print,list(z)); invisible(lapply(list(z),print))}; f()
+#-- caller-40
+b <- 2; g <- function(...) assign("b", 1, parent.frame()); invisible(with(list(q = 1), lapply(list(g), do.call, args = list()))); b; f <- function() {b <- 5; with(list(q = 1), do.call(g, list())); b}; f(); b
+#-- caller-41
+x <- structure(list(1), class = "foo"); unlist.foo <- function(x, ...) UseMethod("k"); k <- function(x, ...) UseMethod("k"); k.foo <- function(x, ...) get("b", parent.frame()); b <- 2; f <- function() {b <- 5; k(x)}; f(); f2 <- function() {b <- 5; unlist(x)}; f2()

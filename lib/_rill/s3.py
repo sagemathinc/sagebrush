@@ -163,6 +163,9 @@ GENERICS = {n: Closure(*f.split()) for n, f in (
 LAZY = (frozenset(GENERICS) - {"as.vector", "unlist"}) | {"[", "[[", "rep"}
 # the ones whose method's value always prints: the primitives, and these functions
 VISIBLE = (DISPATCHES - frozenset(GENERICS)) | {"as.vector", "unlist", "cbind", "rbind"}
+# the ones that call the method from a frame of their own (of all the generics here, by what each one's method finds with
+# get("y", parent.frame()), R 4.5.3)
+WITHIN = frozenset(("as.vector", "cbind", "rbind", "unlist"))
 # the ones that aren't on the "Calls:" line
 UNFRAMED = frozenset(GROUP) | {"Arg", "Conj", "Im", "Mod", "Re", "crossprod", "tcrossprod"}
 # the primitives whose method takes more arguments than the builtin's own (length(f, 3) is length's own error, "2
@@ -392,7 +395,7 @@ def _entered(sess, name, e, found, call, actuals, via=None, inside=False):
         via = () if name in UNFRAMED else (getattr(e, "alias", None) or name,)
     m = _Method(f, call, actuals, name, classes, None if inside else sess.frame, via, name in VISIBLE)
     m.inside = inside and name in SHOWN
-    m.made = inside or getattr(e, "made", False) or isinstance(e, MadeCall)
+    m.made = inside or name in WITHIN or getattr(e, "made", False) or isinstance(e, MadeCall)
     return m
 
 

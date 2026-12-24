@@ -4570,11 +4570,6 @@
    "reason": "a builtin of a value of the program's own class, whose method R calls (A4; refused in words, never a wrong value)",
    "sha256": "192654d5cda09f1cbe6c47e50808727cd2c38c84dd821df3805620c6a23c34c5"
   },
-  "rill-tests/env/test_19.R#generic-14": {
-   "class": "not-implemented",
-   "reason": "parent.frame() of a function lapply() or another of R's functions calls: that function's frame (A4; refused in words, never a wrong value)",
-   "sha256": "2094c3e6a19d779241d6682c1c06420055a2211cc1eb2f7d5e3a92e6359e77f8"
-  },
   "rill-tests/env/test_19.R#generic-17": {
    "class": "not-implemented",
    "reason": "a builtin of a value of the program's own class, whose method R calls (A4; refused in words, never a wrong value)",
@@ -4649,6 +4644,116 @@
    "class": "not-implemented",
    "reason": "parent.frame() of a method called by lapply() or another of R's functions: that function's frame (A4; refused in words, never a wrong value)",
    "sha256": "403a2e099b144fc9d110455c347f5bcfe21a567ff91d877703efcc4a8131f519"
+  },
+  "rill-tests/env/test_19.R#caller-1": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a function lapply() or another of R's functions calls: that function's frame (A4; refused in words, never a wrong value)",
+   "sha256": "2094c3e6a19d779241d6682c1c06420055a2211cc1eb2f7d5e3a92e6359e77f8"
+  },
+  "rill-tests/env/test_19.R#caller-2": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a function lapply() or another of R's functions calls: that function's frame (A4; refused in words, never a wrong value)",
+   "sha256": "2094c3e6a19d779241d6682c1c06420055a2211cc1eb2f7d5e3a92e6359e77f8"
+  },
+  "rill-tests/env/test_19.R#caller-3": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a function lapply() or another of R's functions calls: that function's frame (A4; refused in words, never a wrong value)",
+   "sha256": "2094c3e6a19d779241d6682c1c06420055a2211cc1eb2f7d5e3a92e6359e77f8"
+  },
+  "rill-tests/env/test_19.R#caller-4": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a function lapply() or another of R's functions calls: that function's frame (A4; refused in words, never a wrong value)",
+   "sha256": "2094c3e6a19d779241d6682c1c06420055a2211cc1eb2f7d5e3a92e6359e77f8"
+  },
+  "rill-tests/env/test_19.R#caller-11": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a method called by lapply() or another of R's functions: that function's frame (A4; refused in words, never a wrong value)",
+   "sha256": "403a2e099b144fc9d110455c347f5bcfe21a567ff91d877703efcc4a8131f519"
+  },
+  "rill-tests/env/test_19.R#caller-12": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a method called by lapply() or another of R's functions: that function's frame (A4; refused in words, never a wrong value)",
+   "sha256": "403a2e099b144fc9d110455c347f5bcfe21a567ff91d877703efcc4a8131f519"
+  },
+  "rill-tests/env/test_19.R#caller-13": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a method called by lapply() or another of R's functions: that function's frame (A4; refused in words, never a wrong value)",
+   "sha256": "403a2e099b144fc9d110455c347f5bcfe21a567ff91d877703efcc4a8131f519"
+  },
+  "rill-tests/env/test_19.R#caller-15": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a method called by lapply() or another of R's functions: that function's frame (A4; refused in words, never a wrong value)",
+   "sha256": "403a2e099b144fc9d110455c347f5bcfe21a567ff91d877703efcc4a8131f519"
+  },
+  "rill-tests/env/test_19.R#caller-18": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a function lapply() or another of R's functions calls: that function's frame (A4; refused in words, never a wrong value)",
+   "sha256": "2094c3e6a19d779241d6682c1c06420055a2211cc1eb2f7d5e3a92e6359e77f8"
+  },
+  "rill-tests/env/test_19.R#caller-19": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a function lapply() or another of R's functions calls: that function's frame (A4; refused in words, never a wrong value)",
+   "sha256": "2094c3e6a19d779241d6682c1c06420055a2211cc1eb2f7d5e3a92e6359e77f8"
+  },
+  "rill-tests/env/test_19.R#caller-20": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a function lapply() or another of R's functions calls: that function's frame (A4; refused in words, never a wrong value)",
+   "sha256": "2094c3e6a19d779241d6682c1c06420055a2211cc1eb2f7d5e3a92e6359e77f8"
+  },
+  "rill-tests/env/test_19.R#caller-21": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a function lapply() or another of R's functions calls: that function's frame (A4; refused in words, never a wrong value)",
+   "sha256": "364ca11f8bd3c6c8d9cc3b74622c417f0657281ab6dd1689a95a5a282632511a"
+  },
+  "rill-tests/env/test_19.R#caller-25": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a function lapply() or another of R's functions calls: that function's frame (A4; refused in words, never a wrong value)",
+   "sha256": "2094c3e6a19d779241d6682c1c06420055a2211cc1eb2f7d5e3a92e6359e77f8"
+  },
+  "rill-tests/env/test_19.R#caller-26": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a method called by lapply() or another of R's functions: that function's frame (A4; refused in words, never a wrong value)",
+   "sha256": "967b15f85aaa9e8d2e064a428439d85d0b920eb7f2ea822cb913b747b7088b13"
+  },
+  "rill-tests/env/test_19.R#caller-31": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a function lapply() or another of R's functions calls: that function's frame (A4; refused in words, never a wrong value)",
+   "sha256": "1301c600ea76fae87ca333c770d19e32dbe60a7ebb41a7969cea402ef4e37ef8"
+  },
+  "rill-tests/env/test_19.R#caller-32": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a function lapply() or another of R's functions calls: that function's frame (A4; refused in words, never a wrong value)",
+   "sha256": "2094c3e6a19d779241d6682c1c06420055a2211cc1eb2f7d5e3a92e6359e77f8"
+  },
+  "rill-tests/env/test_19.R#caller-33": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a function lapply() or another of R's functions calls: that function's frame (A4; refused in words, never a wrong value)",
+   "sha256": "2094c3e6a19d779241d6682c1c06420055a2211cc1eb2f7d5e3a92e6359e77f8"
+  },
+  "rill-tests/env/test_19.R#caller-36": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a method called by lapply() or another of R's functions: that function's frame (A4; refused in words, never a wrong value)",
+   "sha256": "403a2e099b144fc9d110455c347f5bcfe21a567ff91d877703efcc4a8131f519"
+  },
+  "rill-tests/env/test_19.R#caller-37": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a method called by lapply() or another of R's functions: that function's frame (A4; refused in words, never a wrong value)",
+   "sha256": "403a2e099b144fc9d110455c347f5bcfe21a567ff91d877703efcc4a8131f519"
+  },
+  "rill-tests/env/test_19.R#caller-39": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a method called by lapply() or another of R's functions: that function's frame (A4; refused in words, never a wrong value)",
+   "sha256": "bda23d72ce527239ba349a5584de7962e5468f6137744bf19259d43256b8507f"
+  },
+  "rill-tests/env/test_19.R#caller-40": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a function lapply() or another of R's functions calls: that function's frame (A4; refused in words, never a wrong value)",
+   "sha256": "2094c3e6a19d779241d6682c1c06420055a2211cc1eb2f7d5e3a92e6359e77f8"
+  },
+  "rill-tests/env/test_19.R#caller-41": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a method called by lapply() or another of R's functions: that function's frame (A4; refused in words, never a wrong value)",
+   "sha256": "0b2f16b9ed80d82eaddffbfb690306d911c460d1b6f491ddaa0fafffbd33302a"
   }
  },
  "format": 1

@@ -152,6 +152,7 @@ def _scope(data):
         scope = {}
         if names is not None:
             for n, v in zip(names.data, data.data):
+                n = "NA" if n is None else n
                 if n and n not in scope:
                     scope[n] = v
         return scope
@@ -401,7 +402,7 @@ def _in_place(sess, expr, data):
         return not _jumps(expr) and sess.frame is not None and (
             bool(sess.frame.missing) or any(v is MISSING for v in sess.frame.bindings.values()))
     names = data.attrs.get("names") if isinstance(data, RList) and data.attrs else None
-    if names is None or len(set(names.data)) == len(names.data):
+    if names is None or len({"NA" if n is None else n for n in names.data}) == len(names.data):
         return False
     from .evalenv import _names_used
     return "rm" in _names_used(expr) and not _asks(expr)
@@ -434,6 +435,9 @@ def with_(sess, call, args):
             # (an element named like syntax is a binding R's call lookup sees: eval.SYNTAX_CALLS)
             sess.note_bindings(scope)
         null, alone = type(scope) is NullScope, expr is not given
+        if null:
+            # (lapply(list(NULL), with, f()): in lapply()'s frame)
+            scope.made = getattr(call, "made", False)
         around = sess.frame, None if alone else _own_entry(sess.scopes)
         if null:
             NULLS.append(around)

@@ -251,7 +251,8 @@ line lists.
 parent.frame() is the environment a function was called from: of one called in with(), the data's; of one called in an
 argument that a function of R's evaluates (suppressWarnings(f())), or by do.call(), where that call is written; of a method,
 where its generic was called, after NextMethod() too.  Refused (envs._caller): a function that lapply(), a tryCatch()
-handler or another of R's functions calls, whose parent.frame() is a frame of R's own; parent.frame() written in with()'s
+handler or another of R's functions calls, itself or by do.call(), and a method of as.vector(), unlist(), cbind() or
+rbind(), whose parent.frame() is a frame of R's own; parent.frame() written in with()'s
 expression itself; and any n that reaches a frame of R's eval() (rill-tests/env/test_19.R).
 
 A return() of the environment local() is called from, evaluated late inside local(), ends local() with its value.
