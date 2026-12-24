@@ -37,7 +37,7 @@ const NOT_SENSITIVE = {
   "/v1/owner-key": "gives a volume's owner key again to a request signed with the store's admin key",
   "/v1/tokens": "mints a volume's storage credentials for a request signed with its owner key",
   // sync
-  "/api/sync/v1/e2e/chain": "appends an entry an enrolled device signed; the session alone can't make one",
+  "/api/sync/v1/e2e/chain": "appends an entry an enrolled device signed; the session alone can't make one, and an add needs a recent sign-in, judged at the entry (E2E_DEVICE_ADD)",
   "/api/sync/v1/e2e/keyring/(\\d{1,15})$": "reads the account's own keyring, sealed to its devices",
   "/api/sync/v1/grants/": "the prefix of the account's own agents' grants",
   "/api/sync/v1/grants/log": "reads the account's own agents' log",
@@ -109,7 +109,7 @@ const sources = files.flatMap((f) => { try { return [{ f, text: readFileSync(joi
   const calls = (re) => sources.filter(({ f }) => f !== "web/cloud/auth/sensitive.ts").flatMap(({ f, text }) => { const n = [...text.matchAll(re)].length; return n ? [`${f} ${n}`] : []; }).sort();
   const gates = calls(/\brequireFresh\(/g), judges = calls(/\bfreshCovers\(/g);
   ok(JSON.stringify(gates) === JSON.stringify(["web/cloud/fleet/pairing.ts 1", "web/cloud/fleet/person.ts 1", "web/cloud/share/grants.ts 1", "web/cloud/share/server.ts 1", "web/cloud/site/src/admin/lti.ts 1", "web/cloud/sync/server.ts 1"]), "requireFresh is called once in each router that serves a sensitive action", gates);
-  ok(JSON.stringify(judges) === JSON.stringify(["web/cloud/fleet/person.ts 1", "web/cloud/share/server.ts 1"]), "freshCovers is called only by the gate, the fleet's check at the write (reauthCovers) and the session's own answer (/api/share/session)", judges);
+  ok(JSON.stringify(judges) === JSON.stringify(["web/cloud/fleet/person.ts 1", "web/cloud/share/server.ts 1", "web/cloud/sync/server.ts 1"]), "freshCovers is called only by the gate, the fleet's check at the write (reauthCovers), the session's own answer (/api/share/session) and the key chain's add (E2E_DEVICE_ADD)", judges);
   // (the census on fixtures: each way of naming a new route is seen, and what isn't a route isn't)
   for (const src of ['if (p === "/api/x/v1/keys") {}', "if (p === `/api/x/v1/tokens`) {}", "p.startsWith(`/api/billing/${id}`)", "const path = `/api/projects/${projectId}/keys`;", "f(`/api/projects/${a}/files/${b}/purge?x=1`)", 'const path = "/api/projects/" + (id + "/members");', String.raw`/^\/api\/x\/([a-z]+)\/purge$/.exec(p)`, 'const P = "/admin/members";'])
     ok(pathsIn("x.ts", src).length === 1 && !covered(pathsIn("x.ts", src)[0]), `the census sees a new route: ${src}`, pathsIn("x.ts", src));

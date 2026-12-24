@@ -64,3 +64,20 @@ for n in (0, 1, 2, 9, 17, 100):
 t("randbytes(1.0)", lambda: random.Random(1).randbytes(1.0))
 random.seed(3)
 t("module randbytes", lambda: random.randbytes(5).hex())
+
+
+import enum
+
+
+class Colour(enum.IntEnum):
+    A = -5
+    B = 5
+    C = 2**70 + 1
+
+
+class Int(int):
+    pass
+
+
+for x in (Colour.A, Colour.B, Colour.C, Int(-7), Int(0), Int(2**61 - 1), Int(-(2**70)), True):
+    t(f"seed {type(x).__name__} {int(x)}", lambda: (random.Random(x).random(), random.Random(x).random() == random.Random(int(x)).random()))

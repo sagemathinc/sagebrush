@@ -46,6 +46,11 @@ export const SENSITIVE: readonly SensitiveAction[] = Object.freeze([
   { id: "admin.lti", methods: ["POST"], path: /^\/admin\/lti(\/|$)/, example: "/admin/lti/codes", max_age_ms: ADMIN_MAX_AGE_MS },
 ]);
 
+/** Adding a device to the account's encrypted sync. Its path takes every entry of the key chain, and only an add needs a
+ * recent sign-in (removing a lost device never waits for one), so it isn't in SENSITIVE: the chain's store says which
+ * entry is an add, once it has verified it (web/sync/e2e-chain.ts), and the route answers with this action's refusal. */
+export const E2E_DEVICE_ADD: SensitiveAction = Object.freeze({ id: "e2e.device_add", methods: ["POST"], path: /^\/api\/sync\/v1\/e2e\/chain$/, example: "/api/sync/v1/e2e/chain" });
+
 /** The sensitive action a request is, or null. */
 export const sensitiveAction = (method: string, pathname: string): SensitiveAction | null =>
   SENSITIVE.find((a) => (a.methods === "*" || a.methods.includes(method)) && a.path.test(pathname)) ?? null;

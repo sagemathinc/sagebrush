@@ -75,5 +75,5 @@ export function registerSensorApprovalVerbs(t: VerbTable, ss: Sensors) {
   });
   t.register({ name: "sensor.reject", params: idParam, handler: (p) => ({ rejected: ss.reject(p.id) }) });
   t.register({ name: "sensor.resume", params: idParam, handler: (p) => { const r = ss.resume(p.id); return r.ok ? { resumed: true } : refused(r.why); } });
-  t.register({ name: "sensor.run", params: idParam, handler: (p) => ({ started: ss.runNow(p.id) }) });
+  t.register({ name: "sensor.run", params: idParam, handler: (p) => { const r = ss.runNow(p.id); return { started: r === "started", ...(r === "queued" ? { queued: true } : {}) }; } });
 }
