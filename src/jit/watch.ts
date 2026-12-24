@@ -9,7 +9,7 @@ const NEVER = new Set(["List", "Dict", "Set", "Comp", "FString", "Try", "With", 
 /** For the tests: every function is watched. */
 export const watching = { every: false };
 
-/** It has a loop, or calls itself, and nothing the compiler always refuses. */
+/** It has a loop, does not call itself, and has nothing the compiler always refuses. */
 export function worthWatching(st: Extract<Stmt, { k: "FunctionDef" }>): boolean {
   if (st.isAsync || st.decorators.length || st.args.vararg || st.args.kwarg || st.args.kwonly.length || !st.args.args.length) return false;
   if (watching.every) return true;
@@ -20,7 +20,9 @@ export function worthWatching(st: Extract<Stmt, { k: "FunctionDef" }>): boolean 
     if (NEVER.has(x.k)) return false;
     // (an exception is the interpreter's to make, whatever it is made of)
     if (x.k === "Raise") return true;
-    if (x.k === "For" || x.k === "While" || (x.k === "Call" && x.func.k === "Name" && x.func.id === st.name)) loop = true;
+    // (it gains little, and with the look in front it could not call itself as deep)
+    if (x.k === "Call" && x.func.k === "Name" && x.func.id === st.name) return false;
+    if (x.k === "For" || x.k === "While") loop = true;
     for (const k in x) if (!look(x[k])) return false;
     return true;
   };
