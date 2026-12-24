@@ -3,6 +3,7 @@
 // open. Nothing of it is kept in this browser.
 import { asker, type Computers, NO_METHOD } from "../window/computers";
 import type { HostLink } from "../page/host-live";
+import type { Check } from "../../../host/src/checks/checks";
 
 export type Note = {
   id: string; kind: string; scope: string; description: string; body: string; created: number; updated: number; version: number;
@@ -10,6 +11,8 @@ export type Note = {
   provenance: "confirmed" | "relayed" | "agent"; replaces?: string; superseded_by?: string;
   pinned?: boolean; archived?: boolean; private?: boolean; triggers?: string[]; name?: string;
   approved?: { fingerprint: string; at: number }; to?: string; from?: string; pr?: { repo: string; number: number }; untrusted?: true;
+  /** what its computer looks up for whoever is shown it: what these say is given to agents with the note */
+  checks?: Check[];
   /** (this page's own look at it, not the computer's word) a brief approved in the words it has now */
   asApproved?: boolean;
 };

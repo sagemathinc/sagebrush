@@ -178,6 +178,11 @@ try {
   const tabs2 = await write(helper, { kind: "decision", description: "Use spaces", body: "Two.", replaces: mine });
   ok("M-version", await seen(`!!document.querySelector(${JSON.stringify(key(`note ${ID}/${tabs2}`))})`) && await press(`note ${ID}/${tabs2}`) && await has(D + ".mem-more", /replace “Use tabs”\. That one holds until you confirm this/), "a new version an agent wrote of the person's note says so", await body());
   await press("confirm"); await said(/^Confirmed/);
+  // (what a note has the computer look up is under it, before it's confirmed)
+  const looked = await write(helper, { kind: "decision", description: "Ship once it's merged", body: "They said so.", checks: [{ kind: "gh-pr", repo: "a/b", number: 7, expect: { state: "MERGED" } }, { kind: "file-exists", path: join(home, "work", "plan<b>.md") }] });
+  await press(`note ${ID}/${looked}`);
+  ok("M-checks", await has(D + ".mem-checks", /pull request a\/b#7 on GitHub, expecting state: MERGED\s+whether there's a file \S*plan<b>\.md/) && await ev(`(() => { const b = document.querySelector(${JSON.stringify(key("confirm"))}), c = document.querySelector("dialog.win .mem-checks"); return !!b && !!(c.compareDocumentPosition(b) & 4) && !c.querySelector("b"); })()`), "what it has the computer look up is listed over Confirm, as text", await body());
+  await verb(c1, "memory.change", { id: looked, archived: true });
   ok("M-replaced", (await note(mine)).superseded_by === tabs2 && await seen(`!/Use tabs/.test(document.querySelector("dialog.win .win-body").innerText)`), "confirmed: the old one is replaced, and out of the list");
   await press(`note ${ID}/${brief}`); await press("approve");
   ok("M-brief", await said(/^Approved/) && !!(await note(brief)).approved, "a brief approved as it is");
