@@ -1,0 +1,677 @@
+QQ & ZZ
+    reduce 26*x + 30*y - 26 ; 26*x + 30*y - 26
+    I.reduce 13*x - y - 18
+QQ & GF7
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+QQ & GF49
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+QQ & GF5
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+QQ & Z6
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+QQ & K
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+QQ & GF7yz
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+QQ & QQuv
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+QQ & QQ[x]
+    reduce 7*x*y^2 + 2*x*y - 6*y^2 - 3*y ; 7*x*y^2 + 2*x*y - 6*y^2 - 3*y
+    I.reduce 6*x - 27
+QQ & ZZ[x]
+    reduce 7*x*y^2 + 2*x*y - 6*y^2 - 3*y ; 7*x*y^2 + 2*x*y - 6*y^2 - 3*y
+    I.reduce 6*x - 27
+QQ & GF7[x]
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    == False
+    elimination ValueError
+QQ & Z6[x]
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    == False
+    elimination ValueError
+ZZ & QQ
+ZZ & GF7
+ZZ & GF49
+ZZ & GF5
+ZZ & Z6
+ZZ & K
+ZZ & GF7yz
+    ideal [x^2 + 3*y + 1, y*z + 2*y - 3]
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    == False
+    subs coefficient degree derivative TypeError TypeError 0 TypeError TypeError
+ZZ & QQuv
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    == False
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+ZZ & QQ[x]
+ZZ & ZZ[x]
+ZZ & GF7[x]
+ZZ & Z6[x]
+GF7 & QQ
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+GF7 & ZZ
+    reduce -2*x + 2*y + 2 ; -2*x + 2*y + 2
+    I.reduce -x - y + 3
+GF7 & GF49
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+GF7 & GF5
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+GF7 & Z6
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+GF7 & K
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+GF7 & GF7yz
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal -
+GF7 & QQuv
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+GF7 & QQ[x]
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    == False
+    elimination ValueError
+GF7 & ZZ[x]
+    reduce 2*x*y + y^2 - 3*y ; 2*x*y + y^2 - 3*y
+    I.reduce -x + 1
+GF7 & GF7[x]
+    reduce 2*x*y + y^2 - 3*y ; 2*x*y + y^2 - 3*y
+    I.reduce -x + 1
+GF7 & Z6[x]
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    == False
+    elimination ValueError
+GF49 & QQ
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+GF49 & ZZ
+    reduce -2*x + 2*y + 2 ; -2*x + 2*y + 2
+    I.reduce -x - y + 3
+GF49 & GF7
+    reduce -2*x + 2*y + 2 ; -2*x + 2*y + 2
+    I.reduce -x - y + 3
+GF49 & GF5
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+GF49 & Z6
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+GF49 & K
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+GF49 & GF7yz
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal -
+GF49 & QQuv
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+GF49 & QQ[x]
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    == False
+    elimination ValueError
+GF49 & ZZ[x]
+    reduce 2*x*y + y^2 - 3*y ; 2*x*y + y^2 - 3*y
+    I.reduce -x + 1
+GF49 & GF7[x]
+    reduce 2*x*y + y^2 - 3*y ; 2*x*y + y^2 - 3*y
+    I.reduce -x + 1
+GF49 & Z6[x]
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    == False
+    elimination ValueError
+GF5 & QQ
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 - 2*y + 1 TypeError TypeError
+GF5 & ZZ
+    reduce x - 1 ; x - 1
+    I.reduce -2*x - y + 2
+GF5 & GF7
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 - 2*y + 1 TypeError TypeError
+GF5 & GF49
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 - 2*y + 1 TypeError TypeError
+GF5 & Z6
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 - 2*y + 1 TypeError TypeError
+GF5 & K
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 - 2*y + 1 TypeError TypeError
+GF5 & GF7yz
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 - 2*y + 1 TypeError TypeError
+GF5 & QQuv
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 - 2*y + 1 TypeError TypeError
+GF5 & QQ[x]
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    == False
+    elimination ValueError
+GF5 & ZZ[x]
+    reduce 2*x*y^2 + 2*x*y - y^2 + 2*y ; 2*x*y^2 + 2*x*y - y^2 + 2*y
+    I.reduce x - 2
+GF5 & GF7[x]
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    == False
+    elimination ValueError
+GF5 & Z6[x]
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    == False
+    elimination ValueError
+Z6 & QQ
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+Z6 & ZZ
+Z6 & GF7
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+Z6 & GF49
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+Z6 & GF5
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+Z6 & K
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+Z6 & GF7yz
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+Z6 & QQuv
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+Z6 & QQ[x]
+    ideal TypeError
+    == False
+    elimination ValueError
+Z6 & ZZ[x]
+Z6 & GF7[x]
+    ideal TypeError
+    == False
+    elimination ValueError
+Z6 & Z6[x]
+K & QQ
+    I.reduce 13*x - y - 18
+K & ZZ
+    I.reduce 13*x - y - 18
+K & GF7
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+K & GF49
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+K & GF5
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+K & Z6
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+K & GF7yz
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+K & QQuv
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError x^2 + 3*y + 1 TypeError TypeError
+K & QQ[x]
+    I.reduce 6*x - 27
+K & ZZ[x]
+    I.reduce 6*x - 27
+K & GF7[x]
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    == False
+    elimination ValueError
+K & Z6[x]
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    == False
+    elimination ValueError
+GF7yz & QQ
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError y^2 + 3*z + 1 TypeError TypeError
+GF7yz & ZZ
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+GF7yz & GF7
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+GF7yz & GF49
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+GF7yz & GF5
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError y^2 + 3*z + 1 TypeError TypeError
+GF7yz & Z6
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError y^2 + 3*z + 1 TypeError TypeError
+GF7yz & K
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError y^2 + 3*z + 1 TypeError TypeError
+GF7yz & QQuv
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError y^2 + 3*z + 1 TypeError TypeError
+GF7yz & QQ[x]
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    == False
+    elimination ValueError
+GF7yz & ZZ[x]
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+GF7yz & GF7[x]
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+GF7yz & Z6[x]
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    == False
+    elimination ValueError
+QQuv & QQ
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+QQuv & ZZ
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+QQuv & GF7
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError u^2 + 3*v + 1 TypeError TypeError
+QQuv & GF49
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError u^2 + 3*v + 1 TypeError TypeError
+QQuv & GF5
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError u^2 + 3*v + 1 TypeError TypeError
+QQuv & Z6
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError u^2 + 3*v + 1 TypeError TypeError
+QQuv & K
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+QQuv & GF7yz
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    f.reduce(J) TypeError
+    + * == != TypeError TypeError False True
+    : cap TypeError TypeError ValueError
+    == False
+    elimination ValueError
+    subs coefficient degree derivative TypeError TypeError u^2 + 3*v + 1 TypeError TypeError
+QQuv & QQ[x]
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+QQuv & ZZ[x]
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+QQuv & GF7[x]
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    == False
+    elimination ValueError
+QQuv & Z6[x]
+    reduce TypeError ; TypeError
+    I.reduce TypeError
+    ideal TypeError
+    == False
+    elimination ValueError
+TypeError no canonical coercion from Multivariate Polynomial Ring in x, y over Finite Field of size 7 to Multivariate Polynomial Ring in x, y over Rational Field
+TypeError no canonical coercion from Multivariate Polynomial Ring in x, y over Finite Field of size 7 to Multivariate Polynomial Ring in x, y over Rational Field
+TypeError no canonical coercion from Multivariate Polynomial Ring in x, y over Finite Field of size 7 to Multivariate Polynomial Ring in x, y over Rational Field
+TypeError right must be a system over same ring as self.
+TypeError unsupported operand parent(s) for *: 'Multivariate Polynomial Ring in x, y over Rational Field' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7'
+TypeError base rings do not match
+TypeError Intersection is only available for ideals of the same ring.
+ValueError Rings do not match up.
+TypeError R must be a commutative ring
+TypeError keys do not match self's parent
+TypeError argument is not coercible to the parent
+TypeError The input degrees must be a dictionary of variables to exponents.
+ValueError not a ring variable: x
+Ideal (x + 3, x) of Multivariate Polynomial Ring in x, y over Finite Field of size 7
+Multivariate Polynomial Ring in x, y over Finite Field of size 7
+Ideal (x + 10, 1/2*x) of Multivariate Polynomial Ring in x, y over Rational Field
+Multivariate Polynomial Ring in x, y over Rational Field
+[y, True, True, True]
+[x*y + 3*y]
+[False, False]

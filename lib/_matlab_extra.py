@@ -1,6 +1,6 @@
 """MATLAB's built-ins that MATLAB mode's start does not need, for lib/_matlab.py: fread and fwrite, containers.Map
-and its functions (keys, values, isKey, remove), sinpi, cospi, reallog, realsqrt, num2hex, bsxfun, compose and
-readmatrix.  Loaded lazily: lib/_matlab.py registers each name as a stub that imports this module the first time
+and its functions (keys, values, isKey, remove), sinpi, cospi, reallog, realsqrt, num2hex, bsxfun, compose,
+readmatrix, substruct, subsref and subsasgn.  Loaded lazily: lib/_matlab.py registers each name as a stub that imports this module the first time
 one of them is called, so it is in the lazy matlab-more chunk (web/lib-chunks.mts); importing it registers the
 real built-ins over the stubs.  The containers.Map object itself (MapObj) stays in lib/_matlab.py, where
 indexing, display and size reach it.
@@ -312,6 +312,80 @@ def remove_(m, ks):
     for k in _map_keylist(m, ks):
         m.d.pop(m.key(k), None)
     return m
+
+
+# ------------------------------------------------------------------ substruct, subsref, subsasgn
+
+def _subs_text(v):
+    """a character vector's or a string scalar's text, or None for anything else"""
+    if type(v) is Str:
+        return v.s
+    return _text(v) if type(v) is Char and _numel(v) and len(_dims(v)) == 2 and _dims(v)[0] == 1 else None
+
+
+def _subs_level(kind, subs, fname):
+    """one level of indexing: ("p" or "b", its arguments) or ("f", a field's name)"""
+    kind = _subs_text(kind)
+    if kind == ".":
+        name = _subs_text(subs)
+        if name is None:
+            raise _err(fname + ": the subscript of '.' must be a name: a character vector or a string scalar.")
+        return "f", name
+    if kind not in ("()", "{}"):
+        raise _err(fname + ": the type of indexing must be '()', '{}' or '.'.")
+    if type(subs) is not Cell:
+        raise _err(fname + ": the subscripts of '%s' must be in a cell array." % kind)
+    return "p" if kind == "()" else "b", list(subs.a)
+
+
+@_bs("substruct")
+def substruct_(*args):
+    """S = substruct(type1, subs1, ...): the structure array that describes levels of indexing"""
+    if not args or len(args) % 2:
+        raise _err("substruct: the arguments must be pairs, a type of indexing and its subscripts.")
+    for kind, subs in zip(args[::2], args[1::2]):
+        _subs_level(kind, subs, "substruct")
+    return _m.Struct([{"type": cp(t), "subs": cp(v)} for t, v in zip(args[::2], args[1::2])], (1, len(args) // 2), ["type", "subs"])
+
+
+def _subs_path(S, fname):
+    if type(S) is not _m.Struct or set(S.fields) != {"type", "subs"} or not S.a:
+        raise _err(fname + ": the second argument must be a structure with the fields type and subs, as substruct makes it.")
+    return [_subs_level(e["type"], e["subs"], fname) for e in S.a]
+
+
+@_bi("subsref")
+def subsref_(nargout, A, S):
+    """B = subsref(A, S): A indexed as S says, A{1}.f(2) for a structure array of three levels"""
+    path = _subs_path(S, "subsref")
+    n = len(path)
+    for k, (kind, arg) in enumerate(path):
+        last = k == n - 1
+        if kind == "p":
+            A = _m.paren(A, arg, nargout if last else 1)
+            if last:
+                return [cp(x) for x in A] if type(A) is list else cp(A)
+        elif not last:
+            # (x.name(args): a method uncalled, which the arguments call)
+            A = _m.brace_b(A, arg) if kind == "b" else _m.mfield(A, arg) if path[k + 1][0] == "p" else _m.field_b(A, arg)
+        elif kind == "f" and _m._is_method(A, arg):
+            # (a method, called once, with the whole array)
+            r = _m.field_n(A, arg, nargout)
+            return [cp(x) for x in r] if type(r) is list else cp(r)
+        elif nargout > 1:
+            vals = _m.brace_cs(A, arg) if kind == "b" else _m.field_cs(A, arg)
+            return [cp(x) for x in vals[:nargout]] + [NOVAL] * (nargout - len(vals))
+        else:
+            return cp(_m.brace(A, arg) if kind == "b" else _m.field(A, arg))
+
+
+@_bs("subsasgn")
+def subsasgn_(A, S, B):
+    """C = subsasgn(A, S, B): A after B is assigned to the part that S says"""
+    path = _subs_path(S, "subsasgn")
+    if path[-1][0] == "p" and _m._isempty_double(B):
+        raise _err("subsasgn: [] assigned to elements in parentheses is not supported in Sagebrush; delete them with A(index) = [].")
+    return _m.assign(cp(A), path, cp(B))
 
 
 # ------------------------------------------------------------------ sinpi, cospi, reallog, realsqrt
