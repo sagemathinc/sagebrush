@@ -2863,7 +2863,7 @@ class MPolynomial:
                 if R._base is _sa().QQ and S.base_ring().characteristic():
                     _frac_more()._check_values(R._base, [v], "*")
                 if S.base_ring() is _sa().QQ and R.characteristic():
-                    if any(e[i] and any(k and j != i and isinstance(new.get(j, R.zero()), MPolynomial) and new.get(j, R.zero())._ring is R
+                    if not R._base.is_field() or any(e[i] and any(k and j != i and isinstance(new.get(j, R.zero()), MPolynomial) and new.get(j, R.zero())._ring is R
                                         for j, k in enumerate(e)) for e in self._d):
                         # (a coefficient reduces u + 1/2, but y*(u + 1/2) has no parent)
                         raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (R, _parent_text(v)))
@@ -4109,6 +4109,10 @@ def _with_matrices(f, vals):
     from _sage_ffmat import FFMatrix
     B = f._ring._base
     used = [i for i in range(len(vals)) if any(e[i] for e in f._d)]
+    if not any(isinstance(vals[i], MPolynomial) for i in used):
+        # (matrices and numbers: their own arithmetic, but 1/2 is 3 modulo 5)
+        reduces = lambda v: _is_matrix(v) and v.base_ring() is _sa().QQ and _ring_kind(B) in ("mod", "ff") and B.is_field()
+        return [v.change_ring(B) if i in used and reduces(v) else v for i, v in enumerate(vals)]
     for i in used:
         v = vals[i]
         P = v.base_ring() if _is_matrix(v) or isinstance(v, MPolynomial) or _univariate_ring(v) is not None else _sa().parent(v)
