@@ -37,6 +37,8 @@ const kept = (id: string) => { const t = readDrafts()[id] ?? ""; had.set(id, t);
 //  words (HOST_EARLY), which follow that draft once this page is closed; the draft itself once that one is gone.)
 /** The chats whose text this page typed last: one that goes from the storage for want of room stays here. */
 const typed = new Set<string>();
+/** when each was typed last */
+const when = new Map<string, number>();
 /** Closed pages' words that are in a chat's box here, and not yet stored as its draft: let go of once they are, or once
  *  the box was emptied (sent, taken out); never put in it a second time. */
 const taken = new Map<string, Early[]>();
@@ -152,14 +154,16 @@ function writeDrafts() {
   // (no room for the shown chat's own beside what other tabs have for it: theirs stay, and of this page's the last copy
   //  that had room)
   const here = draftOf ?? "";
-  const alone = () => size(d[here] === undefined ? {} : { [here]: d[here] }, l.filter((e) => e.chat === here)) > draftsMax();
+  // (words the draft has now go once it's stored: not counted twice)
+  const twice = (e: Early) => { const t = draftsPending.get(e.chat); return !!t?.trim() && !beside.has(e.chat) && d[e.chat] === t && !letGo([e], e.chat).length; };
+  const alone = () => size(d[here] === undefined ? {} : { [here]: d[here] }, l.filter((e) => e.chat === here && !twice(e))) > draftsMax();
   if (draftsPending.get(here)?.trim() && alone()) {
     if (beside.has(here)) l = [...l.filter((e) => !own(e, here)), ...l0.filter((e) => own(e, here))];
     else if (was[here] === undefined) delete d[here]; else d[here] = was[here];
   }
   // (still none: words from before it was known whose the hosts are, which have no bound. The others don't make way for those)
   const counted = !alone();
-  while (others.length && size(d, counted ? l : []) > draftsMax()) others.shift()!.go();
+  while (others.length && size(d, counted ? l.filter((e) => !twice(e)) : []) > draftsMax()) others.shift()!.go();
   if (l.length !== l0.length || l.some((e, i) => e !== l0[i])) {
     if (l.some((e) => e.page === page)) hold();
     writeEarly(l);
@@ -206,7 +210,7 @@ const own = (e: Early, id: string) => e.chat === id && e.page === page;
 function keepApart(l: Early[], id: string, text: string): Early[] {
   if (!text.trim()) return letGo(l, id);
   if (JSON.stringify(text).length > draftMax() || l.some((e) => own(e, id) && e.text === text)) return l;
-  return [...letGo(l, id), { chat: id, page, of: ofHost(id) ? ownerNow() ?? of : "", at: Date.now(), text }];
+  return [...letGo(l, id), { chat: id, page, of: ofHost(id) ? ownerNow() ?? of : "", at: when.get(id) ?? Date.now(), text }];
 }
 /** `l` without this page's words for a chat, and without those of closed pages its box has taken in. */
 function letGo(l: Early[], id: string): Early[] { const its = taken.get(id) ?? []; return l.filter((e) => !own(e, id) && !its.some((x) => same(x, e))); }
@@ -288,6 +292,7 @@ export function putDraft(id: string, text: string, now = false) {
     sayUnkept();
     return;
   }
+  if (draftsPending.get(id) !== text) when.set(id, Date.now());
   draftsPending.set(id, text);
   typed.add(id);
   tooLong.delete(id);
