@@ -283,20 +283,25 @@ for x in (
 `);
 });
 
-// Original evaluator at 100 bits. Conjugation formed its parts at
-// double precision, so these digits carry no certification claim.
+// A conjugate past 53 bits is evaluated at that precision (its parts were doubles: 16 right digits of 28), so a function
+// with a 53-bit evaluator only is refused inside one as it is outside.
 test("base precision and errors survive fallback through conjugation", () => {
   assert.equal(sage(`
 z = conjugate(erf(1+I))
-print(z.n(100))
-print(numerical_approx(sin(1)+z*sqrt(2), 100))
-try:
-    print(N(erf(1), 100))
-except NotImplementedError as err:
-    print(err)
-`), `1.3161512816979477058509928611 - 0.19045346923783462722568060599*I
-2.7027899775198660665092641397 - 0.26934187919715277973551278010*I
+print(z.n())
+for f in (lambda: z.n(100), lambda: numerical_approx(sin(1)+z*sqrt(2), 100), lambda: N(erf(1), 100)):
+    try:
+        print(f())
+    except NotImplementedError as err:
+        print(err)
+print(conjugate(zeta(3)*(1+I)).n(100))
+print(conjugate(arcsin(arcsin(2))).n(100))
+`), `1.31615128169795 - 0.190453469237835*I
 erf at more than 53 bits is not available in sagebrush yet
+erf at more than 53 bits is not available in sagebrush yet
+erf at more than 53 bits is not available in sagebrush yet
+1.2020569031595942853997381615 - 1.2020569031595942853997381615*I
+0.81332722168924065193587254744 + 1.4057648452194793831946771760*I
 `);
 });
 
