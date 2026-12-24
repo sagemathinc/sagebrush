@@ -2603,7 +2603,7 @@
   "rill-tests/df/test_89.R#column-without-a-name": {
    "class": "not-implemented",
    "reason": "merge() of a data frame with an empty column name is refused: R names some of them Var.2 (B)",
-   "sha256": "261faaa644582798be4596cddb1554603456d6a2e760c8e5c171fca79e5b4882"
+   "sha256": "c7d69d9e8444ae54d004901dca0110182b2318bd1642750781233fe1e329572a"
   },
   "rill-tests/df/test_89.R#incomparables-text-beside-numbers": {
    "class": "not-implemented",
