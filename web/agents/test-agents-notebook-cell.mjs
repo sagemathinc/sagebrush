@@ -37,6 +37,8 @@ try {
     await P.navigate(`${site}/agents/?ui=next&editor=new&speed=20&setup=0`);
     await until(P, `document.readyState === "complete" && !!document.querySelector("#editor textarea, #editor .mb-block")`);
     if (first) { await until(P, `(${"(() => { const e = document.querySelector('#editor textarea, #editor .mb-block'); for (const t of ['pointerdown', 'pointerup']) e?.dispatchEvent(new PointerEvent(t, { bubbles: true })); return !!document.querySelector('#editor .me'); })()"})`); }
+    // (the browser's own files, there a moment after the page)
+    await until(P, `!!globalThis[Symbol.for("sagebrush.file-locations.v1")]?.registered.get("browser")`);
     await P.ev(`(async () => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")]; await R.registered.get("browser").createByPerson(${JS("/" + name)}, new TextEncoder().encode(${JS(doc)})); return true; })()`);
     const row = `[...document.querySelectorAll("nav.side *")].find((e) => !e.children.length && e.textContent.trim() === ${JS(name)})`;
     await until(P, `!!${row}`);
