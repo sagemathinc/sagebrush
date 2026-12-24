@@ -1880,7 +1880,20 @@ class GenericGraph:
         labels[0] = label
 
     def cartesian_product(self, other):
-        """The graph on pairs, adjacent along one coordinate at a time."""
+        """The graph on pairs, adjacent along one coordinate at a time; refused for a graph that allows multiple edges,
+        as in Sage, and for another one that has them.
+
+        EXAMPLES::
+
+            sage: P = Graph([(0, 1)]); P.cartesian_product(P).size()
+            4
+            sage: P.cartesian_product(Graph([(0, 1), (0, 1)], multiedges=True))
+            Traceback (most recent call last):
+            ...
+            ValueError: cartesian_product does not support graphs that allow multiedges
+        """
+        if self.allows_multiple_edges() or other.has_multiple_edges():
+            raise ValueError("cartesian_product does not support graphs that allow multiedges")
         if self.is_directed() != other.is_directed():
             raise TypeError("the graphs should be both directed or both undirected")
         # Admit the vertex dictionaries and the two sets of lifted edges
@@ -1892,7 +1905,7 @@ class GenericGraph:
         if need > limit:
             import _memguard
             raise _memguard.memory_guard("A graph on %d vertices" % (m * n), need, limit, "one graph")
-        product = DiGraph() if self.is_directed() else Graph()
+        product = (DiGraph if self.is_directed() else Graph)(loops=self.has_loops() or other.has_loops())
         product.add_vertices((u, v) for u in self for v in other)
         for u, w in self.edges(labels=False, sort=False):
             for v in other:
