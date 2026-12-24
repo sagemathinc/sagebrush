@@ -13,6 +13,7 @@ const MESSAGES = {
   changed: "This file changed on disk since you opened it.",
   host: "The file in the project isn't the version you last saved here (the project was moved or restored).",
   unreadable: "The file on disk can't be read as a notebook (changed in another program?).",
+  refused: "You made changes here while this file couldn't be opened. It can be read again now.",
   missing: "This file was deleted or renamed in CoCalc. Save as copy keeps your changes.",
   unknown: "This file changed on disk. Checking it again in the project: Reload and Overwrite come back once it's read.",
 };
@@ -39,7 +40,7 @@ export function diskChangedDialog({ store, notebook, root, doc = globalThis.docu
   const say = () => {
     const d = store.lastDisk;
     const p = store.problem ?? "";
-    text.textContent = d?.unknown ? MESSAGES.unknown : d?.missing ? MESSAGES.missing : /moved or restored/.test(p) ? MESSAGES.host : d && d.doc === null ? MESSAGES.unreadable : /again/.test(p) ? `${MESSAGES.changed} It changed again.` : MESSAGES.changed;
+    text.textContent = d?.unknown ? MESSAGES.unknown : d?.missing ? MESSAGES.missing : /moved or restored/.test(p) ? MESSAGES.host : d && d.doc === null ? MESSAGES.unreadable : /couldn't be opened/.test(p) ? MESSAGES.refused : /again/.test(p) ? `${MESSAGES.changed} It changed again.` : MESSAGES.changed;
     detail.textContent = store.state === "held" ? "Saving is paused for this file until you choose." : "Your changes since then are kept until you choose.";
     sayDraft();
     reload.disabled = !d || d.doc === null; // (never "reload" a file that isn't a notebook, or one that's gone)

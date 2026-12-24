@@ -1268,6 +1268,60 @@ Refs: \ref{a}, \ref{b}, \ref{c}, \ref{d}.`),
   check("tag-one-token", tdoc("\\begin{align}a&=b\\tag Z\\label{e}\\end{align}\nSee \\ref{e}.").startsWith("See Z."), tdoc("\\begin{align}a&=b\\tag Z\\label{e}\\end{align}\nSee \\ref{e}."));
   check("tag-empty", tdoc("\\begin{equation}a\\tag{}\\label{e}\\end{equation}\nSee [\\ref{e}], \\eqref{e}.").startsWith("See [], ()."), tdoc("\\begin{equation}a\\tag{}\\label{e}\\end{equation}\nSee [\\ref{e}], \\eqref{e}."));
   check("tag-starred-display-is-an-equation", tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\autoref{e}.", "\\usepackage{hyperref}").startsWith("See Equation Z.") && tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\cref{e}.", "\\usepackage{cleveref}").startsWith("See eq. (Z)."), [tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\autoref{e}.", "\\usepackage{hyperref}"), tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\cref{e}.", "\\usepackage{cleveref}")]);
+  // (\[..\] with a \tag: the same; a \label after it is the section's, and so is one in $$..$$, which has no \tag in LaTeX)
+  const tagged = (o, c) => tdoc("\\section{S}" + o + "x\\tag{Z}\\label{e}" + c + "\\label{s}\nSee \\ref{e}, \\eqref{e}, \\ref{s}.");
+  check("tag-in-bracket-display", tagged("\\[", "\\]").startsWith("See Z, (Z), 1."), tagged("\\[", "\\]"));
+  check("tag-in-dollars-is-not-a-label", tagged("$$", "$$").startsWith("See 1, (1), 1."), tagged("$$", "$$"));
+  const brk = tdoc("\\begin{equation*}\\begin{aligned}a\\\\tag{b}\\end{aligned}\\tag{Z}\\label{e}\\end{equation*}\nSee \\ref{e}.");
+  check("tag-not-after-a-line-break", brk.startsWith("See Z."), brk);
+  // (Codex round 1 of #23016, each text pdflatex's: a footnote's label in the display is the footnote's; a longer command
+  //  isn't \tag; an unbraced tag makes a label in align, gather and multline alone; \theequation in a tag; its spaces)
+  for (const [n, b, want] of [
+    ["footnote-label", "\\section{S}\\[x\\footnote{Note\\label{f}}\\tag{Z}\\label{e}\\]See \\ref{f}, \\eqref{e}.", "See 1, (Z)."],
+    ["second-footnote-label", "\\section{S}Q\\footnote{q}\\begin{equation}x\\footnote{Note\\label{f}}\\tag{Z}\\label{e}\\end{equation}See \\ref{f}, \\eqref{e}.", "See 2, (Z)."],
+    ["only-a-footnote-label", "\\begin{equation*}x\\footnote{Note\\label{e}}\\tag{Z}\\end{equation*}See \\ref{e}.", "See 1."],
+    ["longer-name", "\\[\\tagger(x)\\tag{Z}\\label{e}\\]See \\ref{e}, \\eqref{e}.", "See Z, (Z)."],
+    ["unbraced", "\\[x\\tag Z\\label{e}\\]See \\ref{e}, \\eqref{e}.", "See ??, (??)."],
+    ["unbraced-equation", "\\begin{equation}x\\tag Z\\label{e}\\end{equation}See \\ref{e}.", "See ??."],
+    ["unbraced-gather", "\\begin{gather}x\\tag Z\\label{e}\\end{gather}See \\ref{e}.", "See Z."],
+    ["theequation", "\\begin{equation}a\\end{equation}\\[x\\tag{\\theequation}\\label{e}\\]See \\ref{e}, \\eqref{e}.", "See 1, (1)."],
+    ["theequation-numbered", "\\begin{equation}a\\end{equation}\\begin{equation}b\\tag{\\theequation a}\\label{e}\\end{equation}\\begin{equation}c\\label{c}\\end{equation}See \\ref{e}, \\ref{c}.", "See 1a, 2."],
+    ["theequation-align", "\\begin{align}p\\\\x\\tag{\\theequation'}\\label{e}\\end{align}See \\ref{e}.", "See 1’."],
+    ["alph-equation", "\\setcounter{equation}{2}\\[x\\tag{\\alph{equation}}\\label{e}\\]See \\ref{e}.", "See b."],
+    ["forward-in-a-tag", "See $\\eqref{e}$. \\[x\\tag{\\ref{a}a}\\label{e}\\]\\begin{equation}y\\label{a}\\end{equation} Then \\eqref{e}.", "See (1a)."],
+    ["forward-cite-in-a-tag", "See $\\eqref{e}$. \\[x\\tag{A\\cite{k}}\\label{e}\\] Then.\\begin{thebibliography}{9}\\bibitem{k}K\\end{thebibliography}", "See (A[1])."],
+  ]) { const t = tdoc(b, "\\DeclareMathOperator{\\tagger}{tag}"); check("tag-" + n, t.startsWith(want) && !t.includes("arabic"), t.slice(0, 200)); }
+  // (\numberthis and its like: the counter's change inside the formula, then the tag)
+  const nt = (c) => "\\newcommand\\numberthis{" + c + "\\tag{\\theequation}}\\begin{equation}z\\end{equation}\\begin{align*}a&=b\\\\c&=d\\numberthis\\label{a}\\\\e&=f\\\\g&=h\\numberthis\\label{b}\\end{align*}\\begin{equation}y\\label{c}\\end{equation}\\[u\\numberthis\\label{d}\\]\\[\\setcounter{equation}{8}k\\tag{\\theequation}\\label{f}\\]See \\ref{a}, \\ref{b}, \\ref{c}, \\ref{d}, \\ref{f}.";
+  for (const [n, c] of [["addtocounter", "\\addtocounter{equation}{1}"], ["stepcounter", "\\stepcounter{equation}"], ["refstepcounter", "\\refstepcounter{equation}"]]) { const t = tdoc(nt(c)); check("tag-numberthis-" + n, t.startsWith("See 2, 3, 4, 5, 8."), t); }
+  // (Codex round 2: \theequation in a tag has the section or chapter the equations are numbered within, a document's own
+  //  \arabic{equation} hasn't; each text pdflatex's)
+  {
+    const wdoc = (cls, pre, body) => { const h = shown(new Engine().update("\\documentclass{" + cls + "}\n\\usepackage{amsmath}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n").chunks.join("")); return h.slice(h.lastIndexOf("See ")).split(".}")[0]; };
+    const nw = "\\numberwithin{equation}{section}", end = "\\begin{equation}y\\label{f}\\end{equation}\nSee \\eqref{e}, \\eqref{f}.";
+    for (const [n, cls, pre, body, want] of [
+      ["section", "article", nw, "\\section{S}\\[x\\stepcounter{equation}\\tag{\\theequation}\\label{e}\\]" + end, "See (1.1), (1.2)."],
+      ["section-refstep", "article", nw, "\\section{S}\\[x\\refstepcounter{equation}\\tag{\\theequation}\\label{e}\\]" + end, "See (1.1), (1.2)."],
+      ["section-numberthis", "article", nw + "\\newcommand\\numberthis{\\addtocounter{equation}{1}\\tag{\\theequation}}", "\\section{S}\\section{T}\\begin{align*}a&=b\\\\c&=d\\numberthis\\label{e}\\end{align*}" + end, "See (2.1), (2.2)."],
+      ["section-prime", "article", nw, "\\section{S}\\begin{equation}a\\end{equation}\\begin{equation}b\\tag{\\theequation$'$}\\label{e}\\end{equation}" + end, "(1.2)."],
+      ["section-arabic", "article", nw, "\\section{S}\\[x\\stepcounter{equation}\\tag{\\arabic{equation}}\\label{e}\\]" + end, "See (1), (1.2)."],
+      ["own-format", "article", "\\renewcommand{\\theequation}{E\\arabic{equation}}", "\\[x\\stepcounter{equation}\\tag{\\theequation}\\label{e}\\]\nSee \\eqref{e}.", "See (E1)."],
+      ["chapter", "book", "", "\\chapter{C}\\[x\\stepcounter{equation}\\tag{\\theequation}\\label{e}\\]" + end, "See (1.1), (1.2)."],
+      ["before-a-chapter", "book", "", "\\[x\\stepcounter{equation}\\tag{\\theequation}\\label{e}\\]" + end, "See (1), (2)."],
+      ["appendix", "book", "", "\\appendix\\chapter{C}\\[x\\stepcounter{equation}\\tag{\\theequation}\\label{e}\\]" + end, "See (A.1), (A.2)."],
+    ]) { const t = wdoc(cls, pre, body); check("tag-theequation-" + n, t.includes(want) && !t.includes("arabic"), t.slice(0, 200)); }
+  }
+  // (a footnote in a formula: the mark there, after a superscript too, its text at the foot, the next one's number)
+  const fnm = new Engine().update("\\documentclass{article}\\begin{document}$x^2\\footnote{Two $y\\footnote{In}$ $z$.}+\\text{w\\footnote{Tx}}$ C\\footnote{Six}\\end{document}").chunks.join("");
+  check("footnote-in-math", !fnm.includes("katex-error") && ["Two ", "In", "Tx", "Six"].every((x) => fnm.slice(fnm.indexOf('<div class="footnotes">')).includes("</sup> " + x)) && !fnm.slice(0, fnm.indexOf('<div class="footnotes">')).includes("Tx") && />4<\/a><\/sup>/.test(fnm), fnm.replace(/<math[^]*?<\/math>/g, "").slice(-900));
+  const sp = tdoc("\\[x\\tag{ Z }\\label{e}\\]See [\\ref{e}], \\eqref{e}.").replace(/\u00a0/g, " ");
+  check("tag-spaces", sp.startsWith("See [ Z ], ( Z )."), sp.slice(0, 60));
+  // (the labels a tag looks at are its display's only: thousands of displays in a document with as many labels)
+  {
+    const big = (n) => { const t = "\\documentclass{article}\\usepackage{amsmath}\\begin{document}" + Array.from({ length: n }, (_, i) => "\\label{l" + i + "}T \\[x\\]\n\n").join("") + "\\end{document}"; new Engine().update(t, { cold: true }); const t0 = performance.now(); new Engine().update(t, { cold: true }); return performance.now() - t0; };
+    const a = Math.min(big(1000), big(1000)), b = Math.min(big(4000), big(4000));
+    check("displays-linear-in-labels", b < 12 * a + 200, { a, b });
+  }
   const tt = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\DeclareMathOperator{\\foo}{A\\cite{tr}}\n\\title{On $\\foo$}\\author{A}\\date{}\n\\begin{document}\n\\maketitle\n$\\foo$\n\\begin{thebibliography}{9}\n\\bibitem{tr} T.\n\\end{thebibliography}\n\\end{document}\n").chunks.join(""));
   check("cite-in-declared-operator-in-title", tt.includes("On A[1]") && !tt.includes("[?]"), tt.slice(0, 120));
   // (a title that names itself through math: rendered, ?? as LaTeX's first run)
@@ -2688,6 +2742,71 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   check("bib-repeated-field-first-wins", df?.get("title") === "First" && df?.get("year") === "2020" && df?.get("journal") === "Two" && df?.get("note") === "N", df && [...df]);
   const dupBbl = B.bibToBbl(["@article{x,author={Jane Doe},title={First},title={Second},journal={Journal},year={2020}}\n"], { all: false, keys: ["x"] });
   check("bib-repeated-field-bbl", /\\newblock First\./.test(dupBbl) && !/Second/.test(dupBbl), dupBbl);
+  // (a key with parentheses, "#", "=" or a quote in it; a quoted value with a line starting "@"; the @preambles, joined, before
+  //  the list: BibTeX 0.99d's .bbl for each, its lines as they are)
+  {
+    const all = (t) => B.bibToBbl([t], { all: true, keys: [], allAt: 0 }).replace(/\s+/g, " ").trim(), list = (n, t) => "\\begin{thebibliography}{" + n + "} " + t + " \\end{thebibliography}";
+    for (const [name, bib, want] of [
+      ["key-with-parentheses", '@misc{key(v2),title="X", author="A B"}\n@misc{k2,title="Y"}\n', list(1, "\\bibitem{k2} Y. \\bibitem{key(v2)} A~B. \\newblock X.")],
+      ["key-in-a-parenthesized-entry", '@misc(p1,title="Paren")\n@misc(p(2),title="Paren2")\n', list(1, "\\bibitem{p1} Paren. \\bibitem{p(2)} Paren2.")],
+      ["key-with-other-signs", '@misc{key#1,title="H"}\n@misc{a=b,title="E"}\n@misc{a"b,title="Q"}\n', list(1, "\\bibitem{a=b} E. \\bibitem{key#1} H. \\bibitem{a\"b} Q.")],
+      ["quoted-line-starting-at", '@misc{k1,title="First line\n@example second line", note="N"}\n@misc{k2,title="Y"}\n', list(1, "\\bibitem{k1} First line @example second line. \\newblock N. \\bibitem{k2} Y.")],
+      ["quoted-line-starting-at-to-the-end", '@misc{y,title="Contact\n@example"}\n@misc{x,title="X"}\n', list(1, "\\bibitem{y} Contact @example. \\bibitem{x} X.")],
+      ["preambles", '@preamble{"\\newcommand{\\noop}[1]{}" # " and more"}\n@string{s="Str"}\n@PREAMBLE(s # "tail")\n@misc{k2,title="\\noop{z}Y"}\n@preamble{"late"}\n', "\\newcommand{\\noop}[1]{} and moreStrtaillate " + list(1, "\\bibitem{k2} \\noop{z}y.")],
+    ]) { const got = all(bib); check("bib-" + name, got === want, got); }
+    // (the lines too, as BibTeX's .bbl has them: over 79 characters, broken at a space, so a "%" in a @preamble ends with its
+    //  line. A quoted value's line may end in "x=", be of any length, and an unclosed one ends at the "}" of its entry)
+    const raw = (t) => B.bibToBbl([t], { all: true, keys: [], allAt: 0 }), good = "\\begin{thebibliography}{1}\n\n\\bibitem{g}\nGood.\n\n\\end{thebibliography}\n", x55 = "x".repeat(55);
+    for (const [name, bib, want] of [
+      ["preamble-wrapped", '@preamble{"\\newcommand{\\xyz}{%' + x55 + ' Hello}"}\n@misc{g,title="Good"}\n', "\\newcommand{\\xyz}{%" + x55 + "\n  Hello}\n" + good],
+      ["preamble-of-79-characters", '@preamble{"' + "ab ".repeat(26) + 'c"}\n@misc{g,title="Good"}\n', "ab ".repeat(26) + "c\n" + good],
+      ["preamble-of-80-characters", '@preamble{"' + "ab ".repeat(26) + 'cd"}\n@misc{g,title="Good"}\n', "ab ".repeat(25) + "ab\n  cd\n" + good],
+      ["preamble-of-79-bytes", '@preamble{"' + "\u00e9".repeat(38) + ' ab"}\n@misc{g,title="Good"}\n', "\u00e9".repeat(38) + " ab\n" + good],
+      ["preamble-of-80-bytes", '@preamble{"' + "\u00e9".repeat(38) + ' abc"}\n@misc{g,title="Good"}\n', "\u00e9".repeat(38) + "\n  abc\n" + good],
+      ["preamble-ending-where-it-breaks", '@preamble{"' + "123456789 ".repeat(8) + '"}\n@misc{g,title="Good"}\n', "123456789 ".repeat(8).trim() + "\n" + good],
+      ["preamble-two-spaces-after-a-long-word", '@preamble{"' + "z".repeat(80) + ' "}\n@preamble{" abc"}\n@misc{g,title="Good"}\n', "z".repeat(80) + "\n  abc\n" + good],
+      ["key-with-one-parenthesis-far-from-its-comma", '@misc(p)' + " ".repeat(300) + ',title="Paren")\n', "\\begin{thebibliography}{1}\n\n\\bibitem{p)}\nParen.\n\n\\end{thebibliography}\n"],
+      ["quoted-line-ending-in-equals", '@misc{a,title="Contact\n@example x=",note="Keep"}\n', "\\begin{thebibliography}{1}\n\n\\bibitem{a}\nContact @example x=.\n\\newblock Keep.\n\n\\end{thebibliography}\n"],
+      ["key-ends-in-a-parenthesis", '@misc(p(2) )\n', "\\begin{thebibliography}{1}\n\n\\bibitem{p(2)}\n\n\n\\end{thebibliography}\n"],
+      ["key-far-from-its-comma", '@misc(p(2)' + " ".repeat(300) + ',title="Paren")\n', "\\begin{thebibliography}{1}\n\n\\bibitem{p(2)}\nParen.\n\n\\end{thebibliography}\n"],
+      ["key-with-a-no-break-space", '@misc{foo\u00a0bar,title="X"}\n', "\\begin{thebibliography}{1}\n\n\\bibitem{foo\u00a0bar}\nX.\n\n\\end{thebibliography}\n"],
+    ]) { const got = raw(bib); check("bib-" + name, got === want, got); }
+    const fields = (t, k) => Object.fromEntries(B.parseBib(t).entries.get(k)?.fields ?? []);
+    const long = "x ".repeat(5100), lf = fields('@misc{a,note="See\n@example ' + long + 'end",title="Title"}\n', "a");
+    check("bib-quoted-line-long", lf.title === "Title" && lf.note === "See @example " + long + "end", [lf.title, lf.note?.length]);
+    const ub = '@misc{a,title="Open}\n@misc{b,title=jan # ", 2025"}\n';
+    check("bib-unclosed-quote-ends-at-its-brace", fields(ub, "a").title === "Open" && fields(ub, "b").title === "January, 2025", [fields(ub, "a"), fields(ub, "b")]);
+    // (a "}" too many takes neither the entries after it nor, unlike BibTeX, the fields after its value)
+    const ks = (t) => [...B.parseBib(t).entries.keys()].join(), eb = fields('@misc{a,title="A {B}} C",author={X Y},year=1999}\n@misc{d,title={Dee}}\n', "a");
+    check("bib-unclosed-quote-then-a-brace", ks('@misc{a,title="A {B",year=1999}\n@misc{b,title={Bee}}\n@misc{c,title={Cee}}\n}\n@misc{d,title={Dee}}\n') === "a,b,c,d" && ks('@misc{a,title="A {B",year=1999}\n@misc{b,title={Bee}}}\n@misc{d,title={Dee}}\n') === "a,b,d", ks('@misc{a,title="A {B",year=1999}\n@misc{b,title={Bee}}}\n@misc{d,title={Dee}}\n'));
+    const sg = ['@misc{a,title="Un}\n@misc(d,title="# Dee")\n', '@misc{a,title="A {B",year=1999}\n@misc{b,title={Bee}}}\n@misc(d,title="# Dee")\n'].map(ks);
+    check("bib-unclosed-quote-then-a-sign-in-parentheses", sg.join(" ") === "a,d a,b,d", sg);
+    check("bib-quoted-with-a-brace-too-many", eb.title === "A {B}} C" && eb.author === "X Y" && eb.year === "1999", eb);
+    // (of the @preambles, only one whose group stays open is left out: here a comment has the "}", on a line of its own or not)
+    check("bib-preamble-open-by-a-comment", raw('@preamble{"\\newcommand{\\xyz}{%\nHello}"}\n@misc{g,title="Good"}\n') === good && raw('@preamble{"\\def\\a{A}"}\n@preamble{"\\newcommand{\\xyz}{%\nHello}"}\n@misc{g,title="Good"}\n') === "\\def\\a{A}\n" + good, raw('@preamble{"\\def\\a{A}"}\n@preamble{"\\newcommand{\\xyz}{%\nHello}"}\n@misc{g,title="Good"}\n'));
+    { const got = raw('@preamble{"\\newcommand{\\xyz}{%' + x55 + ' Hello}"}\n@preamble{"\\newcommand{\\abc}{%\nHello}"}\n@misc{g,title="Good"}\n'); check("bib-preamble-wrapped-kept", got === "\\newcommand{\\xyz}{%" + x55 + "\n  Hello}\n" + good, got); }
+    // (and those which only together close a group are kept, as TeX reads them)
+    { const got = raw('@preamble{"\\def\\a{{\\}}"}\n@preamble{"\\{}"}\n@misc{g,title="Good"}\n'); check("bib-preambles-close-together", got === "\\def\\a{{\\}}\\{}\n" + good, got); }
+    // (a file of values never closed: each looked through once, not to the file's end each time)
+    const t1 = performance.now(); for (const u of ['@misc{k,title="Un\n', '@misc(k,title="\n@x {"} ', '@misc{k,title="\n@x {', '@misc(k,title="a\n@x b "c ', '@preamble{"{%\n"}\n', "@a{"]) raw(u.repeat(40000));
+    check("bib-unclosed-values-quick", performance.now() - t1 < 4000, Math.round(performance.now() - t1));
+    // (never closed, the entries after it still read, unlike BibTeX, which stops there; many of them in a moment)
+    const un = B.parseBib('@misc{k1,title="Unclosed\n@misc{k2,title="Y"}\n@misc{k3,title="W"}\n@misc{k4,title="Open\n@misc(k5,title="V")\n'), t0 = performance.now(), many = B.parseBib('@misc{k,title="{Unclosed\n'.repeat(100000) + '@misc{z,title="Z"}\n@misc{end,title={E}}\n');
+    check("bib-quoted-never-closed", [...un.entries.keys()].join() === "k1,k2,k3,k4,k5" && un.entries.get("k5").fields.get("title") === "V" && un.entries.get("k1").fields.get("title") === "Unclosed" && un.entries.get("k2").fields.get("title") === "Y" && many.entries.has("end") && performance.now() - t0 < 2000, [[...un.entries.keys()], Math.round(performance.now() - t0)]);
+    // (unlike BibTeX, whose .bbl LaTeX stops at: an entry without a key, or a @preamble with a group left open, takes nothing
+    //  after it; a next entry's value starting with a sign isn't the open quote's end; "@misc(k)" is k)
+    const shown = (t) => new Engine().update("\\documentclass{article}\n\\begin{document}\nA.\n\n" + B.bibToBbl([t], { all: true, keys: [], allAt: 0 }) + "\n\\end{document}\n", { cold: true }).chunks.join("");
+    const G = '@misc{g,title="Good"}\n@misc{h,title="Fine"}\n';
+    for (const [name, t] of [["no-key", '@article{author={A B}, title={T}, year={2001}}\n' + G], ["no-key-next-line", '@article{\n author={A B}, title={T}}\n' + G], ["key-in-braces", '@misc{{a},title="A"}\n' + G], ["open-preamble", '@preamble("\\newcommand{\\x}[1]{#1")\n' + G], ["open-quote-then-a-sign", '@misc{a,title="Un}\n@misc{g,title="# Good"}\n@misc{h,title="Fine"}\n'], ["open-quote-then-quoted-comment", '@misc{a,title="Un}\n@misc{g,title={Good}} a comment "quoted" here\n@misc{h,title="Fine"}\n']]) { const h = shown(t); check("bib-goes-on-after-" + name, /Good/i.test(h) && /Fine/.test(h) && !(name.startsWith("open-quote") && B.parseBib(t).entries.size !== 3), h.slice(0, 300)); }
+    // (lines are measured in bytes: the accents in this comment move the break before "Revue", so TeX reads the whole name)
+    const revue = raw('@preamble{"\\def\\revue{% nom de la revue pour les r\u00e9f\u00e9rences r\u00e9dig\u00e9es en fran\u00e7ais\n  Revue des sciences}"}\n@article{a,author="A. Martin",title="Test",journal="\\revue",year=2025}\n');
+    check("bib-preamble-wrapped-by-bytes", revue.startsWith("\\def\\revue{% nom de la revue pour les r\u00e9f\u00e9rences r\u00e9dig\u00e9es en fran\u00e7ais\n  Revue des sciences}\n\\begin{thebibliography}")
+      && /Revue des sciences, 2025\./.test(new Engine().update("\\documentclass{article}\n\\begin{document}\nA.\n\n" + revue + "\n\\end{document}\n", { cold: true }).chunks.join("").replace(/<[^>]*>/g, "")), revue);
+    check("bib-parenthesized-key-alone", [...B.parseBib("@misc(k)\n@misc( j , title={J})\n").entries.keys()].join() === "k,j", [...B.parseBib("@misc(k)\n@misc( j , title={J})\n").entries.keys()]);
+    // (the preamble's macro is the list's: nothing said of it, nothing shown)
+    const doc = new Engine().update("\\documentclass{article}\n\\begin{document}\nA \\cite{k}.\n\n" + B.bibToBbl(['@preamble{"\\newcommand{\\noop}[1]{}"}\n@misc{k,title={{\\noop{1973}Title}}}\n'], { all: false, keys: ["k"] }) + "\n\\end{document}\n", { cold: true });
+    check("bib-preamble-macro-runs", !doc.problems.length && /Title\./.test(doc.chunks.join("")) && !/noop|1973/.test(doc.chunks.join("")), doc.problems.map((p) => p.name));
+  }
   // (#10123 review: only A-Z is folded, as BibTeX does; a field named with the Kelvin sign K (U+212A) is another field,
   //  before or after booktitle, so booktitle's value is used: "In {\em Proceedings}")
   const kelvin = B.bibToBbl(["@inproceedings{x,author={Jane Doe},title={Title},boo\u212Atitle={Extra},booktitle={Proceedings},year=2020}\n"

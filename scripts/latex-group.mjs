@@ -256,7 +256,11 @@ export const LATEX_LAZY_CAPS = {
   //  3,363 / 1,511: Dec 18, Codex round 2 (an \ensuremath in nested text once; \cmidrule a \relax): 3,299 / 1,447
   //  measured + 64)
   //  3,363 / 1,521: Dec 22, gzip by Node's zlib, as the budget test measures (1,457 + 64; 1,447 was Bun's)
-  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 3363, gzip: 1521 },
+  //  4,436 / 2,025: Dec 19, a document's own math symbols from a symbol font (\DeclareMathSymbol's slots: wncy's Sha,
+  //  OT1/T1/OML letters and digits; the slots' parsing, classes, series and shapes here, not in the main group): 4,372 / 1,961 measured + 64)
+  //  5,390 / 2,374: Dec 20, Codex round 2 (an OT1 \mathalpha letter in a math alphabet's argument made the bare letter
+  //  the alphabet draws): 5,326 / 2,310 measured + 64 (the shipped build, Bun 1.4.4; gzip by Node's zlib, as the budget test)
+  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 5390, gzip: 2374 },
   // (geometry's options read into the document's page: engine/geometry.mjs, the worker's, fetched when a document loads
   //  geometry (#19956, moved out of the main group). 4,562 / 2,019: Dec 20 2026,
   //  4,498 raw (bun 1.4.5 build) / 1,955 gzip (Node v26 zlib, level 9) measured + 64)
@@ -264,7 +268,9 @@ export const LATEX_LAZY_CAPS = {
   //  sides in two columns (5,302 raw (bun 1.4.5 build) / 2,322 gzip (Node v26 zlib, level 9) measured + 64)
   //  6,648 / 2,995: Dec 23 2026, each option's registers as geometry reads them, more of the class's, nohead and the like
   //  (6,584 / 2,931 measured the same way + 64)
-  GEOMETRY: { label: "the LaTeX geometry chunk", raw: 6648, gzip: 2995 },
+  //  6,979 / 3,180: Dec 23 2026, \dimexpr's sums in a length, and a paper whose length can't be read said
+  //  (6,915 / 3,116 measured the same way + 64)
+  GEOMETRY: { label: "the LaTeX geometry chunk", raw: 6979, gzip: 3180 },
   // (the astronomy journal abbreviations' text, engine/journals.mjs, the worker's, fetched when a document uses one:
   //  \apj, \aap, \mnras and 46 more, in mnras's and AASTeX's forms. Dec 20 2026: a first cap, 2 KiB / 1 KiB, above a
   //  minified build's 1,783 / 709; set to CI's measurement + 64 once its size gate has run)
@@ -318,7 +324,9 @@ export const LATEX_LAZY_CAPS = {
   //  5,598 measured by CI on the shipped build of its merge with master, + 64)
   // (14,158 / 5,765: Dec 15 2026, 14,094 / 5,701 measured on the shipped build of #5734 merged with master after #5733
   //  (an @string's boundary spaces kept, and the stop after a .bib's last line), + 64)
-  BIB: { label: "the LaTeX .bib chunk", raw: 14158, gzip: 5765 },
+  // (14,813 / 6,051: Dec 23 2026, @preamble's text, keys with parentheses and quoted values with a line starting "@":
+  //  14,749 / 5,987 measured (bun 1.4.4, Node v24's zlib), + 64)
+  BIB: { label: "the LaTeX .bib chunk", raw: 14813, gzip: 6051 },
   // (TeX Live's package and class names and LaTeX's documented command names, web/latex/tex-names.ts: the worker's,
   //  fetched when a document loads a package the preview doesn't list or uses a command it doesn't know; names only,
   //  with engine/classify.mjs. 96,791 / 36,027: Dec 7 2026, 96,727 / 35,963 measured, + 64)

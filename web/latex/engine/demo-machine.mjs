@@ -1117,6 +1117,9 @@ export class Machine extends CoreMachine {
       //  chapters (amsbook's reset by them, not prefixed), and each counter reset by its parent's step, so \the<counter>
       //  reads as the class prints it; \thepart roman, or arabic, ARABIC_PART)
       const def = this.defThe.bind(this), book = hasChapters(cls), lv = LEVELS.slice(1);
+      // (the class's own \theequation, told from a document's \arabic{equation} by its space: the renderer adds the section
+      //  or the chapter the equations are numbered within, render.mjs's tagSrc)
+      def("equation", "\\arabic{ equation}");
       if (!ARABIC_PART.test(cls)) def("part", "\\Roman{part}");
       for (let k = depthOf(cls) < 3 ? 1 : 2; k < lv.length; k++) def(lv[k], "\\the" + lv[k - 1] + ".\\arabic{" + lv[k] + "}");
       // (scrbook's \thesection from the start one that asks the matter, \thesbpre, so a document's own is never written over)
@@ -1144,7 +1147,7 @@ export class Machine extends CoreMachine {
     P.prim("penalty", function () { this.scanInt(); });
     // \sb@geometry, the package's \geometry{...} (defined when it is loaded): in the preamble, its options, as
     //  \usepackage[...]{geometry}'s (geometry's own is the preamble's only)
-    P.prim("sb@geometry", function () { const a = this.toks2str(this.readArgRaw()); if (!this.getS("sb:indoc")) this.mark({ k: "geom", opt: a }); });
+    P.prim("sb@geometry", function () { const a = this.readArgRaw(), s = this.toks2str(a); if (!this.getS("sb:indoc")) this.mark({ k: "geom", opt: /^\s*\\/.test(s) ? s : this.toks2str(this.expanded(a)) }); });
     // \usepackage and \RequirePackage: natbib's options marked (how its citations look: numbers, sort, compress), then
     //  the core's
     // (natbib's other citations, defined as it loads: a document without it, or before it, may define these names itself;
@@ -1157,7 +1160,8 @@ export class Machine extends CoreMachine {
       // (geometry's options, its page: page.mjs)
       // (and \geometry defined, as the package defines it: a document's own \geometry, without the package, stays its own)
       if (names.split(",").some((x) => x.trim() === "geometry")) {
-        this.mark({ k: "geom", opt: optsOf("geometry") });
+        // (\PassOptionsToPackage's first; macros in them expanded, as LaTeX does)
+        this.mark({ k: "geom", opt: (this.getS("opt:pkg:geometry")?.data ?? []).concat(opt ? [opt] : []).map((o) => this.toks2str(this.expanded(o))).filter(Boolean).join(",") });
         this.defineMacro("geometry", meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@geometry")], long: false, prot: false }), true);
       }
       // (amsthm loaded: its theorem heads end with a period. By name, through a macro's text (\usepackage{\thmpkg}), or as
@@ -1627,6 +1631,7 @@ export class Machine extends CoreMachine {
         // (a lazy-owned counter step must be diagnosed just as its set/add request, including in an input)
         if (name === LAZY_COUNTER) this.mark({ k: "ctrset", name });
         this.pushArg(name); f.call(this, t);
+        if (name === "equation" && this.counterReg(name) >= 0) this.mark({ k: "ctrstep", name });
         if (!RENDER_OWNED.has(name) && this.counterReg(name) >= 0 && !this.resetByRenderer(name)) this.mark({ k: "rsc", name, num: this.theText(name) });
       }); }
     // \setcounter and \addtocounter: the core's, and the counter's new value marked for the renderer, whose own numbering

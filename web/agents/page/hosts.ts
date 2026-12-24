@@ -133,12 +133,19 @@ function askToPair(link: Pairing) {
   yes.onclick = async () => {
     yes.disabled = true; yes.textContent = "Pairing…"; msg.textContent = "";
     let r: Awaited<ReturnType<typeof pairFromLink>>;
-    const whose = await knowOwner(true), settled = whose === "out" ? await ownerLeft() : whose !== "unsure";
-    if (dropped || stop.signal.aborted) return;
-    if (!settled) { msg.textContent = UNSURE; yes.disabled = false; yes.textContent = "Try again"; return; }
-    // (as in Forget: stopped, or signed out, while the site is asked for its relays, and nothing is begun after)
-    const at = linkEpoch(), relays = await relaysFor(link.relay);
-    if (stop.signal.aborted || linkEpoch() !== at) return;
+    let relays: readonly string[] | null = null;
+    // (another tab said who is signed in while the site was asked for its relays, and the link is still this person's:
+    //  asked again whose it is, a few times)
+    for (let i = 0; i < 3 && !relays; i++) {
+      const whose = await knowOwner(true), settled = whose === "out" ? await ownerLeft() : whose !== "unsure";
+      if (dropped || stop.signal.aborted) return;
+      if (!settled) break;
+      // (as in Forget: stopped, or signed out, meanwhile, and nothing is begun after)
+      const at = linkEpoch(), found = await relaysFor(link.relay);
+      if (dropped || stop.signal.aborted) return;
+      if (linkEpoch() === at) relays = found;
+    }
+    if (!relays) { msg.textContent = UNSURE; yes.disabled = false; yes.textContent = "Try again"; return; }
     try { r = await pairFromLink(link, { relays, token: hostLinkAuth.token, name: browserName(), signal: stop.signal, onCode: () => { sent = true; no.disabled = true; } }); }
     catch (e) { r = { ok: false, message: String((e as Error)?.message ?? e).slice(0, 300) }; }
     finally { sent = false; no.disabled = false; }
