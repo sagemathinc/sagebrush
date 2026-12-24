@@ -43,3 +43,9 @@ mutate(d, across(c(a, b), ~ b %>% { sum(., .x) }))
 #-- pipe-across-l56
 library(dplyr, warn.conflicts=FALSE); d <- data.frame(a = 1:2, b = 3:4, g = c("u","v"))
 g <- function(d, k) d %>% mutate(across(c(a, b), ~ .x %>% { . + k })); g(d, 5)
+#-- field-named-dot
+library(dplyr, warn.conflicts=FALSE); d <- data.frame(a = 1:2, b = 3:4); v <- list(a = 10, . = 30)
+mutate(d, across(a, ~ v$.))
+#-- field-named-dot-outside-across
+library(dplyr, warn.conflicts=FALSE); d <- data.frame(a = 1:2, b = 3:4); v <- list(a = 10, . = 30)
+mutate(d, y = 2 %>% sum(., v$.)); v %>% { .$. }; mutate(d, across(a, function(x) 2 %>% sum(., v$.)))
