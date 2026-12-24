@@ -277,6 +277,13 @@ try {
   H.messages.setAgent(C, { handle: "quiet", tags: ["finance"] }); asked.length = 0;
   await click(`${dlg} .primary`); await until(`!document.querySelector("${dlg}")`);
   ok("HC-unseen", JSON.stringify(decided()) === JSON.stringify([["clone.make", { from: C, tags: [], summary: false, sensors: false }]]), "given a tag since: none was shown, so none is given", decided());
+  // (the chat list slow to come, and another chat opened meanwhile)
+  await showChat(B); await menuOf(B); await choose(); await until(`!!document.querySelector("${dlg} .primary:not(:disabled)")`, 8000);
+  let lists = 0; at["chat.list"] = async () => { await sleep(1000); lists++; };
+  await click(`${dlg} .primary`); await until(`!document.querySelector("${dlg}")`); await showChat(A);
+  for (let i = 0; i < 100 && !lists; i++) await sleep(50);
+  await sleep(500); delete at["chat.list"];
+  ok("HC-own-left", lists > 0 && await ev(`document.querySelector('#threads .thread.on')?.dataset.thread === "${A}"`), "another chat opened before the clone is shown: that one stays", [lists, await ev(who)]);
 
   // ---- a host with cloning off, and one from before it
   for (const [name, code] of [["off", -32003], ["old", -32601]]) {
