@@ -89,6 +89,8 @@ LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "d
 # (as.difftime of numbers never reads format and tz, and units only once tim is known to be numbers, R 4.5.3)
 LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime": {"format", "units", "tz"},
                 "xtabs": {"subset", "na.action"}, "ftable": {"subset"},
+                # (x, w, na.rm, however the call is written: stats/test_41 weighted-argument-order)
+                "weighted.mean": {"w", "na.rm"},
                 # (what is only drawn is never read with plot = FALSE, R 4.5.3: plots.py, graphics.py;
                 # graphics/test_15 unused-barplot, unused-hist, unused-boxplot)
                 "barplot": {"width", "space", "names.arg", "beside", "horiz", "density", "angle", "col", "border", "main",

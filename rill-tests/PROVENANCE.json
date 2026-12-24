@@ -1991,6 +1991,11 @@
    "out_sha256": "ccab571e26929b706f93086dbaffffb32ef014ff3ea62513e946acf8de7568c7",
    "r_sha256": "32baa76d6de76bff89fb4a89ea33e3206e318969763792784982a644702a9c01"
   },
+  "rill-tests/stats/test_41.R": {
+   "cases": 16,
+   "out_sha256": "571fa61b602e3159af687e0978cff9a163f83658d4c67f5df73e466ff12021f3",
+   "r_sha256": "af2d4fc09c25d8dd650df52a3dd732054453ebd2814069fceb1e831731d4b017"
+  },
   "rill-tests/stats/test_5.R": {
    "cases": 33,
    "out_sha256": "f9c6c9644de285dccb0d0d6d4e3971ddf4bf56df61440a9239d7f7718b1b475b",

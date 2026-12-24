@@ -19,7 +19,7 @@ which of NA and NaN comes out is as recorded (weighted-missing in the same file)
 import math
 
 from . import mem
-from .eval import PLAIN, NotSupported, RError, method_call, plain_error
+from .eval import PLAIN, NotSupported, RError, _DefaultCall, force_arg, method_call, plain_error
 from .values import MISSING, NULL, RVector
 
 _TWO53 = 9007199254740992.0
@@ -102,6 +102,23 @@ def _vector(v, what):
     return v
 
 
+def _same_shape(x, w):
+    from .base import _conform_arrays
+    try:
+        _conform_arrays(x, w, None)
+    except RError as err:
+        raise plain_error(err.message) from None
+
+
+def _refuse_methods(sess, x):
+    """R calls a program's own weighted.mean.numeric, .matrix, .default, ... for a value without a class attribute too
+    (weighted-own-methods in rill-tests/stats/test_41.R): refused."""
+    from .s3 import dispatch_class, find_method
+    for c in (*dispatch_class(x), "default"):
+        if find_method(sess, "weighted.mean." + c, sess.frame) is not None:
+            raise NotSupported("weighted.mean() with a method weighted.mean.%s of the program's own" % c)
+
+
 def _is_missing(e):
     return e is None or e != e
 
@@ -125,14 +142,16 @@ def weighted_mean_(sess, call, args):
         if name not in ("x", "w", "na.rm"):
             raise NotSupported("weighted.mean() with other arguments")
         given[name] = v
+    if type(call) is not _DefaultCall:
+        _refuse_methods(sess, given["x"])
     x = _vector(given["x"], "values")
-    w = given.get("w", MISSING)
+    w = force_arg(sess, given.get("w", MISSING))
     if w is not MISSING:
         w = _vector(w, "weights")
         # (before na.rm and the types are looked at: weighted-errors)
         if len(x.data) != len(w.data):
             raise RError("'x' and 'w' must have the same length", method_call(call, "weighted.mean.default"))
-    na_rm = given.get("na.rm", MISSING)
+    na_rm = force_arg(sess, given.get("na.rm", MISSING))
     if na_rm is not MISSING and not (type(na_rm) is RVector and na_rm.type == "logical" and len(na_rm.data) == 1
                                      and na_rm.data[0] is not None):
         raise NotSupported("weighted.mean(na.rm =) other than TRUE or FALSE")
@@ -141,6 +160,9 @@ def weighted_mean_(sess, call, args):
         raise plain_error("invalid 'type' (character) of argument")
     if x.type == "character" or w is not MISSING and w.type == "character":
         raise plain_error("non-numeric argument to binary operator")
+    if w is not MISSING and not na_rm:
+        # (na.rm = TRUE leaves two vectors without dims: weighted-shapes)
+        _same_shape(x, w)
     n = len(x.data)
     with mem.reserve(1, "double", (n if w is MISSING else 3 * n, "double")):
         if w is MISSING:
