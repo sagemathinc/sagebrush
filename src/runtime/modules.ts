@@ -67,6 +67,11 @@ export function isBuiltinModule(name: string): boolean {
 }
 
 export const mathIntrinsics = new WeakMap<object, string>();
+// Math's functions as compiled code calls them (src/jit/python-ops.ts): the module's own kernels on plain numbers. A
+// result that is not finite means only that the module's function has to answer (an infinite or NaN argument or
+// result, and every error). The key is the name and the number of arguments the kernel takes, "hypot/2": a kernel
+// would ignore one more.
+export const mathKernels = new Map<string, (...xs: number[]) => number>();
 export function newBuiltinModule(name: string, fill: (m: any) => void) {
   factories[name] = fill;
 }
@@ -1191,7 +1196,8 @@ newBuiltinModule("math", (m) => {
     const xb = Ty.asDoubleBits(x) ?? raise(T.TypeError, `must be real number, not ${typeName(x)}`);
     return { v: O.fv(xb)! as number, nan: () => O.floatFromBits(O.floatBits(xb, O.fv(xb)!)) };
   };
-  const unary = (name: string, f: (x: number) => number, ok: (x: number) => boolean = () => true, msg: string | null = null) =>
+  const unary = (name: string, f: (x: number) => number, ok: (x: number) => boolean = () => true, msg: string | null = null) => {
+    mathKernels.set(name + "/1", f);
     fn(m, name, (x: any) => {
       const v = F(x);
       if (v !== v && QUIET_NAN.has(name)) return O.mkfloat(v + v);
@@ -1205,6 +1211,22 @@ newBuiltinModule("math", (m) => {
       }
       return O.mkfloat(r);
     });
+  };
+  const finite = (x: number, y: number) => x - x === 0 && y - y === 0;
+  const K = (name: string, f: (...xs: number[]) => number) => mathKernels.set(name, f);
+  K("log2/1", (x) => (x > 0 ? CR.log2(x) : NaN));
+  K("log10/1", (x) => (x > 0 ? FD.log10(x) : NaN));
+  K("degrees/1", (x) => x * (180 / Math.PI));
+  K("radians/1", (x) => x * (Math.PI / 180));
+  K("log/1", (x) => (x > 0 ? glibcLog(x) : NaN));
+  K("log/2", (x, base) => (x > 0 && base > 0 ? glibcLog(x) / glibcLog(base) : NaN));
+  K("pow/2", (x, y) => (finite(x, y) ? glibcPow(x, y) : NaN));
+  K("atan2/2", (y, x) => (finite(x, y) ? CR.atan2(y, x) : NaN));
+  K("hypot/2", (x, y) => (finite(x, y) ? CR.hypotN([x, y]) : NaN));
+  K("fmod/2", (x, y) => (finite(x, y) ? x % y : NaN));
+  K("copysign/2", (x, y) => (y !== y ? NaN : y < 0 || Object.is(y, -0) ? -Math.abs(x) : Math.abs(x)));
+  K("gamma/1", (x) => (x > 0 ? PG.tgamma(x) : NaN));
+  K("lgamma/1", (x) => (x > 0 ? PG.lgamma(x) : NaN));
   m.pi = Math.PI;
   m.e = Math.E;
   m.tau = 2 * Math.PI;
@@ -2402,7 +2424,7 @@ export class MT {
     if (isinstance(x, T.int) && lookupType(typeOf(x), "_pyjs_numpy_scalar") !== true) x = O.index(x);
     // seed(None): 256 bits of os.urandom, as CPython (it was the clock)
     if (x === null || x === undefined) v = [...(require("crypto").randomBytes(32) as Uint8Array)].reduce((a, b) => (a << 8n) | BigInt(b), 0n);
-    else if (O.isPyInt(x)) v = BigInt(typeof x === "boolean" ? +x : x);
+    else if (O.isPyInt(x)) v = BigInt(x);
     // (anything else, a float say: its hash cast to unsigned, as CPython's random_seed; the exact hash, never a
     // double's rounding of it: hash(1.5) is 2^60 + 1)
     else v = BigInt.asUintN(64, BigInt(O.hashExact(x)));
@@ -2437,29 +2459,82 @@ export class MT {
   }
 }
 
+// _random.Random's instances: the generator behind a `$` name, so an attribute a subclass's instance sets (`mt`,
+// `random`) is the instance's own, never the runtime's.
+export class PyRandom {
+  // (a class over it adds no JS layout: bases together, and __class__ assignment; object.ts's objectType)
+  static $joins = true;
+  $g = new MT();
+}
 newBuiltinModule("_random", (m) => {
-  const RandomType = Ty.builtinTypeFor("Random", MT, "_random", (x: any = undefined) => {
-    const r = new MT();
-    r.seed(x === undefined ? null : x);
+  // (random_seed's argument: one, positional; none is None)
+  const seed = (r: PyRandom, what: string, args: any[]): null => {
+    if (args.length > 1) raise(T.TypeError, `${what} expected at most 1 argument, got ${args.length}`);
+    r.$g.seed(args.length ? args[0] : null);
+    return null;
+  };
+  // (made with an all-zero state, then seeded by __init__, as CPython's PyType_GenericNew and random_init: a subclass
+  // whose __init__ never seeds draws zeros, as there. One word of the zeroed state is index 0, not "never seeded")
+  const make = (cls: any): PyRandom => {
+    const r = new PyRandom();
+    r.$g.mti = 0;
+    if (cls !== RandomType) Object.setPrototypeOf(r, cls.$ctor!.prototype);
+    return r;
+  };
+  const RandomType = Ty.builtinTypeFor("Random", PyRandom, "_random", (...args: any[]) => {
+    const r = make(RandomType);
+    seed(r, "Random", args);
     return r;
   });
-  Ty.method(RandomType, "seed", (r: MT, x: any = null) => (r.seed(x), null));
-  Ty.method(RandomType, "random", (r: MT) => O.mkfloat(r.random()));
+  (RandomType as any).$tpName = "_random.Random";
+  Ty.subclassable(RandomType, PyRandom);
+  Ty.allocator(RandomType, (cls: any, ..._args: any[]) => make(cls), (pos) => make(pos[0]));
+  const noKeywords = (names: string[]) => {
+    if (names.length) raise(T.TypeError, "Random() takes no keyword arguments");
+  };
+  (RandomType as any).$kw = (pos: any[], names: string[], _values: any[]) => (noKeywords(names), RandomType(...pos));
+  // (the methods' own help, CPython's __doc__ and __text_signature__)
+  const documented = (f: any, signature: string, doc: string) => ((f.__text_signature__ = signature), (f.__doc__ = doc), f);
+  const init = Ty.method(RandomType, "__init__", (r: PyRandom, ...args: any[]) => seed(r, "Random", args));
+  (init as any).$kw = (pos: any[], names: string[], _values: any[]) => (noKeywords(names), init(...pos));
+  documented(Ty.method(RandomType, "seed", (r: PyRandom, ...args: any[]) => seed(r, "seed", args)), "($self, n=None, /)",
+    "seed([n]) -> None.\n\nDefaults to use urandom and falls back to a combination\nof the current time and the process identifier.");
+  // (a wrong count named as CPython's METH_O and METH_NOARGS do, "Random.random() takes no arguments")
+  const counted = (name: string, signature: string, doc: string, f: any) => documented(Ty.method(RandomType, name, f, null, undefined, `Random.${name}`), signature, doc);
+  counted("random", "($self, /)", "random() -> x in the interval [0, 1).", (r: PyRandom) => O.mkfloat(r.$g.random()));
   // (k an index, as CPython's uint64_t argument: a float or a str a TypeError, a negative one or one past 64 bits a
   // ValueError or OverflowError in its words; a large one a MemoryError, getrandbits's admission)
-  Ty.method(RandomType, "getrandbits", (r: MT, k: any) => {
+  counted("getrandbits", "($self, k, /)", "getrandbits(k) -> x.  Generates an int with k random bits.", (r: PyRandom, k: any) => {
     const i = O.index(k);
     if (i < 0) raise(T.ValueError, "Cannot convert negative int");
     if (BigInt(i) >= 1n << 64n) raise(T.OverflowError, "Python int too large for C uint64_t");
-    return r.getrandbits(Number(i), String(i));
+    return r.$g.getrandbits(Number(i), String(i));
   });
-  Ty.method(RandomType, "getstate", (r: MT) => tuple([3, tuple([...r.mt, r.mti]), null]));
-  Ty.method(RandomType, "setstate", (r: MT, st: any) => {
-    const inner = O.toArray(st[1]);
-    r.mt = Uint32Array.from(inner.slice(0, 624).map(Number));
-    r.mti = Number(inner[624]);
+  // (random_getstate and random_setstate: a flat tuple of the 624 words and the index, checked whole before any of the
+  // state changes; a word is a C unsigned long, its low 32 bits kept)
+  counted("getstate", "($self, /)", "getstate() -> tuple containing the current state.", (r: PyRandom) => tuple([...r.$g.mt, r.$g.mti]));
+  counted("setstate", "($self, state, /)", "setstate(state) -> None.  Restores generator state.", (r: PyRandom, st: any) => {
+    if (!isinstance(st, T.tuple)) raise(T.TypeError, "state vector must be a tuple");
+    if (st.length !== 625) raise(T.ValueError, "state vector is the wrong size");
+    const mt = new Uint32Array(624);
+    for (let i = 0; i < 624; i++) {
+      const x = unbox(st[i]);
+      // (a NumPy integer, an int only here, is refused as there)
+      if (!O.isPyInt(x) || lookupType(typeOf(st[i]), "_pyjs_numpy_scalar") === true) raise(T.TypeError, "an integer is required");
+      const w = BigInt(x);
+      if (w < 0n) raise(T.OverflowError, "can't convert negative value to unsigned int");
+      if (w >= 1n << 64n) raise(T.OverflowError, "Python int too large to convert to C unsigned long");
+      mt[i] = Number(w & 0xffffffffn);
+    }
+    const at = BigInt(O.index(st[624]));
+    if (at >= 1n << 63n || at < -(1n << 63n)) raise(T.OverflowError, "Python int too large to convert to C long");
+    if (at < 0n || at > 624n) raise(T.ValueError, "invalid state");
+    r.$g.mt = mt;
+    r.$g.mti = Number(at);
     return null;
   });
+  RandomType.$dict.set("__doc__", "Random() -> create a random number generator with its own internal state.");
+  m.__doc__ = "Module implements the Mersenne Twister random number generator.";
   m.Random = RandomType;
 });
 
@@ -3273,7 +3348,19 @@ newBuiltinModule("os", (m) => {
   m.system.$sig = { args: ["command"], posonly: 0, vararg: null, kwonly: [], kwarg: null };
   fn(m, "getpid", () => process.pid);
   fn(m, "cpu_count", () => nodeOs.cpus().length);
-  fn(m, "urandom", (n: any) => new PyBytes(new Uint8Array(require("crypto").randomBytes(Number(n)))));
+  fn(m, "urandom", (n: any) => {
+    const i = BigInt(O.index(n));
+    if (i >= 1n << 63n || i < -(1n << 63n)) raise(T.OverflowError, "Python int too large to convert to C ssize_t");
+    const size = Number(i);
+    if (size < 0) raise(T.ValueError, "negative argument not allowed");
+    admitHeap(size, `urandom(${i})`);
+    // (in parts: node's randomBytes makes at most 2^31 - 1 at once)
+    const { randomBytes } = require("crypto"), most = 2 ** 26;
+    if (size <= most) return new PyBytes(new Uint8Array(randomBytes(size)));
+    const out = new Uint8Array(size);
+    for (let at = 0; at < size; at += most) out.set(randomBytes(Math.min(most, size - at)), at);
+    return new PyBytes(out);
+  });
   fn(m, "fspath", (p: any) => {
     // (a str or bytes, subclasses included, as it is; a bytearray is neither)
     if (isinstance(p, T.str) || isinstance(p, T.bytes)) return p;

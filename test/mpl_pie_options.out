@@ -1,0 +1,23 @@
+data [0.25, 0.75]
+data labels [('a', 0.7778, 0.7778, 10.0, '#000000', 0.0, 'left', 'center'), ('b', -0.7778, -0.7778, 10.0, '#000000', 0.0, 'right', 'center')]
+data missing ValueError: 'labels' must be of length 'x', not 3
+labels None [('', 0.0, 1.1, 10.0, '#000000', 0.0, 'left', 'center'), ('x', -0.0, -1.1, 10.0, '#000000', 0.0, 'right', 'center')]
+labels numbers [('1', 0.0, 1.1, 10.0, '#000000', 0.0, 'left', 'center'), ('2.5', -0.0, -1.1, 10.0, '#000000', 0.0, 'right', 'center')]
+explode second [(0.0, 0.1), (0.0, 0.0)]
+defaults [('#1f77b4ff', '#00000000', 1.0, None, None, ''), ('#ff7f0eff', '#00000000', 1.0, None, None, '')]
+wedgeprops [('#1f77b4ff', '#ffffffff', 3.0, 0.4, None, ''), ('#ff7f0eff', '#ffffffff', 3.0, 0.4, None, '')]
+wedgeprops alias [('#1f77b480', '#ff000080', 2.0, None, 0.5, ''), ('#ff7f0e80', '#ff000080', 2.0, None, 0.5, '')]
+wedgeprops face [('#008000ff', '#00000000', 1.0, None, None, ''), ('#008000ff', '#00000000', 1.0, None, None, '')]
+wedgeprops label [('#1f77b4ff', '#00000000', 1.0, None, None, 'z'), ('#ff7f0eff', '#00000000', 1.0, None, None, 'z')]
+wedgeprops unknown AttributeError: Wedge.set() got an unexpected keyword argument 'nonsense'
+colors [('#ff0000ff', '#00000000', 1.0, None, None, ''), ('#0000ffff', '#00000000', 1.0, None, None, ''), ('#ff0000ff', '#00000000', 1.0, None, None, '')]
+one color [('#ff0000ff', '#00000000', 1.0, None, None, ''), ('#008000ff', '#00000000', 1.0, None, None, '')]
+pct [('25%', 0.4243, 0.4243, 10.0, '#000000', 0.0, 'center', 'center'), ('75%', -0.4243, -0.4243, 10.0, '#000000', 0.0, 'center', 'center')]
+textprops [[('a', 0.7778, 0.7778, 14.0, '#ffffff', 0.0, 'left', 'center'), ('b', -0.7778, -0.7778, 14.0, '#ffffff', 0.0, 'right', 'center')], [('25', 0.4243, 0.4243, 14.0, '#ffffff', 0.0, 'center', 'center'), ('75', -0.4243, -0.4243, 14.0, '#ffffff', 0.0, 'center', 'center')]]
+textprops size name [[('a', 0.7778, 0.7778, 12.0, '#ff0000', 30.0, 'left', 'center'), ('b', -0.7778, -0.7778, 12.0, '#ff0000', 30.0, 'right', 'center')], [('25', 0.4243, 0.4243, 12.0, '#ff0000', 30.0, 'center', 'center'), ('75', -0.4243, -0.4243, 12.0, '#ff0000', 30.0, 'center', 'center')]]
+textprops ha [('a', 0.7778, 0.7778, 10.0, '#000000', 0.0, 'center', 'top'), ('b', -0.7778, -0.7778, 10.0, '#000000', 0.0, 'center', 'top')]
+textprops unknown AttributeError: Text.set() got an unexpected keyword argument 'nonsense'
+rotatelabels [('a', 0.9526, 0.55, 10.0, '#000000', 30.0, 'left', 'bottom'), ('b', -0.9526, 0.55, 10.0, '#000000', 330.0, 'right', 'bottom'), ('c', 0.55, -0.9526, 10.0, '#000000', 300.0, 'left', 'top')]
+unknown TypeError: Axes.pie() got an unexpected keyword argument 'nonsense'
+limits ([-0.25, 2.25, 0.75, 3.25],)
+frame ([-1.1, 1.1],)
