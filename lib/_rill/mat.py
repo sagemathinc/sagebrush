@@ -401,6 +401,7 @@ def bind(sess, call, args, cols):
         if n and (ext % n or (matrices and n > ext)):
             sess.warn("number of %s of result is not a multiple of vector length (arg %d)" %
                       ("rows" if cols else "columns", k), call)
+            break  # (one warning, for the first of them: vec/test_85 bind-warns-once)
     widest = max(len(v.data) for v in typed)
     with mem.reserve(ext * m, t, (ext * m, t), (widest, t), (m, "character")):
         lines, labels, other = [], [], None

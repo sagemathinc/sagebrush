@@ -203,6 +203,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "integer [1] 1 2\ninteger [1] 3\ninteger [1] 3\ndouble [1] 2\ninteger [1] 2\ninteger [1] 1\ndouble [1] NA\ninteger [1] 3\ndouble [1] 5.5\n"
+  },
+  {
+   "id": "bind-warns-once",
+   "status": 0,
+   "stderr": "",
+   "stdout": "W: number of rows of result is not a multiple of vector length (arg 1) \n     [,1] [,2] [,3]\n[1,]    1    2    3\n[2,]    2    4    2\n[3,]    3    6    1\n[4,]    1    8    3\nW: number of columns of result is not a multiple of vector length (arg 2) \n     [,1] [,2] [,3] [,4] [,5]\n[1,]    1    2    3    4    5\n[2,]    1    2    1    2    1\n[3,]    1    2    3    1    2\nW: number of rows of result is not a multiple of vector length (arg 2) \n     [,1] [,2] [,3] [,4]\n[1,]    1    3    1    1\n[2,]    2    4    2    2\nW: number of columns of result is not a multiple of vector length (arg 1) \n     [,1] [,2] [,3]\n[1,]    1    2    1\n[2,]    1    2    3\n[3,]    1    2    3\n"
   }
  ],
  "file": "rill-tests/vec/test_85.R",

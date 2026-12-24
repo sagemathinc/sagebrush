@@ -92,3 +92,6 @@ max(d, na.rm = c(a = 9)); max(d, na.rm = c(a = NA)); min(d, na.rm = c(rm = FALSE
 #-- na-rm-without-values
 d <- data.frame(x = 1:2); e <- data.frame(x = c(1.5, NA), y = c(TRUE, FALSE)); s <- function(x) { cat(typeof(x), ""); x }
 s(range(d, na.rm = character(0))); s(sum(d, na.rm = character(0))); s(sum(d, na.rm = double(0))); s(prod(d, na.rm = complex(0))); s(max(d, na.rm = NULL)); s(min(d, na.rm = list())); s(sum(e, na.rm = logical(0))); s(sum(d, na.rm = I(character(0)))); s(max(d, 5.5, na.rm = character(0)))
+#-- bind-warns-once
+w <- function(x) withCallingHandlers(x, warning = function(w) { cat("W:", conditionMessage(w), "\n"); invokeRestart("muffleWarning") })
+w(cbind(1:3, c(2, 4, 6, 8), factor(3:1))); w(rbind(1:5, 1:2, 1:3)); w(cbind(matrix(1:4, 2), 1:3, 1:5)); w(rbind(1:2, matrix(1:3, 1), 1:4))
