@@ -503,7 +503,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   head.reloadB.onclick = () => { if (closing || shownAsIs) return; if (doc.unsaved() && !confirm("Drop your edits here and read the file again?")) return; void doc.reload().then(() => { if (mode === "edit") show(); }); };
   // (Download: the text as it's shown here, what was typed with it, saved there or not)
   const dl = loc.readInParts ? Object.assign(document.createElement("button"), { type: "button", className: "host-dl", textContent: "Download", hidden: true }) : null;
-  if (dl) { dl.onclick = () => saveBlob({ name, blob: new Blob([doc.fileText()], { type: "application/octet-stream" }) }); head.head.append(" ", dl); }
+  if (dl) { dl.onclick = () => saveBlob({ name, data: new Blob([doc.fileText()], { type: "application/octet-stream" }) }); head.head.append(" ", dl); }
   ta.oninput = () => { paint(hl, ta.value + "\n"); fit(); edited(ta.value); };
   function paintState() {
     const st = doc.state();

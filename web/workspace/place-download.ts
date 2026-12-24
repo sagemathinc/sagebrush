@@ -11,7 +11,7 @@ export const DOWNLOAD_MAX = { files: 20_000, folders: 20_000, bytes: 2 * 2 ** 30
 const HOLD = 4 << 20;
 
 export type Moved = { done: number; total: number; bytes: number; size: number };
-export type Download = { name: string; blob: Blob; left: LeftOut };
+export type Download = { name: string; data: Blob; left: LeftOut };
 type Options = { signal?: AbortSignal; moved?: (m: Moved) => void };
 const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
@@ -59,7 +59,7 @@ export async function download(loc: FileLocation, path: string, folder: boolean,
   if (!folder) {
     let bytes = 0;
     const k = await file(loc, path, { signal: o.signal, part: (n, size) => o.moved?.({ done: 0, total: 1, bytes: (bytes += n), size }) });
-    return { name: nameOf(path), blob: new Blob(k.blobs, { type: "application/octet-stream" }), left: nothingLeft() };
+    return { name: nameOf(path), data: new Blob(k.blobs, { type: "application/octet-stream" }), left: nothingLeft() };
   }
   const w = await loc.walk!(path, DOWNLOAD_MAX, { signal: o.signal, found: (n) => o.moved?.({ done: 0, total: n, bytes: 0, size: 0 }) });
   const top = nameOf(path) || loc.label.replace(/\//g, "_"), zip = new Zip(), base = path === "/" ? 0 : path.length;
@@ -86,7 +86,7 @@ export async function download(loc: FileLocation, path: string, folder: boolean,
   }
   // (none of them could be read: no .zip of nothing)
   if (w.files.length && !done) throw failed;
-  return { name: `${top}.zip`, blob: zip.end(), left };
+  return { name: `${top}.zip`, data: zip.end(), left };
 }
 
 /** A .zip of files as they are: local headers with their sizes, then the central directory. */
@@ -132,8 +132,8 @@ class Zip {
 }
 
 /** Handed to the browser as a download. */
-export function saveBlob(d: { name: string; blob: Blob }) {
-  const url = URL.createObjectURL(d.blob);
+export function saveBlob(d: { name: string; data: Blob }) {
+  const url = URL.createObjectURL(d.data);
   const a = Object.assign(document.createElement("a"), { href: url, download: d.name });
   document.body.append(a);
   a.click();

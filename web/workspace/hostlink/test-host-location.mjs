@@ -281,7 +281,7 @@ try {
     writeFileSync(join(tree, "..\\up.txt"), "back"); writeFileSync(join(tree, "no.txt"), "secret"); chmodSync(join(tree, "no.txt"), 0);
     symlinkSync(tree, join(tree, "round")); symlinkSync("/etc/hostname", join(tree, "out"));
     const seen = [], z = await download(L, "/tree", true, { moved: (m) => seen.push({ ...m }) }), at = join(root, "t.zip");
-    writeFileSync(at, new Uint8Array(await z.blob.arrayBuffer()));
+    writeFileSync(at, new Uint8Array(await z.data.arrayBuffer()));
     const inside = JSON.parse(execFileSync("python3", ["-I", "-c", "import zipfile,sys,json,hashlib\nz=zipfile.ZipFile(sys.argv[1])\nassert z.testzip() is None\nprint(json.dumps({i.filename:[i.file_size,hashlib.sha256(z.read(i)).hexdigest(),i.date_time[0]] for i in z.infolist()}))", at]).toString());
     const root0 = process.getuid?.() === 0;
     ok(z.name === "tree.zip" && Object.keys(inside).filter((x) => x !== "tree/no.txt").sort().join() === ["tree/", "tree/.hidden", "tree/.._up.txt", "tree/a/", "tree/a/b.bin", "tree/a/empty/", "tree/caf\u00e9.txt", "tree/zero"].sort().join(), "a folder's .zip: its files, hidden and empty ones too, names no unzip could take for a path elsewhere", Object.keys(inside));
@@ -291,7 +291,7 @@ try {
     ok((await reason(L.walk("/tree", { files: 3, folders: 100, bytes: 1e9 }))) === "too_large" && (await reason(L.walk("/tree", { files: 100, folders: 1, bytes: 1e9 }))) === "too_large" && (await reason(L.walk("/tree", { files: 100, folders: 100, bytes: 1000 }))) === "too_large", "more files, or bytes, than one download takes: refused before any is read");
 
     // ---- each file in its own folder, whatever this device can't call it
-    const names = async (z) => { const at = join(root, "n.zip"); writeFileSync(at, new Uint8Array(await z.blob.arrayBuffer())); return JSON.parse(execFileSync("python3", ["-I", "-c", "import zipfile,sys,json\nz=zipfile.ZipFile(sys.argv[1])\nassert z.testzip() is None\nprint(json.dumps({i.filename:z.read(i).decode() for i in z.infolist()}))", at]).toString()); };
+    const names = async (z) => { const at = join(root, "n.zip"); writeFileSync(at, new Uint8Array(await z.data.arrayBuffer())); return JSON.parse(execFileSync("python3", ["-I", "-c", "import zipfile,sys,json\nz=zipfile.ZipFile(sys.argv[1])\nassert z.testzip() is None\nprint(json.dumps({i.filename:z.read(i).decode() for i in z.infolist()}))", at]).toString()); };
     for (const [d, f] of [["a:b", "first.txt"], ["a_b", "second.txt"], ["a_b/x:y", "third.txt"], ["a_b/x_y", "fourth.txt"]]) { mkdirSync(join(home, "alike", d), { recursive: true }); writeFileSync(join(home, "alike", d, f), f); }
     const alike = await names(await download(L, "/alike", true));
     ok(JSON.stringify(Object.keys(alike).sort()) === JSON.stringify(["alike/", "alike/a_b (2)/", "alike/a_b (2)/second.txt", "alike/a_b (2)/x_y (2)/", "alike/a_b (2)/x_y (2)/fourth.txt", "alike/a_b (2)/x_y/", "alike/a_b (2)/x_y/third.txt", "alike/a_b/", "alike/a_b/first.txt"]), "folders whose names come out the same: each apart, with its own files", alike);
@@ -302,11 +302,11 @@ try {
     writeFileSync(join(home, "moving", "gone", "4.txt"), "4");
     let turned = false;
     const moving = await download(L, "/moving", true, { moved: (m) => { if (m.done !== 1 || turned) return; turned = true; unlinkSync(join(home, "moving", "2.txt")); mkdirSync(join(home, "moving", "2.txt")); rmSync(join(home, "moving", "gone"), { recursive: true }); writeFileSync(join(home, "moving", "gone"), ""); } }).catch((e) => e);
-    const had = moving.blob ? await names(moving) : {};
-    ok(had["moving/1.txt"] === "1.txt" && had["moving/3.txt"] === "3.txt" && !("moving/2.txt" in had) && !("moving/gone/4.txt" in had), "a file that's a folder by the time it's read, and a folder that's a file: the others are saved", moving.blob ? had : moving.reason);
-    ok(!!moving.blob && /^2\.txt \(changed meanwhile\) and gone\/4\.txt \((changed|gone) meanwhile\)$/.test(leftWords(moving.left)), "\u2026and those two are said to be left out, by name", moving.left);
+    const had = moving.data ? await names(moving) : {};
+    ok(had["moving/1.txt"] === "1.txt" && had["moving/3.txt"] === "3.txt" && !("moving/2.txt" in had) && !("moving/gone/4.txt" in had), "a file that's a folder by the time it's read, and a folder that's a file: the others are saved", moving.data ? had : moving.reason);
+    ok(!!moving.data && /^2\.txt \(changed meanwhile\) and gone\/4\.txt \((changed|gone) meanwhile\)$/.test(leftWords(moving.left)), "\u2026and those two are said to be left out, by name", moving.left);
     let gap = 0; const twoFiles = await download(L, "/moving", true, { moved: (m) => { if (m.done === 1 && !gap++) { away(true); setTimeout(away, 300, false); } } }).catch((e) => e);
-    ok(gap > 0 && !!twoFiles.blob && (await names(twoFiles))["moving/3.txt"] === "3.txt", "the connection drops between two files: the rest once it's back", twoFiles.message);
+    ok(gap > 0 && !!twoFiles.data && (await names(twoFiles))["moving/3.txt"] === "3.txt", "the connection drops between two files: the rest once it's back", twoFiles.message);
     if (!root0) {
       mkdirSync(join(home, "shut")); writeFileSync(join(home, "shut", "only.txt"), "x"); chmodSync(join(home, "shut", "only.txt"), 0);
       ok((await reason(download(L, "/shut", true))) === "denied", "none of its files can be read: an error, not a .zip of nothing");
