@@ -117,7 +117,7 @@ fn by_the_fastest_part() {
 
 /// What the method does not establish is refused, not guessed: a parameter's
 /// sign, an oscillation, a function that is not real beside the point, and a
-/// constant whose being 0 is not decided.
+/// constant whose being 0 is not decided. Nor has 1/floor(x) or log(floor(x)) a value between 0 and 1.
 #[test]
 fn nothing_guessed() {
     sagebrush_sym::err::install_quiet_hook();
@@ -125,6 +125,10 @@ fn nothing_guessed() {
         let at = if at == "oo" { infinity() } else { parse(at) };
         let v = sagebrush_sym::err::catch(|| to_string(&limit(&parse(f), "x", &at, Dir::Both)));
         assert!(v.is_err() || v.as_deref().ok() == Some("NaN"), "{}: {:?}", f, v);
+    }
+    for f in ["x/floor(x)", "x*log(floor(x))", "1/(1 + 1/floor(x))", "x^2/(1 - cos(floor(x)))", "atan(1/floor(x))*sin(x)", "(1/floor(x))^(1/x)"] {
+        let v = sagebrush_sym::err::catch(|| to_string(&limit(&parse(f), "x", &zero(), Dir::Plus)));
+        assert!(v.is_err(), "{}: {:?}", f, v);
     }
 }
 

@@ -151,6 +151,13 @@ impl G {
         if !self.dep(e) {
             return Ok(e.clone());
         }
+        let r = self.normal_new(e)?;
+        // (1/floor(x) and log(floor(x)) have no value from 0 to 1: refused here, as a sum or a quotient around them
+        // may fold the infinity away, 1/(1 + 1/0) = 0)
+        if !self.dep(&r) && !admissible(&r) { stop() } else { Ok(r) }
+    }
+
+    fn normal_new(&mut self, e: &Expr) -> M<Expr> {
         let ch = e.children().iter().map(|c| self.normal(c)).collect::<M<Vec<_>>>()?;
         match &e.kind {
             Kind::Sym(_) => Ok(e.clone()),

@@ -40,3 +40,11 @@ forget()
 
 print("integrals that end in such a limit")
 print(integrate(1/(x^2 - 1), x, 2, oo), integrate(1/(1 + exp(x)), x, 0, oo), integrate(log(x)^2, x, 0, 1))
+
+print("a divisor that is 0 for all x near the point, a logarithm of 0")
+for f, a, d in [(x/floor(x), 0, '+'), ((x - 2)/floor(x - 2), 2, '+'), (sin(x)/ceil(x), 0, '-'), (x/heaviside(x), 0, '-'), (x^2/(1 - cos(floor(x))), 0, '+'), (x*log(floor(x)), 0, '+'), (sin(x)*arctan(1/floor(x)), 0, '+')]:
+    try:
+        print(f, limit(f, x=a, dir=d))
+    except (RuntimeError, ValueError):
+        print(f, "no limit")
+print(limit(x/floor(x), x=0, dir='-'), limit(x/floor(x), x=1, dir='+'), limit(x*log(ceil(x)), x=0, dir='+'))

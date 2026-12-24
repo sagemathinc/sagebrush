@@ -33,3 +33,12 @@ sqrt(2*x + 1) True
 x^(5/2) True
 integrals that end in such a limit
 1/2*log(3) log(2) 2
+a divisor that is 0 for all x near the point, a logarithm of 0
+x/floor(x) no limit
+(x - 2)/floor(x - 2) no limit
+sin(x)/ceil(x) no limit
+x/heaviside(x) no limit
+-x^2/(cos(floor(x)) - 1) no limit
+x*log(floor(x)) no limit
+arctan(1/floor(x))*sin(x) no limit
+0 1 0
