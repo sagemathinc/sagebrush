@@ -141,6 +141,14 @@ def _call(parts, attrs):
     return Lang(fn, parts[1:], attrs) if tag is None else TaggedCall(fn, parts[1:], attrs, tag)
 
 
+def _check_names(names, call):
+    """The names of a call's arguments or a pairlist's elements are symbols, whose length has a limit (R 4.5.3:
+    rill-tests/lang/test_25.R)."""
+    if any(n is not None and len(n) > 2500 for n in names):
+        for n in names:
+            check_name(n or "", call)
+
+
 def like(x, lst):
     """lst as x's kind."""
     if isinstance(x, RPairlist) and not lst.data:
@@ -659,6 +667,7 @@ def as_call(sess, call, args):
     with _pairs(len(x.data), 5):
         if names is not None:
             # (the function's own name goes, R 4.5.3)
+            _check_names(names.data, call)
             x = RList(x.data, {"names": chr_([""] + ["NA" if n is None else n for n in names.data[1:]])})
         return call_of(x)
 
@@ -1068,6 +1077,8 @@ def _put(x, i, value, call):
     """items(x) with element i replaced, added, or removed by NULL."""
     lst = items(x)
     k, name = _placed(lst, i, call)
+    if name is not None and not isinstance(x, RExpr):
+        check_name(name, call)
     if value is NULL and name is None and k >= len(lst.data) and isinstance(x, (Lang, RPairlist)):
         raise RError("subscript out of bounds", call)
     # (a far subscript fills all places before it)
@@ -1208,6 +1219,7 @@ def _names_setter(sess, f, call, args):
             names = [e or "" for e in names]
             if not any(names):
                 return like(x, RList(lst.data))
+            _check_names(names, call)
         return like(x, RList(lst.data, {"names": chr_(names)}))
 
 
@@ -1331,7 +1343,16 @@ STR_WIDTH, CUT = 128, "| __truncated__"
 
 
 def _cut(s):
-    return s if len(s) <= STR_WIDTH else s[:STR_WIDTH - len(CUT)] + CUT
+    """s, or what fits of it in columns (R 4.5.3: rill-tests/lang/test_25.R)."""
+    if fmt.width(s) <= STR_WIDTH:
+        return s
+    room, n = STR_WIDTH - len(CUT), 0
+    for c in s:
+        room -= fmt.width(c)
+        if room < 0:
+            break
+        n += 1
+    return s[:n] + CUT
 
 
 def call_line(x, scipen, width):

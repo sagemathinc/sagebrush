@@ -1605,9 +1605,14 @@ def spy(self):
 mem.Reservation.__enter__ = spy
 out = {}
 run("s <- rep(list(quote(a)), 20000); q <- as.call(s); r <- as.call(s); e <- as.expression(s); u <- as.expression(s)")
+# (a callback whose later results are numbers, after 16,384 NULLs; and two calls with 20,000 formals each)
+run("h <- 1:32767; z <- function(i) if (i <= 16384L) NULL else i + 1L")
+formals = ", ".join("a%d" % i for i in range(20000))
+run("fq <- quote(function(%s) 1); fr <- quote(function(%s) 1)" % (formals, formals))
 for code in ["x <- sapply(s, is.name)", "x <- sapply(q, is.name)", "x <- lapply(e, is.name)", "x <- Filter(is.name, s)",
              "x <- Filter(is.name, q)", "x <- Filter(is.name, e)", "x <- s[-1]", "x <- q[-1]", "x <- identical(q, r)",
-             "x <- identical(e, u)"]:
+             "x <- identical(e, u)", "x <- sapply(h, z)", "x <- lapply(h, z)", "x <- Filter(z, h)", "x <- Filter(length, s)",
+             "x <- identical(fq, fr)"]:
     # (run once unmeasured: a module's first use is no part of it)
     run(code)
     run("x <- NULL")
@@ -1622,7 +1627,7 @@ print(json.dumps(out))
   const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stderr);
   const got = Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!));
-  assert.equal(got.length, 10);
+  assert.equal(got.length, 15);
   for (const [code, [peak, reserved, open]] of got) {
     if (code.includes("identical")) assert.ok(peak < 50000, `${code}: ${peak} bytes for 20,000 parts`);
     else {

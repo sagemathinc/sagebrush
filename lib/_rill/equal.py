@@ -410,7 +410,7 @@ def _identical(x, y):
                 return False
             continue
         elif isinstance(x, Formals) and type(x) is type(y):
-            if [k for k, _ in x.items] != [k for k, _ in y.items]:
+            if len(x.items) != len(y.items) or any(a[0] != b[0] for a, b in zip(x.items, y.items)):
                 return False
             later.append((todo, ((a[1], b[1]) for a, b in zip(reversed(x.items), reversed(y.items)))))
             todo = []
@@ -428,9 +428,11 @@ def _identical(x, y):
                 later.append((todo, zip(reversed(x.data), reversed(y.data))))
                 todo = []
             else:
-                p, q = (x.items, y.items) if isinstance(x, Formals) else ([(None, x.fn)] + x.args, [(None, y.fn)] + y.args)
-                if [n for n, _ in p] != [n for n, _ in q]:
+                p, q = (x.items, y.items) if isinstance(x, Formals) else (x.args, y.args)
+                if len(p) != len(q) or any(a[0] != b[0] for a, b in zip(p, q)):
                     return False
+                if not isinstance(x, Formals):
+                    todo.append((x.fn, y.fn))
                 later.append((todo, ((a[1], b[1]) for a, b in zip(reversed(p), reversed(q)))))
                 todo = []
                 if isinstance(x, Formals):

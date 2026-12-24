@@ -75,19 +75,34 @@ def _element_at(x, i):
 
 # a callback's one value, held as a result: its RVector and its list (mem.PART_BYTES without the pair)
 _RESULT_BYTES = mem.PART_BYTES - mem.PAIR_BYTES
-# (they are counted from here on, each time there are twice as many)
+# (they are counted each time there are so many more)
 _COUNTED = 1024
 
 
-def _count_results(results, n):
-    """Admit what callback results of one value take, each made by its own call, of the n to come: when there are 1024,
-    2048, 4096 ... of them, for twice as many.  (Admitted, not held while the callbacks run, which would have every
-    operation of theirs read the host's memory.  Longer ones can be one vector returned each time.)"""
-    k = len(results)
-    if k >= _COUNTED and not k & (k - 1):
-        ones = sum(1 for v in results if isinstance(v, RVector) and len(v.data) == 1)
-        with mem.reserve(0, "list", extra_bytes=ones * min(n, 2 * k) // k * _RESULT_BYTES):
-            pass
+class _Counted:
+    """Admits what a list of n callback results takes in those of one value, each made by its own call: at every 1024, for
+    the ones there are and as many as may come before the next count.  (Admitted, not held while the callbacks run, which
+    would have every operation of theirs read the host's memory.  Longer ones can be one vector returned each time.)"""
+    __slots__ = ("results", "n", "ones")
+
+    def __init__(self, results, n):
+        self.results, self.n, self.ones = results, n, 0
+
+    def _ones(self, start):
+        return sum(1 for v in itertools.islice(self.results, start, None) if isinstance(v, RVector) and len(v.data) == 1)
+
+    def bytes(self):
+        """What those there are take, once there are 1024."""
+        k = len(self.results)
+        return (self.ones + self._ones(k - k % _COUNTED)) * _RESULT_BYTES if k >= _COUNTED else 0
+
+    def next(self):
+        """After each result."""
+        k = len(self.results)
+        if not k % _COUNTED:
+            self.ones += self._ones(k - _COUNTED)
+            with mem.reserve(0, "list", extra_bytes=(self.ones + min(_COUNTED, self.n - k)) * _RESULT_BYTES):
+                pass
 
 
 def _names(names):
@@ -530,11 +545,12 @@ def _iterate(sess, call, args, name, callback=None):
         return (yield from _typed(sess, call, template, target, x, names, extra, use_names))
     with mem.reserve(n, "list"):
         data = []
+        counted = _Counted(data, n)
         if name == "sapply" and isinstance(target, RBuiltin) and target.name == "warning":
             callback.frame_call = PLAIN
         for i in range(n):
             data.append((yield _invoke(target, [(None, _element_at(x, i))], extra, FUN_CALL, FUN_ARGS)))
-            _count_results(data, n)
+            counted.next()
         if name == "sapply":
             # (read after the calls; an error in it has no "Calls:" line: errfmt/test_4.R sapply-use-names-error)
             callback.frame_call, callback.frame_names = call, ("sapply",)
@@ -1141,14 +1157,17 @@ def _filter(sess, call, vals, callback):
         callback.frame_call, callback.frame_names = PLAIN, _own_frames(call, "unlist", "lapply")
     with mem.reserve(len(values), kind, (len(values), "character") if names is not None else (0, "list")):
         results = []
+        counted = _Counted(results, len(values))
         for i in range(len(values)):
             results.append((yield _invoke(target, [(None, _element_at(values, i))], written=FUN_ARGS)))
-            _count_results(results, len(values))
-        flags = _flags(sess, results, call)
+            counted.next()
+        with mem.reserve(len(results), "list", (len(results), "list"), extra_bytes=counted.bytes()):
+            flags = _flags(sess, results, call)
         # (the results as one logical vector, whose TRUEs are positions: one of two values shifts those after it, and
         # one past the end is NULL or NA, R 4.5.3)
         n, m = len(values), sum(map(len, flags))
-        with mem.reserve(m, kind, (m, "integer"), (m, "list"), (0 if names is None else m, "character")):
+        with mem.reserve(m, kind, (m, "integer"), (m, "list"), (0 if names is None else m, "character"),
+                         extra_bytes=counted.bytes()):
             at = [i for i, e in enumerate(itertools.chain.from_iterable(flags)) if e]
             from .frames import is_df
             if is_df(x):
@@ -1180,6 +1199,9 @@ def _flags(sess, results, call):
     results = [v for v in results if v is not NULL]
     if all(isinstance(v, RVector) and v.type == "logical" for v in results):
         return [v.data for v in results]
+    if all(isinstance(v, RVector) and v.type in ("logical", "integer", "double") and not v.attrs for v in results):
+        # (numbers: whichever type they take together, those that aren't 0 or missing)
+        return [[e is not None and e == e and e != 0 for v in results for e in v.data]]
     if any(isinstance(v, (Lang, Sym, RClosure, RBuiltin, REnv)) for v in results):
         raise RError("'list' object cannot be coerced to type 'logical'", call)
     from .access import as_logical
@@ -1193,7 +1215,8 @@ def _flags(sess, results, call):
         with mem.reserve(sum(map(len, results)), "list"):
             parts = [chr_(labels_of(v)) for v in results]
     else:
-        parts = [RVector(v.type, v.data) if isinstance(v, RVector) else v for v in results]
+        with mem.reserve(0, "list", extra_bytes=len(results) * _RESULT_BYTES if len(results) >= _COUNTED else 0):
+            parts = [RVector(v.type, v.data) if isinstance(v, RVector) else v for v in results]
     v = unlist_(sess, None, [("x", RList(parts)), ("use.names", lgl([False]))])
     if isinstance(v, RVector) and v.type == "complex":
         return [[z is not None and z == z and z != 0 for z in v.data]]

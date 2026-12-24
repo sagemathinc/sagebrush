@@ -585,7 +585,11 @@ def as_data_frame(sess, call, args):
         if not x.data and not given:
             # (no elements: text row names, none of them, R 4.5.3)
             given = [("row.names", RVector("character", []))]
-        return class_last(data_frame(sess, inner, [(name, x)] + given + options + unchecked))
+        out = data_frame(sess, inner, [(name, x)] + given + options + unchecked)
+        if own is not None and own.data == [""] and not given:
+            # (its name is the row's here, though not in data.frame(x), R 4.5.3: rill-tests/lang/test_25.R)
+            out.attrs["row.names"] = RVector("character", [""])
+        return class_last(out)
 
 
 def _one_string(v, what):
@@ -685,7 +689,11 @@ def expand_grid(sess, call, args):
             if strings and v.type == "character":
                 levels = list(dict.fromkeys(e for e in v.data if e is not None))
                 code = {s: j + 1 for j, s in enumerate(levels)}
+                own = v.attrs["names"] if v.attrs and "names" in v.attrs else None
                 v = make([code.get(e) for e in v.data], levels)
+                if own is not None:
+                    # (the factor keeps the names, R 4.5.3: rill-tests/lang/test_25.R)
+                    v.attrs["names"] = own
             cols.append(_take(v, at))
             step *= size
         out = make_df(cols, names, _auto_rows(total))

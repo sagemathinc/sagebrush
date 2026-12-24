@@ -18,12 +18,14 @@ _OPS = {"=": (10, "right"), "<-": (20, "right"), "<<-": (20, "right"), "~": (30,
         "@": (140, "left"), "::": (150, "left"), ":::": (150, "left")}
 _UNARY = {"~": 30, "!": 60, "-": 120, "+": 120}
 # (operators written before a lone operand though R has no such unary: quote(`<`(a)) is <a, R 4.5.3)
-_PREFIXED = {"*", "<", ">", "<=", ">=", "==", "!=", "&", "|", "&&", "||"}
+_PREFIXED = {"*", "%*%", "<", ">", "<=", ">=", "==", "!=", "&", "|", "&&", "||"}
 # (syntax whose missing parts deparse as NULL, extra ones left out: quote(`if`()) is if (NULL) NULL, R 4.5.3)
 _PARTS = {"<-": 2, "<<-": 2, "=": 2, "!": 1, "(": 1, "if": 2, "for": 3, "while": 2, "repeat": 1}
 _ADD, _EXTRACT = _OPS["+"], _OPS["$"]
 _UNBROKEN = {"=", "<-", "<<-"}
 _TIGHT = {"/", "%%", "%/%", "^", ":", "::", ":::"}
+# (R's own operators between percent signs; any other, %in% and %o% too, is written as a user's is)
+_OWN_PERCENT = ("%%", "%/%", "%*%")
 _OPEN_ENDED = {"if", "for", "while", "repeat"}
 
 
@@ -31,11 +33,11 @@ def _operator(e):
     """How tightly a two-operand call binds, or None for anything else (a complex constant as the sum it reads as)."""
     if isinstance(e, Lang) and isinstance(e.fn, Sym) and (len(e.args) == 2 or e.fn.name in _UNBROKEN):
         f = e.fn.name
-        if len(f) > 1 and f[0] == f[-1] == "%" and f not in _TIGHT:
+        if len(f) > 1 and f[0] == f[-1] == "%" and f not in _OWN_PERCENT:
             # (`%o%`(1, y = 2) keeps its names, as a call, and `+`(1, y = 2) is 1 + 2, R 4.5.3)
             return _OPS["%"] if e.args[0][0] is e.args[1][0] is None else None
         # (`%` alone is a name like another: `%`(1, 2), R 4.5.3)
-        return _OPS["%"] if f in ("%%", "%/%") else _OPS.get(f) if f != "%" else None
+        return _OPS["%"] if f in _OWN_PERCENT else _OPS.get(f) if f != "%" else None
     if isinstance(e, RVector) and e.type == "complex" and len(e.data) == 1 and not e.attrs:
         return _ADD
     return None
@@ -96,7 +98,7 @@ def _lone(e):
         f = e.fn.name
         if f[:1] == "%":
             return _OPS["%"] if len(f) > 1 and f[-1] == "%" and (
-                len(e.args) == 1 or f not in _TIGHT and _operator(e) is None) else None
+                len(e.args) == 1 or f not in _OWN_PERCENT and _operator(e) is None) else None
         return _OPS.get(f) if len(e.args) == 1 else None
     return None
 
@@ -122,7 +124,7 @@ def _right(e, op, follow):
         return ["(", e, ")"]
     lone = _lone(e)
     if lone is not None and (follow is not None and lone[0] < follow or
-                             op[0] >= lone[0] == _OPS["%"][0] and e.fn.name not in _TIGHT):
+                             op[0] >= lone[0] == _OPS["%"][0] and e.fn.name not in _OWN_PERCENT):
         # (R 4.5.3: 1 * (<b) + 2, -(*b)%%2; 2^(`%o%`(b)) and -(`%o%`(b)), but 2^`%%`(b))
         return ["(", e, ")"]
     if follow is None:
@@ -310,7 +312,7 @@ def _expand(e, style, braces=False, follow=None):
         if n == 1 and f in _UNARY:
             return [f] + _right(args[0][1], (_UNARY[f], None), follow)
         if n == 1 and f in _PREFIXED:
-            return [f] + _right(args[0][1], (_OPS[f][0], None), follow)
+            return [f] + _right(args[0][1], (_OPS["%" if f == "%*%" else f][0], None), follow)
         if f == "(":
             return ["(", args[0][1], ")"]
         if f in ("[", "[["):
