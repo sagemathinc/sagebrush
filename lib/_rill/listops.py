@@ -47,13 +47,80 @@ def _names(x):
 
 # ---------------------------------------------------------------- elements as text
 
-def _deparsed(v, budget):
+def _deparsed(v, budget, measure=False):
     """v as deparsed inside a list element's text: an integer range as a:b, integers without L, NA of every type as NA,
     a string quoted, attributes but names ignored.  A line of more than 500 bytes ends before the next element, or
     before a vector's ")"; a list's elements then go on one level deeper, 4 spaces each up to the fourth level, then 2,
-    a vector's at the level it is in (R 4.5.3).  By an explicit stack: a list may be nested thousands deep."""
+    a vector's at the level it is in (R 4.5.3).  By an explicit stack: a list may be nested thousands deep.
+    measure: nothing is kept, and the value is (the text's bytes, those of its parts and the stack until they are
+    joined); an indent is counted without being made, as many of them are most of a deep list's text."""
     from . import fmt
-    out, width, level = [], 0, 0
+    if measure:
+        with mem.Held() as held:
+            return _walk(v, budget, fmt, _Measure(held))
+    return _walk(v, budget, fmt, _Parts())
+
+
+# (a string's header and its place in a list that grows: 49 to 76 and 9 bytes on CPython 3.14, rounded up; a stack's
+# entry: a list of three, a number and its place)
+_PART_BYTES = 96
+_LEVEL_BYTES = 160
+
+
+class _Parts(list):
+    """The parts of a text."""
+    __slots__ = ()
+
+    def indent(self, width):
+        self.append("\n" + " " * width)
+
+    def deep(self, depth):
+        pass
+
+    def done(self):
+        return "".join(self)
+
+
+class _Measure:
+    """Takes a text's parts as _Parts does and keeps their sizes only."""
+    __slots__ = ("held", "chars", "count", "parts", "wide", "depth", "room")
+
+    def __init__(self, held):
+        self.held, self.chars, self.count, self.parts, self.wide, self.depth, self.room = held, 0, 0, 0, 1, 0, 1024
+
+    def append(self, s):
+        n = len(s)
+        if not s.isascii():
+            from .base import _char_bytes
+            b = _char_bytes(s)
+            self.wide = max(self.wide, b)
+            self.parts += b * n
+        else:
+            self.parts += n
+        self.chars += n
+        self.count += 1
+
+    def indent(self, width):
+        self.chars += 1 + width
+        self.parts += 1 + width
+        self.count += 1
+
+    def deep(self, depth):
+        if depth > self.depth:
+            self.depth = depth
+            if depth > self.room:
+                # (the stack of this first walk, before it doubles)
+                self.held.add(mem.reserve(0, "list", extra_bytes=_LEVEL_BYTES * self.room))
+                self.room *= 2
+
+    def done(self):
+        return (_PART_BYTES + self.wide * self.chars,
+                self.parts + _PART_BYTES * self.count + _LEVEL_BYTES * self.depth)
+
+
+def _walk(v, budget, fmt, out):
+    """v's text put into out part by part (_deparsed)."""
+    width, level = 0, 0
 
     def put(s):
         nonlocal width
@@ -63,11 +130,12 @@ def _deparsed(v, budget):
     def newline():
         nonlocal width
         width = 4 * min(level, 4) + 2 * max(level - 4, 0)
-        out.append("\n" + " " * width)
+        out.indent(width)
 
     # (each entry: a value, or [list, its next element, whether a line ended in it])
     stack = [v]
     while stack:
+        out.deep(len(stack))
         v = stack.pop()
         if isinstance(v, list):
             x, i, broken = v
@@ -124,7 +192,7 @@ def _deparsed(v, budget):
             put(")")
         else:
             raise _Keep
-    return "".join(out)
+    return out.done()
 
 
 _LINE = 500
@@ -145,6 +213,9 @@ def _tag(v, i, fmt):
     nm = names.data[i]
     if nm is None:
         raise _Keep
+    if len(nm) > 1000:
+        with mem.hold(fmt.escape_bytes(nm)):
+            return fmt.deparse_symbol(nm) + " = "
     return fmt.deparse_symbol(nm) + " = " if nm else ""
 
 
@@ -153,13 +224,17 @@ def _quoted(e, t):
     if e is None:
         return "NA"
     if t == "character":
-        return '"' + fmt.escape_string(e) + '"'
+        if fmt.plain_text(e):
+            return '"%s"' % e
+        with mem.hold(fmt.escape_bytes(e)):
+            return '"' + fmt.escape_string(e) + '"'
     return _single(e, t)
 
 
 def _single(e, t):
-    if t == "complex" and e is not None and e != e:
-        # (one part missing or NaN: complex(real=1, imaginary=NaN), fr2-complex-nan-text, fr2-complex-na-part)
+    if t == "complex" and e is not None and (e != e or e.imag - e.imag != 0):
+        # (a part missing or NaN, or an infinite imaginary one: complex(real=1, imaginary=NaN), fr2-complex-nan-text,
+        # fr2-complex-na-part, fr3-complex-odd-parts)
         from .fmt import _element
         return _element(RVector(t, [e]), e)
     from .base import coerce_elt
@@ -185,10 +260,43 @@ def element_text(v, budget):
     return _deparsed(v, budget)
 
 
+def text_room(x):
+    """What as.character() of the list, expression vector or call x takes beside an allowance for each element's
+    string, as (the bytes of the longer texts, those of the most parts one of them is joined from). Found by a first
+    walk through x, which keeps nothing: a list of one element may hold many (fr3-one-column-frames), and a deep one's
+    text is far longer than its values."""
+    call = isinstance(x, Lang)
+    data = [x.fn] + [a for _, a in x.args] if call else x.data
+    n = len(data)
+    long = any(mem.long_text_possible(v) for v in data if isinstance(v, RVector))
+    budget, nodes = [_PARTS + n], [_CALL_PARTS if call else _PARTS + 10 * n]
+    texts = parts = 0
+    for v in data:
+        if isinstance(v, RVector) and len(v.data) == 1 and (
+                call or v.type == "character" or not v.attrs or _tags(v) is None):
+            # (a string is the element's own)
+            texts += mem.text_extra(v) if long else 0
+        elif isinstance(v, Sym):
+            texts += mem.text_bytes(v.name)
+        elif v is MISSING:
+            pass
+        elif call or isinstance(v, (Lang, RExpr, RPairlist)):
+            texts += _room(v, True, nodes)
+        else:
+            text, made = _deparsed(v, budget, True)
+            texts += text
+            parts = max(parts, made)
+    return texts, parts
+
+
+# (the most values a call's parts are counted to: a list shared many times over would never end)
+_CALL_PARTS = 10 ** 7
+
+
 def text_of(x, names=False):
     """List x as a character vector, as as.character() gives it (with names, x's names kept)."""
     n = len(x.data)
-    with mem.reserve(n, "character", extra_bytes=_room(x, True) if any(len(getattr(v, "data", "")) != 1 for v in x.data) else 0):
+    with mem.reserve(n, "character", extra_bytes=sum(text_room(x))):
         budget = [_PARTS + n]
         out = RVector("character", [element_text(v, budget) for v in x.data])
         if names and _names(x) is not None:
@@ -201,10 +309,6 @@ def strings_of(v):
     these as text; what has no text here is refused in words (_Keep)."""
     if not isinstance(v, Lang):
         return text_of(v).data
-    if any(isinstance(e, RVector) and e.type == "complex" and any(z is not None and z != z for z in e.data)
-           for _, e in v.args):
-        # (language.as_character writes 1+NaNi for R's complex(real=1, imaginary=NaN): fr2-call-complex-nan)
-        raise NotSupported("the text of a call holding a complex number with a part NA or NaN")
     from .language import as_character
     return as_character(v)
 
@@ -741,11 +845,14 @@ def _attrs(v):
     return sorted(k for k in v.attrs or () if k != "automatic")
 
 
-def _room(x, text=False):
+def _room(x, text=False, budget=None):
     """Bytes for the values in list x, one by one, and (text) their strings quoted and joined."""
     room = 0
-    for v in _nodes(x, [_PARTS + 10 * len(x.data)]):
+    for v in _nodes(x, budget or [_PARTS + 10 * len(x.data)]):
         room += 256
+        if text and isinstance(v, (Sym, Lang)):
+            names = [v.name] if isinstance(v, Sym) else [nm for nm, _ in v.args if nm]
+            room += sum(8 * len(s) for s in names)
         if isinstance(v, RVector):
             room += len(v.data) * mem.ELEMENT_BYTES["character"]
             if text and v.type == "character":

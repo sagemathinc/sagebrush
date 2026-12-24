@@ -2170,11 +2170,6 @@
    "reason": "factor(nmax =) of complex numbers with NA or NaN, where it matters how they are counted: refused (A3)",
    "sha256": "ad0f07a56ed2c0f776aaeb07f0914fdc228259372f07f4a5bd0ea291a64389c7"
   },
-  "rill-tests/fac/test_908.R#fr2-call-complex-nan": {
-   "class": "not-implemented",
-   "reason": "the text of a call that holds a complex number with a NaN part: refused (A3)",
-   "sha256": "5fd69e3765054e927aff816a2b771e9f670f40defb30f016146285c318dee1b5"
-  },
   "rill-tests/mat/test_12.R#solve-singular-hilbert-number": {
    "class": "lapack-rounding",
    "reason": "the condition number of a matrix this near to singular is all rounding: R 4.5.3 on OpenBLAS prints another one than LAPACK's reference order",
