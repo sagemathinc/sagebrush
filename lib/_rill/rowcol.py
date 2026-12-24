@@ -9,8 +9,8 @@ it (base._lazy).
 - A data frame is taken as as.matrix() takes it: every column logical, integer or double, else "'x' must be
   numeric or complex". Arrays of other than two dimensions, complex values and dims other than 1 are refused."""
 from . import mem
-from .eval import PLAIN, NotSupported, RError, plain_error
-from .values import NULL, Lang, RList, RVector, Sym, sym
+from .eval import PLAIN, Callback, LazyArg, NotSupported, RError, plain_error
+from .values import INNER, NULL, Lang, RList, RVector, Sym, sym
 from .summary import _LD
 
 
@@ -21,9 +21,8 @@ def _err(message, call, what):
     return err
 
 
-def _forced(sess, v):
-    from .eval import LazyArg
-    return sess.evaluate(v.expr) if isinstance(v, LazyArg) else v
+def _forced(v):
+    return (yield v.expr) if isinstance(v, LazyArg) else v
 
 
 def _table(x, call, what):
@@ -105,13 +104,35 @@ def _reduce(kind, values, na_rm, mean):
 
 
 def _sums(sess, call, args, what, by_row, mean):
-    """x forced first, then (once x is an array) dims, then na.rm, as R's closures force them."""
+    callback = Callback(None, jump_call=call)
+    steps = callback.steps = _sum_steps(sess, callback, call, args, what, by_row, mean)
+    if any(isinstance(v, LazyArg) for _, v in args):
+        return callback
+    # (outer() and aggregate() give it values, and take its own)
+    try:
+        next(steps)
+    except StopIteration as end:
+        return end.value
+
+
+def _sum_steps(sess, callback, call, args, what, by_row, mean):
+    """x forced first, then (once x is an array) dims, then na.rm, as R's closures force them, on the evaluator's own
+    stack (Callback)."""
     a = dict(args)
-    x = _forced(sess, a.get("x"))
+    # (an error in x keeps its own call; without one it is a plain "Error: ", since the call R 4.5.3 names there isn't the
+    # program's: rill-tests/lang, conditions)
+    callback.frame_call, callback.frame_names, callback.depth = PLAIN, (getattr(call, "alias", None) or what, INNER), 2
+    x = yield from _forced(a.get("x"))
     if isinstance(x, RVector) and x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) > 2:
-        return _array_sums(sess, x, {k: _forced(sess, v) for k, v in a.items() if k != "x"}, what, by_row, mean)
+        callback.frame_call, callback.frame_names, callback.depth = call, (what,), 1
+        given = {}
+        for k in ("dims", "na.rm"):
+            if k in a:
+                given[k] = yield from _forced(a[k])
+        return _array_sums(sess, x, given, what, by_row, mean)
     cols, rows, names, n = _table(x, call, what)
-    dims_arg = _forced(sess, a["dims"]) if "dims" in a else None
+    callback.frame_call, callback.frame_names, callback.depth = call, (what,), 1
+    dims_arg = (yield from _forced(a["dims"])) if "dims" in a else None
     if dims_arg is NULL:
         raise _err("invalid 'dims'", call, what)
     if dims_arg is not None:
@@ -122,7 +143,7 @@ def _sums(sess, call, args, what, by_row, mean):
             raise _err("invalid 'dims'", call, what)
     na_rm = False
     if "na.rm" in a:
-        v = _forced(sess, a["na.rm"])
+        v = yield from _forced(a["na.rm"])
         if v is NULL or (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is None):
             raise _err("invalid 'na.rm' argument", call, what)
         if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and not v.attrs):
@@ -421,7 +442,8 @@ def dimnames_assign(sess, call, args):
             # rill-tests/table/test_7.R tab7-direct-error; do.call()'s and lapply()'s are under those)
             if type(call) is not Lang:
                 raise NotSupported("an error of `dimnames<-`() called by another function") from err
-            err.call = sess._context_call()
+            from .errors import context_call
+            err.call = context_call(sess)
         raise
 
 

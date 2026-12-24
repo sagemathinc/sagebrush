@@ -58,3 +58,9 @@ seq(3, by = as.Date(1), along.with = integer(0))
 seq(1, by = as.Date(1), length.out = -1)
 #-- seq-by-date-too-many
 seq(1, 2, by = as.Date(1), length.out = 2)
+#-- mean-date
+d <- as.Date(c("2020-01-01", "2020-01-04")); mean(d); mean(c(d, NA)); mean(c(d, NA), na.rm = TRUE); mean(as.Date(character(0)))
+names(d) <- c("a", "b"); mean(d); class(mean(d)); typeof(mean(d))
+mean(as.Date(c("2020-01-01", "2020-01-03", "2020-06-01")), trim = 0.4)
+#-- mean-difftime
+x <- as.Date("2020-01-05") - as.Date(c("2020-01-01", "2020-01-03")); mean(x); class(mean(x)); mean(x, na.rm = TRUE)
