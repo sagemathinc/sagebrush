@@ -2733,6 +2733,26 @@ async function noCopyPlaces() {
       await stop(ca);
       await stop(cb);
     }
+    for (const inFolder of [false, true]) {
+      // (a file is there already whose name looks the same as the copy's, written another way: the next name)
+      const what = `no name for a conflict's copy, one that looks the same there${inFolder ? ", in a folder" : ""}`, dir = inFolder ? "/in/" : "/", p = `${dir}\u00e9.${ext}`;
+      const { a, b } = await start(what, [p]);
+      const ca = await both(what, a, b, [p]), limits = b.limits;
+      b.limits = { ...limits, maxEntries: (await all(b.ws, "entries")).length };
+      W.CLIENT.textsMs = 600_000;
+      const cb = viewClient(b);
+      check(await until(async () => (await textsKept(b)).length === 1 && (await settled(b, cb)), 15_000), `${what}: B's kept`);
+      await sleep(500);
+      W.CLIENT.textsMs = 300;
+      b.limits = limits;
+      await b.create([...W.copyFolders(p, b.device)][0].name(1).normalize("NFD"), { content: "twin" });
+      check((await textsKept(b)).length === 1, `${what}: the other file there first`);
+      await W.makeNoCopies(b);
+      check(await until(agreeing(a, b, last, (o) => texts(o) === J(["A's 0", "B's 0", "twin"])), 20_000), `${what}: every text on both: ` + J([texts(last.a), texts(last.b)]));
+      check(Object.entries(last.b).find(([, t]) => t === "B's 0")?.[0].startsWith(dir) && (await textsKept(b)).length === 0, `${what}: in its folder`);
+      await stop(ca);
+      await stop(cb);
+    }
     {
       // (many whose shortened names are the same: each made)
       const n = 53, what = `no name for a conflict's copy, ${n} alike`, paths = Array.from({ length: n }, (_, i) => `/x.${ext}${String(i).padStart(2, "0")}`);

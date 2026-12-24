@@ -1112,8 +1112,8 @@ export class SyncClient {
             }
             // (read again from an earlier cursor, its page applied then: passed over.  One not verified before is of a
             // page that never was applied (the browser full, or the tab closed, after its record was confirmed): read, as
-            // the op it opened to just now, signed by this device and in its place in this device's chain, whose last link
-            // must be the envelope confirmed here)
+            // the op it opened to just now: signed by a device of this account and in its place in this device's chain of
+            // envelopes, whose last link must be the one confirmed here)
             const op = opened.get(o.seq);
             if (!op) passed.add(o.seq);
             else if (o.dseq === sealedTop!.dseq && (await this.opts.e2e!.kit.envHashOf((o as unknown as { env: string }).env)) !== sealedTop!.hash) {

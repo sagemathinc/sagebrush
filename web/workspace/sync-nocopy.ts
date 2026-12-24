@@ -93,13 +93,15 @@ export async function makeNoCopies(w: Workspace): Promise<boolean> {
   const keys = (await inTx(w.ws, "meta", "readonly", (tx) => req(tx.objectStore("meta").getAllKeys(IDBKeyRange.bound(KEPT, KEPT + "\uffff"))))) as string[];
   let left = false;
   for (const key of keys) {
-    // (each by itself: one that can't be made says nothing of the next, smaller or in another folder)
     try {
       const x = (await inTx(w.ws, "meta", "readonly", (tx) => req(tx.objectStore("meta").get(key)))) as Kept | undefined;
       if (x) await makeOne(w, key, x);
     } catch (e) {
       console.warn("sync: a conflict's text couldn't be made a file yet:", e);
       left = true;
+      // (the whole workspace is full, no room for one file anywhere: so for the next one too)
+      const { code, current } = e as { code?: string; current?: { folderFull?: string } };
+      if (code === "limit" && current?.folderFull === undefined) break;
     }
   }
   return left;
@@ -113,15 +115,21 @@ async function placeNow(w: Workspace, key: string): Promise<string | undefined> 
 async function makeOne(w: Workspace, key: string, x: Kept) {
   let last: unknown;
   for (const { folder, name } of copyFolders((await placeNow(w, key)) ?? x.at, w.device)) {
-    // (a name taken between the look and the making, by another tab: looked for again)
-    for (let tries = 0; tries < 5; tries++) {
+    // (a name refused though nothing is at it exactly (one that looks the same is there, or another tab took it since the
+    // look) counts as taken from then on)
+    const refused = new Set<number>();
+    for (let tries = 0; tries < 50; tries++) {
+      const k = await freeFrom(async (n) => refused.has(n) || !!(await w.stat(name(n))));
       try {
-        await w.createKept(name(await freeFrom(async (k) => !!(await w.stat(name(k))))), x.bytes, key);
+        await w.createKept(name(k), x.bytes, key);
         return;
       } catch (err) {
         last = err;
         const { code, current } = err as { code?: string; current?: { folderFull?: string } };
-        if (code === "exists") continue;
+        if (code === "exists") {
+          refused.add(k);
+          continue;
+        }
         // (that folder is full, or no folder now: the next one up.  So too with no room for that folder made again and the
         // file in it: the file alone may fit further up)
         if (code === "invalid" || code === "missing" || (code === "limit" && (current?.folderFull !== undefined || (folder !== "/" && !(await w.stat(folder)))))) break;
