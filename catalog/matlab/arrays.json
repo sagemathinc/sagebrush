@@ -379,5 +379,54 @@
     "tags": [
       "arrays"
     ]
+  },
+  {
+    "name": "ipermute",
+    "kind": "function",
+    "signature": "A = ipermute(B, dimorder)",
+    "summary": "The inverse of permute: ipermute(permute(A, p), p) is A.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "size(ipermute(ones(4, 2, 3), [3 1 2]))",
+        "expected": "\nans =\n\n     2     3     4\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "permute",
+      "shiftdim"
+    ],
+    "tags": [
+      "arrays"
+    ]
+  },
+  {
+    "name": "shiftdim",
+    "kind": "function",
+    "signature": "B = shiftdim(A, n)\n[B, m] = shiftdim(A)",
+    "summary": "The dimensions of an array, shifted.",
+    "doc": "A positive n moves the first n dimensions to the end, a negative one adds dimensions of length 1 in front; without n, leading dimensions of length 1 are removed and m is their number.",
+    "examples": [
+      {
+        "code": "size(shiftdim(ones(4, 2, 3, 5), 2))",
+        "expected": "\nans =\n\n     3     5     4     2\n\n"
+      },
+      {
+        "code": "[B, m] = shiftdim(ones(1, 1, 3)); size(B), m",
+        "expected": "\nans =\n\n     3     1\n\n\nm =\n\n     2\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "permute",
+      "squeeze",
+      "circshift"
+    ],
+    "tags": [
+      "arrays"
+    ]
   }
 ]

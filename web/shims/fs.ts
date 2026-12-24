@@ -13,7 +13,8 @@
 const hooks: {
   write: (fd: number, s: string) => void;
   changed: (path: string, data: Uint8Array | null) => void;
-  read: (path: string, origin?: string) => void;
+  source?: (origin: string) => void;
+  read: (path: string, origin?: string, missing?: boolean) => void;
   /** a change refused (outside what this document may change, or the permissions changed meanwhile: `why`): the page
    * shows its prompt for that path */
   refused: (path: string, what: string, why: Refusal) => void;
@@ -342,6 +343,18 @@ function contents(r: string, f: Entry): Uint8Array {
     delete f.remote;
   }
   return f.data;
+}
+
+// Workspace folders include empty ones. Their files are updated separately, without Python write hooks.
+export function putDir(p: string, present: boolean) {
+  const r = resolve(p);
+  if (present) ensureDirs(r + "/.");
+  else if (r !== "/" && dirs.delete(r)) {
+    touch(parent(r));
+    dirIno.delete(r);
+    dirPerm.delete(r);
+    dirAtime.delete(r);
+  }
 }
 
 // Changes the page makes (an upload, a delete in the files panel), with the
@@ -680,6 +693,19 @@ export const existsSync = (p: string) => {
   }
   return files.has(r) || dirs.has(r);
 };
+// Only explicit data reads create reactive edges. In particular, the import search's existsSync,
+// readdirSync and readFileSync must never let placing a module in the workspace run a cell.
+export function existsRead(p: string) {
+  const r = resolve(p), found = existsSync(r);
+  if (!live(r)) hooks.read(r, files.get(r)?.origin, !found);
+  return found;
+}
+export function readData(p: string) {
+  const r = resolve(p), f = files.get(r);
+  // A failed open is a dependency too.
+  if (!live(r)) hooks.read(r, f?.origin, !f);
+  return readFileSync(r);
+}
 export function readFileSync(p: string, enc?: any): any {
   const r = resolve(p);
   if (live(r)) {
@@ -690,8 +716,9 @@ export function readFileSync(p: string, enc?: any): any {
     return encoding ? new TextDecoder().decode(data) : data;
   }
   const f = files.get(r);
+  // Preserve module bytes for replay independently of reactive dependencies.
+  if (f?.origin !== undefined) hooks.source?.(f.origin);
   if (!f) dirs.has(r) ? fail("EISDIR", -21, "read", p) : fail("ENOENT", -2, "open", p);
-  hooks.read(r, f!.origin);
   const data = contents(r, f!);
   const encoding = typeof enc === "string" ? enc : enc?.encoding;
   return encoding ? new TextDecoder().decode(data) : data.slice();
@@ -906,4 +933,4 @@ export function rmSync(p: string, opts?: { recursive?: boolean; force?: boolean 
   for (const f of readdirSync(r)) rmSync(r + "/" + f, opts);
   rmdirSync(r);
 }
-export default { onceOpen, onceWrite, writeSync, readSync, openSync, closeSync, fstatSync, seekFd, readFd, chmodSync, utimesMs, existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, readdirSync, statSync, unlinkSync, rmdirSync, rmSync, renameSync };
+export default { onceOpen, onceWrite, writeSync, readSync, openSync, closeSync, fstatSync, seekFd, readFd, chmodSync, utimesMs, existsSync, existsRead, readData, readFileSync, writeFileSync, appendFileSync, mkdirSync, readdirSync, statSync, unlinkSync, rmdirSync, rmSync, renameSync };

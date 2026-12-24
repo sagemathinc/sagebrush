@@ -2,17 +2,37 @@
 // string, embedded in the HTML that Jupyter shows for Graphics3d.
 //   node scripts/gen-viewer3d.mjs           write it
 //   node scripts/gen-viewer3d.mjs --check   fail if it is out of date (CI)
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const js = readFileSync(join(root, "web", "viewer3d.js"), "utf8");
+// (its lines end in LF however it is checked out: a page is read so, and the hash is of what is read)
+const lf = (file) => readFileSync(file, "utf8").replace(/\r\n?/g, "\n");
+const js = lf(join(root, "web", "viewer3d.js"));
 if (js.includes("</")) throw new Error("web/viewer3d.js must not contain '</' (it is embedded in a <script>)");
-const out = `"""The 3D viewer (generated from web/viewer3d.js by scripts/gen-viewer3d.mjs; do not edit)."""\n\nVIEWER_JS = ${JSON.stringify(js)}\n`;
+// What a standalone page's script does after the viewer's source: each scene in the page (a block of JSON after its
+// picture) is shown, once. (Python writes NaN and Infinity, which JSON doesn't have: 1e999 is as little finite, so the
+// viewer says of such a scene what it says elsewhere.)
+const page = `
+for (const data of document.querySelectorAll("script.sb3d-scene")) {
+  data.className = "";
+  let scene;
+  try {
+    scene = JSON.parse(data.textContent);
+  } catch {
+    scene = JSON.parse(data.textContent.replace(/"(?:[^"\\\\]+|\\\\.)*"|NaN|Infinity/g, (m) => m[0] === '"' ? m : "1e999"));
+  }
+  window.SagebrushViewer3d.mount(data.previousElementSibling, scene);
+}
+`;
+if (page.includes("</")) throw new Error("the page's script must not contain '</'");
+const hash = "sha256-" + createHash("sha256").update(js + page).digest("base64");
+const out = `"""The 3D viewer (generated from web/viewer3d.js by scripts/gen-viewer3d.mjs; do not edit)."""\n\nVIEWER_JS = ${JSON.stringify(js)}\n\n# a standalone page's script is VIEWER_JS + PAGE_JS, and its hash in the page's policy PAGE_HASH\nPAGE_JS = ${JSON.stringify(page)}\nPAGE_HASH = ${JSON.stringify(hash)}\n`;
 const dest = join(root, "lib", "_viewer3d.py");
 if (process.argv.includes("--check")) {
-  if (!existsSync(dest) || readFileSync(dest, "utf8") !== out) {
+  if (!existsSync(dest) || lf(dest) !== out) {
     console.error("out of date: lib/_viewer3d.py (run node scripts/gen-viewer3d.mjs)");
     process.exit(1);
   }

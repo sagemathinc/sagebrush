@@ -199,12 +199,13 @@ def root(ax):
     return ax
 
 
-def position(ax, original=False):
+def position(ax, original=False, peek=False):
     """Axes.get_position: from the bounds given, the subplot parameters, or
     the rect (one made outside a grid), less the room colorbars took from
     it (a colorbar's own: its share of that room); then, as matplotlib's
     apply_aspect, shrunk to a colorbar's box aspect, or with an aspect and
-    adjustable 'box' to the data's shape, and placed by its anchor."""
+    adjustable 'box' to the data's shape, and placed by its anchor.  peek:
+    its limits seen without counting as a read of them."""
     ax = root(ax)
     owner = getattr(ax, "_cb_of", None)
     parent, k = owner if owner else (ax, None)
@@ -255,7 +256,7 @@ def position(ax, original=False):
         if ax.__dict__.get("_box_aspect") is not None:
             return _anchored(_shrunk_to_aspect(pb, ax._box_aspect, fig_aspect), anchor, pb)
         return pb
-    (x0, x1), (y0, y1) = ax._xlim(), ax._ylim()
+    (x0, x1), (y0, y1) = (ax._view_now("x"), ax._view_now("y")) if peek else (ax._xlim(), ax._ylim())
     tx = math.log10 if ax.get_xscale() == "log" else (lambda v: v)
     ty = math.log10 if ax.get_yscale() == "log" else (lambda v: v)
     xsize, ysize = abs(tx(x1) - tx(x0)), abs(ty(y1) - ty(y0))
@@ -447,22 +448,11 @@ def _log_decades(vmin, vmax, n_request):
 def _tick_space(ax, a):
     """matplotlib's Axis.get_tick_space: how many tick labels fit along the
     axis (its length in points over 3 label sizes for x, 2 for y), 2 to 9."""
-    from matplotlib.pyplot import _size_px, PT
-    # (the box the axes are drawn in, after a fixed aspect shrinks it; the aspect reads the limits, whose panel reads the
-    # tick space: inside that read, the box before the aspect, as _tick_bins does)
-    if ax.__dict__.get("_tick_box_busy"):
-        p = position(ax, original=True)
-    else:
-        ax._tick_box_busy = True
-        try:
-            p = position(ax)
-        finally:
-            ax._tick_box_busy = False
+    ax = ax._tick_owner(a)
+    p = ax._aspect_box()
     w, h = ax.figure._size
     length = (p.width * w if a == "x" else p.height * h) * 72
-    size = ax._opts.get(a + "tick_size", None) or _size_px(rcParams.get(a + "tick.labelsize", "medium"), 10)
-    size /= PT
-    return max(2, min(9, int(math.floor(length / (size * (3 if a == "x" else 2))))))
+    return max(2, min(9, int(math.floor(length / (ax._tick_size(a) * (3 if a == "x" else 2))))))
 
 
 def ticklabels(ax, a):
@@ -703,6 +693,7 @@ def set_position(ax, pos):
     # (the colorbars made before: their room taken from the box this replaces)
     ax._bounds_cbs = len(getattr(ax, "_cbs", []))
     ax._opts["exact"] = True
+    ax._active_box = None
 
 
 def _autoscale_now(ax, a):

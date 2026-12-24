@@ -266,10 +266,10 @@ def polynomial_member(R, x, B=None):
             q = _rational(x) if several else None
             return q is not None and q.denominator() == 1 and q.numerator() % p == 0
         try:
-            # (the coefficients are those of x, exactly; each is asked)
             if several or R.ngens() != 1:
                 return _all_in(R(x).coefficients(), B) and bool(R(x) == x)
-            return _all_in(x._coefficients_in(R), B)
+            R(x)
+            return not x.is_relational()  # (x == 1 converts, to x - 1)
         except (TypeError, ValueError, ArithmeticError, NotImplementedError):
             return False
     if _characteristic(x) == 1 and _ring_characteristic(B) > 1:

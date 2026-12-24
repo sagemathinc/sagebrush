@@ -2,7 +2,7 @@
 // The Agents page's find in this chat, Search chats and the Turns view (the next UI: page/search-turns.ts) where they
 // meet each other and the rest of the page, over chats put in its store: a turn marked unread stays so with the find bar
 // open; a hit far down a long turn is scrolled to from the list; a search still to come stops with the bar; the same words
-// searched again as the bar opens again; a result of Search chats opens at its own place (a message a steer split; past
+// searched again as the bar opens again; one made before the chat is drawn is gone to once it is; a result of Search chats opens at its own place (a message a steer split; past
 // the 10,000 matches kept), its caps said; Search chats opens where its section is folded or its sidebar away; j then o
 // (or Enter) from the Turns button; a sign-in error in the page's words. (What's found and what's read, apart from any page:
 // agent-chat/test-search.mjs, test-reader.mjs.)
@@ -35,6 +35,7 @@ const CHATS = [
     user("u2", "fruit?"), turn("t2", [said("m2", "one kiwi")]),
     user("u3", "and then?"), turn("t3", [], { state: "error", outcome: "error", error: { code: "claude_login_expired", message: "RAW ERROR SAMPLE" } }),
   ], { reader: READ }),
+  chat("more", [user("w1", "where?"), turn("tw", [said("mw", "at the goalpost")], { started: 6000, finished: 6005 }), user("w2", "thanks"), turn("tx", [said("mx", "ok")])], { reader: { ...READ, w: 5500 } }),
   chat("split", [user("s1", "go"), turn("ts", [said("ms", "first kiwi"), { kind: "steer", id: "s2" }, said("ms", "second kiwi")]), user("s2", "keep going", { mode: "steer", receipt: "delivered" })]),
   chat("beeps", [user("b1", "beep ".repeat(10_005)), turn("tb", [said("mb", "last beep")])]),
   chat("macros", [user("d1", "name it"), turn("td", [said("md", "$\\newcommand{\\Later}{\\mathbf{L}}$ named")]), user("d2", "and $x\\Later$ again")]),
@@ -68,7 +69,7 @@ try {
   await send("Page.enable");
 
   /** The page opened on the chat `current`, its store holding CHATS as they are above, nothing else kept. */
-  const open = async (current, width = 1400) => {
+  const open = async (current, width = 1400, early = false) => {
     await size(width);
     // (a page of the site that opens no database of its own, to write the chats from)
     await send("Page.navigate", { url: `${origin}/agents/connect/` });
@@ -84,7 +85,7 @@ try {
     await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next&chat` });
     if (!(await until(`location.pathname === '/agents/' && document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!window.__sbFind`))) throw new Error("the page didn't load");
     // (…and the chat drawn: its Turns list, or its log)
-    if (!(await until(`document.body.classList.contains('reader-list') ? document.querySelectorAll('#reader-list .rl-row').length === 3 : !!document.querySelector('#log .turn')`))) throw new Error("the chat wasn't drawn");
+    if (!early && !(await until(`document.body.classList.contains('reader-list') ? document.querySelectorAll('#reader-list .rl-row').length === 3 : !!document.querySelector('#log .turn')`))) throw new Error("the chat wasn't drawn");
     await sleep(300);
   };
   const key = async (key, code, vk, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers }); };
@@ -146,6 +147,83 @@ try {
     await sleep(500);
     const c2 = await look();
     ok("ST-find-closed", !c1.open && c1.list && !c1.marks && before.open && !c2.open && c2.list && !c2.turn && !c2.marks, "the bar closed with a search still to come: nothing highlighted, no turn opened", { c1, c2 });
+  }
+
+  // ---- find as the page starts, before the chat is drawn (as on a slow machine: the search at once when the bar is there)
+  const early = async (then = "") => {
+    const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__then = () => {${then}}; if (location.pathname === '/agents/') { let v; Object.defineProperty(window, '__sbFind', { configurable: true, get: () => v, set: (x) => { v = x; queueMicrotask(() => {
+      document.querySelector('.sb-find-btn').click();
+      const i = document.querySelector('${FIND}'); i.value = 'goalpost'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      window.__then?.();
+      window.__early = { count: x.state().count, drawn: document.querySelectorAll('#reader-list .rl-row, #log .turn').length };
+    }); } }); }` });
+    await open("turns", 1400, true);
+    await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    return ev("window.__early");
+  };
+  {
+    const first = await early(), l = await when((l) => l.turn === "u:u1" && l.inView);
+    ok("ST-find-early", !first.drawn && l.turn === "u:u1" && l.label === "1 of 1" && l.inView, "searched before the chat is drawn: its turn opened once it is, and the match in view", { first, l });
+    // (gone to once: back at the list, it stays there as the chat is drawn again)
+    await click("#reader-bar .rb-back");
+    await when((l) => l.list);
+    await sleep(700);
+    const back = await look();
+    ok("ST-find-early-back", back.list && !back.turn && back.open, "…then back to the list: it stays", back);
+  }
+  {
+    // (…and what the person does meanwhile wins: another chat shown, or another turn opened, as the list comes. Each act is
+    //  done in the very step that draws the list, before any timer of the page: `__acted`, what was shown right then, says
+    //  that the jump was still to come)
+    const act = (when, what) => `const mo = new MutationObserver(() => { if (${when}) { mo.disconnect(); window.__acted = { list: document.body.classList.contains('reader-list'), turn: window.__sbFind.openTurn() ?? null }; ${what}; } }); mo.observe(document, { childList: true, subtree: true, attributes: true });`;
+    const rows = "document.querySelectorAll('#reader-list .rl-row').length === 3";
+    const at = (id) => `document.querySelector('#reader-list .rl-row[data-id="u:${id}"]').click()`;
+    const pending = async (first) => { await until("window.__acted"); const at = await ev("window.__acted ?? null"); return !first.drawn && !!at?.list && !at.turn; };
+    const one = await early(act(rows, at("u2"))), p1 = await pending(one);
+    await sleep(700);
+    const other = await look();
+    ok("ST-find-early-other", p1 && other.turn === "u:u2", "searched before the chat is drawn, then another turn opened: that one stays", { one, p1, other });
+    // (the match's own turn opened, and marked unread at once)
+    const two = await early(act(rows, `${at("u1")}; document.querySelector('#reader-bar .rb-mark').click()`)), p2 = await pending(two);
+    await sleep(700);
+    const unread = await look();
+    ok("ST-find-early-unread", p2 && unread.list && !unread.turn && unread.unread === 1, "…or the match's turn opened and marked unread: the list, that turn still unread", { two, p2, unread });
+    // (another chat of the list, its own match not read, then drawn again)
+    const three = await early(act(rows, `document.querySelector('#threads .thread[data-thread="more"]').click()`)), p3 = await pending(three);
+    const shown = await until(`window.__sbFind.state().thread === 'more' && document.querySelectorAll('#reader-list .rl-row').length === 2`);
+    await sleep(300);
+    await ev(`(document.querySelector('#reader-list .rl-row[data-id="u:w2"] .rl-star').click(), true)`);
+    await sleep(700);
+    const more = await look();
+    ok("ST-find-early-chat", p3 && shown && more.list && !more.turn && more.unread === 1, "…or another chat shown: nothing opened there, its match still unread", { three, p3, shown, more });
+    // (the words changed: the match of the ones before isn't gone to, from the very moment they are)
+    const words = (w) => `{ const i = document.querySelector('${FIND}'); i.value = '${w}'; i.dispatchEvent(new Event('input')); }`;
+    const none = {};
+    for (const [w, how] of [["", "cleared"], ["goalposts", "edited"]]) {
+      const f = await early(act(rows, words(w))), p = await pending(f);
+      await sleep(700);
+      none[how] = { p, ...(await look()) };
+      const g = await early(words(w));
+      await until(rows);
+      await sleep(700);
+      none[how + " before"] = { p: !g.drawn, ...(await look()) };
+    }
+    ok("ST-find-early-words", Object.values(none).every((l) => l.p && l.list && !l.turn && !l.count), "…or the words cleared or changed, before the list comes or as it does: the list stays", none);
+    // (…nor a match that comes later for the words after them, here in a note from another tab)
+    const four = await early(`${words("newword")} document.querySelector('${FIND}').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));`);
+    await until(rows);
+    await ev(`(async () => {
+      const db = await new Promise((r, no) => { const q = indexedDB.open("sagebrush-agents-chats"); q.onsuccess = () => r(q.result); q.onerror = () => no(q.error); });
+      await new Promise((r, no) => { const tx = db.transaction("threads", "readwrite"), s = tx.objectStore("threads"), q = s.get("turns");
+        q.onsuccess = () => { const x = q.result, t = JSON.parse(x.json); t.entries.push({ kind: "user", id: "u9", text: "a newword", mode: "note", time: 9000 }); s.put({ ...x, rev: x.rev + 1, at: Date.now(), json: JSON.stringify(t) }); };
+        tx.oncomplete = r; tx.onerror = () => no(tx.error); });
+      db.close();
+      const c = new BroadcastChannel("sagebrush-agents-chats-v1"); c.postMessage({ chats: ["turns"], from: "another tab" }); c.close();
+    })()`);
+    const note = await when((l) => l.count === 1);
+    await sleep(400);
+    const noted = await look();
+    ok("ST-find-early-later", !four.drawn && note.label === "1 of 1" && noted.list && !noted.turn && noted.unread === 1, "…nor a match that comes later for the words typed instead: counted, not opened, unread", { four, note, noted });
   }
 
   // ---- a macro's definition revised (by another tab here) in a turn not shown: the open turn's formulas drawn again

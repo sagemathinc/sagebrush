@@ -75,6 +75,29 @@ const toMimeKeys = (d) => {
   for (const [alias, mime] of Object.entries(V3_MIME)) if (Object.hasOwn(r, alias)) { const v = r[alias]; delete r[alias]; r[mime] = v; }
   return r;
 };
+/** `text`, the compact JSON of an object (exact numbers in it, which JSON.parse refuses), with toMimeKeys's keys. */
+function mimeKeysText(text) {
+  const items = [];
+  let depth = 0, start = 1;
+  for (const { 0: c, index } of text.matchAll(/"[^"\\]*(?:\\.[^"\\]*)*"|[{}[\],]/g)) {
+    if (c === "{" || c === "[") depth++;
+    else if (c === "}" || c === "]") depth--;
+    if (c === "," ? depth === 1 : !depth) { items.push(text.slice(start, index)); start = index + 1; }
+  }
+  const parts = items.map((t) => { const k = /^"[^"\\]*(?:\\.[^"\\]*)*"/.exec(t)[0]; return [JSON.parse(k), t.slice(k.length)]; });
+  return `{${Object.entries(toMimeKeys(Object.fromEntries(parts))).map(([k, t]) => JSON.stringify(k) + t).join()}}`;
+}
+/** The notes of a metadata's numbers (src/exact-json.ts: by path, or a part's whole text) as toMimeKeys has it: by the new
+ * keys, without those of a key that a short one replaced. */
+function mimeNotes(notes, metadata) {
+  const out = {};
+  for (const [path, t] of Object.entries(notes)) try {
+    const [part, k, ...more] = JSON.parse(path);
+    if (part !== "metadata" || Object.entries(V3_MIME).some(([alias, mime]) => mime === k && Object.hasOwn(metadata, alias))) continue;
+    out[k === undefined ? path : JSON.stringify([part, Object.hasOwn(V3_MIME, k) ? V3_MIME[k] : k, ...more])] = k === undefined ? mimeKeysText(t) : t;
+  } catch { /* (not a note of ours) */ }
+  return out;
+}
 // (Python's json.loads also takes NaN, Infinity and -Infinity, as Python's json.dumps writes them: those as null, to test)
 const pyJson = (t) => JSON.parse(t.replace(/"(?:[^"\\]|\\.)*"|-?Infinity|NaN/g, (m) => (m[0] === '"' ? m : "null")));
 /** A v3 output's JSON (its `json` text) as nbformat 4's: the value parsed, or (with NaN or an Infinity, which JSON has no
@@ -108,10 +131,7 @@ export function upgradeV3Output(o, v = 3) {
     for (const k of ["image/png", "image/jpeg"]) if (data[k] instanceof Uint8Array) data[k] = new TextDecoder().decode(data[k]);
     const md = toMimeKeys(metadata && typeof metadata === "object" ? metadata : {}), notes = md.sagebrush?.numbers;
     // (the notes of its numbers (src/exact-json.ts), by the new keys)
-    if (notes && typeof notes === "object") {
-      const numbers = Object.fromEntries(Object.entries(notes).map(([p, t]) => [p.replace(/^\["metadata","(\w+)"/, (m, k) => (Object.hasOwn(V3_MIME, k) ? `["metadata","${V3_MIME[k]}"` : m)), t]));
-      md.sagebrush = { ...md.sagebrush, numbers };
-    }
+    if (notes && typeof notes === "object") md.sagebrush = { ...md.sagebrush, numbers: mimeNotes(notes, metadata) };
     return pyout
       ? { output_type: "execute_result", metadata: md, execution_count: count, data }
       : { output_type: "display_data", metadata: md, ...("execution_count" in o ? { execution_count: count } : {}), data };
@@ -122,6 +142,55 @@ export function upgradeV3Output(o, v = 3) {
     return { ...rest, name: stream ?? "stdout" };
   }
   return o;
+}
+
+// A cell's text is read with "\n" for each line end, as an editor has it, and everything reads that.  A file's own text, when
+// it has others ("\r\n", "\r"), is noted beside it, in the cell's metadata, under a key of its own (NOTE): [the text]; and is
+// written back by sourceOf while the cell's text is still the one it was read as (#2891).  Never in a written file; one that
+// came with it (an older page's export) isn't read, and is taken out.  With any other value of a file's own under that key:
+// [the text or null, that value], so it is kept.  A note of another text than the cell's is an old text of it, which the
+// person may have meant to be gone: fitSource drops it, at the edit (notebook.js) and in whatever is stored (stores.js,
+// workspace/api.ts nbDoc).
+const NOTE = "sagebrush_source";
+const LF = (t) => t.replace(/\r\n?/g, "\n");
+export const isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const isNote = (v) => Array.isArray(v) && ((typeof v[0] === "string" && v[0].includes("\r")) ? v.length === 1 || v.length === 2 : v[0] === null && v.length === 2);
+/** A cell's metadata in two: [the metadata as its file has it, or null; the text noted, or null]. */
+export function splitNote(metadata) {
+  const note = metadata?.[NOTE];
+  if (!isNote(note)) return [metadata ?? null, null];
+  if (note.length > 1) return [{ ...metadata, [NOTE]: note[1] }, note[0]];
+  const { [NOTE]: _n, ...own } = metadata;
+  return [Object.keys(own).length ? own : null, note[0]];
+}
+/** ...and together again, for a cell whose text is `code` (when given): a noted text that isn't that one is dropped. */
+export function joinNote(own, text, code) {
+  if (own != null && !isObject(own)) return own; // (a file's, that can't hold a note)
+  const has = own != null && Object.hasOwn(own, NOTE), keep = typeof text === "string" && text.includes("\r") && (code === undefined || LF(text) === code);
+  return keep || has ? { ...own, [NOTE]: has ? [keep ? text : null, own[NOTE]] : [text] } : own;
+}
+/** A cell's text and metadata as its file has them. */
+export function sourceOf(c) {
+  const [own, text] = splitNote(c.metadata);
+  return { source: text !== null && LF(text) === c.code ? text : c.code, metadata: own ?? {} };
+}
+
+/** The metadata of a cell whose text is `code`: without a note of another text; the same object when there is none. */
+export function fitSource(metadata, code) {
+  const [own, text] = splitNote(metadata);
+  return text === null || LF(text) === code ? metadata : joinNote(own, null, code);
+}
+/** A notebook document's cells, each with fitSource's metadata; the same array when none has another. */
+export function fitCells(cells) {
+  let out = cells;
+  if (Array.isArray(cells)) cells.forEach((c, i) => {
+    const md = c && typeof c === "object" ? fitSource(c.metadata, c.code) : c?.metadata;
+    if (md === c?.metadata) return;
+    if (out === cells) out = [...cells];
+    const { metadata: _md, ...rest } = c;
+    out[i] = md ? { ...rest, metadata: md } : rest;
+  });
+  return out;
 }
 
 /** An Error for a notebook of a major version nbformat doesn't have (1 to 4 are read), as nbformat itself refuses one:
@@ -145,7 +214,7 @@ const splitLines = (t) => { const l = t.split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028
 /** One nbformat cell (4, or when `v3` (its version, 1 to 3) an older one's as nbformat upgrades it: 3's input, prompt_number, collapsed, html
  * and heading, 1's code and text, its outputs upgraded) as Sagebrush's; an Error for a heading level not 1 to 6. */
 export function cellOf(c, v3 = 0) {
-  const t = joinOld(c.source ?? c.input ?? c.code ?? c.text, v3), src = typeof t === "string" ? t : String(t), id = validId(c.id) ? c.id : cellId();
+  const t = joinOld(c.source ?? c.input ?? c.code ?? c.text, v3), given = typeof t === "string" ? t : String(t), src = LF(given), id = validId(c.id) ? c.id : cellId();
   let md = c.metadata, ms = null;
   // (a code cell's last run time: metadata.sagebrush.ms, taken out of the metadata)
   if (c.cell_type === "code" && typeof md?.sagebrush?.ms === "number" && md.sagebrush.ms >= 0 && md.sagebrush.ms < 9e15) {
@@ -155,6 +224,8 @@ export function cellOf(c, v3 = 0) {
     md = Object.keys(sb).length ? { ...others, sagebrush: sb } : others;
   }
   if (v3 && c.cell_type === "code" && c.collapsed !== undefined) md = { ...md, collapsed: c.collapsed };
+  // (a heading's text is made here, on one line)
+  md = joinNote(splitNote(md)[0], c.cell_type === "heading" ? null : given, src);
   const metadata = md && typeof md === "object" && Object.keys(md).length ? { metadata: md } : {};
   if (c.cell_type === "code") {
     const outputs = Array.isArray(c.outputs) ? (v3 ? c.outputs.map((o) => upgradeV3Output(o, v3)) : c.outputs) : [];

@@ -63,7 +63,7 @@ try {
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
   const r = await ev("window.run()", 60000);
   for (const [k, v] of Object.entries(r ?? {})) check(v.ok, k, v.got);
-  check(Object.keys(r ?? {}).length === 14, "every step reached", Object.keys(r ?? {}));
+  check(Object.keys(r ?? {}).length === 19, "every step reached", Object.keys(r ?? {}));
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
