@@ -165,11 +165,32 @@ export class SyncAccount extends Account {
     if (this.failDevice) { this.failDevice = false; throw new Error("no answer"); }
     return super.cloudDevice(a);
   }
+  /** (the next question of whether a feed's socket may be told something is held until testOpenFeed) */
+  async testHoldFeed() { this.heldFeed = Promise.withResolvers(); }
+  async testOpenFeed() { this.heldFeed?.resolve(); }
+  async cloudFeed(a) {
+    const held = a.feed ? null : this.heldFeed;
+    if (held && !held.taken) { held.taken = true; await held.promise; }
+    return super.cloudFeed(a);
+  }
   /** (the next proof goes unanswered) */
   async testFailProof() { this.failProof = true; }
   async cloudProof(a) {
     if (this.failProof) { this.failProof = false; throw new Error("no answer"); }
     return super.cloudProof(a);
+  }
+  /** (the next question of a command-line device goes unanswered; and how many this object was asked) */
+  async testFailCli() { this.failCli = true; }
+  async testCliAsked() { return this.cliAsked ?? 0; }
+  async cliDevice(a) {
+    this.cliAsked = (this.cliAsked ?? 0) + 1;
+    if (this.failCli) { this.failCli = false; throw new Error("no answer"); }
+    return super.cliDevice(a);
+  }
+  async cliProof(a) {
+    this.cliAsked = (this.cliAsked ?? 0) + 1;
+    if (this.failCli) { this.failCli = false; throw new Error("no answer"); }
+    return super.cliProof(a);
   }
 }
 export class SyncVolume extends Volume {
@@ -177,6 +198,16 @@ export class SyncVolume extends Volume {
   async testFailCopy() { this.failCopy = true; }
   // (the next get throws, as a transient bucket failure)
   async testFailGet() { this.failGet = true; }
+  // (the alarm late, for as long as a test says)
+  async testLateAlarm(a) { this.lateAlarm = a.late; if (!a.late) await super.alarm(); }
+  async alarm() { if (!this.lateAlarm) await super.alarm(); }
+  // (the next read of HEAD reads it, and its answer is held until testOpenHead)
+  async testHoldHead() { this.heldHead = { ...Promise.withResolvers(), read: Promise.withResolvers() }; }
+  async testHeadRead() { await this.heldHead.read.promise; }
+  async testOpenHead() { this.heldHead.resolve(); }
+  /** (told that a device or a session may have ended, it does nothing: as when that call never arrives) */
+  async testDeaf(a) { this.deaf = a.deaf; }
+  async feedCheck() { if (!this.deaf) return super.feedCheck(); }
   // (the object stopped where it is, what it stored kept: its next call starts it again)
   async testRestart() { await this.ctx.storage.sync(); this.ctx.abort("restarted by a test"); }
   // (the next put whose key ends with \`suffix\` throws, as a transient bucket failure; or its bytes are altered in
@@ -201,6 +232,14 @@ export class SyncVolume extends Volume {
       },
       get: async (...a) => {
         if (this.failGet) { this.failGet = false; throw new Error("get failed"); }
+        const held = this.heldHead;
+        if (held && !held.taken && String(a[0]).endsWith("/HEAD")) {
+          held.taken = true;
+          const o = await b.get(...a), bytes = await o.text();
+          held.read.resolve();
+          await held.promise;
+          return { ...o, key: o.key, etag: o.etag, size: o.size, text: async () => bytes, json: async () => JSON.parse(bytes) };
+        }
         return b.get(...a);
       },
       list: (...a) => b.list(...a), delete: (...a) => b.delete(...a),
@@ -267,7 +306,7 @@ export class SyncVolume extends Volume {
 // (cloud: true adds the cloud volumes' bindings, web/cloud/sync/cloud-route.ts: the bucket, the volume objects, the flag)
 // (outbound: answers the Worker's own fetches, e.g. A4's stand-in for R2's S3 endpoint)
 // (bindings: more plain bindings for the Worker, e.g. A2's R2_* signing values in tests)
-export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0, cloud = false, bindings = {}, outbound } = {}) {
+export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0, cloud = false, bindings = {}, limits: rates = {}, outbound } = {}) {
   if (!Array.isArray(accounts) || accounts.length === 0) throw new Error("startCloud: name the accounts to allowlist");
   const require = createRequire(join(here, "../../site/package.json"));
   const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
@@ -288,7 +327,7 @@ export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0,
         ...(outbound ? { outboundService: outbound } : {}),
         bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: accounts.join(","), ...(cloud ? { CLOUD_VOLUMES: "1", SYNC_URL_KEY: "cloud-url-key", SYNC_TEST_PIN_MS: "60000" } : {}), ...bindings },
         durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true }, ...(cloud ? { SYNC_VOLUME: { className: "SyncVolume", useSQLite: true } } : {}) },
-        ratelimits: { SYNC_PREAUTH: { namespace_id: "1101", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81101", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91101", simple: { limit: 1000000, period: 60 } } },
+        ratelimits: { SYNC_PREAUTH: { namespace_id: "1101", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81101", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91101", simple: { limit: 1000000, period: 60 } }, ...rates },
       },
     ],
   }));
