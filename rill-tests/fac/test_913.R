@@ -166,3 +166,18 @@ print(r(setNames(1:2, nchar)))
 print(r(setNames(1:2, rep)))
 print(r(setNames(1:2, max)))
 print(r(setNames(1:2, new.env())))
+#-- t4-gl-several-empty-factor
+r <- function(e, ...) tryCatch(suppressWarnings(e), error = function(e, ...) conditionMessage(e))
+for (n in list(c(0, 1), c(0, 0), c(0.5, 1), c(-0.5, 1), c(FALSE, TRUE), as.Date(0:1), c(0, 1, 2), c(1, 1))) for (k in list(factor(character(0)), as.Date(character(0)), as.difftime(numeric(0), units = "secs"), integer(0), character(0), list())) print(r(as.integer(gl(n, k, 3))))
+r(levels(gl(c(0, 1), factor(character(0)), 3, labels = c("x", "y"))))
+#-- t4-gl-several-empty-other
+r <- function(e, ...) tryCatch(suppressWarnings(e), error = function(e, ...) conditionMessage(e))
+for (n in list(c(0, 1), c(0, 0), c(0.5, 1), c(-0.5, 1), c(FALSE, TRUE), as.Date(0:1), c(0, 1, 2), c(1, 1))) for (k in list(integer(0), character(0), list())) print(r(as.integer(gl(n, k, 3))))
+#-- t4-table-levels-more
+see <- function(f, ...) { cat(as.integer(f), "|", levels(f), "\n") }
+see(factor(c(TRUE, NA, FALSE), levels = table(c("a", "b", "b")), exclude = c(2, NA)))
+see(factor(1L, levels = table("x"), exclude = "2"))
+see(ordered(TRUE, levels = table("x"), labels = "z"))
+#-- t4-gl-function-kinds
+r <- function(e, ...) tryCatch({ e; "value" }, error = function(e, ...) conditionMessage(e))
+print(r(gl(2, mean))); print(r(gl(2, sum))); print(r(gl(2, rep))); print(r(gl(1:2, mean))); print(r(gl(1:2, sum)))
