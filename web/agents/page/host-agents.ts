@@ -27,7 +27,7 @@ import { lastOpen, mayLeaveThread } from "./pane";
 import { submit as sendNow } from "./send";
 import { copyText, renderAll, renderComposer, schedule, scrollToEnd } from "./render";
 import { current, save, session, state } from "./session";
-import { draftsPending, dropDraft, dropOwnEarly, earlyDrafts, holdNew, left as closed, openedDraft, page, putDraft, readDrafts, setUnsent, showDraft, unsentIn, wordsKept } from "./drafts";
+import { before, draftsPending, dropDraft, dropOwnEarly, earlyDrafts, holdNew, left as closed, openedDraft, page, putDraft, readDrafts, setUnsent, showDraft, typedAt, unsentIn, wordsKept } from "./drafts";
 import { renderSidebar } from "./sidebar";
 import { answersIn, bar, forgetAnswers, mountQuestions, openOf, show as showQuestions, sync as syncQuestions } from "./questions";
 import { delegateUi, draftOf, editor, openArtifact, setHostAgents, setOpenArtifact } from "./state";
@@ -44,7 +44,7 @@ type Live = { record: HostRecord; link: HostLink; chats: HostChats; models: Mode
  *  lost on the way) the host makes it once; `sent`: its first message as last tried, with its id; `named`: by the person;
  *  `made`: its chat there, once the host has made it (it refused what was chosen, or its answer was lost): still this one
  *  until it's written in */
-type Draft = { host: string; thread: Thread; choice: Choice; making: boolean; key: string; named?: boolean; sent?: { id: string; text: string }; made?: string };
+type Draft = { host: string; thread: Thread; choice: Choice; making: boolean; key: string; named?: boolean; sent?: { id: string; text: string }; made?: string; /** when it was last typed in, or begun */ typed?: number };
 
 const live = new Map<string, Live>();
 const drafts = new Map<string, Draft>();
@@ -63,67 +63,120 @@ const attaching = new Map<string, number>();
  *  made too, as the page goes. */
 function keepDrafts(all = false) {
   if (!begun || over) return; // (not put back yet; or a later page has them)
-  const at = Date.now(), l = [...drafts.values()].filter((d) => all || (!d.making && !d.thread.entries.length)).map((d) => ({ id: d.thread.id, host: d.host, key: d.key, choice: d.choice, sent: d.sent, made: d.made, artifacts: d.thread.artifacts, closed: d.thread.closed, ...(d.named ? { title: d.thread.title } : {}), page, at }));
-  try {
-    if (!l.length) sessionStorage.removeItem(DRAFT);
-    else sessionStorage.setItem(DRAFT, JSON.stringify(l));
-  } catch {}
+  const at = Date.now(), was = readNew(), whose = new Map(was.map((x) => [x.id, x.page]));
+  const l = [...drafts.values()].filter((d) => !(claimed.has(d.thread.id) && (whose.get(d.thread.id) ?? page) !== page) && (all || (!d.making && !d.thread.entries.length))).map((d) => ({ id: d.thread.id, host: d.host, key: d.key, choice: d.choice, sent: d.sent, made: d.made, artifacts: d.thread.artifacts, closed: d.thread.closed, ...(d.named ? { title: d.thread.title } : {}), page, at, typed: (d.typed = Math.max(d.typed ?? 0, typedAt(d.thread.id)) || begunAt(d.thread.id)) }));
   holdNew(l.length > 0);
   // (none of a host forgotten or paired anew in another tab, which this one may not have heard of yet)
-  const paired = new Map(hostRecords().map((r) => [r.id, r.paired])), mine = l.filter((d) => paired.has(d.host) && paired.get(d.host) === live.get(d.host)?.record.paired);
+  const paired = new Map(hostRecords().map((r) => [r.id, r.paired])), mine = l.filter((d) => paired.has(d.host) && paired.get(d.host) === live.get(d.host)?.record.paired), ids = new Set(l.map((d) => d.id));
   // (a long message not taken yet is in the box's own record; its id is only for asking again)
-  writeNew([...mine.map((d) => ((d.sent?.text.length ?? 0) > 16384 ? { ...d, sent: undefined } : d)), ...readNew().filter((x) => x.page !== page && !l.some((d) => d.id === x.id))]);
+  const kept = writeNew([...mine.map((d) => ((d.sent?.text.length ?? 0) > 16384 ? { ...d, sent: undefined } : d)).reverse(), ...was.filter((x) => x.page !== page && !ids.has(x.id))]);
+  if (kept) for (const d of mine) claimed.add(d.id);
+  // (`alone`: only here, the shared storage being full; else one that isn't there any more was sent or deleted elsewhere)
+  const own = [...l.map((d) => (kept ? d : { ...d, alone: true })), ...[...unsure.values()].filter((k) => live.has(k.host) && !drafts.has(k.id))];
+  try { if (own.length) sessionStorage.setItem(DRAFT, JSON.stringify(own)); else sessionStorage.removeItem(DRAFT); } catch {}
 }
-/** The new chats every tab keeps: each the page's that wrote it, `at` a time it was open. Those of the last week, the
- *  latest 50, 256 KiB in all. */
-type Kept = { id: string; host: string; page: string; at: number };
-const readNew = (): Kept[] => { const v = readJson<Kept[]>(HOST_NEW, []); return Array.isArray(v) ? v.filter((x) => [x?.id, x?.host, x?.page].every((s) => typeof s === "string") && x.at > Date.now() - 7 * 86_400_000) : []; };
-function writeNew(l: Kept[]) {
-  let room = 256 * 1024;
-  const now = JSON.stringify([...l].sort((a, b) => b.at - a.at).slice(0, 50).filter((x) => (room -= JSON.stringify(x).length) > 0));
-  try { if (now === "[]") localStorage.removeItem(HOST_NEW); else localStorage.setItem(HOST_NEW, now); } catch {}
+/** The new chats every tab keeps: each the page's that wrote it, `at` a time it was open. In full those typed in last, 50
+ *  and 256 KiB at most, as stored; of the others who has them and whose they are (`only`), as long as their words are
+ *  here, so these go with their host, or once their page is closed (takeLeft). */
+type Kept = { id: string; host: string; page: string; at: number; typed?: number; only?: true };
+const NEW_MAX = 50, NEW_BYTES = 256 * 1024, NEW_DAYS = 7, begunAt = (id: string) => parseInt(id.split("-")[1], 36) || 0;
+const readNew = (): Kept[] => { const v = readJson<Kept[]>(HOST_NEW, []); return Array.isArray(v) ? v.filter((x) => [x?.id, x?.host, x?.page].every((s) => typeof s === "string")) : []; };
+/** those this page wrote there as its own: with another's name since, they're that one's */
+const claimed = new Set<string>();
+/** This tab's own from before, whose page didn't say that it closed: it crashed, or it's open and this tab is a copy of
+ *  its tab. Kept as they are until that is known. */
+const unsure = new Map<string, Kept>();
+/** False: the storage took nothing. */
+function writeNew(l: Kept[]): boolean {
+  const worded = wordsKept(), bytes = (s: string) => new TextEncoder().encode(s).length;
+  const all = l.map((x) => ({ x, words: worded(x.id), typed: x.typed ?? (begunAt(x.id) || x.at) })).sort((a, b) => +b.words - +a.words || b.typed - a.typed)
+    .map(({ x, typed }) => { const s = JSON.stringify({ id: x.id, host: x.host, page: x.page, at: x.at, typed, only: true }); return { x, s, n: bytes(s) + 1 }; });
+  let room = NEW_BYTES - 2 - all.reduce((n, e) => n + e.n, 0), full = 0;
+  for (const e of all) {
+    if (e.x.only || full >= NEW_MAX) continue;
+    const s = JSON.stringify(e.x), more = bytes(s) + 1 - e.n;
+    if (more > room) continue;
+    room -= more; full++; e.s = s;
+  }
+  // (thousands of them: the oldest go, their words too)
+  while (room < 0) { const e = all.pop()!; room += e.n; if (e.x.page !== page) dropDraft(e.x.id); }
+  try { if (all.length) localStorage.setItem(HOST_NEW, `[${all.map((e) => e.s).join()}]`); else localStorage.removeItem(HOST_NEW); return true; } catch { return false; }
 }
 function restore(k: any): boolean {
   if (typeof k?.id !== "string" || !k.id.startsWith("host-") || typeof k.host !== "string" || !live.has(k.host) || typeof k.key !== "string" || !k.choice || !AGENT_NAMES[k.choice.agent as AgentKind] || !Array.isArray(k.artifacts) || drafts.has(k.id)) return false;
   // (first, so the list drawn as it's added doesn't take it for one left behind)
   restored.add(k.id);
   const named = typeof k.title === "string";
-  drafts.set(k.id, { host: k.host, key: k.key, thread: { ...newThread(k.id, named ? k.title : "New chat"), artifacts: k.artifacts, closed: k.closed }, choice: k.choice, making: false, named, ...(typeof k.made === "string" ? { made: k.made } : {}), ...(typeof k.sent?.id === "string" && typeof k.sent.text === "string" ? { sent: k.sent } : {}) });
+  drafts.set(k.id, { host: k.host, key: k.key, thread: { ...newThread(k.id, named ? k.title : "New chat"), artifacts: k.artifacts, closed: k.closed }, choice: k.choice, making: false, named, ...(typeof k.typed === "number" ? { typed: k.typed } : {}), ...(typeof k.made === "string" ? { made: k.made } : {}), ...(typeof k.sent?.id === "string" && typeof k.sent.text === "string" ? { sent: k.sent } : {}) });
   return true;
 }
 function restoreDrafts() {
   let l: unknown = null;
   try { l = JSON.parse(sessionStorage.getItem(DRAFT) ?? "null"); } catch {}
-  const all = new Map(readNew().map((x) => [x.id, x]));
+  const all = new Map(readNew().map((x) => [x.id, x])), worded = wordsKept();
   for (const k of Array.isArray(l) ? l : []) {
-    const x = all.get(k?.id);
+    if (typeof k?.id !== "string") continue;
+    const x = all.get(k.id);
     // (a tab closed and opened again: another took this chat over meanwhile, and has it)
-    if (x && k.page && x.page !== k.page) continue;
-    // (…or has sent it, or deleted it: this one is blank, and what's written in it now is a chat of its own)
-    restore(!x && k?.page && !wordsKept(k.id) ? { ...k, key: newHostChat(), made: undefined, sent: undefined } : k);
+    if (x && k.page && x.page !== k.page && !(k.alone && before.has(x.page))) continue;
+    // (…or has sent it, or deleted it)
+    if (!x && k.page && !k.alone && !worded(k.id)) continue;
+    if (k.page && !before.has(k.page)) unsure.set(k.id, k); else restore(k);
   }
   keepDrafts();
-  void takeLeft();
+  taking = takeLeft();
 }
-/** The new chats of tabs closed since (or of a browser that died), with words in them: this page's from here on. One open
- *  in another tab stays that one's. */
+let taking: Promise<void> = Promise.resolve();
+/** the new chats that are open in another tab, as last looked */
+const elsewhere = new Set<string>();
+const SETTLE = 2000;
+/** The new chats of tabs closed since (or of a browser that died), with words in them, and this tab's own from before a
+ *  crash: this page's from here on. One open in another tab stays that one's. One tab at a time looks. */
 async function takeLeft(again = 0) {
-  const others = readNew().filter((x) => x.page !== page && !drafts.has(x.id));
-  if (!others.length) return;
-  const at = linkEpoch(), free = await closed();
-  if (linkEpoch() !== at) return;
-  // (one whose page may still be open is looked at again: no locks here, once that's known; else twice, as a tab just closed
-  //  is let go of a little later)
-  if (others.some((x) => !free(x)) && (!navigator.locks || again < 2)) setTimeout(() => void takeLeft(again + 1), navigator.locks ? 1500 * (again + 1) : 60_000);
-  // (as they are now: another page may have taken one while this one asked)
-  const now = readNew(), mine = now.filter((x) => free(x) && others.some((o) => o.id === x.id && o.page === x.page && o.at === x.at));
-  const done = new Set(mine.filter((x) => !wordsKept(x.id) || restore(x)).map((x) => x.id));
-  if (!done.size) return;
-  writeNew(now.filter((x) => !done.has(x.id)));
-  keepDrafts();
-  earlyDrafts(isHere);
-  redraw();
+  const others = () => { const l = readNew(), ids = new Set(l.map((x) => x.id)); return [...l.filter((x) => x.page !== page), ...[...unsure.values()].filter((k) => !ids.has(k.id))].filter((x) => !drafts.has(x.id)); };
+  if (!others().length) return;
+  const at = linkEpoch();
+  let wait = 0;
+  const look = async () => {
+    const free = await closed();
+    if (over || linkEpoch() !== at) return;
+    const now = Date.now(), worded = wordsKept(), mine: Kept[] = [], old: string[] = [];
+    elsewhere.clear();
+    for (const x of others()) {
+      if (!live.has(x.host)) continue;
+      // (one whose page may still be open is looked at again: no locks here, once that's known; else twice, as a tab just
+      //  closed is let go of a little later)
+      if (!free(x)) { elsewhere.add(x.id); if (!navigator.locks || again < 2) wait ||= navigator.locks ? 1500 * (again + 1) : 60_000; continue; }
+      // (gone this moment: it may be loading again, and has its own then)
+      if (!before.has(x.page) && now >= x.at && now - x.at < SETTLE) { wait ||= SETTLE; continue; }
+      const k = unsure.get(x.id), own = k?.page === x.page ? k : null;
+      unsure.delete(x.id);
+      if (own) mine.push(own);
+      else if (x.only || x.at < now - NEW_DAYS * 86_400_000) old.push(x.id);
+      else if (worded(x.id)) mine.push(x);
+    }
+    const typed = (x: Kept) => x.typed ?? begunAt(x.id), took = new Set(mine.sort((a, b) => typed(a) - typed(b)).filter(restore).map((x) => x.id));
+    if (!took.size && !old.length) return;
+    for (const id of old) dropDraft(id);
+    unpin(...old);
+    writeNew(readNew().filter((x) => !took.has(x.id) && !old.includes(x.id)));
+    keepDrafts();
+    earlyDrafts(isHere);
+    redraw();
+    goWanted();
+  };
+  try { await (navigator.locks ? navigator.locks.request("sb-new-chats", { signal: AbortSignal.timeout(8000) }, look) : look()); } catch { if (again < 2) wait ||= SETTLE; }
+  if (wait) setTimeout(() => { if (!over) void takeLeft(again + 1); }, wait);
 }
+/** Another page has one of these now (two that opened at once, or this one was asleep for long): it's that one's. */
+function yielded() {
+  const whose = new Map(readNew().map((x) => [x.id, x.page])), lost = [...drafts].filter(([id, d]) => claimed.has(id) && (whose.get(id) ?? page) !== page && !d.making && !d.thread.entries.length).map(([id]) => id);
+  if (!lost.length || over) return;
+  for (const id of lost) { drafts.delete(id); claimed.delete(id); restored.delete(id); }
+  keepDrafts();
+  if (lost.includes(state.current)) { leave(); toast(ELSEWHERE, 5000); } else redraw();
+}
+const ELSEWHERE = "That new chat is open in another tab.";
 // (open still, by the time beside them: for the week they're kept, and where there are no locks to say so)
 if (typeof window !== "undefined") window.setInterval(() => { if (drafts.size) keepDrafts(); }, typeof navigator !== "undefined" && navigator.locks ? 600_000 : 20_000);
 /** chats opened here (their threads kept current), and those whose kept copy was looked for */
@@ -144,6 +197,7 @@ function sync() {
     if (r && linkOf(r) === l.link) { l.record = r; continue; }
     const its = new Set([...l.chats.chats.map((c) => c.id), ...l.chats.opened()]);
     for (const k of its) gone(k, r ? undefined : l.chats.thread(k));
+    for (const k of unsure.values()) if (k.host === id) { unsure.delete(k.id); its.add(k.id); }
     l.off(); live.delete(id); changed = true;
     if (r) continue;
     // (its host forgotten: its chats' words go, those of a new chat not made there yet too, and what waited to be kept)
@@ -302,7 +356,7 @@ const used = (l: Live, id: string | undefined) => !!id && !!l.chats.chats.find((
 let wanted: { id: string; from: string; text: string; said: number; till: number } | null = null;
 function goWanted() {
   // (before the page is up, it goes there itself: page.ts)
-  if (!wanted || !up || !hostOf(wanted.id)) return;
+  if (!wanted || !up || !isKnown(wanted.id)) return;
   const w = wanted;
   wanted = null;
   if (state.current === w.from && !fileMode && delegateUi.showing() === null && Date.now() < w.till && unsentIn(w.from) === w.text && current().entries.length === w.said) void show(w.id);
@@ -313,10 +367,21 @@ let opening: Thread | null = null;
 function setOpening(t: Thread | null) { opening = t; document.body.classList.toggle("host-opening", !!t); }
 /** Then it's shown as it is, the words typed after those kept for it. */
 function opened() {
-  const id = opening!.id, words = unsentIn(id);
+  const t = opening!, id = t.id;
+  // (a new chat kept by a page that is closed since, or may be: it stays as it opened until that is known)
+  if (ownerSettled() && isNewHostChat(id) && readNew().some((x) => x.id === id)) {
+    begin();
+    earlyDrafts(isHere);
+    void (isKnown(id) ? Promise.resolve() : taking).then(() => { if (opening === t) openedAs(id); });
+    return;
+  }
+  openedAs(id);
+}
+function openedAs(id: string) {
+  const words = unsentIn(id);
   setOpening(null);
   if (!ownerSettled()) { settle(); return; }
-  begin();
+  if (!begun) begin();
   earlyDrafts(isHere);
   if (session.chat(id)) {
     openedDraft(id, words);
@@ -325,8 +390,11 @@ function opened() {
   }
   // (this browser hasn't heard of it, or it's gone)
   if (id !== state.current) return;
-  if (live.size && isHostChat(id) && !words.trim()) { leave(); want(id); } else settle();
+  if (live.size && mayCome(id) && !words.trim()) { leave(); want(id); if (elsewhere.has(id)) toast(ELSEWHERE, 5000); } else settle();
 }
+const isKnown = (id: string) => drafts.has(id) || !!hostOf(id);
+/** Whether a chat not known here may be shortly: a host's, or a new one kept by a page that has just gone. */
+const mayCome = (id: string) => isHostChat(id) || (isNewHostChat(id) && readNew().some((x) => x.id === id));
 /** Shown once its host has listed it. */
 const want = (id: string) => { wanted = { id, from: state.current, text: unsentIn(state.current), said: current().entries.length, till: Date.now() + 60_000 }; };
 /** This page's hosts, new chats and unanswered messages as this browser kept them: once it's known whose they are. */
@@ -941,7 +1009,7 @@ if (typeof window !== "undefined" && uiNext()) {
       if (isHostChat(id) || isNewHostChat(id)) setOpening(newThread(id, "New chat"));
     }
     if (!session.chat(state.current)) leave();
-    if (asked && isHostChat(asked) && live.size && !session.chat(asked)) want(asked);
+    if (asked && live.size && mayCome(asked) && !session.chat(asked)) { want(asked); void taking.then(() => { if (wanted?.id === asked && elsewhere.has(asked)) toast(ELSEWHERE, 5000); }); }
     // (whatever the person does in the page meanwhile is where they are)
     for (const e of ["pointerdown", "keydown", "popstate"]) window.addEventListener(e, (x) => { if (!(x instanceof KeyboardEvent && ["Shift", "Control", "Alt", "Meta"].includes(x.key))) wanted = null; }, { capture: true, once: false });
   });
@@ -963,7 +1031,7 @@ if (typeof window !== "undefined" && uiNext()) {
     // (words shown a moment before, as the records went: not left on the screen either)
     for (const d of document.querySelectorAll("dialog.host-gone-dlg, dialog.host-page-dlg, dialog.host-chat-dlg, dialog.new-where, .tmenu")) d.remove();
   });
-  window.addEventListener("storage", (e) => { if (e.key === null || e.key === "sb-hosts-v1") changed(); });
+  window.addEventListener("storage", (e) => { if (e.key === null || e.key === "sb-hosts-v1") changed(); if (e.key === HOST_NEW && begun) yielded(); });
   // (the page goes while a message is on its way: whether the host has it isn't known, so it's in its chat's box after)
   window.addEventListener("pagehide", () => { keepDrafts(true); keepSent(); });
 }
