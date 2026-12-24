@@ -1601,13 +1601,14 @@ export class Machine extends CoreMachine {
     // standard name's the renderer's own (its numbering), another's numbered by its own counter (\newcounter{hsec}), its
     // arabic value; numbered only to secnumdepth, and only then its counter stepped, as LaTeX's \@sect; the style set
     // on the title as LaTeX does, before it as a group (\textit takes all of it); its afterskip, expanded, not above
-    // zero (-.5em, \z@, a macro for one) a run-in heading, else one of its own
+    // zero (-.5em, \z@, a macro for one) a run-in heading, else one of its own (one given by a length, \gap: the
+    // renderer's to decide, which has the lengths' values)
     P.prim("@startsection", function () {
       const name = this.toks2str(this.readArgRaw()).trim(), level = parseInt(this.toks2str(this.readArgRaw()), 10);
       this.readArgRaw(); this.readArgRaw();
       const afterToks = this.readArgRaw(), style = this.readArgRaw();
       this.pushList([mkChar(CAT.BGROUP, 123)].concat(afterToks, [mkChar(CAT.EGROUP, 125)]));
-      const after = this.toks2str(this.readGroupExpanded()).replace(/\s+/g, "");
+      const gap = this.toks2str(this.readGroupExpanded()), after = gap.replace(/\s+/g, "");
       const own = LEVELS.indexOf(name) > 0, nm = own ? name : LEVELS[level < 0 ? 5 : level + 1] ?? "paragraph";
       const lead = /^[+]*(\d*[.,]?\d*)/.exec(after)[1];
       const runin = after.startsWith("-") || (after.startsWith("\\") ? false : !/[1-9]/.test(lead));
@@ -1618,7 +1619,7 @@ export class Machine extends CoreMachine {
       if (numbered) this.stepCounterRef(name);
       // (a counter of its own printed as LaTeX prints it, \the<counter>: \thesection.\arabic{exercise} is 1.1)
       const num = !own && numbered ? this.theText(name) : "";
-      this.mark(Object.assign({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, runin }, own ? (Number.isFinite(level) ? { lvl: level } : {}) : { num }));
+      this.mark(Object.assign({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, runin, ...(gap.includes("\\") ? { gap } : {}) }, own ? (Number.isFinite(level) ? { lvl: level } : {}) : { num }));
       const B = mkChar(CAT.BGROUP, 123), E = mkChar(CAT.EGROUP, 125);
       this.pushList([B].concat(style, [B], arg, [E, E, this.csTok("sb@eot")]));
     });
