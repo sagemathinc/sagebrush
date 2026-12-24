@@ -8,10 +8,10 @@ import { mathIntrinsics } from "../runtime/modules";
 import { type Fn, type Ty, rpo, tyKey } from "./ir";
 import { PYTHON } from "./contract-python";
 import { Refusal, plain, refuse } from "./infer";
-import { emitJs, invoke } from "./emit-js";
+import { emitJs, invoke, type Hold } from "./emit-js";
 import { type Def, type Binding, lower } from "./python";
 import { bail, typeOf, unboxValue } from "./rt";
-import { always, known, dispatchers, withDefaults, type Dispatcher, type Guard, type Spec } from "./state";
+import { always, jitOf, known, withDefaults, type Dispatcher, type Guard, type Spec } from "./state";
 import { gain, LONG_ROW } from "./arrays";
 
 const parsed = new WeakMap<object, { mod: Module; scope: Scope }>();
@@ -34,6 +34,15 @@ function definition(f: any) {
     }
   }
   return found ?? refuse("its source text is not available");
+}
+
+/** The function's own lines, for a report. */
+export function sourceOf(d: Dispatcher): string | null {
+  try {
+    const { def, lines } = definition(d.py), rest = lines.slice(def.line);
+    const end = rest.findIndex(l => /^[^\s#)]/.test(l));
+    return [lines[def.line - 1], ...(end < 0 ? rest : rest.slice(0, end))].join("\n").trimEnd();
+  } catch { return null; }
 }
 
 const text = (e: Expr): string => e.k === "Name" ? e.id : e.k === "Attribute" ? text(e.value) + "." + e.attr : "...";
@@ -60,7 +69,7 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
   // A name now bound to something else: compiled again, a few times.
   if (old && (holds(old) || (old.again ?? 0) >= 20)) return old;
   const guards: Guard[] = [], spec: Spec = { types, guards, again: old?.code ? (old.again ?? 0) + 1 : old?.again };
-  const dependencies: Guard[] = [];
+  const dependencies: Guard[] = [], used: (() => NDArray)[] = [];
   const g = d.py.$globals;
   function resolve(e: Expr, guard: boolean): Binding {
     let get: () => any;
@@ -76,7 +85,7 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
     (guard ? guards : dependencies).push(() => Object.is(get(), value));
     if (value === undefined) return refuse(`${text(e)} is not defined`);
     const math = mathIntrinsics.get(value);
-    const kind = known.get(value) ?? (math ? "math." + math : dispatchers.has(value) ? "jit" : "unknown");
+    const kind = known.get(value) ?? (math ? "math." + math : jitOf(value) ? "jit" : "unknown");
     return { kind, value };
   }
   const recursive = active.has(d);
@@ -104,6 +113,7 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
           const t = typeOf(v);
           return t !== null && tyKey(t) === tyKey(ty);
         });
+        if (ty.k === "arr") used.push(now);
         // Scalar bindings are reloaded. Same type, new value needs no new code.
         return { ty, read() {
           const v = e.k === "Name" ? g[e.id] : value;
@@ -115,7 +125,7 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
           return unboxValue(ty, v);
         } };
       },
-      self: f => dispatchers.get(f) === d,
+      self: f => jitOf(f) === d,
       module(e) {
         try {
           return Obj.typeOf(resolve(e, true).value) === Obj.T.module;
@@ -125,16 +135,17 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
         }
       },
       complete(f, args, names, none) {
-        const py = dispatchers.get(f)!.py, defaults = py.__defaults__;
+        const py = jitOf(f)!.py, defaults = py.__defaults__;
         guards.push(() => py.__defaults__ === defaults);
         const all = withDefaults(py, args, names.map(x => x[0]), names.map(x => x[1]));
         const given = new Set<any>([...args, ...names.map(x => x[1])]);
         return all && all.map(x => given.has(x) ? x : none(x));
       },
       callee(f, ts) {
-        const s = specialize(dispatchers.get(f)!, ts);
+        const s = specialize(jitOf(f)!, ts);
         guards.push(...s.guards);
-        if (!s.code) return refuse(`it calls ${dispatchers.get(f)!.py.__name__}, which is not compiled itself`);
+        if (!s.code) return refuse(`it calls ${jitOf(f)!.py.__name__}, which is not compiled itself`);
+        used.push(...(s.code.arrays ?? []));
         return { ty: s.code.fn.ret!, run: s.code.run };
       },
     });
@@ -142,6 +153,7 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
     spec.gain = gained;
     spec.small = small(fn) || !gained.includes(true);
     spec.code = emitJs(fn, PYTHON, true);
+    spec.code.arrays = used;
     if (typeof process !== "undefined" && process.env.SAGEBRUSH_JIT_DUMP) console.error(spec.code.src);
   } catch (e) {
     guards.push(...dependencies);
@@ -182,7 +194,7 @@ function gains(s: Spec, args: any[]): boolean {
   const [short, long] = s.gain!;
   return (short && long) || always.on || (args.some(x => x instanceof NDArray && x.shape[x.ndim - 1] > LONG_ROW) ? long : short);
 }
-export function tryCall(d: Dispatcher, args: any[]) {
+export function tryCall(d: Dispatcher, args: any[], hold?: Hold) {
   if (!always.on && (d.flat ??= flat(d)) && args.every(number)) return;
   const key = quickKey(args);
   let s = key ? d.quick.get(key) : undefined;
@@ -206,7 +218,7 @@ export function tryCall(d: Dispatcher, args: any[]) {
   if (!s.code) { s.calls = (s.calls ?? 0) + 1; if (s.calls > 100) s.idle = 100; return; }
   if ((s.small && !always.on) || !gains(s, args)) return;
   if (s.rest) { s.rest--; return; }
-  const r = invoke(s.code, args, d);
+  const r = invoke(s.code, args, d, hold);
   if (r.ok) { d.jit++; s.undone = 0; return r; }
   s.undone = (s.undone ?? 0) + 1;
   if (s.undone >= PATIENCE) s.rest = 2 ** Math.min(10, s.undone - PATIENCE + 1) - 1;

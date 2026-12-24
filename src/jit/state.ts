@@ -45,6 +45,22 @@ export const always = { on: false };
 export const known = new WeakMap<object, string>();
 export const dispatchers = new WeakMap<object, Dispatcher>();
 
+/** Compiling without a marker (auto.ts): SAGEBRUSH_AUTO_JIT=1, or _njit.auto(True) for the code compiled from then on. */
+export const auto = { on: typeof process !== "undefined" && process.env?.SAGEBRUSH_AUTO_JIT === "1" };
+/** The unmarked functions it knows. */
+export const autos = new WeakMap<object, Dispatcher>();
+export const newDispatcher = (py: any): Dispatcher =>
+  ({ py, specs: new Map(), quick: new Map(), jit: 0, python: 0, deopts: 0, undoing: false, exact: false, unfit: new Set(), bigints: 0, why: new Map() });
+/** The dispatcher of a function compiled code may call: a marked one, and with `auto` any ordinary Python function. */
+export function jitOf(f: any): Dispatcher | undefined {
+  const d = dispatchers.get(f) ?? autos.get(f);
+  if (d || !auto.on || typeof f !== "function" || !f.$pyfn || f.$self !== undefined || !f.$globals) return d;
+  const made = newDispatcher(f);
+  made.exact = true;
+  autos.set(f, made);
+  return made;
+}
+
 /** All the arguments of a call, by position, with the defaults of those left out. Null: Python has to bind them. */
 export function withDefaults(py: any, args: any[], names: string[] = [], values: any[] = []): any[] | null {
   const sig = py.$sig;

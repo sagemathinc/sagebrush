@@ -8,6 +8,9 @@ import * as Obj from "../src/runtime/object";
 import { floatBits } from "../src/runtime/ops";
 import { NDArray } from "../src/runtime/numpy";
 import { NUMPY } from "../src/jit/dispatch";
+import { problems, tuning } from "../src/jit/auto";
+import { auto } from "../src/jit/state";
+import { watching } from "../src/jit/watch";
 
 const header = `
 import numpy as np, math, sys, io, _njit
@@ -38,7 +41,10 @@ def run(f, args, on):
 cases = []
 `;
 let seq = 0;
+// (compiled without a marker: src/jit/auto.ts)
+let unmarked = false;
 function moduleOf(code: string) {
+  if (unmarked) code = code.replace(/^@njit\n/gm, "");
   const id = "differential_" + ++seq;
   return C.execModule(header + code, "<" + id + ">", id);
 }
@@ -112,6 +118,7 @@ function compare(m: any, f: any, args: any[], expect = "compile") {
   refused += 1 - hit - undo;
   const count = m._njit.bigints(f) - prev;
   if (count) wide++;
+  if (unmarked) return;
   if (expect === "corpus" || expect === "any") return;
   if (expect === "refuse") assert.equal(hit + undo, 0, label);
   else if (expect === "undo") assert.equal(undo, 1, label);
@@ -3549,4 +3556,33 @@ test("helpers that return tuples: always compiled, and as an ordinary call", asy
     if (mode === "True") assert.ok(ran > total * 1.5, "most of the calls ran compiled");
   }
   C.R.importModule("_njit").always(true);
+});
+
+test("functions without a marker: the same results, and every check of a compiled call agrees", async () => {
+  await C.initParser();
+  C.R.importModule("sys").path.push(C.libDir());
+  const old = { ...tuning };
+  unmarked = auto.on = watching.every = true;
+  tuning.hot = 0;
+  try {
+    for (const check of [0, Infinity]) {
+      tuning.check = check;
+      const total = process.env.JIT_LONG ? 4000 : 200, was = [compiled, deopts, refused];
+      batch(edges());
+      const every = counts();
+      for (let i = 0; i < every.length; i += 500) batch(every.slice(i, i + 500));
+      const programs = generate(total);
+      for (let i = 0; i < total; i += 100) batch(programs.slice(i, i + 100));
+      for (let k = 0; k < total; k += 100) {
+        const m = moduleOf(helperPrograms(100, k));
+        for (const [f, args] of m.cases) for (let again = 0; again < 3; again++) compare(m, f, args);
+      }
+      console.log(`unmarked, ${check ? "every call" : "no call"} checked: ${compiled - was[0]} compiled, ${deopts - was[1]} deopts, ${refused - was[2]} interpreted`);
+      assert.ok(compiled - was[0] > total, "most of the calls ran compiled");
+      assert.deepEqual(problems, []);
+    }
+  } finally {
+    Object.assign(tuning, old);
+    unmarked = auto.on = watching.every = false;
+  }
 });

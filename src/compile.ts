@@ -23,6 +23,8 @@ import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
 import { rememberNumpy } from "./jit/dispatch";
+import { keep } from "./jit/auto";
+import { auto } from "./jit/state";
 import { intDigits } from "./runtime/format";
 import { sourceText } from "./runtime/source-coding";
 
@@ -61,6 +63,8 @@ export interface CompileOptions {
   /** compile()'s optimize, and its or its caller's `from __future__ import annotations` (frontend.ts parse) */
   optimize?: number;
   future?: boolean;
+  /** functions with loops may be compiled without a marker (src/jit/auto.ts) */
+  auto?: boolean;
   /** told the parser's SyntaxWarnings (syntaxWarnings: warnings.warn_explicit's), as they are found */
   warn?: (w: ParseWarning) => void;
 }
@@ -97,7 +101,7 @@ export function compile(source: string, filename: string, moduleName: string, ev
   if (single === "cell") displayLast(mod.body, source, opts, hook);
   else if (single) displayExprs(mod.body, hook);
   try {
-    return new Emitter(analyze(mod), builtinNames, moduleName).module(mod.body, evalMode);
+    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto).module(mod.body, evalMode);
   } catch (e) {
     if (e instanceof SyntaxErr) throw new PySyntaxError(e.msg, filename, e.line, mod.lines[e.line - 1] ?? "");
     throw e;
@@ -392,6 +396,22 @@ if (recording !== null) {
   });
 }
 
+// A check of a function compiled without a marker found a wrong result: the report stays on this machine.
+if (process.versions?.node) keep.report = (text) => {
+  if (isConfined()) return "_njit.report() shows it";
+  let dir = process.env.XDG_CACHE_HOME || join(homedir(), ".cache");
+  for (const d of ["", "sagebrush", "jit-reports"]) {
+    dir = join(dir, d);
+    if (!existsSync(dir)) mkdirSync(dir);
+  }
+  const file = join(dir, `${createHash("sha256").update(text).digest("hex").slice(0, 16)}.txt`);
+  writeAtomic(file, text);
+  return `the report is in ${file}`;
+};
+R.jitProblem = (line: string) => {
+  try { callObj(getattr(getattr(R.importModule("sys"), "stderr"), "write"), [line + "\n"]); } catch {}
+};
+
 // The compiled module, from the cache when there.
 function compileCached(source: string, filename: string, name: string, sage: boolean, jsName: string): { compiled: Compiled; script: Script } {
   const pre = precompiled(source, filename, name, sage);
@@ -433,7 +453,8 @@ function compileCached(source: string, filename: string, name: string, sage: boo
     }
     return { compiled, script };
   }
-  const compiled = compile(source, filename, name, false, false, { sage, warn: syntaxWarnings(filename) });
+  const own = auto.on && !filename.startsWith(libDir()) && !mounted.has(filename);
+  const compiled = compile(source, filename, name, false, false, { sage, auto: own, warn: syntaxWarnings(filename) });
   return { compiled, script: new Script(compiled.code, { filename: jsName }) };
 }
 
@@ -601,7 +622,7 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
     for (const w of held!.splice(0)) if (w.lineno < line || (w.lineno === line && w.offset < offset)) warn(w);
   };
   try {
-    compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single" || mode === "check-single", warned ? copts : { ...copts, warn: held !== null ? (w) => held.push(w) : syntaxWarnings(filename) });
+    compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single" || mode === "check-single", warned ? { ...copts, auto: auto.on } : { ...copts, auto: auto.on, warn: held !== null ? (w) => held.push(w) : syntaxWarnings(filename) });
     // (a cell typed with a line break after its last backslash, `print(1) \` and a line break, is read as IPython reads
     //  it, its line break not doubled: the continued line never ends, and the cell is incomplete input)
     //  (only a cell whose own last character is LF: one ending in CR, LF CR say, is a line break the session's LF
