@@ -21,6 +21,15 @@
 //   chat.dismiss {conversation, question}                  -> {dismissed}   (false: it wasn't open)
 //   chat.events {conversation, after, max?}                -> {events, last}   (in order, a page at most max events and
 //                                                             about 4 MiB; ask again after the last one given)
+//   chat.search {query, matchCase?, wholeWord?, conversation?, max?}
+//                                                          -> {hits, more, cut, reading?}   (every conversation's messages
+//                                                             and tool calls, chats/search-index.ts. hits: [{conversation,
+//                                                             seq, t, entry, kind, field, key?, n, more?, snippet?}], the
+//                                                             newest first, messages before tool calls, a snippet plain
+//                                                             text with its match's place; at most 300. With conversation:
+//                                                             that one's only, in its order, without snippets, at most
+//                                                             2,000. cut: the conversations with more; reading: {done,
+//                                                             total}, while the index is still being made)
 //   chat.interrupt {conversation}                          -> {interrupted}
 //   chat.set {conversation, title?, model?, effort?, agent?} -> {conversation}   (a Claude conversation's model: kept as
 //                                                             its line's exact id, "opus" or an older id as its line's)
@@ -36,6 +45,7 @@ import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
 import { ERR } from "../protocol.ts";
 import { int, obj, str, VerbError, type VerbTable } from "../verbs.ts";
 import { MAX_MESSAGE } from "../chats/chats.ts";
+import { CHAT_ALL, QUERY_MAX, type ChatIndex } from "../chats/search-index.ts";
 import type { Models } from "../agents/models.ts";
 import { validateContext } from "../xchat/context-note.ts";
 
@@ -75,7 +85,7 @@ const keyOf = (o: Record<string, unknown>) => {
 };
 const plain = (f: () => unknown) => { try { return f(); } catch (e) { if (e instanceof VerbError) throw e; throw new VerbError(ERR.BAD_PARAMS, (e as Error).message); } };
 
-export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): Promise<Models> }, where: { home: string; work: string | null } = { home: "", work: "/" }) {
+export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): Promise<Models> }, where: { home: string; work: string | null } = { home: "", work: "/" }, index?: () => ChatIndex | null) {
   const known = (c: string) => { const l = chats.get(c); if (!l) throw new VerbError(ERR.BAD_PARAMS, "no such conversation on this host"); return l; };
 
   t.register({
@@ -119,6 +129,22 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     params: (raw) => { const o = obj(raw); return { conversation: convOf(o), after: int(o, "after", { def: 0 }), max: int(o, "max", { min: 1, max: 2000, def: 500 }) }; },
     // (a page fits the channel: at most max events and about EVENTS_BYTES of them; ask again after the last one given)
     handler: (p) => { const l = known(p.conversation); return { events: l.after(p.after, p.max, EVENTS_BYTES), last: l.last }; },
+  });
+  t.register({
+    name: "chat.search",
+    params: (raw) => {
+      const o = obj(raw), query = str(o, "query", { max: QUERY_MAX });
+      if (!query.trim()) throw new VerbError(ERR.BAD_PARAMS, "query: what to look for");
+      for (const k of ["matchCase", "wholeWord"]) if (o[k] !== undefined && typeof o[k] !== "boolean") throw new VerbError(ERR.BAD_PARAMS, `${k}: true or false`);
+      return { query, matchCase: o.matchCase === true, wholeWord: o.wholeWord === true, max: int(o, "max", { min: 1, max: CHAT_ALL, def: CHAT_ALL }), ...(o.conversation === undefined ? {} : { conversation: convOf(o) }) };
+    },
+    // (one search at a time for each connection, of all and of one: a newer one ends the last)
+    handler: async (p, ctx) => {
+      if (p.conversation) known(p.conversation);
+      const i = index?.();
+      if (!i || i.problem) throw new VerbError(ERR.NOT_ALLOWED, `this host can't search its chats now${i?.problem ? `: ${i.problem}` : ""}`);
+      return i.search(p, ctx.conn?.id ?? "");
+    },
   });
   t.register({
     name: "chat.interrupt",

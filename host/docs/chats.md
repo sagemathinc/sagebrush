@@ -77,6 +77,29 @@ one agent: a conversation switched to another has that one's own as they were la
 **Removing** a conversation moves its folder into `.removed/` first, then stops its agent. It is never deleted
 outright. If the move fails, the conversation stays as it was and removing can be tried again.
 
+## Searching
+
+`chat.search` finds text in every conversation, however long, through an index (`src/chats/search-index.ts`) in
+`search/index.db`, a SQLite file beside the chats folder.
+
+- **The logs are the only truth.** The index can be deleted at any time: the host makes it again from the logs. It does
+  so by itself when the file is damaged or is another version's.
+- **What's in it:** the messages, the person's and the agents', whole; each tool call's line; and the first 6,000 and
+  last 2,000 characters of its input and output. Anything shaped like a credential is in it as `[key]`. Messages and
+  tool calls are searched apart, so a long run of commands doesn't crowd out what was said.
+- **Any part of a word, a path or an identifier is found.** The index is by three letters (FTS5's trigrams), and each
+  text it gives is then checked as the page checks its own. A query is never read as a search language. One of one or
+  two characters reads the texts themselves, the newest first, for as long as a search may take (1.5 s).
+- **It's kept as events are logged,** and after a start it catches up from where it was, the latest conversations first,
+  in slices of about 10 ms, so the host goes on meanwhile. A search then says how far it is (`reading`).
+- **A removed conversation** is found no more from that moment, and its texts are deleted from the file after.
+
+One conversation of 47,000 events and 200 others (68 MB of logs): the index is made in 7 s and is 101 MB; a search takes
+1 to 7 ms, one in the long conversation 2 to 35 ms, and one of two letters that are nowhere 0.16 s
+(`bun host/test/bench-search.mjs`).
+
+The agents' `chat_search` ([memory.md](memory.md)) goes through the same index.
+
 ## The verbs
 
 ```
@@ -84,6 +107,7 @@ chat.create {agent: "claude"|"codex", title?, key?}         -> {conversation}   
 chat.list {}                                                -> {chats: [meta + last, running, queued], claudeModels}
 chat.send {conversation, id, text, steer?}                  -> {state: started|delivered|queued|duplicate}
 chat.events {conversation, after, max?}                     -> {events, last}
+chat.search {query, matchCase?, wholeWord?, conversation?, max?} -> {hits, more, cut, reading?}
 chat.questions {conversation}                               -> {questions}   (its agent's open questions: docs/tools.md)
 chat.answer {conversation, question, id, text}              -> {state: as chat.send, or closed}
 chat.dismiss {conversation, question}                       -> {dismissed}
@@ -101,6 +125,13 @@ refuses, with `BAD_PARAMS` and nothing changed, one naming no Claude line: only 
 `opusplan`, `opus[1m]`, `sonnet[1m]`, or an exact Claude ID of a line), never one with a line's name somewhere in it
 (`sonneteer`). A model chosen after Claude Code's own `/model` switched a conversation's running process restarts it on the
 same session, so the next turn runs the model chosen. A Codex or open model's conversation's model is as chosen.
+
+`chat.search`'s hits are `{conversation, seq, t, entry, kind, field, key?, n, more?, snippet?}`: the event (`seq`) that
+began it, and the text's place in the chat as the page has it (the message or turn, `entry`; `text`, a tool call's `summary` or its
+`body`, `field`; the message's or call's id, `key`), how many matches it holds, and a snippet of plain text with its
+first match's place. The newest first, messages before tool calls; at most 300, and of one conversation 20 messages and 5
+tool calls (`cut` names the conversations with more). With `conversation`: that one's only, in its order, without
+snippets, at most 2,000. A newer search on the same connection ends the last one.
 
 **Notifications to every paired client:**
 - `chat.event {event}`, for each new event;
