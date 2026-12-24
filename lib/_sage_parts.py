@@ -141,13 +141,14 @@ def constant_part(e, k):
         about, tol = _double(box), 0
     _work[0] = _MAX_WORK
     # (e itself where its closed form fails: 10^16*arctanh(1/10^16) is better than its logarithm)
-    for form in (lambda: _parts(e, k)[k], lambda: e if k == 0 and _real(e) else None):
+    # (a deep one isn't searched for a closed form: that evaluates every level)
+    own = lambda: e if k == 0 and _real(e) else None
+    for form in (own,) if deep else (lambda: _parts(e, k)[k], own):
         try:
             p = form()
             if p is not None and _as_good(p, box, about, tol):
                 return p
-        # (RecursionError: CPython's own limit, at some 300 levels)
-        except (_NoForm, TypeError, ValueError, ArithmeticError, NotImplementedError, RecursionError):
+        except (_NoForm, TypeError, ValueError, ArithmeticError, NotImplementedError):
             pass
     if box == (0, 0):
         return _expr(0)

@@ -24,7 +24,7 @@
   "owner": "Sage kernel",
   "reason": "a constant without an enclosure or a double value is not compared with one; the closed form still has to pass _as_good"
  },
- "lib/_sage_parts.py :: constant_part :: except (_NoForm, TypeError, ValueError, ArithmeticError, NotImplementedError, RecursionError): #0": {
+ "lib/_sage_parts.py :: constant_part :: except (_NoForm, TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "no closed form that can be evaluated: the caller gives the part as a double, or its error"
