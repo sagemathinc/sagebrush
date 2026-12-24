@@ -6,6 +6,7 @@
 // And: leaving the page asks exactly while something isn't saved; Try again opens a notebook whose first read failed; the
 // language follows the file; an edit, however made, keeps a preview tab; two quick clicks leave one preview, the last
 // one's; a picture comes back after a failed read; a closed notebook leaves no listener behind.
+// And: a page shown again from the back/forward cache loads afresh only once every view has said its text is written.
 // Each case has a page and a stand-in machine of its own (as test-agents-file-views.mjs), and fails alone.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-file-edits.mjs [case ...]
 import { spawn } from "node:child_process";
@@ -144,7 +145,97 @@ try {
   };
   const addText = () => ev(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim().startsWith("+ Text cell")); b.click(); return true; })()`);
 
+  // (the page goes into the back/forward cache and is shown again; what the machine then has is kept past its next load)
+  const comeBack = async () => {
+    await T(`window.__same = true; const put = t.files.set.bind(t.files); t.files.set = (p, f) => { put(p, f); sessionStorage.setItem("far:" + p, new TextDecoder().decode(f.b)); return t.files; }`);
+    await ev(`(dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })), dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })), true)`);
+  };
+  const afresh = async (ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(100)) if (await ev(`!window.__same && document.readyState === "complete"`).catch(() => false)) return true; return false; };
+  const stays = async () => { try { await until(`/older copy of the page/.test(document.body.innerText)`, 15000); } catch { return false; } await sleep(1500); return ev(`!!window.__same`); };
+  const far = (p) => ev(`sessionStorage.getItem(${JSON.stringify("far:" + p)}) ?? ""`);
+
   const cases = {
+    async backTexSaving() {
+      await latex(); await T(`t.slowWrite = 2500`); await type(texSrc, "% last\n"); await comeBack();
+      const a = await afresh();
+      ok("FE-back-tex", a && /% last/.test(await far("/paper.tex")), "a LaTeX document typed in, then Back: the page loads afresh only once the machine has the edit", { a, f: await far("/paper.tex") });
+    },
+    async backTexRefused() {
+      await latex(); await T(`const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test"); l.writeIfUnchanged = async () => { throw new Error("refused"); }`);
+      await ev(`(() => { const w = ${shown}.querySelector("iframe.tex-frame").contentWindow; window.__asked = 0; w.confirm = () => (window.__asked++, false); return true; })()`);
+      await type(texSrc, "% last\n"); await comeBack();
+      const a = await stays(), s = await ev(`({ text: ${texSrc}?.value ?? "", ro: ${texSrc}?.readOnly, asked: window.__asked })`);
+      ok("FE-back-tex-refused", a && /% last/.test(s.text) && s.ro === false && s.asked <= 1, "…refused there: the page stays with the edit, which can be gone on with", { a, ...s });
+    },
+    async backTexHeld() {
+      // (edited, so its tab isn't the preview one the next file takes)
+      await latex(); await type(texSrc, "% first\n"); await until(`/% first/.test(window.__t.text("/paper.tex"))`, 10000);
+      await press("code.py"); await editText("# mine\n"); await T(`t.theirs("/code.py", "print('theirs')\\n")`); await until(`/changed elsewhere/.test(${barText})`, 10000);
+      await comeBack(); const a = await stays(); await press("paper.tex"); await until(`!!${texSrc}`, 10000);
+      const ro = await ev(`${texSrc}.readOnly`); await type(texSrc, "% later\n");
+      for (let i = 0; i < 60 && !/% later/.test(await file("/paper.tex")); i++) await sleep(100);
+      ok("FE-back-tex-held", a && !ro && /% later/.test(await file("/paper.tex")), "a page that stays for another file's sake: its LaTeX document can be written in, and is saved", { a, ro });
+    },
+    async backTexHere() {
+      await ev(`${REG}.create("/here.tex", new TextEncoder().encode(${JSON.stringify(FILES["/paper.tex"])})).then(() => true)`);
+      await press("here.tex", "browser"); await until(`/Hello/.test(${texSrc}?.value ?? "") && !${texSrc}.readOnly`, 40000); await sleep(200);
+      await ev(`(() => { const l = ${REG}, w = l.writeIfUnchanged; l.writeIfUnchanged = async (...a) => { await new Promise((r) => setTimeout(r, 2500)); return w.apply(l, a); }; return true; })()`);
+      await type(texSrc, "% last\n"); await comeBack();
+      const a = await afresh(); await until(`!!globalThis[Symbol.for('sagebrush.file-locations.v1')]?.registered.get('browser')`, 15000);
+      const t = await ev(`${REG}.read("/here.tex").then((r) => new TextDecoder().decode(r.bytes))`);
+      ok("FE-back-tex-here", a && /% last/.test(t), "this browser's LaTeX document: the same", { a, t: t.slice(0, 80) });
+    },
+    async backNotebook() {
+      await notebook(); await T(`t.slowWrite = 2500`); await type(cell, "0"); await comeBack();
+      const a = await afresh();
+      ok("FE-back-notebook", a && /x = 10/.test(await far("/notes.ipynb")), "a machine's notebook typed in, then Back: loaded afresh once the machine has the edit", { a, f: (await far("/notes.ipynb")).slice(0, 200) });
+    },
+    async backNotebookAsked() {
+      await notebook(); await T(`t.theirs("/notes.ipynb", ${JSON.stringify(nb([["c1", "x = 5"]]))}, true)`); await type(cell, "0"); await comeBack();
+      const a = await stays();
+      ok("FE-back-notebook-asked", a && (await ev(cells)) === "x = 10" && /x = 5/.test(await file("/notes.ipynb")), "…changed there meanwhile: the page stays with the edit, theirs as it is", { a, cells: await ev(cells) });
+    },
+    async backReadOnly() {
+      // (the place takes no writes from the first key on: another tab found this browser's files damaged, say)
+      await press("code.py"); await edit(); await until(`!!${area}`, 5000);
+      await ev(`(${area}.addEventListener("input", () => { window.__t.ro = true; }, { capture: true, once: true }), true)`); await type(area, "# mine\n");
+      const inTime = (p, ms) => Promise.race([p, sleep(ms).then(() => null)]);
+      await inTime(comeBack(), 5000); await sleep(2500);
+      const alive = await inTime(ev("true"), 5000);
+      if (!alive) await send("Runtime.terminateExecution");
+      ok("FE-back-readonly", alive === true && (await stays()) && /# mine/.test(await ev(`${area}?.value ?? ${shown}?.innerText ?? ""`)), "typed where nothing can be written any more, then Back: the page goes on working, stays and says so", { alive });
+    },
+    async backTexNotLoaded() {
+      // (the network gone as the document opens: the browser's own error page is in its frame)
+      const gone = `(() => { const f = ${shown}?.querySelector("iframe.tex-frame"); return !!f && f.contentDocument === null; })()`;
+      await send("Network.enable"); await send("Network.setBypassServiceWorker", { bypass: true });
+      const cut = (e) => { const m = JSON.parse(e.data); if (m.method === "Fetch.requestPaused") void send("Fetch.failRequest", { requestId: m.params.requestId, errorReason: "InternetDisconnected" }); };
+      cdp.addEventListener("message", cut); await send("Fetch.enable", { patterns: [{ urlPattern: "*tex=*" }] });
+      try {
+        await press("paper.tex"); await until(gone, 15000); await sleep(300);
+        const n = (await tabs()).length; await ev(`(document.querySelector('#artifacts [data-close]').click(), true)`); await sleep(1000);
+        ok("FE-tex-not-loaded-close", n === 1 && (await tabs()).length === 0, "a LaTeX document whose editor never loaded: its tab closes", { n, tabs: await tabs(), bar: await ev(barText) });
+        await fresh(1440, "&ui=next"); await register(); await press("paper.tex"); await until(gone, 15000); await sleep(300);
+      } finally { await send("Fetch.disable"); cdp.removeEventListener("message", cut); await send("Network.setBypassServiceWorker", { bypass: false }); }
+      await comeBack(); const a = await afresh();
+      ok("FE-back-tex-not-loaded", a, "…and Back: loaded afresh, nothing said to be unsaved", { a, said: await ev(`document.getElementById("older-copy")?.textContent ?? ""`) });
+    },
+    async backUntouched() {
+      await notebook(); await latex(); await press("pic.png"); await until(`!!${shown}?.querySelector("img")`, 10000); await comeBack();
+      const a = await afresh();
+      ok("FE-back-untouched", a && !(await far("/notes.ipynb")) && !(await far("/paper.tex")), "files only looked at, then Back: loaded afresh, nothing written", { a });
+    },
+    async backHanded() {
+      await press("code.py"); await editText("# mine\n"); await T(`t.theirs("/code.py", "print('theirs')\\n")`); await until(`/changed elsewhere/.test(${barText})`, 10000);
+      await press("pic.png"); await sleep(300); await rename("code.py", "kept.py"); await comeBack(); const a = await stays();
+      // (a later page of this tab kept its own text of two files: this one leaves it alone, whatever is renamed here)
+      const K = (p) => `sb-location-unsaved:${JSON.stringify(["machine:test", p])}`, later = JSON.stringify({ text: "later", base: null });
+      await ev(`(sessionStorage.setItem(${JSON.stringify(K("/kept.py"))}, ${JSON.stringify(later)}), sessionStorage.setItem(${JSON.stringify(K("/data.bin"))}, ${JSON.stringify(later)}), true)`);
+      await rename("kept.py", "again.py"); await rename("data.bin", "data2.bin"); await press("again.py"); await until(`/changed elsewhere/.test(${barText})`, 10000).catch(() => {});
+      const s = await ev(`({ text: ${area}?.value ?? ${shown}?.innerText ?? "", kept: sessionStorage.getItem(${JSON.stringify(K("/kept.py"))}), data: sessionStorage.getItem(${JSON.stringify(K("/data.bin"))}), data2: sessionStorage.getItem(${JSON.stringify(K("/data2.bin"))}) })`);
+      ok("FE-back-handed", a && /# mine/.test(s.text), "unsaved text of a renamed file, not shown yet, then Back: the page stays, and the text follows the file", { a, ...s });
+      ok("FE-back-later", s.kept === later && s.data === later && s.data2 === null, "…and what a later page of the tab kept is neither replaced, removed nor taken", s);
+    },
     async rename() {
       await press("code.py"); await editText("# mine\n");
       await T(`t.theirs("/code.py", "print('theirs')\\n")`);
@@ -499,6 +590,6 @@ await until(`!!${shown}?.querySelector('.mb .mb-block')`, 5000); await ev(`(${sh
   chrome.kill("SIGKILL");
   server?.kill("SIGKILL");
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 process.exit(code);

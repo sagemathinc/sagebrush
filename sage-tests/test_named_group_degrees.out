@@ -1,0 +1,264 @@
+SymmetricGroup, halves: TypeError
+SymmetricGroup, a decimal: TypeError
+SymmetricGroup, a float: TypeError
+SymmetricGroup, RealField(100): TypeError
+SymmetricGroup, a symbolic half: TypeError
+SymmetricGroup, sqrt: TypeError
+SymmetricGroup, pi: TypeError
+SymmetricGroup, 1 + I: TypeError
+SymmetricGroup, a Fraction: TypeError
+SymmetricGroup, a NumPy float: TypeError
+SymmetricGroup, integers: [True, True, True, True, True]
+AlternatingGroup, halves: TypeError
+AlternatingGroup, a decimal: TypeError
+AlternatingGroup, a float: TypeError
+AlternatingGroup, RealField(100): TypeError
+AlternatingGroup, a symbolic half: TypeError
+AlternatingGroup, sqrt: TypeError
+AlternatingGroup, pi: TypeError
+AlternatingGroup, 1 + I: TypeError
+AlternatingGroup, a Fraction: TypeError
+AlternatingGroup, a NumPy float: TypeError
+AlternatingGroup, integers: [True, True, True, True, True]
+MathieuGroup, halves: TypeError
+MathieuGroup, a decimal: TypeError
+MathieuGroup, a float: TypeError
+MathieuGroup, RealField(100): TypeError
+MathieuGroup, a symbolic half: TypeError
+MathieuGroup, sqrt: TypeError
+MathieuGroup, pi: TypeError
+MathieuGroup, 1 + I: TypeError
+MathieuGroup, a Fraction: TypeError
+MathieuGroup, a NumPy float: TypeError
+MathieuGroup, integers: [True, True, True, True, True]
+CyclicPermutationGroup, halves: TypeError
+CyclicPermutationGroup, a decimal: TypeError
+CyclicPermutationGroup, a float: TypeError
+CyclicPermutationGroup, RealField(100): TypeError
+CyclicPermutationGroup, a symbolic half: TypeError
+CyclicPermutationGroup, sqrt: TypeError
+CyclicPermutationGroup, pi: TypeError
+CyclicPermutationGroup, 1 + I: TypeError
+CyclicPermutationGroup, a Fraction: TypeError
+CyclicPermutationGroup, a NumPy float: TypeError
+CyclicPermutationGroup, integers: [True, True, True, True, True]
+DihedralGroup, halves: TypeError
+DihedralGroup, a decimal: TypeError
+DihedralGroup, a float: TypeError
+DihedralGroup, RealField(100): TypeError
+DihedralGroup, a symbolic half: TypeError
+DihedralGroup, sqrt: TypeError
+DihedralGroup, pi: TypeError
+DihedralGroup, 1 + I: TypeError
+DihedralGroup, a Fraction: TypeError
+DihedralGroup, a NumPy float: TypeError
+DihedralGroup, integers: [True, True, True, True, True]
+TransitiveGroup(n, 1), halves: TypeError
+TransitiveGroup(n, 1), a decimal: TypeError
+TransitiveGroup(n, 1), a float: TypeError
+TransitiveGroup(n, 1), RealField(100): TypeError
+TransitiveGroup(n, 1), a symbolic half: TypeError
+TransitiveGroup(n, 1), sqrt: TypeError
+TransitiveGroup(n, 1), pi: TypeError
+TransitiveGroup(n, 1), 1 + I: TypeError
+TransitiveGroup(n, 1), a Fraction: TypeError
+TransitiveGroup(n, 1), a NumPy float: TypeError
+TransitiveGroup(n, 1), integers: [True, True, True, True, True]
+TransitiveGroup(4, n), halves: TypeError
+TransitiveGroup(4, n), a decimal: TypeError
+TransitiveGroup(4, n), a float: TypeError
+TransitiveGroup(4, n), RealField(100): TypeError
+TransitiveGroup(4, n), a symbolic half: TypeError
+TransitiveGroup(4, n), sqrt: TypeError
+TransitiveGroup(4, n), pi: TypeError
+TransitiveGroup(4, n), 1 + I: TypeError
+TransitiveGroup(4, n), a Fraction: TypeError
+TransitiveGroup(4, n), a NumPy float: TypeError
+TransitiveGroup(4, n), integers: [True, True, True, True, True]
+TransitiveGroups, halves: TypeError
+TransitiveGroups, a decimal: TypeError
+TransitiveGroups, a float: TypeError
+TransitiveGroups, RealField(100): TypeError
+TransitiveGroups, a symbolic half: TypeError
+TransitiveGroups, sqrt: TypeError
+TransitiveGroups, pi: TypeError
+TransitiveGroups, 1 + I: TypeError
+TransitiveGroups, a Fraction: TypeError
+TransitiveGroups, a NumPy float: TypeError
+TransitiveGroups, integers: [True, True, True, True, True]
+orders: (120, 60, 95040, 20, 5)
+small and negative degrees: (1, 1, 1, 1)
+other points: (6, 2)
+MathieuGroup(None): ValueError
+MathieuGroup(-1): ValueError
+MathieuGroup(-1/2): TypeError
+MathieuGroup('x'): TypeError
+MathieuGroup(7): ValueError
+SymmetricGroup(None): Symmetric group of order 0! as a permutation group
+AlternatingGroup(None): Alternating group of order 0!/2 as a permutation group
+SymmetricGroup(-1): ValueError
+AlternatingGroup(-1): ValueError
+SymmetricGroup(-1/2): TypeError
+AlternatingGroup(-1/2): TypeError
+SymmetricGroup('x'): TypeError
+AlternatingGroup('x'): TypeError
+Integer('4'): 4
+SymmetricGroup('4'): Symmetric group of order 4! as a permutation group
+Integer(' 4 '): 4
+SymmetricGroup(' 4 '): Symmetric group of order 4! as a permutation group
+Integer('+4'): 4
+SymmetricGroup('+4'): Symmetric group of order 4! as a permutation group
+Integer('-4'): -4
+SymmetricGroup('-4'): ValueError
+Integer('0x4'): 4
+SymmetricGroup('0x4'): Symmetric group of order 4! as a permutation group
+Integer('0X4'): 4
+SymmetricGroup('0X4'): Symmetric group of order 4! as a permutation group
+Integer('0x 4'): 4
+SymmetricGroup('0x 4'): Symmetric group of order 4! as a permutation group
+Integer('+0x4'): 4
+SymmetricGroup('+0x4'): Symmetric group of order 4! as a permutation group
+Integer('- 0x4'): -4
+SymmetricGroup('- 0x4'): ValueError
+Integer('0b100'): 4
+SymmetricGroup('0b100'): Symmetric group of order 4! as a permutation group
+Integer('0o4'): 4
+SymmetricGroup('0o4'): Symmetric group of order 4! as a permutation group
+Integer('04'): 4
+SymmetricGroup('04'): Symmetric group of order 4! as a permutation group
+Integer('4 4'): 44
+SymmetricGroup('4 4'): Symmetric group of order 44! as a permutation group
+Integer('0x_4'): 4
+SymmetricGroup('0x_4'): Symmetric group of order 4! as a permutation group
+Integer('0_x4'): 4
+SymmetricGroup('0_x4'): Symmetric group of order 4! as a permutation group
+Integer('0xb1'): 177
+Integer('0x+4'): TypeError
+SymmetricGroup('0x+4'): TypeError
+Integer('0x-4'): TypeError
+SymmetricGroup('0x-4'): TypeError
+Integer('0x+b'): TypeError
+SymmetricGroup('0x+b'): TypeError
+Integer('0X+4'): TypeError
+SymmetricGroup('0X+4'): TypeError
+Integer('0b+100'): TypeError
+SymmetricGroup('0b+100'): TypeError
+Integer('0o-4'): TypeError
+SymmetricGroup('0o-4'): TypeError
+Integer('0 x 4'): TypeError
+SymmetricGroup('0 x 4'): TypeError
+Integer('0 x4'): TypeError
+SymmetricGroup('0 x4'): TypeError
+Integer('-0 x4'): TypeError
+SymmetricGroup('-0 x4'): TypeError
+Integer('0x0x4'): TypeError
+SymmetricGroup('0x0x4'): TypeError
+Integer('0o0o4'): TypeError
+SymmetricGroup('0o0o4'): TypeError
+Integer('0b0b1'): TypeError
+SymmetricGroup('0b0b1'): TypeError
+Integer('0x'): TypeError
+SymmetricGroup('0x'): TypeError
+Integer(''): TypeError
+SymmetricGroup(''): TypeError
+Integer('+'): TypeError
+SymmetricGroup('+'): TypeError
+Integer('  0x4'): 4
+SymmetricGroup('  0x4'): Symmetric group of order 4! as a permutation group
+Integer('+  0x4'): 4
+SymmetricGroup('+  0x4'): Symmetric group of order 4! as a permutation group
+Integer('                0 x4'): TypeError
+SymmetricGroup('                0 x4'): TypeError
+Integer('4.0'): TypeError
+SymmetricGroup('4.0'): TypeError
+Integer('1/2'): TypeError
+SymmetricGroup('1/2'): TypeError
+Integer('0xg'): TypeError
+SymmetricGroup('0xg'): TypeError
+MathieuGroup('0x+b'): TypeError
+MathieuGroup('0xb'): 7920
+TransitiveGroup(4, '0x+2'): TypeError
+TransitiveGroup(4, '0x2'): 4
+sqrt(e^2)/e*5: [120, 60, 5, 10, 5, 5]
+sqrt(e^2)/e*5 in PGL and PSL: [120, 12]
+sqrt(pi^2)/pi*5: [120, 60, 5, 10, 5, 5]
+sqrt(pi^2)/pi*5 in PGL and PSL: [120, 12]
+5 + 10^-40: TypeError
+5 + 10^-40 in PGL and PSL: GAPError
+5 + 10^-40*pi: TypeError
+5 + 10^-40*pi in PGL and PSL: GAPError
+5 + 10^-400*pi: TypeError
+5 + 10^-400*pi in PGL and PSL: GAPError
+sqrt(25 + 10^-30): TypeError
+sqrt(25 + 10^-30) in PGL and PSL: GAPError
+one + 1/2: TypeError
+one + 1/2 in PGL and PSL: GAPError
+sqrt(2)*sqrt(8) + 1: [120, 60, 5, 10, 5, 5]
+sqrt(2)*sqrt(8) + 1 in PGL and PSL: [120, 12]
+floor(pi) + 2: [120, 60, 5, 10, 5, 5]
+floor(pi) + 2 in PGL and PSL: [120, 12]
+log(e^5): [120, 60, 5, 10, 5, 5]
+log(e^5) in PGL and PSL: [120, 12]
+5 + I: TypeError
+5 + I in PGL and PSL: GAPError
+5 + 10^-700: TypeError
+5 + 10^-700 in PGL and PSL: GAPError
+a product of 29 undecided ones: [120, 60, 5, 10, 5, 5]
+a product of 29 undecided ones in PGL and PSL: [120, 12]
+((one + 1)/2)^(10^6)*5: [120, 60, 5, 10, 5, 5]
+((one + 1)/2)^(10^6)*5 in PGL and PSL: [120, 12]
+floor(5*one): [120, 60, 5, 10, 5, 5]
+floor(5*one) in PGL and PSL: [120, 12]
+floor(5*one)*one: [120, 60, 5, 10, 5, 5]
+floor(5*one)*one in PGL and PSL: [120, 12]
+floor(5*one) + 1/2: TypeError
+floor(5*one) + 1/2 in PGL and PSL: GAPError
+floor(5*un): [120, 60, 5, 10, 5, 5]
+floor(5*un) in PGL and PSL: [120, 12]
+floor(11*one) - 6: [120, 60, 5, 10, 5, 5]
+floor(11*one) - 6 in PGL and PSL: [120, 12]
+ceil(7*un) - 2: [120, 60, 5, 10, 5, 5]
+ceil(7*un) - 2 in PGL and PSL: [120, 12]
+floor(5*one) + 10^-20*pi: TypeError
+floor(5*one) + 10^-20*pi in PGL and PSL: GAPError
+floor(log(1000)/log(10)) + 2: [120, 60, 5, 10, 5, 5]
+floor(log(1000)/log(10)) + 2 in PGL and PSL: [120, 12]
+ceil(3*one) + 2: [120, 60, 5, 10, 5, 5]
+ceil(3*one) + 2 in PGL and PSL: [120, 12]
+floor(5*one)^2/5: [120, 60, 5, 10, 5, 5]
+floor(5*one)^2/5 in PGL and PSL: [120, 12]
+(-1)^floor(2*one)*5: [120, 60, 5, 10, 5, 5]
+(-1)^floor(2*one)*5 in PGL and PSL: [120, 12]
+ceil(5*one): [120, 60, 5, 10, 5, 5]
+ceil(5*one) in PGL and PSL: [120, 12]
+log(100000)/log(10): [120, 60, 5, 10, 5, 5]
+log(100000)/log(10) in PGL and PSL: [120, 12]
+5 + 10^-400*I: TypeError
+5 + 10^-400*I in PGL and PSL: GAPError
+x: TypeError
+x in PGL and PSL: GAPError
+floor(4.9999999999999*one) + 1: [120, 60, 5, 5]
+5.0*one: [120, 60, 5, 5]
+(0.1 + 0.2)*10*one + 2: [120, 60, 5, 5]
+5*one + I*(one - 1): [120, 60, 5, 5]
+factorial(5*one)/24: [120, 60, 5, 5]
+floor(4.35*100*one) - 430: [24, 12, 4, 5]
+floor(one - 1) + 5: [120, 60, 5, 5]
+4.5*one: TypeError
+MathieuGroup of a symbolic 12: 95040
+PSL and PGL of a symbolic 2: (60, 120)
+numpy.bool_: TypeError
+numpy.bool_ as a transitive degree: TypeError
+numpy.bool_ as a number: TypeError
+numpy.complex128: TypeError
+numpy.complex128 as a transitive degree: TypeError
+numpy.complex128 as a number: TypeError
+bytearray: TypeError
+bytearray as a transitive degree: TypeError
+bytearray as a number: TypeError
+memoryview: TypeError
+memoryview as a transitive degree: TypeError
+memoryview as a number: TypeError
+bytes: Symmetric group of order 6! as a permutation group
+bytes as a transitive degree: 16
+bytes as a number: 27
