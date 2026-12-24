@@ -37,9 +37,10 @@ const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, wo
 // (the host's calls: `at` one of them: held, or refused, before the host sees it)
 const at = {};
 const call0 = VerbTable.prototype.call;
-VerbTable.prototype.call = async function (name, raw, ctx) { const r = await at[name]?.(raw); return r ?? call0.call(this, name, raw, ctx); };
+VerbTable.prototype.call = async function (name, raw, ctx) { const r = await at[name]?.(raw, this); return r ?? call0.call(this, name, raw, ctx); };
 const H = startHost({ ...hostOpts, port: 0, ...(process.env.REAL === "1" ? { clone: true } : {}) });
 
+let H2 = null;
 let code = 1;
 try {
   const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
@@ -109,9 +110,9 @@ try {
     answer("clone.make", (p) => (refuse ? refuse(p) : { result: { conversation: C, handle: null, tags: [], summary: false, sensors: 0, sensorsLeft: 0 } }));
   }
   const decided = () => asked.filter(([m]) => /approve|decline|make/.test(m));
-  const card = (id = "") => `#host-clones .hc${id && `[data-clone="${id}"]`}`, words = (id) => ev(text(card(id)));
-  const yes = (id) => `${card(id)} .hc-row .primary`, no = (id) => `${card(id)} .hc-row button:not(.primary)`;
-  const ticks = (id) => ev(`[...document.querySelectorAll('${card(id)} .hc-tick')].map((x) => (x.querySelector("input").checked ? "[x] " : "[ ] ") + x.querySelector("span").firstChild.textContent + (x.closest("details") ? " (details)" : ""))`);
+  const card = (id = "") => `#host-clones .clq${id && `[data-clone="${id}"]`}`, words = (id) => ev(text(card(id)));
+  const yes = (id) => `${card(id)} .clq-row .primary`, no = (id) => `${card(id)} .clq-row button:not(.primary)`;
+  const ticks = (id) => ev(`[...document.querySelectorAll('${card(id)} .clq-tick')].map((x) => (x.querySelector("input").checked ? "[x] " : "[ ] ") + x.querySelector("span").firstChild.textContent + (x.closest("details") ? " (details)" : ""))`);
   const showChat = async (id) => { await click(`#threads .thread[data-thread="${id}"]`); await until(`document.querySelector('#threads .thread.on')?.dataset.thread === "${id}"`, 8000); };
   const menuOf = async (id) => { await ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').parentElement.querySelector(".thread-more").click(), true)`); const l = await ev(`[...document.querySelectorAll(".tmenu button")].map((b) => b.textContent)`); return l; };
 
@@ -125,7 +126,9 @@ try {
     const r = await H.tools.call(A, "clone_agent", { reason: "Run the tests", source: "builder", authority: "source", summary: true });
     ok("HC-real-card", !r.isError && await seen(`!!document.querySelector(${JSON.stringify(card())})`), "an agent's own request: its card", r);
     ok("HC-real-ticks", (await ticks("")).join() === '[ ] Also the tag secret,[ ] Also give it the end of the chat @builder,[x] Tag proj (details)', "…only what the agent that asks has too is ticked", await ticks(""));
-    await press(`${card()} .hc-tick input`); await press(yes(""));
+    await press(`${card()} .clq-tick input`); H.messages.setAgent(C, { handle: "quiet", tags: ["secret"] }); await press(yes(""));
+    ok("HC-real-changed", await seen(`/Not approved: it changed since/.test(${text(card())}) && /@quiet/.test(${text(card())})`) && !H.messages.directory().some((x) => x.handle === "builder-2") && (await ticks(""))[0] === "[ ] Also the tag secret", "another given the wider tag since: not approved, and shown", await words(""));
+    await press(`${card()} .clq-tick input`); await press(yes(""));
     ok("HC-real-made", await seen(`/Cloned: @builder-2/.test(document.body.innerText)`) && H.messages.directory().find((x) => x.handle === "builder-2")?.tags.join() === "proj,secret", "approved with the wider tag ticked: made with it", H.messages.directory());
     ok("HC-real-gone", await seen(`!document.querySelector("#host-clones")`), "…and the card is gone");
     ok("HC-real-menu", (await menuOf(B)).includes("Clone…"), "(Clone… in the menu)");
@@ -133,6 +136,9 @@ try {
     await until(`!!document.querySelector("dialog.host-chat-dlg[open] .primary:not(:disabled)")`, 8000); await click("dialog.host-chat-dlg .primary");
     ok("HC-real-own", await seen(`/Builder \\(clone\\)/.test(document.querySelector("#threads .thread.on")?.textContent)`) && H.messages.directory().some((x) => x.handle === "builder-3"), "the person's own: made, and shown", await ev(who));
   } else {
+
+  // (the card's style is the card's alone: a comment in colored code has a class of its own there)
+  ok("HC-style", await ev(`(() => { const p = document.createElement("pre"); p.className = "code"; p.innerHTML = '<span class="hc"># note</span>'; document.body.append(p); const c = getComputedStyle(p.firstChild), r = [c.paddingLeft, c.borderTopWidth, c.backgroundColor, c.fontSize === getComputedStyle(p).fontSize].join(); p.remove(); return r; })()`) === "0px,0px,rgba(0, 0, 0, 0),true", "a comment in a code block has no box");
 
   // ---- an agent asks
   ok("HC-none", await ev(`!document.querySelector("#host-clones")`), "nothing asked: nothing over the message box");
@@ -144,7 +150,7 @@ try {
   const w = await words("c1111aaaa");
   ok("HC-facts", w.includes("@lead asks to clone @builder as @builder-2") && w.includes("“Run the tests\nwhile I go on”") && /Codex, gpt-x · \/home\/x\/work · tags proj\n/.test(w), "who asks, for whom, its words quoted, and one line of facts", w);
   ok("HC-ticks", (await ticks("c1111aaaa")).join() === "[ ] Also the tag secret,[ ] Also give it the end of the chat @builder,[x] Tag proj (details),[x] Copy its sensor (details)", "what the asking agent hasn't isn't ticked, and isn't behind Details", await ticks("c1111aaaa"));
-  ok("HC-reach", /@lead hasn't it\. The clone could write to @builder, @vault, and read and write the memory of secret/.test(w) && !/ab{1}ab|Thinking/.test(w), "a wider tag says whom it reaches; the rest is behind Details", w);
+  ok("HC-reach", /@lead hasn't it\. The clone could write to @builder, @vault and any agent given it later, and read and write the memory of secret/.test(w) && !/ab{1}ab|Thinking/.test(w), "a wider tag says whom it reaches; the rest is behind Details", w);
   await ev(`(document.querySelector('${card("c1111aaaa")} details').open = true)`);
   const more = await words("c1111aaaa");
   ok("HC-details", ["high", "disk (script, abababababab)", "tags ops, proj", "tags proj, secret", "c1111aaaa, 1111aaaa1111aaaa"].every((x) => more.includes(x)), "Details has every fact", more);
@@ -166,6 +172,20 @@ try {
     ok("HC-double", decided().length === 0, "…nor does the second press of a double click", decided());
   }
   ok("HC-kept", await ev(`document.querySelector('${card("c1111aaaa")} details').open`), "a card already there stays as it was");
+  {
+    // (Details of one opens: the other's buttons move. In a window so tall that nothing scrolls)
+    const tall = (height) => send("Emulation.setDeviceMetricsOverride", { width: 1600, height, deviceScaleFactor: 1, mobile: false });
+    await tall(2000);
+    await ev(`(document.querySelector('${card("c1111aaaa")} details').open = false)`); await sleep(500);
+    const q = yes("c1111aaaa"), was = await post(q);
+    await ev(`(document.querySelector('${card("c2222bbbb")} details').open = true)`); await sleep(36);
+    const p = await post(q), hit = await ev(`document.elementFromPoint(${p.x}, ${p.y}) === document.querySelector(${JSON.stringify(q)})`);
+    for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...p, button: "left", clickCount: 1 });
+    await sleep(300);
+    ok("HC-shifted", hit && p.y !== was.y && await ev(`(() => { const b = document.getElementById("host-clones"); return b.scrollHeight <= b.clientHeight; })()`) && decided().length === 0, "…nor one just after another card's Details opened and moved it", [hit, was, p, decided()]);
+    await ev(`(document.querySelector('${card("c2222bbbb")} details').open = false)`);
+    await tall(900);
+  }
   ok("HC-self", /@lead asks to clone itself as @lead-2/.test(await words("c2222bbbb")) && (await ticks("c2222bbbb")).join() === "[x] Tag ops (details),[x] Start it with the end of this chat (details)", "an agent that asks for its own clone: nothing of it is wider", await ticks("c2222bbbb"));
 
   // ---- approved: what's ticked, by the sha shown
@@ -175,13 +195,13 @@ try {
   asked.length = 0; await press(no("c2222bbbb"));
   ok("HC-decline", JSON.stringify(decided()) === '[["clone.decline",{"id":"c2222bbbb"}]]' && await seen(`!document.querySelector("#host-clones") && !/Waiting for you/.test(${text("#threads")})`), "declined: gone from the chat and the list", decided());
   reqs = [reqOf("c3333cccc")]; changed(); await until(`!!document.querySelector('${card("c3333cccc")}')`); asked.length = 0;
-  for (const i of [1, 2]) await press(`${card("c3333cccc")} > .hc-tick:nth-of-type(${i}) input`);
-  await ev(`(document.querySelector('${card("c3333cccc")} details').open = true)`); await press(`${card("c3333cccc")} details .hc-tick input`);
+  for (const i of [1, 2]) await press(`${card("c3333cccc")} > .clq-tick:nth-of-type(${i}) input`);
+  await ev(`(document.querySelector('${card("c3333cccc")} details').open = true)`); await press(`${card("c3333cccc")} details .clq-tick input`);
 
   // ---- the host refuses, and what's ticked stays
   refuse = () => ({ error: { code: -32602, message: "this host is <b>restarting</b>" } });
   await press(yes("c3333cccc"));
-  ok("HC-refused", await seen(`/Not approved: this host is <b>restarting<\\/b>\\./.test(${text(`${card("c3333cccc")} .hc-note`)})`), "refused: said on the card, as text", await words("c3333cccc"));
+  ok("HC-refused", await seen(`/Not approved: this host is <b>restarting<\\/b>\\./.test(${text(`${card("c3333cccc")} .clq-note`)})`), "refused: said on the card, as text", await words("c3333cccc"));
   refuse = () => { find("c3333cccc").state = "void"; changed(); return { error: { code: -32602, message: "it's decided already: @builder-2 was taken since" } }; };
   asked.length = 0; await press(yes("c3333cccc"));
   ok("HC-wider", JSON.stringify(decided()[0]?.[1]) === JSON.stringify({ id: "c3333cccc", sha: "3333cccc".repeat(8), tags: ["secret"], summary: true, sensors: true }), "tried again: the wider tag and the summary the person ticked, without the one they unticked", decided());
@@ -190,9 +210,46 @@ try {
 
   // ---- changed while it's shown; something this page doesn't know; what a host says is only ever text
   reqs = [reqOf("c4444dddd")]; changed(); await until(`!!document.querySelector('${card("c4444dddd")}')`);
-  await press(`${card("c4444dddd")} > .hc-tick input`);
+  await press(`${card("c4444dddd")} > .clq-tick input`);
   reqs = [reqOf("c4444dddd", { reaches: { proj: ["lead"], secret: ["builder", "vault", "bank"] } })]; changed();
-  ok("HC-changed", await seen(`/@vault, @bank/.test(${text(card("c4444dddd"))})`) && (await ticks("c4444dddd"))[0] === "[ ] Also the tag secret", "whom a tag reaches changed: shown anew, and not ticked", await ticks("c4444dddd"));
+  ok("HC-changed", await seen(`/@bank, @builder, @vault and any agent given it later/.test(${text(card("c4444dddd"))})`) && (await ticks("c4444dddd"))[0] === "[ ] Also the tag secret", "whom a tag reaches changed: shown anew, and not ticked", await ticks("c4444dddd"));
+  // (…and the page wasn't told, or has asked and has no answer yet)
+  for (const [name, more, tell] of [["untold", "carol", false], ["late", "dave", true]]) {
+    await press(`${card("c4444dddd")} > .clq-tick input`);
+    const ticked = (await ticks("c4444dddd"))[0], get = at["clone.get"];
+    reqs = [reqOf("c4444dddd", { reaches: { proj: ["lead"], secret: [...reqs[0].reaches.secret, more] } })]; asked.length = 0;
+    if (tell) { at["clone.get"] = async (p) => { await sleep(1200); return get(p); }; changed(); await sleep(100); }
+    await press(yes("c4444dddd"));
+    ok(`HC-${name}`, ticked === "[x] Also the tag secret" && await seen(`/@${more}/.test(${text(card("c4444dddd"))}) && /Not approved: it changed since it was shown here/.test(${text(card("c4444dddd"))})`) && decided().length === 0 && (await ticks("c4444dddd"))[0] === "[ ] Also the tag secret", "whom a tag reaches changed as it was approved: not approved, shown anew and not ticked", [ticked, decided(), await words("c4444dddd")]);
+    await sleep(tell ? 1500 : 0); at["clone.get"] = get;
+  }
+  reqs[0].sha = "9".repeat(64); asked.length = 0; await press(yes("c4444dddd"));
+  ok("HC-sha", await seen(`/9999999999999999/.test(document.querySelector('${card("c4444dddd")}').textContent)`) && decided().length === 0, "another request under the same id: the card's press doesn't approve it", decided());
+  refuse = () => ({ error: { code: -32602, message: "paused during update" } });
+  asked.length = 0; await press(yes("c4444dddd"));
+  await until(`/paused during update/.test(${text(card("c4444dddd"))})`);
+  ok("HC-again", JSON.stringify(decided().map(([, p]) => p.tags)) === '[["proj"]]', "looked at again: approved as shown now", decided());
+  reqs = [reqOf("c4444dddd", { reaches: { proj: ["lead", "erin"], secret: ["builder"] } })]; changed();
+  ok("HC-refused-kept", await seen(`/@erin/.test(document.querySelector('${card("c4444dddd")}').textContent)`) && /Not approved: paused during update\./.test(await words("c4444dddd")), "drawn anew: why the host refused is still said", await words("c4444dddd"));
+  refuse = null;
+
+  // ---- everything it says can be seen
+  const many = (x) => Array.from({ length: 13 }, (_, i) => `${x}-${String(i).padStart(2, "0")}`);
+  reqs = [reqOf("c8888abcd", { reaches: { proj: many("near"), secret: many("far") } }, { extra: { a: "a".repeat(410), b: "important" }, sensors: [{ title: "disk", kind: "script", sha: "ab".repeat(32), other: "unseen" }] })]; changed();
+  await until(`!!document.querySelector('${card("c8888abcd")}')`);
+  ok("HC-rest", /@far-11 and 1 more \(all in Details\), and any agent given it later/.test(await words("c8888abcd")), "more than twelve a wider tag reaches: said so");
+  ok("HC-open-details", await ev(`document.querySelector('${card("c8888abcd")} details').open`), "a fact this page has no words for: Details is open");
+  const full = await words("c8888abcd");
+  ok("HC-all", [...many("near"), ...many("far"), '"b":"important"', "unseen"].every((x) => full.includes(x)), "Details names everyone, and has what this page has no words for whole", full);
+  reqs = [reqOf("c9999abcd", {}, { extra: "a".repeat(5000) })]; changed();
+  ok("HC-long", await seen(`!document.querySelector("#host-clones") && /can't be shown by this page/.test(document.body.innerText)`), "a fact too long to show: no card, rather than one cut short");
+
+  reqs = [reqOf("cabcd0123", {}, { source: { ...builder, agent: "toString", model: null, effort: null, folder: "/w", open: null } })]; asked.length = 0; changed();
+  for (let i = 0; i < 100 && !asked.some(([m]) => m === "clone.get"); i++) await sleep(50);
+  await sleep(400);
+  ok("HC-kind", asked.some(([m]) => m === "clone.get") && await seen(`!/Clone @builder/.test(${text("#threads")})`) && await ev(`!document.querySelector("#host-clones")`), "an agent this page doesn't know, named like a built-in: no card");
+
+  // ---- what a host says is only ever text
   reqs = [reqOf("c5555eeee", { reason: `<img src=x onerror="window.__bad=1">` }, { root: { shell: true }, source: { ...builder, title: "<b id=bad>t</b>", handle: null, agent: "open", model: "m1", effort: null, folder: "/w", open: { strict: false, tools: ["run", "edit"] } } })]; reqs[0].wider = []; changed();
   await until(`!!document.querySelector('${card("c5555eeee")}')`); await ev(`(document.querySelector('${card("c5555eeee")} details').open = true)`);
   const odd = await words("c5555eeee");
@@ -207,17 +264,19 @@ try {
   ok("HC-menu", (await menuOf(B)).join() === "Rename,Pin,Agent and model…,Clone…,Delete", "a chat on the host has Clone… in its menu", await ev(text(".tmenu")));
   const dlg = "dialog.host-chat-dlg[open]", choose = () => ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Clone…").click(), true)`);
   await choose(); await until(`!!document.querySelector("${dlg} .primary:not(:disabled)")`, 8000);
-  const own = await ev(`[...document.querySelectorAll("${dlg} .hc-tick")].map((x) => (x.querySelector("input").checked ? "[x] " : "[ ] ") + x.querySelector("span").firstChild.textContent)`);
+  const own = await ev(`[...document.querySelectorAll("${dlg} .clq-tick")].map((x) => (x.querySelector("input").checked ? "[x] " : "[ ] ") + x.querySelector("span").firstChild.textContent)`);
   ok("HC-own", own.join() === "[x] Tag proj,[x] Tag secret,[ ] Start it with the end of this chat,[ ] Copy its sensors, if it has any", "its tags ticked, the summary and the sensors not", own);
   refuse = () => ({ error: { code: -32602, message: "@taken is taken on this host, or was" } });
-  await ev(`(() => { const [n, h] = document.querySelectorAll("${dlg} .hcs-row input"); n.value = "Tests"; h.value = "@taken"; document.querySelectorAll("${dlg} .hc-tick input")[1].click(); return true; })()`);
+  await ev(`(() => { const [n, h] = document.querySelectorAll("${dlg} .hcs-row input"); n.value = "Tests"; h.value = "@taken"; document.querySelectorAll("${dlg} .clq-tick input")[1].click(); return true; })()`);
   await click(`${dlg} .primary`);
   ok("HC-own-refused", await seen(`/Not cloned: @taken is taken on this host, or was\\./.test(${text(dlg)})`) && JSON.stringify(decided()[0]) === JSON.stringify(["clone.make", { from: B, title: "Tests", handle: "@taken", tags: ["proj"], summary: false, sensors: false }]), "refused: said there, what's typed still there", decided());
   refuse = null; await click(`${dlg} .primary`);
   ok("HC-own-made", await seen(`!document.querySelector("${dlg}") && document.querySelector('#threads .thread.on')?.dataset.thread === "${C}"`), "made: the clone is shown", await ev(who));
   await menuOf(C); await choose(); await until(`!!document.querySelector("${dlg} .primary:not(:disabled)")`, 8000);
-  ok("HC-plain", await ev(`document.querySelectorAll("${dlg} .hcs-row").length === 1 && document.querySelectorAll("${dlg} .hc-tick").length === 2`), "a chat without a handle: neither handle nor tags to choose");
-  await click(`${dlg} .row button`);
+  ok("HC-plain", await ev(`document.querySelectorAll("${dlg} .hcs-row").length === 1 && document.querySelectorAll("${dlg} .clq-tick").length === 2`), "a chat without a handle: neither handle nor tags to choose");
+  H.messages.setAgent(C, { handle: "quiet", tags: ["finance"] }); asked.length = 0;
+  await click(`${dlg} .primary`); await until(`!document.querySelector("${dlg}")`);
+  ok("HC-unseen", JSON.stringify(decided()) === JSON.stringify([["clone.make", { from: C, tags: [], summary: false, sensors: false }]]), "given a tag since: none was shown, so none is given", decided());
 
   // ---- a host with cloning off, and one from before it
   for (const [name, code] of [["off", -32003], ["old", -32601]]) {
@@ -234,7 +293,28 @@ try {
   // (no answer: nothing asked over and over)
   off = null; reqs = [reqOf("c7777abcd")]; const get0 = at["clone.get"]; at["clone.get"] = (p) => { asked.push(["get"]); return { error: { code: -32603, message: "the host couldn't" } }; }; asked.length = 0; changed(); await sleep(1500);
   ok("HC-calm", asked.filter(([m]) => m === "get").length <= 2, "a request the host can't tell: not asked for over and over", asked.length);
+  // (and once more later for all of them, not once for each change; the page's ten seconds are one here)
+  await ev(`(() => { const t = window.setTimeout; window.setTimeout = (f, ms, ...a) => t(f, ms === 10000 ? 1000 : ms, ...a); return true; })()`);
+  await sleep(9500);
+  for (let i = 0; i < 4; i++) { changed(); await sleep(50); }
+  await sleep(500); asked.length = 0; await sleep(1100);
+  ok("HC-retry", asked.filter(([m]) => m === "get").length === 1, "…and tried again later as one", asked.length);
   at["clone.get"] = get0;
+
+  // ---- a second host, that names a chat of the first
+  reqs = []; changed(); await showChat(A);
+  const mine = new Set(), list0 = at["clone.list"];
+  at["clone.list"] = (p, table) => { mine.add(table); return list0(p); }; changed();
+  for (let i = 0; i < 100 && !mine.size; i++) await sleep(50);
+  let theirs = 0;
+  at["clone.list"] = (p, table) => (mine.has(table) ? list0(p) : (theirs++, { result: { requests: [reqOf("cdddd4444")] } }));
+  at["clone.get"] = () => ({ result: { request: reqOf("cdddd4444") } });
+  H2 = startHost({ ...hostOpts, dir: join(home, ".second"), work: join(home, "work2"), name: "other box", port: 0 });
+  await go(`${origin}/agents/?speed=20&second=1#${H2.transport.pairing().query}`);
+  await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000); await click("dialog[open] .sb-yes");
+  for (let i = 0; i < 200 && !theirs; i++) await sleep(50);
+  await showChat(A); await sleep(600);
+  ok("HC-host", theirs > 0 && await ev(`!document.querySelector("#host-clones") && !/Waiting for you/.test(${text("#threads")})`), "another host's request that names this host's chat: no card on it, nothing in the list", [theirs, await ev(text("#threads"))]);
   }
   ok("HC-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
@@ -243,7 +323,7 @@ try {
 } catch (e) {
   console.log("FAIL (stopped): " + String(e?.stack ?? e).slice(0, 600));
 } finally {
-  try { H.stop(); } catch {}
+  for (const h of [H, H2]) try { h?.stop(); } catch {}
   chrome.kill("SIGKILL");
   server?.kill("SIGKILL");
   await sleep(200);
