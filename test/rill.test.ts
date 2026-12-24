@@ -5780,8 +5780,10 @@ cases = {
   'sprintf("%.1200f", 1)': 136 + 4 * (1202 + 1202),
   "format(y)": 3 * 136 + 4 * (9 + 3),
   "format(y, width = 1000)": 3 * 136 + 4 * (2997 + 999),
-  'formatC(z, format = "f", digits = 1)': 2 * 136 + 4 * (6 + 3),
-  'formatC(z, width = 1000)': 2 * 136 + 4 * (2000 + 1000),
+  # (formatC: each text at the longest its format can give, 8 and 1001 characters here, and the pieces of one number, 64
+  # bytes a character at most)
+  'formatC(z, format = "f", digits = 1)': 2 * 136 + (4 * 2 + 64) * 8,
+  'formatC(z, width = 1000)': 2 * 136 + (4 * 2 + 64) * 1001,
   # (substring and trimws build slices of their strings: the characters, and the longest again while it is joined)
   "substring(x, 2)": 2 * 136 + 4 * (2 + 1),
   "trimws(w)": 2 * 136 + 4 * (2 + 1),
