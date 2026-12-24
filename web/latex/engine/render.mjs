@@ -63,7 +63,7 @@ const texText = (h) => {
 };
 const safeUrl = (u) => { const s = String(u).trim(); return /^(https?:\/\/|mailto:)[^\s"'<>\\]*$/i.test(s) && s.length < 2048 ? s : null; };
 // (\roman of 0 or less: nothing, as TeX's \romannumeral; past 4999, the number in digits, a bound on the text)
-const roman = (n) => { if (n <= 0) return ""; if (n > 4999) return String(n); const v = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]]; let s = ""; for (const [k, r] of v) while (n >= k) { s += r; n -= k; } return s; };
+const roman = (n) => { if (n <= 0) return ""; if (n > 99999) return String(n); const v = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]]; let s = ""; for (const [k, r] of v) while (n >= k) { s += r; n -= k; } return s; };
 const alph = (n) => (n >= 1 && n <= 26 ? String.fromCharCode(96 + n) : n ? String(n) : "");
 const Alph = (n) => alph(n).toUpperCase();
 // enumitem's key=value options on a list, \begin{enumerate}[label=(T\arabic*),start=6,leftmargin=*]: its label and
@@ -106,16 +106,18 @@ export function installAlgorithms(m) { algorithms = m; }
 // tikzpicture is a placeholder and the render says it needs the figures (needFigures), and the host renders it again
 let figures = false;
 export function installFigures(m) { m.install(Renderer.prototype, { texMath, KATEX_ERROR, tree: () => renderToHTMLTree, dimPt, isCs, codeOf, mathSrc, mathMacros }); figures = true; }
+let exam;
+export function installExam(m) { exam = m.install({ alph, roman, cssDim, fitsBoxes }); }
 // the math fix-ups (engine/mathfix.mjs: macros and column specifications for what KaTeX lacks) are installed by the
 // host as beamer's code is: until then a formula KaTeX failed on, or with a command it doesn't know, says the render
 // needs them (needMath), and the host renders it again
 let mathfix = null;
 export function installMathfix(m) { mathfix = m; }
-// journal classes' front matter (revtex, aastex, elsarticle) is engine/frontmatter.mjs, installed as beamer's is: until
+// journal classes' front matter (revtex, aastex, elsarticle, IEEEtran's authors) is engine/frontmatter.mjs, installed as beamer's is: until
 // then such a document's title block is the article's, and the render says it needs it (needFrontmatter)
-const FM_CLASS = /^(revtex4-[12]|aastex\d*|elsarticle)$/;
+const FM_CLASS = /^(revtex4-[12]|aastex\d*|elsarticle|IEEEtran)$/;
 export let frontmatter = false;
-export function installFrontmatter(m) { if (!frontmatter) addClassNames(m.CLASS_COMMANDS); m.install(Renderer.prototype, CMDS, { esc, Flow }); frontmatter = true; }
+export function installFrontmatter(m) { if (!frontmatter) addClassNames(m.CLASS_COMMANDS); m.install(Renderer.prototype, CMDS, { esc, Flow, FNSYM, roman, cssDim }); frontmatter = true; }
 // geometry's options (engine/geometry.mjs) are a chunk too, installed by the host (installGeometry): until then a
 // document that loads geometry has its class's page and the render says it needs it (needGeometry)
 let geometry = null;
@@ -506,6 +508,9 @@ const SKIPS = new Set(["baselineskip", "parskip", "lineskip", "topskip", "parfil
 // commands whose arguments are consumed silently: name -> [optional count, mandatory count]
 // (saved boxes: their copies, all \usebox's together, at most BOX_MAX: each copy's HTML characters, and BOX_KEY for each
 //  of its SageTeX items, which a box with no HTML still copies (the correctness review, BOX653-EXPAND-1's residual))
+// (the citation commands: LaTeX's \cite, natbib's \citep and \citet, and natbib's others, which only natbib's marks)
+const NAT_ALT = new Set(["citealt", "citealp", "citeauthor", "citeyear", "citeyearpar"]);
+const CITE_CMDS = new Set(["cite", "citep", "citet", ...NAT_ALT]);
 // (the distinct keys a document's citations name, kept for its .bib's .bbl: a bound on what is kept, not on the document)
 export const CITE_KEYS = 4096;
 export const BOX_MAX = 1 << 20, BOX_KEY = 16;
@@ -972,6 +977,7 @@ class Renderer {
       return i;
     }
     const name = this.I.name(n.v);
+    if (this.exam) { const j = this.exam.command(name, nodes, i, ctx, flow); if (j != null) return j; }
     // (n.own: the document's own words of a pseudocode row, for its layout alone)
     if (!this.draws(name)) { this.unk(name, flow, st); return i + (n.own || 0); }
     if (name.startsWith("\u0001")) { flow.text(name === "\u0001~" ? " " : name.slice(1), st); return i; }
@@ -1236,6 +1242,7 @@ class Renderer {
     const c2 = Object.assign({}, ctx, { st: Object.assign({}, ctx.st) });
     if (this.fm && !n.user && this.fmEnv(env, n, c2, flow)) return;
     if (MATH_ENVS.has(env)) return this.mathEnv(n, ctx, flow);
+    if (n.exam) return this.exam.list(n, c2, flow);
     if (LIST_ENVS.has(env)) return this.list(n, c2, flow);
     if (Object.hasOwn(this.thms, env)) return this.ov && !this.noamsthm ? this.bblock(n, c2, flow, this.thms[env]) : this.theorem(n, c2, flow);
     switch (env) {
@@ -1328,6 +1335,7 @@ class Renderer {
         try { flow.html(this.drawTikz(this.tikzStr(n.kids), { styles: this.tikzStyles || "", label: (t, f) => this.tikzLabel(t, f, this.macros, this.macroSig, this.stats) }, this), c2.st); }
         catch (e) {
           if (!isTikzError(e)) throw e;
+          if (e.katex && !mathfix) this.needMath = true;
           this.problem("not-rendered", "tikzpicture (" + e.why + ")");
           flow.block('<div class="placeholder">[tikzpicture: ' + esc(e.why) + "]</div>");
         }
@@ -1708,7 +1716,7 @@ class Renderer {
   }
   // (its keys: a citation's and \cref's a list, a \ref's one key, commas and all (\eqref{eq:x,y}))
   refKeys(n) {
-    const cite = n.cmd === "cite" || n.cmd === "citep" || n.cmd === "citet";
+    const cite = CITE_CMDS.has(n.cmd);
     const ks = cite || n.cmd === "cref" || n.cmd === "Cref" ? String(n.key).split(",").map((k) => k.trim()).filter(Boolean) : [String(n.key)];
     return ks.map((k) => (cite ? this.bib.has(k) : this.labels.has(k)));
   }
@@ -1716,9 +1724,12 @@ class Renderer {
   resolveRef(r, plain) {
     // (a starred reference, \ref*{key}: the same text, without its link)
     if (r.star && !plain) return this.resolveRef(Object.assign({}, r, { star: false }), false).replace(/<a\b[^>]*>|<\/a>/g, "");
-    if ((r.cmd === "cite" || r.cmd === "citep" || r.cmd === "citet") && this.nat) return this.nat.ay ? this.ayCite(r, plain) : this.natCite(r, plain);
-    if (r.cmd === "cite" || r.cmd === "citep" || r.cmd === "citet") {
-      const parts = r.key.split(",").map((k) => k.trim()).filter(Boolean).map((k) => { const b = this.bib.get(k); return b ? (plain ? b.lab : '<a href="#' + b.id + '">' + b.lab + "</a>") : this.citeMiss(k, plain); });
+    if (NAT_ALT.has(r.cmd) && this.nat) return this.natAlt(r, plain);
+    const cite = CITE_CMDS.has(r.cmd);
+    if (cite && this.nat) return this.nat.ay ? this.ayCite(r, plain) : this.natCite(r, plain);
+    // (natbib's own not loaded, or not to be had: a number isn't an author or a year, so theirs is "?")
+    if (cite) {
+      const parts = r.key.split(",").map((k) => k.trim()).filter(Boolean).map((k) => { const b = this.bib.get(k); return b && !/^cite(author|year)/.test(r.cmd) ? (plain ? b.lab : '<a href="#' + b.id + '">' + b.lab + "</a>") : this.citeMiss(k, plain); });
       return "[" + this.preNote(r, plain) + parts.join(", ") + (r.opt ? ", " + this.noteHtml(r.opt, plain) : "") + "]";
     }
     if (/^([cC]ref|nameref)$/.test(r.cmd) && !refNames) { this.needRefNames = true; return ""; }
@@ -1814,6 +1825,10 @@ class Renderer {
     this.sageItems = []; this.sageStates = (this.opts.sage && Array.isArray(this.opts.sage.states)) ? this.opts.sage.states : [];
     this.sageShown = new Set(); this.mathFails = []; this.mathStale = false; Z?.on();
     const nodes = this.nodes = buildTree(events, this.sageItems);
+    if (events.some((e) => e.k === "cls" && e.cls === "exam")) {
+      if (exam) this.exam = exam(this, nodes);
+      else this.needExam = true;
+    }
     // (saved results, `sagebrush latex run`'s file: item n's counts while it and every item before it are the code that
     //  was run, the code running in order in one session; sagetex.mjs savedStates)
     if (this.opts.sage && Array.isArray(this.opts.sage.saved)) this.sageStates = show.savedStates(this.sageItems, this.opts.sage.saved);
@@ -1833,7 +1848,7 @@ class Renderer {
     //  at the page's foot)
     // (inside a minipage, a break leaves the page's footnotes where they are: they are the page's, not the minipage's)
     flow.onBreak = (f) => { if (!this.inMini) this.flushFootnotes(f); };
-    this.walk(body, { st: { al: "" }, bcol: ctx.bcol, btpl: ctx.btpl }, flow);
+    this.walk(body, { st: { al: "" }, bcol: ctx.bcol, btpl: ctx.btpl, exam: ctx.exam }, flow);
     // (the AMS classes' author addresses: at the article's end, before the first page's notes and footnotes)
     if (this.ams() && this.meta.info?.length) flow.block(this.authorInfoHtml());
     this.flushFootnotes(flow);
@@ -2347,6 +2362,7 @@ export function render(events, intern, opts) {
   const unknown = [...R.unknown].sort((a, b) => b[1] - a[1]).slice(0, 40);
   return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.pre.concat(R.problems), cites, beamer: R.cls === "beamer",
     needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer),
+    needExam: !!R.needExam,
     needFigures: !figures && !!R.needFigures,
     needTables: !!R.needTables,
     needFrontmatter: !frontmatter && !!R.needFrontmatter,
