@@ -71,7 +71,7 @@ try {
 } finally {
   await browser?.close();
   try { if (chrome?.pid) process.kill(-chrome.pid, "SIGKILL"); } catch {}
-  if (profile) rmSync(profile, { recursive: true, force: true });
+  if (profile) rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 const ok = result && result.lines === 3 && result.before === "before" && result.after === "after" && result.same;
 console.log(`${ok ? "ok" : "FAIL"} ${ENGINE}: a 16-page line on the Terminal's screen copies as one line, every character in order (${JSON.stringify(result)})`);

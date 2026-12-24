@@ -168,12 +168,12 @@ np.abs = unfused`);
       [[8], "_splines", "input = np.ascontiguousarray(input)", "input = np.ascontiguousarray(input, dtype=float)"],
       [[9], "_systems", "ms12 - ms13", "ms12 + ms13"],
       [[10], "_systems", "_block_diag(self.A, other.A)", "_block_diag(self.A, -other.A)"],
-      [[12], "_filter", "if volume.ndim == 1 and sizes[0] > 1:", "if False:"],
+      [[12], "_filter", "volume.ndim == 1 and volume.size and sizes[0] > 1", "False"],
       [[13], "_filter", "map(operator.index, kernel_size)", "map(int, kernel_size)"],
       [[15], "_filter", "if deriv <= polyorder:", "if True:"],
       [[16], "_filter", 'if dtype.kind == "b":', "if False:"],
-      [[17], "_filter", "and isinstance(cval, complex)", "and False"],
-      [[18], "_filter", "if len(a) > 1 and not -x.ndim <= axis < x.ndim:", "if False:"],
+      [[17], "_filter", "return _real(cval)", "return complex(cval).real"],
+      [[18], "_filter", "        if not -x.ndim <= axis < x.ndim:", "        if False:"],
       [[19], "_design", "np.roots([c / n ** (n - i) for i, c in enumerate(coeffs)])", "np.roots(coeffs)"],
       [[19], "_design", "roots = np.array([_refine_bessel(complex(z), coeffs) for z in roots])", "return roots"],
       [[20], "../fft", "return _fft.fftshift(", "return _fft.ifftshift("],
@@ -193,4 +193,58 @@ np.abs = unfused`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// upfirdn sums short signals on lists and the others on arrays: the choice may show in neither the time nor the values.
+const arrays = `
+import time
+import numpy as np
+from scipy.signal import _filter as F
+
+def by_arrays(f):
+    lists = F._upfirdn_lists, F._upfirdn_single
+    F._upfirdn_lists = F._upfirdn_single = lambda *args: None
+    try:
+        return f()
+    finally:
+        F._upfirdn_lists, F._upfirdn_single = lists
+`;
+
+test("upfirdn's few outputs of a long signal cost no more than on arrays", () => {
+  py("-c", arrays + `
+def best(f):
+    times = []
+    for _ in range(7):
+        start = time.perf_counter()
+        f()
+        times.append(time.perf_counter() - start)
+    return min(times)
+
+x = np.arange(1000000.) % 7
+for taps, n, down in ((1, 1000000, 100000), (9, 1000000, 20000), (9, 100000, 2000)):
+    for dtype in (np.float64, np.float32, np.complex128):
+        h, signal = np.ones(taps, dtype), x[:n].astype(dtype)
+        call = lambda: F.upfirdn(h, signal, 1, down)
+        chosen, array = best(call), by_arrays(lambda: best(call))
+        assert chosen < 2 * array + .001, (taps, n, down, dtype, chosen, array)
+`);
+});
+
+test("upfirdn's values are the same on both sides of each switch between lists and arrays", () => {
+  py("-c", arrays + `
+def bits(a):
+    return a.dtype, a.shape, [repr(v) for v in np.concatenate((a.real.ravel(), a.imag.ravel())).tolist()]
+
+calls = [(n, taps, 1, 1) for n in (3, 99, 100, 101) for taps in (1, 2, 20, 21)]
+calls += [(n, taps, 1, 1) for n in (7, 30) for taps in (1, 2, 3, 20)]
+calls += [(n, 9, up, down) for n in (999, 1000, 1001, 3000) for up, down in ((1, 5), (2, 9), (1, 500), (1, n // 199), (1, n // 201))]
+for n, taps, up, down in calls:
+    for dtype in ("float32", "float64", "complex64", "complex128"):
+        x = ((np.arange(1., n + 1) ** 2 % 13) / 7 - .8).astype(dtype)
+        h = ((np.arange(1., taps + 1) ** 2 % 11) / 3 - 1.3).astype(dtype)
+        for mode in ("constant", "wrap", "smooth", "line", "antireflect", "antisymmetric"):
+            for scale in (1, 2e38 if dtype in ("float32", "complex64") else 1.5e308):
+                call = lambda: F.upfirdn(h, (x / 2 * scale).astype(dtype), up, down, mode=mode)
+                assert bits(call()) == bits(by_arrays(call)), (n, taps, up, down, dtype, mode, scale)
+`);
 });

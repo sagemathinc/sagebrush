@@ -681,10 +681,9 @@ def rmmissing_(nargout, A, *args):
             loc = val
     if not (_m._isnumlike(A) or _m.class_(A) in ("char", "string", "cell") or isinstance(A, _m.ValueObj)):
         raise _err("rmmissing: data of class %s is not supported in Sagebrush." % _m.class_(A))
-    if dim is not None:
-        # (a dimension past A's last is 1, as every one after it is: the first of them stands for all, so that a huge
-        # dim costs nothing)
-        dim = min(dim, len(_m._dims(A)))
+    if dim is not None and dim > 1:
+        # (rmmissing's page: dim is 1 or 2)
+        raise _err("rmmissing: the dimension must be 1 or 2.", "MATLAB:getdimarg:invalidDim")
     _missing_admit(A, "rmmissing", dim, fill=False, slices=True)
     miss = _missing_locations(A, loc)
     d = list(_m._dims(A))
@@ -702,8 +701,8 @@ def rmmissing_(nargout, A, *args):
     return [R, _m._box(np.transpose(removed.reshape(tuple(tf_shape))))]
 
 
-_FILL_METHODS = ("constant", "previous", "next", "nearest", "linear", "spline", "pchip", "mean", "median", "mode",
-                 "movmean", "movmedian")
+_FILL_METHODS = ("constant", "previous", "next", "nearest", "linear", "spline", "pchip", "makima", "mean", "median",
+                 "mode", "movmean", "movmedian")
 
 
 def _part(v, k):
@@ -784,7 +783,7 @@ def _fill_vector(x, miss, t, method, param, endv, maxgap):
         vals = next_v
     elif method == "nearest":
         vals = nearest()
-    elif method in ("linear", "spline", "pchip"):
+    elif method in ("linear", "spline", "pchip", "makima"):
         vals = interp(method)
     elif method in ("mean", "median", "mode"):
         kv = x[ki]
@@ -822,7 +821,7 @@ def fillmissing_(nargout, A, *args):
     """[F, TF] = fillmissing(A, method), fillmissing(A, 'constant', v), fillmissing(A, movmethod, window), with dim
     and 'EndValues', 'MaxGap', 'SamplePoints' and 'MissingLocations': A's missing values (NaN in double and single
     data) filled along dim (the first dimension not 1 by default) by the method, as MATLAB's fillmissing page
-    describes: 'previous', 'next', 'nearest', 'linear', 'spline', 'pchip', 'mean', 'median', 'mode', a constant (one
+    describes: 'previous', 'next', 'nearest', 'linear', 'spline', 'pchip', 'makima', 'mean', 'median', 'mode', a constant (one
     for all, or one per vector), or a moving mean or median of the known values; the leading and trailing ones by
     the method ('extrap', the default) or by EndValues ('previous', 'next', 'nearest', 'none' or a value); gaps
     wider than MaxGap left; TF marks the entries filled"""
@@ -830,13 +829,11 @@ def fillmissing_(nargout, A, *args):
     if not args or not _istext(args[0]):
         raise _err("fillmissing: give the fill method, as in fillmissing(A, 'linear').")
     method = _text(args.pop(0)).lower()
-    if method == "makima":
-        raise _err("fillmissing: the 'makima' method is not supported in Sagebrush; 'pchip' and 'spline' are.")
     if method in ("knn",):
         raise _err("fillmissing: the 'knn' method is not supported in Sagebrush.")
     if method not in _FILL_METHODS:
         raise _err("fillmissing: the method must be 'constant', 'previous', 'next', 'nearest', 'linear', 'spline', "
-                   "'pchip', 'mean', 'median', 'mode', 'movmean' or 'movmedian'.")
+                   "'pchip', 'makima', 'mean', 'median', 'mode', 'movmean' or 'movmedian'.")
     param = None
     if method == "constant" or method in ("movmean", "movmedian"):
         if not args or _istext(args[0]):
@@ -963,7 +960,12 @@ def _quantiles(S, p):
     t = n * p + 0.5  # (the 1-based position)
     lo = np.clip(np.floor(t).astype(np.int64), 1, n - 1)
     f = np.clip(t - lo, 0.0, 1.0)
-    return S[lo - 1] + f * (S[lo] - S[lo - 1])
+    a, b = S[lo - 1], S[lo]
+    with np.errstate(over="ignore", invalid="ignore"):
+        r = np.minimum(a + f * (b - a), b)
+        r = np.where(np.isfinite(r), r, (1 - f) * a + f * b)
+    # (at a value, that value: the largest is the last quantile, unrounded)
+    return np.where((f == 0) | (a == b), a, np.where(f == 1, b, r))
 
 
 def _quantile_impl(x, p, rest, scale, fname):
@@ -1040,10 +1042,14 @@ def _window(k):
     raise _err("Window length must be a finite, positive scalar or a 2-element vector of nonnegative values.")
 
 
+_NAN_FLAGS = ("includenan", "includemissing", "omitnan", "omitmissing")
+
+
 def _mov_args(args, fname, takes_w):
-    """(w, axis or None, omitnan, endpoints) from a moving statistic's options"""
+    """(w, axis or None, omitnan, endpoints) from a moving statistic's options; a NaN is left out by default in
+    movmax and movmin and kept in the others, as their pages say"""
     args = list(args)
-    w, axis, omit, ends, pairs = 0, None, False, "shrink", False
+    w, axis, omit, ends, pairs = 0, None, fname in ("movmax", "movmin"), "shrink", False
     if takes_w and args and not _istext(args[0]):
         if _m._numel(args[0]):
             w = _m._int_arg(args[0], "weight")
@@ -1054,11 +1060,11 @@ def _mov_args(args, fname, takes_w):
         a = args.pop(0)
         if _istext(a):
             s = _text(a).lower()
-            if s in ("includenan", "omitnan"):
+            if s in _NAN_FLAGS:
                 if pairs:
                     raise _err("NaN condition must come before parameter name and value pairs.",
                                "MATLAB:movfun:nanFlagAfterPairs")
-                omit = s == "omitnan"
+                omit = s in ("omitnan", "omitmissing")
             elif s == "endpoints":
                 pairs = True
                 if not args:
@@ -1085,12 +1091,12 @@ def _moving(A, kb, kf, stat, w, omit, ends):
         return np.zeros((0, R), dtype=np.result_type(A.dtype, np.float64))
     fill = ends == "fill" or not isinstance(ends, str)
     if fill:
-        # (Endpoints "fill" or a value: the nonexisting elements are NaN or that value, as
-        # movmean's page says, so they take part in the statistic, its count and its
+        # (Endpoints "fill" or a value: the nonexisting elements are NaN (-Inf for movmax, Inf for
+        # movmin) or that value, as the functions' pages say, so they take part in the statistic, its count and its
         # variance's denominator; with "omitnan" the filled NaNs are left out. Each
         # window's positions outside the data read as the value, so the work is the
         # same as 'shrink''s, L times the window, with no padded copy)
-        v = _math.nan if ends == "fill" else ends
+        v = {"max": -_math.inf, "min": _math.inf}.get(stat, _math.nan) if ends == "fill" else ends
         A = A.astype(np.result_type(A.dtype, np.float64, np.asarray(v).dtype))
     # (an offset of L or more reaches outside the data from every element: with 'shrink' it adds nothing, so the
     # window is cut at the data's length, the same result in time bounded by the data rather than the window; with a
@@ -1875,8 +1881,8 @@ def _smooth_args(args):
     axis, method, given, omit, sf, degree = None, "movmean", None, True, None, None
     if args and not _istext(args[0]):
         axis = _dim_value(args.pop(0))
-    if args and _istext(args[0]) and _text(args[0]).lower() not in ("includenan", "omitnan", "smoothingfactor",
-                                                                      "samplepoints", "degree"):
+    if args and _istext(args[0]) and _text(args[0]).lower() not in _NAN_FLAGS + ("smoothingfactor", "samplepoints",
+                                                                                   "degree"):
         method = _text(args.pop(0)).lower()
         if method not in _SMOOTH_METHODS:
             raise _err("Smoothing method must be 'movmean', 'movmedian', 'gaussian', 'lowess', 'loess', 'rlowess', "
@@ -1888,8 +1894,8 @@ def _smooth_args(args):
         if not _istext(a):
             raise _err("smoothdata: the window length comes right after the method.")
         s = _text(a).lower()
-        if s in ("includenan", "omitnan"):
-            omit = s == "omitnan"
+        if s in _NAN_FLAGS:
+            omit = s in ("omitnan", "omitmissing")
             continue
         if s not in ("smoothingfactor", "degree", "samplepoints"):
             raise _err("smoothdata: the option '%s' is not supported in Sagebrush." % _text(a))
