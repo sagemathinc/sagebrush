@@ -2489,6 +2489,36 @@
    "class": "not-implemented",
    "reason": "a function in across() that shows the name of its argument (B)",
    "sha256": "3b3e0c2fac1f6ca6a1b082abc07b15e25b28b5cf5cd9623ec6b9265fed87fabe"
+  },
+  "rill-tests/dplyr/test_17.R#lookup-of-an-assigned-column": {
+   "class": "not-implemented",
+   "reason": "get() finds what the formula assigned to its argument (B)",
+   "sha256": "1cb27c87c954efeac943ab9dcf914b0788739f72f9539e1c24c891804db676ce"
+  },
+  "rill-tests/dplyr/test_17.R#slice-arguments-share": {
+   "class": "not-implemented",
+   "reason": "a variable one argument of slice() assigns, read by the next (B)",
+   "sha256": "d8ad31ae91919c244ee665e7cad89ac979413f245778fa1535541a2e30d80dc5"
+  },
+  "rill-tests/dplyr/test_17.R#case-when-own-scope": {
+   "class": "not-implemented",
+   "reason": "an assignment in a formula of case_when() (B)",
+   "sha256": "f096299b0b0b49946917fdef3857f1aca6bfc052682fbf54b92876dd6f2e437f"
+  },
+  "rill-tests/dplyr/test_17.R#case-when-own-scope-in-a-verb": {
+   "class": "not-implemented",
+   "reason": "an assignment in a formula of case_when() (B)",
+   "sha256": "f096299b0b0b49946917fdef3857f1aca6bfc052682fbf54b92876dd6f2e437f"
+  },
+  "rill-tests/dplyr/test_17.R#case-when-return": {
+   "class": "not-implemented",
+   "reason": "return() in a formula of case_when() (B)",
+   "sha256": "f096299b0b0b49946917fdef3857f1aca6bfc052682fbf54b92876dd6f2e437f"
+  },
+  "rill-tests/dplyr/test_17.R#group-keys-by-another-name": {
+   "class": "not-implemented",
+   "reason": "group_keys() of an argument by a name it does not have (B)",
+   "sha256": "64f06911c2a9f7e99c9e48df8d977a644059ba5d3eec5347c5bb81d7af2e407e"
   }
  },
  "format": 1

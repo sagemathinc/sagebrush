@@ -324,7 +324,10 @@ def grouped_mutate(sess, call, data, dots, verb="mutate", made=None):
             # (no groups, no rows: the value on no rows gives the column's type, as dplyr evaluates it)
             v = evaluate(sess, Mask([(k, take(full[k], [])) for k in order], 0, full, names), e, verb, call, name)
             if name is None and is_df(v):
-                for k, c in spliced(v, 0, "mutate"):
+                new = spliced(v, 0, "mutate")
+                if made is not None:
+                    made[-1] = [k for k, _ in new]
+                for k, c in new:
                     full[k] = _empty_of(c)
                     if k not in order:
                         order.append(k)
@@ -447,12 +450,12 @@ def _keys(sess, call, data, dots, names, verb):
     have = {k for k, _ in columns(data)}
 
     def symbol(name, e):
-        """The name an unnamed argument is, its caller's too."""
-        e = e.expr if isinstance(e, Quosure) else e
-        return e.name if name is None and isinstance(e, Sym) else None
+        """The name an unnamed argument is, its caller's too, or .data's column."""
+        code = e.expr if isinstance(e, Quosure) else e
+        return code.name if name is None and isinstance(code, Sym) else pronoun_name(name, e)
     # (beside an argument to compute, a name is computed too, a column or not: group_by(d, k) looks for a column k,
     # group_by(d, v + 1, k) takes a variable k, dplyr 1.2.1)
-    computing = any(symbol(name, e) is None and pronoun_name(name, e) is None for name, e in dots)
+    computing = any(symbol(name, e) is None for name, e in dots)
     for name, e in dots:
         if name is None and e is NULL:
             # (group_by(d, NULL) groups by nothing)

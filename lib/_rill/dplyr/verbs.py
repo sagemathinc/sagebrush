@@ -6,13 +6,14 @@ import math
 import re
 
 from .. import mem
-from ..eval import LazyArg, NotSupported, RError
+from ..deparse import deparse
+from ..eval import PLAIN, LazyArg, NotSupported, RError
 from ..frames import is_df, nrow_of
 from ..values import NULL, Lang, RList, RVector, Sym
 from . import groups
 from .across import call_function, function_of
 from .frame import classed, columns, like, take, tibble_of
-from .mask import Mask, Quosure, evaluate
+from .mask import Mask, Quosure, _symbols, evaluate, pronoun_name
 from .rlang import RlangError
 from .tidyselect import Names, SelectError, _present, positions, select_columns
 
@@ -101,27 +102,38 @@ def distinct_(sess, call, args):
     keep_all = _flag(sess, given[".keep_all"], "distinct(.keep_all =)") if ".keep_all" in given else False
     keys = groups.group_vars_of(data)
     have = [k for k, _ in columns(data)]
-    dots = [(name, _bare(e) if name is None and isinstance(_bare(e), Sym) else e) for name, e in dots]
     if any(name is None and _null(e) for name, e in dots):
         raise NotSupported("distinct() by NULL")
-    lost = [e.name for name, e in dots if name is None and isinstance(e, Sym) and e.name not in have]
+    out, chosen = data, [] if dots else have
+    # (the arguments that name a column, bare or by .data; beside one to compute, a name that is no column is computed
+    # too, as group_by() does)
+    plain = [None if name is not None else _bare(e).name if isinstance(_bare(e), Sym) else pronoun_name(None, e)
+             for name, e in dots]
+    lost = [] if None in plain else [k for k in plain if k not in have]
     if lost:
         raise RlangError("Must use existing variables." + "".join("\n✖ `%s` not found in `.data`." % k for k in dict.fromkeys(lost)),
                          call, "distinct")
-    out, chosen = data, have if not dots else [k for k in keys if k not in [n or getattr(e, "name", None) for n, e in dots]]
     if dots:
-        plain = [name is None and isinstance(e, Sym) for name, e in dots]
+        there = set(have)
+        for i, (name, _) in enumerate(dots):
+            if plain[i] not in there:
+                plain[i] = None
+                there.add(name)
         made = []
-        if not all(plain):
+        if None in plain:
             # (computed on the whole data, grouped or not)
             out = groups.regroup(data, []) if keys else data
-            out = mutate_columns(sess, call, out, [d for d, p in zip(dots, plain) if not p], "distinct", made=made)
+            out = mutate_columns(sess, call, out, [d for d, p in zip(dots, plain) if p is None], "distinct", made=made)
         made = iter(made)
-        for (name, e), p in zip(dots, plain):
-            for k in [e.name] if p else next(made):
+        for p in plain:
+            for k in [p] if p is not None else next(made):
                 if k not in chosen:
                     chosen.append(k)
+        chosen = [k for k in keys if k not in chosen] + chosen
     by_name = dict(columns(out))
+    gone = [k for k in keys if k not in by_name]
+    if gone:
+        raise RlangError("`vars` missing from `data`: %s." % ", ".join("`%s`" % k for k in gone), call, "distinct")
     gone = [k for k in chosen if k not in by_name]
     if gone:
         raise RlangError("Must use existing variables." + "".join("\n✖ `%s` not found in `.data`." % k for k in gone),
@@ -188,6 +200,7 @@ def rename_(sess, call, args):
             raise RlangError("All renaming inputs must be named.", call, "rename")
         raise NotSupported("rename() of these arguments")
     names = [k for k, _ in columns(data)]
+    _reserved([name for name, _ in dots], call, "rename")
     if len({name for name, _ in dots}) != len(dots):
         raise NotSupported("rename() giving two columns one name")
     new = list(names)
@@ -211,6 +224,14 @@ def rename_(sess, call, args):
             raise NotSupported("rename() of several columns at once")
         new[at[0]] = name
     return _renamed(data, names, new, call, "rename")
+
+
+def _reserved(names, call, fn):
+    """rlang's error for new names of the form ... or ..1."""
+    bad = "".join('\n  * "%s" at location %d.' % (k, i + 1) for i, k in enumerate(names)
+                  if k is not None and re.fullmatch(r"\.\.(\.|[0-9]+)", k))
+    if bad:
+        raise RlangError("Names can't be of the form `...` or `..j`.\n✖ These names are invalid:" + bad, call, fn)
 
 
 def _renamed(data, old, new, call, fn):
@@ -256,6 +277,7 @@ def rename_with_(sess, call, args):
         raise RlangError("`.fn` must return a character vector, not %s vector." % kind, call, "rename_with")
     if len(v.data) != len(at):
         raise RlangError("`.fn` must return a vector of length %d, not %d." % (len(at), len(v.data)), call, "rename_with")
+    _reserved(v.data, call, "rename_with")
     new = list(names)
     for i, k in zip(at, v.data):
         new[i] = k
@@ -294,7 +316,7 @@ def relocate_(sess, call, args):
 
 def _one_column(sess, e, data, call):
     """The position of the column e names for pull(): a column's name, a string or a position (negative: from the
-    end), or a variable that holds one."""
+    end), or a variable that holds one.  A column's name in a negative one is its position."""
     names = [k for k, _ in columns(data)]
     code = _bare(e)
     if isinstance(code, Sym):
@@ -304,9 +326,10 @@ def _one_column(sess, e, data, call):
             v = sess.evaluate(e)
         except RError:
             raise NotSupported("pull() of a name that is neither a column nor a variable")
-    elif isinstance(code, RVector) or isinstance(code, Lang) and isinstance(code.fn, Sym) and code.fn.name == "-" and \
-            len(code.args) == 1:
-        v = sess.evaluate(e)
+    elif isinstance(code, RVector):
+        v = code
+    elif isinstance(code, Lang) and isinstance(code.fn, Sym) and code.fn.name == "-" and len(code.args) == 1:
+        v = evaluate(sess, Mask([(k, RVector("integer", [i + 1])) for i, k in enumerate(names)], 1), e, "pull", call)
     else:
         raise NotSupported("pull() of this expression")
     if not (isinstance(v, RVector) and len(v.data) == 1 and not v.attrs and v.data[0] is not None):
@@ -316,11 +339,11 @@ def _one_column(sess, e, data, call):
         if k not in names:
             raise RlangError("Can't extract columns that don't exist.\n✖ Column `%s` doesn't exist." % k, call, "pull")
         return names.index(k)
-    if v.type not in ("integer", "double") or k != math.trunc(k) or k == 0 or k < -n:
+    if v.type not in ("integer", "double") or not (0 < abs(k) <= 2147483647) or k != math.trunc(k):
         raise NotSupported("pull() at this position")
-    if k > n:
+    if abs(k) > n:
         raise RlangError("Can't extract columns past the end.\nℹ Location %d doesn't exist.\nℹ There %s only %d column%s."
-                         % (k, "is" if n == 1 else "are", n, "" if n == 1 else "s"), call, "pull")
+                         % (abs(k), "is" if n == 1 else "are", n, "" if n == 1 else "s"), call, "pull")
     return int(k) - 1 if k > 0 else n + int(k)
 
 
@@ -379,6 +402,9 @@ def slice_(sess, call, args):
     given, dots = _options(dots, (), "slice")
     if any(name is not None for name, _ in dots):
         raise NotSupported("slice() with these arguments")
+    if len(dots) > 1 and any(_symbols(e) & {"<-", "=", "assign", "for"} for _, e in dots):
+        # (what one assigns, the next one reads: dplyr 1.2.1, a <- 3; slice(d, { a <- 2; 1 }, a) takes rows 1 and 2)
+        raise NotSupported("slice() of several arguments, one with an assignment")
 
     def pick(label, rows, mask):
         if not dots:
@@ -417,20 +443,28 @@ def _count_of(sess, given, fn, call):
         if re.match("object '.*' not found$", err.message):
             raise RlangError("`%s` must be a constant.\nCaused by error:\n! %s" % (which, err.message), call, fn)
         raise NotSupported("%s(%s =) that fails" % (fn, which))
-    if which == "n" and isinstance(v, RVector) and v.type == "double" and len(v.data) == 1 and not v.attrs \
-            and v.data[0] is not None and not math.isfinite(v.data[0]):
-        if v.data[0] != v.data[0]:
-            raise RlangError("`n` must be a round number, not `NaN`.", call, fn)
-        return (lambda n: n) if v.data[0] > 0 else (lambda n: 0)
     if not (isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1 and not v.attrs
-            and v.data[0] is not None and math.isfinite(v.data[0]) and (v.data[0] >= 0 or which == "n")
-            and (which == "prop" or v.data[0] == math.trunc(v.data[0]))):
+            and v.data[0] is not None and (v.data[0] >= 0 or which == "n")):
         raise NotSupported("%s(%s =) other than one number" % (fn, which))
     x = v.data[0]
+    if x != x:
+        raise RlangError("`n` must be a round number, not `NaN`.", call, fn)
+    if abs(x) == math.inf:
+        return (lambda n: n) if x > 0 else (lambda n: 0)
+    # (dplyr 1.2.1 takes 2^52 as round, and no larger number)
+    if which == "n" and (x != math.trunc(x) or abs(x) > 2 ** 52):
+        text = "%g" % x
+        if float(text) != x and x == math.trunc(x):
+            text = deparse(v)
+        if float(text) != x or abs(x) < 0.001:
+            # (how rlang shortens a longer one isn't known)
+            raise NotSupported("%s(n =) of this number" % fn)
+        raise RlangError("`n` must be a round number, not the number %s." % text, call, fn)
     if x < 0:
         # (all but so many)
         return lambda n: max(n + int(x), 0)
-    return (lambda n: min(n, int(x))) if which == "n" else (lambda n: min(n, math.floor(x * n)))
+    return (lambda n: min(n, int(x))) if which == "n" else (
+        lambda n: n if x >= 1 else math.floor(x * n))
 
 
 def _slice_end(fn, tail):
@@ -453,9 +487,10 @@ def _slice_extreme(fn, largest):
             given["order_by"] = dots.pop(0)[1]
         if dots or "order_by" not in given:
             raise NotSupported("%s() with these arguments" % fn)
-        size = _count_of(sess, given, fn, call)
+        # (evaluated in this order: dplyr 1.2.1, test_13.R)
         ties = _flag(sess, given["with_ties"], fn + "(with_ties =)") if "with_ties" in given else True
         na_rm = _flag(sess, given["na_rm"], fn + "(na_rm =)") if "na_rm" in given else False
+        size = _count_of(sess, given, fn, call)
 
         def pick(label, rows, mask):
             n = len(rows)
@@ -489,10 +524,15 @@ def _slice_extreme(fn, largest):
 
 # ---------------------------------------------------------------- the groups
 
-def _of_groups(fn, value, extra=()):
-    """fn(x) for a grouped frame; fn(x, g), which groups x first, is refused before g is evaluated."""
+def _of_groups(fn, value, first=".tbl", extra=()):
+    """fn(x) for a grouped frame, x also by the name first; fn(x, g), which groups x first, is refused before g is
+    evaluated."""
     def run(sess, call, args):
-        if not args or any(name not in extra for name, _ in args[1:]):
+        if first == "x" and len(args) == 1 and args[0][0] not in (None, "x"):
+            raise RError("unused argument (%s = %s)" % (args[0][0], deparse(args[0][1].expr)), call)
+        if len(args) == 3 and args[1][0] == args[2][0] in extra:
+            raise RError('formal argument "%s" matched by multiple actual arguments' % args[1][0], call)
+        if not args or args[0][0] not in (None, first) or any(name not in extra for name, _ in args[1:]) or len(args) > 2:
             raise NotSupported("%s() with these arguments" % fn)
         values = []
         for _, a in args:
@@ -539,14 +579,28 @@ def _group_split(x, v=None):
                          "class": RVector("character", ["vctrs_list_of", "vctrs_vctr", "list"])})
 
 
+def element_of_list(sess, call, args):
+    """x[[i]] and x$name of group_split()'s list, which has no names."""
+    x = args[0][1]
+    i = args[1][1] if call.fn.name == "[[" and len(args) == 2 else None
+    if call.fn.name == "$" or isinstance(i, RVector) and i.type == "character" and len(i.data) == 1:
+        raise RError("Corrupt x: no names", PLAIN)
+    if not (isinstance(i, RVector) and i.type in ("integer", "double") and len(i.data) == 1 and
+            i.data[0] is not None and i.data[0] == i.data[0]):
+        raise NotSupported("[[ of group_split()'s result by this subscript")
+    if not 1 <= i.data[0] < len(x.data) + 1:
+        raise RError("Invalid index: out of bounds", PLAIN)
+    return x.data[int(i.data[0]) - 1]
+
+
 VERBS = {
     "distinct": distinct_, "transmute": transmute_, "rename": rename_, "rename_with": rename_with_,
     "relocate": relocate_, "pull": pull_, "slice": slice_,
     "slice_head": _slice_end("slice_head", False), "slice_tail": _slice_end("slice_tail", True),
     "slice_min": _slice_extreme("slice_min", False), "slice_max": _slice_extreme("slice_max", True),
     "group_keys": _of_groups("group_keys", _group_keys),
-    "group_size": _of_groups("group_size", lambda x: RVector("integer", [len(r) for r in _rows_by_group(x)])),
-    "n_groups": _of_groups("n_groups", lambda x: RVector("integer", [len(_rows_by_group(x))])),
-    "group_indices": _of_groups("group_indices", _group_indices),
-    "group_split": _of_groups("group_split", _group_split, (".keep",)),
+    "group_size": _of_groups("group_size", lambda x: RVector("integer", [len(r) for r in _rows_by_group(x)]), "x"),
+    "n_groups": _of_groups("n_groups", lambda x: RVector("integer", [len(_rows_by_group(x))]), "x"),
+    "group_indices": _of_groups("group_indices", _group_indices, ".data"),
+    "group_split": _of_groups("group_split", _group_split, extra=(".keep",)),
 }

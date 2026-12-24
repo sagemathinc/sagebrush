@@ -731,6 +731,22 @@
    },
    "r_sha256": "98cba13563ae9f357ee4f6c8c82996695c5c401e7dbeaf7d3f534a079e96f5bd"
   },
+  "rill-tests/dplyr/test_17.R": {
+   "cases": 25,
+   "glibc": "glibc 2.39",
+   "locale": "C.UTF-8",
+   "out_sha256": "4756737081b1a9dbe1067d52adcfbe4da01a270c4ed13fd74ead7bb215ee5e3b",
+   "packages": {
+    "dplyr": "1.2.1",
+    "pillar": "1.11.1",
+    "rlang": "1.3.0",
+    "tibble": "3.3.1",
+    "tidyr": "1.3.2",
+    "tidyverse": "2.0.0",
+    "vctrs": "0.7.3"
+   },
+   "r_sha256": "2072e3aa0ff792e1e591a654c07c812bcbcef60c6dda08b9cb5971b0a532a466"
+  },
   "rill-tests/dplyr/test_2.R": {
    "cases": 18,
    "glibc": "glibc 2.43",

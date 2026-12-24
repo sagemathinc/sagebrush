@@ -5,7 +5,7 @@ between(), row_number(), min_rank(), dense_rank(), percent_rank() and cume_dist(
 - The values are combined to their common type as vctrs combines them (_common): a logical NA with anything, logical,
   integer, double and complex to the widest, factors to a factor of all their levels, a factor and strings to strings,
   dates with dates; anything else is vctrs' error, or refused where its text isn't known.
-- Only a TRUE condition chooses; every argument is evaluated, in the order written.
+- Only a TRUE condition chooses; every argument is evaluated, in R's order for the function (_ORDER).
 """
 
 import math
@@ -18,7 +18,7 @@ from ..factors import is_factor
 from ..frames import is_df
 from ..values import NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
 from .groups import _sort_key
-from .mask import CHOOSING, SIZES
+from .mask import _NO_CALL, CHOOSING, SIZES, mentions
 from .rlang import OUTSIDE, RlangError
 
 _RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3}
@@ -37,7 +37,7 @@ def _is_date(v):
 
 
 def _unspecified(v):
-    return v.type == "logical" and not _class_of(v) and all(x is None for x in v.data)
+    return v.type == "logical" and bool(v.data) and not _class_of(v) and all(x is None for x in v.data)
 
 
 def _friendly(v):
@@ -129,7 +129,7 @@ def _common(values, call, fn, unnamed_last=False):
             have = new
             continue
         a, b = have.kind, new.kind
-        if a in _RANK and b in _RANK:
+        if a in _RANK and b in _RANK and {a, b} != {"logical", "complex"}:
             if _RANK[b] > _RANK[a]:
                 have = new
         elif a == b == "factor":
@@ -212,7 +212,14 @@ def _is_formula(e):
     return isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "~"
 
 
+# (what sees the environment it runs in: R evaluates each side of a formula in one of its own)
+_OF_THE_FRAME = {"<-", "=", "for", "assign", "delayedAssign", "makeActiveBinding", "rm", "return", "break", "next", "missing",
+                 "nargs", "environment", "parent.frame", "match.arg", "ls", "exists", "on.exit"}
+
+
 def _side(sess, e, side, i, call):
+    if any(mentions(e, k) for k in _OF_THE_FRAME):
+        raise NotSupported("case_when() with an assignment, return() or another use of the function's frame in a formula")
     try:
         return sess.evaluate(e)
     except RlangError as err:
@@ -234,6 +241,8 @@ def case_when_(sess, call, args):
     for name, a in args:
         e = a.expr if isinstance(a, LazyArg) else a
         if name == ".default":
+            if default is not None:
+                raise RError('formal argument ".default" matched by multiple actual arguments', call)
             default = e
         elif name in (".ptype", ".size", ".unmatched"):
             raise NotSupported("case_when(%s =)" % name)
@@ -261,7 +270,10 @@ def case_when_(sess, call, args):
                              call, fn)
         lefts.append(("..%d (left)" % k, _side(sess, e.args[0][1], "left", k, call)))
         rights.append(("..%d (right)" % k, _side(sess, e.args[1][1], "right", k, call)))
+    seen = len(sess.warnings)
     other = NULL if default is None else sess.evaluate(default)
+    # (in a verb, R names an inner function for a warning of this argument's: dplyr 1.2.1)
+    sess.warnings[seen:] = [(Lang(Sym("vec_case_when"), []) if c is _NO_CALL else c, m) for c, m in sess.warnings[seen:]]
     if not lefts:
         raise NotSupported("case_when() of NULL alone")
     for name, v in lefts:
@@ -295,6 +307,30 @@ def case_when_(sess, call, args):
 
 
 # ---------------------------------------------------------------- if_else(), coalesce(), na_if()
+
+# (the formals, and the order R evaluates their arguments in, dplyr 1.2.1)
+_ORDER = {"if_else": (("condition", "true", "false", "missing"), (0, 1, 2, 3)),
+          "between": (("x", "left", "right"), (0, 1, 2)),
+          "na_if": (("x", "y"), (1, 0)),
+          "lag": (("x", "n", "default", "order_by"), (0, 1, 3, 2)),
+          "lead": (("x", "n", "default", "order_by"), (2, 0, 3, 1)),
+          "coalesce": ((".ptype", ".size"), ())}
+
+
+def order(fn, call):
+    """The order in which call's arguments are evaluated."""
+    names = [name for name, _ in call.args]
+    formals, places = _ORDER.get(fn, (("x",), ()))
+    for name in names:
+        if name in formals and names.count(name) > 1:
+            raise RError('formal argument "%s" matched by multiple actual arguments' % name, call)
+    out = list(range(len(names)))
+    free = iter([f for f in formals if f not in names])
+    names = [next(free, None) if name is None else name for name in names]
+    if places and all(name in formals for name in names):
+        out.sort(key=lambda i: places[formals.index(names[i])])
+    return out
+
 
 def _bound(args, formals, call, fn, required):
     """{formal: value}: the named ones by their whole names, the others in order.  The first missing of required (a

@@ -2018,6 +2018,9 @@ class Session:
             # order, not the syntactic order of its actual arguments.
             return self._apply_now(f, e, _named([(tag, self._argument(value)) for tag, value in args], plan), konts)
         order = _argument_order(name, sig, plan, len(args))
+        if hasattr(f, "order"):
+            # (dplyr's: cases.py)
+            order = f.order(e)
         if name == "%o%" and ("X" not in plan or args[order[0]][1] is MISSING):
             return self._apply_now(f, e, [], konts)
         if name in LAZY_DOTS and plan is not None or not order:

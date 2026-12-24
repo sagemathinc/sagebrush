@@ -657,14 +657,22 @@ WARNED = []
 @contextlib.contextmanager
 def one_warning(sess, held):
     """A verb's arguments' warnings as the one warning dplyr raises when the verb ends (none after an error): how many
-    there were, the first one's argument, group, call and message."""
+    there were, the first one's argument, group, call and message.  arrange() evaluates each argument by itself: a
+    warning for each, also of those before one that fails."""
     warned = [] if held else None
     WARNED.append(warned)
     try:
         yield
+    except RError:
+        if warned and warned[0][0] == "arrange":
+            _raise_held(sess, warned)
+        raise
     finally:
         WARNED.pop()
-    # (arrange() evaluates each argument by itself: a warning for each)
+    _raise_held(sess, warned)
+
+
+def _raise_held(sess, warned):
     each = {}
     for w in warned or ():
         each.setdefault(w[1] if w[0] == "arrange" else None, []).append(w)
@@ -695,7 +703,8 @@ _UNNAMED = frozenset("""abs all any as.character as.integer as.logical as.double
 
 
 # (and those for which it names an inner function: mutate(d, k = coalesce(as.numeric("a"))) is "in `list2()`")
-_INNER = {"if_else": "vec_if_else", "coalesce": "list2", "lead": "obj_check_vector", "na_if": "vec_cast",
+_INNER = {"if_else": "vec_if_else", "coalesce": "list2", "n_distinct": "list2",
+          **dict.fromkeys(("first", "last", "nth"), "vec_size"), "lead": "obj_check_vector", "na_if": "vec_cast",
           **dict.fromkeys(("row_number", "min_rank", "dense_rank", "percent_rank", "cume_dist"), "vec_rank")}
 
 

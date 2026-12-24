@@ -240,7 +240,6 @@ def _data_of_column(e):
 # ~ deparse(substitute(.x))) is "x"; and those that look a variable up by its name: envs.inline)
 _READ_WRITTEN = {"substitute", "quote", "bquote", "expression", "alist", "eval", "evalq", "with", "within", "subset",
                  "transform", "data.frame", "tibble", "~"}
-_LOOK_UP = {"exists", "get", "get0", "mget"}
 
 
 def _by_name(sess, e, params):
@@ -257,29 +256,18 @@ def _by_name(sess, e, params):
     if fn == "ls":
         return True
     if fn in ("data.frame", "tibble"):
-        if any(n is None and _symbols(a) & params for n, a in e.args):
+        if any(n is None and isinstance(a, Sym) and a.name in params for n, a in e.args):
             return True
     elif fn in _READ_WRITTEN and any(_symbols(a) & params for a in args) or fn in ("eval", "evalq"):
         return True
     if fn in ("dimnames", "colnames", "rownames") and any(_labelled(a, params) for a in args):
         return True
-    if fn is not None and any(_symbols(a) & params for a in args) and \
-            _reads_written(sess, sess._binding(fn, sess.frame)[0], set()):
-        return True
+    if fn is not None and any(isinstance(a, Sym) and a.name in params for a in args):
+        # (a function of the program's that reads its arguments as written)
+        f = sess._binding(fn, sess.frame)[0]
+        if isinstance(f, RClosure) and _symbols(f.definition.args[1][1]) & {"substitute", "match.call", "sys." + "call"}:
+            return True
     return any(_by_name(sess, a, params) for a in [e.fn] + args)
-
-
-def _reads_written(sess, f, seen):
-    """Whether f is a function of the program's that reads an argument as it is written, or hands its ... to one that
-    does or names its result by them."""
-    if not isinstance(f, RClosure) or id(f) in seen:
-        return False
-    seen.add(id(f))
-    used = _symbols(f.definition.args[1][1])
-    if used & {"substitute", "match.call", "sys." + "call"}:
-        return True
-    return "..." in used and any(k in _READ_WRITTEN or k in ("cbind", "rbind", "table") or
-                                 _reads_written(sess, sess._binding(k, f.enclosing)[0], seen) for k in used)
 
 
 def _labelled(e, params):
@@ -302,9 +290,6 @@ def _inline(sess, e, mask):
         raise NotSupported("a selection by the function's own argument in across()")
     if _by_name(sess, body, params):
         raise NotSupported("a function in across() that shows its argument's name")
-    if _symbols(body) & _LOOK_UP and any(name in params for name in _assigned(body, params)):
-        # (it assigned the column itself in R: across(x, ~ { .x <- .x * 2; get("x") }) is twice x)
-        raise NotSupported("across() of a function that assigns its argument and looks a variable up by its name")
     if len(_symbols(body) & params) > 1 and any(name in params for name in _assigned(body, params)):
         # (.x and . are one variable in R: across(x, ~ { .x <- .x * 2; . }))
         raise NotSupported("across() of a formula that assigns .x and reads it by another name")
@@ -339,7 +324,9 @@ def _closure(sess, e, frame, inline=False):
     sess.note_bindings(names)
     if inline:
         f = InlineClosure(e, Closure(*names), frame)
-        f.names = frozenset(names)
+        f.names, f.column = frozenset(names), None
+        params = {*names[:1], ".x", "."}
+        f.assigns = any(name in params for name in _assigned(e.args[1][1], params))
         return f
     return RClosure(e, Closure(*names), frame)
 
@@ -586,6 +573,10 @@ def _computed(sess, fn, col, value, f, name, apart):
     # their errors are the conditions' own)
     condition = apart and fn != "across" and ACTIVE[-1].verb == "filter"
     _COLUMN.append(None if condition else col)
+    if type(f) is InlineClosure:
+        # (one that assigns its argument assigned the column itself in R: across(x, ~ { .x <- .x * 2; get("x") }) is
+        # twice x)
+        f.column = col if f.assigns else None
     try:
         return call_function(sess, f, (), call)
     except RlangError as err:

@@ -46,9 +46,22 @@ def _trampolined(steps, preserve_visibility=False, held=True):
     return verb
 
 
+# (the verbs' formals beside .data and ...)
+_FORMALS = {"filter": (".by", ".preserve"), "mutate": (".by", ".keep", ".before", ".after"), "arrange": (".by_group",),
+           "summarise": (".by", ".groups"), "group_by": (".add", ".drop"), "count": ("wt", "sort", "name", ".drop"),
+           "tally": ("wt", "sort", "name"), "distinct": (".keep_all",), "rename_with": (".fn", ".cols"),
+           "relocate": (".before", ".after"), "pull": ("var", "name"), "slice": (".by", ".preserve"),
+           **dict.fromkeys(("slice_head", "slice_tail"), ("n", "prop", "by")),
+           **dict.fromkeys(("slice_min", "slice_max"), ("order_by", "n", "prop", "by", "with_ties", "na_rm"))}
+
+
 def _data_and_dots(sess, call, args, verb):
     """.data (by its name, else the first unnamed argument) evaluated by the evaluator, the others as
     [(name, expression)]."""
+    given = [n for n, _ in args if n == ".data" or n in _FORMALS.get(verb, ())]
+    for n in given:
+        if given.count(n) > 1:
+            raise RError('formal argument "%s" matched by multiple actual arguments' % n, call)
     k = next((i for i, (n, _) in enumerate(args) if n == ".data"), None)
     if k is None:
         k = next((i for i, (n, _) in enumerate(args) if n is None), None)
@@ -284,7 +297,7 @@ def _arranged(sess, call, data, dots, n):
     first = False
     for name, e in dots:
         if name == ".by_group":
-            v = sess.evaluate(e.expr if isinstance(e, Quosure) else e)
+            v = sess.evaluate(e)
             if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None):
                 raise NotSupported("arrange(.by_group =) other than TRUE or FALSE")
             first = v.data[0]
@@ -530,7 +543,11 @@ def _case(name, unevaluated=False):
     def f(sess, call, args):
         from . import cases
         return cases.ENTRIES[name](sess, call, args)
-    f.unevaluated = unevaluated
+
+    def order(call):
+        from . import cases
+        return cases.order(name, call)
+    f.unevaluated, f.order = unevaluated, order
     return f
 
 
@@ -571,6 +588,11 @@ def _part_of_list(sess, call, args):
     raise NotSupported("[ of group_split()'s result")
 
 
+def _element_of_list(sess, call, args):
+    from .verbs import element_of_list
+    return element_of_list(sess, call, args)
+
+
 def _absent(name):
     def f(sess, call, args):
         raise NotSupported("dplyr's %s()" % name)
@@ -598,6 +620,8 @@ METHODS = {
     "print.grouped_df": print_tbl_df,
     "[.tbl_df": index_tbl_df,
     "[.vctrs_list_of": _part_of_list,
+    "[[.vctrs_list_of": _element_of_list,
+    "$.vctrs_list_of": _element_of_list,
     "head.tbl_df": head_tbl_df,
     "tail.tbl_df": tail_tbl_df,
     "$.rlang_data_pronoun": pronoun_get,
