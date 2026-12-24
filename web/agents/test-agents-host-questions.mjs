@@ -301,6 +301,14 @@ try {
   const raw = await ev(`["#ask-drawer", "#threads"].filter((q) => /[\\u202a-\\u202e\\u2066]/.test(document.querySelector(q).innerText))`);
   ok("HQ-written-out", /AU\+200BB/.test(reads) && /Which U\+202EenoU\+202C \u2764\ufe0f\?/.test(reads) && /Beta U\+202EabcU\+202C/.test(reads) && /asU\+2066is/.test(reads) && raw.length === 0, "a question's characters that would show it otherwise than it is are written out", { reads, raw });
   await clear();
+  const flag = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}", family = "\u{1F468}\u200d\u{1F469}\u200d\u{1F467}", hebrew = "\u05d0\u200f!";
+  [a] = await askThem({ title: `Of ${flag}`, question: `Use [this](#a\u200bb) &#x202E;eno&#x202C; or a&ZeroWidthSpace;b, c\u00add\u034fe ${flag} ${family} ${hebrew}?`, options: [{ label: "a\u200bb" }, { label: "aU+200Bb" }] });
+  await until(`document.querySelectorAll(${JSON.stringify(ask(a) + " .ask-opt")}).length === 2`, 5000);
+  const all = await ev(text(ask(a))), link = await ev(`document.querySelector(${JSON.stringify(ask(a) + " a")}).getAttribute("href")`), marks = await ev(`[...document.querySelectorAll(${JSON.stringify(ask(a) + " .ask-opt")})].map((x) => x.querySelectorAll("mark").length).join()`);
+  ok("HQ-written-kept", all.includes(`Of ${flag}`) && all.includes(`${flag} ${family} ${hebrew}?`) && link === "#a%E2%80%8Bb", "flags, joined emoji and right-to-left writing stay as they are, and a link leads where it did", { all, link });
+  ok("HQ-written-all", /U\+202EenoU\+202C or aU\+200Bb, cU\+00ADdU\+034Fe/.test(all), "written as HTML's names for them too, and every one that shows as nothing", all);
+  ok("HQ-written-marks", marks === "1,0", "a choice with such a character doesn't look like one with its name typed", marks);
+  await clear();
 
   // (a press on Send right after a block that's drawn at another height)
   [a] = await askThem({ question: "Show me the code?" });

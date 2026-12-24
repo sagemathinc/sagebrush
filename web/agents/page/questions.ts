@@ -13,7 +13,8 @@
 //   be put in the message box or let go.
 import { BlockEditor } from "../../board/blocks";
 import { mountSmartPaste } from "../../workspace/agent-chat/smart-paste";
-import { inShort, type Question, type ShortQuestion, writtenOut } from "../../workspace/hostlink/host-chats";
+import { inShort, type Question, type ShortQuestion } from "../../workspace/hostlink/host-chats";
+import { marked, markIn } from "../../workspace/hostlink/hidden";
 import { HOST_ANSWERS } from "../../workspace/hostlink/sign-out";
 import { mountAttach } from "../attach";
 import { $, toast } from "./dom";
@@ -235,13 +236,14 @@ function make(chat: string, q: Question, whole: boolean): Box {
     drawn = now;
     if (root.dataset.asked !== asked) {
       root.dataset.asked = asked;
-      ask.innerHTML = `<div class="board-text">${md(writtenOut(b.q.text))}</div>`;
-      if (b.q.title) ask.prepend(el("b", { className: "ask-title", textContent: writtenOut(b.q.title) }));
+      ask.innerHTML = `<div class="board-text">${md(b.q.text)}</div>`;
+      markIn(ask);
+      if (b.q.title) ask.prepend(el("b", { className: "ask-title" }, ...marked(b.q.title)));
       typeset(ask);
       root.setAttribute("aria-label", `Question: ${inShort(b.q)}`);
       const its: NonNullable<Question["options"]> = [...(b.q.options ?? []), ...more.map((label) => ({ label }))];
       opts.replaceChildren(...its.map((o) => {
-        const x = el("button", { type: "button", className: "ask-opt" }, el("b", { textContent: writtenOut(o.label) }), ...(o.description ? [el("span", { textContent: writtenOut(o.description) })] : []));
+        const x = el("button", { type: "button", className: "ask-opt" }, el("b", {}, ...marked(o.label)), ...(o.description ? [el("span", {}, ...marked(o.description))] : []));
         x.onclick = () => {
           if (b.busy) return;
           const on = b.picks.has(o.label);
