@@ -189,7 +189,7 @@ ok(["ffmat", "ffsub"].every((x) => lz.manifest.files[`_sage_${x}.py`] === `mod-s
 // core, sci or sage; the start's own files are rill; Rill's other files go by family, never mod-rill; no other mode's
 // start fetches a Rill group; and the offline inventory's Rill item owns every rill-* group)
 const rl = libChunks({ "core.py": "", "shared.py": "", "sage_all.py": "", "_sage_shared.py": "", "_rill/__init__.py": "", "_rill/eval.py": "",
-  "_rill/stats/lm.py": "", "_rill/base/strings.py": "", "_rill/ggplot2/geom.py": "", "_rill/dplyr/groups.py": "", "_rill/dplyr/across.py": "", "_rill/dplyr/cases.py": "", "_rill/dplyr/verbs.py": "", "_rill/tibble.py": "",
+  "_rill/stats/lm.py": "", "_rill/base/strings.py": "", "_rill/ggplot2/geom.py": "", "_rill/dplyr/groups.py": "", "_rill/dplyr/across.py": "", "_rill/dplyr/cases.py": "", "_rill/dplyr/verbs.py": "", "_rill/dplyr/joins.py": "", "_rill/tibble.py": "",
   "_rill/data/mtcars.py": "", "_rill/graphics.py": "", "_rill/plots.py": "", "_rill/gl.py": "", "_rill/vecops.py": "",
   "_rill/rare.py": "", "_rill/listops.py": "", "_rill/framecol.py": "", "_rill/listassign.py": "", "_rill/callfns.py": "", "_rill/sysframes.py": "", "_rill/language.py": "", "_rill/evalenv.py": "", "_rill/conditions.py": "", "_rill/deparse.py": "", "_rill/errors.py": "", "_rill/jumps.py": "", "_rill/messages.py": "", "_rill/tries.py": "", "_rill/warnings.py": "", "_rill/seqs.py": "", "_rill/group.py": "",
   "_rill/arrayfns.py": "", "_rill/timing.py": "", "_rill/combn.py": "", "_rill/everyday.py": "", "_rill/moretext.py": "", "_rill/noquote.py": "", "_rill/onneed.py": "", "_rill/runs.py": "", "_rill/setops.py": "", "_rill/tri.py": "", "_rill/writetab.py": "",
@@ -207,7 +207,7 @@ ok(fr["_rill/__init__.py"] === "rill" && fr["_rill/eval.py"] === "rill", "Rill's
 ok(fr["shared.py"] === "core" && fr["_sage_shared.py"] === "sage", "a file another start uses stays in core or sage, never rill: " + JSON.stringify([fr["shared.py"], fr["_sage_shared.py"]]));
 ok(fr["_rill/ggplot2/geom.py"] === "rill-ggplot2", "_rill/ggplot2/**: rill-ggplot2");
 ok(fr["_rill/dplyr/groups.py"] === "rill-dplyr" && fr["_rill/tibble.py"] === "rill-dplyr", "_rill/dplyr/** and _rill/tibble.py: rill-dplyr");
-ok(fr["_rill/dplyr/across.py"] === "rill-dplyr-more" && fr["_rill/dplyr/cases.py"] === "rill-dplyr-more" && fr["_rill/dplyr/verbs.py"] === "rill-dplyr-verbs", "_rill/dplyr/across.py and cases.py: rill-dplyr-more; verbs.py: rill-dplyr-verbs");
+ok(fr["_rill/dplyr/across.py"] === "rill-dplyr-more" && fr["_rill/dplyr/cases.py"] === "rill-dplyr-more" && fr["_rill/dplyr/verbs.py"] === "rill-dplyr-verbs" && fr["_rill/dplyr/joins.py"] === "rill-dplyr-verbs", "_rill/dplyr/across.py and cases.py: rill-dplyr-more; verbs.py and joins.py: rill-dplyr-verbs");
 ok(fr["_rill/data/mtcars.py"] === "rill-data", "_rill/data/**: rill-data");
 ok(fr["_rill/graphics.py"] === "rill-graphics", "_rill/graphics.py: rill-graphics");
 ok(fr["_rill/plots.py"] === "rill-plots", "_rill/plots.py: rill-plots");

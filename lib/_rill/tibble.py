@@ -361,11 +361,11 @@ def colonnade(pillars, width, rowid_width):
 def wrap_footer(first, items, width):
     """The footer's list wrapped at width: the first line starts "# ℹ ...", the others "#   "."""
     # (word by word, the heading's words too, each item ("name <type>,") one unit: at width 20,
-    # "# ℹ 2 more" / "#   variables:" / "#   klmnopqrst <int>,")
+    # "# ℹ 2 more" / "#   variables:" / "#   klmnopqrst <int>,"; the last column stays free)
     words = first[2:].split(" ") + [item + ("," if k < len(items) - 1 else "") for k, item in enumerate(items)]
     lines, cur = [], "# " + words[0]
     for piece in words[1:]:
-        if _extent(cur) + 1 + _extent(piece) > width:
+        if _extent(cur) + 1 + _extent(piece) >= width:
             lines.append(cur)
             cur = "#   " + piece
         else:

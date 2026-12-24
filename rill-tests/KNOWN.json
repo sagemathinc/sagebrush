@@ -2290,11 +2290,6 @@
    "reason": "bind_rows(), not written yet (B)",
    "sha256": "14b0d418578e8bce9a725cf4042af12670bc8e979c12a00c18b09ca7d8688677"
   },
-  "rill-tests/dplyr/test_14.R#left-join-refused": {
-   "class": "not-implemented",
-   "reason": "left_join(), not written yet (B)",
-   "sha256": "d5a4658b3a7d28fda831a8649c30eedacaced1489c1c5db568fbb95391dfcab8"
-  },
   "rill-tests/dplyr/test_14.R#a-function-assigns-a-column-refused": {
    "class": "not-implemented",
    "reason": "assigning to a column inside a dplyr verb is refused (B)",
@@ -2544,11 +2539,6 @@
    "class": "not-implemented",
    "reason": "dplyr's set functions on data frames, or with a third argument, aren't Rill's yet; refused (phase D)",
    "sha256": "b5e19a2db37de109280c0f3f4d44a7806e3274f07c7d2386003d8dfd7650f85a"
-  },
-  "rill-tests/dplyr/test_7795.R#later-left-join": {
-   "class": "not-implemented",
-   "reason": "a function of dplyr that Rill doesn't have yet; refused by its name (phase D)",
-   "sha256": "d5a4658b3a7d28fda831a8649c30eedacaced1489c1c5db568fbb95391dfcab8"
   },
   "rill-tests/vec/test_3.R#mean-two-pass": {
    "class": "r-inexact",
@@ -3909,6 +3899,26 @@
    "class": "not-implemented",
    "reason": "near() is not implemented; Rill says so and no handler catches it (B)",
    "sha256": "a5301d144592b3201a575b7b71cfba5fe9dc192f233e630f6d63c62ec0691622"
+  },
+  "rill-tests/dplyr/test_25.R#join-by-inequality": {
+   "class": "not-implemented",
+   "reason": "join_by() of an inequality (phase D)",
+   "sha256": "29d913903b921481451411c47013d01400923eb4b5f2726b737f7a7f48ed32ed"
+  },
+  "rill-tests/dplyr/test_25.R#join-by-printed": {
+   "class": "not-implemented",
+   "reason": "a join_by() value printed (phase D)",
+   "sha256": "d3045ff92429a8b2403c02d207ca4a0aa5b37739a4e8866ad34fc116b34d7fd6"
+  },
+  "rill-tests/dplyr/test_25.R#handler-for-the-message": {
+   "class": "not-implemented",
+   "reason": "a handler for the message that names the keys (phase D)",
+   "sha256": "dab617302c7392d5db0a41b6beb7fd023cd424e82f9e0475a3995c0e0080faf2"
+  },
+  "rill-tests/dplyr/test_25.R#unknown-option": {
+   "class": "not-implemented",
+   "reason": "the error for a word an option does not have (phase D)",
+   "sha256": "a51d27e1da49740d95f81a5e319dd38de3219942aa613e7388e112e798806fd0"
   }
  },
  "format": 1

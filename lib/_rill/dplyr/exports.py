@@ -10,26 +10,26 @@ STARTUP = {"dplyr": dplyr_startup, "tidyverse": tidyverse_startup}
 # the other names the packages export (ls("package:dplyr") and so on, dplyr 1.2.1, tidyr 1.3.2, tibble 3.3.1), which
 # Rill lacks: errors._later
 LATER = {"dplyr": frozenset("""add_count add_count_ add_row add_rownames add_tally add_tally_ all_equal all_vars
-anti_join any_vars arrange_ arrange_all arrange_at arrange_if as.tbl as_data_frame
+any_vars arrange_ arrange_all arrange_at arrange_if as.tbl as_data_frame
 as_label auto_copy band_instruments band_instruments2 band_members bind_cols bind_rows
 c_across case_match check_dbplyr collapse collect combine common_by compute
-consecutive_id copy_to count_ cross_join cumall cumany cummean cur_data cur_data_all
+consecutive_id copy_to count_ cumall cumany cummean cur_data cur_data_all
 cur_group cur_group_id cur_group_rows data_frame db_analyze db_begin db_commit
 db_create_index db_create_indexes db_create_table db_data_type db_desc db_drop_table
 db_explain db_has_table db_insert_into db_list_tables db_query_fields db_query_rows
 db_rollback db_save_query db_write_table dim_desc distinct_ distinct_all distinct_at
 distinct_if distinct_prepare do do_ dplyr_col_modify dplyr_reconstruct dplyr_row_slice
 enexpr enexprs enquo enquos ensym ensyms explain expr filter_ filter_all filter_at
-filter_if filter_out full_join funs funs_ group_by_ group_by_all group_by_at
+filter_if filter_out funs funs_ group_by_ group_by_all group_by_at
 group_by_drop_default group_by_if group_by_prepare group_cols group_data group_indices_
-group_nest group_rows group_trim grouped_df groups ident inner_join is.grouped_df is.src
-is.tbl is_grouped_df join_by last_dplyr_warnings left_join lst make_tbl mutate_
+group_nest group_rows group_trim grouped_df groups ident is.grouped_df is.src
+is.tbl is_grouped_df last_dplyr_warnings lst make_tbl mutate_
 mutate_all mutate_at mutate_each mutate_each_ mutate_if near nest_by nest_join
 new_grouped_df new_rowwise_df ntile num_range order_by progress_estimated quo quo_name
 quos recode recode_factor recode_values reframe rename_ rename_all rename_at rename_if
-replace_values replace_when right_join rows_append rows_delete rows_insert rows_patch
+replace_values replace_when rows_append rows_delete rows_insert rows_patch
 rows_update rows_upsert rowwise same_src sample_frac sample_n select_ select_all
-select_at select_if semi_join show_query slice_ slice_sample sql sql_escape_ident
+select_at select_if show_query slice_ slice_sample sql sql_escape_ident
 sql_escape_string sql_join sql_select sql_semi_join sql_set_op sql_subquery
 sql_translate_env src src_df src_local src_mysql src_postgres src_sqlite src_tbls
 starwars storms summarise_ summarise_all summarise_at summarise_each summarise_each_

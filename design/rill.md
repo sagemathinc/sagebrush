@@ -266,7 +266,7 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   | `_rill/ggplot2/**` | `rill-ggplot2` |
   | `_rill/dplyr/**`, `_rill/tibble.py` | `rill-dplyr` |
   | `across`, `pick`, `if_any`, `if_all`, `where`, `cur_column`, `group_modify`, `group_map` and `group_walk`: `_rill/dplyr/across.py`; `case_when`, `if_else`, `coalesce`, `lag` and the ranks: `_rill/dplyr/cases.py` | `rill-dplyr-more` |
-  | `distinct`, `transmute`, `rename`, `relocate`, `pull`, `slice`, `group_split` and their like: `_rill/dplyr/verbs.py` | `rill-dplyr-verbs` |
+  | `distinct`, `transmute`, `rename`, `relocate`, `pull`, `slice`, `group_split` and their like: `_rill/dplyr/verbs.py`; the joins: `_rill/dplyr/joins.py` | `rill-dplyr-verbs` |
   | the dataset payload, `_rill/data/**` | `rill-data` |
   | base graphics, `_rill/graphics.py` | `rill-graphics` |
   | legends, matrix, factor, table, formula and quantile plots, `_rill/plots.py` | `rill-plots` |
