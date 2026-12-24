@@ -1,11 +1,12 @@
 // sb-store's write rules for a token, by mode and by the key's path relative to the token's prefix
 // (`vols/<volume>/`). Pure: the handler asks, then does exactly what was allowed.
 //
-// What sb-cloud writes under vols/<volume>/ (sagebrush-agent cloud/, Dec 18 2026):
+// What sb-cloud writes under vols/<volume>/ (sagebrush-agent cloud/, Dec 23 2026):
 //   repo/**            the rustic repository: content-addressed and written once (If-None-Match: *; a 412 is "already
 //                      there"). Deleted only by prune: repo/data/, repo/index/, repo/snapshots/.
 //   HEAD               the volume's current snapshot: created (If-None-Match: *) or moved by compare-and-swap (If-Match).
 //   TRASH              rm/restore's list: as HEAD.
+//   LAST_EDIT          which version the last rm, restore, merge or repair-head moved HEAD to: as HEAD.
 //   init.lock          init's marker: created (If-None-Match: *), taken over with If-Match.
 //   bases/<client>.json  each folder's base record: a plain overwrite on every push and pull.
 //   forgotten.json     forget's list: CAS as HEAD. The hub's (prune token) only: a VM must not forget history.
@@ -15,7 +16,7 @@
 
 import type { Mode } from "./auth.ts";
 
-export const CAS_KEYS_RW = ["HEAD", "TRASH", "init.lock"];
+export const CAS_KEYS_RW = ["HEAD", "TRASH", "LAST_EDIT", "init.lock"];
 export const CAS_KEYS_PRUNE = [...CAS_KEYS_RW, "forgotten.json", "prune.lock"];
 const PRUNE_ONLY = ["forgotten.json", "prune.lock"];
 const BASES = /^bases\/[^/]+\.json$/;

@@ -19,7 +19,7 @@
 import type { RawModel } from "./model-rank";
 import { capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, scrubSecrets, type Caps, type KeyInfo } from "./core-backends";
 import { errText, type Msg, type Step } from "./harness";
-import { NEW_MESSAGE, piOpenAI, piOverBackend, runAgentPi, trimSession, WEB_TURN_MAX, type PiSpec, type WebUse } from "./pi-harness";
+import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSession, WEB_TURN_MAX, type PiSpec, type WebUse, userTextOf } from "./pi-harness";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, type FileToolsDeps } from "./file-tools";
@@ -31,7 +31,7 @@ import type { ToolOut, ToolSpec, Tools } from "./harness";
 import { authorOf, type Author } from "../../workspace/author";
 import { BROWSER_PLACE, resolve as resolveAddress } from "../../workspace/address";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import { filesMade, folderFor, folderOf, leftOut, nameFolder } from "./folder";
+import { filesMade, folderFor, folderOf, lastClear, leftOut, nameFolder } from "./folder";
 import { batchOnly, labelOf, normalizeSaved, whereOf, type OMThread, type OpenModel } from "./label";
 export { isBatch, isFree, labelOf, normalizeSaved, unbatch, whereOf, type OMThread, type OpenModel, type OMSession, type Provider } from "./label";
 import { sinceClear, type Draft, type Thread, type Turn, type UserEntry } from "../../workspace/agent-chat/events";
@@ -255,10 +255,14 @@ export function piSpecOf(m: OpenModel): PiSpec {
   return piOpenAI({ base, key: () => keyFor(slot), model: m.model, caps: m.caps ?? DEFAULT_CAPS, name: m.name, label: labelOf(m), context: m.context, openrouter: m.provider === "openrouter", ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: m.allowCollection, zdr: m.zdr }), web: () => webOn(m) } : {}) });
 }
 /** The model's own transcript kept with a chat, when it's of this model since the last "Context cleared" and not empty
- *  (a trimmed-away one: the chat's plain history is given instead, so the model is never left with nothing). */
-export function ownTranscript(kept: { model: string; clears: number; messages: unknown[] } | undefined, key: string, clears: number) {
-  return kept && kept.model === key && kept.clears === clears && kept.messages.length ? kept.messages as AgentMessage[] : undefined;
+ *  (a trimmed-away one: the chat's plain history is given instead, so the model is never left with nothing), and it holds
+ *  every one of the chat's `answered` turns. */
+export function ownTranscript(kept: { model: string; clears: number; messages: unknown[]; turns?: string[] } | undefined, key: string, clears: number, answered: string[] = []) {
+  const all = answered.every((id) => !!kept?.turns?.includes(id)); // (one kept before `turns` were: not known to have them)
+  return kept && all && kept.model === key && kept.clears === clears && kept.messages.length ? kept.messages as AgentMessage[] : undefined;
 }
+/** The turns answered since the last "Context cleared" line (a failed or stopped one has no answer to know of). */
+const answeredIn = (t: Thread): string[] => sinceClear(t.entries).flatMap((e) => (e.kind === "turn" && e.outcome === "completed" ? [e.turn_id] : []));
 /** Which model a transcript is of. */
 export const modelKey = (m: OpenModel) => `${m.provider}|${m.base ?? ""}|${m.model}`;
 const clearsOf = (t: Thread) => t.entries.filter((e) => e.kind === "user" && e.marker === "context-cleared").length;
@@ -277,13 +281,17 @@ export function earlierOf(t: Thread): string {
   if (text.length > HISTORY_CHARS) text = "(earlier parts left out)\n" + text.slice(-HISTORY_CHARS);
   return `[Earlier in this conversation, for context only (answer only the new message below):\n${text}]`;
 }
+/** A clone's summary of the chat it came from, while its context hasn't been cleared: never after a "Context cleared"
+ *  line, whichever copy of the chat still holds it (cleared in one tab while another changed the model). */
+const summaryOf = (t: OMThread): string | undefined => (lastClear(t) ? undefined : t.openModel?.preamble);
 /** The exchanges before the message being answered (after a "Context cleared" line, none from before it). */
 export function historyOf(t: Thread): Msg[] {
   const es = sinceClear(t.entries);
   // (the message now being answered, and any after it, aren't history: everything up to the last finished turn is)
   const lastTurn = es.map((e) => e.kind === "turn" && !!e.outcome).lastIndexOf(true);
   // (nor when it's sent again (Retry), its first turn failed and finished; nor a message still queued, not sent yet)
-  const now = es.findLast((e): e is Turn => e.kind === "turn" && !e.outcome)?.answers;
+  //  (the page's own turn, not one of the paired agent's still running beside it)
+  const open = es.filter((e): e is Turn => e.kind === "turn" && !e.outcome), now = (open.findLast((e) => e.here) ?? open.at(-1))?.answers;
   const out: Msg[] = [];
   for (const e of es.slice(0, lastTurn + 1)) {
     if (e.kind === "user") { if (e.mode !== "note" && e.mode !== "queued" && !e.marker && e.id !== now && e.text.trim()) out.push({ role: "user", content: e.text }); continue; }
@@ -303,6 +311,9 @@ export function historyOf(t: Thread): Msg[] {
 const webRowId = () => `w${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
 export const OM_ACTOR = "Open model";
+/** How long a tool that changes something may still take to say what it did, once the person pressed Stop (ms; less than
+ *  the page's own wait for a turn to stop, session.ts stopThen). */
+export const STOP_MS = 5000;
 /** Open models' chats in this page: their agents, turns and settings. */
 export function openModels(d: OMDeps) {
   const of = (chat: string): OpenModel | null => { const m = d.thread(chat)?.openModel ?? null; if (m && normalizeSaved(m)) d.save(); return m; };
@@ -326,8 +337,18 @@ export function openModels(d: OMDeps) {
       emit({ type: "turn_finished", outcome });
       doneR();
     };
+    // (every wait of the turn ends at Stop, whatever it waits for: a folder's listing, a tool that doesn't answer)
+    const orStop = <T>(p: Promise<T>): Promise<T> => new Promise<T>((resolve, reject) => {
+      const off = () => reject(new DOMException("stopped", "AbortError"));
+      if (ac.signal.aborted) { p.catch(() => {}); return off(); }
+      ac.signal.addEventListener("abort", off, { once: true });
+      p.then(resolve, reject).finally(() => ac.signal.removeEventListener("abort", off));
+    });
+    const t = d.thread(chat), before = new Set((t?.entries ?? []).flatMap((e) => (e.kind === "turn" ? [e.turn_id] : [])));
     emit({ type: "turn_started" });
-    const m = of(chat), t = d.thread(chat);
+    // (this turn, as the chat has it)
+    const me = t?.entries.findLast((e): e is Turn => e.kind === "turn" && !e.outcome && !before.has(e.turn_id))?.turn_id;
+    const m = of(chat);
     void (async () => {
       if (!m || !t) return finish("error", { code: "no_agent", message: "This chat has no open model: choose one (the agent's name in the header)." });
       emit({ type: "turn_info", model: m.model.replace(/[^A-Za-z0-9._:\/@-]/g, "-").slice(0, 128) });
@@ -341,7 +362,7 @@ export function openModels(d: OMDeps) {
       const prepEmit = (p: Prep) => { if (!ended) emit({ type: "model_prep", ...p }); };
       if (local) {
         if (!pinned(m.model)) return finish("error", { code: "no_model", message: `${m.name} isn't one of the models this browser can run: choose another (the agent's name in the header).` });
-        try { await withEngine(() => ensureLocal(m, prepEmit, ac.signal)); }
+        try { await withEngine(() => ensureLocal(m, prepEmit, ac.signal), ac.signal); }
         catch (e) { return finish(ac.signal.aborted ? "interrupted" : "error", ac.signal.aborted ? undefined : { code: "webllm", message: errText(e) }); }
         if (ac.signal.aborted) return finish("interrupted");
       }
@@ -359,7 +380,7 @@ export function openModels(d: OMDeps) {
       // (the chat's own model's transcript (Pi's), while it's the same model and no "Context cleared" came since; else
       //  what the chat said so far, one marked block before the message)
       const key = modelKey(m), clears = clearsOf(t);
-      const own = ownTranscript(t.omSession, key, clears);
+      const known = answeredIn(t), own = ownTranscript(t.omSession, key, clears, known);
       // (a model with the tools: the files open beside the chat as the person sent this, a note after their words (the
       //  current request: never cut to fit a context))
       const withTools = !!d.files && m.tools !== false;
@@ -374,13 +395,16 @@ export function openModels(d: OMDeps) {
         const before = [earlier, madeWords].filter(Boolean).join("\n\n");
         if (before) text = `${before}\n\n${NEW_MESSAGE}${asked}`;
       }
-      // (a clone's summary of the chat it came from (chat-clone.ts): with its first message, once)
-      if (m.preamble) { text = `${m.preamble}\n\n---\n\n${NEW_MESSAGE}\n${asked}`; delete m.preamble; d.save(); }
+      // (a clone's summary of the chat it came from (chat-clone.ts): kept until the context is cleared, and given whenever
+      //  the model's own transcript doesn't hold it: at first, after a turn that was stopped or failed, to another model)
+      const summary = summaryOf(t);
+      if (summary && !own?.some((x) => userTextOf(x)?.includes(summary))) text = `${summary}${SUMMARY_END}${text === asked ? `${NEW_MESSAGE}\n${asked}` : text}`;
       // (its working folder in this browser: named at its first turn with the tools, and at the first one after a clear,
       //  and kept with the chat; never the name of a folder there is)
       if (withTools && !folderOf(t)) {
         const loc = (d.files?.locations ?? allLocations)().find((l) => l.kind === "browser" && l.place?.name === BROWSER_PLACE);
-        const there = new Set((await loc?.list("/Agents").catch(() => []) ?? []).map((e) => e.path.toLowerCase()));
+        const there = new Set((loc ? await orStop(loc.list("/Agents")).catch(() => []) : []).map((e) => e.path.toLowerCase()));
+        if (ac.signal.aborted) return finish("interrupted");
         nameFolder(t, (p) => there.has(p.toLowerCase()));
         d.save();
       }
@@ -389,7 +413,8 @@ export function openModels(d: OMDeps) {
       // (this browser's model: its step under the engine's lock, reloaded and tried again once if the GPU drops it; its
       //  history fitted to its context: tool results but the last two cut to a line, the rest shortened past the
       //  context's characters; its speeds its own figures)
-      const ctxTokens = local ? await contextFor(m) : 0;
+      const ctxTokens = local ? await orStop(contextFor(m)).catch(() => 0) : 0;
+      if (ac.signal.aborted) return finish("interrupted");
       try {
         spec = local
           ? piOverBackend(recoveringLocal(m, prepEmit, (r) => { const u = r.usage ?? {}; if (u.prefill_tps && u.prompt_tokens) addSpeed(u.prompt_tokens, (u.prompt_tokens / u.prefill_tps) * 1000, 0, 0); if (u.decode_tps && u.completion_tokens) addSpeed(0, 0, u.completion_tokens, (u.completion_tokens / u.decode_tps) * 1000); }), m.model, { keepResults: 2, budgetChars: localBudget(ctxTokens, m.maxTokens ?? LOCAL_MAX_TOKENS) })
@@ -456,11 +481,13 @@ export function openModels(d: OMDeps) {
           const out: Awaited<ReturnType<PyFolder["files"]>> = [];
           let total = 0, given = 0;
           const walk = async (dir: string, depth: number) => {
-            const es = await loc.list(dir).catch(() => []);
+            const es = await orStop(loc.list(dir)).catch(() => []);
             for (const e of es) {
+              // (stopped: no other file is asked for)
+              if (ac.signal.aborted) return;
               if (e.kind === "folder") { if (depth < FOLDER_DEPTH) await walk(e.path, depth + 1); else out.push({ path: e.path, bytes: null, sha256: "" }); continue; }
               if (/\.ipynb$|\.board\.json$/i.test(e.path)) continue;
-              const got = given < FOLDER_FILES && e.size <= PAGE_READ_MAX && total + e.size <= FOLDER_MAX ? await loc.read(e.path).catch(() => null) : null;
+              const got = given < FOLDER_FILES && e.size <= PAGE_READ_MAX && total + e.size <= FOLDER_MAX ? await orStop(loc.read(e.path)).catch(() => null) : null;
               out.push(got ? { path: e.path, bytes: got.bytes, sha256: got.sha256 } : { path: e.path, bytes: null, sha256: "" });
               if (got) { given++; total += got.bytes.length; }
             }
@@ -484,7 +511,19 @@ export function openModels(d: OMDeps) {
         }
         return ft.call(name, args, signal);
       };
-      const tools: Tools = { async call(name, args, signal) { const r = await call(name, args, signal); return { ...r, text: scrubKeys(r.text) }; } };
+      // (Stop: a tool that only reads is let go at once; one that changes something has STOP_MS to say what it did, as
+      //  what it began may still be made)
+      const orStopped = async (name: string, p: Promise<ToolOut>): Promise<ToolOut> => {
+        const changes = !!OM_TOOLS.find((x) => x.name === name)?.changes;
+        try { return await orStop(p); }
+        catch (e) {
+          if (!ac.signal.aborted) throw e;
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const late = changes ? await Promise.race([p, new Promise<null>((r) => { timer = setTimeout(() => r(null), STOP_MS); })]).finally(() => clearTimeout(timer)) : null;
+          return late ?? { text: changes ? "Stopped before it answered: its change may still be made." : "Stopped before it answered.", isError: true };
+        }
+      };
+      const tools: Tools = { async call(name, args, signal) { const r = await orStopped(name, call(name, args, signal)); return { ...r, text: scrubKeys(r.text) }; } };
       const rowOf = new WeakMap<Step, string>(), startOf = new WeakMap<Step, number>();
       // (each failing call, by what it was: how many times, its last error; a turn that ends without an answer names
       //  the worst)
@@ -534,7 +573,11 @@ export function openModels(d: OMDeps) {
         // (and only while this chat still has this model: "Stop using it" or another model meanwhile wins)
         const still = of(chat);
         if (!still || modelKey(still) !== modelKey(m)) return;
-        if (r.stop !== "error" && r.stop !== "aborted" && !ac.signal.aborted) { t.omSession = { model: modelKey(m), clears, messages: trimSession(r.session) }; d.save(); }
+        if (r.stop !== "error" && r.stop !== "aborted" && !ac.signal.aborted) {
+          // (its first exchanges cut away: it has this turn for sure, so another's next request gets the chat's own words)
+          const messages = trimSession(r.session);
+          t.omSession = { model: modelKey(m), clears, messages, turns: [...(messages.length === r.session.length ? known : []), ...(me ? [me] : [])] }; d.save();
+        }
       };
       const usage = () => { tidyStreamed(); emit({ type: "turn_usage", usage: { input_tokens: tin, output_tokens: tout, ...(cost ? { cost_usd: cost } : {}), ...speeds() } }); };
       try {
@@ -584,7 +627,8 @@ export function openModels(d: OMDeps) {
       interrupt() { ac.abort(); },
       answer(id: string, approve: boolean) { pending.get(id)?.(approve); },
       done,
-      steer(text: string) { if (ended) return false; steers.push(text); return true; },
+      // (once stopped it reads no more: a message sent then runs next, queued)
+      steer(text: string) { if (ended || ac.signal.aborted) return false; steers.push(text); return true; },
     };
   }
 
@@ -671,7 +715,9 @@ export function openModels(d: OMDeps) {
       const was = t.openModel;
       t.openModel = { ...m, ...(was ? { temperature: was.temperature, maxSteps: was.maxSteps } : {}),
         ...(was?.web !== undefined && was.provider === m.provider ? { web: was.web } : {}),
-        ...(was?.zdr && m.provider === "openrouter" ? { zdr: true } : {}) };
+        ...(was?.zdr && m.provider === "openrouter" ? { zdr: true } : {}),
+        // (a clone's summary: the chat's, whichever its model)
+        ...(summaryOf(t) ? { preamble: summaryOf(t) } : {}) };
       d.save();
     },
   };

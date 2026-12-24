@@ -31,6 +31,7 @@ import {
   type Op, type Release,
 } from "./protocol.ts";
 import { PULL_FIELDS, batchHash, chainNext, chainSeed, checkDocClaim, checkDocFence, checkFgen, checkPullStart, checkUpto, hex } from "./doc-protocol.ts";
+import { EMPTY_LOG, MAX_MARKS, checkMarks, commonOf, nextDigest } from "./marks.ts";
 import { checkSealedOp, isChainGeneration, isChainHead } from "./protocol.ts";
 import { sealedOpMessage } from "../workspace/e2e/sealed-op.mjs";
 import { e2eCore } from "../workspace/e2e/core-ready.ts";
@@ -302,7 +303,7 @@ export class ReferenceServer {
     const allowed = this.opts.allow?.(who.account) ?? true;
     if (p === "/api/sync/v1/status" && m === "GET") {
       if (!allowed) return json({ available: false, reason: "not_allowlisted", state: "off", account: a.hash, ...this.floors });
-      return json({ available: true, state: a.state, ...(a.generation ? { generation: a.generation } : {}), account: a.hash, ...this.floors });
+      return json({ available: true, state: a.state, ...(a.generation ? { generation: a.generation } : {}), account: a.hash, marks: MAX_MARKS, ...this.floors });
     }
     // (the authoritative compat read: uncached, one clock, seconds (r7.2 §2))
     if (p === "/api/sync/v1/compat" && m === "GET") {
@@ -436,7 +437,7 @@ export class ReferenceServer {
 
   private async handle(ws: RefSocket, m: Json) {
     const a = ws.account, t = m.t;
-    if (t === "hello") return this.hello(ws, fields(m, ["t", "v", "device", "name", "index_after", "docs", "account", "generation", "release"], "hello"));
+    if (t === "hello") return this.hello(ws, fields(m, ["t", "v", "device", "name", "index_after", "docs", "account", "generation", "release", "marks"], "hello"));
     if (!ws.device) throw new SyncError("invalid", "say hello first");
     const req = m.req;
     if (!isNat(req)) throw new SyncError("invalid", "req");
@@ -530,6 +531,7 @@ export class ReferenceServer {
     if (typeof m.name !== "string" || m.name.length > 100) throw new SyncError("invalid", "name");
     if (!isNat(m.index_after)) throw new SyncError("invalid", "index_after");
     if (has(m, "docs") && (!Array.isArray(m.docs) || m.docs.length > LIMITS.helloDocs)) throw new SyncError("limit", "hello: too many docs", { limit: "hello_docs", max: LIMITS.helloDocs });
+    const marks = has(m, "marks") ? checkMarks(m.marks) : null;
     this.admit(a);
     const release = checkRelease(m.release);
     const stale = releaseRefusal(release, this.floors, this.registry);
@@ -545,7 +547,10 @@ export class ReferenceServer {
     if (!a.devices.has(m.device)) a.devices.set(m.device, { next_dseq: 1, answers: new Map(), refused: 0 });
     ws.device = m.device;
     const head = a.ops.length ? a.ops[a.ops.length - 1].seq : 0;
-    ws.deliver({ t: "welcome", v: VERSION, state: a.state, generation: a.generation, index_head: head, next_dseq: a.devices.get(m.device)!.next_dseq, server_time: this.now() });
+    // (marks.ts: the log's digest at each entry, read once)
+    const digests = new Map<number, string>();
+    if (marks) for (let d = EMPTY_LOG, i = 0; i < a.ops.length; i++) digests.set(a.ops[i].seq, (d = nextDigest(d, a.ops[i] as unknown as Record<string, unknown>)));
+    ws.deliver({ t: "welcome", v: VERSION, state: a.state, generation: a.generation, index_head: head, next_dseq: a.devices.get(m.device)!.next_dseq, server_time: this.now(), ...(marks ? { common: commonOf(marks, (seq) => digests.get(seq)), ...(digests.has(m.index_after) ? { place: digests.get(m.index_after) } : {}) } : {}) });
     ws.deliver({ t: "index", ...this.index(a, m.index_after) });
     // (the documents the page names whose head is past its cursor: told as `changed`, as another device's batch would be)
     for (const d of docs) {

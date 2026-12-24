@@ -67,10 +67,22 @@ const CASES = [
   // (n has 2 S + 1 digits: the quadratic sieve's sizes, where the time grows by about e^0.4 with each step of S)
   { id: "E2", mode: "sage", s0: 30, smin: 12, smax: 37, grow: (s, r) => s + Math.max(1, Math.round(Math.log(r) / 0.4)) * Math.sign(Math.log(r)), setup: "n = next_prime(10**S) * next_prime(3 * 10**S)", target: "_r = factor(n)", probe: "assert len(factor(2**64 + 1)) == 2" },
   { id: "E3a", mode: "sage", s0: 600, smin: 200, smax: 2048, leak_from: 4, grow: (s, r) => Math.round(s * Math.cbrt(r)), setup: "M = random_matrix(GF(32003), S)", target: "_r = [M.rank() for _ in range(5)]", probe: "assert matrix(GF(32003), [[1, 2], [2, 4]]).rank() == 1" },
-  { id: "E6a", mode: "sage", s0: 6, smin: 4, smax: 9, grow: (s, r) => s + (r > 1 ? 1 : -1), setup: "R = PolynomialRing(GF(32003), 'x', S)\nX = R.gens()\nI = R.ideal([sum(prod(X[(j + t) % S] for t in range(d)) for j in range(S)) for d in range(1, S)] + [prod(X) - 1])", target: "_r = I.groebner_basis()", probe: "assert (X[0] + X[1])**2 - X[0]**2 - X[1]**2 == 2 * X[0] * X[1]\nassert len(I.gens()) == len(X) and I.gens()[0] in R\nR2 = PolynomialRing(GF(32003), 'y', 2)\nassert len(R2.ideal([R2.gen(0)**2 - 1, R2.gen(1) - 1]).groebner_basis()) == 2", retained: true },
+  // (S is a rung of a ladder of ideals over GF(32003), each about 1.4 to 2.5 times the work of the one before: cyclic-7,
+  // then random dense quadrics (unknowns, equations), then cyclic-8 (the usual pick, tried first), and quadrics past it.
+  // Cyclic sizes alone step by 20 to 40 times, more than the whole band, so a runner 2.5 times slower than usual had no
+  // size in it: 0.33 s at cyclic-7 and 12.06 s at cyclic-8, ci 49085283040. The leak series stays at cyclic-8, leak_s: there
+  // the memory is level from the third repeat, while at the quadrics below it one 64 MB step, the whole allowance, can
+  // come at any repeat up to the ninth, and nothing after it)
+  { id: "E6a", mode: "sage", s0: 5, smin: 0, smax: 6, leak_s: 5, grow: (s, r) => s + Math.max(1, Math.round(Math.abs(Math.log(r)) / 0.8)) * Math.sign(Math.log(r)), setup: "_rung = [(0, 7), (10, 12), (11, 14), (11, 13), (13, 20), (0, 8), (12, 14)][S]\n_vars, _eqs = _rung if _rung[0] else (_rung[1], 0)\nR = PolynomialRing(GF(32003), 'x', _vars)\nX = R.gens()\n_seed = [1]\ndef _next():\n    _seed[0] = (_seed[0] * 48271) % 2147483647\n    return _seed[0] % 32003\n_mon = [X[a] * X[b] for a in range(_vars) for b in range(a, _vars)] + list(X) + [R(1)]\nI = R.ideal([sum(_next() * q for q in _mon) for _ in range(_eqs)] if _eqs else [sum(prod(X[(j + t) % _vars] for t in range(d)) for j in range(_vars)) for d in range(1, _vars)] + [prod(X) - 1])", target: "_r = I.groebner_basis()", probe: "assert (X[0] + X[1])**2 - X[0]**2 - X[1]**2 == 2 * X[0] * X[1]\nassert len(I.gens()) == (_eqs or _vars) and I.gens()[0] in R\nR2 = PolynomialRing(GF(32003), 'y', 2)\nassert len(R2.ideal([R2.gen(0)**2 - 1, R2.gen(1) - 1]).groebner_basis()) == 2", retained: true },
   // newforms' trace forms to a large bound (what hecke_matrix(p) on a weight-4 space asks for): the
   // divisor counts and the per-prime Heilbronn images, each polled for Stop
   { id: "E9n", mode: "sage", s0: 6000, smin: 1000, smax: 200000, grow: (s, r) => Math.round(s * Math.sqrt(r)), setup: "from sagebrush import mf", target: "_r = mf.newforms(389, 4, bound=S)", probe: "assert len(mf.newforms(11, 2)['newforms']) == 1" },
+  // L(E, s) on balls (engine/ap/src/lfun.rs) for a large conductor (234446a1) at 120 bits, S evaluations: the n
+  // sums poll for Stop at every term and stepping, and Dokchitser's check runs on every evaluation (check="always",
+  // a new point each time: the power table is rebuilt), so a Stop lands in the sums or in the check.  (The size is
+  // the count, not the precision: past about 125 bits this conductor leaves the fixed-width path for the BigInt
+  // one, a 10x step that no calibration band spans; tests/lfun_stop.rs covers Stop on both paths)
+  { id: "E12l", mode: "sage", s0: 3, smin: 1, smax: 60, grow: (s, r) => Math.max(1, Math.round(s * r)), setup: "import _sage_ec as _ec\nfrom random import random\nE = EllipticCurve([1, -1, 0, -79, 289])", target: "_r = [_ec.lseries_values(E, complex(0.5, 3 + random()), 0, 120, check='always') for _ in range(S)]", probe: "assert EllipticCurve('37a1').lseries().dokchitser().check_functional_equation() < 1e-12" },
   // rank-13 PR 1 (plan-matlab-nocliffs r6 section 3): the column ordering and the sparse LU, each the
   // whole target, Stop counted only after its PHASE marker (pyjs Python loops, polled at back-edges)
   { id: "M1o", mode: "python", leak_measure: "heap+external", s0: 250, smin: 40, smax: 600, grow: (s, r) => Math.round(s * Math.sqrt(r)), phase: "ordering", hosts: ["cli"], setup: "import numpy as np\nimport _matlab_sparse as _sp, _matlab_colamd as _C, _matlab_lu as _L\n_L._phase_hook = lambda name: _p(\"PHASE\", _i, name)\nk = S\nn = k * k\n_pm = [(i * 1999) % n for i in range(n)]\n_r, _c, _v = [], [], []\nfor _x in range(k):\n    for _y in range(k):\n        _t = _x * k + _y\n        for _dx, _dy, _w in ((0, 0, 4.0), (1, 0, -1.0), (-1, 0, -1.0), (0, 1, -1.0), (0, -1, -1.0)):\n            _a, _b = _x + _dx, _y + _dy\n            if 0 <= _a < k and 0 <= _b < k:\n                _r.append(_pm[_a * k + _b]); _c.append(_pm[_t]); _v.append(_w)\nA = _sp.make(n, n, np.array(_r), np.array(_c), np.array(_v))", target: "_L._phase(\"ordering\")\n_q = _C.order_columns(A.m, A.n, A.jc, A.ir)", probe: "assert _L.factor(_sp.make(2, 2, np.array([0, 1]), np.array([0, 1]), np.array([2.0, 4.0])), \"p\").solve(np.ones((2, 1)))[1, 0] == 0.25" },
@@ -356,7 +368,7 @@ async function calibrate(host, c) {
 // the CI set (r5 §8) per host: everything else is VM-only
 const CI_SET = {
   prompt: ["P1", "E2", "E9n"],
-  cli: ["P1", "P2a", "E2", "E3a", "E6a", "M1o", "M1l", "L1c", "M2b", "E9n"],
+  cli: ["P1", "P2a", "E2", "E3a", "E6a", "M1o", "M1l", "L1c", "M2b", "E9n", "E12l"],
 };
 const inCi = (host, c) => (CI_SET[host] ?? []).includes(c.id) && (!c.hosts || c.hosts.includes(host));
 
@@ -388,7 +400,8 @@ async function runHost(host) {
     // an XK case's per-cell context (r5 §6.2): the window's R(s), or the bound's T and f
     const xkOf = (delay) => (!c.xk ? null : c.xk.kind === "window" ? { kind: "window", R_ms: cal.R } : { kind: "bound", T_ms: cal.T, f: delay / cal.T });
     // (a cell of a session cut at the run's deadline: classifyCell)
-    const cls = (t, delay) => classifyCell(t, xkOf(delay), c.phase);
+    // (returned_ms: how long a target that returned before its Stop took, for the retry's delay)
+    const cls = (t, delay) => ({ ...classifyCell(t, xkOf(delay), c.phase), ...(t.t_send == null && t.marks.RET && t.marks.ENTER ? { returned_ms: Math.round(t.marks.RET.t - t.marks.ENTER.t) } : {}) });
     const run = async (label, delays, s = cal.s) => {
       const r = await session(host, c, s, delays, CAL_CAP_MS + guard_ms * delays.length, guard_ms);
       if (r.end === "budget") for (const t of r.trials) t.budget_cut = true;
@@ -412,18 +425,34 @@ async function runHost(host) {
     const leakT = c.leak_s != null ? cal.attempts.find((a) => a.s === c.leak_s && a.T_ms)?.T_ms : null;
     const leakAt = leakT ? { s: c.leak_s, T_ms: leakT, delay_ms: Math.round(0.5 * leakT) } : null;
     const dr = leakAt ? leakAt.delay_ms : d;
-    const lr = await run("repeats", Array(reps).fill(dr), leakAt ? leakAt.s : cal.s);
-    for (const t of lr.trials) cells.push({ cell: "repeat", i: t.i, delay_ms: dr, ...(leakAt ? { s: leakAt.s } : {}), ...cls(t, dr) });
-    // one retry for a cell whose target returned before the Stop, at 0.6 of its delay (r4 §3)
+    const ls = leakAt ? leakAt.s : cal.s;
+    let lr = await run("repeats", Array(reps).fill(dr), ls);
+    const repeat = (t, delay, from) => ({ cell: "repeat", i: t.i, delay_ms: delay, ...(leakAt ? { s: leakAt.s } : {}), ...cls(t, delay), ...(from != null ? { retried_from_ms: from } : {}) });
+    let repeats = lr.trials.map((t) => repeat(t, dr));
+    const leakOf = (r) => leakCheck(r.samples, 20, c.leak_measure ?? "rss", leakFrom);
+    let leak0 = leakOf(lr);
+    // one retry where a target returned before its Stop, at 0.6 of its delay (r4 §3), or half the time that target took
+    // if that is sooner: a machine whose load ended since the calibration can be three times as fast now
+    const early = (x) => x.outcome === "INVALID" && x.why === "returned before the Stop";
+    const sooner = (x) => Math.round(Math.min(x.delay_ms * 0.6, (x.returned_ms ?? Infinity) * 0.5));
     for (const [k, x] of cells.entries()) {
-      if (overBudget() || x.outcome !== "INVALID" || x.why !== "returned before the Stop") continue;
-      const rd = Math.round(x.delay_ms * 0.6);
+      if (overBudget() || !early(x)) continue;
+      const rd = sooner(x);
       const rr = await run("retry", [rd]);
       cells[k] = { cell: x.cell, ...(x.i != null ? { i: x.i } : {}), ...cls(rr.trials[0], rd), delay_ms: rd, retried_from_ms: x.delay_ms };
     }
+    // (the repeats are retried as a whole series, in one new process: the leak check compares samples of one process
+    // whose every repeat was stopped, and a single retry elsewhere would leave it judging repeats that never were.
+    // What the first series showed stays: its failed cells, and its leak, unless the leak is the control's own)
+    if (repeats.some(early) && !overBudget()) {
+      const rd = Math.min(...repeats.filter(early).map(sooner));
+      const again = await run("repeats retry", Array(reps).fill(rd), ls);
+      repeats = repeats.map((x, k) => (early(x) || x.outcome === "PASS" || x.outcome === "EXCEPTION" ? repeat(again.trials[k], rd, x.delay_ms) : x));
+      if (c.expect_leak || leak0?.ok !== false) { lr = again; leak0 = leakOf(again); }
+    }
+    cells.push(...repeats);
     // a process that outlived its session's kill is a leaked worker: the row fails (r4 §1)
     const left = [...cal.attempts, ...sessions].flatMap((x) => x.left ?? []);
-    const leak0 = leakCheck(lr.samples, 20, c.leak_measure ?? "rss", leakFrom);
     const leak1 = left.length ? { ...(leak0 ?? {}), ok: false, survived_kill: left } : leak0;
     // (a final-drop candidate of the leak series, marked or not, is recorded with a measured leak, and on the row
     // itself (below) either way, so the report prints its end cause and its margin, the test review's C1; an unmeasured leak

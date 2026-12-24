@@ -1745,6 +1745,41 @@ fn perm_group(v: &Value) -> Result<Value, String> {
                 let k = size(v, "count", Some(1), 1 << 20)?;
                 perm_json(&(0..k).map(|_| g.random(&mut rng)).collect::<Vec<_>>())
             }
+            "centralizer" | "normalizer" => {
+                let h = Group::new(n, perms(n, v.get("sub"))?)?;
+                let generators = sagebrush_group::characters::stabilizing(&g, &h, w == "normalizer")?;
+                hold_for_reply(op_reserve("stabilizer reply", generators.len() as u64 * (n as u64 + 1) * 96)?);
+                perm_json(&generators)
+            }
+            "classes" | "characters" | "class_index" | "class_members" => {
+                let c = sagebrush_group::characters::Classes::new(&g, v["natural"] == true)?;
+                match w.as_str() {
+                    // The enumeration and splitting guards expire before
+                    // serialization. Hold the JSON tree and growing reply
+                    // separately (96 bytes per array or numeric entry).
+                    "classes" => {
+                        let classes = c.summary();
+                        hold_for_reply(op_reserve("class summary reply", classes.len() as u64 * (n as u64 + 3) * 96)?);
+                        json!(classes)
+                    }
+                    "characters" => {
+                        let rows = c.characters()?;
+                        let nodes: u64 = rows.iter().map(|row| 1 + row.iter().map(|s| 1 + s.len() as u64).sum::<u64>()).sum();
+                        hold_for_reply(op_reserve("character spectra reply", nodes * 96)?);
+                        json!(rows)
+                    }
+                    _ => {
+                        let x = perms(n, Some(&json!([v.get("g").ok_or("missing g")?])))?;
+                        if w == "class_members" {
+                            let orbit = c.orbit(&x[0])?;
+                            hold_for_reply(op_reserve("class members reply", orbit.len() as u64 * (n as u64 + 1) * 96)?);
+                            perm_json(orbit)
+                        } else {
+                            json!(c.locate(&x[0])?)
+                        }
+                    }
+                }
+            }
             "elements" => {
                 let limit = v.get("limit").and_then(Value::as_u64).unwrap_or(100_000);
                 match g.elements(limit) {
@@ -2502,6 +2537,55 @@ fn dispatch(v: &Value) -> Result<Value, String> {
                 None => Value::Null,
             })
         }
+        "ec_lfun" => {
+            // L^(j)(E, s) for j <= k on balls (ap/src/lfun.rs): s exact (two
+            // doubles), the root number given or decided by Dokchitser's check
+            let an: Vec<i64> = v.get("an").and_then(|a| a.as_array()).ok_or("an: a list of integers")?
+                .iter().map(|x| x.as_i64().ok_or_else(|| "an: a list of integers".to_string())).collect::<Result<_, _>>()?;
+            let n = u(v, "n")?;
+            // (validated before narrowing: usize is 32 bits on wasm32)
+            let k = u(v, "k")?;
+            let prec = u(v, "prec")?;
+            if k > 32 || n == 0 {
+                return Err("k is at most 32 and n positive".into());
+            }
+            let k = k as usize;
+            let eps = match v.get("eps") {
+                None | Some(Value::Null) => None,
+                Some(e) => Some(e.as_i64().filter(|e| *e == 1 || *e == -1).ok_or("eps: 1 or -1")? as i32),
+            };
+            // re and im exactly, as [m, e] for m 2^e (m a decimal integer string):
+            // never through a JSON number, whose decoding may round a double
+            let part = |key: &str| -> Result<sagebrush_ball::Ball, String> {
+                let a = v.get(key).and_then(Value::as_array).filter(|a| a.len() == 2).ok_or_else(|| format!("{}: [mantissa, exponent]", key))?;
+                let m: BigInt = a[0].as_str().and_then(|x| x.parse().ok()).ok_or_else(|| format!("{}: the mantissa as a decimal string", key))?;
+                let e = a[1].as_i64().filter(|e| e.abs() <= 1 << 20).ok_or_else(|| format!("{}: an exponent of at most 2^20", key))?;
+                Ok(sagebrush_ball::Ball::exact(m, e))
+            };
+            let s = sagebrush_ball::CBall::new(part("re")?, part("im")?);
+            let ends = |b: &sagebrush_ball::Ball| {
+                let (lm, le) = b.lower();
+                let (um, ue) = b.upper();
+                json!({ "lo": [lm.to_string(), le], "hi": [um.to_string(), ue], "mid": b.to_f64_approx() })
+            };
+            // check: true (once per data, the default), false (with eps: the
+            // caller vouches for the data) or "always"
+            let check = match v.get("check") {
+                None | Some(Value::Null) | Some(Value::Bool(true)) => sagebrush_ap::lfun::Check::Once,
+                Some(Value::Bool(false)) => sagebrush_ap::lfun::Check::Skip,
+                Some(Value::String(x)) if x == "always" => sagebrush_ap::lfun::Check::Always,
+                _ => return Err("check: true, false or \"always\"".into()),
+            };
+            Ok(match sagebrush_ap::lfun::l_values_checked(&an, n, eps, &s, k, prec, check) {
+                Ok(r) => json!({
+                    "eps": r.eps,
+                    "derivs": r.derivs.iter().map(|z| json!({ "re": ends(&z.re), "im": ends(&z.im) })).collect::<Vec<_>>(),
+                    "check": r.check.to_dyadic().map(|(m, e)| json!([m.to_string(), e])).unwrap_or(Value::Null),
+                }),
+                Err(sagebrush_ap::lfun::LfunError::NeedTerms(m)) => json!({ "need": m }),
+                Err(e) => json!({ "error": format!("{:?}", e) }),
+            })
+        }
         "ec_l_value" => {
             // (w, L(E,1) or L'(E,1)) on balls, the ball possibly holding 0
             let an: Vec<i64> = v.get("an").and_then(|a| a.as_array()).ok_or("an: a list of integers")?
@@ -2593,6 +2677,21 @@ mod panic_record_tests {
 #[cfg(test)]
 mod tests {
     use super::call;
+
+    #[test]
+    fn permutation_replies_hold_space_until_serialization() {
+        let release = super::ReleaseHeld;
+        let r = super::perm_group(&serde_json::json!({
+            "n": 3, "gens": [[1,2,0]], "sub": [[1,2,0]], "g": [1,2,0],
+            "what": ["classes", "class_members", "characters", "centralizer", "normalizer"]
+        })).unwrap();
+        assert_eq!(r["classes"], serde_json::json!([[[0,1,2],1], [[1,2,0],1], [[2,0,1],1]]));
+        assert_eq!(r["class_members"], serde_json::json!([[1,2,0]]));
+        assert_eq!(r["characters"].as_array().unwrap().len(), 3);
+        super::HELD_FOR_REPLY.with(|h| assert_eq!(h.borrow().len(), 5));
+        drop(release);
+        super::HELD_FOR_REPLY.with(|h| assert!(h.borrow().is_empty()));
+    }
 
     fn ok(req: &str) -> serde_json::Value {
         let r: serde_json::Value = serde_json::from_str(&call(req)).unwrap();

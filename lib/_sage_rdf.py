@@ -348,6 +348,9 @@ class RealDoubleElement(float):
     def __floordiv__(self, o):
         if type(o).__name__ in ("RealNumberMP", "_RealLiteralMP") and o.parent().precision() < 53:
             return NotImplemented
+        if type(o).__name__ == "MPolynomial":
+            # (the polynomials' quotient, 0: self / o is a fraction)
+            return NotImplemented
         return self / o
 
     def __rfloordiv__(self, o):
@@ -616,6 +619,17 @@ class RealDoubleElement(float):
             3
         """
         return _sa().Integer(round(float(self)))
+
+    def factor(self):
+        """The factorization: a nonzero element of a field is a unit, so it has
+        no prime factors and is its own unit, however integral its value.
+
+        EXAMPLES::
+
+            sage: RDF(12).factor(), list(RDF(12).factor()), RDF(-6).factor().unit()
+            (12.0, [], -6.0)
+        """
+        return _sa()._unit_factorization(self)
 
     def is_integer(self):
         """Whether an integer.
@@ -1067,10 +1081,14 @@ class ComplexDoubleElement:
         return CDF(b) ** self
 
     def __eq__(self, o):
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
         if type(o).__name__ == "Expression":
             return NotImplemented  # (a symbolic relation, CDF(1, 2) == x, not False)
+        if type(o).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
+            return NotImplemented  # (the element knows its embedding: CDF(3) == K(3) as K(3) == CDF(3))
         if isinstance(o, (str, bytes)):
             return False  # (a string is never a number: CDF(1) == "1" is False, as Sage's, B1931)
         v = self._c(o)
@@ -1101,6 +1119,17 @@ class ComplexDoubleElement:
             (True, True, False)
         """
         return not self
+
+    def factor(self):
+        """The factorization: a nonzero element of a field is a unit, so it has
+        no prime factors and is its own unit, however integral its value.
+
+        EXAMPLES::
+
+            sage: CDF(1, -2).factor(), list(CDF(12).factor())
+            (1.0 - 2.0*I, [])
+        """
+        return _sa()._unit_factorization(self)
 
     def is_infinity(self):
         """Whether a part is infinite, as Sage's.
