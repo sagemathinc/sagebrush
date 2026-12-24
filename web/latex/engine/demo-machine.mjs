@@ -1069,9 +1069,11 @@ export class Machine extends CoreMachine {
         // (elsarticle passes its sort, compress and sort&compress on to natbib, as pdflatex's [see 1–3, p. 5] shows)
         const pass = cls === "elsarticle" ? ["sort", "compress", "sort&compress"].filter((o) => lastClassOpt(co, o) !== null) : [];
         // (aastex and elsarticle's [authoryear] cite natbib's authors and years, as pdflatex's "(Jones et al. 1990)" shows:
-        //  marked so, the renderer's author-year citations; the other classes' natbib not marked, as before)
+        //  marked so, the renderer's author-year citations; the other classes' natbib not marked, as before,
+        //  and \citealt and the rest undefined there, said so: without the mark they'd have no author, year or number)
         if (!off) {
           this.setS("sb:natbib", "1", true);
+          if (cls === "elsarticle" || /^aastex/.test(cls)) natAlts(this);
           if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: this.passed("natbib", ["numbers", ...pass].join(",")) });
           else if (cls === "elsarticle" || /^aastex/.test(cls)) this.mark({ k: "natbib", opt: this.passed("natbib", pass.join(",")) });
         }
@@ -1137,9 +1139,13 @@ export class Machine extends CoreMachine {
     P.prim("sb@geometry", function () { const a = this.toks2str(this.readArgRaw()); if (!this.getS("sb:indoc")) this.mark({ k: "geom", opt: a }); });
     // \usepackage and \RequirePackage: natbib's options marked (how its citations look: numbers, sort, compress), then
     //  the core's
+    // (natbib's other citations, defined as it loads: a document without it, or before it, may define these names itself;
+    //  and after it: loaded again, natbib defines nothing)
+    const NAT_ALT = ["citealt", "citealp", "citeauthor", "citeyear", "citeyearpar"];
+    const natAlts = (m) => { if (m.getS("sb:natalt")) return; m.setS("sb:natalt", "1", true); for (const nm of NAT_ALT) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
     const usePkg = (core) => function (t) {
       const opt = this.readOptRaw(); const names = this.pkgNames(), optsOf = (n) => this.passed(n, opt ? this.toks2str(opt) : "");
-      if (names.split(",").some((x) => x.trim() === "natbib")) { this.mark({ k: "natbib", opt: optsOf("natbib") }); this.setS("sb:natbib", "1", true); }
+      if (names.split(",").some((x) => x.trim() === "natbib")) { this.mark({ k: "natbib", opt: optsOf("natbib") }); this.setS("sb:natbib", "1", true); natAlts(this); }
       // (geometry's options, its page: page.mjs)
       // (and \geometry defined, as the package defines it: a document's own \geometry, without the package, stays its own)
       if (names.split(",").some((x) => x.trim() === "geometry")) {
@@ -1273,9 +1279,10 @@ export class Machine extends CoreMachine {
     });
     // (and the starred forms the packages define, their "*" read here, never taken for the key: hyperref's \ref*, \pageref*,
     //  \autoref*, \nameref* and cleveref's \cref*, \Cref*, a reference without a link (marked star); natbib's \cite*,
-    //  \citet*, \citep*, with every author and still linked (not marked). \eqref has none, as in LaTeX)
-    const STARRED = new Set(["ref", "pageref", "autoref", "nameref", "cref", "Cref", "cite", "citep", "citet"]);
-    const CITES = new Set(["cite", "citep", "citet"]);
+    //  \citet*, \citep*, with every author and still linked (not marked); its \citeyear and \citeyearpar have none, and take
+    //  a "*" for their key, as LaTeX does. \eqref has none, as in LaTeX)
+    const STARRED = new Set(["ref", "pageref", "autoref", "nameref", "cref", "Cref", "cite", "citep", "citet", "citealt", "citealp", "citeauthor"]);
+    const CITES = new Set(["cite", "citep", "citet", ...NAT_ALT]);
     // (the classes that load natbib themselves, exactly those probed with pdflatex (\ifdefined\citeauthor just after each
     //  loads; the same set as the generated table of classes' implied packages). It goes when that table lands: then
     //  natbib's loading is asked of it, the package and the classes in one place)
@@ -1296,7 +1303,7 @@ export class Machine extends CoreMachine {
       let d = 0; for (let i = 0; i < ts.length; i++) { const x = ts[i]; if (isCs(x)) continue; const c = catOf(x); if (c === CAT.BGROUP) d++; else if (c === CAT.EGROUP && --d === 0 && i < ts.length - 1) return ts; }
       return ts.slice(1, -1);
     };
-    for (const nm of ["ref", "eqref", "pageref", "cite", "cref", "Cref", "autoref", "citep", "citet", "nameref"]) P.prim(nm, function (t) {
+    for (const nm of ["ref", "eqref", "pageref", "cite", "cref", "Cref", "autoref", "citep", "citet", "nameref", ...NAT_ALT]) P.prim((NAT_ALT.includes(nm) ? "sb@" : "") + nm, function (t) {
       if (DOC_NAMES?.first(this, nm, t)) return;
       const s = STARRED.has(nm) ? this.nextRaw() : null, star = s !== null && !isCs(s) && codeOf(s) === 42;
       if (s !== null && !star) this.back(s);
@@ -1441,6 +1448,8 @@ export class Machine extends CoreMachine {
     for (const [nm, ctr] of [["part", "part"], ["chapter", "chapter"], ["section", "section"], ["subsection", "subsection"], ["subsubsection", "subsubsection"],
       ["paragraph", "paragraph"], ["subparagraph", null], ["caption", null], ["footnote", null], ["footnotetext", null], ["thanks", null]]) {
       P.prim(nm, function (t) {
+        // Inside parts, leave the item and its optional points for the exam renderer.
+        if (nm === "part" && this.getS("sb:cls") === "exam" && this.groups.findLast((g) => g.env)?.env === "parts" && this.groups.some((g) => g.env === "questions")) return this.emit(t);
         if (DOC_NAMES?.first(this, nm, t)) return;
         // (\footnotetext has no starred form: a "*" is its text, as LaTeX reads it)
         const text = nm === "footnotetext", note = text || nm === "footnote";
@@ -1653,6 +1662,9 @@ export class Machine extends CoreMachine {
       const f = core(nm);
       P.prim(nm, function (t) {
         const name = this.readArgString();
+        if (nm === "setcounter" && name === "question" && this.getS("sb:cls") === "exam" && this.groups.at(-1)?.env === "questions" && this.counterReg(name) < 0) {
+          this.pushList(this.readArgRaw().concat(this.csTok("relax"))); this.mark({ k: "ctr", name, v: this.scanInt() }); return;
+        }
         if (this.lineCounter(name, nm === "addtocounter")) return;
         // (a lazy renderer may own this counter without the core having a register for it; retain the request)
         if (name === LAZY_COUNTER) this.mark({ k: "ctrset", name });
