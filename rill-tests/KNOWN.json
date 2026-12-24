@@ -1549,6 +1549,46 @@
    "class": "not-implemented",
    "reason": "a missing argument's error handled as getvarError, which in R is the class in a function with a loop: Rill doesn't know its first class, so it is refused (A3: conditions)",
    "sha256": "05ddfea7c874ff7d792bb7095da4f87ca78ee7da185b131211a80b412323dbed"
+  },
+  "rill-tests/everyday/test_13.R#captured-own-method-numeric": {
+   "class": "not-implemented",
+   "reason": "capture.output() prints a value by a print method other than the prompt's where the program has one for its type or class, or one that asks for its caller: refused there (A3: conditions)",
+   "sha256": "276b803f1be197744cef197240ae99d9b914cd805b52724fdbe0e29aa335096d"
+  },
+  "rill-tests/everyday/test_13.R#captured-own-method-matrix": {
+   "class": "not-implemented",
+   "reason": "capture.output() prints a value by a print method other than the prompt's where the program has one for its type or class, or one that asks for its caller: refused there (A3: conditions)",
+   "sha256": "b769f75253eeb7a689b6b663d633bf01cd3800f7d16d6da0b88b2de918166cb0"
+  },
+  "rill-tests/everyday/test_13.R#captured-own-method-null": {
+   "class": "not-implemented",
+   "reason": "capture.output() prints a value by a print method other than the prompt's where the program has one for its type or class, or one that asks for its caller: refused there (A3: conditions)",
+   "sha256": "0b7d22fc12646bd79cd4720ba945d09a563661ecaf03e241f94b76068a9fedaf"
+  },
+  "rill-tests/everyday/test_13.R#captured-own-method-noquote": {
+   "class": "not-implemented",
+   "reason": "capture.output() prints a value by a print method other than the prompt's where the program has one for its type or class, or one that asks for its caller: refused there (A3: conditions)",
+   "sha256": "fe1e0864e7de965f1a3ff15d744beb10768d056d970276f07c656ecf6ce280fc"
+  },
+  "rill-tests/everyday/test_13.R#captured-own-method-rle": {
+   "class": "not-implemented",
+   "reason": "capture.output() prints a value by a print method other than the prompt's where the program has one for its type or class, or one that asks for its caller: refused there (A3: conditions)",
+   "sha256": "bdc77d401cddfde25bb11d5b39a61ae0410237c39fb82cafeee8fe009ed79ce8"
+  },
+  "rill-tests/everyday/test_13.R#captured-own-method-default-classed": {
+   "class": "not-implemented",
+   "reason": "capture.output() prints a value by a print method other than the prompt's where the program has one for its type or class, or one that asks for its caller: refused there (A3: conditions)",
+   "sha256": "9e11119fc41c22fadd025eb58fa59e8100d98ee547b9cc3a4d2128c7c6403eb2"
+  },
+  "rill-tests/everyday/test_13.R#captured-own-method-caller": {
+   "class": "not-implemented",
+   "reason": "capture.output() prints a value by a print method other than the prompt's where the program has one for its type or class, or one that asks for its caller: refused there (A3: conditions)",
+   "sha256": "356aa1fd3bd7aeff1e8fec774361002ace111d56cb26c727581521c03987c1c5"
+  },
+  "rill-tests/everyday/test_13.R#rapply-expression": {
+   "class": "not-implemented",
+   "reason": "rapply() of an expression is refused; of a list it is there (A3: apply)",
+   "sha256": "1c9a3d590f1c86c04435f539a051317604ae1e8304640590bc4f3012696380cc"
   }
  },
  "format": 1

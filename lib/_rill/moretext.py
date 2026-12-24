@@ -8,11 +8,13 @@
   first NA stays NA, the next are "NA" with a number.
 - utf8ToInt(x) is the code points of one string; intToUtf8(x) the string of them, zeros left out, NA when one is NA, a
   surrogate or past U+10FFFF; multiple = TRUE gives a string for each.
-- capture.output(...) evaluates its arguments in turn where they were written, prints the ones that are visible as the
-  prompt does, and is the lines of what was written meanwhile, to stdout or, with type = "message", to stderr.  An
-  error, a return() or a break in an argument ends the capture, and what was captured is dropped.
+- capture.output(...) evaluates its arguments in turn where they were written, prints the ones that are visible, by a
+  print method the global environment finds, and is the lines of what was written meanwhile, to stdout or, with type =
+  "message", to stderr.  An error, a return() or a break in an argument ends the capture, and what was captured is
+  dropped.  The end of a capture of stderr ends those around it too.
 Refused: capture.output(file =) other than NULL, intToUtf8() of a negative number (R makes a string of bytes that aren't
-UTF-8), and values of a class or with attributes of their own.
+UTF-8), values of a class or with attributes of their own, and capture.output() of a value where the program has a print
+method that R would use there and not at the prompt, or the other way round (_check_method).
 Not as R yet: a warning or an error raised in an argument of capture.output() itself, outside any function of the
 user's, is shown without a call.
 
@@ -21,16 +23,18 @@ Memory (design §8.5): each reserves its result before it builds it; what captur
 
 from . import mem
 from .access import _to
-from .eval import PLAIN, Callback, LazyArg, NotSupported, RError
+from .eval import PLAIN, Callback, Lang, LazyArg, NotSupported, RError
 from .frames import is_df, make_unique, unique_bytes
 from .onneed import flag, needed, on_need
 from .strings import CHAR_BYTES, _arg, _as_chars, _chars_bytes, _keep_names, _trim_value
-from .values import MISSING, NULL, RList, RVector, Sym, chr_, has_class
+from .values import MISSING, NULL, RBuiltin, RClosure, RList, RVector, Sym, chr_, has_class
 
 # (what capture.output() holds is checked in steps of at least this many characters)
 STEP = 1 << 16
-# (how many of its calls can be at work inside each other, R 4.5.3: the next is an error; those for stderr don't count)
-NESTED = 19
+# (how many of its calls can be at work inside each other, R 4.5.3: those for stdout, and all: the next is an error)
+NESTED, CONNECTIONS = 19, 125
+# (what shows a print method who called it, and with what; and sys.call() and its like)
+_CALLER = frozenset(("substitute", "match.call", "parent.frame", "eval.parent", "dynGet"))
 # (its formals after the dots, matched by their whole names)
 _AFTER_DOTS = frozenset(("file", "append", "type", "split"))
 
@@ -43,7 +47,6 @@ def _refuse_type(sess, v, to, call):
 def _text(sess, v, what):
     """v as strings, as as.character() gives them: v itself when it is of strings.  what: the function, for a refusal.
     (R converts inside the function: its error names a call of R's own, so ours names none)"""
-    from .values import RBuiltin, RClosure
     if isinstance(v, (RBuiltin, RClosure)):
         _refuse_type(sess, v, "character", PLAIN)
     if isinstance(v, Sym):
@@ -59,7 +62,6 @@ def _text(sess, v, what):
 
 def _integers(sess, v, what, call):
     """v's elements as R's integer coercion gives them, with its warnings."""
-    from .values import RBuiltin, RClosure
     if isinstance(v, (RBuiltin, RClosure)):
         _refuse_type(sess, v, "integer", call)
     if v is NULL:
@@ -211,12 +213,61 @@ def _stream(v):
     raise RError("'arg' should be one of \u201coutput\u201d, \u201cmessage\u201d", PLAIN)
 
 
-def _print_at_prompt(sess, v):
-    """Print v as the prompt does: by a method the global environment finds, whatever function is running."""
+def _asks_caller(e):
+    """The first name in the expression by which a function asks who called it, or with what; None without one."""
+    if isinstance(e, Sym):
+        return e.name if e.name in _CALLER or e.name.startswith("sys.") else None
+    if isinstance(e, Lang):
+        for part in [e.fn] + [v for _, v in e.args]:
+            found = _asks_caller(part)
+            if found:
+                return found
+    return None
+
+
+def _check_method(sess, v):
+    """Refuse v where R 4.5.3 prints it here by another method than at the prompt (rill-tests/everyday/test_13.R): one
+    the program has for a basic type is used, and R's own is where it has one, whatever the program has."""
+    from .attrs import _rs_class
+    from .formula import class_of
+    from .s3 import find_method
+    from .values import user_marked
+
+    def own(c):
+        return find_method(sess, "print." + c, None)
+    classed = "class" in (getattr(v, "attrs", None) or ())
+    classes = list(class_of(v))
+    if not classed:
+        kind = getattr(v, "type", None)
+        for c in classes + ([kind, "numeric"] if kind in ("integer", "double") else [kind] if kind else []):
+            if own(c) is not None:
+                raise NotSupported("capture.output() of a value the program's own print.%s() is for" % c)
+        return
+    for c in classes:
+        rs, f = _rs_class(c) or c in ("noquote", "proc_time", "rle"), own(c)
+        # (values whose class isn't one Rill keeps for the program print by R's method at the prompt too)
+        if rs and user_marked(v) and (f or own("default")) is not None:
+            raise NotSupported("capture.output() of a value the program's own print.%s() is for" % (
+                c if f is not None else "default"))
+        if isinstance(f, RClosure):
+            seen = _asks_caller(f.definition.args[1][1])
+            if seen:
+                raise NotSupported("capture.output() of a value whose print method uses %s()" % seen)
+            if not f.definition.args[0][1].items:
+                raise NotSupported("capture.output() of a value whose print method takes no arguments")
+        if rs or f is not None:
+            return
+    if own("default") is not None:
+        raise NotSupported("capture.output() of a value the program's own print.default() is for")
+
+
+def _print(sess, v):
+    """Print v by a method the global environment finds, whatever function is running."""
     from .base import print_value
     saved = sess.frame, sess.scopes, sess.data_columns
     sess.frame, sess.scopes, sess.data_columns = None, [], None
     try:
+        _check_method(sess, v)
         print_value(sess, v)
     finally:
         sess.frame, sess.scopes, sess.data_columns = saved
@@ -234,9 +285,14 @@ def _captured(sess, args):
         raise RError("cannot split the message connection", PLAIN)
     text, waiting = [], 0
     write = sess.write_out if stream == "output" else sess.write_err
-    level = 1 + (getattr(write, "level", 0) if stream == "output" else 0)
-    if level > NESTED:
+    out, err = getattr(sess.write_out, "level", 0), getattr(sess.write_err, "level", 0)
+    if out + err >= CONNECTIONS:
+        raise RError("all %d connections are in use" % (CONNECTIONS + 3), PLAIN)
+    if stream == "output" and out >= NESTED:
         raise RError("sink stack is full", PLAIN)
+    if stream == "message":
+        # (its end gives stderr back, not the capture around it: R 4.5.3)
+        write = getattr(write, "real", write)
 
     size = 0
 
@@ -261,7 +317,8 @@ def _captured(sess, args):
         else:
             sess.write_err = writer
 
-    keep.level = level
+    keep.level = 1 + (out if stream == "output" else err)
+    keep.real = write
     to(keep)
     try:
         for tag, v in args:
@@ -269,7 +326,7 @@ def _captured(sess, args):
                 # (the evaluator closes this on an error, a return() or a break in it)
                 value = yield v.expr if isinstance(v, LazyArg) else v
                 if sess.visible:
-                    _print_at_prompt(sess, value)
+                    _print(sess, value)
     finally:
         to(write)
     with mem.reserve(0, "character", extra_bytes=2 * CHAR_BYTES * size):

@@ -24,7 +24,7 @@ from .eval import PLAIN, Callback, Caught, Catching, NotSupported, RError, _cond
 from .formula import class_of
 from .frames import is_df, nrow_of
 from .onneed import flag, needed, on_need, value
-from .values import MISSING, NULL, PLAIN_ATTRS, RBuiltin, RClosure, RList, RVector, Sym, chr_, int_
+from .values import MISSING, NULL, PLAIN_ATTRS, RBuiltin, RClosure, RExpr, RList, RVector, Sym, chr_, int_
 
 # (R's integers end at .Machine$integer.max; whole doubles are all exact below 2^53, ?double)
 WIDEST, EXACT = 2**31 - 1, 2**53
@@ -211,8 +211,18 @@ def _unshaped(v):
     return RVector(v.type, v.data, {"names": chr_(names[0])} if names and names[0] else None)
 
 
+def _check_formals(f, n, extra, what):
+    """Refuse f, a function of the user's that takes fewer than n arguments beside extra: R's error names them in a way
+    of its own."""
+    if isinstance(f, RClosure):
+        names = [name for name, _ in f.definition.args[0][1].items]
+        if "..." not in names and len(set(names) - {k for k, _ in extra}) < n:
+            raise NotSupported("%s with a function that takes too few arguments" % what)
+
+
 def _all_pairs(f, x, y, extra):
     """f, a function of the user's, of every element of x with every one of y, as outer() calls it: once."""
+    _check_formals(f, 2, extra, "kronecker()")
     nx, ny = len(x.data), len(y.data)
     named = [len(v.data) and v.attrs and v.attrs.get("names") for v in (x, y)]
     with mem.reserve(nx * ny, x.type, (nx * ny, y.type), *[(nx * ny, "character") for v in named if v]):
@@ -330,6 +340,8 @@ def _rapply(sess, call, args):
     f = yield from needed(given, "f", "rapply", call)
     classes = (yield from value(given["classes"], "rapply")) if "classes" in given else chr_(["ANY"])
     deflt = (yield from value(given["deflt"], "rapply", True)) if "deflt" in given else NULL
+    if isinstance(x, RExpr):
+        raise NotSupported("rapply() of an expression")
     if not isinstance(x, RList):
         raise RError("'object' must be a list or expression", call)
     if not isinstance(f, (RClosure, RBuiltin)):
@@ -352,6 +364,7 @@ def _rapply(sess, call, args):
                     e = e if replace else RList([])
                 elif every or not wanted.isdisjoint(class_of(e)):
                     was = e
+                    _check_formals(f, 1, extra, "rapply()")
                     e = yield _invoke(f, [(None, e)], extra)
                     if replace and is_df(v) and (not isinstance(e, RVector) or len(e.data) != len(was.data)):
                         raise NotSupported("rapply(how = \"replace\") giving a data frame's column another length")
