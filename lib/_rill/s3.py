@@ -200,18 +200,19 @@ def _users(sess, generic, v, inside=False):
             if passed is not None:
                 raise NotSupported("%s() of a %s that is also a %s" % (generic, passed, c))
             return found + (classes[i:],)
-        if passed is None and (_rs_class(c) or generic == "print" and c == "rle"):
+        if passed is None and (_rs_class(c) or generic in SHOWN and c in _RS_METHODS[generic]):
             # (R's own method for c comes before those of the classes after it; rle()'s value has one for print alone)
             passed = c
     # (then the user's own default, R 4.5.3: c.default <- function(...) "D"; an operator's and a group's have none)
-    f = None if generic in GROUP or passed is not None else find_method(sess, generic + ".default", sess.frame)
+    f = None if inside or generic in GROUP or passed is not None else \
+        find_method(sess, generic + ".default", sess.frame)
     return None if f is None else (f, generic + ".default", [])
 
 
 # the generics whose methods of the program's for a class of R's, and for a basic type, are used too, and the classes R
 # has a method of its own for (rill-tests/s3/test_3.R; the names of R's functions: r_names.py, marks.py).  A program's
 # method comes first where the program calls the generic; a function of R's calling it (lapply(x, print), print() of a
-# list's element) finds R's own first.
+# list's element) finds R's own first, and R's default, never the program's.
 SHOWN = frozenset(("print", "format", "summary"))
 _RS_METHODS = {
     "print": R_METHOD_CLASSES - {"matrix", "default"} | {"noquote", "rle", "proc_time", "table", "function"},
@@ -243,7 +244,7 @@ def shown_method(sess, generic, v, inside=False):
             return None
         if classed and unknown is None and c not in _WITHOUT:
             unknown = c
-    f = find_method(sess, generic + ".default", sess.frame)
+    f = None if inside else find_method(sess, generic + ".default", sess.frame)
     if f is not None and unknown is not None:
         raise NotSupported("%s() of a %s with the program's own %s.default()" % (generic, unknown, generic))
     return None if f is None else (f, generic + ".default", [])
@@ -273,6 +274,17 @@ def refuse_basic(sess, generic, v):
             raise NotSupported("%s() of a %s with the program's own %s()" % (generic, classes[0], name))
 
 
+def refuse_format(sess, args):
+    """Refuse format() of a factor or a difftime where the program has a method that R's own calls for its text or its
+    numbers (rill-tests/s3/test_3.R)."""
+    for _, v in args:
+        classes = (getattr(v, "attrs", None) or {}).get("class")
+        for c in () if classes is None else classes.data:
+            for name in {"factor": _TEXT[:1], "difftime": _NUMBERS}.get(c, ()):
+                if find_method(sess, "format." + name, None) is not None:
+                    raise NotSupported("format() of a %s with the program's own format.%s()" % (c, name))
+
+
 def _forced(expr, frame, value):
     p = _Promise(expr, frame)
     p.value = value
@@ -289,14 +301,16 @@ def _inner(call):
     return PlainCall(call.fn, call.args)
 
 
-def _entered(sess, name, e, found, call, actuals, via=None):
+def _entered(sess, name, e, found, call, actuals, via=None, inside=False):
     """The _Method for the method _users found."""
     f, _, classes = found
     if via is None:
         via = () if name in UNFRAMED else (getattr(e, "alias", None) or name,)
     kind = _Method if name not in SHOWN or found[1].endswith(".default") or not classes and name != "summary" or \
         user_marked(actuals[0][1].value if isinstance(actuals[0][1], _Promise) else None) else _ShownMethod
-    return kind(f, call, actuals, name, classes, sess.frame, via, name in VISIBLE)
+    m = kind(f, call, actuals, name, classes, sess.frame, via, name in VISIBLE)
+    m.inside = inside and name in SHOWN
+    return m
 
 
 def _actuals(sess, e, args):
@@ -317,6 +331,7 @@ def builtin_method(sess, name, e, args):
     if name not in DISPATCHES or not args or getattr(e.fn, "name", None) in ("<-", "=", "<<-"):
         # (a replacement's method was looked for by target_method)
         return None
+    inside = False
     if GROUP.get(name) == "Ops":
         found = [_users(sess, name, v) for _, v in args[:2]]
         if len(found) == 2 and found[0] and found[1] and found[0][0] is not found[1][0]:
@@ -325,8 +340,15 @@ def builtin_method(sess, name, e, args):
         found, at = next((f for f in found if f), None), 0
     else:
         at = position(name, e) if len(e.args) == len(args) else 0
-        # (the evaluator looked for the method of a call the program wrote before: first_method)
-        found = _users(sess, name, args[at][1], True)
+        v = args[at][1]
+        if name in SHOWN and not user_marked(v):
+            # (the evaluator looked for the method of a call the program wrote before, first_method; and R's method for
+            # a class, a table's format(), calls this one on the bare value)
+            own = e.args[at][1] if len(e.args) == len(args) else None
+            if type(own) is not _Literal or own.value is not v:
+                return None
+        inside = name in SHOWN
+        found = _users(sess, name, v, inside)
     if found is None:
         return None
     call, actuals = _call(name, e, found[1]), _actuals(sess, e, args)
@@ -367,7 +389,7 @@ def builtin_method(sess, name, e, args):
         _sort_checked(e, args)
     if GROUP.get(name) == "Summary" or name in ("round", "signif"):
         call = values_call(found[1], [(t, a if a is MISSING else _Literal(a.value)) for t, a in actuals])
-    return _entered(sess, name, e, found, call, actuals)
+    return _entered(sess, name, e, found, call, actuals, inside=inside)
 
 
 def _sort_checked(e, args):
@@ -393,7 +415,8 @@ def lazy_method(sess, name, e, at, x):
         return None
     if name == "sort" and "decreasing" in match(e, GENERICS["sort"], "sort"):
         return None
-    found = _users(sess, name, x, name in SHOWN and _from_inside(e, at))
+    inside = name in SHOWN and _from_inside(e, at)
+    found = _users(sess, name, x, inside)
     if found is None:
         return None
     own = e.args[at][1]
@@ -407,7 +430,7 @@ def lazy_method(sess, name, e, at, x):
     if len(actuals) == 1 and name in ("[", "[[") and not _dotted(written_args(e)):
         # (f[] has an empty index, two arguments; f[...] with nothing in ... has one, R 4.5.3)
         actuals.append((None, MISSING))
-    return _entered(sess, name, e, found, _call(name, e, found[1]), actuals)
+    return _entered(sess, name, e, found, _call(name, e, found[1]), actuals, inside=inside)
 
 
 def _dotted(args):
@@ -454,7 +477,7 @@ def print_method(sess, v, given=(), inside=False):
     x = sym("x")
     call = values_call(found[1], [(None, x)] + [(t, _Literal(a)) for t, a in given])
     actuals = [(None, _forced(x, sess.frame, v))] + [(t, _forced(a, sess.frame, a)) for t, a in given]
-    return _entered(sess, "print", None, found, call, actuals, ("<Anonymous>",))
+    return _entered(sess, "print", None, found, call, actuals, ("<Anonymous>",), inside)
 
 
 class _InsideMethod(_Method):
@@ -596,9 +619,13 @@ def next_method(sess, call):
     f, name, rest = found
     if type(m) is _ShownMethod and isinstance(f, RBuiltin):
         raise NotSupported("NextMethod() from the program's own %s()" % m.call.fn.name)
+    if m.inside and name == m.generic + ".default" and not isinstance(f, RBuiltin):
+        raise NotSupported("NextMethod() to the program's own %s() from a function of R's" % name)
     shown = [(t, a) for t, a in call_args(frame.call) if t is None or t not in [x for x, _ in added]] + added
     kind = _InsideMethod if type(m) is _InsideMethod else _Method
-    return (yield kind(f, values_call(name, shown), actuals, m.generic, rest, m.frame))
+    then = kind(f, values_call(name, shown), actuals, m.generic, rest, m.frame)
+    then.inside = m.inside
+    return (yield then)
 
 
 def enter(sess, name, call, konts):

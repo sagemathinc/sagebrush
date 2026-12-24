@@ -426,3 +426,77 @@ print.factor <- function(x, ...) cat("mine\n"); print(structure(list(factor("a")
 print.factor <- function(x, ...) cat("mine\n"); on.exit(1); tryCatch(print(factor("a")), error = function(e, ...) 1); suppressWarnings(print(factor("a")))
 #-- print-factor-27
 print.factor <- function(x, ...) cat("mine\n"); switch("a", a = print(factor("a"))); y <- if (TRUE) print(factor("a")); invisible(print(factor("a")))
+#-- inner-print-default-1
+print.default <- function(x, ...) cat("own\n"); invisible(lapply(list(c(1.5, 2)), print))
+#-- inner-print-default-2
+print.default <- function(x, ...) cat("own\n"); invisible(lapply(list(1:3, "a", TRUE, NULL, list(1), matrix(1:2)), print))
+#-- inner-print-default-3
+print.default <- function(x, ...) cat("own\n"); invisible(lapply(list(structure(1, class = "foo")), print))
+#-- inner-print-default-4
+print.default <- function(x, ...) cat("own\n"); invisible(lapply(list(factor("a", ordered = TRUE)), print))
+#-- inner-print-default-5
+print.default <- function(x, ...) cat("own\n"); print(structure(1, class = "foo")); structure(1, class = "foo"); print(1); print(list(1)); 1
+#-- inner-print-default-6
+print.default <- function(x, ...) cat("own\n"); print(list(structure(1, class = "foo"))); list(structure(1, class = "foo"))
+#-- inner-print-default-7
+print.default <- function(x, ...) cat("own\n"); list(factor("a", ordered = TRUE)); list(noquote("a"))
+#-- inner-print-default-8
+print.default <- function(x, ...) cat("own\n"); do.call(print, list(1)); do.call("print", list(1)); f <- function(g, v) g(v); f(print, 1)
+#-- inner-format-default-9
+format.default <- function(x, ...) "own"; sapply(list(1.5), format); format(1.5); format(structure(1, class = "foo")); format(factor("a", ordered = TRUE)); do.call(format, list(1))
+#-- inner-summary-default-10
+summary.default <- function(object, ...) "own"; lapply(list(1.5, "a", 1:3, TRUE), summary)
+#-- inner-summary-default-11
+summary.default <- function(object, ...) "own"; sapply(list(1.5), summary); summary(1.5); summary(structure(1, class = "foo")); do.call(summary, list(1))
+#-- inner-print-foo-12
+print.foo <- function(x, ...) cat("foo\n"); print.default <- function(x, ...) cat("own\n"); invisible(lapply(list(structure(1, class = "foo"), structure(1, class = "bar")), print))
+#-- inner-print-foo-13-refused
+print.foo <- function(x, ...) {cat("foo\n"); NextMethod()}; print.default <- function(x, ...) cat("own\n"); x <- structure(1, class = "foo"); x; print(x); invisible(lapply(list(x), print))
+#-- inner-format-character-14-refused
+format.character <- function(x, ...) "F"; format(factor(c("a", "b", "a")))
+#-- inner-format-integer-15
+format.integer <- function(x, ...) "F"; format(table(c(1, 1, 2)))
+#-- inner-format-numeric-16
+format.numeric <- function(x, ...) "F"; format(table(c(1, 1, 2)))
+#-- inner-format-character-17
+format.character <- function(x, ...) "F"; format(table(c(1, 1, 2)))
+#-- inner-format-numeric-18-refused
+format.numeric <- function(x, ...) "F"; format(as.difftime(1, units = "secs"))
+#-- inner-format-character-19
+format.character <- function(x, ...) "F"; format(as.difftime(1, units = "secs"))
+#-- inner-format-character-20
+format.character <- function(x, ...) "F"; format(as.Date("2020-01-01")); format(noquote("a"))
+#-- inner-format-numeric-21
+format.numeric <- function(x, ...) "F"; format(as.Date("2020-01-01")); format(summary(c(1, 2)))
+#-- inner-format-character-22
+format.character <- function(x, ...) "F"; format(summary(c(1, 2))); format(list("a", 1))
+#-- inner-format-default-23-refused
+format.default <- function(x, ...) "F"; format(table(1)); format(as.difftime(1, units = "secs"))
+#-- inner-summary-numeric-24
+summary.numeric <- function(object, ...) "F"; summary(as.Date("2020-01-01")); summary(as.difftime(1, units = "secs")); summary(factor("a"))
+#-- inner-format-integer-25
+format.integer <- function(x, ...) "F"; format(table(c(1, 1, 2)))
+#-- inner-format-integer-26
+format.integer <- function(x, ...) "F"; format(table(c(1, 1, 2), c(1, 1, 2)))
+#-- inner-print-integer-27
+print.integer <- function(x, ...) cat("F\n"); print(table(1)); table(1); table(1, 1)
+#-- inner-format-array-28
+format.array <- function(x, ...) "F"; format(table(1)); format(table(1, 1))
+#-- inner-format-matrix-29
+format.matrix <- function(x, ...) "F"; format(table(1, 1)); format(noquote(matrix(1)))
+#-- inner-format-default-30-refused
+format.default <- function(x, ...) "F"; format(table(1))
+#-- inner-format-default-31
+format.default <- function(x, ...) "F"; format(as.difftime(1, units = "secs"))
+#-- inner-format-character-32-refused
+format.character <- function(x, ...) "F"; format(factor("a", ordered = TRUE)); format(as.difftime(1, units = "secs"))
+#-- inner-format-default-33
+format.default <- function(x, ...) "F"; format(factor("a"))
+#-- inner-format-default-34
+format.default <- function(x, ...) "F"; format(summary(c(1, 2)))
+#-- inner-format-default-35
+format.default <- function(x, ...) "F"; format(as.Date("2020-01-01")); format(noquote("a"))
+#-- inner-format-integer-36-refused
+format.integer <- function(x, ...) "F"; format(factor("a")); format(as.difftime(1L, units = "secs"))
+#-- inner-format-double-37-refused
+format.double <- function(x, ...) "F"; format(as.difftime(1, units = "secs"))

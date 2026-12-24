@@ -2073,10 +2073,12 @@ class Session:
         plain = True
         if name in _SHOWN and args and type(e) is not _DefaultCall and self.has_shown(name):
             # (a basic value or one of R's classes: a method of the program's for it, s3.shown_method)
-            from .s3 import builtin_method, once
+            from .s3 import builtin_method, once, refuse_format
             method = builtin_method(self, name, e, args)
             if method is not None:
                 return Callback(once(method), preserve_visibility=True)
+            if name == "format":
+                refuse_format(self, args)
         for _, v in args:
             if type(v) is RVector and not v.attrs:
                 continue

@@ -911,6 +911,228 @@
    "status": 0,
    "stderr": "",
    "stdout": "mine\nmine\nmine\n"
+  },
+  {
+   "id": "inner-print-default-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.5 2.0\n"
+  },
+  {
+   "id": "inner-print-default-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] \"a\"\n[1] TRUE\nNULL\n[[1]]\n[1] 1\n\n     [,1]\n[1,]    1\n[2,]    2\n"
+  },
+  {
+   "id": "inner-print-default-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\nattr(,\"class\")\n[1] \"foo\"\n"
+  },
+  {
+   "id": "inner-print-default-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a\nLevels: a\n"
+  },
+  {
+   "id": "inner-print-default-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "own\nown\nown\nown\n[1] 1\n"
+  },
+  {
+   "id": "inner-print-default-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "own\n[[1]]\nown\n\n"
+  },
+  {
+   "id": "inner-print-default-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] a\nLevels: a\n\n[[1]]\n[1] a\n\n"
+  },
+  {
+   "id": "inner-print-default-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "own\nown\nown\n"
+  },
+  {
+   "id": "inner-format-default-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1.5\"\n[1] \"own\"\n[1] \"own\"\n[1] \"a\"\n[1] \"own\"\n"
+  },
+  {
+   "id": "inner-summary-default-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.5     1.5     1.5     1.5     1.5     1.5 \n\n[[2]]\n   Length     Class      Mode \n        1 character character \n\n[[3]]\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n\n[[4]]\n   Mode    TRUE \nlogical       1 \n\n"
+  },
+  {
+   "id": "inner-summary-default-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        [,1]\nMin.     1.5\n1st Qu.  1.5\nMedian   1.5\nMean     1.5\n3rd Qu.  1.5\nMax.     1.5\n[1] \"own\"\n[1] \"own\"\n[1] \"own\"\n"
+  },
+  {
+   "id": "inner-print-foo-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "foo\n[1] 1\nattr(,\"class\")\n[1] \"bar\"\n"
+  },
+  {
+   "id": "inner-print-foo-13-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "foo\nown\nfoo\nown\nfoo\n[1] 1\nattr(,\"class\")\n[1] \"foo\"\n"
+  },
+  {
+   "id": "inner-format-character-14-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"F\"\n"
+  },
+  {
+   "id": "inner-format-integer-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n  1   2 \n\"2\" \"1\" \n"
+  },
+  {
+   "id": "inner-format-numeric-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n  1   2 \n\"2\" \"1\" \n"
+  },
+  {
+   "id": "inner-format-character-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n  1   2 \n\"2\" \"1\" \n"
+  },
+  {
+   "id": "inner-format-numeric-18-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"F secs\"\n"
+  },
+  {
+   "id": "inner-format-character-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1 secs\"\n"
+  },
+  {
+   "id": "inner-format-character-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2020-01-01\"\n[1] \"a\"\n"
+  },
+  {
+   "id": "inner-format-numeric-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2020-01-01\"\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n \"1.00\"  \"1.25\"  \"1.50\"  \"1.50\"  \"1.75\"  \"2.00\" \n"
+  },
+  {
+   "id": "inner-format-character-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n \"1.00\"  \"1.25\"  \"1.50\"  \"1.50\"  \"1.75\"  \"2.00\" \n[1] \"a\" \"1\"\n"
+  },
+  {
+   "id": "inner-format-default-23-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"F\"\n[1] \"1 secs\"\n"
+  },
+  {
+   "id": "inner-summary-numeric-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"2020-01-01\" \"2020-01-01\" \"2020-01-01\" \"2020-01-01\" \"2020-01-01\" \"2020-01-01\" \nTime differences in secs\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      1       1       1       1       1       1 \na \n1 \n"
+  },
+  {
+   "id": "inner-format-integer-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n  1   2 \n\"2\" \"1\" \n"
+  },
+  {
+   "id": "inner-format-integer-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n    1   2  \n  1 \"2\" \"0\"\n  2 \"0\" \"1\"\n"
+  },
+  {
+   "id": "inner-print-integer-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n1 \n1 \n\n1 \n1 \n   \n    1\n  1 1\n"
+  },
+  {
+   "id": "inner-format-array-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n  1 \n\"1\" \n   \n    1  \n  1 \"1\"\n"
+  },
+  {
+   "id": "inner-format-matrix-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n    1  \n  1 \"1\"\n     [,1]\n[1,] \"1\" \n"
+  },
+  {
+   "id": "inner-format-default-30-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"F\"\n"
+  },
+  {
+   "id": "inner-format-default-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1 secs\"\n"
+  },
+  {
+   "id": "inner-format-character-32-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"F\"\n[1] \"1 secs\"\n"
+  },
+  {
+   "id": "inner-format-default-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "inner-format-default-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n \"1.00\"  \"1.25\"  \"1.50\"  \"1.50\"  \"1.75\"  \"2.00\" \n"
+  },
+  {
+   "id": "inner-format-default-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2020-01-01\"\n[1] \"F\"\n"
+  },
+  {
+   "id": "inner-format-integer-36-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n[1] \"1 secs\"\n"
+  },
+  {
+   "id": "inner-format-double-37-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"F secs\"\n"
   }
  ],
  "file": "rill-tests/s3/test_3.R",

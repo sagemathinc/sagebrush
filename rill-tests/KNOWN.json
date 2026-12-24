@@ -1604,6 +1604,46 @@
    "class": "not-implemented",
    "reason": "NextMethod() from the program's method for a class of R's to R's own: refused (A3: S3 methods; design/rill.md section 14)",
    "sha256": "4132690c9650c1fc06b076c229bcef79fbab5e4df52e68dc02dc727650613226"
+  },
+  "rill-tests/s3/test_3.R#inner-print-foo-13-refused": {
+   "class": "not-implemented",
+   "reason": "a value of a class of R's shown by its own method, which calls the program's method for a basic type: refused, never ignored (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "409a9838f52ceecabf8308aa6925d06a4432fa42db6e05a8b4e111d3d4be9d13"
+  },
+  "rill-tests/s3/test_3.R#inner-format-character-14-refused": {
+   "class": "not-implemented",
+   "reason": "a value of a class of R's shown by its own method, which calls the program's method for a basic type: refused, never ignored (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "25e77174dfc5073cdced63bc67a48a591533f0045b57e88d9af3dae42ef9459b"
+  },
+  "rill-tests/s3/test_3.R#inner-format-numeric-18-refused": {
+   "class": "not-implemented",
+   "reason": "a value of a class of R's shown by its own method, which calls the program's method for a basic type: refused, never ignored (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "528aab4c09af7dbfd4860ddd2caecd5a2b9cc8c2eeb0dc1a3d5a34696edde9c0"
+  },
+  "rill-tests/s3/test_3.R#inner-format-default-23-refused": {
+   "class": "not-implemented",
+   "reason": "a value of a class of R's shown by its own method, which calls the program's method for a basic type: refused, never ignored (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "043cec89746633a80c5cb1085166676033d29d1ec55aa7eb0277842487a1b634"
+  },
+  "rill-tests/s3/test_3.R#inner-format-default-30-refused": {
+   "class": "not-implemented",
+   "reason": "a value of a class of R's shown by its own method, which calls the program's method for a basic type: refused, never ignored (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "043cec89746633a80c5cb1085166676033d29d1ec55aa7eb0277842487a1b634"
+  },
+  "rill-tests/s3/test_3.R#inner-format-character-32-refused": {
+   "class": "not-implemented",
+   "reason": "a value of a class of R's shown by its own method, which calls the program's method for a basic type: refused, never ignored (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "25e77174dfc5073cdced63bc67a48a591533f0045b57e88d9af3dae42ef9459b"
+  },
+  "rill-tests/s3/test_3.R#inner-format-integer-36-refused": {
+   "class": "not-implemented",
+   "reason": "a value of a class of R's shown by its own method, which calls the program's method for a basic type: refused, never ignored (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "097e68e332595b5b20d174b4de37367129e5fa820cad1703339d2ffb2bc3624d"
+  },
+  "rill-tests/s3/test_3.R#inner-format-double-37-refused": {
+   "class": "not-implemented",
+   "reason": "a value of a class of R's shown by its own method, which calls the program's method for a basic type: refused, never ignored (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "8e8b1fbc016d7b7471ff1730844dbd0f428e94d1b60c8cc12e0fe95545204fc4"
   }
  },
  "format": 1
