@@ -68,8 +68,9 @@ function follow(link: HostLink) {
     const s = readStatus(x), g = going;
     status = s; kind = s ? "" : "odd";
     if (s?.draining) {
+      // (what came of a button pressed while it waits stays: only the wait's own change ends it)
+      if (g?.step !== "draining" || g.now !== s.draining.now) said = "";
       going = { from: s.version, ...s.draining, step: "draining" };
-      said = "";
       pollSoon();
     } else if (g && g.step !== "asked") {
       going = null;
@@ -117,7 +118,7 @@ function follow(link: HostLink) {
   onState();
 
   const turnsThere = () => status?.turns ?? (going?.step === "draining" ? going.waiting : link.busy?.());
-  async function call(params: { when?: "idle" | "now"; version?: string; turns?: number; cancel?: true }) {
+  async function call(params: { when?: "idle" | "now"; version?: string; turns?: number; rollback?: true; cancel?: true }) {
     const c = link.client;
     if (!c) return;
     // (its program is checked once more before it says yes)
@@ -125,8 +126,16 @@ function follow(link: HostLink) {
     if (r.closed || link.client !== c) return;
     if (a.ok === true) return a;
     if (going?.step === "asked") going = null;
-    // (another turn began there since it was last asked how it is: nothing was stopped, and the person decides again)
-    if (count(a.more)) { await ask(1); return "more" as const; }
+    // (another turn began there since it was last asked how it is: nothing was stopped, and the person decides again, on
+    //  the count in its answer. Told before it's asked for the rest, which may never come: a message held back goes now)
+    const n = count(a.more);
+    if (n) {
+      if (status) status = { ...status, turns: n };
+      if (going?.step === "draining") going = { ...going, waiting: n };
+      tell();
+      void ask(1);
+      return "more" as const;
+    }
     said = r.timeout ? "The host hasn't answered yet." : `${params.cancel ? "Not cancelled" : "Not updated"}: ${plain(a.error ?? r.error?.message) || "the host didn't say why"}.`.replace(/\.\.$/, ".");
     tell();
     // (why it said no may be in how it is now: what was ready isn't any more, say)
@@ -176,7 +185,9 @@ function follow(link: HostLink) {
         going = { from: status.version, to, now, waiting: turnsThere() ?? 0, paused: true, step: "asked" };
         tell();
       }
-      const a = await call({ when: now ? "now" : "idle", version: to, ...(now && turns !== undefined ? { turns } : {}) });
+      // (one going back to an older version is told so: the host turns neither into the other)
+      const back = going.step === "draining" && compare(going.to, going.from) < 0;
+      const a = await call({ when: now ? "now" : "idle", version: to, ...(back ? { rollback: true as const } : {}), ...(now && turns !== undefined ? { turns } : {}) });
       if (a === "more") return false;
       // (the host's own word of it, host.status, has mostly come first)
       if (a && going?.step === "asked") { going = { ...going, to: versionOf(a.to) ?? going.to, paused: now || !a.notebooks, step: "draining" }; tell(); }
@@ -255,7 +266,8 @@ export function versionLine(link: HostLink, d: HTMLDialogElement): HTMLElement {
     const n = u.there;
     if (had ? more(n, had, !atOnce) : n.turns === undefined || losses(n)) { changed = !!had; choosing = !u.going; draw(); if (!had) acts.querySelector("button")?.focus(); return; }
     choosing = false;
-    if (!(await u.update(atOnce, to, n.turns))) { changed = true; choosing = !u.going; }
+    // (as many as the button said, also where fewer run by now: another begun meanwhile is no more than was agreed to)
+    if (!(await u.update(atOnce, to, had?.turns ?? n.turns))) { changed = true; choosing = !u.going; }
   }
   function off() { u.told.delete(draw); clearTimeout(look); }
   function draw() {
