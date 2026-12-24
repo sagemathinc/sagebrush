@@ -278,8 +278,9 @@ def _parse(fmt, text):
         if c is None:
             pat.append(_re.escape(n))
         elif (c == "y" and n == 4) or (c == "u" and n in (2, 4)):
-            pat.append("(\\d{4})")
-            groups.append(("y", n))
+            # (y, the Gregorian year, is written with its sign before the common era)
+            pat.append("(-?\\d{4})" if c == "y" else "(\\d{4})")
+            groups.append(("y", -n if c == "y" else n))
         elif c == "M" and n == 2 or c in "dHms" and n == 2:
             pat.append("(\\d{2})")
             groups.append((c, n))
@@ -317,7 +318,7 @@ def _parse(fmt, text):
         else:
             v = int(g)
             if c == "y":
-                y = v
+                y = v + 1 if n < 0 and v < 0 else v
             elif c == "M":
                 mo = v
             elif c == "d":
@@ -366,7 +367,7 @@ def _input_pattern(fmt, fraction):
             continue
         if c in "yu":
             f, r = ("yy", "\\d{2}") if c == "y" and n == 2 else \
-                ("y1" if c == "y" and n == 1 else "y", ("-?" if end and c == "u" else "") + ("\\d{%d,}" if end else "\\d{%d}") % n)
+                ("y1" if c == "y" and n == 1 else "y", ("-?" if end else "") + ("\\d{%d,}" if end else "\\d{%d}") % n)
         elif c in "MdHhms" and n <= 2:
             # (one digit is enough where something else than a field follows)
             f, r = c, "\\d{1,2}" if end else "\\d{2}"
@@ -399,7 +400,12 @@ def _input_pattern(fmt, fraction):
     return _re.compile("".join(pat), _re.IGNORECASE), groups
 
 
-def _read_input(pattern, groups, text, pivot, today):
+def _year_read(g, gregorian):
+    """a year's text as the ISO year: y's -1 is 1 BCE, year 0"""
+    return int(g) + (gregorian and int(g) < 0)
+
+
+def _read_input(pattern, groups, text, pivot, today, gregorian=False):
     """the milliseconds of text in an input format, or None when it is not in it or names no date"""
     from decimal import Decimal as _Decimal
     m = pattern.fullmatch(text.strip())
@@ -412,7 +418,7 @@ def _read_input(pattern, groups, text, pivot, today):
     if not {"y", "yy", "M", "Mname", "d", "D"} & set(got):
         y, mo, d = today
     else:
-        y = int(got["y"]) if "y" in got else pivot + (int(got["yy"]) - pivot) % 100 if "yy" in got else today[0]
+        y = _year_read(got["y"], gregorian) if "y" in got else pivot + (int(got["yy"]) - pivot) % 100 if "yy" in got else today[0]
         mo = int(got["M"]) if "M" in got else 1
         if "Mname" in got:
             mo = [x[:3].lower() for x in _MONTHS].index(got["Mname"][:3].lower()) + 1
@@ -476,7 +482,7 @@ def _datetime_text(v, infmt, opts, fmt, keep):
     for k, f in enumerate(formats):
         # (the format asked for is read as it is written; the automatic ones allow a fraction, also the one equal to it)
         pattern, groups = _input_pattern(f, infmt is None and (k > 0 or f != fmt))
-        got = [_read_input(pattern, groups, texts[j], pivot, today) for j in known]
+        got = [_read_input(pattern, groups, texts[j], pivot, today, any(c == "y" for c, _ in _tokens(f))) for j in known]
         used = f
         if None not in got or infmt is not None:
             break

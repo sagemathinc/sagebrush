@@ -27,6 +27,9 @@ show(char(datetime(2024, 1, 1), 'yyyy uuuu yy y'));
 show(char(seconds(NaN)));
 show(char(hours(-Inf)));
 show(char(duration(0, 0, NaN)));
+% strings in give a string; "." after the root; the years before 1 read back
+show(class(fullfile("a", 'b'))); show(fullfile('/', '.', 'a')); show(fullfile('.', 'a', '.'));
+d = datetime(-3, 1, 1, 'Format', 'yyyy-MM-dd'); show(year(datetime(char(d), 'InputFormat', 'yyyy-MM-dd'))); show(d == '-0004-01-01');
 function put(T, s)
   f = fopen(T, 'w'); fprintf(f, s); fclose(f);
 end

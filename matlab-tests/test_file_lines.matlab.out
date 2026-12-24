@@ -25,3 +25,8 @@ char 1x17 ['2024 2024 24 2024']
 char 1x7 ['NaN sec']
 char 1x7 ['-Inf hr']
 char 1x3 ['NaN']
+char 1x6 ['string']
+char 1x2 ['/a']
+char 1x5 ['./a/.']
+double 1x1 -3
+logical 1x1 true

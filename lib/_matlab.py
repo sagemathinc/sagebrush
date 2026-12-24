@@ -13556,8 +13556,8 @@ def fullfile_(*parts):
     # (fullfile's page: repeated separators become one but at the start of the path, and a folder "." goes unless it
     # ends the path; ".." stays)
     lead = out[:len(out) - len(out.lstrip("/"))]
-    parts = _re.split(r"/+", out[len(lead):])
-    out = lead + "/".join(p for k, p in enumerate(parts) if p != "." or k in (0, len(parts) - 1))
+    names = _re.split(r"/+", out[len(lead):])
+    out = lead + "/".join(p for k, p in enumerate(names) if p != "." or k == len(names) - 1 or k == 0 and not lead)
     return Str(out) if any(type(p) is Str for p in parts) else Char(out)
 
 
