@@ -6134,6 +6134,8 @@ def _joined_blocks(grid, heights, widths):
             return b
         if isinstance(b, (int, _F)):
             return Matrix(_sa().ZZ if _F(b).denominator == 1 else _sa().QQ, [[b if i == j else 0 for j in range(n)] for i in range(m)], n)
+        if isinstance(b, (float, complex)):
+            raise TypeError("no common canonical parent for a Python float and polynomials")
         if _is_polynomial(b) or _ffmat()._has_variables(b.parent()):
             return Matrix(_sa().SR, [[b if i == j else b.parent()(0) for j in range(n)] for i in range(m)], n)
         return matrix(b.parent(), m, n, [b if i == j else 0 for i in range(m) for j in range(n)])
