@@ -10966,10 +10966,32 @@ newBuiltinModule("_numpy", (m) => {
   });
   M("__iter__", (a: NDArray) => {
     if (a.ndim === 0) raise(T.TypeError, "iteration over a 0-d array");
-    const items = new Array(a.shape[0]);
-    for (let i = 0; i < a.shape[0]; i++) items[i] = isS(a) ? strGetitem(a, i) : isO(a) ? objGetitem(a, i) : getitem(a, i);
-    return new O.ListIter(items);
+    return new ArrayIter(a);
   });
+  // (an array's iterator, Python's sequence iterator as NumPy's array_iter returns: a[i] is read when it is asked for, so
+  // a loop sees what it or anything else has written since)
+  class ArrayIter extends O.GetitemIter {
+    num: boolean;
+    constructor(a: NDArray) {
+      super(a, null);
+      this.num = !isS(a) && !isO(a);
+    }
+    $next(): any {
+      if (this.done) return Obj.DONE;
+      const a: NDArray = this.o, i = this.i;
+      // (the shape as it is now: a.shape = () leaves nothing to index, which ends it, as NumPy's IndexError does)
+      if (!(i < a.shape[0])) {
+        this.done = true;
+        // (the array let go at the end, as NumPy's iterator does)
+        this.o = null;
+        return Obj.DONE;
+      }
+      const v = this.num ? (a.shape.length === 1 ? pyScalarOf(a.dt, a.data, a.offset + i * a.strides[0]) : getitem(a, i))
+        : isS(a) ? strGetitem(a as any, i) : a.shape.length === 1 ? a.data[a.offset + i * a.strides[0]] : objGetitem(a as any, i);
+      this.i = i + 1;
+      return v;
+    }
+  }
   // (unpacking assignment from an exact 1-d real numeric ndarray of the targets' length, while ndarray's __iter__ is this
   // one: each element as that __iter__ makes it, getitem's scalar, without the item list and its iterator; the right-
   // hand side of an ODE, x, y, z = Y, #4276)
