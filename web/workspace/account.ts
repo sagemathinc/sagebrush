@@ -305,12 +305,9 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
 const SITE_KEY_DB = "sagebrush-site-key-v1";
 /** Sign out: this browser's paired hosts forgotten first (hostlink/sign-out.ts: their records, the device key, every
  *  open host connection in every tab of this site), so the next person to sign in here can't reach them; then the
- *  server's sign-out, the site keys, and the reload. The records and connections are gone as forgetHosts returns; the
- *  server is asked at once, not after the key's deletion, which a browser's storage can leave unanswered. */
+ *  server's sign-out, the site keys, and the reload. */
 async function signOut(): Promise<void> {
-  const forgotten = forgetHosts();
-  try { await fetch(SIGN_OUT_URL, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}" }); } catch {}
-  await forgotten;
+  await forgetHosts(() => fetch(SIGN_OUT_URL, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}" }));
   await deleteDb(SITE_KEY_DB);
   location.reload();
 }

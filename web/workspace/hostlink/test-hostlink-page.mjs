@@ -349,7 +349,8 @@ try {
       for (const t of await others()) await B.send("Target.closeTarget", { targetId: t.targetId });
       if (!(await until(async () => (await others()).length === 0, 10_000))) throw new Error("the tabs of the parts before don't close");
     };
-    const fresh = async (own) => { meAnswer = null; const P = await B.tab(); await alone(P); await go(P, site + "/agents/"); await P.ev(`h.forget()`); await P.ev(`h.resetKey()`); if (own) await P.ev(`localStorage.setItem("sb-hosts-owner", "${own}")`); return P; };
+    // (its own question answered first: asked again after the forgetting, it would come after `own` too)
+    const fresh = async (own) => { meAnswer = null; const P = await B.tab(); await alone(P); await go(P, site + "/agents/"); await P.until(`!h.asking()`, 10_000); await P.ev(`h.forget()`); await P.ev(`h.resetKey()`); if (own) await P.ev(`localStorage.setItem("sb-hosts-owner", "${own}")`); return P; };
     // (a late answer, after somebody else signed in and paired in another tab; and after a sign-out)
     {
       const C = await fresh("acct-1");
@@ -389,15 +390,24 @@ try {
         ok(asked && quiet && (await owner(P)) === null && (await owner(T)) === null, `E-16.${n}: a second tab opened as the first signs out, ${what}: whose the hosts were isn't kept`, { asked, quiet, owner: await owner(T) });
         ok(P.errors.length === 0 && T.errors.length === 0, `E-16.${n}: no exceptions`, [P.errors, T.errors]);
       }
+      // (…and one that has closed again by then)
+      {
+        const P = await begin(), [p, done] = wait(); logoutWait = p; const left = await leave(P);
+        const T = await B.tab(); await go(T, site + "/agents/"); const kept = await seen(T, `localStorage.getItem("sb-hosts-owner") === "acct-1" && !h.asking()`, 5000);
+        await alone(P); done(); await left(); await seen(P, `!!document.querySelector(".sbacct-in") && !h.asking()`, 5000);
+        ok(kept && (await owner(P)) === null, "E-16.3: …nor what a tab closed since had kept", { kept, owner: await owner(P) });
+      }
       // (the site has signed them out and its word of it is late: the next person's own host, key and link, by then, stay)
       {
         const P = await begin(), [p, done] = wait(); logoutLate = p; const left = await leave(P); await until(() => !signedIn, 5000);
         acct = "acct-2"; signedIn = true;
         const N = await B.tab(); await go(N, site + "/agents/"); const paired = await pairIn(N), k = await N.ev(`h.publicKey()`), e = await N.ev(`h.epoch()`);
         const N2 = await B.tab(); await go(N2, pairingUrl(site, H2.pairing().query)); const had = await seen(N2, `!!${YES} && !h.asking()`, 5000);
+        // (not even for a moment: the first tab, loaded again, would put it back)
+        await N.ev(`(window.lost = 0, window.addEventListener("storage", (e) => { if (e.key === "sb-hosts-owner") window.lost++; }), true)`);
         done(); await left(); await new Promise((r) => setTimeout(r, 1500));
-        const now = { owner: await owner(N), hosts: await N.ev(`h.records().length`), key: (await N.ev(`h.publicKey()`)) === k, epoch: (await N.ev(`h.epoch()`)) - e, link: await N2.ev(`!!${YES}`), said: await N2.ev(TOAST) };
-        ok(paired && had && now.owner === "acct-2" && now.hosts === 1 && now.key && now.epoch === 0 && now.link && now.said === "", "E-17: a new person signed in and paired before the sign-out's answer came: nothing of theirs goes", now);
+        const now = { lost: await N.ev(`window.lost`), owner: await owner(N), hosts: await N.ev(`h.records().length`), key: (await N.ev(`h.publicKey()`)) === k, epoch: (await N.ev(`h.epoch()`)) - e, link: await N2.ev(`!!${YES}`), said: await N2.ev(TOAST) };
+        ok(paired && had && now.owner === "acct-2" && now.hosts === 1 && now.key && now.epoch === 0 && now.link && now.said === "" && now.lost === 0, "E-17: a new person signed in and paired before the sign-out's answer came: nothing of theirs goes", now);
       }
       // (a pairing link open in another tab: said once that it was stopped)
       {
@@ -419,6 +429,12 @@ try {
         const hear = async (from, n, id) => { await P.ev(`(window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-forget", newValue: "out ${from} ${n} ${id}" })), true)`); return `${await owner(P)} ${(await P.ev(`h.epoch()`)) - e}`; };
         const got = [await hear(t0, "a", "acct-2"), await hear(Date.now() + 1000, "b", "acct-1"), await hear(t0, "c", "acct-1"), await hear(t0, "c", "acct-1")];
         ok(got.join() === "acct-1 0,acct-1 0,null 1,null 1", "E-20: heard that a sign-out is done: this tab takes back what it kept of that person since it began; not somebody else's, nor what it kept before", got);
+        // (each word comes twice, and the second time of one may come after the first of the next)
+        const e2 = await P.ev(`h.epoch()`), twice = await P.ev(`(() => { for (const w of ["forget 9-a", "out ${t0} d acct-9", "forget 9-a", "out ${t0} d acct-9"]) window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-forget", newValue: w })); return h.epoch(); })()`);
+        ok(twice - e2 === 1, "E-20: …a sign-out and its end, each heard twice, in turn: one sign-out", twice - e2);
+        // (heard in the moment between keeping whose they are and going on)
+        const between = await P.ev(`(async () => { const real = navigator.locks.request.bind(navigator.locks); let n = 0; navigator.locks.request = async (...a) => { const r = await real(...a); if (!n++) window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-forget", newValue: "out ${t0} e acct-1" })); return r; }; try { return [...(await h.seen("acct-1")), n]; } finally { delete navigator.locks.request; } })()`);
+        ok(between.join() === "in,acct-1,0,2", "E-20: …heard as this tab has just kept whose they are: the site is asked again", between);
       }
       signedIn = true;
     }

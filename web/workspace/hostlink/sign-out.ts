@@ -8,6 +8,9 @@
 //   taken away again: never from the records' absence, which isn't a sign-out): each drops its
 //   links, and a connection still getting ready when it heard opens no socket. What it wrote in the moment between the
 //   forgetting and hearing of it (a record, a new key) it takes back then (undoOnForget).
+// - The site is asked to sign out after that, and till it has, it still says who is signed in, to any tab that asks. Once
+//   it has answered (signedOut), what it said of that person meanwhile goes too, in every tab, and an answer still on its
+//   way counts for nothing.
 // - A sign-in that ended by itself (expired, or ended on the server) isn't a sign-out: the same person usually comes
 //   back, and their hosts stay. So this browser keeps whose they are (OWNER_KEY, the account's id), and forgets them as
 //   soon as the site says that somebody else is signed in (askOwner, from ../account.ts):
@@ -125,12 +128,16 @@ type Links = { open: Set<() => void>; undo: (() => unknown)[]; epoch: number; li
   said?: string;
   /** the account another tab said is signed in, while this one was asking the site */
   named?: string;
-  /** the last word of another tab's that was heard (it comes twice, by the channel and by the storage) */
-  word?: string };
+  /** the last words of other tabs' that were heard (each comes twice, by the channel and by the storage) */
+  words: string[];
+  /** how many sign-outs are known to be done (signedOut) */
+  outs: number;
+  /** who this tab last kept as the hosts' owner, or found kept, and when */
+  kept?: { id: string; at: number } };
 // (one set per page: a chunk with its own copy of this module shares it, by this key)
 const KEY = Symbol.for("sagebrush.hostLinks");
 const g = globalThis as any;
-const links: Links = (g[KEY] ??= { open: new Set(), undo: [], epoch: 0, listening: false });
+const links: Links = (g[KEY] ??= { open: new Set(), undo: [], epoch: 0, listening: false, words: [], outs: 0 });
 
 /** Track an open (or opening) host connection: `close` ends it. Returns the untrack, for when it ends by itself. */
 export function trackLink(close: () => void): () => void {
@@ -171,7 +178,9 @@ function dropLinks(heard = false, why: "signed out" | "other" = "signed out") {
 
 /** Another tab forgot the hosts, and says why in `word` (forgetNow): a sign-out, or an account that is signed in now. */
 function heard(word: unknown) {
-  if (/^(other|forget) /.test(String(word))) { if (word === links.word) return; links.word = String(word); }
+  if (/^(other|forget|out) /.test(String(word))) { if (links.words.includes(String(word))) return; links.words = [...links.words.slice(-7), String(word)]; }
+  const done = /^out (\d+) \S+ (.*)$/s.exec(String(word));
+  if (done) return signedOut(done[2], Number(done[1]), true);
   const id = /^other \S+ (.*)$/s.exec(String(word))?.[1];
   // (this tab's own account, and this tab already knows it: what's here is that person's)
   if (id && id === links.me) return;
@@ -179,6 +188,17 @@ function heard(word: unknown) {
   // (nobody's in particular (ownerLeft), or still being asked: the answer says whose this tab is; or it's who the site
   //  told this tab too, so a link they're asked about here is their own. Else it's somebody else's, left open)
   dropLinks(true, id === "" || (id !== undefined && (links.asking || id === links.said)) ? "other" : "signed out");
+}
+
+/** The site has answered the sign-out of `id`, begun at `from`. Till then it still said that they're signed in, so each
+ *  tab that took its word since drops what came of it; an answer on its way is asked for again (stamp). Nothing else is
+ *  touched: somebody else may have signed in and paired by now. */
+function signedOut(id: string, from: number, heard = false) {
+  links.outs++;
+  if (links.kept?.id !== id || links.kept.at < from) return;
+  links.kept = undefined;
+  if (ownerNow() === id) try { localStorage.removeItem(OWNER_KEY); } catch {}
+  dropLinks(heard);
 }
 
 function listen() {
@@ -230,8 +250,11 @@ function forgetNow(id?: string) {
   try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); } catch {}
   if (!other) for (const k of [OWNER_KEY, HOST_EARLY]) { try { localStorage.removeItem(k); } catch {} }
   dropLinks(false, other ? "other" : "signed out");
-  const when = `${Date.now()}-${Math.random()}`, word = other ? `other ${when} ${id}` : `forget ${when}`;
-  // (on this tab's own channel, which doesn't hear its own message: this tab has dropped its links already)
+  const when = `${Date.now()}-${Math.random()}`;
+  tell(other ? `other ${when} ${id}` : `forget ${when}`);
+}
+/** Tell the other tabs (on this tab's own channel, which doesn't hear its own message: this tab has done its part). */
+function tell(word: string) {
   try { links.chan?.postMessage(word); } catch {}
   try { localStorage.setItem(FORGET_MARK, word); localStorage.removeItem(FORGET_MARK); } catch {}
 }
@@ -241,16 +264,30 @@ function forgetNow(id?: string) {
  * theirs, the host records (the pinned host keys) removed, and this browser's device key deleted. Called by sign-out
  * before the page reloads. All but the key's deletion is done as this returns its promise, which settles in a few
  * seconds at most. Never throws; safe with nothing paired, and when called again.
+ * `ask` asks the site to sign out: at once, not after the key's deletion, which a browser's storage can leave unanswered.
+ * Once that has ended, well or not, what the site said of this person meanwhile goes too (one it didn't sign out after
+ * all is the owner again as a page loads).
  */
-export async function forgetHosts(): Promise<void> {
+export async function forgetHosts(ask?: () => Promise<unknown>): Promise<void> {
+  const id = ownerNow() ?? links.said, from = Date.now();
   forgetNow();
-  await deleteAll();
+  const gone = deleteAll();
+  if (ask) {
+    try { await ask(); } catch {}
+    if (id) {
+      // (also what a tab closed since had kept)
+      if (ownerNow() === id) try { localStorage.removeItem(OWNER_KEY); } catch {}
+      signedOut(id, from);
+      tell(`out ${from} ${Math.random()} ${id}`);
+    }
+  }
+  await gone;
 }
 
 /** The id of the account this browser's hosts are of, as last known. */
 export const ownerNow = (): string | null => { try { return localStorage.getItem(OWNER_KEY); } catch { return null; } };
-/** What an answer is good for: no sign-out heard, and the same owner kept, since it was asked for. */
-const stamp = () => `${links.epoch} ${ownerNow()}`;
+/** What an answer is good for: no sign-out heard, or known to be done, and the same owner kept, since it was asked for. */
+const stamp = () => `${links.epoch}.${links.outs} ${ownerNow()}`;
 links.loaded ??= stamp();
 
 /** One tab at a time changes the owner, where the browser has locks. False when its turn doesn't come. */
@@ -266,8 +303,8 @@ async function inTurn<T>(run: () => Promise<T>): Promise<T | false> {
  *  old key's deletion isn't confirmed; "changed" when the answer is out of date. */
 const ownerSeen = (id: string, at: string) => inTurn(async (): Promise<boolean | "changed"> => {
   if (stamp() !== at) return "changed";
-  const was = ownerNow();
-  if (was === id) return true;
+  const was = ownerNow(), mine = () => { links.kept = { id, at: Date.now() }; return true; };
+  if (was === id) return mine();
   if (was !== null) {
     forgetNow(id);
     const now = stamp();
@@ -276,7 +313,7 @@ const ownerSeen = (id: string, at: string) => inTurn(async (): Promise<boolean |
   }
   // (a full storage: the last one's id goes all the same, and the hosts are the first account's seen after)
   try { localStorage.removeItem(OWNER_KEY); localStorage.setItem(OWNER_KEY, id); } catch {}
-  return true;
+  return mine();
 });
 
 /** Nobody is signed in, and a host is about to be paired: with none kept, the last account's id goes first (and its key),
@@ -307,7 +344,9 @@ async function settle(read: () => Promise<Answer>, first?: Promise<Answer>): Pro
     if (a.state !== "none") links.said = id || undefined;
     if (stamp() === at) {
       if (!id) { if (a.state === "out") links.me = undefined; return a.state === "out" ? "out" : "none"; }
-      const r = await ownerSeen(id, at);
+      let r = await ownerSeen(id, at);
+      // (a sign-out heard in the moment since: asked again)
+      if (r === true && links.kept?.id !== id) r = "changed";
       if (r === true) links.me = id;
       if (r !== "changed") return r ? "in" : "unsure";
     }
