@@ -142,6 +142,11 @@ for e in (SystemExit(7), SystemExit("bad"), SystemExit(), SystemExit(None), Syst
         assert type(g) is type(e) and (g.code, field(g), g.args, vars(g), getattr(g, "x", 0)) == (e.code, field(e), e.args, vars(e), getattr(e, "x", 0)), (g, g.code, field(g), vars(g))
     print(type(e).__name__, e.code, field(e), e.args)
 assert copy.copy(changed).note is changed.note and copy.deepcopy(changed).note is not changed.note
+# (a changed code isn't part of what is copied: args give it; an entry "code" of the dict is set as the attribute)
+changed.code = 9; vars(named)["code"] = 5
+for f in WAYS:
+    g, h = f(changed), f(named)
+    assert (g.code, g.args, vars(g)) == (1, (1,), {"note": [1]}) and (named.code, h.code, field(h), h.args, vars(h)) == (4, 5, 5, (4,), {"other": 5}), (g.code, vars(g), h.code, vars(h))
 try: SystemExit().__setstate__(3)
 except TypeError as x: print(x)
 raise copy.copy(SystemExit(7))
