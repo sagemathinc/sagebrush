@@ -1261,6 +1261,20 @@ def _reduction_items(items):
             return
 
 
+class _InternedMemo(dict):
+    """A memo that hands out the canonical object for each legacy one."""
+
+    def __init__(self, memo):
+        super().__init__(memo)
+        # (the id of a legacy object: that object, kept alive, and its replacement)
+        self.interned = {}
+
+    def __getitem__(self, key):
+        value = super().__getitem__(key)
+        entry = self.interned.get(id(value))
+        return value if entry is None else entry[1]
+
+
 class _Unpickler:
 
     def __init__(self, file, *, fix_imports=True,
@@ -1876,21 +1890,46 @@ class _Unpickler:
         setstate = getattr(inst, "__setstate__", _NoValue)
         if setstate is not _NoValue:
             setstate(state)
+        else:
+            slotstate = None
+            if isinstance(state, tuple) and len(state) == 2:
+                state, slotstate = state
+            if state:
+                inst_dict = inst.__dict__
+                intern = sys.intern
+                for k, v in state.items():
+                    if type(k) is str:
+                        inst_dict[intern(k)] = v
+                    else:
+                        inst_dict[k] = v
+            if slotstate:
+                for k, v in slotstate.items():
+                    setattr(inst, k, v)
+        # Legacy Sage parents were memoized by NEWOBJ before their
+        # defining data arrived. New pickles use REDUCE. Intern the old
+        # object too, including subsequent references from its elements.
+        cls = type(inst)
+        if not str(cls.__module__).startswith("_sage_"):
             return
-        slotstate = None
-        if isinstance(state, tuple) and len(state) == 2:
-            state, slotstate = state
-        if state:
-            inst_dict = inst.__dict__
-            intern = sys.intern
-            for k, v in state.items():
-                if type(k) is str:
-                    inst_dict[intern(k)] = v
-                else:
-                    inst_dict[k] = v
-        if slotstate:
-            for k, v in slotstate.items():
-                setattr(inst, k, v)
+        nf = sys.modules.get("_sage_nf")
+        padic = sys.modules.get("_sage_padic")
+        ext = sys.modules.get("_sage_padic_ext")
+        rel = sys.modules.get("_sage_nf_relative")
+        if nf is not None and cls is nf.NumberField_absolute:
+            canonical = nf._unique(inst)
+        elif ((padic is not None and (cls is padic.pAdicFieldCappedRelative or cls is padic.pAdicRingCappedRelative))
+              or (ext is not None and (cls is ext.EisensteinExtensionFieldCappedRelative
+                                       or cls is ext.EisensteinExtensionRingCappedRelative))
+              or (rel is not None and (cls is rel.NumberField_relative or cls is rel._RelativeElement))):
+            restore, args = cls.__reduce__(inst)
+            canonical = restore(*args)
+        else:
+            return
+        if canonical is not inst:
+            stack[-1] = canonical
+            if type(self.memo) is not _InternedMemo:
+                self.memo = _InternedMemo(self.memo)
+            self.memo.interned[id(inst)] = inst, canonical
     dispatch[BUILD[0]] = load_build
 
     def load_mark(self):

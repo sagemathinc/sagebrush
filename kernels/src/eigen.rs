@@ -5,7 +5,7 @@
 //! stored transposed, so that those walks are contiguous and the
 //! elementwise ones run two lanes at a time.
 
-use crate::{abs, axpy, axpy_neg, dot4, hypot, jsmax, ld, rot, sqrt, st};
+use crate::{abs, axpy, axpy_neg, hypot, jsmax, ld, rot, sqrt, st};
 use core::arch::wasm32::*;
 
 /// Euclidean norm of x[0..n], scaled to avoid overflow (nrm2 in the TS).
@@ -59,89 +59,203 @@ unsafe fn swap(x: *mut f64, y: *mut f64, len: usize) {
 
 // ------------------------------------------------------------------ QR
 
-/// Householder QR of the m x n matrix c, stored by columns (overwritten:
-/// R is on and above the diagonal).  v: k = min(m, n) columns of length m
-/// (Householder vectors), beta: k scalars, q: qc columns of length m
-/// receiving Q.  As qr() in the TS.
+/// The rounding error of p = v * v, exactly (Dekker's product: no fused multiply-add).
+#[inline(always)]
+fn square_error(v: f64, p: f64) -> f64 {
+    let t = 134217729.0 * v;
+    let h = t - (t - v);
+    let l = v - h;
+    h * h - p + 2.0 * h * l + l * l
+}
+
+/// Euclidean norm of x[0..n], its squares summed in double-double (nrm2Acc in the TS); NaN with a NaN in x.
+unsafe fn nrm2_acc(x: *const f64, n: usize) -> f64 {
+    let mut big = 0.0;
+    for i in 0..n {
+        let a = abs(*x.add(i));
+        if a.is_nan() {
+            return a;
+        }
+        if a > big {
+            big = a;
+        }
+    }
+    if big == 0.0 || !big.is_finite() {
+        return big;
+    }
+    let k = -ilogb(big);
+    let k1 = k / 2;
+    let (s1, s2) = (pow2(k1), pow2(k - k1));
+    let (mut hi, mut lo) = (0.0, 0.0);
+    for i in 0..n {
+        let v = *x.add(i) * s1 * s2;
+        let q = v * v;
+        let s = hi + q;
+        let bb = s - hi;
+        lo += hi - (s - bb) + (q - bb) + square_error(v, q);
+        hi = s;
+    }
+    let s = hi + lo;
+    let se = lo - (s - hi);
+    let mut r = sqrt(s);
+    r += (s - r * r - square_error(r, r * r) + se) / (2.0 * r);
+    r / s1 / s2
+}
+
+/// LAPACK's dlapy2 (lapy2 in the TS).
+fn lapy2(x: f64, y: f64) -> f64 {
+    if x.is_nan() {
+        return x;
+    }
+    if y.is_nan() {
+        return y;
+    }
+    let (x, y) = (abs(x), abs(y));
+    let (w, z) = if x > y { (x, y) } else { (y, x) };
+    if z == 0.0 || w > f64::MAX {
+        return w;
+    }
+    w * sqrt(1.0 + (z / w) * (z / w))
+}
+
+/// LAPACK's dlarfg on x[0..n] = [alpha; x] (larfg in the TS, which says what it does): x[0] becomes beta, the rest
+/// v; returns tau.
+unsafe fn larfg(x: *mut f64, n: usize) -> f64 {
+    const SAFMIN: f64 = f64::MIN_POSITIVE / (f64::EPSILON / 2.0);
+    if n <= 1 {
+        return 0.0;
+    }
+    let mut xnorm = nrm2_acc(x.add(1), n - 1);
+    if xnorm == 0.0 {
+        return 0.0;
+    }
+    let mut alpha = *x;
+    let signed = |v: f64, s: f64| if s.is_sign_negative() && !s.is_nan() { abs(v) } else { -abs(v) };
+    let mut beta = signed(lapy2(alpha, xnorm), alpha);
+    let mut knt = 0;
+    if abs(beta) < SAFMIN {
+        let r = 1.0 / SAFMIN;
+        loop {
+            knt += 1;
+            for i in 1..n {
+                *x.add(i) *= r;
+            }
+            beta *= r;
+            alpha *= r;
+            if !(abs(beta) < SAFMIN && knt < 20) {
+                break;
+            }
+        }
+        xnorm = nrm2_acc(x.add(1), n - 1);
+        beta = signed(lapy2(alpha, xnorm), alpha);
+    }
+    let mut t = (beta - alpha) / beta;
+    if abs(alpha - beta) > TOP {
+        let sc = 1.0 / (alpha * DOWN - beta * DOWN);
+        t = (beta * DOWN - alpha * DOWN) / (beta * DOWN);
+        for i in 1..n {
+            *x.add(i) = *x.add(i) * DOWN * sc;
+        }
+    } else {
+        let sc = 1.0 / (alpha - beta);
+        for i in 1..n {
+            *x.add(i) *= sc;
+        }
+    }
+    for _ in 0..knt {
+        beta *= SAFMIN;
+    }
+    *x = beta;
+    t
+}
+/// 2^1000 and 2^-60, as larfg in the TS.
+const TOP: f64 = f64::from_bits((1000 + 1023) << 52);
+const DOWN: f64 = f64::from_bits((1023 - 60) << 52);
+
+/// c[1..n] . v[1..n] in four partial sums, the last (n - 1) mod 4 terms their own sum, then c[0] (reflDot in the TS).
+#[inline(always)]
+unsafe fn refl_dot(c: *const f64, v: *const f64, n: usize) -> f64 {
+    let (mut a0, mut a1) = (f64x2_splat(0.0), f64x2_splat(0.0));
+    let mut i = 1;
+    while i + 4 <= n {
+        a0 = f64x2_add(a0, f64x2_mul(ld(c.add(i)), ld(v.add(i))));
+        a1 = f64x2_add(a1, f64x2_mul(ld(c.add(i + 2)), ld(v.add(i + 2))));
+        i += 4;
+    }
+    let s = f64x2_add(a0, a1);
+    let mut w = f64x2_extract_lane::<0>(s) + f64x2_extract_lane::<1>(s);
+    if i < n {
+        let mut t = *c.add(i) * *v.add(i);
+        i += 1;
+        while i < n {
+            t += *c.add(i) * *v.add(i);
+            i += 1;
+        }
+        w += t;
+    }
+    w + *c
+}
+
+/// LAPACK's dlarf1f from the left (larfLeft in the TS): (I - tau v v') on the `nc` columns of `c` (`ld` apart), v =
+/// [1, v[1..lv]], its trailing zeros and C's trailing zero columns left out.
+unsafe fn larf_left(v: *const f64, mut lv: usize, tau: f64, c: *mut f64, ld: usize, mut nc: usize) {
+    if tau == 0.0 {
+        return;
+    }
+    while lv > 1 && *v.add(lv - 1) == 0.0 {
+        lv -= 1;
+    }
+    while nc > 0 && (0..lv).all(|i| *c.add((nc - 1) * ld + i) == 0.0) {
+        nc -= 1;
+    }
+    for j in 0..nc {
+        let cj = c.add(j * ld);
+        let t = -tau * refl_dot(cj, v, lv);
+        *cj += t;
+        axpy(cj.add(1), v.add(1), t, lv - 1);
+    }
+}
+
+/// Householder QR of the m x n matrix a, stored by columns, as LAPACK's dgeqr2: R on and above the diagonal, the
+/// reflectors' vectors below it, tau their min(m, n) scalars.  With qc > 0, Q's first qc columns (min(m, n) <= qc <=
+/// m) in q, as dorg2r.  As qrLoops() in the TS.
 #[no_mangle]
-pub unsafe extern "C" fn dgeqr(c: *mut f64, m: usize, n: usize, v: *mut f64, beta: *mut f64, q: *mut f64, qc: usize) {
+pub unsafe extern "C" fn dgeqr(a: *mut f64, m: usize, n: usize, tau: *mut f64, q: *mut f64, qc: usize) {
     let k = if m < n { m } else { n };
     for j in 0..k {
-        let cj = c.add(j * m);
-        let norm = nrm2(cj.add(j), m - j);
-        let vj = v.add(j * m);
-        for i in 0..m {
-            *vj.add(i) = 0.0;
+        let x = a.add(j * m + j);
+        let t = larfg(x, m - j);
+        *tau.add(j) = t;
+        if j + 1 < n {
+            larf_left(x, m - j, t, x.add(m), m, n - j - 1);
         }
-        if norm == 0.0 {
-            *beta.add(j) = 0.0;
-            continue;
-        }
-        let alpha = if *cj.add(j) > 0.0 { -norm } else { norm };
-        // v = (x - alpha e_j) / (x_j - alpha) (entries at most 1: v.v does
-        // not underflow or overflow at extreme scales), as in the TS
-        // (from x / |x|: x_j - alpha itself overflows near 1e308)
-        let d = *cj.add(j) / norm - alpha / norm;
-        for i in j..m {
-            *vj.add(i) = *cj.add(i) / norm / d;
-        }
-        *vj.add(j) = 1.0;
-        let vv = dot4(vj.add(j), vj.add(j), m - j);
-        let b = if vv == 0.0 { 0.0 } else { 2.0 / vv };
-        for col in j..n {
-            let cc = c.add(col * m);
-            let mut sum = dot4(vj.add(j), cc.add(j), m - j);
-            sum *= b;
-            axpy_neg(cc.add(j), vj.add(j), sum, m - j);
-        }
-        *beta.add(j) = b;
     }
-    for col in 0..qc {
-        let qq = q.add(col * m);
-        for i in 0..m {
-            *qq.add(i) = 0.0;
-        }
-        if col < m {
-            *qq.add(col) = 1.0;
-        }
+    if qc == 0 {
+        return;
+    }
+    for i in 0..m * qc {
+        *q.add(i) = 0.0;
+    }
+    for j in 0..qc {
+        *q.add(j * m + j) = 1.0;
     }
     for j in (0..k).rev() {
-        let (vj, b) = (v.add(j * m), *beta.add(j));
-        if b == 0.0 {
-            continue;
+        let (v, t, x) = (a.add(j * m + j), *tau.add(j), q.add(j * m + j));
+        if j + 1 < qc {
+            larf_left(v, m - j, t, x.add(m), m, qc - j - 1);
         }
-        for col in 0..qc {
-            let qq = q.add(col * m);
-            let mut sum = dot4(vj.add(j), qq.add(j), m - j);
-            if sum == 0.0 {
-                continue;
-            }
-            sum *= b;
-            axpy_neg(qq.add(j), vj.add(j), sum, m - j);
+        *x = 1.0 - t;
+        for i in 1..m - j {
+            *x.add(i) = -t * *v.add(i);
         }
     }
 }
 
-/// Q^T B from dgeqr's reflectors, without forming Q: v (k columns of length
-/// m) and beta (k scalars) as dgeqr leaves them; B (m x nb, by columns) is
-/// overwritten by H_{k-1} ... H_1 H_0 B, the reflectors applied in
-/// increasing order.  As qrQtb() in the TS.
+/// Q' B from dgeqr's a and tau, without forming Q: the m x nb B (by columns) overwritten by H_{k-1} ... H_1 H_0 B.
 #[no_mangle]
-pub unsafe extern "C" fn dqtb(v: *const f64, beta: *const f64, m: usize, k: usize, b: *mut f64, nb: usize) {
+pub unsafe extern "C" fn dqtb(a: *const f64, tau: *const f64, m: usize, k: usize, b: *mut f64, nb: usize) {
     for j in 0..k {
-        let (vj, bj) = (v.add(j * m), *beta.add(j));
-        if bj == 0.0 {
-            continue;
-        }
-        for col in 0..nb {
-            let bb = b.add(col * m);
-            let mut sum = dot4(vj.add(j), bb.add(j), m - j);
-            if sum == 0.0 {
-                continue;
-            }
-            sum *= bj;
-            axpy_neg(bb.add(j), vj.add(j), sum, m - j);
-        }
+        larf_left(a.add(j * m + j), m - j, *tau.add(j), b.add(j), m, nb);
     }
 }
 
