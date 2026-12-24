@@ -248,7 +248,7 @@ const SEALED_ENV_B64_MAX = Math.ceil((64 << 10) / 3) * 4;
 const SAME = ["dseq", "t", "by", "op", "path", "to", "kind", "ref", "fid", "sha256", "size", "base", "parent"] as const;
 const sameOp = (a: WireOp, b: Record<string, unknown>) => SAME.every((k) => (a as Record<string, unknown>)[k] === b[k]);
 
-type Pending = { kind: "ops"; recs: OutboxRecord[] } | { kind: "index"; n?: number } | { kind: "rebuilt"; through: number } | { kind: "doc"; answer: (m: Record<string, unknown>) => void };
+type Pending = { kind: "ops"; recs: OutboxRecord[] } | { kind: "index"; n: number; after: number } | { kind: "rebuilt"; through: number } | { kind: "doc"; answer: (m: Record<string, unknown>) => void };
 type Conn = {
   ns: string;
   /** when anything was last heard on the socket (the liveness check's proof), and whether a check is waiting */
@@ -1000,7 +1000,7 @@ export class SyncClient {
       c.pulling = true;
       this.stats.pulls++;
       this.armIdle(c);
-      this.ask(c, { t: "pull_index", after: this.cursor }, { kind: "index", n: ++this.pullsAsked });
+      this.ask(c, { t: "pull_index", after: this.cursor }, { kind: "index", n: ++this.pullsAsked, after: this.cursor });
     }
     if (!c.pending.size) return;
     c.probing = true;
@@ -1037,6 +1037,13 @@ export class SyncClient {
     c.chain = c.chain.then(() => { if (this.conn === c && !this.stopped) f(); }).catch((e) => console.warn("sync:", e));
   }
 
+  /** `f` there too, and what it returns or throws, here (undefined if the connection has ended meanwhile). */
+  private inChain<T>(c: Conn, f: () => Promise<T>): Promise<T | undefined> {
+    const run = c.chain.then(() => (this.conn === c && !this.stopped ? f() : undefined));
+    c.chain = run.then(() => {}, () => {});
+    return run;
+  }
+
   private async index(c: Conn, m: Record<string, unknown>) {
     const asked = isNat(m.req) ? c.pending.get(m.req) : undefined;
     if (isNat(m.req)) {
@@ -1049,8 +1056,10 @@ export class SyncClient {
     if (m.more && m.ops.length === 0) return c.end("closed");
     // (a rebuild under way: only the pages its log asked for are read; the live index waits for its `done`)
     if (c.rebuilding) {
-      if (c.logMode && isNat(m.req)) return this.logPage(c, m.ops as Record<string, unknown>[], m.more);
-      return;
+      if (!c.logMode || asked?.kind !== "index") return;
+      // (and only from its own place: a live page asked for before it began has nothing of what comes before it)
+      if (asked.after === this.cursor) return this.logPage(c, m.ops as Record<string, unknown>[], m.more);
+      return this.pull(c);
     }
     // (halted: nothing of a page applied, one asked for before the halt included; the index stays where it stopped.
     // Every halt notebooks go on under (a sealed op, the sealed log full) is set on this chain, so none is set while
@@ -1323,7 +1332,7 @@ export class SyncClient {
     c.pulling = true;
     this.stats.pulls++;
     this.armIdle(c);
-    this.ask(c, { t: "pull_index", after: this.cursor }, { kind: "index", n: ++this.pullsAsked });
+    this.ask(c, { t: "pull_index", after: this.cursor }, { kind: "index", n: ++this.pullsAsked, after: this.cursor });
   }
 
   /** The seqs of the records accepted and awaiting their echo, lowest and highest (read in pages: the outbox is
@@ -2269,6 +2278,8 @@ export class SyncClient {
 
   private async rebuildPhases(c: Conn) {
     const yieldNow = () => new Promise<void>((ok) => setTimeout(ok, 0));
+    // (a live page being applied as it begins ends first: it moves the cursor and what is kept of the live index)
+    await this.inChain(c, async () => {});
     for (;;) {
       if (this.conn !== c || this.stopped) return;
       let p = await passOf(this.w, c.ns);
@@ -2306,11 +2317,19 @@ export class SyncClient {
       if (this.conn !== c || this.stopped) return;
       if (p.phase === "log") {
         // (the server's log from the pass's own cursor, through the usual pacing, every page to its end (discover))
-        this.cursor = await passCursor(this.w, c.ns);
-        c.logMode = true;
-        c.discover = true;
-        this.pull(c);
-        return;
+        // (between two messages, as its pages move the cursor too; asked to run again meanwhile (each kick asks), it only
+        // goes on; its last page read meanwhile, on to the next phase)
+        if (await this.inChain(c, async () => {
+          if ((await passOf(this.w, c.ns))?.phase !== "log") return false;
+          if (!c.logMode) {
+            this.cursor = await passCursor(this.w, c.ns);
+            c.logMode = true;
+            c.discover = true;
+          }
+          this.pull(c);
+          return true;
+        })) return;
+        continue;
       }
       if (p.phase === "capture") {
         while (!(await captureStep(this.w, c.ns))) await yieldNow();
@@ -2413,8 +2432,8 @@ export class SyncClient {
       c.resync = true;
       c.next = undefined;
       // (the index goes on from where the rebuild's own reading ended: a pass taken up again on this connection read none
-      // of it here, and the pages that came meanwhile were left)
-      this.cursor = Math.max(this.cursor, await cursorOf(this.w, c.ns));
+      // of it here, the pages that came meanwhile were left, and the live index it replaced may have read further)
+      this.cursor = await cursorOf(this.w, c.ns);
       this.pull(c);
       // (the view's debts, if any, replayed now: no page need arrive for them (D11 r4 §4))
       this.largeKick(c);
