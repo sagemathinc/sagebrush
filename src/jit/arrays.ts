@@ -282,23 +282,49 @@ export function wholeArrays(fn: Fn, dump: boolean): void {
     b.insts = out;
     for (const i of out) if (i.imm instanceof SliceStore) {
       const s = i.imm, own = made.has(i.args[0]), last = quiet(b, i);
-      i.imm = Object.assign((c: Ctx, a: NDArray, ...xs: any[]) => s.run(c, a, xs, own || (last && !c.deep)), { union: true, single: s.masked || i.args[i.args.length - 1].ty!.k !== "arr" ? "fast" : true });
+      i.imm = Object.assign((c: Ctx, a: NDArray, ...xs: any[]) => s.run(c, a, xs, own || (last && !c.deep)), { union: true, single: s.slow(i.args) ? "slow" : s.masked || i.args[i.args.length - 1].ty!.k !== "arr" ? "fast" : true, store: !s.masked });
     }
   }
 }
 
+/** Whether compiled code is faster on arrays of [short, long] rows, and what stores into parts of arrays do, if they are all it does to arrays. */
+export type Gain = [short: boolean, long: boolean, stores?: "rows" | "columns"];
 /**
- * Whether compiled code is faster on arrays of [short, long] rows. A function that does nothing but such operations
- * gains on short rows if it has a loop, and on long ones if the loops here are better than the interpreter's.
+ * A function that does nothing but such operations gains on short rows if it has a loop, and on long ones if the loops
+ * here are better than the interpreter's.
  */
-export function gain(fn: Fn): [short: boolean, long: boolean] {
+export function gain(fn: Fn): Gain {
   const blocks = rpo(fn), insts = blocks.flatMap(b => b.insts), loop = blocks.some(b => b.poll);
-  const kind = (i: Inst) => i.op === "callRuntime" ? (i.imm as { single?: boolean | "fast" }).single : undefined;
+  const kind = (i: Inst) => i.op === "callRuntime" ? (i.imm as { single?: boolean | "fast" | "slow" }).single : undefined;
   const plain = (i: Inst) => i.op === "callRuntime" ? !!kind(i) || !i.args.length || i.ty?.k === "none" :
     loop ? !["load", "store", "gather", "rng", "call"].includes(i.op) : ["const", "slice", "shape", "len", "item", "tuple"].includes(i.op);
-  return insts.some(kind) && insts.every(plain) ? [loop, insts.some(i => kind(i) === "fast")] : [true, true];
+  const light = (i: Inst) => plain(i) || ["load", "store", "gather"].includes(i.op), kinds = insts.filter(kind);
+  const stores = kinds.length > 0 && kinds.every(i => (i.imm as { store?: boolean }).store);
+  // (columns, and arrays into 2-D ones: keeping the old values costs as much as the store, which the interpreter does
+  // as fast. Loops without such stores gain: over elements in any case, over numbers unless the columns are long)
+  if (stores && kinds.some(i => kind(i) === "slow") && insts.every(light)) {
+    const at = new Map(blocks.map((b, k) => [b, k])), own: Inst[][] = [];
+    for (const end of blocks) for (const [head] of successors(end)) if (at.get(head)! <= at.get(end)!) {
+      const body = new Set([head, end]);
+      for (const x of body) if (x !== head) for (const b of blocks) if (successors(b).some(([to]) => to === x)) body.add(b);
+      const all = [...body].flatMap(b => b.insts);
+      if (!all.some(kind)) own.push(all);
+    }
+    return own.some(l => !l.every(plain)) ? [true, true] : [own.length > 0, false, "columns"];
+  }
+  return kinds.length && insts.every(plain) ? [loop, kinds.some(i => kind(i) === "fast"), stores ? "rows" : undefined] : [true, true];
 }
-export const LONG_ROW = 1000;
+/** Whether a call with these arrays gains. */
+export function gains([short, long, stores]: Gain, args: any[]): boolean {
+  let some = false;
+  for (const x of args) if (x instanceof NDArray) {
+    // (rows of an array in column order are columns)
+    if (stores && x.ndim === 2 && x.strides[1] !== 1) return false;
+    if (x.shape[x.ndim - 1] > LONG_ROW || (stores === "columns" && x.shape[0] > LONG_COLUMN)) some = true;
+  }
+  return some ? long : short;
+}
+export const LONG_ROW = 1000, LONG_COLUMN = 500;
 type Put = (d: any, k: number, v: number) => void;
 /**
  * How to store `n` elements of `a`. `own`: this call made it, and no rollback needs its old values. A small part of an
@@ -317,7 +343,8 @@ function quiet(b: Block, i: Inst | null): boolean {
 }
 /** Stores `value`, an array or a number, into all of `view`, which is `a` or a view of it. */
 function fill(c: Ctx, a: NDArray, view: NDArray, value: any, own: boolean): void {
-  const d = view.data, wide = view.ndim === 2, m = wide ? view.shape[0] : 1, n = view.shape[view.ndim - 1];
+  const d = view.data, wide = view.ndim === 2;
+  let m = wide ? view.shape[0] : 1, n = view.shape[view.ndim - 1];
   const down = wide ? view.strides[0] : 0, step = view.strides[view.ndim - 1];
   let e: any = null, r = 0, across = 0, rows = 0, truth = false;
   if (typeof value === "object") {
@@ -332,9 +359,16 @@ function fill(c: Ctx, a: NDArray, view: NDArray, value: any, own: boolean): void
     rows = v.ndim === 2 && v.shape[0] !== 1 ? v.strides[0] : 0;
   }
   if (m * n === 0) return;
+  // (rows that follow each other are one row)
+  if (wide && m > 1 && step === 1 && down === n && (e === null || (across === 1 && rows === n) || (across === 0 && rows === 0))) {
+    n *= m;
+    m = 1;
+  }
   let put = putter(c, a, m * n, own);
-  if (put && step === 1 && n > 4) {
-    for (let i = 0; i < m; i++) H.piece(c, d, view.offset + i * down, n);
+  // (rows of a few elements are kept column by column)
+  if (put && (n > 4 || m > 4)) {
+    if (n >= m || n > 4) for (let i = 0; i < m; i++) H.piece(c, d, view.offset + i * down, n, step);
+    else for (let j = 0; j < n; j++) H.piece(c, d, view.offset + j * step, m, down);
     put = null;
   }
   const flat = !put && step === 1 && n > 16;
@@ -355,6 +389,11 @@ function fill(c: Ctx, a: NDArray, view: NDArray, value: any, own: boolean): void
 /** a[key] = value for a key that names part of the array. */
 class SliceStore {
   constructor(readonly slices: boolean[], readonly masked: boolean, readonly to: Rep) {}
+  /** Whether it stores an array into a 2-D one, or elements that may be apart in memory. (`args`: array, keys, value.) */
+  slow(args: Value[]): boolean {
+    const s = this.slices, n = args.length, a = args[0].ty!;
+    return !this.masked && ((a.k === "arr" && a.rank === 2 && args[n - 1].ty!.k === "arr") || s.slice(0, -1).includes(true) || (s[s.length - 1] && args[n - 2].ty!.k !== "none"));
+  }
   run(c: Ctx, a: NDArray, xs: any[], own: boolean): null {
     const value = xs[xs.length - 1];
     let v = value;

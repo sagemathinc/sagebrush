@@ -67,13 +67,19 @@ export interface Ctx {
 const wider = (c: Ctx) => { if (c.bigints++ === 0 && c.timed) c.since = performance.now(); };
 export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, pieces: 0, gens: null, intr: false, rk: "", bigints: 0, timed: false, since: 0 });
 
+/** Old values of elements that are `step` apart. */
+class Strided {
+  constructor(readonly v: any, readonly step: number) {}
+}
 export function rollback(c: Ctx): void {
   // (newest first: two views can share memory)
   if (c.snaps !== null) for (const [d, copy] of [...c.snaps].reverse()) d.set(copy);
   const log = c.log;
   if (log !== null) for (let k = log.length - 3; k >= 0; k -= 3) {
-    if (typeof log[k + 2] === "object") log[k].set(log[k + 2], log[k + 1]);
-    else log[k][log[k + 1]] = log[k + 2];
+    const was = log[k + 2];
+    if (typeof was !== "object") log[k][log[k + 1]] = was;
+    else if (was instanceof Strided) for (let i = 0, p = log[k + 1]; i < was.v.length; i++, p += was.step) log[k][p] = was.v[i];
+    else log[k].set(was, log[k + 1]);
   }
   if (c.gens !== null) {
     for (const [g, s] of c.gens) {
@@ -434,10 +440,15 @@ export const H = {
     admitWork(c.snapBytes, "the JIT's rollback snapshots");
     c.snaps!.set(d, d.slice());
   },
-  /** `n` elements about to be stored over: kept, or of a small array, and once such pieces add up to an array, each array whole. */
-  piece(c: Ctx, d: any, k: number, n: number): void {
-    if (c.snaps === null && d.length > 4096 && (c.pieces += n) <= d.length) (c.log ??= []).push(d, k, d.slice(k, k + n));
-    else H.keep(c, d);
+  /** `n` elements, `step` apart, about to be stored over: kept, or of a small array, and once such pieces add up to an array, each array whole. */
+  piece(c: Ctx, d: any, k: number, n: number, step: number): void {
+    // (elements far apart cost several times what a copy of the whole array costs for each of its own)
+    if (c.snaps !== null || d.length <= 4096 || (c.pieces += step === 1 ? n : 4 * n) > d.length) return H.keep(c, d);
+    const log = (c.log ??= []);
+    if (step === 1) { log.push(d, k, d.slice(k, k + n)); return; }
+    const v = new d.constructor(n);
+    for (let i = 0, p = k; i < n; i++, p += step) v[i] = d[p];
+    log.push(d, k, new Strided(v, step));
   },
   /** An array about to be stored into as a whole: its data kept the first time in this call. */
   keep(c: Ctx, d: any): void {
