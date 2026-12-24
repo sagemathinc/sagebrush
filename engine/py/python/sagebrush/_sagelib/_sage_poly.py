@@ -2596,7 +2596,7 @@ class Polynomial:
         o = self._coerce(other)
         if o is None:
             # (a polynomial in the same variable over another ring, RR or AA: the
-            # result is in that ring, over RR the exact resultant rounded)
+            # result is in that ring, over RR the exact resultant of the two over RR, rounded)
             try:
                 if str(other.parent().gen()) != self._ring._name:
                     raise TypeError
@@ -2605,10 +2605,11 @@ class Polynomial:
                     return _sa().PolynomialRing(B, self._ring._name)(self.list()).resultant(other)
                 # (a real number's exact value: QQ(0.1) is the simplest fraction that rounds to it)
                 exact = _F if B is _sa().RDF else lambda c: c.exact_rational() if hasattr(c, "exact_rational") else c
-                o = Polynomial(self._qq_ring(), [_F(exact(c)) for c in other.list()])
+                # (both in B first: x - 100/3 and its image over RR have the resultant 0)
+                f, o = (Polynomial(self._qq_ring(), [_F(exact(c)) for c in p]) for p in (map(B, self.list()), other.list()))
             except (AttributeError, TypeError, ValueError, ArithmeticError):
                 raise TypeError("the resultant needs a polynomial in %s or a number" % self._ring._name) from None
-            return other.base_ring()(self.resultant(o))
+            return other.base_ring()(f.resultant(o))
         # (over QQ the result is in QQ, integral or not, as Sage's)
         over_qq = self._ring._base is QQ or o._ring._base is QQ
         a, b = self.change_ring(QQ), o.change_ring(QQ)

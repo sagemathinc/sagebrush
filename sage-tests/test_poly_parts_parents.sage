@@ -103,3 +103,18 @@ print("# units of square-free decompositions")
 for f in (2*x^2, x^2 - 1, R(3), 3*t^2*(t + 1), 3*t^2, -2*u^2, 3*v^2, 3*g^2, -2*z^2):
     P(f.squarefree_decomposition().unit()); print(f.squarefree_decomposition(), prod(f.squarefree_decomposition()) == f)
 P(lcm(QQ(0), x)); P(lcm([QQ(0), z, z + 1]))
+
+print("# real resultants: both polynomials over the real ring first")
+f = x - 100/3
+for B in (RR, RDF, RealField(100), RealField(20)):
+    h = B['x'](f)
+    P(f.resultant(h)); P((x^10*f).resultant(h)); P((x/3 + 1/7).resultant(B['x'](x/3 + 1/7))); P((x^2 - 1/3).resultant(h)); P(f.resultant(B['x'](1/3)))
+
+print("# the leading coefficient of a square-free decomposition")
+for A in (AA, QQbar):
+    c = A['u'].gen()
+    for f in (2*c, 2*c - 2, 3*c^2 - 3*c, 2*c^2, 2*c^2*(c - 1), 3*c^3*(c - 1)^2, -(c^2 + 1)^2, A(2).sqrt()*c, (3*c - 1)*(c + 2)^2):
+        d = f.squarefree_decomposition()
+        print(d, list(d), d.unit()[0], d.unit().parent() is f.parent(), prod(d) == f)
+    print(parent(A['u'](2).squarefree_decomposition().unit()))
+f = 2*t; print(f.squarefree_decomposition(), f.squarefree_decomposition().unit()[0])

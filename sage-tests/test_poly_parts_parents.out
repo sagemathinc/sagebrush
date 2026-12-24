@@ -153,3 +153,46 @@ x^2 - 1 True
 (-2) * z^2 True
 0 | Univariate Polynomial Ring in x over Rational Field
 0 | Univariate Polynomial Ring in z over Rational Field
+# real resultants: both polynomials over the real ring first
+0.000000000000000 | Real Field with 53 bits of precision
+0.000000000000000 | Real Field with 53 bits of precision
+0.000000000000000 | Real Field with 53 bits of precision
+1110.77777777778 | Real Field with 53 bits of precision
+0.333333333333333 | Real Field with 53 bits of precision
+0.0 | Real Double Field
+0.0 | Real Double Field
+0.0 | Real Double Field
+1110.7777777777778 | Real Double Field
+0.3333333333333333 | Real Double Field
+0.00000000000000000000000000000 | Real Field with 100 bits of precision
+0.00000000000000000000000000000 | Real Field with 100 bits of precision
+0.00000000000000000000000000000 | Real Field with 100 bits of precision
+1110.7777777777777777777777778 | Real Field with 100 bits of precision
+0.33333333333333333333333333333 | Real Field with 100 bits of precision
+0.00000 | Real Field with 20 bits of precision
+0.00000 | Real Field with 20 bits of precision
+0.00000 | Real Field with 20 bits of precision
+1110.8 | Real Field with 20 bits of precision
+0.33333 | Real Field with 20 bits of precision
+# the leading coefficient of a square-free decomposition
+2*u [(2*u, 1)] 1 True True
+2*u - 2 [(2*u - 2, 1)] 1 True True
+3*u^2 - 3*u [(3*u^2 - 3*u, 1)] 1 True True
+(2) * u^2 [(u, 2)] 2 True True
+(2*u - 2) * u^2 [(2*u - 2, 1), (u, 2)] 1 True True
+(3) * (u - 1)^2 * u^3 [(u - 1, 2), (u, 3)] 3 True True
+(-1) * (u^2 + 1)^2 [(u^2 + 1, 2)] -1 True True
+1.414213562373095?*u [(1.414213562373095?*u, 1)] 1 True True
+(3*u - 1) * (u + 2)^2 [(3*u - 1, 1), (u + 2, 2)] 1 True True
+Algebraic Real Field
+2*u [(2*u, 1)] 1 True True
+2*u - 2 [(2*u - 2, 1)] 1 True True
+3*u^2 - 3*u [(3*u^2 - 3*u, 1)] 1 True True
+(2) * u^2 [(u, 2)] 2 True True
+(2*u - 2) * u^2 [(2*u - 2, 1), (u, 2)] 1 True True
+(3) * (u - 1)^2 * u^3 [(u - 1, 2), (u, 3)] 3 True True
+(-1) * (u^2 + 1)^2 [(u^2 + 1, 2)] -1 True True
+1.414213562373095?*u [(1.414213562373095?*u, 1)] 1 True True
+(3*u - 1) * (u + 2)^2 [(3*u - 1, 1), (u + 2, 2)] 1 True True
+Algebraic Field
+2*t 1

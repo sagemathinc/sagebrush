@@ -6103,8 +6103,14 @@ class Polynomial_ff:
         if not self._c:
             raise ArithmeticError("square-free decomposition of 0 is not defined")
         self._need_field("the squarefree decomposition")
-        unit = self._c[-1]
-        return _FFFactorization(_sqf_items(self.monic()), unit if _is_ff_base(self._ring._base) else self._ring(unit), self._ring)
+        unit, items = self._c[-1], _sqf_items(self.monic())
+        if not _is_ff_base(self._ring._base):
+            if items and items[0][1] == 1 and not self._ring._base.characteristic():
+                # (Sage keeps the leading coefficient in the part of exponent 1: 2*u over AA)
+                items, unit = [(items[0][0] * unit, 1)] + list(items[1:]), self._ring._base(1)
+            if items:
+                unit = self._ring(unit)
+        return _FFFactorization(items, unit, self._ring)
 
     def radical(self):
         """The product of the squarefree parts, with the leading coefficient

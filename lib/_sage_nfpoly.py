@@ -1230,7 +1230,7 @@ class Polynomial_nf:
             groups[1] = groups[1] * unit
             unit = self._ring._base(1)
         items = sorted(groups.items())
-        return NFFactorization([(g, e) for e, g in items], self._ring(unit), self._ring)
+        return NFFactorization([(g, e) for e, g in items], self._ring(unit) if items else unit, self._ring)
 
 
 def _exact_int(e):
