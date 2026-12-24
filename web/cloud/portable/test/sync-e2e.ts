@@ -172,7 +172,7 @@ async function main(root: string): Promise<Row> {
   d1.ws.send(JSON.stringify(hello));
   await d1.wait((m) => m.t === "welcome");
   check((await d1.ask({ t: "ops", ops: [{ dseq: 1, t: 1, by: "person", op: "mkdir", path: "/gone", kind: "folder" }] })).t === "ack", "an op to delete", d1.msgs.slice(-2));
-  const pu = await fetch(s.url + "/api/sync/v1/delete", { method: "POST", headers: { cookie: cookie2, origin: s.url, "content-type": "application/json" }, body: JSON.stringify({ confirm: "delete", generation: en2.generation }) });
+  const pu = await fetch(s.url + "/api/sync/v1/delete", { method: "POST", headers: { cookie: cookie2, origin: s.url, "x-sagebrush-account": ACCOUNT2, "content-type": "application/json" }, body: JSON.stringify({ confirm: "delete", generation: en2.generation }) });
   const puBody = await pu.json() as Row;
   const OWNER2 = createHash("sha256").update("sagebrush-account\n" + ACCOUNT2).digest("hex");
   const db = new Database(join(dir, "share.sqlite"), { readonly: true });

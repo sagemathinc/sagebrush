@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { tapped } from "./wire.mjs";
 import { migrations as shareMigrations } from "../../share/migrations.mjs";
-import { dispatch } from "../../../miniflare-dispatch.mjs";
+import { dispatch } from "../../auth/dispatch-named.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(here, "../../../site/package.json"));

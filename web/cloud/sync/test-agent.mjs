@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { createHash, createHmac } from "node:crypto";
-import { dispatch } from "../../miniflare-dispatch.mjs";
+import { dispatch } from "../auth/dispatch-named.mjs";
 import { migrations as shareMigrations } from "../share/migrations.mjs";
 import { SCOPE_CASES } from "../../workspace/agent-scope-cases.mjs";
 

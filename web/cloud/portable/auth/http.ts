@@ -20,7 +20,8 @@ import { canonEmail } from "./email.ts";
 import { makeOtp, makeVerifier, normalizeOtp, PASSWORD_MAX_BYTES, passwordProblem, verify } from "./password.ts";
 import { admitSignup, blocked, fail, succeeded, type Gate } from "./limits.ts";
 import { readBounded } from "./body.ts";
-import { byEmail, byId, commitForcedChange, deletePending, insertAccount, issuePending, issueSession, livePending, liveSession, nowS, sessionLive, signUp, touchSession, PENDING, PENDING_S, SESSION, SESSION_ABS_S } from "./store.ts";
+import { browserOf } from "../../auth/fresh-grant.ts";
+import { byEmail, byId, commitForcedChange, deletePending, insertAccount, issuePending, issueSession, livePending, liveSession, nowS, sessionLive, sha256Hex, signUp, touchSession, PENDING, PENDING_S, SESSION, SESSION_ABS_S } from "./store.ts";
 import { change, enable, finish, lock, OpRefused, promote, setLimit, type Actor, type OpKind, type Revoke } from "./machine.ts";
 
 export interface AuthDeps {
@@ -105,7 +106,13 @@ export function safeReturn(v: string | null | undefined): string | null {
 const keep = (ret: string | null) => (ret ? `<input type="hidden" name="return" value="${esc(ret)}">` : "");
 const withReturn = (path: string, ret: string | null) => (ret ? `${path}?return=${encodeURIComponent(ret)}` : path);
 
-const loginPage = (signup: boolean, msg = "", ret: string | null = null) => page("Sign in", `${msg ? `<p class="e">${esc(msg)}</p>` : ""}<form method="post" action="/auth/login">${keep(ret)}<label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password (or one-time password)<input name="password" type="password" autocomplete="current-password" required></label><button class="go">Sign in</button></form>${signup ? `<div class="alt"><p>New here?</p><a href="${esc(withReturn("/auth/signup", ret))}">Create an account</a></div>` : ""}`);
+/** `confirming`: the person confirms the sign-in they have (web/auth-client/dialog.ts), so the new session replaces it:
+ * "tab", in the page's own tab, going back to it; "window", in one the page opened, which ends on CONFIRMED. The dialog's
+ * id isn't kept: there is no signed state here to carry it, and that page asks the server when the person comes back. */
+type Confirming = "tab" | "window" | null;
+const confirmingOf = (v: string | null): Confirming => (v === "tab" || v === "window" ? v : null);
+const CONFIRMED = "<p>Thanks, it's confirmed. You can close this window and go back to Sagebrush.</p>";
+const loginPage = (signup: boolean, msg = "", ret: string | null = null, confirming: Confirming = null) => page("Sign in", `${msg ? `<p class="e">${esc(msg)}</p>` : ""}<form method="post" action="/auth/login">${keep(ret)}${confirming ? `<input type="hidden" name="confirming" value="${confirming}">` : ""}<label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password (or one-time password)<input name="password" type="password" autocomplete="current-password" required></label><button class="go">Sign in</button></form>${signup ? `<div class="alt"><p>New here?</p><a href="${esc(withReturn("/auth/signup", ret))}">Create an account</a></div>` : ""}`);
 /** Sign-up's form; the name and the address typed are kept over a refusal, the passwords never */
 const SIGNUP = (msg = "", ret: string | null = null, was: { name: string; email: string } = { name: "", email: "" }) => page("Create an account", `${msg ? `<p class="e">${esc(msg)}</p>` : ""}<form method="post" action="/auth/signup">${keep(ret)}<label>Name<input name="name" autocomplete="name" maxlength="100" value="${esc(was.name)}"></label><label>Email<input name="email" type="email" autocomplete="username" required value="${esc(was.email)}"></label><label>Password (at least 15 characters)<input name="password" type="password" autocomplete="new-password" required></label><label>The same password again<input name="confirm" type="password" autocomplete="new-password" required></label><button class="go">Create account</button></form><div class="alt"><p>Have an account already?</p><a href="${esc(withReturn("/auth/login", ret))}">Sign in</a></div>`);
 /** The name an account shows: one line of text, at most 100 characters; null for anything else */
@@ -120,10 +127,15 @@ export async function handleAuth(req: Request, deps: AuthDeps): Promise<Response
   const url = new URL(req.url);
   const p = url.pathname, m = req.method, db = deps.db;
   const gate = deps.gate;
-  const LOGIN = (msg = "", ret: string | null = null) => loginPage(!!deps.signup, msg, ret);
+  const LOGIN = (msg = "", ret: string | null = null, confirming: Confirming = null) => loginPage(!!deps.signup, msg, ret, confirming);
   const jar = cookiesOf(req);
   const pending = livePending(db, jar.get(PENDING));
   const sameOrigin = req.headers.get("origin") === deps.origin;
+  /** a new session's cookie; the session is given this browser's name, for the account's list of confirmed sign-ins */
+  const sessionCookie = (token: string) => {
+    db.query("UPDATE sessions SET fresh_ua = ? WHERE token_hash = ?").run(browserOf(req.headers.get("user-agent")) || null, sha256Hex(token));
+    return cookie(SESSION, token, SESSION_ABS_S);
+  };
 
   // ---- a pending session reaches only its change and its sign-out, whatever else the request carries
   if (pending && !(p === "/auth/change-password" || p === "/auth/logout")) {
@@ -154,7 +166,7 @@ export async function handleAuth(req: Request, deps: AuthDeps): Promise<Response
   if (p.startsWith("/site-admin/")) return admin(req, url, deps);
   if (!p.startsWith("/auth/")) return null;
   if (p === "/auth/logout") return null; // core's, unchanged
-  if (p === "/auth/login" && m === "GET") return LOGIN("", safeReturn(url.searchParams.get("return")));
+  if (p === "/auth/login" && m === "GET") return LOGIN("", safeReturn(url.searchParams.get("return")), url.searchParams.get("reauth") !== "1" ? null : url.searchParams.has("popup") ? "window" : "tab");
   if (p === "/auth/change-password" && m === "GET") return pending ? CHANGE("", safeReturn(url.searchParams.get("return"))) : go("/auth/login");
   if (p === "/auth/signup" && !deps.signup) return new Response("not found", { status: 404 });
   if (p === "/auth/signup" && m === "GET") {
@@ -184,13 +196,13 @@ export async function handleAuth(req: Request, deps: AuthDeps): Promise<Response
     if (!v) return page("Create an account", `<p class="e">The site is busy. Try again in a moment.</p>`, 429);
     const s = signUp(db, { email, name: name || null, v });
     if (s === "exists") return SIGNUP("That email has an account here already. Sign in instead, or ask the site's admin to reset its password.", ret, was);
-    return go(ret ?? "/", [cookie(SESSION, s.token, SESSION_ABS_S)]);
+    return go(ret ?? "/", [sessionCookie(s.token)]);
   }
 
   if (p === "/auth/login" && m === "POST") {
     const f = await form(req);
     if (!f) return LOGIN("That form couldn't be read.");
-    const ret = safeReturn(f.get("return"));
+    const ret = safeReturn(f.get("return")), confirming = confirmingOf(f.get("confirming"));
     const email = canonEmail(f.get("email") ?? "");
     const password = f.get("password") ?? "";
     const addr = deps.addr(req);
@@ -202,13 +214,13 @@ export async function handleAuth(req: Request, deps: AuthDeps): Promise<Response
     if (!r) {
       // (an unknown, malformed, disabled or locked account fails the same way, after the same work)
       if (!fail(db, email, addr)) return page("Sign in", `<p class="e">Too many attempts. Try again later.</p>`, 429);
-      return LOGIN(WRONG, ret);
+      return LOGIN(WRONG, ret, confirming);
     }
     succeeded(db, x!.email_canon);
     // (x was read before scrypt: each issuance below re-reads the account in its own transaction and issues only if it
     // is still as verified, so a reset, disable or change that finished meanwhile issues nothing)
     const verified = { account_id: x!.account_id, credential_generation: x!.credential_generation };
-    const changed = () => LOGIN("This account changed while you were signing in. Sign in again.", ret);
+    const changed = () => LOGIN("This account changed while you were signing in. Sign in again.", ret, confirming);
     if (x!.must_change) {
       // (no pending authority while a normal session is live in this browser: it signs out first, through core's
       // sign-out, which ends its sockets before its row goes)
@@ -218,10 +230,11 @@ export async function handleAuth(req: Request, deps: AuthDeps): Promise<Response
       if (t === "full") return page("Sign in", `<p class="e">Too many sign-ins are waiting for a new password. Finish one, or try again in 15 minutes.</p>`, 429);
       return go(withReturn("/auth/change-password", ret), [cookie(PENDING, t, PENDING_S, true), cookie(SESSION, "", 0)]);
     }
-    const s = issueSession(db, verified);
+    const s = issueSession(db, verified, confirming ? liveSession(db, jar.get(SESSION))?.hash : undefined);
     if (s === "stale") return changed();
-    if (s === "cap") return LOGIN("This account is signed in on too many devices. Sign out of one first.", ret);
-    return go(ret ?? "/", [cookie(SESSION, s.token, SESSION_ABS_S)]);
+    if (s === "cap") return LOGIN("This account is signed in on too many devices. Sign out of one first.", ret, confirming);
+    const signedIn = [sessionCookie(s.token)];
+    return confirming === "window" ? page("Confirmed", CONFIRMED, 200, signedIn) : go(ret ?? "/", signedIn);
   }
 
   if (p === "/auth/change-password" && m === "POST") {
@@ -236,7 +249,7 @@ export async function handleAuth(req: Request, deps: AuthDeps): Promise<Response
     if (!v) return CHANGE("The site is busy. Try again in a moment.", ret);
     const s = commitForcedChange(db, pending.hash, pending.account, pending.generation, v);
     if (!s) return go("/auth/login", [cookie(PENDING, "", 0, true)]);
-    return go(ret ?? "/", [cookie(PENDING, "", 0, true), cookie(SESSION, s.token, SESSION_ABS_S)]);
+    return go(ret ?? "/", [cookie(PENDING, "", 0, true), sessionCookie(s.token)]);
   }
 
   if (p === "/auth/password" && m === "POST") {

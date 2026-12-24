@@ -116,7 +116,7 @@ async function signIn(account, { real = true, reauth = true } = {}) {
   const token = r.headers.getSetCookie().find((x) => x.startsWith("__Host-sb_session=")).split(";")[0].split("=")[1];
   const hash = sha(token), t = Math.floor(Date.now() / 1000);
   if (real) await R.db.prepare("UPDATE sessions SET kind = 'workos', validated = ?2, abs_expires = ?3 WHERE token_hash = ?1").bind(hash, t, t + 30 * 86400).run();
-  await R.db.prepare("UPDATE sessions SET reauth_ms = ?2 WHERE token_hash = ?1").bind(hash, reauth ? Date.now() : null).run();
+  await R.db.prepare("UPDATE sessions SET reauth_ms = ?2, fresh_until = ?2 + 900000 WHERE token_hash = ?1").bind(hash, reauth ? Date.now() : null).run();
   return { cookie: `__Host-sb_session=${token}`, hash, account };
 }
 /** a session of AUTH_PROVIDER "local" (a deployment's own password sign-in), made `ago` seconds ago, as that sign-in
@@ -163,6 +163,13 @@ async function cases() {
     const rn = await site("/admin/lti", { cookie: n.cookie });
     const pn = await post(n, "codes", { owner_ref: "o", form_token: "0".repeat(64) });
     c("W1.not-admin", rn.status === 403 && pn.status === 403, `a non-admin: ${rn.status}, its POST ${pn.status}`);
+    // (a stale non-admin too: the pages' own gate comes first, so that the attempt is recorded (one row an hour
+    // for an account, so the one from above goes first); it says no more than opening /admin does)
+    await R.db.prepare("UPDATE sessions SET reauth_ms = ?2, fresh_until = ?2 + 900000 WHERE token_hash = ?1").bind(n.hash, Date.now() - 6 * 60_000).run();
+    const denied = async () => Number((await R.db.prepare("SELECT COUNT(*) AS n FROM admin_views WHERE admin_id = ?1 AND detail = 'not-admin'").bind(NOT_ADMIN).first()).n);
+    await R.db.prepare("DELETE FROM admin_views WHERE admin_id = ?1 AND view = 'denied'").bind(NOT_ADMIN).run();
+    const ps = await post(n, "codes", { owner_ref: "o", form_token: "0".repeat(64) });
+    c("W1.not-admin", ps.status === 403 && /not an admin/.test(ps.text) && (await denied()) === 1, `a non-admin whose sign-in is 6 minutes old: ${ps.status}, recorded ${await denied()}`);
     const d = await signIn(ADMIN2, { real: false });
     const rd = await site("/admin/lti", { cookie: d.cookie });
     c("W1.dev-session", rd.status === 403, `DEV's test sign-in, of a listed account: ${rd.status}`);
@@ -183,14 +190,17 @@ async function cases() {
     const noReauth = await signIn(ADMIN, { reauth: false });
     const t2 = (await tokens(noReauth)).out.codes[0];
     r = await post(noReauth, "codes", { ...f, form_token: t2 });
-    c("W3.reauth", r.status === 403 && /sign in again/.test(r.text), `no re-authentication within 5 minutes: ${r.status}`);
+    c("W3.reauth", r.status === 401 && /sign in again/.test(r.text), `no re-authentication within 5 minutes: ${r.status}`);
     const staleReauth = await signIn(ADMIN);
-    await R.db.prepare("UPDATE sessions SET reauth_ms = ?2 WHERE token_hash = ?1").bind(staleReauth.hash, Date.now() - 6 * 60_000).run();
+    await R.db.prepare("UPDATE sessions SET reauth_ms = ?2, fresh_until = ?2 + 900000 WHERE token_hash = ?1").bind(staleReauth.hash, Date.now() - 6 * 60_000).run();
     const t2b = (await tokens(staleReauth)).out.codes[0];
     r = await post(staleReauth, "codes", { ...f, form_token: t2b });
-    c("W3.reauth", r.status === 403, `a re-authentication 6 minutes old: ${r.status}`);
+    c("W3.reauth", r.status === 401 && /reauth=1/.test(r.text), `a re-authentication 6 minutes old: ${r.status}`);
     r = await post(a, "codes", { ...f });
     c("W3.no-token", r.status === 403, `no form token: ${r.status}`);
+    // (a form that names another account than the session's: said as that, with no sign-in asked for)
+    r = await post(a, "codes", { ...f }, { ...SAME, "x-sagebrush-account": "another" });
+    c("W3.account", r.status === 409 && /another account/.test(r.text) && !/sign in again/.test(r.text), `another account named: ${r.status}`);
     const other = await signIn(ADMIN);
     const t3 = (await tokens(other)).out.codes[0];
     r = await post(a, "codes", { ...f, form_token: t3 });
@@ -428,7 +438,7 @@ async function cases() {
     const old = await localSession(ADMIN, 6 * 60);
     const po = await tokens(old, "/admin/lti");
     const ro = await post(old, "codes", { owner_ref: "ownerL", owner_kind: "license", preset: "moodle", bootstrap_hosts: "lms.vmtest", form_token: po.out.codes?.[0] ?? "" });
-    c("W10.local", ro.status === 403 && ro.headers.get("x-reauth") === "/auth/login?return=%2Fadmin%2Flti", `local: one signed in 6 minutes ago is sent to local sign-in (${ro.status} ${ro.headers.get("x-reauth")})`);
+    c("W10.local", ro.status === 401 && ro.text.includes("/auth/login?return=%2Fadmin%2Flti") && !ro.text.includes("reauth=1"), `local: one signed in 6 minutes ago is sent to local sign-in (${ro.status} ${ro.text.slice(0, 160)})`);
   }
   // W6: unbound, inert
   {
@@ -460,10 +470,11 @@ const CONTROLS = [
   ["K21", [[L, "${esc(r.policy_digest)}${policy}", "${esc(r.policy_digest)}"], [L, "</td></tr>`);", "</td></tr>${policy}`);"]], ["W7.policy-shown"]],
   ["K16", [[L, "export const FORM_TOKENS_MAX = 1000;", "export const FORM_TOKENS_MAX = 200;"]], ["W8.many"]],
   ["K17", [[L, "a.status >= 500 ? 502 : a.status >= 400 ? a.status : 502, req.method", "200, req.method"]], ["W9.passthrough"]],
-  ["K18", [[L, '(who.kind === "local" ? who.created * 1000 : who.reauthMs)', "who.reauthMs"]], ["W10.local"]],
+  ["K18", [[L, 'who.kind === "local" ? { reauthMs: who.created * 1000, freshUntil: who.created * 1000 + FRESH_DEFAULT_MS } : who', "who"]], ["W10.local"]],
   ["K12", [[L, '  if (bundle ? ctype !== "multipart/form-data" : ctype !== "application/x-www-form-urlencoded") return g.refuse(415, "unsupported form");\n', ""]], ["W3.ctype"]],
-  ["K2", [[L, " || !(g.now() * 1000 - fresh <= LTI_REAUTH_MS)", ""]], ["W3.reauth", "W3.nothing", "W3.reused", "W10.local"]],
-  ["K2b", [[L, "  if (fresh === null || !(g.now() * 1000 - fresh <= LTI_REAUTH_MS)) return", "  if (false) return"]], ["W3.reauth", "W3.nothing", "W3.reused", "W10.local"]],
+  ["K2", [[L, "requireFresh(req, url.pathname, {", 'requireFresh({ method: "GET", headers: req.headers }, url.pathname, {']], ["W3.reauth", "W3.account", "W3.nothing", "W3.reused", "W10.local"]],
+  ["K2b", [[L, "  if (stale) return", "  if (false) return"]], ["W3.reauth", "W3.nothing", "W3.reused", "W10.local"]],
+  ["K2c", [[L, "  if (stale?.status === 409) return", "  if (false) return"]], ["W3.account"]],
   ["K3", [[Q, " AND session = ?3 AND form = ?4", " AND ?3 IS NOT NULL AND form = ?4"]], ["W3.other-session", "W3.nothing", "W3.reused"]],
   ["K4", [[Q, " AND form = ?4 AND expires >= ?5", " AND ?4 IS NOT NULL AND expires >= ?5"]], ["W3.other-form", "W3.nothing", "W3.reused"]],
   ["K5", [[Q, " AND expires >= ?5 RETURNING form_id", " AND ?5 IS NOT NULL RETURNING form_id"]], ["W3.expired", "W3.nothing", "W3.reused"]],
