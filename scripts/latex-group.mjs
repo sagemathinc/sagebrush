@@ -251,7 +251,9 @@ export const LATEX_LAZY_CAPS = {
   // Framed and tcolorbox, fetched on first use. Measured 4,856 / 2,220 bytes, plus 64.
   // Dec 20, brackets inside declared values (braced values kept as they are) and \tcbox in math (5,131 / 2,333 measured,
   //  + 64 each)
-  BOXES: { label: "the LaTeX boxes chunk", raw: 5195, gzip: 2397 },
+  // Dec 24, \tcbuselibrary said by the renderer, the machine's own command loading its libraries (5,344 / 2,393 measured,
+  //  + 64 each)
+  BOXES: { label: "the LaTeX boxes chunk", raw: 5408, gzip: 2457 },
   // (journal classes' front matter: engine/frontmatter.mjs, the worker's, fetched when a document's class is revtex,
   //  aastex or elsarticle; lazy: an article never pays for it. 8,972 / 3,498: Dec 18 2026, the review's third round:
   //  8,908 / 3,434 measured with bun 1.4.4 + 64 (the review's measurements have equalled these))

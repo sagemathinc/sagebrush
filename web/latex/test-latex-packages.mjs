@@ -67,8 +67,8 @@ Before \tcbox{Short} after`);
   const [normal, styled, one, two, empty, before, short, after] = t.chunks;
   check("tcolorbox-package", !t.problems.length && !/colback|fonttitle|#1/.test(t.html), t.problems);
   check("tcolorbox-defaults", /width:100%;border:0.5mm solid rgb\(64,64,64\);border-radius:1.5mm;background:rgb\(242,242,242\).*Defaults/.test(normal), normal);
-  check("tcolorbox-colors", /border:1.00pt solid rgb\(179,95,0\).*background:rgb\(250,250,230\).*tcb-title.*background:rgb\(179,95,0\)/.test(styled), styled);
-  check("tcolorbox-title", /class="b" style="color:#d00">Read, then <\/span><span class="b it" style="color:#d00">solve<\/span>/.test(styled), styled);
+  check("tcolorbox-colors", /border:1.00pt solid rgb\(179,90,0\).*background:rgb\(255,255,230\).*tcb-title.*background:rgb\(179,90,0\)/.test(styled), styled);
+  check("tcolorbox-title", /class="b" style="color:#f00">Read, then <\/span><span class="b it" style="color:#f00">solve<\/span>/.test(styled), styled);
   check("tcolorbox-dimensions", styled?.includes("width:75.00%;height:56.91pt") && styled.includes("border-radius:calc(5.69pt - -1.00pt)"), styled);
   check("tcolorbox-insets-alignment", styled?.includes('padding:calc(8.54pt - -1mm) calc(5.69pt - -1mm) calc(11.38pt - -1mm) calc(2.85pt - -1mm)"><div class="p ni al-c">Centered</div>'), styled);
   check("newtcolorbox-default", /solid rgb\(128,128,128\);border-radius:0;.*color:#fff">Result, part A<.*>One</.test(one), one);
@@ -85,17 +85,17 @@ Before \tcbox{Short} after`);
   // pdfLaTeX: title "Problem [5 points]" and "Solve." on yellow: a bracket in a declared value doesn't end the options
   const pts = boxes("points", String.raw`\usepackage{tcolorbox}
 \newtcolorbox{problem}[1]{title=Problem [#1 points],colback=yellow}`, String.raw`\begin{problem}{5}Solve.\end{problem}`);
-  check("newtcolorbox-bracket-in-value", !pts.problems.length && />Problem \[5 points\]</.test(pts.html) && /background:#cc0/.test(pts.html) && />Solve\.</.test(pts.html) && !/colback/.test(pts.html), pts);
+  check("newtcolorbox-bracket-in-value", !pts.problems.length && />Problem \[5 points\]</.test(pts.html) && /background:#ff0/.test(pts.html) && />Solve\.</.test(pts.html) && !/colback/.test(pts.html), pts);
   // pdfLaTeX: a yellow 6 cm box titled "Score [3]"; a bold title. Already-braced values are kept, not wrapped again
   const braced = boxes("braced", String.raw`\usepackage{tcolorbox}
 \newtcolorbox{mybox}[1]{title={Score [#1]},colback={yellow},width={6cm}}
 \newtcolorbox{examplebox}{title=Example,fonttitle={\bfseries}}`, String.raw`\begin{mybox}{3}Body\end{mybox}
 \begin{examplebox}Text\end{examplebox}`);
-  check("newtcolorbox-braced-values", /width:170\.7\d*pt|width:6cm/.test(braced.html) && /background:#cc0/.test(braced.html) && />Score \[3\]</.test(braced.html) && /class="b"[^>]*>Example</.test(braced.html), braced.html);
+  check("newtcolorbox-braced-values", /width:170\.7\d*pt|width:6cm/.test(braced.html) && /background:#ff0/.test(braced.html) && />Score \[3\]</.test(braced.html) && /class="b"[^>]*>Example</.test(braced.html), braced.html);
   // pdfLaTeX: "A [B] C" on yellow at 6 cm: groups at both ends that are not one group are still braced
   const ends = boxes("ends", String.raw`\usepackage{tcolorbox}
 \newtcolorbox{ends}{title={A} [B] {C},colback={yellow},width={6cm}}`, String.raw`\begin{ends}Body\end{ends}`);
-  check("newtcolorbox-braced-ends-not-whole", />A \[B\] C</.test(ends.html) && /background:#cc0/.test(ends.html) && /width:170\.7\d*pt/.test(ends.html) && />Body</.test(ends.html), ends.html);
+  check("newtcolorbox-braced-ends-not-whole", />A \[B\] C</.test(ends.html) && /background:#ff0/.test(ends.html) && /width:170\.7\d*pt/.test(ends.html) && />Body</.test(ends.html), ends.html);
   // pdfLaTeX: "x = 42" with 42 boxed; the options are not typeset
   // (KaTeX's own markup, so not the box-markup check: the sanitizer only normalizes its inline styles)
   const m = { html: new Engine().update("\\documentclass{article}\n\\usepackage{tcolorbox}\n\\begin{document}\n$x=\\tcbox[on line,colback=yellow]{42}$\n\\end{document}").chunks.join("") };
@@ -117,8 +117,13 @@ Before \tcbox{Short} after`);
 \tcbuselibrary{skins,breakable}
 \newtcolorbox{task}[1][]{colframe=blue,#1}`, String.raw`\begin{task}[title={Check, me},breakable,enhanced]Body\end{task}
 \tcbox[colback=yellow!10,sharp corners]{Tag}`);
-  check("box-unsupported-still-drawn", /solid #00c.*>Check, me<.*>Body<.*width:fit-content.*background:rgb\(250,250,230\).*?>Tag</.test(b.html), b.html);
+  check("box-unsupported-still-drawn", /solid #00f.*>Check, me<.*>Body<.*width:fit-content.*background:rgb\(255,255,230\).*?>Tag</.test(b.html), b.html);
   check("box-unsupported-named", b.problems.map((p) => p.kind + ":" + p.name).join("|") === "unsupported-library:tcbuselibrary{skins,breakable}|unsupported-option:tcolorbox breakable|unsupported-option:tcolorbox enhanced", b.problems);
+  // (said only of tcolorbox's own command, once it is loaded: not of a document's, nor of one TeX doesn't know)
+  const lib = (pre, body = "Text") => boxes("library", pre, body).problems.map((p) => p.kind + ":" + p.name).join("|");
+  check("box-library-macro", lib("\\usepackage{tcolorbox}\\newcommand{\\libs}{most}\\tcbuselibrary{\\libs}") === "unsupported-library:tcbuselibrary{most}");
+  check("box-library-not-loaded", lib("\\tcbuselibrary{skins}") === "precommand:tcbuselibrary");
+  check("box-library-own", lib("\\newcommand{\\tcbuselibrary}[1]{(#1)}", "A \\tcbuselibrary{skins}") === "");
 }
 
 {
@@ -131,7 +136,7 @@ Before \tcbox{Short} after`);
 \tcbox[title=Badge,colback=white,colframe=red,boxrule=0pt]{Word}`);
   check("box-package-option", nested.problems.length === 1 && nested.problems[0].kind === "unsupported-option" && nested.problems[0].name === "tcolorbox skins", nested.problems);
   check("box-nested", /width:100.00%;.*border-radius:0 0 1.5mm 1.5mm;background:rgb\(230,230,230\).*Note B.*al-r">Outer.*class="framed".*Inner.*Note A.*Last/.test(nested.html), nested.html);
-  check("tcbox-title", /width:fit-content;border:0.00pt solid #d00.*Badge.*Word/.test(nested.html), nested.html);
+  check("tcbox-title", /width:fit-content;border:0.00pt solid #f00.*Badge.*Word/.test(nested.html), nested.html);
 }
 
 // pdfLaTeX, article (TeX Live 2023). A macro can supply the text of a value or body,
@@ -160,7 +165,7 @@ Before \tcbox{Short} after`);
     String.raw`\begin{res}Body\end{res}\begin{tcolorbox}[title=\foo]Direct\end{tcolorbox}`);
   check("box-title-commas", !titles.problems.length && /tcb-title.*>Foo, Bar<.*>Body<.*tcb-title.*>Foo, Bar<.*>Direct</.test(titles.html), titles);
   const delimiters = boxes("delimiters", tc + "\\newcommand{\\foo}{A, B]C=D}", "\\begin{tcolorbox}[title=\\foo,colback=red]After\\end{tcolorbox}");
-  check("box-title-delimiters", !delimiters.problems.length && /background:#d00.*>A, B\]C=D<.*>After</.test(delimiters.html), delimiters);
+  check("box-title-delimiters", !delimiters.problems.length && /background:#f00.*>A, B\]C=D<.*>After</.test(delimiters.html), delimiters);
   const res = "\\begin{res}One\\end{res}";
   const init = boxes("init", tc + "\\newtcolorbox[no counter]{res}{title=Result}", res);
   const warnings = (r) => r.problems.map((p) => p.kind + ":" + p.name).join("|");

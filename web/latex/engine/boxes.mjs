@@ -83,7 +83,8 @@ export function definitions({ CAT, mkChar, catOf, SPACE_TOK }) {
     add("tcbox", function () { this.mark({ k: "box", cmd: "tcbox" }); boxArgs(this, true); });
     add("newtcolorbox", newBox);
     add("tcbset", function () { ignored(this, this.readArgRaw()); });
-    add("tcbuselibrary", function () { report(this, "unsupported-library", "tcbuselibrary{" + this.readArgString() + "}"); });
+    // (\tcbuselibrary is the machine's own, which loads what a library brings and hands the command on: said below)
+    this.mark({ k: "box", cmd: "library" });
   };
 }
 
@@ -147,7 +148,15 @@ function tcolorbox(r, o, kids, ctx, flow, small) {
   flow.noindent = true;
 }
 
-export function install(proto, cmds, cssDim) {
+export function install(proto, cmds, cssDim, commands) {
+  // Only once tcolorbox is loaded from TeX, not by the document's own file or not at all.
+  cmds.library = function (nodes, i) { this.boxLibrary = true; return i; };
+  commands.tcbuselibrary = function (nodes, i, ctx, flow) {
+    if (!this.boxLibrary) { this.unk("tcbuselibrary", flow, ctx.st); return i; }
+    const [a, j] = this.arg(nodes, i);
+    this.prePush({ kind: "unsupported-library", name: "tcbuselibrary{" + this.str(a) + "}", ...this.where() });
+    return j;
+  };
   proto.boxEnv = function ({ env, kids }, ctx, flow) {
     if (env === "tcolorbox") {
       const [opt, j] = this.arg(kids, -1);

@@ -112,7 +112,7 @@ export function installExam(m) { exam = m.install({ alph, roman, cssDim, fitsBox
 const boxCmds = {};
 export function installBoxes(m) {
   Machine.prototype.boxPackage = m.definitions({ CAT, mkChar, catOf, SPACE_TOK });
-  m.install(Renderer.prototype, boxCmds, cssDim);
+  m.install(Renderer.prototype, boxCmds, cssDim, CMDS);
 }
 // the math fix-ups (engine/mathfix.mjs: macros and column specifications for what KaTeX lacks) are installed by the
 // host as beamer's code is: until then a formula KaTeX failed on, or with a command it doesn't know, says the render
