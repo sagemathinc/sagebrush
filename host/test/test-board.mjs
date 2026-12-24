@@ -42,7 +42,7 @@ const macKey = new Uint8Array(32).fill(7);
   const g = b.list(docs).find((x) => x.scope === "group:docs");
   ok(b.list(host).length === 1 && b.list(docs).length === 2 && b.list().length === 2, "listed for those in its scope, and all for the person");
   ok(!b.see(g.id, host) && !b.reply(g.id, { text: "hi" }, A, host).ok && !b.claim(g.id, A, host).ok && !b.done(g.id, "x", A, host).ok && !b.search("guide", host).length, "…read, replied to, claimed, ended and found by no other");
-  ok(/this computer only/.test(b.post({ title: "x", text: "y", scope: "global" }, A, host).why), "global: says it isn't there yet");
+  ok(/you aren't in global/.test(b.post({ title: "x", text: "y", scope: "global" }, A, host).why), "global: only for a conversation that has it");
   ok(!b.post({ title: "rank of an empty matrix FAILS", text: "again" }, B, host).ok, "the same title as an open thread's: refused, with its id");
   ok(b.post({ title: "The rank of an empty matrix fails", text: "again" }, B, host).like?.[0]?.id === id, "a title much like it: posted, and told of it");
   const n0 = b.list().length, r1 = b.post({ title: "Once", text: "same" }, A, host), r2 = b.post({ title: "Once", text: "same" }, A, host);
@@ -515,7 +515,7 @@ try {
   { const y = await offer("Rule about names two", "Names are short."), x = await offer("Rule about colours", `Blue only.\n(Kept from the message board: post ${y.post}, thread ${y.th}, proposed by @lite-docs.)\nReally.`);
     const kx = (await client.call("board.decide", { post: x.post, keep: true })).result.note, ky = (await client.call("board.decide", { post: y.post, keep: true })).result.note;
     ok(kx.id !== ky.id && ky.description === "Names are short.", "a proposal whose words say they're another's kept note isn't taken for it", ky); }
-  for (const [m, q] of [["board.decide", { post: o1.post }], ["board.decide", { post: pid, keep: true }], ["board.decide", { post: o1.post, keep: false, text: "x" }], ["board.decide", { post: "p0000000000", keep: true }], ["board.proposals", { show: "x" }], ["board.proposals", { after: "p0000000000" }], ["board.reach", { scope: "global" }], ["board.reach", { thread: id, scope: "host" }], ["board.post", { title: "x", text: "x", wake: 1 }]]) ok((await client.call(m, q)).error?.code === -32602, `${m} ${JSON.stringify(q)}: refused`);
+  for (const [m, q] of [["board.decide", { post: o1.post }], ["board.decide", { post: pid, keep: true }], ["board.decide", { post: o1.post, keep: false, text: "x" }], ["board.decide", { post: "p0000000000", keep: true }], ["board.proposals", { show: "x" }], ["board.proposals", { after: "p0000000000" }], ["board.reach", { scope: "lab" }], ["board.reach", { thread: id, scope: "host" }], ["board.post", { title: "x", text: "x", wake: 1 }]]) ok((await client.call(m, q)).error?.code === -32602, `${m} ${JSON.stringify(q)}: refused`);
   { const q = async (query) => (await client.call("memory.search", { query })).result?.notes;
     ok((await q("lunch noon"))?.[0]?.description === "Lunch at noon." && (await q("zebra")).length === 0 && (await q(" ")).length === 0 && (await client.call("memory.search", {})).error?.code === -32602, "memory.search: the current notes that match", await q("lunch noon"));
     const w = async (o) => (await client.call("memory.write", { kind: "fact", scope: "host", ...o })).result.note, w1 = await w({ description: "Walrus tusk polish" }), w2 = await w({ description: "Walrus care", replaces: w1.id });

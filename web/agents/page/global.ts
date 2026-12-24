@@ -19,6 +19,13 @@ const watched = new Map<HostLink, () => void>();
 export const GLOBAL = "global";
 const record = { id: GLOBAL, name: "Every host" } as HostRecord;
 const link: HostLink = { record, client: null, gen: 0, notify: new Set(), state: new Set(), tried: new Set(), opening: null, dropped: false };
+const BOARD = new Set(["post", "claim", "done", "decide"]);
+/** Something of the copy changed: the board's threads one by one, anything else all of it. */
+function news(ids: string[]) {
+  const l = ids.map((id) => part?.copy.get(id)?.rec);
+  if (!l.length || l.some((r) => !r || !BOARD.has(r.kind))) return changed();
+  for (const thread of new Set(l.map((r) => r!.of))) for (const f of [...link.notify]) { try { f("board.changed", { thread }); } catch (e) { console.warn("global:", e); } }
+}
 const changed = () => { link.gen++; for (const f of [...link.state]) { try { f(); } catch (e) { console.warn("global:", e); } } };
 /** The person's hosts, and this one first. */
 export const withGlobal = {
@@ -28,6 +35,9 @@ export const withGlobal = {
 };
 /** Whether a host's note is one the page has itself (so it's shown once, as every host's). */
 export const heldHere = (n: { id: string; scope: string }) => n.scope === GLOBAL && !!part?.notes.get(n.id);
+
+/** …and a host's thread. */
+export const threadHere = (t: { id: string; scope?: string }) => t.scope === GLOBAL && !!part?.board.get(t.id);
 
 /** This browser's copy, opened once it's known whose it is; null when it can't be. */
 export function globalPart(): Promise<GlobalPart | null> {
@@ -40,7 +50,7 @@ export function globalPart(): Promise<GlobalPart | null> {
     const p = await m.openGlobal();
     part = p; failed = ""; link.down = undefined;
     link.client = { call: p.call } as unknown as HostLink["client"];
-    p.copy.onChange(changed);
+    p.copy.onChange(news);
     changed(); meet();
     return p;
   })().catch((e) => { failed = String((e as Error)?.message ?? e); link.down = failed; opening = null; console.warn("global:", e); changed(); return null; }));

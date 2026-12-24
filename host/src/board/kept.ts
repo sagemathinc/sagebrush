@@ -1,8 +1,12 @@
 // A proposal the person kept (verbs/board.ts, board.decide): the exact text that's kept, and what has become of its note
 // in memory since. The person may change that note there, archive it or replace it with a newer one, so what the board says
 // of the proposal is asked of memory each time, never remembered.
-import { DESC_MAX, type Memory, type Note, oneLine } from "../memory/store.ts";
-import { line, plain, type Post, spelled } from "./store.ts";
+// (pure, as the page asks the same of its own copy: web/agents/global/board.ts)
+import { DESC_MAX, type Note, oneLine } from "../memory/read.ts";
+import { line, plain, spelled } from "./words.ts";
+
+type Memory = { all(): Note[]; get(id: string): Note | undefined };
+type Post = { id: string; text: string; decided?: { note?: string } };
 
 // (some of these hide text and some only join it: a joiner stays inside an emoji or between two letters of a script that
 //  needs it, and U+FE0F after an emoji; any other is written out, and so is a braille cell with no dots, which looks like
@@ -30,7 +34,7 @@ const theirs = (n: Note | undefined): n is Note => !!n && !n.untrusted && n.auth
 /** What a proposal was kept as. now: the note that has the person's word on it today (the same, or the one that replaced
  *  it); holds: whether agents are given that one; replaced: whether it's another than the one kept here. */
 export type KeptNote = { note: Note; now: Note; replaced: boolean; holds: boolean; /** what that one says, hidden characters written out */ words: string; /** other words than the proposal's */ other: boolean };
-export function keptNote(memory: Pick<Memory, "all" | "get">, post: Post): KeptNote | undefined {
+export function keptNote(memory: Memory, post: Post): KeptNote | undefined {
   // (by the id in the thread, which is under its MAC; else by the note's last line, which is the host's, never by a
   //  proposal's own words above it. Only ever the person's own, confirmed: never one an agent wrote that says so)
   const named = post.decided?.note === undefined ? undefined : memory.get(post.decided.note);

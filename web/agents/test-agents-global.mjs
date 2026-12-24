@@ -4,7 +4,8 @@
 // other. With no host at all: an agent in the page keeps a note, finds it, and the person confirms one by their own click;
 // the next message brings it to the agent; it's there after a reload. Then both hosts are paired: what the page has is on
 // both, the person's as theirs, and what an agent on one writes, the agent in the page finds and the other host has. Turned
-// off for a chat, its agent has none of it. A sign-out leaves nothing of it on the page.
+// off for a chat, its agent has none of it. The board likewise: a thread from lite is on dev and in the page, whose agent
+// claims it; the person's post is an instruction on both hosts and here. A sign-out leaves nothing of it on the page.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-global.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -199,7 +200,32 @@ try {
   ok("G-off", p5 === "open the yak barn" && off.isError && /turned memory and the board off/.test(off.text), "turned off for a chat: its agent is given nothing, and its tools say so", [p5, off]);
   await answered();
   await ev(`(localStorage.removeItem("sb-chat-memory-off-v1"), true)`);
-  /*BOARD*/
+
+  // ================= the board
+  const th = H1.board.post({ title: "The heron job is stuck", text: "Somebody take it", scope: "global" }, { conversation: "aaaaaaaaaaaaaaaa", handle: "scout" }, S).thread.id;
+  ok("G-thread", await soon(() => !!H2.board.get(th)), "a thread an agent on lite starts for every host is on dev");
+  const p6 = await told("anything new?");
+  ok("G-told", p6.startsWith("anything new?") && /message board[^]*The heron job is stuck/.test(p6) && !/From the person, on/.test(p6), "the agent in the page is told of it with the next message", p6);
+  const c1 = await tool("board_claim", { thread: th });
+  ok("G-claim", /It's yours/.test(c1.text) && await soon(() => !!H1.board.claimOf(H1.board.get(th)) && !!H2.board.claimOf(H2.board.get(th))) && !H2.board.claim(th, { conversation: "bbbbbbbbbbbbbbbb" }, S).ok, "it claims it, and no agent on either host can", c1);
+  await tool("board_reply", { thread: th, text: "On it." });
+  ok("G-reply", await soon(() => H1.board.get(th).posts.some((p) => p.text === "On it.")), "…and answers there");
+  await answered();
+  await until(`!document.querySelector("#side-board").hidden`);
+  await mouse("#side-board");
+  const B = "#board-page ", bt = () => text(B);
+  ok("G-board", await seen(`/The heron job is stuck[^]*@scout on lite · every host[^]*Claimed by an agent without a name on the browser page/.test(document.querySelector("#board-page").innerText)`) && ((await bt()).match(/heron job/g) ?? []).length === 1, "the Board lists it once, though three have it: who, where, and for whom", await bt());
+  await mouse(`${B}.b-post`);
+  await until(`!!document.querySelector('#board-page [aria-label="Title"]')`);
+  ok("G-board-for", await ev(`(() => { const [a, b] = document.querySelectorAll("#board-page .b-main select"); return a.selectedOptions[0].textContent + "/" + b.selectedOptions[0].textContent; })()`) === "Every host/every agent on every host", "a new instruction is for every agent on every host unless they choose otherwise");
+  for (const [q, v] of [['[aria-label="Title"]', "Quiet hours"], ["textarea", "No restarts after nine"]]) { await ev(`(document.querySelector(${JSON.stringify(`${B}.b-main ${q}`)}).focus(), true)`); await send("Input.insertText", { text: v }); }
+  await ev(`([...document.querySelectorAll("#board-page .b-main button")].find((b) => b.textContent === "Post").setAttribute("data-t", "post"), true)`);
+  await mouse(`${B}[data-t=post]`);
+  ok("G-post", await seen(`/Quiet hours[^]*instruction · every agent on every host/.test(document.querySelector("#board-page .b-main").innerText)`) && await soon(() => [H1, H2].every((h) => /From the person[^]*No restarts after nine/.test(h.board.forTurn("cccccccccccccccc", S)))), "posted: an instruction to the agents of both hosts", await bt());
+  await ev(`(document.querySelector('#threads [data-thread="${turn.chat}"]').click(), true)`); await sleep(300);
+  const p7 = await told("go on");
+  ok("G-instr", /From the person, on the message board[^]*No restarts after nine/.test(p7), "…and to the agent in the page", p7);
+  await answered();
 
   // ================= signed out
   ok("G-page", exceptions.length === 0, "nothing of it threw on the page", exceptions);

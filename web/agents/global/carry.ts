@@ -61,6 +61,10 @@ export function openCarry(copy: Copy) {
     left(id: string) { peers.delete(id); },
     /** it has something new */
     news(id: string) { const w = peers.get(id); if (w) void go(w); },
+    /** the hosts connected now */
+    peers: () => [...peers.values()].map((w) => w.peer),
+    /** what's here goes to them now */
+    flush: () => Promise.all([...peers.values()].map(go)),
     settled: () => Promise.all([...peers.values()].map((w) => w.run)),
     stop() { clearTimeout(soon); off(); peers.clear(); },
   };

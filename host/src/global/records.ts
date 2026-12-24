@@ -193,11 +193,12 @@ export type GPost = {
   /** a proposal: what the person made of it (note: as which) */
   decided?: { how: "kept" | "dropped"; at: number; note?: string };
 };
-export type GThread = { id: string; title: string; created: number; updated: number; posts: GPost[]; claim?: { by: Said; /** since when it's theirs */ since: number; /** their last claim */ at: number; until: number }; done?: { by: "person" | Said; at: number } };
+export type GThread = { id: string; title: string; created: number; updated: number; posts: GPost[]; claim?: { by: Said; /** since when it's theirs */ since: number; /** their last claim */ at: number; until: number }; /** who claimed it too, later */ beaten?: Said[]; done?: { by: "person" | Said; at: number } };
 const byOf = (k: Kept): GBy => (k.person ? "person" : isSigned(k.rec.by) ? { unknown: k.rec.by.key } : k.rec.by);
 const agentIs = (a: Said) => `${a.host}/${a.conversation ?? ""}`;
 /** The threads the records make, by id. A thread whose first post hasn't come yet isn't among them.
- *  - Only the person's own later version changes or withdraws a post of theirs; an agent's post never changes.
+ *  - Only the person's own later version changes or withdraws a post of theirs (one signed with a key that isn't known: a
+ *    later one with that key); an agent's post never changes.
  *  - Of the claims that hold now, the one that began first has the thread (then the lower id), so agents that couldn't
  *    see each other's claims agree once they can.
  *  - Done by the person: their posts in it before then no longer hold. An agent's done ends the thread, not those. */
@@ -214,12 +215,12 @@ export function boardOf(records: Iterable<Kept>, now: number, only?: string): Ma
     const theirEnd = last(ends.filter((k) => k.person)), endedAt = ends.filter((k) => k.person && k.rec.data.open !== true).at(-1)?.rec.at ?? 0;
     const made: GPost[] = [];
     for (const [pid, v] of posts) {
-      const own = v.filter((k) => k.person), c = own.length ? last(own)! : v[0], d = c.rec.data as unknown as PostData, first = own.length ? own[0] : c;
+      const own = v.filter((k) => k.person), one = v[0].rec.by, c = last(own) ?? (isSigned(one) ? last(v.filter((k) => isSigned(k.rec.by) && k.rec.by.key === one.key))! : v[0]), d = c.rec.data as unknown as PostData, first = own.length ? own[0] : c;
       const decided = last(l.filter((k) => k.rec.kind === "decide" && k.person && k.rec.data.post === pid));
       const over = d.ended ? { how: "withdrawn" as const, at: c.rec.at } : endedAt >= c.rec.at ? { how: "done" as const, at: endedAt } : undefined;
       made.push({
         id: pid, at: first.rec.at, by: byOf(c), kind: d.kind, text: d.text, version: own.length || 1,
-        ...(own.length > 1 && !d.ended ? { changed: c.rec.at } : {}), ...(d.until !== undefined ? { until: d.until } : {}), ...(own.length && over ? { ended: over } : {}),
+        ...(own.length > 1 && !d.ended ? { changed: c.rec.at } : {}), ...(d.until !== undefined ? { until: d.until } : {}), ...(over && (own.length || (isSigned(one) && d.ended)) ? { ended: over } : {}),
         ...(decided && d.kind === "proposal" ? { decided: { how: decided.rec.data.how as "kept" | "dropped", at: decided.rec.at, ...(decided.rec.data.note ? { note: decided.rec.data.note as string } : {}) } } : {}),
       });
     }
@@ -234,10 +235,10 @@ export function boardOf(records: Iterable<Kept>, now: number, only?: string): Ma
       else if (k.rec.data.release === true) claims.delete(a);
       else claims.set(a, { by: k.rec.by, since: holds ? c!.since : k.rec.at, at: k.rec.at, until: k.rec.at + CLAIM_MS, id: k.id });
     }
-    const c = end ? undefined : [...claims.values()].filter((x) => x.until > now).sort((a, b) => a.since - b.since || (a.id < b.id ? -1 : 1))[0];
+    const [c, ...beaten] = end ? [] : [...claims.values()].filter((x) => x.until > now).sort((a, b) => a.since - b.since || (a.id < b.id ? -1 : 1));
     out.set(id, {
       id, title: opener.rec.data.title as string, created: made[0].at, updated: Math.max(...made.map((p) => p.at), ...ends.map((k) => k.rec.at)), posts: made,
-      ...(c ? { claim: { by: c.by, since: c.since, at: c.at, until: c.until } } : {}),
+      ...(c ? { claim: { by: c.by, since: c.since, at: c.at, until: c.until } } : {}), ...(beaten.length ? { beaten: beaten.map((x) => x.by) } : {}),
       ...(end ? { done: { by: end.person ? "person" as const : end.rec.by as Said, at: end.rec.at } } : {}),
     });
   }

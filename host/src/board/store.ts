@@ -23,7 +23,7 @@ import { hasCredential } from "../secrets.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
 import type { Device, Person, PersonPost } from "./person.ts";
 import { CLAIM_MS } from "../global/records.ts";
-import { type Author, type By, cut, isPerson, line, nameOf, POST_KINDS, type PostKind, quoted, words } from "./words.ts";
+import { type Author, type By, cut, DIGEST_LINES, DIGEST_WORDS, INSTRUCTIONS_BUDGET, isPerson, line, nameOf, PER_HOUR, POST_KINDS, type PostKind, POSTS_MAX, QUIET_DAYS, quoted, READ_BUDGET, standingOf, TEXT_MAX, TITLE_MAX, words } from "./words.ts";
 
 export * from "./words.ts";
 export { CLAIM_MS };
@@ -39,17 +39,9 @@ export const THREAD_RE = /^t[0-9a-f]{10}$/;
 const POST_RE = /^p[0-9a-f]{10}$/, CHAT_RE = /^[a-z2-7]{16}$/, /** elsewhere: <place>/<its conversation> */ FAR_RE = /^[\w-]{1,100}\/[\w.-]{0,100}$/;
 export const SCOPE_RE = /^(global|host|group:[a-z0-9][a-z0-9_-]{0,39})$/;
 /** the person's word on a global thread is signed, which only a browser can do */
-const PAGE_ONLY = "that thread is for every agent on every host: post there from the board on the page, not on one host";
-export const TITLE_MAX = 200, TEXT_MAX = 16_000, POSTS_MAX = 500, THREADS_MAX = 5000, PER_HOUR = 60;
-export const QUIET_DAYS = 14;
+export const PAGE_ONLY = "that thread is for every agent on every host: post there from the board on the page, not on one host";
+export const THREADS_MAX = 5000;
 const DEDUPE_MS = 20_000;
-/** what a turn starts with, at most: its lines, and a post's first words */
-export const DIGEST_LINES = 8, DIGEST_WORDS = 160;
-/** the person's posts a turn is given, at most (characters; the rest with the next one; one is always given) */
-export const INSTRUCTIONS_BUDGET = 40_000;
-/** a thread as an agent reads it, at most (characters; the tool table caps at 64,000) */
-export const READ_BUDGET = 40_000;
-
 const isAuthor = (a: any): a is Author => !!a && typeof a.conversation === "string" && (CHAT_RE.test(a.conversation) || (FAR_RE.test(a.conversation) && typeof a.place === "string")) && (a.claims === undefined || a.claims === true) && (a.handle === undefined || typeof a.handle === "string");
 const isBy = (a: any): a is By => (!!a && a.person === true && Object.keys(a).length === 1) || (isAuthor(a) && !("person" in a));
 const isPost = (p: any): p is Post => !!p && POST_RE.test(p.id) && Number.isSafeInteger(p.n) && p.n > 0 && Number.isFinite(p.at) && isBy(p.by) && POST_KINDS.includes(p.kind) && typeof p.text === "string"
@@ -377,14 +369,7 @@ export function openBoard(o: BoardOptions) {
     return `${p.id} FROM THE PERSON (${st})${x.changed && !x.ended && !x.doubt ? `, changed ${age(x.changed.at)}` : ""}, ${age(p.at)}:\n${quoted(x.text)}`;
   }
   const words1 = (s: string, n = DIGEST_WORDS) => JSON.stringify(cut(line(s), n));
-  /** What a proposal is to an agent now: whether the person's word on it still holds is memory's to say. */
-  function standing(p: Post): string {
-    if (!p.decided) return "a proposal: it holds for no one unless the person makes it theirs";
-    const k = o.kept?.(p);
-    if (p.decided.how === "dropped") return `a proposal the person dropped: don't follow it${k?.holds ? `, though what their memory note ${k.now.id} says holds` : ""}`;
-    if (!k?.holds) return "a proposal the person kept, but it's no longer in force: don't follow it";
-    return k.replaced ? `a proposal the person kept and has replaced since: their decision is memory note ${k.now.id}, not this` : k.other ? `a proposal the person kept in other words: their decision is what memory note ${k.now.id} says, not this text` : `a proposal the person kept: it's their decision now, as memory note ${k.now.id} has it`;
-  }
+  const standing = (p: Post) => standingOf(p, p.decided && o.kept?.(p));
   /** A thread for an agent: its first post, then the latest that fit (or, with `before`, those before that post). */
   function render(t: Thread, before?: string, reader?: Reader): R<{ text: string }> {
     const end = before === undefined ? t.posts.length : t.posts.findIndex((p) => p.id === before);

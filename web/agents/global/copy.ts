@@ -18,6 +18,8 @@ export type Db = {
   load(): Promise<{ rows: Row[]; id: string }>;
   put(rows: Row[], shards?: Shard[], gone?: string): Promise<void>;
   shards(): Promise<Shard[]>;
+  /** what each chat was told of the board (board.ts) */
+  told?(next?: unknown): Promise<unknown>;
 };
 export type Gave = { took: string[]; had: number; refused: { at: number; id?: string; why: string; /** later, it may be taken */ later?: true }[] };
 /** What one host may put here that nobody signed: in an hour, and in all. */

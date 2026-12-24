@@ -1,18 +1,20 @@
-// The page's answers to its agents' memory tools (page/global-tools.ts lists them), and what a message of the person's is
+// The page's answers to its agents' memory and board tools (page/global-tools.ts lists them; the board's: board.ts), and what a message of the person's is
 // given with it: their decisions and pinned notes when they're new to the conversation, the index once, and the notes that
 // match it. Who calls is the page's to say (agent-frame-host.ts: the chat and its running turn), never the agent's.
 import { INDEX_ALL, type Kind, KINDS } from "../../../host/src/memory/read";
+import type { Board } from "./board";
 import type { Notes } from "./notes";
 
 export type Out = { text: string; isError?: true };
 const HITS = 20, SCOPES = new Set(["global"]);
 const err = (text: string): Out => ({ text, isError: true });
-export function openTools(notes: Notes) {
+export function openTools(notes: Notes, board?: Board) {
   /** a conversation's standing part as it was last given, and the one given with a message under way */
   const stood = new Map<string, string>(), giving = new Map<string, string>();
   const kindOk = (k: unknown): k is Kind => (KINDS as readonly unknown[]).includes(k);
   async function call(conversation: string, name: string, a: Record<string, unknown>): Promise<Out> {
     const viewer = { conversation };
+    if (board && name.startsWith("board_")) return board.tool(conversation, name, a);
     switch (name) {
       case "memory_index": {
         if (a.kind !== undefined && !kindOk(a.kind)) return err(`memory_index: kind is one of ${KINDS.join(", ")}`);
@@ -54,13 +56,13 @@ export function openTools(notes: Notes) {
     giving.set(conversation, own);
     const more = notes.forTurn(conversation, message, SCOPES, { index: true });
     const standing = own === (was ?? "") ? "" : `\n\n---\n[${was === undefined ? "The person's own word, from their memory: it holds in this conversation." : "The person's own word in their memory changed: this is all of it now, and what isn't here no longer holds."}]\n${own || "(nothing)"}`;
-    return `${standing}${more}`;
+    return `${standing}${more}${board?.forMessage(conversation) ?? ""}`;
   }
   return {
     call, forMessage,
     /** that message's turn began (what it was given counts as given), or didn't */
-    started(conversation: string, ok: boolean) { notes.startedTurn(conversation, ok); const own = giving.get(conversation); giving.delete(conversation); if (ok && own !== undefined) stood.set(conversation, own); },
+    started(conversation: string, ok: boolean) { notes.startedTurn(conversation, ok); board?.started(conversation, ok); const own = giving.get(conversation); giving.delete(conversation); if (ok && own !== undefined) stood.set(conversation, own); },
     /** its agent starts afresh */
-    forget(conversation: string) { notes.forget(conversation); stood.delete(conversation); giving.delete(conversation); },
+    forget(conversation: string) { notes.forget(conversation); board?.forget(conversation); stood.delete(conversation); giving.delete(conversation); },
   };
 }

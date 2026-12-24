@@ -1,4 +1,5 @@
-// The Agents page (web/agents/page.ts): the message board of the person's computers (the next UI only), a place of its own
+// The Agents page (web/agents/page.ts): the message board of all the person's agents, on their computers and here (the next UI
+// only), a place of its own
 // like Home: the sidebar's Board row, with how many threads need the person, its address (?board, or ?board=<computer>/<thread>)
 // and the board itself, a file fetched when it's first opened (agents/board.js, board/view.ts).
 import { BOARD_DRAFTS, HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
@@ -6,7 +7,8 @@ import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { openBoards } from "../board/data";
 import { $, toast } from "./dom";
 import { boardPlace, fileMode, syncPlaceUrl } from "./home";
-import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
+import { onOurs, openLink } from "./host-live";
+import { heldHere, threadHere, withGlobal } from "./global";
 import { over } from "./left";
 import { md, typeset } from "./render";
 import { state } from "./session";
@@ -17,9 +19,9 @@ type View = import("../board/view").View;
 let view: View | null = null, opening: Promise<View | null> | null = null, at = "";
 const row = () => $<HTMLButtonElement>("#side-board"), root = () => $("#board-page");
 
-const boards = openBoards({ hosts: ourHosts, link: linkOf, open: (r) => openLink(r), changed: (host, thread) => { drawRow(); view?.changed(host, thread); } });
+const boards = openBoards({ hosts: withGlobal.hosts, link: withGlobal.link, open: (r) => withGlobal.open(r, openLink), hide: { thread: threadHere, note: heldHere }, changed: (host, thread) => { drawRow(); view?.changed(host, thread); } });
 
-/** The sidebar's row: there once one of the computers has a board. */
+/** The sidebar's row: there once a board is (this page has one of its own: page/global.ts). */
 function drawRow() {
   const b = row(), all = boards.all(), n = boards.need();
   b.hidden = !boardPlace.on && !all.some((x) => x.has || (x.has === undefined && !!x.failed));

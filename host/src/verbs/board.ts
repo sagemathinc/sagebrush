@@ -40,7 +40,7 @@ import { ERR } from "../protocol.ts";
 import type { Device, PersonPost } from "../board/person.ts";
 import { FROM, headOf, KEEP_MAX, keepable, keptNote } from "../board/kept.ts";
 import type { Memory } from "../memory/store.ts";
-import { type Board, isPerson, line, nameOf, type Post, type State, type Thread, THREAD_RE, SCOPE_RE } from "../board/store.ts";
+import { type Board, isPerson, line, nameOf, PAGE_ONLY, type Post, type State, type Thread, THREAD_RE, SCOPE_RE } from "../board/store.ts";
 import { type CallContext, CLIENT_KINDS, obj, str, VerbError, type VerbTable } from "../verbs.ts";
 import { PAGE_BYTES } from "./memory.ts";
 
@@ -209,6 +209,7 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
     params: (raw) => { const o = only(raw, ["post", "keep", "text", "seen"]); if (typeof o.keep !== "boolean") refused("keep: true or false"); if (!o.keep && o.text !== undefined) refused("text goes with keep: true"); return { post: postId(o), keep: o.keep as boolean, text: o.text === undefined ? undefined : str(o, "text", { max: 100_000 }), seen: seen(o) }; },
     handler: (p, ctx) => {
       const by = deviceOf(ctx), { thread, post } = taken(board.proposal(p.post)), was = post.decided;
+      if (thread.scope === "global") refused(PAGE_ONLY);
       let k = keptNote(w.memory, post), note = k?.note;
       // (kept before: what it was kept as comes back, so that is what they must have read. A note made just before a stop,
       //  its thread not yet saying so, is in force already: this only writes that down)
