@@ -7,11 +7,14 @@
 // nothing is changed unless the person allowed this model to (never a hidden file); a revision fits under the clip of a
 // tool's answer; a location's opaque version still gives a revision the agent can hand back. N2: the lean tools (a small
 // context's) are the same tools, by the same executor; what Python made is saved by write's rules (save); notebook_check
-// runs the code cells on a copy where the page gives a runner.
+// runs the code cells on a copy where the page gives a runner. A picture is read as an image, by its bytes, for an agent
+// that sees them; its size is read before it is decoded, and too many pixels are never decoded (drawing it for real:
+// web/agents/test-agents-linux-frame.mjs).
 //   bun web/agents/om/test-file-tools.mjs
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN } from "./file-tools.ts";
 import { CLOUD_PLACE } from "../../workspace/address.ts";
 import { RESULT_MAX } from "./harness.ts";
+import { modelPicture, pictureSize, PICTURE_DATA_MAX } from "../../workspace/model-picture.ts";
 import { fromFile, toIpynb } from "../../notebook/ipynb.js";
 
 let fails = 0, checks = 0;
@@ -145,6 +148,58 @@ opened.pop();
 ok(/can't show/.test(r.text) && /can't show/.test(named.text) && opened.length === shownBefore, "…an image without an image's name, or a name without the image: said, as the page couldn't show them", [r.text, named.text]);
 B.theirs("/big.txt", "x".repeat(9_000_000)); r = await call("open", { path: "browser:/big.txt" });
 ok(/too large/.test(r.text) && opened.length === shownBefore, "…one too large for the page: said", r.text);
+
+// ---- read on a picture: an image and a line for an agent that sees them; words for one that doesn't
+{
+  const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const u8 = (...a) => Uint8Array.from(a.flatMap((x) => (typeof x === "string" ? [...x].map((c) => c.charCodeAt(0)) : x)));
+  const be32 = (n) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255], be16 = (n) => [n >> 8, n & 255], le16 = (n) => [n & 255, n >> 8], le24 = (n) => [n & 255, (n >> 8) & 255, n >> 16];
+  const png = (w, h) => u8([0x89], "PNG\r\n", [0x1a, 0x0a], be32(13), "IHDR", be32(w), be32(h), [8, 6, 0, 0, 0, 0, 0, 0, 0]);
+  const jpg = (w, h) => u8([0xff, 0xd8, 0xff, 0xe1], be16(20), [0xff, 0xc0], be16(17), [8], be16(9), be16(9), [0, 0, 0, 0, 0, 0, 0, 0, 0], [0xff, 0xff, 0xc4], be16(4), [0, 0, 0xff, 0xc2], be16(11), [8], be16(h), be16(w), [1, 1, 0x11, 0, 0xff, 0xda]);
+  const gif = (w, h, fw, fh) => u8("GIF89a", le16(w), le16(h), [0x80, 0, 0], [0, 0, 0, 255, 255, 255], [0x21, 0xf9, 4, 0, 0, 0, 0, 0], [0x21, 0xfe, 2, 0x2c, 0x2c, 0], [0x2c, 0, 0, 0, 0], le16(fw), le16(fh), [0]);
+  const webp = (kind, body) => u8("RIFF", [0, 0, 0, 0], "WEBP", kind, [10, 0, 0, 0], body);
+  const lossless = (w, h) => { const n = ((w - 1) | ((h - 1) << 14)) >>> 0; return [0x2f, n & 255, (n >>> 8) & 255, (n >>> 16) & 255, n >>> 24]; };
+  const sizes = [[png(640, 480), 640, 480], [png(60000, 60000), 60000, 60000], [jpg(4032, 3024), 4032, 3024], [gif(300, 200, 300, 200), 300, 200], [gif(1, 1, 65535, 65535), 65535, 65535], [webp("VP8 ", [0, 0, 0, 0x9d, 1, 0x2a, ...le16(800), ...le16(600)]), 800, 600], [webp("VP8L", lossless(16384, 9)), 16384, 9], [webp("VP8X", [0, 0, 0, 0, ...le24(99999), ...le24(4)]), 100000, 5]];
+  ok(sizes.every(([u, w, h]) => { const s = pictureSize(u); return s?.w === w && s?.h === h; }), "a picture's size from its header: PNG, JPEG (past its thumbnail's segment), GIF (its first frame where larger than its screen), each kind of WebP", sizes.map(([u]) => pictureSize(u)));
+  ok([png(0, 5), png(9, 9).slice(0, 20), jpg(9, 9).slice(0, 30), gif(9, 9, 9, 9).slice(0, 20), u8([0xff, 0xd8, 0xff, 0xda]), webp("VP8 ", Array(10).fill(0)), webp("ALPH", Array(10).fill(0)), enc.encode("hello"), new Uint8Array()].every((u) => pictureSize(u) === null), "  ...none for one cut off, empty, or not a picture");
+
+  const DOT = b64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+  const P = stand("pics", { name: "browser" }, { "/logo.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>", "/gif.txt": "GIF89a is a format of 1989", "/fake.png": "\u0000 not a picture" }, { kind: "browser" });
+  await P.create("/big", png(3000, 2000)); await P.create("/dot.txt", DOT); await P.create("/anim.gif", gif(20, 10, 20, 10)); await P.create("/bomb.png", png(60000, 60000)); await P.create("/cut.png", png(9, 9).slice(0, 20));
+  // (a stand-in for the browser's drawing: what is decoded, what is drawn, and what comes out, by its size)
+  let decoded = 0, at = 0, most = 0, bytesOf = () => 300;
+  globalThis.createImageBitmap = async (b) => { decoded++; at++; most = Math.max(most, at); await new Promise((r) => setTimeout(r, 2)); const s = pictureSize(new Uint8Array(await b.arrayBuffer())); return { width: s.w, height: s.h, close() { at--; } }; };
+  globalThis.OffscreenCanvas = class { constructor(w, h) { this.width = w; this.height = h; } getContext() { return { drawImage() {}, fillRect() {} }; } async convertToBlob({ type }) { return new Blob([new Uint8Array(bytesOf(type, this.width))], { type }); } };
+  const sees = fileTools({ ...AS, locations: () => [P], sees: true }), blind = fileTools({ ...AS, locations: () => [P] });
+  const read = (t, path) => t.call("read", { path }, new AbortController().signal);
+  let q = await read(sees, "browser:/big");
+  ok(!q.isError && /^browser:\/big: a picture \(PNG, 3000 × 2000 pixels, \d+ bytes; revision sha256:[0-9a-f]{16}\), shown to you, at 1568 × 1045\.$/.test(q.text) && q.images?.length === 1 && /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(q.images[0]), "read on a picture (its name says nothing): an image at most 1568 across, and a line: address, type, size, revision", q.text);
+  q = await read(sees, "browser:/dot.txt");
+  ok(/PNG, 1 × 1 pixels/.test(q.text) && /shown to you\.$/.test(q.text) && q.images?.length === 1, "  ...one named .txt too, by its bytes", q);
+  q = await read(sees, "browser:/anim.gif");
+  ok(/\(GIF, 20 × 10/.test(q.text) && /its first frame/.test(q.text) && /^data:image\/png/.test(q.images?.[0]), "  ...a GIF: its first frame, as a PNG", q);
+  const rev = /revision (sha256:[0-9a-f]{16})/.exec(q.text)[1];
+  const over = await sees.call("write", { path: "browser:/anim.gif", content: "x", expected_revision: rev });
+  ok(over.isError && /is a picture, and write makes a text file/.test(over.text) && P.writes === 5, "  ...its revision never lets a text be written over it", over.text);
+  const before = decoded;
+  q = await read(sees, "browser:/bomb.png");
+  const cut = await read(sees, "browser:/cut.png");
+  ok(q.isError && /60000 × 60000/.test(q.text) && /too many pixels/.test(q.text) && !q.images && cut.isError && /damaged/.test(cut.text) && decoded === before, "a picture of 3.6 billion pixels, or whose size can't be read: refused, never decoded", [q.text, cut.text, decoded - before]);
+  q = await read(blind, "browser:/big");
+  const qb = await read(blind, "browser:/bomb.png");
+  ok(!q.isError && !q.images && /You can't see pictures here/.test(q.text) && /3000 × 2000/.test(q.text) && !qb.isError && decoded === before, "a model that can't see pictures: said so clearly, with what is known, no error, nothing decoded", q.text);
+  q = await read(sees, "browser:/logo.svg"); const g = await read(sees, "browser:/gif.txt"), f = await read(sees, "browser:/fake.png");
+  ok(/<svg/.test(q.text) && !q.images && /1989/.test(g.text) && !g.images && /a binary file/.test(f.text), "an SVG, and a text that begins GIF89a: read as text; a .png that isn't one: a binary file", [q.text, g.text, f.text]);
+  bytesOf = (type, w) => (type === "image/png" ? 9e6 : w > 1000 ? 4e6 : 1000);
+  q = await modelPicture(png(3000, 2000));
+  ok(q.mimeType === "image/jpeg" && q.w === 800 && q.data.length <= PICTURE_DATA_MAX, "a picture too large as a PNG: a JPEG, smaller until it fits", [q.mimeType, q.w]);
+  bytesOf = () => PICTURE_DATA_MAX / 4 * 3; const fits = await modelPicture(png(9, 9)); bytesOf = () => PICTURE_DATA_MAX / 4 * 3 + 1; const not = await modelPicture(png(9, 9));
+  ok(fits.data?.length === PICTURE_DATA_MAX && /too large/.test(not.why), "  ...the port's limit exactly; one that never fits: said", [fits.data?.length, not]);
+  bytesOf = () => 30; most = 0;
+  await Promise.all(Array.from({ length: 6 }, () => modelPicture(png(100, 100))));
+  ok(most === 1 && at === 0, "six asked for at once: decoded one at a time, each let go", { most, at });
+  delete globalThis.createImageBitmap; delete globalThis.OffscreenCanvas;
+}
 
 // ---- notebooks: Markdown, never JSON; outputs kept where cells didn't change
 const NB = JSON.stringify({ cells: [
