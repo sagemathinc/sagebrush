@@ -1,16 +1,17 @@
 // The Agents page (web/agents/page.ts): the memory of the person's computers (the next UI only). A window (memory/view.ts),
-// a file fetched when it's first opened, from a computer's own page (Memory…) and from Remember on one of the person's
+// a file fetched when it's first opened: from the sidebar's Memory row, below Board's, from a host's own page (Memory…) and from Remember on one of the person's
 // messages in a chat there, or on the part of it they selected.
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
-import { HOSTS_FORGOTTEN, HOSTS_KEY } from "../../workspace/hostlink/sign-out";
+import { HOSTS_FORGOTTEN, HOSTS_KEY, NOTE_DRAFTS } from "../../workspace/hostlink/sign-out";
 import { type Memory, openMemory } from "../memory/data";
 import type { UserEntry } from "../../workspace/agent-chat/events";
-import { toast } from "./dom";
+import { $, toast } from "./dom";
 import { hooks } from "./hooks";
 import { onOurs, openLink } from "./host-live";
 import { GLOBAL, heldHere, withGlobal } from "./global";
 import { ownCode, strangers } from "./global-trust";
 import { openUploads } from "./memory-uploads";
+import { md, typeset } from "./render";
 import { uiNext } from "./ui-flag";
 
 type Mod = typeof import("../memory/view");
@@ -28,7 +29,11 @@ async function load(): Promise<View | null> {
     window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) sync(); });
     // (signed out, here or in another tab: nothing of it stays on the page, words being typed neither)
     window.addEventListener(HOSTS_FORGOTTEN, () => { view?.gone(); sync(); });
-    return (view = m.mountMemory({ memory }));
+    return (view = m.mountMemory({ memory, drafts: NOTE_DRAFTS,
+      // (as the board's posts: an agent's Markdown cleaned, no picture fetched by itself, and nothing of a look of its own)
+      markdown: (e, text) => { e.innerHTML = md(text); for (const x of e.querySelectorAll("[style]")) x.removeAttribute("style"); typeset(e); },
+      typeset: (e) => typeset(e),
+    }));
   }, () => { opening = null; return null; });
   return opening;
 }
@@ -42,8 +47,13 @@ export async function openMemoryWindow(where?: Parameters<View["open"]>[0]) {
 
 if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener(HOSTS_FORGOTTEN, () => { forgotten++; });
+  // (there with no host paired too: this browser has the notes for every agent itself)
+  const row = () => { $("#side-memory").hidden = !withGlobal.hosts()?.length; };
+  $("#side-memory").onclick = () => { document.body.classList.remove("nav-open"); void openMemoryWindow(); };
+  onOurs.add(row); hooks.start.push(row);
+  for (const e of [HOSTS_CHANGED, HOSTS_FORGOTTEN]) window.addEventListener(e, row);
+  window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) row(); });
   hooks.hostPanel.push({ label: "Memory…", run: (id) => void openMemoryWindow({ host: id }) });
-  hooks.sideMenuItems.push({ label: "Memory…", run: () => void openMemoryWindow() });
   hooks.entryNode.push((node, thread, e) => {
     const host = GLOBAL;
     if (e.kind === "user") { if (node.matches(".user")) remember(node, host, e); return; }

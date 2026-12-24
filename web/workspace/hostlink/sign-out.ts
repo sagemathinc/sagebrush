@@ -43,6 +43,9 @@ export const BOARD_DRAFTS = "sb-host-board-drafts-v1";
 /** The terminals of this tab's own on the computers, in the tab's storage: a list of {host, id, name, what}
  *  (agents/page/host-term.ts). */
 export const HOST_TERMS = "sb-host-terms-v1";
+/** What's typed for the computers' notes and not saved, in the tab's storage: "<host>/<note>", or "new <host>" for a new
+ *  one (agents/memory/view.ts). */
+export const NOTE_DRAFTS = "sb-host-note-drafts-v1";
 /** What's typed in a host's chat before the site has said who is signed in (agents/page/drafts.ts): a list of {chat, page,
  *  of, at, text}, `of` the account this browser's hosts were of then ("" for none). Only that account gets them back;
  *  they outlast another one's signing in, and go at a sign-out. */
@@ -86,6 +89,7 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   edit(HOST_DRAFT, (v) => { const l = Array.isArray(v) ? v : []; for (const d of l) if (d?.host === host && typeof d?.id === "string") ids.add(d.id); return host === undefined ? [] : l.filter((d) => d?.host !== host); }, () => sessionStorage);
   edit(BOARD_DRAFTS, (v) => { const its = v["new/host"] === host; return without(v, (k) => host === undefined || k.split("/")[0] === host || (its && k.startsWith("new/")) || (k === "last/host" && v[k] === host)); }, () => sessionStorage);
   edit(HOST_TERMS, (v) => (Array.isArray(v) && host !== undefined ? v.filter((x) => x?.host !== host) : []), () => sessionStorage);
+  edit(NOTE_DRAFTS, (v) => without(v, (k) => host === undefined || k === `new ${host}` || k.startsWith(`${host}/`)), () => sessionStorage);
   edit(HOST_CHAT_PINS, (v) => without(v, (id) => host === undefined || ids.has(id) || chat(id)));
   // (at a sign-out, by what the id is: one deleted on its host from elsewhere is in no list any more)
   edit(DRAFTS_KEY, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))));
@@ -237,7 +241,7 @@ function forgetNow(id?: string) {
   try { localStorage.removeItem(HOSTS_KEY); } catch {}
   forgetKept();
   for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE, HOST_SENT, HOST_ANSWERS]) { try { localStorage.removeItem(k); } catch {} }
-  try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); sessionStorage.removeItem(HOST_TERMS); } catch {}
+  try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); sessionStorage.removeItem(HOST_TERMS); sessionStorage.removeItem(NOTE_DRAFTS); } catch {}
   if (!other) for (const k of [OWNER_KEY, HOST_EARLY]) { try { localStorage.removeItem(k); } catch {} }
   dropLinks(false, other ? "other" : "signed out");
   const when = `${Date.now()}-${Math.random()}`, word = other ? `other ${when} ${id}` : `forget ${when}`;

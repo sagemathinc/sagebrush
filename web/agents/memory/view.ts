@@ -4,16 +4,23 @@
 // words are kept from here too, or from one of their messages (Remember). Each change to a note's words can be undone.
 //
 // - A note's text may be an agent's: it's text, never markup, and what doesn't show in it is written out. What puts it in
-//   every agent's instructions (confirm, approve, pin) is pressed under the whole of it, by the person and not a script.
+//   every agent's instructions (confirm, approve, pin) is pressed under the whole of it, by the person and not a script:
+//   it's shown as Markdown, and as it's written too where the two differ in anything.
 // - What is confirmed, approved or changed is the version that is read here: one that changed since is said, not done.
-// - Words being typed stay till they're kept or thrown away: through a change of the list, a save under way, and the window
-//   closed. A note changed elsewhere meanwhile: what they didn't touch is as it is now, and of what they did they see both.
+// - Words being typed stay till they're kept or thrown away: through a change of the list, a save under way, the window
+//   closed (the note's line says that they wait) and the page loaded again: they're in the tab's storage, which has of a
+//   note only the fields the person changed, whole as they'd be saved. A note changed elsewhere meanwhile: what they didn't touch is as it is now, and of what they did they see both.
 import { cut, el, type Kid, makeWindow, type Props, when, ago, whole, written } from "../window/window";
 import type { Answer } from "../window/computers";
 import { approvedNow, checksOf, current, type Entry, type Host, type Memory, type Note, replaced, waits } from "./data";
 import css from "./memory.css" with { type: "text" };
+import { Editor } from "../../mdedit/editor";
+import { fromHtml } from "../../mdedit/from-html";
+import editorCss from "../../mdedit/editor.css" with { type: "text" };
 
-export type ViewOptions = { memory: Memory };
+export type ViewOptions = { memory: Memory; /** the key of the tab's storage for what's typed and not saved */ drafts: string;
+  /** an agent's Markdown into an element: cleaned, no picture fetched, nothing of its own look */ markdown: (e: HTMLElement, text: string) => void;
+  /** the formulas in it (.math[data-tex]) drawn */ typeset: (e: Element) => void };
 /** Words of the person's to keep: from a message of theirs, or none yet. */
 export type Fresh = { host: string; text: string };
 export type View = { open(where?: { host?: string; fresh?: Fresh }): void; changed(): void; gone(): void };
@@ -22,20 +29,70 @@ const KINDS: [string, string, string][] = [["decision", "decision", "Decisions"]
 const kindOf = (k: string) => KINDS.find((x) => x[0] === k)?.[1] ?? k;
 type Words = { description: string; body: string };
 /** base: the note as these words were begun from, or last seen beside them; theirs: what it says now where both were
- *  changed; sent: the words a save under way has. */
-type Draft = Words & { kind?: string; scope?: string; replaces?: string; base?: Words; theirs?: Partial<Words>; sent?: Words };
+ *  changed; sent: the words a save under way has; v: the note's version they were last seen beside. */
+type Draft = Words & { kind?: string; scope?: string; replaces?: string; base?: Words; theirs?: Partial<Words>; sent?: Words; v?: number };
 const FIELDS = ["description", "body"] as const;
 /** a note's words as its computer keeps them */
 const kept = (f: (typeof FIELDS)[number], s: string) => (f === "body" ? s : s.replace(/\s+/g, " ")).trim();
-const SHOWN = 200;
+const SHOWN = 200, RECENT = 7 * 86_400_000;
+/** Whether Markdown says anything but what its drawing `e` shows, character for character, spaces aside. Of what is
+ *  written only the marks of a heading, an item, bold and code may be missing there, each where it's drawn so; anything
+ *  else (a link's address, a comment, a formula, another number before an item) is a difference. */
+function saysMore(text: string, e: HTMLElement): boolean {
+  const seen = e.cloneNode(true) as HTMLElement, bare = (s: string) => s.replace(/\s+/g, "");
+  for (const l of seen.querySelectorAll("ol, ul")) [...l.children].forEach((x, i) => x.prepend(l.tagName === "OL" ? `${((l as HTMLOListElement).start ?? 1) + i}.` : "\u2022"));
+  for (const x of seen.querySelectorAll("strong")) { x.prepend("\ue000"); x.append("\ue000"); }
+  for (const x of seen.querySelectorAll("code")) if (!x.closest("pre")) { x.prepend("\ue001"); x.append("\ue001"); }
+  for (const x of seen.querySelectorAll("h1, h2, h3, h4, h5, h6")) x.prepend("\ue002".repeat(Number(x.tagName[1])));
+  const said = text.split("\n").map((l) => l.replace(/^#{1,6}(?= )/, (m) => "\ue002".repeat(m.length)).replace(/^\s*[-*+](?= )/, "\u2022")).join("\n").replace(/\*\*/g, "\ue000").replace(/`/g, "\ue001");
+  return bare(seen.textContent ?? "") !== bare(said);
+}
+/** The first line of what was begun, to know it by. */
+const firstLine = (d: Words) => cut(written((d.description.trim() || d.body.trim()).split("\n")[0]).map((x) => x.text).join("") || "nothing yet", 60);
+/** What's kept of one note's words, and of all of them: bytes, as stored (a note has 16,000 characters at most). */
+const DRAFT_MAX = 64 * 1024, DRAFTS_MAX = 256 * 1024, bytes = (s: string) => new TextEncoder().encode(s).length;
 
 export function mountMemory(o: ViewOptions): View {
   const { memory } = o;
-  if (!document.getElementById("memory-css")) document.head.append(el("style", "", { id: "memory-css" }, css));
+  if (!document.getElementById("memory-css")) document.head.append(el("style", "", { id: "memory-css" }, editorCss + css));
   let query = "", kind = "", only = "", old = false, opened = "", edits: "note" | "new" | "" = "", log = false, said = "", more = SHOWN, freshOn = "";
   /** what's typed: a note's new words by "<computer>/<id>", a new one's by "new <computer>" */
   const drafts = new Map<string, Draft>(), busy = new Set<string>(), tags = new Map<string, string[]>(), asking = new Set<string>(), logged = new Set<string>();
   const fresh = (host = freshOn) => drafts.get(`new ${host}`);
+
+  // ---- what's typed, in the tab's storage: read when its computer is first there, and each entry written alone into what
+  // is stored then, so what a sign-out or a forgotten computer took away isn't written back
+  const hostIn = (key: string) => (key.startsWith("new ") ? key.slice(4) : key.split("/")[0]);
+  const stored = (): Record<string, any> => { try { const v = JSON.parse(sessionStorage.getItem(o.drafts) ?? "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } };
+  /** the ones not stored (too long, or no room): leaving the page asks first, by a listener that's there only while one is */
+  const unkept = new Set<string>(), asksFirst = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+  const guard = () => (unkept.size ? addEventListener : removeEventListener)("beforeunload", asksFirst as EventListener);
+  function keep(key: string) {
+    if (!memory.get(hostIn(key))) return;
+    const d = drafts.get(key), all = stored();
+    // (of a note's change only the fields that aren't the note's own, or, while a save is under way, won't be once it's done, or may not be, as no answer came)
+    const sent = d?.sent ?? d?.maybe, typed = (f: (typeof FIELDS)[number]) => d![f] !== d!.base![f] || (!!sent && d![f] !== sent[f]);
+    const mine = !d ? null : key.startsWith("new ") ? (d.description.trim() || d.body.trim() ? { description: d.description, body: d.body, kind: d.kind, scope: d.scope, replaces: d.replaces } : null) : FIELDS.some(typed) ? { ...Object.fromEntries(FIELDS.filter(typed).map((f) => [f, d[f]])), v: d.v } : null;
+    if (mine) all[key] = mine; else delete all[key];
+    const text = JSON.stringify(all);
+    let there = !mine || (bytes(JSON.stringify(mine)) <= DRAFT_MAX && bytes(text) <= DRAFTS_MAX);
+    if (there) try { sessionStorage.setItem(o.drafts, text); } catch { there = !mine; }
+    if (there) unkept.delete(key); else unkept.add(key);
+    guard();
+    // (the note's line says so as it's typed, or put back)
+    const h = memory.get(hostIn(key)), n = h?.notes.get(key.slice(key.indexOf("/") + 1)), says = h && n && !key.startsWith("new ") ? win.find(`[data-key="note ${CSS.escape(key)}"] .mem-when`) : null;
+    if (says) says.textContent = facts(h!, n!, !!d && differs(d, n!));
+  }
+  /** What was typed for a computer before the page was loaded again. */
+  function back(host: string) {
+    for (const [k, v] of Object.entries(stored())) {
+      if (hostIn(k) !== host || drafts.has(k) || !v || typeof v !== "object") continue;
+      const d = Object.fromEntries(["description", "body", "kind", "scope", "replaces"].filter((f) => typeof v[f] === "string").map((f) => [f, v[f]]));
+      if (k.startsWith("new ")) drafts.set(k, { description: "", body: "", kind: "decision", scope: "host", replaces: "", ...d });
+      // (the words of the note that weren't changed come from the note: beside)
+      else drafts.set(k, { ...d, v: Number(v.v) } as Draft);
+    }
+  }
 
   const button = (label: string, key: string, run: (e: MouseEvent) => unknown, cls = "btn", props: Props = {}) => { const b = el("button", cls, { type: "button", "data-key": key, disabled: busy.has(key), ...props }, label); b.onclick = (e) => { e.stopPropagation(); void run(e); }; return b; };
   async function ask<T>(host: string, key: string, method: string, params: Record<string, unknown>, done: (r: T) => string | Promise<string>, version?: number) {
@@ -50,13 +107,17 @@ export function mountMemory(o: ViewOptions): View {
     if (!memory.get(host)) said = ""; else if ("ok" in r) said = await done(r.ok); else { said = /changed since it was shown/.test(r.no) ? "It was changed meanwhile, so nothing was done: read it as it is now, then press again." : r.no; if (r.unsure) void memory.load(host); }
     if (memory.get(host)?.log) void memory.log(host);
     draw();
+    return r;
   }
   const scopeWords = (h: Host, s: string) => (s === "global" ? "every agent on every host" : s === "host" ? h.name : s.startsWith("group:") ? `group ${s.slice(6)} on ${h.name}` : s);
   const who = (n: Note) => (n.untrusted ? "not written by its host" : n.author.by === "person" ? "you" : n.from ? `@${n.from}` : "an agent");
   const field = (label: string, input: HTMLElement) => el("label", "mem-field", {}, el("span", "", {}, label), input);
 
+  /** Whether a pin only puts a note first in the list, as agents are given it, or not, by another rule: a brief once it's
+   *  approved, what's about the person and their decisions once they're confirmed. */
+  const top = (n: Note) => n.kind === "brief" || n.kind === "handoff" || n.kind === "profile" || (n.kind === "decision" && n.provenance === "confirmed");
   /** What a pin does, by what the computer puts in its agents' instructions (host/src/memory/store.ts, standingPart). */
-  const pinned = (n: Note) => (n.kind === "brief" ? "Pinned: it's first in this list. Agents are given a brief once you approve it." : n.kind === "handoff" ? "Pinned: it's first in this list." : n.kind === "profile" && n.provenance !== "confirmed" ? "Pinned: it's first in this list. Agents have it once you confirm it." : "Pinned: it's in the instructions of the agents it's for, while there's room.");
+  const pinned = (n: Note) => (n.kind === "brief" ? "It's at the top of this list now. Agents are given a brief once you approve it." : n.kind === "profile" && n.provenance !== "confirmed" ? "It's at the top of this list now. Agents are always given it once you confirm it." : n.kind === "handoff" ? "It's at the top of this list now." : top(n) ? "It's at the top of this list now. Agents are always given it, as you confirmed it, while there's room." : "The agents it's for are always given it now, in their instructions, while there's room. Others they look up when they need them.");
 
   /** What a note has its computer look up, in words. A file's name is last, whole and in a box of its own: it may have
    *  any words in it, or spaces that count. */
@@ -66,74 +127,130 @@ export function mountMemory(o: ViewOptions): View {
   };
 
   // ---- a note
-  function words(key: string, d: Draft): HTMLElement[] {
-    const line = el("input", "", { type: "text", value: d.description, maxLength: 200, "data-key": `line ${key}` }), text = el("textarea", "", { value: d.body, rows: 7, "data-key": `text ${key}`, "data-scroll": `text ${key}` });
-    const theirs = (f: (typeof FIELDS)[number]) => (d.theirs?.[f] === undefined ? [] : [el("div", "mem-theirs", {}, el("p", "", {}, "Changed elsewhere meanwhile. Save puts yours in its place:"), el("div", "mem-text", { tabIndex: 0, "data-scroll": `theirs ${f} ${key}` }, ...whole([["", d.theirs[f]!]])))]);
-    line.oninput = () => { d.description = line.value; }; text.oninput = () => { d.body = text.value; };
-    return [field("In one line", line), ...theirs("description"), field("The rest", text), ...theirs("body")];
+  function noteText(key: string, n: Note, asks: boolean): HTMLElement[] {
+    const e = el("div", "mem-md board-text", { tabIndex: 0, "data-scroll": `body ${key}`, "data-key": `body ${key}`, role: "region", "aria-label": "The note" });
+    o.markdown(e, written(n.body).map((x) => x.text).join(""));
+    return [e, ...((asks || n.author.by !== "person") && saysMore(n.body, e) ? [el("p", "mem-none", {}, "As it's written, which is what agents are given:"), el("div", "mem-text", { tabIndex: 0, "data-scroll": `source ${key}`, "data-key": `source ${key}`, role: "region", "aria-label": "The note as it's written" }, ...whole([["", n.body]]))] : [])];
   }
+  function words(key: string, d: Draft): HTMLElement[] {
+    const line = el("input", "", { type: "text", value: d.description, maxLength: 200, "data-key": `line ${key}` }), ed = writer(key, d), hidden = written(d.body).filter((x) => x.hidden).length;
+    const theirs = (f: (typeof FIELDS)[number]) => (d.theirs?.[f] === undefined ? [] : [el("div", "mem-theirs", {}, el("p", "", {}, "Changed elsewhere meanwhile. Save puts yours in its place:"), el("div", "mem-text", { tabIndex: 0, "data-scroll": `theirs ${f} ${key}` }, ...whole([["", d.theirs[f]!]])))]);
+    const at = key === "new" ? `new ${freshOn}` : key;
+    line.oninput = () => { d.description = line.value; keep(at); };
+    const raw = button(ed.ta ? "Show it drawn" : "Show the Markdown", `raw ${key}`, () => { ed.setRaw(!ed.ta); ed.focus(); raw.textContent = ed.ta ? "Show it drawn" : "Show the Markdown"; }, "");
+    return [field("In one line", line), ...theirs("description"),
+      el("div", "mem-field mem-write", {}, el("div", "mem-head", {}, el("span", "", {}, "The rest"), raw), ed.el),
+      hidden > 0 && el("p", "mem-none", {}, `${hidden === 1 ? "A character" : `${hidden} characters`} in it ${hidden === 1 ? "doesn't" : "don't"} show here. Cancel to see where: the note has them written out.`), ...theirs("body")].filter((x): x is HTMLElement => !!x);
+  }
+  /** The Markdown editor of a draft's text: one for each draft, there through every drawing of the window, so that its caret
+   *  and what can be undone stay. `key`: whose words they are now (words for a new note become a change to it). */
+  const writers = new Map<Draft, { ed: Editor; key: string; d: Draft }>();
+  function writer(key: string, d: Draft): Editor {
+    let w = writers.get(d);
+    if (!w) {
+      const its = { key, d } as { ed: Editor; key: string; d: Draft };
+      its.ed = new Editor(document.createDocumentFragment() as unknown as Element, {
+        value: d.body, label: "The rest", breaks: true, fromHtml,
+        onChange: (v) => { its.d.body = v; keep(its.key === "new" ? `new ${freshOn}` : its.key); },
+        // (where Tab indents, the way out by keyboard is Escape, then Tab: that Escape doesn't close the window)
+        onKey: (e, ed) => e.key === "Escape" && !ed.leave && !ed.ta && (/^(code|cell)$/.test(ed.m.leafAt(ed.m.f).type) || ed.m.items().length > 0) && (ed.leave = true),
+        onMode: () => named(its),
+        math: (tex, display, into) => { into.append(el("span", display ? "math display" : "math", { "data-tex": tex }, tex)); o.typeset(into); },
+      });
+      writers.set(d, (w = its));
+    }
+    w.key = key;
+    named(w);
+    // (changed elsewhere, or as it was saved: the caret stays at its words)
+    if (w.ed.value !== d.body) w.ed.setFromOutside(d.body);
+    return w.ed;
+  }
+  /** What the window knows its box by: its caret and its place come back after a drawing. */
+  function named({ ed, key }: { ed: Editor; key: string }) { (ed.ta ?? ed.c).dataset.key = `text ${key}`; ed.el.dataset.scroll = `text ${key}`; }
+  /** The editors of words that were saved or dropped are over. */
+  function sweep() { const live = new Set(drafts.values()); for (const [d, w] of writers) if (!live.has(d)) { w.ed.destroy(); writers.delete(d); } }
   /** What a note says now, beside the words being typed for it. */
-  function beside(d: Draft, n: Note) {
-    const base = (d.base ??= { description: n.description, body: n.body });
+  function beside(key: string, d: Draft, n: Note) {
+    // (back after the page was loaded again; the note changed since: whether in those words isn't known, so both are shown)
+    if (!d.base) for (const f of FIELDS) if (d[f] === undefined) d[f] = n[f]; else if (d.v !== undefined && d.v !== n.version && kept(f, d[f]) !== n[f]) d.theirs = { ...d.theirs, [f]: n[f] };
+    const first = !d.base, base = (d.base ??= { description: n.description, body: n.body }), was = { ...base }, sent = d.sent ?? d.maybe;
     for (const f of FIELDS) {
       if (n[f] === base[f]) continue;
       // (put back to the older words while a save is under way: typed, all the same)
-      if (d[f] === base[f] && (!d.sent || d.sent[f] === d[f])) d[f] = n[f];
+      if (d[f] === base[f] && (!sent || sent[f] === d[f])) d[f] = n[f];
       else if (kept(f, d[f]) === n[f]) delete d.theirs?.[f];
-      else if (!d.sent || kept(f, d.sent[f]) !== n[f]) d.theirs = { ...d.theirs, [f]: n[f] };
+      else if (!sent || kept(f, sent[f]) !== n[f]) d.theirs = { ...d.theirs, [f]: n[f] };
       base[f] = n[f];
     }
+    // (the note as it is after that save, or another's change: no more to wait for)
+    if (FIELDS.some((f) => base[f] !== was[f])) d.maybe = undefined;
+    // (the version stays the older one while both are shown: loaded again, the page shows both again)
+    if (d.v !== n.version && !d.sent && !FIELDS.some((f) => d.theirs?.[f] !== undefined)) { d.v = n.version; keep(key); }
+    // (a field that's the note's own again isn't kept as typed)
+    else if (first || FIELDS.some((f) => base[f] !== was[f])) keep(key);
+  }
+  const changes = (f: (typeof FIELDS)[number], d: Draft, n: Note) => kept(f, d[f]) !== n[f] || (!!d.maybe && kept(f, d[f]) !== kept(f, d.maybe[f]));
+  const differs = (d: Draft, n: Note) => FIELDS.some((f) => changes(f, d, n));
+  /** What a note's line says beside its words. */
+  const facts = (h: Host, n: Note, mine: boolean) => [mine && "your change isn't saved", n.pinned && (top(n) ? "at the top" : current(h, n) && "always given"), replaced(h, n) ? "replaced" : n.archived && "hidden from agents", memory.all().length > 1 && h.name, ago(n.updated)].filter(Boolean).join(" · ");
+  /** Whether a change of the person's to a note waits to be saved. */
+  function yours(key: string, n: Note): boolean {
+    const d = drafts.get(key);
+    if (d) beside(key, d, n);
+    return !!d && differs(d, n);
   }
   /** Those words saved as this note: gone, but for what was typed since they were sent. */
   function saved(d: Draft, n: Note): boolean {
     const sent = d.sent!, more = FIELDS.some((f) => d[f] !== sent[f]);
     for (const f of FIELDS) if (d[f] === sent[f]) d[f] = n[f];
-    d.base = { description: n.description, body: n.body };
-    d.sent = d.theirs = undefined;
+    d.base = { description: n.description, body: n.body }; d.v = n.version;
+    d.sent = d.theirs = d.maybe = undefined;
     return !more;
   }
   function row(h: Host, n: Note): HTMLElement {
-    const key = `${h.id}/${n.id}`, open = opened === key, wait = waits(h, n);
+    const key = `${h.id}/${n.id}`, open = opened === key, wait = waits(h, n), mine = yours(key, n);
     const head = button("", `note ${key}`, () => { opened = open ? "" : key; edits = ""; said = ""; draw(); }, "mem-row", { "aria-expanded": String(open) });
-    head.append(el("span", "mem-kind", {}, kindOf(n.kind)), el("span", "mem-t", {}, ...whole([["", n.description]])), el("span", "mem-when", {}, [n.pinned && "pinned", replaced(h, n) ? "replaced" : n.archived && "put away", memory.all().length > 1 && h.name, ago(n.updated)].filter(Boolean).join(" · ")));
+    head.append(el("span", "mem-kind", {}, kindOf(n.kind)), el("span", "mem-t", {}, ...whole([["", n.description]])), el("span", "mem-when", {}, facts(h, n, mine)));
     if (!open) return head;
     const d = edits === "note" ? drafts.get(key) : undefined;
     const box = el("div", "mem-more");
     if (d) {
-      beside(d, n);
       box.append(...words(key, d), el("div", "mem-acts", {},
         button("Save", `save ${key}`, () => {
-          const patch = Object.fromEntries(FIELDS.filter((f) => kept(f, d[f]) !== n[f]).map((f) => [f, d[f].trim()]));
-          if (!Object.keys(patch).length) { drafts.delete(key); edits = ""; return draw(); }
+          const patch = Object.fromEntries(FIELDS.filter((f) => changes(f, d, n)).map((f) => [f, d[f].trim()]));
+          if (!Object.keys(patch).length) { drafts.delete(key); keep(key); edits = ""; return draw(); }
           if (!d.description.trim()) { said = "Say it in one line first."; return draw(); }
           d.sent = { description: d.description, body: d.body };
           return ask<{ note: Note; warn?: string }>(h.id, `save ${key}`, "memory.edit", { id: n.id, ...patch }, async (r) => {
             await memory.took(h.id, r.note);
-            if (saved(d, r.note)) { if (drafts.get(key) === d) drafts.delete(key); if (opened === key && edits === "note") edits = ""; } else return "Saved, but for what you typed since: save that too.";
+            const all = saved(d, r.note);
+            if (all && drafts.get(key) === d) drafts.delete(key);
+            keep(key);
+            if (all) { if (opened === key && edits === "note") edits = ""; } else return "Saved, but for what you typed since: save that too.";
             return `Saved.${r.warn ? ` ${r.warn[0].toUpperCase()}${r.warn.slice(1)}.` : ""}`;
-          }, n.version).finally(() => { d.sent = undefined; });
+          }, n.version).then((r) => { if (r && "no" in r && r.unsure) d.maybe = d.sent; }).finally(() => { d.sent = undefined; if (drafts.get(key) === d) keep(key); });
         }, "btn primary", { disabled: !h.on || busy.has(`save ${key}`) }),
-        button("Cancel", `cancel ${key}`, () => { drafts.delete(key); edits = ""; draw(); }, "btn", { disabled: busy.has(`save ${key}`) })));
+        button("Cancel", `cancel ${key}`, () => { drafts.delete(key); keep(key); edits = ""; draw(); }, "btn", { disabled: busy.has(`save ${key}`) })));
       return el("div", "mem-open", {}, head, box);
     }
     const before = n.replaces ? h.notes.get(n.replaces) : undefined, checks = checksOf(n), hidden = [...written(n.description), ...written(n.body), ...written((n.triggers ?? []).join(" ")), ...checks.flatMap((c) => (c.kind === "file-exists" ? written(c.path) : []))].filter((x) => x.hidden).length;
-    const facts = [n.kind === "brief" && n.name ? `brief “${n.name}”${approvedNow(n) ? ", approved" : n.approved ? ", changed since you approved it" : ", not approved"}` : "", `for ${n.to ? `@${n.to}` : scopeWords(h, n.scope)}`, `by ${who(n)}`, when(n.updated), n.private ? "stays on that computer" : "", n.pr ? `${n.pr.repo}#${n.pr.number}` : "", n.triggers?.length ? `shown with: ${n.triggers.join(", ")}` : ""].filter(Boolean).join(" · ");
+    const about = [n.kind === "brief" && n.name ? `brief “${n.name}”${approvedNow(n) ? ", approved" : n.approved ? ", changed since you approved it" : ", not approved"}` : "", `for ${n.to ? `@${n.to}` : scopeWords(h, n.scope)}`, `by ${who(n)}`, when(n.updated), n.private ? "stays on that host" : "", n.pr ? `${n.pr.repo}#${n.pr.number}` : "", n.triggers?.length ? `shown with: ${n.triggers.join(", ")}` : ""].filter(Boolean).join(" · ");
     const change = (label: string, what: Record<string, boolean>, done: string, cls = "btn", real = false) => { const k = `${Object.keys(what)[0]} ${key}`; return button(label, k, (e) => { if (!real || e.isTrusted) return ask(h.id, k, "memory.change", { id: n.id, ...what }, async (r: { note: Note }) => { await memory.took(h.id, r.note); return done; }, n.version); }, cls, { disabled: !h.on || busy.has(k) }); };
     const now = current(h, n);
     box.append(
       n.untrusted ? el("p", "", {}, `${h.name} didn't write this file: something else on it did. Agents don't take it as your word.`) : "",
       wait === "confirm" ? el("p", "", {}, ...(before && !before.superseded_by ? ["An agent wants this to replace “", cut(before.description, 100), "”. That one holds until you confirm this."] : ["An agent says you said this. Confirm it, and agents there follow it as your word."]).flatMap((x) => whole([["", x]]))) : wait === "approve" ? el("p", "", {}, n.approved ? "Its words changed since you approved it: agents aren't given it until you approve it as it is now." : "Agents aren't given this brief until you approve it as it is.") : "",
       hidden ? el("p", "", {}, "Characters in it that don't show are written out here, like U+202E.") : "",
-      n.body ? el("div", "mem-text", { tabIndex: 0, "data-scroll": `body ${key}`, "data-key": `body ${key}`, role: "region", "aria-label": "The note" }, ...whole([["", n.body]])) : "",
+      ...(n.body ? noteText(key, n, !!wait) : []),
       ...(checks.length ? [el("p", "", {}, `${h.name} looks this up, and gives agents what it finds with the note:`), el("ul", "mem-checks", {}, ...checks.map((c) => el("li", "", {}, ...looksUp(c))))] : []),
-      el("div", "mem-facts", {}, ...whole([["", facts]])),
+      el("div", "mem-facts", {}, ...whole([["", about]])),
       el("div", "mem-acts", {},
         wait === "confirm" && change("Confirm", { confirm: true }, "Confirmed: agents there follow it as your word.", "btn primary", true),
         wait === "approve" && change("Approve", { approve: true }, "Approved.", "btn primary", true),
         n.kind === "brief" && now && approvedNow(n) && change("Take back the approval", { approve: false }, "Agents aren't given it any more."),
-        now && button("Edit", `edit ${key}`, () => { if (!drafts.has(key)) drafts.set(key, { description: n.description, body: n.body }); edits = "note"; draw(); win.find(`[data-key="line ${CSS.escape(key)}"]`)?.focus(); }, "btn", { disabled: !h.on }),
-        now && !n.untrusted && change(n.pinned ? "Unpin" : "Pin", { pinned: !n.pinned }, n.pinned ? "Unpinned." : pinned(n), "btn", !n.pinned),
-        !n.superseded_by && change(n.archived ? "Bring back" : "Put away", { archived: !n.archived }, n.archived ? "Back." : "Put away: agents don't see it, and you can bring it back.")));
+        (now || mine) && button(mine ? "Continue editing" : "Edit", `edit ${key}`, () => { if (!drafts.has(key)) drafts.set(key, { description: n.description, body: n.body }); edits = "note"; draw(); win.find(`[data-key="line ${CSS.escape(key)}"]`)?.focus(); }, "btn", { disabled: !h.on }),
+        now && !n.untrusted && change(top(n) ? (n.pinned ? "Not at the top" : "Keep at the top") : n.pinned ? "Don't always give" : "Always give to agents", { pinned: !n.pinned }, n.pinned ? (top(n) ? "It's in its place by date again." : "Agents look it up when they need it, as the others.") : pinned(n), "btn", !n.pinned),
+        !n.superseded_by && change(n.archived ? "Show to agents again" : "Hide from agents", { archived: !n.archived }, n.archived ? "Agents find it again." : "Hidden: agents aren't given it and don't find it. It isn't deleted: tick “Also replaced and hidden” to find it.")));
     return el("div", "mem-open", {}, head, box);
   }
 
@@ -153,6 +270,7 @@ export function mountMemory(o: ViewOptions): View {
     const was = fresh(host);
     if (was && text && was.body !== text) was.body = was.body ? `${was.body}\n\n${text}` : text;
     else if (!was) drafts.set(`new ${host}`, { description: first.length > 200 ? cut(first, 160) : first, body: first === text && first.length <= 200 ? "" : text, kind: "decision", scope: host === "global" ? "global" : "host", replaces: "" });
+    keep(`new ${host}`);
     freshOn = host; edits = "new"; opened = "";
     void groups(host);
   }
@@ -161,17 +279,18 @@ export function mountMemory(o: ViewOptions): View {
     const d = fresh();
     if (!d || host === freshOn) return;
     if (fresh(host)) said = `This is what you began for ${memory.get(host)?.name}. The other is still there, for ${memory.get(freshOn)?.name}.`;
-    else { drafts.delete(`new ${freshOn}`); drafts.set(`new ${host}`, Object.assign(d, { scope: host === "global" ? "global" : "host", replaces: "" })); said = ""; }
+    else { drafts.delete(`new ${freshOn}`); drafts.set(`new ${host}`, Object.assign(d, { scope: host === "global" ? "global" : "host", replaces: "" })); said = ""; keep(`new ${freshOn}`); keep(`new ${host}`); }
     freshOn = host;
     void groups(host);
   }
   function compose(d: Draft): HTMLElement {
     const hosts = memory.all(), h = memory.get(freshOn);
-    if (!h) return el("p", "mem-none", {}, "None of your computers can keep it.");
+    if (!h) return el("p", "mem-none", {}, "None of your hosts can keep it.");
     const key = `new ${h.id}`, saving = busy.has("keep new"), old = h.has === false;
-    const pick = (k: string, value: string, opts: [string, string][], set: (v: string) => void) => { const s = el("select", "", { "data-key": k, disabled: saving }, ...opts.map(([v, l]) => el("option", "", { value: v }, l))); s.value = value; s.onchange = () => { set(s.value); draw(); }; return s; };
+    const pick = (k: string, value: string, opts: [string, string][], set: (v: string) => void) => { const s = el("select", "", { "data-key": k, disabled: saving }, ...opts.map(([v, l]) => el("option", "", { value: v }, l))); s.value = value; s.onchange = () => { set(s.value); keep(key); draw(); }; return s; };
     const mine = [...h.notes.values()].filter((n) => current(h, n) && n.kind === d.kind && n.scope === d.scope).sort((a, b) => b.updated - a.updated);
-    if (d.replaces && !mine.some((n) => n.id === d.replaces)) d.replaces = "";
+    // (its notes not read yet, as after the page was loaded again: what was chosen stays)
+    if (h.has && d.replaces && !mine.some((n) => n.id === d.replaces)) { d.replaces = ""; keep(key); }
     // (a group none is in any more: still what was chosen, and said)
     const groupsThere = tags.get(h.id) ?? [], was = d.scope!.startsWith("group:") && !groupsThere.includes(d.scope!.slice(6)) ? d.scope!.slice(6) : "";
     const save = () => {
@@ -180,23 +299,27 @@ export function mountMemory(o: ViewOptions): View {
       return ask<{ note: Note; warn?: string }>(h.id, "keep new", "memory.write", { kind: d.kind, scope: d.scope, description: d.description.trim(), body: d.body, ...(d.replaces ? { replaces: d.replaces } : {}) }, async (r) => {
         await memory.took(h.id, r.note);
         const all = saved(d, r.note), here = edits === "new" && freshOn === h.id;
-        drafts.delete(key);
+        drafts.delete(key); keep(key);
         if (here) edits = "";
         if (all) return `Kept ${h.id === "global" ? "for every agent" : `on ${h.name}`}.${r.warn ? ` Note: ${r.warn}.` : ""}`;
         // (typed while it was being kept: a change to the note it is now)
         const id = `${h.id}/${r.note.id}`;
-        drafts.set(id, { description: d.description, body: d.body, base: d.base });
+        const more: Draft = { description: d.description, body: d.body, base: d.base, v: r.note.version }, w = writers.get(d);
+        drafts.set(id, more);
+        // (in the same box, where the caret may be)
+        if (w) { writers.delete(d); w.d = more; w.key = id; writers.set(more, w); }
+        keep(id);
         if (here) { edits = "note"; opened = id; query = kind = ""; if (only !== h.id) only = ""; }
         return `Kept ${h.id === "global" ? "for every agent" : `on ${h.name}`}, but for what you typed since: save that too.`;
       }).finally(() => { d.sent = undefined; });
     };
     return el("section", "mem-new", {}, ...words("new", d),
       el("div", "mem-picks", {},
-        field("What it is", pick("kind new", d.kind!, [["decision", "A decision of mine"], ["profile", "About me"], ["fact", "A fact"]], (v) => { d.kind = v; })),
+        field("What it is", pick("kind new", d.kind!, [["decision", "A decision of mine"], ["profile", "About me"], ["fact", "A fact"]], (v) => { d.kind = v; d.replaces = ""; })),
         h.id !== "global" && (hosts.length > 2 || old) && field("Host", pick("host new", h.id, hosts.filter((x) => x.id !== "global").map((x) => [x.id, x.has === false ? `${x.name} (needs an update)` : x.name]), moveTo)),
-        field("For", pick("scope new", d.scope!, h.id === "global" ? [["global", "Every agent on every host"], ...hosts.filter((x) => x.id !== "global" && x.has).map((x): [string, string] => [`to ${x.id}`, `Every agent on ${x.name}`])] : [...(memory.get("global") ? [["to global", "Every agent on every host"] as [string, string]] : []), ["host", `Every agent on ${h.name}`], ...groupsThere.map((t): [string, string] => [`group:${t}`, `Group ${t}`]), ...(was ? [[d.scope!, `Group ${was} (no agent is in it now)`] as [string, string]] : [])], (v) => { if (v.startsWith("to ")) moveTo(v.slice(3)); else d.scope = v; })),
-        mine.length > 0 && field("Instead of", pick("replaces new", d.replaces!, [["", "Nothing: it's new"], ...mine.map((n): [string, string] => [n.id, written(cut(n.description, 80)).map((x) => x.text).join("")])], (v) => { d.replaces = v; }))),
-      el("div", "mem-acts", {}, button("Remember", "keep new", save, "btn primary", { disabled: old || saving }), button("Throw away", "drop new", () => { drafts.delete(key); edits = ""; draw(); }, "btn", { disabled: saving })));
+        field("For", pick("scope new", d.scope!, h.id === "global" ? [["global", "Every agent on every host"], ...hosts.filter((x) => x.id !== "global" && x.has).map((x): [string, string] => [`to ${x.id}`, `Every agent on ${x.name}`])] : [...(memory.get("global") ? [["to global", "Every agent on every host"] as [string, string]] : []), ["host", `Every agent on ${h.name}`], ...groupsThere.map((t): [string, string] => [`group:${t}`, `Group ${t}`]), ...(was ? [[d.scope!, `Group ${was} (no agent is in it now)`] as [string, string]] : [])], (v) => { if (v.startsWith("to ")) moveTo(v.slice(3)); else { d.scope = v; d.replaces = ""; } })),
+        (mine.length > 0 || !!d.replaces) && field("Instead of", pick("replaces new", d.replaces!, [["", "Nothing: it's new"], ...(d.replaces && !mine.some((n) => n.id === d.replaces) ? [[d.replaces, "The note you chose (its words aren't here yet)"] as [string, string]] : []), ...mine.map((n): [string, string] => [n.id, written(cut(n.description, 80)).map((x) => x.text).join("")])], (v) => { d.replaces = v; }))),
+      el("div", "mem-acts", {}, button("Remember", "keep new", save, "btn primary", { disabled: old || saving }), button("Cancel", "drop new", () => { drafts.delete(key); keep(key); edits = ""; draw(); }, "btn", { disabled: saving })));
   }
 
   // ---- what changed
@@ -210,8 +333,31 @@ export function mountMemory(o: ViewOptions): View {
   function found(): { h: Host; n: Note }[] {
     const w = query.toLowerCase().split(/\s+/).filter(Boolean);
     return memory.all().filter((h) => !only || h.id === only).flatMap((h) => [...h.notes.values()].map((n) => ({ h, n })))
-      .filter(({ h, n }) => (!kind || n.kind === kind) && (old || current(h, n)) && (!w.length || (() => { const t = `${n.description}\n${n.body}\n${n.scope}\n${n.name ?? ""}\n${n.id}`.toLowerCase(); return w.every((x) => t.includes(x)); })()))
+      .filter(({ h, n }) => (!kind || n.kind === kind) && (old || current(h, n) || yours(`${h.id}/${n.id}`, n)) && (!w.length || (() => { const t = `${n.description}\n${n.body}\n${n.scope}\n${n.name ?? ""}\n${n.id}`.toLowerCase(); return w.every((x) => t.includes(x)); })()))
       .sort((a, b) => Number(!!b.n.pinned) - Number(!!a.n.pinned) || b.n.updated - a.n.updated);
+  }
+  /** The notes as a file of the person's own: a backup, or to take to another site. Everything of them, the replaced and
+   *  hidden too, each with its host; `recent`: what was made or changed in the last week. */
+  async function download(recent: boolean) {
+    const which = () => memory.all().filter((h) => !only || h.id === only), what = recent ? "download recent" : "download all";
+    // (one whose notes are being read, as just after it was away: with those)
+    if (busy.has(what)) return;
+    const reading = which().filter((h) => h.reading);
+    if (reading.length) {
+      busy.add(what); said = `Reading ${reading.map((h) => h.name).join(", ")}…`; draw();
+      await Promise.race([Promise.all(reading.map((h) => memory.load(h.id))), new Promise((r) => setTimeout(r, 20_000))]);
+      busy.delete(what);
+    }
+    const all = which(), not = all.filter((h) => !h.has).map((h) => h.name), hosts = all.filter((h) => h.has), since = Date.now() - RECENT, old = hosts.filter((h) => !h.on || h.failed || h.reading).map((h) => h.name);
+    const notes = hosts.flatMap((h) => [...h.notes.values()].filter((n) => !recent || n.updated >= since).sort((a, b) => b.updated - a.updated).map(({ asApproved: _, ...n }) => ({ on: h.name, ...n })));
+    const day = new Date(), two = (x: number) => String(x).padStart(2, "0"), name = `memory-${recent ? "recent-" : ""}${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}.json`;
+    const stay = notes.filter((n) => n.private).length, missing = `${not.length ? ` Not in it, as their notes couldn't be read: ${not.join(", ")}.` : ""}${old.length ? ` As they last were: ${old.join(", ")}.` : ""}`;
+    if (!notes.length) { said = `${recent ? "No note was made or changed in the last 7 days." : "No notes to download."}${missing}`; return draw(); }
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ format: "sagebrush-memory", version: 1, made: day.toISOString(), notes }, null, 1)], { type: "application/json" })), a = el("a", "", { href: url, download: name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    said = `${notes.length.toLocaleString("en")} ${notes.length === 1 ? "note" : "notes"} in ${name}.${stay ? ` ${stay === 1 ? "One is" : `${stay} are`} marked to stay on ${stay === 1 ? "its" : "their"} host: keep the file to yourself.` : ""}${missing}`;
+    draw();
   }
   /** What a computer that can't show its notes says. */
   const trouble = (h: Host) => (h.has === false ? `${h.name} runs an older host program, which has no memory to show. Update it there.` : !h.on ? `${h.name} isn't connected${h.failed ? ` (${h.failed})` : ""}.${h.has ? " Its notes are as they last were." : ""}` : h.failed ? `${h.name} didn't answer: ${h.failed}.` : h.has === undefined ? `Reading ${h.name}…` : null);
@@ -232,15 +378,16 @@ export function mountMemory(o: ViewOptions): View {
     find.oninput = () => { query = find.value; more = SHOWN; draw(); };
     const kinds = el("select", "", { "aria-label": "Kind", "data-key": "kind" }, el("option", "", { value: "" }, "Every kind"), ...KINDS.map(([v, , l]) => el("option", "", { value: v }, l)));
     kinds.value = kind; kinds.onchange = () => { kind = kinds.value; draw(); };
-    const place = hosts.length > 1 && el("select", "", { "aria-label": "Computer", "data-key": "only" }, el("option", "", { value: "" }, "Every computer"), ...hosts.map((h) => el("option", "", { value: h.id }, h.name)));
+    const place = hosts.length > 1 && el("select", "", { "aria-label": "Host", "data-key": "only" }, el("option", "", { value: "" }, "Every host"), ...hosts.map((h) => el("option", "", { value: h.id }, h.name)));
     if (place) { place.value = only; place.onchange = () => { only = place.value; draw(); }; }
     const box = el("input", "", { type: "checkbox", checked: old, "data-key": "old" });
     box.onchange = () => { old = box.checked; draw(); };
     const all = found(), asks = all.filter(({ h, n }) => waits(h, n)), rest = all.filter(({ h, n }) => !waits(h, n));
     return [
-      el("div", "mem-tools", {}, find, kinds, place, el("label", "", {}, box, "Also replaced and put away")),
+      el("div", "mem-tools", {}, find, kinds, place, el("label", "", {}, box, "Also replaced and hidden")),
       el("div", "mem-acts", {}, !fresh(next) && button("Remember something…", "new", () => begin(next)),
-        ...begun.map((h) => button(`Go on with what you began${hosts.length > 1 ? ` for ${h.name}` : ""}`, `go ${h.id}`, () => begin(h.id))),
+        ...begun.map((h) => button(`Draft: ${firstLine(fresh(h.id)!)}${hosts.length > 1 ? ` (${h.name})` : ""}`, `go ${h.id}`, () => begin(h.id))),
+        button("Download all", "download all", () => download(false)), button("Download recent", "download recent", () => download(true), "btn", { title: "Notes made or changed in the last 7 days" }),
         button("What changed", "log", () => { log = true; said = ""; more = SHOWN; logged.clear(); readLogs(); draw(); win.top(); })),
       ...say, ...memory.extra(),
       asks.length > 0 && el("section", "", {}, el("h4", "", {}, "Waiting for you"), ...asks.map(({ h, n }) => row(h, n))),
@@ -255,8 +402,10 @@ export function mountMemory(o: ViewOptions): View {
   let drawnHosts: string[] = [];
   function left() {
     const now = memory.all().map((h) => h.id), gone = drawnHosts.filter((id) => !now.includes(id));
+    for (const id of now) if (!drawnHosts.includes(id)) back(id);
     if (gone.length) said = "";
-    for (const m of [drafts, tags]) for (const k of [...m.keys()]) if (gone.some((id) => k === id || k === `new ${id}` || k.startsWith(`${id}/`))) m.delete(k);
+    for (const m of [drafts, tags]) for (const k of [...m.keys()]) if (gone.some((id) => k === id || k === `new ${id}` || k.startsWith(`${id}/`))) { m.delete(k); unkept.delete(k); }
+    guard();
     if (edits === "new" && !fresh()) edits = "";
     drawnHosts = now;
   }
@@ -266,7 +415,13 @@ export function mountMemory(o: ViewOptions): View {
       memory.all().map((h) => [h.id, h.name, h.on, h.has, h.failed, h.logFailed, h.log?.map((e) => [e.id, e.undone]), [...h.notes.values()].map((n) => `${n.id} ${n.version}`)])]); },
     title: () => (log || edits === "new" ? [button("‹ All", "all", () => { log = false; edits = ""; said = ""; more = SHOWN; draw(); win.find("[data-key='find']")?.focus(); }, "win-back", { "aria-label": "All notes" }), el("span", "", {}, log ? "What changed" : "Remember")] : ["Memory"]),
     body, said: () => said,
-    closed: () => { said = ""; },
+    drawn: (was) => {
+      // (typed on while a new note was being kept: it's a change to that note now, and the caret goes along)
+      const m = /^(text|line) new$/.exec(was ?? "");
+      if (m && edits === "note") { const e = win.find(`[data-key="${m[1]} ${CSS.escape(opened)}"]`); if (e && document.activeElement !== e) { e.focus({ preventScroll: true }); if (e instanceof HTMLInputElement) e.setSelectionRange(e.value.length, e.value.length); } }
+      sweep();
+    },
+    closed: () => { said = ""; sweep(); },
   });
   const draw = win.draw;
   /** What changed, asked of each computer once it's there (and once again after it was away). */
@@ -279,7 +434,7 @@ export function mountMemory(o: ViewOptions): View {
       win.open();
       if (w?.fresh) win.find('[data-key="line new"]')?.focus();
     },
-    changed() { if (log) readLogs(); draw(); },
-    gone() { drafts.clear(); tags.clear(); logged.clear(); opened = query = said = ""; edits = ""; win.close(); },
+    changed() { left(); if (log) readLogs(); draw(); },
+    gone() { drafts.clear(); sweep(); unkept.clear(); guard(); drawnHosts = []; tags.clear(); logged.clear(); opened = query = said = ""; edits = ""; win.close(); },
   };
 }

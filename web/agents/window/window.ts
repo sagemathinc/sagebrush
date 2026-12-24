@@ -2,6 +2,7 @@
 // now, whenever that changed. What the person is at stays as it is through that: the button pressed (its click comes
 // first), the caret, how far each part was scrolled. Its words are text, never markup. And the small words such windows
 // say times and counts in.
+import { loadRemotePicture } from "../../safe-html";
 import css from "./window.css" with { type: "text" };
 
 export type Kid = Node | string | null | undefined | false;
@@ -59,11 +60,11 @@ export type WindowOptions = {
 /** A window: what can be pressed or typed in has a data-key of its own, what scrolls a data-scroll. */
 export function makeWindow(o: WindowOptions) {
   if (!document.getElementById("window-css")) document.head.append(el("style", "", { id: "window-css" }, css));
-  let d: HTMLDialogElement | null = null, pressed = false, owed = false, was = "";
+  let d: HTMLDialogElement | null = null, pressed = false, composing = false, owed = false, was = "";
   const close = () => d?.close();
   function draw() {
     if (!d) return;
-    if (pressed) { owed = true; return; }
+    if (pressed || composing) { owed = true; return; }
     const now = o.sig();
     if (now === was) return;
     was = now;
@@ -88,16 +89,22 @@ export function makeWindow(o: WindowOptions) {
       const x = el("button", "win-x", { type: "button", "data-key": "close", "aria-label": "Close" }, "✕");
       x.onclick = close;
       const me = (d = el("dialog", "win", { "aria-label": o.label }, el("div", "win-top", {}, el("h3", "win-title"), x), el("div", "win-body"), el("div", "win-said", { role: "status" })));
-      const up = () => { if (!pressed) return; pressed = false; if (owed) { owed = false; setTimeout(draw); } };
+      const later = () => { if (owed && !pressed && !composing) { owed = false; setTimeout(draw); } };
+      const up = () => { if (!pressed) return; pressed = false; later(); };
+      // (an input method at work in a box: drawn once what it composes is in)
+      me.addEventListener("compositionstart", () => { composing = true; });
+      me.addEventListener("compositionend", () => { composing = false; later(); });
       me.addEventListener("pointerdown", (e) => { pressed = true; if (o.press?.(e.target as Element)) owed = true; });
       addEventListener("pointerup", up); addEventListener("pointercancel", up);
+      // (a picture of another site in Markdown there: its button loads it)
+      me.addEventListener("click", loadRemotePicture, true);
       me.addEventListener("cancel", (e) => { if (o.escape?.()) { e.preventDefault(); draw(); } });
       // (a click outside it closes it; one that began in it, words being selected, doesn't)
       let outside = false;
       const out = (e: MouseEvent) => { const r = me.getBoundingClientRect(); return e.target === me && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
       me.addEventListener("pointerdown", (e) => { outside = out(e); });
       me.addEventListener("click", (e) => { if (outside && out(e)) close(); });
-      me.addEventListener("close", () => { removeEventListener("pointerup", up); removeEventListener("pointercancel", up); me.remove(); if (d === me) d = null; pressed = owed = false; o.closed(); });
+      me.addEventListener("close", () => { removeEventListener("pointerup", up); removeEventListener("pointercancel", up); me.remove(); if (d === me) d = null; pressed = composing = owed = false; o.closed(); });
       document.body.append(me);
       me.showModal();
     }

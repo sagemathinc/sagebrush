@@ -931,9 +931,9 @@
   .hnb-warn { background: #fff4e5; color: #5c3b00; border: 1px solid #f0b46a; border-radius: 8px; padding: 8px 10px; margin: 6px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; }
   /* ==== end of the next UI's file views ==== */
   /* the message board (page/board.ts; its own styles come with it, board/view.ts) */
-  #side-board { display: flex; align-items: center; gap: 7px; width: 100%; flex: none; border: 0; background: none; text-align: left; border-radius: 7px; font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; cursor: pointer; }
-  #side-board[hidden], #board-page { display: none; }
-  #side-board:hover { background: #e8e5db; }
+  #side-board, #side-memory { display: flex; align-items: center; gap: 7px; width: 100%; flex: none; border: 0; background: none; text-align: left; border-radius: 7px; font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; cursor: pointer; }
+  #side-board[hidden], #side-memory[hidden], #board-page { display: none; }
+  :is(#side-board, #side-memory):hover { background: #e8e5db; }
   #side-board.on { background: #e2ded2; color: var(--ink); }
   #side-board .bcount { margin-left: auto; min-width: 18px; padding: 0 5px; border-radius: 9px; background: #b45309; color: #fff; font-size: 12px; line-height: 18px; text-align: center; letter-spacing: 0; }
   #side-board .bcount[hidden] { display: none; }
@@ -972,6 +972,7 @@
     </section>
     <!-- (the next UI: the message board of the person's computers, page/board.ts; there once one of them has a board) -->
     <button id="side-board" type="button" hidden><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.8" y="2.3" width="12.4" height="11.4" rx="2"/><path d="M4.8 6h6.4M4.8 9.6h4"/></svg><span>Board</span><span class="bcount" hidden></span></button>
+    <button id="side-memory" type="button" hidden title="What your agents keep in mind, on every host"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.2h8v11.6l-4-3-4 3z"/></svg><span>Memory</span></button>
     <div class="side-split" id="side-split" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize the chat list against the files" aria-controls="side-agents"></div>
     <section class="side-sec open" id="side-files">
       <div class="sec-hrow"><button class="sec-h" type="button" aria-expanded="true">Files</button></div>

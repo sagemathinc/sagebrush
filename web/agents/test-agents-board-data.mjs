@@ -4,7 +4,7 @@
 // while it's being read; an older host; one forgotten; what needs the person.
 //   bun web/agents/test-agents-board-data.mjs
 import { needs, openBoards } from "./board/data.ts";
-import { BOARD_DRAFTS, forgetKept, HOST_TERMS } from "../workspace/hostlink/sign-out.ts";
+import { BOARD_DRAFTS, forgetKept, HOST_TERMS, NOTE_DRAFTS } from "../workspace/hostlink/sign-out.ts";
 
 let fails = 0, checks = 0;
 const ok = (cond, msg, detail) => { checks++; if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : ""}`); };
@@ -83,6 +83,10 @@ ok(typed({ "a/t1": "x", "new/host": "b", "new/text": "z", "last/host": "b" }) ==
   const at = (host) => ({ host, id: `t-${host}`, name: "proj", what: { folder: "/proj" } }), left = (...a) => { sessionStorage.setItem(HOST_TERMS, JSON.stringify([at("a"), at("b")])); forgetKept(...a); return JSON.parse(sessionStorage.getItem(HOST_TERMS)); };
   ok(left("a").map((x) => x.host).join() === "b" && left().length === 0 && left(undefined, true).length === 0, "a computer forgotten: this tab's terminals there go, another's stay; a sign-out, here or in another tab: none is left");
 }
+// (and for their notes)
+const notes = (host) => { sessionStorage.setItem(NOTE_DRAFTS, JSON.stringify({ "a/n1": { body: "x" }, "new a": { body: "y" }, "ab/n1": { body: "z" }, "new ab": { body: "w" } })); forgetKept(host); return sessionStorage.getItem(NOTE_DRAFTS); };
+ok(notes("a") === '{"ab/n1":{"body":"z"},"new ab":{"body":"w"}}', "a computer forgotten: what was typed for its notes goes, another's stays", sessionStorage.getItem(NOTE_DRAFTS));
+ok(notes() === "{}", "a sign-out: all of it goes", sessionStorage.getItem(NOTE_DRAFTS));
 
 console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
 process.exit(fails ? 1 : 0);

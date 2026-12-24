@@ -17,7 +17,7 @@ export type Note = {
   asApproved?: boolean;
 };
 export type Entry = { id: string; at: number; action: string; summary: string; changes: { id: string; before: Note | null; after: Note | null }[]; undone?: number; undoes?: string; by?: "person" | "gardener" };
-export type Host = { id: string; name: string; on: boolean; /** whether that computer has a memory to show; undefined until it was asked */ has?: boolean; failed?: string; notes: Map<string, Note>; /** the changes to notes, newest first, once they're asked for */ log?: Entry[]; /** there are older ones than these */ older?: boolean; logFailed?: string };
+export type Host = { id: string; name: string; on: boolean; /** whether that computer has a memory to show; undefined until it was asked */ has?: boolean; failed?: string; /** its notes are being asked for: those here may be older */ reading?: boolean; notes: Map<string, Note>; /** the changes to notes, newest first, once they're asked for */ log?: Entry[]; /** there are older ones than these */ older?: boolean; logFailed?: string };
 const PAGE = 500;
 
 /** Whether a brief's approval is of its words, looked at before it's shown (the browser's SHA-256 answers later). */
@@ -65,6 +65,7 @@ export function openMemory(o: Computers & { changed: () => void; hide?: (n: Note
   function load(id: string): Promise<void> {
     const m = all.get(id), c = m?.link.client;
     if (!m || !c) return Promise.resolve();
+    if (!m.asking) m.h.reading = true;
     return (m.asking ??= (async () => {
       m.late.clear();
       const notes = new Map<string, Note>();
@@ -83,7 +84,7 @@ export function openMemory(o: Computers & { changed: () => void; hide?: (n: Note
       if (all.get(id) !== m) return;
       for (const [k, n] of m.late) if ((notes.get(k)?.version ?? 0) < n.version) notes.set(k, n);
       Object.assign(m.h, { has: true, failed: undefined, notes });
-    })().finally(() => { m.asking = undefined; if (all.get(id) === m) o.changed(); }));
+    })().finally(() => { m.asking = undefined; m.h.reading = false; if (all.get(id) === m) o.changed(); }));
   }
   /** A note as a computer's answer gave it: here at once, not only when its own word of it comes. */
   async function took(id: string, n: Note) {
