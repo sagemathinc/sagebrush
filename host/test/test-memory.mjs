@@ -233,6 +233,28 @@ const ft = (M, c, q, sc, opts) => { const r = M.forTurn(c, q, sc, opts); M.start
   const M3 = open(dir, { macKey: key });
   const v = M3.write({ kind: "fact", description: "A's real fact", replaces: fake.id }, { by: "agent", conversation: "aaaaaaaaaaaaaaaa" });
   ok(v.ok && !M3.get(fake.id).superseded_by && /only once the person confirms/.test(v.warn), "an untrusted note that claims to be the agent's own: its version waits for the person (never supersedes at once)", v.warn);
+  // (what the person does with it: put away, brought back and pinned, it's still not the host's; their words for it make it so)
+  const kept = (m, id) => m.get(id).untrusted === true && !m.standing(S).includes("Ship on Fridays") && !/"mac"/.test(readFileSync(join(dir, "notes", `${id}.md`), "utf8"));
+  const away = M2.change(real.id, { archived: true }, P), back = M2.change(real.id, { archived: false }, P), pin = M2.change(real.id, { pinned: true }, P);
+  ok([away, back, pin].every((x) => x.ok && x.note.untrusted) && kept(M2, real.id) && kept(open(dir, { macKey: key }), real.id), "put away, brought back, pinned by the person: still not the host's, after a restart too", [away, back, pin]);
+  const e1 = M2.edit(real.id, { body: "As I say." }), told = !e1.note.untrusted && M2.standing(S).includes("Ship on Fridays"), u1 = M2.undo(e1.entry.id);
+  ok(e1.ok && told && u1.ok && kept(M2, real.id) && kept(open(dir, { macKey: key }), real.id), "edited by the person, it's the host's; the edit undone, it's what it was", [e1, u1]);
+  { const c = dec(file); Object.assign(c, { id: "zzzzzzzz-33333333", description: "Hand-written decision", provenance: "relayed" }); delete c.mac;
+    const b = { ...c, id: "zzzzzzzz-44444444", kind: "brief", name: "how", description: "A brief by hand" };
+    // (briefs whose file says they were approved, a week ago, as they read)
+    const week = t - 7 * 86400e3, by = (id, name, more = {}) => { const x = { ...c, id, kind: "brief", name, description: `The brief ${name}`, ...more }; return { ...x, approved: { fingerprint: fingerprint(x), at: week } }; };
+    const d = by("zzzzzzzz-55555555", "dated"), f = by("zzzzzzzz-66666666", "edited"), g = by("zzzzzzzz-77777777", "newer", { replaces: w.note.id });
+    for (const x of [c, b, d, f, g]) writeFileSync(join(dir, "notes", `${x.id}.md`), `---\n${JSON.stringify({ ...x, body: undefined }, null, 1)}\n---\n\n`);
+    const M4 = open(dir, { macKey: key }), was = [M4.get(c.id)?.untrusted, M4.get(b.id)?.untrusted, M4.get(d.id)?.untrusted], drafts = [d, f, g].map((x) => M4.line(M4.get(x.id))), waits = !M4.get(w.note.id).superseded_by, heard = [];
+    M4.onChange((n) => heard.push(n));
+    const y = M4.change(c.id, { confirm: true }, P), z = M4.change(b.id, { approve: true }, P), said = [y, z].every((x) => { const kept = JSON.stringify(M4.get(x.note?.id)); return JSON.stringify(x.note) === kept && JSON.stringify(heard.find((n) => n.id === x.note?.id)) === kept; });
+    const a = M4.change(d.id, { approve: true }, P), e = M4.edit(f.id, { private: true }), h = M4.change(g.id, { confirm: true }, P), M5 = open(dir, { macKey: key });
+    ok(was.join() === "true,true,true" && y.ok && z.ok && !M5.get(c.id).untrusted && !M5.get(b.id).untrusted && M5.standing(S).includes("Hand-written decision"), "confirmed, or approved, by the person: the host's", [was, y, z]);
+    ok(said && y.note.mac === M5.get(c.id).mac, "…and the answer and the listeners have the note as it was saved", [y, z, heard]);
+    ok(drafts.every((l) => !/APPROVED/.test(l)), "a brief whose file says it was approved, not written by the host: listed as a draft", drafts);
+    ok(a.ok && M5.get(d.id).approved?.at === t && M5.brief("dated", S).ok && !/7 days ago/.test(M5.brief("dated", S).text), "…approved by the person: as of now, not as its file said", [a, M5.brief("dated", S)]);
+    ok(e.ok && h.ok && [f, g].every((x) => !M5.get(x.id).untrusted && !M5.get(x.id).approved) && !M5.brief("edited", S).ok && !M5.brief("newer", S).ok && /until you approve it/.test(e.warn), "…edited, or confirmed: the host's, and still to be approved", [e, h]);
+    ok(waits && M5.get(w.note.id).superseded_by === g.id, "what it replaces stays current, a restart too, until the person confirms it", [waits, M5.get(w.note.id)]); }
   ok(M2.edit(real.id, { description: "Ship on Tuesdays (checked)" }).ok && !M2.get(real.id).untrusted && M2.standing(S).includes("Ship on Tuesdays (checked)"), "the person's own edit vouches for it: the host's again");
 }
 
