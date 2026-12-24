@@ -239,7 +239,8 @@ def shown_method(sess, generic, v, inside=False):
         if f is not None:
             if unknown is not None:
                 raise NotSupported("%s() of a %s that is also a %s" % (generic, unknown, c))
-            return f, generic + "." + c, classes[i:] if classed else []
+            # (NextMethod() goes on from an implicit class too: print.matrix's to print.integer, R 4.5.3)
+            return f, generic + "." + c, classes[i:]
         if c in _RS_METHODS[generic]:
             return None
         if classed and unknown is None and c not in _WITHOUT:
@@ -306,8 +307,11 @@ def _entered(sess, name, e, found, call, actuals, via=None, inside=False):
     f, _, classes = found
     if via is None:
         via = () if name in UNFRAMED else (getattr(e, "alias", None) or name,)
-    kind = _Method if name not in SHOWN or found[1].endswith(".default") or not classes and name != "summary" or \
-        user_marked(actuals[0][1].value if isinstance(actuals[0][1], _Promise) else None) else _ShownMethod
+    kind = _Method
+    if name in SHOWN and not found[1].endswith(".default"):
+        v = actuals[0][1].value if isinstance(actuals[0][1], _Promise) else None
+        if not user_marked(v) and (name == "summary" or "class" in (getattr(v, "attrs", None) or ())):
+            kind = _ShownMethod
     m = kind(f, call, actuals, name, classes, sess.frame, via, name in VISIBLE)
     m.inside = inside and name in SHOWN
     return m

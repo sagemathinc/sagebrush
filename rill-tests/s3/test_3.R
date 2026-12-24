@@ -500,3 +500,19 @@ format.default <- function(x, ...) "F"; format(as.Date("2020-01-01")); format(no
 format.integer <- function(x, ...) "F"; format(factor("a")); format(as.difftime(1L, units = "secs"))
 #-- inner-format-double-37-refused
 format.double <- function(x, ...) "F"; format(as.difftime(1, units = "secs"))
+#-- next-print-implicit
+print.integer <- function(x, ...) { cat("i\n"); print(.Class); NextMethod() }; print.numeric <- function(x, ...) { cat("n\n"); NextMethod() }; print(1:3)
+#-- next-print-matrix
+print.matrix <- function(x, ...) { cat("m\n"); NextMethod() }; print.integer <- function(x, ...) { cat("i\n"); NextMethod() }; print(matrix(1:4, 2))
+#-- next-print-array-character
+print.matrix <- function(x, ...) { cat("m\n"); NextMethod() }; print.array <- function(x, ...) { cat("a\n"); NextMethod() }; print.character <- function(x, ...) cat("c\n"); print(matrix("a"))
+#-- next-print-matrix-default
+print.matrix <- function(x, ...) { cat("m\n"); NextMethod() }; print.default <- function(x, ...) cat("d\n"); print(matrix(1:4, 2))
+#-- next-print-from-lapply
+print.integer <- function(x, ...) { cat("i\n"); NextMethod() }; print.numeric <- function(x, ...) cat("n\n"); invisible(lapply(list(1:3), print))
+#-- next-format-implicit
+format.integer <- function(x, ...) paste("i", NextMethod()); format.numeric <- function(x, ...) paste("n", NextMethod()); format(1:3)
+#-- next-format-argument
+format.integer <- function(x, ...) paste("i", NextMethod(width = 5)); format.numeric <- function(x, width = 1, ...) paste("n", width); format(1:3)
+#-- next-summary-implicit
+summary.integer <- function(object, ...) { cat("i\n"); NextMethod() }; summary.numeric <- function(object, ...) { cat("n\n"); NextMethod() }; summary(1:3)
