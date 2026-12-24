@@ -345,9 +345,12 @@ function fromDelta(d: unknown, had: Thread | undefined): unknown {
 /** JSON as itself, or a long one as its length and a hash of it: enough to tell whether it changed. */
 const brief = (j: string): string => {
   if (j.length <= 100) return j;
+  return `${j.length}:${hash(j)}`;
+};
+const hash = (j: string): string => {
   let a = 0xdeadbeef, b = 0x41c6ce57;
   for (let i = 0; i < j.length; i++) { const c = j.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
-  return `${j.length}:${(a >>> 0).toString(36)}:${(b >>> 0).toString(36)}`;
+  return `${(a >>> 0).toString(36)}:${(b >>> 0).toString(36)}`;
 };
 /** The pieces of a chat that a merge takes from one copy or the other as a whole: its own fields (its title, its pin),
  *  each artifact ("a:" and its id), each closed tab ("c:"), and in the Turns view its view ("r:v"), each star ("r:s:") and
@@ -397,7 +400,20 @@ const timesOf = (r: Rec): Times => (r.times && r.times.at === r.at ? r.times : {
 /** Times from a journal, whatever is in it. */
 const timesIn = (t: { all?: unknown; by?: unknown }): Times => ({ all: typeof t.all === "number" ? t.all : 0, by: Object.fromEntries(Object.entries(t.by && typeof t.by === "object" ? t.by : {}).filter((x): x is [string, number] => typeof x[1] === "number")) });
 /** When piece `k` is said, itself, to have changed: undefined if it isn't. */
-const saidOf = (t: Times, k: string): number | undefined => { const v = Object.hasOwn(t.by, k) ? t.by[k] : undefined; return typeof v === "number" ? v : undefined; };
+const saidOf = (t: Times, k: string): number | undefined => {
+  const of = (x: string | null) => { const v = x !== null && Object.hasOwn(t.by, x) ? t.by[x] : undefined; return typeof v === "number" ? v : undefined; };
+  return of(k) ?? of(goneKey(k));
+};
+/** A tab that's gone (an artifact, a closed tab) keeps only the time it went, by a hash of its name: the name, a file's
+ *  path, goes with it (a computer's files go from this browser as the person signs out). */
+const goneKey = (k: string): string | null => (/^[ac]:/.test(k) ? `x:${hash(k)}` : null);
+/** Times as they are kept with a chat of these pieces. */
+function keptBy(by: Record<string, number>, pieces: { has(k: string): boolean }): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, at] of Object.entries(by)) { const g = pieces.has(k) ? null : goneKey(k); out[g ?? k] = g && Object.hasOwn(out, g) ? Math.max(out[g], at) : g && Object.hasOwn(by, g) ? Math.max(by[g], at) : at; }
+  for (const k of Object.keys(out)) { const g = goneKey(k); if (g) delete out[g]; }
+  return out;
+}
 const timeOf = (t: Times, k: string): number => saidOf(t, k) ?? t.all;
 /** mergeThread, of each piece both copies changed the later change, and of one that only one copy changed that change.
  *  `mt`: the pieces mine changed, with their times; any other is theirs, whatever mine has of it (`told` false, a copy that
@@ -843,16 +859,16 @@ export class ChatStore {
         if (c?.deleted !== undefined && (b || (this.born.get(id) ?? now) <= c.deleted)) { res.set(id, { rec: c, drop: true }); continue; }
         const mt = { all: now, by: changes.get(id)!.by }, live = c && c.deleted === undefined ? c : null, tt = live ? timesOf(live) : { all: 0, by: {} };
         this.knows(tt);
-        let json = j, by: Record<string, number> = { ...tt.by };
+        let json = j, by: Record<string, number> = { ...tt.by }, pieces = changes.get(id)!.pieces;
         const theirs = live && live.rev !== b?.rev ? parse(live.json) : null;
         // (another tab wrote it since this one last read or wrote it: the two merged, of a piece both changed the later)
         if (valid(theirs)) {
           const r = byTime(b ? (JSON.parse(b.json) as Thread) : undefined, JSON.parse(j) as Thread, theirs, mt, tt);
-          json = JSON.stringify(r.thread); by = r.by;
+          json = JSON.stringify(r.thread); by = r.by; pieces = piecesOf(r.thread);
         } else Object.assign(by, mt.by); // (over the stored copy, each time as it is: a folder kept for its later clear may be named earlier)
         // (nothing here the stored copy lacks: nothing written, this tab's copy is the stored one)
         if (live && json === live.json && !Object.entries(by).some(([k, at]) => at > timeOf(tt, k))) { res.set(id, { rec: live }); continue; }
-        const rec: Rec = { id, rev: (c?.rev ?? 0) + 1, at: now, json, times: { at: now, all: tt.all, by } };
+        const rec: Rec = { id, rev: (c?.rev ?? 0) + 1, at: now, json, times: { at: now, all: tt.all, by: keptBy(by, pieces) } };
         put.push(rec);
         res.set(id, { rec });
       }
@@ -1102,7 +1118,7 @@ export class ChatStore {
     // (a chat this tab read or wrote: only what changed since (Delta), the rest being in its record; a new one, whole. Its
     //  artifacts too if one changed, back to what the record had included: another may be stored by a write under way)
     const items = s.threads.filter((t) => snaps.has(t.id)).map((t): Journal["items"][number] => {
-      const b = this.base.get(t.id), bt = b ? (JSON.parse(b.json) as Thread) : null, times = this.changes(t).by, of = { born: this.born.get(t.id) ?? now, rev: b?.rev ?? 0, times };
+      const b = this.base.get(t.id), bt = b ? (JSON.parse(b.json) as Thread) : null, { by: times, pieces } = this.changes(t), of = { born: this.born.get(t.id) ?? now, rev: b?.rev ?? 0, times: keptBy(times, pieces) };
       if (!bt) return { ...of, thread: t };
       const arts = Object.keys(times).some((k) => k.startsWith("a:")) || !same(t.artifacts, bt.artifacts);
       return { ...of, base: fieldsOf(bt), ...(arts ? { arts: Object.fromEntries((bt.artifacts ?? []).map((a) => [a.id, artOf(a)])) } : {}), delta: true, thread: deltaOf(t, bt, arts) };

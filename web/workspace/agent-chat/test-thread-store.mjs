@@ -979,6 +979,19 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
     return { env, clock, tabs, next };
   };
   const bodies = (t) => t.artifacts.map((a) => a.id + "=" + a.body).join();
+  for (const later of ["closed", "changed"]) {
+    // (a file's tab closed in one tab and changed in another, both waiting: the later holds. Closed, nothing kept has its name)
+    const path = "loc:machine:m1:/secret.txt", { env, clock, tabs: [A, B], next } = await held1(2);
+    A.set((c) => { c.artifacts.push(art(path, "s1")); }); await A.store.flush(); for (let i = 0; i < 100 && B.x("C").artifacts.length < 3; i++) await sleep(5);
+    clock.t += 1000;
+    const had = B.x("C").artifacts.length === 3, goA = A.hold(), goB = B.hold(), close = () => A.set((c) => { c.artifacts = c.artifacts.filter((a) => a.id !== path); c.closed = []; }), change = () => B.set((c) => { c.artifacts = c.artifacts.map((a) => (a.id === path ? art(path, "s2", "t9") : a)); });
+    if (later === "closed") { change(); clock.t += 1000; close(); } else { close(); clock.t += 1000; change(); }
+    goA(); await A.store.flush();
+    const rec = JSON.stringify(await stored(env, "C"));
+    goB(); await B.store.flush(); await A.store.flush();
+    const c = await next(), all = JSON.stringify([...env.backend.recs.values()]) + [...env.local.m.values()].join();
+    check(had && !rec.includes("secret.txt") && c.artifacts.some((a) => a.id === path) === (later === "changed") && all.includes("secret.txt") === (later === "changed"), `a file's tab closed in one tab and changed in another, ${later} last: ${later === "closed" ? "gone, its name too" : "kept as changed"}`, { had, rec: rec.slice(-300), c: c.artifacts });
+  }
   {
     const { clock, tabs: [A, B], next } = await held1(2);
     A.hold(); B.hold();

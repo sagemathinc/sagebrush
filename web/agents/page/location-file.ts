@@ -251,7 +251,7 @@ function guardLeave() {
 }
 
 /** Whether text of the person's in a location's file isn't written there, in a tab here or left waiting with its chat. */
-export const locationsUnsaved = () => [...unsavedDocs].some((f) => f());
+export const locationsUnsaved = () => [...unsavedDocs.keys()].some((f) => f());
 /** The bar's clicks, per tab: one not settled yet, and from when the question shown takes answers. */
 type Clicks = { clicked: boolean; from: number };
 const clicks = (): Clicks => ({ clicked: false, from: 0 });
