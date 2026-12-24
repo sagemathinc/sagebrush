@@ -7865,3 +7865,23 @@ print(json.dumps([st, time.monotonic() - t, mem.open_bytes(), "".join(out)]))
   assert.equal(open, 0, "nothing left open");
   assert.match(out, /^\[1\] 1023\nError: cannot allocate vector of size 256\.0 Gb/);
 });
+
+test("sapply(), mapply(), Reduce() and outer() refuse results whose class has a length(), dim(), dim<- or dimnames<- method of the program's", () => {
+  const size = "length.foo <- function(x) 2L; f <- function(i, ...) structure(i, class = \"foo\")\n", own = "simplifying results of a class with";
+  const outer = "outer() whose FUN returns a class with";
+  const rows: [string, string][] = [
+    [size + "sapply(1:2, f)", own], [size + "mapply(f, 1:2)", own], [size + "Reduce(f, 1:3, accumulate = TRUE)", own],
+    ["dim.foo <- function(x) c(1L, 2L); sapply(1:2, function(i) structure(1:2, class = \"foo\"), simplify = \"array\")", own],
+    ["`dim<-.foo` <- function(x, value) 99; outer(1, 2, function(x, y) structure(x + y, class = \"foo\"))", outer],
+    ["`dimnames<-.foo` <- function(x, value) 99; outer(c(a = 1), 2, function(x, y) structure(x + y, class = \"foo\"))", outer],
+  ];
+  const r = spawnSync("python3", ["-I", "-B", "-c", `
+import json, sys
+sys.path.insert(0, "lib")
+import _rill
+print(json.dumps([[c["status"], c["stdout"], c["stderr"]] for c in _rill.run_cases([[str(i), p + "\\n"] for i, p in enumerate(json.load(sys.stdin))])]))
+`], { cwd: ROOT, encoding: "utf8", input: JSON.stringify(rows.map(([p]) => p)), timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!) as [number, string, string][];
+  assert.deepEqual(got.map(([status, out, err], i) => [status, out, err.includes(`doesn't support ${rows[i][1]}`)]), rows.map(() => [1, "", true]), JSON.stringify(got));
+});
