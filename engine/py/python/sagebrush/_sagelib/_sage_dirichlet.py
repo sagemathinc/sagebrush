@@ -284,7 +284,8 @@ class DirichletCharacter:
             sage: [chi.is_odd() for chi in DirichletGroup(5)]
             [False, True, False, True]
         """
-        return not self.is_even()
+        # (in characteristic 2 -1 is 1, and every character is both)
+        return not self.is_even() or self._G._finite and self._G._base.characteristic() == 2
 
     def __mul__(self, other):
         if not isinstance(other, DirichletCharacter):

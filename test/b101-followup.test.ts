@@ -147,6 +147,11 @@ G = DirichletGroup(7); N = G.gen()
 print(o[0] == G, o[1] == N, hash(o[1]) == hash(N), o[1](3) == N(3), o[2] == kronecker_character(-3), o[3] == DirichletGroup(20, QQ).gen(1))
 print(o[4] == ModularSymbols(N^2, 2), o[1]*N == N^2, pickle.loads(pickle.dumps(o)) == o)
 `, "True True True True True True\nTrue True True"],
+  // (equal characters hash alike; in Sage these hashes differ)
+  ["a character over GF(5) and the equal one over ZZ", `
+a, b = DirichletGroup(5, GF(5)).gen()^2, DirichletGroup(5, ZZ).gen()
+print(a == b, hash(a) == hash(b), len({a, b}))
+`, "True True 1"],
   ["the field of a large character group is admitted before it is made", `
 for f in (lambda: DirichletGroup(10^9 + 7).base_ring(), lambda: DirichletGroup(10^8 + 7).zeta(),
           lambda: DirichletGroup(10^20 + 39).decomposition(), lambda: DirichletGroup(10^20 + 39).gen().galois_orbit()):

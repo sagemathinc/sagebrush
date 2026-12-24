@@ -84,3 +84,11 @@ show("exact sum", lambda: sum(c(n)/n for n in range(1, 10)))
 show("numerical exact sum", lambda: RR(QQ(sum(c(n)/n for n in range(1, 50)))))
 show("sum in GF", lambda: sum(GF(5)(ZZ(c(n)))*GF(5)(n) for n in range(5)))
 show("conversions", lambda: (RR(c(2)), QQ(c(2)), RDF(c(2)), GF(5)(c(2)), CC(c(2))))
+
+# parity: is_odd() is chi(-1) == -1, so over GF(2^k) every character is even and odd
+for F in (GF(2), GF(4, 'a'), GF(8, 'b'), GF(5), GF(9, 'c')):
+    for m in (1, 2, 7, 15):
+        print(F.order(), m, [(c.is_even(), c.is_odd(), c(-1) == -1) for c in DirichletGroup(m, F)])
+print([[d.order() for d in DirichletGroup(7, GF(4, 'a')) if d.is_odd()], [d.order() for d in DirichletGroup(7, GF(4, 'a')) if d.is_even()]])
+# residues of two moduli without a common quotient
+print(Mod(1, 5) == Mod(1, 7), Mod(1, 5) != Mod(1, 7))
