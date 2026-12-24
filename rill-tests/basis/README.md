@@ -16,4 +16,4 @@ The authors are AI models. They may have seen R's own code in training, and say 
 | `DIFFERENCES.md` | recorded results that differ, and inputs that are refused |
 | `START.md` | what the author stated before writing |
 
-"Case" and "CASES.md" are recorded programs of `rill-tests/`, which the authors got as a numbered list; `test/rill-stats/` runs them. "ANSWERS.md" and "PROPOSALS.md" are working papers that aren't kept here.
+"Case" and "CASES.md" are recorded programs of `rill-tests/`, which the authors got as a numbered list; `test/rill-stats/` runs them. "TASK.md", "ANSWERS.md", "QUESTIONS.md", "PROPOSALS.md" and "CHANGES.md" are working papers that aren't kept here.
