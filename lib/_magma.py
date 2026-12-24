@@ -7492,6 +7492,8 @@ def _inline1(v, in_tuple):
 def _range_str(v):
     if len(v) == 0:
         return "[]"
+    if v.a == v.b:
+        return "[ %d ]" % v.a  # (one element: no range, as Magma prints it)
     return "[ %d .. %d%s ]" % (v.a, v.b, "" if v.c == 1 else " by %d" % v.c)
 
 
