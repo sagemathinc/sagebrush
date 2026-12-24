@@ -418,6 +418,7 @@ In the other direction, Sage 10.10 answers `True` for these, which are not zero:
 | `f` in `f.is_zero()` and `bool(f == 0)` | Sage 10.10 | Sagebrush | why |
 |---|---|---|---|
 | `(sin(2*x) - 2*sin(x)*cos(x))/(sin(x)^2 + cos(x)^2 - 1)` | `True` | `False` | 0/0 for every x: defined nowhere |
+| `arctan(1+I).real_part(), arcsin(1/3).real_part(), sqrt(1-sqrt(2)).real_part()` | `(real_part(arctan(I + 1)), real_part(arcsin(1/3)), sqrt(abs(-sqrt(2) + 1))*cos(1/2*arctan2(0, -sqrt(2) + 1)))` | `(-1/2*arctan(2) + 1/2*pi, arcsin(1/3), 0)` | The same numbers, written out; a part without a closed form (`gamma(1+I)`) is a double here, where Sage keeps `real_part(gamma(I + 1))` |
 | `1e20*sin(x)^2 + 1e20*cos(x)^2 - 1e20 + tan(x)*cot(x)` | `True` | `False` | it is 1; a rounded sum absorbs the 1, so a zero made of doubles is confirmed with the decimals they were written as |
 
 Ruling: December 22, 2026 (which identities Sage misses is not imitated). Pinned by `test/sage-zero-test.test.ts`.
