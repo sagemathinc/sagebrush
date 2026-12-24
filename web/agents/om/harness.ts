@@ -19,7 +19,8 @@ export interface Backend {
 /** The most of a tool's answer the model reads (characters): the rest is cut, said so. A tool that pages (read) fits
  *  what matters (its revision, where to read on) under it. */
 export const RESULT_MAX = 6000;
-/** A tool's answer: its text (what the model reads) and the pictures it showed the person (data URLs, not the model's);
+/** A tool's answer: its text (what the model reads) and its pictures (PNG or JPEG data URLs: given to an agent that sees
+ *  them (file-tools.ts `sees`), otherwise not the model's);
  *  `saved`: the addresses of the files a run kept (run_python), from the page itself, never read out of the text. */
 export type ToolOut = { text: string; isError?: boolean; images?: string[]; saved?: string[] };
 export interface Tools {
