@@ -354,7 +354,9 @@ def apply_array(sess, call, x, margin, target, extra, simplify, shown, written):
                 raise NotSupported("apply() of an array whose dimnames have names, with this result")
             attrs = {"dim": int_([size] + [dim[k] for k in keep])}
             if titles is not None or row is not None or any(labels[k] is not NULL for k in keep):
-                heads = [titles[rest[0]] if row is not None and rest else ""] + [titles[k] for k in keep] \
+                # (the title of the extent that is left out stays only on results of its own length: apply/test_42.R
+                # apply-titles)
+                heads = [titles[rest[0]] if row is not None and rest and size == dim[rest[0]] else ""] + [titles[k] for k in keep] \
                     if titles is not None else None
                 attrs["dimnames"] = RList([NULL if row is None else row] + [labels[k] for k in keep],
                                           {"names": chr_(heads)} if heads is not None else None)

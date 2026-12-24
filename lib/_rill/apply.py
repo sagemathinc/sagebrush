@@ -158,7 +158,7 @@ def _framed(call, name, steps):
     return callback
 
 
-def _in_isfalse(callback, value, arg):
+def _force_unheaded(callback, value, arg):
     """value, an argument read once the function has been called for every element, and how an error in it is headed
     (recorded: errfmt/test_4.R sapply-simplify-error)."""
     call, names = callback.frame_call, callback.frame_names
@@ -475,9 +475,11 @@ def _iterate(sess, call, args, name, callback=None):
                     raise RError("missing value where TRUE/FALSE needed", call)
                 names = x
             if "simplify" in vals:
-                vals["simplify"] = yield from _in_isfalse(callback, vals["simplify"], "simplify")
-                if has_class(vals["simplify"], "Date") and any(isinstance(v, (RVector, RList)) and len(v) > 1 for v in data):
-                    # (R 4.5.3: "character string is not in a standard unambiguous format" where all have several values)
+                vals["simplify"] = yield from _force_unheaded(callback, vals["simplify"], "simplify")
+                lengths = {_length(sess, v) for v in data} if has_class(vals["simplify"], "Date") else ()
+                if len(lengths) == 1 and max(lengths) > 1:
+                    # (R 4.5.3: "character string is not in a standard unambiguous format" where all have one length above
+                    # 1; results of other lengths stay a list: apply/test_42.R sapply-simplify-date)
                     raise NotSupported("sapply(simplify =) with a Date")
         result = RList(data, _names(names))
         if name == "sapply" and _simplify_flag(vals, "simplify", result):
@@ -688,7 +690,7 @@ def _multi(sess, call, args, map_only, callback=None):
             named = given is not None or (isinstance(first, RVector) and first.type == "character" and not
                                           (first.attrs and "class" in first.attrs))
         if "SIMPLIFY" in vals:
-            yield from _in_isfalse(callback, vals["SIMPLIFY"], "SIMPLIFY")
+            yield from _force_unheaded(callback, vals["SIMPLIFY"], "SIMPLIFY")
         return RList([], _names(chr_([]))) if named else RList([])
     n = max(sizes)
     first = vectors[0][1]
@@ -722,7 +724,7 @@ def _multi(sess, call, args, map_only, callback=None):
             if names is None and isinstance(first, RVector) and first.type == "character":
                 names = first
         if "SIMPLIFY" in vals:
-            vals["SIMPLIFY"] = yield from _in_isfalse(callback, vals["SIMPLIFY"], "SIMPLIFY")
+            vals["SIMPLIFY"] = yield from _force_unheaded(callback, vals["SIMPLIFY"], "SIMPLIFY")
         if names is not None and len(names) != n:
             with mem.reserve(n, "character"):
                 names = chr_(list(names.data) + [None] * (n - len(names)))
@@ -802,13 +804,17 @@ def _quote_call(v):
 def _do_call(sess, call, vals):
     # (args is read and must be a list, then quote is read and tested, then what and envir are read, and only then is
     # what looked at, then envir, then an empty name: apply/test_42.R do-call-order, do-call-order-bad-*,
-    # do-call-what-before-envir, do-call-empty-name-envir)
+    # do-call-what-before-envir, do-call-empty-name-envir; one left out is missed when its turn comes: do-call-missing)
+    if "args" not in vals:
+        raise RError('argument "args" is missing, with no default', call)
     arguments = yield from _force(vals["args"], call)
     if isinstance(arguments, RList):
         arguments = _bare(arguments)
     if not isinstance(arguments, RList):
         raise RError("second argument must be a list", call)
     quote = _if(sess, (yield from _force(vals["quote"], call)), call) if "quote" in vals else False
+    if "what" not in vals:
+        raise RError('argument "what" is missing, with no default', call)
     what = yield from _force(vals["what"], call)
     env = (yield from _force(vals["envir"], call)) if "envir" in vals else None
     if isinstance(what, RVector) and what.type == "character" and len(what) == 1:
@@ -863,9 +869,9 @@ def _put(out, i, value):
 
 
 def _accumulates(sess, value):
-    """Reduce()'s accumulate as a flag.  R's messages are those of !accumulate: "invalid argument type" for what ! doesn't
-    take, "unary ! not defined for "Date" objects", a warning and NA for a factor; no value and several give the if ()
-    errors (apply/test_42.R reduce-accumulate-*).  (The errors and the warning are shown under no call, as Reduce()'s
+    """Reduce()'s accumulate as a flag, with the messages R 4.5.3 gives: "invalid argument type" for text, NULL, a list or a
+    function, "unary ! not defined for "Date" objects", a warning and then the message for NA for a factor; no value and
+    several give the if () errors (apply/test_42.R reduce-accumulate-*).  (The errors and the warning are shown under no call, as Reduce()'s
     other flags' are.)"""
     if value is NULL or isinstance(value, (RClosure, RBuiltin, REnv, Sym, Lang)):
         raise RError("invalid argument type", PLAIN)
@@ -905,14 +911,27 @@ def _joined_factors(factors):
         return make([None if e is None else at[e] for f in factors for e in labels_of(f)], levels)
 
 
-def _length_one(sess, v):
-    """Whether length(v) is 1: a name's and a function's is, a call's counts its function and arguments."""
+def _length(sess, v):
+    """length(v): a name's and a function's is 1, a call's counts its function and arguments, an environment's its
+    variables (apply/test_42.R reduce-simplify-language-results, reduce-simplify-environment-results)."""
     if isinstance(v, REnv):
         from .envs import env_length
-        return env_length(sess, v).data[0] == 1
+        return env_length(sess, v).data[0]
     if isinstance(v, Lang):
-        return not v.args
-    return len(v) == 1 if isinstance(v, (RVector, RList, RExpr)) else v is not NULL
+        return 1 + len(v.args)
+    return len(v) if isinstance(v, (RVector, RList, RExpr)) else 0 if v is NULL else 1
+
+
+def _joined_expressions(values):
+    """Reduce()'s accumulated values of length one, an expression among them, as one expression vector: each one's element,
+    under its name (apply/test_42.R reduce-expression-accumulate)."""
+    parts, names = [], []
+    for v in values:
+        held = isinstance(v, (RVector, RList, RExpr))
+        parts.append(RVector(v.type, v.data) if isinstance(v, RVector) else v.data[0] if held else v)
+        given = v.attrs.get("names") if held and v.attrs else None
+        names.append(given.data[0] if given is not None else "")
+    return RExpr(parts, _names(chr_(names)) if any(names) else None)
 
 
 def _reduce(sess, call, vals, callback):
@@ -960,7 +979,7 @@ def _reduce(sess, call, vals, callback):
         if totals is None:
             return total
         result = RList(totals)
-        if "simplify" in vals and all(_length_one(sess, v) for v in totals):
+        if "simplify" in vals and all(_length(sess, v) == 1 for v in totals):
             # (read last, and only when every result has length one: apply/test_42.R reduce-order,
             # reduce-simplify-not-read)
             simplify = _and_operand((yield from _force(vals["simplify"], call)), "y", PLAIN)
@@ -970,6 +989,9 @@ def _reduce(sess, call, vals, callback):
                 return result
         if not totals:
             return NULL
+        if any(isinstance(v, RExpr) for v in totals) and all(_length(sess, v) == 1 for v in totals):
+            with mem.reserve(len(totals), "list", (len(totals), "character")):
+                return _joined_expressions(totals)
         if all(isinstance(v, (RVector, RList)) and len(v) == 1 for v in totals):
             if all(isinstance(v, RVector) for v in totals):
                 if any(has_class(v, "factor") for v in totals):
@@ -1004,6 +1026,9 @@ def Reduce(sess, call, args):
 
 def _filter(sess, call, vals, callback):
     target = yield from _target(sess, vals["f"], call, _written(sess, call, "f"), callback)
+    if "x" not in vals:
+        # (missed only once f is found: apply/test_42.R filter-missing)
+        raise RError('argument "x" is missing, with no default', call)
     # (an error in x isn't headed by Filter's call: apply/test_22464.R g-function-stop-x-filter-is-numeri-198)
     x = yield from _under_plain(callback, vals["x"], call, "unlist", "lapply")
     if isinstance(x, RVector) and x.attrs and "class" not in x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) > 1:

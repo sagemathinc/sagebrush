@@ -3507,8 +3507,9 @@ FORMALS["vapply"] = Closure("X", "FUN", "FUN.VALUE", DOTS, "USE.NAMES", required
 FORMALS["mapply"] = Closure("FUN", DOTS, "MoreArgs", "SIMPLIFY", "USE.NAMES", required=("FUN",))
 FORMALS["Map"] = Closure("f", DOTS, required=("f",))
 FORMALS["Reduce"] = Closure("f", "x", "init", "right", "accumulate", "simplify", required=("f", "x"))
-FORMALS["Filter"] = Closure("f", "x", required=("f", "x"))
-FORMALS["do.call"] = Closure("what", "args", "quote", "envir", required=("what", "args"))
+# (Filter() looks f up before it misses x, and do.call() looks at args and quote before it misses what: apply.py)
+FORMALS["Filter"] = Closure("f", "x", required=("f",))
+FORMALS["do.call"] = Closure("what", "args", "quote", "envir", required=())
 BUILTINS["apply"] = apply_
 BUILTINS["lapply"] = lapply_
 BUILTINS["sapply"] = sapply_

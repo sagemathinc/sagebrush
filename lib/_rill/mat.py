@@ -1403,6 +1403,10 @@ def outer(sess, call, args):
                     _match_fun(sess, fun, _written_fun(sess, call)), RClosure):
                 # (FUN is found first, then Y and then X must be a vector: apply/test_42.R outer-not-a-vector)
                 from .base import typeof_
+                from .envs import env_length
+                if isinstance(v, REnv) and not env_length(sess, v).data[0]:
+                    # (R 4.5.3 calls the function with the environment)
+                    raise NotSupported("outer() of an environment without variables")
                 raise _in_outer(RError("attempt to replicate an object of type '%s'" % typeof_(sess, call, [("x", v)]).data[0],
                                        PLAIN))
             raise NotSupported("outer() of this kind of value")
@@ -1552,6 +1556,11 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
         except RError as err:
             err.call = fun_call
             raise _in_outer(err)
+    if name in OPERATORS and extra and any(has_class(x, k) for k in ("factor", "Date", "difftime")):
+        # (what X's own operators don't take, by value and without names: apply/test_42.R outer-classed-operator-extra)
+        from .callfns import _deparse_plain
+        raise _in_outer(RError("unused argument%s (%s)" % ("s" if len(extra) > 1 else "", ", ".join(
+            _deparse_plain(v) for _, v in extra)), fun_call))
     if name in OPERATORS and extra:
         from .language import count_error
         raise _in_outer(count_error(name, 2 + len(extra), fun_call))
