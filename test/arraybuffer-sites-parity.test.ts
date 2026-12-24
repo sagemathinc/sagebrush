@@ -45,8 +45,7 @@ test("tsc 7 agrees with every kind on this tree, except the reviewed sites it ca
   // scoped check (test/arraybuffer-sites-parity-scoped.test.ts); the whole tree is a different program, so it is ignored
   // here, flagged or not)
   const alone = new Set(Object.entries(table.parity ?? {}).filter(([, v]: [string, any]) => v.scope === "alone").map(([k]) => k));
-  // (a file on the too-slow list is left unwrapped, so its entries are not expected: WALK_TOO_SLOW)
-  const want = Object.entries(table.parity ?? {}).filter(([k]) => !alone.has(k) && !Object.hasOwn(P.WALK_TOO_SLOW, k.split(" :: ")[0])).map(([k, v]: [string, any]) => `${k} ${v.kind59} ${v.tsc7}`).sort();
+  const want = Object.entries(table.parity ?? {}).filter(([k]) => !alone.has(k)).map(([k, v]: [string, any]) => `${k} ${v.kind59} ${v.tsc7}`).sort();
   const got = r.unresolved.filter((u: any) => !alone.has(u.key)).map((u: any) => `${u.key} ${u.kind59} ${u.tsc7}`).sort();
   assert.deepEqual(got, want, "the sites tsc 7 can't finish are exactly the reviewed parity entries");
   for (const [k, v] of Object.entries(table.parity ?? {}) as [string, any][]) assert.ok(P.PARITY_REASONS[v.tsc7] && v.reason === P.parityReason(k, v.tsc7), k);
@@ -241,6 +240,80 @@ test("#15566: tsc 7 reads an iterator's, generator's and iterable's TReturn and 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// (one fixture program: each case a function returning the type, called once; 5.9's kind and tsc 7's by the case's name.
+// growing: declarations whose types never stop growing. TypeScript 5.9's walk takes about 20 s on each to run out of its
+// budget, so its census sees the stand-ins; the file ends with the real ones, which move no site, when tsc 7 reads it)
+async function kindsOfTypes(decls: string, cases: Record<string, string>, wrong: Record<string, string> = {}, growing: { standIn: string; real: string } = { standIn: "", real: "" }): Promise<{ kinds: Record<string, string>; flagged: string[] }> {
+  const dir = mkdtempSync(join(tmpdir(), "ab-parity-walk-"));
+  try {
+    const opts = JSON.parse(readFileSync(join(ROOT, "tsconfig.json"), "utf8")).compilerOptions;
+    writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({ compilerOptions: opts, include: ["src/**/*.ts", "web/**/*.ts"] }));
+    symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"));
+    let src = `${decls}\n`;
+    for (const [n, t] of Object.entries(cases)) src += `export declare function ${n}(): ${t};\n`;
+    src += `export function uses() { return [${Object.keys(cases).map((n) => `${n}()`).join(", ")}]; }\n`;
+    for (const [p, t] of Object.entries({ "web/worker.ts": "export {};\n", "src/runtime/c.ts": `${src}${growing.standIn}\n` })) {
+      mkdirSync(dirname(join(dir, p)), { recursive: true });
+      writeFileSync(join(dir, p), t);
+    }
+    const c = S.census(dir);
+    const nameOf = (x: any) => src.slice(x.start, x.end).replace("()", "");
+    const sites = c.spans.filter((x: any) => x.file === "src/runtime/c.ts" && Object.hasOwn(cases, nameOf(x)));
+    assert.equal(sites.length, Object.keys(cases).length, "each case is a census site");
+    writeFileSync(join(dir, "src/runtime/c.ts"), `${src}${growing.real}\n`);
+    const kinds = Object.fromEntries([...(await P.revealKindsAsync(dir, sites, c)).values()].map((v: any) => [v.text.replace("()", ""), `${v.kind59} ${v.tsc7}`]));
+    // (the check itself, with these sites' kinds replaced by wrong ones)
+    for (const x of sites) x.kind = wrong[nameOf(x)] ?? x.kind;
+    const r = await P.parityAsync(dir, { c });
+    return { kinds, flagged: [...new Set<string>(r.located.filter((e: any) => e.site).map((e: any) => e.site.text.replace("()", "")))].sort() };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("#21608: on a wide, recursive union tsc 7's walk finishes, finds what one member holds, and a wrong kind there is still caught", { timeout: 120_000 }, async () => {
+  // 30 node types, each reaching every other (the JIT IR's shape); one of them holds HIDE two levels down
+  const N = 30;
+  const wide = (name: string, hide: string) => `${Array.from({ length: N }, (_, i) => `export interface ${name}${i} { k: "n${i}"; kids: ${name}[]; m: Map<string, ${name}>; p: ${name}${(i + 1) % N} | null; q: ${name}${(i * 7 + 3) % N} | null${i === 17 ? `; deep: { a: { b: ${hide} } }` : ""} }`).join("\n")}\nexport type ${name} = ${Array.from({ length: N }, (_, i) => `${name}${i}`).join(" | ")};`;
+  const decls = [wide("Plain", "string"), wide("Buf", "Uint8Array"), wide("Any", "any")].join("\n");
+  const cases = { plain: "Plain", buf: "Buf", any: "Any", bufs: "Buf[]" };
+  const right = await kindsOfTypes(decls, cases);
+  assert.deepEqual(right.kinds, { plain: "clean clean", buf: "store store", any: "opaque opaque", bufs: "store store" });
+  assert.deepEqual(right.flagged, []);
+  const bad = await kindsOfTypes(decls, cases, { plain: "store", buf: "clean", any: "clean", bufs: "opaque" });
+  assert.deepEqual(bad.flagged, ["any", "buf", "bufs", "plain"], "each wrong kind is a mismatch at its site");
+});
+
+test("#21608: tsc 7's walk gives a kind only when it finished: past its rounds, and on a type that never stops growing, it's unresolved", { timeout: 120_000 }, async () => {
+  const box = (n: number, t: string) => `${"Box<".repeat(n)}${t}${">".repeat(n)}`;
+  const decls = [
+    "export interface Box<T> { v: T }",
+    "export interface Rec { n: number; r: Rec | null; m: Map<string, Rec[]> }",
+  ].join("\n");
+  // (each step a new instantiation: no walk finishes it. Late's store is 16 levels down)
+  const growing = {
+    standIn: "export interface Grow<T> { n: T }\nexport interface Late<T> { n: T }",
+    real: ["export interface Grow<T> { n: number; next: Grow<Box<T>> | null }",
+      `export interface Late<T> { n: number; next: Late<Box<T>> | null; hit: T extends ${box(16, "any")} ? Uint8Array : number }`].join("\n"),
+  };
+  const r = await kindsOfTypes(decls, {
+    rec: "Rec", grow: "Grow<string>", late: "Late<string>", near: box(9, "Uint8Array"), far: box(40, "Uint8Array"), beyond: box(90, "Uint8Array"),
+    beyondClean: box(90, "string"), anyFar: `{ a: any; b: ${box(40, "Uint8Array")} }`, siblings: `{ a: ${box(8, "string")}; b: ${box(8, "any")} }`,
+    // (an object or {} member is no mark)
+    bare: "{ o: object; e: {} }", weak: "WeakMap<object, number>",
+    // (a kind only a type argument holds, and unknown on its own)
+    mapped: "ReadonlyMap<string, Uint8Array>", key: "{ m: Map<Uint8Array, string> }", unk: "{ u: unknown }",
+  }, {}, growing);
+  const tsc7 = Object.fromEntries(Object.entries(r.kinds).map(([k, v]) => [k, v.split(" ")[1]]));
+  assert.deepEqual(tsc7, {
+    rec: "clean", grow: "unresolved", late: "unresolved", near: "store", far: "unresolved", beyond: "unresolved",
+    beyondClean: "unresolved", anyFar: "unresolved", siblings: "opaque", bare: "clean", weak: "clean",
+    mapped: "store", key: "store", unk: "opaque",
+  });
+  assert.deepEqual([r.kinds.mapped, r.kinds.key, r.kinds.unk], ["store store", "store store", "opaque opaque"]);
+  assert.ok(["grow", "late", "far", "beyond", "beyondClean", "anyFar"].every((n) => r.flagged.includes(n)), `an unfinished site is flagged: ${r.flagged}`);
 });
 
 test("E1r2.2.4: the parity check rejects a clean site made any, a store expected clean, and a store replaced by a concrete non-store", () => {

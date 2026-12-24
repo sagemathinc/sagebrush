@@ -50,3 +50,19 @@ subset(data.frame(a = 1:4, b = c(5, 6, 7, 8)), a > 2)
 #-- df-18
 df <- data.frame(x = c(-1.5, 22.25, 3))
 df
+#-- names-through-dots-data-frame
+f <- function(...) data.frame(...); x <- 1:2; f(x); f(x, y = 2); f(x + 1); f(x, x); f("a"); f(c(1, 2)); f(data.frame(a = 1:2), x)
+`my var` <- 3; f(`my var`); data.frame(`my var`)
+f <- function(...) g(...); g <- function(...) data.frame(...); f(x); f(x * 2)
+f <- function(...) data.frame(..., stringsAsFactors = TRUE); x <- c("a", "b"); str(f(x))
+#-- names-through-dots-bind
+f <- function(...) cbind(...); x <- 1:2; f(x, y = 2); f(x + 1, x); f(matrix(1:2), x)
+f <- function(...) rbind(...); f(x, y = 2); f(x + 1, x)
+f <- function(...) g(...); g <- function(...) cbind(...); f(x, x)
+f <- function(a, ...) cbind(a, ...); f(x, x)
+f <- function(...) { y <- cbind(...); y <- cbind(...); y }; f(x)
+lapply(1:2, cbind, x)
+#-- names-through-dots-table
+f <- function(...) table(...); x <- 1:2; f(x); f(x, y = x); f(x, x + 1); f(x > 1)
+f <- function(...) table(..., deparse.level = 2); f(x); f(x > 1)
+f <- function(...) table(..., deparse.level = 0); f(x)

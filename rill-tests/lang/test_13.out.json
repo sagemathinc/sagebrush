@@ -1,0 +1,193 @@
+{
+ "cases": [
+  {
+   "id": "deparse-width-60-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "54 1 55 1 56 2 57 2 "
+  },
+  {
+   "id": "deparse-width-60-not-allowed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "54 1 55 1 56 2 57 2 "
+  },
+  {
+   "id": "deparse-width-limits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "19 invalid 'cutoff' value for 'deparse', using default \n20 allowed \n500 allowed \n501 invalid 'cutoff' value for 'deparse', using default \n"
+  },
+  {
+   "id": "deparse1-width-500",
+   "status": 0,
+   "stderr": "",
+   "stdout": "494 FALSE 495 FALSE 496 TRUE 497 TRUE "
+  },
+  {
+   "id": "deparse-width-in-bytes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 52 49\n[1] 62 59\n[1] 62 39\n"
+  },
+  {
+   "id": "parse-error-two-lines",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<text>:4:3: unexpected symbol\n3: c\n4: d e\n     ^ \n<text>:2:3: unexpected symbol\n1: a\n2: d e\n     ^ \n<text>:1:3: unexpected symbol\n1: d e\n      ^ \n"
+  },
+  {
+   "id": "deparse-comparison-of-comparison",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"(a == b) == c\" \"a == (b == c)\"\n[1] \"(a < b) < c\" \"a < (b < c)\"\n[1] \"(a > b) > c\" \"a > (b > c)\"\n[1] \"(a <= b) <= c\" \"a <= (b <= c)\"\n[1] \"(a >= b) >= c\" \"a >= (b >= c)\"\n[1] \"(a != b) != c\" \"a != (b != c)\"\n"
+  },
+  {
+   "id": "deparse-groups-to-the-left",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a || b || c\"   \"a || (b || c)\"\n[1] \"a | b | c\"   \"a | (b | c)\"\n[1] \"a && b && c\"   \"a && (b && c)\"\n[1] \"a & b & c\"   \"a & (b & c)\"\n[1] \"a:b:c\"   \"a:(b:c)\"\n[1] \"a + b + c\"   \"a + (b + c)\"\n[1] \"a * b * c\"   \"a * (b * c)\"\n"
+  },
+  {
+   "id": "deparse-dollar-and-colons",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"(a$b)::c\"\n[1] \"a::b$c\"\n[1] \"a:::b\"\n[1] \"a:::b + 1\"\n"
+  },
+  {
+   "id": "deparse-lone-comparison",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \">b\"\n[1] \">=b\"\n[1] \"<=b\"\n[1] \"==b\"\n[1] \"!=b\"\n[1] \"&&b\"\n[1] \"||b\"\n[1] \"<b\"\n[1] \"&b\"\n[1] \"|b\"\n[1] \"*b\"\n"
+  },
+  {
+   "id": "deparse-syntax-without-parts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"NULL <<- NULL\"\n[1] \"(NULL)\"\n[1] \"NULL = NULL\"\n[1] \"!NULL\"\n"
+  },
+  {
+   "id": "deparse-if-followed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a + (if (b) c) + z\"\n[1] \"a + if (b) c\"\n"
+  },
+  {
+   "id": "deparse-not-followed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a + (!b) + z\"\n[1] \"a + !b\"\n"
+  },
+  {
+   "id": "deparse-function-called",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "deparse-break-called",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"(break)(1)\"\n[1] \"(next)(1)\"\n[1] \"break\"\n"
+  },
+  {
+   "id": "deparse-dollar-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x$ab\"\n[1] \"x$\\\"a b\\\"\"\n"
+  },
+  {
+   "id": "deparse-one-named-element",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 3\n"
+  },
+  {
+   "id": "deparse-list-breaks-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 25 10\n[1] 13\n"
+  },
+  {
+   "id": "deparse-names-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "deparse-names-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "deparse-backtick-in-a-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"`a\\\\`b`\"\n[1] \"`a\\\\`b` + 1\"\n"
+  },
+  {
+   "id": "deparse-indents-once",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 27 29 28\n"
+  },
+  {
+   "id": "deparse-complex-with-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"complex(real=NA, imaginary=2)\"\n[1] \"1+1.5i\"\n"
+  },
+  {
+   "id": "bquote-in-formals",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "loop-break-from-outside-evalq",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 after\n"
+  },
+  {
+   "id": "loop-break-from-outside-source",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 after\n"
+  },
+  {
+   "id": "loop-break-from-outside-other-call",
+   "status": 1,
+   "stderr": "Error in evalq(break, parent.frame()) : \n  no loop for break/next, jumping to top level\nCalls: g -> evalq -> evalq\nExecution halted\n",
+   "stdout": "1 "
+  },
+  {
+   "id": "call-part-added-past-the-end",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(a, NULL, 1)\n[1] 4\n[1] TRUE\n"
+  },
+  {
+   "id": "call-parts-replaced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(1, 2, c)\nf(7, 7, c)\n"
+  },
+  {
+   "id": "cat-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b c 1 \n"
+  },
+  {
+   "id": "cat-empty-expression-between",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a--b\na--b\n"
+  }
+ ],
+ "file": "rill-tests/lang/test_13.R",
+ "format": "rill-out",
+ "v": 1
+}
