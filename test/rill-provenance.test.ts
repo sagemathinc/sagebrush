@@ -207,13 +207,13 @@ test("control: an option recorded with another value is caught, option by option
 });
 
 test("control: a corpus below its floor is caught", () => {
-  // (every visible area's files removed but arith's: below the floor however the corpus has grown since A0)
+  // (every visible area's files removed but arith/test_1.R: below the floor however the corpus has grown since A0)
   const b = copyCorpus();
   const gone: string[] = [];
   for (const area of readdirSync(join(b, "rill-tests"))) {
     const dir = join(b, "rill-tests", area);
-    if (area === "arith" || area === "heldout" || !statSync(dir).isDirectory()) continue;
-    for (const f of readdirSync(dir)) if (/^test_\d+\.(R|out\.json)$/.test(f)) {
+    if (area === "heldout" || !statSync(dir).isDirectory()) continue;
+    for (const f of readdirSync(dir)) if (/^test_\d+\.(R|out\.json)$/.test(f) && !(area === "arith" && f.startsWith("test_1."))) {
       rmSync(join(dir, f));
       if (f.endsWith(".R")) gone.push(`rill-tests/${area}/${f}`);
     }
