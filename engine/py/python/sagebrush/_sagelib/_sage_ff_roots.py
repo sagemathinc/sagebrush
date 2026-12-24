@@ -206,7 +206,9 @@ _SQRT_SAGE_LIFT_FROM = 12167
 def _sqrt_mod_one(a, n):
     """The square root sqrt() returns (None when a is not a square)."""
     a %= n
-    if n >= _SQRT_SAGE_LIFT_FROM and a:
+    if not a:
+        return 0  # (without factoring n)
+    if n >= _SQRT_SAGE_LIFT_FROM:
         f = _factor_int(n)
         if len(f) == 1 and f[0][0] != 2:
             p, e = f[0]

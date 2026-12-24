@@ -127,7 +127,7 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
           name: nameOf(e.path),
           path: e.path,
           // (where it was isn't said by every location: its folder in the Trash, when that's a path)
-          from: e.path.startsWith(trashDir + "/") && parentOf(e.path) !== trashDir ? parentOf(e.path).slice(trashDir.length) : "",
+          from: loc.trashedFrom ? loc.trashedFrom(e.path) : e.path.startsWith(trashDir + "/") && parentOf(e.path) !== trashDir ? parentOf(e.path).slice(trashDir.length) : "",
           time: e.mtime_ms,
           size: async () => (e.kind === "folder" ? "folder" : sizeText(e.size)),
           restore: can ? async () => { const back = await loc.restore!(e.path, e.id !== undefined ? { id: e.id } : undefined); return `Put back ${nameOf(e.path)}${nameOf(back.path) !== nameOf(e.path) ? ` as ${nameOf(back.path)}` : ""}`; } : null,

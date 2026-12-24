@@ -235,6 +235,15 @@ class IntegerModRing_(_ParentMethods):
             return "Finite Field of size %d" % self._n
         return "Ring of integers modulo %d" % self._n
 
+    def __eq__(self, other):
+        # (Zmod(-3) == Zmod(3); a subclass, as the residue field of a prime ideal, equals only itself)
+        if type(self) is not IntegerModRing_ or type(other) is not IntegerModRing_:
+            return self is other
+        return (self._n, self._is_gf) == (other._n, other._is_gf)
+
+    def __hash__(self):
+        return hash((self._n, self._is_gf))
+
     def _latex_(self):
         return "\\Bold{F}_{%d}" % self._n if self._is_gf else "\\ZZ/%d\\ZZ" % self._n
 
@@ -666,7 +675,12 @@ class IntegerModRing_(_ParentMethods):
             sage: GF(23).multiplicative_generator(), Integers(18).multiplicative_generator()
             (5, 11)
         """
-        return _elt(self, int(primitive_root(self._n)))
+        if self._n == 1:
+            raise ArithmeticError
+        try:
+            return _elt(self, int(primitive_root(self._n)))
+        except ValueError:
+            raise ValueError("multiplicative group of this ring is not cyclic") from None
 
     def primitive_element(self):
         """A generator of the multiplicative group of the prime field GF(p) (the least one, as
@@ -713,12 +727,12 @@ def IntegerModRing(n=0, is_field=False, category=None):
         sage: IntegerModRing(15), Zmod(15) is Integers(15)
         (Ring of integers modulo 15, True)
     """
-    n = int(n)
-    if n <= 0:
-        raise NotImplementedError("Integers(0) (= ZZ) and negative moduli are not available here")
+    n = int(_Integer(n))
+    if n == 0:
+        return _sa().ZZ
     key = ("Z", n)
     if key not in _RINGS:
-        _RINGS[key] = IntegerModRing_(n)
+        _RINGS[key] = IntegerModRing_(abs(n))
     return _RINGS[key]
 
 
@@ -924,6 +938,11 @@ class IntegerMod:
         """
         return _Integer(self._v)
 
+    def _reduce_modulo(self, n):
+        if self._parent._n % n:
+            raise ArithmeticError("reduction modulo %s not defined" % n)
+        return self._v % n
+
     def lift_centered(self):
         """The representative in (-n/2, n/2].
 
@@ -1002,11 +1021,17 @@ class IntegerMod:
         return None
 
     def _coerce_pair(self, b, op, rev=False):
-        """(ring, a, b) for a binary operation, the smaller modulus winning."""
+        """(ring, a, b) for a binary operation in the common quotient."""
         refuse_inexact(self, b, op, rev)
-        if isinstance(b, IntegerMod) and b._parent is not self._parent and self._parent._n % b._parent._n == 0:
-            R = b._parent
-            return R, self._v % R._n, b._v
+        if isinstance(b, IntegerMod) and b._parent is not self._parent:
+            na, nb = self._parent._n, b._parent._n
+            if na == nb:
+                parent = b._parent if b._parent._is_gf else self._parent
+                return parent, self._v, b._v
+            if na % nb == 0:
+                return b._parent, self._v % nb, b._v
+            if nb % na and (n := _m.gcd(na, nb)) > 1:
+                return Zmod(n), self._v % n, b._v % n
         v = self._other(b, op)
         if v is None:
             return None
@@ -1046,6 +1071,8 @@ class IntegerMod:
 
     def __rmul__(self, b):
         refuse_inexact(self, b, "*", True)
+        if isinstance(b, _F):
+            _no_coercion("*", b, self)
         return self.__mul__(b)
 
     def _inverse_value(self, v, n):
@@ -1150,7 +1177,8 @@ class IntegerMod:
                 return self._v == b._v % na
             if na % nb == 0:
                 return self._v % nb == b._v
-            return False
+            n = _m.gcd(na, nb)
+            return n > 1 and self._v % n == b._v % n
         if type(b) in (float, complex):
             # (a Python float or complex is in no ring with a residue: only the zeros are equal, as in Sage)
             return b == 0 and not self
@@ -1229,7 +1257,9 @@ class IntegerMod:
         return not self or _ff_roots()._sqrt_mod_local(self._v, self._parent._n) is not None
 
     def sqrt(self, extend=True, all=False):
-        """A square root, or all roots in the residue ring in sorted order.
+        """A square root, Sage's choice where it is known (modulo odd prime
+        powers), else the least; a nonsquare gets one in an extension if
+        extend=True. all=True: all the roots in this ring, sorted.
 
         EXAMPLES::
 
@@ -1272,6 +1302,8 @@ class IntegerMod:
         modulus of at most 1024 bits and q from 2^28 up, by Pollard's rho in
         the engine (sagebrush.nf.dlog), which takes about as many
         multiplications and a small table whatever q is.
+
+        If check=True, verify that order is the order of b.
 
         EXAMPLES::
 
@@ -1787,6 +1819,13 @@ def _guard_residue_list(count, n, what, degree=1):
 
 
 
+def _check_residue_list(n, count, what):
+    from _sage_matrix import _allocation_allowance, _check_allocation
+    # Include Python objects, their integer digits, and working lists.
+    need = count * (128 + 2 * ((n.bit_length() + 7) // 8))
+    _check_allocation(what, need, _allocation_allowance(), "one list")
+
+
 def primitive_root(n, check=True):
     """A primitive root modulo n (n = 1, 2, 4, p^k or 2 p^k), as Sage
     chooses it: the least one modulo p^k; for 2 p^k that one if odd, else
@@ -1797,15 +1836,19 @@ def primitive_root(n, check=True):
         sage: primitive_root(23), primitive_root(18), primitive_root(2), primitive_root(40487^2)
         (5, 11, 1, 10)
     """
-    n = int(n)
+    n = abs(int(_Integer(n)))
     if n in (1, 2):
         return _Integer(n - 1 if n == 2 else 0)
     if n == 4:
         return _Integer(3)
-    f = _factor_int(n)
+    f = _factor_int(n) if n else []
     odd = [(p, e) for p, e in f if p != 2]
     twos = [e for p, e in f if p == 2]
     if len(odd) != 1 or (twos and twos[0] > 1):
+        if not check:
+            from _sage_numfun import PariError
+            detail = "n = %d" % n if n else "argument = 0"
+            raise PariError("domain error in znprimroot: " + detail)
         raise ValueError("no primitive root")
     p, e = odd[0]
     pk = p ** e
