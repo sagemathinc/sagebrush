@@ -406,10 +406,10 @@ export class Reactive {
    * registered and, if `stale`, marked stale (its outputs, if any, are from
    * another session).  Nothing runs.
    */
-  load(opts: { stale?: boolean; fresh?: Set<string> } = {}): Promise<RunReport> {
+  load(opts: { stale?: boolean; fresh?: Pick<Set<string>, "has"> } = {}): Promise<RunReport> {
     return this.serial(() => this.loadNow(opts));
   }
-  private async loadNow(opts: { stale?: boolean; fresh?: Set<string> }): Promise<RunReport> {
+  private async loadNow(opts: { stale?: boolean; fresh?: Pick<Set<string>, "has"> }): Promise<RunReport> {
     {
       const cells = this.host.cells();
       this.wasManual = new Set(cells.filter((c) => c.manual).map((c) => c.id));
