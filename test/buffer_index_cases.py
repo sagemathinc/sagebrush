@@ -451,7 +451,7 @@ for T in (bytearray, bytes):
                     b.append(1)
                 except BufferError:
                     free = False
-            print(T.__name__, op, kind, "->", re.sub("0x[0-9a-f]+", "0x", ascii(r)), bytes(b), free, getattr(x, "flags", ""))
+            print(T.__name__, op, kind, "->", re.sub("0x[0-9a-f]+", "0x", ascii(r)), bytes(b), free, getattr(x, "flags", "-"))
 
 # pieces found from the right
 for make in (str, lambda s: s.encode(), lambda s: bytearray(s.encode())):
@@ -466,3 +466,46 @@ for pos, end in ((3, 1), (1, 1), (0, 0), (5, 3), (2, 9), (9, 2), (3, 3)):
     for pattern in ("", "b*", "$", "c") if pos <= end else ("b*", "$", "c"):
         p = re.compile(pattern)
         print("re", repr(pattern), pos, end, [getattr(p, m)("abc", pos, end) for m in ("search", "match", "fullmatch")], p.findall("abc", pos, end), list(p.finditer("abc", pos, end)))
+
+
+# a bytes subclass with a __buffer__ of its own: which methods ask it
+class Own(bytes):
+    def __buffer__(self, flags):
+        return memoryview(b"b")
+
+
+class NoView:
+    def __buffer__(self, flags):
+        return b"b"
+
+
+for op in OPERATIONS:
+    for T in (bytes, bytearray):
+        for x in (Own(b"q"), NoView()):
+            b = T(b"abqab")
+            show(f"{T.__name__} {op} {type(x).__name__}", lambda: re.sub("0x[0-9a-f]+", "0x", ascii(eval(op))) if "partition" not in op else eval(op)[::2])
+# (long separators that repeat: linear)
+for sep, text in (("a" * 3000 + "b", "a" * 200000), ("a" * 3000, "a" * 200000), ("ab" * 1500 + "a", "ab" * 100000)):
+    print([len(p) for p in text.rsplit(sep)][:5], [len(p) for p in text.encode().rsplit(sep.encode(), 2)])
+
+
+# a memoryview against, and assigned from, an object with a buffer
+class Text(str):
+    def __buffer__(self, flags):
+        return memoryview(b"ab")
+
+
+class Ints:
+    def __buffer__(self, flags):
+        return memoryview(array.array("i", [1, 2]))
+
+
+class Broken:
+    def __buffer__(self, flags):
+        raise ValueError("broken")
+
+
+for name, x in [("text", Text("q")), ("ints", Ints()), ("broken", Broken()), ("own", Own(b"q")), ("strided", Strided()), ("flags", Flags()), ("simple", Simple())]:
+    for m in (memoryview(b"ab"), memoryview(b"b"), memoryview(array.array("i", [1, 2]))):
+        show(f"memoryview {m.format}{len(m)} {name}", lambda: (m == x, x == m, m != x, getattr(x, "flags", None)))
+    show(f"memoryview set {name}", lambda: (m := memoryview(bytearray(b"zz")), m.__setitem__(slice(None), x), bytes(m))[2])

@@ -1,7 +1,7 @@
 // memoryview: a one-dimensional view of the bytes of a buffer exporter
 // (bytes, bytearray, array.array), sharing memory with it.
 
-import { T, PyBytes, PyByteArray, NotImplemented, Ellipsis, raise, typeName, typeOf, tuple, isinstance, callObj, getattr, table, sig, unbox } from "./object";
+import { T, PyBytes, PyByteArray, NotImplemented, Ellipsis, raise, typeName, typeOf, tuple, isinstance, lookupType, callObj, getattr, table, sig, unbox } from "./object";
 import * as O from "./ops";
 import { ssizeArg } from "./argconv";
 import * as Ty from "./types";
@@ -183,9 +183,10 @@ function make(x: any): PyMemoryView {
 function otherItems(o: any): [string, any[]] | undefined {
   if (o instanceof PyMemoryView) return [o.fmt, o.items()];
   if (o instanceof PyArray) return [o.tc, o.items()];
-  if (o instanceof PyBytes) return ["B", Array.from(o.a.subarray(0, o.n))];
-  // (a Python class's __buffer__; an ndarray's has a way of its own)
-  if (!Ty.pyExporter(o) || O.ndarrayBytes.of?.(o, true) !== undefined) return undefined;
+  if (o instanceof PyBytes && !Ty.pyExporter(o)) return ["B", Array.from(o.a.subarray(0, o.n))];
+  // (a Python class's __buffer__; an ndarray's has a way of its own, and np.str_'s, one item of UCS4 characters in
+  // NumPy, is its bytes here)
+  if (!Ty.pyExporter(o) || lookupType(typeOf(o), "__buffer__") === O.ndarrayBytes.ofStr || O.ndarrayBytes.of?.(o, true) !== undefined) return undefined;
   const m = callObj(T.memoryview, [o]);
   const r = otherItems(m);
   callObj(getattr(m, "release"), []);

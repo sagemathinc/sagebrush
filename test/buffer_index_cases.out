@@ -1026,413 +1026,413 @@ deque[Steps] = 1 -> deque(['a', 1, 'c'])
 del deque[Steps] -> deque(['a', 'c'])
 array shrunk by its value -> ('array assignment index out of range', array('b', [97]))
 array grown by its value -> array('b', [97, 98, 5, 100, 97, 98, 99, 100])
-bytearray b+x grow -> "TypeError can't concat Hook to bytearray" b'abab\x01' True 
-bytearray b+x clear -> "TypeError can't concat Hook to bytearray" b'abab\x01' True 
-bytearray b+x simple -> bytearray(b'ababb') b'abab\x01' True 
+bytearray b+x grow -> "TypeError can't concat Hook to bytearray" b'abab\x01' True -
+bytearray b+x clear -> "TypeError can't concat Hook to bytearray" b'abab\x01' True -
+bytearray b+x simple -> bytearray(b'ababb') b'abab\x01' True -
 bytearray b+x flags -> bytearray(b'ababb') b'abab\x01' True [0, 'r']
 bytearray b+x strided -> "TypeError can't concat Strided to bytearray" b'abab\x01' True [0]
-bytearray b.__iadd__(x) grow -> bytearray(b'ababXYZb\x01') b'ababXYZb\x01' True 
-bytearray b.__iadd__(x) clear -> bytearray(b'b\x01') b'b\x01' True 
-bytearray b.__iadd__(x) simple -> bytearray(b'ababb\x01') b'ababb\x01' True 
+bytearray b.__iadd__(x) grow -> bytearray(b'ababXYZb\x01') b'ababXYZb\x01' True -
+bytearray b.__iadd__(x) clear -> bytearray(b'b\x01') b'b\x01' True -
+bytearray b.__iadd__(x) simple -> bytearray(b'ababb\x01') b'ababb\x01' True -
 bytearray b.__iadd__(x) flags -> bytearray(b'ababb\x01') b'ababb\x01' True [0, 'r']
 bytearray b.__iadd__(x) strided -> "TypeError can't concat Strided to bytearray" b'abab\x01' True [0]
-bytearray x in b grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray x in b clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray x in b simple -> True b'abab\x01' True 
+bytearray x in b grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray x in b clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray x in b simple -> True b'abab\x01' True -
 bytearray x in b flags -> True b'abab\x01' True [0, 'r']
 bytearray x in b strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytearray b.find(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.find(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.find(x) simple -> 1 b'abab\x01' True 
+bytearray b.find(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.find(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.find(x) simple -> 1 b'abab\x01' True -
 bytearray b.find(x) flags -> 1 b'abab\x01' True [0, 'r']
 bytearray b.find(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytearray b.rfind(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.rfind(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.rfind(x) simple -> 3 b'abab\x01' True 
+bytearray b.rfind(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.rfind(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.rfind(x) simple -> 3 b'abab\x01' True -
 bytearray b.rfind(x) flags -> 3 b'abab\x01' True [0, 'r']
 bytearray b.rfind(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytearray b.index(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.index(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.index(x) simple -> 1 b'abab\x01' True 
+bytearray b.index(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.index(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.index(x) simple -> 1 b'abab\x01' True -
 bytearray b.index(x) flags -> 1 b'abab\x01' True [0, 'r']
 bytearray b.index(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytearray b.rindex(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.rindex(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.rindex(x) simple -> 3 b'abab\x01' True 
+bytearray b.rindex(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.rindex(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.rindex(x) simple -> 3 b'abab\x01' True -
 bytearray b.rindex(x) flags -> 3 b'abab\x01' True [0, 'r']
 bytearray b.rindex(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytearray b.count(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.count(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.count(x) simple -> 2 b'abab\x01' True 
+bytearray b.count(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.count(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.count(x) simple -> 2 b'abab\x01' True -
 bytearray b.count(x) flags -> 2 b'abab\x01' True [0, 'r']
 bytearray b.count(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytearray b.split(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.split(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.split(x) simple -> [bytearray(b'a'), bytearray(b'a'), bytearray(b'')] b'abab\x01' True 
+bytearray b.split(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.split(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.split(x) simple -> [bytearray(b'a'), bytearray(b'a'), bytearray(b'')] b'abab\x01' True -
 bytearray b.split(x) flags -> [bytearray(b'a'), bytearray(b'a'), bytearray(b'')] b'abab\x01' True [0, 'r']
 bytearray b.split(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytearray b.rsplit(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.rsplit(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.rsplit(x) simple -> [bytearray(b'a'), bytearray(b'a'), bytearray(b'')] b'abab\x01' True 
+bytearray b.rsplit(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.rsplit(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.rsplit(x) simple -> [bytearray(b'a'), bytearray(b'a'), bytearray(b'')] b'abab\x01' True -
 bytearray b.rsplit(x) flags -> [bytearray(b'a'), bytearray(b'a'), bytearray(b'')] b'abab\x01' True [0, 'r']
 bytearray b.rsplit(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytearray b.strip(x) grow -> bytearray(b'ababXYZ') b'ababXYZ\x01' True 
-bytearray b.strip(x) clear -> bytearray(b'') b'\x01' True 
-bytearray b.strip(x) simple -> bytearray(b'aba') b'abab\x01' True 
+bytearray b.strip(x) grow -> bytearray(b'ababXYZ') b'ababXYZ\x01' True -
+bytearray b.strip(x) clear -> bytearray(b'') b'\x01' True -
+bytearray b.strip(x) simple -> bytearray(b'aba') b'abab\x01' True -
 bytearray b.strip(x) flags -> bytearray(b'aba') b'abab\x01' True [0, 'r']
 bytearray b.strip(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytearray b.lstrip(x) grow -> bytearray(b'ababXYZ') b'ababXYZ\x01' True 
-bytearray b.lstrip(x) clear -> bytearray(b'') b'\x01' True 
-bytearray b.lstrip(x) simple -> bytearray(b'abab') b'abab\x01' True 
+bytearray b.lstrip(x) grow -> bytearray(b'ababXYZ') b'ababXYZ\x01' True -
+bytearray b.lstrip(x) clear -> bytearray(b'') b'\x01' True -
+bytearray b.lstrip(x) simple -> bytearray(b'abab') b'abab\x01' True -
 bytearray b.lstrip(x) flags -> bytearray(b'abab') b'abab\x01' True [0, 'r']
 bytearray b.lstrip(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytearray b.rstrip(x) grow -> bytearray(b'ababXYZ') b'ababXYZ\x01' True 
-bytearray b.rstrip(x) clear -> bytearray(b'') b'\x01' True 
-bytearray b.rstrip(x) simple -> bytearray(b'aba') b'abab\x01' True 
+bytearray b.rstrip(x) grow -> bytearray(b'ababXYZ') b'ababXYZ\x01' True -
+bytearray b.rstrip(x) clear -> bytearray(b'') b'\x01' True -
+bytearray b.rstrip(x) simple -> bytearray(b'aba') b'abab\x01' True -
 bytearray b.rstrip(x) flags -> bytearray(b'aba') b'abab\x01' True [0, 'r']
 bytearray b.rstrip(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytearray b.partition(x) grow -> (bytearray(b'a'), bytearray(b'abXYZ')) b'ababXYZ\x01' True 
-bytearray b.partition(x) clear -> (bytearray(b''), bytearray(b'')) b'\x01' True 
-bytearray b.partition(x) simple -> 'BufferError simple only, not 284' b'abab\x01' True 
+bytearray b.partition(x) grow -> (bytearray(b'a'), bytearray(b'abXYZ')) b'ababXYZ\x01' True -
+bytearray b.partition(x) clear -> (bytearray(b''), bytearray(b'')) b'\x01' True -
+bytearray b.partition(x) simple -> 'BufferError simple only, not 284' b'abab\x01' True -
 bytearray b.partition(x) flags -> (bytearray(b'a'), bytearray(b'ab')) b'abab\x01' True [284, 'r']
 bytearray b.partition(x) strided -> (bytearray(b'abab'), bytearray(b'')) b'abab\x01' True [284, 'r']
-bytearray b.rpartition(x) grow -> (bytearray(b'aba'), bytearray(b'XYZ')) b'ababXYZ\x01' True 
-bytearray b.rpartition(x) clear -> (bytearray(b''), bytearray(b'')) b'\x01' True 
-bytearray b.rpartition(x) simple -> 'BufferError simple only, not 284' b'abab\x01' True 
+bytearray b.rpartition(x) grow -> (bytearray(b'aba'), bytearray(b'XYZ')) b'ababXYZ\x01' True -
+bytearray b.rpartition(x) clear -> (bytearray(b''), bytearray(b'')) b'\x01' True -
+bytearray b.rpartition(x) simple -> 'BufferError simple only, not 284' b'abab\x01' True -
 bytearray b.rpartition(x) flags -> (bytearray(b'aba'), bytearray(b'')) b'abab\x01' True [284, 'r']
 bytearray b.rpartition(x) strided -> (bytearray(b''), bytearray(b'abab')) b'abab\x01' True [284, 'r']
-bytearray b.replace(x,b'q') grow -> bytearray(b'aqaqXYZ') b'ababXYZ\x01' True 
-bytearray b.replace(x,b'q') clear -> bytearray(b'') b'\x01' True 
-bytearray b.replace(x,b'q') simple -> bytearray(b'aqaq') b'abab\x01' True 
+bytearray b.replace(x,b'q') grow -> bytearray(b'aqaqXYZ') b'ababXYZ\x01' True -
+bytearray b.replace(x,b'q') clear -> bytearray(b'') b'\x01' True -
+bytearray b.replace(x,b'q') simple -> bytearray(b'aqaq') b'abab\x01' True -
 bytearray b.replace(x,b'q') flags -> bytearray(b'aqaq') b'abab\x01' True [0, 'r']
 bytearray b.replace(x,b'q') strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytearray b.replace(b'b',x) grow -> bytearray(b'ababXYZ') b'ababXYZ\x01' True 
-bytearray b.replace(b'b',x) clear -> bytearray(b'') b'\x01' True 
-bytearray b.replace(b'b',x) simple -> bytearray(b'abab') b'abab\x01' True 
+bytearray b.replace(b'b',x) grow -> bytearray(b'ababXYZ') b'ababXYZ\x01' True -
+bytearray b.replace(b'b',x) clear -> bytearray(b'') b'\x01' True -
+bytearray b.replace(b'b',x) simple -> bytearray(b'abab') b'abab\x01' True -
 bytearray b.replace(b'b',x) flags -> bytearray(b'abab') b'abab\x01' True [0, 'r']
 bytearray b.replace(b'b',x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytearray b.removeprefix(x) grow -> bytearray(b'ababXYZ') b'ababXYZ\x01' True 
-bytearray b.removeprefix(x) clear -> bytearray(b'') b'\x01' True 
-bytearray b.removeprefix(x) simple -> bytearray(b'abab') b'abab\x01' True 
+bytearray b.removeprefix(x) grow -> bytearray(b'ababXYZ') b'ababXYZ\x01' True -
+bytearray b.removeprefix(x) clear -> bytearray(b'') b'\x01' True -
+bytearray b.removeprefix(x) simple -> bytearray(b'abab') b'abab\x01' True -
 bytearray b.removeprefix(x) flags -> bytearray(b'abab') b'abab\x01' True [0, 'r']
 bytearray b.removeprefix(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytearray b.removesuffix(x) grow -> bytearray(b'ababXYZ') b'ababXYZ\x01' True 
-bytearray b.removesuffix(x) clear -> bytearray(b'') b'\x01' True 
-bytearray b.removesuffix(x) simple -> bytearray(b'aba') b'abab\x01' True 
+bytearray b.removesuffix(x) grow -> bytearray(b'ababXYZ') b'ababXYZ\x01' True -
+bytearray b.removesuffix(x) clear -> bytearray(b'') b'\x01' True -
+bytearray b.removesuffix(x) simple -> bytearray(b'aba') b'abab\x01' True -
 bytearray b.removesuffix(x) flags -> bytearray(b'aba') b'abab\x01' True [0, 'r']
 bytearray b.removesuffix(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytearray b.startswith(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.startswith(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.startswith(x) simple -> False b'abab\x01' True 
+bytearray b.startswith(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.startswith(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.startswith(x) simple -> False b'abab\x01' True -
 bytearray b.startswith(x) flags -> False b'abab\x01' True [0, 'r']
 bytearray b.startswith(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytearray b.endswith(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.endswith(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.endswith(x) simple -> True b'abab\x01' True 
+bytearray b.endswith(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.endswith(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.endswith(x) simple -> True b'abab\x01' True -
 bytearray b.endswith(x) flags -> True b'abab\x01' True [0, 'r']
 bytearray b.endswith(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytearray b.startswith((b'q',x)) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.startswith((b'q',x)) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.startswith((b'q',x)) simple -> False b'abab\x01' True 
+bytearray b.startswith((b'q',x)) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.startswith((b'q',x)) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.startswith((b'q',x)) simple -> False b'abab\x01' True -
 bytearray b.startswith((b'q',x)) flags -> False b'abab\x01' True [0, 'r']
 bytearray b.startswith((b'q',x)) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytearray b.join([x]) grow -> 'TypeError sequence item 0: expected a bytes-like object, Hook found' b'abab\x01' True 
-bytearray b.join([x]) clear -> 'TypeError sequence item 0: expected a bytes-like object, Hook found' b'abab\x01' True 
-bytearray b.join([x]) simple -> bytearray(b'b') b'abab\x01' True 
+bytearray b.join([x]) grow -> 'TypeError sequence item 0: expected a bytes-like object, Hook found' b'abab\x01' True -
+bytearray b.join([x]) clear -> 'TypeError sequence item 0: expected a bytes-like object, Hook found' b'abab\x01' True -
+bytearray b.join([x]) simple -> bytearray(b'b') b'abab\x01' True -
 bytearray b.join([x]) flags -> bytearray(b'b') b'abab\x01' True [0, 'r']
 bytearray b.join([x]) strided -> 'TypeError sequence item 0: expected a bytes-like object, Strided found' b'abab\x01' True [0]
-bytearray b.join([b'z',x]) grow -> 'TypeError sequence item 1: expected a bytes-like object, Hook found' b'abab\x01' True 
-bytearray b.join([b'z',x]) clear -> 'TypeError sequence item 1: expected a bytes-like object, Hook found' b'abab\x01' True 
-bytearray b.join([b'z',x]) simple -> bytearray(b'zababb') b'abab\x01' True 
+bytearray b.join([b'z',x]) grow -> 'TypeError sequence item 1: expected a bytes-like object, Hook found' b'abab\x01' True -
+bytearray b.join([b'z',x]) clear -> 'TypeError sequence item 1: expected a bytes-like object, Hook found' b'abab\x01' True -
+bytearray b.join([b'z',x]) simple -> bytearray(b'zababb') b'abab\x01' True -
 bytearray b.join([b'z',x]) flags -> bytearray(b'zababb') b'abab\x01' True [0, 'r']
 bytearray b.join([b'z',x]) strided -> 'TypeError sequence item 1: expected a bytes-like object, Strided found' b'abab\x01' True [0]
-bytearray b.translate(x) grow -> 'ValueError translation table must be 256 characters long' b'ababXYZ\x01' True 
-bytearray b.translate(x) clear -> 'ValueError translation table must be 256 characters long' b'\x01' True 
-bytearray b.translate(x) simple -> 'ValueError translation table must be 256 characters long' b'abab\x01' True 
+bytearray b.translate(x) grow -> 'ValueError translation table must be 256 characters long' b'ababXYZ\x01' True -
+bytearray b.translate(x) clear -> 'ValueError translation table must be 256 characters long' b'\x01' True -
+bytearray b.translate(x) simple -> 'ValueError translation table must be 256 characters long' b'abab\x01' True -
 bytearray b.translate(x) flags -> 'ValueError translation table must be 256 characters long' b'abab\x01' True [0, 'r']
 bytearray b.translate(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytearray b.translate(None,x) grow -> bytearray(b'aaXYZ') b'ababXYZ\x01' True 
-bytearray b.translate(None,x) clear -> bytearray(b'') b'\x01' True 
-bytearray b.translate(None,x) simple -> bytearray(b'aa') b'abab\x01' True 
+bytearray b.translate(None,x) grow -> bytearray(b'aaXYZ') b'ababXYZ\x01' True -
+bytearray b.translate(None,x) clear -> bytearray(b'') b'\x01' True -
+bytearray b.translate(None,x) simple -> bytearray(b'aa') b'abab\x01' True -
 bytearray b.translate(None,x) flags -> bytearray(b'aa') b'abab\x01' True [0, 'r']
 bytearray b.translate(None,x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytearray b.extend(x) clear -> None b'b\x01' True 
-bytearray b.extend(x) simple -> None b'ababb\x01' True 
+bytearray b.extend(x) clear -> None b'b\x01' True -
+bytearray b.extend(x) simple -> None b'ababb\x01' True -
 bytearray b.extend(x) flags -> None b'ababb\x01' True [0, 'r']
 bytearray b.extend(x) strided -> "TypeError can't set bytearray slice from Strided" b'abab\x01' True [0]
-bytearray b.__setitem__(slice(1),x) grow -> None b'bbabXYZ\x01' True 
-bytearray b.__setitem__(slice(1),x) clear -> None b'b\x01' True 
-bytearray b.__setitem__(slice(1),x) simple -> 'BufferError simple only, not 284' b'abab\x01' True 
+bytearray b.__setitem__(slice(1),x) grow -> None b'bbabXYZ\x01' True -
+bytearray b.__setitem__(slice(1),x) clear -> None b'b\x01' True -
+bytearray b.__setitem__(slice(1),x) simple -> 'BufferError simple only, not 284' b'abab\x01' True -
 bytearray b.__setitem__(slice(1),x) flags -> None b'bbab\x01' True [284, 'r']
 bytearray b.__setitem__(slice(1),x) strided -> None b'bbbab\x01' True [284, 'r']
-bytearray b % 1 grow -> 'TypeError not all arguments converted during bytes formatting' b'abab\x01' True 
-bytearray b % 1 clear -> 'TypeError not all arguments converted during bytes formatting' b'abab\x01' True 
-bytearray b % 1 simple -> 'TypeError not all arguments converted during bytes formatting' b'abab\x01' True 
+bytearray b % 1 grow -> 'TypeError not all arguments converted during bytes formatting' b'abab\x01' True -
+bytearray b % 1 clear -> 'TypeError not all arguments converted during bytes formatting' b'abab\x01' True -
+bytearray b % 1 simple -> 'TypeError not all arguments converted during bytes formatting' b'abab\x01' True -
 bytearray b % 1 flags -> 'TypeError not all arguments converted during bytes formatting' b'abab\x01' True []
 bytearray b % 1 strided -> 'TypeError not all arguments converted during bytes formatting' b'abab\x01' True []
-bytearray b'%s' % x grow -> b'b' b'ababXYZ\x01' True 
-bytearray b'%s' % x clear -> b'b' b'\x01' True 
-bytearray b'%s' % x simple -> 'BufferError simple only, not 284' b'abab\x01' True 
+bytearray b'%s' % x grow -> b'b' b'ababXYZ\x01' True -
+bytearray b'%s' % x clear -> b'b' b'\x01' True -
+bytearray b'%s' % x simple -> 'BufferError simple only, not 284' b'abab\x01' True -
 bytearray b'%s' % x flags -> b'b' b'abab\x01' True [284, 'r']
 bytearray b'%s' % x strided -> b'bb' b'abab\x01' True [284, 'r']
-bytearray bytearray(b'%s') % x grow -> bytearray(b'b') b'ababXYZ\x01' True 
-bytearray bytearray(b'%s') % x clear -> bytearray(b'b') b'\x01' True 
-bytearray bytearray(b'%s') % x simple -> 'BufferError simple only, not 284' b'abab\x01' True 
+bytearray bytearray(b'%s') % x grow -> bytearray(b'b') b'ababXYZ\x01' True -
+bytearray bytearray(b'%s') % x clear -> bytearray(b'b') b'\x01' True -
+bytearray bytearray(b'%s') % x simple -> 'BufferError simple only, not 284' b'abab\x01' True -
 bytearray bytearray(b'%s') % x flags -> bytearray(b'b') b'abab\x01' True [284, 'r']
 bytearray bytearray(b'%s') % x strided -> bytearray(b'bb') b'abab\x01' True [284, 'r']
-bytearray b == x grow -> False b'abab\x01' True 
-bytearray b == x clear -> False b'abab\x01' True 
-bytearray b == x simple -> False b'abab\x01' True 
+bytearray b == x grow -> False b'abab\x01' True -
+bytearray b == x clear -> False b'abab\x01' True -
+bytearray b == x simple -> False b'abab\x01' True -
 bytearray b == x flags -> False b'abab\x01' True [0, 'r']
 bytearray b == x strided -> False b'abab\x01' True [0]
-bytearray b < x grow -> "TypeError '<' not supported between instances of 'bytearray' and 'Hook'" b'abab\x01' True 
-bytearray b < x clear -> "TypeError '<' not supported between instances of 'bytearray' and 'Hook'" b'abab\x01' True 
-bytearray b < x simple -> True b'abab\x01' True 
+bytearray b < x grow -> "TypeError '<' not supported between instances of 'bytearray' and 'Hook'" b'abab\x01' True -
+bytearray b < x clear -> "TypeError '<' not supported between instances of 'bytearray' and 'Hook'" b'abab\x01' True -
+bytearray b < x simple -> True b'abab\x01' True -
 bytearray b < x flags -> True b'abab\x01' True [0, 'r']
 bytearray b < x strided -> "TypeError '<' not supported between instances of 'bytearray' and 'Strided'" b'abab\x01' True [0]
-bytearray b.center(9,x) grow -> 'TypeError center() argument 2 must be a byte string of length 1, not Hook' b'abab\x01' True 
-bytearray b.center(9,x) clear -> 'TypeError center() argument 2 must be a byte string of length 1, not Hook' b'abab\x01' True 
-bytearray b.center(9,x) simple -> 'TypeError center() argument 2 must be a byte string of length 1, not Simple' b'abab\x01' True 
+bytearray b.center(9,x) grow -> 'TypeError center() argument 2 must be a byte string of length 1, not Hook' b'abab\x01' True -
+bytearray b.center(9,x) clear -> 'TypeError center() argument 2 must be a byte string of length 1, not Hook' b'abab\x01' True -
+bytearray b.center(9,x) simple -> 'TypeError center() argument 2 must be a byte string of length 1, not Simple' b'abab\x01' True -
 bytearray b.center(9,x) flags -> 'TypeError center() argument 2 must be a byte string of length 1, not Flags' b'abab\x01' True []
 bytearray b.center(9,x) strided -> 'TypeError center() argument 2 must be a byte string of length 1, not Strided' b'abab\x01' True []
-bytearray b.ljust(9,x) grow -> 'TypeError ljust() argument 2 must be a byte string of length 1, not Hook' b'abab\x01' True 
-bytearray b.ljust(9,x) clear -> 'TypeError ljust() argument 2 must be a byte string of length 1, not Hook' b'abab\x01' True 
-bytearray b.ljust(9,x) simple -> 'TypeError ljust() argument 2 must be a byte string of length 1, not Simple' b'abab\x01' True 
+bytearray b.ljust(9,x) grow -> 'TypeError ljust() argument 2 must be a byte string of length 1, not Hook' b'abab\x01' True -
+bytearray b.ljust(9,x) clear -> 'TypeError ljust() argument 2 must be a byte string of length 1, not Hook' b'abab\x01' True -
+bytearray b.ljust(9,x) simple -> 'TypeError ljust() argument 2 must be a byte string of length 1, not Simple' b'abab\x01' True -
 bytearray b.ljust(9,x) flags -> 'TypeError ljust() argument 2 must be a byte string of length 1, not Flags' b'abab\x01' True []
 bytearray b.ljust(9,x) strided -> 'TypeError ljust() argument 2 must be a byte string of length 1, not Strided' b'abab\x01' True []
-bytearray str(x,'ascii') grow -> 'b' b'ababXYZ\x01' True 
-bytearray str(x,'ascii') clear -> 'b' b'\x01' True 
-bytearray str(x,'ascii') simple -> 'b' b'abab\x01' True 
+bytearray str(x,'ascii') grow -> 'b' b'ababXYZ\x01' True -
+bytearray str(x,'ascii') clear -> 'b' b'\x01' True -
+bytearray str(x,'ascii') simple -> 'b' b'abab\x01' True -
 bytearray str(x,'ascii') flags -> 'b' b'abab\x01' True [0, 'r']
 bytearray str(x,'ascii') strided -> 'TypeError decoding to str: need a bytes-like object, Strided found' b'abab\x01' True [0]
-bytearray bytes(x) grow -> b'b' b'ababXYZ\x01' True 
-bytearray bytes(x) clear -> b'b' b'\x01' True 
-bytearray bytes(x) simple -> 'BufferError simple only, not 284' b'abab\x01' True 
+bytearray bytes(x) grow -> b'b' b'ababXYZ\x01' True -
+bytearray bytes(x) clear -> b'b' b'\x01' True -
+bytearray bytes(x) simple -> 'BufferError simple only, not 284' b'abab\x01' True -
 bytearray bytes(x) flags -> b'b' b'abab\x01' True [284, 'r']
 bytearray bytes(x) strided -> b'bb' b'abab\x01' True [284, 'r']
-bytearray bytearray(x) grow -> bytearray(b'b') b'ababXYZ\x01' True 
-bytearray bytearray(x) clear -> bytearray(b'b') b'\x01' True 
-bytearray bytearray(x) simple -> 'BufferError simple only, not 284' b'abab\x01' True 
+bytearray bytearray(x) grow -> bytearray(b'b') b'ababXYZ\x01' True -
+bytearray bytearray(x) clear -> bytearray(b'b') b'\x01' True -
+bytearray bytearray(x) simple -> 'BufferError simple only, not 284' b'abab\x01' True -
 bytearray bytearray(x) flags -> bytearray(b'b') b'abab\x01' True [284, 'r']
 bytearray bytearray(x) strided -> bytearray(b'bb') b'abab\x01' True [284, 'r']
-bytearray b.fromhex(x) grow -> 'ValueError fromhex() arg must contain an even number of hexadecimal digits' b'ababXYZ\x01' True 
-bytearray b.fromhex(x) clear -> 'ValueError fromhex() arg must contain an even number of hexadecimal digits' b'\x01' True 
-bytearray b.fromhex(x) simple -> 'ValueError fromhex() arg must contain an even number of hexadecimal digits' b'abab\x01' True 
+bytearray b.fromhex(x) grow -> 'ValueError fromhex() arg must contain an even number of hexadecimal digits' b'ababXYZ\x01' True -
+bytearray b.fromhex(x) clear -> 'ValueError fromhex() arg must contain an even number of hexadecimal digits' b'\x01' True -
+bytearray b.fromhex(x) simple -> 'ValueError fromhex() arg must contain an even number of hexadecimal digits' b'abab\x01' True -
 bytearray b.fromhex(x) flags -> 'ValueError fromhex() arg must contain an even number of hexadecimal digits' b'abab\x01' True [0, 'r']
 bytearray b.fromhex(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytearray int(x) grow -> "ValueError invalid literal for int() with base 10: b'b'" b'ababXYZ\x01' True 
-bytearray int(x) clear -> "ValueError invalid literal for int() with base 10: b'b'" b'\x01' True 
-bytearray int(x) simple -> "ValueError invalid literal for int() with base 10: b'b'" b'abab\x01' True 
+bytearray int(x) grow -> "ValueError invalid literal for int() with base 10: b'b'" b'ababXYZ\x01' True -
+bytearray int(x) clear -> "ValueError invalid literal for int() with base 10: b'b'" b'\x01' True -
+bytearray int(x) simple -> "ValueError invalid literal for int() with base 10: b'b'" b'abab\x01' True -
 bytearray int(x) flags -> "ValueError invalid literal for int() with base 10: b'b'" b'abab\x01' True [0, 'r']
 bytearray int(x) strided -> "TypeError int() argument must be a string, a bytes-like object or a real number, not 'Strided'" b'abab\x01' True [0]
-bytearray float(x) grow -> 'ValueError could not convert string to float: <__main__.Hook object at 0x>' b'ababXYZ\x01' True 
-bytearray float(x) clear -> 'ValueError could not convert string to float: <__main__.Hook object at 0x>' b'\x01' True 
-bytearray float(x) simple -> 'ValueError could not convert string to float: <__main__.Simple object at 0x>' b'abab\x01' True 
+bytearray float(x) grow -> 'ValueError could not convert string to float: <__main__.Hook object at 0x>' b'ababXYZ\x01' True -
+bytearray float(x) clear -> 'ValueError could not convert string to float: <__main__.Hook object at 0x>' b'\x01' True -
+bytearray float(x) simple -> 'ValueError could not convert string to float: <__main__.Simple object at 0x>' b'abab\x01' True -
 bytearray float(x) flags -> 'ValueError could not convert string to float: <__main__.Flags object at 0x>' b'abab\x01' True [0, 'r']
 bytearray float(x) strided -> "TypeError float() argument must be a string or a real number, not 'Strided'" b'abab\x01' True [0]
-bytearray memoryview(b).__setitem__(slice(1),x) simple -> 'BufferError simple only, not 284' b'abab\x01' True 
+bytearray memoryview(b).__setitem__(slice(1),x) simple -> 'BufferError simple only, not 284' b'abab\x01' True -
 bytearray memoryview(b).__setitem__(slice(1),x) flags -> None b'bbab\x01' True [284, 'r']
 bytearray memoryview(b).__setitem__(slice(1),x) strided -> 'ValueError memoryview assignment: lvalue and rvalue have different structures' b'abab\x01' True [284, 'r']
-bytearray memoryview(bytearray(b'abab'))[:1]==x grow -> False b'ababXYZ\x01' True 
-bytearray memoryview(bytearray(b'abab'))[:1]==x clear -> False b'\x01' True 
-bytearray memoryview(bytearray(b'abab'))[:1]==x simple -> False b'abab\x01' True 
+bytearray memoryview(bytearray(b'abab'))[:1]==x grow -> False b'ababXYZ\x01' True -
+bytearray memoryview(bytearray(b'abab'))[:1]==x clear -> False b'\x01' True -
+bytearray memoryview(bytearray(b'abab'))[:1]==x simple -> False b'abab\x01' True -
 bytearray memoryview(bytearray(b'abab'))[:1]==x flags -> False b'abab\x01' True [284, 'r']
 bytearray memoryview(bytearray(b'abab'))[:1]==x strided -> False b'abab\x01' True [284, 'r']
-bytearray re.findall(b'b',x) grow -> [b'b'] b'ababXYZ\x01' True 
-bytearray re.findall(b'b',x) clear -> [b'b'] b'\x01' True 
-bytearray re.findall(b'b',x) simple -> [b'b'] b'abab\x01' True 
+bytearray re.findall(b'b',x) grow -> [b'b'] b'ababXYZ\x01' True -
+bytearray re.findall(b'b',x) clear -> [b'b'] b'\x01' True -
+bytearray re.findall(b'b',x) simple -> [b'b'] b'abab\x01' True -
 bytearray re.findall(b'b',x) flags -> [b'b'] b'abab\x01' True [0, 'r']
 bytearray re.findall(b'b',x) strided -> "TypeError expected string or bytes-like object, got 'Strided'" b'abab\x01' True [0]
-bytearray re.sub(b'b',x,b'b') grow -> b'b' b'ababXYZXYZ\x01' True 
-bytearray re.sub(b'b',x,b'b') clear -> b'b' b'\x01' True 
-bytearray re.sub(b'b',x,b'b') simple -> b'b' b'abab\x01' True 
+bytearray re.sub(b'b',x,b'b') grow -> b'b' b'ababXYZXYZ\x01' True -
+bytearray re.sub(b'b',x,b'b') clear -> b'b' b'\x01' True -
+bytearray re.sub(b'b',x,b'b') simple -> b'b' b'abab\x01' True -
 bytearray re.sub(b'b',x,b'b') flags -> b'b' b'abab\x01' True [0, 'r', 0, 'r']
-bytearray re.sub(b'b',b'c',x) grow -> b'c' b'ababXYZ\x01' True 
-bytearray re.sub(b'b',b'c',x) clear -> b'c' b'\x01' True 
-bytearray re.sub(b'b',b'c',x) simple -> b'c' b'abab\x01' True 
+bytearray re.sub(b'b',b'c',x) grow -> b'c' b'ababXYZ\x01' True -
+bytearray re.sub(b'b',b'c',x) clear -> b'c' b'\x01' True -
+bytearray re.sub(b'b',b'c',x) simple -> b'c' b'abab\x01' True -
 bytearray re.sub(b'b',b'c',x) flags -> b'c' b'abab\x01' True [0, 'r']
 bytearray re.sub(b'b',b'c',x) strided -> "TypeError expected string or bytes-like object, got 'Strided'" b'abab\x01' True [0]
-bytearray b.find(x,0,2) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.find(x,0,2) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.find(x,0,2) simple -> 1 b'abab\x01' True 
+bytearray b.find(x,0,2) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.find(x,0,2) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.find(x,0,2) simple -> 1 b'abab\x01' True -
 bytearray b.find(x,0,2) flags -> 1 b'abab\x01' True [0, 'r']
 bytearray b.find(x,0,2) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytearray b.maketrans(x,x) grow -> b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff' b'ababXYZXYZ\x01' True 
-bytearray b.maketrans(x,x) clear -> b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff' b'\x01' True 
-bytearray b.maketrans(x,x) simple -> b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff' b'abab\x01' True 
+bytearray b.maketrans(x,x) grow -> b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff' b'ababXYZXYZ\x01' True -
+bytearray b.maketrans(x,x) clear -> b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff' b'\x01' True -
+bytearray b.maketrans(x,x) simple -> b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff' b'abab\x01' True -
 bytearray b.maketrans(x,x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytearray b.splitlines(x) grow -> [bytearray(b'abab')] b'abab\x01' True 
-bytearray b.splitlines(x) clear -> [bytearray(b'abab')] b'abab\x01' True 
-bytearray b.splitlines(x) simple -> [bytearray(b'abab')] b'abab\x01' True 
+bytearray b.splitlines(x) grow -> [bytearray(b'abab')] b'abab\x01' True -
+bytearray b.splitlines(x) clear -> [bytearray(b'abab')] b'abab\x01' True -
+bytearray b.splitlines(x) simple -> [bytearray(b'abab')] b'abab\x01' True -
 bytearray b.splitlines(x) flags -> [bytearray(b'abab')] b'abab\x01' True []
 bytearray b.splitlines(x) strided -> [bytearray(b'abab')] b'abab\x01' True []
-bytearray b.hex(x) grow -> "TypeError object of type 'Hook' has no len()" b'abab\x01' True 
-bytearray b.hex(x) clear -> "TypeError object of type 'Hook' has no len()" b'abab\x01' True 
-bytearray b.hex(x) simple -> "TypeError object of type 'Simple' has no len()" b'abab\x01' True 
+bytearray b.hex(x) grow -> "TypeError object of type 'Hook' has no len()" b'abab\x01' True -
+bytearray b.hex(x) clear -> "TypeError object of type 'Hook' has no len()" b'abab\x01' True -
+bytearray b.hex(x) simple -> "TypeError object of type 'Simple' has no len()" b'abab\x01' True -
 bytearray b.hex(x) flags -> "TypeError object of type 'Flags' has no len()" b'abab\x01' True []
 bytearray b.hex(x) strided -> "TypeError object of type 'Strided' has no len()" b'abab\x01' True []
-bytearray b.insert(0,x) grow -> "TypeError 'Hook' object cannot be interpreted as an integer" b'abab\x01' True 
-bytearray b.insert(0,x) clear -> "TypeError 'Hook' object cannot be interpreted as an integer" b'abab\x01' True 
-bytearray b.insert(0,x) simple -> "TypeError 'Simple' object cannot be interpreted as an integer" b'abab\x01' True 
+bytearray b.insert(0,x) grow -> "TypeError 'Hook' object cannot be interpreted as an integer" b'abab\x01' True -
+bytearray b.insert(0,x) clear -> "TypeError 'Hook' object cannot be interpreted as an integer" b'abab\x01' True -
+bytearray b.insert(0,x) simple -> "TypeError 'Simple' object cannot be interpreted as an integer" b'abab\x01' True -
 bytearray b.insert(0,x) flags -> "TypeError 'Flags' object cannot be interpreted as an integer" b'abab\x01' True []
 bytearray b.insert(0,x) strided -> "TypeError 'Strided' object cannot be interpreted as an integer" b'abab\x01' True []
-bytearray b.count(x,1) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.count(x,1) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
-bytearray b.count(x,1) simple -> 2 b'abab\x01' True 
+bytearray b.count(x,1) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.count(x,1) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True -
+bytearray b.count(x,1) simple -> 2 b'abab\x01' True -
 bytearray b.count(x,1) flags -> 2 b'abab\x01' True [0, 'r']
 bytearray b.count(x,1) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
-bytes b+x simple -> b'ababb' b'abab' True 
+bytes b+x simple -> b'ababb' b'abab' True -
 bytes b+x flags -> b'ababb' b'abab' True [0, 'r']
 bytes b+x strided -> "TypeError can't concat Strided to bytes" b'abab' True [0]
-bytes b.__iadd__(x) simple -> "AttributeError 'bytes' object has no attribute '__iadd__'" b'abab' True 
+bytes b.__iadd__(x) simple -> "AttributeError 'bytes' object has no attribute '__iadd__'" b'abab' True -
 bytes b.__iadd__(x) flags -> "AttributeError 'bytes' object has no attribute '__iadd__'" b'abab' True []
 bytes b.__iadd__(x) strided -> "AttributeError 'bytes' object has no attribute '__iadd__'" b'abab' True []
-bytes x in b simple -> True b'abab' True 
+bytes x in b simple -> True b'abab' True -
 bytes x in b flags -> True b'abab' True [0, 'r']
 bytes x in b strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.find(x) simple -> 1 b'abab' True 
+bytes b.find(x) simple -> 1 b'abab' True -
 bytes b.find(x) flags -> 1 b'abab' True [0, 'r']
 bytes b.find(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.rfind(x) simple -> 3 b'abab' True 
+bytes b.rfind(x) simple -> 3 b'abab' True -
 bytes b.rfind(x) flags -> 3 b'abab' True [0, 'r']
 bytes b.rfind(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.index(x) simple -> 1 b'abab' True 
+bytes b.index(x) simple -> 1 b'abab' True -
 bytes b.index(x) flags -> 1 b'abab' True [0, 'r']
 bytes b.index(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.rindex(x) simple -> 3 b'abab' True 
+bytes b.rindex(x) simple -> 3 b'abab' True -
 bytes b.rindex(x) flags -> 3 b'abab' True [0, 'r']
 bytes b.rindex(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.count(x) simple -> 2 b'abab' True 
+bytes b.count(x) simple -> 2 b'abab' True -
 bytes b.count(x) flags -> 2 b'abab' True [0, 'r']
 bytes b.count(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.split(x) simple -> [b'a', b'a', b''] b'abab' True 
+bytes b.split(x) simple -> [b'a', b'a', b''] b'abab' True -
 bytes b.split(x) flags -> [b'a', b'a', b''] b'abab' True [0, 'r']
 bytes b.split(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.rsplit(x) simple -> [b'a', b'a', b''] b'abab' True 
+bytes b.rsplit(x) simple -> [b'a', b'a', b''] b'abab' True -
 bytes b.rsplit(x) flags -> [b'a', b'a', b''] b'abab' True [0, 'r']
 bytes b.rsplit(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.strip(x) simple -> b'aba' b'abab' True 
+bytes b.strip(x) simple -> b'aba' b'abab' True -
 bytes b.strip(x) flags -> b'aba' b'abab' True [0, 'r']
 bytes b.strip(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.lstrip(x) simple -> b'abab' b'abab' True 
+bytes b.lstrip(x) simple -> b'abab' b'abab' True -
 bytes b.lstrip(x) flags -> b'abab' b'abab' True [0, 'r']
 bytes b.lstrip(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.rstrip(x) simple -> b'aba' b'abab' True 
+bytes b.rstrip(x) simple -> b'aba' b'abab' True -
 bytes b.rstrip(x) flags -> b'aba' b'abab' True [0, 'r']
 bytes b.rstrip(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.partition(x) simple -> (b'a', b'ab') b'abab' True 
+bytes b.partition(x) simple -> (b'a', b'ab') b'abab' True -
 bytes b.partition(x) flags -> (b'a', b'ab') b'abab' True [0, 'r']
 bytes b.partition(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.rpartition(x) simple -> (b'aba', b'') b'abab' True 
+bytes b.rpartition(x) simple -> (b'aba', b'') b'abab' True -
 bytes b.rpartition(x) flags -> (b'aba', b'') b'abab' True [0, 'r']
 bytes b.rpartition(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.replace(x,b'q') simple -> b'aqaq' b'abab' True 
+bytes b.replace(x,b'q') simple -> b'aqaq' b'abab' True -
 bytes b.replace(x,b'q') flags -> b'aqaq' b'abab' True [0, 'r']
 bytes b.replace(x,b'q') strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.replace(b'b',x) simple -> b'abab' b'abab' True 
+bytes b.replace(b'b',x) simple -> b'abab' b'abab' True -
 bytes b.replace(b'b',x) flags -> b'abab' b'abab' True [0, 'r']
 bytes b.replace(b'b',x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.removeprefix(x) simple -> b'abab' b'abab' True 
+bytes b.removeprefix(x) simple -> b'abab' b'abab' True -
 bytes b.removeprefix(x) flags -> b'abab' b'abab' True [0, 'r']
 bytes b.removeprefix(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.removesuffix(x) simple -> b'aba' b'abab' True 
+bytes b.removesuffix(x) simple -> b'aba' b'abab' True -
 bytes b.removesuffix(x) flags -> b'aba' b'abab' True [0, 'r']
 bytes b.removesuffix(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.startswith(x) simple -> False b'abab' True 
+bytes b.startswith(x) simple -> False b'abab' True -
 bytes b.startswith(x) flags -> False b'abab' True [0, 'r']
 bytes b.startswith(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.endswith(x) simple -> True b'abab' True 
+bytes b.endswith(x) simple -> True b'abab' True -
 bytes b.endswith(x) flags -> True b'abab' True [0, 'r']
 bytes b.endswith(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.startswith((b'q',x)) simple -> False b'abab' True 
+bytes b.startswith((b'q',x)) simple -> False b'abab' True -
 bytes b.startswith((b'q',x)) flags -> False b'abab' True [0, 'r']
 bytes b.startswith((b'q',x)) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.join([x]) simple -> b'b' b'abab' True 
+bytes b.join([x]) simple -> b'b' b'abab' True -
 bytes b.join([x]) flags -> b'b' b'abab' True [0, 'r']
 bytes b.join([x]) strided -> 'TypeError sequence item 0: expected a bytes-like object, Strided found' b'abab' True [0]
-bytes b.join([b'z',x]) simple -> b'zababb' b'abab' True 
+bytes b.join([b'z',x]) simple -> b'zababb' b'abab' True -
 bytes b.join([b'z',x]) flags -> b'zababb' b'abab' True [0, 'r']
 bytes b.join([b'z',x]) strided -> 'TypeError sequence item 1: expected a bytes-like object, Strided found' b'abab' True [0]
-bytes b.translate(x) simple -> 'ValueError translation table must be 256 characters long' b'abab' True 
+bytes b.translate(x) simple -> 'ValueError translation table must be 256 characters long' b'abab' True -
 bytes b.translate(x) flags -> 'ValueError translation table must be 256 characters long' b'abab' True [0, 'r']
 bytes b.translate(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.translate(None,x) simple -> b'aa' b'abab' True 
+bytes b.translate(None,x) simple -> b'aa' b'abab' True -
 bytes b.translate(None,x) flags -> b'aa' b'abab' True [0, 'r']
 bytes b.translate(None,x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.extend(x) simple -> "AttributeError 'bytes' object has no attribute 'extend'" b'abab' True 
+bytes b.extend(x) simple -> "AttributeError 'bytes' object has no attribute 'extend'" b'abab' True -
 bytes b.extend(x) flags -> "AttributeError 'bytes' object has no attribute 'extend'" b'abab' True []
 bytes b.extend(x) strided -> "AttributeError 'bytes' object has no attribute 'extend'" b'abab' True []
-bytes b.__setitem__(slice(1),x) simple -> "AttributeError 'bytes' object has no attribute '__setitem__'" b'abab' True 
+bytes b.__setitem__(slice(1),x) simple -> "AttributeError 'bytes' object has no attribute '__setitem__'" b'abab' True -
 bytes b.__setitem__(slice(1),x) flags -> "AttributeError 'bytes' object has no attribute '__setitem__'" b'abab' True []
 bytes b.__setitem__(slice(1),x) strided -> "AttributeError 'bytes' object has no attribute '__setitem__'" b'abab' True []
-bytes b % 1 simple -> 'TypeError not all arguments converted during bytes formatting' b'abab' True 
+bytes b % 1 simple -> 'TypeError not all arguments converted during bytes formatting' b'abab' True -
 bytes b % 1 flags -> 'TypeError not all arguments converted during bytes formatting' b'abab' True []
 bytes b % 1 strided -> 'TypeError not all arguments converted during bytes formatting' b'abab' True []
-bytes b'%s' % x simple -> 'BufferError simple only, not 284' b'abab' True 
+bytes b'%s' % x simple -> 'BufferError simple only, not 284' b'abab' True -
 bytes b'%s' % x flags -> b'b' b'abab' True [284, 'r']
 bytes b'%s' % x strided -> b'bb' b'abab' True [284, 'r']
-bytes bytearray(b'%s') % x simple -> 'BufferError simple only, not 284' b'abab' True 
+bytes bytearray(b'%s') % x simple -> 'BufferError simple only, not 284' b'abab' True -
 bytes bytearray(b'%s') % x flags -> bytearray(b'b') b'abab' True [284, 'r']
 bytes bytearray(b'%s') % x strided -> bytearray(b'bb') b'abab' True [284, 'r']
-bytes b == x simple -> False b'abab' True 
+bytes b == x simple -> False b'abab' True -
 bytes b == x flags -> False b'abab' True []
 bytes b == x strided -> False b'abab' True []
-bytes b < x simple -> "TypeError '<' not supported between instances of 'bytes' and 'Simple'" b'abab' True 
+bytes b < x simple -> "TypeError '<' not supported between instances of 'bytes' and 'Simple'" b'abab' True -
 bytes b < x flags -> "TypeError '<' not supported between instances of 'bytes' and 'Flags'" b'abab' True []
 bytes b < x strided -> "TypeError '<' not supported between instances of 'bytes' and 'Strided'" b'abab' True []
-bytes b.center(9,x) simple -> 'TypeError center() argument 2 must be a byte string of length 1, not Simple' b'abab' True 
+bytes b.center(9,x) simple -> 'TypeError center() argument 2 must be a byte string of length 1, not Simple' b'abab' True -
 bytes b.center(9,x) flags -> 'TypeError center() argument 2 must be a byte string of length 1, not Flags' b'abab' True []
 bytes b.center(9,x) strided -> 'TypeError center() argument 2 must be a byte string of length 1, not Strided' b'abab' True []
-bytes b.ljust(9,x) simple -> 'TypeError ljust() argument 2 must be a byte string of length 1, not Simple' b'abab' True 
+bytes b.ljust(9,x) simple -> 'TypeError ljust() argument 2 must be a byte string of length 1, not Simple' b'abab' True -
 bytes b.ljust(9,x) flags -> 'TypeError ljust() argument 2 must be a byte string of length 1, not Flags' b'abab' True []
 bytes b.ljust(9,x) strided -> 'TypeError ljust() argument 2 must be a byte string of length 1, not Strided' b'abab' True []
-bytes str(x,'ascii') simple -> 'b' b'abab' True 
+bytes str(x,'ascii') simple -> 'b' b'abab' True -
 bytes str(x,'ascii') flags -> 'b' b'abab' True [0, 'r']
 bytes str(x,'ascii') strided -> 'TypeError decoding to str: need a bytes-like object, Strided found' b'abab' True [0]
-bytes bytes(x) simple -> 'BufferError simple only, not 284' b'abab' True 
+bytes bytes(x) simple -> 'BufferError simple only, not 284' b'abab' True -
 bytes bytes(x) flags -> b'b' b'abab' True [284, 'r']
 bytes bytes(x) strided -> b'bb' b'abab' True [284, 'r']
-bytes bytearray(x) simple -> 'BufferError simple only, not 284' b'abab' True 
+bytes bytearray(x) simple -> 'BufferError simple only, not 284' b'abab' True -
 bytes bytearray(x) flags -> bytearray(b'b') b'abab' True [284, 'r']
 bytes bytearray(x) strided -> bytearray(b'bb') b'abab' True [284, 'r']
-bytes b.fromhex(x) simple -> 'ValueError fromhex() arg must contain an even number of hexadecimal digits' b'abab' True 
+bytes b.fromhex(x) simple -> 'ValueError fromhex() arg must contain an even number of hexadecimal digits' b'abab' True -
 bytes b.fromhex(x) flags -> 'ValueError fromhex() arg must contain an even number of hexadecimal digits' b'abab' True [0, 'r']
 bytes b.fromhex(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes int(x) simple -> "ValueError invalid literal for int() with base 10: b'b'" b'abab' True 
+bytes int(x) simple -> "ValueError invalid literal for int() with base 10: b'b'" b'abab' True -
 bytes int(x) flags -> "ValueError invalid literal for int() with base 10: b'b'" b'abab' True [0, 'r']
 bytes int(x) strided -> "TypeError int() argument must be a string, a bytes-like object or a real number, not 'Strided'" b'abab' True [0]
-bytes float(x) simple -> 'ValueError could not convert string to float: <__main__.Simple object at 0x>' b'abab' True 
+bytes float(x) simple -> 'ValueError could not convert string to float: <__main__.Simple object at 0x>' b'abab' True -
 bytes float(x) flags -> 'ValueError could not convert string to float: <__main__.Flags object at 0x>' b'abab' True [0, 'r']
 bytes float(x) strided -> "TypeError float() argument must be a string or a real number, not 'Strided'" b'abab' True [0]
-bytes memoryview(b).__setitem__(slice(1),x) simple -> 'TypeError cannot modify read-only memory' b'abab' True 
+bytes memoryview(b).__setitem__(slice(1),x) simple -> 'TypeError cannot modify read-only memory' b'abab' True -
 bytes memoryview(b).__setitem__(slice(1),x) flags -> 'TypeError cannot modify read-only memory' b'abab' True []
 bytes memoryview(b).__setitem__(slice(1),x) strided -> 'TypeError cannot modify read-only memory' b'abab' True []
-bytes memoryview(bytearray(b'abab'))[:1]==x simple -> False b'abab' True 
+bytes memoryview(bytearray(b'abab'))[:1]==x simple -> False b'abab' True -
 bytes memoryview(bytearray(b'abab'))[:1]==x flags -> False b'abab' True [284, 'r']
 bytes memoryview(bytearray(b'abab'))[:1]==x strided -> False b'abab' True [284, 'r']
-bytes re.findall(b'b',x) simple -> [b'b'] b'abab' True 
+bytes re.findall(b'b',x) simple -> [b'b'] b'abab' True -
 bytes re.findall(b'b',x) flags -> [b'b'] b'abab' True [0, 'r']
 bytes re.findall(b'b',x) strided -> "TypeError expected string or bytes-like object, got 'Strided'" b'abab' True [0]
-bytes re.sub(b'b',x,b'b') simple -> b'b' b'abab' True 
+bytes re.sub(b'b',x,b'b') simple -> b'b' b'abab' True -
 bytes re.sub(b'b',x,b'b') flags -> b'b' b'abab' True [0, 'r', 0, 'r']
-bytes re.sub(b'b',b'c',x) simple -> b'c' b'abab' True 
+bytes re.sub(b'b',b'c',x) simple -> b'c' b'abab' True -
 bytes re.sub(b'b',b'c',x) flags -> b'c' b'abab' True [0, 'r']
 bytes re.sub(b'b',b'c',x) strided -> "TypeError expected string or bytes-like object, got 'Strided'" b'abab' True [0]
-bytes b.find(x,0,2) simple -> 1 b'abab' True 
+bytes b.find(x,0,2) simple -> 1 b'abab' True -
 bytes b.find(x,0,2) flags -> 1 b'abab' True [0, 'r']
 bytes b.find(x,0,2) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.maketrans(x,x) simple -> b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff' b'abab' True 
+bytes b.maketrans(x,x) simple -> b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff' b'abab' True -
 bytes b.maketrans(x,x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
-bytes b.splitlines(x) simple -> [b'abab'] b'abab' True 
+bytes b.splitlines(x) simple -> [b'abab'] b'abab' True -
 bytes b.splitlines(x) flags -> [b'abab'] b'abab' True []
 bytes b.splitlines(x) strided -> [b'abab'] b'abab' True []
-bytes b.hex(x) simple -> "TypeError object of type 'Simple' has no len()" b'abab' True 
+bytes b.hex(x) simple -> "TypeError object of type 'Simple' has no len()" b'abab' True -
 bytes b.hex(x) flags -> "TypeError object of type 'Flags' has no len()" b'abab' True []
 bytes b.hex(x) strided -> "TypeError object of type 'Strided' has no len()" b'abab' True []
-bytes b.insert(0,x) simple -> "AttributeError 'bytes' object has no attribute 'insert'" b'abab' True 
+bytes b.insert(0,x) simple -> "AttributeError 'bytes' object has no attribute 'insert'" b'abab' True -
 bytes b.insert(0,x) flags -> "AttributeError 'bytes' object has no attribute 'insert'" b'abab' True []
 bytes b.insert(0,x) strided -> "AttributeError 'bytes' object has no attribute 'insert'" b'abab' True []
-bytes b.count(x,1) simple -> 2 b'abab' True 
+bytes b.count(x,1) simple -> 2 b'abab' True -
 bytes b.count(x,1) flags -> 2 b'abab' True [0, 'r']
 bytes b.count(x,1) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
 str rsplit a,,,b ,, -1 ['a,', 'b'] ['a', ',b']
@@ -1880,3 +1880,242 @@ re '' 3 3 [<re.Match object; span=(3, 3), match=''>, <re.Match object; span=(3, 
 re 'b*' 3 3 [<re.Match object; span=(3, 3), match=''>, <re.Match object; span=(3, 3), match=''>, <re.Match object; span=(3, 3), match=''>] [''] [<re.Match object; span=(3, 3), match=''>]
 re '$' 3 3 [<re.Match object; span=(3, 3), match=''>, <re.Match object; span=(3, 3), match=''>, <re.Match object; span=(3, 3), match=''>] [''] [<re.Match object; span=(3, 3), match=''>]
 re 'c' 3 3 [None, None, None] [] []
+bytes b+x Own -> "b'abqabb'"
+bytes b+x NoView -> TypeError "can't concat NoView to bytes"
+bytearray b+x Own -> "bytearray(b'abqabb')"
+bytearray b+x NoView -> TypeError "can't concat NoView to bytearray"
+bytes b.__iadd__(x) Own -> AttributeError "'bytes' object has no attribute '__iadd__'"
+bytes b.__iadd__(x) NoView -> AttributeError "'bytes' object has no attribute '__iadd__'"
+bytearray b.__iadd__(x) Own -> "bytearray(b'abqabb')"
+bytearray b.__iadd__(x) NoView -> TypeError "can't concat NoView to bytearray"
+bytes x in b Own -> 'True'
+bytes x in b NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray x in b Own -> 'True'
+bytearray x in b NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b.find(x) Own -> '1'
+bytes b.find(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b.find(x) Own -> '1'
+bytearray b.find(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b.rfind(x) Own -> '4'
+bytes b.rfind(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b.rfind(x) Own -> '4'
+bytearray b.rfind(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b.index(x) Own -> '1'
+bytes b.index(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b.index(x) Own -> '1'
+bytearray b.index(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b.rindex(x) Own -> '4'
+bytes b.rindex(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b.rindex(x) Own -> '4'
+bytearray b.rindex(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b.count(x) Own -> '2'
+bytes b.count(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b.count(x) Own -> '2'
+bytearray b.count(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b.split(x) Own -> "[b'a', b'qa', b'']"
+bytes b.split(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b.split(x) Own -> "[bytearray(b'a'), bytearray(b'qa'), bytearray(b'')]"
+bytearray b.split(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b.rsplit(x) Own -> "[b'a', b'qa', b'']"
+bytes b.rsplit(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b.rsplit(x) Own -> "[bytearray(b'a'), bytearray(b'qa'), bytearray(b'')]"
+bytearray b.rsplit(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b.strip(x) Own -> "b'abqa'"
+bytes b.strip(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b.strip(x) Own -> "bytearray(b'abqa')"
+bytearray b.strip(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b.lstrip(x) Own -> "b'abqab'"
+bytes b.lstrip(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b.lstrip(x) Own -> "bytearray(b'abqab')"
+bytearray b.lstrip(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b.rstrip(x) Own -> "b'abqa'"
+bytes b.rstrip(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b.rstrip(x) Own -> "bytearray(b'abqa')"
+bytearray b.rstrip(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b.partition(x) Own -> (b'a', b'qab')
+bytes b.partition(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b.partition(x) Own -> (bytearray(b'a'), bytearray(b'qab'))
+bytearray b.partition(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b.rpartition(x) Own -> (b'abqa', b'')
+bytes b.rpartition(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b.rpartition(x) Own -> (bytearray(b'abqa'), bytearray(b''))
+bytearray b.rpartition(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b.replace(x,b'q') Own -> "b'aqqaq'"
+bytes b.replace(x,b'q') NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b.replace(x,b'q') Own -> "bytearray(b'aqqaq')"
+bytearray b.replace(x,b'q') NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b.replace(b'b',x) Own -> "b'abqab'"
+bytes b.replace(b'b',x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b.replace(b'b',x) Own -> "bytearray(b'abqab')"
+bytearray b.replace(b'b',x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b.removeprefix(x) Own -> "b'abqab'"
+bytes b.removeprefix(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b.removeprefix(x) Own -> "bytearray(b'abqab')"
+bytearray b.removeprefix(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b.removesuffix(x) Own -> "b'abqa'"
+bytes b.removesuffix(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b.removesuffix(x) Own -> "bytearray(b'abqa')"
+bytearray b.removesuffix(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b.startswith(x) Own -> 'False'
+bytes b.startswith(x) NoView -> TypeError 'startswith first arg must be bytes or a tuple of bytes, not NoView'
+bytearray b.startswith(x) Own -> 'False'
+bytearray b.startswith(x) NoView -> TypeError 'startswith first arg must be bytes or a tuple of bytes, not NoView'
+bytes b.endswith(x) Own -> 'False'
+bytes b.endswith(x) NoView -> TypeError 'endswith first arg must be bytes or a tuple of bytes, not NoView'
+bytearray b.endswith(x) Own -> 'False'
+bytearray b.endswith(x) NoView -> TypeError 'endswith first arg must be bytes or a tuple of bytes, not NoView'
+bytes b.startswith((b'q',x)) Own -> 'False'
+bytes b.startswith((b'q',x)) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b.startswith((b'q',x)) Own -> 'False'
+bytearray b.startswith((b'q',x)) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b.join([x]) Own -> "b'b'"
+bytes b.join([x]) NoView -> TypeError 'sequence item 0: expected a bytes-like object, NoView found'
+bytearray b.join([x]) Own -> "bytearray(b'b')"
+bytearray b.join([x]) NoView -> TypeError 'sequence item 0: expected a bytes-like object, NoView found'
+bytes b.join([b'z',x]) Own -> "b'zabqabb'"
+bytes b.join([b'z',x]) NoView -> TypeError 'sequence item 1: expected a bytes-like object, NoView found'
+bytearray b.join([b'z',x]) Own -> "bytearray(b'zabqabb')"
+bytearray b.join([b'z',x]) NoView -> TypeError 'sequence item 1: expected a bytes-like object, NoView found'
+bytes b.translate(x) Own -> ValueError 'translation table must be 256 characters long'
+bytes b.translate(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b.translate(x) Own -> ValueError 'translation table must be 256 characters long'
+bytearray b.translate(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b.translate(None,x) Own -> "b'abab'"
+bytes b.translate(None,x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b.translate(None,x) Own -> "bytearray(b'aqa')"
+bytearray b.translate(None,x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b.extend(x) Own -> AttributeError "'bytes' object has no attribute 'extend'"
+bytes b.extend(x) NoView -> AttributeError "'bytes' object has no attribute 'extend'"
+bytearray b.extend(x) Own -> 'None'
+bytearray b.extend(x) NoView -> TypeError "can't set bytearray slice from NoView"
+bytes b.__setitem__(slice(1),x) Own -> AttributeError "'bytes' object has no attribute '__setitem__'"
+bytes b.__setitem__(slice(1),x) NoView -> AttributeError "'bytes' object has no attribute '__setitem__'"
+bytearray b.__setitem__(slice(1),x) Own -> 'None'
+bytearray b.__setitem__(slice(1),x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b % 1 Own -> TypeError 'not all arguments converted during bytes formatting'
+bytes b % 1 NoView -> TypeError 'not all arguments converted during bytes formatting'
+bytearray b % 1 Own -> TypeError 'not all arguments converted during bytes formatting'
+bytearray b % 1 NoView -> TypeError 'not all arguments converted during bytes formatting'
+bytes b'%s' % x Own -> "b'q'"
+bytes b'%s' % x NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b'%s' % x Own -> "b'q'"
+bytearray b'%s' % x NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes bytearray(b'%s') % x Own -> "bytearray(b'q')"
+bytes bytearray(b'%s') % x NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray bytearray(b'%s') % x Own -> "bytearray(b'q')"
+bytearray bytearray(b'%s') % x NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b == x Own -> 'False'
+bytes b == x NoView -> 'False'
+bytearray b == x Own -> 'False'
+bytearray b == x NoView -> 'False'
+bytes b < x Own -> 'True'
+bytes b < x NoView -> TypeError "'<' not supported between instances of 'bytes' and 'NoView'"
+bytearray b < x Own -> 'True'
+bytearray b < x NoView -> TypeError "'<' not supported between instances of 'bytearray' and 'NoView'"
+bytes b.center(9,x) Own -> "b'qqabqabqq'"
+bytes b.center(9,x) NoView -> TypeError 'center() argument 2 must be a byte string of length 1, not NoView'
+bytearray b.center(9,x) Own -> "bytearray(b'qqabqabqq')"
+bytearray b.center(9,x) NoView -> TypeError 'center() argument 2 must be a byte string of length 1, not NoView'
+bytes b.ljust(9,x) Own -> "b'abqabqqqq'"
+bytes b.ljust(9,x) NoView -> TypeError 'ljust() argument 2 must be a byte string of length 1, not NoView'
+bytearray b.ljust(9,x) Own -> "bytearray(b'abqabqqqq')"
+bytearray b.ljust(9,x) NoView -> TypeError 'ljust() argument 2 must be a byte string of length 1, not NoView'
+bytes str(x,'ascii') Own -> "'q'"
+bytes str(x,'ascii') NoView -> TypeError 'decoding to str: need a bytes-like object, NoView found'
+bytearray str(x,'ascii') Own -> "'q'"
+bytearray str(x,'ascii') NoView -> TypeError 'decoding to str: need a bytes-like object, NoView found'
+bytes bytes(x) Own -> "b'q'"
+bytes bytes(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray bytes(x) Own -> "b'q'"
+bytearray bytes(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes bytearray(x) Own -> "bytearray(b'b')"
+bytes bytearray(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray bytearray(x) Own -> "bytearray(b'b')"
+bytearray bytearray(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b.fromhex(x) Own -> ValueError 'fromhex() arg must contain an even number of hexadecimal digits'
+bytes b.fromhex(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b.fromhex(x) Own -> ValueError 'fromhex() arg must contain an even number of hexadecimal digits'
+bytearray b.fromhex(x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes int(x) Own -> ValueError "invalid literal for int() with base 10: b'q'"
+bytes int(x) NoView -> TypeError "int() argument must be a string, a bytes-like object or a real number, not 'NoView'"
+bytearray int(x) Own -> ValueError "invalid literal for int() with base 10: b'q'"
+bytearray int(x) NoView -> TypeError "int() argument must be a string, a bytes-like object or a real number, not 'NoView'"
+bytes float(x) Own -> ValueError "could not convert string to float: b'q'"
+bytes float(x) NoView -> TypeError "float() argument must be a string or a real number, not 'NoView'"
+bytearray float(x) Own -> ValueError "could not convert string to float: b'q'"
+bytearray float(x) NoView -> TypeError "float() argument must be a string or a real number, not 'NoView'"
+bytes memoryview(b).__setitem__(slice(1),x) Own -> TypeError 'cannot modify read-only memory'
+bytes memoryview(b).__setitem__(slice(1),x) NoView -> TypeError 'cannot modify read-only memory'
+bytearray memoryview(b).__setitem__(slice(1),x) Own -> 'None'
+bytearray memoryview(b).__setitem__(slice(1),x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes memoryview(bytearray(b'abab'))[:1]==x Own -> 'False'
+bytes memoryview(bytearray(b'abab'))[:1]==x NoView -> 'False'
+bytearray memoryview(bytearray(b'abab'))[:1]==x Own -> 'False'
+bytearray memoryview(bytearray(b'abab'))[:1]==x NoView -> 'False'
+bytes re.findall(b'b',x) Own -> "[b'b']"
+bytes re.findall(b'b',x) NoView -> TypeError "expected string or bytes-like object, got 'NoView'"
+bytearray re.findall(b'b',x) Own -> "[b'b']"
+bytearray re.findall(b'b',x) NoView -> TypeError "expected string or bytes-like object, got 'NoView'"
+bytes re.sub(b'b',x,b'b') Own -> "b'b'"
+bytes re.sub(b'b',x,b'b') NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray re.sub(b'b',x,b'b') Own -> "b'b'"
+bytearray re.sub(b'b',x,b'b') NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes re.sub(b'b',b'c',x) Own -> "b'c'"
+bytes re.sub(b'b',b'c',x) NoView -> TypeError "expected string or bytes-like object, got 'NoView'"
+bytearray re.sub(b'b',b'c',x) Own -> "b'c'"
+bytearray re.sub(b'b',b'c',x) NoView -> TypeError "expected string or bytes-like object, got 'NoView'"
+bytes b.find(x,0,2) Own -> '1'
+bytes b.find(x,0,2) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b.find(x,0,2) Own -> '1'
+bytearray b.find(x,0,2) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b.maketrans(x,x) Own -> 'b\'\\x00\\x01\\x02\\x03\\x04\\x05\\x06\\x07\\x08\\t\\n\\x0b\\x0c\\r\\x0e\\x0f\\x10\\x11\\x12\\x13\\x14\\x15\\x16\\x17\\x18\\x19\\x1a\\x1b\\x1c\\x1d\\x1e\\x1f !"#$%&\\\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\\x7f\\x80\\x81\\x82\\x83\\x84\\x85\\x86\\x87\\x88\\x89\\x8a\\x8b\\x8c\\x8d\\x8e\\x8f\\x90\\x91\\x92\\x93\\x94\\x95\\x96\\x97\\x98\\x99\\x9a\\x9b\\x9c\\x9d\\x9e\\x9f\\xa0\\xa1\\xa2\\xa3\\xa4\\xa5\\xa6\\xa7\\xa8\\xa9\\xaa\\xab\\xac\\xad\\xae\\xaf\\xb0\\xb1\\xb2\\xb3\\xb4\\xb5\\xb6\\xb7\\xb8\\xb9\\xba\\xbb\\xbc\\xbd\\xbe\\xbf\\xc0\\xc1\\xc2\\xc3\\xc4\\xc5\\xc6\\xc7\\xc8\\xc9\\xca\\xcb\\xcc\\xcd\\xce\\xcf\\xd0\\xd1\\xd2\\xd3\\xd4\\xd5\\xd6\\xd7\\xd8\\xd9\\xda\\xdb\\xdc\\xdd\\xde\\xdf\\xe0\\xe1\\xe2\\xe3\\xe4\\xe5\\xe6\\xe7\\xe8\\xe9\\xea\\xeb\\xec\\xed\\xee\\xef\\xf0\\xf1\\xf2\\xf3\\xf4\\xf5\\xf6\\xf7\\xf8\\xf9\\xfa\\xfb\\xfc\\xfd\\xfe\\xff\''
+bytes b.maketrans(x,x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b.maketrans(x,x) Own -> 'b\'\\x00\\x01\\x02\\x03\\x04\\x05\\x06\\x07\\x08\\t\\n\\x0b\\x0c\\r\\x0e\\x0f\\x10\\x11\\x12\\x13\\x14\\x15\\x16\\x17\\x18\\x19\\x1a\\x1b\\x1c\\x1d\\x1e\\x1f !"#$%&\\\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\\x7f\\x80\\x81\\x82\\x83\\x84\\x85\\x86\\x87\\x88\\x89\\x8a\\x8b\\x8c\\x8d\\x8e\\x8f\\x90\\x91\\x92\\x93\\x94\\x95\\x96\\x97\\x98\\x99\\x9a\\x9b\\x9c\\x9d\\x9e\\x9f\\xa0\\xa1\\xa2\\xa3\\xa4\\xa5\\xa6\\xa7\\xa8\\xa9\\xaa\\xab\\xac\\xad\\xae\\xaf\\xb0\\xb1\\xb2\\xb3\\xb4\\xb5\\xb6\\xb7\\xb8\\xb9\\xba\\xbb\\xbc\\xbd\\xbe\\xbf\\xc0\\xc1\\xc2\\xc3\\xc4\\xc5\\xc6\\xc7\\xc8\\xc9\\xca\\xcb\\xcc\\xcd\\xce\\xcf\\xd0\\xd1\\xd2\\xd3\\xd4\\xd5\\xd6\\xd7\\xd8\\xd9\\xda\\xdb\\xdc\\xdd\\xde\\xdf\\xe0\\xe1\\xe2\\xe3\\xe4\\xe5\\xe6\\xe7\\xe8\\xe9\\xea\\xeb\\xec\\xed\\xee\\xef\\xf0\\xf1\\xf2\\xf3\\xf4\\xf5\\xf6\\xf7\\xf8\\xf9\\xfa\\xfb\\xfc\\xfd\\xfe\\xff\''
+bytearray b.maketrans(x,x) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytes b.splitlines(x) Own -> "[b'abqab']"
+bytes b.splitlines(x) NoView -> "[b'abqab']"
+bytearray b.splitlines(x) Own -> "[bytearray(b'abqab')]"
+bytearray b.splitlines(x) NoView -> "[bytearray(b'abqab')]"
+bytes b.hex(x) Own -> "'61q62q71q61q62'"
+bytes b.hex(x) NoView -> TypeError "object of type 'NoView' has no len()"
+bytearray b.hex(x) Own -> "'61q62q71q61q62'"
+bytearray b.hex(x) NoView -> TypeError "object of type 'NoView' has no len()"
+bytes b.insert(0,x) Own -> AttributeError "'bytes' object has no attribute 'insert'"
+bytes b.insert(0,x) NoView -> AttributeError "'bytes' object has no attribute 'insert'"
+bytearray b.insert(0,x) Own -> TypeError "'Own' object cannot be interpreted as an integer"
+bytearray b.insert(0,x) NoView -> TypeError "'NoView' object cannot be interpreted as an integer"
+bytes b.count(x,1) Own -> '2'
+bytes b.count(x,1) NoView -> TypeError '__buffer__ returned non-memoryview object'
+bytearray b.count(x,1) Own -> '2'
+bytearray b.count(x,1) NoView -> TypeError '__buffer__ returned non-memoryview object'
+[200000] [200000]
+[2000, 0, 0, 0, 0] [194000, 0, 0]
+[1868, 1, 1, 1, 1] [193996, 1, 1]
+memoryview B2 text -> (True, True, False, None)
+memoryview B1 text -> (False, False, True, None)
+memoryview i2 text -> (False, False, True, None)
+memoryview set text -> b'ab'
+memoryview B2 ints -> (False, False, True, None)
+memoryview B1 ints -> (False, False, True, None)
+memoryview i2 ints -> (True, True, False, None)
+memoryview set ints -> ValueError 'memoryview assignment: lvalue and rvalue have different structures'
+memoryview B2 broken -> (False, False, True, None)
+memoryview B1 broken -> (False, False, True, None)
+memoryview i2 broken -> (False, False, True, None)
+memoryview set broken -> ValueError 'broken'
+memoryview B2 own -> (False, False, True, None)
+memoryview B1 own -> (True, True, False, None)
+memoryview i2 own -> (False, False, True, None)
+memoryview set own -> ValueError 'memoryview assignment: lvalue and rvalue have different structures'
+memoryview B2 strided -> (False, False, True, [284, 'r', 284, 'r', 284, 'r'])
+memoryview B1 strided -> (False, False, True, [284, 'r', 284, 'r', 284, 'r', 284, 'r', 284, 'r', 284, 'r'])
+memoryview i2 strided -> (False, False, True, [284, 'r', 284, 'r', 284, 'r', 284, 'r', 284, 'r', 284, 'r', 284, 'r', 284, 'r', 284, 'r'])
+memoryview set strided -> b'bb'
+memoryview B2 flags -> (False, False, True, [284, 'r', 284, 'r', 284, 'r'])
+memoryview B1 flags -> (True, True, False, [284, 'r', 284, 'r', 284, 'r', 284, 'r', 284, 'r', 284, 'r'])
+memoryview i2 flags -> (False, False, True, [284, 'r', 284, 'r', 284, 'r', 284, 'r', 284, 'r', 284, 'r', 284, 'r', 284, 'r', 284, 'r'])
+memoryview set flags -> ValueError 'memoryview assignment: lvalue and rvalue have different structures'
+memoryview B2 simple -> (False, False, True, None)
+memoryview B1 simple -> (False, False, True, None)
+memoryview i2 simple -> (False, False, True, None)
+memoryview set simple -> BufferError 'simple only, not 284'

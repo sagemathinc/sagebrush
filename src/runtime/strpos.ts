@@ -314,13 +314,38 @@ export function lastIndexOf(s: string, sub: string, from: number): number {
 // the pieces of s between non-overlapping matches of sub, found from the right (at most so many times; all when it is
 // negative)
 export function rsplit(s: string, sub: string, times: number): string[] {
+  const m = sub.length;
+  if (m > s.length) return [s];
+  // (Knuth-Morris-Pratt's table: the length of the longest proper prefix of sub[..i] that also ends it)
+  const pre = new Int32Array(m);
+  for (let i = 1, k = 0; i < m; i++) {
+    while (k > 0 && sub.charCodeAt(i) !== sub.charCodeAt(k)) k = pre[k - 1];
+    if (sub.charCodeAt(i) === sub.charCodeAt(k)) k++;
+    pre[i] = k;
+  }
+  // (two matches can't overlap: the same ones from either side)
+  if (pre[m - 1] === 0) {
+    const parts = split(s, sub);
+    if (times < 0 || parts.length <= times + 1) return parts;
+    const last = parts.slice(parts.length - times);
+    return [s.slice(0, s.length - last.reduce((n, p) => n + p.length + m, 0)), ...last];
+  }
+  // (else every match, found in one pass, then taken from the right: linear whatever sub repeats)
+  const ends: number[] = [], check = risky(sub);
+  for (let i = 0, k = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    while (k > 0 && c !== sub.charCodeAt(k)) k = pre[k - 1];
+    if (c === sub.charCodeAt(k)) k++;
+    if (k < m) continue;
+    if (!check || onBoundaries(s, i + 1 - m, m)) ends.push(i + 1);
+    k = pre[k - 1];
+  }
   const out: string[] = [];
   let end = s.length;
-  for (let k = 0; (times < 0 || k < times) && end >= sub.length; k++) {
-    const j = lastIndexOf(s, sub, end - sub.length);
-    if (j < 0) break;
-    out.push(s.slice(j + sub.length, end));
-    end = j;
+  for (let i = ends.length - 1; i >= 0 && out.length !== times; i--) {
+    if (ends[i] > end) continue;
+    out.push(s.slice(ends[i], end));
+    end = ends[i] - m;
   }
   out.push(s.slice(0, end));
   return out.reverse();

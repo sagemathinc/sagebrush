@@ -536,7 +536,11 @@ export function binaryDunder(a: any, b: any, op: string): any {
   if (op === "add" && nativeSeqMethod(a, "__add__")) {
     const base = seqBase(a)!;
     if (base === (T as any).$arrayType) raise(T.TypeError, `can only append array (not "${tb.$name}") to array`);
-    if (base === T.bytes || base === T.bytearray) return lookupType(base, "__add__")(a, b);
+    if (base === T.bytes || base === T.bytearray) {
+      // (an ndarray adds its items in NumPy, never its bytes)
+      if (ndarrayBytes.of?.(b, true) !== undefined) raise(T.TypeError, `can't concat ${typeName(b)} to ${typeName(a)}`);
+      return lookupType(base, "__add__")(a, b);
+    }
     raise(T.TypeError, `can only concatenate ${base.$name} (not "${tb.$name}") to ${base.$name}`);
   }
   // (a type's own sq_concat after both operands' numeric methods: it concatenates or refuses in its own words)
@@ -3293,7 +3297,8 @@ export const bufferViewHooks: ((x: any) => Uint8Array | null | undefined)[] = []
 // not an ndarray.  An ndarray is not bytes-like elsewhere in the runtime, so
 // it is not in bufferHooks.  `simple`: only a C-contiguous one has them, as
 // NumPy exports a simple buffer.
-export const ndarrayBytes: { of: ((x: any, simple: boolean) => Uint8Array | null | undefined) | null } = { of: null };
+// (ofStr: np.str_'s own __buffer__)
+export const ndarrayBytes: { of: ((x: any, simple: boolean) => Uint8Array | null | undefined) | null; ofStr: any } = { of: null, ofStr: null };
 export function bufferViewOf(x: any): Uint8Array | undefined {
   for (const h of bufferViewHooks) {
     const r = h(x);

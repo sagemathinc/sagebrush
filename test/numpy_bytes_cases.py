@@ -66,3 +66,4 @@ u = np.array([98, 99], dtype="uint8")
 for d, a in [("uint8", u), ("one", u[:1]), ("int16", np.array([25185], "int16")), ("Fortran", np.arange(6, dtype="int8").reshape(2, 3).T)]:
     for op in ["b'abcd'.find(a)", "b'abcd'.count(a)", "b'abcd'.index(a)", "b'abcd'.split(a)", "b'abcd'.partition(a)[::2]", "b'abcd'.strip(a)", "b'abcd'.replace(a, b'-')", "b'abcd'.startswith(a)", "b'%b' % (a,)", "str(a, 'latin1')", "re.findall(b'b', a)", "bytes.fromhex(a)", "b'abcd'.translate(None, a)"]:
         show(f"{op} {d}", lambda: eval(op))
+    show(f"__add__ {d}", lambda: b"ab".__add__(a))
