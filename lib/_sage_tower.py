@@ -339,6 +339,8 @@ class _TowerPolynomial:
         return self
 
     def __add__(self, other):
+        if type(other).__name__ in ("Vector", "FFVector"):
+            return NotImplemented  # (no list of coefficients)
         a, b = self._pair(other)
         if not isinstance(a, _TowerPolynomial):
             return a + b

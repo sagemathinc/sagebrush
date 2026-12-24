@@ -1364,6 +1364,8 @@ class Series:
 
     # ---- arithmetic
     def _coerce(self, o):
+        if getattr(o, "_is_ffmatrix", False) or type(o).__name__ in ("Vector", "FFVector", "Matrix", "SeriesVector"):
+            return None  # (never a list of coefficients)
         if isinstance(o, Series):
             if o._R is self._R:
                 return o

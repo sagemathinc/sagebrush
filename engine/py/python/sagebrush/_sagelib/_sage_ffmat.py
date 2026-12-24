@@ -877,6 +877,13 @@ def _vector_pushout(R, S):
     if R is S or R == S:
         return R
     import _sage_matrix
+    if _sage_matrix._product_ring(R) or _sage_matrix._product_ring(S):
+        if R is _sa().SR or S is _sa().SR:
+            return None
+        try:
+            return (R(1) + S(1)).parent()
+        except TypeError:
+            return None
     if _sage_matrix._poly_base(R) or _sage_matrix._poly_base(S):
         from _sage_frac import _FractionField
         if not _sage_matrix._poly_base(R):
@@ -1325,13 +1332,16 @@ def _coerced_eq(x, y):
         return all(_symbolic_equal(u, v) if q is not None and isinstance(u, q.AlgebraicNumber) != isinstance(v, q.AlgebraicNumber)
                    and "Expression" in (type(u).__name__, type(v).__name__) else bool(u == v)
                    for u, v in zip(_entries(rows), _entries(b[2])))
-    if _nf_ring(R) or _nf_ring(b[1]):
+    product = _sage_matrix._product_ring(R) or _sage_matrix._product_ring(b[1])
+    if not product and (_nf_ring(R) or _nf_ring(b[1])):
         r = _nf()._nf_eq(x, y, R, b[1], rows, b[2])
         if r is not None:
             return r
     P = _vector_pushout(R, b[1])
     if P is None:
         return False
+    if product:
+        return all(bool(u == v) for u, v in zip(_entries(rows), _entries(b[2])))
     if P is _sa().SR:
         return all(_symbolic_equal(u, v) for u, v in zip(_entries(rows), _entries(b[2])))
     return all(bool(P(u) == P(v)) for u, v in zip(_entries(rows), _entries(b[2])))
@@ -1395,11 +1405,14 @@ def _vector_op(u, v, op):
     "unsupported operand parent(s)" naming the vector spaces (the base
     rings for dot and cross products), ArithmeticError for dot products of
     different degrees."""
-    if _nf_ring(_vec_base(u)) or _nf_ring(_vec_base(v)):
+    from _sage_matrix import _product_ring
+    R, S = _vec_base(u), _vec_base(v)
+    product = _product_ring(R) or _product_ring(S)
+    if not product and (_nf_ring(R) or _nf_ring(S)):
         u, v, r = _nf()._nf_vector_op(u, v, op)
         if r is not None:
             return r
-    R, S = _vec_base(u), _vec_base(v)
+        R, S = _vec_base(u), _vec_base(v)
     n, m = len(u), len(v)
     sym = "*" if op in ("dot", "cross") else op
     if op == "dot" and n != m:
@@ -1417,6 +1430,8 @@ def _vector_op(u, v, op):
         # (a symbolic vector and one over a field of characteristic 0: the
         # entries meet in SR themselves, a number field's by its embedding)
         a, b = [_sr_entry(x) for x in u], [_sr_entry(x) for x in v]
+    elif product:
+        a, b = u, v  # (their operations find P)
     else:
         a, b = _in_ring(P, u, R), _in_ring(P, v, S)
     if op == "+":
@@ -1426,11 +1441,11 @@ def _vector_op(u, v, op):
     elif op == "cross":
         r = _cross(a, b)
     else:
-        s = P.zero() if P is not _sa().SR else 0
+        s = P(0) if P is not _sa().SR else 0
         for x, y in zip(a, b):
             s = s + x * y
         return _symbolic(s) if P is _sa().SR else s
-    return _over(P, r)
+    return _over_ring(P, r) if product else _over(P, r)
 
 
 def _symbolic(s):
@@ -1597,6 +1612,31 @@ def _is_polynomial_scalar(o):
     return type(o).__name__ in ("FractionFieldElement", "QuotientElement", "Polynomial", "Polynomial_ff")
 
 
+def _over_ring(ring, entries):
+    """The vector of these elements of a ring of polynomials, of fractions of them or a quotient, over that ring."""
+    from _sage_matrix import Vector
+    v = Vector(entries)
+    v._ring = ring
+    return v
+
+
+def _scale_over_ring(v, c, left):
+    """v*c (c*v when left) for a vector v over such a ring and a scalar c: over the ring where the two meet, for no
+    entries too."""
+    try:
+        one = v._ring(1)
+        return _over_ring((c * one if left else one * c).parent(), [c * a if left else a * c for a in v])
+    except TypeError:
+        P, Q = v.parent(), _sa().parent(c)
+        raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % ((Q, P) if left else (P, Q)))
+
+
+def _matrix_over_ring(v, M, left):
+    """v*M (M*v when left) for such a vector and a matrix M over ZZ, QQ or SR."""
+    ring = (v._ring(1) * M.base_ring()(1)).parent()
+    return _over_ring(ring, [sum((a * b for a, b in zip(v, r)), ring(0)) for r in (M._rows if left else M._raw_columns())])
+
+
 def _vector_times_polynomial(v, o, left):
     """v * o (o * v when left) for a vector v and a polynomial, a fraction of polynomials or an element of a
     quotient of a polynomial ring o: entry by entry, in o's ring.  The parents decide, for a vector with no
@@ -1614,21 +1654,43 @@ def _vector_times_polynomial(v, o, left):
         ...
         TypeError: unsupported operand parent(s) for *: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Vector space of dimension 0 over Finite Field of size 7'
     """
-    QQ = _sa().QQ
+    QQ, AA = _sa().QQ, _sa().AA
     B, K = v.base_ring(), o.parent().base_ring()
     if type(o).__name__ == "FractionFieldElement":
         K = o.parent().ring().base_ring()
     try:
         if K is QQ and _ff._is_ff_base(B) or B is QQ and _ff._is_ff_base(K) and not K.is_field():
             raise TypeError
+        if B is AA and not (K is AA or K is _sa().QQbar):
+            raise TypeError  # (no action, as Sage)
+        if _nf_ring(B) and B is not K and (not K.has_coerce_map_from(B) if K is AA or K is _sa().QQbar else _nf_ring(K) and _nf()._nf_pushout(B, K) is None):
+            raise TypeError  # (the fields don't meet, though their rational numbers do)
         entries = list(v)
+        if not entries and _nf_ring(B) and _ff._is_ff_base(K) and K.is_field():
+            # (Sage extends GF(p) by the number field's polynomial: a field when it is irreducible there)
+            f = B.defining_polynomial().change_ring(K)
+            if K.degree() > 1 and f.degree() > 1 or not f.is_irreducible():
+                raise TypeError
+            P = o.parent()
+            if f.degree() > 1:
+                E, kind = _ff.GF(K.order() ** int(f.degree()), B.variable_name(), modulus=f), type(o).__name__
+                if kind == "QuotientElement":
+                    m = P.modulus()
+                    P = type(P)(E[m.parent().variable_name()], m.change_ring(E), P._name)
+                elif kind == "FractionFieldElement":
+                    P = E[P.ring().variable_name()].fraction_field()
+                else:
+                    P = E[P.variable_name()]
+            return _over_ring(P, [])
         if B is QQ and _ff._is_ff_base(K):
             B, entries = K, [K(a) for a in entries]
         elif B is QQ and type(o).__name__ == "FractionFieldElement" and K is _sa().ZZ:
             # (in Frac(QQ[x]), as Sage)
             o = o.parent().ring().change_ring(QQ).fraction_field()(o)
-        (o * B(1) if left else B(1) * o)
-        return _sa().vector([o * a if left else a * o for a in entries])
+        elif type(o).__name__.startswith("Polynomial") and B is not K and B is _sa().QQbar and B.has_coerce_map_from(K):
+            o = B[o.parent().variable_name()]([B(c) for c in o.list()])
+        ring = (o * B(1) if left else B(1) * o).parent()
+        return _over_ring(ring, [o * a if left else a * o for a in entries])
     except TypeError:
         P, Q = v.parent(), o.parent()
         raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % ((Q, P) if left else (P, Q)))
@@ -1930,7 +1992,9 @@ class FFVector:
         if _nf_base(self._base):
             import _sage_matrix
             if _sage_matrix._poly_scalar(o):
-                return _sage_matrix.Vector.__mul__(self, o)
+                r = _sage_matrix.Vector.__mul__(self, o)
+                if r is not NotImplemented:
+                    return r
             v = self._in_tower(o)
             if v is not None:
                 return v * o
@@ -1950,7 +2014,7 @@ class FFVector:
             if isinstance(o, _F) or type(o).__name__ == "Rational":
                 # (no coercion of QQ into GF(q), as Sage)
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), _sa().parent(o)))
-            if type(o).__name__ in ("FractionFieldElement", "QuotientElement", "Polynomial", "Polynomial_ff"):
+            if _is_polynomial_scalar(o) or type(o).__name__ == "Polynomial_nf":
                 return _vector_times_polynomial(self, o, False)
             if self._beside(o):
                 # (in the entries' and o's common ring, K[x] or its fraction
@@ -1974,7 +2038,9 @@ class FFVector:
         if _nf_base(self._base):
             import _sage_matrix
             if _sage_matrix._poly_scalar(o):
-                return _sage_matrix.Vector.__mul__(self, o)
+                r = _sage_matrix.Vector.__mul__(self, o)
+                if r is not NotImplemented:
+                    return r
             v = self._in_tower(o)
             if v is not None:
                 return v * o
@@ -1989,7 +2055,7 @@ class FFVector:
             if isinstance(o, _F) or type(o).__name__ == "Rational":
                 # (no coercion of QQ into GF(q), as Sage)
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (_sa().parent(o), self.parent()))
-            if type(o).__name__ in ("FractionFieldElement", "QuotientElement", "Polynomial", "Polynomial_ff"):
+            if _is_polynomial_scalar(o) or type(o).__name__ == "Polynomial_nf":
                 return _vector_times_polynomial(self, o, True)
             if self._beside(o):
                 # (in the entries' and o's common ring, K[x] or its fraction
@@ -2018,7 +2084,9 @@ class FFVector:
         if _nf_base(self._base):
             import _sage_matrix
             if _sage_matrix._poly_scalar(o):
-                return _sage_matrix.Vector.__truediv__(self, o)
+                r = _sage_matrix.Vector.__truediv__(self, o)
+                if r is not NotImplemented:
+                    return r
         if isinstance(o, (FFMatrix, Matrix)):
             # (by a matrix: X with X*M = v, as Sage)
             from _sage_ffmat_more import _matrix_divide

@@ -68,24 +68,13 @@ print([w*x^2/x == B['x'].gen() for B in (RR, RDF, CC)], w*x/x == RR(2).sqrt(), x
   }
 });
 
-// Sage computes these in the fraction field of the polynomials over the inexact field. Sagebrush has it over the real
-// fields (sage-tests/test_fraction_inexact.sage) and not over RDF, CDF and CC: a refusal there, never an exact value.
-test("a fraction over ZZ or QQ with a complex number or a double is refused, not computed exactly", () => {
+// Where Sage 10.10 has no answer, a wrong one, or one in a ring Sagebrush doesn't have (design/sage-deviations.md).
+test("fractions and quotient rings: Sagebrush's own answers and refusals", () => {
   const dir = mkdtempSync(join(tmpdir(), "sb-mixed-"));
   try {
-    const file = join(dir, "refused.sage");
+    const file = join(dir, "own.sage");
     writeFileSync(file, `
-import operator
 x = QQ['x'].gen(); z = ZZ['x'].gen()
-inexact = [RDF(3)/2, CC(1, 2), CDF(1, 2), ComplexField(100)(1, 2), float(1.5), complex(1, 2), CC['x'](1)]
-for a in [QQ['x'].fraction_field()(1), x/(x + 2), ZZ['x'].fraction_field()(1), z/(z + 2)]:
-    for b in inexact:
-        for op in [operator.add, operator.sub, operator.mul, operator.truediv]:
-            for s, t in [(a, b), (b, a)]:
-                try:
-                    print("computed", s, op.__name__, t, "=", op(s, t))
-                except NotImplementedError as e:
-                    print(e)
 # (5 is 0 in characteristic 5: ZeroDivisionError, where Sage 10.10 ends in a segmentation fault over GF(5))
 F5 = GF(5)['x'].fraction_field(); F25 = GF(25, 'b')['x'].fraction_field()
 for f in [lambda: F5(1) + 1/5, lambda: 1/5 * F25(1), lambda: 1/(5*z) - GF(5)(2)]:
@@ -100,7 +89,7 @@ for f in [lambda: QQ['x'].quotient(x^2 + 1, 't').gen() * RR(3/2), lambda: F2(3) 
     except TypeError as e:
         print("TypeError:", e)
 t = QQ['x'].quotient(x^2 + 1, 't').gen()
-for b in [RDF(3), float(3), CC(3), NumberField(x^2 - 2, 'w').gen(), RDF['x'].gen()]:
+for b in [RDF(3), float(3), CC(3), RDF['x'].gen()]:
     for f in [lambda: t + b, lambda: b * t]:
         try:
             print("computed", f())
@@ -113,20 +102,22 @@ print(1/Y + v, [a + v == FL(a) + FL(v), v - a == FL(v) - FL(a), a * v == FL(a) *
 print([F2(1) == 1/2, 1/2 == F2(1), F2(1) != 1/2, F5(1) == 1/5, F2(3) == K(3), K(3) == F2(3)])
 g = 1/QuadraticField(3)['x'].gen()
 print([g == w, w == g, g != w])
+i = QuadraticField(-1).gen(); r = RR['x'].gen(); p = QQ['x'].quotient(x^2 - 2, 'p').gen()
+print(1/r + i, i + 1/r, 1/r*i, t*vector(i.parent(), [1, i]), t + i, (t + i)*(t - i), (p + w)^2 == 4 + 2*w*p)
+for f in [lambda: 1/r + NumberField(x^2 + 1, 'j').gen(), lambda: 1/r + NumberField(x^2 - 2, 'j').gen()]:
+    try:
+        print("computed", f())
+    except TypeError as e:
+        print("TypeError:", e)
 `);
-    const out = sage(file);
-    const refused = out.slice(0, -19);
-    assert.equal(refused.length, 4 * 7 * 4 * 2);
-    const fields = ["Real Double Field", "Complex Field with 53 bits of precision", "Complex Double Field", "Complex Field with 100 bits of precision", "Real Double Field", "Complex Double Field",
-      "Complex Field with 53 bits of precision"];
-    refused.forEach((line, i) =>
-      assert.equal(line, `the fraction field of Univariate Polynomial Ring in x over ${fields[Math.floor(i / 8) % fields.length]} is not available in sagebrush yet`));
     const zero = "ZeroDivisionError: fraction field element division by zero";
-    assert.deepEqual(out.slice(-19), [zero, zero, zero,
+    assert.deepEqual(sage(file), [zero, zero, zero,
       "TypeError: unsupported operand parent(s) for *: 'Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1' and 'Real Field with 53 bits of precision'",
       "TypeError: unsupported operand parent(s) for +: 'Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 2 (using GF2X)' and 'Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?'",
-      ...Array(10).fill("refused"), "(w*x + 1)/x (w*x - 1)/x w*x False Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?",
-      "(v*x + 1)/x [True, True, True] True True", "[False, False, True, False, False, False]", "[False, False, True]"]);
+      ...Array(8).fill("refused"), "(w*x + 1)/x (w*x - 1)/x w*x False Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?",
+      "(v*x + 1)/x [True, True, True] True True", "[False, False, True, False, False, False]", "[False, False, True]",
+      "(I*x + 1.00000000000000)/x (I*x + 1.00000000000000)/x I/x (t, a*t) t + a 0 True",
+      ...[1, -2].map((c) => `TypeError: unsupported operand parent(s) for +: 'Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision' and 'Number Field in j with defining polynomial x^2 ${c < 0 ? "-" : "+"} ${Math.abs(c)}'`)]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

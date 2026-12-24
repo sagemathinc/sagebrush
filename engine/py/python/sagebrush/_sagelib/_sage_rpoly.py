@@ -456,8 +456,6 @@ class PolynomialRingInexact:
         return _sa().PolynomialRing(self, names)
 
     def fraction_field(self):
-        if type(self._base).__name__ not in ("_RealField", "RealField_"):
-            raise NotImplementedError("the fraction field of %r is not available in sagebrush yet" % (self,))
         from _sage_frac import FractionField_
         return FractionField_(self)
 
@@ -883,6 +881,25 @@ class PolynomialInexact:
         c = F(0, 1) if s == "I" else _conv(F, other)
         return self._in(S)._divide(c)
 
+    def _monic_fraction(self, num, den):
+        """num/den with the denominator monic, as the result of Sage's arithmetic with fractions: nothing is
+        cancelled, and a fraction made from two polynomials keeps its denominator."""
+        from _sage_frac import FractionFieldElement
+        if not den:
+            raise ZeroDivisionError("fraction field element division by zero")
+        return FractionFieldElement(num._divide(den._c[-1]), den.monic())
+
+    def _fraction_op(self, u, v, op):
+        """u + v, u * v or u / v for two fractions over this ring, step by step as Sage."""
+        if op == "/":
+            v = self._monic_fraction(v._den, v._num)
+        if not (u._num and v._num):
+            if op == "+":
+                return u if u._num else v
+            return self._ring.fraction_field()(0)
+        d = u._den * v._den
+        return self._monic_fraction(u._num * v._den + u._den * v._num if op == "+" else u._num * v._num, d)
+
     def _complex_divides(self):
         # (as Sage: RR[t], RDF[t] and ComplexField(100)[t] refuse t/complex(1, 2) and complex(1, 2)/t)
         return self._ring._complex and _info(self._ring._base)[2] <= 53
@@ -1277,6 +1294,83 @@ _LIFT_NUMBERS = (("_sage_lang", ("RealNumber", "_RealLiteral", "_RealDigits", "_
                  ("_sage_matrix", ("ComplexNumber",)))
 _LIFT_FIELDS = (("_sage_lang", ("_RealField",)), ("_sage_real", ("RealField_", "ComplexField_")),
                 ("_sage_rdf", ("RealDoubleField_", "ComplexDoubleField_")), ("_sage_matrix", ("ComplexField_",)))
+
+
+def _exact_meet(E, A):
+    """The inexact field where E meets A, one of ZZ, QQ, a number field, AA or QQbar (the complex one for QQbar and
+    a field embedded in it); None without a common parent."""
+    import _sage_frac
+    sa = _sa()
+    if A is sa.ZZ or A is sa.QQ:
+        return E
+    rank = _sage_frac._algebraic_rank(A)
+    if rank == 2 or rank == 1 and sa.AA.has_coerce_map_from(A):
+        return E
+    if rank == 3 or rank == 1 and sa.QQbar.has_coerce_map_from(A):
+        d, _, p = _info(E)
+        return _field(d, True, p)
+    return None
+
+
+def _image(E, c):
+    """c, a number of an exact or inexact field, in the inexact field E (to the nearest number of E)."""
+    if hasattr(c, "_K"):
+        try:
+            c = _sa().QQ(c)
+        except (TypeError, ValueError):
+            c = _sa().QQbar(c)
+            c = c if _info(E)[1] else c.real()
+    return _conv(E, c)
+
+
+def fraction_pair(a, b, op, reverse):
+    """The fraction a and the operand b of a OP b (b OP a when reverse), a number, a polynomial or a fraction, one
+    of them inexact, in the fraction field of the polynomials over the inexact field where they meet, as Sage.
+
+    EXAMPLES::
+
+        sage: x = QQ['x'].gen(); r = RR['x'].gen(); w = QuadraticField(2, 'w').gen()
+        sage: 1/x + RR(1.5), 1/x - 1/r, 1/x + CC(0, 1), w/x + RDF(1), 1/r + QQbar(I)
+        ((1.50000000000000*x + 1.00000000000000)/x, 0, (I*x + 1.00000000000000)/x, (x + 1.4142135623730951)/x, (I*x + 1.00000000000000)/x)
+        sage: r/r == CC(1), r/r == w, 1/x == RR(1/2), (1/x)/(3*r)
+        (True, False, False, 0.333333333333333/x^2)
+    """
+    from _sage_frac import FractionFieldElement, _no_common_parent, _algebraic_rank
+    R = a._num.parent()
+    B = R.base_ring()
+    fraction = isinstance(b, FractionFieldElement)
+    n = b._num if fraction else b
+    poly = fraction or hasattr(n, "variable_name")
+    E = None
+    if isinstance(n, (float, complex)) and not hasattr(n, "parent"):
+        n = float(n) if isinstance(n, float) else complex(n)  # (NumPy's too)
+    if not poly or n.parent().variable_name() == R.variable_name():
+        s = None if poly else _scalar(n)
+        A = n.parent().base_ring() if poly else n.parent() if hasattr(n, "parent") else None
+        if is_inexact_field(B):
+            if poly and is_inexact_field(A):
+                E = _meet_rings(A, B) if reverse else _meet_rings(B, A)
+            elif s is not None:
+                E = _meet_scalar(B, s)
+            else:
+                E = _exact_meet(B, A)
+                if not poly and _algebraic_rank(A) == 1:
+                    try:
+                        # (a rational element of any number field is that rational number)
+                        n = _sa().QQ(n)
+                        E = B
+                    except (TypeError, ValueError):
+                        pass
+        else:
+            E = _exact_meet(A if poly else _field(*s), B)
+    if E is None:
+        return _no_common_parent(a, b, op, reverse)
+    P = PolynomialRing_inexact(E, R.variable_name())
+    move = lambda p: p if p.parent() is P else PolynomialInexact(P, [_image(E, c) for c in p.list()])
+    u = FractionFieldElement(move(a._num), move(a._den))
+    if fraction:
+        return u, FractionFieldElement(move(n), move(b._den))
+    return u, FractionFieldElement(move(n) if poly else PolynomialInexact(P, [_image(E, n)]), P(1))
 
 
 def _known(t, table):

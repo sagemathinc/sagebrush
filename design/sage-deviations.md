@@ -515,8 +515,16 @@ An exact fraction equals an inexact number or polynomial when its coefficients d
 algebraic numbers and number field elements can miss the nearest float by one unit in the last place, and differ by path:
 RR of the element 1/3 of AA isn't RR(1/3). Sagebrush rounds to the nearest float, so the two are equal.
 
-Equal fractions over ZZ, QQ, a number field, AA and QQbar with a rational monic denominator have one hash. Sage's
-hash depends on the field, so `1/x` over QQ and over AA are equal and yet two dictionary keys.
+Equal fractions with rational coefficients, over ZZ, QQ, a number field, AA or QQbar, have one hash. Sage's
+hash depends on the field, so `1/x` over QQ and over AA are equal and yet two dictionary keys. With irrational
+coefficients the hash still depends on the field, here too.
+
+A number field element goes into a field of real or complex numbers by the number field's embedding. Where Sage has no
+real embedding for it, it reads the element as a polynomial in the field's generator instead, and puts the variable in
+the generator's place: `1/r + i` becomes `1/r + r`. It does the same in a quotient ring: with p the generator of
+QQ[x]/(x^2 - 2) and w in QuadraticField(2, 'w'), `p + w` is `2*w`, although p and w are different square roots of 2 in
+K[x]/(x^2 - 2). No ring homomorphism from K to RR[x] sends i to the variable: its square would be -1. Sagebrush uses
+the embedding, or in a quotient ring the constant polynomial, and refuses an irrational element without an embedding.
 
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
@@ -532,6 +540,9 @@ hash depends on the field, so `1/x` over QQ and over AA are equal and yet two di
 | `QQ['x'].quotient(x^2 + 1, 't').gen() * RR(3/2)` | `AttributeError: 'sage.rings.real_mpfr.RealNumber' object has no attribute 'divides'` | `TypeError: unsupported operand parent(s) for *: ...` |
 | `AA(1/3)*x/x == RR(1/3)` for `x = AA['x'].gen()` | `False` | `True` |
 | `w*x/x == RR(2).sqrt()` for `w = QuadraticField(2, 'w').gen()`, `x` over its field | `False` | `True` |
+| `1/r + i` for `r = RR['x'].gen()` and `i = QuadraticField(-1).gen()` | `(x^2 + 1.00000000000000)/x` | `(I*x + 1.00000000000000)/x` |
+| `QQ['x'].quotient(x^2 - 2, 'p').gen() + w` for `w = QuadraticField(2, 'w').gen()` | `2*w` | `p + w` |
+| `t*vector(QuadraticField(-1), [1, 2])` for `t = QQ['x'].quotient(x^2 + 1, 't').gen()` | `(a, 2*a)` | `(t, 2*t)` |
 | `1/QQ['x'].gen() in {1/AA['x'].gen()}` | `False` | `True` |
 | `AA(1) + CyclotomicField(2)(1)` | `TypeError: unsupported operand parent(s) for +: ...` | `2` |
 | `GF(5)['x'].gen() * vector(QQ, [1/5, 3])` | segmentation fault | `ZeroDivisionError` |

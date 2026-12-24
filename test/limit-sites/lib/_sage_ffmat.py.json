@@ -388,7 +388,7 @@
   "class": "none",
   "owner": "linear algebra/runtime memory",
   "reason": "the wide product's choice of route: past n's size, the frame, the host's budget or its crossover the memory-admitted loop runs, as before the route; refuses nothing"
-  },
+ },
  "lib/_sage_ffmat.py :: _poly_meet :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -418,6 +418,11 @@
  "lib/_sage_ffmat.py :: _refusal :: e.need_bytes, e.limit_bytes, e.capacity = need, cap, _capacity.capacity() #0": {
   "class": "2",
   "owner": "python"
+ },
+ "lib/_sage_ffmat.py :: _scale_over_ring :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % ((Q, P) if left else (P, Q))) #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "Sage's TypeError message for a vector times a polynomial, a fraction or a quotient ring's element without a common parent: matched words, no limit"
  },
  "lib/_sage_ffmat.py :: _vector_times_polynomial :: TypeError: unsupported operand parent(s) for *: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Vector space of dimension 0 over Finite Field of size 7' #0": {
   "class": "none",
