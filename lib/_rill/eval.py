@@ -1850,6 +1850,10 @@ class Session:
                     check(e, plan)
             if sig is not None:
                 from .args import check_required
+                if not e.args and name in _SHOWN and self.has_shown(name):
+                    from .s3 import find_method
+                    if find_method(self, name + ".default", self.frame) is not None:
+                        raise NotSupported("%s() of nothing with the program's own %s.default()" % (name, name))
                 check_required(e, sig, plan)
         except (RError, NotSupported) as err:
             if args:
@@ -2040,7 +2044,7 @@ class Session:
             if any(name.startswith(prefix) for name in frame.bindings):
                 return True
             frame = frame.parent
-        return any(name.startswith(prefix) for name in self.globals)
+        return any(name.startswith(prefix) for scope in (self.globals, *(s for s, _ in self.scopes)) for name in scope)
 
     def _apply_now(self, f, e, done, konts):
         try:
@@ -2071,14 +2075,14 @@ class Session:
                 return v
         # (plain: whether every argument is a vector without attributes, which none of the checks below is about)
         plain = True
-        if name in _SHOWN and args and type(e) is not _DefaultCall and self.has_shown(name):
+        if name in _SHOWN and type(e) is not _DefaultCall and self.has_shown(name):
             # (a basic value or one of R's classes: a method of the program's for it, s3.shown_method)
-            from .s3 import builtin_method, once, refuse_format
-            method = builtin_method(self, name, e, args)
+            from .s3 import builtin_method, once, position, refuse_basic
+            method = builtin_method(self, name, e, args) if args else None
             if method is not None:
                 return Callback(once(method), preserve_visibility=True)
-            if name == "format":
-                refuse_format(self, args)
+            if name == "format" and args:
+                refuse_basic(self, name, args[position(name, e) if len(e.args) == len(args) else 0][1])
         for _, v in args:
             if type(v) is RVector and not v.attrs:
                 continue

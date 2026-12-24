@@ -3,7 +3,8 @@ the user defined or as print.default() shows them (R 4.5.3): base._print's rest,
 work is a generator of the methods to run (methcall._Method)."""
 
 from . import fmt, lists, mem
-from .base import _is_condition, _list_tag, _list_tag_width, _print, _print_need, _printable_list_leaf, print_value
+from .base import (_is_condition, _list_tag, _list_tag_width, _nowhere, _own_print, _print, _print_element, _print_need,
+                   _printable_list_leaf, print_value)
 from .eval import NESTED_TOO_DEEPLY, Callback, NotSupported, RError, _DefaultCall
 from .values import MATCH_ATTRS, NULL, PLAIN_ATTRS, RClosure, RList, RVector, user_marked
 
@@ -98,6 +99,9 @@ def _attrs_steps(sess, v, digits, width, max_print, own, given, inside):
         if not isinstance(v, RList):
             raise NotSupported('printing a vector of class "rle"')
         from .runs import show
+        if sess.has_shown("format"):
+            from .s3 import refuse_basic
+            refuse_basic(sess, "print", v)
         show(sess, v, digits)
         return
     if max_print is not None:
@@ -141,6 +145,13 @@ def list_steps(sess, v, opts, digits, width, args, inside):
             if _users_class(e) or _own(sess, e, inside):
                 # (printed by its own print, which reserves its own)
                 pass
+            elif e is not NULL and _own_print(e):
+                # (as base._print_list: once to nowhere first, so what Rill refuses comes before any output)
+                write, sess.write_out = sess.write_out, _nowhere
+                try:
+                    _print_element(sess, e, (digits, width, None, None, None), inside)
+                finally:
+                    sess.write_out = write
             elif isinstance(e, RList):
                 stack.append((e, t))
             elif isinstance(e, RClosure) and e.enclosing is None:
@@ -178,13 +189,15 @@ def _write_list(sess, v, write, opts, digits, width, given, inside):
                 yield from _attrs_steps(sess, e, digits, width, None, True, given, inside)
             write("\n")
             continue
+        if e is not NULL and _own_print(e):
+            print_value(sess, e, digits, width, inside=inside)
+            write("\n")
+            continue
         if isinstance(e, RList) and e.data:
             frames.append((e, tag, 0))
             continue
         if isinstance(e, RList):
             write("named list()\n" if e.attrs else "list()\n")
-        elif isinstance(e, RVector) and e.attrs and "class" in e.attrs:
-            print_value(sess, e, digits, width)
         else:
             fmt.print_value(e, write, opts)
         write("\n")

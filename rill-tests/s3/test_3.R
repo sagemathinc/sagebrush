@@ -516,3 +516,197 @@ format.integer <- function(x, ...) paste("i", NextMethod()); format.numeric <- f
 format.integer <- function(x, ...) paste("i", NextMethod(width = 5)); format.numeric <- function(x, width = 1, ...) paste("n", width); format(1:3)
 #-- next-summary-implicit
 summary.integer <- function(object, ...) { cat("i\n"); NextMethod() }; summary.numeric <- function(object, ...) { cat("n\n"); NextMethod() }; summary(1:3)
+#-- reach-format-numeric-1
+f <- function(){format.numeric <- function(x,...) "local"; sapply(list(1),format)}; f()
+#-- reach-print-numeric-2
+f <- function(){print.numeric <- function(x,...) cat("local\n"); invisible(lapply(list(1),print))}; f()
+#-- reach-summary-numeric-3
+f <- function(){summary.numeric <- function(object,...) "local"; lapply(list(1),summary)}; f()
+#-- reach-format-ordered-4
+format.ordered <- function(x,...) NextMethod(); format.factor <- function(x,...) "F"; sapply(list(ordered("a")),format)
+#-- reach-print-ordered-5
+print.ordered <- function(x,...) NextMethod(); print.factor <- function(x,...) cat("F\n"); invisible(lapply(list(ordered("a")),print))
+#-- reach-summary-ordered-6
+summary.ordered <- function(object,...) NextMethod(); summary.factor <- function(object,...) "F"; sapply(list(ordered("a")),summary)
+#-- reach-print-date-7
+print.Date <- function(x,...) cat("D"); print(list(as.Date("2020-01-01"),structure(1,class="foo")))
+#-- reach-print-factor-8
+print.factor <- function(x,...) cat("F"); attach(list(print.numeric=function(x,...) cat("N"))); print(1)
+#-- reach-print-matrix-9
+print.matrix <- function(x,...) cat("M"); factor("a")
+#-- reach-format-numeric-10
+format.numeric <- function(x,...) "N"; data.frame(x="abc")
+#-- reach-summary-logical-11
+summary.logical <- function(object,...) "L"; nrow(summary(data.frame(x=1)))
+#-- reach-format-integer-12
+format.integer <- function(x,...) "F"; format(as.difftime(1L,units="secs"))
+#-- reach-print-numeric-13
+print.numeric <- function(x,...) cat("N"); as.difftime(1,units="secs")
+#-- reach-print-numeric-14-refused
+print.numeric <- function(x,...) cat("N"); as.difftime(c(1, 2),units="secs")
+#-- reach-format-character-15
+format.character <- function(x,...) "X"; format(1,width=factor("a"))
+#-- reach-summary-numeric-16
+summary.numeric <- function(object,...) NextMethod(); sum(summary(1))
+#-- reach-print-integer-17
+print.integer <- function(x,...) NextMethod(); print.default <- function(x,...) cat("D"); invisible(lapply(1L,print))
+#-- reach-print-ordered-18
+print.ordered <- function(x,...) NextMethod(); ordered("a")
+#-- reach-format-factor-19-refused
+format.factor <- function(x,...) NextMethod(); format(trim=TRUE,x=factor("a"))
+#-- reach-format-ordered-20-refused
+format.ordered <- function(x,...) NextMethod(); format.factor <- function(x,...) NextMethod(); format(ordered("a"))
+#-- reach-summary-integer-21
+summary.integer <- function(object,...) NextMethod(); summary.numeric <- sum; summary(1:3)
+#-- reach-print-ordered-22
+print.ordered <- function(x,...) cat("O"); print(list(ordered("a"),factor("b")))
+#-- reach-print-factor-23
+print.factor <- function(x,...) cat("F"); list(factor("a"), data.frame(a = 1))
+#-- reach-format-ordered-24-refused
+format.ordered <- function(x,...) "O"; data.frame(x=ordered("a"))
+#-- reach-summary-ordered-25-refused
+summary.ordered <- function(object,...) {cat("O");7}; invisible(summary(data.frame(x=ordered("a"))))
+#-- reach-print-logical-26-refused
+print.logical <- function(x,...) cat("L"); noquote(TRUE)
+#-- reach-print-complex-27-refused
+print.complex <- function(x,...) cat("C"); noquote(1i)
+#-- reach-format-numeric-28-refused
+format.numeric <- function(x,...) "X"; aggregate(1:2,list(1:2),format)[[2]]
+#-- reach-print-function-29
+print.function <- function(x,...) cat("F"); sum
+#-- reach-format-default-30
+format.default <- function(x,...) "D"; format(y~x)
+#-- reach-summary-default-31
+summary.default <- function(object,...) "D"; summary(y~x)
+#-- reach-print-table-32
+print.table <- function(x,...) cat("T"); invisible(lapply(list(table(1)),print))
+#-- reach-print-summarydefault-33
+print.summaryDefault <- function(x,...) cat("T"); invisible(lapply(list(summary(1)),print))
+#-- reach-none-34-refused
+with(list(print.numeric=function(x,...) cat("P")),print(1))
+#-- reach-summary-default-35-refused
+summary.default <- function(object,...) 42; summary()
+#-- reach-print-factor-36-refused
+print.factor <- function(x,...) cat("F"); structure(1,foo=factor("a"))
+#-- reach-none-37
+print(list(structure(1,class="foo"),factor("a")))
+#-- reach-summary-integer-38-refused
+summary.integer <- function(object, ...) "S"; summary(matrix(1:2))
+#-- reach-format-integer-39-refused
+format.integer <- function(x, ...) "F"; summary(list(1))
+#-- reach-format-integer-40-refused
+format.integer <- function(x, ...) "F"; summary(rle(1))
+#-- reach-format-numeric-41-refused
+format.numeric <- function(x, ...) "F"; format(data.frame(x = 1))
+#-- reach-format-double-42-refused
+format.double <- function(x, ...) "F"; rle(c(1.5, 2))
+#-- reach-format-character-43
+format.character <- function(x, ...) "F"; rle("a")
+#-- reach-format-integer-44
+format.integer <- function(x, ...) "F"; as.Date("2024-01-02") - as.Date("2024-01-01")
+#-- reach-print-factor-45
+print.factor <- function(x, ...) { x <- unclass(x); NextMethod() }; factor("a")
+#-- reach-print-ordered-46-refused
+print.ordered <- function(x, ...) { class(x) <- "factor"; NextMethod() }; factor("a", ordered = TRUE)
+#-- reach-print-ordered-47-refused
+print.ordered <- function(x, ...) { x <- 1; NextMethod() }; factor("a", ordered = TRUE)
+#-- reach-print-numeric-48
+print.numeric <- function(x, ...) { x <- "a"; NextMethod() }; print(1)
+#-- reach-print-numeric-49-refused
+print.numeric <- function(x, ...) { x <- factor("a"); NextMethod() }; print(1)
+#-- reach-summary-integer-50-refused
+summary.integer <- function(object, ...) NextMethod(); summary(1:3); x <- summary(1:3); class(x); str(unclass(x))
+#-- reach-summary-numeric-51
+summary.numeric <- function(object, ...) NextMethod(); summary(1:3, digits = 2); summary(c(1.23456, 3)); summary(c(NA, 1))
+#-- reach-summary-character-52
+summary.character <- function(object, ...) NextMethod(); summary("a")
+#-- reach-summary-logical-53
+summary.logical <- function(object, ...) NextMethod(); summary(TRUE)
+#-- reach-summary-list-54-refused
+summary.list <- function(object, ...) NextMethod(); summary(list(1))
+#-- reach-summary-matrix-55-refused
+summary.matrix <- function(object, ...) NextMethod(); summary(matrix(1:2))
+#-- reach-summary-array-56-refused
+summary.array <- function(object, ...) NextMethod(); summary(matrix(1:2))
+#-- reach-summary-ordered-57
+summary.ordered <- function(object, ...) NextMethod(); summary(factor("a", ordered = TRUE))
+#-- reach-format-numeric-58
+format.numeric <- function(x, ...) NextMethod(nsmall = 2); format(1)
+#-- reach-print-function-59
+print.function <- function(x, ...) NextMethod(); print(function(x) x)
+#-- reach-print-numeric-60
+print.numeric <- function(x, ...) NextMethod(digits = 3); print(pi)
+#-- reach-format-numeric-61-refused
+format.numeric <- function(x, ...) "X"; outer(1:2, 1, format)
+#-- reach-format-numeric-62-refused
+format.numeric <- function(x, ...) "X"; outer(1:2, 1, "format")
+#-- reach-format-numeric-63-refused
+format.numeric <- function(x, ...) "X"; aggregate(x ~ g, data.frame(x = 1:2, g = 1:2), format)
+#-- reach-print-table-64
+print.table <- function(x, ...) cat("T\n"); print(table(1)); table(1); x <- lapply(list(table(1)), print); summary(1)
+#-- reach-print-default-65
+print.default <- function(x, ...) cat("D\n"); print(table(1)); table(1); print(1); 1; noquote("a"); print(noquote("a")); factor("a")
+#-- reach-print-table-66-refused
+print.table <- function(x, ...) { cat("T\n"); NextMethod() }; table(1)
+#-- reach-print-function-67
+print.function <- function(x, ...) cat("F\n"); sum; print(sum); f <- function(x) x; f
+#-- reach-print-factor-69
+print.factor <- function(x, ...) cat("F\n"); list(factor("a"), as.Date("2024-01-02"), noquote("b")); print(list(factor("a"), as.Date("2024-01-02")))
+#-- reach-print-factor-70
+print.factor <- function(x, ...) cat("F\n"); list(factor("a"), quote(a + b), y ~ x, list(factor("b"), table(1)))
+#-- reach-print-factor-71
+print.factor <- function(x, ...) cat("F\n"); print(list(factor("a"), 3.14159), digits = 3)
+#-- reach-print-foo-72
+print.foo <- function(x, ...) cat("foo\n"); list(structure(1, class = "foo"), factor("a"), list(as.Date("2024-01-02")))
+#-- reach-print-foo-73
+print.foo <- function(x, ...) cat("foo\n"); print(list(a = structure(1, class = "foo"), b = data.frame(x = 1)), digits = 3)
+#-- reach-none-74-refused
+list(structure(1, class = "foo"), factor("a"), summary(c(1, 2)), as.difftime(1, units = "secs"), environment(), NULL, quote(x))
+#-- reach-none-75
+print(list(structure(1, class = "foo"), y ~ x, quote(a + b)))
+#-- reach-print-summarydefault-76
+print.summaryDefault <- function(x, ...) cat("S\n"); summary(1); print(summary(1)); list(summary(1)); print(list(summary(1)))
+#-- reach-format-table-77-refused
+format.table <- function(x, ...) "T"; format(table(1)); table(1); summary(data.frame(x = 1))
+#-- reach-none-78-refused
+print.data.frame <- function(x, ...) { cat("df\n"); NextMethod() }; data.frame(x = 1)
+#-- reach-print-matrix-79-refused
+print.matrix <- function(x, ...) cat("M\n"); data.frame(x = 1)
+#-- reach-print-matrix-80-refused
+print.matrix <- function(x, ...) cat("M\n"); data.frame(); summary(1); as.Date("2024-01-02"); table(1); table(1, 2)
+#-- reach-print-character-81
+print.character <- function(x, ...) cat("C\n"); factor(character()); as.difftime(1:2, units = "secs")
+#-- reach-format-character-82
+format.character <- function(x, ...) "C"; data.frame(x = 1.5); summary(c(1, 2)); factor("a"); table("a")
+#-- reach-format-logical-83
+format.logical <- function(x, ...) "L"; data.frame(x = 1.5); summary(data.frame(x = 1.5)); summary(TRUE)
+#-- reach-summary-character-84
+summary.character <- function(object, ...) "C"; summary(data.frame(x = 1.5)); summary(factor("a"))
+#-- reach-summary-numeric-85
+summary.numeric <- function(object, ...) "N"; summary(data.frame(x = "a")); summary(as.Date("2024-01-02")); summary(factor("a")); summary(1L)
+#-- reach-summary-numeric-86-refused
+summary.numeric <- function(object, ...) "N"; summary(data.frame(x = 1))
+#-- reach-format-integer-87-refused
+format.integer <- function(x, ...) "I"; data.frame(x = 1.5); as.difftime(1L, units = "secs"); table(1.5)
+#-- reach-format-numeric-88-refused
+format.numeric <- function(x, ...) NextMethod(); data.frame(x = 1.5)
+#-- reach-format-date-89
+format.Date <- function(x, ...) "D"; as.Date("2024-01-02"); data.frame(d = as.Date("2024-01-02")); print(as.Date("2024-01-02"))
+#-- reach-print-foo-90
+f <- function() { print.foo <- function(x, ...) cat("local\n"); list(structure(1, class = "foo")) }; f()
+#-- reach-print-foo-91
+f <- function() { print.foo <- function(x, ...) cat("local\n"); print(list(structure(1, class = "foo"), 2)); print(structure(1, class = "foo")) }; f()
+#-- reach-format-foo-92
+f <- function() { format.foo <- function(x, ...) "local"; print(structure(1, class = "foo")); format(structure(1, class = "foo")) }; f()
+#-- reach-print-numeric-93
+f <- function() { print.numeric <- function(x, ...) cat("local\n"); print(1); do.call(print, list(1)); do.call("print", list(1)); (function(y) print(y))(1); 1 }; f()
+#-- reach-print-ordered-94
+print.ordered <- function(x, ...) { cat("O\n"); NextMethod() }; x <- factor("a", ordered = TRUE); x; print(x); print(list(x)); list(x); invisible(lapply(list(x), print))
+#-- reach-summary-ordered-95
+summary.ordered <- function(object, ...) { cat("O\n"); NextMethod() }; summary(factor(c("a", "b"), ordered = TRUE), maxsum = 1)
+#-- reach-print-default-96-refused
+print.default <- function(x,...) cat("D\n"); print()
+#-- reach-format-default-97-refused
+format.default <- function(x,...) "D"; format()
+#-- reach-none-98
+summary()

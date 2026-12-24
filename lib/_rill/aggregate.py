@@ -480,6 +480,9 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra):
         if _factors().is_factor(col) and name not in _FACTOR_FUNS:
             # (Rill's summaries don't give a factor R's results yet: refused, never its codes' summary)
             raise NotSupported("aggregate() of a factor with FUN = %s" % name)
+    if name in ("print", "format", "summary") and sess.has_shown(name):
+        from .s3 import refuse_fun
+        refuse_fun(sess, "aggregate", name, xcols)
     held = []
     try:
         return _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, extra, held)

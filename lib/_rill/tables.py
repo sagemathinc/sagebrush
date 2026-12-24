@@ -114,13 +114,13 @@ def refuse_own_methods(sess, name, v, direct=True, at=(), given=None):
     """Refuse builtin name's call with table v among its arguments where the program defines a method R runs: name's
     own, or its group's, when v is the argument R looks at (direct), or one it consults."""
     from .dispatch import refuse_own_method
-    from .s3 import DISPATCHES, GROUP
+    from .s3 import DISPATCHES, GROUP, SHOWN
     classes, generics = v.attrs["class"].data, []
-    if direct and (name in DISPATCHES or name in ("as.data.frame", "data.frame")):
+    # (print(), format() and summary() have looked for the program's already, s3.shown_method)
+    if direct and name not in SHOWN and (name in DISPATCHES or name in ("as.data.frame", "data.frame")):
         for g in ("as.data.frame" if name == "data.frame" else name, GROUP.get(name)):
             if g is not None:
-                # (print.table comes before a print.default of the program's own)
-                refuse_own_method(sess, g, classes if g == "print" else [*classes, "default"])
+                refuse_own_method(sess, g, [*classes, "default"])
     if name in CONSULTED:
         generics += [g for a, gs in CONSULTED[name].items() if a == "" or a in at for g in gs]
     if name in _DEPENDS:

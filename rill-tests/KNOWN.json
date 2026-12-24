@@ -1298,7 +1298,7 @@
   "rill-tests/stats/test_6.R#stats-sum-own-table-frame-refused": {
    "class": "not-implemented",
    "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
-   "sha256": "8d268baf6238c1fd370d247a00562f5b65670f45d64bf4122ab54911445f841e"
+   "sha256": "145950ca7120e785a65ba50f3b214c5656c2a3806ed6ab0c7f0fb57e5b310ebd"
   },
   "rill-tests/str/test_802.R#regex-deep-braces": {
    "class": "not-implemented",
@@ -1583,7 +1583,7 @@
   "rill-tests/s3/test_3.R#print-numeric-15-refused": {
    "class": "not-implemented",
    "reason": "a value of a class of R's shown by its own method, which calls the program's method for a basic type: refused, never ignored (A3: S3 methods; design/rill.md section 14)",
-   "sha256": "d4805cae49c28a38f340499ae8d87d34883bf69d9747fdb41ac54b44ad27b4ba"
+   "sha256": "1fe71013d0311d9251d3420e66b83f26f4898ebb1cf0fa3086d35ff1ab6d6cb0"
   },
   "rill-tests/s3/test_3.R#print-data-frame-2-refused": {
    "class": "not-implemented",
@@ -1604,11 +1604,6 @@
    "class": "not-implemented",
    "reason": "NextMethod() from the program's method for a class of R's to R's own: refused (A3: S3 methods; design/rill.md section 14)",
    "sha256": "4132690c9650c1fc06b076c229bcef79fbab5e4df52e68dc02dc727650613226"
-  },
-  "rill-tests/s3/test_3.R#inner-print-foo-13-refused": {
-   "class": "not-implemented",
-   "reason": "a value of a class of R's shown by its own method, which calls the program's method for a basic type: refused, never ignored (A3: S3 methods; design/rill.md section 14)",
-   "sha256": "409a9838f52ceecabf8308aa6925d06a4432fa42db6e05a8b4e111d3d4be9d13"
   },
   "rill-tests/s3/test_3.R#inner-format-character-14-refused": {
    "class": "not-implemented",
@@ -1633,17 +1628,197 @@
   "rill-tests/s3/test_3.R#inner-format-character-32-refused": {
    "class": "not-implemented",
    "reason": "a value of a class of R's shown by its own method, which calls the program's method for a basic type: refused, never ignored (A3: S3 methods; design/rill.md section 14)",
-   "sha256": "25e77174dfc5073cdced63bc67a48a591533f0045b57e88d9af3dae42ef9459b"
-  },
-  "rill-tests/s3/test_3.R#inner-format-integer-36-refused": {
-   "class": "not-implemented",
-   "reason": "a value of a class of R's shown by its own method, which calls the program's method for a basic type: refused, never ignored (A3: S3 methods; design/rill.md section 14)",
-   "sha256": "097e68e332595b5b20d174b4de37367129e5fa820cad1703339d2ffb2bc3624d"
+   "sha256": "791fe22a4a5f0ed04e9f729dc9ad89290526f272a5575767ce4d1c42ec1223cc"
   },
   "rill-tests/s3/test_3.R#inner-format-double-37-refused": {
    "class": "not-implemented",
    "reason": "a value of a class of R's shown by its own method, which calls the program's method for a basic type: refused, never ignored (A3: S3 methods; design/rill.md section 14)",
    "sha256": "8e8b1fbc016d7b7471ff1730844dbd0f428e94d1b60c8cc12e0fe95545204fc4"
+  },
+  "rill-tests/s3/test_3.R#reach-print-numeric-14-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "d4805cae49c28a38f340499ae8d87d34883bf69d9747fdb41ac54b44ad27b4ba"
+  },
+  "rill-tests/s3/test_3.R#reach-format-factor-19-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "aeaed7f2d4dc3ca688587b1865d9a32fac80ded271bf25b417b897497a68f255"
+  },
+  "rill-tests/s3/test_3.R#reach-format-ordered-20-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "aeaed7f2d4dc3ca688587b1865d9a32fac80ded271bf25b417b897497a68f255"
+  },
+  "rill-tests/s3/test_3.R#reach-format-ordered-24-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "af25fb31696ea65f9e2dbec934eb7cc0ab3282d4562592bfba3f68f7ce291218"
+  },
+  "rill-tests/s3/test_3.R#reach-summary-ordered-25-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "50fccb368bdc42b85afa4f693d59a1ef4e8dc315261597a879bae34acf0dc11e"
+  },
+  "rill-tests/s3/test_3.R#reach-print-logical-26-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "1f0117710abd498cac559c937c046972856c64196a251ee4209084a6100a91b2"
+  },
+  "rill-tests/s3/test_3.R#reach-print-complex-27-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "14012a842edf535e010ed396591d389044ace6b9a8ca68b33a6d72407419795a"
+  },
+  "rill-tests/s3/test_3.R#reach-format-numeric-28-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "34e18d15b0481b6dd0a396ce4d0d385b6c673494e8ac44dc3716c92b1a2c4da3"
+  },
+  "rill-tests/s3/test_3.R#reach-none-34-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "e85fc71feee5933ba387157542969faac31a73898b31ac704e54d2138c6b1583"
+  },
+  "rill-tests/s3/test_3.R#reach-summary-default-35-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "2d69c2a9b98cb081a5599c324b158f9d22e31fde73445cfbca82011eccb96780"
+  },
+  "rill-tests/s3/test_3.R#reach-print-factor-36-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "b95a310f16bccbc67285afab6f033d8863ebbf5b0f5f4f1ef819b883f267bd7c"
+  },
+  "rill-tests/s3/test_3.R#reach-summary-integer-38-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "05108f6bf646f8f9a41615a138c5289e4e07e20891942f1e0c1682aefc19c389"
+  },
+  "rill-tests/s3/test_3.R#reach-format-integer-39-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "05108f6bf646f8f9a41615a138c5289e4e07e20891942f1e0c1682aefc19c389"
+  },
+  "rill-tests/s3/test_3.R#reach-format-integer-40-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "0859d0e4468521bb14c6321c9143f5081844fabbd54c66fab8811623a06115c3"
+  },
+  "rill-tests/s3/test_3.R#reach-format-numeric-41-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "7d068360dd89f4ca536a74e79bf35844c1d66fffc5fb97b313b9d787c2c8add1"
+  },
+  "rill-tests/s3/test_3.R#reach-format-double-42-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "275b21b2ad73d5f2311bc6e09f17107a967427c6066b7e86e9ecd46d6e843de5"
+  },
+  "rill-tests/s3/test_3.R#reach-print-ordered-46-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "2e4f6329079b6d46d473480889b5ef4bdaee497fc92e1e01e466a5067d6e90ce"
+  },
+  "rill-tests/s3/test_3.R#reach-print-ordered-47-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "bb577857536c5e6f63c77cb4b0a19dbe29b01a76bbd34e53a5fc00daeb113396"
+  },
+  "rill-tests/s3/test_3.R#reach-print-numeric-49-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "ebe112539dca9563b90bd45b40f1b8a1395aa7c274c786cbbea055f1ffb7c359"
+  },
+  "rill-tests/s3/test_3.R#reach-summary-integer-50-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "da980a2e14a1811a3daf6c82fcbbed3382695e87c67bfc2df75578f2ec14db91"
+  },
+  "rill-tests/s3/test_3.R#reach-summary-list-54-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "05108f6bf646f8f9a41615a138c5289e4e07e20891942f1e0c1682aefc19c389"
+  },
+  "rill-tests/s3/test_3.R#reach-summary-matrix-55-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "b7e9f30f4a5308bf7205c60bf48a540f9c92bd68b1d7477334bb36c853a04b18"
+  },
+  "rill-tests/s3/test_3.R#reach-summary-array-56-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "05108f6bf646f8f9a41615a138c5289e4e07e20891942f1e0c1682aefc19c389"
+  },
+  "rill-tests/s3/test_3.R#reach-format-numeric-61-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "0075eccc2a9558ffe5c01c5a38c24d0340b821e4ed48eeccde45274cc65c190a"
+  },
+  "rill-tests/s3/test_3.R#reach-format-numeric-62-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "0075eccc2a9558ffe5c01c5a38c24d0340b821e4ed48eeccde45274cc65c190a"
+  },
+  "rill-tests/s3/test_3.R#reach-format-numeric-63-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "34e18d15b0481b6dd0a396ce4d0d385b6c673494e8ac44dc3716c92b1a2c4da3"
+  },
+  "rill-tests/s3/test_3.R#reach-print-table-66-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "b3144f01d4ffb99a5e63226116e42f0185f7ce69644aaea614d39215d68fba94"
+  },
+  "rill-tests/s3/test_3.R#reach-none-74-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "b37ac5ea8abbc916efccb13c5f478761ad0ccda78c63bf61de9cf4725f9d5a8b"
+  },
+  "rill-tests/s3/test_3.R#reach-format-table-77-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "4367549892350f0f46619d6b8be202056532e4a86854ba71d0b1bac3b02ea2e8"
+  },
+  "rill-tests/s3/test_3.R#reach-none-78-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "c7d8d830b9dee4404d8762ac11dd44a3c67c10a352f8477477fbb1b689a66691"
+  },
+  "rill-tests/s3/test_3.R#reach-print-matrix-79-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "9e5e42efc31948d9d2d88351080869849475f3e495faef52c4c9720f55376aa6"
+  },
+  "rill-tests/s3/test_3.R#reach-print-matrix-80-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "00f227e39728ba70e978641540b0a8f2d0ea27936c64a03ea320d55b3d408ce0"
+  },
+  "rill-tests/s3/test_3.R#reach-summary-numeric-86-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "5c05fbd960c8b5f6791a47239e4c699ba267cc78db699b62d9178bc8d61c6e8a"
+  },
+  "rill-tests/s3/test_3.R#reach-format-integer-87-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "4c8ac2b2412b64b7c0506e801e8c40a2e08a6e40192246e89e8d086d548bd0d6"
+  },
+  "rill-tests/s3/test_3.R#reach-format-numeric-88-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "c0518295e2cbaecbb6d24d8e4c327c31f09f463594a415e36a60aea3497db06e"
+  },
+  "rill-tests/s3/test_3.R#reach-print-default-96-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "991914c9158d610c6e2a691108202739db2069b902785895aae70f25de414e82"
+  },
+  "rill-tests/s3/test_3.R#reach-format-default-97-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
+   "sha256": "6760efeaf62622f250839b1cca8bf40c0c0ae896e18dbfa3630a36513779fa19"
   }
  },
  "format": 1
