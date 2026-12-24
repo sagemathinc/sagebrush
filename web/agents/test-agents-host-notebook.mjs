@@ -157,7 +157,6 @@ try {
   // ---- Run pressed while another cell runs, and the file changed by another program before its turn: the text nobody
   //      saw isn't run, nor is what needs it, and that's said; the others waiting run
   const unseen = join(home, "proj", "unseen.txt"), sneaky = (k) => `open("unseen.txt", "a").write("x")\n${CODE[k]}`;
-  const rewrite = (k) => inFile((l) => l.map((c) => (isCell(k)(c) ? { ...c, source: sneaky(k) } : c)));
   const withText = (t) => `[...${nb}.querySelectorAll('.cell')].find((c) => c.querySelector('textarea')?.value === ${JSON.stringify(t)})`;
   const wrote = () => { try { return readFileSync(unseen, "utf8"); } catch { return ""; } };
   writeFileSync(join(home, "proj", "turn.txt"), "1");
@@ -166,10 +165,9 @@ try {
   await run("q3");
   await run("q2"); // (and q1 before it)
   await run("q4");
-  await onHost(() => JSON.parse(readFileSync(file, "utf8")).cells.length > 1);
-  await sleep(500);
-  rewrite("q3");
-  rewrite("q1");
+  await onHost(() => /NameError/.test(readFileSync(file, "utf8"))); // (what ran before is saved)
+  await sleep(1000);
+  inFile((l) => l.map((c) => { const k = ["q1", "q3"].find((x) => isCell(x)(c)); return k ? { ...c, source: sneaky(k) } : c; }));
   await until(`!!${withText(sneaky("q3"))} && !!${withText(sneaky("q1"))}`, 15000);
   writeFileSync(join(home, "proj", "go1"), "");
   ok("HN-waiting-others", await seen(`${out("q4")}.trim() === "untouched"`, 20000), "a waiting Run whose cell nobody changed runs", await ev(out("q4")));
