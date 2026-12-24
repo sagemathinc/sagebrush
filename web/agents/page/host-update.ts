@@ -174,7 +174,7 @@ export function versionLine(link: HostLink, turns: () => number = () => 0): HTML
   box.tabIndex = -1;
   let asking = false, choosing = false, shown = "", by = "", seen = false;
 
-  function now(): { text: string; detail?: string; words?: string; acts: Button[]; hand?: "keep" | "new" } {
+  function now(): { text: string; detail?: string; words?: string; asks?: true; acts: Button[]; hand?: "keep" | "new" } {
     const g = u.going, s = u.status, on = !!link.client;
     if (g) {
       choosing = false;
@@ -193,7 +193,7 @@ export function versionLine(link: HostLink, turns: () => number = () => 0): HTML
     const w = versionWords(s), detail = [u.said, w.detail].filter(Boolean).join(" ");
     if (choosing && w.ready && on) {
       const cost = costs();
-      if (cost) return { text: `${cost.there} there`, detail: whenWords(s), acts: [...((s.turns ?? turns()) || s.notebooks ? [{ label: "When idle", act: () => { choosing = false; return u.update(false); }, main: true }] : []), { label: `Now (${cost.now})`, act: () => { choosing = false; return u.update(true); } }, { label: "Not now", act: () => { choosing = false; draw(); } }] };
+      if (cost) return { text: `${cost.there} there`, detail: whenWords(s), asks: true, acts: [...((s.turns ?? turns()) || s.notebooks ? [{ label: "When idle", act: () => { choosing = false; return u.update(false); }, main: true }] : []), { label: `Now (${cost.now})`, act: () => { choosing = false; return u.update(true); } }, { label: "Not now", act: () => { choosing = false; draw(); } }] };
       choosing = false;
     }
     return {
@@ -222,6 +222,7 @@ export function versionLine(link: HostLink, turns: () => number = () => 0): HTML
     shown = key;
     const at = acts.contains(document.activeElement) ? document.activeElement!.textContent : null;
     box.hidden = !m.text;
+    box.classList.toggle("asks", !!m.asks);
     if (text.textContent !== m.text) text.textContent = m.text;
     more.textContent = m.detail ?? "";
     more.hidden = !m.detail;
