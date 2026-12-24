@@ -374,7 +374,10 @@ def merge(sess, call, args):
     if None in nx or None in ny:
         raise NotSupported("merge() of a data frame with a missing column name")
     with mem.reserve(len(nx) + len(ny), "list", extra_bytes=_PLAN_BYTES * (len(nx) + len(ny))):
-        return _merged(sess, call, given, x, y, list(nx), list(ny))
+        merged = _merged(sess, call, given, x, y, list(nx), list(ny))
+        # (invisible(TRUE) as sort = doesn't hide it)
+        sess.visible = True
+        return merged
 
 
 def _merged(sess, call, given, x, y, nx, ny):

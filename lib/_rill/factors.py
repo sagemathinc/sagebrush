@@ -265,6 +265,9 @@ def as_vector(sess, call, args):
 CUT_METHOD_CLASSES = {"Date", "POSIXt", "POSIXct", "POSIXlt"}
 
 
+_TRUE, _FALSE = RVector("logical", [True]), RVector("logical", [False])
+
+
 def cut(sess, call, args):
     """cut(x, breaks, labels = NULL, include.lowest = FALSE, right = TRUE, dig.lab = 3, ordered_result = FALSE):
     each number's interval among the breaks, as a factor of labels "(a,b]" (or "[a,b)" with right = FALSE)."""
@@ -276,31 +279,23 @@ def cut(sess, call, args):
     # cut(1:3) "argument "breaks" is missing", both in cut.default(...) with "Calls: cut -> cut.default")
     if not (isinstance(x, RVector) and x.type in ("integer", "double")) or is_factor(x):
         raise RError("'x' must be numeric", call)
-    br = _arg(args, "breaks")
+    def read(name, usual):
+        # (each argument where R reads it first, whatever the call's order, or never: cut-reads-its-arguments)
+        v = _arg(args, name)
+        v = MISSING if isinstance(v, LazyArg) and v.expr is MISSING else force_arg(sess, v)
+        return usual if v is MISSING else v
+    br = read("breaks", MISSING)
     if br is MISSING:
         raise RError('argument "breaks" is missing, with no default', call)
     if x.attrs and set(x.attrs) != {"names"}:
         raise NotSupported("cut() of this kind of value")
-    if isinstance(br, RVector) and br.type == "logical" and len(br.data) == 1:
-        # (NA, and TRUE and FALSE, which are 1 and 0; cut-logical-breaks)
+    if isinstance(br, RVector) and len(br.data) == 1 and (br.type == "logical" or is_factor(br) and br.data[0] is None):
+        # (NA, and TRUE and FALSE, which are 1 and 0; cut-logical-breaks, cut-a-missing-count)
         raise RError("invalid number of intervals", call)
     if is_factor(br) and len(br.data) == 1:
         raise NotSupported("cut() with a factor as the number of intervals")
     if not (isinstance(br, RVector) and br.type in ("integer", "double") and br.data):
         raise NotSupported("cut() with these breaks")
-    right = True if _arg(args, "right") is MISSING else _flag(_arg(args, "right"), "cut(right =)")
-    lowest = False if _arg(args, "include.lowest") is MISSING else _flag(_arg(args, "include.lowest"), "cut(include.lowest =)")
-    ordered = False if _arg(args, "ordered_result") is MISSING else _flag(_arg(args, "ordered_result"), "cut(ordered_result =)")
-    dl = _arg(args, "dig.lab")
-    if isinstance(dl, LazyArg):
-        # (read for the labels it writes alone: cut-reads-dig-lab-for-its-labels)
-        lab = _arg(args, "labels")
-        dl = force_arg(sess, dl) if lab is MISSING or lab is NULL else MISSING
-    if dl is MISSING:
-        dl = int_([3])  # (the page's usage: dig.lab = 3)
-    elif dl is not NULL and not (isinstance(dl, RVector) and (
-            not dl.data or dl.type in ("logical", "integer", "double") and len(dl.data) == 1)):
-        raise NotSupported("cut(dig.lab =) other than a number")
     n = len(x.data)
     if len(br.data) == 1:
         k = _interval_count(sess, x, br.data[0], call)
@@ -318,14 +313,18 @@ def cut(sess, call, args):
                 raise NotSupported("cut() with NA breaks")
         if len(set(breaks)) != len(breaks):
             raise RError("'breaks' are not unique", call)
-        lab = _arg(args, "labels")
-        if lab is MISSING or lab is NULL:
-            if dl is NULL or not dl.data:
+        lab = read("labels", NULL)
+        if lab is NULL:
+            digits = read("dig.lab", int_([3]))  # (the page's usage: dig.lab = 3)
+            if digits is not NULL and not (isinstance(digits, RVector) and (
+                    not digits.data or digits.type in ("logical", "integer", "double") and len(digits.data) == 1)):
+                raise NotSupported("cut(dig.lab =) other than a number")
+            if digits is NULL or not digits.data:
                 raise RError("argument of length 0", PLAIN)
-            levels = _interval_labels(breaks, dl.data[0], right, lowest, call)
+            levels = _interval_ends(breaks, digits.data[0], call)
         elif isinstance(lab, RVector) and lab.type == "logical" and (len(lab.data) == 1 and list(lab.data) == [False]):
             levels = None
-        elif isinstance(lab, RVector) and lab.type == "logical":
+        elif isinstance(lab, RVector) and lab.type == "logical" and (k == 1 or list(lab.data) != [True]):
             raise NotSupported("cut() with these labels")
         else:
             levels = _strings(lab, "cut(labels =)")
@@ -333,6 +332,12 @@ def cut(sess, call, args):
                 raise RError("number of intervals and length of 'labels' differ", call)
             if any(l is None for l in levels):
                 raise NotSupported("cut() with these labels")
+        right = _flag(read("right", _TRUE), "cut(right =)")
+        lowest = _flag(read("include.lowest", _FALSE), "cut(include.lowest =)")
+        ordered = levels is not None and _flag(read("ordered_result", _FALSE), "cut(ordered_result =)")
+        sess.visible = True
+        if lab is NULL:
+            levels = _interval_labels(levels, k, right, lowest)
         codes = [None if e is None else _interval(e, breaks, right, lowest) for e in xs]
         if levels is None:
             return RVector("integer", codes)
@@ -416,10 +421,9 @@ def _interval(e, breaks, right, lowest):
     return i if 0 < i < len(breaks) else None
 
 
-def _interval_labels(breaks, dig, right, lowest, call):
-    """The labels "(a,b]" of the intervals between breaks (doubles, increasing), "[a,b)" with right = FALSE: written
-    with dig significant digits or, "if needed to distinguish between any pair of endpoints", more, up to 12; failing
-    that, Range_1, Range_2, ... (rill-tests/fac/, cut-labels-range).  lowest closes the end interval on both sides."""
+def _interval_ends(breaks, dig, call):
+    """The breaks (doubles, increasing) as the labels of the intervals between them show them: written with dig significant digits or, "if needed to distinguish between any pair of endpoints", more, up to 12; failing
+    that, none, for Range_1, Range_2, ... (rill-tests/fac/, cut-labels-range)."""
     if dig is None or dig != dig:
         raise RError("NA/NaN argument", PLAIN)
     if dig == math.inf:
@@ -440,10 +444,18 @@ def _interval_labels(breaks, dig, right, lowest, call):
         if all(a != b for a, b in zip(text, text[1:])):
             break
     else:
-        return ["Range_%d" % (i + 1) for i in range(len(breaks) - 1)]
+        return []
     if breaks[0] == -math.inf and breaks[-1] == math.inf:
         # (written as wide as -Inf: "(60, Inf]" with both among the breaks, "(60,Inf]" with one, R 4.5.3)
         text[-1] = " Inf"
+    return text
+
+
+def _interval_labels(text, k, right, lowest):
+    """The labels "(a,b]" of the k intervals between the ends text shows, "[a,b)" with right = FALSE.  lowest closes
+    the end interval on both sides."""
+    if not text:
+        return ["Range_%d" % (i + 1) for i in range(k)]
     left, end = "(]" if right else "[)"
     labels = [left + a + "," + b + end for a, b in zip(text, text[1:])]
     if lowest and right:

@@ -250,7 +250,12 @@ def zapsmall(sess, call, args):
     if x is NULL or (isinstance(x, (RList, RVector)) and not x.data and not x.attrs):
         # (R 4.5.3: nothing to round, zapsmall(NULL) is NULL)
         return x
-    if is_df(x) and any(isinstance(c, RVector) and (c.type == "character" or is_factor(c)) for c in x.data):
+    parts = x.data if isinstance(x, RList) and (is_df(x) or not (x.attrs and "class" in x.attrs)) else [x]
+    text = [c for c in parts if isinstance(c, RVector) and (c.type == "character" or is_factor(c))]
+    if text and all(isinstance(c, RVector) and all(e is None or e != e for e in c.data) for c in parts):
+        # (nothing to round: zapsmall-of-missing-text)
+        return x
+    if text and is_df(x):
         # (zapsmall-of-a-frame-of-text)
         err = RError(NONNUM, PLAIN)
         err.frames = ["zapsmall", "mFUN"]

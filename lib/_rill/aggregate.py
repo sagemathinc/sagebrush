@@ -434,6 +434,9 @@ def _aggregate(sess, path, name, xnames, xcols, keys, extra, n, flags, held=0):
         def simplified():
             if not _flag(sess, flags.get("simplify", MISSING), "invalid 'x' type in 'x && y'"):
                 raise NotSupported("aggregate(simplify =) other than TRUE")
+        if xcols and any(tag == "X" for tag, _ in extra):
+            # (it goes with the columns to the function that calls FUN: argument-X-for-fun)
+            raise _error('formal argument "X" matched by multiple actual arguments', PLAIN, path.frames())
         results = _apply_fun(sess, path, name, xcols, rows, starts, extra, simplified)
         sess.visible = True
         return class_last(make_df(out + results, [t for t, _ in keys] + xnames, _auto_rows(g)))
@@ -487,14 +490,16 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra, simplified):
                         err.frames = [Shortened("aggregate ... aggregate.data.frame"), "lapply", "FUN", "lapply", "FUN"]
                     raise
             else:
-                from .eval import _argument_order
+                from .eval import LAZY_DOTS, LAZY_FORMALS, _argument_order
                 first = [j - 1 for j in _argument_order(name, sig, given, len(given)) if j]
                 runs = first + [j for j in runs if j not in first]
-                if name == "weighted.mean":
-                    # (w, then na.rm, and never what falls to its `...`: weighted-mean-reads-in-aggregate)
-                    runs = [given.index(k) - 1 for k in ("w", "na.rm") if k in given]
-                    kept = sorted(runs)
-                    extra, runs = [extra[j] for j in kept], [kept.index(j) for j in runs]
+                lazy = LAZY_FORMALS.get(name, ())
+                if lazy:
+                    # (FUN reads these itself, where it would in a call of its own or never, once for all the groups:
+                    # weighted-mean-reads-in-aggregate, cut-reads-in-aggregate)
+                    runs = [j for j in runs if given[j + 1] not in lazy and (given[j + 1] or name not in LAZY_DOTS)]
+                    extra = [(tag, LazyArg(sess._argument(v.expr)) if isinstance(v, LazyArg) and j not in runs else v)
+                             for j, (tag, v) in enumerate(extra)]
     for i in runs:
         extra[i] = v = (extra[i][0], force_arg(sess, extra[i][1]))
         if early and not (isinstance(v[1], RVector) and len(v[1].data) == 1 and not v[1].attrs and

@@ -99,7 +99,8 @@ LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "d
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
 # (as.difftime of numbers never reads format and tz, and units only once tim is known to be numbers, R 4.5.3)
 LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime": {"format", "units", "tz"},
-                "xtabs": {"subset", "na.action"}, "ftable": {"subset"}, "cut": {"dig.lab"},
+                "xtabs": {"subset", "na.action"}, "ftable": {"subset"},
+                "cut": {"breaks", "labels", "include.lowest", "right", "dig.lab", "ordered_result", None},
                 # (x, w, na.rm, however the call is written: stats/test_41 weighted-argument-order)
                 "weighted.mean": {"w", "na.rm"},
                 # (read in an order of its own, or never: df/test_89.R merge-reads-*)
@@ -2702,10 +2703,6 @@ def _argument_order(name, sig, plan, count):
             # (R 4.5.3's rm forces pos only through envir's default: rm(z, pos = {x <- 1; 1}, envir = e) leaves x
             # alone, #16133)
             order = [j for j in order if plan[j] != "pos"]
-        if name == "cut" and "breaks" not in plan:
-            # (R 4.5.3's cut.default forces only x before its missing breaks is an error:
-            # cut(1:3, labels = print("L")) prints nothing)
-            order = [j for j in order if plan[j] == "x"]
     return order
 
 

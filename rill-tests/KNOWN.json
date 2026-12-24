@@ -4020,16 +4020,6 @@
    "reason": "a formula made in a function, whose variables R finds there (B)",
    "sha256": "4c46e1fff4db4c8c44ebf996f9de9b03d5d2dc792a7db9af8f35f276252c02c1"
   },
-  "rill-tests/df/test_93.R#range-finite-first-and-a-named-flag-refused": {
-   "class": "not-implemented",
-   "reason": "range(finite =) first of an ordered factor with a named na.rm (B)",
-   "sha256": "c9457747e68143457552e2ecb5686508179ef88e24d9f5bc6f93b4af6ec19579"
-  },
-  "rill-tests/df/test_93.R#range-finite-first-of-a-time-difference-and-a-named-flag-refused": {
-   "class": "not-implemented",
-   "reason": "range(finite =) first of a time difference with a named na.rm (B)",
-   "sha256": "c9457747e68143457552e2ecb5686508179ef88e24d9f5bc6f93b4af6ec19579"
-  },
   "rill-tests/df/test_93.R#droplevels-except-infinite-refused": {
    "class": "not-implemented",
    "reason": "droplevels(except = Inf) of a data frame (B)",
@@ -4055,14 +4045,14 @@
    "reason": "diff() of a lag and differences whose product is past the integers (B)",
    "sha256": "d109d39532312fcf2e7d7dd0f1dc77c22b898c035e7855925b1bdea7c8a378fe"
   },
-  "rill-tests/df/test_93.R#data-of-an-array-of-names-refused": {
+  "rill-tests/df/test_93.R#sum-of-factors-of-no-elements-refused": {
    "class": "not-implemented",
-   "reason": "data(list =) an array with names (B)",
-   "sha256": "4eab7a5d9b15c0cb0dc01f9ecd260285f3036225bf2356ce653bb4c6d71928a2"
+   "reason": "Rill gap: a sum of an ordered and a plain factor of no elements where one is another call's value, whose attributes the result can take: refused (B)",
+   "sha256": "89788c95b55c1673fe087b1b675078033fa296fff2f07f79d0d046c6c4a40856"
   },
-  "rill-tests/df/test_93.R#data-of-a-negative-number-refused": {
+  "rill-tests/df/test_93.R#data-of-a-hundred-thousand-refused": {
    "class": "not-implemented",
-   "reason": "data() of a whole number's expression (B)",
+   "reason": "Rill gap: data() of an expression with a whole number whose double is written with an exponent (100000L): refused (B)",
    "sha256": "0f8abb9ba6fd65fe8507dc98c8780fdab5fcf0638fcf9dc97cd0c617be250486"
   }
  },

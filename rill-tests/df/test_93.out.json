@@ -13,13 +13,13 @@
    "stdout": "[1] a\nLevels: a\n[1] <NA>\nLevels: a\n[1] a    <NA>\nLevels: a\n[1] <NA>\nLevels: a\n"
   },
   {
-   "id": "range-finite-first-and-a-named-flag-refused",
+   "id": "range-finite-first-and-a-named-flag",
    "status": 0,
    "stderr": "",
    "stdout": "[1] <NA> <NA>\nLevels: a\n"
   },
   {
-   "id": "range-finite-first-of-a-time-difference-and-a-named-flag-refused",
+   "id": "range-finite-first-of-a-time-difference-and-a-named-flag",
    "status": 0,
    "stderr": "",
    "stdout": "Time differences in hours\n[1] 1 3\n"
@@ -91,16 +91,142 @@
    "stdout": ""
   },
   {
-   "id": "data-of-an-array-of-names-refused",
+   "id": "data-of-an-array-of-names",
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"x\"\n"
   },
   {
-   "id": "data-of-a-negative-number-refused",
+   "id": "data-of-a-negative-number",
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"-1\"\n"
+  },
+  {
+   "id": "cut-reads-its-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x breaks labels dig right lowest ordered [1] (0.998,2] (0.998,2] (2,3]    \nLevels: (0.998,2] (2,3]\nbreaks labels right lowest [1] 1 1 2\nbreaks labels right lowest ordered [1] u u v\nLevels: u < v\n[1] 1 2 2\n[1] 1 1 2\n[1] TRUE\n"
+  },
+  {
+   "id": "cut-errors-before-its-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'breaks' are not unique\"\n[1] \"number of intervals and length of 'labels' differ\"\n[1] \"invalid number of intervals\"\n[1] \"'x' must be numeric\"\n[1] 1 1 2\n[1] \"labels\"\n[1] \"number of intervals and length of 'labels' differ\"\n[1] (0.998,2] (0.998,2] (2,3]    \nLevels: (0.998,2] (2,3]\n[1] \"argument \\\"d\\\" is missing, with no default\"\n[1] 1 1 2\n"
+  },
+  {
+   "id": "cut-shows-its-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] (0.998,2] (0.998,2] (2,3]    \nLevels: (0.998,2] (2,3]\n[1] 1 1 2\n[1] (0.998,2] (0.998,2] (2,3]    \nLevels: (0.998,2] (2,3]\n[1] (0.998,2] (0.998,2] (2,3]    \nLevels: (0.998,2] (2,3]\n"
+  },
+  {
+   "id": "weighted-mean-and-merge-show-their-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.5\n[1] 1.666667\n  a\n1 1\n"
+  },
+  {
+   "id": "cut-a-missing-count",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid number of intervals\"\n[1] \"invalid number of intervals\"\n[1] \"invalid number of intervals\"\n"
+  },
+  {
+   "id": "cut-reads-in-aggregate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n  Group.1 x\n1       1 1\n2       2 1\n     [,1]\n[1,]    1\n[2,]    1\n[3,]    2\nbreaks labels right   Group.1 x\n1       1 1\n2       2 1\n"
+  },
+  {
+   "id": "quotient-of-no-elements",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"double\"\n[1] \"double\"\n[1] \"numeric\"\nnumeric(0)\n num(0) \n[1] \"double\"\nnumeric(0)\ninteger(0)\n[1] \"integer\"\nnumeric(0)\ncharacter(0)\nNULL\n"
+  },
+  {
+   "id": "sum-of-factors-of-no-elements",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"factor\"\n[1] \"ordered\" \"factor\" \nordered()\nLevels: a < b\nordered()\nLevels: a < b\nfactor()\nLevels: a\n[1] \"integer\"\n[1] \"factor\"\n"
+  },
+  {
+   "id": "sum-of-factors-of-no-elements-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor()\nLevels: \n"
+  },
+  {
+   "id": "zapsmall-of-missing-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n a \nNA \ncharacter(0)\n[1] <NA>\nLevels: \n[[1]]\n[1] NA\n\n[[2]]\n[1] NaN\n\n[1] \"non-numeric argument to mathematical function\"\n[1] \"non-numeric argument to mathematical function\"\n[1] \"non-numeric argument to mathematical function\"\n[1] \"non-numeric argument to mathematical function\"\n[1] \"non-numeric argument to mathematical function\"\n"
+  },
+  {
+   "id": "weighted-mean-errors-in-aggregate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'x' and 'w' must have the same length\"\n[1] \"read\"\nw [1] \"'x' and 'w' must have the same length\"\n"
+  },
+  {
+   "id": "weighted-omitted-passed-on-in-aggregate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.5\n[1] 1.75\n[1] 1.5\n[1] 1.5\n[1] 1.5\n[1] \"argument \\\"n\\\" is missing, with no default\"\n"
+  },
+  {
+   "id": "argument-X-for-fun",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"formal argument \\\"X\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"X\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"X\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"X\\\" matched by multiple actual arguments\"\n[1] \"arguments must have same length\"\n[1] \"drop\"\n[1] \"formal argument \\\"X\\\" matched by multiple actual arguments\"\n[1] 1.5\n"
+  },
+  {
+   "id": "argument-X-for-fun-uncaught",
+   "status": 1,
+   "stderr": "Error: formal argument \"X\" matched by multiple actual arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "range-finite-first-of-a-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"‘min’ not meaningful for factors\"\n[1] \"‘min’ not meaningful for factors\"\n[1] \"argument is of length zero\"\n[1] \"missing value where TRUE/FALSE needed\"\n"
+  },
+  {
+   "id": "range-finite-first-and-empty-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a a\nLevels: a\nTime differences in hours\n[1] 3 3\nTime differences in hours\n[1] NA NA\n[1] a a\nLevels: a\n[1] a a\nLevels: a\n"
+  },
+  {
+   "id": "range-finite-first-and-flags-among-the-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a b\nLevels: a < b\n[1] <NA> <NA>\nLevels: a < b\n[1] b\nLevels: a < b\n[1] a b\nLevels: a < b\n[1] <NA> <NA>\nLevels: a\nTime differences in hours\n[1] 1 4\nTime differences in hours\n[1] 3 4\nTime differences in hours\n[1] 0 4\n[1] <NA> b   \nLevels: a < b\n[1] b\nLevels: a < b\n"
+  },
+  {
+   "id": "droplevels-except-repeated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n[1] \"1\" \"2\"\n"
+  },
+  {
+   "id": "data-list-array",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"iris\"\n[1] TRUE\nNULL\n     x      y \n\"iris\" \"cars\" \n[1] \"\"  \"x\"\nNULL\n"
+  },
+  {
+   "id": "data-of-a-whole-number",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"(-1)\"\n[1] \"(1)\"\n[1] \"c(1, 2)\"\n[1] \"1:2\"\n[1] \"-(1)\"\n[1] \"f(g(1))\"\n[1] \"x[1]\"\n[1] \"(NA)\"\n[1] \"f(a = 2)\"\n[1] \"f(\\\"a\\\", 1 + 2)\"\n[1] \"(123456)\"\n[1] \"(1e+05)\"\n[1] \"-1\"\n[1] \"(-1.5)\"\n"
+  },
+  {
+   "id": "data-of-a-hundred-thousand-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"(100000)\"\n"
   }
  ],
  "file": "rill-tests/df/test_93.R",
