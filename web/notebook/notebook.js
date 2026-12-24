@@ -18,6 +18,7 @@ import css from "./notebook.css" with { type: "text" };
 import { render as renderMarkdown, renameAttachmentRefs } from "../markdown.ts";
 import { BlockEditor } from "../board/blocks.ts";
 import { loadRemotePicture, safeHtml } from "../safe-html.ts";
+import { closePickerWithin, openColorPicker, openPicker, parseColor, toHex } from "../color-picker.ts";
 import { PixelBudget, dataUrl, imageSize, imageSizeOf, pictureKey } from "../image-size.ts";
 import { FILE_KEY, IMAGE_BYTES_MAX, IMAGE_COPY, IMAGES_AT_ONCE, embedAttachmentsWith, isFileEntry, referencedPaths } from "../workspace/image-store.ts";
 import { ImageUrls } from "../workspace/image-urls.ts";
@@ -26,8 +27,9 @@ import { createOutputFrames, PACKAGED_SHELL, OUTPUT_MATH, mathSrcdoc } from "./o
 import { LIMITS as FRAME_PROTOCOL } from "../output-shell/protocol.js";
 import { analysisFromWire } from "../../src/analysis-wire.ts";
 export { safeSvg };
+import { fallbackOf } from "./fallback-kernel.js";
 import { cellId } from "./ipynb.js";
-import { FALLBACK_BASE, withCellIds } from "./nbformat.js";
+import { FALLBACK_BASE, fitCells, fitSource, isObject, joinNote, splitNote, withCellIds } from "./nbformat.js";
 import { PLOTLY, figureJSON } from "../plotly/figure.mjs";
 import "../plotly/output.js";
 import { Reactive, SCOPE_SEP, renameFlags, renameTaken } from "../../src/notebook-reactive.ts";
@@ -184,10 +186,10 @@ function player(fig, svg) {
     range.value = k;
     label.textContent = `${k + 1} / ${frames.length}`;
   };
-  const stopPlay = () => { clearInterval(timer); timer = null; btn.textContent = "▶"; btn.setAttribute("aria-label", "Play"); };
+  const stopPlay = () => { clearInterval(timer); timer = null; btn.textContent = "▶"; btn.classList.remove("pause"); btn.setAttribute("aria-label", "Play"); };
   const play = () => {
     stopPlay();
-    btn.textContent = "❚❚";
+    btn.textContent = ""; btn.classList.add("pause");
     btn.setAttribute("aria-label", "Pause");
     loops = 0;
     timer = setInterval(() => {
@@ -383,6 +385,25 @@ export function createNotebook(root, opts = {}) {
     for (let d = at.closest("details"); d && cellsEl.contains(d); d = d.parentElement.closest("details")) d.open = true;
     at.scrollIntoView({ block: "center" });
   });
+  // (a run's marks (the ring, Stop in place of the prompt) only once the cell has been queued or running a second:
+  // .slow, notebook.css. A cell rerun many times a second (a Play's reader, a slider's) keeps its prompt still, where
+  // it flashed between [106] and Stop with each rerun)
+  const SLOW_MS = 1000;
+  const slowTimers = new WeakMap();
+  const runMarked = (el) => el.classList.contains("running") || el.classList.contains("queued");
+  const runWatch = new MutationObserver((list) => {
+    for (const { target: el } of list) {
+      if (!(el instanceof HTMLElement) || !el.classList.contains("cell")) continue;
+      if (runMarked(el)) {
+        if (!slowTimers.has(el) && !el.classList.contains("slow")) slowTimers.set(el, setTimeout(() => { slowTimers.delete(el); if (runMarked(el)) el.classList.add("slow"); }, SLOW_MS));
+      } else {
+        if (slowTimers.has(el)) { clearTimeout(slowTimers.get(el)); slowTimers.delete(el); }
+        // (only when it is there: a remove() always writes the attribute, and would wake this observer again)
+        if (el.classList.contains("slow")) el.classList.remove("slow");
+      }
+    }
+  });
+  runWatch.observe(cellsEl, { subtree: true, attributes: true, attributeFilter: ["class"] });
   const addend = root.appendChild(h("div", "addend"));
   addend.append(h("button", "", { textContent: "+ Code", title: "Add a code cell at the end", onclick: () => addCell("", null, true) }),
     h("button", "", { textContent: "+ Text", title: "Add a Markdown (text) cell at the end", onclick: () => addCell("", null, true, "markdown") }));
@@ -405,7 +426,7 @@ export function createNotebook(root, opts = {}) {
   // (read-only as asked (setReadOnly), or while an edit lock is held (lockEdits))
   let wantReadOnly = !!opts.readOnly, editLocks = 0, lockedBefore = false, reopen = false;
   function applyReadOnly() {
-    const ro = wantReadOnly || editLocks > 0, held = editLocks > 0;
+    const ro = wantReadOnly || editLocks > 0, held = editLocks > 0, changed = ro !== !!opts.readOnly;
     opts.readOnly = ro; root.classList.toggle("readonly", ro);
     // (a Markdown cell being written as blocks, when the first edit lock is taken: its editor closed (the text is in
     //  the cell's own, now read-only), and opened again once no lock is held and the notebook is editable, so nothing
@@ -420,6 +441,8 @@ export function createNotebook(root, opts = {}) {
     lockedBefore = held;
     dropGestures();
     guard();
+    // (the page's own controls of the notebook, its title and settings, follow)
+    if (changed) emit("readonly", ro);
   }
 
   // (an edit begun before the notebook was locked, a cell menu open or a cell being dragged, can't be finished after:
@@ -859,11 +882,11 @@ export function createNotebook(root, opts = {}) {
   function areaSink(box, waiting, k = null, beforeDisplay = null) {
     if (!box) return null;
     return {
-      out: (text, isErr, kind) => appendText(box, text, isErr, kind),
+      out(text, isErr, kind) { beforeDisplay?.(); return appendText(box, text, isErr, kind); },
       display(b, md, result) { beforeDisplay?.(); return appendDisplay(box, b, md, result, !!k?.remote); },
-      interact: (spec) => renderInteract(box, spec),
-      clear: () => box.replaceChildren(),
-      input: (prompt, reply) => askInput(box, prompt, reply, waiting),
+      interact(spec) { beforeDisplay?.(); return renderInteract(box, spec, !!k?.remote, k ?? kernel); },
+      clear() { beforeDisplay?.(); forgetInteracts(box); box.replaceChildren(); },
+      input(prompt, reply) { beforeDisplay?.(); return askInput(box, prompt, reply, waiting); },
     };
   }
   // input(): a text field under the cell, as in Jupyter.  Enter sends the
@@ -1022,11 +1045,18 @@ export function createNotebook(root, opts = {}) {
   // interrupts it: the latest values run once it has stopped.
   const INTERACT_SWAP_MS = 150;
   const interacts = new Map(); // "generation:id" -> state
+  let destroyed = false; // (destroy() was called: interactLive)
   let controlCount = 0;
   // (which interpreter, and which start of it: interacts drawn by another are stale)
-  const generation = () => (kernel ? `${kernel.uid ?? 0}.${kernel.generation}` : "0");
-  function interactBox(iid) {
-    const it = interacts.get(generation() + ":" + iid);
+  // (an interpreter's interacts are keyed by it: two notebooks' interpreters number their interacts alike)
+  const genOf = (k) => (k ? `${k.uid ?? 0}.${k.generation}` : "0");
+  const generation = () => genOf(kernel);
+  // (an interact drawn off the page by a run of a notebook not shown (its output kept for when it is shown again):
+  // found by its interpreter's output and updates, never by api.interacts, and kept (adoptInteracts) once shown)
+  const away = new Map();
+  const findInteract = (key) => interacts.get(key) ?? away.get(key);
+  function interactBox(iid, k = kernel) {
+    const it = findInteract(genOf(k) + ":" + iid);
     return it ? (it.buffer ?? it.out) : null;
   }
   // An output is stale when this interpreter did not produce it: after a
@@ -1097,7 +1127,8 @@ export function createNotebook(root, opts = {}) {
     if (!k) return;
     // (a remote kernel runs only what this page approved: web/notebook/remote-gate.js, given by the page that made the kernel)
     if (k.remote && opts.remoteGate && !k.remoteGate) k.remoteGate = opts.remoteGate(k, gatePage(k));
-    k.targetSink = (target) => areaSink(interactBox(target), undefined, k);
+    k.targetSink = (target) => areaSink(interactBox(target, k), undefined, k);
+    k.interactUpdate = (u) => updateInteract(u, k);
     k.execCount ??= 0;
     k.ran ??= new Set(); // the cells whose output this interpreter computed
     k.ended ??= new Map(); // and how each one's last run in it ended (graph()'s state outside the reactive notebook)
@@ -1108,6 +1139,7 @@ export function createNotebook(root, opts = {}) {
         k.ran = new Set();
         k.ended = new Map();
         // (what a run kept while its notebook wasn't shown is that interpreter's: gone with it, never shown as fresh)
+        for (const r of k.parked?.values() ?? []) dropParked(r);
         k.parked?.clear();
         k.lastCellRun?.clear();
         k.reactive?.restarted();
@@ -1123,9 +1155,13 @@ export function createNotebook(root, opts = {}) {
   }
   bindKernel(kernel);
   // (an interact's output gone: its rerun, if one shows on the cell, no longer does)
-  const forgetInteracts = (box) => box.querySelectorAll(".interact").forEach((el) => {
+  // (only its own entry: one of another notebook's run with the same key, drawn off the page, never takes the place of
+  // the page's, nor is the page's forgotten with it)
+  const forgetInteracts = (box) => (closePickerWithin(box), box).querySelectorAll(".interact").forEach((el) => {
+    if (el.sbIt && away.get(el.dataset.key) === el.sbIt) away.delete(el.dataset.key);
     const it = interacts.get(el.dataset.key);
-    if (it?.cell?.interactRun === it) {
+    if (!it || (el.sbIt && it !== el.sbIt)) return;
+    if (it.cell?.interactRun === it) {
       releaseInteract(it.cell);
       settle(it.cell);
     }
@@ -1138,34 +1174,306 @@ export function createNotebook(root, opts = {}) {
     clearInterval(it.timer);
     cell.interactRun = null;
   }
-  function renderInteract(box, spec) {
-    const it = { iid: spec.id, gen: generation(), name: spec.name, values: {}, setters: {}, busy: false, dirty: false, buffer: null, waiters: [] };
+  function renderInteract(box, spec, remote = false, k = kernel) {
+    if (!spec || typeof spec !== "object") return;
+    // (its dictionaries without a prototype: a control may be named __proto__ or constructor)
+    const it = { iid: spec.id, gen: genOf(k), name: spec.name, values: Object.create(null), setters: Object.create(null), ctls: Object.create(null), remote: !!remote, busy: false, dirty: false, buffer: null, waiters: [] };
     const el = h("div", "interact");
     el.setAttribute("role", "group");
     el.setAttribute("aria-label", `Controls of ${spec.name}`);
     const form = el.appendChild(h("div", "controls"));
-    for (const c of spec.controls) control(form, c, it);
+    // (each control in its own wrapper (display: contents, the grid's cells its own), so that Python's change to the
+    //  widget redraws just it: updateInteract)
+    // (laid out by the boxes each is in (ipywidgets' HBox: a row, VBox: a column, GridBox: its grid), outermost first:
+    //  [n, kind, columns]; a box made when its first control is met, inside its parent's)
+    const boxes = new Map();
+    const placeIn = (path) => {
+      let parent = form, key = "";
+      for (const b of Array.isArray(path) ? path.slice(0, 8) : []) {
+        if (!Array.isArray(b) || !Number.isInteger(b[0])) break;
+        key += "/" + b[0];
+        let el = boxes.get(key);
+        if (!el) {
+          const kind = b[1] === "h" || b[1] === "grid" ? b[1] : "v";
+          el = parent.appendChild(h("div", `box box-${kind}`));
+          // (a grid's columns as Python's own check let them through (lib/ipywidgets: units, repeat(), minmax(), fr), and
+          // as CSS takes them, else the default)
+          if (kind === "grid" && typeof b[2] === "string" && /^[0-9a-z.%(), -]{1,200}$/.test(b[2])) el.style.gridTemplateColumns = b[2];
+          boxes.set(key, el);
+        }
+        parent = el;
+      }
+      return parent;
+    };
+    for (const c of Array.isArray(spec.controls) ? spec.controls : []) { const w = placeIn(c?.box).appendChild(h("div", "ctl")); drawControl(w, c, it); it.ctls[c?.name] = w; }
     it.out = el.appendChild(h("div", "iout"));
     it.out.setAttribute("aria-live", "polite");
     box.appendChild(el);
     el.dataset.key = it.gen + ":" + it.iid;
-    interacts.set(el.dataset.key, it);
+    it.el = el;
+    el.sbIt = it;
+    // (kept only where it is part of this notebook's page, or of the buffered output of an interact that is: one a
+    // run of a notebook since replaced (load) or of a page since destroyed draws isn't kept, nor what is typed into it)
+    if (interactLive(box)) interacts.set(el.dataset.key, it);
+    else if (!destroyed && interactAway(box)) away.set(el.dataset.key, it);
+  }
+  // (off the page as a run's output kept for its notebook is: in a cell's output, or the rerun buffer of an interact
+  // found)
+  function interactAway(box) {
+    let n = box;
+    while (n.parentNode) n = n.parentNode;
+    if (n.classList?.contains("cell")) return true;
+    const owner = n.sbBufferOf;
+    return !!owner && findInteract(owner.el?.dataset.key) === owner;
+  }
+  // (a result kept for its notebook, never to be shown: the interacts in it forgotten too. One shown all the same,
+  // in its notebook reopened with another interpreter (saveParked), is that cell's: left where it is)
+  function dropParked(r) {
+    if (!r || r.shown) return;
+    const box = document.createDocumentFragment();
+    box.append(...r.nodes);
+    forgetInteracts(box);
+  }
+  // Output moved onto the page (a run that ended while its notebook wasn't shown, execCell's done and showParked):
+  // the interacts it drew off the page kept now, so that they work; never in place of one the page shows.
+  function adoptInteracts(box) {
+    for (const el of box.querySelectorAll(".interact")) {
+      const it = el.sbIt, key = el.dataset.key;
+      if (away.get(key) === it) away.delete(key);
+      if (it && key && !interacts.get(key)?.el?.isConnected) interacts.set(key, it);
+    }
+  }
+  // (an interact forgotten with its notebook: what was typed into its Password and the files chosen in its FileUpload
+  // let go, on the page and in its values, so that showing the notebook again neither shows nor sends them)
+  function scrubInteract(it) {
+    for (const [name, kind] of Object.entries(it?.unkept ?? {})) {
+      const blank = kind === "password" ? "" : [];
+      if (!(name in it.values)) continue;
+      it.setters[name]?.(blank);
+      it.values[name] = blank;
+    }
+  }
+  // Whether output in `box` is the page's: in the document, or in the rerun buffer of an interact kept (whose own
+  // place is checked the same way when it was drawn, and is forgotten with its notebook).
+  function interactLive(box) {
+    if (destroyed) return false;
+    if (box.isConnected) return true;
+    let n = box;
+    while (n.parentNode) n = n.parentNode;
+    const owner = n.sbBufferOf;
+    return !!owner && interacts.get(owner.el?.dataset.key) === owner;
+  }
+  // A widget changed from Python (lib/ipywidgets: its value, bounds, options, while the cell runs): its controls redrawn
+  // where they are shown, as given ({id, controls: {name: spec}}); the function isn't run again.
+  function updateInteract(u, k = kernel) {
+    if (!u || typeof u !== "object" || u.controls == null || typeof u.controls !== "object") return;
+    const it = findInteract(genOf(k) + ":" + u.id);
+    if (!it) return;
+    for (const [name, spec] of Object.entries(u.controls)) {
+      const old = it.ctls[name];
+      // (the control where it is, shown or not yet (a rerun's output held in its buffer until it is swapped in))
+      if (!old?.parentNode || !spec || typeof spec !== "object") continue;
+      // An earlier callback can redraw a control with a newer edit in flight.
+      // Keep the new input on the redrawn control until its own callback responds.
+      const edit = it.edits?.get(name), newer = (edit && edit !== u.edit) || it.newer?.has(name) || it.sent?.has(name);
+      // (a choice is its place among the options (`rev` says which): given others, it isn't what was chosen, and the new
+      // spec's value stands)
+      const keep = newer && old.sbSpec?.rev === spec.rev;
+      if (newer && !keep) { it.newer?.delete(name); it.sent?.delete(name); }
+      const w = h("div", "ctl");
+      drawControl(w, { ...spec, name, value: keep ? it.values[name] : spec.value }, it);
+      // (a color picker open for the old control closes with it: the corrected value is what is shown)
+      closePickerWithin(old);
+      old.replaceWith(w);
+      it.ctls[name] = w;
+    }
+  }
+  // (a control its description can't draw (a kernel's mistake, or a crafted notebook's): said in its place, the others
+  // drawn; never an exception out of the kernel's message, nor half a control)
+  function drawControl(w, c, it) {
+    try {
+      if (!c || typeof c !== "object") throw new TypeError("not a control");
+      control(w, c, it);
+      w.sbSpec = c;
+      // (disabled=True: shown, its text still scrolled and selected, and nothing of it can be used; inert where more
+      // than the inputs takes the pointer, or its buttons are made again)
+      if (c.disabled === true) {
+        w.classList.add("off");
+        w.inert = ["range", "tags", "color"].includes(c.kind);
+        for (const el of w.querySelectorAll("input, select, textarea, button")) el.disabled = true;
+      }
+    } catch {
+      w.replaceChildren(h("div", "note", { textContent: "(a control that couldn't be drawn)" }));
+      if (c && typeof c === "object" && typeof c.name === "string") { delete it.values[c.name]; delete it.setters[c.name]; }
+    }
+  }
+  // HTMLMath's math: in the text of already sanitized HTML, $$...$$, \[...\] (display) and $...$, \(...\) (inline). A
+  // dollar after an odd number of backslashes (\$) is a dollar, never a delimiter (shown as $ outside math); math may
+  // span lines of one text. Each text node is read on its own: a pair split by an element (<b>, <br>, a paragraph)
+  // is never joined, deliberately (MathJax joins across <br>; here a dollar in one element can't pair with one in
+  // the next and turn the prose between into math). Math in <code> or <pre> stays text. It becomes the elements
+  // web/math.ts typesets (.math[data-tex], their source as text); never markup made from the text.
+  const EVEN = String.raw`(?<=(?:^|[^\\])(?:\\\\)*)`;
+  const MATH_IN_TEXT = new RegExp(String.raw`${EVEN}\$\$((?:\\[\s\S]|[^\\])+?)${EVEN}\$\$|${EVEN}\\\[([\s\S]+?)\\\]|${EVEN}\\\(([\s\S]+?)\\\)|${EVEN}\$((?:\\[\s\S]|[^$\\])+?)\$`, "g");
+  const DOLLAR = new RegExp(String.raw`${EVEN}\\\$`, "g");
+  // (an opening delimiter left open at the end of a text: what closes it, by kind)
+  const CLOSER = { "$$": "$$", "$": "$", "\\[": "\\]", "\\(": "\\)" };
+  const OPENER = new RegExp(String.raw`${EVEN}(\$\$|\$|\\\[|\\\()`, "g");
+  const closerAt = (s, close, from) => {
+    const re = new RegExp(EVEN + close.replace(/[$\\[\]()]/g, (c) => "\\" + c), "g");
+    re.lastIndex = from;
+    const m = re.exec(s);
+    return m ? m.index + close.length : -1;
+  };
+  // (whether text node b follows text node a with only <br>s between them)
+  const brJoined = (a, b) => {
+    if (!a || a.parentNode !== b.parentNode) return false;
+    let n = b.previousSibling;
+    while (n && n !== a) { if (!(n instanceof HTMLBRElement)) return false; n = n.previousSibling; }
+    return n === a;
+  };
+  function markMath(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const texts = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!n.parentElement?.closest("code, pre, script, style")) texts.push(n);
+    // (which texts follow the one before with only <br>s between: read before any is replaced below)
+    const joined = texts.map((t, i) => i > 0 && brJoined(texts[i - 1], t));
+    let found = false, open = null;
+    for (const [i, node] of texts.entries()) {
+      const s = node.nodeValue;
+      // (a pair cut by a <br> is left as text, deliberately (MathJax would join it): its closer here is text too, never
+      // the opener of new math; cut by any other element, the opener is dropped)
+      let start = 0;
+      if (open && joined[i]) {
+        const k = closerAt(s, open, 0);
+        start = k < 0 ? s.length : k;
+        if (k >= 0) open = null;
+      } else open = null;
+      const list = [];
+      MATH_IN_TEXT.lastIndex = start;
+      for (let m; (m = MATH_IN_TEXT.exec(s)); ) list.push(m);
+      const tail = list.length ? list.at(-1).index + list.at(-1)[0].length : start;
+      if (open === null) { OPENER.lastIndex = tail; const o = OPENER.exec(s); open = o ? CLOSER[o[1]] : null; }
+      if (!list.length && !s.includes("\\$")) continue;
+      found ||= list.length > 0;
+      const frag = document.createDocumentFragment();
+      let pos = 0;
+      for (const m of list) {
+        if (m.index > pos) frag.append(s.slice(pos, m.index).replace(DOLLAR, () => "$"));
+        const display = m[1] !== undefined || m[2] !== undefined;
+        const el = h(display ? "div" : "span", display ? "math display" : "math", { textContent: m[0] });
+        el.dataset.tex = (m[1] ?? m[2] ?? m[3] ?? m[4]).trim();
+        frag.append(el);
+        pos = m.index + m[0].length;
+      }
+      if (pos < s.length) frag.append(s.slice(pos).replace(DOLLAR, () => "$"));
+      node.replaceWith(frag);
+    }
+    return found;
+  }
+  // The characters a slider's readout needs at most (its font is monospaced): its values' widest, read at every
+  // step (or 2000 of them, evenly, on a finer slider); a range's two and the dash between them.
+  function readoutWidth(c, fmt) {
+    const lo = +c.min, hi = +c.max, step = c.step === "any" || !(+c.step > 0) ? (hi - lo) / 2000 : +c.step;
+    const m = Number.isFinite(lo) && Number.isFinite(hi) && hi >= lo ? Math.floor((hi - lo) / step + 1e-9) : 0;
+    // (a range so wide, or a step so small, that the count of steps is past the largest number: counting to it would
+    // never end, so 2000 numbers evenly between its ends are read instead)
+    const n = Number.isFinite(m) ? m : 0;
+    const every = Math.max(1, Math.ceil(n / 2000));
+    let w = 1;
+    const see = (x) => { const s = fmt(x); if (s != null) w = Math.max(w, String(s).length); };
+    see(lo); see(hi);
+    for (let k = 0; k <= n; k += every) see(lo + k * step);
+    if (n !== m) for (let k = 1; k < 2000; k++) see(lo * (1 - k / 2000) + hi * (k / 2000));
+    // (an arbitrary step's values: up to six significant digits)
+    if (c.step === "any" && !c.labels && !c.ints) w = Math.max(w, 8);
+    // (and one to spare: a range's dash, from a fallback font, is a little wider than a digit)
+    return c.kind === "range" ? 2 * w + 4 : w;
+  }
+  // Where numbers lie between lo and hi: at(f) the number a fraction f of the way, of(x) the fraction x is at, span the
+  // distance and scale what it is measured in. (FloatSlider(max=sys.float_info.max) is a slider: from -1e308 to 1e308
+  // the distance itself is past the largest number, so it is taken of a quarter of each.)
+  function between(lo, hi) {
+    const scale = Number.isFinite(hi - lo) ? 1 : 4, a = lo / scale, span = hi / scale - a || 1;
+    return { scale, span, of: (x) => (x / scale - a) / span, at: (f) => (scale === 1 ? lo + f * (hi - lo) : Math.min(hi, Math.max(lo, (a + f * span) * scale))) };
   }
   function control(form, c, it) {
     const id = `sbnb-ctl${++controlCount}`;
-    const set = (v) => { it.values[c.name] = v; changed(it); };
+    const set = (v) => { it.values[c.name] = v; changed(it, [c.name], c.kind === "button"); };
     it.values[c.name] = c.value;
+    // (a Password's value and an upload's bytes are never kept: not in the journal (worker-kernel.js interact), nor
+    // in the text agents read)
+    if (c.password || c.kind === "upload") (it.unkept ??= Object.create(null))[c.name] = c.password ? "password" : "upload";
+    else if (it.unkept) delete it.unkept[c.name];
     if (c.kind === "text") return form.appendChild(h("div", "note", { textContent: c.value }));
+    // (shown only, never a value of the page's: a progress bar, HTML, an image, a check mark)
+    if (c.kind === "progress" || c.kind === "html" || c.kind === "media" || c.kind === "valid") {
+      delete it.values[c.name];
+      form.appendChild(h("label", "", { textContent: c.label ?? "" }));
+      const v = form.appendChild(h("div", "v"));
+      if (c.kind === "html") {
+        // (a local kernel's HTML, sanitized, as its other HTML output is; a remote kernel's as text, never markup)
+        const d = v.appendChild(h("div", "html"));
+        if (c.plain === true) { d.textContent = String(c.value ?? ""); return; } // (a Label's text)
+        if (it.remote) d.textContent = String(c.value ?? "");
+        else {
+          d.innerHTML = safeHtml(String(c.value ?? ""), { remote: false, pixels: null });
+          // (HTMLMath: the math in its text typeset, as a cell's Markdown math is)
+          if (c.math === true && markMath(d)) typesetMath(d);
+        }
+        return;
+      }
+      if (c.kind === "valid") {
+        const ok = !!c.value, m = v.appendChild(h("span", "valid" + (ok ? " ok" : " bad"), { textContent: ok ? "✓" : "✗ " + String(c.readout ?? "") }));
+        m.setAttribute("role", "status");
+        if (ok) m.setAttribute("aria-label", "Valid");
+        return;
+      }
+      if (c.kind === "media") {
+        // (an image, a video or a sound, given as base64 in one of the formats a browser shows; any other is not drawn)
+        const kinds = { img: ["image", /^(png|jpeg|gif|webp|svg\+xml|bmp)$/], video: ["video", /^(mp4|webm|ogg)$/], audio: ["audio", /^(mpeg|wav|ogg|webm)$/] };
+        const k = kinds[c.tag], data = String(c.value ?? "");
+        if (!k || !k[1].test(String(c.format)) || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) return void v.appendChild(h("span", "note", { textContent: "(media in a format not shown)" }));
+        const m = v.appendChild(h(c.tag, "media", { src: `data:${k[0]}/${c.format};base64,${data}` }));
+        const size = (x) => (/^\d{1,5}(px|%)?$/.test(String(x)) ? (/^\d+$/.test(String(x)) ? x + "px" : String(x)) : "");
+        if (size(c.width)) m.style.width = size(c.width);
+        if (size(c.height)) m.style.height = size(c.height);
+        if (c.tag === "img") m.alt = String(c.label || "image");
+        else {
+          m.controls = c.controls !== false;
+          m.loop = !!c.loop;
+          // (a browser starts a video by itself only muted)
+          if (c.autoplay) { m.muted = c.tag === "video"; m.autoplay = true; }
+        }
+        return;
+      }
+      const lo = Number(c.min) || 0, hi = Number(c.max), x = Number(c.value) || 0;
+      const frac = hi > lo ? Math.min(1, Math.max(0, between(lo, hi).of(x))) : 0;
+      const bar = v.appendChild(h("div", "progress" + (c.vertical ? " vertical" : "") + (c.bar_style ? " " + String(c.bar_style).replace(/[^a-z]/g, "") : "")));
+      bar.setAttribute("role", "progressbar");
+      bar.setAttribute("aria-valuemin", String(lo));
+      bar.setAttribute("aria-valuemax", String(hi));
+      bar.setAttribute("aria-valuenow", String(x));
+      if (c.label) bar.setAttribute("aria-label", String(c.label));
+      const fill = bar.appendChild(h("div", "fill"));
+      fill.style[c.vertical ? "height" : "width"] = (frac * 100).toFixed(2) + "%";
+      if (c.color && /^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,20}|(rgb|rgba|hsl|hsla)\([0-9.,%\s]+\))$/.test(String(c.color))) fill.style.background = String(c.color);
+      return;
+    }
     form.appendChild(h("label", "", { htmlFor: id, textContent: c.label }));
     const v = form.appendChild(h("div", "v"));
     if (c.kind === "slider" || c.kind === "range") {
-      const fmt = (x) => (c.labels ? c.labels[x] : c.ints ? String(Math.round(x)) : String(+(+x).toPrecision(6)));
+      // (a log slider moves its exponent, and shows base to it)
+      const fmt = (x) => (c.labels ? c.labels[x] : c.base ? String(+(Number(c.base) ** +x).toPrecision(4)) : c.ints ? String(Math.round(x)) : String(+(+x).toPrecision(6)));
       const one = (val, suffix) => {
         const inp = h("input", "", { type: "range", id: id + suffix, min: c.min, max: c.max, step: c.step, value: val });
         inp.setAttribute("aria-valuetext", fmt(val));
         return inp;
       };
       const show = document.createElement("output");
+      // (the readout as wide as its widest value, so that a value's length never moves the track: else, as the
+      // readout grew and shrank, the track narrowed and widened, and the handle not dragged shifted back and forth)
+      show.style.minWidth = `${readoutWidth(c, fmt)}ch`;
       if (c.kind === "slider") {
         // ▶ steps the slider through its values, rerunning the function for
         // each one as fast as it computes (at most 30 frames a second)
@@ -1175,26 +1483,127 @@ export function createNotebook(root, opts = {}) {
         v.appendChild(show).textContent = fmt(c.value);
         const update = (x) => { inp.value = x; show.textContent = fmt(x); inp.setAttribute("aria-valuetext", fmt(x)); };
         let playing = false;
-        const halt = () => { playing = false; playBtn.textContent = "▶"; playBtn.setAttribute("aria-label", `Play ${c.label}`); };
+        const halt = () => { playing = false; playBtn.textContent = "▶"; playBtn.classList.remove("pause"); playBtn.setAttribute("aria-label", `Play ${c.label}`); };
         const step = () => {
           if (!playing || !inp.isConnected || it.gen !== generation()) return halt();
-          let x = +inp.value + +c.step;
-          if (x > +c.max + 1e-9 * Math.abs(+c.step)) x = +c.min;
+          // (a step of "any": a hundredth of the range per frame; one that is no step: 1, as the browser's slider takes it)
+          const d = between(+c.min, +c.max), by = c.step === "any" ? (d.span / 100) * d.scale : +c.step > 0 ? +c.step : 1;
+          let x = +inp.value + by;
+          // (past the largest number, or no number: from the start again)
+          if (!Number.isFinite(x) || x > +c.max + 1e-9 * Math.min(by, d.span * d.scale)) x = +c.min;
+          x = Math.min(x, +c.max); // (.2 + .1 is a little past .3)
           update(x);
           const t0 = performance.now();
           it.waiters.push(() => setTimeout(step, Math.max(0, 33 - (performance.now() - t0))));
           set(+x);
         };
-        playBtn.onclick = () => { if (playing) return halt(); playing = true; playBtn.textContent = "❚❚"; playBtn.setAttribute("aria-label", `Pause ${c.label}`); step(); };
+        playBtn.onclick = () => { if (playing) return halt(); playing = true; playBtn.textContent = ""; playBtn.classList.add("pause"); playBtn.setAttribute("aria-label", `Pause ${c.label}`); step(); };
         inp.oninput = () => { halt(); update(inp.value); set(+inp.value); };
         it.setters[c.name] = (x) => { update(x); it.values[c.name] = +x; };
       } else {
-        const lo = v.appendChild(one(c.value[0], "")), hi = v.appendChild(one(c.value[1], "b"));
+        // (one track with two handles, as ipywidgets draws a range: two range inputs laid over each other, each moving
+        // its own end and stopping at the other's, the part between them filled)
+        // (a pair given high first, as Python accepts (SelectionRangeSlider(index=(2, 1))), is drawn low first)
+        const order = (x) => (+x[0] <= +x[1] ? [x[0], x[1]] : [x[1], x[0]]);
+        const v0 = order(c.value);
+        const wrap = v.appendChild(h("div", "range2"));
+        const fill = wrap.appendChild(h("div", "track")).appendChild(h("div", "fill"));
+        const lo = wrap.appendChild(one(v0[0], "")), hi = wrap.appendChild(one(v0[1], "b"));
+        lo.setAttribute("aria-label", c.label + " lower");
         hi.setAttribute("aria-label", c.label + " upper");
-        v.appendChild(show).textContent = `${fmt(c.value[0])} – ${fmt(c.value[1])}`;
-        const read = () => { const a = Math.min(+lo.value, +hi.value), b = Math.max(+lo.value, +hi.value); show.textContent = `${fmt(a)} – ${fmt(b)}`; return [a, b]; };
-        lo.oninput = hi.oninput = () => set(read());
-        it.setters[c.name] = (x) => { lo.value = x[0]; hi.value = x[1]; it.values[c.name] = read(); };
+        v.appendChild(show).textContent = `${fmt(v0[0])} – ${fmt(v0[1])}`;
+        const line = between(+c.min, +c.max);
+        // (a range input holds only its steps' values: an end between two steps, as .23 of a step of .1, is kept here,
+        // drawn at its own place and sent as it is, until that end is moved. An integer's are kept by lib/_interact.py)
+        const exact = new Map();
+        const place = (inp, x) => {
+          inp.value = x;
+          exact.delete(inp);
+          if (!c.ints && Number.isFinite(+x) && +x >= +c.min && +x <= +c.max && +x !== +inp.value) exact.set(inp, +x);
+        };
+        const val = (inp) => exact.get(inp) ?? +inp.value;
+        const paint = () => {
+          // (each handle's own input shifted: it draws only its thumb)
+          for (const inp of [lo, hi]) inp.style.transform = exact.has(inp) ? `translateX(calc(${line.of(val(inp)) - line.of(+inp.value)} * (100% - var(--thumb))))` : "";
+          const a = line.of(val(lo)), b = line.of(val(hi));
+          fill.style.left = `calc(${a} * (100% - var(--thumb)) + var(--thumb) / 2)`;
+          fill.style.width = `calc(${b - a} * (100% - var(--thumb)))`;
+        };
+        // (the pointer is the track's, not a handle's: a press moves the handle nearer to it, so two handles on one
+        // value, or a pixel apart, are each still reachable; on one value, the first move's direction picks: left the
+        // lower, right the upper. The keyboard moves the focused handle, as a range input does.)
+        const thumb = () => parseFloat(getComputedStyle(wrap).getPropertyValue("--thumb")) || 16;
+        const at = (x) => {
+          const r = wrap.getBoundingClientRect(), t = thumb();
+          const f = Math.min(1, Math.max(0, (x - r.left - t / 2) / Math.max(1, r.width - t)));
+          return line.at(f);
+        };
+        let drag = null;
+        const moveTo = (inp, x) => {
+          const was = val(inp);
+          exact.delete(inp);
+          inp.value = String(at(x));
+          if (+inp.value !== was) inp.oninput(); // (still on its value: no move)
+        };
+        wrap.onpointerdown = (e) => {
+          if (e.button !== 0 || lo.disabled) return;
+          e.preventDefault();
+          const x = at(e.clientX), away = (y) => Math.abs(x / line.scale - y / line.scale), dl = away(val(lo)), dh = away(val(hi));
+          // (a press on the knob where both handles sit, anywhere within it, waits for the first move to choose: a
+          // press a fraction of a value left of its middle took the lower handle, which then couldn't go right)
+          const r = wrap.getBoundingClientRect(), knob = (thumb() / 2 / Math.max(1, r.width - thumb())) * line.span;
+          const which = val(lo) === val(hi) ? (dl <= knob ? null : x < val(lo) ? lo : hi) : dl <= dh ? lo : hi;
+          // (a finger may be starting to scroll the page: its press moves nothing until it moves sideways or lifts, and
+          // a vertical scroll takes the pointer away (pointercancel), so it never changes the range)
+          drag = { id: e.pointerId, which, x0: e.clientX, waits: e.pointerType === "touch" };
+          try { wrap.setPointerCapture(e.pointerId); } catch {}
+          if (which && !drag.waits) { which.focus({ focusVisible: false }); moveTo(which, e.clientX); }
+        };
+        wrap.onpointermove = (e) => {
+          if (!drag || e.pointerId !== drag.id) return;
+          if (drag.waits && Math.abs(e.clientX - drag.x0) < 4) return;
+          if (!drag.which || drag.waits) {
+            if (e.clientX === drag.x0) return;
+            drag.which ??= e.clientX < drag.x0 ? lo : hi;
+            drag.waits = false;
+            drag.which.focus({ focusVisible: false });
+          }
+          moveTo(drag.which, e.clientX);
+        };
+        wrap.onpointerup = (e) => {
+          if (!drag || e.pointerId !== drag.id) return;
+          const { which, waits, x0 } = drag;
+          drag = null;
+          if (waits && which) { which.focus({ focusVisible: false }); moveTo(which, x0); } // (a tap)
+        };
+        wrap.onpointercancel = (e) => { if (drag && e.pointerId === drag.id) drag = null; };
+        const read = () => {
+          const a = Math.min(val(lo), val(hi)), b = Math.max(val(lo), val(hi));
+          show.textContent = `${fmt(a)} – ${fmt(b)}`;
+          lo.setAttribute("aria-valuetext", fmt(a));
+          hi.setAttribute("aria-valuetext", fmt(b));
+          paint();
+          return [a, b];
+        };
+        // (from an end between two steps, a key first goes to the step it is drawn from, the browser's own for it: a key
+        // towards that one would skip it, or, at the end of the track, do nothing)
+        wrap.onkeydown = (e) => {
+          const inp = e.target, up = ["ArrowRight", "ArrowUp", "PageUp", "End"].includes(e.key);
+          if (!exact.has(inp) || !(up || ["ArrowLeft", "ArrowDown", "PageDown", "Home"].includes(e.key)) || e.ctrlKey || e.altKey || e.metaKey) return;
+          const step = inp.value, x = val(inp);
+          inp.value = up ? c.max : c.min;
+          const last = inp.value === step;
+          inp.value = step;
+          if (!(last || e.key.startsWith("Arrow")) || !(up ? +step > x : +step < x)) return;
+          e.preventDefault();
+          inp.oninput();
+        };
+        lo.oninput = () => { exact.delete(lo); if (val(lo) > val(hi)) place(lo, val(hi)); set(read()); };
+        hi.oninput = () => { exact.delete(hi); if (val(hi) < val(lo)) place(hi, val(lo)); set(read()); };
+        place(lo, v0[0]);
+        place(hi, v0[1]);
+        paint();
+        it.setters[c.name] = (x) => { const [a, b] = order(x); place(lo, a); place(hi, b); it.values[c.name] = read(); };
       }
     } else if (c.kind === "selector" && c.buttons) {
       const seg = v.appendChild(h("div", "seg", { id }));
@@ -1207,61 +1616,318 @@ export function createNotebook(root, opts = {}) {
         return b;
       });
       const press = (i) => buttons.forEach((b, j) => b.setAttribute("aria-pressed", String(i === j)));
-      it.setters[c.name] = (i) => { press(+i); it.values[c.name] = +i; };
+      // (null: nothing selected)
+      it.setters[c.name] = (i) => { const k = i == null ? null : +i; press(k); it.values[c.name] = k; };
+    } else if (c.kind === "selector" && c.radio) {
+      const group = v.appendChild(h("div", "radios", { id }));
+      group.setAttribute("role", "radiogroup");
+      group.setAttribute("aria-label", c.label);
+      const radios = c.options.map((o, i) => {
+        const l = group.appendChild(h("label", ""));
+        const r = l.appendChild(h("input", "", { type: "radio", name: id, value: i, checked: i === c.value }));
+        l.append(String(o));
+        r.onchange = () => { if (r.checked) set(i); };
+        return r;
+      });
+      it.setters[c.name] = (i) => { const k = i == null ? null : +i; radios.forEach((r, j) => { r.checked = j === k; }); it.values[c.name] = k; };
+    } else if (c.kind === "multi") {
+      const sel = v.appendChild(h("select", "", { id, multiple: true, size: Math.max(1, Math.min(100, Math.floor(+c.rows) || 5)) }));
+      const chosen = new Set((c.value ?? []).map(Number));
+      c.options.forEach((o, i) => sel.add(new Option(o, i, false, chosen.has(i))));
+      sel.onchange = () => set([...sel.selectedOptions].map((o) => +o.value));
+      it.setters[c.name] = (x) => { const on = new Set((x ?? []).map(Number)); for (const o of sel.options) o.selected = on.has(+o.value); it.values[c.name] = [...on]; };
     } else if (c.kind === "selector") {
       const sel = v.appendChild(h("select", "", { id }));
+      if (c.rows) sel.size = Math.max(1, Math.min(100, Math.floor(+c.rows) || 1));
       c.options.forEach((o, i) => sel.add(new Option(o, i, false, i === c.value)));
+      // (a value of null: nothing selected, as Python has it, until one is chosen)
+      if (c.value == null) sel.selectedIndex = -1;
       sel.onchange = () => set(+sel.value);
-      it.setters[c.name] = (i) => { sel.value = i; it.values[c.name] = +i; };
+      it.setters[c.name] = (i) => { if (i == null) sel.selectedIndex = -1; else sel.value = i; it.values[c.name] = i == null ? null : +i; };
     } else if (c.kind === "button") {
       // (ipywidgets' Button: the value counts the clicks)
       const b = v.appendChild(h("button", "", { id, textContent: c.text }));
       b.onclick = () => set((it.values[c.name] ?? 0) + 1);
       it.setters[c.name] = (x) => { it.values[c.name] = +x; };
+    } else if (c.kind === "toggle") {
+      const b = v.appendChild(h("button", "toggle" + (/^(primary|success|info|warning|danger)$/.test(c.button_style) ? " " + c.button_style : ""), { id, textContent: c.text || c.label || "" }));
+      if (c.tooltip) b.title = String(c.tooltip);
+      let on = !!c.value;
+      const draw = () => b.setAttribute("aria-pressed", String(on));
+      draw();
+      b.onclick = () => { on = !on; draw(); set(on); };
+      it.setters[c.name] = (x) => { on = !!x; draw(); it.values[c.name] = on; };
+    } else if (c.kind === "play") {
+      // (ipywidgets' Play: counts from min to max by step every interval ms, each value run before the next is taken)
+      const lo = +c.min, hi = +c.max, by = Math.max(1, Math.abs(+c.step) || 1), every = Math.max(10, +c.interval || 100);
+      const playBtn = v.appendChild(h("button", "play", { id, textContent: "▶" }));
+      const stopBtn = v.appendChild(h("button", "play", { textContent: "■" }));
+      const repBtn = v.appendChild(h("button", "play", { textContent: "↻" }));
+      stopBtn.setAttribute("aria-label", `Stop ${c.label}`);
+      repBtn.setAttribute("aria-label", `Repeat ${c.label}`);
+      const show = v.appendChild(document.createElement("output"));
+      let x = +c.value, playing = false, repeat = !!c.repeat, run = 0;
+      const draw = () => { show.textContent = String(x); repBtn.setAttribute("aria-pressed", String(repeat)); };
+      if (c.show_repeat === false) repBtn.hidden = true;
+      const label = () => { playBtn.textContent = playing ? "" : "▶"; playBtn.classList.toggle("pause", playing); playBtn.setAttribute("aria-label", `${playing ? "Pause" : "Play"} ${c.label}`); };
+      const halt = () => { playing = false; run++; label(); };
+      // (each start a run of its own: a pause and a resume within one interval leave one timer, not two)
+      const later = (r, t0) => it.waiters.push(() => setTimeout(() => step(r), Math.max(0, every - (performance.now() - t0))));
+      const step = (r) => {
+        if (r !== run) return;
+        if (!playing || !playBtn.isConnected || it.gen !== generation()) return halt();
+        let n = x + by;
+        if (n > hi) { if (!repeat) return halt(); n = lo; }
+        x = n;
+        draw();
+        later(r, performance.now());
+        set(x);
+      };
+      playBtn.onclick = () => {
+        if (playing) return halt();
+        playing = true;
+        const r = ++run;
+        label();
+        // (from its end: back to the start, shown for an interval first)
+        if (x >= hi) { x = lo; draw(); later(r, performance.now()); return set(x); }
+        step(r);
+      };
+      stopBtn.onclick = () => { halt(); x = lo; draw(); set(x); };
+      repBtn.onclick = () => { repeat = !repeat; draw(); };
+      draw();
+      label();
+      it.setters[c.name] = (y) => { x = +y; draw(); it.values[c.name] = x; };
+    } else if (c.kind === "date") {
+      // (a date, a time or both: ISO text; with tz, the page's own offset added, as ipywidgets' DatetimePicker is aware)
+      const type = ["date", "time", "datetime-local"].includes(c.type) ? c.type : "date";
+      const pad = (n) => String(n).padStart(2, "0");
+      const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      const shown = (x) => { if (!x || !c.tz) return String(x ?? "").replace(/(\.\d{3})\d+$/, "$1"); const d = new Date(String(x)); return isNaN(d) ? "" : local(d) + (d.getMilliseconds() ? "." + String(d.getMilliseconds()).padStart(3, "0") : ""); };
+      const sent = (x) => {
+        if (!x || !c.tz) return x;
+        const d = new Date(x), off = -d.getTimezoneOffset(), a = Math.abs(off);
+        return isNaN(d) ? "" : `${local(d)}${off < 0 ? "-" : "+"}${pad(Math.floor(a / 60))}:${pad(a % 60)}`;
+      };
+      const inp = v.appendChild(h("input", "", { type, id, value: shown(c.value) }));
+      // (the widget's step: days for a date, seconds for a time, to the millisecond; a date and time to the second)
+      if (c.step !== undefined && c.step !== "" && Number(c.step) > 0) inp.step = String(Number(c.step));
+      else if (type !== "date") inp.step = "1";
+      if (c.min) inp.min = shown(c.min);
+      if (c.max) inp.max = shown(c.max);
+      it.values[c.name] = c.value ?? "";
+      inp.onchange = () => set(sent(inp.value));
+      it.setters[c.name] = (x) => { inp.value = shown(x); it.values[c.name] = x ?? ""; };
+    } else if (c.kind === "upload") {
+      // (files chosen here are read and sent to the kernel, at most 10 MB together; none is sent to any server)
+      const inp = h("input", "", { type: "file", id, multiple: !!c.multiple, accept: String(c.accept ?? "") });
+      inp.hidden = true;
+      const b = v.appendChild(h("button", "upload", { textContent: `${c.text || "Upload"} (${+c.count || 0})` }));
+      v.appendChild(inp);
+      const note = v.appendChild(h("span", "note"));
+      b.onclick = () => inp.click();
+      const b64 = (buf) => { const u = new Uint8Array(buf); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+      inp.onchange = async () => {
+        const files = [...inp.files];
+        const total = files.reduce((n, f) => n + f.size, 0);
+        if (total > 10 * 1024 * 1024) { note.textContent = "At most 10 MB of files together"; inp.value = ""; return; }
+        note.textContent = "";
+        const value = [];
+        for (const f of files) value.push({ name: f.name, type: f.type, size: f.size, last_modified: f.lastModified, content: b64(await f.arrayBuffer()) });
+        b.textContent = `${c.text || "Upload"} (${value.length})`;
+        inp.value = "";
+        set(value);
+      };
+      it.setters[c.name] = (x) => { it.values[c.name] = x; };
+    } else if (c.kind === "tags") {
+      // (TagsInput and its kinds: the tags, each removed with its ×, added by typing one and Enter)
+      const box = v.appendChild(h("div", "tags"));
+      box.setAttribute("role", "group");
+      box.setAttribute("aria-label", c.label);
+      const allowed = Array.isArray(c.allowed) ? c.allowed.map(String) : [];
+      let tags = Array.isArray(c.value) ? [...c.value] : [];
+      // (colors chosen with the picker, unless only some are allowed: then typed, those suggested)
+      const picker = c.type === "color" && !allowed.length;
+      const inp = h("input", "", { type: picker ? "color" : "text", id, placeholder: picker ? "" : "add…", spellcheck: false });
+      const addBtn = picker ? h("button", "play", { textContent: "+" }) : null;
+      if (addBtn) addBtn.setAttribute("aria-label", `Add to ${c.label}`);
+      if (allowed.length) {
+        const list = h("datalist", "", { id: id + "l" });
+        for (const t of allowed) list.appendChild(h("option", "", { value: t }));
+        v.appendChild(list);
+        inp.setAttribute("list", id + "l");
+      }
+      const draw = () => {
+        box.replaceChildren();
+        tags.forEach((t, i) => {
+          const chip = box.appendChild(h("span", "tag"));
+          if (c.type === "color" && /^#[0-9a-fA-F]{3,8}$|^[a-zA-Z]{3,20}$/.test(String(t))) chip.appendChild(h("span", "swatch")).style.background = String(t);
+          chip.append(String(t));
+          const x = chip.appendChild(h("button", "", { textContent: "×" }));
+          x.setAttribute("aria-label", `Remove ${t}`);
+          x.onclick = () => { tags.splice(i, 1); draw(); set([...tags]); };
+        });
+        box.appendChild(inp);
+        if (addBtn) box.appendChild(addBtn);
+      };
+      const add = () => {
+        const raw = inp.value.trim();
+        if (!raw) return;
+        let t = raw;
+        const num = c.type === "int" || c.type === "float";
+        if (num) {
+          t = Number(raw);
+          if (!Number.isFinite(t) || (c.type === "int" && !Number.isInteger(t))) return;
+          if ((c.min != null && t < +c.min) || (c.max != null && t > +c.max)) return;
+        }
+        if (allowed.length && !(num ? allowed.some((a) => Number(a) === t) : allowed.includes(String(raw)))) return;
+        if (!c.dups && tags.some((u) => String(u) === String(t))) return;
+        tags.push(t);
+        if (!picker) inp.value = "";
+        draw();
+        inp.focus();
+        set([...tags]);
+      };
+      inp.onkeydown = (e) => { if (e.key === "Enter" || (e.key === "," && !picker)) { e.preventDefault(); add(); } else if (e.key === "Backspace" && !inp.value && tags.length) { tags.pop(); draw(); inp.focus(); set([...tags]); } };
+      if (addBtn) addBtn.onclick = add;
+      draw();
+      it.setters[c.name] = (x) => { tags = Array.isArray(x) ? [...x] : []; draw(); it.values[c.name] = [...tags]; };
     } else if (c.kind === "checkbox") {
       const box = v.appendChild(h("input", "", { type: "checkbox", id, checked: !!c.value }));
       box.onchange = () => set(box.checked);
       it.setters[c.name] = (x) => { box.checked = !!x; it.values[c.name] = !!x; };
     } else if (c.kind === "color") {
-      const inp = v.appendChild(h("input", "", { type: "color", id, value: c.value }));
-      inp.oninput = () => set(inp.value);
-      it.setters[c.name] = (x) => { inp.value = x; it.values[c.name] = x; };
+      // (the color as text, typed as hex or a CSS name, and its swatch, which opens Sagebrush's color picker
+      // (web/color-picker.ts): the color follows a drag in it, as a slider's value does)
+      const box = v.appendChild(h("span", "colorpick"));
+      const txt = box.appendChild(h("input", "", { type: "text", id, spellcheck: false, autocomplete: "off" }));
+      const swatch = box.appendChild(h("button", "swatch", { type: "button" }));
+      swatch.setAttribute("aria-haspopup", "dialog");
+      let cur = "", picker = null;
+      const show = (x) => {
+        cur = String(x ?? "");
+        txt.value = cur;
+        swatch.style.background = parseColor(cur) ? cur : "transparent";
+        swatch.setAttribute("aria-label", `${c.label ? c.label + ": " : ""}${cur}. Choose a color`);
+      };
+      show(c.value);
+      // (Sage's color_selector takes hex only (its spec says so): what is typed is sent as #rrggbb, and shown so)
+      const pick = (x) => { const v = c.hex ? toHex(parseColor(x) ?? { r: 0, g: 0, b: 0 }) : x; show(v); set(v); };
+      swatch.onclick = () => {
+        if (picker && openPicker() === picker) { picker.close(); picker = null; return; }
+        // (Esc puts back the color it opened with as it was written: "blue", not its hex)
+        const opened = cur, openedHex = parseColor(opened) ? toHex(parseColor(opened)) : null;
+        picker = openColorPicker({ anchor: swatch, value: cur, label: c.label, input: pick, close: (x, reverted) => { if (reverted && x === openedHex && cur !== opened) pick(opened); } });
+      };
+      txt.onchange = () => { const x = txt.value.trim(); if (!parseColor(x)) { txt.value = cur; return; } pick(x); };
+      // (Python's correction of a value sent from the page redraws the whole control (updateInteract), which closes a
+      // picker open for it: closePickerWithin; this setter is for a redraw in place)
+      it.setters[c.name] = (x) => { show(x); it.values[c.name] = x; };
     } else {
-      const inp = v.appendChild(h("input", "", { type: "text", id, value: c.value, spellcheck: false }));
-      inp.onchange = () => set(inp.value);
-      it.setters[c.name] = (x) => { inp.value = x; it.values[c.name] = String(x); };
+      // (a text box: Text, a Textarea (rows), a Password, a Combobox (options suggested))
+      const inp = v.appendChild(c.rows ? h("textarea", "", { id, value: c.value, rows: Math.max(1, Math.min(40, +c.rows)), spellcheck: false })
+        : h("input", "", { type: c.password ? "password" : "text", id, value: c.value, spellcheck: false }));
+      if (c.placeholder) inp.placeholder = String(c.placeholder);
+      if (Array.isArray(c.options) && c.options.length) {
+        const list = v.appendChild(h("datalist", "", { id: id + "l" }));
+        for (const o of c.options) list.appendChild(h("option", "", { value: String(o) }));
+        inp.setAttribute("list", id + "l");
+      }
+      if (c.password) inp.autocomplete = "off";
+      // (Combobox's ensure_option: text that isn't one of the options is not taken; the box shows the value again)
+      let kept = String(c.value ?? "");
+      inp.onchange = () => {
+        if (c.ensure && Array.isArray(c.options) && !c.options.map(String).includes(inp.value)) { inp.value = kept; return; }
+        kept = inp.value;
+        set(inp.value);
+      };
+      it.setters[c.name] = (x) => { inp.value = x; kept = String(x); it.values[c.name] = String(x); };
     }
   }
-  function changed(it) {
+  // One trailing move per fallback interpreter. Only consecutive changes to the same
+  // control can replace it, even when several controls share an interact.
+  // Clicks and multi-control changes have no coalescing key.
+  const lastMoves = new WeakMap();
+  function flushMove(last) {
+    if (!last?.pending) return;
+    const { it, pending } = last;
+    if (it.gen === generation() && interacts.get(it.el.dataset.key) === it) it.enqueue(pending);
+    else it.edits.delete(last.name);
+  }
+  // The values sent, with which options each choice was made among (its control's `rev`): Python drops a choice made
+  // among options it has replaced meanwhile (lib/_interact.py _update).
+  function withRevs(it, values) {
+    const revs = Object.keys(values).filter((n) => Number.isInteger(it.ctls[n]?.sbSpec?.rev)).map((n) => [n, it.ctls[n].sbSpec.rev]);
+    return revs.length ? { ...values, $rev: Object.fromEntries(revs) } : values;
+  }
+  function changed(it, names = [], click = false) {
+    // (one forgotten (its notebook replaced, the page destroyed, its output replaced) sends nothing more: a change
+    // queued while it ran, an upload read after)
+    if (interacts.get(it.el?.dataset.key) !== it) {
+      it.dirty = false;
+      for (const w of it.waiters.splice(0)) w(); // (a setInteract waiting on it settles)
+      return;
+    }
     if (!kernel || it.gen !== generation()) {
       it.out.replaceChildren();
       appendText(it.out, "The interpreter restarted: run this cell again.\n", true);
       for (const w of it.waiters.splice(0)) w();
       return;
     }
-    if (it.busy) {
+    const fb = fallbackOf(kernel);
+    let move;
+    if (fb?.owns(it.iid)) {
+      // Only send this edit. A queued form would replay siblings that Python
+      // changed in the meantime (a link, or a button resetting a slider).
+      const name = !click && names.length === 1 ? names[0] : null;
+      const values = withRevs(it, Object.fromEntries(names.map(n => [n, it.values[n]])));
+      const edit = { names }; // local identity for redraws, never sent to the frame
+      it.edits ??= new Map();
+      for (const n of names) it.edits.set(n, edit);
+      move = { values, edit };
+      const last = lastMoves.get(fb);
+      if (name != null && last?.it === it && last.name === name) {
+        last.pending = { values: structuredClone(values), edit };
+        return;
+      }
+      flushMove(last);
+      lastMoves.set(fb, { it, name });
+      if (it.busy) return it.enqueue(move);
+    } else {
+      // (what was changed here since the values Python has: a redraw it sends before it has these keeps them)
+      it.newer ??= new Set();
+      for (const n of names) it.newer.add(n);
+    }
+    if (!move && it.busy) {
       it.dirty = true;
       // (a rerun already showing its output is superseded: interrupted, what it still prints dropped, and the
       // latest values run when it has stopped; only where a Stop keeps the interpreter and stops nothing else)
       if (it.streaming && !it.superseded && kernel.pending?.size === 1 && (kernel.interruptFlag || kernel.worker?.interrupt)) {
         it.superseded = true;
         it.buffer = document.createElement("div");
+        it.buffer.sbBufferOf = it;
         kernel.interrupt(STOP_MESSAGE);
       }
       return;
     }
-    it.busy = true;
-    it.buffer = document.createElement("div");
-    // (the cell showing it, unless the cell itself is being run)
-    const cell = it.out.closest(".cell")?.cell;
-    const own = cell && !cell.el.classList.contains("queued") && !cell.el.classList.contains("running") ? cell : null;
-    if (own) {
-      it.cell = own;
-      own.interactRun = it;
-      own.el.classList.add("queued");
-      runBegan(own);
-      armStop(own);
-    }
+    // A flushed move joins the kernel queue immediately. Callbacks on this
+    // interact share a sink, each taking over its buffer and timer in turn.
+    let own, queued = 0;
+    const begin = () => {
+      it.busy = true;
+      it.buffer = document.createElement("div");
+      it.buffer.sbBufferOf = it;
+      // (the cell showing it, unless the cell itself is being run)
+      const cell = it.out.closest(".cell")?.cell;
+      own = cell && !cell.el.classList.contains("queued") && !cell.el.classList.contains("running") ? cell : null;
+      if (own) {
+        it.cell = own;
+        own.interactRun = it;
+        own.el.classList.add("queued");
+        runBegan(own);
+        armStop(own);
+      }
+    };
+    begin();
     let swap = 0;
     const ours = () => own && own.interactRun === it;
     // (the run is over: the cell shows its time, or nothing if it didn't finish)
@@ -1273,16 +1939,28 @@ export function createNotebook(root, opts = {}) {
       own.time.title = "";
       own.time.textContent = ms == null ? "" : `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`;
     };
-    const finish = () => {
+    const finish = (stopped = false) => {
       it.busy = false;
       it.streaming = false;
+      const last = fb && lastMoves.get(fb);
+      if (last?.it === it && (stopped || !queued)) {
+        lastMoves.delete(fb);
+        if (!stopped) flushMove(last);
+        else if (last.pending) it.edits.delete(last.name);
+      }
+      if (queued) {
+        queued--;
+        begin();
+        return sink.start();
+      }
+      it.enqueue = null;
       if (it.dirty) { it.dirty = false; return changed(it); }
       for (const w of it.waiters.splice(0)) w();
     };
     // (where its output goes now: the buffer until it is shown, then the interact's own output)
     const box = () => it.buffer ?? it.out;
     const ik = kernel;
-    ik.interact(it.iid, it.values, {
+    const sink = {
       start() {
         const t0 = performance.now();
         if (ours()) {
@@ -1293,6 +1971,7 @@ export function createNotebook(root, opts = {}) {
         }
         swap = setTimeout(() => {
           if (!it.buffer || it.superseded) return;
+          forgetInteracts(it.out);
           it.out.replaceChildren(...it.buffer.childNodes);
           it.buffer = null;
           it.streaming = true;
@@ -1300,8 +1979,8 @@ export function createNotebook(root, opts = {}) {
       },
       out: (text, isErr) => appendText(box(), text, isErr),
       display: (b, md) => appendDisplay(box(), b, md, false, !!ik?.remote),
-      interact: (spec) => renderInteract(box(), spec),
-      clear: () => box().replaceChildren(),
+      interact: (spec) => renderInteract(box(), spec, !!ik?.remote, ik),
+      clear: () => { forgetInteracts(box()); box().replaceChildren(); },
       input: (prompt, reply) => askInput(box(), prompt, reply),
       done(ms, info) {
         if (it.superseded) {
@@ -1310,27 +1989,50 @@ export function createNotebook(root, opts = {}) {
           end(null);
           return finish();
         }
-        if (it.buffer) it.out.replaceChildren(...it.buffer.childNodes);
+        if (it.buffer) { forgetInteracts(it.out); it.out.replaceChildren(...it.buffer.childNodes); }
         it.buffer = null;
         end(ms);
         // (a Stop: the changes made while it ran are dropped with it)
-        if (info?.interrupted) it.dirty = false;
+        if (info?.interrupted) { it.dirty = false; it.newer = null; }
         // widgets are inputs: the cells reading the ones that changed rerun (not the cell showing them)
         if (info?.names?.length && reactive() && kernel.reactive) {
           const owner = it.out.closest(".cell")?.cell;
           kernel.reactive.namesChanged(info.names, owner ? [owner.id] : []);
         }
-        finish();
+        finish(info?.interrupted);
       },
-      stopped(message) { end(null); it.buffer = null; it.superseded = false; appendText(it.out, message, true); it.dirty = false; finish(); },
-    }, { figures: figures() });
+      stopped(message) { end(null); it.buffer = null; it.superseded = false; appendText(it.out, message, true); it.dirty = false; it.newer = it.sent = null; finish(true); },
+    };
+    if (move) {
+      const send = ({ values, edit }, start) => {
+        const clear = () => {
+          for (const n of edit.names) if (it.edits.get(n) === edit) it.edits.delete(n);
+        };
+        ik.interact(it.iid, values, { ...sink, start, edit,
+          done(ms, info) { clear(); sink.done(ms, info); },
+          stopped(message) { clear(); sink.stopped(message); },
+        });
+      };
+      it.enqueue = (next) => { queued++; send(next, undefined); };
+      return send(move, sink.start);
+    }
+    it.sent = it.newer;
+    it.newer = null;
+    ik.interact(it.iid, withRevs(it, it.values), { ...sink, start() { it.sent = null; sink.start(); } }, { figures: figures(), ...(it.unkept ? { unkept: { ...it.unkept } } : {}) });
   }
 
   // ---------------------------------------------------------- running cells
+  // (the whole cell's height, not its output's: an empty output and an empty time line take no room at all)
+  function holdHeight(cell) {
+    // (its exact height, fractions of a pixel too: offsetHeight rounds, and the page below moved by the remainder)
+    const h = cell.el.getBoundingClientRect().height;
+    if (h > 0) cell.el.style.minHeight = `${h}px`;
+  }
   // (the count a cell is saved with: a queued cell's ([*]) is the one it had, its outputs still that run's until its own
   //  run starts and clears them (execCell, the scheduler's queued status), as Jupyter keeps a queued cell's count)
   const countText = (c) => (c.n.textContent === "[*]" && c.nBefore !== undefined ? c.nBefore : c.n.textContent);
   function settle(cell) {
+    cell.el.style.minHeight = "";
     clearInterval(cell.timer);
     disarmStop(cell);
     cell.el.classList.remove("queued", "running");
@@ -1523,9 +2225,14 @@ export function createNotebook(root, opts = {}) {
     // the notebook, a person or an agent, sees it (graph()'s "failed"); a warning isn't an error, nor is a Stop)
     const rRun = mode === "r" || mode === "gnur";
     const rFailed = (info) => rRun && !!info?.error && !info?.interrupted;
+    let swapClear = 0;
     const clear = () => {
       if (cleared) return;
+      clearTimeout(swapClear);
       cleared = true;
+      // (the output's height held while the cell runs again: its new output, usually as tall, fills it in place, and
+      // nothing below moves up and back down, as it did on every slider move; let go when the run ends: settle)
+      holdHeight(cell);
       forgetInteracts(cell.out);
       cell.out.textContent = "";
       cell.nBefore = undefined;
@@ -1538,9 +2245,14 @@ export function createNotebook(root, opts = {}) {
       clearProblem(cell);
       cell.el.classList.remove("cancelled", "error", "edited");
     };
+    // (a rerun a widget's move caused, of a cell showing output: its old output stays until the new one's first part
+    //  arrives (or INTERACT_SWAP_MS, or the run's end), then is replaced in the same step: dragging a slider never
+    //  flashes the cell empty between frames, as an interact's own area never does)
+    const deferClear = !viaWave && !!runK?.reactive?.widgetDriven?.has(cell.id) && cell.out.childNodes.length > 0;
     // A board replay may spend seconds loading a new fallback runtime.
     // Keep the previous result until its first replacement, or a silent end.
-    const keep = opts.keepFallbackOutput && isFallback();
+    const replay = opts.keepFallbackOutput && isFallback();
+    const keep = replay || deferClear;
     // (a Run all's run (stopGroup) keeps the cell's outputs and count until it starts (start clears them): one the
     // interpreter skips, after an earlier cell of the Run all failed, ends as it was, as a cell Jupyter's Run all
     // doesn't reach keeps its saved outputs and execution count)
@@ -1563,10 +2275,13 @@ export function createNotebook(root, opts = {}) {
       // (its output now none this interpreter computed: graph()'s "not run", as its prompt says)
       kernel?.ran?.delete(cell.id);
       kernel?.ended?.delete(cell.id);
+      // (no run follows to let go of the held height: let go now)
+      cell.el.style.minHeight = "";
       return Promise.resolve({ ok: true, ms: 0 });
     }
     if (!kernel) {
       clear();
+      cell.el.style.minHeight = "";
       appendText(cell.out, "(no kernel: this notebook cannot run code)\n", true);
       return Promise.resolve({ ok: false, ms: 0, stopped: true });
     }
@@ -1593,7 +2308,7 @@ export function createNotebook(root, opts = {}) {
     });
     // (a run of this cell is on its way: unqueue() leaves its marks and Stop alone until it ends)
     // (the cell object counted, not `cell` as done() may rebind it to the one a reopened notebook shows)
-    const counted = cell, input = store?.recorder?.input;
+    const counted = cell, input = store?.inputJournal;
     // Only a started run owns the output. A queued Run all cell still shows the previous run.
     const replaceOutput = () => { clear(); counted.executing = executed; };
     let started = false, below;
@@ -1605,6 +2320,7 @@ export function createNotebook(root, opts = {}) {
         if (i >= 0) below = new Set(all.slice(i + 1).map((c) => c.id));
       }
       (k.lastCellRun ??= new Map()).set(cell.id, executed.token);
+      dropParked(k.parked?.get(cell.id));
       counted.ranHere = true;
       k.parked?.delete(cell.id);
     };
@@ -1622,7 +2338,8 @@ export function createNotebook(root, opts = {}) {
     return cellSeed(cell).then((seed) => new Promise((resolve) => send(code, { mode: runMode, cell: cell.id, count: ((n) => cell.position ?? n)(countNow()), forget, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}), figures: figures(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(extra ?? {}) }, {
       start() {
         begin();
-        if (!keep) replaceOutput();
+        if (deferClear && !replay) swapClear = setTimeout(replaceOutput, INTERACT_SWAP_MS);
+        else if (!keep) replaceOutput();
         cell.el.classList.replace("queued", "running");
         const t0 = (cell.t0 = performance.now());
         cell.timer = setInterval(() => {
@@ -1711,6 +2428,7 @@ export function createNotebook(root, opts = {}) {
           }
           forgetInteracts(live.out);
           live.out.replaceChildren(...cell.out.childNodes);
+          adoptInteracts(live.out);
           setHostOutputs(live, !!k?.remote); // (the outputs moved here are the run's: its kernel's mark with them)
           settle(live);
           freshen(live);
@@ -1730,6 +2448,7 @@ export function createNotebook(root, opts = {}) {
       },
       stopped(message, title = STOPPED_TITLE) {
         unsent();
+        if (deferClear && !replay) clear();
         // (a running cell whose interpreter was ended, Stop's last resort:
         // how long it ran, and why it stopped, rather than no time at all)
         // (less any wait for a person at input(), as for a finished run)
@@ -1749,6 +2468,9 @@ export function createNotebook(root, opts = {}) {
       },
       skipped(info) {
         unsent();
+        // (a deferred clear (a widget's rerun) that never started: the old output goes now, as without one, never left
+        //  under a [ ] as if this run had made it)
+        if (deferClear && !grouped && !replay) clear();
         settle(cell);
         if (grouped && !cleared) {
           setPrompt(cell, before === "[*]" ? cell.nBefore ?? "[ ]" : before);
@@ -2280,7 +3002,7 @@ export function createNotebook(root, opts = {}) {
   }
   // execCommand sends its input event synchronously, with type insertText.
   function insertCompletion(cell, text) {
-    const input = store?.recorder?.input;
+    const input = store?.inputJournal;
     if (input) input.completing = cell.ta;
     try { document.execCommand("insertText", false, text); }
     finally { if (input) input.completing = null; }
@@ -2378,8 +3100,11 @@ export function createNotebook(root, opts = {}) {
   function setText(cell, text) {
     cell.ta.value = text;
     cell.version = Object.freeze({ text: cell.ta.value });
+    fitNote(cell);
     cell.given = /\r/.test(text) ? text : null;
   }
+  // (its file's text, noted when that has other line ends (nbformat.js), goes with the text it was of)
+  const fitNote = (cell) => { cell.metadata = fitSource(cell.metadata, cell.ta.value); };
   // (a cell's text as saved: the editor ends every line in LF; a raw cell's is kept as it was given while it isn't edited)
   const textOf = (cell) => (cell.type === "raw" && cell.given?.replace(/\r\n?/g, "\n") === cell.ta.value ? cell.given : cell.ta.value);
   function addCell(code = "", where = null, focus = false, type = "code", id = null) {
@@ -2397,7 +3122,7 @@ export function createNotebook(root, opts = {}) {
     setText(cell, code);
     cell.ta.readOnly = locked();
     // (typing and execCommand edits: a new text version first)
-    cell.ta.addEventListener("input", () => { cell.version = Object.freeze({ text: cell.ta.value }); autosize(cell.ta); paint(cell); refilter(cell); markEdited(cell); });
+    cell.ta.addEventListener("input", () => { cell.version = Object.freeze({ text: cell.ta.value }); fitNote(cell); autosize(cell.ta); paint(cell); refilter(cell); markEdited(cell); });
     // (an image pasted or dropped into a Markdown cell: before the editor's own paste, which takes text only)
     el.addEventListener("paste", (e) => takeImages(cell, e), true);
     el.addEventListener("drop", (e) => takeImages(cell, e), true);
@@ -2667,17 +3392,19 @@ export function createNotebook(root, opts = {}) {
     if (t.next?.isConnected) t.next.before(t.el);
     else if (t.prev?.isConnected) t.prev.after(t.el);
     else cellsEl.appendChild(t.el);
+    adoptInteracts(t.el); // (a widget its run drew while it was deleted)
     relabel();
     select(t.el.cell);
     announce("Cell restored");
     reactiveSync();
   }
-  function paste(cell, above) {
+  function paste(cell, above, e) {
     if (!clip) return;
     let at = cell, first = null;
     for (const c of above ? [...clip].reverse() : clip) {
       const n = addCell(c.code, above ? { before: (first ?? at).el } : { after: at.el }, false, c.type);
       if (keepsAttachments(n.type)) n.attachments = copyAttachments(c.attachments);
+      store?.inputJournal?.pasteCell(e, n.id, n.ta.value);
       if (n.type === "markdown") renderMd(n);
       if (above) first = n; else at = n;
     }
@@ -2719,7 +3446,7 @@ export function createNotebook(root, opts = {}) {
           case "d": if (twice("d")) remove(cell, true); break;
           case "z": undelete(); break;
           case "x": clip = [{ type: cell.type, code: cell.ta.value, attachments: copyAttachments(cell.attachments) }]; remove(cell, true); break;
-          case "v": paste(cell, e.shiftKey); break;
+          case "v": paste(cell, e.shiftKey, e); break;
           case "m": if (e.shiftKey) merge(cell); else if (cell.type !== "markdown") { setType(cell, "markdown"); schedule(); select(cell); } break;
           case "y": if (cell.type !== "code") { setType(cell, "code"); schedule(); select(cell); } break;
           case "r": if (cell.type !== "raw") { setType(cell, "raw"); schedule(); select(cell); } break;
@@ -3059,6 +3786,7 @@ export function createNotebook(root, opts = {}) {
         typed = true; cell.blocksText = v; setText(cell, v); cell.ta.dispatchEvent(new Event("input"));
       },
       onKey: (e) => mdKey(cell, e),
+      onBlockKey: (e, from, to) => { if (!locked()) store?.inputJournal?.blockKey(e, cell.id, from, to); },
       onEdge: (up) => { const to = up ? prevCell(cell) : nextCell(cell); if (!to) return false; edit(to, up ? "end" : "start"); return true; },
     });
     cell.blocks = b;
@@ -3256,37 +3984,51 @@ export function createNotebook(root, opts = {}) {
   const failed = new Map();
   // (documents whose unsaved edits were discarded (discardUnsaved): a save of theirs still out keeps nothing when it fails)
   const discarded = new WeakSet();
+  // (the notebook last shown, let go while its cells stay on screen, until another is shown: `key` its showing, `st` its
+  // store, `typed`)
+  let onScreen = null;
   let failures = 0; // (each failure numbered: the later of two)
   function saveFailed(mine, st, sent, json, seq, afterMerge, autosaveId, error) {
     if (discarded.has(mine)) return;
     if ((failed.get(mine)?.seq ?? 0) > seq) return;
     failed.set(mine, { st, sent, json, seq, afterMerge, autosaveId, error, landed: landed.get(saveKey(st)) ?? 0, n: ++failures });
     outstanding.add(mine);
-    // (the last text of a notebook left that is shown again (follow): unsaved here too, so the next flush sends it,
-    // unless a save of its own is on its way, which answers for both)
-    if (seq === mine.saveSeq && mine.followers?.has(shown) && !shown.inflight) lastJson = null;
+    // (its latest save: due again, also if what is shown was taken as stored meanwhile (applyRemote), else it would be
+    // said not to be saved, and sent by nothing, until the next edit; so is the last text of a notebook left that is
+    // shown again (follow), unless a save of its own is on its way, which answers for both)
+    if (seq === mine.saveSeq && (mine === shown || (mine.followers?.has(shown) && !shown.inflight))) lastJson = null;
   }
+  // (whether a save of `mine` has nothing but what its notebook had stored when it was last read or saved)
+  const nothingNew = (mine, { cells: list, mode: m, name, metadata }) => !!mine.synced && !failed.has(mine) && JSON.stringify(baseOf(m, list)) === JSON.stringify(mine.synced.doc) && name === mine.synced.meta?.name && same(metadata, mine.synced.meta?.metadata);
   function saveSucceeded(mine, seq) {
+    aside.delete(mine);
     if (unkept.get(mine)?.why?.shown) unkept.delete(mine); // (an earlier text of it, refused, its copy not kept)
     if ((failed.get(mine)?.seq ?? Infinity) <= seq) failed.delete(mine);
   }
+  // (`left`: of a notebook left, which stands until what it had is saved or kept (unsaved), whatever is said of the one
+  // shown)
+  const leftSays = (doc, why) => `not saved: ${doc.name ?? "a notebook"}, a notebook you left: ${why}`;
+  const sayLeft = (doc, why) => emit("saved", leftSays(doc, why), { left: true });
+  const unkeptSays = (doc, what, e) => `not saved: ${doc.name ?? "a notebook"} ${what}, and your changes to it couldn't be kept (${e?.message ?? e})`;
   // (`why`: absent for a conflict (changed elsewhere); for a save refused or failed again when sent once more,
   // { refused, message }, passed to the page so that what it names and says is what happened)
+  const aside = new WeakMap(); // (a document whose last save was kept as a copy only, until one of it is made: saveFailure)
   async function keepDetached(key, doc, theirs, why = null) {
     if (discarded.has(key)) return;
     const what = why ? `couldn't be saved${why.shown ? "" : " after it was closed here"} (${why.refused ? "refused" : "failed"}: ${why.message})` : "changed elsewhere after it was closed here";
     try {
       if (!detachedConflict) throw new Error(`${what}, and not kept`);
       await detachedConflict(doc, theirs, key, why);
+      aside.set(key, new Error(`${doc.name ?? "a notebook"} ${what}: your changes are in a copy`));
       unkept.delete(key);
       leftSettled(key);
       guard();
     } catch (e) {
-      unkept.set(key, { doc, theirs, why, error: e ?? new Error("not kept") });
+      unkept.set(key, { doc, theirs, why, error: e ?? new Error("not kept"), says: unkeptSays(doc, what, e) });
       outstanding.add(key);
       leftChanged();
       guard();
-      emit("saved", `not saved: ${doc.name ?? "a notebook"} ${what}, and your changes to it couldn't be kept (${e?.message ?? e})`);
+      emit("saved", unkeptSays(doc, what, e), { left: !(why?.shown && key === shown) });
     }
   }
   const cellType = (c) => (c.type === "markdown" || c.type === "raw" ? c.type : "code");
@@ -3324,9 +4066,8 @@ export function createNotebook(root, opts = {}) {
   // A revision can have independent cell and result counts, or none. Remember just the
   // numbers beside the merge keys, without retaining another copy of the output bundles.
   const countsOf = (c) => ({ n: c.n ?? null, results: c.outputs?.map((o) => o.execution_count) });
-  const syncedOf = (rev, { cells: list, mode: m, metadata }, stored = list) => ({
-    figures: metadata?.sagebrush?.figures,
-    rev, cells: new Map((list ?? []).map((c, i) => [c.id, { ...cellKey(c), ...countsOf(stored[i] ?? c) }])), doc: baseOf(m, list),
+  const syncedOf = (rev, { cells: list, mode: m, rev: _r, baseRev: _b, ...rest }, stored = list) => ({
+    meta: rest, rev, cells: new Map((list ?? []).map((c, i) => [c.id, { ...cellKey(c), ...countsOf(stored[i] ?? c) }])), doc: baseOf(m, list),
   });
   // How this notebook's figures are shown (the page's Figures choice, in every language): "auto" (an SVG, or a sharp
   // PNG for one whose SVG would be over 1 MiB), "svg" or "png"; kept in the notebook's metadata, sagebrush.figures,
@@ -3339,7 +4080,8 @@ export function createNotebook(root, opts = {}) {
   // m with sagebrush.figures set to f in its metadata (undefined: removed), and no empty metadata left; m itself unchanged
   function withFigures(m, f) {
     const { metadata, ...r } = m;
-    const md = { ...(metadata ?? {}) }, sb = { ...(md.sagebrush ?? {}) };
+    const md = { ...(metadata ?? {}) }, sb = isObject(md.sagebrush) ? { ...md.sagebrush } : {};
+    if (f === undefined && !("figures" in sb)) return m;
     if (f === undefined) delete sb.figures;
     else sb.figures = f;
     if (Object.keys(sb).length) md.sagebrush = sb;
@@ -3385,6 +4127,7 @@ export function createNotebook(root, opts = {}) {
     function release() {
       result.pending = false;
       if (k.parked?.get(cell.id) !== result) return;
+      dropParked(result);
       k.parked.delete(cell.id);
       if (currentRun(k, cell.id, result.executed)) forgetRun(k, cell.id);
     }
@@ -3426,14 +4169,22 @@ export function createNotebook(root, opts = {}) {
       // The predecessor may have committed while this save waited in the queue.
       before = targetOf(withLateResult(mine, doc));
       const writer = store?.id === doc.id ? store : st;
-      const reopen = writer.journaled && writer.released;
+      // (one let go that still has saves to wait for, those queued behind this one, still writes: waiting for it to be
+      // done would be waiting for them, and they for this. A release meanwhile waits for this one too)
+      const turn = writer.queued?.(true) ?? null, reopen = writer.journaled && writer.released && !turn;
       try {
         if (reopen) await writer.draining;
-        const opts = { patches: writer.patches, recover: reopen ? () => writer.load() : null };
+        const opts = { patches: writer.patches, recover: reopen ? () => writer.load() : null, turn };
         return await saveResult(writer, opts);
       } finally {
         if (result.pending) release();
-        if (reopen) await writer.release();
+        turn?.();
+        // (a save queued behind this one meanwhile (one that failed before, sent again by saved()) is waited for by the
+        // release, and waits for this: it lets go after that one)
+        if (reopen) {
+          const gone = writer.release();
+          if (writer.saving) gone.catch(() => {}); else await gone;
+        }
       }
     } };
     function liveTarget() {
@@ -3475,11 +4226,15 @@ export function createNotebook(root, opts = {}) {
           } else if (kernel?.parked?.get(cell.id) === result) {
             kernel.parked.delete(cell.id);
             if (c) showResult(c, result);
-            else if (!cellById(cell.id)?.execs) forgetRun(k, cell.id);
+            else {
+              dropParked(result);
+              if (!cellById(cell.id)?.execs) forgetRun(k, cell.id);
+            }
           } else if (c && kernel !== k) {
             // Reopened with another interpreter: shown as well, but stale, as this one never ran it. Left out, the
             // next save would write the cell as shown, without the result, over the record.
             forgetRun(kernel, cell.id);
+            result.shown = true;
             showResult(c, result);
           }
           // A save queued behind this write must take a fresh snapshot, including edits
@@ -3529,14 +4284,14 @@ export function createNotebook(root, opts = {}) {
   function snapshot() {
     return {
       ...meta, mode,
-      cells: cells().map((c) => ({
+      cells: fitCells(cells().map((c) => ({
         ...(c.type === "markdown"
           ? { id: c.id, type: "markdown", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
           : c.type === "raw"
             ? { id: c.id, type: "raw", code: textOf(c), ...(c.attachments ? { attachments: c.attachments } : {}) }
             : { id: c.id, ...resultOf(c), ...(c.ms != null ? { ms: c.ms } : {}) }),
         ...(c.metadata ? { metadata: c.metadata } : {}),
-      })),
+      }))),
     };
   }
   // Changes (edits, cells added, moved or removed, new output) are reported
@@ -3693,7 +4448,7 @@ export function createNotebook(root, opts = {}) {
         const base = mine.synced?.rev;
         // (`stamp`: where this document is in its store's one order (I1): an older one never replaces a newer one there,
         //  whichever showing of the document asked for it)
-        const opts = { base: mine.synced?.doc ?? null, ...(autosaveId ? { autosaveId } : {}), ...(stamp !== undefined ? { stamp } : {}), ...(afterMerge ? { afterMerge } : {}), ...(entry.committed ? { committed: entry.committed } : {}) };
+        const opts = { base: mine.synced?.doc ?? null, ...(turn ? { turn } : {}), ...(autosaveId ? { autosaveId } : {}), ...(stamp !== undefined ? { stamp } : {}), ...(afterMerge ? { afterMerge } : {}), ...(entry.committed ? { committed: entry.committed } : {}) };
         try { return Promise.resolve(st.save(base !== undefined ? { ...sent, baseRev: base } : sent, opts)); } catch (e) { return Promise.reject(e); }
       };
       // (waiting behind an earlier save: the store is told of this newer document now, so it is kept (a draft) and is
@@ -3705,7 +4460,10 @@ export function createNotebook(root, opts = {}) {
       const key = saveKey(st), before = unsettled.get(key);
       if (before) { try { st.noteQueued?.(doc, stamp); } catch { /* (a store's own error: the save still follows) */ } }
       // (started at once when no earlier save of this notebook is pending)
+      // (one that waits: the journal's store told, so a release of it meanwhile waits for this save too)
+      const turn = before ? st.queued?.() ?? null : null;
       const p = before ? before.then(start) : start();
+      if (turn) p.then(turn, turn);
       const others = savesPending++ ? saveChain : null;
       const done = p.then((t) => {
         if (t?.superseded) return saveSucceeded(mine, seq);
@@ -3746,10 +4504,14 @@ export function createNotebook(root, opts = {}) {
           // takeover's moment, while another tab writes; this page follows, and reloads the document when it writes
           // again, the keys typed meanwhile passed on (web/page/handover.ts): nothing to say or send again, as flush
           // sends nothing while it follows; a store let go (another notebook opened) is a failed save, as any)
-          if (st.journaled && !st.released && (!st.writer || !st.ready)) return;
+          // (only the one shown and attached: one left, or let go to be opened again, is a failed save too, if it had
+          // anything that isn't stored)
+          if (((mine === shown && store === st) || nothingNew(mine, sent)) && st.journaled && !st.released && (!st.writer || !st.ready)) return;
           // (for any notebook, shown or just left, as a thrown one is: saved() names it; said only for the one shown)
           saveFailed(mine, st, sent, json, seq, afterMerge, autosaveId, Object.assign(new Error(refused.replace(/^not saved:?\s*/, "") || "not saved"), { refused: true }));
-          if (mine !== shown || store !== st) return;
+          // (one left meanwhile: held until saved() sends it again (or keeps it as a copy), and said, as a thrown one is)
+          if (mine !== shown) return sayLeft(sent, refused.replace(/^not saved:?\s*/, ""));
+          if (store !== st) return;
           emit("saved", refused);
           return;
         }
@@ -3782,6 +4544,7 @@ export function createNotebook(root, opts = {}) {
         if (e?.busy && seq !== mine.saveSeq) return;
         if (e?.busy) { busy.set(mine, seq); mine.busyError = e; mine.busySeq = seq; }
         saveFailed(mine, st, sent, json, seq, afterMerge, autosaveId, e ?? new Error("not saved"));
+        if (mine !== shown) return sayLeft(sent, e?.message ?? e);
         emit("saved", "not saved: " + (e?.message ?? e));
       }).finally(() => {
         const rest = underWay.get(underWayKey)?.filter((e) => e !== entry);
@@ -3801,8 +4564,10 @@ export function createNotebook(root, opts = {}) {
     // Keep the busy retries first, in lock refusal order. A busy save is also in failed:
     // queue it just once, even though queueSave clears its busy flag.
     for (const m of new Set([...busy.keys(), ...failed.keys()])) {
+      // (a later save of it still under way answers first: this older text sent after it would take its place)
+      for (let i = 0; m.inflight && i < 5; i++) await saveChain;
       let f = failed.get(m);
-      if (!f || m === shown) continue;
+      if (!f || m === shown || m.inflight) continue;
       // (a file has no revision to check. Its saves still under way first; then, if a save of it succeeded since, it is
       // shown again (or being read to be), or a later text of it failed too, this one is kept as a copy, never written
       // over that; changed by anything else, its store refuses it, and it is kept so by its save)
@@ -3891,7 +4656,7 @@ export function createNotebook(root, opts = {}) {
   // its saves finish first. Notebooks left are the page's own prompt's, as before)
   // (`lost`: the shown notebook's last save failed, or was refused with its text kept nowhere else)
   const lost = () => failed.has(shown) || unkept.has(shown);
-  const unsaved = (dirty) => typed && !!store && !store.readOnly && !!(savesPending || lost() || busy.size || dirty());
+  const unsaved = (dirty) => typed && !!store && (!store.readOnly || lost()) && !!(savesPending || lost() || busy.size || dirty());
   root.addEventListener("input", (e) => { if (e.isTrusted) typed = true; }, true);
   // (armed at once: such a key or click may change nothing that schedules a save, so nothing else would call guard())
   for (const t of ["keydown", "pointerdown", "paste", "drop"]) root.addEventListener(t, (e) => { if (e.isTrusted && store && (lost() || busy.size)) { typed = true; guard(); } }, true);
@@ -3912,7 +4677,7 @@ export function createNotebook(root, opts = {}) {
   }
 
   function fill(cell, c) {
-    cell.metadata = c.metadata ?? null;
+    cell.metadata = fitSource(c.metadata, cell.ta.value) ?? null;
     showManual(cell);
     // (a raw cell isn't rendered, but its attachments are its content as a Markdown cell's are: kept, so a save keeps
     //  them, #21909)
@@ -3935,6 +4700,7 @@ export function createNotebook(root, opts = {}) {
     fileFolder = images?.folder?.() ?? null;
     imageUrls?.clear(fileFolder);
     loading = true;
+    onScreen = null;
     shown = { synced: null, remoteSeen: 0 }; // (another document: its own)
     leftChanged();
     pixels = new PixelBudget();
@@ -3944,6 +4710,13 @@ export function createNotebook(root, opts = {}) {
     kernel?.remoteGate?.documentReplaced(); // (another document: approvals and records start over)
     setMode(m ?? mode, false);
     closeCompleter(); closeMenu(false); activate(null);
+    // (the outgoing notebook's controls forgotten with it: their values, a typed password or an upload's bytes among
+    // them, aren't kept past it)
+    for (const el of cellsEl.querySelectorAll(".interact")) scrubInteract(el.sbIt);
+    forgetInteracts(cellsEl);
+    // (and those drawn off the page, in a rerun's buffer not yet shown)
+    for (const [k, it] of interacts) if (!it.el?.isConnected) { scrubInteract(it); interacts.delete(k); }
+    trash.length = 0; // (a cell deleted from the notebook replaced isn't Z's to restore into this one)
     cellsEl.textContent = "";
     execCount = 0; // (without a kernel; an interpreter keeps its own count)
     // (a stored cell without an id shown with one, the same on every device and load (nbformat.js cellIdFor), never one
@@ -3967,11 +4740,49 @@ export function createNotebook(root, opts = {}) {
       const renumber = source === store && source?.loadRecord && !source.journaled && reactive() && !opts.readOnly &&
         given.some((c, i) => cellType(c) === "code" && (String(c.n) !== snap.cells[i].n ||
           c.outputs?.some((o) => o.output_type === "execute_result" && o.execution_count !== Number(snap.cells[i].n))));
-      if ((idsGiven || renumber) && store && !store.readOnly) { lastJson = null; schedule(); }
+      // (and a cell's file text that its text no longer is, which an older page kept: out of the stored record too)
+      if ((idsGiven || renumber || fitCells(given) !== given) && store && !store.readOnly) { lastJson = null; schedule(); }
     }); // after the observer's records for this
     reactiveLoad();
     typed = false; // (another document shown: nothing typed in it yet; one left with saves to make is the page's to ask)
     guard(); // (its own failed save, or none)
+  }
+  // The notebook on screen, let go and opened again (an open that failed goes back to it), a save of it having failed
+  // meanwhile (`f`): shown with what that save had, as if never left, merged with the store's `doc`. The failed save goes
+  // on being one, now of this showing (`shown`), until a save of it is made or a copy kept: this page may not be the
+  // notebook's writer now, and then sends nothing. Not if the record has all of it by now, written by another: it is
+  // stored, and nothing is sent.
+  function loadUnsaved(doc, s, { key, typed: was }, f) {
+    const { baseRev: _b, ...sent } = withLateResult(key, f.sent), base = key.synced;
+    load(sent, s);
+    store = s;
+    shown.synced = base;
+    let stored = false;
+    if (doc.rev !== undefined ? doc.rev !== base.rev : JSON.stringify(baseOf(doc.mode, doc.cells)) !== JSON.stringify(base.doc)) stored = applyRemote(doc, true, true) && doc.rev !== undefined;
+    if (!stored) failed.set(shown, { ...f, st: s, seq: 0 });
+    keepFailed();
+    outstanding.add(shown);
+    // (what `key` followed, this showing follows: once it is stored, an older text of those isn't sent again)
+    for (const m of outstanding) if (m.followers?.has(key)) m.followers.add(shown);
+    failed.delete(key);
+    busy.delete(key);
+    leftSettled(key);
+    typed = was;
+    if (stored) {
+      holds(shown);
+      leftSettled(shown);
+      Promise.resolve().then(() => { if (store === s && !failed.has(shown)) emit("saved", "saved"); });
+      return { ...doc, ...meta };
+    }
+    lastJson = null;
+    Promise.resolve().then(() => { if (store === s) { lastJson = null; schedule(); } });
+    return { ...doc, ...meta };
+  }
+  // (a failed save of the notebook shown has what is shown now, changes from elsewhere since it failed merged in, so it is
+  // never sent again over them)
+  function keepFailed() {
+    const f = failed.get(shown);
+    if (f && !shown.inflight) { f.sent = snapshot(); f.json = JSON.stringify(f.sent); }
   }
   // (the runs of this notebook that ended while it wasn't shown (execCell's done): their output, prompt number and
   // time put in their cells, once loaded, as a change of the document, so it is saved)
@@ -3986,16 +4797,18 @@ export function createNotebook(root, opts = {}) {
       // A later save may already have replaced this output. Trust the loaded record then.
       const c = cellById(id);
       if (!acceptsRun(c, r.executed, r.before)) {
+        dropParked(r);
         if (!c?.execs) forgetRun(kernel, id);
         continue;
       }
-      if (r.rev !== undefined && r.rev !== shown.synced?.rev) continue;
+      if (r.rev !== undefined && r.rev !== shown.synced?.rev) { dropParked(r); continue; }
       showResult(c, r);
     }
   }
   function showResult(c, r) {
     forgetInteracts(c.out);
     c.out.replaceChildren(...r.nodes);
+    adoptInteracts(c.out);
     setHostOutputs(c, r.host); // (marked as the kernel that ran it was, whatever the copy loaded says)
     c.excluded = false;
     settle(c);
@@ -4022,6 +4835,19 @@ export function createNotebook(root, opts = {}) {
     seedTimes();
     emit("budget", budget); // (after: a listener may ask for the engine)
   }
+  // A field of the document's metadata (the title, a setting), merged: changed on one side only, that change; on both,
+  // each part of an object by itself, else what was typed or chosen here (a share's fields: theirs, whose claim it is).
+  const same = (a, b) => a === b || sortedJSON(a ?? null) === sortedJSON(b ?? null);
+  const isObject = (x) => !!x && typeof x === "object" && !Array.isArray(x);
+  function mergeMeta(base, mine, theirs) {
+    const out = {};
+    for (const k of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
+      const b = base?.[k], m = mine[k], t = theirs[k];
+      const v = same(m, b) || same(m, t) || /^share_/.test(k) ? t : isObject(m ?? {}) && isObject(t ?? {}) ? mergeMeta(isObject(b) ? b : {}, m ?? {}, t ?? {}) : m;
+      if (v !== undefined) out[k] = v;
+    }
+    return Object.keys(out).length ? out : undefined;
+  }
   // Apply a document changed elsewhere (another tab, a collaborator, an agent):
   // cells are matched by id; what changed is updated in place, so the cell
   // being edited keeps its caret and a running cell its output.  With
@@ -4033,7 +4859,9 @@ export function createNotebook(root, opts = {}) {
   // review's R2-DOC-F1: a second unrelated change restored an old value, an
   // unrelated change deleted a new cell).  Without keepLocal (a revert), the
   // incoming document replaces this one.
-  function applyRemote(doc, keepLocal = true, fromConflict = false) {
+  // `record`: the notebook's stored record, as its store tells it (never a merge or a take-back made here). Returns
+  // whether all that is shown now is in `doc`.
+  function applyRemote(doc, keepLocal = true, fromConflict = false, record = false) {
     const { cells: list, mode: m, rev, baseRev: _b, ...rest } = doc;
     // an older revision than the synced one (a late message) changes nothing
     if (keepLocal && rev !== undefined && shown.synced?.rev !== undefined && rev <= shown.synced.rev && !fromConflict) return;
@@ -4047,20 +4875,23 @@ export function createNotebook(root, opts = {}) {
     const base = keepLocal ? shown.synced?.cells ?? null : null;
     let dirty = false;
     // An opening read can miss another write. When merging revisions, keep a local
-    // Figures choice, move or paste if that field is unchanged from the merge base.
+    // title, setting, language, move or paste if that field is unchanged from the merge base.
     // An unversioned update can explicitly request the old order or settings.
-    const prior = base && rev !== undefined ? shown.synced : null;
-    const local = meta.metadata?.sagebrush?.figures, incoming = rest.metadata?.sagebrush?.figures;
-    const choice = prior && prior.figures === incoming ? local : incoming;
-    if (choice !== incoming) dirty = true;
-    meta = { ...meta, ...rest };
+    const prior = base && (rev !== undefined || fromConflict) ? shown.synced : null;
+    // (a field the incoming document doesn't have at all: this side's, as ever; but no metadata there is none left, as
+    // after its last part, the Figures choice, was taken back: a change like any other. Of a document with no revision
+    // to merge from, or a revert, only the Figures choice goes)
+    const both = { ...meta, ...rest }, theirs = "metadata" in rest ? both : prior ? { ...both, metadata: undefined } : withFigures(both, undefined);
+    const merged = prior ? mergeMeta(prior.meta, meta, theirs) ?? {} : theirs;
+    // (to save: what differs from the incoming document, a field missing there if it was changed here since the base)
+    if (prior && Object.keys({ ...theirs, ...merged }).some((k) => !same(merged[k], rest[k]) && (k in rest || !same(merged[k], prior.meta?.[k])))) dirty = true;
+    meta = merged;
     gateCfg = null;
-    if (meta.metadata?.sagebrush?.figures !== choice) {
-      meta = withFigures(meta, choice);
-      gateCfg = null;
-    }
     if (!keepLocal) kernel?.remoteGate?.documentReplaced(); // (a revert replaces the document)
-    if (m && m !== mode) setMode(m, false);
+    // (the language, the same way: the one chosen here since the base stays. A base with none, or with one this page
+    // doesn't know, shown as Python, was not left by a choice)
+    const was = prior?.doc.mode;
+    if (m && m !== mode) { if (prior && (was === m || (was in LANG_NAME && was !== mode))) dirty = true; else setMode(m, false); }
     const order = cells().map((c) => c.id);
     const sameOrder = prior && prior.doc.cells.length === list?.length && prior.doc.cells.every((c, i) => c.id === list[i].id);
     const mine = new Map(cells().map((c) => [c.id, c]));
@@ -4074,6 +4905,7 @@ export function createNotebook(root, opts = {}) {
         if (b && b.code === (rc.code ?? "") && (merge || b.outputs === outputKey(rc.outputs ?? []))) { dirty = true; continue; }
         c = addCell(rc.code ?? "", prev ? { after: prev } : { first: true }, false, rc.type, rc.id);
         fill(c, rc);
+        if (c.metadata !== (rc.metadata ?? null)) dirty = true; // (an older page's file text, as below)
         prev = c.el;
         continue;
       }
@@ -4094,15 +4926,16 @@ export function createNotebook(root, opts = {}) {
       const baseMark = b ? sbOf({ metadata: JSON.parse(b.metadata) }).hostOutputs === true : null;
       // (TimeTravel's versions have none, and a replacement keeps this side's then; a synced copy leaves out an empty one)
       const named = "metadata" in rc || !!b;
-      if (named) {
-        const lm = JSON.stringify(c.metadata ?? null), rm = JSON.stringify(rc.metadata ?? null);
-        if (lm !== rm) {
-          if (b && b.metadata === rm) dirty = true;
-          else {
-            c.metadata = rc.metadata ?? null;
-            showManual(c);
-          }
-        }
+      // (the note of a file's line ends (nbformat.js) goes with the text it is of, not with the metadata's merge: an edit
+      //  there drops it, which is no change of the metadata)
+      if (named && JSON.stringify(c.metadata ?? null) !== JSON.stringify(rc.metadata ?? null)) {
+        const [lm, ln] = splitNote(c.metadata), [rm, rn] = splitNote(rc.metadata), [bm, bn] = b ? splitNote(JSON.parse(b.metadata)) : [];
+        const theirs = JSON.stringify(rm);
+        const changed = JSON.stringify(lm) !== theirs, mine = changed && b && JSON.stringify(bm) === theirs; // (changed here only: kept)
+        const there = rc.code ?? "", note = b && (L === there ? bn === rn : b.code === there) ? ln : rn;
+        if (mine || note !== rn) dirty = true;
+        c.metadata = joinNote(mine ? lm : rm, note); // (dropped below if the merged text is another)
+        if (changed && !mine) showManual(c);
       }
       // the last run time (a cache, never a conflict): a change here only is
       // kept; otherwise the incoming one, unless it has none (cleared by a replacement that says so, `ms: null`, or by a
@@ -4177,6 +5010,8 @@ export function createNotebook(root, opts = {}) {
         }
         if (JSON.stringify(c.metadata ?? null) !== JSON.stringify(rc.metadata ?? null) && named) dirty = true;
       } else if (c.type === "code") setHostOutputs(c, localMark); // (running here: its own outputs and mark stay)
+      const fit = fitSource(c.metadata, c.ta.value); // (an older page's edit, which kept the file's text: not kept here)
+      if (fit !== c.metadata) { c.metadata = fit; dirty = true; }
       if (c.el.previousElementSibling !== prev) {
         if (sameOrder) dirty = true;
         else prev ? prev.after(c.el) : cellsEl.prepend(c.el);
@@ -4184,7 +5019,7 @@ export function createNotebook(root, opts = {}) {
       prev = c.el;
       if (conflictText !== null) {
         const k = addCell(conflictText, { after: c.el }, false, c.type);
-        k.metadata = { ...(c.metadata ?? {}), tags: [...(c.metadata?.tags ?? []), "conflict"] };
+        k.metadata = { ...(fitSource(c.metadata, conflictText) ?? {}), tags: [...(c.metadata?.tags ?? []), "conflict"] };
         emit("conflict", { id: c.id, copy: k.id });
         prev = k.el;
       }
@@ -4213,13 +5048,19 @@ export function createNotebook(root, opts = {}) {
     if (!cells().length) addCell("");
     relabel();
     // (a revert is not the store's document: the base stays until it is saved)
-    if (keepLocal) shown.synced = syncedOf(rev, { ...doc, mode });
+    if (keepLocal) shown.synced = syncedOf(rev, { ...doc, mode: m ?? mode });
     lastJson = dirty ? null : JSON.stringify(snapshot()); // a merged change still has to be saved
+    // (a save of it was refused, and what it had is in this record, written by another: no longer unsaved)
+    const stored = record && prior && rev !== undefined && !dirty && !shown.inflight, refused = stored && failed.has(shown);
+    if (refused) { failed.delete(shown); busy.delete(shown); shown.busyError = null; }
     Promise.resolve().then(() => { loading = false; if (dirty) schedule(); });
+    if (stored) holds(shown);
+    if (refused) { leftSettled(shown); guard(); emit("saved", "saved"); }
     // (a mode from there that the reactive notebook takes, out of R, with no scheduler yet: started, as load does it)
     if (reactive() && !kernel.reactive) reactiveLoad(); else reactiveSync();
     seedTimes(); // (cells new from there)
     emit("remote", doc);
+    return !dirty;
   }
   // Replace the cells with a document's (TimeTravel's revert): matched by id
   // and updated in place as for a change made elsewhere, but this one is a
@@ -4238,7 +5079,7 @@ export function createNotebook(root, opts = {}) {
     const mine = new Map(now.cells.map((c) => [c.id, c])), its = new Map(wrote.cells.map((c) => [c.id, c.code]));
     const typedOver = (c) => its.has(c.id) && mine.has(c.id) && its.get(c.id) !== (c.code ?? "") && mine.get(c.id).code !== its.get(c.id);
     const back = { cells: was.cells.map((c) => (typedOver(c) ? mine.get(c.id) : c)) };
-    for (const k of Object.keys({ ...was, ...wrote })) if (k !== "cells" && JSON.stringify(now[k]) === JSON.stringify(wrote[k])) back[k] = was[k];
+    for (const k of Object.keys({ ...was, ...wrote })) if (k !== "cells") back[k] = JSON.stringify(now[k]) === JSON.stringify(wrote[k]) ? was[k] : now[k];
     shown.synced = syncedOf(rev, wrote);
     applyRemote({ ...back, rev }, true, true);
     shown.synced = synced; // (what the store has didn't change)
@@ -4254,7 +5095,7 @@ export function createNotebook(root, opts = {}) {
   }
   // Set a cell's text, keeping the caret where it was if it is being edited.
   function setInput(cell, text, agent) {
-    if (agent && cell.ta.value !== text) store?.recorder?.input?.agent(agent, cell.id, cell.ta.value, text);
+    if (agent && cell.ta.value !== text) store?.inputJournal?.agent(agent, cell.id, cell.ta.value, text);
     const focused = document.activeElement === cell.ta, s0 = cell.ta.selectionStart, s1 = cell.ta.selectionEnd;
     setText(cell, text);
     if (focused) cell.ta.setSelectionRange(Math.min(s0, text.length), Math.min(s1, text.length));
@@ -4298,7 +5139,7 @@ export function createNotebook(root, opts = {}) {
       const cell = cellById(c.id);
       if (!cell) throw new Error(`no cell ${c.id}`);
       if (c.type && c.type !== cell.type) {
-        if (agent && (c.code == null || c.code === cell.ta.value)) store?.recorder?.input?.agent(agent, cell.id, "", "");
+        if (agent && (c.code == null || c.code === cell.ta.value)) store?.inputJournal?.agent(agent, cell.id, "", "");
         setType(cell, c.type);
       }
       if (typeof c.code === "string" && c.code !== cell.ta.value) setInput(cell, c.code, agent);
@@ -4310,7 +5151,7 @@ export function createNotebook(root, opts = {}) {
       const after = c.after === null ? null : c.after !== undefined ? cellById(c.after) : cells().at(-1);
       if (c.after && !after) throw new Error(`no cell ${c.after}`);
       const cell = addCell(c.code ?? "", after ? { after: after.el } : { first: true }, false, c.type ?? "code", c.id ?? null);
-      if (agent) store?.recorder?.input?.agent(agent, cell.id, "", cell.ta.value);
+      if (agent) store?.inputJournal?.agent(agent, cell.id, "", cell.ta.value);
       ids.push(cell.id);
       if (cell.type === "markdown") renderMd(cell);
       else if (cell.type === "code") changed.push(cell.id);
@@ -4319,7 +5160,7 @@ export function createNotebook(root, opts = {}) {
     for (const id of changes.remove ?? []) {
       const cell = cellById(id);
       if (!cell) continue;
-      if (agent) store?.recorder?.input?.agent(agent, cell.id, cell.ta.value, "");
+      if (agent) store?.inputJournal?.agent(agent, cell.id, cell.ta.value, "");
       if (active === cell) activate(null);
       cell.el.remove();
       runOver(cell);
@@ -4440,7 +5281,13 @@ export function createNotebook(root, opts = {}) {
       }
       else if (el.classList.contains("interact")) {
         const it = interacts.get(el.dataset.key);
-        parts.push(`[interact ${it?.name ?? ""} id=${ids ? el.dataset.key : ""} values=${JSON.stringify(it?.values ?? {})}]\n` + outputText(el.querySelector(".iout"), htmlMax, ids, room));
+        const shown = { ...(it?.values ?? {}) };
+        for (const [name, kind] of Object.entries(it?.unkept ?? {})) {
+          if (!(name in shown)) continue;
+          if (kind === "password") shown[name] = "(a password, not shown)";
+          else if (Array.isArray(shown[name])) shown[name] = shown[name].map((f) => (f && typeof f === "object" ? { ...f, content: "(not shown)" } : f));
+        }
+        parts.push(`[interact ${it?.name ?? ""} id=${ids ? el.dataset.key : ""} values=${JSON.stringify(shown)}]\n` + outputText(el.querySelector(".iout"), htmlMax, ids, room));
       }
     }
     if (outer && room.skipped) parts.push(`[... ${room.skipped} more HTML output${room.skipped > 1 ? "s" : ""} left out ...]\n`);
@@ -4485,8 +5332,12 @@ export function createNotebook(root, opts = {}) {
   async function setInteract(key, values) {
     const it = interacts.get(key);
     if (!it) return null;
-    for (const [name, v] of Object.entries(values ?? {})) if (it.setters[name]) it.setters[name](v);
-    await new Promise((resolve) => { it.waiters.push(resolve); changed(it); });
+    const names = [];
+    for (const [name, v] of Object.entries(values ?? {})) if (it.setters[name]) {
+      it.setters[name](v);
+      names.push(name);
+    }
+    await new Promise((resolve) => { it.waiters.push(resolve); changed(it, names); });
     return it.out;
   }
 
@@ -4582,7 +5433,8 @@ export function createNotebook(root, opts = {}) {
     /** The next run's prompt number less one (after TimeTravel replayed runs). */
     setExecCount(k) { if (kernel) kernel.execCount = k; else execCount = k; },
     /** Use a store: show its document, save changes to it, apply its changes from elsewhere. */
-    async attach(s) {
+    // (`read`: called once it is read, right before it is shown: the page's edit hold, let go as this one's own is)
+    async attach(s, read) {
       // (I3: an attach that a later one overtakes while it loads shows nothing: the later one decides what's shown)
       const my = ++attachSeq;
       let finish;
@@ -4637,9 +5489,14 @@ export function createNotebook(root, opts = {}) {
       unsubscribe = null;
       store = null;
       endHold?.();
-      const last = kept ? lastUnsaved(saveKey(s), doc) : null, record = doc;
+      read?.();
+      // (the notebook on screen, let go and opened again, a save of it having failed: as if never left; not a store that
+      // shows what is queued itself (noteQueued))
+      const was = onScreen && !s.noteQueued && !onScreen.key.inflight && saveKey(onScreen.st) === saveKey(s) ? onScreen : null, unsaved = was && failed.get(was.key);
+      const last = kept && !unsaved ? lastUnsaved(saveKey(s), doc) : null, record = doc;
       if (last) doc = { ...withLateResult(last.mine, last.mine.last ?? last.doc), rev: record.rev };
-      load(doc, s);
+      if (unsaved) doc = loadUnsaved(doc, s, was, unsaved);
+      else load(doc, s);
       if (last) follow(last, record, s);
       store = s;
       finish(true);
@@ -4647,7 +5504,10 @@ export function createNotebook(root, opts = {}) {
       //  (the CoCalc entry's "changed on disk" dialog) puts itself away or comes back, web/cocalc/entry-writes.js)
       emit("attached", s);
       guard();
-      unsubscribe = s.subscribe?.((d) => applyRemote(d)) ?? null;
+      // (`clean`, from a store that asks rather than merges: nothing here was unsaved, so what is shown is the base, however
+      //  it was saved (the dialog's Overwrite isn't one of this notebook's own saves: an older base made the text it wrote
+      //  a conflict, kept in a second cell))
+      unsubscribe = s.subscribe?.((d, o) => { if (o?.clean && !timer) shown.synced = syncedOf(undefined, snapshot()); applyRemote(d, true, false, !!s.appliesSaves); }) ?? null;
       // (2c-3: another device's changes reached this notebook's history: merged with the record by the store, then with
       // what this page shows, its unsaved edits merged cell by cell (applyRemote), and saved.  Every edit is kept, as in
       // CoCalc's Jupyter (plan-exact-only r1): nothing to say)
@@ -4684,6 +5544,18 @@ export function createNotebook(root, opts = {}) {
       const n = leftCount();
       if (n >= MAX_LEFT) throw Object.assign(new Error(`changes to ${n} notebooks you left aren't saved or kept yet${unkept.size ? ` (${[...unkept.values()].at(-1).error?.message ?? "not kept"})` : ""}: another opens once they are`), { leaving: true });
     },
+    /** Resolves once no save of `st`'s notebook is under way, whether they were made or not. */
+    async storeSettled(st) { for (let p; (p = unsettled.get(saveKey(st)));) await p; },
+    /** What isn't saved and waits for no save, a sentence for each notebook: those left, and the one shown while another
+     * tab writes it (nothing is sent from here then). What the one shown says of its own save is not here ("saved"). */
+    get unsaved() {
+      const out = new Map([...unkept].filter(([key, u]) => !(u.why?.shown && key === shown)).map(([key, u]) => [key, u.says]));
+      for (const [key, f] of failed) {
+        if (key !== shown) out.set(key, leftSays(f.sent, f.error?.message ?? f.error));
+        else if (store?.readOnly) out.set(key, `not saved: ${meta.name ?? "this notebook"}, shown here: another tab is writing it, and your changes are saved once this one can`);
+      }
+      return [...out.values()];
+    },
     /** Documents left here with saves not yet made, or not kept (LIMIT-900-2). */
     get leftOutstanding() { return leftCount(); },
     /** Saves of documents no longer shown that met a change made elsewhere and couldn't be kept: only in this page. */
@@ -4698,7 +5570,7 @@ export function createNotebook(root, opts = {}) {
     saveFailure(key) {
       const f = failed.get(key);
       if (f) return key === shown ? f.error : Object.assign(new Error(`${f.sent?.name ?? "a notebook"}, a notebook you left: ${f.error?.message ?? f.error}`), { left: key });
-      return unkept.get(key)?.error ?? null;
+      return unkept.get(key)?.error ?? aside.get(key) ?? null;
     },
     /** Resolves once no save of the notebook or file `key` (its store's id or saveKey) is under way. */
     async settled(key) { while (unsettled.has(key)) await unsettled.get(key); },
@@ -4747,6 +5619,7 @@ export function createNotebook(root, opts = {}) {
       keepLast();
       unsubscribe?.(); unsubscribe = null;
       if (store?.journaled) store.onremote = null;
+      if (store) { keepFailed(); onScreen = { key: shown, st: store, typed }; }
       store = null; shown = { synced: null, remoteSeen: 0 }; leftChanged(); guard();
     },
     get store() { return store; },
@@ -4761,6 +5634,8 @@ export function createNotebook(root, opts = {}) {
     on(event, f) { (listeners[event] ??= []).push(f); return () => { listeners[event] = listeners[event].filter((g) => g !== f); }; },
     showKeys() { keysDlg.showModal(); },
     setReadOnly(ro) { wantReadOnly = !!ro; applyReadOnly(); },
+    /** Read-only now, as asked or while an edit lock is held ("readonly" says each change). */
+    get readOnly() { return !!opts.readOnly; },
     /** Hold the editor read-only (on) or let one hold go (off), whatever setReadOnly asks meanwhile: read-only while any
      *  hold is out, then as setReadOnly last asked (#6279: a reconnect's read and a sign-out each hold it). */
     lockEdits(on) { editLocks = Math.max(0, editLocks + (on ? 1 : -1)); applyReadOnly(); },
@@ -4786,6 +5661,7 @@ export function createNotebook(root, opts = {}) {
       // (the images held for showing and exporting let go: their blob: URLs revoked, their bytes dropped)
       imageUrls?.dispose();
       observer.disconnect();
+      runWatch.disconnect();
       sizeObserver?.disconnect();
       removeEventListener("resize", resizeAll);
       removeEventListener("visibilitychange", onHidden);
@@ -4794,6 +5670,13 @@ export function createNotebook(root, opts = {}) {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("selectionchange", onSelectionChange);
       for (const el of [completer, menu, dropline, keysDlg]) el.remove();
+      activate(null);
+      forgetInteracts(root);
+      interacts.clear();
+      away.clear();
+      trash.length = 0;
+      cellsEl.textContent = ""; // (its cells, and what was typed into their controls, not kept by cells() either)
+      destroyed = true; // (a run still going draws no interact that is kept: interactLive)
       root.replaceChildren();
       root.classList.remove("sbnb", "readonly");
     },

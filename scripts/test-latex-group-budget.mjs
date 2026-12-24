@@ -87,25 +87,28 @@ check(LATEX_CAPS.raw === 400000 && LATEX_CAPS.gzip === 140000, "the group's ceil
 //  18,618 / 7,712 measured + 64; was 18,365 / 7,690)
 // (figures 50,991 / 19,423 B: Dec 18 2026, TikZ's drawing moved to a lazy chunk of its own: 50,927 / 19,359 measured + 64)
 // (math 3,363 / 1,521 B: Dec 22 2026, the math fix-ups, a lazy chunk of their own: 3,299 / 1,457 measured + 64, Node's gzip)
+// (math 4,436 / 2,025 B: Dec 19 2026, a document's own math symbols (\DeclareMathSymbol): 4,372 / 1,961 measured + 64)
+// (math 5,390 / 2,374 B: Dec 20 2026, a \mathalpha letter in a math alphabet: 5,326 / 2,310 measured + 64, Node's gzip)
 // (one chunk a line, sorted by name: a new chunk adds its line, and no count is written anywhere below, so two changes
 //  that each add a chunk don't conflict)
 const lazyPinned = {
   AGENT: [72448, 24788],
   ALGORITHMS: [9046, 3612],
-  BEAMER: [14777, 6199],
+  BEAMER: [14849, 6226],
   BIB: [14813, 6051],
   COMMENTS: [16384, 6144],
   COMMENTS_DOC: [41864, 16405],
   DOC: [3584, 1792],
   DOCNAMES: [17223, 7315],
   EXAM: [5887, 2782],
-  FIGURES: [71293, 26959],
-  FRONTMATTER: [12960, 5090],
-  GEOMETRY: [6648, 2995],
+  FIGURES: [71949, 27172],
+  FRONTMATTER: [14219, 5587],
+  GEOMETRY: [6979, 3180],
   HL: [4474, 2419],
-  INTERACT: [9687, 3931],
+  INTERACT: [10264, 4129],
   JOURNALS: [2064, 858],
-  MATH: [3363, 1521],
+  LENGTHS: [6707, 3210],
+  MATH: [5390, 2374],
   NAMES: [96791, 36027],
   NATBIB: [8388, 3770],
   PRESENT: [16384, 6144],
@@ -114,7 +117,7 @@ const lazyPinned = {
   RUN: [20122, 7934],
   SAGESHOW: [8956, 3881],
   SHARE: [4473, 2270],
-  TABLES: [10770, 4659],
+  TABLES: [12668, 5559],
   TOOLS: [26452, 10727],
   VIEW: [3378, 1672],
 };

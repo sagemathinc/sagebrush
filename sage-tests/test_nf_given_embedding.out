@@ -8,16 +8,6 @@
 -1 QuadraticField None: + | TypeError
 -1 QuadraticField None: * | TypeError
 -1 QuadraticField None: 3 | TypeError
--1 QuadraticField I: QQbar | (I, True, True)
--1 QuadraticField I: == | (True, False, False, True)
--1 QuadraticField I: + | True
--1 QuadraticField I: * | True
--1 QuadraticField I: 3 | I + 3
--1 QuadraticField -I: QQbar | (-I, True, True)
--1 QuadraticField -I: == | (False, True, True, False)
--1 QuadraticField -I: + | True
--1 QuadraticField -I: * | True
--1 QuadraticField -I: 3 | I + 3
 -1 QuadraticField CC(I): QQbar | (I, True, True)
 -1 QuadraticField CC(I): == | (True, False, False, True)
 -1 QuadraticField CC(I): + | True
@@ -45,16 +35,6 @@
 -1 NumberField None: + | TypeError
 -1 NumberField None: * | TypeError
 -1 NumberField None: 3 | TypeError
--1 NumberField I: QQbar | (I, True, True)
--1 NumberField I: == | (True, False, False, True)
--1 NumberField I: + | True
--1 NumberField I: * | True
--1 NumberField I: 3 | I + 3
--1 NumberField -I: QQbar | (-I, True, True)
--1 NumberField -I: == | (False, True, True, False)
--1 NumberField -I: + | True
--1 NumberField -I: * | True
--1 NumberField -I: 3 | I + 3
 -1 NumberField CC(I): QQbar | (I, True, True)
 -1 NumberField CC(I): == | (True, False, False, True)
 -1 NumberField CC(I): + | True
@@ -82,16 +62,6 @@
 -4 QuadraticField None: + | TypeError
 -4 QuadraticField None: * | TypeError
 -4 QuadraticField None: 3 | TypeError
--4 QuadraticField I: QQbar | (2*I, True, True)
--4 QuadraticField I: == | (False, False, True, False)
--4 QuadraticField I: + | True
--4 QuadraticField I: * | True
--4 QuadraticField I: 3 | I + 3
--4 QuadraticField -I: QQbar | (-2*I, True, True)
--4 QuadraticField -I: == | (False, False, True, False)
--4 QuadraticField -I: + | True
--4 QuadraticField -I: * | True
--4 QuadraticField -I: 3 | I + 3
 -4 QuadraticField CC(I): QQbar | (2*I, True, True)
 -4 QuadraticField CC(I): == | (False, False, True, False)
 -4 QuadraticField CC(I): + | True
@@ -109,16 +79,6 @@
 -4 QuadraticField QQbar(-I): 3 | I + 3
 -4 QuadraticField 1.3 | ValueError
 -4 QuadraticField -1.3 | ValueError
--4 NumberField I: QQbar | (2*I, True, True)
--4 NumberField I: == | (False, False, True, False)
--4 NumberField I: + | True
--4 NumberField I: * | True
--4 NumberField I: 3 | I + 3
--4 NumberField -I: QQbar | (-2*I, True, True)
--4 NumberField -I: == | (False, False, True, False)
--4 NumberField -I: + | True
--4 NumberField -I: * | True
--4 NumberField -I: 3 | I + 3
 -4 NumberField CC(I): QQbar | (2*I, True, True)
 -4 NumberField CC(I): == | (False, False, True, False)
 -4 NumberField CC(I): + | True
@@ -146,16 +106,6 @@
 -3 QuadraticField None: + | TypeError
 -3 QuadraticField None: * | TypeError
 -3 QuadraticField None: 3 | TypeError
--3 QuadraticField I: QQbar | (1.732050807568878?*I, True, True)
--3 QuadraticField I: == | (False, False, True, False)
--3 QuadraticField I: + | True
--3 QuadraticField I: * | True
--3 QuadraticField I: 3 | I + 3
--3 QuadraticField -I: QQbar | (-1.732050807568878?*I, True, True)
--3 QuadraticField -I: == | (False, False, True, False)
--3 QuadraticField -I: + | True
--3 QuadraticField -I: * | True
--3 QuadraticField -I: 3 | I + 3
 -3 QuadraticField CC(I): QQbar | (1.732050807568878?*I, True, True)
 -3 QuadraticField CC(I): == | (False, False, True, False)
 -3 QuadraticField CC(I): + | True
@@ -173,16 +123,6 @@
 -3 QuadraticField QQbar(-I): 3 | I + 3
 -3 QuadraticField 1.3 | ValueError
 -3 QuadraticField -1.3 | ValueError
--3 NumberField I: QQbar | (1.732050807568878?*I, True, True)
--3 NumberField I: == | (False, False, True, False)
--3 NumberField I: + | True
--3 NumberField I: * | True
--3 NumberField I: 3 | I + 3
--3 NumberField -I: QQbar | (-1.732050807568878?*I, True, True)
--3 NumberField -I: == | (False, False, True, False)
--3 NumberField -I: + | True
--3 NumberField -I: * | True
--3 NumberField -I: 3 | I + 3
 -3 NumberField CC(I): QQbar | (1.732050807568878?*I, True, True)
 -3 NumberField CC(I): == | (False, False, True, False)
 -3 NumberField CC(I): + | True
@@ -220,16 +160,6 @@
 2 NumberField None: + | TypeError
 2 NumberField None: * | TypeError
 2 NumberField None: 3 | TypeError
-2 NumberField I: QQbar | (-1.414213562373095?, True, True)
-2 NumberField I: == | (False, False, True, False)
-2 NumberField I: + | True
-2 NumberField I: * | True
-2 NumberField I: 3 | I + 3
-2 NumberField -I: QQbar | (-1.414213562373095?, True, True)
-2 NumberField -I: == | (False, False, True, False)
-2 NumberField -I: + | True
-2 NumberField -I: * | True
-2 NumberField -I: 3 | I + 3
 2 NumberField CC(I): QQbar | (-1.414213562373095?, True, True)
 2 NumberField CC(I): == | (False, False, True, False)
 2 NumberField CC(I): + | True

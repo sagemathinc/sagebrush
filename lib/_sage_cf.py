@@ -1,5 +1,4 @@
-"""Continued fractions, the parts loaded on demand: periodic ones, comparison, real intervals, and the simplest
-rational near a real number.  The classes of finite and lazy continued fractions are sage_all's."""
+"""Continued fractions, the parts loaded on demand: periodic ones, comparison, and real intervals.  The classes of finite and lazy continued fractions are sage_all's."""
 
 import math as _math
 from fractions import Fraction as _F
@@ -19,42 +18,6 @@ def simplest_closed(lo, hi):
     if hi < 0:
         return -_sa._simplest_in(-hi, -lo, True, True)
     return _sa._simplest_in(lo, hi, True, True)
-
-
-def nearby_rational(x, max_error=None, max_denominator=None):
-    """x.nearby_rational: exact arithmetic on x's binary value, so that the result is within max_error of x at any
-    precision (Sage rounds x - max_error and x + max_error in x's field: RealField(3)(5/8) and 1/13 give it 1/2, 1/8
-    away).
-
-    EXAMPLES::
-
-        sage: RR(0.1234).nearby_rational(max_denominator=5), RealField(100)(1/3).nearby_rational(max_error=1/10)
-        (1/5, 1/3)
-        sage: q = RealField(3)(5/8).nearby_rational(max_error=1/13); q, abs(q - 5/8) <= 1/13  # sagebrush only
-        (2/3, True)
-    """
-    if (max_error is None) == (max_denominator is None):
-        raise ValueError("Must specify exactly one of max_error or max_denominator in nearby_rational()")
-    q = _sa._real_qq(x)
-    if not q:
-        return q
-    if max_denominator is not None:
-        n = int(_sa.ZZ(max_denominator))
-        if n == 0:
-            raise ZeroDivisionError("Integer division by zero")
-        if n < 0:
-            raise ValueError("max_denominator must be positive")
-        r = _F(abs(q)).limit_denominator(n)
-        return _sa._q(-r if q < 0 else r)
-    if _sa._real_kind(max_error) is not None:
-        e = _sa._real_qq(max_error)
-    else:
-        try:
-            e = _sa.QQ(max_error)
-        except (TypeError, ValueError):
-            e = _sa._real_qq(x.parent()(max_error))
-    e = abs(e)
-    return simplest_closed(q - e, q + e)
 
 
 def numeric_constant(x):

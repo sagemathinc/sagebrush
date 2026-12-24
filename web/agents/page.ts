@@ -20,6 +20,8 @@ import { uiNext } from "./page/ui-flag";
 import "../workspace/pair-link";
 // (a host's pairing link: its fragment read and taken out of the address bar before anything else reads the URL)
 import "./page/hosts";
+import "./page/host-files";
+import { newChatMenu } from "./page/host-agents";
 import "../workspace/space-gate";
 import "../board/blocks";
 import "../markdown";
@@ -78,6 +80,7 @@ import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles 
 import { bootCloudFromAddress } from "./page/location-file";
 import { fileMode, leaveFiles, mountHome, startPlace } from "./page/home";
 import { mountSideAccount } from "./page/account";
+import { mountBoardPlace } from "./page/board";
 import { watchPageBuild } from "./page/page-version";
 // (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)
 import { hasOpenModel } from "./page/open-models";
@@ -85,9 +88,9 @@ import { hasOpenModel } from "./page/open-models";
 import "./page/search-turns";
 // (the next UI's file addresses in chat: chips, the composer's @ files menu; registers itself, under ?ui=next only)
 import { composerHighlight, composerRender } from "./page/addresses";
-import { watchSidebarPress } from "./page/sidebar";
+import { setNewHere, watchSidebarPress } from "./page/sidebar";
 import { escapeStops, mountChatPolish } from "./page/chat-polish";
-import { LINUX_PROTO, STORE, draftOf, fullscreen, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, setWaitingFor, setWorkspace, workspace } from "./page/state";
+import { LINUX_PROTO, STORE, draftOf, fullscreen, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWaitingFor, setWorkspace, workspace } from "./page/state";
 
 // (the build this site serves, under the chat list, for whoever tests it: web/version.ts; first, before anything that
 // waits, so it shows even while the workspace opens; nothing where the site doesn't say)
@@ -135,7 +138,8 @@ const dictation = mountDictation({
   before: $("#row-gap"),
   conversation: () => draftOf || current().id,
   // (the words heard, at the end of the draft of the chat they were spoken for: the composer's if it is shown)
-  append: (conv, text) => {
+  append: (chat, text) => {
+    const conv = hostAgents?.nowId(chat) ?? chat; // (a new chat for a host, made there meanwhile)
     const join = (a: string) => (!a ? text : /\s$/.test(a) ? a + text : a + " " + text);
     if ((draftOf || current().id) === conv) {
       editor.value = join(editor.value);
@@ -154,7 +158,8 @@ const attachments = mountAttach({
   composer: $(".composer"),
   conversation: () => draftOf || current().id,
   create: (path, bytes) => (workspace ? workspace.createByPerson(path, { content: bytes }) : Promise.reject(new Error("this browser's workspace isn't open"))),
-  append(conv, line) {
+  append(chat, line) {
+    const conv = hostAgents?.nowId(chat) ?? chat;
     // (what is there kept as it is, every space of it; the line after a blank line)
     const join = (v: string) => (v ? v + (v.endsWith("\n\n") ? "" : v.endsWith("\n") ? "\n" : "\n\n") : "") + line;
     if (draftOf === conv) { editor.value = join(editor.value); putDraft(conv, editor.value, true); }
@@ -163,13 +168,15 @@ const attachments = mountAttach({
   agent: () => (live() && pairing?.grant ? { name: agentName(), reads: (p) => inGrant(p, pairing!.grant!.folders) } : null),
   toast: (t) => toast(t, 6000),
   anyFile: (conv) => hasOpenModel(conv),
+  elsewhere: (conv) => hostAgents?.attach(conv) ?? null,
+  attaching: (conv, on) => hostAgents?.attaching(conv, on),
 });
 // (the composer's +: pick images, attached as a paste or drop would; any file for an open model's chat)
 {
   const pick = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", multiple: true, hidden: true });
   document.body.append(pick);
   pick.onchange = () => { const fs = [...(pick.files ?? [])]; pick.value = ""; if (fs.length) void attachments.add(fs); };
-  $("#attach-add").onclick = () => { pick.accept = hasOpenModel(draftOf || current().id) ? "" : "image/*"; pick.click(); };
+  $("#attach-add").onclick = () => { pick.accept = hasOpenModel(draftOf || current().id) || hostAgents?.remote(current()) ? "" : "image/*"; pick.click(); };
 }
 for (const f of hooks.composerExtras) f($(".composer"));
 // (the page's slots for an addition's controls (page/hooks.ts start): the header's, in the place the next UI's header
@@ -183,6 +190,13 @@ if (hooks.start.length) {
 }
 // (the next UI: a copy button over code blocks; page/chat-polish.ts)
 mountChatPolish();
+// (the next UI: the chat the address names is the one shown from the start, its draft in the box, before anything the
+//  page waits for: what's typed meanwhile is that chat's)
+if (uiNext()) {
+  const want = new URLSearchParams(location.search).get("chat");
+  if (want && want !== state.current && session.chat(want)) { state.current = want; save(); showDraft(); }
+}
+const startedOn = state.current;
 // (Delegate, for an agent on this computer that offers it: delegate.ts's tasks, drawn by delegate-ui.ts)
 const delegateTasks = new DelegateTasks({ changed: () => delegateUi?.render() });
 setDelegateTasks(delegateTasks);
@@ -242,7 +256,11 @@ for (const sec of document.querySelectorAll<HTMLElement>("nav.side .side-sec")) 
 mountSideSplit();
 $("#files-big").prepend(filesIcon());
 $("#files-big").onclick = () => void toFiles();
-$("#new").onclick = async () => {
+// (the next UI, with paired hosts: asked first where it runs, this browser or a host: page/host-agents.ts)
+$("#new").onclick = () => { if (!newChatMenu($("#new"), () => void newInBrowser())) void newInBrowser(); };
+setNewHere(() => void newInBrowser());
+async function newInBrowser() {
+  if (!(await leaveFiles())) return;
   if (delegateUi.showing() !== null) delegateUi.close();
   if (!(await mayLeaveThread())) return;
   session.newThread();
@@ -250,13 +268,14 @@ $("#new").onclick = async () => {
   renderAll();
   editor.focus();
   document.body.classList.remove("nav-open");
-};
+}
 mountSideToggle();
 if (uiNext()) mountSideAccount(mayLeaveThread);
 // (the next UI: a newer build of this page said on the side panel's toggles, with Reload by the brand: page-version.ts)
 if (uiNext()) watchPageBuild();
 // (the next UI's Home, its New buttons, the chat's ✕ and "☰ Artifacts (n)", and the address following the place)
 mountHome();
+mountBoardPlace();
 // (C2, William Dec 14: no example prompts with real agents (they were for the scripted stand-in): only the question)
 if (LINUX_PROTO) { document.querySelector("#empty .tries")?.remove(); const sub = document.querySelector("#empty > div"); if (sub) sub.textContent = "Ask anything."; }
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-try]")) {
@@ -415,7 +434,8 @@ renderHeader();
 // (from the Files page's Agents section: ?chat=<id> shows that chat, ?new a new one; the address then made plain)
 {
   const q = new URLSearchParams(location.search), want = q.get("chat");
-  if (want && state.threads.some((t) => t.id === want) && want !== state.current) {
+  // (the next UI: not once the person has gone to another chat while the page opened)
+  if (want && session.chat(want) && want !== state.current && (!uiNext() || state.current === startedOn)) {
     state.current = want;
     setOpenArtifact(lastOpen(current()));
     save();

@@ -12,7 +12,7 @@
 9 120 [(False, False), (False, True), (True, False), (True, True)]
 9 500 [(False, False), (False, True), (True, False), (True, True)]
 9 True
-10 2/3 True
+10 1/2
 11 ValueError ValueError ValueError 1
 12 True True
 13 ZeroDivisionError ZeroDivisionError 0

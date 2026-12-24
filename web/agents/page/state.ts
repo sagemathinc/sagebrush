@@ -39,6 +39,39 @@ export type PageAgent = {
 };
 type OpenFile = { address: string; shown?: boolean };
 export let pageAgent: PageAgent | null = null;
+// (the chats on the person's paired hosts (the next UI, page/host-agents.ts): kept and run there, shown as this browser's
+//  own are; registered by its module as the page starts, null in the classic UI)
+export type HostAgents = {
+  /** a chat on a host, by its id */
+  thread(id: string): import("../../workspace/agent-chat/events").Thread | null;
+  /** whether a chat is on a host (asks nothing of it) */
+  has(id: string): boolean;
+  /** it's the one the page opened at, and it isn't known yet whose the hosts are: blank till then, nothing sent from it */
+  opening(id: string): boolean;
+  /** a new chat's id once its host has made it (any other id: itself) */
+  nowId(id: string): string;
+  remote(t: { id: string }): import("../../workspace/agent-chat/session").RemoteChat | null;
+  /** its agent and host in words, for the header, the composer and Stop, and how the host is reached */
+  label(id: string): { agent: string; model: string; host: string; state: "on" | "wait" | "" } | null;
+  /** its agent, model and thinking level, chosen in a dialog */
+  settings(id: string): void;
+  /** the chat list's sections: each host's chats (`row` draws one), and how many hosts there are */
+  hosts(): { id: string; name: string; state: "on" | "wait" | "off"; words: string; chats: { id: string; title: string; pinned?: boolean; running: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
+  open(id: string): void;
+  /** the chat shown with its agent's questions beside it, at `question` */
+  answer(id: string, question?: string): void;
+  panel(host: string): void;
+  create(host: string): void;
+  rename(id: string, title: string): void;
+  pin(id: string): void;
+  remove(id: string): void;
+  /** saves a file attached to a chat there, on its host: its path as the agent reads it */
+  attach(id: string): ((name: string, bytes: Uint8Array) => Promise<string>) | null;
+  /** files are being attached to a chat (a new one there isn't let go meanwhile), or no more */
+  attaching(id: string, on: boolean): void;
+};
+export let hostAgents: HostAgents | null = null;
+export function setHostAgents(v: HostAgents | null) { hostAgents = v; }
 /** The chat's in-browser agent, if it has one. */
 export const linuxOf = (chat: string) => linuxClaude?.agentOf(chat) ?? null;
 // (the message typed before Claude in browser was running: sent once it is signed in and ready)

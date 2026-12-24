@@ -24,9 +24,6 @@ is equal.
 exact numbers. For `((x-1)^2+1)*((x-1-2^-60)^2+1)` Sage 10.10 lists the roots by imaginary part first, because it takes
 real parts this close as equal.
 
-**`nearby_rational(max_error=e)`** (row 10) is within e. `RealField(3)(5/8).nearby_rational(max_error=1/13)` is `1/2` in
-Sage 10.10, which is 1/8 away; Sagebrush gives `2/3`, 1/24 away, and no rational of smaller denominator is within 1/13.
-
 **`polynomial_root`** (row 11). When the interval holds no single root of the given multiplicity, ValueError. Sage 10.10
 returns a wrong number for two of them: `AA.polynomial_root((x-1)^2*(x-2), RIF(3/2,3), multiplicity=2)` is
 `1.666666666666667?`, which is not a root, and `AA.polynomial_root((x-1)^2*(x-2)^2, RIF(0,3), multiplicity=2)` is
