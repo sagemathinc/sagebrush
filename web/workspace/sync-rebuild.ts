@@ -558,6 +558,8 @@ export async function retireStep(w: Workspace, ns: string): Promise<boolean> {
       delete st.held;
       delete st.successor;
       delete st.fromTrash;
+      delete st.again;
+      delete st.goes;
       delete st.unsent;
       if (p.W1 !== undefined) st.cutoff = Math.max(st.cutoff ?? 0, p.W1);
       putPending(tx, pd, ns, st, scanned);
