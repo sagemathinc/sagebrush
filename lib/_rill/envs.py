@@ -1,21 +1,20 @@
 """Rill's environments (the best-80% plan's R item 1): new.env, local, assign/get/get0/mget/exists/ls/rm with
 envir, delayedAssign, list2env, as.environment, as.list and eapply of an environment, parent.env, parent.frame,
 environmentName, topenv, nargs, $ and [[ on an environment, and the search path's environments
-(pos.to.env; attach, detach and searchpaths are searchpath.py's), as R 4.5.3 gives them (rill-tests/env/test_3.R, test_4.R).  The model, R's order of names and what is
-refused: design/rill.md section 5.9."""
+(pos.to.env; attach, detach and searchpaths are searchpath.py's), as R 4.5.3 gives them (rill-tests/env/test_3.R, test_4.R).  The model, the
+order of names and what is refused: design/rill.md section 5.9."""
 
 import collections
 
 from . import mem
 from .collate import key
-from .eval import DATASETS, PLAIN, Callback, EnvFrame, LazyArg, MaskScope, NotSupported, RError, _Frame, _Promise, _missing_error, plain_call
+from .eval import (DATASETS, PLAIN, UNFORCED, Callback, EnvFrame, LazyArg, MaskScope, NotSupported, RError, _Frame, _Promise,
+                   _missing_error, plain_call)
 from .r_names import NAMES
 from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, INNER, MISSING, NULL, ExitFunction, HiddenCall, InlineClosure, Lang, PathFrame,
                      check_name,
                      RBuiltin, RClosure, REnv, RList, RPairlist,
-                     RVector, SpecialFrame, Sym, sym)
-
-HASH_SIZE = 29
+                     RVector, SpecialFrame, Sym, sym, user_marked)
 
 
 # (the refusal of what reaches lapply's own frame, evalenv.py)
@@ -71,20 +70,42 @@ rect resid rock sd show sigma sleep stack start step stem str swiss tail terms t
 
 # ---------------------------------------------------------------- the search path's environments
 
+SETTLED = 24
+
+
 class AttachedFrame(EnvFrame):
     """The environment of an attached data frame, list or environment (searchpath.py): its bindings are the search
     path's own map.  Its parent is the next entry (_next), which changes as others are attached, or base once detached: code
-    evaluated in it finds the names past it through _Past.  copied, whether attach() copied an environment, whose order R's copy may keep.
+    evaluated in it finds the names past it through _Past.
     older: for a list with a name more than once, the name's earlier values, oldest first, which R keeps under the
-    last one: ls() lists each and rm() uncovers the one before; given, that list's names in order."""
-    __slots__ = ("name", "copied", "older", "given")
+    last one: ls() lists each and rm() uncovers the one before; given, that list's names in order; places, how often
+    each stands in it, less the times rm() took it; most, the most names it had when rm() took one; added, whether
+    rm() took one the list hadn't."""
+    __slots__ = ("name", "older", "given", "places", "most", "added")
 
-    def __init__(self, sess, name, bindings, copied, older=None, given=()):
-        EnvFrame.__init__(self, _PastFrame(sess, self), HASH_SIZE)
-        self.name, self.bindings, self.copied, self.older, self.given = name, bindings, copied, older, given
+    def __init__(self, sess, name, bindings, older=None, given=()):
+        EnvFrame.__init__(self, _PastFrame(sess, self), True)
+        self.name, self.bindings, self.older, self.given, self.places = name, bindings, older, given, {}
+        self.most, self.added = 0, False
+        for n in given:
+            self.places[n] = self.places.get(n, 0) + 1
+
+    def check_repeated(self, what):
+        """Refuse the value of a name the list repeats once names were added and there were more than SETTLED: with 24
+        R 4.5.3 still gives the newest value, with 25 it can give the older one, after rm() of some too
+        (rill-tests/env/test_11.R)."""
+        if self.older and max(self.most, len(self.bindings)) > SETTLED and \
+                (self.added or any(n not in self.places for n in self.bindings)):
+            raise NotSupported("%s of an attached list that repeats a name, with so many names added" % what)
+
+    def removing(self, name):
+        """rm() takes name: what check_repeated() has to know of the names before."""
+        self.most = max(self.most, len(self.bindings))
+        self.added = self.added or name not in self.places
 
     def values_of(self, names, values):
-        """values, of names in R's order, with a repeated name's earlier values in place of its last one again."""
+        """values, of names as order() gives them, a repeated name's newest value first, the one get() finds (R 4.5.3:
+        rill-tests/env/test_16.R, attached-twice)."""
         seen, out = {}, []
         for n, v in zip(names, values):
             k = seen[n] = seen.get(n, -1) + 1
@@ -103,6 +124,10 @@ def names_of(frame, bindings):
 def unbind(sess, frame, bindings, name):
     """rm() of a name bindings has; frame is False for with()'s environment."""
     older = getattr(frame, "older", None)
+    if older:
+        frame.removing(name)
+    if older and frame.places.get(name):
+        frame.places[name] -= 1  # (with none left, the name made again comes after the others)
     if older and older.get(name):
         bindings[name] = older[name].pop()
     else:
@@ -534,52 +559,23 @@ def _not_found(name, mode, call):
 
 # ---------------------------------------------------------------- order of names
 
-def _pjw(name):
-    h = 0
-    for c in name.encode("utf-8"):
-        # (R reads a name's bytes as signed chars: "é" hashes as -61, -87)
-        h = ((h << 4) + (c - 256 if c > 127 else c)) & 0xffffffff
-        g = h & 0xf0000000
-        if g:
-            h = (h ^ (g >> 24)) & ~g & 0xffffffff
-    return h
-
-
-def _hashed(names, size):
-    """The order R's hash table of `size` lists names in, put in the order given (see the module's note)."""
-    chains, count = {}, 0
-    for name in names:
-        chains.setdefault(_pjw(name) % size, []).insert(0, name)
-        count += 1
-        if count > size * 0.85:
-            size = int(size * 1.2) + 1
-            old, chains = chains, {}
-            for k in sorted(old):
-                for n in old[k]:
-                    chains.setdefault(_pjw(n) % size, []).insert(0, n)
-            count = len(chains)
-    return [n for k in sorted(chains) for n in chains[k]]
-
-
 def order(sess, frame, every, what):
-    """The frame's names in R's internal order, without those starting with "." unless every."""
+    """The frame's names as an unsorted listing gives them, without those starting with "." unless every.
+
+    A hashed environment's (the global one's, new.env()'s, an attached object's) in the order they were made.  R says of
+    its own only that it is arbitrary (?ls, ?names, ?eapply; "in no particular order", ?as.list), so this one differs
+    from R's (design/rill.md, section 5.9).  Without a hash table R 4.5.3 lists the newest first, and in a function's
+    environment the formals, in their order, after the others (rill-tests/env/test_3.R)."""
     if frame is None:
-        if getattr(sess, "globals_removed", False):
-            raise NotSupported("%s of the global environment in R's order after rm()" % what)
-        names = _hashed(list(sess.globals), HASH_SIZE)
+        names = sess.globals
     elif isinstance(frame, SpecialFrame):
         if frame is not EMPTY_ENV.frame:
             raise NotSupported("%s of base's or a package's environment" % what)
         names = []
     elif isinstance(frame, AttachedFrame):
-        names = _attached_order(frame, what)
+        names = _attached_order(frame)
     elif isinstance(frame, EnvFrame):
-        if frame.size is None:
-            names = list(reversed(list(frame.bindings)))
-        elif frame.removed:
-            raise NotSupported("%s of a hashed environment in R's order after rm()" % what)
-        else:
-            names = _hashed(list(frame.bindings), frame.size)
+        names = frame.bindings if frame.hashed else reversed(list(frame.bindings))
     else:
         if frame.dots is not None:
             raise NotSupported("%s of a function's environment with ..." % what)
@@ -590,27 +586,22 @@ def order(sess, frame, every, what):
     return [n for n in names if every or not n.startswith(".")]
 
 
-def _attached_order(frame, what):
-    """An attached object's names: a table of 29 in the order attached (R 4.5.3).  More than 24, where R's table is
-    larger or grows, or a copied environment's names sharing a chain, are refused."""
-    names = list(frame.bindings)
-    if frame.older:
-        given = set(frame.given)
-        names = list(frame.given) + [n for n in names if n not in given]
-    if frame.removed or len(names) > 24 or (
-            frame.copied and len({_pjw(n) % HASH_SIZE for n in names}) < len(names)):
-        raise NotSupported("%s of this attached object in R's order" % what)
-    return _hashed(names, HASH_SIZE)
+def _attached_order(frame):
+    """An attached object's names in the order they were made, one its list repeats as often as it has a value."""
+    if not frame.older:
+        return frame.bindings
+    left, names = dict(frame.places), []
+    for n in frame.given:
+        if left[n]:
+            left[n] -= 1
+            names.append(n)
+    return names + [n for n in frame.bindings if not frame.places.get(n)]
 
 
 def mark_removed(sess, frame, name=None):
-    """rm() took a binding out of frame: a hashed environment's order then depends on what R's table did; a
-    function's formal, rebound later, is a new binding, first in R's order (R 4.5.3, #16133)."""
-    if frame is None:
-        sess.globals_removed = True
-    elif isinstance(frame, EnvFrame):
-        frame.removed = True
-    elif isinstance(frame, _Frame) and name is not None:
+    """rm() took a binding out of frame: a function's formal, bound again later, is a new binding, first in the order
+    of its names (R 4.5.3, #16133)."""
+    if isinstance(frame, _Frame) and name is not None:
         if frame.unformal is None:
             frame.unformal = set()
         frame.unformal.add(name)
@@ -618,17 +609,18 @@ def mark_removed(sess, frame, name=None):
 
 # ---------------------------------------------------------------- making environments
 
-def _new_frame(parent, hash_, size):
-    return EnvFrame(parent, size if hash_ else None)
+def _new_frame(parent, hashed):
+    return EnvFrame(parent, hashed)
 
 
-def _size(v, call):
+def _check_size(v):
+    """new.env()'s size changes nothing here but must be a positive whole number; any other is refused."""
     if v is None:
-        return HASH_SIZE
+        return
     if isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1 and v.data[0] is not None:
         n = v.data[0]
         if n == n and abs(n) != float("inf") and n == int(n) and 1 <= n <= 2 ** 31 - 1:
-            return int(n)
+            return
     raise NotSupported("new.env(size =) other than a positive whole number")
 
 
@@ -638,7 +630,8 @@ def new_env(sess, call, args):
     parent = _arg(args, "parent")
     parent = _current(sess, "new.env()") if parent is None else _frame(sess, parent, call, "new.env()",
                                                                        "'enclos' must be an environment", "env")
-    return REnv(_new_frame(parent, hash_, _size(_arg(args, "size"), call)))
+    _check_size(_arg(args, "size"))
+    return REnv(_new_frame(parent, hash_))
 
 
 def _named_list(x, call):
@@ -702,9 +695,10 @@ def _list2env_forced(sess, call, args):
         parent = _current(sess, "list2env()") if parent is None else _frame(sess, parent, call, "list2env()",
                                                                            "'enclos' must be an environment", "env")
         hash_ = _arg(args, "hash")
+        # (?list2env: hash = (length(x) > 100))
         hash_ = len(names) > 100 if hash_ is None else _flag(hash_, "hash")
-        size = _arg(args, "size")
-        frame = _new_frame(parent, hash_, max(HASH_SIZE, len(names)) if size is None else _size(size, call))
+        _check_size(_arg(args, "size"))
+        frame = _new_frame(parent, hash_)
         bindings, out = frame.bindings, REnv(frame)
     # (a binding holds two references, its name and its value, which the list shares)
     with mem.reserve(len(names), "list", (len(names), "list")):
@@ -720,7 +714,8 @@ def as_environment(sess, call, args):
     x = args[0][1] if args else MISSING
     if isinstance(x, RList) and not isinstance(x, RPairlist):
         names = _named_list(x, call)
-        frame = _new_frame(EMPTY_ENV.frame, len(names) > 100, max(HASH_SIZE, len(names)))
+        # (a list as list2env() has it, ?as.environment: hashed from 101 names on)
+        frame = _new_frame(EMPTY_ENV.frame, len(names) > 100)
         with mem.reserve(len(names), "list", (len(names), "list")):
             for n, v in zip(names, x.data):
                 frame.bindings[n] = v
@@ -834,7 +829,7 @@ def _set_local_call(callback):
 
 def _local(sess, callback, call, expr, envir):
     if envir is None:
-        frame = _new_frame(_current(sess, "local()"), True, HASH_SIZE)
+        frame = _new_frame(_current(sess, "local()"), True)
     else:
         frame = yield envir.expr
         if not isinstance(frame, REnv):
@@ -1239,12 +1234,81 @@ def order_temps(total):
 
 
 def _values(sess, frame, every, what):
-    """Inside a reservation of the names (order() holds them, and a hashed environment's chains)."""
+    """Inside a reservation of the names (order() holds them)."""
     names = order(sess, frame, every, what)
     bindings = _bindings(sess, frame, what)
     if any(bindings[n] is MISSING for n in names):
         raise NotSupported("%s of an environment with a missing argument" % what)
+    if isinstance(frame, AttachedFrame):
+        frame.check_repeated(what)
+    if frame is None or getattr(frame, "hashed", False):
+        # (R forces promises in the order of its listing, which is arbitrary: Rill's own order would show)
+        waiting = [v for v in map(bindings.get, names) if isinstance(v, _Promise) and v.value is UNFORCED and
+                   isinstance(v.expr, (Lang, Sym))]
+        if len(waiting) > 1:
+            _force_quiet(sess, waiting, what)
     return names, bindings
+
+
+# (functions whose calls change nothing and write nothing)
+_QUIET = frozenset((
+    "(", "+", "-", "*", "/", "^", "%%", "%/%", ":", "==", "!=", "<", ">", "<=", ">=", "&", "|", "!", "c", "list",
+    "function", "[", "[[", "$", "rep", "seq", "seq_len", "seq_along", "sum", "prod", "max", "min", "mean", "median",
+    "range", "abs", "sqrt", "exp", "log", "floor", "ceiling", "trunc", "round", "sign", "sin", "cos", "tan", "length",
+    "names", "nchar", "toupper", "tolower", "rev", "sort", "unique", "paste", "paste0", "numeric", "character",
+    "logical", "integer", "vector", "matrix", "data.frame", "quote", "is.na", "any", "all", "as.character",
+    "as.numeric", "as.integer", "as.logical", "as.list", "nrow", "ncol", "dim", "t"))
+
+
+def _force_quiet(sess, waiting, what):
+    """Force several promises of an environment whose order R's listing makes, when no order of them can show: each is
+    made of _QUIET functions and constants, of names bound to values, and of other such promises, those of an
+    environment it can reach through a value among them.  Refused where one may do more, or raises an error or a
+    warning: the first would be seen."""
+    def refuse(*_, **__):
+        raise NotSupported("%s of an environment with several promises whose order could show" % what)
+    todo, seen, values = [(v.expr, v.env) for v in waiting], set(), []
+    while todo or values:
+        if values:
+            v = values.pop()
+            if isinstance(v, _Promise):
+                if v.value is UNFORCED:
+                    if id(v) not in seen:
+                        seen.add(id(v))
+                        todo.append((v.expr, v.env))
+                    continue
+                v = v.value
+            if isinstance(v, (RList, REnv)) and id(getattr(v, "frame", v)) not in seen:
+                seen.add(id(getattr(v, "frame", v)))
+                if isinstance(v, RList):
+                    values += v.data
+                elif not isinstance(v.frame, SpecialFrame):
+                    values += _bindings(sess, v.frame, what).values()
+            continue
+        e, env = todo.pop()
+        if isinstance(e, Lang):
+            f = e.fn.name if isinstance(e.fn, Sym) else None
+            if f not in _QUIET or sess._binding(f, env)[0] is not None:
+                refuse()
+            if f == "$":
+                todo.append((e.args[0][1], env))
+            elif f not in ("function", "quote"):
+                todo += [(v, env) for _, v in e.args]
+        elif isinstance(e, Sym):
+            v, _ = sess._binding(e.name, env)
+            if v is MISSING or user_marked(v):
+                refuse()
+            values.append(v)
+    outer = sess.on_warning  # (a listing inside a promise has the outer one's)
+    try:
+        sess.on_warning = refuse
+        for v in waiting:
+            if v.value is UNFORCED:
+                sess.evaluate(v)
+    except RError:
+        refuse()
+    finally:
+        sess.on_warning = outer
 
 
 def as_list(sess, call, args):
@@ -1260,11 +1324,11 @@ def as_list(sess, call, args):
     srt = False if srt is None else _flag(srt, "sorted")
     frame = _frame(sess, x, call, "as.list()")
     total, n = _count(sess, frame, every, "as.list()")
-    # (the result, its names, order()'s list of every binding and chains, and the sort keys)
+    # (the result, its names, order()'s list of every binding, and the sort keys)
     with mem.reserve(n, "list", (n, "character"), *order_temps(total), (n, "character")):
         names, bindings = _values(sess, frame, every, "as.list()")
-        # (promises forced in R's internal order, then sorted: R 4.5.3)
-        method = Lang(sym("as.list.environment"), [call.args[0]]) if call is not None and call.args else None
+        # (promises forced in order()'s order, then sorted: R 4.5.3)
+        method = Lang(sym("as.list.environment"), list(call.args)) if call is not None and call.args else None
         values = [_forced_member(sess, bindings, k, method, ["as.list", "as.list.environment"], "as.list()")
                   for k in names]
         if getattr(frame, "older", None):
@@ -1307,26 +1371,31 @@ def _as_list_value(x, args):
 
 
 def eapply(sess, call, args):
-    from .apply import _args, _condition, _force, _invoke, _target
+    from .apply import _args, _first_true, _force, _invoke, _target
     # (frame_call: an error a promise raises without a call is under eapply()'s, as R names it)
-    return Callback(_eapply(sess, call, args, _args, _condition, _force, _invoke, _target), frame_call=call,
+    return Callback(_eapply(sess, call, args, _args, _first_true, _force, _invoke, _target), frame_call=call,
                     depth=1)
 
 
-def _eapply(sess, call, args, _args, _condition, _force, _invoke, _target):
+def _eapply(sess, call, args, _args, _first_true, _force, _invoke, _target):
     vals, extra = _args(args, ("env", "FUN", "all.names", "USE.NAMES"))
     # (FUN is matched before env is forced, R 4.5.3: eapply(stop("x"), 3) is the non-function error, and a quoted
     # name is looked up before env's own effects)
-    target = yield from _target(sess, vals["FUN"], call)
-    env = yield from _force(vals["env"], call)
+    from .apply import _given
+    target = yield from _target(sess, _given(vals, "FUN", call), call)
+    env = yield from _force(_given(vals, "env", call), call)
+    if env is NULL:
+        raise RError("use of NULL environment is defunct", call)
     if not isinstance(env, REnv):
         raise RError("argument must be an environment", call)
     from .apply import FUN_ARGS
     frame = _frame(sess, env, call, "eapply()")
-    every = _flag((yield from _force(vals["all.names"], call)), "all.names") if "all.names" in vals else False
-    use = _condition((yield from _force(vals["USE.NAMES"], call)), call) if "USE.NAMES" in vals else True
+    # (each flag's first element, and anything that doesn't read as TRUE is false: apply/test_42.R eapply-all-names-*,
+    # eapply-use-names-*)
+    every = _first_true((yield from _force(vals["all.names"], call))) is True if "all.names" in vals else False
+    use = _first_true((yield from _force(vals["USE.NAMES"], call))) is True if "USE.NAMES" in vals else True
     total, count = _count(sess, frame, every, "eapply()")
-    # (the result, its names, the values taken first, and order()'s list of every binding and chains)
+    # (the result, its names, the values taken first, and order()'s list of every binding)
     with mem.reserve(count, "list", (count, "character"), (count, "list"), *order_temps(total)):
         names, bindings = _values(sess, frame, every, "eapply()")
         # (R takes every value, forcing promises, before the first call: a FUN that changes the environment

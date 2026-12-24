@@ -1,0 +1,163 @@
+{
+ "cases": [
+  {
+   "id": "readlines-n-1",
+   "status": 0,
+   "stderr": "Warning message:\nIn readLines(new(), n = \"x\") : NAs introduced by coercion\n",
+   "stdout": "[1] \"a\" \"b\"\nERR vector size cannot be NA/NaN \nERR invalid 'n' argument \nERR invalid 'n' argument \n"
+  },
+  {
+   "id": "readlines-n-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR vector size cannot be NA \nERR vector size cannot be NA/NaN \nERR vector size cannot be NA/NaN \nERR vector size cannot be infinite \n"
+  },
+  {
+   "id": "readlines-n-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n[1] \"a\" \"b\" \"c\"\ncharacter(0)\n[1] \"a\"\ncharacter(0)\n"
+  },
+  {
+   "id": "readlines-n-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR vector size cannot be NA/NaN \nERR invalid 'n' argument \nERR invalid 'n' argument \n"
+  },
+  {
+   "id": "readlines-n-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "readlines-flags-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR invalid 'ok' argument \nERR invalid 'warn' argument \nERR invalid 'ok' argument \nERR invalid 'ok' argument \nERR invalid 'ok' argument \n"
+  },
+  {
+   "id": "readlines-flags-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR too few lines read in readLines \nERR too few lines read in readLines \nERR invalid 'ok' argument \n[1] \"a\" \"b\" \"c\"\nERR too few lines read in readLines \n[1] \"a\" \"b\" \"c\"\n"
+  },
+  {
+   "id": "readlines-flags-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\" \"c\"\nERR too few lines read in readLines \n[1] \"a\" \"b\" \"c\"\n[1] \"a\" \"b\" \"c\"\nERR invalid 'warn' argument \nERR invalid 'warn' argument \n"
+  },
+  {
+   "id": "readlines-flags-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR too few lines read in readLines \n[1] \"a\" \"b\" \"c\"\ncharacter(0)\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "readlines-flags-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR too few lines read in readLines \ncharacter(0)\nERR too few lines read in readLines \ncharacter(0)\nERR invalid 'ok' argument \n[1] \"a\" \"b\" \"c\"\n"
+  },
+  {
+   "id": "readlines-flags-6",
+   "status": 0,
+   "stderr": "Warning message:\nIn readLines(new(), \"x\", ok = NA) : NAs introduced by coercion\n",
+   "stdout": "ERR invalid 'n' argument \nERR vector size cannot be NA/NaN \nERR vector size cannot be infinite \nERR 'con' is not a connection \n"
+  },
+  {
+   "id": "readlines-order-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "con n ok warn enc done\n"
+  },
+  {
+   "id": "readlines-order-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "con n ok warn enc ERR vector size cannot be NA/NaN \n"
+  },
+  {
+   "id": "readlines-order-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "con n ok warn enc ERR invalid 'ok' argument \n"
+  },
+  {
+   "id": "readlines-order-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "con n ok warn enc ERR 'con' is not a connection \n"
+  },
+  {
+   "id": "readlines-order-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "con n ok warn enc ERR invalid connection \n"
+  },
+  {
+   "id": "writes-text-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR can only write character objects \nERR can only write character objects \nERR can only write character objects \nERR can only write character objects \nNA\nNULL\nERR can only write character objects \n"
+  },
+  {
+   "id": "writes-text-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a|b|NULL\nNULL\na\nNULL\nvis\nERR argument \"text\" is missing, with no default \n"
+  },
+  {
+   "id": "writes-con-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR cannot write to this connection \nERR cannot write to this connection \nERR invalid connection \nERR invalid connection \n"
+  },
+  {
+   "id": "writes-con-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR cannot write to this connection \nERR cannot write to this connection \n[1] \"old\"\n"
+  },
+  {
+   "id": "writes-con-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n[1] \"2\"\n[1] \"3\"\n"
+  },
+  {
+   "id": "writes-con-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR cannot write to this connection \n[1] \"b\"\nNULL\n[1] \"w\"\nNULL\n[1] \"d\"\n"
+  },
+  {
+   "id": "writes-con-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\"\n[1] \"z\"\n"
+  },
+  {
+   "id": "writes-con-6",
+   "status": 0,
+   "stderr": "Warning message:\nIn writeLines(\"a\", f) :\n  cannot open file '/nonexist/x': No such file or directory\nWarning message:\nIn cat(\"a\", file = f) :\n  cannot open file '/nonexist/x': No such file or directory\n",
+   "stdout": "ERR cannot open the connection \nERR cannot open the connection \n"
+  },
+  {
+   "id": "writes-con-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n[1] \"1\"  \"23\"\nERR 'con' is not a connection \nERR 'con' is not a connection \nERR 'con' is not a connection \n"
+  },
+  {
+   "id": "writes-con-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\nNULL\nNULL\n"
+  }
+ ],
+ "file": "rill-tests/files/test_8.R",
+ "format": "rill-out",
+ "v": 1
+}

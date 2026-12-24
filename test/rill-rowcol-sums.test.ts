@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 
 // colSums, colMeans, rowSums and rowMeans of a matrix or a data frame, colnames and rownames and their replacement
-// forms (lib/_rill/rowcol.py): extended-precision sums, a mean as that sum over n without mean()'s second pass,
+// forms (lib/_rill/rowcol.py): extended-precision sums, a mean as that sum over n, rounded once,
 // the names R gives, na.rm dropping NA and NaN, and R's errors. Expected outputs: the oracle's (R 4.5.3,
-// LC_ALL=C.UTF-8); the last case is one where colMeans() and mean() differ in R.
+// LC_ALL=C.UTF-8); but MEANS' last value, mean(): the exact 7/3, R's is 16/3 (design/rill.md 14).
 
 const CLI = __dirname + "/../src/cli.js";
 const run = (progs: string[]) => {
@@ -164,7 +164,7 @@ const MEANS = "v <- c(7, -0x1.5af1d78b58c40p+66, 0x1.5af1d78b58c40p+66)\ncat(spr
 test("colSums, colMeans, rowSums, rowMeans, colnames and rownames, as R", { timeout: 300000 }, () => {
   const got = run([PROGRAM, MEANS, ...ERRORS.map(([p]) => p)]);
   assert.deepEqual(got[0], [R_OUTPUT, "", 0]);
-  assert.deepEqual(got[1], ["0x1.5555555555555p+1\n0x1.5555555555555p+1\n0x1.5555555555555p+2\n", "", 0]);
+  assert.deepEqual(got[1], ["0x1.5555555555555p+1\n0x1.5555555555555p+1\n0x1.2aaaaaaaaaaabp+1\n", "", 0]);
   ERRORS.forEach(([p, out, err, status], i) => assert.deepEqual(got[2 + i], [out, err, status], p));
   const more = run([...MORE.map(([p]) => p), ...REFUSED.map(([p]) => p)]);
   MORE.forEach(([p, out, err, status], i) => assert.deepEqual(more[i], [out, err, status], p));

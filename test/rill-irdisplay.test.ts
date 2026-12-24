@@ -118,7 +118,7 @@ shown = []
 _graphics.host_display = lambda o: shown.append(o._repr_mimebundle_())
 _rill.host_shows_figures()
 out = []
-s = _rill.session(); s.write_out = out.append
+s = _rill.session(); s.write_out = out.append; s.writers = s.write_out, s.write_err
 _rill.run_cell("d <- data.frame(x = c(paste(rep('x', 5500), collapse = ''), rep('y', 59))); v <- paste(rep('x', 2048), collapse = ''); l <- lapply(1:120, function(i) v)")
 res = {}
 mem.SMALL_BYTES = 0
@@ -151,7 +151,7 @@ shown = []
 _graphics.host_display = lambda o: shown.append(o._repr_mimebundle_())
 _rill.host_shows_figures()
 out = []
-s = _rill.session(); s.write_out = out.append
+s = _rill.session(); s.write_out = out.append; s.writers = s.write_out, s.write_err
 names = ["c%d" % i + "x" * 5500 for i in range(8)]
 assert _rill.run_cell("e <- data.frame(" + ",".join(json.dumps(n) + "=integer(0)" for n in names) + ", check.names = FALSE)") == 0
 rows = ["r%d" % i + "x" * 5500 for i in range(60)]
@@ -186,7 +186,7 @@ shown = []
 _graphics.host_display = lambda o: shown.append(o._repr_mimebundle_())
 _rill.host_shows_figures()
 out = []
-s = _rill.session(); s.write_out = out.append
+s = _rill.session(); s.write_out = out.append; s.writers = s.write_out, s.write_err
 rn = ["\\\\" * 3000] + [str(i) for i in range(2, 61)]
 src = "w <- data.frame(" + ", ".join("c%d = 1:60" % i for i in range(1, 21)) + ", row.names = c(" + ", ".join(json.dumps(x) for x in rn) + "))"
 assert _rill.run_cell(src) == 0

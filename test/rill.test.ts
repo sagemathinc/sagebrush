@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -14,6 +14,9 @@ import { requestCtrlC } from "../src/runtime/interrupt";
 // pin Rill's boundary: gated file reads and writes, no network or process access, the memory discipline, and
 // Stop never swallowed.
 const ROOT = join(__dirname, "..", "..");
+// A module's first import compiles it, up to 4.7 MB beside what a memory test measures: compiled before the tests, for a
+// fresh checkout.
+before(() => { spawnSync("python3", ["-I", "-m", "compileall", "-q", "lib/_rill"], { cwd: ROOT }); });
 const CLI = join(__dirname, "..", "src", "cli.js");
 // (the names R exports, catalog/rill/upstream.txt)
 const R_NAMES = new Set(readFileSync(join(ROOT, "catalog", "rill", "upstream.txt"), "utf8").split("\n").filter((l) => !l.startsWith("#") && l.includes("::")).map((l) => l.slice(l.indexOf("::") + 2).trim()));
@@ -1053,11 +1056,12 @@ test("aggregate() with FUN = \"array\" shadowed globally is refused, not the glo
   }
 });
 
-// (#4219) a name R has in its own packages but Sagebrush has no builtin for (eigen, kronecker) is refused by
+// (#4219) a name R has in its own packages but Sagebrush has no builtin for (eigen, pbirthday) is refused by
 // aggregate()'s default and formula methods, never the global function of that name: with eigen <- sum, R 4.5.3 finds
 // its own eigen() and errors (a non-square matrix), where the global sum would print the groups' totals 7 and 17
 test("aggregate() with FUN = a name of R's own packages shadowed globally is refused, not the global function's value", () => {
-  for (const name of ["eigen", "kronecker"]) {
+  // (and builtins that aren't among the recorded ones: R would find its own)
+  for (const name of ["eigen", "pbirthday", "kronecker", "intToUtf8", "embed", "max.col", "rapply", "arrayInd"]) {
     for (const call of ['aggregate(7:9, list(g = c(1, 2, 2)), FUN = "NAME")',
                         'aggregate(x ~ g, data.frame(x = 7:9, g = c(1, 2, 2)), FUN = "NAME")']) {
       const src = name + " <- sum; " + call.replace("NAME", name);
@@ -1210,6 +1214,78 @@ r["open"] = mem.open_bytes()
 print(json.dumps(r))
   `);
   assert.deepEqual(got, { small: 1 << 20, alone: 16, at: 256 * 1024 * 1024, past: "refused", open: 0 });
+});
+
+// A loop that holds more than SMALL_BYTES makes a small reservation for each element: one reading of the host's memory
+// serves many of them, 1 MiB together at most, and only a reading just taken refuses.
+test("§8.5: small reservations share a reading of the host's memory, and a refusal rests on a new one", () => {
+  const got = py(`
+import json
+import _capacity, _memguard
+from _rill import mem
+readings, free, now = [0], [1 << 40], [1000.0]
+_capacity.capacity = lambda: readings.__setitem__(0, readings[0] + 1)
+_capacity.effective_guard_bytes = lambda rec: free[0]
+class Clock:
+    monotonic = staticmethod(lambda: now[0])
+mem.time = Clock
+r, S = {}, mem.SMALL_BYTES
+def read(n, size=1024):
+    before = readings[0]
+    for _ in range(n):
+        with mem.Reservation(size, 0, "small"):
+            pass
+    return readings[0] - before
+def refused(need):
+    # [refused, readings taken]
+    before = readings[0]
+    try:
+        with mem.Reservation(need, 0, "one"):
+            return [False, readings[0] - before]
+    except _memguard.SagebrushMemoryError:
+        return [True, readings[0] - before]
+with mem.Reservation(2 * S, 0, "held"):
+    r["ten"] = read(10)
+    r["4 MiB of them"] = read(4096)
+    now[0] += 1
+    r["after a while"] = read(1)
+    # (what is large is always measured anew, and so is the next one after it)
+    free[0] = 5 * S
+    r["large"] = [refused(3 * S + 1), refused(3 * S), refused(1)]
+    # (1 MiB on one reading, to the byte: 1024 of 1 KiB, and the next takes a new one)
+    now[0] += 1
+    r["to the byte"] = [read(1024), read(1)]
+    now[0] += 1
+    read(1024)
+    free[0] = 0
+    r["1 MiB after 1 MiB"] = refused(S)
+    # (memory goes, unseen by the reading: what was given back since still counts against it)
+    free[0], now[0] = 2 * S + 64 * 1024, now[0] + 1
+    read(1)
+    free[0] = 0
+    r["on the old reading"] = next(i for i in range(1000) if refused(1024)[0])
+    # (it stays free: nothing is refused for what was given back)
+    free[0], now[0] = 2 * S + 64 * 1024, now[0] + 1
+    r["it stays free"] = read(1000)
+    # (no figure: read as rarely, and the cap for one operation still holds)
+    free[0], now[0] = None, now[0] + 1
+    r["no figure"] = [read(1000), refused(mem.UNMEASURED_OPERATION_BYTES)[0]]
+# (a part within an open one is taken off once: what is needed in all is enough, a byte less isn't)
+def nested(n):
+    now[0] += 1
+    free[0] = n
+    with mem.Reservation(1040000, 0, "outer"):
+        return [refused(104000)[0] for _ in range(3)]
+r["nested"] = [nested(1144000), nested(1143999)]
+# (alone, a small one isn't measured)
+r["alone"] = refused(S)
+r["open"] = mem.open_bytes()
+print(json.dumps(r))
+`);
+  // (it stays free: a new reading whenever 64 KiB have been given back, 1000 / 64)
+  assert.deepEqual(got, { ten: 1, "4 MiB of them": 4, "after a while": 1, large: [[true, 1], [false, 1], [false, 1]],
+    "to the byte": [1, 1], "1 MiB after 1 MiB": [true, 1], "on the old reading": 63, "it stays free": 16,
+    "no figure": [1, true], nested: [[false, false, false], [true, true, true]], alone: [false, 0], open: 0 });
 });
 
 // print(max =) of a matrix, with or without element names, that max doesn't shorten prints as without it
@@ -1636,11 +1712,10 @@ print(json.dumps(out))
 // data frames and matrices: refused in words, never another answer than R 4.5.3's
 test("data frames, cor(), cov() and var() refuse what they don't follow R in", () => {
   for (const [src, what] of [
-    ["cor(matrix(c(1, NA, 3, 4, 5, 7), 3))", "cor\\(\\) and cov\\(\\) of a matrix with NA or NaN"],
-    ["cor(data.frame(a = c(1, NA, 3), b = 1:3), use = 'complete.obs')", "cor\\(\\) and cov\\(\\) of a matrix with NA or NaN"],
-    ["cov(matrix(1:6, 3), use = 'pairwise.complete.obs')", "cor\\(\\) and cov\\(\\) of a matrix with use = \"pairwise.complete.obs\""],
+    ["cor(matrix(1:3, 3), use = 'pairwise', method = 'kendall')", "cor\\(\\) of one column with use = \"pairwise.complete.obs\" and method = \"kendall\""],
+    ["cor(matrix(1:6, 3), 1:3)", "cor\\(\\) and cov\\(\\) of a matrix and another value"],
     ["cor(1:3, data.frame(a = 1:3))", "cor\\(\\) and cov\\(\\) of a data frame and another value"],
-    ["var(matrix(1:6, 3))", "var\\(\\) of a matrix or a value with attributes \\(A3's matrices\\)"],
+    ["var(matrix(1:6, 3), 1:3)", "var\\(\\) of a matrix and another value"],
     ["expand.grid(x = c(a = 1, b = 2), y = 1:2)", "expand.grid\\(\\) of a vector with element names"],
     ['d <- data.frame(a = 1:2, b = 3:4); d[, 1] <- matrix(5:6, 2)', "\\[<- of a data frame's column with a matrix"],
     ['d <- data.frame(a = 1:2, b = 3:4); d[, 1] <- integer()', "\\[<- of a data frame with no values"],
@@ -2371,6 +2446,8 @@ for code in ['y <- gsub("a", "0123456789", s)', 'y <- gsub("", "--", s)', 'y <- 
              'y <- strsplit(s, ",")', 'y <- strsplit(s, "")', 'y <- strsplit(v, ",")', 'y <- gregexpr("a", s)',
              'y <- gregexpr("a", v)', 'y <- chartr("a-z", "A-Z", v)', 'y <- chartr("a", "😀", s)',
              'y <- grep("a", rep(v, 5))', 'y <- grep("a", rep(v, 5), invert = TRUE)', 'y <- regmatches(v, regexpr("a", v))', 'y <- regmatches(s, gregexpr("a", s), invert = TRUE)',
+             'y <- gsub("a?(,a)?", "0123456789", s)', 'y <- strsplit(s, "(,|,a?,)")', 'y <- gregexpr("a?(,a)?", s)', 'y <- regexpr("a?(a,)?", rep(v, 5))', 'y <- gsub("a?(a,)?", "-", s)', 'y <- gregexpr("a?(a,)?", s)',
+             'y <- grepl("([a-m]*n[a-z]{20}[x-z])+$", paste(sample(letters, 1e5, TRUE), collapse = ""))',
              'y <- gsub("x?a|a", "-", s)', 'y <- strsplit(s, "a*,a*")', 'y <- sub("a*,?a*", "-", v)',
              'y <- gsub("[a]", "0123456789", s)', 'y <- gsub("([a])", "<\\\\\\\\1>", s)', 'y <- gsub("x*", "-", s)', 'y <- strsplit(s, "[,]")',
              'y <- strsplit(v, "[,]")', 'y <- strsplit(s, "x*")', 'y <- grepl("[b]", rep(v, 5))', 'y <- regexpr("[b]", rep(v, 5))', 'y <- regexpr("(a)(,)", v, perl = TRUE)',
@@ -2394,7 +2471,7 @@ for code in ['gsub("a", b, s)', 'gsub("", b, s)', 'strrep("ab", 1e9)', 'strrep(r
              'gregexpr("", rep(s, 100))', 'gsub("[a]", b, s)', 'strsplit(rep(s, 2), "x*")']:
     res["refused"][code] = measure(code)
 mem._allowance = lambda: (max(0, 2000000 - mem.open_bytes()), None)
-for code in ['strsplit(uz, z, fixed = TRUE)', 'grepl("[a]", uz)', 'grepl("^$", uz)', 'regmatches(en, er) <- "z"', 'regmatches(en, eg) <- "z"']:
+for code in ['strsplit(uz, z, fixed = TRUE)', 'grepl("[a]", uz)', 'grepl("^$", uz)', 'grepl("((a?a){150}){10}", "a")', 'regmatches(en, er) <- "z"', 'regmatches(en, eg) <- "z"']:
     res["refused"][code] = measure(code)
 print(json.dumps(res))
 `;
@@ -2431,8 +2508,8 @@ import _rill
 _rill.run_cases([["start", "paste(1)"]])
 loaded = "_rill.textfns" in sys.modules
 x = '{cat("ran"); "a"}'
-now = ['grepl("(a+)+$", %s)' % x, 'sub("a?(ab)?", %s, "a")' % x, 'gsub("(a)\\\\\\\\1", "", %s)' % x, 'grep("(a|a)*b", %s)' % x,
-       'regexpr("(a*)*", %s)' % x, 'gregexpr("a?(ab)?", %s)' % x, 'strsplit(%s, "(a*)*")' % x, 'sub("(.*?)-", "", %s, fixed = FALSE)' % x,
+now = ['grepl("(a+)\\\\\\\\1$", %s)' % x, 'sub("a?(ab)?", "\\\\\\\\1", %s)' % x, 'gsub("(a)\\\\\\\\1", "", %s)' % x, 'grep("(?>a|b)c", %s, perl = TRUE)' % x,
+       'regexpr("(a+)+$", %s, perl = TRUE)' % x, 'gregexpr("\\\\\\\\b(a|ab)*", %s)' % x, 'strsplit(%s, "^(a*)*")' % x, 'sub("(.*?)-", "", %s, fixed = FALSE)' % x,
        'gsub("a++", "", %s, perl = TRUE)' % x, 'regexec("(a|ab)(c|bcd)", %s, ignore.case = TRUE)' % x,
        'grepl("a", %s, fixed = TRUE, useBytes = TRUE)' % x,
        'grepl("é", %s, ignore.case = TRUE)' % x, 'gsub("\\\\\\\\W{2}", "é", %s)' % x, 'grepl("[^B-b]", %s, ignore.case = TRUE)' % x, 'grepl("\\\\\\\\1(a)", %s)' % x,
@@ -2440,12 +2517,13 @@ now = ['grepl("(a+)+$", %s)' % x, 'sub("a?(ab)?", %s, "a")' % x, 'gsub("(a)\\\\\
        'grepl("a++", %s, perl = TRUE)' % x, 'grepl("(a)\\\\\\\\1", %s, ignore.case = FALSE)' % x,
        'sub("%s", "", %s)' % ("a" * 1464, x), 'grepl("%sa", %s)' % ("a|" * 900, x), 'sub("(%s)", "", %s)' % ("a" * 1400, x),
        'grepl("(?:(?:ab){255}){255}", %s, perl = TRUE)' % x, 'grepl("(?<=(?:(?:a{255}){255}){255})b", %s, perl = TRUE)' % x]
-later = ['p <- "(a*)*"; grepl(p, %s)' % x, 'regexec("a", %s, perl = T)' % x, 'grepl("a++", %s, perl = T)' % x, 'grepl("(a)\\\\\\\\1", %s, ignore.case = F)' % x, 'grepl("(?=(?:a|a){30}c)", {cat("ran"); strrep("a", 40)}, perl = TRUE)',
-         'gsub("([a-z]+[0-9])+", "", {cat("ran"); strrep("x", 1e5)})', 'grepl("(a{255}){255}b", {cat("ran"); strrep("a", 1e6)})',
-         'strsplit({cat("ran"); strrep("a", 63000)}, "^(.*[xy])?", perl = TRUE)', 'grepl("[ab]{1,60}\\\\\\\\b", {cat("ran"); strrep("a", 1e6)})',
-         'cat("ran"); P <- paste(rep(paste0(c(letters, LETTERS, 0:9), "?", collapse = ""), 4), collapse = ""); strsplit("a", c("a", paste0(P, 1:20)))', 'sub("(b|c|cc)(b|c|cc)", "-", {cat("ran"); "bccc"})', 'strsplit({cat("ran"); "aaba"}, "(b|a.a?)a*")',
-         'i <- TRUE; regexpr("(a*)*", %s, ignore.case = i)' % x, 'strsplit(%s, c("b", "(a*)*"))' % x + '; strsplit(c("a", "b"), c("b", "(a*)*"))',
-         'grepl(paste0(strrep("(?:b|c|d|)", 100), "Q"), {cat("ran"); rep("", 1e6)}, perl = TRUE)', 'f <- factor(rep("bb", 3), levels = c("bb", "é")); cat("ran"); grepl("\\\\\\\\W{2}", f)',
+later = ['p <- "(a*)*c"; gsub(p, "\\\\\\\\1", %s)' % x, 'regexec("a", %s, perl = T)' % x, 'grepl("a++", %s, perl = T)' % x, 'grepl("(a)\\\\\\\\1", %s, ignore.case = F)' % x, 'grepl("(?=(?:a|a){30}c)", {cat("ran"); strrep("a", 40)}, perl = TRUE)',
+         'gsub("([a-z]+[0-9])+", "\\\\\\\\1", {cat("ran"); strrep("x", 1e5)})', 'grepl("(a{255}){255}b", {cat("ran"); strrep("a", 1e6)})',
+         'strsplit({cat("ran"); strrep("a", 63000)}, "^(.*[xy])?", perl = TRUE)', 'gsub("[ab]{1,60}\\\\\\\\b", "", {cat("ran"); strrep("a", 1e6)})',
+         'gsub("a|a.*b", "-", {cat("ran"); strrep("a", 2e4)})', 'sub("(a|(a{255}){11})", "-", {cat("ran"); strrep("a", 3000)})',
+         'sub("(b|c|cc)(b|c|cc)", "-", {cat("ran"); "bccc"})', 'strsplit({cat("ran"); "aaba"}, "(b|a.a?)a*")',
+         'i <- TRUE; regexpr("(a)\\\\\\\\1", %s, ignore.case = i)' % x, 'strsplit(%s, c("b", "^(a*)*"))' % x + '; strsplit(c("a", "b"), c("b", "^(a*)*"))',
+         'sub(paste0(strrep("(b|c|d|)", 100), "Q"), "\\\\\\\\1", {cat("ran"); rep("", 1e6)}, perl = TRUE)', 'f <- factor(rep("bb", 3), levels = c("bb", "é")); cat("ran"); grepl("\\\\\\\\W{2}", f)',
          'grepl("(a", {cat("ran"); factor(c("a", "a"))})', 'grep("(a", {cat("ran"); factor(c("a", "a"))}, perl = TRUE)']
 print(json.dumps([loaded, _rill.run_cases([["now", c] for c in now] + [["later", c] for c in later])]))
 `;
@@ -2453,7 +2531,7 @@ print(json.dumps([loaded, _rill.run_cases([["now", c] for c in now] + [["later",
   assert.equal(r.status, 0, r.stderr);
   const [loaded, rows] = JSON.parse(r.stdout.trim().split("\n").pop()!);
   assert.equal(loaded, false, "textfns isn't loaded by a session that doesn't use it");
-  assert.equal(rows.length, 42);
+  assert.equal(rows.length, 43);
   for (const { id, stdout, stderr, status } of rows) {
     assert.match(stderr, /^Error: Sagebrush's R doesn't support \w+\(\) with [^\n]* yet\n$|^Error: Sagebrush's R doesn't support \w+\((useBytes|perl) = TRUE\) yet\n$/);
     assert.equal(status, 1);
@@ -3892,17 +3970,18 @@ cases = {
   # strings too; fivenum of a named vector, its five names)
   "median(z)": 64 + 50 * 64,
   "quantile(z)": 5 * 64 + 50 * 64 + 5 * 136,
-  "var(z)": 64 + 50 * 64,
-  "sd(z)": 64 + 50 * 64,
+  # (var, sd, cov and cor: their numbers' exact integers too, stats.INTEGER_BYTES each)
+  "var(z)": 64 + 50 * 88,
+  "sd(z)": 64 + 50 * 88,
   "fivenum(w)": 5 * 64 + 50 * 64 + 5 * 136,
   "IQR(z)": 64 + 50 * 64,
   "mad(z)": 64 + 50 * 64,
   "summary(z)": 7 * 64 + 50 * 64 + 7 * 136,
   # (summary of a data frame: one column's copy as floats at a time, and nine cell strings a column)
   "summary(dz)": 50 * 64 + 9 * 136,
-  # (cor and cov: the result and both vectors' copies as floats)
-  "cor(x, z)": 64 + 100 * 64,
-  "cov(x, z)": 64 + 100 * 64,
+  # (cor and cov: the result, and both vectors' copies as floats and exact integers)
+  "cor(x, z)": 64 + 100 * 88,
+  "cov(x, z)": 64 + 100 * 88,
   # (lm: the design, response and fit as floats, three copies of each of the n x (p + 2) values, and the QR's reflections)
   "lm(z ~ x)": (2 + 4 * 4) * 50 * 64,
   "dpois(x, y)": (50 + 50 + 50) * 64,
@@ -4007,12 +4086,10 @@ cases = {
   # widest column, and the grouping column)
   "aggregate(x, list(j), length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 32 + 50 * 32,
   "aggregate(z ~ j, FUN = length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 64 + 50 * 32,
-  # (merge: the plan, merge.PLAN_COL_BYTES a column; then each row's key, a double, and merge.KEY_ROW_BYTES a row;
-  # then, the largest, the result: 50 rows of one double column and their automatic row names, each row's sort key
-  # (a double) and merge.PAIR_BYTES, the column's PLAN_COL_BYTES, and the plan and the first step's KEY_ROW_BYTES a
-  # row still held, with its names' characters: "a" each side and the longer suffix, 2 * (1 + 2) at
-  # merge.NAME_CHAR_BYTES)
-  "merge(dz, dz)": 50 * 32 + 50 * 64 + 50 * 64 + 50 * 128 + 320 + 2 * 320 + 4 * 6 + 100 * 160,
+  # (merge: two columns' plan, a slot and merge._PLAN_BYTES each, no new names; the 100 rows of both sides: their key
+  # columns, the keys and the joined texts at a string each, and 6 integers a row; then the result, 50 rows of at most
+  # two columns, the key column twice, 5 integers a row, and two strings for each of the two columns)
+  "merge(dz, dz)": 2 * 8 + 2 * 512 + 100 * 3 * 136 + 6 * 100 * 32 + 50 * 2 * 136 + 50 * 2 * 136 + 5 * 50 * 32 + 4 * 136,
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
@@ -4027,9 +4104,11 @@ cases["inherits(x, ch, TRUE)"] = 2 * 32
 cases["all.vars(fxz)"] = 7 * 136 + 2 * 7 * 8
 # (I: its copy of x, classed)
 cases["I(x)"] = 50 * 32
-peak = [0]
+# (outer: what the operation's own outer reservations hold when a further one is asked for, merge()'s alone)
+peak, outer = [0], [0]
 real_enter = mem.Reservation.__enter__
 def spy(self):
+    outer[0] = mem.open_bytes()
     r = real_enter(self)
     peak[0] = max(peak[0], mem.open_bytes())
     return r
@@ -4045,7 +4124,7 @@ for src, want in cases.items():
         s.evaluate(parse(src)[0])
         short = "admitted"
     except _memguard.SagebrushMemoryError as e:
-        short = [e.need_bytes, e.limit_bytes]
+        short = [outer[0] + e.need_bytes, outer[0] + e.limit_bytes]
     out[src] = [want, at, short, mem.open_bytes()]
 # (review: rank reserves before it builds anything from x: a refused rank has built no NA flags, only counted the
 # elements it keys in one pass over z's 50, its keys being charged for those alone)
@@ -5909,8 +5988,9 @@ print(json.dumps(out))
 });
 
 // merge() of 20,000 rows on a string and a double key, and of 50,000 on a double key, all = TRUE and sorted, of one row
-// of 5,000 key columns a side, of 50,000 rows by none and no columns, and with a 100,000-character suffix or column
-// name (new name text): what it holds beyond its inputs (CPython's
+// of 5,000 key columns a side, of 50,000 rows by none and no columns, with a 100,000-character suffix or column
+// name (new name text, numbered or given again, and the warning's), and with several keys, one a factor's long label,
+// a text beyond the BMP or the row names: what it holds beyond its inputs (CPython's
 // traced memory) fits what is open at each reservation it enters, with that reservation, at each sort, set, sum and
 // zip it makes inside one, and at its peak; with no memory, merge() of 50,000 rows is refused at its first
 // reservation, before it builds anything per row
@@ -5932,7 +6012,12 @@ for src in ['a <- data.frame(s = paste0("k", 1:20000), n = (1:20000) + 0.5, v = 
             'kq <- paste(rep("q", 1000), collapse = "")', "xq <- data.frame(k = rep(kq, 100), v = 1:100)",
             "yq <- data.frame(k = rep(kq, 100), w = 1:100)",
             "e0 <- data.frame(k = numeric(0))", "rk <- data.frame(k = (1:20000) + 0.5)",
-            'kl <- paste(rep("q", 200000), collapse = "")', "ls2 <- data.frame(k = rep(kl, 2), j = 2:1)"]:
+            'kl <- paste(rep("q", 200000), collapse = "")', "ls2 <- data.frame(k = rep(kl, 2), j = 2:1)",
+            "fk <- data.frame(k = factor(rep(kq, 40)), j = 1:40)",
+            'uk <- data.frame(k = rep(paste0(kl, "\u{1F600}"), 10), j = 1:10)',
+            "rl <- data.frame(j = 1:10, row.names = paste0(kl, 1:10))",
+            "f0 <- data.frame(k = 1)", "f1 <- data.frame(k = 1, v = 11)", "inc <- (1:50000) + 0.25",
+            "flags <- rep(TRUE, 50000)"]:
     s.evaluate(parse(src)[0])
 # (one row of 5,000 key columns each side: merge's plan is a column at a time)
 from _rill.values import RVector
@@ -5943,8 +6028,18 @@ for nm, v in (("l1", 10.0), ("l2", 20.0)):
 for nm in ("wx", "wy"):
     s.globals[nm] = make_df([RVector("double", [float(i)]) for i in range(5000)], ["k%d" % i for i in range(5000)],
                             _auto_rows(1))
+# (ten columns of one long name; ten named v; 20,000 columns)
+def named(names):
+    return make_df([RVector("double", [1.0]) for _ in names], names, _auto_rows(1))
+s.globals["rn"] = named(["k"] + ["v" * 100000] * 10)
+s.globals["rv"] = named(["k"] + ["v"] * 10)
+s.globals["ky"] = named(["v" * 100000 + ".y", "j"])
+s.globals["ny"] = named(["k", "j", "v" * 100000 + ".y"])
+s.globals["wide"] = named(["k%d" % i for i in range(20000)])
 out = {}
 real_enter = mem.Reservation.__enter__
+# (reading the machine's free memory takes a buffer of its own for a moment, 128 KB, which isn't merge's)
+mem._allowance = lambda: (1 << 40, None)
 tracemalloc.start()
 worst = [None]
 def note(over):
@@ -5962,7 +6057,10 @@ def sampled(f):
     return run
 for src in ["merge(a, b, all = TRUE)", "merge(p, q, all = TRUE)", "merge(wx, wy)", "merge(zx, zy)",
             'merge(s1, s2, by = "k", suffixes = c(sf, ".y"))', 'merge(l1, l2, by = "k")',
-            "merge(xq, yq)", "merge(e0, rk)", "merge(ls2, ls2)"]:
+            "merge(xq, yq)", "merge(e0, rk)", "merge(ls2, ls2)", "merge(fk, fk, sort = FALSE)", "merge(fk, fk)",
+            "merge(uk, uk, sort = FALSE)", 'merge(rl, rl, by = c("row.names", "j"))',
+            'merge(rv, f1, by = "k", suffixes = c(sf, ".y"))', "merge(rn, f0)", "merge(f0, rn)",
+            "merge(rn, rn, by = 1)", 'merge(ky, ny, by.x = 1, by.y = "k")', "merge(p, q, incomparables = inc)"]:
     e = parse("r <- " + src)[0]
     s.evaluate(e)
     s.evaluate(parse("rm(r)")[0])
@@ -5988,17 +6086,29 @@ def enter(self):
     return real_enter(self)
 mem.SMALL_BYTES = 0
 mem._allowance = lambda: (0, None)
-src = "merge(p, q)"
-mem.Reservation.__enter__ = enter
+for src in ["merge(p, q)", "merge(wide, wide)", "merge(f0, f0, by = flags)"]:
+    e = parse(src)[0]
+    first.clear()
+    mem.Reservation.__enter__ = enter
+    base = tracemalloc.get_traced_memory()[0]
+    try:
+        s.evaluate(e)
+        refused = False
+    except _memguard.SagebrushMemoryError:
+        refused = True
+    finally:
+        mem.Reservation.__enter__ = real_enter
+    out[src] = [first[0] if first else None, refused, mem.open_bytes()]
+# (a by that is too long is R's error, found without a copy of it)
+mem._allowance = lambda: (10000, None)
+e = parse("merge(f0, f0, by = flags)")[0]
 base = tracemalloc.get_traced_memory()[0]
+tracemalloc.reset_peak()
 try:
-    s.evaluate(parse(src)[0])
-    refused = False
-except _memguard.SagebrushMemoryError:
-    refused = True
-finally:
-    mem.Reservation.__enter__ = real_enter
-out[src] = [first[0] if first else None, refused, mem.open_bytes()]
+    s.evaluate(e)
+    out["long by"] = ["no error", 0]
+except Exception as err:
+    out["long by"] = [getattr(err, "message", repr(err)), tracemalloc.get_traced_memory()[1] - base]
 print(json.dumps(out))
 `;
   const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
@@ -6008,15 +6118,25 @@ print(json.dumps(out))
   for (const [src, n] of [["merge(a, b, all = TRUE)", 20001], ["merge(p, q, all = TRUE)", 50000], ["merge(wx, wy)", 1],
                           ["merge(zx, zy)", 50000], ['merge(s1, s2, by = "k", suffixes = c(sf, ".y"))', 1],
                           ['merge(l1, l2, by = "k")', 1], ["merge(xq, yq)", 10000], ["merge(e0, rk)", 0],
-                          ["merge(ls2, ls2)", 2]] as const) {
+                          ["merge(ls2, ls2)", 2], ["merge(fk, fk, sort = FALSE)", 40], ["merge(fk, fk)", 40],
+                          ["merge(uk, uk, sort = FALSE)", 10], ['merge(rl, rl, by = c("row.names", "j"))', 10],
+                          ['merge(rv, f1, by = "k", suffixes = c(sf, ".y"))', 1], ["merge(rn, f0)", 1],
+                          ["merge(f0, rn)", 1], ["merge(rn, rn, by = 1)", 1],
+                          ['merge(ky, ny, by.x = 1, by.y = "k")', 1],
+                          ["merge(p, q, incomparables = inc)", 50000]] as const) {
     const [over, rows] = got[src];
     assert.equal(rows, n, `${src}: the merge is built`);
     assert.ok(over <= 4096, `${src}: ${over} bytes held beyond the reservations`);
   }
-  const [before, refused, open] = got["merge(p, q)"];
-  assert.ok(refused, "merge(p, q): refused");
-  assert.ok(before !== null && before < 50000, `merge(p, q): ${before} bytes built before its first reservation`);
-  assert.equal(open, 0, "merge(p, q): nothing left reserved");
+  for (const [src, most] of [["merge(p, q)", 50000], ["merge(wide, wide)", 10000],
+                             ["merge(f0, f0, by = flags)", 10000]] as const) {
+    const [before, refused, open] = got[src];
+    assert.ok(refused, `${src}: refused`);
+    assert.ok(before !== null && before < most, `${src}: ${before} bytes built before its first reservation`);
+    assert.equal(open, 0, `${src}: nothing left reserved`);
+  }
+  assert.equal(got["long by"][0], "'by' must match number of columns");
+  assert.ok(got["long by"][1] < 20000, `a long by: ${got["long by"][1]} bytes`);
 });
 
 // (review of merge()) sizing the collation keys of an inner join on several keys reads the keys' own strings, never
@@ -7214,10 +7334,10 @@ print(json.dumps(r))
   }
 });
 
-// (the TESTS HOLD on #10208) the order of an environment's names is built inside the reservation, never before
-// it: envs.order() runs with the result reserved, ls(pattern =) hands the names to the regex translator without
-// copying them, and new.env(size = Inf) is a refusal, not a host error
-test("environments: R's name order is built only after its reservation", () => {
+// (the TESTS HOLD on #10208) the list of an environment's names (in the order made) is built inside the reservation,
+// never before it: envs.order() runs with the result reserved, ls(pattern =) hands the names to the regex
+// translator without copying them, and new.env(size = Inf) is a refusal, not a host error
+test("environments: the names' order is built only after its reservation", () => {
   const got = py(`
 import json, io
 import _rill
@@ -7251,7 +7371,7 @@ except Exception as e:
 print(json.dumps(r))
 `);
   for (const src of ["names(e)", "names(as.list(e))", "names(eapply(e, length))", "ls(e, sorted = FALSE)"]) {
-    assert.deepEqual(got[src], [["a", "b"], [["order", true]]], src);
+    assert.deepEqual(got[src], [["b", "a"], [["order", true]]], src);
   }
   assert.deepEqual(got["names(u)"], [["y", "x"], [["order", true]]]);
   // (ls(pattern =) checks its pattern against the names it lists, its snapshot, built inside its reservation and
@@ -7663,9 +7783,9 @@ print(json.dumps(r))
   assert.deepEqual(JSON.parse(r.stdout.trim().split("\n").pop()!), { "sample.int(100000, 0)": [0, true], "sample.int(100000, 1)": [1, true] });
 });
 
-// cor() and cov() of a data frame alone are R's correlation (covariance) matrix of its columns, which Rill doesn't
-// compute yet: refused, never R's "supply both" error, which is a vector's alone (stats/test_3). A numeric matrix
-// with no NA is computed (_matrix); one with NA is refused, after R's errors for missing observations.
+// cor() and cov() of a data frame alone are R's correlation (covariance) matrix of its columns, never R's "supply both"
+// error, which is a vector's alone (stats/test_3). With use = "complete.obs" the rows without a missing value count
+// (stats/test_22), after R's errors for missing observations.
 test("cor() and cov() of a data frame alone are its matrix's, a vector alone R's error, and missing observations R's errors", () => {
   const got = py(`
 import json
@@ -7677,7 +7797,7 @@ out = []
 for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9), 4))", "cor(1:3)", "cov(c(1, 2, 3))",
             "cor(data.frame(x = character(0)))", "cov(data.frame(x = factor(character(0))))",
             "cor(data.frame(x = numeric(0), y = character(0)))",
-            # (R's errors for missing observations come first and stay catchable; some complete rows are used)
+            # (R's errors for missing observations come first and stay catchable)
             "cor(matrix(c(NA, 2, 3, 4), 2), use = 'all.obs')", "cov(matrix(c(NA, NA, 1, 2), 2), use = 'complete.obs')",
             "cor(data.frame(x = character(0)), use = 'all.obs')", "cor(matrix(c(NA, 2, 3, 4), 2), use = 'complete.obs')"):
     try:
@@ -7690,7 +7810,126 @@ for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9),
 print(json.dumps(out))
 `);
   assert.deepEqual(got, ["ran", "ran", "ran", "supply both 'x' and 'y' or a matrix-like 'x'", "supply both 'x' and 'y' or a matrix-like 'x'",
-    "ran", "ran", "ran", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "refused"]);
+    "ran", "ran", "ran", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "ran"]);
+});
+
+// errors that arise inside R's own functions: Rill names no call ("Error: message"; the corpus holds the messages,
+// stats/test_21 and test_25)
+test("cor()'s, cov()'s, var()'s and sd()'s errors for na.rm, method and an empty use stand without a call", () => {
+  const got = py(`
+import json, _rill
+out = []
+for src in ("cor(1:2, 1:2, use = character(0))", "cov(1:2, 1:2, use = c('e', 'c'))", "cor(1:2, 1:2, method = c('pearson', 'kendall'))",
+            "cov(1:2, 1:2, method = 1)", "cor(1:2, 1:3, use = 'p', method = 'k')", "var(1:2, na.rm = NA)", "sd(1:2, na.rm = 'yes')"):
+    e = []
+    _rill.run(src, lambda t: None, e.append)
+    out.append("".join(e).split("\\n")[0])
+# (the recycling warning says which argument, R 4.5.3)
+for src in ("cor(c(1, 2), c(3, 1, NA), use = 'c', method = 'k')", "cov(c(3, 1, NA), c(1, 2), use = 'n', method = 's')"):
+    e = []
+    _rill.run(src, lambda t: None, e.append)
+    out.append("".join(e).strip().split("\\n")[-1].strip().split("vector ")[-1])
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, ["Error: argument is of length zero", "Error: the condition has length > 1", "Error: 'arg' must be of length 1",
+    "Error: 'arg' must be NULL or a character vector", "Error: not all arguments have the same length",
+    "Error: missing value where TRUE/FALSE needed", "Error: argument is not interpretable as logical",
+    "length (arg 1)", "length (arg 2)"]);
+});
+
+// the time limit of cor(), cov(), var() and sd() is an estimate made before the work, so both sides of it are tested on
+// the estimate; ordinary data that takes under a minute is not refused, and a refusal comes at once
+test("cor(), cov() and sd() are refused above an estimated minute, not below", () => {
+  const got = py(`
+import json
+import _rill.stats as S
+from _rill.eval import NotSupported
+def fits(what, *a):
+    try:
+        S._in_time("x", what(*a))
+        return True
+    except NotSupported:
+        return False
+e, k = S._exact_seconds, S._kendall_seconds
+pairs = lambda p: p * (p + 1) // 2
+out = {"sd 4e6": fits(e, 4000000, 1, 1, 80), "10000 x 100": fits(e, 10000, 100, pairs(100), 80), "1000 x 300": fits(e, 1000, 300, pairs(300), 80),
+       "2 x 3000": fits(e, 2, 3000, pairs(3000), 80), "2 x 5000": fits(e, 2, 5000, pairs(5000), 80),
+       "10000 x 1000": fits(e, 10000, 1000, pairs(1000), 80), "widest 1e6": fits(e, 1000000, 2, 3, 2150), "widest 2e7": fits(e, 20000000, 2, 3, 2150),
+       "kendall 5001": fits(k, 5001), "kendall 5e5": fits(k, 500000), "kendall 1e6": fits(k, 1000000)}
+x = [float(i % 7) for i in range(1000)]
+S.EXACT_SECONDS = S._exact_seconds(1000, 2, 3, S._exponents(x)[1])
+at = S.column_correlation(x, x)
+S.EXACT_SECONDS *= 0.999
+try:
+    S.column_correlation(x, x); past = "ran"
+except NotSupported:
+    past = "refused"
+S.EXACT_SECONDS = S._kendall_seconds(1000)
+kat = S.kendall_correlation(x, x)
+S.EXACT_SECONDS *= 0.999
+try:
+    S.kendall_correlation(x, x); kpast = "ran"
+except NotSupported:
+    kpast = "refused"
+print(json.dumps([out, at, past, kat, kpast]))
+`);
+  assert.deepEqual(got, [{ "sd 4e6": true, "10000 x 100": true, "1000 x 300": true, "2 x 3000": true, "2 x 5000": false,
+    "10000 x 1000": false, "widest 1e6": true, "widest 2e7": false, "kendall 5001": true, "kendall 5e5": true, "kendall 1e6": false },
+    1, "refused", 1, "refused"]);
+});
+
+// (use = "pairwise.complete.obs" works in two parts, the columns without a missing value and the other pairs: their
+// estimates are added, and a call over the minute is refused before either part computes anything)
+test("cor() of a matrix with some missing values is refused by the time of both its parts, before it computes", () => {
+  const got = py(`
+import json
+import _rill.stats as S
+from _rill.eval import NotSupported, Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+def run(code):
+    for e in parse(code):
+        s.evaluate(e)
+kernels = {n: getattr(S, n) for n in ("_correlations", "_pair_value", "_ranks")}
+def started(*a, **k):
+    raise ZeroDivisionError
+def begins(code):
+    """Whether the call gets as far as to compute."""
+    for n in kernels:
+        setattr(S, n, started)
+    try:
+        run(code)
+    except NotSupported:
+        return "refused"
+    except ZeroDivisionError:
+        return "computes"
+    finally:
+        for n, f in kernels.items():
+            setattr(S, n, f)
+out = []
+run("m <- matrix(1:1000000, 10000)")
+for k in (32, 33, 34, 40):
+    run("m[1, 1:%d] <- NA" % k)
+    out.append(begins('cor(m, use = "pairwise")'))
+run("x <- matrix(rep(1:2, 272500), 1000); x[1, 501:545] <- NA")
+out.append(begins('cor(x, use = "p")'))
+# (a small matrix computed at a limit of just its estimate, and refused just under it)
+run("d <- matrix((1:120 * 7) %% 31, 20); d[3, 5:6] <- NA")
+n, columns = 20, [[float(v) for v in s.globals["d"].data[j * 20:(j + 1) * 20]] for j in range(4)]
+for method, more in (("pearson", 0), ("spearman", 11 * n * S.PAIR_RANK_SECONDS), ("kendall", S._kendall_seconds(n, 21))):
+    part = columns if method == "pearson" else [S._ranks(c) for c in columns]
+    pairs = 21 if method == "kendall" else 11
+    whole = 0 if method == "kendall" else S._exact_seconds(n, 4, 10, max(S._exponents(c)[1] for c in part))
+    both = pairs * (S.PAIR_SECONDS + n * S.PAIR_NUMBER_SECONDS) + more + whole
+    for limit in (both * 1.0001, both * 0.9999):
+        S.EXACT_SECONDS = limit
+        out.append(begins('cor(d, use = "p", method = "%s")' % method))
+    S.EXACT_SECONDS = both * 1.0001
+    run('r <- cor(d, use = "p", method = "%s")' % method)
+    out.append(len(s.globals["r"].data))
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, ["computes", "refused", "refused", "refused", "refused", ...Array(3).fill(["computes", "refused", 36]).flat()]);
 });
 
 // (the checks for missing observations read a matrix's or data frame's storage in place: a 70,000-row or a
@@ -7766,6 +8005,55 @@ print(json.dumps(out))
     // (raising "too large" takes some 140 to 370 kB whatever the size; one copy of 70,000 doubles is 560,000 bytes)
     const limit = result === "too large" ? 512 * 1024 : 64 * 1024;
     assert.ok(peak > 0 && peak < limit, `${code}: allocated ${peak} bytes while checking 70,000 rows or columns`);
+  }
+});
+
+// (a matrix's columns, their ranks and their exact integers are reserved together: measured on the host's CPython, whose
+// tracemalloc counts every allocation, for narrow, wide and packed matrices, integers and doubles, missing values or none)
+test("§8.5: cor() and cov() of a matrix stay within their reservation, for each method and use", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+def run(code):
+    for e in parse(code):
+        s.evaluate(e)
+mem.SMALL_BYTES = 0
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+# (the modules are loaded first)
+run('cor(matrix(c(1, 2, 4, 3, 5, 1), 3), use = "pairwise", method = "spearman")')
+for n, p, methods in ((2000, 49, "s"), (500, 60, "ps"), (8000, 2, "psk"), (40, 100, "ps"), (2000, 6, "psk")):
+    run("i <- matrix((1:%d * 7919L) %%%% 100003L, %d); d <- i + 0.5" % (n * p, n))
+    run("im <- i; im[2, 1:2] <- NA; dm <- d; dm[seq(2, %d, 2), 1] <- NA" % n)
+    for x in ("i", "d", "im", "dm"):
+        for method in methods:
+            for use in ("pairwise", "complete"):
+                code = 'r <- %s(%s, use = "%s", method = "%s")' % ("cor" if x != "d" or use == "pairwise" else "cov", x, use, method)
+                tree = parse(code)[0]
+                reserved[0] = 0
+                tracemalloc.start()
+                s.evaluate(tree)
+                out["%d x %d: %s" % (n, p, code)] = [tracemalloc.get_traced_memory()[1], reserved[0]]
+                tracemalloc.stop()
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 240000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!));
+  assert.equal(got.length, 88);
+  for (const [code, [peak, reserved]] of got) {
+    assert.ok(peak > 100000, `${code}: the measure saw the columns (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
   }
 });
 
@@ -7864,4 +8152,27 @@ print(json.dumps([st, time.monotonic() - t, mem.open_bytes(), "".join(out)]))
   assert.ok(seconds < 20, `refused after ${seconds} s`);
   assert.equal(open, 0, "nothing left open");
   assert.match(out, /^\[1\] 1023\nError: cannot allocate vector of size 256\.0 Gb/);
+});
+
+test("sapply(), mapply(), Reduce() and outer() refuse results whose class has a length(), dim(), dim<- or dimnames<- method of the program's", () => {
+  const size = "length.foo <- function(x) 2L; f <- function(i, ...) structure(i, class = \"foo\")\n", own = "simplifying results of a class with";
+  const outer = "outer() whose FUN returns a class with";
+  const rows: [string, string][] = [
+    [size + "sapply(1:2, f)", own], [size + "mapply(f, 1:2)", own], [size + "Reduce(f, 1:3, accumulate = TRUE)", own],
+    ["dim.foo <- function(x) c(1L, 2L); sapply(1:2, function(i) structure(1:2, class = \"foo\"), simplify = \"array\")", own],
+    // (hidden by a value that is no function)
+    [size + "g <- function() { length.foo <- 0; sapply(1:2, f) }; g()", own],
+    ["`dim<-.foo` <- function(x, value) 99; g <- function() { `dim<-.foo` <- 0; outer(1, 2, function(x, y) structure(x + y, class = \"foo\")) }; g()", outer],
+    ["`dim<-.foo` <- function(x, value) 99; outer(1, 2, function(x, y) structure(x + y, class = \"foo\"))", outer],
+    ["`dimnames<-.foo` <- function(x, value) 99; outer(c(a = 1), 2, function(x, y) structure(x + y, class = \"foo\"))", outer],
+  ];
+  const r = spawnSync("python3", ["-I", "-B", "-c", `
+import json, sys
+sys.path.insert(0, "lib")
+import _rill
+print(json.dumps([[c["status"], c["stdout"], c["stderr"]] for c in _rill.run_cases([[str(i), p + "\\n"] for i, p in enumerate(json.load(sys.stdin))])]))
+`], { cwd: ROOT, encoding: "utf8", input: JSON.stringify(rows.map(([p]) => p)), timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!) as [number, string, string][];
+  assert.deepEqual(got.map(([status, out, err], i) => [status, out, err.includes(`doesn't support ${rows[i][1]}`)]), rows.map(() => [1, "", true]), JSON.stringify(got));
 });

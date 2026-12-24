@@ -1,0 +1,703 @@
+{
+ "cases": [
+  {
+   "id": "time-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"proc_time\"\n[1] \"double\"\n[1] 5\n[1] \"user.self\"  \"sys.self\"   \"elapsed\"    \"user.child\" \"sys.child\" \n[1] TRUE\n"
+  },
+  {
+   "id": "time-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"proc_time\"\n[1] \"double\"\n[1] 5\n[1] \"user.self\"  \"sys.self\"   \"elapsed\"    \"user.child\" \"sys.child\" \n"
+  },
+  {
+   "id": "time-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   user  system elapsed \n      1       2       3 \n"
+  },
+  {
+   "id": "time-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   user  system elapsed \n   2.50    2.25    3.00 \n"
+  },
+  {
+   "id": "time-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     user    system   elapsed \n  1.23456   0.00049 100.00000 \n     user    system   elapsed \n  1.23456   0.00049 100.00000 \n"
+  },
+  {
+   "id": "time-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   user  system elapsed \n      1       2       3 \n"
+  },
+  {
+   "id": "time-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] \"elapsed\"\n[1] \"numeric\"\n[1] \"numeric\"\n"
+  },
+  {
+   "id": "time-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "elapsed \n   TRUE \n"
+  },
+  {
+   "id": "time-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "elapsed \n   TRUE \n"
+  },
+  {
+   "id": "time-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"numeric\"\n[1] \"numeric\"\n"
+  },
+  {
+   "id": "time-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   user  system elapsed \n      0       0       0 \n[1] \"proc_time\"\n"
+  },
+  {
+   "id": "time-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"proc_time\"\n[1] TRUE\n[1] \"user.self\"  \"sys.self\"   \"elapsed\"    \"user.child\" \"sys.child\" \n"
+  },
+  {
+   "id": "time-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "time-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "time-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"proc_time\"\n"
+  },
+  {
+   "id": "time-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "caught\nTiming stopped at: N N N\n"
+  },
+  {
+   "id": "time-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "caught\nTiming stopped at: N N N\n"
+  },
+  {
+   "id": "time-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "in\n[1] TRUE\n"
+  },
+  {
+   "id": "time-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "time-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "time-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "time-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "time-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "g \n"
+  },
+  {
+   "id": "time-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "g \n"
+  },
+  {
+   "id": "time-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is not interpretable as logical \n"
+  },
+  {
+   "id": "time-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (3) \n"
+  },
+  {
+   "id": "time-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 argument passed to 'proc.time' which requires 0 \n"
+  },
+  {
+   "id": "time-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"numeric\"\n[1] \"user\"    \"system\"  \"elapsed\"\n   user  system elapsed \n      5       7       3 \n"
+  },
+  {
+   "id": "time-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": " user.self   sys.self    elapsed user.child  sys.child \n       \"1\"        \"2\"        \"3\"        \"0\"        \"0\" \n"
+  },
+  {
+   "id": "time-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "elapsed \n      3 \nelapsed \n      3 \n[1] 3\n[1] 1 2 3 0 0\nuser.self  sys.self   elapsed \n        1         2         3 \n"
+  },
+  {
+   "id": "time-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 6\n   user  system elapsed \n      2       4       6 \n   user  system elapsed \n      1       2       3 \n"
+  },
+  {
+   "id": "time-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n   user  system elapsed \n      1       2       3 \n\n"
+  },
+  {
+   "id": "time-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$ operator is invalid for atomic vectors \n"
+  },
+  {
+   "id": "time-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$class\n[1] \"proc_time\"\n\n$names\n[1] \"user.self\"  \"sys.self\"   \"elapsed\"    \"user.child\" \"sys.child\" \n\n"
+  },
+  {
+   "id": "time-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   user  system elapsed \n      1       2       3 \n"
+  },
+  {
+   "id": "time-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     user    system   elapsed \n  12.3456    2.0000 1234.5678 \n"
+  },
+  {
+   "id": "time-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   user  system elapsed \n    0.1     0.0     0.1 \n"
+  },
+  {
+   "id": "time-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\nTiming stopped at: N N N\n"
+  },
+  {
+   "id": "time-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\nTiming stopped at: N N N\n"
+  },
+  {
+   "id": "sleep-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "sleep-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n"
+  },
+  {
+   "id": "sleep-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'time' value \n"
+  },
+  {
+   "id": "sleep-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'time' value \n"
+  },
+  {
+   "id": "sleep-5",
+   "status": 0,
+   "stderr": "Warning message:\nIn Sys.sleep(\"a\") : NAs introduced by coercion\n",
+   "stdout": "invalid 'time' value \n"
+  },
+  {
+   "id": "sleep-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "sleep-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"time\" is missing, with no default \n"
+  },
+  {
+   "id": "sleep-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'time' value \n"
+  },
+  {
+   "id": "sleep-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "sleep-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'time' value \n"
+  },
+  {
+   "id": "sleep-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'time' value \n"
+  },
+  {
+   "id": "sleep-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "sleep-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'time' value \n"
+  },
+  {
+   "id": "sleep-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "sleep-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (1) \n"
+  },
+  {
+   "id": "sleep-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "sleep-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "time-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": " user.self   sys.self    elapsed user.child  sys.child \n      TRUE       TRUE       TRUE       TRUE       TRUE \n"
+  },
+  {
+   "id": "time-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n[1] 1 5\n user.self   sys.self    elapsed user.child  sys.child \n     FALSE      FALSE       TRUE      FALSE      FALSE \n user.self   sys.self    elapsed user.child  sys.child \n     FALSE      FALSE      FALSE      FALSE      FALSE \n[1] 3\nelapsed \n   3000 \n"
+  },
+  {
+   "id": "time-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"took 3 s\"\n[1] \"1.0\" \"2.0\" \"3.0\" \"4.0\" \"5.0\"\n user.self   sys.self    elapsed user.child  sys.child \n         1          2          3          4          5 \n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "time-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  t\n1 3\n[1] 3\nuser.self \n        3 \n"
+  },
+  {
+   "id": "time-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n   user  system elapsed \n      5       7       3 \n"
+  },
+  {
+   "id": "time-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": " first second \n     3      2 \n"
+  },
+  {
+   "id": "time-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   user  system elapsed \n      4       6       2 \n   user  system elapsed \n   5.24    7.24    3.12 \n   user  system elapsed \n      7       9       4 \n   user  system elapsed \n    5.2     7.2     3.1 \n"
+  },
+  {
+   "id": "time-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$ operator is invalid for atomic vectors \n"
+  },
+  {
+   "id": "time-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "time-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "time-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"elapsed\"\nelapsed \n   TRUE \n"
+  },
+  {
+   "id": "time-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$class\n[1] \"proc_time\"\n\n$names\n[1] \"user.self\"  \"sys.self\"   \"elapsed\"    \"user.child\" \"sys.child\" \n\n"
+  },
+  {
+   "id": "direct-1",
+   "status": 1,
+   "stderr": "Error in Sys.sleep(-1) : invalid 'time' value\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "direct-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "500500 TRUE proc_time \n"
+  },
+  {
+   "id": "direct-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "user.self\nsys.self\nelapsed\nuser.child\nsys.child\n[1] TRUE\n"
+  },
+  {
+   "id": "direct-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "left\ncaught\nTiming stopped at: N N N\n"
+  },
+  {
+   "id": "direct-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "direct-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "empty-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "empty-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"numeric\"\n[1] \"numeric\"\n[1] \"proc_time\"\n"
+  },
+  {
+   "id": "kept-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   user  system elapsed \n      1       1       1 \n"
+  },
+  {
+   "id": "kept-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   user  system elapsed \n    Inf     Inf     Inf \n"
+  },
+  {
+   "id": "kept-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   user  system elapsed \n    Inf     Inf     Inf \n"
+  },
+  {
+   "id": "kept-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   user  system elapsed \n      1       2       3 \n"
+  },
+  {
+   "id": "kept-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   user  system elapsed \n    NaN      NA       3 \n"
+  },
+  {
+   "id": "kept-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   user  system elapsed \n      1       1       1 \n"
+  },
+  {
+   "id": "kept-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    user   system  elapsed \n1.666667 2.666667 3.333333 \n"
+  },
+  {
+   "id": "kept-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    user   system  elapsed \n1.666667 2.666667 3.333333 \n"
+  },
+  {
+   "id": "kept-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    user   system  elapsed \n1.666667 2.666667 3.333333 \n"
+  },
+  {
+   "id": "kept-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n    user   system  elapsed \n1.666667 2.666667 3.333333 \n\n"
+  },
+  {
+   "id": "kept-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 0.333\n\n[[2]]\n    user   system  elapsed \n1.666667 2.666667 3.333333 \n\n"
+  },
+  {
+   "id": "kept-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    user   system  elapsed \n1.666667 2.666667 3.333333 \n"
+  },
+  {
+   "id": "kept-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    user   system  elapsed \n1.666667 2.666667 3.333333 \n"
+  },
+  {
+   "id": "kept-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    user   system  elapsed \n1.666667 2.666667 3.333333 \n"
+  },
+  {
+   "id": "kept-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   user  system elapsed \n   1.67    2.67    3.33 \n"
+  },
+  {
+   "id": "kept-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "own\n user.self   sys.self    elapsed user.child  sys.child \n         1          2          3          0          0 \n"
+  },
+  {
+   "id": "kept-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "kept-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 77\n"
+  },
+  {
+   "id": "kept-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 0 0\n"
+  },
+  {
+   "id": "kept-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 0 0\n"
+  },
+  {
+   "id": "kept-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 77\n"
+  },
+  {
+   "id": "kept-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 77\n"
+  },
+  {
+   "id": "kept-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 77\n"
+  },
+  {
+   "id": "kept-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 77\n"
+  },
+  {
+   "id": "kept-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 77\n"
+  },
+  {
+   "id": "kept-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\" \"0\" \"0\"\n"
+  },
+  {
+   "id": "kept-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"sub\"\n"
+  },
+  {
+   "id": "kept-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid second argument of length 0 \n"
+  },
+  {
+   "id": "kept-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid second argument of length 0 \n"
+  },
+  {
+   "id": "kept-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   user  system elapsed \n    0.1     0.3     0.4 \n"
+  },
+  {
+   "id": "kept-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.2\n"
+  },
+  {
+   "id": "kept-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   user  system elapsed \n      3       4       4 \n"
+  },
+  {
+   "id": "kept-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": " user.self   sys.self    elapsed user.child  sys.child \n       \"1\"        \"2\"        \"3\"        \"0\"        \"0\" \n"
+  },
+  {
+   "id": "kept-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    user   system  elapsed \n1.666667 2.666667 3.333333 \n"
+  },
+  {
+   "id": "kept-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n    user   system  elapsed \n1.666667 2.666667 3.333333 \n\n$b\n$b[[1]]\n    user   system  elapsed \n1.666667 2.666667 3.333333 \n\n\n"
+  },
+  {
+   "id": "missing-expr-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Error in system.time() : argument \"expr\" is missing, with no default\n"
+  },
+  {
+   "id": "mended-print-other-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   user  system elapsed \n      0       0       0 \n   user  system elapsed \n      0       0       0 \n   user  system elapsed \n      0       0       0 \n   user  system elapsed \n      0       0       0 \n   user  system elapsed \n      0       0       0 \n[[1]]\n   user  system elapsed \n      0       0       0 \n\n"
+  },
+  {
+   "id": "mended-attribute-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\" \"class\"\n[1] \"names\" \"class\"\n[1] \"names\" \"class\"\n[1] \"names\" \"class\"\n[1] \"names\" \"class\"\n[1] \"class\" \"names\"\n[1] \"class\" \"names\"\n[1] \"class\" \"names\"\n[1] \"names\" \"class\"\n[1] \"names\" \"class\"\n[1] \"class\" \"names\"\n"
+  },
+  {
+   "id": "mended-attribute-order-system-time",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"class\" \"names\"\n[1] \"class\" \"names\"\n[1] \"class\" \"names\"\n[1] \"class\" \"names\"\n[1] \"class\" \"names\"\n"
+  },
+  {
+   "id": "mended-print-argument-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\nd\n[1] 3.14\nx\nd\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   3.14    3.14    3.14    3.14    3.14    3.14 \n"
+  }
+ ],
+ "file": "rill-tests/everyday/test_7.R",
+ "format": "rill-out",
+ "v": 1
+}

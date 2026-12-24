@@ -13,7 +13,6 @@ token at its place (followed by EOF), so Rscript's statement-at-a-time loop
 still runs what comes first.
 """
 
-import math
 
 KEYWORDS = {
     "if": "IF", "else": "ELSE", "repeat": "REPEAT", "while": "WHILE", "function": "FUNCTION",
@@ -43,7 +42,8 @@ DESCRIBE = {"NUM_CONST": "numeric constant", "STR_CONST": "string constant", "SY
             "NEWLINE": "end of line"}
 
 INT_MAX = 2147483647
-# R's lexer holds 50 open brackets; the 51st is "contextstack overflow" (rill-tests/parse/test_4.R)
+# 50 open brackets are read and a 51st is the error "contextstack overflow" (rill-tests/parse/test_4.R,
+# nest-parens-50 and -51, nest-braces-50 and -51)
 CONTEXT_DEPTH = 50
 HEX = "0123456789abcdefABCDEF"
 DIGITS = "0123456789"
@@ -285,20 +285,6 @@ def _past(src, k):
     return k + 1 if k < len(src) and src[k] != "\n" else k
 
 
-def _scaled(m, e):
-    """m * 2^e as a double, rounded once: Inf past the largest."""
-    # (the bits past 64 only decide a rounding)
-    cut = m.bit_length() - 64
-    if cut > 0:
-        m, e = m >> cut | (m & (1 << cut) - 1 != 0), e + cut
-    if not m or e < -2000:
-        return 0.0
-    try:
-        return m * 2.0 ** e if -900 < e < 900 else math.ldexp(m, e)
-    except OverflowError:
-        return math.inf
-
-
 def number(src, i):
     """The numeric constant at i: (end, value), where value is (type, python value,
     warning or None), or None for malformed input (R's "unexpected input")."""
@@ -320,22 +306,21 @@ def number(src, i):
             frac = src[k:j]
         if not mant and not frac:
             return _past(src, j), None
-        exp = 0
+        exp = ""
         if j < n and src[j] in "pP":
             k = j + 1
             if k < n and src[k] in "+-":
                 k += 1
             if not (k < n and src[k] in DIGITS):
                 return _past(src, k), None
-            negative = src[k - 1] == "-"
-            d0 = j = k
+            e0 = j + 1
+            j = k
             while j < n and src[j] in DIGITS:
                 j += 1
-            # (an exponent of more digits than any literal can make up for is as good as infinite)
-            digits = src[d0:j].lstrip("0") or "0"
-            exp = int(digits) if len(digits) < 16 else 10 ** 16
-            exp = -exp if negative else exp
-        val = _scaled(int(mant + frac or "0", 16), exp - 4 * len(frac))
+            exp = src[e0:j]
+        # (as as.numeric() reads it: rill-tests/arith/test_10.R)
+        from .access import _hex_exponent, _hex_value
+        val = _hex_value(mant, frac, _hex_exponent(exp))
         has_dot = False
     else:
         while j < n and src[j] in DIGITS:
@@ -353,6 +338,7 @@ def number(src, i):
             j = k
             while j < n and src[j] in DIGITS:
                 j += 1
+        # (as access._parse_number reads a decimal string: the nearest double)
         val = float(src[i:j])
         has_dot = "." in src[i:j]
     if j < n and src[j] == "L":

@@ -1,0 +1,61 @@
+{
+ "cases": [
+  {
+   "id": "d11-qunif-edges",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1]       NaN 0.0000000 0.2500000 1.0000000       NaN       NaN 1.0000000\n [8] 0.7500000 0.0000000       NaN 0.0000000 0.3678794 1.0000000       NaN\n[15] 1.0000000 0.6321206 0.0000000       NaN\n [1] NaN   1   1   1 NaN NaN   1   1   1 NaN   1   1   1 NaN   1   1   1 NaN\n [1] NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN\n [1]        NaN -1.0000000 -0.7500000  0.0000000        NaN        NaN\n [7]  0.0000000 -0.2500000 -1.0000000        NaN -1.0000000 -0.6321206\n[13]  0.0000000        NaN  0.0000000 -0.3678794 -1.0000000        NaN\n [1] NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN\n [1] NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN\n [1] NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN\n[1] -Inf\n[1] Inf\n"
+  },
+  {
+   "id": "d11-qunif-lower",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-1.0790000000000002\"  \"-1.03\"                \"-0.89000000000000012\"\n[4] \"-0.46999999999999997\"\n[1] \"-0.22999999999999998\"\n[1] \"-1.000000082740371e-10\"\n"
+  },
+  {
+   "id": "d11-qunif-log",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-0.089164051661458493\" \"-0.20335153388237504\" \n[1] \"-0.25923517350897407\" \"-0.1731115271545873\"  \"0.015831854734181472\"\n[4] \"-0.29999999999999999\"\n[1] 1e-20\n"
+  },
+  {
+   "id": "d11-qunif-upper",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-0.46999999999999997\" \"-1.03\"               \n"
+  },
+  {
+   "id": "d11-qunif-ends",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE TRUE TRUE TRUE\n[1] TRUE TRUE TRUE TRUE TRUE\n[1] \"3.3306690738754696e-16\"\n"
+  },
+  {
+   "id": "d11-qunif-lower-end",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE  TRUE\n[1] FALSE FALSE\n[1] \"-4.4408920985006262e-16\"\n"
+  },
+  {
+   "id": "d11-qunif-halves",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-0.74400000000000022\" \"-0.65470000000000006\" \"-0.64999999999999991\"\n[4] \"-0.64529999999999976\" \"-0.55599999999999961\"\n[1] \"-0.55599999999999961\" \"-0.64529999999999976\" \"-0.64999999999999991\"\n[4] \"-0.65470000000000006\" \"-0.74400000000000022\"\n"
+  },
+  {
+   "id": "d11-qunif-near-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 0\n[1] \"-1.000000082740371e-10\"\n[1] 0\n[1] 0\n"
+  },
+  {
+   "id": "d11-qunif-wide",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NaN Inf Inf Inf\n[1] Inf\n"
+  }
+ ],
+ "file": "rill-tests/distributions/test_11.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -16,12 +16,12 @@ STDIN, STDOUT, STDERR = 0, 1, 2
 
 
 class _TextIn:
-    """A read-mode text connection: its lines, and how many have been read."""
-    __slots__ = ("lines", "pos")
+    """A read-mode text connection: its lines, how many have been read, and how many characters of the next one."""
+    __slots__ = ("lines", "pos", "at")
 
     def __init__(self, lines):
         self.lines = lines
-        self.pos = 0
+        self.pos = self.at = 0
 
 
 def _arg(args, formal, default=MISSING):
@@ -378,19 +378,19 @@ BUFFER = 4096
 
 
 class _FileIn:
-    """A file read from. Its text is loaded when it opens. inode: the file's, None once it was removed (R's open file
-    keeps the old one); what was loaded is head (bytes R took from the file before it changed) and then the file's
-    bytes from start to size; begun: some of it was read (1), or the last read met its end (2); peeked: that read
-    looked at the next byte too; returns: whether what was loaded has a "\\r" (1) or ends in one (2); stale: a write
-    of this session changed the file since."""
-    __slots__ = ("path", "lines", "pos", "incomplete", "opened", "inode", "head", "start", "size", "begun", "peeked",
-                 "returns", "stale")
+    """A file read from. Its text is loaded when it opens; at: the characters read of line pos. inode: the file's,
+    None once it was removed (R's open file keeps the old one); what was loaded is head (bytes R took from the file
+    before it changed) and then the file's bytes from start to size; begun: some of it was read (1), or the last read
+    met its end (2); peeked: that read looked at the next byte too; returns: whether what was loaded has a "\\r" (1)
+    or ends in one (2); stale: a write of this session changed the file since."""
+    __slots__ = ("path", "lines", "pos", "at", "incomplete", "opened", "inode", "head", "start", "size", "begun",
+                 "peeked", "returns", "stale")
 
     def __init__(self, path):
         self.path = path
         self.opened = False
         self.lines = None
-        self.pos = self.start = self.size = self.begun = self.returns = 0
+        self.pos = self.at = self.start = self.size = self.begun = self.returns = 0
         self.head = b""
         self.incomplete = self.peeked = self.stale = False
         self.inode = None
@@ -508,7 +508,7 @@ def _load(state, head=b"", start=0):
                 lines.pop()
             state.incomplete = bool(text) and not text.endswith(("\n", "\r"))
             state.returns = 2 if text.endswith("\r") else 1 if "\r" in text else 0
-            state.lines, state.pos = lines, 0
+            state.lines, state.pos, state.at = lines, 0, 0
             state.head, state.start, state.size = head, start, end
             state.stale = state.peeked = False
             state.begun = 0
@@ -520,6 +520,9 @@ def _refresh(state):
     if state.inode is None:
         raise NotSupported("reading on in a file that was changed and then removed")
     lines, pos = state.lines, state.pos
+    if state.at:
+        with mem.reserve(0, "character", extra_bytes=_size(lines[pos], state.at, len(lines[pos]))):
+            lines[pos], state.at = lines[pos][state.at:], 0
     if state.returns and state.begun and (pos < len(lines) or state.returns == 2 and state.begun == 1):
         # gate: a file with a carriage return changed while it is partly read refused
         raise NotSupported("reading on in a file with a carriage return that was changed while it was read")
@@ -625,18 +628,25 @@ def readLines(sess, call, args):
         state = _input(sess, con, call)
     end = len(state.lines) if count < 0 else min(len(state.lines), state.pos + count)
     # (the lines are reserved before any is taken, and consumed only once that is admitted: a refusal leaves them
-    # to be read again)
-    with mem.reserve(end - state.pos, "character", extra_bytes=sum(len(state.lines[i]) for i in range(state.pos, end))
-                     + (4 * len(state.lines[state.pos]) if state.pos < end else 0)):
+    # to be read again; of the first only what is left is new text: each read drops a byte-order mark it starts with,
+    # R 4.5.3)
+    text = sum(len(state.lines[i]) for i in range(state.pos + 1, end))
+    if state.pos < end:
+        first = state.lines[state.pos]
+        start = state.at + first.startswith(_BOM, state.at)
+        text += _size(first, start, len(first))
+    with mem.reserve(end - state.pos, "character", extra_bytes=text):
         rest = state.lines[state.pos:end]
-        if rest and rest[0].startswith(_BOM):
-            # (each read drops a byte-order mark it starts with, R 4.5.3)
-            rest[0] = rest[0][1:]
-        if isinstance(state, _FileIn) and state.incomplete and state.pos < end == len(state.lines) and flags["warn"]:
-            sess.warn("incomplete final line found on '%s'" % state.path, call)
+        if rest:
+            rest[0] = first[start:]
+            state.at = 0
+        unfinished = isinstance(state, _FileIn) and state.incomplete and state.pos < end == len(state.lines)
         if isinstance(state, _FileIn) and (rest or count):
             state.begun, state.peeked = 2 if len(rest) != count else 1, False
         state.pos = end
+        # (the lines are read by then, also where a handler takes the warning, R 4.5.3)
+        if unfinished and flags["warn"]:
+            sess.warn("incomplete final line found on '%s'" % state.path, call)
         if not flags["ok"] and (count < 0 or len(rest) < count):
             raise RError("too few lines read in readLines", call)
         return RVector("character", rest)
@@ -952,334 +962,420 @@ def close(sess, call, args):
 
 # ---------------------------------------------------------------- scan
 
-# (what scan() reads each field as, by what's type: R's word for it in "expected ..., got ...")
-_EXPECTED = {"double": "a real", "integer": "an integer", "logical": "a logical"}
 _KINDS = ("double", "integer", "logical", "character")
 _LOGICAL = {"T": True, "TRUE": True, "true": True, "True": True, "F": False, "FALSE": False, "false": False,
             "False": False}
-
-
-class _More(Exception):
-    """A record goes on past the lines scan() has sized: it sizes more of them and reads again."""
-
-
-def _quoted(lines, row, i, sep, eof, end):
-    """Read a quoted field, including line breaks. Keep at most one fragment per physical line. With white space, a
-    backslash before the quote character escapes it, and any other one is kept with the character after it, which it
-    makes an ordinary one ('"a\\b"' is 'a\\b', and '"a\\\\"' ends at its second quote). A quote
-    never closed takes the rest of the input, each line ended by "\\n", and eof is set so scan() warns "EOF within
-    quoted string", R 4.5.3."""
-    q = lines[row][i]
-    if sep:
-        plain = lambda s: s.replace(q + q, q)
-    else:
-        # (the pairs of backslashes out of the way first: no text here has a NUL)
-        plain = lambda s: s.replace("\\\\", "\0").replace("\\" + q, q).replace("\0", "\\\\") if "\\" in s else s
-    start = i + 1
-    parts = []
-    while row < end:
-        line = lines[row]
-        j = start
-        while j < len(line):
-            if line.startswith(q + q, j) if sep else line[j] == "\\":
-                j += 2
-            elif line[j] == q:
-                parts.append(plain(line[start:j]))
-                return "\n".join(parts), row, j + 1
-            else:
-                j += 1
-        parts.append(plain(line[start:]))
-        row += 1
-        start = 0
-    if end < len(lines):
-        raise _More()
-    eof.append(True)
-    return "\n".join(parts) + "\n", len(lines) - 1, len(lines[-1])
-
-
-def _fields(lines, row, sep, kinds, c, eof, end):
-    """The fields of one record, which starts at a line and column c of kinds (each what's type, None for a column
-    that is skipped), one at a time: (field, its last line, the index there of what is left to read, None at the
-    line's end). A blank line is one empty field. With sep = "\\n" quoting is off, even for character fields.
-
-    Quotes are for character and skipped columns only (a number's quotes are part of its field), R 4.5.3:
-    - with sep, a quote opens anywhere in a field and its text joins the field without the quotes, a doubled quote
-      inside being one quote: '"a ""b"" c"' is 'a "b" c', 'ab"cd"' is 'abcd', ' "a b" ' is ' a b ';
-    - with white space, a quote opens only at a field's start and its closing quote ends the field: '"ab"cd' is
-      "ab" then "cd"; a quote inside a field is a character of it ('a"b' is 'a"b').
-    A quoted field may span lines (joined with "\\n")."""
-    i = 0
-    line = lines[row]
-    if not sep:
-        i = _BLANKS.match(line).end()
-        if i == len(line):
-            yield "", row, None
-            return
-    while True:
-        quotes = "\"'" if kinds[c] in (None, "character") and sep != "\n" else ""
-        if not sep:
-            if line[i] in quotes:
-                field, row, i = _quoted(lines, row, i, sep, eof, end)
-                line = lines[row]
-            else:
-                start = i
-                while i < len(line) and line[i] not in " \t":
-                    i += 1
-                field = line[start:i]
-            i = _BLANKS.match(line, i).end()
-        else:
-            cur = []
-            while True:
-                if i < len(line) and line[i] in quotes:
-                    field, row, i = _quoted(lines, row, i, sep, eof, end)
-                    cur.append(field)
-                    line = lines[row]
-                    continue
-                j = i
-                while j < len(line) and line[j] != sep and line[j] not in quotes:
-                    j += 1
-                cur.append(line[i:j])
-                i = j
-                if i == len(line) or line[i] not in quotes:
-                    break
-            field = "".join(cur)
-            if kinds[c] != "character":
-                # (a number's blanks are dropped, inside it too: '1 000' with sep = "," is 1000, R 4.5.3)
-                field = field.replace(" ", "").replace("\t", "")
-            i = i + 1 if i < len(line) else None
-        if i is None or (not sep and i == len(line)):
-            yield field, row, None
-            return
-        yield field, row, i
-        c = (c + 1) % len(kinds)
-
-
-def _leave(state, row, rest, sep):
-    """A connection's next read starts at index rest of a line, or at the next line (None). R has looked at the
-    character there after blanks, not after a separator (R 4.5.3)."""
-    if isinstance(state, _FileIn):
-        if state.incomplete and row == len(state.lines) - 1 and rest == len(state.lines[row]):
-            # (a last line without a line end that was read to its end leaves no empty line, R 4.5.3)
-            rest = None
-        state.begun, state.peeked = 1, rest is not None and not sep
-    if rest is not None:
-        state.lines[row] = state.lines[row][rest:]
-    state.pos = row if rest is not None else row + 1
-
-
 _BLANKS = re.compile(r"[ \t]*")
-_INTEGER = re.compile(r"[+-]?0*([0-9]{1,10})\Z")
+_WORD = re.compile(r"[^ \t]*")
+_WIDE = re.compile(r"[^\x00-\x7f]")
+_INTEGER = re.compile(r"[\f\v]*([+-]?)([0-9]+)\Z")
+# (the longest start of a field that is a decimal number)
+_DECIMAL = re.compile(r"[ \t\n\v\f\r]*[+-]?(?!0[xX])(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+_EXPECTED = {"double": "a real", "integer": "an integer", "logical": "a logical"}
+# (a string object and its slot in a list, without the characters)
+_PIECE_BYTES = 88
+# (an element's slots in the result's list, the old and the new one while it grows)
+_SLOT_BYTES = 16
+# (a component of what: its type's slot, its column's list, the result's vector and their slots)
+_COLUMN_BYTES = 400
+# (an element of na.strings in a set, at most, while the set grows)
+_SET_BYTES = 160
 
 
-def _convert(f, kind, na, call):
-    """One field as what's type (NA when it is one of na), or R's "scan() expected ..., got ..." error."""
-    if f in na:
+class _Charge:
+    """Memory reserved in steps, each before the bytes are allocated, and given back together when the block ends."""
+
+    def __init__(self):
+        self.steps = []
+        self.room = self.kept = self.passing = 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        while self.steps:
+            self.steps.pop().__exit__(*exc)
+
+    def add(self, kept, passing=0):
+        """Before kept more bytes that stay to the end are allocated, and passing ones that are gone before the next."""
+        self.kept += kept
+        if passing > self.passing:
+            self.passing = passing
+        short = self.kept + self.passing - self.room
+        if short > 0:
+            # (a little ahead, so that a long input takes few steps)
+            step = mem.reserve(0, "character", extra_bytes=max(short, self.room // 8, 4096))
+            step.__enter__()
+            self.steps.append(step)
+            self.room += step.nbytes
+
+
+def _size(line, start, stop):
+    """The bytes of line[start:stop], at most. Only that part is looked at: Sagebrush's own Python reads the whole line
+    for line.isascii(), each time."""
+    return (stop - start) * (4 if _WIDE.search(line, start, stop) else 1)
+
+
+class _Fields:
+    """The fields of a connection's lines, from its position on. sep: "" for blanks; quotes: the quote characters.
+    i and at: the place, at is above 0 only within a line. ended: the input's end was met; unclosed: inside a quoted
+    field. held: the bytes of the pieces of the field being read. No line is looked at past the field that is read."""
+
+    def __init__(self, state, skip, sep, quotes, charge):
+        self.lines, self.i = state.lines, min(state.pos + skip, len(state.lines))
+        self.first = self.i == state.pos
+        self.at = state.at if self.first else 0
+        self.open_end = isinstance(state, _FileIn) and state.incomplete
+        self.sep, self.quotes, self.charge = sep, quotes, charge
+        self.held = 0
+        self.ended = self.unclosed = False
+        self.special = re.compile("[%s]" % re.escape(sep + quotes)) if sep else None
+        self.closing = {q: re.compile(q if sep else r"[\\%s]" % q) for q in quotes}
+
+    def _next_line(self):
+        self.i, self.at = self.i + 1, 0
+        self.ended = self.open_end and self.i == len(self.lines)
+
+    def _after(self, at):
+        """Moves past what follows a field that ends at at: blanks or one separator, or the line's end. Whether more
+        follows in the line."""
+        line = self.lines[self.i]
+        if not self.sep:
+            at = _BLANKS.match(line, at).end()
+        if at == len(line):
+            self._next_line()
+            return False
+        self.at = at + 1 if self.sep else at
+        return True
+
+    def next(self, kind):
+        """The next field, for a value of type kind, and whether more follows in its line."""
+        self.held = 0
+        field, more = self._read(kind)
+        if self.first:
+            # (the first field loses a byte-order mark, also one after a quote, R 4.5.3)
+            self.first = False
+            if field.startswith(_BOM):
+                self.charge.add(0, 8 * len(field))
+                field = field[1:]
+        return field, more
+
+    def _reserve_text(self, kind, size):
+        """Before a field of size bytes is made: a string stays, any other is gone after up to four copies."""
+        if kind == "character":
+            self.charge.add(size, self.held)
+        else:
+            self.charge.add(0, self.held + 4 * size)
+
+    def _read(self, kind):
+        text = kind in ("character", "NULL")
+        if self.i == len(self.lines):
+            self.ended = True
+            return "", False
+        line = self.lines[self.i]
+        if self.sep:
+            if text and self.quotes:
+                return self._quoted_runs(kind)
+            stop = line.find(self.sep, self.at)
+            stop = len(line) if stop < 0 else stop
+        else:
+            self.at = _BLANKS.match(line, self.at).end()
+            if text and self.at < len(line) and line[self.at] in self.quotes:
+                parts = []
+                closed = self._quoted(parts)
+                return self._joined(parts, kind), closed and self._after(self.at)
+            stop = _WORD.match(line, self.at).end()
+        self._reserve_text(kind, _size(line, self.at, stop))
+        field = line[self.at:stop]
+        if self.sep and kind != "character":
+            field = field.replace(" ", "").replace("\t", "")
+        return field, self._after(stop)
+
+    def _quoted_runs(self, kind):
+        """A text field up to a separator, with quoted runs anywhere in it. For a NULL component, blanks around a run
+        outside quotes don't count, also beside a byte-order mark (R 4.5.3)."""
+        parts = []
+        while True:
+            line = self.lines[self.i]
+            m = self.special.search(line, self.at)
+            stop = m.start() if m else len(line)
+            start, end = self.at, stop
+            if kind == "NULL":
+                start = _BLANKS.match(line, start, stop).end()
+                while end > start and line[end - 1] in " \t":
+                    end -= 1
+            self._piece(parts, start, end)
+            if not m or m.group() == self.sep:
+                return self._joined(parts, kind), self._after(stop)
+            self.at = stop
+            if not self._quoted(parts):
+                return self._joined(parts, kind), False
+
+    def _quoted(self, parts):
+        """Adds to parts the text from the quote at the current place to the one that closes it, over line ends. False
+        if the input ends first."""
+        line = self.lines[self.i]
+        quote = line[self.at]
+        start = look = self.at + 1
+        while True:
+            m = self.closing[quote].search(line, look)
+            stop = m.start() if m else len(line)
+            if not m or m.group() == "\\" and stop + 1 == len(line):
+                last = self.open_end and self.i + 1 == len(self.lines)
+                # (a backslash as the very last character goes, R 4.5.3)
+                self._piece(parts, start, stop if last else len(line))
+                if not last:
+                    self._hold(_PIECE_BYTES)
+                    parts.append("\n")
+                self._next_line()
+                if self.i == len(self.lines):
+                    self.ended = self.unclosed = True
+                    return False
+                line, start, look = self.lines[self.i], 0, 0
+            elif m.group() == "\\":
+                look = stop + 2
+                if line[stop + 1] == quote:
+                    self._piece(parts, start, stop)
+                    start = stop + 1
+            elif self.sep and line.startswith(quote, stop + 1):
+                # (a doubled quote is one)
+                self._piece(parts, start, stop + 1)
+                start = look = stop + 2
+            else:
+                self._piece(parts, start, stop)
+                self.at = stop + 1
+                return True
+
+    def _hold(self, size):
+        self.held += size
+        self.charge.add(0, self.held)
+
+    def _piece(self, parts, start, stop):
+        """Adds the current line's characters from start to stop, if any."""
+        if stop > start:
+            line = self.lines[self.i]
+            self._hold(_PIECE_BYTES + _size(line, start, stop))
+            parts.append(line[start:stop])
+
+    def _joined(self, parts, kind):
+        wide = 1 if all(p.isascii() for p in parts) else 4
+        self._reserve_text(kind, wide * sum(map(len, parts)))
+        return "".join(parts)
+
+
+def _unexpected(kind, field, call):
+    message = "scan() expected '%s', got '%s'" % (_EXPECTED[kind], field[:1000])
+    if len(message.encode("utf-8")) > 999:
+        # (R 4.5.3 cuts it to 999 bytes; inside a character isn't measured)
+        if not message.isascii():
+            raise NotSupported("scan()'s error for a long field with non-ASCII characters")
+        message = message[:999]
+    return RError(message, call)
+
+
+def _convert(kind, field, na, call):
+    """A field as a value of type kind: NA where it's one of na, or empty and no string."""
+    if field in na or not field and kind != "character":
         return None
     if kind == "character":
-        return f
-    if f == "":
-        return None
+        return field
     if kind == "double":
-        from .access import _parse_number
-        x = _parse_number(f)
-        if x is not False and x is not None:
+        from .access import _TRAIL_SPACE, _parse_number
+        # (a long field with something behind its number is told here, in one pass: _parse_number tries every split of
+        # the digits then)
+        m = _DECIMAL.match(field) if len(field) > 100 else None
+        x = False if m and field[m.end():].strip(_TRAIL_SPACE) else _parse_number(field)
+        if x is not False:
             return x
-    elif kind == "integer":
-        m = _INTEGER.match(f) if f.isascii() else None
-        if m is not None and int(m.group(1)) <= 2147483647:
-            return -int(m.group(1)) if f.startswith("-") else int(m.group(1))
-    elif f in _LOGICAL:
-        return _LOGICAL[f]
-    raise RError("scan() expected '%s', got '%s'" % (_EXPECTED[kind], f), call)
+    elif kind == "logical":
+        if field in _LOGICAL:
+            return _LOGICAL[field]
+    else:
+        # (out of range is an error too, R 4.5.3)
+        m = _INTEGER.match(field)
+        digits = m.group(2).lstrip("0") if m else ""
+        if m and len(digits) <= 10:
+            x = int(m.group(1) + (digits or "0"))
+            if abs(x) < 2 ** 31:
+                return x
+    raise _unexpected(kind, field, call)
+
+
+def _scan_vector(fields, kind, na, nmax, nlines, call):
+    """The fields as one vector. An empty field that is all of its line is none."""
+    out = []
+    lines = 0
+    starts = True
+    element = mem.ELEMENT_BYTES[kind] + _SLOT_BYTES
+    while True:
+        field, more = fields.next(kind)
+        if field or more or not starts:
+            fields.charge.add(element)
+            out.append(_convert(kind, field, na, call))
+            if len(out) == nmax:
+                return out
+        starts = not more
+        lines += starts
+        if fields.ended or starts and lines == nlines:
+            return out
+
+
+def _scan_records(fields, kinds, na, nmax, nlines, call):
+    """(the columns, the number of records, whether the last one was complete). An empty field that would start a record
+    and ends its line is none. nmax is looked at where a line ends only (R 4.5.3)."""
+    columns = [[] for _ in kinds]
+    records = lines = column = 0
+
+    def store(field):
+        kind = kinds[column]
+        if kind != "NULL":
+            fields.charge.add(mem.ELEMENT_BYTES[kind] + _SLOT_BYTES)
+            columns[column].append(_convert(kind, field, na, call))
+
+    while True:
+        field, more = fields.next(kinds[column])
+        if field or more or column:
+            store(field)
+            column += 1
+            if column == len(kinds):
+                column = 0
+                records += 1
+        lines += not more
+        if fields.ended or not more and (lines == nlines or 0 < nmax <= records):
+            break
+    whole = not column
+    while 0 < column < len(kinds):
+        store("")
+        column += 1
+    return columns, records + (not whole), whole
 
 
 def _limit(sess, v, call):
-    """nmax, skip or nlines as a whole number: 0, no limit, when it is missing, NA, infinite or not positive."""
-    x = None if v is MISSING else _first(sess, v, call)
-    # (nlines past R's integers is NA, R 4.5.3; _option refuses such an nmax or skip)
+    """nmax, nlines or skip as a count, 0 where it sets no limit."""
+    x = 0 if v is MISSING else _first(sess, v, call)
     return int(x) if x is not None and 0 < x < 2 ** 31 else 0
 
 
+def _separator(v, call):
+    """(sep, the quote characters): the default of quote depends on sep."""
+    if v is MISSING or v is NULL:
+        return "", "\"'"
+    if not isinstance(v, RVector) or v.type != "character":
+        raise RError("invalid 'sep' argument", call)
+    if not v.data:
+        return "", "\"'"
+    sep = v.data[0]
+    if sep is None or len(sep) > 1 or not sep.isascii():
+        raise RError("invalid 'sep' value: must be one byte", call)
+    if sep == "\n" and (len(v.data) > 1 or v.attrs):
+        raise NotSupported("scan(sep =) with a newline that isn't exactly \"\\n\"")
+    return sep, "" if sep == "\n" else "\"'"
+
+
 def _kinds(what, call):
-    """The type of each column scan() reads (None: skipped), and whether what is a list, read as records."""
-    if what is MISSING:
-        return ["double"], False
-    if what is NULL:
+    """The types of what's components (of what itself, for a vector)."""
+    if not isinstance(what, (RVector, RList)):
         raise RError("invalid 'what' argument", call)
-    table = isinstance(what, RList)
-    if table and not what.data:
+    if isinstance(what, RVector):
+        return [what.type]
+    if not what.data:
         raise RError("empty 'what' specified", call)
-    columns = what.data if table else [what]
-    if not all((table and v is NULL) or (isinstance(v, RVector) and v.type in _KINDS) for v in columns):
-        raise NotSupported("scan(what =) of this kind")
-    return [None if v is NULL else v.type for v in columns], table
+    for v in what.data:
+        if v is not NULL and not (isinstance(v, RVector) and v.type in _KINDS):
+            raise NotSupported("scan(what =) with a component of this kind")
+    return ["NULL" if v is NULL else v.type for v in what.data]
+
+
+def _na_set(v, charge):
+    """na.strings as a set of texts; a missing one is the text "NA"."""
+    if v is MISSING:
+        return {"NA"}
+    if v is NULL:
+        return set()
+    from .base import coerce
+    charge.add(len(v.data) * (mem.ELEMENT_BYTES["character"] + _SET_BYTES) + mem.text_extra(v))
+    return {"NA" if s is None else s for s in coerce(v, "character")}
+
+
+def _leave(state, fields):
+    """Moves the connection to where the fields end."""
+    state.pos, state.at = fields.i, fields.at
+    if fields.open_end and fields.i + 1 == len(state.lines) and fields.at == len(state.lines[fields.i]):
+        # (nothing is left of a last line without an end)
+        state.pos, state.at = fields.i + 1, 0
+    if isinstance(state, _FileIn):
+        state.begun = 2 if fields.ended else 1
+        state.peeked = fields.at > 0 and not fields.sep
 
 
 def scan(sess, call, args):
-    """scan(file, what = double(), nmax, n, sep = "", skip, nlines, na.strings = "NA", quiet = FALSE, text): the fields
-    of a file or text connection (file, which wins over text as in R) or of text =, read as what's type or, for a list,
-    as records of its elements' types, with R 4.5.3's "Read n items" (unless quiet) and its errors. Blank lines are
-    skipped between records. A connection is left at the first field not read. A failed read leaves what follows the
-    failed field, with white space without the first character after the blanks, which R has already read
-    ('1 x 123 456' leaves '23 456')."""
-    file, text, what = _arg(args, "file"), _arg(args, "text"), _arg(args, "what")
+    """scan(file, what, nmax, n, sep, skip, nlines, na.strings, quiet, text). The fields are read from the lines a
+    connection holds; its position moves only once everything is admitted."""
     _options("scan", args)
-    n, nmax = _arg(args, "n"), _arg(args, "nmax")
-    if n is not MISSING:
-        if nmax is not MISSING:
-            raise RError("either specify 'nmax' or 'n', but not both.", call)
-        # (n counts fields: it is n / length(what) records, R 4.5.3)
-        if n is not NULL and n.type == "character":
-            raise RError("non-numeric argument to binary operator", PLAIN)
-        x = _first(sess, n, call)
-        nmax = NULL if x is None else RVector("double", [x / max(len(getattr(what, "data", ())), 1)])
-    state = None
-    connection = False
-    if file is not MISSING and not (isinstance(file, RVector) and file.type == "character" and file.data == [""]):
-        # (a file is opened before the other arguments are checked, a connection after sep, R 4.5.3)
-        connection = not (isinstance(file, RVector) and file.type == "character")
-        if not connection:
-            state = _input(sess, file, call)
-        elif _number(file) is None:
-            raise RError("'file' must be a character string or connection", call)
-    elif text is not MISSING and file is MISSING:
-        lines, start = _text_lines(text, call), 0
-    else:
-        raise NotSupported("scan() from the console")
-    nmax, skip, nlines = [_limit(sess, v, call) for v in (nmax, _arg(args, "skip"), _arg(args, "nlines"))]
-    sep = _arg(args, "sep")
-    if sep is MISSING or sep is NULL:
-        sep = ""
-    elif isinstance(sep, RVector) and sep.type == "character":
-        sep = sep.data[0] if sep.data else ""
-        if sep is None or len(sep.encode("utf-8")) > 1:
-            raise RError("invalid 'sep' value: must be one byte", call)
-    else:
-        raise RError("invalid 'sep' argument", call)
-    if connection:
-        state = _input(sess, file, call)
-    kinds, table = _kinds(what, call)
-    quiet = _arg(args, "quiet")
-    quiet = quiet is not MISSING and _flag(quiet) is True
-    na = _arg(args, "na.strings")
-    if na is MISSING:
-        na = chr_(["NA"])
-    if state is not None:
-        lines, start = state.lines, state.pos
-    start = min(start + skip, len(lines))
-    incomplete = isinstance(state, _FileIn) and state.incomplete
-    sized = [0]
-
-    def read(least):
-        # _quoted holds one fragment per physical line. With a separator, _fields also
-        # retains each quoted run and the unquoted text before it until the field joins.
-        # Each such pair needs two quotes. The field allowance covers its trailing text.
-        character = "character" in kinds or None in kinds
-        mixed = character and sep not in ("", "\n")
-        bound = chars = fragments = sure = 0
-        # (a line that isn't blank has at least one field, so enough of them, or of lines, end the read. A quoted field
-        # may need more: then twice as many are sized and read again, so reading a file in steps stays linear)
-        end = start
-        while end < len(lines):
-            if end - start >= least and ((nmax and sure >= nmax * len(kinds)) or (nlines and end - start >= nlines)):
-                break
-            line = lines[end]
-            end += 1
-            bound += line.count(sep) + 1 if sep else len(line) // 2 + 1
-            chars += len(line)
-            if character:
-                fragments += 1
-                k = line.count('"') + line.count("'")
-                if mixed:
-                    fragments += k
-            sure += line.strip(" \t" + _BOM) != ""
-        sized[0] = end - start
-        kept = "character" if table else kinds[0]
-        with mem.reserve(bound + len(kinds), kept, (bound, "character"), (fragments, "character"),
-                         (len(kinds), "character"), (3 * len(na.data) if na is not NULL else 0, "character"),
-                         extra_bytes=12 * chars + (mem.text_extra(na) if na is not NULL else 0)):
-            from .strings import _as_chars
-            missing = {"NA" if s is None else s for s in _as_chars(na, "scan()")}
-            out = [[] for _ in kinds]
-            eof = []
-            c = records = seen = 0
-            full = False
-            i = start
-            while i < end and not full:
-                opening = True
-                for field, row, rest in _fields(lines, i, sep, kinds, c, eof, end):
-                    if opening and i == start and not skip and field.startswith(_BOM):
-                        # (a byte-order mark counts as part of the first field while it is read, so a quote after it
-                        # doesn't open one, R 4.5.3)
-                        field = field[1:]
-                    if eof and incomplete:
-                        # (an unclosed quote takes the last line as it is, without a line end the file doesn't have)
-                        field = field[:-1]
-                        if not sep and (len(field) - len(field.rstrip("\\"))) % 2:
-                            field = field[:-1]  # (nor a last backslash with nothing after it, R 4.5.3)
-                    # (an empty field that ends the line is no field at a record's start, or, with one type, when it is
-                    # the whole line)
-                    if field == "" and rest is None and (c == 0 if table else opening):
-                        break
-                    opening = False
-                    if kinds[c] is not None:
-                        try:
-                            out[c].append(_convert(field, kinds[c], missing, call))
-                        except RError:
-                            if state is not None:
-                                if not sep and rest is not None and not lines[row][rest:rest + 1].isascii():
-                                    # gate: part of a character left by a failed scan refused
-                                    raise NotSupported("scan() that fails before a field starting with a character "
-                                                       "that isn't ASCII") from None
-                                _leave(state, row, rest if rest is None or sep else rest + 1, sep)
-                            raise
-                    c += 1
-                    if c == len(kinds):
-                        c = 0
-                        records += 1
-                    if nmax and not table and records == nmax:
-                        full = True
-                        break
-                if state is not None:
-                    _leave(state, row, rest, sep)
-                i = row + 1
-                seen += 1
-                # (a list's nmax is looked at only at the end of a line, R 4.5.3)
-                full = full or (nmax and records >= nmax) or (nlines and seen == nlines)
-            if not full and end < len(lines):
-                raise _More()
-            if eof:
-                sess.warn("EOF within quoted string", call)
-            if c:
-                # (the input's end is itself read as one empty field; a record still incomplete after it, or cut off by
-                # nmax or nlines, is filled with a warning; a file that doesn't end its last line has no such field)
-                if full or eof or incomplete or c + 1 < len(kinds):
-                    sess.warn("number of items read is not a multiple of the number of columns", call)
-                for k in range(c, len(kinds)):
-                    if kinds[k] is not None:
-                        out[k].append(_convert("", kinds[k], missing, call))
-                records += 1
-            if state is not None and not full:
-                state.pos = len(state.lines)
-                if isinstance(state, _FileIn):
-                    state.begun, state.peeked = 2, False
-            if not quiet:
-                sess.write_err("Read %d %s%s\n" % (records, "record" if table else "item", "" if records == 1 else "s"))
-            if not table:
-                return RVector(kinds[0], out[0])
-            names = (what.attrs or {}).get("names")
-            return RList([NULL if k is None else RVector(k, v) for k, v in zip(kinds, out)],
-                         {"names": names} if names is not None else None)
-
-    least = 0
-    at = state.pos if state is not None else 0
-    while True:
+    values = dict(args)
+    what = values.get("what", RVector("double", []))
+    n = values.get("n", MISSING)
+    if n is not MISSING and "nmax" in values:
+        raise RError("either specify 'nmax' or 'n', but not both.", call)
+    if isinstance(n, RVector) and n.type == "character":
+        raise RError("non-numeric argument to binary operator", PLAIN)
+    state, con = None, values.get("file")
+    if con is None:
+        if "text" not in values:
+            raise NotSupported("scan() from the console")
+        state = _TextIn(_text_lines(values["text"], call))
+    elif isinstance(con, RVector) and con.type == "character":
+        if con.data == [""]:
+            raise NotSupported("scan() from the console")
+        state = _input(sess, con, call)
+    elif _number(con) is None:
+        raise RError("'file' must be a character string or connection", call)
+    # (the order of R 4.5.3's errors and warnings: the counts, sep, the connection, what)
+    nmax = _limit(sess, values.get("nmax", MISSING) if n is MISSING else n, call)
+    if n is not MISSING and isinstance(what, (RVector, RList)):
+        nmax //= max(len(what.data), 1)
+    skip = _limit(sess, values.get("skip", MISSING), call)
+    nlines = _limit(sess, values.get("nlines", MISSING), call)
+    sep, quotes = _separator(values.get("sep", MISSING), call)
+    if state is None:
+        state = _input(sess, con, call)
+    records = isinstance(what, RList)
+    with _Charge() as charge:
+        charge.add((len(what.data) if records else 1) * _COLUMN_BYTES)
+        kinds = _kinds(what, call)
+        if "character" not in kinds and "NULL" not in kinds:
+            quotes = ""
+        na = _na_set(values.get("na.strings", MISSING), charge)
+        fields = _Fields(state, skip, sep, quotes, charge)
+        whole = True
         try:
-            return read(least)
-        except _More:
-            if state is not None:
-                state.pos = at
-            least = 2 * sized[0] + 16
+            if records:
+                columns, count, whole = _scan_records(fields, kinds, na, nmax, nlines, call)
+            else:
+                out = _scan_vector(fields, kinds[0], na, nmax, nlines, call)
+                count = len(out)
+        except RError:
+            if fields.at and not sep:
+                # (R 4.5.3 has taken one byte more)
+                if not state.lines[fields.i][fields.at].isascii() and _number(con) is not None:
+                    # gate: part of a character left by a failed scan refused
+                    raise NotSupported("scan()'s error before a non-ASCII character of a connection")
+                fields.at += 1
+            _leave(state, fields)
+            raise
+        _leave(state, fields)
+        if fields.unclosed:
+            sess.warn("EOF within quoted string", call)
+        if not whole:
+            sess.warn("number of items read is not a multiple of the number of columns", call)
+        quiet = values.get("quiet", MISSING)
+        if quiet is MISSING or not _flag(quiet):
+            sess.write_err("Read %d %s%s\n" % (count, "record" if records else "item", "" if count == 1 else "s"))
+        if not records:
+            return RVector(kinds[0], out)
+        names = what.attrs and what.attrs.get("names")
+        return RList([NULL if kind == "NULL" else RVector(kind, column) for kind, column in zip(kinds, columns)],
+                     {"names": names} if names else None)
 
 
 def _framed(run):

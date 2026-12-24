@@ -35,9 +35,15 @@ def _method(sess, generic, v):
     for k in names:
         # (looked up as R finds a method: in the calling function's frames, then the global environment; a
         # builtin bound to the name is a method too, length.factor <- nlevels; an unforced promise may be one)
-        f, _ = sess._binding(generic + "." + k, sess.frame)
-        if isinstance(f, (RClosure, RBuiltin, _Promise)):
-            return True
+        frame = sess.frame
+        while True:
+            f, owner = sess._binding(generic + "." + k, frame)
+            if isinstance(f, (RClosure, RBuiltin, _Promise)):
+                return True
+            if owner is None:
+                break
+            # (a value that is no function hides none further out, as in R)
+            frame = owner.parent
     return s3_method(sess, generic, names) is not None
 
 

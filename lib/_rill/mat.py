@@ -12,7 +12,7 @@ NA).  Every result's size is reserved before it is built (§8.5).
 
 from . import fmt, mem
 from .eval import EMPTY_DOT, PLAIN, TEXT_ORDER, Callback, LazyArg, NotSupported, RError, _argument_order, _named, force_arg, plain_call, settled
-from .values import MISSING, NULL, Lang, MadeCall, RBuiltin, RClosure, RList, RVector, Sym, cplx_of, cplx_parts, has_class, sym
+from .values import MISSING, NULL, Lang, MadeCall, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_of, cplx_parts, has_class, sym
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -1405,11 +1405,12 @@ def _in_outer(err):
     return err
 
 
-def outer(sess, call, args):
+def outer(sess, call, args, whole={}):
     """outer(X, Y, FUN = "*", ...), as ?outer describes it: "*" as as.vector(X) %*% t(as.vector(Y));
     any other FUN, a function's name (match.fun), on X and Y each extended to the product of their lengths, with
     the extra arguments; the result's dim c(length(X), length(Y)), its dimnames the operands' names; an array's or a
-    table's dim and dimnames instead of its length and names."""
+    table's dim and dimnames instead of its length and names.
+    whole: the arrays without elements among the operands, which the program's own function gets as they are."""
     if any(k in ("X", "Y") and isinstance(v, RVector) and v.attrs and "dim" in v.attrs for k, v in args):
         return _outer_arrays(sess, call, args)
     x = y = fun = None
@@ -1424,7 +1425,7 @@ def outer(sess, call, args):
         else:
             extra.append((name, v))
     if isinstance(fun, RBuiltin) and fun.name == "eigen":
-        # (R's dim<- on eigen's list dispatches to any dim<- method, which Rill doesn't. Before the
+        # (an error tryCatch() catches: mat/test_21.R eigen-outer-result-length. Before the
         # operands are checked, FUN runs or anything is forced, outer() behaves as on track/r, where the missing
         # eigen was an error tryCatch() catches; #3593)
         raise _in_outer(RError("Sagebrush's R doesn't support outer(FUN = eigen) yet", call))
@@ -1443,11 +1444,26 @@ def outer(sess, call, args):
         # (as.vector() of each: a Date's or time difference's numbers, a plain matrix, R 4.5.3)
         from .dates import numbers
         x, y = numbers(x), numbers(y)
-    for v in (x, y):
+    bare = False
+    for v in (y, x):
         if v is not NULL and not isinstance(v, RVector):
+            if not star and isinstance(v, (RClosure, RBuiltin, Lang, Sym, REnv)) and isinstance(
+                    _match_fun(sess, fun, _written_fun(sess, call)), RClosure):
+                # (FUN is found first, then Y and then X must be a vector: apply/test_42.R outer-not-a-vector)
+                from .base import typeof_
+                from .envs import env_length
+                if isinstance(v, REnv) and not env_length(sess, v).data[0]:
+                    # (no error of its own, so X is still looked at: apply/test_42.R outer-empty-environment)
+                    bare = True
+                    continue
+                raise _in_outer(RError("attempt to replicate an object of type '%s'" % typeof_(sess, call, [("x", v)]).data[0],
+                                       PLAIN))
             raise NotSupported("outer() of this kind of value")
         if v is not NULL and dims(v) is not None:
             raise NotSupported("outer() of matrices (an array result)")
+    if bare:
+        # (R 4.5.3 calls the function with the environment)
+        raise NotSupported("outer() of an environment without variables")
     xs = RVector("logical", []) if x is NULL else x
     ys = RVector("logical", []) if y is NULL else y
     nx, ny = len(xs.data), len(ys.data)
@@ -1455,9 +1471,18 @@ def outer(sess, call, args):
     if star:
         return _outer_product(sess, x, y, xs, ys, nx, ny, xn, yn)
     name = _match_fun(sess, fun, _written_fun(sess, call))
+    if isinstance(name, RClosure):
+        from .eval import Callback
+        return Callback(_outer_closure(sess, name, x, y, xs, ys, extra, xn, yn, whole), frame_call=call)
     if name == "eigen":
         # ("eigen" by name is refused where track/r, which lacked it, refused it)
         raise NotSupported('outer(FUN = "eigen")')
+    if name in ("print", "format", "summary") and sess.has_shown(name):
+        from .s3 import refuse_fun
+        if any(k in ("x", "object") for k, _ in extra):
+            raise NotSupported("outer(FUN = %s) with this argument and a method of the program's own" % name)
+        # (FUN's first argument is X's)
+        refuse_fun(sess, "outer", name, (xs,))
     f = sess.function(name, call)
     # (X repeated as a whole, Y element by element; a factor stays one, names don't survive)
     keep = lambda v: {k: a for k, a in v.attrs.items() if k != "names"} if v.attrs else None
@@ -1479,7 +1504,8 @@ DOTS = Sym("...")
 
 def _outer_arrays(sess, call, args):
     """outer() with an array or a table among its operands: their elements' product under dim(X), dim(Y)."""
-    dims_, labels, titles, plain, titled, kept = [], [], [], [], False, False
+    from .access import names_or_1d
+    dims_, labels, titles, plain, titled, kept, whole = [], [], [], [], False, False, {}
     for name, v in sorted(args, key=lambda a: a[0] != "X"):
         if name not in ("X", "Y"):
             continue
@@ -1491,30 +1517,85 @@ def _outer_arrays(sess, call, args):
             dn = attrs.get("dimnames")
             own = dn.attrs["names"].data if dn is not None and dn.attrs and "names" in dn.attrs else None
             dims_ += attrs["dim"].data
-            labels += dn.data if dn is not None else [NULL] * len(attrs["dim"].data)
+            labels += [NULL if n is NULL or not n.data else n for n in dn.data] if dn is not None else [NULL] * len(attrs["dim"].data)
             titles += own or [""] * len(attrs["dim"].data)
             titled = titled or own is not None
             kept = kept or dn is not None
+            if not v.data:
+                whole[name] = v
         else:
             dims_.append(len(v.data))
-            labels.append(attrs.get("names", NULL))
+            # (names without elements leave no labels, but dimnames: apply/test_43.R outer-names-without-elements)
+            labels.append(attrs["names"] if "names" in attrs and v.data else NULL)
+            kept = kept or "names" in attrs
             titles.append("")
         # (a factor, a Date: outer() itself takes or refuses it)
-        plain.append((name, RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "names"} if classed else None)))
-    out = outer(sess, call, plain + [(name, v) for name, v in args if name not in ("X", "Y")])
+        own = {k: a for k, a in v.attrs.items() if k != "names"} if classed else {}
+        # (the program's own function gets a vector's names, and a table's or array's of one extent, but nothing of a
+        # matrix's dim and dimnames: apply/test_42.R outer-matrix-operands, outer-one-extent-operands; names a matrix has
+        # beside its dimnames it does get: apply/test_43.R outer-matrix-names)
+        names = names_or_1d(v)
+        if names is not None and names is not NULL:
+            own["names"] = names
+        plain.append((name, RVector(v.type, v.data, own or None)))
+    out = outer(sess, call, plain + [(name, v) for name, v in args if name not in ("X", "Y")], whole)
+
+    def under_dims(out, others):
+        attrs = dict(others, dim=RVector("integer", dims_))
+        if kept or any(e is not NULL for e in labels):
+            attrs["dimnames"] = RList(labels, {"names": RVector("character", titles)} if titled else None)
+        return RVector(out.type, out.data, attrs)
+    if isinstance(out, Callback):
+        def steps():
+            r = yield from out.steps
+            return under_dims(r, {k: a for k, a in r.attrs.items() if k != "dimnames"})
+        return Callback(steps(), frame_call=call)
+    fun = dict(args).get("FUN", NULL)
+    if len({tuple(v.attrs["dim"].data) for v in whole.values()}) == 2 and isinstance(fun, RVector) and fun.data[0] != "*" and \
+            fun.data[0] in OPERATORS:
+        # (both without elements reach the operator as they are: apply/test_43.R outer-empty-matrix)
+        raise _in_outer(RError("non-conformable arrays", PLAIN))
     if not isinstance(out, RVector) or set(out.attrs or ()) - {"dim", "dimnames"}:
         raise NotSupported("outer() of an array whose FUN gives this kind of value")
-    out = RVector(out.type, out.data, {"dim": RVector("integer", dims_)})
-    if kept or any(e is not NULL for e in labels):
-        out.attrs["dimnames"] = RList(labels, {"names": RVector("character", titles)} if titled else None)
-    return out
+    return under_dims(out, {})
+
+
+def _outer_closure(sess, target, x, y, xs, ys, extra, xn, yn, whole):
+    """outer() with the user's own function: called once on both operands extended to the product of their lengths, their
+    names with them, the extra arguments forced only where it reads them (apply/test_42.R outer-own-function-*), an
+    empty one as one left out (apply/test_43.R outer-empty-extra-argument)."""
+    from .apply import _invoke
+    extra = [(n, LazyArg(EMPTY_DOT) if (v.expr if isinstance(v, LazyArg) else v) in (MISSING, EMPTY_DOT) else v) for n, v in extra]
+    nx, ny = len(xs.data), len(ys.data)
+    shown = Lang(Sym("FUN"), [(None, Sym("X")), (None, Sym("Y")), (None, DOTS)])
+
+    def extended(formal, v, given, at):
+        if given is NULL:
+            return NULL
+        if formal in whole:
+            # (apply/test_43.R outer-empty-matrix)
+            return whole[formal]
+        # (the names, then the class, before a factor's levels: apply/test_44.R outer-attribute-order-factors,
+        # apply/test_47.R outer-attribute-order-empty)
+        attrs = dict(v.attrs or {})
+        if "names" in attrs:
+            attrs["names"] = RVector("character", [attrs["names"].data[i] for i in at()])
+        if "class" in attrs and v.data:
+            own = ("names", "class")
+            attrs = {k: attrs[k] for k in (*(k for k in own if k in attrs), *(k for k in attrs if k not in own))}
+        return RVector(v.type, [v.data[i] for i in at()], attrs or None)
+    with mem.reserve(nx * ny, xs.type, (nx * ny, ys.type), *((nx * ny, "character") for n in (xn, yn) if n is not None)):
+        args = [(None, extended("X", xs, x, lambda: (i for j in range(ny) for i in range(nx)))),
+                (None, extended("Y", ys, y, lambda: (j for j in range(ny) for i in range(nx))))]
+        r = yield _invoke(target, args, [(n, sess._argument(v.expr) if isinstance(v, LazyArg) else v) for n, v in extra],
+                          shown)
+        return _shaped(sess, r, nx, ny, xn, yn)
 
 
 def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
     """FUN on the extended operands, as R calls it: the extra arguments, unevaluated until now,
     evaluated first (a nested outer forces them as R does), then a function's arguments matched and an
-    operator's count checked; errors and warnings under no call, R's being one of its own
-    code; the result's own attributes kept under its new dim."""
+    operator's count checked; errors and warnings under no call; the result's own attributes kept under its new dim."""
     from .args import Closure
     fun_call = plain_call("FUN")
     own = lambda c: PLAIN if c is None or any(e is DOTS for _, e in c.args) else c
@@ -1523,11 +1604,14 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
     if y is NULL:
         yr = NULL if not nx * ny else yr
     sig = sess.formals.get(name)
+    if name == "%in%" and extra:
+        # (?match: x %in% table; what is left over is unused: apply/test_42.R outer-in-extra)
+        sig = Closure("x", "table")
     closure = isinstance(sig, Closure)
     # (the extra arguments, evaluated now, after FUN is found; an unused one is reported by its value, R 4.5.3:
     # outer(1, 1, "dnorm", foo = cat("x")) prints x, then "unused argument (foo = NULL)")
     if name in ("rm", "with"):
-        # (they read their arguments as language, which R hands them under names of its own: refused)
+        # (they read their arguments as language: refused)
         raise NotSupported("outer(FUN = %s)" % name)
     if any((v.expr if isinstance(v, LazyArg) else v) in (MISSING, EMPTY_DOT) for _, v in extra):
         # (R passes it on to FUN, which dispatches on it or counts it)
@@ -1546,6 +1630,11 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
         except RError as err:
             err.call = fun_call
             raise _in_outer(err)
+    if name in OPERATORS and extra and any(has_class(x, k) for k in ("factor", "Date", "difftime")):
+        # (what X's own operators don't take, by value and without names: apply/test_42.R outer-classed-operator-extra)
+        from .callfns import _deparse_plain
+        raise _in_outer(RError("unused argument%s (%s)" % ("s" if len(extra) > 1 else "", ", ".join(
+            _deparse_plain(v) for _, v in extra)), fun_call))
     if name in OPERATORS and extra:
         from .language import count_error
         raise _in_outer(count_error(name, 2 + len(extra), fun_call))
@@ -1592,17 +1681,32 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
     finally:
         if name != "warning":  # call.=FALSE deliberately leaves the call empty
             sess.warnings[seen:] = [(own(c), m) for c, m in sess.warnings[seen:]]
+    return _shaped(sess, r, nx, ny, xn, yn)
+
+
+def _shaped(sess, r, nx, ny, xn, yn):
+    """What FUN gave, under outer()'s dim and dimnames."""
     if r is NULL:
         raise _in_outer(RError("attempt to set an attribute on NULL", PLAIN))
-    if not isinstance(r, RVector):
+    if isinstance(r, (RClosure, RBuiltin, Lang, Sym, REnv)):
+        # (apply/test_42.R outer-result-not-a-vector)
+        raise _in_outer(RError("invalid first argument, must be vector (list or atomic)", PLAIN))
+    if not isinstance(r, RVector) and (type(r) is not RList or "class" in (r.attrs or {})):
         raise NotSupported("outer() whose FUN returns this kind of value")
+    from .lengths import _method
+    if any(_method(sess, generic, r) for generic in ("dim<-", "dimnames<-")):
+        raise NotSupported("outer() whose FUN returns a class with a dim<- or dimnames<- method of its own")
     if len(r.data) != nx * ny:
         raise _in_outer(RError("dims [product %d] do not match the length of object [%d]" % (nx * ny, len(r.data)),
                                PLAIN))
+    if isinstance(r, RList):
+        # (R 4.5.3 gives the list a dim; Rill's [ and print don't take a list matrix yet)
+        raise NotSupported("outer() whose FUN returns a list")
     out = _outer_result(r.type, r.data, nx, ny, xn, yn)
     if r.attrs:
-        # (the result's other attributes stay, R 4.5.3: outer(1, 1:2, "factor") is a factor; its names don't)
-        kept = {k: v for k, v in r.attrs.items() if k not in ("names", "dim", "dimnames")}
+        # (the result's other attributes stay, R 4.5.3: outer(1, 1:2, "factor") is a factor; its names don't, and a dim of
+        # its own gives way, at its place among them: apply/test_42.R outer-result-attributes)
+        kept = {k: v for k, v in r.attrs.items() if k not in ("names", "dimnames")}
         out.attrs = dict(kept, **out.attrs)
     return out
 
@@ -1640,8 +1744,8 @@ def _outer_result(t, data, nx, ny, xn, yn):
 
 
 def _written_fun(sess, call):
-    """FUN's expression as outer's call writes it, where that is plain: tagged FUN, else the untagged argument after
-    X and Y; None where a partial tag could move it.  A name a `...` passes on counts as the name (R 4.5.3: f <-
+    """FUN's expression as outer's call writes it: tagged FUN, or F or FU where no tag is FUN (apply/test_42.R
+    outer-partial-fun), else the untagged argument after X and Y.  A name a `...` passes on counts as the name (R 4.5.3: f <-
     function(...) outer(...); sum <- 7; f(1, 2, sum) is 3)."""
     from .eval import _Literal, _Promise
     if call is None or not isinstance(call, Lang):
@@ -1654,18 +1758,17 @@ def _written_fun(sess, call):
         return _written_fun(sess, Lang(call.fn, [(t, a.expr if isinstance(a, _Promise) else a.value if isinstance(a, _Literal)
                                                   else a) for t, a in args]))
     tags = [t for t, _ in args if t is not None]
-    if any(t not in ("X", "Y", "FUN") and any(f.startswith(t) for f in ("X", "Y", "FUN")) for t in tags):
-        return None
-    for t, a in call.args:
-        if t == "FUN":
-            return a
+    for tag in ("FUN", "FU", "F"):
+        for t, a in call.args:
+            if t == tag:
+                return a
     untagged = [a for t, a in call.args if t is None]
     at = 2 - sum(t in ("X", "Y") for t in tags)
     return untagged[at] if len(untagged) > at else None
 
 
 def _bound_function(sess, name):
-    """The function a name is bound to in the caller's frames, as match.fun's get(mode = "function") finds it:
+    """The function a name is bound to in the caller's frames (?match.fun: it "will look past non-function objects"):
     a binding that isn't a function is passed over (sum <- NULL; outer(1, 1, sum) is base's sum)."""
     from .eval import NESTED_TOO_DEEPLY, _Promise
     scoped = sess._data_function(name)
@@ -1688,12 +1791,14 @@ def _bound_function(sess, name):
 
 
 def _match_fun(sess, fun, written=None):
-    """Find the builtin that outer can apply to its two extended operands."""
+    """The name of the builtin that outer applies to its two extended operands, or the user's function."""
     if isinstance(fun, RBuiltin):
         return fun.name
+    if isinstance(fun, RClosure):
+        return fun
     if isinstance(written, Sym) and not isinstance(fun, (Sym, RBuiltin, RClosure)) and not (
             isinstance(fun, RVector) and fun.type == "character"):
-        # match.fun looks a written name up as a function's whatever its value (x <- NULL; outer(1, 1, x) is
+        # A written name is looked up as a function's whatever its value (x <- NULL; outer(1, 1, x) is
         # "object 'x' of mode 'function' was not found")
         fun = written
     if isinstance(fun, Sym) or (isinstance(fun, RVector) and fun.type == "character" and len(fun.data) == 1
@@ -1702,10 +1807,16 @@ def _match_fun(sess, fun, written=None):
         # first: a function bound there masks the builtin (sum <- prod; outer(3, 2, quote(sum)) is 6).
         name = fun.name if isinstance(fun, Sym) else fun.data[0]
         bound = _bound_function(sess, name)
+        if bound is None:
+            # (an attached object's: apply/test_47.R outer-attached-function)
+            bound = sess.attached_function(name)
+            if bound is not None and not isinstance(bound, (RBuiltin, RClosure)):
+                raise NotSupported("outer() with a function that is attached and not read yet")
         if isinstance(bound, RBuiltin):
             return bound.name
         if bound is not None:
-            raise NotSupported("outer(FUN =) of this kind of value")
+            # (the user's own function by its name: apply/test_42.R outer-own-function-*)
+            return bound
         if name in sess.builtins:
             return name
         if name == "":
@@ -1717,7 +1828,7 @@ def _match_fun(sess, fun, written=None):
         err.frames = ["outer", "match.fun", "get"]
         raise err
     from .apply import deparsed
-    text = None if isinstance(fun, RClosure) else deparsed(fun if written is None or isinstance(written, Sym) else written)
+    text = deparsed(fun if written is None or isinstance(written, Sym) else written)
     if text is None:
         raise NotSupported("outer(FUN =) of this kind of value")
     err = RError("'%s' is not a function, character or symbol" % text, PLAIN)
@@ -1737,7 +1848,7 @@ def _outer_product(sess, x, y, xs, ys, nx, ny, xn, yn):
             err.frames = ["outer"]
             raise err
     if y is NULL:
-        # (tcrossprod(x, NULL) is tcrossprod(x), x's own products: R's dim<- then wants length(X) * 0 of them)
+        # (the message counts length(X) squared values against none: mat/test_4.R outer-null-y-star)
         if nx:
                     raise _in_outer(RError("dims [product 0] do not match the length of object [%d]" % (nx * nx), PLAIN))
         return _outer_result("complex" if xs.type == "complex" else "double", [], 0, 0, xn, None)
@@ -2064,11 +2175,9 @@ def print_matrix(x, write, opts, quote=True, right=False, limit=None):
             raise NotSupported("printing named dimnames whose names have control characters")
         # (the label column is as wide as the rows' title escaped, though the title prints raw: "r\\s" takes 4)
         titles = (titles[0], titles[1], fmt.width(fmt.escape_string(titles[0], "")))
-    # (a matrix's line is always narrower than the width: a block of exactly opts.width wraps its last column, with
-    # rows or without, R 4.5.3: print(matrix(1:15, 1), width = 85) puts [,15] on a second line, width 86 doesn't)
     left = x.type == "character"
     print_columns(nr, rn, heads, cols, write, opts.width, left=left and not right, empty=empty,
-                  left_head=left and cn is None, titles=titles, strict=True, rows=shown_nr)
+                  left_head=left and cn is None, titles=titles, rows=shown_nr)
     omitted = ["%d %s%s" % (k, what, "" if k == 1 else "s")
                for k, what in ((nr - shown_nr, "row"), (nc - shown_nc, "column")) if k]
     if omitted:
@@ -2094,12 +2203,11 @@ def print_cut(sess, v, opts, limit, right=False):
 
 
 def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0, left_head=False, row_width=None,
-                  titles=None, strict=False, rows=None):
+                  titles=None, rows=None):
     """Print preformatted matrix columns, repeating row labels when they wrap.  With titles (the names of
     named dimnames), each block starts with a line of the columns' title, then the rows' title before the column
-    heads, the row labels indented by two (as a table prints, R 4.5.3).  strict: a line must be narrower than
-    width (a matrix's rule); otherwise a line of exactly width fits when there are rows.  rows: only the first so
-    many are written, every row still counting for the widths."""
+    heads, the row labels indented by two (as a table prints, R 4.5.3).  A line is shorter than width, unless one
+    column alone is longer.  rows: only the first so many are written, every row still counting for the widths."""
     nc = len(heads)
     if rn is not None:
         rlab = ["<NA>" if s is None else s for s in rn.data]
@@ -2122,10 +2230,9 @@ def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0,
             write(rlab[i] + "\n")
         return True
     spacer = " " * gap
-    # (a matrix of no rows wraps its headings one column earlier: a line of exactly width doesn't fit, R 4.5.3,
-    # print(matrix(integer(), 0, 15), width = 85) puts [,15] on a second line, widths 84 and 86 as below)
-    # (with titles too: a block as wide as width wraps its last column, R 4.5.3, as a table's does)
-    room = width - 1 if strict or nr == 0 or titles is not None else width
+    # (a line as long as the width wraps, with rows or without, in print() and in printCoefmat(); the columns' title
+    # doesn't count: R 4.5.3, cm-width-* in rill-tests/lm/test_8.R)
+    room = width - 1
     j0 = 0
     while j0 < nc:
         j1, w = j0, rw

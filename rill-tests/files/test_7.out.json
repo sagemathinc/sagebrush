@@ -1,0 +1,193 @@
+{
+ "cases": [
+  {
+   "id": "scan-text-white",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\"\n[1] \"a\" \"b\"\n[1] \"a\"\n[1] \"a\" \"\" \n[1] \"a\" \"b\"\n[1] \"a\" \"b\" \"\"  \"\" \n[1] \"a\" \"b\"\n[1] \"a\" \"b\"\n[1] \"a\" \"b\" \"c\"\n[1] \"a\" \"c\" \"b\" \"\" \n[1] \"a\\\"b\" \"c\\\"d\"\n[1] \"a\\\"b\" \"c\\\"d\"\ncharacter(0)\ncharacter(0)\n[1] \"\" \"\"\n[1] \"\" \"\"\n[1] \"a\\n\"\n[1] \"a\\n\" \"\"   \n[1] \"a\\nb\" \"c\"    \"d\"   \n[1] \"a\\nb\" \"d\"    \"c\"    \"\"    \n[1] \"a\\\"b\"\n[1] \"a\\\"b\" \"\"    \n[1] \"a\\\\\\\\\"\n[1] \"a\\\\\\\\\" \"\"     \n[1] \"a\\\\nb\"\n[1] \"a\\\\nb\" \"\"     \n[1] \"a\" \"b\"\n[1] \"a\" \"b\"\n[1] \"a'b\"\n[1] \"a'b\" \"\"   \n[1] \"\\\\'a\" \"b'\"  \n[1] \"\\\\'a\" \"b'\"  \n"
+  },
+  {
+   "id": "scan-text-sep",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\" \"\"\n[1] \"\" \"\"\n[1] \"a\" \"\" \n[1] \"a\" \"\" \n[1] \"a\" \"\" \n[1] \"a\" \"\" \n[1] \"\"  \"a\"\n[1] \"\"  \"a\"\n[1] \"a\" \"b\" \"c\"\n[1] \"a\" \"c\" \"b\" \"\" \n[1] \" \" \"a\"\n[1] \" \" \"a\"\n[1] \"a\"\n[1] \"a\" \"\" \n[1] \"\" \"\"\n[1] \"\" \"\"\n[1] \"a,bc\" \"d\"   \n[1] \"a,bc\" \"d\"   \n[1] \"a'b\" \"c\"  \n[1] \"a'b\" \"c\"  \n[1] \"'\"\n[1] \"'\" \"\" \n[1] \"a b\" \"c\"  \n[1] \"a b\" \"c\"  \n[1] \"a\\n\"\n[1] \"a\\n\" \"\"   \n[1] \"a,\\nb\" \"c\"     \"d\"    \n[1] \"a,\\nb\" \"d\"     \"c\"     \"\"     \n[1] \"a\\\\b,c\\n\"\n[1] \"a\\\\b,c\\n\" \"\"        \n[1] \" \" \" \"\n[1] \" \" \" \"\n[1] \"a\" \"b\"\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "scan-skipped-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 3\n $ : NULL\n $ : chr [1:2] \" \" \" \"\n $ : chr [1:2] \"b\" \"c\"\nList of 3\n $ : NULL\n $ : chr [1:2] \"1\" \"\"\n $ : chr [1:2] \"2\" \"\"\nList of 3\n $ : NULL\n $ : chr [1:2] \"1\" \"\"\n $ : chr [1:2] \"2\" \"\"\n"
+  },
+  {
+   "id": "scan-filled-with-na-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 3\n $ : chr \"a\"\n $ : chr NA\n $ : num NA\nList of 3\n $ : chr \"a\"\n $ : chr \"\"\n $ : num NA\n"
+  },
+  {
+   "id": "scan-order-of-errors",
+   "status": 0,
+   "stderr": "Warning message:\nIn scan(text = \"1\", nmax = \"x\", sep = 1, what = NULL) :\n  NAs introduced by coercion\nWarning messages:\n1: In scan(text = \"1\", skip = \"z\", nlines = \"y\", sep = 1) :\n  NAs introduced by coercion\n2: In scan(text = \"1\", skip = \"z\", nlines = \"y\", sep = 1) :\n  NAs introduced by coercion\n",
+   "stdout": "E: invalid 'sep' argument \nE: invalid 'sep' argument \nE: invalid 'sep' argument \nE: invalid 'sep' value: must be one byte \nE: invalid 'what' argument \nE: empty 'what' specified \n"
+  },
+  {
+   "id": "scan-count-kinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": " num [1:2] 1 2\n num [1:2] 1 2\n num [1:7] 1 2 3 4 5 6 7\n num [1:7] 1 2 3 4 5 6 7\n num [1:7] 1 2 3 4 5 6 7\n num 1\n num [1:7] 1 2 3 4 5 6 7\n num [1:2] 1 2\n num [1:5] 1 2 3 4 5\n num [1:7] 1 2 3 4 5 6 7\n num [1:5] 1 2 3 4 5\n num 6\n num [1:3] 1 2 3\nList of 2\n $ : num [1:3] 1 3 5\n $ : num [1:3] 2 4 NA\nList of 2\n $ : num [1:3] 1 3 5\n $ : num [1:3] 2 4 NA\nList of 2\n $ : num [1:4] 1 3 5 7\n $ : num [1:4] 2 4 6 NA\nList of 2\n $ a: num [1:4] 1 3 5 7\n $  : NULL\n"
+  },
+  {
+   "id": "scan-na-kinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": " chr [1:3] NA \"NA\" \"4\"\n chr [1:3] NA \"NA\" \"4\"\n chr [1:3] NA \"NA\" \"4\"\n chr [1:3] \"3\" \"NA\" \"4\"\n chr [1:3] \"3\" NA \"4\"\n chr [1:3] \"3\" \"NA\" \"4\"\n chr [1:3] \"3\" NA NA\n"
+  },
+  {
+   "id": "scan-numbers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1000 \nscan() expected 'an integer', got '1e3' \nscan() expected 'a logical', got '1e3' \n31 \nscan() expected 'an integer', got '0x1F' \nscan() expected 'a logical', got '0x1F' \nscan() expected 'a real', got '1L' \nscan() expected 'an integer', got '1L' \nscan() expected 'a logical', got '1L' \n5 \n5 \nscan() expected 'a logical', got '+5' \n0 \n0 \nscan() expected 'a logical', got '-0' \n7 \n7 \nscan() expected 'a logical', got '007' \n1.5 \nscan() expected 'an integer', got '1.5' \nscan() expected 'a logical', got '1.5' \n0.5 \nscan() expected 'an integer', got '.5' \nscan() expected 'a logical', got '.5' \n5 \nscan() expected 'an integer', got '5.' \nscan() expected 'a logical', got '5.' \nscan() expected 'a real', got '1e' \nscan() expected 'an integer', got '1e' \nscan() expected 'a logical', got '1e' \nInf \nscan() expected 'an integer', got 'Inf' \nscan() expected 'a logical', got 'Inf' \nNaN \nscan() expected 'an integer', got 'nan' \nscan() expected 'a logical', got 'nan' \n2147483647 \n2147483647 \nscan() expected 'a logical', got '2147483647' \n2147483648 \nscan() expected 'an integer', got '2147483648' \nscan() expected 'a logical', got '2147483648' \n-2147483648 \nscan() expected 'an integer', got '-2147483648' \nscan() expected 'a logical', got '-2147483648' \n99999999999 \nscan() expected 'an integer', got '99999999999' \nscan() expected 'a logical', got '99999999999' \nscan() expected 'a real', got '1d2' \nscan() expected 'an integer', got '1d2' \nscan() expected 'a logical', got '1d2' \nscan() expected 'a real', got 'T' \nscan() expected 'an integer', got 'T' \nTRUE \nscan() expected 'a real', got 'true' \nscan() expected 'an integer', got 'true' \nTRUE \nscan() expected 'a real', got 'yes' \nscan() expected 'an integer', got 'yes' \nscan() expected 'a logical', got 'yes' \n"
+  },
+  {
+   "id": "scan-numbers-blanks",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1000    2   NA\n[1] 1000    2   NA\n[1] \"scan() expected 'a logical', got '1000'\"\n[1]  TRUE FALSE\n"
+  },
+  {
+   "id": "scan-long-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 232 992 999 999 999\n"
+  },
+  {
+   "id": "scan-left-after",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"scan() expected 'a real', got 'x'\"\n[1] \"3 45\" \"6\"   \n[1] \"scan() expected 'a real', got '1,x,23,45'\"\n[1] \"6\"\n[1] 1 2\n[1] \"3 4\"\n[1] \"scan() expected 'a real', got '1,2'\"\n[1] \"3,4\"\n[1] \"scan() expected 'a real', got '1x2345'\"\n[1] \"6\"\n[1] \"scan() expected 'a real', got 'x'\"\n[1] \"23,45\" \"6\"    \n[1] 12 34\ncharacter(0)\n[1] 1 2\n[1] \"3,4\"\n"
+  },
+  {
+   "id": "scan-left-after-file",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n[1] \"a b\"\n[1] \"x\"\n[1] 3\n[1] \"4\"\n"
+  },
+  {
+   "id": "scan-form-feed-in-word",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\\fb\" \"c\"    \"d\"   \n"
+  },
+  {
+   "id": "scan-vertical-tab-in-word",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\\vb\" \"c\"    \"d\"   \n"
+  },
+  {
+   "id": "scan-quote-in-number-of-record",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"a b\"\n\n[[2]]\n[1] 2\n\n[1] \"scan() expected 'a real', got ''2''\"\n[1] \"scan() expected 'a real', got '\\\"2\\\"'\"\n[[1]]\n[1] \"a b\"\n\n[[2]]\n[1] 2\n\n[1] \"scan() expected 'a real', got ''2''\"\n[1] \"scan() expected 'a real', got '\\\"2\\\"'\"\n"
+  },
+  {
+   "id": "scan-logical-words",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n[1] FALSE\n[1] TRUE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] FALSE\n[1] \"scan() expected 'a logical', got 'TRue'\"\n[1] \"scan() expected 'a logical', got 'FaLSE'\"\n[1] \"scan() expected 'a logical', got 't'\"\n[1] \"scan() expected 'a logical', got 'f'\"\n"
+  },
+  {
+   "id": "scan-integer-odd-blanks",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n[1] 8\n[1] -9\n[1] \"scan() expected 'an integer', got '7\\f'\"\n[1] \"scan() expected 'an integer', got '7\\v'\"\n"
+  },
+  {
+   "id": "scan-integer-without-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"scan() expected 'an integer', got '+'\"\n[1] \"scan() expected 'an integer', got '-'\"\n[1] \"scan() expected 'an integer', got '\\f'\"\n[1] \"scan() expected 'an integer', got '\\v'\"\n[1] 0\n[1] 0\n[1] 0\n[1] 0\n"
+  },
+  {
+   "id": "scan-filled-text-fields",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 3\n $ : chr \"a\"\n $ : chr NA\n $ : chr NA\nList of 3\n $ : chr \"a\"\n $ : chr \"\"\n $ : chr \"\"\nList of 3\n $ : chr \"a\"\n $ : chr NA\n $ : chr NA\n"
+  },
+  {
+   "id": "scan-end-met-after-carriage-return",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3\n[1] \"\"  \"2\"\n[1] 1 3\n[1] \"2\"\n[1] 1 3\n[1] \"\"  \"2\"\n[1] 1 3\n[1] \"2\"\n"
+  },
+  {
+   "id": "scan-changed-after-separator",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2 \"\n[1] \"11\"\n[1] \",\"\n[1] \"2\"\n"
+  },
+  {
+   "id": "scan-long-line-in-pieces",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] \"a b\"\n[1] 3\n[1] 4\ncharacter(0)\n[1] \"5 6 7\"\n[1] \"89\"\n[1] 1\n[1] 2 3\n[1] \"4\"\n[1] 5\nnumeric(0)\ncharacter(0)\n"
+  },
+  {
+   "id": "scan-changed-before-carriage-return-ends",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\ncharacter(0)\n"
+  },
+  {
+   "id": "scan-long-error-not-ascii",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 515\n"
+  },
+  {
+   "id": "scan-newline-sep-attribute",
+   "status": 0,
+   "stderr": "Warning message:\nIn scan(text = \"a b\\n'c\", what = \"\", sep = c(x = \"\\n\"), quiet = TRUE) :\n  EOF within quoted string\n",
+   "stdout": "[1] \"a b\" \"c\\n\"\n"
+  },
+  {
+   "id": "scan-newline-sep-second-element",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a b\" \"c\"  \n"
+  },
+  {
+   "id": "scan-error-before-non-ascii",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"scan() expected 'a real', got 'x'\"\n[1] \"\\xa9 2\"\n"
+  },
+  {
+   "id": "scan-skipped-blank-then-mark",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n"
+  },
+  {
+   "id": "scan-skipped-mark-then-blank",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n"
+  },
+  {
+   "id": "scan-skipped-mark-only-line",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "scan-skipped-mark-quote-sep",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nNULL\n\n[[2]]\n[1] NA\n\n"
+  }
+ ],
+ "file": "rill-tests/files/test_7.R",
+ "format": "rill-out",
+ "v": 1
+}

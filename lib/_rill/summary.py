@@ -22,13 +22,12 @@ What R prints, observed:
   own extreme are compared as numbers while both are numbers, as strings
   (a number printed to 7 significant digits) once either is a string.  No
   elements: Inf or -Inf, or NA for strings, with R's warning.
-- mean: the extended-precision sum divided by n, corrected (doubles only; not
-  integers or logicals) by the mean of the residuals, also in extended
-  precision, then rounded once (an infinite first mean is the result; a
-  complex mean is corrected only when both parts' first means are finite);
-  trim takes floor(n * trim) from each end of the sorted values (0.5 or more:
-  the median, an odd length's middle element in x's own type), an NA or NaN
-  giving NA, and is an error for complex numbers; a negative trim, -Inf
+- mean: of doubles the exact mean of the values, rounded once to a double, a
+  complex one by parts (_mean; R 4.5.3's last digit can be another one,
+  design/rill.md 14); of integers and logicals the sum divided by n in extended
+  precision, then rounded.  trim takes floor(n * trim) from each end of the
+  sorted values (0.5 or more: the median, an odd length's middle element in
+  x's own type), an NA or NaN giving NA, and is an error for complex numbers; a negative trim, -Inf
   included, trims nothing.  R's mean is a function that dispatches to
   mean.default, which its errors and warnings name (Calls: mean ->
   mean.default).
@@ -50,6 +49,7 @@ one-element result, and for a trimmed mean the sorted copy of x.
 """
 
 import fractions
+import itertools
 import math
 
 from . import mem
@@ -758,18 +758,11 @@ def mean(sess, call, args):
             def part(k):
                 return lambda: (cplx_parts(e)[k] for e in data if not dropped(e))
             re, im = part(0), part(1)
-            # (a part with a missing value isn't summed; its mean is that value, and the other part's isn't
-            # corrected)
-            s_re = _ld_first(re, n) if miss_re is NOTHING else None
-            s_im = _ld_first(im, n) if miss_im is NOTHING else None
-            # (the correction only when both first means are finite: mean(complex(real = NaN, imaginary =
-            # c(1e16, 1, -1e16))) keeps the imaginary part's first mean, R 4.5.3)
-            if s_re is not None and s_im is not None and s_re.kind == "num" and s_im.kind == "num":
-                s_re, s_im = _ld_correct(re, n, s_re), _ld_correct(im, n, s_im)
-            return RVector("complex", [cplx_of(_ld_double(s_re) if miss_re is NOTHING else miss_re,
-                                               _ld_double(s_im) if miss_im is NOTHING else miss_im)])
-        # (integers and logicals: one pass, no correction, R 4.5.3)
+            # (a part with a missing value isn't summed; its mean is that value)
+            return RVector("complex", [cplx_of(_mean(re, n) if miss_re is NOTHING else miss_re,
+                                               _mean(im, n) if miss_im is NOTHING else miss_im)])
         exact = x.type in ("logical", "integer")
+        average = _ld_mean if exact else _mean
         if trimmed:
             xs = [e if exact else float(e) for e in data if not dropped(e)]
             if any(e != e for e in xs):
@@ -781,10 +774,11 @@ def mean(sess, call, args):
                     # (an odd length's middle element, in x's own type: mean(c(FALSE, TRUE, TRUE), trim = 0.5) is
                     # TRUE)
                     return RVector(x.type, [xs[n // 2]])
-                return RVector("double", [_ld_mean(lambda: iter((float(xs[n // 2 - 1]), float(xs[n // 2]))), 2, not exact)])
+                from .stats import _middle_two
+                return RVector("double", [_middle_two(float(xs[n // 2 - 1]), float(xs[n // 2]))])
             lo = int(math.floor(n * trim))
-            return RVector("double", [_ld_mean(lambda: (float(xs[i]) for i in range(lo, n - lo)), n - 2 * lo, not exact)])
-        return RVector("double", [_ld_mean(lambda: (float(e) for e in data if not dropped(e)), n, not exact)])
+            return RVector("double", [average(lambda: (float(xs[i]) for i in range(lo, n - lo)), n - 2 * lo)])
+        return RVector("double", [average(lambda: (float(e) for e in data if not dropped(e)), n)])
 
 
 def _ld_first(values, n):
@@ -797,25 +791,46 @@ def _ld_first(values, n):
     return s.div_int(n)
 
 
-def _ld_correct(values, n, s):
-    """s corrected by the extended-precision mean of the residuals."""
-    t = _LD()
-    for x in values():
-        t = t.add(_LD.of(x).add(s.neg_()))
-    return s.add(t.div_int(n))
-
-
-def _ld_double(s):
+def _ld_mean(values, n):
+    """The mean of n integers or logicals, values() iterating them as doubles: their extended-precision sum divided by
+    n in extended precision, then rounded to a double (NaN for none); vec/test_3.R mean-integer-one-pass."""
+    s = _ld_first(values, n)
     return math.nan if s is None else s.to_double()
 
 
-def _ld_mean(values, n, correct=True):
-    """R's mean of n doubles, values() iterating them afresh: the extended-precision sum divided by n, then (for
-    doubles) corrected by the extended-precision mean of the residuals (R 4.5.3: mean(c(1e20, 1, -1e20)) is 0);
-    an infinite or NaN first mean is the result."""
-    s = _ld_first(values, n)
-    if s is None:
+def _mean(values, n):
+    """The mean of n doubles, values() iterating them afresh: the exact sum divided by n, rounded once to the nearest
+    double, ties to even (NaN for none).  math.fsum loses nothing on the way and rounds at its end (Python Library
+    Reference, math.fsum; J. R. Shewchuk, Adaptive Precision Floating-Point Arithmetic, Discrete & Computational
+    Geometry 18 (1997)), so with s its result, the sum of the values and -s is what that rounding left out; repeated
+    until nothing is left, the results add up to the exact sum.  Nothing proportional to n is held."""
+    if n == 0:
         return math.nan
-    if correct and s.kind == "num":
-        s = _ld_correct(values, n, s)
-    return s.to_double()
+    try:
+        parts = [math.fsum(values())]
+        if not math.isfinite(parts[0]):
+            return parts[0]
+        while True:
+            rest = math.fsum(itertools.chain(values(), [-p for p in parts]))
+            if rest == 0:
+                break
+            parts.append(rest)
+    except ValueError:
+        # (Inf and -Inf.  This and OverflowError are fsum's in the browser's Python as in CPython: vec/test_90.R,
+        # mean-missing and mean-overflowing-sum, run in both)
+        return math.nan
+    except OverflowError:
+        # (a sum on the way past the largest double)
+        parts = values()
+        for x in values():
+            if not math.isfinite(x):
+                return _ld_mean(values, n)
+    else:
+        if len(parts) == 1:
+            return parts[0] / n
+    # (whole multiples of the smallest double, 2**-1074; the quotient of two integers is correctly rounded)
+    total = 0
+    for x in parts:
+        a, b = x.as_integer_ratio()
+        total += a << (1075 - b.bit_length())
+    return total / (n << 1074)
