@@ -11,8 +11,7 @@
 //     its process id and that process's start time together, so a process id used again is never ended.
 //   - What runs is the person's own code as the person's own user. The path's check (files/place.ts) keeps a mistaken
 //     path out of the host's own folder; it doesn't confine the code.
-//   - Requests to the server are made with node:http, never fetch: fetch sends even a loopback request to the proxy an
-//     HTTP_PROXY names, and with it the token and the person's code.
+//   - Requests to the server are made with node:http, straight to 127.0.0.1.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
