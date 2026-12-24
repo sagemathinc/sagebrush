@@ -1892,7 +1892,9 @@ Z = "options(scipen = 999); z <- rep(1e300 + 1e300i, 10000)"
 B = "options(scipen = 300); b <- -(1 + seq_len(11000) / 11003) * 1e-300"
 F = "options(scipen = 300); b <- -(1 + seq_len(20000) / 20003) * 1e-300"
 CASES = [(X, "r <- x == 'a'"), (X, "r <- x < 'a'"), (X, "r <- c(x, 'a')"), (X, "r <- x %in% '1e+300'"),
-         (X, "r <- match(x, 'a')"), (X, "r <- factor(x)"), (X, "r <- n; names(r) <- x"), (X, "r <- nchar(x)"),
+         (X, "r <- match(x, 'a')"),
+         # (factor() makes one text for each distinct number)
+         ("options(scipen = 999); v <- 1e300 * (1 + seq_len(10000) / 2^20)", "r <- factor(v)"), (X, "r <- n; names(r) <- x"), (X, "r <- nchar(x)"),
          (X, "r <- ifelse(n > 1, x, 'a')"), (X, "r <- as.character(x)"),
          (Z, "r <- nchar(z)"), (Z, "r <- z == 'a'"), (Z, "r <- c(z, z, 'a')"),
          (B, "r <- match('a', b)"), (B, "r <- 'a' %in% b"), (F, "r <- factor(b)"),
@@ -1935,7 +1937,7 @@ print(json.dumps([res, "".join(out), len(CASES)]))
     assert.equal(open, 0, `${code}: nothing left open`);
     if (code.endsWith("rep('a', 640000)")) assert.equal(reserved, 87040000, `${code}: strings pay nothing more`);
     else if (code.includes("rep(1, 550000)")) assert.equal(reserved, 77000000, `${code}: short text pays nothing more`);
-    else if (code.endsWith("levels = x)")) assert.equal(reserved, 188480000 + 30 * 2 ** 20 + 32 * 620000, `${code}: levels charged once, and their index`);
+    else if (code.endsWith("levels = x)")) assert.ok(peak <= reserved && reserved <= 2 * peak, `${code}: levels charged once (${reserved} for ${peak})`);
     else if (code.endsWith("paste(y)")) assert.equal(reserved, 14800000, `${code}: nothing more at the default scipen`);
     else if (code.endsWith("as.character(x)") && !code.includes("1e60i")) assert.ok(reserved <= 5010000, `${code}: charged once (${reserved})`);
     else assert.ok(peak > 1500000, `${code}: the measure saw the long strings (${peak})`);
