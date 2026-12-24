@@ -126,10 +126,10 @@ test("R graphics: hist(), barplot() and boxplot() refuse what they don't draw, a
 out = {}
 for src in ('plot(1:10, log = "y"); boxplot(1:5, add = TRUE)', 'boxplot(1:3, yaxs = "i")', 'boxplot(1:3, pars = list(boxwex = 0.5))', 'boxplot(1:3, pars = c(ylim = 3))',
             'boxplot(1:3, 4:6, width = 1)', 'boxplot(1:3, varwidth = TRUE)', 'boxplot(1:3, axes = FALSE)',
-            'boxplot(1:3, las = 1)', 'boxplot(1:3, ann = FALSE)', 'boxplot(1:3, horizontal = NA)', 'boxplot(1:3, outline = NA)', 'boxplot(1:3, log = "y")',
+            'boxplot(1:3, las = 1)', 'boxplot(1:3, horizontal = NA)', 'boxplot(1:3, outline = NA)', 'boxplot(1:3, log = "y")',
             'boxplot(len ~ supp, ToothGrowth, drop = TRUE)', 'boxplot(len ~ supp, ToothGrowth, na.action = NULL, sep = "-")', 'boxplot(as.Date("2025-01-01") + 1:5, plot = FALSE)', 'hist(as.Date("2025-01-01") + 0:5, plot = FALSE)',
             'print(barplot(matrix(1:4, 2), beside = 2))', 'barplot(1:3, horiz = NA)', 'barplot(1:3, horiz = "TRUE")', 'barplot(1:3, width = NULL)',
-            'barplot(1:2, space = c(0, 1, 2))', 'boxplot(1:4, 5:8, names = "A")', 'layout(matrix(1:2, 2), heights = as.Date(c("2026-01-01", "2026-01-02")))', 'plot(1:3); abline(as.Date("2026-01-01"))', 'boxplot(1:4, subset = 1:2, plot = FALSE)',
+            'barplot(1:2, space = c(0, 1, 2))', 'boxplot(1:4, 5:8, names = "A")', 'layout(matrix(1:2, 2), heights = as.Date(c("2026-01-01", "2026-01-02")))', 'plot(1:3); abline(as.Date("2026-01-01"))', 
             'hist(1:10, breaks = TRUE, plot = FALSE)', 'do.call(hist, list(c(a = 1, b = 2), plot = FALSE))', 'do.call(hist, list(1:200 / 7, plot = FALSE))',
             'hist(1:5, breaks = c(0, 2, 5), freq = TRUE)', 'hist(1:3, breaks = c(-Inf, 2, Inf))'):
     out[src] = _rill.run_cell(src) != 0 and "t support" in _rill.cell_error()[0]
@@ -1174,4 +1174,113 @@ print(json.dumps([[keys(b, a) for a in (
     (radii as number[]).forEach((e, i) => assert.ok(Math.abs(r[i] - e) <= 0.011, `${k}, ${j}: ${r}`));
     (box as number[]).forEach((e, i) => assert.ok(Math.abs(b[i] - e) <= 0.02, `${k}, ${j}: ${b}`));
   }));
+});
+
+test("R graphics: reversed bars, names of numbers, symbols without outline and boxplot()'s ann are drawn as R draws them", () => {
+  const got = run(SHOW + `
+import re
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+def keep(sess, page):
+    pages.append(page)
+    return new_page(sess, page)
+graphics._new_page = keep
+def boxes(src):
+    svg = figures(src)[-1][0]
+    x, y, w, h = map(float, re.search(r'data-box="([^"]+)"', svg)[1].split())
+    # (a bar's left and top edge, width and height as fractions of the plot region)
+    return [[round(v, 3) for v in ((float(a) - x) / w, (float(b) - y) / h, float(c) / w, float(d) / h)]
+            for a, b, c, d in re.findall(r'<rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)" fill="#BEBEBE"', svg)]
+def words(src, side):
+    figures(src)
+    return [w for i in pages[-1].items if i[0] == "names" and i[1] == side for w in i[3]]
+out = {}
+out["down"] = boxes('barplot(1:3, ylim = c(4, 0))')
+out["left"] = boxes('barplot(1:3, xlim = c(4, 0), horiz = TRUE)')
+out["ticks"] = re.findall(r">([0-9])<", figures('barplot(1:3, ylim = c(4, 0))')[-1][0])
+out["names"] = words('barplot(1:5, names.arg = (1:5) / 7)', 1)
+key = lambda a: figures('plot(1:3, type = "n"); legend("top", c("a", "b"), %s)' % a)[-1][0]
+out["key"] = [key('pch = 21, col = %s, pt.bg = "red"' % c).count('fill="#FF0000" stroke="none"') for c in ('"0"', '0')]
+out["empty key"] = key('pch = 21, col = "0"').count("<circle")
+out["lines"] = [len(re.findall(r'stroke="#(?:DF536B|61D04F)"', key('lty = %s, col = 2:3' % l))) for l in ('c(NA, "solid")', 'c("dashed", NA)', 'NA_character_')]
+over = lambda a: [w in figures('plot(1:5); boxplot(1:5, at = 3, add = TRUE, main = "OVER", xlab = "LAB"%s)' % a)[-1][0] for w in (">OVER<", ">LAB<")]
+out["over"] = [over(a) for a in ("", ", ann = TRUE", ", ann = FALSE")]
+out["bare"] = [w in figures('boxplot(1:5, 2:6, ann = FALSE, names = c("PP", "QQ"), main = "NO", ylab = "LAB")')[-1][0] for w in (">NO<", ">LAB<", ">PP<", ">QQ<")]
+shapes = lambda src, k: [i[k] for i in (figures(src), pages[-1].items)[1] if i[0] == "rect"]
+out["border"] = shapes('boxplot(1:3, 2:4, border = c(TRUE, FALSE))', 3)
+out["fill"] = shapes('boxplot(1:3, 2:4, col = c(TRUE, FALSE))', 2)
+out["hist"] = shapes('hist(c(1, 1, 2, 3, 4, 5), col = c(NA, "red"))', 2)
+out["finite"] = [len(b) for b in shapes('hist(c(1, 1.5, 2, 3), breaks = c(1, 2, 2, 3), ylim = c(0, 1))', 1)]
+print(json.dumps(out))
+`);
+  // (the bars hang from the top: R's rectangles start at y = 444.96 and are 92.88, 185.76 and 278.64 high, at x = 74.40,
+  // 209.93 and 345.46, 112.94 wide)
+  assert.deepEqual(got.down, [[0.037, 0, 0.272, 0.25], [0.364, 0, 0.272, 0.5], [0.691, 0, 0.272, 0.75]], "barplot(ylim = c(4, 0))");
+  // (from the right edge, x = 473.76: 103.68, 207.36 and 311.04 wide, at y = 87.20, 208.61 and 330.02, 101.18 high)
+  assert.deepEqual(got.left, [[0.75, 0.691, 0.25, 0.272], [0.5, 0.364, 0.5, 0.272], [0.25, 0.037, 0.75, 0.272]], "barplot(xlim = c(4, 0), horiz = TRUE)");
+  assert.deepEqual(got.ticks, ["0", "1", "2", "3", "4"], "all the ticks of a reversed axis");
+  assert.deepEqual(got.names, ["0.142857142857143", "0.428571428571429", "0.714285714285714"], "15 digits, and room for three names of five");
+  assert.deepEqual([got.key, got["empty key"]], [[2, 2], 0], "legend(col = \"0\", pt.bg = \"red\") fills its symbols and has no outline");
+  assert.deepEqual(got.lines, [1, 1, 0], "a key whose lty is NA has no line, the others do");
+  assert.deepEqual(got.over, [[false, false], [true, true], [false, false]], "add = TRUE has a title and names of axes with ann = TRUE only");
+  assert.deepEqual(got.bare, [false, false, true, true], "ann = FALSE leaves the names under the boxes");
+  assert.deepEqual([got.border, got.fill], [[null, "none"], ["#000000", null]], "TRUE and FALSE as colours of boxes");
+  assert.deepEqual(got.hist, [null, "#FF0000", null, "#FF0000"], "NA is a bar without fill");
+  assert.deepEqual(got.finite, [2], "a cell of width 0 has no bar");
+});
+
+test("R graphics: logical colours in legend(), NA and 0 as the colour of text, and the program's own default methods refused", () => {
+  const got = run(SHOW + `
+import re
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (new_page(sess, page), pages.append(page))[0]
+NAMES = {None: "black", "#000000": "black", "#FF0000": "red", "transparent": "-", "none": "-"}
+def drawn(src):
+    # each text a, b and T with its colour, each box as its fill and its border; "-" is nothing drawn
+    figures('plot(1:3, type = "n"); ' + src)
+    items = pages[-1].items
+    texts = [i[1][0][2] + " " + NAMES[i[4]] for i in items if i[0] == "text" and i[1][0][2] in ("a", "b", "T")]
+    boxes = ["-" if i[2] is None else NAMES[i[2]] for i in items if i[0] == "rect"]
+    return ", ".join(texts + ["box %s/%s" % (b, NAMES[i[3]]) for b, i in zip(boxes, [i for i in items if i[0] == "rect"])])
+def margin(colour):
+    svg = figures('plot(1:3, type = "n"); mtext("UNIQ", col = %s)' % colour)[-1][0]
+    fill = re.search('fill="([^"]*)"', re.search("<text([^>]*)>UNIQ</text>", svg)[1])
+    return NAMES[fill and fill[1]]
+logical = [[drawn('legend("top", c("a", "b"), %s)' % (a % v)) for a in (
+    'box.col = %s', 'box.col = %s, bg = "red"', 'bg = %s', 'fill = %s, bty = "n"',
+    'text.col = %s, title = "T", bty = "n"', 'title.col = %s, title = "T", bty = "n"')]
+    for v in ("TRUE", "FALSE", "c(TRUE, FALSE)", "c(NA, TRUE)")]
+inks = [[margin(v)] + [drawn(a % v) for a in ('text(2, 2, "a", col = %s)',
+    'legend("top", "a", title = "T", text.col = %s, bty = "n")', 'legend("top", "a", title = "T", title.col = %s, bty = "n")')]
+    for v in ("NA", '"NA"', "0", '"0"')]
+refused = {}
+for name in ("barplot", "hist", "text", "plot", "points", "lines", "boxplot"):
+    for call in ("%s()", "%s(col = 2)", "do.call(%s, list(1:3))", "lapply(list(1:3), function(u) %s(u))", "hist(1:3, plot = FALSE)"):
+        if "%" in call or name == "hist":
+            src = 'plot(1:3); %s.default <- function(...) cat("mine"); %s' % (name, call % name if "%" in call else call)
+            refused[src] = [name, _rill.run_cases([["a", src]])[0]["stderr"]]
+# (the method is looked for before the other arguments are read)
+src = 'boxplot.default <- function(...) cat("mine"); boxplot(1:3, range = stop("no"), plot = FALSE)'
+refused[src] = ["boxplot", _rill.run_cases([["a", src]])[0]["stderr"]]
+print(json.dumps([logical, inks, refused]))
+`);
+  // (R 4.5.3's pdf(compress = FALSE): TRUE is black and FALSE nothing, for the box the first of several)
+  assert.deepEqual(got[0], [
+    ["a black, b black, box -/black", "a black, b black, box red/black", "a black, b black, box black/black",
+      "a black, b black, box black/black, box black/black", "T black, a black, b black", "T black, a black, b black"],
+    ["a black, b black, box -/-", "a black, b black, box red/-", "a black, b black, box -/black",
+      "a black, b black, box -/black, box -/black", "T -, a -, b -", "T -, a black, b black"],
+    ["a black, b black, box -/black", "a black, b black, box red/black", "a black, b black, box black/black",
+      "a black, b black, box black/black, box -/black", "T black, a black, b -", "T black, a black, b black"],
+    ["a black, b black, box -/-", "a black, b black, box red/-", "a black, b black, box -/black",
+      "a black, b black, box -/black, box black/black", "T black, a black, b black", "T black, a black, b black"]]);
+  // (the same file: text in NA or "NA" is black, none is written in 0 or "0"; mtext(), text(), text.col, title.col)
+  const black = ["black", "a black", "T black, a black", "T black, a black"];
+  const nothing = ["-", "a -", "T -, a -", "T -, a black"];
+  assert.deepEqual(got[1], [black, black, nothing, nothing]);
+  // (R runs the program's method in all of these, also without x and with plot = FALSE: refused, never Rill's own plot)
+  assert.equal(Object.keys(got[2]).length, 30);
+  for (const [src, [name, err]] of Object.entries(got[2]) as [string, [string, string]][])
+    assert.equal(err, `Error: Sagebrush's R doesn't support calling ${name}.default as the program defines it yet\n`, src);
 });

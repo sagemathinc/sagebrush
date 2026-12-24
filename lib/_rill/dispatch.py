@@ -75,10 +75,12 @@ def refuse_own_method(sess, generic, classes, outside=False):
                 raise NotSupported("calling %s as the program defines it" % name)
 
 
-def refuse_own_default(sess, generic, x):
+def refuse_own_default(sess, generic, x, outside=False):
     """Refuse generic(x) of a built-in kind of value where the program defines the method R would run for it: its class
     attribute's, else those of its implicit class (?class: matrix, array, then integer or double and numeric, or its
-    type), or the default one (rill-tests/table/test_14.R own-implicit-refused)."""
+    type), or the default one (rill-tests/table/test_14.R own-implicit-refused).  outside: the generic is called by a
+    function of R's, as refuse_own_method has it; R runs its own default method then (graphics/test_14
+    own-default-applied)."""
     attrs = getattr(x, "attrs", None) or {}
     if "class" in attrs:
         classes = list(attrs["class"].data)
@@ -87,7 +89,7 @@ def refuse_own_default(sess, generic, x):
         kind = getattr(x, "type", None) or ("list" if isinstance(x, RList) else "")
         classes = (["matrix"] if n == 2 else []) + (["array"] if n else []) + [kind] + (
             ["numeric"] if kind in ("integer", "double") else [])
-    refuse_own_method(sess, generic, classes + ["default"])
+    refuse_own_method(sess, generic, classes + ([] if outside else ["default"]), outside)
 
 
 OPS = frozenset("+ - * / ^ %% %/% == != < <= > >= & | !".split())

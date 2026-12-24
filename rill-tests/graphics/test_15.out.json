@@ -1,0 +1,121 @@
+{
+ "cases": [
+  {
+   "id": "unused-barplot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "space width plot col horiz xlim ylim \nspace width plot names.arg col horiz xlim ylim border main xlab ylab \nbeside plot col horiz \nbeside plot col horiz \nspace plot col beside \nspace plot col beside \n0.7 1.9 3.1 \ncol read \nhoriz read \nxlim read \nylim read \n"
+  },
+  {
+   "id": "unused-hist",
+   "status": 0,
+   "stderr": "",
+   "stdout": "breaks include.lowest freq right plot \nbreaks include.lowest freq right plot ylim xlim main xlab ylab col border \n1 1 0 1 \n'x' must be numeric \n"
+  },
+  {
+   "id": "unused-hist-not-given",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 0 1\n"
+  },
+  {
+   "id": "unused-boxplot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ylim main names range plot \nylim main names range plot pars col notch width varwidth log border outline horizontal add ann at \nylim main names range plot \nylim main names range plot col border \nxlab horizontal main horizontal ylab main \nxlab horizontal main horizontal ylab main \n3 \nread \n2 2 \n"
+  },
+  {
+   "id": "hist-both-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "hist-break-twice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "need finite 'ylim' values \n[1] 0.6666667       NaN 0.3333333\n[1]  0.92  3.08 -0.04  1.04\nneed finite 'ylim' values \n[1]       Inf 0.3333333 0.3333333\n[1]  0.92  3.08 -0.04  1.04\n"
+  },
+  {
+   "id": "hist-na-colour",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 1 0 1 0.92 3.08 -0.04 1.04 \n1 1 0 1 0.92 3.08 -0.04 1.04 \n1 1 0 1 0.92 3.08 -0.04 1.04 \n1 1 0 1 0.92 3.08 -0.04 1.04 \n"
+  },
+  {
+   "id": "barplot-reversed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  4.16 -0.16 -0.03  3.00\n[1] 4 0 4\n[1] 0.064 3.736 4.000 0.000\n[1] 4 0 4\n[1]  3.856 -0.356 -0.030  3.000\n[1] 3 0 3\n[1]  0.064  3.736  3.700 -0.200\n[1] 3 0 3\n[1] -0.92 -3.08 -0.03  3.00\n[1] -1 -3  4\n[1]  0.064  3.736 -1.000 -3.000\n[1] -1 -3  4\n[1] 4.000 0.000 0.064 3.736\n[1] 4 0 4\n[1] -0.03  3.00  4.16 -0.16\n[1] 4 0 4\n[1]  3.700 -0.200  0.064  3.736\n[1] 3 0 3\n[1] -0.030  3.000  3.856 -0.356\n[1] 3 0 3\n[1] -1.000 -3.000  0.064  3.736\n[1] -1 -3  4\n[1] -0.03  3.00 -0.92 -3.08\n[1] -1 -3  4\n[1] 0.00 0.04\n"
+  },
+  {
+   "id": "barplot-huge-spaces",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1e+17 1e+17 5e-01\n[1] 10000000000000000 10000000000000002 10000000000000002\n[1] 1.5 NaN NaN\n[1] 1.5 Inf NaN\n[1] 1.5  NA  NA\n[1] Inf NaN Inf\n[1]  0e+00 5e+307\n"
+  },
+  {
+   "id": "barplot-spaces-drawn",
+   "status": 0,
+   "stderr": "",
+   "stdout": "need finite 'xlim' values \n[1] -0.20  5.20 -0.03  3.00\nneed finite 'xlim' values \n[1] -0.20  5.20 -0.03  3.00\n"
+  },
+  {
+   "id": "barplot-main-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0.7 1.9 3.1 \n"
+  },
+  {
+   "id": "box-large",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4 4\n[1] 1.586805 4.413195\n[1] 8.988466e+307\n[1] Inf Inf Inf Inf Inf\n[1] NaN NaN\nnumeric(0)\n[1] -Inf -Inf -Inf -Inf -Inf\n[1] NaN NaN\nnumeric(0)\n[1]  1.000000e+00  1.000000e+00 4.494233e+307           Inf           Inf\n[1] -Inf  Inf\nnumeric(0)\n[1]  1.0e+00  1.5e+00  2.5e+00 8.5e+307      Inf\n[1] -6.715e+307  6.715e+307\nnumeric(0)\n[1] -Inf -Inf    0  Inf  Inf\n[1] -Inf  Inf\nnumeric(0)\n[1]   4.600000e-01   1.540000e+00 -3.595386e+306  9.348004e+307\n"
+  },
+  {
+   "id": "box-logical-colours",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.46 1.54 0.92 3.08\n[1] 0.42 2.58 0.80 6.20\n[1] 0.46 1.54 0.92 3.08\n[1] 0.42 2.58 0.80 6.20\n[1] 0.46 1.54 0.92 3.08\n[1] 0.42 2.58 0.80 6.20\n[1] 0.46 1.54 0.92 3.08\n[1] 0.42 2.58 0.80 6.20\n[1] 0.46 1.54 0.92 3.08\n[1] 0.42 2.58 0.80 6.20\n"
+  },
+  {
+   "id": "box-formula-only",
+   "status": 0,
+   "stderr": "",
+   "stdout": "3 3 1 2 \n3 3 1 2 \n3 3 1 2 \n3 3 1 2 \n3 3 1 2 \n[1] \"\" \"\"\n[1] 0.42 2.58 0.80 6.20\n"
+  },
+  {
+   "id": "box-ann",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.84 5.16 0.84 5.16\n[1] 0.46 1.54 0.84 5.16\nmissing value where TRUE/FALSE needed \nargument is of length zero \nthe condition has length > 1 \n"
+  },
+  {
+   "id": "legend-huge",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        rect.w         rect.h      rect.left       rect.top         text.x \n 1.753750e+306  1.674419e+306 -8.768750e+305   3.080000e+00  2.481250e+305 \n        text.y \n-8.372093e+305 \n        rect.w         rect.h      rect.left       rect.top        text.x1 \n 1.753750e+306  2.511628e+306   1.000000e+00   2.000000e+00  1.125000e+306 \n       text.x2        text.y1        text.y2 \n 1.125000e+306 -8.372093e+305 -1.674419e+306 \n        rect.w         rect.h      rect.left       rect.top         text.x \n 1.753750e+306  1.674419e+306   9.200000e-01   3.080000e+00  1.125000e+306 \n        text.y \n-8.372093e+305 \n   rect.w    rect.h rect.left  rect.top    text.x    text.y \n      Inf       Inf      -Inf      3.08      -Inf      -Inf \n   rect.w    rect.h rect.left  rect.top   text.x1   text.x2   text.y1   text.y2 \n      Inf       Inf       NaN       NaN       NaN       NaN       NaN       NaN \n    rect.w     rect.h  rect.left   rect.top     text.x     text.y \n       Inf        Inf  9.200e-01  3.080e+00 1.125e+307       -Inf \n"
+  },
+  {
+   "id": "legend-lty-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0.287875 0.287875 0.287875 0.287875 missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "legend-plot-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0.17538 \n0.17538 \n0.17538 \n0.17538 \n0.17538 \n0.17538 \nmissing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \ninvalid 'x' type in 'x && y' \ninvalid 'x' type in 'x && y' \n'length = 2' in coercion to 'logical(1)' \n"
+  },
+  {
+   "id": "text-nothing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "zero-length 'labels' specified \nzero-length 'labels' specified \nzero-length 'labels' specified \nno coordinates were supplied \nno coordinates were supplied \n"
+  }
+ ],
+ "file": "rill-tests/graphics/test_15.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -263,6 +263,48 @@
    "status": 0,
    "stderr": "",
    "stdout": "| error: numerical color values must be >= 0, found -2147483648 | 0.92 3.08 0.92 3.08 \n| error: invalid color name 'bad' | 0.92 3.08 0.92 3.08 \n| error: invalid color name 'bad' | 0.92 3.08 0.92 3.08 \n| done | 0.92 3.08 0.92 3.08 \n| error: numerical color values must be >= 0, found -1 | 0.92 3.08 0.92 3.08 \n| done | 0.92 3.08 0.92 3.08 \n| error: invalid color name 'bad' | 0.92 3.08 0.92 3.08 \n| done | 0.92 3.08 0.92 3.08 \n| done | 0.92 3.08 0.92 3.08 \n"
+  },
+  {
+   "id": "own-default-applied",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  0.7\n[2,]  1.9\n[3,]  3.1\n| done |  0.064  3.736 -0.030  3.000 \n| done |  0.064  3.736 -0.030  3.000 \n| done |  0.016  4.984 -0.040  4.000 \n| done | -0.032  6.232 -0.050  5.000 \n| done |  0.84  5.16 -0.12  3.12 \n| done | 0.92 3.08 0.92 3.08 \n| done | 0.46 1.54 1.88 5.12 \n| done | 0.92 3.08 0.92 3.08 \n| done | 0.92 3.08 0.92 3.08 \n| done | 0.92 3.08 0.92 3.08 \n"
+  },
+  {
+   "id": "own-method-local-applied",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  0.7\n[2,]  1.9\n[3,]  3.1\n 0.064  3.736 -0.030  3.000 \n[1] 2 1 1 1\n 0.84  5.16 -0.08  2.08 \n0.46 1.54 0.88 4.12 \n"
+  },
+  {
+   "id": "text-colour-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: invalid color specification | 0.92 3.08 0.92 3.08 \n| error: invalid color specification | 0.92 3.08 0.92 3.08 \n| error: invalid color specification | 0.92 3.08 0.92 3.08 \n| error: invalid color specification | 0.92 3.08 0.92 3.08 \n| done | 0.92 3.08 0.92 3.08 \n| done | 0.92 3.08 0.92 3.08 \n| done | 0.92 3.08 0.92 3.08 \n"
+  },
+  {
+   "id": "box-colour-first-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: numerical color values must be >= 0, found -1 | 0.46 1.54 0.92 3.08 \n| error: invalid color name 'bad' | 0.46 1.54 0.92 3.08 \n| error: invalid color name 'worse' | 0.42 2.58 0.80 6.20 \n| error: invalid color name 'bad' | 0.42 2.58 0.80 6.20 \n| error: invalid color name 'bad' | 0.42 2.58 0.80 6.20 \n"
+  },
+  {
+   "id": "legend-colours-all-checked",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: invalid color name 'bad' | 0.92 3.08 0.92 3.08 \n| error: numerical color values must be >= 0, found -1 | 0.92 3.08 0.92 3.08 \n| error: numerical color values must be >= 0, found -1 | 0.92 3.08 0.92 3.08 \n| done | 0.92 3.08 0.92 3.08 \n| error: invalid color name 'bad' | 0.92 3.08 0.92 3.08 \n| done | 0.92 3.08 0.92 3.08 \n| error: invalid color name 'bad' | 0.92 3.08 0.92 3.08 \n| error: invalid color name 'bad' | 0.92 3.08 0.92 3.08 \n| done | 0.92 3.08 0.92 3.08 \n"
+  },
+  {
+   "id": "legend-colours-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "TRUE | 0.25 \nFALSE | 0.25 \nTRUE FALSE | 0.25 \nNA TRUE | 0.25 \n"
+  },
+  {
+   "id": "text-colours-na-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NA 0.92 3.08 0.92 3.08 \nNA 0.92 3.08 0.92 3.08 \nNA 0.92 3.08 0.92 3.08 \n0 0.92 3.08 0.92 3.08 \n0 0.92 3.08 0.92 3.08 \n"
   }
  ],
  "file": "rill-tests/graphics/test_14.R",

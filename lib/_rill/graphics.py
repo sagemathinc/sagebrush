@@ -20,6 +20,7 @@ them; Rscript writes Rplots.pdf).  Without that, nothing is drawn or printed.
 """
 
 import copy
+import itertools
 import math
 
 import _graphics
@@ -936,9 +937,16 @@ def _plot_args(sess, call, args, method, sig, lazy=False):
     return out if lazy else [(name, force_arg(sess, v)) for name, v in out]
 
 
-def _refuse_own(sess, generic, x):
+def _refuse_own(sess, generic, x, call=None):
     """Refuse plot(x), lines(x), points(x), text(x), boxplot(x), barplot(x) or hist(x) where the program defines the method R
-    would call for x's class or kind, plot.data.frame, plot.function or lines.numeric."""
+    would call for x's class or kind, plot.data.frame, plot.function or lines.numeric. A call that sapply(), Map(),
+    Reduce() and their kin make themselves (its argument is written there, X[[i]]) is one from outside: R 4.5.3 calls a
+    global barplot.integer there, but neither the program's barplot.default nor a method defined in a function
+    (graphics/test_14 own-default-applied, own-method-local-applied)."""
+    from .eval import _Literal
+    # (not do.call()'s call, whose arguments are the values or quote() of them: R 4.5.3 calls the program's method there)
+    outside = call is not None and any(isinstance(a, _Literal) and isinstance(a.written, Lang) and
+                                       a.written.fn in (sym("[["), sym("[")) for _, a in call.args)
     from .dispatch import refuse_own_default, refuse_own_method
     from .values import RBuiltin, RClosure
     cls = getattr(x, "attrs", None) and x.attrs.get("class")
@@ -948,13 +956,13 @@ def _refuse_own(sess, generic, x):
         return
     if generic == "boxplot" and cls and "formula" in cls.data:
         # (R 4.5.3 has its own method for it, which calls boxplot() on the list of groups)
-        refuse_own_method(sess, generic, cls.data)
+        refuse_own_method(sess, generic, cls.data, outside)
         refuse_own_method(sess, generic, ["list"], True)
     elif generic == "plot" and cls and set(cls.data) & {"function", "data.frame", "factor", "table", "formula"}:
         # (R 4.5.3 has its own methods for these, which come before a plot.default of the program's)
-        refuse_own_method(sess, generic, cls.data)
+        refuse_own_method(sess, generic, cls.data, outside)
     else:
-        refuse_own_default(sess, generic, x)
+        refuse_own_default(sess, generic, x, outside)
 
 
 def _refuse_own_inside(sess, generic, x):
@@ -973,7 +981,7 @@ def plot(sess, call, args):
     if x is MISSING:
         args = _formula_method_args(sess, call, args, "plot")
         x = _arg(args, "x")
-    _refuse_own(sess, "plot", x)
+    _refuse_own(sess, "plot", x, call)
     if is_formula(x) or has_class(x, "factor") or has_class(x, "table"):
         from . import plots
     if is_formula(x):
@@ -1138,7 +1146,7 @@ def _low_level(sess, call, args, fn, default_type):
     points-order, points-opens-device)."""
     frames = [fn, fn + ".default"]
     args = list(args)
-    _refuse_own(sess, fn, _arg(args, "x"))
+    _refuse_own(sess, fn, _arg(args, "x"), call)
     _check_dots(args, ("x", "y", "type"), fn)
     t = _type(_read(sess, args, "type"), default_type, fn, None, frames)
     xs, ys, _ = _xy(sess, call, _read(sess, args, "y"), fn, None, frames)
@@ -1314,6 +1322,7 @@ def _render(page):
 def _placeable(lo, hi):
     """The window along one axis as the renderer is given it: 0 to 1 in place of one it would widen."""
     # (_graphics' _range widens a span below 1e-12 of max(1, |lo|), by 1 to each side at lo = 0; 2e-12 as in _window)
+    # (0 to 1 also for a reversed one, barplot(ylim = c(4, 0)): what is drawn is moved into it, 4 to 0 and 0 to 1)
     return (0.0, 1.0) if hi - lo < 2e-12 * max(1.0, abs(lo), abs(hi)) else (lo, hi)
 
 
@@ -1325,8 +1334,12 @@ def _panel(page):
     # (what is on a page with such a window, bars of 1e-300, moved with it)
     for item in page.items if usr == page.usr0 else [_moved(i, page.usr0, usr) for i in page.items]:
         if isinstance(item[-1], dict) and item[-1].get("col") == _BACKGROUND:
-            # (in the background colour: invisible, so the page is the one without it, as R's)
-            continue
+            # (in the background colour: invisible, so the page is the one without it, as R's; but a symbol of pch 21 to
+            # 25 still has its fill, without an outline: R 4.5.3's pdf() with col = 0, "0" and "transparent")
+            if item[0] != "xy" or item[2] not in ("p", "b", "o") or item[3]["pch"] not in _FILL_PCH \
+                    or item[3].get("bg") in (None, _BACKGROUND):
+                continue
+            item = ("xy", item[1], "p", dict(item[3], col="none"))
         if item[0] == "xy":
             _, pairs, t, style = item
             prims.extend(_xy_prims(G, pairs, t, style, usr, page.pin, page.cex))
@@ -1340,8 +1353,10 @@ def _panel(page):
         opts = dict(xlabel="", ylabel="", xmin=x0, xmax=x1, ymin=y0, ymax=y1, frame=True, frame_hidden=True, legend=False,
                     xticks=[], xticklabels=[], yticks=[], yticklabels=[], margins=0)
     else:
-        xt, xv = _axis_values(*page.usr0[:2], "x" in page.log)
-        yt, yv = _axis_values(*page.usr0[2:], "y" in page.log)
+        # (a reversed window has the ticks of the same window the right way round, R 4.5.3's axTicks(2) for 8 pairs of
+        # limits, such as 3.7 and -0.2)
+        xt, xv = _axis_values(*sorted(page.usr0[:2]), "x" in page.log)
+        yt, yv = _axis_values(*sorted(page.usr0[2:]), "y" in page.log)
         if usr != page.usr0:
             (_, _, xt, _, _), (_, _, yt, _, _) = (_moved(("axis", side, t, None, None), page.usr0, usr)
                                                   for side, t in ((1, xt), (2, yt)))
@@ -1963,9 +1978,11 @@ def _par_value(sess, name):
             a, b = _decades(lo, hi)
             if a < b:
                 return _dv(10.0 ** a, 10.0 ** b, 3 if b - a < 3 else 2 if b - a == 3 else 1)
-        _, values = _axis_values(lo, hi, logged)
+        _, values = _axis_values(min(lo, hi), max(lo, hi), logged)
         if len(values) < 2:
             raise NotSupported('par("%s") with fewer than two ticks' % name)
+        if lo > hi:
+            values = values[::-1]  # (4 0 4 for limits 4 and 0, R 4.5.3)
         return _dv(values[0], values[-1], (len(values) - 1) * (-1 if logged else 1))
     if name == "csi":
         # (the line height in inches, scaled with cex: 0.2 at cex 1, 0.166 at a 2 x 2 layout's 0.83)
@@ -2233,7 +2250,11 @@ def _drawn(sess, page, item):
 
 def _text_col(args, fn, call_text, frames):
     """col for text() and mtext(): "NA" and NA write in the page's ink, 0 writes nothing (R 4.5.3's pdf())."""
+    from .factors import is_factor
     v = _arg(args, "col")
+    if is_factor(v):
+        # (where points() and legend(bg =) take its codes: graphics/test_14 text-colour-factor)
+        raise _error("invalid color specification", call_text, frames)
     if isinstance(v, RVector) and len(v.data) == 1 and v.data[0] in (None, "NA"):
         return None
     return _plain_col(args, fn, call_text, frames)
@@ -2256,7 +2277,7 @@ def _only(args, allowed, fn):
 
 def text(sess, call, args):
     """text(x, y, labels): labels at the points."""
-    _refuse_own(sess, "text", _arg(args, "x"))
+    _refuse_own(sess, "text", _arg(args, "x"), call)
     _only(args, ("x", "y", "labels", "adj", "col", "cex"), "text")
     # (R's error names text.default, the method the call reached, under text)
     from .values import Lang, sym
@@ -2269,6 +2290,13 @@ def text(sess, call, args):
     xs, ys, has_y, _ = _xy_labelled(call, [("x", _arg(args, "x")), ("y", _arg(args, "y"))], "text", "text.default",
                                     ["text"], recycle=True)
     labels = _arg(args, "labels")
+    if labels is MISSING and not xs:
+        # (the default is a number for each point, none here: the error of an empty labels =, below)
+        labels = RVector("character", [])
+    if not xs and (labels is NULL or isinstance(labels, RVector) and labels.data):
+        # (labels but no points: R 4.5.3, graphics/test_15 text-nothing)
+        raise _error("no coordinates were supplied", fmt.deparse(Lang(sym("text.default"), call.args)),
+                     ["text", "text.default"])
     if labels in (MISSING, NULL):
         labels = [str(i) for i in range(1, len(xs) + 1)]
     else:
@@ -2701,12 +2729,13 @@ def _curve(sess, call, expr, args, fn_value, label=None):
         if page is not None and page.log:
             raise NotSupported("curve(add =) on logarithmic axes")
         # (?curve: "taken from the x-limits used for the previous plot": par("usr") without the 4% added at each end
-        # (R 4.5.3: plot(c(0, 10), ...); curve(sqrt, add = TRUE) runs from 0 to 10). A device without a plot has a
-        # window too: test_14 curve-device-without-plot)
-        usr = sess.graphics_usr if page is None else page.usr
-        trim = (usr[1] - usr[0]) * 0.04 / 1.08
-        lo = usr[0] + trim if lo is None else lo
-        hi = usr[1] - trim if hi is None else hi
+        # (R 4.5.3: plot(c(0, 10), ...); curve(sqrt, add = TRUE) runs from 0 to 10), from the lower end also on a reversed
+        # axis: 0 to 4 after barplot(1:3, xlim = c(4, 0)). A device without a plot has a window too:
+        # test_14 curve-device-without-plot)
+        left, right = sorted((sess.graphics_usr if page is None else page.usr)[:2])
+        trim = (right - left) * 0.04 / 1.08
+        lo = left + trim if lo is None else lo
+        hi = right - trim if hi is None else hi
     # (?curve: "the defaults are (0, 1)")
     lo = 0.0 if lo is None else lo
     hi = 1.0 if hi is None else hi
@@ -2918,7 +2947,8 @@ def _fills(args, fn, call, n):
     if not isinstance(v, RVector) or not v.data:
         raise NotSupported("%s(col =) of this kind of value" % fn)
     text = fmt.deparse(call)
-    cols = [_colour(RVector(v.type, [e]), fn, text, [fn]) for e in v.data]
+    # (an NA is a shape without fill, R 4.5.3's pdf() for bars and hist(col = c(NA, "red")))
+    cols = [None if e is None else _colour(RVector(v.type, [e]), fn, text, [fn]) for e in v.data]
     return [cols[i % len(cols)] for i in range(n)]
 
 
@@ -3115,6 +3145,10 @@ def _hist_conflict(args, call):
     """freq and probability both given: they must be opposite (?hist: probability is "an alias for !freq")."""
     if _arg(args, "freq") in (MISSING, NULL) or _arg(args, "probability") is MISSING:
         return
+    if any(isinstance(v, RVector) and len(v.data) == 1 and (v.data[0] is None or v.data[0] != v.data[0])
+           for v in (_arg(args, "freq"), _arg(args, "probability"))):
+        # (NA, NaN and NA_character_ in either, also with plot = FALSE: graphics/test_15 hist-both-na)
+        raise _error("missing value where TRUE/FALSE needed")
     if _yes(args, "freq", "hist", None) == _yes(args, "probability", "hist", None):
         raise _hist_error("'probability' is an alias for '!freq', however they differ.", call)
 
@@ -3174,6 +3208,9 @@ def _hist_usr(args, at, heights):
     """The plot's window, 4% wider than its limits at each end (_window): xlim = range(breaks) (?hist), and ylim from
     0 to the highest bar (R 4.5.3: par("usr") after hist(1:3) is 0.92 3.08 -0.04 1.04)."""
     xlim, ylim = _limits(args, "hist", (("xlim", "x"), ("ylim", "y")))
+    if ylim is None and not all(map(math.isfinite, heights)):
+        # (a break given twice: its cell has the density NaN, or Inf with a value in it; graphics/test_15 hist-break-twice)
+        raise _error("need finite 'ylim' values")
     return (*_window(xlim, at, "x"), *_window(ylim, [0.0, *heights], "y"))
 
 
@@ -3188,9 +3225,12 @@ def _hist_bars(args, call, at, heights):
     except NotSupported as e:
         # (_border reads border as a colour, and _colour's refusals name col)
         raise NotSupported(e.what.replace("(col =", "(border =")) from None
+    # (a bar without a finite height isn't drawn, with ylim given: R 4.5.3's pdf(), breaks = c(1, 2, 2, 3) and
+    # c(1, 1, 2, 3))
+    kept = [(box, fill) for box, fill in zip(boxes, itertools.cycle(fills)) if math.isfinite(box[3])]
     if len(set(fills)) == 1:
-        return [("rect", boxes, fills[0], border)]
-    return [("rect", [box], fill, border) for box, fill in zip(boxes, fills)]
+        return [("rect", [box for box, _ in kept], fills[0], border)]
+    return [("rect", [box], fill, border) for box, fill in kept]
 
 
 def _hist_axes(page, freq):
@@ -3216,8 +3256,6 @@ def _hist_draw(sess, call, args, at, counts, density, equidist, xname):
         raise NotSupported("hist() drawn with an infinite break")
     freq = _hist_freq(args, equidist)
     heights = [float(c) for c in counts] if freq else density
-    if not all(map(math.isfinite, heights)):
-        raise NotSupported("hist() drawn with a density that isn't finite")
     # (?hist: main = paste("Histogram of", xname), xlab = xname, ylab "Frequency" iff freq is true; otherwise R 4.5.3
     # writes "Density")
     main = _hist_label(args, "main", "Histogram of " + xname)
@@ -3243,7 +3281,14 @@ def _hist_xname(call):
 def hist(sess, call, args):
     """hist(x, breaks, freq, probability, col, border, main, xlim, ylim, xlab, ylab, plot): the counts of x's values
     in the cells between the breaks, drawn as bars unless plot = FALSE (?hist)."""
-    _refuse_own(sess, "hist", _arg(args, "x"))
+    _refuse_own(sess, "hist", _arg(args, "x"), call)
+    from .plots import _force_each
+    x = _arg(args, "x")
+    if x is NULL or isinstance(x, (RVector, RList)) and not (x.attrs and "class" in x.attrs) \
+            and (x.type not in ("integer", "double") or isinstance(x, RList)):
+        raise _hist_error("'x' must be numeric", call)  # (before breaks is read, R 4.5.3)
+    # (in the order R 4.5.3 reads them, those of the drawing only when it draws: graphics/test_15 unused-hist)
+    args = _force_each(sess, args, ("breaks", "include.lowest", "freq", "probability", "right", "plot"))
     _hist_checks(args)
     x, breaks = _arg(args, "x"), _arg(args, "breaks")
     if not isinstance(x, RVector) or x.type not in ("integer", "double"):
@@ -3296,13 +3341,17 @@ def _hist_result(sess, call, args, x, whole, breaks, given, xname):
     value = _named_list([("breaks", breaks), ("counts", RVector("integer", counts)), ("density", _dbl(density)),
                          ("mids", mids), ("xname", _cv(xname)), ("equidist", _lv(equidist))], "histogram")
     plot = _arg(args, "plot")
+    from .plots import _force_each, _not_passed
     if plot is MISSING or _flag(plot, call_text="hist(plot =)"):
+        args = _force_each(sess, args, ("ylim", "xlim", "main", "xlab", "ylab", "col", "border"))
+        _refuse(args, "hist", ("xlim",))
         _hist_draw(sess, call, args, at, counts, density, equidist, xname)
         sess.visible = False
         return value
     # (?hist, plot: "a warning is used if (typically graphical) arguments are specified that only apply to the
     # plot = TRUE case"; its words: test_3 hist-unused-arguments)
-    unused = ["\u2018%s\u2019" % k for k in _HIST_DRAWING if _arg(args, k) is not MISSING]
+    unused = ["\u2018%s\u2019" % k for k in _HIST_DRAWING
+              if _arg(args, k) is not MISSING and not _not_passed(sess, _arg(args, k))]
     if unused:
         sess.warn("argument%s %s not made use of" % ("s" if len(unused) > 1 else "", ", ".join(unused)
                                                      + (" are" if len(unused) > 1 else " is")),
@@ -3371,10 +3420,12 @@ _BOX_FORMALS = ("x", "range", "width", "varwidth", "notch", "outline", "names", 
 
 # (what _boxplot and _draw_boxes read)
 _BOX_DRAWN = ("range", "notch", "outline", "names", "plot", "border", "col", "log", "horizontal", "add", "at",
-              "main", "xlab", "ylab", "xlim", "ylim")
-# (arguments that can only be given as what they are by default: ?boxplot's usage has varwidth = FALSE and ann = !add,
-# whose TRUE names the axes, and axes are drawn unless axes = FALSE; boxplot-option-defaults)
-_BOX_DEFAULTS = {"varwidth": False, "ann": True, "axes": True}
+              "ann", "main", "xlab", "ylab", "xlim", "ylim")
+# (arguments that can only be given as what they are by default: ?boxplot's usage has varwidth = FALSE, and axes are
+# drawn unless axes = FALSE; boxplot-option-defaults)
+_BOX_DEFAULTS = {"varwidth": False, "axes": True}
+# (the arguments R 4.5.3 reads only when it draws, in its order: graphics/test_15 unused-boxplot)
+_BOX_DRAWN_LATER = ("pars", "col", "notch", "width", "varwidth", "log", "border", "outline", "horizontal", "add", "ann", "at")
 # (the entries of pars that are drawn; R ignores others there that work as arguments: with pars = list(horizontal =
 # TRUE), at = 4 or outline = FALSE the window is the usual one, so they are refused by name, never drawn)
 _BOX_PARS = ("main", "xlab", "ylab", "xlim", "ylim")
@@ -3679,9 +3730,18 @@ def _box_dots(sess, call, args, scoped=("subset",), fn="boxplot"):
     from .eval import LazyArg, force_arg
     from .formula import is_formula
     x = _arg(args, "x")
-    if not is_formula(x):
-        return [(n, force_arg(sess, v)) for n, v in args]
     plotting = fn == "plot"
+    # (what is only drawn is left for _boxplot, which reads it when it draws; ?boxplot's own names, range and plot are
+    # read after what stands in `...`: graphics/test_15 unused-boxplot)
+    later = () if plotting else _BOX_DRAWN_LATER
+    last = ("names", "range", "plot")
+    if not is_formula(x):
+        order = sorted((i for i, (n, _) in enumerate(args) if n not in later),
+                       key=lambda i: last.index(args[i][0]) if args[i][0] in last else -1)
+        values = [v for _, v in args]
+        for i in order:
+            values[i] = force_arg(sess, values[i])
+        return [(n, v) for (n, _), v in zip(args, values)]
     if plotting:
         args = [(n, v) for n, v in args if n != "subset" or not _left_out(sess, v)]
     names, values = [n for n, _ in args], [v for _, v in args]
@@ -3691,8 +3751,14 @@ def _box_dots(sess, call, args, scoped=("subset",), fn="boxplot"):
         at = names.index("data")
         data = values[at] = force_arg(sess, values[at])
     first = () if plotting else ("subset", "na.action", "drop", "sep", "lex.order", "xlab", "ylab")
-    order = sorted(range(len(args)), key=lambda i: first.index(names[i]) if names[i] in first
-                   else len(first) + (plotting and names[i] == "subset"))
+    # (horizontal decides which axis a variable's name is for, so it is read in the place of the first of the two that
+    # isn't given: graphics/test_15 unused-boxplot)
+    if not plotting and not ("xlab" in names and "ylab" in names):
+        at = first.index("ylab" if "xlab" in names else "xlab")
+        first, later = first[:at] + ("horizontal",) + first[at:], [n for n in later if n != "horizontal"]
+    order = sorted((i for i in range(len(args)) if names[i] not in later),
+                   key=lambda i: first.index(names[i]) if names[i] in first
+                   else len(first) + ((names[i] == "subset") if plotting else 1 + last.index(names[i]) if names[i] in last else 0))
     scope, wide = None, len(data.data) if isinstance(data, RList) else 0
     # (a name and a binding for each of data's variables, and the copy an evaluation has)
     with mem.reserve(2 * wide, "character"):
@@ -3725,6 +3791,9 @@ def _formula_method_args(sess, call, args, fn="boxplot"):
         if not args or not is_formula(args[0][1]):
             # (boxplot-formula-by-name-second, -not-one; plot-no-arguments, plot-only-named, plot-y-only, whose "Calls:"
             # line has one more name in R, left out here: design/rill.md §14)
+            # (R 4.5.3 runs the program's own default method: plot(), boxplot(col = 2))
+            from .dispatch import refuse_own_method
+            refuse_own_method(sess, fn, ["default"])
             err = RError('argument "x" is missing, with no default', _method_call(fn + ".default", call))
             err.frames = [fn, fn + ".default"]
             raise err
@@ -3761,11 +3830,10 @@ def _numbers_named(v, what):
             or v.attrs and set(v.attrs) - {"names"}:
         raise NotSupported("%s of this kind of value" % what)
     # (half the sum of two values is taken, a lone one's with itself: R 4.5.3 has statistics for 1073741823L and NA,
-    # with a warning, for 1073741824L (2^30); it has them for the double below 2^1023 and Inf for 2^1023; the same
-    # below 0. Rill's own limit: from there on the values are refused, box-largest-integer, box-largest-double)
-    top = 2.0 ** 1023 if v.type == "double" else 2.0 ** 30
+    # with a warning, for 1073741824L (2^30); the same below 0. Rill's own limit: from there on integers are refused,
+    # box-largest-integer)
     values = [None if e is None else float(e) for e in v.data]
-    if any(e is not None and top <= abs(e) < math.inf for e in values):
+    if v.type != "double" and any(e is not None and abs(e) >= 2.0 ** 30 for e in values):
         raise NotSupported("%s of values this large" % what)
     names = v.attrs.get("names") if v.attrs else None
     return values, None if names is None else list(names.data)
@@ -3780,7 +3848,9 @@ def _five_numbers(xs):
         k = len(part)
         return 0.5 * (part[(k - 1) // 2] + part[k // 2])
     half = (len(xs) + 1) // 2
-    return [xs[0], median(xs[:half]), median(xs), median(xs[-half:]), xs[-1]]
+    # (the extremes are halves of a sum too: from 2^1023 on it is infinite, for the largest value and the hinges alike.
+    # R 4.5.3: 2^1023 alone has five times Inf, 1:3 with 1.7e308 1 1.5 2.5 8.5e307 Inf; graphics/test_15 box-large)
+    return [median(xs[:1]), median(xs[:half]), median(xs), median(xs[-half:]), median(xs[-1:])]
 
 
 def _box_coef(args):
@@ -3891,14 +3961,21 @@ def _box_colours(args, name, default, filled):
     transparent background; R 4.5.3's pdf() has no box, line or outlier in them), None for the page's ink."""
     v, n = _arg(args, name), len(filled)
     if v is MISSING:
-        return [default] * n
+        yield from [default] * n
+        return
     if v is NULL or isinstance(v, RVector) and not v.data:
-        return [None if name == "border" else "none"] * n  # (NULL: the border is drawn as by default, no fill)
-    if not isinstance(v, RVector) or v.type == "logical" and any(e is not None for e in v.data):
+        yield from [None if name == "border" else "none"] * n  # (NULL: the border is drawn as by default, no fill)
+        return
+    if not isinstance(v, RVector):
         raise NotSupported("boxplot(%s =) of this kind of value" % name)
-    used = [v.data[i % len(v.data)] if full else None for i, full in enumerate(filled)]
-    cols = ["none" if e is None else _colour(RVector(v.type, [e]), "boxplot", None, None) for e in used]
-    return ["none" if c == _BACKGROUND else c for c in cols]
+    for i, full in enumerate(filled):
+        e = v.data[i % len(v.data)] if full else None
+        if v.type == "logical":
+            # (FALSE draws nothing, as NA; TRUE is black, for the border the page's ink. R 4.5.3's pdf(), also c(TRUE, FALSE))
+            yield (None if name == "border" else "#000000") if e else "none"
+            continue
+        c = "none" if e is None else _colour(RVector(v.type, [e]), "boxplot", None, None)
+        yield "none" if c == _BACKGROUND else c
 
 
 def _box_names(names, at):
@@ -3997,23 +4074,26 @@ def boxplot(sess, call, args):
     """boxplot(x, ...) and boxplot(y ~ g, data): a box for each group, from its five numbers; the statistics
     themselves, invisibly, or visibly without drawing (plot = FALSE)."""
     from .formula import is_formula
-    args = _box_dots(sess, call, _formula_method_args(sess, call, args))
+    args = _formula_method_args(sess, call, args)
+    # (before any other argument is read: with a boxplot.default of the program's own, R 4.5.3 has no error for
+    # boxplot(1:3, range = stop("b")))
+    _refuse_own(sess, "boxplot", _arg(args, "x"), call)
+    args = _box_dots(sess, call, args)
     _refuse(args, "boxplot")
     x = _arg(args, "x")
-    _refuse_own(sess, "boxplot", x)
     rest = [(n, v) for n, v in args if n != "x"]
     if is_formula(x):
         groups, rest = _box_formula(sess, call, x, rest)
         return _boxplot(sess, call, rest, groups)
-    for n in _BOX_FORMULA_ONLY:
-        if _arg(rest, n) is not MISSING:
-            raise NotSupported("boxplot(%s =) without a formula" % n)
     parts = x.data if isinstance(x, RList) else [x] + [v for n, v in rest if not n]
     size = sum(len(v.data) for v in parts if isinstance(v, RVector))
     # (the values as floats, and their names when they have any)
     with mem.reserve(size, "double", (size, "list")):
         groups = _box_groups(x, rest)
-        return _boxplot(sess, call, [(n, v) for n, v in rest if n], groups, False)
+        # (the formula method's own arguments do nothing here, whatever their value, R 4.5.3 for NULL, 1, NA, FALSE and
+        # "x" in each; but they are named arguments, which leave the groups without names: graphics/test_15
+        # box-formula-only)
+        return _boxplot(sess, call, [(n, v) for n, v in rest if n and n not in _BOX_FORMULA_ONLY], groups, False)
 
 
 def _boxplot(sess, call, args, groups=None, formula=True):
@@ -4063,6 +4143,8 @@ def _boxplot(sess, call, args, groups=None, formula=True):
         if plot_it is not MISSING and not _flag(plot_it):
             sess.visible = True
             return value
+        from .plots import _force_each
+        args = _force_each(sess, args, _BOX_DRAWN_LATER)
         # (what drawing takes: 3070 bytes for a box, notched and with an outlier, measured for 3000 boxes, and 152
         # for each outlier more, measured for 200000)
         with mem.reserve(m, "double", extra_bytes=3200 * m + 160 * len(out.data)):
@@ -4100,6 +4182,16 @@ def _draw_boxes(sess, args, boxes, outliers, names, pars):
         whole = not flat and not (isinstance(places, RVector) and places.type == "double")
         _refuse_own_inside(sess, "points", _iv(1) if whole else _dv(1))
     xlab, ylab, main = (_string1(_arg(args, n), "boxplot(%s =)" % n) for n in ("xlab", "ylab", "main"))
+    # (?boxplot: ann = !add, "should axes be annotated (including axis names)"; R 4.5.3's pdf(): the title and the axes'
+    # names, on a new page and over the current one, not the names under the boxes. A value that is no condition is an
+    # error when the boxes are there)
+    ann_error = None
+    try:
+        ann = not add if _arg(args, "ann") is MISSING else _flag(_arg(args, "ann"))
+    except RError as e:
+        ann, ann_error = False, e
+    if not ann:
+        xlab = ylab = main = None
 
     # The window along the values: the statistics, the outliers drawn and the notches, those that are finite
     # (boxplot-windows, boxplot-infinite-outlier-warning, boxplot-notch, boxplot-outline-notch-out-hidden).
@@ -4112,7 +4204,7 @@ def _draw_boxes(sess, args, boxes, outliers, names, pars):
     if empty:
         _warn_empty(sess)  # (with add = TRUE too, R 4.5.3)
     if add:
-        # (the page keeps its window and titles, xlim, ylim and main aren't used: boxplot-add-lims)
+        # (the page keeps its window, xlim and ylim aren't used: boxplot-add-lims)
         page = _started(sess)
         if page.log:
             raise NotSupported("boxplot(add = TRUE) on logarithmic axes")
@@ -4135,8 +4227,9 @@ def _draw_boxes(sess, args, boxes, outliers, names, pars):
         page = _bars_page(sess, args, _windowed(sess, window), xlab or "", ylab or "", main, fn)
         page.bare = True  # (until the colours are read: an unknown one leaves the window without axes)
     filled = [bool(box[1]) for box in boxes]
-    fills = _box_colours(args, "col", "#d3d3d3", filled)  # ("lightgray", ?boxplot, in col2rgb()'s numbers)
-    inks = _box_colours(args, "border", None, filled)
+    # ("lightgray", ?boxplot, in col2rgb()'s numbers. The colours are looked at box by box, a box's fill before its border:
+    # the first wrong one is the error, R 4.5.3, graphics/test_14 box-colour-first-error)
+    fills, inks = zip(*zip(_box_colours(args, "col", "#d3d3d3", filled), _box_colours(args, "border", None, filled)))
     if not add:
         page.bare = False
     wide = _box_width(at, pars)
@@ -4165,10 +4258,16 @@ def _draw_boxes(sess, args, boxes, outliers, names, pars):
     if add:
         if named[0]:
             _add(sess, page, ("axis", 2 if flat else 1, named[0], named[1], None))
+        for name, label in (("main", main), ("xlab", xlab), ("ylab", ylab)):
+            if label:
+                # (over the page's own title, as R draws it)
+                _add(sess, page, _title_item([], fn, name, label))
     elif flat:
         page.yaxis = named
     else:
         page.xaxis = named
+    if ann_error is not None:
+        raise ann_error
 
 
 def points(sess, call, args):

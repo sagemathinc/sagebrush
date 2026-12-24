@@ -1845,6 +1845,22 @@ PREFLIGHT["unlink"] = _preflight_connection
 PREFLIGHT["readLines"] = _preflight_connection
 PREFLIGHT["writeLines"] = _preflight_connection
 PREFLIGHT["plot"] = _preflight_plot
+
+
+def _preflight_drawn(call, plan, sess=None):
+    # (without its first argument R 4.5.3 runs the program's own default method, hist.default(), before any error of a
+    # missing argument: refused, as with the argument (graphics.py's _refuse_own); plot() and boxplot() do it themselves)
+    if sess is not None and FORMALS[call.fn.name].required[0] not in plan:
+        from .dispatch import refuse_own_method
+        refuse_own_method(sess, call.fn.name, ["default"])
+
+
+_preflight_drawn.with_session = True
+PREFLIGHT["barplot"] = _preflight_drawn
+PREFLIGHT["hist"] = _preflight_drawn
+PREFLIGHT["text"] = _preflight_drawn
+PREFLIGHT["points"] = _preflight_drawn
+PREFLIGHT["lines"] = _preflight_drawn
 PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
 PREFLIGHT["options"] = _preflight_options

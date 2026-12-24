@@ -389,3 +389,77 @@ z(legend("top", "a", box.col = c(1, 2)))
 z(legend("top", "a", bg = c(1, "bad"), box.col = c(1, "worse")))
 z(legend("top", "a", bg = c(1, "bad"), bty = "n"))
 z(legend("top", "a", box.col = c(1, "bad"), bty = "n"))
+
+# The program's own methods where sapply() and its kin make the call, and the colours of text, boxes and legends (R 4.5.3).
+
+#-- own-default-applied
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+barplot.default <- hist.default <- plot.default <- boxplot.default <- function(...) cat("mine\n")
+r <- sapply(list(1:3), barplot); print(r)
+z(lapply(list(1:3), barplot, col = 2))
+z(lapply(list(1:3), "barplot"))
+z(Map(barplot, list(1:4)))
+z(mapply(barplot, list(1:5)))
+z(lapply(list(c(1, 2, 2, 3, 5)), hist))
+z(lapply(list(1:3), plot))
+z(lapply(list(2:5), boxplot))
+rm(plot.default)
+plot(1:3)
+points.default <- lines.default <- text.default <- function(...) cat("mine\n")
+z(lapply(list(1:2), text))
+z(lapply(list(1:2), points))
+z(lapply(list(1:2), lines))
+#-- own-method-local-applied
+f <- function() {
+  barplot.integer <- hist.integer <- text.integer <- points.integer <- boxplot.default <- function(...) cat("mine\n")
+  print(sapply(list(1:3), barplot)); cat(format(par("usr")), "\n")
+  r <- lapply(list(1:5), hist); print(r[[1]]$counts); cat(format(par("usr")), "\n")
+  r <- sapply(list(1:2), text); r <- lapply(list(1:2), points)
+  r <- lapply(list(1:4), boxplot); cat(format(par("usr")), "\n")
+}
+f()
+#-- text-colour-factor
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+plot(1:3)
+z(text(2, 2, "a", col = factor("red")))
+z(mtext("a", col = factor("red")))
+z(legend("top", "a", text.col = factor("red")))
+z(legend("top", "a", title = "T", title.col = factor("red")))
+z(legend("top", "a", title.col = factor("red")))
+z(legend("top", "a", bg = factor("red"), box.col = factor("red")))
+z(points(2, 2, col = factor("red")))
+#-- box-colour-first-error
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+z(boxplot(1:3, col = -1, border = "bad"))
+z(boxplot(1:3, col = "bad", border = -1))
+z(boxplot(1:3, 4:6, col = c(2, "bad"), border = "worse"))
+z(boxplot(1:3, 4:6, col = c("bad", 2), border = c("blue", "worse")))
+z(boxplot(1:3, 4:6, col = c("red", "bad"), border = c("blue", "worse")))
+#-- legend-colours-all-checked
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+plot(1:3)
+z(legend("top", "a", text.col = c("red", "bad")))
+z(legend("top", c("a", "b"), text.col = c(1, 2, -1)))
+z(legend("top", "a", title = "T", title.col = c(1, -1)))
+z(legend("top", "a", title = "T", title.col = c(1, 2)))
+z(legend("top", "a", title = "", title.col = c(1, "bad")))
+z(legend("top", "a", title.col = "bad"))
+z(legend("top", "a", title = "T", title.col = "bad", text.col = "worse"))
+z(legend("top", "a", fill = 2, border = c(1, "bad")))
+z(legend("top", "a", fill = c(1, "bad")))
+#-- legend-colours-logical
+plot(1:3)
+for (v in list(TRUE, FALSE, c(TRUE, FALSE), c(NA, TRUE))) {
+  r <- legend("top", "a", box.col = v)
+  r <- legend("top", "a", box.col = v, bg = "red")
+  r <- legend("top", c("a", "b"), bg = v, fill = v, text.col = v, title = "T", title.col = v)
+  r <- legend("top", c("a", "b"), col = v, pt.bg = v, pch = 21, lty = 1)
+  cat(v, "|", round(r$rect$w, 2), "\n")
+}
+#-- text-colours-na-zero
+plot(1:3)
+for (v in list(NA, NA_character_, "NA", 0, "0")) {
+  text(2, 2, "a", col = v); mtext("a", col = v)
+  r <- legend("top", "a", title = "T", text.col = v); r <- legend("top", "a", title = "T", title.col = v)
+  cat(v, format(par("usr")), "\n")
+}
