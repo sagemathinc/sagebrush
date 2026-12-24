@@ -3,7 +3,7 @@
 // control socket (its secret required), admin offline with the server stopped, and an account-wide change left by a
 // crash finished at the next start, except a reset, which stays locked until the admin asks for it again.
 //   SAGEBRUSH_OVERLAY=worktree scripts/with-core.sh -- bun web/cloud/portable/test/auth-cli.ts <run-dir>
-import { spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, spawn as spawnChild, spawnSync } from "node:child_process";
 import { chmodSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
@@ -22,17 +22,36 @@ const ok = (c: unknown, what: string) => {
     console.log("FAIL", what);
   }
 };
-/** A child's exit: at once if it has already exited (a server that refused to start), never a wait for an event gone by */
-const exitOf = (p: { exitCode: number | null; signalCode: string | null; once(e: "exit", f: () => void): unknown }) =>
-  p.exitCode !== null || p.signalCode !== null ? Promise.resolve() : new Promise<void>((res) => p.once("exit", () => res()));
 const ended = (p: { exitCode: number | null; signalCode: string | null }) => p.exitCode !== null || p.signalCode !== null;
+/** Every child started here.  However this test ends (its last line, an error, a signal), none outlives it */
+const children = new Set<ChildProcess>();
+const spawn = ((...a: Parameters<typeof spawnChild>) => {
+  const p = spawnChild(...a);
+  children.add(p);
+  return p;
+}) as typeof spawnChild;
+process.on("exit", () => { for (const p of children) if (!ended(p)) p.kill("SIGKILL"); });
+for (const s of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(s, () => process.exit(1));
+/** How long a command may take to end, in ms: far more than a busy machine needs.  One that takes longer (a `serve` that
+ * should have refused to start) ends the test with an error, which names the command and never shows its output: that
+ * can hold a one-time password */
+const ENDS = 120_000;
+/** A child's exit, and its exit code: at once if it has already exited (a server that refused to start), never a wait
+ * for an event gone by, nor one without an end */
+const exitOf = async (p: ChildProcess) => {
+  if (!ended(p)) await new Promise<void>((res, rej) => {
+    const t = setTimeout(() => rej(new Error(`${p.spawnargs[1] === CLI ? p.spawnargs[2] : "a helper process"} still running after ${ENDS / 1000} s`)), ENDS);
+    p.once("exit", () => { clearTimeout(t); res(); });
+  });
+  return p.exitCode;
+};
 /** How long a server may take to say it serves, in tenths of a second: a busy machine's start, not a hang */
 const STARTS = 600;
-/** The command, run to its end.  One still running after two minutes (a `serve` that should have refused to start) is
- * killed, and the test ends there: its null status is no refusal */
+/** The command, run to its end.  One still running after ENDS is killed, and the test ends there: its null status is no
+ * refusal */
 const run = (...a: string[]) => {
-  const r = spawnSync(process.execPath, [CLI, ...a], { encoding: "utf8", timeout: 120_000, killSignal: "SIGKILL" });
-  if (r.status === null) throw new Error(`${a[0]} didn't end by itself (${r.signal ?? r.error}): ${r.stdout}${r.stderr}`.slice(0, 2000));
+  const r = spawnSync(process.execPath, [CLI, ...a], { encoding: "utf8", timeout: ENDS, killSignal: "SIGKILL" });
+  if (r.status === null) throw new Error(`${a[0]} didn't end by itself (${r.signal ?? "no signal"})`);
   return r;
 };
 const otpOf = (s: string) => s.match(/One-time password[^:]*: ([0-9A-Z-]+)/)?.[1] ?? null;
@@ -117,13 +136,14 @@ ok(run("init", "--data", join(root, "x"), "--admin-email", "not an email").statu
   await exitOf(brief);
 }
 const dir = join(root, "site");
-const [p1, p2] = [0, 1].map(() => new Promise<{ code: number | null; out: string }>((res) => {
+const [p1, p2] = [0, 1].map(async () => {
   const p = spawn(process.execPath, [CLI, "init", "--data", dir, "--admin-email", "Admin@Example.ORG"], { stdio: ["ignore", "pipe", "pipe"] });
   let out = "";
   p.stdout.on("data", (d) => (out += d));
   p.stderr.on("data", (d) => (out += d));
-  p.on("exit", (code) => res({ code, out }));
-}));
+  const code = await exitOf(p);
+  return { code, out };
+});
 const both = await Promise.all([p1, p2]);
 const winners = both.filter((r) => r.code === 0 && otpOf(r.out));
 ok(winners.length === 1, `two inits at once: exactly one makes the admin (${both.map((b) => b.code).join(",")})`);
@@ -169,7 +189,7 @@ ok(/Bun \d+\.\d+\.\d+/.test(run("--version").stdout) && /a source checkout/.test
   const inst = join(root, "installed");
   mkdirSync(join(inst, "share"), { recursive: true });
   writeFileSync(join(inst, "MANIFEST.json"), JSON.stringify({ v: 1, assets: { n: 31, cloud: "a".repeat(40), core: "b".repeat(40), engine: "0123456789abcdef0123" }, server: { cloud: "c".repeat(40), core: "d".repeat(40) }, files: {} }));
-  const v = spawnSync(process.execPath, [CLI, "--version"], { encoding: "utf8", env: { ...process.env, SAGEBRUSH_SHARE: join(inst, "share") } });
+  const v = spawnSync(process.execPath, [CLI, "--version"], { encoding: "utf8", timeout: ENDS, killSignal: "SIGKILL", env: { ...process.env, SAGEBRUSH_SHARE: join(inst, "share") } });
   ok(v.status === 0 && v.stdout.includes(`assets: release n31 (cloud ${"a".repeat(40)}, core ${"b".repeat(40)}, engine 0123456789abcdef0123)`) && v.stdout.includes(`server: cloud ${"c".repeat(40)}, core ${"d".repeat(40)}`), `--version on an installed download: the assets' release and the server's commits, apart (${v.stdout.trim()})`);
 }
 ok(run("init", "--data", join(root, "px"), "--admin-email", "a@example.org", "--trusted-proxy", "proxy.example").status !== 0, "a trusted proxy that isn't one IP address is refused");
@@ -331,7 +351,7 @@ let cannotCompare: string | null = null;
     if (/can be compared/.test(can[1])) {
       const trigger = join(root, "check-fsync-now");
       writeFileSync(trigger, "");
-      const r = spawnSync(process.execPath, [CLI, "check", "--data", dir, "--share", share], { encoding: "utf8", env: { ...process.env, LD_PRELOAD: shim, SB_FSYNC_FAIL_FILE: trigger, SB_FSYNC_FAIL_MATCH: ".disk-probe-" } });
+      const r = spawnSync(process.execPath, [CLI, "check", "--data", dir, "--share", share], { encoding: "utf8", timeout: ENDS, killSignal: "SIGKILL", env: { ...process.env, LD_PRELOAD: shim, SB_FSYNC_FAIL_FILE: trigger, SB_FSYNC_FAIL_MATCH: ".disk-probe-" } });
       rmSync(trigger);
       ok(r.status === 1 && /^FAIL the disk: a file written in .*EIO.*reboot/m.test(r.stdout), "check fails on a disk that fails: " + r.status + " " + /^FAIL.*$/m.exec(r.stdout)?.[0]);
     }
@@ -479,9 +499,8 @@ await exitOf(server3);
     let l = "";
     sv.stdout.on("data", (d) => (l += d));
     sv.stderr.on("data", (d) => (l += d));
-    const exited = new Promise((res) => sv.once("exit", res));
     for (let i = 0; i < STARTS && !/Serving/.test(l) && !ended(sv); i++) await new Promise((r) => setTimeout(r, 100));
-    return { sv, log: () => l, exited };
+    return { sv, log: () => l, get exited() { return exitOf(sv); } };
   };
   const a = await start();
   a.sv.kill("SIGKILL");
