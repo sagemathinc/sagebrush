@@ -2420,6 +2420,8 @@ export class SyncClient {
       // (the index goes on from where the rebuild's own reading ended: a pass taken up again on this connection read none
       // of it here, and the pages that came meanwhile were left)
       this.cursor = Math.max(this.cursor, await cursorOf(this.w, c.ns));
+      // (and a live page with more to come, before the rebuild: the rebuild read that too; what came since is the pull's)
+      c.reading = false;
       this.pull(c);
       // (the view's debts, if any, replayed now: no page need arrive for them (D11 r4 §4))
       this.largeKick(c);
