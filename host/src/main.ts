@@ -111,7 +111,7 @@ export type HostOptions = {
    *  stand-in OpenRouter or model */
   openModels?: { strict?: boolean; maxSteps?: number; openRouterBase?: string; spec?: (m: ModelEntry, web: () => boolean) => PiSpec };
   /** notebooks on this host (kernels/): for tests, a stand-in sagebrush command, shorter times */
-  kernels?: Pick<KernelsOptions, "command" | "limits">;
+  kernels?: Pick<KernelsOptions, "command" | "limits" | "program">;
   /** cloning agents (clones/clones.ts): off unless true, and nothing sets it yet: neither a flag nor the config file, until
    *  who may have what by it has been reviewed. Off, the clone.* verbs refuse and no agent has the clone_agent tool */
   clone?: boolean;

@@ -53,6 +53,24 @@ const mark = (code: string) => { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i 
 export function setRan(p: HostPlace, path: string, cells: { id: string; code: string }[]) { const key = keyOf(p.id, path), k = kept(key); if (k.id) keep(key, { ...k, ran: Object.fromEntries(cells.map((c) => [c.id, mark(c.code)])) }); }
 export function ranThere(p: HostPlace, path: string, cells: { id: string; code: string }[]): string[] { const r = kept(keyOf(p.id, path)).ran ?? {}; return cells.filter((c) => Object.hasOwn(r, c.id) && r[c.id] === mark(c.code)).map((c) => c.id); }
 
+export type Offer = { version: string; size: number };
+/** Install the sagebrush program on the host (the person's yes), told how far it is; throws why it couldn't. The host
+ *  goes on by itself: a dropped connection only waits. */
+export async function installProgram(p: HostPlace, far: (part: number) => void, going: () => boolean): Promise<void> {
+  for (let start = true; going(); await new Promise((r) => setTimeout(r, 700))) {
+    if (!p.conn.online() && !(await p.conn.ensure().catch(() => false))) continue;
+    const r = await p.conn.call("kernel.install", start ? { start } : {});
+    if (r.error) throw new Error(r.error.message);
+    const s = r.result as { state?: string; got?: number; size?: number; error?: string } | undefined;
+    if (!s) continue; // (no answer: asked again)
+    if (s.state === "installed") return;
+    if (s.state === "failed") throw new Error(s.error || "it couldn't be installed");
+    // (none: the host was restarted meanwhile; begun again)
+    start = s.state === "none";
+    if (s.size) far(Math.min(1, (s.got ?? 0) / s.size));
+  }
+}
+
 /** This tab alone has kernel `id`, till the answer is called (or the page goes); null: another tab has it. */
 function claim(id: string): Promise<(() => void) | null> {
   if (!navigator.locks) return Promise.resolve(() => {});
@@ -79,8 +97,8 @@ export type HostKernelOptions = {
   say(text: string): void;
   /** it ended by itself, or never started */
   ended(): void;
-  /** this host can't run notebooks: why, and what to do */
-  cannot(text: string): void;
+  /** this host can't run notebooks: why, and what to do; `offer`: the program it can install, once the person says yes */
+  cannot(text: string, offer?: Offer): void;
 };
 type Out = { seq: number; m: Record<string, unknown>; flying: boolean };
 
@@ -167,7 +185,11 @@ export class HostKernelWorker {
     }
     if (!r.error) { this.later(() => void this.start()); return; }
     if (r.error.code === UNKNOWN_METHOD) { const t = `${label} runs an older Sagebrush host, which can't run notebooks: update it.`; this.o.cannot(t); this.fail(t); return; }
-    if (reason === "no_program") this.o.cannot(r.error.message);
+    if (reason === "no_program") {
+      const f = (r.error.data as { offer?: { version?: unknown; size?: unknown } }).offer, offer = f && typeof f.version === "string" && typeof f.size === "number" ? { version: f.version, size: f.size } : undefined;
+      const t = offer ? `Notebooks need the sagebrush program on ${label}, and it isn't there yet.` : r.error.message;
+      this.o.cannot(t, offer); this.fail(t); return;
+    }
     this.fail(r.error.message);
   }
   /** Take the kernel back: the messages after the last one had come first, then the answer. */
