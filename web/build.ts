@@ -824,6 +824,10 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   const ac = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "activity", "view.ts")], outdir: join(DIST, ".agents-om"), naming: "activity.js", target: "browser", format: "esm", minify: true });
   if (!ac.success) { for (const l of ac.logs) console.error(l); process.exit(1); }
   builds.push(["the Agents page's activity (agents/activity.js)", ac]);
+  // (the memory of the person's computers, the next UI's window: as the two above)
+  const me = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "memory", "view.ts")], outdir: join(DIST, ".agents-om"), naming: "memory.js", target: "browser", format: "esm", minify: true });
+  if (!me.success) { for (const l of me.logs) console.error(l); process.exit(1); }
+  builds.push(["the Agents page's memory (agents/memory.js)", me]);
   // (WebLLM, for a model on this browser's GPU: its worker, a file of its own (/agents/webllm-worker.js, ~6 MB), fetched
   //  only when a chat uses such a model; never in agents.js or open-models.js. __dirname, which Bun inlines as the
   //  package's absolute directory in this checkout: undefined, as for the engine worker above; only Node would use it)
@@ -1092,6 +1096,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   copyFileSync(join(DIST, ".agents-om", "webllm-worker.js"), join(DIST, "agents", "webllm-worker.js"));
   copyFileSync(join(DIST, ".agents-om", "board.js"), join(DIST, "agents", "board.js"));
   copyFileSync(join(DIST, ".agents-om", "activity.js"), join(DIST, "agents", "activity.js"));
+  copyFileSync(join(DIST, ".agents-om", "memory.js"), join(DIST, "agents", "memory.js"));
   rmSync(join(DIST, ".agents-om"), { recursive: true, force: true });
   // (and "How to connect your agent to Sagebrush", a static page with no inline script: /agents/connect/, a directory's
   // index so that every host serves it without a .html: the site's assets and the preview Worker alike)
@@ -1123,7 +1128,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     mkdirSync(join(siteDir, "public", "agents"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "connect"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
-    for (const f of ["index.html", "agents.js", "build.json", "chats-early.js", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
+    for (const f of ["index.html", "agents.js", "build.json", "chats-early.js", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "memory.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
   }
 }
 // a space in 3D (web/space, /space/): the viewer, its page and the format's description. Its code loads only there:

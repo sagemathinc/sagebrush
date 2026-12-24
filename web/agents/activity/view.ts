@@ -9,9 +9,10 @@
 // - Approve takes the person's own click or key, never one made by a script on the page.
 // - A computer that isn't connected is shown as it last was, with nothing to press; one too old to say so says that.
 import { describeSchedule, nextRun } from "../../../host/src/sensors/schedule";
-import type { Activity, Answer, Host, Item, Proposal } from "./data";
+import type { Answer } from "../window/computers";
+import type { Activity, Host, Item, Proposal } from "./data";
 import { ended } from "./data";
-import { ago, cut, el, type Kid, makeWindow, plural, type Props, when } from "../window/window";
+import { ago, cut, el, type Kid, makeWindow, plural, type Props, when, whole, written } from "../window/window";
 import css from "./activity.css" with { type: "text" };
 
 export type Running = { id: string; title: string; agent: string; /** its computer's name; none: this browser */ host?: string };
@@ -31,25 +32,6 @@ export type Where = { host: string; conversation: string };
 export type View = { open(where?: Where, sensor?: string): void; changed(): void; gone(): void };
 
 const FILTER_OVER = 12;
-
-/** What doesn't show in a text, as the computer counts it (host/src/checks/checks.ts); and the two line separators, which
- *  end a comment in JavaScript and show as nothing here. */
-export const HIDDEN_SRC = "\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\p{Cf}\\u{E0000}-\\u{E007F}\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}\\u180B-\\u180F\\u034F\\u115F\\u1160\\u3164\\uFFA0\\u2800";
-const HIDDEN = new RegExp(`[${HIDDEN_SRC}\\u2028\\u2029]`, "gu");
-/** A text's parts: as it is, or a character that doesn't show, by its name. */
-export function written(text: string): { text: string; hidden?: true }[] {
-  const out: { text: string; hidden?: true }[] = [];
-  let at = 0;
-  for (const m of text.matchAll(HIDDEN)) {
-    // (a line's end as Windows writes it)
-    if (m[0] === "\r" && text[m.index! + 1] === "\n") continue;
-    if (m.index! > at) out.push({ text: text.slice(at, m.index) });
-    out.push({ text: `U+${m[0].codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`, hidden: true });
-    at = m.index! + m[0].length;
-  }
-  if (at < text.length) out.push({ text: text.slice(at) });
-  return out;
-}
 
 export function mountActivity(o: ViewOptions): View {
   const { activity } = o;
@@ -85,10 +67,10 @@ export function mountActivity(o: ViewOptions): View {
     return out;
   }
   function codeOf(p: Proposal): HTMLElement {
-    const s = p.spec, text = s.kind === "script" ? s.script : s.prompt, pre = el("pre", "act-code", { tabIndex: 0, "data-scroll": `code ${p.id}`, "aria-label": s.kind === "script" ? "The whole script" : "The whole prompt" });
+    const s = p.spec, text = s.kind === "script" ? s.script : s.prompt, pre = el("pre", "win-code", { tabIndex: 0, "data-scroll": `code ${p.id}`, "aria-label": s.kind === "script" ? "The whole script" : "The whole prompt" });
     const parts: [string, string][] = s.kind === "script" ? o.tokens(text, s.language) : [["", text]];
     // (the colours never decide what is shown: only parts that join to the text)
-    for (const [cls, t] of parts.map((x) => x[1]).join("") === text ? parts : [["", text]]) for (const w of written(t)) pre.append(w.hidden ? el("mark", "", { title: "A character that doesn't show" }, w.text) : cls ? el("span", cls, {}, w.text) : w.text);
+    pre.append(...whole(parts.map((x) => x[1]).join("") === text ? parts : [["", text]]));
     return pre;
   }
   function proposal(h: Host, p: Proposal): HTMLElement {
@@ -106,7 +88,7 @@ export function mountActivity(o: ViewOptions): View {
     add("Runs", `${words(s)}${next.length ? `; next ${next.map(when).join(", ")}` : ""}`);
     if (s.kind === "script") add("Time limit", `${s.timeout_seconds} seconds a run`);
     add("Version", p.sha.slice(0, 12));
-    const lines = text.split("\n").length, hidden = p.invisible.n, seen = [...text.matchAll(HIDDEN)].filter((m) => !(m[0] === "\r" && text[m.index! + 1] === "\n")).length;
+    const lines = text.split("\n").length, hidden = p.invisible.n, seen = written(text).filter((x) => x.hidden).length;
     card.append(
       el("p", "act-warn", {}, s.kind === "script"
         ? `If you approve it, this ${s.language} script runs by itself on ${h.name}, as you, with your files there, and it can wake ${agent}. What it starts in the background can go on after its time limit.`

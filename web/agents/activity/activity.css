@@ -24,11 +24,7 @@
 .win .act-warn { margin: 10px 0 0; }
 .win .act-note { margin: 8px 0 0; color: var(--muted); }
 .win .act-cap { color: var(--muted); font-size: 13px; margin-top: 8px; }
-/* (every character of it in sight: wrapped, spaces at a line's end too, never off to the side; and its characters in the
-   order they run in, whatever their script) */
-.win .act-code { margin: 4px 0 0; padding: 10px 12px; max-height: 45vh; overflow: auto; background: var(--code); border: 1px solid var(--line); border-radius: 8px; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: break-spaces; overflow-wrap: anywhere; tab-size: 4; direction: ltr; unicode-bidi: bidi-override; }
-.win .act-code mark { background: #fbe3a4; color: #5c3b00; border-radius: 3px; padding: 0 2px; font-weight: 600; }
-.win .act-code .hk { color: #8a3b8f; } .win .act-code .hb { color: #2a6fb0; } .win .act-code .hs { color: #975200; } .win .act-code .hn { color: #0b7a52; } .win .act-code .hc { color: #5f665f; font-style: italic; } .win .act-code .hf { color: #2350a8; }
+.win .win-code .hk { color: #8a3b8f; } .win .win-code .hb { color: #2a6fb0; } .win .win-code .hs { color: #975200; } .win .win-code .hn { color: #0b7a52; } .win .win-code .hc { color: #5f665f; font-style: italic; } .win .win-code .hf { color: #2350a8; }
 .win .act-held { display: flex; align-items: center; gap: 10px; margin: 4px 0; padding: 6px 10px; border-radius: 8px; background: var(--side); font-size: 13.5px; }
 .win .act-held > span { flex: 1; }
 .win .act-daily { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
