@@ -404,6 +404,7 @@
   "rill-tests/dplyr/test_8.R",
   "rill-tests/dplyr/test_7789.R",
   "rill-tests/dplyr/test_7794.R",
+  "rill-tests/dplyr/test_16.R",
   "rill-tests/env/test_10.R"
  ],
  "format": 1,

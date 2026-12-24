@@ -2409,6 +2409,36 @@
    "class": "not-implemented",
    "reason": ". %>% f, a function made by a pipe that starts at a bare dot (A4; refused in words, never a wrong value)",
    "sha256": "4005b7610e75f83e64cb8fdba9081237813e4e45b281a5761d1d004ad0be5420"
+  },
+  "rill-tests/dplyr/test_16.R#where-function-of-the-group": {
+   "class": "not-implemented",
+   "reason": "dplyr reads the selection before there is a group (B)",
+   "sha256": "4438c49289d9c22009426e113645119dabce23a00f1e8d0a5c1f1ed4c321ce6e"
+  },
+  "rill-tests/dplyr/test_16.R#where-function-of-the-group-in-pick": {
+   "class": "not-implemented",
+   "reason": "dplyr reads the selection before there is a group (B)",
+   "sha256": "4438c49289d9c22009426e113645119dabce23a00f1e8d0a5c1f1ed4c321ce6e"
+  },
+  "rill-tests/dplyr/test_16.R#formula-that-assigns-its-argument": {
+   "class": "not-implemented",
+   "reason": ".x and . are one variable in dplyr (B)",
+   "sha256": "c3e873609b954d47968edb02158cd0f7f7dc0089cc2efe63af61124591b63acf"
+  },
+  "rill-tests/dplyr/test_16.R#formula-that-writes-its-argument": {
+   "class": "not-implemented",
+   "reason": "dplyr writes the column in the place of .x (B)",
+   "sha256": "3ccb1cc464815567a2afbff7e1eda2e1ce2c44d6d421d7cde4f25dd334ef6866"
+  },
+  "rill-tests/dplyr/test_16.R#formula-that-looks-its-argument-up": {
+   "class": "not-implemented",
+   "reason": "dplyr writes the column in the place of .x (B)",
+   "sha256": "9e393f10f8d063b3e7d480c78e6929bf30461003dc81a38ac08a0eade2072c39"
+  },
+  "rill-tests/dplyr/test_16.R#group-walk-of-an-x": {
+   "class": "not-implemented",
+   "reason": "an argument .x of group_walk() (B)",
+   "sha256": "1e14ed0d484c23494d2fac49d25d26efb9e1b36aa8630b6b8b10be4779677d7f"
   }
  },
  "format": 1
