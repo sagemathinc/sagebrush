@@ -59,8 +59,9 @@ export type HostAgents = {
   running(): { id: string; title: string; agent: string; host: string }[];
   /** its agent, model and thinking level, chosen in a dialog */
   settings(id: string): void;
-  /** the chat list's sections: each host's chats (`row` draws one), and how many hosts there are */
-  hosts(): { id: string; name: string; state: "on" | "wait" | "off"; words: string; chats: { id: string; title: string; pinned?: boolean; running: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
+  /** the chat list's sections: each host's chats (`row` draws one), and how many hosts there are; `update`: a version of
+   *  its own that can be installed there now */
+  hosts(): { id: string; name: string; state: "on" | "wait" | "off"; words: string; update?: string; chats: { id: string; title: string; pinned?: boolean; running: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
   open(id: string): void;
   /** the chat shown with its agent's questions beside it, at `question` */
   answer(id: string, question?: string): void;
