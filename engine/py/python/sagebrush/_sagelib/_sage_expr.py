@@ -1574,6 +1574,14 @@ class Expression:
         return t
 
     def __format__(self, spec):
+        if spec:
+            r = _call("number", self._s)
+            if r[0] == "f" and r[3:4] in (["CC"], ["CDF"]):
+                # (1.5 + 2.0*I, an element of CC in Sage, formats as one)
+                return format(self.pyobject(), spec)
+            if "." in spec:
+                # (as Sage; the first three letters of pi + 1 are no precision)
+                raise TypeError("unsupported format string passed to sage.symbolic.expression.Expression.__format__")
         return format(str(self), spec)
 
     # --- structure
@@ -3772,8 +3780,8 @@ class _SymbolicRing:
         return sage_all.Integer(0)
 
     def __getitem__(self, names):
-        from _sage_poly import PolynomialRing
-        return PolynomialRing(self, names)
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
 
     def __reduce__(self):
         # (one SR: a pickle or a copy of it is SR itself, as in Sage)

@@ -4,8 +4,9 @@
 import type { Artifact, Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import type { Host } from "./pane";
 
-/** An item of a chat's ⋯ menu in the chat list, before Delete: shown where `shows` says (always without it). */
-export type SideMenuItem = { label: string; shows?: (t: Thread) => boolean; run: (t: Thread) => void };
+/** An item of a chat's ⋯ menu in the chat list, before Delete: shown where `shows` says (always without it). `host`: one
+ *  for the chats on the person's hosts, and only those; else for this browser's. */
+export type SideMenuItem = { label: string; host?: boolean; shows?: (t: Thread) => boolean; run: (t: Thread) => void };
 /** A pane host for the artifacts it claims, asked before the page's own (notebook, board, 3D, LaTeX, file, text): it
  *  fills `h.el`, and sets on `h` what it can do (copy, flush, release, dispose, download), as mountHost's own do. */
 export type PaneHost = { claims: (a: Artifact) => boolean; mount: (threadId: string, a: Artifact, h: Host) => void };
