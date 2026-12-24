@@ -146,10 +146,10 @@ try {
   // ---- read whole, then approved, by the person only
   await mouse("#activity-strip button");
   ok("A-review", await has(D + ".act-ask.open", /The whole script, 62 lines/), "Review opens it there", await body());
-  const shown = await text(D + ".act-code");
+  const shown = await text(D + ".win-code");
   ok("A-whole", /end0/.test(shown) && /end59/.test(shown) && /as you, with your files/.test(await body()) && /every hour; next /.test(await body()) && /Says how the night went\. <img/.test(await body()), "every line of it, when it runs and as whom", await body());
   ok("A-hidden", /# all wellU\+2028U\+202E/.test(shown) && /2 characters in it don't show/.test(await body()), "what doesn't show is written out, a line separator too", shown.slice(0, 200));
-  ok("A-wrapped", await ev(`(() => { const e = document.querySelector("dialog.win .act-code"); return e.scrollWidth <= e.clientWidth + 1; })()`), "nothing of it is off to the side, long gaps too");
+  ok("A-wrapped", await ev(`(() => { const e = document.querySelector("dialog.win .win-code"); return e.scrollWidth <= e.clientWidth + 1; })()`), "nothing of it is off to the side, long gaps too");
   ok("A-inert", !(await ev(`!!window.pwned || !!document.querySelector("dialog.win img, dialog.win .act-ask b b")`)), "an agent's markup is text");
   await shot("review");
   await ev(`document.querySelector(${JSON.stringify(key("yes"))}).click()`); await sleep(400);
