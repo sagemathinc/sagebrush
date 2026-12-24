@@ -131,3 +131,11 @@ for n, B in (('QQ[[x]]', QQ[['x']]), ('QQ((x))', LaurentSeriesRing(QQ, 'x')), ('
             show(f'{n} {S}({v})', lambda: S(v))
         if n in ('GF9', 'QQ(s)', 'Zp', 'K'):
             show(f'{n} {S}({e})', lambda: S(e))
+
+# such a vector beside others
+for n, B in (('QQ', QQ), ('ZZ', ZZ), ('K', K), ('AA', AA), ('RR', RR), ('RealField(100)', RealField(100)), ('CDF', CDF), ('GF5', GF(5)), ('GF9', GF(9, 'b')), ('Zp', Zp(5, 3)), ('QQ[s]', QQ['s'])):
+    P = B['t']; g = P.gen(); u, v = vector(P, [g, 1]), vector(P, [t, 1])
+    for m, f in (('v == u', lambda: v == u), ('u == v', lambda: u == v), ('v != u', lambda: v != u), ('v == (1, 2)', lambda: v == vector([1, 2])), ('v == (g + 1, 1)', lambda: v == vector(P, [g + 1, 1])),
+                 ('v + u', lambda: v + u), ('v - u', lambda: v - u), ('v*u', lambda: v*u), ('g*v', lambda: g*v), ('3*v', lambda: 3*v), ('-v', lambda: -v), ('v == 0', lambda: v == 0), ('v - v == 0', lambda: v - v == 0)):
+        if (n, m) != ('QQ[s]', 'g*v'):
+            show(f'vectors over {n}[t]: {m}', f)

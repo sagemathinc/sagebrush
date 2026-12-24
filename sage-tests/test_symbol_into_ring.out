@@ -1342,3 +1342,145 @@ QQbar Laurent Series Ring in t over Algebraic Field(t*w) -> TypeError
 QQbar Laurent Series Ring in t over Algebraic Field(pi) -> TypeError
 QQbar Laurent Series Ring in t over Algebraic Field(t*x) -> TypeError
 QQbar Laurent Series Ring in t over Algebraic Field(s*t) -> TypeError
+vectors over QQ[t]: v == u -> True
+vectors over QQ[t]: u == v -> True
+vectors over QQ[t]: v != u -> False
+vectors over QQ[t]: v == (1, 2) -> False
+vectors over QQ[t]: v == (g + 1, 1) -> False
+vectors over QQ[t]: v + u -> (2*t, 2)
+vectors over QQ[t]: v - u -> (0, 0)
+vectors over QQ[t]: v*u -> t^2 + 1
+vectors over QQ[t]: g*v -> (t^2, t)
+vectors over QQ[t]: 3*v -> (3*t, 3)
+vectors over QQ[t]: -v -> (-t, -1)
+vectors over QQ[t]: v == 0 -> False
+vectors over QQ[t]: v - v == 0 -> True
+vectors over ZZ[t]: v == u -> True
+vectors over ZZ[t]: u == v -> True
+vectors over ZZ[t]: v != u -> False
+vectors over ZZ[t]: v == (1, 2) -> False
+vectors over ZZ[t]: v == (g + 1, 1) -> False
+vectors over ZZ[t]: v + u -> (2*t, 2)
+vectors over ZZ[t]: v - u -> (0, 0)
+vectors over ZZ[t]: v*u -> t^2 + 1
+vectors over ZZ[t]: g*v -> (t^2, t)
+vectors over ZZ[t]: 3*v -> (3*t, 3)
+vectors over ZZ[t]: -v -> (-t, -1)
+vectors over ZZ[t]: v == 0 -> False
+vectors over ZZ[t]: v - v == 0 -> True
+vectors over K[t]: v == u -> True
+vectors over K[t]: u == v -> True
+vectors over K[t]: v != u -> False
+vectors over K[t]: v == (1, 2) -> False
+vectors over K[t]: v == (g + 1, 1) -> False
+vectors over K[t]: v + u -> (2*t, 2)
+vectors over K[t]: v - u -> (0, 0)
+vectors over K[t]: v*u -> t^2 + 1
+vectors over K[t]: g*v -> (t^2, t)
+vectors over K[t]: 3*v -> (3*t, 3)
+vectors over K[t]: -v -> (-t, -1)
+vectors over K[t]: v == 0 -> False
+vectors over K[t]: v - v == 0 -> True
+vectors over AA[t]: v == u -> True
+vectors over AA[t]: u == v -> True
+vectors over AA[t]: v != u -> False
+vectors over AA[t]: v == (1, 2) -> False
+vectors over AA[t]: v == (g + 1, 1) -> False
+vectors over AA[t]: v + u -> (2*t, 2)
+vectors over AA[t]: v - u -> (0, 0)
+vectors over AA[t]: v*u -> t^2 + 1
+vectors over AA[t]: g*v -> (t^2, t)
+vectors over AA[t]: 3*v -> (3*t, 3)
+vectors over AA[t]: -v -> (-t, -1)
+vectors over AA[t]: v == 0 -> False
+vectors over AA[t]: v - v == 0 -> True
+vectors over RR[t]: v == u -> True
+vectors over RR[t]: u == v -> True
+vectors over RR[t]: v != u -> False
+vectors over RR[t]: v == (1, 2) -> False
+vectors over RR[t]: v == (g + 1, 1) -> False
+vectors over RR[t]: v + u -> (2.00000000000000*t, 2.00000000000000)
+vectors over RR[t]: v - u -> (0, 0)
+vectors over RR[t]: v*u -> t^2 + 1.00000000000000
+vectors over RR[t]: g*v -> (t^2, t)
+vectors over RR[t]: 3*v -> (3.00000000000000*t, 3.00000000000000)
+vectors over RR[t]: -v -> (-t, -1.00000000000000)
+vectors over RR[t]: v == 0 -> False
+vectors over RR[t]: v - v == 0 -> True
+vectors over RealField(100)[t]: v == u -> True
+vectors over RealField(100)[t]: u == v -> True
+vectors over RealField(100)[t]: v != u -> False
+vectors over RealField(100)[t]: v == (1, 2) -> False
+vectors over RealField(100)[t]: v == (g + 1, 1) -> False
+vectors over RealField(100)[t]: v + u -> (2.0000000000000000000000000000*t, 2.0000000000000000000000000000)
+vectors over RealField(100)[t]: v - u -> (0, 0)
+vectors over RealField(100)[t]: v*u -> t^2 + 1.0000000000000000000000000000
+vectors over RealField(100)[t]: g*v -> (t^2, t)
+vectors over RealField(100)[t]: 3*v -> (3.0000000000000000000000000000*t, 3.0000000000000000000000000000)
+vectors over RealField(100)[t]: -v -> (-t, -1.0000000000000000000000000000)
+vectors over RealField(100)[t]: v == 0 -> False
+vectors over RealField(100)[t]: v - v == 0 -> True
+vectors over CDF[t]: v == u -> True
+vectors over CDF[t]: u == v -> True
+vectors over CDF[t]: v != u -> False
+vectors over CDF[t]: v == (1, 2) -> False
+vectors over CDF[t]: v == (g + 1, 1) -> False
+vectors over CDF[t]: v + u -> (2.0*t, 2.0)
+vectors over CDF[t]: v - u -> (0, 0)
+vectors over CDF[t]: v*u -> t^2 + 1.0
+vectors over CDF[t]: g*v -> (t^2, t)
+vectors over CDF[t]: 3*v -> (3.0*t, 3.0)
+vectors over CDF[t]: -v -> (-t, -1.0)
+vectors over CDF[t]: v == 0 -> False
+vectors over CDF[t]: v - v == 0 -> True
+vectors over GF5[t]: v == u -> True
+vectors over GF5[t]: u == v -> True
+vectors over GF5[t]: v != u -> False
+vectors over GF5[t]: v == (1, 2) -> False
+vectors over GF5[t]: v == (g + 1, 1) -> False
+vectors over GF5[t]: v + u -> (2*t, 2)
+vectors over GF5[t]: v - u -> (0, 0)
+vectors over GF5[t]: v*u -> t^2 + 1
+vectors over GF5[t]: g*v -> (t^2, t)
+vectors over GF5[t]: 3*v -> (3*t, 3)
+vectors over GF5[t]: -v -> (4*t, 4)
+vectors over GF5[t]: v == 0 -> False
+vectors over GF5[t]: v - v == 0 -> True
+vectors over GF9[t]: v == u -> True
+vectors over GF9[t]: u == v -> True
+vectors over GF9[t]: v != u -> False
+vectors over GF9[t]: v == (1, 2) -> False
+vectors over GF9[t]: v == (g + 1, 1) -> False
+vectors over GF9[t]: v + u -> (2*t, 2)
+vectors over GF9[t]: v - u -> (0, 0)
+vectors over GF9[t]: v*u -> t^2 + 1
+vectors over GF9[t]: g*v -> (t^2, t)
+vectors over GF9[t]: 3*v -> (0, 0)
+vectors over GF9[t]: -v -> (2*t, 2)
+vectors over GF9[t]: v == 0 -> False
+vectors over GF9[t]: v - v == 0 -> True
+vectors over Zp[t]: v == u -> True
+vectors over Zp[t]: u == v -> True
+vectors over Zp[t]: v != u -> False
+vectors over Zp[t]: v == (1, 2) -> False
+vectors over Zp[t]: v == (g + 1, 1) -> False
+vectors over Zp[t]: v + u -> ((2 + O(5^3))*t, 2 + O(5^3))
+vectors over Zp[t]: v - u -> (O(5^3)*t, O(5^3))
+vectors over Zp[t]: v*u -> (1 + O(5^3))*t^2 + 1 + O(5^3)
+vectors over Zp[t]: g*v -> ((1 + O(5^3))*t^2, (1 + O(5^3))*t)
+vectors over Zp[t]: 3*v -> ((3 + O(5^3))*t, 3 + O(5^3))
+vectors over Zp[t]: -v -> ((4 + 4*5 + 4*5^2 + O(5^3))*t, 4 + 4*5 + 4*5^2 + O(5^3))
+vectors over Zp[t]: v == 0 -> False
+vectors over Zp[t]: v - v == 0 -> True
+vectors over QQ[s][t]: v == u -> True
+vectors over QQ[s][t]: u == v -> True
+vectors over QQ[s][t]: v != u -> False
+vectors over QQ[s][t]: v == (1, 2) -> False
+vectors over QQ[s][t]: v == (g + 1, 1) -> False
+vectors over QQ[s][t]: v + u -> (2*t, 2)
+vectors over QQ[s][t]: v - u -> (0, 0)
+vectors over QQ[s][t]: v*u -> t^2 + 1
+vectors over QQ[s][t]: 3*v -> (3*t, 3)
+vectors over QQ[s][t]: -v -> (-t, -1)
+vectors over QQ[s][t]: v == 0 -> False
+vectors over QQ[s][t]: v - v == 0 -> True

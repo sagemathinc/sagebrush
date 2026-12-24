@@ -857,6 +857,13 @@ def _complexified(R):
     return R if k[0] else sa.ComplexField(k[2])
 
 
+def _other_polynomials(R):
+    """Whether R is a polynomial ring, or the fraction field of one, that _vector_pushout doesn't model."""
+    import _sage_matrix
+    A = R.ring() if type(R).__name__ == "_FractionField" else R
+    return type(A).__name__ in ("PolynomialRingInexact", "PolynomialRing_ff_", "PolynomialRing_padic_", "_TowerRing") and not _sage_matrix._poly_base(R)
+
+
 def _vector_pushout(R, S):
     """The ring in which vectors over R and over S meet (their sum, product
     and cross product lie over it), as Sage's coercion finds it; None when
@@ -1329,6 +1336,9 @@ def _coerced_eq(x, y):
         r = _nf()._nf_eq(x, y, R, b[1], rows, b[2])
         if r is not None:
             return r
+    if kind == "vector" and (_other_polynomials(R) or _other_polynomials(b[1])):
+        # (the entries' own comparison: vector(RR['t'], [t, 1]) beside a vector whose ring was read off its entries)
+        return all(bool(u == v) for u, v in zip(_entries(rows), _entries(b[2])))
     P = _vector_pushout(R, b[1])
     if P is None:
         return False
