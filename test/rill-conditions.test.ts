@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 
@@ -9,6 +9,9 @@ import { spawnSync } from "node:child_process";
 
 const CLI = __dirname + "/../src/cli.js";
 const ROOT = __dirname + "/../..";
+// A module's first import compiles it, up to 4.7 MB beside what a memory test measures: compiled before the tests, for a
+// fresh checkout.
+before(() => { spawnSync("python3", ["-I", "-m", "compileall", "-q", "lib/_rill"], { cwd: ROOT }); });
 const PROGRAMS: [string, string, string][] = [
  ["cat(\"a\\n\"); tryCatch(socketSelect(1, 1, sum), error = function(e) \"fallback\")\n", "a\n", "could not find function \"socketSelect\" (R has it: not implemented in Sagebrush yet)"],
  ["tryCatch(socketSelect, error = function(e) \"fallback\")\n", "", "object 'socketSelect' not found (R has it: not implemented in Sagebrush yet)"],

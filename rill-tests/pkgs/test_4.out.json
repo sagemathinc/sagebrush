@@ -1,0 +1,49 @@
+{
+ "cases": [
+  {
+   "id": "package-parts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: there is no package called ‘nopkg’ \nE: 'package' must be of length 1 \nE: 'package' must be of length 1 \nE: 'package' must be of length 1 \nE: 'package' must be of length 1 \nE: 'package' must be of length 1 \nE: 'package' must be of length 1 \nE: there is no package called ‘3’ \n"
+  },
+  {
+   "id": "require-parts",
+   "status": 0,
+   "stderr": "character(0)\nFailed with error:  ‘'package' must be of length 1’\n",
+   "stdout": "E: the condition has length > 1 \nE: the condition has length > 1 \n"
+  },
+  {
+   "id": "library-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "only logical quietly [1] FALSE\nonly package logical [1] FALSE\nlogical [1] TRUE\n"
+  },
+  {
+   "id": "require-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "only quietly [1] FALSE\nonly [1] TRUE\n"
+  },
+  {
+   "id": "library-visible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "argument-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: only \nE: package \nE: logical \nE: quietly \nE: quietly \n"
+  },
+  {
+   "id": "suppress-given-back",
+   "status": 0,
+   "stderr": "Loading required package: nopkg\nWarning message:\nthere is no package called ‘nopkg’ \n",
+   "stdout": "E: in it \n[1] \"back\"\n[1] 1\n"
+  }
+ ],
+ "file": "rill-tests/pkgs/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -388,10 +388,10 @@ def summary_lm(sess, obj, call=None):
         r2, adj, fstat = _explained(f, resid.data, rank, rdf, 1 if intercept else 0) if numdf else (0.0, 0.0, None)
         if rdf:
             from .stats import _var
-            from .summary import _ld_mean
+            from .summary import _mean
             # (no weights, rank or intercept in it, and no warning when both sides are 0 or Inf, or for a single value, whose
             # variance is NA: rill-tests/lm/test_5.R)
-            centre, spread = _ld_mean(lambda: iter(f), len(f)), _var(f, False)
+            centre, spread = _mean(lambda: iter(f), len(f)), _var(f, False)
             if spread is not None and resvar < PERFECT_FIT * (centre * centre + spread):
                 sess.warn("essentially perfect fit: summary may be unreliable", method_call(call, "summary.lm"))
     k = len(rows)

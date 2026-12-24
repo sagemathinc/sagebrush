@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -14,6 +14,9 @@ import { requestCtrlC } from "../src/runtime/interrupt";
 // pin Rill's boundary: gated file reads and writes, no network or process access, the memory discipline, and
 // Stop never swallowed.
 const ROOT = join(__dirname, "..", "..");
+// A module's first import compiles it, up to 4.7 MB beside what a memory test measures: compiled before the tests, for a
+// fresh checkout.
+before(() => { spawnSync("python3", ["-I", "-m", "compileall", "-q", "lib/_rill"], { cwd: ROOT }); });
 const CLI = join(__dirname, "..", "src", "cli.js");
 // (the names R exports, catalog/rill/upstream.txt)
 const R_NAMES = new Set(readFileSync(join(ROOT, "catalog", "rill", "upstream.txt"), "utf8").split("\n").filter((l) => !l.startsWith("#") && l.includes("::")).map((l) => l.slice(l.indexOf("::") + 2).trim()));
@@ -1212,6 +1215,78 @@ print(json.dumps(r))
   assert.deepEqual(got, { small: 1 << 20, alone: 16, at: 256 * 1024 * 1024, past: "refused", open: 0 });
 });
 
+// A loop that holds more than SMALL_BYTES makes a small reservation for each element: one reading of the host's memory
+// serves many of them, 1 MiB together at most, and only a reading just taken refuses.
+test("§8.5: small reservations share a reading of the host's memory, and a refusal rests on a new one", () => {
+  const got = py(`
+import json
+import _capacity, _memguard
+from _rill import mem
+readings, free, now = [0], [1 << 40], [1000.0]
+_capacity.capacity = lambda: readings.__setitem__(0, readings[0] + 1)
+_capacity.effective_guard_bytes = lambda rec: free[0]
+class Clock:
+    monotonic = staticmethod(lambda: now[0])
+mem.time = Clock
+r, S = {}, mem.SMALL_BYTES
+def read(n, size=1024):
+    before = readings[0]
+    for _ in range(n):
+        with mem.Reservation(size, 0, "small"):
+            pass
+    return readings[0] - before
+def refused(need):
+    # [refused, readings taken]
+    before = readings[0]
+    try:
+        with mem.Reservation(need, 0, "one"):
+            return [False, readings[0] - before]
+    except _memguard.SagebrushMemoryError:
+        return [True, readings[0] - before]
+with mem.Reservation(2 * S, 0, "held"):
+    r["ten"] = read(10)
+    r["4 MiB of them"] = read(4096)
+    now[0] += 1
+    r["after a while"] = read(1)
+    # (what is large is always measured anew, and so is the next one after it)
+    free[0] = 5 * S
+    r["large"] = [refused(3 * S + 1), refused(3 * S), refused(1)]
+    # (1 MiB on one reading, to the byte: 1024 of 1 KiB, and the next takes a new one)
+    now[0] += 1
+    r["to the byte"] = [read(1024), read(1)]
+    now[0] += 1
+    read(1024)
+    free[0] = 0
+    r["1 MiB after 1 MiB"] = refused(S)
+    # (memory goes, unseen by the reading: what was given back since still counts against it)
+    free[0], now[0] = 2 * S + 64 * 1024, now[0] + 1
+    read(1)
+    free[0] = 0
+    r["on the old reading"] = next(i for i in range(1000) if refused(1024)[0])
+    # (it stays free: nothing is refused for what was given back)
+    free[0], now[0] = 2 * S + 64 * 1024, now[0] + 1
+    r["it stays free"] = read(1000)
+    # (no figure: read as rarely, and the cap for one operation still holds)
+    free[0], now[0] = None, now[0] + 1
+    r["no figure"] = [read(1000), refused(mem.UNMEASURED_OPERATION_BYTES)[0]]
+# (a part within an open one is taken off once: what is needed in all is enough, a byte less isn't)
+def nested(n):
+    now[0] += 1
+    free[0] = n
+    with mem.Reservation(1040000, 0, "outer"):
+        return [refused(104000)[0] for _ in range(3)]
+r["nested"] = [nested(1144000), nested(1143999)]
+# (alone, a small one isn't measured)
+r["alone"] = refused(S)
+r["open"] = mem.open_bytes()
+print(json.dumps(r))
+`);
+  // (it stays free: a new reading whenever 64 KiB have been given back, 1000 / 64)
+  assert.deepEqual(got, { ten: 1, "4 MiB of them": 4, "after a while": 1, large: [[true, 1], [false, 1], [false, 1]],
+    "to the byte": [1, 1], "1 MiB after 1 MiB": [true, 1], "on the old reading": 63, "it stays free": 16,
+    "no figure": [1, true], nested: [[false, false, false], [true, true, true]], alone: [false, 0], open: 0 });
+});
+
 // print(max =) of a matrix, with or without element names, that max doesn't shorten prints as without it
 // (R 4.5.3: the matrix, then attr(,"names") and the names); one max shortens is still refused.
 test("print(max =) of a named matrix it doesn't shorten prints the matrix and its names", () => {
@@ -2371,6 +2446,8 @@ for code in ['y <- gsub("a", "0123456789", s)', 'y <- gsub("", "--", s)', 'y <- 
              'y <- strsplit(s, ",")', 'y <- strsplit(s, "")', 'y <- strsplit(v, ",")', 'y <- gregexpr("a", s)',
              'y <- gregexpr("a", v)', 'y <- chartr("a-z", "A-Z", v)', 'y <- chartr("a", "😀", s)',
              'y <- grep("a", rep(v, 5))', 'y <- grep("a", rep(v, 5), invert = TRUE)', 'y <- regmatches(v, regexpr("a", v))', 'y <- regmatches(s, gregexpr("a", s), invert = TRUE)',
+             'y <- gsub("a?(,a)?", "0123456789", s)', 'y <- strsplit(s, "(,|,a?,)")', 'y <- gregexpr("a?(,a)?", s)', 'y <- regexpr("a?(a,)?", rep(v, 5))', 'y <- gsub("a?(a,)?", "-", s)', 'y <- gregexpr("a?(a,)?", s)',
+             'y <- grepl("([a-m]*n[a-z]{20}[x-z])+$", paste(sample(letters, 1e5, TRUE), collapse = ""))',
              'y <- gsub("x?a|a", "-", s)', 'y <- strsplit(s, "a*,a*")', 'y <- sub("a*,?a*", "-", v)',
              'y <- gsub("[a]", "0123456789", s)', 'y <- gsub("([a])", "<\\\\\\\\1>", s)', 'y <- gsub("x*", "-", s)', 'y <- strsplit(s, "[,]")',
              'y <- strsplit(v, "[,]")', 'y <- strsplit(s, "x*")', 'y <- grepl("[b]", rep(v, 5))', 'y <- regexpr("[b]", rep(v, 5))', 'y <- regexpr("(a)(,)", v, perl = TRUE)',
@@ -2394,7 +2471,7 @@ for code in ['gsub("a", b, s)', 'gsub("", b, s)', 'strrep("ab", 1e9)', 'strrep(r
              'gregexpr("", rep(s, 100))', 'gsub("[a]", b, s)', 'strsplit(rep(s, 2), "x*")']:
     res["refused"][code] = measure(code)
 mem._allowance = lambda: (max(0, 2000000 - mem.open_bytes()), None)
-for code in ['strsplit(uz, z, fixed = TRUE)', 'grepl("[a]", uz)', 'grepl("^$", uz)', 'regmatches(en, er) <- "z"', 'regmatches(en, eg) <- "z"']:
+for code in ['strsplit(uz, z, fixed = TRUE)', 'grepl("[a]", uz)', 'grepl("^$", uz)', 'grepl("((a?a){150}){10}", "a")', 'regmatches(en, er) <- "z"', 'regmatches(en, eg) <- "z"']:
     res["refused"][code] = measure(code)
 print(json.dumps(res))
 `;
@@ -2431,8 +2508,8 @@ import _rill
 _rill.run_cases([["start", "paste(1)"]])
 loaded = "_rill.textfns" in sys.modules
 x = '{cat("ran"); "a"}'
-now = ['grepl("(a+)+$", %s)' % x, 'sub("a?(ab)?", %s, "a")' % x, 'gsub("(a)\\\\\\\\1", "", %s)' % x, 'grep("(a|a)*b", %s)' % x,
-       'regexpr("(a*)*", %s)' % x, 'gregexpr("a?(ab)?", %s)' % x, 'strsplit(%s, "(a*)*")' % x, 'sub("(.*?)-", "", %s, fixed = FALSE)' % x,
+now = ['grepl("(a+)\\\\\\\\1$", %s)' % x, 'sub("a?(ab)?", "\\\\\\\\1", %s)' % x, 'gsub("(a)\\\\\\\\1", "", %s)' % x, 'grep("(?>a|b)c", %s, perl = TRUE)' % x,
+       'regexpr("(a+)+$", %s, perl = TRUE)' % x, 'gregexpr("\\\\\\\\b(a|ab)*", %s)' % x, 'strsplit(%s, "^(a*)*")' % x, 'sub("(.*?)-", "", %s, fixed = FALSE)' % x,
        'gsub("a++", "", %s, perl = TRUE)' % x, 'regexec("(a|ab)(c|bcd)", %s, ignore.case = TRUE)' % x,
        'grepl("a", %s, fixed = TRUE, useBytes = TRUE)' % x,
        'grepl("é", %s, ignore.case = TRUE)' % x, 'gsub("\\\\\\\\W{2}", "é", %s)' % x, 'grepl("[^B-b]", %s, ignore.case = TRUE)' % x, 'grepl("\\\\\\\\1(a)", %s)' % x,
@@ -2440,12 +2517,13 @@ now = ['grepl("(a+)+$", %s)' % x, 'sub("a?(ab)?", %s, "a")' % x, 'gsub("(a)\\\\\
        'grepl("a++", %s, perl = TRUE)' % x, 'grepl("(a)\\\\\\\\1", %s, ignore.case = FALSE)' % x,
        'sub("%s", "", %s)' % ("a" * 1464, x), 'grepl("%sa", %s)' % ("a|" * 900, x), 'sub("(%s)", "", %s)' % ("a" * 1400, x),
        'grepl("(?:(?:ab){255}){255}", %s, perl = TRUE)' % x, 'grepl("(?<=(?:(?:a{255}){255}){255})b", %s, perl = TRUE)' % x]
-later = ['p <- "(a*)*"; grepl(p, %s)' % x, 'regexec("a", %s, perl = T)' % x, 'grepl("a++", %s, perl = T)' % x, 'grepl("(a)\\\\\\\\1", %s, ignore.case = F)' % x, 'grepl("(?=(?:a|a){30}c)", {cat("ran"); strrep("a", 40)}, perl = TRUE)',
-         'gsub("([a-z]+[0-9])+", "", {cat("ran"); strrep("x", 1e5)})', 'grepl("(a{255}){255}b", {cat("ran"); strrep("a", 1e6)})',
-         'strsplit({cat("ran"); strrep("a", 63000)}, "^(.*[xy])?", perl = TRUE)', 'grepl("[ab]{1,60}\\\\\\\\b", {cat("ran"); strrep("a", 1e6)})',
-         'cat("ran"); P <- paste(rep(paste0(c(letters, LETTERS, 0:9), "?", collapse = ""), 4), collapse = ""); strsplit("a", c("a", paste0(P, 1:20)))', 'sub("(b|c|cc)(b|c|cc)", "-", {cat("ran"); "bccc"})', 'strsplit({cat("ran"); "aaba"}, "(b|a.a?)a*")',
-         'i <- TRUE; regexpr("(a*)*", %s, ignore.case = i)' % x, 'strsplit(%s, c("b", "(a*)*"))' % x + '; strsplit(c("a", "b"), c("b", "(a*)*"))',
-         'grepl(paste0(strrep("(?:b|c|d|)", 100), "Q"), {cat("ran"); rep("", 1e6)}, perl = TRUE)', 'f <- factor(rep("bb", 3), levels = c("bb", "é")); cat("ran"); grepl("\\\\\\\\W{2}", f)',
+later = ['p <- "(a*)*c"; gsub(p, "\\\\\\\\1", %s)' % x, 'regexec("a", %s, perl = T)' % x, 'grepl("a++", %s, perl = T)' % x, 'grepl("(a)\\\\\\\\1", %s, ignore.case = F)' % x, 'grepl("(?=(?:a|a){30}c)", {cat("ran"); strrep("a", 40)}, perl = TRUE)',
+         'gsub("([a-z]+[0-9])+", "\\\\\\\\1", {cat("ran"); strrep("x", 1e5)})', 'grepl("(a{255}){255}b", {cat("ran"); strrep("a", 1e6)})',
+         'strsplit({cat("ran"); strrep("a", 63000)}, "^(.*[xy])?", perl = TRUE)', 'gsub("[ab]{1,60}\\\\\\\\b", "", {cat("ran"); strrep("a", 1e6)})',
+         'gsub("a|a.*b", "-", {cat("ran"); strrep("a", 2e4)})', 'sub("(a|(a{255}){11})", "-", {cat("ran"); strrep("a", 3000)})',
+         'sub("(b|c|cc)(b|c|cc)", "-", {cat("ran"); "bccc"})', 'strsplit({cat("ran"); "aaba"}, "(b|a.a?)a*")',
+         'i <- TRUE; regexpr("(a)\\\\\\\\1", %s, ignore.case = i)' % x, 'strsplit(%s, c("b", "^(a*)*"))' % x + '; strsplit(c("a", "b"), c("b", "^(a*)*"))',
+         'sub(paste0(strrep("(b|c|d|)", 100), "Q"), "\\\\\\\\1", {cat("ran"); rep("", 1e6)}, perl = TRUE)', 'f <- factor(rep("bb", 3), levels = c("bb", "é")); cat("ran"); grepl("\\\\\\\\W{2}", f)',
          'grepl("(a", {cat("ran"); factor(c("a", "a"))})', 'grep("(a", {cat("ran"); factor(c("a", "a"))}, perl = TRUE)']
 print(json.dumps([loaded, _rill.run_cases([["now", c] for c in now] + [["later", c] for c in later])]))
 `;
@@ -2453,7 +2531,7 @@ print(json.dumps([loaded, _rill.run_cases([["now", c] for c in now] + [["later",
   assert.equal(r.status, 0, r.stderr);
   const [loaded, rows] = JSON.parse(r.stdout.trim().split("\n").pop()!);
   assert.equal(loaded, false, "textfns isn't loaded by a session that doesn't use it");
-  assert.equal(rows.length, 42);
+  assert.equal(rows.length, 43);
   for (const { id, stdout, stderr, status } of rows) {
     assert.match(stderr, /^Error: Sagebrush's R doesn't support \w+\(\) with [^\n]* yet\n$|^Error: Sagebrush's R doesn't support \w+\((useBytes|perl) = TRUE\) yet\n$/);
     assert.equal(status, 1);
@@ -4068,12 +4146,10 @@ cases = {
   # widest column, and the grouping column)
   "aggregate(x, list(j), length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 32 + 50 * 32,
   "aggregate(z ~ j, FUN = length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 64 + 50 * 32,
-  # (merge: the plan, merge.PLAN_COL_BYTES a column; then each row's key, a double, and merge.KEY_ROW_BYTES a row;
-  # then, the largest, the result: 50 rows of one double column and their automatic row names, each row's sort key
-  # (a double) and merge.PAIR_BYTES, the column's PLAN_COL_BYTES, and the plan and the first step's KEY_ROW_BYTES a
-  # row still held, with its names' characters: "a" each side and the longer suffix, 2 * (1 + 2) at
-  # merge.NAME_CHAR_BYTES)
-  "merge(dz, dz)": 50 * 32 + 50 * 64 + 50 * 64 + 50 * 128 + 320 + 2 * 320 + 4 * 6 + 100 * 160,
+  # (merge: two columns' plan, a slot and merge._PLAN_BYTES each, no new names; the 100 rows of both sides: their key
+  # columns, the keys and the joined texts at a string each, and 6 integers a row; then the result, 50 rows of at most
+  # two columns, the key column twice, 5 integers a row, and two strings for each of the two columns)
+  "merge(dz, dz)": 2 * 8 + 2 * 512 + 100 * 3 * 136 + 6 * 100 * 32 + 50 * 2 * 136 + 50 * 2 * 136 + 5 * 50 * 32 + 4 * 136,
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
@@ -4088,9 +4164,11 @@ cases["inherits(x, ch, TRUE)"] = 2 * 32
 cases["all.vars(fxz)"] = 7 * 136 + 2 * 7 * 8
 # (I: its copy of x, classed)
 cases["I(x)"] = 50 * 32
-peak = [0]
+# (outer: what the operation's own outer reservations hold when a further one is asked for, merge()'s alone)
+peak, outer = [0], [0]
 real_enter = mem.Reservation.__enter__
 def spy(self):
+    outer[0] = mem.open_bytes()
     r = real_enter(self)
     peak[0] = max(peak[0], mem.open_bytes())
     return r
@@ -4106,7 +4184,7 @@ for src, want in cases.items():
         s.evaluate(parse(src)[0])
         short = "admitted"
     except _memguard.SagebrushMemoryError as e:
-        short = [e.need_bytes, e.limit_bytes]
+        short = [outer[0] + e.need_bytes, outer[0] + e.limit_bytes]
     out[src] = [want, at, short, mem.open_bytes()]
 # (review: rank reserves before it builds anything from x: a refused rank has built no NA flags, only counted the
 # elements it keys in one pass over z's 50, its keys being charged for those alone)
@@ -5970,8 +6048,9 @@ print(json.dumps(out))
 });
 
 // merge() of 20,000 rows on a string and a double key, and of 50,000 on a double key, all = TRUE and sorted, of one row
-// of 5,000 key columns a side, of 50,000 rows by none and no columns, and with a 100,000-character suffix or column
-// name (new name text): what it holds beyond its inputs (CPython's
+// of 5,000 key columns a side, of 50,000 rows by none and no columns, with a 100,000-character suffix or column
+// name (new name text, numbered or given again, and the warning's), and with several keys, one a factor's long label,
+// a text beyond the BMP or the row names: what it holds beyond its inputs (CPython's
 // traced memory) fits what is open at each reservation it enters, with that reservation, at each sort, set, sum and
 // zip it makes inside one, and at its peak; with no memory, merge() of 50,000 rows is refused at its first
 // reservation, before it builds anything per row
@@ -5993,7 +6072,12 @@ for src in ['a <- data.frame(s = paste0("k", 1:20000), n = (1:20000) + 0.5, v = 
             'kq <- paste(rep("q", 1000), collapse = "")', "xq <- data.frame(k = rep(kq, 100), v = 1:100)",
             "yq <- data.frame(k = rep(kq, 100), w = 1:100)",
             "e0 <- data.frame(k = numeric(0))", "rk <- data.frame(k = (1:20000) + 0.5)",
-            'kl <- paste(rep("q", 200000), collapse = "")', "ls2 <- data.frame(k = rep(kl, 2), j = 2:1)"]:
+            'kl <- paste(rep("q", 200000), collapse = "")', "ls2 <- data.frame(k = rep(kl, 2), j = 2:1)",
+            "fk <- data.frame(k = factor(rep(kq, 40)), j = 1:40)",
+            'uk <- data.frame(k = rep(paste0(kl, "\u{1F600}"), 10), j = 1:10)',
+            "rl <- data.frame(j = 1:10, row.names = paste0(kl, 1:10))",
+            "f0 <- data.frame(k = 1)", "f1 <- data.frame(k = 1, v = 11)", "inc <- (1:50000) + 0.25",
+            "flags <- rep(TRUE, 50000)"]:
     s.evaluate(parse(src)[0])
 # (one row of 5,000 key columns each side: merge's plan is a column at a time)
 from _rill.values import RVector
@@ -6004,8 +6088,18 @@ for nm, v in (("l1", 10.0), ("l2", 20.0)):
 for nm in ("wx", "wy"):
     s.globals[nm] = make_df([RVector("double", [float(i)]) for i in range(5000)], ["k%d" % i for i in range(5000)],
                             _auto_rows(1))
+# (ten columns of one long name; ten named v; 20,000 columns)
+def named(names):
+    return make_df([RVector("double", [1.0]) for _ in names], names, _auto_rows(1))
+s.globals["rn"] = named(["k"] + ["v" * 100000] * 10)
+s.globals["rv"] = named(["k"] + ["v"] * 10)
+s.globals["ky"] = named(["v" * 100000 + ".y", "j"])
+s.globals["ny"] = named(["k", "j", "v" * 100000 + ".y"])
+s.globals["wide"] = named(["k%d" % i for i in range(20000)])
 out = {}
 real_enter = mem.Reservation.__enter__
+# (reading the machine's free memory takes a buffer of its own for a moment, 128 KB, which isn't merge's)
+mem._allowance = lambda: (1 << 40, None)
 tracemalloc.start()
 worst = [None]
 def note(over):
@@ -6023,7 +6117,10 @@ def sampled(f):
     return run
 for src in ["merge(a, b, all = TRUE)", "merge(p, q, all = TRUE)", "merge(wx, wy)", "merge(zx, zy)",
             'merge(s1, s2, by = "k", suffixes = c(sf, ".y"))', 'merge(l1, l2, by = "k")',
-            "merge(xq, yq)", "merge(e0, rk)", "merge(ls2, ls2)"]:
+            "merge(xq, yq)", "merge(e0, rk)", "merge(ls2, ls2)", "merge(fk, fk, sort = FALSE)", "merge(fk, fk)",
+            "merge(uk, uk, sort = FALSE)", 'merge(rl, rl, by = c("row.names", "j"))',
+            'merge(rv, f1, by = "k", suffixes = c(sf, ".y"))', "merge(rn, f0)", "merge(f0, rn)",
+            "merge(rn, rn, by = 1)", 'merge(ky, ny, by.x = 1, by.y = "k")', "merge(p, q, incomparables = inc)"]:
     e = parse("r <- " + src)[0]
     s.evaluate(e)
     s.evaluate(parse("rm(r)")[0])
@@ -6049,17 +6146,29 @@ def enter(self):
     return real_enter(self)
 mem.SMALL_BYTES = 0
 mem._allowance = lambda: (0, None)
-src = "merge(p, q)"
-mem.Reservation.__enter__ = enter
+for src in ["merge(p, q)", "merge(wide, wide)", "merge(f0, f0, by = flags)"]:
+    e = parse(src)[0]
+    first.clear()
+    mem.Reservation.__enter__ = enter
+    base = tracemalloc.get_traced_memory()[0]
+    try:
+        s.evaluate(e)
+        refused = False
+    except _memguard.SagebrushMemoryError:
+        refused = True
+    finally:
+        mem.Reservation.__enter__ = real_enter
+    out[src] = [first[0] if first else None, refused, mem.open_bytes()]
+# (a by that is too long is R's error, found without a copy of it)
+mem._allowance = lambda: (10000, None)
+e = parse("merge(f0, f0, by = flags)")[0]
 base = tracemalloc.get_traced_memory()[0]
+tracemalloc.reset_peak()
 try:
-    s.evaluate(parse(src)[0])
-    refused = False
-except _memguard.SagebrushMemoryError:
-    refused = True
-finally:
-    mem.Reservation.__enter__ = real_enter
-out[src] = [first[0] if first else None, refused, mem.open_bytes()]
+    s.evaluate(e)
+    out["long by"] = ["no error", 0]
+except Exception as err:
+    out["long by"] = [getattr(err, "message", repr(err)), tracemalloc.get_traced_memory()[1] - base]
 print(json.dumps(out))
 `;
   const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
@@ -6069,15 +6178,25 @@ print(json.dumps(out))
   for (const [src, n] of [["merge(a, b, all = TRUE)", 20001], ["merge(p, q, all = TRUE)", 50000], ["merge(wx, wy)", 1],
                           ["merge(zx, zy)", 50000], ['merge(s1, s2, by = "k", suffixes = c(sf, ".y"))', 1],
                           ['merge(l1, l2, by = "k")', 1], ["merge(xq, yq)", 10000], ["merge(e0, rk)", 0],
-                          ["merge(ls2, ls2)", 2]] as const) {
+                          ["merge(ls2, ls2)", 2], ["merge(fk, fk, sort = FALSE)", 40], ["merge(fk, fk)", 40],
+                          ["merge(uk, uk, sort = FALSE)", 10], ['merge(rl, rl, by = c("row.names", "j"))', 10],
+                          ['merge(rv, f1, by = "k", suffixes = c(sf, ".y"))', 1], ["merge(rn, f0)", 1],
+                          ["merge(f0, rn)", 1], ["merge(rn, rn, by = 1)", 1],
+                          ['merge(ky, ny, by.x = 1, by.y = "k")', 1],
+                          ["merge(p, q, incomparables = inc)", 50000]] as const) {
     const [over, rows] = got[src];
     assert.equal(rows, n, `${src}: the merge is built`);
     assert.ok(over <= 4096, `${src}: ${over} bytes held beyond the reservations`);
   }
-  const [before, refused, open] = got["merge(p, q)"];
-  assert.ok(refused, "merge(p, q): refused");
-  assert.ok(before !== null && before < 50000, `merge(p, q): ${before} bytes built before its first reservation`);
-  assert.equal(open, 0, "merge(p, q): nothing left reserved");
+  for (const [src, most] of [["merge(p, q)", 50000], ["merge(wide, wide)", 10000],
+                             ["merge(f0, f0, by = flags)", 10000]] as const) {
+    const [before, refused, open] = got[src];
+    assert.ok(refused, `${src}: refused`);
+    assert.ok(before !== null && before < most, `${src}: ${before} bytes built before its first reservation`);
+    assert.equal(open, 0, `${src}: nothing left reserved`);
+  }
+  assert.equal(got["long by"][0], "'by' must match number of columns");
+  assert.ok(got["long by"][1] < 20000, `a long by: ${got["long by"][1]} bytes`);
 });
 
 // (review of merge()) sizing the collation keys of an inner join on several keys reads the keys' own strings, never
@@ -7925,4 +8044,27 @@ print(json.dumps([st, time.monotonic() - t, mem.open_bytes(), "".join(out)]))
   assert.ok(seconds < 20, `refused after ${seconds} s`);
   assert.equal(open, 0, "nothing left open");
   assert.match(out, /^\[1\] 1023\nError: cannot allocate vector of size 256\.0 Gb/);
+});
+
+test("sapply(), mapply(), Reduce() and outer() refuse results whose class has a length(), dim(), dim<- or dimnames<- method of the program's", () => {
+  const size = "length.foo <- function(x) 2L; f <- function(i, ...) structure(i, class = \"foo\")\n", own = "simplifying results of a class with";
+  const outer = "outer() whose FUN returns a class with";
+  const rows: [string, string][] = [
+    [size + "sapply(1:2, f)", own], [size + "mapply(f, 1:2)", own], [size + "Reduce(f, 1:3, accumulate = TRUE)", own],
+    ["dim.foo <- function(x) c(1L, 2L); sapply(1:2, function(i) structure(1:2, class = \"foo\"), simplify = \"array\")", own],
+    // (hidden by a value that is no function)
+    [size + "g <- function() { length.foo <- 0; sapply(1:2, f) }; g()", own],
+    ["`dim<-.foo` <- function(x, value) 99; g <- function() { `dim<-.foo` <- 0; outer(1, 2, function(x, y) structure(x + y, class = \"foo\")) }; g()", outer],
+    ["`dim<-.foo` <- function(x, value) 99; outer(1, 2, function(x, y) structure(x + y, class = \"foo\"))", outer],
+    ["`dimnames<-.foo` <- function(x, value) 99; outer(c(a = 1), 2, function(x, y) structure(x + y, class = \"foo\"))", outer],
+  ];
+  const r = spawnSync("python3", ["-I", "-B", "-c", `
+import json, sys
+sys.path.insert(0, "lib")
+import _rill
+print(json.dumps([[c["status"], c["stdout"], c["stderr"]] for c in _rill.run_cases([[str(i), p + "\\n"] for i, p in enumerate(json.load(sys.stdin))])]))
+`], { cwd: ROOT, encoding: "utf8", input: JSON.stringify(rows.map(([p]) => p)), timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!) as [number, string, string][];
+  assert.deepEqual(got.map(([status, out, err], i) => [status, out, err.includes(`doesn't support ${rows[i][1]}`)]), rows.map(() => [1, "", true]), JSON.stringify(got));
 });
