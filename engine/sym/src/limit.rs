@@ -60,8 +60,20 @@ pub fn try_limit(e: &Expr, x: &str, a: &Expr, dir: Dir) -> R<Expr> {
         }
     }
     // division by zero is an infinity here, never an error to recover from
-    soft(|| lim(e, x, a, dir, 0)).map(|r| tidy(&r))
+    soft(|| {
+        lim(e, x, a, dir, 0).or_else(|err| if slow_series(e, x, a) { series_limit(e, x, a, dir).ok().flatten().ok_or(err) } else { Err(err) })
+    })
+    .map(|r| tidy(&r))
 }
+
+/// Whether a power series of e at a has many terms to go through, those of a
+/// high power at infinity: it is the last thing tried.
+fn slow_series(e: &Expr, x: &str, a: &Expr) -> bool {
+    a.is_infinite() && has_power(e, x, HIGH_POWER)
+}
+
+/// The powers a power series is not tried first with.
+const HIGH_POWER: f64 = 16.0;
 
 /// abs or sign of something that depends on x (abs(y) is a constant here).
 fn has_abs(e: &Expr, x: &str) -> bool {
@@ -227,6 +239,11 @@ fn sum_of_limits(ls: Vec<Expr>) -> Option<Expr> {
 /// Whether gamma or factorial of something in x is in e.
 fn has_gamma(e: &Expr, x: &str) -> bool {
     matches!(&e.kind, Kind::Fun(Fun::Gamma | Fun::Factorial, a) if depends(&a[0], x)) || e.children().iter().any(|c| has_gamma(c, x))
+}
+
+/// Whether a power past the given one of something in x is in e.
+fn has_power(e: &Expr, x: &str, most: f64) -> bool {
+    matches!(&e.kind, Kind::Pow(b, p) if depends(b, x) && p.as_rat().is_some() && crate::eval::to_f64(p).is_none_or(|v| v.abs() > most)) || e.children().iter().any(|c| has_power(c, x, most))
 }
 
 /// Whether e has gamma or factorial at one of its poles at a, or where that
@@ -462,8 +479,9 @@ fn lim(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> R<Expr> {
             return Ok(v);
         }
     }
-    // (gamma off its poles, before a power series, whose gamma terms grow fast)
-    if depth == 0 && has_gamma(e, x) {
+    // (gamma off its poles, before a power series, whose gamma terms grow fast;
+    // and high powers, whose series has as many terms to go through)
+    if depth == 0 && has_gamma(e, x) || has_power(e, x, HIGH_POWER) {
         if let Some(v) = crate::gruntz::gruntz(e, x, a, dir) {
             return Ok(v);
         }
@@ -477,7 +495,7 @@ fn lim(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> R<Expr> {
     }
     // 2. series at the point (not across a branch cut: the expansion is
     // that of one side)
-    if !(is_finite_value(a) && crosses_cut(e, x, a)) {
+    if !(is_finite_value(a) && crosses_cut(e, x, a)) && !slow_series(e, x, a) {
         if let Ok(Some(v)) = series_limit(e, x, a, dir) {
             return Ok(v);
         }
@@ -938,8 +956,15 @@ fn quotient_limit(n: &Expr, d: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -
     // (sin(x) has no limit for L'Hopital's rule to find)
     let (n0, d0) = if inf_inf && real_near(n, x, a, dir) && real_near(d, x, a, dir) { (unbounded_part(n, x), unbounded_part(d, x)) } else { (None, None) };
     // (and 2^x/e^sqrt(x), whose derivatives only grow)
-    if let Some(l) = rest_limit(&div(&n0.unwrap_or_else(|| n.clone()), &d0.unwrap_or_else(|| d.clone())), x, a, dir) {
+    let less = n0.is_some() || d0.is_some();
+    let rest = div(&n0.unwrap_or_else(|| n.clone()), &d0.unwrap_or_else(|| d.clone()));
+    if let Some(l) = rest_limit(&rest, x, a, dir) {
         return Ok(l);
+    }
+    // (((1 + x)^100 + sin(x))/x^100: the other rules, still without the
+    // bounded terms, whose derivatives have no limit)
+    if less {
+        return lim(&rest, x, a, dir, depth + 1);
     }
     let dn = simplify_rational(&diff(n, x));
     let dd = simplify_rational(&diff(d, x));

@@ -1,4 +1,9 @@
 {
+ "engine/sym/src/limit.rs :: drop :: lim(e, x, a, dir, 0).or_else(|err| if slow_series(e, x, a) { series_limit(e, x, a, dir).ok().flatten().ok_or(err) } else { Err(err) }) #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "Not a limit on size: the word is the mathematical limit."
+ },
  "engine/sym/src/limit.rs :: gamma_pole :: const MAX_QUOTIENT: usize = 1500; #0": {
   "class": "none",
   "owner": "symbolic limits",
@@ -39,7 +44,7 @@
   "owner": "symbolic limits",
   "reason": "L'Hopital's rule on a quotient whose derivatives only grow: a clear refusal where it ran without end (sinh(x)/e^x)."
  },
- "engine/sym/src/limit.rs :: quotient_limit :: if let Some(l) = rest_limit(&div(&n0.unwrap_or_else(|| n.clone()), &d0.unwrap_or_else(|| d.clone())), x, a, dir) { #0": {
+ "engine/sym/src/limit.rs :: quotient_limit :: if let Some(l) = rest_limit(&rest, x, a, dir) { #0": {
   "class": "none",
   "owner": "symbolic limits",
   "reason": "Not a limit on size: the word is the mathematical limit."

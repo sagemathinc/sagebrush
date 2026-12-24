@@ -28,7 +28,7 @@ const MAX_SIZE: usize = 400;
 /// The terms kept of an expansion, more where the leading ones cancel.
 const TERMS: [usize; 4] = [2, 4, 7, 11];
 /// The highest power of a sum handled.
-const MAX_POWER: i64 = 64;
+const MAX_POWER: i64 = 1000;
 /// The highest power of a sum a coefficient is simplified with: as one fraction with other functions, (1 - 1/x)^30
 /// took seconds.
 const MAX_SIMPLIFIED: f64 = 16.0;
@@ -474,10 +474,32 @@ impl G {
             Kind::Num(_) | Kind::Const(_) | Kind::Sym(_) | Kind::Add(_) | Kind::Mul(_) => true,
             Kind::Pow(b, p) => b.is_const(Const::E) || x(b) || !self.dep(b) || p.as_i64().is_some(),
             Kind::Fun(Fun::Log, a) => x(&a[0]),
-            Kind::Fun(Fun::Sin | Fun::Cos | Fun::Erf | Fun::Atan, _) => true,
+            Kind::Fun(Fun::Sin | Fun::Cos | Fun::Erf, _) => true,
+            // (atan(1/(x - 4)) jumps by pi at 4)
+            Kind::Fun(Fun::Atan, a) => self.no_poles(&a[0]),
             _ => false,
         };
         !self.dep(e) || ok && e.children().iter().all(|c| self.analytic(c))
+    }
+
+    /// By its form, without poles for x > 0: what it divides by is positive
+    /// there.
+    fn no_poles(&self, e: &Expr) -> bool {
+        let ok = match &e.kind {
+            Kind::Pow(b, p) => !self.dep(b) || p.as_i64().is_some_and(|p| p >= 0) || self.positive(b),
+            _ => true,
+        };
+        !self.dep(e) || ok && e.children().iter().all(|c| self.no_poles(c))
+    }
+
+    /// By its form, positive for all x > 0.
+    fn positive(&self, e: &Expr) -> bool {
+        match &e.kind {
+            Kind::Sym(_) => e.as_sym() == Some(&self.x),
+            Kind::Add(v) | Kind::Mul(v) => v.iter().all(|c| self.positive(c)),
+            Kind::Pow(b, _) => self.positive(b),
+            _ => !self.dep(e) && matches!(const_sign(e), Some(1)),
+        }
     }
 
     /// The leading term's exponent and coefficient, certified to be one.

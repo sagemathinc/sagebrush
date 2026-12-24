@@ -4,7 +4,7 @@
   "owner": "symbolic limits",
   "reason": "The nesting of limits inside limits; past it the method gives no answer and the older rules answer or refuse, never a wrong value."
  },
- "engine/sym/src/gruntz.rs ::  :: const MAX_POWER: i64 = 64; #0": {
+ "engine/sym/src/gruntz.rs ::  :: const MAX_POWER: i64 = 1000; #0": {
   "class": "none",
   "owner": "symbolic limits",
   "reason": "The highest power of a sum the method expands; past it the method gives no answer and the older rules answer or refuse."

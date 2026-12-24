@@ -87,7 +87,17 @@ fn by_the_fastest_part() {
         (x^2 + 4/3)^(1/3)*exp(-x)*x^3; oo; ; 0
         (sqrt(y + x) - sqrt(y))/x; 0; ; 1/2/sqrt(y)
         (log(y + x) - log(y))/x; 0; ; 1/y
-        x^y*exp(-x); oo; ; 0";
+        x^y*exp(-x); oo; ; 0
+        ((1 + x)^70 + sin(x))/x^70; oo; ; 1
+        (x*erf(x) + sin(x))/x; oo; ; 1
+        (x + sin(x))/(2 + x)^70; oo; ; 0
+        (2 + x)^70/(x*erf(x) + sin(x)); oo; ; +Infinity
+        (x^70 + sin(x))/(-2*x^2); oo; ; -Infinity
+        ((1 + 1/x)^200 - 1)*x; oo; ; 200
+        (1 + x)^65*gamma(x)*x; 0; ; 1
+        (x + sin(x))/(x*erf(x)); oo; ; 1
+        exp(-x)/(atan(1 - 4/x) + atan(x/(x - 4)) - pi/2 + exp(-x)); oo; ; 1
+        exp(-x)/(atan(1/x) + atan(x) - pi/2 + exp(-x)); oo; ; 1";
     for c in cases.lines() {
         let q: Vec<&str> = c.split(';').map(str::trim).collect();
         let at = match q[1] {
