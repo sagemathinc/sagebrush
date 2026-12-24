@@ -2,6 +2,7 @@
 // than editing the page's modules. Each list is run in its order where its kind of addition goes; with none
 // registered, the page is as it was.
 import type { Artifact, Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
+import type { HostRecord } from "../../workspace/hostlink/hosts";
 import type { Host } from "./pane";
 
 /** An item of a chat's ⋯ menu in the chat list, before Delete: shown where `shows` says (always without it). */
@@ -37,6 +38,9 @@ export const hooks = {
   fileOpened: [] as ((thread: Thread, id: string) => void)[],
   /** a file or folder the person moved or renamed in the Files tree (a folder: everything in it) */
   fileMoved: [] as ((from: { place: string; path: string }, to: { place: string; path: string }) => void)[],
+  /** Opens a terminal of a host's running the program's own sign-in for one of its sign-ins (host-accounts.ts), `done` once
+   *  it ends; null where the page has no such terminal. */
+  hostSignIn: null as ((host: HostRecord, which: { agent: "claude" | "codex"; id: string }, done: () => void) => void) | null,
   /** The pane's hosts for kinds of artifact. */
   paneHosts: [] as PaneHost[],
   /** Each time the pane is drawn (renderArtifacts), with the artifact it shows (null: none). */
