@@ -7,6 +7,59 @@ import { execFileSync } from "node:child_process";
 const cli = (...args: string[]) =>
   execFileSync(process.execPath, [__dirname + "/../src/cli.js", ...args], { encoding: "utf8", maxBuffer: 1 << 24 });
 
+// A time is measured beside a fixed loop run just before and just after it, some 10 to 16 ms on an idle machine: on a busy
+// one both take longer. timed(f) gives f's value, its milliseconds and the faster loop's: what slows only one of the two
+// loops isn't there the whole time.
+const TIMED = [
+  "import time",
+  "def loop():",
+  "    t = time.time(); d = {}",
+  "    for i in range(75000): d[i % 997] = d.get(i % 997, 0) + i*i % 7",
+  "    return time.time() - t",
+  "def timed(f):",
+  "    before = loop(); t = time.time(); x = f(); t = time.time() - t",
+  "    return x, round(1000*t, 3), round(1000*min(before, loop()), 3)",
+];
+type Time = { what: string; ms: number; loop: number; limit: number };
+/** Whether a time is under its limit. The limit holds as it is until the loop takes 20 ms, twice an idle machine's; from
+ * there it grows with the loop, to four times at most. So a slowdown to more than the limit fails on an idle machine, and
+ * on a busy one that slows the work and the loop alike. */
+const under = (r: Time) => r.ms < r.limit * Math.min(4, Math.max(1, r.loop / 20));
+/** Each time under its limit. What is too slow is measured again, up to four times in all, and fails when it is so each time. */
+function inTime(measure: () => Time[]) {
+  let late: string[] = [];
+  const said: string[] = [];
+  for (let i = 0; i < 4 && (i === 0 || late.length); i++) {
+    const slow = measure().filter(r => !under(r));
+    late = slow.map(r => r.what).filter(w => i === 0 || late.includes(w));
+    said.push(slow.map(r => `${r.what} took ${r.ms} ms, the loop ${r.loop} ms`).join(", "));
+  }
+  assert.ok(!late.length, `slower each time: ${late.join(", ")} (${said.join("; ")})`);
+}
+/** the limit of the first expansion of weight 2 and level 389, some 150 ms */
+const EXPAND_389 = 750;
+
+test("the time limits: a slowdown that stays is refused, idle or busy; a busy machine alone is not", () => {
+  const expand = (ms: number, loop: number) => under({ what: "", limit: EXPAND_389, ms, loop });
+  // (measured with 0.8 s added to the expansion: 1040.9 ms beside a loop of 16.2)
+  assert.deepEqual([expand(1040.9, 16.155), expand(889, 16), expand(192, 16)], [false, false, true]);
+  // (the work and the loop slowed alike, up to 20 times)
+  for (const busy of [1, 1.5, 2, 3, 5, 10, 20]) assert.deepEqual([expand(142 * busy, 10 * busy), expand(942 * busy, 10 * busy)], [true, false], `${busy} times slower`);
+  // The same with a real slowdown, as much work as 80 of the loops (some 0.8 s) in each expansion.
+  const code = [
+    ...TIMED,
+    "a = CuspForms(389).basis()",
+    "x, *t = timed(lambda: (a[0].q_expansion(34), [loop() for i in range(80)])); print(*t)",
+  ].join("\n");
+  let runs = 0;
+  assert.throws(() => inTime(() => {
+    runs++;
+    const [ms, loop] = cli("--sage", "-c", code).trim().split(" ").map(Number);
+    return [{ what: "expand 389", limit: EXPAND_389, ms, loop }];
+  }), /slower each time: expand 389/);
+  assert.equal(runs, 4);
+});
+
 test("modular symbols: signed relations, rational coordinates and proven polynomials", () => {
   // Sage 10.10. T_3 at level 13 needs denominators and is immutable. At level 2, U_2
   // must not use the good-prime Eisenstein factor.
@@ -57,32 +110,33 @@ test("modular symbols: signed relations, rational coordinates and proven polynom
 
 test("modular symbols: first basis, cached basis, matrix and characteristic polynomial", () => {
   const code = [
-    "import time",
-    "w = ModularSymbols(389); t = time.time(); w.basis(); print(round(1000*(time.time()-t)))",
-    "m = ModularSymbols(389); t = time.time(); f = m.T(2).charpoly(); t1 = time.time()",
-    "print(f.degree(), round(1000*(t1-t)))",
+    ...TIMED,
+    "w = ModularSymbols(389); print(*timed(lambda: w.basis())[1:])",
+    "m = ModularSymbols(389); f, *t = timed(lambda: m.T(2).charpoly())",
+    "print(f.degree(), *t)",
     "w = ModularSymbols(11); w.hecke_matrix(2)",
     "for n, k in [(389, 2), (210, 4)]:",
     "    m = ModularSymbols(n, k)",
-    "    t = time.time(); b = m.basis(); t1 = time.time(); b2 = m.basis(); t2 = time.time()",
-    "    h = m.hecke_matrix(2); t3 = time.time()",
-    "    print(len(b), b2 is b, h.nrows(), round(1000*(t1-t)), round(1000*(t2-t1), 3), round(1000*(t3-t2)))",
+    "    b, *t = timed(lambda: m.basis()); b2, *u = timed(lambda: m.basis()); h, *v = timed(lambda: m.hecke_matrix(2))",
+    "    print(len(b), b2 is b, h.nrows(), *t, *u, *v)",
   ].join("\n");
-  const rows = cli("--sage", "-c", code).trim().split("\n");
-  const cold = Number(rows.shift());
-  assert.ok(cold < 900, `cold basis() took ${cold} ms`);
-  const [degree, ms] = rows.shift()!.split(" ");
-  assert.equal(Number(degree), 65);
-  assert.ok(Number(ms) < 150, `charpoly() took ${ms} ms`);
-  for (const [i, dim, basisMs, matrixMs] of [[0, 65, 180, 200], [1, 288, 1200, 1800]]) {
-    const [size, same, height, first, again, matrix] = rows[i].split(" ");
-    assert.equal(Number(size), dim);
-    assert.equal(same, "True");
-    assert.equal(Number(height), dim);
-    assert.ok(Number(first) < basisMs, `dim ${dim} first basis() took ${first} ms`);
-    assert.ok(Number(again) < 10, `dim ${dim} repeated basis() took ${again} ms`);
-    assert.ok(Number(matrix) < matrixMs, `dim ${dim} hecke_matrix(2) took ${matrix} ms`);
-  }
+  inTime(() => {
+    const rows = cli("--sage", "-c", code).trim().split("\n").map(row => row.split(" "));
+    const [cold, poly, ...spaces] = rows;
+    assert.equal(rows.length, 4);
+    assert.equal(poly[0], "65");
+    assert.deepEqual(spaces.map(r => r.slice(0, 3)), [["65", "True", "65"], ["288", "True", "288"]]);
+    const time = (what: string, limit: number, [ms, loop]: string[]): Time => ({ what, limit, ms: Number(ms), loop: Number(loop) });
+    return [
+      time("cold basis()", 900, cold),
+      time("charpoly()", 150, poly.slice(1)),
+      ...[[65, 180, 200], [288, 1200, 1800]].flatMap(([dim, basisMs, matrixMs], i) => [
+        time(`dim ${dim} first basis()`, basisMs, spaces[i].slice(3)),
+        time(`dim ${dim} repeated basis()`, 10, spaces[i].slice(5)),
+        time(`dim ${dim} hecke_matrix(2)`, matrixMs, spaces[i].slice(7)),
+      ]),
+    ];
+  });
 });
 
 test("plus boundary, new and old forms, and a nongenerating Hecke vector", () => {
@@ -178,11 +232,11 @@ test("levels with old forms are no slower than the trace route", () => {
 
 test("first cusp bases, expansions and plus cuspidal submodule", () => {
   const code = [
-    "import time",
+    ...TIMED,
     "CuspForms(17).basis(); CuspForms(17).q_expansion_basis(10)",
     "ModularSymbols(17, sign=1).cuspidal_submodule(); CuspForms(17).hecke_polynomial(3)",
     "def measure(f):",
-    "    t = time.time(); x = f(); print(round(1000*(time.time()-t), 3)); return x",
+    "    x, *t = timed(f); print(*t); return x",
     "a = measure(lambda: CuspForms(389).basis())",
     "b = measure(lambda: CuspForms(1,24).basis())",
     "q = measure(lambda: CuspForms(11).q_expansion_basis(300))[0]",
@@ -202,21 +256,21 @@ test("first cusp bases, expansions and plus cuspidal submodule", () => {
     "print('lazy', len(CuspForms(1, 36).basis()), len(CuspForms(389, 4).basis()))",
     "md._qbasis = saved",
   ].join("\n");
-  const rows = cli("--sage", "-c", code).trim().split("\n");
-  const times = rows.splice(0, 7).map(Number);
-  assert.deepEqual(rows, [
-    "32 2 32 [1, -7, 1, -13, -4]",
-    "x^7 + 2*x^6 - 6*x^5 - 12*x^4 + 9*x^3 + 18*x^2 - 4*x - 8",
-    "q + 244669604/490148617*q^33 + O(q^34)",
-    "q^2 - 48*q^3 + 1080*q^4 - 15040*q^5 + O(q^6)",
-    "lazy 3 97",
-  ]);
   const labels = ["basis 389", "basis weight 24", "precision 300", "cuspidal 389", "T3", "expand 389", "expand weight 24"];
-  // Wall-clock limits, with room for busy shared runners on the rows that
-  // have failed there; an eager basis is caught by the "lazy" row instead.
-  for (const [i, limit] of [45, 18, 150, 360, 180, 750, 120].entries()) {
-    assert.ok(times[i] < limit, `${labels[i]} took ${times[i]} ms`);
-  }
+  // (an eager basis is caught by the "lazy" row instead)
+  const limits = [90, 36, 150, 360, 180, EXPAND_389, 120];
+  inTime(() => {
+    const rows = cli("--sage", "-c", code).trim().split("\n");
+    const times = rows.splice(0, 7).map(row => row.split(" ").map(Number));
+    assert.deepEqual(rows, [
+      "32 2 32 [1, -7, 1, -13, -4]",
+      "x^7 + 2*x^6 - 6*x^5 - 12*x^4 + 9*x^3 + 18*x^2 - 4*x - 8",
+      "q + 244669604/490148617*q^33 + O(q^34)",
+      "q^2 - 48*q^3 + 1080*q^4 - 15040*q^5 + O(q^6)",
+      "lazy 3 97",
+    ]);
+    return labels.map((what, i) => ({ what, limit: limits[i], ms: times[i][0], loop: times[i][1] }));
+  });
 });
 
 test("Farey coordinates translate once and only an unavailable operation falls back", () => {

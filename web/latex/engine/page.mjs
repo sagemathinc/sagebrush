@@ -16,26 +16,36 @@ const AMS = /^ams(art|proc|book)$/;
  * \usepackage{geometry} or \geometry, in order), or null without geometry. */
 export function pageOf(cls, clsOpt, geom, geometry = null) {
   const ams = AMS.test(cls), co = String(clsOpt || "").split(",").map((x) => x.trim());
-  let pt = 10, paper = "letter", land = false, side2 = ams || /^(book|amsbook)$/.test(cls);
-  for (const o of co) {
+  const papers = new Set(), scr = /^scr/.test(cls), last = /^(scr|memoir|revtex|aastex)/.test(cls); let iso;
+  let pt = 10, paper = scr ? "a4" : "letter", land = false, two = false, side2 = ams || /^(book|amsbook)$/.test(cls);
+  for (let o of co) {
     let m;
+    // (KOMA's own: paper=letter, paper=landscape, paper=portrait)
+    if (scr && (m = /^paper=(\w+)$/.exec(o))) { if (m[1] === "portrait") land = false; o = m[1] === "landscape" ? m[1] : (Object.hasOwn(PAPER, m[1]) && (paper = m[1]), ""); }
     if ((m = /^(\d+)pt$/.exec(o))) pt = +m[1];
     // (the AMS classes know a4paper and letterpaper only: another leaves their page Letter)
-    else if ((m = /^(a4|a5|b5|letter|legal|executive)paper$/.exec(o)) && (!ams || /^(a4|letter)$/.test(m[1]))) paper = m[1];
+    else if ((m = /^(a4|a5|b5|letter|legal|executive)paper$/.exec(o)) && (!ams || /^(a4|letter)$/.test(m[1]))) scr && /\d/.test(m[1]) ? iso = m[1] : last ? paper = m[1] : papers.add(m[1]);
     else if (o === "landscape") land = true;
+    // (over onecolumn, whichever comes first; not KOMA's classes or llncs, whose two columns are their own, nor letter and acmart, which have none)
+    else if (o === "twocolumn") two = !/^(scr|llncs|letter|acmart)/.test(cls);
     else if (o === "twoside") side2 = true; else if (o === "oneside") side2 = false;
   }
+  // (of several papers the last the class declares, in whatever order they are given: letterpaper,a4paper is Letter;
+  //  KOMA's: the last a4paper, a5paper or b5paper given, else the last paper given; memoir's and REVTeX's: the last
+  //  given; IEEEtran's, mnras's and Tufte's: a4paper, given anywhere)
+  if (/^(IEEEtran|mnras|tufte)/.test(cls) && papers.has("a4")) paper = "a4";
+  else paper = ["a4", "a5", "b5", "letter", "legal", "executive"].findLast((x) => papers.has(x)) ?? iso ?? paper;
   const base = ams ? 360 : ({ 10: 345, 11: 360, 12: 390 }[pt] ?? 345);
   // (the class's head, foot and marginal notes, in pt: [headheight, headsep, footskip, marginparsep])
   const bk = /^book$/.test(cls), k = pt - 10;
-  const hf = ams ? [8, 14, /^amsbook$/.test(cls) ? 18 : 12, 11] : bk ? [12, [18.06749, 19.8738, 19.8738][k] ?? 19.8738, [25.29494, 27.46295, 30][k] ?? 30, 7] : [12, 25, 30, pt === 10 ? 11 : 10];
+  const hf = ams ? [8, 14, /^amsbook$/.test(cls) ? 18 : 12, 11] : bk ? [12, [18.06749, 19.8738, 19.8738][k] ?? 19.8738, [25.29494, 27.46295, 30][k] ?? 30, two ? 10 : 7] : [12, 25, 30, pt === 10 && !two ? 11 : 10];
   let [pw, ph] = PAPER[paper].map((x) => x * MM);
-  if (land) [pw, ph] = [ph, pw];
+  if (land && cls !== "IEEEtran") [pw, ph] = [ph, pw];   // (IEEEtran's own page stays upright)
   // ---- the class's own layout: article, report and book (and a class not known here, as article): the width the
-  //  size's, no wider than the paper less 2in; the height whole lines less 3.5in, and the first line's; the odd page's
-  //  margin half the rest (one-sided) or 2/5 of it (two-sided), less 1in; head and foot shared above and below; each
-  //  to whole points, as TeX's values are. AMS: 360pt wide, centred.
-  const cw = (w) => ams ? 360 : Math.min(base, Math.trunc(w - 2 * IN));
+  //  size's, no wider than the paper less 2in (in two columns, twice the size's); the height whole lines less 3.5in, and the
+  //  first line's; the odd page's margin half the rest (one-sided) or 2/5 of it (two-sided), less 1in; head and foot
+  //  shared above and below; each to whole points, as TeX's values are. AMS: 360pt wide, centred, in two columns too.
+  const cw = (w) => ams ? 360 : Math.min(two ? 2 * base : base, Math.trunc(w - 2 * IN));
   const mpw = (w, tw, s2) => ams ? 90 : Math.min(144, Math.trunc((s2 ? 0.6 : 0.5) * (w - tw) - hf[3] - (s2 ? 0.4 : 0.8) * IN));
   // (the class's marginal note width, set on its own paper: geometry's includemp counts it)
   const cpw = pw, cs2 = side2;
@@ -47,9 +57,11 @@ export function pageOf(cls, clsOpt, geom, geometry = null) {
     left = IN + Math.trunc((side2 ? 0.4 : 0.5) * (pw - tw) - IN);
     top = IN + Math.trunc((ph - 2 * IN - th - hf[0] - hf[1] - hf[2]) / 2) + hf[0] + hf[1];
   }
-  // (geometry's options: its chunk's (engine/geometry.mjs), installed by render.mjs; until it is, the class's page)
-  const g = geom && geometry ? geometry({ geom, co, pt, hf, land, side2, mp: () => mpw(cpw, cw(cpw), cs2) }) : null;
+  // (geometry's options: its chunk's (engine/geometry.mjs), installed by render.mjs; until it is, the class's page;
+  //  the option landscape is geometry's too, KOMA's paper=landscape the class's alone: a paper named to geometry stands upright)
+  const g = geom && geometry ? geometry({ geom, co, pt, hf, land: co.includes("landscape"), side2, par: cls === "amsart" ? 12 : 18, known: ams || /^(article|report|book)$/.test(cls), pw, ph, tw, left, th, top, mp: () => mpw(cpw, cw(cpw), cs2) }) : null;
   if (g) ({ pw, ph, tw, left, th, top } = g);
+  // (the paper to 0.0001 mm, for its size's limits; unread: it has a length geometry's chunk couldn't read)
   const mm = (x) => Math.round((x / MM) * 100) / 100;
-  return { paper: [mm(pw), mm(ph)], margins: [mm(left), mm(pw - left - tw), mm(top), mm(ph - top - th)], textwidth: Math.round(tw * 1000) / 1000, ptsize: pt, base };
+  return { paper: [pw, ph].map((x) => Math.round((x / MM) * 1e4) / 1e4), ...(g?.unread ? { unread: true } : {}), margins: [mm(left), mm(pw - left - tw), mm(top), mm(ph - top - th)], textwidth: Math.round(tw * 1000) / 1000, ptsize: pt, base: two ? cw(cpw) : base };
 }

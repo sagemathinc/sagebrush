@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { decodeHTMLAttribute } from "entities/decode";
 import { parseFragment } from "parse5";
-import { safeHtml } from "../web/safe-html";
+import { markdownLink, safeHtml, safeLink } from "../web/safe-html";
 import { render } from "../web/markdown";
 
 // web/safe-html.ts against XSS payloads: its output, parsed as a browser
@@ -264,6 +265,140 @@ test("safeHtml: a tag or entity named for a property every object has (construct
   assert.ok(!/function|native code/.test(ent));
 });
 
+// (against JupyterLab 4.6.7's rendering) two display equations on one line stay two; a character reference in a link's
+// address is read as the browser reads it; a relative name with any character in it stays a link to that name
+const texOf = (h: string) => [...h.matchAll(/data-tex="([^"]*)"/g)].map((m) => decodeHTMLAttribute(m[1]));
+const textOf = (h: string) => { let s = ""; const walk = (n: any) => { if (n.nodeName === "#text") s += n.value; else if (!n.attrs?.some((a: any) => a.name === "data-tex")) (n.childNodes ?? []).forEach(walk); }; walk(parseFragment(h)); return s.trim(); };
+test("markdown: two display equations on one line are two equations", () => {
+  assert.deepEqual(texOf(render("$$x%$$ $$y$$")), ["x%", "y"]);
+  assert.deepEqual(texOf(render("$$x$$ $$y$$")), ["x", "y"]);
+  assert.deepEqual(texOf(render("$$x$$$$y$$")), ["x", "y"]);
+  assert.deepEqual(texOf(render("\\\\[x\\\\] \\\\[y\\\\]")), ["x", "y"]);
+  // (a block still takes one equation on its own line, and one spread over lines)
+  assert.deepEqual(texOf(render("$$a$$\n\n$$\nb\n$$")), ["a", "b"]);
+  assert.match(render("$$a$$"), /^<div class="math display" data-tex="a">/);
+  assert.deepEqual(texOf(render("\\\\[a \\\\\\\\[2pt] b\\\\]")), ["a \\\\\\\\[2pt] b"]);
+});
+test("markdown: an escaped dollar in a display equation is part of it", () => {
+  // (each: the equations, and the text left outside them)
+  for (const [src, tex, text] of [
+    ["$$\\$$$", ["\\$"], ""],
+    ["$$\\$$$ $$y$$", ["\\$", "y"], ""],
+    ["a $$\\$$$ b", ["\\$"], "a  b"],
+    ["$$5\\$ + 3\\$$$ $$y$$", ["5\\$ + 3\\$", "y"], ""],
+    ["$$\\$\\$$$", ["\\$\\$"], ""],
+    // (a row break is no escape of the dollar after it)
+    ["$$a\\\\$$ $$b$$", ["a\\\\", "b"], ""],
+    // (no other closing: the "$$" after the backslash closes, the backslash not part of the TeX, in its own paragraph)
+    ["$$a\\$$", ["a"], ""],
+    ["$$a\\$$\n\ntext\n\n$$b$$", ["a", "b"], "text"],
+    ["$$a\\$$\n\ntext\n\n$$\nb\n$$", ["a", "b"], "text"],
+    ["$$\\$", [], "$$$"],
+  ] as [string, string[], string][]) {
+    const h = render(src);
+    assert.deepEqual([texOf(h), textOf(h)], [tex, text], src);
+  }
+});
+test("markdown: four dollars in a row are text, and don't take the next equation; an empty equation has a space in it", () => {
+  for (const [src, tex, text] of [
+    ["$$$$ $$y$$", ["y"], "$$$$"],
+    ["$$$$", [], "$$$$"], ["price ($$$$)", [], "price ($$$$)"], ["$$$$$ or $$$$$$", [], "$$$$$ or $$$$$$"],
+    ["a $$$$ b $$y$$", ["y"], "a $$$$ b"],
+    ["$$$$ $$$$ $$z$$", ["z"], "$$$$ $$$$"],
+    ["$$$$\n\ntext\n\n$$$$", [], "$$$$\ntext\n$$$$"],
+    ["$$ $$ $$y$$", ["", "y"], ""],
+  ] as [string, string[], string][]) {
+    const h = render(src);
+    assert.deepEqual([texOf(h), textOf(h)], [tex, text], src);
+  }
+});
+
+const BASE = "https://sagebrush.example/dir/page";
+const hrefOf = (h: string) => { let found: string | null = null; const walk = (n: any) => { if (n.tagName === "a") found = n.attrs.find((x: any) => x.name === "href")?.value ?? null; (n.childNodes ?? []).forEach(walk); }; walk(parseFragment(h)); return found; };
+test("markdown: a link's address is read as a browser reads an attribute value", () => {
+  assert.equal(hrefOf(render("[x](#a&amp;b)")), "#a&b");
+  // (once: a reference to a reference is its text)
+  assert.equal(hrefOf(render("[x](a&amp;amp;b)")), "a&amp;b");
+  assert.equal(hrefOf(render("[x](a?b=1&copy=2)")), "a?b=1&copy=2");
+  assert.equal(hrefOf(safeHtml('<a href="a?b=1&copy=2&eacute;">x</a>')), "a?b=1&copy=2%C3%A9");
+  // (a reference spelling a scheme is read before the check, so it's refused)
+  for (const u of ["&#106;avascript:alert(1)", "javascript&colon;alert(1)", "java&Tab;script:alert(1)", "java&NewLine;script:alert(1)", "java&#0;script:alert(1)", "&#1;javascript:alert(1)",
+    "&nbsp;javascript:alert(1)", "java%73cript:alert(1)", "&#100;ata:text/html,x", "vbscript:x", "file:///etc/passwd", "a:b", "é:x", "https:javascript:alert(1)"]) {
+    assert.equal(hrefOf(render(`[x](${u})`)), null, u);
+    assert.equal(hrefOf(safeHtml(`<a href="${u}">x</a>`)), null, u);
+  }
+});
+test("markdown: a relative link keeps its file's name, whatever is in it", () => {
+  for (const [md, want] of [
+    ["é", "%C3%A9"], ["données/é.ipynb", "donn%C3%A9es/%C3%A9.ipynb"], ["#é", "#%C3%A9"],
+    ["notes&#32;2026.ipynb", "notes%202026.ipynb"], ["<notes 2026.ipynb>", "notes%202026.ipynb"], ["#a&#32;b", "#a%20b"],
+    ["https://x.example/a&#32;b", "https://x.example/a%20b"],
+    ["l'été.ipynb", "l'%C3%A9t%C3%A9.ipynb"], ["例(1).ipynb", "%E4%BE%8B(1).ipynb"], ["C++入門.ipynb", "C++%E5%85%A5%E9%96%80.ipynb"],
+    ["R&amp;D.ipynb", "R&D.ipynb"], ["R&D.ipynb", "R&D.ipynb"], ["😀.ipynb", "%F0%9F%98%80.ipynb"], ["&#xD800;x", "%EF%BF%BDx"],
+    ["100%.ipynb", "100%.ipynb"], ["a%20b.ipynb", "a%20b.ipynb"], ["%2F%2Fevil.example", "%2F%2Fevil.example"],
+    // (a backslash in a path is the slash a browser reads it as; not in a query or a fragment)
+    ["docs/a&#92;b.html", "docs/a/b.html"], ["docs\\a.html", "docs/a.html"], ["..&#92;a&#92;b?c&#92;d#e&#92;f", "../a/b?c\\d#e\\f"], ["a&#92;b:c", "a/b:c"],
+    // (the spaces at the ends of a name in <...> are its own; around an address on another site they aren't)
+    ["< a b >", "%20a%20b%20"], ["<a >", "a%20"], ["<  a>", "%20%20a"], ["&#32;a&#32;", "%20a%20"], ["< >", "%20"], ["< https://x.example/a >", "https://x.example/a"], ["< mailto:a@x.example>", "mailto:a@x.example"],
+  ]) assert.equal(hrefOf(render(`[x](${md})`)), want, md);
+  assert.equal(hrefOf(render("[x][r]\n\n[r]: notes&#32;2026.ipynb")), "notes%202026.ipynb");
+  assert.equal(hrefOf(render("[x][r]\n\n[r]: < a b >")), "%20a%20b%20");
+  for (const u of ["< javascript:alert(1)>", "< //evil.example>", "< &#92;&#92;evil.example >", "< a:b>"]) assert.equal(hrefOf(render(`[x](${u})`)), null, u);
+  assert.equal(hrefOf(safeHtml('<a href="é">x</a>')), "%C3%A9");
+  // (an attribute's: a backslash is a slash, and a browser drops the spaces at its ends)
+  assert.equal(hrefOf(safeHtml('<a href="docs/a&#92;b.html">x</a>')), "docs/a/b.html");
+  assert.equal(hrefOf(safeHtml('<a href=" a b ">x</a>')), "a%20b");
+  assert.equal(hrefOf(safeHtml('<a href="notes 2026.ipynb">x</a>')), "notes%202026.ipynb");
+});
+test("safe links: an address starting with two slashes is refused however they're written", () => {
+  const slash = ["/", "\\", "&#47;", "&#92;", "&sol;", "&bsol;"], gap = ["", "&#9;", "&#10;", "&Tab;"], lead = ["", "&#32;", "&#1;", "&#9;"];
+  for (const l of lead) for (const a of slash) for (const g of gap) for (const b of slash) for (const rest of ["", "evil.example"]) {
+    const u = l + a + g + b + rest;
+    assert.equal(hrefOf(safeHtml(`<a href="${u}">x</a>`)), null, u);
+    // (Markdown reads a backslash before punctuation as an escape: "\/" is "/")
+    if (!/\\/.test(u)) assert.equal(hrefOf(render(`[x](${u})`)), null, u);
+  }
+  assert.equal(safeLink("/a"), "/a");
+  assert.equal(safeLink("\\a"), null);
+});
+test("safe links: what is kept is what the browser reads, on this site or http(s) or mailto", () => {
+  // (random addresses of pieces that matter to a URL parser. Kept: printable ASCII with no space, so nothing for the
+  //  browser to drop; the same URL as the browser makes of the address as it came, its backslashes and the spaces at its
+  //  ends included; and one with no scheme stays on this site. As a Markdown link, the spaces at the ends are kept)
+  let seed = 9161;
+  // (mulberry32: the last digits of a linear congruential one repeat the same few hundred addresses)
+  const rnd = (n: number) => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) % n;
+  };
+  const parts = ["/", "\\", ":", "#", "?", "&", "%", "%2F", "%5C", "%3A", "@", ".", "..", " ", "\t", "\n", "\r", "\0", "\x01", "\x7f", "\x85", "\u00a0", "\ufeff", "\u2028", "\ud800", "😀", "é", "a", "x.example", "java", "script", "javascript:", "data:", "https:", "HTTP://", "mailto:", "(", "'", '"', "<", ">", "[", "]", "|", "\u017f", "\u212a", "&#58;", "&colon;"];
+  const parse = (u: string) => { try { return new URL(u, BASE); } catch { return null; } };
+  let kept = 0, slashed = 0, edged = 0;
+  for (let i = 0; i < 40000; i++) {
+    const u = Array.from({ length: 1 + rnd(6) }, () => parts[rnd(parts.length)]).join("");
+    const href = safeLink(u), named = markdownLink(u);
+    if (named !== null) {
+      const whole = u.replace(/^ +| +$/g, (r) => "%20".repeat(r.length)), site = !/^(?:https?|mailto):/i.test(named);
+      assert.match(named, /^[\x21-\x7e]+$/, JSON.stringify([u, named]));
+      if (site) { edged += +(whole !== u); assert.equal(new URL(named, BASE).href, parse(whole)?.href, JSON.stringify([u, named])); assert.equal(new URL(named, BASE).origin, new URL(BASE).origin, JSON.stringify([u, named])); }
+      else assert.equal(named, href, JSON.stringify(u));
+    }
+    if (href === null) continue;
+    kept++;
+    slashed += +(u.includes("\\") && !/[?#].*\\/s.test(u));
+    const say = JSON.stringify([u, href]);
+    assert.match(href, /^[\x21-\x7e]+$/, say);
+    const got = parse(href), plain = /^(?:https?|mailto):/i.test(href);
+    if (!plain) assert.ok(got && got.origin === new URL(BASE).origin, say);
+    else if (got) assert.ok(["http:", "https:", "mailto:"].includes(got.protocol), say);
+    assert.equal(got?.protocol === "mailto:" ? got.protocol : got?.href, got?.protocol === "mailto:" ? parse(u)?.protocol : parse(u)?.href, say);
+    // (written out and read again by an HTML parser: the same address)
+    assert.equal(hrefOf(safeHtml(`<a href="${u.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}">x</a>`)), href, say);
+  }
+  assert.ok(kept > 5000 && slashed > 300 && edged > 300, String([kept, slashed, edged]));
+});
 test("Markdown: text after inline code goes through the same path as other text", () => {
   for (const [src, html] of [
     ['<code><b "">x', '<p><code>&lt;b &quot;&quot;&gt;x</p>\n'],
@@ -271,4 +406,30 @@ test("Markdown: text after inline code goes through the same path as other text"
     ["<code>a **b** \"c\"</code> 'd'", "<p><code>a <strong>b</strong> &quot;c&quot;</code> &#39;d&#39;</p>\n"],
     ["a < b &lt; c & \"d\"", "<p>a &lt; b &lt; c &amp; &quot;d&quot;</p>\n"],
   ]) assert.equal(render(src!), html);
+});
+
+test("Markdown: a heading keeps the no-break spaces around its text, as CommonMark says (#22997)", () => {
+  for (const [src, html] of [
+    ["# \u00a0spaced\u00a0", "<h1>\u00a0spaced\u00a0</h1>\n"],
+    ["#  \t a \t ", "<h1>a</h1>\n"],
+    ["## \u00a0*a* ##", "<h2>\u00a0<em>a</em></h2>\n"],
+    ["# \u2003", "<h1>\u2003</h1>\n"],
+    ["#", "<h1></h1>\n"],
+    ["# #", "<h1></h1>\n"],
+    ["# a \\#", "<h1>a #</h1>\n"],
+    ["# a \u00a0 ##  ", "<h1>a \u00a0</h1>\n"],
+    ["# a\u00a0#", "<h1>a\u00a0#</h1>\n"],
+    ["# \ufeff#", "<h1>\ufeff#</h1>\n"],
+    ["# a\v#", "<h1>a\v#</h1>\n"],
+    ["# a\f##", "<h1>a\f##</h1>\n"],
+    ["# a \t# \v", "<h1>a</h1>\n"],
+    ["\u00a0**T**\u00a0\n===", "<h1>\u00a0<strong>T</strong>\u00a0</h1>\n"],
+    [" T \nu\u00a0\n---", "<h2>T \nu\u00a0</h2>\n"],
+    ["> # \u00a0q", "<blockquote>\n<h1>\u00a0q</h1>\n</blockquote>\n"],
+    ["# \u00a0[r]\n\n[r]: https://example.org/", '<h1>\u00a0<a href="https://example.org/" target="_blank" rel="noopener noreferrer">r</a></h1>\n'],
+  ]) assert.equal(render(src!), html);
+  // (for nbconvert's ids, its own rule for closing #s, which takes a no-break space for a space)
+  for (const [src, text] of [
+    ["# a\u00a0 ##", "a"], ["# a ##\u00a0", "a"], ["# a\u00a0#", "a"], ["# \u00a0a\v#", "\u00a0a"], ["# \u00a0 #", ""], ["# \u00a0a\u00a0", "\u00a0a\u00a0"], ["# a\ufeff#", "a\ufeff#"], ["# a#", "a#"],
+  ]) assert.equal(render(src!, { headingIds: true }), `<h1>${text}</h1>\n`);
 });

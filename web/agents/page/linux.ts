@@ -53,6 +53,8 @@ function filesFor(c: FrameCall): FileToolsDeps {
   return {
     // (reads: this browser's files only, unless "also read my computers and Cloud" is on for this chat)
     locations: () => readablePlaces(locations(), readsWide(c.chat)),
+    // (what "My files by default" leaves out, said, so the agent can tell the person instead of guessing)
+    closed: () => ({ labels: readsWide(c.chat) ? [] : locations().filter((l) => l.kind !== "browser").map((l) => l.label), how: "The person can open them to this chat with \"Also read my computers and Cloud\" under the message box." }),
     open: (loc, e, _shown) => openLocationFile(loc, e, c.chat),
     person: personName,
     katex,
@@ -115,7 +117,7 @@ function linuxRun(actor: string, method: string, params: unknown, chat: string, 
     if (!workspace || !/^agent:(claude|codex)-in-browser$/.test(actor)) return resolve({ error: { code: "missing", message: "The Sagebrush workspace isn't open on the page." } });
     if (!LINUX_RUN_VERBS.has(method) || !(RUN_VERBS as readonly string[]).includes(method)) return resolve({ error: { code: "invalid", message: `no run verb ${method}` } });
     const thread = state.threads.find((t) => t.id === chat);
-    const turn = thread ? runningTurn(thread) : null;
+    const turn = thread ? runningTurn(thread, "page") : null;
     if (!thread || !turn || signal.aborted) return resolve({ error: { code: "invalid", message: "no running turn in that chat" } });
     if (linuxRunVerbs?.ws !== workspace) linuxRunVerbs = { ws: workspace, verbs: runVerbsFor(agentRuns(workspace)) };
     const verbs = linuxRunVerbs.verbs;

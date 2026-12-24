@@ -117,6 +117,9 @@ ok(!v([d(1, "signer"), s(1, 1, "signer")], { control: "nonsense" }).ok, "an unkn
   ok(v(good, { left: null }).ok, "the data folder: gone: passes");
   ok(!v(good, { left: [] }).ok, "the data folder: there but empty fails (it must be gone)");
   ok(!v(good, { left: ["salt", "mediakeys/"] }).ok, "the data folder: other framework files left fail");
+  const said = "error 32; the web view's lock file: held; files not free: 1 of 3 entries: EBWebView\\lockfile (32)";
+  ok(v([...good, `[signer] data folder left: ${said}`], { left: ["salt"] }).why.some((w) => w.includes(`the app's log: ${said})`)), "the data folder: left, and the failure says what the app's log says of it");
+  ok(v(good, { left: ["salt"] }).why.some((w) => w.includes("the app's log: no reason)")), "the data folder: left with no line in the app's log: said too");
   ok(!v(["[signer] startup data folder: refused", ...LOADED.slice(1), ...good], { bare: true }).ok, "the launch's cleanup: refused (the leftover kept) fails");
   ok(!v([...LOADED.slice(1), ...good], { bare: true }).ok, "the launch's cleanup: no line fails");
   ok(!v(["[signer] startup data folder: absent", ...LOADED.slice(1), ...good], { bare: true }).ok, "the launch's cleanup: absent (the leftover not seen) fails");
