@@ -393,6 +393,15 @@ def svd(a, full_matrices=True, compute_uv=True, hermitian=False):
 
 def _svd(a, full_matrices=True, compute_uv=True, hermitian=False):
     a = _float(a)
+    if hermitian:
+        # (from the eigenvalues of the lower triangle, as NumPy's: the entries above the diagonal are not read)
+        w, u = _eigh(a)
+        order = _np.argsort(_np.abs(w), axis=-1)[..., ::-1]
+        w = _np.take_along_axis(w, order, axis=-1)
+        if not compute_uv:
+            return _np.abs(w)
+        u = _np.take_along_axis(u, order[..., _np.newaxis, :], axis=-1)
+        return SVDResult(u, _np.abs(w), _np.swapaxes(u * _np.copysign(1.0, w)[..., _np.newaxis, :], -1, -2))
     if not compute_uv:
         return _stacked(lambda m: _svd1(m, False, False), a, empty=lambda m, n, dt: ((min(m, n),), _np.float64))
     def svd_empty(m, n, dt):
@@ -969,6 +978,9 @@ def trace(x, /, *, offset=0, dtype=None):
 
 
 def outer(x1, x2, /):
+    x1, x2 = _np.asarray(x1), _np.asarray(x2)
+    if x1.ndim != 1 or x2.ndim != 1:
+        raise ValueError("Input arrays must be one-dimensional, but they are x1.ndim=%d and x2.ndim=%d." % (x1.ndim, x2.ndim))
     return _np.outer(x1, x2)
 
 
@@ -986,18 +998,26 @@ def diagonal(x, /, *, offset=0):
 
 def tensorsolve(a, b, axes=None):
     a, b = _np.asarray(a), _np.asarray(b)
-    n = b.size
-    return solve(a.reshape(n, -1), b.ravel()).reshape(a.shape[b.ndim:])
+    if axes is not None:
+        # (these axes of a go to its end, in the order given)
+        order = list(range(a.ndim))
+        for k in axes:
+            order.remove(k)
+            order.append(k)
+        a = a.transpose(order)
+    shape = a.shape[-(a.ndim - b.ndim):]
+    n = _math.prod(shape)
+    if a.size != n ** 2:
+        raise LinAlgError("Input arrays must satisfy the requirement prod(a.shape[b.ndim:]) == prod(a.shape[:b.ndim])")
+    return solve(a.reshape(n, n), b.ravel()).reshape(shape)
 
 
 def tensorinv(a, ind=2):
     a = _np.asarray(a)
-    oshape = a.shape[:ind]
-    ishape = a.shape[ind:]
-    n = 1
-    for s in oshape:
-        n *= s
-    return inv(a.reshape(n, -1)).reshape(ishape + oshape)
+    if ind <= 0:
+        raise ValueError("Invalid ind argument.")
+    n = _math.prod(a.shape[ind:])
+    return inv(a.reshape(n, -1)).reshape(a.shape[ind:] + a.shape[:ind])
 
 
 try:

@@ -66,6 +66,9 @@ def euclidean(u, v, w=None):
 def sqeuclidean(u, v, w=None):
     """Squared Euclidean distance, optionally weighted."""
     u, v = np.asarray(u), np.asarray(v)
+    if "c" in (u.dtype.kind, v.dtype.kind):
+        d = u - v
+        return np.sum(np.conj(d) * _weighted(d, w), axis=-1)
     if u.dtype != np.float32 or v.dtype != np.float32:
         u, v = np.asarray(u, dtype=float), np.asarray(v, dtype=float)
     d = u - v
@@ -269,6 +272,7 @@ def directed_hausdorff(u, v, *args, rng=_DEFAULT, seed=_DEFAULT):
     gen.shuffle(jj)
     a, b = a.tolist(), b.tolist()
     best, left, right = 0., 0, 0
+    d, index = math.inf, 0  # (no point in v, or every squared distance past the doubles: inf, as SciPy's)
     for i in ii.tolist():
         closest = math.inf
         for j in jj.tolist():
@@ -278,7 +282,8 @@ def directed_hausdorff(u, v, *args, rng=_DEFAULT, seed=_DEFAULT):
             if d < closest:
                 closest, index = d, j
         else:
-            best, left, right = closest, i, index
+            if d >= best:  # (not a NaN)
+                best, left, right = closest, i, index
     return math.sqrt(best), left, right
 
 
@@ -590,6 +595,12 @@ def _pairwise(a, b, metric, out, kw):
 
     wrapped = ("cosine", "correlation", "mahalanobis", "seuclidean", "jensenshannon")
     native = named and name not in wrapped
+    if named:
+        dtype = a.dtype if b is None else np.result_type(a, b)
+        if native and dtype.kind == "c":
+            raise ValueError(f"Unsupported dtype {dtype}")
+        a = np.asarray(a, dtype=float)
+        b = None if b is None else np.asarray(b, dtype=float)
     m, n = a.shape
     shape = (m * (m - 1) // 2,) if b is None else (m, len(b))
     if out is None:
@@ -662,7 +673,7 @@ def _pairwise(a, b, metric, out, kw):
 
 def pdist(X, metric="euclidean", *, out=None, **kwargs):
     """Distances between rows in condensed upper triangle order."""
-    a = np.asarray(X, dtype=float if isinstance(metric, str) else None)
+    a = np.asarray(X)
     if a.ndim != 2:
         raise ValueError(f"A 2-dimensional array must be passed. (Shape was {a.shape}).")
     return _pairwise(a, None, metric, out, kwargs)
@@ -670,8 +681,7 @@ def pdist(X, metric="euclidean", *, out=None, **kwargs):
 
 def cdist(XA, XB, metric="euclidean", *, out=None, **kwargs):
     """Distances between all pairs of rows of two matrices."""
-    dtype = float if isinstance(metric, str) else None
-    a, b = np.asarray(XA, dtype=dtype), np.asarray(XB, dtype=dtype)
+    a, b = np.asarray(XA), np.asarray(XB)
     if a.ndim != 2:
         raise ValueError("XA must be a 2-dimensional array.")
     if b.ndim != 2:

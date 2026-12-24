@@ -486,7 +486,7 @@ class MemoizeJac:
 
 
 
-_epsilon = sqrt(np.finfo(float).eps)
+_epsilon = np.sqrt(np.finfo(float).eps)  # (np.float64, as SciPy's: a Python float takes the steps of a float32 x0 in float32)
 
 
 
