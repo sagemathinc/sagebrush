@@ -279,7 +279,7 @@ M("__exit__", (m: PyMemoryView, ..._a: any[]) => release(m));
 M("release", (m: PyMemoryView) => release(m));
 M("tobytes", (m: PyMemoryView, _order: any = null) => new PyBytes(m.bytes()));
 M("tolist", (m: PyMemoryView) => (m.zeroDim ? m.get(0) : m.items()));
-M("hex", (m: PyMemoryView, sep: any = undefined, bps: any = undefined) => Ty.bytesHex(m.bytes(), sep, bps));
+Ty.clinicMethod(MV, "hex", ["sep", "bytes_per_sep"], 0, (m: PyMemoryView, sep: any = undefined, bps: any = undefined) => Ty.bytesHex(m.bytes(), sep, bps));
 M("toreadonly", (m: PyMemoryView) => like(m, true));
 Ty.method(MV, "cast", (m: PyMemoryView, fmt: any, shape: any = undefined) => {
   if (!isinstance(fmt, T.str)) raise(T.TypeError, `cast() argument 'format' must be str, not ${typeName(fmt)}`);

@@ -14,7 +14,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { devtoolsPort, startServe } from "../test-port.mjs";
+import { devtoolsPort, pageError, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const KEY = "sb-agents-layout-v1";
@@ -54,7 +54,7 @@ try {
     }
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
-  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw pageError(r.exceptionDetails, expression); return r.result?.value; };
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const size = (width, height = 900) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   await send("Runtime.enable");
@@ -241,12 +241,14 @@ try {
       })()`);
       await until(`(${row}) !== null`);
       await ev(`(${row}).click()`);
-      await until(`!!document.querySelector('#artifacts .mode-toggle:not([hidden])')`);
+      const edit = `[...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => !b.hidden && b.textContent.includes('Edit'))`;
+      // (Edit comes once the file is read; Copy address and Reload, buttons of the same class, are there before it)
+      await until(`!!${edit}`);
       await send("Fetch.enable", { patterns: [{ urlPattern: "*/auth/*" }] });
       fetchAnswer = { responseCode: 200, body: "{}" };
       fetchAsked = 0;
       const saving = await ev(`(() => {
-        [...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => !b.hidden && b.textContent.includes('Edit')).click();
+        ${edit}.click();
         const field = document.querySelector('#artifacts .code-edit');
         field.value = 'edited';
         field.dispatchEvent(new Event('input'));
@@ -885,6 +887,6 @@ try {
   chrome.kill("SIGKILL");
   server?.kill("SIGKILL");
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 process.exit(code);

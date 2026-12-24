@@ -1,0 +1,822 @@
+ZZ + GF7 series | 2 + 6*t + t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+ZZ + GF7 laurent | 2*t^-1 + 6 + t + O(t^3) | Laurent Series Ring in t over Finite Field of size 7
+ZZ + GF7 series,laurent | t^-1 + 4 + t + 3*t^2 + O(t^3) | Laurent Series Ring in t over Finite Field of size 7
+ZZ + GF7 series,poly | 6 + 6*t + 4*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+ZZ + GF7 poly,series | 4 + 6*t + 6*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+ZZ + GF7 series,number | 4 + 3*t + 3*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+ZZ + GF7 number,series | 4 + 3*t + 5*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+ZZ - GF7 series | 5*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+ZZ - GF7 laurent | 5*t + O(t^3) | Laurent Series Ring in t over Finite Field of size 7
+ZZ - GF7 series,laurent | 6*t^-1 + 5 + 5*t + 3*t^2 + O(t^3) | Laurent Series Ring in t over Finite Field of size 7
+ZZ - GF7 series,poly | 3 + 2*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+ZZ - GF7 poly,series | 2 + 3*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+ZZ - GF7 series,number | 5 + 3*t + 3*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+ZZ - GF7 number,series | 2 + 4*t + 2*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+ZZ * GF7 series | 1 + 6*t + 3*t^2 + 3*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+ZZ * GF7 laurent | t^-2 + 6*t^-1 + 3 + 3*t + O(t^2) | Laurent Series Ring in t over Finite Field of size 7
+ZZ * GF7 series,laurent | t^-1 + 6 + 3*t + 3*t^2 + O(t^3) | Laurent Series Ring in t over Finite Field of size 7
+ZZ * GF7 series,poly | 5 + 4*t + 4*t^2 + 5*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+ZZ * GF7 poly,series | 3 + 5*t + 4*t^2 + 4*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+ZZ * GF7 series,number | 3 + 2*t + 2*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+ZZ * GF7 number,series | 3 + 2*t + t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+ZZ / GF7 series | 1 + 5*t^2 + 6*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+ZZ / GF7 laurent | 1 + 5*t^2 + 6*t^3 + O(t^4) | Laurent Series Ring in t over Finite Field of size 7
+ZZ / GF7 series,laurent | t + 5*t^3 + 6*t^4 + O(t^5) | Laurent Series Ring in t over Finite Field of size 7
+ZZ / GF7 series,poly | 3 + 3*t + t^2 + 3*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+ZZ / GF7 poly,series | 3 + t + 4*t^2 + 4*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+ZZ / GF7 series,number | 5 + t + t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+ZZ / GF7 number,series | 3 + 5*t + 5*t^2 + 2*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+ZZ at GF7 | 1 + 3*t + 5*t^2 + 4*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+ZZ laurent at GF7 | t^-1 + 5*t + O(t^2) | Laurent Series Ring in t over Finite Field of size 7
+ZZ + GF49 series | 2 + (a + 3)*t + (a + 4)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+ZZ + GF49 laurent | 2*t^-1 + (a + 3) + (a + 4)*t + O(t^3) | Laurent Series Ring in t over Finite Field in a of size 7^2
+ZZ + GF49 series,laurent | t^-1 + (a + 1) + (a + 4)*t + 3*t^2 + O(t^3) | Laurent Series Ring in t over Finite Field in a of size 7^2
+ZZ + GF49 series,poly | a + 2 + (a + 3)*t + 4*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+ZZ + GF49 poly,series | 4 + (a + 3)*t + (a + 2)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+ZZ + GF49 series,number | a + 1 + 3*t + 3*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+ZZ + GF49 number,series | 4 + a*t + (a + 1)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+ZZ - GF49 series | (6*a + 3)*t + (6*a + 2)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+ZZ - GF49 laurent | (6*a + 3) + (6*a + 2)*t + O(t^3) | Laurent Series Ring in t over Finite Field in a of size 7^2
+ZZ - GF49 series,laurent | 6*t^-1 + (6*a + 1) + (6*a + 2)*t + 3*t^2 + O(t^3) | Laurent Series Ring in t over Finite Field in a of size 7^2
+ZZ - GF49 series,poly | 6*a + (6*a + 3)*t + 2*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+ZZ - GF49 poly,series | 2 + (6*a + 3)*t + 6*a*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+ZZ - GF49 series,number | 6*a + 1 + 3*t + 3*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+ZZ - GF49 number,series | 2 + 6*a*t + (6*a + 6)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+ZZ * GF49 series | 1 + (a + 3)*t + (4*a + 4)*t^2 + (6*a + 3)*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+ZZ * GF49 laurent | t^-2 + (a + 3)*t^-1 + (4*a + 4) + (6*a + 3)*t + O(t^2) | Laurent Series Ring in t over Finite Field in a of size 7^2
+ZZ * GF49 series,laurent | t^-1 + (a + 3) + (4*a + 4)*t + (6*a + 3)*t^2 + O(t^3) | Laurent Series Ring in t over Finite Field in a of size 7^2
+ZZ * GF49 series,poly | a + 1 + (4*a + 3)*t + (6*a + 4)*t^2 + (3*a + 3)*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+ZZ * GF49 poly,series | 3 + (3*a + 3)*t + (6*a + 4)*t^2 + (4*a + 3)*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+ZZ * GF49 series,number | a + 3*a*t + 3*a*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+ZZ * GF49 number,series | 3 + 3*a*t + (3*a + 3)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+ZZ / GF49 series | 1 + (6*a + 3)*t + (4*a + 6)*t^2 + (3*a + 6)*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+ZZ / GF49 laurent | 1 + (6*a + 3)*t + (4*a + 6)*t^2 + (3*a + 6)*t^3 + O(t^4) | Laurent Series Ring in t over Finite Field in a of size 7^2
+ZZ / GF49 series,laurent | t + (6*a + 3)*t^2 + (4*a + 6)*t^3 + (3*a + 6)*t^4 + O(t^5) | Laurent Series Ring in t over Finite Field in a of size 7^2
+ZZ / GF49 series,poly | 4*a + 6 + 2*a*t + (a + 6)*t^2 + 6*a*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+ZZ / GF49 poly,series | 3 + (4*a + 3)*t + (4*a + 3)*t^2 + 3*a*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+ZZ / GF49 series,number | 2*a + 5 + (6*a + 1)*t + (6*a + 1)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+ZZ / GF49 number,series | 3 + 4*a*t + 2*t^2 + (4*a + 5)*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+ZZ at GF49 | 1 + 3*t + (3*a + 3)*t^2 + 6*a*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+ZZ laurent at GF49 | t^-1 + (6*a + 3) + a*t + O(t^2) | Laurent Series Ring in t over Finite Field in a of size 7^2
+ZZ + Z6 series | 2 + 2*t + 5*t^2 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+ZZ + Z6 laurent | 2*t^-1 + 2 + 5*t + O(t^3) | Laurent Series Ring in t over Ring of integers modulo 6
+ZZ + Z6 series,laurent | t^-1 + 4*t + 4*t^2 + O(t^3) | Laurent Series Ring in t over Ring of integers modulo 6
+ZZ + Z6 series,poly | 2 + 2*t + 5*t^2 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+ZZ + Z6 poly,series | 5 + 2*t + 2*t^2 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+ZZ + Z6 series,number | 3*t + 4*t^2 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+ZZ + Z6 number,series | 4 + 5*t + t^2 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+ZZ - Z6 series | 4*t + 3*t^2 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+ZZ - Z6 laurent | 4 + 3*t + O(t^3) | Laurent Series Ring in t over Ring of integers modulo 6
+ZZ - Z6 series,laurent | 5*t^-1 + 2 + 2*t + 4*t^2 + O(t^3) | Laurent Series Ring in t over Ring of integers modulo 6
+ZZ - Z6 series,poly | 4*t + 3*t^2 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+ZZ - Z6 poly,series | 3 + 4*t + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+ZZ - Z6 series,number | 2 + 3*t + 4*t^2 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+ZZ - Z6 number,series | 2 + t + 5*t^2 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+ZZ * Z6 series | 1 + 2*t + 2*t^2 + 5*t^3 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+ZZ * Z6 laurent | t^-2 + 2*t^-1 + 2 + 5*t + O(t^2) | Laurent Series Ring in t over Ring of integers modulo 6
+ZZ * Z6 series,laurent | t^-1 + 2 + 2*t + 5*t^2 + O(t^3) | Laurent Series Ring in t over Ring of integers modulo 6
+ZZ * Z6 series,poly | 1 + 2*t + 2*t^2 + 5*t^3 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+ZZ * Z6 poly,series | 4 + 5*t + 2*t^2 + 2*t^3 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+ZZ * Z6 series,number | 5 + 3*t + 2*t^2 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+ZZ * Z6 number,series | 3 + 3*t + 3*t^2 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+ZZ at Z6 | 1 + 3*t + t^2 + 4*t^3 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+ZZ laurent at Z6 | t^-1 + 4 + 5*t + O(t^2) | Laurent Series Ring in t over Ring of integers modulo 6
+ZZ + GF5 series | 2 + t + t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+ZZ + GF5 laurent | 2*t^-1 + 1 + t + O(t^3) | Laurent Series Ring in t over Finite Field of size 5
+ZZ + GF5 series,laurent | t^-1 + 4 + 4*t + O(t^3) | Laurent Series Ring in t over Finite Field of size 5
+ZZ + GF5 series,poly | 2 + t + t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+ZZ + GF5 poly,series | 1 + t + 2*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+ZZ + GF5 series,number | 4 + 3*t + O(t^4) | Power Series Ring in t over Finite Field of size 5
+ZZ + GF5 number,series | 4 + 3*t + t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+ZZ - GF5 series | 4*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+ZZ - GF5 laurent | 4*t + O(t^3) | Laurent Series Ring in t over Finite Field of size 5
+ZZ - GF5 series,laurent | 4*t^-1 + 3 + 2*t + O(t^3) | Laurent Series Ring in t over Finite Field of size 5
+ZZ - GF5 series,poly | 4*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+ZZ - GF5 poly,series | 4 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+ZZ - GF5 series,number | 3 + 3*t + O(t^4) | Power Series Ring in t over Finite Field of size 5
+ZZ - GF5 number,series | 2 + 2*t + 4*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+ZZ * GF5 series | 1 + t + 3*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+ZZ * GF5 laurent | t^-2 + t^-1 + 3*t + O(t^2) | Laurent Series Ring in t over Finite Field of size 5
+ZZ * GF5 series,laurent | t^-1 + 1 + 3*t^2 + O(t^3) | Laurent Series Ring in t over Finite Field of size 5
+ZZ * GF5 series,poly | 1 + t + 3*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+ZZ * GF5 poly,series | 3*t + t^3 + t^4 + O(t^5) | Power Series Ring in t over Finite Field of size 5
+ZZ * GF5 series,number | 3 + 4*t + O(t^4) | Power Series Ring in t over Finite Field of size 5
+ZZ * GF5 number,series | 3 + 4*t + 3*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+ZZ / GF5 series | 1 + 4*t^2 + 3*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+ZZ / GF5 laurent | 1 + 4*t^2 + 3*t^3 + O(t^4) | Laurent Series Ring in t over Finite Field of size 5
+ZZ / GF5 series,laurent | t + 4*t^3 + 3*t^4 + O(t^5) | Laurent Series Ring in t over Finite Field of size 5
+ZZ / GF5 series,poly | 1 + 4*t^2 + 3*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+ZZ / GF5 poly,series | 3*t + 2*t^2 + t^3 + O(t^5) | Power Series Ring in t over Finite Field of size 5
+ZZ / GF5 series,number | 2 + t + O(t^4) | Power Series Ring in t over Finite Field of size 5
+ZZ / GF5 number,series | 3 + t + 4*t^2 + 2*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+ZZ at GF5 | 1 + 3*t + 4*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+ZZ laurent at GF5 | t^-1 + 4*t + O(t^2) | Laurent Series Ring in t over Finite Field of size 5
+QQ + GF7 series | ERR TypeError
+QQ + GF7 laurent | ERR TypeError
+QQ + GF7 series,laurent | ERR TypeError
+QQ + GF7 series,poly | ERR TypeError
+QQ + GF7 poly,series | ERR TypeError
+QQ + GF7 series,number | ERR TypeError
+QQ + GF7 number,series | ERR TypeError
+QQ - GF7 series | ERR TypeError
+QQ - GF7 laurent | ERR TypeError
+QQ - GF7 series,laurent | ERR TypeError
+QQ - GF7 series,poly | ERR TypeError
+QQ - GF7 poly,series | ERR TypeError
+QQ - GF7 series,number | ERR TypeError
+QQ - GF7 number,series | ERR TypeError
+QQ * GF7 series | ERR TypeError
+QQ * GF7 laurent | ERR TypeError
+QQ * GF7 series,laurent | ERR TypeError
+QQ * GF7 series,poly | ERR TypeError
+QQ * GF7 poly,series | ERR TypeError
+QQ * GF7 series,number | 3 + 5*t + t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+QQ * GF7 number,series | ERR TypeError
+QQ / GF7 series | ERR TypeError
+QQ / GF7 laurent | ERR TypeError
+QQ / GF7 series,laurent | ERR TypeError
+QQ / GF7 series,poly | ERR TypeError
+QQ / GF7 poly,series | ERR TypeError
+QQ / GF7 series,number | 5 + 6*t + 4*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+QQ / GF7 number,series | ERR TypeError
+QQ at GF7 | ERR ValueError
+QQ laurent at GF7 | ERR ValueError
+QQ + GF49 series | ERR TypeError
+QQ + GF49 laurent | ERR TypeError
+QQ + GF49 series,laurent | ERR TypeError
+QQ + GF49 series,poly | ERR TypeError
+QQ + GF49 poly,series | ERR TypeError
+QQ + GF49 series,number | ERR TypeError
+QQ + GF49 number,series | ERR TypeError
+QQ - GF49 series | ERR TypeError
+QQ - GF49 laurent | ERR TypeError
+QQ - GF49 series,laurent | ERR TypeError
+QQ - GF49 series,poly | ERR TypeError
+QQ - GF49 poly,series | ERR TypeError
+QQ - GF49 series,number | ERR TypeError
+QQ - GF49 number,series | ERR TypeError
+QQ * GF49 series | ERR TypeError
+QQ * GF49 laurent | ERR TypeError
+QQ * GF49 series,laurent | ERR TypeError
+QQ * GF49 series,poly | ERR TypeError
+QQ * GF49 poly,series | ERR TypeError
+QQ * GF49 series,number | a + 4*a*t + 5*a*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+QQ * GF49 number,series | ERR TypeError
+QQ / GF49 series | ERR TypeError
+QQ / GF49 laurent | ERR TypeError
+QQ / GF49 series,laurent | ERR TypeError
+QQ / GF49 series,poly | ERR TypeError
+QQ / GF49 poly,series | ERR TypeError
+QQ / GF49 series,number | 2*a + 5 + (a + 6)*t + (3*a + 4)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+QQ / GF49 number,series | ERR TypeError
+QQ at GF49 | ERR ValueError
+QQ laurent at GF49 | ERR ValueError
+QQ + GF5 series | ERR TypeError
+QQ + GF5 laurent | ERR TypeError
+QQ + GF5 series,laurent | ERR TypeError
+QQ + GF5 series,poly | ERR TypeError
+QQ + GF5 poly,series | ERR TypeError
+QQ + GF5 series,number | ERR TypeError
+QQ + GF5 number,series | ERR TypeError
+QQ - GF5 series | ERR TypeError
+QQ - GF5 laurent | ERR TypeError
+QQ - GF5 series,laurent | ERR TypeError
+QQ - GF5 series,poly | ERR TypeError
+QQ - GF5 poly,series | ERR TypeError
+QQ - GF5 series,number | ERR TypeError
+QQ - GF5 number,series | ERR TypeError
+QQ * GF5 series | ERR TypeError
+QQ * GF5 laurent | ERR TypeError
+QQ * GF5 series,laurent | ERR TypeError
+QQ * GF5 series,poly | ERR TypeError
+QQ * GF5 poly,series | ERR TypeError
+QQ * GF5 series,number | 3 + 4*t + O(t^4) | Power Series Ring in t over Finite Field of size 5
+QQ * GF5 number,series | ERR TypeError
+QQ / GF5 series | ERR TypeError
+QQ / GF5 laurent | ERR TypeError
+QQ / GF5 series,laurent | ERR TypeError
+QQ / GF5 series,poly | ERR TypeError
+QQ / GF5 poly,series | ERR TypeError
+QQ / GF5 series,number | 2 + t + O(t^4) | Power Series Ring in t over Finite Field of size 5
+QQ / GF5 number,series | ERR TypeError
+QQ at GF5 | ERR ValueError
+QQ laurent at GF5 | ERR ValueError
+GF7 + ZZ series | 2 + 6*t + t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+GF7 + ZZ laurent | 2*t^-1 + 6 + t + O(t^3) | Laurent Series Ring in t over Finite Field of size 7
+GF7 + ZZ series,laurent | t^-1 + 4 + 6*t + 5*t^2 + O(t^3) | Laurent Series Ring in t over Finite Field of size 7
+GF7 + ZZ series,poly | 4 + 6*t + 6*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+GF7 + ZZ poly,series | 6 + 6*t + 4*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+GF7 + ZZ series,number | 4 + 3*t + 5*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+GF7 + ZZ number,series | 4 + 3*t + 3*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+GF7 - ZZ series | 2*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+GF7 - ZZ laurent | 2*t + O(t^3) | Laurent Series Ring in t over Finite Field of size 7
+GF7 - ZZ series,laurent | 6*t^-1 + 5 + 5*t^2 + O(t^3) | Laurent Series Ring in t over Finite Field of size 7
+GF7 - ZZ series,poly | 5 + 4*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+GF7 - ZZ poly,series | 4 + 5*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+GF7 - ZZ series,number | 5 + 3*t + 5*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+GF7 - ZZ number,series | 2 + 4*t + 4*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+GF7 * ZZ series | 1 + 6*t + 3*t^2 + 3*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+GF7 * ZZ laurent | t^-2 + 6*t^-1 + 3 + 3*t + O(t^2) | Laurent Series Ring in t over Finite Field of size 7
+GF7 * ZZ series,laurent | t^-1 + 6 + 3*t + 3*t^2 + O(t^3) | Laurent Series Ring in t over Finite Field of size 7
+GF7 * ZZ series,poly | 3 + 5*t + 4*t^2 + 4*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+GF7 * ZZ poly,series | 5 + 4*t + 4*t^2 + 5*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+GF7 * ZZ series,number | 3 + 2*t + t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+GF7 * ZZ number,series | 3 + 2*t + 2*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+GF7 / ZZ series | 1 + 2*t^2 + t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+GF7 / ZZ laurent | 1 + 2*t^2 + t^3 + O(t^4) | Laurent Series Ring in t over Finite Field of size 7
+GF7 / ZZ series,laurent | t + 2*t^3 + t^4 + O(t^5) | Laurent Series Ring in t over Finite Field of size 7
+GF7 / ZZ series,poly | 5 + 3*t + 4*t^2 + 2*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+GF7 / ZZ poly,series | 5 + 2*t + t^2 + 5*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+GF7 / ZZ series,number | 5 + t + 4*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+GF7 / ZZ number,series | 3 + 5*t + 4*t^2 + t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+GF7 at ZZ | 1 + 3*t + 2*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+GF7 laurent at ZZ | t^-1 + O(t^2) | Laurent Series Ring in t over Finite Field of size 7
+GF7 + QQ series | ERR TypeError
+GF7 + QQ laurent | ERR TypeError
+GF7 + QQ series,laurent | ERR TypeError
+GF7 + QQ series,poly | ERR TypeError
+GF7 + QQ poly,series | ERR TypeError
+GF7 + QQ series,number | ERR TypeError
+GF7 + QQ number,series | ERR TypeError
+GF7 - QQ series | ERR TypeError
+GF7 - QQ laurent | ERR TypeError
+GF7 - QQ series,laurent | ERR TypeError
+GF7 - QQ series,poly | ERR TypeError
+GF7 - QQ poly,series | ERR TypeError
+GF7 - QQ series,number | ERR TypeError
+GF7 - QQ number,series | ERR TypeError
+GF7 * QQ series | ERR TypeError
+GF7 * QQ laurent | ERR TypeError
+GF7 * QQ series,laurent | ERR TypeError
+GF7 * QQ series,poly | ERR TypeError
+GF7 * QQ poly,series | ERR TypeError
+GF7 * QQ series,number | ERR TypeError
+GF7 * QQ number,series | 3 + 5*t + t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+GF7 / QQ series | ERR TypeError
+GF7 / QQ laurent | ERR TypeError
+GF7 / QQ series,laurent | ERR TypeError
+GF7 / QQ series,poly | ERR TypeError
+GF7 / QQ poly,series | ERR TypeError
+GF7 / QQ series,number | ERR TypeError
+GF7 / QQ number,series | ERR TypeError
+GF7 at QQ | ERR ValueError
+GF7 laurent at QQ | ERR ValueError
+GF7 + GF49 series | 2 + (a + 3)*t + (a + 6)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF7 + GF49 laurent | 2*t^-1 + (a + 3) + (a + 6)*t + O(t^3) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF7 + GF49 series,laurent | t^-1 + (a + 1) + (a + 4)*t + 5*t^2 + O(t^3) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF7 + GF49 series,poly | a + 2 + (a + 3)*t + 6*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF7 + GF49 poly,series | 6 + (a + 3)*t + (a + 2)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF7 + GF49 series,number | a + 1 + 3*t + 5*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF7 + GF49 number,series | 4 + a*t + (a + 1)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF7 - GF49 series | (6*a + 3)*t + (6*a + 4)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF7 - GF49 laurent | (6*a + 3) + (6*a + 4)*t + O(t^3) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF7 - GF49 series,laurent | 6*t^-1 + (6*a + 1) + (6*a + 2)*t + 5*t^2 + O(t^3) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF7 - GF49 series,poly | 6*a + (6*a + 3)*t + 4*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF7 - GF49 poly,series | 4 + (6*a + 3)*t + 6*a*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF7 - GF49 series,number | 6*a + 1 + 3*t + 5*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF7 - GF49 number,series | 2 + 6*a*t + (6*a + 6)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF7 * GF49 series | 1 + (a + 3)*t + (4*a + 6)*t^2 + (a + 3)*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF7 * GF49 laurent | t^-2 + (a + 3)*t^-1 + (4*a + 6) + (a + 3)*t + O(t^2) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF7 * GF49 series,laurent | t^-1 + (a + 3) + (4*a + 6)*t + (a + 3)*t^2 + O(t^3) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF7 * GF49 series,poly | a + 1 + (4*a + 3)*t + (a + 6)*t^2 + (5*a + 3)*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF7 * GF49 poly,series | 5 + (5*a + 3)*t + (a + 6)*t^2 + (4*a + 3)*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF7 * GF49 series,number | a + 3*a*t + 5*a*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF7 * GF49 number,series | 3 + 3*a*t + (3*a + 3)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF7 / GF49 series | 1 + (6*a + 3)*t + (4*a + 1)*t^2 + (a + 6)*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF7 / GF49 laurent | 1 + (6*a + 3)*t + (4*a + 1)*t^2 + (a + 6)*t^3 + O(t^4) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF7 / GF49 series,laurent | t + (6*a + 3)*t^2 + (4*a + 1)*t^3 + (a + 6)*t^4 + O(t^5) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF7 / GF49 series,poly | 4*a + 6 + 2*a*t + (2*a + 4)*t^2 + 6*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF7 / GF49 poly,series | 5 + (2*a + 3)*t + (4*a + 2)*t^2 + (a + 1)*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF7 / GF49 series,number | 2*a + 5 + (6*a + 1)*t + (3*a + 4)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF7 / GF49 number,series | 3 + 4*a*t + 2*t^2 + (4*a + 5)*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF7 at GF49 | 1 + 3*t + (3*a + 5)*t^2 + 3*a*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF7 laurent at GF49 | t^-1 + (6*a + 3) + (a + 2)*t + O(t^2) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF7 + GF5 series | ERR TypeError
+GF7 + GF5 laurent | ERR TypeError
+GF7 + GF5 series,laurent | ERR TypeError
+GF7 + GF5 series,poly | ERR TypeError
+GF7 + GF5 poly,series | ERR TypeError
+GF7 + GF5 series,number | ERR TypeError
+GF7 + GF5 number,series | ERR TypeError
+GF7 - GF5 series | ERR TypeError
+GF7 - GF5 laurent | ERR TypeError
+GF7 - GF5 series,laurent | ERR TypeError
+GF7 - GF5 series,poly | ERR TypeError
+GF7 - GF5 poly,series | ERR TypeError
+GF7 - GF5 series,number | ERR TypeError
+GF7 - GF5 number,series | ERR TypeError
+GF7 * GF5 series | ERR TypeError
+GF7 * GF5 laurent | ERR TypeError
+GF7 * GF5 series,laurent | ERR TypeError
+GF7 * GF5 series,poly | ERR TypeError
+GF7 * GF5 poly,series | ERR TypeError
+GF7 * GF5 series,number | ERR TypeError
+GF7 * GF5 number,series | ERR TypeError
+GF7 / GF5 series | ERR TypeError
+GF7 / GF5 laurent | ERR TypeError
+GF7 / GF5 series,laurent | ERR TypeError
+GF7 / GF5 series,poly | ERR TypeError
+GF7 / GF5 poly,series | ERR TypeError
+GF7 / GF5 series,number | ERR TypeError
+GF7 / GF5 number,series | ERR TypeError
+GF7 at GF5 | ERR ValueError
+GF7 laurent at GF5 | ERR ValueError
+GF49 + ZZ series | 2 + (a + 3)*t + (a + 4)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 + ZZ laurent | 2*t^-1 + (a + 3) + (a + 4)*t + O(t^3) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF49 + ZZ series,laurent | t^-1 + 4 + (a + 3)*t + (a + 1)*t^2 + O(t^3) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF49 + ZZ series,poly | 4 + (a + 3)*t + (a + 2)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 + ZZ poly,series | a + 2 + (a + 3)*t + 4*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 + ZZ series,number | 4 + a*t + (a + 1)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 + ZZ number,series | a + 1 + 3*t + 3*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 - ZZ series | (a + 4)*t + (a + 5)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 - ZZ laurent | (a + 4) + (a + 5)*t + O(t^3) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF49 - ZZ series,laurent | 6*t^-1 + 5 + (a + 4)*t + (a + 1)*t^2 + O(t^3) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF49 - ZZ series,poly | 5 + (a + 4)*t + a*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 - ZZ poly,series | a + (a + 4)*t + 5*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 - ZZ series,number | 5 + a*t + (a + 1)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 - ZZ number,series | a + 6 + 4*t + 4*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 * ZZ series | 1 + (a + 3)*t + (4*a + 4)*t^2 + (6*a + 3)*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 * ZZ laurent | t^-2 + (a + 3)*t^-1 + (4*a + 4) + (6*a + 3)*t + O(t^2) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF49 * ZZ series,laurent | t^-1 + (a + 3) + (4*a + 4)*t + (6*a + 3)*t^2 + O(t^3) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF49 * ZZ series,poly | 3 + (3*a + 3)*t + (6*a + 4)*t^2 + (4*a + 3)*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 * ZZ poly,series | a + 1 + (4*a + 3)*t + (6*a + 4)*t^2 + (3*a + 3)*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 * ZZ series,number | 3 + 3*a*t + (3*a + 3)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 * ZZ number,series | a + 3*a*t + 3*a*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 / ZZ series | 1 + (a + 4)*t + 5*a*t^2 + (3*a + 2)*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 / ZZ laurent | 1 + (a + 4)*t + 5*a*t^2 + (3*a + 2)*t^3 + O(t^4) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF49 / ZZ series,laurent | t + (a + 4)*t^2 + 5*a*t^3 + (3*a + 2)*t^4 + O(t^5) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF49 / ZZ series,poly | 5 + (5*a + 2)*t + 6*t^2 + (3*a + 5)*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 / ZZ poly,series | a + 1 + (5*a + 4)*t + 3*a*t^2 + (4*a + 2)*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 / ZZ series,number | 5 + 5*a*t + (5*a + 5)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 / ZZ number,series | a + 4*a*t + 6*a*t^2 + 5*a*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 at ZZ | 1 + a*t + (4*a + 1)*t^2 + (6*a + 6)*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 laurent at ZZ | t^-1 + (a + 4) + (a + 3)*t + O(t^2) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF49 + QQ series | ERR TypeError
+GF49 + QQ laurent | ERR TypeError
+GF49 + QQ series,laurent | ERR TypeError
+GF49 + QQ series,poly | ERR TypeError
+GF49 + QQ poly,series | ERR TypeError
+GF49 + QQ series,number | ERR TypeError
+GF49 + QQ number,series | ERR TypeError
+GF49 - QQ series | ERR TypeError
+GF49 - QQ laurent | ERR TypeError
+GF49 - QQ series,laurent | ERR TypeError
+GF49 - QQ series,poly | ERR TypeError
+GF49 - QQ poly,series | ERR TypeError
+GF49 - QQ series,number | ERR TypeError
+GF49 - QQ number,series | ERR TypeError
+GF49 * QQ series | ERR TypeError
+GF49 * QQ laurent | ERR TypeError
+GF49 * QQ series,laurent | ERR TypeError
+GF49 * QQ series,poly | ERR TypeError
+GF49 * QQ poly,series | ERR TypeError
+GF49 * QQ series,number | ERR TypeError
+GF49 * QQ number,series | a + 4*a*t + 5*a*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 / QQ series | ERR TypeError
+GF49 / QQ laurent | ERR TypeError
+GF49 / QQ series,laurent | ERR TypeError
+GF49 / QQ series,poly | ERR TypeError
+GF49 / QQ poly,series | ERR TypeError
+GF49 / QQ series,number | ERR TypeError
+GF49 / QQ number,series | ERR TypeError
+GF49 at QQ | ERR ValueError
+GF49 laurent at QQ | ERR ValueError
+GF49 + GF7 series | 2 + (a + 3)*t + (a + 6)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 + GF7 laurent | 2*t^-1 + (a + 3) + (a + 6)*t + O(t^3) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF49 + GF7 series,laurent | t^-1 + 4 + (a + 5)*t + (a + 1)*t^2 + O(t^3) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF49 + GF7 series,poly | 6 + (a + 3)*t + (a + 2)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 + GF7 poly,series | a + 2 + (a + 3)*t + 6*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 + GF7 series,number | 4 + a*t + (a + 1)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 + GF7 number,series | a + 1 + 3*t + 5*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 - GF7 series | (a + 4)*t + (a + 3)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 - GF7 laurent | (a + 4) + (a + 3)*t + O(t^3) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF49 - GF7 series,laurent | 6*t^-1 + 5 + (a + 2)*t + (a + 1)*t^2 + O(t^3) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF49 - GF7 series,poly | 3 + (a + 4)*t + a*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 - GF7 poly,series | a + (a + 4)*t + 3*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 - GF7 series,number | 5 + a*t + (a + 1)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 - GF7 number,series | a + 6 + 4*t + 2*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 * GF7 series | 1 + (a + 3)*t + (4*a + 6)*t^2 + (a + 3)*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 * GF7 laurent | t^-2 + (a + 3)*t^-1 + (4*a + 6) + (a + 3)*t + O(t^2) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF49 * GF7 series,laurent | t^-1 + (a + 3) + (4*a + 6)*t + (a + 3)*t^2 + O(t^3) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF49 * GF7 series,poly | 5 + (5*a + 3)*t + (a + 6)*t^2 + (4*a + 3)*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 * GF7 poly,series | a + 1 + (4*a + 3)*t + (a + 6)*t^2 + (5*a + 3)*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 * GF7 series,number | 3 + 3*a*t + (3*a + 3)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 * GF7 number,series | a + 3*a*t + 5*a*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 / GF7 series | 1 + (a + 4)*t + (5*a + 5)*t^2 + a*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 / GF7 laurent | 1 + (a + 4)*t + (5*a + 5)*t^2 + a*t^3 + O(t^4) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF49 / GF7 series,laurent | t + (a + 4)*t^2 + (5*a + 5)*t^3 + a*t^4 + O(t^5) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF49 / GF7 series,poly | 3 + (3*a + 1)*t + (4*a + 6)*t^2 + (4*a + 6)*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 / GF7 poly,series | a + 1 + (5*a + 4)*t + (a + 5)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 / GF7 series,number | 5 + 5*a*t + (5*a + 5)*t^2 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 / GF7 number,series | a + 4*a*t + 4*a*t^2 + 3*a*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 at GF7 | 1 + a*t + (4*a + 1)*t^2 + (6*a + 6)*t^3 + O(t^4) | Power Series Ring in t over Finite Field in a of size 7^2
+GF49 laurent at GF7 | t^-1 + (a + 4) + (a + 3)*t + O(t^2) | Laurent Series Ring in t over Finite Field in a of size 7^2
+GF49 + GF5 series | ERR TypeError
+GF49 + GF5 laurent | ERR TypeError
+GF49 + GF5 series,laurent | ERR TypeError
+GF49 + GF5 series,poly | ERR TypeError
+GF49 + GF5 poly,series | ERR TypeError
+GF49 + GF5 series,number | ERR TypeError
+GF49 + GF5 number,series | ERR TypeError
+GF49 - GF5 series | ERR TypeError
+GF49 - GF5 laurent | ERR TypeError
+GF49 - GF5 series,laurent | ERR TypeError
+GF49 - GF5 series,poly | ERR TypeError
+GF49 - GF5 poly,series | ERR TypeError
+GF49 - GF5 series,number | ERR TypeError
+GF49 - GF5 number,series | ERR TypeError
+GF49 * GF5 series | ERR TypeError
+GF49 * GF5 laurent | ERR TypeError
+GF49 * GF5 series,laurent | ERR TypeError
+GF49 * GF5 series,poly | ERR TypeError
+GF49 * GF5 poly,series | ERR TypeError
+GF49 * GF5 series,number | ERR TypeError
+GF49 * GF5 number,series | ERR TypeError
+GF49 / GF5 series | ERR TypeError
+GF49 / GF5 laurent | ERR TypeError
+GF49 / GF5 series,laurent | ERR TypeError
+GF49 / GF5 series,poly | ERR TypeError
+GF49 / GF5 poly,series | ERR TypeError
+GF49 / GF5 series,number | ERR TypeError
+GF49 / GF5 number,series | ERR TypeError
+GF49 at GF5 | ERR ValueError
+GF49 laurent at GF5 | ERR ValueError
+Z6 + ZZ series | 2 + 2*t + 5*t^2 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+Z6 + ZZ laurent | 2*t^-1 + 2 + 5*t + O(t^3) | Laurent Series Ring in t over Ring of integers modulo 6
+Z6 + ZZ series,laurent | t^-1 + 4 + 3*t + t^2 + O(t^3) | Laurent Series Ring in t over Ring of integers modulo 6
+Z6 + ZZ series,poly | 5 + 2*t + 2*t^2 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+Z6 + ZZ poly,series | 2 + 2*t + 5*t^2 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+Z6 + ZZ series,number | 4 + 5*t + t^2 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+Z6 + ZZ number,series | 3*t + 4*t^2 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+Z6 - ZZ series | 2*t + 3*t^2 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+Z6 - ZZ laurent | 2 + 3*t + O(t^3) | Laurent Series Ring in t over Ring of integers modulo 6
+Z6 - ZZ series,laurent | 5*t^-1 + 4 + t + t^2 + O(t^3) | Laurent Series Ring in t over Ring of integers modulo 6
+Z6 - ZZ series,poly | 3 + 2*t + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+Z6 - ZZ poly,series | 2*t + 3*t^2 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+Z6 - ZZ series,number | 4 + 5*t + t^2 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+Z6 - ZZ number,series | 4 + 3*t + 2*t^2 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+Z6 * ZZ series | 1 + 2*t + 2*t^2 + 5*t^3 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+Z6 * ZZ laurent | t^-2 + 2*t^-1 + 2 + 5*t + O(t^2) | Laurent Series Ring in t over Ring of integers modulo 6
+Z6 * ZZ series,laurent | t^-1 + 2 + 2*t + 5*t^2 + O(t^3) | Laurent Series Ring in t over Ring of integers modulo 6
+Z6 * ZZ series,poly | 4 + 5*t + 2*t^2 + 2*t^3 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+Z6 * ZZ poly,series | 1 + 2*t + 2*t^2 + 5*t^3 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+Z6 * ZZ series,number | 3 + 3*t + 3*t^2 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+Z6 * ZZ number,series | 5 + 3*t + 2*t^2 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+Z6 at ZZ | 1 + 5*t + 4*t^2 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+Z6 laurent at ZZ | t^-1 + 2 + 4*t + O(t^2) | Laurent Series Ring in t over Ring of integers modulo 6
+GF5 + ZZ series | 2 + t + t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+GF5 + ZZ laurent | 2*t^-1 + 1 + t + O(t^3) | Laurent Series Ring in t over Finite Field of size 5
+GF5 + ZZ series,laurent | t^-1 + 4 + 3*t + t^2 + O(t^3) | Laurent Series Ring in t over Finite Field of size 5
+GF5 + ZZ series,poly | 1 + t + 2*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+GF5 + ZZ poly,series | 2 + t + t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+GF5 + ZZ series,number | 4 + 3*t + t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+GF5 + ZZ number,series | 4 + 3*t + O(t^4) | Power Series Ring in t over Finite Field of size 5
+GF5 - ZZ series | t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+GF5 - ZZ laurent | t + O(t^3) | Laurent Series Ring in t over Finite Field of size 5
+GF5 - ZZ series,laurent | 4*t^-1 + 3 + 3*t + t^2 + O(t^3) | Laurent Series Ring in t over Finite Field of size 5
+GF5 - ZZ series,poly | 1 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+GF5 - ZZ poly,series | t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+GF5 - ZZ series,number | 3 + 3*t + t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+GF5 - ZZ number,series | 2 + 2*t + O(t^4) | Power Series Ring in t over Finite Field of size 5
+GF5 * ZZ series | 1 + t + 3*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+GF5 * ZZ laurent | t^-2 + t^-1 + 3*t + O(t^2) | Laurent Series Ring in t over Finite Field of size 5
+GF5 * ZZ series,laurent | t^-1 + 1 + 3*t^2 + O(t^3) | Laurent Series Ring in t over Finite Field of size 5
+GF5 * ZZ series,poly | 3*t + t^3 + t^4 + O(t^5) | Power Series Ring in t over Finite Field of size 5
+GF5 * ZZ poly,series | 1 + t + 3*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+GF5 * ZZ series,number | 3 + 4*t + 3*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+GF5 * ZZ number,series | 3 + 4*t + O(t^4) | Power Series Ring in t over Finite Field of size 5
+GF5 / ZZ series | 1 + t^2 + 2*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+GF5 / ZZ laurent | 1 + t^2 + 2*t^3 + O(t^4) | Laurent Series Ring in t over Finite Field of size 5
+GF5 / ZZ series,laurent | t + t^3 + 2*t^4 + O(t^5) | Laurent Series Ring in t over Finite Field of size 5
+GF5 / ZZ series,poly | 2*t^-1 + 2 + 3*t + 4*t^2 + O(t^3) | Laurent Series Ring in t over Finite Field of size 5
+GF5 / ZZ poly,series | 1 + t^2 + 2*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+GF5 / ZZ series,number | 2 + t + 2*t^2 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+GF5 / ZZ number,series | 3 + t + 2*t^2 + 4*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+GF5 at ZZ | 1 + 3*t + t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+GF5 laurent at ZZ | t^-1 + O(t^2) | Laurent Series Ring in t over Finite Field of size 5
+GF5 + QQ series | ERR TypeError
+GF5 + QQ laurent | ERR TypeError
+GF5 + QQ series,laurent | ERR TypeError
+GF5 + QQ series,poly | ERR TypeError
+GF5 + QQ poly,series | ERR TypeError
+GF5 + QQ series,number | ERR TypeError
+GF5 + QQ number,series | ERR TypeError
+GF5 - QQ series | ERR TypeError
+GF5 - QQ laurent | ERR TypeError
+GF5 - QQ series,laurent | ERR TypeError
+GF5 - QQ series,poly | ERR TypeError
+GF5 - QQ poly,series | ERR TypeError
+GF5 - QQ series,number | ERR TypeError
+GF5 - QQ number,series | ERR TypeError
+GF5 * QQ series | ERR TypeError
+GF5 * QQ laurent | ERR TypeError
+GF5 * QQ series,laurent | ERR TypeError
+GF5 * QQ series,poly | ERR TypeError
+GF5 * QQ poly,series | ERR TypeError
+GF5 * QQ series,number | ERR TypeError
+GF5 * QQ number,series | 3 + 4*t + O(t^4) | Power Series Ring in t over Finite Field of size 5
+GF5 / QQ series | ERR TypeError
+GF5 / QQ laurent | ERR TypeError
+GF5 / QQ series,laurent | ERR TypeError
+GF5 / QQ series,poly | ERR TypeError
+GF5 / QQ poly,series | ERR TypeError
+GF5 / QQ series,number | ERR TypeError
+GF5 / QQ number,series | ERR TypeError
+GF5 at QQ | ERR ValueError
+GF5 laurent at QQ | ERR ValueError
+GF5 + GF7 series | ERR TypeError
+GF5 + GF7 laurent | ERR TypeError
+GF5 + GF7 series,laurent | ERR TypeError
+GF5 + GF7 series,poly | ERR TypeError
+GF5 + GF7 poly,series | ERR TypeError
+GF5 + GF7 series,number | ERR TypeError
+GF5 + GF7 number,series | ERR TypeError
+GF5 - GF7 series | ERR TypeError
+GF5 - GF7 laurent | ERR TypeError
+GF5 - GF7 series,laurent | ERR TypeError
+GF5 - GF7 series,poly | ERR TypeError
+GF5 - GF7 poly,series | ERR TypeError
+GF5 - GF7 series,number | ERR TypeError
+GF5 - GF7 number,series | ERR TypeError
+GF5 * GF7 series | ERR TypeError
+GF5 * GF7 laurent | ERR TypeError
+GF5 * GF7 series,laurent | ERR TypeError
+GF5 * GF7 series,poly | ERR TypeError
+GF5 * GF7 poly,series | ERR TypeError
+GF5 * GF7 series,number | ERR TypeError
+GF5 * GF7 number,series | ERR TypeError
+GF5 / GF7 series | ERR TypeError
+GF5 / GF7 laurent | ERR TypeError
+GF5 / GF7 series,laurent | ERR TypeError
+GF5 / GF7 series,poly | ERR TypeError
+GF5 / GF7 poly,series | ERR TypeError
+GF5 / GF7 series,number | ERR TypeError
+GF5 / GF7 number,series | ERR TypeError
+GF5 at GF7 | ERR ValueError
+GF5 laurent at GF7 | ERR ValueError
+GF5 + GF49 series | ERR TypeError
+GF5 + GF49 laurent | ERR TypeError
+GF5 + GF49 series,laurent | ERR TypeError
+GF5 + GF49 series,poly | ERR TypeError
+GF5 + GF49 poly,series | ERR TypeError
+GF5 + GF49 series,number | ERR TypeError
+GF5 + GF49 number,series | ERR TypeError
+GF5 - GF49 series | ERR TypeError
+GF5 - GF49 laurent | ERR TypeError
+GF5 - GF49 series,laurent | ERR TypeError
+GF5 - GF49 series,poly | ERR TypeError
+GF5 - GF49 poly,series | ERR TypeError
+GF5 - GF49 series,number | ERR TypeError
+GF5 - GF49 number,series | ERR TypeError
+GF5 * GF49 series | ERR TypeError
+GF5 * GF49 laurent | ERR TypeError
+GF5 * GF49 series,laurent | ERR TypeError
+GF5 * GF49 series,poly | ERR TypeError
+GF5 * GF49 poly,series | ERR TypeError
+GF5 * GF49 series,number | ERR TypeError
+GF5 * GF49 number,series | ERR TypeError
+GF5 / GF49 series | ERR TypeError
+GF5 / GF49 laurent | ERR TypeError
+GF5 / GF49 series,laurent | ERR TypeError
+GF5 / GF49 series,poly | ERR TypeError
+GF5 / GF49 poly,series | ERR TypeError
+GF5 / GF49 series,number | ERR TypeError
+GF5 / GF49 number,series | ERR TypeError
+GF5 at GF49 | ERR ValueError
+GF5 laurent at GF49 | ERR ValueError
+(1+q+O(q^3))(GF(7)[['t']](0)) | 1 | Rational Field
+(1+s+O(s^3))(QQ[['t']](0)) | 1 | Finite Field of size 7
+(1+s+O(s^3))(K[['t']](0)) | 1 | Finite Field of size 7
+(1+s+O(s^3))(GF(5)[['t']](0)) | 1 | Finite Field of size 7
+(1+s+O(s^3))(ZZ[['t']](0)) | 1 | Finite Field of size 7
+(1+s)(QQ[['t']](0)) | ERR TypeError
+(1+s)(7+r) | 1 + t | Power Series Ring in t over Finite Field of size 7
+(1+Z(1).gen()+O(Z(1).gen()^3))(r) | ERR ValueError
+ZZ[['t']](0)/Z(6)([2,1]) | ERR ValueError
+ZZ[['t']](0)/Z(6)([5,1]) | 0 | Power Series Ring in t over Ring of integers modulo 6
+K49[['t']].gen()+b | ERR TypeError
+K49[['t']].gen()*b | ERR TypeError
+K49[['t']].gen()+c | ERR TypeError
+K49[['t']].gen()/K4[['t']].gen() | ERR TypeError
+K49[['t']].gen()+K4[['t']].gen() | ERR TypeError
+(1+s)(q) | ERR TypeError
+(1+s+O(s^2))(q) | ERR ValueError
+(1+q)(s) | ERR TypeError
+(1+q+O(q^2))(s) | ERR ValueError
+(1+K49[['t']].gen())(K4[['t']].gen()) | ERR TypeError
+GF(7)['t']([1,1])(q/7) | ERR TypeError
+GF(7)['t']([1,1])(q/2) | ERR TypeError
+GF(7)['t']([1,1])(r) | 1 + t | Power Series Ring in t over Finite Field of size 7
+QQ['t']([1,1])(s) | ERR TypeError
+(1+10*r)+P7x | ERR TypeError
+P7x+(1+10*r) | ERR TypeError
+(1+10*r)*P7x | ERR TypeError
+P7x*(1+10*r) | ERR TypeError
+(1+10*r)-P7x | ERR TypeError
+P7x-(1+10*r) | ERR TypeError
+(1+10*r)/P7x | ERR TypeError
+P7x/(1+10*r) | ERR TypeError
+(1+10*r)*K49['x'].gen() | ERR TypeError
+(1+s)+Zx | ERR TypeError
+(1+s)*Zx | ERR TypeError
+(1+s)/Zx | ERR TypeError
+Zx/(1+s) | ERR TypeError
+(1+u)+P7x | ERR TypeError
+(1+u)*P7x | ERR TypeError
+(1+q)+P7x | ERR TypeError
+(1+q)*P7x | ERR TypeError
+(1+s)+GF(7)['x'](3) | ERR TypeError
+(1+s)*GF(7)['x'](3) | ERR TypeError
+(1+r)+GF(7)['x'](3) | ERR TypeError
+(1+s)+ZZ['x'](3) | ERR TypeError
+(1+s)/GF(7)['x'](3) | ERR TypeError
+(1+s)+GF(49,'a')['x'].gen() | ERR TypeError
+Z(12)([1,7])+Z(8)([1,7]) | 2 + 2*t | Power Series Ring in t over Ring of integers modulo 4
+Z(12)([1,7])*Z(8)([1,7]) | 1 + 2*t + t^2 | Power Series Ring in t over Ring of integers modulo 4
+Z(12)([1,7])/Z(8)([1,7]) | 1 + O(t^20) | Power Series Ring in t over Ring of integers modulo 4
+Z(12)([1,7])-Zmod(8)(3) | 2 + 3*t | Power Series Ring in t over Ring of integers modulo 4
+Zmod(8)(3)*Z(12)([1,7]) | 3 + t | Power Series Ring in t over Ring of integers modulo 4
+Z(12)([1,7])+Zmod(8)['t']([1,7]) | 2 + 2*t | Power Series Ring in t over Ring of integers modulo 4
+Z(4)([1,3])+Z(9)([1,3]) | ERR TypeError
+Z(4)([1,3])*Zmod(9)(2) | ERR TypeError
+Z(6)([1,3])+GF(7)[['t']]([1,1]) | ERR TypeError
+Z(6)([1,3])+GF(9,'d')[['t']]([1,1]) | 2 + t | Power Series Ring in t over Finite Field in d of size 3^2
+Z(9)([1,3])+GF(9,'d')[['t']]([1,1]) | 2 + t | Power Series Ring in t over Finite Field in d of size 3^2
+Z(14)([1,3])+K49[['t']]([1,1]) | 2 + 4*t | Power Series Ring in t over Finite Field in a of size 7^2
+Z(14)([1,3])+GF(7)[['t']]([1,1]) | 2 + 4*t | Power Series Ring in t over Finite Field of size 7
+Z(14)([1,3])*Z(21)([1,3]) | 1 + 6*t + 2*t^2 | Power Series Ring in t over Ring of integers modulo 7
+Z(14)([1,3])(Z(21)([0,3])) | 1 + 2*t | Power Series Ring in t over Ring of integers modulo 7
+GF(7)(3)*Z(4)([1,1]) | ERR TypeError
+Zmod(6)(5)/(1+u+O(u^4)) | 5 + t + 5*t^2 + t^3 + O(t^4) | Laurent Series Ring in t over Ring of integers modulo 6
+Zmod(6)['t']([5,1])/(1+u+O(u^4)) | 5 + 2*t + 4*t^2 + 2*t^3 + O(t^4) | Laurent Series Ring in t over Ring of integers modulo 6
+Zmod(6)(5)/(1+r+O(r^4)) | 5 + t + 5*t^2 + t^3 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+Zmod(6)(5)/(1+r) | 5 + t + 5*t^2 + t^3 + 5*t^4 + t^5 + 5*t^6 + t^7 + 5*t^8 + t^9 + 5*t^10 + t^11 + 5*t^12 + t^13 + 5*t^14 + t^15 + 5*t^16 + t^17 + 5*t^18 + t^19 + O(t^20) | Power Series Ring in t over Ring of integers modulo 6
+GF(7)(5)/(1+r+O(r^4)) | 5 + 2*t + 5*t^2 + 2*t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+GF(7)(5)/(1+u+O(u^4)) | 5 + 2*t + 5*t^2 + 2*t^3 + O(t^4) | Laurent Series Ring in t over Finite Field of size 7
+GF(7)(5)/(2+r+O(r^4)) | 6 + 4*t + 5*t^2 + t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 7
+Zmod(6)(5)/(2+r+O(r^4)) | ERR ValueError
+(1+r)/Zmod(6)(5) | 5 + 5*t | Power Series Ring in t over Ring of integers modulo 6
+(1+u)/Zmod(6)(5) | 5 + 5*t | Laurent Series Ring in t over Ring of integers modulo 6
+(1+r)/GF(7)(5) | 3 + 3*t | Power Series Ring in t over Finite Field of size 7
+D8([1,1])/D3([1,2]) | 1 + 6*t + 2*t^2 + O(t^3) | Power Series Ring in t over Finite Field of size 7
+D3([1,1])/D8([1,2]) | 1 + 6*t + 2*t^2 + O(t^3) | Power Series Ring in t over Finite Field of size 7
+D8([1,1])/PowerSeriesRing(QQ,'t',default_prec=3)([1,2]) | 1 - t + 2*t^2 + O(t^3) | Power Series Ring in t over Rational Field
+D8([1,1])/PolynomialRing(GF(7),'t')([1,2]) | 1 + 6*t + 2*t^2 + 3*t^3 + t^4 + 5*t^5 + 4*t^6 + 6*t^7 + O(t^8) | Power Series Ring in t over Finite Field of size 7
+D3([1,1])/PolynomialRing(ZZ,'t')([1,2]) | 1 + 6*t + 2*t^2 + O(t^3) | Power Series Ring in t over Finite Field of size 7
+QQ(1/2)+Z(6)([1,1]) | ERR TypeError
+Z(6)([1,1])+QQ(1/2) | ERR TypeError
+QQ(1/2)*Z(6)([1,1]) | ERR TypeError
+GF(7)(3)+q | ERR TypeError
+q+GF(7)(3) | ERR TypeError
+GF(7)(3)-q | ERR TypeError
+q*GF(7)(3) | 3*t | Power Series Ring in t over Finite Field of size 7
+GF(7)(3)/q | ERR TypeError
+K[['t']].gen()*GF(5)(2) | ERR TypeError
+K[['t']].gen()+GF(5)(2) | ERR TypeError
+GF(7)['t'].gen()+q | ERR TypeError
+q+GF(7)['t'].gen() | ERR TypeError
+GF(7)['t'].gen()*q | ERR TypeError
+QQ['t'].gen()/s | ERR TypeError
+s/QQ['t'].gen() | ERR TypeError
+QQ['t']([1,1])(LaurentSeriesRing(GF(7),'t').gen()) | ERR TypeError
+(1+q+O(q^3))(LaurentSeriesRing(GF(7),'t').gen()^-1) | ERR ValueError
+GF(7)(1)+(1+K49[['t']].gen()) | 2 + t | Power Series Ring in t over Finite Field in a of size 7^2
+Zmod(7)(1)+(1+s) | 2 + t | Power Series Ring in t over Finite Field of size 7
+(1+s)+Zmod(7)(1) | 2 + t | Power Series Ring in t over Finite Field of size 7
+Zmod(7)(1)*(1+K49[['t']].gen()) | 1 + t | Power Series Ring in t over Finite Field in a of size 7^2
+GF(7)(3)*q | 3*t | Power Series Ring in t over Finite Field of size 7
+GF(7)(3)*(1+q+O(q^3)) | 3 + 3*t + O(t^3) | Power Series Ring in t over Finite Field of size 7
+q/GF(7)(3) | 5*t | Power Series Ring in t over Finite Field of size 7
+(s^-1)(1+r) | 1 + 6*t + t^2 + 6*t^3 + t^4 + 6*t^5 + t^6 + 6*t^7 + t^8 + 6*t^9 + t^10 + 6*t^11 + t^12 + 6*t^13 + t^14 + 6*t^15 + t^16 + 6*t^17 + t^18 + 6*t^19 + O(t^20) | Power Series Ring in t over Finite Field of size 7
+(s^-1+s)(1+r) | 2 + t^2 + 6*t^3 + t^4 + 6*t^5 + t^6 + 6*t^7 + t^8 + 6*t^9 + t^10 + 6*t^11 + t^12 + 6*t^13 + t^14 + 6*t^15 + t^16 + 6*t^17 + t^18 + 6*t^19 + O(t^20) | Power Series Ring in t over Finite Field of size 7
+(s^-1)(1+s) | 1 + 6*t + t^2 + 6*t^3 + t^4 + 6*t^5 + t^6 + 6*t^7 + t^8 + 6*t^9 + t^10 + 6*t^11 + t^12 + 6*t^13 + t^14 + 6*t^15 + t^16 + 6*t^17 + t^18 + 6*t^19 + O(t^20) | Power Series Ring in t over Finite Field of size 7
+(u^-1)(1+r) | 1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20) | Power Series Ring in t over Integer Ring
+(u^-1)(1+r+O(r^4)) | 1 - t + t^2 - t^3 + O(t^4) | Power Series Ring in t over Integer Ring
+(s^-1+O(s^3))(1+r) | ERR ValueError
+(s^-1+s)(r) | t^-1 + t | Laurent Series Ring in t over Finite Field of size 7
+(s^-1+s)(r+r^2) | t^-1 + 6 + 2*t + t^3 + 6*t^4 + t^5 + 6*t^6 + t^7 + 6*t^8 + t^9 + 6*t^10 + t^11 + 6*t^12 + t^13 + 6*t^14 + t^15 + 6*t^16 + t^17 + 6*t^18 + O(t^19) | Laurent Series Ring in t over Finite Field of size 7
+(s^-1+s+O(s^3))(r+r^2) | t^-1 + 6 + 2*t + O(t^3) | Laurent Series Ring in t over Finite Field of size 7
+(1+s+s^2+O(s^3))(r+7*r^2+O(r^5)) | 1 + t + t^2 + O(t^3) | Power Series Ring in t over Finite Field of size 7
+(1+s^2)(7*r+r^2+O(r^5)) | 1 + t^4 + O(t^7) | Power Series Ring in t over Finite Field of size 7
+(1+s)(ZZ[['t']](0)) | 1 | Power Series Ring in t over Finite Field of size 7
+(1+r)(GF(7)[['t']](0)) | 1 | Power Series Ring in t over Finite Field of size 7
+(1+r+O(r^3))(s) | 1 + t + O(t^3) | Power Series Ring in t over Finite Field of size 7
+(1+r)(s) | 1 + t | Power Series Ring in t over Finite Field of size 7
+(1+7*r+r^2+O(r^3))(s+O(s^2)) | 1 + t^2 + O(t^3) | Power Series Ring in t over Finite Field of size 7
+(r^-1+7)(s) | t^-1 | Laurent Series Ring in t over Finite Field of size 7
+(r^-1+7+O(r^2))(s+s^2) | t^-1 + 6 + t + O(t^2) | Laurent Series Ring in t over Finite Field of size 7
+(1+Z(12).gen())(2*Z(8).gen()) | 1 + 2*t | Power Series Ring in t over Ring of integers modulo 4
+(Z(12).gen()^-1)(2*Z(8).gen()) | ERR ValueError
+(Z(12).gen()^-1)(3*Z(8).gen()) | 3*t^-1 | Laurent Series Ring in t over Ring of integers modulo 4
+(1+s)(b) | b + 1 | Finite Field in b of size 7^2
+(1+s)(K49[['t']].gen()) | 1 + t | Power Series Ring in t over Finite Field in a of size 7^2
+(1+K49[['t']].gen())(s) | 1 + t | Power Series Ring in t over Finite Field in a of size 7^2
+(1+K49[['t']].gen()+O(K49[['t']].gen()^2))(s) | 1 + t + O(t^2) | Power Series Ring in t over Finite Field in a of size 7^2
+K49[['t']].gen()/s | 1 | Power Series Ring in t over Finite Field in a of size 7^2
+s/K49[['t']].gen() | 1 | Power Series Ring in t over Finite Field in a of size 7^2
+r/s | 1 | Power Series Ring in t over Finite Field of size 7
+s/r | 1 | Power Series Ring in t over Finite Field of size 7
+r/(7+s) | 1 | Power Series Ring in t over Finite Field of size 7
+(7+r)/(1+s) | t + 6*t^2 + t^3 + 6*t^4 + t^5 + 6*t^6 + t^7 + 6*t^8 + t^9 + 6*t^10 + t^11 + 6*t^12 + t^13 + 6*t^14 + t^15 + 6*t^16 + t^17 + 6*t^18 + t^19 + 6*t^20 + O(t^21) | Power Series Ring in t over Finite Field of size 7
+(1+s)/(7+r) | t^-1 + 1 | Laurent Series Ring in t over Finite Field of size 7
+(1+s)/(7*r) | ERR ZeroDivisionError
+(1+s)/(7*r+r^2) | t^-2 + t^-1 | Laurent Series Ring in t over Finite Field of size 7
+(1+s+O(s^4))/(7*r+r^2) | t^-2 + t^-1 + O(t^2) | Laurent Series Ring in t over Finite Field of size 7
+(1+s)/(1+r) | 1 + O(t^20) | Power Series Ring in t over Finite Field of size 7
+r^2/(1+7*r+O(r^3)) + s | t + t^2 + O(t^5) | Power Series Ring in t over Finite Field of size 7
+Zmod(6)(5)*u | 5*t | Laurent Series Ring in t over Ring of integers modulo 6
+u*Zmod(6)(5) | 5*t | Laurent Series Ring in t over Ring of integers modulo 6
+Zmod(6)(5)+u | 5 + t | Laurent Series Ring in t over Ring of integers modulo 6
+Zmod(6)(5)-(1+r) | 4 + 5*t | Power Series Ring in t over Ring of integers modulo 6
+Zmod(6)['t']([5,1])/(1+r) | 5 + 2*t + 4*t^2 + 2*t^3 + 4*t^4 + 2*t^5 + 4*t^6 + 2*t^7 + 4*t^8 + 2*t^9 + 4*t^10 + 2*t^11 + 4*t^12 + 2*t^13 + 4*t^14 + 2*t^15 + 4*t^16 + 2*t^17 + 4*t^18 + 2*t^19 + O(t^20) | Power Series Ring in t over Ring of integers modulo 6
+Zmod(6)['t']([5,1])/(1+r+O(r^4)) | 5 + 2*t + 4*t^2 + 2*t^3 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+Z(12)([1,7])/Zmod(8)(3) | 3 + t | Power Series Ring in t over Ring of integers modulo 4
+Zmod(8)(3)/Z(12)([1,7]) | 3 + 3*t + 3*t^2 + 3*t^3 + 3*t^4 + 3*t^5 + 3*t^6 + 3*t^7 + 3*t^8 + 3*t^9 + 3*t^10 + 3*t^11 + 3*t^12 + 3*t^13 + 3*t^14 + 3*t^15 + 3*t^16 + 3*t^17 + 3*t^18 + 3*t^19 + O(t^20) | Power Series Ring in t over Ring of integers modulo 4
+Zmod(8)(3)-Z(12)([1,7]) | 2 + t | Power Series Ring in t over Ring of integers modulo 4
+Zmod(8)['t']([1,3])*Z(12)([1,7]) | 1 + 2*t + t^2 | Power Series Ring in t over Ring of integers modulo 4
+Zmod(8)['t']([1,3])/Z(12)([1,7]) | 1 + O(t^20) | Power Series Ring in t over Ring of integers modulo 4
+GF(7)['t']([1,1])*r | t + t^2 | Power Series Ring in t over Finite Field of size 7
+r*GF(7)['t']([1,1]) | t + t^2 | Power Series Ring in t over Finite Field of size 7
+GF(7)['x']([1,1])(r) | 1 + t | Power Series Ring in t over Finite Field of size 7
+ZZ['t']([1,1])(s) | 1 + t | Power Series Ring in t over Finite Field of size 7
+GF(7)['t']([1,1])(1+7*r+O(r^3)) | 2 + O(t^3) | Power Series Ring in t over Finite Field of size 7
+GF(49)[['t']].gen()+GF(7^4)[['t']].gen() | 2*t | Power Series Ring in t over Finite Field in z4 of size 7^4
+GF(49)[['t']].gen()*GF(7^4).gen() | z4*t | Power Series Ring in t over Finite Field in z4 of size 7^4
+GF(49)[['t']].gen()+GF(7^3)[['t']].gen() | 2*t | Power Series Ring in t over Finite Field in z6 of size 7^6
+GF(7)(1)+(1+Zmod(7)[['t']].gen()) | 2 + t | Power Series Ring in t over Finite Field of size 7
+(1+Zmod(7)[['t']].gen())+s | 1 + 2*t | Power Series Ring in t over Finite Field of size 7
+s+(1+Zmod(7)[['t']].gen()) | 1 + 2*t | Power Series Ring in t over Finite Field of size 7
+(1+q)+QQ['x'].gen() | ERR TypeError
+(1+r)*ZZ['x'].gen() | ERR TypeError
+D8([1,1])/PowerSeriesRing(ZZ,'t',default_prec=3)([1,2]) | 1 - t + 2*t^2 - 4*t^3 + 8*t^4 - 16*t^5 + 32*t^6 - 64*t^7 + O(t^8) | Power Series Ring in t over Integer Ring
+D3([1,1])/PowerSeriesRing(GF(7),'t',default_prec=8)([1,2]) | 1 + 6*t + 2*t^2 + O(t^3) | Power Series Ring in t over Finite Field of size 7
+QQ(1/2)/D8([1,1]) | 1/2 - 1/2*t + 1/2*t^2 - 1/2*t^3 + 1/2*t^4 - 1/2*t^5 + 1/2*t^6 - 1/2*t^7 + O(t^8) | Power Series Ring in t over Rational Field
+GF(7)(1)/D8([1,1]) | 1 + 6*t + t^2 + 6*t^3 + t^4 + 6*t^5 + t^6 + 6*t^7 + O(t^8) | Power Series Ring in t over Finite Field of size 7
+PolynomialRing(GF(7),'t')([1,2])/D8([1,1]) | 1 + t + 6*t^2 + t^3 + 6*t^4 + t^5 + 6*t^6 + t^7 + O(t^8) | Power Series Ring in t over Finite Field of size 7
+sum([s,r]) | 2*t | Power Series Ring in t over Finite Field of size 7
+s==r | True | <class 'bool'>
+1+7*r==1+s*0 | True | <class 'bool'>
+(1+s)-(1+r) | 0 | Power Series Ring in t over Finite Field of size 7
+(1+r)-(1+s) | 0 | Power Series Ring in t over Finite Field of size 7
+(1+s)*(1+q) | ERR TypeError
+(1+q)-(1+s) | ERR TypeError
+(1+q)*s | ERR TypeError
+(1+s+O(s^2))+q | ERR TypeError
+(s^-1)(s^-1) | t | Laurent Series Ring in t over Finite Field of size 7
+(s^-1+s)(s^-1+1) | t^-1 + 1 + t + 6*t^2 + t^3 + 6*t^4 + t^5 + 6*t^6 + t^7 + 6*t^8 + t^9 + 6*t^10 + t^11 + 6*t^12 + t^13 + 6*t^14 + t^15 + 6*t^16 + t^17 + 6*t^18 + O(t^19) | Laurent Series Ring in t over Finite Field of size 7
+(s^-1)(s^-1+O(s^2)) | t + O(t^4) | Laurent Series Ring in t over Finite Field of size 7
+(s^-1)(1+s+O(s^3)) | 1 + 6*t + t^2 + O(t^3) | Power Series Ring in t over Finite Field of size 7
+(s^-1)(1+s*0) | 1 | Power Series Ring in t over Finite Field of size 7
+(u^-1)(1+u) | 1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20) | Laurent Series Ring in t over Integer Ring
+(u^-1)(2+u) | ERR ValueError
+(q^-1)(2+q) | 1/2 - 1/4*t + 1/8*t^2 - 1/16*t^3 + 1/32*t^4 - 1/64*t^5 + 1/128*t^6 - 1/256*t^7 + 1/512*t^8 - 1/1024*t^9 + 1/2048*t^10 - 1/4096*t^11 + 1/8192*t^12 - 1/16384*t^13 + 1/32768*t^14 - 1/65536*t^15 + 1/131072*t^16 - 1/262144*t^17 + 1/524288*t^18 - 1/1048576*t^19 + O(t^20) | Power Series Ring in t over Rational Field
+(q^-1+q)(1+q) | 2 + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20) | Power Series Ring in t over Rational Field
+(q^-2)(1+q+O(q^3)) | 1 - 2*t + 3*t^2 + O(t^3) | Power Series Ring in t over Rational Field
+(s^-1)(3+s) | 5 + 3*t + 6*t^2 + 5*t^3 + 3*t^4 + 6*t^5 + 5*t^6 + 3*t^7 + 6*t^8 + 5*t^9 + 3*t^10 + 6*t^11 + 5*t^12 + 3*t^13 + 6*t^14 + 5*t^15 + 3*t^16 + 6*t^17 + 5*t^18 + 3*t^19 + O(t^20) | Power Series Ring in t over Finite Field of size 7
+(s^-1)(O(s^2)) | ERR ValueError
+(s^-1)(s*0) | ERR ZeroDivisionError
+(s^-1)(1+O(s^0)*0+O(s)) | O(t^0) | Power Series Ring in t over Finite Field of size 7
+(q^-1)(q^2+q^3) | t^-2 - t^-1 + 1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + O(t^18) | Laurent Series Ring in t over Rational Field
+(q^-1)(1/q+q) | t - t^3 + t^5 - t^7 + t^9 - t^11 + t^13 - t^15 + t^17 - t^19 + O(t^21) | Laurent Series Ring in t over Rational Field
+(q^-1+O(q^2))(1+q) | ERR ValueError
+Z(6)(0)/Z(6)([2,1]) | ERR ValueError
+Z(6)(0)/Z(6)([5,1]) | 0 | Power Series Ring in t over Ring of integers modulo 6
+Z(6)(0)/Z(6)([0,2]) | ERR ValueError
+Z(6)(0)/Zmod(6)(2) | ERR ValueError
+r*0/(2+r) | ERR ValueError
+r*0/(2+r+O(r^3)) | ERR ValueError
+Zmod(6)(0)/(1+r) | 0 | Power Series Ring in t over Ring of integers modulo 6
+GF(7)(0)/(1+r) | 0 | Power Series Ring in t over Finite Field of size 7
+Zmod(6)(0)/(1+u) | 0 | Laurent Series Ring in t over Ring of integers modulo 6
+Zmod(6)(5)/(1+u) | 5 + t + 5*t^2 + t^3 + 5*t^4 + t^5 + 5*t^6 + t^7 + 5*t^8 + t^9 + 5*t^10 + t^11 + 5*t^12 + t^13 + 5*t^14 + t^15 + 5*t^16 + t^17 + 5*t^18 + t^19 + O(t^20) | Laurent Series Ring in t over Ring of integers modulo 6
+Zmod(6)(5)/(u+u^2) | 5*t^-1 + 1 + 5*t + t^2 + 5*t^3 + t^4 + 5*t^5 + t^6 + 5*t^7 + t^8 + 5*t^9 + t^10 + 5*t^11 + t^12 + 5*t^13 + t^14 + 5*t^15 + t^16 + 5*t^17 + t^18 + O(t^19) | Laurent Series Ring in t over Ring of integers modulo 6
+Zmod(6)(5)/(r+r^2) | 5*t^-1 + 1 + 5*t + t^2 + 5*t^3 + t^4 + 5*t^5 + t^6 + 5*t^7 + t^8 + 5*t^9 + t^10 + 5*t^11 + t^12 + 5*t^13 + t^14 + 5*t^15 + t^16 + 5*t^17 + t^18 + O(t^19) | Laurent Series Ring in t over Ring of integers modulo 6
+Zmod(6)(1)/(1+LaurentSeriesRing(Zmod(6),'t').gen()) | ERR ValueError
+Zmod(8)(1)+q | ERR TypeError
+Zmod(12)(1)+GF(9,'d')[['t']].gen() | 1 + t | Power Series Ring in t over Finite Field in d of size 3^2
+GF(9,'d').gen()*Z(12)([1,1]) | d + d*t | Power Series Ring in t over Finite Field in d of size 3^2
+GF(9,'d').gen()+Z(12)([1,1]) | d + 1 + t | Power Series Ring in t over Finite Field in d of size 3^2
+GF(9,'d').gen()/Z(12)([1,1]) | d + 2*d*t + d*t^2 + 2*d*t^3 + d*t^4 + 2*d*t^5 + d*t^6 + 2*d*t^7 + d*t^8 + 2*d*t^9 + d*t^10 + 2*d*t^11 + d*t^12 + 2*d*t^13 + d*t^14 + 2*d*t^15 + d*t^16 + 2*d*t^17 + d*t^18 + 2*d*t^19 + O(t^20) | Power Series Ring in t over Finite Field in d of size 3^2
+Zmod(8)['x']([1,1])*Z(12)([1,1]) | ERR TypeError
+QQ['t']([1,1])*Z(12)([1,1]) | ERR TypeError
+QQ['t']([1,1])+s | ERR TypeError
+s*QQ['t']([1,1]) | ERR TypeError
+QQ['t']([1,1])*GF(7)[['t']](0) | ERR TypeError
+K['t'].gen()*s | ERR TypeError
+s/i | ERR TypeError
+i*s | ERR TypeError
+q*Zmod(6)(5) | ERR TypeError
+q*Zmod(7)(5) | 5*t | Power Series Ring in t over Ring of integers modulo 7
+q/GF(7)(0) | ERR ZeroDivisionError
+(1+q/7)*GF(7)(3) | ERR ZeroDivisionError
+(q/7)*GF(7)(0) | ERR ZeroDivisionError
+(1+q)*K49.gen() | a + a*t | Power Series Ring in t over Finite Field in a of size 7^2
+(1+q)+K49.gen() | ERR TypeError
+K[['t']].gen()/GF(5)(2) | ERR TypeError
+K[['t']].gen()*GF(7)(2) | ERR TypeError
+QQ['x'](3)*s | ERR TypeError
+(1+s)-Zx | ERR TypeError
+Zx-(1+s) | ERR TypeError
+ZZ['x,y'].gen(0)+s | ERR TypeError
+s*GF(7)['x,y'].gen(0) | ERR TypeError
+(1+10*r)+GF(7)['x,y'].gen(0) | ERR TypeError

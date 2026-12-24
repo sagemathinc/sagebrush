@@ -1,14 +1,16 @@
 // What the relay (relay.ts) and a host's link to it (link/relaylink.ts) agree on: a host's relay id, the relay's origin,
 // and the exact texts a host signs. Ed25519 through pinned @noble (the same library the page's Noise adapter uses),
-// verified strictly: RFC 8032's encoding rules (not ZIP-215's), and no small-order public key.
-import { createHash } from "node:crypto";
+// verified strictly: RFC 8032's encoding rules (not ZIP-215's), and no small-order public key. No Node or Bun module:
+// the hosted relay (web/cloud/hostrelay, a Worker) uses this file as the self-hosted one (relay.ts) does.
 import { ed25519 } from "@noble/curves/ed25519.js";
+import { sha256 } from "@noble/hashes/sha2.js";
 
+const te = new TextEncoder();
 const B32 = "abcdefghijklmnopqrstuvwxyz234567";
 export const b32lower = (b: Uint8Array) => { let bits = 0, v = 0, out = ""; for (const x of b) { v = ((v << 8) | x) & 0xffff; bits += 8; while (bits >= 5) { out += B32[(v >>> (bits - 5)) & 31]; bits -= 5; } } if (bits) out += B32[(v << (5 - bits)) & 31]; return out; };
 
 /** A host's relay id: 26 base32 letters from its Ed25519 public key, so only that key's holder can register it. */
-export const idOf = (pub: Uint8Array) => b32lower(createHash("sha256").update("sb-relay/1 id ").update(pub).digest()).slice(0, 26);
+export const idOf = (pub: Uint8Array) => { const pre = te.encode("sb-relay/1 id "), b = new Uint8Array(pre.length + pub.length); b.set(pre); b.set(pub, pre.length); return b32lower(sha256(b)).slice(0, 26); };
 export const ID_RE = /^[a-z2-7]{26}$/;
 /** A pipe's id: 16 random bytes, base64url. */
 export const PIPE_RE = /^[A-Za-z0-9_-]{22}$/;
@@ -29,12 +31,15 @@ export const registerText = (origin: string, nonce: string) => `sb-relay/1 regis
 /** What a host signs to take one pipe (a pipe id is random and used once). */
 export const acceptText = (origin: string, pipe: string) => `sb-relay/1 accept ${origin} ${pipe}`;
 
-const te = new TextEncoder();
-export const b64u = (b: Uint8Array) => Buffer.from(b).toString("base64url");
-/** base64url text to bytes, or null when it isn't exactly canonical base64url of `len` bytes. */
+const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+/** bytes as unpadded base64url */
+export const b64u = (b: Uint8Array) => { let out = ""; for (let i = 0; i < b.length; i += 3) { const n = (b[i] << 16) | ((b[i + 1] ?? 0) << 8) | (b[i + 2] ?? 0); out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63] + (i + 1 < b.length ? B64[(n >> 6) & 63] : "") + (i + 2 < b.length ? B64[n & 63] : ""); } return out; };
+/** base64url text to bytes, or null when it isn't exactly canonical unpadded base64url of `len` bytes. */
 export function unb64u(s: unknown, len: number): Uint8Array | null {
-  if (typeof s !== "string" || !/^[A-Za-z0-9_-]*$/.test(s)) return null;
-  const b = new Uint8Array(Buffer.from(s, "base64url"));
+  if (typeof s !== "string" || !/^[A-Za-z0-9_-]*$/.test(s) || s.length % 4 === 1) return null;
+  const b = new Uint8Array(Math.floor((s.length * 3) / 4));
+  let bits = 0, v = 0, j = 0;
+  for (const c of s) { v = (v << 6) | B64.indexOf(c); bits += 6; if (bits >= 8) { b[j++] = (v >> (bits - 8)) & 255; bits -= 8; } }
   return b.length === len && b64u(b) === s ? b : null;
 }
 

@@ -136,6 +136,21 @@ for (const family of ["arguments", "arrays", "text", "fileio"]) {
 }
 const luRec = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_lu.py": "" }, { py: rec({}), matlab: rec({ "py|_matlab": mod("_matlab.py"), "py|_matlab_lu": mod("_matlab_lu.py") }) }, "b");
 ok(luRec.manifest.files["_matlab_lu.py"] === "matlab", "a start that compiled _matlab_lu keeps it in its own group (the recordings first)");
+// (scipy.interpolate with _bsplines and _fitpack: mod-scipy-interpolate; root's and least_squares' solvers, _minpack
+// and _lsq: mod-scipy-minpack; sources only, fetched by no start; scipy's other files stay in mod-scipy)
+const spi = libChunks({ "core.py": "", "scipy/__init__.py": "", "scipy/interpolate.py": "I = 1\n", "scipy/_bsplines.py": "B = 1\n", "scipy/_fitpack.py": "F = 1\n", "scipy/_minpack.py": "M = 1\n", "scipy/_lsq.py": "L = 1\n", "scipy/_lsq_extra.py": "", "scipy/optimize.py": "" },
+  { py: rec({ "py|core": mod("core.py") }) }, "b");
+for (const [group, files] of [["mod-scipy-interpolate", ["scipy/_bsplines.py", "scipy/_fitpack.py", "scipy/interpolate.py"]], ["mod-scipy-minpack", ["scipy/_lsq.py", "scipy/_minpack.py"]]]) {
+  const c = spi.manifest.chunks[group];
+  ok(c?.src && !c.pre && Object.values(spi.manifest.modes).every((g) => !g.includes(group)), group + ": sources only, and no mode's start fetches it");
+  ok(JSON.stringify(Object.keys(JSON.parse(spi.chunks.get(c.src.file).toString()).files).sort()) === JSON.stringify(files), "its chunk holds exactly " + files.join(", "));
+}
+ok(spi.manifest.files["scipy/_lsq_extra.py"] === "mod-scipy" && spi.manifest.files["scipy/__init__.py"] === "mod-scipy" && spi.manifest.files["scipy/optimize.py"] === "mod-scipy-optimize", "a name that only starts alike stays in mod-scipy: " + JSON.stringify(spi.manifest.files));
+// (scipy.sparse's graph algorithms, csgraph: mod-scipy-csgraph, apart from the arrays and linalg)
+const spg = libChunks({ "core.py": "", "scipy/__init__.py": "", "scipy/sparse/__init__.py": "", "scipy/sparse/_arrays.py": "A = 1\n", "scipy/sparse/csgraph.py": "G = 1\n", "scipy/sparse/linalg/__init__.py": "" },
+  { py: rec({ "py|core": mod("core.py") }) }, "b");
+ok(spg.manifest.files["scipy/sparse/csgraph.py"] === "mod-scipy-csgraph" && ["__init__", "_arrays", "linalg/__init__"].every((f) => spg.manifest.files[`scipy/sparse/${f}.py`] === "mod-scipy-sparse"), "scipy.sparse.csgraph: a group of its own: " + JSON.stringify(spg.manifest.files));
+ok(spg.manifest.chunks["mod-scipy-csgraph"]?.src && !spg.manifest.chunks["mod-scipy-csgraph"].pre && Object.values(spg.manifest.modes).every((g) => !g.includes("mod-scipy-csgraph")), "mod-scipy-csgraph: sources only, and no mode's start fetches it");
 // (live data, fredapi, yfinance and their bridge _sbdata_live, is one group, mod-live-data: three top-level
 // names, let through the clash check on purpose; a name that only starts alike stays in its own mod- group)
 const ld = libChunks({ "core.py": "", "fredapi.py": "F = 1\n", "yfinance.py": "Y = 1\n", "_sbdata_live.py": "S = 1\n", "fredapi_extra.py": "" }, { py: rec({ "py|core": mod("core.py") }) }, "b");

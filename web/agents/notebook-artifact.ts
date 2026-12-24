@@ -105,10 +105,11 @@ export function fenceMoved(f: Fence, seen: Fence): boolean {
 function lazyKernel(mod: any, closing: () => boolean = () => false) {
   const k = new mod.WorkerKernel({ createWorker: () => new Worker(new URL("sagebrush-worker.js", SITE), { type: "module" }) });
   const execute = k.execute.bind(k);
-  k.execute = (code: string, o: unknown, sink: any) => {
+  k.execute = (code: string, o: any, sink: any) => {
     // (a notebook closing runs nothing, by whatever path a Run came: ART-C2b r4)
     if (closing()) return sink?.stopped?.("\nNot run: this notebook is closing.\n");
-    if (!k.worker) k.start();
+    // (a language this pane's interpreter doesn't run is refused by execute: no worker is started for it)
+    if (!k.worker && !mod.WorkerKernel.cantRun(o?.mode)) k.start();
     return execute(code, o, sink);
   };
   return k;
@@ -193,7 +194,13 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   notice.textContent = NOTICE;
   const nbRoot = document.createElement("div");
   nbRoot.className = "nb-root";
-  el.append(notice, nbRoot);
+  // (why a Run here did nothing, in a language this pane's interpreter doesn't run: said once, above the cells and kept in
+  // view, never in place of a cell's outputs, nor of the pane's bar, which may hold a choice still to make)
+  const refusal = document.createElement("div");
+  refusal.className = "nb-refusal";
+  refusal.setAttribute("role", "alert");
+  refusal.hidden = true;
+  el.append(notice, refusal, nbRoot);
   // (the next UI: the toolbar and its line above the notebook, the notice in the line's words and the kernel's details)
   let modRef: any = null;
   // (the next UI, as the prototype's: an edit made in this pane (a person's touch that changed it, or an agent's edit),
@@ -204,6 +211,13 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   let touched = false, unsaved = false;
   const chrome = extras.chrome?.({ art: el, nbRoot, notice: NOTICE, comp: () => nb, mod: () => modRef, kernel: () => kernel, text: () => (nb && toIpynb ? toIpynb(nb.snapshot()) : ""), flush: () => host.flush() }) ?? null;
   if (chrome) { box.insertBefore(chrome.top, el); notice.remove(); }
+  let cantRun: (mode: unknown) => string | null = () => null; // (the interpreter's, once it is loaded)
+  const refuseRun = () => {
+    const why = cantRun(nb?.mode) ?? "";
+    if (refusal.textContent !== why) refusal.textContent = why;
+    refusal.hidden = !why;
+    return !!why;
+  };
 
   let alive = true; // (false once disposed: every continuation of the mount stops at its next check)
   let bound = false; // (true while the pane may save this document: set at attach, false at let-go and dispose)
@@ -372,7 +386,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
           touched = unsaved = true;
           const apply = (globalThis as any).__sbTestApplyEdits && /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? (globalThis as any).__sbTestApplyEdits : null;
           // (run: false: an edit runs nothing; applyEdits mutates synchronously, its promise settles at once)
-          const r = apply ? apply(comp, pre.edits) : comp.applyEdits(pre.edits, { run: false, agent: comp.store?.recorder?.input ? ui.agentName() : undefined });
+          const r = apply ? apply(comp, pre.edits) : comp.applyEdits(pre.edits, { run: false, agent: comp.store?.inputJournal ? ui.agentName() : undefined });
           // (its save asked for at once, in the same synchronous stretch as the change: a hand-over that begins after it
           // waits for this save (its quiesce awaits the notebook's saves), so the change is saved before this pane lets go)
           comp.flush();
@@ -452,6 +466,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         }
         if (!here()) return lost();
         const s = comp.snapshot();
+        // (a language this pane doesn't run: "fallback", whose run refuses it as the agent's error, no cell touched)
+        if (cantRun(s.mode)) return "fallback";
         return { mode: typeof s.mode === "string" ? s.mode : "python", cells: s.cells.map((c: any) => ({ id: String(c.id), type: c.type ?? "code", code: String(c.code ?? "") })) };
       };
       return {
@@ -553,6 +569,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       // pane can't save it (closing, let go, frozen): the write is left to the tab that writes it next)
       shownDoc: () => (alive && nb === comp && attached && bound && !frozen && guard === "open" && comp.store === jstore ? comp.snapshot() : null),
       replaceDoc: (doc) => comp.replace(doc),
+      takeBack: (was, wrote) => comp.takeBack(was, wrote),
     });
     handover.bind(jstore);
     const c = controlsOf(jstore);
@@ -691,6 +708,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     if (!alive) return;
     toIpynb = mod.toIpynb;
     modRef = mod;
+    cantRun = mod.WorkerKernel.cantRun;
     // (sync's journal writes this workspace's notebooks: its module, the notebook page's TimeTravel bundle, and the
     // history's storage, as the page's storeFor takes them)
     const hist: any = journal ? await import(new URL("sagebrush-history.js", SITE).href) : null;
@@ -718,7 +736,9 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     };
     // (reactive in the next UI, as the notebook page and the prototype's pane are: a person's Run reruns what depends on
     //  what it changed; an agent's edit still runs nothing (applyEdits, run: false))
-    const comp = (nb = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, ...(extras.reactive ? { reactive: reactiveHere(), analyzer } : { reactive: false }), remotePictures: "click", images }));
+    const comp = (nb = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, ...(extras.reactive ? { reactive: reactiveHere(), analyzer } : { reactive: false }), remotePictures: "click", images, refuseRun, cantRun: (m: string) => !!cantRun(m) }));
+    // (tests, loopback pages only: Run all, for which the pane has no button, test-agents-artifacts.mjs)
+    if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) (globalThis as any).__sbTestPaneRunAll = () => comp.runAllGesture();
 
     // The store, bound to this document while the pane shows it. The database it writes through refuses every write
     // transaction once the pane lets go (gone, dispose), so a save already on its way (past this wrapper, waiting for

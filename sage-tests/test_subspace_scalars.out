@@ -16,3 +16,8 @@ True 1
 [True, True, True]
 ValueError
 True 1
+Finite Field of size 7 x must be a list of the right length
+Finite Field of size 2147483629 x must be a list of the right length
+Finite Field of size 2147483659 entries must be a list of length 3
+Finite Field in a of size 3^2 entries must be a list of length 3
+Ring of integers modulo 6 x must be a list of the right length

@@ -305,6 +305,43 @@ try {
   await press(`document.querySelector('#artifacts .pane-head [data-tab="/Mine.ipynb"]')`);
   await until(`${onTab("Mine.ipynb")} && !!${shown}?.querySelector('[data-nb=runall]')`, 10000);
 
+  // (a notebook in a language this pane doesn't run, GNU Octave: nothing done in it replaces a saved output, nor does an
+  //  automatic rerun: a cell deleted, read by one that also reads one in a cycle; code Sagebrush's parser can't read, said over it)
+  {
+    const oct = JSON.parse(nb([["o1", "b = 1"], ["o2", "d = e + 1"], ["o3", "e = d + 1"], ["o4", "f = b + d"], ["o5", "g = 3 ** 2"]]));
+    oct.metadata = { kernelspec: { name: "octave", display_name: "Octave", language: "octave" }, sagebrush: { mode: "octave" } };
+    oct.cells.forEach((c, i) => Object.assign(c, { execution_count: i + 1, outputs: [{ output_type: "stream", name: "stdout", text: ["SAVED-" + c.id + "\n"] }] }));
+    await ev(`(async () => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")]; await R.registered.get("browser").createByPerson("/Oct.ipynb", new TextEncoder().encode(${JSON.stringify(JSON.stringify(oct))})); return true; })()`);
+    await until(`!!${row("Oct.ipynb", "browser")}`, 10000);
+    await press(row("Oct.ipynb", "browser"));
+    const cellsNow = () => ev(`[...${shown}.querySelectorAll('.nb-root .cell')].map((c) => ({ code: c.querySelector('textarea')?.value, out: c.querySelector('.out')?.textContent, said: c.querySelector('.problem')?.textContent ?? null }))`);
+    await until(`/SyntaxError/.test(${shown}?.querySelector('.nb-root .cell:last-child .problem')?.textContent ?? "")`, 30000);
+    await press(`${shown}.querySelector('.nb-root .cell [data-a=del]')`);
+    await until(`${shown}.querySelectorAll('.nb-root .cell').length === 4`, 10000);
+    await sleep(2500);
+    const left = await cellsNow();
+    ok("FV-octave-outputs", left.map((c) => c.out).join("") === "SAVED-o2\nSAVED-o3\nSAVED-o4\nSAVED-o5\n" && /in a cycle/.test(left[0].said) && /SyntaxError/.test(left[3].said), "a GNU Octave notebook beside a chat, a cell deleted: the others keep their saved outputs, an error said over each cell that has one", left);
+    // (…and another place's: Run, Run all and a cell deleted; the file keeps every output)
+    await ev(`(async () => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")]; await R.registered.get("machine:test").create("/There.ipynb", new TextEncoder().encode(${JSON.stringify(JSON.stringify(oct))})); return true; })()`);
+    await until(`!!${row("There.ipynb")}`, 10000);
+    await press(row("There.ipynb"));
+    await until(`/SyntaxError/.test(${shown}?.querySelector('.nb-root .cell:last-child .problem')?.textContent ?? "") && ${shown}?.querySelector('.place-head .place-name')?.textContent === "There.ipynb"`, 30000);
+    const warned = () => ev(`[...${shown}.querySelectorAll('*')].some((e) => !e.children.length && e.getClientRects().length && /GNU Octave/.test(e.textContent) && /run/.test(e.textContent) && !e.closest('.nb-root'))`);
+    await press(`${shown}.querySelector('.nb-root .cell:nth-child(1) [data-a=run]')`);
+    await sleep(1000);
+    const word = await warned();
+    await press(`${shown}.querySelector('[data-nb=runall]')`);
+    await sleep(1000);
+    const ran = (await cellsNow()).map((c) => c.out).join("");
+    await press(`${shown}.querySelector('.nb-root .cell [data-a=del]')`);
+    await until(`JSON.parse(__testLoc.text("/There.ipynb")).cells.length === 4`, 15000);
+    await sleep(2500);
+    const there = await cellsNow(), file = await ev(`JSON.parse(__testLoc.text("/There.ipynb")).cells.map((c) => (c.outputs ?? []).map((o) => [].concat(o.text ?? o.evalue ?? "?").join("")).join("")).join("")`);
+    ok("FV-octave-elsewhere", word && ran === "SAVED-o1\nSAVED-o2\nSAVED-o3\nSAVED-o4\nSAVED-o5\n" && there.map((c) => c.out).join("") === "SAVED-o2\nSAVED-o3\nSAVED-o4\nSAVED-o5\n" && file === "SAVED-o2\nSAVED-o3\nSAVED-o4\nSAVED-o5\n", "a machine's GNU Octave notebook: Run and Run all refused, said, a cell deleted; every other saved output kept, in the page and in the file", { word, ran, there, file });
+    await press(`document.querySelector('#artifacts .pane-head [data-tab="/Mine.ipynb"]')`);
+    await until(`${onTab("Mine.ipynb")} && !!${shown}?.querySelector('[data-nb=runall]')`, 10000);
+  }
+
   // (⇱: the file in Home at full width, among Home's tabs)
   await press(`document.querySelector('#to-home')`);
   await until(`document.body.classList.contains('file-main') && !!${shown}?.querySelector('[data-nb=runall]')`, 15000);
@@ -337,6 +374,6 @@ try {
   chrome.kill("SIGKILL");
   server?.kill("SIGKILL");
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 process.exit(code);

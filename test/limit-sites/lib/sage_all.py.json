@@ -94,6 +94,21 @@
   "owner": "number theory",
   "reason": "The docstring defines a mathematical extremum."
  },
+ "lib/sage_all.py :: Rational.mod_ui :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "Sage conversion to a signed C integer."
+ },
+ "lib/sage_all.py :: Rational.mod_ui :: raise OverflowError(\"Python int too large to convert to C unsigned long\") #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "Conversion to the unsigned long argument of mod_ui."
+ },
+ "lib/sage_all.py :: Rational.mod_ui :: raise OverflowError(\"value too large to convert to int\") #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "Sage conversion to a signed C integer."
+ },
  "lib/sage_all.py :: _ContinuedFractionReal :: NotImplementedError: convergent 1000000000 of an infinite continued fraction: the limit is 100000 #0": {
   "class": "2+3",
   "owner": "continued fractions",
@@ -361,10 +376,10 @@
   "owner": "sage",
   "reason": "an unsupported case, not a cap: deciding needs the element's valuations at the primes above p"
  },
- "lib/sage_all.py :: _padic_left :: m = _sys_limit.modules.get(\"_sage_padic\") #0": {
+ "lib/sage_all.py :: _padding_index :: raise TypeError(\"unsupported operand parent(s) for *: '<class 'list'>' and 'Rational Field'\") #0": {
   "class": "none",
-  "owner": "p-adics",
-  "reason": "the sys module's local name, _sys_limit: finds the loaded p-adic module, no limit"
+  "owner": "Sage arithmetic",
+  "reason": "Type error for a rational sequence repeat count."
  },
  "lib/sage_all.py :: _pocklington :: except NotImplementedError: #0": {
   "class": "coverage",
@@ -403,6 +418,16 @@
   "owner": "Sage kernel",
   "reason": "Rational(s, base): a base beyond a C unsigned int is Sage's OverflowError (parser protection, as Sage refuses it; not a user work limit)"
  },
+ "lib/sage_all.py :: _scalar_cmp_left :: m = _sys_limit.modules.get(\"_sage_padic\") #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "A module lookup identifies the scalar comparison method."
+ },
+ "lib/sage_all.py :: _scalar_cmp_left :: nf = _sys_limit.modules.get(\"_sage_nf\") #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "A module lookup identifies the scalar comparison method."
+ },
  "lib/sage_all.py :: _simplest_rational :: if p > _SIMPLEST_MAX_PREC: #0": {
   "class": "3",
   "owner": "real/rational arithmetic",
@@ -421,6 +446,36 @@
  "lib/sage_all.py :: charpoly :: raise NotImplementedError(\"computation of charpoly of M (=%s) not implemented\" % (x,)) #0": {
   "class": "coverage",
   "owner": "Sage kernel"
+ },
+ "lib/sage_all.py :: digits :: if 40 * count > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage arithmetic"
+ },
+ "lib/sage_all.py :: digits :: limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage arithmetic"
+ },
+ "lib/sage_all.py :: digits :: raise _memguard.memory_guard(\"integer digits\", 40 * count, limit, \"one list\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage arithmetic"
  },
  "lib/sage_all.py :: flatten :: \"\"\"Flatten nested containers of the given types, up to max_level deep.\"\"\" #0": {
   "class": "none",
