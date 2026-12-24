@@ -288,7 +288,7 @@ def _name(v, call, what):
 
 def _current(sess, what):
     """The environment a call runs in: a function's frame, local()'s, or None for the global one."""
-    if sess.scopes:
+    if sess._own_scopes():
         raise NotSupported("%s inside with() without envir" % what)
     if sess.data_columns is not None:
         raise NotSupported("%s in a model formula's variable" % what)

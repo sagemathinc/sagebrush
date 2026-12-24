@@ -378,3 +378,39 @@ with(list(y = 5), h())
 y <- 1
 with(list(y = 1), missing(y))
 with(NULL, missing(y))
+#-- scope-null-assigns
+with(NULL, zz <- 3)
+zz
+z <- 1:3
+with(NULL, { z[2] <- 9L; for (i in 1:3) i })
+z
+i
+#-- scope-null-superassign
+a <- 7
+r <- with(list(a = 1), { with(NULL, a <<- 2); a })
+r
+a
+#-- scope-null-in-with
+r <- with(list(a = 1), { with(NULL, a <- 2); a })
+r
+exists("a")
+#-- scope-null-rm
+a <- 5
+with(NULL, rm(a))
+exists("a")
+#-- scope-null-assign-call
+with(NULL, assign("k", 3))
+k
+with(NULL, eval(quote(m <- 5)))
+m
+#-- scope-null-function
+with(NULL, sq <- function(x) x^2)
+sq(3)
+with(NULL, sapply(1:3, function(i) i + 1))
+#-- scope-null-environment
+with(NULL, identical(environment(), globalenv()))
+#-- scope-null-method
+print.foo <- function(x, ...) cat("foo\n")
+with(NULL, print(structure(1, class = "foo")))
+#-- scope-data-environment
+with(list(a = 1), identical(environment(), globalenv()))

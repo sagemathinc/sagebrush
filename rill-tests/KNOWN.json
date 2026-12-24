@@ -1520,6 +1520,11 @@
    "reason": "a function made inside with(), whose environment is the data's own (A4; refused in words, never a wrong value)",
    "sha256": "800f0ad0deb78de85e69551ae250870c956ddefd7abcb43f233dae9f915431dc"
   },
+  "rill-tests/env/test_10.R#scope-data-environment": {
+   "class": "not-implemented",
+   "reason": "environment() inside with(), the data's own environment (A4; refused in words, never the global one)",
+   "sha256": "e5f1212172fefc7c4c7d8a63daa0070d00d17c9c6d36213ecdd2882365f7cf50"
+  },
   "rill-tests/lang/test_8.R#lang-get-missing": {
    "class": "not-implemented",
    "reason": "the first class of a missing argument's error, which in R depends on how often its function has run, so it is refused (A3: conditions)",

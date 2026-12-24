@@ -255,6 +255,9 @@ def environment(sess, call, args):
     fun = args[0][1] if args else NULL
     if fun is NULL:
         from .envs import _env
+        if sess.data_columns is not None or sess._own_scopes():
+            # (the data's own, R 4.5.3: environmentName(with(list(a = 1), environment())) is "")
+            raise NotSupported("environment() among with()'s data")
         return _env(sess.frame)
     if isinstance(fun, RClosure):
         return GLOBAL_ENV if fun.enclosing is None else REnv(fun.enclosing)

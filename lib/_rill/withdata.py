@@ -34,7 +34,7 @@ per element of data, are reserved (as strings) for as long as expr runs.
 """
 
 from . import mem
-from .eval import PLAIN, Forcing, LazyArg, NotSupported, RError, _dot_index, _LoopJump, _Promise, _ReturnJump, ended, pending_calls
+from .eval import PLAIN, Forcing, LazyArg, NotSupported, RError, _dot_index, _LoopJump, _Promise, _ReturnJump, NullScope, ended, pending_calls
 from .values import NULL, Lang, RList, RVector, Sym
 
 # (R 4.5.3's primitives among Rill's builtins and evaluator forms, recorded from the oracle with is.primitive():
@@ -99,11 +99,6 @@ def warning_call(sess, scopes=None):
     if own is not None:
         return own
     return PLAIN
-
-
-class NullScope(dict):
-    """with(NULL, ...)'s scope: no variables, and R evaluates in the enclosing (global) environment itself, so a
-    formula made there keeps the global environment (R 4.5.3: with(NULL, y ~ x) prints y ~ x)."""
 
 
 def no_jump_through(entry):

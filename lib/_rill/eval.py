@@ -193,6 +193,12 @@ class _ScopedPromise(_Promise):
         self.data = data
 
 
+class NullScope(dict):
+    """with(NULL, ...)'s scope: no variables, and R evaluates in the enclosing (global) environment itself, so a
+    formula made there keeps the global environment (R 4.5.3: with(NULL, y ~ x) prints y ~ x), and
+    what is assigned there is assigned in it (Session._own_scopes()).  It stays empty."""
+
+
 def ended(entry, columns=False):
     """entry (of Session.scopes) is left by its evaluation: a promise that kept it is forced under whatever runs then.
     columns: a dplyr verb's, which R's own changes from one evaluation to the next."""
@@ -642,15 +648,20 @@ class Session:
         past those the search path (_past_global)."""
         if name in SYNTAX_CALLS:
             self.shadowed.add(name)
+        own = self._own_scopes()
         if not superassign:
-            (self.scopes[-1][0] if self.scopes else self.globals)[name] = val
+            (own[-1] if own else self.globals)[name] = val
             return
-        for scope, _ in reversed(self.scopes[:-1]):
+        for scope in reversed(own[:-1]):
             if name in scope:
                 scope[name] = val
                 return
-        home = None if self.scopes and name in self.globals else self._past_global(name)
+        home = None if own and name in self.globals else self._past_global(name)
         (self.globals if home is None else home.bindings)[name] = val
+
+    def _own_scopes(self):
+        """The data around that is an environment of its own, not with(NULL, ...)'s."""
+        return [scope for scope, _ in self.scopes if type(scope) is not NullScope]
 
     def _past_global(self, name, start=0):
         """The frame x <<- v binds x in past the global environment (searchpath.past_global)."""
@@ -689,7 +700,7 @@ class Session:
             self.shadowed.add(name)
         if self.scopes:
             # (x[i] <- v among data, whose variable it becomes: in a dplyr verb called in a function too)
-            self.scopes[-1][0][name] = value
+            self._bind_scoped(name, value)
             return
         self._bindings(frame)[name] = value
         if frame is not None:
@@ -1758,7 +1769,7 @@ class Session:
             # (a user binding of the name: R calls it if it is a function, else base's, _find_function)
             return self._find_function(e, self.frame, konts, None, True)
         if name == "function":
-            if self.scopes or self.data_columns is not None:
+            if self.data_columns is not None or self.scopes and self._own_scopes():
                 raise NotSupported("a closure created inside a data environment")
             if len(args) < 2 or not isinstance(args[0][1], Formals):
                 if len(args) > 1 and isinstance(args[0][1], RPairlist):
