@@ -99,9 +99,20 @@ const E = {
   },
   /** In a result of no elements: whether an operation on the way has some, and could raise or warn for them. */
   missed(root: Step, xs: any[]): boolean {
-    const shape = (s: Step | number): number[] => typeof s === "number" ? xs[s] instanceof NDArray ? xs[s].shape : [] : s.map(shape).reduce(H.bshape);
-    const some = (s: Step | number): boolean => typeof s !== "number" && ((!s.sure && !shape(s).includes(0)) || s.some(some));
-    return some(root);
+    // (each operation once, also where its result is used twice)
+    const shapes = new Map<Step, number[]>();
+    let some = false;
+    const shape = (s: Step | number): number[] => {
+      if (typeof s === "number") return xs[s] instanceof NDArray ? xs[s].shape : [];
+      let r = shapes.get(s);
+      if (!r) {
+        shapes.set(s, r = s.map(shape).reduce(H.bshape));
+        some ||= !s.sure && !r.includes(0);
+      }
+      return r;
+    };
+    shape(root);
+    return some;
   },
   take(n: number): Float64Array {
     const r = room;

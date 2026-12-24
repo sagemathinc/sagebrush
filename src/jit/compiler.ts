@@ -3,7 +3,7 @@ import { parse } from "../parse";
 import type { Expr, Module } from "../ast";
 import { R, scripts } from "../runtime/index";
 import * as Obj from "../runtime/object";
-import { NDArray, jitSupport } from "../runtime/numpy";
+import { NDArray, jitSupport, warnsOnWrite } from "../runtime/numpy";
 import { mathIntrinsics } from "../runtime/modules";
 import { type Fn, type Ty, rpo, tyKey } from "./ir";
 import { PYTHON } from "./contract-python";
@@ -167,7 +167,7 @@ function quickKey(args: any[]): number {
   for (const x of args) {
     const k = typeof x === "number" ? (Number.isInteger(x) ? 1 : 2) : typeof x === "boolean" ? 3 :
       x === null ? 4 : x instanceof Obj.FloatBox ? 2 :
-      x instanceof NDArray && (x as any).$cls === (NDArray.prototype as any).$cls && !x.ro && (x.ndim === 1 || x.ndim === 2) ?
+      x instanceof NDArray && (x as any).$cls === (NDArray.prototype as any).$cls && !x.ro && !warnsOnWrite(x) && (x.ndim === 1 || x.ndim === 2) ?
         (x.dt === D.float64 ? 4 : x.dt === D.int64 ? 6 : x.dt === D.bool ? 8 : -x.ndim) + x.ndim : 0;
     if (!k) return 0;
     key = key * 16 + k;

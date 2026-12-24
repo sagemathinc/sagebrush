@@ -1137,6 +1137,27 @@ test("the web worker's compiler gets every function of the runtime it uses (web/
   assert.deepEqual(missing, []);
 });
 
+test("whole arrays: a long chain on an empty array ends at once; an array that warns on write is known also after an ordinary one", () => {
+  const out = execFileSync(process.execPath, [CLI, "-c", `
+import numpy as np, warnings, _njit
+ns = {}
+exec("def chain(a):\\n" + "    a = a * a\\n" * 40 + "    return a\\n", ns)
+d = _njit.dispatcher(ns["chain"])
+print(d(np.empty(0)).shape, d(np.ones(3)).tolist(), d(np.empty((3, 0))).shape)
+def f(a):
+    a[:] = 7.
+    return a[0] + 1.
+g = _njit.dispatcher(f)
+print(g(np.ones(3)), g(np.ones(3)))
+b = np.broadcast_arrays(np.array([1.]), np.arange(3.))[0]
+with warnings.catch_warnings():
+    warnings.simplefilter("error", DeprecationWarning)
+    try: print(g(b))
+    except DeprecationWarning: print("warned", b.tolist())
+`], { encoding: "utf8", timeout: 60000 });
+  assert.equal(out, "(0,) [1.0, 1.0, 1.0] (3, 0)\n8.0 8.0\nwarned [1.0, 1.0, 1.0]\n");
+});
+
 test("a call on integers past 2**53 that is run both ways stores once, also into a whole array at its very end", () => {
   const out = execFileSync(process.execPath, [CLI, "-c", `
 import numpy as np, _njit
