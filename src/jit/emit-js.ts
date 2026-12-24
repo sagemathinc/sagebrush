@@ -393,7 +393,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
         if (arr.el.rep === "f32") return [poll, `${v} = ${konst(reduce32(how))}(${name(a[0])});`];
         if (how === "median") return [poll, `${v} = ${konst(median)}(c, ${name(a[0])}, ${plan.partition.has(i)});`];
         if (how === "sum") return [poll, `${v} = ${arr.el.rep === "f64" ? `H.sumF(${name(a[0])})` : `H.sumI(c, ${name(a[0])})`};`];
-        if (how === "mean") return [poll, `${v} = H.meanF(${name(a[0])});`];
+        if (how === "mean") return [poll, `${v} = H.meanF(c, ${name(a[0])});`];
         return refuse(`np.${how} of an array of ${arr.el.rep}`);
       }
       case "tuple":

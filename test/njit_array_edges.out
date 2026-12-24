@@ -1,0 +1,32 @@
+huge1 (1000000000000, 0) [] | huge1 (1000000000000, 0) [] | huge1 (1000000000000, 0) [] | 
+huge1 (0, 1000000000000) [] | huge1 (0, 1000000000000) [] | huge1 (0, 1000000000000) [] | 
+huge2 (1000000000000, 0) [] | huge2 (1000000000000, 0) [] | huge2 (1000000000000, 0) [] | 
+huge2 (0, 1000000000000) [] | huge2 (0, 1000000000000) [] | huge2 (0, 1000000000000) [] | 
+huge3 (1000000000000, 0) [] | huge3 (1000000000000, 0) [] | huge3 (1000000000000, 0) [] | 
+huge3 (0, 1000000000000) [] | huge3 (0, 1000000000000) [] | huge3 (0, 1000000000000) [] | 
+huge4 (1000000000000, 0) [] | huge4 (1000000000000, 0) [] | huge4 (1000000000000, 0) [] | 
+huge4 (0, 1000000000000) [] | huge4 (0, 1000000000000) [] | huge4 (0, 1000000000000) [] | 
+huge6 (1000000000000, 0) [] | huge6 (1000000000000, 0) [] | huge6 (1000000000000, 0) [] | 
+lost ValueError [[2]] | lost ValueError [[2]] | lost ValueError [[2]] | 
+lost2 ValueError [[1.0, 1.0, 1.0]] | lost2 ValueError [[1.0, 1.0, 1.0]] | lost2 ValueError [[1.0, 1.0, 1.0]] | 
+lost2 [] [[1.0, 1.0, 1.0]] | lost2 [] [[1.0, 1.0, 1.0]] | lost2 [] [[1.0, 1.0, 1.0]] | 
+mean 0.9984 [] | mean 0.9984 [] | mean 0.9984 [] | 
+mean0 0.9984 [] | mean0 0.9984 [] | mean0 0.9984 [] | 
+mean 0.9984 [] | mean 0.9984 [] | mean 0.9984 [] | 
+mean 5.5 [[[3, 2, 1, 0], [7, 6, 5, 4], [11, 10, 9, 8]]] | mean 5.5 [[[3, 2, 1, 0], [7, 6, 5, 4], [11, 10, 9, 8]]] | mean 5.5 [[[3, 2, 1, 0], [7, 6, 5, 4], [11, 10, 9, 8]]] | 
+mean 5.5 [[[0, 4, 8], [1, 5, 9], [2, 6, 10], [3, 7, 11]]] | mean 5.5 [[[0, 4, 8], [1, 5, 9], [2, 6, 10], [3, 7, 11]]] | mean 5.5 [[[0, 4, 8], [1, 5, 9], [2, 6, 10], [3, 7, 11]]] | 
+s1 DeprecationWarning [[1.0, 1.0, 1.0]] | s1 DeprecationWarning [[1.0, 1.0, 1.0]] | s1 DeprecationWarning [[1.0, 1.0, 1.0]] | 
+s2 DeprecationWarning [[1.0, 1.0, 1.0]] | s2 DeprecationWarning [[1.0, 1.0, 1.0]] | s2 DeprecationWarning [[1.0, 1.0, 1.0]] | 
+s3 DeprecationWarning [[1.0, 1.0, 1.0]] | s3 DeprecationWarning [[1.0, 1.0, 1.0]] | s3 DeprecationWarning [[1.0, 1.0, 1.0]] | 
+s4 DeprecationWarning [[1.0, 1.0, 1.0]] | s4 DeprecationWarning [[1.0, 1.0, 1.0]] | s4 DeprecationWarning [[1.0, 1.0, 1.0]] | 
+part TypeError [[0.0, 1.0]] | part TypeError [[0.0, 1.0]] | part TypeError [[0.0, 1.0]] | 
+part TypeError [[0.0, 1.0]] | part TypeError [[0.0, 1.0]] | part TypeError [[0.0, 1.0]] | 
+part 1.0 [[0.0, 1.0]] | part 1.0 [[0.0, 1.0]] | part 1.0 [[0.0, 1.0]] | 
+part2 TypeError [[0.0, 1.0]] | part2 TypeError [[0.0, 1.0]] | part2 TypeError [[0.0, 1.0]] | 
+part2 TypeError [[0.0, 1.0]] | part2 TypeError [[0.0, 1.0]] | part2 TypeError [[0.0, 1.0]] | 
+part2 1.0 [[0.0, 1.0]] | part2 1.0 [[0.0, 1.0]] | part2 1.0 [[0.0, 1.0]] | 
+part3 TypeError [[0.0, 1.0]] | part3 TypeError [[0.0, 1.0]] | part3 TypeError [[0.0, 1.0]] | 
+part3 TypeError [[0.0, 1.0]] | part3 TypeError [[0.0, 1.0]] | part3 TypeError [[0.0, 1.0]] | 
+part3 0.0 [[0.0, 1.0]] | part3 0.0 [[0.0, 1.0]] | part3 0.0 [[0.0, 1.0]] | 
+raw 2.0 [[1.0, 1.0]] | raw 2.0 [[1.0, 1.0]] | raw 2.0 [[1.0, 1.0]] | 
+least 0.0 [[0.0, 1.0, 2.0]] | least 0.0 [[0.0, 1.0, 2.0]] | least 0.0 [[0.0, 1.0, 2.0]] | 

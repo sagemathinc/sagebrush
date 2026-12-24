@@ -1155,3 +1155,8 @@ print("past 2**53" in _njit.report())
 `).trim().split("\n");
   assert.deepEqual(out, ["True", "True (300, 0, 0)", "True"]);
 });
+
+test("whole arrays: no elements, means of integers, arrays that warn when written, arrays as slice bounds: NumPy's results", () => {
+  const got = execFileSync(process.execPath, [CLI, "test/njit_array_edges.py"], { encoding: "utf8", timeout: 60000 });
+  assert.equal(got, readFileSync("test/njit_array_edges.out", "utf8"));
+});
