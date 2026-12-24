@@ -33,3 +33,10 @@ print(Y3/49*49 == Y3, Y3/RR(49)*49 == Y3, Y3*49/49 == Y3, f*1e-10, 1e-10*Y/(Y + 
 print([str(parent(v))[-40:] for v in (1/D + 1.5, 1/D + Y3, Y3 + 1/D, 1/D*Y, 1/D + 1/R200["y"].gen(), f + D.base_ring()(3))])
 a = 1/(3*Y); b = RR(1/3)/Y  # (equal by rounding, with different values: two keys)
 print(a == b, a(11) == b(11), len({a, b}), {a: 1, b: 2}[a], {a: 1, b: 2}[b], len({1/(2*y), (1/2)/y}))
+# a conversion from ZZ or QQ rounds numerator and denominator and divides nothing (its denominator was made monic,
+# which rounds again: two keys were one, a pole was a number, and q was not in F)
+z = ZZ["x"].gen(); x = RR["x"].gen(); F = RR["x"].fraction_field(); a = F(1/(3*z)); b = RR(1/3)/x; d = {a: 1, b: 2}
+print(a == b, a(11) == b(11), hash(a) == hash(b), len(d), d[a], d[b])
+print(F(1/(3*z - 5))(RR(5)/3), F(1/(3*QQ["x"].gen() - 5))(RR(5)/3))
+for q in (3/(5*z + 1), 3/(5*QQ["x"].gen() + 1), (z/2 + 1)/(7*z - 3)): print(q == F(q), F(q) == q, q != F(q), q in F, F(q), F(q).denominator())
+X = ZZ["x,y"].gen(0); q = 1/(3*X - 5); print(F(q), F(q)(RR(5)/3), q == F(q), q in F)

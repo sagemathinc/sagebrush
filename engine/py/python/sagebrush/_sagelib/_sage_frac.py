@@ -89,10 +89,10 @@ class _FractionField(_ParentMethods):
             f = self._quotient(n, R(1)), self._quotient(d, R(1))
             if not f[1]:
                 raise ZeroDivisionError("the denominator of %r is zero in %r" % (num, self))
-            return f[0] / f[1]
+            return self._converted(*f)
         if den is None and hasattr(num, "_num") and hasattr(num, "_den"):
             # (a fraction in several variables, of which it has this one)
-            return self(num._num) / self(num._den)
+            return self._converted(self(num._num), self(num._den))
         if den is None and type(num).__name__ == "MPolynomial":
             from _sage_poly import _mpoly_coeffs
             # (over ZZ by QQ[x], whose denominators are cleared: x/2)
@@ -103,6 +103,13 @@ class _FractionField(_ParentMethods):
             q = _F(num)
             return FractionFieldElement(R(q.numerator), R(q.denominator))
         return self._quotient(num, R(1) if den is None else den)
+
+    def _converted(self, n, d):
+        """n/d, for the converted numerator and denominator of a fraction: over the reals both stay as they
+        are, as in Sage (a division makes the denominator monic, which rounds: F(1/(3*z)) was RR(1/3)/x)."""
+        if type(n._num).__name__ == "PolynomialInexact":
+            return FractionFieldElement(n._num, d._num)
+        return n / d
 
     def _quotient(self, num, den):
         """num/den in this field: over ZZ, polynomials with rational coefficients have the denominators cleared."""
