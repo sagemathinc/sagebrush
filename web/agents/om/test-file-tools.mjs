@@ -223,7 +223,7 @@ const j = JSON.parse(M.now("/nb.ipynb"));
 ok(!r.isError && j.cells[2].source.join("") === "print(3)" && j.cells[1].outputs?.length === 1 && j.cells[1].id === "c1" && !j.cells[2].outputs?.length && j.metadata.kernelspec.name === "python3", "an edit of one code cell: written as the notebook's JSON, the unchanged cell's outputs kept, the changed one's dropped, its kernel kept", { r: r.text, cells: j.cells.map((c) => [c.id, c.outputs?.length]) });
 ok(/notebook_check/.test(r.text), "…and the agent is told to check it", r.text);
 r = await call("notebook_check", { path: "lite:/nb.ipynb" });
-ok(!r.isError && /3 cells \(1 Markdown, 2 code; code cells aren't run here\)/.test(r.text) && /cell 1 \(Markdown\): ok/.test(r.text) && /no problems found/.test(r.text), "notebook_check: a good notebook", r.text);
+ok(!r.isError && /3 cells \(1 Markdown, 2 code; code cells aren't run here, so its code is unchecked\)/.test(r.text) && /cell 1 \(Markdown\): ok/.test(r.text) && /no problems found/.test(r.text), "notebook_check: a good notebook", r.text);
 // (the lost escape: \f of \frac written through JSON as a form feed, the backslash gone)
 const bad = JSON.parse(M.now("/nb.ipynb")); bad.cells[0].source = ["Its rank $r$ and $\frac{N_p}{p}$ and \\n done."];
 M.theirs("/nb.ipynb", JSON.stringify(bad));
@@ -1070,7 +1070,23 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
   const r = await t.call("notebook_check", { path: "browser:/n.ipynb" });
   ok(given.join("|") === "1/0|x = 2" && /2 cells \(0 Markdown, 2 code; code cells run on a copy: 1 failed\)/.test(r.text) && /code cell 1: ZeroDivisionError: division by zero/.test(r.text) && L.now("/n.ipynb") === NB, "N2: notebook_check runs the code cells in order and says which failed; the notebook unchanged", r.text);
   const none = await fileTools({ ...AS, locations: () => [L], runCells: async () => null }).call("notebook_check", { path: "browser:/n.ipynb" });
-  ok(/code cells aren't run here/.test(none.text), "N2: a runner that can't run here: said so", none.text);
+  ok(/code cells aren't run here, so its code is unchecked/.test(none.text), "N2: a runner that can't run here: said so", none.text);
+  // (a notebook set to another runtime: never run in Sagebrush's Python, and the answer says why)
+  given.length = 0;
+  const C = stand("c", { name: "browser" }, { "/c.ipynb": JSON.stringify({ ...JSON.parse(NB), metadata: { kernelspec: { name: "python3", language: "python" }, sagebrush: { mode: "cpython" } } }) }, { kind: "browser" });
+  const std = await fileTools({ ...AS, locations: () => [C], runCells: async (cells) => { given.push(...cells); return cells.map(() => ({ ok: true })); } }).call("notebook_check", { path: "browser:/c.ipynb" });
+  ok(!given.length && /code cells NOT run: the notebook is set to standard Python \(CPython\).*unchecked/.test(std.text), "N2: a notebook set to standard Python: not run, and why", std.text);
+}
+// volumes names the places this chat may not read, and how the person opens them to it
+{
+  const L = stand("b", { name: "browser" }, {}, { kind: "browser" });
+  const v = (closed) => fileTools({ ...AS, locations: () => [L], closed }).call("volumes", {}).then((r) => r.text);
+  const shut = await v(() => ({ labels: ["lite", "My \"x\"\nfiles"], how: "The person can." }));
+  ok(/\nNot open to this chat: "lite", .*\. The person can\.$/.test(shut) && shut.split("\n").filter((l) => /^Not open/.test(l)).length === 1 && !/\nfiles/.test(shut), "volumes: the places not open to this chat, on one line", shut);
+  // (the characters that break a line though JSON leaves them as they are)
+  const seps = await v(() => ({ labels: ["A\u2028B", "A\u2029B", "A\u0085B"], how: "The person can." }));
+  ok(seps.endsWith('\nNot open to this chat: "A\\u2028B", "A\\u2029B", "A\\u0085B". The person can.') && !/[\u0085\u2028\u2029]/.test(seps), "volumes: a label with a Unicode line separator stays on that line, the separator escaped", seps);
+  ok(!/Not open/.test(await v(() => ({ labels: [], how: "x" }))) && !/Not open/.test(await v(undefined)), "volumes: nothing said where nothing is closed");
 }
 
 console.log(`\n${checks - fails}/${checks} passed`);
