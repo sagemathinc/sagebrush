@@ -231,7 +231,7 @@ def _setfn(nargout, op, a, b, opts):
         row = len(d) == 2 and d[0] == 1 and not rows
         if d == (0, 0) and cls not in ("cell", "string") and not rows:
             empty = _m._empty_like(a) if type(a) is not np.ndarray else np.zeros((0, 0), dtype=_m._arr(a).dtype)
-            return empty if nargout <= 1 else [empty, np.zeros((0, 1)), np.zeros((0, 1))][:nargout]
+            return empty if nargout <= 1 else [empty, np.zeros((1, 0)), np.zeros((1, 0))][:nargout]
     if nargout > len(outs) + 1:
         raise _err("Too many output arguments.", "MATLAB:maxlhs")
     if rows:

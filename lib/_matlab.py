@@ -7231,7 +7231,7 @@ def idivide_(a, b, opt=None):
 
 
 def _pairwise(a, b, f, name):
-    A, B = np.broadcast_arrays(_farr(a), _farr(b))
+    A, B = _broadcast(lambda x, y: np.broadcast_arrays(x, y), _farr(a), _farr(b))
     r = np.array([f(x, y) for x, y in zip(A.reshape(-1), B.reshape(-1))], dtype=np.float64).reshape(A.shape)
     return _finish(r, _arith_class(a, b, name))
 
@@ -7243,8 +7243,18 @@ def _gcd1(x, y):
     return float(x)
 
 
+def _whole_pair(a, b, name):
+    """gcd's and lcm's arguments: real integers of any numeric class, as their pages say"""
+    for x in (a, b):
+        v = _farr(x, name)
+        if v.dtype.kind == "c" or not np.all(np.isfinite(v) & (v == np.floor(v))):
+            raise _err("Input arguments must contain real integers.", "MATLAB:%s:NonIntInputs" % name)
+
+
 @_bs("lcm")
 def lcm_(a, b):
+    _whole_pair(a, b, "lcm")
+
     def l(x, y):
         x, y = abs(int(x)), abs(int(y))
         if x == 0 or y == 0:
@@ -8142,6 +8152,8 @@ _fft_entry("ifftn", True, None)
 def _fftshift_call(x, dim, inverse):
     """the zero frequency to the middle (fftshift: each axis rolled by floor(n/2)) or back"""
     A = _arr(x)
+    if dim is not None and _int_arg(dim, "dimension") < 1:
+        raise _err("Dimension argument must be a positive integer scalar within indexing range.", "MATLAB:getdimarg:invalidDim")
     axes = range(A.ndim) if dim is None else [A.ndim - _int_arg(dim, "dimension")]
     r = A
     for ax in axes:
@@ -8568,6 +8580,8 @@ def find_(nargout, x, n=None, direction=None):
     nz = np.nonzero(flat != 0)[0]
     if n is not None:
         k = _int_arg(n)
+        if k < 1:
+            raise _err("Second argument must be a positive integer.", "MATLAB:find:InvalidN")
         d = "first" if direction is None else _text(direction).lower()
         if d not in ("first", "last"):
             raise _err('Invalid search direction. Use "first" or "last".', "MATLAB:find:InvalidDirection")
@@ -8578,11 +8592,11 @@ def find_(nargout, x, n=None, direction=None):
     d = _dims(x)
     row = len(d) == 2 and d[0] == 1 and d[1] != 1
 
-    def shaped(v):
-        v = v.astype(np.float64)
+    def shaped(v, dtype=np.float64):
+        v = v.astype(dtype)
         if d == (1, 1) and v.size == 0:
             # (a scalar zero gives [], as for an empty x)
-            return np.zeros((0, 0))
+            return np.zeros((0, 0), dtype=dtype)
         return v.reshape((v.size, 1)) if row else v.reshape((1, v.size))
     if nargout <= 1:
         if d == (0, 0):
@@ -8594,7 +8608,7 @@ def find_(nargout, x, n=None, direction=None):
     out = [_box(shaped(i)), _box(shaped(j))]
     if nargout >= 3:
         vals = flat[nz]
-        out.append(_box(shaped(vals) if vals.size == 0 else vals.reshape((vals.size, 1)) if row else vals.reshape((1, vals.size))))
+        out.append(_box(shaped(vals, vals.dtype) if vals.size == 0 else vals.reshape((vals.size, 1)) if row else vals.reshape((1, vals.size))))
     return out
 
 
@@ -8885,7 +8899,10 @@ def rot90_(x, k=1.0):
 @_bs("circshift")
 def circshift_(x, k, dim=None):
     a = _arr(x)
-    ks = [int(v) for v in _arr(k).reshape(-1)]
+    kv = _farr(k).reshape(-1)
+    if kv.dtype.kind == "c" or not np.all(np.isfinite(kv) & (kv == np.floor(kv))):
+        raise _err("circshift: the shift amounts must be integers.", "MATLAB:circshift:InvalidShiftType")
+    ks = [int(v) for v in kv]
     if dim is not None:
         dims = [_int_arg(dim)]
     elif len(ks) == 1:
@@ -12743,9 +12760,13 @@ def _bezout(a, b):
 
 @_bi("gcd")
 def gcd_n(nargout, a, b):
+    _whole_pair(a, b, "gcd")
+    if nargout > 1 and any(class_(x).startswith("uint") for x in (a, b)):
+        # (a coefficient can be negative: gcd's page gives this form for double, single and the signed classes)
+        raise _err("gcd: the coefficients U and V need double, single or signed integer inputs.")
     if nargout <= 1:
         return _pairwise(a, b, _gcd1, "gcd")
-    A, B = np.broadcast_arrays(_farr(a), _farr(b))
+    A, B = _broadcast(lambda x, y: np.broadcast_arrays(x, y), _farr(a), _farr(b))
     res = [_bezout(x, y) for x, y in zip(A.reshape(-1), B.reshape(-1))]
     cls = _arith_class(a, b, "gcd")
     outs = [_finish(np.array([float(r[k]) for r in res]).reshape(A.shape), cls) for k in range(3)]

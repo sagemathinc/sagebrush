@@ -53,13 +53,11 @@ def nchoosek_(n, k):
         except OverflowError:
             raise _err("nchoosek: the result, about 2^%d, is outside %s's range: not supported in Sagebrush." % (c.bit_length() - 1, cls))
         return _finish(np.array([[f]]), "single") if cls == "single" else f
-    v = list(_m._arr(n).reshape(-1))
     import itertools
-    combos = list(itertools.combinations(range(len(v)), k))
-    out = np.array([[float(v[i]) for i in c] for c in combos], dtype=np.float64).reshape((len(combos), k))
-    # (the combinations of v's elements keep v's class: nchoosek(uint16([10 20 30]), 2) is uint16)
-    cls = class_(n)
-    return _m._convert(_unmat(out), cls) if cls in _m._INTS or cls == "single" else _unmat(out)
+    v = _m._arr(n).reshape(-1)
+    # (row by row the combinations of v's elements, of v's class: nchoosek('abc', 2) is char, complex values stay so)
+    at = np.array(list(itertools.combinations(range(v.size), k)), dtype=np.int64).reshape((-1, k) if k else (1, 0))
+    return _m._unmat_like(v[at], n)
 
 
 @_bi("rat")

@@ -1209,6 +1209,7 @@ _SPARSE_OUT = {
     "var": (0,), "dot": (0,), "circshift": (0,), "rot90": (0,), "permute": (0,), "squeeze": (0,),
     "blkdiag": (0,), "sort": (0,), "unique": (0,), "sum": (0,), "any": (0,), "all": (0,), "mean": (0,),
     "diag": (0,), "tril": (0,), "triu": (0,), "repmat": (0,), "reshape": (0,),
+    "sortrows": (0,), "repelem": (0,), "fftshift": (0,), "ifftshift": (0,), "bounds": (0, 1),
     "inv": (0,), "lu": (0, 1, 2), "chol": (0,), "qr": (0, 1),
 }
 _SPARSE_OUT_FN = {}
@@ -2506,6 +2507,9 @@ def _skew_arg(args, name):
 def _issymmetric_b(nargout, x, *args):
     if not (_m._isnumlike(x) or type(x) is Sparse) or len(_m._dims(x)) > 2:
         return False
+    if type(x) is not Sparse and _m.class_(x) in _m._INTS:
+        # (integer classes, which a sparse matrix can't hold; differences in double, so that -intmin is not intmax)
+        x = _m._box(_m._farr(x))
     S = _as_sparse(x)
     if S.m != S.n:
         return False
@@ -2517,6 +2521,9 @@ def _issymmetric_b(nargout, x, *args):
 def _ishermitian_b(nargout, x, *args):
     if not (_m._isnumlike(x) or type(x) is Sparse) or len(_m._dims(x)) > 2:
         return False
+    if type(x) is not Sparse and _m.class_(x) in _m._INTS:
+        # (integer classes, which a sparse matrix can't hold; differences in double, so that -intmin is not intmax)
+        x = _m._box(_m._farr(x))
     S = _as_sparse(x)
     if S.m != S.n:
         return False
@@ -2525,8 +2532,26 @@ def _ishermitian_b(nargout, x, *args):
     return nnz(binop("ne", S, unop("uminus", T) if skew else T)) == 0
 
 
+def _banded(x):
+    """the bandwidths of a sparse matrix, or of a full one of any numeric class; None for an array of more dimensions,
+    which is neither triangular nor banded"""
+    if type(x) is Sparse:
+        return bandwidths(x)
+    if not _m._isnumlike(x):
+        raise _err("The matrix must be numeric or logical, not %s." % _m.class_(x))
+    a = _m._arr(x)
+    if a.ndim > 2:
+        return None
+    # (stored transposed: the first index is the column)
+    c, r = np.nonzero(a)
+    d = r - c
+    return (max(int(d.max()), 0), max(int(-d.min()), 0)) if d.size else (0, 0)
+
+
 def _bandwidth_b(nargout, x, which=None):
-    kl, ku = bandwidths(_as_sparse(x))
+    if len(_m._dims(x)) > 2:
+        raise _err("bandwidth: the matrix must have two dimensions.")
+    kl, ku = _banded(x)
     if which is not None:
         w = _m._text(which).lower()
         return float(kl if w == "lower" else ku)
@@ -2534,20 +2559,22 @@ def _bandwidth_b(nargout, x, which=None):
 
 
 def _isbanded_b(nargout, x, lower, upper):
-    kl, ku = bandwidths(_as_sparse(x))
-    return kl <= _m._scalar(lower) and ku <= _m._scalar(upper)
+    b = _banded(x)
+    return b is not None and b[0] <= _m._scalar(lower) and b[1] <= _m._scalar(upper)
 
 
 def _istril_b(nargout, x):
-    return bandwidths(_as_sparse(x))[1] == 0
+    b = _banded(x)
+    return b is not None and b[1] == 0
 
 
 def _istriu_b(nargout, x):
-    return bandwidths(_as_sparse(x))[0] == 0
+    b = _banded(x)
+    return b is not None and b[0] == 0
 
 
 def _isdiag_b(nargout, x):
-    return bandwidths(_as_sparse(x)) == (0, 0)
+    return _banded(x) == (0, 0)
 
 
 # ------------------------------------------------------------------ built-in functions
@@ -2739,6 +2766,8 @@ def find_(nargout, x, k=None, direction=None):
     sel = np.arange(key.size, dtype=_I)
     if k is not None:
         kk = _int(_scalar_arg(k, "Second argument"), "Second argument")
+        if kk < 1:
+            raise _err("Second argument must be a positive integer.", "MATLAB:find:InvalidN")
         d = "first" if direction is None else _m._text(direction, "direction").lower()
         if d not in ("first", "last"):
             raise _err('Invalid search direction. Use "first" or "last".', "MATLAB:find:InvalidDirection")
