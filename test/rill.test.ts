@@ -1042,16 +1042,16 @@ test("a Date's empty replacement matches value and x by name as R's method, or r
   }
 });
 
-// (the automatic Codex review of #3580 at 165286b7) aggregate() of a vector or by a formula never takes a global
-// function named as one of R's for R's own: R's own array() gives an array, which is refused
-test("aggregate() with FUN = \"array\" shadowed globally is refused, not the global function's value", () => {
-  for (const call of ['aggregate(1:2, list(g = 1:2), FUN = "array")',
-                      'aggregate(y ~ g, data.frame(y = 1:2, g = 1:2), FUN = "array")']) {
+// (the automatic Codex review of #3580 at 165286b7) array() and is.array() are found from R's namespace by
+// aggregate()'s default and formula methods, not a global binding of the same name
+test("aggregate() with FUN = \"array\" shadowed globally calls R's own array(), not the global function", () => {
+  // (R 4.5.3: a list column of the groups' values, where the global sum would give 3 and 3)
+  for (const call of ['aggregate(1:3, list(g = c(1, 1, 2)), FUN = "array")',
+                      'aggregate(x ~ g, data.frame(x = 1:3, g = c(1, 1, 2)), FUN = "array")']) {
     const src = "`array` <- sum; " + call;
     const r = rill(src, ROOT);
-    assert.equal(r.status, 1, src);
-    assert.equal(r.stdout, "", src);
-    assert.match(r.stderr, /doesn't support aggregate\(\) whose FUN returns other than one value yet/, src);
+    assert.equal(r.stderr, "", src);
+    assert.equal(r.stdout, "  g    x\n1 1 1, 2\n2 2    3\n", src);
   }
 });
 

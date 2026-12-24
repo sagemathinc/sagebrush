@@ -20,20 +20,22 @@ are ordered as R orders them, the first grouping vector varying fastest, each in
 order; numbers by value; strings by R's collation; FALSE before TRUE), numbers that print alike (15 significant
 digits) one value.  A group's grouping value is its first row's.  A factor stays a factor with all its levels.
 
-FUN is a builtin, by name, as a string or as a symbol.  It is called on each column's rows of each group in turn,
-columns outermost, with the extra arguments; each result must be one value, and a column's results have
-their common type.  A string result is reserved while it is kept, by its length.
+FUN is a function, by name, as a string or as a symbol.  It is called on each column's rows of each group in turn,
+columns outermost, with the extra arguments (a function of the program's own evaluates them where it uses them).  A
+column's results of one value each have their common type; of k values each, they are the rows of a matrix column,
+headed by the first result's names; of different lengths, or with simplify = FALSE, they are a list column (_combined;
+?aggregate, rill-tests/df/test_41.R).  A string result of a builtin is reserved while it is kept, by its length.
 
-Refused: FUN returning other than one value, a factor column with a FUN other than length or paste (Rill's
-summaries don't give a factor R's result yet), simplify FALSE, drop FALSE where a combination has no row, subset =, zero groups, a formula without
-grouping variables (the `~ 1` form) or without response columns.
+Refused: a factor column with a builtin FUN other than length or paste (Rill's summaries don't give a factor R's
+result yet), drop FALSE where a combination has no row, subset =, zero groups, a formula without grouping variables
+(the `~ 1` form) or without response columns.
 """
 
 import math
 
 from . import mem
-from .eval import PLAIN, LazyArg, NotSupported, RError, Shortened, force_arg, method_call, plain_error
-from .values import MISSING, NULL, Lang, MadeCall, RList, RVector, Sym, sym
+from .eval import PLAIN, Callback, LazyArg, NotSupported, RError, Shortened, force_arg, method_call, plain_error
+from .values import MISSING, NULL, Lang, MadeCall, RClosure, RList, RVector, Sym, sym
 
 # a column's results take the highest of their types
 _RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
@@ -92,6 +94,9 @@ def _matched(call, rest, sig, method):
     got, extra = {}, []
     for (n, v), formal in zip(rest, plan[1:]):
         if formal is None:
+            if n == "X":
+                # (taken on the way to FUN, R 4.5.3: 'formal argument "X" matched by multiple actual arguments')
+                raise NotSupported("aggregate() with an argument X = for FUN")
             extra.append((n, v))
         else:
             got[formal] = v
@@ -101,9 +106,10 @@ def _matched(call, rest, sig, method):
 class _Path:
     """The method R reached (its frames, and the call its own errors name)."""
 
-    def __init__(self, method, head):
+    def __init__(self, method, head, depth=0):
         self.method = method      # "aggregate.data.frame", "aggregate.default" or "aggregate.formula"
         self.head = head
+        self.depth = depth        # the frames a method that passed the call on adds
 
     def frames(self, *tail):
         """R 4.5.3's "Calls:" line for an error raised under aggregate.data.frame (tail: below it): Rscript
@@ -155,7 +161,7 @@ def aggregate(sess, call, args):
 # ---------------------------------------------------------------- FUN
 
 def _fun(sess, path, v, forced=MISSING):
-    """The name of the builtin FUN stands for (forced: FUN's value when the caller has already forced it, so it isn't
+    """The name of the builtin FUN stands for, or a function of the program's own (forced: FUN's value when the caller has already forced it, so it isn't
     evaluated twice)."""
     name = _fun_name(sess, path, v, forced)
     if name == "eigen":
@@ -208,8 +214,7 @@ def _fun_name(sess, path, v, forced):
         # (its groups' values are identity's)
         target = RBuiltin("identity")
     if isinstance(target, RClosure):
-        # (a function written in R: aggregate() doesn't call one yet)
-        raise NotSupported("aggregate(FUN =) of a function written in R")
+        return target
     if target.name in _LANGUAGE or target.name in _OPERANDS:
         raise NotSupported("aggregate(FUN = %s)" % target.name)
     return target.name
@@ -307,8 +312,8 @@ def _data_frame(sess, call, x, path, xnames, xcols, n, got, extra):
         # (as with the formula first, x its data; FUN, found already, is evaluated before it: df/test_11
         # aggregate-by-formula-fun-matched-first; simplify and drop aren't evaluated: by-a-formula-flags-not-read)
         from .values import RBuiltin
-        return _formula_method(sess, call, by, [("data", x), ("FUN", RBuiltin(name))]
-                               + [(k, v) for k, v in got.items() if k not in ("by", "FUN", "simplify", "drop")] + extra)
+        return _formula_method(sess, call, by, [("data", x), ("FUN", name if isinstance(name, RClosure) else RBuiltin(name))]
+                               + [(k, v) for k, v in got.items() if k not in ("by", "FUN", "simplify", "drop")] + extra, 1)
     if is_formula(by):
         raise NotSupported("aggregate() of a vector by a formula")
     if not n:
@@ -333,8 +338,12 @@ def _data_frame(sess, call, x, path, xnames, xcols, n, got, extra):
     return _aggregate(sess, path, name, xnames, xcols, keys, extra, n, got)
 
 
-def _check_column(v, what):
+def _check_column(v, what, times=False):
+    """times: a Date or a time difference too, which only a function of the program's own gets."""
+    from .dates import is_time_column
     f = _factors()
+    if times and is_time_column(v):
+        return
     if not isinstance(v, RVector) or v.type == "complex" or (v.attrs and not f.is_factor(v)
                                                               and set(v.attrs) != {"names"}):
         raise NotSupported("aggregate() of %s of this kind" % what)
@@ -398,13 +407,34 @@ def _groups(keys, n, held=0):
         return rows, starts, cells
 
 
-def _aggregate(sess, path, name, xnames, xcols, keys, extra, n, flags, held=0):
+# (the frames FUN runs under, R 4.5.3: sys.nframe() in it is 6 for a data frame, 7 for a vector or a formula)
+_DEPTH = {"aggregate.data.frame": 5, "aggregate.default": 6, "aggregate.formula": 6}
+
+
+def _aggregate(sess, path, name, *rest):
+    """aggregate.data.frame()'s value; with a function of the program's own, a Callback that gives it."""
+    steps = _steps(sess, path, name, *rest)
+    if isinstance(name, RClosure):
+        between = () if path.method == "aggregate.data.frame" else (path.method,)
+        callback = Callback(None, frame_call=PLAIN, frame_names=(
+            "aggregate", *between, "aggregate.data.frame", "lapply", "FUN", "lapply"), depth=_DEPTH[path.method] + path.depth)
+        callback.steps = steps
+        return callback
+    try:
+        next(steps)
+    except StopIteration as end:
+        return end.value
+    raise AssertionError("aggregate() of a builtin called a function")
+
+
+def _steps(sess, path, name, xnames, xcols, keys, extra, n, flags, held=0):
     """flags: drop and simplify where given, drop evaluated before FUN's extra arguments, simplify after the first
     variable's results (flags-order); held: the bytes of the caller's copies of the variables, kept until the result is
     made."""
+    from .framecol import frame_of
     from .frames import _auto_rows, class_last, make_df
     for col in xcols:
-        _check_column(col, "a column")
+        _check_column(col, "a column", isinstance(name, RClosure))
     for _, v in keys:
         _check_column(v, "a grouping vector")
     # (not asked for without a variable to aggregate: flags-without-columns)
@@ -428,11 +458,92 @@ def _aggregate(sess, path, name, xnames, xcols, keys, extra, n, flags, held=0):
             attrs = {a: v.attrs[a] for a in ("levels", "class")} if _factors().is_factor(v) else None
             out.append(RVector(v.type, [v.data[rows[starts[j]]] for j in range(g)], attrs))
         def simplified():
-            if not _flag(sess, flags.get("simplify", MISSING), "invalid 'x' type in 'x && y'"):
-                raise NotSupported("aggregate(simplify =) other than TRUE")
-        results = _apply_fun(sess, path, name, xcols, rows, starts, extra, simplified)
+            return _flag(sess, flags.get("simplify", MISSING), "invalid 'x' type in 'x && y'")
+        if isinstance(name, RClosure):
+            results = yield from _own_results(sess, name, xcols, rows, starts, extra, simplified)
+        else:
+            results = _apply_fun(sess, path, name, xcols, rows, starts, extra, simplified)
         sess.visible = True
-        return class_last(make_df(out + results, [t for t, _ in keys] + xnames, _auto_rows(g)))
+        df = class_last(make_df(out + results, [t for t, _ in keys] + xnames, _auto_rows(g)))
+        return frame_of(df.data, df.attrs)
+
+
+def _own_results(sess, fun, xcols, rows, starts, extra, simplified):
+    """fun, a function of the program's own, called on each column's rows of each group; each column's values combined."""
+    from .apply import FUN_ARGS, FUN_CALL, _invoke
+    extra = [(tag, sess._argument(v.expr) if isinstance(v, LazyArg) else v) for tag, v in extra]
+    columns = []
+    for col in xcols:
+        attrs = {a: w for a, w in (col.attrs or {}).items() if a != "names"}
+        names = col.attrs.get("names") if col.attrs else None
+        values = []
+        for j in range(len(starts) - 1):
+            at = rows[starts[j]:starts[j + 1]]
+            own = dict(attrs, names=RVector("character", [names.data[i] for i in at])) if names is not None else attrs
+            part = RVector(col.type, [col.data[i] for i in at], own or None)
+            values.append((yield _invoke(fun, [(None, part)], extra, FUN_CALL, FUN_ARGS)))
+        if not columns:
+            simplify = simplified()
+        columns.append(_combined(values, simplify))
+    return columns
+
+
+def _combined(values, simplify=True):
+    """A column of FUN's values, one for each group (R 4.5.3): a vector of single values, as unlist() makes it; a matrix
+    whose rows are values of one length; else, and with simplify FALSE, a list column."""
+    from .base import coerce_elt
+    from .dates import is_time
+    if any(v is not NULL and type(v) not in (RVector, RList) for v in values):
+        raise NotSupported("aggregate() whose FUN returns this kind of value")
+    lengths = {0 if v is NULL else len(v) for v in values}
+    k = lengths.pop() if len(lengths) == 1 else 0
+    if not simplify or not k:
+        return RList(list(values))
+    lists = [isinstance(v, RList) for v in values]
+    if any(lists):
+        if k > 1 or not all(lists):
+            raise NotSupported("aggregate() whose FUN returns lists of several values")
+        return RList([v.data[0] for v in values])
+    f = _factors()
+    kinds = {"factor" if f.is_factor(v) else tuple(v.attrs["class"].data) if is_time(v) else None for v in values}
+    if any(v.type not in _RANK for v in values):
+        raise NotSupported("aggregate() whose FUN returns this kind of value")
+    if len(kinds) > 1 or "factor" in kinds and k > 1:
+        raise NotSupported("aggregate() whose FUN returns factors or dates of this kind")
+    t = max((v.type for v in values), key=_RANK.get)
+    kind = kinds.pop()
+    if k == 1:
+        if kind == "factor":
+            if any(v.attrs["class"].data != ["factor"] for v in values):
+                raise NotSupported("aggregate() whose FUN returns ordered factors")
+            levels = list(dict.fromkeys(e for v in values for e in f.levels_of(v)))
+            code = {e: i + 1 for i, e in enumerate(levels)}
+            return RVector("integer", [None if v.data[0] is None else code[f.levels_of(v)[v.data[0] - 1]] for v in values],
+                           {"levels": RVector("character", levels), "class": RVector("character", ["factor"])})
+        attrs = None
+        if kind is not None:
+            attrs = {a: w for a, w in values[0].attrs.items() if a in ("units", "class", "tzone")}
+            if any(a not in ("class", "names", "units") for v in values for a in v.attrs) or \
+                    len({tuple(v.attrs["units"].data) for v in values if "units" in v.attrs}) > 1:
+                raise NotSupported("aggregate() whose FUN returns times of this kind")
+        return RVector(t, [coerce_elt(v.data[0], v.type, t) for v in values], attrs)
+    attrs = {"dim": RVector("integer", [len(values), k])}
+    heads = _value_names(values[0])
+    if heads is not None:
+        if None in heads:
+            raise NotSupported("aggregate() whose FUN returns values with a missing name")
+        attrs["dimnames"] = RList([NULL, RVector("character", list(heads))])
+    with mem.reserve(len(values) * k, t):
+        return RVector(t, [coerce_elt(v.data[j], v.type, t) for j in range(k) for v in values], attrs)
+
+
+def _value_names(v):
+    """names(v)'s strings, those of an array of one dimension its dimnames', or None."""
+    attrs = v.attrs or {}
+    if "dim" in attrs:
+        dn = attrs.get("dimnames")
+        return None if len(attrs["dim"].data) != 1 or dn is None or dn.data[0] is NULL else dn.data[0].data
+    return attrs["names"].data if "names" in attrs else None
 
 
 def _apply_fun(sess, path, name, xcols, rows, starts, extra, simplified):
@@ -585,7 +696,6 @@ def _missing(sess, name, sig, given, kind, size, first):
 
 
 def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, extra, held, simplified):
-    from .base import coerce_elt
     from .eval import _named, settled
     if name == "warning":
         from .warnings import warning
@@ -593,7 +703,7 @@ def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, 
     columns = []
     for col in xcols:
         attrs = {a: col.attrs[a] for a in ("levels", "class")} if _factors().is_factor(col) else None
-        values, types = [], []
+        values = []
         for j in range(len(starts) - 1):
             part = RVector(col.type, [col.data[i] for i in rows[starts[j]:starts[j + 1]]], attrs)
             actual = _named([(None, part)] + extra, plan)
@@ -619,19 +729,17 @@ def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, 
                 if name != "warning":
                     sess.warnings[seen:] = [(fun_call if c is None or c is as_call else c, w)
                                             for c, w in sess.warnings[seen:]]
-            if not (isinstance(r, RVector) and len(r.data) == 1 and not r.attrs and r.type in _RANK):
-                raise NotSupported("aggregate() whose FUN returns other than one value")
-            if r.type == "character" and r.data[0] is not None:
+            if isinstance(r, Callback):
+                raise NotSupported("aggregate(FUN = %s)" % name)
+            if isinstance(r, RVector) and r.type == "character" and len(r.data) == 1 and r.data[0] is not None:
                 # (the string is kept until the column is made: its characters reserved while it is held)
                 kept = mem.reserve(0, "list", extra_bytes=STRING_CHAR_BYTES * len(r.data[0]))
                 kept.__enter__()
                 held.append(kept)
-            values.append(r.data[0])
-            types.append(r.type)
-        t = max(types, key=_RANK.get)
-        columns.append(RVector(t, [coerce_elt(e, u, t) for e, u in zip(values, types)]))
-        if len(columns) == 1:
-            simplified()
+            values.append(r)
+        if not columns:
+            simplify = simplified()
+        columns.append(_combined(values, simplify))
     return columns
 
 
@@ -725,11 +833,30 @@ def _label(e):
     return " ".join(deparse_lines(e, cutoff=500))
 
 
+def _all_columns(lhs, rhs, columns):
+    """Whether a formula's variables are all columns of data, by their names alone: then the environment it was made in,
+    where R looks for the others, makes no difference, as in f <- function(d) aggregate(x ~ g, d, mean)."""
+    if columns is None:
+        return False
+    if isinstance(lhs, Lang) and isinstance(lhs.fn, Sym) and lhs.fn.name == "cbind":
+        parts = [e for _, e in lhs.args]
+    else:
+        parts = [lhs]
+    todo = [rhs]
+    while todo:
+        e = todo.pop()
+        if isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name in ("+", ":", "*") and len(e.args) == 2:
+            todo += [a for _, a in e.args]
+        else:
+            parts.append(e)
+    return all(isinstance(e, Sym) and (e.name in columns or e.name == ".") for e in parts)
+
+
 def _is_dot(e):
     return isinstance(e, Sym) and e.name == "."
 
 
-def _formula_method(sess, call, x, rest):
+def _formula_method(sess, call, x, rest, depth=0):
     from .frames import is_df
     from .models import _check_environment, _columns, _eval_variable, _missing_at
     got, extra = _matched(call, rest, _sig("x", "data", "FUN", "...", "subset", "na.action", "simplify", "drop"),
@@ -740,12 +867,15 @@ def _formula_method(sess, call, x, rest):
     if len(x.args) != 2:
         raise _error("formula 'x' must have both left and right hand sides", head,
                      ["aggregate", "aggregate.formula"])
-    _check_environment(sess, x, "aggregate")
     if "subset" in got:
         raise NotSupported("aggregate(subset =)")
     data_arg = got.get("data", MISSING)
     try:
         data = force_arg(sess, data_arg) if data_arg is not MISSING else NULL
+        if data_arg is not MISSING:
+            # (a call written there is evaluated twice, R 4.5.3, and its second value is the one read: k <- 0; f <-
+            # function() { k <<- k + 1; d }; aggregate(x ~ g, f(), sum) leaves k at 2)
+            data = force_arg(sess, data_arg)
     except RError as err:
         if err.call is None and err.frames is None:
             # (R names a call of its own code)
@@ -756,6 +886,8 @@ def _formula_method(sess, call, x, rest):
         raise NotSupported("aggregate() with this data =")
     columns = _columns(data) if data is not NULL else None
     lhs, rhs = x.args[0][1], x.args[1][1]
+    if not _all_columns(lhs, rhs, columns):
+        _check_environment(sess, x, "aggregate")
     label = _label
     # (terms are told apart by structure: `log(g)` the column and log(g) the call are two, and so are g > 1 and
     # g > 0.9999999999999999, printed alike)
@@ -822,7 +954,7 @@ def _formula_method(sess, call, x, rest):
         except RError as err:
             err.frames = [Shortened("aggregate ... eval"), "<Anonymous>", "model.frame.default", "eval", "eval"]
             raise
-        _check_column(v, "a variable")
+        _check_column(v, "a variable", not matrix and not values)
         if first is None:
             first = len(v.data)
         elif len(v.data) != first:
@@ -850,11 +982,13 @@ def _formula_method(sess, call, x, rest):
         if action != "na.pass":
             keep = [not any(_missing_at(v, i) for v in values) for i in range(n)]
             if not all(keep):
-                values = [RVector(v.type, [e for e, k in zip(v.data, keep) if k], v.attrs) for v in values]
+                part = lambda v, attrs: RVector(v.type, [e for e, k in zip(v.data, keep) if k], attrs)
+                values = [part(v, {a: part(w, None) if a == "names" else w for a, w in v.attrs.items()} if v.attrs else None)
+                          for v in values]
                 n = sum(keep)
                 held = copies.nbytes
             keep = None
-    path = _Path("aggregate.formula", head)
+    path = _Path("aggregate.formula", head, depth)
     name = _fun(sess, path, got.get("FUN", MISSING))
     if not n:
         raise _error("no rows to aggregate", PLAIN, path.frames())
@@ -863,6 +997,8 @@ def _formula_method(sess, call, x, rest):
     # R 4.5.3; a response may share one's name)
     from .frames import make_unique
     keys = list(zip(make_unique([label(e) for e in right]), values[m:]))
+    if matrix and isinstance(name, RClosure) and any(v.attrs and "names" in v.attrs for v in xv):
+        raise NotSupported("aggregate() of a cbind() of named vectors")
     return _aggregate(sess, path, name, names, xv, keys, extra, n, got, held)
 
 

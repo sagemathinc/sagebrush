@@ -864,9 +864,9 @@ def _data_frame(sess, name, f, e, args):
     then v.<name>, or their own where there is one."""
     from . import fmt
     from .factors import is_factor
-    from .framecol import _MARK
     from .frames import FORMALS
     strings = [(k, v) for k, v in args if k == "stringsAsFactors"]
+    mark = "\ue000column\ue000"  # (private use characters: no column of the program starts with them)
 
     def framed(x, depth=0):
         items, own = [], _names(x)
@@ -884,11 +884,11 @@ def _data_frame(sess, name, f, e, args):
                 nm = _column_text(c)
             # (an element named like one of data.frame()'s own arguments is a column: data.frame(list(row.names = 1:2)),
             # R 4.5.3; marked while data.frame() reads its arguments)
-            items.append((_MARK + nm if nm in FORMALS else nm or None, c))
+            items.append((mark + nm if nm in FORMALS else nm or None, c))
         inner = Lang(Sym(name), items)
         out = _within(sess, inner, lambda: f(sess, inner, items + [("check.names", RVector("logical", [False]))] + strings))
         return type(out)(out.data, dict(out.attrs, names=RVector("character", [
-            nm.replace(_MARK, "") for nm in out.attrs["names"].data])))
+            nm.replace(mark, "") for nm in out.attrs["names"].data])))
 
     out = []
     for i, (k, v) in enumerate(args):
@@ -1001,7 +1001,7 @@ def operand(sess, name, f, e, args, before, refusal):
     if sess.builtins.get(name) is not f:
         name = _by_function.get(id(f))
         if name is None:
-            for k in (*_HANDLERS, "$", "[[", "$<-", "[[<-", "names", "nrow", "ncol", "length", "dim", "str", "print", "[", "abs", *_frame_names()):
+            for k in (*_HANDLERS, "$", "[[", "$<-", "[[<-", "names", "nrow", "ncol", "length", "dim", "str", "print", "[", "abs", "names<-", *_frame_names()):
                 g = sess.builtins.get(k)
                 if g is not None:
                     _by_function[id(g)] = k
