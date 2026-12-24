@@ -634,7 +634,7 @@ class Vector(_FixedLength):
             # (a vector _coerced_eq leaves alone, a SeriesVector: entry by
             # entry, as before; a list or tuple that is no vector: unequal)
             if isinstance(o, Vector):
-                return list.__eq__(self, o)
+                return _ffmat()._beside_polynomials(self.base_ring(), o.base_ring()) is not None and list.__eq__(self, o)
             return False if isinstance(o, (list, tuple)) else NotImplemented
         return r
 
@@ -5373,6 +5373,9 @@ class SeriesVector(Vector):
 
     def _same(self, other):
         if not isinstance(other, SeriesVector) or other._ring is not self._ring:
+            if _is_ffvector(other) or isinstance(other, Vector):
+                if _ffmat()._beside_polynomials(self._ring, other.base_ring()) is None:
+                    raise TypeError("unsupported operand parent(s) for +: '%s' and '%s'" % (self.parent(), other.parent()))
             other = SeriesVector(self._ring, [_series_entry(self._ring, x) for x in _bounded_list(other)])
         if len(other) != len(self):
             raise ArithmeticError("vectors of different lengths")

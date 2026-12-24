@@ -1251,6 +1251,9 @@ def _meet_ring(R, S):
     R, S = _order_field(R), _order_field(S)
     if R is S or R == S:
         return R
+    P = _beside_polynomials(R, S)
+    if P is not NotImplemented:
+        return P
     if _symbolic_several(R) and _symbolic_several(S) and "_TowerRing" in (type(_numerators(R)).__name__, type(_numerators(S)).__name__):
         return _meet_rings_over_sr(R, S)
     if _symbolic_several(R) != _symbolic_several(S):
@@ -1606,6 +1609,78 @@ def _degrees_differ(R, S, x, y):
     return any(deg(u) != deg(v) for u, v in zip(x, y))
 
 
+def _beside_polynomials(R, S):
+    """Where a ring of residues of polynomials, of Laurent series or of intervals meets one of polynomials or their
+    fractions, as Sage: that ring, over larger coefficients where needed, None when they don't meet; NotImplemented
+    for any other two rings; a ring that sagebrush doesn't have is refused.
+
+    EXAMPLES::
+
+        sage: P.<x> = QQ[]; v = vector(P.quotient(x^2 - 1), [1, 0]); w = vector(ZZ['x'], [1, 0])
+        sage: v == w, w == v, v + w, v == vector(QQ['y'], [1, 0])
+        (True, True, (2, 0), False)
+        sage: vector(LaurentSeriesRing(QQ, 't'), [1, 0]) == vector(QQ['t'], [1, 0])
+        True
+    """
+    kinds = ("QuotientRing_", "SeriesRing_", "RealIntervalField_")
+    mine = [type(X).__name__ in kinds and getattr(X, "_laurent", True) for X in (R, S)]
+    if not any(mine):
+        return NotImplemented
+    X, S = (R, S) if mine[0] else (S, R)
+    kind = type(X).__name__
+    series = type(S).__name__ == "SeriesRing_" and kind != "SeriesRing_"
+    if kind == "QuotientRing_" and series:
+        return None
+    N, field = _numerators(S), type(S).__name__ == "_FractionField"
+    if type(S).__name__ not in _POLYNOMIAL_RINGS and not series:
+        return NotImplemented
+    missing = NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
+    B = N.base_ring()
+    if kind == "RealIntervalField_":
+        # (Sage: polynomials over the intervals)
+        if B is _sa().SR:
+            return NotImplemented
+        if _characteristic(N) or _characteristic(B) or _ring_class(B) == "num":
+            return None
+        raise missing
+    A = X.base_ring()
+    if B is _sa().SR and (kind == "QuotientRing_" or type(N).__name__ == "_TowerRing" and N.variable_name() != X.variable_name()):
+        return None
+    if type(N).__name__ == "_TowerRing":
+        if _never_meet(A, B):
+            return None
+        raise missing
+    several = type(N).__name__ == "MPolynomialRing_"
+    names = set(map(str, N.gens())) if several else {N.variable_name()}
+    if kind == "SeriesRing_":
+        if several or names != {X.variable_name()}:
+            return None
+        D = _coefficients_meet(A, B)
+        if D is not None and field:
+            if _characteristic(N):
+                raise missing
+            D = _sa().QQ if D is _sa().ZZ else D
+        if D is None or D == A:
+            return None if D is None else X
+        if _ring_class(D) in ("ZZ", "QQ", "mod"):
+            return type(X)(D, X.variable_name(), X.default_prec(), True)
+        raise missing
+    C = X.cover_ring()
+    of = set(map(str, C.gens())) if type(C).__name__ == "MPolynomialRing_" else {C.variable_name()}
+    if not names & of:
+        return None
+    D = _coefficients_meet(A, B)
+    if D is None or field and len(of) == 1:
+        return None
+    if field or not names <= of:
+        raise missing
+    if D == A:
+        return X
+    if len(of) > 1 or not hasattr(P := D[C.variable_name()], "quotient"):
+        raise missing
+    return P.quotient(P(X.modulus()), X._name)
+
+
 def _beside_other(C, X):
     """Where C, one of ZZ, QQ, GF(q) and Z/n, meets the ring X of Laurent
     series, of residues of polynomials or of intervals: X, None when they
@@ -1726,14 +1801,15 @@ def _coerced_eq(x, y):
         r = _nf()._nf_eq(x, y, R, b[1], rows, b[2])
         if r is not None:
             return r
-    if _symbolic_several(R) != _symbolic_several(b[1]):
+    if _symbolic_several(R) != _symbolic_several(b[1]) and _beside_polynomials(R, b[1]) is not None:
         return all(_sage_matrix._mp()._equal_beside_symbolic(u, v) for u, v in zip(_entries(rows), _entries(b[2])))
     if _symbolic_several(R) and "_TowerRing" in (type(_numerators(R)).__name__, type(_numerators(b[1])).__name__):
         return _sage_matrix._mp()._equal_over_symbolic(R, b[1], zip(_entries(rows), _entries(b[2])))
     try:
         P, field = _compare_over(R, b[1])
     except NotImplementedError:
-        if _degrees_differ(R, b[1], _entries(rows), _entries(b[2])):
+        # (a residue or a Laurent series may equal a polynomial of another degree)
+        if not {type(R).__name__, type(b[1]).__name__} & {"QuotientRing_", "SeriesRing_"} and _degrees_differ(R, b[1], _entries(rows), _entries(b[2])):
             return False
         raise
     if P is None:

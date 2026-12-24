@@ -125,3 +125,28 @@ for p in (5, 7):
     print("number", assigned(v, slice(0, 2), [2/3, R.gen()]), 3*v, same(v, vector(GF(p), [1, 0])), same(vector(R, [1, 0]), vector(GF(p), [1, 0])))
 for x in (1/5, 1/10):
     print("number", assigned(vector(LaurentSeriesRing(GF(5), 't'), [1, 0]), 1, x))
+# Residues of polynomials and Laurent series beside polynomials: one meets the other where Sage has it, in both orders.
+def meet():
+    P = QQ['x']; Z = ZZ['x']; G = GF(5)['x']; M = QQ['X,Y']; x, z, g = P.gen(), Z.gen(), G.gen(); X, Y = M.gens()
+    L = lambda B: LaurentSeriesRing(B, 't')
+    pairs = [(P.quotient(x^2 - 1), S) for S in (P, Z, G, QQ['y'], P.fraction_field(), QQ['X,Y'], SR['x'], PowerSeriesRing(GF(5), 't'), PowerSeriesRing(QQ, 't'))]
+    pairs += [(G.quotient(g^2 - 2), S) for S in (G, Z, P, GF(5)['t'], PowerSeriesRing(GF(5), 't'))]
+    pairs += [(Z.quotient(z^2 + 1), S) for S in (Z, P, G, GF(7)['x'], GF(5)['t'])]
+    pairs += [(M.quotient(X^2 - Y), S) for S in (QQ['X'], QQ['Y'], M, QQ['x'], GF(5)['X'], RDF['x'])]
+    pairs += [(L(QQ), S) for S in (QQ['t'], ZZ['t'], QQ['t'].fraction_field(), QQ['x'], GF(5)['t'], QQ['t,u'], RDF['x'], SR['x'])]
+    pairs += [(L(GF(5)), S) for S in (GF(5)['t'], ZZ['t'], QQ['t'], GF(5)['x'])]
+    pairs += [(L(ZZ), S) for S in (ZZ['t'], QQ['t'], GF(5)['t'], GF(7)['x'], QQ['t'].fraction_field())]
+    pairs += [(RIF, S) for S in (GF(5)['x'], RDF['x'], PowerSeriesRing(GF(5), 't'))]
+    def t(f):
+        try: return str(f()).replace('bar', '')
+        except TypeError: return 'TypeError'
+        except (NotImplementedError, ArithmeticError): return 'refused'
+    for i, (R, S) in enumerate(pairs):
+        for a, b in ((R, S), (S, R)):
+            gens = [] if RIF in (R, S) else [(a.gen(), b.gen())]
+            print('residues', i, *[(t(lambda: vector(a, [p, 1]) == vector(b, [q, 1])), t(lambda: vector(a, [p, 1]) + vector(b, [q, 1]))) for p, q in [(1, 1), (0, 1)] + gens])
+    h = 1/2
+    for R, S in [(Z.quotient(z^2 + 1), P), (L(ZZ), QQ['t']), (L(ZZ), ZZ['t'].fraction_field())]:
+        v, w = vector(R, [1, R.gen()]), vector(S, [h, S.gen()]); print('residues half', t(lambda: v + w), t(lambda: w - v), t(lambda: v == w), t(lambda: w == vector(R, [1, 1])), t(lambda: vector(S, [1, S.gen()]) == v))
+    S = PowerSeriesRing(GF(5), 'x'); v = vector(G.quotient(g^2 - 2), [1, 0]); w = vector(S, [1, 0]); print('residues series', v == w, w == v, t(lambda: v + w), t(lambda: w + v))
+meet()

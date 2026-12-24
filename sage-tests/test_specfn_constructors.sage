@@ -196,6 +196,17 @@ for h in (chebyshev_T, chebyshev_U):
 y = SR.var('y')
 print("partial", chebyshev_T(50,x+y).subs(y=0).subs(x=0.9), chebyshev_U(50,x+y).subs(y=0).subs(x=0.9))
 print("nested", (1 + chebyshev_T(2,chebyshev_U(2,x+1))).subs(x=-1))
+arguments = (2*x, x+1, x+y, x^2, cos(x), 1/x, sqrt(x), -x, x/2, x)
+for h in (chebyshev_T, chebyshev_U):
+    for t in arguments:
+        print("composite", [h(d,t) for d in (0..5)])
+        q, p = h(3,t), h(3,y).subs(y=t)
+        print("composite equal", q == p, bool(q == p), bool(q == p.expand()), bool(q == p + 1), (q - p).is_zero(), len({q, h(3,t)}))
+        print("composite calculus", bool(q.diff(x) == p.diff(x)), q.subs(x=2, y=1), q.variables() == p.variables())
+    print("composite decimals", [h(d,x+0.9) for d in (1..4)], h(3,1.5*x))
+    print("composite degrees", all(bool(h(d,x+1).expand() == h(d,polygen(QQ)+1)(x)) for d in (1, 2, 30, 31, 32, 33)))
+    print("composite large", h(50,x).subs(x=0.9), bool(abs(h(32,x).subs(x=0.9) - h(32,9/10)) < 1e-9), h(31,x+1).subs(x=0))
+print("composite expand", chebyshev_T(3,x+1).expand(), chebyshev_T(3,2*x) == 32*x^3 - 6*x, bool(chebyshev_T(3,2*x) == 32*x^3 - 6*x))
 
 print("constant keys", u(pi+e).subs({pi:3,e:2}), u(pi+e).subs({e:2,pi:3}), u(pi).subs(e,2))
 constants = (pi, e, I, euler_gamma, oo)

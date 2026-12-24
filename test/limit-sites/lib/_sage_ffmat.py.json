@@ -345,6 +345,11 @@
   "class": "2",
   "owner": "python"
  },
+ "lib/_sage_ffmat.py :: _beside_polynomials :: missing = NotImplementedError(\"vectors over %r and %r are not available together in sagebrush yet\" % (R, S)) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (shape and exponent checks)",
+  "reason": "two rings without a common ring here, or one that sagebrush doesn't have: an unsupported feature, not a limit"
+ },
  "lib/_sage_ffmat.py :: _check_field_work :: lambda: NotImplementedError(\"%s exceeds the finite field work budget\" % what)) #0": {
   "class": "3",
   "disposition": {

@@ -47,7 +47,6 @@ def _call(op, *args):
 
 # Private engine names distinguish built-ins from calls made by function().
 _BESSEL_I = "sage:bessel_I"
-_CHEBYSHEV = "sage:chebyshev_"
 
 
 def _one(op, *args):
@@ -1557,13 +1556,13 @@ class Expression:
     # --- printing
     def __repr__(self):
         if self._repr is None:
-            self._repr = _call("str", self._s)[0].replace(_BESSEL_I, "bessel_I").replace(_CHEBYSHEV, "chebyshev_")
+            self._repr = _call("str", self._s)[0].replace(_BESSEL_I, "bessel_I")
         return self._repr
 
     __str__ = __repr__
 
     def _latex_(self):
-        t = _call("latex", self._s)[0].replace(_BESSEL_I, "bessel_I").replace(_CHEBYSHEV, "chebyshev_")
+        t = _call("latex", self._s)[0].replace(_BESSEL_I, "bessel_I")
         for n, l in _LATEX_NAMES.items():
             # (the symbol alone, as written or as rendered: _y is _{y})
             if n not in _LATEX_SYM:
@@ -6977,7 +6976,19 @@ def _chebyshev_value(k, x, second, one):
     return value(k)
 
 
-def _chebyshev(n, x, second, held=False):
+def _chebyshev_sum(k, x, second):
+    """The sum of the powers of x, or of 2*x for an x with decimals, as Sage; for a degree k of at least 1."""
+    decimals = _has_float(x)
+    t, c, total = 2 * x if decimals else x, _Fraction(1) if second else _Fraction(1, 2), 0
+    for j in range(k // 2 + 1):
+        # (T_k: k/(2(k - j)) binomial(k - j, j); U_k: binomial(k - j, j); with alternating signs)
+        d = k - 2*j
+        total = total + (c * (1 if decimals else 2**d)) * (t**d if d else 1)
+        c = -c * d * (d - 1) / ((j + 1) * ((k - j) if second else (k - j - 1) or 1))
+    return total
+
+
+def _chebyshev(n, x, second):
     name = "chebyshev_U" if second else "chebyshev_T"
     k = _small_int(n)
     exact = isinstance(x, (int, _Fraction)) and not isinstance(x, bool)
@@ -6988,16 +6999,14 @@ def _chebyshev(n, x, second, held=False):
     a = x.parent()(1) if hasattr(x, "parent") else 1
     if not k:
         return a
-    if held or exact or (isinstance(x, Expression) and not x.is_symbol()):
-        # Hold a composite argument until substitution has evaluated it.
-        if isinstance(x, Expression) and x._names() and k > 1:
-            return _one("fun", "sage:" + name, _expr(k)._s, x._s)
+    if isinstance(x, Expression) and _py_number(x._s) is None and k < 32:
+        return _chebyshev_sum(k, x, second)
+    if not _is_poly(x):
+        # (from degree 32 on Sage keeps a symbolic result in this form too, which stays accurate at a decimal number)
         return _chebyshev_value(k, x, second, a)
     b = 2 * x if second else x
-    for j in range(1, k):
+    for _ in range(1, k):
         a, b = b, 2 * x * b - a
-        if isinstance(b, Expression):
-            b = b.expand()
     return b
 
 
@@ -7048,11 +7057,7 @@ def _rebuild_bessel(args):
 
 
 _OPERATORS[_BESSEL_I] = bessel_I
-_OPERATORS[_CHEBYSHEV + "T"] = chebyshev_T
-_OPERATORS[_CHEBYSHEV + "U"] = chebyshev_U
-_BUILTIN_CALLS = {"fun:" + _BESSEL_I: _rebuild_bessel,
-                  "fun:" + _CHEBYSHEV + "T": lambda args: _chebyshev(*args, second=False, held=True),
-                  "fun:" + _CHEBYSHEV + "U": lambda args: _chebyshev(*args, second=True, held=True)}
+_BUILTIN_CALLS = {"fun:" + _BESSEL_I: _rebuild_bessel}
 
 
 def _legendre_poly(k, t):
