@@ -2065,6 +2065,22 @@ def _label(p):
 
 # ------------------------------------------------------------------ a panel
 
+def _even_steps(vals, v):
+    """v's place among the increasing values vals: i at the i-th (the last of equal ones), linear between them; as far
+    again as they all are below the first and beyond the last.  Ported from Matplotlib 3.11.1's
+    Colorbar._forward_boundaries (matplotlib License; NOTICE.md)"""
+    n = len(vals) - 1
+    eps = (vals[-1] - vals[0]) * 1e-6
+    if v < vals[0] - eps:
+        return -n
+    if v >= vals[-1]:
+        return n if v <= vals[-1] + eps else 2 * n
+    i = 0
+    while v >= vals[i + 1]:
+        i += 1
+    return i + max(0.0, (v - vals[i]) / (vals[i + 1] - vals[i]))
+
+
 class _Placed:
     """Data -> pixel mapping of a laid-out panel."""
 
@@ -2076,6 +2092,16 @@ class _Placed:
         self._y0, self._y1 = self._t(ylo, ylog), self._t(yhi, ylog)
         # (a box of negative width or height, as negative spacing gives: its axes fractions run the other way too)
         self.mirror = (False, False)
+
+    # (the axis with a scale of equal steps between given values, and those values: a boundary colorbar's)
+    _warp = None
+
+    def warp(self, a, vals):
+        self._warp = (a, vals)
+        if a == "x":
+            self._x0, self._x1 = _even_steps(vals, self.xlo), _even_steps(vals, self.xhi)
+        else:
+            self._y0, self._y1 = _even_steps(vals, self.ylo), _even_steps(vals, self.yhi)
 
     def frac(self, fx, fy):
         """Axes fractions (from the left and the bottom) in pixels."""
@@ -2097,6 +2123,11 @@ class _Placed:
         ty = -1000.0 if clip and self.ylog and y <= 0 else self._t(y, self.ylog)
         if tx is None or ty is None:
             return None
+        if self._warp is not None:
+            if self._warp[0] == "x":
+                tx = _even_steps(self._warp[1], x)
+            else:
+                ty = _even_steps(self._warp[1], y)
         px = self.left + (tx - self._x0) / (self._x1 - self._x0) * self.w
         py = self.top + self.h - (ty - self._y0) / (self._y1 - self._y0) * self.h
         if clamp:  # keep huge values (tan near a pole) from overflowing the SVG
@@ -2107,7 +2138,7 @@ class _Placed:
     def map_all(self, xs, ys):
         """map(x, y) of each point, clamped, in one loop (the same numbers:
         a plot of many points spends its time here)."""
-        if self.xlog or self.ylog:
+        if self.xlog or self.ylog or self._warp is not None:
             return [self.map(x, y) for x, y in zip(xs, ys)]
         left, w, x0, dx = self.left, self.w, self._x0, self._x1 - self._x0
         bottom, h, y0, dy = self.top + self.h, self.h, self._y0, self._y1 - self._y0
@@ -3250,6 +3281,42 @@ class Panel:
             lo, hi, log = (P.ylo, P.yhi, P.ylog) if P is not None else (0.0, 0.0, False)
         return self._yroom(yt, lo, hi, log)[0]
 
+    def _grid_svg(self, P, xt, yt, lines, cid):
+        """grid lines as matplotlib's grid(axis=, which=, ...) asks for them: lines[a, kind] a style for the lines at
+        the kind's ("major" or "minor") ticks of the axis a ("at", if any, gives the places), its color, alpha and
+        width the panel's unless given; clipped to the plot area (cid), dashed from the axis on"""
+        o, out = self.options, []
+        for a, ticks, log in (("x", xt, P.xlog), ("y", yt, P.ylog)):
+            lo, hi = sorted((P.xlo, P.xhi) if a == "x" else (P.ylo, P.yhi))
+            for kind in ("major", "minor"):
+                st = lines.get((a, kind))
+                if st is None:
+                    continue
+                d, at = [], [v for v, _ in ticks]
+                if kind == "minor":
+                    at = st["at"](lo, hi, at) if st.get("at") else [v for v, _ in self._minor_labels(a, at, lo, hi, log)]
+                    at = [v for v in at if lo <= v <= hi]
+                elif st.get("at"):
+                    at = st["at"](lo, hi, at)
+                for v in at:
+                    p = P.map(v, P.ylo, clamp=False) if a == "x" else P.map(P.xlo, v, clamp=False)
+                    if p:
+                        d.append("M%s %sV%s" % (_fmt(p[0]), _fmt(P.top + P.h), _fmt(P.top)) if a == "x" else
+                                 "M%s %sH%s" % (_fmt(P.left), _fmt(p[1]), _fmt(P.left + P.w)))
+                if not d:
+                    continue
+                color = st.get("color") or o.get("grid_color")
+                alpha = st["alpha"] if "alpha" in st else o.get("grid_alpha")
+                if alpha is None and not color:
+                    alpha = 0.15
+                out.append('<path d="%s" fill="none" stroke="%s"%s stroke-width="%s"%s%s%s/>' % (
+                    "".join(d), _esc(color or "currentColor"), ' stroke-opacity="%s"' % _fmt(alpha) if alpha is not None else "",
+                    _fmt(st["width"] if "width" in st else o.get("grid_width", 1)),
+                    ' stroke-dasharray="%s"' % _esc(st["dash"]) if st.get("dash") else "",
+                    ' stroke-dashoffset="%s"' % _fmt(st["offset"]) if st.get("dash") and st["offset"] else "",
+                    ' clip-path="url(#%s)"' % cid if st.get("clip", True) else ""))
+        return "".join(out)
+
     def _minor_labels(self, a, majors, lo, hi, log):
         # The minor ticks set on axis a with their labels as drawn (SVG), [(value, label)]: none where a major tick is
         # (majors, those beyond the view too), within 1e-5 of the view (lo, hi) on the scale
@@ -3407,6 +3474,9 @@ class Panel:
         else:
             xlo, xhi, ylo, yhi, xlog, ylog = self.ranges(pw, ph)
             P = _Placed(x + left, y + top, pw, ph, xlo, xhi, ylo, yhi, xlog, ylog)
+        for a in "xy":
+            if o.get("%swarp" % a):
+                P.warp(a, o["%swarp" % a])
         self._plot_box = P
         P.markup = o.get("markup")
         P.prims = self._data_prims()  # (the panel's data, for a quiver's eps as matplotlib's dataLim gives it)
@@ -3447,13 +3517,21 @@ class Panel:
         if not z_mode:
             out += [p.svg(P) for p in self.primitives if p.options.get("under")]
         grid = ""
-        if o.get("grid"):
-            g = []
-            for v, _ in xt:
+        gl = o.get("gridlines")
+        if o.get("grid") and gl is not None and not gl.get("plain"):
+            grid = self._grid_svg(P, xt, yt, gl, cid)
+            if not o.get("grid_above") and grid_z is None:
+                out.append(grid)
+        elif o.get("grid"):
+            g, gx, gy = [], [v for v, _ in xt], [v for v, _ in yt]
+            if gl is not None:  # (a plain grid of a log axis: where its lines are, a function of its view)
+                gx, gy = (f(min(u, w), max(u, w), v) if f else v for f, u, w, v in (
+                    (gl["x", "major"]["at"], xlo, xhi, gx), (gl["y", "major"]["at"], ylo, yhi, gy)))
+            for v in gx:
                 p = P.map(v, ylo, clamp=False)
                 if p:
                     g.append("M%s %sV%s" % (_fmt(p[0]), _fmt(P.top), _fmt(P.top + ph)))
-            for v, _ in yt:
+            for v in gy:
                 p = P.map(xlo, v, clamp=False)
                 if p:
                     g.append("M%s %sH%s" % (_fmt(P.left), _fmt(p[1]), _fmt(P.left + pw)))

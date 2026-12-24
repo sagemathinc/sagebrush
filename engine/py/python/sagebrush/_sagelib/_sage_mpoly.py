@@ -803,7 +803,8 @@ class MPolynomialRing_(_ParentMethods):
         return MPolynomial(self, {(0,) * self._n: c})
 
     def __getitem__(self, names):
-        return _sa().PolynomialRing(self, names)
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
 
     def fraction_field(self):
         """The field of fractions.
@@ -5554,7 +5555,8 @@ class _FractionField:
         return hash(("Frac", self._R))
 
     def __getitem__(self, names):
-        return _sa().PolynomialRing(self, names)
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
 
     def is_field(self, proof=True):
         return True
@@ -5684,6 +5686,12 @@ def _quotient(a, b):
     if not (isinstance(a, (int, _F)) and isinstance(b, (int, _F))):
         return a / b
     return _sa().QQ(_F(a) / _F(b))
+
+
+def _over_symbols(o):
+    """Whether o is in SR[x] or its fraction field."""
+    p = o._num if type(o).__name__ == "FractionFieldElement" else o
+    return type(p).__name__ == "_TowerPolynomial" and p.parent()._symbolic
 
 
 class MFraction:
@@ -5866,8 +5874,10 @@ class MFraction:
         return MFraction(self._num ** n, self._den ** n, False)
 
     def __eq__(self, o):
+        if _over_symbols(o):
+            return _frac_more()._symbolic_compared(self, o)
         if type(o).__name__ == "FractionFieldElement" and type(o._num).__name__ == "_TowerPolynomial":
-            return o == self
+            return o.__eq__(self)  # (not o == self: without a common ring that asks here again)
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner != self._num.parent():
             return o == self
         t = self._pair(o, "==")
@@ -5879,6 +5889,12 @@ class MFraction:
         if not isinstance(a, MFraction):
             return a == b
         return a._num * b._den == b._num * a._den
+
+    def __ne__(self, o):
+        if _over_symbols(o):
+            return _frac_more()._symbolic_compared(self, o, ne=True)
+        r = self.__eq__(o)
+        return r if r is NotImplemented else not r
 
     def __lt__(self, o):
         t = self._pair(o, "<")
@@ -8293,6 +8309,17 @@ class QuotientRing_:
     """R/I for a multivariate polynomial ring R over a field and an ideal I:
     an element is its normal form modulo I. (Operands, division and ideals
     are in _sage_quotient, loaded on first use.)"""
+
+    def __getitem__(self, names):
+        """A ring over this one: S['w'] and S[['w']].
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]; R.quotient(x^2 - y)[['w']]
+            Power Series Ring in w over Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2 - y)
+        """
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
 
     def __init__(self, R, I, names=None):
         self._R, self._I = R, I

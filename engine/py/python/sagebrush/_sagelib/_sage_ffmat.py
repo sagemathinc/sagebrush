@@ -2262,6 +2262,8 @@ class FFVector:
         import _sage_matrix
         if isinstance(o, _sage_matrix.Matrix):
             return _matrix_times_vector(o, self, True)
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array's product, a 0-d one's too)
         c = _admit(self._base, o)
         if c is None:
             if isinstance(o, _F) or type(o).__name__ == "Rational" or _mod_ring(_scalar_parent(o)):
@@ -2351,6 +2353,8 @@ class FFVector:
             inv = _sa()._QQ(1, o)
         else:
             try:
+                if type(o).__name__ == "ndarray":
+                    raise TypeError
                 inv = 1 / o
             except TypeError:
                 # (Sage's refusal, naming the vector's parent and o's class, whether
@@ -3531,6 +3535,9 @@ class FFMatrix:
                 return refuse
             if f is not None:
                 return lambda *a, **k: f(self, *a, **k)
+        elif name == "norm":
+            import _sage_rdf
+            return lambda p=2: _sage_rdf._matrix_norm(self, p)
         if name in _MORE_MATRIX and _load_more():
             return getattr(self, name)
         raise AttributeError("'%s' object has no attribute '%s'" % (type(self).__name__, name))
