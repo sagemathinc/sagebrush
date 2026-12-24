@@ -995,9 +995,10 @@ def diagonal(x, /, *, offset=0):
 def tensorsolve(a, b, axes=None):
     a, b = _np.asarray(a), _np.asarray(b)
     if axes is not None:
-        # (these axes of a go to its end, in the order given)
+        # (these axes of a go to its end, in the order given; NumPy 2.5.1 refuses negative ones, numpy#33488)
         order = list(range(a.ndim))
         for k in axes:
+            k += a.ndim if k < 0 else 0
             order.remove(k)
             order.append(k)
         a = a.transpose(order)

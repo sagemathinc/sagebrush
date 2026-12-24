@@ -18,7 +18,7 @@ def show(name, f):
 
 a = np.array([[[[2., 1], [0, 1]], [[1, 3], [1, 0]]], [[[0, 1], [4, 1]], [[1, 0], [2, 5]]]])
 b = np.array([[1., 2], [3, 4]])
-for axes in (None, (0,), (1,), (2,), (0, 2), (2, 0), (1, 0), [1], (0, 0), (5,), (-1,)):
+for axes in (None, (0,), (1,), (2,), (0, 2), (2, 0), (1, 0), [1], (0, 0), (5,), (-5,)):
     show("tensorsolve %s" % (axes,), lambda: np.linalg.tensorsolve(a, b, axes=axes))
 c = np.arange(24.).reshape(2, 3, 4) ** 2 % 7 + np.eye(24)[:, :1].reshape(2, 3, 4)
 d = (np.arange(144.) ** 2 % 11 + 30 * np.eye(12).ravel()).reshape(3, 4, 12)
