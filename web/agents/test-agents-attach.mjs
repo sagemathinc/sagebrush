@@ -253,6 +253,22 @@ try {
   await press("z");
   ok(long15 && took15 < 3000 && (await box15()) === "", "T15: 3,000 lines are there at once, and Undo takes them back", [long15, took15]);
 
+  // (typed text that goes comes back: all of it erased, its end, its last word typed over)
+  const run15b = async (f) => { await fresh(P); await P.ev(`document.querySelector('#editor textarea').focus()`); for (const c of "one two") await P.send("Input.insertText", { text: c }); await sleep(60); const l = []; await f(async () => l.push(await box15())); return l.join(); };
+  const back15 = async (n = 1) => { for (let i = 0; i < n; i++) await P.key("Backspace", { windowsVirtualKeyCode: 8 }); await sleep(60); }, pick15 = (a, b) => P.ev(`(document.querySelector('#editor textarea').setSelectionRange(${a}, ${b}), true)`);
+  const gone15 = [
+    await run15b(async (see) => { await pick15(0, 7); await P.key("Delete", { windowsVirtualKeyCode: 46 }); await sleep(60); await see(); await press("z"); await see(); await press("z", true); await see(); }),
+    await run15b(async (see) => { await back15(3); await P.send("Input.insertText", { text: "x" }); await sleep(60); await see(); for (let i = 0; i < 3; i++) { await press("z"); await see(); } }),
+    await run15b(async (see) => { await pick15(4, 7); await P.send("Input.insertText", { text: "six" }); await sleep(60); await see(); await press("z"); await see(); })];
+  ok(JSON.stringify(gone15) === JSON.stringify([",one two,", "one x,one two,,", "one six,one two"]), "T15: typed text that was erased or typed over comes back with Undo", gone15);
+  // (an input method's: what it composed is one step, not its letters on the way; a selection it was over is back)
+  const ime15 = await run15b(async (see) => {
+    for (const x of ["n", "に", "にh", "日"]) await P.send("Input.imeSetComposition", { text: x, selectionStart: x.length, selectionEnd: x.length });
+    await P.send("Input.insertText", { text: "日" }); await sleep(60); await see(); await press("z"); await see(); await press("z", true); await see();
+    await pick15(4, 7); for (const x of ["h", "本"]) await P.send("Input.imeSetComposition", { text: x, selectionStart: x.length, selectionEnd: x.length }); await P.send("Input.insertText", { text: "本" }); await sleep(60); await see(); await press("z"); await see();
+  });
+  ok(ime15 === "one two日,one two,one two日,one 本日,one two日", "T15: what an input method composed is one step", ime15);
+
   // (more often than there are steps: nothing else comes back, and Redo has all of it)
   await fresh(P);
   await P.ev(`document.querySelector('#editor textarea').focus()`);

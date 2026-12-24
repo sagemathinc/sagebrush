@@ -172,6 +172,8 @@ export class BlockEditor {
       if (/^history/.test(e.inputType)) { if (this.history(e.inputType === "historyRedo")) e.preventDefault(); }
       else if (!e.isComposing) this.sel = [this.ta.selectionStart, this.ta.selectionEnd];
     });
+    // (what an input method composes is a step of its own, from here on)
+    this.ta.addEventListener("compositionstart", () => { this.open = false; });
     this.ta.addEventListener("keydown", (e) => this.key(e));
     this.ta.addEventListener("paste", (e) => this.paste(e));
     // (focus gone elsewhere: the block is shown again)
@@ -374,11 +376,15 @@ export class BlockEditor {
   private sel?: [number, number];
   /** the block left last, with its steps */
   private left?: { b: Block; src: string; steps: Steps };
-  private step(x: Step, open: boolean) {
+  /** `own`: a change an input method makes to what it's composing, which is no text of its own yet. */
+  private step(x: Step, open: boolean, own = false) {
     const { done } = this.steps, p = this.open && open ? done.at(-1) : undefined, end = x.at + x.del.length;
     this.steps.undone = [];
     this.open = open;
-    if (p && x.at >= p.at && end === p.at + p.ins.length) p.ins = p.ins.slice(0, x.at - p.at) + x.ins;
+    // (as in the browser's own fields: typed text that goes, by Backspace or typed over, begins a step of its own, and
+    //  what's typed next where it was goes on in it; only the first of that where nothing else is left)
+    if (p && !p.ins && !x.del && this.known === x.ins) this.open = false;
+    if (p && (own || !x.del) && x.at >= p.at && end === p.at + p.ins.length) p.ins = p.ins.slice(0, x.at - p.at) + x.ins;
     else if (p && !p.ins && !x.ins && end === p.at) { p.at = x.at; p.del = x.del + p.del; }
     else if (p && !p.ins && !x.ins && x.at === p.at) p.del += x.del;
     else done.push(x);
@@ -405,7 +411,7 @@ export class BlockEditor {
       }
     }
     const [s, e] = sel ?? [a, a + x.del.length];
-    this.step({ ...x, s, e }, /^(insertText|insertLineBreak|insertCompositionText|insertFromComposition|deleteContent|deleteComposition)/.test(how));
+    this.step({ ...x, s, e }, /^(insertText|insertLineBreak|insertCompositionText|insertFromComposition|deleteContent|deleteComposition)/.test(how), /Composition/.test(how));
   }
   private history(redo: boolean): boolean {
     const from = redo ? this.steps.undone : this.steps.done, p = from.pop();
