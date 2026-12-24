@@ -19,6 +19,16 @@
   "owner": "univariate polynomials (Sage mode)",
   "reason": "a TypeError for gcd with an operand that is neither a polynomial nor an exact number (no common parent, as Sage's coercion refuses); refuses nothing for size"
  },
+ "lib/_sage_poly.py :: Polynomial.resultant :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "polynomial rings",
+  "reason": "refuses nothing beyond Sage: Sage's own refusals reproduced (no multiplicities modulo a composite integer, no valuation at an ideal of ZZ[x], no common parent, an unsigned long degree), and a handler that falls back to the exact reading of an inexact polynomial"
+ },
+ "lib/_sage_poly.py :: Polynomial.roots :: raise NotImplementedError(\"root finding for this polynomial not implemented\") #0": {
+  "class": "none",
+  "owner": "polynomial rings",
+  "reason": "refuses nothing beyond Sage: Sage's own refusals reproduced with its messages (pseudo_quo_rem by an element of no common parent; the zero polynomial's roots in QQ or a number field; a number-field polynomial's roots in ZZ or QQ with no section of the embedding) (B37 F6, F12)"
+ },
  "lib/_sage_poly.py :: Polynomial.subresultants :: if limit is None: #0": {
   "class": "2",
   "disposition": {
@@ -73,11 +83,6 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "a method's refusal outside what this release covers (another base ring, or an option not implemented), not a cap"
- },
- "lib/_sage_poly.py :: Polynomial.xgcd :: raise TypeError(\"unsupported operand for xgcd\") #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "the coercion refusal (TypeError) for an operand that is no polynomial; refuses nothing for size"
  },
  "lib/_sage_poly.py :: PolynomialRing_.__call__ :: (max(cs) + 1) * 8, _MAX_DENSE_COEFFS * 8, \"this conversion\", fixed=True) #0": {
   "class": "2",

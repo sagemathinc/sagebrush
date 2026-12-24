@@ -59,6 +59,8 @@ export interface FileLocation {
   /** Where its Trash is listed (`list(trashDir)`), if it has one: "/Trash" for this browser; Cloud's is outside the
    *  volume's own paths, so it never hides a folder of that name. */
   readonly trashDir?: string;
+  /** The folder a thing listed there was in, where its path there has more in it than that. */
+  trashedFrom?(path: string): string;
   /** Its place in agents' addresses (address.ts): "browser" for this browser; the Cloud place with the volume's folder as `dir`
    *  for a Cloud volume (cloud:/My files/x is the volume whose dir is "/My files"); a machine's place name. A location
    *  without one, with a dir that isn't a clean absolute path, or sharing its place with another, isn't reachable by
