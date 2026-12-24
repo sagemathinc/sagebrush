@@ -556,3 +556,10 @@ show(lambda: (1/s == 1/z, 1/z == 1/s, 1/s == 1/t, 1/s + 1/z, 1/z + 1/s, 1/s - 1/
 show(lambda: (QQ["p"].gen()/s + z, z*(1/s), (1/s)/z))
 show(lambda: s + LaurentSeriesRing(QQ,"t").gen())
 show(lambda: 1/s + QQ[["y"]].gen())
+# vector([t, 1]) of a series t beside a vector over a series ring
+v=vector([g,1])
+show(lambda: (v/(1+g)*(1+g) == v, v == v/(1+g)*(1+g), v/z*z == v, v/(g^2/(1+g)) == v))
+show(lambda: (v/g + v, v - v/g, (v/g)*v, v.dot_product(v/g)))
+show(lambda: v/(1+2*g+O(g^3)) + v)
+show(lambda: (v/g + vector([z,1]), vector([t,1])/t + vector([t,1]), vector([1/t,t])*(vector([t,1])/t)))
+show(lambda: vector([t,1])/g + vector([t,1]))

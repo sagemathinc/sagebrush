@@ -189,3 +189,8 @@ ZeroDivisionError
 (p*t^-1 + t, 1, t^-2)
 TypeError
 TypeError
+(True, True, True, False)
+((1 + t, t^-1 + 1), (4 + t, 4*t^-1 + 1), t^-1 + t, t^-1 + t)
+(2*t + 3*t^2 + 4*t^3 + O(t^4), 2 + 3*t + 4*t^2 + O(t^3))
+((1 + t, t^-1 + 1), (1 + t, t^-1 + 1), t^-1 + 1)
+TypeError

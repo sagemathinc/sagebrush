@@ -764,9 +764,13 @@ def _vector_series_op(u, v, op):
         else:
             R, w = (s[0], v) if s[1] is None else (s[1], u)
             F = w.base_ring()
-            if _finite(R._base) and _sa().QQ in (F, F.base_ring()):
+            if any(isinstance(x, Series) for x in w):
+                # (vector([t, 1]) of a series t is over SR here: it lies over the ring of its entries' sum)
+                P = _vector_ring(R, _sa().parent(sum(w[1:], w[0])))
+            elif _finite(R._base) and _sa().QQ in (F, getattr(F, "base_ring", lambda: None)()):
                 raise TypeError  # (QQ acts on GF(p)'s vectors, but does not coerce into GF(p))
-            P = _series_multiple(w, R(1), True)._ring
+            else:
+                P = _series_multiple(w, R(1), True)._ring
         a, b = ([x if R is P else P(x) for x in w] for w, R in ((u, s[0]), (v, s[1])))
     except TypeError:
         if op == "==":
