@@ -26,7 +26,10 @@ check(/\non:\n  workflow_run:\n    workflows: \[ci\]\n    types: \[completed\]\n
 for (const t of ["pull_request", "pull_request_target", "merge_group", "push:", "schedule", "workflow_call", "repository_dispatch"])
   check(!head.includes(t), `no ${t} trigger`);
 check(/\npermissions: \{\}\n/.test(head), "the workflow's default permissions are none");
-check(head.includes("group: engine-publish") && head.includes("cancel-in-progress: false"), "one publish at a time, never cancelled");
+// (one publish of an engine at a time, and only another of the same engine can cancel one that waits: a group for the whole
+// workflow, or one around the build, lets the end of any other commit's ci cancel a green commit's publish)
+check(!/concurrency:/.test(head) && !/concurrency:/.test(build), "no group for the whole workflow or the build");
+check(publish.includes("\n    concurrency:\n      group: engine-publish-${{ needs.build.outputs.id }}\n      cancel-in-progress: false\n") && (publish.match(/concurrency:/g) ?? []).length === 1, "one publish of an engine at a time, never cancelled while it runs");
 
 // (the gate, on the job every other job needs)
 for (const c of [
