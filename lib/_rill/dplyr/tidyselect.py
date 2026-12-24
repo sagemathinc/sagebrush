@@ -17,12 +17,22 @@ from ..eval import NotSupported, RError
 from ..deparse import deparse
 from ..rregex import translate
 from ..values import NULL, Lang, RBuiltin, RClosure, RVector, Sym
-from .mask import MASKS, Quosure, argument_text, failing_call, written_in
+from .mask import MASKS, Quosure, argument_text, caused, enclosing, failing_call, info_line, written_in
 from .rlang import RlangError
 
 
+class Names(list):
+    """The columns' names, with the columns for where()."""
+
+    def __init__(self, names, cols):
+        list.__init__(self, names)
+        self.cols = cols
+
+
 class SelectError(RError):
-    """tidyselect's error: its lines after the first are rlang's bullets."""
+    """tidyselect's error: its lines after the first are rlang's bullets.  within: the function an across() or if_any()
+    names for it, where that isn't itself."""
+    within = None
 
 
 def _missing_column(name):
@@ -44,13 +54,17 @@ def _fn_name(e):
 def _value(sess, e, helper):
     """The value of e, an argument of a helper such as all_of(); an error in it is the helper's (dplyr 1.2.1: "In
     argument: `all_of(nope)`.")."""
+    return _helped(sess, e, helper, lambda: sess.evaluate(e))
+
+
+def _helped(sess, e, helper, value):
     try:
-        return sess.evaluate(e)
+        return value()
     except (NotSupported, RlangError):
         raise
     except RError as err:
-        raise SelectError("\u2139 In argument: `%s`.\nCaused by error%s:\n! %s" % (
-            argument_text(None, helper), failing_call(sess, err, e), err.message))
+        raise SelectError("%s%s" % (
+            info_line(sess, "In argument: `%s`." % argument_text(None, helper)), caused(failing_call(sess, err, e), err.message)))
 
 
 def _string(sess, e, what, helper):
@@ -77,19 +91,40 @@ def _location(e, k, n):
             raise NotSupported("select() of a position that isn't a whole number")
         raise SelectError("Can't select columns with `%s`.\n\u2716 Can't convert from `%s` <double> to <integer> due "
                           "to loss of precision." % (deparse(e), deparse(e)))
-    k = int(k)
-    if k > n:
-        raise SelectError("Can't select columns past the end.\n\u2139 Location %d doesn't exist.\n\u2139 There %s only "
-                          "%d column%s." % (k, "is" if n == 1 else "are", n, "" if n == 1 else "s"))
-    return k
+    return int(k)
+
+
+# (how many positions past the columns a range may name before it is refused: Rill's own limit, for the time and memory
+# the list takes)
+_PAST = 10000
+
+
+def _present(at, n, e=None):
+    """The positions at, those past the n columns an error that names them; e is the selection where it is one number,
+    which tidyselect 1.2.1 checks in a function of its own."""
+    gone = [str(k) for k in dict.fromkeys(i + 1 for i in at if i >= n)]
+    if not gone:
+        return at
+    from .groups import _and_list
+    if len(gone) > 5:
+        gone[3:-2] = ["\u2026"]
+    err = SelectError("Can't select columns past the end.\n\u2139 Location%s %s exist.\n\u2139 There %s only %d column%s."
+                      % ("" if len(gone) == 1 else "s", _and_list(gone) + (" doesn't" if len(gone) == 1 else " don't"),
+                         "is" if n == 1 else "are", n, "" if n == 1 else "s"))
+    while isinstance(e, Quosure):
+        e = e.expr
+    if isinstance(e, RVector):
+        err.within = "vars_select_eval"
+    raise err
 
 
 def positions(sess, e, names):
-    """The 0-based column positions selected by expression e, in order (a list; may repeat)."""
+    """The 0-based column positions selected by expression e, in order (a list; may repeat), those past the columns too:
+    _present() checks them when the whole selection is known, and what an operator excludes before that."""
     n = len(names)
     if isinstance(e, Quosure):
         # (a caller's selection: its helpers' arguments are the caller's variables, never columns)
-        with written_in(sess, e.env):
+        with written_in(sess, e.env, e.data):
             return positions(sess, e.expr, names)
     if e is NULL:
         return []
@@ -127,7 +162,7 @@ def positions(sess, e, names):
     if name == "(" and len(e.args) == 1:
         return positions(sess, e.args[0][1], names)
     if name in ("-", "!") and len(e.args) == 1:
-        drop = set(positions(sess, e.args[0][1], names))
+        drop = set(_present(positions(sess, e.args[0][1], names), n))
         return [i for i in range(n) if i not in drop]
     if name == "c":
         out = []
@@ -139,13 +174,15 @@ def positions(sess, e, names):
             if _excludes(a) and k == 0:
                 out = list(range(n))
             if _excludes(a):
-                left = set(positions(sess, a, names))
-                out = [i for i in out if i in left]
+                drop = _excluded(sess, a, names)
+                out = [i for i in out if i not in drop]
             else:
                 out += positions(sess, a, names)
         return out
     if name == ":" and len(e.args) == 2:
         lo, hi = (_one(sess, a[1], names) for a in e.args)
+        if max(lo, hi) > n + _PAST:
+            raise NotSupported("select() of a range of positions this far past the columns")
         step = 1 if hi >= lo else -1
         return list(range(lo, hi + step, step))
     if name in ("&", "|") and len(e.args) == 2:
@@ -178,6 +215,8 @@ def positions(sess, e, names):
                 if hit and i not in out:
                     out.append(i)
         return out
+    if name == "character" and not e.args:
+        return []
     if name == "everything" and not e.args:
         return list(range(n))
     if name == "last_col":
@@ -204,7 +243,27 @@ def positions(sess, e, names):
             if s in names:
                 out.append(names.index(s))
             elif name == "all_of":
-                raise SelectError("Can't subset elements that don't exist.\n✖ Element `%s` doesn't exist." % s)
+                from .groups import _and_list
+                gone = ["`%s`" % k for k in v.data if k not in names]
+                if len(gone) > 5 or None in v.data:
+                    raise NotSupported("all_of() of many columns the data lacks, or of NA")
+                raise SelectError("%s\nCaused by error in `all_of()`:\n! Can't subset elements that "
+                                  "don't exist.\n\u2716 %s." % (info_line(sess, "In argument: `%s`." % argument_text(None, e)), "Element %s doesn't exist" % gone[0]
+                                                               if len(gone) == 1 else "Elements %s don't exist" % _and_list(gone)))
+        return out
+    if name == "where" and len(e.args) == 1 and isinstance(names, Names):
+        from .across import function_of, predicate
+        by = e.args[0][1]
+        if isinstance(by, Sym) and by.name == "...":
+            raise NotSupported("where() of `...`")
+        f = _helped(sess, by, e, lambda: function_of(sess, by, enclosing(sess)))
+        out = []
+        for i, c in enumerate(names.cols):
+            v = predicate(sess, f, c)
+            if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None):
+                raise NotSupported("where() whose function gives something other than TRUE or FALSE")
+            if v.data[0]:
+                out.append(i)
         return out
     raise NotSupported("this selection in select()")
 
@@ -215,6 +274,12 @@ def _excludes(e):
     if isinstance(e, Quosure):
         return _excludes(e.expr)
     return _fn_name(e) == "-" and len(e.args) == 1
+
+
+def _excluded(sess, e, names):
+    """The columns -sel excludes.  (A position past the columns that an earlier selection gave stays, for its error:
+    select(d, 1:4, -g) of three columns is one, dplyr 1.2.1.)"""
+    return set(range(len(names))) - set(positions(sess, e, names))
 
 
 def _one(sess, e, names):
@@ -254,8 +319,8 @@ def _selected(sess, args, names):
         if _excludes(e):
             if k == 0:
                 chosen = [[names[i], i, False] for i in range(len(names))]
-            left = set(positions(sess, e, names))
-            chosen = [c for c in chosen if c[1] in left]
+            drop = _excluded(sess, e, names)
+            chosen = [c for c in chosen if c[1] not in drop]
             continue
         sel = positions(sess, e, names)
         if argname is not None and len(sel) != 1:
@@ -263,7 +328,7 @@ def _selected(sess, args, names):
         for i in sel:
             if argname is None:
                 if not any(c[1] == i for c in chosen):
-                    chosen.append([names[i], i, False])
+                    chosen.append([names[i] if i < len(names) else None, i, False])
                 continue
             if any(c[1] == i and c[0] == argname for c in chosen):
                 continue
@@ -272,6 +337,7 @@ def _selected(sess, args, names):
                 own[0], own[2] = argname, True
             else:
                 chosen.append([argname, i, True])
+    _present([c[1] for c in chosen], len(names), args[0][1] if len(args) == 1 else None)
     out = [(c[0], c[1]) for c in chosen]
     _unique_names(out)
     return out

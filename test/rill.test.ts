@@ -33,11 +33,9 @@ function py(src: string, cwd = ROOT) {
 test("closure and data-environment combinations refuse before using the wrong scope", () => {
   for (const source of [
     "f <- function() with(list(x=2L),x); f()",
-    "f <- function() 1L; with(list(x=2L),f())",
     "with(list(x=2L),function()x)",
     "x<-1L; w<-with; f<-function(){x<-2L; w(list(),x<<-3L);x}; f();x",
     "x<-1L; f<-function(){x<-2L; do.call(with,list(list(),quote(x<<-3L)));x}; f();x",
-    "f<-function(x)x*2L; d<-data.frame(x=10:11,y=1:2); model.frame(~f(y),d)[[1L]]",
     "x<-10:11; f<-function(x)~x; model.frame(f(1:2))[[1L]]",
     "x<-10:11; g<-~x; f<-function(x)model.frame(g)[[1L]]; f(1:2)",
     'x<-10:11; f<-function(x)~x; e<-environment(f(1:2)); do.call("model.frame",list(quote(~x)),envir=e)[[1L]]',
@@ -47,6 +45,19 @@ test("closure and data-environment combinations refuse before using the wrong sc
     assert.equal(result.stdout, "", source);
     assert.match(result.stderr, /with\(\)|data environment|non-global environment|user closure/, source);
     assert.doesNotMatch(result.stderr, /Traceback/, source);
+  }
+});
+
+test("a function called among data's variables sees those of where it was made, its arguments data's", () => {
+  for (const [source, expected] of [
+    ["f <- function() 1L; with(list(x=2L),f())", "[1] 1\n"],
+    ["x <- 1L; f <- function() x; with(list(x=2L),c(f(),x))", "[1] 1 2\n"],
+    ["f<-function(x)x*2L; d<-data.frame(x=10:11,y=1:2); model.frame(~f(y),d)[[1L]]", "[1] 2 4\n"],
+    ["y<-100L; f<-function(x)x*y; d<-data.frame(x=10:11,y=1:2); model.frame(~f(x),d)[[1L]]", "[1] 1000 1100\n"],
+  ]) {
+    const result = rill(source!, ROOT);
+    assert.equal(result.stdout, expected, source);
+    assert.equal(result.stderr, "", source);
   }
 });
 
@@ -2072,20 +2083,22 @@ print(json.dumps(out))
 // 32 MiB it is admitted, and every measured peak stays within its reservation, with nothing left open after. A small
 // factor is admitted at 64 KiB, and a subscript error inside the reservation leaves nothing open.
 // R's `[.factor` matches drop = before evaluating anything, so a repeated drop = is R's matching error with
-// neither value forced; a vector's `[` evaluates both.  x's class is known only after x runs, so Rill refuses
-// a repeated drop = that is not a constant before any argument runs, and keeps the matching error for constants.
-test("a repeated drop = of `[` is refused before any argument runs unless every value is a constant", () => {
-  for (const src of [
-    'f <- factor("a"); f[drop = {cat("ran\\n"); FALSE}, drop = FALSE]',
-    'f <- factor(c("a", "b")); tryCatch(f[drop = stop("drop"), drop = FALSE], error = function(e) cat("caught\\n"))',
-    'x <- 1:3; x[drop = FALSE, drop = {cat("ran\\n"); FALSE}]']) {
+// neither value forced; a vector's `[` evaluates both.  x runs first in both, and its class decides.
+test("a repeated drop = of `[`: a factor's is R's error before any value runs, a plain vector's values run", () => {
+  const MATCHED = 'formal argument \\"drop\\" matched by multiple actual arguments';
+  for (const [src, stdout] of [
+    ['f <- factor("a"); tryCatch(f[drop = {cat("ran\\n"); FALSE}, drop = FALSE], error = conditionMessage)', `[1] "${MATCHED}"\n`],
+    ['f <- factor("a"); tryCatch(f[drop = -"a", drop = TRUE], error = conditionMessage)', `[1] "${MATCHED}"\n`],
+    ['c <- function(...) cat("ran\\n"); f <- factor("a"); tryCatch(f[drop = c(1), drop = TRUE], error = conditionMessage)',
+      `[1] "${MATCHED}"\n`],
+    ['f <- factor(c("a", "b")); tryCatch(f[drop = stop("drop"), drop = FALSE], error = function(e) cat("caught\\n"))', "caught\n"],
+    ['(1:3)[drop = FALSE, drop = {cat("ran\\n"); FALSE}]', "ran\ninteger(0)\n"],
+    ['x <- 1:3; x[drop = FALSE, drop = {cat("ran\\n"); FALSE}]', "ran\ninteger(0)\n"],
+    ['f <- factor("a"); tryCatch(f[drop = 1, drop = FALSE], error = conditionMessage)', `[1] "${MATCHED}"\n`]]) {
     const r = rill(src, ROOT);
-    assert.equal(r.status, 1, src);
-    assert.equal(r.stdout, "", src);
-    assert.match(r.stderr, /doesn't support drop = given more than once, not as constants/, src);
+    assert.equal(r.stdout, stdout, src);
+    assert.equal(r.status, 0, src);
   }
-  const r = rill('f <- factor("a"); tryCatch(f[drop = 1, drop = FALSE], error = function(e) conditionMessage(e))', ROOT);
-  assert.equal(r.stdout, '[1] "formal argument \\"drop\\" matched by multiple actual arguments"\n');
 });
 
 // (#16278's review) scipen belongs to the session that runs: B's options(scipen = 20) doesn't reach A's
@@ -3890,8 +3903,8 @@ cases = {
   # (cor and cov: the result and both vectors' copies as floats)
   "cor(x, z)": 64 + 100 * 64,
   "cov(x, z)": 64 + 100 * 64,
-  # (lm: the design, response and fit as floats, three copies of each of the n x (p + 2) values)
-  "lm(z ~ x)": (2 + 3 * 4) * 50 * 64,
+  # (lm: the design, response and fit as floats, three copies of each of the n x (p + 2) values, and the QR's reflections)
+  "lm(z ~ x)": (2 + 4 * 4) * 50 * 64,
   "dpois(x, y)": (50 + 50 + 50) * 64,
   # (Re and Im: the doubles they return)
   "Im(x)": 50 * 64,
@@ -7650,6 +7663,7 @@ print(json.dumps({"peak": peak, "value": repr(v.data[0])}))
 
 // (the Codex review of #12403) sample.int reserves what it holds: zero or one draw takes no copy of the population,
 // and the hashed path (a population over 1e7, at most half drawn) reserves its set of taken indices with the result
+// (sizes whose result alone fits: only the pool, the moved places and the taken set pass the allowance)
 test("random numbers: sample.int's population pool and the hashed path's taken set are reserved as they are held", () => {
   const got = py(`
 import json
@@ -7661,7 +7675,8 @@ s.evaluate(parse("set.seed(1)")[0])
 real = mem._allowance
 mem._allowance = lambda: (64 * 1024 - mem.open_bytes(), None)
 r = {}
-for code in ("sample.int(100000, 0)", "sample.int(100000, 1)", "sample.int(10000001, 4000)", "sample.int(100000, 2)"):
+for code in ("sample.int(100000, 0)", "sample.int(100000, 1)", "sample.int(100000, 2)", "sample.int(10000001, 5000)", "sample.int(100000, 10000)",
+             "sample.int(1000000, 5000)"):
     try:
         v = s.evaluate(parse(code)[0])
         r[code] = len(v.data)
@@ -7671,8 +7686,9 @@ mem._allowance = real
 r["open"] = mem.open_bytes()
 print(json.dumps(r))
 `);
-  assert.deepEqual(got, { "sample.int(100000, 0)": 0, "sample.int(100000, 1)": 1, "sample.int(10000001, 4000)": "SagebrushMemoryError",
-    "sample.int(100000, 2)": "SagebrushMemoryError", open: 0 });
+  assert.deepEqual(got, { "sample.int(100000, 0)": 0, "sample.int(100000, 1)": 1, "sample.int(100000, 2)": 2,
+    "sample.int(10000001, 5000)": "SagebrushMemoryError", "sample.int(100000, 10000)": "SagebrushMemoryError",
+    "sample.int(1000000, 5000)": "SagebrushMemoryError", open: 0 });
 });
 
 // (the TESTS HOLD on #12403) zero and one draw build no copy of the population at all, on the host's CPython, whose

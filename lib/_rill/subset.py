@@ -24,7 +24,7 @@ elements shared with x, is reserved before it is built.
 """
 
 from . import mem
-from .eval import NESTED_TOO_DEEPLY, PLAIN, LazyArg, NotSupported, RError, _LoopJump, _Promise
+from .eval import NESTED_TOO_DEEPLY, PLAIN, LazyArg, NotSupported, RError, _LoopJump, _Promise, ended
 from .values import MISSING, Lang, RVector, sym
 
 _DF_FORMALS = ("subset", "select", "drop")
@@ -110,7 +110,7 @@ def _evaluate(sess, expr, scope):
     konts = sess.stacks[-1]
     if scope is not None:
         sess.note_bindings(scope)
-        sess.scopes.append((scope, len(sess.stacks)))
+        sess.scopes.append([scope, len(sess.stacks)])
     try:
         return sess.evaluate(expr)
     except (RError, _LoopJump) as err:
@@ -125,7 +125,7 @@ def _evaluate(sess, expr, scope):
         raise NotSupported("subset() nested this deeply")
     finally:
         if scope is not None:
-            sess.scopes.pop()
+            ended(sess.scopes.pop())
 
 
 def _not_logical(call, method):
