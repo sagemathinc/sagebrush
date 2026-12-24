@@ -129,7 +129,9 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
           (a.summary ? `<div class="att-summary">${esc(a.summary)}</div>` : "") +
           (a.reason ? `<div class="att-reason">${esc(a.reason)}</div>` : "") +
           (a.detail ? `<details class="att-detail"${k(`att:${esc(a.id)}`)}${open ? " open" : ""}><summary>All of the request</summary><pre>${esc(a.detail)}</pre></details>` : "") +
-          (open
+          (open && h.inOtherTab?.(turn)
+            ? `<div class="att-state">Answer it in the tab where this runs</div>`
+            : open
             ? `<div class="att-actions${a.buttons === "three" ? " three" : ""}">${attButtons(a)}</div>`
             : `<div class="att-state">${esc(a.state === "approved" ? a.allowed || "Allowed" : a.state === "denied" ? a.denied || "Denied" : "No answer")}</div>`) +
           `</div>`,

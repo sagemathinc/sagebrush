@@ -1145,6 +1145,9 @@ export class ChatSession {
     if (this.left.has(thread.id) || this.liveRunning.has(thread.id)) this.host.pairing()?.notify("chat.interrupt", { conversation: thread.id });
   }
 
+  /** Whether a turn of the page's own runs in another tab: its permission prompts are answered there. */
+  inOtherTab(thread: Thread, turn: Turn): boolean { return !!turn.here && !turn.outcome && this.local.get(thread.id)?.turn_id !== turn.turn_id; }
+
   /** A permission prompt's answer: true when the thread changed (the card now shows the answer). */
   answer(thread: Thread, attention: string, approve: boolean | "turn", turnId: string, instance: string): boolean {
     const own = this.local.get(thread.id), of = thread.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === turnId);
