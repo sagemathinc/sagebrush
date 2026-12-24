@@ -1,4 +1,9 @@
 {
+ "lib/_sage_expr_enclosure.py :: _EnclosureConstant._approximation :: except (_NoForm, TypeError, ValueError, NotImplementedError, ZeroDivisionError, OverflowError): #0": {
+  "class": "none",
+  "owner": "Sage interval and ball arithmetic",
+  "reason": "the approximation is then the middle of the enclosure"
+ },
  "lib/_sage_expr_enclosure.py :: _EnclosureConstant._elementary :: raise NotImplementedError(\"%s of an enclosure has no certified value in sagebrush yet\" % name) #0": {
   "class": "coverage",
   "owner": "Sage interval and ball arithmetic",
@@ -18,5 +23,10 @@
   "class": "none",
   "owner": "Sage interval and ball arithmetic",
   "reason": "a symbolic constant that is not real has no value in a real interval or ball field: it is converted to the complex field of the same precision instead; a second refusal is passed on"
+ },
+ "lib/_sage_expr_enclosure.py :: _shape :: except (_NoForm, TypeError, ValueError, NotImplementedError, ZeroDivisionError, OverflowError): #0": {
+  "class": "none",
+  "owner": "Sage interval and ball arithmetic",
+  "reason": "an expression whose kept form has no value (a constant the engine cannot sign) is approximated by the middle of its enclosure"
  }
 }
