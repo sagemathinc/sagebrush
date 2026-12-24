@@ -21,10 +21,29 @@ import { icon } from "./icons";
 import { BlockEditor, fitHeight } from "./blocks";
 import { COLORS } from "./colors";
 import { mdWanted } from "../mdedit/option";
-import type { Cell as MdText } from "../notebook/md-editor";
 
+/** What a note uses of the new Markdown editor (web/notebook/md-editor.ts). By itself: that file's own types would bring
+ *  the whole editor into the board's stricter type check. */
+interface MdText {
+  readonly el: HTMLElement;
+  readonly editor: { readonly c: HTMLElement; readonly ta?: HTMLTextAreaElement | null };
+  value: string;
+  focus(where?: "start" | "end" | { x: number; y: number; spot?: MdSpot | null } | { a: number; f: number }): void;
+  /** where the caret is on the page, while it is in the text */
+  caret(): { top: number; height: number } | null;
+  settle(): void;
+  destroy(): void;
+}
+type MdSpot = { text: string; i: number; before: boolean; more: number };
 /** The new Markdown editor's file (sagebrush-mdeditor.js, web/notebook/md-editor.ts), as the notebook's cells use it. */
-export type MdModule = typeof import("../notebook/md-editor");
+export interface MdModule {
+  open(o: {
+    value: string; past?: string[]; placeholder: string; label?: string; remote: boolean;
+    onChange(text: string): void; onCaret(): void; onKey(e: KeyboardEvent): boolean; onEdge(up: boolean): boolean;
+    picture(src: string): string | null; typeset(el: Element): void;
+  }): MdText;
+  spotIn(shown: Element, x: number, y: number): MdSpot | null;
+}
 let mdModule: MdModule | null = null; // (once it is there)
 
 export interface InPlaceHost {

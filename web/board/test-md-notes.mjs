@@ -73,7 +73,8 @@ try {
   eq("written in the source, kept", (await node("b")).text, "## plain $y_1$ x!");
   // the keys pressed with the focus in the menu or the colors aren't the board's: it has an earlier step to undo, and the note selected
   const doc = () => ev(() => JSON.stringify(sagebrush.board.snapshot().doc)), inMenu = () => ev(() => !!document.activeElement.closest(".me-menu, .me-colors")), kept = await doc();
-  await twice(await word("plain")); await inNew(); await ev(() => document.querySelector(".board-editing .me-more").focus()); await press("Enter"); await sleep(30);
+  await twice(await word("plain")); await inNew(); await sleep(800); // (for a moment after a note is opened, a click gives it the focus back)
+  await ev(() => document.querySelector(".board-editing .me-more").focus()); await press("Enter"); await sleep(30);
   const m0 = await inMenu(); await press("Control+z", "Control+y", "Delete", "Backspace", "Control+d", "Control+a", "b", "o"); await sleep(80);
   eq("keys in the menu: the board as it was, the note still written in", [m0, await doc() === kept, (await state()).on], [true, true, "b"]);
   for (let i = 0; i < 30 && await ev(() => document.activeElement.dataset.k !== "color"); i++) await press("ArrowDown");
