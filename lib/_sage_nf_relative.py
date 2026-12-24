@@ -40,7 +40,7 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
                 return x
             if x.parent() != self:
                 raise TypeError("no natural map between relative fields")
-        if getattr(x, "_is_ffmatrix", False) or type(x).__name__ == "Polynomial_ff":
+        if getattr(x, "_is_ffmatrix", False) or type(x).__name__ in ("Polynomial_ff", "Series"):
             raise TypeError("not a scalar in this number field")
         if isinstance(x, (list, tuple)):
             if len(x) != self.relative_degree():
@@ -181,7 +181,7 @@ class _RelativeElement(_RationalValue, QuotientElement):
             raise TypeError("not a rational number")
         return self._p[0]._rational_()
 
-    def _integer_(self):
+    def _integer_(self, Z=None):
         return _sa().ZZ(self._rational_())
 
     def __pow__(self, n, mod=None):

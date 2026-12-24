@@ -1,0 +1,214 @@
+// ci: web-runner order=612 runner=bun chrome
+// A host's chats in the Agents page (page/host-chats.ts), in headless Chromium against the assembled host
+// (host/src/main.ts) with the stand-in agents: pairing over loopback from the host's link, then the host's chats
+// window: a new chat, a message and its reply drawn as the page draws every chat, Stop and the steer switch while a
+// turn runs, a message queued behind a running turn, the model menu (the host's choices), what the agent asked the
+// person (ask_person) and its answer, and the chat list per host.
+//   CHROME=google-chrome bun web/agents/test-host-chats-page.mjs
+import { join } from "node:path";
+import { browser } from "./a14-cases.mjs";
+import { pairingUrl } from "../../host/src/link/pair-link.ts";
+import { startHost } from "../../host/src/main.ts";
+import { check, tempHome } from "../../host/test/kit.mjs";
+
+const here = new URL(".", import.meta.url).pathname;
+const { ok, done } = check("host-chats-page");
+const built = await Bun.build({ entrypoints: [join(here, "test-host-chats-page-entry.ts")], target: "browser", format: "esm", define: { __SB_RELAYS__: "[]" } });
+if (!built.success) throw new Error("the test entry didn't build: " + built.logs.join("\n"));
+const js = await built.outputs[0].text();
+const html = `<!doctype html><html><head><link rel="stylesheet" href="/page.css"></head><body><div class="top"><span class="top-actions"></span></div><script type="module" src="/entry.js"></script></body></html>`;
+// (the page's own styles, so the window is laid out as it is on the page)
+const page = await Bun.file(join(here, "index.html")).text();
+const css = [...page.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n");
+const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => { const p = new URL(r.url).pathname; return p === "/entry.js" ? new Response(js, { headers: { "content-type": "text/javascript" } }) : p === "/page.css" ? new Response(css, { headers: { "content-type": "text/css" } }) : new Response(html, { headers: { "content-type": "text/html" } }); } });
+const site = `http://127.0.0.1:${server.port}`;
+
+const home = tempHome();
+const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
+process.env.STUB_LOG = join(home, "stub.log");
+const hostOpts = { dir: join(home, "state"), name: "lab box", work: join(home, "work"), origins: [site], site, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
+let H = startHost({ ...hostOpts, port: 0 });
+
+const B = await browser();
+const seen = async (P, expr, ms = 10_000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
+const click = (P, sel) => P.ev(`(document.querySelector(${JSON.stringify(sel)}).click(), true)`);
+const type = (P, text) => P.ev(`(() => { const f = document.querySelector(".hc-text"); f.value = ${JSON.stringify(text)}; document.querySelector(".hc-compose").requestSubmit(); return true; })()`);
+try {
+  const P = await B.tab();
+  const n = P.loads;
+  await P.send("Page.navigate", { url: site + "/" });
+  for (const t = Date.now(); P.loads === n && Date.now() - t < 10_000; ) await new Promise((r) => setTimeout(r, 50));
+  await P.until(`window.ready === true`, 10_000);
+  const { query } = H.transport.pairing();
+  const paired = await P.ev(`t.pair(${JSON.stringify(pairingUrl(site, query))})`);
+  ok(paired?.id === H.transport.keys.id, "the page pairs with the host over loopback, from its link", paired);
+
+  // (from the Hosts list: the host's row has Chats)
+  await P.ev(`(t.hosts(), true)`);
+  ok(await seen(P, `!!document.querySelector(".sb-hosts-list .sb-chats")`, 5000), "H-1: the Hosts list: the paired host, with Chats");
+  await click(P, ".sb-hosts-list .sb-chats");
+  ok(await seen(P, `!!document.querySelector("dialog.sb-hostchats[open]") && /Chats on lab box/.test(document.querySelector(".sb-hostchats h3").textContent)`), "C-1: the host's chats window opens, named for the host");
+  ok(await seen(P, `/No chats on this host yet/.test(document.querySelector(".hc-list").textContent) && document.querySelector(".hc-state").textContent === ""`), "C-2: connected, no chats yet");
+
+  await click(P, ".hc-create");
+  ok(await seen(P, `document.querySelectorAll(".hc-item").length === 1 && document.querySelector(".hc-item.on") !== null && !document.querySelector(".hc-compose").hidden`), "C-3: New chat: in the list, shown, with a composer");
+  await type(P, "hello host");
+  ok(await seen(P, `/stub reply to: hello host/.test(document.querySelector(".hc-log").textContent)`, 15_000), "C-4: a message and the agent's reply, in the chat");
+  ok(await seen(P, `/hello host/.test(document.querySelector(".hc-log").textContent) && document.querySelector(".hc-text").value === ""`), "C-5: the person's message is shown, and the composer cleared");
+  ok(await P.ev(`!document.querySelector(".hc-log .demo:not(.live)") && /Claude Code/.test(document.querySelector(".hc-log .turn")?.textContent ?? "")`), "C-6: the turn is the host's Claude Code, never labelled a demo");
+  // ---- a document the agent wrote: its card opens it
+  await type(P, "tool probe.md");
+  ok(await seen(P, `!!document.querySelector(".hc-log .artifact-card")`, 15_000), "(the agent writes probe.md: a card)");
+  await click(P, ".hc-log .artifact-card");
+  ok(await seen(P, `!!document.querySelector("dialog.sb-hostart[open]") && /probe\.md/.test(document.querySelector("dialog.sb-hostart h3").textContent)`, 5000), "C-7: the card opens the document");
+  await P.ev(`(document.querySelector("dialog.sb-hostart .hc-close")?.click(), true)`);
+
+  // ---- a running turn: Stop and the steer switch, a queued message
+  await type(P, "slow and long");
+  ok(await seen(P, `!document.querySelector(".hc-stop").hidden && !document.querySelector(".hc-steer-l").hidden`, 5000), "R-1: while a turn runs: Stop, and the steer switch");
+  await type(P, "steer inline");
+  ok(await seen(P, `/steer inline/.test(document.querySelector(".hc-log .turn .inline-steer")?.textContent ?? "") && ![...document.querySelectorAll(".hc-log > .user")].some((u) => /steer inline/.test(u.textContent))`, 5000), "R-1b: a steer the agent took is shown inside its turn, where it went in, and not again on its own");
+  ok(await seen(P, `document.querySelector(".hc-stop").hidden`, 10_000), "(that turn ends)");
+  await type(P, "slow again");
+  ok(await seen(P, `!document.querySelector(".hc-stop").hidden`, 5000), "(another slow turn)");
+  await P.ev(`(document.querySelector(".hc-steer").checked = false, true)`);
+  await type(P, "queued behind");
+  ok(await seen(P, `/stub reply to: queued behind/.test(document.querySelector(".hc-log").textContent)`, 15_000), "R-2: steer off: the message waits, then runs as the next turn");
+  await type(P, "slow stop me");
+  ok(await seen(P, `!document.querySelector(".hc-stop").hidden`, 5000), "(another slow turn)");
+  await click(P, ".hc-stop");
+  ok(await seen(P, `document.querySelector(".hc-stop").hidden`, 5000), "R-3: Stop ends the running turn");
+
+  // ---- the model menu: the host's choices
+  const models = await P.ev(`[...document.querySelectorAll(".hc-model option")].map((o) => o.value).join()`);
+  const shown = await P.ev(`[...document.querySelectorAll(".hc-model option")].map((o) => o.textContent + (o.selected ? "*" : "")).join()`);
+  ok(models === "claude-opus-5-6,claude-fable-5-2,claude-sonnet-5-6,claude-haiku-5-5" && shown === "Opus 5.6*,Fable 5.2,Sonnet 5.6,Haiku 5.5", "M-1: the model menu: the host's Claude models by version, the default chosen", { models, shown });
+  await P.ev(`(() => { const s = document.querySelector(".hc-model"); s.value = "claude-sonnet-5-6"; s.dispatchEvent(new Event("change")); return true; })()`);
+  ok(await seen(P, `document.querySelector(".hc-model")?.value === "claude-sonnet-5-6"`, 5000), "M-2: choosing one sets it on the host (the list shows it)");
+  ok((await (async () => { const r = H.chats.list().find((c) => c.model === "claude-sonnet-5-6"); return !!r; })()), "M-3: …the host has it for the conversation");
+
+  // ---- ask_person
+  const conv = H.chats.list()[0].id;
+  await H.tools.call(conv, "ask_person", { question: "Which dataset?" });
+  ok(await seen(P, `!document.querySelector(".hc-ask").hidden && /Which dataset\\?/.test(document.querySelector(".hc-ask").textContent)`, 5000), "A-1: what the agent asked is shown above the composer");
+  ok(await seen(P, `/needs you/.test(document.querySelector(".hc-list").textContent)`, 5000), "A-2: …and the chat list says it needs the person");
+  await type(P, "the 2025 one");
+  ok(await seen(P, `document.querySelector(".hc-ask").hidden`, 5000), "A-3: the person's next message answers it");
+  ok(H.chats.openQuestions(conv).length === 0, "A-4: …on the host too", H.chats.openQuestions(conv));
+  ok(await seen(P, `document.querySelector(".hc-stop").hidden`, 10_000), "(that turn ends)");
+  const steer = (on) => P.ev(`(() => { const s = document.querySelector(".hc-steer"); if (s.checked !== ${on}) s.click(); return true; })()`);
+  await type(P, "slow with a question");
+  ok(await seen(P, `!document.querySelector(".hc-stop").hidden`, 5000), "(a slow turn)");
+  await steer(false);
+  const long = "Which version? " + "The notes name two of them. ".repeat(14) + "Should I publish it now?";
+  await H.tools.call(conv, "ask_person", { question: long });
+  ok(await seen(P, `/Should I publish it now\\?/.test(document.querySelector(".hc-ask").textContent)`, 5000), "A-5: a long question is shown whole", await P.ev(`document.querySelector(".hc-ask").textContent`));
+  ok(await P.ev(`/doesn't answer this/.test(document.querySelector(".hc-ask").textContent)`), "A-6: steer off while a turn runs: it says the next message doesn't answer the question");
+  const queuedWas = H.chats.openQuestions(conv).length;
+  await type(P, "for the next turn");
+  ok(queuedWas === 1 && await seen(P, `document.querySelector(".hc-text").value === ""`, 5000) && H.chats.list().find((c) => c.id === conv)?.queued === 1 && H.chats.openQuestions(conv).length === 1, "A-7: …and it waits in the queue, the question still open", { chat: H.chats.list().find((c) => c.id === conv), open: H.chats.openQuestions(conv).length });
+  await steer(true);
+  ok(await seen(P, `/Your next message answers it/.test(document.querySelector(".hc-ask").textContent)`, 3000), "A-8: steer on: it answers it");
+  await type(P, "version two");
+  ok(await seen(P, `document.querySelector(".hc-ask").hidden`, 5000) && H.chats.openQuestions(conv).length === 0, "A-9: …and does", H.chats.openQuestions(conv));
+  ok(await seen(P, `/stub reply to: for the next turn/.test(document.querySelector(".hc-log").textContent) && document.querySelector(".hc-stop").hidden`, 15_000), "(the queued one runs next)");
+
+  // ---- a second chat, the list per host; each chat keeps its own unsent text
+  await P.ev(`(() => { const f = document.querySelector(".hc-text"); f.value = "draft A"; f.dispatchEvent(new Event("input")); return true; })()`);
+  await P.ev(`(document.querySelector(".hc-agent").value = "codex", true)`);
+  await click(P, ".hc-create");
+  ok(await seen(P, `document.querySelectorAll(".hc-item").length === 2 && /Codex/.test(document.querySelector(".hc-item.on").textContent)`), "L-1: a Codex chat beside it, in this host's list");
+  const codexModels = await P.ev(`[...document.querySelectorAll(".hc-model option")].map((o) => o.value).join()`);
+  ok(codexModels === ",gpt-stub,gpt-stub-mini", "L-2: a Codex chat's model menu: the host's Codex catalog", codexModels);
+  ok(await P.ev(`document.querySelector(".hc-text").value === ""`), "D-1: the new chat's composer doesn't carry the other chat's unsent text");
+  // (a model whose thinking levels don't include the one set: it goes back to the default, in the same change)
+  const pick = (sel, v) => P.ev(`(() => { const s = document.querySelector(${JSON.stringify(sel)}); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event("change")); return true; })()`);
+  await pick(".hc-model", "gpt-stub-mini");
+  ok(await seen(P, `!!document.querySelector('.hc-effort option[value="high"]')`, 5000), "(gpt-stub-mini: low and high)");
+  await pick(".hc-effort", "high");
+  ok(await seen(P, `document.querySelector(".hc-effort")?.value === "high"`, 5000), "(high, set)");
+  await pick(".hc-model", "gpt-stub");
+  const cxid = () => H.chats.list().find((c) => c.agent === "codex")?.id;
+  ok(await seen(P, `document.querySelector(".hc-model")?.value === "gpt-stub"`, 5000) && H.chats.get(cxid())?.meta.effort === undefined, "M-4: another model that doesn't list that level: the level goes back to the default, on the host too", H.chats.get(cxid())?.meta.effort);
+  // (a level chosen, then another model chosen before the host has echoed that level: decided from the person's choice)
+  await P.ev(`(() => { const e = document.querySelector(".hc-effort"); e.value = "medium"; e.dispatchEvent(new Event("change")); const s = document.querySelector(".hc-model"); s.value = "gpt-stub-mini"; s.dispatchEvent(new Event("change")); return true; })()`);
+  ok(await seen(P, `document.querySelector(".hc-model")?.value === "gpt-stub-mini"`, 5000) && await (async () => { for (let i = 0; i < 50; i++) { const meta = H.chats.get(cxid())?.meta; if (meta?.model === "gpt-stub-mini" && meta.effort === undefined) return true; await new Promise((r) => setTimeout(r, 100)); } return false; })(), "M-5: a level chosen, then a model that doesn't list it, before the host echoed the level: the host ends with the default level", H.chats.get(cxid())?.meta);
+  // (back to the first chat: its unsent text is there again)
+  await P.ev(`([...document.querySelectorAll(".hc-item")].find((b) => !/Codex/.test(b.textContent)).click(), true)`);
+  ok(await seen(P, `document.querySelector(".hc-text").value === "draft A"`, 5000), "D-2: back in the first chat, its unsent text is there");
+  // (text typed while a send is on its way stays when the send is answered)
+  await P.ev(`(() => { const f = document.querySelector(".hc-text"); f.value = "sent one"; document.querySelector(".hc-compose").requestSubmit(); f.value = "typed meanwhile"; f.dispatchEvent(new Event("input")); return true; })()`);
+  ok(await seen(P, `/stub reply to: sent one/.test(document.querySelector(".hc-log").textContent)`, 15_000) && await P.ev(`document.querySelector(".hc-text").value === "typed meanwhile"`), "D-3: what was typed while a send was on its way is kept when the send is answered");
+
+  // ---- the window closed and opened again: still live
+  await click(P, ".hc-close");
+  await P.ev(`(t.open(${JSON.stringify(H.transport.keys.id)}), true)`);
+  ok(await seen(P, `!!document.querySelector("dialog.sb-hostchats[open]") && document.querySelectorAll(".hc-item").length === 2`, 5000), "(the window, opened again)");
+  await P.ev(`([...document.querySelectorAll(".hc-item")].find((b) => !/Codex/.test(b.textContent)).click(), true)`);
+  await P.ev(`(() => { const f = document.querySelector(".hc-text"); f.value = "reopened"; document.querySelector(".hc-compose").requestSubmit(); return true; })()`);
+  ok(await seen(P, `/stub reply to: reopened/.test(document.querySelector(".hc-log").textContent)`, 15_000), "O-1: opened again, the chat still updates by itself");
+
+  // ---- the host restarted while the window is open: Send connects again
+  const port = H.transport.loopbackPort;
+  H.stop();
+  ok(await seen(P, `/Not connected/.test(document.querySelector(".hc-state").textContent)`, 10_000), "(the host stops: the window says so)");
+  H = startHost({ ...hostOpts, port });
+  await type(P, "after restart");
+  // (Enter again, while the first is still connecting: the one message)
+  await new Promise((r) => setTimeout(r, 10));
+  await P.ev(`(document.querySelector(".hc-text").value === "after restart" && document.querySelector(".hc-compose").requestSubmit(), true)`);
+  ok(await seen(P, `/stub reply to: after restart/.test(document.querySelector(".hc-log").textContent) && document.querySelector(".hc-state").textContent === ""`, 15_000), "S-1: after the host restarts, Send connects again and the reply comes");
+  await new Promise((r) => setTimeout(r, 500));
+  const sentTimes = H.chats.list().flatMap((c) => H.chats.get(c.id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message" && e.params.text === "after restart").length;
+  ok(sentTimes === 1, "S-2: …sent twice while it connects: the host has it once", sentTimes);
+
+  // ---- the host forgotten, then signed out, in another tab, with the window open here: it goes, with the words not sent,
+  //      and nothing of it asks the host anything again, its Send pressed as it went included
+  const Q = await B.tab(), id = H.transport.keys.id;
+  await Q.send("Page.navigate", { url: site + "/" });
+  await Q.until(`window.ready === true`, 10_000);
+  await P.send("Page.bringToFront"); // (a tab behind another draws nothing)
+  const left = `document.querySelectorAll("dialog.sb-hostchats, dialog.sb-hostart").length === 0 && !/after restart|not sent yet/.test(document.body.textContent) && ![...document.querySelectorAll("textarea")].some((x) => /not sent yet/.test(x.value))`;
+  /** the window open on a chat, with words not sent and a document over it; its form kept, to press Send in later */
+  const setUp = async () => {
+    await P.ev(`(() => { if (!window.dials) { const W = window.WebSocket; window.dials = 0; window.WebSocket = class extends W { constructor(...a) { super(...a); window.dials++; } }; } return true; })()`);
+    await P.ev(`(t.open(${JSON.stringify(id)}), true)`);
+    if (!(await seen(P, `document.querySelectorAll(".hc-item").length === 2 && document.querySelector(".hc-state").textContent === ""`))) throw new Error("the window didn't open: " + await P.ev(`document.querySelector("dialog.sb-hostchats")?.innerText.slice(0, 600) ?? "none: " + document.body.innerText.slice(0, 300)`));
+    await P.ev(`([...document.querySelectorAll(".hc-item")].find((b) => !/Codex/.test(b.textContent)).click(), true)`);
+    await P.until(`!!document.querySelector(".hc-log .artifact-card")`, 10_000);
+    await click(P, ".hc-log .artifact-card");
+    await P.until(`!!document.querySelector("dialog.sb-hostart[open]")`, 5000);
+    await P.ev(`(() => { const f = document.querySelector(".hc-text"); f.value = "not sent yet"; f.dispatchEvent(new Event("input")); window.form = document.querySelector(".hc-compose"); window.fresh = document.querySelector(".hc-create"); return true; })()`);
+  };
+  const press = async () => {
+    const at = await P.ev(`window.dials`);
+    await P.ev(`(window.form.dispatchEvent(new Event("submit", { cancelable: true })), window.fresh.click(), true)`);
+    await new Promise((r) => setTimeout(r, 1500));
+    return { dialed: (await P.ev(`window.dials`)) - at, dbs: await P.ev(`indexedDB.databases().then((l) => l.map((d) => d.name))`) };
+  };
+  const said = () => H.chats.list().flatMap((c) => H.chats.get(c.id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message" && e.params.text === "not sent yet").length, chats0 = H.chats.list().length;
+  await click(P, ".hc-close");
+  await setUp();
+  await Q.ev(`(t.forgetOne(${JSON.stringify(id)}), true)`);
+  ok(await seen(P, left, 5000), "F-1: the host forgotten in another tab: its window here goes, with the chat, its document and the words not sent", await P.ev(`document.body.innerText.slice(0, 300)`));
+  const f = await press();
+  ok(f.dialed === 0 && said() === 0 && H.chats.list().length === chats0, "F-2: …and Send or New chat pressed as it goes asks the host nothing", { ...f, said: said() });
+  // (paired again: its chats here are new ones, the words of before not among them)
+  const again = await P.ev(`t.pair(${JSON.stringify(pairingUrl(site, H.transport.pairing().query))})`);
+  ok(again?.id === id, "(paired again)", again);
+  await P.ev(`(t.open(${JSON.stringify(id)}), true)`);
+  await P.until(`document.querySelectorAll(".hc-item").length === 2`, 10_000);
+  await P.ev(`([...document.querySelectorAll(".hc-item")].find((b) => !/Codex/.test(b.textContent)).click(), true)`);
+  ok(await seen(P, `/after restart/.test(document.querySelector(".hc-log").textContent)`, 10_000) && await P.ev(`document.querySelector(".hc-text").value === ""`), "F-3: paired again, its window works, without the words of before");
+  await click(P, ".hc-close");
+  await setUp();
+  await Q.ev(`t.signOut().then(() => true)`);
+  ok(await seen(P, left, 5000), "X-1: signed out in another tab: the window here goes, with the chat, its document and the words not sent", await P.ev(`document.body.innerText.slice(0, 300)`));
+  const x = await press();
+  ok(x.dialed === 0 && said() === 0 && H.chats.list().length === chats0 && !x.dbs.includes("sagebrush-host-device-v1"), "X-2: …and Send or New chat pressed as it goes opens no connection and makes no new key", { ...x, said: said() });
+} finally {
+  await B.close();
+  H.stop();
+  server.stop(true);
+}
+done();
