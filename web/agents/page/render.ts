@@ -3,6 +3,7 @@ import { render as markdown } from "../../markdown";
 import { colorBlock } from "../code-color";
 import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import { userNode as viewUserNode, turnNode as viewTurnNode, type Unsent } from "../../workspace/agent-chat/view";
+import { untilLetGo } from "../../workspace/agent-chat/held-key";
 import { renderComposerState } from "../../workspace/agent-chat/composer";
 import { entryUrl } from "../../workspace/entry-url";
 import { turnMarkdown, userMarkdown } from "../../workspace/agent-chat/transcript";
@@ -133,13 +134,6 @@ export function renderThread() {
   if (pressed && !pressed.button.isConnected) focusNext(pressed);
 }
 
-/** The key that pressed the button, held down still: what it repeats isn't for what has the focus now (a draft in the
- *  message box would be sent). Until it's let go, or another is pressed. */
-function heldKey(e: KeyboardEvent) {
-  if (e.type === "keydown" && e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); return; }
-  for (const t of ["keydown", "keyup"] as const) removeEventListener(t, heldKey, true);
-}
-
 /** The button of a waiting message (Send, Remove) that has the focus, by its place in the message's row and the message. */
 function pressedOf() {
   const button = document.activeElement, row = button?.closest<HTMLElement>("#log .user .att-actions");
@@ -152,7 +146,8 @@ function pressedOf() {
 /** The focus after that button is gone with what it did: the same button of that message, if it still waits, else of the
  *  next one that does (never a turn's question, whose buttons look the same); with none, the message box. */
 function focusNext({ ids, at }: { ids: string[]; at: number }) {
-  for (const t of ["keydown", "keyup"] as const) addEventListener(t, heldKey, true);
+  // (that key, held down still, would send a draft in the message box)
+  untilLetGo();
   const row = ids.map((x) => rendered.get(x)?.node.querySelector(".user .att-actions")).find((x) => x?.children.length);
   if (row) ((row.children[at] ?? row.children[0]) as HTMLElement).focus();
   else editor.focus();

@@ -9,6 +9,7 @@
 //     the host lanes. A result opens its chat at its place.
 // Snippets are plain text (textContent), never Markdown or HTML.
 import type { Thread } from "../workspace/agent-chat/events";
+import { untilLetGo } from "../workspace/agent-chat/held-key";
 import { fieldsOf, matcher, searchThread, snippet, type Field, type FieldRef, type Hit, type SearchOptions } from "../workspace/agent-chat/search";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { cls?: string } = {}, ...kids: (Node | string)[]) => {
@@ -518,8 +519,9 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   input.oninput = () => { clearTimeout(typing); typing = setTimeout(run, 300); };
   input.onkeydown = (e) => {
     if (e.key === "Enter") { e.preventDefault(); clearTimeout(typing); run(); }
-    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); api.close(); }
   };
+  // (from any of its buttons too, as ✕'s title says)
+  box.addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.isComposing) { e.preventDefault(); e.stopPropagation(); api.close(); } });
   scope.onchange = () => run();
   const toggle = (b: HTMLButtonElement, k: "matchCase" | "wholeWord") => { opts[k] = !opts[k]; b.setAttribute("aria-pressed", String(opts[k])); run(); };
   caseB.onclick = () => toggle(caseB, "matchCase");
@@ -550,7 +552,7 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
       btn.setAttribute("aria-expanded", "false");
       clearTimeout(typing);
       o.list.hidden = false;
-      if (had) btn.focus();
+      if (had) { btn.focus(); untilLetGo(); }
     },
     state: () => ({
       open: !box.hidden, scope: scope.value, query,

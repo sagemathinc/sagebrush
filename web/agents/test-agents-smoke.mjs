@@ -631,6 +631,35 @@ try {
     const m1 = await on(); await press("ArrowDown"); const m2 = await on(); await press("ArrowDown"); const m3 = await on(); await press("ArrowUp"); const m4 = await on();
     await press("Escape");
     ok("SM-key-send-menu", [m1, m2, m3, m4].join() === "send-primary,note,send-primary,note" && (await on()) === "send-mode" && (await ev(`document.querySelector("#send-menu").hidden`)), "the send menu opened with a key: its first entry has the focus, the arrows go round, Escape goes back to its button", { m1, m2, m3, m4, on: await on() });
+    // (a key held down: what it repeats does nothing more)
+    const hold = async (key = "Enter", vk = 13) => { for (const type of ["keyDown", "keyDown", "keyDown", "keyUp"]) { await send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: vk, autoRepeat: type === "keyDown" && holds++ > 0, ...(type === "keyDown" ? { text: "\r" } : {}) }); } holds = 0; await sleep(120); };
+    let holds = 0;
+    const cur = () => ev(`document.querySelector("#threads .trow.on .thread, #threads .thread.on, #threads .thread[aria-current]")?.dataset.thread ?? location.search`), was = await cur(), other = (await rows()).find((x) => x !== was && !was.includes(x));
+    const down = async (id, label) => { await ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').closest(".trow").querySelector(".thread-more").focus(), true)`); await press("Enter"); for (let i = 0; i < 12 && (await ev(`document.activeElement.textContent`)) !== label; i++) await press("ArrowDown"); };
+    const pin0 = await ev(`[...document.querySelectorAll("#threads .thread")].find((x) => x.dataset.thread === ${JSON.stringify(other)}).closest(".trow").querySelector(".tpin") ? "Unpin" : "Pin"`);
+    await down(other, pin0); await hold();
+    const h1 = [await cur(), await on()]; await down(other, "Rename"); await press("Enter"); await send("Input.insertText", { text: "Held" }); await hold();
+    ok("SM-key-held", h1[0] === was && h1[1] === other && (await cur()) === was && (await on()) === other, "Enter held down on Pin, or at a renaming's end: the chat isn't opened by it", { was, other, h1, now: [await cur(), await on()] });
+    await down(other, "Rename"); await press("Enter"); await send("Input.insertText", { text: "By Tab" }); await press("Tab");
+    ok("SM-key-rename-tab", (await on()) === other && (await ev(`document.activeElement.matches(".thread-more")`)) && (await ev(`document.querySelector('#threads .thread[data-thread="${other}"]').textContent`)) === "By Tab", "Tab ends a renaming too, and goes on to the row's own ⋯", await on());
+    await ev(`(document.querySelector("#side-agents .sb-cs-btn").focus(), true)`); await press("Enter");
+    await ev(`([...document.querySelectorAll(".sb-cs button")].find((x) => /Close search/.test(x.title + x.getAttribute("aria-label"))).focus(), true)`); await hold();
+    const shut = await ev(`document.activeElement.matches(".sb-cs-btn") && document.querySelector(".sb-cs").hidden`);
+    await press("Enter"); await press("Tab"); await press("Escape");
+    ok("SM-key-search-held", shut && (await ev(`document.activeElement.matches(".sb-cs-btn") && document.querySelector(".sb-cs").hidden`)), "Enter held down on Close search: it stays closed; Escape closes it from its other controls too", { shut, on: await on() });
+    // (the entry the keyboard is on goes, as when the turn ends)
+    await ev(`(document.querySelector("#send-mode").focus(), true)`); await press("Enter");
+    const gone = await ev(`(() => { const e = document.activeElement; e.hidden = true; void e.offsetTop; return e.id; })()`); await sleep(150);
+    const m5 = await on(); await ev(`(document.getElementById(${JSON.stringify(gone)}).hidden = false, true)`); await press("Escape");
+    ok("SM-key-send-gone", gone === "send-primary" && m5 === "note" && (await on()) === "send-mode", "the send menu's entry that has the focus goes: the next has it, and Escape still goes back to the button", { gone, m5, on: await on() });
+    // (a long list: the chat pinned is moved to its top, and is in sight there, and when it's unpinned)
+    for (let k = 0; k < 24; k++) { await ev(`(document.querySelector("#new").click(), true)`); await sleep(60); }
+    await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 650, deviceScaleFactor: 1, mobile: false }); await sleep(200);
+    const seenRow = () => ev(`(() => { const r = document.activeElement.getBoundingClientRect(), l = document.querySelector("#threads").getBoundingClientRect(); return [r.top >= l.top - 1 && r.bottom <= l.bottom + 1, Math.round(r.top), Math.round(l.top), Math.round(l.bottom)]; })()`);
+    const last = (await rows()).at(-1), n24 = (await rows()).length;
+    await keyed(last, "Pin"); const p1 = [await on(), ...(await seenRow())]; await keyed(last, "Unpin"); const p2 = [await on(), ...(await seenRow())];
+    ok("SM-key-pin-long", n24 > 15 && p1[0] === last && p1[1] && p2[0] === last && p2[1], "pinned and unpinned in a long list: its row, with the focus, is in sight", { n24, last, p1, p2 });
+    await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
     const rings = [];
     for (const id of ["side-agents", "side-files"]) { await ev(`(document.querySelector("#${id} .sec-h").focus(), true)`); rings.push(await ev(`(() => { const e = document.activeElement, s = getComputedStyle(e); return e.matches(".sec-h:focus-visible") && s.outlineStyle === "solid" && parseFloat(s.outlineWidth) >= 2; })()`)); }
     ok("SM-key-headings", rings.every(Boolean), "the Agents and Files headings show the keyboard's focus", rings);

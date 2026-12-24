@@ -11,6 +11,7 @@ import { clearContext, clearable, cloneChat } from "./chat-polish";
 import { uiNext } from "./ui-flag";
 import { agoNode } from "./questions";
 import { SIDE_FOLDED_KEY, SIDE_ORDER_KEY } from "../../workspace/hostlink/sign-out";
+import { untilLetGo } from "../../workspace/agent-chat/held-key";
 
 /** A chat's ⋯ menu: Rename (in place), Pin or Unpin, Delete (asked first; not while it runs). */
 /** A line across the chat (C7, C8): a note entry, never sent, never in what's sent to an agent. */
@@ -24,7 +25,7 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement, pos?:
   document.querySelector(".tmenu")?.remove();
   const menu = Object.assign(document.createElement("div"), { className: "tmenu" });
   menu.setAttribute("role", "menu");
-  const item = (label: string, fn: () => void, danger = false) => { const b = Object.assign(document.createElement("button"), { type: "button", textContent: label, className: danger ? "danger" : "" }); b.setAttribute("role", "menuitem"); b.onclick = (e) => { menu.remove(); /* (by key: on from the chat's row, not from the page's start) */ if (e.detail === 0) focusRow(t.id); fn(); }; menu.append(b); };
+  const item = (label: string, fn: () => void, danger = false) => { const b = Object.assign(document.createElement("button"), { type: "button", textContent: label, className: danger ? "danger" : "" }); b.setAttribute("role", "menuitem"); b.onclick = (e) => { menu.remove(); /* (by key: on from the chat's row, not from the page's start) */ if (e.detail === 0) byKey(t.id); fn(); }; menu.append(b); };
   item("Rename", () => renameThread(t, rowBtn));
   item(t.pinned ? "Unpin" : "Pin", () => { if (host) { hostAgents?.pin(t.id); return; } t.pinned = !t.pinned; save(); renderSidebar(); });
   if (host) item("Agent and model…", () => hostAgents?.settings(t.id));
@@ -75,6 +76,8 @@ function longPress(el: HTMLElement, f: (x: number, y: number) => void) {
 }
 /** The keyboard on a chat's row, as the list is drawn now. */
 const focusRow = (id: string) => document.querySelector<HTMLElement>(`#threads .thread[data-thread="${CSS.escape(id)}"]`)?.focus();
+/** …after a key that did something: held down still, it doesn't press the row too. */
+const byKey = (id: string) => { focusRow(id); untilLetGo(); };
 function renameThread(t: Thread, rowBtn: HTMLButtonElement) {
   // (the chat's row as it is now: a streaming reply redraws the list on every chunk, so the row the menu was opened from
   //  may be gone by the click, and an input put in its place would never be seen, #18026)
@@ -86,7 +89,7 @@ function renameThread(t: Thread, rowBtn: HTMLButtonElement) {
   input.focus(); input.select();
   let done = false;
   const finish = (keep: boolean) => { if (done) return; done = true; const v = input.value.trim().slice(0, 120); if (keep && v && v !== t.title) { t.title = v; if (hostAgents?.thread(t.id)) hostAgents.rename(t.id, v); else save(); } input.remove(); sidebarKey = ""; renderSidebar(); };
-  input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); focusRow(t.id); } else if (e.key === "Escape") { e.preventDefault(); finish(false); focusRow(t.id); } };
+  input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); byKey(t.id); } else if (e.key === "Escape") { e.preventDefault(); finish(false); byKey(t.id); } else if (e.key === "Tab") { /* (on from the row, either way) */ finish(true); focusRow(t.id); } };
   input.onblur = () => finish(true);
 }
 async function deleteThread(t: Thread) {
@@ -130,6 +133,7 @@ export function listPlace(): () => void {
   const on = document.activeElement as HTMLElement | null, was = on?.closest("#threads") ? buttonOf(on) : "";
   return () => { if (was && document.activeElement === document.body) buttonLike(was)?.focus({ preventScroll: true }); };
 }
+const inSight = (e: HTMLElement, list: HTMLElement) => { const r = e.getBoundingClientRect(), l = list.getBoundingClientRect(); return r.bottom > l.top && r.top < l.bottom; };
 export let sidebarKey = "", sidebarPressed = false, sidebarPending = false;
 export function renderSidebar() {
   for (const f of hooks.sideRender) f();
@@ -143,6 +147,7 @@ export function renderSidebar() {
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
   const on = list.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
   const back = on ? buttonOf(on) : "", rows = () => [...list.querySelectorAll<HTMLElement>(".thread")], nth = on ? rows().findIndex((r) => r.parentElement!.contains(on)) : -1;
+  const seen = !!on && inSight(on, list);
   list.innerHTML = "";
   // (Pinned, then Recent, as chat apps list them; each chat its ⋯ menu: Rename, Pin, Delete)
   const all = [...state.threads].reverse(), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned);
@@ -193,7 +198,12 @@ export function renderSidebar() {
     }
   }
   // (its chat deleted: the next one's row, or the last; with none, New chat)
-  if (back) (buttonLike(back) ?? (nth < 0 ? null : rows()[nth] ?? rows().at(-1) ?? $("#new")))?.focus({ preventScroll: true });
+  if (back) {
+    const to = buttonLike(back) ?? (nth < 0 ? null : rows()[nth] ?? rows().at(-1) ?? $("#new"));
+    to?.focus({ preventScroll: true });
+    // (in sight before, and moved in the list, as when it's pinned: still in sight)
+    if (to && seen && list.contains(to) && rows().findIndex((r) => r.parentElement!.contains(to)) !== nth) to.scrollIntoView({ block: "nearest" });
+  }
   /** The agents waiting for the person, on every host, the one waiting longest first: a click shows its chat with its
    *  questions beside it. */
   function inbox() {
