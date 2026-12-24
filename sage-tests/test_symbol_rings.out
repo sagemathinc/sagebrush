@@ -1,0 +1,292 @@
+== Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Univariate Polynomial Ring in w over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+== Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Univariate Polynomial Ring in t over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+== Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Multivariate Polynomial Ring in z, w over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + w; -y + w; y*w; True; False | Multivariate Polynomial Ring in y, z, w over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + w; y - w; y*w; True; False | Multivariate Polynomial Ring in y, z, w over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y*z + z + 1; -y*z + z - 1; y*z^2 + z; True; False | Multivariate Polynomial Ring in y, z, w over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+2*z; 0; z^2; True; True | Multivariate Polynomial Ring in y, z, w over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+w + 1; w - 1; w; True; False | Multivariate Polynomial Ring in y, z, w over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Multivariate Polynomial Ring in y, z, t over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + t; -y + t; y*t; True; False | Multivariate Polynomial Ring in y, z, t over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + t; y - t; y*t; True; False | Multivariate Polynomial Ring in y, z, t over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y*z + y + 1; -y*z + y - 1; y^2*z + y; True; False | Multivariate Polynomial Ring in y, z, t over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + z; y - z; y*z; True; False | Multivariate Polynomial Ring in y, z, t over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+t + 1; t - 1; t; True; False | Multivariate Polynomial Ring in y, z, t over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Multivariate Polynomial Ring in t, w over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+== Multivariate Polynomial Ring in y, z, t over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Multivariate Polynomial Ring in t, w over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + w; -y + w; y*w; True; False | Multivariate Polynomial Ring in y, z, t, w over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + w; y - w; y*w; True; False | Multivariate Polynomial Ring in y, z, t, w over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y*t + t + 1; -y*t + t - 1; y*t^2 + t; True; False | Multivariate Polynomial Ring in y, z, t, w over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+2*t; 0; t^2; True; True | Multivariate Polynomial Ring in y, z, t, w over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+w + 1; w - 1; w; True; False | Multivariate Polynomial Ring in y, z, t, w over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+2*y; 0; y^2; True; True | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+2*y; 0; y^2; True; True | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y*z + y + 1; -y*z + y - 1; y^2*z + y; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + z; y - z; y*z; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + 1; y - 1; y; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + z; -y + z; y*z; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + z; y - z; y*z; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y*z + z + 1; -y*z + z - 1; y*z^2 + z; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+2*z; 0; z^2; True; True | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+z + 1; z - 1; z; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Multivariate Polynomial Ring in y, w, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + z; -y + z; y*z; True; False | Multivariate Polynomial Ring in y, w, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + z; y - z; y*z; True; False | Multivariate Polynomial Ring in y, w, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y*z + y + 1; -y*z + y - 1; y^2*z + y; True; False | Multivariate Polynomial Ring in y, w, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + z; y - z; y*z; True; False | Multivariate Polynomial Ring in y, w, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+z + 1; z - 1; z; True; False | Multivariate Polynomial Ring in y, w, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Univariate Polynomial Ring in w over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+== Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Multivariate Polynomial Ring in z, w over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+== Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + z; -y + z; y*z; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + z; y - z; y*z; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y*z + y + 1; -y*z + y - 1; y^2*z + y; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + z; y - z; y*z; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+z + 1; z - 1; z; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Multivariate Polynomial Ring in z, w over Symbolic Ring
+y + w; -y + w; y*w; True; False | Multivariate Polynomial Ring in y, z, w over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + w; y - w; y*w; True; False | Multivariate Polynomial Ring in y, z, w over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y*z + z + 1; -y*z + z - 1; y*z^2 + z; True; False | Multivariate Polynomial Ring in y, z, w over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+2*z; 0; z^2; True; True | Multivariate Polynomial Ring in y, z, w over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+w + 1; w - 1; w; True; False | Multivariate Polynomial Ring in y, z, w over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Univariate Polynomial Ring in x over Symbolic Ring
+y + x; -y + x; x*y; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + x; y - x; x*y; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y*z + x + 1; -y*z + x - 1; x*y*z + x; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+z + x; -z + x; x*z; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+x + 1; x - 1; x; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Univariate Polynomial Ring in y over Symbolic Ring
+2*y; 0; y^2; True; True | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+2*y; 0; y^2; True; True | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y*z + y + 1; -y*z + y - 1; y^2*z + y; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + z; y - z; y*z; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + 1; y - 1; y; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Multivariate Polynomial Ring in y, z over Symbolic Ring
+y + z; -y + z; y*z; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + z; y - z; y*z; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y*z + y + 1; -y*z + y - 1; y^2*z + y; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + z; y - z; y*z; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+z + 1; z - 1; z; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Multivariate Polynomial Ring in y, z, t over Symbolic Ring
+y + t; -y + t; y*t; True; False | Multivariate Polynomial Ring in y, z, t over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + t; y - t; y*t; True; False | Multivariate Polynomial Ring in y, z, t over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y*z + y + 1; -y*z + y - 1; y^2*z + y; True; False | Multivariate Polynomial Ring in y, z, t over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + z; y - z; y*z; True; False | Multivariate Polynomial Ring in y, z, t over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+t + 1; t - 1; t; True; False | Multivariate Polynomial Ring in y, z, t over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Univariate Polynomial Ring in w over Symbolic Ring
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+== Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Multivariate Polynomial Ring in y, z over Symbolic Ring
+y + z; -y + z; y*z; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + z; y - z; y*z; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y^2 + y + 1; -y^2 + y - 1; y^3 + y; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+2*y; 0; y^2; True; True | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+z + 1; z - 1; z; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Multivariate Polynomial Ring in x, y over Symbolic Ring
+2*y; 0; y^2; True; True | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+2*y; 0; y^2; True; True | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y^2 + x + 1; -y^2 + x - 1; x*y^2 + x; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + x; -y + x; x*y; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + 1; y - 1; y; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Univariate Polynomial Ring in z over Symbolic Ring
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+== Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Univariate Polynomial Ring in x over Symbolic Ring
+y + x; -y + x; x*y; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + x; y - x; x*y; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y^2 + x + 1; -y^2 + x - 1; x*y^2 + x; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + x; -y + x; x*y; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+x + 1; x - 1; x; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Univariate Polynomial Ring in y over Symbolic Ring
+2*y; 0; y^2; True; True | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+2*y; 0; y^2; True; True | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y^2 + y + 1; -y^2 + y - 1; y^3 + y; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+2*y; 0; y^2; True; True | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + 1; y - 1; y; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Multivariate Polynomial Ring in z, w over Symbolic Ring
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+== Multivariate Polynomial Ring in y, w, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Multivariate Polynomial Ring in z, w over Symbolic Ring
+y + w; -y + w; y*w; True; False | Multivariate Polynomial Ring in y, w, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + w; y - w; y*w; True; False | Multivariate Polynomial Ring in y, w, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y*z + z + 1; -y*z + z - 1; y*z^2 + z; True; False | Multivariate Polynomial Ring in y, w, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+2*z; 0; z^2; True; True | Multivariate Polynomial Ring in y, w, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+w + 1; w - 1; w; True; False | Multivariate Polynomial Ring in y, w, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Multivariate Polynomial Ring in x, y over Symbolic Ring
+x + y; -x + y; x*y; True; False | Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+x + y; x - y; x*y; True; False | Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+x*y + x + 1; -x*y + x - 1; x^2*y + x; True; False | Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+x + y; x - y; x*y; True; False | Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + 1; y - 1; y; True; False | Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Univariate Polynomial Ring in x over Symbolic Ring
+x + x; -x + x; x*x; True; False | Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+x + x; x - x; x*x; True; False | Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+x*y + x + 1; -x*y + x - 1; x*x*y + x; True; False | Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + x; -y + x; x*y; True; False | Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+x + 1; x - 1; x; True; False | Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Multivariate Polynomial Ring in y, z over Symbolic Ring
+x + z; -x + z; x*z; True; False | Multivariate Polynomial Ring in x, y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+x + z; x - z; x*z; True; False | Multivariate Polynomial Ring in x, y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+x*y + y + 1; -x*y + y - 1; x*y^2 + y; True; False | Multivariate Polynomial Ring in x, y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+2*y; 0; y^2; True; True | Multivariate Polynomial Ring in x, y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+z + 1; z - 1; z; True; False | Multivariate Polynomial Ring in x, y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Multivariate Polynomial Ring in y, z over Rational Field
+y + z; -y + z; z*y; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + z; y - z; z*y; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y*z + y + 1; -y*z + y - 1; y*y*z + y; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+z + y; -z + y; y*z; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+z + 1; z - 1; z; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Univariate Polynomial Ring in w over Rational Field
+y + w; -y + w; w*y; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + w; y - w; w*y; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y*z + w + 1; -y*z + w - 1; w*y*z + w; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+z + w; -z + w; w*z; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+w + 1; w - 1; w; True; False | Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Univariate Polynomial Ring in y over Rational Field
+y + y; -y + y; y*y; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + y; y - y; y*y; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y^2 + y + 1; -y^2 + y - 1; y*y^2 + y; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + y; -y + y; y*y; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + 1; y - 1; y; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Univariate Polynomial Ring in z over Rational Field
+y + z; -y + z; z*y; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + z; y - z; z*y; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y^2 + z + 1; -y^2 + z - 1; z*y^2 + z; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + z; -y + z; z*y; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+z + 1; z - 1; z; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Multivariate Polynomial Ring in x, y over Rational Field
+y + y; -y + y; y*y; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + y; y - y; y*y; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y^2 + x + 1; -y^2 + x - 1; x*y^2 + x; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + x; -y + x; x*y; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+y + 1; y - 1; y; True; False | Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+== Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Multivariate Polynomial Ring in y, z over Finite Field of size 5
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+== Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+== Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+== Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Univariate Polynomial Ring in w over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+== Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring / Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+TypeError; TypeError; TypeError; TypeError; TypeError | 
+y + w 2*z 0 False y + t y + t True False
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+True True True True
+[((0, 0), y), ((1, 0), 1)] [((0, 0), y), ((1, 0), 1)]
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field / Univariate Polynomial Ring in x over Symbolic Ring True
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field / Univariate Polynomial Ring in y over Symbolic Ring True
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field / Multivariate Polynomial Ring in x, y over Symbolic Ring True
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field / Multivariate Polynomial Ring in y, x over Symbolic Ring True
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field / Multivariate Polynomial Ring in y, z over Symbolic Ring True
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field / Multivariate Polynomial Ring in x, y, z over Symbolic Ring True
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field / Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring True
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field / Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring True
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field / Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Univariate Polynomial Ring in x over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Univariate Polynomial Ring in y over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Multivariate Polynomial Ring in x, y over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Multivariate Polynomial Ring in y, x over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Multivariate Polynomial Ring in y, z over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Multivariate Polynomial Ring in x, y, z over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field / Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Integer Ring / Univariate Polynomial Ring in x over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Integer Ring / Univariate Polynomial Ring in y over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Integer Ring / Multivariate Polynomial Ring in x, y over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Integer Ring / Multivariate Polynomial Ring in y, x over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Integer Ring / Multivariate Polynomial Ring in y, z over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Integer Ring / Multivariate Polynomial Ring in x, y, z over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Integer Ring / Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Integer Ring / Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Integer Ring / Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Algebraic Field / Univariate Polynomial Ring in x over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Algebraic Field / Univariate Polynomial Ring in y over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Algebraic Field / Multivariate Polynomial Ring in x, y over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Algebraic Field / Multivariate Polynomial Ring in y, x over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Algebraic Field / Multivariate Polynomial Ring in y, z over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Algebraic Field / Multivariate Polynomial Ring in x, y, z over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Algebraic Field / Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Algebraic Field / Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Algebraic Field / Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring True
+Multivariate Polynomial Ring in x, y over Rational Field / Univariate Polynomial Ring in x over Symbolic Ring True
+Multivariate Polynomial Ring in x, y over Rational Field / Univariate Polynomial Ring in y over Symbolic Ring True
+Multivariate Polynomial Ring in x, y over Rational Field / Multivariate Polynomial Ring in x, y over Symbolic Ring True
+Multivariate Polynomial Ring in x, y over Rational Field / Multivariate Polynomial Ring in y, x over Symbolic Ring True
+Multivariate Polynomial Ring in x, y over Rational Field / Multivariate Polynomial Ring in y, z over Symbolic Ring True
+Multivariate Polynomial Ring in x, y over Rational Field / Multivariate Polynomial Ring in x, y, z over Symbolic Ring True
+Multivariate Polynomial Ring in x, y over Rational Field / Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring True
+Multivariate Polynomial Ring in x, y over Rational Field / Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring True
+Multivariate Polynomial Ring in x, y over Rational Field / Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring True
+Univariate Polynomial Ring in y over Rational Field / Univariate Polynomial Ring in x over Symbolic Ring True
+Univariate Polynomial Ring in y over Rational Field / Univariate Polynomial Ring in y over Symbolic Ring True
+Univariate Polynomial Ring in y over Rational Field / Multivariate Polynomial Ring in x, y over Symbolic Ring True
+Univariate Polynomial Ring in y over Rational Field / Multivariate Polynomial Ring in y, x over Symbolic Ring True
+Univariate Polynomial Ring in y over Rational Field / Multivariate Polynomial Ring in y, z over Symbolic Ring True
+Univariate Polynomial Ring in y over Rational Field / Multivariate Polynomial Ring in x, y, z over Symbolic Ring True
+Univariate Polynomial Ring in y over Rational Field / Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring True
+Univariate Polynomial Ring in y over Rational Field / Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring True
+Univariate Polynomial Ring in y over Rational Field / Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring True
