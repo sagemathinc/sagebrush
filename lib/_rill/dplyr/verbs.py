@@ -1,6 +1,6 @@
 """dplyr's smaller verbs (dplyr 1.2.1): distinct(), transmute(), rename(), rename_with(), relocate(), pull(), slice()
 and its helpers, and group_keys(), group_size(), group_indices(), n_groups() and group_split(), as black
-boxes on R 4.5.3 give them (rill-tests/dplyr/test_13.R)."""
+boxes on R 4.5.3 give them (rill-tests/dplyr/test_23.R)."""
 
 import math
 import re
@@ -487,7 +487,7 @@ def _slice_extreme(fn, largest):
             given["order_by"] = dots.pop(0)[1]
         if dots or "order_by" not in given:
             raise NotSupported("%s() with these arguments" % fn)
-        # (evaluated in this order: dplyr 1.2.1, test_13.R)
+        # (evaluated in this order: dplyr 1.2.1, test_23.R)
         ties = _flag(sess, given["with_ties"], fn + "(with_ties =)") if "with_ties" in given else True
         na_rm = _flag(sess, given["na_rm"], fn + "(na_rm =)") if "na_rm" in given else False
         size = _count_of(sess, given, fn, call)

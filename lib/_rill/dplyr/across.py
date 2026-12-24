@@ -251,7 +251,7 @@ def _by_name(sess, e, params):
         return _by_name(sess, e.args[1][1], params)
     args = [a for _, a in e.args]
     if fn is not None and fn.split("::")[-1] == "case_when" and not isinstance(sess._binding(fn, sess.frame)[0], RClosure):
-        # (it computes its formulas' two sides, rill-tests/dplyr/test_12.R's case-when-in-verbs)
+        # (it computes its formulas' two sides, rill-tests/dplyr/test_22.R's case-when-in-verbs)
         args = [s for a in args for s in ([b for _, b in a.args] if _calls(a, "~") else [a])]
     if fn == "ls":
         return True

@@ -55,7 +55,7 @@
    "stdout": "Must use existing variables.\n✖ `nosuch` not found in `.data`. \nMust use existing variables.\n✖ `nosuch` not found in `.data`.\n✖ `other` not found in `.data`. \nℹ In argument: `nosuch + 1`.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `k = nosuch`.\nCaused by error:\n! object 'nosuch' not found \nThe `.keep` argument is not supported. \nCan't rename columns that don't exist.\n✖ Column `nosuch` doesn't exist. \nNames must be unique.\n✖ These names are duplicated:\n  * \"y\" at locations 2 and 3. \nAll renaming inputs must be named. \nCan't rename columns that don't exist.\nℹ Location 9 doesn't exist.\nℹ There are only 3 columns. \n`.fn` must return a vector of length 2, not 1. \n`.fn` must return a character vector, not an integer vector. \nCan't rename variables in this context. \nCan't supply both `.before` and `.after`. \nCan't select columns that don't exist.\n✖ Column `nosuch` doesn't exist. \nCan't extract columns that don't exist.\n✖ Column `nosuch` doesn't exist. \nCan't extract columns past the end.\nℹ Location 9 doesn't exist.\nℹ There are only 3 columns. \nℹ In argument: `nosuch`.\nCaused by error:\n! object 'nosuch' not found \n"
   }
  ],
- "file": "rill-tests/dplyr/test_10.R",
+ "file": "rill-tests/dplyr/test_23.R",
  "format": "rill-out",
  "v": 1
 }

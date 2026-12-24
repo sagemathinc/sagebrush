@@ -37,7 +37,7 @@
    "stdout": "ℹ In argument: `k = stop(\"aa bbb cc dddd e ffff gg hhh iiiii jj kkk lll\n  mm nnnnn ooo p\")`.\nCaused by error:\n! aa bbb cc dddd e ffff gg hhh iiiii jj kkk lll mm nnnnn ooo p \nℹ In argument: `k = c(\"aa bbb cc dddd e ffff gg\", \"hhh iiiii jj kkk lll\n  mm nnnnn ooo pp qqqq\")`.\nCaused by error:\n! `k` must be size 1, not 2.\nℹ To return more or less than 1 row per group, use `reframe()`. \nℹ In argument: `z = stop(\"q\")`.\nℹ In group 1: `k = \"a rather long group name here\"`, `k2 = \"a third long\n  name\"`.\nCaused by error:\n! q \nℹ In argument: `k = stop(\"aa bbb cc dddd e ffff gg hhh iiiii jj kkk lll mm nnnnn ooo pp qqqq rrr ss tttt uuu vv\n  www xxxx yyy zz aaa\")`.\nCaused by error:\n! aa bbb cc dddd e ffff gg hhh iiiii jj kkk lll mm nnnnn ooo pp qqqq rrr ss tttt uuu vv www xxxx yyy zz aaa \n"
   }
  ],
- "file": "rill-tests/dplyr/test_11.R",
+ "file": "rill-tests/dplyr/test_21.R",
  "format": "rill-out",
  "v": 1
 }
