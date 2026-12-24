@@ -6160,6 +6160,17 @@ class RealIntervalField_:
         30
     """
 
+    def __getitem__(self, names):
+        """A ring over this one: RIF[['w']], power series in w.
+
+        EXAMPLES::
+
+            sage: RIF[['w']]
+            Power Series Ring in w over Real Interval Field with 53 bits of precision
+        """
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
+
     def __init__(self, prec):
         self._prec = prec
 
