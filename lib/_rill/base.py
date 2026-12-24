@@ -1976,6 +1976,8 @@ def _lazy(module, name):
             from .workspace import ENTRIES
         elif module == "lm":
             from .lm import ENTRIES
+        elif module == "modelparts":
+            from .modelparts import ENTRIES
         elif module == "warnings":
             from .warnings import ENTRIES
         elif module == "specfn":
@@ -2177,6 +2179,7 @@ _FRAME_FUNCTIONS = (
     ("anyNA", Primitive("x", "recursive", least=1)),
     ("complete.cases", Closure(DOTS)),
     ("na.omit", Closure("object", DOTS, required=("object",))),
+    ("na.exclude", Closure("object", DOTS, required=("object",))),
     ("anyDuplicated", Closure("x", "incomparables", DOTS, "fromLast", required=("x",))),
     ("as.data.frame", Closure("x", "row.names", "optional", DOTS, "stringsAsFactors", "nm", "responseName", required=("x",))),
     ("expand.grid", Closure(DOTS, "KEEP.OUT.ATTRS", "stringsAsFactors")),
@@ -3005,6 +3008,8 @@ _of_complete_cases = _lazy("dfops", "complete.cases")
 BUILTINS["complete.cases"] = _of_complete_cases
 _of_na_omit = _lazy("dfops", "na.omit")
 BUILTINS["na.omit"] = _of_na_omit
+_of_na_exclude = _lazy("dfops", "na.exclude")
+BUILTINS["na.exclude"] = _of_na_exclude
 _of_anyDuplicated = _lazy("dfops", "anyDuplicated")
 BUILTINS["anyDuplicated"] = _of_anyDuplicated
 _of_as_data_frame = _lazy("dfops", "as.data.frame")
@@ -3173,6 +3178,28 @@ FORMALS["sign"] = Primitive("x")
 BUILTINS["cor"] = cor_
 BUILTINS["cov"] = cov_
 BUILTINS["lm"] = lm_
+# (a fitted model's parts, modelparts.py; what falls to their dots is read only where a method has it)
+coef_ = _lazy("modelparts", "coef")
+BUILTINS["coef"] = coef_
+coefficients_ = _lazy("modelparts", "coefficients")
+BUILTINS["coefficients"] = coefficients_
+fitted_ = _lazy("modelparts", "fitted")
+BUILTINS["fitted"] = fitted_
+fitted_values_ = _lazy("modelparts", "fitted.values")
+BUILTINS["fitted.values"] = fitted_values_
+residuals_ = _lazy("modelparts", "residuals")
+BUILTINS["residuals"] = residuals_
+resid_ = _lazy("modelparts", "resid")
+BUILTINS["resid"] = resid_
+deviance_ = _lazy("modelparts", "deviance")
+BUILTINS["deviance"] = deviance_
+FORMALS["coef"] = Closure("object", DOTS)
+FORMALS["coefficients"] = Closure("object", DOTS)
+FORMALS["fitted"] = Closure("object", DOTS)
+FORMALS["fitted.values"] = Closure("object", DOTS)
+FORMALS["residuals"] = Closure("object", DOTS)
+FORMALS["resid"] = Closure("object", DOTS)
+FORMALS["deviance"] = Closure("object", DOTS)
 BUILTINS["dnorm"] = dnorm_
 BUILTINS["set.seed"] = set_seed_
 BUILTINS["runif"] = runif_

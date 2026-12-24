@@ -5,7 +5,7 @@ The fit is lib/_rill/qr.py's Householder QR with R's limited pivoting (rank, piv
 aliased columns as R reports them).  The design matrix is built here for the models whose terms are numeric
 variables (main effects, an intercept or not); factors, interactions and transformed terms wait for
 model.frame and model.matrix, and are refused.  Rows with a missing value in any variable are dropped, as R's
-default na.action (na.omit) drops them.
+default na.action (na.omit) drops them, or na.exclude, whose residuals and fitted values modelparts.py pads.
 
 An lm object is a list as R's: coefficients, residuals, effects, rank, fitted.values, assign, qr (a "qr" list:
 the decomposition, qraux, pivot, tol, rank), df.residual, call and terms, class "lm".
@@ -14,9 +14,9 @@ the decomposition, qraux, pivot, tol, rank), df.residual, call and terms, class 
 import math
 
 from . import fmt, mem
-from .eval import PLAIN, NotSupported, RError, method_call
+from .eval import PLAIN, LazyArg, NotSupported, RError, force_arg, method_call
 from .qr import coef, decompose, qty, residuals
-from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
+from .values import MISSING, NULL, Lang, RBuiltin, RList, RVector, Sym, sym
 
 LM_FORMALS = ("formula", "data", "subset", "weights", "na.action", "method", "model", "x", "y", "qr", "singular.ok",
               "contrasts", "offset")
@@ -82,9 +82,10 @@ def _has_dot(e):
     return isinstance(e, Lang) and any(_has_dot(a) for _, a in e.args)
 
 
-def _design(sess, terms, data, call):
+def _design(sess, terms, data, call, then=None):
     """The model's variables, checked, and the design's size: (values, exprs, labels, attrs, n, p); _build makes
-    (y, the columns of X, their names, assign, the row names) after dropping incomplete rows."""
+    (y, the columns of X, their names, assign, the row names) after dropping incomplete rows.  then: called once the
+    variables have been read, before they are compared."""
     attrs = terms.attrs
     if attrs["response"].data[0] != 1:
         raise NotSupported("lm() without a response")
@@ -95,6 +96,8 @@ def _design(sess, terms, data, call):
     if fmt.deparse(exprs[0]) in labels:
         raise NotSupported("lm() with the response on the right-hand side")
     values = [_variable(sess, e, data) for e in exprs]
+    if then is not None:
+        then()
     n = None
     for e, v in zip(exprs, values):
         if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double") or _is_factor(v):
@@ -159,13 +162,32 @@ def _model_frame(frame, rows, terms):
 
 # ---------------------------------------------------------------- lm()
 
+def _na_action(sess, v):
+    """lm()'s na.action: the function na.omit or na.exclude, or its name as a string; both drop rows with a missing value, and the
+    component na.action has the class "omit" or "exclude" (help(na.fail)).  Without a missing value there is no such
+    component ("mp-exclude-none")."""
+    actions = {"na.omit": "omit", "na.exclude": "exclude"}
+    e = v.expr if isinstance(v, LazyArg) else None
+    if isinstance(e, Sym) and e.name in ("na.fail", "na.pass"):
+        raise NotSupported("lm(na.action = %s)" % e.name)
+    v = force_arg(sess, v)
+    if isinstance(v, RBuiltin) and v.name in actions:
+        return actions[v.name]
+    if isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] in actions:
+        return actions[v.data[0]]
+    raise NotSupported("lm() with this na.action =")
+
+
 def lm(sess, call, args):
     formula = data = None
+    action, dropping = None, ["omit"]
     for name, v in args:
         if name == "formula":
             formula = v
         elif name == "data":
             data = v
+        elif name == "na.action":
+            action = v
         else:
             raise NotSupported("lm(%s =)" % name if name else "lm() with more arguments")
     from .formula import is_formula, terms_formula
@@ -177,14 +199,18 @@ def lm(sess, call, args):
         raise NotSupported("lm(data =) other than a data frame")
     terms = terms_formula(formula, False, call)
     _check_lookup(sess, formula, terms, data)
-    values, exprs, labels, attrs, nv, p = _design(sess, terms, data, call)
+    def act():
+        # (na.action is read after the variables: "mp5-action-order")
+        if action is not None:
+            dropping[0] = _na_action(sess, action)
+    values, exprs, labels, attrs, nv, p = _design(sess, terms, data, call, act)
     # (the whole peak, reserved before the design is built: the variables' complete-case copies, the design, the
     # QR's working copy and its reflections, and the fit's vectors)
     with mem.reserve(0, "double", ((len(values) + 4 * (p + 2)) * nv, "double")):
-        return _fit(sess, call, args, terms, data, values, exprs, labels, attrs, nv, p)
+        return _fit(sess, call, args, terms, data, values, exprs, labels, attrs, nv, p, dropping[0])
 
 
-def _fit(sess, call, args, terms, data, values, exprs, labels, attrs, nv, p):
+def _fit(sess, call, args, terms, data, values, exprs, labels, attrs, nv, p, dropping):
     y, X, xnames, assign, rows, dropped, frame = _build(values, exprs, labels, attrs, data, nv, p, call)
     n = len(y)
     if n == 0:
@@ -220,9 +246,9 @@ def _fit(sess, call, args, terms, data, values, exprs, labels, attrs, nv, p):
         ("assign", RVector("integer", assign)),
         ("qr", qr_list),
         ("df.residual", RVector("integer", [n - q.rank]))] + ([
-        # (the rows na.omit dropped, as R's lm keeps them)
+        # (the rows na.omit or na.exclude dropped, as R's lm keeps them)
         ("na.action", RVector("integer", [i for i, _ in dropped], {"names": RVector("character", [r for _, r in dropped]),
-                                                                   "class": _chr("omit")}))] if dropped else []) + [
+                                                                   "class": _chr(dropping)}))] if dropped else []) + [
         ("xlevels", RList([], {"names": RVector("character", [])})),
         ("call", matched),
         ("terms", terms),
@@ -397,7 +423,7 @@ def summary_lm(sess, obj, call=None):
     k = len(rows)
     table = RVector("double", est + se + tv + pv, {
         "dim": RVector("integer", [k, 4]),
-        "dimnames": RList([RVector("character", rows),
+        "dimnames": RList([RVector("character", rows) if rows else NULL,
                            RVector("character", ["Estimate", "Std. Error", "t value", "Pr(>|t|)"])])})
     aliased = RVector("logical", [c is None for c in coefs.data], {"names": RVector("character", names)})
     pairs = [("call", _get(obj, "call")), ("terms", terms), ("residuals", resid), ("coefficients", table),
@@ -408,9 +434,16 @@ def summary_lm(sess, obj, call=None):
         pairs.append(("fstatistic", RVector("double", [fstat, float(numdf), float(rdf)],
                                             {"names": RVector("character", ["value", "numdf", "dendf"])})))
     kept_names = RVector("character", rows)
-    pairs.append(("cov.unscaled", RVector("double", [cov[i][j] for j in range(rank) for i in range(rank)],
-                                          {"dim": RVector("integer", [rank, rank]),
-                                           "dimnames": RList([kept_names, kept_names])})))
+    square = {"dim": RVector("integer", [rank, rank])}
+    if rank:
+        square["dimnames"] = RList([kept_names, kept_names])
+    pairs.append(("cov.unscaled", RVector("double", [cov[i][j] for j in range(rank) for i in range(rank)], square)))
+    if not rank:
+        # (a fit without a coefficient left: another order, and the rows dropped aren't said, so an na.exclude's aren't
+        # put back: "mp5-rank-zero")
+        parts = dict(pairs)
+        return _named_list([(k, parts[k]) for k in ("call", "terms", "aliased", "residuals", "df", "coefficients", "sigma",
+                                                    "adj.r.squared", "r.squared", "cov.unscaled")], ("summary.lm",))
     na = _get(obj, "na.action")
     if na is not NULL:
         pairs.append(("na.action", na))
@@ -452,7 +485,7 @@ def print_summary_lm(sess, v, digits=None):
         write("\nCoefficients: (%d not defined because of singularities)\n" % nsing)
         # (the full table, an aliased coefficient's row NA, in the coefficients' order)
         k = table.attrs["dim"].data[0]
-        rows = table.attrs["dimnames"].data[0].data
+        rows = table.attrs["dimnames"].data[0].data if k else []
         allnames = _get(v, "aliased").attrs["names"].data
         cols = [table.data[j * k:(j + 1) * k] for j in range(4)]
         full = [[None] * len(allnames) for _ in range(4)]

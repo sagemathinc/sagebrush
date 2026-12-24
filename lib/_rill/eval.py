@@ -94,12 +94,14 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get
 SPREAD_ORDER = {"cor": ("use", "method", "y", "x"), "cov": ("use", "method", "y", "x"), "var": ("na.rm", "use", "x", "y"),
                 "sd": ("na.rm", "x")}
 LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "det", "as.table", "aggregate", "plot", "boxplot",
-             "seq", "merge", "weighted.mean"} | CALLBACK_DOTS
+             "seq", "merge", "weighted.mean",
+             # (a fitted model's parts: residuals(fit, foo = stop("x")) never reads foo, modelparts.py)
+             "coef", "coefficients", "fitted", "fitted.values", "residuals", "resid", "deviance"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
 # (as.difftime of numbers never reads format and tz, and units only once tim is known to be numbers, R 4.5.3)
 LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime": {"format", "units", "tz"},
-                "xtabs": {"subset", "na.action"}, "ftable": {"subset"},
+                "xtabs": {"subset", "na.action"}, "lm": {"na.action"}, "ftable": {"subset"},
                 # (x, w, na.rm, however the call is written: stats/test_41 weighted-argument-order)
                 "weighted.mean": {"w", "na.rm"},
                 # (read in an order of its own, or never: df/test_89.R merge-reads-*)
@@ -286,8 +288,9 @@ _SHOWN = frozenset(("print", "format", "summary"))
 
 
 class _DefaultCall(ShownCall):
-    """A call of a builtin as a generic's default method: it doesn't look for a method of the user's again."""
-    __slots__ = ()
+    """A call of a builtin as a generic's default method: it doesn't look for a method of the user's again.  classes: the
+    object's classes from the one whose method it stands for on, [] for the default (methcall._Method.classes)."""
+    __slots__ = ("classes",)
 
 
 class _Exits(collections.deque):

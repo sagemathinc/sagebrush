@@ -276,16 +276,24 @@ def _rows(df, keep):
         return _pick(df, index, MISSING, False, None)
 
 
-def na_omit(sess, call, args):
+def na_omit(sess, call, args, kind="omit"):
     """na.omit(x): x without its missing values, or a data frame without the rows that have one; attribute na.action
-    says which (none when nothing is missing, and none for dates)."""
+    says which (none when nothing is missing, and none for dates).  kind: its class, "exclude" for na.exclude(x)."""
     if len(args) != 1:
-        raise NotSupported("na.omit() with more arguments")
+        raise NotSupported("na.%s() with more arguments" % kind)
     x = args[0][1]
+    from .s3 import dispatch_class, find_method
+    for c in dispatch_class(x) + ["default"]:
+        # (a method of the program's own comes before R's default, and R has one of its own for a data frame:
+        # "mp5-exclude-own-refused")
+        if find_method(sess, "na.%s.%s" % (kind, c), sess.frame) is not None:
+            raise NotSupported("the method na.%s.%s() of the program's own" % (kind, c))
+        if c == "data.frame":
+            break
     if x is NULL or isinstance(x, RList) and not _frame(x):
         return x
     if isinstance(x, RVector) and x.attrs and "dim" in x.attrs or not isinstance(x, (RVector, RList)):
-        raise NotSupported("na.omit() of this kind of value")
+        raise NotSupported("na.%s() of this kind of value" % kind)
     frame = isinstance(x, RList)
     if frame:
         n = nrow_of(x)
@@ -312,7 +320,7 @@ def na_omit(sess, call, args):
         action = RVector("integer", [i + 1 for i in omitted], {})
         if names is not None:
             action.attrs["names"] = RVector("character", [str(names.data[i]) for i in omitted])
-        action.attrs["class"] = RVector("character", ["omit"])
+        action.attrs["class"] = RVector("character", [kind])
         if frame:
             out = _rows(x, kept)
             out.attrs = {"names": out.attrs["names"], **others, "row.names": out.attrs["row.names"],
@@ -325,7 +333,7 @@ def na_omit(sess, call, args):
             attrs = {"names": RVector("character", [names.data[i] for i in kept]), **attrs}
         if not _is_time_column(x):
             if set(x.attrs or ()) - {"names"}:
-                raise NotSupported("na.omit() of a value of this class")
+                raise NotSupported("na.%s() of a value of this class" % kind)
             attrs["na.action"] = action
         return RVector(out.type, out.data, attrs or None)
 
@@ -1000,6 +1008,7 @@ def handler(name, args):
 
 
 ENTRIES = {"as.matrix": as_matrix_, "data.matrix": data_matrix, "anyNA": any_na, "complete.cases": complete_cases,
-           "na.omit": na_omit, "anyDuplicated": any_duplicated, "as.data.frame": as_data_frame,
+           "na.omit": na_omit, "na.exclude": lambda sess, call, args: na_omit(sess, call, args, "exclude"),
+           "anyDuplicated": any_duplicated, "as.data.frame": as_data_frame,
            "expand.grid": expand_grid, "stack": stack, "unstack": unstack, "is.data.frame": is_data_frame,
            "NROW": _extent(0), "NCOL": _extent(1)}

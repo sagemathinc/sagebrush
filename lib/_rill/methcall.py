@@ -40,7 +40,10 @@ class _Method(_Entry):
         own = name == self.generic
         # (`[`'s own error after a NextMethod() comes without its call)
         shown = PLAIN if own and name in ("[", "[[") else values_call(name, call_args(self.call))
-        return sess._enter_builtin(name, (_DefaultCall if own else ShownCall)(sym(name), self.actuals, shown), konts)
+        call = (_DefaultCall if own else ShownCall)(sym(name), self.actuals, shown)
+        if own:
+            call.classes = self.classes
+        return sess._enter_builtin(name, call, konts)
 
 
 class _Unmatched:

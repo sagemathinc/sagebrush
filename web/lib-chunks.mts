@@ -119,6 +119,7 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
     if (/^_rill\/(conditions|deparse|errors|evalenv|jumps|language|messages|tries|warnings)\.py$/.test(path)) return "rill-language";
     if (/^_rill\/(arrayfns|combn|everyday|moretext|noquote|onneed|runs|setops|tri|writetab)\.py$/.test(path)) return "rill-everyday"; // union, noquote and other everyday functions
     if (path === "_rill/timing.py") return "rill-timing"; // system.time, proc.time, Sys.sleep
+    if (/^_rill\/(lm|modelparts)\.py$/.test(path)) return "rill-models"; // lm, its summary, coef, fitted, residuals, deviance
     return "rill-more";
   }
   // (Sprig's files no start uses, the same way: plotting is its own group, anything else sprig-more, never mod-sprig;
