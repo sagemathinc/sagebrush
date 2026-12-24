@@ -34,7 +34,11 @@ def constant_part(e, k):
         sage: constant_part(log(1 + I*sqrt(2)), 0), constant_part(gamma(1 + I), 0)  # sagebrush only
         (log(sqrt(3)), 0.498015668118356)
     """
-    from _sage_expr import _expr
+    from _sage_expr import _deeper, _expr
+    if _deeper(e._s, 300):
+        # (the closed forms recurse)
+        c = complex(e)
+        return _expr(c.imag if k else c.real)
     box = _box(e, k)
     if box is None:
         try:

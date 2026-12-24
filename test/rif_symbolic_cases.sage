@@ -41,3 +41,10 @@ for n in [200, 2000]:
         print(n, "RecursionError")
     except Exception as err:
         print(n, type(err).__name__)
+# the real part and the floor of nested roots: 2^n steps for n levels, or the
+# engine's stack, before
+for n in [40, 140, 2000]:
+    v = chain(n)
+    print(n, abs(float(real(v)) - 1.618033988749895) < 1e-14, bool(imag(v) == 0))
+v = chain(40)
+print(floor(v), v.is_real())

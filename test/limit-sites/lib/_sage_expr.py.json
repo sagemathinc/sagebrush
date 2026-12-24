@@ -787,5 +787,25 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "an enclosure past the engine's budget: undecided, the callers go on to the other tests"
+ },
+ "lib/_sage_expr.py :: _deeper :: def _deeper(s, limit): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "the depth past which a constant's enclosure and closed parts are not tried (the engine's stack); the callers go on to the doubles, refuses nothing"
+ },
+ "lib/_sage_expr.py :: _deeper :: \"\"\"Whether the expression with the wire form s is nested deeper than limit levels (each operand is in braces).\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "the depth past which a constant's enclosure and closed parts are not tried (the engine's stack); the callers go on to the doubles, refuses nothing"
+ },
+ "lib/_sage_expr.py :: _deeper :: if s.count(\"{\") <= limit: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "the depth past which a constant's enclosure and closed parts are not tried (the engine's stack); the callers go on to the doubles, refuses nothing"
+ },
+ "lib/_sage_expr.py :: _deeper :: if depth > limit: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "the depth past which a constant's enclosure and closed parts are not tried (the engine's stack); the callers go on to the doubles, refuses nothing"
  }
 }
