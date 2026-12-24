@@ -9,7 +9,7 @@
 // can't turn speech into text, there is no mic at all. The service gives bare words: spoken.ts writes them, with the marks
 // that were said and a sentence's end at a long pause.
 
-import { beginsAfter, type Phrase, written } from "./spoken";
+import { type Phrase, written } from "./spoken";
 
 export const DICTATION_COPY = {
   start: "Dictate",
@@ -85,7 +85,8 @@ export function mountDictation(h: DictationHost) {
   let conv = "";
   let heard: Phrase[] = [];
   let interim = "";
-  /** (when the last phrase was over, and how long the pause after it was, once the next has begun) */
+  /** (when the last phrase was over, and how long the pause after it was, once the next has begun: a part the service
+   *  takes back was none) */
   let over = 0, gap: number | null = null, lang = "";
   const paused = () => (gap ??= over ? performance.now() - over : 0);
 
@@ -95,7 +96,7 @@ export function mountDictation(h: DictationHost) {
     btn.setAttribute("aria-pressed", String(listening));
     btn.setAttribute("aria-label", listening ? DICTATION_COPY.stop : DICTATION_COPY.start);
     status.hidden = !listening;
-    heardEl.textContent = !listening ? "" : written(interim ? [...heard, { text: interim, after: gap ?? 0 }] : heard, lang, beginsAfter(h.draft(conv)), false) || (/^en\b/i.test(lang) ? DICTATION_COPY.marks : "");
+    heardEl.textContent = !listening ? "" : written(interim ? [...heard, { text: interim, after: gap ?? 0 }] : heard, lang, h.draft(conv), false) || (/^en\b/i.test(lang) ? DICTATION_COPY.marks : "");
     heardEl.classList.toggle("hint", listening && !heard.length && !interim);
   }
   function start() {
@@ -128,7 +129,7 @@ export function mountDictation(h: DictationHost) {
         const text = (res[0]?.transcript ?? "").trim();
         if (text && !res.isFinal) interim = join(interim, text);
       }
-      if (interim) paused();
+      if (interim) paused(); else gap = null;
       draw();
     };
     r.onerror = (e) => {
@@ -156,7 +157,7 @@ export function mountDictation(h: DictationHost) {
     if (!r) return;
     rec = null;
     try { r.abort(); } catch {}
-    const words = written(heard, lang, beginsAfter(h.draft(conv)), true);
+    const words = written(heard, lang, h.draft(conv), true);
     heard = []; interim = "";
     draw();
     if (words) h.append(conv, words);

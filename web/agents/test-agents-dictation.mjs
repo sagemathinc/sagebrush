@@ -104,6 +104,30 @@ try {
   const d6 = await draftOf(P);
   ok(/“comma”, “period” or “new line”/.test(h6 ?? "") && h6b === "First plot it, then fit a line. Can" && d6.trim() === "First plot it, then fit a line. Can you do that?", "D6b: a mark that is said is written, a long pause ends the sentence, the next begins with a capital", { h6, h6b, d6 });
 
+  // ---- D6c: a part the service takes back is no speech: the pause around it still ends the sentence
+  const all = (...parts) => P.ev(`(window.__recs.at(-1).onresult({ resultIndex: ${Math.max(0, parts.length - 1)}, results: ${JSON.stringify(parts)}.map(([t, f]) => Object.assign([{ transcript: t }], { isFinal: f })) }), true)`);
+  const kept = () => P.ev(`Object.values(JSON.parse(localStorage.getItem('sagebrush-agents-drafts-v1') ?? '{}'))`);
+  await setDraft(P, "");
+  await clickMic(P);
+  await all(["plot the data", true]);
+  await all(["plot the data", true], ["um", false]);
+  await P.ev(`(window.__recs.at(-1).onresult({ resultIndex: 1, results: [Object.assign([{ transcript: "plot the data" }], { isFinal: true })] }), true)`);
+  await sleep(1400);
+  await all(["plot the data", true], ["then save it", true]);
+  await clickMic(P);
+  await sleep(100);
+  ok((await draftOf(P)).trim() === "Plot the data. Then save it.", "D6c: words the service takes back don't hide the pause: it ends the sentence", await draftOf(P));
+
+  // ---- D6d: what is typed already counts: a mark goes on its last word, and its sentence says what a word is
+  for (const [typed, said, want] of [["Hello ", "comma world period", "Hello, world."], ["The trial", "period ends on Friday", "The trial period ends on Friday."], ["Can you", "plot the data for me", "Can you plot the data for me?"]]) {
+    await setDraft(P, typed);
+    await clickMic(P);
+    await all([said, true]);
+    await clickMic(P);
+    await sleep(100);
+    ok((await draftOf(P)).trim() === want, `D6d: "${typed}" typed, then "${said}" said: ${want}`, await draftOf(P));
+  }
+
   // ---- D7: turned on is kept: after a reload, a click listens at once
   await P.navigate(`${site}/agents/?speed=20`);
   await sleep(1000);
@@ -211,6 +235,23 @@ try {
   await sleep(150);
   const m15 = await mic(P);
   ok(m15.aborted && m15.pressed === "false" && /a note said/.test(await P.ev(`[...document.querySelectorAll('#log .user')].at(-1)?.textContent ?? ''`)), "D15: posting a note stops listening, its words heard in the note", m15);
+
+  // ---- D16: a line break said last stays at Stop, in the box (left and come back to) and in the draft kept: the next goes on its line
+  for (const [said, br] of [["new line", "\n"], ["new paragraph", "\n\n"]]) {
+    await setDraft(P, "");
+    await clickMic(P);
+    await all([`first line ${said}`, true]);
+    await clickMic(P);
+    await sleep(500);
+    const a = await kept();
+    await P.ev(`(document.querySelector('#editor .mb-block')?.click(), document.activeElement.blur(), true)`);
+    await clickMic(P);
+    await all(["second line", true]);
+    await clickMic(P);
+    await sleep(500);
+    const b = await kept();
+    ok(a.includes(`First line${br}`) && b.includes(`First line${br}Second line`), `D16: "${said}" said last stays when dictating stops, and the next words go on after it`, { a, b });
+  }
   ok(P.errors.length === 0 && P0.errors.length === 0, "no page errors", [P.errors, P0.errors]);
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));

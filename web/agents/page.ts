@@ -237,7 +237,7 @@ const dictation = mountDictation({
   append: (chat, text) => {
     const conv = hostAgents?.nowId(chat) ?? chat; // (a new chat for a host, made there meanwhile)
     // (a mark that was said first goes on the word it's put after)
-    const join = (a: string) => (!a ? text : /\s$/.test(a) || /^[.,?!:;)”…\n]/.test(text) ? a + text : a + " " + text);
+    const join = (a: string) => (/^[.,?!:;)”…\n]/.test(text) ? a.replace(/[ \t]+$/, "") + text : !a || /[\s(“]$/.test(a) ? a + text : a + " " + text);
     if ((draftOf || current().id) === conv) {
       editor.value = join(editor.value);
       putDraft(conv, editor.value);
