@@ -235,7 +235,7 @@ function unpackFrom(L: Layout, a: Uint8Array, base: number): any[] {
 
 // (as CPython's PyFloat_Pack2: rounded once from the double, to nearest with ties to even, an overflow before or
 // after the rounding an OverflowError; a NaN without its own bits (a FloatBox's, packed above) the quiet one)
-function toHalf(x: number): number {
+export function toHalf(x: number): number {
   // (the sign bit read from the double itself: a NaN's too, an arithmetic one such as inf - inf negative here, as
   // PyFloat_Pack2 copies it; written with setFloat64, never through an array literal, whose double elements V8 may
   // store as the canonical NaN once the code is optimized)
@@ -276,7 +276,7 @@ function toHalf(x: number): number {
   }
   return sign | (e << 10) | bits;
 }
-function fromHalf(h: number): number {
+export function fromHalf(h: number): number {
   const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 0x1f, m = h & 0x3ff;
   if (e === 0) return s * m * 2 ** -24;
   if (e === 31) return m ? NaN : s * Infinity;
