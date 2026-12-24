@@ -243,3 +243,18 @@ print(a.sum(), b[8:16].hex())
 `);
   assert.equal(out, "True\n1000000\nfdffffffffffffff\n".replace("\nfd", " fd"));
 });
+
+// A native int64 array holds doubles, so its bytes aren't there to be read the other way: refused, where NumPy
+// reads them. (numpy-tests/test_view_byteorder.py has the other dtypes.)
+test("a view of a native int64 or uint64 array in the other byte order is refused, not renamed", () => {
+  const out = py(`
+import numpy as np
+for d in ('i8', 'u8'):
+    a = np.arange(3).astype(d)
+    try:
+        a.view('>' + d)
+    except NotImplementedError as e:
+        print('int64 or uint64' in str(e), a.view('<' + d).tolist(), a.astype('>' + d).tolist())
+`);
+  assert.equal(out, "True [0, 1, 2] [0, 1, 2]\n".repeat(2));
+});

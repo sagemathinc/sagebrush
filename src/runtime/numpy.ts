@@ -2113,8 +2113,22 @@ function toC(v: any): [number, number] {
   return [toNum(v), 0];
 }
 
+// a's bytes, shared, as dt's: a's dtype in the other byte order
+function swappedStorage(a: NDArray, dt: DType): any {
+  const d = a.data, unit = dt.itemsize / (dt.cplx ? 2 : 1);
+  // (they are doubles here, whose bytes aren't the integers')
+  if (isWide(dt) && d instanceof Float64Array)
+    raise(T.NotImplementedError, "ndarray.view of a native int64 or uint64 array in the other byte order is not supported yet (astype gives a converted copy)");
+  const whole = Number.isInteger(a.offset) && a.strides.every(Number.isInteger);
+  const wrap = (bytes: Uint8Array) => !isWide(dt) && dt.order !== ">" && whole && bytes.byteOffset % unit === 0
+    ? new dt.ctor(bytes.buffer, bytes.byteOffset, Math.floor(bytes.length / unit)) : byteStorage(dt, bytes, d.constant);
+  // (all the bytes: an unaligned array's need not be a whole number of elements)
+  const raw = new Uint8Array(d.buffer, d.byteOffset, d.raw?.byteLength ?? d.length * d.BYTES_PER_ELEMENT), owner = mutableStorage.get(d)?.owner;
+  return owner ? exportedStorage(owner, raw, wrap) : wrap(raw);
+}
 function dtypeView(a: NDArray, dt: DType): NDArray {
-  return viewOf(new NDArray(dt, a.data, a.shape.slice(), keepStrides(a.strides), a.offset, a.base ?? a), a);
+  const swap = dt.itemsize > 1 && (dt.order === ">") !== (a.dt.order === ">");
+  return viewOf(new NDArray(dt, swap ? swappedStorage(a, dt) : a.data, a.shape.slice(), keepStrides(a.strides), a.offset, a.base ?? a), a);
 }
 
 export function asarray(x: any, dtype: any = null): NDArray {

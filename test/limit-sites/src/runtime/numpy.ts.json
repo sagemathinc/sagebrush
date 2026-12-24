@@ -819,6 +819,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: argmax, the reduction's name"
  },
+ "src/runtime/numpy.ts :: swappedStorage :: raise(T.NotImplementedError, \"ndarray.view of a native int64 or uint64 array in the other byte order is not supported yet (astype gives a converted copy)\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "Native int64 and uint64 arrays hold doubles, so their integer bytes aren't there to be shared."
+ },
  "src/runtime/numpy.ts :: sharedArray :: if (!dt) return raise(T.NotImplementedError, `array from memoryview format '${mv.fmt}' is not supported`); #0": {
   "class": "coverage",
   "owner": "NumPy shim",

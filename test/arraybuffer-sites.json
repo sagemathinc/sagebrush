@@ -432,6 +432,7 @@
   "src/runtime/numpy.ts :: bufferBytes :: new Uint8Array ( d . buffer , d . byteOffset + buffer . offset * w , buffer . size * w ) #0": {"decl":"a766f6fa469ae9df","class":"view","reason":"A byte view of the contiguous ndarray's storage."},
   "src/runtime/numpy.ts :: bufferBytes :: new Uint8Array ( d . buffer , d . byteOffset , 0 ) #0": {"decl":"a766f6fa469ae9df","class":"view","reason":"an empty view of the array's own store"},
   "src/runtime/numpy.ts :: makeArray :: new Uint8Array ( a . data . buffer ) #0": {"decl":"5dd7b9cfe05a7d25","class":"view","reason":"A byte view of the allocated array for unaligned strides."},
+  "src/runtime/numpy.ts :: swappedStorage :: new Uint8Array ( d . buffer , d . byteOffset , d . raw ?. byteLength ?? d . length * d . BYTES_PER_ELEMENT ) #0": {"decl":"9752626ab6950bba","class":"view","reason":"A byte view of the array's own storage, to read it in the other byte order."},
   "src/runtime/numpy.ts :: storage :: new Uint8Array ( data . buffer ) #0": {"decl":"a6b915d6f666a448","class":"view","reason":"A byte view of the allocated array for non-native byte order."}
  },
 "parity": {
