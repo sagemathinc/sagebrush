@@ -187,3 +187,8 @@ print(t == [0, 1], y == [0, 1], t == vector([0, 1]), y != [0, 1])
 for n, B in [('ZZ', ZZ), ('QQ', QQ), ('RR', RR), ('K', QuadraticField(2)), ('GF(5)', GF(5)), ('SR', SR)]:
     truth('QQ[x][y] constants == ' + n, lambda: vector([y^0, 2*y^0]) == vector(B, [1, 2]))
     truth(n + ' == QQ[x][y] matrix', lambda: matrix(B, [[1, 2]]) == matrix([[y, 2]]))
+for n, r in [('QQ', QQ), ('ZZ', ZZ), ('GF(5)', GF(5)), ('K', QuadraticField(2))]:
+    u = r['x']['y'].gen()
+    truth('QQ[x][y] (y, 1) == over ' + n, lambda: vector([y, 1]) == vector([u, 1]))
+    truth('QQ[x][y] (y, 2) == over ' + n, lambda: vector([y, 2]) == vector([u, 1]))
+    truth('ZZ[x][y] (1, 1) == over ' + n, lambda: vector([ZZ['x']['y'].gen()^0, 1]) == vector([u^0, 1]))

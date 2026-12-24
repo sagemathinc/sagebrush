@@ -1570,3 +1570,15 @@ QQ[x][y] constants == GF(5) | False
 GF(5) == QQ[x][y] matrix | False
 QQ[x][y] constants == SR | True
 SR == QQ[x][y] matrix | False
+QQ[x][y] (y, 1) == over QQ | True
+QQ[x][y] (y, 2) == over QQ | False
+ZZ[x][y] (1, 1) == over QQ | True
+QQ[x][y] (y, 1) == over ZZ | True
+QQ[x][y] (y, 2) == over ZZ | False
+ZZ[x][y] (1, 1) == over ZZ | True
+QQ[x][y] (y, 1) == over GF(5) | False
+QQ[x][y] (y, 2) == over GF(5) | False
+ZZ[x][y] (1, 1) == over GF(5) | True
+QQ[x][y] (y, 1) == over K | True
+QQ[x][y] (y, 2) == over K | False
+ZZ[x][y] (1, 1) == over K | True
