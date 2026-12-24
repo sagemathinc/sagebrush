@@ -464,13 +464,22 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
     }
     return sessionCard(aud, s, async (b) => {
       b.disabled = true;
-      const a = await request.confirm(s!.account, { action: "fleet.chain", max_age_ms: s!.freshMs, own_limit: false });
-      const now = a === "confirmed" ? await readSession() : null;
+      // (confirmed already, in another tab or before a read that failed here: not asked again)
+      let now = await readSession();
       if (!fresh.current(ticket)) return;
-      if (a === "other-account" || (now?.sess && now.sess.account !== s!.account)) { loaded = null; flash = T.accountChanged; return void route(); }
-      if (!now?.sess) { b.disabled = false; return; }
-      // (what was typed stays; an entry already checked was signed for the login before this one, so it is checked again)
-      checkN++; out.replaceChildren(); say("");
+      if (!now.sess || (now.sess.account === s!.account && !recent(now.sess))) {
+        const a = await request.confirm(s!.account, { action: "fleet.chain", max_age_ms: s!.freshMs, own_limit: false });
+        if (!fresh.current(ticket)) return;
+        if (a === "cancelled") { b.disabled = false; return; }
+        if (a === "other-account") { loaded = null; flash = T.accountChanged; return void route(); }
+        // (what was typed stays; an entry already checked was signed for the login before this one: it goes at once,
+        //  before the new login is read, and is checked again)
+        checkN++; out.replaceChildren(); say("");
+        now = await readSession();
+        if (!fresh.current(ticket)) return;
+      } else { checkN++; out.replaceChildren(); say(""); }
+      if (!now.sess) { say(now.err instanceof ServiceError ? serviceText(now.err) : T.unavailable, "warn"); b.disabled = false; return; }
+      if (now.sess.account !== s!.account) { loaded = null; flash = T.accountChanged; return void route(); }
       document.querySelector("#session")?.replaceWith(card(now.sess, now.clock));
     });
   };

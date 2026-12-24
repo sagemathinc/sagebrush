@@ -549,7 +549,8 @@ try {
       ok(c.line === null && c.button === "BUTTON", `U-13: ${what}: no session line, only "Confirm it's you"`, c);
     }
     // (that button asks in the sign-in dialog: the page and what was typed stay, and the login line follows the new login)
-    for (const [who, what] of [["acct-1", "the same account"], ["acct-2", "another account"], [null, "cancelled"]]) {
+    for (const [who, what] of [["acct-1", "the same account"], ["acct-1", "the same account, then the new login can't be read"], ["acct-2", "another account"], [null, "cancelled"]]) {
+      const unread = /can't be read/.test(what);
       fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 280_000, now_ms: NOW, fresh_ms: 300_000 } };
       P = await fresh();
       await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#reauth")`);
@@ -562,10 +563,18 @@ try {
       await P.ev(`(window.dispatchEvent(new Event("focus")), true)`);
       await new Promise((res) => setTimeout(res, 300));
       const still = await P.ev(`!!document.querySelector("dialog[open]") && !document.querySelector("#session-line")`);
-      if (who) await P.ev(`(window.__fleetSession = { account: "${who}", reauth_ms: ${NOW}, now_ms: ${NOW}, fresh_ms: 300000 }, window.dispatchEvent(new Event("focus")), true)`);
+      if (who) await P.ev(`(window.__fleetSession = { account: "${who}", reauth_ms: ${NOW}, now_ms: ${NOW}, fresh_ms: 300000 }, ${unread ? `Object.defineProperty(window, "__fleetSessionError", { configurable: true, get: ((n) => () => (n++ ? { status: 503, code: "unavailable" } : undefined))(0) }),` : ""} window.dispatchEvent(new Event("focus")), true)`);
       else await P.ev(`([...document.querySelectorAll("dialog button")].find((b) => b.textContent === "Cancel").click(), true)`);
-      await P.until(`!document.querySelector("dialog") && ${who === "acct-1" ? `!!document.querySelector("#session-line")` : who ? `/another account/.test(document.querySelector("#entry-msg")?.textContent ?? "")` : `document.querySelector("#reauth")?.disabled === false`}`, 10000).catch(() => {});
+      await P.until(`!document.querySelector("dialog") && ${unread ? `document.querySelector("#reauth")?.disabled === false` : who === "acct-1" ? `!!document.querySelector("#session-line")` : who ? `/another account/.test(document.querySelector("#entry-msg")?.textContent ?? "")` : `document.querySelector("#reauth")?.disabled === false`}`, 10000).catch(() => {});
       c = await P.ev(`({ dialog: !!document.querySelector("dialog"), line: document.querySelector("#session-line")?.textContent ?? null, typed: document.querySelector("#entry-line").value, entry: !!document.querySelector("#entry"), msg: document.querySelector("#entry-msg").textContent, t: document.querySelector("#session").innerText })`);
+      if (unread) {
+        // (the old entry is gone though the new login isn't known; the button then reads it, without asking again)
+        ok(still && before && !c.dialog && !c.entry && c.line === null && c.typed === typed && /\S/.test(c.msg), `U-13b: ${what}: the entry checked before is gone, and it says why`, { still, before: !!before, c });
+        await P.ev(`(delete window.__fleetSessionError, document.querySelector("#reauth").click(), true)`);
+        await P.until(`!!document.querySelector("#session-line") || !!document.querySelector("dialog")`, 10000).catch(() => {});
+        ok(await P.ev(`document.querySelector("#session-line")?.textContent === ${JSON.stringify(`sb-session v1 ${F.aud} ${NOW}`)} && !document.querySelector("dialog") && document.querySelector("#entry-msg").textContent === ""`), "U-13b: once it can be read, the button shows the new login line without another sign-in");
+        continue;
+      }
       ok(still && !c.dialog && (who === "acct-1" ? c.line === `sb-session v1 ${F.aud} ${NOW}` && c.typed === typed && before && !c.entry : who ? c.typed === "" && /another account/.test(c.msg) && /acct-2/.test(c.t) : c.line === null && c.typed === typed), `U-13a: "Confirm it's you" in the dialog, ${what}`, { still, before: !!before, c });
     }
     // (Check reads the login again: after a newer login, an entry signed for it previews)

@@ -149,6 +149,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
         const a = await core.verifyApproval(core.enc(b.approval), { aud: AUD, fleet: S.fleet, chain: S.state, now, expect: { kind: "host-pair", subject, requester: { pairing: h.pairing } }, current: null, used: (id) => S.approvals.some((x) => x.approval === id) });
         const c = await core.verifyHostCert(core.enc(b.cert), { aud: AUD, fleet: S.fleet, chain: S.state, now });
         if (b.pairing !== h.pairing || c.body.host !== h.host) return json(403, { error: "approval_mismatch" });
+        S.lastApproval = core.parseCanonical(core.enc(b.approval)).body;
         S.approvals.push(a); S.paired.add(b.pairing);
         S.hostRows.set(h.host, { host: h.host, cert: b.cert, revocation: null, grant_gen: 0, ack: null, revoked: false, self_revocation: null, expired_ms: null });
         // (approved, but the answer lost on the way back)
@@ -346,7 +347,7 @@ try {
     ok(approveCount() === n && (await P.ev(`!!document.querySelector("dialog[open]")`)), "P-20a: back without a sign-in: still asked, nothing sent");
     await signedIn(P);
     await P.until(`(() => { const t = document.getElementById("status").textContent; return /^(Approved|Not approved)/.test(t) && !/Turning on its notebooks and terminals/.test(t); })()`, 20000);
-    ok(approveCount() === n + 1 && S.approvals.length === signed + 1 && /with notebooks and terminals on/.test(await P.status()), "P-20b: signed in again: the same click goes on, once, signed with the new sign-in", await P.status());
+    ok(approveCount() === n + 1 && S.approvals.length === signed + 1 && S.lastApproval.auth_time_ms === S.reauthAt && /with notebooks and terminals on/.test(await P.status()), "P-20b: signed in again: the same click goes on, once, signed with the new sign-in", await P.status());
     // (signed in as somebody else: nothing is sent)
     await showNew();
     S.reauthAt = undefined; S.reauthAge = 10 * 60_000;
@@ -716,6 +717,22 @@ try {
     await Q.until(`!!document.querySelector(".recovery")`, 20000);
     const b = core.parseCanonical(core.enc(S.chain[0])).body;
     ok(chainPosts() === n + 1 && b.device.name === "Aged laptop" && b.auth_time_ms === S.reauthAt, "P-23a: signed in again: the fleet is created by that click, under the new sign-in", b);
+    fresh("ok");
+  }
+  // ---- the sign-in runs out between Create and its POST: the form again, with the name typed; Create then asks nothing more
+  {
+    fresh("stale-once");
+    const Q = await page();
+    await Q.go(`${site}/fleet/`); await Q.wipe();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    await Q.ev(`(() => { document.querySelector("#app input").value = "Travel laptop"; return true; })()`);
+    await Q.click("Create my fleet");
+    await Q.until(`/has run out/.test(document.getElementById("status").textContent) && !!document.querySelector("#app input")`);
+    const again = { name: await Q.ev(`document.querySelector("#app input").value`), k: await kept(Q), leave: await asksToLeave(Q) };
+    await Q.click("Create my fleet");
+    await Q.until(`!!document.querySelector(".recovery")`, 20000);
+    const b = core.parseCanonical(core.enc(S.chain[0])).body;
+    ok(again.name === "Travel laptop" && again.k.keys === 0 && !again.leave && b.device.name === "Travel laptop", "P-23c: a genesis refused for a sign-in that ran out: the form is back with the name typed, and Create makes the fleet with it", { again, name: b.device.name });
     fresh("ok");
   }
   // ---- #13131: the service decides how old a sign-in may be (the session's own window, up to 72 hours) and by which clock:

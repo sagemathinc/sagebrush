@@ -126,14 +126,14 @@ async function syncChain(f: Fleet): Promise<{ seq: number; hash: string; state: 
 
 // ---- create
 
-function createScreen(s: Session, aud: string | null) {
+function createScreen(s: Session, aud: string | null, called = "This browser") {
   clear();
   app.append(el("h2", "Create your fleet"));
   app.append(el("p", "Your fleet is the set of machines you can open from Sagebrush. Creating it makes a key in this browser that never leaves it, and a recovery code for you to keep."));
   if (!aud) { app.append(el("p", "Fleets are created only at keys.sagebrush.space (or keys-dev.sagebrush.space for testing).")); return; }
   const label = el("label", "This browser's name ");
   const name = el("input");
-  name.value = "This browser";
+  name.value = called;
   name.maxLength = 64;
   label.append(name);
   const go = el("button", "Create my fleet");
@@ -151,7 +151,7 @@ function createScreen(s: Session, aud: string | null) {
       // (judged and dated by the service's clock and this session's own window, both read just above: #13131)
       const made = await createFleet(fleet, { aud, authTimeMs: s.reauth_ms as number, name: name.value, now: s.now_ms, freshMs: s.fresh_ms });
       label.remove(); go.remove();
-      await finishCreate(s, { fleet, aud }, made);
+      await finishCreate(s, { fleet, aud }, made, name.value);
     } catch (e) {
       say(`Not created: ${msg(e)}`);
       go.disabled = false;
@@ -179,7 +179,8 @@ async function keep(made: NewFleet) {
   showRecovery(made.recoveryCode);
 }
 
-async function finishCreate(s: Session, f: Fleet, made: NewFleet) {
+/** `called`: the name typed for this browser, for the form if it is offered again. */
+async function finishCreate(s: Session, f: Fleet, made: NewFleet, called: string) {
   // (until the server has the fleet and this browser keeps its key, leaving the page loses the entry and the code: the
   //  browser asks first (the Codex review, #2; the code is never stored, G4))
   pending = true;
@@ -188,7 +189,7 @@ async function finishCreate(s: Session, f: Fleet, made: NewFleet) {
     return keep(made);
   }
   // (a sign-in that ran out on the way: nothing is kept, so the form is offered again)
-  if (outcome === "refused") { pending = false; if (reauth) createScreen(s, f.aud); return; }
+  if (outcome === "refused") { pending = false; if (reauth) createScreen(s, f.aud, called); return; }
   const again = el("button", "Try again");
   app.append(again);
   // (a sign-in to renew while the server may hold this fleet: in a new tab, so this page keeps the entry and the code)
@@ -217,7 +218,7 @@ async function finishCreate(s: Session, f: Fleet, made: NewFleet) {
       app.append(again, renew);
       return;
     }
-    await finishCreate(now, f, made);
+    await finishCreate(now, f, made, called);
   };
 }
 
