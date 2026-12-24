@@ -1,0 +1,242 @@
+// Cloning an agent on one of the person's hosts (host/src/verbs/clone.ts), the page's side:
+//   - an agent asked for a clone: a card over its chat's message box till the person decides. The host says every fact
+//     on it; the agent's own words are quoted, apart. One line of facts; what would reach beyond the agent that asks
+//     (a tag it hasn't, the end of another agent's chat) stands under it, not ticked, and goes in only if the person
+//     ticks it; the rest is behind Details. Approving names the request's sha256 as the host gave it with what's shown:
+//     anything different since, and the host makes nothing.
+//   - the person's own: Clone… in the ⋯ menu of a chat on a host.
+// Shown only where the host has cloning on. Off, or a host from before it: no card, no menu item, and nothing else of
+// the page changes.
+import { AGENT_NAMES, why, type AgentKind } from "../../workspace/hostlink/host-chats";
+import type { HostRecord } from "../../workspace/hostlink/hosts";
+import type { Reply } from "../../workspace/hostlink/host-client";
+import { toast } from "./dom";
+import { hooks } from "./hooks";
+import type { HostLink } from "./host-live";
+import { state } from "./session";
+
+/** What this needs of the page's hosts (host-agents.ts). */
+export interface Cloner {
+  /** a chat's host, and its name there (null: not a chat on a host, or not made there yet) */
+  of(chat: string): { record: HostRecord; link: HostLink; title: string } | null;
+  /** a model's name, as that host's chats say it */
+  model(host: string, agent: AgentKind, slug: string): string;
+  /** show a chat just made there */
+  made(host: string, chat: string): void;
+  dialog(cls: string, title: string): HTMLDialogElement;
+  /** draw the chat list again */
+  redraw(): void;
+}
+type Party = { conversation: string; title: string; handle: string; tags: string[] };
+type Request = {
+  id: string; sha: string; reason: string; expires: number; requester: Party;
+  source: Party & { agent: AgentKind; model: string; effort: string; folder: string; open: Record<string, unknown> | null };
+  handle: string; tags: string[]; wider: string[]; summary: boolean; sensors: { title: string; kind: string; sha: string }[] | null;
+  /** whom each tag lets the clone write to now */
+  reaches: Record<string, string[]>;
+  /** what this page has no words of its own for: shown as it is, so that nothing is approved unseen */
+  more: [string, string][];
+};
+type Waiting = { id: string; chat: string; at: number; text: string };
+type Its = { link: HostLink; on: boolean; waiting: Waiting[]; whole: Map<string, Request>; asking: Map<string, boolean>; tried: Set<string>; n: number };
+
+const CALL_MS = 30_000, UNKNOWN_METHOD = -32601;
+const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\p{C}+/gu, " ").trim().slice(0, max) : "");
+const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v);
+const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+const left = (o: Record<string, unknown>, known: string[], under = ""): [string, string][] => Object.keys(o).filter((k) => !known.includes(k)).map((k) => [text(under + k, 60), text(JSON.stringify(o[k]), 400)]);
+/** The host's whole request; null if it hasn't what a person must see to decide. */
+export function requestOf(v: unknown): Request | null {
+  if (!isObj(v) || v.state !== "waiting" || typeof v.id !== "string" || !/^[0-9a-f]{64}$/.test(String(v.sha)) || !isObj(v.facts)) return null;
+  const f = v.facts, party = (p: Record<string, any>): Party => ({ conversation: String(p.conversation), title: text(p.title, 200), handle: text(p.handle, 40), tags: list(p.tags) });
+  if (!isObj(f.requester) || !isObj(f.source) || !Array.isArray(f.tags) || !(f.source.agent in AGENT_NAMES) || (f.sensors !== null && !Array.isArray(f.sensors))) return null;
+  const requester = party(f.requester), tags = list(f.tags), P = ["conversation", "title", "handle", "tags"];
+  return {
+    id: v.id, sha: v.sha, reason: typeof v.reason === "string" ? v.reason.replace(/[^\P{C}\n]/gu, " ").trim().slice(0, 1000) : "", expires: Number(v.expires) || 0, requester,
+    source: { ...party(f.source), agent: f.source.agent, model: text(f.source.model, 100), effort: text(f.source.effort, 40), folder: text(f.source.folder, 1024), open: isObj(f.source.open) ? f.source.open : null },
+    // (by both: what the host marked, and what the tags themselves say)
+    handle: text(f.handle, 40), tags, wider: tags.filter((t) => list(v.wider).includes(t) || !requester.tags.includes(t)), summary: f.summary === true,
+    sensors: f.sensors === null ? null : f.sensors.filter(isObj).map((s: Record<string, unknown>) => ({ title: text(s.title, 100), kind: text(s.kind, 30), sha: text(s.sha, 64) })),
+    reaches: isObj(v.reaches) ? Object.fromEntries(Object.entries(v.reaches).map(([k, x]) => [k, list(x).map((h) => text(h, 40))])) : {},
+    more: [...left(f, ["requester", "source", "handle", "tags", "summary", "sensors"]), ...left(f.source, [...P, "agent", "model", "effort", "folder", "open"], "clones: "), ...left(f.requester, P, "asked by: ")],
+  };
+}
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const called = (p: Party) => (p.handle ? `@${p.handle}` : `"${p.title || "New chat"}"`);
+const tick = (label: string, checked: boolean, about = "") => { const box = el("input", { type: "checkbox", checked }); return { box, row: el("label", { className: "hc-tick" }, box, el("span", {}, label, ...(about ? [el("small", { textContent: about })] : []))) }; };
+
+let A: Cloner | null = null;
+const hosts = new Map<string, Its>();
+/** the cards drawn, by request: what's ticked on one stays while it's the same request */
+const cards = new Map<string, { host: string; chat: string; as: string; el: HTMLElement }>();
+/** when a card last came, went or was drawn anew: a press meant for what was there before decides nothing */
+let moved = 0;
+
+/** What the person can decide in a chat, for the chat list. */
+export const clonesWaiting = (chat: string): { text: string; at: number }[] => [...hosts.values()].flatMap((h) => h.waiting.filter((w) => w.chat === chat).map((w) => ({ text: w.text, at: w.at })));
+
+/** A host the page has: asked what waits there as it connects and whenever it says something changed. */
+export function cloneHost(id: string, link: HostLink): () => void {
+  const h: Its = { link, on: false, waiting: [], whole: new Map(), asking: new Map(), tried: new Set(), n: 0 };
+  const told = (m: string) => { if (m === "clone.changed") void load(id, h); }, opened = () => { if (link.client) void load(id, h); else draw(); };
+  hosts.set(id, h);
+  link.notify.add(told); link.state.add(opened);
+  opened();
+  return () => { link.notify.delete(told); link.state.delete(opened); hosts.delete(id); h.n++; for (const [k, c] of cards) if (c.host === id) { c.el.remove(); cards.delete(k); } draw(); };
+}
+const call = (h: Its, m: string, p: unknown): Promise<Reply> => (h.link.client ? h.link.client.call(m, p, CALL_MS) : Promise.resolve({ closed: { code: 1006, reason: h.link.down ?? "not connected" } }));
+
+async function load(id: string, h: Its) {
+  const n = ++h.n, r = await call(h, "clone.list", {});
+  if (n !== h.n || hosts.get(id) !== h) return;
+  // (refused: off there, or a host from before it. No answer: as it was, and asked again as it connects)
+  if (r.error) { h.on = false; h.waiting = []; }
+  else if (r.result) {
+    const l = (r.result as { requests?: unknown }).requests;
+    h.on = Array.isArray(l);
+    h.waiting = (Array.isArray(l) ? l : []).filter((x) => isObj(x) && x.state === "waiting" && typeof x.id === "string" && isObj(x.facts?.requester) && isObj(x.facts?.source)).slice(0, 200)
+      .map((x) => { const s = x.facts.source, q = x.facts.requester; return { id: x.id, chat: String(q.conversation), at: Number(x.at) || 0, text: `Clone ${s.conversation === q.conversation ? "itself" : called({ ...s, title: text(s.title, 60), handle: text(s.handle, 40) } as Party)}${x.facts.handle ? ` as @${text(x.facts.handle, 40)}` : ""}?` }; });
+  } else return;
+  for (const k of [...h.whole.keys()]) if (!h.waiting.some((w) => w.id === k)) h.whole.delete(k);
+  A?.redraw();
+  draw(true);
+}
+/** One request whole, for its card. Asked once, and again only as something changes: one asked for again while it's on
+ *  its way goes once more after. With no answer, a little later. */
+async function get(id: string, h: Its, w: Waiting): Promise<void> {
+  if (h.asking.has(w.id)) { h.asking.set(w.id, true); return; }
+  h.asking.set(w.id, false); h.tried.add(w.id);
+  const r = await call(h, "clone.get", { id: w.id }), once = h.asking.get(w.id);
+  h.asking.delete(w.id);
+  if (hosts.get(id) !== h || !h.waiting.some((x) => x.id === w.id)) return;
+  if (once) return get(id, h, w);
+  if (!r.result) { if (h.link.client) setTimeout(() => { if (hosts.get(id) === h && h.link.client) void load(id, h); }, 10_000); return; }
+  const v = (r.result as { request?: unknown } | undefined)?.request, q = requestOf(v);
+  if (q) h.whole.set(w.id, q);
+  // (decided or void meanwhile: the host says so to every client too)
+  else if (isObj(v) && v.state !== "waiting") h.waiting = h.waiting.filter((x) => x.id !== w.id);
+  else { toast(`A clone request on ${A?.of(w.chat)?.record.name ?? "its host"} can't be shown by this page: reload the page.`, 8000); h.waiting = h.waiting.filter((x) => x.id !== w.id); }
+  draw();
+}
+
+let shownFor = "";
+/** The cards of the chat shown. `again`: ask for each once more (something changed, or the chat was just shown). */
+function draw(again = false) {
+  const chat = state.current, l: HTMLElement[] = [];
+  if (chat !== shownFor) { shownFor = chat; again = true; }
+  for (const [id, h] of hosts) for (const w of h.waiting) {
+    if (w.chat !== chat) continue;
+    if (again || !h.tried.has(w.id)) void get(id, h, w);
+    const q = h.whole.get(w.id);
+    if (!q) continue;
+    const as = JSON.stringify(q), had = cards.get(w.id);
+    if (had?.as !== as) cards.set(w.id, { host: id, chat, as, el: card(id, h, w, q) });
+    l.push(cards.get(w.id)!.el);
+  }
+  for (const [k, c] of cards) if (![...hosts.values()].some((h) => h.waiting.some((w) => w.id === k))) cards.delete(k);
+  let box = document.getElementById("host-clones");
+  if (!l.length) { if (box) { box.remove(); moved = Date.now(); } return; }
+  if (!box) { box = el("div", { id: "host-clones" }); document.querySelector(".composer-wrap")?.prepend(box); }
+  if (box.children.length === l.length && l.every((x, i) => box!.children[i] === x)) return;
+  box.replaceChildren(...l);
+  moved = Date.now();
+}
+
+function card(id: string, h: Its, w: Waiting, q: Request): HTMLElement {
+  const s = q.source, own = s.conversation === q.requester.conversation, host = A?.of(w.chat)?.record.name ?? "its host";
+  const model = s.model ? A?.model(id, s.agent, s.model) || s.model : "", tools = s.open ? list(s.open.tools) : [];
+  const near = q.tags.filter((t) => !q.wider.includes(t));
+  const facts = [`${AGENT_NAMES[s.agent]}${model ? `, ${model}` : ""}`, ...(s.open ? [tools.length ? `may use ${tools.join(", ")}` : "no tools"] : []), s.folder, near.length ? `tags ${near.join(", ")}` : q.wider.length ? "" : "no tags"].filter(Boolean);
+  // (what goes beyond the agent that asks: said in full, and not ticked)
+  const wide = q.wider.map((t) => { const to = (q.reaches[t] ?? []).map((x) => `@${x}`); return { t, ...tick(`Also the tag ${t}`, false, `${called(q.requester)} hasn't it. The clone could write to ${to.length ? to.slice(0, 12).join(", ") + (to.length > 12 ? ` and ${to.length - 12} more` : "") : "any agent given it later"}, and read and write the memory of ${t}.`) }; });
+  const sum = q.summary ? tick(own ? "Start it with the end of this chat" : `Also give it the end of the chat ${called(s)}`, own, own ? "" : `${called(q.requester)} asked for this. It could ask the clone about it.`) : null;
+  const tags = near.map((t) => ({ t, ...tick(`Tag ${t}`, true, (q.reaches[t] ?? []).length ? `writes to ${q.reaches[t].slice(0, 12).map((x) => `@${x}`).join(", ")}` : "") }));
+  const sens = q.sensors?.length ? tick(`Copy its ${q.sensors.length === 1 ? "sensor" : `${q.sensors.length} sensors`}`, true, "Each asks for your approval again.") : null;
+  const rows: [string, string][] = [
+    ["Asked by", `${called(q.requester)}${q.requester.handle ? `, "${q.requester.title}"` : ""}, tags ${q.requester.tags.join(", ") || "none"}`],
+    ["Clones", `${called(s)}${s.handle ? `, "${s.title}"` : ""}, tags ${s.tags.join(", ") || "none"}`],
+    ["Agent", AGENT_NAMES[s.agent]], ["Model", model ? `${model}${model !== s.model ? ` (${s.model})` : ""}` : "its default"], ["Thinking", s.effort || "its default"], ["Folder", s.folder],
+    ...(s.open ? Object.entries(s.open).map(([k, v]) => [`Open model: ${text(k, 40)}`, text(typeof v === "string" ? v : JSON.stringify(v), 300)] as [string, string]) : []),
+    ["Its handle", q.handle ? `@${q.handle}` : "none"],
+    ["Sensors", q.sensors === null ? "not asked for" : q.sensors.length ? q.sensors.map((x) => `${x.title} (${x.kind}, ${x.sha.slice(0, 12)})`).join("\n") : "it has none"],
+    ["Not copied", "messages, watches, open questions"],
+    ...q.more,
+    ["Good until", q.expires ? new Date(q.expires).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : ""], ["Request", `${q.id}, ${q.sha.slice(0, 16)}`],
+  ];
+  const note = el("p", { className: "hc-note" });
+  note.setAttribute("role", "status");
+  const yes = el("button", { type: "button", className: "primary", textContent: "Approve" }), no = el("button", { type: "button", textContent: "Decline" });
+  const decide = async (e: MouseEvent, method: "clone.approve" | "clone.decline") => {
+    // (the person's own press, and one meant for this card: not a script's, not a double click's second, nor one that
+    //  was on its way as the cards changed places)
+    if (!e.isTrusted || e.detail > 1 || Date.now() - moved < 400) return;
+    yes.disabled = no.disabled = true; note.textContent = "";
+    const approve = method === "clone.approve";
+    const r = await call(h, method, { id: q.id, ...(approve ? { sha: q.sha, tags: [...tags, ...wide].filter((x) => x.box.checked).map((x) => x.t), summary: !!sum?.box.checked, sensors: !!sens?.box.checked } : {}) });
+    yes.disabled = no.disabled = false;
+    const failed = r.result ? "" : `Not ${approve ? "approved" : "declined"}: ${r.timeout ? `${host} didn't answer in time, so it may be: look at its chats` : text(why(r), 300)}.`;
+    const m = r.result as { conversation?: unknown; handle?: unknown; sensorsLeft?: unknown } | undefined;
+    if (approve && typeof m?.conversation === "string") toast(`Cloned${m.handle ? `: @${text(m.handle, 40)}` : ""}. It waits in the list for its first message.${Number(m.sensorsLeft) ? ` ${m.sensorsLeft} of its sensors couldn't be copied.` : ""}`, 6000);
+    await load(id, h);
+    if (!failed) return;
+    // (said on the card while it's there, else where it can be seen)
+    if (h.waiting.some((x) => x.id === q.id)) { (cards.get(q.id)?.el.querySelector(".hc-note") ?? note).textContent = failed; } else toast(failed, 8000);
+  };
+  yes.onclick = (e) => void decide(e, "clone.approve"); no.onclick = (e) => void decide(e, "clone.decline");
+  const dl = el("dl", {}, ...rows.filter(([, v]) => v).flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]));
+  const c = el("section", { className: "hc" },
+    el("p", { className: "hc-ask", textContent: `${called(q.requester)} asks to clone ${own ? "itself" : called(s)}${q.handle ? ` as @${q.handle}` : ""}` }),
+    el("p", { className: "hc-why", textContent: `“${q.reason}”` }),
+    el("p", { className: "hc-facts", textContent: facts.join(" · ") }),
+    ...wide.map((x) => x.row), ...(sum && !own ? [sum.row] : []),
+    el("details", {}, el("summary", { textContent: "Details" }), ...tags.map((x) => x.row), ...(sum && own ? [sum.row] : []), ...(sens ? [sens.row] : []), dl),
+    note, el("div", { className: "hc-row" }, no, yes));
+  c.dataset.clone = q.id;
+  c.setAttribute("aria-label", "An agent asks for a clone");
+  return c;
+}
+
+/** The person's own clone of a chat on a host. */
+async function clone(chat: string) {
+  const p = A?.of(chat), h = p && hosts.get(p.record.id);
+  if (!A || !p || !h) return;
+  const host = p.record.name;
+  const d = A.dialog("host-chat-dlg", "Clone this agent"), body = el("div", { className: "hcs" });
+  const field = (label: string, x: HTMLInputElement) => el("label", { className: "hcs-row" }, el("span", { textContent: label }), x);
+  const name = el("input", { type: "text", maxLength: 200, placeholder: `${p.title} (clone)` }), handle = el("input", { type: "text", maxLength: 41, placeholder: "the next free one", spellcheck: false });
+  const sum = tick("Start it with the end of this chat", false, "Its last three exchanges, given with the first message."), sens = tick("Copy its sensors, if it has any", false, "Each asks for your approval again.");
+  const note = el("p", { className: "hc-note" }), go = el("button", { type: "button", className: "primary", textContent: "Clone", disabled: true });
+  note.setAttribute("role", "status");
+  let tags: { t: string; box: HTMLInputElement; row: HTMLElement }[] = [];
+  body.append(field("Name", name), sum.row, sens.row);
+  d.append(el("p", { className: "muted", textContent: `A new chat on ${host} with the same agent, model and folder, and none of the messages.` }), body, note, el("div", { className: "row" }, el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), go));
+  d.showModal();
+  name.focus();
+  const said = (r: Reply) => (r.error?.code === UNKNOWN_METHOD ? `update the host on ${host} to clone agents there` : r.timeout ? `${host} didn't answer in time, so it may be there: look at its chats` : text(why(r), 300));
+  // (its handle and tags, which a clone gets too: they say whom it may write to)
+  const a = await call(h, "messages.list", {});
+  if (!d.isConnected) return;
+  if (!a.result) { note.textContent = `Its tags couldn't be read: ${said(a)}.`; return; }
+  const mine = (Array.isArray((a.result as any).agents) ? (a.result as any).agents : []).find((x: any) => x?.conversation === chat);
+  if (mine) {
+    tags = list(mine.tags).map((t) => ({ t, ...tick(`Tag ${t}`, true) }));
+    name.closest("label")!.after(field("Handle", handle), ...tags.map((x) => x.row));
+  }
+  go.disabled = false;
+  go.onclick = async () => {
+    go.disabled = true; note.textContent = "";
+    const r = await call(h, "clone.make", { from: chat, ...(name.value.trim() ? { title: name.value.trim() } : {}), ...(mine && handle.value.trim() ? { handle: handle.value.trim() } : {}), ...(mine ? { tags: tags.filter((x) => x.box.checked).map((x) => x.t) } : {}), summary: sum.box.checked, sensors: sens.box.checked });
+    go.disabled = false;
+    const m = r.result as { conversation?: unknown; sensorsLeft?: unknown } | undefined;
+    if (typeof m?.conversation !== "string") { note.textContent = `Not cloned: ${said(r)}.`; return; }
+    if (Number(m.sensorsLeft)) toast(`${m.sensorsLeft} of its sensors couldn't be copied.`, 6000);
+    if (d.isConnected) { d.close(); A?.made(p.record.id, m.conversation); }
+  };
+}
+
+export function mountClones(a: Cloner) {
+  A = a;
+  hooks.threadRender.push(() => draw());
+  hooks.sideMenuItems.push({ label: "Clone…", host: true, shows: (t) => { const p = A!.of(t.id), h = p && hosts.get(p.record.id); return !!h?.on && !!h.link.client; }, run: (t) => void clone(t.id) });
+}

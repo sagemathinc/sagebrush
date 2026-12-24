@@ -39,8 +39,8 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement, pos?:
     linuxClaude?.clear?.(t.id);
     addMarker(t, "context-cleared", "Context cleared");
   });
-  for (const m of hooks.sideMenuItems) if (m.shows?.(t) ?? true) item(m.label, () => m.run(t));
   }
+  for (const m of hooks.sideMenuItems) if (!!m.host === host && (m.shows?.(t) ?? true)) item(m.label, () => m.run(t));
   item("Delete", () => { if (host) hostAgents?.remove(t.id); else void deleteThread(t); }, true);
   const r = at.getBoundingClientRect();
   if (!uiNext()) Object.assign(menu.style, { left: `${Math.round(r.left)}px`, top: `${Math.round(r.bottom + 4)}px` });
