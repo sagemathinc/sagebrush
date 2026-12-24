@@ -160,21 +160,68 @@ merge(f, f, by = "k")
 #-- column-without-a-name
 x <- data.frame(k = 1, v = 2); names(x) <- c("k", "")
 merge(x, data.frame(k = 1), by = "k")
+#-- incomparables-vectors-that-exclude-one-or-none
+u <- data.frame(k = 1:4)
+for (v in list(integer(0), c(a = 1), NA, TRUE, c(FALSE, FALSE), c(7, 9), c(7, 9, 11))) print(merge(u, u, incomparables = v)$k)
+merge(u, u, incomparables = 3, all = TRUE)
+s <- data.frame(k = c("a", "b", NA, "1", "TRUE"))
+for (v in list("a", NA, character(0))) print(merge(s, s, incomparables = v)$k)
 #-- incomparables-several-values
 u <- data.frame(k = 1:4)
-for (v in list(c(1, 3), integer(0), c(a = 1), c(NA, 2), NA, TRUE, c(FALSE, FALSE))) print(merge(u, u, incomparables = v)$k)
-merge(u, u, incomparables = c(1, 3), all = TRUE)
-s <- data.frame(k = c("a", "b", NA, "1", "TRUE"))
-for (v in list(c("a", "b"), c(NA, "a"), character(0))) print(merge(s, s, incomparables = v)$k)
+merge(u, u, incomparables = c(1, 3))$k
+#-- incomparables-several-values-one-of-them-a-key
+u <- data.frame(k = 1:4)
+merge(u, u, incomparables = c(3, 7, 9))$k
 #-- incomparables-of-another-type
 u <- data.frame(k = 1:4); s <- data.frame(k = c("a", "b", NA, "1", "TRUE")); l <- data.frame(k = c(TRUE, FALSE, NA))
-merge(u, u, incomparables = 2.5)$k
+merge(u, u, incomparables = 2.7)$k
 merge(s, s, incomparables = 1)$k; merge(s, s, incomparables = TRUE)$k
 merge(l, l, incomparables = 1)$k; merge(l, l, incomparables = 0)$k
 g <- data.frame(k = factor(c("a", "b", "c"))); d <- data.frame(k = as.Date(c(1, 2, 3)))
-merge(g, g, incomparables = c("a", "c"))$k; merge(g, g, incomparables = 1:2)$k
+merge(g, g, incomparables = "a")$k; merge(g, g, incomparables = 1)$k
 merge(d, d, incomparables = 2)$k; merge(d, d, incomparables = "1970-01-02")$k
-merge(u, data.frame(k = as.character(1:4)), incomparables = c("2", "3"))$k
+#-- incomparables-as-the-key-of-x
+i <- data.frame(k = 1:4); d <- data.frame(k = c(1, 2, 3, 4)); s <- data.frame(k = as.character(1:4)); l <- data.frame(k = c(TRUE, FALSE))
+for (v in list(1.5, 2.7, TRUE)) { print(merge(i, d, incomparables = v)$k); print(merge(d, i, incomparables = v)$k) }
+for (v in list(1.5, 2, TRUE)) { print(merge(i, s, incomparables = v)$k); print(merge(s, i, incomparables = v)$k) }
+merge(s, i, incomparables = "2")$k
+for (v in list(2, 0, 0.5)) print(merge(l, i, incomparables = v)$k)
+merge(i, l, incomparables = 1.5)$k
+merge(data.frame(k = NA), data.frame(k = c(NA, 1)), incomparables = NaN)
+merge(data.frame(k = c(NA, 1)), data.frame(k = NA), incomparables = NaN)
+#-- same-names-that-keep-their-types
+D <- function(...) data.frame(..., check.names = FALSE)
+str(suppressWarnings(merge(D(k = 1, v = 2L, v = 3.5), D(k = 2), by = "k", all = TRUE)))
+str(suppressWarnings(merge(D(k = 1, v = "p", v = "q"), D(k = 2), by = "k", all = TRUE)))
+str(suppressWarnings(merge(D(k = 1, v = "p", v = 2), D(k = 2), by = "k", all.x = TRUE)))
+str(suppressWarnings(merge(D(k = 1:2, v = 0), D(k = 2:3, v = "p", v = 2), by = "k", all = TRUE)))
+str(suppressWarnings(merge(D(k = 1, v.y = "p", v = 1), D(k = 1:2, v = 5), by = "k", all = TRUE)))
+#-- same-names-of-two-types
+D <- function(...) data.frame(..., check.names = FALSE)
+str(suppressWarnings(merge(D(k = 1, v = "p", v = 2), D(k = 2), by = "k", all = TRUE)))
+#-- same-names-of-two-types-after-the-suffix
+str(suppressWarnings(merge(data.frame(k = 1, a = "p", a.x = 2), data.frame(k = 2, a = 1), by = "k", all = TRUE)))
+#-- same-names-of-the-key-and-a-column
+D <- function(...) data.frame(..., check.names = FALSE)
+str(suppressWarnings(merge(D(k = "a", k = 5), D(z = "b"), by.x = 1, by.y = 1, all = TRUE)))
+#-- same-names-of-the-row-names-and-a-column
+D <- function(...) data.frame(..., check.names = FALSE)
+str(suppressWarnings(merge(D(Row.names = 1), D(a = 1:2), by = 0, all = TRUE)))
+#-- same-names-of-two-factors
+D <- function(...) data.frame(..., check.names = FALSE)
+levels(suppressWarnings(merge(D(k = 1, v = factor("a"), v = factor("b")), D(k = 2), by = "k", all = TRUE))[[3]])
+#-- shared-name-that-is-repeated
+D <- function(...) data.frame(..., check.names = FALSE)
+names(suppressWarnings(merge(D(k = 1, v = 1, v = 2), D(k = 1, v = 3, v = 4), by = "k")))
+names(suppressWarnings(merge(D(k = 1, v = 1), D(k = 1, v = 3, v = 4), by = "k")))
+names(suppressWarnings(merge(D(k = 1, v = 1, v = 2), D(k = 1, v = 3), by = "k")))
+#-- by-nan
+merge(data.frame(k = 1), data.frame(k = 1), by = NaN)
+#-- factor-with-an-na-level-not-the-last
+f <- data.frame(k = 1:3, v = factor(c("a", NA, "b"), levels = c("a", NA, "b"), exclude = NULL))
+as.integer(merge(f, data.frame(k = 2:5), all = TRUE)$v)
+f <- data.frame(k = 1:3, v = factor(c("a", NA, "b"), levels = c(NA, "a", "b"), exclude = NULL))
+as.integer(merge(f, data.frame(k = 2:5), all = TRUE)$v)
 #-- incomparables-text-beside-numbers
 u <- data.frame(k = 1:4)
 merge(u, u, incomparables = "2")$k

@@ -1559,6 +1559,41 @@
    "class": "not-implemented",
    "reason": "incomparables that are text beside numeric keys are refused, as in match() (B)",
    "sha256": "e93b5a6ff23237e1c697ab69142b941d4d99874fb41a7b7adc8f54aff0573c20"
+  },
+  "rill-tests/df/test_89.R#incomparables-several-values": {
+   "class": "not-implemented",
+   "reason": "two or more incomparables, one of them a key of both sides: refused, as in match() (B)",
+   "sha256": "301e4340ce094561e9d462862567cbc38ab421043fa21d1882927115435e4a30"
+  },
+  "rill-tests/df/test_89.R#incomparables-several-values-one-of-them-a-key": {
+   "class": "not-implemented",
+   "reason": "two or more incomparables, one of them a key of both sides: refused, as in match() (B)",
+   "sha256": "301e4340ce094561e9d462862567cbc38ab421043fa21d1882927115435e4a30"
+  },
+  "rill-tests/df/test_89.R#same-names-of-two-types": {
+   "class": "not-implemented",
+   "reason": "merge() adding rows below columns of one name and of different types is refused: R gives the later one the type of the first (B)",
+   "sha256": "f7951a77ecbc3ba405290a5b026f15b0f3d9b3ea1bcefbbddbbb64bdf4b70eff"
+  },
+  "rill-tests/df/test_89.R#same-names-of-two-types-after-the-suffix": {
+   "class": "not-implemented",
+   "reason": "merge() adding rows below columns of one name and of different types is refused: R gives the later one the type of the first (B)",
+   "sha256": "f7951a77ecbc3ba405290a5b026f15b0f3d9b3ea1bcefbbddbbb64bdf4b70eff"
+  },
+  "rill-tests/df/test_89.R#same-names-of-the-key-and-a-column": {
+   "class": "not-implemented",
+   "reason": "merge() adding rows below columns of one name and of different types is refused: R gives the later one the type of the first (B)",
+   "sha256": "f7951a77ecbc3ba405290a5b026f15b0f3d9b3ea1bcefbbddbbb64bdf4b70eff"
+  },
+  "rill-tests/df/test_89.R#same-names-of-the-row-names-and-a-column": {
+   "class": "not-implemented",
+   "reason": "merge() adding rows below columns of one name and of different types is refused: R gives the later one the type of the first (B)",
+   "sha256": "f7951a77ecbc3ba405290a5b026f15b0f3d9b3ea1bcefbbddbbb64bdf4b70eff"
+  },
+  "rill-tests/df/test_89.R#same-names-of-two-factors": {
+   "class": "not-implemented",
+   "reason": "merge() adding rows below columns of one name and of different types is refused: R gives the later one the type of the first, levels too (B)",
+   "sha256": "f7951a77ecbc3ba405290a5b026f15b0f3d9b3ea1bcefbbddbbb64bdf4b70eff"
   }
  },
  "format": 1
