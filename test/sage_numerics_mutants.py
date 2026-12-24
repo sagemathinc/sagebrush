@@ -162,7 +162,7 @@ if __name__ == "__main__":
         ("empty max", fault("expr.max_symbolic", "if not args:\n        raise ValueError", "if False:\n        raise ValueError")),
         ("singleton", fault("expr.max_symbolic", "if isinstance(args[0], Expression):", "if False:")),
         ("reduce", fault("expr._symbolic_max", "terms = symbolic + [best]", "terms = terms")),
-        ("nested max", fault("expr._reduce_maxima", "args[i] = _reduce_maxima(t)", "args[i] = t")),
+        ("nested max", fault("expr._reduce_calls", "args[i] = _reduce_calls(t, marker, handlers)", "args[i] = t")),
         ("complex max", fault("expr._symbolic_max", 'if t._op()[0] == "complex":', "if False:")),
         ("symbolic max", fault("expr._symbolic_max", "if not symbolic:", "if best is not None:")),
         ("operator", "import _sage_expr as e\ne._OPERATORS.pop('max', None)"),
