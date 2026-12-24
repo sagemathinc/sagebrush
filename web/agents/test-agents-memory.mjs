@@ -193,6 +193,10 @@ try {
     const odd = [];
     for (const body of ["See [parent](../).", "2024. First release\n2026. Next release", "Delete the *temp* files", "one\\*two", "a -- b & c &amp; d", "[x]: ./hidden\n\nwords"]) { const x = await write(helper, { kind: "lesson", description: `Odd ${odd.length}`, body }); odd.push([body, (await seenAs(x)).source]); H.memory.change(x, { archived: true }, { by: "person" }); }
     ok("M-source-exact", odd.filter(([b]) => b !== "a -- b & c &amp; d").every(([b, w]) => w === b) && /&amp;/.test(odd[4][1] ?? ""), "whatever its drawing changes, it's there as it's written too", odd);
+    // (a formula, typeset a moment after the note is drawn: its source, whatever TeX leaves out)
+    const tex = [];
+    for (const body of ["Use $x = n % 2$.", "Use \\(a % b\\).", "$$\ny % z\n$$"]) { const x = await write(helper, { kind: "decision", description: `Formula ${tex.length}`, body }); tex.push([body, (await seenAs(x)).source, await seen(`!!document.querySelector("dialog.win .mem-md .katex")`, 5000)]); H.memory.change(x, { archived: true }, { by: "person" }); }
+    ok("M-source-math", tex.every(([b, w, k]) => w === b && k), "a formula is there as it's written too", tex);
     // (the person's own brief too, as it's what they approve)
     const own = (await verb(c1, "memory.write", { kind: "brief", name: "ship", description: "Shipping", body: "Ship Monday.\n\n<!-- unless the build fails -->" })).note.id, o = await seenAs(own);
     ok("M-source-own", o.source === "Ship Monday.\n\n<!-- unless the build fails -->", "a brief the person wrote, before they approve it: all it says is there", o);
@@ -240,10 +244,12 @@ try {
     await shut(); await go2("reading"); await ev(`document.querySelector("#side-memory").click()`); await until(`!!document.querySelector("dialog.win .mem-tools")`, 5000); await ev(`(() => { window.files = []; const c = URL.createObjectURL.bind(URL); URL.createObjectURL = (b) => { b.text().then((t) => window.files.push(t)); return c(b); }; const k = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) window.named = this.download; else k.call(this); }; return true; })()`);
     await press("download all"); await sleep(300);
     const early1 = [await ev(`window.files.length`), await text(D + ".win-said")];
+    // (another host picked meanwhile: the file is what was asked for)
+    const pick = (i) => ev(`(() => { const s = document.querySelector('dialog.win [data-key="only"]'); s.value = s.options[${i}].value; s.dispatchEvent(new Event("change", { bubbles: true })); return s.options.length; })()`), picked = await pick(1);
     delete before["memory.list"]; let1();
-    await until(`window.files.length === 1`, 8000);
+    await until(`window.files.length === 1`, 8000); await pick(0);
     const late1 = JSON.parse(await ev(`window.files[0]`));
-    ok("M-download-reading", early1[0] === 0 && /^Reading /.test(early1[1]) && late1.notes.length === all.notes.length, "pressed while the notes are being read: the file waits, and has them all", [early1, late1.notes.length, all.notes.length]);
+    ok("M-download-reading", early1[0] === 0 && /^Reading /.test(early1[1]) && picked > 2 && late1.notes.length === all.notes.length, "pressed while the notes are being read: the file waits, and has them all, though one host is picked meanwhile", [picked, early1, late1.notes.length, all.notes.length]);
   }
 
   // ---- changed, pinned, put away
