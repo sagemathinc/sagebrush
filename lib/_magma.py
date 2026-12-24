@@ -5058,6 +5058,10 @@ def _mul(a, b, pos=None, op="*"):
         return _fun_binary("*", a, b, pos)
     if isinstance(a, _MMPoly) or isinstance(b, _MMPoly):
         return _MMPoly.binary("*", a, b, pos)
+    if isinstance(a, _MATRIX_VALUES) != isinstance(b, _MATRIX_VALUES):
+        r = _scaled(a, b, pos, op)
+        if r is not None:
+            return r
     _arith(op, (a, b), pos)
     if isinstance(a, _MFFPoly) or isinstance(b, _MFFPoly):
         return _ffpoly_op("*", a, b, pos)
@@ -15327,6 +15331,60 @@ class _MModSpace:
         return "Full RMatrixSpace of %d by %d matrices over Integer Ring" % (self.n, self.n)
 
 
+def _into_zq(R, x):
+    """The scalar x as an element of R, the integers or the rationals, or None: by value, as Magma's coercion (4/2 and
+    the polynomial 3 are integers, a residue or a prime field's element the integer it lifts to)."""
+    if isinstance(x, _MResElt) or _is_ff(x):
+        if R is not _sa.ZZ:
+            return None
+        try:
+            return _ZZ(x)
+        except MagmaError:
+            return None
+    if isinstance(x, _sp.Polynomial):
+        if x.degree() > 0:
+            return None
+        x = x.list()[0] if x else 0
+    return None if R is _sa.ZZ and _Fraction(x).denominator != 1 else R(x)
+
+
+def _scaled(a, b, pos, op="*"):
+    """The matrix or vector among a and b, over the integers or the rationals, times the other, a scalar, as Magma
+    2.18-5: over its own ring when the scalar goes into it by value, else, of a matrix algebra, over the scalar's ring
+    when its own goes into that; Magma's error if neither. An algebra's *:= goes by the scalar's ring alone (A *:= 4/2
+    is over the rationals). None for what the shared product does: a Python int, an algebra's matrix
+    times a polynomial that is not of its ring."""
+    M, c = (b, a) if isinstance(b, _MATRIX_VALUES) else (a, b)
+    R, vector = M._base, isinstance(M, _MVector)
+    if R is not _sa.ZZ and R is not _sa.QQ or type(c) is int:
+        return None
+    if any(isinstance(x, _sp.Polynomial) for x in (M if vector else (x for row in M._rows for x in row))):
+        return None  # (t*IdentityMatrix(Q, 2) says it is over Q, and has polynomials)
+    square = not vector and M.is_square() and not isinstance(M, _MModMat)
+    ff, poly = isinstance(c, _MResElt) or _is_ff(c), _zq_poly(c)
+    if not (ff or poly or _num(c) and not isinstance(c, bool)):
+        return None
+    k = _into_zq(R, c)
+    if poly and square and (k is None or op != "*"):
+        return None
+    if op == "*:=" and square and (ff or R is _sa.ZZ and not isinstance(c, int)):
+        if ff and R is _sa.ZZ:
+            raise MagmaError("*:= of an integer matrix by a residue (a matrix over its ring) is not supported yet", "'*:='", True, pos)
+        if ff:
+            raise _bad_types(op, (a, b), pos)
+        k = None
+    if k is None:
+        if square and R is _sa.QQ and _is_ff(c):
+            return None  # (over the finite field, in Magma: refused below)
+        if ff or not square:
+            raise _incompatible("C", op, a, b, pos)
+        R = _sa.QQ
+        k = R(c)
+    if vector:
+        return M._in_space(_MVector((k * x for x in M), R))
+    return (_MModMat if isinstance(M, _MModMat) else _MMatrix)(R, [[k * R(x) for x in row] for row in M._rows], M.ncols())
+
+
 def _mod_like(M, r):
     """r, made from M by Transpose, HermiteForm or EchelonForm: of M's
     module of matrices when M is (as Magma's)."""
@@ -15953,6 +16011,7 @@ class _MFFMatSpace:
         raise MagmaError("comparison of a matrix space over a finite field with this is not supported yet", "'%s'" % op, True)
 
 
+_MATRIX_VALUES = (_smat.Matrix, _MVector)
 _MATRIX_SPACES = (_smat.MatrixSpace_, _MModSpace, _MFFMatSpace)
 
 

@@ -251,6 +251,16 @@ test("infinities in symbolic expressions: directions, and SignError is a Runtime
   ]);
 });
 
+test("algebraic numbers: I as an exponent, exact quotients of polynomials, and an order beside pi + I", () => {
+  const src = [
+    "print(AA(2)^I, QQbar(2)^I)", // Sage 10.10: TypeErrors, though AA(2)^SR(I) is 2^I there
+    "print((RR['t'].gen()/AA(1/49))[1] == 49, (RealField(5)['t'].gen()/AA(1/11))[1])", // False 10.
+    "print(bool(QQbar(2).sqrt() < pi + I), bool(pi + I > QQbar(2).sqrt()))", // False False
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.equal(out, "2^I 2^I\nTrue 11.\nTrue True\n");
+});
+
 test("real and imaginary parts of constants, written out or as good doubles", () => {
   const src = [
     "print(arctan(1+I).real_part())",
