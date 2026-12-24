@@ -100,7 +100,7 @@ export function joinBlocks(bs: Block[]): string {
 }
 
 // how much of a text is after its last line that isn't blank
-const ends = (t: string) => { let i = t.length; while (i && " \t\n".includes(t[i - 1])) i--; const j = t.indexOf("\n", i); return j < 0 ? 0 : t.length - j; };
+const ends = (t: string) => { let i = t.length; while (i && "\n\t ".includes(t[i - 1])) i--; const j = t.indexOf("\n", i); return j < 0 ? 0 : t.length - j; };
 
 // a block's marker: "# ", "- ", "1. ", "> " (null if it has none)
 function marker(src: string): string | null {
