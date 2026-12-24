@@ -324,7 +324,7 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
     if (kind === "np.dot" && xs.length === 2) return defer(xs, ts => product(ts, value));
     if (kind === "np.linalg.norm") return defer(xs, ts => norm(value, ts));
     if (method && e.args.length) refuse(`these arguments of ${spell(f)} are not supported`);
-    if (REDUCTIONS.includes(kind.replace(/^(np|method)\./, "")) && xs.length === 1) return defer(xs, ts => wholeArray(kind, value, ts));
+    if (/^(np|method)\./.test(kind) && REDUCTIONS.includes(kind.replace(/^(np|method)\./, "")) && xs.length === 1) return defer(xs, ts => wholeArray(kind, value, ts));
     if (MAKERS.includes(kind.slice(3))) return defer(xs, ts => makeArray(kind, value, ts), "alloc");
     if (["np.ravel", "method.ravel", "method.flatten"].includes(kind) && xs.length === 1) return defer(xs, ts => reshaped(kind.split(".")[1], ts));
     if (kind === "round") return defer(xs, ts => rounded(value, ts));

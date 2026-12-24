@@ -22,8 +22,8 @@ export function pythonIndex(args: Value[], ts: Ty[], slices: boolean[]): Resolut
     return { op: "item", imm: k, ty: a.els[k] };
   }
   if (a.k !== "arr" || !slices.length || slices.length > a.rank) return refuse(`${plain(a)} is indexed by ${slices.length} indices`);
-  if (index.k === "arr" && index.el.rep === "bool" && slices.length === 1) return masked(ts)!;
-  if (index.k === "arr") return { op: "gather", ty: PYTHON.result({ op: "gather" } as Inst, ts) };
+  if (index.k === "arr" && index.el.rep === "bool" && slices.length === 1 && !slices[0]) return masked(ts)!;
+  if (index.k === "arr" && !slices[0]) return { op: "gather", ty: PYTHON.result({ op: "gather" } as Inst, ts) };
   const rank = a.rank - slices.filter(s => !s).length;
   if (!rank) return { op: "load", ty: PYTHON.result({ op: "load" } as Inst, ts) };
   if (rank !== 1 && rank !== 2) return refuse("arrays of more than two dimensions are not supported");
