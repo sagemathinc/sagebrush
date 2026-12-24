@@ -267,8 +267,21 @@ class _TowerPolynomial:
             return other.parent()(self), other
         if R._takes_symbols() and _multi._over_symbol_field(other):
             t = _multi._frac_more()._over_symbol_field(self, other)
-            if t:
-                return t
+        elif R._takes_symbols():
+            t = _multi._frac_more()._one_symbol_parent(self, other)
+        elif isinstance(other, (_multi.MPolynomial, _multi.MFraction)):
+            # (beside a ring over SR this is a constant, on either side: its variables are symbols there)
+            m = _multi._frac_more()
+            t = m._over_symbol_field(self, other) if _multi._over_symbol_field(other) else m._symbol_constant(self, other) if _multi._over_symbols(other) else None
+        elif isinstance(getattr(other, "_num", other), _TowerPolynomial):
+            t = _multi._frac_more()._one_symbol_parent(self, other)
+        else:
+            t = None
+        if t:
+            return t
+        if t is False:
+            from _sage_ff import _no_coercion
+            _no_coercion("+", self, other)
         if R._symbolic and isinstance(other, (_multi.MPolynomial, _multi.MFraction)):
             S = other.parent().ring() if isinstance(other, _multi.MFraction) else other.parent()
             if S._base is R._base and R._name in S._names:
@@ -276,16 +289,10 @@ class _TowerPolynomial:
                 i = S._names.index(R._name)
                 f = S({tuple(k if j == i else 0 for j in range(S._n)): c for k, c in enumerate(self._c)})
                 return f if S is other.parent() else S.fraction_field()(f), other
-        if isinstance(other, _frac.FractionFieldElement) and R == getattr(other.parent().ring(), "_inner", None) and R._symbolic:
-            return other.parent()(self), other  # (x of SR[x] beside 1/y over Frac(SR[x]))
         if isinstance(other, _TowerPolynomial):
             S = other.parent()
             if S == R:
                 return self, other
-            if S == R._inner and R._takes_symbols():
-                return self, R(other)  # (x of SR[x] beside y of Frac(SR[x])[y])
-            if R == S._inner and S._takes_symbols():
-                return S(self), other
             if R._name != S._name or R._symbolic or S._symbolic:
                 raise TypeError("incompatible polynomial variables")
             if R._inner.variable_names() != S._inner.variable_names():
@@ -369,7 +376,7 @@ class _TowerPolynomial:
         try:
             if self._ring._field and self._ring._takes_symbols() and isinstance(other, (_multi.MPolynomial, _multi.MFraction)):
                 return _multi._frac_more()._equal_symbols(self, other)
-            if not self._ring._symbolic and isinstance(other, _multi.MFraction) and other.parent().ring() != self._ring._inner:
+            if not self._ring._symbolic and isinstance(other, _multi.MFraction) and not _multi._frac_more()._over_sr(other.parent()) and other.parent().ring() != self._ring._inner:
                 return self._flat_value() == other
             if isinstance(other, _frac.FractionFieldElement) and isinstance(other.numerator(), _TowerPolynomial):
                 return other == self

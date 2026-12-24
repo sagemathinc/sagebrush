@@ -19,6 +19,16 @@
   "owner": "finite fields + configuration",
   "reason": "the inverse over Z/n with a modulus whose leading coefficient is no unit works modulo each prime of n, so n has to be factored; a unit leading coefficient has no such bound"
  },
+ "lib/_sage_frac_more.py :: _one_symbol_parent :: TypeError: unsupported operand parent(s) for +: ... #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "a documented example of Sage's TypeError"
+ },
+ "lib/_sage_frac_more.py :: _over_symbol_field :: TypeError: unsupported operand parent(s) for +: ... #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "a documented example of Sage's TypeError"
+ },
  "lib/_sage_frac_more.py :: _over_symbol_field :: except (TypeError, NotImplementedError): #0": {
   "class": "none",
   "owner": "multivariate polynomials",
