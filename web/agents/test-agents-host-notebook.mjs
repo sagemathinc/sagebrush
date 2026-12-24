@@ -203,7 +203,9 @@ try {
   await more("runon");
   await until(`/Runs on lab box/.test(${word("hnb-where")})`);
   await run("after");
-  ok("HN-there-again", await seen(`${out("after")}.trim() === "x is 41" && ${idle("after")}`, 60000) && readFileSync(join(home, "proj", "runs.txt"), "utf8") === before1 + "+", "Run on lab box: a new kernel there, which runs the cell that makes x again", await ev(out("after")));
+  // (what it wrote there, not what the cell shows: that's from before till it runs)
+  await onHost(() => readFileSync(join(home, "proj", "runs.txt"), "utf8") !== before1, 60000);
+  ok("HN-there-again", await seen(`${out("after")}.trim() === "x is 41" && ${idle("after")}`, 60000) && readFileSync(join(home, "proj", "runs.txt"), "utf8") === before1 + "+", "Run on lab box: a new kernel there, which runs the cell that makes x again", [await ev(out("after")), before1, readFileSync(join(home, "proj", "runs.txt"), "utf8")]);
   await run("first");
   ok("HN-there-run", await seen(`${out("first")}.trim() === "proj only-on-the-host" && ${idle("first")}`, 20000) && H.kernels.count() === 1, "…which runs its cells", await ev(out("first")));
 
