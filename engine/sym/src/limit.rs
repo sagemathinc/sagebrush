@@ -188,11 +188,11 @@ fn bounded(e: &Expr, x: &str) -> bool {
 }
 
 /// The sum e without its terms that are bounded and vary, when it has some and
-/// others beside them.
+/// others that vary beside them.
 fn unbounded_part(e: &Expr, x: &str) -> Option<Expr> {
     let Kind::Add(v) = &e.kind else { return None };
     let rest: Vec<Expr> = v.iter().filter(|t| !(depends(t, x) && bounded(t, x))).cloned().collect();
-    (!rest.is_empty() && rest.len() < v.len()).then(|| add(rest))
+    (rest.len() < v.len() && rest.iter().any(|t| depends(t, x))).then(|| add(rest))
 }
 
 /// The limit of what is left of a real function near a real point (or +-oo)
