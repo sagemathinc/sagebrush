@@ -69,6 +69,7 @@
   #threads .tcount { font-size: 12px; padding: 0 6px; }
   #threads .tnew-host { flex: none; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ink); font: inherit; font-size: 15px; line-height: 20px; width: 26px; padding: 0; cursor: pointer; }
   #threads .tnew-host:hover { background: #e8e5db; }
+  #threads .thost-upd { flex: none; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; padding: 3px 7px; cursor: pointer; } #threads .thost-upd:hover { color: var(--ink); text-decoration: underline; }
   #threads .thost button:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; border-radius: 6px; }
   #threads .tnone { font-size: 13px; color: var(--muted); padding: 2px 9px 6px 22px; }
   .thread .twait { flex: none; width: 17px; height: 17px; border-radius: 50%; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; line-height: 17px; text-align: center; }
@@ -126,6 +127,11 @@
   .new-menu button span { font-size: 12px; color: var(--muted); }
   #host-ask { display: flex; flex-direction: column; gap: 2px; margin: 0 0 8px; padding: 8px 12px; border: 1px solid #e5b567; border-radius: 10px; background: var(--card); overflow-wrap: anywhere; max-height: 30vh; overflow-y: auto; }
   dialog.host-page-dlg .host-dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 12px 0 16px; } dialog.host-page-dlg dt { color: var(--muted); } dialog.host-page-dlg dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+  /* (a host's version and its updates, page/host-update.ts: on its page, and in "Your hosts") */
+  .host-ver { font-size: 13px; outline: none; } .host-ver .host-ver-text { overflow-wrap: anywhere; }
+  .host-ver-acts button { border: 0; background: transparent; color: var(--accent2, #4a6b49); font: inherit; padding: 0 0 0 10px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; } .host-ver-acts button.primary { font-weight: 600; }
+  .host-ver-more { margin-top: 2px; overflow-wrap: anywhere; } .host-ver details { margin-top: 4px; } .host-ver summary { cursor: pointer; color: var(--muted); } .host-ver details p { margin: 6px 0; }
+  dialog.host-page-dlg .host-ver { margin: 0 0 16px; } .arts-item .host-ver { margin-top: 3px; }
   dialog.host-page-dlg .row, dialog.host-chat-dlg .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
   dialog.host-page-dlg .row button, dialog.host-chat-dlg .row button { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
   dialog.host-page-dlg .row button.primary, dialog.host-chat-dlg .row button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }

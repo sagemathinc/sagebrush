@@ -237,7 +237,7 @@ export function startHost(o: HostOptions) {
   // (the tool endpoint first: the drivers give each conversation its address and token; anything that fails after it
   //  started stops it again, and whatever else had started)
   const endpoint = startToolEndpoint({ tools, known: (c) => !!chats?.get(c), log });
-  // (upgrades: the updater downloads, the admin endpoint and host.upgrade install; host.status for the page)
+  // (upgrades: the updater downloads, the admin endpoint and host.upgrade install; host.status and host.check for the page)
   let updater: Updater | null = null, admin: Admin | null = null;
   // (a pairing link: the pairing goes in the fragment, never the query)
   const pairingLink = (t: ReturnType<typeof startTransport>) => { const p = t.pairing(); return { link: pairingUrl(o.site, p.query), code: p.code, expires: p.expires }; };
@@ -344,6 +344,7 @@ export function startHost(o: HostOptions) {
         pair: () => { if (!transport) return null; const { link, expires } = pairingLink(transport); return { link, expires, relay: !!o.relay, port: transport.loopbackPort }; },
         onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { transport?.stop(); try { sensors?.stop(); } catch {} try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
       verbs.register({ name: "host.status", params: () => ({}), handler: () => admin!.status() });
+      verbs.register({ name: "host.check", params: () => ({}), handler: () => admin!.check() });
       verbs.register({
         name: "host.upgrade",
         params: (raw) => {

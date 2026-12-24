@@ -11,10 +11,14 @@ import { knowOwner } from "../../workspace/account";
 import { askNote } from "../../workspace/hostlink/loopback";
 import { forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
 import { allowedRelay, ownRelay, pageRelays, readPairing, scrubbed, siteServesRelay, type Pairing } from "../../workspace/hostlink/pair-url";
+import { installLine } from "../../workspace/hostlink/install-line";
 import { forgetKept, HOSTS_FORGOTTEN, linkEpoch, ownerAsked, ownerLeft } from "../../workspace/hostlink/sign-out";
 import { keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
+import { commandLine, RELEASE } from "./host-install";
+import { linkOf } from "./host-live";
+import { versionLine } from "./host-update";
 import { uiNext } from "./ui-flag";
 import { hostAgents } from "./state";
 
@@ -83,6 +87,8 @@ function hostsList(d: HTMLDialogElement) {
   box.innerHTML = list.length
     ? list.map((h) => `<div class="arts-item" data-id="${esc(h.id)}"><span>🖥</span><span><b>${esc(h.name)}</b><br><small class="muted">${esc(h.relay ? `through ${h.relay}` : `on this computer, port ${h.port}`)}</small></span><span class="sb-host-acts"><button type="button" class="sb-chats">${hostAgents ? "Open" : "Chats"}</button> <button type="button" class="sb-forget">Forget</button></span></div>`).join("")
     : `<p class="muted">This browser isn't paired with any host yet.</p>`;
+  // (each one's version, once it has said it: a host that isn't connected isn't dialed for that)
+  for (const h of list) box.querySelector(`[data-id="${CSS.escape(h.id)}"] small`)?.after(versionLine(linkOf(h)));
   // (a host's chats: a module of their own, loaded when first opened)
   for (const b of box.querySelectorAll<HTMLButtonElement>(".sb-chats")) {
     b.onclick = () => { const id = (b.closest("[data-id]") as HTMLElement).dataset.id!; d.close(); if (hostAgents) { hostAgents.panel(id); return; } void import("./host-chats").then((m) => m.openHostChats(id)); };
@@ -102,20 +108,34 @@ if (typeof window !== "undefined") {
   window.addEventListener(HOSTS_FORGOTTEN, () => { for (const d of document.querySelectorAll<HTMLDialogElement>("dialog.sb-hosts-dlg")) hostsList(d); });
 }
 
-/** What starts a host on a computer (host/docs/install.md): it shows the pairing link in that terminal. */
-const START = "sagebrush host";
+/** The relay a host added here is to be reached through: the one on this page's own origin, where the build or the site
+ *  says there is one, else the first the build names; undefined when this page has none. */
+async function relayHere(): Promise<string | undefined> {
+  const own = ownRelay(location);
+  return own && (allowedRelay(own, RELAYS) || (await siteServesRelay(location))) ? own : RELAYS[0];
+}
+/** How to add one: the line that installs it there, as one of this page's; or, plainly, that it can't be done from here. */
+async function howToAdd(box: HTMLElement, none: boolean) {
+  const p = (cls: string, ...kids: (Node | string)[]) => { const e = document.createElement("p"); e.className = cls; e.append(...kids); return e; };
+  const tag = (name: string, text: string) => Object.assign(document.createElement(name), { textContent: text });
+  if (!RELEASE) {
+    box.replaceChildren(p("", "Hosts can't be added from this site yet: it doesn't offer their installer."),
+      p("muted small", "A computer that has one already can be paired: ", tag("code", "~/.sagebrush-host/bin/current pair"), " there shows a pairing link to open in this browser."));
+    return;
+  }
+  const relay = await relayHere();
+  box.replaceChildren(p("", tag("b", none ? "On that computer" : "To add another, on that computer"), ", run this in a terminal:"), commandLine(installLine(RELEASE, { site: location.origin, relay })),
+    p("muted small", relay
+      ? "It installs the Sagebrush agent host there (Linux or a Mac) and shows a pairing link: open that link in this browser. The relay between them asks for a relay token of yours: put it in SB_RELAY_TOKEN in that terminal first."
+      : "It installs the Sagebrush agent host there (Linux or a Mac) and shows a pairing link: open that link in a browser on that same computer."));
+}
 
 /** How to add a host, and the hosts this browser is paired with, each with Chats and Forget. */
 export function openHostsDialog() {
   const d = dialog(), none = !hostRecords().length;
-  d.innerHTML = `<h3>${none ? "Add a host" : "Your hosts"}</h3><p class="sb-hosts-what">A host is a computer of yours where Claude Code or Codex works for you. You talk to it from here.</p><div class="arts-list sb-hosts-list"></div><div class="sb-hosts-add"><p><b>${none ? "On that computer" : "To add another, on that computer"}</b>, run this in a terminal:</p><p class="sb-hosts-cmd"><code>${esc(START)}</code> <button type="button" class="sb-copy">Copy</button></p><p class="muted small">It shows a pairing link once it's running: open that link in this browser. The Sagebrush agent host has to be installed there first.</p></div><div class="row"><button type="button" class="sb-close">Close</button></div>`;
+  d.innerHTML = `<h3>${none ? "Add a host" : "Your hosts"}</h3><p class="sb-hosts-what">A host is a computer of yours where Claude Code or Codex works for you. You talk to it from here.</p><div class="arts-list sb-hosts-list"></div><div class="sb-hosts-add"></div><div class="row"><button type="button" class="sb-close">Close</button></div>`;
   (d.querySelector(".sb-close") as HTMLButtonElement).onclick = () => d.close();
-  const copy = d.querySelector(".sb-copy") as HTMLButtonElement;
-  copy.onclick = async () => {
-    // (no clipboard here (a page not over https, or refused): the command selected, for the person to copy)
-    try { await navigator.clipboard.writeText(START); copy.textContent = "Copied"; }
-    catch { getSelection()?.selectAllChildren(d.querySelector(".sb-hosts-cmd code")!); copy.textContent = "Selected: copy it"; }
-  };
+  void howToAdd(d.querySelector(".sb-hosts-add") as HTMLElement, none);
   hostsList(d);
   d.showModal();
 }

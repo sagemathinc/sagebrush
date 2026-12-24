@@ -1,0 +1,291 @@
+// ci: web-runner order=183 runner=bun chrome
+// A host's version and its updates on the Agents page (page/host-update.ts), in headless Chromium against the assembled
+// host (host/src/main.ts) with its real updater and admin (host/src/release), installed in a folder of the test's own; its
+// service is this test, which starts whatever bin/current is when the host exits. Its releases are signed here, with a
+// folder whose faults are planted: an expired one, one signed by another key, a download cut short, a folder that doesn't
+// answer, and a version that doesn't start.
+// - The quiet line, on the host's page and in "Your hosts", and the word on its heading only when an update is ready.
+// - An update when idle (it waits for a running turn) and now (it stops it), cancelled, and rolled back; while the host is
+//   away the page says it restarts, never that something is wrong, and a message sent meanwhile goes once it's back.
+// - Hosts that can't be updated from here, one too old to say, and one that says anything at all.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-update.mjs
+//   SHOTS=<folder>: pictures of each state, in a light and a dark browser
+import { createHash, generateKeyPairSync } from "node:crypto";
+import { spawn } from "node:child_process";
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { startHost } from "../../host/src/main.ts";
+import { exeOf, FORMAT, layout, linkVersion, markHealthy, platformKey, signManifest, startFailed, startupCheck, switchTo } from "../../host/src/release/upgrade.ts";
+import { VerbTable } from "../../host/src/verbs.ts";
+import { check, tempHome, until } from "../../host/test/kit.mjs";
+import { startServe } from "../test-port.mjs";
+import { browser } from "./a14-cases.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const { ok, done } = check("agents-host-update");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let server;
+const site = `http://127.0.0.1:${await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port}`;
+
+// ---- the release folder
+const keys = () => { const { privateKey, publicKey } = generateKeyPairSync("ed25519"); return { privateKey, raw: Buffer.from(publicKey.export({ format: "jwk" }).x, "base64url").toString("base64") }; };
+const K = keys(), OTHER = keys(), R = keys(), DAY = 86_400_000;
+let files = {}, away = false;
+const releases = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => { const n = new URL(r.url).pathname.slice(1); return away ? new Response("no", { status: 503 }) : n in files ? new Response(files[n]) : new Response("no", { status: 404 }); } });
+function release(version, { key = K, until = Date.now() + 30 * DAY, served } = {}) {
+  const exe = Buffer.from(`#!/bin/sh\necho ${version}\n`), name = `sagebrush-host-${platformKey()}`, iso = (t) => new Date(t).toISOString();
+  const m = Buffer.from(JSON.stringify({ format: FORMAT, channel: "dev", version, created: iso(until - 40 * DAY), valid_until: iso(until), files: { [platformKey()]: { name, sha256: createHash("sha256").update(exe).digest("hex"), size: exe.length } } }));
+  files = { "manifest.json": m, "manifest.sig": signManifest(m, key.privateKey), [name]: served ?? exe };
+}
+
+// ---- the host, and its service
+const home = tempHome("sb-agents-hostupd-"), dir = join(home, ".sagebrush-host"), STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
+process.env.STUB_LOG = join(home, "stub.log");
+process.env.STUB_HOLD = join(home, "hold");
+const hold = () => writeFileSync(process.env.STUB_HOLD, "hold on"), letGo = () => rmSync(process.env.STUB_HOLD, { force: true });
+for (const v of ["0.1.3"]) { mkdirSync(dirname(exeOf(dir, v)), { recursive: true, mode: 0o700 }); writeFileSync(exeOf(dir, v), "#!/bin/sh\n"); chmodSync(exeOf(dir, v), 0o755); switchTo(dir, v); }
+let H = null, port = 0, down = 300, ended = false;
+const broken = new Map(), starts = [];
+function boot() {
+  if (ended) return;
+  const v = linkVersion(layout(dir).current), s = startupCheck(dir, v);
+  starts.push(`${v}${s.action === "rolled-back" ? " back" : ""}`);
+  if (s.action === "rolled-back") { setTimeout(boot, 50); return; }
+  if (broken.has(v)) { startFailed(dir, v, broken.get(v)); setTimeout(boot, 50); return; }
+  H = startHost({
+    dir, name: "lab box", home, work: join(home, "work"), port, origins: [site], site, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {},
+    release: { version: v, updateUrl: `http://127.0.0.1:${releases.port}`, keys: { active: K.raw, recovery: R.raw }, channel: "dev", service: true, checkAfterMs: 3_600_000, exit: () => { const h = H; setTimeout(() => { try { h.stop(); } catch {} setTimeout(boot, down); }, 0); } },
+  });
+  port = H.transport.loopbackPort;
+  markHealthy(dir, v);
+}
+// (the host's calls: `at` one of them, answered before the host sees it)
+const at = {}, call0 = VerbTable.prototype.call;
+VerbTable.prototype.call = async function (name, raw, ctx) { return (await at[name]?.(raw)) ?? call0.call(this, name, raw, ctx); };
+release("0.1.3");
+boot();
+
+const B = await browser({ args: ["--window-size=1280,900"] });
+try {
+  const P = await B.tab();
+  // (every text the page shows of the host as it goes, for what it must never say)
+  await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { window.__said = new Set(); const look = () => { for (const q of ["#toast", ".host-ver", "dialog.host-page-dlg dl", "#threads .thost-name"]) for (const e of document.querySelectorAll(q)) if (!e.hidden) window.__said.add((e.title ?? "") + "|" + e.innerText); }; new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true, attributes: true }); })()` });
+  const seen = async (expr, ms = 10_000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
+  const line = `(document.querySelector("dialog[open] .host-ver:not([hidden])")?.innerText.replace(/\\s+/g, " ") ?? "")`;
+  const says = async (re, ms) => ({ ok: await seen(`${re}.test(${line})`, ms), line: await P.ev(line) });
+  const press = (label) => P.ev(`(() => { const b = [...document.querySelectorAll("dialog[open] .host-ver-acts button")].find((x) => x.textContent.startsWith(${JSON.stringify(label)})); b?.click(); return !!b; })()`);
+  const buttons = () => P.ev(`[...document.querySelectorAll("dialog[open] .host-ver-acts button")].map((b) => b.textContent)`);
+  const sign = `document.querySelector("#threads .thost-upd")?.title ?? null`, toastNow = `(document.querySelector("#toast").hidden ? "" : document.querySelector("#toast").textContent)`;
+  const ID = H.transport.keys.id;
+  const page = async () => { await P.ev(`(document.querySelector("dialog[open]")?.close(), document.querySelector('#threads .thost[data-key="host:${ID}"] .thost-name').click(), true)`); await P.until(`!!document.querySelector("dialog.host-page-dlg[open]")`); };
+  const close = () => P.ev(`(document.querySelector("dialog[open]")?.close(), true)`);
+  const heard = () => P.ev(`[...window.__said]`), forget = () => P.ev(`(window.__said.clear(), true)`);
+  const WRONG = /not connected|can't reach|couldn't be reached|closed \(|not sent|error|failed/i;
+  const box = `(document.querySelector("#editor textarea")?.value ?? document.querySelector("#editor").innerText).trim()`;
+  const say = async (t) => { await P.draft(t); await sleep(80); await P.key("Enter", { modifiers: 8 }); };
+  const said = (t) => H.chats.list().flatMap((c) => H.chats.get(c.id).after(0, 1e6)).filter((e) => e.method === "chat.message" && e.params.text === t).length;
+  const newThere = async () => { await P.ev(`(document.querySelector('#threads .thost[data-key="host:${ID}"] .tnew-host').click(), true)`); await P.until(`/^host-/.test(document.querySelector("#threads .thread.on")?.dataset.thread ?? "") && !${box}`); await sleep(150); };
+  const running = (n) => until(() => H.chats.busy() === n, 10_000);
+  const shot = async (name) => {
+    if (!process.env.SHOTS) return;
+    mkdirSync(process.env.SHOTS, { recursive: true });
+    for (const scheme of ["light", "dark"]) {
+      await P.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
+      await sleep(120);
+      writeFileSync(join(process.env.SHOTS, `${name}-${scheme}.png`), Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
+    }
+    await P.send("Emulation.setEmulatedMedia", { features: [] });
+  };
+
+  await P.navigate(`${site}/agents/?speed=20&setup=1`);
+  await P.ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), true)`);
+
+  // ---- adding one, from a build that names no installer
+  await P.navigate(`${site}/agents/?speed=20`);
+  await P.until(`!!document.getElementById("sb-hosts-btn")`);
+  await P.ev(`(document.getElementById("sb-hosts-btn").click(), true)`);
+  const add = await P.ev(`({ text: document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-add").innerText, copy: !!document.querySelector("dialog.sb-hosts-dlg .sb-copy") })`);
+  ok(/can't be added from this site yet/.test(add.text) && !/curl|sagebrush host\b/.test(add.text) && !add.copy, "HU-add-none: a build that names no installer: hosts can't be added from here yet, and no command that wouldn't work", add);
+  await shot("add-none");
+  await close();
+
+  // ---- paired; its version, quietly
+  await P.navigate(`${site}/agents/?speed=20&p=1#${H.transport.pairing().query}`);
+  await P.until(`!!document.querySelector("dialog[open] .sb-yes")`);
+  await P.ev(`(document.querySelector("dialog[open] .sb-yes").click(), true)`);
+  await P.until(`!!document.querySelector("#threads .thost .conn.on")`, 15_000);
+  await page();
+  let r = await says(/^0\.1\.3, hasn't looked for updates yet Check now$/);
+  ok(r.ok, "HU-idle: the host's page says its version, and that it hasn't looked for updates yet", r.line);
+  await press("Check now");
+  r = await says(/^0\.1\.3, up to date Check now$/);
+  ok(r.ok, "HU-current: Check now: up to date", r.line);
+  ok(await P.ev(sign) === null, "HU-no-sign: nothing on its heading while there's nothing to install", await P.ev(sign));
+  await shot("up-to-date");
+
+  // ---- a release it must refuse, or can't get: said in plain words, the host's own in the line's title
+  const faults = [
+    ["expired", () => release("0.1.4", { until: Date.now() - DAY }), /past its date/, /expired/],
+    ["badly signed", () => release("0.1.4", { key: OTHER }), /isn't signed the way this host requires/, /signature/],
+    ["other bytes", () => release("0.1.4", { served: Buffer.from("#!/bin/sh\necho 9.9.9\n") }), /wasn't what its release says/, /sha256/],
+    ["no answer", () => { release("0.1.4"); away = true; }, /couldn't download/, /HTTP 503/],
+  ];
+  for (const [name, plant, plainly, own] of faults) {
+    plant();
+    await press("Check now");
+    const s = await seen(`${plainly}.test(${line})`), l = await P.ev(line), t = await P.ev(`document.querySelector("dialog[open] .host-ver-more").title`);
+    ok(s && l.startsWith("0.1.3, couldn't get updates") && /keeps running 0\.1\.3/.test(l) && own.test(t) && !own.test(l) && (await P.ev(sign)) === null, `HU-fault: a release ${name}: said plainly, nothing to install`, { l, t });
+    if (name === "expired") await shot("expired");
+  }
+  away = false;
+
+  // ---- one is ready: a word on the heading, no popup
+  await close();
+  release("0.1.4");
+  await forget();
+  await P.ev(`(document.getElementById("sb-hosts-btn").click(), true)`);
+  await P.until(`!!document.querySelector("dialog.sb-hosts-dlg[open] .host-ver-acts button")`);
+  await press("Check now");
+  r = await says(/^0\.1\.3 · 0\.1\.4 is ready Update$/);
+  ok(r.ok, "HU-dialog: \"Your hosts\" says it too, and looks for updates there", r.line);
+  ok(/0\.1\.4 is ready/.test(await P.ev(sign) ?? "") && (await P.ev(toastNow)) === "" && (await P.ev(`document.querySelectorAll("dialog[open]").length`)) === 1, "HU-sign: ready: a word on the host's heading, nothing else pops up", { sign: await P.ev(sign), toast: await P.ev(toastNow) });
+  await shot("your-hosts-ready");
+  await close();
+  await shot("sidebar-ready");
+
+  // ---- with a turn running: when idle, or now; idle waits. The version doesn't start: rolled back, with why
+  hold();
+  await newThere(); await say("hold on, first"); await running(1);
+  await P.ev(`(document.querySelector("#threads .thost-upd").click(), true)`);
+  await P.until(`!!document.querySelector("dialog.host-page-dlg[open]")`);
+  await press("Update");
+  r = await says(/^1 running turn there /);
+  ok(r.ok && (await buttons()).join("|") === "When idle|Now (stops 1 running turn)|Not now" && H.admin.upgrading === null, "HU-choice: with a turn running: asked when idle or now, how many it stops, and nothing begun", { line: r.line, b: await buttons() });
+  await shot("choice");
+  broken.set("0.1.4", "the disk is <b>full</b>");
+  await press("When idle");
+  r = await says(/^Updating to 0\.1\.4 once 1 running turn ends /);
+  ok(r.ok && (await buttons()).join("|") === "Now (stops 1 running turn)|Cancel", "HU-waits: when idle: it waits for the turn, and can still be told now, or cancelled", { line: r.line, b: await buttons() });
+  await shot("waits");
+  await close();
+  await newThere(); await forget();
+  await say("sent as it waits");
+  ok(await seen(`/is updating: your message goes once that's done/.test(${toastNow})`) && (await P.ev(box)) === "sent as it waits" && !said("sent as it waits"), "HU-held: a message to a host that takes none just now stays in its box, and that's said", { box: await P.ev(box), toast: await P.ev(toastNow) });
+  await page();
+  down = 1500;
+  letGo();
+  r = await says(/^Restarting… /);
+  ok(r.ok && /connecting|restarting to update/.test(await P.ev(`document.querySelector("dialog.host-page-dlg dl").innerText`)), "HU-restarting: the turn over: \"Restarting…\"", r.line);
+  await shot("restarting");
+  r = await says(/^0\.1\.3, .*0\.1\.4 didn't start there \(the disk is <b>full<\/b>\), so the host went back to 0\.1\.3\./, 20_000);
+  ok(r.ok && starts.join() === "0.1.3,0.1.4,0.1.4,0.1.4 back,0.1.3", "HU-rolled-back: a version that doesn't start: back on the one before, with why, as text", { line: r.line, starts });
+  await shot("rolled-back");
+  ok(await until(() => said("sent as it waits") === 1, 10_000) && await seen(`${box} === ""`), "HU-held-goes: the message went once the host was back, once", { n: said("sent as it waits"), box: await P.ev(box) });
+  let h = await heard();
+  ok(!h.some((x) => WRONG.test(x)), "HU-no-alarm: all the while nothing on the page called it an error", h.filter((x) => WRONG.test(x)));
+  ok(await P.ev(sign) === null, "HU-sign-gone: and the version that failed isn't offered again", await P.ev(sign));
+  await press("Check now");
+  r = await says(/^0\.1\.3, up to date Check now 0\.1\.4 didn't start there/);
+  ok(r.ok, "HU-skipped: …nor by another look", r.line);
+
+  // ---- nothing running: at once
+  await running(0);
+  release("0.1.5");
+  await press("Check now"); await says(/0\.1\.5 is ready/);
+  await forget();
+  await press("Update");
+  r = await says(/^0\.1\.5, .*Updated from 0\.1\.3\./, 20_000);
+  h = await heard();
+  ok(r.ok && linkVersion(layout(dir).current) === "0.1.5" && h.some((x) => /Restarting…/.test(x)) && !h.some((x) => WRONG.test(x)), "HU-updated: nothing running: updated at once, and it says from what", { line: r.line, wrong: h.filter((x) => WRONG.test(x)) });
+  ok(await seen(`!!document.querySelector("#threads .thost .conn.on")`) && (await P.ev(sign)) === null, "HU-updated-sign: connected again by itself, the word on its heading gone");
+  await shot("updated");
+
+  // ---- cancelled: messages are taken again
+  await close();
+  release("0.1.6");
+  hold();
+  await newThere(); await say("hold on, second"); await running(1);
+  await page(); await press("Check now"); await says(/0\.1\.6 is ready/);
+  await press("Update"); await says(/^1 running turn there/); await press("When idle"); await says(/^Updating to 0\.1\.6 once/);
+  await press("Cancel");
+  r = await says(/^0\.1\.5 · 0\.1\.6 is ready Update$/);
+  ok(r.ok && H.admin.upgrading === null && H.chats.paused === null, "HU-cancel: cancelled: still 0.1.5, 0.1.6 still ready", r.line);
+
+  // ---- now: the turn is stopped; a message sent while the host is away goes after, also from another chat
+  await press("Update"); await says(/^1 running turn there/); await forget();
+  down = 4000;
+  await press("Now");
+  r = await says(/^Restarting… /, 15_000);
+  await close();
+  await newThere(); await say("sent while it's away");
+  await sleep(700);
+  ok(r.ok && (await P.ev(box)) === "sent while it's away" && /updating/.test(await P.ev(toastNow)), "HU-away: now: the turn is stopped, the host restarts, and a message meanwhile is in its box", { line: r.line, box: await P.ev(box) });
+  ok(await until(() => said("sent while it's away") === 1, 20_000) && linkVersion(layout(dir).current) === "0.1.6", "HU-away-goes: …and goes once it's back, on the new version", { n: said("sent while it's away"), v: linkVersion(layout(dir).current) });
+  await sleep(500);
+  h = await heard();
+  ok(said("sent while it's away") === 1 && !h.some((x) => WRONG.test(x)), "HU-away-quiet: …once, with nothing called an error", { n: said("sent while it's away"), wrong: h.filter((x) => WRONG.test(x)) });
+  letGo();
+
+  // ---- begun elsewhere (that computer's command line): shown the same
+  release("0.1.7");
+  await H.updater.check();
+  await page(); await says(/0\.1\.7 is ready/); await forget();
+  down = 300;
+  await running(0);
+  H.admin.upgrade({ when: "idle" });
+  r = await says(/^0\.1\.7, .*Updated from 0\.1\.6\./, 20_000);
+  h = await heard();
+  ok(r.ok && !h.some((x) => WRONG.test(x)), "HU-elsewhere: an update begun on that computer: the page follows it, no alarm", { line: r.line, wrong: h.filter((x) => WRONG.test(x)) });
+
+  // ---- what a host may say of itself
+  const tellPage = (x) => H.transport.notify("host.status", { ...H.admin.status(), note: undefined, ...x });
+  tellPage({ status: "no update URL", url: false });
+  r = await says(/^0\.1\.7, doesn't update itself /);
+  ok(r.ok && /wasn't told where its updates come from/.test(r.line) && /How to update it/.test(r.line) && !(await buttons()).length, "HU-no-url: a host with no update URL: it doesn't update itself, and how to", r.line);
+  await P.ev(`(document.querySelector("dialog[open] .host-ver details").open = true)`);
+  ok(/installer \(install\.sh\) again on that computer/.test(await P.ev(line)), "HU-by-hand: …by its installer, run again there", await P.ev(line));
+  await shot("by-hand");
+  tellPage({ service: false, ready: "0.1.8", status: "ready 0.1.8" });
+  r = await says(/started by hand/);
+  ok(r.ok && !(await buttons()).length && (await P.ev(sign)) === null, "HU-no-service: one started by hand: no Update that it would refuse", { line: r.line, b: await buttons() });
+  const nasty = `<img src=x onerror="window.__got=1">`, long = `${nasty}\u202e${"very long ".repeat(9000)}`;
+  tellPage({ status: `error ${long}` });
+  r = await says(/last look for a new version failed/);
+  const t = await P.ev(`document.querySelector("dialog[open] .host-ver-more").title`);
+  ok(r.ok && t.includes("<img") && t.length < 260 && !t.includes("\u202e"), "HU-untrusted: a host's words are text, cut short, without direction marks", { n: t.length, t: t.slice(0, 80) });
+  tellPage({ status: `up to date`, note: { kind: "rolled-back", from: nasty, to: "0.1.8", at: 1, text: `the upgrade to 0.1.8 failed: ${long}; rolled back to 0.1.7.` } });
+  r = await says(/0\.1\.8 didn't start there/);
+  ok(r.ok && r.line.length < 400, "HU-untrusted-note: …nor those of a rollback's note", { n: r.line.length });
+  tellPage({ version: nasty, ready: nasty, draining: { to: nasty, when: nasty, waiting: "lots" } });
+  r = await says(/^This page can't read its version$/);
+  ok(r.ok && !(await P.ev(`!!window.__got || !!document.querySelector(".host-ver img, .host-page-dlg img")`)), "HU-odd: a version that isn't one is never shown", r.line);
+
+  // (one with no host.check yet, and one from before host.status)
+  await close();
+  at["host.check"] = () => ({ error: { code: -32601, message: "no method" } });
+  await P.navigate(`${site}/agents/?speed=20&again=1`);
+  await P.until(`!!document.querySelector("#threads .thost .conn.on")`, 15_000);
+  await page(); await says(/Check now/); await press("Check now");
+  r = await says(/looks for updates by itself, every hour/);
+  ok(r.ok, "HU-no-check: a host that can't be asked to look: it looks by itself", r.line);
+  await close();
+  at["host.status"] = () => ({ error: { code: -32601, message: "no method" } });
+  await P.navigate(`${site}/agents/?speed=20&again=2`);
+  await P.until(`!!document.querySelector("#threads .thost .conn.on")`, 15_000);
+  await page();
+  r = await says(/^Too old to be updated from here How to update it/);
+  ok(r.ok && !(await buttons()).length, "HU-old: a host from before it could say its version: how to update it there", r.line);
+  await shot("too-old");
+  ok(P.errors.length === 0, "HU-errors: no page exceptions", P.errors);
+} catch (e) {
+  ok(false, `stopped: ${String(e?.stack ?? e).slice(0, 700)}`);
+} finally {
+  ended = true;
+  letGo();
+  try { H?.stop(); } catch {}
+  await B.close();
+  releases.stop(true);
+  server?.kill("SIGKILL");
+}
+done();
