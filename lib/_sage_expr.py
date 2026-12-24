@@ -579,6 +579,10 @@ def _exact_sign(d):
     return _sage_expr_more._exact_sign(d)
 
 
+# (the engine's evaluation recurses: it runs out of its stack, a trap and not an error, between 1000 and 2000 levels)
+_ENGINE_DEPTH = 1000
+
+
 def _deeper(s, limit):
     """Whether the expression with the wire form s is nested deeper than limit levels (each operand is in braces)."""
     if s.count("{") <= limit:
@@ -596,8 +600,7 @@ def _ball(e, bits):
     """The engine's enclosure of the constant e, computed with that many bits: its real and its imaginary part, each
     as the two ends of an interval, an end (m, x) being m*2^x.  None where these bits don't suffice, "base" where a
     function has no enclosure (zeta, erf, gamma of a complex number) or e is nested too deeply."""
-    if _deeper(e._s, 300):
-        # (the engine's evaluation recurses: past 1000 levels it ran out of its stack, a trap and not an error)
+    if _deeper(e._s, _ENGINE_DEPTH):
         return "base"
     try:
         r = _call("enclose_ball", e._s, str(bits), "")

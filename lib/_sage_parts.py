@@ -5,6 +5,8 @@ the elementary functions of a + b*I; constant_part(e, k) is one of them where it
 else the double.
 """
 
+import re as _re
+import struct as _struct
 from fractions import Fraction as _Fraction
 from math import comb as _comb, inf as _INF, nextafter as _nextafter
 
@@ -24,6 +26,89 @@ def _charge(n):
         raise _NoForm
 
 
+# (of a real number: real, and positive for exp and cosh)
+_REAL_FUNCTIONS = frozenset(("sin", "cos", "tan", "cot", "sec", "csc", "sinh", "tanh", "sech", "arctan", "arccot", "arcsinh", "erf", "abs"))
+_WIRE_TOKEN = _re.compile(r"[{}]|n(-?)(\d+)/(\d+);|f([0-9a-f]+);|c[peg]|[AM]\d+|P|F\d+:([a-z_]+)\d+")
+
+
+def _plain_kind(s):
+    """"+" where the constant with the wire form s is a positive number, "r" where it is a real one, as its operations
+    and functions show without any number computed (sqrt(2 + sqrt(2)), sin(pi*sin(1))); None where they don't.  In one
+    pass, however deeply it is nested."""
+    heads, i, n = [["", []]], 0, len(s)
+    while i < n:
+        m = _WIRE_TOKEN.match(s, i)
+        if m is None:
+            return None
+        i, t = m.end(), m[0]
+        if t == "{":
+            continue
+        if t != "}":
+            if t[0] == "n":
+                heads.append([t, None, "r" if m[1] or m[2] == "0" else "+"])
+            elif t[0] == "f":
+                x = _struct.unpack("<d", _struct.pack("<Q", int(m[4], 16)))[0]
+                if x - x != 0:
+                    return None
+                heads.append([t, None, "+" if x > 0 else "r"])
+            elif t[0] == "c":
+                heads.append([t, None, "+"])
+            else:
+                heads.append([m[5] or t[0], []])
+        # an operand is complete: at its closing brace, or the whole text's end
+        if t == "}":
+            h = heads.pop()
+            kind = _plain_value(h)
+            if kind is None:
+                return None
+            heads[-1][1].append((kind, h[0]))
+    return _plain_value(heads[-1]) if len(heads) == 2 else None
+
+
+def _plain_value(h):
+    """_plain_kind of one operation h: its name and its operands' kinds and names."""
+    if h[1] is None:
+        return h[2]
+    name, args = h
+    kinds = [k for k, _ in args]
+    if name in ("A", "M"):
+        return "+" if all(k == "+" for k in kinds) else "r"
+    if name == "P":
+        # (a power of a number that may be negative or 0: an integer one is real)
+        return "+" if kinds[0] == "+" else "r" if _re.fullmatch(r"n-?\d+/1;", args[1][1]) else None
+    if name in ("exp", "cosh"):
+        return "+"
+    if name == "log":
+        return "r" if kinds[0] == "+" else None
+    return "r" if name in _REAL_FUNCTIONS and len(kinds) == 1 else None
+
+
+def _plain_parts(e):
+    """(real part, imaginary part) of the constant e where e is real by its form, or a sum of such terms and of such
+    terms times numbers a + b*I; else None."""
+    from _sage_expr import _expr
+    if _plain_kind(e._s) is not None:
+        return e, _expr(0)
+    op = e._op()
+    parts = [_expr(0), _expr(0)]
+    for t in e.operands() if op[0] == "add" else [e]:
+        c, rest = None, t
+        if t._s[:1] == "z":
+            c, rest = t, _expr(1)
+        elif t._s[:1] == "M":
+            fs = t.operands()
+            if fs[0]._s[:1] == "z":
+                c, rest = fs[0], t / fs[0]
+        if _plain_kind(rest._s) is None:
+            return None
+        if c is None:
+            parts[0] += rest
+        else:
+            parts[0] += c.real_part() * rest
+            parts[1] += c.imag_part() * rest
+    return tuple(parts)
+
+
 def constant_part(e, k):
     """The real (k = 0) or the imaginary (k = 1) part of the constant e: a closed form that passes _as_good, else a
     double (rounded from a certified enclosure where there is one).
@@ -35,11 +120,16 @@ def constant_part(e, k):
         (log(sqrt(3)), 0.498015668118356)
     """
     from _sage_expr import _deeper, _expr
-    if _deeper(e._s, 300):
-        # (the closed forms recurse)
-        c = complex(e)
-        return _expr(c.imag if k else c.real)
+    deep = _deeper(e._s, 200)
+    if deep:
+        p = _plain_parts(e)
+        if p is not None:
+            return p[k]
     box = _box(e, k)
+    if box is None and deep:
+        # (its double can be anything: after 100 steps of v = 2*v^2 - 1 no digit is right)
+        raise NotImplementedError("the real and imaginary parts of a constant nested this deeply are not available "
+                                  "in sagebrush yet")
     if box is None:
         try:
             c = complex(e)
@@ -56,7 +146,8 @@ def constant_part(e, k):
             p = form()
             if p is not None and _as_good(p, box, about, tol):
                 return p
-        except (_NoForm, TypeError, ValueError, ArithmeticError, NotImplementedError):
+        # (RecursionError: CPython's own limit, at some 300 levels)
+        except (_NoForm, TypeError, ValueError, ArithmeticError, NotImplementedError, RecursionError):
             pass
     if box == (0, 0):
         return _expr(0)
