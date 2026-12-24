@@ -743,6 +743,8 @@ def _sci_latex(s):
 
 _SPEC = _re.compile(r"\A(?:(?P<fill>.)?(?P<align>[<>=^]))?(?P<sign>[-+ ])?(?P<alt>#)?(?P<zero>0)?(?P<width>\d+)?(?P<grouping>[,_])?(?:\.(?P<precision>\d+))?(?P<type>[eEfFgG%])?\Z", _re.S)
 
+_Z_FLAG = _re.compile(r"((?:.?[<>=^])?[-+ ]?)z")
+
 
 def _dec_parse(s):
     """(negative, digits, exponent) of a decimal string: the value is
@@ -869,8 +871,7 @@ def _dec_format(neg, digits, exp, spec):
     return _pad(s, body, m)
 
 
-_COMPLEX_SPEC = _re.compile(r"\A(?:(?P<fill>.)?(?P<align>[<>=^]))?(?P<sign>[-+ ])?(?P<z>z)?(?P<alt>#)?(?P<zero>0)?(?P<width>[0-9]+)?"
-                            r"(?P<grouping>[,_])?(?:\.(?P<precision>[0-9]+))?(?P<type>[eEfFgGn%])?\Z", _re.S)
+_COMPLEX_SPEC = _re.compile(r"(?:(.)?([<>=^]))?([-+ ])?(0)?(\d+)?")
 
 
 def _complex_format(z, spec):
@@ -889,37 +890,27 @@ def _complex_format(z, spec):
     if spec == "":
         return str(z)
     m = _COMPLEX_SPEC.match(spec)
-    if m is None:
-        raise ValueError("invalid format string")
-    if m.group("align") == "=":
+    fill, align, sign, zero, width = m.groups()
+    if align == "=" and width:
         raise ValueError("'=' alignment not allowed in complex format specifier")
-    t = m.group("type") or ""
-    part = "".join(m.group(k) or "" for k in ("alt", "zero", "grouping"))
-    if m.group("precision") is not None:
-        part += "." + m.group("precision")
-    part += "g" if t == "n" else t
-
-    def real(x, sign):
-        s = format(x, sign + part)
-        if m.group("z") and s.startswith("-") and not any(c in "123456789" for c in _re.split("[eE]", s)[0]):
-            s = sign.strip("-") + s[1:]
-        return s
-
+    # (what comes after the width, a # or z and another width among it, is for each part)
+    rest, sign = (zero or "") + spec[m.end():], sign or ""
     a, b = z.real(), z.imag()
-    sign = m.group("sign") or ""
-    if not t and b == 0:
-        s = real(a, sign)
-    elif not t and a == 0:
-        s = real(b, sign) + "*I"
+    typed = rest[-1:] in tuple("eEfFgGn%")
+    if rest[-1:] == "N" and "," not in rest and "_" not in rest and type(z).__name__ != "ComplexDoubleElement":
+        rest = rest[:-1] + "G"  # (Decimal's N)
+    if not typed and b == 0:
+        s = format(a, sign + rest)
+    elif not typed and a == 0:
+        s = format(b, sign + rest) + "*I"
     else:
-        s = real(b, "")
-        neg = s.startswith("-")
-        s = real(a, sign) + (" - " if neg else " + ") + (s[1:] if neg else s) + "*I"
-    n = int(m.group("width") or 0) - len(s)
+        s = format(b, "+" + rest)
+        s = "%s %s %s*I" % (format(a, sign + rest), s[:1], s[1:])
+    n = int(width or 0) - len(s)
     if n <= 0:
         return s
-    left = {"<": 0, "^": n // 2}.get(m.group("align"), n)
-    fill = m.group("fill") or " "
+    left = {"<": 0, "^": n // 2}.get(align, n)
+    fill = fill or " "
     return fill * left + s + fill * (n - left)
 
 
@@ -1994,6 +1985,15 @@ class RealNumberMP:
         """
         if spec == "":
             return repr(self)
+        z = _Z_FLAG.match(spec)
+        if z:
+            s = format(self, z.group(1) + spec[z.end():])
+            # (z: no sign on what is 0 as printed)
+            if self._special or not s.lstrip().startswith("-") or any(c in "123456789" for c in _re.split("[eE]", s)[0]):
+                return s
+            return format(abs(self), z.group(1) + spec[z.end():])
+        if spec[-1] == "n" and "," not in spec and "_" not in spec:
+            spec = spec[:-1] + "g"
         if self._special:
             m = _SPEC.match(spec)
             if m is None:

@@ -782,5 +782,10 @@
   "class": "coverage",
   "owner": "Sage-mode symbolic sums",
   "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
+ },
+ "lib/_sage_expr.py :: Expression.__format__ :: raise TypeError(\"unsupported format string passed to sage.symbolic.expression.Expression.__format__\") #0": {
+  "class": "none",
+  "owner": "Sage compatibility",
+  "reason": "Sage's own TypeError for a format spec on a symbolic expression"
  }
 }
