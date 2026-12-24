@@ -124,7 +124,7 @@ const html = (r) => r.chunks.join("");
 // ---- the review's cases (round 1): the class's [t]; options' order; t (baselines) and T (tops); a column's own [pos]
 {
   const sec = (h) => h.slice(h.indexOf("<section"), h.indexOf("</section>"));
-  const rowAl = (cls, o, body = "\\column{.4\\textwidth}A\\column{.4\\textwidth}B") => (/class="bcols"><div class="minipage col-([tTbc])"/.exec(html(new Engine({}).update("\\documentclass" + cls + "{beamer}\n\\begin{document}\n\\begin{frame}{F}\\begin{columns}" + o + body + "\\end{columns}\\end{frame}\n\\end{document}\n", {}))) ?? [])[1];
+  const rowAl = (cls, o, body = "\\column{.4\\textwidth}A\\column{.4\\textwidth}B") => (/class="bcols[^>]*><div class="minipage col-([tTbc])"/.exec(html(new Engine({}).update("\\documentclass" + cls + "{beamer}\n\\begin{document}\n\\begin{frame}{F}\\begin{columns}" + o + body + "\\end{columns}\\end{frame}\n\\end{document}\n", {}))) ?? [])[1];
   check(rowAl("[t]", "") === "t", "the class's [t]: an optionless columns' first baselines aligned", rowAl("[t]", ""));
   check(rowAl("", "[t]") === "t" && rowAl("", "[T]") === "T" && rowAl("", "[b]") === "b" && rowAl("", "[c]") === "c", "[t] first baselines, [T] tops, [b] last baselines, [c] middles", [rowAl("", "[t]"), rowAl("", "[T]"), rowAl("", "[b]")]);
   check(rowAl("", "[b,t]") === "t" && rowAl("", "[t,b]") === "b" && rowAl("", "[t,c]") === "c", "the last alignment option wins", [rowAl("", "[b,t]"), rowAl("", "[t,b]"), rowAl("", "[t,c]")]);
@@ -157,7 +157,7 @@ const html = (r) => r.chunks.join("");
 // [t] column beside a [b] row shares its baseline (inline blocks: [t] its first line's, [b] its last line's)
 {
   const w = (pre, x) => (/class="minipage[^"]*" style="width:([^";]+)/.exec(html(deck(pre, "\\begin{frame}{F}\\begin{columns}" + x + "\\end{columns}\\end{frame}"))) ?? [])[1];
-  check(w("\\newlength{\\w}\\setlength{\\w}{\\textwidth}\n", "\\begin{column}{\\w}\\centering Centered\\end{column}") === "100%" && w("", "\\column{--,4\\textwidth}A") === "40.00%", "a named length's column: full width, as base; repeated signs read", [w("\\newlength{\\w}\\setlength{\\w}{\\textwidth}\n", "\\begin{column}{\\w}X\\end{column}"), w("", "\\column{--,4\\textwidth}A")]);
+  check(w("\\newlength{\\w}\\setlength{\\w}{\\textwidth}\n", "\\begin{column}{\\w}\\centering Centered\\end{column}") === "100.00%" && w("", "\\column{--,4\\textwidth}A") === "40.00%", "a named length's column: full width, as base; repeated signs read", [w("\\newlength{\\w}\\setlength{\\w}{\\textwidth}\n", "\\begin{column}{\\w}X\\end{column}"), w("", "\\column{--,4\\textwidth}A")]);
   const c = html(deck("", "\\begin{frame}{F}\\begin{columns}\\column<2->{.4\\textwidth}\\centering Alpha\\\\Again\\column{.4\\textwidth}Beta\\end{columns}\\end{frame}"));
   check(/<div class="ov" data-ov="2-" data-ovm="uncover"><div class="p al-c">Alpha/.test(c), "a column's overlay: its \\centering still centres", c.slice(c.indexOf("bcols"), c.indexOf("bcols") + 300));
   const al = html(deck("", "\\begin{frame}{F}\\begin{columns}\\column<alert@2>{.4\\textwidth}Alpha\\column{.4\\textwidth}Beta\\end{columns}\\end{frame}"));
@@ -165,6 +165,86 @@ const html = (r) => r.chunks.join("");
   check(!/data-ov/.test(al.slice(al.indexOf("bcols"))) && /class="minipage col-c ov" data-ov="2-" data-ovm="only"/.test(on), "alert@2: shown on every step; only@2-: the column and its room on step 2 on", [al.slice(al.indexOf("bcols"), al.indexOf("bcols") + 200), on.slice(on.indexOf("bcols"), on.indexOf("bcols") + 200)]);
   const m = html(deck("", "\\begin{frame}{F}\\begin{columns}[b]\\column{.4\\textwidth}Alpha\\\\Again\\column[t]{.4\\textwidth}Beta\\end{columns}\\end{frame}"));
   check(/class="minipage col-b"[^>]*>.*Again.*class="minipage col-t"/.test(m), "a [t] column in a [b] row: its own class, one line of inline blocks", m.slice(m.indexOf("bcols"), m.indexOf("bcols") + 300));
+}
+
+// ---- a row's overlay and its width (pdfLaTeX's pages: <2-> hides the row on step 1, its room kept; only@2 takes no room)
+{
+  const two = "\\column{.3\\textwidth}Alpha\\column{.3\\textwidth}Beta";
+  const row = (o, body = two, after = "") => html(deck("", "\\begin{frame}{F}\\begin{columns}" + o + body + "\\end{columns}" + after + "\\end{frame}"));
+  const at = (h) => h.slice(h.indexOf('class="bcols'), h.indexOf('class="bcols') + 420);
+  for (const [o, ov] of [["<2->[T]", 'data-ov="2-" data-ovm="uncover"'], ["[T]<2->", 'data-ov="2-" data-ovm="uncover"'], ["<only@2>[T]", 'data-ov="2" data-ovm="only"']]) {
+    const h = row(o);
+    check(h.includes('data-steps="2"') && h.includes('class="bcols ov" ' + ov + '><div class="minipage col-T"') && !h.includes("&gt;"), "columns" + o + ": the row's own step", at(h));
+  }
+  const plus = row("<+->[T]", two, "\\uncover<+->{After}");
+  check(plus.includes('class="bcols ov" data-ov="1-"') && plus.includes('data-ov="2-" data-ovm="uncover">After'), "columns<+->: one step, the next + the next", plus.slice(plus.indexOf("bcols")));
+  check(!row("<alert@2>").includes('class="bcols ov"'), "columns<alert@2>: the row on every step", at(row("<alert@2>")));
+  // (the row's width, its columns' shares of it; a length a share of the slide's width: 2 cm of 16:9's 140 mm of text)
+  const wid = (o, body) => [...row(o, body).matchAll(/class="(bcols|minipage)[^"]*"(?: style="width:([\d.]+(?:%|cqw|pt)))?/g)].map((x) => (x[1] === "bcols" ? "row" : "") + (x[2] ?? "")).join(" ");
+  const cm = (a, b) => "\\begin{column}{" + a + "}A\\end{column}\\begin{column}{" + b + "}B\\end{column}";
+  const is = (o, body, want, what) => check(wid(o, body) === want, what, [wid(o, body), want]);
+  is("[onlytextwidth]", two, "row100.000% 30.000% 30.000%", "onlytextwidth: the text's width");
+  is("[T,totalwidth=.8\\textwidth]", two, "row80.000% 37.500% 37.500%", "totalwidth: a share of the text's width");
+  is("[totalwidth=1.1\\textwidth]", two, "row110.000% 27.273% 27.273%", "totalwidth: past the text's width");
+  is("[totalwidth=5cm]", cm("2cm", "2cm"), "row33.809cqw 13.523cqw 13.523cqw", "totalwidth: a length, the columns' too, in proportion at any size");
+  is("[onlytextwidth,totalwidth=.8\\textwidth]", two, "row80.000% 37.500% 37.500%", "the last of the two wins: totalwidth");
+  is("[totalwidth=.8\\textwidth,onlytextwidth]", two, "row100.000% 30.000% 30.000%", "the last of the two wins: onlytextwidth");
+  is("[onlytextwidth]", cm("6em", "8em"), "row100.000% 15.613cqw 20.818cqw", "columns in em: a share too, of the type size (Computer Modern Sans at 11pt)");
+  is("[T]", cm("2cm", ".3\\textwidth"), "row 13.523cqw 30.00%", "no width given: a length a share of the slide too");
+  // (a row in a row: a length is the same share of the slide; each row's own width, the outer's kept after it)
+  for (const [x, y] of [["\\begin{column}{.5\\textwidth}", "\\end{column}\\begin{column}{.4\\textwidth}Z\\end{column}"], ["\\column{.5\\textwidth}", "\\column{.4\\textwidth}Z"]]) {
+    is("[onlytextwidth]", x + "\\begin{columns}[totalwidth=.8\\textwidth]" + cm("1.4cm", ".3\\textwidth") + "\\end{columns}" + y, "row100.000% 50.000% row80.000% 9.466cqw 37.500% 40.000%", "a row in a row, both with a width");
+    is("", x + "\\begin{columns}[onlytextwidth]" + cm("1.4cm", ".3\\textwidth") + "\\end{columns}" + y, "row 50.00% row100.000% 9.466cqw 30.000% 40.00%", "a row with a width in one without");
+    is("[onlytextwidth]", x + "\\begin{columns}" + cm("1.4cm", ".3\\textwidth") + "\\end{columns}" + y, "row100.000% 50.000% row 9.466cqw 30.00% 40.000%", "a row without a width in one with");
+  }
+  // (a row with a length: its columns' parts are of what the row is in, a minipage or a column, one of no width too)
+  const widths = (x) => [...html(deck("", x)).matchAll(/style="width:([\d.]+(?:%|cqw|pt))/g)].map((m) => m[1]).join(" ");
+  const inner = (x) => widths("\\begin{frame}" + x + "\\end{frame}");
+  const of5 = "\\begin{columns}[totalwidth=5cm]" + cm(".4\\textwidth", "1cm") + "\\end{columns}", mini = (x) => "\\begin{minipage}{.5\\textwidth}" + x + "\\end{minipage}";
+  const same = (x, want, what) => check(inner(x) === want, what, [inner(x), want]);
+  same(of5, "33.809cqw 37.866cqw 6.762cqw", "a part of the text in a row with a length");
+  same(mini(of5), "50.00% 33.809cqw 18.933cqw 6.762cqw", "a part of a minipage");
+  same("\\begin{columns}\\column{.5\\textwidth}" + mini(of5) + "\\end{columns}", "50.00% 50.00% 33.809cqw 9.466cqw 6.762cqw", "a part of a minipage in a column");
+  same("\\begin{columns}[onlytextwidth]\\column{0pt}" + of5 + "\\end{columns}", "100.000% 0.000cqw 33.809cqw 0.000cqw 6.762cqw", "a part of a column of no width");
+  // (outside a frame there is no slide to be a share of: a share of what the row is in)
+  const out = (x, want, what) => check(widths(x + "\\begin{frame}F\\end{frame}") === want, what, [widths(x + "\\begin{frame}F\\end{frame}"), want]);
+  out(of5, "35.714% 112.000% 20.000%", "outside a frame: a length a share of the text");
+  out("\\begin{columns}[onlytextwidth]\\column{0pt}" + of5 + "\\end{columns}", "100.000% 0.251% 14226.400% 0.703% 20.000%", "outside a frame, in a column of no width: 1pt, so that a part of it is one");
+  out("\\begin{columns}[totalwidth=0pt]" + cm(".25\\textwidth", "3cm") + "\\end{columns}", "0.251% 9958.480% 8535.840%", "outside a frame, a row of no width: its columns beside each other");
+  // (where the second column begins, as a share of the text's width, against pdfLaTeX's: the row's width less the column's)
+  const at2 = (opt, x, want) => {
+    const h = html(new Engine({}).update("\\documentclass[" + opt + "]{beamer}\n\\begin{document}\n\\begin{frame}" + x + "\\end{frame}\\end{document}"));
+    const text = 100 - 2.2 * +/--sfs:([\d.]+)/.exec(h)[1], ws = [...h.matchAll(/style="width:([\d.]+)(%|cqw)/g)], [b, , r, m] = ws.reverse();
+    const of = (w, around) => w ? w[1] / (w[2] === "%" ? 100 / around : text) : 1, line = of(m, 1), wide = of(r, line), got = wide - of(b, wide);
+    check(Math.abs(got - want) < 0.002, "the second column where pdfLaTeX has it: [" + opt + "] " + x, [got.toFixed(4), want, ws.map((w) => w[1] + w[2])]);
+  };
+  const cols = (o, a, b) => "\\begin{columns}[" + o + "]\\column{" + a + "}A\\column{" + b + "}B\\end{columns}", inMini = (w, x) => "\\begin{minipage}{" + w + "}" + x + "\\end{minipage}";
+  for (const [opt, x, want] of [
+    ["", cols("onlytextwidth", ".3\\textheight", ".7\\textwidth"), 0.3],
+    ["aspectratio=1610", cols("onlytextwidth", ".3\\textheight", ".2\\paperheight"), 0.8571],
+    ["", inMini(".6\\textwidth", cols("totalwidth=1.2\\textwidth", ".15\\textwidth", "1.05\\textwidth")), 0.09],
+    ["", inMini("8cm", cols("onlytextwidth", "2cm", "3cm")), 0.463],
+    ["", inMini("8cm", cols("totalwidth=.7\\paperwidth", ".3\\textwidth", "2cm")), 0.6444],
+    ["", "\\small" + inMini("20em", cols("onlytextwidth", "5em", "5em")), 0.4881],
+    ["", cols("totalwidth=.7\\paperwidth", ".3\\textwidth", ".3\\textwidth"), 0.5296],
+    ["", cols("totalwidth=.8\\textheight", "1cm", "1cm"), 0.6081],
+    ["", cols("totalwidth=8 CM", "2 CM", "2 CM"), 0.5556],
+    ["", cols("totalwidth=.5\\paperheight", "1 true cm", "500000sp"), 0.4196],
+    ["", cols("totalwidth=100bp", "2pc", "20dd"), 0.257],
+    ["aspectratio=169", "\\Large" + cols("onlytextwidth", "8em", "12em"), 0.5752],
+    ["8pt", "\\tiny" + cols("totalwidth=.9\\textwidth", "2em", "3em"), 0.8481],
+    ["12pt", "\\Large" + cols("totalwidth=.9\\textwidth", "2em", "3em"), 0.7413],
+    ["20pt", cols("totalwidth=.9\\textwidth", "2em", "3em"), 0.7096],
+  ]) at2(opt, x, want);
+  // (a fixed-width minipage outside a frame, and in an article the same worker renders after a talk: its width as written)
+  const eng = new Engine({}), mini8 = "\\begin{minipage}{8cm}Alpha\\end{minipage}", doc = (cls, x) => /va-c" style="width:([^";]+)/.exec(html(eng.update("\\documentclass{" + cls + "}\n\\begin{document}\n" + x + "\n\\end{document}")))?.[1];
+  const minis = [doc("beamer", "\\begin{frame}" + mini8 + "\\end{frame}"), doc("beamer", mini8 + "\\begin{frame}F\\end{frame}"), doc("article", mini8)];
+  check(minis.join(" ") === "69.133cqw 227.62pt 227.62pt", "a minipage of 8cm: a share of the slide in a frame only", minis);
+  const sp = row("[onlytextwidth]", "\\column<only@2>{.3\\textwidth}Alpha\\column{.3\\textwidth}Beta");
+  check(/class="bcols spread" style="width:100\.000%"><span style="font-size:0"> <\/span><div class="minipage col-c ov"[^>]*>.*?<\/div><\/div><span style="font-size:0"> <\/span><div class="minipage col-c"/.test(sp), "a space of no width before each column", at(sp));
+  const cent = html(deck("", "\\begin{frame}{F}\\centering\\begin{columns}[onlytextwidth]" + two + "\\end{columns}\\end{frame}"));
+  check(cent.includes('class="bcols spread"') && cent.includes('<div class="p">Alpha'), "an outer \\centering: not the columns'", at(cent));
+  check(row("[T]").includes('class="bcols"><div') && !row("[T]").includes("font-size:0"), "no width given: the row as it was", at(row("[T]")));
 }
 
 // ---- a \cite in the title's math, the bibliography on a later frame: its number in each frame's footer (#3607)

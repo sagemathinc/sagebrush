@@ -195,7 +195,9 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  the shipped build of that merge, + 64 each)
 // (186,406 / 68,204: Dec 23 2026, #23013 (two style rules for the marks and columns of a title's authors) merged with
 //  master after #9161: 186,342 / 68,140 measured by Node on the shipped build of that merge, + 64 each)
-const AGG_RAW = 186406, AGG_GZIP = 68204;
+// (186,521 / 68,232: Dec 23 2026, the style of a row of beamer columns with a width, in the page's, merged with master after
+//  the exam chunk and the marks of a title's authors: 186,457 / 68,168 measured by Node on the shipped build of that merge, + 64 each)
+const AGG_RAW = 186521, AGG_GZIP = 68232;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

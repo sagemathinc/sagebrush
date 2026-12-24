@@ -6,17 +6,23 @@
 // a beamer slide's box (style.ts .slide): the class's aspectratio (beamer's paper sizes, in mm) and its type size as a share
 // of the slide's width (--sfs, in cqw: the slide is a size container); 11pt and 4:3 (128 x 96 mm) unless given
 const ASPECTS = { "1610": [160, 100], "169": [160, 90], "149": [140, 90], "141": [148.5, 105], "54": [125, 100], "43": [128, 96], "32": [135, 90] };
+const slidePaper = (opt) => { const m = /aspectratio\s*=\s*(\d+)/.exec(opt || ""); return ASPECTS[m && Object.hasOwn(ASPECTS, m[1]) ? m[1] : "43"]; };
+const slideType = (opt) => { const m = /(^|,)\s*(8|9|10|11|12|14|17|20)pt\s*(,|$)/.exec(opt || ""); return m ? +m[2] : 11; };
 function slideStyle(opt) {
-  const m = /aspectratio\s*=\s*(\d+)/.exec(opt || ""), [w, h] = ASPECTS[m && Object.hasOwn(ASPECTS, m[1]) ? m[1] : "43"];
-  const pt = /(^|,)\s*(8|9|10|11|12|14|17|20)pt\s*(,|$)/.exec(opt || ""), size = pt ? +pt[2] : 11;
+  const [w, h] = slidePaper(opt);
+  const size = slideType(opt);
   // (--spx: one pixel of a plot as a share of the slide's width, in cqw (a plot's SVG is 100 px to the inch, figsize's
   //  unit): a plot in a slide is as wide, relative to the slide, as in the PDF, in the preview and in Present alike
   //  (William's L1, Nov 10; style.ts, page.ts))
   return "aspect-ratio:" + w + "/" + h + ";--sfs:" + (size * 0.3528 / w * 100).toFixed(3) + ";--spx:" + (25.4 / 100 / w * 100).toFixed(4);
 }
-let esc, OV_STEPS_MAX;
+// (a millimetre in points; and Computer Modern Sans's em, in points, at the sizes of each class option's \tiny ... \Huge, as
+//  pdfLaTeX gives them: a hex digit of TYPE says which of EMS)
+const MM = 2.84528, EMS = [5.313, 6.375, 7.438, 8.5, 9.25, 10, 10.95, 11.75, 14.1, 16.25, 19.5, 23.4, 28.08, 33.69, 40.43, 48.51];
+const TYPE = { 8: "0012356789", 9: "0123456789", 10: "02345789ab", 11: "13456789ab", 12: "1356789abb", 14: "135789abcd", 17: "35789abcde", 20: "5789abcdef" };
+let esc, OV_STEPS_MAX, colWidth, SIZE_EM;
 export function install(proto, CMDS, deps) {
-  ({ esc, OV_STEPS_MAX } = deps);
+  ({ esc, OV_STEPS_MAX, colWidth, SIZE_EM } = deps);
   Object.assign(proto, {
     // a beamer frame as a slide: \begin{frame}<spec>[options]<spec>{title}{subtitle}, or \frametitle / \framesubtitle
     // at its top level. Its overlays are all shown (every step at once). The slide's size is the class's aspectratio
@@ -65,7 +71,7 @@ export function install(proto, CMDS, deps) {
       const saved = this.ov; this.ov = { max: 1, plus: 0 };
       // (a standout frame's text: \Large, bold, as metropolis sets it; a \normalsize in it the slide's own size)
       // (the frame a group: a \setbeamercolor in it is its own; its furniture drawn in the colours at its end)
-      const bctx = Object.assign({}, ctx, { st: Object.assign({}, ctx.st, so ? { size: "sz-Large", b: true } : {}) });
+      const bctx = Object.assign({}, ctx, { slide: true, st: Object.assign({}, ctx.st, so ? { size: "sz-Large", b: true } : {}) });
       this.walk(body, bctx, flow);
       this.bfr[n - 1].col = bctx.bcol; this.bfr[n - 1].f = this.fields();
       const steps = Math.min(OV_STEPS_MAX, Math.max(1, this.ov.max));
@@ -159,6 +165,60 @@ export function install(proto, CMDS, deps) {
       const attrs = ' class="ov" data-ov="' + esc(spec) + '" data-ovm="' + mode + '"';
       if (a.some((x) => x.t === "e" || this.csName(x) === "par" || x.t === "V")) { const b = flow.open("div", attrs); this.walk(a, ctx, flow); flow.close(b); }
       else flow.html("<span" + attrs + ">" + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st);
+    },
+    // a row of columns, \begin{columns}<spec>[options] (or the options first): [its options, their last index, the row's
+    // attributes]. With a width (totalwidth=, or onlytextwidth: the text's; the last given) the row is that wide and the
+    // columns shown on a step share its free width. An outer \centering is not the columns' own
+    columnsRow(kids, ctx) {
+      let [j, spec, act] = this.ovSpec(kids, -1), o, w = null;
+      [o, j] = this.opt(kids, j);
+      if (o && !spec) [j, spec, act] = this.ovSpec(kids, j);
+      for (const [k, v] of optList(o ? this.str(o) : "")) if (k === "onlytextwidth") w = "\\textwidth"; else if (k === "totalwidth" && v) w = v;
+      const row = this.columnCss(w, ctx);
+      const mode = act === "only" || act === "invisible" ? act : "uncover", ov = spec && act !== "alert" && act !== "structure";
+      if (ov && mode === "only") ctx.only = spec;
+      ctx.st.al = "";
+      return [o, j, ' class="bcols' + (row ? " spread" : "") + (ov ? ' ov" data-ov="' + esc(spec) + '" data-ovm="' + mode : "") + '"' + (row ? ' style="width:' + row + '"' : "")];
+    },
+    // The lengths of columns and minipages, as pdfLaTeX has them: pt(s), the length s in points, a part of the text one of
+    // ctx.box (the width of the column or minipage around, in points; none: the text's); part(s), that part, or null of
+    // another length (a bare number a part too, colWidth's own rule; what can't be read all of it); css(x, of), x points
+    // as a share of the slide's width (cqw), whatever they are in: the text (the paper less 1 cm a side) is the slide less
+    // its padding (style.ts .slide-body, 1.1em a side); outside a frame, with no slide, one of what it is in
+    lengths(ctx) {
+      const [pw, ph] = slidePaper(this.clsOpt).map((x) => x * MM), type = slideType(this.clsOpt), text = pw - 20 * MM;
+      const em = EMS[parseInt(TYPE[type][Object.keys(SIZE_EM).indexOf(ctx.st.size === "=" ? ctx.st.inh : ctx.st.size || "")] ?? TYPE[type][4], 16)];
+      const units = { __proto__: null, pt: 1, bp: 1.00375, px: 1.00375, pc: 12, dd: 1.07, cc: 12.84, sp: 1 / 65536, mm: MM, cm: 10 * MM, in: 72.27, em, ex: em * 0.444,
+        "\\paperwidth": pw, "\\paperheight": ph, "\\textheight": ph - 4 };
+      const read = (s) => {
+        const m = /^([-+\s]*)(\d*[.,]?\d*)\s*(?:true\s*)?(\\[a-z]+|[a-z]{2})?/i.exec(s), k = units[m[3]?.replace(/^\w+/, (x) => x.toLowerCase())];
+        const n = m[1].split("-").length % 2 ? m[2] ? parseFloat(m[2].replace(",", ".")) || 0 : 1 : 0;
+        return k ? [null, Math.min(16384, n * k)] : [!m[3] || /^\\(textwidth|linewidth|columnwidth|hsize)$/.test(m[3]) ? Math.min(100, n) : 1];
+      };
+      const line = ctx.box ?? text;
+      return {
+        line, part: (s) => read(s)[0], pt: (s) => { const [n, x] = read(s); return x ?? n * line; },
+        css: (x, of) => ctx.slide ? (x / text * (100 - 220 * type * 0.3528 * MM / pw)).toFixed(3) + "cqw" : of ? (x / of * 100).toFixed(3) + "%" : x.toFixed(3) + "pt",
+      };
+    },
+    // a minipage's width in a frame, or a column's in a row with none (outside a frame, as it was); ctx.box set to it for the lengths in it
+    miniCss(s, ctx) {
+      const { part, pt, css } = this.lengths(ctx), n = part(s); ctx.box = pt(s);
+      return ctx.slide && (n == null ? css(ctx.box) : (n * 100).toFixed(2) + "%");
+    },
+    // The width of a row given w, or null; ctx.colCss is then its columns' style: a part of the text a % of what the row is
+    // in, and a column's of the row's. The space before a column has no width of its own: a justified line (style.ts
+    // .spread) gives it its part of the free width, and none is left where a column is not shown
+    columnCss(w, ctx) {
+      const { line, part, pt, css } = this.lengths(ctx), row = w && part(w), least = ctx.slide ? 0 : 1; // (outside a frame, a width a % is of is not 0)
+      const rowPt = Math.max(least, w ? pt(w) : 0), pc = (x) => (x * 100).toFixed(3) + "%";
+      ctx.colCss = (s, c, flow) => {
+        if (!w) return "width:" + (this.miniCss(s, c) || colWidth(s));
+        const n = part(s), x = c.box = Math.max(least, pt(s));
+        flow.block('<span style="font-size:0"> </span>');
+        return "width:" + (row && n != null ? pc(n / row) : css(x, rowPt));
+      };
+      return w && (row ? pc(row) : css(rowPt, line));
     },
     // an overlay command's argument (after its <spec>): shown, as every step is; \invisible's takes its room, unseen
     overlayArg(nodes, i, ctx, flow, mode) {

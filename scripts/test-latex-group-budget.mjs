@@ -92,7 +92,7 @@ check(LATEX_CAPS.raw === 400000 && LATEX_CAPS.gzip === 140000, "the group's ceil
 const lazyPinned = {
   AGENT: [72448, 24788],
   ALGORITHMS: [9046, 3612],
-  BEAMER: [14777, 6199],
+  BEAMER: [16965, 7267],
   BIB: [14158, 5765],
   COMMENTS: [16384, 6144],
   COMMENTS_DOC: [41864, 16405],

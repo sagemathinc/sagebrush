@@ -219,7 +219,8 @@ export const LATEX_LAZY_CAPS = {
   //  measured, + 64 each)
   //  Dec 23, \subtitle's notes, no \thanks mark in the furniture, and each frame's title page and footer with the date of
   //  its own place (14,713 / 6,135 measured, + 64 each)
-  BEAMER: { label: "the LaTeX beamer chunk", raw: 14777, gzip: 6199 },
+  //  Dec 23, a row of columns' overlay and width (16,901 / 7,203 measured, + 64 each)
+  BEAMER: { label: "the LaTeX beamer chunk", raw: 16965, gzip: 7267 },
   // (The exam class, fetched on first use. Measured 5,823 raw, 2,718 gzip, plus 64 bytes each.)
   EXAM: { label: "the LaTeX exam chunk", raw: 5887, gzip: 2782 },
   // (TikZ's drawing: engine/figures.mjs with tikz.mjs and tikz-plot.mjs, the worker's, fetched when a document has a
