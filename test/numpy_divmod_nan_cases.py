@@ -4,7 +4,7 @@ import numpy as np
 np.seterr(all='ignore')
 inf, nan = np.inf, np.nan
 values = [1.5, 3., 6., -6., 0., -0., inf, -inf, nan, -nan]
-pairs = [(p, q) for p in values for q in values if p == p or q == q]
+pairs = [(p, q) for p in values for q in values]
 x = np.array([p for p, q in pairs])
 y = np.array([q for p, q in pairs])
 a = np.arange(1., 7.) * 1.5
@@ -21,6 +21,7 @@ cases = [
     ('scalars', lambda: divmod(np.float64(6.), 0) + divmod(np.float64(0.), 0) + divmod(np.float64(inf), 2)),
     ('0.0 // 0', lambda: (np.float64(0.) // 0,)),
     ('0.0 / 0', lambda: (np.float64(0.) / 0,)),
+    ('every pair, %', lambda: (x % y,)),
     ('every pair', lambda: divmod(x, y)),
     ('every pair, float32', lambda: divmod(x.astype('f4'), y.astype('f4'))),
 ]
