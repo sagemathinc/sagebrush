@@ -1,0 +1,964 @@
+AA(2) + SR(4) = 6 | Symbolic Ring
+AA(2) - SR(4) = -2 | Symbolic Ring
+AA(2) * SR(4) = 8 | Symbolic Ring
+AA(2) / SR(4) = 1/2 | Symbolic Ring
+AA(2) ^ SR(4) = 16 | Symbolic Ring
+AA(2) + SR(1/3) = 7/3 | Symbolic Ring
+AA(2) - SR(1/3) = 5/3 | Symbolic Ring
+AA(2) * SR(1/3) = 2/3 | Symbolic Ring
+AA(2) / SR(1/3) = 6 | Symbolic Ring
+AA(2) ^ SR(1/3) = 2^(1/3) | Symbolic Ring
+AA(2) ^ SR(1+I) = 2^(I + 1) | Symbolic Ring
+AA(2) < SR(1+I) raises TypeError
+SR(1+I) < AA(2) raises TypeError
+AA(2) > SR(1+I) raises TypeError
+SR(1+I) > AA(2) raises TypeError
+AA(2) <= SR(1+I) raises TypeError
+SR(1+I) <= AA(2) raises TypeError
+sqrt(-2) < AA(2) = False
+AA(2) > sqrt(-2) = False
+sqrt(-2) <= AA(2) = False
+AA(2) + sqrt(2) = sqrt(2) + 2 | Symbolic Ring
+AA(2) - sqrt(2) = -sqrt(2) + 2 | Symbolic Ring
+AA(2) * sqrt(2) = 2*sqrt(2) | Symbolic Ring
+AA(2) / sqrt(2) = sqrt(2) | Symbolic Ring
+AA(2) ^ sqrt(2) = 2^sqrt(2) | Symbolic Ring
+AA(2) ^ pi = 2^pi | Symbolic Ring
+AA(2) ^ x = 2^x | Symbolic Ring
+AA(2) ^ (x^2+1) = 2^(x^2 + 1) | Symbolic Ring
+AA(2) + RR(1.5) = 3.50000000000000 | Real Field with 53 bits of precision
+RR(1.5) + AA(2) = 3.50000000000000 | Real Field with 53 bits of precision
+AA(2) - RR(1.5) = 0.500000000000000 | Real Field with 53 bits of precision
+RR(1.5) - AA(2) = -0.500000000000000 | Real Field with 53 bits of precision
+AA(2) * RR(1.5) = 3.00000000000000 | Real Field with 53 bits of precision
+RR(1.5) * AA(2) = 3.00000000000000 | Real Field with 53 bits of precision
+AA(2) / RR(1.5) = 1.33333333333333 | Real Field with 53 bits of precision
+RR(1.5) / AA(2) = 0.750000000000000 | Real Field with 53 bits of precision
+RR(1.5) ^ AA(2) = 2.25000000000000 | Real Field with 53 bits of precision
+AA(2) < RR(1.5) = False
+RR(1.5) < AA(2) = True
+AA(2) > RR(1.5) = True
+RR(1.5) > AA(2) = False
+AA(2) <= RR(1.5) = False
+RR(1.5) <= AA(2) = True
+AA(2) ^ SR(1.5) = 2.82842712474619 | Symbolic Ring
+AA(2) ^ CC(1,2) = 0.366913949486603 + 1.96605548082249*I | Complex Field with 53 bits of precision
+AA(2) < CC(1,2) = False
+CC(1,2) < AA(2) = True
+AA(2) > CC(1,2) = True
+CC(1,2) > AA(2) = False
+AA(2) <= CC(1,2) = False
+CC(1,2) <= AA(2) = True
+AA(2) + QQ['t'].gen() = t + 2 | Univariate Polynomial Ring in t over Algebraic Real Field
+QQ['t'].gen() + AA(2) = t + 2 | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(2) - QQ['t'].gen() = -t + 2 | Univariate Polynomial Ring in t over Algebraic Real Field
+QQ['t'].gen() - AA(2) = t - 2 | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(2) * QQ['t'].gen() = 2*t | Univariate Polynomial Ring in t over Algebraic Real Field
+QQ['t'].gen() * AA(2) = 2*t | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(2) / QQ['t'].gen() = 2/t | Fraction Field of Univariate Polynomial Ring in t over Algebraic Real Field
+QQ['t'].gen() / AA(2) = 1/2*t | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(2) + ZZ['t'].gen() = t + 2 | Univariate Polynomial Ring in t over Algebraic Real Field
+ZZ['t'].gen() + AA(2) = t + 2 | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(2) - ZZ['t'].gen() = -t + 2 | Univariate Polynomial Ring in t over Algebraic Real Field
+ZZ['t'].gen() - AA(2) = t - 2 | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(2) * ZZ['t'].gen() = 2*t | Univariate Polynomial Ring in t over Algebraic Real Field
+ZZ['t'].gen() * AA(2) = 2*t | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(2) / ZZ['t'].gen() = 2/t | Fraction Field of Univariate Polynomial Ring in t over Algebraic Real Field
+ZZ['t'].gen() / AA(2) = 1/2*t | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(2) < I raises TypeError
+I < AA(2) raises TypeError
+AA(2) > I raises TypeError
+I > AA(2) raises TypeError
+AA(2) <= I raises TypeError
+I <= AA(2) raises TypeError
+AA(2) + float(0.5) = 2.5 | float
+float(0.5) + AA(2) = 2.5 | float
+AA(2) - float(0.5) = 1.5 | float
+float(0.5) - AA(2) = -1.5 | float
+AA(2) * float(0.5) = 1.0 | float
+float(0.5) * AA(2) = 1.0 | float
+AA(2) / float(0.5) = 4.0 | float
+float(0.5) / AA(2) = 0.25 | float
+float(0.5) ^ AA(2) = 0.25 | float
+AA(2) < float(0.5) = False
+float(0.5) < AA(2) = True
+AA(2) > float(0.5) = True
+float(0.5) > AA(2) = False
+AA(2) <= float(0.5) = False
+float(0.5) <= AA(2) = True
+AA(2) ^ e = 2^e | Symbolic Ring
+AA(2) + QuadraticField(2,'k').gen() = 3.414213562373095? | Algebraic Real Field
+QuadraticField(2,'k').gen() + AA(2) = 3.414213562373095? | Algebraic Real Field
+AA(2) - QuadraticField(2,'k').gen() = 0.5857864376269049? | Algebraic Real Field
+QuadraticField(2,'k').gen() - AA(2) = -0.5857864376269049? | Algebraic Real Field
+AA(2) * QuadraticField(2,'k').gen() = 2.828427124746190? | Algebraic Real Field
+QuadraticField(2,'k').gen() * AA(2) = 2.828427124746190? | Algebraic Real Field
+AA(2) / QuadraticField(2,'k').gen() = 1.414213562373095? | Algebraic Real Field
+QuadraticField(2,'k').gen() / AA(2) = 0.7071067811865475? | Algebraic Real Field
+AA(2) + SR(0) = 2 | Symbolic Ring
+AA(2) - SR(0) = 2 | Symbolic Ring
+AA(2) * SR(0) = 0 | Symbolic Ring
+AA(2) ^ SR(0) = 1 | Symbolic Ring
+AA(2).round() = 2 | Integer Ring
+AA(2).trunc() = 2 | Integer Ring
+AA(1/2) + SR(4) = 9/2 | Symbolic Ring
+AA(1/2) - SR(4) = -7/2 | Symbolic Ring
+AA(1/2) * SR(4) = 2 | Symbolic Ring
+AA(1/2) / SR(4) = 1/8 | Symbolic Ring
+AA(1/2) ^ SR(4) = 1/16 | Symbolic Ring
+AA(1/2) + SR(1/3) = 5/6 | Symbolic Ring
+AA(1/2) - SR(1/3) = 1/6 | Symbolic Ring
+AA(1/2) * SR(1/3) = 1/6 | Symbolic Ring
+AA(1/2) / SR(1/3) = 3/2 | Symbolic Ring
+AA(1/2) ^ SR(1/3) = (1/2)^(1/3) | Symbolic Ring
+AA(1/2) ^ SR(1+I) = (1/2)^(I + 1) | Symbolic Ring
+AA(1/2) < SR(1+I) raises TypeError
+SR(1+I) < AA(1/2) raises TypeError
+AA(1/2) > SR(1+I) raises TypeError
+SR(1+I) > AA(1/2) raises TypeError
+AA(1/2) <= SR(1+I) raises TypeError
+SR(1+I) <= AA(1/2) raises TypeError
+sqrt(-2) < AA(1/2) = False
+AA(1/2) > sqrt(-2) = False
+sqrt(-2) <= AA(1/2) = False
+AA(1/2) + sqrt(2) = sqrt(2) + 1/2 | Symbolic Ring
+AA(1/2) - sqrt(2) = -sqrt(2) + 1/2 | Symbolic Ring
+AA(1/2) * sqrt(2) = 1/2*sqrt(2) | Symbolic Ring
+AA(1/2) / sqrt(2) = 1/4*sqrt(2) | Symbolic Ring
+AA(1/2) ^ sqrt(2) = (1/2)^sqrt(2) | Symbolic Ring
+AA(1/2) ^ pi = (1/2)^pi | Symbolic Ring
+AA(1/2) ^ x = (1/2)^x | Symbolic Ring
+AA(1/2) ^ (x^2+1) = (1/2)^(x^2 + 1) | Symbolic Ring
+AA(1/2) + RR(1.5) = 2.00000000000000 | Real Field with 53 bits of precision
+RR(1.5) + AA(1/2) = 2.00000000000000 | Real Field with 53 bits of precision
+AA(1/2) - RR(1.5) = -1.00000000000000 | Real Field with 53 bits of precision
+RR(1.5) - AA(1/2) = 1.00000000000000 | Real Field with 53 bits of precision
+AA(1/2) * RR(1.5) = 0.750000000000000 | Real Field with 53 bits of precision
+RR(1.5) * AA(1/2) = 0.750000000000000 | Real Field with 53 bits of precision
+AA(1/2) / RR(1.5) = 0.333333333333333 | Real Field with 53 bits of precision
+RR(1.5) / AA(1/2) = 3.00000000000000 | Real Field with 53 bits of precision
+RR(1.5) ^ AA(1/2) = 1.22474487139159 | Real Field with 53 bits of precision
+AA(1/2) < RR(1.5) = True
+RR(1.5) < AA(1/2) = False
+AA(1/2) > RR(1.5) = False
+RR(1.5) > AA(1/2) = True
+AA(1/2) <= RR(1.5) = True
+RR(1.5) <= AA(1/2) = False
+AA(1/2) ^ SR(1.5) = 0.353553390593274 | Symbolic Ring
+AA(1/2) ^ CC(1,2) = 0.0917284873716509 - 0.491513870205622*I | Complex Field with 53 bits of precision
+AA(1/2) < CC(1,2) = True
+CC(1,2) < AA(1/2) = False
+AA(1/2) > CC(1,2) = False
+CC(1,2) > AA(1/2) = True
+AA(1/2) <= CC(1,2) = True
+CC(1,2) <= AA(1/2) = False
+AA(1/2) + QQ['t'].gen() = t + 1/2 | Univariate Polynomial Ring in t over Algebraic Real Field
+QQ['t'].gen() + AA(1/2) = t + 1/2 | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(1/2) - QQ['t'].gen() = -t + 1/2 | Univariate Polynomial Ring in t over Algebraic Real Field
+QQ['t'].gen() - AA(1/2) = t - 1/2 | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(1/2) * QQ['t'].gen() = 1/2*t | Univariate Polynomial Ring in t over Algebraic Real Field
+QQ['t'].gen() * AA(1/2) = 1/2*t | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(1/2) / QQ['t'].gen() = 1/2/t | Fraction Field of Univariate Polynomial Ring in t over Algebraic Real Field
+QQ['t'].gen() / AA(1/2) = 2*t | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(1/2) + ZZ['t'].gen() = t + 1/2 | Univariate Polynomial Ring in t over Algebraic Real Field
+ZZ['t'].gen() + AA(1/2) = t + 1/2 | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(1/2) - ZZ['t'].gen() = -t + 1/2 | Univariate Polynomial Ring in t over Algebraic Real Field
+ZZ['t'].gen() - AA(1/2) = t - 1/2 | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(1/2) * ZZ['t'].gen() = 1/2*t | Univariate Polynomial Ring in t over Algebraic Real Field
+ZZ['t'].gen() * AA(1/2) = 1/2*t | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(1/2) / ZZ['t'].gen() = 1/2/t | Fraction Field of Univariate Polynomial Ring in t over Algebraic Real Field
+ZZ['t'].gen() / AA(1/2) = 2*t | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(1/2) < I raises TypeError
+I < AA(1/2) raises TypeError
+AA(1/2) > I raises TypeError
+I > AA(1/2) raises TypeError
+AA(1/2) <= I raises TypeError
+I <= AA(1/2) raises TypeError
+AA(1/2) + float(0.5) = 1.0 | float
+float(0.5) + AA(1/2) = 1.0 | float
+AA(1/2) - float(0.5) = 0.0 | float
+float(0.5) - AA(1/2) = 0.0 | float
+AA(1/2) * float(0.5) = 0.25 | float
+float(0.5) * AA(1/2) = 0.25 | float
+AA(1/2) / float(0.5) = 1.0 | float
+float(0.5) / AA(1/2) = 1.0 | float
+float(0.5) ^ AA(1/2) = 0.7071067811865476 | float
+AA(1/2) < float(0.5) = False
+float(0.5) < AA(1/2) = False
+AA(1/2) > float(0.5) = False
+float(0.5) > AA(1/2) = False
+AA(1/2) <= float(0.5) = True
+float(0.5) <= AA(1/2) = True
+AA(1/2) ^ e = (1/2)^e | Symbolic Ring
+AA(1/2) + QuadraticField(2,'k').gen() = 1.914213562373095? | Algebraic Real Field
+QuadraticField(2,'k').gen() + AA(1/2) = 1.914213562373095? | Algebraic Real Field
+AA(1/2) - QuadraticField(2,'k').gen() = -0.9142135623730951? | Algebraic Real Field
+QuadraticField(2,'k').gen() - AA(1/2) = 0.9142135623730951? | Algebraic Real Field
+AA(1/2) * QuadraticField(2,'k').gen() = 0.7071067811865475? | Algebraic Real Field
+QuadraticField(2,'k').gen() * AA(1/2) = 0.7071067811865475? | Algebraic Real Field
+AA(1/2) / QuadraticField(2,'k').gen() = 0.3535533905932738? | Algebraic Real Field
+QuadraticField(2,'k').gen() / AA(1/2) = 2.828427124746190? | Algebraic Real Field
+AA(1/2) + SR(0) = 1/2 | Symbolic Ring
+AA(1/2) - SR(0) = 1/2 | Symbolic Ring
+AA(1/2) * SR(0) = 0 | Symbolic Ring
+AA(1/2) ^ SR(0) = 1 | Symbolic Ring
+AA(1/2).round() = 0 | Integer Ring
+AA(1/2).trunc() = 0 | Integer Ring
+round(AA(1/2)) = 0 | Integer Ring
+AA(2).sqrt() < SR(1+I) raises TypeError
+SR(1+I) < AA(2).sqrt() raises TypeError
+AA(2).sqrt() > SR(1+I) raises TypeError
+SR(1+I) > AA(2).sqrt() raises TypeError
+AA(2).sqrt() <= SR(1+I) raises TypeError
+SR(1+I) <= AA(2).sqrt() raises TypeError
+sqrt(-2) < AA(2).sqrt() = False
+AA(2).sqrt() > sqrt(-2) = False
+sqrt(-2) <= AA(2).sqrt() = False
+AA(2).sqrt() < pi = True
+pi < AA(2).sqrt() = False
+AA(2).sqrt() > pi = False
+pi > AA(2).sqrt() = True
+AA(2).sqrt() <= pi = True
+pi <= AA(2).sqrt() = False
+AA(2).sqrt() < oo = True
+oo < AA(2).sqrt() = False
+AA(2).sqrt() > oo = False
+oo > AA(2).sqrt() = True
+AA(2).sqrt() <= oo = True
+oo <= AA(2).sqrt() = False
+AA(2).sqrt() < SR(oo) = True
+SR(oo) < AA(2).sqrt() = False
+AA(2).sqrt() > SR(oo) = False
+SR(oo) > AA(2).sqrt() = True
+AA(2).sqrt() <= SR(oo) = True
+SR(oo) <= AA(2).sqrt() = False
+AA(2).sqrt() + RR(1.5) = 2.91421356237309 | Real Field with 53 bits of precision
+RR(1.5) + AA(2).sqrt() = 2.91421356237309 | Real Field with 53 bits of precision
+AA(2).sqrt() * RR(1.5) = 2.12132034355964 | Real Field with 53 bits of precision
+RR(1.5) * AA(2).sqrt() = 2.12132034355964 | Real Field with 53 bits of precision
+AA(2).sqrt() / RR(1.5) = 0.942809041582063 | Real Field with 53 bits of precision
+RR(1.5) / AA(2).sqrt() = 1.06066017177982 | Real Field with 53 bits of precision
+RR(1.5) ^ AA(2).sqrt() = 1.77431468418219 | Real Field with 53 bits of precision
+AA(2).sqrt() < RR(1.5) = True
+RR(1.5) < AA(2).sqrt() = False
+AA(2).sqrt() > RR(1.5) = False
+RR(1.5) > AA(2).sqrt() = True
+AA(2).sqrt() <= RR(1.5) = True
+RR(1.5) <= AA(2).sqrt() = False
+AA(2).sqrt() ^ SR(1.5) = 1.68179283050743 | Symbolic Ring
+SR(1.5) ^ AA(2).sqrt() = 1.77431468418219 | Symbolic Ring
+AA(2).sqrt() < SR(1.5) = True
+SR(1.5) < AA(2).sqrt() = False
+AA(2).sqrt() > SR(1.5) = False
+SR(1.5) > AA(2).sqrt() = True
+AA(2).sqrt() <= SR(1.5) = True
+SR(1.5) <= AA(2).sqrt() = False
+AA(2).sqrt() ^ CC(1,2) = 1.08786808701391 + 0.903627702793965*I | Complex Field with 53 bits of precision
+AA(2).sqrt() < CC(1,2) = False
+CC(1,2) < AA(2).sqrt() = True
+AA(2).sqrt() > CC(1,2) = True
+CC(1,2) > AA(2).sqrt() = False
+AA(2).sqrt() <= CC(1,2) = False
+CC(1,2) <= AA(2).sqrt() = True
+AA(2).sqrt() + QQ['t'].gen() = t + 1.414213562373095? | Univariate Polynomial Ring in t over Algebraic Real Field
+QQ['t'].gen() + AA(2).sqrt() = t + 1.414213562373095? | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(2).sqrt() - QQ['t'].gen() = -t + 1.414213562373095? | Univariate Polynomial Ring in t over Algebraic Real Field
+QQ['t'].gen() - AA(2).sqrt() = t - 1.414213562373095? | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(2).sqrt() * QQ['t'].gen() = 1.414213562373095?*t | Univariate Polynomial Ring in t over Algebraic Real Field
+QQ['t'].gen() * AA(2).sqrt() = 1.414213562373095?*t | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(2).sqrt() / QQ['t'].gen() = 1.414213562373095?/t | Fraction Field of Univariate Polynomial Ring in t over Algebraic Real Field
+QQ['t'].gen() / AA(2).sqrt() = 0.7071067811865475?*t | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(2).sqrt() + ZZ['t'].gen() = t + 1.414213562373095? | Univariate Polynomial Ring in t over Algebraic Real Field
+ZZ['t'].gen() + AA(2).sqrt() = t + 1.414213562373095? | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(2).sqrt() - ZZ['t'].gen() = -t + 1.414213562373095? | Univariate Polynomial Ring in t over Algebraic Real Field
+ZZ['t'].gen() - AA(2).sqrt() = t - 1.414213562373095? | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(2).sqrt() * ZZ['t'].gen() = 1.414213562373095?*t | Univariate Polynomial Ring in t over Algebraic Real Field
+ZZ['t'].gen() * AA(2).sqrt() = 1.414213562373095?*t | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(2).sqrt() / ZZ['t'].gen() = 1.414213562373095?/t | Fraction Field of Univariate Polynomial Ring in t over Algebraic Real Field
+ZZ['t'].gen() / AA(2).sqrt() = 0.7071067811865475?*t | Univariate Polynomial Ring in t over Algebraic Real Field
+AA(2).sqrt() < I raises TypeError
+I < AA(2).sqrt() raises TypeError
+AA(2).sqrt() > I raises TypeError
+I > AA(2).sqrt() raises TypeError
+AA(2).sqrt() <= I raises TypeError
+I <= AA(2).sqrt() raises TypeError
+AA(2).sqrt() < float(0.5) = False
+float(0.5) < AA(2).sqrt() = True
+AA(2).sqrt() > float(0.5) = True
+float(0.5) > AA(2).sqrt() = False
+AA(2).sqrt() <= float(0.5) = False
+float(0.5) <= AA(2).sqrt() = True
+AA(2).sqrt() < e = True
+e < AA(2).sqrt() = False
+AA(2).sqrt() > e = False
+e > AA(2).sqrt() = True
+AA(2).sqrt() <= e = True
+e <= AA(2).sqrt() = False
+AA(2).sqrt() + QuadraticField(2,'k').gen() = 2.828427124746190? | Algebraic Real Field
+QuadraticField(2,'k').gen() + AA(2).sqrt() = 2.828427124746190? | Algebraic Real Field
+AA(2).sqrt() * QuadraticField(2,'k').gen() = 2.000000000000000? | Algebraic Real Field
+QuadraticField(2,'k').gen() * AA(2).sqrt() = 2.000000000000000? | Algebraic Real Field
+AA(2).sqrt() / QuadraticField(2,'k').gen() = 1.000000000000000? | Algebraic Real Field
+QuadraticField(2,'k').gen() / AA(2).sqrt() = 1.000000000000000? | Algebraic Real Field
+AA(2).sqrt().round() = 1 | Integer Ring
+AA(2).sqrt().trunc() = 1 | Integer Ring
+QQbar(3) + SR(4) = 7 | Symbolic Ring
+QQbar(3) - SR(4) = -1 | Symbolic Ring
+QQbar(3) * SR(4) = 12 | Symbolic Ring
+QQbar(3) / SR(4) = 3/4 | Symbolic Ring
+QQbar(3) ^ SR(4) = 81 | Symbolic Ring
+QQbar(3) + SR(1/3) = 10/3 | Symbolic Ring
+QQbar(3) - SR(1/3) = 8/3 | Symbolic Ring
+QQbar(3) * SR(1/3) = 1 | Symbolic Ring
+QQbar(3) / SR(1/3) = 9 | Symbolic Ring
+QQbar(3) ^ SR(1/3) = 3^(1/3) | Symbolic Ring
+QQbar(3) ^ SR(1+I) = 3^(I + 1) | Symbolic Ring
+sqrt(-2) < QQbar(3) = False
+QQbar(3) > sqrt(-2) = False
+sqrt(-2) <= QQbar(3) = False
+QQbar(3) + sqrt(2) = sqrt(2) + 3 | Symbolic Ring
+QQbar(3) - sqrt(2) = -sqrt(2) + 3 | Symbolic Ring
+QQbar(3) * sqrt(2) = 3*sqrt(2) | Symbolic Ring
+QQbar(3) / sqrt(2) = 3/2*sqrt(2) | Symbolic Ring
+QQbar(3) ^ sqrt(2) = 3^sqrt(2) | Symbolic Ring
+QQbar(3) ^ pi = 3^pi | Symbolic Ring
+QQbar(3) ^ x = 3^x | Symbolic Ring
+QQbar(3) ^ (x^2+1) = 3^(x^2 + 1) | Symbolic Ring
+QQbar(3) + RR(1.5) = 4.50000000000000 | Complex Field with 53 bits of precision
+RR(1.5) + QQbar(3) = 4.50000000000000 | Complex Field with 53 bits of precision
+QQbar(3) - RR(1.5) = 1.50000000000000 | Complex Field with 53 bits of precision
+RR(1.5) - QQbar(3) = -1.50000000000000 | Complex Field with 53 bits of precision
+QQbar(3) * RR(1.5) = 4.50000000000000 | Complex Field with 53 bits of precision
+RR(1.5) * QQbar(3) = 4.50000000000000 | Complex Field with 53 bits of precision
+QQbar(3) / RR(1.5) = 2.00000000000000 | Complex Field with 53 bits of precision
+RR(1.5) / QQbar(3) = 0.500000000000000 | Complex Field with 53 bits of precision
+RR(1.5) ^ QQbar(3) = 3.37500000000000 | Complex Field with 53 bits of precision
+QQbar(3) < RR(1.5) = False
+RR(1.5) < QQbar(3) = True
+QQbar(3) > RR(1.5) = True
+RR(1.5) > QQbar(3) = False
+QQbar(3) <= RR(1.5) = False
+RR(1.5) <= QQbar(3) = True
+QQbar(3) ^ SR(1.5) = 5.19615242270663 | Symbolic Ring
+QQbar(3) ^ CC(1,2) = -1.75876480287406 + 2.43037988145298*I | Complex Field with 53 bits of precision
+QQbar(3) < CC(1,2) = False
+CC(1,2) < QQbar(3) = True
+QQbar(3) > CC(1,2) = True
+CC(1,2) > QQbar(3) = False
+QQbar(3) <= CC(1,2) = False
+CC(1,2) <= QQbar(3) = True
+QQbar(3) + QQ['t'].gen() = t + 3 | Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() + QQbar(3) = t + 3 | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(3) - QQ['t'].gen() = -t + 3 | Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() - QQbar(3) = t - 3 | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(3) * QQ['t'].gen() = 3*t | Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() * QQbar(3) = 3*t | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(3) / QQ['t'].gen() = 3/t | Fraction Field of Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() / QQbar(3) = 1/3*t | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(3) + ZZ['t'].gen() = t + 3 | Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() + QQbar(3) = t + 3 | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(3) - ZZ['t'].gen() = -t + 3 | Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() - QQbar(3) = t - 3 | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(3) * ZZ['t'].gen() = 3*t | Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() * QQbar(3) = 3*t | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(3) / ZZ['t'].gen() = 3/t | Fraction Field of Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() / QQbar(3) = 1/3*t | Univariate Polynomial Ring in t over Algebraic Field
+I + QQbar(3) = I + 3 | Algebraic Field
+I - QQbar(3) = I - 3 | Algebraic Field
+I * QQbar(3) = 3*I | Algebraic Field
+I / QQbar(3) = 1/3*I | Algebraic Field
+QQbar(3) + float(0.5) = 3.5 | Complex Double Field
+float(0.5) + QQbar(3) = 3.5 | Complex Double Field
+QQbar(3) - float(0.5) = 2.5 | Complex Double Field
+float(0.5) - QQbar(3) = -2.5 | Complex Double Field
+QQbar(3) * float(0.5) = 1.5 | Complex Double Field
+float(0.5) * QQbar(3) = 1.5 | Complex Double Field
+QQbar(3) / float(0.5) = 6.0 | Complex Double Field
+float(0.5) / QQbar(3) = 0.16666666666666666 | Complex Double Field
+float(0.5) ^ QQbar(3) = 0.12500000000000003 | Complex Double Field
+QQbar(3) < float(0.5) = False
+float(0.5) < QQbar(3) = True
+QQbar(3) > float(0.5) = True
+float(0.5) > QQbar(3) = False
+QQbar(3) <= float(0.5) = False
+float(0.5) <= QQbar(3) = True
+QQbar(3) ^ e = 3^e | Symbolic Ring
+QQbar(3) + SR(0) = 3 | Symbolic Ring
+QQbar(3) - SR(0) = 3 | Symbolic Ring
+QQbar(3) * SR(0) = 0 | Symbolic Ring
+QQbar(3) ^ SR(0) = 1 | Symbolic Ring
+sqrt(-2) < QQbar(2).sqrt() = False
+QQbar(2).sqrt() > sqrt(-2) = False
+sqrt(-2) <= QQbar(2).sqrt() = False
+QQbar(2).sqrt() < pi = True
+pi < QQbar(2).sqrt() = False
+QQbar(2).sqrt() > pi = False
+pi > QQbar(2).sqrt() = True
+QQbar(2).sqrt() <= pi = True
+pi <= QQbar(2).sqrt() = False
+QQbar(2).sqrt() < oo = True
+oo < QQbar(2).sqrt() = False
+QQbar(2).sqrt() > oo = False
+oo > QQbar(2).sqrt() = True
+QQbar(2).sqrt() <= oo = True
+oo <= QQbar(2).sqrt() = False
+QQbar(2).sqrt() < SR(oo) = True
+SR(oo) < QQbar(2).sqrt() = False
+QQbar(2).sqrt() > SR(oo) = False
+SR(oo) > QQbar(2).sqrt() = True
+QQbar(2).sqrt() <= SR(oo) = True
+SR(oo) <= QQbar(2).sqrt() = False
+QQbar(2).sqrt() + RR(1.5) = 2.91421356237309 | Complex Field with 53 bits of precision
+RR(1.5) + QQbar(2).sqrt() = 2.91421356237309 | Complex Field with 53 bits of precision
+QQbar(2).sqrt() * RR(1.5) = 2.12132034355964 | Complex Field with 53 bits of precision
+RR(1.5) * QQbar(2).sqrt() = 2.12132034355964 | Complex Field with 53 bits of precision
+QQbar(2).sqrt() / RR(1.5) = 0.942809041582063 | Complex Field with 53 bits of precision
+RR(1.5) / QQbar(2).sqrt() = 1.06066017177982 | Complex Field with 53 bits of precision
+RR(1.5) ^ QQbar(2).sqrt() = 1.77431468418219 | Complex Field with 53 bits of precision
+QQbar(2).sqrt() < RR(1.5) = True
+RR(1.5) < QQbar(2).sqrt() = False
+QQbar(2).sqrt() > RR(1.5) = False
+RR(1.5) > QQbar(2).sqrt() = True
+QQbar(2).sqrt() <= RR(1.5) = True
+RR(1.5) <= QQbar(2).sqrt() = False
+QQbar(2).sqrt() ^ SR(1.5) = 1.68179283050743 | Symbolic Ring
+SR(1.5) ^ QQbar(2).sqrt() = 1.77431468418219 | Symbolic Ring
+QQbar(2).sqrt() < SR(1.5) = True
+SR(1.5) < QQbar(2).sqrt() = False
+QQbar(2).sqrt() > SR(1.5) = False
+SR(1.5) > QQbar(2).sqrt() = True
+QQbar(2).sqrt() <= SR(1.5) = True
+SR(1.5) <= QQbar(2).sqrt() = False
+QQbar(2).sqrt() ^ CC(1,2) = 1.08786808701391 + 0.903627702793965*I | Complex Field with 53 bits of precision
+QQbar(2).sqrt() < CC(1,2) = False
+CC(1,2) < QQbar(2).sqrt() = True
+QQbar(2).sqrt() > CC(1,2) = True
+CC(1,2) > QQbar(2).sqrt() = False
+QQbar(2).sqrt() <= CC(1,2) = False
+CC(1,2) <= QQbar(2).sqrt() = True
+QQbar(2).sqrt() + QQ['t'].gen() = t + 1.414213562373095? | Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() + QQbar(2).sqrt() = t + 1.414213562373095? | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(2).sqrt() - QQ['t'].gen() = -t + 1.414213562373095? | Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() - QQbar(2).sqrt() = t - 1.414213562373095? | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(2).sqrt() * QQ['t'].gen() = 1.414213562373095?*t | Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() * QQbar(2).sqrt() = 1.414213562373095?*t | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(2).sqrt() / QQ['t'].gen() = 1.414213562373095?/t | Fraction Field of Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() / QQbar(2).sqrt() = 0.7071067811865475?*t | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(2).sqrt() + ZZ['t'].gen() = t + 1.414213562373095? | Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() + QQbar(2).sqrt() = t + 1.414213562373095? | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(2).sqrt() - ZZ['t'].gen() = -t + 1.414213562373095? | Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() - QQbar(2).sqrt() = t - 1.414213562373095? | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(2).sqrt() * ZZ['t'].gen() = 1.414213562373095?*t | Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() * QQbar(2).sqrt() = 1.414213562373095?*t | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(2).sqrt() / ZZ['t'].gen() = 1.414213562373095?/t | Fraction Field of Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() / QQbar(2).sqrt() = 0.7071067811865475?*t | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(2).sqrt() < float(0.5) = False
+float(0.5) < QQbar(2).sqrt() = True
+QQbar(2).sqrt() > float(0.5) = True
+float(0.5) > QQbar(2).sqrt() = False
+QQbar(2).sqrt() <= float(0.5) = False
+float(0.5) <= QQbar(2).sqrt() = True
+QQbar(2).sqrt() < e = True
+e < QQbar(2).sqrt() = False
+QQbar(2).sqrt() > e = False
+e > QQbar(2).sqrt() = True
+QQbar(2).sqrt() <= e = True
+e <= QQbar(2).sqrt() = False
+QQbar(-1).sqrt() + SR(4) = I + 4 | Symbolic Ring
+QQbar(-1).sqrt() - SR(4) = I - 4 | Symbolic Ring
+QQbar(-1).sqrt() * SR(4) = 4*I | Symbolic Ring
+QQbar(-1).sqrt() / SR(4) = 1/4*I | Symbolic Ring
+QQbar(-1).sqrt() ^ SR(4) = 1 | Symbolic Ring
+QQbar(-1).sqrt() + SR(1/3) = I + 1/3 | Symbolic Ring
+QQbar(-1).sqrt() - SR(1/3) = I - 1/3 | Symbolic Ring
+QQbar(-1).sqrt() * SR(1/3) = 1/3*I | Symbolic Ring
+QQbar(-1).sqrt() / SR(1/3) = 3*I | Symbolic Ring
+QQbar(-1).sqrt() ^ SR(1/3) = I^(1/3) | Symbolic Ring
+QQbar(-1).sqrt() ^ SR(1+I) = I^(I + 1) | Symbolic Ring
+QQbar(-1).sqrt() < sqrt(-2) = False
+sqrt(-2) > QQbar(-1).sqrt() = False
+QQbar(-1).sqrt() <= sqrt(-2) = False
+QQbar(-1).sqrt() + sqrt(2) = sqrt(2) + I | Symbolic Ring
+QQbar(-1).sqrt() - sqrt(2) = -sqrt(2) + I | Symbolic Ring
+QQbar(-1).sqrt() * sqrt(2) = I*sqrt(2) | Symbolic Ring
+QQbar(-1).sqrt() / sqrt(2) = 1/2*I*sqrt(2) | Symbolic Ring
+QQbar(-1).sqrt() ^ sqrt(2) = I^sqrt(2) | Symbolic Ring
+QQbar(-1).sqrt() < sqrt(2) = False
+sqrt(2) > QQbar(-1).sqrt() = False
+QQbar(-1).sqrt() <= sqrt(2) = False
+QQbar(-1).sqrt() ^ pi = I^pi | Symbolic Ring
+QQbar(-1).sqrt() < pi = False
+pi < QQbar(-1).sqrt() = False
+QQbar(-1).sqrt() > pi = False
+pi > QQbar(-1).sqrt() = False
+QQbar(-1).sqrt() <= pi = False
+pi <= QQbar(-1).sqrt() = False
+QQbar(-1).sqrt() ^ x = I^x | Symbolic Ring
+QQbar(-1).sqrt() ^ (x^2+1) = I^(x^2 + 1) | Symbolic Ring
+QQbar(-1).sqrt() < oo = False
+oo < QQbar(-1).sqrt() = False
+QQbar(-1).sqrt() > oo = False
+oo > QQbar(-1).sqrt() = False
+QQbar(-1).sqrt() <= oo = False
+oo <= QQbar(-1).sqrt() = False
+QQbar(-1).sqrt() < SR(oo) = False
+SR(oo) < QQbar(-1).sqrt() = False
+QQbar(-1).sqrt() > SR(oo) = False
+SR(oo) > QQbar(-1).sqrt() = False
+QQbar(-1).sqrt() <= SR(oo) = False
+SR(oo) <= QQbar(-1).sqrt() = False
+QQbar(-1).sqrt() + RR(1.5) = 1.50000000000000 + 1.00000000000000*I | Complex Field with 53 bits of precision
+RR(1.5) + QQbar(-1).sqrt() = 1.50000000000000 + 1.00000000000000*I | Complex Field with 53 bits of precision
+QQbar(-1).sqrt() - RR(1.5) = -1.50000000000000 + 1.00000000000000*I | Complex Field with 53 bits of precision
+RR(1.5) - QQbar(-1).sqrt() = 1.50000000000000 - 1.00000000000000*I | Complex Field with 53 bits of precision
+QQbar(-1).sqrt() * RR(1.5) = 1.50000000000000*I | Complex Field with 53 bits of precision
+RR(1.5) * QQbar(-1).sqrt() = 1.50000000000000*I | Complex Field with 53 bits of precision
+QQbar(-1).sqrt() / RR(1.5) = 0.666666666666667*I | Complex Field with 53 bits of precision
+RR(1.5) / QQbar(-1).sqrt() = -1.50000000000000*I | Complex Field with 53 bits of precision
+RR(1.5) ^ QQbar(-1).sqrt() = 0.918919036439500 + 0.394446199714361*I | Complex Field with 53 bits of precision
+QQbar(-1).sqrt() < RR(1.5) = True
+RR(1.5) < QQbar(-1).sqrt() = False
+QQbar(-1).sqrt() > RR(1.5) = False
+RR(1.5) > QQbar(-1).sqrt() = True
+QQbar(-1).sqrt() <= RR(1.5) = True
+RR(1.5) <= QQbar(-1).sqrt() = False
+QQbar(-1).sqrt() ^ SR(1.5) = -0.707106781186547 + 0.707106781186548*I | Symbolic Ring
+QQbar(-1).sqrt() < SR(1.5) = True
+SR(1.5) < QQbar(-1).sqrt() = False
+QQbar(-1).sqrt() > SR(1.5) = False
+SR(1.5) > QQbar(-1).sqrt() = True
+QQbar(-1).sqrt() <= SR(1.5) = True
+SR(1.5) <= QQbar(-1).sqrt() = False
+QQbar(-1).sqrt() ^ CC(1,2) = 2.64608933401720e-18 + 0.0432139182637723*I | Complex Field with 53 bits of precision
+QQbar(-1).sqrt() < CC(1,2) = True
+CC(1,2) < QQbar(-1).sqrt() = False
+QQbar(-1).sqrt() > CC(1,2) = False
+CC(1,2) > QQbar(-1).sqrt() = True
+QQbar(-1).sqrt() <= CC(1,2) = True
+CC(1,2) <= QQbar(-1).sqrt() = False
+QQbar(-1).sqrt() + QQ['t'].gen() = t + I | Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() + QQbar(-1).sqrt() = t + I | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(-1).sqrt() - QQ['t'].gen() = -t + I | Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() - QQbar(-1).sqrt() = t - I | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(-1).sqrt() * QQ['t'].gen() = I*t | Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() * QQbar(-1).sqrt() = I*t | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(-1).sqrt() / QQ['t'].gen() = I/t | Fraction Field of Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() / QQbar(-1).sqrt() = -I*t | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(-1).sqrt() + ZZ['t'].gen() = t + I | Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() + QQbar(-1).sqrt() = t + I | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(-1).sqrt() - ZZ['t'].gen() = -t + I | Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() - QQbar(-1).sqrt() = t - I | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(-1).sqrt() * ZZ['t'].gen() = I*t | Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() * QQbar(-1).sqrt() = I*t | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(-1).sqrt() / ZZ['t'].gen() = I/t | Fraction Field of Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() / QQbar(-1).sqrt() = -I*t | Univariate Polynomial Ring in t over Algebraic Field
+I + QQbar(-1).sqrt() = 2*I | Algebraic Field
+I - QQbar(-1).sqrt() = 0 | Algebraic Field
+I * QQbar(-1).sqrt() = -1 | Algebraic Field
+I / QQbar(-1).sqrt() = 1 | Algebraic Field
+QQbar(-1).sqrt() + float(0.5) = 0.5 + 1.0*I | Complex Double Field
+float(0.5) + QQbar(-1).sqrt() = 0.5 + 1.0*I | Complex Double Field
+QQbar(-1).sqrt() - float(0.5) = -0.5 + 1.0*I | Complex Double Field
+float(0.5) - QQbar(-1).sqrt() = 0.5 - 1.0*I | Complex Double Field
+QQbar(-1).sqrt() * float(0.5) = 0.5*I | Complex Double Field
+float(0.5) * QQbar(-1).sqrt() = 0.5*I | Complex Double Field
+QQbar(-1).sqrt() / float(0.5) = 2.0*I | Complex Double Field
+float(0.5) / QQbar(-1).sqrt() = -0.5*I | Complex Double Field
+float(0.5) ^ QQbar(-1).sqrt() = 0.7692389013639721 - 0.6389612763136348*I | Complex Double Field
+QQbar(-1).sqrt() < float(0.5) = True
+float(0.5) < QQbar(-1).sqrt() = False
+QQbar(-1).sqrt() > float(0.5) = False
+float(0.5) > QQbar(-1).sqrt() = True
+QQbar(-1).sqrt() <= float(0.5) = True
+float(0.5) <= QQbar(-1).sqrt() = False
+QQbar(-1).sqrt() ^ e = I^e | Symbolic Ring
+QQbar(-1).sqrt() < e = False
+e < QQbar(-1).sqrt() = False
+QQbar(-1).sqrt() > e = False
+e > QQbar(-1).sqrt() = False
+QQbar(-1).sqrt() <= e = False
+e <= QQbar(-1).sqrt() = False
+QQbar(-1).sqrt() + SR(0) = I | Symbolic Ring
+QQbar(-1).sqrt() - SR(0) = I | Symbolic Ring
+QQbar(-1).sqrt() * SR(0) = 0 | Symbolic Ring
+QQbar(-1).sqrt() ^ SR(0) = 1 | Symbolic Ring
+round(QQbar(-1).sqrt()) raises TypeError
+QQbar(-2).sqrt() < sqrt(2) = False
+sqrt(2) > QQbar(-2).sqrt() = False
+QQbar(-2).sqrt() <= sqrt(2) = False
+QQbar(-2).sqrt() < pi = False
+pi < QQbar(-2).sqrt() = False
+QQbar(-2).sqrt() > pi = False
+pi > QQbar(-2).sqrt() = False
+QQbar(-2).sqrt() <= pi = False
+pi <= QQbar(-2).sqrt() = False
+QQbar(-2).sqrt() < oo = False
+oo < QQbar(-2).sqrt() = False
+QQbar(-2).sqrt() > oo = False
+oo > QQbar(-2).sqrt() = False
+QQbar(-2).sqrt() <= oo = False
+oo <= QQbar(-2).sqrt() = False
+QQbar(-2).sqrt() < SR(oo) = False
+SR(oo) < QQbar(-2).sqrt() = False
+QQbar(-2).sqrt() > SR(oo) = False
+SR(oo) > QQbar(-2).sqrt() = False
+QQbar(-2).sqrt() <= SR(oo) = False
+SR(oo) <= QQbar(-2).sqrt() = False
+QQbar(-2).sqrt() * RR(1.5) = 2.12132034355964*I | Complex Field with 53 bits of precision
+RR(1.5) * QQbar(-2).sqrt() = 2.12132034355964*I | Complex Field with 53 bits of precision
+QQbar(-2).sqrt() / RR(1.5) = 0.942809041582063*I | Complex Field with 53 bits of precision
+RR(1.5) / QQbar(-2).sqrt() = -1.06066017177982*I | Complex Field with 53 bits of precision
+RR(1.5) ^ QQbar(-2).sqrt() = 0.840053630272558 + 0.542503362446628*I | Complex Field with 53 bits of precision
+QQbar(-2).sqrt() < RR(1.5) = True
+RR(1.5) < QQbar(-2).sqrt() = False
+QQbar(-2).sqrt() > RR(1.5) = False
+RR(1.5) > QQbar(-2).sqrt() = True
+QQbar(-2).sqrt() <= RR(1.5) = True
+RR(1.5) <= QQbar(-2).sqrt() = False
+QQbar(-2).sqrt() ^ SR(1.5) = -1.18920711500272 + 1.18920711500272*I | Symbolic Ring
+SR(1.5) ^ QQbar(-2).sqrt() = 0.840053630272558 + 0.542503362446628*I | Symbolic Ring
+QQbar(-2).sqrt() < SR(1.5) = True
+SR(1.5) < QQbar(-2).sqrt() = False
+QQbar(-2).sqrt() > SR(1.5) = False
+SR(1.5) > QQbar(-2).sqrt() = True
+QQbar(-2).sqrt() <= SR(1.5) = True
+SR(1.5) <= QQbar(-2).sqrt() = False
+QQbar(-2).sqrt() ^ CC(1,2) = -0.0390492936894187 + 0.0470110425939853*I | Complex Field with 53 bits of precision
+QQbar(-2).sqrt() < CC(1,2) = True
+CC(1,2) < QQbar(-2).sqrt() = False
+QQbar(-2).sqrt() > CC(1,2) = False
+CC(1,2) > QQbar(-2).sqrt() = True
+QQbar(-2).sqrt() <= CC(1,2) = True
+CC(1,2) <= QQbar(-2).sqrt() = False
+QQbar(-2).sqrt() + QQ['t'].gen() = t + 1.414213562373095?*I | Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() + QQbar(-2).sqrt() = t + 1.414213562373095?*I | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(-2).sqrt() - QQ['t'].gen() = -t + 1.414213562373095?*I | Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() - QQbar(-2).sqrt() = t - 1.414213562373095?*I | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(-2).sqrt() * QQ['t'].gen() = 1.414213562373095?*I*t | Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() * QQbar(-2).sqrt() = 1.414213562373095?*I*t | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(-2).sqrt() / QQ['t'].gen() = 1.414213562373095?*I/t | Fraction Field of Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() / QQbar(-2).sqrt() = -0.7071067811865475?*I*t | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(-2).sqrt() + ZZ['t'].gen() = t + 1.414213562373095?*I | Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() + QQbar(-2).sqrt() = t + 1.414213562373095?*I | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(-2).sqrt() - ZZ['t'].gen() = -t + 1.414213562373095?*I | Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() - QQbar(-2).sqrt() = t - 1.414213562373095?*I | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(-2).sqrt() * ZZ['t'].gen() = 1.414213562373095?*I*t | Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() * QQbar(-2).sqrt() = 1.414213562373095?*I*t | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(-2).sqrt() / ZZ['t'].gen() = 1.414213562373095?*I/t | Fraction Field of Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() / QQbar(-2).sqrt() = -0.7071067811865475?*I*t | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(-2).sqrt() < float(0.5) = True
+float(0.5) < QQbar(-2).sqrt() = False
+QQbar(-2).sqrt() > float(0.5) = False
+float(0.5) > QQbar(-2).sqrt() = True
+QQbar(-2).sqrt() <= float(0.5) = True
+float(0.5) <= QQbar(-2).sqrt() = False
+QQbar(-2).sqrt() < e = False
+e < QQbar(-2).sqrt() = False
+QQbar(-2).sqrt() > e = False
+e > QQbar(-2).sqrt() = False
+QQbar(-2).sqrt() <= e = False
+e <= QQbar(-2).sqrt() = False
+round(QQbar(-2).sqrt()) raises TypeError
+(1+QQbar(I)) + SR(4) = I + 5 | Symbolic Ring
+(1+QQbar(I)) - SR(4) = I - 3 | Symbolic Ring
+(1+QQbar(I)) * SR(4) = 4*I + 4 | Symbolic Ring
+(1+QQbar(I)) / SR(4) = 1/4*I + 1/4 | Symbolic Ring
+(1+QQbar(I)) ^ SR(4) = -4 | Symbolic Ring
+(1+QQbar(I)) + SR(1/3) = I + 4/3 | Symbolic Ring
+(1+QQbar(I)) - SR(1/3) = I + 2/3 | Symbolic Ring
+(1+QQbar(I)) * SR(1/3) = 1/3*I + 1/3 | Symbolic Ring
+(1+QQbar(I)) / SR(1/3) = 3*I + 3 | Symbolic Ring
+(1+QQbar(I)) ^ SR(1/3) = (I + 1)^(1/3) | Symbolic Ring
+(1+QQbar(I)) ^ SR(1+I) = (I + 1)^(I + 1) | Symbolic Ring
+sqrt(-2) < (1+QQbar(I)) = False
+(1+QQbar(I)) > sqrt(-2) = False
+sqrt(-2) <= (1+QQbar(I)) = False
+(1+QQbar(I)) + sqrt(2) = sqrt(2) + I + 1 | Symbolic Ring
+(1+QQbar(I)) - sqrt(2) = -sqrt(2) + I + 1 | Symbolic Ring
+(1+QQbar(I)) * sqrt(2) = (I + 1)*sqrt(2) | Symbolic Ring
+(1+QQbar(I)) / sqrt(2) = (1/2*I + 1/2)*sqrt(2) | Symbolic Ring
+(1+QQbar(I)) ^ sqrt(2) = (I + 1)^sqrt(2) | Symbolic Ring
+(1+QQbar(I)) < sqrt(2) = False
+sqrt(2) > (1+QQbar(I)) = False
+(1+QQbar(I)) <= sqrt(2) = False
+(1+QQbar(I)) ^ pi = (I + 1)^pi | Symbolic Ring
+(1+QQbar(I)) < pi = False
+pi < (1+QQbar(I)) = False
+(1+QQbar(I)) > pi = False
+pi > (1+QQbar(I)) = False
+(1+QQbar(I)) <= pi = False
+pi <= (1+QQbar(I)) = False
+(1+QQbar(I)) ^ x = (I + 1)^x | Symbolic Ring
+(1+QQbar(I)) ^ (x^2+1) = (I + 1)^(x^2 + 1) | Symbolic Ring
+(1+QQbar(I)) < oo = False
+oo < (1+QQbar(I)) = False
+(1+QQbar(I)) > oo = False
+oo > (1+QQbar(I)) = False
+(1+QQbar(I)) <= oo = False
+oo <= (1+QQbar(I)) = False
+(1+QQbar(I)) < SR(oo) = False
+SR(oo) < (1+QQbar(I)) = False
+(1+QQbar(I)) > SR(oo) = False
+SR(oo) > (1+QQbar(I)) = False
+(1+QQbar(I)) <= SR(oo) = False
+SR(oo) <= (1+QQbar(I)) = False
+(1+QQbar(I)) + RR(1.5) = 2.50000000000000 + 1.00000000000000*I | Complex Field with 53 bits of precision
+RR(1.5) + (1+QQbar(I)) = 2.50000000000000 + 1.00000000000000*I | Complex Field with 53 bits of precision
+(1+QQbar(I)) - RR(1.5) = -0.500000000000000 + 1.00000000000000*I | Complex Field with 53 bits of precision
+RR(1.5) - (1+QQbar(I)) = 0.500000000000000 - 1.00000000000000*I | Complex Field with 53 bits of precision
+(1+QQbar(I)) * RR(1.5) = 1.50000000000000 + 1.50000000000000*I | Complex Field with 53 bits of precision
+RR(1.5) * (1+QQbar(I)) = 1.50000000000000 + 1.50000000000000*I | Complex Field with 53 bits of precision
+(1+QQbar(I)) / RR(1.5) = 0.666666666666667 + 0.666666666666667*I | Complex Field with 53 bits of precision
+RR(1.5) / (1+QQbar(I)) = 0.750000000000000 - 0.750000000000000*I | Complex Field with 53 bits of precision
+RR(1.5) ^ (1+QQbar(I)) = 1.37837855465925 + 0.591669299571541*I | Complex Field with 53 bits of precision
+(1+QQbar(I)) < RR(1.5) = True
+RR(1.5) < (1+QQbar(I)) = False
+(1+QQbar(I)) > RR(1.5) = False
+RR(1.5) > (1+QQbar(I)) = True
+(1+QQbar(I)) <= RR(1.5) = True
+RR(1.5) <= (1+QQbar(I)) = False
+(1+QQbar(I)) ^ SR(1.5) = 0.643594252905583 + 1.55377397403004*I | Symbolic Ring
+(1+QQbar(I)) < SR(1.5) = True
+SR(1.5) < (1+QQbar(I)) = False
+(1+QQbar(I)) > SR(1.5) = False
+SR(1.5) > (1+QQbar(I)) = True
+(1+QQbar(I)) <= SR(1.5) = True
+SR(1.5) <= (1+QQbar(I)) = False
+(1+QQbar(I)) ^ CC(1,2) = 0.0270820575034475 + 0.292736056352689*I | Complex Field with 53 bits of precision
+(1+QQbar(I)) < CC(1,2) = True
+CC(1,2) < (1+QQbar(I)) = False
+(1+QQbar(I)) > CC(1,2) = False
+CC(1,2) > (1+QQbar(I)) = True
+(1+QQbar(I)) <= CC(1,2) = True
+CC(1,2) <= (1+QQbar(I)) = False
+(1+QQbar(I)) + QQ['t'].gen() = t + I + 1 | Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() + (1+QQbar(I)) = t + I + 1 | Univariate Polynomial Ring in t over Algebraic Field
+(1+QQbar(I)) - QQ['t'].gen() = -t + I + 1 | Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() - (1+QQbar(I)) = t - I - 1 | Univariate Polynomial Ring in t over Algebraic Field
+(1+QQbar(I)) * QQ['t'].gen() = (I + 1)*t | Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() * (1+QQbar(I)) = (I + 1)*t | Univariate Polynomial Ring in t over Algebraic Field
+(1+QQbar(I)) / QQ['t'].gen() = (I + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() / (1+QQbar(I)) = (-1/2*I + 1/2)*t | Univariate Polynomial Ring in t over Algebraic Field
+(1+QQbar(I)) + ZZ['t'].gen() = t + I + 1 | Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() + (1+QQbar(I)) = t + I + 1 | Univariate Polynomial Ring in t over Algebraic Field
+(1+QQbar(I)) - ZZ['t'].gen() = -t + I + 1 | Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() - (1+QQbar(I)) = t - I - 1 | Univariate Polynomial Ring in t over Algebraic Field
+(1+QQbar(I)) * ZZ['t'].gen() = (I + 1)*t | Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() * (1+QQbar(I)) = (I + 1)*t | Univariate Polynomial Ring in t over Algebraic Field
+(1+QQbar(I)) / ZZ['t'].gen() = (I + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() / (1+QQbar(I)) = (-1/2*I + 1/2)*t | Univariate Polynomial Ring in t over Algebraic Field
+I + (1+QQbar(I)) = 2*I + 1 | Algebraic Field
+I - (1+QQbar(I)) = -1 | Algebraic Field
+I * (1+QQbar(I)) = I - 1 | Algebraic Field
+I / (1+QQbar(I)) = 1/2*I + 1/2 | Algebraic Field
+(1+QQbar(I)) + float(0.5) = 1.5 + 1.0*I | Complex Double Field
+float(0.5) + (1+QQbar(I)) = 1.5 + 1.0*I | Complex Double Field
+(1+QQbar(I)) - float(0.5) = 0.5 + 1.0*I | Complex Double Field
+float(0.5) - (1+QQbar(I)) = -0.5 - 1.0*I | Complex Double Field
+(1+QQbar(I)) * float(0.5) = 0.5 + 0.5*I | Complex Double Field
+float(0.5) * (1+QQbar(I)) = 0.5 + 0.5*I | Complex Double Field
+(1+QQbar(I)) / float(0.5) = 2.0 + 2.0*I | Complex Double Field
+float(0.5) / (1+QQbar(I)) = 0.24999999999999994 - 0.24999999999999994*I | Complex Double Field
+float(0.5) ^ (1+QQbar(I)) = 0.38461945068198605 - 0.3194806381568174*I | Complex Double Field
+(1+QQbar(I)) < float(0.5) = False
+float(0.5) < (1+QQbar(I)) = True
+(1+QQbar(I)) > float(0.5) = True
+float(0.5) > (1+QQbar(I)) = False
+(1+QQbar(I)) <= float(0.5) = False
+float(0.5) <= (1+QQbar(I)) = True
+(1+QQbar(I)) ^ e = (I + 1)^e | Symbolic Ring
+(1+QQbar(I)) < e = False
+e < (1+QQbar(I)) = False
+(1+QQbar(I)) > e = False
+e > (1+QQbar(I)) = False
+(1+QQbar(I)) <= e = False
+e <= (1+QQbar(I)) = False
+(1+QQbar(I)) + SR(0) = I + 1 | Symbolic Ring
+(1+QQbar(I)) - SR(0) = I + 1 | Symbolic Ring
+(1+QQbar(I)) * SR(0) = 0 | Symbolic Ring
+(1+QQbar(I)) ^ SR(0) = 1 | Symbolic Ring
+round((1+QQbar(I))) raises TypeError
+QQbar(0) + SR(4) = 4 | Symbolic Ring
+QQbar(0) - SR(4) = -4 | Symbolic Ring
+QQbar(0) * SR(4) = 0 | Symbolic Ring
+QQbar(0) / SR(4) = 0 | Symbolic Ring
+QQbar(0) ^ SR(4) = 0 | Symbolic Ring
+QQbar(0) + SR(1/3) = 1/3 | Symbolic Ring
+QQbar(0) - SR(1/3) = -1/3 | Symbolic Ring
+QQbar(0) * SR(1/3) = 0 | Symbolic Ring
+QQbar(0) / SR(1/3) = 0 | Symbolic Ring
+QQbar(0) ^ SR(1/3) = 0 | Symbolic Ring
+QQbar(0) * sqrt(-2) = 0 | Symbolic Ring
+QQbar(0) / sqrt(-2) = 0 | Symbolic Ring
+QQbar(0) < sqrt(-2) = False
+sqrt(-2) > QQbar(0) = False
+QQbar(0) <= sqrt(-2) = False
+QQbar(0) + sqrt(2) = sqrt(2) | Symbolic Ring
+QQbar(0) - sqrt(2) = -sqrt(2) | Symbolic Ring
+QQbar(0) * sqrt(2) = 0 | Symbolic Ring
+QQbar(0) / sqrt(2) = 0 | Symbolic Ring
+QQbar(0) ^ sqrt(2) = 0^sqrt(2) | Symbolic Ring
+QQbar(0) ^ pi = 0^pi | Symbolic Ring
+QQbar(0) ^ x = 0^x | Symbolic Ring
+QQbar(0) ^ (x^2+1) = 0^(x^2 + 1) | Symbolic Ring
+QQbar(0) + RR(1.5) = 1.50000000000000 | Complex Field with 53 bits of precision
+RR(1.5) + QQbar(0) = 1.50000000000000 | Complex Field with 53 bits of precision
+QQbar(0) - RR(1.5) = -1.50000000000000 | Complex Field with 53 bits of precision
+RR(1.5) - QQbar(0) = 1.50000000000000 | Complex Field with 53 bits of precision
+QQbar(0) * RR(1.5) = 0.000000000000000 | Complex Field with 53 bits of precision
+RR(1.5) * QQbar(0) = 0.000000000000000 | Complex Field with 53 bits of precision
+QQbar(0) / RR(1.5) = 0.000000000000000 | Complex Field with 53 bits of precision
+RR(1.5) / QQbar(0) = NaN + NaN*I | Complex Field with 53 bits of precision
+RR(1.5) ^ QQbar(0) = 1.00000000000000 | Complex Field with 53 bits of precision
+QQbar(0) < RR(1.5) = True
+RR(1.5) < QQbar(0) = False
+QQbar(0) > RR(1.5) = False
+RR(1.5) > QQbar(0) = True
+QQbar(0) <= RR(1.5) = True
+RR(1.5) <= QQbar(0) = False
+QQbar(0) ^ CC(1,2) = NaN + NaN*I | Complex Field with 53 bits of precision
+QQbar(0) < CC(1,2) = True
+CC(1,2) < QQbar(0) = False
+QQbar(0) > CC(1,2) = False
+CC(1,2) > QQbar(0) = True
+QQbar(0) <= CC(1,2) = True
+CC(1,2) <= QQbar(0) = False
+QQbar(0) + QQ['t'].gen() = t | Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() + QQbar(0) = t | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(0) - QQ['t'].gen() = -t | Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() - QQbar(0) = t | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(0) * QQ['t'].gen() = 0 | Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() * QQbar(0) = 0 | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(0) / QQ['t'].gen() = 0 | Fraction Field of Univariate Polynomial Ring in t over Algebraic Field
+QQbar(0) + ZZ['t'].gen() = t | Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() + QQbar(0) = t | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(0) - ZZ['t'].gen() = -t | Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() - QQbar(0) = t | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(0) * ZZ['t'].gen() = 0 | Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() * QQbar(0) = 0 | Univariate Polynomial Ring in t over Algebraic Field
+QQbar(0) / ZZ['t'].gen() = 0 | Fraction Field of Univariate Polynomial Ring in t over Algebraic Field
+I + QQbar(0) = I | Algebraic Field
+I - QQbar(0) = I | Algebraic Field
+I * QQbar(0) = 0 | Algebraic Field
+QQbar(0) + float(0.5) = 0.5 | Complex Double Field
+float(0.5) + QQbar(0) = 0.5 | Complex Double Field
+QQbar(0) - float(0.5) = -0.5 | Complex Double Field
+float(0.5) - QQbar(0) = 0.5 | Complex Double Field
+QQbar(0) * float(0.5) = 0.0 | Complex Double Field
+float(0.5) * QQbar(0) = 0.0 | Complex Double Field
+QQbar(0) / float(0.5) = 0.0 | Complex Double Field
+float(0.5) / QQbar(0) = NaN + NaN*I | Complex Double Field
+float(0.5) ^ QQbar(0) = 1.0 | Complex Double Field
+QQbar(0) < float(0.5) = True
+float(0.5) < QQbar(0) = False
+QQbar(0) > float(0.5) = False
+float(0.5) > QQbar(0) = True
+QQbar(0) <= float(0.5) = True
+float(0.5) <= QQbar(0) = False
+QQbar(0) ^ e = 0^e | Symbolic Ring
+QQbar(0) + SR(0) = 0 | Symbolic Ring
+QQbar(0) - SR(0) = 0 | Symbolic Ring
+QQbar(0) * SR(0) = 0 | Symbolic Ring
+QQbar(0) ^ SR(0) = 1 | Symbolic Ring
+sqrt(-2) < QQbar.zeta(5) = False
+QQbar.zeta(5) > sqrt(-2) = False
+sqrt(-2) <= QQbar.zeta(5) = False
+QQbar.zeta(5) < sqrt(2) = False
+sqrt(2) > QQbar.zeta(5) = False
+QQbar.zeta(5) <= sqrt(2) = False
+QQbar.zeta(5) < pi = False
+pi < QQbar.zeta(5) = False
+QQbar.zeta(5) > pi = False
+pi > QQbar.zeta(5) = False
+QQbar.zeta(5) <= pi = False
+pi <= QQbar.zeta(5) = False
+QQbar.zeta(5) < oo = False
+oo < QQbar.zeta(5) = False
+QQbar.zeta(5) > oo = False
+oo > QQbar.zeta(5) = False
+QQbar.zeta(5) <= oo = False
+oo <= QQbar.zeta(5) = False
+QQbar.zeta(5) < SR(oo) = False
+SR(oo) < QQbar.zeta(5) = False
+QQbar.zeta(5) > SR(oo) = False
+SR(oo) > QQbar.zeta(5) = False
+QQbar.zeta(5) <= SR(oo) = False
+SR(oo) <= QQbar.zeta(5) = False
+QQbar.zeta(5) + RR(1.5) = 1.80901699437495 + 0.951056516295154*I | Complex Field with 53 bits of precision
+RR(1.5) + QQbar.zeta(5) = 1.80901699437495 + 0.951056516295154*I | Complex Field with 53 bits of precision
+QQbar.zeta(5) - RR(1.5) = -1.19098300562505 + 0.951056516295154*I | Complex Field with 53 bits of precision
+RR(1.5) - QQbar.zeta(5) = 1.19098300562505 - 0.951056516295154*I | Complex Field with 53 bits of precision
+QQbar.zeta(5) * RR(1.5) = 0.463525491562421 + 1.42658477444273*I | Complex Field with 53 bits of precision
+RR(1.5) * QQbar.zeta(5) = 0.463525491562421 + 1.42658477444273*I | Complex Field with 53 bits of precision
+QQbar.zeta(5) / RR(1.5) = 0.206011329583298 + 0.634037677530102*I | Complex Field with 53 bits of precision
+RR(1.5) / QQbar.zeta(5) = 0.463525491562421 - 1.42658477444273*I | Complex Field with 53 bits of precision
+RR(1.5) ^ QQbar.zeta(5) = 1.05024647568712 + 0.426341553765046*I | Complex Field with 53 bits of precision
+QQbar.zeta(5) < RR(1.5) = True
+RR(1.5) < QQbar.zeta(5) = False
+QQbar.zeta(5) > RR(1.5) = False
+RR(1.5) > QQbar.zeta(5) = True
+QQbar.zeta(5) <= RR(1.5) = True
+RR(1.5) <= QQbar.zeta(5) = False
+QQbar.zeta(5) ^ SR(1.5) = -0.309016994374947 + 0.951056516295154*I | Symbolic Ring
+SR(1.5) ^ QQbar.zeta(5) = 1.05024647568712 + 0.426341553765046*I | Symbolic Ring
+QQbar.zeta(5) < SR(1.5) = True
+SR(1.5) < QQbar.zeta(5) = False
+QQbar.zeta(5) > SR(1.5) = False
+SR(1.5) > QQbar.zeta(5) = True
+QQbar.zeta(5) <= SR(1.5) = True
+SR(1.5) <= QQbar.zeta(5) = False
+QQbar.zeta(5) ^ CC(1,2) = 0.0250311775652273 + 0.0770380431086105*I | Complex Field with 53 bits of precision
+QQbar.zeta(5) < CC(1,2) = True
+CC(1,2) < QQbar.zeta(5) = False
+QQbar.zeta(5) > CC(1,2) = False
+CC(1,2) > QQbar.zeta(5) = True
+QQbar.zeta(5) <= CC(1,2) = True
+CC(1,2) <= QQbar.zeta(5) = False
+QQbar.zeta(5) + QQ['t'].gen() = t + 0.3090169943749474? + 0.9510565162951536?*I | Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() + QQbar.zeta(5) = t + 0.3090169943749474? + 0.9510565162951536?*I | Univariate Polynomial Ring in t over Algebraic Field
+QQbar.zeta(5) - QQ['t'].gen() = -t + 0.3090169943749474? + 0.9510565162951536?*I | Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() - QQbar.zeta(5) = t - 0.3090169943749474? - 0.9510565162951536?*I | Univariate Polynomial Ring in t over Algebraic Field
+QQbar.zeta(5) * QQ['t'].gen() = (0.3090169943749474? + 0.9510565162951536?*I)*t | Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() * QQbar.zeta(5) = (0.3090169943749474? + 0.9510565162951536?*I)*t | Univariate Polynomial Ring in t over Algebraic Field
+QQbar.zeta(5) / QQ['t'].gen() = (0.3090169943749474? + 0.9510565162951536?*I)/t | Fraction Field of Univariate Polynomial Ring in t over Algebraic Field
+QQ['t'].gen() / QQbar.zeta(5) = (0.3090169943749474? - 0.9510565162951536?*I)*t | Univariate Polynomial Ring in t over Algebraic Field
+QQbar.zeta(5) + ZZ['t'].gen() = t + 0.3090169943749474? + 0.9510565162951536?*I | Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() + QQbar.zeta(5) = t + 0.3090169943749474? + 0.9510565162951536?*I | Univariate Polynomial Ring in t over Algebraic Field
+QQbar.zeta(5) - ZZ['t'].gen() = -t + 0.3090169943749474? + 0.9510565162951536?*I | Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() - QQbar.zeta(5) = t - 0.3090169943749474? - 0.9510565162951536?*I | Univariate Polynomial Ring in t over Algebraic Field
+QQbar.zeta(5) * ZZ['t'].gen() = (0.3090169943749474? + 0.9510565162951536?*I)*t | Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() * QQbar.zeta(5) = (0.3090169943749474? + 0.9510565162951536?*I)*t | Univariate Polynomial Ring in t over Algebraic Field
+QQbar.zeta(5) / ZZ['t'].gen() = (0.3090169943749474? + 0.9510565162951536?*I)/t | Fraction Field of Univariate Polynomial Ring in t over Algebraic Field
+ZZ['t'].gen() / QQbar.zeta(5) = (0.3090169943749474? - 0.9510565162951536?*I)*t | Univariate Polynomial Ring in t over Algebraic Field
+QQbar.zeta(5) < float(0.5) = True
+float(0.5) < QQbar.zeta(5) = False
+QQbar.zeta(5) > float(0.5) = False
+float(0.5) > QQbar.zeta(5) = True
+QQbar.zeta(5) <= float(0.5) = True
+float(0.5) <= QQbar.zeta(5) = False
+QQbar.zeta(5) < e = False
+e < QQbar.zeta(5) = False
+QQbar.zeta(5) > e = False
+e > QQbar.zeta(5) = False
+QQbar.zeta(5) <= e = False
+e <= QQbar.zeta(5) = False
+round(QQbar.zeta(5)) raises TypeError
+bool(sqrt(-2) > QQbar(0)) = False
+bool(sqrt(-2) < QQbar(0)) = False
+SR(4) * AA(2) = 8 | Symbolic Ring
+AA(2).sqrt() < 1.5 = True
+AA(2) < RR('NaN') = False
+round(AA(5/2)) = 2 | Integer Ring
+round(AA(7/2)) = 4 | Integer Ring
+round(AA(-5/2)) = -2 | Integer Ring
+AA(7).sqrt().trunc() = 2 | Integer Ring
+(-AA(7).sqrt()).trunc() = -2 | Integer Ring
+QQbar(0)^SR(1.5) = 0 | Symbolic Ring
+QQbar(0)^RDF(1.5) = 0.0 | Complex Double Field
+1.5^AA(2).sqrt() = 1.77431468418219 | Real Field with 53 bits of precision
+2*QQ['t'].gen()+QQbar(3).sqrt() = 2*t + 1.732050807568878? | Univariate Polynomial Ring in t over Algebraic Field
+(QQ['t'].gen()+1)/AA(2) = 1/2*t + 1/2 | Univariate Polynomial Ring in t over Algebraic Real Field
+sorted([QQbar(I),QQbar(1),AA(2).sqrt(),-QQbar(I)]) = [-I, I, 1, 1.414213562373095?] | list
+max(AA(2).sqrt(),RR(1.4)) = 1.414213562373095? | Algebraic Real Field
+AA(2)^pi = 2^pi | Symbolic Ring
+sum([AA(2),SR(1),RR(1/2)]) = 3.50000000000000 | Symbolic Ring

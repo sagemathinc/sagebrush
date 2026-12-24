@@ -1063,6 +1063,8 @@ class AlgebraicNumber:
                 raise ZeroDivisionError("symbolic division by zero")
         P = _ffmat()._meet_ring(self.parent(), P)
         a, b = (P(v), P(self)) if rev else (P(self), P(v))
+        if op == "**" and not a and b.real() > 0:
+            return _sa().SR(a)  # 0^(positive), also over CC
         return _sa().SR(_apply(op, a, b, False))
 
     def _elsewhere(self, o, op, rev):
@@ -1231,6 +1233,8 @@ class AlgebraicNumber:
         if real:
             return P(self) ** e
         CP = sa.CDF if P is sa.RDF else sa.ComplexField(P.precision())
+        if not self and e > 0:
+            return CP(0)  # (0^1.5 was NaN)
         return CP(self) ** e
 
     def __rpow__(self, b):
