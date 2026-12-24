@@ -62,7 +62,7 @@ const PARTS = {
   arm: () => section("Arm Optimized Routines"),
   fdlibm: () => section("fdlibm"),
   marimo: () => section("marimo"),
-  lapack: () => section("LAPACK"),
+  lapack: () => ["LAPACK", "OpenBLAS"].map(section).join("\n\n"),
   smalljac: () => section("smalljac"),
   // the Hilbert modular forms engine (engine/hmf) ports PSAGE code by
   // permission of its author; it is in every package with the web engine

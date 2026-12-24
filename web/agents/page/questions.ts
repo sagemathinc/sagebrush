@@ -14,6 +14,7 @@
 import { BlockEditor } from "../../board/blocks";
 import { mountSmartPaste } from "../../workspace/agent-chat/smart-paste";
 import { inShort, type Question, type ShortQuestion } from "../../workspace/hostlink/host-chats";
+import { marked, markIn } from "../../workspace/hostlink/hidden";
 import { HOST_ANSWERS } from "../../workspace/hostlink/sign-out";
 import { mountAttach } from "../attach";
 import { $, toast } from "./dom";
@@ -236,12 +237,13 @@ function make(chat: string, q: Question, whole: boolean): Box {
     if (root.dataset.asked !== asked) {
       root.dataset.asked = asked;
       ask.innerHTML = `<div class="board-text">${md(b.q.text)}</div>`;
-      if (b.q.title) ask.prepend(el("b", { className: "ask-title", textContent: b.q.title }));
+      markIn(ask);
+      if (b.q.title) ask.prepend(el("b", { className: "ask-title" }, ...marked(b.q.title)));
       typeset(ask);
       root.setAttribute("aria-label", `Question: ${inShort(b.q)}`);
       const its: NonNullable<Question["options"]> = [...(b.q.options ?? []), ...more.map((label) => ({ label }))];
       opts.replaceChildren(...its.map((o) => {
-        const x = el("button", { type: "button", className: "ask-opt" }, el("b", { textContent: o.label }), ...(o.description ? [el("span", { textContent: o.description })] : []));
+        const x = el("button", { type: "button", className: "ask-opt" }, el("b", {}, ...marked(o.label)), ...(o.description ? [el("span", {}, ...marked(o.description))] : []));
         x.onclick = () => {
           if (b.busy) return;
           const on = b.picks.has(o.label);
@@ -263,7 +265,7 @@ function make(chat: string, q: Question, whole: boolean): Box {
       ...(turn ? [el("button", { type: "button", className: "ask-where", textContent: "Show where it asked", onclick: () => where(turn) })] : []));
     root.classList.toggle("closed", b.closed);
     root.inert = b.busy;
-    note.textContent = [b.closed ? (has && !b.sent!.lost ? "Your answer went as it was before you changed it. As it is now, it wasn't sent:" : "This question was answered or dismissed elsewhere. Your words for it weren't sent:") : b.note || (b.sent?.lost && !b.busy ? "Your answer didn't reach the agent: its turn was stopped first. Send it again, or change it." : ""),
+    note.textContent = [b.closed ? (has && !b.sent!.lost ? "Your answer went as it was before you changed it. As it is now, it wasn't sent:" : "This question was answered or dismissed elsewhere, or the agent took it back. Your words for it weren't sent:") : b.note || (b.sent?.lost && !b.busy ? "Your answer didn't reach the agent: its turn was stopped first. Send it again, or change it." : ""),
       b.unkept ? "This answer isn't kept if you reload the page: it's too long, or this browser's storage is full." : ""].filter(Boolean).join(" ");
     note.hidden = !note.textContent;
     row.replaceChildren(...(b.closed ? [el("span", { className: "grow" }), away, move] : [plus, el("span", { className: "grow" }), no, go]));
@@ -471,7 +473,7 @@ export function bar(chat: string): { text: string; button: string } | null {
   const open = openOf(chat), who = A.who(chat);
   if (!who) return null;
   if (open.length) return { text: `${who.agent} asks${open.length > 1 ? ` ${open.length} questions` : ""}: ${inShort(open[0])}`, button: "Answer" };
-  return orphans(chat, open).length || [...boxes.values()].some((b) => b.chat === chat && b.closed && textOf(b)) ? { text: "An answer you wrote here wasn't sent: its question was answered or dismissed elsewhere.", button: "Show" } : null;
+  return orphans(chat, open).length || [...boxes.values()].some((b) => b.chat === chat && b.closed && textOf(b)) ? { text: "An answer you wrote here wasn't sent: its question was answered or dismissed elsewhere, or the agent took it back.", button: "Show" } : null;
 }
 
 /** The words written for the chat's questions and not sent: in its boxes, and those kept that have none. */

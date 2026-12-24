@@ -658,7 +658,7 @@ function footOf(s: { state: string; waiting?: number; unsent?: number; unsentMor
   switch (s.state) {
     // (never "Synced" while a change of this browser hasn't gone up)
     case "synced": return hasUnsent(s) ? unsentWords(s) : s.lastSynced ? `Synced · ${ago(now - s.lastSynced)}` : "Synced";
-    case "syncing": return `Syncing ${waitingWords(n, nb) || `${n} changes`}…`;
+    case "syncing": return `Syncing ${waitingWords(n, nb)}`.trimEnd() + "…";
     case "offline": return `Offline: ${waitingWords(n, nb) || `${n} changes`} wait`;
     case "paused": return `Paused: ${s.reason ?? "waiting"}${notSent}`;
     case "connecting": case "waiting": return `Connecting…${notSent}`;
