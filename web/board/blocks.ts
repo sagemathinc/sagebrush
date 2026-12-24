@@ -32,6 +32,8 @@ export type BlockKind = "paragraph" | "heading" | "item" | "quote" | "math" | "c
 
 /** A block's Markdown, and the space after it (before the next block; "" for the last). */
 export interface Block { src: string; sep: string }
+/** A paste in a block: its text before and after, and what was selected. */
+type Paste = { b: Block; was: string; now: string; s: number; end: number };
 
 const BLANK = /^[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
@@ -161,7 +163,13 @@ export class BlockEditor {
     this.ta.rows = 1;
     this.ta.spellcheck = true;
     this.box.append(this.pre, this.ta);
-    this.ta.addEventListener("input", () => this.input());
+    this.ta.addEventListener("input", (e) => {
+      this.browsers = /^history/.test((e as InputEvent).inputType);
+      if (!this.browsers) this.unpasted = [];
+      this.input();
+    });
+    // (Undo from the browser's own menu)
+    this.ta.addEventListener("beforeinput", (e) => { if (/^history/.test(e.inputType) && this.history(e.inputType === "historyRedo")) e.preventDefault(); });
     this.ta.addEventListener("keydown", (e) => this.key(e));
     this.ta.addEventListener("paste", (e) => this.paste(e));
     // (focus gone elsewhere: the block is shown again)
@@ -204,7 +212,9 @@ export class BlockEditor {
     const extra = v.slice(old.length), more = splitBlocks(extra);
     if (!more.length) return;
     if (block && i === n && !b.src.trim()) {
+      // (apart from both: from a list just left above it, too)
       more[more.length - 1].sep = "\n\n";
+      if (i > 0 && !/\n[ \t]*\n/.test(this.blocks[i - 1].sep)) this.blocks[i - 1].sep = "\n\n";
       const views = more.map((x) => this.view(x));
       this.box.before(...views);
       this.blocks.splice(i, 0, ...more);
@@ -212,10 +222,11 @@ export class BlockEditor {
       this.active += more.length;
       this.offset = undefined;
       this.ta.placeholder = "";
-    } else if (/^\n[ \t]*\n/.test(extra)) {
+    } else if (block || /^\n[ \t]*\n/.test(extra)) {
       const views = more.map((x) => this.view(x));
       this.views[n].after(...views);
-      this.blocks[n].sep = /^(?:[ \t]*\n)+/.exec(extra)![0];
+      // (a blank line between them, whatever ends the text before)
+      this.blocks[n].sep = /^\n[ \t]*\n(?:[ \t]*\n)*/.exec(extra)?.[0] ?? "\n\n";
       this.blocks.push(...more);
       this.views.push(...views);
     } else if (i === n) {
@@ -230,6 +241,8 @@ export class BlockEditor {
       this.blocks.splice(n, 1, ...last);
       this.views.splice(n, 1, ...views);
     }
+    // (what came above it moves it down: it stays in sight)
+    if (document.activeElement === this.ta) this.ta.scrollIntoView({ block: "nearest" });
   }
   /** The textarea of the block being written, if any. */
   get field(): HTMLTextAreaElement | null { return this.active >= 0 ? this.ta : null; }
@@ -335,15 +348,40 @@ export class BlockEditor {
   private paste(e: ClipboardEvent) {
     e.preventDefault();
     const t = (e.clipboardData?.getData("text/plain") ?? "").replace(/\r\n?/g, "\n");
-    // (as if typed, so that Undo brings back what was there; an empty paste over words takes them out)
-    if (this.ta.selectionStart === this.ta.selectionEnd && !t) return;
-    if (document.activeElement === this.ta && document.execCommand(t ? "insertText" : "delete", false, t)) return;
-    this.ta.setRangeText(t, this.ta.selectionStart, this.ta.selectionEnd, "end");
+    // (an empty paste over words takes them out)
+    const ta = this.ta, s = ta.selectionStart, end = ta.selectionEnd, was = ta.value;
+    if (s === end && !t) return;
+    ta.setRangeText(t, s, end, "end");
+    this.pasted.push({ b: this.blocks[this.active], was, now: ta.value, s, end });
+    while (this.pasted.length > 20 || (this.pasted.length > 1 && this.pasted.reduce((n, p) => n + p.was.length + p.now.length, 0) > 4e6)) this.pasted.shift();
+    this.unpasted = [];
+    this.browsers = true;
     this.input();
   }
 
+  /** Undo and Redo of pastes, which the browser's own don't know: put in all at once, as its own way of doing that draws a
+   *  long text again for each of its lines. What's typed is the browser's to undo: a paste is taken back only where
+   *  the text is as that left it. */
+  private pasted: Paste[] = [];
+  private unpasted: Paste[] = [];
+  /** the last change of the text was an Undo, a Redo or a paste, nothing typed */
+  private browsers = false;
+  private history(redo: boolean): boolean {
+    const from = redo ? this.unpasted : this.pasted, p = from.at(-1);
+    if (!p || !this.browsers || p.b !== this.blocks[this.active] || this.ta.value !== (redo ? p.was : p.now)) return false;
+    from.pop();
+    (redo ? this.pasted : this.unpasted).push(p);
+    this.ta.value = redo ? p.now : p.was;
+    const at = p.now.length - (p.was.length - p.end);
+    this.ta.setSelectionRange(redo ? at : p.s, redo ? at : p.end);
+    this.input();
+    return true;
+  }
+
   private key(e: KeyboardEvent) {
-    if (e.isComposing || this.o.onKey?.(e) || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.isComposing || this.o.onKey?.(e) || e.defaultPrevented) return;
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && /^[zy]$/i.test(e.key) && this.history(e.shiftKey || /y/i.test(e.key))) e.preventDefault();
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     const ta = this.ta, s = ta.selectionStart, end = ta.selectionEnd, n = ta.value.length, i = this.active;
     const none = s === end;
     const go = (j: number, caret: number | { x: number; y: number }) => { e.preventDefault(); this.activate(j, caret); };

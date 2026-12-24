@@ -177,15 +177,72 @@ try {
   await sleep(600);
   ok(/elsewhere/.test(await log()) && (await adding()) === "", "T14: …and with none on its way it goes as ever", await log());
 
+  // (of several, only those still on their way are named)
+  const id14b = await fresh(P);
+  await P.ev(`(() => { window.__release = null; navigator.locks.request("sagebrush-workspace", { mode: "exclusive" }, () => new Promise((r) => (window.__release = r))); return true; })()`);
+  await P.until(`typeof window.__release === "function"`);
+  await P.ev(`(() => { const dt = new DataTransfer(); dt.items.add(new File(["words"], "notes.txt", { type: "text/plain" })); dt.items.add(new File([${PNG_JS}], "chart.png", { type: "image/png" })); (document.querySelector('#editor textarea') ?? document.querySelector('#editor .mb-block')).dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true })); return true; })()`);
+  await sleep(700);
+  const say14b = await adding();
+  await P.ev(`(window.__release(), true)`);
+  await lines(P, id14b, 1); await sleep(300);
+  ok(say14b === "Adding chart.png…" && (await adding()) === "", "T14: a file that was refused isn't said to be on its way", say14b);
+
   // ---- T15: Undo takes a paste back, and the words it was pasted over are there again
   const id15 = await fresh(P, "my own words");
   await P.ev(`(() => { const t = document.querySelector('#editor textarea'); t.focus(); t.setSelectionRange(3, 6); return true; })()`);
   await paste(P, { text: "pasted\ntext", files: 0 });
   await sleep(500);
   const d15 = await draftOfChat(P, id15);
-  await P.ev(`document.execCommand("undo")`);
+  const press = async (key, shift = false) => { for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key, code: `Key${key.toUpperCase()}`, windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0), modifiers: shift ? 10 : 2, ...(type === "rawKeyDown" && key === "z" ? { commands: [shift ? "redo" : "undo"] } : {}) }); await sleep(60); };
+  await press("z");
   await sleep(500);
   ok(d15 === "my pasted\ntext words" && (await draftOfChat(P, id15)) === "my own words", "T15: a paste over words, then Undo: the words are there again", [d15, await draftOfChat(P, id15)]);
+
+  // (one step for each paste, one for what's typed after it; a long one at once)
+  const box15 = () => P.ev(`document.querySelector('#editor textarea')?.value`), id15b = await fresh(P);
+  await P.ev(`document.querySelector('#editor textarea').focus()`);
+  await P.send("Input.insertText", { text: "one" });
+  await paste(P, { text: "ABC", files: 0 });
+  await P.send("Input.insertText", { text: "x" });
+  const steps = [await box15()];
+  for (const k of ["z", "Z", "z", "z", "Z"]) { await press(k.toLowerCase(), k === "Z"); steps.push(await box15()); }
+  ok(steps.join() === "oneABCx,oneABC,oneABCx,oneABC,one,oneABC", "T15: a paste, then a letter: Undo takes back the letter, then the paste, and Redo puts them back", steps);
+  await paste(P, { text: " two", files: 0 }); await paste(P, { text: " three", files: 0 });
+  await press("z"); const twice = [await box15()]; await press("z"); twice.push(await box15());
+  ok(twice.join() === "oneABC two,oneABC", "T15: two pastes are two steps", twice);
+  await fresh(P);
+  const lines15 = Array.from({ length: 3000 }, (_, i) => `line ${i} of a log someone pastes here`).join("\n"), t0 = Date.now();
+  await P.ev(`document.querySelector('#editor textarea').focus()`);
+  await paste(P, { text: lines15, files: 0 });
+  const long15 = (await box15()) === lines15, took15 = Date.now() - t0;
+  await press("z");
+  ok(long15 && took15 < 3000 && (await box15()) === "", "T15: 3,000 lines are there at once, and Undo takes them back", [long15, took15]);
+
+  // ---- T16b: a file's line is apart from what's written, whatever ends it, and leaves the caret there
+  const id16 = await fresh(P);
+  await P.ev(`document.querySelector('#editor textarea').focus()`);
+  await P.send("Input.insertText", { text: "- item" });
+  const enter = async () => { for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) }); await sleep(60); };
+  await enter(); await enter();
+  await paste(P); await lines(P, id16, 1); await sleep(500);
+  const d16 = await draftOfChat(P, id16);
+  ok(/^- item\n\nImage: /.test(d16), "T16b: a list left with Enter, then a picture: it isn't in the list", d16);
+  const id17 = await fresh(P);
+  await P.ev(`document.querySelector('#editor textarea').focus()`);
+  await paste(P, { text: "first\n", files: 0 });
+  await paste(P); await lines(P, id17, 1); await sleep(300);
+  await P.send("Input.insertText", { text: "next" }); await sleep(500);
+  const d17 = await draftOfChat(P, id17);
+  ok(/^first\nnext\n\nImage: `[^`]+`\s*$/.test(d17), "T16b: text that ends with a line's end, then a picture: what is typed next goes where the caret was", d17);
+  // (small, with many: the box being written in is in sight)
+  await P.send("Emulation.setDeviceMetricsOverride", { width: 420, height: 620, deviceScaleFactor: 1, mobile: false });
+  const id18 = await fresh(P);
+  await P.ev(`document.querySelector('#editor textarea').focus()`);
+  await paste(P, { files: 8 }); await lines(P, id18, 8); await sleep(300);
+  const see = await P.ev(`(() => { const t = document.activeElement.getBoundingClientRect(), e = document.querySelector("#editor").getBoundingClientRect(); return [document.activeElement.tagName, Math.round(t.top), Math.round(t.bottom), Math.round(e.top), Math.round(e.bottom)]; })()`);
+  ok(see[0] === "TEXTAREA" && see[1] < see[4] && see[2] <= see[4] + 4, "T16b: eight pictures in a small window: the box being written in is in sight", see);
+  await P.send("Emulation.clearDeviceMetricsOverride");
 
   // ---- T12: the workspace's own limit (a folder of 10,000 entries): the attachment is refused by it, nothing added
   const id12 = await fresh(P, "full");
