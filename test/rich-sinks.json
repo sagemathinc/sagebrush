@@ -1088,6 +1088,10 @@
   "web/agents/page/questions.ts :: draw :: ask.innerHTML = `<div class=\"board-text\">${md(b.q.text)}</div>`; #0": {
    "kind": "host",
    "owner": "host"
+  },
+  "web/mdedit/from-html.ts :: fromHtml :: const body = new DOMParser().parseFromString(html, \"text/html\").body; #0": {
+   "kind": "none",
+   "owner": "host"
   }
  }
 }
