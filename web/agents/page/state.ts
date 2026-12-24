@@ -50,6 +50,8 @@ export type HostAgents = {
   opening(id: string): boolean;
   /** a new chat's id once its host has made it (any other id: itself) */
   nowId(id: string): string;
+  /** a message there without an answer: its computer's name, and what the person can do with it */
+  doubt(id: string, message: string): import("../../workspace/agent-chat/view").Unsent["doubt"];
   remote(t: { id: string }): import("../../workspace/agent-chat/session").RemoteChat | null;
   /** its agent and host in words, for the header, the composer and Stop, and how the host is reached */
   label(id: string): { agent: string; model: string; host: string; state: "on" | "wait" | "" } | null;

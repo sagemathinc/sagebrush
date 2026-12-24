@@ -109,7 +109,8 @@ encrypted:
 | `src/link/port.ts` | the loopback port: chosen at the first start, then kept |
 | `src/link/pair-link.ts` | the pairing link for the host's own terminal or panel: the site's Agents page, the pairing in the URL's fragment (never its query), its relay the base URL the host dials |
 | `src/sessions.ts` | the person's devices: the one-time pairing code, adding with a fingerprint confirmation, removal, the idle limit |
-| `src/verbs/device.ts` | `hello`, `device.add`, `device.remove`, `device.list` |
+| `src/verbs/device.ts` | `hello`, `ping`, `device.add`, `device.remove`, `device.list` |
+| `src/beat.ts` | the host's time, by which a client says until when a call may be begun; one held up in a frozen connection is refused |
 | `src/transport.ts` | the glue: JSON-RPC on each connection, hello first, every call checked against the device list |
 | `src/defaults.ts` | every default limit and time of the above, in one table, each with why |
 

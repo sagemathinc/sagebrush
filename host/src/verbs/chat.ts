@@ -51,11 +51,15 @@ const convOf = (o: Record<string, unknown>) => {
   if (!CHAT_ID_RE.test(c)) throw new VerbError(ERR.BAD_PARAMS, "conversation: a conversation's id");
   return c;
 };
+const idOf = (o: Record<string, unknown>) => {
+  const id = str(o, "id", { max: 64 });
+  if (!MSG_ID_RE.test(id)) throw new VerbError(ERR.BAD_PARAMS, "id: the message's own id (letters, digits, _ and -, at most 64)");
+  return id;
+};
 /** A message's own id, its text, and what's open beside the chat (P6): the context is checked here, given to the agent as
  *  a note after the message, and never logged. */
 const messageOf = (o: Record<string, unknown>) => {
-  const id = str(o, "id", { max: 64 });
-  if (!MSG_ID_RE.test(id)) throw new VerbError(ERR.BAD_PARAMS, "id: the message's own id (letters, digits, _ and -, at most 64)");
+  const id = idOf(o);
   const text = str(o, "text", { max: MAX_MESSAGE });
   if (!text.trim()) throw new VerbError(ERR.BAD_PARAMS, "text: a message");
   if (o.context === undefined) return { id, text };
@@ -92,6 +96,12 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
       return { conversation: convOf(o), steer: o.steer === true, m: messageOf(o) };
     },
     handler: (p) => { known(p.conversation); if (chats.paused) throw new VerbError(ERR.NOT_ALLOWED, chats.paused); return { state: chats.send(p.conversation, { ...p.m, steer: p.steer }) }; },
+  });
+  // (taken back: it never runs, or it's said that it has begun; also one that hasn't come yet)
+  t.register({
+    name: "chat.cancel",
+    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), id: idOf(o) }; },
+    handler: (p) => { known(p.conversation); return { state: chats.withdraw(p.conversation, p.id) }; },
   });
   t.register({
     name: "chat.questions",

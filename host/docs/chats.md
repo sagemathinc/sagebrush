@@ -35,13 +35,29 @@ conversations open as usual.
 - `chat.receipt`: what became of a message sent while a turn ran: `dispatching` (a steer, recorded before the agent
   is given it), `delivered` into it, `queued` for the next turn, `started` (a queued message, when its turn begins),
   `possibly_delivered` (a steer whose outcome a restart didn't find: never run again), or `dropped`, with a `reason`
-  when it wasn't an interrupt (`stopped`, `restart`, `storage`, `not_started`). A dropped message never ran. Then,
+  when it wasn't an interrupt (`stopped`, `restart`, `storage`, `not_started`, `withdrawn`). A dropped message never ran. Then,
   of a steer, `read`, once its agent is known to have it; and of an answer (or a message that carried a dismissal's
   note) whose turn a restart ended before its agent had it, `unread`: its question is open again.
 - `turn.event`: a turn's event, as the drivers emit it, with its `turn_id` and the `agent` that ran it (`claude` or
   `codex`), so a turn read back after the conversation switched agents keeps its own.
 
 Every event carries its conversation's id.
+
+## A message that was held up, and one taken back
+
+A connection can freeze with a message in it (a laptop asleep, a network gone) and deliver it much later, when the
+person has long been told that it got no answer and has done something else. Two things keep that from doing harm:
+- **Too late is not done.** The host gives its own time with `hello` and `ping` (`beat`), and a client's call says until
+  when, in that time, it may be begun (`by`). One that comes later is refused (`-32005`, `data.reason: "late"`) and
+  nothing of it is done. The two computers' clocks are never compared, and a sleep of the host or a clock set by hand
+  makes a call late, never early (`src/beat.ts`). A client that sends no `by` is served as before. A client whose `beat`
+  is over ten minutes old asks for a new one first: the two clocks drift apart. One limit: a virtual machine that is
+  paused from outside stops both of the host's clocks, so the host can't tell, and a call that lay in its connection
+  meanwhile is taken as if no time had passed.
+- **`chat.cancel {conversation, id}`** takes a message back: `withdrawn`, and it never runs, whether it was waiting or
+  hasn't come yet; or `started`, when it has begun already. A withdrawn message that comes after all is answered
+  `withdrawn`, also after the host was started again: a `dropped` receipt with the reason `withdrawn` is in the log for
+  each, whether or not its message ever came, and tells the person's other pages not to send it again.
 
 ## Messages and turns
 

@@ -14,7 +14,7 @@ import type { Thread, UserEntry } from "../../workspace/agent-chat/events";
 import { esc, toast } from "./dom";
 import { render as markdown } from "../../markdown";
 import { colorBlock } from "../code-color";
-import { linkOf, openLink, type HostLink } from "./host-live";
+import { callerOf, linkOf, openLink, type HostLink } from "./host-live";
 
 // (redraw: the window shown now; a window opened again takes it over, so its chats stay live. The connection is the
 //  host's one link (host-live.ts), shared with its files; `gen`: the link's opening these chats last caught up after)
@@ -63,9 +63,13 @@ async function connect(record: HostRecord, redraw: () => void): Promise<Live> {
   // (the host forgotten and paired again in this page: its link is a new one, and so are its chats)
   if (l && l.link !== link) { live.delete(record.id); l = undefined; }
   if (!l) {
-    const proxy = { call: (m: string, p?: unknown, ms?: number) => (link.client ? link.client.call(m, p, ms) : Promise.resolve({ closed: { code: 1006, reason: link.down ?? "not connected" } })) };
+    const proxy = callerOf(link);
     const L: Live = { record, link, get client() { return link.client; }, get down() { return link.down; }, chats: null as unknown as HostChats, models: null, redraw, gen: 0, catching: null };
-    L.chats = new HostChats(proxy, { list: () => L.redraw(), change: () => L.redraw() });
+    L.chats = new HostChats(proxy, {
+      list: () => L.redraw(), change: () => L.redraw(),
+      unsent: (c, words) => { const k = `${record.id}:${c}`, had = drafts.get(k)?.trim(); drafts.set(k, had ? `${words}\n\n${had}` : words); toast(`Your message never reached ${record.name}: it's back in its chat's box.`, 8000); L.redraw(); },
+      begun: () => toast(`${record.name} had started on the message you took back before it heard of it. Stop ends it.`, 8000),
+    });
     link.notify.add((method, params) => L.chats.notify(method, params));
     // (opened or closed, by these chats or by anything else using the link: drawn, and caught up if it opened)
     link.state.add(() => { if (link.dropped) { forgotten(record.id); return; } L.redraw(); void catchUp(L, link); });
@@ -126,6 +130,8 @@ export async function openHostChats(id: string) {
   const summary = (): ChatSummary | undefined => (shown ? l?.chats.chats.find((c) => c.id === shown) : undefined);
   function draw() {
     if (!l) return;
+    // (words given back to the box while it's shown)
+    if (shown && !text.value && drafts.get(draftKey(shown))) text.value = drafts.get(draftKey(shown))!;
     const problem = shown ? l.chats.problem(shown) : undefined;
     state.textContent = l.client ? problem ?? "" : `Not connected: ${l.down ?? "connecting…"}`;
     state.classList.toggle("hc-down", !l.client);
@@ -186,7 +192,7 @@ export async function openHostChats(id: string) {
     // (a steer shown inside the turn it went into isn't shown again on its own)
     const inline = new Set<string>();
     for (const e of t.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") inline.add(p.id);
-    log.replaceChildren(...t.entries.filter((e) => !(e.kind === "user" && inline.has(e.id))).map((e) => (e.kind === "user" ? userNode(e as UserEntry, md) : turnNode(t, e, hooks))));
+    log.replaceChildren(...t.entries.filter((e) => !(e.kind === "user" && inline.has(e.id))).map((e) => (e.kind === "user" ? userNode(e as UserEntry, md, e.doubt ? { doubt: doubtOf(e) } : {}) : turnNode(t, e, hooks))));
     if (stick) log.scrollTop = log.scrollHeight;
     // (the host says whether a turn runs; while it can't be asked, the thread's last turn)
     const running = l!.client ? !!c.running : t.entries.some((e) => e.kind === "turn" && e.state === "running");
@@ -222,6 +228,23 @@ export async function openHostChats(id: string) {
     await l!.chats.open(id);
     draw();
   }
+  /** A message without an answer: taken back (its words in the box again), or sent again. */
+  function doubtOf(e: UserEntry) {
+    const L = l!, conv = shown!, k = draftKey(conv), name = record!.name;
+    return {
+      host: name,
+      back: () => void L.chats.takeBack(conv, e.id).then((r) => {
+        if (!r) return;
+        if (r.was === "begun") { toast(`${name} has started on it already. Stop ends it.`, 6000); return; }
+        const had = drafts.get(k)?.trim(), words = had ? `${r.text}\n\n${had}` : r.text;
+        drafts.set(k, words);
+        if (shown === conv) text.value = words;
+        if (r.was === "old") toast(`${name} runs an older host program, which can't take a message back: it may still run it.`, 6000);
+      }),
+      ...(L.client ? { again: () => void L.chats.sendAgain(conv, e.id) } : {}),
+    };
+  }
+
   /** An artifact of the conversation, opened from its card: a document's text, a file's code, or where a notebook is. */
   function openArtifact(t: Thread, aid: string) {
     const a = t.artifacts.find((x) => x.id === aid);
