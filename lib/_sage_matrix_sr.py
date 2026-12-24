@@ -224,6 +224,9 @@ def _meet(R, S, action=False):
     if R is sr or S is sr:
         T = S if R is sr else R
         return None if _characteristic(T) or type(T).__name__ == "SeriesRing_" else sr
+    for A, B in ((R, S), (S, R)):
+        if type(A).__name__ == "_FractionField" and B is _sa().QQ and A.base_ring() is _sa().ZZ:
+            return A  # (Frac(ZZ['t']) holds QQ)
     if type(S).__name__ == _ENCLOSING:
         R, S = S, R
     if type(R).__name__ == _ENCLOSING and hasattr(S, "_real_embedding"):
@@ -232,8 +235,8 @@ def _meet(R, S, action=False):
         P = ff._meet_ring(R, S)
     except (NotImplementedError, TypeError, AttributeError):
         P = None
-    if P is None and (ff._ring_class(R) is None and not ff._poly_ring(R) or ff._ring_class(S) is None and not ff._poly_ring(S)):
-        # (multivariate polynomials, enclosures: where a generator or 1 of one and of the other add)
+    if P is None and any(ff._ring_class(A) is None and not ff._poly_ring(A) or ff._ring_class(A) == "rel" for A in (R, S)):
+        # (multivariate polynomials, enclosures, towers: where a generator or 1 of one and of the other add)
         try:
             a, b = [A.gen() if hasattr(A, "variable_name") else A(1) for A in (R, S)]
             P = (b + a if ff._ring_class(R) is not None else a + b).parent()

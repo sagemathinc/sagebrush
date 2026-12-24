@@ -1361,7 +1361,7 @@ def _products(u, v, outer=False):
         if not outer:
             return FFVector(P, [x * y for x, y in zip(a, b)])
         return FFMatrix(P, [[x * y for y in b] for x in a], len(b))
-    from _sage_ffmat import _is_ff, _ring_class
+    from _sage_ffmat import _is_ff, _ring_class, _vector_pushout
     from _sage_matrix import _sr_module
     m = _sr_module()
     R, S = m._ring_of(u), m._ring_of(v)
@@ -1372,6 +1372,8 @@ def _products(u, v, outer=False):
     if met is None:
         a, b = m._both_demoted(u, v)
         if a is u and b is v or any(type(A).__name__ == m._ENCLOSING and _ring_class(B) == "nf" for A, B in ((R, S), (S, R))):
+            if not (m._tracked(u) or m._tracked(v)):
+                _vector_pushout(R, S)  # (it raises when it doesn't know where they meet)
             raise TypeError(bad % (u.parent(), v.parent()))
         return _products(a, b, outer)
     P, a, b = met
