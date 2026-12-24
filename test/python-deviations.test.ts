@@ -65,6 +65,7 @@ test("time is POSIX time, also under a leap-second zone: TZ=right/UTC leaves UTC
 test("a str subclass's re template with its own __getitem__ and a backslash: NotImplementedError; without a backslash, a literal", () => {
   assert.equal(run("import re\nclass T(str):\n    def __getitem__(self, i): return 'Y'\ntry:\n    re.sub('a', T(r'\\g<0>'), 'a')\nexcept NotImplementedError:\n    print('refused', re.sub('a', T('lit'), 'a'))"), "refused lit");
   assert.equal(run("import re\nclass F(str):\n    def __getitem__(self, i): return str.__getitem__(self, i)\ntry:\n    re.sub('a', F(r'<\\g<0>>'), 'a')\nexcept NotImplementedError:\n    print('refused')"), "refused");
+  assert.equal(run("import re\nclass T(str):\n    def __getitem__(self, i): return 'Y'\ntry:\n    re.match('a', 'a').expand(T('lit'))\nexcept NotImplementedError:\n    print('refused')"), "refused");
 });
 
 test("a memoryview never pins a bytearray's size: held views and with blocks alike; an abandoned generator's block too; a view shrunk under is refused", () => {
@@ -74,6 +75,28 @@ test("a memoryview never pins a bytearray's size: held views and with blocks ali
   // (a view its bytearray shrank under: every use refused, never read or written past the end; growth keeps it usable)
   assert.equal(run("b = bytearray(b'abcdef')\nm = memoryview(b)\ndel b[2:]\nout = []\nfor f in (lambda: len(m), lambda: m[5], lambda: m[0], lambda: m.__setitem__(3, 65), lambda: m[1:2], lambda: m.tobytes()):\n    try: out.append(f())\n    except BufferError: out.append('BufferError')\nprint(out, bytes(b))"), "['BufferError', 'BufferError', 'BufferError', 'BufferError', 'BufferError', 'BufferError'] b'ab'");
   assert.equal(run("b = bytearray(b'abcdef')\nwith memoryview(b) as m:\n    del b[2:]\n    try: m[5]\n    except BufferError: print('BufferError')\nb = bytearray(b'ab')\nm = memoryview(b)\nb.extend(b'cd')\nprint(len(m), m[1], bytes(m))"), "BufferError\n2 98 b'ab'");
+});
+
+test("a NumPy array never pins its buffer's size: a finished operation leaves it free; an array it shrank under is refused", () => {
+  const np = (body: string) => run("import array, numpy as np\n" + body);
+  // (as NumPy: the temporary arrays are gone)
+  assert.equal(np("b = bytearray(b'abc')\nr = []\nfor i in range(3):\n    r.append(int(np.frombuffer(b, 'u1').sum() + np.asarray(b).sum()))\n    b += b'x'\nprint(r, bytes(b))"), "[588, 828, 1068] b'abcxxx'");
+  assert.equal(np("c = array.array('d', [1, 2])\nr = np.sum(c), np.mean(c), np.array(c).max()\nc.append(3)\ndel c[:1]\nprint([float(x) for x in r], list(c))"), "[3.0, 1.5, 2.0] [2.0, 3.0]");
+  // (NumPy refuses each re-size: the array is alive)
+  assert.equal(np("b = bytearray(b'ab')\na = np.frombuffer(b, 'u1')\nb.append(33)\nb[0] = 7\na[1] = 8\nprint(a.tolist(), b.hex())"), "[7, 8] 070821");
+  const use = "out = []\nfor f in (lambda: a.sum(), lambda: a[0], lambda: a + 1, lambda: a.__setitem__(0, 5), lambda: a.tolist(), lambda: a[:1].sum(), lambda: a.tobytes()):\n    try: out.append(f())\n    except BufferError: out.append('BufferError')\nprint(set(out), ";
+  assert.equal(np("b = bytearray(b'abcd')\na = np.frombuffer(b, 'u1')\ndel b[1:]\n" + use + "bytes(b))"), "{'BufferError'} b'a'");
+  assert.equal(np("c = array.array('q', [1, 2, 3])\na = np.asarray(c)\nc.pop(0)\n" + use + "list(c))"), "{'BufferError'} [2, 3]");
+});
+
+test("NumPy: an assignment between overlapping 1-D arrays of different item sizes reads its source first", () => {
+  const body = (copy: string) => `import numpy as np\nb = bytearray([5, 6, 7, 8] + [0] * 12)\nnp.ndarray(4, '<i4', b)[:] = np.ndarray(4, 'u1', b)${copy}\nprint(b.hex())`;
+  for (const copy of ["", ".copy()"]) assert.equal(run(body(copy)), "05000000060000000700000008000000");
+});
+
+test("NumPy: byte-swapped complex lexsort keys are ordered as argsort and native keys are; a write at the cursor of an empty array is refused", () => {
+  assert.equal(run("import numpy as np\nfor t in ('<c8', '>c8', '<c16', '>c16'):\n    a = np.array([0, 2j, 2, 1+1j], t)\n    print(np.lexsort((a,)).tolist(), np.argsort(a).tolist())"), Array(4).fill("[0, 1, 3, 2] [0, 1, 3, 2]").join("\n"));
+  assert.equal(run("import numpy as np, warnings\nwarnings.simplefilter('ignore')\na = np.zeros(0)\ntry: a.flat[True] = 1\nexcept IndexError as e: print(e)"), "index 0 is out of bounds for size 0");
 });
 
 test("drawing an infinite hist bar adds no 'invalid value encountered in dot' warning (Matplotlib 3.11.1 adds one); as steps, Matplotlib's", () => {
@@ -86,39 +109,129 @@ test("drawing an infinite hist bar adds no 'invalid value encountered in dot' wa
   assert.equal(run(prog(", histtype='step'")), "['overflow encountered in divide']");
 });
 
-test("autoscale(False) keeps the view the data give at that moment (Matplotlib 3.11.1 keeps the view last resolved, #7354)", () => {
-  const mpl = (body: string) => run("import matplotlib.pyplot as plt\nr = lambda t: tuple(round(float(v), 6) for v in t)\n" + body);
-  // (the issue's rows: a shared x axis, its other Axes' limits set with emit=False in between)
-  // (Matplotlib 3.11.1 prints (-0.25, 5.25) (1.0, 2.0))
-  assert.equal(mpl("_, (a, b) = plt.subplots(2, sharex=True)\nb.plot([0, 5], [0, 5])\nb.get_xlim()\na.set_xlim(1, 2, emit=False)\nb.plot([1, 10], [1, 5])\nb.autoscale(False, axis='x')\nprint(r(b.get_xlim()), r(a.get_xlim()))"), "(-0.5, 10.5) (1.0, 2.0)");
-  // (no read since the data came: Matplotlib keeps the view never resolved)
-  // (Matplotlib 3.11.1 prints (0.0, 1.0) (0.0, 1.0))
-  assert.equal(mpl("a = plt.subplots()[1]\na.plot([0, 5], [0, 5])\na.autoscale(False)\na.plot([1, 10], [1, 20])\nprint(r(a.get_xlim()), r(a.get_ylim()))"), "(-0.25, 5.25) (-0.25, 5.25)");
-  // (Matplotlib 3.11.1 prints (0.0, 1.0) (-1.0, 21.0))
-  assert.equal(mpl("a = plt.subplots()[1]\na.plot([0, 5], [0, 5])\na.autoscale(False, axis='x')\na.plot([1, 10], [1, 20])\nprint(r(a.get_xlim()), r(a.get_ylim()))"), "(-0.25, 5.25) (-1.0, 21.0)");
-  // (a view set (auto=True) or expanded by ticks, then read)
-  // (Matplotlib 3.11.1 prints (2.0, 4.0))
-  assert.equal(mpl("a = plt.subplots()[1]\na.set_xlim(2, 4, auto=True)\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(0.55, 10.45)");
-  // (Matplotlib 3.11.1 prints (-2.0, 2.0))
-  assert.equal(mpl("a = plt.subplots()[1]\na.set_xticks([-2, 2])\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(0.55, 10.45)");
-  // (tight margins pending when the view was read)
-  // (Matplotlib 3.11.1 prints (-0.25, 5.25))
-  assert.equal(mpl("a = plt.subplots()[1]\na.plot([0, 5], [0, 5])\na.get_xlim()\na.autoscale(tight=True)\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(0.0, 10.0)");
-  // (an image's view read)
-  // (Matplotlib 3.11.1 prints (-0.5, 1.5))
-  assert.equal(mpl("a = plt.subplots()[1]\na.plot([0, 5], [0, 5])\na.imshow([[1, 2], [3, 4]])\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(-0.5, 10.525)");
-  // (both Axes sharing x turned off, the second one's data pending)
-  // (Matplotlib 3.11.1 prints (-0.25, 5.25) (-0.25, 5.25))
-  assert.equal(mpl("_, (a, b) = plt.subplots(2, sharex=True)\na.plot([0, 5], [0, 5])\na.get_xlim()\nb.plot([1, 10], [1, 10])\na.autoscale(False, 'x')\nb.autoscale(False, 'x')\nprint(r(a.get_xlim()), r(b.get_xlim()))"), "(-0.5, 10.5) (-0.5, 10.5)");
-  // (an inverted axis made logarithmic, then read)
-  // (Matplotlib 3.11.1 prints (1.0, 0.0))
-  assert.equal(mpl("a = plt.subplots()[1]\na.invert_xaxis()\na.set_xscale('log')\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(11.220185, 0.891251)");
-});
-
 test("ode's dop853 calls f once per stage (SciPy 1.18.1 reads an uninitialised flag and calls it again from the second run on)", () => {
   const prog = (name: string) => `from scipy.integrate import ode\nout = []\nfor k in range(3):\n    calls = [0]\n    def f(t, y):\n        calls[0] += 1\n        if t == .5: y[0] += 1\n        return [0.]\n    q = ode(f).set_integrator('${name}', first_step=.25, max_step=.25).set_initial_value([1.])\n    out.append((q.integrate(.5).tolist(), calls[0], q.integrate(1.).tolist()))\nprint(out[0], out[0] == out[1] == out[2])`;
   // (the deviation: SciPy 1.18.1 prints ([2.0], 25, [4.0]) False)
   assert.equal(run(prog("dop853")), "([2.0], 25, [3.0]) True");
   // (as SciPy's)
   assert.equal(run(prog("dopri5")), "([2.0], 13, [3.0]) True");
+});
+
+test("SciPy: the more accurate value, and input SciPy 1.18.1 refuses", () => {
+  const out = run([
+    "import numpy as np, scipy.special as s, scipy.spatial.distance as d",
+    "from scipy.spatial import KDTree",
+    "print(float(s.jv(.5, 22.)))",
+    "print(float(s.jv(80.5, 0.01)))",
+    "print(float(s.roots_gegenbauer(3, 175)[1][0]))",
+    "print(d.pdist([[0]*6, [1]*6], d.hamming).tolist())",
+    "print(d.cdist([[0, 1]], [[1, 1]], d.hamming, w=[1, 1]).tolist())",
+    "print(KDTree([[0], [1]]).query_ball_point([[0], [1]], [[0, 1]]).tolist())",
+  ].join("\n")).split("\n");
+  // [Sagebrush, SciPy 1.18.1, the exact value: gp]
+  const near: [number, number, number][] = [
+    [-0.0015056923282148616, -0.0015056923282148668, -0.00150569232821486151],
+    [9.094633182301687e-306, 0, 9.0946331823016728989e-306],
+    [0.022441663715153954, 0.022441663715148524, 0.02244166371515393306],
+  ];
+  near.forEach(([ours, scipy, exact], i) => {
+    assert.equal(Number(out[i]), ours);
+    assert.ok(Math.abs(ours - exact) < Math.abs(scipy - exact));
+  });
+  assert.equal(out[3], "[1.0]"); // SciPy: [0.9999999999999999]
+  assert.equal(out[4], "[[0.5]]"); // SciPy: AttributeError
+  assert.equal(out[5], "[[0], [0, 1]]"); // SciPy: ValueError
+});
+
+test("ast.unparse of a sum of 500 names (CPython 3.14 raises RecursionError at its default limit)", () => {
+  assert.equal(run("import ast\nprint(len(ast.unparse(ast.parse('+'.join(['a']*500)))))"), "1997"); // 500 + 499*3
+});
+
+test("NumPy: the nearer complex product and power", () => {
+  const out = run("import numpy as np\nprint(float((np.complex64(2)**np.complex64(3+4j)).imag))\na = np.array([0.1+0.1j])\nprint((a*a)[0].real)").split("\n");
+  const [ours, numpy, exact] = [2.885492801666259765625, 2.88549256324768066, 2.8854927255134473]; // exact: gp, 2^(3+4*I)
+  assert.equal(Number(out[0]), ours);
+  assert.ok(Math.abs(ours - exact) < Math.abs(numpy - exact));
+  assert.equal(out[1], "0.0"); // NumPy: -8.326672684688674e-19
+  // (the same in the imaginary part, by any route; products that don't cancel exactly are NumPy's)
+  assert.equal(run("import numpy as np\na = np.array([0.1+0.3j, 0.5+0.7j])\nb = a.conj()\nprint((a*b).imag.tolist(), np.multiply(b, a).imag.tolist(), (a.flat*b).imag.tolist())\nprint((a*np.array([1.1+0.2j, 0.3-0.9j])).tolist())"),
+    "[0.0, 0.0] [0.0, 0.0] [0.0, 0.0]\n[(0.05000000000000002+0.35000000000000003j), (0.78-0.24000000000000002j)]");
+});
+
+// (pandas is an optional package: from the repository's own copy)
+const PANDAS = `import sys\nsys.path.insert(0, ${JSON.stringify(__dirname + "/../../optional/pandas/py")})\nimport numpy as np, pandas as pd\n`;
+
+test("NumPy and pandas: more values nearer to the exact one", () => {
+  const out = run(PANDAS + [
+    "z, w = np.complex64(3+4j)**1.5, np.complex64(1j)**100",
+    "print(float(z.real)); print(float(z.imag)); print(float(w.imag)); print(float(w.real))",
+    "print(float(np.prod(np.array([[1.2+1.5j, 1+0.8j], [1, 1]], np.complex64).T).real))",
+    "d = pd.DataFrame(np.array([[.25, 1.3, .1], [.4, .5, .6], [.7, .8, 1.1]]).T, dtype='float32')",
+    "print(float(d.sum(axis=None))); print(float(d.mean(axis=None)))",
+    "r = [1e16, 1., 1e16, 0., 1., 1., -1., -1e16, -1e16]",
+    "print(pd.DataFrame([r, r]).sum(axis=1).tolist()[0])",
+    "print(pd.DataFrame([r, r]).sum(axis=1).tolist()[1])",
+    "print(pd.DataFrame({'a': [3.5]}).astype('float32').pow(np.array(-2, dtype='int8'))['a'].tolist()[0])",
+  ].join("\n")).split("\n").map(Number);
+  // [Sagebrush, NumPy 2.5.1 or pandas 3.1.0, the exact value: rational arithmetic on the float entries]
+  assert.equal(out.splice(3, 1)[0], 1); // (the real part of the power, 1 in both)
+  const near: [number, number, number][] = [
+    [2, 2.000000476837158, 2],
+    [11, 11.00000095367431640625, 11],
+    [-6.123233765014039e-15, 2.9406276e-6, 0],
+    [2.9802322387695312e-8, 0, 2.9802322387695312e-8],
+    [5.75, 5.749999523162842, 5.750000007450581],
+    [0.6388888955116272, 0.6388888359069824, 0.6388888897167312],
+    [2, 0, 2],
+    [2, 0, 2],
+    [0.08163265138864517, 0.08163265883922577, 4 / 49],
+  ];
+  assert.deepEqual(out.map(Math.fround), near.map((r) => Math.fround(r[0])));
+  for (const [ours, reference, exact] of near) assert.ok(Math.abs(ours - exact) < Math.abs(reference - exact));
+});
+
+test("NumPy, pandas and Matplotlib: answers the definition decides, or that depend on the reference's CPU", () => {
+  const out = run(PANDAS + [
+    "print(np.fft.irfft(np.array([7+0j])[:0], n=4).tolist(), np.fft.irfft(np.array([9+0j])[:0], n=4).tolist())",
+    "print(np.power(-0.0, 0.5), np.power([-0., -0.], [.5, .5]).tolist(), np.power([-0., -0.], .5).tolist())",
+    "print(np.unique([1., 1., 0., -0.]).tolist(), np.intersect1d([1., 1., 0., -0.], ['-0.0']).tolist())",
+    "s = pd.Series([1, 2]); g = s.groupby([0, 1]); s.loc[2] = 3",
+    "print(g.sum().tolist(), g.size().tolist(), [x.tolist() for _, x in g])",
+    "import matplotlib; matplotlib.use('agg'); import matplotlib.pyplot as plt",
+    "ax = plt.figure().add_subplot(projection='3d'); X, Y = np.meshgrid(range(3), range(3))",
+    "c = np.zeros((3, 3, 4)); c[..., 0] = np.arange(9).reshape(3, 3)/8; c[..., 3] = 1",
+    "p = ax.plot_surface(X, Y, np.zeros((3, 3)), facecolors=c, shade=False); ax.view_init(0, 90); plt.gcf().canvas.draw()",
+    "print((p.get_facecolor()[:, 0]*8).tolist())",
+  ].join("\n")).split("\n");
+  assert.deepEqual(out, [
+    "[0.0, 0.0, 0.0, 0.0] [0.0, 0.0, 0.0, 0.0]", // NumPy: 1.75 four times, 2.25 four times
+    "0.0 [0.0, 0.0] [-0.0, -0.0]", // NumPy: -0.0 first, then the same
+    "[0.0, 1.0] []", // NumPy: [-0.0, 1.0] ['-0.0'] with AVX2, the same as here without
+    "[1, 2] [1, 1] [[1], [2]]", // pandas: [1, 5], then the same
+    "[1.0, 0.0, 4.0, 3.0]", // Matplotlib: [0, 1, 3, 4] with AVX2 or AVX-512
+  ]);
+});
+
+test("scipy.sparse: the dense answer where SciPy loses it", () => {
+  const out = run([
+    "import warnings; warnings.simplefilter('ignore')",
+    "import numpy as np, scipy.sparse as s",
+    "R, D = s.csr_array, s.dok_array",
+    "print(R(np.full((1, 49), 7)).mean(), R(np.full((1, 49), 7)).mean(dtype='int64'))",
+    "print([(c([[1, 2], [0, 3]])/2).toarray().tolist() == [[.5, 1], [0, 1.5]] for c in (s.lil_array, D, s.lil_matrix, s.dok_matrix)])",
+    "print((R([[3., 4.]])/R([[1+1j, 2j]])).tolist())",
+    "print((D([1, 0, 2]) + 1).toarray().tolist())",
+    "a, b = R([[np.nan, 1]]), R([[1., 1]])",
+    "print((a >= b).toarray().tolist(), (a <= b).toarray().tolist())",
+    "x, y = s.dia_array(np.array([[1, 2], [0, 3]], dtype='int8')), s.dia_array(np.array([[.5, 0], [0, .5]]))",
+    "print((x + y).toarray().tolist(), (s.dia_array((2, 2)) @ y).toarray().tolist())",
+  ].join("\n")).split("\n");
+  assert.deepEqual(out, [
+    "7.0 7", // SciPy: 6.999999999999999 6
+    "[True, True, True, True]", // SciPy: [[0, 1], [0, 1]] each
+    "[[(1.5-1.5j), -2j]]", // SciPy: [[1.5, 0.0]]
+    "[2, 1, 3]", // SciPy: [1, 1, 1]
+    "[[False, True]] [[False, True]]", // SciPy: [[True, True]] twice
+    "[[1.5, 2.0], [0.0, 3.5]] [[0.0, 0.0], [0.0, 0.0]]", // SciPy: UFuncTypeError and RuntimeError
+  ]);
 });

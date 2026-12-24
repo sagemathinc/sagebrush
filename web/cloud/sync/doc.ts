@@ -1136,6 +1136,15 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     if (!testMode(this.env)) return;
     this.frozenExpiry = a.on ? (a.at ?? Date.now()) : null;
   }
+  /** Tests only (SYNC_TEST_PIN_MS bound): the clock a checkpoint's commit judges its session's end by runs `ms` ahead
+   * of the real one (as the account's testCkSessionSkew); 0 restores the real clock. */
+  private ckSessionSkew = 0;
+  async testCkSessionSkew(a: { ms: number }): Promise<void> {
+    if (!testMode(this.env)) return;
+    // (refused, never taken as 0: a test would then run on the real clock without knowing it)
+    if (!Number.isSafeInteger(a.ms)) throw new Error(`testCkSessionSkew: ms is ${a.ms}, not an integer`);
+    this.ckSessionSkew = a.ms;
+  }
 
   // ---- test seams (SYNC_TEST_PIN_MS bound, in web/cloud/sync/test-sync.mjs only): gates that hold one
   // batch before it is decided, or after it is decided and before it answers, for interleavings
@@ -1522,7 +1531,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     // table's overflow stands (fence_all_before: a revoked session past the rows' cap has no row of its own), so is any
     // forward the account sent at or before it, plus the skew margin, as an attach's ticket is (fail closed).  The
     // overflow is kept longer than a forward's pin window (PIN_MS), so a forward sent before it can't outlive it)
-    if (!(typeof a.session_expires === "number" && now < a.session_expires)) return refuse(new SyncError("forbidden", "this session has expired"));
+    if (!(typeof a.session_expires === "number" && now + this.ckSessionSkew < a.session_expires)) return refuse(new SyncError("forbidden", "this session has expired"));
     const fa = Number(this.get("fence_all_before") ?? 0);
     if (fa && !(typeof a.sent === "number" && a.sent > fa + this.skewMs())) return refuse(new SyncError("forbidden", "this session may have been ended; send again"));
     // (and a forward the account says it sent later than this document's clock, past the margin, is refused: a wrong
@@ -2442,11 +2451,13 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     // (D1 unable to say: still before its stored end, the socket carries on; at it, it closes to connect again)
     if (r === "unknown") return pastEnd(att.session_expires, Date.now()) ? due() : true;
     if (pastEnd(r, Date.now())) return due();
-    const l = await owner.lease({ socket: att.socket });
+    const l = await owner.lease({ socket: att.socket, session: att.session });
     // (tests only: the lease's answer held, to show the end is checked again after it)
     const hold = Number((this.env as { SYNC_TEST_LEASE_HOLD_MS?: string }).SYNC_TEST_LEASE_HOLD_MS);
     if (testMode(this.env) && hold > 0) await new Promise((res) => setTimeout(res, hold));
     if ("error" in l) {
+      // (its lease only ran out while it was quiet, its session live just now: closed to connect again, never as revoked)
+      if (l.error.detail?.lapsed === true && this.exists() && !this.get("deleted") && !this.fencedSession(att.session)) return due();
       this.end(ws, "this socket's lease ended");
       return false;
     }
@@ -2507,7 +2518,8 @@ export class SyncDoc extends DurableObject<SyncEnv> {
   /**
    * The alarm's part for sockets: each one whose stored end has come is checked against D1 once (activity elsewhere
    * may have moved it); still live, it keeps the new end; gone, it closes as revoked; D1 unable to say, it closes to
-   * connect again.  Never a touch: an alarm isn't anyone's activity.
+   * connect again.  Never a touch: an alarm isn't anyone's activity.  Nor a recheck: the lease isn't renewed here, so
+   * `checked` stays, and a message after a quiet time still meets recheck() and its lease.
    */
   private async sweepSockets(now: number): Promise<void> {
     // (tests only: the alarm held off sockets, to show the send and receive checks stand without it)
@@ -2519,7 +2531,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
       const t = Date.now();
       if (r === "gone") this.end(ws, "session ended");
       else if (r === "unknown" || pastEnd(r, t)) ws.close(SESSION_CHECK_DUE, "session check due");
-      else ws.serializeAttachment({ ...att, checked: t, session_expires: r } satisfies SocketAtt);
+      else ws.serializeAttachment({ ...att, session_expires: r } satisfies SocketAtt);
     }
   }
 

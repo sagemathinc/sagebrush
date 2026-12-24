@@ -871,7 +871,7 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   if (again && scopes.length && !opts.room) {
     if (tour && tour.space === scopes[0].space) { refreshTour(next); renderTours(); }
     scopes[0].space = next; scopes[0].P = null;
-    ui.status.textContent = "the space was written again: Back out of the rooms to see it";
+    ui.status.textContent = refused ? refusal : "the space was written again: Back out of the rooms to see it";
     return;
   }
   const view = again && space ? { pos: camera.position.clone(), target: controls.target.clone(), sel: selected } : null;
@@ -1360,7 +1360,7 @@ function showOverlay(nd) {
   else if (noRoomWhy(nd)) body += `<div class="hint noroom">${esc(noRoomWhy(nd))}</div>`;
   else if (nd.kind === "import" && space.tree) body += `<div class="hint noroom">It isn't in the repository (the standard library, or a package from elsewhere).</div>`;
   // (what it is for, before what it says)
-  if (nd.summary) body += `<div class="summary md">${markdown(String(nd.summary), { remote: false })}</div>`;
+  if (nd.summary) body += `<div class="summary md">${markdown(String(nd.summary), { texParens: true, remote: false })}</div>`;
   // (the code the drawer shows: drawn into its <code> as text, by the one highlighter, once the drawer is built)
   let codeShown: string | null = null;
   if (nd.kind === "dir") body += `<div class="label">Inside</div><pre class="code">${esc(nd.text ?? "")}</pre>`;
@@ -1374,7 +1374,7 @@ function showOverlay(nd) {
     body += `<div class="meta">${esc([nd.lang, space.room?.path].filter(Boolean).join(" · "))}</div>` +
       `<pre class="code"><code></code></pre>` +
       `<div class="label">Output, as the notebook last showed it</div><div class="output">${outputHtml(nd)}</div>`;
-  } else if (nd.kind === "note") body += `<div class="md">${markdown(String(nd.text ?? ""), { remote: false })}</div>`;
+  } else if (nd.kind === "note") body += `<div class="md">${markdown(String(nd.text ?? ""), { texParens: true, remote: false })}</div>`;
   else if (runnable(nd)) {
     const isMath = nd.kind === "math", mode = language(nd);
     body += `<div class="runbar"><select class="mode" title="The language">${(isMath ? ["sage", "python"] : RUNS).map((m) => `<option${m === mode ? " selected" : ""}>${m}</option>`).join("")}</select>` +
@@ -1470,7 +1470,7 @@ function narration(stop) {
   const last = stop.i + 1 === stop.n, seconds = Math.floor(tour.ms / 1000);
   const summary = last ? `<strong class="finish">You explored ${esc(space.title ?? stop.title)}</strong>` +
     `Quest complete · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} elapsed` : "";
-  return `<div class="tourcard" role="status">${meter(true)}${summary}<div class="md">${markdown(String(stop.text), { remote: false })}</div>` +
+  return `<div class="tourcard" role="status">${meter(true)}${summary}<div class="md">${markdown(String(stop.text), { texParens: true, remote: false })}</div>` +
     `<div class="tourbar"><button data-tour="${last ? "replay" : "seek"}" class="next">${last ? "↻ Replay" : "Find next ◆"}</button>` +
     `<button data-tour="-1"${stop.i === 0 ? " disabled" : ""}>◀︎ Back</button>` +
     `<button data-tour="1" title="Skip ahead (N)">${last ? "Finish" : "Next ▶︎"}</button><button data-tour="end">End tour</button></div></div>`;
@@ -1641,7 +1641,9 @@ addEventListener("resize", viewOffset);
 // room: treeroom.js, pyroom.js), Back past where you entered leaves it, and the title shows the rooms you are in, each
 // a way back out.  `scopes`: the spaces left on the way in, outermost first, with their places.
 const scopes = [];
-let spaceName = "", entering = false, focusNode = null; // (focusNode: what an import named, arrived at)
+let spaceName = "", focusNode = null; // (focusNode: what an import named, arrived at)
+// (the entry under way, and the space written again meanwhile, shown once it is over; another space ends the entry)
+let entry: { refreshed: (() => void) | null } | null = null;
 const MAX_SHOWN = 4000; // (lines of a file the drawer highlights)
 const ENTER_HINT = { dir: "Its folders and files, and what imports what", python: "Its functions and classes, and what calls what",
   import: "Through to the file it imports", js: "Its functions and classes, and what calls what", class: "Its methods, and which calls which",
@@ -1771,15 +1773,15 @@ async function roomFor(nd, k) {
 let refusal: string | null = null; // (why an object wasn't entered: said until something else is, load)
 async function enterRoom(nd, direct = false) {
   const k = enterKind(nd);
-  if (!k || entering || editing.active || editing.loading || editing.saving) return false;
-  entering = true;
+  if (!k || entry || editing.active || editing.loading || editing.saving) return false;
+  const mine = entry = { refreshed: null };
   editing.busy(true);
   ui.status.textContent = "entering " + shortTitle(nd) + "…";
   const from = space, P = P3 ? Float64Array.from(P3) : null;
   let pushed = false;
   try {
     const room = await roomFor(nd, k);
-    // (the space changed while the file was fetched or parsed (an agent wrote it, another space was picked): not entered)
+    // (another space was picked while the file was fetched or parsed: not entered. The same one written again waits, embed)
     if (space !== from) return false;
     // (where Back will bring you out: here; in a headset, where the camera is isn't a place in the space, so the outer
     //  space's view of everything)
@@ -1797,6 +1799,7 @@ async function enterRoom(nd, direct = false) {
     if (focusNode && !xr.presenting) openOverlay(focusNode);
     return true;
   } catch (e) {
+    if (entry !== mine) return false; // (another space is shown by now)
     if (pushed) {
       // (half in: back out to where you were)
       scopes.pop();
@@ -1807,13 +1810,16 @@ async function enterRoom(nd, direct = false) {
     ui.status.textContent = refusal = "couldn't enter " + shortTitle(nd) + ": " + (e?.message ?? e);
     return false;
   } finally {
-    entering = false;
-    editing.busy(false);
+    // (the same space written again meanwhile: shown now, or, once inside, what Back leads out to)
+    const show = entry === mine ? mine.refreshed : null;
+    if (entry === mine) entry = null;
+    if (!entry) editing.busy(false);
+    show?.();
   }
 }
 // (out of the room you are in, to the space around it, as it was; returns where you were in it when you entered)
 function leaveRoom() {
-  if (entering) return null;
+  if (entry) return null;
   const s = scopes.pop();
   if (!s) return null;
   const k = history.findLastIndex((v) => v.leave);
@@ -1839,7 +1845,7 @@ function leaveRoom() {
   return v ?? { pos: camera.position.clone(), target: controls.target.clone(), sel: null };
 }
 function leaveTo(k) {
-  if (entering) return;
+  if (entry) return;
   let v = null;
   while (scopes.length > k) v = leaveRoom() ?? v;
   if (v) flyBack(v);
@@ -1982,6 +1988,10 @@ function mountRunner(nd) {
 // Running an object's code: its output, figure and 3D plot kept on it, its face drawn again, and the overlay (when it
 // shows this object) following along. The overlay's Run and Run all both come here.
 let runningNode = null, runAbort: AbortController | null = null;
+// Each object's latest run. One that a newer run of the same object replaced (Run, then Run all) leaves the output and
+// the buttons to that one.
+const latestRun = new WeakMap<object, AbortController>();
+const replaced = (nd, abort) => latestRun.get(nd) !== abort;
 // (a math object's own run that goes on while Run all runs another)
 let refining: AbortController | null = null;
 function stopRuns() {
@@ -2001,6 +2011,7 @@ function runState(nd, text, busy) {
   use.disabled = busy;
   use.textContent = (nd.svg || nd.png) && !nd.outputError ? "Use as texture" : "Run & use as texture";
 }
+// A person's own run lasts until they stop it. The headset's panel has no Stop, so runs there keep the 30 s limit.
 async function runNode(nd, all = false) {
   const mode = language(nd);
   const t0 = performance.now();
@@ -2020,15 +2031,16 @@ async function runNode(nd, all = false) {
     try { return await currentMath.compute(nd); }
     finally { if (runAbort === abort) { runningNode = null; runAbort = null; } }
   }
+  latestRun.set(nd, abort);
   current.cancel(nd, "Running");
   runState(nd, "starting the engine…", true);
   try {
     const r = await run(text, mode, {
-      signal: abort.signal, texture: current.active(nd), preview: current.preview(nd),
+      signal: abort.signal, budgetMs: xr.presenting ? undefined : null, texture: current.active(nd), preview: current.preview(nd),
       start: () => runState(nd, "running…", true),
       update: (r) => { if (abort.signal.aborted) return; const box = shownRunner(nd); if (box) box.querySelector<HTMLElement>(".output").innerHTML = liveHtml(r); },
     });
-    if (current !== layers) return { ok: false, stopped: true };
+    if (current !== layers || replaced(nd, abort)) return { ok: false, stopped: true };
     if (text !== String(nd.text ?? "") || mode !== language(nd)) {
       runState(nd, "Changed during run", false);
       return { ok: false, stopped: true };
@@ -2058,6 +2070,7 @@ async function runNode(nd, all = false) {
     if (current === layers) keep(nd);
     return { ok: !r.error && !r.stopped, stopped: !!r.stopped };
   } catch (e) {
+    if (replaced(nd, abort)) return { ok: false, stopped: true };
     const box = shownRunner(nd);
     if (box) box.querySelector<HTMLElement>(".output").innerHTML = `<pre class="out err">${esc("couldn't start Sagebrush's engine: " + (e?.message ?? e))}</pre>`;
     current.cancel(nd, "Failed");
@@ -2927,7 +2940,7 @@ function renderChat() {
   part("chatstate").textContent = chat.status;
   chatInput.disabled = chat.state === "offline";
   const log = part("chatlog");
-  log.innerHTML = chat.messages.slice(-8).map(m => chatMessage(m.from === "you", markdown(m.text, { remote: false, html: false }))).join("");
+  log.innerHTML = chat.messages.slice(-8).map(m => chatMessage(m.from === "you", markdown(m.text, { texParens: true, remote: false, html: false }))).join("");
   typeset(log);
   log.scrollTop = log.scrollHeight;
   part("chatchips").replaceChildren(...chat.suggestions.slice(0, 3).map((s) => {
@@ -2958,35 +2971,34 @@ addEventListener("pagehide", stopAgent);
 
 function embed() {
   root.classList.add("embed");
-  let current = null, opening = null;
+  let current = null;
   addEventListener("message", (e) => {
     const m = e.data;
     if (e.source !== window.parent || e.origin !== location.origin || m?.version !== 1) return;
     if (m.sagebrush === "space-file" && Number.isSafeInteger(m.id)) return answered(m);
     if (m.sagebrush !== "space-load" || detached) return;
-    if (editing.dirty) editing.external(() => receive(m));
-    else receive(m);
+    arrive(m);
   });
+  // (never over unsaved edits, also when it has waited for an entry)
+  const arrive = (m) => editing.dirty ? editing.external(() => receive(m)) : receive(m);
   function receive(m) {
     const name = String(m.name ?? "space");
     const again = name === current;
-    // (the lengths pass may finish during the notebook read. Keep the latest tree for Back without
-    //  replacing the folder enterRoom is reading from. A different space supersedes this opening.)
-    if (again && opening) { opening.refresh = m.space; return; }
-    if (!again) { opening = null; ui.space.innerHTML = `<option selected>${esc(name)}</option>`; }
+    // (written again while an object of it is entered, as a folder is once its files are read: it waits until you are in,
+    //  or refused, so the entry goes on. Only the latest is kept, and another space takes its place at once)
+    if (again && entry) { entry.refreshed = () => arrive(m); return; }
+    if (!again) entry = null;
+    if (!again) ui.space.innerHTML = `<option selected>${esc(name)}</option>`;
     current = name;
     load(name, m.space, again, { write: Number.isSafeInteger(m.revision) ? hostWriter(m.revision) : undefined }).then(async () => {
-      if (!again && typeof m.selected === "string") setTimeout(() => window.space3d.select(m.selected), 300);
+      // (the file's selection, unless the person has selected an object meanwhile: theirs is the later)
+      if (!again && typeof m.selected === "string") setTimeout(() => { if (selected === null) window.space3d.select(m.selected); }, 300);
       // (enter: a file of the tree whose room is entered at once, the first time the space is sent (a notebook's
       //  Open in 3D); Back then leads out to its folder)
       if (!again && typeof m.enter === "string") {
         const nd = space?.nodes?.find((n) => n.kind === "file" && n.path === m.enter);
         if (!nd) { ui.status.textContent = "couldn't find " + m.enter + " in this folder"; return; }
-        const pending = opening = { refresh: null };
         await enterRoom(nd, true);
-        if (opening !== pending) return;
-        opening = null;
-        if (pending.refresh) await load(name, pending.refresh, true);
       }
     }).catch(fail);
   }
@@ -3024,7 +3036,7 @@ async function start() {
   // (#sel=ID: that object selected, as an agent or a link left it)
   const wantSel = /#sel=([^&]+)/.exec(location.hash)?.[1];
   await open(own ?? want, !!own);
-  if (wantSel) setTimeout(() => window.space3d.select(decodeURIComponent(wantSel)), 300);
+  if (wantSel) setTimeout(() => { if (selected === null) window.space3d.select(decodeURIComponent(wantSel)); }, 300);
 }
 function fail(e) { ui.status.textContent = "couldn't load: " + (e?.message ?? e); }
 start().catch(fail);

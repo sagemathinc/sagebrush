@@ -327,6 +327,34 @@
    "pr": 20257
   },
   {
+   "name": "matplotlib.pyplot.Axes.pie",
+   "old": "(self, x, labels=, colors=, autopct=, startangle=, **kw=)",
+   "new": "(self, x, explode=, labels=, colors=, autopct=, pctdistance=, shadow=, labeldistance=, startangle=, radius=, counterclock=, wedgeprops=, textprops=, center=, frame=, rotatelabels=, *, normalize=, hatch=, data=)",
+   "reason": "Matplotlib's own pie signature (3.11.1): explode is its second parameter, and pie(sizes, explode) took explode for the labels; every other parameter was in **kw or ignored.",
+   "pr": 22963
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.Axes3D.pie",
+   "old": "(self, x, labels=, colors=, autopct=, startangle=, **kw=)",
+   "new": "(self, x, explode=, labels=, colors=, autopct=, pctdistance=, shadow=, labeldistance=, startangle=, radius=, counterclock=, wedgeprops=, textprops=, center=, frame=, rotatelabels=, *, normalize=, hatch=, data=)",
+   "reason": "Matplotlib's own pie signature (3.11.1): explode is its second parameter, and pie(sizes, explode) took explode for the labels; every other parameter was in **kw or ignored.",
+   "pr": 22963
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.pie",
+   "old": "(self, x, labels=, colors=, autopct=, startangle=, **kw=)",
+   "new": "(self, x, explode=, labels=, colors=, autopct=, pctdistance=, shadow=, labeldistance=, startangle=, radius=, counterclock=, wedgeprops=, textprops=, center=, frame=, rotatelabels=, *, normalize=, hatch=, data=)",
+   "reason": "Matplotlib's own pie signature (3.11.1): explode is its second parameter, and pie(sizes, explode) took explode for the labels; every other parameter was in **kw or ignored.",
+   "pr": 22963
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.pie",
+   "old": "(self, x, labels=, colors=, autopct=, startangle=, **kw=)",
+   "new": "(self, x, explode=, labels=, colors=, autopct=, pctdistance=, shadow=, labeldistance=, startangle=, radius=, counterclock=, wedgeprops=, textprops=, center=, frame=, rotatelabels=, *, normalize=, hatch=, data=)",
+   "reason": "Matplotlib's own pie signature (3.11.1): explode is its second parameter, and pie(sizes, explode) took explode for the labels; every other parameter was in **kw or ignored.",
+   "pr": 22963
+  },
+  {
    "name": "mpl_toolkits.mplot3d.Axes3D.plot",
    "old": "(self, *args=, **kw=)",
    "new": "(self, xs, ys, *args=, zdir=, axlim_clip=, **kwargs=)",
@@ -445,6 +473,34 @@
    "upstream": "SciPy 1.18.1",
    "reason": "Sagebrush's own addition, not an upstream removal: SciPy's solver classes have no such attribute (1.18.1): each solver sets its own y_old in __init__. As a class member it hid the y_old property of a class later in the inheritance order.",
    "pr": 22474
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.text",
+   "old": "(self, x, y, s, fontsize=, color=, ha=, va=, rotation=, transform=, **kw=)",
+   "new": "(self, x, y, s, fontdict=, **kw=)",
+   "reason": "Matplotlib's own text signature (3.11.1): the fourth parameter is fontdict, a dictionary of text properties, and every property is a keyword. A number there is still taken as the font size.",
+   "pr": 22940
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.Axes3D.text",
+   "old": "(self, x, y, s, fontsize=, color=, ha=, va=, rotation=, transform=, **kw=)",
+   "new": "(self, x, y, s, fontdict=, **kw=)",
+   "reason": "Matplotlib's own text signature (3.11.1): the fourth parameter is fontdict, a dictionary of text properties, and every property is a keyword. A number there is still taken as the font size.",
+   "pr": 22940
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.text",
+   "old": "(self, x, y, s, fontsize=, color=, ha=, va=, rotation=, transform=, **kw=)",
+   "new": "(self, x, y, s, fontdict=, **kw=)",
+   "reason": "Matplotlib's own text signature (3.11.1): the fourth parameter is fontdict, a dictionary of text properties, and every property is a keyword. A number there is still taken as the font size.",
+   "pr": 22940
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.text",
+   "old": "(self, x, y, s, fontsize=, color=, ha=, va=, rotation=, transform=, **kw=)",
+   "new": "(self, x, y, s, fontdict=, **kw=)",
+   "reason": "Matplotlib's own text signature (3.11.1): the fourth parameter is fontdict, a dictionary of text properties, and every property is a keyword. A number there is still taken as the font size.",
+   "pr": 22940
   },
   {
    "name": "numpy.ufunc.accumulate",
@@ -795,6 +851,133 @@
    "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
    "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
    "pr": 14843
+  },
+  {
+   "name": "sage_all.Graph.minimum_outdegree_orientation",
+   "old": "(self, use_edge_labels=, solver=, verbose=, **kwds=)",
+   "new": "(*args=, **kwds=)",
+   "reason": "Sage 10.10's own signature (by_weight, weight_function, check_weight, solver, verbose, integrality_tolerance), behind a wrapper that takes use_edge_labels as the old name of by_weight, as Sage does",
+   "pr": 22961
+  },
+  {
+   "name": "matplotlib.gridspec.GridSpec.subplots",
+   "old": "(self, **kw=)",
+   "new": "(self, *, sharex=, sharey=, squeeze=, subplot_kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): keywords only, and an unknown one is a TypeError; **kw took and ignored it.",
+   "pr": 22848
+  },
+  {
+   "name": "matplotlib.gridspec.GridSpec.update",
+   "old": "(self, **kw=)",
+   "new": "(self, *, left=, bottom=, right=, top=, wspace=, hspace=)",
+   "reason": "Matplotlib's own signature (3.11.1): keywords only, and an unknown one is a TypeError; **kw took and ignored it.",
+   "pr": 22848
+  },
+  {
+   "name": "matplotlib.gridspec.GridSpecFromSubplotSpec.subplots",
+   "old": "(self, **kw=)",
+   "new": "(self, *, sharex=, sharey=, squeeze=, subplot_kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): keywords only, and an unknown one is a TypeError; **kw took and ignored it.",
+   "pr": 22848
+  },
+  {
+   "name": "matplotlib.gridspec.SubplotSpec.get_position",
+   "old": "(self, fig=)",
+   "new": "(self, figure)",
+   "reason": "Matplotlib's own signature (3.11.1): the parameter's name is figure.",
+   "pr": 22848
+  },
+  {
+   "name": "matplotlib.pyplot.Figure.add_subplot",
+   "old": "(self, nrows=, ncols=, index=, **kw=)",
+   "new": "(self, *args=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): *args, for (rows, columns, index), a three-digit number, a SubplotSpec or an Axes.",
+   "pr": 22848
+  },
+  {
+   "name": "matplotlib.pyplot.figure",
+   "old": "(num=, figsize=, dpi=, facecolor=, **kw=)",
+   "new": "(num=, figsize=, dpi=, facecolor=, *, clear=, **kw=)",
+   "reason": "clear is Matplotlib's own parameter (3.11.1); **kw took and ignored it.",
+   "pr": 22848
+  },
+  {
+   "name": "matplotlib.pyplot.subplot",
+   "old": "(nrows=, ncols=, index=, **kw=)",
+   "new": "(*args=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): *args, as for Figure.add_subplot.",
+   "pr": 22848
+  },
+  {
+   "name": "matplotlib.pyplot.subplots",
+   "old": "(nrows=, ncols=, figsize=, sharex=, sharey=, squeeze=, dpi=, facecolor=, **kw=)",
+   "new": "(nrows=, ncols=, figsize=, sharex=, sharey=, squeeze=, dpi=, facecolor=, *, width_ratios=, height_ratios=, subplot_kw=, gridspec_kw=, num=, clear=, **kw=)",
+   "reason": "width_ratios, height_ratios, subplot_kw, gridspec_kw, num and clear are Matplotlib's own keywords (3.11.1); **kw took them before.",
+   "pr": 22848
+  },
+  {
+   "name": "sage_all.DiGraph.copy",
+   "old": "(self, immutable=)",
+   "new": "(self, weighted=, data_structure=, sparse=, immutable=, hash_labels=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.DiGraph.edge_iterator",
+   "old": "(self, vertices=, labels=, sort=, key=, sort_vertices=)",
+   "new": "(self, vertices=, labels=, ignore_direction=, sort_vertices=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.DiGraph.edges",
+   "old": "(self, vertices=, labels=, sort=, key=, sort_vertices=)",
+   "new": "(self, vertices=, labels=, sort=, key=, ignore_direction=, sort_vertices=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.Graph.copy",
+   "old": "(self, immutable=)",
+   "new": "(self, weighted=, data_structure=, sparse=, immutable=, hash_labels=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.Graph.edge_iterator",
+   "old": "(self, vertices=, labels=, sort=, key=, sort_vertices=)",
+   "new": "(self, vertices=, labels=, ignore_direction=, sort_vertices=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.Graph.edges",
+   "old": "(self, vertices=, labels=, sort=, key=, sort_vertices=)",
+   "new": "(self, vertices=, labels=, sort=, key=, ignore_direction=, sort_vertices=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "numpy.vectorize",
+   "kind": true,
+   "old": "(function)",
+   "new": "(class)",
+   "reason": "NumPy's vectorize is a class (NumPy 2.5.1), with the signature (pyfunc=, otypes=, doc=, excluded=, cache=, signature=) and the attributes pyfunc, otypes, excluded, signature and cache. The recorded function ignored excluded and signature, so a call that gave them had a wrong answer. Calls with pyfunc and otypes, by place or by keyword, keep their meaning.",
+   "pr": 23785
+  },
+  {
+   "name": "sage_all.srange",
+   "old": "(start, stop=, step=)",
+   "new": "(start, end=, step=, universe=, *, coerce=, include_endpoint=, endpoint_tolerance=)",
+   "reason": "Sage 10.10's own signature, probed: srange(1, end=4) is 1, 2, 3 and srange(1, stop=4) is a TypeError there, so a call by keyword stop= was never Sage code. By position nothing changes.",
+   "pr": 23647
+  },
+  {
+   "name": "sage_all.xsrange",
+   "old": "(start, stop=, step=)",
+   "new": "(start, end=, step=, universe=, *, coerce=, include_endpoint=, endpoint_tolerance=)",
+   "reason": "Sage 10.10's own signature, probed: xsrange(1, end=4) is 1, 2, 3 and xsrange(1, stop=4) is a TypeError there, so a call by keyword stop= was never Sage code. By position nothing changes.",
+   "pr": 23647
   }
  ]
 }

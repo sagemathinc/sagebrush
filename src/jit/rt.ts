@@ -14,6 +14,7 @@ import * as O from "../runtime/ops";
 import { NDArray, admitWork, empty, copy as ndCopy, jitSupport } from "../runtime/numpy";
 import { glibcPow } from "../runtime/libm";
 import { INTR } from "../runtime/interrupt";
+import { MAX_TUPLE_DEPTH, MAX_TUPLE_WIDTH } from "./infer";
 import { type ScalarTy, type Ty, tyKey } from "./ir";
 
 const NS = jitSupport(), D = NS.D;
@@ -49,8 +50,14 @@ export interface Ctx {
   intr: boolean;
   /** The tag (a type key) of a union-typed return value. */
   rk: string;
+  bigints: number;
+  /** When the first of them came, if `timed`. */
+  timed: boolean;
+  since: number;
 }
-export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, gens: null, intr: false, rk: "" });
+/** One operation past 2**53 more. */
+export const wider = (c: Ctx) => { if (c.bigints++ === 0 && c.timed) c.since = performance.now(); };
+export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, gens: null, intr: false, rk: "", bigints: 0, timed: false, since: 0 });
 
 export function rollback(c: Ctx): void {
   if (c.snaps !== null) for (const [d, copy] of c.snaps) d.set(copy);
@@ -76,34 +83,43 @@ export const LOG_LIMIT = 65536;
 /**
  * An interpreter value's IR type, or null where compiled code does not take it.  The scalars and arrays the Python
  * contract models (src/jit/contract-python.ts): int, float, bool; np.int64, np.float64, np.bool_; numpy.ndarray of
- * float64, int64 or bool, rank 1-3, writable, numpy.ndarray itself (no subclass).  An int past 2^53 and a float NaN
- * with a payload are not taken (null): the interpreter answers.
+ * float64, int64 or bool, rank 1-2, writable, numpy.ndarray itself (no subclass).  A float NaN
+ * with a payload deopts in unbox, before any arithmetic.
  */
 export function typeOf(x: any): Ty | null {
+  return classify(x, 0);
+}
+function classify(x: any, depth: number): Ty | null {
   switch (typeof x) {
+    case "bigint": return PY_INT;
     case "number":
       return Number.isInteger(x) ? PY_INT : PY_FLOAT;
     case "boolean":
       return PY_BOOL;
     case "object": {
-      if (x === null) return null;
+      if (x === null) return { k: "none" };
+      if (Array.isArray(x) && (x as any).$t && Obj.typeOf(x) === Obj.T.tuple) {
+        if (depth >= MAX_TUPLE_DEPTH || x.length > MAX_TUPLE_WIDTH) return null;
+        const els = x.map(e => classify(e, depth + 1));
+        return els.every((t): t is Ty => t !== null) ? { k: "tuple", els } : null;
+      }
       if (x instanceof NDArray) {
         if ((x as any).$cls !== (NDArray.prototype as any).$cls || x.ro) return null;
         const nd = x.shape.length;
-        if (nd < 1 || nd > 3) return null;
+        if (nd < 1 || nd > 2) return null;
         const el = x.dt === D.float64 ? NP_FLOAT : x.dt === D.int64 ? NP_INT : x.dt === D.bool ? NP_BOOL : null;
         // (the layout is a hint to the code generator; loads and stores always use the strides)
-        return el === null ? null : { k: "arr", el, rank: nd as 1 | 2 | 3, layout: "C" };
+        return el === null ? null : { k: "arr", el, rank: nd as 1 | 2, layout: "C" };
       }
-      if (x instanceof Obj.FloatBox) return x.nanBits === undefined ? PY_FLOAT : null;
+      if (x instanceof Obj.FloatBox) return PY_FLOAT;
       const c = x.constructor;
-      if (c === undefined) return null;
+      if (c === undefined) return whole(x) ? QQ_INT : null;
       if (c === O.f64Class()) {
         if (!O.f64FastOk()) return null;
         const v = x.$v;
-        return typeof v === "number" || (v instanceof Obj.FloatBox && v.nanBits === undefined) ? NP_FLOAT : null;
+        return typeof v === "number" || v instanceof Obj.FloatBox ? NP_FLOAT : null;
       }
-      if (c === NS.scalarClass("int64")) return typeof x.$v === "number" ? NP_INT : null;
+      if (c === NS.scalarClass("int64")) return typeof x.$v === "number" || typeof x.$v === "bigint" ? NP_INT : null;
       if (c === NS.scalarClass("bool")) return NP_BOOL;
       return null;
     }
@@ -114,15 +130,28 @@ const PY_INT: ScalarTy = { k: "scalar", rep: "int", box: "py" }, PY_FLOAT: Scala
 const PY_BOOL: ScalarTy = { k: "scalar", rep: "bool", box: "py" };
 const NP_INT: ScalarTy = { k: "scalar", rep: "i64", box: "np" }, NP_FLOAT: ScalarTy = { k: "scalar", rep: "f64", box: "np" };
 const NP_BOOL: ScalarTy = { k: "scalar", rep: "bool", box: "np" };
+const QQ_INT: ScalarTy = { k: "scalar", rep: "int", box: "qq" };
+/** Sage's class of rationals, or undefined before Sage is loaded. */
+let QQ: any, fromInts: any;
+function rational(): any {
+  return QQ ??= Obj.dictGet(R.sysModules, "sage_all")?.Rational;
+}
+const whole = (x: any) => rational() !== undefined && Obj.typeOf(x) === QQ && Obj.getattr(x, "_denominator") === 1;
 
 /**
  * An interpreter value of the type keyed `k` (typeOf's) as compiled code holds it: a number, a boolean, an NDArray.
  * A float NaN with a payload deopts (design/jit.md §2.1): compiled code would quiet it.
  */
+export function unboxValue(t: Ty, x: any, wide = true): any {
+  if (wide && typeof x === "bigint" && tyKey(t) === "int:py") return x;
+  return t.k === "tuple" ? t.els.map((e, i) => unboxValue(e, x[i], wide)) : unbox(tyKey(t), x);
+}
 export function unbox(k: string, x: any): any {
   switch (k) {
     case "int:py":
       return typeof x === "number" ? x : bail("an int past 2**53");
+    case "int:qq":
+      return Obj.getattr(x, "_numerator");
     case "f64:py":
       if (typeof x === "number") return x;
       if (x instanceof Obj.FloatBox && x.nanBits === undefined) return x.v;
@@ -146,8 +175,9 @@ export function unbox(k: string, x: any): any {
 /**
  * A compiled value of type `t` as the interpreter holds it (design/jit.md §2.1, re-boxing at every exit): an int is
  * never -0; a float is the runtime's (a FloatBox when integral or -0).  A union's value is boxed by its tag `k`.
+ * Numbers and tuples are new objects, whatever the interpreter would have shared; arrays are the arrays themselves.
  */
-export function box(t: Ty, v: any, k = ""): any {
+export function box(t: Ty, v: any, k = "", tuples?: Map<any, any>): any {
   switch (t.k) {
     case "scalar":
       return boxScalar(tyKey(t), v);
@@ -155,8 +185,15 @@ export function box(t: Ty, v: any, k = ""): any {
       return boxScalar(k, v);
     case "none":
       return null;
-    case "tuple":
-      return Obj.tuple(t.els.map((e, i) => box(e, v[i])));
+    case "tuple": {
+      tuples ??= new Map();
+      if (tuples.has(v)) return tuples.get(v);
+      const result = Obj.tuple(t.els.map((e, i) => e.k === "union"
+        ? box(e, v[i][0], v[i][1], tuples)
+        : box(e, v[i], "", tuples)));
+      tuples.set(v, result);
+      return result;
+    }
     case "arr":
       return v;
   }
@@ -165,7 +202,10 @@ export function box(t: Ty, v: any, k = ""): any {
 function boxScalar(k: string, v: any): any {
   switch (k) {
     case "int:py":
-      return v + 0;
+      return typeof v === "bigint" ? O.normBig(v) : v + 0;
+    case "int:qq":
+      fromInts ??= Obj.getattr(rational(), "_from_coprime_ints");
+      return Obj.callObj(fromInts, [typeof v === "bigint" ? O.normBig(v) : v + 0, 1]);
     case "bool:py":
       return v;
     case "f64:py":
@@ -197,6 +237,71 @@ export const H = {
     R.interrupted();
     c.intr = false;
   },
+  // Integer continuation. Operands can be from either copy, including
+  // constants and values that dominated the failing instruction.
+  wide(c: Ctx, op: string, a: number | bigint, b: number | bigint) {
+    if (typeof a === "number" && typeof b === "number") {
+      const r = op === "add" ? a + b : op === "sub" ? a - b : op === "mul" ? a * b : Infinity;
+      if (r <= SAFE && r >= -SAFE) return r + 0;
+      if (b !== 0 && (op === "mod" || op === "fdiv")) return op === "mod" ? O.mod(a, b) : O.floordiv(a, b);
+    }
+    wider(c);
+    const x = BigInt(a), y = BigInt(b);
+    switch (op) {
+      case "add": return O.normBig(x + y);
+      case "sub": return O.normBig(x - y);
+      case "mul": return O.normBig(x * y);
+      case "fdiv": return y === 0n ? bail("integer division by zero") : O.floordiv(x, y);
+      case "mod": return y === 0n ? bail("integer modulo by zero") : O.mod(x, y);
+      case "pow": return O.pow(x, y);
+      default: return bail("unknown integer operation");
+    }
+  },
+  power(c: Ctx, x: number | bigint, y: number | bigint) {
+    const r = O.pow(x, y);
+    if (typeof r === "bigint") wider(c);
+    c.rk = y < 0 ? "f64:py" : "int:py";
+    return r instanceof Obj.FloatBox ? r.v : r;
+  },
+  asFloat(x: number | bigint): number {
+    if (typeof x === "number") return x;
+    const f = Number(x);
+    return Number.isFinite(f) ? f : bail("int too large for float");
+  },
+  compareInt(x: number | bigint, numpy: boolean) {
+    if (typeof x === "bigint" && (numpy || !Number.isFinite(Number(x)))) bail("wide integer comparison");
+    return x;
+  },
+  /** a / b of integers where it is whole, in QQ. Else the interpreter answers. */
+  exact(a: number, b: number): number {
+    if (b === 0) return bail("rational division by zero");
+    const q = a / b;
+    return Math.floor(q) === q ? q + 0 : bail("a quotient that is not whole");
+  },
+  exactWide(c: Ctx, a: number | bigint, b: number | bigint) {
+    if (typeof a === "number" && typeof b === "number") return H.exact(a, b);
+    if (b === 0) return bail("rational division by zero");
+    wider(c);
+    const x = BigInt(a), y = BigInt(b), q = x / y;
+    return q * y === x ? O.normBig(q) : bail("a quotient that is not whole");
+  },
+  wideBit(c: Ctx, op: string, a: number | bigint, b: number | bigint) {
+    if ((op === "shl" || op === "shr") && b < 0) return bail("a negative shift count");
+    const r = op === "band" ? O.and(a, b) : op === "bor" ? O.or(a, b) : op === "bxor" ? O.xor(a, b) :
+      op === "shl" ? O.lshift(a, b) : O.rshift(a, b);
+    if (typeof r === "bigint") wider(c);
+    return r;
+  },
+  /** a << b, past the exact range only as large as it is: compiled code then does it again on integers. */
+  shiftUp(a: number, b: number): number {
+    if (b < 0) return bail("a negative shift count");
+    return a === 0 ? 0 : a * 2 ** b;
+  },
+  intDiv(a: any, b: any): number {
+    if (b === 0) return bail("float division by zero");
+    const r = O.truediv(a, b);
+    return r instanceof Obj.FloatBox ? r.v : r;
+  },
   // Python ints: exact within ±(2^53-1); past it the interpreter answers (its BigInt)
   ia(a: number, b: number): number {
     const r = a + b;
@@ -214,24 +319,28 @@ export const H = {
   safe(r: number): number {
     return r > SAFE || r < -SAFE ? bail("int64 value past 2**53") : r + 0;
   },
+  // The rounded a / b is on the same side of every integer as the exact one: for |a| < 2^53, a / b is an integer or at
+  // least 1/|b| from one, and there half the distance between doubles is at most |a / b| / 2^53 < 1/|b|.
   ifd(a: number, b: number): number {
-    return b === 0 ? bail("integer division by zero") : O.floordiv(a, b);
+    return b === 0 ? bail("integer division by zero") : Math.floor(a / b) + 0;
   },
   imod(a: number, b: number): number {
+    if (a >= 0 && b > 0) return a - Math.floor(a / b) * b;
     return b === 0 ? bail("integer modulo by zero") : O.mod(a, b);
   },
-  ipow(a: number, b: number): number {
-    const r = O.pow(a, b);
-    return typeof r === "number" ? r + 0 : bail("int past 2**53");
-  },
+
   /** ~x: -x - 1, exact. */
   inv(a: number): number {
     return H.ia(0 - a, -1);
   },
-  // the bitwise operations on ints: JS's are 32-bit, so only operands within int32 are answered here
+  // The bitwise operations on ints. JS's are 32-bit: two halves past that, the high one with the sign.
   bit(op: string, a: number, b: number): number {
-    if ((a | 0) !== a || (b | 0) !== b) bail("a bitwise operation past 32 bits");
-    return op === "band" ? a & b : op === "bor" ? a | b : a ^ b;
+    if ((a | 0) === a && (b | 0) === b) return op === "band" ? a & b : op === "bor" ? a | b : a ^ b;
+    const x = Math.floor(a / 4294967296), y = Math.floor(b / 4294967296);
+    const hi = op === "band" ? x & y : op === "bor" ? x | y : x ^ y;
+    const lo = op === "band" ? a & b : op === "bor" ? a | b : a ^ b;
+    // (exact, down to -2**53, which the emitted check sends on to integers)
+    return hi * 4294967296 + (lo >>> 0);
   },
   shl(a: number, b: number): number {
     if (b < 0) bail("a negative shift count");
@@ -296,6 +405,9 @@ export const H = {
     return x >= 0 ? Math.sqrt(x) : bail("sqrt of a negative number or NaN");
   },
   /** A 0-based index within [0, n): the lowering has applied its language's base and wrapping. */
+  wrap(i: number, n: number): number {
+    return H.bx(i < 0 ? i + n : i, n);
+  },
   bx(i: number, n: number): number {
     return i >= 0 && i < n ? i : bail("index out of range");
   },
@@ -334,8 +446,36 @@ export const H = {
     for (const n of shape) if (!(Number.isInteger(n) && n >= 0)) bail("negative dimensions");
     return empty(shape, el === "f64:np" ? D.float64 : el === "i64:np" ? D.int64 : D.bool);
   },
+  ones(a: NDArray): NDArray {
+    a.data.fill(1);
+    return a;
+  },
+  boxed: boxScalar,
   copy(a: NDArray): NDArray {
     return ndCopy(a);
+  },
+  /**
+   * Whether NumPy's iterator runs down the columns of these operands: it then keeps their result in column order, and
+   * a later sum adds in that order (numpy.ts iterAxisOrder, for two axes).
+   */
+  columns(shape: number[], xs: NDArray[]): boolean {
+    let down = false;
+    if (shape.length === 2) for (const x of xs) {
+      const across = x.shape[x.ndim - 1] === 1 ? 0 : Math.abs(x.strides[x.ndim - 1]);
+      const below = x.ndim < 2 || x.shape[0] === 1 ? 0 : Math.abs(x.strides[0]);
+      if (!across || !below) continue;
+      if (across <= below) return false;
+      down = true;
+    }
+    return down;
+  },
+  /** Its elements follow each other in memory, by rows or by columns: a sum of it runs through memory. */
+  packed: (a: NDArray): boolean => a.isC() || (a.ndim === 2 && a.strides[0] === 1 && a.strides[1] === a.shape[0]),
+  /** An array allocated with its axes exchanged, as one in column order. */
+  turned(a: NDArray): NDArray {
+    a.shape.reverse();
+    a.strides.reverse();
+    return a;
   },
   /** The shape two operands broadcast to (NumPy's rule), or a deopt where NumPy raises. */
   bshape(a: number[], b: number[]): number[] {
@@ -347,12 +487,26 @@ export const H = {
     }
     return out;
   },
-  /** np.sum of a contiguous float64 array: the runtime's pairwise sum, in its order. */
+  /** A contiguous sum with a float64 accumulator (including integer means): the runtime's pairwise sum, in its order. */
   sumF(a: NDArray): number {
-    if (!a.isC()) bail("a strided sum");
+    if (!(a.ndim === 1 && a.strides[0] > 0) && !H.packed(a)) bail("a strided sum");
     // (0 + the pairwise sum, as the interpreter's fold from 0: pairwise starts from -0, so an empty or all -0.0 array
     //  would give -0.0 where NumPy gives 0.0)
-    return 0 + NS.pairwise(a.data, a.offset, a.size, 1);
+    const r = 0 + NS.pairwise(a.data, a.offset, a.size, a.ndim === 1 ? a.strides[0] : 1);
+    if (r - r !== 0) H.warns(a);
+    return r;
+  },
+  /** A sum that is not finite: where NumPy warns, or raises under np.errstate, the interpreter does. */
+  warns(a: NDArray): void {
+    const d = a.data, step = a.ndim === 1 ? a.strides[0] : 1;
+    let most = 0, up = false, down = false;
+    for (let k = 0, p = a.offset; k < a.size; k++, p += step) {
+      const x = d[p];
+      if (x === Infinity) up = true;
+      else if (x === -Infinity) down = true;
+      else if (Math.abs(x) > most) most = Math.abs(x);
+    }
+    if ((up && down) || most * a.size > 1e308) bail("a sum that overflows, or of both infinities");
   },
   meanF(a: NDArray): number {
     const n = a.size;
@@ -360,12 +514,14 @@ export const H = {
   },
   /** np.sum of an int64 or bool array, exact within ±(2^53-1); Stop polled every 2^16 elements. */
   sumI(c: Ctx, a: NDArray): number {
-    if (!a.isC()) bail("a strided sum");
+    if (!H.packed(a)) bail("a strided sum");
     const d = a.data, o = a.offset, n = a.size;
     let r = 0;
     for (let k = 0; k < n; k++) {
       if ((k & 0xffff) === 0 && INTR[0] & 17) H.intr(c);
-      r += d[o + k];
+      const v = d[o + k];
+      if (a.dt === D.bool && v > 1) bail("noncanonical boolean sum");
+      r += v;
       if (r > SAFE || r < -SAFE) bail("int64 sum past 2**53");
     }
     return r + 0;

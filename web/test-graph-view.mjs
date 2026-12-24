@@ -37,6 +37,8 @@ const CELLS = [
   "Graph([(0, 1, 'a'), (1, 2, 'b'), (2, 2, 'c'), (0, 0, 'd')], loops=True).plot(loop_size=2, edge_labels=True)",
   "DiGraph([(0, 1), (1, 0)]).plot(pos={0: (1000, 1000), 1: (1001, 1000)})",
   "graphs.CycleGraph(4).plot(title='T')",
+  "Graph([(0, 1, 'a'), (0, 1, 'b'), (1, 2, 'c'), (0, 0, 'd'), (0, 0, 'e')], loops=True, multiedges=True).plot(edge_labels=True)",
+  "DiGraph([(0, 1, 'a'), (0, 1, 'b'), (1, 0, 'c'), (1, 2, 'd'), (2, 1, 'e')], multiedges=True).plot(edge_labels=True)",
 ];
 const cv = (i) => `sagebrush.notebook.cells()[${i}].out.querySelector('figure.plotgraph canvas')`;
 const png = (i) => ev(`${cv(i)}.toDataURL()`);
@@ -89,7 +91,7 @@ try {
   ok((await png(2)) !== s0, "... and the others move around it");
   // (GRAPH_SHOT=dir: pictures of the views, for people to look at)
   if (process.env.GRAPH_SHOT) {
-    for (const i of [0, 1, 2]) {
+    for (const i of [0, 1, 2, 8, 9]) {
       const r = await ev(`(() => { const w = ${cv(i)}.closest('.sbgraph'); w.scrollIntoView(); const b = w.getBoundingClientRect(); return { x: b.left + window.scrollX, y: b.top + window.scrollY, width: b.width, height: b.height }; })()`);
       const shot = await send("Page.captureScreenshot", { format: "png", clip: { ...r, scale: 1 } });
       writeFileSync(join(process.env.GRAPH_SHOT, `graph-view-${i}.png`), Buffer.from(shot.data, "base64"));
@@ -100,8 +102,9 @@ try {
   // the range covering them as Python's does (5); a reciprocal pair far
   // from the origin is offset by 1.2% of its own extent (3); a picture with
   // a title is the SVG only (2)
-  await until(`!!${cv(4)} && !!${cv(5)} && !!${cv(6)}`);
-  for (const i of [4, 5]) {
+  // (8 and 9: parallel edges and loops, curves as Python draws them)
+  await until(`!!${cv(4)} && !!${cv(5)} && !!${cv(6)} && !!${cv(8)} && !!${cv(9)}`);
+  for (const i of [4, 5, 8, 9]) {
     const before = await png(i), r0 = await ev(`${cv(i)}.sbGraph.range()`);
     await click(i, "Lay out again");
     await until(`!${cv(i)}.sbGraph.busy()`, 60000);

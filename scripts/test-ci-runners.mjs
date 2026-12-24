@@ -26,6 +26,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { SHARDS } from "./node-test-shards.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const dir = join(root, ".github", "workflows");
@@ -38,6 +39,7 @@ assert.equal(spec.repository, "sagemathinc/sagebrush");
 assert.equal(spec.workflow, ".github/workflows/ci.yml");
 assert.deepEqual(spec.events, ["merge_group", "push refs/heads/master", "pull_request"]);
 assert.deepEqual(spec.not_for, { "wasm-modules": ["push refs/heads/master"] });
+assert.deepEqual(spec.github_shards, { "web-sync": ["hosted-portable"] });
 // (pr_head_prefix: the hook admits a job listed there for a pull_request only from a head branch with one of its prefixes)
 const Q7_SPOT = ["checks", "web-browser"];
 // (Dec 15 2026: no job carries a head prefix any more, so the hook admits checks and web-browser for any pull request of
@@ -73,6 +75,9 @@ const F = "(github.event_name == 'pull_request' || github.event_name == 'pull_re
 // (a job off the runner lists: vars.CI_RUNNER, else GitHub's, but a fork's pull request GitHub's whatever CI_RUNNER says)
 const UNROUTED = `\${{ ${F} || vars.CI_RUNNER || 'ubuntu-24.04' }}`;
 const RULE = { default: `\${{ ${T} && vars.SB_CI_RUNNER || ${TR} || ${P} || ${F} || vars.CI_RUNNER || 'ubuntu-24.04' }}`, "wasm-modules": `\${{ ${MW} || ${TW} && vars.SB_CI_RUNNER || ${TR} || ${P} || ${F} || vars.CI_RUNNER || 'ubuntu-24.04' }}` };
+// (web-sync: the default rule, but its shard hosted-portable is GitHub's before anything else is read, github_shards in
+//  ci-runner-jobs.json: the self-hosting suite's disk tests need an ext4 with a journal, and our machines' job disk has none)
+RULE["web-sync"] = RULE.default.replace("${{ ", "${{ matrix.shard == 'hosted-portable' && 'ubuntu-24.04' || ");
 // (checks and web-browser: a train's pull request under SB_CI_Q7_SPOT == 'on' takes the PR pool's label; everything else
 //  where it ran before; SB_CI_RUNNER and SB_CI_RUNNER_PR don't move them)
 const Q7 = "github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_Q7_SPOT == 'on' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr'";
@@ -94,9 +99,10 @@ function runner(expr, ctx) {
   let e = m[1];
   const strings = [];
   e = e.replace(/'((?:[^']|'')*)'/g, (_, s) => `__S${strings.push(s.replace(/''/g, "'")) - 1}__`);
-  e = e.replace(/vars\.([A-Z0-9_]+)/g, (_, k) => `v[${JSON.stringify(k)}]`).replace(/github\.event\.pull_request\.head\.repo\.full_name\b/g, "c.head_repo")
+  // (matrix.shard: a job's shard, ctx.shard; none given is no shard's name)
+  e = e.replace(/\bmatrix\.shard\b/g, "c.shard").replace(/vars\.([A-Z0-9_]+)/g, (_, k) => `v[${JSON.stringify(k)}]`).replace(/github\.event\.pull_request\.head\.repo\.full_name\b/g, "c.head_repo")
     .replace(/github\.(event_name|ref|repository|head_ref)\b/g, (_, k) => `c.${k}`).replace(/\bstartsWith\(/g, "sw(");
-  if (/\b(?!v\b|c\b|sw\b)[A-Za-z_]\w*\s*[.(]/.test(e.replace(/\bc\.(event_name|ref|repository|head_repo|head_ref)\b/g, ""))) throw new Error(`an expression this evaluator doesn't model: ${expr}`);
+  if (/\b(?!v\b|c\b|sw\b)[A-Za-z_]\w*\s*[.(]/.test(e.replace(/\bc\.(event_name|ref|repository|head_repo|head_ref|shard)\b/g, ""))) throw new Error(`an expression this evaluator doesn't model: ${expr}`);
   // (GitHub's ==, != and startsWith compare strings case-insensitively: a head repository differing only in case is the
   //  same one, SB_CI_Q7_SPOT=ON is on, a BATCH/x head is a batch/ head (Codex's backlog item on #15618).  Every
   //  comparison here is between plain operands (a variable, a context field or a literal), so each becomes eq()/!eq();
@@ -364,6 +370,25 @@ for (const job of spec.jobs) for (const [label, [ev]] of Object.entries(EVENTS))
 }
 // (the publisher and the platforms stay where they are)
 const ci = parse(join(dir, "ci.yml"));
+// (web-sync's shards: hosted-portable on GitHub's runner for every event, in this repository or a fork, whatever the
+//  variables say, a train's pull request and master's push included; every other shard exactly where a job under the
+//  default rule runs)
+{
+  const on = String(ci.jobs["web-sync"]["runs-on"]);
+  const pinned = spec.github_shards["web-sync"];
+  const VALUES = ["", "sagebrush-spot", "sagebrush-spot-pr", "ubuntu-24.04"];
+  const other = ["core", "core-b", "client", "pwa", "share-dialog-2", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "lti", "lti-b", "hosted-portable-2", "portable", ""];
+  for (const s of pinned) assert.ok(ci.jobs["web-sync"].steps.some((x) => x.if === `matrix.shard == '${s}'`), `web-sync: ${s} is a shard with a step of its own`);
+  for (const [label, [ev0]] of Object.entries(EVENTS)) for (const repository of ["sagemathinc/sagebrush", "someone/sagebrush"]) {
+    for (const a of VALUES) for (const b of VALUES) for (const c of VALUES) for (const d of ["", "other"]) {
+      const ctx = { ...ev0, repository, vars: { SB_CI_RUNNER: a, SB_CI_RUNNER_PR: b, SB_CI_RUNNER_TRAIN: c, CI_RUNNER: d } };
+      for (const shard of pinned) assert.equal(runner(on, { ...ctx, shard }), "ubuntu-24.04", `web-sync (${shard}), ${label}, ${repository}, ${JSON.stringify(ctx.vars)}: GitHub's runner`);
+      const want = runner(RULE.default, ctx);
+      for (const shard of other) assert.equal(runner(on, { ...ctx, shard }), want, `web-sync (${shard}), ${label}, ${repository}, ${JSON.stringify(ctx.vars)}: the default rule`);
+    }
+    n++;
+  }
+}
 assert.equal(ci.jobs["wasm-publish"]["runs-on"], "ubuntu-24.04");
 assert.equal(ci.jobs["wasm-pins"]["runs-on"], "ubuntu-24.04");
 assert.equal(ci.jobs["engine-nd-neon"]["runs-on"], "macos-15");
@@ -531,7 +556,8 @@ assert.equal(runner(String(ci.jobs["wasm-modules"]["runs-on"]), { ...masterPush,
 n++;
 // (the coordinator's invariant, Dec 12 2026: no batch/* path resolves to a hosted label.  For every routed job of
 //  ci.yml and app.yml, every pull request of this repository whose head branch starts with batch/, and every
-//  combination of the four runner variables, each empty, a self-hosted label or one of GitHub's: never GitHub's runner)
+//  combination of the four runner variables, each empty, a self-hosted label or one of GitHub's: never GitHub's runner;
+//  but for a shard named in github_shards, checked above)
 {
   const appWf = parse(join(dir, "app.yml"));
   const routedJobs = [
@@ -601,22 +627,16 @@ for (const [text, want] of [
         left++;
         continue;
       }
-      // (the one exception, for now: cloud-selfhost.yml's compare runs for pull requests, but its workflow is under code
-      //  owner review, so its fork clause lands in a separate code-owner pull request (issue 13154); until then its
-      //  runs-on is pinned exactly as it is, and that pull request removes this exception)
-      if (file === "cloud-selfhost.yml" && name === "compare") {
-        assert.equal(on, "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}", `${file} ${name}: as it is, until its code-owner pull request`);
-        excepted++;
-        continue;
-      }
+      // (no exceptions: every job that names CI_RUNNER in a workflow a pull request can start carries the fork clause,
+      //  cloud-selfhost.yml's compare included since #15952)
       assert.equal(on, UNROUTED, `${file} ${name}: names CI_RUNNER, so it carries the fork clause, exactly`);
       routedJobs.push([`${file} ${name}`, on, "ubuntu-24.04"]);
       unrouted++;
     }
   }
-  // (ci.yml's 6 off the lists, optional.yml's packages and sync-slowed.yml's job, cloud-selfhost.yml's compare excepted;
+  // (ci.yml's 6 off the lists, optional.yml's packages, sync-slowed.yml's job and cloud-selfhost.yml's compare;
   //  checks and web-browser moved to the Q7 rule on master, which carries the fork clause too and is checked above)
-  assert.ok(unrouted >= 8 && excepted === 1 && left === 4, `the unrouted CI_RUNNER jobs: ${unrouted}, and ${left} started only by a person or the clock`);
+  assert.ok(unrouted >= 9 && excepted === 0 && left === 4, `the unrouted CI_RUNNER jobs: ${unrouted}, and ${left} started only by a person or the clock`);
   for (const name of ["webkit", "engine-cpython", "records", "engine-native", ...Q7_HOSTED]) assert.ok(!spec.jobs.includes(name), `${name}: off the runner list`);
   const forks = ["pull_request", "pull_request_target"].flatMap((event_name) =>
     ["someone/sagebrush", "sagemathinc/sagebrush-x", "sagemathinc/sagebrus", "sagemathinc-x/sagebrush", null].flatMap((head_repo) =>
@@ -718,6 +738,25 @@ for (const w of ["ci", "app"]) {
   assert.equal(String((w === "ci" ? ci : app).concurrency["cancel-in-progress"]), "${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/heads/track/') }}");
   n++;
 }
+// ---- node-tests' shards, every file in exactly one: the matrix is the changes job's list alone (nothing included or
+// excluded), a full run's list is 1..N, and the step's name and its one --shard are over the same N, which is also the
+// planner's (scripts/node-test-shards.mjs SHARDS).  Checked here, in checks, not only by a Node test
+// (test/ci-paths.test.ts): that is itself one shard's file, so a wrong N (/8) or a short list ([1, 2]) can leave it out
+// of the run, among the files it would have missed.
+{
+  const job = ci.jobs["node-tests"];
+  assert.deepEqual(job.strategy.matrix, { shard: "${{ fromJSON(needs.changes.outputs.node_tests_shards) }}" }, "node-tests' matrix is the changes job's shard list alone, with no include or exclude");
+  assert.equal(ci.jobs.changes.outputs.node_tests_shards, "${{ steps.paths.outputs.node_tests_shards }}", "the changes job passes ci-paths' shard list on");
+  const env = { ...process.env, GITHUB_EVENT_NAME: "merge_group", GITHUB_REF: "refs/heads/gh-readonly-queue/master/pr-1-x", CI_PATHS_FILES: "/dev/null", CI_PATHS_PINS: "current" };
+  for (const k of ["CI_PR_LABELS", "CI_PR_FAST_FILE", "GITHUB_BASE_REF", "GITHUB_HEAD_REF", "GITHUB_REF_NAME", "GITHUB_OUTPUT"]) delete env[k];
+  const out = execFileSync(process.execPath, [join(root, "scripts", "ci-paths.mjs")], { cwd: root, encoding: "utf8", env, stdio: "pipe" });
+  const all = Array.from({ length: SHARDS }, (_, i) => i + 1);
+  assert.deepEqual(JSON.parse(/^node_tests_shards=(.*)$/m.exec(out)[1]), all, `a merge group runs node-tests' shards 1..${SHARDS}`);
+  const steps = job.steps.filter((s) => /quarantine\.mjs run\b|--(test-)?shard\b/.test(s.run ?? ""));
+  assert.deepEqual(steps.map((s) => s.name), [`Node tests, shard \${{ matrix.shard }}/${SHARDS}`], "node-tests has one test step, named over the same N");
+  assert.deepEqual([...steps[0].run.matchAll(/--(?:test-)?shard[= ](\$\{\{[^}]*\}\}\S*|\S+)/g)].map((m) => m[1]), [`\${{ matrix.shard }}/${SHARDS}`], "the test step's one --shard is over the same N");
+  n += 5;
+}
 // node-tests (with the former engine-node, #3290) runs on every pull request (William, Dec 2 2026): gated on ci-paths'
 // node_tests, which the changes job passes on, and evaluated, not only matched
 assert.match(ci.jobs["node-tests"].if, /needs\.changes\.outputs\.node_tests == 'true'/, "node-tests: gated on node_tests");
@@ -770,7 +809,7 @@ n += 2;
   const CLOUD_NODE = {
     "cloud-dev-d1-inspect.yml": { d1: "24.21.0" },
     "cloud-dev-rollback.yml": { rollback: "24.21.0", record: "24.21.0" },
-    "cloud-dev.yml": { plan: "24.21.0", build: "24.21.0", rehearse: "24.21.0", deploy: "24.21.0", "keys-dev": "24.21.0", "token-check": "24.21.0", "dev-probe": "24.21.0", "record-stop": "24.21.0" },
+    "cloud-dev.yml": { plan: "24.21.0", build: "24.21.0", rehearse: "24.21.0", deploy: "24.21.0", "site-changes": "24.21.0", "keys-dev": "24.21.0", "token-check": "24.21.0", "dev-probe": "24.21.0", "record-stop": "24.21.0" },
     "cloud-entry.yml": { build: "24.21.0", "deploy-dev": "24.21.0", "deploy-prod": "24.21.0" },
     "cloud-guard.yml": { environments: "24.21.0" },
     "cloud-prod-d1.yml": { d1: "24.21.0" },

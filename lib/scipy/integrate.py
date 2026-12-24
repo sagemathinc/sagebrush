@@ -297,6 +297,36 @@ def _error_norm(tab, K, h, scale):
     return math.sqrt(s / n)
 
 
+def _decay_error(K, h, scale):
+    """The error of an RK23 step on the decay that its slopes show, in tolerances as _error_norm; 0.0 if they show none.
+    On y' = L (y - c), z = h L, the differences of the slopes from the first are k2: d, k3: q d, k4: s d with
+    q = 3/2 + 3z/4 and s = 2 + z + z^2/3, where d is z/2 times the first slope. So q gives z and s confirms it. The
+    step gives 1 + z + z^2/2 + z^3/6 for e^z, and is wrong by the difference times (y - c), which is 2 h d / z^2. The
+    pair's own estimate is z^3 (1 + z) / 48 times that: too small, down to 0 at z = -1, for z in (-2, 0) only."""
+    n = len(scale)
+    dd = de = 0.0
+    rows = []
+    for j in range(n):
+        if not scale[j] > 0:
+            return 0.0
+        k = K[0][j]
+        d, e, g = ((K[i][j] - k) * h / scale[j] for i in (1, 2, 3))
+        rows.append((d, e, g))
+        dd += abs(d) * abs(d)
+        de += (d.conjugate() * e).real
+    if not 0 < dd < math.inf:
+        return 0.0
+    q = de / dd
+    z = 4 * q / 3 - 2
+    if not -2 < z < 0:
+        return 0.0
+    s = 2 + z + z * z / 3
+    # (another equation: the slopes are off these by a tolerance or more)
+    if not (_rms([e - q * d for d, e, _ in rows]) < 1 and _rms([g - s * d for d, _, g in rows]) < 1):
+        return 0.0
+    return 2 / (z * z) * abs(math.exp(z) - (1 + z * (1 + z * (1 / 2 + z / 6)))) * math.sqrt(dd / n)
+
+
 def _rms(v):
     if not v:
         return 0.0
@@ -811,6 +841,8 @@ class _RungeKutta(OdeSolver):
             if first_step > abs(t_bound - t0):
                 raise ValueError("`first_step` exceeds bounds.")
             self.h_abs = float(first_step)
+        # (RK23's first step, while it is one that _initial_step chose, is checked by _decay_error too)
+        self._start_check = tab is _RK23 and first_step is None
         self._K = [None] * (len(tab["C"]) + 1 + len(tab.get("C_EXTRA", ())))
         self._error_exponent = -1 / (tab["err_order"] + 1)
         self.h_previous = None
@@ -875,6 +907,8 @@ class _RungeKutta(OdeSolver):
         else:
             h_abs = self.h_abs
         accepted = rejected = False
+        # (_decay_error's refusal: the step to come back to, and whether the smallest step has been tried)
+        refused, smallest = None, False
         while not accepted:
             if not h_abs >= min_step:  # (a NaN step, from a NaN derivative, too: it would never be accepted)
                 return False, self.TOO_SMALL_STEP
@@ -889,6 +923,14 @@ class _RungeKutta(OdeSolver):
                 yl = read()
             scale = _rk_weights(atol, rtol, yl, box[0] if shape is None else self._state(box[0]))
             err = _error_norm(tab, self._K, h, scale)
+            if err < 1 and self._start_check:
+                # (it only refuses, and only where a smaller step is allowed: any other step goes on with SciPy's
+                # numbers)
+                other = _decay_error(self._K, h, scale) if h_abs > min_step and not smallest else 0.0
+                if other >= 1:
+                    err = other
+                    if refused is None:
+                        refused = h_abs, rejected
             if err < 1:
                 factor = _MAX_FACTOR if err == 0 else min(_MAX_FACTOR, _SAFETY * err ** self._error_exponent)
                 if rejected:
@@ -896,8 +938,16 @@ class _RungeKutta(OdeSolver):
                 h_abs *= factor
                 accepted = True
             else:
+                larger = h_abs > min_step
                 h_abs *= max(_MIN_FACTOR, _SAFETY * err ** self._error_exponent)
                 rejected = True
+                if refused is not None and not h_abs >= min_step:
+                    # (this check must not end the run: the smallest step is tried, and then SciPy's own is taken)
+                    if larger and not smallest:
+                        h_abs, smallest = min_step, True
+                    else:
+                        (h_abs, rejected), refused, self._start_check = refused, None, False
+        self._start_check = False
         self.h_previous = h
         self.y_old = y
         self.t = t_new
@@ -1623,8 +1673,14 @@ def _event_sign(v):
 
 def _brentq(f, a, b, xtol, rtol, maxiter=100):
     """A root of f in [a, b], where f changes sign: Brent's method (Brent,
-    "Algorithms for Minimization without Derivatives", 1973, ch. 4)."""
-    fpre, fcur = f(a), f(b)
+    "Algorithms for Minimization without Derivatives", 1973, ch. 4).  A NaN
+    value is SciPy's ValueError, not a root."""
+    def value(x):
+        v = f(x)
+        if v != v and not isinstance(v, complex):
+            raise ValueError("The function value at x=%s is NaN; solver cannot continue." % x)
+        return v
+    fpre, fcur = value(a), value(b)
     # Brent needs real signs. NumPy's lexicographic complex ordering
     # would let an imaginary component create a spurious event.
     product = fpre * fcur
@@ -1664,7 +1720,7 @@ def _brentq(f, a, b, xtol, rtol, maxiter=100):
             spre = scur = sbis
         xpre, fpre = xcur, fcur
         xcur += scur if abs(scur) > delta else (delta if sbis > 0 else -delta)
-        fcur = f(xcur)
+        fcur = value(xcur)
     raise RuntimeError("solve_ivp: locating an event did not converge in %d iterations" % maxiter)
 
 
@@ -3060,7 +3116,9 @@ def tplquad(func, a, b, gfun, hfun, qfun, rfun, args=(), epsabs=1.49e-08, epsrel
 def _along(y, axis):
     """slices of y along axis as a function of a slice."""
     nd = y.ndim
-    axis = axis % nd if nd else 0
+    if not -nd <= axis < nd:
+        raise IndexError("tuple index out of range")
+    axis %= nd
 
     def sl(s):
         idx = [slice(None)] * nd
@@ -3088,7 +3146,10 @@ def trapezoid(y, x=None, dx=1.0, axis=-1):
         else:
             x = np.broadcast_to(x, y.shape)
             d = x[sl(slice(1, None))] - x[sl(slice(None, -1))]
-    return (d * (y[sl(slice(1, None))] + y[sl(slice(None, -1))]) / 2.0).sum(axis)
+    r = d * (y[sl(slice(1, None))] + y[sl(slice(None, -1))]) / 2.0
+    # (y's own type whatever x and dx are, as SciPy's; but real samples along complex points keep the imaginary part,
+    # which SciPy drops: design/python-deviations.md)
+    return r.sum(axis) if r.dtype.kind == "c" and y.dtype.kind != "c" else r.sum(axis, dtype=y.dtype)
 
 
 def cumulative_trapezoid(y, x=None, dx=1.0, axis=-1, initial=None):
@@ -3150,16 +3211,19 @@ def simpson(y, x=None, *, dx=1.0, axis=-1):
     uses Cartwright's correction, as in SciPy 1.11 and later."""
     # (complex samples and points stay complex, as in SciPy)
     y = np.asarray(y)
-    if y.dtype.kind in "biu":
-        y = y.astype(float)
+    # (y, x and dx in their common floating type before any difference is taken, as SciPy's xp_promote: float32
+    # points of int64 or float64 samples lose nothing)
+    dt = np.result_type(y, dx) if x is None else np.result_type(y, np.asarray(x), dx)
+    if dt.kind not in "fc":
+        dt = np.dtype(float)
+    y = y.astype(dt)
+    dx = np.asarray(dx, dtype=dt)[()]
     sl, axis = _along(y, axis)
     nd = y.ndim
     N = y.shape[axis]
     last_dx = dx
     if x is not None:
-        x = np.asarray(x)
-        if x.dtype.kind in "biu":
-            x = x.astype(float)
+        x = np.asarray(x).astype(dt)
         if x.ndim == 1:
             shapex = [1] * nd
             shapex[axis] = x.shape[0]

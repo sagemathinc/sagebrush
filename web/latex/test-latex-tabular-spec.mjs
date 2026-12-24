@@ -7,7 +7,9 @@
 import katex from "katex";
 import { readFileSync } from "node:fs";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex } from "./engine/render.mjs";
+import { setKatex, installTables, installLengths } from "./engine/render.mjs";
+installTables(await import("./engine/tables.mjs"));
+installLengths(await import("./engine/lengths.mjs"));
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
 let checks = 0;
@@ -151,7 +153,7 @@ const table = (h) => (/<table[\s\S]*?<\/table>/.exec(h) ?? [h.slice(0, 400)])[0]
   check(/class="al-c"[^>]*>MID/.test(ts[1]) && /class="al-l">RIGHT/.test(ts[1]) && /class="al-l"[^>]*>LEFT/.test(ts[1]), "paragraph columns take declarations; a fixed l column keeps left alignment", ts[1]);
   check(/class="al-r"[^>]*>LASTRIGHT/.test(ts[2]), "the last alignment declaration wins", ts[2]);
   check(/colspan="2" class="al-r"[^>]*>SPAN/.test(ts[3]), "multicolumn uses its own alignment declaration", ts[3]);
-  check((ts[4]?.match(/background:#d00;/g) || []).length === 2 && (ts[4]?.match(/background:rgb\(230,230,230\);/g) || []).length === 2 && !/columncolor|gray\]|0\.9/.test(ts[4]), "columncolor consumes its model and arguments, setting each cell's background", ts[4]);
+  check((ts[4]?.match(/background:#f00;/g) || []).length === 2 && (ts[4]?.match(/background:rgb\(230,230,230\);/g) || []).length === 2 && !/columncolor|gray\]|0\.9/.test(ts[4]), "columncolor consumes its model and arguments, setting each cell's background", ts[4]);
   check(!/vrule|width 1pt/.test(ts[5]) && />A<\/td>/.test(ts[5]) && />B<\/td>/.test(ts[5]) && />C<\/td>/.test(ts[5]), "inserted vertical rules remain omitted without printing TeX syntax", ts[5]);
   check(/class="al-l"[^>]*>PANDOC<\/td>/.test(ts[6]) && !/arraybackslash|real|columnwidth/.test(ts[6]), "pandoc's raggedright/arraybackslash calc-width p column has no stray text", ts[6]);
   const overhang = table(doc("\\begin{tabular}{>{\\columncolor[gray]{0.5}[2pt][3pt]}l}A\\end{tabular}"));
@@ -209,6 +211,9 @@ const table = (h) => (/<table[\s\S]*?<\/table>/.exec(h) ?? [h.slice(0, 400)])[0]
   e.update(stateful, {});
   const markers = () => e.prev.units.flatMap((u) => u.ev || []).filter((x) => x.k === "colcounter");
   check(markers().length === 1, "one expansion marker for a counter-dependent template group", markers());
+  // (a counter only read there marks it too: the machine's one regGet does this and the date registers)
+  e.update(stateful.replace("\\stepcounter{r}\\arabic{r}", "\\arabic{r}"), {});
+  check(markers().length === 1, "one expansion marker for a template group that only reads a counter", markers());
   const plain = "\\newcounter{r}\\begin{document}{\\stepcounter{r}\\arabic{r}}\\begin{tabular}{>{\\bfseries}l}A\\\\B\\end{tabular}\\end{document}";
   const r = e.update(plain, {});
   check(!markers().length && !r.problems.length && !/not rendered/.test(r.chunks.join("")), "ordinary counter calls emit no table markers; an edited template clears the decline", [markers(), r.problems]);
@@ -225,12 +230,17 @@ const table = (h) => (/<table[\s\S]*?<\/table>/.exec(h) ?? [h.slice(0, 400)])[0]
   check(!/not closed|katex-error/.test(ts[1]) && !r.problems.some((p) => p.kind === "math"), "font declarations around empty math do not join shifts into display math", [ts[1], r.problems]);
   check(/<sup>[\s\S]*?0[\s\S]*?<\/sup>/.test(ts[2]) && !/<\/sup>[\s\S]*?0/.test(ts[2]), "counter metadata cannot consume a command's unbraced argument", ts[2]);
   check(/>x<\/td>/.test(ts[3]) && />y<\/td>/.test(ts[3]) && !/katex|not closed/.test(ts[3]), "a counter-dependent prefix drops its paired math suffix and keeps both cells", ts[3]);
-  check(!/width|dimexpr|relax|>:</.test(ts[4]) && />A<\/td>/.test(ts[4]) && />B<\/td>/.test(ts[4]), "an unsupported rule dimension drops the entire insertion", ts[4]);
+  // (an expression is a dimension: the rule is left out and the colon after it kept, which pdflatex prints)
+  check(!/width|dimexpr|relax/.test(ts[4]) && />:</.test(ts[4]) && />A<\/td>/.test(ts[4]) && />B<\/td>/.test(ts[4]), "a rule as wide as an expression leaves the colon after it", ts[4]);
+  {
+    const u = new Engine({}).update(String.raw`\documentclass{article}\usepackage{array}\begin{document}\begin{tabular}{l!{\vrule width 1furlong :}l}A&B\\C&D\end{tabular}\end{document}`, {}), t = u.chunks.join("");
+    check(!/width|furlong|>:</.test(t.replace(/<span class="ph[\s\S]*$/, "")) && />A<\/td>/.test(t) && />D<\/td>/.test(t) && u.problems.filter((p) => p.name.includes("rule dimension")).length === 1, "an unsupported rule dimension drops the entire insertion, said once", [t, u.problems]);
+  }
   check(/plus 2pt/.test(ts[5]) && !/vrule|width/.test(ts[5]), "rule dimensions do not swallow following text as glue", ts[5]);
   check(/>\(X\) and Y<\/td>/.test(ts[6]), "multicolumn trims its argument boundaries and preserves following space", ts[6]);
   check((ts[8].match(/class="al-c"/g) || []).length === 2, "alignment inside a bgroup stays local to that group", ts[8]);
   check(/>:</.test(ts[9]) && !/bgroup|egroup|vrule|width|unk/.test(ts[9]), "grouped rules leave no grouping or dimension syntax", ts[9]);
-  check(r.problems.filter((p) => p.name.includes("counter-dependent")).length === 1 && r.problems.filter((p) => p.name.includes("rule dimension")).length === 1, "each unsupported table feature is reported once", r.problems);
+  check(r.problems.filter((p) => p.name.includes("counter-dependent")).length === 1 && !r.problems.some((p) => p.name.includes("rule dimension")), "each unsupported table feature is reported once", r.problems);
   check(/ A/.test(ts[10]), "active nonbreaking space remains supported in a prefix", ts[10]);
   check(/katex/.test(ts[11]) && !/unk|not closed/.test(ts[11]), "control-sequence math delimiters remain supported in templates", ts[11]);
   check(/>A<\/td>/.test(ts[12]), "paragraph declarations remain supported", ts[12]);

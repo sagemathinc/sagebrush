@@ -19,7 +19,15 @@ cases = [
     lambda: minimize(f, [0.0, 0.0], constraints=[{"type": "eq", "fun": lambda x: x[0] - x[1]}]),
     lambda: minimize(f, [0.0, 0.0], method="trust-constr"),
     lambda: minimize(f, [0.0, 0.0], method="Powell"),
-    lambda: minimize(f, [0.0, 0.0], method="Newton-CG", jac=lambda x: 2 * (x - 1.0)),
+    lambda: minimize(f, [0.0, 0.0], method="trust-krylov", jac=lambda x: 2 * (x - 1.0), hess=lambda x: 2 * np.eye(2)),
+    lambda: minimize(f, [0.0], method="Newton-CG", jac=lambda x: 2 * (x - 1.0), hess="3-point"),
+    lambda: minimize(f, np.zeros(3), method="trust-exact", jac=lambda x: x - 1, hess=lambda x: np.eye(3) + 1.0),
+    lambda: minimize(f, np.ones(2, dtype=np.float32), method="trust-ncg", jac=lambda x: x, hessp=lambda x, p: p),
+    lambda: minimize(f, np.zeros(2), method="Newton-CG", jac=lambda x: (x - 1).astype(np.float32)),
+    lambda: minimize(f, np.zeros(2), method="trust-exact", jac=lambda x: x - 1 + 0j, hess=lambda x: np.eye(2)),
+    lambda: minimize(f, np.zeros(2), method="trust-ncg", jac=lambda x: x - 1, hess=lambda x: np.eye(2) + 0j),
+    lambda: minimize(f, np.zeros(2), method="trust-ncg", jac=lambda x: x - 1, hessp=lambda x, p: p + 0j),
+    lambda: minimize(f, np.zeros(2), method="Newton-CG", jac=lambda x: x - 1, hessp=lambda x, p: p + 0j),
 ]
 for c in cases:
     try:
@@ -34,7 +42,15 @@ for c in cases:
     "NotImplementedError scipy.optimize: minimize's method 'SLSQP'",
     "NotImplementedError scipy.optimize: minimize's method 'trust-constr'",
     "NotImplementedError scipy.optimize: minimize's method 'Powell'",
-    "NotImplementedError scipy.optimize: minimize's method 'Newton-CG'",
+    "NotImplementedError scipy.optimize: minimize's method 'trust-krylov'",
+    "NotImplementedError scipy.optimize: Newton-CG with hess='3-point'",
+    "NotImplementedError scipy.optimize: trust-exact with a non-tridiagonal hess",
+    "NotImplementedError scipy.optimize: trust-ncg with x0 dtype float32",
+    "NotImplementedError scipy.optimize: Newton-CG with jac dtype float32",
+    "NotImplementedError scipy.optimize: trust-exact with jac dtype complex128",
+    "NotImplementedError scipy.optimize: trust-ncg with hess dtype complex128",
+    "NotImplementedError scipy.optimize: trust-ncg with hessp dtype complex128",
+    "NotImplementedError scipy.optimize: Newton-CG with hessp dtype complex128",
     "",
   ].join("\n"));
 });
@@ -133,7 +149,8 @@ test("scipy.optimize: each step's working memory is admitted at once, refused on
     code: [
       "import numpy as np",
       "from scipy.optimize import approx_fprime, minimize, rosen, rosen_hess",
-      "from scipy.optimize import _dense_difference",
+      "from scipy.optimize import _dense_difference, root, least_squares",
+      "import scipy._lsq, scipy._minpack",
       "calls = [0]",
       "def sq(x):",
       "    calls[0] += 1",
@@ -151,10 +168,15 @@ test("scipy.optimize: each step's working memory is admitted at once, refused on
       "    '3-point': lambda: _dense_difference(sq, X32, F32, H32, ONE, '3-point', map),",
       "    'cs': lambda: _dense_difference(sq, X32, F32, H32, ONE, 'cs', map),",
       "    '3-point one-sided 128 x 1': lambda: _dense_difference(first_sq, X128, F1, H128, SIDED, '3-point', map),",
+      "    'Newton-CG': lambda: minimize(ros, X16, method='Newton-CG', jac=lambda x: x, hess=rosen_hess),",
+      "    'trust-ncg': lambda: minimize(ros, X16, method='trust-ncg', jac=lambda x: x, hessp=lambda x, p: p),",
+      "    'trust-exact': lambda: minimize(ros, X16, method='trust-exact', jac=lambda x: x, hess=rosen_hess),",
       "    'BFGS': lambda: minimize(ros, X16, method='BFGS', options={'maxiter': 2}),",
       "    'Nelder-Mead': lambda: minimize(ros, X16, method='Nelder-Mead', options={'maxiter': 2}),",
       "    'L-BFGS-B': lambda: minimize(ros, X16, method='L-BFGS-B', options={'maxiter': 2}),",
       "    'rosen_hess': lambda: rosen_hess(X16),",
+      "    'hybr': lambda: root(lambda x: x, X16, jac=lambda x: np.eye(16)),",
+      "    'lm': lambda: least_squares(lambda x: x, X16, method='lm', jac=lambda x: np.eye(16)),",
       "}",
       "def attempt(name):",
       "    calls[0] = 0",
@@ -173,12 +195,17 @@ test("scipy.optimize: each step's working memory is admitted at once, refused on
     ["3-point", 8 * 32 * 32 + 16 * (16 * 32 + 8 * 32), "approx_derivative"],
     ["cs", 8 * 32 * 32 + 16 * (16 * 32 + 8 * 32), "approx_derivative"],
     ["3-point one-sided 128 x 1", 8 * 128 * 1 + 16 * (16 * 128 + 8 * 1), "approx_derivative"],
+    ["Newton-CG", 16384 + 8 * (32 * 16 + 2 * 16 * 16), "Newton-CG's working memory"],
+    ["trust-ncg", 16384 + 8 * 32 * 16, "trust-ncg's working memory"],
+    ["trust-exact", 16384 + 8 * (32 * 16 + 12 * 16 * 16), "trust-exact's working memory"],
     ["BFGS", 8 * 8 * 16 * 16, "BFGS's inverse Hessian"],
     ["Nelder-Mead", 8 * 5 * 17 * 16, "Nelder-Mead's simplex"],
     // (L-BFGS-B's whole working memory, n = 16 and m = 10: the work lists and steps' temporaries at 32 bytes an
     // element, the result's s, y and rho, 1024 bytes a variable and 16 KiB fixed; traced by test_optimize_lbfgsb_memory.py)
     ["L-BFGS-B", 32 * (3 * 10 * 16 + 11 * 10 * 10 + 8 * 10) + 8 * (3 * 10 * 16 + 10) + 1024 * 16 + 16384, "L-BFGS-B's working memory"],
     ["rosen_hess", 8 * 4 * 16 * 16, "rosen_hess"],
+    ["hybr", (128 + 256) * 16 * 16 + 2048 * 32, "MINPACK"],
+    ["lm", (128 + 256) * 16 * 16 + 2048 * 32, "MINPACK"],
   ];
   const saved = { ...np.ARRAY_LIMITS };
   try {
@@ -187,7 +214,7 @@ test("scipy.optimize: each step's working memory is admitted at once, refused on
       const under = F.str(Obj.callObj(attempt, [name]));
       assert.match(under, new RegExp(`^MemoryError 0 ${what} needs .* of working memory, more than Sagebrush's limit of`), `${name} one byte under ${need}`);
       np.ARRAY_LIMITS.bytes = need;
-      assert.match(F.str(Obj.callObj(attempt, [name])), name === "rosen_hess" ? /^ok 0$/ : /^ok [1-9]/, `${name} at ${need}`);
+      assert.match(F.str(Obj.callObj(attempt, [name])), ["rosen_hess", "hybr", "lm"].includes(name) ? /^ok 0$/ : /^ok [1-9]/, `${name} at ${need}`);
     }
   } finally {
     Object.assign(np.ARRAY_LIMITS, saved);
@@ -212,4 +239,74 @@ for v in ([5e-324], [1e-320, 3e-320], [M, M], [1e-160, 3e-160], [3e300, 4e300], 
     "0x1.7e43c8800759cp+996",
     "",
   ].join("\n"));
+});
+
+test("scipy.optimize: unsupported root and least-squares paths identify the option", () => {
+  const out = py(`
+from scipy.optimize import least_squares, root
+f = lambda x: x - 1
+for case in [
+    lambda: root(f, 0., method="krylov"),
+    lambda: least_squares(lambda x: x + x[0], [2., 3.], bounds=(0, 100)),
+    lambda: least_squares(f, 0., method="dogbox"),
+    lambda: least_squares(f, 0., tr_solver="lsmr"),
+    lambda: least_squares(f, 0., jac="cs"),
+    lambda: least_squares(f, 0., jac_sparsity=[[1]]),
+]:
+    try:
+        case()
+        print("no error")
+    except NotImplementedError as e:
+        print(str(e).split(" is not")[0])
+`);
+  assert.equal(out, [
+    "scipy.optimize: root's method 'krylov'",
+    "scipy.optimize: least_squares method='trf' with coupled Jacobian (gesdd)",
+    "scipy.optimize: least_squares method='dogbox'",
+    "scipy.optimize: least_squares tr_solver='lsmr'",
+    "scipy.optimize: least_squares jac='cs'",
+    "scipy.optimize: least_squares jac_sparsity",
+    "",
+  ].join("\n"));
+});
+
+// A deliberate difference from SciPy 1.18.1. MINPACK keeps the residual
+// SciPy hands it by reference, so a function that fills and returns one
+// buffer overwrites the accepted residual at every trial point, and SciPy
+// reports convergence where there is none. Here each result is copied.
+// The proof is in the assertions: at the returned x the residual,
+// evaluated afresh, is zero, or J^T f is (the least-squares optimum).
+test("scipy.optimize: a residual function that reuses its buffer converges (SciPy's does not)", () => {
+  const out = py(`
+import numpy as np
+from scipy.optimize import least_squares, root
+buf = np.zeros(2)
+def f(x):
+    buf[0] = x[0]**2 + x[1] - 3
+    buf[1] = x[0] - x[1]**2 + 1
+    return buf
+def fresh(x):
+    return f(x).copy()
+for method in ("hybr", "lm"):
+    r = root(f, [1.0, 2.0], method=method)
+    print(method, r.success, np.max(np.abs(fresh(r.x))) < 1e-9, r.x.tolist() == root(fresh, [1.0, 2.0], method=method).x.tolist())
+A, b, three = np.array([1.0, 2.0, 3.0]), np.array([1.0, 1.0, 5.0]), np.zeros(3)
+def g(x):
+    three[:] = A * x[0] - b
+    return three
+for method in ("trf", "lm"):
+    r = least_squares(g, [4.0], method=method)
+    print(method, r.success, abs(np.dot(A, A * r.x[0] - b)) < 1e-6)
+one = np.zeros(1)
+def line(x):
+    one[0] = x[0] - 2
+    return one
+for method in ("trf", "lm"):
+    for jac in ("2-point", "3-point"):
+        r = least_squares(line, [1.0], jac=jac, method=method)
+        s = least_squares(lambda x: line(x).copy(), [1.0], jac=jac, method=method)
+        print(method, jac, r.success, abs(r.x[0] - 2) < 1e-6, r.x.tolist() == s.x.tolist(), r.nfev == s.nfev)
+`);
+  assert.equal(out, "hybr True True True\nlm True True True\ntrf True True\nlm True True\n"
+    + ["trf 2-point", "trf 3-point", "lm 2-point", "lm 3-point"].map((l) => l + " True True True True\n").join(""));
 });

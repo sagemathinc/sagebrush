@@ -45,6 +45,12 @@ const ok = (id, cond, msg, detail) => {
   const pre = clonePreamble(t, 3);
   const since = clonePreamble({ ...t, entries: [...t.entries.slice(0, 3), { ...u("c", "Context cleared", "note"), marker: "context-cleared" }, u("b", "SINCE")] }, 3);
   ok("CL-summary-cleared", /SINCE/.test(since) && !/PUBLIC|ANSWER/.test(since), "…nor anything from before the last \"Context cleared\" line", since);
+  const turn = (id, answers, text) => ({ kind: "turn", turn_id: id, answers, parts: [{ kind: "message", id: "m" + id, revision: 1, text }], tools: {}, attention: {} });
+  const q3 = { ...t, entries: [u("a", "ASK-A"), turn("1", "a", "SAID-A"), u("b", "ASK-B"), u("c", "ASK-C"), turn("2", "b", "SAID-B"), turn("3", "c", "SAID-C")] };
+  ok("CL-summary-queued", /ASK-C[^]*SAID-C/.test(clonePreamble(q3, 1)) && !/ASK-B|SAID-B|SAID-A/.test(clonePreamble(q3, 1)) && /ASK-B[^]*SAID-B[^]*ASK-C[^]*SAID-C/.test(clonePreamble(q3, 2)), "messages queued behind one another: each exchange its own message and answer", clonePreamble(q3, 1));
+  // (C sent with Send now while B waited: answered before it)
+  const now = { ...t, entries: [u("a", "ASK-A"), turn("1", "a", "SAID-A"), u("b", "ASK-B"), u("c", "ASK-C"), turn("2", "c", "SAID-C"), turn("3", "b", "SAID-B")] };
+  ok("CL-summary-now", /ASK-B[^]*SAID-B/.test(clonePreamble(now, 1)) && !/ASK-C|SAID-C/.test(clonePreamble(now, 1)) && /ASK-C[^]*SAID-C[^]*ASK-B[^]*SAID-B/.test(clonePreamble(now, 2)), "…a message sent ahead of one waiting: the exchanges in the order they were answered", clonePreamble(now, 2));
   ok("CL-summary", /PUBLIC/.test(pre) && /ANSWER/.test(pre) && !/NOTE-ONLY|UNSENT/.test(pre), "a clone's summary: no note, no title made of one, no message still queued", pre);
 }
 
@@ -96,7 +102,8 @@ try {
   await send("Page.enable");
   await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
 
-  /** A fresh page: chats cleared, then `threads` (a chats' record, the old single key the store merges in) if given. */
+  /** A fresh page: chats cleared, then `threads` (a chats' record, the old single key the store merges in) if given.
+   *  (the chat, not Home, which the next UI opens on (page/home.ts): ?chat, the current chat) */
   const fresh = async ({ query = "&ui=next&chat", speed = 20, threads = null } = {}) => {
     const url = `${origin}/agents/?speed=${speed}${query}`;
     await send("Page.navigate", { url });
@@ -551,6 +558,6 @@ try {
   stub.closeAllConnections?.(); stub.close();
   server?.kill("SIGKILL");
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 process.exit(code);

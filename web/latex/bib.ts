@@ -5,14 +5,22 @@
 // bundled. Plain's style only (sorted by author, year and title; numbered labels); fields it has no place for are left
 // out, but a doi, an eprint and a url are shown, simply. Pure: test-latex-units.mjs checks it.
 
-import { PLAIN_MACROS, nameParts, plainBbl, titleCase } from "./bib-plain";
+import { PLAIN_MACROS, labelStyle, nameParts, plainBbl, titleCase, wrapLine } from "./bib-plain";
 type Entry = import("./bib-plain").Entry;
-export type Bib = { entries: Map<string, Entry>; strings: Map<string, string> };
+type LabelStyle = import("./bib-plain").LabelStyle;
+/** `preamble`: each @preamble's text. */
+export type Bib = { entries: Map<string, Entry>; strings: Map<string, string>; preamble: string[] };
 
 /** A macro name as BibTeX compares it: only A-Z folded, so "CAFÉ" and "cafÉ" are one macro and "café" another. */
 const macroName = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
 
-export const newBib = (): Bib => ({ entries: new Map(), strings: new Map(PLAIN_MACROS) });
+export const newBib = (): Bib => ({ entries: new Map(), strings: new Map(PLAIN_MACROS), preamble: [] });
+
+/** `s` as BibTeX writes it to the .bbl, its long lines broken: a "%" in it is a comment to that line's end only. */
+const bblLines = (s: string) => wrapLine(s).replace(/ +$/gm, "").replace(/\n$/, "");
+/** Whether TeX reads the groups in these lines as closed (a comment's braces are none): a @preamble with one left open
+ * would take the list after it. */
+const closed = (s: string) => { let d = 0; for (const m of s.matchAll(/\\[^]|%.*|[{}]/g)) if (m[0] === "{") d++; else if (m[0] === "}" && --d < 0) return false; return d === 0; };
 
 /** One .bib's @string's and entries added to `bib` (its @string's are seen by the files after it, as BibTeX reads them in
  * order; an entry whose key is already there is left out, as BibTeX keeps the first). Text outside an entry is a
@@ -29,11 +37,28 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
   // (as BibTeX: an "@" inside braces is text; only a group that never closes ends at the next line starting an entry)
   // (each "{"'s "}" found once for the whole text, so many unclosed groups cost one pass, not one each)
   let match: Int32Array | null = null;
-  const balanced = (at: number) => {
+  const pairs = () => {
     if (!match) { match = new Int32Array(n).fill(-1); const st: number[] = []; for (let j = 0; j < n; j++) { if (text[j] === "{") st.push(j); else if (text[j] === "}" && st.length) match[st.pop()!] = j; } }
-    if (match[at] >= 0) return match[at];
+    return match;
+  };
+  const balanced = (at: number) => {
+    const e = pairs()[at];
+    if (e >= 0) return e;
     const re = /\n[ \t]*@[A-Za-z]/g; re.lastIndex = at; const m = re.exec(text);
     return m ? m.index : n;
+  };
+  // (the index of the quote closing the one at `at`, outside the groups in it. Past a "}" outside them, where BibTeX ends the
+  //  entry, or a line starting an entry, only a quote a value's end follows; without one, the value ends at that "}" or line:
+  //  BibTeX would lose the entries an unclosed one runs into)
+  const quoted = (at: number) => {
+    let stop = -1;
+    for (let j = at + 1; j < n; j++) {
+      const c = text[j];
+      if (c === "{") j = Math.max(j, pairs()[j]);
+      else if (c === '"') return stop < 0 || /^\s*(?:[,#})]|$)/.test(text.slice(j + 1, j + 200)) ? j : stop;
+      else if (c === "}" || c === "\n" && nextEntry(j)) { if (stop < 0) stop = j; else if (c === "}" || text[stop] === "}") return stop; }
+    }
+    return stop < 0 ? n : stop;
   };
   // (where an unclosed value broke its command off: the line end before the next entry; -1 for none)
   let cut = -1;
@@ -44,7 +69,10 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
       ws();
       const c = text[i];
       if (c === "{") { const e = balanced(i); if (text[e] !== "}") cut = e; out += text.slice(i + 1, e); i = e + 1; }
-      else if (c === '"') { let d = 0, j = i + 1; for (; j < n; j++) { if (text[j] === "{") d++; else if (text[j] === "}") d--; else if (text[j] === '"' && d <= 0) break; else if (nextEntry(j)) break; } if (text[j] !== '"') cut = j; out += text.slice(i + 1, j); i = j + 1; }
+      else if (c === '"') {
+        const e = quoted(i); out += text.slice(i + 1, e); i = e;
+        if (text[e] === '"') i++; else cut = e;
+      }
       else if (c !== undefined && /[0-9]/.test(c)) { const re = /[0-9]+/y; re.lastIndex = i; out += re.exec(text)![0]; i = re.lastIndex; }
       else { const id = ident(); if (id === null) break; const lid = macroName(id); out += lid === self ? "" : bib.strings.get(lid) ?? ""; }
       ws();
@@ -78,7 +106,7 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
     if (open !== "{" && open !== "(") continue;
     const close = open === "{" ? "}" : ")";
     i++;
-    if (type === "preamble") { value(); ws(); if (text[i] === close) i++; continue; }
+    if (type === "preamble") { bib.preamble.push(value()); ws(); if (text[i] === close) i++; continue; }
     if (type === "string") {
       ws(); const name = ident(); ws();
       if (!name || text[i] !== "=") continue;
@@ -88,10 +116,14 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
       continue;
     }
     ws();
-    const kre = /[^,\s{}()]+/y; kre.lastIndex = i;
-    const km = kre.exec(text);
-    if (!km) continue;
-    i = kre.lastIndex;
+    // (as BibTeX: a key goes to a comma, white space or a "}"; a parenthesis in it is the key's, but for the one too many
+    //  that ends "@misc(k)". One with a "{" is an entry whose key was left out, "@misc{author={A}": its \bibitem would take
+    //  the list's other entries with it, so it ends before the "{")
+    const kre = /[^, \t\r\n{}]+/y; kre.lastIndex = i;
+    let key = kre.exec(text)?.[0] ?? "";
+    if (open === "(" && key.endsWith(")") && key.split(")").length > key.split("(").length) { const c = /\s*,/y; c.lastIndex = i + key.length; if (!c.test(text)) key = key.slice(0, -1); }
+    if (!key) continue;
+    i += key.length;
     const fields = new Map<string, string>();
     for (;;) {
       ws();
@@ -108,8 +140,8 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
       const v = value().replace(/^ | $/g, ""), fk = name.replace(/[A-Z]+/g, (c) => c.toLowerCase());
       if (!fields.has(fk)) fields.set(fk, v);
     }
-    const lk = km[0].toLowerCase();
-    if (!bib.entries.has(lk)) bib.entries.set(lk, { type, key: km[0], fields });
+    const lk = key.toLowerCase();
+    if (!bib.entries.has(lk)) bib.entries.set(lk, { type, key, fields });
   }
   return bib;
 }
@@ -135,9 +167,35 @@ export function bibNames(texts: string[]): string[] {
   return out;
 }
 
+/** natbib's part in a .bbl, as far as the texts show it: null without natbib, else the style their \bibliographystyle names
+ * and whether natbib is to cite by number (its options, the class's, the class). Only the first render's: what that render
+ * found (Cited's `nat`: the commands that ran, macros included) is used after it, inputs.ts renderInputs. */
+export function natGuess(texts: string[]): { style: string; numbers: boolean } | null {
+  let style = "", nat = false, opt = "";
+  // (each pattern's gaps bounded: this runs on whatever text is there)
+  for (const t of texts.map((x) => uncomment(x).replace(/\\verb\*?([^A-Za-z\s*])[^\n]{0,300}?\1/g, ""))) {
+    style ||= /\\bibliographystyle\s{0,20}\{\s{0,20}([^{}\s]{0,200})\s{0,20}\}/.exec(t)?.[1] ?? "";
+    for (const m of t.matchAll(/\\(?:usepackage|RequirePackage)\s{0,20}(?:\[([^\[\]]{0,1000})\]\s{0,20})?\{([^{}]{0,2000})\}/g)) if (!nat && m[2].split(",").some((x) => x.trim() === "natbib")) { nat = true; opt += "," + (m[1] ?? ""); }
+    const [, co = "", c = ""] = /\\documentclass\s{0,20}(?:\[([^\[\]]{0,2000})\]\s{0,20})?\{\s{0,20}([\w-]{1,100})\s{0,20}\}/.exec(t) ?? [];
+    if (/^aastex(?:631|701)$/.test(c)) { nat = true; style ||= "aasjournal"; }
+    if (c === "elsarticle" && !/\bnonatbib\b/.test(co)) { nat = true; opt += ",numbers"; }
+    if (/^revtex4-[12]$/.test(c) && !/\brmp\b/.test(co)) opt += ",numbers";
+    opt += "," + co;
+  }
+  const has = (o: string) => opt.split(",").some((x) => x.trim() === o);
+  return nat ? { style, numbers: !has("authoryear") && (has("numbers") || has("super")) } : null;
+}
+
+/** Whether the texts ask natbib for numbers in a way the preview doesn't follow (\setcitestyle{numbers}, \bibpunct's "n",
+ * \citestyle): their list is plain's then, whose labels aren't shown as authors. */
+export function numberedElsewhere(texts: string[]): boolean {
+  return texts.map((x) => uncomment(x).replace(/\\verb\*?([^A-Za-z\s*])[^\n]{0,300}?\1/g, "")).some((t) => [...t.matchAll(/\\setcitestyle\s{0,20}\{((?:[^{}]|\{[^{}]{0,50}\}){0,1000})\}/g)].some((m) => m[1].split(",").some((x) => /^\s*(?:numbers|super)\s*$/.test(x)))
+    || /\\citestyle\s{0,20}\{/.test(t) || /\\bibpunct\s{0,20}(?:\[[^\[\]]{0,100}\]\s{0,20})?(?:\{[^{}]{0,20}\}\s{0,20}){3}\{\s?[ns]\s?\}/.test(t));
+}
+
 /** The thebibliography for `bibs` (the .bib texts, in \bibliography's order) and the keys cited: the entries BibTeX
  * puts in the reference list, in the order it reads them, written by the plain style (bib-plain.ts). */
-export function bibToBbl(bibs: string[], cited: Cited): string {
+export function bibToBbl(bibs: string[], cited: Cited, style?: LabelStyle, numbers = false): string {
   const bib = newBib();
   for (const b of bibs) parseBib(b, bib);
   const asCited = new Map<string, string>();
@@ -166,19 +224,24 @@ export function bibToBbl(bibs: string[], cited: Cited): string {
   const parents = [...refs].filter(([, ref]) => ref.count >= 2);
   parents.sort(([, a], [, b]) => a.firstChild - b.firstChild);
   for (const [p] of parents) entries.push(bib.entries.get(p)!);
-  return plainBbl(entries, bib.entries, (lk) => asCited.get(lk) ?? bib.entries.get(lk)!.key);
+  // (the @preambles' text comes first, as BibTeX writes it: often a \newcommand the entries use. If a group in it is left
+  //  open, those whose own groups are closed, or none)
+  const pre = [bib.preamble, bib.preamble.filter((p) => closed(bblLines(p)))].map((ps) => bblLines(ps.join(""))).find(closed);
+  return (pre ? pre + "\n" : "") + plainBbl(entries, bib.entries, (lk) => asCited.get(lk) ?? bib.entries.get(lk)!.key, style, numbers);
 }
 
 /** The .bbl for a document's texts (its own and its included files'), the .bib files its \bibliography names read by
  * `read` (undefined for one not read; `crlfEnd`: its bytes end with CRLF, which its text, LF only, doesn't show): null if
  * none is. inputs.ts's engineInputs takes it as its `makeBbl`. */
 // (allAt: with all (\\nocite{*}), how many of keys come before it; none, all of them)
-export type Cited = { all: boolean; keys: string[]; over?: boolean; allAt?: number };
-/** `cited`: the keys a render cited (render.mjs's cites, \cite's through macros included), else those the texts show. */
+export type Cited = { all: boolean; keys: string[]; over?: boolean; allAt?: number; nat?: { style: string; numbers: boolean } | null };
+/** `cited`: the keys a render cited (render.mjs's cites, \cite's through macros included), and natbib's style there, else those the texts show. */
 export function bblFor(texts: string[], read: (name: string) => string | { text: string; crlfEnd?: boolean } | undefined, cited?: Cited): { bbl: string; cited: Cited } | null {
   // (a final CRLF put back: BibTeX reads the LF after the last CR as a line of its own, so the CR's line isn't the last;
   //  a text alone is what a worker from before #5734 reads, still open when this chunk is fetched after a deploy)
   const bibs = bibNames(texts).map(read).filter((k) => k !== undefined).map((k) => typeof k === "string" ? k : k.crlfEnd ? k.text.replace(/\n$/, "\r\n") : k.text);
-  const c = cited ?? citedKeys(texts);
-  return bibs.length ? { bbl: bibToBbl(bibs, c), cited: c } : null;
+  // (natbib's part: the render's, not known before its chunk is there)
+  const nat = cited?.nat !== undefined ? cited.nat : natGuess(texts), c = { ...(cited ?? citedKeys(texts)), nat };
+  const style = nat && !numberedElsewhere(texts) ? labelStyle(nat.style.replace(/\.bst$/, "")) : undefined;
+  return bibs.length ? { bbl: bibToBbl(bibs, c, style, nat?.numbers), cited: c } : null;
 }

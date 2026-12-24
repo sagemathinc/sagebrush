@@ -1,0 +1,328 @@
+bar color (1, 0, 0, 0.5) (['#ff7f7f', '#ff7f7f'], [-0.1, 2.1, 0.0, 2.1])
+bar color (1, 0, 0, 0.5) alpha (['#ff7f7f', '#ff7f7f'], [-0.1, 2.1, 0.0, 2.1])
+bar color ('r', 0.5) (['#ff7f7f', '#ff7f7f'], [-0.1, 2.1, 0.0, 2.1])
+bar color ('r', 0.5) alpha (['#ff7f7f', '#ff7f7f'], [-0.1, 2.1, 0.0, 2.1])
+bar color 'none' (['#ffffff', '#ffffff'], [-0.1, 2.1, 0.0, 2.1])
+bar color 'none' alpha (['#7f7f7f', '#7f7f7f'], [-0.1, 2.1, 0.0, 2.1])
+bar color ['g'] (['#008000', '#008000'], [-0.1, 2.1, 0.0, 2.1])
+bar color ['g'] alpha (['#7fbf7f', '#7fbf7f'], [-0.1, 2.1, 0.0, 2.1])
+bar color [(0, 0, 1, 0.5)] (['#7f7fff', '#7f7fff'], [-0.1, 2.1, 0.0, 2.1])
+bar color [(0, 0, 1, 0.5)] alpha (['#7f7fff', '#7f7fff'], [-0.1, 2.1, 0.0, 2.1])
+bar color array([[1, 0, 0]]) (['#ff0000', '#ff0000'], [-0.1, 2.1, 0.0, 2.1])
+bar color array([[1, 0, 0]]) alpha (['#ff7f7f', '#ff7f7f'], [-0.1, 2.1, 0.0, 2.1])
+bar color 'C2' (['#2ca02c', '#2ca02c'], [-0.1, 2.1, 0.0, 2.1])
+bar color 'C2' alpha (['#95cf95', '#95cf95'], [-0.1, 2.1, 0.0, 2.1])
+bar color ['r', 'g'] ValueError The 'color' keyword argument must have one color per dataset, but 1 datasets and 2 colors were provided
+bar color ['r', 'g'] alpha ValueError The 'color' keyword argument must have one color per dataset, but 1 datasets and 2 colors were provided
+bar color 'nope' ValueError 'nope' is not a valid color value.
+bar color 'nope' alpha ValueError 'nope' is not a valid color value.
+bar color [] ValueError The 'color' keyword argument must have one color per dataset, but 1 datasets and 0 colors were provided
+bar color [] alpha ValueError The 'color' keyword argument must have one color per dataset, but 1 datasets and 0 colors were provided
+bar color 3 TypeError object of type 'int' has no len()
+bar color 3 alpha TypeError object of type 'int' has no len()
+bar two {'facecolor': ['r']} (['#ff0000', '#ff0000', '#ff0000', '#ff0000'], [0.01, 1.99, 0.0, 2.1])
+bar two {'facecolor': ['r', 'g']} (['#ff0000', '#008000', '#ff0000', '#008000'], [0.01, 1.99, 0.0, 2.1])
+bar two {'fc': 'none'} (['#ffffff', '#ffffff', '#ffffff', '#ffffff'], [0.01, 1.99, 0.0, 2.1])
+bar two {'facecolor': 'none', 'alpha': 0.5} (['#ffffff', '#ffffff', '#ffffff', '#ffffff'], [0.01, 1.99, 0.0, 2.1])
+bar two {'facecolor': []} TypeError facecolor must not be an empty sequence
+bar two {'facecolor': (0, 1, 0, 0.5), 'alpha': 1} (['#00ff00', '#00ff00', '#00ff00', '#00ff00'], [0.01, 1.99, 0.0, 2.1])
+bar two {'color': ['r', 'g'], 'facecolor': 'b'} (['#0000ff', '#0000ff', '#0000ff', '#0000ff'], [0.01, 1.99, 0.0, 2.1])
+bar two {'color': ('r', 0.5)} (['#ff7f7f', '#ff7f7f', '#ff7f7f', '#ff7f7f'], [0.01, 1.99, 0.0, 2.1])
+bar two {'facecolor': 'nope'} ValueError 'nope' is not a valid color value.
+bar two {'color': ['r', 'g'], 'alpha': 0.25} (['#ffbfbf', '#bfdfbf', '#ffbfbf', '#bfdfbf'], [0.01, 1.99, 0.0, 2.1])
+bar two {'color': ['r', 'g', 'b']} ValueError The 'color' keyword argument must have one color per dataset, but 2 datasets and 3 colors were provided
+bar two {'color': 'rg'} ValueError 'rg' is not a valid color value.
+stepfilled color (1, 0, 0, 0.5) [('#ff000080', '#00000000', 1.0, 1, True)]
+stepfilled color (1, 0, 0, 0.5) alpha [('#ff000080', '#00000000', 1.0, 1, True)]
+stepfilled color ('r', 0.5) [('#ff000080', '#00000000', 1.0, 1, True)]
+stepfilled color ('r', 0.5) alpha [('#ff000080', '#00000000', 1.0, 1, True)]
+stepfilled color 'none' [('#00000000', '#00000000', 1.0, 1, True)]
+stepfilled color 'none' alpha [('#00000080', '#00000000', 1.0, 1, True)]
+stepfilled color ['g'] [('#008000ff', '#00000000', 1.0, 1, True)]
+stepfilled color ['g'] alpha [('#00800080', '#00000000', 1.0, 1, True)]
+stepfilled color [(0, 0, 1, 0.5)] [('#0000ff80', '#00000000', 1.0, 1, True)]
+stepfilled color [(0, 0, 1, 0.5)] alpha [('#0000ff80', '#00000000', 1.0, 1, True)]
+stepfilled color array([[1, 0, 0]]) [('#ff0000ff', '#00000000', 1.0, 1, True)]
+stepfilled color array([[1, 0, 0]]) alpha [('#ff000080', '#00000000', 1.0, 1, True)]
+stepfilled color 'C2' [('#2ca02cff', '#00000000', 1.0, 1, True)]
+stepfilled color 'C2' alpha [('#2ca02c80', '#00000000', 1.0, 1, True)]
+stepfilled color ['r', 'g'] ValueError The 'color' keyword argument must have one color per dataset, but 1 datasets and 2 colors were provided
+stepfilled color ['r', 'g'] alpha ValueError The 'color' keyword argument must have one color per dataset, but 1 datasets and 2 colors were provided
+stepfilled color 'nope' ValueError 'nope' is not a valid color value.
+stepfilled color 'nope' alpha ValueError 'nope' is not a valid color value.
+stepfilled color [] ValueError The 'color' keyword argument must have one color per dataset, but 1 datasets and 0 colors were provided
+stepfilled color [] alpha ValueError The 'color' keyword argument must have one color per dataset, but 1 datasets and 0 colors were provided
+stepfilled color 3 TypeError object of type 'int' has no len()
+stepfilled color 3 alpha TypeError object of type 'int' has no len()
+stepfilled two {'facecolor': ['r']} [('#ff0000ff', '#00000000', 1.0, 1, True), ('#ff0000ff', '#00000000', 1.0, 1, True)]
+stepfilled two {'facecolor': ['r', 'g']} [('#ff0000ff', '#00000000', 1.0, 1, True), ('#008000ff', '#00000000', 1.0, 1, True)]
+stepfilled two {'fc': 'none'} [('#00000000', '#00000000', 1.0, 1, True), ('#00000000', '#00000000', 1.0, 1, True)]
+stepfilled two {'facecolor': 'none', 'alpha': 0.5} [('#00000000', '#00000000', 1.0, 1, True), ('#00000000', '#00000000', 1.0, 1, True)]
+stepfilled two {'facecolor': []} TypeError facecolor must not be an empty sequence
+stepfilled two {'facecolor': (0, 1, 0, 0.5), 'alpha': 1} [('#00ff00ff', '#00000000', 1.0, 1, True), ('#00ff00ff', '#00000000', 1.0, 1, True)]
+stepfilled two {'color': ['r', 'g'], 'facecolor': 'b'} [('#0000ffff', '#00000000', 1.0, 1, True), ('#0000ffff', '#00000000', 1.0, 1, True)]
+stepfilled two {'color': ('r', 0.5)} [('#ff000080', '#00000000', 1.0, 1, True), ('#ff000080', '#00000000', 1.0, 1, True)]
+stepfilled two {'facecolor': 'nope'} ValueError 'nope' is not a valid color value.
+stepfilled two {'color': ['r', 'g'], 'alpha': 0.25} [('#ff000040', '#00000000', 1.0, 1, True), ('#00800040', '#00000000', 1.0, 1, True)]
+stepfilled two {'color': ['r', 'g', 'b']} ValueError The 'color' keyword argument must have one color per dataset, but 2 datasets and 3 colors were provided
+stepfilled two {'color': 'rg'} ValueError 'rg' is not a valid color value.
+step color (1, 0, 0, 0.5) [('#ff000000', '#ff000080', 1.0, 2, False)]
+step color (1, 0, 0, 0.5) alpha [('#ff000000', '#ff000080', 1.0, 2, False)]
+step color ('r', 0.5) [('#ff000000', '#ff000080', 1.0, 2, False)]
+step color ('r', 0.5) alpha [('#ff000000', '#ff000080', 1.0, 2, False)]
+step color 'none' [('#00000000', '#00000000', 1.0, 2, False)]
+step color 'none' alpha [('#00000000', '#00000080', 1.0, 2, False)]
+step color ['g'] [('#00800000', '#008000ff', 1.0, 2, False)]
+step color ['g'] alpha [('#00800000', '#00800080', 1.0, 2, False)]
+step color [(0, 0, 1, 0.5)] [('#0000ff00', '#0000ff80', 1.0, 2, False)]
+step color [(0, 0, 1, 0.5)] alpha [('#0000ff00', '#0000ff80', 1.0, 2, False)]
+step color array([[1, 0, 0]]) [('#ff000000', '#ff0000ff', 1.0, 2, False)]
+step color array([[1, 0, 0]]) alpha [('#ff000000', '#ff000080', 1.0, 2, False)]
+step color 'C2' [('#2ca02c00', '#2ca02cff', 1.0, 2, False)]
+step color 'C2' alpha [('#2ca02c00', '#2ca02c80', 1.0, 2, False)]
+step color ['r', 'g'] ValueError The 'color' keyword argument must have one color per dataset, but 1 datasets and 2 colors were provided
+step color ['r', 'g'] alpha ValueError The 'color' keyword argument must have one color per dataset, but 1 datasets and 2 colors were provided
+step color 'nope' ValueError 'nope' is not a valid color value.
+step color 'nope' alpha ValueError 'nope' is not a valid color value.
+step color [] ValueError The 'color' keyword argument must have one color per dataset, but 1 datasets and 0 colors were provided
+step color [] alpha ValueError The 'color' keyword argument must have one color per dataset, but 1 datasets and 0 colors were provided
+step color 3 TypeError object of type 'int' has no len()
+step color 3 alpha TypeError object of type 'int' has no len()
+step two {'facecolor': ['r']} [('#ff000000', '#1f77b4ff', 1.0, 2, False), ('#ff000000', '#ff7f0eff', 1.0, 2, False)]
+step two {'facecolor': ['r', 'g']} [('#ff000000', '#1f77b4ff', 1.0, 2, False), ('#00800000', '#ff7f0eff', 1.0, 2, False)]
+step two {'fc': 'none'} [('#00000000', '#1f77b4ff', 1.0, 2, False), ('#00000000', '#ff7f0eff', 1.0, 2, False)]
+step two {'facecolor': 'none', 'alpha': 0.5} [('#00000000', '#1f77b480', 1.0, 2, False), ('#00000000', '#ff7f0e80', 1.0, 2, False)]
+step two {'facecolor': []} TypeError facecolor must not be an empty sequence
+step two {'facecolor': (0, 1, 0, 0.5), 'alpha': 1} [('#00ff0000', '#1f77b4ff', 1.0, 2, False), ('#00ff0000', '#ff7f0eff', 1.0, 2, False)]
+step two {'color': ['r', 'g'], 'facecolor': 'b'} [('#0000ff00', '#ff0000ff', 1.0, 2, False), ('#0000ff00', '#008000ff', 1.0, 2, False)]
+step two {'color': ('r', 0.5)} [('#ff000000', '#ff000080', 1.0, 2, False), ('#ff000000', '#ff000080', 1.0, 2, False)]
+step two {'facecolor': 'nope'} ValueError 'nope' is not a valid color value.
+step two {'color': ['r', 'g'], 'alpha': 0.25} [('#ff000000', '#ff000040', 1.0, 2, False), ('#00800000', '#00800040', 1.0, 2, False)]
+step two {'color': ['r', 'g', 'b']} ValueError The 'color' keyword argument must have one color per dataset, but 2 datasets and 3 colors were provided
+step two {'color': 'rg'} ValueError 'rg' is not a valid color value.
+cycle 3 {} (1.0, 0.4980392156862745, 0.054901960784313725)
+cycle 3 {'facecolor': 'r'} (1.0, 0.4980392156862745, 0.054901960784313725)
+cycle 3 {'color': 'r'} (0.12156862745098039, 0.4666666666666667, 0.7058823529411765)
+cycle 3 {'histtype': 'step', 'ec': 'r'} (1.0, 0.4980392156862745, 0.054901960784313725)
+cycle 2 {} (0.17254901960784313, 0.6274509803921569, 0.17254901960784313)
+cycle 2 {'facecolor': 'r'} (0.17254901960784313, 0.6274509803921569, 0.17254901960784313)
+cycle 2 {'color': 'r'} (0.12156862745098039, 0.4666666666666667, 0.7058823529411765)
+cycle 2 {'histtype': 'step', 'ec': 'r'} (0.17254901960784313, 0.6274509803921569, 0.17254901960784313)
+data [2.0, 1.0]
+data named plt {} ([3.0, 3.0], [])
+data named plt {'label': 'l'} ([3.0, 3.0], ['l'])
+data named plt {'histtype': 'step'} ([3.0, 3.0], [])
+data named ax {} ([3.0, 3.0], ['v'])
+data named ax {'label': 'l'} ([3.0, 3.0], ['l'])
+data named ax {'histtype': 'step'} ([3.0, 3.0], ['v'])
+bar 3 {'foo': None} AttributeError Rectangle.set() got an unexpected keyword argument 'foo'
+bar 2 {'foo': None} AttributeError Rectangle.set() got an unexpected keyword argument 'foo'
+bar 3 {'foo': 1} AttributeError Rectangle.set() got an unexpected keyword argument 'foo'
+bar 2 {'foo': 1} AttributeError Rectangle.set() got an unexpected keyword argument 'foo'
+bar 3 {'antialiaseds': True} AttributeError Rectangle.set() got an unexpected keyword argument 'antialiaseds'
+bar 2 {'antialiaseds': True} AttributeError Rectangle.set() got an unexpected keyword argument 'antialiaseds'
+bar 3 {'aa': True} ok
+bar 2 {'aa': True} ok
+bar 3 {'fc': 'r', 'facecolor': 'r'} TypeError Got both 'fc' and 'facecolor', which are aliases of one another
+bar 2 {'fc': 'r', 'facecolor': 'r'} TypeError Got both 'fc' and 'facecolor', which are aliases of one another
+bar 3 {'lw': 1, 'linewidth': 1} TypeError Got both 'lw' and 'linewidth', which are aliases of one another
+bar 2 {'lw': 1, 'linewidth': 1} TypeError Got both 'lw' and 'linewidth', which are aliases of one another
+bar 3 {'ls': '-', 'linestyle': '-'} TypeError Got both 'ls' and 'linestyle', which are aliases of one another
+bar 2 {'ls': '-', 'linestyle': '-'} TypeError Got both 'ls' and 'linestyle', which are aliases of one another
+bar 3 {'ec': 'r', 'edgecolor': 'r'} TypeError Got both 'ec' and 'edgecolor', which are aliases of one another
+bar 2 {'ec': 'r', 'edgecolor': 'r'} TypeError Got both 'ec' and 'edgecolor', which are aliases of one another
+bar 3 {'ls': 'foo'} ValueError Do not know how to convert 'foo' to dashes
+bar 2 {'ls': 'foo'} ValueError Do not know how to convert 'foo' to dashes
+bar 3 {'ls': ''} ok
+bar 2 {'ls': ''} ok
+bar 3 {'ls': ['--', 'foo']} ValueError Do not know how to convert ['--', 'foo'] to dashes
+bar 2 {'ls': ['--', 'foo']} ValueError Do not know how to convert ['--', 'foo'] to dashes
+bar 3 {'ls': []} TypeError linestyle must not be an empty sequence
+bar 2 {'ls': []} TypeError linestyle must not be an empty sequence
+bar 3 {'lw': [2, 'wrong']} ok
+bar 2 {'lw': [2, 'wrong']} ValueError could not convert string to float: np.str_('wrong')
+bar 3 {'lw': ['wrong', 2]} ValueError could not convert string to float: np.str_('wrong')
+bar 2 {'lw': ['wrong', 2]} ValueError could not convert string to float: np.str_('wrong')
+bar 3 {'lw': []} TypeError linewidth must not be an empty sequence
+bar 2 {'lw': []} TypeError linewidth must not be an empty sequence
+bar 3 {'lw': '3'} ok
+bar 2 {'lw': '3'} ok
+bar 3 {'ec': []} TypeError edgecolor must not be an empty sequence
+bar 2 {'ec': []} TypeError edgecolor must not be an empty sequence
+bar 3 {'ec': 'nope'} ValueError 'nope' is not a valid color value.
+bar 2 {'ec': 'nope'} ValueError 'nope' is not a valid color value.
+bar 3 {'alpha': 2} ValueError alpha (2) is outside 0-1 range
+bar 2 {'alpha': 2} ValueError alpha (2) is outside 0-1 range
+bar 3 {'alpha': [0.3, 0.6]} TypeError alpha must be numeric or None, not <class 'list'>
+bar 2 {'alpha': [0.3, 0.6]} TypeError alpha must be numeric or None, not <class 'list'>
+bar 3 {'alpha': 'a'} TypeError alpha must be numeric or None, not <class 'str'>
+bar 2 {'alpha': 'a'} TypeError alpha must be numeric or None, not <class 'str'>
+bar 3 {'ls': (0, (1, 2))} ok
+bar 2 {'ls': (0, (1, 2))} ok
+bar 3 {'zorder': 9} ok
+bar 2 {'zorder': 9} ok
+bar 3 {'hatch': []} TypeError hatch must not be an empty sequence
+bar 2 {'hatch': []} TypeError hatch must not be an empty sequence
+bar 3 {'visible': False} ok
+bar 2 {'visible': False} ok
+bar 3 {'clip_on': False} ok
+bar 2 {'clip_on': False} ok
+step 3 {'foo': None} AttributeError Polygon.set() got an unexpected keyword argument 'foo'
+step 2 {'foo': None} AttributeError Polygon.set() got an unexpected keyword argument 'foo'
+step 3 {'foo': 1} AttributeError Polygon.set() got an unexpected keyword argument 'foo'
+step 2 {'foo': 1} AttributeError Polygon.set() got an unexpected keyword argument 'foo'
+step 3 {'antialiaseds': True} AttributeError Polygon.set() got an unexpected keyword argument 'antialiaseds'
+step 2 {'antialiaseds': True} AttributeError Polygon.set() got an unexpected keyword argument 'antialiaseds'
+step 3 {'aa': True} ok
+step 2 {'aa': True} ok
+step 3 {'fc': 'r', 'facecolor': 'r'} TypeError Got both 'fc' and 'facecolor', which are aliases of one another
+step 2 {'fc': 'r', 'facecolor': 'r'} TypeError Got both 'fc' and 'facecolor', which are aliases of one another
+step 3 {'lw': 1, 'linewidth': 1} TypeError Got both 'lw' and 'linewidth', which are aliases of one another
+step 2 {'lw': 1, 'linewidth': 1} TypeError Got both 'lw' and 'linewidth', which are aliases of one another
+step 3 {'ls': '-', 'linestyle': '-'} TypeError Got both 'ls' and 'linestyle', which are aliases of one another
+step 2 {'ls': '-', 'linestyle': '-'} TypeError Got both 'ls' and 'linestyle', which are aliases of one another
+step 3 {'ec': 'r', 'edgecolor': 'r'} TypeError Got both 'ec' and 'edgecolor', which are aliases of one another
+step 2 {'ec': 'r', 'edgecolor': 'r'} TypeError Got both 'ec' and 'edgecolor', which are aliases of one another
+step 3 {'ls': 'foo'} ValueError Do not know how to convert 'foo' to dashes
+step 2 {'ls': 'foo'} ValueError Do not know how to convert 'foo' to dashes
+step 3 {'ls': ''} ok
+step 2 {'ls': ''} ok
+step 3 {'ls': ['--', 'foo']} ValueError Do not know how to convert ['--', 'foo'] to dashes
+step 2 {'ls': ['--', 'foo']} ValueError Do not know how to convert ['--', 'foo'] to dashes
+step 3 {'ls': []} TypeError linestyle must not be an empty sequence
+step 2 {'ls': []} TypeError linestyle must not be an empty sequence
+step 3 {'lw': [2, 'wrong']} ok
+step 2 {'lw': [2, 'wrong']} ValueError could not convert string to float: np.str_('wrong')
+step 3 {'lw': ['wrong', 2]} ValueError could not convert string to float: np.str_('wrong')
+step 2 {'lw': ['wrong', 2]} ValueError could not convert string to float: np.str_('wrong')
+step 3 {'lw': []} TypeError linewidth must not be an empty sequence
+step 2 {'lw': []} TypeError linewidth must not be an empty sequence
+step 3 {'lw': '3'} ok
+step 2 {'lw': '3'} ok
+step 3 {'ec': []} TypeError edgecolor must not be an empty sequence
+step 2 {'ec': []} TypeError edgecolor must not be an empty sequence
+step 3 {'ec': 'nope'} ValueError 'nope' is not a valid color value.
+step 2 {'ec': 'nope'} ValueError 'nope' is not a valid color value.
+step 3 {'alpha': 2} ValueError alpha (2) is outside 0-1 range
+step 2 {'alpha': 2} ValueError alpha (2) is outside 0-1 range
+step 3 {'alpha': [0.3, 0.6]} TypeError alpha must be numeric or None, not <class 'list'>
+step 2 {'alpha': [0.3, 0.6]} TypeError alpha must be numeric or None, not <class 'list'>
+step 3 {'alpha': 'a'} TypeError alpha must be numeric or None, not <class 'str'>
+step 2 {'alpha': 'a'} TypeError alpha must be numeric or None, not <class 'str'>
+step 3 {'ls': (0, (1, 2))} ok
+step 2 {'ls': (0, (1, 2))} ok
+step 3 {'zorder': 9} ok
+step 2 {'zorder': 9} ok
+step 3 {'hatch': []} TypeError hatch must not be an empty sequence
+step 2 {'hatch': []} TypeError hatch must not be an empty sequence
+step 3 {'visible': False} ok
+step 2 {'visible': False} ok
+step 3 {'clip_on': False} ok
+step 2 {'clip_on': False} ok
+props {} [('#1f77b400', '#1f77b4ff', 1.0, 2, False), ('#ff7f0e00', '#ff7f0eff', 1.0, 2, False)]
+props {'zorder': 9} [('#1f77b400', '#1f77b4ff', 1.0, 9, False), ('#ff7f0e00', '#ff7f0eff', 1.0, 9, False)]
+props {'zorder': None} [('#1f77b400', '#1f77b4ff', 1.0, 1, False), ('#ff7f0e00', '#ff7f0eff', 1.0, 1, False)]
+props {'lw': [1, 4]} [('#1f77b400', '#1f77b4ff', 1.0, 2, False), ('#ff7f0e00', '#ff7f0eff', 4.0, 2, False)]
+props {'lw': [None, 4]} [('#1f77b400', '#1f77b4ff', 1.0, 2, False), ('#ff7f0e00', '#ff7f0eff', 4.0, 2, False)]
+props {'lw': array([2, 3])} [('#1f77b400', '#1f77b4ff', 2.0, 2, False), ('#ff7f0e00', '#ff7f0eff', 3.0, 2, False)]
+props {'ec': ['r', 'none']} [('#1f77b400', '#ff0000ff', 1.0, 2, False), ('#ff7f0e00', '#00000000', 1.0, 2, False)]
+props {'fill': True} [('#1f77b4ff', '#1f77b4ff', 1.0, 2, True), ('#ff7f0eff', '#ff7f0eff', 1.0, 2, True)]
+props {'histtype': 'stepfilled', 'fill': False} [('#1f77b400', '#000000ff', 1.0, 1, False), ('#ff7f0e00', '#000000ff', 1.0, 1, False)]
+props {'ec': 'k', 'alpha': 0.5} [('#1f77b400', '#00000080', 1.0, 2, False), ('#ff7f0e00', '#00000080', 1.0, 2, False)]
+props {'histtype': 'stepfilled', 'zorder': 3} [('#1f77b4ff', '#00000000', 1.0, 3, True), ('#ff7f0eff', '#00000000', 1.0, 3, True)]
+dashes ['--', ':'] [(0.0, [3.7, 1.6]), (0.0, [1.0, 1.65])]
+dashes bar ['--', ':'] ok
+dashes array(['--', ':'], dtype='<U2') [(0.0, [3.7, 1.6]), (0.0, [1.0, 1.65])]
+dashes bar array(['--', ':'], dtype='<U2') ok
+dashes '--' [(0.0, [3.7, 1.6]), (0.0, [3.7, 1.6])]
+dashes bar '--' ok
+dashes 'none' [(0.0, None), (0.0, None)]
+dashes bar 'none' ok
+dashes (0, (1, 2)) [(0.0, [1.0, 2.0]), (0.0, [1.0, 2.0])]
+dashes bar (0, (1, 2)) ok
+dashes [(0, (1, 2)), '-.'] [(0.0, [1.0, 2.0]), (0.0, [6.4, 1.6, 1.0, 1.6])]
+dashes bar [(0, (1, 2)), '-.'] ok
+rwidth [0.5, 1, 0.25] bar 3 [0.13125, 2.74375, 0.0, 2.1]
+rwidth [0.5, 1, 0.25] bar 2 [0.13125, 2.74375, 0.0, 2.1]
+rwidth [0.5, 1, 0.25] step 3 [-0.15, 3.15, 0.0, 2.1]
+rwidth [0.5, 1, 0.25] step 2 [-0.15, 3.15, 0.0, 2.1]
+rwidth [0.5, 1, 0.25] barstacked 3 [0.13125, 2.74375, 0.0, 2.1]
+rwidth [0.5, 1, 0.25] barstacked 2 [0.13125, 2.74375, 0.0, 3.15]
+rwidth 0 bar 3 [0.45, 1.55, 0.0, 2.1]
+rwidth 0 bar 2 [0.45, 1.55, 0.0, 2.1]
+rwidth 0 step 3 [-0.15, 3.15, 0.0, 2.1]
+rwidth 0 step 2 [-0.15, 3.15, 0.0, 2.1]
+rwidth 0 barstacked 3 [0.45, 1.55, 0.0, 2.1]
+rwidth 0 barstacked 2 [0.45, 1.55, 0.0, 3.15]
+rwidth -1 bar 3 [0.45, 1.55, 0.0, 2.1]
+rwidth -1 bar 2 [0.45, 1.55, 0.0, 2.1]
+rwidth -1 step 3 [-0.15, 3.15, 0.0, 2.1]
+rwidth -1 step 2 [-0.15, 3.15, 0.0, 2.1]
+rwidth -1 barstacked 3 [0.45, 1.55, 0.0, 2.1]
+rwidth -1 barstacked 2 [0.45, 1.55, 0.0, 3.15]
+rwidth 2 bar 3 [-0.15, 3.15, 0.0, 2.1]
+rwidth 2 bar 2 [-0.15, 3.15, 0.0, 2.1]
+rwidth 2 step 3 [-0.15, 3.15, 0.0, 2.1]
+rwidth 2 step 2 [-0.15, 3.15, 0.0, 2.1]
+rwidth 2 barstacked 3 [-0.15, 3.15, 0.0, 2.1]
+rwidth 2 barstacked 2 [-0.15, 3.15, 0.0, 3.15]
+rwidth [1] bar 3 [-0.15, 3.15, 0.0, 2.1]
+rwidth [1] bar 2 [-0.15, 3.15, 0.0, 2.1]
+rwidth [1] step 3 [-0.15, 3.15, 0.0, 2.1]
+rwidth [1] step 2 [-0.15, 3.15, 0.0, 2.1]
+rwidth [1] barstacked 3 [-0.15, 3.15, 0.0, 2.1]
+rwidth [1] barstacked 2 [-0.15, 3.15, 0.0, 3.15]
+rwidth [1, 2] bar 3 ValueError operands could not be broadcast together with shapes (2,) (3,) 
+rwidth [1, 2] bar 2 ValueError operands could not be broadcast together with shapes (2,) (3,) 
+rwidth [1, 2] step 3 [-0.15, 3.15, 0.0, 2.1]
+rwidth [1, 2] step 2 [-0.15, 3.15, 0.0, 2.1]
+rwidth [1, 2] barstacked 3 ValueError operands could not be broadcast together with shapes (2,) (3,) 
+rwidth [1, 2] barstacked 2 ValueError operands could not be broadcast together with shapes (2,) (3,) 
+rwidth array([0.5, 0. , 1. ]) bar 3 [0.1125, 3.1375, 0.0, 2.1]
+rwidth array([0.5, 0. , 1. ]) bar 2 [0.1125, 3.1375, 0.0, 2.1]
+rwidth array([0.5, 0. , 1. ]) step 3 [-0.15, 3.15, 0.0, 2.1]
+rwidth array([0.5, 0. , 1. ]) step 2 [-0.15, 3.15, 0.0, 2.1]
+rwidth array([0.5, 0. , 1. ]) barstacked 3 [0.1125, 3.1375, 0.0, 2.1]
+rwidth array([0.5, 0. , 1. ]) barstacked 2 [0.1125, 3.1375, 0.0, 3.15]
+rwidth 0.5 bar 3 [0.125, 2.875, 0.0, 2.1]
+rwidth 0.5 bar 2 [0.125, 2.875, 0.0, 2.1]
+rwidth 0.5 step 3 [-0.15, 3.15, 0.0, 2.1]
+rwidth 0.5 step 2 [-0.15, 3.15, 0.0, 2.1]
+rwidth 0.5 barstacked 3 [0.125, 2.875, 0.0, 2.1]
+rwidth 0.5 barstacked 2 [0.125, 2.875, 0.0, 3.15]
+empty bins [-0.2, 4.2]
+log vertical {'color': 'k'} ([-0.1, 2.1, 1.0, 2.0], ['#000000', '#000000', '#000000', '#000000', '#000000', '#ffffff'])
+log horizontal {'color': 'k'} ([1.0, 2.0, -0.1, 2.1], ['#000000', '#000000', '#000000', '#000000', '#ffffff', '#000000'])
+log vertical {'color': 'w', 'edgecolor': 'r', 'lw': 40} ([-0.1, 2.1, 1.0, 2.0], ['#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ff0000'])
+log horizontal {'color': 'w', 'edgecolor': 'r', 'lw': 40} ([1.0, 2.0, -0.1, 2.1], ['#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ff0000', '#ffffff'])
+edge ink [17.5, 12.7, 6.9, 0.0, 17.5, 9.2]
+marker '1' [3.9, 3.9, 2.2, 2.2]
+marker '2' [2.2, 2.2, 3.9, 3.9]
+marker '3' [2.2, 3.9, 2.2, 3.9]
+marker '4' [3.9, 2.2, 3.9, 2.2]
+marker '8' [20.7, 20.7, 20.7, 20.7]
+marker '+' [4.1, 4.1, 4.1, 4.1]
+marker 'x' [5.9, 5.9, 5.9, 5.9]
+marker 'p' [18.1, 18.1, 17.3, 17.3]
+marker 'h' [19.0, 19.1, 19.1, 19.3]
+marker 'H' [19.0, 19.1, 19.1, 19.3]
+marker 'P' [18.0, 18.0, 18.0, 18.0]
+marker 'X' [20.0, 20.0, 20.0, 20.0]
+marker ' ' [0.0, 0.0, 0.0, 0.0]
+rc marker 'b-' ('#0000ff', 'None', '-')
+rc marker 'b' ('#0000ff', 's', '-')
+rc marker 'o' ('#1f77b4', 'o', 'None')
+rc marker 'C1' ('#ff7f0e', 's', '-')
+rc marker ':' ('#1f77b4', 'None', ':')
+rc marker 'b ' ('#0000ff', 'None', 'None')
+rc marker '' ('#1f77b4', 'None', '-')
+rc marker given ('#0000ff', 'o', '-')
+  'qq' is not a valid format string (unrecognized character 'q') refused later ([0.0, 1.0], '#1f77b4')
+  'qq' is not a valid format string (unrecognized character 'q') refused later, a color taken ([0.0, 1.0], '#ff7f0e')
+  'qq' is not a valid format string (unrecognized character 'q') refused before its data ([0.0, 1.0], '#1f77b4')
+  'qq' is not a valid format string (unrecognized character 'q') refused with a color ([0.0, 1.0], '#1f77b4')
+fill 'qq' ValueError 'qq' is not a valid format string (unrecognized character 'q')
+fill '' ['#008000', '#1f77b4']
+fill 'r' ['#008000', '#ff0000']
+fill 'g--' ['#008000', '#008000']
+fill 'o' ['#008000', '#1f77b4']

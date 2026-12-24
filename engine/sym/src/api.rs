@@ -427,13 +427,20 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
         }),
         "parse" => one_(crate::parse::parse(arg(0))),
         // arithmetic
-        "add" => one_(add2(&d(arg(0)), &d(arg(1)))),
-        "sub" => one_(sub(&d(arg(0)), &d(arg(1)))),
-        "mul" => one_(mul2(&d(arg(0)), &d(arg(1)))),
-        "div" => one_(div(&d(arg(0)), &d(arg(1)))),
-        "pow" => one_(pow(&d(arg(0)), &d(arg(1)))),
-        "neg" => one_(neg(&d(arg(0)))),
+        "add" | "sub" | "mul" | "div" | "pow" => {
+            let (x, y) = (d(arg(0)), d(arg(1)));
+            one_(crate::infarith::arith(op, &x, &y).unwrap_or_else(|| match op {
+                "add" => add2(&x, &y),
+                "sub" => sub(&x, &y),
+                "mul" => mul2(&x, &y),
+                "div" => div(&x, &y),
+                _ => pow(&x, &y),
+            }))
+        }
+        "neg" => one_(crate::infarith::minus(&d(arg(0)))),
         "fun" => one_(crate::parse::call(arg(0), a[1..].iter().map(|s| d(s)).collect())),
+        // the name function(name) gives its calls: never a built-in's
+        "formal_name" => vec![crate::func::formal_name(arg(0))],
         "rel" => {
             let r = match arg(0) {
                 "==" => Rel::Eq,
@@ -453,6 +460,8 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
         "operator" => {
             let e = d(arg(0));
             let (tag, ch): (String, Vec<Expr>) = match &e.kind {
+                // (an infinity in a direction has no operands, as in Sage)
+                _ if crate::infarith::directed(&e).is_some() => ("constant".into(), vec![]),
                 Kind::Num(Num::Mp(_)) => ("mp".into(), vec![]),
                 Kind::Num(Num::Mpc(_)) => ("mpc".into(), vec![]),
                 Kind::Num(n) => (if n.is_exact() { if n.is_real() { "rational" } else { "complex" } } else { "float" }.into(), vec![]),
@@ -461,6 +470,9 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
                 Kind::Add(v) => ("add".into(), v.clone()),
                 Kind::Mul(v) => ("mul".into(), v.clone()),
                 Kind::Pow(b, x) => ("pow".into(), vec![b.clone(), x.clone()]),
+                // (a formal function by the name it carries, fun:@sin for
+                // function('sin'): never taken for the built-in)
+                Kind::Fun(Fun::User(n) | Fun::Deriv(n, _), v) => (format!("fun:{}", n), v.clone()),
                 Kind::Fun(f, v) => (format!("fun:{}", f.name()), v.clone()),
                 Kind::Rel(r, x, y) => (format!("rel:{:?}", r), vec![x.clone(), y.clone()]),
             };
@@ -522,21 +534,21 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
         }
         // calculus
         "diff" => one_(crate::diff::diff_n(&d(arg(0)), arg(1), a.get(2).map_or(1, |s| crate::diff::derivative_count(&crate::parse::parse(s))))),
-        "expand" => one_(crate::expand::expand(&d(arg(0)))),
-        "factor" => one_(crate::simplify::factor(&d(arg(0)))),
-        "simplify_rational" => one_(crate::simplify::simplify_rational(&d(arg(0)))),
-        "simplify_trig" => one_(crate::simplify::simplify_trig(&d(arg(0)))),
-        "expand_trig" => one_(crate::rewrite::expand_trig(&d(arg(0)))),
-        "reduce_trig" => one_(crate::rewrite::reduce_trig(&d(arg(0)))),
+        "expand" => one_(crate::infarith::kept(&d(arg(0)), crate::expand::expand)),
+        "factor" => one_(crate::infarith::kept(&d(arg(0)), crate::simplify::factor)),
+        "simplify_rational" => one_(crate::infarith::kept(&d(arg(0)), crate::simplify::simplify_rational)),
+        "simplify_trig" => one_(crate::infarith::kept(&d(arg(0)), crate::simplify::simplify_trig)),
+        "expand_trig" => one_(crate::infarith::kept(&d(arg(0)), crate::rewrite::expand_trig)),
+        "reduce_trig" => one_(crate::infarith::kept(&d(arg(0)), crate::rewrite::reduce_trig)),
         "expand_log" => one_(crate::rewrite::expand_log(&d(arg(0)), a.get(1).copied() != Some("powers"))),
-        "simplify_log" => one_(crate::rewrite::simplify_log(&d(arg(0)))),
-        "canonicalize_radical" => one_(crate::rewrite::canonicalize_radical(&d(arg(0)))),
-        "simplify_factorial" => one_(crate::rewrite::simplify_factorial(&d(arg(0)))),
+        "simplify_log" => one_(crate::infarith::kept(&d(arg(0)), crate::rewrite::simplify_log)),
+        "canonicalize_radical" => one_(crate::infarith::kept(&d(arg(0)), crate::rewrite::canonicalize_radical)),
+        "simplify_factorial" => one_(crate::infarith::kept(&d(arg(0)), crate::rewrite::simplify_factorial)),
         "partial_fraction" => match crate::rewrite::partial_fraction(&d(arg(0)), arg(1)) {
             Some(r) => one_(r),
             None => crate::err::not_implemented("partial_fraction: only rational functions with rational coefficients are implemented in sagebrush yet"),
         },
-        "simplify_full" => one_(crate::simplify::simplify_full(&d(arg(0)))),
+        "simplify_full" => one_(crate::infarith::kept(&d(arg(0)), crate::simplify::simplify_full)),
         "together" => {
             let (n, q) = crate::simplify::together(&d(arg(0)));
             one_(div(&crate::expand::expand(&n), &crate::expand::expand(&q)))
@@ -616,8 +628,11 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
             Some(c) => c.iter().map(encode).collect(),
             None => crate::err::value_error("not a polynomial"),
         },
-        "numerator" => one_(numer_denom(&d(arg(0))).0),
-        "denominator" => one_(numer_denom(&d(arg(0))).1),
+        "numerator" => one_(crate::infarith::kept(&d(arg(0)), |e| numer_denom(e).0)),
+        "denominator" => {
+            let e = d(arg(0));
+            one_(if crate::infarith::directed(&e).is_some() { one() } else { numer_denom(&e).1 })
+        }
         // the certified sign of a real constant: "1", "-1", "0", or "" if not established
         "const_sign" => {
             let e = d(arg(0));
@@ -636,8 +651,16 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
         }
         "is_zero" => {
             let e = d(arg(0));
-            let z = e.is_zero() || crate::simplify::simplify_full(&e).is_zero();
-            vec![(z as u8).to_string()]
+            vec![(crate::zero::is_zero(&e) as u8).to_string()]
+        }
+        "zero_status" => {
+            // "1" proved identically zero, "0" proved not identically zero,
+            // "" not decided
+            vec![match crate::zero::zero_test(&d(arg(0))) {
+                crate::zero::Zero::Proved => "1".to_string(),
+                crate::zero::Zero::Nonzero => "0".to_string(),
+                crate::zero::Zero::Unknown => String::new(),
+            }]
         }
         _ => crate::err::value_error(format!("unknown operation {}", op)),
     }

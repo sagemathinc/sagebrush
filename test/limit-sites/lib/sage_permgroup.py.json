@@ -4,6 +4,24 @@
   "owner": "permutation groups",
   "reason": "PermutationGroup.is_isomorphic: groups of order above _ISO_MAX (5040), or a search past _ISO_STEPS, are refused as not available yet (never guessed)"
  },
+ "lib/sage_permgroup.py :: PermutationGroup.cayley_graph :: elts = [self._elt(g) for g in self._q(\"elements\", limit=int(self.order()))] #0": {
+  "class": "none",
+  "owner": "Sage groups",
+  "reason": "Enumerate the exact group order for the graph vertex set."
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.cycle_index :: counts = self.cycle_type_counts(limit=order, samples=0) #0": {
+  "class": "none",
+  "owner": "Sage groups",
+  "reason": "Pass the exact group order to the engine to exclude sampling."
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.cycle_index :: raise NotImplementedError(\"cycle_index requires exact cycle counts\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups"
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.group_id :: raise NotImplementedError(\"group_id for this permutation group\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups"
+ },
  "lib/sage_permgroup.py :: PermutationGroup.is_isomorphic :: if n > _ISO_MAX: #0": {
   "class": "coverage",
   "owner": "permutation groups",
@@ -23,6 +41,21 @@
   "class": "coverage",
   "owner": "permutation groups",
   "reason": "PermutationGroup.is_isomorphic: groups of order above _ISO_MAX (5040), or a search past _ISO_STEPS, are refused as not available yet (never guessed)"
+ },
+ "lib/sage_permgroup.py :: PermutationGroupElement.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self._parent, other.parent())) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for a vector beside a permutation, Sage's coercion message; refuses nothing for size"
+ },
+ "lib/sage_permgroup.py :: PermutationGroupElement.__pow__ :: TypeError: unsupported operand parent(s) for ^: 'Symmetric group of order 4! as a permutation group' and 'Rational Field' #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for an exponent that is no integer, Sage's coercion message; refuses nothing for size"
+ },
+ "lib/sage_permgroup.py :: PermutationGroupElement.__pow__ :: raise TypeError(\"unsupported operand parent(s) for ^: '%s' and '%s'\" % (parent(self), parent(k))) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for an exponent that is no integer, Sage's coercion message; refuses nothing for size"
  },
  "lib/sage_permgroup.py :: _Projective.__init__ :: _projective_budget(\"Projective points and generators\", 1024 * degree) #0": {
   "class": "2",
@@ -132,9 +165,9 @@
   "owner": "permutation groups",
   "reason": "Projective points, transversals and enumeration each check a quarter of the session heap before allocation."
  },
- "lib/sage_permgroup.py :: SymmetricGroup.__new__ :: raise NotImplementedError(\"only the domain 1..n is supported\") #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "Permutation groups only support the domain 1 through n."
+ "lib/sage_permgroup.py :: _whole_decimals :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "permutation groups",
+  "reason": "a symbolic degree without a numerical value is not taken for an integer; the constructor's TypeError follows, and nothing is refused for size"
  }
 }
