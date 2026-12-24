@@ -1,7 +1,8 @@
 // Where a place in a text is once the text was changed elsewhere (web/latex/posmap.ts has the maps): the caret, or a
 // selection, of a person writing in it. The change is found by lines, then line by line in those that changed by names,
 // spaces and signs, then by letters in what is left; so what the person was at is found though the line around it changed too.
-//   - The caret stays after what it follows, before anything put in there.
+//   - In a word, or at its edge, the caret stays with that word, wherever in its line it is now, if only one it can be.
+//   - Else it stays after what it follows, before anything put in there.
 //   - At the start of a line (or in the space before its first word) it goes with its line, below lines put in above it.
 //   - A selection is from its first letter to its last, wherever those are, so it takes in nothing put in or changed at its
 //     edges. Either of the two replaced or taken out: nothing is selected, the caret after what's there now.
@@ -12,6 +13,8 @@ export interface Places {
   at(k: number): number;
   /** where a selection from `s` to `e` is */
   range(s: number, e: number): [number, number];
+  /** where the place `k` between lines is (a block's start or end), whatever words went elsewhere */
+  near(k: number): number;
 }
 type Edit = Change & { text: string };
 
@@ -65,42 +68,124 @@ function left(a: string, from: number, es: Edit[], signs = false): number {
 
 /** The same line by line: each line of `a` as the line of `b` most like it, in order, the others put in or taken out
  *  whole. So a place is found in its own line, whatever the lines around it say too. Null: too much to compare. */
-function pairs(a: string, b: string, from: number): Edit[] | null {
+function pairs(a: string, b: string, from: number): { edits: Edit[]; lines: Part[] } | null {
   const A = linesOf(a), B = linesOf(b), n = A.length, m = B.length;
   if (n * m > 1 && a.length * b.length > 4e6) return null;
-  const same = n * m === 1 ? null : A.map((x) => B.map((y) => left(x, 0, edits(x, y, 0), true)));
+  // (the words of both in another order too, for nearly as much)
+  const sorted = (x: string) => wordsIn(x, 0, x.length).map((q) => q.w).sort(), wa = A.map(sorted), wb = B.map(sorted);
+  const both = (x: string[], y: string[]) => { let c = 0; for (let i = 0, j = 0; i < x.length && j < y.length; ) if (x[i] === y[j]) { c += x[i++].length; j++; } else if (x[i] < y[j]) i++; else j++; return c; };
+  const same = n * m === 1 ? null : A.map((x, i) => B.map((y, j) => { const es = edits(x, y, 0), c = both(wa[i], wb[j]); return left(x, 0, es, true) + (c ? 0.9 * (c - left(x, 0, es)) : 0); }));
   const best = Array.from({ length: n + 1 }, () => new Float64Array(m + 1));
   const like = (i: number, j: number) => (same ? same[i][j] : 1);
   for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) best[i][j] = Math.max(best[i + 1][j], best[i][j + 1], like(i, j) + best[i + 1][j + 1]);
-  const out: Edit[] = [];
-  let k = from, gone = 0, put = "";
+  const out: Edit[] = [], its: Part[] = [];
+  let k = from, gone = 0, put = "", to = 0;
   const flush = () => { if (gone || put) out.push({ from: k - gone, to: k, insert: put.length, text: put }); gone = 0; put = ""; };
   for (let i = 0, j = 0; i < n || j < m; ) {
-    if (i < n && j < m && like(i, j) > 0.05 && best[i][j] === like(i, j) + best[i + 1][j + 1]) { flush(); out.push(...edits(A[i], B[j], k)); k += A[i++].length; j++; }
-    else if (j < m && (i === n || best[i][j] === best[i][j + 1])) put += B[j++];
+    if (i < n && j < m && like(i, j) > 0.05 && best[i][j] === like(i, j) + best[i + 1][j + 1]) { flush(); out.push(...edits(A[i], B[j], k)); its.push({ from: k, to: k + A[i].length, at: to, end: to + B[j].length }); k += A[i++].length; to += B[j++].length; }
+    else if (j < m && (i === n || best[i][j] === best[i][j + 1])) { to += B[j].length; put += B[j++]; }
     else { gone += A[i].length; k += A[i++].length; }
   }
   flush();
-  return out;
+  return { edits: out, lines: its };
+}
+
+/** A part of the text from `from` to `to`, and where it is now: from `at` to `end`. */
+type Part = { from: number; to: number; at: number; end: number };
+/** A word at `k`, and where it is now (null: nowhere, or it can't be told). */
+type Word = { k: number; w: string; now: number | null };
+const wordsIn = (t: string, from: number, to: number): Word[] => [...t.slice(from, to).matchAll(/[\p{L}\p{N}\p{M}_]+/gu)].map((m) => ({ k: from + m.index, w: m[0], now: null }));
+
+/** The words in the parts of `A` that changed (`hunks`), each where it is in `B`: where `cs` leave it whole; else, in the
+ *  line that became its own (`lines`), where there's one such word that wasn't there, and only one of it gone. A word of
+ *  no line that's there still: in the whole part, by the same rule. `free`: the words of `B` that none of those is. */
+function wordsNow(A: string, B: string, hunks: Part[], lines: Part[], cs: Edit[], by = 0): { words: Word[]; free: Set<number> } {
+  const words: Word[] = [], free = new Set<number>();
+  let i = 0;
+  for (const h of hunks) {
+    const was = wordsIn(A, h.from, h.to), now = new Map(wordsIn(B, h.at, h.end).map((x) => [x.k, x.w]));
+    for (const x of was) {
+      while (i < cs.length && cs[i].to <= x.k) { by += cs[i].insert - (cs[i].to - cs[i].from); i++; }
+      if ((i === cs.length || cs[i].from >= x.k + x.w.length) && now.get(x.k + by) === x.w) { x.now = x.k + by; now.delete(x.now); }
+    }
+    const match = (old: Word[], k0: number, k1: number) => {
+      const gone = new Map<string, Word | null>(), put = new Map<string, number | null>();
+      for (const x of old) if (x.now === null) gone.set(x.w, gone.has(x.w) ? null : x);
+      if (!gone.size) return;
+      for (const [k, w] of now) if (k >= k0 && k < k1) put.set(w, put.has(w) ? null : k);
+      for (const [w, x] of gone) { const k = put.get(w); if (x && k !== undefined && k !== null) { x.now = k; now.delete(k); } }
+    };
+    const inLines = new Set<Word>();
+    let j = 0;
+    for (const l of lines) {
+      if (l.from < h.from || l.from >= h.to) continue;
+      const its: Word[] = [];
+      for (; j < was.length && was[j].k < l.to; j++) if (was[j].k >= l.from) its.push(was[j]);
+      match(its, l.at, l.end);
+      // (a line with no word of the old one isn't that one)
+      if (its.some((x) => x.now !== null)) for (const x of its) inLines.add(x);
+    }
+    match(was.filter((x) => !inLines.has(x)), h.at, h.end);
+    words.push(...was);
+    for (const k of now.keys()) free.add(k);
+  }
+  // (a whole line that went elsewhere: the one like it, none of its words another's)
+  const alone = (text: string, parts: [number, number][], its: number[]) => {
+    const all = new Map<string, number | null>();
+    let j = 0;
+    for (const [from, to] of parts) {
+      let k = from;
+      for (const l of linesOf(text.slice(from, to))) {
+        let n = 0;
+        while (j < its.length && its[j] < k) j++;
+        while (j < its.length && its[j] < k + l.length) { j++; n++; }
+        const line = l.trim();
+        if (n && n === wordsIn(l, 0, l.length).length) all.set(line, all.has(line) ? null : k + l.indexOf(line));
+        k += l.length;
+      }
+    }
+    return all;
+  };
+  const gone = words.filter((x) => x.now === null);
+  if (gone.length && free.size) {
+    const put = alone(B, hunks.map((h) => [h.at, h.end]), [...free].sort((x, y) => x - y));
+    for (const [line, k] of alone(A, hunks.map((h) => [h.from, h.to]), gone.map((x) => x.k))) {
+      const now = put.get(line);
+      if (k === null || now === null || now === undefined) continue;
+      for (const x of gone) if (x.k >= k && x.k < k + line.length) { x.now = now + x.k - k; free.delete(x.now); }
+    }
+  }
+  return { words, free };
 }
 
 const newlines = (t: string) => t.split("\n").length - 1;
 
 export function placesIn(a: string, b: string): Places {
   // (each text with a last line's end, so that a line added after the last one isn't a change of that one)
-  const A = a + "\n", lines = lineDiff(A, b + "\n", 1000), cs: Edit[] = [], hunks: { from: number; to: number; now: string }[] = [];
+  const A = a + "\n", B = b + "\n", lines = lineDiff(A, B, 1000), cs: Edit[] = [], hunks: { from: number; to: number; now: string }[] = [];
   // (lines that stayed, but with no word in them, blank ones say, keep nothing apart: what was above one may be below it)
   lines.changes.forEach((c, i) => {
     const h = hunks.at(-1), between = h && A.slice(h.to, c.from);
     if (h && !WORD.test(between!)) { h.now += between + lines.inserted[i]; h.to = c.to; } else hunks.push({ from: c.from, to: c.to, now: lines.inserted[i] });
   });
+  const parts: Part[] = [], ownLines: Part[] = [];
+  let by = 0;
   hunks.forEach((c) => {
-    const was = A.slice(c.from, c.to), now = c.now;
+    const was = A.slice(c.from, c.to), now = c.now, h = { from: c.from, to: c.to, at: c.from + by, end: c.from + by + now.length };
+    parts.push(h);
+    by += now.length - was.length;
     if (!was || !now) { cs.push({ from: c.from, to: c.to, insert: now.length, text: now }); return; }
     // (by line, unless more of the text is found again across them: lines broken in other places)
-    const byLine = pairs(was, now, c.from), across = edits(was, now, c.from);
-    cs.push(...(byLine && left(was, c.from, byLine) >= left(was, c.from, across) ? byLine : across));
+    const byLine = pairs(was, now, c.from), across = edits(was, now, c.from), its = (byLine?.lines ?? []).map((l) => ({ ...l, at: h.at + l.at, end: h.at + l.end }));
+    if (byLine && wordsNow(A, B, [h], its, byLine.edits, h.at - h.from).words.reduce((n, x) => n + (x.now === null ? 0 : x.w.length), 0) >= left(was, c.from, across)) { cs.push(...byLine.edits); ownLines.push(...its); } else cs.push(...across);
   });
+  const { words, free } = wordsNow(A, B, parts, ownLines, cs);
+  /** the word at `k` that changed lines have: the one it's in or at the end of, else the one that starts there */
+  const wordAt = (k: number): Word | undefined => {
+    let lo = 0, hi = words.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (words[m].k + words[m].w.length < k) lo = m + 1; else hi = m; }
+    return words[lo] && words[lo].k <= k ? words[lo] : undefined;
+  };
   const end = (k: number) => Math.min(b.length, k);
   /** a place at its line's start, where lines were put in above that line: in it, else null */
   const inLine = (k: number): number | null => {
@@ -113,15 +198,31 @@ export function placesIn(a: string, b: string): Places {
     for (let n = k - line; n > 0 && /[ \t]/.test(c.text[p] ?? ""); n--) p++;
     return mapPos(k, cs.slice(0, i), 1) + p;
   };
-  const at = (k: number) => end(inLine(k) ?? mapPos(k, cs, -1));
+  const near = (k: number) => end(inLine(k) ?? mapPos(k, cs, -1));
+  const at = (k: number) => { const x = wordAt(k); return x && x.now !== null ? x.now + k - x.k : near(k); };
   /** where the letter at `k` is; null: it's gone */
-  const letter = (k: number) => (cs.some((c) => c.from <= k && k < c.to) ? null : mapPos(k, cs, 1));
+  const letter = (k: number) => {
+    const x = wordAt(k + 1);
+    if (x && x.k <= k && x.now !== null) return x.now + k - x.k;
+    return cs.some((c) => c.from <= k && k < c.to) ? null : mapPos(k, cs, 1);
+  };
   return {
     at,
+    near,
     range(s, e) {
       if (s === e) return [at(s), at(s)];
-      const first = letter(s), last = letter(e - 1), z = end(mapPos(e, cs, -1));
-      return first === null || last === null ? [z, z] : [end(first), end(last + 1)];
+      const its = words.filter((x) => x.k < e && x.k + x.w.length > s);
+      // (what's between two places there now has a word in it that was elsewhere)
+      const others = (p: number, q: number, all: boolean) => words.some((x) => x.now !== null && x.now < q && x.now + x.w.length > p && !its.includes(x)) || (all && [...free].some((k) => k >= p && k < q));
+      const first = letter(s), last = letter(e - 1);
+      if (first !== null && last !== null && first <= last && !others(first, last + 1, false)) return [end(first), end(last + 1)];
+      // (the words selected in another order, side by side still)
+      if (its.length > 1 && its.every((x) => x.now !== null) && its[0].k === s && its.at(-1)!.k + its.at(-1)!.w.length === e) {
+        const p = Math.min(...its.map((x) => x.now!)), q = Math.max(...its.map((x) => x.now! + x.w.length));
+        if (!others(p, q, true)) return [p, q];
+      }
+      const z = at(e);
+      return [z, z];
     },
   };
 }
