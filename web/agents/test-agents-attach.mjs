@@ -326,6 +326,29 @@ try {
       }
     }
     ok(!wrong && done > 100 && odd < done / 50, `T16: random keys, ${done} of them: the text is a plain textarea's after each (${odd} times Chrome's Redo lost it)`, wrong);
+    // (Enter and the keys that join paragraphs too: Undo then Redo is the message as it was after each key, its paragraphs and
+    //  the caret, so what's typed next goes where it would have; and what divided or joined them, undone, as before it)
+    Object.assign(K, { enter: ["Enter", 13, 0], home: ["Home", 36, 0, "moveToBeginningOfLine"], left: ["ArrowLeft", 37, 0, "moveBackward"], up: ["ArrowUp", 38, 0, "moveUp"] });
+    const all = async () => JSON.stringify(await E.ev(`new Promise((r) => setTimeout(r, 5)).then(() => [ed.fieldOffset + ed.field.selectionStart, ed.fieldOffset + ed.field.selectionEnd, ed.blocks.map((b) => [b.src, b.sep])])`));
+    const parts = (s) => JSON.parse(s)[2].length, text = (s) => JSON.parse(s)[2].map((b, i, l) => b[0] + (i < l.length - 1 ? b[1] : "")).join("");
+    await E.send("Page.bringToFront");
+    let bad = null, keys = 0, cuts = 0;
+    for (const [first, then, want] of [["o enter t home left enter undo redo", "m", "o\n\nm\n\nt"], ["o enter t home bs undo redo", "m", "omt"], ["1. o enter undo redo", "t enter h", "1. o\n2. t\n3. h"]]) {
+      await E.reset(); for (const k of `${first} ${then}`.split(" ")) { if (k === "1.") await E.send("Input.insertText", { text: "1. " }); else await hit(E, k); }
+      const got = (await E.now())[0]; if (got !== want) bad ??= { first, then, got, want };
+    }
+    for (const t1 = Date.now(); Date.now() - t1 < (Number(process.env.RANDOM_MS) || 8000) && !bad; ) {
+      await E.reset(); const said = [];
+      for (let i = 0; i < 25 && !bad; i++) {
+        const r = rnd(100), k = r < 35 ? "abc"[rnd(3)] : r < 60 ? "enter" : r < 72 ? "bs" : r < 76 ? "del" : r < 86 ? "home" : r < 92 ? "left" : r < 95 ? "up" : r < 97 ? "all" : ["=- x\n- y", "=1. f\n\n\nend"][rnd(2)];
+        const s0 = await all(); await hit(E, k); const s1 = await all(); said.push(k); keys++;
+        if (text(s0) === text(s1) || k === "all") continue;
+        await hit(E, "undo"); const u = await all(); await hit(E, "redo"); const s2 = await all();
+        if (k === "enter" || k === "bs" || k === "del") if (parts(s0) !== parts(s1)) { cuts++; if (JSON.parse(s0)[0] === JSON.parse(s0)[1] && u !== s0) bad = { said, before: s0, undone: u }; }
+        if (s2 !== s1) bad ??= { said, after: s1, redone: s2 };
+      }
+    }
+    ok(!bad && keys > 100 && cuts > 10, `T16: Undo and Redo, ${keys} random keys with Enter: the same paragraphs and caret (${cuts} times divided or joined)`, bad);
     for (const T of [E, N]) await T.send("Page.close");
     await P.send("Page.bringToFront"); await sleep(200);
   }
