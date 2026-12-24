@@ -1922,6 +1922,8 @@ def _integral_entry(x):
         if x.denominator != 1:
             raise TypeError("matrix has denominators so can't change to ZZ.")
         return Z(x)
+    if type(x).__name__ == "FiniteFieldElement":
+        return Z(_ffmat()._prime_residue(x))
     P = getattr(x, "parent", None)
     if isinstance(x, complex) or P is not None and (_ffmat()._num_kind(P()) or (False,))[0]:
         # (a complex number, even an integral one, as Sage)
