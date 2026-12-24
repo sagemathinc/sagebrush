@@ -412,7 +412,9 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   globalThis.requestAnimationFrame = (f) => frames.push(f);
   const draw = () => {
     const on = {}, pre = { scrollTop: 0, isConnected: true, addEventListener: (n, f) => (on[n] = f) };
-    keepDetails({ querySelectorAll: () => [{ dataset: { k: "tool:c" }, open: true, addEventListener() {}, querySelectorAll: () => [pre] }] }, "scroll|u");
+    const det = { dataset: { k: "tool:c" }, className: "tool", children: [], open: true, addEventListener() {}, querySelectorAll: () => [pre] };
+    pre.closest = () => det;
+    keepDetails({ querySelectorAll: () => [det] }, "scroll|u");
     return { pre, scroll: (y) => { pre.scrollTop = y; on.scroll(); } };
   };
   draw().scroll(120);
@@ -439,6 +441,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(tp.tools.k1.input === "\nimport re\n" + HOSTILE && tp.tools.k2.input === undefined && tp.tools.k3.input.length === TOOL_INPUT_MAX, "apply: a tool's input kept when it's a string, capped", { k2: tp.tools.k2.input, k3: tp.tools.k3.input?.length });
   const h1 = toolHtml(tp.tools.k1, true);
   check(/data-k="tool:k1"/.test(h1) && /<pre class="in">import re\n/.test(h1) && h1.indexOf('class="in"') < h1.indexOf('class="out"') && !/<img/i.test(h1), "an opened Python row: its code (leading blank lines dropped, escaped), then its output; keyed by its call", h1);
+  check((h1.match(/class="(?:ok|bad|ti|spinner)"/g) ?? []).length === 1 && /class="ok">✓<\/span><span class="ti"/.test(toolHtml(tp.tools.k1)), "one mark a row; without `next`, the tick and the kind, as before", h1);
   check(!/<code>/.test(toolHtml(tp.tools.k2, true)) && /<code><\/code>/.test(toolHtml(tp.tools.k2)), "an empty code chip: not drawn in the next UI; drawn as before without it");
   // (a model getting ready: one card, replaced in place, never in Thinking; its ready time not counted as the turn's)
   e3({ type: "model_prep", state: "download", text: "Downloading Qwen" + HOSTILE, done: 1.43e9, total: 2.39e9 });

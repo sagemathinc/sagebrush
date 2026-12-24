@@ -3,8 +3,10 @@
 // person's message boxed with the copy button over it, Retry on an interrupted turn, the chat's ⋯ menu (by right-click
 // and keys too) with Clone… and Clear context… (and "/clear"), and Escape, which stops a running turn only from the
 // composer with nothing open (William, Dec 17: a turn "Interrupted" he never stopped). The classic UI (the default)
-// shows none of it, as before. The scripted agent answers; an open model's chat is one kept in the chats' store, its
-// model a stand-in for OpenRouter on this computer, which keeps what each request held.
+// shows none of it, as before. Also the chats' titles and which chats are listed (agent-chat/title.ts, page/sidebar.ts),
+// and a turn's finished tool calls as one line of steps (agent-chat/view.ts). The scripted agent answers; an open
+// model's chat is one kept in the chats' store, its model a stand-in for OpenRouter on this computer, which keeps what
+// each request held.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-chat-polish.mjs
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -227,7 +229,7 @@ try {
   let overOut = false, out = null;
   for (let i = 0; i < 6 && !overOut; i++) {
     // (one the pointer can reach where it is: its middle hit-tests to it)
-    out = await ev(`(() => { for (const p of document.querySelectorAll('#log pre.out')) { const d = p.closest('details'); if (d && !d.open) d.open = true; p.scrollIntoView({ block: 'center' }); const r = p.getBoundingClientRect(), x = r.x + 20, y = r.y + Math.min(r.height / 2, 30); if (document.elementFromPoint(x, y)?.closest('pre.out') === p) return [x, y]; } return null; })()`);
+    out = await ev(`(() => { for (const p of document.querySelectorAll('#log pre.out')) { for (let d = p.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; p.scrollIntoView({ block: 'center' }); const r = p.getBoundingClientRect(), x = r.x + 20, y = r.y + Math.min(r.height / 2, 30); if (document.elementFromPoint(x, y)?.closest('pre.out') === p) return [x, y]; } return null; })()`);
     if (!out) { await sleep(500); continue; }
     await mouse(1, 1, "mouseMoved", { button: "none", clickCount: 0 });
     await mouse(out[0], out[1], "mouseMoved", { button: "none", clickCount: 0 });
@@ -527,6 +529,107 @@ try {
   await ev(`(document.querySelector('#close-running').close('stop'), true)`);
   await maybe(`/\\(clone\\)/.test(document.querySelector('#threads .thread.on')?.textContent ?? '')`, 10000);
   ok("CL-running-stopped", (await chats()).current !== "nb2", "…stopped by the person: the clone shown");
+
+  // ==== the chats' titles, and the empty ones (agent-chat/title.ts, page/sidebar.ts)
+  {
+    const said = (id, ...texts) => texts.map((text, i) => ({ kind: "user", id: id + i, text, mode: "note", time: i + 1 }));
+    const chat = (id, title, entries = [], over = {}) => ({ id, title, entries, artifacts: [], applied_seq: 0, ...over });
+    await fresh({ threads: { current: "shown", threads: [chat("e1", "New chat"), chat("greeted", "hi", said("g", "hi", "Factor 91")), chat("mine", "Mine", said("m", "hi")), chat("later", "For later"), chat("pin", "New chat", [], { pinned: true }), chat("file", "New chat", [], { artifacts: [{ id: "a.md", kind: "markdown", title: "a.md", body: "x", turn_id: "" }] }), chat("e2", "New chat"), chat("shown", "New chat")] } });
+    const rows = () => ev(`[...document.querySelectorAll('#threads .thread')].map((x) => x.dataset.thread + ":" + x.textContent)`);
+    const first = await rows();
+    ok("TI-listed", first.sort().join() === ["file:New chat", "greeted:Factor 91", "later:For later", "mine:Mine", "pin:New chat", "shown:New chat"].join(), "listed: every chat but the empty ones (the one shown is); one called by its greeting has its title; names given stay", first);
+    ok("TI-kept", ["e1", "e2"].every((id) => first.every((x) => !x.startsWith(id)) ) && (await chats()).threads.filter((t) => ["e1", "e2"].includes(t.id)).length === 2, "the empty ones are kept, not deleted");
+    const fresh1 = async () => { const was = await ev(`document.querySelector('#threads .thread.on').dataset.thread`); await click("#new"); await until(`document.querySelector('#threads .thread.on')?.dataset.thread !== ${JSON.stringify(was)}`, 5000); await sleep(100); return ev(`document.querySelector('#threads .thread.on').dataset.thread`); };
+    const one = await fresh1();
+    const left = await rows();
+    ok("TI-left", !left.some((x) => x.startsWith("shown:")) && left.some((x) => x.startsWith(one)), "an empty chat left for a new one: no longer listed", left);
+    await field();
+    await send("Input.insertText", { text: "half a thought" });
+    await sleep(100);
+    const two = await fresh1();
+    const drafted = await rows();
+    await click(`#threads .thread[data-thread="${one}"]`);
+    await until(`document.querySelector('#editor textarea, #editor .mb')?.closest('#editor').textContent.includes('half a thought') || document.querySelector('#editor textarea')?.value === 'half a thought'`, 5000);
+    await field(); await empty();
+    await fresh1();
+    ok("TI-draft", drafted.some((x) => x.startsWith(one)) && drafted.some((x) => x.startsWith(two)) && !(await rows()).some((x) => x.startsWith(one)), "one with words in its box is listed; once they're gone and it's left, it isn't", { drafted, now: await rows() });
+    const note = async (text) => { await field(); await send("Input.insertText", { text }); await key("Enter", 2, "Enter", 13); await sleep(150); }, title = () => ev(`document.querySelector('#threads .thread.on').textContent`);
+    await note("hi");
+    const t1 = await title();
+    await note("**Factor** `8051` with [rho](https://x.org)");
+    const t2 = await title();
+    ok("TI-greeting", t1 === "hi" && t2 === "Factor 8051 with rho", "a greeting's title goes when a message says more, its Markdown gone", { t1, t2 });
+    // (a name given, one the page might have given itself: kept from then on, after a reload too)
+    const rename = async (to) => { await click("#threads .thread.on + .thread-more"); await until(`!!document.querySelector('.tmenu')`, 3000); await click(`([...document.querySelectorAll('.tmenu button')].find((b) => b.textContent === 'Rename'))`); await until(`!!document.querySelector('#threads input.trename')`, 3000); if (to) await send("Input.insertText", { text: to }); await key("Enter", 0, "Enter", 13); await sleep(100); };
+    const greet = await fresh1();
+    await note("hi");
+    await rename("hi");
+    await chats();
+    await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next&chat=${greet}` });
+    await sleep(300);
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && document.querySelector('#threads .thread.on')?.dataset.thread === ${JSON.stringify(greet)}`);
+    await note("Plot sin(x)");
+    const st = (await chats()).threads.find((t) => t.id === greet);
+    ok("TI-named", (await title()) === "hi" && st.title === "hi" && st.named === true && st.entries.length === 2, "the person names a chat \"hi\": it stays \"hi\", after a reload and a message that says more", st && { title: st.title, named: st.named, n: st.entries.length });
+    ok("TI-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  }
+
+  // ==== tool calls (view.ts, page/render.ts): over, a quiet line; several, one line of steps
+  {
+    await fresh({ speed: 0.6 });
+    await say("fix the failing tests", `!!document.querySelector('#log details.tool.running')`);
+    const run = await ev(`({ row: !!document.querySelector('#log details.tool.running[open]'), marks: document.querySelector('#log details.tool summary').querySelectorAll('.spinner, .ti, .ok, .bad').length, folds: document.querySelectorAll('#log details.steps').length })`);
+    ok("TS-running", run.row && run.marks === 1 && !run.folds, "a call that runs: its row, open, with one mark", run);
+    await until(`!!document.querySelector('#log details.steps')`, 30000);
+    const S = `document.querySelector('#log details.steps')`;
+    const line = await ev(`(() => { const s = ${S}, c = (x) => getComputedStyle(x), m = document.createElement('i'); m.style.color = 'var(--muted)'; const b = document.createElement('i'); b.style.color = 'var(--bad)'; document.body.append(m, b); const r = { text: s.firstElementChild.textContent, open: s.open, muted: c(s.firstElementChild).color === c(m).color, bad: c(s.querySelector('summary .bad')).color === c(b).color, rows: s.querySelectorAll('details.tool').length }; m.remove(); b.remove(); return r; })()`);
+    ok("TS-line", /^2 steps, 1 failed · \d+\.\d s$/.test(line.text) && !line.open && line.muted && line.bad && line.rows === 2, "two calls over: one muted line that says how many, how many failed (in the error colour) and how long", line);
+    // (the answer streams on, its turn drawn again at each piece: a slow press still opens the line)
+    const grows = async () => { const n = () => ev(`document.querySelector('#log .turn').textContent.length`), a = await n(); await sleep(250); return (await n()) > a; };
+    const slowPress = async (sel) => { const [x, y] = await ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.x + 20, r.y + r.height / 2]; })()`); await mouse(x, y, "mousePressed"); await sleep(250); await mouse(x, y, "mouseReleased"); await sleep(120); };
+    const streaming = await grows();
+    await slowPress("#log details.steps > summary");
+    const opened = await ev(`${S}.open`);
+    ok("TS-press", streaming && opened && (await grows()) && (await ev(`${S}.open`)), "pressed while the answer streams: it opens, stays open, and the answer goes on", { streaming, opened });
+    // (its first row by the keyboard: the focus stays on it as the turn is drawn again)
+    await ev(`(${S}.querySelector('summary').focus(), true)`);
+    await key("Tab", 0, "Tab", 9);
+    const on = `document.activeElement?.parentElement?.dataset?.k`, k0 = await ev(on);
+    await sleep(200);
+    // (with its character, as a real one has: what opens a line)
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await sleep(200);
+    const rowOpen = await ev(`({ k: ${on}, open: ${S}.querySelector('details.tool').open, pre: ${S}.querySelector('details.tool pre.out')?.getClientRects().length })`);
+    ok("TS-keys", /^tool:/.test(k0) && rowOpen.k === k0 && rowOpen.open && rowOpen.pre === 1, "Tab goes to its first row, Enter opens it; the focus stays there while the answer streams", { k0, rowOpen });
+    // (allowed: the edit is a row of its own, never in the steps)
+    await until(`!!document.querySelector('#log [data-approve="1"]')`, 60000);
+    await click('#log [data-approve="1"]');
+    await until(`!!document.querySelector('#log details.tool.ok[data-k="tool:t2"]')`, 30000);
+    const edit = await ev(`(() => { const d = document.querySelector('#log details.tool[data-k="tool:t2"]'), s = getComputedStyle(d.firstElementChild); return { out: !d.closest('details.steps'), seen: d.getClientRects().length, green: s.color === 'rgb(47, 125, 58)', bold: +s.fontWeight > 500, ticks: d.querySelectorAll('.ok').length, kept: ${S}.open }; })()`);
+    ok("TS-edit", edit.out && edit.seen && !edit.green && !edit.bold && !edit.ticks && edit.kept, "a file changed: its row stays in view, neither green nor bold nor ticked", edit);
+    await click("#stop");
+
+    // (find: text in a row's output inside the steps, opened for it and closed again after)
+    const call = (i, over = {}) => [`c${i}`, { call: `c${i}`, tool: "Ran command", name: "Ran command", summary: `make part${i}`, status: "ok", output: `built part ${i}`, duration_ms: 300, ...over }];
+    const tools = [call(1), call(2), call(3, { output: "the needle" }), call(4, { tool: "Wrote", name: "Wrote", summary: "notes.md" }), call(5)];
+    await fresh({ threads: { current: "s", threads: [{ id: "s", title: "S", artifacts: [], applied_seq: 0, entries: [{ kind: "user", id: "u", text: "go", mode: "sent", time: 1 }, { kind: "turn", turn_id: "T", state: "completed", outcome: "completed", parts: [...tools.map(([id]) => ({ kind: "tool", call: id })), { kind: "message", id: "m", revision: 1, text: "Done.", truncated: false }], tools: Object.fromEntries(tools), attention: {}, started: 2, finished: 3 }] }] } });
+    const shape = await ev(`[...document.querySelectorAll('#log .turn > details')].map((d) => d.className + ':' + d.firstElementChild.textContent.trim())`);
+    ok("TS-shape", shape.length === 3 && shape[0] === "steps:3 steps · 0.9 s" && /^tool ok:•\s*Wrote notes\.md/.test(shape[1]) && /make part5/.test(shape[2]), "three calls, a file written, one call: a line of steps, the file's row, the call's row", shape);
+    await click(".sb-find-btn");
+    await ev(`(() => { const i = document.querySelector('.sb-find input'); i.value = 'needle'; i.dispatchEvent(new Event('input')); return true; })()`);
+    await until(`window.__sbFind.state().count === 1`, 5000);
+    await sleep(300);
+    const found = await ev(`(() => { const s = ${S}, r = [...(CSS.highlights.get('sb-find-cur') ?? [])][0]?.getBoundingClientRect(); return { open: s.open, row: s.querySelector('[data-k="tool:c3"]').open, h: r?.height ?? 0 }; })()`);
+    await click('.sb-find button[aria-label="Close find"]');
+    await sleep(200);
+    ok("TS-find", found.open && found.row && found.h > 0 && !(await ev(`${S}.open`)), "find in the chat: the steps and the row that hold it opened, and closed again after", found);
+    await ev(`(navigator.clipboard.writeText = (t) => { window.__copied = t; return Promise.resolve(); }, true)`);
+    await click("#copychat");
+    await maybe(`!!window.__copied`, 3000);
+    ok("TS-copy", (await ev(`['make part1', 'make part2', 'make part3', 'notes.md', 'make part5'].every((x) => window.__copied.includes(x))`)), "Copy chat has every call", await ev(`window.__copied`));
+    ok("TS-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  }
 
   // ==== the classic UI: none of it
   await fresh({ query: "&ui=classic", speed: 0.1 });
