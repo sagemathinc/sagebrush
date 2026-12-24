@@ -1,0 +1,1867 @@
+{
+ "cases": [
+  {
+   "id": "arrayind-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    3\n"
+  },
+  {
+   "id": "arrayind-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]    2    1\n[3,]    1    2\n[4,]    2    2\n[5,]    1    3\n[6,]    2    3\n"
+  },
+  {
+   "id": "arrayind-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    1    1\n[2,]    2    3    4\n"
+  },
+  {
+   "id": "arrayind-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    5\n"
+  },
+  {
+   "id": "arrayind-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n"
+  },
+  {
+   "id": "arrayind-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    2    3\n"
+  },
+  {
+   "id": "arrayind-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    3\n"
+  },
+  {
+   "id": "arrayind-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]   NA   NA\n"
+  },
+  {
+   "id": "arrayind-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]   NA   NA\n"
+  },
+  {
+   "id": "arrayind-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n"
+  },
+  {
+   "id": "arrayind-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     row col\n[1,]   1   3\n"
+  },
+  {
+   "id": "arrayind-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    3\n"
+  },
+  {
+   "id": "arrayind-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  row col\na   1   3\n"
+  },
+  {
+   "id": "arrayind-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  row col\na   1   1\na   1   3\n"
+  },
+  {
+   "id": "arrayind-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  r k\na 1 1\na 1 3\n"
+  },
+  {
+   "id": "arrayind-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     row col\n[1,]   1   1\n[2,]   1   3\n"
+  },
+  {
+   "id": "arrayind-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     row col\n[1,]   1   1\n[2,]   1   3\n"
+  },
+  {
+   "id": "arrayind-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]    1    3\n"
+  },
+  {
+   "id": "arrayind-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     dim1 dim2 dim3\n[1,]    1    1    1\n[2,]    1    1    2\n[3,]    1    2    2\n"
+  },
+  {
+   "id": "arrayind-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n"
+  },
+  {
+   "id": "arrayind-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    2    1\n"
+  },
+  {
+   "id": "arrayind-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    2    2\n"
+  },
+  {
+   "id": "arrayind-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    3\n"
+  },
+  {
+   "id": "arrayind-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "non-numeric argument to binary operator \n"
+  },
+  {
+   "id": "arrayind-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n"
+  },
+  {
+   "id": "arrayind-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    \n[1,]\n"
+  },
+  {
+   "id": "arrayind-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    \n[1,]\n"
+  },
+  {
+   "id": "arrayind-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]   NA   NA\n"
+  },
+  {
+   "id": "arrayind-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    2    2\n"
+  },
+  {
+   "id": "arrayind-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]   NA   NA\n"
+  },
+  {
+   "id": "arrayind-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"ind\" is missing, with no default \n"
+  },
+  {
+   "id": "arrayind-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \".dim\" is missing, with no default \n"
+  },
+  {
+   "id": "arrayind-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]    2    1\n[3,]    1    2\n[4,]    2    2\n"
+  },
+  {
+   "id": "arrayind-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (3) \n"
+  },
+  {
+   "id": "arrayind-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]    1    1\n"
+  },
+  {
+   "id": "kronecker-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 2 4 6\n"
+  },
+  {
+   "id": "kronecker-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4]\n[1,]    1    1    3    3\n[2,]    1    1    3    3\n[3,]    2    2    4    4\n[4,]    2    2    4    4\n"
+  },
+  {
+   "id": "kronecker-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4]\n[1,]    1    0    3    0\n[2,]    0    1    0    3\n[3,]    2    0    4    0\n[4,]    0    2    0    4\n"
+  },
+  {
+   "id": "kronecker-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4]\n[1,]    1    3    0    0\n[2,]    2    4    0    0\n[3,]    0    0    1    3\n[4,]    0    0    2    4\n"
+  },
+  {
+   "id": "kronecker-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4]\n[1,]    1    2    0    0\n[2,]    0    0    1    2\n"
+  },
+  {
+   "id": "kronecker-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    2    6\n[2,]    4    8\n"
+  },
+  {
+   "id": "kronecker-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    2    6\n[2,]    4    8\n"
+  },
+  {
+   "id": "kronecker-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 3 4\n"
+  },
+  {
+   "id": "kronecker-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0 -1  1  0\n"
+  },
+  {
+   "id": "kronecker-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 11 12 21 22\n"
+  },
+  {
+   "id": "kronecker-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4]\n[1,]    1    3    3    9\n[2,]    2    4    6   12\n[3,]    2    6    4   12\n[4,]    4    8    8   16\n"
+  },
+  {
+   "id": "kronecker-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    c:c c:d d:c d:d\na:a   1   3   3   9\na:b   2   4   6  12\nb:a   2   6   4  12\nb:b   4   8   8  16\n"
+  },
+  {
+   "id": "kronecker-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   c: c: d: d:\na:  1  0  3  0\na:  0  1  0  3\nb:  2  0  4  0\nb:  0  2  0  4\n"
+  },
+  {
+   "id": "kronecker-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    : : :  :\na:a 1 3 3  9\na:b 2 4 6 12\nb:a 2 6 4 12\nb:b 4 8 8 16\n"
+  },
+  {
+   "id": "kronecker-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a:x a:y b:x b:y \n  1   2   2   4 \n"
+  },
+  {
+   "id": "kronecker-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1\n\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    6\n[3,]    2    4\n[4,]    4    8\n\n, , 2\n\n     [,1] [,2]\n[1,]    5    7\n[2,]   10   14\n[3,]    6    8\n[4,]   12   16\n\n"
+  },
+  {
+   "id": "kronecker-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1\n\n     [,1] [,2]\n[1,]    1    2\n[2,]    2    4\n\n, , 2\n\n     [,1] [,2]\n[1,]    3    6\n[2,]    4    8\n\n"
+  },
+  {
+   "id": "kronecker-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 4 4\n"
+  },
+  {
+   "id": "kronecker-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"double\"\n[1] \"double\"\n"
+  },
+  {
+   "id": "kronecker-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 0 0\n"
+  },
+  {
+   "id": "kronecker-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "requires numeric/complex matrix/vector arguments \n"
+  },
+  {
+   "id": "kronecker-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a b\"\n"
+  },
+  {
+   "id": "kronecker-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ax\" \"ay\" \"bx\" \"by\"\n"
+  },
+  {
+   "id": "kronecker-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1-1\" \"1-2\" \"2-1\" \"2-2\"\n"
+  },
+  {
+   "id": "kronecker-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "kronecker-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4]\n"
+  },
+  {
+   "id": "kronecker-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "attempt to set an attribute on NULL \n"
+  },
+  {
+   "id": "kronecker-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"Y\" is missing, with no default \n"
+  },
+  {
+   "id": "kronecker-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"X\" is missing, with no default \n"
+  },
+  {
+   "id": "kronecker-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA  1 NA  2\n"
+  },
+  {
+   "id": "kronecker-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0+1i 0+2i 2+0i 4+0i\n"
+  },
+  {
+   "id": "kronecker-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dims [product 4] do not match the length of object [1] \n"
+  },
+  {
+   "id": "kronecker-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'nosuch' of mode 'function' was not found \n"
+  },
+  {
+   "id": "kronecker-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 2 4 3 6\n"
+  },
+  {
+   "id": "kronecker-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    2\n[2,]    2    4\n"
+  },
+  {
+   "id": "kronecker-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n"
+  },
+  {
+   "id": "kronecker-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "rapply-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 4\n"
+  },
+  {
+   "id": "rapply-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 2\n\n[[2]]\n[1] 4\n\n[[3]]\n[1] \"a\"\n\n"
+  },
+  {
+   "id": "rapply-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 2\n\n[[2]]\n[1] 4\n\n[[3]]\nNULL\n\n"
+  },
+  {
+   "id": "rapply-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b.c b.d \n  2   3  NA \n"
+  },
+  {
+   "id": "rapply-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 2\n\n$b\n$b$c\n[1] 3\n\n$b$d\n[1] NA\n\n\n"
+  },
+  {
+   "id": "rapply-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 2\n\n$b\n$b$c\n[1] 3\n\n$b$d\n[1] \"x\"\n\n\n"
+  },
+  {
+   "id": "rapply-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n3 2 \n"
+  },
+  {
+   "id": "rapply-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 3\n\n$b\n[1] 2\n\n"
+  },
+  {
+   "id": "rapply-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  6 15\n"
+  },
+  {
+   "id": "rapply-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a   b \n 60 150 \n"
+  },
+  {
+   "id": "rapply-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"hit\" \"no\"  \"hit\"\n"
+  },
+  {
+   "id": "rapply-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\"  \"hit\"\n"
+  },
+  {
+   "id": "rapply-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\" \"no\"\n"
+  },
+  {
+   "id": "rapply-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"hit\" \"hit\"\n"
+  },
+  {
+   "id": "rapply-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"hit\"\n"
+  },
+  {
+   "id": "rapply-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\"\n"
+  },
+  {
+   "id": "rapply-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"hit\"\n"
+  },
+  {
+   "id": "rapply-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\"\n"
+  },
+  {
+   "id": "rapply-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nlist()\n\n[[2]]\n[1] \"hit\"\n\n"
+  },
+  {
+   "id": "rapply-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nNULL\n\n[[2]]\n[1] \"hit\"\n\n"
+  },
+  {
+   "id": "rapply-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nlist()\n\n[[2]]\nNULL\n\n"
+  },
+  {
+   "id": "rapply-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "rapply-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list()\n"
+  },
+  {
+   "id": "rapply-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nlist()\n\n"
+  },
+  {
+   "id": "rapply-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'object' must be a list or expression \n"
+  },
+  {
+   "id": "rapply-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'object' must be a list or expression \n"
+  },
+  {
+   "id": "rapply-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'object' must be a list or expression \n"
+  },
+  {
+   "id": "rapply-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'f' argument \n"
+  },
+  {
+   "id": "rapply-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' should be one of “unlist”, “replace”, “list” \n"
+  },
+  {
+   "id": "rapply-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 2\n\n"
+  },
+  {
+   "id": "rapply-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' must be of length 1 \n"
+  },
+  {
+   "id": "rapply-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1\n"
+  },
+  {
+   "id": "rapply-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8 9 1\n"
+  },
+  {
+   "id": "rapply-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nNULL\n\n[[2]]\n[1] 1\n\n"
+  },
+  {
+   "id": "rapply-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "rapply-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a a.b a.b \n  1   2   3 \n"
+  },
+  {
+   "id": "rapply-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 2 x\n2 4 y\n"
+  },
+  {
+   "id": "rapply-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   a    b \n1.50 1.75 \n"
+  },
+  {
+   "id": "rapply-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"f\" \"n\"\n"
+  },
+  {
+   "id": "rapply-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"s\" \"n\"\n"
+  },
+  {
+   "id": "rapply-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nNULL\n\n[[2]]\nNULL\n\n"
+  },
+  {
+   "id": "rapply-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nNULL\n\n[[2]]\nNULL\n\n"
+  },
+  {
+   "id": "rapply-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "in f \n"
+  },
+  {
+   "id": "rapply-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'nosuch' not found \n"
+  },
+  {
+   "id": "rapply-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"f\" is missing, with no default \n"
+  },
+  {
+   "id": "rapply-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'f' argument \n"
+  },
+  {
+   "id": "rapply-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"object\" is missing, with no default \n"
+  },
+  {
+   "id": "rapply-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "call 1 \ncall 2 \n[1] 1 2\n"
+  },
+  {
+   "id": "rapply-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a   b z.c \n  1   2   3 \n"
+  },
+  {
+   "id": "rapply-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a   b z.c \n  1   2   3 \n"
+  },
+  {
+   "id": "rapply-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"foo\"\n"
+  },
+  {
+   "id": "rapply-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 1\n\n$b\n[1] \"z\"\n\nattr(,\"k\")\n[1] 5\n"
+  },
+  {
+   "id": "rapply-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 1\n\n$b\n[1] \"z\"\n\n"
+  },
+  {
+   "id": "rapply-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"d\"\n"
+  },
+  {
+   "id": "rapply-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 0 0\n"
+  },
+  {
+   "id": "rapply-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'classes' argument \n"
+  },
+  {
+   "id": "rapply-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'classes' argument \n"
+  },
+  {
+   "id": "rapply-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 2\n\n"
+  },
+  {
+   "id": "rapply-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 10\n\n[[2]]\n[[2]][[1]]\n[1] 20\n\n[[2]][[2]]\n[[2]][[2]][[1]]\n[1] 30\n\n\n\n"
+  },
+  {
+   "id": "rapply-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1.2\n\n[[2]]\n[1] \"b\"\n\n[[3]]\n[1] 2.3\n\n"
+  },
+  {
+   "id": "embed-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    2    1\n[2,]    3    2\n[3,]    4    3\n[4,]    5    4\n"
+  },
+  {
+   "id": "embed-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n[2,]    2\n[3,]    3\n[4,]    4\n[5,]    5\n"
+  },
+  {
+   "id": "embed-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n[2,]    2\n[3,]    3\n[4,]    4\n[5,]    5\n"
+  },
+  {
+   "id": "embed-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5]\n[1,]    5    4    3    2    1\n"
+  },
+  {
+   "id": "embed-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "wrong embedding dimension \n"
+  },
+  {
+   "id": "embed-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "wrong embedding dimension \n"
+  },
+  {
+   "id": "embed-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "wrong embedding dimension \n"
+  },
+  {
+   "id": "embed-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "embed-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4]\n[1,]    2    7    1    6\n[2,]    3    8    2    7\n[3,]    4    9    3    8\n[4,]    5   10    4    9\n"
+  },
+  {
+   "id": "embed-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    6\n[2,]    2    7\n[3,]    3    8\n[4,]    4    9\n[5,]    5   10\n"
+  },
+  {
+   "id": "embed-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5] [,6] [,7] [,8] [,9] [,10]\n[1,]    5   10    4    9    3    8    2    7    1     6\n"
+  },
+  {
+   "id": "embed-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "wrong embedding dimension \n"
+  },
+  {
+   "id": "embed-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "wrong embedding dimension \n"
+  },
+  {
+   "id": "embed-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4]\n[1,]    2    4    1    3\n"
+  },
+  {
+   "id": "embed-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n"
+  },
+  {
+   "id": "embed-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    2    1\n[2,]    3    2\n"
+  },
+  {
+   "id": "embed-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,] \"c\"  \"b\"  \"a\" \n[2,] \"d\"  \"c\"  \"b\" \n"
+  },
+  {
+   "id": "embed-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]   NA  1.5\n[2,]    3   NA\n"
+  },
+  {
+   "id": "embed-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'length = 2' in coercion to 'logical(1)' \n"
+  },
+  {
+   "id": "embed-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'length = 2' in coercion to 'logical(1)' \n"
+  },
+  {
+   "id": "embed-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' is not a vector or matrix \n"
+  },
+  {
+   "id": "embed-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' is not a vector or matrix \n"
+  },
+  {
+   "id": "embed-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "wrong embedding dimension \n"
+  },
+  {
+   "id": "embed-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' is not a vector or matrix \n"
+  },
+  {
+   "id": "embed-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "embed-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' is not a vector or matrix \n"
+  },
+  {
+   "id": "embed-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]  [,2]\n[1,] FALSE  TRUE\n[2,]  TRUE FALSE\n"
+  },
+  {
+   "id": "embed-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (3) \n"
+  },
+  {
+   "id": "embed-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' is not a vector or matrix \n"
+  },
+  {
+   "id": "embed-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' is not a vector or matrix \n"
+  },
+  {
+   "id": "embed-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n"
+  },
+  {
+   "id": "embed-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2 2\n"
+  },
+  {
+   "id": "embed-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 4 5\n"
+  },
+  {
+   "id": "maxcol-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 1\n"
+  },
+  {
+   "id": "maxcol-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 1\n"
+  },
+  {
+   "id": "maxcol-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n[1] 3 1\n"
+  },
+  {
+   "id": "maxcol-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n"
+  },
+  {
+   "id": "maxcol-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' should be one of “random”, “first”, “last” \n"
+  },
+  {
+   "id": "maxcol-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' must be of length 1 \n"
+  },
+  {
+   "id": "maxcol-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  3 NA\n"
+  },
+  {
+   "id": "maxcol-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  3 NA\n"
+  },
+  {
+   "id": "maxcol-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1\n[1] 2 3\n"
+  },
+  {
+   "id": "maxcol-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n[1] 2 2\n"
+  },
+  {
+   "id": "maxcol-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 3\n"
+  },
+  {
+   "id": "maxcol-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 1\n"
+  },
+  {
+   "id": "maxcol-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "maxcol-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "maxcol-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA NA\n"
+  },
+  {
+   "id": "maxcol-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\n"
+  },
+  {
+   "id": "maxcol-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1\n"
+  },
+  {
+   "id": "maxcol-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data' must be of a vector type, was 'NULL' \n"
+  },
+  {
+   "id": "maxcol-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "maxcol-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 1 1 1 1 1 1\n"
+  },
+  {
+   "id": "maxcol-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"m\" is missing, with no default \n"
+  },
+  {
+   "id": "maxcol-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1\n"
+  },
+  {
+   "id": "maxcol-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' must be NULL or a character vector \n"
+  },
+  {
+   "id": "maxcol-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n"
+  },
+  {
+   "id": "maxcol-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "maxcol-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "maxcol-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "maxcol-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "maxcol-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "maxcol-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "maxcol-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "maxcol-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "maxcol-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1\n"
+  },
+  {
+   "id": "maxcol-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.2655087\n"
+  },
+  {
+   "id": "maxcol-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "maxcol-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n"
+  },
+  {
+   "id": "kronecker-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$dim\n[1] 3 2\n\n"
+  },
+  {
+   "id": "kronecker-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$dim\n[1] 4 4\n\n"
+  },
+  {
+   "id": "kronecker-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$dim\n[1] 4 4\n\n$dimnames\n$dimnames[[1]]\n[1] \"a:a\" \"a:b\" \"b:a\" \"b:b\"\n\n$dimnames[[2]]\n[1] \"c:c\" \"c:d\" \"d:c\" \"d:d\"\n\n\n"
+  },
+  {
+   "id": "kronecker-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   c: d:\na:  1  3\na:  2  6\nb:  2  4\nb:  4  8\n"
+  },
+  {
+   "id": "kronecker-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    :c :d\nz:a  1  3\nz:b  2  4\n"
+  },
+  {
+   "id": "kronecker-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 1 2 1 2\n[1] 1 1 2 2 3 3\nNULL\n[1] 2 3 4 3 4 5\n"
+  },
+  {
+   "id": "kronecker-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 1 2 1 2\n[1] 1 1 2 2 3 3\nNULL\n     [,1] [,2]\n[1,]    2    3\n[2,]    3    4\n[3,]    4    5\n"
+  },
+  {
+   "id": "kronecker-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n     [,1] [,2] [,3] [,4]\n[1,]    2    4    4    6\n[2,]    3    5    5    7\n[3,]    3    5    5    7\n[4,]    4    6    6    8\n"
+  },
+  {
+   "id": "kronecker-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 2 4\n[1] 1 2 2 4\n"
+  },
+  {
+   "id": "kronecker-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "kronecker-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "using ... with FUN = \"*\" is an error \n"
+  },
+  {
+   "id": "kronecker-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 2 4\n"
+  },
+  {
+   "id": "kronecker-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'FUN' of mode 'function' was not found \n"
+  },
+  {
+   "id": "kronecker-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "attempt to set an attribute on NULL \n"
+  },
+  {
+   "id": "kronecker-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE  TRUE FALSE  TRUE  TRUE\n"
+  },
+  {
+   "id": "kronecker-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "attempt to set an attribute on NULL \n"
+  },
+  {
+   "id": "kronecker-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error in evaluating the argument 'X' in selecting a method for function 'kronecker': x \n"
+  },
+  {
+   "id": "kronecker-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f \n"
+  },
+  {
+   "id": "kronecker-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1\n\n     [,1] [,2] [,3] [,4]\n[1,]    1    3    2    6\n[2,]    2    4    4    8\n\n, , 2\n\n     [,1] [,2] [,3] [,4]\n[1,]    5    7   10   14\n[2,]    6    8   12   16\n\n"
+  },
+  {
+   "id": "arrayind-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     dim1\n[1,]    5\n"
+  },
+  {
+   "id": "arrayind-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n"
+  },
+  {
+   "id": "arrayind-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  dim1\ne    5\n"
+  },
+  {
+   "id": "arrayind-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     row col\na      1   1\n<NA>  NA  NA\n"
+  },
+  {
+   "id": "arrayind-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    3\n"
+  },
+  {
+   "id": "arrayind-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "i \n"
+  },
+  {
+   "id": "arrayind-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "arrayind-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  row col\na   1   3\n"
+  },
+  {
+   "id": "arrayind-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]   NA   NA\n"
+  },
+  {
+   "id": "arrayind-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a  \np 1 3\n"
+  },
+  {
+   "id": "arrayind-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  dim1 dim2 dim3\na    1    1    1\nb    2    3    4\n"
+  },
+  {
+   "id": "arrayind-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    3\n"
+  },
+  {
+   "id": "arrayind-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "non-numeric argument to binary operator \n"
+  },
+  {
+   "id": "arrayind-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       [,1]  [,2]\n[1,] 100000 30000\n"
+  },
+  {
+   "id": "maxcol-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "t \n"
+  },
+  {
+   "id": "maxcol-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1\n"
+  },
+  {
+   "id": "maxcol-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2\n"
+  },
+  {
+   "id": "maxcol-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA  2\n"
+  },
+  {
+   "id": "maxcol-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 1\n"
+  },
+  {
+   "id": "maxcol-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1\n"
+  },
+  {
+   "id": "maxcol-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1\n"
+  },
+  {
+   "id": "embed-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \n"
+  },
+  {
+   "id": "embed-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' is not a vector or matrix \n"
+  },
+  {
+   "id": "embed-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4]\n[1,] \"b\"  \"d\"  \"a\"  \"c\" \n"
+  },
+  {
+   "id": "embed-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    5\n$dim\n[1] 3 1\n\n"
+  },
+  {
+   "id": "embed-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n[2,]    2\n[3,]    3\nmissing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "rapply-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'f' argument \n"
+  },
+  {
+   "id": "rapply-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'f' argument \n"
+  },
+  {
+   "id": "rapply-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'f' argument \n"
+  },
+  {
+   "id": "rapply-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'classes' argument \n"
+  },
+  {
+   "id": "rapply-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "h \n"
+  },
+  {
+   "id": "rapply-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "h \n"
+  },
+  {
+   "id": "rapply-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f \n"
+  },
+  {
+   "id": "rapply-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "c \n"
+  },
+  {
+   "id": "rapply-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "d \n"
+  },
+  {
+   "id": "rapply-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "d \n"
+  },
+  {
+   "id": "rapply-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' should be one of “unlist”, “replace”, “list” \n"
+  },
+  {
+   "id": "rapply-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n$a$b\nNULL\n\n$a$c\nlist()\n\n\n"
+  },
+  {
+   "id": "rapply-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n$a$b\nlist()\n\n$a$c\nlist()\n\n\n"
+  },
+  {
+   "id": "rapply-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n$a$u\n[1] 2 3\n\n\n"
+  },
+  {
+   "id": "rapply-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n  u\n1 2\n2 3\n\n"
+  },
+  {
+   "id": "rapply-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "rapply-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"    \"TRUE\"\n"
+  },
+  {
+   "id": "rapply-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "rapply-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"h\" \"h\"\n"
+  },
+  {
+   "id": "rapply-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "rapply-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' must be NULL or a character vector \n"
+  },
+  {
+   "id": "rapply-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 101\n\n[[2]]\n[1] 102\n\n[[3]]\nNULL\n\n"
+  },
+  {
+   "id": "rapply-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 2\n\n$b\n[1] 5\n\n$a\n[1] 1 3\n\n"
+  },
+  {
+   "id": "rapply-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'classes' argument \n"
+  },
+  {
+   "id": "rapply-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"a\" \"2\"\n"
+  },
+  {
+   "id": "rapply-86",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"a\" \"2\"\n"
+  },
+  {
+   "id": "rapply-87",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 0 2\n"
+  },
+  {
+   "id": "rapply-88",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"a\" \"2\"\n"
+  },
+  {
+   "id": "rapply-89",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 0 0\n"
+  },
+  {
+   "id": "rapply-90",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list()\n"
+  },
+  {
+   "id": "kronecker-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error in evaluating the argument 'X' in selecting a method for function 'kronecker': object 'nosuch' not found \n"
+  },
+  {
+   "id": "kronecker-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'nosuch' not found \n"
+  },
+  {
+   "id": "kronecker-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a \n"
+  },
+  {
+   "id": "kronecker-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b \n"
+  },
+  {
+   "id": "kronecker-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dims [product 4] do not match the length of object [3] \n"
+  },
+  {
+   "id": "kronecker-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 102 103 103 104\n"
+  },
+  {
+   "id": "kronecker-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "in f \n"
+  },
+  {
+   "id": "kronecker-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3 2 4\n"
+  },
+  {
+   "id": "kronecker-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b a b \n1 2 1 2 \n[1] 1 1 2 2\n"
+  },
+  {
+   "id": "kronecker-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b a b \n1 2 1 2 \na a b b \n1 1 2 2 \n[1] 11 12 21 22\n"
+  },
+  {
+   "id": "kronecker-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\" \"a\" \"b\" \"a\" \"b\"\n[1] \"u\" \"u\" \"v\" \"v\" \"w\" \"w\"\n[1] 13 14 15 23 24 25\n"
+  },
+  {
+   "id": "kronecker-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 2 4 6 3 6 9\n[1] 1 2 3 2 4 6 3 6 9\n[1]  0 -1 -2  1  0 -1  2  1  0\n"
+  },
+  {
+   "id": "direct-1",
+   "status": 1,
+   "stderr": "Error in embed(x, 9) : wrong embedding dimension\nCalls: f -> embed\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "direct-2",
+   "status": 1,
+   "stderr": "Error in rapply(1, sqrt) : 'object' must be a list or expression\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "direct-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "largest at row 2 column 1 \n[1] 3 1 2\n"
+  },
+  {
+   "id": "direct-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  6.000000  7.333333  9.000000 10.333333\n"
+  },
+  {
+   "id": "direct-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ name: chr \"RUN\"\n $ opts:List of 3\n  ..$ tol : num 0.001\n  ..$ n   : num 10\n  ..$ tags: chr [1:2] \"A\" \"B\"\n"
+  },
+  {
+   "id": "direct-6",
+   "status": 1,
+   "stderr": "Error: object 'nosuch' of mode 'function' was not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "direct-7",
+   "status": 1,
+   "stderr": "Error: non-numeric argument to binary operator\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mended-embed-matrix-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"double\"\n     [,1] [,2]\n[1,]    0    1\n[2,]    1    0\n[1] \"double\"\n[1] \"integer\"\n[1] \"character\"\n"
+  },
+  {
+   "id": "mended-embed-matrix-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1   NA\n     [,1]\n[1,]   NA\n[2,]    1\n[3,]  NaN\n"
+  },
+  {
+   "id": "mended-kronecker-names-one-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    5\n     [,1]\n[1,]    5\n[1] 6\n[1] 6\n"
+  },
+  {
+   "id": "mended-kronecker-names-one-extent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n, , 1\n\n     [,1]\n[1,]    5\n\n     [,1]\n[1,]    5\n"
+  },
+  {
+   "id": "mended-arrayind-fractional",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    2    3    2\n     [,1] [,2]\n[1,]    0    3\n      [,1] [,2] [,3]\n [1,]    1    1    1\n [2,]    2    1    1\n [3,]    3    1    1\n [4,]    1    2    1\n [5,]    2    2    1\n [6,]    3    2    1\n [7,]    1    3    1\n [8,]    2    3    2\n [9,]    3    3    2\n[10,]    1    1    2\n[11,]    2    1    2\n[12,]    3    1    2\n     [,1] [,2]\n[1,]    1    3\n"
+  },
+  {
+   "id": "mended-arrayind-fractional-many",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0.3 2.2 : 1 1 1 1 1 1 1 1 1 2 1 1 2 2 \n-1.2 5.1 : 1 0 0 0 0 0 0 1 5 2 5 5 3 4 \n2.9 2.7 -2.4 -1.1 : 1 2 2 1 1 2 2 1 1 2 3 2 3 1 1 1 1 1 0 -1 0 1 0 0 0 0 0 1 \n3.2 0.5 3.9 1.5 : 1 2 1 3 3 2 3 1 1 1 1 1 1 1 1 1 3 4 4 1 1 1 1 1 1 2 1 1 \n5.9 0.4 4 : 1 2 5 1 1 5 2 1 1 1 1 1 1 1 1 1 2 3 2 1 3 \n-1.1 2.9 : 1 0 0 0 0 0 0 1 2 2 3 1 2 1 \n-0.6 0.5 : 1 0 0 0 0 0 0 1 1 1 1 1 1 1 \n0.4 4.8 0.1 : 1 1 1 1 1 1 1 1 3 5 5 1 3 5 1 1 1 1 1 1 1 \n2.4 1.4 -1.3 : 1 2 2 2 1 2 1 1 1 2 1 1 1 1 1 1 0 0 0 0 0 \n3 4.1 -2 3.5 : 1 2 2 1 1 1 3 1 1 2 3 5 1 3 1 1 1 1 1 0 0 1 3 3 3 3 2 1 \n4.4 2.8 4 : 1 2 5 2 4 5 1 1 1 1 2 3 3 2 1 1 1 1 1 4 4 \n1.3 3.6 3.2 : 1 2 1 1 1 1 2 1 1 4 1 2 2 4 1 1 1 2 3 2 3 \n4.8 0.9 -0.8 : 1 2 5 2 3 2 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 \n-2.1 -0.2 : 1 0 0 0 0 0 0 1 0 0 0 0 0 1 \n3 0.7 5.2 : 1 2 2 1 1 1 3 1 1 1 1 1 1 1 1 1 2 3 6 3 4 \n1.1 0 2.9 : 1 2 1 1 1 1 1 NA NA NA NA NA NA NA NA NA NA NA NA NA NA \n1.3 3.9 -2.2 : 1 2 1 1 1 1 2 1 1 4 1 2 3 4 1 1 1 0 0 0 0 \n0.1 4.6 0.1 : 1 1 1 1 1 1 1 1 5 3 4 5 4 2 1 1 1 1 1 1 1 \n1.3 5 4.8 0.5 : 1 2 1 1 1 1 2 1 1 4 5 5 1 2 1 1 1 1 2 2 4 1 1 1 1 1 1 1 \n5.6 0.9 3.4 0.6 : 1 2 5 1 1 1 2 1 1 1 1 1 1 1 1 1 1 2 3 1 3 1 1 1 1 1 1 1 \n3.8 -1.2 3.4 -1.9 : 1 2 1 3 1 2 4 1 1 0 0 0 0 0 1 3 3 2 1 2 1 1 0 0 0 0 0 1 \n-1.7 -0.8 : 1 0 0 0 0 0 0 1 0 0 0 0 0 0 \n2.8 4.9 4 4.2 : 1 2 2 1 1 1 2 1 1 2 3 5 5 3 1 1 1 1 1 3 4 1 1 1 1 1 1 4 \n0.7 4.3 : 1 1 1 1 1 1 1 1 2 1 4 5 1 3 \n2.9 0.2 : 1 2 2 1 1 2 2 1 1 1 1 1 1 1 \n2.7 -1.1 : 1 2 2 1 2 2 2 1 1 0 0 0 0 0 \n1.3 5.3 2.4 5.8 : 1 2 1 1 1 1 2 1 1 4 5 4 4 2 1 1 1 1 2 1 2 1 1 1 1 1 3 5 \n0.2 0.9 -1.7 -2.9 : 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 1 0 -1 -1 -1 -1 0 \n1 2.8 5.9 1.5 : 1 1 1 1 1 1 1 1 2 2 1 1 3 2 1 1 2 3 5 3 4 1 1 1 1 1 1 1 \n-1.4 3.8 1.1 1.6 : 1 0 0 0 0 0 0 1 3 1 3 3 2 3 1 1 1 1 1 1 1 1 1 1 2 1 2 1 \n-0.9 2.4 2.2 : 1 0 0 0 0 0 0 1 1 3 1 1 2 2 1 2 1 2 1 1 2 \n-2.7 2.8 5.4 2.4 : 1 0 0 -1 0 0 0 1 2 1 3 1 2 2 1 5 5 5 4 5 1 1 2 2 2 2 2 1 \n5.9 1.6 3.1 : 1 2 5 1 1 5 2 1 1 1 2 1 2 1 1 1 1 1 2 1 3 \n-0.9 -0.7 3.6 1.1 : 1 0 0 0 0 0 0 1 0 0 0 0 0 0 1 2 3 2 1 1 1 1 1 2 1 1 1 1 \n3.7 -2.1 4.8 : 1 2 1 3 1 3 4 1 1 0 0 0 0 -1 1 4 4 4 3 4 1 \n2 0 1.1 : 1 2 1 1 1 2 1 NA NA NA NA NA NA NA NA NA NA NA NA NA NA \n-1.4 1.8 : 1 0 0 0 0 0 0 1 1 1 1 1 2 1 \n-0.5 -1.1 -0.4 : 1 1 1 1 1 1 1 1 0 0 0 0 0 0 1 0 0 0 0 0 0 \n1 4 : 1 1 1 1 1 1 1 1 2 1 3 1 4 1 \n0.7 -2.4 : 1 1 1 1 1 1 1 1 0 -1 0 -1 0 0 \n3.5 0 2.7 4.6 : 1 2 1 3 2 2 4 NA NA NA NA NA NA NA NA NA NA NA NA NA NA NA NA NA NA NA NA NA \n0.4 5.1 : 1 1 1 1 1 1 1 1 3 4 4 4 2 1 \n3.7 2.4 5.1 : 1 2 1 3 1 3 4 1 1 2 2 1 1 1 1 1 1 1 2 5 5 \n-1.3 5 1.5 : 1 0 0 0 0 0 0 1 5 2 1 1 5 4 1 1 1 1 2 1 1 \n-1.3 3.8 3.5 5.5 : 1 0 0 0 0 0 0 1 3 4 3 2 4 4 1 3 3 2 1 3 1 1 5 5 5 5 3 1 \n3.4 0.5 -2.1 5.3 : 1 2 1 3 2 3 3 1 1 1 1 1 1 1 1 1 0 0 0 0 0 1 5 4 4 2 4 2 \n2.3 -2 4.6 : 1 2 2 2 1 1 1 1 1 0 1 0 0 1 1 4 4 3 2 1 1 \n4 -0.6 -1 1.7 : 1 2 1 3 1 4 1 1 1 0 0 0 0 0 1 1 1 1 1 1 1 1 1 2 1 2 1 2 \n-1.4 1.7 2.1 : 1 0 0 0 0 0 0 1 1 1 1 2 2 1 1 2 1 2 1 2 2 \n-0.7 3.5 : 1 0 0 0 0 0 0 1 2 2 2 4 3 2 \n-2.1 3.9 5.5 4.4 : 1 0 0 0 0 0 0 1 3 2 1 2 1 2 1 5 5 5 4 1 1 1 4 4 4 4 4 1 \n2.8 5.6 : 1 2 2 1 1 1 2 1 1 2 3 5 3 4 \n-0.6 -1.5 : 1 0 0 0 0 0 0 1 0 0 0 1 1 1 \n1.6 5.3 1.6 : 1 2 1 2 1 2 1 1 1 3 4 2 3 3 1 1 1 1 2 1 1 \n0.8 4.7 : 1 1 1 1 1 1 1 1 2 5 3 5 2 5 \n-1.8 0.4 : 1 0 0 0 0 0 0 1 1 1 1 1 1 1 \n0.5 3.2 : 1 1 1 1 1 1 1 1 3 2 3 2 3 2 \n2 0.9 1.1 : 1 2 1 1 1 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 \n-1.7 0.7 -1.1 0.9 : 1 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 1 1 1 1 1 \n5.5 3.9 : 1 2 5 1 2 2 2 1 1 1 2 3 4 3 \n"
+  },
+  {
+   "id": "mended-arrayind-integer-overflow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    5    1   NA\n     [,1] [,2] [,3]\n[1,]    5    1    1\n     [,1] [,2]\n[1,]    5    1\n"
+  },
+  {
+   "id": "mended-arrayind-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim \nnon-numeric argument to binary operator \nargument \".dim\" is missing, with no default \n"
+  },
+  {
+   "id": "mended-max-col-passed-tie",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 0.3721239\n"
+  },
+  {
+   "id": "mended-max-col-passed-tie-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 3\n[1] 0.2655087\n"
+  },
+  {
+   "id": "mended-max-col-no-tie",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 3\n[1] 1\n[1] 0.2655087\n"
+  },
+  {
+   "id": "mended-choice-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' must be of length 1 \n'arg' must be of length 1 \n[1] 1\n"
+  },
+  {
+   "id": "mended-max-col-no-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\ninteger(0)\n[1] NA NA\n"
+  },
+  {
+   "id": "mended-strtrim-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "cannot coerce type 'builtin' to vector of type 'character' \nwidth \nargument \"width\" is missing, with no default \nx\nw\n[1] \"ab\"\nx\nw\n[1] \"ab\"\n"
+  },
+  {
+   "id": "mended-strtrim-kinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \na d \n[1] \"ab\"\n[1] \"abc\"\n abc   de \n\"ab\" \"de\" \n[1] \"a\"\n"
+  }
+ ],
+ "file": "rill-tests/everyday/test_6.R",
+ "format": "rill-out",
+ "v": 1
+}

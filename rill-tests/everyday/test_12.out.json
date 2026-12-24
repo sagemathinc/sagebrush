@@ -1,0 +1,133 @@
+{
+ "cases": [
+  {
+   "id": "capture-message",
+   "status": 0,
+   "stderr": "m\n",
+   "stdout": "[1] \"[1] 1\"\n"
+  },
+  {
+   "id": "capture-error-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"in co\"\n"
+  },
+  {
+   "id": "capture-warning-muffled",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\" \"W w \"  \"[1] 2\"\n"
+  },
+  {
+   "id": "capture-message-muffled",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\" \"M mm\"  \"[1] 2\"\n"
+  },
+  {
+   "id": "capture-warning-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"w2\"\n"
+  },
+  {
+   "id": "capture-trycatch-finally",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"got e \" \"fin\"   \n"
+  },
+  {
+   "id": "capture-try-silent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "capture-on-exit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"body\" \"ex\"  \n"
+  },
+  {
+   "id": "capture-next",
+   "status": 0,
+   "stderr": "",
+   "stdout": "still\ni 2 2 \n"
+  },
+  {
+   "id": "capture-return",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ret\"\n"
+  },
+  {
+   "id": "capture-eval-do-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 7\"\n[1] \"[1] 8\"\n"
+  },
+  {
+   "id": "kronecker-error-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error in evaluating the argument 'X' in selecting a method for function 'kronecker': a \n"
+  },
+  {
+   "id": "kronecker-error-second",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b \n"
+  },
+  {
+   "id": "kronecker-error-operator",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a \n"
+  },
+  {
+   "id": "kronecker-calling-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "T error in evaluating the argument 'X' in selecting a method for function 'kronecker': a \n"
+  },
+  {
+   "id": "kronecker-calling-outside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "C error in evaluating the argument 'X' in selecting a method for function 'kronecker': a \nT error in evaluating the argument 'X' in selecting a method for function 'kronecker': a \n"
+  },
+  {
+   "id": "kronecker-return",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "kronecker-break",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "kronecker-warning",
+   "status": 0,
+   "stderr": "",
+   "stdout": "w \n"
+  },
+  {
+   "id": "kronecker-own-condition",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E error in evaluating the argument 'X' in selecting a method for function 'kronecker': own \n"
+  },
+  {
+   "id": "kronecker-on-exit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "bye\nerror in evaluating the argument 'X' in selecting a method for function 'kronecker': deep \n"
+  }
+ ],
+ "file": "rill-tests/everyday/test_12.R",
+ "format": "rill-out",
+ "v": 1
+}

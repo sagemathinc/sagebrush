@@ -318,7 +318,7 @@ def attributes(sess, call, args):
         with mem.reserve(len(names), "character"):
             return RList([RVector(v.type, v.data) if k == "row.names" else v for k, v in attrs.items()],
                          {"names": RVector("character", names)})
-    if "row.names" in attrs or any(_rs_class(c) and c != "factor" for c in _classes(x)) and not (
+    if "row.names" in attrs or any(_rs_class(c) and c not in ("factor", "proc_time") for c in _classes(x)) and not (
             type(x) is RVector and _classes(x) in (["table"], ["xtabs", "table"], ["table", "matrix", "array"],
                                                    ["table", "array"])
             and set(attrs) <= {"names", "dim", "dimnames", "class", "call"}):
@@ -368,7 +368,7 @@ def unclass(sess, call, args):
     x = _checked_value(x, "unclass()")
     if not x.attrs or "class" not in x.attrs:
         return x
-    if any(_rs_class(c) for c in _classes(x)) and _classes(x) != ["factor"]:
+    if any(_rs_class(c) for c in _classes(x)) and _classes(x) not in (["factor"], ["proc_time"]):
         raise NotSupported("unclass() of a %s" % _classes(x)[0])
     attrs = dict(x.attrs)
     del attrs["class"]

@@ -53,7 +53,7 @@ _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
 # x <- 1; array(dim = {x <- 2; 2}, data = x) is 1 1)
 # (runif and rnorm force n, then the parameters, in their formals' order whatever the call's: R 4.5.3, #16132)
 FORMAL_ORDER = {"warning", "stop", "outer", "%o%", "array", "matrix", "runif", "rnorm", "gl",
-                "lengths", "file.path"} | _T_F_DISTRIBUTIONS
+                "lengths", "file.path", "make.unique", "intToUtf8"} | _T_F_DISTRIBUTIONS
 # (the text functions force their arguments in one order however the call is written, R 4.5.3: x before pattern, but
 # for grep: textfns.py)
 TEXT_ORDER = {"grep": ("pattern", "x", "ignore.case", "value", "perl", "fixed", "useBytes", "invert"),
@@ -110,8 +110,9 @@ LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime":
 # callback up before the other arguments are forced (R 4.5.3: f <- 1; Map(f, { f <- sum; 2 }) is "object 'f' of
 # mode 'function' was not found", and Map(3, stop("x")) is the non-function error, not x)
 # (the set functions and noquote read their second argument after the first, or never: onneed.py)
-PROMISED_ARGS = {"mapply", "Map", "Filter", "Reduce", "do.call", "combn", "row", "col", "upper.tri", "lower.tri", "modifyList",
-                 "make.names", "inverse.rle", "union", "setdiff", "intersect", "is.element", "noquote",
+PROMISED_ARGS = {"mapply", "Map", "Filter", "Reduce", "do.call", "combn", "row", "col", "upper.tri", "lower.tri",
+                 "modifyList", "make.names", "inverse.rle", "union", "setdiff", "intersect", "is.element", "noquote",
+                 "casefold", "strtrim", "arrayInd", "kronecker", "%x%", "embed", "max.col", "rapply", "system.time",
                  "write.table", "write.csv", "write.csv2"}
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
@@ -120,7 +121,7 @@ UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartup
                "callCC", "substitute", "bquote", "expression", "alist",
                # (colSums and the rest force x, then dims, then na.rm, as R's closures do: rowcol.py)
                "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot", "message", "try", "tryCatch", "identical",
-               "withCallingHandlers", "withRestarts", "invokeRestart",
+               "capture.output", "withCallingHandlers", "withRestarts", "invokeRestart",
                # (conditions.py: message first, whatever the call's order)
                "simpleCondition", "simpleError", "simpleWarning", "simpleMessage", "errorCondition", "warningCondition",
                "conditionMessage", "conditionCall", "signalCondition"} | HELP_FORMS
@@ -633,7 +634,11 @@ class Session:
         self.on_warning = None  # called for each warning first (envs.py _force_quiet)
         self.write_out = write_out
         self.write_err = write_err
+        # (its own two, which top_level() gives back where Stop left another's, capture.output()'s)
+        self.writers = write_out, write_err
         self.visible = True
+        # (the error a builtin's steps are being closed for, when no handler of this evaluate() takes it: timing.py)
+        self.uncaught = None
         self.depth = 0
         self.data_columns = None
         self._eval_level = 0
@@ -661,14 +666,15 @@ class Session:
         there was, for put_back().  (No loop in either: the compiled engine looks for a Stop in each turn of one, so one
         that comes in the clean-up can't end them half-way.)"""
         was = (self.stacks, self.frame, self.depth, self._eval_level, self.scopes, self.data_columns, self.handlers,
-               self.restarts, self.applying, self.nested, self._bodies, self.suppress_startup, self.warnings, self.run)
-        self.put_back(([], None, 0, 0, [], None, None, None, None, {}, [], 0, [], object()))
+               self.restarts, self.applying, self.nested, self._bodies, self.suppress_startup, self.warnings, self.run,
+               self.write_out, self.write_err)
+        self.put_back(([], None, 0, 0, [], None, None, None, None, {}, [], 0, [], object(), *self.writers))
         return was
 
     def put_back(self, state):
         self.stacks, self.frame, self.depth, self._eval_level, self.scopes, self.data_columns, self.handlers, \
             self.restarts, self.applying, self.nested, self._bodies, self.suppress_startup, self.warnings, \
-            self.run = state
+            self.run, self.write_out, self.write_err = state
 
     def note_bindings(self, names):
         """Record that names were bound outside base (SYNTAX_CALLS)."""
@@ -1541,7 +1547,12 @@ class Session:
                 if k[0] == "finally_exit" and k[3] is not None:
                     from .errors import abandoned
                     abandoned(k[3][0])
-                self._discard_one(k)
+                self.uncaught = signal if uncaught else None
+                try:
+                    self._discard_one(k)
+                finally:
+                    # (an error kept would keep its frames' variables)
+                    self.uncaught = None
                 continue
             expr = self._pop_exit(frame, frame, exits, signal)
             if expr is not MISSING:

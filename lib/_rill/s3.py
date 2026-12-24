@@ -126,6 +126,8 @@ DISPATCHES = frozenset((
     "seq", "sign", "signif", "sin", "sinpi", "solve", "sort", "sqrt", "str", "subset", "sum", "summary", "t", "tail",
     "tan", "tanpi", "tcrossprod", "terms", "text", "transform", "trunc", "unique", "units", "unlist", "weekdays",
     "with", "|"))
+# (classes of R's own, and the generics R has a method for them of that Rill's builtin runs)
+PAST_OWN = {"proc_time": ("print", "summary"), "noquote": ("print", "[", "c")}
 # the ones a group's method (Ops.foo, Math.foo, Summary.foo) serves when the function has none of its own
 GROUP = {n: g for g, ns in (
     ("Ops", ("+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|", "!")),
@@ -529,6 +531,9 @@ def next_method(sess, call):
         err.frames = ["NextMethod"]
         raise err
     f, name, rest = found
+    if isinstance(f, RBuiltin) and m.classes and m.generic in PAST_OWN.get(m.classes[0], ()):
+        # (R's own method for the class is not the next one: the default is)
+        raise NotSupported("NextMethod() from the program's own %s.%s()" % (m.generic, m.classes[0]))
     shown = [(t, a) for t, a in call_args(frame.call) if t is None or t not in [x for x, _ in added]] + added
     kind = _InsideMethod if type(m) is _InsideMethod else _Method
     return (yield kind(f, values_call(name, shown), actuals, m.generic, rest, m.frame))
@@ -564,7 +569,11 @@ def first_method(sess, e, f, at, x):
     """lazy_method for call e of builtin f, when it isn't already a method's default."""
     if type(e) is _DefaultCall or type(f) is _Unmatched:
         return None
-    return lazy_method(sess, e.fn.name, e, at, x)
+    method = lazy_method(sess, e.fn.name, e, at, x)
+    if method is None and e.fn.name in ("print", "summary"):
+        from .timing import without_others
+        return without_others(e, at, e.fn.name, x)
+    return method
 
 
 def method_or(sess, k, x):
@@ -616,5 +625,9 @@ def checked(sess, f, name, args, e):
         if done is not None:
             return done
     if name not in USER_OK and not _condition_only(sess, args):
+        from . import timing
+        done = timing.apply(sess, f, name, args, e) if any(timing.is_proc_time(v) for _, v in args) else None
+        if done is not None:
+            return done
         raise NotSupported("%s() of a value with attributes or a class of its own" % name)
     return stripped_args(name, args)
