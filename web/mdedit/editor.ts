@@ -51,7 +51,7 @@ export interface Options {
   /** Pictures from other sites: true shows them at once; else each has a button that does, so its server doesn't learn that
    *  the text was opened. */
   remote?: boolean;
-  /** what to show for a picture with any other address, like "plots/a.png" (never another site's: it is fetched at once);
+  /** what to show for a picture with any other address, "data:…" or one like "plots/a.png" (never another site's: it is fetched at once);
    *  null: nothing is known of it */
   picture?(src: string): string | null;
   openFile?(name: string, at: HTMLElement, back: (text: string) => void): void;
@@ -484,9 +484,11 @@ export class Editor {
       };
     } else {
       el.classList.add("me-im");
-      const img = h("img"), to = clean(x.src), at = site(to), src = /^attachment:/.test(x.src) ? namesIn(x.src).map((n) => this.o.file?.(n)?.url).find(Boolean) : at !== null ? at && to : /^data:image\//i.test(to) ? to : this.o.picture?.(x.src) ?? null;
+      const img = h("img"), to = clean(x.src), at = site(to), src = /^attachment:/.test(x.src) ? namesIn(x.src).map((n) => this.o.file?.(n)?.url).find(Boolean) : at !== null ? at && to : /^data:image\//i.test(to) ? (this.o.picture ? this.o.picture(to) : to) : this.o.picture?.(x.src) ?? null;
       const held = at && !this.o.remote && !this.shown.has(x.src);
       img.alt = x.alt; img.draggable = false;
+      // (from a site: it isn't told which page this is; at an address the page gave, no cookies go along either)
+      if (/^https?:/i.test(src ?? "")) { img.referrerPolicy = "no-referrer"; if (at === null) img.crossOrigin = "anonymous"; }
       if (held) {
         el.classList.add("me-held");
         const show = btn(`Show the picture from ${at}`, x.src, () => { this.shown.add(x.src); img.src = src; el.classList.remove("me-held"); show.remove(); });
