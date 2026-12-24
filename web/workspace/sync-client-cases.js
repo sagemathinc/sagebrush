@@ -2517,6 +2517,292 @@ async function readoptedTrash() {
     }
   }
 }
+/** `w` connected with the log unread until its writes are accepted, then stopped: its next pull has them after what other
+ * devices did before. */
+async function sentUnread(w, n = 1) {
+  const count = async () => (await serverOps(w)).mine.filter((o) => o.op === "write").length, had = await count();
+  // (the server's index answers dropped, whether asked for or sent by itself)
+  await ctl("set", { set: { dropPulled: 1000, dropIndex: 1000 } });
+  const c = viewClient(w);
+  try {
+    return await until(async () => (await count()) >= had + n, 15_000);
+  } finally {
+    await stop(c);
+    await ctl("set", { set: { dropPulled: 0, dropIndex: 0 } });
+  }
+}
+const textsKept = async (w) => (await keys(w.ws, "meta")).filter((k) => typeof k === "string" && k.startsWith("conflictText:"));
+async function noCopyKept() {
+  // (#22928: what a conflict had no name for is kept with its bytes until it is a file)
+  const p = "/x." + "e".repeat(240), texts = (o) => J(Object.values(o ?? {}).sort());
+  const both = async (setup) => {
+    const { a, b, ca, cb } = await twoDevices();
+    await a.create(p, { content: "init" });
+    await until(() => settled(a, ca));
+    await seen(b, cb, p);
+    check(await until(async () => { const e = await b.stat(p); return e && !e.remote; }), `${setup}: on B`);
+    await stop(ca);
+    await stop(cb);
+    await b.write(p, "B's own");
+    return { a, b };
+  };
+  const last = {}, keep = W.CLIENT.textsMs, units = W.OVERLAY.pageUnits;
+  // (one: B applies each op of the pull in a transaction of its own, so A's come before the one that skips B's write)
+  for (const one of [false, true]) {
+    // (A deletes the file for good before B's text comes)
+    const what = `a conflict with no name, the file deleted for good${one ? ", an op at a time" : ""}`, { a, b } = await both(what);
+    const ca = viewClient(a);
+    let cb;
+    try {
+      await a.remove(p);
+      await a.emptyTrash();
+      check(await until(() => settled(a, ca), 20_000), `${what}: A up`);
+      if (one) {
+        check(await sentUnread(b), `${what}: B's sent, the log unread`);
+        W.OVERLAY.pageUnits = 1;
+      }
+      cb = viewClient(b);
+      check(await until(agreeing(a, b, last, (o) => texts(o) === J(["B's own"])), 15_000), `${what}: B's text on both: ` + J([texts(last.a), texts(last.b)]));
+      check((await textsKept(b)).length === 0, `${what}: nothing left to make`);
+    } finally {
+      W.OVERLAY.pageUnits = units;
+      await stop(ca);
+      if (cb) await stop(cb);
+    }
+  }
+  for (const how of ["by itself", "at the next connection"]) {
+    // (B's workspace is full; A's text takes the file's place meanwhile, and B's is in none of its versions any more)
+    const what = `a conflict with no name, no room, ${how}`, { a, b } = await both(what), limits = b.limits;
+    const ca = viewClient(a);
+    let cb;
+    try {
+      await a.write(p, "A's own");
+      check(await until(() => settled(a, ca), 20_000), `${what}: A up`);
+      W.CLIENT.textsMs = how === "by itself" ? 300 : 600_000;
+      if (how === "by itself") {
+        check(await sentUnread(b), `${what}: B's sent, the log unread`);
+        W.OVERLAY.pageUnits = 1;
+      }
+      b.limits = { ...limits, maxEntries: (await all(b.ws, "entries")).length };
+      cb = viewClient(b);
+      check(await until(async () => (await settled(b, cb)) && (await (async () => { const e = await b.stat(p); return e && !e.remote && new TextDecoder().decode(await b.contents(e)); })()) === "A's own", 15_000), `${what}: A's text here`);
+      check((await textsKept(b)).length === 1, `${what}: B's kept`);
+      await new Promise((ok, no) => { const t = b.ws.transaction(["versions", "versionBytes"], "readwrite"); t.objectStore("versions").clear(); t.objectStore("versionBytes").clear(); t.oncomplete = ok; t.onabort = () => no(t.error); });
+      await sleep(700);
+      check((await textsKept(b)).length === 1 && !(await b.list("/")).some((e) => e.path.includes("conflict")), `${what}: still kept`);
+      b.limits = limits;
+      if (how !== "by itself") {
+        // (and by two tabs at once: made once)
+        await Promise.all([W.makeNoCopies(b), W.makeNoCopies(b), W.makeNoCopies(b)]);
+        check((await b.list("/")).filter((e) => e.path.includes("conflict")).length === 1, `${what}: made at once by several, one file: ` + J((await b.list("/")).map((e) => e.path.slice(-30))));
+        await stop(cb);
+        cb = viewClient(b);
+      }
+      check(await until(agreeing(a, b, last, (o) => texts(o) === J(["A's own", "B's own"])), 15_000), `${what}: both texts on both: ` + J([texts(last.a), texts(last.b)]));
+      check((await textsKept(b)).length === 0, `${what}: nothing left to make`);
+      if (how === "by itself") continue;
+      // (the copy deleted, then sync reset on B: it reads the log from its start, and what was settled doesn't come back)
+      const copy = Object.keys(last.b).find((q) => q !== p);
+      await b.remove(copy);
+      await b.emptyTrash();
+      check(await until(agreeing(a, b, last, (o) => texts(o) === J(["A's own"])), 15_000), `${what}: the copy deleted on both`);
+      // (its text in this browser again, as a version of the file: what was settled stays so, not for want of the text)
+      for (const t of ["B's own", "A's own"]) {
+        await b.write(p, t);
+        check(await until(() => settled(b, cb), 15_000), `${what}: a version of it, ${t}`);
+      }
+      check(await until(agreeing(a, b, last, (o) => texts(o) === J(["A's own"])), 15_000), `${what}: as before`);
+      await stop(cb);
+      await W.resetSyncHere(b);
+      await b.create("/after", { content: "after" });
+      cb = viewClient(b);
+      check(await until(agreeing(a, b, last, (o) => o["/after"] === "after"), 20_000), `${what}: after a reset, in sync`);
+      check(texts(last.b) === J(["A's own", "after"]) && (await textsKept(b)).length === 0, `${what}: after a reset, no copy again: ` + texts(last.b));
+    } finally {
+      W.CLIENT.textsMs = keep;
+      W.OVERLAY.pageUnits = units;
+      b.limits = limits;
+      await stop(ca);
+      if (cb) await stop(cb);
+    }
+  }
+}
+async function noCopyFull() {
+  await noCopyFullOnce("a conflict with no name, the browser full", async () => { await account(); return [{}, {}]; });
+}
+async function sealedNoCopyFull() {
+  // (the same with end-to-end encryption: B's write, read back sealed, is confirmed before its page is kept; that page failed,
+  // it is read again all the same)
+  await noCopyFullOnce("a conflict with no name, the browser full, sealed", async () => {
+    const f = await sealedFixture(await account()), pb = await f.device();
+    return [{ e2e: { keys: f.provider, kit: f.kit } }, { e2e: { keys: pb, kit: f.kit } }];
+  });
+}
+async function noCopyFullOnce(what, setup) {
+  // (#22928: B's browser is so full that not even a text whose copy has no name can be kept: nothing is replaced, and it goes
+  // on once there is room)
+  const p = "/x." + "e".repeat(240), put = IDBObjectStore.prototype.put;
+  const [oa, ob] = await setup(), a = await fresh(), b = await fresh();
+  let ca = viewClient(a, oa), cb = viewClient(b, ob), full = true, refused = 0;
+  try {
+    check((await until(() => settled(a, ca))) && (await until(() => settled(b, cb))), `${what}: both synced`);
+    await a.create(p, { content: "init" });
+    await until(() => settled(a, ca));
+    await seen(b, cb, p);
+    check(await until(async () => { const e = await b.stat(p); return e && !e.remote; }), `${what}: on B`);
+    await stop(ca);
+    await stop(cb);
+    await b.write(p, "B's own");
+    await a.write(p, "A's own");
+    ca = viewClient(a, oa);
+    check(await until(() => settled(a, ca), 20_000), `${what}: A up`);
+    IDBObjectStore.prototype.put = function (...x) {
+      if (full && this.transaction.db === b.ws && String(x[1]).startsWith("conflictText:")) { refused++; throw new DOMException("the quota (a test's)", "QuotaExceededError"); }
+      return put.apply(this, x);
+    };
+    cb = viewClient(b, ob);
+    check(await until(() => refused >= 2, 20_000), `${what}: tried, and tried again`);
+    const e = await b.stat(p);
+    check(!e.remote && new TextDecoder().decode(await b.contents(e)) === "B's own" && cb.status.state !== "synced", `${what}: B's text stays, and nothing says synced: ` + J(cb.status));
+    full = false;
+    const last = {};
+    check(await until(agreeing(a, b, last, (o) => o[p] === "A's own" && J(Object.values(o).sort()) === J(["A's own", "B's own"])), 40_000), `${what}: it goes on once there is room: ` + J([last, cb.status]));
+  } finally {
+    IDBObjectStore.prototype.put = put;
+    await stop(ca);
+    await stop(cb);
+  }
+}
+async function noCopyPlaces() {
+  // (#22928: where a text whose copy has no name goes when its own folder can't take it, and however many there are)
+  const ext = "e".repeat(238), last = {}, keep = W.CLIENT.textsMs;
+  const start = async (what, files) => {
+    const { a, b, ca, cb } = await twoDevices();
+    for (const p of files) {
+      if (p.startsWith("/in/") && !(await a.stat("/in"))) await a.mkdir("/in");
+      await a.create(p, { content: "init" });
+    }
+    await until(() => settled(a, ca), 20_000);
+    await seen(b, cb, files.at(-1));
+    check(await until(async () => { for (const p of files) { const e = await b.stat(p); if (!e || e.remote) return false; } return true; }, 30_000), `${what}: on B`);
+    await stop(ca);
+    await stop(cb);
+    return { a, b };
+  };
+  const both = async (what, a, b, paths) => {
+    for (const [i, p] of paths.entries()) { await a.write(p, "A's " + i); await b.write(p, "B's " + i); }
+    const ca = viewClient(a);
+    check(await until(() => settled(a, ca), 30_000), `${what}: A up`);
+    return ca;
+  };
+  const texts = (o) => J(Object.values(o ?? {}).sort());
+  try {
+    W.CLIENT.textsMs = 300;
+    {
+      // (its folder is full: the one above)
+      const what = "no name for a conflict's copy, its folder full", p = `/in/x.${ext}`, others = ["/in/1.txt", "/in/2.txt", "/in/3.txt"];
+      const { a, b } = await start(what, [p, ...others]);
+      b.limits = { ...b.limits, maxFolderEntries: 4 };
+      const ca = await both(what, a, b, [p]), cb = viewClient(b);
+      check(await until(agreeing(a, b, last, (o) => texts(o) === J(["A's 0", "B's 0", "init", "init", "init"])), 20_000), `${what}: both texts on both: ` + J([texts(last.a), texts(last.b)]));
+      check(Object.entries(last.b).some(([q, t]) => t === "B's 0" && q.lastIndexOf("/") === 0) && (await textsKept(b)).length === 0, `${what}: in the folder above`);
+      await stop(ca);
+      await stop(cb);
+    }
+    for (const gone of [false, true]) {
+      // (its folder renamed, or deleted, while it waits for room; then there is room for one entry)
+      const what = `no name for a conflict's copy, its folder ${gone ? "deleted" : "renamed"} meanwhile`, p = `/in/x.${ext}`;
+      const { a, b } = await start(what, [p, "/other.txt"]);
+      const ca = await both(what, a, b, [p]), limits = b.limits;
+      b.limits = { ...limits, maxEntries: (await all(b.ws, "entries")).length };
+      const cb = viewClient(b);
+      check(await until(async () => (await textsKept(b)).length === 1, 15_000), `${what}: B's kept`);
+      if (gone) {
+        b.limits = { ...limits, maxEntries: 2 };
+        await a.remove("/in");
+        await a.emptyTrash();
+      } else {
+        await a.rename("/in", "/moved");
+        await a.remove("/other.txt");
+        await a.emptyTrash();
+      }
+      const want = gone ? ["B's 0", "init"] : ["A's 0", "B's 0"];
+      check(await until(agreeing(a, b, last, (o) => texts(o) === J(want)), 20_000), `${what}: B's text on both: ` + J([texts(last.a), texts(last.b)]));
+      const at = Object.entries(last.b).find(([, t]) => t === "B's 0")?.[0] ?? "";
+      check((gone ? at.lastIndexOf("/") === 0 : at.startsWith("/moved/")) && !(await b.stat("/in")) && (await textsKept(b)).length === 0, `${what}: ${gone ? "at the top" : "beside its file"}, the old folder not made again: ` + at.slice(0, 40));
+      await stop(ca);
+      await stop(cb);
+    }
+    for (const inFolder of [false, true]) {
+      // (a file is there already whose name looks the same as the copy's, written another way: the next name)
+      const what = `no name for a conflict's copy, one that looks the same there${inFolder ? ", in a folder" : ""}`, dir = inFolder ? "/in/" : "/", p = `${dir}\u00e9.${ext}`;
+      const { a, b } = await start(what, [p]);
+      const ca = await both(what, a, b, [p]), limits = b.limits;
+      b.limits = { ...limits, maxEntries: (await all(b.ws, "entries")).length };
+      W.CLIENT.textsMs = 600_000;
+      const cb = viewClient(b);
+      check(await until(async () => (await textsKept(b)).length === 1 && (await settled(b, cb)), 15_000), `${what}: B's kept`);
+      await sleep(500);
+      W.CLIENT.textsMs = 300;
+      b.limits = limits;
+      await b.create([...W.copyFolders(p, b.device)][0].name(1).normalize("NFD"), { content: "twin" });
+      check((await textsKept(b)).length === 1, `${what}: the other file there first`);
+      await W.makeNoCopies(b);
+      check(await until(agreeing(a, b, last, (o) => texts(o) === J(["A's 0", "B's 0", "twin"])), 20_000), `${what}: every text on both: ` + J([texts(last.a), texts(last.b)]));
+      check(Object.entries(last.b).find(([, t]) => t === "B's 0")?.[0].startsWith(dir) && (await textsKept(b)).length === 0, `${what}: in its folder`);
+      await stop(ca);
+      await stop(cb);
+    }
+    {
+      // (many whose shortened names are the same: each made)
+      const n = 53, what = `no name for a conflict's copy, ${n} alike`, paths = Array.from({ length: n }, (_, i) => `/x.${ext}${String(i).padStart(2, "0")}`);
+      const { a, b } = await start(what, paths);
+      const ca = await both(what, a, b, paths), cb = viewClient(b);
+      const want = J(paths.flatMap((_, i) => ["A's " + i, "B's " + i]).sort());
+      check(await until(agreeing(a, b, last, (o) => texts(o) === want), 60_000), `${what}: every text on both: ` + J([last.a, last.b].map((o) => Object.keys(o ?? {}).length)));
+      check((await textsKept(b)).length === 0, `${what}: nothing left to make`);
+      await stop(ca);
+      await stop(cb);
+    }
+  } finally {
+    W.CLIENT.textsMs = keep;
+  }
+}
+async function noCopyName() {
+  // (#22928: both edit one file at once, and `name (conflict, <device>).ext` doesn't fit: the path's length, or an extension
+  // that fills the name.  B's text, whose write does nothing, is on both as a file under a name that fits)
+  const deep = ("/" + "d".repeat(246)).repeat(4), long = "x." + "e".repeat(240);
+  for (const [how, p] of [["a long path", deep + "/abcdefghijklmnopqrstuv.txt"], ["a path with no room at all", deep + "/" + "a".repeat(30) + ".txt"], ["a long extension", "/" + long], ["a long extension, in a folder", "/in/" + long]]) {
+    const what = `no name for a conflict's copy, ${how}`;
+    let { a, b, ca, cb } = await twoDevices();
+    try {
+      const up = p.split("/").slice(1, -1);
+      for (let i = 0; i < up.length; i++) await a.mkdir("/" + up.slice(0, i + 1).join("/"));
+      await a.create(p, { content: "init" });
+      await until(() => settled(a, ca));
+      await seen(b, cb, p);
+      check(await until(async () => { const e = await b.stat(p); return e && !e.remote; }), `${what}: on B`);
+      await stop(ca);
+      await stop(cb);
+      await a.write(p, "A's own");
+      await b.write(p, "B's own");
+      ca = viewClient(a);
+      check(await until(() => settled(a, ca), 20_000), `${what}: A up`);
+      cb = viewClient(b);
+      const last = {}, both = (o) => o[p] === "A's own" && J(Object.values(o).sort()) === J(["A's own", "B's own"]);
+      check(await until(agreeing(a, b, last, both), 15_000), `${what}: both texts on both: ` + J([last.a, last.b].map((o) => Object.entries(o ?? {}).map(([q, t]) => [q.length, q.slice(-60), t]))));
+      const copy = Object.keys(last.b).find((q) => q !== p) ?? "";
+      check(copy.includes(`(conflict, ${b.device.slice(0, 8)})`) && copy.length <= 1024, `${what}: its name says what it is: ` + J([copy.length, copy.slice(-60)]));
+      check((await textsKept(b)).length === 0, `${what}: nothing left to make`);
+      // (each goes on by itself)
+      await b.write(copy, "B's next");
+      check(await until(agreeing(a, b, last, (o) => o[p] === "A's own" && o[copy] === "B's next"), 15_000), `${what}: the copy is a file like any other`);
+    } finally {
+      await stop(ca);
+      await stop(cb);
+    }
+  }
+}
 async function noRoomForBoth() {
   for (const how of ["by itself", "resumed"]) await noRoomOnce(how);
 }
@@ -6055,6 +6341,8 @@ async function t14Large() {
 const ROW_ALLOWANCE = 1280;
 
 async function t14Figures() {
+  // (the first case of all: usage is the whole site's, one database underneath, so what earlier cases left would be freed
+  // while these rows are written, more of it than they take (every sample negative in all three tries on CI))
   // (LIMIT-PR128-1-R2: the widest row by construction (a refusal's code is ASCII [a-z0-9_], at most CODE.max); its
   // stored size measured in the live invariant's shape (the hardening review's ruling r3, option (i)): exactly three legal
   // maximum-width namespaces, each constant across its rows, every other field maximum-width and random; the peak of
@@ -8067,6 +8355,7 @@ async function docKeyExact() {
 
 // (one a line: two branches that each add one merge without a conflict)
 const CASES = {
+  t14Figures,
   sealedDocFrames,
   docsUnderSealedHalt,
   docKeysFrozenAtHalt,
@@ -8136,6 +8425,11 @@ const CASES = {
   readoptedWhose,
   readoptedModel,
   firstTrashFolder,
+  noCopyName,
+  noCopyKept,
+  noCopyFull,
+  sealedNoCopyFull,
+  noCopyPlaces,
   firstTrashPlaces,
   readoptedPurged,
   overtakenTrash,
@@ -8179,7 +8473,6 @@ const CASES = {
   t14Obsolete,
   t14Held,
   t14Large,
-  t14Figures,
   t14Review,
   t14Review2,
   t14Review3,

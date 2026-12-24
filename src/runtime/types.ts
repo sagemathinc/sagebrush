@@ -3165,13 +3165,15 @@ method(S, "expandtabs", (s: string, ts: any = 8) => {
     }
   }
   return SP.checkSeams(out, seams);
-});
-method(S, "format", (s: string, ...args: any[]) => strFormat(s, args, new Map()));
-S.$dict.get("format").$kw = (pos: any[], names: string[], values: any[]) => strFormat(pos[0], pos.slice(1), new Map(names.map((n, i) => [n, values[i]])));
-method(S, "format_map", (s: string, m: any) => strFormat(s, [], m, true));
+}, sig(["self", "tabsize"]));
+// (the arguments as they are, a str subclass's instance formatted by its own methods: $keepArgs)
+method(S, "format", (s: any, ...args: any[]) => strFormat(unbox(s), args, new Map())).$keepArgs = true;
+S.$dict.get("format").$kw = (pos: any[], names: string[], values: any[]) => strFormat(unbox(pos[0]), pos.slice(1), new Map(names.map((n, i) => [n, values[i]])));
+method(S, "format_map", (s: any, m: any) => strFormat(unbox(s), null, m)).$keepArgs = true;
 method(S, "__len__", (s: string) => SP.cpLen(s));
 method(S, "__contains__", (s: string, x: any) => O.contains(s, x));
-method(S, "__getitem__", (s: string, k: any) => O.getitem(s, k));
+// (the index as it is, a TypeError or IndexError naming its own class: $keepArgs)
+method(S, "__getitem__", (s: any, k: any) => O.getitem(unbox(s), k)).$keepArgs = true;
 method(S, "__add__", (s: string, x: any) => ((x = unbox(x)), typeof x === "string" ? SP.glue(s, x) : NotImplemented));
 // (a builtin sequence's own repeat takes an index, else a TypeError, never
 // NotImplemented, as CPython's wrapper of its sq_repeat)
@@ -3203,8 +3205,8 @@ function decimalFieldIndex(field: string): number | bigint | null {
 }
 
 // str.format: "{0.attr[key]!r:>{width}}"
-// (mapping: str.format_map's, which has no positional arguments)
-export function strFormat(s: string, args: any[], kw: any, mapping = false): string | StrLayout {
+// (args null: format_map's, which has none)
+export function strFormat(s: string, args: any[] | null, kw: any): string | StrLayout {
   let out = "";
   // (a template that is one field and nothing else: its __format__ result itself, a str
   // subclass's instance too, as CPython's unicode writer hands back its sole string; an
@@ -3216,123 +3218,124 @@ export function strFormat(s: string, args: any[], kw: any, mapping = false): str
     let first: any = m[1];
     let v: any;
     if (first === "") {
-      if (mapping) raise(T.ValueError, "Format string contains positional fields");
       if (auto < 0) raise(T.ValueError, "cannot switch from manual field specification to automatic field numbering");
       first = auto++;
     } else {
       const index = decimalFieldIndex(first);
       if (index !== null) {
-        if (mapping) raise(T.ValueError, "Format string contains positional fields");
         if (auto > 0) raise(T.ValueError, "cannot switch from automatic field numbering to manual field specification");
         auto = -1;
         first = index;
       }
     }
     if (typeof first !== "string") {
+      if (args === null) raise(T.ValueError, "Format string contains positional fields");
       if (first >= args.length) raise(T.IndexError, `Replacement index ${first} out of range for positional args tuple`);
       v = args[first];
     } else if (kw instanceof Map) {
       if (!kw.has(first)) throw markRaised(T.KeyError(first));
       v = kw.get(first);
     } else v = O.getitem(kw, first);
+    // (CPython's FieldNameIterator_next)
     const rest = m[2];
-    for (let k = 0; k < rest.length; ) {
-      if (rest[k] === ".") {
-        let e = k + 1;
-        while (e < rest.length && rest[e] !== "." && rest[e] !== "[") e++;
-        if (e === k + 1) raise(T.ValueError, "Empty attribute in format string");
-        v = getattr(v, rest.slice(k + 1, e));
-        k = e;
-      } else if (rest[k] === "[") {
-        const e = rest.indexOf("]", k);
-        if (e < 0) raise(T.ValueError, "Missing ']' in format string");
-        if (e === k + 1) raise(T.ValueError, "Empty attribute in format string");
-        const key = rest.slice(k + 1, e);
-        v = O.getitem(v, decimalFieldIndex(key) ?? key);
-        k = e + 1;
-      } else raise(T.ValueError, "Only '.' or '[' may follow ']' in format field specifier");
+    let i = 0;
+    while (i < rest.length) {
+      const dot = rest[i] === ".";
+      if (!dot && rest[i] !== "[") raise(T.ValueError, "Only '.' or '[' may follow ']' in format field specifier");
+      const start = ++i;
+      while (i < rest.length && (dot ? rest[i] !== "." && rest[i] !== "[" : rest[i] !== "]")) i++;
+      if (!dot && i >= rest.length) raise(T.ValueError, "Missing ']' in format string");
+      const name = rest.slice(start, i);
+      const index = dot ? null : decimalFieldIndex(name);
+      if (!dot) i++;
+      if (name === "") raise(T.ValueError, "Empty attribute in format string");
+      v = dot ? getattr(v, name) : O.getitem(v, index ?? name);
     }
     return v;
   };
   const expand = (t: string, depth: number): string => {
+    // (CPython's MarkupIterator_next and parse_field, Objects/stringlib/unicode_format.h, so that its error comes first)
     let r = "";
     const seams: number[] = [];
-    let i = 0;
-    while (i < t.length) {
-      const c = t[i];
-      if (c === "{") {
-        if (t[i + 1] === "{") {
-          r += "{";
-          i += 2;
-          continue;
+    const end = t.length;
+    let pos = 0;
+    while (pos < end) {
+      const start = pos;
+      let c = "";
+      while (pos < end) {
+        const d = t[pos++];
+        if (d === "{" || d === "}") {
+          c = d;
+          break;
         }
-        if (i + 1 === t.length) raise(T.ValueError, "Single '{' encountered in format string");
-        // (the field as CPython's parse_field reads it: its name up to '!', ':' or '}', what is in brackets apart; one
-        // character of conversion; the specification up to the '}' that balances)
-        let j = i + 1;
-        for (; j < t.length; j++) {
-          const f = t[j];
-          if (f === "{") raise(T.ValueError, "unexpected '{' in field name");
-          if (f === "[") {
-            j = t.indexOf("]", j);
-            if (j < 0) j = t.length;
-          } else if (f === "}" || f === ":" || f === "!") break;
-        }
-        if (j >= t.length) raise(T.ValueError, "expected '}' before end of string");
-        const name = t.slice(i + 1, j);
-        let conv: string | null = null, spec = "", more = t[j] === ":", stop = t[j++];
-        if (stop === "!") {
-          if (j >= t.length) raise(T.ValueError, "end of string while looking for conversion specifier");
-          conv = String.fromCodePoint(t.codePointAt(j)!);
-          j += conv.length;
-          more = true;
-          if (j < t.length) {
-            stop = t[j++];
-            if (stop === "}") more = false;
-            else if (stop !== ":") raise(T.ValueError, "expected ':' after conversion specifier");
-          }
-        }
-        if (more) {
-          const from = j;
-          let level = 1;
-          for (; j < t.length && level > 0; j++) {
-            if (t[j] === "{") level++;
-            else if (t[j] === "}") level--;
-          }
-          if (level > 0) raise(T.ValueError, "unmatched '{' in format spec");
-          spec = t.slice(from, j - 1);
-        }
-        const looked = lookup(name);
-        if (conv === "\0") conv = null; // (CPython's own mark of none)
-        if (conv !== null && conv !== "r" && conv !== "s" && conv !== "a") {
-          const c = conv.codePointAt(0)!;
-          raise(T.ValueError, `Unknown conversion specifier ${c > 32 && c < 127 ? conv : `\\x${c.toString(16)}`}`);
-        }
-        const v = formatConvert(looked, conv);
-        if (spec.includes("{") || spec.includes("}")) {
-          if (depth > 1) raise(T.ValueError, "Max string recursion exceeded");
-          spec = expand(spec, depth + 1);
-        }
-        // (a field's ends are seams: no lone surrogates joined)
-        seams.push(r.length);
-        const f = format(v, spec);
-        if (depth === 1 && i === 0 && j === t.length && unbox(f) !== "") sole = f;
-        r += unbox(f);
-        seams.push(r.length);
-        i = j;
-      } else if (c === "}") {
-        if (t[i + 1] !== "}") raise(T.ValueError, "Single '}' encountered in format string");
-        r += "}";
-        i += 2;
-      } else {
-        r += c;
-        i++;
       }
+      if (c === "") {
+        r += t.slice(start, pos);
+        break;
+      }
+      if (c === "}" && t[pos] !== c) raise(T.ValueError, "Single '}' encountered in format string");
+      if (pos >= end) raise(T.ValueError, "Single '{' encountered in format string");
+      if (t[pos] === c) {
+        // (an escaped brace: no field follows this literal text)
+        r += t.slice(start, pos++);
+        continue;
+      }
+      r += t.slice(start, pos - 1);
+      // the field's name, up to a : or ! outside brackets, or its end
+      const name = pos;
+      c = "";
+      while (pos < end) {
+        c = t[pos++];
+        if (c === "{") raise(T.ValueError, "unexpected '{' in field name");
+        if (c === "[") while (pos < end && t[pos] !== "]") pos++;
+        else if (c === "}" || c === ":" || c === "!") break;
+      }
+      const field = t.slice(name, pos - 1);
+      let conv: string | null = null, spec = "";
+      if (c === "!") {
+        if (pos >= end) raise(T.ValueError, "end of string while looking for conversion specifier");
+        conv = String.fromCodePoint(t.codePointAt(pos)!);
+        pos += conv.length;
+        if (pos < end) {
+          c = t[pos++];
+          if (c !== "}" && c !== ":") raise(T.ValueError, "expected ':' after conversion specifier");
+        }
+      }
+      if (c === "!" || c === ":") {
+        const from = pos;
+        let level = 1;
+        while (pos < end && level > 0) {
+          c = t[pos++];
+          if (c === "{") level++;
+          else if (c === "}") level--;
+        }
+        if (level > 0) raise(T.ValueError, "unmatched '{' in format spec");
+        spec = t.slice(from, pos - 1);
+      } else if (c !== "}") raise(T.ValueError, "expected '}' before end of string");
+      let v = lookup(field);
+      // (a NUL is no conversion, as CPython's, which marks a field without one by it)
+      if (conv !== null && conv !== "\0") {
+        if (conv !== "r" && conv !== "s" && conv !== "a") {
+          const k = conv.codePointAt(0)!;
+          raise(T.ValueError, `Unknown conversion specifier ${k > 32 && k < 127 ? conv : "\\x" + k.toString(16)}`);
+        }
+        v = formatConvert(v, conv);
+      }
+      if (spec.includes("{")) {
+        if (depth > 0) raise(T.ValueError, "Max string recursion exceeded");
+        spec = expand(spec, depth + 1);
+      }
+      // (a field's ends are seams: no lone surrogates joined)
+      seams.push(r.length);
+      const f = format(v, spec);
+      if (depth === 0 && start === 0 && name === 1 && pos === end && unbox(f) !== "") sole = f;
+      r += unbox(f);
+      seams.push(r.length);
     }
     return SP.checkSeams(r, seams);
   };
   // (a field's specification may have fields of its own, theirs none)
-  out = expand(s, 1);
+  out = expand(s, 0);
   return sole ?? out;
 }
 
@@ -3486,7 +3489,7 @@ method(list, "extend", (a: any[], x: any) => {
   return null;
 });
 method(list, "insert", (a: any[], i: any, x: any) => {
-  let j = Number(O.index(i));
+  let j = Number(AC.ssizeArg(i));
   if (j < 0) j = Math.max(0, j + a.length);
   a.splice(Math.min(j, a.length), 0, x);
   return null;
@@ -5538,7 +5541,9 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
       method(bt, name, m, name === "replace" ? null : f.$sig ?? null, f.$argRange);
     }
   }
-  const fromhex = (cls: any, s: any) => {
+  const fromhex = (cls: any, ...given: any[]) => {
+    if (given.length !== 1) raise(T.TypeError, `${cls.$mro.includes(bytearray) ? "bytearray" : "bytes"}.fromhex() takes exactly one argument (${given.length} given)`);
+    let s = given[0];
     // (a str, or any bytes-like object read byte by byte, as CPython 3.14's: bytes, bytearray, a memoryview, an
     // array; a byte past ASCII is a non-hexadecimal one at its position)
     if (typeof s !== "string" && isinstance(s, T.str)) s = unbox(s);
@@ -5782,6 +5787,11 @@ function unboxing(f: any): any {
     return keep ? f(self, ...args) : f(unbox(self), ...args.map(unbox));
   };
   pyfn(w, f.__name__, f.$sig ?? null);
+  // (keywords: the base method's own way with them, or its refusal of them)
+  if (f.$kw !== undefined) (w as any).$kw = (pos: any[], names: string[], values: any[]) => (keep ? f.$kw(pos, names, values) : f.$kw(pos.map(unbox), names, values.map(unbox)));
+  // (arguments already bound by the signature: past the positional count's check, as the base method's own)
+  (w as any).$argRange = f.$argRange;
+  if (f.$raw !== undefined) (w as any).$raw = (self: any, ...args: any[]) => (keep ? f.$raw(self, ...args) : f.$raw(unbox(self), ...args.map(unbox)));
   (w as any).$builtinMethod = true;
   (w as any).$owner = f.$owner; // (the base type's: a str subclass's upper is str's, checked as str's)
   (w as any).__qualname__ = f.__qualname__;

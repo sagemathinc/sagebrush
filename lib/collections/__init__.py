@@ -230,8 +230,11 @@ class deque:
         return False
 
     def _index(self, i):
-        if not isinstance(i, int):
+        if not hasattr(type(i), "__index__"):
             raise TypeError("sequence index must be integer, not '%s'" % type(i).__name__)
+        given, i = i, _index(i)
+        if not -2**63 <= i < 2**63:
+            raise IndexError("cannot fit '%s' into an index-sized integer" % type(given).__name__)
         n = _dlen(self)
         if i < 0:
             i += n

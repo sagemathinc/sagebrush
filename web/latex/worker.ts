@@ -154,7 +154,7 @@ self.onmessage = async (e: MessageEvent) => {
       refnames: loadRefNames,
     }, () => eng.update(text, opts));
     r = await chunks(r);
-    // (a \cite or \nocite{*} a chunk's render brought, in a table or a text a PythonTeX result makes: the .bbl made again with it, then the
+    // (a \cite or \nocite{*} a chunk's render brought, in a table or a text a PythonTeX result makes, or natbib's style: the .bbl made again with it, then the
     //  chunks its new entry needs (a journal's name, a formula's fix-ups); this render has no notice of a chunk that failed: said again here)
     if (hasBib && JSON.stringify(r.cites) !== cited) r = await chunks(settle(false));
     // (the problems made exact with the names; the first time they are needed, the reply doesn't wait for their chunk: it
