@@ -1137,6 +1137,27 @@ test("the web worker's compiler gets every function of the runtime it uses (web/
   assert.deepEqual(missing, []);
 });
 
+test("whole arrays: a long chain on an empty array ends at once; an array that warns on write is known also after an ordinary one", () => {
+  const out = execFileSync(process.execPath, [CLI, "-c", `
+import numpy as np, warnings, _njit
+ns = {}
+exec("def chain(a):\\n" + "    a = a * a\\n" * 40 + "    return a\\n", ns)
+d = _njit.dispatcher(ns["chain"])
+print(d(np.empty(0)).shape, d(np.ones(3)).tolist(), d(np.empty((3, 0))).shape)
+def f(a):
+    a[:] = 7.
+    return a[0] + 1.
+g = _njit.dispatcher(f)
+print(g(np.ones(3)), g(np.ones(3)))
+b = np.broadcast_arrays(np.array([1.]), np.arange(3.))[0]
+with warnings.catch_warnings():
+    warnings.simplefilter("error", DeprecationWarning)
+    try: print(g(b))
+    except DeprecationWarning: print("warned", b.tolist())
+`], { encoding: "utf8", timeout: 60000 });
+  assert.equal(out, "(0,) [1.0, 1.0, 1.0] (3, 0)\n8.0 8.0\nwarned [1.0, 1.0, 1.0]\n");
+});
+
 test("a call on integers past 2**53 that is run both ways stores once, also into a whole array at its very end", () => {
   const out = execFileSync(process.execPath, [CLI, "-c", `
 import numpy as np, _njit
@@ -1192,9 +1213,16 @@ def cubes(a, out):
 a, h = np.arange(900000, 903000), _njit.dispatcher(cubes)
 o, p = np.zeros(1, np.int64), np.zeros(1, np.int64)
 print(all(h(a, o) == cubes(a, p) for _ in range(300)), o[0] == p[0] == 900000, _njit.stats(h)[0] > 200)
+def scaled(a, k):
+    t = 0.0
+    for i in range(len(a)): t += a[i] * k
+    return t, k * k
+long, short, m = np.arange(5000.), np.arange(3.), _njit.dispatcher(scaled)
+print(all(m(*x) == scaled(*x) for k in range(500) for x in [(short, 2**40 + 1) if k % 50 == 0 else (long, 3)]), _njit.stats(m)[0] > 480)
 `).trim().split("\n");
-  // (a loop that also reads and stores gains by being compiled; the calls run both ways store once)
-  assert.deepEqual(out, ["True", "True (300, 0, 0)", "True", "True True True"]);
+  // (a loop that also reads and stores gains by being compiled; the calls run both ways store once. A short wide call
+  // among long others takes no more than some milliseconds from them)
+  assert.deepEqual(out, ["True", "True (300, 0, 0)", "True", "True True True", "True True"]);
 });
 
 test("whole arrays: no elements, means of integers, arrays that warn when written, arrays as slice bounds: NumPy's results", () => {
