@@ -101,3 +101,13 @@ mutate(d, across(a, a ~ .x %>% sum(., 1)))
 library(dplyr, warn.conflicts = FALSE)
 d <- data.frame(a = 1:2, b = 3:4)
 v <- list(a = 10, .x = 20); mutate(d, across(a, ~ 2 %>% sum(., v$.)))
+#-- dot-beside-a-column-named-quote
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(cost = c(3.4, 4.2), quote = c(2, 5), get = c(9, 1))
+mutate(d, across(cost, ~ .x %>% round() %>% pmax(., quote))); mutate(d, across(cost, ~ .x %>% round() %>% pmax(., get)))
+summarise(d, across(cost, ~ .x %>% sum(., quote)))
+#-- dot-beside-a-variable-named-quote
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(cost = c(3.4, 4.2)); eval <- c(2, 5)
+mutate(d, across(cost, ~ .x %>% round() %>% pmax(., eval)))
+f <- function(quote) mutate(d, across(cost, ~ .x %>% round() %>% pmax(., quote))); f(c(2, 5))
