@@ -4,6 +4,11 @@
   "owner": "Sage-mode matrices",
   "reason": "an embedding whose text is no number and whose field of degree above 2 holds I: which root is I is not decided"
  },
+ "lib/_sage_ffmat_nf.py :: _matrices_meet :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, A.parent(), B.parent())) #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "a TypeError for two matrices with no common parent, in Sage's coercion words; refuses nothing Sage computes"
+ },
  "lib/_sage_ffmat_nf.py :: _matrix_times_vector :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % ((v.parent(), M.parent()) if left else (M.parent(), v.parent()))) #0": {
   "class": "none",
   "owner": "number fields",
@@ -13,6 +18,11 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "sums and products of vectors over two different number fields of which one lies in the other by their embeddings (equality is decided); not available yet"
+ },
+ "lib/_sage_ffmat_nf.py :: _nf_num_eq.eq :: raise NotImplementedError(\"vectors over %r and %r are not available together in sagebrush yet\" % (R, S)) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "equality of an irrational number field element and a floating-point number that agree to 1e-6: it turns on the rounding of the embedding; every other pair is decided"
  },
  "lib/_sage_ffmat_nf.py :: _nf_pushout :: NotImplementedError where one holds the other by their embeddings #0": {
   "class": "coverage",
@@ -28,5 +38,10 @@
   "class": "none",
   "owner": "number fields",
   "reason": "a TypeError for a vector and a matrix, vector or ring with no common parent, in Sage's coercion words; refuses nothing Sage computes"
+ },
+ "lib/_sage_ffmat_nf.py :: _unequal :: except NotImplementedError as e: #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "keeps the refusal of one pair of entries while the others are compared; raised again unless another pair is unequal"
  }
 }

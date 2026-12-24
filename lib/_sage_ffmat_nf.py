@@ -4,7 +4,7 @@ and printing are the same whenever this loads."""
 import itertools
 from fractions import Fraction as _F
 
-from _sage_ffmat import (FFMatrix, FFVector, _coerced_eq, _cross, _cyclo_meet, _entries, _nf_ring, _over, _rel_base,
+from _sage_ffmat import (FFMatrix, FFVector, _coerced_eq, _complexified, _cross, _cyclo_meet, _entries, _nf_base, _nf_ring, _over, _rel_base,
                          _ring_class, _sa, _scalar_parent, _shape, _sr_entry, _vec_base, _vector_pushout)
 
 
@@ -168,10 +168,150 @@ def _sr_vector(entries):
     return w
 
 
+def _symbolic(x):
+    """x in SR when it is an element of a number field, AA or QQbar or a
+    decimal (which stays one there: beside the integers of a matrix over SR
+    0.1 was taken for its exact value), else x."""
+    from _sage_matrix import _algebraic_element, _inexact_parent, _sr_entry as entry
+    return entry(x) if _algebraic_element(x) or _inexact_parent(x) is not None else x
+
+
 def _sr_matrix(M):
     """The matrix M over SR, its number field entries by their embedding."""
     import _sage_matrix
     return _sage_matrix.Matrix(_sa().SR, [[_sr_entry(x) for x in r] for r in M._rows], M.ncols())
+
+
+def _matrix_ring(R, S, op):
+    """The ring where matrices over R and S meet for op, as Sage; None where
+    it has none.  A sum or difference needs one of two cyclotomic fields in
+    the other; a product, a quotient, a solution and a stack are over the
+    field of both.  A number field with an embedding meets a numerical field
+    in it, or in its complex one."""
+    if R is S or R == S:
+        return R
+    a, b = _ring_class(R), _ring_class(S)
+    # (a ring _vector_pushout does not model holds ZZ and QQ)
+    if a is None and b in ("ZZ", "QQ"):
+        return R
+    if b is None and a in ("ZZ", "QQ"):
+        return S
+    if a == b == "nf" and op not in ("+", "-"):
+        import _sage_matrix
+        K = _sage_matrix._entries_number_field([R.gen(), S.gen()])
+        if K is not None:
+            return K
+    if a == b == "nf":
+        import _sage_nf
+        if _sage_nf._nf_embedded(R) and _sage_nf._nf_embedded(S) and _cyclo_meet(R, S) is None:
+            # (QuadraticField(5) in CyclotomicField(5), by their embeddings)
+            inside = _sage_nf._more()._nf_inside
+            return S if inside(R, S) else R if inside(S, R) else None
+    if {a, b} == {"nf", "num"}:
+        import _sage_nf
+        K, N = (R, S) if a == "nf" else (S, R)
+        if not _sage_nf._nf_embedded(K):
+            return None
+        return N if _sage_nf._more()._nf_real(K) else _complexified(N)
+    return _vector_pushout(R, S)
+
+
+def _sqrt_in_cyclotomic(D, K):
+    """sqrt(D), positive or i times a positive number, in the cyclotomic
+    field K, for a rational D whose root is in K, by Gauss's sums: the sum of
+    (a/p) zeta_p^a is sqrt(p) for p = 1 mod 4 and i sqrt(p) for p = 3 mod 4,
+    and zeta_8 + 1/zeta_8 is sqrt(2).
+
+    EXAMPLES::
+
+        sage: from _sage_ffmat_nf import _sqrt_in_cyclotomic  # sagebrush only
+        sage: [_sqrt_in_cyclotomic(QQ(d), CyclotomicField(n))^2 for d, n in [(5, 5), (-3, 3), (3/4, 12), (-10, 40), (21, 21)]]  # sagebrush only
+        [5, -3, 3/4, -10, 21]
+        sage: _sqrt_in_cyclotomic(QQ(5), CyclotomicField(5)), _sqrt_in_cyclotomic(QQ(-3), CyclotomicField(3))  # sagebrush only
+        (-2*zeta5^3 - 2*zeta5^2 - 1, 2*zeta3 + 1)
+    """
+    import _sage_nf
+    n, z = int(_sage_nf._cyclo_order(K)), K.gen()
+    if n % 2:
+        n, z = 2 * n, -z ** ((n + 1) // 2)  # (e^(2 pi i/(2 n)))
+    D = _F(D)
+    m, scale, primes = abs(D.numerator * D.denominator), _F(1, D.denominator), []
+    for p in _sage_nf._prime_divisors(m):
+        while m % (p * p) == 0:
+            m //= p * p
+            scale *= p
+        if m % p == 0:
+            primes.append(p)
+    y, turns = K(1), 0  # (y = i^turns sqrt(m))
+    for p in primes:
+        if p == 2:
+            w = z ** (n // 8)
+            y = y * (w + w ** 7)
+            continue
+        w, g = z ** (n // p), K(0)
+        for a in range(1, p):
+            g = g + (w ** a if pow(a, (p - 1) // 2, p) == 1 else -(w ** a))
+        y, turns = y * g, turns + (p % 4 == 3)
+    turns = ((D < 0) - turns) % 4
+    if turns % 2:
+        y = y * z ** (n // 4)
+    return y * _sa().QQ(scale) * (-1 if turns >= 2 else 1)
+
+
+def _in_matrix_ring(P, x):
+    """x in P, the ring _matrix_ring gives: an irrational element of a number
+    field in a numerical field by its embedding."""
+    if type(x).__name__ == "NumberFieldElement" and _ring_class(P) == "num":
+        try:
+            return P(x._rational_())
+        except TypeError:
+            return P(_sa().SR(x))
+    if type(x).__name__ == "NumberFieldElement" and x.parent() is not P and _ring_class(P) == "nf" and _cyclo_meet(P, x.parent()) is None:
+        import _sage_nf
+        q = _sage_nf._more()._quadratic_parts(x)
+        if _sage_nf._cyclo_order(P) and q is not None:
+            return P(_sa().QQ(q[0])) + _sqrt_in_cyclotomic(_F(q[2]), P) * _sa().QQ(q[1])
+        return P(_sa().SR(x))
+    return P(x)
+
+
+def _matrices_meet(A, B, op):
+    """The matrices A and B over the ring where they meet for op, as Sage:
+    one over SR beside one over a number field with an embedding is one over
+    SR, unless its own entries are in number fields (_nf_view).  Sage's
+    TypeError where there is none."""
+    if _nf_ring(A._base) or _nf_ring(B._base):
+        A, B = _nf_view(A), _nf_view(B)
+        if _loose(A) or _loose(B):
+            import _sage_matrix as sm
+            return tuple(M if isinstance(M, sm.Matrix) else sm._loose_matrix(M._rows, M.ncols()) for M in (A, B))
+    P = _matrix_ring(A._base, B._base, op)
+    if P is None:
+        if op in ("+", "-", "*"):
+            raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, A.parent(), B.parent()))
+        raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (A.parent(), B.parent()))
+    if P is _sa().SR:
+        return _sr_matrix(A), _sr_matrix(B)
+    if P in (_sa().ZZ, _sa().QQ):
+        return A, B
+    return tuple(M if M._base is P else FFMatrix(P, [[_in_matrix_ring(P, x) for x in r] for r in M._rows], M.ncols()) for M in (A, B))
+
+
+def _beside_scalar(A, o):
+    """The matrix A over a number field, AA or QQbar in the ring where it
+    meets the symbolic or numerical scalar o, as Sage; None for any other o,
+    or where they do not meet."""
+    sa = _sa()
+    S = sa.RDF if type(o) is float else sa.CDF if type(o) is complex else _scalar_parent(o)
+    import _sage_matrix as sm
+    if sm._polynomial_scalar(o) and _nf_ring(A._base):
+        return sm._loose_matrix(A._rows, A.ncols())
+    if S is None or _ring_class(S) not in ("SR", "num"):
+        return None
+    P = _matrix_ring(A._base, S, "*")
+    if P is None:
+        return None
+    return _sr_matrix(A) if P is sa.SR else FFMatrix(P, [[_in_matrix_ring(P, x) for x in r] for r in A._rows], A.ncols())
 
 
 def _matrix_times_vector(M, v, left):
@@ -185,15 +325,36 @@ def _matrix_times_vector(M, v, left):
         B = v._base
         if M._base is _sa().SR and _nf_ring(B) and _loose(M):
             return _plain(v) * M if left else M * _plain(v)
-        if M._base is _sa().SR and _nf_ring(B) and _vector_pushout(B, M._base) is not None:
-            w, A = _over(M._base, [_sr_entry(x) for x in v._e]), _sr_matrix(M)
+        if M._base is _sa().SR and _vector_pushout(B, M._base) is M._base:
+            w, A = _over(M._base, [_symbolic(x) for x in v._e]), _sr_matrix(M)
             return w * A if left else A * w
     raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % ((v.parent(), M.parent()) if left else (M.parent(), v.parent())))
+
+
+def _complex_solve(A, b):
+    """x with A x = b for a square matrix A over a complex numerical field C
+    and b a matrix over C or a list of entries: numpy here solves real
+    systems, so the real one of twice the size, [Re A, -Im A; Im A, Re A]
+    times (Re x, Im x) = (Re b, Im b)."""
+    C, n = A._base, A.ncols()
+    N = C(1).real().parent()
+    cols = [[C(x) for x in r] for r in (b._rows if isinstance(b, FFMatrix) else [[x] for x in b])]
+    k = b.ncols() if isinstance(b, FFMatrix) else 1
+    rows = [[x.real() for x in r] + [-x.imag() for x in r] for r in A._rows] + [[x.imag() for x in r] + [x.real() for x in r] for r in A._rows]
+    rhs = [[x.real() for x in r] for r in cols] + [[x.imag() for x in r] for r in cols]
+    X = FFMatrix(N, rows, 2 * n).solve_right(FFMatrix(N, rhs, k))._rows
+    out = [[C(X[i][j], X[n + i][j]) for j in range(k)] for i in range(n)]
+    return FFMatrix(C, out, k) if isinstance(b, FFMatrix) else FFVector(C, [r[0] for r in out])
 
 
 def _solve_right(M, v, check=True):
     """x with M x = v, for a matrix M over ZZ, QQ or SR and an FFVector v,
     over the ring where they meet."""
+    if isinstance(v, FFMatrix):
+        if v.nrows() != M.nrows():
+            raise ValueError("number of rows of self must equal number of rows of right-hand side")
+        M, v = _matrices_meet(M, v, "solve")
+        return M.solve_right(v, check)
     M = _nf_view(M)
     if isinstance(M, FFMatrix):
         return M.solve_right(v, check)
@@ -201,8 +362,45 @@ def _solve_right(M, v, check=True):
     if P is None:
         raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (M.parent(), v.parent()))
     if P is _sa().SR:
-        return _sr_matrix(M).solve_right(_over(P, [_sr_entry(x) for x in v._e]), check)
+        return _sr_matrix(M).solve_right(_over(P, [_symbolic(x) for x in v._e]), check)
     return FFMatrix(P, M._rows, M.ncols()).solve_right(v, check)
+
+
+def _unequal(pairs, eq):
+    """False when one of pairs (u, v) is unequal by eq; True when all are
+    equal; otherwise the refusal of the first pair eq cannot decide."""
+    undecided = None
+    for u, v in pairs:
+        try:
+            if not eq(u, v):
+                return False
+        except NotImplementedError as e:
+            undecided = undecided or e
+    if undecided is not None:
+        raise undecided
+    return True
+
+
+def _nf_num_eq(R, S):
+    """The equality of an element of the number field and one of the
+    numerical field among R and S, for _unequal: exact for a rational
+    element; by its embedding when they are apart; else undecided (the
+    rounding of the embedding is not modelled)."""
+    import _sage_nf
+    K, N = (R, S) if _nf_ring(R) else (S, R)
+
+    def eq(u, v):
+        x, y = (u, v) if K is R else (v, u)
+        try:
+            return bool(N(x._rational_()) == N(y))
+        except TypeError:
+            pass
+        CC = _sa().CC
+        a, b = complex(CC(_sa().SR(x))), complex(CC(y))
+        if abs(a - b) > 1e-6 * (1 + abs(a)):
+            return False
+        raise NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
+    return eq if _nf_base(K) and _sage_nf._nf_embedded(K) else None
 
 
 def _nf_unrelated(R, S):
@@ -221,6 +419,9 @@ def _nf_eq(x, y, R, S, rows, other):
         if _loose(x) or _loose(y):
             return all(bool(u == v) for u, v in zip(_entries(rows), _entries(other)))
     import _sage_nf
+    if "num" in (_ring_class(R), _ring_class(S)):
+        eq = _nf_num_eq(R, S)
+        return None if eq is None else _unequal(zip(_entries(rows), _entries(other)), eq)
     if _sage_nf._nf_embedded(R) and _sage_nf._nf_embedded(S):
         # (numbers, by the two embeddings, whether or not one field holds
         # the other; vectors over fields that don't meet are unequal in Sage)

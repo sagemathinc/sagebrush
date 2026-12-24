@@ -1163,6 +1163,30 @@ class AlgebraicNumber:
         a, b = (P(v), P(self)) if rev else (P(self), P(v))
         return _sa().SR(a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else a / b)
 
+    def _beside_symbol(self, o, op, rev):
+        """self op o (o op self when rev) for a symbolic expression o that is
+        no algebraic number (pi, x) and self of degree 2 over QQ, written as
+        r + sqrt(d) or r - sqrt(d) in SR; else NotImplemented.
+
+        TESTS::
+
+            sage: s = AA(2).sqrt(); x*s, s*x, x/s, QQbar(-3).sqrt() + x
+            (sqrt(2)*x, sqrt(2)*x, 1/2*sqrt(2)*x, x + I*sqrt(3))
+        """
+        if type(o).__name__ != "Expression" or o.is_relational():
+            return NotImplemented
+        f = self.minpoly()
+        if f.degree() != 2:
+            return NotImplemented
+        from _sage_expr import SR
+        r = -_F(f[1]) / 2
+        d = r * r - _F(f[0])
+        z = QQbar(self) - r
+        w = SR(d).sqrt()
+        e = SR(r) + w if (z.real() if d > 0 else z.imag()) > 0 else SR(r) - w
+        a, b = (o, e) if rev else (e, o)
+        return a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else a / b
+
     def _binop(self, o, op, rev=False):
         r = self._inexact_symbolic(o, op, rev)
         if r is not NotImplemented:
@@ -1175,7 +1199,7 @@ class AlgebraicNumber:
             if isinstance(o, _sage_expr.Expression):
                 c = None if o._gaussian or not o.is_numeric() else self._coerce(o)
                 if c is None:
-                    return NotImplemented
+                    return NotImplemented if o._gaussian else self._beside_symbol(o, op, rev)
                 # (over SR as Sage where SR has the number: SR(2)/AA(1) is SR's 2)
                 r = self._binop(c, op, rev)
                 v = r._symbolic_()
