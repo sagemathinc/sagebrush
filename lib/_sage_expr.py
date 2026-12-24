@@ -3556,6 +3556,17 @@ class _SymbolicRing:
         """
         return True
 
+    def characteristic(self):
+        """The characteristic, 0.
+
+        EXAMPLES::
+
+            sage: SR.characteristic(), SR['t, u'].characteristic()
+            (0, 0)
+        """
+        import sage_all
+        return sage_all.Integer(0)
+
     def __getitem__(self, names):
         from _sage_poly import PolynomialRing
         return PolynomialRing(self, names)

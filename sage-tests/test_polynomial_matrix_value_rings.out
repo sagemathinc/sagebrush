@@ -1228,3 +1228,132 @@ Integer Ring (X-1)/(X+Y) e1/Y 1,u P [0, 1/u] | Fraction Field of Multivariate Po
 Integer Ring (X-1)/(X+Y) e1/Y 1,2 M [0, 1/2] | Multivariate Polynomial Ring in X, Y over Rational Field
 Integer Ring (X-1)/(X+Y) e1/Y 1,2 P [0, 1/2] | Rational Field
 Integer Ring (X-1)/(X+Y) e1/Y 1,2 X [0, 1/Y] | Fraction Field of Multivariate Polynomial Ring in X, Y over Integer Ring
+Rational Field X/Y x,2 [1/2*x] | Univariate Polynomial Ring in x over Rational Field / [1/2*x] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field X/Y z,2 [1/2*z] | Univariate Polynomial Ring in z over Rational Field / [1/2*z] | Fraction Field of Univariate Polynomial Ring in z over Rational Field
+Rational Field X/Y u,2 [1/2*u] | Multivariate Polynomial Ring in u, v over Rational Field / [1/2*u] | Multivariate Polynomial Ring in u, v over Rational Field
+Rational Field X/Y 2,0 ZeroDivisionError / ZeroDivisionError
+Rational Field X/Y 1,0 ZeroDivisionError / ZeroDivisionError
+Rational Field X/Y 0,2 [0] | Multivariate Polynomial Ring in X, Y over Rational Field / [0] | Rational Field
+Rational Field X/Y,X x,2 [1/2*x, x] | Univariate Polynomial Ring in x over Rational Field / [1/2*x, x] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field X/Y,X z,2 [1/2*z, z] | Univariate Polynomial Ring in z over Rational Field / [1/2*z, z] | Fraction Field of Univariate Polynomial Ring in z over Rational Field
+Rational Field X/Y,X u,2 [1/2*u, u] | Multivariate Polynomial Ring in u, v over Rational Field / [1/2*u, u] | Multivariate Polynomial Ring in u, v over Rational Field
+Rational Field X/Y,X 2,0 ZeroDivisionError / ZeroDivisionError
+Rational Field X/Y,X 1,0 ZeroDivisionError / ZeroDivisionError
+Rational Field X/Y,X 0,2 [0, 0] | Multivariate Polynomial Ring in X, Y over Rational Field / [0, 0] | Rational Field
+Rational Field (X+3)/(Y^2+1) x,2 [1/5*x + 3/5] | Univariate Polynomial Ring in x over Rational Field / [1/5*x + 3/5] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field (X+3)/(Y^2+1) z,2 [1/5*z + 3/5] | Univariate Polynomial Ring in z over Rational Field / [1/5*z + 3/5] | Fraction Field of Univariate Polynomial Ring in z over Rational Field
+Rational Field (X+3)/(Y^2+1) u,2 [1/5*u + 3/5] | Multivariate Polynomial Ring in u, v over Rational Field / [1/5*u + 3/5] | Multivariate Polynomial Ring in u, v over Rational Field
+Rational Field (X+3)/(Y^2+1) 2,0 [5] | Multivariate Polynomial Ring in X, Y over Rational Field / [5] | Rational Field
+Rational Field (X+3)/(Y^2+1) 1,0 [4] | Multivariate Polynomial Ring in X, Y over Rational Field / [4] | Rational Field
+Rational Field (X+3)/(Y^2+1) 0,2 [3/5] | Multivariate Polynomial Ring in X, Y over Rational Field / [3/5] | Rational Field
+Rational Field XY x,2 [2*x] | Univariate Polynomial Ring in x over Rational Field / [2*x] | Univariate Polynomial Ring in x over Rational Field
+Rational Field XY z,2 [2*z] | Univariate Polynomial Ring in z over Rational Field / [2*z] | Univariate Polynomial Ring in z over Rational Field
+Rational Field XY u,2 [2*u] | Multivariate Polynomial Ring in u, v over Rational Field / [2*u] | Multivariate Polynomial Ring in u, v over Rational Field
+Rational Field XY 2,0 [0] | Multivariate Polynomial Ring in X, Y over Rational Field / [0] | Rational Field
+Rational Field XY 1,0 [0] | Multivariate Polynomial Ring in X, Y over Rational Field / [0] | Rational Field
+Rational Field XY 0,2 [0] | Rational Field / [0] | Rational Field
+Rational Field XY,X x,2 [2*x, x] | Univariate Polynomial Ring in x over Rational Field / [2*x, x] | Univariate Polynomial Ring in x over Rational Field
+Rational Field XY,X z,2 [2*z, z] | Univariate Polynomial Ring in z over Rational Field / [2*z, z] | Univariate Polynomial Ring in z over Rational Field
+Rational Field XY,X u,2 [2*u, u] | Multivariate Polynomial Ring in u, v over Rational Field / [2*u, u] | Multivariate Polynomial Ring in u, v over Rational Field
+Rational Field XY,X 2,0 [0, 2] | Multivariate Polynomial Ring in X, Y over Rational Field / [0, 2] | Rational Field
+Rational Field XY,X 1,0 [0, 1] | Multivariate Polynomial Ring in X, Y over Rational Field / [0, 1] | Rational Field
+Rational Field XY,X 0,2 [0, 0] | Rational Field / [0, 0] | Rational Field
+Rational Field (X-1)Y x,2 [2*x - 2] | Univariate Polynomial Ring in x over Rational Field / [2*x - 2] | Univariate Polynomial Ring in x over Rational Field
+Rational Field (X-1)Y z,2 [2*z - 2] | Univariate Polynomial Ring in z over Rational Field / [2*z - 2] | Univariate Polynomial Ring in z over Rational Field
+Rational Field (X-1)Y u,2 [2*u - 2] | Multivariate Polynomial Ring in u, v over Rational Field / [2*u - 2] | Multivariate Polynomial Ring in u, v over Rational Field
+Rational Field (X-1)Y 2,0 [0] | Multivariate Polynomial Ring in X, Y over Rational Field / [0] | Rational Field
+Rational Field (X-1)Y 1,0 [0] | Rational Field / [0] | Rational Field
+Rational Field (X-1)Y 0,2 [-2] | Multivariate Polynomial Ring in X, Y over Rational Field / [-2] | Rational Field
+Integer Ring X/Y x,2 [1/2*x] | Univariate Polynomial Ring in x over Rational Field / [1/2*x] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Integer Ring X/Y z,2 [1/2*z] | Univariate Polynomial Ring in z over Rational Field / [z/2] | Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+Integer Ring X/Y u,2 [1/2*u] | Multivariate Polynomial Ring in u, v over Rational Field / [1/2*u] | Multivariate Polynomial Ring in u, v over Rational Field
+Integer Ring X/Y 2,0 ZeroDivisionError / ZeroDivisionError
+Integer Ring X/Y 1,0 ZeroDivisionError / ZeroDivisionError
+Integer Ring X/Y 0,2 [0] | Multivariate Polynomial Ring in X, Y over Rational Field / [0] | Rational Field
+Integer Ring X/Y,X x,2 [1/2*x, x] | Univariate Polynomial Ring in x over Rational Field / [1/2*x, x] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Integer Ring X/Y,X z,2 [1/2*z, z] | Univariate Polynomial Ring in z over Rational Field / [z/2, z] | Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+Integer Ring X/Y,X u,2 [1/2*u, u] | Multivariate Polynomial Ring in u, v over Rational Field / [1/2*u, u] | Multivariate Polynomial Ring in u, v over Rational Field
+Integer Ring X/Y,X 2,0 ZeroDivisionError / ZeroDivisionError
+Integer Ring X/Y,X 1,0 ZeroDivisionError / ZeroDivisionError
+Integer Ring X/Y,X 0,2 [0, 0] | Multivariate Polynomial Ring in X, Y over Rational Field / [0, 0] | Rational Field
+Integer Ring (X+3)/(Y^2+1) x,2 [1/5*x + 3/5] | Univariate Polynomial Ring in x over Rational Field / [1/5*x + 3/5] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Integer Ring (X+3)/(Y^2+1) z,2 [1/5*z + 3/5] | Univariate Polynomial Ring in z over Rational Field / [(z + 3)/5] | Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+Integer Ring (X+3)/(Y^2+1) u,2 [1/5*u + 3/5] | Multivariate Polynomial Ring in u, v over Rational Field / [1/5*u + 3/5] | Multivariate Polynomial Ring in u, v over Rational Field
+Integer Ring (X+3)/(Y^2+1) 2,0 [5] | Multivariate Polynomial Ring in X, Y over Rational Field / [5] | Rational Field
+Integer Ring (X+3)/(Y^2+1) 1,0 [4] | Multivariate Polynomial Ring in X, Y over Rational Field / [4] | Rational Field
+Integer Ring (X+3)/(Y^2+1) 0,2 [3/5] | Multivariate Polynomial Ring in X, Y over Rational Field / [3/5] | Rational Field
+Integer Ring XY x,2 [2*x] | Univariate Polynomial Ring in x over Rational Field / [2*x] | Univariate Polynomial Ring in x over Rational Field
+Integer Ring XY z,2 [2*z] | Univariate Polynomial Ring in z over Integer Ring / [2*z] | Univariate Polynomial Ring in z over Integer Ring
+Integer Ring XY u,2 [2*u] | Multivariate Polynomial Ring in u, v over Integer Ring / [2*u] | Multivariate Polynomial Ring in u, v over Integer Ring
+Integer Ring XY 2,0 [0] | Multivariate Polynomial Ring in X, Y over Integer Ring / [0] | Integer Ring
+Integer Ring XY 1,0 [0] | Multivariate Polynomial Ring in X, Y over Integer Ring / [0] | Integer Ring
+Integer Ring XY 0,2 [0] | Integer Ring / [0] | Integer Ring
+Integer Ring XY,X x,2 [2*x, x] | Univariate Polynomial Ring in x over Rational Field / [2*x, x] | Univariate Polynomial Ring in x over Rational Field
+Integer Ring XY,X z,2 [2*z, z] | Univariate Polynomial Ring in z over Integer Ring / [2*z, z] | Univariate Polynomial Ring in z over Integer Ring
+Integer Ring XY,X u,2 [2*u, u] | Multivariate Polynomial Ring in u, v over Integer Ring / [2*u, u] | Multivariate Polynomial Ring in u, v over Integer Ring
+Integer Ring XY,X 2,0 [0, 2] | Multivariate Polynomial Ring in X, Y over Integer Ring / [0, 2] | Integer Ring
+Integer Ring XY,X 1,0 [0, 1] | Multivariate Polynomial Ring in X, Y over Integer Ring / [0, 1] | Integer Ring
+Integer Ring XY,X 0,2 [0, 0] | Integer Ring / [0, 0] | Integer Ring
+Integer Ring (X-1)Y x,2 [2*x - 2] | Univariate Polynomial Ring in x over Rational Field / [2*x - 2] | Univariate Polynomial Ring in x over Rational Field
+Integer Ring (X-1)Y z,2 [2*z - 2] | Univariate Polynomial Ring in z over Integer Ring / [2*z - 2] | Univariate Polynomial Ring in z over Integer Ring
+Integer Ring (X-1)Y u,2 [2*u - 2] | Multivariate Polynomial Ring in u, v over Integer Ring / [2*u - 2] | Multivariate Polynomial Ring in u, v over Integer Ring
+Integer Ring (X-1)Y 2,0 [0] | Multivariate Polynomial Ring in X, Y over Integer Ring / [0] | Integer Ring
+Integer Ring (X-1)Y 1,0 [0] | Integer Ring / [0] | Integer Ring
+Integer Ring (X-1)Y 0,2 [-2] | Multivariate Polynomial Ring in X, Y over Integer Ring / [-2] | Integer Ring
+Finite Field of size 5 X/Y x,2 [3*x] | Univariate Polynomial Ring in x over Finite Field of size 5 / [3*x] | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+Finite Field of size 5 X/Y 2,0 ZeroDivisionError / ZeroDivisionError
+Finite Field of size 5 X/Y 1,0 ZeroDivisionError / ZeroDivisionError
+Finite Field of size 5 X/Y 0,2 [0] | Multivariate Polynomial Ring in X, Y over Finite Field of size 5 / [0] | Finite Field of size 5
+Finite Field of size 5 X/Y,X x,2 [3*x, x] | Univariate Polynomial Ring in x over Finite Field of size 5 / [3*x, x] | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+Finite Field of size 5 X/Y,X 2,0 ZeroDivisionError / ZeroDivisionError
+Finite Field of size 5 X/Y,X 1,0 ZeroDivisionError / ZeroDivisionError
+Finite Field of size 5 X/Y,X 0,2 [0, 0] | Multivariate Polynomial Ring in X, Y over Finite Field of size 5 / [0, 0] | Finite Field of size 5
+Finite Field of size 5 (X+3)/(Y^2+1) x,2 ZeroDivisionError / ZeroDivisionError
+Finite Field of size 5 (X+3)/(Y^2+1) 2,0 [0] | Multivariate Polynomial Ring in X, Y over Finite Field of size 5 / [0] | Finite Field of size 5
+Finite Field of size 5 (X+3)/(Y^2+1) 1,0 [-1] | Multivariate Polynomial Ring in X, Y over Finite Field of size 5 / [4] | Finite Field of size 5
+Finite Field of size 5 (X+3)/(Y^2+1) 0,2 ZeroDivisionError / ZeroDivisionError
+Finite Field of size 5 XY x,2 [2*x] | Univariate Polynomial Ring in x over Finite Field of size 5 / [2*x] | Univariate Polynomial Ring in x over Finite Field of size 5
+Finite Field of size 5 XY 2,0 [0] | Multivariate Polynomial Ring in X, Y over Finite Field of size 5 / [0] | Finite Field of size 5
+Finite Field of size 5 XY 1,0 [0] | Multivariate Polynomial Ring in X, Y over Finite Field of size 5 / [0] | Finite Field of size 5
+Finite Field of size 5 XY 0,2 [0] | Finite Field of size 5 / [0] | Finite Field of size 5
+Finite Field of size 5 XY,X x,2 [2*x, x] | Univariate Polynomial Ring in x over Finite Field of size 5 / [2*x, x] | Univariate Polynomial Ring in x over Finite Field of size 5
+Finite Field of size 5 XY,X 2,0 [0, 2] | Multivariate Polynomial Ring in X, Y over Finite Field of size 5 / [0, 2] | Finite Field of size 5
+Finite Field of size 5 XY,X 1,0 [0, 1] | Multivariate Polynomial Ring in X, Y over Finite Field of size 5 / [0, 1] | Finite Field of size 5
+Finite Field of size 5 XY,X 0,2 [0, 0] | Finite Field of size 5 / [0, 0] | Finite Field of size 5
+Finite Field of size 5 (X-1)Y x,2 [2*x + 3] | Univariate Polynomial Ring in x over Finite Field of size 5 / [2*x + 3] | Univariate Polynomial Ring in x over Finite Field of size 5
+Finite Field of size 5 (X-1)Y 2,0 [0] | Multivariate Polynomial Ring in X, Y over Finite Field of size 5 / [0] | Finite Field of size 5
+Finite Field of size 5 (X-1)Y 1,0 [0] | Finite Field of size 5 / [0] | Finite Field of size 5
+Finite Field of size 5 (X-1)Y 0,2 [-2] | Multivariate Polynomial Ring in X, Y over Finite Field of size 5 / [3] | Finite Field of size 5
+0 0 0
+a a False 0 a True False
+t t False 0 t True False
+t + a a + t False 0 a + t True False
+sqrt(2) sqrt(2) False 0 sqrt(2) True False
+sin(t)*a a*sin(t) False 0 a*sin(t) True False
+3 3 False 0 3 True False
+0 0 False -1 0 True False
+1.5 1.50000000000000 False 0 1.50000000000000 True False
+t + a | Multivariate Polynomial Ring in t, u over Symbolic Ring
+t + a | Multivariate Polynomial Ring in t, u over Symbolic Ring
+a*t | Multivariate Polynomial Ring in t, u over Symbolic Ring
+a*t | Multivariate Polynomial Ring in t, u over Symbolic Ring
+1/a*t | Multivariate Polynomial Ring in t, u over Symbolic Ring
+t - a | Multivariate Polynomial Ring in t, u over Symbolic Ring
+-t + a | Multivariate Polynomial Ring in t, u over Symbolic Ring
+a/t | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+(a*t + a)/t | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+a/t | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+pi*t | Multivariate Polynomial Ring in t, u over Symbolic Ring
+0 | Multivariate Polynomial Ring in t, u over Symbolic Ring
+0 | Multivariate Polynomial Ring in t, u over Symbolic Ring
+t*t | Multivariate Polynomial Ring in t, u over Symbolic Ring
+t + t | Multivariate Polynomial Ring in t, u over Symbolic Ring
+(t^2 + 1)/t | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+1/2 | Symbolic Ring
+a*u + 1 | Multivariate Polynomial Ring in t, u over Symbolic Ring
+t + a*u | Multivariate Polynomial Ring in t, u over Symbolic Ring
+[True, True, False, False, False, True, True, True, t + 2]
+True Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+T/U 1/U [1/u^2, 1] | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+aT s^2 [a*t^2, 1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+TU s,2 [2*t, 1] | Multivariate Polynomial Ring in t, u over Symbolic Ring

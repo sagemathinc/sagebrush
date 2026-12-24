@@ -30,3 +30,24 @@ for B in (QQ, ZZ):
                     print(B, n, m, k, 'P', show(lambda: matrix([row])(p, q)))
                 if B is ZZ and k in ('1,2', 'z,2', '0,x'):
                     print(B, n, m, k, 'X', show(lambda: matrix([row])(X=p)))
+
+# a denominator that becomes a number, and a last value 0
+for B in (QQ, ZZ, GF(5)):
+    X, Y = B['X,Y'].gens(); w = (B if B.is_field() else QQ)['x'].gen()
+    for n, row in (('X/Y', [X/Y]), ('X/Y,X', [X/Y, X]), ('(X+3)/(Y^2+1)', [(X + 3)/(Y^2 + 1)]), ('XY', [X*Y]), ('XY,X', [X*Y, X]), ('(X-1)Y', [(X - 1)*Y])):
+        for k, (p, q) in {'x,2': (w, 2), 'z,2': (z, 2), 'u,2': (u, 2), '2,0': (2, 0), '1,0': (1, 0), '0,2': (0, 2)}.items():
+            if B is GF(5) and k in ('z,2', 'u,2'):
+                continue
+            print(B, n, k, show(lambda: matrix([row])(X=p, Y=q)), '/', show(lambda: vector(row)(p, q)))
+
+# polynomials in several variables over SR: a symbol is a constant, also one with a variable's name
+R = SR['t, u']; T, U = R.gens(); a, t = SR.var('a t')
+print(SR.characteristic(), R.characteristic(), R.fraction_field().characteristic())
+for n, x in (('a', a), ('t', t), ('t + a', t + a), ('sqrt(2)', sqrt(2)), ('sin(t)*a', sin(t)*a), ('3', SR(3)), ('0', SR(0)), ('1.5', SR(1.5))):
+    print(n, R(x), R(x) == T, R(x).degree(), R(x).subs(t=2), R(x).is_constant(), R.fraction_field()(x) == T)
+for f in (T + a, a + T, a*T, T*a, T/a, T - a, a - T, a/T, a/T + a, (1/T)*a, T*pi, T*0, a*T - a*T, t*T, t + T, T + 1/T, T.subs(t=1/2), (a*T + 1).subs(t=U, u=T), (a*T + U)(U, T)):
+    print(f, '|', parent(f))
+print([T*(1/T) == 1, (1/T)*T == 1, T == a, a == T, t == T, T^0 == (1/T)^0, T == T/1, vector([T, 2*T])/T == vector([1, 2]), (t + T).subs(t=2)])
+s = SR['t'].gen(); w = vector([T*U, 1])(t=1/U); print(w == vector([1, 1]), w.base_ring())
+for n, f in (('T/U 1/U', lambda: vector([T/U, 1])(t=1/U)), ('aT s^2', lambda: vector([a*T, 1]).subs(t=s^2)), ('TU s,2', lambda: vector([T*U, 1]).subs(t=s, u=2))):
+    print(n, show(f))
