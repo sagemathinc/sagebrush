@@ -22,14 +22,16 @@
 //   chat.events {conversation, after, max?}                -> {events, last}   (in order, a page at most max events and
 //                                                             about 4 MiB; ask again after the last one given)
 //   chat.search {query, matchCase?, wholeWord?, conversation?, max?}
-//                                                          -> {hits, more, cut, reading?}   (every conversation's messages
-//                                                             and tool calls, chats/search-index.ts. hits: [{conversation,
-//                                                             seq, t, entry, kind, field, key?, n, more?, snippet?}], the
-//                                                             newest first, messages before tool calls, a snippet plain
-//                                                             text with its match's place; at most 300. With conversation:
-//                                                             that one's only, in its order, without snippets, at most
-//                                                             2,000. cut: the conversations with more; reading: {done,
-//                                                             total}, while the index is still being made)
+//                                                          -> {hits, more, cut, reading?, unread?}   (every conversation's
+//                                                             messages and tool calls, chats/search-index.ts. hits:
+//                                                             [{conversation, seq, t, entry, kind, field, key?, piece?, n,
+//                                                             more?, snippet?}], the newest first, messages before tool
+//                                                             calls, a snippet plain text with its match's place; at most
+//                                                             300. With conversation: that one's only, in its order,
+//                                                             without snippets, at most 2,000. cut: the conversations
+//                                                             with more; reading: {done, total}, while the index is still
+//                                                             being made; unread: the conversations whose logs can't be
+//                                                             read to their end)
 //   chat.interrupt {conversation}                          -> {interrupted}
 //   chat.set {conversation, title?, model?, effort?, agent?} -> {conversation}   (a Claude conversation's model: kept as
 //                                                             its line's exact id, "opus" or an older id as its line's)

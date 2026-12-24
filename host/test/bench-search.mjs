@@ -43,6 +43,9 @@ await time("two common words, never together so (matrix zebra)", { query: "matri
 await time("two letters (ma)", { query: "ma" });
 await time("two letters, nowhere (qz)", { query: "qz" });
 await time("in the long one (matrix)", { query: "matrix", conversation: chatId(1) });
+await time("in a short one, long ago (matrix)", { query: "matrix", conversation: chatId(others + 1) });
+await time("in a short one, long ago, nowhere (matrix zebra)", { query: "matrix zebra", conversation: chatId(others + 1) });
+await time("in a short one, long ago (ma)", { query: "ma", conversation: chatId(others + 1) });
 await time("in the long one (needleInHaystack)", { query: "needleInHaystack", conversation: chatId(1) });
 I.stop();
 process.exit(0);

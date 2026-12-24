@@ -20,3 +20,16 @@ export function hasCredential(text: string, known: readonly string[] = []): bool
 export function scrubCredentials(text: string, known: readonly string[] = []): string {
   return scrub(text.replace(CREDENTIAL_G, "[key]"), known);
 }
+/** The same for a text that stands in pieces, one after the other: a credential that runs over a cut is replaced in each
+ *  piece it is in, so no piece keeps a part of it. */
+export function scrubPieces(pieces: readonly string[]): string[] {
+  if (pieces.length < 2) return pieces.map((s) => scrubCredentials(s));
+  const found = [...pieces.join("").matchAll(CREDENTIAL_G)].map((m) => [m.index, m.index + m[0].length]);
+  let at = 0;
+  return pieces.map((s) => {
+    const a = at, b = (at += s.length);
+    let out = "", from = a;
+    for (const [x, y] of found) if (y > a && x < b) { out += s.slice(from - a, Math.max(x, a) - a) + "[key]"; from = Math.min(y, b); }
+    return scrubCredentials(out + s.slice(from - a));
+  });
+}

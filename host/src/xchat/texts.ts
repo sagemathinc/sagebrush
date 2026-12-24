@@ -1,0 +1,48 @@
+// A conversation's texts as the agents' search and reading have them (xchat.ts): the person's messages (another agent's
+// and the host's too), the agent's messages (each one's latest text), and each tool call's line, with its outcome. One
+// reading of the log's events for both ways a search finds them: the scan of whole conversations (xchat.ts) and the
+// index (chats/search-index.ts), which gives it a text's own events alone.
+import type { LogEvent } from "../chats/log.ts";
+import { scrubCredentials } from "../secrets.ts";
+
+/** `shown`: the text with every credential's shape replaced (shownOf), once it was asked for */
+export type Text = { seq: number; t: number; who: string; text: string; shown?: string };
+/** who a tool call's line is by */
+export const TOOL = "the agent's tool";
+export type Texts = { last: number; texts: Text[]; partial: Map<string, { x: Text | null; rev: number }>; chars: number };
+export const noTexts = (): Texts => ({ last: 0, texts: [], partial: new Map(), chars: 0 });
+
+/** What a search looks in: the text with anything shaped like a credential replaced, whole. */
+export const shownOf = (x: Text): string => (x.shown ??= scrubCredentials(x.text));
+
+/** One more event of the log. */
+export function addText(c: Texts, e: LogEvent) {
+  const p = e.params as any;
+  c.last = e.seq;
+  const push = (who: string, text: string) => { if (!text) return; const x: Text = { seq: e.seq, t: e.t, who, text }; c.texts.push(x); c.chars += text.length; return x; };
+  const say = (x: Text, text: string) => { c.chars += text.length - x.text.length; x.text = text; delete x.shown; };
+  if (e.method === "chat.message" && typeof p.text === "string") push(p.author === "agent" ? `@${String(p.from ?? "an agent").slice(0, 40)}` : p.author === "host" ? "this host" : "the person", p.text);
+  else if (e.method === "turn.event" && p.event && typeof p.event === "object") {
+    const ev = p.event;
+    // (a message's text: a revision starts it again; each delta of that revision is appended)
+    const key = `${p.turn_id}:${ev.message}`;
+    if (ev.type === "message_revised") {
+      const had = c.partial.get(key);
+      if (had?.x) say(had.x, "");
+      c.partial.set(key, { x: had?.x ?? null, rev: Number(ev.revision) || 0 });
+    } else if (ev.type === "text_delta" && typeof ev.text === "string") {
+      const had = c.partial.get(key), rev = Number(ev.revision) || 0;
+      if (had?.x && rev > had.rev) { say(had.x, ""); had.rev = rev; }
+      if (had?.x) say(had.x, had.x.text + ev.text);
+      else { const x = push("the agent", ev.text); if (x) c.partial.set(key, { x, rev }); }
+    } else if (ev.type === "tool_call_started" && typeof ev.summary === "string") {
+      const x = push(TOOL, `${String(ev.name ?? ev.tool ?? "tool").slice(0, 40)}: ${ev.summary}`);
+      if (x) c.partial.set(`${p.turn_id}:tool:${String(ev.call)}`, { x, rev: 0 });
+    } else if (ev.type === "tool_call_finished") {
+      // (its outcome, as the page shows it: the finished line, and whether it failed)
+      const had = c.partial.get(`${p.turn_id}:tool:${String(ev.call)}`)?.x;
+      if (had && typeof ev.summary === "string") say(had, `${had.text.slice(0, Math.max(0, had.text.indexOf(": ")))}: ${ev.summary}${ev.status === "error" ? " (failed)" : ""}`);
+    }
+    else if (ev.type === "turn_finished") for (const k of [...c.partial.keys()]) if (k.startsWith(`${p.turn_id}:`)) c.partial.delete(k);
+  }
+}

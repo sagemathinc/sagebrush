@@ -6,11 +6,12 @@
 // ci: checks.1 order=67 runner=bun
 import { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, statSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { ConversationLog } from "../src/chats/log.ts";
-import { CHAT_TOOLS, CHAT_WORDS, ChatIndex, MAX_HITS, TOOL_HEAD, trigrams } from "../src/chats/search-index.ts";
+import { CHAT_TOOLS, CHAT_WORDS, ChatIndex, MAX_HITS, trigrams } from "../src/chats/search-index.ts";
 import { startHost } from "../src/main.ts";
+import { openXchat } from "../src/xchat/xchat.ts";
 import { VerbTable } from "../src/verbs.ts";
 import { ownEntries } from "../src/release/own.ts";
 import { check, spawnTracked, tempHome, until } from "./kit.mjs";
@@ -40,11 +41,21 @@ const world = (make) => {
     for (const l of w.logs.values()) l.onEvent = (e) => w.I.added(e);
     return until(() => w.I.ready, 20_000);
   };
+  /** …and everything it has to do is done */
+  w.quiet = () => until(() => w.I.idle, 20_000, 10);
   w.find = (query, o = {}) => w.I.search({ query, ...o });
+  // (an agent's search, through the index or by reading every text)
+  w.agents = (query, me = [...w.logs.keys()][0], by = () => w.I) => {
+    const x = openXchat({ dir: join(home, "x"), chats: { get: (id) => w.logs.get(id) ?? null, list: () => [...w.logs.values()].map((l) => l.meta), isRunning: () => false }, ...(by ? { index: by } : {}) });
+    return x.search(me, query);
+  };
   w.turn = (id, turn, event) => w.logs.get(id).append("turn.event", { turn_id: turn, agent: "claude", event });
-  w.rows = () => { const db = new Database(join(idx, "index.db"), { readonly: true }); try { return db.query("SELECT c.id, t.seq, t.who, t.entry, t.key, t.text FROM texts t JOIN chats c ON c.n = t.chat WHERE c.gone = 0 ORDER BY 1, 2, 3").all(); } finally { db.close(); } };
+  w.rows = () => { const db = new Database(join(idx, "index.db"), { readonly: true }); try { return db.query("SELECT c.id, d.seq, d.kind, d.by, u.entry, u.key, u.spans, u.stale, d.text FROM docs d JOIN units u ON u.n = d.unit JOIN chats c ON c.n = u.chat WHERE c.gone = 0 ORDER BY 1, 2, 3, 4, 5, 6").all(); } finally { db.close(); } };
   return w;
 };
+/** A conversation to log events into. */
+const empty = (dir, id = A) => new ConversationLog(join(dir, id), { id, title: id, agent: "claude", created: 1, updated: 1, log: 1, session: randomUUID(), started: true });
+const blank = (...ids) => { const w = world(() => {}); for (const id of ids.length ? ids : [A]) w.logs.set(id, empty(w.chats, id)); return w; };
 const A = chatId(1), B = chatId(2), C = chatId(3);
 
 // ---- made from the logs
@@ -100,8 +111,8 @@ await w.start();
   const pie = await w.find("piechart");
   ok(pie.hits.length === 1 && (await w.find("pecan pie")).hits.length === 1, "written while its turn went on, and added to after: one text still", pie.hits);
   w.turn(B, "tl", { type: "tool_call_started", call: "k1", tool: "terminal", name: "Bash", summary: "make zebra" });
-  w.turn(B, "tl", { type: "tool_call_finished", call: "k1", status: "ok", duration_ms: 1, body: `${"a".repeat(TOOL_HEAD)}middlemost${"b".repeat(9000)}tailmost` });
-  ok((await w.find("zebra")).hits[0]?.field === "summary" && (await w.find("tailmost")).hits.length === 1 && (await w.find("middlemost")).hits.length === 0, "a tool call: its line, and its long body's start and end");
+  w.turn(B, "tl", { type: "tool_call_finished", call: "k1", status: "ok", duration_ms: 1, body: `${"a".repeat(40_000)}middlemost${"b".repeat(90_000)}tailmost` });
+  ok((await w.find("zebra")).hits[0]?.field === "summary" && (await w.find("tailmost")).hits.length === 1 && (await w.find("middlemost")).hits.length === 1, "a tool call: its line, and all of its body");
   w.logs.get(B).append("chat.message", { id: "key1", author: "person", text: `use sk-ant-${"Ab1".repeat(12)} for the mongoose` });
   const m = (await w.find("mongoose")).hits[0]?.snippet.text;
   ok(m === "use [key] for the mongoose" && (await w.find("sk-ant-Ab1")).hits.length === 0, "a credential isn't in it", m);
@@ -141,12 +152,12 @@ await w.start();
     await gone; kills++;
   }
   const half = x.rows().length;
-  await x.start();
+  await x.start(); await x.quiet();
   x.I.stop();
   const after = x.rows();
   const y = world(() => {});
   y.logs = x.logs;
-  await y.start();
+  await y.start(); await y.quiet();
   y.I.stop();
   ok(half > 0 && half < after.length, `killed ${kills} times on its way: what was in stays in`, { half, all: after.length });
   ok(JSON.stringify(after) === JSON.stringify(y.rows()), "…then all of it is, each text once, as in one made at once", { after: after.length, fresh: y.rows().length });
@@ -188,10 +199,141 @@ await w.start();
   y.logs.set(third, short);
   await y.start();
   ok((await has(second)) === 0 && (await has(third)) === 0 && (await y.find("platypus")).hits.length === 1, "one removed while it was closed, and one whose log is another now: as the logs are");
-  const left = () => { const d = new Database(f, { readonly: true }); try { return d.query("SELECT COUNT(*) n FROM chats WHERE gone = 1").get().n + d.query("SELECT COUNT(*) n FROM texts WHERE chat NOT IN (SELECT n FROM chats)").get().n; } finally { d.close(); } };
+  const left = () => { const d = new Database(f, { readonly: true }); try { return d.query("SELECT COUNT(*) n FROM chats WHERE gone = 1").get().n + d.query("SELECT COUNT(*) n FROM units WHERE chat NOT IN (SELECT n FROM chats)").get().n + d.query("SELECT COUNT(*) n FROM docs WHERE unit NOT IN (SELECT n FROM units)").get().n; } finally { d.close(); } };
   let gone = 1;
   for (let i = 0; i < 200 && gone; i++) { await new Promise((r) => setTimeout(r, 100)); y.I.stop(); gone = left(); if (gone) await y.start(); }
   ok(gone === 0, "their texts are deleted from the file too", gone);
+}
+
+// ---- as the page has it: a conversation's texts as they are now, wherever the index stopped and began again
+{
+  const said = (r) => r.hits.map((h) => `${h.field} ${h.key ?? h.entry}`).join(), KEY = `sk-ant-${"Ab1".repeat(12)}`;
+  const x = blank(), n = async (q, o) => (await x.find(q, o)).hits.length, tick = (k, call = "quiet") => { for (let i = 0; i < k; i++) x.turn(A, "t1", { type: "tool_output", call, text: "." }); };
+  const call = (id, summary, tool = "terminal") => x.turn(A, "t1", { type: "tool_call_started", call: id, tool, name: tool === "terminal" ? "Bash" : "Wrote", summary });
+  const over = (id, o = {}) => x.turn(A, "t1", { type: "tool_call_finished", call: id, status: "ok", duration_ms: 1, ...o });
+  const write = (id, text, revision = 1) => { x.turn(A, "t1", { type: "message_revised", message: id, revision }); x.turn(A, "t1", { type: "text_delta", message: id, revision, text }); };
+  const tell = (id, text, o = {}) => x.logs.get(A).append("chat.message", { id, author: "person", text, ...o });
+  await x.start();
+  x.turn(A, "t1", { type: "turn_started" });
+
+  call("c1", "slow one");
+  for (let i = 0; i < 249; i++) { call(`o${i}`, `other ${i}`); over(`o${i}`, { body: "nothing" }); }
+  await x.quiet(); x.I.stop();
+  over("c1", { body: "a discovery" });
+  await x.start();
+  ok(said(await x.find("discovery")) === "body c1", "a call that ended while the index was closed, begun long before: its output is found");
+
+  call("c2", "loading the vegetables"); tick(230); over("c2", { summary: "finished asparagus" }); await x.quiet();
+  ok(await n("asparagus") === 1 && await n("loading the") === 0 && (await x.agents("asparagus")).includes("> Bash: finished asparagus") && !(await x.agents("loading the")).includes("Bash"), "a call's line is its last one");
+  write("m1", "a tulip draft"); tick(230); write("m1", "a tulip final", 2); await x.quiet();
+  ok(await n("tulip draft") === 0 && await n("tulip final") === 1 && !(await x.agents("tulip")).includes("draft"), "a message said anew: not as it was, for either search");
+  write("m2", `${"x".repeat(200_000)}albatross`); tick(230); await x.quiet();
+  ok(await n("albatross") === 1 && (await x.agents("albatross")).includes("xalbatross"), "a very long answer, to its end");
+  call("c3", "notes.md", "write"); over("c3", { status: "error", summary: "notes.md → permission denied" }); await x.quiet();
+  ok((await x.agents("(failed)")).includes("permission denied (failed)"), "an agent finds a failed call by its being failed");
+  write("m3", "the report draft"); write("m4", "the report final");
+  ok((await x.find("the report", { max: 1 })).hits[0]?.key === "m4", "the newest first, also of two in the same moment");
+  tell("u1", "აბგ and ᎠᎡᎢ and σίσυφος");
+  ok(await n("ᲐᲑᲒ") === 1 && await n("ꭰꭱꭲ") === 1 && await n("ΣΊΣΥΦΟΣ") === 1 && (await x.agents("ᲐᲑᲒ")).includes("აბგ"), "any case in any script");
+  tell("u2", "hello world"); tell("u3", "hello\0world"); await x.quiet();
+  ok(said(await x.find("hello world")) === "text u2" && said(await x.find("hello\0world")) === "text u3" && (await x.agents("hello\0world")).includes("helloworld"), "a NUL isn't a space");
+
+  write("m5", "kiwi rain");
+  tell("s1", "a steer", { steer: true }); x.logs.get(A).append("chat.receipt", { id: "s1", state: "delivered" });
+  x.turn(A, "t1", { type: "text_delta", message: "m5", revision: 1, text: "bow kiwi" }); await x.quiet();
+  const kiwi = await x.find("kiwi", { conversation: A });
+  ok(kiwi.hits.length === 2 && kiwi.hits[1].piece === 1 && await n("rainbow") === 0, "a message the person steered into: its two parts, apart", kiwi.hits);
+  call("c4", "cat lemons.md"); over("c4", { body: "lemons.md is here" }); await x.quiet();
+  ok(said(await x.find("lemons.md", { conversation: A })) === "summary c4,body c4", "a call's line, then its body, as in the chat");
+  tell("d1", "a dropped pelican"); await x.quiet(); tell("d1", "a dropped heron"); await x.quiet();
+  call("c5", "ls pelican"); over("c5", { body: "pelican.txt" }); await x.quiet(); call("c5", "ls heron"); over("c5", { body: "heron.txt" }); await x.quiet();
+  ok(await n("pelican") === 0 && await n("heron") === 3, "a message sent again, and a call tried again: as they are now");
+  call("c6", "stream"); for (let i = 0; i < 204; i++) x.turn(A, "t1", { type: "tool_output", call: "c6", text: "." }); x.turn(A, "t1", { type: "tool_output", call: "c6", text: "streamend" }); over("c6"); await x.quiet();
+  ok(await n("streamend") === 1, "output that came in many pieces");
+  call("c7", "long"); over("c7", { body: `${"b".repeat(4200)}dragonfruit${"b".repeat(9000)}` }); call("c8", "a's"); over("c8", { body: "a".repeat(8050) }); await x.quiet();
+  ok(await n("dragonfruit") === 1 && await n("…") === 0, "all of a long body, and nothing that isn't in it");
+
+  // (the index holds the redacted text: whole first, then in parts)
+  for (const [id, at] of [["k1", 5990], ["k2", 31_985], ["k3", 30_990]]) { call(id, id); over(id, { body: `${"c".repeat(at)} ${KEY} the ${id} end${"c".repeat(3000)}` }); }
+  write("k4", KEY.slice(0, 20)); x.turn(A, "t1", { type: "text_delta", message: "k4", revision: 1, text: `${KEY.slice(20)} was it` }); await x.quiet();
+  const parts = []; for (let i = 0; i + 6 <= KEY.length; i++) parts.push(await n(KEY.slice(i, i + 6)));
+  ok(parts.every((k) => k === 0) && await n("[key] the k") === 3 && await n("[key] was it") === 1, "no part of a credential, wherever a long text is cut", parts);
+  x.I.stop();
+  ok(!x.rows().some((r) => r.text.includes(KEY.slice(0, 12))) && !readFileSync(join(x.idx, "index.db")).includes(KEY.slice(0, 12)), "…nor in its file");
+}
+
+// ---- searched while it reads, and as conversations go
+{
+  const x = blank(A); for (let i = 0; i < 105; i++) x.logs.get(A).append("chat.message", { id: `m${i}`, author: "person", text: "a".repeat(24_000) });
+  await x.start(); await x.quiet(); x.I.stop();
+  x.logs.set(B, empty(x.chats, B)); x.logs.get(B).append("chat.message", { id: "n1", author: "person", text: "just a word" });
+  const ready = x.start(); let wrong = 0, asked = 0;
+  for (let i = 0; i < 40; i++) { const r = await x.find("a", { wholeWord: true }); asked++; if (!r.hits.length && !r.more && !r.reading) wrong++; }
+  await ready;
+  ok(asked === 40 && !wrong && (await x.find("a", { wholeWord: true })).hits.length === 1, "while a conversation is being read in, an answer without it says so", wrong);
+  // (removed: while it was closed, and as a search is on its way)
+  x.logs.get(A).append("chat.message", { id: "z1", author: "person", text: "a secret garden" }); await x.quiet(); x.I.stop();
+  const gone = x.logs.get(A); x.logs.delete(A);
+  const again = x.start();
+  ok((await x.find("garden")).hits.length === 0, "one removed while it was closed isn't found, however soon it's asked");
+  await again; await x.quiet();
+  x.I.stop(); x.logs.set(A, gone); await x.start(); await x.quiet();
+  const going = x.find("a ", {}), late = x.agents("aa", B); x.logs.delete(A); x.I.removed(A);
+  ok((await going).hits.every((h) => h.conversation !== A) && !(await late).includes("aaa"), "nor one removed while the search is on its way");
+  x.I.stop();
+}
+
+// ---- a search keeps to its time, and to its turn
+{
+  const x = blank(A, B); for (let i = 0; i < 480; i++) x.logs.get(i % 2 ? A : B).append("chat.message", { id: `m${i}`, author: "person", text: "a".repeat(64_000) });
+  await x.start(); await x.quiet();
+  let held = 0, last = performance.now(); const beat = setInterval(() => { const t = performance.now(); held = Math.max(held, t - last); last = t; }, 1);
+  const t = performance.now(), r = await x.find("a", { wholeWord: true }), took = performance.now() - t;
+  ok(took < 2000 && held < 500 && r.more && !r.hits.length, "one that finds nothing in very long texts ends on time, says it isn't all, and lets the host do its other work", { took, held, more: r.more });
+  clearInterval(beat); x.I.stop();
+}
+{
+  const x = blank(A, B); x.logs.get(A).append("chat.message", { id: "m", author: "person", text: "a marmot" }); await x.start();
+  let now = 0, most = 0; const slow = { texts: async (...a) => { most = Math.max(most, ++now); await new Promise((f) => setTimeout(f, 5)); now--; return x.I.texts(...a); } };
+  const chats = { get: (id) => x.logs.get(id) ?? null, list: () => [...x.logs.values()].map((l) => l.meta), isRunning: () => false }, X = openXchat({ dir: join(home, "x"), chats, index: () => slow });
+  const all = await Promise.all(Array.from({ length: 20 }, () => X.search(A, "marmot"))), found = all.filter((t) => t.includes("a marmot")).length;
+  ok(most === 1 && found >= 5 && all.every((t) => t.includes("a marmot") || /wait for/.test(t)) && (await X.search(A, "marmot")).includes("a marmot"), "an agent's searches: one at a time, the ones beyond a few refused, and then it can search again", { most, found });
+  let open; const gate = new Promise((f) => { open = f; }), Y = openXchat({ dir: join(home, "x"), chats, index: () => ({ texts: async (q, ...a) => { if (q === "slow one") await gate; return x.I.texts(q, ...a); } }) });
+  const mine = Y.search(A, "slow one"), theirs = await Y.search(B, "marmot"); open();
+  ok(theirs.includes("a marmot") && (await mine).includes("nothing found"), "…another chat's agent isn't kept waiting by it");
+  // (its texts aren't in yet: every chat is read instead, a piece at a time)
+  ok((await x.agents("marmot", A, () => null)).includes("a marmot"), "while there's no index: found by reading the chats");
+  x.I.stop();
+}
+
+// ---- a conversation whose log is damaged: left out, and said; the others are searched
+{
+  const x = world((d) => { for (const id of [A, B, C]) synthChat(d, { id, title: id, turns: 120, say: (i) => (i === 100 ? { person: "where the badger is" } : {}) }); });
+  const chunk = (id, k) => { const d = join(x.chats, id, "chunks"); return join(d, readdirSync(d).sort()[k]); };
+  const f = chunk(A, 0), text = readFileSync(f, "utf8"), lines = text.split("\n"); lines[200] = lines[200].slice(0, 40); writeFileSync(f, lines.join("\n"));
+  rmSync(chunk(B, 0));
+  await x.start(); await x.quiet();
+  const r = await x.find("badger"), one = await x.find("badger", { conversation: C }), lost = JSON.stringify([...(r.unread ?? [])].sort());
+  ok(!x.I.problem && x.I.ready && r.hits.length === 1 && r.hits[0].conversation === C && lost === JSON.stringify([A, B]) && !one.unread, "a line cut short in one, a part missing in another: the third is searched, and they're named", { r, said: x.said });
+  const [a, b] = [await x.agents("badger", C), await x.agents("badger", C, null)];
+  ok(a.includes("badger is") && b.includes("badger is") && /2 chats couldn't be read/.test(a) && /2 chats couldn't be read/.test(b), "…for an agent too, either way it's searched", { a, b });
+  x.logs.get(A).append("chat.message", { id: "new", author: "person", text: "after the damage" });
+  ok(x.logs.get(A).last > 0 && !x.I.problem, "…and the damaged one goes on");
+  x.I.stop();
+}
+
+// ---- its file: a version it doesn't know, tables or none; a disk that's nearly full
+{
+  const x = world((d) => synthChat(d, { id: A, title: "v", turns: 3 })), f = join(x.idx, "index.db");
+  await x.start(); await x.quiet(); x.I.stop();
+  const db = new Database(f); db.run("PRAGMA user_version = 0"); db.close();
+  await x.start();
+  ok(!x.I.problem && (await x.find("Question 2:")).hits.length === 1, "its version lost: made again", x.said);
+  x.I.stop();
+  const y = world((d) => synthChat(d, { id: A, title: "full", turns: 3 })), said = [];
+  y.I = new ChatIndex({ dir: y.idx, ids: () => [...y.logs.keys()], get: (id) => y.logs.get(id) ?? null, log: (s) => said.push(s), room: () => 1e6 });
+  ok(await until(() => y.I.problem, 5000) && /nearly full/.test(y.I.problem) && (await y.find("Question").catch((e) => e.message)) === y.I.problem, "no room for it: it says so, rather than leave things out", said);
+  y.I.stop();
 }
 
 // ---- its folder can't be written: the conversations go on, and searching says why it can't
