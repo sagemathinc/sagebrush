@@ -1868,8 +1868,14 @@ def transpose(a):
             raise _err("Transpose on ND array is not defined. Use PERMUTE instead.")
         pos = np.arange(len(a.a)).reshape(d[1], d[0]).T.reshape(-1)
         return a._like(a.a[pos], (d[1], d[0]))
-    if t is float or t is bool or t is complex or t is Obj:
+    if t is float or t is bool or t is complex:
         return a
+    if t is Obj or t is ObjArr:
+        m = _cd().overload("transpose", (a,))
+        if m is not None:
+            return _call(m, [a])
+        if t is Obj:
+            return a
     if t is np.ndarray:
         if a.ndim > 2:
             raise _err("Transpose on ND array is not defined. Use PERMUTE instead.")
@@ -1897,8 +1903,14 @@ def ctranspose(a):
             raise _err("Transpose on ND array is not defined. Use PERMUTE instead.")
         pos = np.arange(len(a.a)).reshape(d[1], d[0]).T.reshape(-1)
         return a._like(a.a[pos], (d[1], d[0]))
-    if t is float or t is bool or t is Obj:
+    if t is float or t is bool:
         return a
+    if t is Obj or t is ObjArr:
+        m = _cd().overload("ctranspose", (a,))
+        if m is not None:
+            return _call(m, [a])
+        if t is Obj:
+            return a
     if t is complex:
         return a.conjugate()
     if t is np.ndarray and a.dtype.kind == "c":
@@ -4621,6 +4633,10 @@ def hcat(vals, narrow=True, keep=None):
             break
     if allf:
         return np.array(vals).reshape((n, 1))
+    if _CDM.get("horzcat"):
+        m = _cd().overload("horzcat", vals)
+        if m is not None:
+            return _call(m, list(vals))
     return _cat(vals, 2, narrow, keep)
 
 
@@ -4632,6 +4648,10 @@ def vcat(rows, keep=None):
     # (a column of doubles: [a; b] of scalars, as hcat's row of them)
     for v in rows:
         if type(v) is not float:
+            if _CDM.get("vertcat"):
+                m = _cd().overload("vertcat", rows)
+                if m is not None:
+                    return _call(m, list(rows))
             return _cat(rows, 1, True, keep)
     return np.array(rows).reshape((1, n))
 
@@ -4904,7 +4924,7 @@ class _NumFmt:
         return "%.*f" % (self.dec, x)
 
 
-def _fmt_complex_parts(A, scalar):
+def _fmt_complex_parts(A, scalar, single=False):
     """real and imaginary formats of a complex array (MATLAB prints both with decimals)"""
     R = A.real
     I = A.imag
@@ -4912,7 +4932,7 @@ def _fmt_complex_parts(A, scalar):
     F = both[np.isfinite(both)]
     maxabs = float(np.max(np.abs(F))) if F.size else 0.0
     long_ = _format["num"] == "long"
-    dec = 15 if long_ else 4
+    dec = (7 if single else 15) if long_ else 4
     allint = _isint_arr(F)
     if (1e-3 <= maxabs < 1e3) or maxabs == 0 or (allint and maxabs < 1e5):
         def f(x):
@@ -5034,7 +5054,7 @@ def _numeric_blocks(v):
     if alt is not None:
         return head, alt
     if a.dtype.kind == "c":
-        f, scale = _fmt_complex_parts(M, scalar)
+        f, scale = _fmt_complex_parts(M, scalar, cls == "single")
         parts = []
         for j in range(cols):
             col = []
@@ -5045,7 +5065,7 @@ def _numeric_blocks(v):
                 re_ = f(z.real + 0.0)  # (-0 prints as 0)
                 col.append((re_, sign, f(abs(im)) if im == im else "NaN"))
             parts.append(col)
-        wr = max(9 if not long_ else 19, max(len(p[0]) for c in parts for p in c) + 2)
+        wr = max(9 if not long_ else 11 if cls == "single" else 19, max(len(p[0]) for c in parts for p in c) + 2)
         # (the imaginary part's field: at least a one-digit number and a space)
         wi = max(max(len(p[2]) for c in parts for p in c), len(f(1.0)) + 1)
         texts = [["%s %s%si" % (p[0].rjust(wr), p[1], p[2].rjust(wi)) for p in c] for c in parts]
@@ -5154,6 +5174,11 @@ def _alt_blocks(M, a, cls, scalar, rows, cols):
         def part(x):
             n, d = _rat1(x)
             return str(n), ("" if d == 1 else "/%d" % d)
+        ps = [part(float(x)) for x in R.reshape(-1)]
+        # (two blanks at least between a denominator and the next numerator)
+        gap = 2 if cols > 1 else 0
+        wn = max([8] + [len(p[0]) + gap for p in ps])
+        wd = max([7] + [len(p[1]) for p in ps])
         if cplx:
             texts = []
             for j in range(cols):
@@ -5165,7 +5190,7 @@ def _alt_blocks(M, a, cls, scalar, rows, cols):
                     col.append(rn.rjust(8) + rd.ljust(7) + " " + ("-" if im < 0 else "+") + inum.rjust(5) + (iden + "i").ljust(7))
                 texts.append(col)
         else:
-            texts = [[(lambda p: p[0].rjust(8) + p[1].ljust(7))(part(float(R[i, j]))) for i in range(rows)] for j in range(cols)]
+            texts = [[(lambda p: p[0].rjust(wn) + p[1].ljust(wd))(part(float(R[i, j]))) for i in range(rows)] for j in range(cols)]
         return _matrix_rows(texts, max(len(t) for c in texts for t in c) if rows and cols else 0, rows, cols)
     if mode == "hex":
         if cplx:
@@ -5224,30 +5249,36 @@ def _dimstr(d):
     return "×".join(str(x) for x in d)
 
 
-def _short_scalar(x):
-    """a double in format short without its padding (struct fields, cells)"""
+def _short_scalar(x, single=False):
+    """a double, or a single's value, without its padding (struct fields, cells)"""
     if type(x) is complex:
-        f, _ = _fmt_complex_parts(np.array([[x]]), True)
+        if _format["num"] == "bank":
+            return _alt_scalar(x.real, single)
+        if _format["num"] in ("hex", "shortG", "longG", "shortE", "longE"):
+            if _format["num"] == "hex":
+                return "%s   %si" % (_alt_scalar(x.real, single), _alt_scalar(x.imag, single))
+            return "%s %s %si" % (_alt_scalar(x.real + 0.0, single), "-" if x.imag < 0 else "+", _alt_scalar(abs(x.imag), single))
+        f, _ = _fmt_complex_parts(np.array([[x]]), True, single)
         return "%s %s %si" % (f(x.real), "-" if x.imag < 0 else "+", f(abs(x.imag)))
     mode = _format["num"]
     if mode in ("bank", "hex", "shortG", "longG", "shortE", "longE") and type(x) is not complex:
-        return _alt_scalar(x)
-    nf = _NumFmt(np.array([[x]]), True, _format["num"] == "long")
+        return _alt_scalar(x, single)
+    nf = _NumFmt(np.array([[x]]), True, _format["num"] == "long", single)
     return nf.fmt(x)
 
 
-def _alt_scalar(x):
+def _alt_scalar(x, single=False):
     """a double in format bank, hex, shortG, longG, shortE or longE, without padding"""
     mode = _format["num"]
     if mode == "hex":
-        return _hex_double(x)
+        return _hex_double(x, single)
     if x != x or x in (_math.inf, -_math.inf):
         return _special(x)
     if mode == "bank":
         return "0" if x == 0 else "%.2f" % x
     if x == _math.floor(x) and abs(x) < 1e9:
         return "%d" % x
-    prec = 15 if mode.startswith("long") else (5 if mode.endswith("G") else 4)
+    prec = (7 if single else 15) if mode.startswith("long") else (5 if mode.endswith("G") else 4)
     return ("%%.%d%s" % (prec, "g" if mode.endswith("G") else "e")) % x
 
 
@@ -5322,7 +5353,7 @@ def _brief(v, in_cell):
             elif cls in _INTS:
                 s = "%d" % int(a)
             else:
-                s = _short_scalar(complex(a) if a.dtype.kind == "c" else float(a)) if hasattr(a, "dtype") else _short_scalar(a)
+                s = _short_scalar(complex(a) if a.dtype.kind == "c" else float(a), cls == "single") if hasattr(a, "dtype") else _short_scalar(a)
             return "[%s]" % s if in_cell else s
         if len(d) == 2 and d[0] == 1 and _arr(v).dtype.kind != "c" and not in_cell:
             # (a struct's row vector field: as much of it as fits, each element as a scalar shows
@@ -5332,7 +5363,7 @@ def _brief(v, in_cell):
             if cls == "logical" or cls in _INTS:
                 items = ["%d" % int(x) for x in A]
             else:
-                items = [_short_scalar(float(x)) for x in A]
+                items = [_short_scalar(float(x), cls == "single") for x in A]
             if _doc_layout():
                 return "[%s]" % " ".join(items)
             # (the width it may take: about the window's less the field name; MATLAB's exact rule
@@ -5349,8 +5380,8 @@ def _brief(v, in_cell):
         # layout, as the Live Editor shows {[0 0 0 1 0 0 0 0 0 1 0 0 0]})
         if len(d) == 2 and d[0] == 1 and (n <= 10 or _doc_layout()) and in_cell and _arr(v).dtype.kind != "c":
             A = _arr(v).reshape(-1)
-            if cls == "double" and _format["num"] == "bank":
-                return "[%s]" % " ".join(_alt_scalar(float(x)) for x in A)
+            if _format["num"] in ("bank", "shortG", "longG", "shortE", "longE") and cls in ("double", "single"):
+                return "[%s]" % " ".join(_alt_scalar(float(x), cls == "single") for x in A)
             if _format["num"] == "hex":
                 return "%s %s" % (_dimstr(d), cls)
             if cls == "logical" or cls in _INTS or _isint_arr(A.astype(np.float64)):
@@ -5358,9 +5389,12 @@ def _brief(v, in_cell):
             if cls == "double":
                 # (format short, the row's common format, when it needs no scale factor)
                 nf = _NumFmt(A.reshape((1, -1)).astype(np.float64), False, _format["num"] == "long")
-                if nf.scale is None:
+                if nf.scale is None and all(x == 0 or abs(x) >= 0.5 * 10.0 ** -nf.dec for x in A if x == x):
                     # (an integer element without decimals: [1.5000 2.2500 3])
                     return "[%s]" % " ".join("%d" % x if np.isfinite(x) and x == np.floor(x) else nf.fmt(float(x)) for x in A)
+                if nf.scale is None:
+                    # (an element that would show as 0.0000: each in its own format, as in a struct's field)
+                    return "[%s]" % " ".join(_short_scalar(float(x)) for x in A)
             return "%s %s" % (_dimstr(d), cls)
         return "%s %s" % (_dimstr(d), cls) if in_cell else "[%s %s]" % (_dimstr(d), cls)
     if t is MException:
@@ -5550,6 +5584,21 @@ def _is_nd(v):
 
 def display(name, v):
     """a value's display under its name, or (display of an expression) with no name line for None"""
+    if type(v) is Obj or type(v) is ObjArr:
+        # (a class's own display, or its disp under the name)
+        m = _cd().overload("display", (v,))
+        if m is not None and name is not None:
+            _call(m, [v], 0)
+            return
+        m = _cd().overload("disp", (v,))
+        if m is not None:
+            loose = _format["spacing"] == "loose"
+            if name is not None:
+                _write(("\n%s = \n\n" if loose else "%s = \n") % _written(name))
+            _call(m, [v], 0)
+            if loose:
+                _write("\n")
+            return
     if name is None and not _is_nd(v):
         head, body, _ = _blocks(v)
         loose = _format["spacing"] == "loose" and not _doc_layout()

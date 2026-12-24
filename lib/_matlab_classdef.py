@@ -5,7 +5,7 @@ file, or the first call of a built-in only objects have (properties, methods, is
 
 What a class file uses that Sagebrush doesn't do yet is refused when the class loads, with a clear error, never
 ignored: superclasses (handle classes and inheritance), events, enumerations, property validation, Dependent and
-Abstract members, and property get and set methods.
+Abstract members, property get and set methods, and overloaded indexing (subsref, subsasgn, subsindex).
 """
 
 import os as _os
@@ -96,6 +96,8 @@ def define(meta, methods, defaults):
         if mname == name:
             cd.ctor_fn = fn
             continue
+        if mname in _INDEXING:
+            _refuse(name, "overloaded indexing (the method %s)" % mname)
         cd.methods[mname] = (fn, attrs, _true(attrs, "Static"))
     sig_attrs = {s["name"]: s["attrs"] for s in meta["sigs"]}
     for s in meta["sigs"]:
@@ -106,6 +108,17 @@ def define(meta, methods, defaults):
 
 
 _PENDING = []
+# (methods that would change what obj(k), obj{k}, obj.name and x(obj) mean)
+_INDEXING = ("subsref", "subsasgn", "subsindex")
+
+
+def overload(name, vals):
+    """the method name (horzcat, ctranspose, disp, ...) of the class of the first object among vals, or None"""
+    for v in vals:
+        if type(v) is Obj or type(v) is ObjArr:
+            m = v.cls.methods.get(name)
+            return m[0] if m is not None and not m[2] else None
+    return None
 
 
 def load(name, path, body, function_file):
@@ -132,6 +145,8 @@ def load(name, path, body, function_file):
             if fn is None:
                 continue
             attrs = sig_attrs.get(mname, {})
+            if mname in _INDEXING:
+                _refuse(name, "overloaded indexing (the method %s)" % mname)
             if mname not in cd.methods:
                 cd.methods[mname] = (fn, attrs, _true(attrs, "Static"))
                 cd.folder_methods.add(mname)
@@ -285,7 +300,9 @@ def set_member(obj, name, path, i, v, ctx):
             raise _err("Unable to set the '%s' property of class '%s' because it is read-only." % (name, cd.name),
                        "MATLAB:class:SetProhibited")
         raise _err("Unrecognized property '%s' for class '%s'." % (name, cd.name), "MATLAB:noPublicFieldForClass")
-    if _set_access(cd, name) != "public" and ctx != cd.name:
+    acc = _set_access(cd, name)
+    # (SetAccess = immutable: set by the constructor alone)
+    if acc != "public" and ctx != cd.name or acc == "immutable" and not (_STACK and _STACK[-1].cls is cd):
         raise _err("Unable to set the '%s' property of class '%s' because it is read-only." % (name, cd.name),
                    "MATLAB:class:SetProhibited")
     if i == len(path) - 1:

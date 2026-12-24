@@ -373,3 +373,51 @@ test("a chain on a top-level variable clear may remove: the variable's branch re
   assert.match(line, /\(_m\.field\(_m\.field_b\(s, "a"\), "b"\) if /);
   assert.match(line, / else _m\.val\(_m\.field\(_m\.field_b\(_m\.fn\("s", True\), "a"\), "b"\)\)\)/);
 });
+
+test("immutable properties, a method named at run time, overloaded concatenation, transpose and disp", () => {
+  const dir = tree({
+    "Im.m": lines("classdef Im", "  properties (SetAccess = immutable)", "    v = 1", "  end", "  methods",
+      "    function o = Im(k)", "      if nargin, o.v = k; end", "    end",
+      "    function o = chg(o)", "      o.v = 99;", "    end",
+      "    function r = scale(o, k)", "      if nargin < 2, k = 1; end", "      r = [10 20] * k * o.v;", "    end", "  end", "end"),
+    "Op.m": lines("classdef Op", "  properties", "    t = 'a'", "  end", "  methods",
+      "    function o = Op(t)", "      if nargin, o.t = t; end", "    end",
+      "    function r = ctranspose(o)", "      r = Op([o.t '''']);", "    end",
+      "    function r = horzcat(varargin)", "      r = Op('');", "      for k = 1:nargin, r.t = [r.t '|' varargin{k}.t]; end", "    end",
+      "    function r = vertcat(varargin)", "      r = Op('');", "      for k = 1:nargin, r.t = [r.t '/' varargin{k}.t]; end", "    end",
+      "    function disp(o)", "      fprintf('<Op %s>\\n', o.t);", "    end", "  end", "end"),
+    "Sr.m": lines("classdef Sr", "  properties", "    v = 1", "  end", "  methods", "    function r = subsref(o, s)", "      r = 5;", "    end", "  end", "end"),
+  });
+  const r = run(dir, lines(
+    "o = Im(3); disp(mat2str(o.v)); try, o = o.chg(); catch e, disp(e.message), end, disp(mat2str(o.v))",
+    "m = 'scale'; disp(mat2str(o.(m)(2))); disp(mat2str(o.(m))); n = 'v'; disp(mat2str(o.(n)(1)));",
+    "a = Op('x'); b = Op('y'); c = a'; disp(c.t); c = [a b a]; disp(c.t); c = [a b; b a]; disp(c.t); c = [a]; disp(c.t);",
+    "a", "a;", "format compact", "a", "disp(a)",
+    "try, s = Sr; disp(s.v), catch e, disp(e.message), end"));
+  assert.equal(r.err, "");
+  assert.equal(r.out, lines("3", "Unable to set the 'v' property of class 'Im' because it is read-only.", "3", "[60 120]", "[30 60]", "3",
+    "x'", "|x|y|x", "/|x|y/|y|x", "x", "", "a = ", "", "<Op x>", "", "a = ", "<Op x>", "<Op x>",
+    "Sr: overloaded indexing (the method subsref) is not supported in Sagebrush yet."));
+});
+
+test("numbers inside cells, structures and sparse matrices keep their class's digits and the format in force", () => {
+  const r = run(tree({}), lines(
+    "format long", "c = {single(pi)}", "s.a = single(pi)", "x = single([1+2i 1/3])", "format longG", "c = {[1/3 2]}",
+    "s.a = pi + 1i", "x = sparse([1/3 1000.5])", "format bank", "x = sparse([1/3 1000.5])", "format rat",
+    "x = [1e-5 1e10]", "x = [1/3 0.5 2]", "format short", "c = {[1e-6 1.5]}", "c = {[1.5 2 0]}", "format rat",
+    "x = 1e10", "x = [1; 1e10]"));
+  assert.equal(r.err, "");
+  // (blanks at the end of a line are part of the display: after "s =", and in format rat's columns)
+  assert.equal(r.out, lines(
+    "", "c =", "", "  1×1 cell array", "", "    {[3.1415927]}", "", "", "s = ", "", "  struct with fields:", "",
+    "    a: 3.1415927", "", "", "x =", "", "  1×2 single row vector", "",
+    "  1.0000000 + 2.0000000i  0.3333333 + 0.0000000i", "", "", "c =", "", "  1×1 cell array", "",
+    "    {[0.333333333333333 2]}", "", "", "s = ", "", "  struct with fields:", "", "    a: 3.14159265358979 + 1i",
+    "", "", "x =", "", "  1×2 sparse double row vector (2 nonzeros)", "", "   (1,1)            0.333333333333333",
+    "   (1,2)                       1000.5", "", "", "x =", "", "  1×2 sparse double row vector (2 nonzeros)", "",
+    "   (1,1)             0.33", "   (1,2)          1000.50", "", "", "x =", "",
+    "            1/100000  10000000000       ", "", "", "x =", "", "       1/3            1/2            2       ",
+    "", "", "c =", "", "  1×1 cell array", "", "    {[1.0000e-06 1.5000]}", "", "", "c =", "", "  1×1 cell array",
+    "", "    {[1.5000 2 0]}", "", "", "x =", "", "10000000000       ", "", "", "x =", "", "          1       ",
+    "10000000000       ", ""));
+});

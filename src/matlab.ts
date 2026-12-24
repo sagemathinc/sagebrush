@@ -2502,6 +2502,7 @@ class Emitter {
       e.frame.fn = true;
     }
     // (x.name(args): the member itself, a method uncalled, which the arguments then call; a property indexed)
+    else if (f.k === "dynfield") base = `_m.mfield(${this.fieldBase(f.e, scope)}, _m.fieldname(${this.expr(f.name, scope)}), ${this.classCtx ? JSON.stringify(this.classCtx) : "None"})`;
     else if (f.k === "field") base = `_m.mfield(${this.fieldBase(f.e, scope)}, ${JSON.stringify(f.name)}, ${this.classCtx ? JSON.stringify(this.classCtx) : "None"})`;
     else base = this.expr(f, scope, true);
     base = this.onceBase(e.frame, base);

@@ -300,10 +300,19 @@ def blocks(S):
     K = 5 if max(int(np.max(rows)), int(np.max(cols))) < 1000 else 11
     vals = S.pr
     body = []
+    single = class_(S) == "single"
+    mode = _m._format["num"]
     if vals.dtype.kind == "b":
         texts, w = ["1"] * nz, 4
+    elif mode in ("shortG", "longG", "shortE", "longE", "bank", "hex"):
+        # (each value as such a format shows a number)
+        texts = [_m._short_scalar(complex(x) if vals.dtype.kind == "c" else float(x), single) for x in vals]
+        w = max([26 if mode.startswith("long") and not single else 14] + [len(t) + 2 for t in texts])
+    elif mode == "rat" and vals.dtype.kind != "c":
+        texts = ["%d" % p[0] if p[1] == 1 else "%d/%d" % p for p in (_m._rat1(float(x)) for x in vals)]
+        w = max([14] + [len(t) + 2 for t in texts])
     elif vals.dtype.kind == "c":
-        f, scale = _m._fmt_complex_parts(vals.reshape((-1, 1)), nz == 1)
+        f, scale = _m._fmt_complex_parts(vals.reshape((-1, 1)), nz == 1, single)
         parts = [(f(z.real + 0.0), "-" if z.imag < 0 else "+", f(abs(z.imag)) if z.imag == z.imag else "NaN")
                  for z in (complex(x) for x in vals)]
         wr = max(9 if _m._format["num"] != "long" else 19, max(len(p[0]) for p in parts) + 2)
@@ -313,7 +322,7 @@ def blocks(S):
         if scale:
             body.append(("%s *" % scale).rjust(12))
     else:
-        nf = _m._NumFmt(vals.reshape((-1, 1)), nz == 1, _m._format["num"] == "long")
+        nf = _m._NumFmt(vals.reshape((-1, 1)), nz == 1, _m._format["num"] == "long", single)
         texts = [nf.fmt(float(x)) for x in vals]
         w = nf.width
         longest = max(len(t) for t in texts)
