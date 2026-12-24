@@ -99,6 +99,10 @@ await new Promise((r) => setTimeout(r, 700));
 ok((await run(A2, "k1", 9, "echo on")) === "on", "and the kernel no longer waits to end");
 for (let i = 10; i < 15; i++) await run(A2, "k1", i, "echo " + "y".repeat(1500));
 ok((await A2.call("kernel.attach", { id: "k1", have: 1 })).result?.lost === true, "messages no longer kept: it says some were lost");
+const again = await page(devA, "browser", false);
+await again.call("kernel.attach", { id: "k1", have });
+ok([9, 10, 11, 12, 13, 14].every((i) => msgs(again, "k1").some((x) => x.m?.id === i && x.m.done)) && msgs(again, "k1").every((x, i, a) => !i || x.n > a[i - 1].n) && !text(again, "k1", 10), "…only output: where each run ended is kept, in order", msgs(again, "k1").map((x) => x.n));
+again.close();
 
 for (const seq of [1, 2, 2, 1]) await A2.call("kernel.send", { id: "k1", seq, m: { id: 100 + seq, code: `echo s${seq}` } });
 await A2.call("kernel.send", { id: "k1", seq: 3, m: { id: 103, code: "echo s3" } });
@@ -133,6 +137,11 @@ command = stub;
 // limits; a page that doesn't come back
 for (let i = 0; i < 4; i++) await A2.call("kernel.start", { id: `m${i}`, path: nb });
 ok(reason(await A2.call("kernel.start", { id: "m4", path: nb })) === "limit", "at most 4 from one page");
+const A3 = await page(devA, "browser", false);
+await A3.call("kernel.start", { id: "n0", path: nb });
+ok(reason(await A2.call("kernel.attach", { id: "n0", have: 0 })) === "limit" && (await A2.call("kernel.attach", { id: "m0", have: 0 })).result?.id === "m0", "…taking one back counts too; one it's with already doesn't");
+ok((await A2.call("kernel.stop", { id: "n0" })).result?.stopped === true && H.kernels.count() === 4 && exit(A3, "n0") === "stopped", "a kernel is stopped by another connection of its device");
+A3.close();
 for (let i = 0; i < 2; i++) await B.call("kernel.start", { id: `b${i}`, path: nb });
 ok(reason(await B.call("kernel.start", { id: "b2", path: nb })) === "limit" && H.kernels.count() === 6, "and at most 6 on this host");
 const mp = JSON.parse(await run(A2, "m0", 1, "where")).pid;

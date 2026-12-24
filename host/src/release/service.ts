@@ -547,7 +547,7 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
       const r = await adminCall(dir, "restart", { to: VERSION, when });
       if (!r?.ok) { putBack(); return fail(`NOT RESTARTED: ${r?.error ?? "the running host didn't answer"}. It's still sagebrush-host ${s0!.version}, and its options are as they were.`); }
       say(`Restarting the running host${s0!.version === VERSION ? "" : `, ${s0!.version} → ${VERSION}`}.`);
-      if (r.waiting && when === "now") say(`Stopping ${r.waiting} running turn(s) first.`);
+      if (when === "now") { const ends = [r.waiting ? `stopping ${r.waiting} running turn(s)` : "", r.notebooks ? `ending ${r.notebooks} notebook(s) with their variables` : ""].filter(Boolean).join(" and "); if (ends) say(`${ends[0].toUpperCase()}${ends.slice(1)} first.`); }
       else if (r.notebooks) say([
         `It's waiting for ${r.notebooks} notebook(s) on this host that hold variables a restart would lose: until they're closed, at most a day, and it takes messages meanwhile. From another terminal, this restarts now, and those variables are lost:`,
         `  ${command(dir, "upgrade", "--now")}`,
@@ -821,7 +821,9 @@ export async function upgradeCli(argv: string[], rollback = false) {
   if (!r.ok) { console.error(r.error); process.exitCode = 1; return; }
   if (got["--cancel"]) { say("Upgrade cancelled: messages are taken again."); return; }
   const what = rollback ? "rollback" : "upgrade", to = r.to ?? "";
-  say(`${rollback ? "Rolling back" : "Upgrading"} ${s0.version} → ${to}${r.waiting ? `: waiting for ${r.waiting} running turn(s) to end. To stop them:${lines(command(dir, what, "--now"))}` : "."}`);
+  // (when idle, it waits first for the notebooks that hold variables, then for the turns)
+  const waits = got["--now"] ? "" : r.notebooks ? `waiting, at most a day, for ${r.notebooks} notebook(s) that hold variables to be closed. To restart now, and lose those variables` : r.waiting ? `waiting for ${r.waiting} running turn(s) to end. To stop them` : "";
+  say(`${rollback ? "Rolling back" : "Upgrading"} ${s0.version} → ${to}${waits ? `: ${waits}:${lines(command(dir, what, "--now"))}` : "."}`);
   if (got["--no-wait"]) return;
   const b = await waitRestart(dir, s0.pid, to, Number(got["--wait"] ?? 3600), what);
   const v = b.is === "up" ? b.s.version : b.is === "old" ? b.version : null;
