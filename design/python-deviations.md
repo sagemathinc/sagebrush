@@ -184,6 +184,17 @@ such a class is refused.
 Ruling: December 11, 2026 (refuse with a clear error and a documented difference, never a silent one; audit B2037).
 Pinned by `test/python-deviations.test.ts`.
 
+## `match` finds nothing when `endpos` is before `pos`
+
+The documentation of `Pattern.search` says of `endpos`: "If *endpos* is less than *pos*, no match will be found". CPython
+3.14.10 keeps to that in `search`, `fullmatch`, `findall` and `finditer`, and in `match` for most patterns, but its
+`match` of an empty pattern skips the check. Sagebrush finds nothing in any of them.
+
+| Input | CPython 3.14.10 | Sagebrush |
+|---|---|---|
+| `re.compile("").match("abc", 3, 1)` | `<re.Match object; span=(3, 3), match=''>` | `None` |
+| `re.compile("").search("abc", 3, 1)` | `None` | `None` |
+
 ## A memoryview never pins a bytearray's size
 
 CPython counts each memoryview of a bytearray (or array) as an export of its buffer until the view is released or
@@ -204,6 +215,20 @@ or written.
 | `b = bytearray(b'ab'); m = memoryview(b); b[0] = 120; m[0]` | `BufferError` at a re-size only; here `120` | `120` |
 
 Ruling: December 11, 2026 (audit B1532 P1 #6).  Pinned by `test/python-deviations.test.ts`.
+
+A method that holds a buffer only while it runs (`replace`, `join`, `translate`, `maketrans`, `find`, `re.sub`, a
+memoryview's slice assignment) does count it, as CPython does: a re-size from a callback meanwhile is a `BufferError`.
+
+## `bytes.partition` gives back the separator itself, a Python class's too
+
+Python's documentation: "Split the sequence at the first occurrence of *sep*, and return a 3-tuple containing the part
+before the separator, the separator itself or its bytearray copy, and the part after the separator."  For a separator
+whose class has its own `__buffer__` in Python, CPython 3.14 gives an internal `_buffer_wrapper` object, which has no
+use of its own; Sagebrush gives the separator.  `rpartition` likewise.
+
+| Input | CPython 3.14.10 | Sagebrush |
+|---|---|---|
+| `b'xaby'.partition(s)[1]`, `s` an object whose `__buffer__` gives `memoryview(b'ab')` | `<_buffer_wrapper object at 0x...>` | `s` |
 
 ## A NumPy array never pins its buffer's size
 
@@ -525,3 +550,28 @@ With `s = scipy.sparse`, `R = s.csr_array` and `D = s.dok_array`. Ours is what N
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts` and `test/scipy_sparse_right.py`.
+
+## SciPy: moments of Booleans, and of narrow truncated normal distributions
+
+| Input | SciPy | Sagebrush |
+|---|---|---|
+| `skew(x)`, `kurtosis(x)` with `x = [True, False, True, True, False, False, True, False, True, True]` | `212216861.4...`, `4.5e+16` | `-0.40824829...`, `-1.83333333...` |
+| `skewtest(x).pvalue`, `kurtosistest(x).pvalue` | `0.0`, `4.5e-25` | `0.4677...`, `0.0057...` |
+| `truncnorm.stats(-30, -20, moments="k")` | `5.8836...` | `5.8842...` |
+| `truncnorm.stats(100, np.inf, moments="sk")` | `2.17...`, `-1732...` | `1.9994...`, `5.9952...` |
+| `truncnorm.moment(3, 0, 1e-4)`, `moment(3, 1, 1 + 1e-9)` | `8.7e-12`, `nan` | `2.5e-13`, `1.0000000015` |
+| `truncnorm.moment(4, 1e5, np.inf)` | `nan` | `1.0000000004e20` |
+| `truncnorm.moment(5, 100, 101, loc=-100)` | `0.00177` | `1.1976...e-8` |
+| `truncnorm.moment(51, -20, 30)`, `moment(151, -39, 45)` | `5.1e-43`, `0.0` | `7.0983...e-23`, `1.0584...e-92` |
+| `scipy.special.lpmv(0, 30, 1e200)` | `nan` | `inf` |
+
+SciPy casts the exponents 3 and 4 to Boolean, which makes them 1, and divides rounding errors. Sagebrush's numbers are
+those of the same data as the numbers 0 and 1, which SciPy gives too: with $p = 6/10$ the skewness is
+$(1-2p)/\sqrt{p(1-p)}$ and the excess kurtosis $(1-6p(1-p))/(p(1-p))$. For `truncnorm` SciPy adds terms at the two ends
+that cancel, and expands the moments about `loc` in powers of it; Sagebrush integrates the central moments, and
+$(\mathrm{loc} + \mathrm{scale}\,x)^n$ itself.
+
+The reference is SciPy 1.18.1.
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.
