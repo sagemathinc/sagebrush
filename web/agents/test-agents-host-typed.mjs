@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=27 runner=bun chrome
+// ci: web-runner-sync.1 order=52 runner=bun chrome
 // What a person typed for a chat on one of their hosts is never lost, nor sent to another chat (page/host-agents.ts), in
 // headless Chromium against the assembled host (host/src/main.ts) with stand-ins for its agents: a message that fails
 // while another chat is shown; words typed while a new chat is being made, and a file being attached to it then; a new
