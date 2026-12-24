@@ -206,6 +206,7 @@ class GenericGraph:
     _directed = False
     # the vertices' _Order, once it is needed
     _places = None
+    _weight_open = False  # (a digraph from data that leaves open whether it is weighted: Sage's None)
     # and the room that _Order starts with: a copy has it for just its own vertices
     _room = 10
 
@@ -232,6 +233,8 @@ class GenericGraph:
         if data is not None or format is not None:
             format = self._fill(data, format, loops, multiedges, weighted, name, convert_empty_dict_labels_to_None, immutable)
         self._loops = bool(self._loops)
+        if self._directed and weighted is None:
+            self._weight_open = format in ("dict_of_lists", "dict_of_dicts", "vertices_and_edges") or str(format).endswith("_matrix")
         if immutable:
             # (as Sage: edges and vertices given one by one as they come, but not with
             # multiedges=True; other data as a graph lists it)
@@ -1548,9 +1551,10 @@ class GenericGraph:
             {0: [1, 3], 1: [0, 2], 2: [1, 3], 3: [0, 2]}
         """
         out = {}
-        for v in self._vertex_order():
+        order, places = self._layout()
+        for v in order:
             neighbors = self._adj[v]
-            vs = _sorted(neighbors)
+            vs = sorted(neighbors, key=None if places is None else places.__getitem__)
             if not multiple_edges:
                 out[v] = {w: _label_order(neighbors[w])[-1] for w in vs} if edge_labels else vs
                 continue
@@ -1707,7 +1711,7 @@ class GenericGraph:
             3
         """
         # (an immutable graph's weighted or hash_labels as it is already: no change, as in Sage)
-        if self._immutable and weighted is not None and bool(weighted) == bool(self._weighted):
+        if self._immutable and weighted is not None and bool(weighted) == bool(self._weighted) and not self._weight_open:
             weighted = None
         if self._immutable and hash_labels is not None and hash_labels == self._hash_labels:
             hash_labels = None
@@ -1716,6 +1720,7 @@ class GenericGraph:
         GenericGraph.__init__(H, self, weighted=weighted, immutable=frozen, hash_labels=hash_labels)
         if frozen and self._immutable and weighted is None and hash_labels is None:
             H._freeze(self._vertex_order(), sort=False)
+            H._weight_open = self._weight_open
             # (Sage's is the graph itself: its parallel edges are not turned round)
             H._adj, H._in = _copied(H._adj, H._in, H._directed) if self._multiedges else (H._adj, H._in)
         return H
@@ -1728,9 +1733,11 @@ class GenericGraph:
         H = object.__new__(type(self))
         memo[id(self)] = H
         H.__dict__.update(deepcopy(self.__dict__, memo))
-        # (stored anew, as any other copy: parallel edges are turned round)
+        # (stored anew, as any other copy: parallel edges are turned round; H itself, which a label may contain)
         if not H._immutable:
-            return H.copy()
+            new = GenericGraph.copy(H)
+            H._adj, H._in, H._places, H._room = new._adj, new._in, new._places, new._room
+            return H
         H._adj, H._in = _copied(H._adj, H._in, H._directed)
         return H
 
