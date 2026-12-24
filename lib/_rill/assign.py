@@ -74,8 +74,9 @@ def _assign_positions(i, x, call):
     idim = i.attrs.get("dim") if isinstance(i, RVector) and i.attrs else None
     if dim is not None and idim is not None and len(idim.data) == 2 and idim.data[1] == len(dim.data) and \
             i.type in ("integer", "double", "character"):
-        # (a matrix with a column per dimension of x: its rows are coordinates, R 4.5.3, not fitted here)
-        raise NotSupported("[<- with a matrix of coordinates")
+        # (a matrix with a column per dimension of x: its rows are coordinates, R 4.5.3)
+        from .tablefns import coordinates
+        i = RVector("integer", [p + 1 for p in coordinates(x, i, call)])
     if i is MISSING:
         return list(range(len(x.data))), {}
     if isinstance(i, RVector) and i.type == "character":
@@ -210,6 +211,10 @@ def _method_context(x, double):
 
 def subassign(sess, call, args, double=False):
     """`[<-`(x, i, value) (`double`: for `[[<-`, whose methods' warnings name it)."""
+    if len(args) < 2:
+        if args and getattr(args[0][1], "attrs", None) and "class" in args[0][1].attrs:
+            raise NotSupported("[<- of a classed value with no value")
+        raise RError("SubAssignArgs: invalid number of arguments", call)
     x = args[0][1]
     if len(args) > 3 or isinstance(x, RList) and x.attrs and "class" in x.attrs and not double:
         from . import dfassign
@@ -330,6 +335,12 @@ def _raise(err):
 
 def subassign2(sess, call, args):
     """`[[<-`(x, i, value): one element."""
+    if len(args) == 4 and isinstance(args[0][1], RVector) and args[0][1].attrs and "dim" in args[0][1].attrs and all(
+            name is None for name, _ in args[1:3]) and isinstance(args[3][1], RVector) and len(args[3][1].data) == 1:
+        # (one element of a matrix, x[[i, j]] <- v)
+        from .tablefns import one_cell
+        one_cell(args[0][1], [v for _, v in args[1:3]], call)
+        return subassign(sess, call, args)
     if len(args) not in (2, 3):
         raise NotSupported("[[<- with these arguments")
     if (len(args) == 2 or args[1][1] is MISSING) and not isinstance(args[0][1], REnv):
@@ -408,6 +419,9 @@ def _as_text(value):
 def names_assign(sess, call, args):
     """`names<-`(x, value): of an atomic vector or a list (a data frame too), by the same rules, R 4.5.3 (x <-
     list(1, 2); names(x) <- c("", "x") prints [[1]] and $x)."""
+    if len(args) != 2:
+        from .language import count_error
+        raise count_error("names<-", len(args), call)
     x, value = args[0][1], args[1][1]
     if not isinstance(x, (RVector, RList)):
         raise NotSupported("names<- of this kind of value")

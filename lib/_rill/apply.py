@@ -5,9 +5,9 @@ import math
 
 from . import fmt, mem
 from .args import Closure, match
-from .eval import PLAIN, Callback, NotSupported, QuotedCode, RError, _Promise, _aliased, _condition, plain_call
+from .eval import PLAIN, Callback, NotSupported, QuotedCode, RError, _Literal, _Promise, _aliased, _condition, plain_call
 from .lists import RANK, _element, names_of, plain
-from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, ShownCall, Sym, chr_, has_class, lgl, sym, unmatched
+from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, RVector, ShownCall, Sym, chr_, has_class, lgl, sym, unmatched
 
 # (the call lapply, sapply and vapply make of FUN, which names it in an error's header and on the "Calls:" line,
 # R 4.5.3: "Error in FUN(X[[i]], ...) : x", "Calls: lapply -> FUN")
@@ -29,6 +29,8 @@ def _bare(v):
     """v, an array of one dimension (tapply()'s) as the vector or list its dimnames name; any other value as it is."""
     if not getattr(v, "attrs", None):
         return v
+    if "class" in v.attrs and "table" in v.attrs["class"].data and "dim" in v.attrs and len(v.attrs["dim"]) == 1:
+        return _untabled(v)
     if "dim" in v.attrs and len(v.attrs["dim"]) == 1:
         from .group import without_dim
         return without_dim(v)
@@ -38,9 +40,19 @@ def _bare(v):
     return v
 
 
+def _flat(v):
+    """v, a matrix, an array or a table of several dimensions, as its elements alone; any other value as _bare()'s."""
+    if isinstance(v, RVector) and v.attrs and "dim" in v.attrs and len(v.attrs["dim"]) > 1 and \
+            set(v.attrs) <= {"dim", "dimnames", "class"} and (
+                "class" not in v.attrs or list(v.attrs["class"].data) == ["table"]):
+        return RVector(v.type, v.data)
+    return _bare(v)
+
+
 def _data(value, caller):
     if value is NULL:
         return RList([])
+    value = _untabled(value)
     if caller in ("lapply", "sapply", "vapply") and isinstance(value, RVector) and value.attrs and "class" in value.attrs:
         from .dates import elements, is_time
         if is_time(value):
@@ -50,11 +62,20 @@ def _data(value, caller):
         if is_df(value):
             # (a data frame is the list of its columns)
             return RList(value.data, {"names": value.attrs["names"]})
-    if caller != "Filter":
+    if isinstance(value, (Lang, RExpr, RPairlist)):
+        from .language import items
+        value = items(value)
+    elif caller != "Filter":
         value = _bare(value)
     if not isinstance(value, (RVector, RList)) or value.attrs and set(value.attrs) - {"names"}:
         raise NotSupported("%s on this kind of input" % caller)
     return value
+
+
+def _element_at(x, i):
+    e = _element(x, i)
+    # (a pairlist's empty symbol is a value here, not an argument left out)
+    return _Literal(e) if e is MISSING else e
 
 
 def _names(names):
@@ -113,12 +134,21 @@ def _own_errors(call, name, steps):
 
 def _force(value, call):
     value = yield value
-    # Deferred arguments are invisible to Session._apply's eager table scan.
-    # No callback builtin is admitted for tables until its oracle checks land.
-    if (isinstance(value, RVector) and value.attrs and "dim" in value.attrs and "class" in value.attrs
-            and "table" in value.attrs["class"].data):
-        raise NotSupported("%s() of a table" % call.fn.name)
+    if isinstance(value, RPairlist):
+        from .language import refuse_pairlist
+        refuse_pairlist(getattr(call.fn, "name", None))
     return value
+
+
+def _untabled(v):
+    """v, a table, as the named vector (one dimension) or the vector its counts are; any other value as it is."""
+    if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "table" in v.attrs["class"].data and \
+            "summaryDefault" not in v.attrs["class"].data:
+        from .tablefns import dim_of, vector_of
+        if "names" in v.attrs and len(dim_of(v) or ()) > 1:
+            raise NotSupported("this call of an array with names of its own")
+        return vector_of(v)
+    return v
 
 
 def through_dots(sess, args):
@@ -197,9 +227,9 @@ def _not_a_function(expr, value):
 
 def _not_found(name):
     """match.fun's error for a name no function is bound to."""
-    from .eval import _later
+    from .errors import _lacking, _later
     if name and _later(name):
-        raise RError('could not find function "%s"' % name + _later(name), PLAIN)
+        raise _lacking('could not find function "%s"' % name, name, PLAIN)
     raise RError("object '%s' of mode 'function' was not found" % ("NA" if name is None else name) if name != ""
                  else "invalid first argument", PLAIN)
 
@@ -296,7 +326,8 @@ def _simplify(result, scalar_names=True):
     if not width or any(not isinstance(v, (RVector, RList)) or len(v) != width for v in result.data):
         return result
     if any(v.attrs and ("dim" in v.attrs or "class" in v.attrs) for v in result.data):
-        result = RList([_bare(v) for v in result.data], result.attrs)
+        # (sapply() and mapply() read a matrix as its elements, without names, R 4.5.3: rill-tests/apply/test_9.R)
+        result = RList([_flat(v) if scalar_names else _bare(v) for v in result.data], result.attrs)
         first = result.data[0]
     if not all(plain(unmatched(v)) for v in result.data):
         raise NotSupported("simplifying callback results with attributes other than names")
@@ -316,7 +347,12 @@ def _simplify(result, scalar_names=True):
                 names = _scalar_names(result, names)
             return RVector(out_type, data, _names(names))
         from .mat import _make
-        return _make(out_type, data, width, n, names_of(first), names)
+        rows = names_of(first)
+        if not scalar_names and rows is not None and any(
+                (g := names_of(v)) is None or g.data != rows.data for v in result.data):
+            # (apply() keeps the row names all the results have: rill-tests/table/test_14.R apply-row-names)
+            rows = None
+        return _make(out_type, data, width, n, rows, names)
 
 
 def _simplify_apply(result):
@@ -372,7 +408,7 @@ def _iterate(sess, call, args, name, callback=None):
         if name == "sapply" and isinstance(target, RBuiltin) and target.name == "warning":
             callback.frame_call = PLAIN
         for i in range(n):
-            data.append((yield _invoke(target, [(None, _element(x, i))], extra, FUN_CALL, FUN_ARGS)))
+            data.append((yield _invoke(target, [(None, _element_at(x, i))], extra, FUN_CALL, FUN_ARGS)))
         if name == "sapply":
             # (lapply has returned: what sapply forces now is under its own frame alone, R 4.5.3: sapply(1, function(i)
             # i, USE.NAMES = stop("x")) has no "Calls:" line)
@@ -383,15 +419,50 @@ def _iterate(sess, call, args, name, callback=None):
             if "simplify" in vals:
                 vals["simplify"] = yield from _in_isfalse(callback, vals["simplify"], "simplify")
         result = RList(data, _names(names))
-        if name == "sapply" and _simplify_flag(vals, "simplify", call):
-            return _simplify(result)
+        if name == "sapply" and _simplify_flag(vals, "simplify", result):
+            return _simplified(result, vals.get("simplify"))
         return result
 
 
-def _simplify_flag(vals, key, call):
+def _simplified(result, how):
+    """sapply()'s and mapply()'s value: with simplify = "array", results that are matrices or arrays of one shape are
+    laid one after another along a new last dimension, under the first one's dimnames and the results' names; anything
+    else is simplified as with TRUE (R 4.5.3, rill-tests/apply/test_9.R)."""
+    out = _simplify(result)
+    if not isinstance(how, RVector) or how.type != "character" or how.data != ["array"] or \
+            not isinstance(out, (RVector, RList)) or not out.attrs or "dim" not in out.attrs:
+        return out
+    attrs = [v.attrs or {} for v in result.data]
+    shapes = [list(a["dim"].data) if "dim" in a else None for a in attrs]
+    if shapes[0] is None or any(d != shapes[0] for d in shapes):
+        return out
+    n, names, given = len(shapes), names_of(result), attrs[0].get("dimnames")
+    new = {"dim": RVector("integer", shapes[0] + [n])}
+    if given is not None or names is not None:
+        parts = list(given.data) if given is not None else [NULL] * len(shapes[0])
+        titles = given.attrs["names"].data if given is not None and given.attrs else None
+        new["dimnames"] = RList(parts + [NULL if names is None else chr_(list(names.data))],
+                                {"names": chr_(list(titles) + [""])} if titles is not None else None)
+    return RVector(out.type, out.data, new)
+
+
+def _simplify_flag(vals, key, result):
+    """Whether sapply() and mapply() simplify: unless told a single FALSE; NA, NULL, "no", 0 and several values all
+    ask for it (R 4.5.3, rill-tests/apply/test_9.R).  What isn't one value is R's error for results that are arrays:
+    refused."""
     value = vals.get(key)
-    return (value is None or isinstance(value, RVector) and value.type == "character" and (len(value.data) == 1 and list(value.data) == ["array"])
-            or _condition(value, call))
+    if value is None:
+        return True
+    if value is not NULL and not isinstance(value, (RVector, RList)):
+        raise NotSupported("%s = with this kind of value" % key)
+    if isinstance(value, RVector) and value.type == "logical" and len(value.data) == 1 and value.data[0] is not None:
+        return bool(value.data[0])
+    one = isinstance(value, RVector) and len(value.data) == 1 and value.data[0] is not None
+    lengths = {len(v) if isinstance(v, (RVector, RList)) else 1 for v in result.data}
+    if not one and any(getattr(v, "attrs", None) and "dim" in v.attrs for v in result.data) or \
+            value is not NULL and len(value.data) > 1 and len(lengths) == 1 and lengths != {1}:
+        raise NotSupported("%s = with this value, for results of several values" % key)
+    return True
 
 
 def _typed(sess, call, template, target, x, names, extra, use_names):
@@ -403,7 +474,7 @@ def _typed(sess, call, template, target, x, names, extra, use_names):
     with mem.reserve(n * width, kind):
         out = []
         for i in range(n):
-            v = yield _invoke(target, [(None, _element(x, i))], extra, FUN_CALL, FUN_ARGS)
+            v = yield _invoke(target, [(None, _element_at(x, i))], extra, FUN_CALL, FUN_ARGS)
             v = _bare(v)
             if not isinstance(v, RVector):
                 raise NotSupported("vapply with a non-atomic callback result")
@@ -577,7 +648,7 @@ def _multi(sess, call, args, map_only, callback=None):
         dots = [Lang(sym("[["), [(None, sym("dots")), (None, RVector("integer", [k + 1]))]) for k in range(len(vectors))]
         more_args = [v for _, v in extra]
         for i in range(n):
-            arguments = [(tag, _element(v, i % k)) for (tag, v), k in zip(vectors, sizes)]
+            arguments = [(tag, _element_at(v, i % k)) for (tag, v), k in zip(vectors, sizes)]
             written = [Lang(sym("[["), [(None, d), (None, RVector("integer", [i % k + 1]))]) for d, k in zip(dots, sizes)]
             data.append((yield _invoke(target, arguments, extra, written=written + more_args)))
         for k in sizes:
@@ -595,7 +666,7 @@ def _multi(sess, call, args, map_only, callback=None):
             with mem.reserve(n, "character"):
                 names = chr_(list(names.data) + [None] * (n - len(names)))
         result = RList(data, _names(names))
-        return _simplify(result) if not map_only and _simplify_flag(vals, "SIMPLIFY", call) else result
+        return _simplified(result, vals.get("SIMPLIFY")) if not map_only and _simplify_flag(vals, "SIMPLIFY", result) else result
 
 
 def mapply(sess, call, args):
@@ -663,11 +734,8 @@ def written_name(e):
 
 
 def _quote_call(v):
-    """base::quote(v), as do.call(quote = TRUE) writes an argument: a vector as it deparses."""
-    whole = v
-    if isinstance(v, RVector) and v.data and (not v.attrs or set(v.attrs) == {"names"}):
-        whole = vector_expr(v, (v.attrs or {}).get("names")) or v
-    return Lang(Lang(sym("::"), [(None, sym("base")), (None, sym("quote"))]), [(None, whole)])
+    """base::quote(v), as do.call(quote = TRUE) writes an argument."""
+    return Lang(Lang(sym("::"), [(None, sym("base")), (None, sym("quote"))]), [(None, v)])
 
 
 def _do_call(sess, call, vals):
@@ -696,14 +764,14 @@ def _do_call(sess, call, vals):
     if env is not None and not quote and any(_has_jump(v) for v in arguments.data):
         # (a break or next forced in envir must not reach a loop outside do.call; Rill can't scope that yet)
         raise NotSupported("break or next in do.call()'s arguments with an envir")
-    with mem.reserve(len(arguments), "list"):
+    with mem.reserve(len(arguments), "list", extra_bytes=mem.PART_BYTES * 3 // 2 * len(arguments)):
         keep = False
         if _has_na_name(arguments):
             keep = yield from _na_tag_target(sess, target, env.frame if env is not None else sess.frame, "do.call()")
         tagged = _tagged(arguments, keep)
         # (the values themselves are the call's arguments: do.call(data.frame, list(1:2)) has a column X1.2; with
         # quote = TRUE each is base::quote(1:2), R 4.5.3)
-        invocation = Callback.call(target, tagged, values=not quote,
+        invocation = Callback.call(target, tagged, values=True,
                                    written=[_quote_call(v) if quote else v for _, v in tagged])
         if not quote:
             for i, (tag, v) in enumerate(tagged):
@@ -750,13 +818,18 @@ def _reduce(sess, call, vals, callback):
     n = len(x) + init
     positions = iter(range(len(x) - 1, -1, -1) if right else range(len(x)))
     written = [e for _, e in REDUCE_ARGS[right].args]
-    total = (yield from _force(vals["init"], call)) if init else _element(x, next(positions))
+    total = (yield from _force(vals["init"], call)) if init else _element_at(x, next(positions))
+    if accumulate:
+        # (a result of one element, at least, for each: admitted at the start, not held, since every operation of the
+        # function would then read the host's memory)
+        with mem.reserve(n, "list", extra_bytes=mem.PART_BYTES * n):
+            pass
     with mem.reserve(n if accumulate else 0, "list"):
         totals = [NULL] * n if accumulate else None
         if accumulate:
             _put(totals, n - 1 if right else 0, total)
         for i in positions:
-            part = _element(x, i)
+            part = _element_at(x, i)
             values = (part, total) if right else (total, part)
             total = yield _invoke(target, [(None, v) for v in values], (), plain_call("f"), written)
             if totals is not None:
@@ -807,7 +880,7 @@ def _filter(sess, call, vals, callback):
     with mem.reserve(len(values), kind, (len(values), "character") if names is not None else (0, "list")):
         results = []
         for i in range(len(values)):
-            results.append((yield _invoke(target, [(None, _element(values, i))], written=FUN_ARGS)))
+            results.append((yield _invoke(target, [(None, _element_at(values, i))], written=FUN_ARGS)))
         flags = _flags(sess, results, call)
         # (the results as one logical vector, whose TRUEs are positions: one of two values shifts those after it, and
         # one past the end is NULL or NA, R 4.5.3)
@@ -821,8 +894,17 @@ def _filter(sess, call, vals, callback):
                     raise NotSupported("Filter() with a function that returns several values, on a data frame")
                 from .dfops import picked
                 return picked(x, at)
+            if isinstance(x, RVector) and x.attrs and "dim" in x.attrs and ("class" in x.attrs or len(x.attrs["dim"].data) == 1):
+                # (x[these], a table or an array still, R 4.5.3: rill-tests/table/test_12.R)
+                return sess._apply(sess.builtins["["], call, [(None, x), (None, RVector("integer", [i + 1 for i in at]))])
             selected = [values.data[i] if i < n else NULL if isinstance(values, RList) else None for i in at]
             attrs = _names(chr_([names.data[i] if i < n else None for i in at]) if names is not None else None)
+            if isinstance(x, (Lang, RExpr)):
+                # (x[these], an expression or a call, and NULL for no part of a call, R 4.5.3: rill-tests/lang/ filter-*)
+                if at and at[-1] >= n and names is not None or isinstance(x, Lang) and x.attrs:
+                    raise NotSupported("Filter() with this function and this call or expression")
+                from .language import like
+                return like(x, RList(selected, attrs))
             return RList(selected, attrs) if isinstance(values, RList) else RVector(kind, selected, attrs)
 
 
@@ -872,6 +954,15 @@ def _apply(sess, call, vals, extra):
             from .dfops import as_matrix
             x = as_matrix(sess, x)
     shape = dims(x)
+    if isinstance(x, RVector) and x.attrs and "dim" in x.attrs:
+        from .tablefns import is_table, bare, titles_of
+        if is_table(x):
+            x = bare(x)
+        if shape is None or titles_of(x) is not None or isinstance(margin, RVector) and margin.type == "character":
+            from .margins import apply_array
+            how = vals.get("simplify")
+            whole = how is None or isinstance(how, RVector) and how.type == "logical" and list(how.data) == [True]
+            return (yield from apply_array(sess, call, x, margin, target, extra, whole, plain_call("FUN"), APPLY_ARGS))
     if shape is None:
         if isinstance(x, RList) or isinstance(x, RVector) and x.attrs and "dim" in x.attrs:
             raise NotSupported("apply on this kind of array")
@@ -895,7 +986,7 @@ def _apply(sess, call, vals, extra):
         for i in range(n):
             if len(margin) == 2:
                 j = i // cols + (i % cols) * rows if transpose else i
-                part = _element(x, j)
+                part = _element_at(x, j)
             else:
                 indices = range(i, i + rows * cols, rows) if by_rows else range(i * rows, (i + 1) * rows)
                 part = RVector(x.type, [x.data[j] for j in indices], _names(slice_names))
@@ -945,6 +1036,8 @@ def ifelse(sess, call):
         return lgl([])
     if not isinstance(test, RVector) or test.type not in ("logical", "integer", "double"):
         raise NotSupported("ifelse with this kind of test")
+    if has_class(test, "table"):
+        raise NotSupported("ifelse() with a table as its test")
     if has_class(test, "Date"):
         # (ifelse negates the test, and Ops.Date has no unary !: R 4.5.3)
         err = RError('unary ! not defined for "Date" objects', PLAIN)
@@ -964,6 +1057,9 @@ def ifelse(sess, call):
             if vals.get(name, MISSING) is MISSING:
                 raise RError('argument "%s" is missing, with no default' % name, call)
             value = yield vals[name]
+            if isinstance(value, RPairlist):
+                from .language import refuse_pairlist
+                refuse_pairlist("ifelse")
             if value is NULL:
                 # (R repeats the branch, which warns, then finds nothing to put there, R 4.5.3)
                 from .dates import _bare

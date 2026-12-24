@@ -57,3 +57,10 @@ print(dimnames(a + matrix(1:4, 2, dimnames = list(c("a", "b"), NULL))))
 print(dimnames(matrix(1:4, 2, dimnames = list(c("a", "b"), NULL)) + a))
 b <- matrix(1:4, 2, dimnames = list(r = NULL, c = NULL)); print(dimnames(b)); print(dimnames(b + matrix(1:4, 2, dimnames = list(c("a", "b"), NULL))))
 print(dimnames(t(a))); print(dimnames(matrix(1:4, 2, dimnames = list())))
+#-- mdn-no-rows-heading-width
+# (over no rows an empty heading is as wide as an empty column of its type; NA and other names as they are)
+g <- function(v, nm) matrix(v, 0, length(nm), dimnames = list(NULL, nm))
+for (nm in list("", NA_character_, "a", "value", c("a", ""), c("", "a"), c("", NA), c(NA, ""), c("", ""), c("a b", "é"))) { print(g(integer(0), nm)); print(g(logical(0), nm)); print(g(double(0), nm)); print(g(character(0), nm)); print(g(complex(0), nm)) }
+for (v in list(integer(0), logical(0), double(0), character(0), complex(0))) { print(matrix(v, 0, 2)); print(matrix(v, 0, 2, dimnames = list(R = NULL, C = c("", "x")))); print(matrix(v, 0, 2, dimnames = list(NULL, C = c(NA, "")))) }
+#-- mdn-rows-empty-heading-width
+for (v in list(1:2, c(TRUE, NA), c(1.5, 2), c("a", "b"), c(1i, 2))) { print(matrix(v, 1, 2, dimnames = list(NULL, c("", "a")))); print(matrix(v, 1, 2, dimnames = list("r", c(NA, "")))) }

@@ -259,13 +259,16 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   | `_rill/dplyr/**`, `_rill/tibble.py` | `rill-dplyr` |
   | the dataset payload, `_rill/data/**` | `rill-data` |
   | base graphics, `_rill/graphics.py` | `rill-graphics` |
+  | legends, matrix, factor, table, formula and quantile plots, `_rill/plots.py` | `rill-plots` |
   | vector operations (sort, order, which, range, cumsum, `%in%`, any, all, gl): `_rill/vecops.py`, `_rill/gl.py` | `rill-vectors` |
   | text functions and regular expressions (grepl, sub, gsub, strsplit, strtoi, chartr): `_rill/textfns.py`, `_rill/regex.py`, `_rill/rxsame.py` | `rill-text` |
   | `seq` and `rep` in full, and the rare forms of `stop`, `[[`, `complex` and lengths: `_rill/seqs.py`, `_rill/rare.py` | `rill-seqs` |
   | grouping (split, tapply, by, ave, rowsum, interaction), `_rill/group.py` | `rill-group` |
   | what works on data frames (cbind, rbind, merge, stack, expand.grid, `[<-`, within, all.equal): `_rill/dfbind.py`, `dfops.py`, `dfassign.py`, `merge.py`, `alleq.py` | `rill-df` |
+  | tables and margins (their parts, `[<-`, sort, addmargins, aperm, sweep, scale, xtabs, ftable): `_rill/tablefns.py`, `margins.py`, `ftables.py` | `rill-tables` |
   | attributes and S3 classes: `_rill/attrs.py`, `marks.py`, `methcall.py`, `printing.py`, `replace.py`, `s3.py` | `rill-s3` |
   | calls and frames (`match.arg`, `match.call`, `on.exit`, `sys.*`, `Tailcall`, `Exec`): `_rill/callfns.py`, `_rill/sysframes.py` | `rill-calls` |
+  | calls, symbols and expressions as values, `eval()`; errors, warnings and messages, their handlers and their calls' text: `_rill/language.py`, `evalenv.py`, `conditions.py`, `errors.py`, `deparse.py`, `jumps.py`, `messages.py`, `tries.py`, `warnings.py` | `rill-language` |
   | lists as operands and as data frame columns: `_rill/listops.py`, `_rill/framecol.py`, `_rill/listassign.py` | `rill-lists` |
   | everyday functions, each at its first call (`union`, `noquote`, `combn`, `rle`, `row`): `_rill/combn.py`, `_rill/everyday.py`, `_rill/noquote.py`, `_rill/onneed.py`, `_rill/runs.py`, `_rill/setops.py`, `_rill/tri.py` | `rill-everyday` |
   | any other `_rill/**` | `rill-more` |
@@ -278,7 +281,7 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   - `rill.src` and `rill.pre` (the start is precompiled);
   - `rill-more.src`, plus `.pre` only if the build makes one; it doesn't for files no start compiles;
   - `rill-vectors.src` and `.pre`: no start fetches it, but it is compiled ahead (`LATER` in `web/build.ts`), since compiling it took most of the first `sort()`'s 90 ms;
-  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics`, `rill-vectors`, `rill-seqs`, `rill-group`, `rill-df`, `rill-s3`, `rill-calls`, `rill-lists`, `rill-everyday`, `rill-text`).
+  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics`, `rill-plots`, `rill-vectors`, `rill-seqs`, `rill-group`, `rill-df`, `rill-tables`, `rill-s3`, `rill-calls`, `rill-lists`, `rill-language`, `rill-everyday`, `rill-text`).
 - **Growth of existing rows** (the CLI's `lib.gen.js` and `pyjs.cjs`, the TypeScript wiring, and every later increment to a Rill row) is authorized by tight `.growth` markers. They are measured with the exact pull_request gate (Node 24.22.3, bun 1.4.4, equal-length paths) against current master.
 
 ### 6.3 The CLI pays from A1, so it is measured and kept lazy
@@ -288,7 +291,7 @@ The plain words say "in the browser, other modes pay nothing", and that limit to
 - **Plan:** extend `scripts/lazy-lib.mjs` from one shared gzip blob (pathlib's, today) to **keyed family blobs**:
   - one for pathlib, as now;
   - one for Rill's start files;
-  - one each for `rill-more`, `rill-ggplot2`, `rill-dplyr`, `rill-data` and `rill-graphics`.
+  - one each for `rill-more`, `rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics` and `rill-plots`.
 - **Effect:** each blob is decoded only by the first import of a module in it. A pathlib import then never decodes Rill, and a Python or Sage start never decodes any Rill blob; they pay only the installed bytes.
 - **When:** this goes in A1, with the CLI's lazy-module guard (`web/test-cli-lazy-lib.mjs`) extended to the new families. If the measured cost of the single-blob approach is accepted instead, A1 says so with the numbers.
 
@@ -452,7 +455,7 @@ Each pin checks that the original values are unchanged byte for byte and that th
 A depth counter alone can't protect a recursive host evaluator: Python's recursion limit or the browser's JavaScript stack could fail first. Rill's evaluator therefore **does not recurse on the host stack for R calls**.
 
 - **The explicit stack.** Closure application, promise forcing, and control flow (`{`, `if`, loops, `switch`, `&&`/`||`) run on an explicit continuation stack, as a trampoline. Deep R recursion grows a Python list, not the host stack.
-- **Builtins that call back into R** (`sapply`, `lapply`, `Reduce`, `do.call`, `tryCatch`'s expression, `eval`, S3 dispatch from an internal generic) re-enter the trampoline. Each re-entry is a host segment, with a measured, fixed number of host frames per segment. The number of nested segments is bounded by a constant `S`, chosen in A1 from that measurement and the smallest host stack among the CLI's Node, Deno and Bun and the browsers, with margin.
+- **Builtins that call back into R** (`sapply`, `lapply`, `Reduce`, `do.call`, `tryCatch`'s expression, `eval`, S3 dispatch from an internal generic) re-enter the trampoline. Each re-entry is a host segment, with a measured, fixed number of host frames per segment. Most builtins now force their arguments on the explicit stack too (`eval.Callback`). For the few that still nest (`aggregate`, `outer`, `with`, `subset`, `attach`, `curve`, `x[i] <- v` of a promise), the host's own limit is the bound, not a constant: a nested evaluation starts only with room to end it, and otherwise R's "evaluation nested too deeply" is raised, which R code can catch.
 - **What counts as depth.** Each closure application and each `eval`/promise-forcing level increments the R depth, compared against `getOption("expressions")`.
   - Valid values are R's documented 25–500000 (`?options`); the default is 5000.
   - Passing the R depth gives R's own message for runaway recursion.
