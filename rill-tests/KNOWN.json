@@ -1910,16 +1910,6 @@
    "reason": "formatC(flag = \"#\") in format fg of the double below a power of ten past 1e22 (B)",
    "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
   },
-  "rill-tests/vec/test_85.R#diff-factor-joined": {
-   "class": "not-implemented",
-   "reason": "unlist() of a factor beside a vector (B)",
-   "sha256": "01df066a109ad9ec4abd5b941a99063abdab96e9c64817af18583c45479a879a"
-  },
-  "rill-tests/vec/test_85.R#diff-empty-factor-of-doubles": {
-   "class": "not-implemented",
-   "reason": "arithmetic on two factors without levels keeps the class in Rill (B)",
-   "sha256": "81fc40f6afa59d8c9dd5761779a235cc42c8a385488384a174bf8619b1f52f37"
-  },
   "rill-tests/vec/test_85.R#finite-alone": {
    "class": "not-implemented",
    "reason": "the range of no value, dispatched on a named argument (B)",
@@ -1935,20 +1925,10 @@
    "reason": "zapsmall() of a data frame: refused (B)",
    "sha256": "23b6ec0659b081ff62dc50ac81b29aa496f7b1b0f4ba77146a6b23218d8e7df2"
   },
-  "rill-tests/vec/test_85.R#ordered-na-rm-with-names": {
-   "class": "not-implemented",
-   "reason": "a na.rm with names beside an ordered factor (B)",
-   "sha256": "d32d57bcf3714a2e3eb6f4270450ad66d3f2508d1fa9054185ebac918855f002"
-  },
   "rill-tests/vec/test_7.R#range-finite-first": {
    "class": "internal-call",
    "reason": "R's header is a call that range() makes itself; Rill gives the message without one (design/rill.md §14, Condition calls)",
    "sha256": "4056e1671bc8932bb595bac455a4b643484006e045626d9139a8cb0eafd3e514"
-  },
-  "rill-tests/vec/test_7.R#diff-factor-nothing-left": {
-   "class": "not-implemented",
-   "reason": "unlist() of a list that holds a factor; diff() of a factor itself is exact (B)",
-   "sha256": "0eab676d1c33fb48d7c033cfb86b355b7cdc7fccf88873a7608835a912ab36e3"
   },
   "rill-tests/table/test_16.R#margin-date": {
    "class": "not-implemented",
@@ -1959,11 +1939,6 @@
    "class": "not-implemented",
    "reason": "the warnings of an empty range (B)",
    "sha256": "15101e903ec03c347cac38b013cd8b95566a56899bb2220aed774fc68a50f38d"
-  },
-  "rill-tests/fac/test_18.R#cut-dig-lab-other": {
-   "class": "not-implemented",
-   "reason": "dig.lab other than a number (B)",
-   "sha256": "ab49701d46e7744f6a28f2420ebbc709c53b6f6b09ab28b0fc306c9776939056"
   },
   "rill-tests/fac/test_17.R#droplevels-except-past-the-columns-refused": {
    "class": "not-implemented",
@@ -1985,11 +1960,6 @@
    "reason": "R's header is a call that R's own function makes; Rill gives the message without one (design/rill.md §14, Condition calls)",
    "sha256": "6115993fe2ea2a76fae2ca1ebdc4072d55a940e4f09f0e7130369fe897876f24"
   },
-  "rill-tests/vec/test_85.R#difftime-na-rm-with-names": {
-   "class": "not-implemented",
-   "reason": "a na.rm with names or of another length beside time differences (B)",
-   "sha256": "7c599e0ad0be68b5514a16058d4bae3920e7428d8d5a10902c063f0751425fcf"
-  },
   "rill-tests/vec/test_85.R#na-rm-alone": {
    "class": "not-implemented",
    "reason": "errors and warnings of the methods for a class, of which Rill has none (B)",
@@ -1999,16 +1969,6 @@
    "class": "not-implemented",
    "reason": "a margin that is no vector (B)",
    "sha256": "9b327ca06539ffa5c3020e233ba8d46ebd7ade8566b86fb83c2188cd1bae6fdd"
-  },
-  "rill-tests/vec/test_85.R#diff-arguments-of-other-types": {
-   "class": "not-implemented",
-   "reason": "the error differs by the kind of value (B)",
-   "sha256": "7fcddfc0f898089a46fd78445da0021dca415f6bfb0066c322bb3f7ed0973158"
-  },
-  "rill-tests/fac/test_9.R#fac-diff-empty-base": {
-   "class": "not-implemented",
-   "reason": "unlist() of a list that holds a factor; diff() of a factor itself is exact (B)",
-   "sha256": "8721a0431917d869b82734c5aa10aa5c8fba3c008e661e3f69649d943210532e"
   },
   "rill-tests/rng/test_7.R#sample-text-just-below": {
    "class": "not-implemented",
@@ -2459,6 +2419,16 @@
    "class": "not-implemented",
    "reason": "an argument .x of group_walk() (B)",
    "sha256": "1e14ed0d484c23494d2fac49d25d26efb9e1b36aa8630b6b8b10be4779677d7f"
+  },
+  "rill-tests/vec/test_85.R#factor-beside-a-factor": {
+   "class": "not-implemented",
+   "reason": "unlist() of nothing but factors, one factor of all their levels (B)",
+   "sha256": "085e7c0dfbf797af87c4d484c4fb804120a9bbd37e5bcdfd3b38088dddecfa66"
+  },
+  "rill-tests/group/test_9.R#tapply-formula-of-a-function": {
+   "class": "not-implemented",
+   "reason": "a formula made in a function, whose variables R finds there (B)",
+   "sha256": "4c46e1fff4db4c8c44ebf996f9de9b03d5d2dc792a7db9af8f35f276252c02c1"
   }
  },
  "format": 1

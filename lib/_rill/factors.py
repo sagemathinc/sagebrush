@@ -281,7 +281,8 @@ def cut(sess, call, args):
     dl = _arg(args, "dig.lab")
     if dl is MISSING:
         dl = int_([3])  # (the page's usage: dig.lab = 3)
-    elif not (isinstance(dl, RVector) and dl.type in ("logical", "integer", "double") and len(dl.data) == 1):
+    elif dl is not NULL and not (isinstance(dl, RVector) and (
+            not dl.data or dl.type in ("logical", "integer", "double") and len(dl.data) == 1)):
         raise NotSupported("cut(dig.lab =) other than a number")
     n = len(x.data)
     if len(br.data) == 1:
@@ -302,6 +303,8 @@ def cut(sess, call, args):
             raise RError("'breaks' are not unique", call)
         lab = _arg(args, "labels")
         if lab is MISSING or lab is NULL:
+            if dl is NULL or not dl.data:
+                raise RError("argument of length 0", PLAIN)
             levels = _interval_labels(breaks, dl.data[0], right, lowest, call)
         elif isinstance(lab, RVector) and lab.type == "logical" and (len(lab.data) == 1 and list(lab.data) == [False]):
             levels = None
@@ -405,7 +408,9 @@ def _interval_labels(breaks, dig, right, lowest, call):
     if dig == math.inf:
         raise RError("negative length vectors are not allowed", call)
     # (50 is the most digits R writes: at 51 it warns and takes 50; cut-dig-lab-fifty)
-    if dig > 50 or dig == -math.inf or dig < 0 and dig != int(dig):
+    if dig == -math.inf:
+        raise RError("result would be too long a vector", PLAIN)
+    if dig > 50 or dig < 0 and dig != int(dig):
         raise NotSupported("cut() with this dig.lab")
     if dig < 0:
         # (a negative number is as six digits, whichever it is: then 0, 1, ... are tried)

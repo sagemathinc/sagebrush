@@ -311,7 +311,10 @@ def frame_summaries(call, args, fn):
         return args, call
     given = next((v for name, v in args if name == "na.rm"), None)
     if given is not None and not (isinstance(given, RVector) and len(given.data) == 1 and not _has_names(given)):
-        # (a na.rm with names or of another length is one more value, and nothing is left out: na-rm-with-names)
+        # (a na.rm with names or of another length is one more value, and nothing is left out: na-rm-with-names; one
+        # without values doesn't count: na-rm-without-values)
+        if given is NULL or isinstance(given, (RVector, RList)) and not given.data:
+            return [(name, _frame_values(v, fn)) for name, v in vals], PLAIN
         if not isinstance(given, RVector) or given.attrs and "class" in given.attrs:
             raise NotSupported("%s() of a data frame with this na.rm" % fn)
         return [(name, _frame_values(v, fn)) for name, v in vals] + [(None, RVector(given.type, given.data))], PLAIN
@@ -380,8 +383,9 @@ def factor_summary(sess, call, args, name):
 def time_class(args):
     """The class R's Summary group dispatches on, of the first value among args (na.rm isn't one, NULL is), where it is
     "Date" or "difftime"; else None."""
-    if args and all(name == "na.rm" and getattr(v, "attrs", None) and "class" in v.attrs for name, v in args):
-        # (errors of its class's methods, or its values: na-rm-alone)
+    if args and all(name == "na.rm" and getattr(v, "attrs", None) and "class" in v.attrs
+                    and list(v.attrs["class"].data) != ["AsIs"] for name, v in args):
+        # (errors of its class's methods, or its values: na-rm-alone; I()'s class has none, na-rm-alone-as-is)
         raise NotSupported("a summary of nothing but na.rm with a class")
     for name, v in args:
         if name != "na.rm":

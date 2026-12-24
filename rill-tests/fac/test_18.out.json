@@ -23,6 +23,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "E: argument of length 0 \n"
+  },
+  {
+   "id": "cut-dig-lab-without-a-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"result would be too long a vector\"\n[1] \"result would be too long a vector\"\n[1] \"argument of length 0\"\n[1] \"argument of length 0\"\n[1] \"argument of length 0\"\n[1] 1 1 2\n[1] u u v\nLevels: u v\n"
   }
  ],
  "file": "rill-tests/fac/test_18.R",

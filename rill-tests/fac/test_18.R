@@ -10,3 +10,6 @@ tryCatch(suppressWarnings(cut(numeric(0), Inf)), error = function(e) conditionMe
 #-- cut-dig-lab-other
 m <- function(e) tryCatch(print(e), error = function(e) cat("E:", conditionMessage(e), "\n"))
 m(cut(1:3, 2, dig.lab = NULL))
+#-- cut-dig-lab-without-a-value
+m <- function(x) tryCatch(x, error = conditionMessage)
+m(cut(1:3, 2, dig.lab = -Inf)); m(cut(1:3, c(0, 1.5, 4), dig.lab = -Inf)); m(cut(1:3, 2, dig.lab = NULL)); m(cut(1:3, 2, dig.lab = integer(0))); m(cut(1:3, 2, dig.lab = character(0))); cut(1:3, 2, labels = FALSE, dig.lab = -Inf); cut(1:3, 2, labels = c("u", "v"), dig.lab = NULL)

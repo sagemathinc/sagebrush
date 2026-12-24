@@ -3,7 +3,7 @@ the method R chooses, Summary.factor(1:2, na.rm = FALSE), its arguments' values 
 an ordered factor's extremes; and the error of cumsum() and its kin (summary.factor_summary, vecops._cumulative and
 methcall import this at the first need, so Rill's start doesn't carry it)."""
 
-import math
+import itertools
 
 from . import mem
 from .eval import PLAIN, NotSupported, RError, _condition, is_plain
@@ -32,7 +32,8 @@ def _call_value(v, budget, top=False):
     if not isinstance(v, (RVector, RList)):
         raise NotSupported("an error that names a call with this kind of value")
     # (but a factor there is its codes too: vec/test_85 summary-factor-call-nested-factor)
-    if not top and v.attrs and set(v.attrs) - {"names"} and not (_is_factor(v) and len(v.attrs["class"].data) == 1):
+    if not top and v.attrs and set(v.attrs) - {"names"} and not (
+            _is_factor(v) and list(v.attrs["class"].data) in (["factor"], ["ordered", "factor"])):
         raise NotSupported("an error that names a call with attributes in a list")
     n, data = len(v.data), v.data
     names = v.attrs["names"].data if v.attrs and "names" in v.attrs else None
@@ -120,10 +121,18 @@ def summary(sess, call, args, name, vals):
         # own argument, R 4.5.3: range(o[2], finite = o[1]) is o[2] twice; max() counts it as a value)
         raise NotSupported("range() of an ordered factor with an ordered factor as finite = or a like argument")
     given = next((v for n, v in args if n == "na.rm"), None)
+    more = ()
     if given is not None and not (isinstance(given, RVector) and len(given.data) == 1 and not _has_names(given)):
-        # (max(o, na.rm = NULL) and na.rm = c(TRUE, FALSE) give a value in R, max(3, na.rm = NULL) an error, and
-        # one with names is a value to the method: ordered-na-rm-with-names)
-        raise NotSupported("%s() of an ordered factor with this na.rm" % name)
+        # (na.rm = NULL, one with names or of another length is a value to the method, or none, among the codes:
+        # ordered-na-rm-with-names, ordered-na-rm-among-the-codes)
+        if given is not NULL and not (isinstance(given, RVector) and given.type in ("logical", "integer", "double")
+                                      and not (given.attrs and "class" in given.attrs)):
+            raise NotSupported("%s() of an ordered factor with this na.rm" % name)
+        more = () if given is NULL else given.data
+        if any(c is not None and (c != c or c < 0 or c != int(c)) for c in more):
+            raise NotSupported("%s() of an ordered factor with this na.rm" % name)
+        args = [(n, v) for n, v in args if n != "na.rm"]
+        given = None
     # (range() reads it as if () reads a condition: range(o, na.rm = "yes") is "argument is not interpretable as
     # logical", max()'s "NA in coercion to boolean", R 4.5.3)
     na_rm = given is not None and _condition(given, PLAIN) if name == "range" else _na_rm(args, PLAIN)
@@ -131,7 +140,7 @@ def summary(sess, call, args, name, vals):
     lo = hi = None
     missing = False
     for _, v in vals:
-        for c in v.data:
+        for c in itertools.chain(v.data, more):
             if c is None:
                 missing = True
             elif lo is None:
@@ -145,6 +154,9 @@ def summary(sess, call, args, name, vals):
     elif lo is None:
         raise NotSupported("%s() of an ordered factor with no values" % name)
     out = {"min": [lo], "max": [hi], "range": [lo, hi]}[name]
+    if more:
+        # (a code past the levels has none, and 0 is no element)
+        out = [None if c is None or c > len(levels) else int(c) for c in out if c != 0]
     if None in levels:
         # (the result's levels are remade without NA, and an extreme that is the level NA is NA, R 4.5.3)
         na = levels.index(None) + 1

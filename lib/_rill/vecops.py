@@ -362,22 +362,53 @@ def cummin(sess, call, args):
     return _cumulative(sess, call, args, "cummin")
 
 
-def _int_arg(v, what, call):
-    """diff's lag or differences: one number, truncated (1.5 is 1, TRUE is 1, Inf is no element left), at least
-    1 (R 4.5.3)."""
-    if v is not NULL and not (isinstance(v, RVector) and v.type in ("logical", "integer", "double")
-                              and "class" not in (v.attrs or ())):
-        raise NotSupported("diff() with this kind of %s" % what)
-    if isinstance(v, RVector) and v.type in ("logical", "integer", "double") and len(v.data) == 1:
-        e = v.data[0]
-        if e is None or e != e:
-            raise NotSupported("diff() with an NA %s" % what)
-        if e >= 1:
-            return math.inf if math.isinf(e) else int(e)
+def _steps(sess, lag, times, call):
+    """diff()'s lag and differences: single numbers, truncated where they count (1.5 is 1, TRUE is 1, Inf leaves no
+    element), at least 1; and their product as it is, which decides whether any element is left.  R 4.5.3 looks at both
+    lengths first, then whether either is below 1, then multiplies them (vec/test_85 diff-lag-in-order)."""
     from .eval import method_call
-    e = RError("'lag' and 'differences' must be integers >= 1", method_call(call, "diff.default"))
-    e.frames = ["diff", "diff.default"]
-    raise e
+    values = []
+    missing = False
+
+    def wrong():
+        e = RError("'lag' and 'differences' must be integers >= 1", method_call(call, "diff.default"))
+        e.frames = ["diff", "diff.default"]
+        return e
+    given = [RVector("integer", [1]) if v is None else v for v in (lag, times)]
+    if not all(v is NULL or isinstance(v, RVector) for v in given):
+        raise NotSupported("diff() with this kind of lag or differences")
+    if any(v is NULL or len(v.data) != 1 for v in given):
+        raise wrong()
+    classes = [v.attrs["class"].data[0] if v.attrs and "class" in v.attrs else None for v in given]
+    if any(len(v.attrs["class"].data) != 1 if c else False for v, c in zip(given, classes)) or \
+            not {None, "AsIs", "difftime", "Date", "factor"}.issuperset(classes):
+        raise NotSupported("diff() with a lag or differences of this class")
+    for v, c in zip(given, classes):
+        e = v.data[0]
+        if c == "factor":
+            sess.warn("\u2018<\u2019 not meaningful for factors", PLAIN)
+            e = None
+        if v.type == "complex":
+            raise RError("invalid comparison with complex values", PLAIN)
+        if v.type == "character" and e not in (None, ""):
+            # (compared with "1" as text)
+            from .collate import key
+            low = key(e) < key("1")
+        else:
+            low = None if e is None or e != e else e == "" or v.type != "character" and e < 1
+        if low:
+            raise wrong()
+        missing = missing or low is None
+        values.append(e)
+    if missing:
+        raise RError("missing value where TRUE/FALSE needed", PLAIN)
+    if "Date" in classes:
+        raise RError('* not defined for "Date" objects', PLAIN)
+    if classes == ["difftime", "difftime"]:
+        raise RError('both arguments of * cannot be "difftime" objects', PLAIN)
+    if any(v.type in ("character", "raw") for v in given):
+        raise RError("non-numeric argument to binary operator", PLAIN)
+    return [math.inf if math.isinf(e) else int(e) for e in values] + [float(values[0]) * float(values[1])]
 
 
 def _minus(b, a, rtype):
@@ -400,9 +431,7 @@ def diff(sess, call, args):
     x = x if x is NULL else _vec(x, "diff")
     factor = x is not NULL and bool(x.attrs) and "class" in x.attrs and "factor" in x.attrs["class"].data
     # (other arguments go to diff's ..., which ignores them, R 4.5.3)
-    lag_v, times_v = _arg(args, "lag"), _arg(args, "differences")
-    lag = 1 if lag_v is None else _int_arg(lag_v, "lag", call)
-    times = 1 if times_v is None else _int_arg(times_v, "differences", call)
+    lag, times, reach = _steps(sess, _arg(args, "lag"), _arg(args, "differences"), call)
     if x is NULL:
         return NULL
     dim = x.attrs.get("dim") if x.attrs else None
@@ -410,13 +439,13 @@ def diff(sess, call, args):
     n = len(x.data)
     # (nothing left when lag * differences, untruncated, reaches the length or the rows: x[0], of x's own type, its
     # names kept empty; R 4.5.3, diff(1:3, lag = 1.5, differences = 2) is integer(0), diff(matrix("x")) character(0))
-    reach = (1.0 if lag_v is None else float(lag_v.data[0])) * (1.0 if times_v is None else float(times_v.data[0]))
     if reach >= (dim.data[0] if dim is not None else n):
         if factor:
             # (still a factor, of all its levels, and an ordered one stays ordered, R 4.5.3: rill-tests/fac/test_9.R)
             if x.type != "integer":
-                if not x.data:
-                    raise NotSupported("diff() of a factor without values that arithmetic made")
+                if not x.data and "names" not in x.attrs:
+                    # (vec/test_85 diff-of-an-empty-quotient)
+                    return RVector(x.type, [])
                 raise RError('adding class "factor" to an invalid object', PLAIN)
             if set(x.attrs) - {"names", "levels", "class"}:
                 raise NotSupported("diff() of this kind of factor")

@@ -538,7 +538,8 @@ def _index_factor(sess, v):
     attrs = getattr(v, "attrs", None) or {}
     if isinstance(v, RVector) and "dim" in attrs and set(attrs) <= {"dim", "dimnames"}:
         v = RVector(v.type, v.data)
-    elif isinstance(v, RVector) and has_class(v, "Date") and set(attrs) == {"class"} and len(attrs["class"].data) == 1:
+    elif isinstance(v, RVector) and has_class(v, "Date") and set(attrs) <= {"class", "names"} \
+            and len(attrs["class"].data) == 1:
         from .dates import text_of, writable
         with mem.reserve(len(v.data), "integer", (2 * len(v.data), "character")):
             days = sorted({d for d in v.data if d is not None and d == d})
@@ -547,28 +548,39 @@ def _index_factor(sess, v):
                 raise NotSupported("tapply() by dates that are NaN")
             if not all(abs(d) != float("inf") and writable(d) for d in days):
                 raise NotSupported("tapply() by dates outside the years a date is written in")
-            texts = text_of(RVector(v.type, days, v.attrs))
+            texts = text_of(RVector(v.type, days, {"class": attrs["class"]}))
             at = {t: k + 1 for k, t in enumerate(dict.fromkeys(texts))}
             place = {d: at[t] for d, t in zip(days, texts)}
             return make([place.get(d) for d in v.data], list(at))
     return _grouping(sess, v)
 
 
-def _formula_index(f, x):
-    """INDEX = ~ a + b: the columns a and b of the data frame X, under their names."""
-    names = []
+def _formula_index(sess, f, x):
+    """INDEX = ~ a + b: the columns a and b of the data frame X, or global variables where it has none, under their
+    names (tapply-formula-with-a-variable)."""
+    from .formula import GLOBAL_ENV
+    names, found = [], []
 
     def read(e):
         if isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "+" and len(e.args) == 2:
             read(e.args[0][1])
             e = e.args[1][1]
-        if not isinstance(e, Sym) or not is_df(x) or e.name not in x.attrs["names"].data or e.name in names:
+        if not isinstance(e, Sym) or not is_df(x) or e.name in names:
+            raise NotSupported("tapply() by this formula")
+        columns = list(x.attrs["names"].data)
+        v = None
+        if e.name in columns:
+            v = x.data[columns.index(e.name)]
+        elif f.attrs and f.attrs.get(".Environment") is GLOBAL_ENV:
+            v = sess.globals.get(e.name)
+        if not isinstance(v, RVector):
             raise NotSupported("tapply() by this formula")
         names.append(e.name)
+        found.append(v)
     if len(f.args) != 1:
         raise NotSupported("tapply() by a formula with two sides")
     read(f.args[0][1])
-    return RList([x.data[list(x.attrs["names"].data).index(name)] for name in names], {"names": chr_(names)})
+    return RList(found, {"names": chr_(names)})
 
 
 def _cell_codes(run, fs, at):
@@ -684,18 +696,19 @@ def _tapply(run, args):
         fun = yield from _force(vals["FUN"], run.call)
         if fun is not NULL:
             target = yield from _target(run.sess, fun, run.call, vals["FUN"])
-    # (FUN is asked for first, then INDEX, then X: tapply-missing-arguments)
+    # (FUN is asked for first, then INDEX, which may not be empty, then X: tapply-missing-arguments,
+    # tapply-empty-index-without-x)
+    index = None
     for name in ("INDEX", "X"):
         if name not in vals or vals[name] is MISSING:
-            if name == "X":
-                yield from _force(vals["INDEX"], run.call)
             raise run.error('argument "%s" is missing, with no default' % name, run.call)
-    index = yield from _force(vals["INDEX"], run.call)
-    if isinstance(index, RList) and not index.data and _is_list(index):
-        raise run.error("'INDEX' is of length zero", run.call)
+        if index is None:
+            index = yield from _force(vals["INDEX"], run.call)
+            if isinstance(index, RList) and not index.data and _is_list(index):
+                raise run.error("'INDEX' is of length zero", run.call)
     x = yield from _force(vals["X"], run.call)
     if isinstance(index, Lang) and isinstance(index.fn, Sym) and index.fn.name == "~":
-        index = _formula_index(index, x)
+        index = _formula_index(run.sess, index, x)
     titles = None
     if _is_list(index):
         by = list(index.data)
@@ -726,17 +739,24 @@ def _tapply(run, args):
         x = without_dim(x) if one_extent(x) else RVector(x.type, x.data)
     n, take = _taker(x, "tapply()")
     if frame and not x.data:
-        # (a data frame without columns gives FUN no group: tapply-no-columns)
-        if any(len(f.data) != (n or len(fs[0].data) or -1) for f in fs):
-            raise NotSupported("tapply() of a data frame without columns by groups of another length")
-        fs = [RVector("integer", [None] * n, f.attrs) for f in fs]
+        # (a data frame without columns gives FUN no group, however long the groups are: tapply-no-columns,
+        # tapply-no-columns-other-lengths; one vector of missing codes serves every factor)
+        lengths = [len(f.data) for f in fs]
+        longest = max(lengths) if min(lengths) else 0
+        if longest and any(longest % m for m in lengths):
+            raise NotSupported("tapply() by vectors whose lengths don't divide")
+        _check_lengths(run, n, range(longest), PLAIN, ("split", "split.default"))
 
     def each(rows):
         part = take(rows)
         with run.under(PLAIN, "lapply"):
             return (yield from _call_fun(target, part, extra))
-    with mem.reserve(0, "list", *_take_need(x)):
-        return (yield from _cells(run, fs, titles, n, frame and bool(x.data), each, vals, run.call))
+    empty = frame and not x.data
+    with mem.reserve(n if empty else 0, "integer", *_take_need(x)):
+        if empty:
+            missing = [None] * n
+            fs = [RVector("integer", missing, f.attrs) for f in fs]
+        return (yield from _cells(run, fs, titles, n, frame and not empty, each, vals, run.call))
 
 
 def _call_fun(target, part, extra):
