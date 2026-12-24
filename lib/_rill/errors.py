@@ -45,7 +45,9 @@ def _lacking(message, name, call=None, sess=None):
     """The error for a name found nowhere.  Where R has it and Rill doesn't, no handler catches the error, as none
     catches a refusal: tryCatch(tapply(1, 1, sum), error = function(e) "no") is a value in R, never "no" here."""
     note = _later(name, sess)
-    if note and call is not None and message.startswith("could not find function "):
+    from .r_names import NAMES
+    if note and name not in NAMES and call is not None and message.startswith("could not find function "):
+        # (a package's name, so it's attached: another function's error doesn't load dplyr)
         from .dplyr.exports import HELPERS
         if name in HELPERS and (name != "all_of" or not call.args and not is_plain(call)):
             from .dplyr.rlang import outside_selection
