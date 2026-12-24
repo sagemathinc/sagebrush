@@ -190,13 +190,43 @@
    "id": "cx-power-large-angle",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] 0.8179422-0.5753003i\n[1] 0.9548539-0.2970758i\n[1] 0+0i\n"
+   "stdout": "[1] 0.8435046+0.537122i\n[1] 0.9548539-0.2970758i\n[1] 0+0i\n[1] -0.982856-0.1843747i\n[1] 0+0i\n[1] 0+0i\n"
   },
   {
    "id": "cx-power-large-angle-refused",
    "status": 0,
    "stderr": "",
    "stdout": "[1] -0.08584498-0.9963085i\n"
+  },
+  {
+   "id": "cx-power-large-angle-lower-end-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.1017782+0.9948071i\n"
+  },
+  {
+   "id": "cx-power-large-angle-upper-end-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -0.5591194-0.8290871i\n"
+  },
+  {
+   "id": "cx-power-large-parts-that-cancel-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.9657214+0.2760059i\n"
+  },
+  {
+   "id": "cx-power-large-real-exponent-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -0.9134439+0.4070192i\n"
+  },
+  {
+   "id": "cx-power-large-parts-zero-or-infinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0+0i\n[1] 0+0i\n[1] 0+0i\n[1] Inf\n"
   },
   {
    "id": "cx-divide-large-by-infinite",
@@ -208,7 +238,13 @@
    "id": "cx-power-of-a-large-base",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] 0.7622098-0.64733i\n[1] 0.8547854-0.5189816i\n[1] 7.622098e+199-6.4733e+199i\n[1] 0+0i\n[1] -0.853886-0.5204601i\n"
+   "stdout": "[1] 0.7622098-0.64733i\n[1] 0.8547854-0.5189816i\n[1] 7.622098e+199-6.4733e+199i\n[1] -0.853886-0.5204601i\n"
+  },
+  {
+   "id": "cx-power-of-a-large-base-two-parts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0+0i\n[1] 0+0i\n"
   }
  ],
  "file": "rill-tests/arith/test_9.R",

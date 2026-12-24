@@ -337,10 +337,17 @@ def _cpow(a, b, c, d):
     # (C's cpow on a part that is NA reads it as NaN: (NA+Infi)^(1+NaNi) is Inf+NaNi)
     a, b, c, d = _v(a), _v(b), _v(c), _v(d)
     lx, ly = _clog(a, b)
-    if abs(d) * abs(lx) > 2.0 ** 25 and math.isfinite(d) and math.sqrt(0.5) < math.hypot(a, b) < 2:
-        # (an angle this large: the last digits of the logarithm, where R's own differ (_clog), show in the first seven
-        # of the result: 2^25 * 2 * 2^-52 is 1.5e-8)
-        raise NotSupported("a complex power with an angle this large")
+    if not ((a == 0 or b == 0) and not 0.5 <= abs(a + b) < 2) and all(map(math.isfinite, (c, d, lx, ly))):
+        # (the power is e^x (cos y + i sin y), x = c lx - d ly, y = c ly + d lx.  A product's relative error is that of its
+        # logarithm or angle, up to 2 * 2^-52, and R's last digits differ there: from a product of 2^25 on they show in
+        # the first seven digits, 2^25 * 2 * 2^-52 being 1.5e-8, also where the two products of x nearly cancel.  But e^x
+        # is 0 below -745.2 and infinite above 709.8 whatever they are.  Of a number with one part 0 the logarithm is a
+        # real number's and the angle a multiple of pi/2, the same digits as R's (68,000 numbers below 1/2 or from 2 on, beside R 4.5.3):
+        # rill-tests/arith/test_9.R, cx-power-*)
+        size, x = max(abs(c * lx), abs(d * ly)), c * lx - d * ly
+        sure = 750 + size * 2.0 ** -50
+        if not x < -sure and (max(abs(c * ly), abs(d * lx)) > 2.0 ** 25 or size > 2.0 ** 25 and not x > sure):
+            raise NotSupported("a complex power with parts this large")
     return _cexp(*_cmul(c, d, lx, ly))
 
 

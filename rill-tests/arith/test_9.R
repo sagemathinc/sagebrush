@@ -125,9 +125,19 @@ exp(complex(real = 710, imaginary = 2.505964450606493))
 #-- cx-exp-next-to-an-overflow-refused
 exp(complex(real = 735, imaginary = 1.117561317580626e-11))
 #-- cx-power-large-angle
-0.85^1e8i; 2^1e16i; (3+4i)^1e12i
+0.85^1e7i; 2^1e16i; (3+4i)^1e7i; (0.6+0.8i)^3e7; (-3+0i)^1e12i; 2i^1e16i
 #-- cx-power-large-angle-refused
 0.85^1e16i
+#-- cx-power-large-angle-lower-end-refused
+(0.6579658045825787+0.259i)^complex(real = -104958706196228128, imaginary = 9.7e16)
+#-- cx-power-large-angle-upper-end-refused
+(1.2+1.6i)^complex(real = 13378042124509762, imaginary = 1e16)
+#-- cx-power-large-parts-that-cancel-refused
+(3+4i)^complex(real = 57616091359.449997, imaginary = 1e11)
+#-- cx-power-large-real-exponent-refused
+(0.6+0.8i)^1e12
+#-- cx-power-large-parts-zero-or-infinite
+(0.1+0.1i)^1e12; (3+4i)^1e12i; (0.3+0.2i)^1e12i; Mod((3+4i)^complex(real = 2e7, imaginary = 3e6))
 #-- cx-divide-large-by-infinite
 I <- complex(real = Inf, imaginary = Inf); K <- complex(real = -Inf, imaginary = Inf)
 z <- c((1e308+1e308i)/I, (1e308-1e308i)/I, (1e308+1e308i)/K, (-1e308-1e308i)/I, 1e308/I, (1+1i)/K, (1e308-1e308i)/K)
@@ -138,5 +148,6 @@ z
 1e200^1e6i
 1e155^1e6i
 (1e200+0i)^(1+1e6i)
-(1e200+1e200i)^1e6i
 1e200^2i
+#-- cx-power-of-a-large-base-two-parts
+(1e200+1e200i)^1e4i; (1e200+1e200i)^1e6i

@@ -1462,8 +1462,8 @@
   },
   "rill-tests/arith/test_9.R#cx-power-large-angle-refused": {
    "class": "not-implemented",
-   "reason": "a complex power whose angle is past 2^25, by a logarithm near 0 (B)",
-   "sha256": "f848d342de56617e636569458c26b40e6da10361a38b04b3b5356bffe5883fa0"
+   "reason": "a complex power with products past 2^25, where the last digits of the logarithm show (B)",
+   "sha256": "4c625cd8becc94f20b110c28356ec1899edabb69460015b9a6dbb45eff460a3f"
   },
   "rill-tests/arith/test_9.R#cx-exp-next-to-the-largest-double-negative-sine-refused": {
    "class": "not-implemented",
@@ -1594,6 +1594,26 @@
    "class": "not-implemented",
    "reason": "a missing argument's error handled as getvarError, which in R is the class in a function with a loop: Rill doesn't know its first class, so it is refused (A3: conditions)",
    "sha256": "05ddfea7c874ff7d792bb7095da4f87ca78ee7da185b131211a80b412323dbed"
+  },
+  "rill-tests/arith/test_9.R#cx-power-large-angle-lower-end-refused": {
+   "class": "not-implemented",
+   "reason": "a complex power with products past 2^25, where the last digits of the logarithm show (B)",
+   "sha256": "4c625cd8becc94f20b110c28356ec1899edabb69460015b9a6dbb45eff460a3f"
+  },
+  "rill-tests/arith/test_9.R#cx-power-large-angle-upper-end-refused": {
+   "class": "not-implemented",
+   "reason": "a complex power with products past 2^25, where the last digits of the logarithm show (B)",
+   "sha256": "4c625cd8becc94f20b110c28356ec1899edabb69460015b9a6dbb45eff460a3f"
+  },
+  "rill-tests/arith/test_9.R#cx-power-large-parts-that-cancel-refused": {
+   "class": "not-implemented",
+   "reason": "a complex power with products past 2^25, where the last digits of the logarithm show (B)",
+   "sha256": "4c625cd8becc94f20b110c28356ec1899edabb69460015b9a6dbb45eff460a3f"
+  },
+  "rill-tests/arith/test_9.R#cx-power-large-real-exponent-refused": {
+   "class": "not-implemented",
+   "reason": "a complex power with products past 2^25, where the last digits of the angle show (B)",
+   "sha256": "4c625cd8becc94f20b110c28356ec1899edabb69460015b9a6dbb45eff460a3f"
   }
  },
  "format": 1
