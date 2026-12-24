@@ -74,7 +74,7 @@ try {
   await send("Runtime.enable");
   await send("Page.enable");
   // (window.lag: so many ms for each message from a computer to come in, in their order)
-  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const W = WebSocket; let left = 0; window.lag = 0; window.WebSocket = class extends W { constructor(...a) { super(...a); this.addEventListener("message", (e) => { if (e.late || (!window.lag && !left)) return; e.stopImmediatePropagation(); left++; setTimeout(() => { left--; const x = new MessageEvent("message", { data: e.data, origin: e.origin }); x.late = true; this.dispatchEvent(x); }, Math.max(window.lag, 1)); }); } }; })()` });
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const W = WebSocket; let left = 0; window.lag = 0; window.WebSocket = class extends W { constructor(...a) { super(...a); (window.links ??= []).push(this); this.addEventListener("message", (e) => { if (e.late || (!window.lag && !left)) return; e.stopImmediatePropagation(); left++; setTimeout(() => { left--; const x = new MessageEvent("message", { data: e.data, origin: e.origin }); x.late = true; this.dispatchEvent(x); }, Math.max(window.lag, 1)); }); } }; })()` });
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const go = async (url) => {
     await send("Page.navigate", { url });
@@ -413,6 +413,28 @@ try {
     await show(n); await press(`edit ${ID}/${n}`); await press("save"); await said(/^Saved/);
     ok("M-wait-saved", (await note(n)).description === "Where all the logs are" && (await note(n)).body === "On the big disk." && !(await kept()).includes(n) && !/isn't saved/.test(await body()), "saved: nothing waits any more, or is kept", await kept());
     ok("M-draft-line", (await text(key("go"))) === "Draft: Ask before deleting (lab box)", "a new one begun: its button says which", await text(key("go")));
+    // (and as that save is done there, but its answer never comes)
+    {
+      const m = (await verb(c1, "memory.write", { kind: "fact", description: "Meet at 1", body: "x" })).note.id;
+      await show(m); await press(`edit ${ID}/${m}`); await type("line ", "Meet at 10");
+      before["memory.edit"] = async () => { delete before["memory.edit"]; await type("line ", "Meet at 1"); await ev(`(window.lag = 1e6, true)`); };
+      await press("save"); for (let i = 0; i < 100 && (await note(m)).description !== "Meet at 10"; i++) await sleep(50);
+      await ev(`(links.forEach((l) => l.close()), true)`);
+      ok("M-lost", await said(/No answer from/) && await value("line ") === "Meet at 1" && /isn't saved/.test(await line(m)) && (await kept()).includes(m), "a save's answer lost: the words typed since are kept, and said not to be saved", [await line(m), await kept()]);
+      await go2("lost"); await openMem(); await show(m); await press(`edit ${ID}/${m}`);
+      ok("M-lost-reload", await value("line ") === "Meet at 1" && await has(D + ".mem-theirs", /Meet at 10/), "…also after the page was loaded again, beside what was saved", await body());
+      await press("save"); await said(/^Saved/);
+      ok("M-lost-saved", (await note(m)).description === "Meet at 1", "saved then", await note(m));
+      // (one of two fields the same again: it isn't kept)
+      await press(`edit ${ID}/${m}`); await type("line ", "My title"); await type("text ", "Second");
+      edit(m, { description: "Other title", body: "Second" }); await sleep(300);
+      await go2("same1"); await openMem(); await show(m); await press(`edit ${ID}/${m}`);
+      const two = await has(D + ".mem-theirs", /Other title/) && !/Second/.test(await kept());
+      edit(m, { body: "Third" });
+      await go2("same2"); await openMem(); await show(m); await press(`edit ${ID}/${m}`);
+      ok("M-same-again", two && await value("line ") === "My title" && await value("text ") === "Third", "words that became the note's own aren't kept as a change", [two, await body(), await kept()]);
+      await press("save"); await said(/^Saved/);
+    }
     await press("go");
     ok("M-reload-new", await value("line new") === "Ask before deleting" && await value("kind new") === "profile", "a new one begun before is there too, with what was chosen", await body());
     // (typed back to the older words while a save is under way: kept, as they're not what will be saved)
