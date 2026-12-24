@@ -1,0 +1,731 @@
+format '{' | ValueError "Single '{' encountered in format string"
+format_map '{' | ValueError "Single '{' encountered in format string"
+format '}' | ValueError "Single '}' encountered in format string"
+format_map '}' | ValueError "Single '}' encountered in format string"
+format '{}' | 's'
+format_map '{}' | ValueError 'Format string contains positional fields'
+format '{{}}' | '{}'
+format_map '{{}}' | '{}'
+format '{{{}}}' | '{s}'
+format_map '{{{}}}' | ValueError 'Format string contains positional fields'
+format '{}}' | ValueError "Single '}' encountered in format string"
+format_map '{}}' | ValueError 'Format string contains positional fields'
+format '{{}' | ValueError "Single '}' encountered in format string"
+format_map '{{}' | ValueError "Single '}' encountered in format string"
+format 'a{0}b' | 'asb'
+format_map 'a{0}b' | ValueError 'Format string contains positional fields'
+format '{0!r}' | "'s'"
+format_map '{0!r}' | ValueError 'Format string contains positional fields'
+format '{0!x}' | ValueError 'Unknown conversion specifier x'
+format_map '{0!x}' | ValueError 'Format string contains positional fields'
+format '{0!\xe9}' | ValueError 'Unknown conversion specifier \\xe9'
+format_map '{0!\xe9}' | ValueError 'Format string contains positional fields'
+format '{0!\U0001f600}' | ValueError 'Unknown conversion specifier \\x1f600'
+format_map '{0!\U0001f600}' | ValueError 'Format string contains positional fields'
+format '{0! }' | ValueError 'Unknown conversion specifier \\x20'
+format_map '{0! }' | ValueError 'Format string contains positional fields'
+format '{0!' | ValueError 'end of string while looking for conversion specifier'
+format_map '{0!' | ValueError 'end of string while looking for conversion specifier'
+format '{0!}' | ValueError "unmatched '{' in format spec"
+format_map '{0!}' | ValueError "unmatched '{' in format spec"
+format '{0!r' | ValueError "unmatched '{' in format spec"
+format_map '{0!r' | ValueError "unmatched '{' in format spec"
+format '{0!r:' | ValueError "unmatched '{' in format spec"
+format_map '{0!r:' | ValueError "unmatched '{' in format spec"
+format '{0!r:>9}' | "      's'"
+format_map '{0!r:>9}' | ValueError 'Format string contains positional fields'
+format '{0!rr}' | ValueError "expected ':' after conversion specifier"
+format_map '{0!rr}' | ValueError "expected ':' after conversion specifier"
+format '{0!r }' | ValueError "expected ':' after conversion specifier"
+format_map '{0!r }' | ValueError "expected ':' after conversion specifier"
+format '{0:' | ValueError "unmatched '{' in format spec"
+format_map '{0:' | ValueError "unmatched '{' in format spec"
+format '{0:{' | ValueError "unmatched '{' in format spec"
+format_map '{0:{' | ValueError "unmatched '{' in format spec"
+format '{0:{1}' | ValueError "unmatched '{' in format spec"
+format_map '{0:{1}' | ValueError "unmatched '{' in format spec"
+format '{0:{1}}' | '   s'
+format_map '{0:{1}}' | ValueError 'Format string contains positional fields'
+format '{0:{{}}}' | ValueError "Invalid format specifier '{}' for object of type 'str'"
+format_map '{0:{{}}}' | ValueError 'Format string contains positional fields'
+format '{0:{1:{2}}}' | ValueError 'Max string recursion exceeded'
+format_map '{0:{1:{2}}}' | ValueError 'Format string contains positional fields'
+format '{0:>{w}}' | '    s'
+format_map '{0:>{w}}' | ValueError 'Format string contains positional fields'
+format '{0:{1}{2}}' | ValueError "Unknown format code '<' for object of type 'str'"
+format_map '{0:{1}{2}}' | ValueError 'Format string contains positional fields'
+format '{0{1}}' | ValueError "unexpected '{' in field name"
+format_map '{0{1}}' | ValueError "unexpected '{' in field name"
+format '{a' | ValueError "expected '}' before end of string"
+format_map '{a' | ValueError "expected '}' before end of string"
+format '{a:b' | ValueError "unmatched '{' in format spec"
+format_map '{a:b' | ValueError "unmatched '{' in format spec"
+format '{a[' | ValueError "expected '}' before end of string"
+format_map '{a[' | ValueError "expected '}' before end of string"
+format '{a[}' | ValueError "expected '}' before end of string"
+format_map '{a[}' | ValueError "expected '}' before end of string"
+format '{a[}]}' | TypeError "type 'A' is not subscriptable"
+format_map '{a[}]}' | TypeError "type 'A' is not subscriptable"
+format '{a.x[k][0]}' | '1'
+format_map '{a.x[k][0]}' | '1'
+format '{a.x[!r]}' | 'bang'
+format_map '{a.x[!r]}' | 'bang'
+format '{a.x[}]}' | 'brace'
+format_map '{a.x[}]}' | 'brace'
+format '{a.x[a:b]}' | '3'
+format_map '{a.x[a:b]}' | '3'
+format '{a.x[]}' | ValueError 'Empty attribute in format string'
+format_map '{a.x[]}' | ValueError 'Empty attribute in format string'
+format '{a.x[0]}' | '6'
+format_map '{a.x[0]}' | '6'
+format '{a.x[k]y}' | ValueError "Only '.' or '[' may follow ']' in format field specifier"
+format_map '{a.x[k]y}' | ValueError "Only '.' or '[' may follow ']' in format field specifier"
+format '{a.x.}' | ValueError 'Empty attribute in format string'
+format_map '{a.x.}' | ValueError 'Empty attribute in format string'
+format '{a..x}' | ValueError 'Empty attribute in format string'
+format_map '{a..x}' | ValueError 'Empty attribute in format string'
+format '{a.}' | ValueError 'Empty attribute in format string'
+format_map '{a.}' | ValueError 'Empty attribute in format string'
+format '{.y}' | AttributeError "'str' object has no attribute 'y'"
+format_map '{.y}' | ValueError 'Format string contains positional fields'
+format '{[0]}' | 's'
+format_map '{[0]}' | ValueError 'Format string contains positional fields'
+format '{a.x[k}' | ValueError "expected '}' before end of string"
+format_map '{a.x[k}' | ValueError "expected '}' before end of string"
+format '{0}{}' | ValueError 'cannot switch from manual field specification to automatic field numbering'
+format_map '{0}{}' | ValueError 'Format string contains positional fields'
+format '{}{0}' | ValueError 'cannot switch from automatic field numbering to manual field specification'
+format_map '{}{0}' | ValueError 'Format string contains positional fields'
+format '{}{a}{}' | "s<class '__main__.A'>>4"
+format_map '{}{a}{}' | ValueError 'Format string contains positional fields'
+format '{a}{0}' | "<class '__main__.A'>s"
+format_map '{a}{0}' | ValueError 'Format string contains positional fields'
+format '{ 0}' | KeyError "' 0'"
+format_map '{ 0}' | KeyError "' 0'"
+format '{0 }' | KeyError "'0 '"
+format_map '{0 }' | KeyError "'0 '"
+format '{99999999999999999999}' | ValueError 'Too many decimal digits in format string'
+format_map '{99999999999999999999}' | ValueError 'Too many decimal digits in format string'
+format '{0[99999999999999999999]}' | ValueError 'Too many decimal digits in format string'
+format_map '{0[99999999999999999999]}' | ValueError 'Format string contains positional fields'
+format '{\u0661}' | '>4'
+format_map '{\u0661}' | ValueError 'Format string contains positional fields'
+format '{}{!r}{!s:>5}' | "s'>4'    <"
+format_map '{}{!r}{!s:>5}' | ValueError 'Format string contains positional fields'
+format '{!r}}' | ValueError "Single '}' encountered in format string"
+format_map '{!r}}' | ValueError 'Format string contains positional fields'
+format '{:}' | 's'
+format_map '{:}' | ValueError 'Format string contains positional fields'
+format '{!s:}' | 's'
+format_map '{!s:}' | ValueError 'Format string contains positional fields'
+format '{0:!r}' | ValueError "Invalid format specifier '!r' for object of type 'str'"
+format_map '{0:!r}' | ValueError 'Format string contains positional fields'
+format '{0:}}' | ValueError "Single '}' encountered in format string"
+format_map '{0:}}' | ValueError 'Format string contains positional fields'
+format 'x}}y{{z' | 'x}y{z'
+format_map 'x}}y{{z' | 'x}y{z'
+format '{b}' | KeyError "'b'"
+format_map '{b}' | KeyError "'b'"
+format '\ud800{}\udc00' | '\ud800s\udc00'
+format_map '\ud800{}\udc00' | ValueError 'Format string contains positional fields'
+format '{0:{1}}{0:{1}}' | '   s   s'
+format_map '{0:{1}}{0:{1}}' | ValueError 'Format string contains positional fields'
+sub '\\' | PatternError ('bad escape (end of pattern) at position 0', 0, 1, 1, '\\')
+expand '\\' | PatternError ('bad escape (end of pattern) at position 0', 0, 1, 1, '\\')
+bytes sub b'\\' | PatternError ('bad escape (end of pattern) at position 0', 0, 1, 1, b'\\')
+bytes expand b'\\' | PatternError ('bad escape (end of pattern) at position 0', 0, 1, 1, b'\\')
+other kind b'\\' | PatternError ('bad escape (end of pattern) at position 0', 0, 1, 1, b'\\')
+sub 'a\\' | PatternError ('bad escape (end of pattern) at position 1', 1, 1, 2, 'a\\')
+expand 'a\\' | PatternError ('bad escape (end of pattern) at position 1', 1, 1, 2, 'a\\')
+bytes sub b'a\\' | PatternError ('bad escape (end of pattern) at position 1', 1, 1, 2, b'a\\')
+bytes expand b'a\\' | PatternError ('bad escape (end of pattern) at position 1', 1, 1, 2, b'a\\')
+other kind b'a\\' | PatternError ('bad escape (end of pattern) at position 1', 1, 1, 2, b'a\\')
+sub '\\q\\' | PatternError ('bad escape (end of pattern) at position 2', 2, 1, 3, '\\q\\')
+expand '\\q\\' | PatternError ('bad escape (end of pattern) at position 2', 2, 1, 3, '\\q\\')
+bytes sub b'\\q\\' | PatternError ('bad escape (end of pattern) at position 2', 2, 1, 3, b'\\q\\')
+bytes expand b'\\q\\' | PatternError ('bad escape (end of pattern) at position 2', 2, 1, 3, b'\\q\\')
+other kind b'\\q\\' | PatternError ('bad escape (end of pattern) at position 2', 2, 1, 3, b'\\q\\')
+sub '\\q' | PatternError ('bad escape \\q at position 0', 0, 1, 1, '\\q')
+expand '\\q' | PatternError ('bad escape \\q at position 0', 0, 1, 1, '\\q')
+bytes sub b'\\q' | PatternError ('bad escape \\q at position 0', 0, 1, 1, b'\\q')
+bytes expand b'\\q' | PatternError ('bad escape \\q at position 0', 0, 1, 1, b'\\q')
+other kind b'\\q' | PatternError ('bad escape \\q at position 0', 0, 1, 1, b'\\q')
+sub 'x\\q' | PatternError ('bad escape \\q at position 1', 1, 1, 2, 'x\\q')
+expand 'x\\q' | PatternError ('bad escape \\q at position 1', 1, 1, 2, 'x\\q')
+bytes sub b'x\\q' | PatternError ('bad escape \\q at position 1', 1, 1, 2, b'x\\q')
+bytes expand b'x\\q' | PatternError ('bad escape \\q at position 1', 1, 1, 2, b'x\\q')
+other kind b'x\\q' | PatternError ('bad escape \\q at position 1', 1, 1, 2, b'x\\q')
+sub '\\\xe9' | '-\\\xe9-\\\xe9-'
+expand '\\\xe9' | '\\\xe9'
+bytes sub b'\\\xe9' | b'-\\\xe9-\\\xe9-'
+bytes expand b'\\\xe9' | b'\\\xe9'
+other kind b'\\\xe9' | 'zz'
+sub '\\g' | PatternError ('missing < at position 2', 2, 1, 3, '\\g')
+expand '\\g' | PatternError ('missing < at position 2', 2, 1, 3, '\\g')
+bytes sub b'\\g' | PatternError ('missing < at position 2', 2, 1, 3, b'\\g')
+bytes expand b'\\g' | PatternError ('missing < at position 2', 2, 1, 3, b'\\g')
+other kind b'\\g' | PatternError ('missing < at position 2', 2, 1, 3, b'\\g')
+sub '\\g1' | PatternError ('missing < at position 2', 2, 1, 3, '\\g1')
+expand '\\g1' | PatternError ('missing < at position 2', 2, 1, 3, '\\g1')
+bytes sub b'\\g1' | PatternError ('missing < at position 2', 2, 1, 3, b'\\g1')
+bytes expand b'\\g1' | PatternError ('missing < at position 2', 2, 1, 3, b'\\g1')
+other kind b'\\g1' | PatternError ('missing < at position 2', 2, 1, 3, b'\\g1')
+sub '\\g<' | PatternError ('missing group name at position 3', 3, 1, 4, '\\g<')
+expand '\\g<' | PatternError ('missing group name at position 3', 3, 1, 4, '\\g<')
+bytes sub b'\\g<' | PatternError ('missing group name at position 3', 3, 1, 4, b'\\g<')
+bytes expand b'\\g<' | PatternError ('missing group name at position 3', 3, 1, 4, b'\\g<')
+other kind b'\\g<' | PatternError ('missing group name at position 3', 3, 1, 4, b'\\g<')
+sub '\\g<>' | PatternError ('missing group name at position 3', 3, 1, 4, '\\g<>')
+expand '\\g<>' | PatternError ('missing group name at position 3', 3, 1, 4, '\\g<>')
+bytes sub b'\\g<>' | PatternError ('missing group name at position 3', 3, 1, 4, b'\\g<>')
+bytes expand b'\\g<>' | PatternError ('missing group name at position 3', 3, 1, 4, b'\\g<>')
+other kind b'\\g<>' | PatternError ('missing group name at position 3', 3, 1, 4, b'\\g<>')
+sub '\\g<1' | PatternError ('missing >, unterminated name at position 3', 3, 1, 4, '\\g<1')
+expand '\\g<1' | PatternError ('missing >, unterminated name at position 3', 3, 1, 4, '\\g<1')
+bytes sub b'\\g<1' | PatternError ('missing >, unterminated name at position 3', 3, 1, 4, b'\\g<1')
+bytes expand b'\\g<1' | PatternError ('missing >, unterminated name at position 3', 3, 1, 4, b'\\g<1')
+other kind b'\\g<1' | PatternError ('missing >, unterminated name at position 3', 3, 1, 4, b'\\g<1')
+sub '\\g<1>' | '-a-a-'
+expand '\\g<1>' | 'a'
+bytes sub b'\\g<1>' | b'-a-a-'
+bytes expand b'\\g<1>' | b'a'
+other kind b'\\g<1>' | 'zz'
+sub '\\g<4>' | PatternError ('invalid group reference 4 at position 3', 3, 1, 4, '\\g<4>')
+expand '\\g<4>' | PatternError ('invalid group reference 4 at position 3', 3, 1, 4, '\\g<4>')
+bytes sub b'\\g<4>' | PatternError ('invalid group reference 4 at position 3', 3, 1, 4, b'\\g<4>')
+bytes expand b'\\g<4>' | PatternError ('invalid group reference 4 at position 3', 3, 1, 4, b'\\g<4>')
+other kind b'\\g<4>' | PatternError ('invalid group reference 4 at position 3', 3, 1, 4, b'\\g<4>')
+sub '\\g<04>' | PatternError ('invalid group reference 4 at position 3', 3, 1, 4, '\\g<04>')
+expand '\\g<04>' | PatternError ('invalid group reference 4 at position 3', 3, 1, 4, '\\g<04>')
+bytes sub b'\\g<04>' | PatternError ('invalid group reference 4 at position 3', 3, 1, 4, b'\\g<04>')
+bytes expand b'\\g<04>' | PatternError ('invalid group reference 4 at position 3', 3, 1, 4, b'\\g<04>')
+other kind b'\\g<04>' | PatternError ('invalid group reference 4 at position 3', 3, 1, 4, b'\\g<04>')
+sub '\\g<1 >' | PatternError ("bad character in group name '1 ' at position 3", 3, 1, 4, '\\g<1 >')
+expand '\\g<1 >' | PatternError ("bad character in group name '1 ' at position 3", 3, 1, 4, '\\g<1 >')
+bytes sub b'\\g<1 >' | PatternError ("bad character in group name '1 ' at position 3", 3, 1, 4, b'\\g<1 >')
+bytes expand b'\\g<1 >' | PatternError ("bad character in group name '1 ' at position 3", 3, 1, 4, b'\\g<1 >')
+other kind b'\\g<1 >' | PatternError ("bad character in group name '1 ' at position 3", 3, 1, 4, b'\\g<1 >')
+sub '\\g< 1>' | PatternError ("bad character in group name ' 1' at position 3", 3, 1, 4, '\\g< 1>')
+expand '\\g< 1>' | PatternError ("bad character in group name ' 1' at position 3", 3, 1, 4, '\\g< 1>')
+bytes sub b'\\g< 1>' | PatternError ("bad character in group name ' 1' at position 3", 3, 1, 4, b'\\g< 1>')
+bytes expand b'\\g< 1>' | PatternError ("bad character in group name ' 1' at position 3", 3, 1, 4, b'\\g< 1>')
+other kind b'\\g< 1>' | PatternError ("bad character in group name ' 1' at position 3", 3, 1, 4, b'\\g< 1>')
+sub '\\g<-1>' | PatternError ("bad character in group name '-1' at position 3", 3, 1, 4, '\\g<-1>')
+expand '\\g<-1>' | PatternError ("bad character in group name '-1' at position 3", 3, 1, 4, '\\g<-1>')
+bytes sub b'\\g<-1>' | PatternError ("bad character in group name '-1' at position 3", 3, 1, 4, b'\\g<-1>')
+bytes expand b'\\g<-1>' | PatternError ("bad character in group name '-1' at position 3", 3, 1, 4, b'\\g<-1>')
+other kind b'\\g<-1>' | PatternError ("bad character in group name '-1' at position 3", 3, 1, 4, b'\\g<-1>')
+sub '\\g<+1>' | PatternError ("bad character in group name '+1' at position 3", 3, 1, 4, '\\g<+1>')
+expand '\\g<+1>' | PatternError ("bad character in group name '+1' at position 3", 3, 1, 4, '\\g<+1>')
+bytes sub b'\\g<+1>' | PatternError ("bad character in group name '+1' at position 3", 3, 1, 4, b'\\g<+1>')
+bytes expand b'\\g<+1>' | PatternError ("bad character in group name '+1' at position 3", 3, 1, 4, b'\\g<+1>')
+other kind b'\\g<+1>' | PatternError ("bad character in group name '+1' at position 3", 3, 1, 4, b'\\g<+1>')
+sub '\\g<\u0661>' | PatternError ("bad character in group name '\u0661' at position 3", 3, 1, 4, '\\g<\u0661>')
+expand '\\g<\u0661>' | PatternError ("bad character in group name '\u0661' at position 3", 3, 1, 4, '\\g<\u0661>')
+bytes sub b'\\g<?>' | PatternError ("bad character in group name '?' at position 3", 3, 1, 4, b'\\g<?>')
+bytes expand b'\\g<?>' | PatternError ("bad character in group name '?' at position 3", 3, 1, 4, b'\\g<?>')
+other kind b'\\g<?>' | PatternError ("bad character in group name '?' at position 3", 3, 1, 4, b'\\g<?>')
+sub '\\g<nm>' | '-b--'
+expand '\\g<nm>' | 'b'
+bytes sub b'\\g<nm>' | b'-b--'
+bytes expand b'\\g<nm>' | b'b'
+other kind b'\\g<nm>' | 'zz'
+sub '\\g<no>' | IndexError "unknown group name 'no'"
+expand '\\g<no>' | IndexError "unknown group name 'no'"
+bytes sub b'\\g<no>' | IndexError "unknown group name 'no'"
+bytes expand b'\\g<no>' | IndexError "unknown group name 'no'"
+other kind b'\\g<no>' | IndexError "unknown group name 'no'"
+sub '\\g<n m>' | PatternError ("bad character in group name 'n m' at position 3", 3, 1, 4, '\\g<n m>')
+expand '\\g<n m>' | PatternError ("bad character in group name 'n m' at position 3", 3, 1, 4, '\\g<n m>')
+bytes sub b'\\g<n m>' | PatternError ("bad character in group name 'n m' at position 3", 3, 1, 4, b'\\g<n m>')
+bytes expand b'\\g<n m>' | PatternError ("bad character in group name 'n m' at position 3", 3, 1, 4, b'\\g<n m>')
+other kind b'\\g<n m>' | PatternError ("bad character in group name 'n m' at position 3", 3, 1, 4, b'\\g<n m>')
+sub '\\g<\xe9>' | '---'
+expand '\\g<\xe9>' | 'c'
+bytes sub b'\\g<\xe9>' | PatternError ("bad character in group name '\\xe9' at position 3", 3, 1, 4, b'\\g<\xe9>')
+bytes expand b'\\g<\xe9>' | PatternError ("bad character in group name '\\xe9' at position 3", 3, 1, 4, b'\\g<\xe9>')
+other kind b'\\g<\xe9>' | PatternError ("bad character in group name '\\xe9' at position 3", 3, 1, 4, b'\\g<\xe9>')
+sub '\\g<\\n>' | PatternError ("bad character in group name '\\\\n' at position 3", 3, 1, 4, '\\g<\\n>')
+expand '\\g<\\n>' | PatternError ("bad character in group name '\\\\n' at position 3", 3, 1, 4, '\\g<\\n>')
+bytes sub b'\\g<\\n>' | PatternError ("bad character in group name '\\\\n' at position 3", 3, 1, 4, b'\\g<\\n>')
+bytes expand b'\\g<\\n>' | PatternError ("bad character in group name '\\\\n' at position 3", 3, 1, 4, b'\\g<\\n>')
+other kind b'\\g<\\n>' | PatternError ("bad character in group name '\\\\n' at position 3", 3, 1, 4, b'\\g<\\n>')
+sub '\\g<1\\>' | PatternError ('missing >, unterminated name at position 3', 3, 1, 4, '\\g<1\\>')
+expand '\\g<1\\>' | PatternError ('missing >, unterminated name at position 3', 3, 1, 4, '\\g<1\\>')
+bytes sub b'\\g<1\\>' | PatternError ('missing >, unterminated name at position 3', 3, 1, 4, b'\\g<1\\>')
+bytes expand b'\\g<1\\>' | PatternError ('missing >, unterminated name at position 3', 3, 1, 4, b'\\g<1\\>')
+other kind b'\\g<1\\>' | PatternError ('missing >, unterminated name at position 3', 3, 1, 4, b'\\g<1\\>')
+sub '\\g<99999999999>' | PatternError ('invalid group reference 99999999999 at position 3', 3, 1, 4, '\\g<99999999999>')
+expand '\\g<99999999999>' | PatternError ('invalid group reference 99999999999 at position 3', 3, 1, 4, '\\g<99999999999>')
+bytes sub b'\\g<99999999999>' | PatternError ('invalid group reference 99999999999 at position 3', 3, 1, 4, b'\\g<99999999999>')
+bytes expand b'\\g<99999999999>' | PatternError ('invalid group reference 99999999999 at position 3', 3, 1, 4, b'\\g<99999999999>')
+other kind b'\\g<99999999999>' | PatternError ('invalid group reference 99999999999 at position 3', 3, 1, 4, b'\\g<99999999999>')
+sub '\\g<1073741823>' | PatternError ('invalid group reference 1073741823 at position 3', 3, 1, 4, '\\g<1073741823>')
+expand '\\g<1073741823>' | PatternError ('invalid group reference 1073741823 at position 3', 3, 1, 4, '\\g<1073741823>')
+bytes sub b'\\g<1073741823>' | PatternError ('invalid group reference 1073741823 at position 3', 3, 1, 4, b'\\g<1073741823>')
+bytes expand b'\\g<1073741823>' | PatternError ('invalid group reference 1073741823 at position 3', 3, 1, 4, b'\\g<1073741823>')
+other kind b'\\g<1073741823>' | PatternError ('invalid group reference 1073741823 at position 3', 3, 1, 4, b'\\g<1073741823>')
+sub '\\g<1073741822>' | PatternError ('invalid group reference 1073741822 at position 3', 3, 1, 4, '\\g<1073741822>')
+expand '\\g<1073741822>' | PatternError ('invalid group reference 1073741822 at position 3', 3, 1, 4, '\\g<1073741822>')
+bytes sub b'\\g<1073741822>' | PatternError ('invalid group reference 1073741822 at position 3', 3, 1, 4, b'\\g<1073741822>')
+bytes expand b'\\g<1073741822>' | PatternError ('invalid group reference 1073741822 at position 3', 3, 1, 4, b'\\g<1073741822>')
+other kind b'\\g<1073741822>' | PatternError ('invalid group reference 1073741822 at position 3', 3, 1, 4, b'\\g<1073741822>')
+sub '\\0' | '-\x00-\x00-'
+expand '\\0' | '\x00'
+bytes sub b'\\0' | b'-\x00-\x00-'
+bytes expand b'\\0' | b'\x00'
+other kind b'\\0' | 'zz'
+sub '\\08' | '-\x008-\x008-'
+expand '\\08' | '\x008'
+bytes sub b'\\08' | b'-\x008-\x008-'
+bytes expand b'\\08' | b'\x008'
+other kind b'\\08' | 'zz'
+sub '\\012' | '-\n-\n-'
+expand '\\012' | '\n'
+bytes sub b'\\012' | b'-\n-\n-'
+bytes expand b'\\012' | b'\n'
+other kind b'\\012' | 'zz'
+sub '\\0123' | '-\n3-\n3-'
+expand '\\0123' | '\n3'
+bytes sub b'\\0123' | b'-\n3-\n3-'
+bytes expand b'\\0123' | b'\n3'
+other kind b'\\0123' | 'zz'
+sub '\\400' | PatternError ('octal escape value \\400 outside of range 0-0o377 at position 0', 0, 1, 1, '\\400')
+expand '\\400' | PatternError ('octal escape value \\400 outside of range 0-0o377 at position 0', 0, 1, 1, '\\400')
+bytes sub b'\\400' | PatternError ('octal escape value \\400 outside of range 0-0o377 at position 0', 0, 1, 1, b'\\400')
+bytes expand b'\\400' | PatternError ('octal escape value \\400 outside of range 0-0o377 at position 0', 0, 1, 1, b'\\400')
+other kind b'\\400' | PatternError ('octal escape value \\400 outside of range 0-0o377 at position 0', 0, 1, 1, b'\\400')
+sub '\\377' | '-\xff-\xff-'
+expand '\\377' | '\xff'
+bytes sub b'\\377' | b'-\xff-\xff-'
+bytes expand b'\\377' | b'\xff'
+other kind b'\\377' | 'zz'
+sub '\\1' | '-a-a-'
+expand '\\1' | 'a'
+bytes sub b'\\1' | b'-a-a-'
+bytes expand b'\\1' | b'a'
+other kind b'\\1' | 'zz'
+sub '\\11' | PatternError ('invalid group reference 11 at position 1', 1, 1, 2, '\\11')
+expand '\\11' | PatternError ('invalid group reference 11 at position 1', 1, 1, 2, '\\11')
+bytes sub b'\\11' | PatternError ('invalid group reference 11 at position 1', 1, 1, 2, b'\\11')
+bytes expand b'\\11' | PatternError ('invalid group reference 11 at position 1', 1, 1, 2, b'\\11')
+other kind b'\\11' | PatternError ('invalid group reference 11 at position 1', 1, 1, 2, b'\\11')
+sub '\\111' | '-I-I-'
+expand '\\111' | 'I'
+bytes sub b'\\111' | b'-I-I-'
+bytes expand b'\\111' | b'I'
+other kind b'\\111' | 'zz'
+sub '\\1111' | '-I1-I1-'
+expand '\\1111' | 'I1'
+bytes sub b'\\1111' | b'-I1-I1-'
+bytes expand b'\\1111' | b'I1'
+other kind b'\\1111' | 'zz'
+sub '\\18' | PatternError ('invalid group reference 18 at position 1', 1, 1, 2, '\\18')
+expand '\\18' | PatternError ('invalid group reference 18 at position 1', 1, 1, 2, '\\18')
+bytes sub b'\\18' | PatternError ('invalid group reference 18 at position 1', 1, 1, 2, b'\\18')
+bytes expand b'\\18' | PatternError ('invalid group reference 18 at position 1', 1, 1, 2, b'\\18')
+other kind b'\\18' | PatternError ('invalid group reference 18 at position 1', 1, 1, 2, b'\\18')
+sub '\\181' | PatternError ('invalid group reference 18 at position 1', 1, 1, 2, '\\181')
+expand '\\181' | PatternError ('invalid group reference 18 at position 1', 1, 1, 2, '\\181')
+bytes sub b'\\181' | PatternError ('invalid group reference 18 at position 1', 1, 1, 2, b'\\181')
+bytes expand b'\\181' | PatternError ('invalid group reference 18 at position 1', 1, 1, 2, b'\\181')
+other kind b'\\181' | PatternError ('invalid group reference 18 at position 1', 1, 1, 2, b'\\181')
+sub '\\4' | PatternError ('invalid group reference 4 at position 1', 1, 1, 2, '\\4')
+expand '\\4' | PatternError ('invalid group reference 4 at position 1', 1, 1, 2, '\\4')
+bytes sub b'\\4' | PatternError ('invalid group reference 4 at position 1', 1, 1, 2, b'\\4')
+bytes expand b'\\4' | PatternError ('invalid group reference 4 at position 1', 1, 1, 2, b'\\4')
+other kind b'\\4' | PatternError ('invalid group reference 4 at position 1', 1, 1, 2, b'\\4')
+sub '\\9' | PatternError ('invalid group reference 9 at position 1', 1, 1, 2, '\\9')
+expand '\\9' | PatternError ('invalid group reference 9 at position 1', 1, 1, 2, '\\9')
+bytes sub b'\\9' | PatternError ('invalid group reference 9 at position 1', 1, 1, 2, b'\\9')
+bytes expand b'\\9' | PatternError ('invalid group reference 9 at position 1', 1, 1, 2, b'\\9')
+other kind b'\\9' | PatternError ('invalid group reference 9 at position 1', 1, 1, 2, b'\\9')
+sub '\\99' | PatternError ('invalid group reference 99 at position 1', 1, 1, 2, '\\99')
+expand '\\99' | PatternError ('invalid group reference 99 at position 1', 1, 1, 2, '\\99')
+bytes sub b'\\99' | PatternError ('invalid group reference 99 at position 1', 1, 1, 2, b'\\99')
+bytes expand b'\\99' | PatternError ('invalid group reference 99 at position 1', 1, 1, 2, b'\\99')
+other kind b'\\99' | PatternError ('invalid group reference 99 at position 1', 1, 1, 2, b'\\99')
+sub '\\n\\t\\a\\b\\f\\v\\r\\\\' | '-\n\t\x07\x08\x0c\x0b\r\\-\n\t\x07\x08\x0c\x0b\r\\-'
+expand '\\n\\t\\a\\b\\f\\v\\r\\\\' | '\n\t\x07\x08\x0c\x0b\r\\'
+bytes sub b'\\n\\t\\a\\b\\f\\v\\r\\\\' | b'-\n\t\x07\x08\x0c\x0b\r\\-\n\t\x07\x08\x0c\x0b\r\\-'
+bytes expand b'\\n\\t\\a\\b\\f\\v\\r\\\\' | b'\n\t\x07\x08\x0c\x0b\r\\'
+other kind b'\\n\\t\\a\\b\\f\\v\\r\\\\' | 'zz'
+sub '\\.' | '-\\.-\\.-'
+expand '\\.' | '\\.'
+bytes sub b'\\.' | b'-\\.-\\.-'
+bytes expand b'\\.' | b'\\.'
+other kind b'\\.' | 'zz'
+sub '\\ ' | '-\\ -\\ -'
+expand '\\ ' | '\\ '
+bytes sub b'\\ ' | b'-\\ -\\ -'
+bytes expand b'\\ ' | b'\\ '
+other kind b'\\ ' | 'zz'
+sub '\n\n x\\q' | PatternError ('bad escape \\q at position 4 (line 3, column 3)', 4, 3, 3, '\n\n x\\q')
+expand '\n\n x\\q' | PatternError ('bad escape \\q at position 4 (line 3, column 3)', 4, 3, 3, '\n\n x\\q')
+bytes sub b'\n\n x\\q' | PatternError ('bad escape \\q at position 4 (line 3, column 3)', 4, 3, 3, b'\n\n x\\q')
+bytes expand b'\n\n x\\q' | PatternError ('bad escape \\q at position 4 (line 3, column 3)', 4, 3, 3, b'\n\n x\\q')
+other kind b'\n\n x\\q' | PatternError ('bad escape \\q at position 4 (line 3, column 3)', 4, 3, 3, b'\n\n x\\q')
+sub '\U0001f600\\q' | PatternError ('bad escape \\q at position 1', 1, 1, 2, '\U0001f600\\q')
+expand '\U0001f600\\q' | PatternError ('bad escape \\q at position 1', 1, 1, 2, '\U0001f600\\q')
+bytes sub b'?\\q' | PatternError ('bad escape \\q at position 1', 1, 1, 2, b'?\\q')
+bytes expand b'?\\q' | PatternError ('bad escape \\q at position 1', 1, 1, 2, b'?\\q')
+other kind b'?\\q' | PatternError ('bad escape \\q at position 1', 1, 1, 2, b'?\\q')
+sub '\U0001f600\\g<no' | PatternError ('missing >, unterminated name at position 4', 4, 1, 5, '\U0001f600\\g<no')
+expand '\U0001f600\\g<no' | PatternError ('missing >, unterminated name at position 4', 4, 1, 5, '\U0001f600\\g<no')
+bytes sub b'?\\g<no' | PatternError ('missing >, unterminated name at position 4', 4, 1, 5, b'?\\g<no')
+bytes expand b'?\\g<no' | PatternError ('missing >, unterminated name at position 4', 4, 1, 5, b'?\\g<no')
+other kind b'?\\g<no' | PatternError ('missing >, unterminated name at position 4', 4, 1, 5, b'?\\g<no')
+sub '\\\U0001f600' | '-\\\U0001f600-\\\U0001f600-'
+expand '\\\U0001f600' | '\\\U0001f600'
+bytes sub b'\\?' | b'-\\?-\\?-'
+bytes expand b'\\?' | b'\\?'
+other kind b'\\?' | 'zz'
+sub 'a\\1b\\2c' | '-aabbc-aabc-'
+expand 'a\\1b\\2c' | 'aabbc'
+bytes sub b'a\\1b\\2c' | b'-aabbc-aabc-'
+bytes expand b'a\\1b\\2c' | b'aabbc'
+other kind b'a\\1b\\2c' | 'zz'
+sub '\\x41' | PatternError ('bad escape \\x at position 0', 0, 1, 1, '\\x41')
+expand '\\x41' | PatternError ('bad escape \\x at position 0', 0, 1, 1, '\\x41')
+bytes sub b'\\x41' | PatternError ('bad escape \\x at position 0', 0, 1, 1, b'\\x41')
+bytes expand b'\\x41' | PatternError ('bad escape \\x at position 0', 0, 1, 1, b'\\x41')
+other kind b'\\x41' | PatternError ('bad escape \\x at position 0', 0, 1, 1, b'\\x41')
+sub '\\u0041' | PatternError ('bad escape \\u at position 0', 0, 1, 1, '\\u0041')
+expand '\\u0041' | PatternError ('bad escape \\u at position 0', 0, 1, 1, '\\u0041')
+bytes sub b'\\u0041' | PatternError ('bad escape \\u at position 0', 0, 1, 1, b'\\u0041')
+bytes expand b'\\u0041' | PatternError ('bad escape \\u at position 0', 0, 1, 1, b'\\u0041')
+other kind b'\\u0041' | PatternError ('bad escape \\u at position 0', 0, 1, 1, b'\\u0041')
+sub '\\_' | '-\\_-\\_-'
+expand '\\_' | '\\_'
+bytes sub b'\\_' | b'-\\_-\\_-'
+bytes expand b'\\_' | b'\\_'
+other kind b'\\_' | 'zz'
+pattern '(?P<\xe9>a)(?P=\xe9)' | ({'\xe9': 'a'}, (0, 2))
+bytes pattern b'(?P<\xe9>a)(?P=\xe9)' | PatternError ("bad character in group name '\\xe9' at position 4", 4, 1, 5, b'(?P<\xe9>a)(?P=\xe9)')
+pattern '(?P<\u01c5x>a)(?P=\u01c5x)b' | ({'\u01c5x': 'a'}, (0, 3))
+bytes pattern b'(?P<?x>a)(?P=?x)b' | PatternError ("bad character in group name '?x' at position 4", 4, 1, 5, b'(?P<?x>a)(?P=?x)b')
+pattern '(?P<1a>x)' | PatternError ("bad character in group name '1a' at position 4", 4, 1, 5, '(?P<1a>x)')
+bytes pattern b'(?P<1a>x)' | PatternError ("bad character in group name '1a' at position 4", 4, 1, 5, b'(?P<1a>x)')
+pattern '(?P<>x)' | PatternError ('missing group name at position 4', 4, 1, 5, '(?P<>x)')
+bytes pattern b'(?P<>x)' | PatternError ('missing group name at position 4', 4, 1, 5, b'(?P<>x)')
+pattern '(?P<' | PatternError ('missing group name at position 4', 4, 1, 5, '(?P<')
+bytes pattern b'(?P<' | PatternError ('missing group name at position 4', 4, 1, 5, b'(?P<')
+pattern '(?P<a' | PatternError ('missing >, unterminated name at position 4', 4, 1, 5, '(?P<a')
+bytes pattern b'(?P<a' | PatternError ('missing >, unterminated name at position 4', 4, 1, 5, b'(?P<a')
+pattern '(?P<a b>x)' | PatternError ("bad character in group name 'a b' at position 4", 4, 1, 5, '(?P<a b>x)')
+bytes pattern b'(?P<a b>x)' | PatternError ("bad character in group name 'a b' at position 4", 4, 1, 5, b'(?P<a b>x)')
+pattern '(?P<a\\>x)' | PatternError ('missing >, unterminated name at position 4', 4, 1, 5, '(?P<a\\>x)')
+bytes pattern b'(?P<a\\>x)' | PatternError ('missing >, unterminated name at position 4', 4, 1, 5, b'(?P<a\\>x)')
+pattern '(?P<a\\' | PatternError ('bad escape (end of pattern) at position 5', 5, 1, 6, '(?P<a\\')
+bytes pattern b'(?P<a\\' | PatternError ('bad escape (end of pattern) at position 5', 5, 1, 6, b'(?P<a\\')
+pattern '(?P' | PatternError ('unexpected end of pattern at position 3', 3, 1, 4, '(?P')
+bytes pattern b'(?P' | PatternError ('unexpected end of pattern at position 3', 3, 1, 4, b'(?P')
+pattern '(?P)' | PatternError ('unknown extension ?P) at position 1', 1, 1, 2, '(?P)')
+bytes pattern b'(?P)' | PatternError ('unknown extension ?P) at position 1', 1, 1, 2, b'(?P)')
+pattern '(?Px)' | PatternError ('unknown extension ?Px at position 1', 1, 1, 2, '(?Px)')
+bytes pattern b'(?Px)' | PatternError ('unknown extension ?Px at position 1', 1, 1, 2, b'(?Px)')
+pattern '(?P\\' | PatternError ('bad escape (end of pattern) at position 3', 3, 1, 4, '(?P\\')
+bytes pattern b'(?P\\' | PatternError ('bad escape (end of pattern) at position 3', 3, 1, 4, b'(?P\\')
+pattern '(?P\\d)' | PatternError ('unknown extension ?P\\d at position 1', 1, 1, 2, '(?P\\d)')
+bytes pattern b'(?P\\d)' | PatternError ('unknown extension ?P\\d at position 1', 1, 1, 2, b'(?P\\d)')
+pattern '(?P\xe9' | PatternError ('unknown extension ?P\xe9 at position 1', 1, 1, 2, '(?P\xe9')
+bytes pattern b'(?P\xe9' | PatternError ('unknown extension ?P\\xe9 at position 1', 1, 1, 2, b'(?P\xe9')
+pattern '(?P\U0001f600)' | PatternError ('unknown extension ?P\U0001f600 at position 1', 1, 1, 2, '(?P\U0001f600)')
+bytes pattern b'(?P?)' | PatternError ('unknown extension ?P? at position 1', 1, 1, 2, b'(?P?)')
+pattern '(?P=' | PatternError ('missing group name at position 4', 4, 1, 5, '(?P=')
+bytes pattern b'(?P=' | PatternError ('missing group name at position 4', 4, 1, 5, b'(?P=')
+pattern '(?P=)' | PatternError ('missing group name at position 4', 4, 1, 5, '(?P=)')
+bytes pattern b'(?P=)' | PatternError ('missing group name at position 4', 4, 1, 5, b'(?P=)')
+pattern '(?P=a' | PatternError ('missing ), unterminated name at position 4', 4, 1, 5, '(?P=a')
+bytes pattern b'(?P=a' | PatternError ('missing ), unterminated name at position 4', 4, 1, 5, b'(?P=a')
+pattern '(?P=1)' | PatternError ("bad character in group name '1' at position 4", 4, 1, 5, '(?P=1)')
+bytes pattern b'(?P=1)' | PatternError ("bad character in group name '1' at position 4", 4, 1, 5, b'(?P=1)')
+pattern '(?P=a)' | PatternError ("unknown group name 'a' at position 4", 4, 1, 5, '(?P=a)')
+bytes pattern b'(?P=a)' | PatternError ("unknown group name 'a' at position 4", 4, 1, 5, b'(?P=a)')
+pattern '(?P=\xe9)' | PatternError ("unknown group name '\xe9' at position 4", 4, 1, 5, '(?P=\xe9)')
+bytes pattern b'(?P=\xe9)' | PatternError ("bad character in group name '\\xe9' at position 4", 4, 1, 5, b'(?P=\xe9)')
+pattern 'x\n(?P<\u0661a>x)' | PatternError ("bad character in group name '\u0661a' at position 6 (line 2, column 5)", 6, 2, 5, 'x\n(?P<\u0661a>x)')
+bytes pattern b'x\n(?P<?a>x)' | PatternError ("bad character in group name '?a' at position 6 (line 2, column 5)", 6, 2, 5, b'x\n(?P<?a>x)')
+pattern '\U0001f600(?P<->x)' | PatternError ("bad character in group name '-' at position 5", 5, 1, 6, '\U0001f600(?P<->x)')
+bytes pattern b'?(?P<->x)' | PatternError ('nothing to repeat at position 0', 0, 1, 1, b'?(?P<->x)')
+pattern '(?P<a>x)(?P<a>y)' | PatternError ("redefinition of group name 'a' as group 2; was group 1 at position 12", 12, 1, 13, '(?P<a>x)(?P<a>y)')
+bytes pattern b'(?P<a>x)(?P<a>y)' | PatternError ("redefinition of group name 'a' as group 2; was group 1 at position 12", 12, 1, 13, b'(?P<a>x)(?P<a>y)')
+pattern "(?P<a'\xe9>x)" | PatternError ('bad character in group name "a\'\xe9" at position 4', 4, 1, 5, "(?P<a'\xe9>x)")
+bytes pattern b"(?P<a'\xe9>x)" | PatternError ('bad character in group name "a\'\\xe9" at position 4', 4, 1, 5, b"(?P<a'\xe9>x)")
+pattern '(?P=a\\)b)' | PatternError ("bad character in group name 'a\\\\)b' at position 4", 4, 1, 5, '(?P=a\\)b)')
+bytes pattern b'(?P=a\\)b)' | PatternError ("bad character in group name 'a\\\\)b' at position 4", 4, 1, 5, b'(?P=a\\)b)')
+pattern '(?Pa\\' | PatternError ('bad escape (end of pattern) at position 4', 4, 1, 5, '(?Pa\\')
+bytes pattern b'(?Pa\\' | PatternError ('bad escape (end of pattern) at position 4', 4, 1, 5, b'(?Pa\\')
+pattern '(?P\\1\\' | PatternError ('bad escape (end of pattern) at position 5', 5, 1, 6, '(?P\\1\\')
+bytes pattern b'(?P\\1\\' | PatternError ('bad escape (end of pattern) at position 5', 5, 1, 6, b'(?P\\1\\')
+pattern '(?\xe9' | PatternError ('unknown extension ?\xe9 at position 1', 1, 1, 2, '(?\xe9')
+bytes pattern b'(?\xe9' | PatternError ('unknown extension ?\\xe9 at position 1', 1, 1, 2, b'(?\xe9')
+expand by Text '\\1x\\g<nm>' | 'ax'
+bytes expand by Text '\\1x\\g<nm>' | TypeError 'sequence item 1: expected str instance, bytes found'
+sub by Text '\\1x\\g<nm>' | 'zz'
+expand by Text 'q' | 'q'
+bytes expand by Text 'q' | 'q'
+sub by Text 'q' | 'zz'
+expand by int 5 | TypeError 'decoding to str: need a bytes-like object, int found'
+bytes expand by int 5 | TypeError 'decoding to str: need a bytes-like object, int found'
+sub by int 5 | TypeError 'decoding to str: need a bytes-like object, int found'
+expand by NoneType None | TypeError 'decoding to str: need a bytes-like object, NoneType found'
+bytes expand by NoneType None | TypeError 'decoding to str: need a bytes-like object, NoneType found'
+sub by NoneType None | TypeError 'decoding to str: need a bytes-like object, NoneType found'
+expand by float 1.5 | TypeError 'decoding to str: need a bytes-like object, float found'
+bytes expand by float 1.5 | TypeError 'decoding to str: need a bytes-like object, float found'
+sub by float 1.5 | TypeError 'decoding to str: need a bytes-like object, float found'
+expand by tuple () | TypeError 'decoding to str: need a bytes-like object, tuple found'
+bytes expand by tuple () | TypeError 'decoding to str: need a bytes-like object, tuple found'
+sub by tuple () | TypeError 'decoding to str: need a bytes-like object, tuple found'
+expand by list ['x'] | TypeError "unhashable type: 'list'"
+bytes expand by list ['x'] | TypeError "unhashable type: 'list'"
+sub by list ['x'] | TypeError "unhashable type: 'list'"
+expand by builtin_function_or_method <built-in function len> | TypeError 'decoding to str: need a bytes-like object, builtin_function_or_method found'
+bytes expand by builtin_function_or_method <built-in function len> | TypeError 'decoding to str: need a bytes-like object, builtin_function_or_method found'
+expand by str '' | ''
+bytes expand by str '' | ''
+sub by str '' | 'zz'
+expand by bytes b'' | b''
+bytes expand by bytes b'' | b''
+sub by bytes b'' | 'zz'
+expand by bytearray bytearray(b'x\\1') | TypeError 'sequence item 1: expected a bytes-like object, str found'
+bytes expand by bytearray bytearray(b'x\\1') | b'xa'
+sub by bytearray bytearray(b'x\\1') | 'zz'
+expand by memoryview b'\\1' | TypeError 'sequence item 1: expected a bytes-like object, str found'
+bytes expand by memoryview b'\\1' | b'a'
+sub by memoryview b'\\1' | 'zz'
+expand by memoryview b'x\\n' | b'x\n'
+bytes expand by memoryview b'x\\n' | b'x\n'
+sub by memoryview b'x\\n' | 'zz'
+expand by bytes b'\\2' | b''
+bytes expand by bytes b'\\2' | b'b'
+sub by bytes b'\\2' | 'zz'
+expand by bytes b'\\n' | b'\n'
+bytes expand by bytes b'\\n' | b'\n'
+sub by bytes b'\\n' | 'zz'
+expand by str '\\n' | '\n'
+bytes expand by str '\\n' | '\n'
+sub by str '\\n' | 'zz'
+group é | "c{'nm': 2, '\xe9': 3}"
+eval '\ufeff1+1' | SyntaxError ('invalid non-printable character U+FEFF', '<string>', 1, 1, '\ufeff1+1', 1, 1)
+exec '\ufeff1+1' | SyntaxError ('invalid non-printable character U+FEFF', '<string>', 1, 1, '\ufeff1+1', 1, 1)
+compile exec '\ufeff1+1' | SyntaxError ('invalid non-printable character U+FEFF', 'f', 1, 1, '\ufeff1+1', 1, 1)
+compile eval '\ufeff1+1' | SyntaxError ('invalid non-printable character U+FEFF', 'f', 1, 1, '\ufeff1+1', 1, 1)
+compile single '\ufeff1+1' | SyntaxError ('invalid non-printable character U+FEFF', 'f', 1, 1, '\ufeff1+1', 1, 1)
+eval '  \ufeff1+1' | SyntaxError ('invalid non-printable character U+FEFF', '<string>', 1, 1, '\ufeff1+1', 1, 1)
+exec '  \ufeff1+1' | SyntaxError ('unexpected indent', '<string>', 1, 2, '  \ufeff1+1\n', 1, -1)
+eval '\ufeff\ufeff1' | SyntaxError ('invalid non-printable character U+FEFF', '<string>', 1, 1, '\ufeff\ufeff1', 1, 1)
+exec '\ufeff\ufeff1' | SyntaxError ('invalid non-printable character U+FEFF', '<string>', 1, 1, '\ufeff\ufeff1', 1, 1)
+compile exec '\ufeff\ufeff1' | SyntaxError ('invalid non-printable character U+FEFF', 'f', 1, 1, '\ufeff\ufeff1', 1, 1)
+compile eval '\ufeff\ufeff1' | SyntaxError ('invalid non-printable character U+FEFF', 'f', 1, 1, '\ufeff\ufeff1', 1, 1)
+compile single '\ufeff\ufeff1' | SyntaxError ('invalid non-printable character U+FEFF', 'f', 1, 1, '\ufeff\ufeff1', 1, 1)
+eval '\ufeff' | SyntaxError ('invalid non-printable character U+FEFF', '<string>', 1, 1, '\ufeff', 1, 1)
+exec '\ufeff' | SyntaxError ('invalid non-printable character U+FEFF', '<string>', 1, 1, '\ufeff', 1, 1)
+compile exec '\ufeff' | SyntaxError ('invalid non-printable character U+FEFF', 'f', 1, 1, '\ufeff', 1, 1)
+compile eval '\ufeff' | SyntaxError ('invalid non-printable character U+FEFF', 'f', 1, 1, '\ufeff', 1, 1)
+compile single '\ufeff' | SyntaxError ('invalid non-printable character U+FEFF', 'f', 1, 1, '\ufeff', 1, 1)
+eval '\ufeff\n1' | SyntaxError ('invalid non-printable character U+FEFF', '<string>', 1, 1, '\ufeff', 1, 1)
+exec '\ufeff\n1' | SyntaxError ('invalid non-printable character U+FEFF', '<string>', 1, 1, '\ufeff', 1, 1)
+compile exec '\ufeff\n1' | SyntaxError ('invalid non-printable character U+FEFF', 'f', 1, 1, '\ufeff', 1, 1)
+compile eval '\ufeff\n1' | SyntaxError ('invalid non-printable character U+FEFF', 'f', 1, 1, '\ufeff', 1, 1)
+compile single '\ufeff\n1' | SyntaxError ('invalid non-printable character U+FEFF', 'f', 1, 1, '\ufeff', 1, 1)
+eval '\ufeff1\r\n2' | SyntaxError ('invalid non-printable character U+FEFF', '<string>', 1, 1, '\ufeff1', 1, 1)
+exec '\ufeff1\r\n2' | SyntaxError ('invalid non-printable character U+FEFF', '<string>', 1, 1, '\ufeff1', 1, 1)
+compile exec '\ufeff1\r\n2' | SyntaxError ('invalid non-printable character U+FEFF', 'f', 1, 1, '\ufeff1', 1, 1)
+compile eval '\ufeff1\r\n2' | SyntaxError ('invalid non-printable character U+FEFF', 'f', 1, 1, '\ufeff1', 1, 1)
+compile single '\ufeff1\r\n2' | SyntaxError ('invalid non-printable character U+FEFF', 'f', 1, 1, '\ufeff1', 1, 1)
+eval '\ufeff1\x00' | SyntaxError ('source code string cannot contain null bytes', None, None, None, None, None, None)
+exec '\ufeff1\x00' | SyntaxError ('source code string cannot contain null bytes', None, None, None, None, None, None)
+compile exec '\ufeff1\x00' | SyntaxError ('source code string cannot contain null bytes', None, None, None, None, None, None)
+compile eval '\ufeff1\x00' | SyntaxError ('source code string cannot contain null bytes', None, None, None, None, None, None)
+compile single '\ufeff1\x00' | SyntaxError ('source code string cannot contain null bytes', None, None, None, None, None, None)
+eval '1\ufeff' | SyntaxError ('invalid non-printable character U+FEFF', '<string>', 1, 2, '1\ufeff', 1, 2)
+exec '1\ufeff' | SyntaxError ('invalid non-printable character U+FEFF', '<string>', 1, 2, '1\ufeff', 1, 2)
+compile exec '1\ufeff' | SyntaxError ('invalid non-printable character U+FEFF', 'f', 1, 2, '1\ufeff', 1, 2)
+compile eval '1\ufeff' | SyntaxError ('invalid non-printable character U+FEFF', 'f', 1, 2, '1\ufeff', 1, 2)
+compile single '1\ufeff' | SyntaxError ('invalid non-printable character U+FEFF', 'f', 1, 2, '1\ufeff', 1, 2)
+eval "'\ufeff'" | '\ufeff'
+exec "'\ufeff'" | None
+compile exec "'\ufeff'" | 'exec'
+compile eval "'\ufeff'" | 'eval'
+compile single "'\ufeff'" | 'single'
+eval '# \ufeff\n1' | 1
+exec '# \ufeff\n1' | None
+compile exec '# \ufeff\n1' | 'exec'
+compile eval '# \ufeff\n1' | 'eval'
+compile single '# \ufeff\n1' | 'single'
+eval b'\xef\xbb\xbf1+1' | 2
+exec b'\xef\xbb\xbf1+1' | None
+compile exec b'\xef\xbb\xbf1+1' | 'exec'
+compile eval b'\xef\xbb\xbf1+1' | 'eval'
+compile single b'\xef\xbb\xbf1+1' | 'single'
+eval b'  \xef\xbb\xbf1+1' | 2
+exec b'  \xef\xbb\xbf1+1' | SyntaxError ('unexpected indent', '<string>', 1, 2, '  \ufeff1+1\n', 1, -1)
+eval b'\xef\xbb\xbf\xef\xbb\xbf1' | SyntaxError ('invalid non-printable character U+FEFF', '<string>', 1, 1, '\ufeff1', 1, 1)
+exec b'\xef\xbb\xbf\xef\xbb\xbf1' | SyntaxError ('invalid non-printable character U+FEFF', '<string>', 1, 1, '\ufeff1', 1, 1)
+compile exec b'\xef\xbb\xbf\xef\xbb\xbf1' | SyntaxError ('invalid non-printable character U+FEFF', 'f', 1, 1, '\ufeff1', 1, 1)
+compile eval b'\xef\xbb\xbf\xef\xbb\xbf1' | SyntaxError ('invalid non-printable character U+FEFF', 'f', 1, 1, '\ufeff1', 1, 1)
+compile single b'\xef\xbb\xbf\xef\xbb\xbf1' | SyntaxError ('invalid non-printable character U+FEFF', 'f', 1, 1, '\ufeff1', 1, 1)
+eval b'\xef\xbb\xbf' | SyntaxError ('invalid syntax', '<string>', 0, 0, '', 0, 0)
+exec b'\xef\xbb\xbf' | None
+compile exec b'\xef\xbb\xbf' | 'exec'
+compile eval b'\xef\xbb\xbf' | SyntaxError ('invalid syntax', 'f', 0, 0, '', 0, 0)
+eval b'\xef\xbb\xbf# coding: utf-8\n1' | 1
+exec b'\xef\xbb\xbf# coding: utf-8\n1' | None
+compile exec b'\xef\xbb\xbf# coding: utf-8\n1' | 'exec'
+compile eval b'\xef\xbb\xbf# coding: utf-8\n1' | 'eval'
+compile single b'\xef\xbb\xbf# coding: utf-8\n1' | 'single'
+eval b' \xef\xbb\xbf1' | 1
+exec b' \xef\xbb\xbf1' | SyntaxError ('unexpected indent', '<string>', 1, 1, ' \ufeff1\n', 1, -1)
+eval bytearray(b'\xef\xbb\xbf3') | 3
+exec bytearray(b'\xef\xbb\xbf3') | None
+compile exec bytearray(b'\xef\xbb\xbf3') | 'exec'
+compile eval bytearray(b'\xef\xbb\xbf3') | 'eval'
+compile single bytearray(b'\xef\xbb\xbf3') | 'single'
+Text eval '1+1' | 2
+Text exec '1+1' | None
+Text compile '1+1' | 1
+Text eval '\ufeff1+1' | SyntaxError ('invalid non-printable character U+FEFF', '<string>', 1, 1, '\ufeff1+1', 1, 1)
+Text exec '\ufeff1+1' | SyntaxError ('invalid non-printable character U+FEFF', '<string>', 1, 1, '\ufeff1+1', 1, 1)
+Text compile '\ufeff1+1' | SyntaxError ('invalid non-printable character U+FEFF', 'f', 1, 1, '\ufeff1+1', 1, 1)
+Text eval '1\x00' | SyntaxError ('source code string cannot contain null bytes', None, None, None, None, None, None)
+Text exec '1\x00' | SyntaxError ('source code string cannot contain null bytes', None, None, None, None, None, None)
+Text compile '1\x00' | SyntaxError ('source code string cannot contain null bytes', None, None, None, None, None, None)
+NUL '1\x00' | SyntaxError ('source code string cannot contain null bytes', None, None, None, None, None, None)
+NUL exec '1\x00' | SyntaxError ('source code string cannot contain null bytes', None, None, None, None, None, None)
+NUL compile '1\x00' | SyntaxError ('source code string cannot contain null bytes', None, None, None, None, None, None)
+NUL '\x00' | SyntaxError ('source code string cannot contain null bytes', None, None, None, None, None, None)
+NUL exec '\x00' | SyntaxError ('source code string cannot contain null bytes', None, None, None, None, None, None)
+NUL compile '\x00' | SyntaxError ('source code string cannot contain null bytes', None, None, None, None, None, None)
+NUL b'1\x00' | SyntaxError ('source code string cannot contain null bytes', None, None, None, None, None, None)
+NUL exec b'1\x00' | SyntaxError ('source code string cannot contain null bytes', None, None, None, None, None, None)
+NUL compile b'1\x00' | SyntaxError ('source code string cannot contain null bytes', None, None, None, None, None, None)
+NUL b'# coding: latin-1\n\x00' | SyntaxError ('source code string cannot contain null bytes', None, None, None, None, None, None)
+NUL exec b'# coding: latin-1\n\x00' | SyntaxError ('source code string cannot contain null bytes', None, None, None, None, None, None)
+NUL compile b'# coding: latin-1\n\x00' | SyntaxError ('source code string cannot contain null bytes', None, None, None, None, None, None)
+NUL bytearray(b'\x00') | SyntaxError ('source code string cannot contain null bytes', None, None, None, None, None, None)
+NUL exec bytearray(b'\x00') | SyntaxError ('source code string cannot contain null bytes', None, None, None, None, None, None)
+NUL compile bytearray(b'\x00') | SyntaxError ('source code string cannot contain null bytes', None, None, None, None, None, None)
+spec ' ' | ValueError 'Space not allowed in string format specifier'
+float spec ' ' | ' 1.5'
+int spec ' ' | ' 7'
+spec '+' | ValueError 'Sign not allowed in string format specifier'
+float spec '+' | '+1.5'
+int spec '+' | '+7'
+spec '-' | ValueError 'Sign not allowed in string format specifier'
+float spec '-' | '1.5'
+int spec '-' | '7'
+spec ' 5' | ValueError 'Space not allowed in string format specifier'
+float spec ' 5' | '  1.5'
+int spec ' 5' | '    7'
+spec '.' | ValueError 'Format specifier missing precision'
+float spec '.' | ValueError 'Format specifier missing precision'
+int spec '.' | ValueError 'Format specifier missing precision'
+spec '.a' | ValueError 'Format specifier missing precision'
+float spec '.a' | ValueError 'Format specifier missing precision'
+int spec '.a' | ValueError 'Format specifier missing precision'
+spec '.ak' | ValueError 'Format specifier missing precision'
+float spec '.ak' | ValueError 'Format specifier missing precision'
+int spec '.ak' | ValueError 'Format specifier missing precision'
+spec '>5.x' | ValueError 'Format specifier missing precision'
+float spec '>5.x' | ValueError 'Format specifier missing precision'
+int spec '>5.x' | ValueError 'Format specifier missing precision'
+spec '.,' | 's'
+float spec '.,' | '1.5'
+int spec '.,' | '7'
+spec '.3 ' | ValueError "Unknown format code '\\x20' for object of type 'str'"
+float spec '.3 ' | ValueError "Unknown format code '\\x20' for object of type 'float'"
+int spec '.3 ' | ValueError "Unknown format code '\\x20' for object of type 'int'"
+spec '+.' | ValueError 'Format specifier missing precision'
+float spec '+.' | ValueError 'Format specifier missing precision'
+int spec '+.' | ValueError 'Format specifier missing precision'
+spec '#' | ValueError 'Alternate form (#) not allowed in string format specifier'
+float spec '#' | '1.5'
+int spec '#' | '7'
+spec '=5' | ValueError "'=' alignment not allowed in string format specifier"
+float spec '=5' | '  1.5'
+int spec '=5' | '    7'
+spec '0=5' | ValueError "'=' alignment not allowed in string format specifier"
+float spec '0=5' | '001.5'
+int spec '0=5' | '00007'
+spec ',' | ValueError "Cannot specify ',' with 's'."
+float spec ',' | '1.5'
+int spec ',' | '7'
+spec '5,' | ValueError "Cannot specify ',' with 's'."
+float spec '5,' | '  1.5'
+int spec '5,' | '    7'
+spec 'z' | ValueError 'Negative zero coercion (z) not allowed in string format specifier'
+float spec 'z' | '1.5'
+int spec 'z' | ValueError 'Negative zero coercion (z) not allowed in integer format specifier'
+spec '->5' | '----s'
+float spec '->5' | '--1.5'
+int spec '->5' | '----7'
+spec 'z=5' | ValueError "'=' alignment not allowed in string format specifier"
+float spec 'z=5' | 'zz1.5'
+int spec 'z=5' | 'zzzz7'
+spec '+=5d' | ValueError "Unknown format code 'd' for object of type 'str'"
+float spec '+=5d' | ValueError "Unknown format code 'd' for object of type 'float'"
+int spec '+=5d' | '++++7'
+spec '+x' | ValueError "Unknown format code 'x' for object of type 'str'"
+float spec '+x' | ValueError "Unknown format code 'x' for object of type 'float'"
+int spec '+x' | '+7'
+spec 'zd' | ValueError "Unknown format code 'd' for object of type 'str'"
+float spec 'zd' | ValueError "Unknown format code 'd' for object of type 'float'"
+int spec 'zd' | ValueError 'Negative zero coercion (z) not allowed in integer format specifier'
+spec '  5' | ValueError "Invalid format specifier '  5' for object of type 'str'"
+float spec '  5' | ValueError "Invalid format specifier '  5' for object of type 'float'"
+int spec '  5' | ValueError "Invalid format specifier '  5' for object of type 'int'"
+spec '- 5' | ValueError "Invalid format specifier '- 5' for object of type 'str'"
+float spec '- 5' | ValueError "Invalid format specifier '- 5' for object of type 'float'"
+int spec '- 5' | ValueError "Invalid format specifier '- 5' for object of type 'int'"
+percent '%\xe9' | ValueError "unsupported format character '?' (0xe9) at index 1"
+percent 'ab%\xe9' | ValueError "unsupported format character '?' (0xe9) at index 3"
+percent '\U0001f600%\U0001f600' | ValueError "unsupported format character '?' (0x1f600) at index 2"
+percent '%y' | ValueError "unsupported format character 'y' (0x79) at index 1"
+percent '%\x1f' | ValueError "unsupported format character '\x1f' (0x1f) at index 1"
+percent '%\x7f' | ValueError "unsupported format character '?' (0x7f) at index 1"
+percent '%\n' | ValueError "unsupported format character '?' (0xa) at index 1"
+percent '%5.2y' | ValueError "unsupported format character 'y' (0x79) at index 4"
+percent '%(a)y' | ValueError "unsupported format character 'y' (0x79) at index 4"
+percent b'ab%y' | ValueError "unsupported format character 'y' (0x79) at index 3"
+percent b'%\x01' | ValueError "unsupported format character '\x01' (0x1) at index 1"
+index 'x' | TypeError "string indices must be integers, not 'str'"
+bytes index 'x' | TypeError 'byte indices must be integers or slices, not str'
+bytearray index 'x' | TypeError 'bytearray indices must be integers or slices, not str'
+tuple index 'x' | TypeError 'tuple indices must be integers or slices, not str'
+list index 'x' | TypeError 'list indices must be integers or slices, not str'
+index 1.5 | TypeError "string indices must be integers, not 'float'"
+bytes index 1.5 | TypeError 'byte indices must be integers or slices, not float'
+bytearray index 1.5 | TypeError 'bytearray indices must be integers or slices, not float'
+tuple index 1.5 | TypeError 'tuple indices must be integers or slices, not float'
+list index 1.5 | TypeError 'list indices must be integers or slices, not float'
+index None | TypeError "string indices must be integers, not 'NoneType'"
+bytes index None | TypeError 'byte indices must be integers or slices, not NoneType'
+bytearray index None | TypeError 'bytearray indices must be integers or slices, not NoneType'
+tuple index None | TypeError 'tuple indices must be integers or slices, not NoneType'
+list index None | TypeError 'list indices must be integers or slices, not NoneType'
+index (0,) | TypeError "string indices must be integers, not 'tuple'"
+bytes index (0,) | TypeError 'byte indices must be integers or slices, not tuple'
+bytearray index (0,) | TypeError 'bytearray indices must be integers or slices, not tuple'
+tuple index (0,) | TypeError 'tuple indices must be integers or slices, not tuple'
+list index (0,) | TypeError 'list indices must be integers or slices, not tuple'
+index 9 | IndexError 'string index out of range'
+bytes index 9 | IndexError 'index out of range'
+bytearray index 9 | IndexError 'bytearray index out of range'
+tuple index 9 | IndexError 'tuple index out of range'
+list index 9 | IndexError 'list index out of range'
+struct 'i\x00i' | error 'embedded null character'
+struct '\x00' | error 'embedded null character'
+struct 'i\x00\xe9' | UnicodeEncodeError "'ascii' codec can't encode character '\\xe9' in position 2: ordinal not in range(128)"
+struct b'i\x00' | error 'embedded null character'
+struct '\xe9\x00' | UnicodeEncodeError "'ascii' codec can't encode character '\\xe9' in position 0: ordinal not in range(128)"
+cast '\xe9' | UnicodeEncodeError "'ascii' codec can't encode character '\\xe9' in position 0: ordinal not in range(128)"
+cast '@\xe9' | UnicodeEncodeError "'ascii' codec can't encode character '\\xe9' in position 1: ordinal not in range(128)"
+cast 'z' | ValueError "memoryview: destination format must be a native single character format prefixed with an optional '@'"
+cast '\U0001f600' | UnicodeEncodeError "'ascii' codec can't encode character '\\U0001f600' in position 0: ordinal not in range(128)"
+format, short 10000 2215420332
+format, longer 4000 2696449538
+pattern, short 6561 1560171516
+template, short 6561 903177917
+template, longer 4000 3679610716

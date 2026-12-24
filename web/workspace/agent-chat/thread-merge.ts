@@ -297,28 +297,33 @@ export function mergeList3<T>(base: T[] | undefined, mine: T[], theirs: T[], key
   return flip ? mergeSeq(added, kept, key, (x, y) => pick(y, x)) : mergeSeq(kept, added, key, pick);
 }
 
-// (merged by their own rules below; every other field of a chat three ways, as a whole)
-const OWN = new Set(["id", "entries", "artifacts", "closed", "applied_seq", "agent_seq", "agent_instance", "agent_since", "agent_name", "agent_gap", "agent_runs", "agent", "queue", "removed", "reader"]);
+// (merged by their own rules below, the same in any order, so none needs the time it changed at (thread-store.ts's pieces);
+//  every other field of a chat three ways, as a whole. `queue` follows from the messages themselves, each with its last
+//  word (`v`); `removed` only ever grows; the runs' places (agent_seq, agent_since, agent_name, agent_gap, agent_runs, and
+//  agent_instance, the latest run) go by the agent's own numbers; the folders before the one now (omOld), and omBack's
+//  files till a later clear, are only ever added)
+export const OWN = new Set(["omBack", "omOld", "id", "entries", "artifacts", "closed", "applied_seq", "agent_seq", "agent_instance", "agent_since", "agent_name", "agent_gap", "agent_runs", "agent", "queue", "removed", "reader"]);
 
 // (an open model's working folder (web/agents/om/folder.ts): its name and the clear it was named at say one thing
 //  together, so they come from one copy; the folders before it (omOld, with the other copy's own) and the files of older
 //  ones opened again (omBack) are both copies')
-const FOLDER = ["omFolder", "omFolderAt"];
+export const FOLDER = ["omFolder", "omFolderAt"];
 /** When a clear ("Context cleared") was, by its own time, the same in every copy (its place among the entries may not be);
  *  -1: before any. */
 const clearAt = (entries: Entry[], id: unknown) => (id ? (entries.find((e): e is UserEntry => e.kind === "user" && e.id === id)?.time ?? -1) : -1);
 
 /** The copy whose working folder a merged chat has: the only one that changed it since the base; of two that did, or
  *  without a base, the one named at the later clear, then one that has a name, then the same one for both tabs (a tab that
- *  took its own would write over the other's, and that one over it, for ever). `old`: theirs, if it has one. */
-function folderSide(M: Record<string, unknown>, T: Record<string, unknown>, B: Record<string, unknown> | undefined, entries: Entry[], old: boolean): Record<string, unknown> {
+ *  took its own would write over the other's, and that one over it, for ever). `old`: theirs, if it has one. `later`: the
+ *  copy known to have been named last (thread-store.ts, byTime), named back to the base's too: it has it at one clear. */
+function folderSide(M: Record<string, unknown>, T: Record<string, unknown>, B: Record<string, unknown> | undefined, entries: Entry[], old: boolean, later?: "mine" | "theirs"): Record<string, unknown> {
   const has = (x: Record<string, unknown>) => FOLDER.some((k) => x[k] !== undefined);
   const changed = (x: Record<string, unknown>) => FOLDER.some((k) => !same(x[k], B?.[k]));
-  if (!changed(M)) return T;
-  if (!changed(T)) return M;
-  if (old) return B ? M : has(T) ? T : M;
-  const rank = (x: Record<string, unknown>) => [clearAt(entries, x.omFolderAt), String(x.omFolderAt ?? ""), x.omFolder ? 1 : 0, canon(FOLDER.map((k) => x[k] ?? null))];
-  return cmp(rank(M), rank(T)) > 0 ? M : T;
+  if (!changed(M) && later !== "mine") return T;
+  if (!changed(T) && later !== "theirs") return M;
+  if (old && !later) return B ? M : has(T) ? T : M;
+  const rank = (x: Record<string, unknown>) => [clearAt(entries, x.omFolderAt), String(x.omFolderAt ?? ""), ...(later ? [] : [x.omFolder ? 1 : 0, canon(FOLDER.map((k) => x[k] ?? null))])];
+  return (cmp(rank(M), rank(T)) || (later === "mine" ? 1 : -1)) > 0 ? M : T;
 }
 type Back = { at: string; paths: string[] };
 /** The files of older folders the person opened again since a clear: of the later one, in either copy (a file is only ever
@@ -335,6 +340,19 @@ function backOf(m: unknown, t: unknown, entries: Entry[]): Back | undefined {
   return { at, paths: [...all].sort((x, y) => (by(x) < by(y) ? -1 : 1)) };
 }
 
+const turnTimes = (entries: Entry[]) => new Map(entries.map((e) => (e.kind === "turn" ? [e.turn_id, e.started || 0] : ["", 0])));
+/** Which of two copies of an artifact an agent wrote last, by the turns and the events that wrote them: above 0, x; 0, not
+ *  known (one the person opened or changed, or from before events were numbered). A tab that reads the agent's log again
+ *  writes an old one anew, so when it did says nothing. */
+export function writtenLast(entries: Entry[]): (x: Artifact | undefined, y: Artifact | undefined) => number {
+  let at: Map<string, number> | undefined;
+  return (x, y) => {
+    if (x?.seq === undefined || y?.seq === undefined) return 0;
+    const a = (at ??= turnTimes(entries)).get(x.turn_id), b = at.get(y.turn_id);
+    return a === undefined || b === undefined ? 0 : cmp([a, x.turn_id, x.seq], [b, y.turn_id, y.seq]);
+  };
+}
+
 /** Every folder either copy has named, but the one the merged chat has now: each is one the agent isn't told of after a
  *  clear, whichever copy named it. As they are when both copies say the same; else in an order that is the same for both tabs. */
 function oldOf(M: Record<string, unknown>, T: Record<string, unknown>, now: unknown): string[] | undefined {
@@ -346,8 +364,9 @@ function oldOf(M: Record<string, unknown>, T: Record<string, unknown>, now: unkn
 
 /** One chat from two copies of it: `mine` (this tab's), `theirs` (the store's, or another tab's), and `base`, the copy
  *  this tab last read or wrote (undefined: none). A new object; the inputs are unchanged, but the result shares their
- *  parts. `old`: `mine` is a copy from elsewhere (a page before this one, a tab gone): of a field nothing ranks, theirs. */
-export function mergeThread(base: Thread | undefined, mine: Thread, theirs: Thread, old = false): Thread {
+ *  parts. `old`: `mine` is a copy from elsewhere (a page before this one, a tab gone): of a field nothing ranks, theirs.
+ *  `folder`: whose working folder was named last, if that is known (folderSide). */
+export function mergeThread(base: Thread | undefined, mine: Thread, theirs: Thread, old = false, folder?: "mine" | "theirs"): Thread {
   // (what a tool was given and isn't kept: a copy written by an earlier page may still have it)
   mine = withoutWithheld(mine); theirs = withoutWithheld(theirs);
   const out: Record<string, unknown> = { id: mine.id };
@@ -366,13 +385,13 @@ export function mergeThread(base: Thread | undefined, mine: Thread, theirs: Thre
     return rest;
   };
   for (const k of keys) {
-    if (OWN.has(k) || FOLDER.includes(k) || k === "omOld" || k === "omBack") continue;
+    if (OWN.has(k) || FOLDER.includes(k)) continue;
     const m = field(M, k), t = field(T, k), b = field(B, k), mc = !B || !same(m, b), tc = !B || !same(t, b);
     const v = mc && tc ? (old ? (B ? m : t !== undefined ? t : m) : either(m, t)) : mc ? m : t;
     if (v !== undefined) out[k] = v;
   }
-  const folder = folderSide(M, T, B, entries, old);
-  for (const k of FOLDER) if (folder[k] !== undefined) out[k] = folder[k];
+  const side = folderSide(M, T, B, entries, old, folder);
+  for (const k of FOLDER) if (side[k] !== undefined) out[k] = side[k];
   const before = oldOf(M, T, out.omFolder);
   if (before) out.omOld = before;
   const back = backOf(M.omBack, T.omBack, entries);
@@ -383,7 +402,7 @@ export function mergeThread(base: Thread | undefined, mine: Thread, theirs: Thre
   for (const [k, r] of runsOf(mine)) { const o = runs.get(k); runs.set(k, o ? mergeRun(r, o) : r); }
   putRuns(out, runs);
   // (an artifact changed in both: the one of the later turn, then of the later event of it)
-  const turnAt = new Map(entries.map((e) => (e.kind === "turn" ? [e.turn_id, e.started || 0] : ["", 0])));
+  const turnAt = turnTimes(entries);
   out.artifacts = mergeList3<Artifact>(base?.artifacts, mine.artifacts ?? [], theirs.artifacts ?? [], (a) => a.id, (x, y) => cmp([turnAt.get(x.turn_id) ?? -1, x.turn_id, x.seq ?? 0], [turnAt.get(y.turn_id) ?? -1, y.turn_id, y.seq ?? 0]), old);
   if (mine.closed || theirs.closed) out.closed = mergeList3<string>(base?.closed, mine.closed ?? [], theirs.closed ?? [], (x) => x, undefined, old);
   out.applied_seq = Math.max(mine.applied_seq || 0, theirs.applied_seq || 0);

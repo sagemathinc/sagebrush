@@ -1819,6 +1819,9 @@ class PadicMatrix:
 
     __copy__ = copy
 
+    def __bool__(self):
+        return not self.is_zero()
+
     def is_zero(self):
         return all(x.is_zero() for r in self._rows for x in r)
 
