@@ -82,6 +82,8 @@ try {
     })()`);
     await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next&chat` });
     if (!(await until(`location.pathname === '/agents/' && document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!window.__sbFind`))) throw new Error("the page didn't load");
+    // (…and the chat drawn: its Turns list, or its log)
+    if (!(await until(`document.body.classList.contains('reader-list') ? document.querySelectorAll('#reader-list .rl-row').length === 3 : !!document.querySelector('#log .turn')`))) throw new Error("the chat wasn't drawn");
     await sleep(300);
   };
   const key = async (key, code, vk, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers }); };
@@ -94,7 +96,11 @@ try {
     return { open: s.open, count: s.count, entry: s.current?.entry, part: s.current?.part, label: document.querySelector('.sb-find-count').textContent, marks: (CSS.highlights?.get('sb-find-cur')?.size ?? 0) + (CSS.highlights?.get('sb-find')?.size ?? 0),
       inView: !!r && r.height > 0 && r.top >= b.top && r.bottom <= b.bottom, list: document.body.classList.contains('reader-list'), turn: window.__sbFind.openTurn(), unread: document.querySelectorAll('#reader-list .rl-row.unread').length };
   })()`);
-  const find = async (words) => { await click(".sb-find-btn"); await type(FIND, words); await until(`window.__sbFind.state().query === ${JSON.stringify(words)}`, 5000); await sleep(600); };
+  /** `look`, once it is as `done` says; as it is after 10 seconds, if it never is. */
+  const when = async (done) => { let l; const t = Date.now(); do { l = await look(); if (done(l)) break; await sleep(50); } while (Date.now() - t < 10_000); return l; };
+  const searched = (words) => until(`window.__sbFind.state().query === ${JSON.stringify(words)}`);
+  /** The words searched, and their first match shown (or none said to be there). */
+  const find = async (words) => { await click(".sb-find-btn"); await type(FIND, words); await searched(words); return when((l) => (l.count ? l.inView : l.label === "No results")); };
 
   // ---- find, from the Turns list
   await open("turns");
@@ -102,29 +108,29 @@ try {
     const l0 = await look();
     const row = await ev(`document.querySelector('#reader-list .rl-row[data-id="u:u3"]')?.textContent ?? ""`);
     ok("ST-sign-in", l0.list && /sign-in expired/.test(row) && !/RAW ERROR/.test(row), "a turn that ended with a sign-in error: its row says it in the page's words, as the chat does", row);
-    await find("goalpost");
-    const g = await look();
+    const g = await find("goalpost");
     ok("ST-find-scrolls", g.turn === "u:u1" && g.label === "1 of 1" && g.inView, "found at the end of a long turn, from the list: the turn opened, and the match in view", g);
     await type(FIND, "kiwi");
-    await sleep(700);
-    const k = await look();
+    await searched("kiwi");
+    const k = await when((l) => l.turn === "u:u2" && l.inView);
     await click("#reader-bar .rb-mark");
+    await when((l) => l.list && l.unread === 1);
+    // (and it stays so: the open find bar searches the chat again as it's drawn)
     await sleep(700);
     const u = await look();
     ok("ST-mark-unread", k.turn === "u:u2" && u.open && u.list && !u.turn && u.unread === 1, "Mark unread with the find bar open: the list, that turn still unread", { k, u });
     await ev(`document.querySelector('${FIND}').focus()`);
     await key("Enter", "Enter", 13);
-    await sleep(300);
-    const again = await look();
+    const again = await when((l) => l.turn === "u:u2" && l.inView);
     ok("ST-find-again", again.turn === "u:u2" && again.inView, "…Enter in the find bar goes to it again", again);
     // (back to the list and the bar closed at once, before the chat drawn again was searched again)
     await ev(`(document.querySelector('#reader-bar .rb-back').click(), document.querySelector('.sb-find button[aria-label="Close find"]').click(), true)`);
+    await when((l) => l.list && !l.open);
     await sleep(500);
     const c1 = await look();
     // (typed, and closed before the search began)
     await click(".sb-find-btn");
-    await sleep(300);
-    const before = await look();
+    const before = await when((l) => l.open);
     await ev(`(document.querySelector('#reader-bar:not([hidden]) .rb-back')?.click(), true)`);
     await ev(`(() => { const i = document.querySelector('${FIND}'); i.value = 'goalpost'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return true; })()`);
     await sleep(500);
@@ -135,22 +141,20 @@ try {
   // ---- the Turns button's keys: j, then o; j, then Enter
   await open("turns");
   {
-    const press = async (k, code, vk) => {
+    const press = async (k, code, vk, turn) => {
       await ev(`(document.querySelector('#reader-bar:not([hidden]) .rb-back')?.click(), document.querySelector('.rd-toggle [data-view=turns]').focus(), true)`);
       await key("j", "KeyJ", 74);
       await key(k, code, vk);
-      await sleep(200);
-      return look();
+      return when((l) => l.turn === turn && !l.list);
     };
-    const o = await press("o", "KeyO", 79), e = await press("Enter", "Enter", 13);
+    const o = await press("o", "KeyO", 79, "u:u1"), e = await press("Enter", "Enter", 13, "u:u2");
     ok("ST-keys", o.turn === "u:u1" && !o.list && e.turn === "u:u2" && !e.list, "the focus on the Turns button: j selects, o (or Enter) opens", { o, e });
   }
 
   // ---- the same words again, the chat gone on meanwhile
   await open("split");
   {
-    await find("plum");
-    const none = await look();
+    const none = await find("plum");
     await click(".sb-find button[aria-label='Close find']");
     await ev(`(document.querySelector('#editor textarea')?.focus(), true)`);
     if (!(await ev(`!!document.querySelector('#editor textarea')`))) {
@@ -162,15 +166,14 @@ try {
     await key("Enter", "Enter", 13, 8);
     await until(`document.querySelectorAll('#log .turn').length >= 2 && document.querySelector('#stop').hidden`);
     await click(".sb-find-btn");
-    await sleep(300);
-    const some = await look();
+    const some = await when((l) => l.open && l.count >= 1);
     ok("ST-find-reopened", none.label === "No results" && some.open && some.count >= 1 && /^\d+ of \d+$/.test(some.label), "the bar opened again on the same words: what was said since is found", { none, some });
   }
 
   // ---- Search chats: a result opens at its own place
   await open("turns");
-  const search = async (words) => { await key("F", "KeyF", 70, 2 | 8); await type(SEARCH, words); await until(`window.__sbFind.search().query === ${JSON.stringify(words)}`, 5000); await sleep(100); };
-  const hit = async (chatId, k) => { await ev(`(document.querySelectorAll('.sb-cs-group[data-chat="${chatId}"] .sb-cs-hit')[${k}].click(), true)`); await until(`window.__sbFind.state().thread === ${JSON.stringify(chatId)}`, 5000); await sleep(600); return look(); };
+  const search = async (words) => { await key("F", "KeyF", 70, 2 | 8); await type(SEARCH, words); await until(`window.__sbFind.search().query === ${JSON.stringify(words)}`); await sleep(100); };
+  const hit = async (chatId, k) => { await ev(`(document.querySelectorAll('.sb-cs-group[data-chat="${chatId}"] .sb-cs-hit')[${k}].click(), true)`); await until(`window.__sbFind.state().thread === ${JSON.stringify(chatId)}`); return when((l) => l.inView); };
   {
     await search("kiwi");
     const two = await hit("split", 1);
@@ -187,7 +190,7 @@ try {
   // ---- Search chats from Home: a result in the chat shown before Home, and one in another chat, each show their chat
   {
     const place = () => ev(`({ home: document.body.classList.contains('file-main'), chat: new URL(location.href).searchParams.get('chat'), thread: window.__sbFind.state().thread })`);
-    const from = async (words, chatId) => { await ev(`(document.getElementById('brand').click(), true)`); await until(`document.body.classList.contains('file-main')`, 5000); await search(words); const l = await hit(chatId, 0); return { ...(await place()), count: l.count, inView: l.inView }; };
+    const from = async (words, chatId) => { await ev(`(document.getElementById('brand').click(), true)`); await until(`document.body.classList.contains('file-main')`); await search(words); const l = await hit(chatId, 0); return { ...(await place()), count: l.count, inView: l.inView }; };
     await open("split");
     const same = await from("kiwi", "split"), other = await from("mango", "notes");
     ok("ST-search-home", !same.home && same.chat === "split" && same.inView && !other.home && other.chat === "notes" && other.inView, "Search chats from Home: the result's chat is shown, at its place, the chat of before Home too", { same, other });
@@ -196,21 +199,19 @@ try {
   // ---- Search chats where its place is folded or away
   const where = () => ev(`(() => { const i = document.querySelector('${SEARCH}'), r = i.getBoundingClientRect(); return { open: window.__sbFind.search().open, w: r.width, focus: document.activeElement === i, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, hit: document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === i }; })()`);
   const seen = (w) => w.open && w.w > 60 && w.focus && w.inside && w.hit;
+  const box = async () => { let w; const t = Date.now(); do { w = await where(); if (seen(w)) break; await sleep(50); } while (Date.now() - t < 10_000); return w; };
   {
     await open("split");
     await click("#side-agents .sec-h");
     await key("F", "KeyF", 70, 2 | 8);
-    await sleep(300);
-    const folded = await where();
+    const folded = await box();
     await open("split");
     await click("#sidetoggle");
     await key("F", "KeyF", 70, 2 | 8);
-    await sleep(300);
-    const away = await where();
+    const away = await box();
     await open("split", 700);
     await key("F", "KeyF", 70, 2 | 8);
-    await sleep(400);
-    const narrow = await where();
+    const narrow = await box();
     ok("ST-search-shown", seen(folded) && seen(away) && seen(narrow), "Ctrl+Shift+F with the section folded, the sidebar hidden, or in a narrow window: the search box shown, with the focus", { folded, away, narrow });
   }
   ok("ST-exceptions", exceptions.length === 0, "no exception on the page", exceptions);
