@@ -334,26 +334,38 @@ function expression(code: string): string {
   return preparseNumbers(L);
 }
 
-/** The whole preparser, on a module's source. */
-export function preparse(source: string): string {
-  // (nothing to do without digits, .., R.<x> or f(x) = ...; and a NUL, which Python refuses, is the placeholders')
-  if (!/\.\.|\d|\.<|\)\s*=(?!=)/.test(source) || source.includes("\0")) return source;
+/** The source with each piece of its code, the fields' too, rewritten by f; strings and comments stay (null: f-strings
+ *  nested past Python's limit).  k is 0 for the source's own code. */
+function rewrite(source: string, f: (c: Code, k: number) => string): string | null {
   const all = readCode(source);
-  if (!all) return source;
+  if (!all) return null;
   // (inner fields first, so each one's text is made once from theirs, without recursion)
   const done = new Map<Code, string>();
   for (let k = all.length - 1; k >= 0; k--) {
-    const { text, lits, quotes, nested } = all[k];
-    let L = expression(text);
-    if (nested) L = requote(L, quotes);
-    // (a line ends where Python's does, at a carriage return too; the ends are every second piece)
-    if (k === 0) L = L.split(/(\r\n|[\r\n])/).map((line, i) => (i % 2 ? line : calculus(generators(line, lits), lits))).join("");
-    done.set(all[k], L.replace(/\0(\d+)\0/g, (_, n: string) => {
+    const { lits } = all[k];
+    done.set(all[k], f(all[k], k).replace(/\0(\d+)\0/g, (_, n: string) => {
       const lit = lits[+n];
       return typeof lit === "string" ? lit : lit.parts.map((p) => (typeof p === "string" ? p : done.get(p)!)).join("");
     }));
   }
   return done.get(all[0])!;
+}
+
+/** The source with f applied to its code, not to its strings and comments (each a placeholder \0N\0 in what f gets). */
+export function mapCode(source: string, f: (code: string) => string): string {
+  return source.includes("\0") ? source : rewrite(source, (c) => f(c.text)) ?? source;
+}
+
+/** The whole preparser, on a module's source. */
+export function preparse(source: string): string {
+  // (nothing to do without digits, .., R.<x> or f(x) = ...; and a NUL, which Python refuses, is the placeholders')
+  if (!/\.\.|\d|\.<|\)\s*=(?!=)/.test(source) || source.includes("\0")) return source;
+  return rewrite(source, ({ text, lits, quotes, nested }, k) => {
+    const L = expression(text);
+    if (nested) return requote(L, quotes);
+    // (a line ends where Python's does, at a carriage return too; the ends are every second piece)
+    return k ? L : L.split(/(\r\n|[\r\n])/).map((line, i) => (i % 2 ? line : calculus(generators(line, lits), lits))).join("");
+  }) ?? source;
 }
 
 /** The strings the preparser added to a field, RealNumber('1.5'), in a quote none of the f-strings around it ends

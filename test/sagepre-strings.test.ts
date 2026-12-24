@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { preparse } from "../src/sagepre";
+import { mapCode, preparse } from "../src/sagepre";
 import { PyScanner } from "../src/py-scan";
 import { magicSyntax } from "../src/magic-syntax";
 import { helpSyntax } from "../src/help-syntax";
@@ -260,4 +260,11 @@ test("magics, help lines and the renamer read the same strings", () => {
     const src = 'a = 1\nprint(f"{f"{a!a:a>{a}} a"} a {d["a"]}{a}")';
     assert.equal(renameInCell(src, "a", "b", { mode, from: "all" } as any), 'b = 1\nprint(f"{f"{b!a:a>{b}} a"} a {d["a"]}{b}")', mode);
   }
+});
+
+test("mapCode rewrites code and the code in fields, never a string or a comment", () => {
+  const f = (s: string) => mapCode(s, (c) => c.replace(/\^/g, "**"));
+  assert.equal(f(`x^2 + "a^b" # c^d`), `x**2 + "a^b" # c^d`);
+  assert.equal(f(`f"{x^2} ^ {y:{w^2}^5}"`), `f"{x**2} ^ {y:{w**2}^5}"`);
+  assert.equal(f("x^2\0"), "x^2\0"); // (Python refuses a NUL)
 });
