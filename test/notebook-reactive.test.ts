@@ -389,6 +389,19 @@ test("a Run that waited doesn't run a text another program wrote meanwhile, nor 
     assert.match(two.note("c1")!, /a cell it needs changed/);
     assert.equal(two.r.submitted("c0"), "a = 0");
   }
+  // a stale cell above it, registered as it was: brought along by the Run too
+  const old = await make(["a = 1", "b = a", "c = 1"]);
+  p = old.r.run(["c1"]);
+  old.write(0, "a = 666");
+  rep = await p;
+  assert.deepEqual([rep.ran, rep.notRun?.sort()], [[], ["c0", "c1"]]);
+  // (one that ran and is up to date isn't run again: its value is what the person saw)
+  const done = await make(["a = 1", "b = a"]);
+  await done.r.run(["c0"]);
+  p = done.r.run(["c1"]);
+  done.write(0, "a = 666");
+  assert.deepEqual((await p).ran, ["c1"]);
+  assert.equal(done.r.submitted("c0"), "a = 1");
   // Run all: the others run; `seen`: taken before the call
   const all = await make(["a = 1", "b = a", "c = 1"]);
   p = all.r.runAll();

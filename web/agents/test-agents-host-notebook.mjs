@@ -165,10 +165,13 @@ try {
   await run("q3");
   await run("q2"); // (and q1 before it)
   await run("q4");
-  await onHost(() => /NameError/.test(readFileSync(file, "utf8"))); // (what ran before is saved)
   await sleep(1000);
   inFile((l) => l.map((c) => { const k = ["q1", "q3"].find((x) => isCell(x)(c)); return k ? { ...c, source: sneaky(k) } : c; }));
-  await until(`!!${withText(sneaky("q3"))} && !!${withText(sneaky("q1"))}`, 15000);
+  // (shown in place, or asked about first: while a cell runs the page may have something unsaved)
+  const reload = `[...document.querySelectorAll("#artifacts button")].find((b) => b.textContent === "Reload theirs" && b.offsetParent)`, both = `!!${withText(sneaky("q3"))} && !!${withText(sneaky("q1"))}`;
+  await until(`!!${reload} || (${both})`, 15000);
+  if (await ev(`!!${reload}`)) await press(reload);
+  await until(both, 15000);
   writeFileSync(join(home, "proj", "go1"), "");
   ok("HN-waiting-others", await seen(`${out("q4")}.trim() === "untouched"`, 20000), "a waiting Run whose cell nobody changed runs", await ev(out("q4")));
   await sleep(1500);

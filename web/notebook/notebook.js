@@ -1503,7 +1503,7 @@ export function createNotebook(root, opts = {}) {
             return report;
           }))
         .finally(() => { sayUpstream(cell, null); if (cell.waitingRun) { cell.waitingRun = false; unqueue(cell); } })
-        .then(async (report) => { if (report) await saySkipped(cell); return report; });
+        .then(async (report) => { if (report && !report.notRun?.includes(cell.id)) await saySkipped(cell); return report; });
     }
     if (remoteRuns()) { appendText(cell.out, REMOTE_NEEDS_REACTIVE, true); return Promise.resolve(); }
     return execCell(cell, cell.ta.value, [], null, extra);

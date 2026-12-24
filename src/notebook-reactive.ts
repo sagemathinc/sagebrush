@@ -256,6 +256,8 @@ export interface RunReport {
   cancelled: string[];
   /** cells with errors that keep them out of the graph's runs */
   errors: Record<string, CellError[]>;
+  /** cells the Run left alone, with why: a text another program wrote after it was pressed (Seen), and what needs it */
+  notRun?: string[];
 }
 
 type Registered = Registration;
@@ -486,15 +488,16 @@ export class Reactive {
     return this.host.elsewhere ? new Map(this.host.cells().map((c) => [c.id, { code: c.code, version: c.version }])) : undefined;
   }
 
-  // Of the cells a Run covers (`ids`), those not to run: each whose text another program wrote since the Run was
-  // pressed, and what needs one, by the texts as they were then or as they are now.
+  // Of the cells a Run covers (`ids`, and the stale ones above them, which it runs first), those not to run: each whose
+  // text another program wrote since the Run was pressed, and what needs one, by the texts as they were then or are now.
   private async unseen(ids: string[], cells: CellInfo[], seen: Seen): Promise<{ changed: Set<string>; blocked: Set<string> }> {
-    const covered = new Set(ids);
-    const changed = new Set(cells.filter((c) => covered.has(c.id) && c.version && this.host.elsewhere!(c.version) && seen.get(c.id)?.version !== c.version).map((c) => c.id));
-    if (!changed.size) return { changed, blocked: changed };
-    const then = cells.map((c) => ({ ...c, code: seen.get(c.id)?.code ?? c.code }));
-    const blocked = new Set([...(await this.graphNow(ids, then)).closure(changed), ...(await this.graphNow(ids, cells)).closure(changed)]);
-    return { changed, blocked: new Set(ids.filter((id) => blocked.has(id))) };
+    const theirs = cells.filter((c) => c.version && this.host.elsewhere!(c.version) && seen.get(c.id)?.version !== c.version);
+    if (!theirs.length) return { changed: new Set(), blocked: new Set() };
+    const then = await this.graphNow(ids, cells.map((c) => ({ ...c, code: seen.get(c.id)?.code ?? c.code })));
+    const covered = new Set([...ids, ...[...then.closure(ids, { children: false })].filter((id) => this.stale.has(id))]);
+    const changed = new Set(theirs.map((c) => c.id).filter((id) => covered.has(id)));
+    const needs = changed.size ? new Set([...then.closure(changed), ...(await this.graphNow([...ids, ...changed], cells)).closure(changed)]) : changed;
+    return { changed, blocked: new Set([...covered].filter((id) => needs.has(id))) };
   }
 
   /**
@@ -917,7 +920,7 @@ export class Reactive {
       ids = ids.filter((id) => !blocked.has(id));
       pending = pending.filter((id) => !blocked.has(id));
       waiting = waiting.filter((id) => !blocked.has(id));
-      if (notRun.length && !ids.length) return this.report([], notRun, [], []);
+      if (notRun.length && !ids.length) return { ...this.report([], notRun, [], []), notRun };
     }
     this.asNow = waiting.length && ids.length ? await this.graphNow([...ids, ...pending], cells) : null;
     if (this.asNow) {
@@ -1078,7 +1081,7 @@ export class Reactive {
       return this.report([], optional, [], []);
     }
     const report = await this.execute(required, optional, budget, all, false, this.host.executeWave ? initialForget : null);
-    return notRun.length ? { ...report, stale: [...new Set([...report.stale, ...notRun])] } : report;
+    return notRun.length ? { ...report, stale: [...new Set([...report.stale, ...notRun])], notRun } : report;
   }
 
   // `initialForget` (a host that sends waves only): the names to delete before anything runs, deferred to here so
