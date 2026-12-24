@@ -1392,14 +1392,18 @@ def _legendre(n, x):
 
 
 def _lpmv(m, v, x):
-    if abs(x) > 1 and (m != 0 or _math.isinf(x) or x < 0 and v != _math.floor(v)):
+    if abs(x) > 1 and (m != 0 or x < 0 and v != _math.floor(v)):
         return _NAN
     if v != _math.floor(v) or m != _math.floor(m):
         raise _S.NotCovered("a non-integer degree or order")
     if v < 0:
         v = -v - 1
     if m == 0 and abs(x) > 1:
-        return _legendre(v, x)  # (a polynomial, at every x)
+        # (a polynomial, at every x; by abs(x), where no two terms of the recurrence cancel, past the doubles too)
+        if _math.isinf(v):
+            return _INF if x > 0 else _NAN  # (SciPy's)
+        r = _legendre(v, abs(x))
+        return -r if x < 0 and v % 2 == 1 else r
     return float(_S.assoc_legendre_p(int(v), int(m), x))
 
 
@@ -1416,7 +1420,8 @@ def _legendre_work(n, x):
 
 
 eval_legendre = _ufunc("eval_legendre", 2, _guard("eval_legendre", _legendre), work=_legendre_work)
-lpmv = _ufunc("lpmv", 3, _guard("lpmv", _lpmv))
+lpmv = _ufunc("lpmv", 3, _guard("lpmv", _lpmv),
+              work=lambda m, v, x: _legendre_work(v, x) if m == 0 and abs(x) > 1 else (0, ""))
 
 
 # Integer loops of scipy.special.orthogonal_eval. The order of the

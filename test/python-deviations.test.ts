@@ -243,9 +243,15 @@ test("SciPy: moments of Booleans, and of narrow truncated normal distributions",
     "print([bool(getattr(stats, f)(x) == getattr(stats, f)(y)) for f in ('skew', 'kurtosis', 'skewtest', 'kurtosistest', 'normaltest')])",
     "for a, b in ((-30, -20), (100, np.inf)):",
     "    for v in stats.truncnorm.stats(a, b, moments='sk'): print(float(v))",
+    "m = stats.truncnorm.moment",
+    "for v in (m(3, 0, 1e-4), m(4, 0, 1e-6), m(3, 1, 1 + 1e-9), m(4, 2, 2.00001), m(4, 1e5, np.inf), m(5, 100, 101, loc=-100), m(51, -20, 30), -m(51, -30, 20), m(151, -39, 45)): print(float(v))",
+    "print(float(stats.truncnorm.stats(1, 1 + 1e-15, moments='k')))",
+    "from scipy.special import lpmv; print(float(lpmv(0, 30, 1e200) == np.inf)); print(float(lpmv(0, 3, -np.inf) == -np.inf))",
   ].join("\n")).split("\n");
   assert.equal(out.splice(2, 1)[0], "[True, True, True, True, True]");
   // the exact values: (1 - 2p)/sqrt(pq) and (1 - 6pq)/(pq) with p = 0.6, and integrals to 40 digits
-  const exact = [-0.2 / Math.sqrt(0.24), -0.44 / 0.24, -1.98541603870586363, 5.88423949707414076, 1.99940068898673495, 5.99520706756855766];
+  const exact = [-0.2 / Math.sqrt(0.24), -0.44 / 0.24, -1.98541603870586363, 5.88423949707414076, 1.99940068898673495, 5.99520706756855766,
+    2.4999999958333336e-13, 1.9999999999996187e-25, 1.0000000015000001, 16.000160000266664, 1.0000000004e20, 1.1976042522152277e-8,
+    7.0983198582735555e-23, 7.0983198582735555e-23, 1.0584498964091390e-92, -1.2, 1, 1];
   out.map(Number).forEach((v, i) => assert.ok(Math.abs(v - exact[i]) < 1e-9 * Math.abs(exact[i]), `${i}: ${v}`));
 });

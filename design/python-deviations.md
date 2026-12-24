@@ -485,11 +485,17 @@ Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keep
 | `skewtest(x).pvalue`, `kurtosistest(x).pvalue` | `0.0`, `4.5e-25` | `0.4677...`, `0.0057...` |
 | `truncnorm.stats(-30, -20, moments="k")` | `5.8836...` | `5.8842...` |
 | `truncnorm.stats(100, np.inf, moments="sk")` | `2.17...`, `-1732...` | `1.9994...`, `5.9952...` |
+| `truncnorm.moment(3, 0, 1e-4)`, `moment(3, 1, 1 + 1e-9)` | `8.7e-12`, `nan` | `2.5e-13`, `1.0000000015` |
+| `truncnorm.moment(4, 1e5, np.inf)` | `nan` | `1.0000000004e20` |
+| `truncnorm.moment(5, 100, 101, loc=-100)` | `0.00177` | `1.1976...e-8` |
+| `truncnorm.moment(51, -20, 30)`, `moment(151, -39, 45)` | `5.1e-43`, `0.0` | `7.0983...e-23`, `1.0584...e-92` |
+| `scipy.special.lpmv(0, 30, 1e200)` | `nan` | `inf` |
 
 SciPy casts the exponents 3 and 4 to Boolean, which makes them 1, and divides rounding errors. Sagebrush's numbers are
 those of the same data as the numbers 0 and 1, which SciPy gives too: with $p = 6/10$ the skewness is
 $(1-2p)/\sqrt{p(1-p)}$ and the excess kurtosis $(1-6p(1-p))/(p(1-p))$. For `truncnorm` SciPy adds terms at the two ends
-that cancel; Sagebrush integrates the central moments.
+that cancel, and expands the moments about `loc` in powers of it; Sagebrush integrates the central moments, and
+$(\mathrm{loc} + \mathrm{scale}\,x)^n$ itself.
 
 The reference is SciPy 1.18.1.
 

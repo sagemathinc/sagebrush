@@ -2299,6 +2299,13 @@ def _normal_logmass(a, b):
                         x + np.log(-np.expm1(y - x)))
 
 
+def _in_blocks(f, *arrs):
+    """f's results on 1-D arrays, 2,000 elements at a time: it holds 1,000 points for each"""
+    arrs = np.broadcast_arrays(*[np.atleast_1d(np.asarray(v, dtype=float)) for v in arrs])
+    parts = [f(*[v[i:i + 2000] for v in arrs]) for i in range(0, max(arrs[0].size, 1), 2000)]
+    return tuple([np.concatenate(p) for p in zip(*parts)])
+
+
 class _truncnorm_gen(rv_continuous):
     def _fitstart(self, data):
         from _scipy_rv import fit_start
@@ -2309,36 +2316,62 @@ class _truncnorm_gen(rv_continuous):
         return (np.log(np.sqrt(2*np.pi*np.e) * z)
                 + (a*norm._pdf(a) - b*norm._pdf(b)) / (2*z))
 
-    def _stats(self, a, b):
+    def _stats(self, a, b, moments="mvsk"):
         # Boundary terms in the first two moments, including infinite limits.
         pa, pb = self._pdf(a, a, b), self._pdf(b, a, b)
         mu = pa - pb
         with np.errstate(invalid="ignore"):
             var = 1 + (np.where(pa == 0, 0., (a-mu)*pa) - np.where(pb == 0, 0., (b-mu)*pb))
-        # (the central moments of the density itself: these terms would cancel in them on a narrow interval)
-        x, p = self._mass(a, b)
-        d = x - np.sum(x*p, axis=-1, keepdims=True)
-        m2, m3, m4 = (np.sum(d**k*p, axis=-1) for k in (2, 3, 4))
-        return mu, var, np.where(a == -b, 0., m3 / m2**1.5), m4 / m2**2 - 3
+        if "s" not in moments and "k" not in moments:
+            return mu, var, None, None
 
-    def _mass(self, a, b):
-        """Points of the interval, on a last axis, and their probabilities: Gauss's rule of 20 points on 50 parts of
-        it, cut where the density is below the doubles' part of its largest value."""
-        a, b = np.broadcast_arrays(np.asarray(a, dtype=float), np.asarray(b, dtype=float))
+        # (these terms would cancel in the central moments on a narrow interval: they are the density's own, in units of
+        # the interval's width)
+        def shape(a, b):
+            near, width, u, p = self._points(a, b)
+            p = p / np.sum(p, axis=-1, keepdims=True)
+            d = u - np.sum(u*p, axis=-1, keepdims=True)
+            m2, m3, m4 = (np.sum(d**k*p, axis=-1) for k in (2, 3, 4))
+            return np.where(a == -b, 0., m3 / m2**1.5), m4 / m2**2 - 3
+
+        return mu, var, *_in_blocks(shape, a, b)
+
+    def _points(self, a, b):
+        """near, width, u, p: near is the interval's point of largest density, near + width*u points of it (on a last axis) and
+        width*p their masses, for a density of 1 at near. Gauss's rule of 20 points on 50 parts of the interval, cut where the
+        density is below the doubles."""
         near = np.where(a > 0, a, np.where(b < 0, b, 0.))
-        far = 1490. / (np.sqrt(near**2 + 1490.) + np.abs(near))  # (from near: x**2/2 is larger by 745)
-        lo, hi = np.maximum(a, near - far)[..., None], np.minimum(b, near + far)[..., None]
+        far = 1490. / (np.hypot(near, 1490.**.5) + np.abs(near))  # (x**2/2 is larger by 745 there)
+        lo, hi = np.maximum(a - near, -far), np.minimum(b - near, far)
         from numpy.polynomial.legendre import leggauss
         nodes, weights = leggauss(20)
-        t = ((np.arange(50)[:, None] + (nodes + 1) / 2) / 50).ravel()
-        near = near[..., None]
-        d = (lo - near) + (hi - lo)*t
-        p = np.exp(-d*(near + d/2)) * np.tile(weights, 50)
-        return near + d, p / np.sum(p, axis=-1, keepdims=True)
+        near, width, lo = near[:, None], (hi - lo)[:, None], lo[:, None]
+        u = lo/width + ((np.arange(50)[:, None] + (nodes + 1) / 2) / 50).ravel()
+        d = width*u
+        return near, width, u, np.exp(-d*(near + d/2)) * np.tile(weights / 100, 50)
 
-    def _munp(self, n, a, b):
-        x, p = self._mass(a, b)
-        return np.where((a == -b) & (n % 2 == 1), 0., np.sum(x**n*p, axis=-1))
+    def _shifted_moment(self, n, a, b, loc, scale):
+        """the mean of (loc + scale*x)**n, summed as it is: the powers of loc, or the moments' own terms, would cancel"""
+        def moment(a, b, loc, scale):
+            near, width, u, p = self._points(a, b)
+            p = p / np.sum(p, axis=-1, keepdims=True)
+            # (an odd power: what is left of the interval without its part symmetric about 0)
+            odd = (n % 2 == 1) & (loc == 0) & (a < 0) & (b > 0)
+            fold = odd & (a != -b)
+            half = np.ones((a.size, 1))
+            if np.any(fold):
+                c, e = np.minimum(-a, b)[fold], np.maximum(-a, b)[fold]
+                near2, width2, u2, p2 = self._points(c, e)
+                whole = width[fold] * np.sum(self._points(a[fold], b[fold])[3], axis=-1, keepdims=True)
+                near[fold], width[fold], u[fold], p[fold] = near2, width2, u2, p2 * (width2/whole)
+                half[fold] = np.exp(-c*c/4)[:, None]  # (twice: the density at c, for one of 1 at 0)
+            y = (loc[:, None] + scale[:, None]*near) + scale[:, None]*width*u
+            # (half the power on each side of the mass: x**n alone may be past the doubles)
+            with np.errstate(over="ignore", invalid="ignore"):
+                r = np.sum(np.where(p == 0, 0., half * y**(n//2) * p * (half * y**(n - n//2))), axis=-1)
+            return np.where(fold & (-a > b), -r, np.where(odd & ~fold, 0., r)),
+
+        return _in_blocks(moment, a, b, loc, scale)[0]
 
     def _ppf(self, q, a, b):
         from _scipy_rv import map_scalar

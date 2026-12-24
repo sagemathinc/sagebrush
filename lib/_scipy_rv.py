@@ -69,6 +69,8 @@ def complete_stats(dist, args, moments):
 
 
 def shifted_moment(dist, n, args, loc, scale):
+    if n and hasattr(dist, "_shifted_moment"):
+        return dist._shifted_moment(n, *args, loc, scale)
     m, v, s, k = (None,) * 4
     if 0 < n <= 4:
         m, v, s, k = dist._summary(("", "m", "v", "vs", "mvsk")[n], args)
