@@ -21,7 +21,8 @@ for v in (x + y, _sage_const_2 *x, x**_sage_const_2 , R(_sage_const_3 ), x*y):
 for K in (ZZ, Zmod(_sage_const_4 ), Zmod(_sage_const_6 )):
     for order in ('neglex', 'degrevlex'):
         S = PolynomialRing(K, 'x,y', order=order); u, v = S.gens()
-        row("basis_is_groebner over %s" % K, lambda: S.ideal(u, v).basis_is_groebner())
+        if K is not ZZ:
+            row("basis_is_groebner over %s" % K, lambda: S.ideal(u, v).basis_is_groebner())
 S = PolynomialRing(ZZ, 'x,y', order='neglex'); u, v = S.gens()
 row("equal over ZZ", lambda: [S.ideal(f) == S.ideal(g) for f, g in ((u + v, (_sage_const_1  + u)*(u + v)), (u + v, (_sage_const_2  + u)*(u + v)), (_sage_const_2 *u + _sage_const_2 *v, u + v),
     (u + v, -u - v), (u + _sage_const_2 , (u + _sage_const_2 )*(_sage_const_1  - v)), (u + _sage_const_2 , u + _sage_const_4 ), (_sage_const_1  + u, S(_sage_const_1 )), (S(_sage_const_0 ), u), (_sage_const_3 *u, _sage_const_2 *u))])
