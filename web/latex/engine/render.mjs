@@ -2358,6 +2358,8 @@ export function render(events, intern, opts) {
   const seen = new Set();
   for (let k = 0; k < chunks.length; k++) if (chunks[k].includes('<span id="h')) chunks[k] = chunks[k].replace(HT_SPAN, (m) => (seen.has(m) ? "" : (seen.add(m), m)));
   const cites = R.cites ? { all: R.cites.all, keys: [...R.cites.keys.values()], over: R.cites.over, ...(R.cites.allAt !== undefined ? { allAt: R.cites.allAt } : {}) } : { all: false, keys: [], over: false };
+  // (natbib's part in a .bbl made from a .bib: undefined until its chunk is there)
+  cites.nat = R.natFor ?? (R.needNatbib ? undefined : null);
   const unknown = [...R.unknown].sort((a, b) => b[1] - a[1]).slice(0, 40);
   return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.pre.concat(R.problems), cites, beamer: R.cls === "beamer",
     needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer),

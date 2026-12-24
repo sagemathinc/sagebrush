@@ -262,7 +262,8 @@ function sortText(s: string): string {
 //  by the first, then the year, then the others, among the second authors as "zz")
 function sortNames(s: string, year = "", style?: LabelStyle): string {
   const one = (name: string, i: number, list: string[]) => {
-    if (i && i === list.length - 1 && name === "others") return style?.last ? "zzzzz" : "et al";
+    // (a style's only name "others" sorts as a name; plain's as "et al")
+    if ((i || !style) && i === list.length - 1 && name === "others") return style?.last ? "zzzzz" : "et al";
     const { first, von, last, jr } = splitName(name);
     return sortText([style?.noVon ? looseWords(last) : space(looseWords(von), looseWords(last)), style?.first === "initials" ? initialsOf(first) : style?.first === "none" ? "" : looseWords(first), looseWords(jr)].join("  ").trim());
   };
@@ -569,8 +570,9 @@ function formatEntry(type: string, f: Field, cite: string, bare: boolean): strin
  * organization, for want of names, in the label: its first three letters, whole, or the citation key's instead (`org`), a @misc's too (`misc`).
  * A key for want of names takes the year's place in the label, unless `keyYear`; `noLong`: no long author list, for \citet*;
  * `comma`: apalike's labels, "Gray, 1990", which natbib can't read without a year or a letter: then it cites every other entry by number.
- * `bareLetter`: the year's letter as it is, not in \natexlab, so natbib shows it when it cites by number too. */
-export type LabelStyle = { sort: boolean; tie: "key" | "title" | "cite"; amp: boolean; initials: boolean; zz: false | "year" | "only"; last: boolean; first: "full" | "initials" | "none"; org: "short" | "full" | "key"; noVon?: true; misc?: true; keyYear?: true; noLong?: true; comma?: true; bareLetter?: true };
+ * `bareLetter`: the year's letter as it is, not in \natexlab, so natbib shows it when it cites by number too.
+ * `fonts`: it sets the label's names ("all"), or only "et al.", in a font, so no entry's key equals them (labelParts). */
+export type LabelStyle = { sort: boolean; tie: "key" | "title" | "cite"; amp: boolean; initials: boolean; zz: false | "year" | "only"; last: boolean; first: "full" | "initials" | "none"; org: "short" | "full" | "key"; noVon?: true; misc?: true; keyYear?: true; noLong?: true; comma?: true; bareLetter?: true; fonts?: "all" | "etal" };
 
 // The styles whose labels natbib reads as authors and a year, each in the order TeX Live's bibtex gives with it (random
 // entries, compared style by style; chicago's and mnras's nearly). "&" where the style writes one.
@@ -581,18 +583,23 @@ const apalike: LabelStyle = { ...titles, last: false, keyYear: true, noLong: tru
 const STYLES: [RegExp, LabelStyle][] = [
   [/^(?:unsrtnat|unsrtnm)$/, cites],
   [/^IEEEtranM?N$/, { ...cites, misc: true }],
-  [/^apsrev(?:M|4-[12])?$/, { ...cites, org: "key" }],
+  [/^apsrev(?:M|4-[12])?$/, { ...cites, org: "key", fonts: "all" }],
   [/^(?:(?:upm)?plainnat|plainnm|gammas)$/, keys],
   [/^abbrvnat$/, { ...keys, first: "initials" }],
-  [/^agu(?:full)?(?:04)?$/, { ...keys, first: "initials", org: "key" }],
+  [/^agu(?:full)?(?:04)?$/, { ...keys, first: "initials", org: "key", fonts: "all" }],
   [/^apalike(?:-letters)?$/, apalike],
   [/^chicagoa?$/, { ...titles, last: false, org: "full", keyYear: true, bareLetter: true }],
   [/^(?:apalike2|apalike-ejor)$/, { ...apalike, amp: true }],
   [/^authordate[1-4]$/, { ...titles, zz: "only", first: "full", amp: true, keyYear: true, noLong: true, bareLetter: true }],
   [/^oega$/, { ...titles, first: "full" }],
-  [/^(?:agecon|apecon|cjs-rcs-en|ecca|ier|itaxpf|jae|jss2|regstud|tandfx)$/, titles],
-  [/^(?:perception|worlddev)$/, { ...titles, amp: true }],
-  [/^(?:apsrmp(?:M|4-[12])?|erae|newcastle)$/, { ...titles, noVon: true }],
+  [/^(?:agecon|cjs-rcs-en|ier|itaxpf|jae)$/, titles],
+  [/^(?:apecon|ecca|jss2|tandfx)$/, { ...titles, fonts: "etal" }],
+  [/^regstud$/, { ...titles, fonts: "all" }],
+  [/^perception$/, { ...titles, amp: true }],
+  [/^worlddev$/, { ...titles, amp: true, fonts: "etal" }],
+  [/^apsrmp(?:M|4-[12])?$/, { ...titles, noVon: true, fonts: "all" }],
+  [/^erae$/, { ...titles, noVon: true }],
+  [/^newcastle$/, { ...titles, noVon: true, fonts: "etal" }],
   [/^(?:cas-model2-names|elsarticle-harv)$/, { ...titles, noVon: true, bareLetter: true }],
   [/^mnras$/, { ...titles, zz: "only", first: "none", amp: true, keyYear: true, bareLetter: true }],
   // (the journals' own, aa and apj not in TeX Live: as their journals print citations, "Castor & Klein 1975")
@@ -647,7 +654,9 @@ function labelParts(type: string, f: Field, key: string, style: LabelStyle): { s
   const others = people.at(-1) === "others" && people.length > 1, n = people.length;
   const short = name(people[0], style.initials) + (n === 1 ? "" : n > 2 || others ? " et~al." : ` ${and} ${name(people[1], style.initials)}`);
   const long = n < 3 || style.noLong ? "" : people.map((x, i) => (i === 0 ? "" : i < n - 1 ? ", " : others ? ", " : `, ${and} `) + (i === n - 1 && others ? "et~al." : name(x))).join("");
-  return { short, long, year: f("year") };
+  // (such a style leaves the year out when the entry's key is the label as it stands, "Young" or "Fox and Lee", too)
+  const same = f("key") === short && !style.keyYear && style.fonts !== "all" && !(style.fonts && (others || n > 2));
+  return { short, long, year: same ? "" : f("year") };
 }
 
 /**
