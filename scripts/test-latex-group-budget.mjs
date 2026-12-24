@@ -84,29 +84,35 @@ check(LATEX_CAPS.raw === 400000 && LATEX_CAPS.gzip === 140000, "the group's ceil
 // (tools 18,682 / 7,776 B: Dec 16 2026, the TeX Live class names check (#10220) merged with master after #5907 and #5734:
 //  18,618 / 7,712 measured + 64; was 18,365 / 7,690)
 // (figures 50,991 / 19,423 B: Dec 18 2026, TikZ's drawing moved to a lazy chunk of its own: 50,927 / 19,359 measured + 64)
+// (math 3,363 / 1,521 B: Dec 22 2026, the math fix-ups, a lazy chunk of their own: 3,299 / 1,457 measured + 64, Node's gzip)
 // (one chunk a line, sorted by name: a new chunk adds its line, and no count is written anywhere below, so two changes
 //  that each add a chunk don't conflict)
 const lazyPinned = {
-  AGENT: [71996, 24544],
-  ALGORITHMS: [7763, 3107],
-  BEAMER: [14572, 6102],
+  AGENT: [71996, 24576],
+  ALGORITHMS: [9046, 3612],
+  BEAMER: [14777, 6199],
   BIB: [14158, 5765],
   COMMENTS: [16384, 6144],
   COMMENTS_DOC: [41864, 16405],
   DOC: [3584, 1792],
-  FIGURES: [58320, 22061],
-  FRONTMATTER: [8972, 3498],
-  GEOMETRY: [4562, 2019],
+  DOCNAMES: [17223, 7315],
+  FIGURES: [71293, 26959],
+  FRONTMATTER: [9463, 3737],
+  GEOMETRY: [6648, 2995],
   HL: [4474, 2419],
   INTERACT: [9687, 3931],
-  JOURNALS: [1847, 778],
+  JOURNALS: [2064, 858],
+  MATH: [3363, 1521],
   NAMES: [96791, 36027],
-  NATBIB: [7380, 3406],
+  NATBIB: [8388, 3770],
   PRESENT: [16384, 6144],
   PYTHONTEX: [5120, 2304],
+  REFNAMES: [3359, 1650],
   RUN: [20122, 7934],
+  SAGESHOW: [8956, 3881],
   SHARE: [4473, 2270],
-  TOOLS: [26346, 10692],
+  TABLES: [10770, 4659],
+  TOOLS: [26452, 10727],
   VIEW: [3378, 1672],
 };
 const CHUNKS = Object.keys(lazyPinned).length;

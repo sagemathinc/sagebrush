@@ -366,6 +366,9 @@ def eigh(a, UPLO="L"):
 
 
 def _eigh(a, UPLO="L"):
+    UPLO = UPLO.upper()
+    if UPLO not in ("L", "U"):
+        raise ValueError("UPLO argument must be 'L' or 'U'")
     a = _float(a)
     _square(a)
     w, v = _stacked(lambda m: _L.eigh(m, UPLO == "U"), a, empty=lambda m, n, dt: [((n,), _np.float64), ((n, n), dt)])
@@ -423,14 +426,11 @@ def qr(a, mode="reduced"):
 def _qr(a, mode="reduced"):
     a = _float(a)
 
-    def qr1(m):
-        m, k = _scaled(m)
-        q, r = _L.qr(m, mode == "complete")
-        return q, _ldexp(r, -k)
     def qr_empty(m, n, dt):
         k = min(m, n)
         return [((m, m) if mode == "complete" else (m, k), dt), ((m, n) if mode == "complete" else (k, n), dt)]
-    q, r = _stacked(qr1, a, empty=qr_empty)
+    # (scaled in the runtime, near the ends of the range only)
+    q, r = _stacked(lambda m: tuple(_L.qr(m, mode == "complete")), a, empty=qr_empty)
     return QRResult(q, r)
 
 
@@ -439,9 +439,9 @@ def _qr_raw(a, mode):
     triangle of h's first min(M, N) rows); "economic" (deprecated), h itself."""
     rt = _real_t(a)
     a = _float(a)
-    h, tau = _stacked(lambda m: tuple(_L.qr_raw(m)), a, empty=lambda m, n, dt: [((m, n), dt), ((min(m, n),), dt)])
     if mode == "r":
-        return _to(_np.triu(h[..., :min(a.shape[-2:]), :]), rt)
+        return _to(_stacked(lambda m: _L.qr_raw(m, True), a, empty=lambda m, n, dt: ((min(m, n), n), dt)), rt)
+    h, tau = _stacked(lambda m: tuple(_L.qr_raw(m)), a, empty=lambda m, n, dt: [((m, n), dt), ((min(m, n),), dt)])
     if mode == "raw":
         return _to(_np.swapaxes(h, -1, -2), rt), _to(tau, rt)
     return _to(h, rt)
@@ -845,6 +845,14 @@ def matrix_norm(x, /, *, keepdims=False, ord="fro"):
     return norm(_np.asanyarray(x), axis=(-2, -1), keepdims=keepdims, ord=ord)
 
 
+def _inv_or_nan(m):
+    """The inverse of one matrix, all NaN when it is singular (NumPy's cond reads the inverse with errors ignored)."""
+    try:
+        return _L.inv(m)
+    except LinAlgError:
+        return _np.full(m.shape, _np.nan)
+
+
 def cond(x, p=None):
     return _single_out(_cond(x, p), x)
 
@@ -852,7 +860,7 @@ def cond(x, p=None):
 def _cond(x, p=None):
     x0 = _np.asarray(x)
     x = _float(x)
-    if x.ndim >= 2 and x.shape[-1] * x.shape[-2] == 0:
+    if x.size == 0 and 0 in x.shape[-2:]:
         raise LinAlgError("cond is not defined on empty arrays")
     # (NumPy's cast points: the singular values in the result's precision, then divided; else the input's norm in
     # its own precision times the inverse's, the inverse computed in double)
@@ -861,7 +869,13 @@ def _cond(x, p=None):
         s = svd(xr, compute_uv=False)
         r = s[..., 0] / s[..., -1] if p != -2 else s[..., -1] / s[..., 0]
     else:
-        r = norm(xr, p, axis=(-2, -1)) * norm(_inv(x), p, axis=(-2, -1))
+        _square(x)
+        inv = _stacked(_inv_or_nan, x, empty=lambda m, n, dt: ((n, n), dt))
+        if p == "nuc" and _np.isnan(inv).any():
+            # (the singular values of a NaN matrix, a 1 by 1 one too)
+            raise LinAlgError("SVD did not converge")
+        with _np.errstate(all="ignore"):
+            r = norm(xr, p, axis=(-2, -1)) * norm(inv, p, axis=(-2, -1))
     # (a NaN is inf unless the matrix itself has a NaN, as NumPy's: float32 singular values past its range are inf,
     # and inf / inf is such a NaN)
     nan = _np.asarray(_np.isnan(r)) & ~_np.asarray(_np.isnan(x).any(axis=(-2, -1)))
@@ -872,10 +886,81 @@ def _cond(x, p=None):
     return r
 
 
+def _chain_factors(arrays):
+    """The two operands of the final dot in a minimum-cost product."""
+    n = len(arrays)
+    if n == 2:
+        return arrays
+    if n == 3:
+        a, b, c = arrays
+        m, k = a.shape
+        q, p = c.shape
+        if m * q * (k + p) < k * p * (m + q):
+            return _np.dot(a, b), c
+        return a, _np.dot(b, c)
+
+    # Matrix-chain order (Cormen et al.). For each interval keep the first
+    # split attaining the least cost, so ties associate as in NumPy.
+    dims = [a.shape[0] for a in arrays] + [arrays[-1].shape[1]]
+    cost = _np.zeros((n, n))
+    split = _np.empty((n, n), dtype=_np.intp)
+    for width in range(1, n):
+        for i in range(n - width):
+            j = i + width
+            best = _math.inf
+            for k in range(i, j):
+                work = cost[i, k] + cost[k + 1, j] + dims[i] * dims[k + 1] * dims[j + 1]
+                if work < best:
+                    best = work
+                    split[i, j] = k
+            cost[i, j] = best
+
+    def product(i, j):
+        if i == j:
+            return arrays[i]
+        k = int(split[i, j])
+        return _np.dot(product(i, k), product(k + 1, j))
+
+    k = int(split[0, n - 1])
+    return product(0, k), product(k + 1, n - 1)
+
+
 def multi_dot(arrays, *, out=None):
-    r = _np.asarray(arrays[0])
-    for a in arrays[1:]:
-        r = r @ _np.asarray(a)
+    n = len(arrays)
+    if n < 2:
+        raise ValueError("Expecting at least two arrays.")
+    arrays = [_np.asarray(a) for a in arrays]
+    first = n > 2 and arrays[0].ndim == 1
+    last = n > 2 and arrays[-1].ndim == 1
+    if first:
+        arrays[0] = arrays[0][None, :]
+    if last:
+        arrays[-1] = arrays[-1][:, None]
+    if n > 2:
+        for a in arrays:
+            if a.ndim != 2:
+                raise LinAlgError("%d-dimensional array given. Array must be two-dimensional" % a.ndim)
+
+    # dot requires an exact output buffer, before undoing vector promotion.
+    a, b = _chain_factors(arrays)
+    if out is not None:
+        if not isinstance(out, _np.ndarray):
+            raise TypeError("'out' must be an array")
+        if not a.ndim or not b.ndim:
+            shape = a.shape + b.shape
+        else:
+            shape = a.shape[:-1] + b.shape[:-2] + (b.shape[-1:] if b.ndim > 1 else ())
+        if out.dtype != _np.result_type(a, b) or out.ndim != len(shape) or not out.flags.carray:
+            raise ValueError("output array is not acceptable (must have the right datatype, number of dimensions, and be a C-Array)")
+        if out.shape != shape:
+            raise ValueError("output array has wrong dimensions")
+    r = _np.dot(a, b, out=out)
+    if out is not None and out.ndim == 0:
+        return out[()]
+    if first and last:
+        return r[0, 0]
+    if first or last:
+        return r.ravel()
     return r
 
 

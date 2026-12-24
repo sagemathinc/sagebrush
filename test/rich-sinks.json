@@ -20,7 +20,7 @@
    "owner": "phase-4",
    "role": "board"
   },
-  "web/index.html :: execute :: return { content: [{ type: \"text\", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type !== \"code\" ? { id: c.id, type: c.type, text: c.ta.value } : { id: c.id, ...(nb.reactiveOn ? { n: c.position } : {}), code: c.ta.value, output: nb.outputText(c.out) })) }) }] }; #0": {
+  "web/index.html :: execute :: return { content: [{ type: \"text\", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type !== \"code\" ? { id: c.id, type: c.type, text: c.ta.value } : { id: c.id, ...(nb.reactiveOn ? { n: c.position } : {}), code: c.ta.value, output: nb.outputText(c.out), ...(nb.problemOf(c) ? { error: nb.problemOf(c) } : {}) })) }) }] }; #0": {
    "owner": "phase-2",
    "role": "agent-text"
   },
@@ -60,11 +60,35 @@
    "owner": "phase-2",
    "role": "host"
   },
-  "web/notebook/notebook.js :: outputText :: function outputText(box) { #0": {
+  "web/notebook/notebook.js :: sayProblem :: const said = problemOf(cell), was = cell.el.querySelector(\".problem\"), out = cell.out.firstChild; #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
+  "web/notebook/notebook.js :: sayProblem :: const text = [...cell.out.querySelectorAll(\":scope > pre\")].map((p) => p.textContent).join(\"\"); #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
+  "web/notebook/notebook.js :: showStatus :: if (over && over.at === cell.out.firstChild) { cell.out.textContent = \"\"; loadOutputs(cell.out, over.outputs); } #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
+  "web/notebook/notebook.js :: showStatus :: const outputs = !opts.errorInOutput ? null : was && was.at === cell.out.firstChild ? was.outputs : cellOutputs(cell); #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
+  "web/notebook/notebook.js :: drawnOver :: const drawnOver = () => { cell.drawnOver = outputs && { at: cell.out.firstChild, outputs }; }; #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
+  "web/notebook/notebook.js :: ownError :: const ownError = () => { cell.problem = st.errors; cell.errorRun = { errors: JSON.stringify(st.errors), out: cell.out.firstChild }; sayProblem(cell); }; #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
+  "web/notebook/notebook.js :: outputText :: function outputText(box, htmlMax = HTML_TEXT_MAX, ids = true, room = { left: htmlMax, skipped: 0 }) { #0": {
    "owner": "phase-2",
    "role": "agent-text"
   },
-  "web/notebook/notebook.js :: outputText :: parts.push(`[interact ${it?.name ?? \"\"} id=${el.dataset.key} values=${JSON.stringify(it?.values ?? {})}]\\n` + outputText(el.querySelector(\".iout\"))); #0": {
+  "web/notebook/notebook.js :: outputText :: parts.push(`[interact ${it?.name ?? \"\"} id=${ids ? el.dataset.key : \"\"} values=${JSON.stringify(it?.values ?? {})}]\\n` + outputText(el.querySelector(\".iout\"), htmlMax, ids, room)); #0": {
    "owner": "phase-2",
    "role": "agent-text"
   },
@@ -92,16 +116,24 @@
    "owner": "phase-2",
    "role": "host"
   },
-  "web/notebook/notebook.js :: whole :: const after = outputText(c.out), [beforeText, beforeWhole] = before.get(c.id) ?? [\"\", \"\"]; #0": {
+  "web/notebook/notebook.js :: whole :: const after = outputText(c.out), [beforeText, beforeWhole, beforeShort, beforeFull] = before.get(c.id) ?? [\"\", \"\", \"\", \"\"]; #0": {
    "owner": "phase-2",
    "role": "agent-text"
   },
-  "web/notebook/notebook.js :: whole :: const before = new Map(cells().filter((c) => c.type === \"code\").map((c) => [c.id, [outputText(c.out), whole(c)]])); #0": {
+  "web/notebook/notebook.js :: whole :: const before = new Map(cells().filter((c) => c.type === \"code\").map((c) => [c.id, [outputText(c.out), whole(c), outputText(c.out, HTML_TEXT_MAX, false), outputText(c.out, Infinity, false)]])); #0": {
+   "owner": "phase-2",
+   "role": "agent-text"
+  },
+  "web/notebook/notebook.js :: whole :: else changed.push({ id: c.id, before: beforeText, after, ...(outputText(c.out, HTML_TEXT_MAX, false) !== beforeShort ? {} : outputText(c.out, Infinity, false) === beforeFull ? { pictures: true } : { left_out: true }) }); // (left_out: they differ in the part shortText left out) #0": {
    "owner": "phase-2",
    "role": "agent-text"
   },
   "web/output-shell/shell.js :: render :: await Promise.race([Promise.all([document.fonts.ready, pictures()]), deadline(READY_MS)]); #0": {
    "owner": "host",
+   "role": "host"
+  },
+  "web/notebook/notebook.js :: remoteRuns :: const at = (to.cell.el.classList.contains(\"rendered\") && to.cell.md.querySelectorAll(HEADINGS)[to.n]) || to.cell.el; #0": {
+   "owner": "phase-2",
    "role": "host"
   },
   "web/notebook/notebook.js :: renderMd :: if (cell.md.querySelector(\".math\")) typesetMath(cell.md); #0": {
@@ -127,18 +159,18 @@
   "web/fallback/octave-checks.mjs :: outputs :: const outputs = () => nb.cells().map(c => c.out.textContent.trim()); #0": {
    "owner": "phase-2",
    "role": "selftest"
+  },
+  "web/notebook-console.ts :: pictures :: display(b: Record<string, string>) { const box = pictures(); box.replaceChildren(); nb.output.display(box, b); out(`[${b[\"text/plain\"] ?? \"picture\"}: shown on the right]\\n`, false); }, #0": {
+   "owner": "phase-3",
+   "role": "host"
+  },
+  "web/notebook-console.ts :: pictures :: interact(spec: object) { const box = pictures(); nb.output.forget(box); box.replaceChildren(); nb.output.interact(box, spec); out(\"[controls shown on the right]\\n\", false); }, #0": {
+   "owner": "phase-3",
+   "role": "host"
   }
  },
  "sinks": {
   "web/agents/om/settings.ts :: span :: const gear = span(\"om-l-gear\", \"\"); gear.innerHTML = GEAR; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
-  "web/agents/page/pane-hosts.ts :: keepFocus :: h.el.innerHTML = `<div class=\"file-path\">${esc(a.path)} <span class=\"saved\"></span> </div><div class=\"file-body\"></div>`; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
-  "web/agents/page/pane-hosts.ts :: keepFocus :: h.el.innerHTML = `<div class=\"file-path\">${esc(a.path)} <span class=\"saved\"></span></div><div class=\"file-body\"></div>`; #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -156,10 +188,6 @@
    "owner": "host"
   },
   "web/agents/page/pane.ts :: paneShell :: if (!pane.querySelector(\":scope > .pane-head\")) pane.innerHTML = `<div class=\"pane-head\"></div><div class=\"pane-bar\" hidden></div><div class=\"pane-body\"></div>`; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
-  "web/agents/page/pane.ts :: renderArtifacts :: head.innerHTML = #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -188,22 +216,6 @@
    "owner": "host"
   },
   "web/agents/page/sidebar.ts :: renderSidebar :: list.innerHTML = \"\"; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
-  "web/agents/copy-code.ts :: show :: if (!doneTimer) btn.innerHTML = COPY_ICON; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
-  "web/agents/copy-code.ts :: show :: btn.innerHTML = DONE_ICON; btn.title = \"Copied\"; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
-  "web/agents/copy-code.ts :: show :: doneTimer = window.setTimeout(() => { doneTimer = 0; btn.innerHTML = COPY_ICON; btn.title = \"Copy\"; }, 1500); #0": {
-   "kind": "host",
-   "owner": "host"
-  },
-  "web/workspace/agent-chat/view.ts :: turnNode :: div.innerHTML = `<div class=\"who\"><span class=\"avatar\" data-agent=\"${kind}\"${kind === \"open\" ? ` title=\"${PI_TITLE}\"` : \"\"}>${kind === \"open\" ? PI_MARK : \"✳\"}</span>${esc(name)}${tag ? \" \" + tag : \"\"}</div>${info ? `<div class=\"who-info\">${esc(info)}</div>` : \"\"}${parts.join(\"\")}${status}${retryLine}`; #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -404,6 +416,11 @@
    "owner": "phase-3",
    "readers": []
   },
+  "web/notebook/heading-links.js :: headingOf :: t.innerHTML = render(cell); #0": {
+   "kind": "rich",
+   "owner": "phase-2",
+   "readers": []
+  },
   "web/notebook/notebook.js :: addCell :: el.innerHTML = `<div class=\"gutter\" draggable=\"true\" title=\"Drag to move the cell\"><span class=\"n\">[ ]</span><button class=\"runb\" data-a=\"run\" draggable=\"false\">▶</button></div>` #0": {
    "kind": "host",
    "owner": "host"
@@ -450,7 +467,7 @@
     "web/board/code.ts :: text"
    ]
   },
-  "web/share-client/view.ts :: relative :: box.innerHTML = renderMarkdown(md, { remote: \"click\", pixels: new PixelBudget() }); #0": {
+  "web/share-client/view.ts :: relative :: box.innerHTML = renderMarkdown(md, { texParens: true, remote: \"click\", pixels: new PixelBudget() }); #0": {
    "kind": "rich",
    "owner": "phase-2",
    "readers": []
@@ -679,16 +696,12 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/latex/boot.ts :: commentMarkdown :: box.innerHTML = markdown(text, { remote: \"click\" }); #0": {
+  "web/latex/boot.ts :: commentMarkdown :: box.innerHTML = markdown(text, { texParens: true, remote: \"click\" }); #0": {
    "kind": "rich",
    "owner": "phase-2",
    "readers": []
   },
   "web/latex/page.ts :: agentFailed :: shareBtn.innerHTML = '<svg viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M8 10.5V2.2M4.9 5.1 8 2l3.1 3.1\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3 8.5v4.3c0 .4.3.7.7.7h8.6c.4 0 .7-.3.7-.7V8.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\" stroke-linecap=\"round\"/></svg>'; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
-  "web/workspace/persist-probe.ts :: on :: f.srcdoc = probe; #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -713,7 +726,7 @@
    "owner": "phase-5",
    "readers": []
   },
-  "web/space/src/main.ts :: renderChat :: log.innerHTML = chat.messages.slice(-8).map(m => chatMessage(m.from === \"you\", markdown(m.text, { remote: false, html: false }))).join(\"\"); #0": {
+  "web/space/src/main.ts :: renderChat :: log.innerHTML = chat.messages.slice(-8).map(m => chatMessage(m.from === \"you\", markdown(m.text, { texParens: true, remote: false, html: false }))).join(\"\"); #0": {
    "kind": "rich",
    "owner": "phase-5",
    "readers": []
@@ -885,7 +898,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/space/src/edit.ts :: paint :: md.innerHTML = markdown(ta.value, { remote: false }); #0": {
+  "web/space/src/edit.ts :: paint :: md.innerHTML = markdown(ta.value, { texParens: true, remote: false }); #0": {
    "kind": "rich",
    "owner": "phase-5",
    "readers": []
@@ -914,7 +927,23 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/space/src/main.ts :: receive :: if (!again) { opening = null; ui.space.innerHTML = `<option selected>${esc(name)}</option>`; } #0": {
+  "web/space/src/main.ts :: receive :: if (!again) ui.space.innerHTML = `<option selected>${esc(name)}</option>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/hosts.ts :: hostsList :: box.innerHTML = list.length #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/hosts.ts :: openHostsDialog :: d.innerHTML = `<h3>Your hosts</h3><div class=\"arts-list sb-hosts-list\"></div><p class=\"muted small\">To add a host, run <code>sagebrush host</code> on it and open the pairing link it shows.</p><div class=\"row\"><button type=\"button\" class=\"sb-close\">Close</button></div>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/hosts.ts :: askToPair :: d.innerHTML = `<h3>Pair this browser with a host?</h3> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/hosts.ts :: refused :: d.innerHTML = `<h3>This pairing link can't be used</h3><p>${esc(message)}</p><p class=\"muted small\">${esc(WARNING)}</p><div class=\"row\"><button type=\"button\" class=\"sb-close\">Close</button></div>`; #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -926,13 +955,14 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/location-file.ts :: mount :: h.el.innerHTML = `<div class=\"file-path\"><span class=\"lf-where\"></span>${esc(path)} <span class=\"saved\"></span></div><div class=\"file-body\"></div>`; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
-  "web/agents/page/location-file.ts :: drawView :: if (a.kind === \"markdown\") { view.className = \"doc board-text\"; view.innerHTML = md(t); typeset(view); } #0": {
+  "web/cloud/linux/src/frame-client.js :: bootLinux :: xt = new Terminal({ cursorBlink: true, fontSize: 13, fontFamily: \"monospace\", scrollback: 5000, theme: { background: \"#0e1116\" }, linkHandler }); #0": {
    "kind": "rich",
-   "owner": "phase-5",
+   "owner": "terminal",
+   "readers": []
+  },
+  "web/cloud/linux/src/frame-client.js :: bootLinux :: try { const { WebLinksAddon } = await import(WEB_LINKS); xt.loadAddon(new WebLinksAddon((e, uri) => linkHandler.activate(e, uri))); } catch {} #0": {
+   "kind": "rich",
+   "owner": "terminal",
    "readers": []
   },
   "web/agents/chat-search-ui.ts :: iconButton :: b.innerHTML = ICON; #0": {
@@ -952,6 +982,82 @@
    "owner": "host"
   },
   "web/workspace/agent-chat/reader.ts :: rows :: body.innerHTML = html.join(\"\"); #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/copy-code.ts :: show :: if (!doneTimer) btn.innerHTML = COPY_ICON; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/copy-code.ts :: show :: btn.innerHTML = DONE_ICON; btn.title = \"Copied\"; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/copy-code.ts :: show :: doneTimer = window.setTimeout(() => { doneTimer = 0; btn.innerHTML = COPY_ICON; btn.title = \"Copy\"; }, 1500); #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/files.ts :: under :: if (ext === \"md\" || ext === \"markdown\") { const d = Object.assign(document.createElement(\"div\"), { className: \"doc board-text\" }); d.innerHTML = md(text()); typeset(d); box.append(d); return; } #0": {
+   "kind": "rich",
+   "owner": "phase-4",
+   "readers": []
+  },
+  "web/agents/page/location-file.ts :: drawView :: if (isMd) { view.className = \"doc board-text place-view\"; view.innerHTML = md(t); typeset(view); } #0": {
+   "kind": "rich",
+   "owner": "phase-5",
+   "readers": []
+  },
+  "web/agents/page/pane-hosts.ts :: keepFocus :: else h.el.innerHTML = `<div class=\"file-path\">${esc(a.path)} <span class=\"saved\"></span> </div><div class=\"file-body\"></div>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/pane-hosts.ts :: keepFocus :: else h.el.innerHTML = `<div class=\"file-path\">${esc(a.path)} <span class=\"saved\"></span></div><div class=\"file-body\"></div>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/pane.ts :: renderArtifacts :: head.innerHTML = uiNext() #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/docsearch-ui.ts :: makeDocDialog :: dlg.innerHTML = `<div class=\"dhead\"><h2 id=\"${id}\"></h2><button type=\"button\" data-d=\"close\">Close</button></div> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/docsearch-ui.ts :: showDocList :: docList.innerHTML = area + (docHits.length #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/notebook-bar.ts :: reactiveAbout :: d.innerHTML = `<form method=\"dialog\" class=\"dhead\"><h2>${REACTIVE_ABOUT.title}</h2><button aria-label=\"Close\">✕</button></form>` + REACTIVE_ABOUT.paras.map((p) => `<p>${p}</p>`).join(\"\") + `<p><a href=\"/articles/notebook/01-how-cells-run\" target=\"_blank\" rel=\"noopener\">How cells run <span aria-hidden=\"true\">↗</span></a></p>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/notebook-console.ts :: consolePanelMarkup :: el.innerHTML = `<div class=\"grip\" role=\"separator\" aria-orientation=\"horizontal\" aria-label=\"Resize console\" tabindex=\"0\"></div> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/workspace/agent-chat/view.ts :: turnNode :: div.innerHTML = `<div class=\"who\"><span class=\"avatar\" data-agent=\"${kind}\"${kind === \"open\" ? ` title=\"${PI_TITLE}\"` : \"\"}>${kind === \"open\" ? PI_MARK : \"✳\"}</span>${esc(name)}${tag ? \" \" + tag : \"\"}</div>${info ? `<div class=\"who-info\">${esc(info)}</div>` : \"\"}${parts.join(\"\")}${status}${retryLine}`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/workspace/file-show.ts :: text :: if (c?.cell_type === \"markdown\") { const d = el(\"div\", \"host-nb-md\"); d.innerHTML = md(src); nb.append(d); continue; } #0": {
+   "kind": "rich",
+   "owner": "phase-4",
+   "readers": []
+  },
+  "web/workspace/file-show.ts :: text :: if (ext === \"md\" || ext === \"markdown\") { const d = el(\"div\", \"host-md\"); d.innerHTML = md(text()); box.append(d); return text(); } #0": {
+   "kind": "rich",
+   "owner": "phase-4",
+   "readers": []
+  },
+  "web/workspace/file-show.ts :: text :: if (f.size < 512 << 10) pre.innerHTML = colorBlock(text(), ext); else pre.textContent = text(); #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/chips.ts :: chipHtml :: t.innerHTML = html; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/chips.ts :: markAddresses :: t.innerHTML = escaped; #0": {
    "kind": "host",
    "owner": "host"
   }
