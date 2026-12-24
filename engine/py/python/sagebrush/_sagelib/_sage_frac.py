@@ -598,7 +598,7 @@ class FractionFieldElement:
 
     def _latex_(self):
         from sage_all import latex
-        if self._den == 1:
+        if self._den == 1 or not self._num:
             return str(latex(self._num))
         return "\\frac{%s}{%s}" % (latex(self._num), latex(self._den))
 
@@ -621,9 +621,9 @@ class FractionFieldElement:
             # a rational number in Frac(ZZ[x]): F(x) + 1/2 is (2*x + 1)/2
             q = _F(o)
             return FractionFieldElement(R(q.numerator), R(q.denominator), False)
-        if _foreign_nf_operand(o, R) or isinstance(o, _sa()._Expr):
+        if _foreign_nf_operand(o, R) or isinstance(o, _sa()._Expr) and R.base_ring() is not _sa().SR:
             # (a symbolic o is no element of R, whose conversion would read any one symbol as the variable: the
-            # two meet in SR, or nowhere)
+            # two meet in SR, or nowhere; over SR it is a constant)
             return None
         try:
             return FractionFieldElement(R(o), R(1), False)
@@ -692,6 +692,9 @@ class FractionFieldElement:
     def __eq__(self, o):
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
+        if type(o).__name__ == "MFraction" and type(self._num).__name__ == "_TowerPolynomial" and self._num.parent()._symbolic:
+            import _sage_frac_more
+            return _sage_frac_more._symbolic_compared(o, self, True)
         x = o
         if isinstance(o, QuotientElement):
             return o == self
@@ -704,7 +707,7 @@ class FractionFieldElement:
                 if o.parent()._symbolic:
                     return False
                 return self._flat_fraction() == o._flat_value()
-        if isinstance(o, _sa()._Expr):
+        if isinstance(o, _sa()._Expr) and self._num.base_ring() is not _sa().SR:
             try:
                 return bool(_sa().SR(self) == o)
             except TypeError:
@@ -718,6 +721,9 @@ class FractionFieldElement:
             return False
 
     def __ne__(self, o):
+        if type(o).__name__ == "MFraction" and type(self._num).__name__ == "_TowerPolynomial" and self._num.parent()._symbolic:
+            import _sage_frac_more
+            return _sage_frac_more._symbolic_compared(o, self, True, True)
         r = self.__eq__(o)
         return r if r is NotImplemented else not r
 

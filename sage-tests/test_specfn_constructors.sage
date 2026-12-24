@@ -400,3 +400,12 @@ kinds = [("x", vector([x,1])), ("2", vector([x,2])), ("xx", vector([x,x])), ("ha
 for n, v in kinds:
     print("equal spaces", n, [m for m, w in kinds if v.parent() == w.parent()], [m for m, w in kinds if len({v.parent(), w.parent()}) == 1] == [m for m, w in kinds if w.parent() == v.parent()])
 print("equal spaces decimal", vector([x,RR(1)]).parent() == vector([x,1]).parent(), (2*vector([x,RR(1)])).parent() == vector([x,2]).parent(), vector([x,RR(1)]).parent() == vector([y,RR(1)]).parent(), vector([y,1]).parent().base_ring())
+# A symbolic factor beside a fraction over SR[x] is a constant of that ring, from either side.
+def T(name, f):
+    try: print(name, f())
+    except (TypeError, NotImplementedError) as e: print(name, type(e).__name__)
+a = SR.var('a'); W = SR['x'].gen(); f = 1/W
+T("constant factor", lambda: (f*a, f + a, f - a, f*SR(2)))
+T("constant on the left", lambda: (a*f, a + f, a - f, a/f, pi*f, (a*f).parent(), vector([a, f]), sum([a, f])))
+T("constant equal", lambda: (W/W == SR(1), SR(1) == W/W, SR(1) != W/W, a == (a*W)/W, (a*W)/W == a, a == f, a != f, SR(0) == 0*f))
+g = 1/QQ['x'].gen(); T("constant over QQ", lambda: (a*g, (a*g).parent(), g + a, a == g))

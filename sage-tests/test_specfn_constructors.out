@@ -404,3 +404,7 @@ equal spaces negative ['y', 'negative'] True
 equal spaces part ['x', '2', 'xx', 'half', 'ZZ half', 'ZZ one', 'twice', 'sum', 'part', 'product'] True
 equal spaces product ['x', '2', 'xx', 'half', 'ZZ half', 'ZZ one', 'twice', 'sum', 'part', 'product'] True
 equal spaces decimal False False False Univariate Polynomial Ring in y over Rational Field
+constant factor (a/x, (a*x + 1)/x, (-a*x + 1)/x, 2/x)
+constant on the left (a/x, (a*x + 1)/x, (a*x - 1)/x, a*x, pi/x, Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring, (a, 1/x), (a*x + 1)/x)
+constant equal (True, True, False, True, True, False, True, True)
+constant over QQ (a/x, Symbolic Ring, a + 1/x, a == (1/x))

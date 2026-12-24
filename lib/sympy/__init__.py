@@ -4711,6 +4711,8 @@ def _is_one(c):
 
 
 def _opname(e):
+    if e._s.startswith("D"):
+        return e._op()[0][4:]  # (the function's name: Sage's operator is D[0](f))
     op = e.operator()
     return None if op is None else getattr(op, "__name__", str(op))
 

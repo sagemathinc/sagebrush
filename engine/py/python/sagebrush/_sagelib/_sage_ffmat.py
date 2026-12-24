@@ -896,6 +896,37 @@ def _complexified(R):
     return R if k[0] else sa.ComplexField(k[2])
 
 
+def _never_meet(R, S):
+    """Whether no ring takes both R and S: 1 would have two characteristics without a common factor there, or a
+    prime of the one is invertible in the other.
+
+    EXAMPLES::
+
+        sage: vector([QQ[['s']].gen(), 1]) + vector(GF(7), [1, 2])
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for +: 'Ambient free module of rank 2 over the principal ideal domain Power Series Ring in s over Rational Field' and 'Vector space of dimension 2 over Finite Field of size 7'
+    """
+    def characteristic(P):
+        # (a quotient of polynomials has no such method and is asked by its coefficients; nor has RIF: 0)
+        while not hasattr(P, "characteristic"):
+            C = getattr(P, "base_ring", lambda: P)()
+            if C is P:
+                return 0
+            P = C
+        return int(P.characteristic())
+
+    m, n = characteristic(R), characteristic(S)
+    if m and n:
+        return _gcd(m, n) == 1
+    if m or n:
+        C = R if n else S
+        while getattr(C, "base_ring", lambda: C)() is not C:
+            C = C.base_ring()
+        return C is not _sa().ZZ and getattr(C, "is_field", lambda: True)()
+    return False
+
+
 def _vector_pushout(R, S):
     """The ring in which vectors over R and over S meet (their sum, product
     and cross product lie over it), as Sage's coercion finds it; None when
@@ -937,6 +968,8 @@ def _vector_pushout(R, S):
         return P.fraction_field() if isinstance(R, _FractionField) or isinstance(S, _FractionField) else P
     a, b = _ring_class(R), _ring_class(S)
     if a is None or b is None:
+        if _never_meet(R, S):
+            return None
         raise NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
     if a == "ZZ":
         return S

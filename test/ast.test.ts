@@ -43,22 +43,3 @@ for f in (lambda: ast.parse("x = 1  # type: int", type_comments=True), lambda: a
     "NotImplementedError ast.parse's optimize > 0 (PyCF_OPTIMIZED_AST) is not supported yet",
   ]);
 });
-
-// A known divergence, pinned beside CPython 3.14.10's answer: an eval-mode SyntaxError at the end of input without a
-// final newline has the end marker's position after the newline Sagebrush's tokenizer adds. When it is fixed, its row
-// moves to test/ast_cases.py.
-test("ast.parse's known divergence from CPython 3.14.10", () => {
-  const src = String.raw`
-import ast
-for f in (lambda: ast.parse("1 +", mode="eval"),):
-    try:
-        print(ast.dump(f()))
-    except SyntaxError as e:
-        print(repr(e.msg), e.lineno, e.offset, repr(e.text), e.end_lineno, e.end_offset)
-`;
-  const got = execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim().split("\n");
-  assert.deepEqual(got, [
-    // CPython: 'invalid syntax' 1 0 '1 +' 1 0
-    "'invalid syntax' 1 4 '1 +' 1 5",
-  ]);
-});

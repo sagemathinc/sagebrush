@@ -1142,7 +1142,8 @@ class Expression:
 
     # --- arithmetic
     def _bin(self, op, other, rev=False):
-        if type(other).__name__ == "_TowerPolynomial" and other.base_ring() is SR_parent:
+        if type(other).__name__ == "_TowerPolynomial" and other.base_ring() is SR_parent or type(other).__name__ == "FractionFieldElement" and other._num.base_ring() is SR_parent:
+            # (over SR[x] this expression is a constant)
             return NotImplemented
         if type(other).__name__ == "PolynomialInexact" and self._s == "z0/1;1/1;":
             # (I with a polynomial over an inexact field is over its complex field:
@@ -1217,6 +1218,8 @@ class Expression:
                 return (c == complex(other)) == (op == "==")
         if op in ("==", "!=") and type(other).__name__ == "Polynomial_ff" and other._over_residues():
             return op == "!="
+        if type(other).__name__ == "FractionFieldElement" and other._num.base_ring() is SR_parent:
+            return NotImplemented  # (as in _bin)
         try:
             o = _to_s(other)
         except NotImplementedError:
