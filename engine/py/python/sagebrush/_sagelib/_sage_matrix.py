@@ -2197,6 +2197,9 @@ class Matrix:
             return matrix(R, self.nrows(), self._nc, [x for r in self._rows for x in r])
         if R is _sa().SR:
             return Matrix(R, _inferred_rows(R, self._rows), self._nc)
+        if _ffmat()._has_variables(R):
+            from _sage_ffmat_poly import _over_polynomials
+            return _over_polynomials(R, self._rows, self._nc)
         return Matrix(R, self._rows, self._nc)
 
     # ---- arithmetic
@@ -2667,6 +2670,12 @@ class Matrix:
             from _sage_ffmat_poly import _mpoly_lines
             return _mpoly_lines(self)
 
+    def _univariate(self, name, *args):
+        """The method of this name for entries in the fractions of QQ[x] or ZZ[x], else None."""
+        if any(type(x).__name__ in ("Polynomial", "FractionFieldElement") for r in self._rows for x in r):
+            from _sage_ffmat_poly import _univariate
+            return _univariate(self, name, *args)
+
     def _rref(self):
         from _sagebrush_lib import linalg
         return linalg.rref(self._rows)
@@ -2686,6 +2695,9 @@ class Matrix:
             if R is not None:
                 from _sage_ffmat_poly import _mpoly_echelons
                 return _mpoly_echelons(self, R, "rank")
+            X = self._univariate("rank")
+            if X is not None:
+                return X
             import _sage_matrix_sr
             return _sage_matrix_sr.rank(self)
         from _sagebrush_lib import linalg
@@ -2704,6 +2716,9 @@ class Matrix:
             if R is not None:
                 from _sage_ffmat_poly import _mpoly_echelons
                 return _mpoly_echelons(self, R, "pivots")
+            X = self._univariate("pivots")
+            if X is not None:
+                return X
             import _sage_matrix_sr
             return _sage_matrix_sr.pivots(self)
         return tuple(self._rref()[1])
@@ -2726,6 +2741,9 @@ class Matrix:
             if R is not None:
                 from _sage_ffmat_poly import _mpoly_inverse
                 return _mpoly_inverse(self, R)
+            X = self._univariate("inverse")
+            if X is not None:
+                return X
             import _sage_matrix_sr
             return _sage_matrix_sr.inverse(self)
         from _sagebrush_lib import linalg
@@ -3009,6 +3027,10 @@ class Matrix:
             X = _mpoly_solve(self, B, check)
             if X is not None:
                 return X
+        if self._base is _sa().SR:
+            X = self._univariate("solve_right", B, check)
+            if X is not None:
+                return X
         if _is_ffvector(B) and _ffmat()._nf_ring(B.base_ring()):
             return _ffmat()._nf()._solve_right(self, B, check)
         if _is_ffvector(B) or getattr(B, "_is_ffmatrix", False):
@@ -3099,6 +3121,9 @@ class Matrix:
             if R is not None and R.base_ring() is not _sa().ZZ:
                 from _sage_ffmat_poly import _mpoly_echelons
                 return _mpoly_echelons(self, R, "echelon_form")
+            X = None if transformation else self._univariate("echelon_form")
+            if X is not None:
+                return X
             if any(_is_polynomial(x) for r in self._rows for x in r):
                 # (over ZZ[x] x is no unit: [[x]] is its own form, where SR's is [[1]])
                 if _is_reduced(self._rows):
@@ -3130,6 +3155,9 @@ class Matrix:
             if R is not None:
                 from _sage_ffmat_poly import _mpoly_echelons
                 return _mpoly_echelons(self, R, "rref")
+            X = self._univariate("rref")
+            if X is not None:
+                return X
             import _sage_matrix_sr
             return _sage_matrix_sr.echelon_form(self)
         return self.echelon_form()

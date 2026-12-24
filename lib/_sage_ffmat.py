@@ -459,9 +459,14 @@ def _nf():
     return _sage_ffmat_nf
 
 
-def _sr_entry(x):
-    """x in SR when it is an element of a number field with an embedding, else x."""
+def _sr_entry(x, polynomials=False):
+    """x in SR when it is an element of a number field with an embedding (with polynomials, also a polynomial over
+    one, or a fraction of these), else x."""
     nf = _sys.modules.get("_sage_nf")
+    if polynomials and nf is not None and (_fraction_entry(x) or _has_variables(getattr(x, "_ring", None))):
+        P = x.parent()
+        K = getattr(P.ring() if type(P).__name__ == "_FractionField" else P, "base_ring", lambda: None)()
+        return _sa().SR(x) if isinstance(K, nf.NumberField_absolute) and nf._nf_embedded(K) else x
     return _sa().SR(x) if nf is not None and isinstance(x, nf.NumberFieldElement) and nf._nf_embedded(x._K) else x
 
 
@@ -1234,6 +1239,11 @@ def _joined(A, B, how):
     into = _symbolic_entry if P is _sa().SR else P
     keep = [M.base_ring() is P and not _loose(M) for M in (A, B)]
     maps = maps[1:] if maps else (into, into)
+    if P is _sa().SR and P in (R, S):
+        # (a number field's elements by its embedding, as Sage: a = sqrt(2) of QuadraticField(2) beside pi, also
+        # among polynomials over the field)
+        maps = [lambda x, f=f: _sr_entry(f(x), True) for f in maps]
+        keep = [M.base_ring() is P and not _loose(M) and not _has_variables(T) for M, T in ((A, R), (B, S))]
     rows = [[list(r) if same else [f(x) for x in r] for r in M._rows] for M, same, f in zip((A, B), keep, maps)]
     rows = [r + s for r, s in zip(*rows)] if k == 0 else rows[0] + rows[1]
     if own:
@@ -4107,7 +4117,15 @@ class FFMatrix:
 
             sage: matrix(GF(7), [[1, 6]]).change_ring(ZZ)
             [1 6]
+            sage: P = GF(7)['x']; matrix(P, [[P.gen(), 3]]).change_ring(QQ['y']), matrix(P, [[1, 3]]).change_ring(QQ)
+            ([y 3], [1 3])
         """
+        if _has_variables(R) and not _poly_base(R):
+            from _sage_ffmat_poly import _over_polynomials
+            return _over_polynomials(R, self._rows, self._ncols)
+        if _prime_poly(self._base) and not _poly_base(R) and R is not _sa().SR and _characteristic(R) == 0:
+            from _sage_matrix import _ring_entry
+            return _sa().matrix(R, self.nrows(), self._ncols, [_ring_entry(x, R) for r in self._rows for x in r])
         if self.is_sparse() and _poly_base(R):
             return FFMatrix(R, self._rows, self._ncols, sparse=True)
         if not self._rows:

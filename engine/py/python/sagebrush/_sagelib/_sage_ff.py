@@ -5705,6 +5705,13 @@ class Polynomial_ff:
         x = _polynomial_over(self._ring._base, _matrix_over(self._ring._base, x))
         refuse_inexact(self, x, "call")
         if _inexact_polynomial(x):
+            from _sage_matrix import _inexact_parent
+            if _inexact_parent(self._ring._base.zero()) is not None:
+                # (a characteristic polynomial over RR, RDF, CC at a polynomial)
+                r = x.parent()(0)
+                for c in reversed(self._c):
+                    r = r * x + c
+                return r
             _sys.modules["_sage_rpoly"].refuse_value(self, x)
         r = self._ring._base.zero() if not isinstance(x, Polynomial_ff) else Polynomial_ff(x._ring, [])
         for c in reversed(self._c):

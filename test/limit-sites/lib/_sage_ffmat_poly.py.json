@@ -24,11 +24,6 @@
   "owner": "matrices over polynomial rings",
   "reason": "the common ring of the two (such as Frac(QQ[x])[y]) is not available for matrices yet"
  },
- "lib/_sage_ffmat_poly.py :: _entry_by_entry :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, x.parent(), y.parent())) from None #0": {
-  "class": "none",
-  "owner": "Sage compatibility",
-  "reason": "the two rings have no common ring, a TypeError as in Sage"
- },
  "lib/_sage_ffmat_poly.py :: _ff_poly_work :: raise NotImplementedError(\"polynomial matrix operation exceeds the ff.work budget\") #0": {
   "class": "3",
   "disposition": {
@@ -52,6 +47,11 @@
   "class": "none",
   "owner": "Sage compatibility",
   "reason": "the two rings have no common ring, a TypeError as in Sage"
+ },
+ "lib/_sage_ffmat_poly.py :: _met :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, *(z.parent() if hasattr(z, \"parent\") else type(z).__name__ for z in (x, y)))) #0": {
+  "class": "none",
+  "owner": "Sage compatibility",
+  "reason": "operands whose shapes don't fit, a TypeError as in Sage"
  },
  "lib/_sage_ffmat_poly.py :: _mpoly_admit :: available = _limits.finalize()[\"poly.work\"] #0": {
   "class": "3",

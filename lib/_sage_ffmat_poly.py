@@ -165,6 +165,81 @@ def _mpoly_solve(M, b, check=True):
     return _sa().vector([x._num if x._den.is_one() else x for row in out for x in row])
 
 
+def _univariate(M, name, b=None, check=True):
+    """M.rank(), .pivots(), .inverse(), .rref(), .echelon_form() or .solve_right(b) for a matrix kept over SR
+    whose entries (and b's) are polynomials or fractions over QQ[x] or ZZ[x]: computed in the fractions of
+    QQ[x] as a ring in one of several variables, whose entries stay in lowest terms, where the symbolic
+    elimination leaves zeros written out and takes minutes.  None for other entries, and for the echelon form of
+    polynomials alone, which is not the reduced one.
+
+    EXAMPLES::
+
+        sage: x = QQ['x'].gen(); M = matrix([[1/x, 1/(x + 1)], [1, x/(x + 1)]]); M.rref()
+        [        1 x/(x + 1)]
+        [        0         0]
+        sage: A = matrix([[1/x, 1], [x, 1/(x - 1)]]); A * A.solve_right(vector([1, x])) == vector([1, x])
+        True
+    """
+    sa = _sa()
+    from _sage_frac import FractionFieldElement
+    from _sage_poly import Polynomial
+    m, n = M.dimensions()
+    vector = b is not None and (_vec_base(b) is not None or type(b).__name__ == "Vector")
+    if b is not None and not vector and not hasattr(b, "_rows"):
+        return None
+    rhs = [] if b is None else [[x] for x in b] if vector else b._rows
+    if not m or not n or b is not None and (len(rhs) != m or not rhs[0]):
+        return None
+    names, integral, fractions = set(), True, False
+    for x in itertools.chain(*M._rows, *rhs):
+        if type(x) is FractionFieldElement:
+            fractions, p = True, x.numerator()
+        else:
+            p = x
+        if type(p) is Polynomial:
+            B = p.base_ring()
+            if B is not sa.QQ and B is not sa.ZZ:
+                return None
+            names.add(p.variable_name())
+            integral = integral and B is sa.ZZ
+        elif isinstance(x, (int, _F)):
+            integral = integral and _F(x).denominator == 1
+        else:
+            return None
+    if len(names) != 1 or name == "echelon_form" and not fractions:
+        return None
+    var, = names
+    P = sa.PolynomialRing(sa.QQ, 1, var)
+    F, Q = P.fraction_field(), sa.PolynomialRing(sa.ZZ if integral else sa.QQ, var)
+
+    def polynomial(p):
+        return P({(i,): c for i, c in enumerate(p.list()) if c}) if type(p) is Polynomial else P(p)
+
+    def into(x):
+        return F(polynomial(x.numerator())) / F(polynomial(x.denominator())) if type(x) is FractionFieldElement else F(polynomial(x))
+
+    def back(x):
+        u, v = ({e[0]: c for e, c in p.dict().items()} for p in (x._num, x._den))
+        k = math.lcm(*(int(c.denominator()) for c in itertools.chain(u.values(), v.values()))) if integral else 1
+        u, v = (Q([k * d.get(i, 0) for i in range(max(d, default=-1) + 1)]) for d in (u, v))
+        return u if v == 1 else u / v
+    A = FFMatrix(F, [[into(x) for x in r] for r in M._rows], n)
+    if b is not None:
+        X = A.solve_right(FFMatrix(F, [[into(x) for x in r] for r in rhs], len(rhs[0])), check)
+    else:
+        X = getattr(A, name)()
+        if name in ("rank", "pivots"):
+            return X
+    rows = [[back(x) for x in r] for r in X._rows]
+    if vector:
+        return sa.vector([r[0] for r in rows])
+    X = sa.matrix(rows)
+    if name in ("rref", "echelon_form"):
+        X._subdiv = M._subdiv
+        X.set_immutable()
+    return X
+
+
 def _solve_in_ring(M, b, check=True, P=None):
     """The X with M X = b and entries in the ring of polynomials where M and b meet (extend=False).  In one
     variable over a field by Euclid's algorithm on the columns; over another ring the solution over the fraction
@@ -765,6 +840,20 @@ def _held(P, rows, n, sparse=False):
         return FFMatrix(P, rows, n, sparse)
     from _sage_matrix import Matrix
     return Matrix(_sa().SR, rows, n)
+
+
+def _over_polynomials(R, rows, n):
+    """The matrix of rows converted into R, a ring of polynomials or fractions that isn't a base of FFMatrix; a
+    polynomial over GF(p) by the representatives in [0, p) of its coefficients, as Sage."""
+    from _sage_ffmat import _prime_poly
+    Q = R.ring() if type(R).__name__ == "_FractionField" else R
+
+    def into(x):
+        if _prime_poly(getattr(x, "_ring", None)):
+            x = Q([c.lift() for c in x.list()])
+        return R(x)
+    _admit_size(R, len(rows), n)
+    return _held(R, [[into(x) for x in r] for r in rows], n)
 
 
 def _held_vector(P, v):
