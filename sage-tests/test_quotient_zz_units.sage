@@ -38,3 +38,12 @@ for m, n in (('A', 'B'), ('B', 'A'), ('A', 'D'), ('D', 'A'), ('D', 'B'), ('B', '
     p, q, r, w = Qs[m](X[m]), Qs[n](Y[n]), Qs[n](0), Qs[m](Y[m])
     for o, f in (("+", lambda: p + q), ("+ 0", lambda: p + r), ("*", lambda: p*q), ("-", lambda: w - r), ("== 0", lambda: p == r), ("y == y", lambda: w == q)):
         T("%s %s %s" % (m, o, n), f)
+print("--- term orders: in a local one 1 + x is a unit")
+for o in ("lex", "degrevlex", "neglex", "negdegrevlex", "negdeglex"):
+    R = PolynomialRing(ZZ, 'x,y', order=o); x, y = R.gens()
+    for g in ([2*x], [x*y], [x^2, y^2], [R(6)], [R(4), x*y]):
+        Q = R.quotient(g); a, b = Q.gens()
+        for n, f in (("1+x", 1 + a), ("1-y+xy", 1 - b + a*b), ("2", Q(2)), ("2+x", 2 + a), ("3+2y", 3 + 2*b), ("5", Q(5)), ("x", a), ("-1", Q(-1)), ("0", Q(0))):
+            T("%s %s: %s" % (o, g, n), lambda: f.is_unit())
+        T("%s %s: (1+x)" % (o, g), lambda: (Q(1) in Q.ideal(1 + a), Q.ideal(1 + a) == Q.ideal(1)))
+        T("%s %s: x/y, 1/x, x/2" % (o, g), lambda: a/b); T("%s %s: 1/x" % (o, g), lambda: ~a); T("%s %s: (x+xy)/x" % (o, g), lambda: (a + a*b)/a*a == a + a*b)

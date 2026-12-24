@@ -1,3 +1,12 @@
 -xbar*ybar + xbar True
 True
 xbar + ybar True
+neglex 1 - xbar 1 xbar - xbar*ybar xbar
+NotImplementedError a quotient in a local term order that is no polynomial, as 1/(1 + x), is not available in sagebrush yet
+NotImplementedError a quotient in a local term order that is no polynomial, as 1/(1 + x), is not available in sagebrush yet
+negdegrevlex 1 - xbar 1 xbar - xbar*ybar xbar
+NotImplementedError a quotient in a local term order that is no polynomial, as 1/(1 + x), is not available in sagebrush yet
+NotImplementedError a quotient in a local term order that is no polynomial, as 1/(1 + x), is not available in sagebrush yet
+negdeglex 1 - xbar 1 xbar - xbar*ybar xbar
+NotImplementedError a quotient in a local term order that is no polynomial, as 1/(1 + x), is not available in sagebrush yet
+NotImplementedError a quotient in a local term order that is no polynomial, as 1/(1 + x), is not available in sagebrush yet
