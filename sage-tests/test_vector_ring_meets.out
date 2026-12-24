@@ -46,6 +46,38 @@ TypeError
 (1, 2) | Rational Field
 (1, 6) | Rational Field
 (1, 2) | Finite Field of size 5
+(p + y, 4) | Multivariate Polynomial Ring in p, q over Symbolic Ring
+(-p + y, 0) | Multivariate Polynomial Ring in p, q over Symbolic Ring
+(y*p, 2*y) | Multivariate Polynomial Ring in p, q over Symbolic Ring
+(1/y*p, 2/y) | Multivariate Polynomial Ring in p, q over Symbolic Ring
+(y*p, 2*p) | Multivariate Polynomial Ring in p, q over Symbolic Ring
+(y/p, 2/p) | Fraction Field of Multivariate Polynomial Ring in p, q over Symbolic Ring
+(y*p, 4) | Multivariate Polynomial Ring in p, q over Symbolic Ring
+y*p + 4 | True | (y, p)
+(s + y, 4) | Univariate Polynomial Ring in s over Symbolic Ring
+(-s + y, 0) | Univariate Polynomial Ring in s over Symbolic Ring
+(y*s, 2*y) | Univariate Polynomial Ring in s over Symbolic Ring
+(1/y*s, 2/y) | Univariate Polynomial Ring in s over Symbolic Ring
+(y*s, 2*s) | Univariate Polynomial Ring in s over Symbolic Ring
+(y/s, 2/s) | Fraction Field of Univariate Polynomial Ring in s over Symbolic Ring
+(y*s, 4) | Univariate Polynomial Ring in s over Symbolic Ring
+y*s + 4 | True | (y, s)
+((y*p + 1)/p, 4) | Fraction Field of Multivariate Polynomial Ring in p, q over Symbolic Ring
+((y*p - 1)/p, 0) | Fraction Field of Multivariate Polynomial Ring in p, q over Symbolic Ring
+(y/p, 2*y) | Fraction Field of Multivariate Polynomial Ring in p, q over Symbolic Ring
+(1/y/p, 2/y) | Fraction Field of Multivariate Polynomial Ring in p, q over Symbolic Ring
+(y/p, 2/p) | Fraction Field of Multivariate Polynomial Ring in p, q over Symbolic Ring
+(y*p, 2*p) | Fraction Field of Multivariate Polynomial Ring in p, q over Symbolic Ring
+(y/p, 4) | Fraction Field of Multivariate Polynomial Ring in p, q over Symbolic Ring
+(4*p + y)/p | True | (y, 1/p)
+((y*s + 1)/s, 4) | Fraction Field of Univariate Polynomial Ring in s over Symbolic Ring
+((y*s - 1)/s, 0) | Fraction Field of Univariate Polynomial Ring in s over Symbolic Ring
+(y/s, 2*y) | Fraction Field of Univariate Polynomial Ring in s over Symbolic Ring
+(1/y/s, 2/y) | Fraction Field of Univariate Polynomial Ring in s over Symbolic Ring
+(y/s, 2/s) | Fraction Field of Univariate Polynomial Ring in s over Symbolic Ring
+(y*s, 2*s) | Fraction Field of Univariate Polynomial Ring in s over Symbolic Ring
+(y/s, 4) | Fraction Field of Univariate Polynomial Ring in s over Symbolic Ring
+(4*s + y)/s | True | (y, 1/s)
 (3, 1) | Univariate Polynomial Ring in t over Finite Field of size 5
 (a/t, 2) | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
 (2, 6) | Real Interval Field with 53 bits of precision

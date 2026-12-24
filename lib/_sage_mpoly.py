@@ -2130,16 +2130,19 @@ class MPolynomial:
 
     def _symbolic_(self):
         """This polynomial in SR, where it meets a symbolic expression; None
-        over a ring of characteristic p.
+        over a ring of characteristic p, and over SR, whose expressions are
+        constants here.
 
         EXAMPLES::
 
             sage: u, v = QQ['u, v'].gens(); y = var('y'); y*(u + v/2), y + u/v, vector([y, 1])*u
             (1/2*(2*u + v)*y, y + u/v, (u*y, u))
         """
-        if self._ring.characteristic():
+        sr, K = _sa().SR, self._ring
+        while K is not sr and hasattr(K, "variable_name") and K.base_ring() is not K:
+            K = K.base_ring()
+        if K is sr or self._ring.characteristic():
             return None
-        sr = _sa().SR
         g = [sr.var(n) for n in self._ring._names]
         terms = []
         for e, c in self._d.items():

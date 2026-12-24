@@ -353,6 +353,8 @@ class _TowerPolynomial:
         return (-self) + other
 
     def __mul__(self, other):
+        if type(other).__name__ == "Vector":
+            return NotImplemented  # (entry by entry)
         a, b = self._pair(other)
         if not isinstance(a, _TowerPolynomial):
             return a * b

@@ -3611,6 +3611,8 @@ class _SymbolicRing:
             if v._d and _algebraic(next(iter(v._d.values()))):
                 return _algebraic_mpoly(v, xs)
             return _expr(v(*xs))
+        if type(v).__name__ == "MFraction":
+            return self(v._num) / self(v._den)
         try:
             return _expr(v)
         except TypeError:

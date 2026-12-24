@@ -155,10 +155,10 @@ def _constant(x):
         return x
     if kind == "MPolynomial":
         return x.constant_coefficient() if x.degree() <= 0 else x
-    if kind == "FractionFieldElement":
+    if kind in ("FractionFieldElement", "MFraction"):
         a, b = _constant(x._num), _constant(x._den)
         return x if a is x._num or b is x._den else _norm(_sa().QQ(a) / b) if isinstance(a, (int, Fraction)) else a / b
-    if kind.startswith("Polynomial"):
+    if kind.startswith(("Polynomial", "_TowerPolynomial")):
         return x[0] if x.degree() <= 0 else x
     return x
 
@@ -169,7 +169,7 @@ def _demoted(v):
     new = [_constant(x) for x in old]
     if all(a is b for a, b in zip(old, new)):
         return v
-    if any(type(x).__name__.startswith(("Polynomial", "MPolynomial", "FractionFieldElement")) for x in new):
+    if any(type(x).__name__.startswith(("Polynomial", "_TowerPolynomial", "MPolynomial", "FractionFieldElement", "MFraction")) for x in new):
         if _characteristic(v._ring):
             return v
         w = Vector(_norm(x) for x in new)
@@ -223,6 +223,8 @@ def _meet(R, S, action=False):
         return None  # (AA['t'] is no ring that Sage meets QQ['t'] in)
     if R is sr or S is sr:
         T = S if R is sr else R
+        if (ff._poly_ring(T) or hasattr(T, "gens")) and T.base_ring() is sr:
+            return T  # (an expression is a constant of SR['t'])
         return None if _characteristic(T) or type(T).__name__ == "SeriesRing_" else sr
     for A, B in ((R, S), (S, R)):
         if type(A).__name__ == "_FractionField" and B is _sa().QQ and A.base_ring() is _sa().ZZ:

@@ -243,17 +243,23 @@ def _numbers(v):
     return _sr_module()._demoted(v) if getattr(v, "_ring", None) is not None and _sr_module()._tracked(v) else v
 
 
+def _over_sr(o):
+    """Whether o is a polynomial or fraction with symbolic coefficients."""
+    return type(o).__name__ in ("MPolynomial", "MFraction", "_TowerPolynomial", "FractionFieldElement") and o.parent().base_ring() is _sa().SR
+
+
 def _where_tracked(v, o, op):
     """v op o ("*" or "/") where the vector v or o remembers a ring other than ZZ, QQ and SR, or where o is an
-    enclosure (_sage_matrix_sr); else None."""
-    if getattr(v, "_ring", None) is None and not isinstance(o, Vector) and type(o).__name__ not in _ENCLOSURES:
+    enclosure or has symbolic coefficients (_sage_matrix_sr); else None."""
+    alone = type(o).__name__ in _ENCLOSURES or _over_sr(o)
+    if getattr(v, "_ring", None) is None and not isinstance(o, Vector) and not alone:
         return None
     m = _sr_module()
     if isinstance(o, Vector) or _is_ffvector(o):
         return m._ring_op(v, o, op) if _either_tracked(v, o) else None
     if m._tracked(v) and op == "*" and (isinstance(o, Matrix) or getattr(o, "_is_ffmatrix", False)):
         return m._ring_matvec(o, v, True)
-    return m._ring_scaled(v, o, op) if m._tracked(v) or type(o).__name__ in _ENCLOSURES else None
+    return m._ring_scaled(v, o, op) if m._tracked(v) or alone else None
 
 
 def _sr_module():

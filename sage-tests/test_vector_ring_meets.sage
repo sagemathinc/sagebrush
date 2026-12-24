@@ -71,6 +71,14 @@ show(lambda: vector(R, [t, 2]).apply_map(lambda p: p(1)))
 show(lambda: vector(QQ, [1/2, 3]).apply_map(lambda c: 2*c))
 show(lambda: vector(T5, [w, 2]).apply_map(lambda p: p(1)))
 
+# polynomials and fractions with symbolic coefficients: an expression is a constant beside them
+y = var('y'); M = SR['p,q']; T = SR['s']
+for A, g in ((M, M.gen(0)), (T, T.gen()), (Frac(M), 1/Frac(M)(M.gen(0))), (Frac(T), 1/Frac(T)(T.gen()))):
+    c = vector(A, [g, 2]); b = vector(SR, [y, 2])
+    for f in (lambda: c + b, lambda: b - c, lambda: c*y, lambda: c/y, lambda: g*b, lambda: b/g, lambda: b.pairwise_product(c)):
+        show(f)
+    print(c*b, '|', vector(A, [1, 2]) == vector(SR, [1, 2]), '|', vector([y, g]))
+
 # documented differences
 show(lambda: vector(T5, [1, 2]) / 2)
 show(lambda: vector(K, [a, 1]).pairwise_product(vector(Fr, [1/t, 2])))
