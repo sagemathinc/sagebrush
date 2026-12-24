@@ -28,6 +28,8 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   sensors: (n, p) => files("sensors.json")(n, p) || (/^(approved|state)$/.test(n) && isFolder(p) && list(p).every((c) => SENSOR_FILE.test(c) && isFile(join(p, c)))),
   agents: (n, p) => /^(claude|codex)-\d|^\.install-/.test(n) && isFolder(p),
   logs: files("host.log"),
+  // (a summary waiting for its clone's first turn, also half written)
+  clones: (n, p) => (n === "clones.json" || /^\.?brief-[a-z2-7]{16}\.txt(\.[0-9a-f]{12}\.tmp)?$/.test(n)) && isFile(p),
 };
 const list = (p: string) => { try { return readdirSync(p); } catch { return []; } };
 /** The install lock, also before it's put in place, and the claim to remove one left over (service.ts locked): ours says

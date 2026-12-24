@@ -288,6 +288,8 @@ export function openMessages(o: MessagesOptions) {
     tagsOf: (conversation: string) => st.agents[conversation]?.tags ?? [],
     tagsOfHandle: (handle: string) => { const c = convOf(handle); return c ? st.agents[c].tags : []; },
     handleExists: (h: string) => !!convOf(h),
+    /** whether a new conversation could have it: no one's, and never was (a removed conversation's is never given again) */
+    handleFree: (h: string) => !convOf(h) && !st.retired.includes(h),
     /** whether a conversation's agent may hand off to a handle (memory's handoffs: the same rule as a message) */
     mayHandOff: (conversation: string, to: string) => { const c = convOf(to); return !!c && mayWrite(conversation, c); },
     /** a conversation removed: its handle retired (never given again), and what's held to or from it discarded */
