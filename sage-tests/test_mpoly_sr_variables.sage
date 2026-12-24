@@ -21,3 +21,9 @@ for n in (6, 9):
 # a comment ends at a carriage return too, where Sage refuses the next line
 for B in (QQ, ZZ, GF(5), Zmod(6)):
     for s in ('x # c\r+ y', 'x^2 # c\r- 1', 'x # c\n+ y', '(x # c\r+ y)', '(x # c\n+ y)', 'x # c\r\n', 'x # c\r', 'x\r', 'x\r+y', '(x\r+y)', 'x # c\f+ y', 'x # c # d', '# c', '#', '(x # c)'): T((B, s), lambda: B['x,y'](s))
+# a number names a variable by its place in subs: over SR one equal to 0 or 1, and other keys are ignored
+for i, F in enumerate([X+2*Y, X*Y^2+3*X+1, X*Y, S(5)]):
+    for k in (0, 1, 2, -1, -2, int(0), int(1), QQ(0), True, False, 1.0, GF(5)(1), Mod(1, 2), SR(0), SR(1), x, y, X, Y): T((i, k, "place"), lambda: (F.subs({k: 3}), F.coefficient({k: 1})))
+    T((i, "places"), lambda: (F.subs({0: 3, 1: 4}), F.subs({0: Y, 1: X}), F.subs({X: 3, 1: 4}), F.subs({0: 3}, y=5), F.subs({1: x}), F.subs({0: 3, x: 7, 5: 2})))
+for B in (QQ, ZZ, GF(5)):
+    U, W = B['x,y'].gens(); T((B, "places"), lambda: [(U+2*W).subs({0: 3, 1: 4}), (U*W).subs({0: W, 1: U}), (U+W).subs({1: 2})])

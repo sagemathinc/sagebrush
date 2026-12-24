@@ -2533,8 +2533,10 @@ class MPolynomial:
         vals = list(R.gens())
         if fixed:
             for k, v in fixed.items():
-                if not _is_coefficient(R, k):
-                    vals[R._var_index(k)] = v
+                # (a number is a variable's place: 0 is the first, over SR too, where others are ignored as in Sage)
+                i = next((i for i in range(R._n) if bool(k == i)), None) if _is_coefficient(R, k) else R._var_index(k)
+                if i is not None:
+                    vals[i] = v
         for k, v in kwds.items():
             vals[R._var_index(k)] = v
         if self._d and R._base is _sa().QQ and self.is_constant():
