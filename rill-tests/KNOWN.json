@@ -592,7 +592,7 @@
   },
   "rill-tests/stats/test_906.R#sum-default-digits-last-bits": {
    "class": "r-inexact",
-   "reason": "the last bits of quantile() differ from R's: Rill computes the place as NumPy's published form does (design/rill.md section 14)",
+   "reason": "summary(digits = 22): the last bits differ from R's as those of signif(x, 22) do (design/rill.md section 14)",
    "sha256": "3164a57ece7909ac98aa880b8170fb6437e7cf706efff35c225fba6bd322d924"
   },
   "rill-tests/stats/test_907.R#f-is-two": {
@@ -634,6 +634,31 @@
    "class": "not-implemented",
    "reason": "quantile(fuzz = ) of a list or a factor: refused (A3)",
    "sha256": "69d4d91b68fa7f28e6315b3dfb69247fed6e5d415763812824fe62f0dca6c7d8"
+  },
+  "rill-tests/stats/test_908.R#d2-names-nine-and-a-half": {
+   "class": "r-inexact",
+   "reason": "names of quantile(digits = 1) from 9.5% to 10%: R writes 1e+01%, Rill 10% (design/rill.md section 14)",
+   "sha256": "f42ef48e6e34d38f314e7a2b026a6d374d74da2c9ee75b57127fde7070d5c503"
+  },
+  "rill-tests/stats/test_908.R#d2-names-tie-default": {
+   "class": "r-inexact",
+   "reason": "names of quantile(): a percentage that is a decimal tie goes to the nearest text of the double, in R to the other (design/rill.md section 14)",
+   "sha256": "6c1fd7f7119e0fc1a3c4131ee61faf49ccb5078fbbd872d1c219fa38587f6142"
+  },
+  "rill-tests/stats/test_908.R#d2-names-power-15-16": {
+   "class": "r-inexact",
+   "reason": "names of quantile(digits =) from 15 digits on just below a power of ten: R has a digit fewer (design/rill.md section 14)",
+   "sha256": "cc8d5d16f8e67390642d030bc8b5e7da161d04c95eaf4040ec74c08764ccd979"
+  },
+  "rill-tests/stats/test_908.R#d2-summary-frame-twelve": {
+   "class": "r-inexact",
+   "reason": "summary() of a data frame: a number beside a tie of the 12th significant digit goes to the nearest, in R to the other side (design/rill.md section 14)",
+   "sha256": "57237a24d3653ceca781d0db6b45f57b6cdd0901a62508365c2da28c7812b6ef"
+  },
+  "rill-tests/stats/test_908.R#d2-type8-dates": {
+   "class": "r-inexact",
+   "reason": "quantile(type = 8) of 21 dates: an error in R, the median here (design/rill.md section 14)",
+   "sha256": "44f2a00bc581a855ab3f7a8485cdc67259c9bac13e7efc3ca7d2bcb3ab38b970"
   },
   "rill-tests/vec/test_4.R#match-incomparables": {
    "class": "r-inexact",
