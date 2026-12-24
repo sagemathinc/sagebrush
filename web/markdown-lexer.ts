@@ -1,9 +1,10 @@
-// Marked's lexer, with two changes.
+// Marked's lexer, with three changes.
 // One: its rules for headings as CommonMark has them, where Marked's differ (`rulesOf`).
 // Two: the rule for a heading underlined with = or - is kept from being tried again on the same text. It reads on, line
 // after line, to the underline or to a line that ends the paragraph. Where text is read line by line (in a list item),
 // Marked tries it at each line, so a long item took time by the square of its lines. Here each run of lines is looked
 // through once: with no underline in it, none of its lines begins such a heading.
+// Three: a "~" before a "/" is a home folder's, and strikes nothing through ("~/a to ~/b", "from lab:~/a").
 // (Nothing here is on the stack while Marked reads what is nested in a quote or an item, so text can be nested as deep as
 // with Marked alone.)
 import { Lexer, Tokenizer, type MarkedOptions } from "marked";
@@ -96,9 +97,18 @@ export function lheading(this: Tokenizer, src: string): ReturnType<Tokenizer["lh
   return read();
 }
 
+// (the text strikethrough is looked for in, the last one asked about: it's the same for every "~" of a paragraph)
+let asked = "", plain = "";
+/** Marked's own method for struck through text, a home folder's "~" being text to it, as "\\~" is. */
+export function del(this: Tokenizer, src: string, masked: string, before?: string): ReturnType<Tokenizer["del"]> {
+  if (src.startsWith("~/")) return undefined;
+  if (masked !== asked) { asked = masked; plain = masked.replace(/~+(?=\/)/g, (m) => (m.length === 1 ? "+" : m)); }
+  return Tokenizer.prototype.del.call(this, src, plain, before);
+}
+
 /** Marked's lexer (`new Lexer(options)`), with the changes above. Options with a tokenizer of their own (a Marked
- * instance's defaults) must have the `lheading` above in it. */
-export const newLexer = (options: MarkedOptions): Lexer => new RunLexer({ ...options, tokenizer: options.tokenizer ?? Object.assign(new Tokenizer(), { lheading }) });
+ * instance's defaults) must have the `lheading` and `del` above in it. */
+export const newLexer = (options: MarkedOptions): Lexer => new RunLexer({ ...options, tokenizer: options.tokenizer ?? Object.assign(new Tokenizer(), { lheading, del }) });
 
 /** A text for Marked with a mark after the white space of JavaScript's that ends a line and is text in CommonMark (a
  * no-break space, say): Marked trims a list's text with trimEnd(), which takes it, and it was then a paragraph of its own

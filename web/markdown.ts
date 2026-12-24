@@ -7,7 +7,7 @@
 // attachments (attachment:name), as in Jupyter.
 import { decodeHTMLAttribute } from "entities/decode";
 import type { PixelBudget } from "./image-size";
-import { lheading, newLexer, sealed, underlinedRule } from "./markdown-lexer";
+import { del, lheading, newLexer, sealed, underlinedRule } from "./markdown-lexer";
 import { masked } from "./markdown-scan";
 import { Marked, Tokenizer, type Token, type Tokens } from "marked";
 import { cocalcBlobMarkup, cocalcBlobSrc, isCocalcBlob, markdownLink, remotePicture, safeHtml, safeImage } from "./safe-html";
@@ -133,11 +133,7 @@ export function render(src: string, opts: Options = {}): string {
         const text = trimAscii(marks.open(underlinedRule(this).exec(src)![1]!));
         return text === t.text ? t : { ...t, text, tokens: this.lexer.inline(text) };
       },
-      // (a "~" before a "/" is a home folder's: "~/a to ~/b" and "lab:~/a, or lab:~/b" aren't struck through)
-      del(src: string, masked: string, before?: string) {
-        const t = Tokenizer.prototype.del.call(this, src, masked, before);
-        return t && !t.raw.startsWith("~~") && (t.raw[1] === "/" || src[t.raw.length] === "/") ? undefined : t;
-      },
+      del,
       blockquote(src: string) {
         quotes++;
         try {
@@ -260,7 +256,7 @@ export function render(src: string, opts: Options = {}): string {
  * rename rather than leave an image pointing at the wrong attachment. */
 export function renameAttachmentRefs(src: string, renames: Record<string, string>): string | null {
   const md = new Marked({ gfm: true, breaks: false });
-  md.use({ tokenizer: { lheading } });
+  md.use({ tokenizer: { lheading, del } });
   // (the text as render has Marked read it, its equations hidden; `origin`: a place in it, in `src`)
   const math = masked(src, {}), text = math?.text ?? src;
   const written = (s: string) => (math ? math.written(s) : s), origin = (p: number) => (math ? math.origin(p) : p);
