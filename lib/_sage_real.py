@@ -6413,6 +6413,8 @@ class RealIntervalElement:
         return self._o(o) - self
 
     def __mul__(self, o):
+        if isinstance(o, list) or type(o).__name__ == "FFVector":
+            return NotImplemented  # (a vector's: entry by entry)
         o = self._o(o)
         p = [self._lo * o._lo, self._lo * o._hi, self._hi * o._lo, self._hi * o._hi]
         return self._F_._mk(min(p), max(p))

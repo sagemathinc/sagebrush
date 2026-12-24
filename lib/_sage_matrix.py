@@ -60,6 +60,12 @@ def _symbolic_entry(x):
         return _sa().SR(x)
     except NotImplementedError:
         return x
+    except TypeError:
+        if type(x).__name__ in _ENCLOSURES:
+            # (an enclosure SR doesn't take: a number when it is one, else as it is)
+            c = _sr_module()._constant(x)
+            return x if c is x else _sa().SR(c)
+        raise
 
 
 def _symbolic_equal(u, v):
@@ -211,6 +217,43 @@ def _meet_symbolic(cls):
         return divide(self, other) if p is None else p[0] * (1 / p[1])
     cls.__truediv__ = __truediv__
     return cls
+
+
+# (their entries are no numbers of ZZ, QQ or a field that vectors know, though a vector may remember their ring)
+_ENCLOSURES = ("RealIntervalElement",)
+
+
+def _other_ring(R):
+    """Whether a vector's _ring R is set to a ring other than ZZ, QQ and SR."""
+    if R is None:
+        return False
+    sa = _sa()
+    return R is not sa.SR and R is not sa.QQ and R is not sa.ZZ
+
+
+def _either_tracked(u, v):
+    """Whether u and v are vectors of which one remembers a ring other than ZZ, QQ and SR."""
+    if not (isinstance(v, Vector) and not isinstance(v, SeriesVector) or _is_ffvector(v)) or isinstance(u, SeriesVector):
+        return False
+    return type(u) is Vector and _other_ring(u._ring) or type(v) is Vector and _other_ring(v._ring)
+
+
+def _numbers(v):
+    """v, or for a vector that remembers a ring of polynomials or enclosures its constant entries as numbers."""
+    return _sr_module()._demoted(v) if getattr(v, "_ring", None) is not None and _sr_module()._tracked(v) else v
+
+
+def _where_tracked(v, o, op):
+    """v op o ("*" or "/") where the vector v or o remembers a ring other than ZZ, QQ and SR, or where o is an
+    enclosure (_sage_matrix_sr); else None."""
+    if getattr(v, "_ring", None) is None and not isinstance(o, Vector) and type(o).__name__ not in _ENCLOSURES:
+        return None
+    m = _sr_module()
+    if isinstance(o, Vector) or _is_ffvector(o):
+        return m._ring_op(v, o, op) if _either_tracked(v, o) else None
+    if m._tracked(v) and op == "*" and (isinstance(o, Matrix) or getattr(o, "_is_ffmatrix", False)):
+        return m._ring_matvec(o, v, True)
+    return m._ring_scaled(v, o, op) if m._tracked(v) or type(o).__name__ in _ENCLOSURES else None
 
 
 def _sr_module():
@@ -441,6 +484,8 @@ class Vector(list):
             return NotImplemented
         if getattr(type(other), "_milp_vector", False):
             return NotImplemented
+        if (self._ring is not None or isinstance(other, Vector)) and _either_tracked(self, other):
+            return _sr_module()._ring_op(self, other, "+")
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "+")
         if type(other).__name__ in ("int", "Integer") and other == 0:
@@ -457,6 +502,8 @@ class Vector(list):
             return NotImplemented
         if getattr(type(other), "_milp_vector", False):
             return NotImplemented
+        if (self._ring is not None or isinstance(other, Vector)) and _either_tracked(self, other):
+            return _sr_module()._ring_op(self, other, "-")
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "-")
         if type(other).__name__ in ("int", "Integer") and other == 0:
@@ -481,7 +528,11 @@ class Vector(list):
         return w
 
     def __neg__(self):
-        return _over_qq(Vector(-a for a in self), self)
+        w = Vector(-a for a in self)
+        if self._ring is not None and _sr_module()._tracked(self):
+            w._ring = self._ring
+            return w
+        return _over_qq(w, self)
 
     def _scalar_lift(self, other):
         """Extend a rational matrix or vector to the scalar's field.
@@ -504,6 +555,9 @@ class Vector(list):
         # expression. Keep its comparison operators for vector constraints.
         if hasattr(type(other), "_milp_vector_product"):
             return other._milp_vector_product(self)
+        w = _where_tracked(self, other, "*")
+        if w is not None:
+            return w
         # (over SR, as a vector of polynomials is: entry by entry)
         poly = _poly_scalar(other) and self.base_ring() is not _sa().SR
         if poly:
@@ -551,6 +605,9 @@ class Vector(list):
         return _over_qq(w, self, other)
 
     def __rmul__(self, other):
+        w = _where_tracked(self, other, "*")
+        if w is not None:
+            return w
         if _poly_scalar(other):
             return self * other
         if _sr_operand(self):
@@ -564,6 +621,9 @@ class Vector(list):
         return _over_qq(Vector(_norm(other * a) for a in self), self, other)
 
     def __truediv__(self, other):
+        w = _where_tracked(self, other, "/") if not isinstance(other, (list, Matrix)) and not getattr(other, "_is_ffmatrix", False) else None
+        if w is not None:
+            return w
         r = _ffmat()._nf_divide(self, other)
         if r is not None:
             return r
@@ -730,6 +790,8 @@ class Vector(list):
             sage: vector([1, 0, 0]).cross_product(vector([0, 1, 0]))
             (0, 0, 1)
         """
+        if _either_tracked(self, other):
+            return _sr_module()._ring_op(self, other, "cross")
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "cross")
         # (a list or vector is in memory already, its length checked before
@@ -816,6 +878,8 @@ class Vector(list):
             sage: vector([1, 2, 3]).dot_product(vector([4, 5, 6]))
             32
         """
+        if _either_tracked(self, other):
+            return _sr_module()._ring_op(self, other, "dot")
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "dot")
         if len(other) != len(self):
@@ -903,7 +967,13 @@ class Vector(list):
         """
         if R is None and not self:
             return self._copy()
-        return _sa().vector(*([] if R is None else [R]), [phi(a) for a in self])
+        e = [phi(a) for a in self]
+        if R is None and self._ring is not None:
+            # (over QQ or polynomials the images' ring may show in no entry: 1 in QQ)
+            rings = [getattr(a, "parent", None) for a in e]
+            if all(callable(P) for P in rings) and len({P() for P in rings}) == 1:
+                R = rings[0]()
+        return _sa().vector(*([] if R is None else [R]), e)
 
     def norm(self, p=2):
         """The p-norm: for p = 2 the Euclidean norm, exact (in QQ when it is
@@ -2537,6 +2607,8 @@ class Matrix:
         if isinstance(other, _sage_ffmat.FFVector):
             return _sage_ffmat._matrix_times_vector(self, other, False)
         if isinstance(other, Vector):
+            if other._ring is not None and _sr_module()._tracked(other):
+                return _sr_module()._ring_matvec(self, other, False)
             if self.ncols() != len(other):
                 # (the product was taken over the shorter of the two: Sage's TypeError)
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), other.parent()))
@@ -2974,6 +3046,7 @@ class Matrix:
             sage: matrix(QQ, [[1], [1]]).solve_right(vector([2, 3]), check=False)
             (2)
         """
+        B = _numbers(B)
         if _is_ffvector(B) and _ffmat()._nf_ring(B.base_ring()):
             return _ffmat()._nf()._solve_right(self, B, check)
         if _is_ffvector(B) or getattr(B, "_is_ffmatrix", False):
@@ -4318,7 +4391,7 @@ class VectorSpace_QQ(FreeModule_):
         if isinstance(x, int) and x == 0:
             return self.zero()
         _admit_plain_vector(self._degree)
-        v = _bounded_list(x, self._degree)
+        v = _bounded_list(_numbers(x), self._degree)
         if len(v) != self._degree:
             raise TypeError("entries must be a list of length %d" % self._degree)
         w = Vector(_norm(_F(t)) for t in v)
@@ -4405,7 +4478,7 @@ class VectorSpace_QQ(FreeModule_):
 
     def __contains__(self, v):
         try:
-            v = _bounded_list(v, min(self._degree, _allocation_allowance() // _SLOT_BYTES))
+            v = _bounded_list(_numbers(v), min(self._degree, _allocation_allowance() // _SLOT_BYTES))
             return len(v) == self._degree and all(_F(x) is not None for x in v)
         except (TypeError, ValueError):
             return False
@@ -4479,8 +4552,10 @@ class _AmbientOther:
         return hash((_AmbientOther, self._n))
 
     def __call__(self, entries=0):
-        v = _sa().vector(self._R, self._n, entries)
-        return v
+        try:
+            return _sa().vector(self._R, self._n, entries)
+        except ValueError as e:
+            raise TypeError(str(e)) from None  # (a wrong length, as Sage)
 
     def __contains__(self, v):
         try:
@@ -4827,7 +4902,8 @@ def vector(*args):
         import _sage_ff
         entries = [x._v if isinstance(x, _sage_ff.IntegerMod) else _nf_rational(x) for x in entries]
         # (and every other element converted: vector(QQ, [x, 2]) is a TypeError)
-        entries = [x if x is None or isinstance(x, (int, _F, str)) else ring(x) for x in entries]
+        entries = [x if x is None or isinstance(x, (int, _F, str)) else ring(x) if type(x).__name__ in ("Expression", "Rational") else
+                   ring(_sr_module()._constant(x)) for x in entries]
     if type(ring).__name__ == "Order" and hasattr(ring, "_K"):
         # (over an order: each entry must be in it, and the vector is over the order's field)
         return _sage_ffmat.vector(ring._K, [ring(x) for x in entries])

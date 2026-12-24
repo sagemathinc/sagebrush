@@ -1356,15 +1356,31 @@ def _products(u, v, outer=False):
     sa = _sa()
     if not outer and len(u) != len(v):
         raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (u.parent(), v.parent()))
-    P = (sa.vector(u.base_ring(), [0]) + sa.vector(v.base_ring(), [0])).base_ring()
-    a, b = [P(x) for x in u], [P(x) for x in v]
-    if outer:
-        from _sage_matrix import _poly_base
-        if a and b and _poly_base(P):
-            # (over polynomials a matrix is made from its rows)
-            return sa.matrix([[x * y for y in b] for x in a])
-        return sa.matrix(P, len(a), len(b), [x * y for x in a for y in b])
-    return sa.vector(P, [x * y for x, y in zip(a, b)])
+    if type(u) is FFVector and type(v) is FFVector and u._base is v._base:
+        P, a, b = u._base, u._e, v._e
+        if not outer:
+            return FFVector(P, [x * y for x, y in zip(a, b)])
+        return FFMatrix(P, [[x * y for y in b] for x in a], len(b))
+    from _sage_ffmat import _is_ff, _ring_class
+    from _sage_matrix import _sr_module
+    m = _sr_module()
+    R, S = m._ring_of(u), m._ring_of(v)
+    bad = "no common canonical parent for objects with parents: '%s' and '%s'"
+    if any(type(A).__name__ == m._ENCLOSING and _ring_class(B) == "num" for A, B in ((R, S), (S, R))):
+        raise TypeError(bad % (u.parent(), v.parent()))
+    met = m._met(R, S, u, v, outer)
+    if met is None:
+        a, b = m._both_demoted(u, v)
+        if a is u and b is v or any(type(A).__name__ == m._ENCLOSING and _ring_class(B) == "nf" for A, B in ((R, S), (S, R))):
+            raise TypeError(bad % (u.parent(), v.parent()))
+        return _products(a, b, outer)
+    P, a, b = met
+    if not outer:
+        return m._in_ring(P, [x * y for x, y in zip(a, b)]) if P is not sa.ZZ and P is not sa.QQ else sa.vector(P, [x * y for x, y in zip(a, b)])
+    if a and b and P is not sa.ZZ and P is not sa.QQ and P is not sa.SR and not _is_ff(P):
+        # (over polynomials a matrix is made from its rows)
+        return sa.matrix([[x * y for y in b] for x in a])
+    return sa.matrix(P, len(a), len(b), [x * y for x in a for y in b])
 
 
 class FFVectorMethods:

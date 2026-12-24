@@ -1,0 +1,53 @@
+(3/2, 5) | Univariate Polynomial Ring in t over Rational Field
+(1/2, -1) | Univariate Polynomial Ring in t over Rational Field
+(2, 1) | Univariate Polynomial Ring in t over Finite Field of size 5
+(2, 4) | Univariate Polynomial Ring in t over Finite Field of size 5
+(t + x, 4) | Symbolic Ring
+(t + a, 3) | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+(u + 1, 3) | Multivariate Polynomial Ring in u, v over Rational Field
+((t + 1)/t, 4) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+TypeError
+TypeError
+TypeError
+['Univariate Polynomial Ring in t over Rational Field', 'Univariate Polynomial Ring in t over Rational Field', 'Univariate Polynomial Ring in t over Integer Ring']
+True True True
+False True True
+True True False
+False False False
+TypeError
+1/2*t + 6 | Rational Field
+3*t + 3 | Finite Field of size 5
+(0, 0, 1/2) | Univariate Polynomial Ring in t over Rational Field
+(t, 3) | Univariate Polynomial Ring in t over Finite Field of size 5
+[  t   4]
+[2*t   3] | Symbolic Ring
+(1/2*t, 6) | Univariate Polynomial Ring in t over Rational Field
+(t + 2, t + 4) | Univariate Polynomial Ring in t over Finite Field of size 5
+(1/2*t, 1) | Univariate Polynomial Ring in t over Rational Field
+(u, v + 1) | Multivariate Polynomial Ring in u, v over Algebraic Real Field
+(0, 1) | Finite Field of size 5
+(t^2, 2*t) | Univariate Polynomial Ring in t over Finite Field of size 5
+(1/2*t, 1) | Univariate Polynomial Ring in t over Rational Field
+(1, 2/t) | Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+(1/t^2, 2/t) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+(t*x, 2*x) | Symbolic Ring
+(u, v + 1) | Multivariate Polynomial Ring in u, v over Algebraic Real Field
+(0.500000000000000*t, 1.00000000000000) | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+TypeError
+ZeroDivisionError
+(1.5000000000000000?, 6) | Real Interval Field with 53 bits of precision
+(0.3333333333333334?, 0.6666666666666667?) | Real Interval Field with 53 bits of precision
+(0.1111111111111111?, 0.6666666666666667?) | Real Interval Field with 53 bits of precision
+(4.472135954999579?, 2) | Real Interval Field with 53 bits of precision
+(3.236067977499790?, 4) | Real Interval Field with 53 bits of precision
+(2, 6) | Real Interval Field with 53 bits of precision
+TypeError
+TypeError
+(1, 2) | Rational Field
+(1, 6) | Rational Field
+(1, 2) | Finite Field of size 5
+(3, 1) | Univariate Polynomial Ring in t over Finite Field of size 5
+(a/t, 2) | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+(2, 6) | Real Interval Field with 53 bits of precision
+(t + 1, 5) | Symbolic Ring
+t + 6 | Rational Field

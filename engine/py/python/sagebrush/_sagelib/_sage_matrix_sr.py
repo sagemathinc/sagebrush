@@ -24,7 +24,7 @@ checked after each row operation (_SR_MAX_CHARS).
 
 from fractions import Fraction
 
-from _sage_matrix import Matrix, FreeModule_, Vector, _shape, _sa, _norm, _bounded_list, _symbolic_entry
+from _sage_matrix import _ffmat, _other_ring, Matrix, FreeModule_, Vector, _shape, _sa, _norm, _bounded_list, _symbolic_entry
 
 # the most rows or columns of a workspace the symbolic paths admit (the
 # augmented width included: inverse admits n <= 8, its n x 2n workspace)
@@ -77,6 +77,7 @@ _sage_sr = _entry
 
 
 # (enclosures and algebraic numbers, taken as they are; an infinity is an Expression)
+_ENCLOSING = "RealIntervalField_"
 _KEPT = ("AlgebraicNumber", "AlgebraicReal", "RealIntervalElement", "ComplexIntervalElement", "RealBall", "ComplexBall")
 
 
@@ -128,6 +129,292 @@ def _scalar(c, M, op, left=False):
     return _symbolic_entry(c)
 
 
+# ------------------------------------------------------------------ vectors that remember their ring
+#
+# vector(R, entries) for polynomials, fractions and enclosures keeps R in _ring and its entries in R. Such a vector
+# meets another vector, a matrix or a scalar in the ring where the two rings meet; where that isn't modelled, or there
+# is none, its constant entries are taken as the numbers they are (_demoted).
+
+def _constant(x):
+    """x as a number of its coefficient ring when it is a constant polynomial or fraction, or an interval of
+    one rational number; else x.
+
+    EXAMPLES::
+
+        sage: from _sage_matrix_sr import _constant
+        sage: [_constant(c) for c in (GF(5)['t'](7), ZZ['t'](3)/2, RIF(2), RIF(1/3), QQ['t'].gen())]
+        [2, 3/2, 2, 0.3333333333333334?, t]
+    """
+    if isinstance(x, (int, Fraction)):
+        return x
+    kind = type(x).__name__
+    if kind == "RealIntervalElement":
+        a, b = x.endpoints()
+        if a == b and a.is_finite() if hasattr(a, "is_finite") else a == b and abs(a) != float("inf"):
+            return _norm(_sa().QQ(a.exact_rational() if hasattr(a, "exact_rational") else a))
+        return x
+    if kind == "MPolynomial":
+        return x.constant_coefficient() if x.degree() <= 0 else x
+    if kind == "FractionFieldElement":
+        a, b = _constant(x._num), _constant(x._den)
+        return x if a is x._num or b is x._den else _norm(_sa().QQ(a) / b) if isinstance(a, (int, Fraction)) else a / b
+    if kind.startswith("Polynomial"):
+        return x[0] if x.degree() <= 0 else x
+    return x
+
+
+def _demoted(v):
+    """The vector v with its constant entries as numbers (v itself when it has none, or beside other entries mod p)."""
+    old = list(list.__iter__(v))
+    new = [_constant(x) for x in old]
+    if all(a is b for a, b in zip(old, new)):
+        return v
+    if any(type(x).__name__.startswith(("Polynomial", "MPolynomial", "FractionFieldElement")) for x in new):
+        if _characteristic(v._ring):
+            return v
+        w = Vector(_norm(x) for x in new)
+        return w
+    return _sa().vector(new)
+
+
+def _both_demoted(u, v):
+    """The vectors u and v, whose rings don't meet, for one more try with the numbers in them: u and v themselves
+    where Sage has a TypeError too (two rings of polynomials; an enclosure beside a ring of characteristic p)."""
+    R, S = _ring_of(u), _ring_of(v)
+    closed = [type(P).__name__ == _ENCLOSING for P in (R, S)]
+    if not any(closed) and _tracked(u) and _tracked(v) or any(closed) and (_characteristic(R) or _characteristic(S)):
+        return u, v
+    return tuple(_demoted(w) if _tracked(w) else w for w in (u, v))
+
+
+def _tracked(v):
+    """Whether v is a vector that remembers a ring other than ZZ, QQ and SR."""
+    return type(v) is Vector and _other_ring(v._ring)
+
+
+def _ring_of(v):
+    """The base ring of the vector v; for one of polynomials that remembers none, where its entries meet."""
+    if type(v) is not Vector or v._ring is not None:
+        return v.base_ring()
+    P = _sa().ZZ
+    for x in v:
+        S = _ffmat()._scalar_parent(x)
+        if S is not P:
+            P = S if P is None else _meet(P, S)
+            if P is None:
+                return _sa().SR
+    return P
+
+
+def _meet(R, S, action=False):
+    """The ring where the rings R and S meet, or None when there is none or it isn't modelled. action: for scalars
+    and matrices on a vector, and outer products, where Sage takes AA with polynomials too (sums have a TypeError).
+
+    EXAMPLES::
+
+        sage: from _sage_matrix_sr import _meet
+        sage: [_meet(R, S) for R, S in ((GF(5), ZZ['t']), (QQ['t'], SR), (GF(5), SR), (RIF, QQ), (QQ['t'], GF(5)))]
+        [Univariate Polynomial Ring in t over Finite Field of size 5, Symbolic Ring, None, Real Interval Field with 53 bits of precision, None]
+    """
+    if R is S or R == S:
+        return R
+    sr, ff = _sa().SR, _ffmat()
+    if not action and (ff._ring_class(R) == "AA" and ff._ring_class(S) is None or ff._ring_class(S) == "AA" and ff._ring_class(R) is None):
+        return None  # (AA['t'] is no ring that Sage meets QQ['t'] in)
+    if R is sr or S is sr:
+        T = S if R is sr else R
+        return None if _characteristic(T) or type(T).__name__ == "SeriesRing_" else sr
+    if type(S).__name__ == _ENCLOSING:
+        R, S = S, R
+    if type(R).__name__ == _ENCLOSING and hasattr(S, "_real_embedding"):
+        return R if S._emb is not None and S._real_embedding() else None
+    try:
+        P = ff._meet_ring(R, S)
+    except (NotImplementedError, TypeError, AttributeError):
+        P = None
+    if P is None and (ff._ring_class(R) is None and not ff._poly_ring(R) or ff._ring_class(S) is None and not ff._poly_ring(S)):
+        # (multivariate polynomials, enclosures: where a generator or 1 of one and of the other add)
+        try:
+            a, b = [A.gen() if hasattr(A, "variable_name") else A(1) for A in (R, S)]
+            P = (b + a if ff._ring_class(R) is not None else a + b).parent()
+        except (TypeError, ValueError, AttributeError, NotImplementedError):
+            return None
+        if P is sr:
+            return None
+    return P
+
+
+def _converted(P, xs):
+    """The entries xs in the ring P."""
+    if P is _sa().SR:
+        return [_symbolic_entry(_constant(x)) for x in xs]
+    if type(P).__name__ == _ENCLOSING:
+        xs = [_sa().AA(x) if hasattr(getattr(x, "_K", None), "_real_embedding") else x for x in xs]
+    return [x if getattr(x, "parent", None) is not None and x.parent() is P else P(x) for x in xs]
+
+
+def _in_ring(P, entries):
+    """The vector over P with the entries, elements of P."""
+    if P is _sa().SR or _ffmat()._is_ff(P):
+        return _ffmat()._over(P, entries)
+    w = Vector(entries)
+    w._ring = P
+    return w
+
+
+def _met(R, S, xs, ys, action=False):
+    """(P, xs in P, ys in P) for the ring P where R and S meet, or None."""
+    P = _meet(R, S, action)
+    if P is None:
+        return None
+    try:
+        return P, _converted(P, xs), _converted(P, ys)
+    except (TypeError, ValueError, NotImplementedError, AttributeError):
+        return None
+
+
+def _refused(op, P, Q):
+    """Sage's TypeError for x op y with x in P and y in Q ("dot" and "cross" are products)."""
+    return TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % ("*" if op in ("dot", "cross") else op, P, Q))
+
+
+def _ring_op(u, v, op):
+    """u op v for vectors u and v, one of them _tracked: "+", "-", "*" (the dot product), "dot" or "cross".
+
+    EXAMPLES::
+
+        sage: Rt = QQ['t']; t = Rt.gen(); v = vector(QQ, [1/2, 3]) + vector(ZZ['t'], [1, 2]); v, v.base_ring()
+        ((3/2, 5), Univariate Polynomial Ring in t over Rational Field)
+        sage: (vector(SR, [x, 2]) + vector(Rt, [t, 2])).base_ring()
+        Symbolic Ring
+        sage: vector(GF(5), [1, 2]) + vector(GF(5)['t'], [1, 4]), vector(Rt, [t, 2])*vector(RIF, [1, 3])
+        ((2, 1), t + 6)
+    """
+    if op == "dot" and len(u) != len(v):
+        raise ArithmeticError("degrees (%d and %d) must be the same" % (len(u), len(v)))
+    if op == "cross" and not (len(u) == len(v) and len(u) in (3, 7)):
+        raise TypeError("Cross product only defined for vectors of length three or seven, not (%d and %d)" % (len(u), len(v)))
+    if len(u) != len(v):
+        raise _refused(op, u.parent(), v.parent())
+    m = _met(_ring_of(u), _ring_of(v), u, v)
+    if m is None:
+        a, b = _both_demoted(u, v)
+        if a is u and b is v:
+            raise _refused(op, u.parent(), v.parent())
+        if op == "dot":
+            return a.dot_product(b)
+        if op == "cross":
+            return a.cross_product(b)
+        return a + b if op == "+" else a - b if op == "-" else a * b
+    P, a, b = m
+    if op == "+":
+        return _in_ring(P, [x + y for x, y in zip(a, b)])
+    if op == "-":
+        return _in_ring(P, [x - y for x, y in zip(a, b)])
+    if op == "cross":
+        return _in_ring(P, _ffmat()._cross(a, b))
+    s, closed = None, type(P).__name__ == _ENCLOSING
+    for x, y in zip(a, b):
+        if closed or x and y:
+            s = x * y if s is None else s + x * y
+    return P(0) if s is None else s
+
+
+def _ring_eq(u, v):
+    """u == v for vectors u and v, one of them _tracked: where their rings meet.
+
+    EXAMPLES::
+
+        sage: vector(GF(5), [1, 2]) == vector(GF(5)['t'], [1, 2]), vector(GF(5), [1, 2]) == vector(ZZ['t'], [6, 7])
+        (True, True)
+        sage: vector(QQ['t'], [1, 2]) == vector(GF(5), [1, 2])
+        False
+    """
+    if len(u) != len(v):
+        return False
+    m = _met(_ring_of(u), _ring_of(v), u, v)
+    if m is None:
+        if bool(_characteristic(_ring_of(u))) != bool(_characteristic(_ring_of(v))):
+            return False
+        a, b = _both_demoted(u, v)
+        return False if a is u and b is v else bool(a == b)
+    return all(bool(x == y) for x, y in zip(m[1], m[2]))
+
+
+def _ring_scaled(v, c, op):
+    """v*c (op "*") or v/c (op "/") for a vector v and a scalar c, where v is _tracked or c is an enclosure; None
+    when c is no scalar.
+
+    EXAMPLES::
+
+        sage: T.<t> = GF(5)[]; v = vector(T, [t, 2]); v*ZZ['t'].gen(), v/t, (v/2).base_ring() is T
+        ((t^2, 2*t), (1, 2/t), True)
+        sage: vector(RIF, [1/3, 2])/3, vector(RIF, [1, 3])/x, RIF(1/2)*vector([1, 2])
+        ((0.1111111111111111?, 0.6666666666666667?), (1/x, 3/x), (0.50000000000000000?, 1))
+    """
+    if isinstance(c, (list, Matrix)) or getattr(c, "_is_ffmatrix", False) or type(c).__name__ == "Series":
+        return None
+    S = _ffmat()._scalar_parent(c)
+    closed = type(S).__name__ == _ENCLOSING
+    if S is None or not closed and not hasattr(S, "characteristic") and S is not _sa().SR:
+        return None
+    if op == "/" and not c:
+        raise ZeroDivisionError("division by zero")
+    R = _ring_of(v)
+    if S is _sa().SR and not len(v):
+        return _in_ring(S, [])
+    m = _met(R, S, v, [c], True)
+    if m is None:
+        w, d = _demoted(v) if _tracked(v) else v, _constant(c)
+        if w is v and d is c or type(c).__name__ in _KEPT and _characteristic(R):
+            raise _refused(op, v.parent(), S)
+        return w * d if op == "*" else w / d
+    P, a, (d,) = m
+    if op == "/":
+        if P is _sa().SR:
+            return _in_ring(P, [x / d for x in a])
+        k = _constant(d)
+        if type(P).__name__ == _ENCLOSING:
+            d = 1 / d
+        elif k is d:
+            P = P.fraction_field() if hasattr(P, "fraction_field") else P
+            a, d = _converted(P, a), 1 / P(d)
+        else:
+            # (the inverse of a unit of the coefficients, or of their field)
+            k = 1 / (_sa().QQ(k) if isinstance(k, (int, Fraction)) else k)
+            P = _meet(P, _ffmat()._scalar_parent(k), True) or P
+            a, d = _converted(P, a), P(k)
+    return _in_ring(P, [x * d for x in a])
+
+
+def _ring_matvec(M, v, left):
+    """M*v, or v*M when left, for a matrix M and a _tracked vector v.
+
+    EXAMPLES::
+
+        sage: matrix(GF(5), [[1, 1], [1, 2]])*vector(GF(5)['t'], [1, 2]), vector(RIF, [1, 3])*matrix(QQbar, 2, 2, 1)
+        ((3, 0), (1, 3))
+    """
+    if len(v) != (M.nrows() if left else M.ncols()):
+        raise _refused("*", *((v.parent(), M.parent()) if left else (M.parent(), v.parent())))
+    rows = [list(r) for r in (M.columns() if left else M.rows())]
+    m = _met(_ffmat()._entry_ring(M), v._ring, [x for r in rows for x in r], v, True)
+    if m is None:
+        w = _demoted(v)
+        if w is v:
+            raise _refused("*", *((v.parent(), M.parent()) if left else (M.parent(), v.parent())))
+        return w * M if left else M * w
+    P, a, b = m
+    n, out, closed = len(b), [], type(P).__name__ == _ENCLOSING
+    for i in range(len(rows)):
+        s = None
+        for x, y in zip(a[i * n:(i + 1) * n], b):
+            if closed or x and y:
+                s = x * y if s is None else s + x * y
+        out.append(P(0) if s is None else s)
+    return _in_ring(P, out)
+
+
 def _entry_in_SR(x, inferred):
     """x as an entry of a vector over SR; TypeError for one that has no map
     to SR (inferred: the ring wasn't given).
@@ -146,6 +433,8 @@ def _entry_in_SR(x, inferred):
         TypeError: positive characteristic not allowed in symbolic computations
     """
     P = getattr(x, "parent", None)
+    if type(x).__name__ in _KEPT:
+        return _symbolic_entry(x)
     if callable(P) and not isinstance(x, (int, Fraction)) and type(x).__name__ != "Expression":
         if type(x).__name__ == "Series" and inferred or type(x).__name__ != "Series" and _characteristic(P()):
             raise TypeError("unable to find a common ring for all elements" if inferred else "positive characteristic not allowed in symbolic computations")
@@ -165,7 +454,7 @@ def _vector_n(v, prec, digits):
         TypeError: cannot evaluate symbolic expression numerically
     """
     sa = _sa()
-    e = [sa.n(a, prec=prec, digits=digits) for a in v]
+    e = [sa.n(_constant(a), prec=prec, digits=digits) for a in v]
     if any(type(a).__name__ == "Expression" for a in e):
         raise TypeError("cannot evaluate symbolic expression numerically")
     if not e:
