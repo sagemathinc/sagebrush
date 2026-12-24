@@ -1,0 +1,47 @@
+{
+ "src/runtime/hyp1f1.ts ::  :: const { abs, ceil, floor, max, min, round, sqrt } = Math; #0": {
+  "class": "none",
+  "owner": "scipy.special",
+  "reason": "matched text that refuses nothing: the maximum function taken from Math"
+ },
+ "src/runtime/hyp1f1.ts :: growing :: const STEPS_MAX = 3e5; #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "followup": "FU-B18-4"
+   }
+  },
+  "owner": "scipy.special",
+  "reason": "a fixed work cap of one element of hyp1f1 or hyperu, refused by name with NotImplementedError; FU-B18-4"
+ },
+ "src/runtime/hyp1f1.ts :: polynomial :: if (n <= STEPS_MAX) { #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "followup": "FU-B18-4"
+   }
+  },
+  "owner": "scipy.special",
+  "reason": "a fixed work cap of one element of hyp1f1 or hyperu, refused by name with NotImplementedError; FU-B18-4"
+ },
+ "src/runtime/hyp1f1.ts :: tricomi :: if (n + s > STEPS_MAX) continue; #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "followup": "FU-B18-4"
+   }
+  },
+  "owner": "scipy.special",
+  "reason": "a fixed work cap of one element of hyp1f1 or hyperu, refused by name with NotImplementedError; FU-B18-4"
+ },
+ "src/runtime/hyp1f1.ts :: tricomi :: if (n <= STEPS_MAX) { #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "followup": "FU-B18-4"
+   }
+  },
+  "owner": "scipy.special",
+  "reason": "a fixed work cap of one element of hyp1f1 or hyperu, refused by name with NotImplementedError; FU-B18-4"
+ }
+}

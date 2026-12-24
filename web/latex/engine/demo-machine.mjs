@@ -48,6 +48,10 @@ class RunawayArg extends Error { constructor(text) { super("runaway argument"); 
 const L = true, S = false;
 // (secnumdepth and tocdepth by class, as TeX Live 2025's classes set them)
 export const depthOf = (cls) => (/^(book|report|scrbook|scrreprt)$/.test(cls) ? 2 : cls === "memoir" ? 1 : 3);
+// (the classes with chapters: amsbook's secnumdepth is 3 all the same)
+export const hasChapters = (cls) => depthOf(cls) < 3 || cls === "amsbook";
+// (the classes whose parts are numbered 1, 2; the others' I, II)
+export const ARABIC_PART = /^(ams|beamer|acmart|mnras)/;
 // (TeX Live's document classes, the ones papers and notes use, by name (from its file lists, not their code): a
 //  \documentclass naming none of them is looked for beside the .tex as \input looks, and, not there, latex check warns,
 //  as pdfLaTeX stops at "File `x.cls' not found" (#5850). A class missing from this list is only a warning, never more;
@@ -172,6 +176,8 @@ const TEXT_CELLS = /^(?:tabular|longtable$)/;
 // (environments that begin a paragraph or a display of their own: a formula left open before one ends there)
 const NOT_IN_MATH = /^(?:itemize|enumerate|description|center|quote|quotation|verse|flushleft|flushright|(?:figure|table|equation|align|alignat|flalign|gather|multline|eqnarray)\*?)$/;
 const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote", "mpfootnote"]);
+const LEVELS = [...SECTIONS];   // (part, level -1, first)
+export const KOMA = /^scr(book|reprt|artcl)$/;
 // (one run's clock, TeX's: read once, so \time is the same everywhere in it, an incremental run's too: the pipeline's,
 //  which begins the document again when what it read has changed)
 let CLOCK = null;
@@ -211,7 +217,7 @@ export class Machine extends CoreMachine {
     this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.posFrontier = -1;
     this.mathToks = new Map([["(", "open"], ["[", "open"], [")", "close"], ["]", "close"], ["par", "close"], ["arraybackslash", "rows"],
       ..."centering raggedright raggedleft Centering RaggedRight RaggedLeft".split(" ").map((n) => [n, "lines"]), ..."left right middle".split(" ").map((n) => [n, n])].map(([n, k]) => [this.csTok(n), k]));
-    this.installDemoPrimitives();
+    this.installDemoPrimitives(); this.nwTok = this.csTok("numberwithin");
   }
   // Counter-dependent table templates cannot be replayed from already-expanded text. Retain one marker per
   // nested table group; ordinary documents and ungrouped row commands emit no additional events.
@@ -273,7 +279,8 @@ export class Machine extends CoreMachine {
     return out;
   }
   regSet(n, v, global) { this.columnCounter(n); return super.regSet(n, v, global); }
-  emit(t) { if (isCs(t)) { const nm = this.intern.name(t); if ((nm === "title" || nm === "date") && this.titleField(t, nm)) return; } this.put(t); }
+  // (\numberwithin is seen here, not defined, so \ifdefined still says whether amsmath is loaded: seen: sb@numberwithin's own)
+  emit(t, seen) { if (t === this.nwTok && !seen) { this.pushList([this.csTok("sb@numberwithin")]); return; } if (isCs(t)) { const nm = this.intern.name(t); if ((nm === "title" || nm === "date") && this.titleField(t, nm)) return; } this.put(t); }
   // (a table's or an alignment's cell is a group too: ended, and the next begun, at an & and a \\ of its own; so is a
   //  \substack's or a \shortstack's row, whose braces are the group here. \centering and the like make \\ a line of the
   //  cell's own text, to the cell's end or \arraybackslash)
@@ -554,10 +561,13 @@ export class Machine extends CoreMachine {
     for (const p of RENDER_OWNED) if (!SECTIONS.has(p) && (this.getS("cl:" + p)?.data ?? []).includes(name)) return true;
     return false;
   }
+  defThe(c, body) { this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: this.tokenizeString(body), long: false, prot: false }), true); }
+  setDepth(d) { this.pushList(this.tokenizeString("\\setcounter{secnumdepth}{" + d + "}")); }
+  noArgs(d) { return (d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0); }
   theText(name) {
     const val = (c) => { const r = this.counterReg(c); return r >= 0 ? this.regGet(r) : 0; };
     let t = "\\the" + name + " ";
-    for (let k = 0; k < 8 && /\\the[A-Za-z@]/.test(t); k++) t = t.replace(/\\the([A-Za-z@]+) ?/g, (m, c) => { const d = this.getS("m:the" + c); return d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0)) ? this.toks2str(d.body) : m; });
+    for (let k = 0; k < 8 && /\\the[A-Za-z@]/.test(t); k++) t = t.replace(/\\the([A-Za-z@]+) ?/g, (m, c) => { const d = this.getS("m:the" + c); return d && this.noArgs(d) ? this.toks2str(d.body) : m; });
     // (a counter the renderer numbers itself, an item's, a figure's: its name, the renderer's value filled in)
     t = t.replace(/\\(arabic|roman|Roman|alph|Alph) ?\{([^{}]*)\}/g, (m, f, c) => "\u0001" + f + ":" + (RENDER_OWNED.has(c.trim()) && !SECTIONS.has(c.trim()) ? "@" + c.trim() : val(c.trim())) + "\u0002").trim();
     return /[\\{}]/.test(t) ? String(val(name)) : t;
@@ -569,7 +579,7 @@ export class Machine extends CoreMachine {
   markFormat(name, before) {
     if (!FORMAT_NAMES.test(name)) return;
     const d = this.getS("m:" + name); if (d === before) return;
-    const plain = d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0));
+    const plain = d && this.noArgs(d);
     this.mark({ k: "fmt", name, tpl: plain ? this.toks2str(d.body) : null });
   }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
@@ -633,7 +643,7 @@ export class Machine extends CoreMachine {
       // (the class's own meaning, from \documentclass, given back: LaTeX's default for the level, not the machine's text
       //  for it (\theenumii is \alph in LaTeX))
       const base = this.getS("fmtbase:" + n), isBase = base !== undefined && (d === base || (d === undefined && base.type === "data"));
-      const plain = d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0));
+      const plain = d && this.noArgs(d);
       this.mark({ k: "fmt", name: n, tpl: !isBase && plain ? this.toks2str(d.body) : null });
     });
   }
@@ -725,6 +735,13 @@ export class Machine extends CoreMachine {
     }
     this.pkgFrames.pop();
     this.setS("cat:64", fr.cat, false);
+  }
+  // (a counter's name given as an argument, by macros without arguments too: \numberwithin{equation}{\parent}; a few
+  //  steps, so one that names itself ends)
+  expName(raw) {
+    let t = this.toks2str(raw);
+    for (let k = 0; k < 8 && t.length < 999 && t.includes("\\"); k++) t = t.replace(/\\([A-Za-z@]+) ?/g, (m, c) => { const d = this.getS("m:" + c); return d && this.noArgs(d) && d.body.length < 99 ? this.toks2str(d.body) : m; });
+    return t.trim();
   }
   // (a token list expanded, as \edef does)
   expanded(l) { if (!l.some(isCs)) return l; this.pushList([mkChar(CAT.BGROUP, 123)].concat(l, [mkChar(CAT.EGROUP, 125)])); return this.readGroupExpanded(); }
@@ -1051,14 +1068,19 @@ export class Machine extends CoreMachine {
         // (elsarticle passes its sort, compress and sort&compress on to natbib, as pdflatex's [see 1–3, p. 5] shows)
         const pass = cls === "elsarticle" ? ["sort", "compress", "sort&compress"].filter((o) => lastClassOpt(co, o) !== null) : [];
         // (aastex and elsarticle's [authoryear] cite natbib's authors and years, as pdflatex's "(Jones et al. 1990)" shows:
-        //  marked so, the renderer's author-year citations; the other classes' natbib not marked, as before)
+        //  marked so, the renderer's author-year citations; the other classes' natbib not marked, as before,
+        //  and \citealt and the rest undefined there, said so: without the mark they'd have no author, year or number)
         if (!off) {
           this.setS("sb:natbib", "1", true);
+          if (cls === "elsarticle" || /^aastex/.test(cls)) natAlts(this);
           if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: this.passed("natbib", ["numbers", ...pass].join(",")) });
           else if (cls === "elsarticle" || /^aastex/.test(cls)) this.mark({ k: "natbib", opt: this.passed("natbib", pass.join(",")) });
         }
       }
-      if (cls === "book") for (const nm of ["frontmatter", "mainmatter", "backmatter"]) this.defineMacro(nm, meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@" + nm)], long: false, prot: false }), true);
+      // (the class's own commands that number: the matter switches, memoir's secnumdepth by name)
+      const own = /^(book|amsbook|memoir|scrbook)$/.test(cls) ? ["frontmatter", "mainmatter", "backmatter"] : [];
+      if (cls === "memoir") own.push("setsecnumdepth", "maxsecnumdepth");
+      for (const nm of own) this.defineMacro(nm, meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@" + nm)], long: false, prot: false }), true);
       { const u = urlOwners(URL_CLASSES, cls); if (u) this.defineUrl(u); this.urlLoads(URL_CLASSES, cls); }
       DOC_NAMES?.cls(this, cls, opt ? this.toks2str(opt) : "");
       // (a class not TeX Live's: asked of the host by its file name, as \input asks; marked for latex check only when the
@@ -1083,10 +1105,16 @@ export class Machine extends CoreMachine {
       this.pushArg(cls);
       coreClass.call(this, t);
       // (LaTeX's numbering of headings: each level's \the<counter> its parent's and its own, a book's sections within
-      //  chapters, and each counter reset by its parent's step, so \the<counter> reads as the class prints it)
-      const def = (c, body) => this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: this.tokenizeString(body), long: false, prot: false }), true);
-      const book = depthOf(cls) < 3, lv = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
-      for (let k = book ? 1 : 2; k < lv.length; k++) def(lv[k], "\\the" + lv[k - 1] + ".\\arabic{" + lv[k] + "}");
+      //  chapters (amsbook's reset by them, not prefixed), and each counter reset by its parent's step, so \the<counter>
+      //  reads as the class prints it; \thepart roman, or arabic, ARABIC_PART)
+      const def = this.defThe.bind(this), book = hasChapters(cls), lv = LEVELS.slice(1);
+      // (the class's own \theequation, told from a document's \arabic{equation} by its space: the renderer adds the section
+      //  or the chapter the equations are numbered within, render.mjs's tagSrc)
+      def("equation", "\\arabic{ equation}");
+      if (!ARABIC_PART.test(cls)) def("part", "\\Roman{part}");
+      for (let k = depthOf(cls) < 3 ? 1 : 2; k < lv.length; k++) def(lv[k], "\\the" + lv[k - 1] + ".\\arabic{" + lv[k] + "}");
+      // (scrbook's \thesection from the start one that asks the matter, \thesbpre, so a document's own is never written over)
+      if (cls === "scrbook") { def("sbpre", "\\thechapter."); def("section", "\\thesbpre\\arabic{section}"); }
       for (let k = book ? 0 : 1; k < lv.length - 1; k++) this.setS("cl:" + lv[k], meaning("data", { data: k ? [lv[k + 1]] : [lv[1], "footnote"] }), true);
       // (each format's meaning as the class leaves it, before any of the document's: a group's end that gives this back is
       //  LaTeX's default for the level (markFormat, endGroup), whatever the document assigned earlier, \def or \let)
@@ -1096,9 +1124,10 @@ export class Machine extends CoreMachine {
     // \appendix as LaTeX's: a book's chapters, else the sections, counted again from 0 and lettered (\Alph), whatever
     // the document's \the was; then on to the renderer
     P.prim("appendix", function (t) {
-      const c = depthOf(this.getS("sb:cls") ?? "") < 3 ? "chapter" : "section", r = this.counterReg(c);
-      if (r >= 0) this.regSet(r, 0, true);
-      this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: this.tokenizeString("\\Alph{" + c + "}"), long: false, prot: false }), true);
+      const c = hasChapters(this.getS("sb:cls") ?? "") ? "chapter" : "section";
+      // (and the level below it, from 0 too)
+      if (this.getS("sb:cls") !== "beamer") for (const x of [c, LEVELS[LEVELS.indexOf(c) + 1]]) { const r = this.counterReg(x); if (r >= 0) this.regSet(r, 0, true); }
+      this.defThe(c, "\\Alph{" + c + "}");
       // (and its format, the renderer's, marked: a group's end after it compares with this global meaning, so gives \Alph
       //  back, not the document's format from before \appendix; beamer's appendix keeps its numbers)
       if (this.getS("sb:cls") !== "beamer") this.mark({ k: "fmt", name: "the" + c, tpl: "\\Alph{" + c + "}" });
@@ -1112,9 +1141,13 @@ export class Machine extends CoreMachine {
     P.prim("sb@geometry", function () { const a = this.toks2str(this.readArgRaw()); if (!this.getS("sb:indoc")) this.mark({ k: "geom", opt: a }); });
     // \usepackage and \RequirePackage: natbib's options marked (how its citations look: numbers, sort, compress), then
     //  the core's
+    // (natbib's other citations, defined as it loads: a document without it, or before it, may define these names itself;
+    //  and after it: loaded again, natbib defines nothing)
+    const NAT_ALT = ["citealt", "citealp", "citeauthor", "citeyear", "citeyearpar"];
+    const natAlts = (m) => { if (m.getS("sb:natalt")) return; m.setS("sb:natalt", "1", true); for (const nm of NAT_ALT) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
     const usePkg = (core) => function (t) {
       const opt = this.readOptRaw(); const names = this.pkgNames(), optsOf = (n) => this.passed(n, opt ? this.toks2str(opt) : "");
-      if (names.split(",").some((x) => x.trim() === "natbib")) { this.mark({ k: "natbib", opt: optsOf("natbib") }); this.setS("sb:natbib", "1", true); }
+      if (names.split(",").some((x) => x.trim() === "natbib")) { this.mark({ k: "natbib", opt: optsOf("natbib") }); this.setS("sb:natbib", "1", true); natAlts(this); }
       // (geometry's options, its page: page.mjs)
       // (and \geometry defined, as the package defines it: a document's own \geometry, without the package, stays its own)
       if (names.split(",").some((x) => x.trim() === "geometry")) {
@@ -1125,7 +1158,7 @@ export class Machine extends CoreMachine {
       //  ntheorem's [amsthm] option)
       {
         const one = names.trim(), mm = /^\\([A-Za-z@]+)$/.exec(one), md = mm ? this.getS("m:" + mm[1]) : null;
-        const shown = md && ((md.type === "macro" && !md.delims.length) || (md.type === "lmacro" && md.n === 0)) ? this.toks2str(md.body) : names;
+        const shown = md && this.noArgs(md) ? this.toks2str(md.body) : names;
         const ns = shown.split(",").map((x) => x.trim()), os = (opt ? this.toks2str(opt) : "").split(",").map((x) => x.trim());
         if (ns.includes("amsthm") || (ns.includes("ntheorem") && os.includes("amsthm"))) this.mark({ k: "amsthm" });
       }
@@ -1248,9 +1281,10 @@ export class Machine extends CoreMachine {
     });
     // (and the starred forms the packages define, their "*" read here, never taken for the key: hyperref's \ref*, \pageref*,
     //  \autoref*, \nameref* and cleveref's \cref*, \Cref*, a reference without a link (marked star); natbib's \cite*,
-    //  \citet*, \citep*, with every author and still linked (not marked). \eqref has none, as in LaTeX)
-    const STARRED = new Set(["ref", "pageref", "autoref", "nameref", "cref", "Cref", "cite", "citep", "citet"]);
-    const CITES = new Set(["cite", "citep", "citet"]);
+    //  \citet*, \citep*, with every author and still linked (not marked); its \citeyear and \citeyearpar have none, and take
+    //  a "*" for their key, as LaTeX does. \eqref has none, as in LaTeX)
+    const STARRED = new Set(["ref", "pageref", "autoref", "nameref", "cref", "Cref", "cite", "citep", "citet", "citealt", "citealp", "citeauthor"]);
+    const CITES = new Set(["cite", "citep", "citet", ...NAT_ALT]);
     // (the classes that load natbib themselves, exactly those probed with pdflatex (\ifdefined\citeauthor just after each
     //  loads; the same set as the generated table of classes' implied packages). It goes when that table lands: then
     //  natbib's loading is asked of it, the package and the classes in one place)
@@ -1271,7 +1305,7 @@ export class Machine extends CoreMachine {
       let d = 0; for (let i = 0; i < ts.length; i++) { const x = ts[i]; if (isCs(x)) continue; const c = catOf(x); if (c === CAT.BGROUP) d++; else if (c === CAT.EGROUP && --d === 0 && i < ts.length - 1) return ts; }
       return ts.slice(1, -1);
     };
-    for (const nm of ["ref", "eqref", "pageref", "cite", "cref", "Cref", "autoref", "citep", "citet", "nameref"]) P.prim(nm, function (t) {
+    for (const nm of ["ref", "eqref", "pageref", "cite", "cref", "Cref", "autoref", "citep", "citet", "nameref", ...NAT_ALT]) P.prim((NAT_ALT.includes(nm) ? "sb@" : "") + nm, function (t) {
       if (DOC_NAMES?.first(this, nm, t)) return;
       const s = STARRED.has(nm) ? this.nextRaw() : null, star = s !== null && !isCs(s) && codeOf(s) === 42;
       if (s !== null && !star) this.back(s);
@@ -1381,6 +1415,8 @@ export class Machine extends CoreMachine {
     for (const [nm, ctr] of [["part", "part"], ["chapter", "chapter"], ["section", "section"], ["subsection", "subsection"], ["subsubsection", "subsubsection"],
       ["paragraph", "paragraph"], ["subparagraph", null], ["caption", null], ["footnote", null], ["footnotetext", null], ["thanks", null]]) {
       P.prim(nm, function (t) {
+        // Inside parts, leave the item and its optional points for the exam renderer.
+        if (nm === "part" && this.getS("sb:cls") === "exam" && this.groups.findLast((g) => g.env)?.env === "parts" && this.groups.some((g) => g.env === "questions")) return this.emit(t);
         if (DOC_NAMES?.first(this, nm, t)) return;
         // (\footnotetext has no starred form: a "*" is its text, as LaTeX reads it)
         const text = nm === "footnotetext", note = text || nm === "footnote";
@@ -1391,17 +1427,18 @@ export class Machine extends CoreMachine {
           if (!text && !INT.test(n)) this.stepCounterRef(this.getS("sb:mpfn") ?? nm);
           this.beginGroup("arg"); this.mark({ k: "sec", cmd: nm, star, short: n }); this.pushList(arg.concat([this.csTok("sb@eog")])); return;   // (a group, as below)
         }
-        // (book's \frontmatter and \backmatter: a chapter there unnumbered, its counter not stepped (\thechapter and
-        //  \ref follow), still in the contents)
-        const nonum = nm === "chapter" && !star && (this.getS("sb:matter") ?? "main") !== "main";
-        // (a heading past secnumdepth isn't numbered and its counter isn't stepped, as LaTeX's \@sect: \the\c@section
-        //  after an unnumbered \section is still 0)
-        const lvl = { part: -1, chapter: 0, section: 1, subsection: 2, subsubsection: 3, paragraph: 4 }[nm], dr = this.counterReg("secnumdepth");
-        if (ctr && !star && !nonum && this.counterReg(ctr) >= 0 && (lvl === undefined || lvl <= (dr >= 0 ? this.regGet(dr) : 3))) this.stepCounterRef(ctr);
+        // (\frontmatter and \backmatter: a chapter there unnumbered, its counter not stepped (\thechapter and \ref
+        //  follow), still in the contents; amsbook's are numbered; scrbook's reset the counters below them all the same)
+        const cls = this.getS("sb:cls") ?? "", lvl = nm === "part" && !hasChapters(cls) ? 0 : LEVELS.indexOf(nm) - 1, dr = this.counterReg("secnumdepth");
+        const nonum = nm === "chapter" && !star && cls !== "amsbook" && !!this.getS("sb:matter");
+        // (past secnumdepth, not stepped either, as the renderer has it (beamer's sections are, and amsbook's chapters); a part is level 0 without chapters, else -1)
+        const deep = lvl > -2 && dr >= 0 && lvl > this.regGet(dr) && cls !== "beamer" && !(cls === "amsbook" && nm === "chapter"), cr = ctr ? this.counterReg(ctr) : -1;
+        if (cr >= 0 && !star && !nonum && !deep) this.stepCounterRef(ctr);
+        else if (cr >= 0 && !star && nm === "chapter" && KOMA.test(cls)) { const v = this.regGet(cr); this.stepCounter(ctr); this.regSet(cr, v, true); }
         if (ctr) this.endMath();
         this.beginGroup("arg"); if (nm === "caption") this.top().caption = true;   // (the text is a group, as in LaTeX: what is defined in it ends with it)
         // (the short form, \section[short]{..}, as written: beamer's headlines show it)
-        this.mark({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, ...(nonum ? { nonum } : {}) });
+        this.mark({ k: "sec", cmd: nm, star: star || (deep && nm === "part"), short: o ? this.toks2str(o) : null, ...(nonum ? { nonum } : {}) });
         this.pushList(arg.concat([this.csTok("sb@eog")]));
       });
     }
@@ -1421,10 +1458,43 @@ export class Machine extends CoreMachine {
       if (!o) this.stepCounterRef("footnote");
       this.emit(this.csTok("footnotemark")); if (o) this.pushList([mkChar(CAT.OTHER, 91), ...(INT.test(n) ? this.str2toks(n) : o), mkChar(CAT.OTHER, 93)]);
     });
-    // (book's matter switches, \sb@frontmatter...: \frontmatter and the others defined as them by the book class only
-    //  (documentclass), so a document's own \frontmatter elsewhere is its own; amsbook, memoir and scrbook number their
-    //  matter their own ways: as before)
-    for (const [nm, v] of [["frontmatter", "front"], ["mainmatter", "main"], ["backmatter", "back"]]) P.prim("sb@" + nm, function () { this.setS("sb:matter", v, true); });
+    // (the matter switches, \sb@frontmatter...: \frontmatter and the others defined as them by the classes that have them
+    //  only (documentclass), so a document's own \frontmatter elsewhere is its own. scrbook's sections have no chapter's
+    //  number outside the main matter; memoir's front and back matter number no heading (secnumdepth -10), its main matter
+    //  to \maxsecnumdepth, and its \backmatter counts figures and tables from 1)
+    ["mainmatter", "frontmatter", "backmatter"].forEach((nm, v) => P.prim("sb@" + nm, function () {
+      const cls = this.getS("sb:cls");
+      this.setS("sb:matter", v, true); this.mark({ k: "ctr", name: "sb@matter", v });
+      if (cls === "scrbook") this.defThe("sbpre", v ? "" : "\\thechapter.");
+      if (cls === "memoir") {
+        if (v < 2) { const s = this.skipSpacesRaw(); if (s !== mkChar(CAT.OTHER, 42) && s !== null) this.back(s); }
+        this.setDepth(v ? -10 : this.getS("sb:maxnum") ?? 1);
+        if (v > 1) this.pushList(this.tokenizeString("\\setcounter{figure}{0}\\setcounter{table}{0}"));
+      }
+    }));
+    // memoir's \setsecnumdepth{subsection} and \maxsecnumdepth: secnumdepth now, and (the first in the preamble only) what
+    //  \mainmatter sets it to
+    for (const nm of ["setsecnumdepth", "maxsecnumdepth"]) P.prim("sb@" + nm, function () {
+      const a = this.readArgString().trim(), d = a === "all" ? 5 : LEVELS.indexOf(a) - 1;
+      if (nm[0] === "m" || !this.getS("sb:indoc")) this.setS("sb:maxnum", d, true);
+      this.setDepth(d);
+    });
+    // \newtheorem{thm}[subsection]: the heading's counter steps with the theorem here too, so \thesubsection after it is its
+    //  own; then on to the renderer
+    P.prim("newtheorem", function (t) {
+      const s = this.skipSpacesRaw(), star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
+      const a = this.expName(this.readArgRaw()), o = this.readOptRaw(), c = o && this.expName(o);
+      if (SECTIONS.has(c)) this.setS("sb:th:" + a, c, true);
+      if (o) this.pushList(this.str2toks("[" + c + "]"));
+      this.pushArg(a); if (star) this.back(s);
+      this.emit(t);
+    });
+    // \numberwithin: of a heading, \thesection too; then on to the renderer
+    P.prim("sb@numberwithin", function () {
+      const c = this.expName(this.readArgRaw()), w = this.expName(this.readArgRaw());
+      if (SECTIONS.has(c) && SECTIONS.has(w) && w !== "part") this.defThe(c, "\\the" + w + ".\\arabic{" + c + "}");
+      this.emit(this.nwTok, true); this.pushArg(w); this.pushArg(c);
+    });
     // \@startsection{name}{level}{indent}{beforeskip}{afterskip}{style}, as a class or a preamble defines a heading with
     // it (\renewcommand{\paragraph}{\@startsection{paragraph}{4}\z@{..}{-.5em}{\bfseries}}): a heading at its level, a
     // standard name's the renderer's own (its numbering), another's numbered by its own counter (\newcounter{hsec}), its
@@ -1437,8 +1507,7 @@ export class Machine extends CoreMachine {
       const afterToks = this.readArgRaw(), style = this.readArgRaw();
       this.pushList([mkChar(CAT.BGROUP, 123)].concat(afterToks, [mkChar(CAT.EGROUP, 125)]));
       const after = this.toks2str(this.readGroupExpanded()).replace(/\s+/g, "");
-      const LEVELS = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
-      const own = LEVELS.includes(name), nm = own ? name : LEVELS[level] ?? "paragraph";
+      const own = LEVELS.indexOf(name) > 0, nm = own ? name : LEVELS[level < 0 ? 5 : level + 1] ?? "paragraph";
       const lead = /^[+]*(\d*[.,]?\d*)/.exec(after)[1];
       const runin = after.startsWith("-") || (after.startsWith("\\") ? false : !/[1-9]/.test(lead));
       const s = this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
@@ -1552,6 +1621,7 @@ export class Machine extends CoreMachine {
         // (a lazy-owned counter step must be diagnosed just as its set/add request, including in an input)
         if (name === LAZY_COUNTER) this.mark({ k: "ctrset", name });
         this.pushArg(name); f.call(this, t);
+        if (name === "equation" && this.counterReg(name) >= 0) this.mark({ k: "ctrstep", name });
         if (!RENDER_OWNED.has(name) && this.counterReg(name) >= 0 && !this.resetByRenderer(name)) this.mark({ k: "rsc", name, num: this.theText(name) });
       }); }
     // \setcounter and \addtocounter: the core's, and the counter's new value marked for the renderer, whose own numbering
@@ -1560,6 +1630,9 @@ export class Machine extends CoreMachine {
       const f = core(nm);
       P.prim(nm, function (t) {
         const name = this.readArgString();
+        if (nm === "setcounter" && name === "question" && this.getS("sb:cls") === "exam" && this.groups.at(-1)?.env === "questions" && this.counterReg(name) < 0) {
+          this.pushList(this.readArgRaw().concat(this.csTok("relax"))); this.mark({ k: "ctr", name, v: this.scanInt() }); return;
+        }
         if (this.lineCounter(name, nm === "addtocounter")) return;
         // (a lazy renderer may own this counter without the core having a register for it; retain the request)
         if (name === LAZY_COUNTER) this.mark({ k: "ctrset", name });
@@ -1575,10 +1648,11 @@ export class Machine extends CoreMachine {
           this.pushList(this.readArgRaw().concat(this.csTok("relax"))); const v = this.scanInt();
           this.d("E-NO-COUNTER"); this.mark({ k: "ctr", name, v, op: nm }); return;
         }
-        const r0 = this.counterReg(name), v0 = name === "footnote" && nm === "addtocounter" && this.regGet(r0);
+        const r = this.counterReg(name), was = this.regGet(r);
         this.pushArg(name); f.call(this, t);
-        // (a footnote's, added to: how much, as a title's notes are counted by the renderer alone)
-        const r = this.counterReg(name); if (r >= 0) this.mark({ k: "ctr", name, v: this.regGet(r) - v0, ...(v0 === false ? {} : { add: true }) });
+        // (of a counter the renderer steps where the machine doesn't, a theorem's within the equations or an align's rows, or a title's notes: what was added)
+        const add = (nm === "addtocounter" && STEP_FOLLOWED.has(name)) || undefined;
+        this.mark({ k: "ctr", name, v: this.regGet(r) - (add ? was : 0), add });
       });
     }
     // inline verbatim: the text is kept
@@ -1610,7 +1684,7 @@ export class Machine extends CoreMachine {
       const ch = String.fromCodePoint(cp);
       if (m.getS("sv:" + cp) === undefined) {
         m.setS("svcat:" + cp, m.cat(cp), true); m.letTo(m.csTok("sb@sv@" + ch), m.csTok("\u0001" + ch), true);
-        m.setS("svchars", (m.getS("svchars") ?? "") + ch, true);
+        { const s = m.getS("svchars") ?? ""; if (!s.includes(ch)) m.setS("svchars", s + ch, true); }
       }
       m.setS("sv:" + cp, 1, true); m.setS("cat:" + cp, CAT.ACTIVE, true);
       m.letTo(m.csTok("\u0001" + ch), m.csTok("sb@shortverb"), true);
