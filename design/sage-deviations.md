@@ -719,6 +719,28 @@ In one more case both answers are right: over `GF(9, 'a')` with modulus $x^2 + 1
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
 `test/sage-deviations.test.ts`.
 
+## The denominator of a symbolic matrix is least
+
+`matrix(SR, rows).denominator()` in Sage depends on how each entry is written, and on the order in which one run
+stores its terms. The result can contain a factor that no entry needs. Sagebrush reduces each entry to a fraction
+over a polynomial ring and takes the least common multiple. It prints Sage's form when that form has the least
+value, up to a constant factor, and the factored form otherwise.
+
+| Entry | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `exp(x)/(exp(-x) + 1)` | `(e^(-x) + 1)^2/(e^x + 1)` | `e^(-x) + 1` |
+| `3/(x*y + x)/(x + 1) + (2 - y)/3 - 3*(2*x + 2)` | `3*(x*y + x)^2*(x + 1)/(x*(y + 1))` | `3*(x*y + x)*(x + 1)` |
+| `1/(x*(x + 1) - x^2 - x)` (a division by zero) | `0` | `ZeroDivisionError` |
+| `1/((x+I)*(x-I)), 1/(x^2+1)` | `ValueError` | `x^2 + 1` |
+
+Functions, roots and powers with a symbolic exponent count as variables of their own, so `e^x` and `e^(2*x)` are
+independent, as in Sage. Several entries with roots are combined by Sage's rule, which gives `sqrt(x)` for
+`[1/sqrt(x), 1/x]`.
+
+Ruling: December 22, 2026 (the value comes first, the printed form second). Pinned by the doctest of
+`Matrix.denominator` in `lib/_sage_matrix.py`, and the values by `sage-tests/test_sr_denominator_sums.sage`, which
+compares random nested entries with fractions over `QQ[x,y]`.
+
 ## Modular forms: equal forms and forms of other levels
 
 | Input | Sage 10.10 | Sagebrush | Why |
@@ -728,3 +750,10 @@ Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keep
 | `CuspForms(1, 12)(CuspForms(11).0)` | the form of weight 12 | `ValueError` | Nonzero forms of different weights are not equal. |
 
 Pinned by `engine/py/test_modular_forms.py`.
+
+## Real numbers of cyclotomic fields are ordered by their value
+
+In one cyclotomic field Sage 10.10 answers `False` to every `<` and `True` to every `>` between different elements, so for
+$v=\cos(\pi/4)$ and $u=v+\frac12$ in `CyclotomicField(8)` both `v > u` and `u > v` hold. Sagebrush compares real elements by
+their value under the field's embedding, $\zeta_n=e^{2\pi i/n}$, and the others by real part, then imaginary part, as `QQbar`
+does. Pinned by `sage-tests/test_nf_embeddings_order.sage`, whose deviations file lists the rows.
