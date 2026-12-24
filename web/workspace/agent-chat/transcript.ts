@@ -47,10 +47,13 @@ export function turnMarkdown(thread: Thread, turn: Turn, o: TranscriptOptions): 
     if (s.startsWith("- ") && /(^|\n)- [^\n]*$/.test(last) && !last.startsWith("**")) blocks[blocks.length - 1] = last + "\n" + s;
     else blocks.push(s);
   };
+  const calls = new Set<string>(); // (a call started again: one line)
   for (const p of turn.parts) {
     if (p.kind === "message") {
       if (p.text.trim()) push(p.text.trim() + (p.truncated ? "\n\n(cut at 256 KiB)" : ""));
     } else if (p.kind === "tool") {
+      if (calls.has(p.call)) continue;
+      calls.add(p.call);
       const t = own(turn.tools, p.call);
       if (t) push(toolLine(t));
     } else if (p.kind === "artifact") {

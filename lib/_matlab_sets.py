@@ -255,7 +255,8 @@ def _colvec(vals):
 
 def _set_isrow(v):
     d = _dims(v)
-    return len(d) == 2 and d[0] == 1 and _numel(v) > 0 or (type(v) is Char and d[0] == 1)
+    # (1-by-0 too, as isrow counts it)
+    return len(d) == 2 and d[0] == 1
 
 
 @_bi("union")

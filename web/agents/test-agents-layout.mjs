@@ -247,8 +247,10 @@ try {
       await send("Fetch.enable", { patterns: [{ urlPattern: "*/auth/*" }] });
       fetchAnswer = { responseCode: 200, body: "{}" };
       fetchAsked = 0;
+      // (looked for and pressed in one step, till the editor is open: the pane may be drawn again in between)
+      const field = `document.querySelector('#artifacts .code-edit')`;
+      await until(`(() => { if (!${field}) ${edit}?.click(); return !!${field}; })()`);
       const saving = await ev(`(() => {
-        ${edit}.click();
         const field = document.querySelector('#artifacts .code-edit');
         field.value = 'edited';
         field.dispatchEvent(new Event('input'));
@@ -887,6 +889,6 @@ try {
   chrome.kill("SIGKILL");
   server?.kill("SIGKILL");
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 process.exit(code);
