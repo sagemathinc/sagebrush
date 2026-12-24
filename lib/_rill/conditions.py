@@ -488,7 +488,7 @@ def warned(sess, message, call, no_call, classes=WARNING):
     depth = len(sess.stacks)
     sess.nested[depth] = ()
     try:
-        condition = make(message, call, WARNING) if classes is WARNING else Partial(message)
+        condition = make(message, call, WARNING) if classes is WARNING else Partial(message, classes)
         steps = _muffled(sess, "muffleWarning", condition, classes, (), None)
         return sess.evaluate(Running(Callback(steps, frame_call=ANONYMOUS, frame_names=())))
     except RecursionError:
