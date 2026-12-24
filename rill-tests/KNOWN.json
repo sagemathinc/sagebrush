@@ -2009,6 +2009,91 @@
    "class": "not-implemented",
    "reason": "formatC(flag = \"#\") in format fg of the double below a power of ten past 1e22 (B)",
    "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/rng/test_7.R#sample-text-just-below": {
+   "class": "not-implemented",
+   "reason": "a number in a string whose last digit's rounding decides the sample (A3)",
+   "sha256": "ef332ea784512c11748eb44ff7279eccd223247d07d32863859e1ccf27f40786"
+  },
+  "rill-tests/rng/test_7.R#sample-text-just-below-2": {
+   "class": "not-implemented",
+   "reason": "a number in a string whose last digit's rounding decides the sample (A3)",
+   "sha256": "ef332ea784512c11748eb44ff7279eccd223247d07d32863859e1ccf27f40786"
+  },
+  "rill-tests/rng/test_7.R#sample-text-just-below-3": {
+   "class": "not-implemented",
+   "reason": "a number in a string whose last digit's rounding decides the sample (A3)",
+   "sha256": "ef332ea784512c11748eb44ff7279eccd223247d07d32863859e1ccf27f40786"
+  },
+  "rill-tests/rng/test_7.R#sample-text-long": {
+   "class": "not-implemented",
+   "reason": "a number in a string of more than 400 characters, a limit of Rill's own (A3)",
+   "sha256": "2983d97123f67ec1571e411ae36252f1545429c6ead87a7c821631ab0760ed55"
+  },
+  "rill-tests/rng/test_7.R#sample-text-long-2": {
+   "class": "not-implemented",
+   "reason": "a number in a string of more than 400 characters, a limit of Rill's own (A3)",
+   "sha256": "2983d97123f67ec1571e411ae36252f1545429c6ead87a7c821631ab0760ed55"
+  },
+  "rill-tests/rng/test_7.R#sample-text-long-3": {
+   "class": "not-implemented",
+   "reason": "a number in a string of more than 400 characters, a limit of Rill's own (A3)",
+   "sha256": "2983d97123f67ec1571e411ae36252f1545429c6ead87a7c821631ab0760ed55"
+  },
+  "rill-tests/rng/test_7.R#sample-method-names-of-a-data-frame": {
+   "class": "not-implemented",
+   "reason": "a method names.data.frame of the program's own that sample.int() would call (A3)",
+   "sha256": "cca01d82698b6995ce6b6a0419e279d644829bbd9b5523ab682024807cce21c9"
+  },
+  "rill-tests/rng/test_7.R#sample-methods-on-operators": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that sample.int() would call (A3)",
+   "sha256": "4a05e99357eab1a7328d06aba9d73f9d5eb42df216b4ae23dbda04041aa64baa"
+  },
+  "rill-tests/rng/test_7.R#sample-data-frame-and-a-call": {
+   "class": "not-implemented",
+   "reason": "sample.int() of a data frame as n with a call as size (A3)",
+   "sha256": "ff57a91124ff0e499405a5272f2214f095153e18dceade94149cf953bb372742"
+  },
+  "rill-tests/rng/test_5.R#position-625": {
+   "class": "not-implemented",
+   "reason": "a .Random.seed whose position is 625 (B)",
+   "sha256": "bb4f276ef3a2f442cc2a27f20a8ff9ec810fd2b510a25714834fe981c8cb6f23"
+  },
+  "rill-tests/rng/test_3.R#rounding-past-the-integer-range": {
+   "class": "not-implemented",
+   "reason": "a fractional population past the integer range or on the hashed path (B)",
+   "sha256": "4ab06ef49e5b7debb8af4549d1d4b1e1cc7ad8b30a746e5c35ecd1417c69ab62"
+  },
+  "rill-tests/rng/test_3.R#fractional-populations": {
+   "class": "not-implemented",
+   "reason": "a fractional population past the integer range or on the hashed path (B)",
+   "sha256": "e7dd89cd788ea5c61401e82945e99372f258fa6b594586ae6a4534e19a11f2a1"
+  },
+  "rill-tests/rng/test_3.R#fractional-populations-rounding": {
+   "class": "not-implemented",
+   "reason": "a fractional population past the integer range or on the hashed path (B)",
+   "sha256": "1489d2d02e744c64122781093d6def7efa2b6765cfbb30d5f1cc9a3a79ae0d22"
+  },
+  "rill-tests/rng/test_5.R#a-state-that-repeats": {
+   "class": "not-implemented",
+   "reason": "sample.int() from a state of zeros but one word, set by hand (B)",
+   "sha256": "af656a562ad52ff234fdc829d2a957b787b49df2d48a9bb1dd5f7edc1a5a9ae8"
+  },
+  "rill-tests/rng/test_7.R#sample-own-comparison-method-refused": {
+   "class": "not-implemented",
+   "reason": "sample.int() with a method for <= of the program's own (B)",
+   "sha256": "7b0cd1541e8fd5055bccd39ee6a19cff96d27467830afad0caa884b380737ffb"
+  },
+  "rill-tests/rng/test_7.R#sample-text-next-to-a-whole-number-refused": {
+   "class": "not-implemented",
+   "reason": "sample.int() of a number in a string just below a whole number (B)",
+   "sha256": "ef332ea784512c11748eb44ff7279eccd223247d07d32863859e1ccf27f40786"
+  },
+  "rill-tests/rng/test_7.R#sample-size-text-next-to-a-whole-number-refused": {
+   "class": "not-implemented",
+   "reason": "a size in a string just below a whole number (B)",
+   "sha256": "ef332ea784512c11748eb44ff7279eccd223247d07d32863859e1ccf27f40786"
   }
  },
  "format": 1

@@ -7597,6 +7597,7 @@ print(json.dumps({"peak": peak, "value": repr(v.data[0])}))
 
 // (the Codex review of #12403) sample.int reserves what it holds: zero or one draw takes no copy of the population,
 // and the hashed path (a population over 1e7, at most half drawn) reserves its set of taken indices with the result
+// (sizes whose result alone fits: only the pool, the moved places and the taken set pass the allowance)
 test("random numbers: sample.int's population pool and the hashed path's taken set are reserved as they are held", () => {
   const got = py(`
 import json
@@ -7608,7 +7609,8 @@ s.evaluate(parse("set.seed(1)")[0])
 real = mem._allowance
 mem._allowance = lambda: (64 * 1024 - mem.open_bytes(), None)
 r = {}
-for code in ("sample.int(100000, 0)", "sample.int(100000, 1)", "sample.int(10000001, 4000)", "sample.int(100000, 2)"):
+for code in ("sample.int(100000, 0)", "sample.int(100000, 1)", "sample.int(100000, 2)", "sample.int(10000001, 5000)", "sample.int(100000, 10000)",
+             "sample.int(1000000, 5000)"):
     try:
         v = s.evaluate(parse(code)[0])
         r[code] = len(v.data)
@@ -7618,8 +7620,9 @@ mem._allowance = real
 r["open"] = mem.open_bytes()
 print(json.dumps(r))
 `);
-  assert.deepEqual(got, { "sample.int(100000, 0)": 0, "sample.int(100000, 1)": 1, "sample.int(10000001, 4000)": "SagebrushMemoryError",
-    "sample.int(100000, 2)": "SagebrushMemoryError", open: 0 });
+  assert.deepEqual(got, { "sample.int(100000, 0)": 0, "sample.int(100000, 1)": 1, "sample.int(100000, 2)": 2,
+    "sample.int(10000001, 5000)": "SagebrushMemoryError", "sample.int(100000, 10000)": "SagebrushMemoryError",
+    "sample.int(1000000, 5000)": "SagebrushMemoryError", open: 0 });
 });
 
 // (the TESTS HOLD on #12403) zero and one draw build no copy of the population at all, on the host's CPython, whose
