@@ -2449,6 +2449,9 @@ def mfield(obj, name, ctx=None):
         return _cd().get_array(obj, name, ctx, False)
     if t is Builtin and obj in _CD_CTORS:
         return _cd().static(_CD_CTORS[obj], name, False, ctx)
+    if t is MapObj and name in obj.methods:
+        # (m.isKey(k) is isKey(m, k))
+        return Builtin(lambda nargout, *a: _B[name].call(nargout, [obj] + list(a)), name, (0, None))
     return field_b(obj, name)
 
 
@@ -3611,6 +3614,14 @@ def _combine(vecs, d):
     return _canon(_contig(pos))
 
 
+def _quoted_colons(args):
+    """an index's arguments with ':' as text for a colon: A(idx{:}) with idx = {':', 2} is A(:, 2)"""
+    for a in args:
+        if type(a) is Char:
+            return [COLON if type(a) is Char and _numel(a) == 1 and a.text() == ":" else a for a in args]
+    return args
+
+
 def index(obj, args):
     """obj(args)"""
     t = type(obj)
@@ -3634,6 +3645,7 @@ def index(obj, args):
             j = int(a1) if 1 <= a1 <= obj.shape[0] else _NOIX
             if i == a0 and j == a1:
                 return _box1(obj[j - 1, i - 1], obj)
+    args = _quoted_colons(args)
     if t is float or t is bool or t is complex:
         for a in args:
             if not (a is COLON or (type(a) is float and a == 1.0) or a is True):
@@ -3730,7 +3742,7 @@ def brace_cs(obj, args):
             k = int(a0) if 1 <= a0 <= len(obj.a) else _NOIX
             if k == a0:
                 return [obj.a[k - 1]]
-        pos, out = _positions(obj.shape, args)
+        pos, out = _positions(obj.shape, _quoted_colons(args))
         return [obj.a[int(k)] for k in pos.reshape(-1)]
     if t is StrArr or t is Str:
         r = index(obj, args)
@@ -4038,6 +4050,11 @@ def _asg(cur, path, i, v):
             s.fields.append(arg)
         d[arg] = v
         return s
+    if kind == "p" and type(cur) is MapObj:
+        # (s.m(key) = v: the map itself changes)
+        if not last or len(arg) != 1:
+            raise _err("Only one level of indexing is supported by a containers.Map.", "MATLAB:Containers:Map:OneLevel")
+        return set1(cur, arg[0], v)
     if kind == "p":
         if last:
             return _assign_paren(cur, arg, v)
@@ -4262,6 +4279,7 @@ def _assign_paren_any(cur, args, v, brace=False):
     """cur(args) = v (brace: v is a 1-by-1 Cell holding the value of cur{args} = v)"""
     if isinstance(cur, Undef):
         cur = None
+    args = _quoted_colons(args)
     if type(v) is _NullAssign:
         if type(cur) is Sparse:
             return _sp.delete(cur, args)
@@ -13999,6 +14017,7 @@ class MapObj(HandleObj):
     """containers.Map: a handle object (every variable holding it shares it) from keys, char vectors or real scalars,
     to values; keys(m) and values(m) list them in key order, as MATLAB's containers.Map page says"""
     _mclass = "containers.Map"
+    methods = ("isKey", "keys", "length", "remove", "values")
 
     def __init__(self, keytype="char", valuetype="any"):
         HandleObj.__init__(self)
@@ -14042,6 +14061,8 @@ class MapObj(HandleObj):
         return Char(kk) if self.keytype == "char" else (kk if self.keytype == "double" else _finish(np.array([[kk]]), self.keytype))
 
     def mget(self, name):
+        if name in self.methods:
+            return _B[name].call(1, [self])
         low = name.lower()
         if low == "count":
             return float(len(self.d))
@@ -14287,7 +14308,7 @@ for _n in ("jsonencode", "jsondecode"):
 # (lib/_matlab_extra.py: fread and fwrite, containers.Map and its functions, and the elementary, text and file
 # functions after them; lazy too)
 for _n in ("fread", "fwrite", "containers.Map", "keys", "values", "isKey", "remove", "sinpi", "cospi", "reallog",
-           "realsqrt", "num2hex", "bsxfun", "compose", "readmatrix"):
+           "realsqrt", "num2hex", "bsxfun", "compose", "readmatrix", "substruct", "subsref", "subsasgn"):
     _B[_n] = _lazy_builtin("_matlab_extra", _n)
 
 # (lib/_matlab_signal.py: the windows and the spectral analysis functions, lazy too)
