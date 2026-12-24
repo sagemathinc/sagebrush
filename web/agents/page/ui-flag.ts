@@ -9,11 +9,11 @@ function decide(): boolean {
   try { q = new URLSearchParams(location.search).get("ui"); } catch {}
   try {
     if (q === "next") localStorage.setItem(KEY, "next");
-    else if (q === "classic") localStorage.removeItem(KEY);
-    return localStorage.getItem(KEY) === "next";
+    else if (q === "classic") localStorage.setItem(KEY, "classic"); // (this preview build: the next UI unless classic was asked for)
+    return localStorage.getItem(KEY) !== "classic";
   } catch {
     // (no storage, a sandboxed frame say: only this address's own choice)
-    return q === "next";
+    return q !== "classic";
   }
 }
 

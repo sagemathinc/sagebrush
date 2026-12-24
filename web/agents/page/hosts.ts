@@ -103,7 +103,7 @@ if (typeof window !== "undefined") {
 }
 
 /** What starts a host on a computer (host/docs/install.md): it shows the pairing link in that terminal. */
-const START = "sagebrush host";
+const START = `curl -fsSL ${location.origin}/host/install.sh | sh`; // (this preview: its own host program)
 
 /** How to add a host, and the hosts this browser is paired with, each with Chats and Forget. */
 export function openHostsDialog() {
@@ -198,7 +198,7 @@ function browserName(): string {
   return os ? `${b} on ${os}` : b;
 }
 
-const preview = () => { try { return localStorage.getItem("sb-hosts-preview") === "1"; } catch { return false; } };
+const preview = () => { try { return localStorage.getItem("sb-hosts-preview") !== "0"; } catch { return true; } };
 
 // (the way in, behind the preview switch, each once. The next UI: "+ Host" beside the Files heading, where a host's files
 //  then are, and "Add a host" among Home's buttons where the page has a Home; the classic UI: Hosts in the header)

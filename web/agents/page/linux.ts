@@ -92,13 +92,30 @@ export async function frameCall(c: FrameCall, signal: AbortSignal): Promise<Tool
 export async function offerLinuxClaude(): Promise<void> {
   if (linuxClaude) return;
   const origin = linuxOrigin();
-  if (!origin) return;
+  if (!origin) return offerProto(); // (this preview: the prototype's client, served beside the page)
   try {
     setLinuxClaude(linuxAgents({ origin, grant: linuxGrant, call: frameCall, say: (t) => toast(t, 8000) }));
     renderComposer();
     renderHeader(); // (after the composer: its placeholder names the agent, "Message Codex…")
   } catch (e) {
     toast(`Couldn't start the agent in browser: ${String((e as Error)?.message ?? e)}`, 8000);
+  }
+}
+
+let protoAsked = false;
+async function offerProto(): Promise<void> {
+  if (protoAsked) return;
+  protoAsked = true;
+  try {
+    const m = await import(/* @vite-ignore */ new URL("/linux-proto/client.mjs", location.href).href);
+    m.offer({
+      ready: (c: typeof linuxClaude) => { setLinuxClaude(c); renderComposer(); renderHeader(); },
+      workspace: (actor: string) => (workspace && /^agent:(claude|codex)-in-browser$/.test(actor) ? workspace.forAgent(actor) : null),
+      run: (actor: string, method: string, params: unknown) => linuxRun(actor, method, params, current().id, new AbortController().signal),
+    });
+  } catch (e) {
+    protoAsked = false;
+    toast(`Couldn't load the agent in browser: ${String((e as Error)?.message ?? e)}`, 8000);
   }
 }
 
