@@ -100,6 +100,13 @@ Copyright (c) 2001 Python Software Foundation. See
   (`Modules/_csv.c`: its dialect checks, reader state machine, writer and
   dialect registry), ported to Python, for `lib/csv.py` (CPython 3.14's,
   unchanged).
+- `lib/random.py`: CPython 3.14.10's `Lib/random.py`, changed (the PSF License's clause 3 on derivative works): in a
+  reactive notebook's cell its generators start from the cell's seed, `choices` loops over a `range` and truncates with
+  `int`, and `os`, `itertools`, `bisect` and `_collections_abc` are imported at first use, each change marked, without
+  its timing test, fork hook and command line; `lib/_random_more.py`: the code of its longer distributions, unchanged,
+  loaded at their first use;
+  `src/runtime/modules.ts`'s `_random`: the interface, checks and messages of CPython 3.14's `_random` C module
+  (`Modules/_randommodule.c`).
 - `lib/pprint.py`: CPython 3.14's `Lib/pprint.py`, changed: without a
   `dataclasses` module no object is a dataclass.
 - `lib/pickle.py`: CPython 3.14's `Lib/pickle.py`, changed: protocol 4's
@@ -459,7 +466,8 @@ The filters, filter design, windows, splines, linear systems, waveforms
 and spectral analysis in `lib/scipy/signal` adapt SciPy 1.18.1's
 `scipy/signal` Python modules, identified at the top of each file.
 The array operations use NumPy, including its FFTs. The compiled signal
-kernels are replaced by Python and NumPy implementations. `upfirdn` in
+kernels are replaced by Python and NumPy implementations and by the
+typed-array loops in `src/runtime/signal.ts`. `upfirdn` in
 `_filter.py` follows `scipy/signal/_upfirdn.py` and `_upfirdn_apply.pyx`,
 which SciPy adapted from the "upfirdn" library, Copyright (c) 2009,
 Motorola, Inc, under the same BSD 3-Clause terms.
@@ -687,6 +695,10 @@ and `_ksstats.py`, with the one-sided tail following XSF's
 The warning defaults follow
 `_warnings_errors.py` and the discrete quantile search in `lib/scipy/stats.py`
 adapts `_drv2_ppfsingle` from `_distn_infrastructure.py`.
+
+`brentq`, `brenth` and `ridder` in `lib/scipy/optimize.py` take the steps of
+SciPy 1.18.1's `scipy/optimize/Zeros/brentq.c`, `brenth.c` and `ridder.c` (in
+Python, with the absolute value `ridder.c` leaves out of its tolerance).
 
 `lib/scipy/optimize.py` is SciPy 1.18's `scipy/optimize` code, docstrings
 removed and adapted to Sagebrush's NumPy (no array-API layer, dense finite
@@ -964,6 +976,46 @@ INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
 LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE
 OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
+```
+
+### ipywidgets (BSD 3-Clause)
+
+`lib/ipywidgets`' selection widgets (Dropdown, RadioButtons, ToggleButtons,
+Select, SelectionSlider, SelectMultiple, SelectionRangeSlider) port ipywidgets
+8.1.8's `_Selection`, `_MultipleSelection` and `_MultipleSelectionNonempty`
+(`ipywidgets/widgets/widget_selection.py`): `_exhaust_iterable`,
+`_make_options`, and its rules for options, value, index and label.
+`test/fixtures/ipywidgets-selection-oracle.json` holds ipywidgets 8.1.8's own
+traces of generated programs, made by `test/ipywidgets_selection_oracle.py`.
+
+```
+Copyright (c) 2015 Project Jupyter Contributors
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ### seaborn (BSD 3-Clause)

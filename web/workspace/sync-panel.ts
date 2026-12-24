@@ -672,12 +672,12 @@ let unackedLast: { key: string; ids: string[]; over: boolean } | null = null;
 /** The notebooks' words for the foot (2c-3), for `owner`'s view now: those its document sync stopped, which won't send,
  * and, while offline or syncing, those with edits waiting; the count read never holds the foot back: a failed or too
  * large one says "notebook edits".  Nothing to say: undefined.  Read by the panel's foot and the sidebar's line. */
-export async function readNotebooks(owner: { view(): { s: { state: string } }; stoppedDocs(): string[] }, read: ReadUnacked = unackedNotebooks): Promise<Notebooks | undefined> {
+export async function readNotebooks(owner: { view(): { s: { state: string } }; stoppedDocs(): string[]; keptDocs?(): Promise<string[]> }, read: ReadUnacked = unackedNotebooks): Promise<Notebooks | undefined> {
   const s0 = owner.view().s, stopped = owner.stoppedDocs();
   if (s0.state !== "offline" && s0.state !== "syncing") return stopped.length ? { waiting: 0, stopped: stopped.length } : undefined;
   try {
     const u = await read();
-    const halted = new Set(stopped);
+    const halted = new Set([...stopped, ...((await owner.keptDocs?.()) ?? [])]);
     return u.over ? { waiting: 0, stopped: stopped.length, unknown: true } : { waiting: u.ids.filter((id) => !halted.has(id)).length, stopped: stopped.length };
   } catch {
     return { waiting: 0, stopped: stopped.length, unknown: true };

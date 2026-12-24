@@ -33,3 +33,11 @@ test("subresultants agree with Sylvester minors over ZZ, QQ and finite fields", 
   assert.equal(r.status, 0, (r.stdout + r.stderr).slice(-2000));
   assert.match(r.stdout, /^ok subresultants/m);
 });
+
+test("xgcd over ZZ, QQ and GF(p) agrees with elimination and Euclid", () => {
+  const cases = join(__dirname, "..", "..", "test", "poly_xgcd.py");
+  const r = spawnSync(process.execPath, [CLI, "--sage", cases], { encoding: "utf8", timeout: 600000 });
+  assert.ifError(r.error);
+  assert.equal(r.status, 0, (r.stdout + r.stderr).slice(-2000));
+  assert.match(r.stdout, /^ok xgcd/m);
+});

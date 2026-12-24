@@ -1,4 +1,4 @@
-# Graph.plot (lib/_sage_graph.py): checked by test/graph-plot.test.ts
+# Graph.plot (lib/_sage_graph_plot.py): checked by test/graph-plot.test.ts
 import math, re, _graph_spring
 # named graphs at their positions; others laid out by _graph_spring
 C = graphs.CycleGraph(4)

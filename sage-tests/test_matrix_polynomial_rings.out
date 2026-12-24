@@ -1,0 +1,447 @@
+False [(s, 1), (-s, 1)] True (x - s) * (x + s)
+QQ[x] m [x^2, s, s, -2] | x over Number Field in s | same
+QQ[x] trace x^2 - 2 | x over Number Field in s
+QQ[x] det -2*x^2 - 2 | x over Number Field in s
+QQ[x] m[1,1] -2 | x over Number Field in s
+QQ[x] row [s, -2] | x over Number Field in s | same
+QQ[x] column [s, -2] | x over Number Field in s | same
+QQ[x] m[1:,:] [s, -2] | x over Number Field in s | same
+QQ[x] transpose [x^2, s, s, -2] | x over Number Field in s | same
+QQ[x] -m [-x^2, -s, -s, 2] | x over Number Field in s | same
+QQ[x] m - m [0, 0, 0, 0] | x over Number Field in s | same
+QQ[x] m*m [x^4 + 2, s*x^2 - 2*s, s*x^2 - 2*s, 6] | x over Number Field in s | same
+QQ[x] 0*m [0, 0, 0, 0] | x over Number Field in s | same
+QQ[x] m + 1 [x^2 + 1, s, s, -1] | x over Number Field in s | same
+QQ[x] m/2 [1/2*x^2, 1/2*s, 1/2*s, -1] | x over Number Field in s | same
+QQ[x] m^0 [1, 0, 0, 1] | x over Number Field in s | same
+QQ[x] m*vector [x^2, s] | x over Number Field in s | same
+QQ[x] vector*m [s, -2] | x over Number Field in s | same
+QQ[x] adjugate [-2, -s, -s, x^2] | x over Number Field in s | same
+QQ[x] augment [x^2, s, 1, s, -2, 2] | x over Number Field in s | same
+QQ[x] solve [1, 2] | Frac x over Number Field in s | same
+QQ[x] inverse [1, 0, 0, 1] | Frac x over Number Field in s | same
+QQ[x] copy [x^2, s, s, -2] | x over Number Field in s | same
+QQ[x] diagonal [x, 0, 0, s] | x over Number Field in s | same
+QQ[x] v [x^2, s] | x over Number Field in s | same
+QQ[x] v[1] s | x over Number Field in s
+QQ[x] v - v [0, 0] | x over Number Field in s | same
+QQ[x] v + ZZ^2 [x^2 + 1, s + 2] | x over Number Field in s | same
+QQ[x] e*v [s*x^2, 2] | x over Number Field in s | same
+QQ[x] q*v [x^3, s*x] | x over Number Field in s | same
+QQ[x] v*v x^4 + 2 | x over Number Field in s
+QQ[x] v.dot s | x over Number Field in s
+QQ[x] matrix([v, v]) [x^2, s, x^2, s] | x over Number Field in s | same
+QQ[x] sum x^2 + s | x over Number Field in s
+ZZ[t] m [t^2, s, s, -2] | t over Number Field in s | same
+ZZ[t] trace t^2 - 2 | t over Number Field in s
+ZZ[t] det -2*t^2 - 2 | t over Number Field in s
+ZZ[t] m[1,1] -2 | t over Number Field in s
+ZZ[t] row [s, -2] | t over Number Field in s | same
+ZZ[t] column [s, -2] | t over Number Field in s | same
+ZZ[t] m[1:,:] [s, -2] | t over Number Field in s | same
+ZZ[t] transpose [t^2, s, s, -2] | t over Number Field in s | same
+ZZ[t] -m [-t^2, -s, -s, 2] | t over Number Field in s | same
+ZZ[t] m - m [0, 0, 0, 0] | t over Number Field in s | same
+ZZ[t] m*m [t^4 + 2, s*t^2 - 2*s, s*t^2 - 2*s, 6] | t over Number Field in s | same
+ZZ[t] 0*m [0, 0, 0, 0] | t over Number Field in s | same
+ZZ[t] m + 1 [t^2 + 1, s, s, -1] | t over Number Field in s | same
+ZZ[t] m/2 [1/2*t^2, 1/2*s, 1/2*s, -1] | t over Number Field in s | same
+ZZ[t] m^0 [1, 0, 0, 1] | t over Number Field in s | same
+ZZ[t] m*vector [t^2, s] | t over Number Field in s | same
+ZZ[t] vector*m [s, -2] | t over Number Field in s | same
+ZZ[t] adjugate [-2, -s, -s, t^2] | t over Number Field in s | same
+ZZ[t] augment [t^2, s, 1, s, -2, 2] | t over Number Field in s | same
+ZZ[t] solve [1, 2] | Frac t over Number Field in s | same
+ZZ[t] inverse [1, 0, 0, 1] | Frac t over Number Field in s | same
+ZZ[t] copy [t^2, s, s, -2] | t over Number Field in s | same
+ZZ[t] diagonal [t, 0, 0, s] | t over Number Field in s | same
+ZZ[t] v [t^2, s] | t over Number Field in s | same
+ZZ[t] v[1] s | t over Number Field in s
+ZZ[t] v - v [0, 0] | t over Number Field in s | same
+ZZ[t] v + ZZ^2 [t^2 + 1, s + 2] | t over Number Field in s | same
+ZZ[t] e*v [s*t^2, 2] | t over Number Field in s | same
+ZZ[t] q*v [t^3, s*t] | t over Number Field in s | same
+ZZ[t] v*v t^4 + 2 | t over Number Field in s
+ZZ[t] v.dot s | t over Number Field in s
+ZZ[t] matrix([v, v]) [t^2, s, t^2, s] | t over Number Field in s | same
+ZZ[t] sum t^2 + s | t over Number Field in s
+C[Y] m [Y^2, a, a, -2] | Y over Number Field in a | same
+C[Y] trace Y^2 - 2 | Y over Number Field in a
+C[Y] det -2*Y^2 - a^2 | Y over Number Field in a
+C[Y] m[1,1] -2 | Y over Number Field in a
+C[Y] row [a, -2] | Y over Number Field in a | same
+C[Y] column [a, -2] | Y over Number Field in a | same
+C[Y] m[1:,:] [a, -2] | Y over Number Field in a | same
+C[Y] transpose [Y^2, a, a, -2] | Y over Number Field in a | same
+C[Y] -m [-Y^2, -a, -a, 2] | Y over Number Field in a | same
+C[Y] m - m [0, 0, 0, 0] | Y over Number Field in a | same
+C[Y] m*m [Y^4 + a^2, a*Y^2 - 2*a, a*Y^2 - 2*a, a^2 + 4] | Y over Number Field in a | same
+C[Y] 0*m [0, 0, 0, 0] | Y over Number Field in a | same
+C[Y] m + 1 [Y^2 + 1, a, a, -1] | Y over Number Field in a | same
+C[Y] m/2 [1/2*Y^2, 1/2*a, 1/2*a, -1] | Y over Number Field in a | same
+C[Y] m^0 [1, 0, 0, 1] | Y over Number Field in a | same
+C[Y] m*vector [Y^2, a] | Y over Number Field in a | same
+C[Y] vector*m [a, -2] | Y over Number Field in a | same
+C[Y] adjugate [-2, -a, -a, Y^2] | Y over Number Field in a | same
+C[Y] augment [Y^2, a, 1, a, -2, 2] | Y over Number Field in a | same
+C[Y] solve [1, 2] | Frac Y over Number Field in a | same
+C[Y] inverse [1, 0, 0, 1] | Frac Y over Number Field in a | same
+C[Y] copy [Y^2, a, a, -2] | Y over Number Field in a | same
+C[Y] diagonal [Y, 0, 0, a] | Y over Number Field in a | same
+C[Y] v [Y^2, a] | Y over Number Field in a | same
+C[Y] v[1] a | Y over Number Field in a
+C[Y] v - v [0, 0] | Y over Number Field in a | same
+C[Y] v + ZZ^2 [Y^2 + 1, a + 2] | Y over Number Field in a | same
+C[Y] e*v [a*Y^2, a^2] | Y over Number Field in a | same
+C[Y] q*v [Y^3, a*Y] | Y over Number Field in a | same
+C[Y] v*v Y^4 + a^2 | Y over Number Field in a
+C[Y] v.dot a | Y over Number Field in a
+C[Y] matrix([v, v]) [Y^2, a, Y^2, a] | Y over Number Field in a | same
+C[Y] sum Y^2 + a | Y over Number Field in a
+QQ[g,h] m [g^2, s, s, -2] | g, h over Number Field in s | same
+QQ[g,h] trace g^2 - 2 | g, h over Number Field in s
+QQ[g,h] det -2*g^2 - 2 | g, h over Number Field in s
+QQ[g,h] m[1,1] -2 | g, h over Number Field in s
+QQ[g,h] row [s, -2] | g, h over Number Field in s | same
+QQ[g,h] column [s, -2] | g, h over Number Field in s | same
+QQ[g,h] m[1:,:] [s, -2] | g, h over Number Field in s | same
+QQ[g,h] transpose [g^2, s, s, -2] | g, h over Number Field in s | same
+QQ[g,h] -m [-g^2, (-s), (-s), 2] | g, h over Number Field in s | same
+QQ[g,h] m - m [0, 0, 0, 0] | g, h over Number Field in s | same
+QQ[g,h] m*m [g^4 + 2, s*g^2 + (-2*s), s*g^2 + (-2*s), 6] | g, h over Number Field in s | same
+QQ[g,h] 0*m [0, 0, 0, 0] | g, h over Number Field in s | same
+QQ[g,h] m + 1 [g^2 + 1, s, s, -1] | g, h over Number Field in s | same
+QQ[g,h] m/2 [1/2*g^2, (1/2*s), (1/2*s), -1] | g, h over Number Field in s | same
+QQ[g,h] m^0 [1, 0, 0, 1] | g, h over Number Field in s | same
+QQ[g,h] m*vector [g^2, s] | g, h over Number Field in s | same
+QQ[g,h] vector*m [s, -2] | g, h over Number Field in s | same
+QQ[g,h] adjugate [-2, (-s), (-s), g^2] | g, h over Number Field in s | same
+QQ[g,h] augment [g^2, s, 1, s, -2, 2] | g, h over Number Field in s | same
+QQ[g,h] solve [1, 2] | Frac g, h over Number Field in s | same
+QQ[g,h] inverse [1, 0, 0, 1] | Frac g, h over Number Field in s | same
+QQ[g,h] copy [g^2, s, s, -2] | g, h over Number Field in s | same
+QQ[g,h] diagonal [g, 0, 0, s] | g, h over Number Field in s | same
+QQ[g,h] v [g^2, s] | g, h over Number Field in s | same
+QQ[g,h] v[1] s | g, h over Number Field in s
+QQ[g,h] v - v [0, 0] | g, h over Number Field in s | same
+QQ[g,h] v + ZZ^2 [g^2 + 1, (s + 2)] | g, h over Number Field in s | same
+QQ[g,h] e*v [s*g^2, 2] | g, h over Number Field in s | same
+QQ[g,h] q*v [g^3, s*g] | g, h over Number Field in s | same
+QQ[g,h] v*v g^4 + 2 | g, h over Number Field in s
+QQ[g,h] v.dot s | g, h over Number Field in s
+QQ[g,h] matrix([v, v]) [g^2, s, g^2, s] | g, h over Number Field in s | same
+QQ[g,h] sum g^2 + s | g, h over Number Field in s
+GF(7)[z] m [z^2, 3, 3, 5] | z over Finite Field of size 7 | same
+GF(7)[z] trace z^2 + 5 | z over Finite Field of size 7
+GF(7)[z] det 5*z^2 + 5 | z over Finite Field of size 7
+GF(7)[z] m[1,1] 5 | z over Finite Field of size 7
+GF(7)[z] row [3, 5] | z over Finite Field of size 7 | same
+GF(7)[z] column [3, 5] | z over Finite Field of size 7 | same
+GF(7)[z] m[1:,:] [3, 5] | z over Finite Field of size 7 | same
+GF(7)[z] transpose [z^2, 3, 3, 5] | z over Finite Field of size 7 | same
+GF(7)[z] -m [6*z^2, 4, 4, 2] | z over Finite Field of size 7 | same
+GF(7)[z] m - m [0, 0, 0, 0] | z over Finite Field of size 7 | same
+GF(7)[z] m*m [z^4 + 2, 3*z^2 + 1, 3*z^2 + 1, 6] | z over Finite Field of size 7 | same
+GF(7)[z] 0*m [0, 0, 0, 0] | z over Finite Field of size 7 | same
+GF(7)[z] m + 1 [z^2 + 1, 3, 3, 6] | z over Finite Field of size 7 | same
+GF(7)[z] m/2 [4*z^2, 5, 5, 6] | z over Finite Field of size 7 | same
+GF(7)[z] m^0 [1, 0, 0, 1] | z over Finite Field of size 7 | same
+GF(7)[z] m*vector [z^2, 3] | z over Finite Field of size 7 | same
+GF(7)[z] vector*m [3, 5] | z over Finite Field of size 7 | same
+GF(7)[z] adjugate [5, 4, 4, z^2] | z over Finite Field of size 7 | same
+GF(7)[z] augment [z^2, 3, 1, 3, 5, 2] | z over Finite Field of size 7 | same
+GF(7)[z] solve [1, 2] | Frac z over Finite Field of size 7 | same
+GF(7)[z] inverse [1, 0, 0, 1] | Frac z over Finite Field of size 7 | same
+GF(7)[z] copy [z^2, 3, 3, 5] | z over Finite Field of size 7 | same
+GF(7)[z] diagonal [z, 0, 0, 3] | z over Finite Field of size 7 | same
+GF(7)[z] v [z^2, 3] | z over Finite Field of size 7 | same
+GF(7)[z] v[1] 3 | z over Finite Field of size 7
+GF(7)[z] v - v [0, 0] | z over Finite Field of size 7 | same
+GF(7)[z] v + ZZ^2 [z^2 + 1, 5] | z over Finite Field of size 7 | same
+GF(7)[z] e*v [3*z^2, 2] | z over Finite Field of size 7 | same
+GF(7)[z] q*v [z^3, 3*z] | z over Finite Field of size 7 | same
+GF(7)[z] v*v z^4 + 2 | z over Finite Field of size 7
+GF(7)[z] v.dot 3 | z over Finite Field of size 7
+GF(7)[z] matrix([v, v]) [z^2, 3, z^2, 3] | z over Finite Field of size 7 | same
+GF(7)[z] sum z^2 + 3 | z over Finite Field of size 7
+QQ[x] 1/2 m [x^2, 1/2, 1/2, -2] | x over Rational Field | same
+QQ[x] 1/2 trace x^2 - 2 | x over Rational Field
+QQ[x] 1/2 det -2*x^2 - 1/4 | x over Rational Field
+QQ[x] 1/2 m[1,1] -2 | x over Rational Field
+QQ[x] 1/2 row [1/2, -2] | x over Rational Field | same
+QQ[x] 1/2 column [1/2, -2] | x over Rational Field | same
+QQ[x] 1/2 m[1:,:] [1/2, -2] | x over Rational Field | same
+QQ[x] 1/2 transpose [x^2, 1/2, 1/2, -2] | x over Rational Field | same
+QQ[x] 1/2 -m [-x^2, -1/2, -1/2, 2] | x over Rational Field | same
+QQ[x] 1/2 m - m [0, 0, 0, 0] | x over Rational Field | same
+QQ[x] 1/2 m*m [x^4 + 1/4, 1/2*x^2 - 1, 1/2*x^2 - 1, 17/4] | x over Rational Field | same
+QQ[x] 1/2 0*m [0, 0, 0, 0] | x over Rational Field | same
+QQ[x] 1/2 m + 1 [x^2 + 1, 1/2, 1/2, -1] | x over Rational Field | same
+QQ[x] 1/2 m/2 [1/2*x^2, 1/4, 1/4, -1] | x over Rational Field | same
+QQ[x] 1/2 m^0 [1, 0, 0, 1] | x over Rational Field | same
+QQ[x] 1/2 m*vector [x^2, 1/2] | x over Rational Field | same
+QQ[x] 1/2 vector*m [1/2, -2] | x over Rational Field | same
+QQ[x] 1/2 adjugate [-2, -1/2, -1/2, x^2] | x over Rational Field | same
+QQ[x] 1/2 augment [x^2, 1/2, 1, 1/2, -2, 2] | x over Rational Field | same
+QQ[x] 1/2 solve [1, 2] | Frac x over Rational Field | same
+QQ[x] 1/2 inverse [1, 0, 0, 1] | Frac x over Rational Field | same
+QQ[x] 1/2 copy [x^2, 1/2, 1/2, -2] | x over Rational Field | same
+QQ[x] 1/2 diagonal [x, 0, 0, 1/2] | x over Rational Field | same
+QQ[x] 1/2 v [x^2, 1/2] | x over Rational Field | same
+QQ[x] 1/2 v[1] 1/2 | x over Rational Field
+QQ[x] 1/2 v - v [0, 0] | x over Rational Field | same
+QQ[x] 1/2 v + ZZ^2 [x^2 + 1, 5/2] | x over Rational Field | same
+QQ[x] 1/2 e*v [1/2*x^2, 1/4] | x over Rational Field | same
+QQ[x] 1/2 q*v [x^3, 1/2*x] | x over Rational Field | same
+QQ[x] 1/2 v*v x^4 + 1/4 | x over Rational Field
+QQ[x] 1/2 v.dot 1/2 | x over Rational Field
+QQ[x] 1/2 matrix([v, v]) [x^2, 1/2, x^2, 1/2] | x over Rational Field | same
+QQ[x] 1/2 sum x^2 + 1/2 | x over Rational Field
+T + QQ [t + 1, 1, 0, 2] | t over Rational Field | same
+T * QQ [t, 1, 0, 1] | t over Rational Field | same
+QQ*T [t, 1, 0, 1] | t over Rational Field | same
+T + K [t + 1, 1, 0, 2] | t over Number Field in s | same
+T * K [t, 1, 0, 1] | t over Number Field in s | same
+K*T [t, 1, 0, 1] | t over Number Field in s | same
+T + RR [t + 1.00000000000000, 3.00000000000000, 3.00000000000000, 5.00000000000000] | t over Real Field with 53 bits of precision | same
+T * RR [t + 3.00000000000000, 2.00000000000000*t + 4.00000000000000, 3.00000000000000, 4.00000000000000] | t over Real Field with 53 bits of precision | same
+RR*T [t, 3.00000000000000, 3.00000000000000*t, 7.00000000000000] | t over Real Field with 53 bits of precision | same
+T + AA [t + 1, 3, 3, 5] | t over Algebraic Real Field | same
+T * AA [t + 3, 2*t + 4, 3, 4] | t over Algebraic Real Field | same
+AA*T [t, 3, 3*t, 7] | t over Algebraic Real Field | same
+T + GF(7) [t + 1, 3, 3, 5] | t over Finite Field of size 7 | same
+T * GF(7) [t + 3, 2*t + 4, 3, 4] | t over Finite Field of size 7 | same
+GF(7)*T [t, 3, 3*t, 0] | t over Finite Field of size 7 | same
+T + ZZ [t + 1, 3, 3, 5] | t over Integer Ring | same
+T * ZZ [t + 3, 2*t + 4, 3, 4] | t over Integer Ring | same
+ZZ*T [t, 3, 3*t, 7] | t over Integer Ring | same
+T + W | TypeError
+T * W | TypeError
+W*T | TypeError
+T*QQ^2 [t + 2, 2] | t over Rational Field | same
+QQ^2*T [t, 3] | t over Rational Field | same
+T*K^2 [t + 2, 2] | t over Number Field in s | same
+K^2*T [t, 3] | t over Number Field in s | same
+T*RR^2 [t + 2.00000000000000, 2.00000000000000] | t over Real Field with 53 bits of precision | same
+RR^2*T [t, 3.00000000000000] | t over Real Field with 53 bits of precision | same
+T*ZZ^2 [t + 2, 2] | t over Integer Ring | same
+ZZ^2*T [t, 3] | t over Integer Ring | same
+X + QQ [x + 1, 1, 2, 4] | x over Rational Field | same
+X * QQ [x, 1, 2, 3] | x over Rational Field | same
+QQ*X [x, 1, 2, 3] | x over Rational Field | same
+X + K [x + 1, 1, 2, 4] | x over Number Field in s | same
+X * K [x, 1, 2, 3] | x over Number Field in s | same
+K*X [x, 1, 2, 3] | x over Number Field in s | same
+X + RR [x + 1.00000000000000, 3.00000000000000, 5.00000000000000, 7.00000000000000] | x over Real Field with 53 bits of precision | same
+X * RR [x + 3.00000000000000, 2.00000000000000*x + 4.00000000000000, 11.0000000000000, 16.0000000000000] | x over Real Field with 53 bits of precision | same
+RR*X [x + 4.00000000000000, 7.00000000000000, 3.00000000000000*x + 8.00000000000000, 15.0000000000000] | x over Real Field with 53 bits of precision | same
+X + AA [x + 1, 3, 5, 7] | x over Algebraic Real Field | same
+X * AA [x + 3, 2*x + 4, 11, 16] | x over Algebraic Real Field | same
+AA*X [x + 4, 7, 3*x + 8, 15] | x over Algebraic Real Field | same
+X + GF(7) | TypeError
+X * GF(7) | TypeError
+GF(7)*X | TypeError
+X + ZZ [x + 1, 3, 5, 7] | x over Rational Field | same
+X * ZZ [x + 3, 2*x + 4, 11, 16] | x over Rational Field | same
+ZZ*X [x + 4, 7, 3*x + 8, 15] | x over Rational Field | same
+X + W | TypeError
+X * W | TypeError
+W*X | TypeError
+X*QQ^2 [x + 2, 8] | x over Rational Field | same
+QQ^2*X [x + 4, 7] | x over Rational Field | same
+X*K^2 [x + 2, 8] | x over Number Field in s | same
+K^2*X [x + 4, 7] | x over Number Field in s | same
+X*RR^2 [x + 2.00000000000000, 8.00000000000000] | x over Real Field with 53 bits of precision | same
+RR^2*X [x + 4.00000000000000, 7.00000000000000] | x over Real Field with 53 bits of precision | same
+X*ZZ^2 [x + 2, 8] | x over Rational Field | same
+ZZ^2*X [x + 4, 7] | x over Rational Field | same
+G + QQ [g + 1, h, 1, 3] | g, h over Rational Field | same
+G * QQ [g, h, 1, 2] | g, h over Rational Field | same
+QQ*G [g, h, 1, 2] | g, h over Rational Field | same
+G + K [g + 1, h, 1, 3] | g, h over Number Field in s | same
+G * K [g, h, 1, 2] | g, h over Number Field in s | same
+K*G [g, h, 1, 2] | g, h over Number Field in s | same
+G + RR [g + 1.00000000000000, h + 2.00000000000000, 4.00000000000000, 6.00000000000000] | g, h over Real Field with 53 bits of precision | same
+G * RR [g + 3.00000000000000*h, 2.00000000000000*g + 4.00000000000000*h, 7.00000000000000, 10.0000000000000] | g, h over Real Field with 53 bits of precision | same
+RR*G [g + 2.00000000000000, h + 4.00000000000000, 3.00000000000000*g + 4.00000000000000, 3.00000000000000*h + 8.00000000000000] | g, h over Real Field with 53 bits of precision | same
+G + AA [g + 1, h + 2, 4, 6] | g, h over Algebraic Real Field | same
+G * AA [g + 3*h, 2*g + 4*h, 7, 10] | g, h over Algebraic Real Field | same
+AA*G [g + 2, h + 4, 3*g + 4, 3*h + 8] | g, h over Algebraic Real Field | same
+G + GF(7) | TypeError
+G * GF(7) | TypeError
+GF(7)*G | TypeError
+G + ZZ [g + 1, h + 2, 4, 6] | g, h over Rational Field | same
+G * ZZ [g + 3*h, 2*g + 4*h, 7, 10] | g, h over Rational Field | same
+ZZ*G [g + 2, h + 4, 3*g + 4, 3*h + 8] | g, h over Rational Field | same
+G + W | TypeError
+G * W | TypeError
+W*G | TypeError
+G*QQ^2 [g + 2*h, 5] | g, h over Rational Field | same
+QQ^2*G [g + 2, h + 4] | g, h over Rational Field | same
+G*K^2 [g + 2*h, 5] | g, h over Number Field in s | same
+K^2*G [g + 2, h + 4] | g, h over Number Field in s | same
+G*RR^2 [g + 2.00000000000000*h, 5.00000000000000] | g, h over Real Field with 53 bits of precision | same
+RR^2*G [g + 2.00000000000000, h + 4.00000000000000] | g, h over Real Field with 53 bits of precision | same
+G*ZZ^2 [g + 2*h, 5] | g, h over Rational Field | same
+ZZ^2*G [g + 2, h + 4] | g, h over Rational Field | same
+W + QQ | TypeError
+W * QQ | TypeError
+QQ*W | TypeError
+W + K | TypeError
+W * K | TypeError
+K*W | TypeError
+W + RR | TypeError
+W * RR | TypeError
+RR*W | TypeError
+W + AA | TypeError
+W * AA | TypeError
+AA*W | TypeError
+W + GF(7) [z + 1, 3, 5, 0] | z over Finite Field of size 7 | same
+W * GF(7) [z + 3, 2*z + 4, 4, 2] | z over Finite Field of size 7 | same
+GF(7)*W [z + 4, 0, 3*z + 1, 1] | z over Finite Field of size 7 | same
+W + ZZ [z + 1, 3, 5, 0] | z over Finite Field of size 7 | same
+W * ZZ [z + 3, 2*z + 4, 4, 2] | z over Finite Field of size 7 | same
+ZZ*W [z + 4, 0, 3*z + 1, 1] | z over Finite Field of size 7 | same
+W + W [2*z, 2, 4, 6] | z over Finite Field of size 7 | same
+W * W [z^2 + 2, z + 3, 2*z + 6, 4] | z over Finite Field of size 7 | same
+W*W [z^2 + 2, z + 3, 2*z + 6, 4] | z over Finite Field of size 7 | same
+W*QQ^2 | TypeError
+QQ^2*W | TypeError
+W*K^2 | TypeError
+K^2*W | TypeError
+W*RR^2 | TypeError
+RR^2*W | TypeError
+W*ZZ^2 [z + 2, 1] | z over Finite Field of size 7 | same
+ZZ^2*W [z + 4, 0] | z over Finite Field of size 7 | same
+vt - QQ^2 [t - 1, -1] | t over Rational Field | same
+vt.QQ^2 t + 2 | t over Rational Field
+vt - K^2 [t - 1, -1] | t over Number Field in s | same
+vt.K^2 t + 2 | t over Number Field in s
+vt - RR^2 [t - 1.00000000000000, -1.00000000000000] | t over Real Field with 53 bits of precision | same
+vt.RR^2 t + 2.00000000000000 | t over Real Field with 53 bits of precision
+vt - ZZ^2 [t - 1, -1] | t over Integer Ring | same
+vt.ZZ^2 t + 2 | t over Integer Ring
+QQ*vt [t, 1] | t over Rational Field | same
+vt*QQ [t, 1] | t over Rational Field | same
+K*vt [t, 1] | t over Number Field in s | same
+vt*K [t, 1] | t over Number Field in s | same
+RR*vt [t + 2.00000000000000, 3.00000000000000*t + 4.00000000000000] | t over Real Field with 53 bits of precision | same
+vt*RR [t + 3.00000000000000, 2.00000000000000*t + 4.00000000000000] | t over Real Field with 53 bits of precision | same
+AA*vt [t + 2, 3*t + 4] | t over Algebraic Real Field | same
+vt*AA [t + 3, 2*t + 4] | t over Algebraic Real Field | same
+ZZ*vt [t + 2, 3*t + 4] | t over Integer Ring | same
+vt*ZZ [t + 3, 2*t + 4] | t over Integer Ring | same
+vx - QQ^2 [x - 1, -1] | x over Rational Field | same
+vx.QQ^2 x + 2 | x over Rational Field
+vx - K^2 [x - 1, -1] | x over Number Field in s | same
+vx.K^2 x + 2 | x over Number Field in s
+vx - RR^2 [x - 1.00000000000000, -1.00000000000000] | x over Real Field with 53 bits of precision | same
+vx.RR^2 x + 2.00000000000000 | x over Real Field with 53 bits of precision
+vx - ZZ^2 [x - 1, -1] | x over Rational Field | same
+vx.ZZ^2 x + 2 | x over Rational Field
+QQ*vx [x, 1] | x over Rational Field | same
+vx*QQ [x, 1] | x over Rational Field | same
+K*vx [x, 1] | x over Number Field in s | same
+vx*K [x, 1] | x over Number Field in s | same
+RR*vx [x + 2.00000000000000, 3.00000000000000*x + 4.00000000000000] | x over Real Field with 53 bits of precision | same
+vx*RR [x + 3.00000000000000, 2.00000000000000*x + 4.00000000000000] | x over Real Field with 53 bits of precision | same
+AA*vx [x + 2, 3*x + 4] | x over Algebraic Real Field | same
+vx*AA [x + 3, 2*x + 4] | x over Algebraic Real Field | same
+ZZ*vx [x + 2, 3*x + 4] | x over Rational Field | same
+vx*ZZ [x + 3, 2*x + 4] | x over Rational Field | same
+QQ(1)*T [t, 1, 0, 1] | t over Rational Field | same
+QQ(1)*X [x, 1, 2, 3] | x over Rational Field | same
+QQ(1)*vx [x, 1] | x over Rational Field | same
+K(1)*T [t, 1, 0, 1] | t over Number Field in s | same
+K(1)*X [x, 1, 2, 3] | x over Number Field in s | same
+K(1)*vx [x, 1] | x over Number Field in s | same
+GF(7)(1)*T [t, 1, 0, 1] | t over Finite Field of size 7 | same
+GF(7)(1)*X [x, 1, 2, 3] | x over Finite Field of size 7 | same
+GF(7)(1)*vx [x, 1] | x over Finite Field of size 7 | same
+x*T | TypeError
+x*X [x^2, x, 2*x, 3*x] | x over Rational Field | same
+x*vx [x^2, x] | x over Rational Field | same
+x*QQ [x, 0, 0, x] | x over Rational Field | same
+QQ^2*x [x, 2*x] | x over Rational Field | same
+x*K [x, 0, 0, x] | x over Number Field in s | same
+K^2*x [x, 2*x] | x over Number Field in s | same
+x*ZZ [x, 2*x, 3*x, 4*x] | x over Rational Field | same
+ZZ^2*x [x, 2*x] | x over Rational Field | same
+t*T [t^2, t, 0, t] | t over Integer Ring | same
+t*X | TypeError
+t*vx | TypeError
+t*QQ [t, 0, 0, t] | t over Rational Field | same
+QQ^2*t [t, 2*t] | t over Rational Field | same
+t*K [t, 0, 0, t] | t over Number Field in s | same
+K^2*t [t, 2*t] | t over Number Field in s | same
+t*ZZ [t, 2*t, 3*t, 4*t] | t over Integer Ring | same
+ZZ^2*t [t, 2*t] | t over Integer Ring | same
+z*T | TypeError
+z*X | TypeError
+z*vx | TypeError
+z*QQ [z, 0, 0, z] | z over Finite Field of size 7 | same
+QQ^2*z [z, 2*z] | z over Finite Field of size 7 | same
+z*K | TypeError
+K^2*z | TypeError
+z*ZZ [z, 2*z, 3*z, 4*z] | z over Finite Field of size 7 | same
+ZZ^2*z [z, 2*z] | z over Finite Field of size 7 | same
+g*T | TypeError
+g*X | TypeError
+g*vx | TypeError
+g*QQ [g, 0, 0, g] | g, h over Rational Field | same
+QQ^2*g [g, 2*g] | g, h over Rational Field | same
+g*K [g, 0, 0, g] | g, h over Number Field in s | same
+K^2*g [g, 2*g] | g, h over Number Field in s | same
+g*ZZ [g, 2*g, 3*g, 4*g] | g, h over Rational Field | same
+ZZ^2*g [g, 2*g] | g, h over Rational Field | same
+1/x*T | TypeError
+1/x*X [1, 1/x, 2/x, 3/x] | Frac x over Rational Field | same
+1/x*vx [1, 1/x] | Frac x over Rational Field | same
+1/x*QQ [1/x, 0, 0, 1/x] | Frac x over Rational Field | same
+QQ^2*1/x [1/x, 2/x] | Frac x over Rational Field | same
+1/x*K [1/x, 0, 0, 1/x] | Frac x over Number Field in s | same
+K^2*1/x [1/x, 2/x] | Frac x over Number Field in s | same
+1/x*ZZ [1/x, 2/x, 3/x, 4/x] | Frac x over Rational Field | same
+ZZ^2*1/x [1/x, 2/x] | Frac x over Rational Field | same
+K + 1/x [(x + 1)/x, 0, 0, (x + 1)/x] | Frac x over Number Field in s | same
+X/K(1) [x, 1, 2, 3] | x over Number Field in s | same
+K^2/x [1/x, 2/x] | Frac x over Number Field in s | same
+x - X [0, -1, -2, x - 3] | x over Rational Field | same
+1 - T [-t + 1, -1, 0, 0] | t over Integer Ring | same
+K^2*(1/g) [1/g, 2/g] | Frac g, h over Number Field in s | same
+vx*(2 x 0) [] | x over Rational Field | []
+X*(2 x 0) [] | x over Rational Field | []
+E0 [] | x over Rational Field | []
+E1 [] | x over Rational Field | []
+transpose [] | x over Rational Field | []
+-E0 [] | x over Rational Field | []
+E0 + E0 [] | x over Rational Field | []
+s*E0 [] | x over Number Field in s | []
+E0*E1 [0, 0, 0, 0] | x over Rational Field | same
+E1*vx [] | x over Rational Field | []
+row [] | x over Rational Field | []
+column [] | x over Rational Field | []
+augment [] | x over Rational Field | []
+stack [] | x over Rational Field | []
+X | E0 [x, 1, 2, 3] | x over Rational Field | same
+vx[0:0] [] | x over Rational Field | []
+m[0,1] = 5 [x, 5, 2, 3] | x over Rational Field | same
+v[1] = 5 [x, 5] | x over Rational Field | same
+m[0,1] = 1/2 [x, 1/2, 2, 3] | x over Rational Field | same
+v[1] = 1/2 [x, 1/2] | x over Rational Field | same
+m[0,1] = s | TypeError
+v[1] = s | TypeError
+m[0,1] = x^2 [x, x^2, 2, 3] | x over Rational Field | same
+v[1] = x^2 [x, x^2] | x over Rational Field | same
+m[0,1] = 1/x | TypeError
+v[1] = 1/x | TypeError
+Z1/2 [1/(2*t), 1/2] | Frac t over Integer Ring | same
+1/2*Z1 [1/(2*t), 1/2] | Frac t over Integer Ring | same
+QQ^2/t [1/t, 2/t] | Frac t over Rational Field | same
+[1/t, 1/2] [1/t, 1/2] | Frac t over Integer Ring | same
+M + QQ [(t + 1)/t, 1, 2, t + 1] | Frac t over Integer Ring | same
+Z2/2 [1/(2*g), 1/2] | Frac g, h over Integer Ring | same
+1/2*Z2 [1/(2*g), 1/2] | Frac g, h over Integer Ring | same
+QQ^2/g [1/2/g, 1/g] | Frac g, h over Rational Field | same
+[1/g, 1/2] [1/g, 1/2] | Frac g, h over Integer Ring | same
+K^2/g [1/g, 2/g] | Frac g, h over Number Field in s | same

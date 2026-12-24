@@ -50,7 +50,11 @@ class Animation:
         low = name.lower()
         if low.endswith(".html") or low.endswith(".htm"):
             with open(name, "w") as f:
-                f.write("<!doctype html><meta charset=utf-8><title>Animation</title>" + self._repr_svg_())
+                # (the page's policy: its own styles, which play it, and the pictures in it; no script)
+                f.write("<!doctype html><meta charset=utf-8>"
+                        "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; "
+                        "style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'\">"
+                        "<title>Animation</title>" + self._repr_svg_())
             return
         if not low.endswith(".svg"):
             raise ValueError("animations save as .svg (an animated SVG that plays in a web browser) or .html; GIF and video writers are not available")
