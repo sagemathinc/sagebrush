@@ -443,7 +443,8 @@ export function arrayOp(op: string, ts: Ty[]): Resolution {
   const fn = ops[op] ?? refuse(`the operator ${({ fdiv: "//", mod: "%", pow: "**", band: "&", bor: "|", bxor: "^" } as Record<string, string>)[op] ?? op} on whole arrays is not supported`);
   return { op: ts.length === 2 ? "broadcast" : "callRuntime", ty: arr(el, rank), imm: (c: Ctx, ...xs: any[]) => {
     const shape = xs.map(x => x instanceof NDArray ? x.shape : []).reduce(H.bshape);
-    const out = H.alloc(tyKey(el), shape);
+    const turned = H.columns(shape, xs.filter(x => x instanceof NDArray));
+    const out = turned ? H.turned(H.alloc(tyKey(el), [shape[1], shape[0]])) : H.alloc(tyKey(el), shape);
     const readers = xs.map((x, k) => {
       const int = operands[k].rep === "i64" || operands[k].rep === "int";
       if (!(x instanceof NDArray)) {
@@ -462,7 +463,7 @@ export function arrayOp(op: string, ts: Ty[]): Resolution {
       if ((k & 0xffff) === 0 && INTR[0] & 17) H.intr(c);
       const i = Math.floor(k / width), j = k % width;
       const v = fn(readers[0](i, j), readers[1]?.(i, j));
-      out.data[k] = el === NP_INT ? H.safe(v) : H.F(v);
+      out.data[turned ? j * shape[0] + i : k] = el === NP_INT ? H.safe(v) : H.F(v);
     }
     return out;
   } };
