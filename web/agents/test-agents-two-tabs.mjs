@@ -253,6 +253,28 @@ try {
       await shut(U); await shut(V);
     }
     {
+      // (typed, and both pages left before their drafts' timer)
+      const { all: [U, V] } = await inTabs("in order at once", "first", "", "");
+      await put(U, "second"); await put(V, "third");
+      await V.navigate("about:blank").catch(() => {}); await U.navigate("about:blank").catch(() => {}); await sleep(400);
+      await again(S);
+      ok(await shows(S, "first second third"), "…also with both left as soon as they're typed", await box(S));
+      await shut(U); await shut(V); await front(S); await put(S, ""); await sleep(500);
+    }
+    {
+      // (seven chats' drafts, and an eighth's in two tabs, which all have room once those two are one)
+      const total = 8 * MAX, k = total / 524288;
+      const { id, all: [U] } = await inTabs("in the room there is", "a".repeat(20000 * k), "b".repeat(1000));
+      const ids = await S.ev(`[...document.querySelectorAll("#threads .thread")].map((x) => x.dataset.thread).filter((x) => x !== "${id}")`), seven = ids.slice(0, 7);
+      const own = (await stored())[id];
+      await S.ev(`(localStorage.setItem("sagebrush-agents-drafts-v1", JSON.stringify({ ...Object.fromEntries(${JSON.stringify(seven)}.map((x, i) => [x, String(i).repeat(${60000 * k} + i)])), "${id}": "a".repeat(${20000 * k}) })), true)`);
+      await fill(U, "b".repeat(45000 * k)); await shut(U); await again(S);
+      await sleep(1500);
+      const d = await stored(), now = JSON.stringify(d).length + JSON.stringify(await beside()).length;
+      ok(seven.length === 7 && own.length === 20000 * k && seven.every((x, i) => d[x]?.length === 60000 * k + i) && d[id]?.length === 65000 * k + 2 && now <= total, "two tabs' words made one: no other chat's draft goes for the room they had apart", [seven.map((x) => d[x]?.length), d[id]?.length, now, total]);
+      await S.ev(`(localStorage.setItem("sagebrush-agents-drafts-v1", "{}"), true)`); await front(S); await newChat(S); await sleep(500);
+    }
+    {
       // (nine chats' words of other pages, each near the limit)
       const ids = await S.ev(`[...document.querySelectorAll("#threads .thread")].map((x) => x.dataset.thread).filter((x) => x !== document.querySelector("#threads .thread.on").dataset.thread)`), total = 8 * MAX, each = Math.ceil(total / ids.length) - 100;
       await S.ev(`(localStorage.setItem("${EARLY}", JSON.stringify(${JSON.stringify(ids)}.map((chat, i) => ({ chat, page: "p" + i, of: "", at: Date.now(), text: String.fromCharCode(97 + i).repeat(${each} + i) })))), true)`);
