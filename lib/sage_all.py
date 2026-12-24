@@ -2566,7 +2566,9 @@ def _integer_from_str(s, base):
     """A string as Sage reads an integer: its underscores removed first, then
     spaces anywhere ignored, ASCII digits only, one sign; in base 0 a 0x, 0o
     or 0b prefix sets the base (else decimal, leading zeros included: '010'
-    is 10); in an explicit base no prefix."""
+    is 10); in an explicit base no prefix. The prefix is written without a
+    space inside, and digits follow it: '0 x 4', '0x+4' and '0x0x4' are
+    refused."""
     import re
     s = s.replace("_", "")
     t = "".join(s.split())
@@ -2574,7 +2576,8 @@ def _integer_from_str(s, base):
     if m is not None:
         b = {"x": 16, "o": 8, "b": 2}[m.group(2).lower()]
         if base == 0:
-            t, base = m.group(1) + m.group(3), b
+            written = re.match(r"\s*(?:[+-]\s*)?0[xXoObB]", s) and re.fullmatch(r"(?!0%s)[0-9a-z]+" % "xob"[(16, 8, 2).index(b)], m.group(3).lower())
+            t, base = m.group(1) + m.group(3) if written else None, b
         elif base == b:
             t = None  # (Integer('0xff', 16) is refused: int() would accept it)
     if t is not None and t.isascii() and re.fullmatch(r"[+-]?[0-9A-Za-z]+", t):
