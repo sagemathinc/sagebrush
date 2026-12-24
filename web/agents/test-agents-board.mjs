@@ -385,6 +385,14 @@ try {
     const was = await has(P + ".mine", /Until in a moment/, 2000); await sleep(2600); await click(row(night, ID2)); await has(MAIN, /From tonight/, 5000);
     ok("B-passed", was && !/Until in a moment/.test(await text(P + ".mine")), "past its date, it isn't among those in force", await text(LIST)); }
 
+  // ---- a chat of a host's shown, the board, and that chat again from the list: Back, at once, is the board
+  { const its = `document.querySelector('#threads .thread[data-thread="${tests.id}"]')`, on = `document.body.classList.contains("board-on")`;
+    await until(`!!${its}`, 10000); await ev(`(${its}.click(), true)`); await until(`!${on} && location.search.includes("chat=${tests.id}")`, 5000); await sleep(500);
+    await click("#side-board"); await until(on, 5000); await sleep(500);
+    await ev(`(${its}.click(), true)`); await until(`!${on}`, 5000);
+    await ev(`(history.back(), true)`);
+    ok("B-back-host", await seen(`${on} && /[?&]board/.test(location.search)`, 3000), "from the board to the host's chat shown before it: Back is the board, also at once", await ev("location.search")); }
+
   // ---- the computer goes away; a sign-out
   await newOne(); await choose(`${FORM} select[aria-label=Computer]`, ID2); await type(TITLE, "For the workshop"); await type(WORDS, "Clean the bench.");
   await click(row(night, ID2)); await has(MAIN, /From tonight/, 5000);
