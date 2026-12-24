@@ -998,6 +998,8 @@ def print_(sess, call, args):
     if len(args) > 1 and any(name == "x" and frames.is_df(a) for name, a in args):
         from .tables import frame_print_args
         args = frame_print_args(call, args)
+    if any(name == "x" and has_class(a, "proc_time") for name, a in args):
+        args = [(name, a) for name, a in args if name == "x"]  # (its method reads no other)
     if len(args) > 1 and any(name == "x" and has_class(a, "noquote") for name, a in args):
         from .noquote import print_args
         args = print_args(call, args)
@@ -1009,7 +1011,7 @@ def print_(sess, call, args):
     for name, a in _print_control_order(args):
         if name == "x":
             v = a
-        elif name == "digits" and a is not NULL and not any(k == "x" and has_class(x, "proc_time") for k, x in args):
+        elif name == "digits" and a is not NULL:
             # (print(digits = NULL) is the default; other values are read as.integer reads their first element,
             # under print.default, which R's print dispatches to: "invalid printing digits 0", R 4.5.3)
             d, warning = _digits_integer(a)

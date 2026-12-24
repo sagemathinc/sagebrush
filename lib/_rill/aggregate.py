@@ -275,7 +275,7 @@ def _namespace_lookup(sess, name):
     """FUN's name as R's default and formula methods find it, from stats' namespace: a builtin first; a name R
     has in its own packages is refused (R finds its own function or a global one depending on the package); any
     other name among the global variables (h <- sum: sum), R 4.5.3."""
-    from .r_names import NAMES
+    from .r_names import NAMES, PACKAGES
     from .values import RBuiltin, RClosure
     if name in sess.builtins and name in _NAMESPACE_FIRST:
         return name
@@ -283,6 +283,9 @@ def _namespace_lookup(sess, name):
         target = _bound_function(sess, name, global_only=True)
         if isinstance(target, RClosure):
             raise NotSupported("aggregate(FUN =) of a function written in R")
+        if isinstance(target, RBuiltin) and target.name != name and any(name in PACKAGES[p] for p in ("base", "stats")):
+            # (not among the recorded ones, but R's own function would be found first)
+            raise NotSupported('aggregate(FUN = "%s") through the default or formula method' % name)
         return target.name if isinstance(target, RBuiltin) else name
     if name in NAMES:
         raise NotSupported('aggregate(FUN = "%s") through the default or formula method' % name)

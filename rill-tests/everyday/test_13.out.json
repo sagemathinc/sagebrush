@@ -305,6 +305,54 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1]  8 11\n"
+  },
+  {
+   "id": "mended-split-message-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "the condition has length > 1 \n"
+  },
+  {
+   "id": "mended-split-message-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \nargument is of length zero \nargument is not interpretable as logical \n"
+  },
+  {
+   "id": "mended-split-output",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'split' argument \ninvalid 'split' argument \n[1] \"[1] 1\"\n"
+  },
+  {
+   "id": "mended-type-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' must be of length 1 \n[1] \"[1] 1\"\n"
+  },
+  {
+   "id": "mended-own-print-factor-called",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"F\"\n"
+  },
+  {
+   "id": "mended-own-print-posixct-called",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\"\n"
+  },
+  {
+   "id": "mended-caller-by-another-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"FALSE\"\n"
+  },
+  {
+   "id": "mended-own-print-other-class-called",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\"\n"
   }
  ],
  "file": "rill-tests/everyday/test_13.R",

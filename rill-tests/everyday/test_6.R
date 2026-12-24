@@ -594,3 +594,33 @@ str(rapply(cfg, toupper, classes = "character", how = "replace"))
 kronecker(1:2, 1:2, "nosuch")
 #-- direct-7
 arrayInd("a", 3)
+#-- mended-embed-matrix-type
+typeof(embed(matrix(1:6, 3), 2)); embed(matrix(c(TRUE, FALSE, TRUE), 3), 2); typeof(embed(matrix(1:6, 3), 1)); typeof(embed(1:6, 2)); typeof(embed(matrix("a", 3), 2))
+#-- mended-embed-matrix-missing
+embed(matrix(c(NA, 1L), 2), 2); embed(matrix(c(NA, TRUE, NaN), 3), 1)
+#-- mended-kronecker-names-one-matrix
+f <- function(x, y) if (is.null(names(x)) && is.null(names(y))) x + y else x * y; kronecker(c(a = 2), matrix(3), f); kronecker(matrix(3), c(a = 2), f); kronecker(c(a = 2), 3, f); kronecker(3, c(a = 2), f)
+#-- mended-kronecker-names-one-extent
+f <- function(x, y) if (is.null(names(x))) x + y else x * y; a <- array(2, 1, list("a")); kronecker(a, array(3, 1), f); kronecker(a, array(3, c(1, 1, 1)), f); kronecker(a, matrix(3), f)
+#-- mended-arrayind-fractional
+arrayInd(6, c(2, 2.5, 3)); arrayInd(3, c(-2.5, 3)); arrayInd(1:12, c(2.9, 2.2, 3)); arrayInd(5, c(0.5, 3))
+#-- mended-arrayind-fractional-many
+set.seed(1); for (i in 1:60) {d <- round(runif(sample(2:4, 1), -3, 6), 1); cat(d, ":", arrayInd(c(1, 2, 5, 7, 13, 40.5, -3), d), "\n")}
+#-- mended-arrayind-integer-overflow
+suppressWarnings({print(arrayInd(5L, c(100000L, 100000L, 3L))); print(arrayInd(5L, c(100000, 100000, 3))); print(arrayInd(5L, c(46341L, 46341L)))})
+#-- mended-arrayind-order
+tryCatch(arrayInd("x", stop("dim")), error = function(e) cat(conditionMessage(e), "\n")); tryCatch(arrayInd("x", 3), error = function(e) cat(conditionMessage(e), "\n")); tryCatch(arrayInd("x"), error = function(e) cat(conditionMessage(e), "\n"))
+#-- mended-max-col-passed-tie
+set.seed(1); max.col(matrix(c(1, 1, 2), 1)); runif(1)
+#-- mended-max-col-passed-tie-first
+set.seed(1); max.col(matrix(c(1, 1, 2), 1), "first"); max.col(matrix(c(1, 1, 2), 1), "last"); runif(1)
+#-- mended-max-col-no-tie
+set.seed(1); max.col(matrix(c(1, 5, 2, 7, 3, 9), 2)); max.col(matrix(c(3, 2, 1), 1)); runif(1)
+#-- mended-choice-named
+tryCatch(max.col(matrix(1), c(a = "random", b = "first", c = "last")), error = function(e) cat(conditionMessage(e), "\n")); tryCatch(rapply(list(4), sqrt, how = c(a = "unlist", b = "replace", c = "list")), error = function(e) cat(conditionMessage(e), "\n")); max.col(matrix(1), c(a = "first"))
+#-- mended-max-col-no-rows
+max.col(matrix(numeric(), 0, 3), "first"); max.col(matrix(numeric(), 0, 0)); max.col(matrix(numeric(), 2, 0))
+#-- mended-strtrim-order
+tryCatch(strtrim(sum, stop("width")), error = function(e) cat(conditionMessage(e), "\n")); tryCatch(strtrim("a", stop("width")), error = function(e) cat(conditionMessage(e), "\n")); tryCatch(strtrim("abc"), error = function(e) cat(conditionMessage(e), "\n")); strtrim(x = {cat("x\n"); "abc"}, width = {cat("w\n"); 2}); strtrim(width = {cat("w\n"); 2}, x = {cat("x\n"); "abc"})
+#-- mended-strtrim-kinds
+strtrim(noquote(c(a = "abc", b = "de")), 1); strtrim(factor("abc"), 2); f <- function(...) strtrim(...); f("abcdef", 3); sapply(c("abc", "de"), strtrim, 2); do.call(strtrim, list("abc", 1))

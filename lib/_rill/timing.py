@@ -15,10 +15,10 @@ from run to run: what is R's is their shape.
 import time
 
 from .dispatch import refuse_own_method
-from .eval import NotSupported, RError
+from .eval import NotSupported, RError, _DefaultCall, _Literal
 from .onneed import flag, on_need
 from .strings import _arg, _as_chars
-from .values import NULL, RList, RVector, chr_, dbl
+from .values import NULL, Lang, RList, RVector, Sym, chr_, dbl
 
 NAMES = "user_self sys_self elapsed user_child sys_child".replace("_", ".").split()
 KEEPS = frozenset(("+", "-", "*", "/", "^", "round", "signif", "sqrt"))
@@ -46,7 +46,7 @@ def is_proc_time(v):
 
 
 def _made(data):
-    return dbl(data, {"class": chr_(["proc_time"]), "names": chr_(list(NAMES))})
+    return dbl(data, {"names": chr_(list(NAMES)), "class": chr_(["proc_time"])})
 
 
 def _now():
@@ -78,7 +78,8 @@ def _system_time(sess, call, args):
                 from .errors import report_first
                 report_first(sess, sess.uncaught)
             sess.write_err(text)
-    return taken
+    # (R 4.5.3 has the class first in this one's attributes)
+    return dbl(taken.data, dict(reversed(taken.attrs.items())))
 
 
 def sleep(sess, call, args):
@@ -114,7 +115,7 @@ def shown(v):
 def apply(sess, f, name, args, e):
     """Builtin name of args, one of them of class "proc_time": the arguments to give it, or its value (None: neither,
     the value is treated as one with a class of the user's own)."""
-    if name == "summary" and len(args) == 1:
+    if name == "summary":
         return shown(args[0][1])
     if name not in KEEPS and name not in PLAIN or any(
             isinstance(v, (RVector, RList)) and "class" in (v.attrs or ()) and not is_proc_time(v) for _, v in args):
@@ -133,7 +134,33 @@ def apply(sess, f, name, args, e):
     if not out.data:
         # (R 4.5.3: proc.time() + NULL is a plain numeric(0))
         return out
-    return RVector(out.type, out.data, {"class": chr_(["proc_time"]), **(out.attrs or {})})
+    kind, first, others = {"class": chr_(["proc_time"])}, args[0][1], args[1:]
+    if is_proc_time(first) and next(iter(first.attrs)) == "names" and (
+            not others or name in ("round", "signif") or not is_proc_time(others[0][1]) and
+            len(others[0][1].data) == 1 and _fresh(e.args[0][1])):
+        # (the class comes first where R makes a new vector: of a variable's, or of two values as long, R 4.5.3)
+        return RVector(out.type, out.data, {**(out.attrs or {}), **kind})
+    return RVector(out.type, out.data, {**kind, **(out.attrs or {})})
+
+
+def _fresh(expr):
+    """Whether expr's value is one no variable has: a call of proc.time() or of a function that keeps the class."""
+    while isinstance(expr, Lang) and isinstance(expr.fn, Sym) and expr.fn.name == "(":
+        expr = expr.args[0][1]
+    if not isinstance(expr, Lang) or not isinstance(expr.fn, Sym):
+        return False
+    if expr.fn.name == "proc.time":
+        return True
+    # (p * 2 made a new one already, with the class first)
+    return expr.fn.name in KEEPS
+
+
+def without_others(e, at, name, v):
+    """In place of call e, print() or summary() of v, a value of class "proc_time": R's methods for one read no other
+    argument (print(proc.time(), digits = stop("D")) shows the times, R 4.5.3)."""
+    if name not in ("print", "summary") or len(e.args) < 2 or not is_proc_time(v):
+        return None
+    return _DefaultCall(e.fn, [(None, _Literal(v))], e)
 
 
 ENTRIES = {"proc.time": proc_time, "system.time": on_need("system.time", _system_time), "Sys.sleep": sleep}

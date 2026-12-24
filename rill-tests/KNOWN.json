@@ -1644,6 +1644,11 @@
    "class": "not-implemented",
    "reason": "capture.output() prints a value by a print method other than the prompt's where the program has one for its type or class, or one that asks for its caller: refused there (A3: conditions)",
    "sha256": "16a39752205bfa35ecadbfd475d73456859690f31cbd21df216887f40fd9d4e5"
+  },
+  "rill-tests/everyday/test_6.R#mended-max-col-passed-tie": {
+   "class": "not-implemented",
+   "reason": "R draws a random number for a tie between elements that a later one passes, too: Rill refuses the row by name (A3: arrays; design/rill.md section 4)",
+   "sha256": "d31a22e716b8178a13256f7f819d3389a0d8f0721e7a52a41efebd122c229e65"
   }
  },
  "format": 1

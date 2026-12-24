@@ -23,11 +23,11 @@ Memory (design §8.5): each reserves its result before it builds it; what captur
 
 from . import mem
 from .access import _to
-from .eval import PLAIN, Callback, Formals, Lang, LazyArg, NotSupported, RError
+from .eval import PLAIN, Callback, Formals, Lang, LazyArg, NotSupported, RError, _condition
 from .frames import is_df, make_unique, unique_bytes
 from .onneed import flag, needed, on_need
 from .strings import CHAR_BYTES, _arg, _as_chars, _chars_bytes, _keep_names, _trim_value
-from .values import MISSING, NULL, RBuiltin, RClosure, RList, RVector, Sym, chr_, has_class
+from .values import MISSING, NULL, RBuiltin, RClosure, RList, RVector, Sym, chr_, has_class, lgl
 
 # (what capture.output() holds is checked in steps of at least this many characters)
 STEP = 1 << 16
@@ -130,6 +130,15 @@ def strtrim(sess, call, args):
             return _keep_names("character", cut, x, coerced=True)
 
 
+def _strtrim(sess, call, args):
+    given = dict(args)
+    x = yield from needed(given, "x", "strtrim", call, own=True)
+    # (as.character(x) comes before width is read: strtrim(sum, stop("w")) is the coercion's error)
+    _text(sess, x, "strtrim()")
+    width = yield from needed(given, "width", "strtrim", call, own=True)
+    return sess._apply(strtrim, call, [("x", x), ("width", width)])
+
+
 def make_unique_(sess, call, args):
     names, sep = _arg(args, "names"), _arg(args, "sep")
     if not isinstance(names, RVector) or names.type != "character":
@@ -210,7 +219,7 @@ def _stream(v):
         return "output"
     if not isinstance(v, RVector) or v.type != "character":
         raise RError("'arg' must be NULL or a character vector", PLAIN)
-    if tuple(v.data) == choices:
+    if tuple(v.data) == choices and not v.attrs:
         return "output"
     if len(v.data) != 1:
         raise RError("'arg' must be of length 1", PLAIN)
@@ -232,6 +241,8 @@ def _used_by(sess, f):
         while frame is not None and name not in frame.bindings:
             frame = frame.parent
         g = (sess.globals if frame is None else frame.bindings).get(name)
+        if isinstance(g, RBuiltin):
+            names.add(g.name)  # (p <- parent.frame)
         if isinstance(g, RClosure) and id(g) not in seen:
             seen.add(id(g))
             todo.append((g.definition, g.enclosing))
@@ -301,7 +312,8 @@ def _check_calls(sess, own, c):
     for name in sorted(names):
         if name in _CALLER or name.startswith("sys.") and name[4:] in _SYS:
             raise NotSupported("capture.output() of a value whose print method uses %s()" % name)
-    basic = next((b for b in _BASIC + ("noquote", "rle", "proc_time") if b in own), None)
+    from .marks import INTERNAL_CLASSES, R_METHOD_CLASSES
+    basic = next((b for b in own if b in _BASIC or b in _RS_PRINT or b in INTERNAL_CLASSES or b in R_METHOD_CLASSES), None)
     if basic and not names.isdisjoint(("print", "NextMethod")):
         raise NotSupported("capture.output() of a value whose print method may call the program's own print.%s()"
                            % basic)
@@ -324,11 +336,15 @@ def _captured(sess, args):
     stream = _stream((yield given["type"])) if "type" in given else "output"
     if "file" in given and (yield given["file"]) is not NULL:
         raise NotSupported("capture.output(file =) other than NULL")
-    split = _trim_value((yield given["split"])) if "split" in given else False
-    if split is None:
-        raise RError("invalid 'split' argument", PLAIN)
-    if split and stream == "message":
-        raise RError("cannot split the message connection", PLAIN)
+    split = (yield given["split"]) if "split" in given else lgl([False])
+    if stream == "message":
+        if _condition(split, PLAIN):
+            raise RError("cannot split the message connection", PLAIN)
+        split = False
+    else:
+        split = _trim_value(split)
+        if split is None:
+            raise RError("invalid 'split' argument", PLAIN)
     text, waiting = [], 0
     write = sess.write_out if stream == "output" else sess.write_err
     out, err = getattr(sess.write_out, "level", 0), getattr(sess.write_err, "level", 0)
@@ -390,5 +406,5 @@ def capture_output(sess, call, args):
     return Callback(_captured(sess, args), frame_call=PLAIN, frame_names=("capture.output", "withVisible"), depth=2)
 
 
-ENTRIES = {"casefold": on_need("casefold", _casefold), "strtrim": strtrim, "make.unique": make_unique_,
+ENTRIES = {"casefold": on_need("casefold", _casefold), "strtrim": on_need("strtrim", _strtrim), "make.unique": make_unique_,
            "utf8ToInt": utf8_to_int, "intToUtf8": int_to_utf8, "capture.output": capture_output}

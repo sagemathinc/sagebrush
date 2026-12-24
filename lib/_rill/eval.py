@@ -50,7 +50,7 @@ _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
 # x <- 1; array(dim = {x <- 2; 2}, data = x) is 1 1)
 # (runif and rnorm force n, then the parameters, in their formals' order whatever the call's: R 4.5.3, #16132)
 FORMAL_ORDER = {"warning", "stop", "outer", "%o%", "array", "matrix", "runif", "rnorm", "gl",
-                "lengths", "file.path", "strtrim", "make.unique", "intToUtf8"} | _T_F_DISTRIBUTIONS
+                "lengths", "file.path", "make.unique", "intToUtf8"} | _T_F_DISTRIBUTIONS
 # (the text functions force their arguments in one order however the call is written, R 4.5.3: x before pattern, but
 # for grep: textfns.py)
 TEXT_ORDER = {"grep": ("pattern", "x", "ignore.case", "value", "perl", "fixed", "useBytes", "invert"),
@@ -92,7 +92,7 @@ LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime":
 # mode 'function' was not found", and Map(3, stop("x")) is the non-function error, not x)
 # (the set functions and noquote read their second argument after the first, or never: onneed.py)
 PROMISED_ARGS = {"mapply", "Map", "Filter", "Reduce", "combn", "row", "col", "upper.tri", "lower.tri", "modifyList",
-                 "make.names", "casefold", "arrayInd", "kronecker", "%x%", "embed", "max.col", "rapply", "system.time",
+                 "make.names", "casefold", "strtrim", "arrayInd", "kronecker", "%x%", "embed", "max.col", "rapply", "system.time",
                  "inverse.rle", "union", "setdiff", "intersect", "is.element", "noquote"}
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
@@ -549,7 +549,7 @@ class Session:
         self.write_out = write_out
         self.write_err = write_err
         self.visible = True
-        # (the error an unwinding under way is of, when no handler of this evaluate() takes it: timing.py)
+        # (the error a builtin's steps are being closed for, when no handler of this evaluate() takes it: timing.py)
         self.uncaught = None
         self.depth = 0
         self.data_columns = None
@@ -1366,7 +1366,6 @@ class Session:
         """Unwind to a return or handler, running exit expressions on the same stack.  An error whose target isn't
         found above stop goes on out of this evaluation."""
         uncaught = isinstance(signal, RError) and signal.target is None
-        self.uncaught = signal if uncaught else None
         while len(konts) > stop:
             k = konts.pop()
             if k[0] == "closure":
@@ -1393,7 +1392,12 @@ class Session:
                 if k[0] == "finally_exit" and k[3] is not None:
                     from .errors import abandoned
                     abandoned(k[3][0])
-                self._discard_one(k)
+                self.uncaught = signal if uncaught else None
+                try:
+                    self._discard_one(k)
+                finally:
+                    # (an error kept would keep its frames' variables)
+                    self.uncaught = None
                 continue
             expr = self._pop_exit(frame, frame, exits, signal)
             if expr is not MISSING:

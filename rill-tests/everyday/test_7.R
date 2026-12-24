@@ -239,3 +239,11 @@ tryCatch({x <- system.time(1)*0+c(1,2,3,0,0)+1/3; print(x, FALSE)}, error = func
 tryCatch({x <- system.time(1)*0+c(1,2,3,0,0)+1/3; L <- list(a=x, b=list(x)); print(L, digits=2)}, error = function(e) cat(conditionMessage(e), "\n"))
 #-- missing-expr-call
 z <- capture.output(r <- try(system.time(), silent = TRUE), type = "message"); cat(r)
+#-- mended-print-other-arguments
+x <- proc.time() * 0; print(x, digits = stop("D")); print(x, width = 1); print(digits = stop("D"), x = x); summary(x, digits = stop("D")); invisible(lapply(list(x), print, digits = 0)); lapply(list(x), summary, digits = 2)
+#-- mended-attribute-order
+a <- function(x) names(attributes(x)); a(proc.time()); p <- proc.time(); a(p); a(-p); a(round(p, 1)); a(sqrt(p)); a(p * 2); a(2 * p); a(p - p); a(proc.time() * 2); a(round(proc.time() * 2)); a(proc.time() * c(1, 2, 3, 4, 5))
+#-- mended-attribute-order-system-time
+a <- function(x) names(attributes(x)); s <- system.time(1); a(s); a(-s); a(s * 2); a(round(s)); a(system.time(1) + proc.time())
+#-- mended-print-argument-order
+print(digits = {cat("d\n"); 3}, x = {cat("x\n"); pi}); summary(digits = {cat("d\n"); 3}, object = {cat("x\n"); pi})

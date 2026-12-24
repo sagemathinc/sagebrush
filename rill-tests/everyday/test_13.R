@@ -101,3 +101,19 @@ print.zz <- function(x, ...) invisible(lapply(unclass(x), print)); capture.outpu
 rapply(list(1), function(n, name) paste(n, name), n = 5)
 #-- kronecker-extra-exact-begins-another
 kronecker(1:2, 3, function(k, key, y) k + key * y, k = 5)
+#-- mended-split-message-length
+tryCatch(capture.output(message("x"), type = "message", split = c(FALSE, TRUE)), error = function(e) cat(conditionMessage(e), "\n"))
+#-- mended-split-message-na
+tryCatch(capture.output(message("x"), type = "message", split = NA), error = function(e) cat(conditionMessage(e), "\n")); tryCatch(capture.output(message("x"), type = "message", split = logical(0)), error = function(e) cat(conditionMessage(e), "\n")); tryCatch(capture.output(message("x"), type = "message", split = "a"), error = function(e) cat(conditionMessage(e), "\n"))
+#-- mended-split-output
+tryCatch(capture.output(1, split = NA), error = function(e) cat(conditionMessage(e), "\n")); tryCatch(capture.output(1, split = NULL), error = function(e) cat(conditionMessage(e), "\n")); tryCatch(capture.output(1, split = c(FALSE, TRUE)), error = function(e) cat(conditionMessage(e), "\n"))
+#-- mended-type-named
+tryCatch(capture.output(1, type = c(a = "output", b = "message")), error = function(e) cat(conditionMessage(e), "\n")); capture.output(1, type = c(a = "output"))
+#-- mended-own-print-factor-called
+print.factor <- function(x, ...) cat("F"); print.zz <- function(x, ...) print(factor(1)); capture.output(structure(1, class = "zz"))
+#-- mended-own-print-posixct-called
+print.POSIXct <- function(x, ...) cat("P"); print.zz <- function(x, ...) print(1); capture.output(structure(1, class = "zz"))
+#-- mended-caller-by-another-name
+p <- parent.frame; print.zz <- function(x, ...) cat(identical(p(), globalenv())); capture.output(structure(1, class = "zz"))
+#-- mended-own-print-other-class-called
+print.yy <- function(x, ...) cat("P"); print.zz <- function(x, ...) print(1); capture.output(structure(1, class = "zz"))

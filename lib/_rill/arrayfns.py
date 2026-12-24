@@ -1,17 +1,19 @@
 """arrayInd(), kronecker() and %x%, embed(), max.col() and rapply(), as R 4.5.3 gives them (rill-tests/everyday/
 test_6.R, R as a black box; the manual's pages of those names).  Loaded at the first call of one.
 
-- arrayInd(ind, .dim) is an integer matrix, a row for each position in ind and a column for each extent; useNames = TRUE
+- arrayInd(ind, .dim) is an integer matrix, a row for each position in ind and a column for each extent (the j-th is
+  1 + (ind - 1) %/% (the product of the extents before) %% the extent, cut to a whole number); useNames = TRUE
   names the rows by .dimnames' first element and the columns by its names, row and col, or dim1, dim2, ...
 - kronecker(X, Y, FUN) puts FUN of each element of X and all of Y in X's element's place; a value without extents counts
   as an array of one, and the one with fewer gets extents of 1.  FUN is called once, as outer() calls it.
-- embed(x, dimension) has x's rows from the dimension-th on, each beside the ones before it, the latest first.
+- embed(x, dimension) has x's rows from the dimension-th on, each beside the ones before it, the latest first; numbers
+  from a matrix are doubles.
 - max.col(m) is each row's column of its largest element, NA for a row with one missing.
 - rapply(object, f, classes, deflt, how) calls f for the elements of a nested list that aren't lists and are of one of
   classes; the others become deflt, or stay with how = "replace".  A NULL inside is never given to f: it is an empty
   list with how = "list".
-Refused: max.col() with ties.method "random", the default, of a row with a tie (R draws a random number there), embed()
-with a dimension that isn't whole, and values of a class where R would look for a method.
+Refused: max.col() with ties.method "random", the default, of a row with a tie, also one between
+elements that a later one passes (R draws a random number there), embed() with a dimension that isn't whole, and values of a class where R would look for a method.
 
 Memory (design §8.5): each reserves its result before it builds it.
 """
@@ -31,6 +33,8 @@ WIDEST, EXACT = 2**31 - 1, 2**53
 NUMBERS = ("logical", "integer", "double")
 # (rapply() of lists nested deeper is refused)
 DEEPEST = 100
+# (an empty list and its place in another, sys.getsizeof([]) + 8, rounded up)
+LIST_BYTES = 72
 
 
 def _choice(v, choices):
@@ -39,7 +43,7 @@ def _choice(v, choices):
         return choices[0]
     if not isinstance(v, RVector) or v.type != "character":
         raise RError("'arg' must be NULL or a character vector", PLAIN)
-    if tuple(v.data) == choices:
+    if tuple(v.data) == choices and not v.attrs:
         return choices[0]
     if len(v.data) != 1:
         raise RError("'arg' must be of length 1", PLAIN)
@@ -83,8 +87,10 @@ def _divided(a, b):
 
 def _array_ind(sess, call, args):
     given = dict(args)
-    ind = _numbers((yield from needed(given, "ind", "arrayInd", call)), "ind", call)
-    dim = _numbers((yield from needed(given, ".dim", "arrayInd", call)), ".dim", call)
+    ind = yield from needed(given, "ind", "arrayInd", call)
+    dim = yield from needed(given, ".dim", "arrayInd", call)
+    whole = isinstance(dim, RVector) and dim.type != "double"
+    ind, dim = _numbers(ind, "ind", call), _numbers(dim, ".dim", call)
     names = yield from flag(call, given, "useNames", "arrayInd", False)
     n, k = len(ind), len(dim)
     with mem.reserve(n * k, "integer", (2 * n, "double")):
@@ -92,13 +98,18 @@ def _array_ind(sess, call, args):
         if any(e is not None and -math.inf < e <= -WIDEST for e in ind):
             raise NotSupported("arrayInd() with a position this large")
         rest = [None if e is None else e - 1 for e in ind]
-        data = []
+        data, before = [], 1
         for j, d in enumerate(dim):
-            pairs = [_divided(e, d) for e in rest]
-            if any(r is not None and abs(r) >= WIDEST for _, r in pairs):
-                raise NotSupported("arrayInd() with a subscript past R's largest integer")
-            data += [None if r is None else 1 + int(r) for _, r in pairs]
-            rest = [q for q, _ in pairs]
+            for e in rest:
+                r = _divided(e if j == 0 else _divided(e, before)[0], d)[1]
+                if r is not None and abs(r) >= WIDEST:
+                    raise NotSupported("arrayInd() with a subscript past R's largest integer")
+                data.append(None if r is None else int(1 + r))
+            before = None if before is None or d is None else before * d
+            if whole and before is not None and abs(before) > WIDEST and j < k - 1:
+                # (a product of integers past the largest)
+                before = None
+                sess.warn("NAs produced by integer overflow", PLAIN)
         attrs = {"dim": int_([n, k])}
         if names:
             dn = (yield from value(given[".dimnames"], "arrayInd")) if ".dimnames" in given else NULL
@@ -175,8 +186,9 @@ def _kronecker(sess, call, args, name="kronecker"):
     rank = max(len(_plain_dim(v) or [0]) for v in (x, y))
     dx, dy = _extents(x, rank), _extents(y, rank)
     nx, ny = len(x.data), len(y.data)
-    # (FUN sees the names of a vector or of an array of one extent, not a matrix's extents or its names, R 4.5.3)
-    bare = [_unshaped(v) if v.attrs and "dim" in v.attrs else v for v in (x, y)]
+    # (FUN sees the names of a vector or of an array of one extent when both are one, never a matrix's extents or its
+    # names, R 4.5.3)
+    bare = [RVector(v.type, v.data) if rank > 1 else _unshaped(v) if v.attrs and "dim" in v.attrs else v for v in (x, y)]
     if isinstance(fun, RClosure):
         r = yield from _all_pairs(fun, *bare, extra)
     else:
@@ -243,10 +255,11 @@ def _pairs(u, a, v, b):
     """The names "u:v" along one extent, a missing side's empty; NULL along one of none."""
     if not a * b:
         return NULL
-    u, v = u or [""] * a, v or [""] * b
-    if None in u or None in v:
+    if u and None in u or v and None in v:
         raise NotSupported("kronecker(make.dimnames = TRUE) with a name that is NA")
-    with mem.reserve(a * b, "character", extra_bytes=4 * (b * sum(map(len, u)) + a * sum(map(len, v)) + a * b)):
+    chars = b * sum(map(len, u or ())) + a * sum(map(len, v or ())) + a * b
+    with mem.reserve(a * b, "character", (a + b, "character"), extra_bytes=4 * chars):
+        u, v = u or [""] * a, v or [""] * b
         return chr_(["%s:%s" % (i, j) for i in u for j in v])
 
 
@@ -280,12 +293,15 @@ def _embed(sess, call, args):
         raise NotSupported("embed() with a dimension that isn't a whole number")
     k = int(k)
     rows = n - k + 1
-    with mem.reserve(rows * m * k, x.type):
+    kind = "double" if dim is not None and x.type in NUMBERS else x.type
+    with mem.reserve(rows * m * k, kind):
         data = []
         for lag in range(k - 1, -1, -1):
             for j in range(m):
                 data += x.data[j * n + lag:j * n + lag + rows]
-        return RVector(x.type, data, {"dim": int_([rows, m * k])})
+        if kind != x.type:
+            data = [None if e is None else float(e) for e in data]
+        return RVector(kind, data, {"dim": int_([rows, m * k])})
 
 
 # ---------------------------------------------------------------- max.col
@@ -307,10 +323,14 @@ def _max_col(sess, call, args):
             raise NotSupported("max.col() of this kind of value")
         dim = _plain_dim(m)
         n, k = dim if dim is not None and len(dim) == 2 else (len(m.data), 1)
-        columns = [m.data[j * n:(j + 1) * n] for j in range(k)]
-    with mem.reserve(n, "integer", (n * len(columns), "double")):
-        if not columns:
+        columns = None
+    count = k if columns is None else len(columns)
+    # (LIST_BYTES: a column of its own even of no rows)
+    with mem.reserve(n, "integer", (n * count, "double"), extra_bytes=LIST_BYTES * count):
+        if not n or not count:
             return RVector("integer", [None] * n)
+        if columns is None:
+            columns = [m.data[j * n:(j + 1) * n] for j in range(k)]
         return RVector("integer", [_largest(row, ties) for row in zip(*columns)])
 
 
@@ -326,8 +346,13 @@ def _largest(row, ties):
         # (?max.col: elements within 1e-5 of the row's largest finite magnitude are tied; within twice that here, so no
         # doubtful one is decided)
         near = 2e-5 * max((abs(e) for e in row if abs(e) != math.inf), default=0)
-        if sum(e == top or top - e <= near for e in row) > 1:
-            raise NotSupported('max.col() of a row with a tie by random choice (ties.method "first" and "last" work)')
+        most = row[0]
+        for e in row[1:]:
+            # (a tie with the largest so far draws a number too: set.seed(1); max.col(matrix(c(1, 1, 2), 1)); runif(1))
+            if e == most or abs(e - most) <= near:
+                raise NotSupported('max.col() of a row with a tie by random choice (ties.method "first" and "last" '
+                                   'work)')
+            most = max(most, e)
     return at + 1
 
 

@@ -555,7 +555,11 @@ def first_method(sess, e, f, at, x):
     """lazy_method for call e of builtin f, when it isn't already a method's default."""
     if type(e) is _DefaultCall or type(f) is _Unmatched:
         return None
-    return lazy_method(sess, e.fn.name, e, at, x)
+    method = lazy_method(sess, e.fn.name, e, at, x)
+    if method is None and e.fn.name in ("print", "summary"):
+        from .timing import without_others
+        return without_others(e, at, e.fn.name, x)
+    return method
 
 
 def method_or(sess, k, x):

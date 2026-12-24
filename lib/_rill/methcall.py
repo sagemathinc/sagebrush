@@ -138,7 +138,7 @@ def unmatched(sess, name, e, err, konts):
 
 def reordered(sess, name, e, order):
     """order with the argument a method is chosen by evaluated first: mean(trim = stop("e"), x = f), R 4.5.3."""
-    if type(e) is _DefaultCall or not has_methods(sess, name):
+    if type(e) is _DefaultCall or name not in ("print", "summary") and not has_methods(sess, name):
         return order
     from .s3 import LAZY, position
     at = position(name, e) if name in LAZY else order[0]
