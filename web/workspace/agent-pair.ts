@@ -890,6 +890,8 @@ export type ReloadRecord = {
   agent: { name: string; client: string };
   grant: { folders: string[]; write: boolean; run?: boolean; delegate?: boolean; expires: number | null; id?: string };
   workspace: string; page: string; leftAt?: number;
+  /** the page left was shown again from the back/forward cache, and is being loaded afresh (markCameBack) */
+  back?: true;
 };
 /** The page a record belongs to: its workspace's store and its own address (R1-d). */
 export type ReloadScope = { workspace: string; page: string };
@@ -909,7 +911,7 @@ export function parseReloadRecord(raw: string | null): ReloadRecord | null {
   let v: any;
   try { v = parseStrict(raw); } catch { return null; }
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
-  if (!keysAre(v, ["v", "pairingId", "session", "port", "agent", "grant", "workspace", "page"], ["leftAt"])) return null;
+  if (!keysAre(v, ["v", "pairingId", "session", "port", "agent", "grant", "workspace", "page"], ["leftAt", "back"])) return null;
   if (v.v !== 1 || typeof v.pairingId !== "string" || !/^[0-9a-f]{24}$/.test(v.pairingId)) return null;
   if (typeof v.session !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(v.session)) return null;
   if (!Number.isInteger(v.port) || v.port < 1 || v.port > 65535) return null;
@@ -929,6 +931,7 @@ export function parseReloadRecord(raw: string | null): ReloadRecord | null {
   if (folders.length !== g.folders.length || folders.some((f, i) => f !== g.folders[i])) return null;
   if (!isStr(v.workspace, 256) || !isStr(v.page, 256)) return null;
   if ("leftAt" in v && !(typeof v.leftAt === "number" && Number.isFinite(v.leftAt))) return null;
+  if ("back" in v && v.back !== true) return null;
   return v as ReloadRecord;
 }
 
@@ -940,7 +943,8 @@ export function parseReloadRecord(raw: string | null): ReloadRecord | null {
  *    decides between them;
  *  - "click": keep it in memory for one [Reconnect]: a reload, the same scope, not expired, only past that window;
  *  - "discard": never usable: another workspace or page, the grant over, a record with no leftAt (as a copy taken
- *    while its page lived has) or one in the future, any other navigation type, or a navigation back past that window:
+ *    while its page lived has) or one in the future, any other navigation type, or a navigation back past that window
+ *    (a page shown again from the back/forward cache and loaded afresh, r.back, is one):
  *    those need a new Allow unless the grant was remembered. */
 export function reloadDecision(r: ReloadRecord, o: { scope: ReloadScope; navType: string; now: number }): "silent" | "click" | "discard" {
   if (r.workspace !== o.scope.workspace || r.page !== o.scope.page) return "discard";
@@ -950,7 +954,7 @@ export function reloadDecision(r: ReloadRecord, o: { scope: ReloadScope; navType
   // (a leftAt in the future is no time the page left: never used, SEC's bound)
   if (!(age >= 0)) return "discard";
   if (r.grant.expires !== null || age <= RETURN_MS) return "silent";
-  return o.navType === "reload" ? "click" : "discard";
+  return o.navType === "reload" && !r.back ? "click" : "discard";
 }
 
 /** What taking the record found (S1): "none", no storage or no entry (genuinely absent); "bad", an entry this page
@@ -991,4 +995,16 @@ export function markReloadLeft(s: ReloadStorage | null, now: number, scope: Relo
   let r: ReloadRecord | null = null;
   try { r = parseReloadRecord(s.getItem(RELOAD_KEY)); } catch { return; }
   if (r && r.workspace === scope.workspace && r.page === scope.page) putReloadRecord(s, { ...r, leftAt: now });
+}
+/** Back to a page kept in the back/forward cache, which then loads afresh: that load's navigation type is "reload",
+ * for which a record past RETURN_MS is still one click, but the person came Back, for which it is over. So this page's
+ * record says so, and the new page decides by the record's age as it starts, however long the load took. The old one
+ * goes first, so a refused write leaves none. */
+export function markCameBack(s: ReloadStorage | null, page: string): void {
+  if (!s) return;
+  let r: ReloadRecord | null = null;
+  try { r = parseReloadRecord(s.getItem(RELOAD_KEY)); } catch { return; }
+  if (!r || r.page !== page || r.leftAt === undefined || r.back) return;
+  putReloadRecord(s, null);
+  putReloadRecord(s, { ...r, back: true });
 }
