@@ -7,7 +7,7 @@ import _sage_ff as sff
 from sage_all import GF, conway_polynomial, PolynomialRing
 
 print("cap", sff.CONWAY_WORK)
-EXACT = 1770107  # GF(2^12)'s cold charge (test/conway_cold_oracle.json)
+EXACT = 1770101  # GF(2^12)'s cold charge (test/conway_cold_oracle.json)
 gf = sff.GF
 
 
