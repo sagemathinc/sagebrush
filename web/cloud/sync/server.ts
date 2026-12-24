@@ -47,7 +47,7 @@ import { parseRange } from "../../share/files.ts";
 import { openBlobToken } from "./blob-token.ts";
 import { accountHash, checkRelease, fields, hmacHex, isAddress, isNat, isSha, same, LIMITS, NO_RELEASE, URL_MS, SyncError, type Release, type Result } from "../../sync-protocol/protocol.ts";
 import { FloorCache, admitted, floorWire, isStaleBuild, served } from "./floors.ts";
-import { freshCovers, freshRefusal } from "../auth/fresh.ts";
+import { E2E_DEVICE_ADD, freshCovers, freshRefusal, requireFresh } from "../auth/sensitive.ts";
 import { FRESH_AUTH } from "../../sync/e2e-chain.ts";
 import { e2eOn, agentOn, allowed, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, noPlanSource } from "./interim-plan.ts";
@@ -336,6 +336,9 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
   // before any object: every request of every device of the account, status included; the account object's own
   // limits (ops, batches, tickets, reads, uploads at once) still apply after it
   if (!(await env.SYNC_ACCOUNT_INGRESS.limit({ key: await accountHash(who.id) })).success) return limited("account_ingress_per_minute");
+  // (a sensitive action needs a sign-in confirmed recently, before any object is asked)
+  const stale = requireFresh(m, p, who, Date.now());
+  if (stale) return stale;
   // the page's question, whether this account may turn sync on and how it is: it never creates or
   // registers anything.  Off the allowlist it is answered here, before any object is asked (the page
   // hides its switch then: the reason is for the page's logic, not to show)
@@ -468,8 +471,8 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
         return err(400, "invalid", { message: "send {entry, keyring?, wrappers}" });
       }
       // (adding a device, of any kind, needs a sign-in confirmed recently: the store says which entry is an add)
-      const r = await stub.e2eAppend({ account: who.id, bind, entry: b.entry, keyring: b.keyring, wrappers: b.wrappers, fresh: freshCovers(who.reauthMs) });
-      if ("error" in r && r.error.detail?.reason === FRESH_AUTH) return freshRefusal();
+      const r = await stub.e2eAppend({ account: who.id, bind, entry: b.entry, keyring: b.keyring, wrappers: b.wrappers, fresh: freshCovers(who, Date.now()) });
+      if ("error" in r && r.error.detail?.reason === FRESH_AUTH) return freshRefusal(E2E_DEVICE_ADD);
       return answer(r, (v) => json(v, 201));
     }
     if (p === "/api/sync/v1/e2e/wrapper" && m === "GET") {
@@ -479,11 +482,10 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     const kr = p.match(/^\/api\/sync\/v1\/e2e\/keyring\/(\d{1,15})$/);
     if (kr && m === "GET") return answer(await stub.e2eKeyring({ account: who.id, bind, epoch: Number(kr[1]) }), json);
     // a storage volume's wrapped master keys (volume-key.mjs): stored only with a device's signature, and from a session
-    // whose sign-in was confirmed recently (fresh auth); read with the session alone
+    // whose sign-in was confirmed recently (requireFresh above: e2e.volume_key_put); read with the session alone
     const vk = p.match(/^\/api\/sync\/v1\/e2e\/volume-key\/([a-z2-7]{26})$/);
     if (vk && m === "GET") return answer(await stub.e2eVolumeKeys({ account: who.id, bind, volume: vk[1] }), json);
     if (vk && m === "PUT") {
-      if (!freshCovers(who.reauthMs)) return freshRefusal();
       if (!/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
       const text = await readBounded(req, 4 << 10);
       if (text === null) return err(413, "limit", { limit: "body_bytes", max: 4 << 10 });
