@@ -38,5 +38,10 @@
   "class": "3",
   "owner": "algebraic numbers",
   "row": "inv-18"
+ },
+ "lib/_sage_qqbar.py :: _AlgebraicField.polynomial_root :: raise NotImplementedError(\"polynomial_root requires a real isolating interval\") #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "The operation needs a supported coefficient ring, isolating interval, or distinguishable embedding."
  }
 }

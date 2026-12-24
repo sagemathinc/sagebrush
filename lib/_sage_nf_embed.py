@@ -97,28 +97,40 @@ def _set_embedding(K, embedding):
                 K._emb = str(embedding)
                 K._embedding_key = (type(embedding).__name__, i)
                 return
-        raise ValueError("the image must be a root of the defining polynomial")
+        if symbolic and not (target._is_real() is False and target.real()._gen is None and target.imag()._gen is None):
+            raise ValueError("the image must be a root of the defining polynomial")
+        # (an exact number that is no root, in AA, QQbar or QQ(I), whose I is symbolic here: the nearest root, as Sage)
+        exact, complex_target = target, not isinstance(embedding, q.AlgebraicReal)
+    else:
+        exact = None
+        complex_target = isinstance(embedding, complex) or type(embedding).__name__ in q._INEXACT_COMPLEX
 
     # For an approximate image, choose the nearest root in the indicated
     # codomain. Compare exact squared distances only when the separating
     # disks do not already decide the comparison.
-    complex_target = isinstance(embedding, complex) or type(embedding).__name__ in q._INEXACT_COMPLEX
     def coordinate(x):
         a = q._exact_of_inexact(x)
         if a is False:
             raise ValueError("nonfinite embedding")
         return _F(x) if a is None else a._q()
-    if complex_target:
+    e0 = 0
+    if exact is not None:
+        u0, v0, e0 = exact._ball(40)
+        u, v = exact.real(), exact.imag()
+    elif complex_target:
         re, im = embedding.real, embedding.imag
         u, v = coordinate(re() if callable(re) else re), coordinate(im() if callable(im) else im)
     else:
         u, v = coordinate(embedding), _F(0)
+    if exact is None:
+        u0, v0 = u, v
     bounds = []
     for i, z in enumerate(roots):
         if not complex_target and not z._is_real():
             continue
         x, y, e = z._ball(40)
-        a, b = abs(x - u), abs(y - v)
+        e += e0
+        a, b = abs(x - u0), abs(y - v0)
         lo = max(0, a - e)**2 + max(0, b - e)**2
         hi = (a + e)**2 + (b + e)**2
         bounds.append((lo, hi, i))

@@ -1911,6 +1911,8 @@ class NumberFieldElement(_RationalValue):
     def __eq__(self, other):
         if type(other).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
+        if type(other).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
+            return NotImplemented  # (compared in QQbar, through the field's embedding; without one, unequal)
         ideals = _sys.modules.get("_sage_nf_ideal")
         if ideals is not None and isinstance(other, ideals.NumberFieldIdeal):
             return NotImplemented

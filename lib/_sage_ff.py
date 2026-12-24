@@ -6774,6 +6774,9 @@ class Polynomial_ff:
             ([(6, 1), (1, 1)], [6, 1])
         """
         B = self._ring._base
+        if type(B).__name__ in ("_AlgebraicField", "_AlgebraicRealField"):
+            out = _algebraic_roots(self, B if ring is None else ring)
+            return out if multiplicities else [r for r, _ in out]
         if ring is not None and ring is not B and _is_finite_field(ring) and _is_finite_field(B) and _ff_embeds(B, ring):
             return self._roots_in(ring, multiplicities)
         if ring is not None and ring is not B:
@@ -7106,3 +7109,16 @@ def _edf(f, d, q):
 
 import _sage_frac as _frac
 _frac._install_ring_extras(PolynomialRing_ff_)
+
+
+def _algebraic_roots(f, R):
+    """[(root, multiplicity)] in R of a polynomial f over AA or QQbar: a linear one, or one with rational coefficients."""
+    sa = _sa()
+    c = f._c
+    if len(c) == 2:
+        import _sage_qqbar
+        r = -c[0] / c[1]
+        return [] if R is _sage_qqbar.AA and not r._is_real() else [(R(r), 1)]
+    if all(a._is_rational() for a in c):
+        return sa.PolynomialRing(sa.QQ, f._ring._name, _internal=True)([sa.QQ(a) for a in c]).roots(R)
+    raise NotImplementedError("roots of a polynomial over %r with irrational coefficients" % f._ring._base)

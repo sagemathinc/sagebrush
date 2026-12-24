@@ -5837,6 +5837,9 @@ def _function(name, numeric=None, cnumeric=None):
             h = getattr(args[0], name, None)
             if h is not None:
                 return h()
+        if name in ("floor", "ceil") and len(args) == 1 and _algebraic(args[0]) and args[0]._is_real():
+            from _sage_qqbar import AA
+            return getattr(AA(args[0]), name)()  # (exact; a real element of QQbar has no such method, as in Sage)
         try:
             ss = [_expr(a)._s for a in args]
         except TypeError:

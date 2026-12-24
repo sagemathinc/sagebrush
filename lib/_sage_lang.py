@@ -878,6 +878,11 @@ class RealNumber(float):
         from _sage_poly import _norm
         return _norm(Fraction(float(self)))
 
+    def nearby_rational(self, max_error=None, max_denominator=None):
+        """A rational approximation within an error or denominator bound."""
+        from _sage_cf import nearby_rational
+        return nearby_rational(self, max_error, max_denominator)
+
     def simplest_rational(self):
         """Return the simplest rational that rounds to this real number.
 

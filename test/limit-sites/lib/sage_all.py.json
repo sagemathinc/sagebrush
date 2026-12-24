@@ -24,22 +24,12 @@
   "owner": "continued fractions",
   "row": "inv-16"
  },
- "lib/sage_all.py ::  :: _CF_MAX_DISC_BITS = 20000 #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
- },
  "lib/sage_all.py ::  :: _CF_MAX_EXPR_CHARS = 800 #0": {
   "class": "2+3",
   "owner": "continued fractions",
   "row": "inv-16"
  },
  "lib/sage_all.py ::  :: _CF_MAX_INDEX = 100000 #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
- },
- "lib/sage_all.py ::  :: _CF_MAX_PERIOD = 100000 #0": {
   "class": "2+3",
   "owner": "continued fractions",
   "row": "inv-16"
@@ -311,35 +301,36 @@
   "owner": "continued fractions",
   "row": "inv-16"
  },
- "lib/sage_all.py :: _cf_quadratic :: if D.bit_length() > _CF_MAX_DISC_BITS: #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
+ "lib/sage_all.py :: _cf_quadratic :: if held > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
  },
- "lib/sage_all.py :: _cf_quadratic :: if held > _CF_MAX_TOTAL_BITS: #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
+ "lib/sage_all.py :: _cf_quadratic :: limit = heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
  },
- "lib/sage_all.py :: _cf_quadratic :: if len(qs) >= _CF_MAX_PERIOD: #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
- },
- "lib/sage_all.py :: _cf_quadratic :: raise NotImplementedError(\"a quadratic irrational whose discriminant has more than %d bits\" % _CF_MAX_DISC_BITS) #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
- },
- "lib/sage_all.py :: _cf_quadratic :: raise NotImplementedError(\"a quadratic irrational whose period is longer than %d\" % _CF_MAX_PERIOD) #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
- },
- "lib/sage_all.py :: _cf_quadratic :: raise NotImplementedError(\"a quadratic irrational whose period states exceed %d bits\" % _CF_MAX_TOTAL_BITS) #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
+ "lib/sage_all.py :: _cf_quadratic :: raise memory_guard(\"Computing a continued fraction period\", held, limit, \"one continued fraction\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
  },
  "lib/sage_all.py :: _load_file :: raise NotImplementedError(\"load() of a Cython file (%s) is not available in Sagebrush\" % ext) #0": {
   "class": "coverage",
