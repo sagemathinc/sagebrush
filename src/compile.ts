@@ -10,6 +10,7 @@ import { rawTree } from "./frontend";
 import { astValue } from "./ast-tree";
 import { TokState, decodeBytes } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
+import { PyScanner } from "./py-scan";
 import { analyze, SyntaxErr } from "./scope";
 import { Emitter, Compiled } from "./emit";
 import { encodeLineMap, expandLineMap } from "./linemap";
@@ -219,22 +220,16 @@ function inCellMagicBody(e: PySyntaxError | null, opts: CompileOptions): PySynta
   return new PySyntaxError(e.msg, e.filename, lineno, e.text, e.offset, lineno, e.end_offset, e.type);
 }
 
-/** The brackets a source leaves open, as the text that closes them (strings and comments skipped). */
+/** The brackets a source leaves open, as the text that closes them (strings, their fields and comments skipped). */
 function openBrackets(src: string): string {
-  const stack: string[] = [];
+  const stack: string[] = [], scan = new PyScanner();
   const pairs: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
-  for (let i = 0; i < src.length; i++) {
+  for (let i = 0; i < src.length;) {
     const c = src[i];
-    if (c === "#") { while (i < src.length && src[i] !== "\n") i++; continue; }
-    if (c === "'" || c === '"') {
-      const q = src.startsWith(c.repeat(3), i) ? c.repeat(3) : c;
-      i += q.length;
-      while (i < src.length && !src.startsWith(q, i)) { if (src[i] === "\\") i++; else if (q.length === 1 && src[i] === "\n") break; i++; }
-      i += q.length - 1;
-      continue;
-    }
+    i = scan.step(src, i);
+    if (scan.token !== "bracket" || scan.stack.length > 1) continue;
     if (pairs[c]) stack.push(pairs[c]);
-    else if (c === ")" || c === "]" || c === "}") { if (stack[stack.length - 1] === c) stack.pop(); else return ""; }
+    else if (stack.pop() !== c) return "";
   }
   return stack.reverse().join("");
 }
@@ -471,8 +466,7 @@ const pyEntry: (code: any, g: any, R: any, state: typeof frameState) => any = ru
 let moduleRuns = 0;
 // (keys: the sys.modules names it is kept under, `name` unless given; pkg: its __package__, which relative imports read,
 // when that isn't its name's: the library's own sagebrush package, libraryPackage; `-m`'s __main__, runpy's)
-export function execModule(source: string, filename: string, name: string, isPackage = false, sage = filename.endsWith(".sage"), made?: (m: any) => void, keys: string[] = [name], pkg?: string): any {
-  const m = R.newModule(name);
+export function execModule(source: string, filename: string, name: string, isPackage = false, sage = filename.endsWith(".sage"), made?: (m: any) => void, keys: string[] = [name], pkg?: string, m: any = R.newModule(name)): any {
   made?.(m);
   m.__file__ = filename;
   m.__package__ = pkg ?? (isPackage ? name : name.includes(".") ? name.slice(0, name.lastIndexOf(".")) : "");
@@ -892,12 +886,16 @@ R.loader.load = (name: string) => {
   const leaf = parts[parts.length - 1];
   const portions: string[] = [];
   for (const d of dirs) {
-    if (absentFrom(d, leaf)) continue;
+    const absent = absentFrom(d, leaf);
     const pkg = pathJoin(d, leaf, "__init__.py");
+    const isPackage = !absent && fileExists(pkg);
+    // A negative listing skips both probes. A package wins over a sibling .py.
+    if (R.loader.search && !isVirtual(d)) R.loader.search(resolvePath(process.cwd(), cwdPath(pathJoin(d, leaf))), isPackage);
+    if (absent) continue;
     // (`import sagebrush` that finds the library's own file: the one module object the library has, libraryPackage)
-    if (fileExists(pkg)) return isLibraryPackageFile(name, pkg) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execFile(fileRead(pkg), pkg, name, true);
+    if (isPackage) return isLibraryPackageFile(name, pkg) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execPathFile(d, pkg, name, true);
     const file = pathJoin(d, leaf + ".py");
-    if (fileExists(file)) return isLibraryPackageFile(name, file) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execFile(fileRead(file), file, name, false);
+    if (fileExists(file)) return isLibraryPackageFile(name, file) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execPathFile(d, file, name, false);
     // (absolute, as CPython's: a relative sys.path entry against the current directory)
     if (dirExists(pathJoin(d, leaf))) portions.push(resolvePath(cwdPath(pathJoin(d, leaf))));
   }
@@ -907,6 +905,13 @@ R.loader.load = (name: string) => {
   if (found !== null) return execFile(found[0], found[1], name, /[\\/]__init__\.py$/.test(found[1]));
   return portions.length ? namespacePackage(name, portions) : null;
 };
+// A module file a sys.path search found: read once, offered to R.loader.admit (which may refuse it before any of
+// it runs: the notebook's import rule, web/worker.ts) with the very text that then runs.
+function execPathFile(dir: string, file: string, name: string, isPackage: boolean): any {
+  const text = fileRead(file);
+  if (R.loader.admit && !isVirtual(dir) && !mounted.has(file)) R.loader.admit(name, resolvePath(process.cwd(), cwdPath(file)), text);
+  return execFile(text, file, name, isPackage);
+}
 // The portions of namespace package `leaf` in `dirs`, or null if a module or package of the name is there
 function nsPortions(dirs: string[], leaf: string): string[] | null {
   const portions: string[] = [];

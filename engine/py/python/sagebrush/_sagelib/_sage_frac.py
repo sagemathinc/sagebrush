@@ -65,7 +65,8 @@ class _FractionField(_ParentMethods):
         return hash(("Frac", repr(self._R)))
 
     def __getitem__(self, names):
-        return _sa().PolynomialRing(self, names)
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
 
     def __call__(self, num, den=None):
         """num/den as an element of the field.
@@ -634,7 +635,7 @@ class FractionFieldElement:
 
     def _latex_(self):
         from sage_all import latex
-        if self._den == 1:
+        if self._den == 1 or not self._num:
             return str(latex(self._num))
         return "\\frac{%s}{%s}" % (latex(self._num), latex(self._den))
 
@@ -716,6 +717,9 @@ class FractionFieldElement:
     def __eq__(self, o):
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
+        if type(o).__name__ == "MFraction" and type(self._num).__name__ == "_TowerPolynomial" and self._num.parent()._symbolic:
+            import _sage_frac_more
+            return _sage_frac_more._symbolic_compared(o, self, True)
         x = o
         if isinstance(o, QuotientElement):
             return o == self
@@ -737,6 +741,9 @@ class FractionFieldElement:
             return False
 
     def __ne__(self, o):
+        if type(o).__name__ == "MFraction" and type(self._num).__name__ == "_TowerPolynomial" and self._num.parent()._symbolic:
+            import _sage_frac_more
+            return _sage_frac_more._symbolic_compared(o, self, True, True)
         r = self.__eq__(o)
         return r if r is NotImplemented else not r
 
@@ -1373,11 +1380,19 @@ def _contains(self, x):
                 return True
         except Exception:
             pass
+    symbolic = any(c.__name__ == "Expression" for c in type(x).__mro__)  # (solve's equations, a subclass, too)
     try:
         self(x)
-        return True
     except (TypeError, ValueError, ArithmeticError):
         return False
+    except NotImplementedError:
+        if not symbolic:
+            raise
+        return False  # (another variable, over a number field, AA or QQbar)
+    if symbolic and (x.is_relational() or self.characteristic()):
+        # (converted, but not equal to it: x == 1 is no polynomial, nor is x one over GF(5))
+        return False
+    return True
 
 
 def _cyclotomic_polynomial(self, n):
@@ -1484,7 +1499,8 @@ def _base_is_domain(B, proof=None):
 
 
 def _polynomial_ring(self, names):
-    return _sa().PolynomialRing(self, names)
+    import _sage_poly
+    return _sage_poly._bracket_ring(self, names)
 
 
 def _install_ring_extras(cls):
@@ -1505,6 +1521,17 @@ class QuotientRing_:
         sage: S.is_field(), S.modulus(), S.degree(), S.polynomial_ring()
         (True, x^3 + 7, 3, Univariate Polynomial Ring in x over Finite Field of size 97)
     """
+
+    def __getitem__(self, names):
+        """A ring over this one: S['w'] and S[['w']].
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]; S = R.quotient(x^2 + 1, 'i'); S[['w']]
+            Power Series Ring in w over Univariate Quotient Polynomial Ring in i over Rational Field with modulus x^2 + 1
+        """
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
 
     def __init__(self, R, f, name):
         self._R, self._f, self._name = R, f, name
@@ -1575,10 +1602,6 @@ class QuotientRing_:
         if hasattr(self._R, "polynomials"):
             return (self(p) for p in self._R.polynomials(max_degree=self.degree()-1))
         raise NotImplementedError("not possible to iterate through infinite quotient")
-
-    def __getitem__(self, names):
-        from _sage_poly import PolynomialRing
-        return PolynomialRing(self, names)
 
     def random_element(self, *args, **kwds):
         """A random representative of degree below the modulus degree."""

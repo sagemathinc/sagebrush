@@ -65,6 +65,7 @@ test("time is POSIX time, also under a leap-second zone: TZ=right/UTC leaves UTC
 test("a str subclass's re template with its own __getitem__ and a backslash: NotImplementedError; without a backslash, a literal", () => {
   assert.equal(run("import re\nclass T(str):\n    def __getitem__(self, i): return 'Y'\ntry:\n    re.sub('a', T(r'\\g<0>'), 'a')\nexcept NotImplementedError:\n    print('refused', re.sub('a', T('lit'), 'a'))"), "refused lit");
   assert.equal(run("import re\nclass F(str):\n    def __getitem__(self, i): return str.__getitem__(self, i)\ntry:\n    re.sub('a', F(r'<\\g<0>>'), 'a')\nexcept NotImplementedError:\n    print('refused')"), "refused");
+  assert.equal(run("import re\nclass T(str):\n    def __getitem__(self, i): return 'Y'\ntry:\n    re.match('a', 'a').expand(T('lit'))\nexcept NotImplementedError:\n    print('refused')"), "refused");
 });
 
 test("a memoryview never pins a bytearray's size: held views and with blocks alike; an abandoned generator's block too; a view shrunk under is refused", () => {
@@ -74,6 +75,10 @@ test("a memoryview never pins a bytearray's size: held views and with blocks ali
   // (a view its bytearray shrank under: every use refused, never read or written past the end; growth keeps it usable)
   assert.equal(run("b = bytearray(b'abcdef')\nm = memoryview(b)\ndel b[2:]\nout = []\nfor f in (lambda: len(m), lambda: m[5], lambda: m[0], lambda: m.__setitem__(3, 65), lambda: m[1:2], lambda: m.tobytes()):\n    try: out.append(f())\n    except BufferError: out.append('BufferError')\nprint(out, bytes(b))"), "['BufferError', 'BufferError', 'BufferError', 'BufferError', 'BufferError', 'BufferError'] b'ab'");
   assert.equal(run("b = bytearray(b'abcdef')\nwith memoryview(b) as m:\n    del b[2:]\n    try: m[5]\n    except BufferError: print('BufferError')\nb = bytearray(b'ab')\nm = memoryview(b)\nb.extend(b'cd')\nprint(len(m), m[1], bytes(m))"), "BufferError\n2 98 b'ab'");
+});
+
+test("bytes.partition gives back the separator itself, an object with its own __buffer__ too", () => {
+  assert.equal(run("class S:\n    def __buffer__(self, flags): return memoryview(b'ab')\ns = S()\nfor r in (b'xaby'.partition(s), b'xaby'.rpartition(s)):\n    print(r[0], r[1] is s, r[2])"), "b'x' True b'y'\nb'x' True b'y'");
 });
 
 test("a NumPy array never pins its buffer's size: a finished operation leaves it free; an array it shrank under is refused", () => {
@@ -211,6 +216,11 @@ test("NumPy, pandas and Matplotlib: answers the definition decides, or that depe
   ]);
 });
 
+test("re: nothing matches when endpos is before pos, in match too", () => {
+  const p = 'import re; p = re.compile(""); print(p.match("abc", 3, 1), p.search("abc", 3, 1), p.match("abc", 3, 3))';
+  assert.equal(run(p), "None None <re.Match object; span=(3, 3), match=''>"); // CPython 3.14.10: a match at (3, 3), None, the same match
+});
+
 test("scipy.sparse: the dense answer where SciPy loses it", () => {
   const out = run([
     "import warnings; warnings.simplefilter('ignore')",
@@ -233,4 +243,25 @@ test("scipy.sparse: the dense answer where SciPy loses it", () => {
     "[[False, True]] [[False, True]]", // SciPy: [[True, True]] twice
     "[[1.5, 2.0], [0.0, 3.5]] [[0.0, 0.0], [0.0, 0.0]]", // SciPy: UFuncTypeError and RuntimeError
   ]);
+});
+
+test("SciPy: moments of Booleans, and of narrow truncated normal distributions", () => {
+  const out = run([
+    "from scipy import stats; import numpy as np",
+    "x = [True, False, True, True, False, False, True, False, True, True]; y = [float(v) for v in x]",
+    "print(float(stats.skew(x))); print(float(stats.kurtosis(x)))",
+    "print([bool(getattr(stats, f)(x) == getattr(stats, f)(y)) for f in ('skew', 'kurtosis', 'skewtest', 'kurtosistest', 'normaltest')])",
+    "for a, b in ((-30, -20), (100, np.inf)):",
+    "    for v in stats.truncnorm.stats(a, b, moments='sk'): print(float(v))",
+    "m = stats.truncnorm.moment",
+    "for v in (m(3, 0, 1e-4), m(4, 0, 1e-6), m(3, 1, 1 + 1e-9), m(4, 2, 2.00001), m(4, 1e5, np.inf), m(5, 100, 101, loc=-100), m(51, -20, 30), -m(51, -30, 20), m(151, -39, 45)): print(float(v))",
+    "print(float(stats.truncnorm.stats(1, 1 + 1e-15, moments='k')))",
+    "from scipy.special import lpmv; print(float(lpmv(0, 30, 1e200) == np.inf)); print(float(lpmv(0, 3, -np.inf) == -np.inf))",
+  ].join("\n")).split("\n");
+  assert.equal(out.splice(2, 1)[0], "[True, True, True, True, True]");
+  // the exact values: (1 - 2p)/sqrt(pq) and (1 - 6pq)/(pq) with p = 0.6, and integrals to 40 digits
+  const exact = [-0.2 / Math.sqrt(0.24), -0.44 / 0.24, -1.98541603870586363, 5.88423949707414076, 1.99940068898673495, 5.99520706756855766,
+    2.4999999958333336e-13, 1.9999999999996187e-25, 1.0000000015000001, 16.000160000266664, 1.0000000004e20, 1.1976042522152277e-8,
+    7.0983198582735555e-23, 7.0983198582735555e-23, 1.0584498964091390e-92, -1.2, 1, 1];
+  out.map(Number).forEach((v, i) => assert.ok(Math.abs(v - exact[i]) < 1e-9 * Math.abs(exact[i]), `${i}: ${v}`));
 });

@@ -239,11 +239,7 @@ class _Ring:
             sage: QQ[pi]
             Univariate Polynomial Ring in pi over Rational Field
         """
-        if isinstance(names, list):
-            # QQ[['x']]: power series
-            import _sage_series
-            return _sage_series._series_ring_from_list(self, names)
-        K = _algebraic_extension(self, names)
+        K = None if isinstance(names, list) else _algebraic_extension(self, names)
         if K is not None:
             return K
         return _bracket_ring(self, names)
@@ -796,21 +792,6 @@ def _call_inner(f, args, kwds):
     return value
 
 
-def _neville(R, pts, previous_row):
-    row = list(previous_row or [])
-    x = R.gen()
-    for i in range(len(row), len(pts)):
-        xi, yi = pts[i]
-        new = [R(yi)]
-        for k in range(1, i + 1):
-            xj = pts[i-k][0]
-            if xi == xj and R.base_ring() is QQ:
-                raise ZeroDivisionError("rational division by zero")
-            new.append(((x - xj)*new[-1] - (x - xi)*row[k-1]) * (1 / (xi - xj)))
-        row = new
-    return row
-
-
 def _degree_index(d):
     # A dense coefficient vector needs an integer length. Even an
     # integral element of QQ is not a valid sequence repeat count.
@@ -905,6 +886,33 @@ def _random_polynomial(R, degree, monic, args, kwds):
 
 
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+def _numbers(x, B):
+    """The coefficients x with symbolic numbers in the ring B (SR(0.1) is 1/10 in QQ, as Sage)."""
+    if not any(hasattr(c, "_s") for c in x):
+        return x
+    from _sage_expr import Expression, _in_base
+    return [_in_base(B, c) if isinstance(c, Expression) else c for c in x]
+
+
+def _symbolic_poly(x, ring):
+    """A symbolic expression or function x as a polynomial in ring; None for any other x.
+
+    A fraction that reduces to a polynomial is one over every base::
+
+        sage: Zmod(6)['x']((x^2 - 1)/(x - 1)), Qp(5, 2)['x']((x^2 - 1)/(x - 1))  # sagebrush only (Sage: TypeError)
+        (x + 1, (1 + O(5^2))*x + 1 + O(5^2))
+        sage: try:  # sagebrush only
+        ....:     QQ['x'](x^(2^21))
+        ....: except MemoryError as e:
+        ....:     print(e.need_bytes)
+        16777224
+    """
+    if not hasattr(x, "_s") and type(x).__name__ != "SymbolicFunction":
+        return None  # (without loading the symbolic module)
+    from _sage_expr import Expression, _callable, _expr, _in_ring
+    return _in_ring(_expr(x), ring) if isinstance(x, Expression) or _callable(x) else None
+
+
 class PolynomialRing_(_ParentMethods):
     """Univariate Polynomial Ring in x over ZZ or QQ.
 
@@ -1023,7 +1031,7 @@ class PolynomialRing_(_ParentMethods):
         raise NotImplementedError("object does not support iteration")
 
     def __getitem__(self, names):
-        return PolynomialRing(self, names)
+        return _bracket_ring(self, names)
 
     def random_element(self, degree=(-1, 2), monic=False, *args, **kwds):
         """A random polynomial of the specified degree or degree range.
@@ -1039,37 +1047,6 @@ class PolynomialRing_(_ParentMethods):
         """
         return _random_polynomial(self, degree, monic, args, kwds)
 
-    def lagrange_polynomial(self, points, algorithm="divided_difference", previous_row=None):
-        """Interpolate over QQ by Newton divided differences.
-
-        EXAMPLES::
-
-            sage: QQ['s'].lagrange_polynomial([(0, 1), (2, 2)])
-            1/2*s + 1
-        """
-        if self._base is not QQ:
-            raise AttributeError("'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'")
-        if algorithm not in ("divided_difference", "neville", "pari"):
-            raise ValueError("algorithm can be 'divided_difference', 'neville' or 'pari'")
-        pts = [(_dict_coefficient(QQ, p[0]), _dict_coefficient(QQ, p[1])) for p in points]
-        if algorithm == "neville":
-            return _neville(self, pts, previous_row)
-        c = [y for x, y in pts]
-        for k in range(1, len(c)):
-            for i in range(len(c) - 1, k - 1, -1):
-                delta = pts[i][0] - pts[i-k][0]
-                if not delta:
-                    if algorithm == "pari":
-                        from _sage_numfun import PariError
-                        op = "gdiv" if pts[i-k][1] == 1 or pts[i-k][1] not in ZZ else "dvmdii"
-                        raise PariError("impossible inverse in %s: 0" % op)
-                    raise ZeroDivisionError("rational division by zero")
-                c[i] = (c[i] - c[i-1]) / delta
-        p = self(0)
-        for i in range(len(c) - 1, -1, -1):
-            p = p * (self.gen() - pts[i][0]) + c[i]
-        return p
-
     def __call__(self, x=0):
         """Convert a coefficient list (constant first), an exponent dictionary,
         a number or a polynomial into the ring.
@@ -1081,6 +1058,19 @@ class PolynomialRing_(_ParentMethods):
             (3*x^2 + 2*x + 1, 5, x^2 + 1)
             sage: R({0: 2, 3: 1/2, 5: 0})
             1/2*x^3 + 2
+
+        A symbolic expression is a polynomial in the variable of the ring's name::
+
+            sage: y = var('y')
+            sage: R(SR.var('x')^2/2 + 1), GF(5)['x'](SR.var('x') + 7)
+            (1/2*x^2 + 1, x + 2)
+            sage: R(y)
+            Traceback (most recent call last):
+            ...
+            TypeError: y is not a variable of Univariate Polynomial Ring in x over Rational Field
+
+        A dictionary or a polynomial becomes a dense list::
+
             sage: try:  # sagebrush only
             ....:     R({2^30: 1})
             ....: except MemoryError as e:
@@ -1131,7 +1121,7 @@ class PolynomialRing_(_ParentMethods):
                 raise TypeError("fraction must have unit denominator")
             raise TypeError("denominator must be a unit")
         if isinstance(x, (list, tuple)):
-            f = Polynomial(self, list(x))
+            f = Polynomial(self, _numbers(list(x), self._base))
             if f.parent() is not self:
                 raise TypeError("no conversion of this rational to integer")
             return f
@@ -1142,6 +1132,9 @@ class PolynomialRing_(_ParentMethods):
             import _sage_ff
             r = _sage_ff._eval_str(x, self._name, self.gen(), QQ)
             return self(r if isinstance(r, Polynomial) else self._base(r))
+        p = _symbolic_poly(x, self)
+        if p is not None:
+            return p
         if self._base is ZZ and (isinstance(x, _F) or type(x) is _sa().Rational):
             x = ZZ(x)
         return Polynomial(self, [x])
@@ -1166,6 +1159,40 @@ class PolynomialRing_(_ParentMethods):
         """
         return 0
 
+    @property
+    def lagrange_polynomial(self):
+        """The polynomial of degree less than n through n points (QQ[x] only:
+        ZZ[x] has no such method, as in Sage).
+
+        EXAMPLES::
+
+            sage: R = QQ['x']
+            sage: R.lagrange_polynomial([(0, 1), (1, 2)]), R.lagrange_polynomial([])
+            (x + 1, 0)
+            sage: R.lagrange_polynomial([(0, 1), (1, 2), (2, 7)], algorithm='neville')
+            [7, 5*x - 3, 2*x^2 - x + 1]
+            sage: R.lagrange_polynomial([(0, 1), (0, 2)])
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: rational division by zero
+            sage: hasattr(ZZ['x'], 'lagrange_polynomial')
+            False
+            sage: try:  # Neville's row: n(n + 1)/2 coefficients, admitted first
+            ....:     R.lagrange_polynomial([(i, i) for i in range(10^5)], algorithm='neville')
+            ....: except MemoryError as e:
+            ....:     print(type(e).__name__, e.allowance_for)
+            SagebrushMemoryError one polynomial
+        """
+        if self._base is not QQ:
+            raise AttributeError("'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'")
+
+        def lagrange_polynomial(points, algorithm="divided_difference", previous_row=None):
+            from _sage_polyops import _lagrange
+            # (PARI divides an integer value other than 1 by dvmdii)
+            return _lagrange(self, points, algorithm, previous_row, "rational division by zero",
+                             lambda y: "impossible inverse in %s: 0" % ("gdiv" if y == 1 or _F(y).denominator != 1 else "dvmdii"))
+        return lagrange_polynomial
+
 
 _RINGS = {}
 
@@ -1185,6 +1212,7 @@ def _dict_coefficient(B, c):
     a nonintegral coefficient in ZZ must not promote the ring to QQ)."""
     import _sage_ff
     import _sage_nfpoly
+    c = _numbers([c], B)[0]
     if isinstance(c, _sage_ff.IntegerMod) and (B is QQ or _sage_nfpoly.is_number_field(B)):
         c = c.lift()
     if isinstance(B, _sage_ff.FiniteField_ext):
@@ -1321,6 +1349,17 @@ def _check_ring_names(names):
 
 
 def _bracket_ring(base, names):
+    """base['x'], base['x', 'y'] and base[]: a polynomial ring; base[['x']]
+    and base[[]]: a power series ring.
+
+    EXAMPLES::
+
+        sage: P.<p> = QQ[]; T.<w> = P[[]]; T, 1/(1 - w) + O(w^3)
+        (Power Series Ring in w over Univariate Polynomial Ring in p over Rational Field, 1 + w + w^2 + O(w^3))
+    """
+    if isinstance(names, list):
+        import _sage_series
+        return _sage_series._series_ring_from_list(base, names)
     # Brackets strip whitespace even around a single name. Pass it as
     # a name, since a positional string of digits would specify a count.
     if isinstance(names, str) and "," not in names:
@@ -2434,8 +2473,9 @@ class Polynomial:
 
     diff = differentiate = derivative
 
-    def integral(self):
-        """The antiderivative with constant term 0.
+    def integral(self, var=None):
+        """The antiderivative with constant term 0, in the ring's variable
+        (the only one var may be).
 
         EXAMPLES::
 
@@ -2446,6 +2486,9 @@ class Polynomial:
         In the engine (sagebrush.poly.qintegral), refused past its caps.
         """
         from _sagebrush_lib import poly
+        if var is not None:
+            from _sage_polyops import _check_integral_variable
+            _check_integral_variable(self, var)
         return _from_tokens(self._qq_ring(), poly.qintegral(self._c, 0, raw=True))
 
     def change_ring(self, R):
@@ -2476,7 +2519,8 @@ class Polynomial:
             # the coefficients' number and sizes, admitted before any is
             # reduced or copied)
             m = int(R.characteristic())
-            fail = lambda c: ZeroDivisionError("inverse of Mod(%d, %d) does not exist" % (int(c.denominator) % m, m))
+            fail = lambda c: ZeroDivisionError("inverse of Mod(%d, %d) does not exist" % (int(c.denominator) % m, m)
+                                               if isinstance(R, _sage_ff.IntegerModRing_) else "division by zero in finite field")
             cs = S.from_rationals(self._c, R, [S.WORK], refuse, fail)
             return _sage_ff.PolynomialRing_ff(R, self._ring._name)(cs)
         import _sage_nfpoly
@@ -2658,18 +2702,22 @@ class Polynomial:
             ((2, -1, 1), Integer Ring)
             sage: S(0).xgcd(-2*y), (-2*y).xgcd(S(0)), S(0).xgcd(S(0))
             ((-2*y, 0, 1), (-2*y, 1, 0), (0, 0, 1))
+            sage: (y + 1).xgcd(QQ(2))
+            (1, 0, 1/2)
 
         In the engine (sagebrush.poly.xgcd and qxgcd): multimodular, with
         enough primes for Hadamard's bound on the cofactors; refused when the
         cofactors of the bound's size would not fit its memory.
         """
-        o = self._coerce(other)
-        if o is None:
-            raise TypeError("unsupported operand for xgcd")
-        if self._ring._base is not QQ and o._ring._base is not QQ:
-            if self._ring._base is not ZZ:
-                raise NotImplementedError("xgcd of polynomials over %s is not available in sagebrush yet" % (self._ring._base,))
+        from _sage_polyops import _pair
+        f, o = _pair(self, other)
+        if type(f) is not Polynomial:
+            return f.xgcd(o)
+        self = f
+        if self._ring._base is ZZ:
             return self._xgcd_zz(o)
+        if self._ring._base is not QQ:
+            raise NotImplementedError("xgcd of polynomials over %s is not available in sagebrush yet" % (self._ring._base,))
         from _sagebrush_lib import poly
         R = self._qq_ring()
         zero = R(0)
@@ -2857,6 +2905,8 @@ class Polynomial:
             sage: R.<x> = ZZ[]
             sage: (x^2 - 2).resultant(x^2 - 3)
             1
+            sage: (2 + 4*x + 6*x^2).resultant(2), R(0).resultant(x)
+            (4, 0)
             sage: f, g = 2*x^5 + 3*x + 1, 3*x^3 - 5
             sage: f.resultant(g), g.resultant(f), f.discriminant()
             (-24028, 24028, 547664)
@@ -2888,7 +2938,16 @@ class Polynomial:
             return r
         o = self._coerce(other)
         if o is None:
-            # (a polynomial in the same variable over another ring: its
+            # (over another ring that a common ring holds both of, there:
+            # QQ's and a number field's, ZZ's and a finite field's)
+            from _sage_polyops import _pair
+            try:
+                f, o = _pair(self, other)
+            except NotImplementedError:
+                o = None
+            if o is not None:
+                return f.resultant(o)
+            # (a polynomial in the same variable over an inexact ring: its
             # coefficients read exactly over QQ, as before; the result stays
             # an integer or rational rather than moving into that ring)
             try:
@@ -2991,6 +3050,8 @@ class Polynomial:
             sage: R.<x> = ZZ[]
             sage: (x^2 + x + 1).discriminant(), (x^3 - 2).discriminant()
             (-3, -108)
+            sage: R(0).discriminant(), R(3).discriminant()
+            (0, 0)
         """
         n = self.degree()
         if n < 1:
@@ -3000,6 +3061,84 @@ class Polynomial:
         if self._ring._base is QQ:
             return _sa().Rational._from_coprime_ints(r.numerator, r.denominator)
         return _norm(r)
+
+    def pseudo_quo_rem(self, other):
+        """(Q, R) with d^e self = Q other + R, d the leading coefficient of
+        other and e = deg self - deg other + 1 (Sage's pseudo-division: over
+        ZZ no fraction is made; e < 0 divides by d^-e, over QQ).
+
+        EXAMPLES::
+
+            sage: R.<x> = ZZ[]
+            sage: (2 + 4*x + 6*x^2).pseudo_quo_rem(2*x + 1), (x^3 + 1).pseudo_quo_rem(2*x + 1)
+            ((12*x + 2, 6), (4*x^2 - 2*x + 1, 7))
+            sage: (2*x + 1).pseudo_quo_rem(2 + 4*x + 6*x^2), x.pseudo_quo_rem(2*x^3 + 1)
+            ((0, 2*x + 1), (0, 1/2*x))
+            sage: x.pseudo_quo_rem(0)
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: Pseudo-division by zero is not possible
+
+        The coefficients grow with e: the work is admitted by the memory
+        guard first::
+
+            sage: try:
+            ....:     x.shift(10^6).pseudo_quo_rem(2^64*x + 1)
+            ....: except MemoryError as e:
+            ....:     print(type(e).__name__, e.allowance_for)
+            SagebrushMemoryError one polynomial
+        """
+        from _sage_polyops import _pseudo_quo_rem
+        return _pseudo_quo_rem(self, other)
+
+    def valuation(self, p=None):
+        """The exponent of the lowest term; with a polynomial p of this ring,
+        the largest k with p^k dividing self (over ZZ, in ZZ[x]).  The zero
+        polynomial's is +Infinity, and at +Infinity it is minus the degree.
+
+        EXAMPLES::
+
+            sage: (QQ['t'].gen()^3 + 1).valuation(infinity)
+            -3
+            sage: R.<x> = ZZ[]
+            sage: ((x + 1)^3).valuation(x + 1), (x^2*(x + 1)).valuation(), R(0).valuation()
+            (3, 2, +Infinity)
+            sage: ((x + 1)^3).valuation(2*x + 2), ((2*x + 2)^3).valuation(2*x + 2)
+            (0, 3)
+            sage: ((x + 1)^3).valuation(R(2))
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: The polynomial, p, must be non-constant.
+        """
+        from _sage_polyops import _valuation
+        Q = self._qq_ring()
+
+        def quotient(g, h):
+            q, r = Polynomial(Q, g._c).quo_rem(Polynomial(Q, h._c))
+            if r._c or (self._ring._base is ZZ and any(not isinstance(a, int) for a in q._c)):
+                return None
+            return Polynomial(self._ring, q._c)
+        return _valuation(self, p, "division by zero polynomial", quotient)
+
+    def newton_slopes(self, p, lengths=False):
+        """The p-adic valuations of the roots, from the Newton polygon of the
+        coefficients' valuations (PARI's newtonpoly, as Sage): one per root,
+        segments left to right; with lengths=True [(slope, length)].  A zero
+        root's is +Infinity, which only the lengths form can give.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]
+            sage: (25 + 5*x + x^2).newton_slopes(5), (125 + 5*x^2 + x^5).newton_slopes(5, lengths=True)
+            ([1, 1], [(1, 2), (1/3, 3)])
+            sage: (x^2/5 + 1).newton_slopes(5), (x^3 + 5*x^2).newton_slopes(5, lengths=True)
+            ([1/2, 1/2], [(+Infinity, 2), (1, 1)])
+        """
+        if len(self._c) <= 1:
+            return []
+        from _sage_polyops import _pari_prime, _newton_slopes, _vq
+        q = _pari_prime(p)
+        return _newton_slopes([_vq(a, q) if a else None for a in self._c], lengths)
 
     # ---- factoring
     def factor(self):
@@ -3086,7 +3225,12 @@ class Polynomial:
             sage: R.<x> = QQ[]
             sage: (x^2 + 1).is_irreducible(), (x^2 - 1).is_irreducible()
             (True, False)
+            sage: R(0).is_irreducible(), R(3).is_irreducible(), ZZ['x'](3).is_irreducible()
+            (False, False, True)
         """
+        if not self._c:
+            # (zero is not irreducible, as Sage's: not refused as factor(0) is)
+            return False
         f = self.factor()
         if self._ring._base is QQ:
             return len(f) == 1 and f[0][1] == 1
@@ -3238,6 +3382,17 @@ class Polynomial:
             sage: sorted((x^2 - 2).roots(QuadraticField(2, 'a')), key=str)
             [(-a, 1), (a, 1)]
 
+        In a finite field, as the polynomial over it::
+
+            sage: (x^2 - 1).roots(ring=GF(5)), (x^2 + 1).roots(GF(9, 'c'), multiplicities=False)
+            ([(4, 1), (1, 1)], [2*c + 2, c + 1])
+            sage: (x^2 - 1).roots(Zmod(6), multiplicities=False)
+            [5, 1]
+            sage: ZZ['x'](0).roots(GF(5))
+            Traceback (most recent call last):
+            ...
+            ValueError: roots of 0 are not defined
+
         A root far below 1 is kept to RR's precision; Sage 10.10 returns 0.0
         here, an intentional divergence (design/sage-deviations.md, "Roots that
         Sage rounds below its own precision")::
@@ -3251,11 +3406,32 @@ class Polynomial:
         if _is_padic_ring(R) and self._ring._base in (ZZ, QQ):
             from _sage_padic_ext import exact_padic_roots
             return exact_padic_roots(self, R, multiplicities)
+        import _sage_ff
+        import _sage_qqbar
+        if not self._c:
+            # (Sage's refusals of the zero polynomial's roots, by the
+            # coefficient ring and the target; in a finite field the
+            # polynomial over it refuses)
+            if self._ring._base is ZZ or R is ZZ:
+                raise ValueError("roots of 0 are not defined")
+            if R is QQ or type(R).__name__ == "NumberField_absolute":
+                raise NotImplementedError("root finding for this polynomial not implemented")
+            if R is _sage_qqbar.QQbar:
+                raise ValueError("square-free decomposition not defined for zero polynomial")
+            if R is _sage_qqbar.AA or type(R).__name__ in ("RealDoubleField_", "ComplexDoubleField_"):
+                return []
+            if type(R).__name__ in ("_RealField", "RealField_", "ComplexField_"):
+                from _sage_numfun import PariError
+                raise PariError("zero polynomial in roots")
+        if _sage_ff._is_ff_base(R):
+            return self.change_ring(R).roots(multiplicities=multiplicities)
+        if R is QQ and self._ring._base is ZZ:
+            # (in the order of the factors over QQ, monic: x + 1/2 before x + 3)
+            return self.change_ring(QQ).roots(multiplicities=multiplicities)
         if type(R).__name__ == "NumberField_absolute" and self._ring._base in (ZZ, QQ):
             # in a number field K: those of the polynomial over K (they were
             # always [], the rational roots' path)
             return R[self._ring._name](self).roots(multiplicities=multiplicities)
-        import _sage_qqbar
         if (R is _sage_qqbar.QQbar or R is _sage_qqbar.AA) and self._ring._base in (ZZ, QQ):
             # QQbar / AA: exact roots, real ones first (increasing), then the
             # others by real and imaginary part, as Sage lists them
@@ -3313,7 +3489,8 @@ class Polynomial:
                 r = _F(-g[0]) / _F(g[1])
                 if R is ZZ and r.denominator != 1:
                     continue
-                out.append((_norm(r), e))
+                # (an element of the ring asked for: 2 in QQ, not in ZZ)
+                out.append((_norm(r) if R is ZZ else _qq_coeff(_norm(r)), e))
         return out if multiplicities else [r for r, _ in out]
 
 

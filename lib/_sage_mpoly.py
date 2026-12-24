@@ -805,7 +805,8 @@ class MPolynomialRing_(_ParentMethods):
         return MPolynomial(self, {(0,) * self._n: c})
 
     def __getitem__(self, names):
-        return _sa().PolynomialRing(self, names)
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
 
     def fraction_field(self):
         """The field of fractions.
@@ -2737,6 +2738,9 @@ class MPolynomial:
     def __eq__(self, o):
         if isinstance(o, MPolynomial) and o._ring is self._ring:
             o2 = o
+        elif type(o) in (float, complex) and (_ring_kind(self._ring._base) in ("mod", "ff") or type(self._ring._base).__name__ == "RingExtension_ff"):
+            # (a Python float or complex is in no ring with these polynomials: only the zeros are equal, as in Sage)
+            return o == 0 and not self
         else:
             t = self._pair(o, "==")
             if not t:
@@ -4801,11 +4805,11 @@ def _primitive_nf(h, f, g):
     d = {e: v / c for e, v in h._d.items()}
     den = 1
     for v in d.values():
-        for q in v._c:
+        for q in v.list():
             den = math.lcm(den, _F(q).denominator)
     num = 0
     for v in d.values():
-        for q in v._c:
+        for q in v.list():
             num = math.gcd(num, int(_F(q) * den))
     s = _sa().QQ(_F(den, num))
     # (when the coefficients of f have, as polynomials in the generator a, the
@@ -4826,7 +4830,7 @@ def _generator_power(f):
     P = PolynomialRing(_sa().QQ, "t", _internal=True)
     c = P(0)
     for v in f._d.values():
-        c = c.gcd(P(list(v._c)))
+        c = c.gcd(P(v.list()))
         if c.degree() == 0:
             return 0
     return 0 if any(list(c)[:-1]) else int(c.degree())
@@ -5391,7 +5395,7 @@ def _factor_nf(f):
     while tn in names:
         tn += "_"
     S = sa.PolynomialRing(sa.QQ, names + [tn])
-    T = sa.PolynomialRing(sa.QQ, names)
+    T = sa.PolynomialRing(sa.QQ, n, names)  # (n: one variable too makes a multivariate ring, with exponent tuples)
     Sg = S.gens()
     t = Sg[n]
     m = sum(sa.QQ(c) * t ** k for k, c in enumerate(K.polynomial().list()))
@@ -5400,7 +5404,7 @@ def _factor_nf(f):
         # h over K as a polynomial over QQ in the variables and t
         d = {}
         for e, c in h._d.items():
-            for k, q in enumerate(c._c):
+            for k, q in enumerate(c.list()):
                 if q:
                     key = tuple(e) + (k,)
                     d[key] = d.get(key, _F(0)) + q
@@ -5460,7 +5464,7 @@ def _factor_nf(f):
     # the generator, then the coordinates from the top; fitted on 17
     # factorizations over QQ(sqrt2), QQ(i), QQ(2^(1/3)) and QQ(zeta5))
     def ekey(c):
-        co = list(c._c)
+        co = list(c.list())
         while co and co[-1] == 0:
             co.pop()
         return (len(co) - 1, list(reversed(co)))
@@ -5811,7 +5815,8 @@ class _FractionField:
         return hash(("Frac", self._R))
 
     def __getitem__(self, names):
-        return _sa().PolynomialRing(self, names)
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
 
     def is_field(self, proof=True):
         return True
@@ -5941,6 +5946,12 @@ def _quotient(a, b):
     if not (isinstance(a, (int, _F)) and isinstance(b, (int, _F))):
         return a / b
     return _sa().QQ(_F(a) / _F(b))
+
+
+def _over_symbols(o):
+    """Whether o is in SR[x] or its fraction field."""
+    p = o._num if type(o).__name__ == "FractionFieldElement" else o
+    return type(p).__name__ == "_TowerPolynomial" and p.parent()._symbolic
 
 
 class MFraction:
@@ -6123,8 +6134,10 @@ class MFraction:
         return MFraction(self._num ** n, self._den ** n, False)
 
     def __eq__(self, o):
+        if _over_symbols(o):
+            return _frac_more()._symbolic_compared(self, o)
         if type(o).__name__ == "FractionFieldElement" and type(o._num).__name__ == "_TowerPolynomial":
-            return o == self
+            return o.__eq__(self)  # (not o == self: without a common ring that asks here again)
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner != self._num.parent():
             return o == self
         t = self._pair(o, "==")
@@ -6136,6 +6149,12 @@ class MFraction:
         if not isinstance(a, MFraction):
             return a == b
         return a._num * b._den == b._num * a._den
+
+    def __ne__(self, o):
+        if _over_symbols(o):
+            return _frac_more()._symbolic_compared(self, o, ne=True)
+        r = self.__eq__(o)
+        return r if r is NotImplemented else not r
 
     def __lt__(self, o):
         t = self._pair(o, "<")
@@ -8658,6 +8677,17 @@ class QuotientRing_:
     """R/I for a multivariate polynomial ring R over a field and an ideal I:
     an element is its normal form modulo I. (Operands, division and ideals
     are in _sage_quotient, loaded on first use.)"""
+
+    def __getitem__(self, names):
+        """A ring over this one: S['w'] and S[['w']].
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]; R.quotient(x^2 - y)[['w']]
+            Power Series Ring in w over Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2 - y)
+        """
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
 
     def __init__(self, R, I, names=None):
         self._R, self._I = R, I

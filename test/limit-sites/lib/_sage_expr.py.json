@@ -4,6 +4,11 @@
   "owner": "symbolic engine",
   "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
  },
+ "lib/_sage_expr.py ::  :: _INT_ALGORITHMS = (\"maxima\", \"sympy\", \"giac\", \"libgiac\", \"fricas\", \"mathematica_free\") #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "The algorithm names integrate() takes, as in Sage 10.10 (any other is its ValueError); not a limit."
+ },
  "lib/_sage_expr.py ::  :: _MP_MAX_EXP = 4096 #0": {
   "class": "coverage",
   "owner": "sage kernel",
@@ -19,6 +24,11 @@
   "owner": "Sage kernel",
   "reason": "the closed-form strategy's cutoff (symbolic_sum's direct-sum bound, 2000 prefix terms of shifts in all): past it the exact unevaluated sum is returned; not an error, a truncation or a limit on what can be represented (ruling LIMIT-1, #781)"
  },
+ "lib/_sage_expr.py :: Expression.__format__ :: raise TypeError(\"unsupported format string passed to sage.symbolic.expression.Expression.__format__\") #0": {
+  "class": "none",
+  "owner": "Sage compatibility",
+  "reason": "Sage's own TypeError for a format spec on a symbolic expression"
+ },
  "lib/_sage_expr.py :: Expression._fast_callable :: if \"F4:@max\" in self._s: #0": {
   "class": "none",
   "owner": "Sage numerics",
@@ -33,6 +43,11 @@
   "class": "none",
   "owner": "Sage numerics",
   "reason": "Symbolic maximum evaluation."
+ },
+ "lib/_sage_expr.py :: Expression._maxima_ :: def _maxima_(self): #0": {
+  "class": "none",
+  "owner": "Sage symbolic ring",
+  "reason": "The name identifies a symbolic interface."
  },
  "lib/_sage_expr.py :: Expression._rel :: except NotImplementedError: #0": {
   "class": "none",
@@ -124,6 +139,21 @@
   "owner": "visualization/display",
   "reason": "records the display depth of a _latex_ being run, so its own latex() calls are not charged twice (the limit is _display_budget's, class 1)"
  },
+ "lib/_sage_expr.py :: _LogArc.ev :: raise NotImplementedError(\"logarc currently supports arcsinh\") #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "Only the arcsinh logarithmic identity is supported."
+ },
+ "lib/_sage_expr.py :: _Piecewise.fourier_series_partial_sum.coefficient :: raise NotImplementedError(\"cannot evaluate this Fourier coefficient\") #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "Only definite integrals in the piecewise variable and evaluable Fourier coefficients are supported."
+ },
+ "lib/_sage_expr.py :: _Piecewise.integral :: raise NotImplementedError(\"piecewise integration requires the piecewise variable\") #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "Only definite integrals in the piecewise variable and evaluable Fourier coefficients are supported."
+ },
  "lib/_sage_expr.py :: _SymbolicRing.__call__ :: raise NotImplementedError(\"%r, an algebraic number that is not rational or a Gaussian rational, \" #0": {
   "class": "coverage",
   "owner": "sage kernel",
@@ -138,6 +168,16 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "a docstring naming Maxima (Sage's simplify); it refuses nothing"
+ },
+ "lib/_sage_expr.py :: _ball :: except (NotImplementedError, MemoryError, ValueError, ArithmeticError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "an enclosure past the engine's budget: undecided, the callers go on to the other tests"
+ },
+ "lib/_sage_expr.py :: _c_int :: raise OverflowError(\"value too large to convert to int\") #0": {
+  "class": "none",
+  "owner": "Sage symbolic ring",
+  "reason": "function()'s nargs is a C int, with Sage's own error; no resource"
  },
  "lib/_sage_expr.py :: _cc_function :: element of CC, or NotImplementedError past the doubles, never a #0": {
   "class": "coverage",
@@ -173,6 +213,26 @@
   "class": "none",
   "owner": "Sage numerics",
   "reason": "Symbolic maximum evaluation."
+ },
+ "lib/_sage_expr.py :: _deeper :: \"\"\"Whether the expression with the wire form s is nested deeper than limit levels (each operand is in braces).\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "tells the callers how deeply a constant is nested (the engine's stack ends between 1000 and 2000 levels); refuses nothing itself: _sage_parts.constant_part does"
+ },
+ "lib/_sage_expr.py :: _deeper :: def _deeper(s, limit): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "tells the callers how deeply a constant is nested (the engine's stack ends between 1000 and 2000 levels); refuses nothing itself: _sage_parts.constant_part does"
+ },
+ "lib/_sage_expr.py :: _deeper :: if depth > limit: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "tells the callers how deeply a constant is nested (the engine's stack ends between 1000 and 2000 levels); refuses nothing itself: _sage_parts.constant_part does"
+ },
+ "lib/_sage_expr.py :: _deeper :: if s.count(\"{\") <= limit: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "tells the callers how deeply a constant is nested (the engine's stack ends between 1000 and 2000 levels); refuses nothing itself: _sage_parts.constant_part does"
  },
  "lib/_sage_expr.py :: _exact_values :: except (ValueError, TypeError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
@@ -258,6 +318,32 @@
   "class": "none",
   "owner": "Sage-mode assumptions (implied relations)",
   "reason": "_implied_offset skips an assumption it cannot compare (an operation refused or undefined): it refuses nothing, not a limit"
+ },
+ "lib/_sage_expr.py :: _in_base :: raise NotImplementedError(\"%s is not in %r\" % (c, B)) #0": {
+  "class": "none",
+  "owner": "symbolic expressions",
+  "reason": "Sage's own error type for a variable that is not the ring's over a number field, AA or QQbar; not a cap"
+ },
+ "lib/_sage_expr.py :: _in_ring :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "symbolic expressions",
+  "reason": "a ring without quo_rem: the quotient is found by long division"
+ },
+ "lib/_sage_expr.py :: _in_ring :: most = _sage_poly._MAX_DENSE_COEFFS #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "univariate polynomials/runtime memory",
+  "row": "inv-13"
+ },
+ "lib/_sage_expr.py :: _in_ring.fraction :: raise (NotImplementedError if algebraic else TypeError)(\"%s is not a variable of %r\" % (foreign[0], ring)) #0": {
+  "class": "none",
+  "owner": "symbolic expressions",
+  "reason": "Sage's own error type for a variable that is not the ring's over a number field, AA or QQbar; not a cap"
  },
  "lib/_sage_expr.py :: _inexact_parts :: \"\"\"(precision, real part, imaginary part) of a serialized inexact number, None if it isn't finite or is too large to compare.\"\"\" #0": {
   "class": "none",
@@ -533,6 +619,11 @@
   "owner": "Sage-mode symbolic sums",
   "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
  },
+ "lib/_sage_expr.py :: desolve :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage symbolic ring",
+  "reason": "Retry a separable equation after extracting a positive scale factor."
+ },
  "lib/_sage_expr.py :: find_root :: NotImplementedError: Brent's method failed to find a zero for f on the interval #0": {
   "class": "none",
   "owner": "Sage numerics",
@@ -547,6 +638,11 @@
   "class": "none",
   "owner": "Sage numerics",
   "reason": "Brent solver arguments and validation."
+ },
+ "lib/_sage_expr.py :: integrate :: if hold and algorithm not in (\"maxima\", \"sympy\"): #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "The algorithm names beside which hold has no effect, as in Sage 10.10; not a limit."
  },
  "lib/_sage_expr.py :: inverse_laplace :: except NotImplementedError: #0": {
   "class": "none",
@@ -693,6 +789,11 @@
   "owner": "Sage numerics",
   "reason": "The subdivision count and convergence thresholds are quadrature parameters."
  },
+ "lib/_sage_expr.py :: piecewise :: raise NotImplementedError(\"piecewise supports open intervals given as pairs\") #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "The supported domains are disjoint open intervals."
+ },
  "lib/_sage_expr.py :: solve :: - algorithm='maxima': Sage's default answer, principal solutions (the #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -787,60 +888,5 @@
   "class": "coverage",
   "owner": "Sage-mode symbolic sums",
   "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
- },
- "lib/_sage_expr.py :: _ball :: except (NotImplementedError, MemoryError, ValueError, ArithmeticError): #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "an enclosure past the engine's budget: undecided, the callers go on to the other tests"
- },
- "lib/_sage_expr.py :: _deeper :: def _deeper(s, limit): #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "tells the callers how deeply a constant is nested (the engine's stack ends between 1000 and 2000 levels); refuses nothing itself: _sage_parts.constant_part does"
- },
- "lib/_sage_expr.py :: _deeper :: \"\"\"Whether the expression with the wire form s is nested deeper than limit levels (each operand is in braces).\"\"\" #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "tells the callers how deeply a constant is nested (the engine's stack ends between 1000 and 2000 levels); refuses nothing itself: _sage_parts.constant_part does"
- },
- "lib/_sage_expr.py :: _deeper :: if s.count(\"{\") <= limit: #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "tells the callers how deeply a constant is nested (the engine's stack ends between 1000 and 2000 levels); refuses nothing itself: _sage_parts.constant_part does"
- },
- "lib/_sage_expr.py :: _deeper :: if depth > limit: #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "tells the callers how deeply a constant is nested (the engine's stack ends between 1000 and 2000 levels); refuses nothing itself: _sage_parts.constant_part does"
- },
- "lib/_sage_expr.py :: Expression._maxima_ :: def _maxima_(self): #0": {
-  "class": "none",
-  "owner": "Sage symbolic ring",
-  "reason": "The name identifies a symbolic interface."
- },
- "lib/_sage_expr.py :: _LogArc.ev :: raise NotImplementedError(\"logarc currently supports arcsinh\") #0": {
-  "class": "coverage",
-  "owner": "Sage symbolic ring",
-  "reason": "Only the arcsinh logarithmic identity is supported."
- },
- "lib/_sage_expr.py :: _Piecewise.fourier_series_partial_sum.coefficient :: raise NotImplementedError(\"cannot evaluate this Fourier coefficient\") #0": {
-  "class": "coverage",
-  "owner": "Sage symbolic ring",
-  "reason": "Only definite integrals in the piecewise variable and evaluable Fourier coefficients are supported."
- },
- "lib/_sage_expr.py :: _Piecewise.integral :: raise NotImplementedError(\"piecewise integration requires the piecewise variable\") #0": {
-  "class": "coverage",
-  "owner": "Sage symbolic ring",
-  "reason": "Only definite integrals in the piecewise variable and evaluable Fourier coefficients are supported."
- },
- "lib/_sage_expr.py :: desolve :: except NotImplementedError: #0": {
-  "class": "none",
-  "owner": "Sage symbolic ring",
-  "reason": "Retry a separable equation after extracting a positive scale factor."
- },
- "lib/_sage_expr.py :: piecewise :: raise NotImplementedError(\"piecewise supports open intervals given as pairs\") #0": {
-  "class": "coverage",
-  "owner": "Sage symbolic ring",
-  "reason": "The supported domains are disjoint open intervals."
  }
 }
