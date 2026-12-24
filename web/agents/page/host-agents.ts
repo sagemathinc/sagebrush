@@ -26,7 +26,7 @@ import { lastOpen, mayLeaveThread } from "./pane";
 import { submit as sendNow } from "./send";
 import { copyText, renderAll, renderComposer, schedule, scrollToEnd } from "./render";
 import { current, save, session, state } from "./session";
-import { draftsPending, earlyDrafts, flushDrafts, forgetEarly, openedDraft, putDraft, readDrafts, setUnsent, showDraft, unsentIn } from "./drafts";
+import { draftsPending, dropOwnEarly, earlyDrafts, flushDrafts, forgetEarly, openedDraft, putDraft, readDrafts, setUnsent, showDraft, unsentIn } from "./drafts";
 import { renderSidebar } from "./sidebar";
 import { answersIn, bar, forgetAnswers, mountQuestions, openOf, show as showQuestions, sync as syncQuestions } from "./questions";
 import { delegateUi, draftOf, editor, openArtifact, setHostAgents, setOpenArtifact } from "./state";
@@ -728,6 +728,8 @@ const hostAgents: import("./state").HostAgents = {
     const s = summaryOf(id), c: Choice = d ? d.choice : { agent: s?.agent ?? "claude", model: s?.model };
     return { agent: AGENT_NAMES[c.agent] ?? "The host's agent", model: modelsOf(l, c.agent).find((m) => m.slug === (c.model || defaultModel(l, c.agent)))?.name ?? "", host: l.record.name, state: l.link.client ? "on" : l.link.opening ? "wait" : "" };
   },
+  about(id) { const l = hostOf(id), c = summaryOf(id); return l && c ? { host: l.record.id, title: titleOf(c), agent: AGENT_NAMES[c.agent] ?? "its agent" } : null; },
+  running: () => [...live.values()].flatMap((l) => (l.link.client ? l.chats.chats.filter((c) => c.running).map((c) => ({ id: c.id, title: titleOf(c), agent: AGENT_NAMES[c.agent] ?? "The agent", host: l.record.name })) : [])),
   settings,
   attach: attachTo,
   attaching(id, on) { const n = (attaching.get(id) ?? 0) + (on ? 1 : -1); if (n > 0) attaching.set(id, n); else attaching.delete(id); },
@@ -905,8 +907,9 @@ if (typeof window !== "undefined" && uiNext()) {
   const changed = () => { sync(); settle(); };
   window.addEventListener(HOSTS_CHANGED, changed);
   // (a sign-out, here or in another tab: the hosts' section, their chats shown and the copies of them go)
-  window.addEventListener(HOSTS_FORGOTTEN, () => {
+  window.addEventListener(HOSTS_FORGOTTEN, (e) => {
     signedOut = sends;
+    if ((e as CustomEvent).detail === "other") dropOwnEarly();
     wanted = null; setOpening(null);
     out = true;
     try { sync(); } finally { out = false; }

@@ -309,7 +309,7 @@
    "class": "EXEMPT",
    "why": "noteFetchFailed: fetchFailed recorded on the entry, content unchanged"
   },
-  "workspace/sync-fetch.ts|1|const out = await (keep ? withRoom(w, stores, put) : inTx(w.ws, stores, \"readwrite\", put));": {
+  "workspace/sync-fetch.ts|1|const installed = await (keep ? withRoom(w, stores, put) : inTx(w.ws, stores, \"readwrite\", put));": {
    "class": "TOKEN",
    "why": "install: the fetched bytes present, its token (noteToken) at the index generation (A1.1; ops read for it)"
   },

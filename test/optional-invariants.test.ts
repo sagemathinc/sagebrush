@@ -122,8 +122,8 @@ test("the contract lint flags reflection, private access and monkeypatching, and
   assert.ok(lintPackage(pkg({ "py/fixture.py": "" }, { private_prefix: used }), api).findings.some((f: any) => f.construct === "private_prefix"));
   // an imported core module is a use at its level, as a name imported from it is
   for (const src of ["import importlib.resources as resources\n", "from importlib import resources as resources\n"]) assert.equal(lintPackage(pkg({ "py/fixture.py": src }), api).level, api.modules["importlib.resources"].since, src);
-  // (and a literal anchor's module is a use at its level)
-  assert.equal(lintPackage(pkg({ "py/fixture.py": "from importlib.resources import files\nprint(files('typing').is_dir())\n" }), api).level, Math.max(api.modules["typing"].since, api.modules["importlib.resources"].since));
+  // (and a literal anchor's module is a use at its level; no method of the result called, which has a level of its own)
+  assert.equal(lintPackage(pkg({ "py/fixture.py": "from importlib.resources import files\nprint(files('typing'))\n" }), api).level, Math.max(api.modules["typing"].since, api.modules["importlib.resources"].since));
   // a waived import importlib in one function waives nothing in another that imports importlib.resources
   const waived = [{ file: "py/fixture.py", line: 2, construct: "import", target: "importlib", reason: "test" }];
   const two = "def a():\n    import importlib\n    return importlib.import_module('json')\ndef b():\n    import importlib.resources\n    return importlib.import_module('json')\n";
