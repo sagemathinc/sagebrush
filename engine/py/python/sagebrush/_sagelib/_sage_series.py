@@ -455,6 +455,11 @@ class SeriesRing_(_ParentMethods):
         # variable is called (a in QQ['a'][[x]], and x in QQ['x'][[x]]: Sage's a*x, x*x); another
         # polynomial in the series variable gives its coefficients, one in another variable is
         # converted by the base
+        if type(x).__name__ == "Expression" and not _coerces_into(x, self._base):
+            # (symbolic, by the variable's name: Sage's S(w) is an error for w != the series variable)
+            x = _sa().PolynomialRing(self._base, self._name)(x)
+            r = Series(self, 0, [self._base(c) for c in x.list()], None)
+            return r.add_bigoh(prec) if prec is not None else r
         if self._var_poly(x):
             r = Series(self, 0, [self._coefficient(c) for c in x.list()], None)
             return r.add_bigoh(prec) if prec is not None else r

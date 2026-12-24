@@ -1520,6 +1520,9 @@ class PolynomialRing_padic_:
             return Polynomial_padic(self, [None if c is None else self._base(c) for c in x._c])
         if isinstance(x, (list, tuple)):
             return Polynomial_padic(self, [None if (isinstance(c, int) and c == 0 and not isinstance(c, bool)) else self._base(c) for c in x])
+        if type(x).__name__ == "Expression":
+            from _sage_expr import _ring_element
+            return _ring_element(self, x)
         if hasattr(x, "list") and hasattr(x, "parent") and hasattr(x, "degree"):
             return Polynomial_padic(self, [None if c == 0 else self._base(c) for c in x.list()])
         if isinstance(x, int) and not isinstance(x, bool) and x == 0:

@@ -73,6 +73,14 @@ class _FractionField(_ParentMethods):
 
             sage: R.<x> = QQ[]; F = R.fraction_field(); F(x, x^2)
             1/x
+            sage: y, w = SR.var('x, w'); F(y - 1/y), F(x)*w, F(1/x) == w
+            ((x^2 - 1)/x, w*x, 1/x == w)
+            sage: F(w)
+            Traceback (most recent call last):
+            ...
+            TypeError: w is not a variable of Univariate Polynomial Ring in x over Rational Field
+            sage: F(3)*w  # sagebrush only (Sage reads w in F, and refuses it)
+            3*w
         """
         R = self._R
         if isinstance(num, FractionFieldElement) and den is None:
@@ -90,6 +98,10 @@ class _FractionField(_ParentMethods):
             # (F(1/2) is 1/2 in Frac(ZZ[x]))
             q = _F(num)
             return FractionFieldElement(R(q.numerator), R(q.denominator))
+        if type(num).__name__ == "Expression" and den is None and getattr(R, "_base", None) is not None:
+            if R.base_ring() is not _sa().SR:
+                from _sage_expr import _ring_fraction
+                return FractionFieldElement(*_ring_fraction(R, num))
         num = R(num) if not _is_poly(num, R) else num
         den = R(1) if den is None else (R(den) if not _is_poly(den, R) else den)
         return FractionFieldElement(num, den)
@@ -153,6 +165,9 @@ class _FractionField(_ParentMethods):
             x
         """
         return self(self._R.gen())
+
+    def __contains__(self, x):
+        return _contains(self, x)
 
     def is_field(self, proof=True):
         """True.
@@ -472,6 +487,8 @@ class FractionFieldElement:
         if isinstance(o, FractionFieldElement):
             return o
         R = self._num.parent()
+        if type(o).__name__ == "Expression" and R.base_ring() is not _sa().SR:
+            return None  # (symbolic: the expression takes the fraction)
         from _sage_poly import Polynomial, QQ
         if _over_zz(R) and isinstance(o, Polynomial) and o._ring._base is QQ:
             # a polynomial over QQ: the sum is in Frac(QQ[x]), as Sage
@@ -548,6 +565,9 @@ class FractionFieldElement:
             return NotImplemented  # (the array answers for each of its values)
         if isinstance(o, QuotientElement):
             return o == self
+        r = self._relation(o, "==")
+        if r is not None:
+            return r
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner == self._num.parent():
             return o.is_constant() and self == o[0]
         if type(o).__name__ == "MFraction" and type(self._num).__name__ == "Polynomial":
@@ -574,8 +594,31 @@ class FractionFieldElement:
             return False
 
     def __ne__(self, o):
+        r = self._relation(o, "!=")
+        if r is not None:
+            return r
         r = self.__eq__(o)
         return r if r is NotImplemented else not r
+
+    def _relation(self, o, op):
+        """The relation self op o with a symbolic o, as written; None for another o.  No fraction of
+        positive characteristic equals an expression."""
+        if type(o).__name__ != "Expression" or self._num.parent().base_ring() is _sa().SR:
+            return None
+        from _sage_expr import _to_s, Expression
+        s = _to_s(self)
+        if s is None:
+            return op == "!=" if op in ("==", "!=") else None
+        return Expression(s)._rel(op, o)
+
+    def _order(self, o, op):
+        r = self._relation(o, op)
+        return NotImplemented if r is None else r
+
+    def __lt__(self, o): return self._order(o, "<")
+    def __le__(self, o): return self._order(o, "<=")
+    def __gt__(self, o): return self._order(o, ">")
+    def __ge__(self, o): return self._order(o, ">=")
 
     def __hash__(self):
         n, d = self._num, self._den
@@ -1155,6 +1198,8 @@ def _contains(self, x):
                 return True
         except Exception:
             pass
+    if type(x).__name__ == "Expression" and self.characteristic():
+        return False  # (nothing symbolic equals an element of positive characteristic)
     try:
         self(x)
         return True

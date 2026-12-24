@@ -918,6 +918,9 @@ class PolynomialRing_(_ParentMethods):
             return self(r if isinstance(r, Polynomial) else self._base(r))
         if self._base is ZZ and (isinstance(x, _F) or type(x) is _sa().Rational):
             x = ZZ(x)
+        if type(x).__name__ == "Expression":
+            from _sage_expr import _ring_element
+            return _ring_element(self, x)
         return Polynomial(self, [x])
 
     def is_field(self):

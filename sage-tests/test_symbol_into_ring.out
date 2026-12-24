@@ -1,0 +1,627 @@
+K[t](w) -> refused
+K[t](a) -> refused
+K[t](w^2 + 1) -> refused
+K[t](a*t) -> refused
+K[t](t + w) -> refused
+K[t](t) -> t
+K[t](t^2 + 1) -> t^2 + 1
+K[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
+K[t](1/2*t) -> 1/2*t
+K[t](1/t) -> refused
+K[t](t/w) -> refused
+K[t](sin(t)) -> refused
+K[t](3) -> 3
+K[t](0) -> 0
+K[t](sqrt(2)*t) -> a*t
+K[t](pi) -> refused
+Frac(K[t])(w) -> refused
+Frac(K[t])(a*t) -> refused
+Frac(K[t])(t) -> t
+Frac(K[t])(1/3*t) -> 1/3*t
+Frac(K[t])(1/t) -> 1/t
+Frac(K[t])(t + 1/t^2) -> (t^3 + 1)/t^2
+Frac(K[t])(1/(1/t + 1)) -> t/(t + 1)
+Frac(K[t])((t^2 - 1)/(t - 1)) -> t + 1
+Frac(K[t])(1/w) -> refused
+Frac(K[t])(sin(t)) -> refused
+C3[t](w) -> refused
+C3[t](a) -> refused
+C3[t](w^2 + 1) -> refused
+C3[t](a*t) -> refused
+C3[t](t + w) -> refused
+C3[t](t) -> t
+C3[t](t^2 + 1) -> t^2 + 1
+C3[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
+C3[t](1/2*t) -> 1/2*t
+C3[t](1/t) -> refused
+C3[t](t/w) -> refused
+C3[t](sin(t)) -> refused
+C3[t](3) -> 3
+C3[t](0) -> 0
+C3[t](sqrt(2)*t) -> refused
+C3[t](pi) -> refused
+Frac(C3[t])(w) -> refused
+Frac(C3[t])(a*t) -> refused
+Frac(C3[t])(t) -> t
+Frac(C3[t])(1/3*t) -> 1/3*t
+Frac(C3[t])(1/t) -> 1/t
+Frac(C3[t])(t + 1/t^2) -> (t^3 + 1)/t^2
+Frac(C3[t])(1/(1/t + 1)) -> t/(t + 1)
+Frac(C3[t])((t^2 - 1)/(t - 1)) -> t + 1
+Frac(C3[t])(1/w) -> refused
+Frac(C3[t])(sin(t)) -> refused
+QQbar[t](w) -> refused
+QQbar[t](a) -> refused
+QQbar[t](w^2 + 1) -> refused
+QQbar[t](a*t) -> refused
+QQbar[t](t + w) -> refused
+QQbar[t](t) -> t
+QQbar[t](t^2 + 1) -> t^2 + 1
+QQbar[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
+QQbar[t](1/2*t) -> 1/2*t
+QQbar[t](1/t) -> refused
+QQbar[t](t/w) -> refused
+QQbar[t](sin(t)) -> refused
+QQbar[t](3) -> 3
+QQbar[t](0) -> 0
+QQbar[t](sqrt(2)*t) -> 1.414213562373095?*t
+QQbar[t](pi) -> refused
+Frac(QQbar[t])(w) -> refused
+Frac(QQbar[t])(a*t) -> refused
+Frac(QQbar[t])(t) -> t
+Frac(QQbar[t])(1/3*t) -> 1/3*t
+Frac(QQbar[t])(1/t) -> 1/t
+Frac(QQbar[t])(t + 1/t^2) -> (t^3 + 1)/t^2
+Frac(QQbar[t])(1/(1/t + 1)) -> t/(t + 1)
+Frac(QQbar[t])((t^2 - 1)/(t - 1)) -> t + 1
+Frac(QQbar[t])(1/w) -> refused
+Frac(QQbar[t])(sin(t)) -> refused
+AA[t](w) -> refused
+AA[t](a) -> refused
+AA[t](w^2 + 1) -> refused
+AA[t](a*t) -> refused
+AA[t](t + w) -> refused
+AA[t](t) -> t
+AA[t](t^2 + 1) -> t^2 + 1
+AA[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
+AA[t](1/2*t) -> 1/2*t
+AA[t](1/t) -> refused
+AA[t](t/w) -> refused
+AA[t](sin(t)) -> refused
+AA[t](3) -> 3
+AA[t](0) -> 0
+AA[t](sqrt(2)*t) -> 1.414213562373095?*t
+AA[t](pi) -> refused
+Frac(AA[t])(w) -> refused
+Frac(AA[t])(a*t) -> refused
+Frac(AA[t])(t) -> t
+Frac(AA[t])(1/3*t) -> 1/3*t
+Frac(AA[t])(1/t) -> 1/t
+Frac(AA[t])(t + 1/t^2) -> (t^3 + 1)/t^2
+Frac(AA[t])(1/(1/t + 1)) -> t/(t + 1)
+Frac(AA[t])((t^2 - 1)/(t - 1)) -> t + 1
+Frac(AA[t])(1/w) -> refused
+Frac(AA[t])(sin(t)) -> refused
+GF5[t](w) -> refused
+GF5[t](a) -> refused
+GF5[t](w^2 + 1) -> refused
+GF5[t](a*t) -> refused
+GF5[t](t + w) -> refused
+GF5[t](t) -> t
+GF5[t](t^2 + 1) -> t^2 + 1
+GF5[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
+GF5[t](1/2*t) -> 3*t
+GF5[t](1/t) -> refused
+GF5[t](t/w) -> refused
+GF5[t](sin(t)) -> refused
+GF5[t](3) -> 3
+GF5[t](0) -> 0
+GF5[t](sqrt(2)*t) -> refused
+GF5[t](pi) -> refused
+Frac(GF5[t])(w) -> refused
+Frac(GF5[t])(a*t) -> refused
+Frac(GF5[t])(t) -> t
+Frac(GF5[t])(1/3*t) -> 2*t
+Frac(GF5[t])(1/t) -> 1/t
+Frac(GF5[t])(t + 1/t^2) -> (t^3 + 1)/t^2
+Frac(GF5[t])(1/(1/t + 1)) -> t/(t + 1)
+Frac(GF5[t])((t^2 - 1)/(t - 1)) -> t + 1
+Frac(GF5[t])(1/w) -> refused
+Frac(GF5[t])(sin(t)) -> refused
+GF9[t](w) -> refused
+GF9[t](a) -> refused
+GF9[t](w^2 + 1) -> refused
+GF9[t](a*t) -> refused
+GF9[t](t + w) -> refused
+GF9[t](t) -> t
+GF9[t](t^2 + 1) -> t^2 + 1
+GF9[t]((t + 1)^3) -> t^3 + 1
+GF9[t](1/2*t) -> 2*t
+GF9[t](1/t) -> refused
+GF9[t](t/w) -> refused
+GF9[t](sin(t)) -> refused
+GF9[t](3) -> 0
+GF9[t](0) -> 0
+GF9[t](sqrt(2)*t) -> refused
+GF9[t](pi) -> refused
+Frac(GF9[t])(w) -> refused
+Frac(GF9[t])(a*t) -> refused
+Frac(GF9[t])(t) -> t
+Frac(GF9[t])(1/3*t) -> refused
+Frac(GF9[t])(1/t) -> 1/t
+Frac(GF9[t])(t + 1/t^2) -> (t^3 + 1)/t^2
+Frac(GF9[t])(1/(1/t + 1)) -> t/(t + 1)
+Frac(GF9[t])((t^2 - 1)/(t - 1)) -> t + 1
+Frac(GF9[t])(1/w) -> refused
+Frac(GF9[t])(sin(t)) -> refused
+Z8[t](w) -> refused
+Z8[t](a) -> refused
+Z8[t](w^2 + 1) -> refused
+Z8[t](a*t) -> refused
+Z8[t](t + w) -> refused
+Z8[t](t) -> t
+Z8[t](t^2 + 1) -> t^2 + 1
+Z8[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
+Z8[t](1/2*t) -> refused
+Z8[t](1/t) -> refused
+Z8[t](t/w) -> refused
+Z8[t](sin(t)) -> refused
+Z8[t](3) -> 3
+Z8[t](0) -> 0
+Z8[t](sqrt(2)*t) -> refused
+Z8[t](pi) -> refused
+GF2[t](w) -> refused
+GF2[t](a) -> refused
+GF2[t](w^2 + 1) -> refused
+GF2[t](a*t) -> refused
+GF2[t](t + w) -> refused
+GF2[t](t) -> t
+GF2[t](t^2 + 1) -> t^2 + 1
+GF2[t]((t + 1)^3) -> t^3 + t^2 + t + 1
+GF2[t](1/2*t) -> refused
+GF2[t](1/t) -> refused
+GF2[t](t/w) -> refused
+GF2[t](sin(t)) -> refused
+GF2[t](3) -> 1
+GF2[t](0) -> 0
+GF2[t](sqrt(2)*t) -> refused
+GF2[t](pi) -> refused
+Frac(GF2[t])(w) -> refused
+Frac(GF2[t])(a*t) -> refused
+Frac(GF2[t])(t) -> t
+Frac(GF2[t])(1/3*t) -> t
+Frac(GF2[t])(1/t) -> 1/t
+Frac(GF2[t])(t + 1/t^2) -> (t^3 + 1)/t^2
+Frac(GF2[t])(1/(1/t + 1)) -> t/(t + 1)
+Frac(GF2[t])((t^2 - 1)/(t - 1)) -> t + 1
+Frac(GF2[t])(1/w) -> refused
+Frac(GF2[t])(sin(t)) -> refused
+QQ[t](w) -> refused
+QQ[t](a) -> refused
+QQ[t](w^2 + 1) -> refused
+QQ[t](a*t) -> refused
+QQ[t](t + w) -> refused
+QQ[t](t) -> t
+QQ[t](t^2 + 1) -> t^2 + 1
+QQ[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
+QQ[t](1/2*t) -> 1/2*t
+QQ[t](1/t) -> refused
+QQ[t](t/w) -> refused
+QQ[t](sin(t)) -> refused
+QQ[t](3) -> 3
+QQ[t](0) -> 0
+QQ[t](sqrt(2)*t) -> refused
+QQ[t](pi) -> refused
+Frac(QQ[t])(w) -> refused
+Frac(QQ[t])(a*t) -> refused
+Frac(QQ[t])(t) -> t
+Frac(QQ[t])(1/3*t) -> 1/3*t
+Frac(QQ[t])(1/t) -> 1/t
+Frac(QQ[t])(t + 1/t^2) -> (t^3 + 1)/t^2
+Frac(QQ[t])(1/(1/t + 1)) -> t/(t + 1)
+Frac(QQ[t])((t^2 - 1)/(t - 1)) -> t + 1
+Frac(QQ[t])(1/w) -> refused
+Frac(QQ[t])(sin(t)) -> refused
+ZZ[t](w) -> refused
+ZZ[t](a) -> refused
+ZZ[t](w^2 + 1) -> refused
+ZZ[t](a*t) -> refused
+ZZ[t](t + w) -> refused
+ZZ[t](t) -> t
+ZZ[t](t^2 + 1) -> t^2 + 1
+ZZ[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
+ZZ[t](1/2*t) -> refused
+ZZ[t](1/t) -> refused
+ZZ[t](t/w) -> refused
+ZZ[t](sin(t)) -> refused
+ZZ[t](3) -> 3
+ZZ[t](0) -> 0
+ZZ[t](sqrt(2)*t) -> refused
+ZZ[t](pi) -> refused
+Frac(ZZ[t])(w) -> refused
+Frac(ZZ[t])(a*t) -> refused
+Frac(ZZ[t])(t) -> t
+Frac(ZZ[t])(1/3*t) -> t/3
+Frac(ZZ[t])(1/t) -> 1/t
+Frac(ZZ[t])(t + 1/t^2) -> (t^3 + 1)/t^2
+Frac(ZZ[t])(1/(1/t + 1)) -> t/(t + 1)
+Frac(ZZ[t])((t^2 - 1)/(t - 1)) -> t + 1
+Frac(ZZ[t])(1/w) -> refused
+Frac(ZZ[t])(sin(t)) -> refused
+Zp[t](w) -> refused
+Zp[t](a) -> refused
+Zp[t](w^2 + 1) -> refused
+Zp[t](a*t) -> refused
+Zp[t](t + w) -> refused
+Zp[t](t) -> (1 + O(5^3))*t
+Zp[t](t^2 + 1) -> (1 + O(5^3))*t^2 + 1 + O(5^3)
+Zp[t]((t + 1)^3) -> (1 + O(5^3))*t^3 + (3 + O(5^3))*t^2 + (3 + O(5^3))*t + 1 + O(5^3)
+Zp[t](1/2*t) -> (3 + 2*5 + 2*5^2 + O(5^3))*t
+Zp[t](1/t) -> refused
+Zp[t](t/w) -> refused
+Zp[t](sin(t)) -> refused
+Zp[t](3) -> 3 + O(5^3)
+Zp[t](0) -> 0
+Zp[t](sqrt(2)*t) -> refused
+Zp[t](pi) -> refused
+QQ[[t]](w) -> refused
+QQ[[t]](w^2 + 1) -> refused
+QQ[[t]](a*t) -> refused
+QQ[[t]](t) -> t
+QQ[[t]]((t + 1)^3) -> 1 + 3*t + 3*t^2 + t^3
+QQ[[t]](3) -> 3
+QQ[[t]](1/t) -> refused
+QQ[[t]] g + w -> refused
+QQ[[t]] g == w -> False
+GF5[[t]](w) -> refused
+GF5[[t]](w^2 + 1) -> refused
+GF5[[t]](a*t) -> refused
+GF5[[t]](t) -> t
+GF5[[t]]((t + 1)^3) -> 1 + 3*t + 3*t^2 + t^3
+GF5[[t]](3) -> 3
+GF5[[t]](1/t) -> refused
+GF5[[t]] g + w -> refused
+GF5[[t]] g == w -> False
+QQ((t))(w) -> refused
+QQ((t))(w^2 + 1) -> refused
+QQ((t))(a*t) -> refused
+QQ((t))(t) -> t
+QQ((t))((t + 1)^3) -> 1 + 3*t + 3*t^2 + t^3
+QQ((t))(3) -> 3
+QQ((t))(1/t) -> refused
+QQ((t)) g + w -> refused
+QQ((t)) g == w -> False
+ZZ[[t]](w) -> refused
+ZZ[[t]](w^2 + 1) -> refused
+ZZ[[t]](a*t) -> refused
+ZZ[[t]](t) -> t
+ZZ[[t]]((t + 1)^3) -> 1 + 3*t + 3*t^2 + t^3
+ZZ[[t]](3) -> 3
+ZZ[[t]](1/t) -> refused
+ZZ[[t]] g + w -> refused
+ZZ[[t]] g == w -> False
+QQ[t]/(t^2 + t + 1)(w) -> refused
+QQ[t]/(t^2 + t + 1)(t) -> u
+QQ[t]/(t^2 + t + 1)(t^2) -> -u - 1
+QQ[t]/(t^2 + t + 1)(t*w) -> refused
+GF5[t]/(t^2 + t + 1)(w) -> refused
+GF5[t]/(t^2 + t + 1)(t) -> u
+GF5[t]/(t^2 + t + 1)(t^2) -> 4*u + 4
+GF5[t]/(t^2 + t + 1)(t*w) -> refused
+K x = t: x*w -> t*w
+K x = t: w*x -> t*w
+K x = t: x + w -> t + w
+K x = t: w - x -> -t + w
+K x = t: x/w -> t/w
+K x = t: w/x -> w/t
+K x = t: x == w -> t == w
+K x = t: w == x -> w == t
+K x = t: x != w -> t != w
+K x = t: x < w -> t < w
+K x = t: w >= x -> w >= t
+K x = t: bool(x == w) -> False
+K x = t: SR(2)*x -> 2*t
+K x = t: sin(x) -> sin(t)
+K x = t: SR(x) -> t
+K x = t: vector*w -> (t*w, w)
+K x = t: w*vector -> (t*w, w)
+K x = t: matrix*w -> [t*w]
+K x = t: matrix*vector -> (t*w)
+K x = F(t): x*w -> t*w
+K x = F(t): w*x -> t*w
+K x = F(t): x + w -> t + w
+K x = F(t): w - x -> -t + w
+K x = F(t): x/w -> t/w
+K x = F(t): w/x -> w/t
+K x = F(t): x == w -> t == w
+K x = F(t): w == x -> w == t
+K x = F(t): x != w -> t != w
+K x = F(t): x < w -> t < w
+K x = F(t): w >= x -> w >= t
+K x = F(t): bool(x == w) -> False
+K x = F(t): SR(2)*x -> 2*t
+K x = F(t): sin(x) -> sin(t)
+K x = F(t): SR(x) -> t
+K x = F(t): vector*w -> (t*w, w)
+K x = F(t): w*vector -> (t*w, w)
+K x = F(t): matrix*w -> [t*w]
+K x = F(t): matrix*vector -> (t*w)
+K x = F(1/t): x*w -> w/t
+K x = F(1/t): w*x -> w/t
+K x = F(1/t): x + w -> w + 1/t
+K x = F(1/t): w - x -> w - 1/t
+K x = F(1/t): x/w -> 1/(t*w)
+K x = F(1/t): w/x -> t*w
+K x = F(1/t): x == w -> (1/t) == w
+K x = F(1/t): w == x -> w == (1/t)
+K x = F(1/t): x != w -> (1/t) != w
+K x = F(1/t): x < w -> (1/t) < w
+K x = F(1/t): w >= x -> w >= (1/t)
+K x = F(1/t): bool(x == w) -> False
+K x = F(1/t): SR(2)*x -> 2/t
+K x = F(1/t): sin(x) -> sin(1/t)
+K x = F(1/t): SR(x) -> 1/t
+K x = F(1/t): vector*w -> (w/t, w)
+K x = F(1/t): w*vector -> (w/t, w)
+K x = F(1/t): matrix*w -> [w/t]
+K x = F(1/t): matrix*vector -> (w/t)
+K P(3)*w -> 3*w
+K t, 1/t, sin(t) in Frac -> [True, True, False]
+K t, 1/t in P -> [True, False]
+K vector(P, [w]) -> refused
+K vector(P, [t, 1]) -> (t, 1)
+K vector(F, [t, 1/t]) -> (t, 1/t)
+QQ x = t: x*w -> t*w
+QQ x = t: w*x -> t*w
+QQ x = t: x + w -> t + w
+QQ x = t: w - x -> -t + w
+QQ x = t: x/w -> t/w
+QQ x = t: w/x -> w/t
+QQ x = t: x == w -> t == w
+QQ x = t: w == x -> w == t
+QQ x = t: x != w -> t != w
+QQ x = t: x < w -> t < w
+QQ x = t: w >= x -> w >= t
+QQ x = t: bool(x == w) -> False
+QQ x = t: SR(2)*x -> 2*t
+QQ x = t: sin(x) -> sin(t)
+QQ x = t: SR(x) -> t
+QQ x = t: vector*w -> (t*w, w)
+QQ x = t: w*vector -> (t*w, w)
+QQ x = t: matrix*w -> [t*w]
+QQ x = t: matrix*vector -> (t*w)
+QQ x = F(t): x*w -> t*w
+QQ x = F(t): w*x -> t*w
+QQ x = F(t): x + w -> t + w
+QQ x = F(t): w - x -> -t + w
+QQ x = F(t): x/w -> t/w
+QQ x = F(t): w/x -> w/t
+QQ x = F(t): x == w -> t == w
+QQ x = F(t): w == x -> w == t
+QQ x = F(t): x != w -> t != w
+QQ x = F(t): x < w -> t < w
+QQ x = F(t): w >= x -> w >= t
+QQ x = F(t): bool(x == w) -> False
+QQ x = F(t): SR(2)*x -> 2*t
+QQ x = F(t): sin(x) -> sin(t)
+QQ x = F(t): SR(x) -> t
+QQ x = F(t): vector*w -> (t*w, w)
+QQ x = F(t): w*vector -> (t*w, w)
+QQ x = F(t): matrix*w -> [t*w]
+QQ x = F(t): matrix*vector -> (t*w)
+QQ x = F(1/t): x*w -> w/t
+QQ x = F(1/t): w*x -> w/t
+QQ x = F(1/t): x + w -> w + 1/t
+QQ x = F(1/t): w - x -> w - 1/t
+QQ x = F(1/t): x/w -> 1/(t*w)
+QQ x = F(1/t): w/x -> t*w
+QQ x = F(1/t): x == w -> (1/t) == w
+QQ x = F(1/t): w == x -> w == (1/t)
+QQ x = F(1/t): x != w -> (1/t) != w
+QQ x = F(1/t): x < w -> (1/t) < w
+QQ x = F(1/t): w >= x -> w >= (1/t)
+QQ x = F(1/t): bool(x == w) -> False
+QQ x = F(1/t): SR(2)*x -> 2/t
+QQ x = F(1/t): sin(x) -> sin(1/t)
+QQ x = F(1/t): SR(x) -> 1/t
+QQ x = F(1/t): vector*w -> (w/t, w)
+QQ x = F(1/t): w*vector -> (w/t, w)
+QQ x = F(1/t): matrix*w -> [w/t]
+QQ x = F(1/t): matrix*vector -> (w/t)
+QQ P(3)*w -> 3*w
+QQ t, 1/t, sin(t) in Frac -> [True, True, False]
+QQ t, 1/t in P -> [True, False]
+QQ vector(P, [w]) -> refused
+QQ vector(P, [t, 1]) -> (t, 1)
+QQ vector(F, [t, 1/t]) -> (t, 1/t)
+ZZ x = t: x*w -> t*w
+ZZ x = t: w*x -> t*w
+ZZ x = t: x + w -> t + w
+ZZ x = t: w - x -> -t + w
+ZZ x = t: x/w -> t/w
+ZZ x = t: w/x -> w/t
+ZZ x = t: x == w -> t == w
+ZZ x = t: w == x -> w == t
+ZZ x = t: x != w -> t != w
+ZZ x = t: x < w -> t < w
+ZZ x = t: w >= x -> w >= t
+ZZ x = t: bool(x == w) -> False
+ZZ x = t: SR(2)*x -> 2*t
+ZZ x = t: sin(x) -> sin(t)
+ZZ x = t: SR(x) -> t
+ZZ x = t: vector*w -> (t*w, w)
+ZZ x = t: w*vector -> (t*w, w)
+ZZ x = t: matrix*w -> [t*w]
+ZZ x = t: matrix*vector -> (t*w)
+ZZ x = F(t): x*w -> t*w
+ZZ x = F(t): w*x -> t*w
+ZZ x = F(t): x + w -> t + w
+ZZ x = F(t): w - x -> -t + w
+ZZ x = F(t): x/w -> t/w
+ZZ x = F(t): w/x -> w/t
+ZZ x = F(t): x == w -> t == w
+ZZ x = F(t): w == x -> w == t
+ZZ x = F(t): x != w -> t != w
+ZZ x = F(t): x < w -> t < w
+ZZ x = F(t): w >= x -> w >= t
+ZZ x = F(t): bool(x == w) -> False
+ZZ x = F(t): SR(2)*x -> 2*t
+ZZ x = F(t): sin(x) -> sin(t)
+ZZ x = F(t): SR(x) -> t
+ZZ x = F(t): vector*w -> (t*w, w)
+ZZ x = F(t): w*vector -> (t*w, w)
+ZZ x = F(t): matrix*w -> [t*w]
+ZZ x = F(t): matrix*vector -> (t*w)
+ZZ x = F(1/t): x*w -> w/t
+ZZ x = F(1/t): w*x -> w/t
+ZZ x = F(1/t): x + w -> w + 1/t
+ZZ x = F(1/t): w - x -> w - 1/t
+ZZ x = F(1/t): x/w -> 1/(t*w)
+ZZ x = F(1/t): w/x -> t*w
+ZZ x = F(1/t): x == w -> (1/t) == w
+ZZ x = F(1/t): w == x -> w == (1/t)
+ZZ x = F(1/t): x != w -> (1/t) != w
+ZZ x = F(1/t): x < w -> (1/t) < w
+ZZ x = F(1/t): w >= x -> w >= (1/t)
+ZZ x = F(1/t): bool(x == w) -> False
+ZZ x = F(1/t): SR(2)*x -> 2/t
+ZZ x = F(1/t): sin(x) -> sin(1/t)
+ZZ x = F(1/t): SR(x) -> 1/t
+ZZ x = F(1/t): vector*w -> (w/t, w)
+ZZ x = F(1/t): w*vector -> (w/t, w)
+ZZ x = F(1/t): matrix*w -> [w/t]
+ZZ x = F(1/t): matrix*vector -> (w/t)
+ZZ P(3)*w -> 3*w
+ZZ t, 1/t, sin(t) in Frac -> [True, True, False]
+ZZ t, 1/t in P -> [True, False]
+ZZ vector(P, [w]) -> refused
+ZZ vector(P, [t, 1]) -> (t, 1)
+ZZ vector(F, [t, 1/t]) -> (t, 1/t)
+GF5 x = t: x*w -> refused
+GF5 x = t: w*x -> refused
+GF5 x = t: x + w -> refused
+GF5 x = t: w - x -> refused
+GF5 x = t: x/w -> refused
+GF5 x = t: w/x -> refused
+GF5 x = t: x == w -> False
+GF5 x = t: w == x -> False
+GF5 x = t: x != w -> True
+GF5 x = t: x < w -> refused
+GF5 x = t: w >= x -> refused
+GF5 x = t: bool(x == w) -> False
+GF5 x = t: SR(2)*x -> refused
+GF5 x = t: sin(x) -> refused
+GF5 x = t: SR(x) -> refused
+GF5 x = t: vector*w -> refused
+GF5 x = t: w*vector -> refused
+GF5 x = t: matrix*w -> refused
+GF5 x = t: matrix*vector -> refused
+GF5 x = F(t): x*w -> refused
+GF5 x = F(t): w*x -> refused
+GF5 x = F(t): x + w -> refused
+GF5 x = F(t): w - x -> refused
+GF5 x = F(t): x/w -> refused
+GF5 x = F(t): w/x -> refused
+GF5 x = F(t): x == w -> False
+GF5 x = F(t): w == x -> False
+GF5 x = F(t): x != w -> True
+GF5 x = F(t): x < w -> refused
+GF5 x = F(t): w >= x -> refused
+GF5 x = F(t): bool(x == w) -> False
+GF5 x = F(t): SR(2)*x -> refused
+GF5 x = F(t): sin(x) -> refused
+GF5 x = F(t): SR(x) -> refused
+GF5 x = F(t): vector*w -> refused
+GF5 x = F(t): w*vector -> refused
+GF5 x = F(t): matrix*w -> refused
+GF5 x = F(t): matrix*vector -> refused
+GF5 x = F(1/t): x*w -> refused
+GF5 x = F(1/t): w*x -> refused
+GF5 x = F(1/t): x + w -> refused
+GF5 x = F(1/t): w - x -> refused
+GF5 x = F(1/t): x/w -> refused
+GF5 x = F(1/t): w/x -> refused
+GF5 x = F(1/t): x == w -> False
+GF5 x = F(1/t): w == x -> False
+GF5 x = F(1/t): x != w -> True
+GF5 x = F(1/t): x < w -> refused
+GF5 x = F(1/t): w >= x -> refused
+GF5 x = F(1/t): bool(x == w) -> False
+GF5 x = F(1/t): SR(2)*x -> refused
+GF5 x = F(1/t): sin(x) -> refused
+GF5 x = F(1/t): SR(x) -> refused
+GF5 x = F(1/t): vector*w -> refused
+GF5 x = F(1/t): w*vector -> refused
+GF5 x = F(1/t): matrix*w -> refused
+GF5 x = F(1/t): matrix*vector -> refused
+GF5 P(3)*w -> refused
+GF5 t, 1/t, sin(t) in Frac -> [False, False, False]
+GF5 t, 1/t in P -> [False, False]
+GF5 vector(P, [w]) -> refused
+GF5 vector(P, [t, 1]) -> (t, 1)
+GF5 vector(F, [t, 1/t]) -> (t, 1/t)
+GF9 x = t: x*w -> refused
+GF9 x = t: w*x -> refused
+GF9 x = t: x + w -> refused
+GF9 x = t: w - x -> refused
+GF9 x = t: x/w -> refused
+GF9 x = t: w/x -> refused
+GF9 x = t: x == w -> False
+GF9 x = t: w == x -> False
+GF9 x = t: x != w -> True
+GF9 x = t: x < w -> refused
+GF9 x = t: w >= x -> refused
+GF9 x = t: bool(x == w) -> False
+GF9 x = t: SR(2)*x -> refused
+GF9 x = t: sin(x) -> refused
+GF9 x = t: SR(x) -> refused
+GF9 x = t: vector*w -> refused
+GF9 x = t: w*vector -> refused
+GF9 x = t: matrix*w -> refused
+GF9 x = t: matrix*vector -> refused
+GF9 x = F(t): x*w -> refused
+GF9 x = F(t): w*x -> refused
+GF9 x = F(t): x + w -> refused
+GF9 x = F(t): w - x -> refused
+GF9 x = F(t): x/w -> refused
+GF9 x = F(t): w/x -> refused
+GF9 x = F(t): x == w -> False
+GF9 x = F(t): w == x -> False
+GF9 x = F(t): x != w -> True
+GF9 x = F(t): x < w -> refused
+GF9 x = F(t): w >= x -> refused
+GF9 x = F(t): bool(x == w) -> False
+GF9 x = F(t): SR(2)*x -> refused
+GF9 x = F(t): sin(x) -> refused
+GF9 x = F(t): SR(x) -> refused
+GF9 x = F(t): vector*w -> refused
+GF9 x = F(t): w*vector -> refused
+GF9 x = F(t): matrix*w -> refused
+GF9 x = F(t): matrix*vector -> refused
+GF9 x = F(1/t): x*w -> refused
+GF9 x = F(1/t): w*x -> refused
+GF9 x = F(1/t): x + w -> refused
+GF9 x = F(1/t): w - x -> refused
+GF9 x = F(1/t): x/w -> refused
+GF9 x = F(1/t): w/x -> refused
+GF9 x = F(1/t): x == w -> False
+GF9 x = F(1/t): w == x -> False
+GF9 x = F(1/t): x != w -> True
+GF9 x = F(1/t): x < w -> refused
+GF9 x = F(1/t): w >= x -> refused
+GF9 x = F(1/t): bool(x == w) -> False
+GF9 x = F(1/t): SR(2)*x -> refused
+GF9 x = F(1/t): sin(x) -> refused
+GF9 x = F(1/t): SR(x) -> refused
+GF9 x = F(1/t): vector*w -> refused
+GF9 x = F(1/t): w*vector -> refused
+GF9 x = F(1/t): matrix*w -> refused
+GF9 x = F(1/t): matrix*vector -> refused
+GF9 P(3)*w -> refused
+GF9 t, 1/t, sin(t) in Frac -> [False, False, False]
+GF9 t, 1/t in P -> [False, False]
+GF9 vector(P, [w]) -> refused
+GF9 vector(P, [t, 1]) -> (t, 1)
+GF9 vector(F, [t, 1/t]) -> (t, 1/t)
+vector(QQ, [w]) -> refused
+vector(ZZ, [SR(3), 2]) -> (3, 2)

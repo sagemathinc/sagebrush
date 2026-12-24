@@ -244,6 +244,15 @@ class PolynomialRing_nf_:
             sage: R.<y> = K[]
             sage: R([1, a, 2]), R(a + 1), R(x^2 - 3), R('y^2 + a')
             (2*y^2 + a*y + 1, a + 1, y^2 - 3, y^2 + a)
+
+        A symbolic expression converts when its variable is the ring's::
+
+            sage: w = SR.var('w'); R(SR.var('y')^2 + 1/2)
+            y^2 + 1/2
+            sage: R(w)  # sagebrush only (Sage: NotImplementedError: symbol)
+            Traceback (most recent call last):
+            ...
+            TypeError: w is not a variable of Univariate Polynomial Ring in y over Number Field in a with defining polynomial x^2 - 5
         """
         if isinstance(x, dict):
             from _sage_poly import _dict_coeffs
@@ -261,9 +270,16 @@ class PolynomialRing_nf_:
             import _sage_ff
             K = self._base
             return self(_sage_ff._eval_str(x, self._name, self.gen(), K, {K._name: K.gen()}, decimals=True))
+        if type(x).__name__ == "Expression":
+            from _sage_expr import _ring_element
+            return _ring_element(self, x)
         if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, _nfe()):
             return Polynomial_nf(self, x.list())
         return Polynomial_nf(self, [x])
+
+    def __contains__(self, x):
+        from _sage_frac import _contains
+        return _contains(self, x)
 
     def is_integral_domain(self, proof=None):
         """A polynomial ring over a number field is a domain.
@@ -615,6 +631,8 @@ class Polynomial_nf:
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
             return None
+        if type(b).__name__ == "Expression":
+            return None  # (symbolic: the expression takes the polynomial)
         if isinstance(b, Polynomial_nf):
             if b._ring is R or b._ring == R:
                 return b

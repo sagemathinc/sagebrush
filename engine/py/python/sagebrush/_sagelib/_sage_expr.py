@@ -279,11 +279,21 @@ def _to_s(v):
     if isinstance(v, complex):
         # (an element of CC stays one with imaginary part 0: it meets RDF as CC)
         return "g%s,%s;" % (_bits(v.real), _bits(v.imag))
+    if type(v).__name__ == "FractionFieldElement":
+        try:
+            return (_expr(v._num) / _expr(v._den))._s
+        except TypeError:
+            return None
     if _is_poly(v):
+        if type(v).__name__ == "Polynomial_ff" and v._over_residues():
+            return None  # (positive characteristic has no symbolic form)
         t, r = Expression(_sym_s(v.variable_name())), Expression("n0/1;")
-        for i, c in enumerate(v._c):
-            if c != 0:
-                r = r + _expr(c) * t ** i
+        try:
+            for i, c in enumerate(v._c):
+                if c != 0:
+                    r = r + _expr(c) * t ** i
+        except TypeError:
+            return None  # (a coefficient without a symbolic form)
         return r._s
     sr = getattr(v, "_symbolic_", None)
     if sr is not None:
@@ -7590,6 +7600,64 @@ def _sr_poly_terms(e, names):
         for m, v in sub.items():
             out[tuple(sorted(m + (((x, i),) if i else ())))] = v
     return out
+
+
+def _ring_fraction(P, x):
+    """(n, d), the elements of P (a polynomial ring in one variable) whose quotient is the symbolic x: its
+    variable has to be P's by name, for a symbol is not the variable of every ring; d is 1 for a polynomial."""
+    name = P.variable_name()
+    for v in x._names():
+        if v != name:
+            raise TypeError("%s is not a variable of %r" % (v, P))
+    refused = "unable to convert %s to an element of %r" % (x, P)
+    if x.is_relational():
+        raise TypeError(refused)
+
+    def element(e):
+        try:
+            cs = e.list(name)
+        except ValueError:
+            return None  # (not a polynomial)
+        # (an exact rational coefficient as the number, which every base takes; another, sqrt(2), is for
+        # the base to convert or refuse)
+        ns = [_py_number(c._s) for c in cs]
+        try:
+            return P([P.base_ring()(c if v is None else v) if v is None or _inexact(v) else v for c, v in zip(cs, ns)])
+        except (ValueError, ArithmeticError) as err:
+            raise TypeError(refused) from err
+        except TypeError as err:
+            raise TypeError("%s: %s" % (refused, err)) from err
+    try:
+        f, error = element(x), None
+    except TypeError as e:
+        f, error = None, e  # (t/2 over ZZ is a fraction all the same)
+    if f is not None:
+        return f, P(1)
+    x = x.simplify_rational()  # (t + 1/t^2 over one denominator, (t^2 - 1)/(t - 1) a polynomial)
+    d = x.denominator()
+    if _py_number(d._s) == 1:
+        n, d = (element(x) if error is None else None), P(1)
+    else:
+        n, d = element(x.numerator()), element(d)
+    if n is None or d is None:
+        raise error or TypeError(refused)
+    if not d:
+        raise ZeroDivisionError("the denominator of %s is zero in %r" % (x, P))
+    return n, d
+
+
+def _ring_element(P, x):
+    """P(x) for a symbolic x (_ring_fraction)."""
+    n, d = _ring_fraction(P, x)
+    if d == 1:
+        return n
+    try:
+        q = P.fraction_field()(n, d)
+    except (TypeError, NotImplementedError, AttributeError):
+        q = None  # (over Z/nZ)
+    if q is None or q.denominator() != 1:
+        raise TypeError("fraction must have unit denominator")
+    return q.numerator()
 
 
 def _negate(c):
