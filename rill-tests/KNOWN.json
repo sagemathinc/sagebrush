@@ -1474,6 +1474,81 @@
    "class": "not-implemented",
    "reason": "a formals list or an expression given to lower.tri() or rle(): R has an error of its own (A3: language objects)",
    "sha256": "fdc646a9a85b265b99f976358d025fc238b55b3abef6ec7fbeef7f2094bc5587"
+  },
+  "rill-tests/lang/test_10.R#substitute-dots-function-body": {
+   "class": "not-implemented",
+   "reason": "substitute() of a function whose body is ... alone, given other than one argument: R's `function` call then has another number of parts, refused (A3: language objects)",
+   "sha256": "a6c88c4f25717c17f4e2f6cf3831eb4eb1f291512577b6c2312c3d58a2bd432c"
+  },
+  "rill-tests/lang/test_10.R#formula-head-removed": {
+   "class": "not-implemented",
+   "reason": "[[1]] <- NULL on a formula or another call with attributes: R's result is a pairlist with those attributes, which Rill doesn't make, so it is refused (A3: language objects)",
+   "sha256": "d723e795942ee34f61b79415c9be57cde05119b0466fe2bbb407608511eda4bd"
+  },
+  "rill-tests/env/test_3.R#env3-local-error-in-function-call": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line lists the frames of local()'s own code; Rill leaves the line out (design/rill.md §14), the message the same",
+   "sha256": "45cefb09a170cd8928bbb25c643751c8458beca0d9e3ddb083159b324cd87bbd"
+  },
+  "rill-tests/env/test_3.R#env3-local-error-builtin": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line lists the frames of local()'s own code; Rill leaves the line out (design/rill.md §14), the message the same",
+   "sha256": "56cf3f92e9510b17f0f48ba6eb28376e474ed5345186b78a56fb102377c03809"
+  },
+  "rill-tests/env/test_3.R#env3-codex-recall-local": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line lists the frames of local()'s own code; Rill leaves the line out (design/rill.md §14), the message the same",
+   "sha256": "f3860a3adabb324eacd8212db5813e132db4c1209a9044e60a3a408c05c96a60"
+  },
+  "rill-tests/lang/test_8.R#lang-get-missing": {
+   "class": "not-implemented",
+   "reason": "the first class of a missing argument's error, which in R depends on how often its function has run, so it is refused (A3: conditions)",
+   "sha256": "483bec46e71ec8620dc765572087b30774bc3d5a22fdde096b37dc54d2c2dc8d"
+  },
+  "rill-tests/conditions/test_8.R#missing-argument-first-class": {
+   "class": "not-implemented",
+   "reason": "the first class of a missing argument's error, which in R depends on how often its function has run, so it is refused (A3: conditions)",
+   "sha256": "2d9f36f53d3c97f3388719aa62bb28faa68ed1464a1ffc3c0df3e461b241508f"
+  },
+  "rill-tests/conditions/test_8.R#missing-argument-first-class-loop": {
+   "class": "not-implemented",
+   "reason": "the first class of a missing argument's error, which in R depends on how often its function has run, so it is refused (A3: conditions)",
+   "sha256": "2d9f36f53d3c97f3388719aa62bb28faa68ed1464a1ffc3c0df3e461b241508f"
+  },
+  "rill-tests/conditions/test_8.R#calling-handler-not-a-function": {
+   "class": "not-implemented",
+   "reason": "withCallingHandlers() with a handler that isn't a function: R's error names its own code's call, so it is refused (A3: conditions)",
+   "sha256": "6ee88b56c0985a23ca71aac14debb3be0080ff3d88aa8f6705b3c7f9ac17589f"
+  },
+  "rill-tests/lang/test_11.R#arithmetic-count-classed": {
+   "class": "not-implemented",
+   "reason": "an arithmetic or comparison operator called with one or three arguments, one of them a date, a data frame or a difftime: the class method answers in R, refused (A3: language objects)",
+   "sha256": "1948c490f7a38b76bdc57553e354c4b63adf81be059408ff5508fcd2ca9652f6"
+  },
+  "rill-tests/lang/test_11.R#call-without-function-in-nested-list": {
+   "class": "not-implemented",
+   "reason": "as.character() of a list whose lists hold a pairlist (a call without its function): R writes pairlist(1) there, refused (A3: language objects)",
+   "sha256": "5293fc2195f2d249254fe7dea5b86e651ecb7c282529247a2d75498702f71171"
+  },
+  "rill-tests/lang/test_11.R#call-without-function-other-functions": {
+   "class": "not-implemented",
+   "reason": "unlist() and other functions of a pairlist (a call without its function, or substitute(...())): refused where Rill has not compared them with R (A3: language objects)",
+   "sha256": "1c7dfb7fffec1d2b8f55263eee5b7b98b92003879a81ab0e4b624277102cb95c"
+  },
+  "rill-tests/conditions/test_10.R#missing-argument-round": {
+   "class": "not-implemented",
+   "reason": "a missing argument's error handled as MathMissingError, which in R is the class in round(): Rill doesn't know its first class, so it is refused (A3: conditions)",
+   "sha256": "4f8cd653782ca0004c811366513f562dfcc3aacf27dc8fe0811758955398bd8d"
+  },
+  "rill-tests/conditions/test_10.R#missing-argument-log": {
+   "class": "not-implemented",
+   "reason": "a missing argument's error handled as log1Error, the class R gives in this program: Rill doesn't know its first class, so it is refused (A3: conditions)",
+   "sha256": "0b296e8746a7de8ee7bdcedf9cfa40ae0b58e9dc1e19a2dba78a8741cfe4b4e8"
+  },
+  "rill-tests/conditions/test_10.R#missing-argument-loop": {
+   "class": "not-implemented",
+   "reason": "a missing argument's error handled as getvarError, which in R is the class in a function with a loop: Rill doesn't know its first class, so it is refused (A3: conditions)",
+   "sha256": "05ddfea7c874ff7d792bb7095da4f87ca78ee7da185b131211a80b412323dbed"
   }
  },
  "format": 1

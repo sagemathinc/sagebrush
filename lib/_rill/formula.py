@@ -174,7 +174,9 @@ def inherits(sess, call, args):
         raise RError("'which' must be a length 1 logical vector", call)
     else:
         raise NotSupported("inherits() with this 'which'")
-    cls = class_of(x)
+    own = x.attrs.get("class") if isinstance(x, RList) and x.attrs else None
+    # (a missing argument's error: conditions.SomeClasses)
+    cls = own.data if own is not None and not flag and hasattr(own.data, "known") else class_of(x)
     if flag:
         with mem.reserve(len(what.data), "integer"):
             return RVector("integer", [cls.index(w) + 1 if w in cls else 0 for w in what.data])
@@ -201,8 +203,8 @@ def _attr_args(args):
     rest = iter(v for name, v in args if name is None)
     for f in ATTR_FORMALS:
         if f not in got:
-            v = next(rest, MISSING)
-            if v is not MISSING:
+            v = next(rest, None)
+            if v is not None:
                 got[f] = v
     return got
 
@@ -224,7 +226,7 @@ def attr(sess, call, args):
     if len(which.data) != 1:
         raise RError("exactly one attribute 'which' must be given", call)
     w = which.data[0]
-    if isinstance(x, (Sym, RClosure, RBuiltin)) or x is NULL or w is None:
+    if isinstance(x, (Sym, RClosure, RBuiltin)) or x is NULL or x is MISSING or w is None:
         return NULL
     if isinstance(x, REnv):
         from .envs import attributes

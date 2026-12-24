@@ -1,7 +1,8 @@
 """A small part of SciPy for Sagebrush in the browser: scipy.fft, scipy.io's MATLAB
 files, Matrix Market arrays and WAV audio, scipy.constants (CODATA, units), scipy.integrate (odeint, solve_ivp, quad,
 simpson, ...), scipy.interpolate (interp1d, CubicSpline, PchipInterpolator,
-PPoly), scipy.linalg (eig, solve, lu, qr, expm, ...), scipy.optimize
+PPoly), scipy.linalg (eig, solve, lu, qr, expm, ...), scipy.ndimage (image filters,
+morphology, measurements, interpolation and Fourier filters), scipy.optimize
 (minimize, minimize_scalar, brentq and the other bracketing root finders),
 scipy.signal (filters, windows, spectra, systems and peaks), scipy.datasets,
 scipy.spatial distances and k-d trees, scipy.special and scipy.stats' distributions.  (Under CPython, use SciPy
@@ -13,7 +14,7 @@ except ImportError:  # (this file under CPython, loaded by path: the plain Attri
     def _missing(msg, name, mod):
         return AttributeError(msg)
 
-_SUBMODULES = ("constants", "datasets", "fft", "integrate", "interpolate", "io", "linalg", "optimize", "signal", "spatial", "special", "stats")
+_SUBMODULES = ("constants", "datasets", "fft", "integrate", "interpolate", "io", "linalg", "ndimage", "optimize", "signal", "spatial", "special", "stats")
 
 
 def __getattr__(name):

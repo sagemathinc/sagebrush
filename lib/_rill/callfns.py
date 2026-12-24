@@ -1,6 +1,7 @@
 """What calls rarely need, loaded at the first use: the calls the evaluator runs itself (closure_special), named
 empty arguments (args.py), and the text of an "unused argument" error."""
 
+from . import mem
 from .args import Closure, match
 from .eval import (EMPTY_DOT, PRIMITIVES_WITH_CLOSURE_MATCHING, _T_F_DISTRIBUTIONS, Callback, EnvFrame, NotSupported,
                    RError, ValuesCall, _AliasCall, _condition, _dot_index, _Exits, _Literal, _Promise)
@@ -18,9 +19,9 @@ MATCH_EMPTY = {"log", "rep", "round", "signif"}
 # ---------------------------------------------------------------- arguments
 
 def deparse_args(call, idx, multiline):
-    """R's "(foo = 1, 5)": the actual arguments at idx, as the call wrote them."""
-    from .deparse import deparse, deparse_call_line
-    render = deparse if multiline else deparse_call_line
+    """R's "(foo = 1, 5)": the actual arguments at idx, as the call wrote them, but 2L as 2 (R 4.5.3)."""
+    from .deparse import deparse_lines
+    render = lambda e: "\n".join(deparse_lines(e, first_only=not multiline, text="call"))
     args = [(tag, MISSING if v is EMPTY_DOT else v) for tag, v in (call.args[i] for i in idx)]
     # (with an empty one among them, R 4.5.3 shows them as alist()'s: f <- function() 1; f(x = ) is
     # "unused argument (alist(x = ))")
@@ -276,6 +277,14 @@ def match_call(sess, call):
         # (a builtin's call of the function: R shows its own code's expressions, lapply's FUN(x = X[[i]]),
         # Map's dots[[1L]][[1L]], R 4.5.3; Rill makes no such call)
         raise NotSupported("match.call() of a call a builtin made")
+    n = len(written.args)
+    # (the arguments' pairs as written, as expressions and in the formals' order, and the formal of each)
+    with mem.hold((3 * mem.PAIR_BYTES + 5 * mem.ELEMENT_BYTES["list"]) * n, n):
+        return _matched(frame, written)
+    yield
+
+
+def _matched(frame, written):
     if isinstance(written, ValuesCall):
         # (do.call()'s values are the call's own arguments, R 4.5.3: is.numeric(do.call("f", list(1))[[2]]) is
         # TRUE)
@@ -295,7 +304,6 @@ def match_call(sess, call):
             # f(x = 1, , 3))
             out.extend((f, a) for (_, a), p in zip(actuals, plan) if p == f and a is not MISSING)
     return Lang(written.fn, out)
-    yield
 
 
 def unbound(sess, var):

@@ -3,38 +3,37 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 
 // What no condition handler of R's catches in Rill (lib/_rill/conditions.py, eval.py), because it is Rill's own limit and
-// R would go on: a refusal, and the error for a function or variable R has and Rill doesn't. Each program stops there,
+// R would go on: a refusal, and the error for a function or variable R has and Rill doesn't (socketSelect(): a browser has no sockets). Each program stops there,
 // with what it printed before (its second column) and the message (its third) on stderr; no handler, no finally
 // expression and no on.exit() runs. The handled conditions themselves are the corpus's (rill-tests/conditions/).
 
 const CLI = __dirname + "/../src/cli.js";
 const ROOT = __dirname + "/../..";
 const PROGRAMS: [string, string, string][] = [
- ["cat(\"a\\n\"); tryCatch(tapply(1, 1, sum), error = function(e) \"fallback\")\n", "a\n", "could not find function \"tapply\" (R has it: not implemented in Sagebrush yet)"],
- ["tryCatch(tapply, error = function(e) \"fallback\")\n", "", "object 'tapply' not found (R has it: not implemented in Sagebrush yet)"],
- ["r <- try(tapply(1, 1, sum), silent = TRUE); cat(\"after\\n\")\n", "", "could not find function \"tapply\" (R has it"],
+ ["cat(\"a\\n\"); tryCatch(socketSelect(1, 1, sum), error = function(e) \"fallback\")\n", "a\n", "could not find function \"socketSelect\" (R has it: not implemented in Sagebrush yet)"],
+ ["tryCatch(socketSelect, error = function(e) \"fallback\")\n", "", "object 'socketSelect' not found (R has it: not implemented in Sagebrush yet)"],
+ ["r <- try(socketSelect(1, 1, sum), silent = TRUE); cat(\"after\\n\")\n", "", "could not find function \"socketSelect\" (R has it"],
  ["x <- 1:3; tryCatch({ body(x) <- 2; x }, error = function(e) \"fallback\")\n", "", "could not find function \"body<-\" (R has it"],
- ["tryCatch(sapply(\"a\", \"tapply\", pattern = \"a\", replacement = \"b\"), error = function(e) \"fallback\")\n", "", "could not find function \"tapply\" (R has it"],
- ["f <- function() { on.exit(return(\"exit\")); tapply(1, 1, sum) }; f()\n", "", "could not find function \"tapply\" (R has it"],
- ["suppressPackageStartupMessages(library(dplyr)); tryCatch(mutate(data.frame(a = \"a\"), b = tapply(1, 1, sum)), error = function(e) \"fallback\")\n", "", "could not find function \"tapply\" (R has it"],
+ ["tryCatch(sapply(\"a\", \"socketSelect\", pattern = \"a\", replacement = \"b\"), error = function(e) \"fallback\")\n", "", "could not find function \"socketSelect\" (R has it"],
+ ["f <- function() { on.exit(return(\"exit\")); socketSelect(1, 1, sum) }; f()\n", "", "could not find function \"socketSelect\" (R has it"],
+ ["suppressPackageStartupMessages(library(dplyr)); tryCatch(mutate(data.frame(a = \"a\"), b = socketSelect(1, 1, sum)), error = function(e) \"fallback\")\n", "", "could not find function \"socketSelect\" (R has it"],
  ["tryCatch(try(stop(\"x\"), outFile = stdout()), error = function(e) \"fallback\")\n", "", "doesn't support try(outFile =)"],
- ["tryCatch({ cat(\"a\\n\"); tapply(1, 1, sum) }, error = function(e) \"E\", warning = function(w) \"W\", condition = function(c) \"C\", finally = cat(\"fin\\n\"))\n", "a\n", "could not find function \"tapply\" (R has it"],
+ ["tryCatch({ cat(\"a\\n\"); socketSelect(1, 1, sum) }, error = function(e) \"E\", warning = function(w) \"W\", condition = function(c) \"C\", finally = cat(\"fin\\n\"))\n", "a\n", "could not find function \"socketSelect\" (R has it"],
  ["tryCatch({ cat(\"a\\n\"); try(1, outFile = stdout()) }, error = function(e) \"E\", warning = function(w) \"W\", condition = function(c) \"C\", finally = cat(\"fin\\n\"))\n", "a\n", "doesn't support try(outFile =)"],
  ["tryCatch(tryCatch(stop(\"a\"), error = function(e) try(1, outFile = stdout()), finally = cat(\"fin\\n\")), error = function(e) \"E\", warning = function(w) \"W\", condition = function(c) \"C\")\n", "", "doesn't support try(outFile =)"],
  ["tryCatch(tryCatch(1, finally = { cat(\"fin\\n\"); try(1, outFile = stdout()) }), error = function(e) \"E\", warning = function(w) \"W\", condition = function(c) \"C\")\n", "fin\n", "doesn't support try(outFile =)"],
  ["f <- function() { on.exit(cat(\"exit\\n\")); try(1, outFile = stdout()) }; tryCatch(f(), error = function(e) \"E\", warning = function(w) \"W\", condition = function(c) \"C\")\n", "", "doesn't support try(outFile =)"],
- ["tryCatch(stop(\"a\"), function(e) 1)\n", "", "doesn't support tryCatch() with an unnamed handler"],
  ["f <- function(n) f(n + 1); tryCatch(f(1), stackOverflowError = function(e) \"S\")\n", "", "nested too deeply"],
  ["tryCatch({ cat(\"a\\n\"); simpleError(try(1, outFile = stdout())) }, error = function(e) \"E\", condition = function(c) \"C\", finally = cat(\"fin\\n\"))\n", "a\n", "doesn't support try(outFile =)"],
- ["tryCatch(stop(\"a\", tapply(1, 1, sum)), error = function(e) \"E\", condition = function(c) \"C\", finally = cat(\"fin\\n\"))\n", "", "could not find function \"tapply\" (R has it"],
+ ["tryCatch(stop(\"a\", socketSelect(1, 1, sum)), error = function(e) \"E\", condition = function(c) \"C\", finally = cat(\"fin\\n\"))\n", "", "could not find function \"socketSelect\" (R has it"],
  ["tryCatch(warning(simpleWarning(\"a\"), immediate. = TRUE), condition = function(e) \"E\", finally = cat(\"fin\\n\"))\n", "", "doesn't support warning(immediate. = TRUE)"],
  ["withCallingHandlers({ cat(\"a\\n\"); try(1, outFile = stdout()) }, error = function(e) cat(\"E\\n\"), warning = function(w) cat(\"W\\n\"), message = function(m) cat(\"M\\n\"), condition = function(c) cat(\"C\\n\"))\n", "a\n", "doesn't support try(outFile =)"],
- ["withCallingHandlers({ cat(\"a\\n\"); tapply(1, 1, sum) }, error = function(e) cat(\"E\\n\"), warning = function(w) cat(\"W\\n\"), message = function(m) cat(\"M\\n\"), condition = function(c) cat(\"C\\n\"))\n", "a\n", "could not find function \"tapply\" (R has it"],
- ["withRestarts(withCallingHandlers(tapply(1, 1, sum), condition = function(c) invokeRestart(\"r\")), r = function() \"R\")\n", "", "could not find function \"tapply\" (R has it"],
+ ["withCallingHandlers({ cat(\"a\\n\"); socketSelect(1, 1, sum) }, error = function(e) cat(\"E\\n\"), warning = function(w) cat(\"W\\n\"), message = function(m) cat(\"M\\n\"), condition = function(c) cat(\"C\\n\"))\n", "a\n", "could not find function \"socketSelect\" (R has it"],
+ ["withRestarts(withCallingHandlers(socketSelect(1, 1, sum), condition = function(c) invokeRestart(\"r\")), r = function() \"R\")\n", "", "could not find function \"socketSelect\" (R has it"],
  ["f <- function() { on.exit(cat(\"exit\\n\")); try(1, outFile = stdout()) }; tryCatch(withRestarts(withCallingHandlers(f(), condition = function(c) invokeRestart(\"r\")), r = function() \"R\"), finally = cat(\"fin\\n\"))\n", "", "doesn't support try(outFile =)"],
  ["withRestarts(invokeRestart(\"r\"), r = function() try(1, outFile = stdout())); cat(\"no\\n\")\n", "", "doesn't support try(outFile =)"],
  ["f <- function() warning(\"w\"); withCallingHandlers(f(), warning = function(w) try(1, outFile = stdout()), condition = function(c) cat(\"C\\n\"))\n", "", "doesn't support try(outFile =)"],
- ["tryCatch(withCallingHandlers(as.integer(\"w\"), warning = function(w) tapply(1, 1, sum)), condition = function(c) \"C\", finally = cat(\"fin\\n\"))\n", "", "could not find function \"tapply\" (R has it"],
+ ["tryCatch(withCallingHandlers(as.integer(\"w\"), warning = function(w) socketSelect(1, 1, sum)), condition = function(c) \"C\", finally = cat(\"fin\\n\"))\n", "", "could not find function \"socketSelect\" (R has it"],
  ["f <- function(n) f(n + 1); withCallingHandlers(f(1), error = function(e) cat(\"E\\n\"))\n", "", "calls nested too deeply"],
  ["withRestarts(withCallingHandlers(numeric(1e12), error = function(e) cat(\"E\\n\"), warning = function(w) cat(\"W\\n\"), message = function(m) cat(\"M\\n\"), condition = function(c) cat(\"C\\n\"), error = function(e) invokeRestart(\"r\")), r = function() \"R\")\n", "", "cannot allocate vector of size"],
  ["tryCatch({ cat(\"a\\n\"); eval(quote({ on.exit(cat(\"exit\\n\")); numeric(1e12) })) }, error = function(e) \"E\", condition = function(c) \"C\", finally = cat(\"fin\\n\"))\n", "a\n", "cannot allocate vector of size"],
@@ -42,10 +41,8 @@ const PROGRAMS: [string, string, string][] = [
  ["tryCatch(stop(\"a\"), error = function(e) eval(quote(numeric(1e12))), finally = cat(\"fin\\n\"))\n", "", "cannot allocate vector of size"],
  ["f <- function(n) eval(quote(f(n + 1))); tryCatch(f(1), stackOverflowError = function(e) \"S\")\n", "", "nested too deeply"],
  ["f <- function(n) tryCatch(eval(quote(f(n + 1))), warning = function(w) 1); f(1)\n", "", "nested too deeply"],
- ["tryCatch(eval(quote({ on.exit(cat(\"exit\\n\")); tapply(1, 1, sum) })), error = function(e) \"E\", condition = function(c) \"C\", finally = cat(\"fin\\n\"))\n", "", "could not find function \"tapply\" (R has it"],
+ ["tryCatch(eval(quote({ on.exit(cat(\"exit\\n\")); socketSelect(1, 1, sum) })), error = function(e) \"E\", condition = function(c) \"C\", finally = cat(\"fin\\n\"))\n", "", "could not find function \"socketSelect\" (R has it"],
  ["tryCatch(eval(parse(text = \"try(1, outFile = stdout())\")), error = function(e) \"E\", condition = function(c) \"C\", finally = cat(\"fin\\n\"))\n", "", "doesn't support try(outFile =)"],
- ["withCallingHandlers(1, function(w) 1)\n", "", "doesn't support withCallingHandlers() with an unnamed handler"],
- ["withRestarts(1, function(w) 1)\n", "", "doesn't support withRestarts() with an unnamed restart"],
  ["withRestarts(1, r = \"f\")\n", "", "doesn't support withRestarts() with a restart that isn't a function of the program's"],
  ["tryCatch(withRestarts(invokeRestart(\"r\", 1), r = function() 5), error = function(e) conditionMessage(e))\n", "", "doesn't support a restart invoked with arguments its function doesn't take"]
 ];
@@ -59,10 +56,20 @@ const REFUSED: [string, string, string][] = [
  ["e <- tryCatch(stop(\"a\"), error = function(e) e); conditionMessage(e); is.null(conditionCall(e)); conditionCall(e)\n", "[1] \"a\"\n[1] FALSE\n", "doesn't support printing this value"],
  ["e <- tryCatch(stop(\"a\"), error = function(e) e); e\n", "", "a call of its own code"],
  ["e <- tryCatch(stop(\"a\"), error = function(e) e); as.character(e)\n", "", "a call of its own code"],
+ ["conditionMessage.mine <- function(c) \"own\"; e <- errorCondition(\"a\", class = \"mine\", call = NULL); print(e)\n", "", "doesn't support printing a condition with a conditionMessage() method of the user's own"],
+ ["conditionMessage.mine <- function(c) \"own\"; e <- errorCondition(\"a\", class = \"mine\", call = NULL); e\n", "", "doesn't support printing a condition with a conditionMessage() method of the user's own"],
+ ["conditionMessage.mine <- function(c) \"own\"; e <- errorCondition(\"a\", class = \"mine\", call = NULL); list(e)\n", "[[1]]\n", "doesn't support printing a condition with a conditionMessage() method of the user's own"],
+ ["conditionMessage.mine <- function(c) \"own\"; e <- errorCondition(\"a\", class = \"mine\", call = NULL); r <- try(stop(e), silent = TRUE); r\n", "", "doesn't support printing a condition with a conditionMessage() method of the user's own"],
+ ["conditionCall.condition <- function(c) NULL; simpleError(\"a\")\n", "", "doesn't support printing a condition with a conditionCall() method of the user's own"],
+ ["f <- function() { conditionMessage.mine <- function(c) \"own\"; print(errorCondition(\"a\", class = \"mine\")) }; f()\n", "", "doesn't support printing a condition with a conditionMessage() method of the user's own"],
  ["e <- tryCatch(stop(\"a\"), error = function(e) e); stop(e)\n", "", "a call of its own code"],
  ["e <- tryCatch(stop(\"a\"), error = function(e) e); identical(conditionCall(e), conditionCall(e))\n", "", "doesn't support identical() of this kind of value"],
  ["simpleError(stop(\"a\"))\n", "", "Error: a\n"],
  ["sapply(\"a\", stop)\n", "", "Error: a\n"],
+ ["z <- quote(function(x) x); z[[4]] <- 1; r <- eval(z); r(3); r\n", "[1] 3\n", "doesn't support showing a function made from a call with a fourth part"],
+ ["z <- quote(function(x) x); z[[4]] <- 1; r <- eval(z); r(3); deparse(r)\n", "[1] 3\n", "doesn't support showing a function made from a call with a fourth part"],
+ ["z <- quote(function(x) x); z[[4]] <- 1; r <- eval(z); r(3); list(r)\n", "[1] 3\n[[1]]\n", "doesn't support showing a function made from a call with a fourth part"],
+ ["z <- quote(function(x) x); z[[4]] <- 1; r <- eval(z); r(3); bquote(g(.(r)))\n", "[1] 3\n", "doesn't support showing a function made from a call with a fourth part"],
  ["withRestarts(computeRestarts()[[1]]$exit, r = function() 1)\n", "", "doesn't support printing this value"],
  ["withCallingHandlers(warning(\"a\"), warning = function(w) print(computeRestarts()[[1]]$handler))\n", "", "doesn't support printing this value"],
  ["f <- function() stop(\"a\"); withCallingHandlers(f(), error = function(e) stop(\"b\"))\n", "", "Error: b\n"],
@@ -232,7 +239,7 @@ print(json.dumps([want, points, bad[:4]]))
   assert.deepEqual(bad, []);
 });
 
-test("deparse(), bquote(splice =), as.expression(), c(), do.call() and parse() reserve what they build", () => {
+test("calls, conditions and their texts reserve what they build, and are refused where it is too much", () => {
   const r = spawnSync("python3", ["-I", "-B", "-c", `
 import json, sys, tracemalloc
 sys.path.insert(0, "lib")
@@ -244,7 +251,20 @@ for setup, src in (
         ("x <- 1:30000", "r <- bquote(f(..(x), ..(x), ..(x), ..(x), ..(x), ..(x), ..(x), ..(x), ..(x), ..(x)), splice = TRUE)"),
         ("x <- 1:300000", "r <- as.expression(x)"), ("x <- 1:300000", "r <- c(quote(a), x)"),
         ("x <- as.list(1:200000)", "r <- do.call(list, x)"),
-        ('x <- paste(rep("a", 100000), collapse = "+")', "r <- parse(text = x)")):
+        ('x <- paste(rep("a", 100000), collapse = "+")', "r <- parse(text = x)"),
+        ("x <- as.list(1:20000); f <- function(...) substitute(list(%s))" % ", ".join(["..."] * 100), "r <- do.call(f, x)"),
+        ("x <- as.list(1:80000); f <- function(...) match.call()", "r <- do.call(f, x)"),
+        ("x <- as.list(1:200000)", "r <- as.call(x)"), ("z <- as.call(rep(list(quote(a)), 1400000))", "r <- as.list(z)"),
+        ("z <- as.call(rep(list(quote(a)), 200000))", "z[[3]] <- 1"), ("z <- as.call(rep(list(quote(a)), 200000))", "r <- z[-1]"),
+        ("z <- as.call(rep(list(quote(a)), 200000))", "r <- c(z, 1:120000)"),
+        ("z <- quote(f(a))", "z[600000] <- 1"), ("z <- quote(f(a = 1))", "z[[600000]] <- 1"), ("z <- expression(a)", "z[900000] <- list(1)"),
+        ("z <- quote(f(a)); i <- 1:400000", "r <- z[i]"), ("z <- expression(a); i <- rep(TRUE, 600000)", "r <- z[i]"),
+        ("z <- quote(f(a)); i <- 1:200000", "z[i] <- i"),
+        ('m <- simpleMessage(rep(paste(rep("a", 100000), collapse = ""), 120))', "print(m)"),
+        ('m <- simpleMessage(rep(paste(rep("a", 100000), collapse = ""), 120))', "message(m)"),
+        ('m <- simpleError(paste(rep("a", 12000000), collapse = ""))', "r <- as.character(m)"),
+        ('m <- simpleError(paste(rep("a", 12000000), collapse = ""))', "r <- try(stop(m), silent = TRUE)"),
+        ('x <- paste(rep("a\\n", 1500000), collapse = "")', "r <- deparse(x)")):
     row = [src]
     for allowed in (1 << 40, 40 << 20):
         out = []
@@ -263,7 +283,7 @@ for setup, src in (
         used = tracemalloc.get_traced_memory()[1]
         tracemalloc.stop()
         mem.Reservation.__enter__ = real
-        row += [out[0][:29] if out else "", used <= max(peak[0], 1 << 20) if allowed == 1 << 40 else used <= allowed]
+        row += [out[0][:29] if out and out[0].startswith("Error") else "", used <= max(peak[0], 1 << 20) if allowed == 1 << 40 else used <= allowed]
     rows.append(row)
 print(json.dumps(rows))
 `], { cwd: ROOT, encoding: "utf8", timeout: 280000 });

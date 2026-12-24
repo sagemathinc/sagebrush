@@ -8,7 +8,7 @@ plain name), so search() lists it at its position."""
 import collections
 
 from .eval import DATASETS, NotSupported, RError, _Promise, force_arg, LazyArg, plain_error
-from .values import NULL, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, lgl
+from .values import NULL, RBuiltin, RClosure, REnv, RList, RPairlist, RVector, Sym, chr_, lgl
 
 
 class Database:
@@ -201,7 +201,7 @@ def position(sess, x, call, what):
         return plain_error(message)
     if x is NULL:
         raise error("using 'as.environment(NULL)' is defunct")
-    if isinstance(x, RList):
+    if isinstance(x, RList) and not isinstance(x, RPairlist):
         return envs.as_environment(sess, call, [(None, x)]).frame
     if not isinstance(x, RVector) or x.type not in ("integer", "double", "character"):
         raise error("invalid object for 'as.environment'")

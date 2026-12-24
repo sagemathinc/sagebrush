@@ -1022,6 +1022,8 @@ class Session:
                         if i < len(e.args):
                             konts.append(("brace", e, i + 1))
                             expr, mode = e.args[i][1], "eval"
+                            if expr is MISSING:
+                                raise RError("argument is missing, with no default")
                             continue
                     elif kind == "andand":
                         _, e, stage, left = k
@@ -1343,7 +1345,10 @@ class Session:
                 return not frame.dots
             index = _dot_index(name)
             if index is not None:
-                if frame.dots is None or index > len(frame.dots):
+                if frame.dots is None:
+                    # (R 4.5.3: ..1 in a function without ... is an error when it is read, no missing argument)
+                    return False
+                if index > len(frame.dots):
                     return True
                 value = frame.dots[index - 1][1]
             else:
@@ -1725,7 +1730,7 @@ class Session:
         if name == "function":
             if self.scopes or self.data_columns is not None:
                 raise NotSupported("a closure created inside a data environment")
-            if len(args) != 2 or not isinstance(args[0][1], Formals):
+            if len(args) < 2 or not isinstance(args[0][1], Formals):
                 if len(args) > 1 and isinstance(args[0][1], RPairlist):
                     raise RError('invalid formal argument list for "function"')
                 raise NotSupported("this function definition")
@@ -1813,12 +1818,12 @@ class Session:
                 self.depth -= 1
                 return "return", None, NULL
             konts.append(("brace", e, 1))
-            return "eval", args[0][1], None
+            return "eval", _control_arg(e, 0), None
         if name in ("&&", "||"):
             if len(args) != 2:
                 raise RError("'%s' operator requires 2 arguments" % name, e)
             konts.append(("andand", e, 1, None))
-            return "eval", args[0][1], None
+            return "eval", _control_arg(e, 0), None
         return self._find_function(e, self.frame, konts, None, False)
 
     def _enter_builtin(self, name, e, konts):
@@ -1828,7 +1833,11 @@ class Session:
             raise NotSupported("%s() called inside a user closure" % name)
         written = e
         f = self.function(name, e)
-        args = self._expand_dots(e.args, builtin=name not in SUBSCRIPTS)
+        args = e.args if name == "expression" else self._expand_dots(e.args, builtin=name not in SUBSCRIPTS)
+        if name == "alist":
+            # (it and expression() keep ... as it is written, whatever is in it, but alist() stops where there is no
+            # ... to look in: R 4.5.3, rill-tests/lang/test_15.R)
+            args = e.args
         if args != e.args:
             # (still named as its caller wrote it: l <- lapply; f <- function(...) l(...) is "Calls: f -> l -> FUN";
             # and the expanded call keeps the call as written, which an error raised while its arguments run names:
@@ -1843,6 +1852,9 @@ class Session:
         if name == "$":
             if len(args) != 2:
                 raise NotSupported("$ with these arguments")
+            if type(args[1][1]) is RVector and args[1][1].type != "character":
+                # (before x is evaluated, R 4.5.3)
+                raise RError("invalid subscript type '%s'" % args[1][1].type, e)
             konts.append(("dollar", e, f))
             return "eval", args[0][1], None
         # (a call's shape is checked before any argument is evaluated, so neither R's matching error nor a
@@ -1854,6 +1866,9 @@ class Session:
             if v is MISSING and name not in EMPTY_ARGS and not colon:
                 raise NotSupported("an empty argument")
         sig = self.formals.get(name)
+        if len(args) != 2 and name == "%in%":
+            from .args import Closure
+            sig = Closure("x", "table")
         plan = None
         try:
             if sig is not None:
@@ -2077,6 +2092,11 @@ class Session:
             v = apply_method(self, name, e, args)
             if v is not None:
                 return v
+        if len(args) != 2 and name in _COUNTED and not (len(args) == 1 and name in ("+", "-")):
+            from .language import wrong_count
+            v = wrong_count(self, f, name, e, args)
+            if v is not None:
+                return v
         # (plain: whether every argument is a vector without attributes, which none of the checks below is about)
         plain = True
         for _, v in args:
@@ -2214,7 +2234,7 @@ def _function_call(call):
     (R's pairlist, NULL if there are none: the evaluator's Formals case), the body, and its srcref, which Rscript leaves
     NULL (R 4.5.3: with `function` <- function(a, b) 42, function(x) x is "Error in function(x) x : unused argument
     (NULL)").  It deparses as call does (fmt)."""
-    if len(call.args) != 2 or not isinstance(call.args[0][1], Formals):
+    if len(call.args) != 2 or type(call.args[0][1]) is not Formals:
         return call
     return Lang(call.fn, call.args + [(None, NULL)])
 
@@ -2461,6 +2481,8 @@ def as_name(v):
 
 _ARRAY_OPS = frozenset(("+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|"))
 _ARRAY_GUARDED = _ARRAY_OPS
+# (the operators whose number of arguments language.wrong_count() checks)
+_COUNTED = frozenset(("+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|", "%*%", "%in%"))
 
 
 def _is_plain_array(v):

@@ -15,10 +15,12 @@ use crate::nmod::{mul_shoup, Modulus};
 
 mod fast;
 mod hessenberg;
+mod wide;
 
 pub use fast::{product_peak, reset_fast_product, with_fast_product};
 #[cfg(feature = "test-hooks")]
 pub use fast::{fast_allowance_left, fast_n0, fast_product_state, leave_fast_product_state, set_fast_n0};
+pub use wide::{mul_wide, wide_peak_bytes, wide_primes};
 
 /// P A = L U modulo p: L lower triangular (the pivots on its diagonal),
 /// U unit upper triangular, stored together in `a`; row i of P A is row

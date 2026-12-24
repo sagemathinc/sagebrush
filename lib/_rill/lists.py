@@ -38,10 +38,11 @@ def _only_names(v, what, simple_list=False):
     condition, whose $ and [[ extract a plain list element."""
     if v.attrs and set(v.attrs) != {"names"}:
         cls = v.attrs.get("class")
+        if simple_list and cls is not None and "condition" in cls.data:
+            return
         if simple_list and set(v.attrs) == {"names", "class"} and cls is not None and list(cls.data) in PLAIN_CLASSES:
             return
-        if simple_list and cls is not None and (list(cls.data) == ["warnings"] or "condition" in cls.data or
-                                               list(cls.data) == ["restart"]):
+        if simple_list and cls is not None and list(cls.data) in (["warnings"], ["restart"]):
             return
         if simple_list:
             # (a list with attributes or a class of the user's own, plan80 family 4: its $ and [[ are a plain list's
@@ -243,7 +244,7 @@ def dollar_list(x, call):
         x = without_dim(x)
     cls = x.attrs.get("class") if x.attrs else None
     if not (cls is not None and set(x.attrs) <= {"names", "class"} and
-            set(cls.data) <= {"lm", "summary.lm", "qr", "eigen", "summary.table"}):
+            set(getattr(cls.data, "known", cls.data)) <= {"lm", "summary.lm", "qr", "eigen", "summary.table"}):
         _only_names(x, "$", simple_list=True)
     f = call.args[1][1]
     if isinstance(f, Sym):

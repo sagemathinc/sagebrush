@@ -119,8 +119,8 @@ def _sum_steps(sess, callback, call, args, what, by_row, mean):
     """x forced first, then (once x is an array) dims, then na.rm, as R's closures force them, on the evaluator's own
     stack (Callback)."""
     a = dict(args)
-    # (R 4.5.3 forces x there: an error in it is under "Calls: colSums -> is.data.frame -> f", and one without a call of
-    # its own names a call R's own code makes)
+    # (an error in x keeps its own call; without one it is a plain "Error: ", since the call R 4.5.3 names there isn't the
+    # program's: rill-tests/lang, conditions)
     callback.frame_call, callback.frame_names, callback.depth = PLAIN, (getattr(call, "alias", None) or what, INNER), 2
     x = yield from _forced(a.get("x"))
     if isinstance(x, RVector) and x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) > 2:

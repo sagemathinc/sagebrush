@@ -141,7 +141,7 @@ NAME_BYTES = 10000
 
 
 def check_name(name, call):
-    if len(name) > NAME_BYTES // 4 and len(name.encode("utf-8", "surrogatepass")) > NAME_BYTES:
+    if len(name) > NAME_BYTES // 4 and (len(name) > NAME_BYTES or len(name.encode("utf-8", "surrogatepass")) > NAME_BYTES):
         from .eval import RError
         raise RError("variable names are limited to %d bytes" % NAME_BYTES, call)
 
@@ -313,6 +313,12 @@ class Formals:
 
     def __repr__(self):
         return "Formals(%r)" % (self.items,)
+
+
+class BareFormals(Formals):
+    """The formals of a `function` call of three parts, one without the fourth that a function literal has (its source
+    reference): z <- quote(function(a) 1); z[[4]] <- NULL has length 3, R 4.5.3."""
+    __slots__ = ()
 
 
 class Placeholder:

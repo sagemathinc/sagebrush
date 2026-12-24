@@ -114,7 +114,8 @@ def _shown_message(e):
     m = e.message
     if len(m) > 240:
         limit = 993 if e.call is None or is_plain(e.call) else 991
-        b = m.encode("utf-8", "surrogatepass")
+        # (a character is a byte at least)
+        b = m[:limit + 1].encode("utf-8", "surrogatepass")
         if len(b) > limit:
             return b[:limit].decode("utf-8", "ignore")
     return m.removesuffix("\n")
@@ -250,7 +251,9 @@ def call_context(sess, err, konts):
     if err.message == NESTED_TOO_DEEPLY:
         return
     if err.call is None and not err.no_call and not err.callless and not err.bare:
-        if not err.message.startswith("object '"):
+        if not err.message.startswith("object '") and not (sess.frame is not None and err.message.endswith(
+                '" is missing, with no default')):
+            # (a missing argument is its own function's: R 4.5.3)
             err.call = _handling_call(konts)
         if err.call is None and sess._in_eval():
             from .evalenv import own_context

@@ -18,7 +18,7 @@ Where R's error names a call inside its own code, the error here names none ("Er
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, ShownCall, Sym, cplx_parts, has_class
+from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, RExpr, RList, RPairlist, RVector, ShownCall, Sym, cplx_parts, has_class
 
 # (an element's text made from its parts: refused past this many, a list shared many times over deparses to more)
 _PARTS = 100000
@@ -85,7 +85,7 @@ def _deparsed(v, budget):
             put("NULL")
         elif isinstance(v, Sym):
             put(fmt.deparse_symbol(v.name))
-        elif isinstance(v, RList) and _plain(v):
+        elif type(v) is RList and _plain(v):
             budget[0] -= len(v.data) + 1
             if budget[0] < 0:
                 raise _Keep
@@ -158,13 +158,13 @@ def element_text(v, budget):
         e = v.data[0]
         return e if v.type == "character" else "NA" if e is None else _single(e, v.type)
     if isinstance(v, Sym):
-        return v.name
-    if isinstance(v, Lang) and v.attrs is None:
-        lines = fmt.deparse_lines(v, cutoff=_LINE)
-        if any(fmt.UNSHOWN in x for x in lines) and fmt.unshown(fmt.pieces(v, False)):
-            raise NotSupported("the text of this call in a list")
-        if len(lines) == 1:
-            return lines[0]
+        # (as deparse() writes it: "`+`", "`a b`", R 4.5.3)
+        return fmt.deparse_symbol(v.name)
+    if v is MISSING:
+        return ""
+    if isinstance(v, (Lang, RExpr, RPairlist)):
+        from .language import part_text
+        return part_text(v, "list")
     return _deparsed(v, budget)
 
 
@@ -187,7 +187,8 @@ def numbers_of(sess, x, to, call=None, names=False):
     from .access import _to
     for v in x.data:
         if not isinstance(v, (RVector, RList)) or len(v.data) > 1:
-            raise RError("'list' object cannot be coerced to type '%s'" % to, call)
+            raise RError("'%s' object cannot be coerced to type '%s'" % (
+                "pairlist" if isinstance(x, RPairlist) else "list", to), call)
     n = len(x.data)
     with mem.reserve(n, to):
         out = []
@@ -1005,7 +1006,7 @@ def operand(sess, name, f, e, args, before, refusal):
                 if g is not None:
                     _by_function[id(g)] = k
             name = _by_function.get(id(f))
-    if type(args[0][1]) is not RList and isinstance(args[0][1], RList):
+    if type(args[0][1]) not in (RList, RPairlist) and isinstance(args[0][1], RList):
         from .framecol import apply
         v = _named(e, lambda: apply(sess, name, f, e, args))
         if v is None:

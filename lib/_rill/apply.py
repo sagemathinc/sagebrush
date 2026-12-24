@@ -819,6 +819,11 @@ def _reduce(sess, call, vals, callback):
     positions = iter(range(len(x) - 1, -1, -1) if right else range(len(x)))
     written = [e for _, e in REDUCE_ARGS[right].args]
     total = (yield from _force(vals["init"], call)) if init else _element_at(x, next(positions))
+    if accumulate:
+        # (a result of one element, at least, for each: admitted at the start, not held, since every operation of the
+        # function would then read the host's memory)
+        with mem.reserve(n, "list", extra_bytes=mem.PART_BYTES * n):
+            pass
     with mem.reserve(n if accumulate else 0, "list"):
         totals = [NULL] * n if accumulate else None
         if accumulate:

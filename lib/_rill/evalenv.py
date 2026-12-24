@@ -215,7 +215,12 @@ def _run(sess, expr, frame, data, call):
         return NULL if isinstance(expr, RExpr) else expr
     sess.eval_used = True
     n = len(data.data) if data is not None else 0
-    with mem.reserve(n, "character", (len(expr.data) if isinstance(expr, RExpr) else 0, "list")):
+    parts = len(expr.data) if isinstance(expr, RExpr) else 0
+    # (an expression vector's elements as the arguments of one call: admitted here, not held while they run, which would
+    # have every operation of theirs read the host's memory)
+    with mem.reserve(n, "character", extra_bytes=(mem.PAIR_BYTES + 2 * mem.ELEMENT_BYTES["list"]) * parts):
+        pass
+    with mem.reserve(n, "character", (parts, "list")):
         if data is not None:
             frame = _bound(sess, frame, data)
         env = REnv(frame) if isinstance(frame, HiddenFrame) else _env(frame)
