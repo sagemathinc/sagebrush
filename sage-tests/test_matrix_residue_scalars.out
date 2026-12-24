@@ -1,0 +1,365 @@
+matrix(ZZ, [[1, 2], [3, 4]]) * F(3) -> [3 6]; [2 5] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+F(3) * matrix(ZZ, [[1, 2], [3, 4]]) -> [3 6]; [2 5] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+matrix(ZZ, [[1, 2], [3, 4]]) / F(3) -> [5 3]; [1 6] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+matrix(ZZ, [[1, 2], [3, 4]]) + F(3) -> [4 2]; [3 0] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+F(3) + matrix(ZZ, [[1, 2], [3, 4]]) -> [4 2]; [3 0] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+matrix(ZZ, [[1, 2], [3, 4]]) - F(3) -> [5 2]; [3 1] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+F(3) - matrix(ZZ, [[1, 2], [3, 4]]) -> [2 5]; [4 6] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+matrix(ZZ, [[1, 2], [3, 4]]) * F(0) -> [0 0]; [0 0] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+F(0) * matrix(ZZ, [[1, 2], [3, 4]]) -> [0 0]; [0 0] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+matrix(ZZ, [[1, 2], [3, 4]]) / F(0) -> ZeroDivisionError
+matrix(ZZ, [[1, 2], [3, 4]]) + F(0) -> [1 2]; [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+F(0) + matrix(ZZ, [[1, 2], [3, 4]]) -> [1 2]; [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+matrix(ZZ, [[1, 2], [3, 4]]) - F(0) -> [1 2]; [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+F(0) - matrix(ZZ, [[1, 2], [3, 4]]) -> [6 5]; [4 3] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+matrix(ZZ, [[1, 2], [3, 4]]) * a -> [  a 2*a]; [3*a 4*a] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in a of size 7^2
+a * matrix(ZZ, [[1, 2], [3, 4]]) -> [  a 2*a]; [3*a 4*a] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in a of size 7^2
+matrix(ZZ, [[1, 2], [3, 4]]) / a -> [2*a + 5 4*a + 3]; [6*a + 1   a + 6] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in a of size 7^2
+matrix(ZZ, [[1, 2], [3, 4]]) + a -> [a + 1     2]; [    3 a + 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in a of size 7^2
+a + matrix(ZZ, [[1, 2], [3, 4]]) -> [a + 1     2]; [    3 a + 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in a of size 7^2
+matrix(ZZ, [[1, 2], [3, 4]]) - a -> [6*a + 1       2]; [      3 6*a + 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in a of size 7^2
+a - matrix(ZZ, [[1, 2], [3, 4]]) -> [a + 6     5]; [    4 a + 3] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in a of size 7^2
+matrix(ZZ, [[1, 2], [3, 4]]) * Mod(5, 6) -> [5 4]; [3 2] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+Mod(5, 6) * matrix(ZZ, [[1, 2], [3, 4]]) -> [5 4]; [3 2] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+matrix(ZZ, [[1, 2], [3, 4]]) / Mod(5, 6) -> [5 4]; [3 2] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+matrix(ZZ, [[1, 2], [3, 4]]) + Mod(5, 6) -> [0 2]; [3 3] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+Mod(5, 6) + matrix(ZZ, [[1, 2], [3, 4]]) -> [0 2]; [3 3] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+matrix(ZZ, [[1, 2], [3, 4]]) - Mod(5, 6) -> [2 2]; [3 5] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+Mod(5, 6) - matrix(ZZ, [[1, 2], [3, 4]]) -> [4 4]; [3 1] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+matrix(QQ, [[1/2, 2], [3, 4]]) * F(3) -> [5 6]; [2 5] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+F(3) * matrix(QQ, [[1/2, 2], [3, 4]]) -> [5 6]; [2 5] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+matrix(QQ, [[1/2, 2], [3, 4]]) / F(3) -> [6 3]; [1 6] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+matrix(QQ, [[1/2, 2], [3, 4]]) + F(3) -> TypeError
+F(3) + matrix(QQ, [[1/2, 2], [3, 4]]) -> TypeError
+matrix(QQ, [[1/2, 2], [3, 4]]) - F(3) -> TypeError
+F(3) - matrix(QQ, [[1/2, 2], [3, 4]]) -> TypeError
+matrix(QQ, [[1/2, 2], [3, 4]]) * F(0) -> [0 0]; [0 0] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+F(0) * matrix(QQ, [[1/2, 2], [3, 4]]) -> [0 0]; [0 0] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+matrix(QQ, [[1/2, 2], [3, 4]]) / F(0) -> ZeroDivisionError
+matrix(QQ, [[1/2, 2], [3, 4]]) + F(0) -> TypeError
+F(0) + matrix(QQ, [[1/2, 2], [3, 4]]) -> TypeError
+matrix(QQ, [[1/2, 2], [3, 4]]) - F(0) -> TypeError
+F(0) - matrix(QQ, [[1/2, 2], [3, 4]]) -> TypeError
+matrix(QQ, [[1/2, 2], [3, 4]]) * a -> [4*a 2*a]; [3*a 4*a] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in a of size 7^2
+a * matrix(QQ, [[1/2, 2], [3, 4]]) -> [4*a 2*a]; [3*a 4*a] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in a of size 7^2
+matrix(QQ, [[1/2, 2], [3, 4]]) / a -> [  a + 6 4*a + 3]; [6*a + 1   a + 6] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in a of size 7^2
+matrix(QQ, [[1/2, 2], [3, 4]]) + a -> TypeError
+a + matrix(QQ, [[1/2, 2], [3, 4]]) -> TypeError
+matrix(QQ, [[1/2, 2], [3, 4]]) - a -> TypeError
+a - matrix(QQ, [[1/2, 2], [3, 4]]) -> TypeError
+matrix(QQ, [[1/2, 2], [3, 4]]) * Mod(5, 6) -> TypeError
+Mod(5, 6) * matrix(QQ, [[1/2, 2], [3, 4]]) -> TypeError
+matrix(QQ, [[1/2, 2], [3, 4]]) / Mod(5, 6) -> TypeError
+matrix(QQ, [[1/2, 2], [3, 4]]) + Mod(5, 6) -> TypeError
+Mod(5, 6) + matrix(QQ, [[1/2, 2], [3, 4]]) -> TypeError
+matrix(QQ, [[1/2, 2], [3, 4]]) - Mod(5, 6) -> TypeError
+Mod(5, 6) - matrix(QQ, [[1/2, 2], [3, 4]]) -> TypeError
+matrix(QQ, [[1/7, 2]]) * F(3) -> ZeroDivisionError
+F(3) * matrix(QQ, [[1/7, 2]]) -> ZeroDivisionError
+matrix(QQ, [[1/7, 2]]) / F(3) -> ZeroDivisionError
+matrix(QQ, [[1/7, 2]]) + F(3) -> TypeError
+F(3) + matrix(QQ, [[1/7, 2]]) -> TypeError
+matrix(QQ, [[1/7, 2]]) - F(3) -> TypeError
+F(3) - matrix(QQ, [[1/7, 2]]) -> TypeError
+matrix(QQ, [[1/7, 2]]) * F(0) -> ZeroDivisionError
+F(0) * matrix(QQ, [[1/7, 2]]) -> ZeroDivisionError
+matrix(QQ, [[1/7, 2]]) / F(0) -> ZeroDivisionError
+matrix(QQ, [[1/7, 2]]) + F(0) -> TypeError
+F(0) + matrix(QQ, [[1/7, 2]]) -> TypeError
+matrix(QQ, [[1/7, 2]]) - F(0) -> TypeError
+F(0) - matrix(QQ, [[1/7, 2]]) -> TypeError
+matrix(QQ, [[1/7, 2]]) * a -> ZeroDivisionError
+a * matrix(QQ, [[1/7, 2]]) -> ZeroDivisionError
+matrix(QQ, [[1/7, 2]]) / a -> ZeroDivisionError
+matrix(QQ, [[1/7, 2]]) + a -> TypeError
+a + matrix(QQ, [[1/7, 2]]) -> TypeError
+matrix(QQ, [[1/7, 2]]) - a -> TypeError
+a - matrix(QQ, [[1/7, 2]]) -> TypeError
+matrix(QQ, [[1/7, 2]]) * Mod(5, 6) -> TypeError
+Mod(5, 6) * matrix(QQ, [[1/7, 2]]) -> TypeError
+matrix(QQ, [[1/7, 2]]) / Mod(5, 6) -> TypeError
+matrix(QQ, [[1/7, 2]]) + Mod(5, 6) -> TypeError
+Mod(5, 6) + matrix(QQ, [[1/7, 2]]) -> TypeError
+matrix(QQ, [[1/7, 2]]) - Mod(5, 6) -> TypeError
+Mod(5, 6) - matrix(QQ, [[1/7, 2]]) -> TypeError
+vector(ZZ, [1, 2]) * F(3) -> (3, 6) | Vector space of dimension 2 over Finite Field of size 7
+F(3) * vector(ZZ, [1, 2]) -> (3, 6) | Vector space of dimension 2 over Finite Field of size 7
+vector(ZZ, [1, 2]) / F(3) -> (5, 3) | Vector space of dimension 2 over Finite Field of size 7
+vector(ZZ, [1, 2]) + F(3) -> TypeError
+F(3) + vector(ZZ, [1, 2]) -> TypeError
+vector(ZZ, [1, 2]) - F(3) -> TypeError
+F(3) - vector(ZZ, [1, 2]) -> TypeError
+vector(ZZ, [1, 2]) * F(0) -> (0, 0) | Vector space of dimension 2 over Finite Field of size 7
+F(0) * vector(ZZ, [1, 2]) -> (0, 0) | Vector space of dimension 2 over Finite Field of size 7
+vector(ZZ, [1, 2]) / F(0) -> ZeroDivisionError
+vector(ZZ, [1, 2]) + F(0) -> TypeError
+F(0) + vector(ZZ, [1, 2]) -> TypeError
+vector(ZZ, [1, 2]) - F(0) -> TypeError
+F(0) - vector(ZZ, [1, 2]) -> TypeError
+vector(ZZ, [1, 2]) * a -> (a, 2*a) | Vector space of dimension 2 over Finite Field in a of size 7^2
+a * vector(ZZ, [1, 2]) -> (a, 2*a) | Vector space of dimension 2 over Finite Field in a of size 7^2
+vector(ZZ, [1, 2]) / a -> (2*a + 5, 4*a + 3) | Vector space of dimension 2 over Finite Field in a of size 7^2
+vector(ZZ, [1, 2]) + a -> TypeError
+a + vector(ZZ, [1, 2]) -> TypeError
+vector(ZZ, [1, 2]) - a -> TypeError
+a - vector(ZZ, [1, 2]) -> TypeError
+vector(ZZ, [1, 2]) * Mod(5, 6) -> (5, 4) | Ambient free module of rank 2 over Ring of integers modulo 6
+Mod(5, 6) * vector(ZZ, [1, 2]) -> (5, 4) | Ambient free module of rank 2 over Ring of integers modulo 6
+vector(ZZ, [1, 2]) / Mod(5, 6) -> (5, 4) | Ambient free module of rank 2 over Ring of integers modulo 6
+vector(ZZ, [1, 2]) + Mod(5, 6) -> TypeError
+Mod(5, 6) + vector(ZZ, [1, 2]) -> TypeError
+vector(ZZ, [1, 2]) - Mod(5, 6) -> TypeError
+Mod(5, 6) - vector(ZZ, [1, 2]) -> TypeError
+vector(QQ, [1/2, 2]) * F(3) -> (5, 6) | Vector space of dimension 2 over Finite Field of size 7
+F(3) * vector(QQ, [1/2, 2]) -> (5, 6) | Vector space of dimension 2 over Finite Field of size 7
+vector(QQ, [1/2, 2]) / F(3) -> (6, 3) | Vector space of dimension 2 over Finite Field of size 7
+vector(QQ, [1/2, 2]) + F(3) -> TypeError
+F(3) + vector(QQ, [1/2, 2]) -> TypeError
+vector(QQ, [1/2, 2]) - F(3) -> TypeError
+F(3) - vector(QQ, [1/2, 2]) -> TypeError
+vector(QQ, [1/2, 2]) * F(0) -> (0, 0) | Vector space of dimension 2 over Finite Field of size 7
+F(0) * vector(QQ, [1/2, 2]) -> (0, 0) | Vector space of dimension 2 over Finite Field of size 7
+vector(QQ, [1/2, 2]) / F(0) -> ZeroDivisionError
+vector(QQ, [1/2, 2]) + F(0) -> TypeError
+F(0) + vector(QQ, [1/2, 2]) -> TypeError
+vector(QQ, [1/2, 2]) - F(0) -> TypeError
+F(0) - vector(QQ, [1/2, 2]) -> TypeError
+vector(QQ, [1/2, 2]) * a -> (4*a, 2*a) | Vector space of dimension 2 over Finite Field in a of size 7^2
+a * vector(QQ, [1/2, 2]) -> (4*a, 2*a) | Vector space of dimension 2 over Finite Field in a of size 7^2
+vector(QQ, [1/2, 2]) / a -> (a + 6, 4*a + 3) | Vector space of dimension 2 over Finite Field in a of size 7^2
+vector(QQ, [1/2, 2]) + a -> TypeError
+a + vector(QQ, [1/2, 2]) -> TypeError
+vector(QQ, [1/2, 2]) - a -> TypeError
+a - vector(QQ, [1/2, 2]) -> TypeError
+vector(QQ, [1/2, 2]) * Mod(5, 6) -> TypeError
+Mod(5, 6) * vector(QQ, [1/2, 2]) -> TypeError
+vector(QQ, [1/2, 2]) / Mod(5, 6) -> TypeError
+vector(QQ, [1/2, 2]) + Mod(5, 6) -> TypeError
+Mod(5, 6) + vector(QQ, [1/2, 2]) -> TypeError
+vector(QQ, [1/2, 2]) - Mod(5, 6) -> TypeError
+Mod(5, 6) - vector(QQ, [1/2, 2]) -> TypeError
+vector(QQ, [1/7, 2]) * F(3) -> ZeroDivisionError
+F(3) * vector(QQ, [1/7, 2]) -> ZeroDivisionError
+vector(QQ, [1/7, 2]) / F(3) -> ZeroDivisionError
+vector(QQ, [1/7, 2]) + F(3) -> TypeError
+F(3) + vector(QQ, [1/7, 2]) -> TypeError
+vector(QQ, [1/7, 2]) - F(3) -> TypeError
+F(3) - vector(QQ, [1/7, 2]) -> TypeError
+vector(QQ, [1/7, 2]) * F(0) -> ZeroDivisionError
+F(0) * vector(QQ, [1/7, 2]) -> ZeroDivisionError
+vector(QQ, [1/7, 2]) / F(0) -> ZeroDivisionError
+vector(QQ, [1/7, 2]) + F(0) -> TypeError
+F(0) + vector(QQ, [1/7, 2]) -> TypeError
+vector(QQ, [1/7, 2]) - F(0) -> TypeError
+F(0) - vector(QQ, [1/7, 2]) -> TypeError
+vector(QQ, [1/7, 2]) * a -> ZeroDivisionError
+a * vector(QQ, [1/7, 2]) -> ZeroDivisionError
+vector(QQ, [1/7, 2]) / a -> ZeroDivisionError
+vector(QQ, [1/7, 2]) + a -> TypeError
+a + vector(QQ, [1/7, 2]) -> TypeError
+vector(QQ, [1/7, 2]) - a -> TypeError
+a - vector(QQ, [1/7, 2]) -> TypeError
+vector(QQ, [1/7, 2]) * Mod(5, 6) -> TypeError
+Mod(5, 6) * vector(QQ, [1/7, 2]) -> TypeError
+vector(QQ, [1/7, 2]) / Mod(5, 6) -> TypeError
+vector(QQ, [1/7, 2]) + Mod(5, 6) -> TypeError
+Mod(5, 6) + vector(QQ, [1/7, 2]) -> TypeError
+vector(QQ, [1/7, 2]) - Mod(5, 6) -> TypeError
+Mod(5, 6) - vector(QQ, [1/7, 2]) -> TypeError
+matrix(SR, [[1, 2]]) * F(3) -> TypeError
+F(3) * matrix(SR, [[1, 2]]) -> TypeError
+matrix(SR, [[1, 2]]) / F(3) -> TypeError
+matrix(SR, [[1, 2]]) + F(3) -> TypeError
+F(3) + matrix(SR, [[1, 2]]) -> TypeError
+matrix(SR, [[1, 2]]) - F(3) -> TypeError
+F(3) - matrix(SR, [[1, 2]]) -> TypeError
+matrix(SR, [[1, 2]]) * F(0) -> TypeError
+F(0) * matrix(SR, [[1, 2]]) -> TypeError
+matrix(SR, [[1, 2]]) / F(0) -> TypeError
+matrix(SR, [[1, 2]]) + F(0) -> TypeError
+F(0) + matrix(SR, [[1, 2]]) -> TypeError
+matrix(SR, [[1, 2]]) - F(0) -> TypeError
+F(0) - matrix(SR, [[1, 2]]) -> TypeError
+matrix(SR, [[1, 2]]) * a -> TypeError
+a * matrix(SR, [[1, 2]]) -> TypeError
+matrix(SR, [[1, 2]]) / a -> TypeError
+matrix(SR, [[1, 2]]) + a -> TypeError
+a + matrix(SR, [[1, 2]]) -> TypeError
+matrix(SR, [[1, 2]]) - a -> TypeError
+a - matrix(SR, [[1, 2]]) -> TypeError
+matrix(SR, [[1, 2]]) * Mod(5, 6) -> TypeError
+Mod(5, 6) * matrix(SR, [[1, 2]]) -> TypeError
+matrix(SR, [[1, 2]]) / Mod(5, 6) -> TypeError
+matrix(SR, [[1, 2]]) + Mod(5, 6) -> TypeError
+Mod(5, 6) + matrix(SR, [[1, 2]]) -> TypeError
+matrix(SR, [[1, 2]]) - Mod(5, 6) -> TypeError
+Mod(5, 6) - matrix(SR, [[1, 2]]) -> TypeError
+(2*x + 1) * F(3) -> 6*x + 3 | Univariate Polynomial Ring in x over Finite Field of size 7
+F(3) * (2*x + 1) -> 6*x + 3 | Univariate Polynomial Ring in x over Finite Field of size 7
+(2*x + 1) / F(3) -> 3*x + 5 | Univariate Polynomial Ring in x over Finite Field of size 7
+(2*x + 1) + F(3) -> 2*x + 4 | Univariate Polynomial Ring in x over Finite Field of size 7
+F(3) + (2*x + 1) -> 2*x + 4 | Univariate Polynomial Ring in x over Finite Field of size 7
+(2*x + 1) - F(3) -> 2*x + 5 | Univariate Polynomial Ring in x over Finite Field of size 7
+F(3) - (2*x + 1) -> 5*x + 2 | Univariate Polynomial Ring in x over Finite Field of size 7
+(2*x + 1) * F(0) -> 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+F(0) * (2*x + 1) -> 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+(2*x + 1) / F(0) -> ZeroDivisionError
+(2*x + 1) + F(0) -> 2*x + 1 | Univariate Polynomial Ring in x over Finite Field of size 7
+F(0) + (2*x + 1) -> 2*x + 1 | Univariate Polynomial Ring in x over Finite Field of size 7
+(2*x + 1) - F(0) -> 2*x + 1 | Univariate Polynomial Ring in x over Finite Field of size 7
+F(0) - (2*x + 1) -> 5*x + 6 | Univariate Polynomial Ring in x over Finite Field of size 7
+(2*x + 1) * a -> 2*a*x + a | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+a * (2*x + 1) -> 2*a*x + a | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+(2*x + 1) / a -> (4*a + 3)*x + 2*a + 5 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+(2*x + 1) + a -> 2*x + a + 1 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+a + (2*x + 1) -> 2*x + a + 1 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+(2*x + 1) - a -> 2*x + 6*a + 1 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+a - (2*x + 1) -> 5*x + a + 6 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+(2*x + 1) * Mod(5, 6) -> 4*x + 5 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+Mod(5, 6) * (2*x + 1) -> 4*x + 5 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+(2*x + 1) + Mod(5, 6) -> 2*x | Univariate Polynomial Ring in x over Ring of integers modulo 6
+Mod(5, 6) + (2*x + 1) -> 2*x | Univariate Polynomial Ring in x over Ring of integers modulo 6
+(2*x + 1) - Mod(5, 6) -> 2*x + 2 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+Mod(5, 6) - (2*x + 1) -> 4*x + 4 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+QQ['x']([1/2, 2]) * F(3) -> 6*x + 5 | Univariate Polynomial Ring in x over Finite Field of size 7
+F(3) * QQ['x']([1/2, 2]) -> 6*x + 5 | Univariate Polynomial Ring in x over Finite Field of size 7
+QQ['x']([1/2, 2]) / F(3) -> 3*x + 6 | Univariate Polynomial Ring in x over Finite Field of size 7
+QQ['x']([1/2, 2]) + F(3) -> TypeError
+F(3) + QQ['x']([1/2, 2]) -> TypeError
+QQ['x']([1/2, 2]) - F(3) -> TypeError
+F(3) - QQ['x']([1/2, 2]) -> TypeError
+QQ['x']([1/2, 2]) * F(0) -> 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+F(0) * QQ['x']([1/2, 2]) -> 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+QQ['x']([1/2, 2]) / F(0) -> ZeroDivisionError
+QQ['x']([1/2, 2]) + F(0) -> TypeError
+F(0) + QQ['x']([1/2, 2]) -> TypeError
+QQ['x']([1/2, 2]) - F(0) -> TypeError
+F(0) - QQ['x']([1/2, 2]) -> TypeError
+QQ['x']([1/2, 2]) * a -> 2*a*x + 4*a | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+a * QQ['x']([1/2, 2]) -> 2*a*x + 4*a | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+QQ['x']([1/2, 2]) / a -> (4*a + 3)*x + a + 6 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+QQ['x']([1/2, 2]) + a -> TypeError
+a + QQ['x']([1/2, 2]) -> TypeError
+QQ['x']([1/2, 2]) - a -> TypeError
+a - QQ['x']([1/2, 2]) -> TypeError
+QQ['x']([1/2, 2]) * Mod(5, 6) -> TypeError
+Mod(5, 6) * QQ['x']([1/2, 2]) -> TypeError
+QQ['x']([1/2, 2]) / Mod(5, 6) -> TypeError
+QQ['x']([1/2, 2]) + Mod(5, 6) -> TypeError
+Mod(5, 6) + QQ['x']([1/2, 2]) -> TypeError
+QQ['x']([1/2, 2]) - Mod(5, 6) -> TypeError
+Mod(5, 6) - QQ['x']([1/2, 2]) -> TypeError
+QQ['x']([1/7, 2]) * F(3) -> ZeroDivisionError
+F(3) * QQ['x']([1/7, 2]) -> ZeroDivisionError
+QQ['x']([1/7, 2]) / F(3) -> ZeroDivisionError
+QQ['x']([1/7, 2]) + F(3) -> TypeError
+F(3) + QQ['x']([1/7, 2]) -> TypeError
+QQ['x']([1/7, 2]) - F(3) -> TypeError
+F(3) - QQ['x']([1/7, 2]) -> TypeError
+QQ['x']([1/7, 2]) * F(0) -> ZeroDivisionError
+F(0) * QQ['x']([1/7, 2]) -> ZeroDivisionError
+QQ['x']([1/7, 2]) / F(0) -> ZeroDivisionError
+QQ['x']([1/7, 2]) + F(0) -> TypeError
+F(0) + QQ['x']([1/7, 2]) -> TypeError
+QQ['x']([1/7, 2]) - F(0) -> TypeError
+F(0) - QQ['x']([1/7, 2]) -> TypeError
+QQ['x']([1/7, 2]) * a -> ZeroDivisionError
+a * QQ['x']([1/7, 2]) -> ZeroDivisionError
+QQ['x']([1/7, 2]) / a -> ZeroDivisionError
+QQ['x']([1/7, 2]) + a -> TypeError
+a + QQ['x']([1/7, 2]) -> TypeError
+QQ['x']([1/7, 2]) - a -> TypeError
+a - QQ['x']([1/7, 2]) -> TypeError
+QQ['x']([1/7, 2]) * Mod(5, 6) -> TypeError
+Mod(5, 6) * QQ['x']([1/7, 2]) -> TypeError
+QQ['x']([1/7, 2]) / Mod(5, 6) -> TypeError
+QQ['x']([1/7, 2]) + Mod(5, 6) -> TypeError
+Mod(5, 6) + QQ['x']([1/7, 2]) -> TypeError
+QQ['x']([1/7, 2]) - Mod(5, 6) -> TypeError
+Mod(5, 6) - QQ['x']([1/7, 2]) -> TypeError
+(u/2 + v) * F(3) -> -2*u + 3*v | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+F(3) * (u/2 + v) -> -2*u + 3*v | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+(u/2 + v) / F(3) -> -u - 2*v | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+(u/2 + v) + F(3) -> TypeError
+F(3) + (u/2 + v) -> TypeError
+(u/2 + v) - F(3) -> TypeError
+F(3) - (u/2 + v) -> TypeError
+(u/2 + v) * F(0) -> 0 | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+F(0) * (u/2 + v) -> 0 | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+(u/2 + v) / F(0) -> ZeroDivisionError
+(u/2 + v) + F(0) -> TypeError
+F(0) + (u/2 + v) -> TypeError
+(u/2 + v) - F(0) -> TypeError
+F(0) - (u/2 + v) -> TypeError
+(u/2 + v) * a -> (-3*a)*u + a*v | Multivariate Polynomial Ring in u, v over Finite Field in a of size 7^2
+a * (u/2 + v) -> (-3*a)*u + a*v | Multivariate Polynomial Ring in u, v over Finite Field in a of size 7^2
+(u/2 + v) / a -> (a - 1)*u + (2*a - 2)*v | Multivariate Polynomial Ring in u, v over Finite Field in a of size 7^2
+(u/2 + v) + a -> TypeError
+a + (u/2 + v) -> TypeError
+(u/2 + v) - a -> TypeError
+a - (u/2 + v) -> TypeError
+(u/2 + v) * Mod(5, 6) -> TypeError
+Mod(5, 6) * (u/2 + v) -> TypeError
+(u/2 + v) / Mod(5, 6) -> TypeError
+(u/2 + v) + Mod(5, 6) -> TypeError
+Mod(5, 6) + (u/2 + v) -> TypeError
+(u/2 + v) - Mod(5, 6) -> TypeError
+Mod(5, 6) - (u/2 + v) -> TypeError
+ZZ['u, v'].gen(0) * F(3) -> 3*u | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+F(3) * ZZ['u, v'].gen(0) -> 3*u | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+ZZ['u, v'].gen(0) / F(3) -> -2*u | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+ZZ['u, v'].gen(0) + F(3) -> u + 3 | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+F(3) + ZZ['u, v'].gen(0) -> u + 3 | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+ZZ['u, v'].gen(0) - F(3) -> u - 3 | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+F(3) - ZZ['u, v'].gen(0) -> -u + 3 | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+ZZ['u, v'].gen(0) * F(0) -> 0 | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+F(0) * ZZ['u, v'].gen(0) -> 0 | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+ZZ['u, v'].gen(0) / F(0) -> ZeroDivisionError
+ZZ['u, v'].gen(0) + F(0) -> u | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+F(0) + ZZ['u, v'].gen(0) -> u | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+ZZ['u, v'].gen(0) - F(0) -> u | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+F(0) - ZZ['u, v'].gen(0) -> -u | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+ZZ['u, v'].gen(0) * a -> a*u | Multivariate Polynomial Ring in u, v over Finite Field in a of size 7^2
+a * ZZ['u, v'].gen(0) -> a*u | Multivariate Polynomial Ring in u, v over Finite Field in a of size 7^2
+ZZ['u, v'].gen(0) / a -> (2*a - 2)*u | Multivariate Polynomial Ring in u, v over Finite Field in a of size 7^2
+ZZ['u, v'].gen(0) + a -> u + a | Multivariate Polynomial Ring in u, v over Finite Field in a of size 7^2
+a + ZZ['u, v'].gen(0) -> u + a | Multivariate Polynomial Ring in u, v over Finite Field in a of size 7^2
+ZZ['u, v'].gen(0) - a -> u + (-a) | Multivariate Polynomial Ring in u, v over Finite Field in a of size 7^2
+a - ZZ['u, v'].gen(0) -> -u + a | Multivariate Polynomial Ring in u, v over Finite Field in a of size 7^2
+ZZ['u, v'].gen(0) * Mod(5, 6) -> 5*u | Multivariate Polynomial Ring in u, v over Ring of integers modulo 6
+Mod(5, 6) * ZZ['u, v'].gen(0) -> 5*u | Multivariate Polynomial Ring in u, v over Ring of integers modulo 6
+ZZ['u, v'].gen(0) + Mod(5, 6) -> u + 5 | Multivariate Polynomial Ring in u, v over Ring of integers modulo 6
+Mod(5, 6) + ZZ['u, v'].gen(0) -> u + 5 | Multivariate Polynomial Ring in u, v over Ring of integers modulo 6
+ZZ['u, v'].gen(0) - Mod(5, 6) -> u + 1 | Multivariate Polynomial Ring in u, v over Ring of integers modulo 6
+Mod(5, 6) - ZZ['u, v'].gen(0) -> 5*u + 5 | Multivariate Polynomial Ring in u, v over Ring of integers modulo 6
+QQ[['t']]([1/2, 2]) * F(3) -> 5 + 6*t | Power Series Ring in t over Finite Field of size 7
+F(3) * QQ[['t']]([1/2, 2]) -> 5 + 6*t | Power Series Ring in t over Finite Field of size 7
+QQ[['t']]([1/2, 2]) / F(3) -> 6 + 3*t | Power Series Ring in t over Finite Field of size 7
+QQ[['t']]([1/2, 2]) + F(3) -> TypeError
+F(3) + QQ[['t']]([1/2, 2]) -> TypeError
+QQ[['t']]([1/2, 2]) - F(3) -> TypeError
+F(3) - QQ[['t']]([1/2, 2]) -> TypeError
+QQ[['t']]([1/2, 2]) * F(0) -> 0 | Power Series Ring in t over Finite Field of size 7
+F(0) * QQ[['t']]([1/2, 2]) -> 0 | Power Series Ring in t over Finite Field of size 7
+QQ[['t']]([1/2, 2]) / F(0) -> ZeroDivisionError
+QQ[['t']]([1/2, 2]) + F(0) -> TypeError
+F(0) + QQ[['t']]([1/2, 2]) -> TypeError
+QQ[['t']]([1/2, 2]) - F(0) -> TypeError
+F(0) - QQ[['t']]([1/2, 2]) -> TypeError
+QQ[['t']]([1/2, 2]) * a -> 4*a + 2*a*t | Power Series Ring in t over Finite Field in a of size 7^2
+a * QQ[['t']]([1/2, 2]) -> 4*a + 2*a*t | Power Series Ring in t over Finite Field in a of size 7^2
+QQ[['t']]([1/2, 2]) / a -> a + 6 + (4*a + 3)*t | Power Series Ring in t over Finite Field in a of size 7^2
+QQ[['t']]([1/2, 2]) + a -> TypeError
+a + QQ[['t']]([1/2, 2]) -> TypeError
+QQ[['t']]([1/2, 2]) - a -> TypeError
+a - QQ[['t']]([1/2, 2]) -> TypeError
+QQ[['t']]([1/2, 2]) * Mod(5, 6) -> TypeError
+Mod(5, 6) * QQ[['t']]([1/2, 2]) -> TypeError
+QQ[['t']]([1/2, 2]) / Mod(5, 6) -> TypeError
+QQ[['t']]([1/2, 2]) + Mod(5, 6) -> TypeError
+Mod(5, 6) + QQ[['t']]([1/2, 2]) -> TypeError
+QQ[['t']]([1/2, 2]) - Mod(5, 6) -> TypeError
+Mod(5, 6) - QQ[['t']]([1/2, 2]) -> TypeError
+F(3)/(2*x + 1) -> 5/(x + 4) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+F(3)/matrix(ZZ, [[1, 2], [3, 4]]) -> [1 3]; [1 2] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+QQ(1/2)*F(3) -> TypeError
