@@ -6133,6 +6133,8 @@ for src in ['s <- paste(rep("x", 4096), collapse = "")', "x <- rep(s, 2000)", "g
     s.evaluate(parse(src)[0])
 out = {}
 tracemalloc.start()
+# (the call's modules imported first, so what is measured is its own data)
+s.evaluate(parse('r <- aggregate(x[1:2], list(g[1:2]), paste, collapse = "")')[0])
 # (1,000 results of 8,192 characters: at each FUN's return, what aggregate holds beyond its inputs is reserved)
 worst = [None]
 inside = [False]
