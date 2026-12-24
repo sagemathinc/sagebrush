@@ -25,11 +25,15 @@
   // (the next UI as page/ui-flag.ts decides)
   const ui = q.get("ui"), kept = get("sb-ui"), raw = get(KEY);
   const next = ui === "next" || (ui !== "classic" && kept === "next");
-  const F = (window.__sbFirst = { next, list: false, log: false, head: false, hosts: [], asks: null, words: new Map(), chat: "", asked: null, send: null, over: false, draw() {}, rows: () => [] });
+  const F = (window.__sbFirst = { next, list: false, log: false, head: false, hosts: [], asks: null, words: new Map(), from: new Map(), chat: "", asked: null, send: null, over: false, done: false, draw() {}, rows: () => [] });
 
   // ---- a script that didn't come, or broke before it took over: said, with a way on (gone again if the page starts all
   //      the same)
-  addEventListener("error", (e) => { if (!F.over && /\/agents(-[0-9a-f]+)?\.js(\?|$)/.test((e.target && e.target.tagName === "SCRIPT" ? e.target.src : e.filename) || "")) failed(); }, true);
+  const ours = (s) => /\/agents(-[0-9a-f]+)?\.js(\?|:|$)/m.test(String(s || "").split("\n").slice(0, 5).join("\n"));
+  addEventListener("error", (e) => { const t = e.target; if (!F.done && (t && t.tagName === "SCRIPT" ? ours(t.src) : ours(e.filename) || ours(e.error && e.error.stack))) failed(); }, true);
+  // (one that breaks after its first wait is told of this way; so is what it means to go on without: said only if the page
+  //  still isn't there a moment later)
+  addEventListener("unhandledrejection", (e) => { if (!F.done && ours(e.reason && e.reason.stack)) setTimeout(() => { if (!F.done) failed(); }, 3000); });
   function failed() {
     const n = $("#first-note"), b = document.createElement("button");
     if (!n || n.querySelector("button")) return;
@@ -180,6 +184,7 @@
     const at = L.at && nodes.find((n) => n.dataset.was === L.at.i), off = num(L.at?.y, -1e7, 1e7);
     log.scrollTop = log.scrollHeight;
     if (at && off !== null) log.scrollTop += at.getBoundingClientRect().top - log.getBoundingClientRect().top - off;
+    else F.end = log.scrollTop; // (at the chat's end; read further up since, if that's another number)
     // (its formulas' script and styles, asked for now, and the fonts most are set in: the page draws the chat once it has
     //  them, so once. #sb-katex: math.ts adds no other)
     if (L.math === true) {
@@ -194,12 +199,14 @@
   const host = (id) => /^[a-z2-7]{16}$/.test(id) || id.startsWith("host-");
   const draftOf = (id) => { const d = id && !host(id) ? json("sagebrush-agents-drafts-v1")?.[id] : ""; return typeof d === "string" ? d : ""; };
   let ta = null, at = F.chat;
+  // (the draft a chat had as its words were begun here: another tab may save a newer one meanwhile, page/drafts.ts)
+  const begin = () => { if (!F.from.has(at)) F.from.set(at, draftOf(at)); return F.words.get(at) ?? F.from.get(at); };
   const fit = () => { if (ta) { ta.style.height = "0"; ta.style.height = `${ta.scrollHeight}px`; } };
   function box() {
     const ed = $("#editor");
     if (!ed) return;
     ta = F.box = document.createElement("textarea");
-    ta.id = "first-box"; ta.rows = 1; ta.spellcheck = true; ta.setAttribute("aria-label", "Message"); ta.value = draftOf(at);
+    ta.id = "first-box"; ta.rows = 1; ta.spellcheck = true; ta.setAttribute("aria-label", "Message"); ta.value = begin();
     if (same && typeof S.ph === "string") ta.placeholder = S.ph.slice(0, 200);
     ed.append(ta);
     if (here && S.w === innerWidth) for (const [n, h] of [[ed, S.boxH], [$(".composer-wrap"), S.wrapH]]) { const v = num(h, 0, 2000); if (v) n.style.minHeight = `${v}px`; }
@@ -216,7 +223,9 @@
   //  then on is that chat's)
   document.addEventListener("click", (e) => {
     if (F.over || !(e.target instanceof Element)) return;
-    const row = e.target.closest("#threads [data-was]"), b = row ? null : e.target.closest("#new, #brand, #side-board, #sidetoggle, #menu, #home-side, nav.side .sec-h, #send, #home [data-home], #chat-close");
+    const row = e.target.closest("#threads [data-was]"), more = e.target.closest("#threads .thread-more");
+    if (more) { const of = more.closest(".trow")?.querySelector("[data-was]"); if (of) F.asked = { more: of.dataset.was }; return; }
+    const b = row ? null : e.target.closest("#new, #brand, #side-board, #sidetoggle, #menu, #home-side, nav.side .sec-h, #send, #home [data-home], #chat-close");
     if (b?.id === "send") return send();
     if (b?.classList.contains("sec-h")) F.asked = { section: b.closest("section").id };
     else if (b?.dataset.home) F.asked = { home: b.dataset.home };
@@ -228,19 +237,31 @@
     const to = row ? row.dataset.was : "";
     if (to === at) return;
     at = to; F.send = null;
-    ta.value = F.words.get(at) ?? draftOf(at); fit();
+    ta.value = begin(); fit();
     if (!home && !cl.contains("board-on")) { clear($("#log")); cl.add("first-chat"); $("#who").replaceChildren(); F.head = false; ta.focus({ preventScroll: true }); }
   }, true);
-  // (left before the page was there: the words typed are the chat's draft; a chat on a host's wait for whose it is, as
-  //  page/drafts.ts keeps them)
+  // (left before the page was there: the words typed are the chat's draft. Where another tab has saved a newer one since,
+  //  they're kept beside it, as page/drafts.ts keeps them, for whoever opens the chat next; so are a host's chat's, till
+  //  it's known whose it is, and those for a new chat, under no chat's id)
+  const me = Math.random().toString(36).slice(2);
   addEventListener("pagehide", () => {
     if (F.over) return;
+    const DRAFTS = "sagebrush-agents-drafts-v1", EARLY = "sb-host-early-v1", beside = [];
     try {
       for (const [id, text] of F.words) {
-        if (!id) continue;
-        if (!host(id)) { const d = json("sagebrush-agents-drafts-v1") ?? {}; if (text.trim()) d[id] = text; else delete d[id]; localStorage.setItem("sagebrush-agents-drafts-v1", JSON.stringify(d)); }
-        else if (text.trim()) { const l = json("sb-host-early-v1"), all = Array.isArray(l) ? l : []; all.push({ chat: id, page: Math.random().toString(36).slice(2), of: get("sb-hosts-owner") ?? "", at: Date.now(), text }); localStorage.setItem("sb-host-early-v1", JSON.stringify(all)); }
+        const its = !!id && !host(id) && (titles.has(id) || id === chat);
+        if (its) {
+          const d = json(DRAFTS) ?? {}, now = typeof d[id] === "string" ? d[id] : "";
+          if (!now.trim() || now === F.from.get(id) || text.startsWith(now)) {
+            if (text.trim()) d[id] = text; else delete d[id];
+            localStorage.setItem(DRAFTS, JSON.stringify(d));
+            continue;
+          }
+        }
+        if (text.trim()) beside.push({ chat: its || host(id) ? id : "", page: me, of: its ? "" : get("sb-hosts-owner") ?? "", at: Date.now(), on: 0, text });
       }
+      const l = json(EARLY), was = Array.isArray(l) ? l : [], all = [...was.filter((x) => x?.page !== me), ...beside];
+      if (beside.length || all.length < was.length) localStorage.setItem(EARLY, JSON.stringify(all));
     } catch {}
   });
 })();

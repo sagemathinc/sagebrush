@@ -9,7 +9,7 @@
 //   only the number of rows is kept. Gone at a sign-out, when a host is forgotten and when a chat in it is deleted.
 import { FIRST_PAINT_KEY, HOSTS_FORGOTTEN, isHostChat, isNewHostChat } from "../../workspace/hostlink/sign-out";
 import { $ } from "./dom";
-import { putDraft, showDraft } from "./drafts";
+import { forNew, newDraft, takeNew, typedBefore } from "./drafts";
 import { fileMode } from "./home";
 import { hooks } from "./hooks";
 import { over } from "./left";
@@ -21,11 +21,15 @@ import { uiNext } from "./ui-flag";
 
 /** What first-paint.js leaves on the window. */
 type First = {
-  next: boolean; list: boolean; log: boolean; head: boolean; math?: Promise<unknown>; over: boolean; composing?: boolean; box?: HTMLTextAreaElement; chat: string;
+  next: boolean; list: boolean; log: boolean; head: boolean; math?: Promise<unknown>; over: boolean; /** the page has started */ done?: boolean; composing?: boolean; box?: HTMLTextAreaElement; chat: string;
+  /** the scroll it drew the chat's end at (none: it was read further up) */
+  end?: number;
   /** the words typed, by chat ("": a new one's) */
   words: Map<string, string>;
-  /** the last click: a chat of the list, one of the page's buttons, a section's heading, one of Home's */
-  asked: { chat?: string; id?: string; section?: string; home?: string } | null;
+  /** the draft each chat had as they were begun */
+  from: Map<string, string>;
+  /** the last click: a chat of the list, its ⋯, one of the page's buttons, a section's heading, one of Home's */
+  asked: { chat?: string; more?: string; id?: string; section?: string; home?: string } | null;
   send: { chat: string; text: string } | null;
   board?: boolean; hosts: { key: string; n: number; shut: boolean }[]; asks: number | null;
   rows(n: number, shut: boolean): HTMLElement[]; askRows(n: number | null): HTMLElement[];
@@ -45,12 +49,25 @@ export const boardWaits = (unread: boolean) => !!F?.board && (unread || is("host
 
 let held = !!F?.log; // (the chat of the record is shown, till the page can draw it as it will be)
 /** Whether the chat stays as the first paint has it: its formulas' script is on its way (page/render.ts asks). */
-export const chatHeld = () => held && taking !== null && !fileMode && state.current === F!.chat;
+export function chatHeld() {
+  if (!held || !taking) return false;
+  if (!fileMode && state.current === F!.chat) return true;
+  // (another chat, or Home, is shown now: the record's goes)
+  held = false;
+  for (const n of document.querySelectorAll("#log > .first-was")) n.remove();
+  $("#log").removeAttribute("aria-busy");
+  document.body.classList.remove("first-chat");
+  return false;
+}
 let taking: Promise<unknown> | null = null;
+/** At the chat's very end (what's drawn in its place may be a pixel or two taller). */
+const atEnd = (l: HTMLElement) => l.scrollHeight - l.scrollTop - l.clientHeight <= 3;
+/** Whether the chat was drawn at its end, and the scroll it then had. */
+let ended = false, scrolled = -1;
 /** The chat's drawn in the record's place, at the same scroll. */
 function takeChat() {
   held = false;
-  const log = $("#log"), top = log.getBoundingClientRect().top, end = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  const log = $("#log"), top = log.getBoundingClientRect().top, end = atEnd(log) || F?.end === log.scrollTop;
   const was = [...log.querySelectorAll<HTMLElement>(":scope > .first-was")], at = was.find((n) => n.dataset.was && n.getBoundingClientRect().bottom > top + 1), y = at ? at.getBoundingClientRect().top : 0;
   for (const n of was) n.remove();
   log.removeAttribute("aria-busy");
@@ -58,43 +75,80 @@ function takeChat() {
   document.body.classList.remove("first-chat");
   const now = !end && at ? renderedNode(at.dataset.was!) : null;
   if (now) log.scrollTop += now.getBoundingClientRect().top - y; else scrollToEnd(true);
+  ended = !now; scrolled = log.scrollTop;
 }
 /** The words typed in the first box, its caret and focus, into the page's own; the click made meanwhile, done. */
 function takeBox() {
   const ta = F!.box;
-  if (!ta?.isConnected) { F!.over = true; return act(); }
+  if (!ta?.isConnected) { F!.over = true; return act(false); }
   // (never under an input method's work: its letters are in that box)
   if (F!.composing) { ta.addEventListener("compositionend", () => setTimeout(takeBox), { once: true }); return; }
   F!.over = true;
-  const focused = document.activeElement === ta, [a, b] = [ta.selectionStart, ta.selectionEnd], text = ta.value, last = F!.asked;
+  const focused = document.activeElement === ta, text = ta.value, [a, b] = [ta.selectionStart, ta.selectionEnd];
+  caret = { text, a, b };
+  const last = F!.asked;
   for (const [id, words] of F!.words) {
-    if (!id) continue;
-    if (id === draftOf) { if (words !== editor.value) editor.value = words; }
-    putDraft(id, words);
+    if (inChat(id)) typedBefore(id, words, F!.from.get(id) ?? "");
+    // (for a new chat: the one asked for since, else the one shown in its place)
+    else if (last?.id === "new") { if (words.trim()) forNew(fresh = words); }
+    else if (words.trim()) { newDraft(state.current, words); landed = state.current; }
   }
+  if (last?.id === "new") before = state.current;
   ta.remove();
-  if (focused) {
-    editor.focus();
-    const f = editor.field;
-    // (the box leaves out the blank lines at the ends)
-    const off = f instanceof HTMLTextAreaElement ? text.indexOf(f.value) : -1;
-    if (f instanceof HTMLTextAreaElement && off >= 0 && !last) f.setSelectionRange(Math.max(0, a - off), Math.max(0, b - off));
-  }
-  act();
+  if (focused) { editor.focus(); if (!last?.chat && last?.id !== "new") place(); }
+  act(focused);
 }
-function act() {
+/** Whether these words are a chat's that's there: not a new one's, nor of an address that names none. */
+const inChat = (id: string) => !!id && (isHostChat(id) || isNewHostChat(id) || !!hostAgents?.has(id) || state.threads.some((t) => t.id === id));
+let caret: { text: string; a: number; b: number } | null = null;
+/** The caret where it was in the first box, if its words are the ones in the page's. */
+function place() {
+  const c = caret;
+  // (the box leaves out the blank lines at the ends)
+  const off = c && editor.value.trim() && c.text.trim() === editor.value.trim() ? c.text.indexOf(editor.value) : -1;
+  if (!c || off < 0) return;
+  editor.focusAt(c.a - off);
+  const f = editor.field;
+  if (f && c.b > c.a) f.setSelectionRange(f.selectionStart, Math.min(f.value.length, f.selectionStart + c.b - c.a));
+}
+/** The words for a new chat asked for, till it's made and shown (with hosts it's asked where first); the chat before it;
+ *  the new one they are in now. */
+let fresh = "", before = "", landed = "";
+function land() {
+  if (!fresh || over || state.current === before || current().entries.length || draftOf !== state.current) return;
+  const words = fresh;
+  fresh = ""; landed = state.current;
+  newDraft(landed, words);
+  place();
+  sendEarly();
+  soLong();
+}
+hooks.threadRender.push(() => { if (fresh) setTimeout(land); });
+function act(focused: boolean) {
   const a = F!.asked;
   F!.asked = null;
   if (!a) return;
-  const press = (sel: string) => document.querySelector<HTMLElement>(sel)?.click();
-  if (a.chat) press(`#threads .thread[data-thread="${CSS.escape(a.chat)}"]`);
+  const press = (sel: string) => document.querySelector<HTMLElement>(sel)?.click(), row = (id: string) => `#threads .thread[data-thread="${CSS.escape(id)}"]`;
+  if (a.chat) {
+    press(row(a.chat));
+    // (shown once the one before it is left: the caret then where it was)
+    const c = a.chat;
+    if (focused) void (async () => { for (let i = 0; i < 120 && draftOf !== c; i++) await new Promise((r) => setTimeout(r, 25)); if (draftOf === c && (document.activeElement === document.body || $("#editor").contains(document.activeElement))) place(); })();
+  } else if (a.more) document.querySelector(row(a.more))?.closest(".trow")?.querySelector<HTMLElement>(".thread-more")?.click();
   else if (a.section) press(`#${CSS.escape(a.section)} .sec-h`);
   else if (a.home) press(`#home [data-home="${CSS.escape(a.home)}"]`);
   else if (a.id) press(`#${CSS.escape(a.id)}`);
-  // (a new chat: what was typed after the click is in its box)
-  const words = a.id === "new" ? F!.words.get("") : "";
-  if (words) void (async () => { for (let i = 0; i < 40 && current().entries.length; i++) await new Promise((r) => setTimeout(r, 25)); if (current().entries.length || editor.value.trim()) return; showDraft(); editor.value = words; putDraft(current().id, words); editor.focus(); })();
 }
+/** Send pressed before the page was there: the message sent as it was, by the page's own button, once its chat is shown
+ *  and its agents are known; given up a few seconds after (its words stay in the box). */
+function sendEarly() {
+  const s = F?.send;
+  if (!s || settling || over || fileMode || state.current !== (inChat(s.chat) ? s.chat : landed) || editor.value.trim() !== s.text.trim()) return;
+  F!.send = null;
+  $("#send").click();
+}
+hooks.threadRender.push(() => { if (F?.send) setTimeout(sendEarly); });
+const soLong = () => setTimeout(() => { if (F && !fresh) F.send = null; }, 5000);
 let drew = false;
 /** The page's first drawing, before anything it waits for (its files, its agents): the chat list and the chat. */
 export function firstDraw() {
@@ -106,6 +160,7 @@ export function firstDraw() {
   const q = new URLSearchParams(location.search);
   // (a chat to be made as the page starts: there's none to draw yet)
   if (q.has("new")) return;
+  ids = state.threads.map((t) => t.id); // (those the record may name: one deleted from here on is at once in none)
   renderSidebar();
   $("#threads").removeAttribute("aria-busy");
   if (!fileMode) {
@@ -120,7 +175,7 @@ export function firstDraw() {
   takeBox();
 }
 /** Whether the chat is drawn already, at its place: the end of the start leaves its scroll as it is, but at the end. */
-export const drawnAt = (): "end" | "kept" | null => { if (!drew) return null; const l = $("#log"); return l.scrollHeight - l.scrollTop - l.clientHeight < 80 ? "end" : "kept"; };
+export const drawnAt = (): "end" | "kept" | null => { if (!drew) return null; const l = $("#log"); return atEnd(l) || (ended && l.scrollTop === scrolled) ? "end" : "kept"; };
 
 /** What the header says of the chat's agent isn't sure yet: the agents of this browser are still being loaded, or the
  *  last one connected again. The header stays as it is (page/header.ts asks), its words the last ones, or a bar. */
@@ -132,18 +187,18 @@ export const firstPlaceholder = () => F?.box?.placeholder || "Message…";
 export async function firstDone(offered: Promise<unknown> | null, settled: () => void) {
   if (held && !taking) takeChat();
   document.body.classList.remove("first-chat");
+  $("#threads").removeAttribute("aria-busy");
   if (F?.next && !F.over) takeBox();
-  if (F) F.over = true;
+  if (F) F.over = F.done = true;
+  if (F?.next && uiNext() && !fresh) void takeNew(state.current);
   document.body.classList.remove("first");
   if (offered) await offered.catch(() => {});
   settling = false;
   settled();
   // (the room kept for what comes under the box, and the header's: theirs from here on)
   for (const e of [$("#editor"), $(".composer-wrap"), $("main > .top")]) e.style.minHeight = "";
-  // (Send pressed before the page was there: sent as it was, by the page's own button)
-  const s = F?.send;
-  if (s && !over && !fileMode && state.current === s.chat && editor.value.trim() === s.text.trim()) $("#send").click();
-  if (F) F.send = null;
+  sendEarly();
+  soLong();
   ready = true;
   soon();
 }
@@ -156,6 +211,7 @@ const TAGS = new Set("DIV SPAN P B STRONG I EM CODE PRE UL OL LI BLOCKQUOTE H1 H
  *  details, and what isn't on first-paint.js's list. */
 const BOXES = "img, svg, canvas, video, iframe, input, select, textarea, progress, .math, .spinner, pre.in, pre.out, .diff, .att-body, .att-detail, .att-summary, .att-reason, details.tool > summary > code, details.told, .turn-error";
 const SKIP = ".copy-msg, .remember-msg, script, style, [hidden]";
+const bytes = (s: string) => new TextEncoder().encode(s).length;
 /** (sizes as the browser has them: in 64ths) */
 const round = (n: number) => Math.round(n * 64) / 64;
 let math = false;
@@ -236,7 +292,7 @@ function chatShape(above: number) {
     if (!at && i && b.bottom > r.top + 1) at = { i, y: round(b.top - r.top) };
   }
   if (top === null || id !== state.current) return null;
-  const end = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  const end = atEnd(log);
   return { items, top, sh: log.scrollHeight, w: log.clientWidth, ...(end || !at ? {} : { at }), ...(math ? { math } : {}) };
 }
 /** The header's agent as it's drawn, once it's sure: never the scripted demo, or a state that passes. */
@@ -264,12 +320,12 @@ function write() {
       if (!theirs) {
         rec.head = headShape();
         if (rec.head) rec.ph = document.querySelector<HTMLElement>("#editor [data-placeholder]")?.dataset.placeholder || document.querySelector<HTMLTextAreaElement>("#editor textarea")?.placeholder || "";
-        for (const above of [500, 0]) { const log = chatShape(above); rec.log = null; if (!log) break; if (JSON.stringify(log).length <= LOG_MAX) { rec.log = log; break; } }
+        for (const above of [500, 0]) { const log = chatShape(above); rec.log = null; if (!log) break; if (bytes(JSON.stringify(log)) <= LOG_MAX) { rec.log = log; break; } }
       }
     }
     let s = JSON.stringify(rec);
-    if (s.length > ALL_MAX) s = JSON.stringify({ ...rec, log: null });
-    if (s.length > ALL_MAX) return drop();
+    if (bytes(s) > ALL_MAX) s = JSON.stringify({ ...rec, log: null });
+    if (bytes(s) > ALL_MAX) return drop();
     localStorage.setItem(FIRST_PAINT_KEY, s);
     ids = state.threads.map((t) => t.id);
   } catch { drop(); }
@@ -278,9 +334,10 @@ function write() {
 const sidebarOff = () => !!document.querySelector("#threads input.trename") || $("#threads").hidden;
 /** Kept again in a moment: a second after a drawing, every five at most while an answer comes. */
 function soon() {
-  if (!ready || stopped) return;
+  if (stopped) return;
   // (a chat of the record's is gone: at once it's in no record any more)
   if (ids.length) { const now = new Set(state.threads.map((t) => t.id)); if (ids.some((x) => !now.has(x))) drop(); }
+  if (!ready) return;
   if (!timer) timer = window.setTimeout(write, Math.max(1000, wrote + (isRunning(current()) ? 5000 : 1000) - Date.now()));
 }
 if (F && uiNext()) {

@@ -553,9 +553,9 @@ startPlace();
 mountLayout();
 {
   // (drawn already, and read since: left where it is)
-  const at = drawnAt();
+  const at = drawnAt(), log = $("#log"), was = log.scrollTop;
   renderAll();
-  if (at !== "kept") scrollToEnd(true);
+  if (at !== "kept") scrollToEnd(true); else log.scrollTop = was;
 }
 if (!editor.field || document.activeElement !== editor.field) editor.focus();
 void firstDone(offered, () => { renderHeader(); renderComposer(); });

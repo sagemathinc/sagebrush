@@ -234,9 +234,10 @@ function forgetNow(id?: string) {
   try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); } catch {}
   if (!other) {
     try { localStorage.removeItem(OWNER_KEY); } catch {}
-    // (this browser's own chats' words in it stay, as their drafts do)
+    // (this browser's own chats' words in it stay, as their drafts do; those for a chat that wasn't made yet, a host's
+    //  maybe, go)
     let own: unknown[] = [];
-    try { const v = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]"); if (Array.isArray(v)) own = v.filter((x) => typeof x?.chat === "string" && !isNewHostChat(x.chat) && !isHostChat(x.chat)); } catch {}
+    try { const v = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]"); if (Array.isArray(v)) own = v.filter((x) => typeof x?.chat === "string" && !!x.chat && !isNewHostChat(x.chat) && !isHostChat(x.chat)); } catch {}
     try { if (own.length) localStorage.setItem(HOST_EARLY, JSON.stringify(own)); else localStorage.removeItem(HOST_EARLY); } catch {}
   }
   dropLinks(false, other ? "other" : "signed out");
