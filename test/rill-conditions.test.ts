@@ -198,7 +198,10 @@ def follow(s, out):
     return "".join(out)
 s, out = session()
 want = follow(s, out)
-bad, points = [], 0
+bad, points, skipped, dropped = [], 0, 0, []
+# (a tracer can raise where Python never looks for a signal, at a bare "try:" line: steps it leaves there are closed by a
+# later collector run, and Python drops an exception raised in that.  Such a point is passed over, for the next one)
+sys.unraisablehook = lambda u: dropped.append(u.exc_type)
 STEP = 7      # (each point takes 3 ms; every one was run when the first five programs were written: 16,597)
 for program in PROGRAMS:
     n = 0
@@ -222,6 +225,10 @@ for program in PROGRAMS:
         sys.settrace(None)
         if left[0] > 0:
             break
+        if dropped == [KeyboardInterrupt] and got != "stopped":
+            dropped.clear()
+            skipped += 1
+            continue
         n += STEP - 1
         points += 1
         # (the cell ends: "stopped" is run_cell()'s KeyboardInterrupt; no handler, finally or next statement writes)
@@ -230,13 +237,15 @@ for program in PROGRAMS:
         after = follow(s, out)
         if after != want or got != "stopped" or more:
             bad.append([program[:30], n, got, more, state, after])
-print(json.dumps([want, points, bad[:4]]))
+print(json.dumps([want, points, bad[:4], skipped, [t.__name__ for t in dropped]]))
 `], { cwd: ROOT, encoding: "utf8", timeout: 280000 });
   assert.equal(r.status, 0, r.stderr);
-  const [want, points, bad] = JSON.parse(r.stdout);
+  const [want, points, bad, skipped, dropped] = JSON.parse(r.stdout);
   assert.equal(want, '[1] TRUE\n[1] NA\nWarning message:\nNAs introduced by coercion \nWarning message:\nIn m() : w1\n[1] 0\n[1] 1\n[1] "E"\n[1] 7\nError: later\n');
   assert.ok(points > 1500, String(points));
   assert.deepEqual(bad, []);
+  assert.ok(skipped <= 5, String(skipped));
+  assert.deepEqual(dropped, []);
 });
 
 test("calls, conditions and their texts reserve what they build, and are refused where it is too much", () => {
