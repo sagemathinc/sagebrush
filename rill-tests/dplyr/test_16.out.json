@@ -1,0 +1,61 @@
+{
+ "cases": [
+  {
+   "id": "sample-size-a-column",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] 2\n[1] 2\n[1] 9\n[1] 9\n[1] 1 2 3\n[1] 2\n[1] 2\n[1] 5\nE: ℹ In argument: `k = length(sample(5, z))`.\nCaused by error:\n! argument \"z\" is missing, with no default \n"
+  },
+  {
+   "id": "sample-int-size-a-column",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] 2\n[1] 3\n[1] 9\n"
+  },
+  {
+   "id": "where-function-of-the-group",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "where-function-of-the-group-in-pick",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] 0 0 0\n"
+  },
+  {
+   "id": "formula-that-assigns-its-argument",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] 2 4 6\n[1] 2 4 6\n"
+  },
+  {
+   "id": "formula-that-writes-its-argument",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] \"x\" \"x\" \"x\"\n"
+  },
+  {
+   "id": "formula-that-looks-its-argument-up",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] 4 5 6\n[1] FALSE FALSE FALSE\n"
+  },
+  {
+   "id": "group-keep-after-the-function",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] 2\n[1] 1 1\nE: `.f` must accept at least two arguments.\nℹ You can use `...` to absorb unused components. \n"
+  },
+  {
+   "id": "group-walk-of-an-x",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "E: Can't convert `.f`, a list, to a function. \n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_16.R",
+ "format": "rill-out",
+ "v": 1
+}

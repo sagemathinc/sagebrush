@@ -51,3 +51,15 @@ delayedAssign("z", stop("a")); tryCatch(with(list(k = 5), rev(z)), error = funct
 delayedAssign("z", stop("a")); with(list(k = 5), sum(mean(z)))
 #-- with-nested-closure-error-calls
 with(list(k = 5), rev(rev(stop("a"))))
+#-- drop-tibble
+suppressPackageStartupMessages(library(dplyr))
+d <- tibble(x = 1:3, y = 4:6)
+tryCatch(d[drop = TRUE, drop = FALSE], error = function(e) conditionMessage(e))
+tryCatch(d[1, drop = TRUE, drop = FALSE], error = function(e) conditionMessage(e))
+tryCatch(d[1, 1, drop = TRUE, drop = FALSE], error = function(e) conditionMessage(e))
+tryCatch(d[drop = , drop = ], error = function(e) conditionMessage(e))
+picks <- function(x, ...) x[...]
+tryCatch(picks(d, 1, 1, drop = TRUE, drop = FALSE), error = function(e) conditionMessage(e))
+tryCatch(picks(group_by(d, x), 1, 1, drop = TRUE, drop = FALSE), error = function(e) conditionMessage(e))
+picks(d, , "x", drop = TRUE)
+picks(d, , "x", drop = FALSE)

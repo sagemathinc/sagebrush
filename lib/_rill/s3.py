@@ -63,10 +63,28 @@ def dispatch_class(v):
 def caller_of(sess, frame):
     """The frame the closure of frame was called from (None: the global environment)."""
     for konts in reversed(sess.stacks):
-        for k in reversed(konts):
+        for i in range(len(konts) - 1, -1, -1):
+            k = konts[i]
             if k[0] in ("closure", "closure_exit") and k[1] is frame:
                 return k[2]
     raise NotSupported("a method called from a function that has returned")
+
+
+def _target_among(sess, *args):
+    return _among(sess, _target, *args)
+
+
+def _among(sess, find, *args):
+    """find(), of a call in a function: a method by that name among with()'s data, which R finds where the call or
+    one around it was made among data, is refused (find_method)."""
+    saved = sess.scopes
+    if sess.data_left:
+        sess.scopes = saved + [entry for konts in sess.stacks for k in konts if k[0] == "environment"
+                               for entry in (*k[2], *([[k[3], 0]] if k[3] else ()))]
+    try:
+        return find(sess, *args)
+    finally:
+        sess.scopes = saved
 
 
 def find_method(sess, name, frame):
@@ -625,7 +643,7 @@ def use_method(sess, call):
     # where it was called, R 4.5.3)
     where = None if isinstance(frame.call.fn, RClosure) and not isinstance(frame.call, ValuesCall) else \
         caller_of(sess, frame)
-    found = _target(sess, generic, classes, where)
+    found = _target_among(sess, generic, classes, where)
     if found is None:
         shown = "c('%s')" % "', '".join(classes) if len(classes) > 1 else classes[0]
         raise RError("no applicable method for '%s' applied to an object of class \"%s\"" % (generic, shown), call)
@@ -712,13 +730,13 @@ def next_method(sess, call):
         # (the method before went on without looking at its argument)
         v = yield frame.bindings[frame.closure.definition.args[0][1].items[0][0]]
     if v is not None and not user_marked(v):
-        found = _next_shown(sess, m, v)
+        found = _among(sess, _next_shown, m, v)
     elif type(m) is _InsideMethod and "condition" in rest:
         own = rest.index("condition")
-        found = _target(sess, m.generic, rest[:own], None, grouped)
+        found = _target_among(sess, m.generic, rest[:own], None, grouped)
         found = found[:2] + (found[2] + rest[own:],) if found is not None and found[2] else (RBuiltin(m.generic), m.generic, [])
     else:
-        found = _target(sess, m.generic, rest, m.frame, grouped)
+        found = _target_among(sess, m.generic, rest, m.frame, grouped)
         if m.generic in ("conditionMessage", "conditionCall") and "condition" not in rest and found is not None and \
                 isinstance(found[0], RBuiltin) and found[0].name == found[1]:
             # (R's own is a method for a "condition", not a default)
