@@ -102,7 +102,7 @@ def ring_vector(entries, ring=None):
         sage: vector([QuadraticField(2).gen(), RDF(0.1), 1/QQ['t'].gen()])  # sagebrush only (Sage: over RDF(t))
         Traceback (most recent call last):
         ...
-        NotImplementedError: a vector over Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? with an entry of Real Double Field is not available in sagebrush yet
+        NotImplementedError: the coefficients of a series over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? in Real Double Field are not available in sagebrush yet
     """
     entries = _bounded_list(entries)
     if ring is None:
@@ -178,7 +178,12 @@ def times(c, v):
     number field, over the series ring their product is in."""
     from _sage_ffmat import _characteristic
     B, k, QQ = v.base_ring(), c._R._base, _sa().QQ
-    if (B is QQ or k is QQ) and bool(_characteristic(B)) != bool(_characteristic(k)):
+    if B is QQ and _characteristic(k):
+        # (Sage converts the rational entries, though it has no rational
+        # scalar times a series over GF(5): a denominator 5 is an error)
+        R = c.parent()
+        return ring_vector([c * R(a) for a in v], R)
+    if k is QQ and _characteristic(B):
         return NotImplemented
     if k in (_sa().ZZ, QQ) and type(B).__name__.startswith("NumberField"):
         c = c._over(B)
@@ -309,6 +314,17 @@ class _RingVector(Vector):
             from _sage_ffmat import _characteristic
             if _characteristic(self._ring):
                 _refuse(*((c, self) if left else (self, c)), "*")
+        if isinstance(self, SeriesVector) and self._ring._base is _sa().QQ and hasattr(c, "parent"):
+            from _sage_ffmat import _characteristic
+            if _characteristic(c.parent()):
+                # (Sage converts the entries to the ring where c meets ZZ[[t]],
+                # though no such scalar times a series over QQ exists)
+                R = self._ring
+                P = _join(_sa().PowerSeriesRing(_sa().ZZ, R._name), c.parent())
+                if not P._base.is_field():
+                    _refuse(*((c, self) if left else (self, c)), "*")
+                c, v = P(0) + c, [P(a) for a in self]
+                return ring_vector([c * a for a in v], P)
         z = self._ring(0)
         if isinstance(self, FractionVector):
             _keep_digits(self._ring, c)

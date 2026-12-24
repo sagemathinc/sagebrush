@@ -126,8 +126,8 @@ class TermOrder:
 
     def __init__(self, name="degrevlex", n=0):
         if isinstance(name, TermOrder):
-            self._weights = name._weights
-            name = name._name
+            self.__dict__.update(name.__dict__)
+            return
         name = str(name)
         if name not in _ORDER_NAMES:
             raise ValueError("unknown term order %r" % name)
@@ -137,9 +137,10 @@ class TermOrder:
             w = list(n) if isinstance(n, (list, tuple)) else None
             if w is None or any(int(t) != 1 for t in w):
                 raise NotImplementedError("weighted term orders are not implemented")
-            self._weights = tuple(int(t) for t in w)
         self._given = name
         self._name = _ORDER_NAMES[name]
+        # (an order given by weights is not the one given without them)
+        self._weights = tuple(int(t) for t in w) if name == "wdegrevlex" else None
         self.key = _order_key(self._name)
         self.flat = _flat_key(self._name)
 
@@ -262,8 +263,13 @@ class _Dom:
     def _conv(self, x):
         """A raw coefficient from a base ring element (or int/rational)."""
         if self.p is not None:
+            if type(x) is int:
+                return x % self.p
             if type(x).__name__ in ("AlgebraicReal", "AlgebraicNumber", "NumberFieldElement"):
-                x = _sa().QQ(x)  # (AA(1/2) was 0 in GF(7)[x, y])
+                # (int() took its integer part)
+                x = _sa().QQ(x)
+            elif _nonintegral_real(x):
+                raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
             if isinstance(x, _F) or type(x).__name__ == "Rational":
                 x = _F(x)
                 return (x.numerator * pow(x.denominator, -1, self.p)) % self.p
@@ -283,6 +289,8 @@ class _Dom:
             return self.base(x)
         if isinstance(x, _F):
             return x
+        if type(x).__name__ in ("AlgebraicReal", "AlgebraicNumber", "NumberFieldElement"):
+            x = _sa().QQ(x)
         try:
             return _F(x)
         except (TypeError, ValueError):
@@ -650,9 +658,14 @@ class MPolynomialRing_(_ParentMethods):
             ...
             OverflowError: can't convert negative value to unsigned long
         """
-        from _sage_poly import _dict_int
+        if len(exponents) == 1 and isinstance(exponents[0], tuple):
+            exponents = exponents[0]
         if len(exponents) != self._n:
-            raise TypeError("tuple key must have same length as ngens")
+            from _sage_rpoly import is_inexact_field
+            if len(exponents) > self._n or not is_inexact_field(self._base):
+                raise TypeError("tuple key must have same length as ngens")
+            exponents = tuple(exponents) + (0,) * (self._n - len(exponents))
+        from _sage_poly import _dict_int
         e = tuple(t if type(t) is int else _dict_int(t) for t in exponents)
         if any(t < 0 for t in e):
             raise OverflowError("can't convert negative value to unsigned long")
@@ -873,9 +886,10 @@ class MPolynomialRing_(_ParentMethods):
         if isinstance(x, _sage_poly.Polynomial):
             name = x._ring._name
             if name in self._names:
+                cs = _mapped_coefficients(self, x, x._c)
                 i = self._names.index(name)
                 d = {}
-                for k, c in enumerate(x._c):
+                for k, c in enumerate(cs):
                     if c:
                         e = [0] * self._n
                         e[i] = k
@@ -896,6 +910,7 @@ class MPolynomialRing_(_ParentMethods):
                     terms = (((k,), c) for k, c in enumerate(cs) if c)
                     return _lift_named(self, (name,), base, terms, False)
             if name in self._names:
+                cs = _mapped_coefficients(self, x, cs)
                 _admit_conversion(len(cs), self)
                 i = self._names.index(name)
                 d = {}
@@ -916,12 +931,57 @@ class MPolynomialRing_(_ParentMethods):
             if x._den.is_constant():
                 return x._num * self(1 / x._den.constant_coefficient())
             raise TypeError("fraction must have unit denominator")
+        if dom.p is not None and _nonintegral_real(x):
+            # (int() took its integer part: GF(7)['x, y'](1.9) was 1)
+            raise TypeError(_NO_MAPPING)
         c = dom._conv(x)
         if (dom.p is not None and c == 0) or (dom.p is None and not dom.generic and c == 0) or (dom.generic and not c):
             return MPolynomial(self, {})
         if self._base is _sa().ZZ and _F(c).denominator != 1:
             raise TypeError("no conversion of this rational to integer")
         return MPolynomial(self, {(0,) * self._n: c})
+
+
+def _mapped_coefficients(R, f, cs):
+    """cs, refused where they have no map: a nonconstant univariate polynomial f with coefficients cs enters an exact ring R in several
+    variables by a map of its base ring: none from real or complex numbers, nor from fractions
+    modulo n."""
+    k = _ring_kind(R._base)
+    if k not in ("ZZ", "QQ", "mod") or len(cs) < 2:
+        return cs
+    if _ring_kind(f.base_ring()) in ("real", "complex", "float"):
+        # (monomials and their sums do enter: x^2 + x has no coefficient to map)
+        if cs[0] or any(c and c != 1 and c != -1 for c in cs):
+            raise TypeError(_NO_MAPPING)
+        return [int(c == 1) - int(c == -1) for c in cs]
+    elif k == "mod" and any(_fractional(c) for c in cs):
+        raise TypeError(_NO_MAPPING)
+    return cs
+
+
+def _fractional(c):
+    """Whether c is a rational number (an element of QQ, AA, QQbar or a number field) and not an integer."""
+    if type(c) is int:
+        return False
+    if isinstance(c, _F):
+        return c.denominator != 1
+    if type(c).__name__ not in ("AlgebraicReal", "AlgebraicNumber") and not (hasattr(c, "parent") and _ring_kind(c.parent()) == "nf"):
+        return False
+    try:
+        return _F(_sa().QQ(c)).denominator != 1
+    except (TypeError, ValueError):
+        return False
+
+
+def _nonintegral_real(x):
+    """Whether x is a floating-point number (float, RR, RDF, RealField(p)) with a fractional part, an
+    infinity or a NaN: no residue modulo p."""
+    if type(x) in (int, bool, _F) or not (isinstance(x, float) or hasattr(x, "parent") and _ring_kind(x.parent()) == "real"):
+        return False
+    try:
+        return int(x) != x
+    except (ValueError, OverflowError):
+        return True
 
 
 def _ring_kind(R):
@@ -1179,7 +1239,7 @@ def _eval_string(R, s):
         v = eval(s, {"__builtins__": {}}, ns)
     except Exception as e:
         raise TypeError("unable to convert %r into %r" % (s, R))
-    return R(v) if not isinstance(v, MPolynomial) else v
+    return v if isinstance(v, MPolynomial) and v._ring is R else R(v)
 
 
 # ------------------------------------------------------------------ elements
@@ -1743,6 +1803,8 @@ class MPolynomial:
                 return _map_vars(o, R)
             except TypeError:
                 return None
+        if type(o).__name__ == "Series":
+            return None  # (the series decides: read as a number it lost its other terms)
         if isinstance(o, (str, list, tuple, dict)) or getattr(o, "_is_ffmatrix", False) or type(o).__name__ in ("FFVector", "Matrix"):
             # (a vector is no constant: a number field read it as coordinates)
             return None
@@ -1779,7 +1841,7 @@ class MPolynomial:
         polynomial over that base (x + 1/2 is in QQ[x, y] for x in ZZ[x, y],
         x + 1.5 in RR[x, y] for x in QQ[x, y], as in Sage); None otherwise."""
         R = self._ring
-        if isinstance(o, (int, str)) or hasattr(o, "_op") or _in_other_variable(o, R):
+        if isinstance(o, (int, str)) or hasattr(o, "_op") or _in_other_variable(o, R) or type(o).__name__ == "Series":
             return None
         try:
             if isinstance(o, MPolynomial):
@@ -2085,8 +2147,10 @@ class MPolynomial:
             (True, False)
         """
         f, g = self._pair(other)
+        if not g._d or f._d == g._d:
+            return True  # (0 divides 0; no division, which needs a unit leading coefficient)
         if not f._d:
-            return not g._d
+            return False
         if f._ring._dom.generic and _ring_kind(f._ring._base) == "mod":
             import _sage_mpoly_more
             return _sage_mpoly_more.divides(f, g)
@@ -5129,8 +5193,8 @@ class MFraction:
         return MFraction(self._num ** n, self._den ** n, False)
 
     def __eq__(self, o):
-        if type(o).__name__ == "FractionFieldElement" and type(o._num).__name__ in ("Polynomial", "_TowerPolynomial"):
-            return o == self
+        if type(o).__name__ == "FractionFieldElement":
+            return o.__eq__(self)  # (not o == self: without a common ring that asks here again)
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner != self._num.parent():
             return o == self
         self, o = self._meet(o)
@@ -5350,6 +5414,24 @@ def _groebner_int(F, R):
         if r:
             update(r, max(s_, max(sum(e) for e in r)))
     return _reduce_basis([MPolynomial(R, {e: _F(c) for e, c in g.items()}) for g in G], R)
+
+
+# the names (before a colon) of Sage's algorithm= for groebner_basis
+_SINGULAR_ALGORITHMS = ("std", "slimgb", "stdhilb", "groebner")
+_GROEBNER_ALGORITHMS = {"singular": _SINGULAR_ALGORITHMS + ("stdfglm",), "libsingular": _SINGULAR_ALGORITHMS + ("stdfglm",),
+                        "toy": ("buchberger", "buchberger2", "d_basis"), "macaulay2": None, "magma": ("GroebnerBasis",),
+                        "msolve": (), "giac": ("gbasis",), "ginv": None}
+
+
+def _known_groebner_algorithm(name):
+    """Refuse a name that groebner_basis(algorithm=...) does not know: a system, or a system and one
+    of its commands ('libsingular:slimgb')."""
+    system, colon, command = name.partition(":")
+    known = _GROEBNER_ALGORITHMS.get(system.lower() if not colon else system, ())
+    if system.lower() not in _GROEBNER_ALGORITHMS or colon and known is not None and command not in known:
+        if colon and system == "singular":
+            raise TypeError("algorithm %r unknown" % (command,))
+        raise NameError("Algorithm %r unknown" % (command,) if colon and system == "libsingular" else "Algorithm %r unknown." % (name,))
 
 
 def groebner_basis(F, R):
@@ -5691,6 +5773,8 @@ class MPolynomialIdeal:
             sage: len(B), B[-1].degree(), B[0].lm()
             (7, 64, x0)
         """
+        if algorithm:
+            _known_groebner_algorithm(str(algorithm))  # (with Sage's errors)
         # (a system's name in any case, one of its algorithms only as it is)
         if algorithm not in _GB_ALGORITHMS and not (isinstance(algorithm, str) and ":" not in algorithm and algorithm.lower() in _GB_ALGORITHMS):
             raise NameError("Algorithm '%s' unknown." % (algorithm,))
@@ -5927,6 +6011,8 @@ class MPolynomialIdeal:
             sage: R.<x,y,z> = QQ[]
             sage: R.ideal(x*y, z).dimension(), R.ideal(x - 1, y - 2, z).dimension()
             (1, 0)
+            sage: P = PolynomialRing(GF(2), 24, 'x'); P.ideal(P.gens()).dimension()
+            0
         """
         self._over_field("dimension")
         G = self._groebner()
@@ -7404,7 +7490,8 @@ class QuotientRing_:
         if K not in cache:
             if len(cache) >= _PUSHOUT_CACHE:
                 del cache[next(iter(cache))]
-            cache[K] = QuotientRing_(self._R.change_ring(K), self._I.change_ring(K), list(self._show._names))
+            R = self._R.change_ring(K)
+            cache[K] = QuotientRing_(R, R.ideal([R(g) for g in self._I._gens]), list(self._show._names))
         return cache[K]
 
     def __eq__(self, o):
@@ -7541,12 +7628,18 @@ class QuotientRingElement:
         if isinstance(o, QuotientRingElement) and o._Q is not self._Q:
             P = self._Q._common(o._Q)
             if P is None:
+                # (over Z/6 and Z/4: over Z/2)
+                from _sage_quotient import exact_meet
+                C = exact_meet(self._Q._R._base, o._Q._R._base)
+                if C is not None and C not in (self._Q._R._base, o._Q._R._base):
+                    P = self._Q._over_field(C)._common(o._Q._over_field(C))
+            if P is None:
                 raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self._Q, o._Q))
             return P, P._image(self), P._image(o)
         if isinstance(o, QuotientRingElement):
             return self._Q, self, o
         from _sage_quotient import operand
-        t = operand(self._Q, o)
+        t = operand(self._Q, o, op)
         if t is None:
             return None
         P, o = t

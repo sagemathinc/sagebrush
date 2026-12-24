@@ -1,0 +1,25 @@
+both V and H | ValueError cannot specify both H- and V-representation.
+both, eqns=[] | ValueError cannot specify both H- and V-representation.
+both, vertices=[] | ValueError cannot specify both H- and V-representation.
+ragged rays | ValueError Argument lengths differ!
+ragged vertices | ValueError Argument lengths differ!
+ragged V | ValueError Argument lengths differ!
+ragged ieqs | ValueError Argument lengths differ!
+zero ray | ValueError PPL::ray(e): e == 0, but the origin cannot be a ray.
+zero ray | ValueError PPL::ray(e): e == 0, but the origin cannot be a ray.
+zero line | ValueError PPL::line(e): e == 0, but the origin cannot be a line.
+1/2 over ZZ | TypeError no conversion of this rational to integer
+1/2 over ZZ | TypeError no conversion of this rational to integer
+3 over ZZ | A 0-dimensional polyhedron in ZZ^1 defined as the convex hull of 1 vertex | Integer Ring
+1/2 in an ieq over ZZ | TypeError no conversion of this rational to integer
+ieqs over ZZ with vertex -1/2 | TypeError no conversion of this rational to integer
+ieqs over ZZ | A 2-dimensional polyhedron in ZZ^2 defined as the convex hull of 3 vertices | Integer Ring
+no ieqs | A 1-dimensional polyhedron in ZZ^1 defined as the convex hull of 1 vertex and 1 line | Integer Ring
+ambient_dim | ValueError ambient space dimension mismatch. Try removing the "ambient_dim" parameter.
+ambient_dim | A 1-dimensional polyhedron in ZZ^2 defined as the convex hull of 2 vertices | Integer Ring
+empty | The empty polyhedron in ZZ^2 | Integer Ring
+intersection | TypeError no common canonical parent for objects with parents: 'Polyhedra in ZZ^2' and 'Polyhedra in ZZ^3'
+intersection | TypeError no common canonical parent for objects with parents: 'Polyhedra in ZZ^1' and 'Polyhedra in ZZ^2'
+convex_hull | TypeError no common canonical parent for objects with parents: 'Polyhedra in ZZ^2' and 'Polyhedra in ZZ^3'
+P + Q | TypeError unsupported operand parent(s) for +: 'Polyhedra in ZZ^2' and 'Polyhedra in ZZ^3'
+False

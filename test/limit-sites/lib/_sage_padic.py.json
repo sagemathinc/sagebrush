@@ -194,11 +194,6 @@
   "owner": "p-adics",
   "reason": "Printer settings and format validation do not bound arithmetic."
  },
- "lib/_sage_padic.py :: _factory :: raise ValueError(\"unsupported precision display for %s\" % mode) #0": {
-  "class": "none",
-  "owner": "p-adics",
-  "reason": "Printer settings and format validation do not bound arithmetic."
- },
  "lib/_sage_padic.py :: _factory :: return _parent(p, prec, field, mode, p == 2 or print_pos is not False, print_max_terms, alphabet, name, sep, show_prec) #0": {
   "class": "none",
   "owner": "p-adics",
@@ -233,6 +228,11 @@
   "class": "none",
   "owner": "p-adics",
   "reason": "Printer settings and format validation do not bound arithmetic."
+ },
+ "lib/_sage_padic.py :: _print_order :: -1 if A._max_terms is None or A._mode != \"series\" else A._max_terms) #0": {
+  "class": "none",
+  "owner": "p-adic numbers",
+  "reason": "the print option print_max_terms as a rank; nothing is refused here"
  },
  "lib/_sage_padic.py :: _remainder :: def _remainder(x, y, cap): #0": {
   "class": "none",

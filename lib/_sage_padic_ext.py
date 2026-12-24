@@ -1807,6 +1807,9 @@ class Polynomial_padic:
         _refuse_foreign_series(self, o)
         if not _coerces_to_padic(o, R._name):
             return None
+        if type(o).__name__ == "Series":
+            # (the series decides: read as a list of coefficients it lost its O(t^n))
+            return None
         try:
             T = PolynomialRing_padic(_scalar_base(R._base, o), R._name)
             return T(self), T(o)
@@ -1863,7 +1866,7 @@ class Polynomial_padic:
     __rmul__ = __mul__
 
     def __truediv__(self, o):
-        """Division by a scalar, over the fraction field of the bases'
+        """Division by a number, over the fraction field of the bases'
         pushout (as Sage, even for a unit).
 
         EXAMPLES::
@@ -1879,6 +1882,8 @@ class Polynomial_padic:
                 # (their reflected division would read self in their own ring)
                 raise TypeError("unsupported operand parent(s) for /: '%r' and '%r'" % (self._R, o.parent()))
             return NotImplemented
+        if type(o).__name__ == "Series":
+            return NotImplemented  # (the series divides)
         B = _scalar_base(self._R._base, o).fraction_field()
         c = B(o)
         T = PolynomialRing_padic(B, self._R._name)
@@ -1909,6 +1914,8 @@ class Polynomial_padic:
         return r
 
     def __eq__(self, o):
+        if type(o).__name__ == "Series":
+            return NotImplemented  # (the series compares)
         try:
             t = self._common(o)
         except TypeError:
@@ -1919,7 +1926,7 @@ class Polynomial_padic:
         return all(c is None or c.is_zero() for c in d._c)
 
     def __ne__(self, o):
-        return not self.__eq__(o)
+        return not self == o
 
     def __hash__(self):
         # (that of the constant for degree <= 0, so R.zero(), x - x and 0

@@ -1,0 +1,176 @@
+G0*v | (0, 0)
+v*G0 | (0, 0)
+par G0*v | Power Series Ring in t over Finite Field of size 5
+ent G0*v | 0
+G2*v | (2 + 2*t + O(t^3), t)
+v*G2 | (2 + 2*t + O(t^3), t)
+par G2*v | Power Series Ring in t over Finite Field of size 5
+ent G2*v | t
+G7*v | (3 + 3*t + O(t^3), 5*t)
+v*G7 | (3 + 3*t + O(t^3), 5*t)
+par G7*v | Power Series Ring in t over Finite Field of size 7
+ent G7*v | 5*t
+Z6*v | TypeError
+v*Z6 | TypeError
+par Z6*v | TypeError
+ent Z6*v | TypeError
+F4*v | ZeroDivisionError
+v*F4 | ZeroDivisionError
+par F4*v | ZeroDivisionError
+ent F4*v | ZeroDivisionError
+g*v | (t + t^2 + O(t^4), 3*t^2)
+v*g | (t + t^2 + O(t^4), 3*t^2)
+par g*v | Power Series Ring in t over Finite Field of size 5
+ent g*v | TypeError
+gt*v | (t + t^2 + O(t^4), 3*t^2)
+v*gt | (t + t^2 + O(t^4), 3*t^2)
+par gt*v | Power Series Ring in t over Finite Field of size 5
+ent gt*v | TypeError
+q*v | (1/2 + 1/2*t + O(t^3), 1/4*t)
+v*q | (1/2 + 1/2*t + O(t^3), 1/4*t)
+par q*v | Power Series Ring in t over Rational Field
+ent q*v | 1/4*t
+t*v | (t + t^2 + O(t^4), 1/2*t^2)
+v*t | (t + t^2 + O(t^4), 1/2*t^2)
+par t*v | Power Series Ring in t over Rational Field
+ent t*v | 1/2*t^2
+u*v | (t + t^2 + O(t^4), 1/2*t^2)
+v*u | (t + t^2 + O(t^4), 1/2*t^2)
+par u*v | Power Series Ring in t over Rational Field
+ent u*v | 1/2*t^2
+qt*v | (1/2*t + 1/2*t^2 + O(t^4), 1/4*t^2)
+v*qt | (1/2*t + 1/2*t^2 + O(t^4), 1/4*t^2)
+par qt*v | Power Series Ring in t over Rational Field
+ent qt*v | 1/4*t^2
+G0*v5 | ZeroDivisionError
+v5*G0 | ZeroDivisionError
+par G0*v5 | ZeroDivisionError
+ent G0*v5 | 0
+G2*v5 | ZeroDivisionError
+v5*G2 | ZeroDivisionError
+par G2*v5 | ZeroDivisionError
+ent G2*v5 | 2*t
+G7*v5 | (2*t, 3*t)
+v5*G7 | (2*t, 3*t)
+par G7*v5 | Power Series Ring in t over Finite Field of size 7
+ent G7*v5 | 3*t
+Z6*v5 | TypeError
+v5*Z6 | TypeError
+par Z6*v5 | TypeError
+ent Z6*v5 | TypeError
+F4*v5 | (a*t, a*t)
+v5*F4 | (a*t, a*t)
+par F4*v5 | Power Series Ring in t over Finite Field in a of size 2^2
+ent F4*v5 | a*t
+g*v5 | ZeroDivisionError
+v5*g | ZeroDivisionError
+par g*v5 | ZeroDivisionError
+ent g*v5 | TypeError
+gt*v5 | ZeroDivisionError
+v5*gt | ZeroDivisionError
+par gt*v5 | ZeroDivisionError
+ent gt*v5 | TypeError
+q*v5 | (1/10*t, 1/2*t)
+v5*q | (1/10*t, 1/2*t)
+par q*v5 | Power Series Ring in t over Rational Field
+ent q*v5 | 1/2*t
+t*v5 | (1/5*t^2, t^2)
+v5*t | (1/5*t^2, t^2)
+par t*v5 | Power Series Ring in t over Rational Field
+ent t*v5 | t^2
+u*v5 | (1/5*t^2, t^2)
+v5*u | (1/5*t^2, t^2)
+par u*v5 | Power Series Ring in t over Rational Field
+ent u*v5 | t^2
+qt*v5 | (1/10*t^2, 1/2*t^2)
+v5*qt | (1/10*t^2, 1/2*t^2)
+par qt*v5 | Power Series Ring in t over Rational Field
+ent qt*v5 | 1/2*t^2
+G0*z | (0, 0)
+z*G0 | (0, 0)
+par G0*z | Power Series Ring in t over Finite Field of size 5
+ent G0*z | 0
+G2*z | (2 + 2*t + O(t^3), 4*t)
+z*G2 | (2 + 2*t + O(t^3), 4*t)
+par G2*z | Power Series Ring in t over Finite Field of size 5
+ent G2*z | 4*t
+G7*z | (3 + 3*t + O(t^3), 0)
+z*G7 | (3 + 3*t + O(t^3), 0)
+par G7*z | Power Series Ring in t over Finite Field of size 7
+ent G7*z | 0
+Z6*z | (2 + 2*t + O(t^3), 2*t)
+z*Z6 | (2 + 2*t + O(t^3), 2*t)
+par Z6*z | Power Series Ring in t over Ring of integers modulo 6
+ent Z6*z | 2*t
+F4*z | (a + a*t + O(t^3), a*t)
+z*F4 | (a + a*t + O(t^3), a*t)
+par F4*z | Power Series Ring in t over Finite Field in a of size 2^2
+ent F4*z | a*t
+g*z | (t + t^2 + O(t^4), 2*t^2)
+z*g | (t + t^2 + O(t^4), 2*t^2)
+par g*z | Power Series Ring in t over Finite Field of size 5
+ent g*z | 2*t^2
+gt*z | (t + t^2 + O(t^4), 2*t^2)
+z*gt | (t + t^2 + O(t^4), 2*t^2)
+par gt*z | Power Series Ring in t over Finite Field of size 5
+ent gt*z | 2*t^2
+q*z | (1/2 + 1/2*t + O(t^3), 7/2*t)
+z*q | (1/2 + 1/2*t + O(t^3), 7/2*t)
+par q*z | Power Series Ring in t over Rational Field
+ent q*z | 7/2*t
+t*z | (t + t^2 + O(t^4), 7*t^2)
+z*t | (t + t^2 + O(t^4), 7*t^2)
+par t*z | Power Series Ring in t over Rational Field
+ent t*z | 7*t^2
+u*z | (t + t^2 + O(t^4), 7*t^2)
+z*u | (t + t^2 + O(t^4), 7*t^2)
+par u*z | Power Series Ring in t over Integer Ring
+ent u*z | 7*t^2
+qt*z | (1/2*t + 1/2*t^2 + O(t^4), 7/2*t^2)
+z*qt | (1/2*t + 1/2*t^2 + O(t^4), 7/2*t^2)
+par qt*z | Power Series Ring in t over Rational Field
+ent qt*z | 7/2*t^2
+G0*g | (0, 0)
+g*G0 | (0, 0)
+par G0*g | Power Series Ring in t over Finite Field of size 5
+ent G0*g | 0
+G2*g | (2*t, 2)
+g*G2 | (2*t, 2)
+par G2*g | Power Series Ring in t over Finite Field of size 5
+ent G2*g | 2
+G7*g | TypeError
+g*G7 | TypeError
+par G7*g | TypeError
+ent G7*g | TypeError
+Z6*g | TypeError
+g*Z6 | TypeError
+par Z6*g | TypeError
+ent Z6*g | TypeError
+F4*g | TypeError
+g*F4 | TypeError
+par F4*g | TypeError
+ent F4*g | TypeError
+g*g | (t^2, t)
+g*g | (t^2, t)
+par g*g | Power Series Ring in t over Finite Field of size 5
+ent g*g | t
+gt*g | (t^2, t)
+g*gt | (t^2, t)
+par gt*g | Power Series Ring in t over Finite Field of size 5
+ent gt*g | t
+q*g | TypeError
+g*q | TypeError
+par q*g | TypeError
+ent q*g | TypeError
+t*g | TypeError
+g*t | TypeError
+par t*g | TypeError
+ent t*g | TypeError
+u*g | (t^2, t)
+g*u | (t^2, t)
+par u*g | Power Series Ring in t over Finite Field of size 5
+ent u*g | t
+qt*g | TypeError
+g*qt | TypeError
+par qt*g | TypeError
+ent qt*g | TypeError

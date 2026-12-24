@@ -11,6 +11,7 @@ for K in (QuadraticField(2, "a"), CyclotomicField(3), NumberField(polygen(QQ)^3 
     for nm, b in (("u", u), ("p", p), ("w", w), ("1/w", 1/w)):
         for op, f in (("b + 2", lambda: b + K(2)), ("2 + b", lambda: K(2) + b), ("b - 2", lambda: b - K(2)), ("2 - b", lambda: K(2) - b), ("b*2", lambda: b*K(2)), ("2*b", lambda: K(2)*b), ("b/2", lambda: b/K(2)), ("2/b", lambda: K(2)/b)):
             t(nm + ": " + op, f)
+    print([f.parent().base_ring() is K for f in (w + K(2), K(2) - w, w*K(2), w/K(2), 1/w + K(2), K(2)/w, u*K(2))])
 # a rational function over QQ is over K too (in Sage it stays over QQ)
 x = polygen(QQ); K = QuadraticField(2, "a")
 print(K(2)*(1/x), u/v + K(-2), (u^2/v^2 + K(-2)).numerator().factor())

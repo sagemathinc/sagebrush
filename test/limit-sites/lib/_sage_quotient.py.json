@@ -37,6 +37,11 @@
   "owner": "Sage kernel",
   "reason": "the generators of a product of two ideals are admitted against a quarter of the memory figure before the list is made"
  },
+ "lib/_sage_quotient.py :: _rational_part :: raise NotImplementedError(\"numbers of %r in a quotient over %r are not available in sagebrush yet\" % (k, R._base)) from None #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials",
+  "reason": "an option or a pair of parents Sage has and Sagebrush does not have yet; not a cap"
+ },
  "lib/_sage_quotient.py :: lift_quotient :: raise NotImplementedError(\"a quotient in a local term order that is no polynomial, as 1/(1 + x), is not available in sagebrush yet\") #0": {
   "class": "coverage",
   "owner": "ideals",

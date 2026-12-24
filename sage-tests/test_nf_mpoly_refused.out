@@ -33,6 +33,7 @@ w: 2/b | 2*w^-1
 1/w: 2*b | 2*w^-1
 1/w: b/2 | 1/2*w^-1
 1/w: 2/b | 2*w
+[True, True, True, True, True, True, True]
 factor(u^2 + K(-2)) | u^2 - 2
 factor(u^2 + K(-2)*v^2) | u^2 - 2*v^2
 irreducible | True
@@ -68,6 +69,7 @@ w: 2/b | 2*w^-1
 1/w: 2*b | 2*w^-1
 1/w: b/2 | 1/2*w^-1
 1/w: 2/b | 2*w
+[True, True, True, True, True, True, True]
 factor(u^2 + K(-2)) | u^2 - 2
 factor(u^2 + K(-2)*v^2) | u^2 - 2*v^2
 irreducible | True
@@ -103,4 +105,5 @@ w: 2/b | 2*w^-1
 1/w: 2*b | 2*w^-1
 1/w: b/2 | 1/2*w^-1
 1/w: 2/b | 2*w
+[True, True, True, True, True, True, True]
 2/x (u - 2*v)/v (u + (-a)*v) * (u + a*v)

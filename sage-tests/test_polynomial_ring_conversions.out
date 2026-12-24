@@ -1,0 +1,69 @@
+ZZ[x](1/2) | TypeError
+ZZ[x](4/2) | 2 | Univariate Polynomial Ring in x over Integer Ring
+ZZ[x]([1/2, 1]) | TypeError
+ZZ[x]([4/2, 1]) | x + 2 | Univariate Polynomial Ring in x over Integer Ring
+ZZ[x](RR(0.5)) | TypeError
+ZZ[x](RR(2)) | 2 | Univariate Polynomial Ring in x over Integer Ring
+ZZ[x]([RR(2), float(3)]) | 3*x + 2 | Univariate Polynomial Ring in x over Integer Ring
+ZZ[x]([RR(2.5)]) | TypeError
+ZZ[x](float(0.5)) | TypeError
+ZZ[x](GF(5)(3)) | 3 | Univariate Polynomial Ring in x over Integer Ring
+ZZ[x]([GF(5)(3), 2, True]) | x^2 + 2*x + 3 | Univariate Polynomial Ring in x over Integer Ring
+ZZ[x](SR(3)) | 3 | Univariate Polynomial Ring in x over Integer Ring
+ZZ[x](QQ['x']([1/2, 1])) | TypeError
+ZZ[x]([]) | 0 | Univariate Polynomial Ring in x over Integer Ring
+x/2 | 1/2*x | Univariate Polynomial Ring in x over Rational Field
+ZZ[x](1/2).factor() | TypeError
+GF(7)[x, y](0.500000000000000) | TypeError
+GF(7)[x, y](1.90000000000000) | TypeError
+GF(7)[x, y](2.00000000000000) | 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+GF(7)[x, y](2.0) | 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+GF(7)[x, y](1.5) | TypeError
+GF(7)[x, y](2.0) | 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+GF(7)[x, y](2.5) | TypeError
+GF(7)[x, y](0.000000000000000) | 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+GF(7)[x, y](1/2) | -3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+GF(7)[x, y](+infinity) | TypeError
+GF(7)[x, y](NaN) | TypeError
+GF(7)[x, y](3.0000000000000000000000000000) | 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+GF(7)[x, y](2.5000000000000000000000000000) | TypeError
+monomial(-1, 0) | OverflowError
+monomial(2, 1) | x^2*y | Multivariate Polynomial Ring in x, y over Rational Field
+a + GF(3) | TypeError
+a * GF(3) | TypeError
+GF(3) - a | TypeError
+a + 1/3 | TypeError
+a * 1/3 | TypeError
+1/3 - a | TypeError
+a + str | TypeError
+a * str | TypeError
+str - a | TypeError
+a + None | TypeError
+a * None | TypeError
+None - a | TypeError
+a + RR | TypeError
+a * RR | TypeError
+RR - a | TypeError
+a + GF(2) | xbar + 1 | Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2 + x, y^2 + y)
+a * GF(2) | xbar | Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2 + x, y^2 + y)
+GF(2) - a | xbar + 1 | Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2 + x, y^2 + y)
+a + 3 | xbar + 1 | Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2 + x, y^2 + y)
+a * 3 | xbar | Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2 + x, y^2 + y)
+3 - a | xbar + 1 | Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2 + x, y^2 + y)
+a + y | xbar + ybar | Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2 + x, y^2 + y)
+a * y | xbar*ybar | Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2 + x, y^2 + y)
+y - a | xbar + ybar | Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2 + x, y^2 + y)
+a + ZZ[y] | xbar + ybar | Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2 + x, y^2 + y)
+a * ZZ[y] | xbar*ybar | Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2 + x, y^2 + y)
+ZZ[y] - a | xbar + ybar | Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2 + x, y^2 + y)
+a + QQ[y] | TypeError
+a * QQ[y] | TypeError
+QQ[y] - a | TypeError
+a + GF(2)[z] | TypeError
+a * GF(2)[z] | TypeError
+GF(2)[z] - a | TypeError
+b + 1/2 | xbar + 1/2 | Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2)
+b + ZZ[x, y] | xbar + ybar | Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2)
+b + GF(2) | TypeError
+b + RR | TypeError
+b + QQ[z] | TypeError

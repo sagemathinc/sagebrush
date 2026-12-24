@@ -1925,6 +1925,8 @@ class NumberFieldElement(_RationalValue):
             return NotImplemented  # let the larger parent compare scalars
         if _is_tower_element(other) or _is_unit(other):
             return NotImplemented
+        if type(other).__name__ == "Series":
+            return NotImplemented  # (the series compares: a == s as s == a)
         # elements of equal fields compare by coordinates; a nonconstant
         # polynomial is not implicitly a field element. Explicit K(x^2)
         # conversion is allowed, but equality must preserve matching hashes.

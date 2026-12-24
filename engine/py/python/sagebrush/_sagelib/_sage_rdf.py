@@ -1092,6 +1092,8 @@ class ComplexDoubleElement:
             return NotImplemented  # (the array answers for each of its values)
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
+        if type(o).__name__ == "Series":
+            return NotImplemented  # (the series compares: c == s as s == c)
         if type(o).__name__ == "Expression":
             return NotImplemented  # (a symbolic relation, CDF(1, 2) == x, not False)
         if type(o).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):

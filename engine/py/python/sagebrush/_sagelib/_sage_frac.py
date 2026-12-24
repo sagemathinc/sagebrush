@@ -271,6 +271,103 @@ def _times_vector(f, v):
     return ring_vector([f*a for a in v], (z + B(0) if B is not _sa().ZZ and B is not _sa().QQ else z).parent())
 
 
+def _lifted(a, b, op):
+    """The fraction a and b, a number, polynomial or fraction over another ring than a's, as
+    fractions over the common ring of their coefficients (1/x over ZZ and RR(2) over RR,
+    QQbar(2) over QQbar), as Sage; None when the rules below (_coerce) decide."""
+    from _sage_series import _common_base, _embedded, _kind, _names, _poly_parent
+    if isinstance(b, int) or type(b).__name__ in ("Series", "Rational") or isinstance(b, _F):
+        return None
+    sa, R = _sa(), a._num.parent()
+    k = R.base_ring()
+    fraction = isinstance(b, FractionFieldElement)
+    if type(b) in (float, complex):
+        S = sa.RDF if type(b) is float else sa.CDF
+    else:
+        try:
+            S = b._num.parent() if fraction else b.parent()
+        except Exception:
+            return None
+        if fraction or _poly_parent(S):
+            if _names(S) != (R.variable_name(),):
+                return None
+            b = b if fraction else FractionFieldElement(b, S(1), False)
+            fraction, S = True, S.base_ring()
+    kinds = (_kind(k), _kind(S))
+    if S is k or None in kinds or "poly" in kinds or (kinds[1] in ("Z", "Q") and kinds[0] in ("Z", "Q", "alg")):
+        return None
+    if fraction and kinds[0] in ("Z", "Q", "mod", "gf") and kinds[1] in ("Z", "Q", "mod", "gf"):
+        return None
+    T = _common_base(k, S)
+    if T is None or not _base_is_domain(T):
+        return None
+    P = sa.PolynomialRing(T, R.variable_name())
+
+    def over(p):
+        return p if p.parent() is P else P([_embedded(c, T) for c in p.list()])
+    try:
+        u = over(a._num), over(a._den)
+        v = (over(b._num), over(b._den)) if fraction else (P(_embedded(b, T)), P(1))
+    except NotImplementedError:
+        # (irrational numbers of a number field and floating-point ones: 0 is a factor in any
+        # ring, and == is decided where the two sides are clearly apart)
+        if op in ("*", "/") and not (b._num if fraction else b):
+            return FractionFieldElement(P(1), P(1), False), FractionFieldElement(P(0), P(1), False)
+        if op == "==" and _clearly_apart(a, b if fraction else FractionFieldElement(sa.PolynomialRing(S, R.variable_name())(b), 1, False), T):
+            return a, None
+        raise
+    if op != "==" and _kind(T) == "padic":
+        raise NotImplementedError("the fraction field of %r is not available in sagebrush yet" % (P,))
+    if op == "==":
+        # (compared by the cross products, whether or not a fraction field over T is available)
+        return FractionFieldElement(u[0] * v[1], P(1), False), FractionFieldElement(v[0] * u[1], P(1), False)
+    exact = _kind(T) != "float"
+    return FractionFieldElement(*u, exact), FractionFieldElement(*v, exact)
+
+
+def _clearly_apart(a, b, F):
+    """Whether the cross products of two fractions, over a number field and the floating-point
+    field F, differ by more than any rounding on the way."""
+    from _sage_series import _algebraic
+    p = 53 if "Double" in type(F).__name__ else F.precision()
+    C = _sa().ComplexField(p + 64)
+
+    def values(f):
+        f = f if hasattr(f, "list") else [f]
+        return [C(_algebraic(c) if type(c).__name__ == "NumberFieldElement" else c) for c in (f if type(f) is list else f.list())]
+
+    def times(f, g):
+        out = [C(0)] * (len(f) + len(g))
+        for i, s in enumerate(f):
+            for j, t in enumerate(g):
+                out[i + j] += s * t
+        return out
+    an, ad, bn, bd = map(values, (a._num, a._den, b._num, b._den))
+    u, v = times(an, bd), times(bn, ad)
+    m = max(len(u), len(v))
+    u, v = u + [C(0)] * (m - len(u)), v + [C(0)] * (m - len(v))
+    size = (1 + max(map(abs, an + ad))) * (1 + max(map(abs, bn + bd))) * m
+    return any(abs(s - t) > size / 2 ** (p - 8) for s, t in zip(u, v))
+
+
+def _approximate_monic(f):
+    """f, a result of arithmetic, with a monic denominator if its
+    coefficients are approximate or symbolic (no factor is cancelled; a
+    fraction made from two polynomials keeps them as given)."""
+    kind = type(f._num).__name__
+    if kind == "PolynomialInexact":
+        for _ in range(2):
+            # (over CDF the first quotient's leading coefficient can be 0.9999999999999999, as in Sage)
+            lc = f._den.leading_coefficient()
+            if lc != 1:
+                f._num, f._den = f._num / lc, f._den / lc
+    elif kind == "_TowerPolynomial" and f._num.parent()._symbolic:
+        lc = f._den.leading_coefficient()
+        if lc != 1:
+            f._num, f._den = f._num * (1 / lc), f._den * (1 / lc)
+    return f
+
+
 # (polynomials in one variable over ZZ and QQ, a finite field or Z/n, a number field)
 _UNIVARIATE = ("Polynomial", "Polynomial_ff", "Polynomial_nf")
 
@@ -292,10 +389,12 @@ def _fraction_meet(a, b, R, op, reverse):
             return a, None
         other = S.gen()
     elif fraction:
-        return None
-    elif kind == "PolynomialInexact" and p.parent().variable_name() != R.variable_name():
+        return (a, None) if kind == "PolynomialInexact" and R.characteristic() else None
+    elif kind == "PolynomialInexact" and (p.parent().variable_name() != R.variable_name() or R.characteristic()):
         return a, None
     elif kind == "FiniteFieldElement" or kind.startswith("IntegerMod"):
+        if R.base_ring() is _sa().ZZ:
+            return None  # (1/x over ZZ and GF(7)(2) meet over GF(7): _lifted)
         other = b
     elif kind == "str" or R.characteristic() and not isinstance(b, (int, _F)) and not (kind == "float" and not b) and kind not in ("MPolynomial", "MFraction", "_TowerPolynomial"):
         return a, None  # (a number, a series or a symbol of characteristic 0)
@@ -312,6 +411,35 @@ def _fraction_meet(a, b, R, op, reverse):
         return a, None
 
 
+def _approximate_meet(a, b):
+    """The fraction a and b (a fraction, a polynomial or a number), one of them over a real or complex field, in
+    the fractions over the field where their coefficients meet, a zero too; None if they don't."""
+    p, q = a._num, b._num if isinstance(b, FractionFieldElement) else b
+    for x, y in ((p, q), (q, p)):
+        # (polynomials over SR beside a fraction over ZZ or QQ)
+        if type(x).__name__ == "_TowerPolynomial" and x.parent()._symbolic and type(y).__name__ == "Polynomial" and isinstance(b, FractionFieldElement):
+            F = x.parent().fraction_field()
+            return (F(a), F(b)) if x.parent().variable_name() == y.parent().variable_name() else None
+    inexact = type(p).__name__ == "PolynomialInexact"
+    if not inexact and (type(p).__name__ != "Polynomial" or type(q).__name__ != "PolynomialInexact"):
+        return None
+    try:
+        m = p._operands(q, False) if inexact else q._operands(p, True)
+    except (TypeError, ValueError, NotImplementedError):
+        return None
+    if m is None:
+        return None
+    P = m[0].parent()
+    if q is b and type(q).__name__ == "PolynomialInexact":
+        # (a polynomial over RDF beside a fraction over a RealField(p) goes to RR, as in Sage; a fraction doesn't)
+        sa = _sa()
+        B = {sa.RDF: sa.RR, sa.CDF: sa.CC}.get(P.base_ring())
+        if B is not None and inexact and p.parent().base_ring() not in (sa.RDF, sa.CDF):
+            P = B[P.variable_name()]
+    into = lambda f: f if f._num.parent() is P else FractionFieldElement(P(f._num.list()), P(f._den.list()), False)
+    return into(a), into(b) if isinstance(b, FractionFieldElement) else FractionFieldElement(m[1] if m[1].parent() is P else P(m[1].list()), P(1), False)
+
+
 def _pair(a, b, op, reverse=False):
     """Coerce a fraction or quotient and a polynomial before operating."""
     fraction = isinstance(a, FractionFieldElement)
@@ -326,6 +454,20 @@ def _pair(a, b, op, reverse=False):
             # (an element b of K and a fraction over QQ meet in Frac(K[X]): b/X is b*(1/X))
             P = K[R.variable_name()]
             return (FractionFieldElement(P(a._num.list()), P(a._den.list())), FractionFieldElement(P([b]), P(1), False))
+    if fraction and type(a._num).__name__ == "PolynomialInexact":
+        p = b._num if isinstance(b, FractionFieldElement) else b
+        kind = type(p).__name__
+        if kind in _UNIVARIATE + ("PolynomialInexact",) and (p.parent().variable_name() != R.variable_name() or p.parent().characteristic()) \
+                or kind == "FiniteFieldElement" or kind.startswith("IntegerMod"):
+            return a, None
+    if fraction:
+        m = _approximate_meet(a, b)
+        if m is not None:
+            return m
+    if fraction and not (reverse and op != "/"):
+        t = _lifted(a, b, op)
+        if t is not None:
+            return t
     if not _finite_polynomial(R, b):
         # Reflected sums, differences and products delegate to the
         # forward operation, which does its own coercion.
@@ -501,7 +643,9 @@ class FractionFieldElement:
             a, b = n, d
             while b:
                 a, b = b, a._quo_rem(b)[1]
-            if a.degree() > 0:
+            if not n:
+                d = d.parent()(1)
+            elif a.degree() > 0:
                 u, r = n._quo_rem(a)
                 v, s = d._quo_rem(a)
                 if not r and not s:
@@ -542,10 +686,10 @@ class FractionFieldElement:
         return FractionField_(self._num.parent())
 
     def __repr__(self):
-        if self._den == 1:
+        if self._den == 1 or not self._num:
             return _plain_repr(self._num)
         n, d = _plain_repr(self._num), _plain_repr(self._den)
-        if not _atomic_num(n):
+        if not _atomic_num(n) or (n[:1] == "-" and getattr(self._num.parent(), "_complex", False)):
             n = "(" + n + ")"
         if not _atomic_den(d):
             d = "(" + d + ")"
@@ -579,9 +723,11 @@ class FractionFieldElement:
             return FractionFieldElement(R(q.numerator), R(q.denominator), False)
         if (_foreign_nf_operand(o, R) or isinstance(o, (list, tuple, dict, str))
                 or type(o).__name__ in ("FFVector", "Matrix") or getattr(o, "_is_ffmatrix", False)
-                or (type(o).__name__ == "IntegerMod_int" and R.characteristic() == 0)):
+                or (type(o).__name__ == "IntegerMod_int" and R.characteristic() == 0)
+                or (_over_zz(R) and not isinstance(o, (int, Polynomial)) and type(o).__name__ != "MPolynomial")):
             # (nor a sequence or a vector, whose entries R(o) takes for coefficients,
-            # nor a residue, which R(o) lifts to an integer)
+            # nor a residue, which R(o) lifts to an integer; ZZ(x) and a number of
+            # another ring, QQbar(2), meet elsewhere: _lifted)
             return None
         try:
             return FractionFieldElement(R(o), R(1), False)
@@ -592,14 +738,17 @@ class FractionFieldElement:
         self, o = _pair(self, o, "+")
         if o is None:
             return NotImplemented
-        return FractionFieldElement(self._num * o._den + o._num * self._den, self._den * o._den)
+        if not o or not self:
+            # (a fraction plus zero is itself, as it was written)
+            return self if self else o
+        return _approximate_monic(FractionFieldElement(self._num * o._den + o._num * self._den, self._den * o._den))
 
     def __radd__(self, o):
         self, o = _pair(self, o, "+", True)
-        return self.__add__(o)
+        return NotImplemented if o is None else self.__add__(o)
 
     def __neg__(self):
-        return FractionFieldElement(-self._num, self._den, False)
+        return _approximate_monic(FractionFieldElement(-self._num, self._den, False))
 
     def __sub__(self, o):
         self, o = _pair(self, o, "-")
@@ -609,7 +758,16 @@ class FractionFieldElement:
 
     def __rsub__(self, o):
         self, o = _pair(self, o, "-", True)
-        return (-self) + o
+        return NotImplemented if o is None else (-self) + o
+
+    def _zero(self):
+        P = self._num.parent()
+        return FractionFieldElement(P(0), P(1), False)
+
+    def _zero_product(self, o):
+        """Whether self*o or self/o is 0/1 over approximate or symbolic coefficients: a factor is zero (a sum that
+        vanishes keeps its denominator, as in Sage: it has no value at the denominator's roots)."""
+        return not (self._num and o._num) and type(self._num).__name__ in ("PolynomialInexact", "_TowerPolynomial")
 
     def __mul__(self, o):
         if type(o).__name__ in ("FFVector", "Vector"):
@@ -617,19 +775,23 @@ class FractionFieldElement:
         self, o = _pair(self, o, "*")
         if o is None:
             return NotImplemented
-        return FractionFieldElement(self._num * o._num, self._den * o._den)
+        if self._zero_product(o):
+            return self._zero()
+        return _approximate_monic(FractionFieldElement(self._num * o._num, self._den * o._den))
 
     def __rmul__(self, o):
         if type(o).__name__ in ("FFVector", "Vector"):
             return _times_vector(self, o)
         self, o = _pair(self, o, "*", True)
-        return self.__mul__(o)
+        return NotImplemented if o is None else self.__mul__(o)
 
     def __truediv__(self, o):
         self, o = _pair(self, o, "/")
         if o is None:
             return NotImplemented
-        return FractionFieldElement(self._num * o._den, self._den * o._num)
+        if o._num and self._zero_product(o):
+            return self._zero()
+        return _approximate_monic(FractionFieldElement(self._num * o._den, self._den * o._num))
 
     def __rtruediv__(self, o):
         self, o = _pair(self, o, "/", True)
@@ -638,8 +800,8 @@ class FractionFieldElement:
     def __pow__(self, n):
         n = int(n)
         if n < 0:
-            return FractionFieldElement(self._den ** (-n), self._num ** (-n))
-        return FractionFieldElement(self._num ** n, self._den ** n, False)
+            return _approximate_monic(FractionFieldElement(self._den ** (-n), self._num ** (-n)))
+        return _approximate_monic(FractionFieldElement(self._num ** n, self._den ** n, False))
 
     def _flat_fraction(self):
         """Canonical comparison with the multivariate representation."""
@@ -649,19 +811,24 @@ class FractionFieldElement:
         return F.fraction_field()(F(n) * F(b), F(d) * F(a))
 
     def __eq__(self, o):
+        if type(o).__name__ == "Series":
+            return NotImplemented  # (the series compares)
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
         if isinstance(o, QuotientElement) and type(o).__name__ not in ("_RelativeElement", "_TowerElement"):
             return o == self
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner == self._num.parent():
             return o.is_constant() and self == o[0]
-        if type(o).__name__ == "MFraction" and type(self._num).__name__ == "Polynomial":
-            R = o.parent().ring()
-            if R.base_ring() != self._num.base_ring():
+        if type(o).__name__ in ("MFraction", "MPolynomial") and type(self._num).__name__ not in ("_TowerPolynomial", "Polynomial_padic"):
+            # (in the ring of o's variables over this field's base ring; o meets it as another multivariate fraction)
+            from _sage_mpoly import MFraction
+            names = (o if type(o).__name__ == "MPolynomial" else o._num)._ring._names
+            if self._num.parent().variable_name() not in names and (self._num.degree() > 0 or self._den.degree() > 0):
                 return False
+            S = _sa().PolynomialRing(self._num.base_ring(), len(names), names)
             try:
-                return R(self._num) * o.denominator() == R(self._den) * o.numerator()
-            except TypeError:
+                return MFraction(S(self._num), S(self._den), False) == o
+            except (TypeError, ValueError):
                 return False
         if type(self._num).__name__ == "_TowerPolynomial" and not self._num.parent()._symbolic:
             if type(o).__name__ == "MFraction":
@@ -684,7 +851,14 @@ class FractionFieldElement:
 
     def __hash__(self):
         n, d = self._num, self._den
-        if type(n).__name__ == "_TowerPolynomial" and n.parent()._symbolic:
+        if not n:
+            return hash(n)
+        if type(n).__name__ == "PolynomialInexact":
+            # (equal fractions hash alike, reduced or not, and as the equal one over QQ)
+            f = FractionFieldElement(n, d, False)
+            f.reduce()
+            n, d = f._num, f._den
+        elif type(n).__name__ == "_TowerPolynomial" and n.parent()._symbolic:
             n, d = self._monic_pair(n, d)
         if d == 1:
             # (as Sage: hash(F(x)) == hash(x))
@@ -696,12 +870,9 @@ class FractionFieldElement:
                 # The printed numerator and denominator can retain a unit.
                 return hash(self._flat_fraction())
             return hash((n, d))
-        if _over_zz(n.parent()) and d.leading_coefficient() < 0:
-            # x/-2 == -x/2 over ZZ
-            n, d = -n, -d
-        if type(n).__name__ == "Polynomial":
-            # The polynomial hash is independent of the number of variables.
-            return hash((n, d))
+        if type(n).__name__ != "Polynomial_padic":
+            import _sage_frac_more
+            return _sage_frac_more.fraction_hash(n, d)
         return hash((repr(n), repr(d)))
 
     def __bool__(self):
@@ -773,7 +944,7 @@ class FractionFieldElement:
             for _ in range(k):
                 n, d = f._num, f._den
                 if not n:
-                    return f
+                    return f._zero()
                 f = FractionFieldElement(n.derivative(*v) * d - n * d.derivative(*v), d * d)
         return f
 

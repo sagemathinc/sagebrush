@@ -63,7 +63,8 @@ def _factory(p, prec, field, type, print_mode, print_pos, print_alphabet, print_
     if show_prec is False:
         show_prec = "none"
     if show_prec not in ("bigoh", "none") and not (positional and show_prec == "dots"):
-        raise ValueError("unsupported precision display for %s" % mode)
+        raise ValueError("show_prec must be either a boolean, 'none'%s when printing mode is %s"
+                         % (", 'bigoh' or 'dots'" if positional else " or 'bigoh'", mode))
     if mode in ("val-unit", "terse") or print_max_terms == -1:
         print_max_terms = None
     if print_max_terms is not None:
@@ -663,14 +664,21 @@ def _capped(x, cap):
 def _pushout(A, B):
     """The parent of a binary operation on elements of A and B (same p):
     a field if either is; between two rings or two fields the larger cap;
-    for parents differing only in printing, B's (as Sage)."""
+    for parents differing only in printing, the one Sage prefers (_print_order), A's in a tie."""
     if A is B:
         return A
     if A._field != B._field:
         return A if A._field else B
     if A._prec != B._prec:
         return A if A._prec > B._prec else B
-    return B
+    return B if _print_order(B) < _print_order(A) else A
+
+
+def _print_order(A):
+    """The rank of A's print options in an operation, the smallest first: the mode, signed digits, the
+    separator or alphabet, the number of terms shown (all of them first). show_prec has none."""
+    return (("terse", "series", "val-unit", "digits", "bars").index(A._mode), A._pos, A._sep, A._alphabet or (),
+            -1 if A._max_terms is None or A._mode != "series" else A._max_terms)
 
 
 def _coerces(Y, X):
@@ -782,14 +790,14 @@ class pAdicCappedRelativeElement:
                 s += " + ..."
             return s + suffix
         if mode == "val-unit":
-            u = x.u if P._pos else _centered(x.u, p ** x.r)
+            u = x.u if P._pos or p == 2 else _centered(x.u, p ** x.r)
             us = str(u) if u >= 0 or x.v == 0 else "(%d)" % u
             if x.v == 0:
                 return us + suffix
             pv = _term_str(1, name, x.v, latex)
             return "%s %s %s" % (pv, "\\cdot" if latex else "*", us) + suffix
         if mode == "terse":
-            u = x.u if P._pos else _centered(x.u, p ** x.r)
+            u = x.u if P._pos or p == 2 else _centered(x.u, p ** x.r)
             if x.v >= 0:
                 return str(u * p ** x.v) + suffix
             den = _term_str(1, name, -x.v, latex)
