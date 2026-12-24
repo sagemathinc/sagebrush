@@ -8382,6 +8382,12 @@ async function syncedWhenRead() {
     check(W.foot(c.status) === "Syncing…", "synced when read: said without a count of nothing: " + W.foot(c.status));
     open();
     check((await synced()) && said.filter(([x]) => x === "synced").every(([, at]) => at >= head), `synced when read: synced once it is, up to ${head}: ` + J(said));
+    // a page that can't be kept, as when the browser is full: not at any of the connections that try it
+    await stop(c);
+    head = await add("/2.txt");
+    let tries = 0;
+    connect({ onIndex: async (page) => { if (page.ops.length && ++tries <= 3) throw new DOMException("the quota (a test's)", "QuotaExceededError"); return index(page); } });
+    check((await until(() => tries > 3, 30_000)) && (await synced()) && said.filter(([x]) => x === "synced").every(([, at]) => at >= head), `synced when read: a page refused three times: not synced before it is kept, up to ${head}: ` + J([tries, said]));
     // nothing new: at once, with nothing to pull
     await stop(c);
     await ctl("log", { reset: true });
