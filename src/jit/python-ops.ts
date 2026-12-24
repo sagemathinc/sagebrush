@@ -9,7 +9,7 @@ import { type Ty, type Inst, type Value, type Op, type Block, arr, tyKey } from 
 import { PYTHON, PY_BOOL, PY_FLOAT, PY_INT, NP_BOOL, NP_FLOAT, NP_INT, NP_F32, NP_I32 } from "./contract-python";
 import { plain, refuse } from "./infer";
 import { arrayFunction, elementwise, select as masked } from "./arrays";
-import { type Ctx, bail, box, typeOf, unbox, H, INTR } from "./rt";
+import { asked, type Ctx, bail, box, typeOf, unbox, H, INTR } from "./rt";
 
 type Resolution = { ty: Ty; op?: Op; imm?: unknown };
 export function pythonIndex(args: Value[], ts: Ty[], slices: boolean[]): Resolution {
@@ -90,6 +90,8 @@ export function runtimeCall(kind: string, value: any, ts: Ty[]): Resolution {
   const float = (t: Ty) => t.k === "scalar" ? real(t) : t.k === "union" && t.members.every(real);
   const exact = ["abs", "floor", "ceil"].includes(fn);
   const bool = (t: Ty) => (t.k === "union" ? t.members : [t]).some(m => m.k === "scalar" && m.rep === "bool");
+  // (its result depends on which of the two the number is)
+  if (!math && ts[0]?.k === "union" && ts[0].members.some(m => m.rep === "f32")) return refuse(`${kind} of a number that can be Python's or an np.float32 is not supported`);
   if (!ts.every(t => t.k === "scalar" || (t.k === "union" && !int && (math || !bool(t)) && (!exact || float(t)))) || (!math && ts.length !== 1))
     return refuse(`${kind} of ${ts.map(plain).join(" and ")} is not supported`);
   const ty = test ? (math ? PY_BOOL : NP_BOOL) : int ? PY_INT : math ? PY_FLOAT :
@@ -142,7 +144,8 @@ export function wholeArray(kind: string, value: any, ts: Ty[]): Resolution {
   return { ty, imm: (c: Ctx, a: NDArray) => {
     const n = a.size, d = a.data, wide = a.ndim === 2 ? a.shape[1] : n, step = a.strides[a.ndim - 1], down = a.ndim === 2 ? a.strides[0] : 0;
     if (!n) return truth ? fn === "all" : fn === "prod" ? 1 : bail("a reduction of an empty array");
-    let best = d[a.offset], at = 0, size = 0;
+    if (fn === "prod" || fn === "std" || fn === "var") return asked(() => ask(a));
+    let best = d[a.offset], at = 0;
     for (let k = 0, row = 0; k < n; row++) {
       if (INTR[0] & 17) H.intr(c);
       let p = a.offset + row * down;
@@ -151,32 +154,21 @@ export function wholeArray(kind: string, value: any, ts: Ty[]): Resolution {
         if (truth) { if ((v !== 0) === (fn === "any")) return fn === "any"; }
         else if (v !== v) return bail("a NaN in a reduction");
         else if (least ? v < best : v > best) { best = v; at = k; }
-        if (v > size || -v > size) size = Math.abs(v);
       }
     }
     if (truth) return fn === "all";
     if (place) return at;
-    if (fn === "max" || fn === "min") return best === 0 ? ask(a) : t.el.rep === "i64" ? H.safe(best) : best;
-    // (no overflow, so no warning before a rollback)
-    return size < (fn === "prod" ? (small ? 1e37 : 1e300) ** (1 / n) : small ? 1e15 : 1e150) ? ask(a) : bail("large values in a reduction");
+    return best === 0 ? ask(a) : t.el.rep === "i64" ? H.safe(best) : best;
   } };
 }
 
 /** The sum or mean of a float32 array, in float32 as NumPy's: the runtime's own. */
 export const reduce32 = (how: string) => (a: NDArray): number => {
-  const n = a.size, d = a.data, wide = a.ndim === 2 ? a.shape[1] : n, step = a.strides[a.ndim - 1], down = a.ndim === 2 ? a.strides[0] : 0;
-  if (!n) return bail("a reduction of an empty array");
-  // (looked at first: the runtime's sum warns as it is made, and a later rollback would warn again)
-  let most = 0, up = false, under = false;
-  for (let k = 0, row = 0; k < n; row++) for (let j = 0, p = a.offset + row * down; j < wide; j++, k++, p += step) {
-    const v = d[p];
-    if (v === Infinity) up = true;
-    else if (v === -Infinity) under = true;
-    else if (v > most || -v > most) most = Math.abs(v);
-  }
-  if ((up && under) || most * n > 3e38) return bail("a sum that overflows, or of both infinities");
-  const r = Obj.callObj(Obj.getattr(a, how), []), t = typeOf(r);
-  return t && tyKey(t) === "f32:np" ? unbox("f32:np", r) : bail("unexpected runtime result");
+  if (!a.size) return bail("a reduction of an empty array");
+  return asked(() => {
+    const r = Obj.callObj(Obj.getattr(a, how), []), t = typeOf(r);
+    return t && tyKey(t) === "f32:np" ? unbox("f32:np", r) : bail("unexpected runtime result");
+  });
 };
 
 /** Arrays made whole by the runtime's own function: a new one each time. */

@@ -310,18 +310,20 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
     if (kw?.arg === "axis" || (method && xs.length === 1 && e.args.length === 1 && ["sum", "mean", "max", "min"].includes(full))) {
       const at = kw?.value ?? e.args[0], n = at.k === "UnaryOp" && at.op === "-" ? at.operand : at;
       if (n.k !== "Const" || n.value.t !== "int" || xs.length !== 1) return refuse("the axis is not a constant");
+      if (kw && method && e.args.length) refuse(`these arguments of ${spell(f)} are not supported`);
       return defer(xs, ts => alongAxis(full, value, ts, Number((n.value as { v: bigint }).v) * (n === at ? 1 : -1)));
     }
     if (kind === "method.astype" && e.args.length === 1 && !kw) {
       const el = dtype(e.args[0]);
       return defer(xs, ts => ts[0].k === "arr" ? converted(ts[0], el) : refuse(`.astype of ${plain(ts[0])} is not supported`));
     }
+    if (kw) refuse(`a keyword argument of ${spell(f)} is not supported`);
     if (kind === "np.where" && xs.length === 3) return defer(xs, ts => elementwise("where", ts));
     if ((kind === "np.maximum" || kind === "np.minimum") && xs.length === 2) return defer(xs, ts => extreme(kind.slice(3), ts));
     if (kind === "method.dot" && e.args.length === 1) return defer([...xs, expr(e.args[0])], ts => product(ts, null, true));
     if (kind === "np.dot" && xs.length === 2) return defer(xs, ts => product(ts, value));
     if (kind === "np.linalg.norm") return defer(xs, ts => norm(value, ts));
-    if (kw || (method && e.args.length)) refuse(`these arguments of ${spell(f)} are not supported`);
+    if (method && e.args.length) refuse(`these arguments of ${spell(f)} are not supported`);
     if (REDUCTIONS.includes(kind.replace(/^(np|method)\./, "")) && xs.length === 1) return defer(xs, ts => wholeArray(kind, value, ts));
     if (MAKERS.includes(kind.slice(3))) return defer(xs, ts => makeArray(kind, value, ts), "alloc");
     if (["np.ravel", "method.ravel", "method.flatten"].includes(kind) && xs.length === 1) return defer(xs, ts => reshaped(kind.split(".")[1], ts));

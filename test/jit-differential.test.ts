@@ -10,7 +10,7 @@ import { NDArray } from "../src/runtime/numpy";
 import { NUMPY } from "../src/jit/dispatch";
 
 const header = `
-import numpy as np, math, sys, io, _njit
+import numpy as np, math, sys, io, warnings, _njit
 from _njit import dispatcher as njit
 _njit.always(True)
 def run(f, args, on):
@@ -24,9 +24,14 @@ def run(f, args, on):
     capture = io.StringIO()
     sys.stdout = capture
     try:
-        value, err = f(*args), None
-    except Exception as e:
-        value, err = None, (type(e).__name__, str(e))
+        # (warnings too: one given before a rollback would come twice)
+        with warnings.catch_warnings(record=True) as given:
+            warnings.simplefilter("always")
+            try:
+                value, err = f(*args), None
+            except Exception as e:
+                value, err = None, (type(e).__name__, str(e))
+        for w in given: print(w.category.__name__, w.message)
     finally:
         # (the state the call left, also where it seeded: then the module has another generator)
         rng = [np.random.get_state()] if f.__name__ != "other_stream" else []
@@ -3174,7 +3179,7 @@ function edges(): Row[] {
     ["return a.max(), a.min()", "np.array([-0., 0., 1.]), 1, 7"],
     ["return a.max()", "np.array([1., np.nan]), 1, 7", "undo"],
     ["return a.max()", "np.zeros(0), 1, 7", "undo"],
-    ["return a.std()", "np.array([1e200, -1e200]), 1, 7", "undo"],
+    ["return a.std()", "np.array([1e200, -1e200]), 1, 7"],
     ["return a.max(axis=0)", "(np.arange(12.)-5).reshape(3,4), 1, 7"],
     ["s = 0.0\nfor i in range(3):\n    s += a[i:i + 2].sum() + a[i:].max() * (a + 1).mean()\nreturn s", "np.arange(1., 7.)*1.5, 1, 7"],
     ["b = np.zeros_like(a)\nc = np.ones_like(a)\nd = np.empty_like(a)\nd[0, 0] = c[1, 1] = x\nd[1:] \nreturn b, c, d.shape", "(np.arange(12.)-5).reshape(3,4).T, 5.0, 7"],
@@ -3294,6 +3299,10 @@ function edges(): Row[] {
   for (const op of ["/", "//", "%"]) for (const x of ["5", "2**54", "5.", "np.float64(5.)"])
     risks.push([`return x ${op} y`, `${x}, 0`]);
   for (const [body, xy] of risks) rows.push([prefix + body, "np.ones(2), " + xy, "undo"]);
+  for (const k of ["False", "True", "1.0", "np.bool_(True)", "np.int64(1)"]) rows.push(["b = a.copy()\nb[x] = 7\nreturn b", `np.arange(3.), ${k}, 0`, "any"]);
+  for (const v of ["[1e308, 1e308]", "[np.inf, -np.inf]", "[0., -1.]", "[1000., 1.]"]) for (const f of ["np.sum(a, axis=0)", "np.mean(a, axis=0)", "np.log(a)", "np.exp(a)", "np.std(a)", "np.prod(a)", "np.linalg.norm(a)", "a @ a", "np.arcsin(a)"])
+    rows.push([`return ${f} + 1`, `np.array(${v}), 0, 0`, "any"]);
+  rows.push(["return a.sum(1, axis=0)", "np.ones((3, 2)), 0, 0", "refuse"], ["return np.maximum(a, 0, dtype=np.float32)", "np.ones(3), 0, 0", "refuse"]);
   // operands in every order in memory: the result's order is NumPy's, and with it the last digit of a sum of it
   const layouts = ["m", "m.T", "m.T[::-1]", "m[::2]", "m.T[:, ::2]", "m[:1]", "m.T[:1]", "m[:, :1]", "m.T[:, :1]", "m[0]", "m[:0]", "q", "q.T"];
   const other = (s: string) => s.replace("m", "(m * 0.7)").replace("q", "(q + 0.3)");
@@ -3520,7 +3529,7 @@ a = np.ones(1)
     "a NumPy float NaN with a payload", "a complex power", "a failed assertion", "a float NaN with a payload",
     "a float past float32's range", "a float power out of range", "a mask of another shape",
     "a negative shift count", "a non-finite float power", "a reduction of an empty array", "a strided sum",
-    "a sum that overflows, or of both infinities", "a variable without a value",
+    "a sum that overflows, or of both infinities", "a variable without a value", "a warning",
     "an element that is not finite, or an integer past 2**53", "an int past 2**53", "an integer past int32's range",
     "an np.float32 power the interpreter answers", "an np.float64 power that is NaN",
     "an np.float64 power the interpreter answers", "an np.int64 past 2**53", "as many values as the mask selects",
@@ -3528,7 +3537,7 @@ a = np.ones(1)
     "exception: ValueError", "exception: ZeroDivisionError", "expected MT19937", "float division by zero",
     "float floor division by zero", "float modulo by zero", "index out of range", "int past 2**53",
     "int too large for float", "int() of a non-finite float", "int64 sum past 2**53", "int64 value past 2**53",
-    "integer division by zero", "integer modulo by zero", "large values in a reduction", "mean of an empty array",
+    "integer division by zero", "integer modulo by zero", "mean of an empty array",
     "negative dimensions", "noncanonical boolean sum", "np.float32 division by zero", "np.float32 result not finite",
     "np.float64 division by zero", "np.float64 floor division by zero", "np.float64 modulo by zero",
     "np.float64 result not finite", "possible ufunc warning", "raise", "randint bounds",
