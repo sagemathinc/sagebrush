@@ -87,7 +87,7 @@ try {
   ok(/^1 file is stored only in this browser\./.test(notice) && notice.includes("Move them to Cloud") && notice.includes("Not now"), "a: the file from before: the notice, Move them to Cloud or Not now", notice);
   await a.ev(`[...document.querySelectorAll("#side-files-body .ft-notice button")].find((b) => b.textContent === "Move them to Cloud").click()`);
   await a.until(`!document.querySelector("#side-files-body .ft-notice") && (${PLACE}).line === "saved"`, 30000);
-  ok((await a.ev(`document.querySelector(".ft-toast")?.textContent ?? ""`)).startsWith("Moved 1 file into My files"), "a: moved: the notice gone, said, the line back to saved");
+  ok((await a.ev(`document.querySelector("#toast")?.textContent ?? ""`)).startsWith("Moved 1 file into My files"), "a: moved: the notice gone, said, the line back to saved");
 
   // ---- offline, a new file; back online it goes up by itself
   await offline(a, true);
@@ -141,17 +141,16 @@ try {
     await a.until(`[...document.querySelectorAll('#artifacts .mode-toggle')].some((t) => !t.hidden && t.offsetParent !== null) && [...document.querySelectorAll('#artifacts .saved')].some((s) => s.textContent === "Saved")`, 20000);
     await a.ev(`(() => { const t = [...document.querySelectorAll('#artifacts .mode-toggle')].find((x) => !x.hidden && x.offsetParent !== null); if (t.textContent !== "View") t.click(); return true; })()`);
     await a.until(`!!document.querySelector('#artifacts textarea.code-edit')`);
-    await put(b, "/stale.txt", "changed on the other device");
-    await a.until(`${W}.read("/stale.txt").then((r) => new TextDecoder().decode(r.content) === "changed on the other device")`, 30000);
-    await a.ev(`(() => { const ta = document.querySelector('#artifacts textarea.code-edit'); ta.value += " plus my edit"; ta.dispatchEvent(new Event("input")); return true; })()`);
-    await a.until(`[...document.querySelectorAll('#artifacts .saved')].some((s) => /^Not saved/.test(s.textContent))`, 10000);
+    // (changed elsewhere as it's typed in, before that is saved: an edit made after such a change goes on top of it)
+    await a.ev(`(() => { const ta = document.querySelector('#artifacts textarea.code-edit'); ta.value += " plus my edit"; ta.dispatchEvent(new Event("input")); return ${W}.putFile("/stale.txt", new TextEncoder().encode("changed elsewhere")).then(() => true); })()`);
+    await a.until(`[...document.querySelectorAll('#artifacts .saved')].some((s) => /^Not saved/.test(s.textContent)) || [...document.querySelectorAll('#artifacts .pane-bar')].some((x) => !x.hidden && /changed elsewhere/.test(x.textContent))`, 10000);
     const d0 = dialogs.length, loads0 = a.loads;
     answer = false;
     await a.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); return true; })()`);
     for (let i = 0; i < 100 && dialogs.length === d0 && a.loads === loads0; i++) await new Promise((r) => setTimeout(r, 100));
     await new Promise((r) => setTimeout(r, 300));
     const kept = await a.ev(`document.querySelector('#artifacts textarea.code-edit')?.value ?? null`).catch(() => null);
-    ok(dialogs.length > d0 && /changes that aren't saved/.test(dialogs[d0]) && a.loads === loads0 && kept === "first version plus my edit", "a: Sign out with an open file's edit that couldn't be saved (changed on the other device): asked first; staying keeps the text", { asked: dialogs.slice(d0), reloaded: a.loads !== loads0, kept });
+    ok(dialogs.length > d0 && /changes that aren't saved/.test(dialogs[d0]) && a.loads === loads0 && kept === "first version plus my edit", "a: Sign out with an open file's edit that couldn't be saved (changed elsewhere meanwhile): asked first; staying keeps the text", { asked: dialogs.slice(d0), reloaded: a.loads !== loads0, kept });
   }
 
   // ---- the account's lookup failing as the page loads; a file made offline goes up once it's read again
