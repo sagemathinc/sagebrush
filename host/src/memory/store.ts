@@ -32,7 +32,7 @@ import { join } from "node:path";
 import { type Check, type CheckResult, type Checker, checkKey, renderCheck, validateCheck, validateChecks } from "../checks/checks.ts";
 import { readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
 import { hasCredential } from "../secrets.ts";
-import { BRIEF_NAME, DESC_MAX, HANDLE_RE, ID_RE, type Kind, KINDS, type LogEntry, type Note, NOTE_MAX, oneLine, openReader, OWN_WORD, type R, SCOPE_RE, TRIGGERS_MAX, triggersOf, type Who, wordsOf } from "./read.ts";
+import { BRIEF_NAME, DESC_MAX, fingerprintOf, HANDLE_RE, ID_RE, IMPORT_MAX, type Kind, KINDS, type LogEntry, type Note, NOTE_MAX, oneLine, openReader, OWN_WORD, type R, SCOPE_RE, TRIGGERS_MAX, triggersOf, type Who, wordsOf } from "./read.ts";
 
 export * from "./read.ts";
 

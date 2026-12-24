@@ -182,12 +182,12 @@ export function mountMemory(o: ViewOptions): View {
         const all = saved(d, r.note), here = edits === "new" && freshOn === h.id;
         drafts.delete(key);
         if (here) edits = "";
-        if (all) return `Kept on ${h.name}.${r.warn ? ` Note: ${r.warn}.` : ""}`;
+        if (all) return `Kept ${h.id === "global" ? "for every agent" : `on ${h.name}`}.${r.warn ? ` Note: ${r.warn}.` : ""}`;
         // (typed while it was being kept: a change to the note it is now)
         const id = `${h.id}/${r.note.id}`;
         drafts.set(id, { description: d.description, body: d.body, base: d.base });
         if (here) { edits = "note"; opened = id; query = kind = ""; if (only !== h.id) only = ""; }
-        return `Kept on ${h.name}, but for what you typed since: save that too.`;
+        return `Kept ${h.id === "global" ? "for every agent" : `on ${h.name}`}, but for what you typed since: save that too.`;
       }).finally(() => { d.sent = undefined; });
     };
     return el("section", "mem-new", {}, ...words("new", d),
