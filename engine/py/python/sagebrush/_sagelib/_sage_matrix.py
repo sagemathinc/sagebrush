@@ -571,6 +571,10 @@ class Vector(list):
         _refuse_exact_zero(other)
         if _poly_scalar(other) and (_is_ffvector(self) or type(other).__name__ != "FractionFieldElement"):
             if self.base_ring() is _sa().SR:
+                if not _sr_operand(self) and hasattr(other.parent(), "fraction_field") and other.parent().base_ring().is_field():
+                    # (over the field of fractions, by a constant polynomial too)
+                    F = other.parent().fraction_field()
+                    return self * (F(1) / F(other))
                 return self * (1 / other)
             scalar = _poly_action(self, other, divide=True)
             return NotImplemented if scalar is NotImplemented else Vector.__mul__(self, scalar)
@@ -960,6 +964,13 @@ def _over_qq(r, *operands):
     vector(QQ, [1, 2]) + vector(QQ, [1, 2]) is over QQ, not ZZ); with SR
     when an operand is a vector over SR."""
     sa = _sa()
+    if r._ring is None and any(type(x).__name__ == "FractionFieldElement" for x in list.__iter__(r)):
+        # (fractions of polynomials: vector([t, 1])/t is over their field, as vector([1, 1/t]) is)
+        from _sage_vectors import ring_vector
+        try:
+            return ring_vector(list.__iter__(r))
+        except NotImplementedError:
+            return r
     if isinstance(operands[0], Vector) and _poly_base(operands[0]._ring):
         r._ring = operands[0]._ring
     if len(operands) > 1 and isinstance(operands[1], Vector) and _poly_base(operands[1]._ring):

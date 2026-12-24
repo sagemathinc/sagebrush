@@ -47,6 +47,23 @@ def _join(R, *others):
     return z.parent()
 
 
+def _rings(v):
+    """The rings in which v is met: its base ring, or its entries' own for a vector or matrix of polynomials that
+    records none (it says SR)."""
+    sa = _sa()
+    if v.base_ring() is not sa.SR or _sr_operand(v):
+        return [v.base_ring()]  # (before the entries: a vector over a finite field or RDF isn't a list)
+    entries = [x for row in v.rows() for x in row] if isinstance(v, Matrix) else list(v)
+    if not entries:
+        return [sa.SR]
+    out = []
+    for x in entries:
+        P = sa.parent(x)
+        if not any(P is Q for Q in out):
+            out.append(P)
+    return out
+
+
 def _base_zero(R):
     """The zero of the coefficients of R, a series ring, a polynomial ring or its fractions."""
     if hasattr(R, "ring"):
@@ -130,9 +147,10 @@ def vector_op(u, v, op):
             return (u + v if op == "+" else u - v if op == "-" else u.cross_product(v) if op == "cross" else
                     _symbolic_over(Vector(x * y for x, y in zip(u, v))) if op == "each" else u * v)
     try:
-        P = _join(a._ring, b.base_ring())
+        P = _join(a._ring, *_rings(b))
         if type(P).__name__ == "_FractionField":
-            _keep_digits(P, b.base_ring()(0))
+            for S in _rings(b):
+                _keep_digits(P, S(0))
         z = P(0)
         # (each entry in P: 0 + x is the coercion, where P's conversion reads a list as coefficients)
         x, y = ([z + e for e in w] for w in (u, v))
@@ -233,8 +251,11 @@ class _RingVector(Vector):
             return False if isinstance(o, (list, tuple)) else NotImplemented
         if len(o) != len(self):
             return False
+        if isinstance(self, FractionVector) and _sr_operand(o):
+            v = self._over_sr()
+            return False if v is None else v == o
         try:
-            z = _join(self._ring, o.base_ring())(0)
+            z = _join(self._ring, *_rings(o))(0)
             return all(bool(z + a == z + b) for a, b in zip(self, o))
         except (TypeError, AttributeError):
             return False
@@ -266,9 +287,10 @@ class _RingVector(Vector):
         if length != len(self):
             _refuse(*((M, self) if left else (self, M)), "*")
         try:
-            P = _join(self._ring, M.base_ring())
+            P = _join(self._ring, *_rings(M))
             if type(P).__name__ == "_FractionField":
-                _keep_digits(P, M.base_ring()(0))
+                for S in _rings(M):
+                    _keep_digits(P, S(0))
             z = P(0)
             v = [z + a for a in self]
             return ring_vector([sum(((z + b) * a if left else a * (z + b) for a, b in zip(v, r)), z) for r in lines()], P)
@@ -381,6 +403,8 @@ class _RingVector(Vector):
     def change_ring(self, R):
         if type(R).__name__ in ("SeriesRing_", "_FractionField"):
             return ring_vector(self, R)
+        if R is _sa().SR and isinstance(self, FractionVector) and (v := self._over_sr()) is not None:
+            return v
         # (each entry through R's conversion: 1/t is not in QQ, a constant fraction is)
         return _sa().vector(R, [R(a.numerator()[0] if type(a).__name__ == "FractionFieldElement"
                                   and a.denominator() == 1 and a.numerator().degree() <= 0 else a) for a in self])
