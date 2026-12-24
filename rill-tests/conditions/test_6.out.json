@@ -1,0 +1,73 @@
+{
+ "cases": [
+  {
+   "id": "dots-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "dots-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"E\"\n"
+  },
+  {
+   "id": "dots-as-expr",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "dots-handler-too",
+   "status": 0,
+   "stderr": "",
+   "stdout": "fin\n[1] \"handled\"\nfin\n[1] 3\n"
+  },
+  {
+   "id": "dots-alone",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n[1] \"x\"\n[1] \"argument \\\"expr\\\" is missing, with no default\"\n"
+  },
+  {
+   "id": "dots-warning",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"W\"\n[1] 2\n"
+  },
+  {
+   "id": "dots-calling-handler",
+   "status": 0,
+   "stderr": "",
+   "stdout": "w\n[1] 7\n"
+  },
+  {
+   "id": "dots-try",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] \"try-error\"\n"
+  },
+  {
+   "id": "array-sums-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\nd\nn\n[1] 16 20\nd\nn\n[1] 10 26\n"
+  },
+  {
+   "id": "array-sums-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10 26\n[1] \"d\"\n"
+  },
+  {
+   "id": "array-sums-error",
+   "status": 1,
+   "stderr": "Error in rowSums(array(1:8, c(2, 2, 2)), stop(\"d\")) : d\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/conditions/test_6.R",
+ "format": "rill-out",
+ "v": 1
+}
