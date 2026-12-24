@@ -96,8 +96,17 @@ try {
     return { open: s.open, count: s.count, entry: s.current?.entry, part: s.current?.part, label: document.querySelector('.sb-find-count').textContent, marks: (CSS.highlights?.get('sb-find-cur')?.size ?? 0) + (CSS.highlights?.get('sb-find')?.size ?? 0),
       inView: !!r && r.height > 0 && r.top >= b.top && r.bottom <= b.bottom, list: document.body.classList.contains('reader-list'), turn: window.__sbFind.openTurn(), unread: document.querySelectorAll('#reader-list .rl-row.unread').length };
   })()`);
-  /** `look`, once it is as `done` says; as it is after 10 seconds, if it never is. */
-  const when = async (done) => { let l; const t = Date.now(); do { l = await look(); if (done(l)) break; await sleep(50); } while (Date.now() - t < 10_000); return l; };
+  /** What `get` gives, once it is as `good` says and stays so for 300 ms; as it is after 10 seconds, if it never does. */
+  const steady = async (get, good) => {
+    let x, since = 0;
+    for (const t = Date.now(); Date.now() - t < 10_000; await sleep(50)) {
+      x = await get();
+      if (!good(x)) since = 0;
+      else if (Date.now() - (since ||= Date.now()) >= 300) break;
+    }
+    return x;
+  };
+  const when = (done) => steady(look, done);
   const searched = (words) => until(`window.__sbFind.state().query === ${JSON.stringify(words)}`);
   /** The words searched, and their first match shown (or none said to be there). */
   const find = async (words) => { await click(".sb-find-btn"); await type(FIND, words); await searched(words); return when((l) => (l.count ? l.inView : l.label === "No results")); };
@@ -199,7 +208,12 @@ try {
   // ---- Search chats where its place is folded or away
   const where = () => ev(`(() => { const i = document.querySelector('${SEARCH}'), r = i.getBoundingClientRect(); return { open: window.__sbFind.search().open, w: r.width, focus: document.activeElement === i, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, hit: document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === i }; })()`);
   const seen = (w) => w.open && w.w > 60 && w.focus && w.inside && w.hit;
-  const box = async () => { let w; const t = Date.now(); do { w = await where(); if (seen(w)) break; await sleep(50); } while (Date.now() - t < 10_000); return w; };
+  // (the sidebar or the section opened to its end first: what the end of it takes away is seen)
+  const box = async () => {
+    if (!(await until(`document.querySelector('${SEARCH}').getBoundingClientRect().width > 0`, 10_000))) return where();
+    await ev(`(async () => { for (let e = document.querySelector('${SEARCH}'); e; e = e.parentElement) await Promise.all(e.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => {}))); return true; })()`);
+    return steady(where, seen);
+  };
   {
     await open("split");
     await click("#side-agents .sec-h");
