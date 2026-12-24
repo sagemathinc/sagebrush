@@ -160,6 +160,10 @@
   "owner": "Magma compatibility",
   "reason": "Admit the sequence length before materializing a range as separate return values"
  },
+ "lib/_magma.py :: FourDescent :: except NotImplementedError as e: #0": {
+  "class": "coverage",
+  "owner": "elliptic curves/descent"
+ },
  "lib/_magma.py :: Insert :: if len(s) + pad + 1 > _COLLECT_MAX: #0": {
   "class": "2",
   "disposition": {

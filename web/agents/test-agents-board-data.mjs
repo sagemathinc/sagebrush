@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=29 runner=bun
+// ci: web-runner-sync.1 order=54 runner=bun
 // The page's copy of the computers' message boards (agents/board/data.ts), with computers of this test's own: what's asked
 // for as one connects and as a thread changes; a first reading that failed, asked for again by itself; a change that comes
 // while it's being read; an older host; one forgotten; what needs the person.
