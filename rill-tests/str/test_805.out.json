@@ -1,0 +1,19 @@
+{
+ "cases": [
+  {
+   "id": "list-call-braces",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ : language {  a; b }\n $ : num 1\nList of 3\n $ p: language {  a; b }\n $ q: language f(x)\n $ r:List of 1\n  ..$ : language { }\nList of 3\n $ : language f({     a ...\n $ : language, mode \"(\": (a)\n $ : language f({ })\n"
+  },
+  {
+   "id": "list-call-lines",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 1\n $ : language a_function(with_a_long_argument_one, with_a_long_argument_two, with_a_long_argument_three,      and_four)\nList of 1\n $ k: language f(kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk, b)\nList of 1\n $ k: language f(kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk,      b)\nList of 1\n $ : language f(kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk)\nList of 1\n $ : language f(kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk| __truncated__\n"
+  }
+ ],
+ "file": "rill-tests/str/test_805.R",
+ "format": "rill-out",
+ "v": 1
+}

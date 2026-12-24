@@ -1325,15 +1325,48 @@ def _combine(sess, f, call, args):
         return out
 
 
+# what str() shows of a call or a symbol at most, and the end of one cut to that (R 4.5.3, rill-tests/lang/test_19.R
+# str-call-cut)
+STR_WIDTH, CUT = 128, "| __truncated__"
+
+
+def _cut(s):
+    return s if len(s) <= STR_WIDTH else s[:STR_WIDTH - len(CUT)] + CUT
+
+
+def call_line(x, scipen, width):
+    """str()'s line for call x, alone or in a list: a brace block's statements between "; ", of another call that takes
+    more lines the first two (R 4.5.3, rill-tests/lang/test_19.R str-braces, str-call-lines).  A line may break once it
+    is longer than options(width) less 10, and never before 20 (str-call-width)."""
+    cutoff = max(20, width - 10)
+    if _dotted(x, "{"):
+        # (more lines than these are cut anyway)
+        text = [s.strip() for s in _lines(x, scipen, cutoff=cutoff, most=STR_WIDTH + 2)[1:]]
+        if text[-1] == "}" and len(text) <= STR_WIDTH:
+            text.pop()
+            shown = "{  %s }" % "; ".join(text) if text else "{ }"
+        else:
+            shown = "{  " + "; ".join(text)
+        shown = _cut(shown)
+    else:
+        text = _lines(x, scipen, cutoff=cutoff, most=3)
+        shown = _cut(" ".join(text[:2])) + (" ..." if len(text) > 2 else "")
+    return ('language, mode "(": ' if _dotted(x, "(") else "language ") + shown
+
+
 def _str(sess, f, call, args):
     x = args[0][1]
     if len(args) > 1 or isinstance(x, RPairlist) or isinstance(x, Lang) and x.attrs is not None or x is MISSING:
         return None
-    text = lines(sess, x)
-    if len(text) > 1 or len(text[0]) > 60:
-        raise NotSupported("str() of a long language object")
-    sess.write_out((" symbol %s\n" if isinstance(x, Sym) else " language %s\n" if isinstance(x, Lang) else "  %s\n")
-                   % (x.name if isinstance(x, Sym) else text[0]))
+    if isinstance(x, RExpr):
+        text = lines(sess, x)
+        if len(text) > 1 or len(text[0]) > 60:
+            raise NotSupported("str() of a long expression vector")
+        sess.write_out("  %s\n" % text[0])
+    elif isinstance(x, Sym):
+        sess.write_out(" symbol %s\n" % _cut(x.name))
+    else:
+        sess.write_out(" %s\n" % call_line(x, sess.options["scipen"], sess.options["width"]))
     sess.visible = False
     return NULL
 
