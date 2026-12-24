@@ -6072,8 +6072,8 @@ class Polynomial_ff:
             return self._inverse_mod_composite(m)
         try:
             g, s, t = f.xgcd(m)
-        except ZeroDivisionError:
-            if not isinstance(B, IntegerModRing_):
+        except (ZeroDivisionError, ValueError):  # (ValueError: xgcd over Z/n met a coefficient that is no unit)
+            if not isinstance(B, IntegerModRing_) or B.is_field():
                 raise
             return self._inverse_mod_composite(m)
         if len(g._c) != 1:
