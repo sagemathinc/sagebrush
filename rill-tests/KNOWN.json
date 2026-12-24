@@ -325,6 +325,46 @@
    "reason": "R's header or its \"Calls:\" line names functions of its own; Rill names the call the program wrote, the message the same (design/rill.md §14)",
    "sha256": "76520f48a659182ca6a12a1054d58ad5ce16b2c38ab99bc76b878aa5dad02b4c"
   },
+  "rill-tests/fac/test_901.R#labels-count-too-few": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_901.R#labels-structure-too-few": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_901.R#labels-na-too-few": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_901.R#labels-types-too-few": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_901.R#labels-attributes-too-few": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_901.R#labels-list-as-levels-too-few": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_901.R#ordered-odd-labels-too-few": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_901.R#print-code-without-level": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
   "rill-tests/fac/test_902.R#G-evaluation": {
    "class": "not-implemented",
    "reason": "factor()'s arguments are evaluated in the order written, R's when each is first used (A3: lazy arguments)",
@@ -1994,6 +2034,26 @@
    "class": "not-implemented",
    "reason": "a missing argument's error handled as getvarError, which in R is the class in a function with a loop: Rill doesn't know its first class, so it is refused (A3: conditions)",
    "sha256": "05ddfea7c874ff7d792bb7095da4f87ca78ee7da185b131211a80b412323dbed"
+  },
+  "rill-tests/fac/test_908.R#fr2-gl-too-few-labels": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_908.R#fr2-nmax-complex-nan": {
+   "class": "not-implemented",
+   "reason": "factor(nmax =) of complex numbers with NA or NaN, where it matters how they are counted: refused (A3)",
+   "sha256": "ad0f07a56ed2c0f776aaeb07f0914fdc228259372f07f4a5bd0ea291a64389c7"
+  },
+  "rill-tests/fac/test_908.R#fr2-nmax-complex-na": {
+   "class": "not-implemented",
+   "reason": "factor(nmax =) of complex numbers with NA or NaN, where it matters how they are counted: refused (A3)",
+   "sha256": "ad0f07a56ed2c0f776aaeb07f0914fdc228259372f07f4a5bd0ea291a64389c7"
+  },
+  "rill-tests/fac/test_908.R#fr2-call-complex-nan": {
+   "class": "not-implemented",
+   "reason": "the text of a call that holds a complex number with a NaN part: refused (A3)",
+   "sha256": "5fd69e3765054e927aff816a2b771e9f670f40defb30f016146285c318dee1b5"
   }
  },
  "format": 1

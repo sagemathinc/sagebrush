@@ -142,13 +142,25 @@
    "id": "labels-count",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] \"error: malformed factor\"\n[1] a a b b\nLevels: a b\n[1] \"error: malformed factor\"\n[1] a a\nLevels: a\n[1] \"error: malformed factor\"\n[1] a a b b\nLevels: a b c\n[1] \"error: malformed factor\"\n[1] \"error: malformed factor\"\nfactor()\nLevels: a b\nfactor()\nLevels: a b\nfactor()\nLevels: a\n"
+   "stdout": "[1] a a b b\nLevels: a b\n[1] a a\nLevels: a\n[1] a a b b\nLevels: a b c\nfactor()\nLevels: a b\nfactor()\nLevels: a b\nfactor()\nLevels: a\n"
+  },
+  {
+   "id": "labels-count-too-few",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error: malformed factor\"\n[1] \"error: malformed factor\"\n[1] \"error: malformed factor\"\n[1] \"error: malformed factor\"\n[1] \"error: malformed factor\"\n"
   },
   {
    "id": "labels-structure",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] 1 1 2 2\n[1] \"a\"\n[1] \"levels\" \"class\" \n[1] 1 1 2 2\n[1] \"a\" \"b\" \"c\"\n[1] \"levels\" \"class\" \n[1] 1 1\n[1] \"a\"\n[1] \"levels\" \"class\" \n[1] 1 1 2 2\n[1] \"a\" \"b\"\n[1] \"levels\" \"class\" \n$levels\ncharacter(0)\n\n$class\n[1] \"factor\"\n\n$levels\ncharacter(0)\n\n$class\n[1] \"factor\"\n\n"
+   "stdout": "[1] 1 1 2 2\n[1] \"a\" \"b\" \"c\"\n[1] \"levels\" \"class\" \n[1] 1 1\n[1] \"a\"\n[1] \"levels\" \"class\" \n[1] 1 1 2 2\n[1] \"a\" \"b\"\n[1] \"levels\" \"class\" \n"
+  },
+  {
+   "id": "labels-structure-too-few",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 2 2\n[1] \"a\"\n[1] \"levels\" \"class\" \n$levels\ncharacter(0)\n\n$class\n[1] \"factor\"\n\n$levels\ncharacter(0)\n\n$class\n[1] \"factor\"\n\n"
   },
   {
    "id": "labels-duplicated",
@@ -160,22 +172,40 @@
    "id": "labels-na",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] a    a    <NA> <NA>\nLevels: a <NA>\n[1] \"error: factor level [2] is duplicated\"\n[1] \"error: malformed factor\"\n[1] 1 2\n[1] \"NaN\" \"1\"  \n[1] \"levels\" \"class\" \n[1] FALSE FALSE\n[1] \"a\" NA \n"
+   "stdout": "[1] a    a    <NA> <NA>\nLevels: a <NA>\n[1] \"error: factor level [2] is duplicated\"\n[1] 1 2\n[1] \"NaN\" \"1\"  \n[1] \"levels\" \"class\" \n[1] FALSE FALSE\n[1] \"a\" NA \n"
+  },
+  {
+   "id": "labels-na-too-few",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error: malformed factor\"\n"
   },
   {
    "id": "labels-types",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] 1 2\n[1] \"10\" \"20\"\n[1] \"levels\" \"class\" \n[1] \"error: factor level [2] is duplicated\"\n[1] 1 2\n[1] \"0.333333333333333\" \"1e+15\"            \n[1] \"levels\" \"class\" \n[1] \"error: factor level [2] is duplicated\"\n[1] 1 2\n[1] \"1e+05\" \"1\"    \n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"100000\" \"1\"     \n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"TRUE\"  \"FALSE\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"0+1i\" \"2+0i\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"z\" \"y\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"2020-01-01\" \"2020-01-02\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"a\" \"b\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"a\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"a\"   \"1:2\"\n[1] \"levels\" \"class\" \n[1] \"error: malformed factor\"\n[1] 1 2\n[1] \"f\" \"x\"\n[1] \"levels\" \"class\" \n[1] \"error: cannot coerce type 'closure' to vector of type 'character'\"\n"
+   "stdout": "[1] 1 2\n[1] \"10\" \"20\"\n[1] \"levels\" \"class\" \n[1] \"error: factor level [2] is duplicated\"\n[1] 1 2\n[1] \"0.333333333333333\" \"1e+15\"            \n[1] \"levels\" \"class\" \n[1] \"error: factor level [2] is duplicated\"\n[1] 1 2\n[1] \"1e+05\" \"1\"    \n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"100000\" \"1\"     \n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"TRUE\"  \"FALSE\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"0+1i\" \"2+0i\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"z\" \"y\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"2020-01-01\" \"2020-01-02\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"a\" \"b\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"a\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"a\"   \"1:2\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"f\" \"x\"\n[1] \"levels\" \"class\" \n[1] \"error: cannot coerce type 'closure' to vector of type 'character'\"\n"
+  },
+  {
+   "id": "labels-types-too-few",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error: malformed factor\"\n"
   },
   {
    "id": "labels-attributes",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] 1 2\n[1] \"a\" \"b\"\n[1] \"levels\" \"class\" \n[1] 1 1\n[1] \"a\"\n[1] \"levels\" \"class\" \n[1] 1 2 3\n[1] \"a\"\n[1] \"levels\" \"class\" \n[1] 1 2 3 4\n[1] \"a\" \"b\" \"c\" \"d\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"a\" \"b\"\n[1] \"levels\" \"class\" \n[1] \"a\" \"b\"\n"
+   "stdout": "[1] 1 2\n[1] \"a\" \"b\"\n[1] \"levels\" \"class\" \n[1] 1 1\n[1] \"a\"\n[1] \"levels\" \"class\" \n[1] 1 2 3 4\n[1] \"a\" \"b\" \"c\" \"d\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"1\" \"2\"\n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"a\" \"b\"\n[1] \"levels\" \"class\" \n[1] \"a\" \"b\"\n"
   },
   {
-   "id": "labels-list-as-levels",
+   "id": "labels-attributes-too-few",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] \"a\"\n[1] \"levels\" \"class\" \n"
+  },
+  {
+   "id": "labels-list-as-levels-too-few",
    "status": 0,
    "stderr": "",
    "stdout": "[1] 1 2 3\n[1] \"1:2\" \"3\"  \n[1] \"levels\" \"class\" \n[1] 1 2\n[1] \"a\"\n[1] \"levels\" \"class\" \n"
@@ -202,7 +232,13 @@
    "id": "ordered-odd-labels",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] \"error: malformed factor\"\nordered()\nLevels: \n[1] \"error: malformed factor\"\n[1] \"error: factor level [2] is duplicated\"\n[1] a    <NA>\nLevels: a < <NA>\n[1]  TRUE FALSE\n"
+   "stdout": "ordered()\nLevels: \n[1] \"error: factor level [2] is duplicated\"\n[1] a    <NA>\nLevels: a < <NA>\n[1]  TRUE FALSE\n"
+  },
+  {
+   "id": "ordered-odd-labels-too-few",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error: malformed factor\"\n[1] \"error: malformed factor\"\n"
   },
   {
    "id": "missing",

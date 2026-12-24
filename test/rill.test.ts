@@ -1858,8 +1858,8 @@ print(json.dumps(out))
 // (#19531's review) counts past R's integers are refused, never a host error
 test("gl() refuses counts and patterns too long for R to build", () => {
   for (const [src, what] of [
-    ["gl(2, 1e20, 3)", "gl\\(\\) with k above 2147483647"],
-    ["gl(2, 1e308)", "gl\\(\\) with k above 2147483647"],
+    ["gl(2, 1e20, 3)", "gl\\(\\) with k above 3000000000"],
+    ["gl(2, 1e308)", "gl\\(\\) with k above 3000000000"],
     ["gl(1e20, 1, 3)", "gl\\(\\) with n above 2147483647"],
     ["gl(2, 1, 3e9)", "gl\\(\\) with a length above 2147483647"],
   ]) {
@@ -1870,6 +1870,9 @@ test("gl() refuses counts and patterns too long for R to build", () => {
   }
   assert.match(rill("gl(2, 1, 1e308)", ROOT).stderr, /invalid 'length.out' value/);  // (R 4.5.3's error)
   assert.equal(rill("gl(2, 2147483647, 3)", ROOT).stdout, "[1] 1 1 1\nLevels: 1 2\n");
+  // (a pattern R builds is cut to length: gl(2, 3e9, 3) is 1 1 1 in R 4.5.3; without levels k is not used)
+  assert.equal(rill("gl(2, 3e9, 3)", ROOT).stdout, "[1] 1 1 1\nLevels: 1 2\n");
+  assert.equal(rill("as.integer(gl(0, 3e9, 3))", ROOT).stdout, "[1] NA NA NA\n");
 });
 
 // gl()'s levels are reserved before they are made, the default ones too: a large n is refused at once, whatever

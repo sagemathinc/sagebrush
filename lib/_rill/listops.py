@@ -24,8 +24,12 @@ from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, RExpr, 
 _PARTS = 100000
 
 
-class _Keep(Exception):
-    """The builtin's own refusal stands."""
+class _Keep(NotSupported):
+    """The builtin's own refusal stands; where nothing was refused before (factor(), gl(), setNames() call text_of()
+    themselves), a refusal in words of its own."""
+
+    def __init__(self, what="a list holding this kind of element"):
+        NotSupported.__init__(self, what)
 
 
 def _plain(x):
@@ -85,7 +89,8 @@ def _deparsed(v, budget):
             put("NULL")
         elif isinstance(v, Sym):
             put(fmt.deparse_symbol(v.name))
-        elif type(v) is RList and _plain(v):
+        elif type(v) is RList:
+            # (a data frame is its columns: fr2-frame-in-list, fr2-classed-list-in-list)
             budget[0] -= len(v.data) + 1
             if budget[0] < 0:
                 raise _Keep
@@ -104,7 +109,7 @@ def _deparsed(v, budget):
                 if step in (1, -1) and all(b - a == step for a, b in zip(v.data, v.data[1:])):
                     put("%d:%d" % (v.data[0], v.data[-1]))
                     continue
-            if n == 1 and _names(v) is None:
+            if n == 1 and _tags(v) is None:
                 put(_quoted(v.data[0], v.type))
                 continue
             put("c(")
@@ -125,8 +130,16 @@ def _deparsed(v, budget):
 _LINE = 500
 
 
+def _tags(v):
+    """The names an element's text shows: with one dimension its dimnames (fr2-one-dimension-in-list)."""
+    if not v.attrs:
+        return None
+    from .access import names_or_1d
+    return names_or_1d(v)
+
+
 def _tag(v, i, fmt):
-    names = _names(v)
+    names = _tags(v)
     if names is None:
         return ""
     nm = names.data[i]
@@ -145,6 +158,10 @@ def _quoted(e, t):
 
 
 def _single(e, t):
+    if t == "complex" and e is not None and e != e:
+        # (one part missing or NaN: complex(real=1, imaginary=NaN), fr2-complex-nan-text, fr2-complex-na-part)
+        from .fmt import _element
+        return _element(RVector(t, [e]), e)
     from .base import coerce_elt
     s = coerce_elt(e, t, "character")
     return "NA" if s is None else s
@@ -154,7 +171,7 @@ def element_text(v, budget):
     """The text of one list element: a single value's own (NA_character_ stays NA; a string's with a name too, R 4.5.3:
     as.character(list(c(a = "x"), c(a = 1))) is "x" "c(a = 1)"), a class or dim ignored."""
     from . import fmt
-    if isinstance(v, RVector) and len(v.data) == 1 and (v.type == "character" or _names(v) is None):
+    if isinstance(v, RVector) and len(v.data) == 1 and (v.type == "character" or _tags(v) is None):
         e = v.data[0]
         return e if v.type == "character" else "NA" if e is None else _single(e, v.type)
     if isinstance(v, Sym):
@@ -177,6 +194,19 @@ def text_of(x, names=False):
         if names and _names(x) is not None:
             out.attrs = {"names": x.attrs["names"]}
         return out
+
+
+def strings_of(v):
+    """as.character() of a list, an expression vector or a call as a list of strings, for functions that take one of
+    these as text; what has no text here is refused in words (_Keep)."""
+    if not isinstance(v, Lang):
+        return text_of(v).data
+    if any(isinstance(e, RVector) and e.type == "complex" and any(z is not None and z != z for z in e.data)
+           for _, e in v.args):
+        # (language.as_character writes 1+NaNi for R's complex(real=1, imaginary=NaN): fr2-call-complex-nan)
+        raise NotSupported("the text of a call holding a complex number with a part NA or NaN")
+    from .language import as_character
+    return as_character(v)
 
 
 # ---------------------------------------------------------------- elements as numbers
@@ -693,11 +723,11 @@ def _nodes(v, budget):
         if v is None:
             stack.pop()
             continue
-        budget[0] -= 1 + (len(v.data) if isinstance(v, (RVector, RList)) else 0)
+        budget[0] -= 1 + (len(v.data) if isinstance(v, (RVector, RList, RExpr)) else 0)
         if budget[0] < 0:
             raise _Keep
         yield v
-        if isinstance(v, RList):
+        if isinstance(v, (RList, RExpr)):
             stack.append(iter(v.data))
         elif isinstance(v, Lang):
             stack.append(a for _, a in v.args)

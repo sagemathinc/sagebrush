@@ -354,6 +354,7 @@
   "rill-tests/fac/test_906.R",
   "rill-tests/stats/test_908.R",
   "rill-tests/fac/test_907.R",
+  "rill-tests/fac/test_908.R",
   "rill-tests/lm/test_6.R",
   "rill-tests/closures/test_8.R",
   "rill-tests/closures/test_9.R",
