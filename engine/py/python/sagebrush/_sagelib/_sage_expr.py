@@ -1574,6 +1574,14 @@ class Expression:
         return t
 
     def __format__(self, spec):
+        if spec:
+            r = _call("number", self._s)
+            if r[0] == "f" and r[3:4] in (["CC"], ["CDF"]):
+                # (1.5 + 2.0*I, an element of CC in Sage, formats as one)
+                return format(self.pyobject(), spec)
+            if "." in spec:
+                # (as Sage; the first three letters of pi + 1 are no precision)
+                raise TypeError("unsupported format string passed to sage.symbolic.expression.Expression.__format__")
         return format(str(self), spec)
 
     # --- structure

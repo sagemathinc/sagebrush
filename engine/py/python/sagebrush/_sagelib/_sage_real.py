@@ -743,6 +743,8 @@ def _sci_latex(s):
 
 _SPEC = _re.compile(r"\A(?:(?P<fill>.)?(?P<align>[<>=^]))?(?P<sign>[-+ ])?(?P<alt>#)?(?P<zero>0)?(?P<width>\d+)?(?P<grouping>[,_])?(?:\.(?P<precision>\d+))?(?P<type>[eEfFgG%])?\Z", _re.S)
 
+_Z_FLAG = _re.compile(r"((?:.?[<>=^])?[-+ ]?)z")
+
 
 def _dec_parse(s):
     """(negative, digits, exponent) of a decimal string: the value is
@@ -867,6 +869,49 @@ def _dec_format(neg, digits, exp, spec):
     sign = m.group("sign") or "-"
     s = "-" if neg else {"+": "+", " ": " "}.get(sign, "")
     return _pad(s, body, m)
+
+
+_COMPLEX_SPEC = _re.compile(r"(?:(.)?([<>=^]))?([-+ ])?(0)?(\d+)?")
+
+
+def _complex_format(z, spec):
+    """format(z, spec) of an element of CC, CDF or a ComplexField, as Sage's:
+    the parts each formatted as a real number, joined as str(z) joins them,
+    and the whole padded to the width.  Without a presentation type a part
+    that is zero is left out, as str(z) leaves it out.
+
+    EXAMPLES::
+
+        sage: '{:.3f}'.format(CC(1, 2)), format(CDF(1/3, -2), '.2f'), f'{ComplexField(100)(1/3, 1):.5f}'
+        ('1.000 + 2.000*I', '0.33 - 2.00*I', '0.33333 + 1.00000*I')
+        sage: format(CC(0, 1), '.2f'), format(CC(0, 1), '.3'), format(CC(1, 2), '>20.1f')
+        ('0.00 + 1.00*I', '1.00*I', '         1.0 + 2.0*I')
+    """
+    if spec == "":
+        return str(z)
+    m = _COMPLEX_SPEC.match(spec)
+    fill, align, sign, zero, width = m.groups()
+    if align == "=" and width:
+        raise ValueError("'=' alignment not allowed in complex format specifier")
+    # (what comes after the width, a # or z and another width among it, is for each part)
+    rest, sign = (zero or "") + spec[m.end():], sign or ""
+    a, b = z.real(), z.imag()
+    typed = rest[-1:] in tuple("eEfFgGn%")
+    if rest[-1:] == "N" and "," not in rest and "_" not in rest and type(z).__name__ != "ComplexDoubleElement":
+        rest = rest[:-1] + "G"  # (Decimal's N)
+    if not typed and b == 0:
+        s = format(a, sign + rest)
+    elif not typed and a == 0:
+        s = format(b, sign + rest) + "*I"
+    else:
+        s = format(b, "+" + rest)
+        s = "%s %s %s*I" % (format(a, sign + rest), s[:1], s[1:])
+    n = int(width or 0) - len(s)
+    if n <= 0:
+        return s
+    left = {"<": 0, "^": n // 2}.get(align, n)
+    fill = fill or " "
+    return fill * left + s + fill * (n - left)
 
 
 def _pad(sign, body, m):
@@ -2004,6 +2049,15 @@ class RealNumberMP:
         """
         if spec == "":
             return repr(self)
+        z = _Z_FLAG.match(spec)
+        if z:
+            s = format(self, z.group(1) + spec[z.end():])
+            # (z: no sign on what is 0 as printed)
+            if self._special or not s.lstrip().startswith("-") or any(c in "123456789" for c in _re.split("[eE]", s)[0]):
+                return s
+            return format(abs(self), z.group(1) + spec[z.end():])
+        if spec[-1] == "n" and "," not in spec and "_" not in spec:
+            spec = spec[:-1] + "g"
         if self._special:
             m = _SPEC.match(spec)
             if m is None:
@@ -4870,6 +4924,9 @@ class ComplexNumberMP:
     """
 
     __slots__ = ("_C", "_re", "_im")
+
+    def __format__(self, spec):
+        return _complex_format(self, spec)
 
     def __init__(self, C, re, im):
         self._C, self._re, self._im = C, re, im
