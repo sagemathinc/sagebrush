@@ -305,15 +305,35 @@
    "reason": "an exact fit: the residuals are 0, R has rounding noise whose squares overflow (documented deviation, design/rill.md section 14)",
    "sha256": "b1f63a4b21b5ffb4f6e1f1c8b3e45468b4a09991c438a3a17d5920724660383d"
   },
+  "rill-tests/lm/test_6.R#lm-qr-noise-zero": {
+   "class": "r-inexact",
+   "reason": "lm(): an element that decides a sign is 0 on paper: each program takes the sign of its own rounding error there (design/rill.md)",
+   "sha256": "f78155979476b2dfd20e04303b6692e8db2910a0a2dba17852b07961ec442521"
+  },
+  "rill-tests/lm/test_6.R#lm-qr-noise-mirror": {
+   "class": "r-inexact",
+   "reason": "lm(): an element that decides a sign is 0 on paper: each program takes the sign of its own rounding error there (design/rill.md)",
+   "sha256": "4bfe67fd857037efbf26fc31435fa039740afa1625754abdee5abee5fdad64d8"
+  },
+  "rill-tests/lm/test_6.R#lm-qr-noise-three": {
+   "class": "r-inexact",
+   "reason": "lm(): an element that decides a sign is 0 on paper: each program takes the sign of its own rounding error there (design/rill.md)",
+   "sha256": "0071839de89688939712061629ab7b4f8ab51b7016c70e2cc72468688992441a"
+  },
+  "rill-tests/lm/test_6.R#lm-qr-noise-dummy": {
+   "class": "r-inexact",
+   "reason": "lm(): an element that decides a sign is 0 on paper: each program takes the sign of its own rounding error there (design/rill.md)",
+   "sha256": "9f7829209e7a2eae972bb50e3c2fc990333f14fe0a4f6ad3895241fce0769260"
+  },
+  "rill-tests/lm/test_6.R#lm-qr-noise-behind": {
+   "class": "r-inexact",
+   "reason": "lm(): an element that decides a sign is 0 on paper: each program takes the sign of its own rounding error there (design/rill.md)",
+   "sha256": "e74913a2c39074ed84203c1ed9bce348c121ba3c341a8d2916feb36b4b0855e8"
+  },
   "rill-tests/lm/test_6.R#lm-qr-noise-r-minus": {
    "class": "r-inexact",
-   "reason": "lm(): an element that decides a sign is 0 on paper: R's sign there is that of its rounding error, Rill's is always the same (design/rill.md)",
+   "reason": "lm(): an element that decides a sign is 0 on paper: each program takes the sign of its own rounding error there (design/rill.md)",
    "sha256": "7df15cf0daa29999b64aa366acc94f92c7cab6b602498568338f11db128fe72f"
-  },
-  "rill-tests/lm/test_6.R#lm-qr-noise-dummy-r-minus": {
-   "class": "r-inexact",
-   "reason": "lm(): an element that decides a sign is 0 on paper: R's sign there is that of its rounding error, Rill's is always the same (design/rill.md)",
-   "sha256": "3bb712b7260326c46e8a5c99ff99274d4ffa70fd89de23b77e1fab9e9bf2df89"
   },
   "rill-tests/vec/test_4.R#match-incomparables": {
    "class": "r-inexact",

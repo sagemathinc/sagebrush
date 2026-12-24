@@ -92,25 +92,6 @@ def _reflect(v, y, k):
         y[k:] = _add(t, v, tail)
 
 
-# How far an element can be from its exact value, derived; u = 2**-53, y the
-# column before a reflection, |y| its norm.  One reflection adds at most
-# 15 u |y| < _STEP |y|: v[0] is off by 3 u (hypot 2 u, the sum u), which turns
-# v by 3 u and so moves the image by 6 u |y|; -v'y / tau is off by 3 u (each
-# sumprod rounds once, and the division), and |t v| <= 2 |y|: 6 u |y|; the
-# product 2 u |y|, the sum u |y|.  And where the column that gave the reflection
-# was itself off by err, with s left of it: v is off by at most 2 err, |v| is at
-# least sqrt(2) |s|, so v turns by sqrt(2) err/|s| and the image moves by twice
-# that: _TURN err/|s| |y|.  (First order; no n, since sumprod rounds once.)
-_STEP = 8 * math.ldexp(1.0, -52)
-_TURN = 2 * math.sqrt(2.0)
-
-
-def _error(col, k, turn):
-    """Bound for the error of col[k:] after k reflections.  Reflections keep
-    norms, so what the column was before the i-th is the norm of col[i:] now."""
-    return math.fsum((_STEP + turn[i]) * math.hypot(*col[i:]) for i in range(k))
-
-
 def decompose(cols, n, tol=1e-7):
     # R refuses a tol that is not finite.
     if not math.isfinite(tol):
@@ -130,7 +111,6 @@ def decompose(cols, n, tol=1e-7):
     pivot = list(range(1, p + 1))
     qraux = [0.0] * p
     vs = [None] * p
-    turn = [0.0] * p  # how far reflection k can be turned by the error before it
     free = p  # columns from this place on have been moved to the right edge
     for k in range(min(n, p)):
         while True:
@@ -163,14 +143,8 @@ def decompose(cols, n, tol=1e-7):
         if k == n - 1 or s == 0.0:
             continue
         # The sign of the first element, 0 and -0 as plus ('zero-lead',
-        # 'negzero-lead'): no cancellation in u[0], [G] 2.1.  An element that
-        # may be nothing but rounding error counts as 0 here, so that noise
-        # doesn't choose the sign ('noise-zero'); its value stays.  Then u[0] is
-        # 1 - |x[0]/s| with a tiny x[0]/s: nothing cancels in that either.
-        left = math.ldexp(s, e)
-        err = _error(work[k], k, turn)
-        turn[k] = _TURN * err / left
-        if math.ldexp(x[0], e) < -err:
+        # 'negzero-lead'): no cancellation in u[0], [G] 2.1.
+        if x[0] < 0.0:
             s = -s
         # The reflection itself is applied with v = x + s e1 and tau = v'v/2,
         # scaled by the power of two that brings |s| into 1/2...1: so whole
