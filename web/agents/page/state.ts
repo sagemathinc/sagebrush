@@ -9,12 +9,13 @@ import type { chatHere } from "../chat-here";
 import type { DelegateTasks } from "../delegate";
 import type { mountDelegate } from "../delegate-ui";
 import type { Host } from "./pane";
+import { linuxOrigin } from "../../workspace/linux-origin";
 
-// (the /linux/ prototype's state, declared before anything renders: localhost only, see offerLinuxClaude below)
-// (41961, the integration preview of the next UI, as the prototype's 41959: so the preview behaves as the prototype does
-//  there, with no flag to set; elsewhere only with localStorage lp-proto=1)
-export const LINUX_PROTO = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && (location.port === "41959" || location.port === "41961" || (() => { try { return localStorage.getItem("lp-proto") === "1"; } catch { return false; } })());
-// (the in-browser agents (client.mjs): each chat's own agent, chosen per chat; nothing starts until a turn needs it)
+// (Claude and Codex in the browser (page/linux.ts, linux-frame.ts), declared before anything renders: only where this
+//  page has a Linux origin to frame (workspace/linux-origin.ts: DEV, or a loopback page given one), and, while they're
+//  new, only with localStorage lp-proto=1 (or on the prototype's own ports, 41959 and 41961, as before))
+export const LINUX_PROTO = !!linuxOrigin() && ((/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && (location.port === "41959" || location.port === "41961")) || (() => { try { return localStorage.getItem("lp-proto") === "1"; } catch { return false; } })());
+// (the in-browser agents: each chat's own agent, chosen per chat; nothing starts until a turn needs it)
 type LinuxAgents = {
   agentOf(chat: string): { name: string; short: string } | null;
   turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string): import("../../workspace/agent-chat/session").LocalTurn;
@@ -38,6 +39,39 @@ export type PageAgent = {
 };
 type OpenFile = { address: string; shown?: boolean };
 export let pageAgent: PageAgent | null = null;
+// (the chats on the person's paired hosts (the next UI, page/host-agents.ts): kept and run there, shown as this browser's
+//  own are; registered by its module as the page starts, null in the classic UI)
+export type HostAgents = {
+  /** a chat on a host, by its id */
+  thread(id: string): import("../../workspace/agent-chat/events").Thread | null;
+  /** whether a chat is on a host (asks nothing of it) */
+  has(id: string): boolean;
+  /** it's the one the page opened at, and it isn't known yet whose the hosts are: blank till then, nothing sent from it */
+  opening(id: string): boolean;
+  /** a new chat's id once its host has made it (any other id: itself) */
+  nowId(id: string): string;
+  remote(t: { id: string }): import("../../workspace/agent-chat/session").RemoteChat | null;
+  /** its agent and host in words, for the header, the composer and Stop, and how the host is reached */
+  label(id: string): { agent: string; model: string; host: string; state: "on" | "wait" | "" } | null;
+  /** its agent, model and thinking level, chosen in a dialog */
+  settings(id: string): void;
+  /** the chat list's sections: each host's chats (`row` draws one), and how many hosts there are */
+  hosts(): { id: string; name: string; state: "on" | "wait" | "off"; words: string; chats: { id: string; title: string; pinned?: boolean; running: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
+  open(id: string): void;
+  /** the chat shown with its agent's questions beside it, at `question` */
+  answer(id: string, question?: string): void;
+  panel(host: string): void;
+  create(host: string): void;
+  rename(id: string, title: string): void;
+  pin(id: string): void;
+  remove(id: string): void;
+  /** saves a file attached to a chat there, on its host: its path as the agent reads it */
+  attach(id: string): ((name: string, bytes: Uint8Array) => Promise<string>) | null;
+  /** files are being attached to a chat (a new one there isn't let go meanwhile), or no more */
+  attaching(id: string, on: boolean): void;
+};
+export let hostAgents: HostAgents | null = null;
+export function setHostAgents(v: HostAgents | null) { hostAgents = v; }
 /** The chat's in-browser agent, if it has one. */
 export const linuxOf = (chat: string) => linuxClaude?.agentOf(chat) ?? null;
 // (the message typed before Claude in browser was running: sent once it is signed in and ready)

@@ -8,18 +8,17 @@
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import { openGallery } from "../../examples/open";
 import { freePath } from "../../workspace/paths";
-import { spaceOffered } from "../../workspace/space-gate";
+import { mergeList3 } from "../../workspace/agent-chat/thread-merge";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
-import { artifactBrowser, lastOpen, leaveHosts, mayClosePane, mayLeaveThread, renderArtifacts } from "./pane";
+import { artifactBrowser, hostKey, lastOpen, leaveHosts, mayClosePane, mayLeaveThread, moveHost, renderArtifacts } from "./pane";
 import { renderAll } from "./render";
-import { current, save, state } from "./session";
+import { current, save, session, state } from "./session";
+import { open3d, space3dHere } from "./files";
 import { openFromSide, refreshSideFiles } from "./side";
-import { delegateUi, openArtifact, setFullscreen, setOpenArtifact, workspace } from "./state";
+import { delegateUi, hosts, openArtifact, setFullscreen, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
-
-// (the 3D view, in builds that have it: web/build.ts's define)
-declare const __SB_SPACE__: boolean | undefined;
+import { hasUnsaved, locationArtifactId } from "./location-file";
 
 // (B0: Home is where the app opens: a chat only when the address names one (?chat, the current one if empty), asks for
 //  a new one (?new), or pairs (a pair link: pair-link.ts has taken it out of the address already, and keeps it on its
@@ -39,9 +38,20 @@ let homeOpen: string | null = null; // (Home's tab shown, kept while a chat is s
 let placePushed = ""; // (the place the address last said: a different one is a new history entry)
 let placeReady = false; // (the address is the page's own once the start has read it: startPlace)
 
+type HomeTab = Pick<Artifact, "id" | "kind" | "title" | "path" | "lang" | "location"> & { preview?: boolean };
+const tabOf = ({ id, kind, title, path, lang, location, preview }: HomeTab): HomeTab => ({ id, kind, title, path, lang, location, ...(preview ? { preview } : {}) });
+let homeWas: HomeTab[] = []; // (Home's tabs as this page last read or wrote them)
+
 export function saveHome() {
   const open = fileMode && FILES.artifacts.some((a) => a.id === openArtifact) ? openArtifact : homeOpen;
-  try { localStorage.setItem(HOME_KEY, JSON.stringify({ tabs: FILES.artifacts.map((x) => { const { id, kind, title, path, lang, location } = x; return { id, kind, title, path, lang, location }; }), open })); } catch {}
+  // (what this tab of the browser opened or closed since it last read or wrote them, on what another wrote meanwhile)
+  const mine = FILES.artifacts.map(tabOf);
+  let theirs: HomeTab[] = [];
+  try { const v = JSON.parse(localStorage.getItem(HOME_KEY) ?? "null"); if (Array.isArray(v?.tabs)) theirs = v.tabs.filter((x: any) => typeof x?.id === "string"); } catch {}
+  const tabs = mergeList3(homeWas, mine, theirs, (x) => x.id), shown = mine.find((x) => x.id === open);
+  // (the one shown here stays, though another closed it)
+  if (shown && !tabs.some((x) => x.id === open)) tabs.push(shown);
+  try { localStorage.setItem(HOME_KEY, JSON.stringify({ tabs, open })); homeWas = mine; } catch {}
 }
 if (uiNext()) {
   try {
@@ -49,7 +59,8 @@ if (uiNext()) {
     if (v && Array.isArray(v.tabs)) {
       // (a file of another place (a Cloud volume, a machine: location-file.ts) keeps its place's id)
       FILES.artifacts = v.tabs.filter((x: any) => x && typeof x.id === "string" && typeof x.path === "string" && ["notebook", "board", "markdown", "code"].includes(x.kind))
-        .map((x: any): Artifact => ({ id: x.id, kind: x.kind, title: String(x.title ?? x.path.split("/").pop()), path: x.path, body: x.kind === "notebook" ? "notebook" : x.kind === "board" ? "board" : "", turn_id: "", ...(typeof x.lang === "string" ? { lang: x.lang } : {}), ...(typeof x.location === "string" ? { location: x.location } : {}) }));
+        .map((x: any): Artifact => ({ id: x.id, kind: x.kind, title: String(x.title ?? x.path.split("/").pop()), path: x.path, body: x.kind === "notebook" ? "notebook" : x.kind === "board" ? "board" : "", turn_id: "", ...(typeof x.lang === "string" ? { lang: x.lang } : {}), ...(typeof x.location === "string" ? { location: x.location } : {}), ...(x.preview === true ? { preview: true } : {}) }));
+      homeWas = FILES.artifacts.map(tabOf);
       // (null: Home was left with no file shown, and opens so)
       homeOpen = v.open === null ? null : FILES.artifacts.some((a) => a.id === v.open) ? v.open : FILES.artifacts[0]?.id ?? null;
     }
@@ -69,6 +80,60 @@ export async function leaveFiles(): Promise<boolean> {
   setOpenArtifact(lastOpen(current()));
   return true;
 }
+/** Home's tabs of a place's files let go (`of`: which places): its host was forgotten. One with text typed and not saved
+ *  stays, its text only here, unless `all`: a sign-out, after which nothing of the hosts is left in this browser. */
+export function dropTabsOf(of: (place: string) => boolean, all: boolean) {
+  const gone = FILES.artifacts.filter((a) => a.location && of(a.location) && (all || !hasUnsaved(a.location, a.path ?? "")));
+  if (!gone.length) return;
+  for (const a of gone) dropHost(hostKey(FILES.id, a.id));
+  FILES.artifacts = FILES.artifacts.filter((a) => !gone.includes(a));
+  if (gone.some((a) => a.id === homeOpen)) homeOpen = null;
+  if (fileMode && gone.some((a) => a.id === openArtifact)) setOpenArtifact(FILES.artifacts.at(-1)?.id ?? null);
+  saveHome();
+  if (fileMode) renderAll();
+}
+/** The same for the files open beside this browser's own chats, at a sign-out: their tabs, and the text in them. */
+export function dropFilesBeside(of: (place: string) => boolean) {
+  let any = false;
+  for (const t of state.threads) {
+    const gone = t.artifacts.filter((a) => a.location && of(a.location));
+    if (!gone.length) continue;
+    any = true;
+    for (const a of gone) dropHost(hostKey(t.id, a.id));
+    t.artifacts = t.artifacts.filter((a) => !gone.includes(a));
+    if (!fileMode && t === current() && gone.some((a) => a.id === openArtifact)) setOpenArtifact(lastOpen(t));
+  }
+  if (!any) return;
+  save();
+  if (!fileMode) renderAll();
+}
+function dropHost(k: string) { const h = hosts.get(k); if (!h) return; void h.dispose?.(); hosts.delete(k); h.el.remove(); }
+/** A chat is gone (its host forgotten): what was typed and not saved in the files open beside it becomes tabs of Home,
+ *  where it is still theirs to copy or save; its other files are let go. `shown`: the one that was shown there, opened in
+ *  Home. `out`: a sign-out: nothing of the hosts' files stays, this browser's own do. */
+export async function toHomeUnsaved(threadId: string, files: Artifact[], shown?: string, out = false) {
+  const keyOf = (a: Artifact) => hostKey(threadId, a.id), left: { a: Artifact; id: string }[] = [];
+  if (out) { for (const a of files) if (a.location?.startsWith("machine:")) dropHost(keyOf(a)); files = files.filter((a) => !a.location?.startsWith("machine:")); }
+  await leaveHosts(threadId);
+  for (const a of files) {
+    if (!a.path) continue;
+    // (still here: it could neither save nor be kept, so its tab goes to Home as it is; one of another place may have
+    //  gone, its text kept for the place's return)
+    const h = hosts.get(keyOf(a)), own = a.location ? locationArtifactId(a.location, a.path) : a.path;
+    if (!h && !(a.location && hasUnsaved(a.location, a.path))) continue;
+    let id = own;
+    for (let n = 2; h && hosts.has(hostKey(FILES.id, id)); n++) id = `${own} (${n})`;
+    if (h) moveHost(h, FILES.id, id);
+    if (!FILES.artifacts.some((x) => x.id === id)) FILES.artifacts.push({ id, kind: a.kind, title: a.title, path: a.path, ...(a.location ? { location: a.location } : {}), body: a.location ? "" : a.kind === "notebook" ? "notebook" : a.kind === "board" ? "board" : "", turn_id: "", ...(a.lang ? { lang: a.lang } : {}) });
+    left.push({ a, id });
+  }
+  if (!left.length) return;
+  const open = left.find((x) => x.a.id === shown);
+  if (!fileMode) homeOpen = (open ?? left[0]).id;
+  saveHome();
+  toast(`${left.map((x) => x.a.title).join(", ")}: your last changes aren't saved. ${left.length > 1 ? "They're" : "It's"} open in Home.`, 8000);
+  if (open || fileMode) await goHome(true, fileMode ? undefined : open!.id);
+}
 /** Home's tab `id`, if Home still has it, else none. */
 const homeTab = (id: string | null) => (id && FILES.artifacts.some((a) => a.id === id) ? id : null);
 /** Home (the brand, A1/A7): the files on their own, as Home was left (its tab, or none); the chat shown is left as
@@ -85,14 +150,17 @@ export async function goHome(push = true, file?: string | null) {
   renderAll();
   document.body.classList.remove("nav-open");
 }
-/** A file of this browser's beside a chat, opened in Home (A9): at full width, among Home's tabs. */
-export const toHomeable = (a: Artifact) => !!(a.path && workspace && !a.location && (a.kind === "notebook" || a.kind === "board" || a.kind === "markdown" || a.kind === "code"));
+/** A file of this browser's beside a chat, opened in Home (A9): at full width, among Home's tabs. Another place's file
+ *  keeps full screen beside the chat (⤢), as the prototype's place files do; in Home, the Files tree opens it there. */
+export const toHomeable = (a: Artifact) => !!(a.path && workspace && (!a.location || a.location === "browser") && (a.kind === "notebook" || a.kind === "board" || a.kind === "markdown" || a.kind === "code"));
 export async function openInHome(a: Artifact) {
-  if (!FILES.artifacts.some((x) => x.id === a.path)) FILES.artifacts.push({ id: a.path!, kind: a.kind, title: a.path!.split("/").pop()!, path: a.path!, body: a.kind === "notebook" ? "notebook" : a.kind === "board" ? "board" : "", turn_id: "", ...(a.lang ? { lang: a.lang } : {}) });
-  homeOpen = a.path!;
+  // (Home's tab for it: a place's file by its own id (its place and path), this browser's by its path)
+  const id = a.location ? a.id : a.path!;
+  if (!FILES.artifacts.some((x) => x.id === id)) FILES.artifacts.push({ id, kind: a.kind, title: a.path!.split("/").pop()!, path: a.path!, body: a.kind === "notebook" && !a.location ? "notebook" : a.kind === "board" ? "board" : "", turn_id: "", ...(a.lang ? { lang: a.lang } : {}), ...(a.location ? { location: a.location } : {}) });
+  homeOpen = id;
   saveHome();
   await goHome();
-  if (fileMode) { setOpenArtifact(a.path!); renderArtifacts(); }
+  if (fileMode) { setOpenArtifact(id); renderArtifacts(); }
 }
 
 // (A2: the address says the place, and Home's file: ?home[&file=<id>] or ?chat=<id>; other parameters (a test's) kept.
@@ -121,11 +189,11 @@ function onPopState() {
   }
   const id = q.get("chat");
   // (a chat deleted since: the place shown stays, and the address says that one)
-  if (!id || !state.threads.some((t) => t.id === id)) { placePushed = placeKey(); syncPlaceUrl(); return; }
+  if (!id || !session.chat(id)) { placePushed = placeKey(); syncPlaceUrl(); return; }
   placePushed = `chat:${id}`;
   const row = [...document.querySelectorAll<HTMLButtonElement>("#threads .thread")].find((b) => b.dataset.thread === id);
   if (row) row.click();
-  else void leaveFiles().then(async (ok) => { if (!ok) return; if (id !== state.current) { if (!(await mayLeaveThread())) return; state.current = id; setOpenArtifact(lastOpen(current())); save(); } renderAll(); });
+  else void leaveFiles().then(async (ok) => { if (!ok) return; if (id !== state.current) { if (!(await mayLeaveThread()) || !session.chat(id)) return; state.current = id; setOpenArtifact(lastOpen(current())); save(); } renderAll(); });
 }
 
 /** renderArtifacts' part for the places (the next UI only): the body's classes for Home, Home's tab kept, the address. */
@@ -177,10 +245,8 @@ async function homeNew(k: string | undefined) {
   // (B7: the examples gallery: the one chosen is copied into this browser's files and opened in Home)
   if (k === "examples") { void openGallery(await filesOpen(), (e) => void openFromSide(e, "here")).then((shown) => { if (!shown) toast("The examples aren't available here.", 4000); }); return; }
   if (k === "explore3d") {
-    const ws = await filesOpen();
-    if (!ws) { toast("Your files aren't open yet in this browser.", 4000); return; }
-    try { await ((await import(/* @vite-ignore */ new URL("/sagebrush-space3d.js", location.href).href)) as typeof import("../../workspace/space3d")).openIn3D(ws, "/"); }
-    catch (e) { toast(`Couldn't open the 3D view: ${String((e as Error)?.message ?? e)}`, 6000); }
+    if (!(await filesOpen())) { toast("Your files aren't open yet in this browser.", 4000); return; }
+    await open3d("/", "folder");
     return;
   }
   const n = k ? NEW_KINDS[k] : undefined;
@@ -209,7 +275,7 @@ export function mountHome() {
   hooks.threadRender.push((t) => artsTop(t));
   // (the whitespace and Explore in 3D only where the 3D view is)
   for (const b of document.querySelectorAll<HTMLButtonElement>("#home [data-home]")) {
-    if (b.dataset.home === "space" || b.dataset.home === "explore3d") b.hidden = !(__SB_SPACE__ && spaceOffered());
+    if (b.dataset.home === "space" || b.dataset.home === "explore3d") b.hidden = !space3dHere();
     b.onclick = () => void homeNew(b.dataset.home);
   }
   addEventListener("popstate", onPopState);
@@ -219,8 +285,8 @@ export function mountHome() {
  *  Home and its tab, or the chat; from now on the address follows the place. */
 export function startPlace() {
   if (!uiNext()) return;
-  if (startHome !== null) {
-    fileMode = true;
+  // (unless Home was left already, for a chat: a host paired while the page was still starting)
+  if (startHome !== null && fileMode) {
     setOpenArtifact(homeTab(startHome) ?? homeTab(homeOpen));
   }
   placeReady = true;

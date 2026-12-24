@@ -203,6 +203,59 @@ or written.
 
 Ruling: December 11, 2026 (audit B1532 P1 #6).  Pinned by `test/python-deviations.test.ts`.
 
+## A NumPy array never pins its buffer's size
+
+NumPy's arrays over a bytearray or an `array.array` (`np.frombuffer(b)`, `np.asarray(b)`) hold a memoryview of it, so
+CPython refuses to re-size the buffer until the last of them is freed.  Counting them here would lock the buffer after
+`np.frombuffer(b, 'u1').sum()` until JavaScript happened to collect the temporary array, if ever, so a program that
+appends to its buffer between two such calls would fail.  They follow the memoryview rule above instead: a re-size is
+accepted, the array then reads and writes the buffer's current contents, and once the buffer is too short for the
+array, every use of its data raises `BufferError`, so nothing past the end is read or written.  (An array NumPy makes
+with `np.ndarray(shape, dtype, b)` pins nothing in NumPy either.)  The difference shows only in a program that re-sizes
+a buffer while an array of it is still in use: NumPy stops it at the re-size, Sagebrush at the array's next use, or, if
+the array still fits, not at all.
+
+| Input | NumPy | Sagebrush |
+|---|---|---|
+| `b = bytearray(2); np.frombuffer(b, 'u1').sum(); b.append(1)` | accepted | accepted |
+| `b = bytearray(2); a = np.frombuffer(b, 'u1'); b.append(1)` | `BufferError` | accepted, `a` still the first two bytes |
+| `b = bytearray(2); a = np.frombuffer(b, 'u1'); del b[1:]; a.sum()` | `BufferError` at the `del` | `BufferError` at `a.sum()` |
+| `c = array.array('i', [1, 2]); a = np.asarray(c); c.pop(0); a[0]` | `BufferError` at the `pop` | `BufferError` at `a[0]` |
+
+This applies the memoryview ruling above to arrays.  Pinned by `test/python-deviations.test.ts`.
+
+## NumPy: an assignment between overlapping arrays reads its source first
+
+`a[...] = b` where `a` and `b` share memory gives what it would give if they did not.  NumPy 2.5.1 copies an overlapping
+source too, except for two 1-D arrays whose strides have the same sign: there it assigns in place, in one direction,
+which is right only for equal item sizes and strides.  For others it reads bytes it has already overwritten.
+
+| Input | NumPy 2.5.1 | Sagebrush |
+|---|---|---|
+| `b = bytearray([5, 6, 7, 8] + [0] * 12); np.ndarray(4, '<i4', b)[:] = np.ndarray(4, 'u1', b); b.hex()` | `05000000000000000000000000000000` | `05000000060000000700000008000000` |
+| the same with the source copied first | `05000000060000000700000008000000` | `05000000060000000700000008000000` |
+
+Pinned by `test/python-deviations.test.ts`.
+
+## NumPy: a sort by swapped parts, and a write outside an empty array
+
+`np.lexsort` of byte-swapped complex keys (`>c8`, `>c16`) swaps each number's bytes as one unit in NumPy 2.5.1, which
+also exchanges its real and imaginary parts, so the keys are ordered by their imaginary parts first.  NumPy's own
+`argsort` of the same array, and its `lexsort` of the same numbers in native order, order them by the real parts first.
+Sagebrush gives that order for both.
+
+`a.flat[True] = x` stores at the iterator's cursor.  For an array with no elements NumPy stores anyway, outside the
+array.  Sagebrush converts `x` first, with NumPy's error if it cannot be converted, then raises `IndexError`.
+
+| Input | NumPy 2.5.1 | Sagebrush |
+|---|---|---|
+| `np.lexsort((np.array([0, 2j, 2, 1+1j], '>c8'),))` | `[0, 2, 3, 1]` | `[0, 1, 3, 2]` |
+| `np.lexsort((np.array([0, 2j, 2, 1+1j], '<c8'),))` | `[0, 1, 3, 2]` | `[0, 1, 3, 2]` |
+| `np.argsort(np.array([0, 2j, 2, 1+1j], '>c8'))` | `[0, 1, 3, 2]` | `[0, 1, 3, 2]` |
+| `a = np.zeros(0); a.flat[True] = 1` | accepted | `IndexError` |
+
+Pinned by `test/python-deviations.test.ts`.
+
 ## A file not yet closed shows what it holds before its file is opened for reading
 
 CPython's reference counting closes a file object as soon as its last reference goes, so
@@ -271,31 +324,6 @@ Ruling: December 14, 2026 (review of #7017, issue #4025): the bar rows stay bars
 Matplotlib's quoted beside them, rather than being redrawn as steps.  Pinned by `test/python-deviations.test.ts`, and
 row by row in `test/pyplot-hist-numpy-rules.test.ts` (listed in `test/pyplot-hist-numpy-rules.deviations.md`).
 
-## autoscale(False) keeps the view the data give, not the view last resolved
-
-Matplotlib computes an autoscaled view lazily: adding data only marks the view stale, and the view is resolved when
-something reads it (`get_xlim()`, a draw, `axis()`).  `autoscale(False)` then freezes
-the view as it was last resolved, so data added since the last read is not in it, and an Axes nothing has read keeps
-the initial 0 to 1.  Sagebrush freezes the view the axis's data give at the moment of the call.  The common pattern,
-plot, read the limits, `autoscale(False)`, add more data, is Matplotlib's (`test/mpl-autoscale-off.test.ts`: both
-axes, x, y; read by `get_xlim`, `get_ylim` or `axis()`).  These differ:
-
-| Input (`a = plt.subplots()[1]`, unless shared) | Matplotlib 3.11.1 | Sagebrush |
-|---|---|---|
-| `_, (a, b) = plt.subplots(2, sharex=True); b.plot([0, 5], [0, 5]); b.get_xlim(); a.set_xlim(1, 2, emit=False); b.plot([1, 10], [1, 5]); b.autoscale(False, axis='x'); b.get_xlim()` | `(-0.25, 5.25)` | `(-0.5, 10.5)` |
-| `a.plot([0, 5], [0, 5]); a.autoscale(False); a.plot([1, 10], [1, 20]); a.get_xlim(), a.get_ylim()` (no read before) | `(0, 1), (0, 1)` | `(-0.25, 5.25), (-0.25, 5.25)` |
-| the same with `a.autoscale(False, axis='x')` | `(0, 1), (-1, 21)` | `(-0.25, 5.25), (-1, 21)` |
-| `a.set_xlim(2, 4, auto=True); a.get_xlim(); a.plot([1, 10], [1, 10]); a.autoscale(False); a.get_xlim()` | `(2, 4)` | `(0.55, 10.45)` |
-| the same with `a.set_xticks([-2, 2])` first | `(-2, 2)` | `(0.55, 10.45)` |
-| `a.plot([0, 5], [0, 5]); a.get_xlim(); a.autoscale(tight=True); a.plot([1, 10], [1, 10]); a.autoscale(False); a.get_xlim()` | `(-0.25, 5.25)` | `(0, 10)` |
-| `a.plot([0, 5], [0, 5]); a.imshow([[1, 2], [3, 4]]); a.get_xlim(); a.plot([1, 10], [1, 10]); a.autoscale(False); a.get_xlim()` | `(-0.5, 1.5)` | `(-0.5, 10.525)` |
-| `_, (a, b) = plt.subplots(2, sharex=True); a.plot([0, 5], [0, 5]); a.get_xlim(); b.plot([1, 10], [1, 10]); a.autoscale(False, 'x'); b.autoscale(False, 'x')`: both x limits | `(-0.25, 5.25)` | `(-0.5, 10.5)` |
-| `a.invert_xaxis(); a.set_xscale('log'); a.get_xlim(); a.plot([1, 10], [1, 10]); a.autoscale(False); a.get_xlim()` | `(1, 0)` | `(11.220185, 0.891251)` |
-
-Ruling: December 19, 2026 (issue #7354): no change to the limits model before launch, as keeping Matplotlib's last
-resolved view means tracking every call that resolves it (the attempt in #19326 was held).  Pinned by
-`test/python-deviations.test.ts`.
-
 ## scipy.spatial.distance: integer vectors do not wrap around
 
 SciPy's scalar metrics subtract and multiply integer vectors in the vectors' own type, so `uint8`, `int8` and the
@@ -360,3 +388,91 @@ It shows only when `f` counts its calls or changes the state in place:
 **Proof.** The two integrations evaluate `f` at the state for t = 0.5 twice: at the end of the first and at the start of
 the second. Each adds 1, so 1 becomes 3. SciPy's own `dopri5`, which sets the flag, gives `[2.]`, `[3.]`. Pinned by
 `test/python-deviations.test.ts`.
+
+## SciPy: the more accurate value, and input it refuses
+
+In these cases SciPy 1.18.1 is less accurate, or refuses input that has only one sensible meaning.  The exact values
+come from rational or high-precision arithmetic.
+
+| Input (`d` is `scipy.spatial.distance`, `s` is `scipy.special`) | SciPy 1.18.1 | Sagebrush | Why ours is right |
+|---|---|---|---|
+| `s.jv(.5, 22.)` | `-0.0015056923282148668` | `-0.0015056923282148616` | The true value is `-0.00150569232821486151...` |
+| `s.jv(80.5, 0.01)` | `0.0` | `9.094633182301687e-306` | The true value is `9.09463318230167...e-306`, a normal double |
+| `s.roots_gegenbauer(3, 175)[1][0]` | `0.022441663715148524` | `0.022441663715153954` | Relative error 9e-16 against 2.4e-13 |
+| `d.pdist([[0]*6, [1]*6], d.hamming)` | `[0.9999999999999999]` | `[1.0]` | All 6 entries differ; SciPy's own `'hamming'` gives `[1.0]` |
+| `d.cdist([[0, 1]], [[1, 1]], d.hamming, w=[1, 1])` | `AttributeError` | `[[0.5]]` | SciPy's value for `w=np.array([1, 1])` |
+| `KDTree([[0], [1]]).query_ball_point([[0], [1]], [[0, 1]])` | `ValueError` | `[[0], [0, 1]]` | SciPy's value for the radii as an array |
+
+Ruling: December 22, 2026 (where the reference is provably wrong or less accurate, Sagebrush keeps the right answer).
+Pinned by `test/python-deviations.test.ts`.
+
+## `ast.unparse` of a long expression
+
+`len(ast.unparse(ast.parse('+'.join(['a']*500))))` is `1997` here: 500 names and 499 separators of three characters.
+CPython 3.14 raises `RecursionError` at its default recursion limit, and also gives 1997 once the limit is raised.
+
+Ruling: December 22, 2026 (an answer that is right where the reference only runs out of stack is kept).  Pinned by
+`test/python-deviations.test.ts`.
+
+## NumPy: the nearer complex product and power
+
+In these two cases NumPy 2.5.1's result is not the nearest one, and Sagebrush's is.
+
+| Input | NumPy 2.5.1 | Sagebrush | Exact value |
+|---|---|---|---|
+| `np.complex64(2)**np.complex64(3+4j)`, imaginary part | `2.8854926` | `2.8854928` | `2.88549272551...`, and ours is the nearest float32 |
+| `(a*a)[0].real` with `a = np.array([0.1+0.1j])` | `-8.326672684688674e-19` | `0.0` | 0, as the two parts are equal |
+| `(b*b.conj())[0].imag` with `b = np.array([0.1+0.3j])` | `-1.6653345369377347e-18` | `0.0` | 0, as the two products cancel |
+
+Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.
+
+## NumPy and pandas: more values nearer to the exact one
+
+| Input | Reference | Sagebrush | Exact value |
+|---|---|---|---|
+| `np.complex64(3+4j)**1.5` | `2.0000005+11.000001j` | `2+11j` | $(2 + i)^3 = 2 + 11i$ |
+| `np.complex64(1j)**100` | `1+2.9406276e-06j` | `1-6.1232338e-15j` | $i^{100} = 1$ |
+| `np.prod(a).real` with `a = np.array([[1.2+1.5j, 1+0.8j], [1, 1]], np.complex64).T` | `0.0` | `2.9802322387695312e-08` | `2.9802322387695312e-08` for the float32 entries |
+| `d.sum(axis=None)`, `d.mean(axis=None)` with `d = pd.DataFrame(np.array([[.25, 1.3, .1], [.4, .5, .6], [.7, .8, 1.1]]).T, dtype='float32')` | `5.7499995`, `0.63888884` | `5.75`, `0.6388889` | `5.75000000745...`, `0.63888888971...` |
+| `pd.DataFrame([r, r]).sum(axis=1)` with `r = [1e16, 1., 1e16, 0., 1., 1., -1., -1e16, -1e16]` | `0.0`, `0.0` | `2.0`, `2.0` | 2 |
+
+The references are NumPy 2.5.1 and pandas 3.1.0. In the two pandas sums only the order of the additions differs:
+Sagebrush's sum is the nearer one for these inputs, and pandas' is for some others.
+
+Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.
+
+## NumPy, pandas and Matplotlib: answers the definition decides, or that depend on the CPU
+
+| Input | Reference | Sagebrush | Why |
+|---|---|---|---|
+| `np.fft.irfft(np.array([7+0j])[:0], n=4)` | four times `1.75`, but four times `2.25` with 9 in place of 7 | four zeros | The input is empty in both cases; padded with zeros, as documented, its transform is zero |
+| `np.power(-0.0, 0.5)` | `-0.0` | `0.0` | IEEE 754's `pow(-0, y)` is `+0` for $y > 0$ that isn't an odd integer. (`np.power([-0., -0.], 0.5)` is `-0.0` in both, which that rule makes wrong in both.) |
+| `s = pd.Series([1, 2]); g = s.groupby([0, 1]); s.loc[2] = 3; g.sum()` | `1, 5` | `1, 2` | The new row has no key; pandas' own `g.size()` and the groups themselves leave it out |
+| `pd.DataFrame({'a': [3.5]}).astype('float32').pow(np.array(-2, dtype='int8'))` | `0.08163265883922577`, or `0.08163265138864517` with the AVX-512 code turned off | `0.08163265138864517` | $4/49 = 0.081632653061\ldots$, and ours is the nearest float32 |
+| `get_facecolor()` of a flat 3 by 3 `plot_surface` with a different face color for each face, `shade=False` and `view_init(0, 90)` | faces 0, 1, 3, 4, or 1, 0, 4, 3 with that code turned off | 1, 0, 4, 3 | The depths are equal, so the sort decides their order |
+| `np.unique([1., 1., 0., -0.])[0]`, and so `np.intersect1d([1., 1., 0., -0.], ['-0.0'])` | `-0.0` and `['-0.0']`, or `0.0` and `[]` with the AVX2 code turned off | `0.0` and `[]` | $0.0$ and $-0.0$ are equal, and NumPy doesn't fix which of them `np.unique` keeps: its sort decides |
+
+The references are NumPy 2.5.1, pandas 3.1.0 and Matplotlib 3.11.1. In the last two rows neither answer is more right
+than the other; Sagebrush's doesn't depend on the CPU.
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.
+
+## scipy.sparse: the dense answer where SciPy loses it
+
+With `s = scipy.sparse`, `R = s.csr_array` and `D = s.dok_array`. Ours is what NumPy gives for the same dense arrays.
+
+| Input | SciPy 1.18.1 | Sagebrush | Why ours is right |
+|---|---|---|---|
+| `R(np.full((1, 49), 7)).mean()`, and with `dtype="int64"` | `6.999999999999999`, `6` | `7.0`, `7` | SciPy scales each entry by 1/49 and adds the rounded terms; the mean of equal numbers is that number |
+| `(D([[1, 2], [0, 3]])/2).toarray()`, also `lil_array` and the matrix classes, for integers and booleans | `[[0, 1], [0, 1]]` | `[[0.5, 1.0], [0.0, 1.5]]` | SciPy keeps the integer dtype; its CSR, CSC and COO arrays give our answer |
+| `R([[3., 4.]])/R([[1+1j, 2j]])` | `[[1.5, 0.0]]` | `[[1.5-1.5j, -2j]]` | SciPy drops the imaginary parts, with a warning |
+| `(D([1, 0, 2]) + 1).toarray()` | `[1, 1, 1]` | `[2, 1, 3]` | SciPy forgets the entries of a vector |
+| `R([[np.nan, 1]]) >= R([[1., 1]])`, and `<=` | `[[True, True]]` | `[[False, True]]` | A NaN compares false |
+| the sum of an int8 and a float64 `dia_array` | `UFuncTypeError` | the sum | SciPy adds its other formats |
+| the product of an empty `dia_array` and another | `RuntimeError` | zeros | SciPy multiplies its other formats |
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts` and `test/scipy_sparse_right.py`.

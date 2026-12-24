@@ -8,14 +8,16 @@
 // view's read marks (a chat's `reader`) are merged by their own rules: none made in either tab is lost.
 //   bun web/workspace/agent-chat/test-thread-store.mjs
 const { mergeThread, mergeEntries } = await import("./thread-merge.ts");
-const { ChatStore, memoryBackend, LEGACY_KEY, JOURNAL_PREFIX, INDEX_KEY, LIVE_PREFIX, MAX_WAIT_MS } = await import("./thread-store.ts");
+const { ChatStore, broadcastChannel, memoryBackend, LEGACY_KEY, JOURNAL_PREFIX, INDEX_KEY, LIVE_PREFIX, MAX_WAIT_MS } = await import("./thread-store.ts");
 const { mergeSeq } = await import("./thread-merge.ts");
 
 const results = [];
 const check = (ok, what, detail) => { results.push([!!ok, what]); if (!ok) console.log("FAIL", what, JSON.stringify(detail)?.slice(0, 700)); };
 
-const user = (id, text, extra = {}) => ({ kind: "user", id, text, mode: "sent", time: 1, ...extra });
-const turn = (turn_id, texts, extra = {}) => ({ kind: "turn", turn_id, state: extra.outcome ?? "running", parts: texts.map((t, i) => ({ kind: "message", id: `${turn_id}-m${i}`, revision: 0, text: t, truncated: false })), tools: {}, attention: {}, started: 1, ...extra });
+// (each made a little after the one before it, as a person and an agent do)
+let at = 1;
+const user = (id, text, extra = {}) => ({ kind: "user", id, text, mode: "sent", time: at++, ...extra });
+const turn = (turn_id, texts, extra = {}) => ({ kind: "turn", turn_id, state: extra.outcome ?? "running", parts: texts.map((t, i) => ({ kind: "message", id: `${turn_id}-m${i}`, revision: 0, text: t, truncated: false })), tools: {}, attention: {}, started: at++, ...extra });
 const thread = (id, entries, extra = {}) => ({ id, title: "Chat", entries, artifacts: [], applied_seq: 0, ...extra });
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const shape = (t) => t.entries.map((e) => (e.kind === "user" ? "u:" + e.text : "t:" + e.turn_id + "(" + e.parts.length + (e.outcome ? "," + e.outcome : "") + ")"));
@@ -30,9 +32,27 @@ const texts = (t) => t.entries.filter((e) => e.kind === "user").map((e) => e.tex
   check(JSON.stringify(shape(m1)) === JSON.stringify(["u:one", "t:t1(1,completed)", "u:two", "t:t2(1,completed)"]), "a stale copy merged with the full one: every entry, in order, each turn its further copy", shape(m1));
   check(JSON.stringify(shape(m2)) === JSON.stringify(shape(m1)), "…the same either way round", shape(m2));
   check(m1.agent_seq === 9 && m2.agent_seq === 9 && m1.agent_instance === "I", "…the agent's log cursor the further one", [m1.agent_seq, m2.agent_seq]);
+  {
+    // (an open model's working folder: its name, the clear it was named at, the folders before it and the files opened
+    //  again are one copy's, never some of each. Changed in both at one clear: the same one, whichever tab asks)
+    const line = (id) => user(id, "Context cleared", { mode: "note", marker: "context-cleared" }), es = [user("u1", "one"), line("c1"), line("c2")];
+    const F = (omFolder, omFolderAt, omOld, omBack) => ({ ...(omFolder ? { omFolder } : {}), ...(omFolderAt === undefined ? {} : { omFolderAt }), ...(omOld ? { omOld } : {}), ...(omBack ? { omBack } : {}) });
+    const f0 = F("/A/one", "", []), f1 = F("/A/two", "c1", ["/A/one"]), f2 = F("/A/three", "c2", ["/A/one", "/A/two"]), f1b = F("/A/two", "c1", ["/A/one"], { at: "c1", paths: ["/A/one/x"] }), other = F("/A/four", "c1", ["/A/one", "/A/0"]);
+    const folderOf = (t) => F(t.omFolder, t.omFolderAt, t.omOld, t.omBack), T = (f) => thread("x", es, f), fm = (b, m, t) => folderOf(mergeThread(b && T(b), T(m), T(t)));
+    // (the folder that lost is one of the old ones: after the clear the model isn't told of it, whichever copy named it)
+    const want = [["only mine changed", f0, f1, f0, f1], ["only theirs changed", f0, f0, f1b, f1b], ["both: the later clear's, mine", f0, f2, f1, f2], ["both: the later clear's, theirs", f0, f1, f2, f2], ["both at one clear, mine", f0, other, f1, F("/A/two", "c1", ["/A/0", "/A/four", "/A/one"])], ["both at one clear, theirs", f0, f1, other, F("/A/two", "c1", ["/A/0", "/A/four", "/A/one"])], ["…each with an old one the other lacks", f0, other, F("/A/two", "c1", ["/A/one", "/A/5"]), F("/A/two", "c1", ["/A/0", "/A/5", "/A/four", "/A/one"])], ["no base: the later clear's", null, f2, f1, f2], ["no base, one clear, mine", null, other, f1, F("/A/two", "c1", ["/A/0", "/A/four", "/A/one"])], ["no base, one clear, theirs", null, f1, other, F("/A/two", "c1", ["/A/0", "/A/four", "/A/one"])], ["no base, theirs has none", null, f1, {}, f1], ["mine took it away, theirs as it was", f1, {}, f1, F(undefined, undefined, ["/A/one", "/A/two"])]];
+    const off = want.filter(([, b, m, t, w]) => JSON.stringify(fm(b, m, t)) !== JSON.stringify(w)).map(([n, b, m, t]) => [n, fm(b, m, t)]);
+    check(off.length === 0, "an open model's working folder and what goes with it: from one copy, the other's folder among the old ones", off);
+    // (but the files opened again since the last clear: both copies', whichever's folder it is, each once)
+    const b = (at, ...paths) => ({ at, paths }), g = F("/A/three", "c2", ["/A/one", "/A/two"], b("c2", "/A/one/x")), h = F("/A/two", "c1", ["/A/one"], b("c2", "/A/two/y", "/A/one/x")), k = F("/A/two", "c1", ["/A/one"]);
+    const backs = [[k, g, h, ["/A/two/y", "/A/one/x"]], [k, h, g, ["/A/two/y", "/A/one/x"]], [k, f2, h, h.omBack.paths], [k, h, f2, h.omBack.paths], [null, f2, h, h.omBack.paths], [k, F("/A/three", "c2", ["/A/one"], b("c1", "/A/one/z")), h, h.omBack.paths]];
+    const bad = backs.map(([o, m, t, w]) => [fm(o, m, t), w]).filter(([r, w]) => r.omFolder !== "/A/three" && r.omFolderAt !== "c1" || JSON.stringify(r.omBack) !== JSON.stringify(b("c2", ...w)));
+    check(bad.length === 0, "…the files opened again since the last clear: both copies'", bad);
+  }
   // (each copy has messages the other lacks: all of them, each after what it followed)
-  const a = thread("x", [user("u1", "one"), user("a2", "from A"), turn("t1", ["x"])]);
-  const b = thread("x", [user("u1", "one"), turn("t1", ["x", "y"]), user("b3", "from B")]);
+  const u1 = user("u1", "one"), a2 = user("a2", "from A"), started = at++;
+  const a = thread("x", [u1, a2, turn("t1", ["x"], { started })]);
+  const b = thread("x", [u1, turn("t1", ["x", "y"], { started }), user("b3", "from B")]);
   const m = mergeThread(undefined, a, b);
   check(JSON.stringify(shape(m)) === JSON.stringify(["u:one", "u:from A", "t:t1(2)", "u:from B"]), "each copy's own messages kept, each where it was", shape(m));
   check(m.entries.filter((e) => e.kind === "turn").length === 1, "…a turn both have, once");
@@ -60,6 +80,41 @@ const texts = (t) => t.entries.filter((e) => e.kind === "user").map((e) => e.tex
   const f3 = mergeThread(b3, { ...clone(b3), artifacts: [art("k")] }, { ...clone(b3), artifacts: [art("k"), art("gone"), art("new")] });
   check(f3.artifacts.map((a) => a.id).join() === "k,new", "a tab closed here stays closed, one opened there is kept", f3.artifacts.map((a) => a.id));
   check(mergeThread(undefined, thread("x", [], { persons: 1 }), thread("x", [], { agent: true })).persons === 1 && mergeThread(undefined, thread("x", []), thread("x", [], { agent: true })).agent === true, "complete if either copy is; a real agent's if either says so");
+}
+
+// ---- what the session keeps with a chat: its place in the agent's log, what it lacks of it, its queue, messages not sent
+{
+  const run = (n, extra = {}) => ({ agent: true, agent_instance: "I", agent_since: 5, agent_seq: n, ...extra });
+  const running = (texts, extra) => turn("t1", texts, extra);
+  // (a turn still running: by the agent's own numbers)
+  const long = thread("x", [user("u1", "one"), running(["a", "b", "c"], { seq: 4 })], run(4)), short = thread("x", [user("u1", "one"), running(["a"], { seq: 7 })], run(7));
+  const count = (t) => t.entries.find((e) => e.kind === "turn").parts.length;
+  check(count(mergeThread(undefined, long, short)) === 1 && count(mergeThread(undefined, short, long)) === 1, "a turn still running: the copy further on in the agent's log, not the longer", [count(mergeThread(undefined, long, short)), count(mergeThread(undefined, short, long))]);
+  const lost = (v) => thread("x", [user("u1", "one"), running(["a"], { outcome: "interrupted", left: true, seq: 3, v })], run(3)), on = thread("x", [user("u1", "one"), running(["a", "b", "c"], { seq: 4, v: 2 })], run(4));
+  const m = mergeThread(undefined, on, lost(1)).entries[1], n = mergeThread(undefined, on, lost(3)).entries[1];
+  check(!m.outcome && m.parts.length === 3, "a turn said to run since a tab found it left does", m);
+  check(n.outcome === "interrupted" && n.left && n.parts.length === 3, "…one found left since is, with the text of the copy that has more", n);
+  const ended = mergeThread(undefined, lost(9), thread("x", [user("u1", "one"), running(["a", "b"], { outcome: "completed", seq: 5 })], run(5))).entries[1];
+  check(ended.outcome === "completed" && !ended.left && ended.parts.length === 2, "…and the agent's own end is its end, whatever a tab found", ended);
+  // (what is lacking of the log)
+  const gap = { after: 2, turns: [{ id: "t1", last: 6 }] };
+  const holed = thread("x", [user("u1", "one"), running(["a", "z"])], run(6, { agent_gap: gap })), full = thread("x", [user("u1", "one"), running(["a", "b", "c", "z"])], run(6));
+  check(mergeThread(undefined, holed, full).agent_gap === undefined && count(mergeThread(undefined, holed, full)) === 4, "a gap is closed by a copy without it, with that copy's turn", mergeThread(undefined, holed, full));
+  const behind = mergeThread(undefined, holed, thread("x", [user("u1", "one"), running(["a"])], run(3)));
+  check(behind.agent_gap?.after === 3 && behind.agent_seq === 6 && behind.agent_gap.turns[0]?.last === 6 && count(behind) === 2, "…and is as short as either copy has it", behind.agent_gap);
+  // (two runs of the agent: the one begun later, whichever side; the one this tab is connected to)
+  const old = thread("x", [user("u1", "one")], run(9)), later = thread("x", [user("u1", "one")], run(2, { agent_instance: "J", agent_since: 8 }));
+  check([mergeThread(undefined, old, later), mergeThread(undefined, later, old)].every((t) => t.agent_instance === "J" && t.agent_seq === 2 && t.agent_since === 8), "of two runs of the agent, the later, with its own place in its log");
+  check([mergeThread(undefined, old, later), mergeThread(undefined, later, old)].every((t) => t.agent_runs?.I.agent_seq === 9), "…and the earlier one's place in its own, for a tab connected to that");
+  // (the queue: a message waits only while neither copy has sent it or left it to the person)
+  const q = (id, extra) => user(id, id, { mode: "queued", ...extra });
+  const base = thread("x", [q("a"), q("b"), q("c")], { queue: ["a", "b", "c"] });
+  const sent = mergeThread(base, clone(base), thread("x", [user("a", "a"), q("b", { unsent: true }), q("c"), q("d")], { queue: ["c", "d"] }));
+  check(sent.queue?.join() === "c,d" && sent.entries[0].mode === "sent" && sent.entries[1].unsent, "a message sent, or marked not sent, in one copy waits in neither; the rest wait, once", sent);
+  const again = mergeThread(thread("x", [q("a", { unsent: true })]), thread("x", [q("a", { v: 1 })], { queue: ["a"] }), thread("x", [q("a", { unsent: true })]));
+  check(!again.entries[0].unsent && again.queue?.join() === "a", "one the person sent again since the base waits", again);
+  // (tried again in one copy: in both)
+  check(mergeThread(undefined, thread("x", [turn("t1", ["a"], { outcome: "error", retried: true })]), thread("x", [turn("t1", ["a"], { outcome: "error" })])).entries[0].retried === true, "a turn tried again in one copy is so in the merge");
 }
 
 // ---- tabs sharing one store
@@ -448,7 +503,9 @@ const storedThread = async (env, id) => { const r = await stored(env, id); retur
   const B = await tab(env);
   check(B.store.liveElsewhere().has("T1") && !A.store.liveElsewhere().has("T1"), "a turn another tab runs is live elsewhere (not to the tab running it)");
   A.store.setLive([]);
-  check(!B.store.liveElsewhere().has("T1"), "…and not once it ends");
+  check(B.store.liveElsewhere().has("T1"), "…said till its end is written, as another tab's copy still has it running");
+  A.store.save(A.state); await A.store.flush();
+  check(!B.store.liveElsewhere().has("T1"), "…and no longer");
   env.local.setItem(LIVE_PREFIX + "old", JSON.stringify({ at: Date.now() - 10 * 60_000, turns: ["T9"] }));
   check(!B.store.liveElsewhere().has("T9") && env.local.getItem(LIVE_PREFIX + "old") === null, "a tab that stopped saying it (gone): its turns aren't live, its word removed");
 }
@@ -634,6 +691,68 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
   const I2 = await tab(envI);
   seen.push(texts(I.x("J") ?? { entries: [] }).join(), texts(I2.x("J") ?? { entries: [] }).join());
   check(seen.at(-1) === "first,last" && seen.at(-2) === "first,last" && seen.every((x) => x === "" || x === "first,last"), `the journal written on ${order}: \`last\` never lost, on every reopen that has the chat`, seen);
+}
+
+{
+  // A page whose chats were read early, as its HTML was parsed, and whose bundle came late: a chat another tab deleted,
+  // and one it wrote in, between the two. The early read's channel heard both, and the store goes on with it
+  const early = async (env) => {
+    const ch = env.bus.make(), bc = { postMessage: (m) => ch.post(m), onmessage: null }, heard = [];
+    ch.listen((m) => bc.onmessage?.({ data: m }));
+    bc.onmessage = (e) => heard.push(e.data);
+    const readAt = Date.now(), recs = await env.backend.all();
+    await sleep(5);
+    return { readAt, recs, channel: () => broadcastChannel("t", { channel: bc, heard }) };
+  };
+  const late = (env, e, extra = {}) => ({ ...env, session: kv(), tab: "late" + Math.random(), readAt: e.readAt, changed: () => {}, failed: () => {}, ...extra });
+  const two = async () => {
+    const env = { backend: memoryBackend(), bus: bus(), local: kv() }, A = await tab(env);
+    A.state.threads.push(thread("X", [user("x1", "one"), user("x2", "two")]), thread("Y", [user("y1", "hi")]));
+    await A.store.flush();
+    return { env, A };
+  };
+  {
+    const { env, A } = await two(), e = await early(env);
+    A.state.threads = A.state.threads.filter((t) => t.id !== "X");
+    A.x("Y").entries.push(user("y2", "said meanwhile"));
+    await A.store.flush();
+    const removed = [], s = ChatStore.openNow(late(env, e, { channel: e.channel(), changed: (_i, r) => removed.push(...r) }), e.recs);
+    const st = s.loaded;
+    s.attach(st);
+    await sleep(80);
+    const after = await stored(env, "X");
+    check(!st.threads.some((t) => t.id === "X") && removed.join() === "X" && after.deleted !== undefined, "chats read early, one deleted in another tab before the store began: gone here too", { ids: st.threads.map((t) => t.id), removed });
+    check(st.threads.find((t) => t.id === "Y")?.entries.map((x) => x.text).join() === "hi,said meanwhile", "…and what that tab wrote in another chat meanwhile: here", st.threads.find((t) => t.id === "Y"));
+    A.x("Y").entries.push(user("y3", "later"));
+    await A.store.flush();
+    await sleep(80);
+    check(st.threads.find((t) => t.id === "Y")?.entries.length === 3, "…and what it writes from then on");
+  }
+  {
+    // (changed here before this tab heard of the deletion: never written back)
+    const { env, A } = await two(), e = await early(env);
+    A.state.threads = A.state.threads.filter((t) => t.id !== "X");
+    await A.store.flush();
+    await sleep(5);
+    const s = ChatStore.openNow(late(env, e, { channel: null }), e.recs), st = s.loaded;
+    s.attach(st);
+    st.threads.find((t) => t.id === "X").pinned = true;
+    s.save(st);
+    await s.flush();
+    check((await stored(env, "X")).deleted !== undefined && !st.threads.some((t) => t.id === "X"), "…pinned here before it was heard: still deleted, its messages never back in the store", await stored(env, "X"));
+  }
+  {
+    // (that tab closed as its write went through: its journal says the write is done, which the early read hasn't seen)
+    const { env, A } = await two(), e = await early(env);
+    A.state.threads = A.state.threads.filter((t) => t.id !== "X");
+    A.store.save(A.state);
+    A.store.pagehide();
+    await sleep(20);
+    const journal = [...env.local.m.keys()].find((k) => k.startsWith(JOURNAL_PREFIX));
+    if (!journal) env.local.setItem(JOURNAL_PREFIX + "gone", JSON.stringify({ at: Date.now(), tab: [...env.backend.meta.map.keys()].find((k) => k.startsWith("tab:")).slice(4), seq: 1, items: [], deleted: [{ id: "X", at: Date.now() }] }));
+    const s = await ChatStore.open(late(env, e, { channel: null, initial: e.recs }));
+    check(s.loaded.threads.every((t) => t.id !== "X") && s.loaded.threads.some((t) => t.id === "Y"), "…deleted by a tab that closed at once: gone here", s.loaded.threads.map((t) => t.id));
+  }
 }
 
 {
