@@ -18,7 +18,8 @@ so the limits below are the whole of what it can do outside its own Linux.
   - A picture (PNG, JPEG, GIF, WebP) is read as an image: the page checks its size in pixels before it decodes it, draws
     it again at most 1568 pixels across, and sends that drawing (a PNG or JPEG), never the file's own bytes.
 - **The pictures of the person's message:** sent with it. Only this browser's attachments (`/Attachments/<folder>/<name>`)
-  that the message itself names, never a web address or a picture named in a conversation carried over, at most 8 and
+  that the message itself names (as the chat's own Markdown reads it; a file attached under another name if its bytes
+  are a picture's), never a web address or a picture named in a conversation carried over, at most 8 and
   8 MiB of base64 together, drawn again as above. The page picks and checks them, and the frame checks them again
   (`web/workspace/message-pictures.ts`).
 - **No other access:** no shell on the person's computer, no keys, no page storage. The app origin and the Linux origin

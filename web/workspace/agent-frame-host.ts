@@ -28,7 +28,7 @@
 // for its pictures (and its turn for that ready): nothing of it is sent before, and Stop meanwhile means it never is.
 // The answers themselves come from the page's own tools (`call`): the address-based file tools and the run verbs.
 
-import { cleanPictures, leftNote, olderNote, type MessagePictures, type Picture } from "./message-pictures";
+import { cleanPictures, leftNote, olderNote, SHORT_NOTE, type MessagePictures, type Picture } from "./message-pictures";
 
 export const FRAME_PROTOCOL = 1;
 export type AgentId = "claude" | "codex";
@@ -62,6 +62,8 @@ export interface FrameHostOptions {
   catalog?(codex: CodexModel[]): void;
   /** a steer whose turn had ended before it reached the agent (not delivered) */
   steerLost?(chat: string): void;
+  /** a message went without a picture, and is so long that its agent couldn't be told */
+  unsaid?(chat: string): void;
   /** the frame went away with turns running (they are ended) */
   lost?(): void;
   /** a message the frame refused (this page sent something it didn't take) */
@@ -172,10 +174,12 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
   // (gen: the port the turn was sent on, numbered as ports are handed over; 0 while it waits for one. A call is answered
   //  only for a chat whose turn was sent on the port it came from)
   //  msg: the turn message itself, while it waits in `pending` for a port (taken out if the turn ends first)
-  //  held: it waits for its pictures, so it isn't in `pending` yet; steers: the steers before, while one waits for its own
-  type Running = { chat: string; agent: AgentId; emit: (d: Draft) => void; steerable: boolean; end: () => void; ac: AbortController; gen: number; msg: unknown; accepted?: () => void; held?: boolean; steers?: Promise<void> };
+  //  held: it waits for its pictures, so it isn't in `pending` yet; wake: ends its wait for a frame's ready;
+  //  steers: the steers before, while one waits for its own; stopped: the person pressed Stop, so those waiting don't go
+  type Running = { chat: string; agent: AgentId; emit: (d: Draft) => void; steerable: boolean; end: () => void; ac: AbortController; gen: number; msg: unknown; accepted?: () => void; held?: boolean; wake?: () => void; steers?: Promise<void>; stopped?: boolean };
   // (whether the frame on this port takes pictures; and the turns with pictures waiting for its ready, which tells)
-  let takes = false, readied = false, atReady: (() => void)[] = [];
+  let takes = false, readied = false;
+  const atReady = new Set<() => void>();
   let portGen = 0;
   const turns = new Map<number, Running>();
   const send = (m: unknown) => { if (port) port.postMessage(m); else pending.push(m); };
@@ -183,17 +187,20 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
   /** The frame took this turn's prompt: said once. */
   const took = (t: Running) => { const f = t.accepted; t.accepted = undefined; f?.(); };
   /** A turn still waiting for a port: taken out of the queue (never sent); true if it was there. */
-  const unqueue = (t: Running) => { if (t.held) { t.held = false; return true; } const i = pending.indexOf(t.msg); if (i < 0) return false; pending.splice(i, 1); return true; };
+  const unqueue = (t: Running) => { if (t.held) { t.held = false; t.wake?.(); return true; } const i = pending.indexOf(t.msg); if (i < 0) return false; pending.splice(i, 1); return true; };
   /** The words and pictures that go to this frame: its pictures checked, and what the agent is told of those that don't. */
-  const withPictures = (text: string, m: MessagePictures): { text: string; pictures?: Picture[] } => {
+  const withPictures = (chat: string, text: string, m: MessagePictures): { text: string; pictures?: Picture[] } => {
     const { pictures, left } = cleanPictures(m);
-    const note = leftNote(left) + (takes ? "" : olderNote(pictures));
-    return { text: text.length + note.length > MAX_PROMPT ? text : text + note, ...(takes && pictures.length ? { pictures } : {}) };
+    const note = leftNote(left) + (takes ? "" : olderNote(pictures)), said = [note, note && SHORT_NOTE].find((n) => text.length + n.length <= MAX_PROMPT);
+    // (a message with no room for a word more goes as it is: the person is told instead)
+    if (said === undefined) o.unsaid?.(chat);
+    return { text: text + (said ?? ""), ...(takes && pictures.length ? { pictures } : {}) };
   };
   /** Every running turn ended here (the frame went away): an error, and turn_finished, once each. */
   const endAll = (message: string) => {
     for (const [id, t] of [...turns]) {
       turns.delete(id);
+      t.held = false; t.wake?.();
       t.ac.abort();
       t.emit({ type: "turn_error", code: "linux", message });
       t.emit({ type: "turn_finished", outcome: "error" });
@@ -243,7 +250,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     const v = (m as Record<string, any>)[k];
     switch (k) {
       case "takes": takes = true; return;
-      case "ready": { readied = true; for (const f of atReady.splice(0)) f(); return o.ready?.({ claude: v.claude, codex: v.codex }); }
+      case "ready": { readied = true; for (const f of [...atReady]) f(); return o.ready?.({ claude: v.claude, codex: v.codex }); }
       case "status": return o.status?.({ text: v.text, frac: v.frac, short: v.short });
       case "show": return o.show?.(v.on);
       case "catalog": return o.catalog?.(v.codex.map((x: CodexModel) => ({ slug: x.slug, name: x.name, efforts: [...x.efforts], isDefault: x.isDefault, defaultEffort: x.defaultEffort })));
@@ -285,11 +292,12 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
       turns.set(id, me);
       if (!t.pictures) send(msg);
       else void t.pictures.catch((): MessagePictures => ({ pictures: [], left: [] })).then(async (m) => {
-        if (!readied) await new Promise<void>((r) => atReady.push(r));
+        // (its wait ends with it, so nothing keeps the pictures of a turn that was stopped)
+        if (!readied && turns.get(id) === me && me.held) await new Promise<void>((r) => { const f = () => { atReady.delete(f); me.wake = undefined; r(); }; me.wake = f; atReady.add(f); });
         // (ended meanwhile (Stop, another turn in the chat, the frame gone): never sent)
         if (turns.get(id) !== me || !me.held) return;
         me.held = false;
-        const { text, pictures } = withPictures(t.prompt, m);
+        const { text, pictures } = withPictures(t.chat, t.prompt, m);
         Object.assign(msg.turn, { prompt: text }, pictures ? { pictures } : {});
         me.gen = port ? portGen : 0;
         send(msg);
@@ -299,6 +307,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
           if (turns.get(id) !== me) return;
           // (Stop before the frame connected: the turn taken out of the queue and ended here, never sent)
           if (unqueue(me)) { turns.delete(id); me.ac.abort(); emit({ type: "turn_finished", outcome: "interrupted" }); end(); return; }
+          me.stopped = true;
           send({ interrupt: { turn: id } });
           // (the frame says interrupted; if it doesn't (it's gone), the turn ends here anyway)
           setTimeout(() => { if (turns.get(id) === me) { turns.delete(id); me.ac.abort(); emit({ type: "turn_finished", outcome: "interrupted" }); end(); } }, 5000);
@@ -307,11 +316,12 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
         steer(text, pictures) {
           if (turns.get(id) !== me || !me.steerable || typeof text !== "string" || !text || text.length > MAX_PROMPT) return false;
           if (!pictures && !me.steers) { send({ steer: { turn: id, text } }); return true; }
-          // (after the steers before it; its turn ended meanwhile: said lost, as one that reached the frame too late)
+          // (after the steers before it; its turn stopped or ended meanwhile: said lost, as one that reached the frame too
+          //  late)
           const go = async () => {
             const m = await pictures?.catch(() => null);
-            if (turns.get(id) !== me || !me.steerable) return o.steerLost?.(me.chat);
-            const s = m ? withPictures(text, m) : { text };
+            if (turns.get(id) !== me || !me.steerable || me.stopped) return o.steerLost?.(me.chat);
+            const s = m ? withPictures(me.chat, text, m) : { text };
             send({ steer: { turn: id, ...s } });
           };
           const mine: Promise<void> = (me.steers ?? Promise.resolve()).then(go).finally(() => { if (me.steers === mine) me.steers = undefined; });
