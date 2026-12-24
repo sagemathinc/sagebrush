@@ -90,7 +90,7 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
     (guard ? guards : dependencies).push(() => Object.is(get(), value));
     if (value === undefined) return refuse(`${text(e)} is not defined`);
     const math = mathIntrinsics.get(value);
-    const kind = known.get(value) ?? (math ? "math." + math : jitOf(value) ? "jit" : sageKind(value) ?? "unknown");
+    const kind = known.get(value) ?? (math ? "math." + math : sageKind(value) ?? (jitOf(value) ? "jit" : "unknown"));
     return { kind, value };
   }
   const recursive = active.has(d);

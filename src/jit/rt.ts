@@ -175,7 +175,8 @@ let QQ: any, fromInts: any;
 function rational(): any {
   return QQ ??= Obj.dictGet(R.sysModules, "sage_all")?.Rational;
 }
-const whole = (x: any) => rational() !== undefined && Obj.typeOf(x) === QQ && Obj.getattr(x, "_denominator") === 1;
+/** Whether x is one of Sage's Rationals, and a whole one. */
+export const whole = (x: any): boolean => rational() !== undefined && Obj.typeOf(x) === QQ && Obj.getattr(x, "_denominator") === 1;
 
 /**
  * An interpreter value of the type keyed `k` (typeOf's) as compiled code holds it: a number, a boolean, an NDArray.

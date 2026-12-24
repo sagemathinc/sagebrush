@@ -6,6 +6,9 @@ import { execFileSync } from "node:child_process";
 import * as C from "../src/compile";
 import { repr } from "../src/runtime/format";
 import { importModule } from "../src/runtime/modules";
+import { problems, tuning } from "../src/jit/auto";
+import { auto } from "../src/jit/state";
+import { watching } from "../src/jit/watch";
 
 const header = `
 import _njit, math
@@ -16,17 +19,23 @@ def show(r):
     if isinstance(r, (tuple, list)):
         return type(r).__name__ + "[" + ", ".join(show(x) for x in r) + "]"
     return type(r).__name__ + ":" + repr(r)
+def objects(r):
+    return [q for x in r for q in objects(x)] if isinstance(r, tuple) else [r] if type(r).__name__ == "Rational" else []
+unmarked = False
 def run(f, args, on):
     _njit.enable(on)
     try:
-        return show(f(*args))
+        r = f(*args)
+        # (without a marker, what is one object in Python is one here)
+        same = [[x is y for y in objects(r) + list(args)] for x in objects(r)] if unmarked else ""
+        return show(r) + str(same)
     except Exception as e:
         return type(e).__name__ + ": " + str(e)
     finally:
         _njit.enable(True)
 cases = []
 `;
-let seq = 0, started = false;
+let seq = 0, started = false, unmarked = false;
 async function moduleOf(code: string): Promise<any> {
   if (!started) {
     await C.initParser();
@@ -34,7 +43,7 @@ async function moduleOf(code: string): Promise<any> {
     started = true;
   }
   const id = "jit_sage_" + ++seq;
-  return C.execModule(header + code, "<" + id + ">", id, false, true);
+  return C.execModule(unmarked ? header.replace("unmarked = False", "unmarked = True") + code.replaceAll("@njit\n", "") : header + code, "<" + id + ">", id, false, true);
 }
 /** How a call went: compiled, undone or refused, and whether it used BigInts. The two answers are compared. */
 function compare(m: any, f: any, args: any[], label: string) {
@@ -55,7 +64,7 @@ async function batchWith(before: string, rows: Row[]) {
     const { how, wide } = compare(m, f, args, label);
     count[how]++;
     if (wide) count.wide++;
-    if (rows[k][2] !== undefined) assert.equal(wide && how === "compile" ? "wide" : how, rows[k][2], label);
+    if (rows[k][2] !== undefined && !unmarked) assert.equal(wide && how === "compile" ? "wide" : how, rows[k][2], label);
   }
   return count;
 }
@@ -295,7 +304,7 @@ def h(a):
   assert.ok(count.compile > total / 2, JSON.stringify(count));
 });
 
-test("Sage's integers in enumerate, zip, divmod, defaults and loops over a tuple", async () => {
+function meeting(): Row[] {
   const rows: Row[] = [];
   for (const [x, y] of [["12", "7"], ["4/2", "3"], ["4/2", "3/1"], ["-9/3", "2"], ["2^60/1", "3"], ["2^60", "7/1"]]) rows.push(
     ["return divmod(x, y)", `${x}, ${y}, 0`], ["return pow(x, 2), pow(x, 3)", `${x}, ${y}, 0`],
@@ -309,6 +318,43 @@ test("Sage's integers in enumerate, zip, divmod, defaults and loops over a tuple
     ["return pow(x, y)", "2, -3, 0"], ["return pow(x, y)", "2/1, 3, 0"], ["return round(x)", "4/2, 0, 0", "refuse"],
     ["s = 0\nfor i in range(x):\n    s += i\nreturn s", "4/2, 0, 0", "refuse"], ["return np.full(3, x).sum()", "4/2, 0, 0", "refuse"],
     ["return (np.arange(3.0)*x).sum()", "4/2, 0, 0", "refuse"], ["a = np.ones(3)\nreturn (a/x + a^2 + a*x).sum()", "2, 0, 0", "compile"]);
-  const m = await batchWith("@njit\ndef d(a, b=4/2):\n    return a*b\n", rows);
+  return rows;
+}
+const HELPER = "@njit\ndef d(a, b=4/2):\n    return a*b\n";
+test("Sage's integers in enumerate, zip, divmod, defaults and loops over a tuple", async () => {
+  const m = await batchWith(HELPER, meeting());
   assert.ok(m.compile > 30, JSON.stringify(m));
+});
+
+test("Sage functions without a marker: the same values, types and Rational objects, and every check agrees", async () => {
+  const old = { ...tuning };
+  unmarked = auto.on = watching.every = true;
+  tuning.hot = 0;
+  try {
+    for (const check of [0, Infinity]) {
+      tuning.check = check;
+      const count: Record<string, number> = { compile: 0, undo: 0, refuse: 0, wide: 0 };
+      const add = (c: Record<string, number>) => { for (const k in c) count[k] += c[k]; };
+      add(await batchWith(HELPER, meeting()));
+      const few = ["1", "-3", "12", "2^53", "6/2", "-12/3", "0/1", "1/1", "True"], rows: Row[] = [];
+      for (const x of few) for (const y of few) rows.push(["return x", `${x}, ${y}, 0`], ["return x, y, x", `${x}, ${y}, 0`], ["return +x, -x, abs(x), x*1, x + 0, x - 0, x^1, x/1, x//1", `${x}, ${y}, 0`],
+        ["return QQ(x), ZZ(x), QQ(y)", `${x}, ${y}, 0`], ["return max(x, y), min(x, y), (x if z else y)", `${x}, ${y}, 1`], ["return x + y, x*y, y + x", `${x}, ${y}, 0`], ["a = x + 1\nb = a\nreturn a, b, (a, y)", `${x}, ${y}, 0`]);
+      rows.push(["return half", "0, 0, 0"], ["return half, half", "0, 0, 0"], ["return half + 0*x", "0, 0, 0"]);
+      add(await batchWith("half = 4/2\n", rows));
+      const total = process.env.JIT_LONG ? 6000 : 400;
+      for (let k = 0; k < total; k += 200) for (const source of [mixed(200, k), programs(200, k)]) {
+        const m = await moduleOf(source);
+        for (const [f, args] of m.cases) for (let again = 0; again < 2; again++) {
+          const r = compare(m, f, args, f.__name__ + source.split("@njit\n").find(x => x.startsWith(`def ${f.__name__}(`)));
+          count[r.how]++;
+        }
+      }
+      console.log(`unmarked, ${check ? "every call" : "no call"} checked: ${JSON.stringify(count)}`);
+      assert.deepEqual(problems, []);
+      assert.ok(count.compile > total, JSON.stringify(count));
+    }
+  } finally {
+    Object.assign(tuning, old);
+    unmarked = auto.on = watching.every = false;
+  }
 });

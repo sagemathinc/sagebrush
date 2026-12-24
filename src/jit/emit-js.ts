@@ -9,7 +9,7 @@
 import { type Block, type Fn, type Inst, type ScalarTy, type Ty, type Value, rpo, tyKey, verify } from "./ir";
 import { isFloat } from "./contract-python";
 import { type Contract, atLine, plain, refuse } from "./infer";
-import { type Ctx, Deopt, H, INTR, box, newCtx, rollback, unbox, unboxValue } from "./rt";
+import { type Ctx, Deopt, H, INTR, box, newCtx, rollback, unbox, unboxValue, whole } from "./rt";
 import { structured } from "./structured";
 import { always, type Spec } from "./state";
 import { repeats } from "./wide";
@@ -590,6 +590,7 @@ function holdCall(c: Ctx, given: NDArray[], value: any): Held {
     }
     if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && Obj.typeOf(a) === Obj.typeOf(b) && a.every((x, i) => same(x, b[i]));
     if (a instanceof Obj.FloatBox) return b instanceof Obj.FloatBox && Object.is(a.v, b.v);
+    if (whole(a)) return whole(b) && Obj.getattr(a, "_numerator") === Obj.getattr(b, "_numerator");
     return a.constructor === b.constructor && "$v" in a && same(a.$v, b.$v);
   };
   return {
