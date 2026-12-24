@@ -2225,11 +2225,6 @@
    "reason": "a program's own method of weighted.mean() for a value without a class attribute is refused (A3)",
    "sha256": "6490e8a0a3d61b1ac0266dd517a364046b394f2c960e6fb5470221cc590fb948"
   },
-  "rill-tests/stats/test_41.R#weighted-partial-name": {
-   "class": "not-implemented",
-   "reason": "weighted.mean() with an argument that goes to its dots, here a shortened na.rm, is refused (A3)",
-   "sha256": "63d33bcb71722de1bcf954f7b6510a447736062b352cd3eab950c7835d6ea60d"
-  },
   "rill-tests/stats/test_41.R#weighted-na-rm-na": {
    "class": "not-implemented",
    "reason": "weighted.mean() with an na.rm other than TRUE or FALSE is refused (A3)",

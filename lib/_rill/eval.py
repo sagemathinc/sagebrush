@@ -89,7 +89,7 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get
                  # (grouping, group.py)
                  "split", "unsplit", "tapply", "by", "ave", "rowsum", "interaction", "relevel", "addNA"}
 LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "det", "as.table", "aggregate", "plot", "boxplot",
-             "seq", "merge"} | CALLBACK_DOTS
+             "seq", "merge", "weighted.mean"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
 # (as.difftime of numbers never reads format and tz, and units only once tim is known to be numbers, R 4.5.3)

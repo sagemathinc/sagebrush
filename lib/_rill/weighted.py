@@ -7,10 +7,11 @@ are exact integers over a power of two.  Without w every element has the same we
 Only the one division at the end rounds: Python's int / int, correctly rounded (half to even).  Terms are added per
 exponent, so the long shifts are few (one per distinct exponent, not per element).
 
-At the limits of the doubles the answers are R 4.5.3's (weighted-limits in rill-tests/stats/test_40.R): a product that
-overflows, or a sum larger than the largest double (_MAX), counts as infinite, though the exact mean may be finite; weights
-of sum zero give an infinity or, when the products' sum is zero too, NaN.  An infinite x is such a product whatever its
-weight's size.
+At the limits of the doubles the answers are R 4.5.3's (weighted-limits in rill-tests/stats/test_40.R, weighted-limit-* in
+test_42.R): a product that overflows as a double, or a sum whose running total, added in extended precision in the order
+given (summary._LD), ends above the largest double, counts as infinite, though the exact mean may be finite; weights of sum
+zero give an infinity or, when the products' sum is zero too, NaN.  An infinite x is such a product whatever its weight's
+size.
 
 Missing values: a weight of zero leaves its x out, a missing weight gives a missing value (?weighted.mean, Details), and
 which of NA and NaN comes out is as recorded (weighted-missing in the same file).
@@ -19,13 +20,12 @@ which of NA and NaN comes out is as recorded (weighted-missing in the same file)
 import math
 
 from . import mem
-from .eval import PLAIN, NotSupported, RError, _DefaultCall, force_arg, method_call, plain_error
-from .values import MISSING, NULL, RVector
+from .eval import (_RELEASED, PLAIN, LazyArg, NotSupported, RError, _DefaultCall, _Frame, _Promise, force_arg, method_call,
+                   plain_error)
+from .values import MISSING, NULL, RVector, Sym
 
 _TWO53 = 9007199254740992.0
-# (a sum of the largest double and 2**959 is still finite in R, with 2**960 it is infinite:
-# weighted-limit-sum in rill-tests/stats/test_40.R)
-_MAX = 2**1024 - 2**971 + 2**959
+_LARGEST = 2**1024 - 2**971
 
 
 def _exact(by_exponent):
@@ -37,16 +37,20 @@ def _exact(by_exponent):
     return total, last
 
 
-def _beyond(n, e):
-    """Whether |n * 2**e| is larger than the largest double, by more than R's sum tolerates."""
-    return abs(n) << e > _MAX if e >= 0 else abs(n) > _MAX << -e
-
-
-def _limit(n, e):
-    """n * 2**e as far as the limits need it: an infinity, 0.0, or 1.0 with its sign."""
+def _limit(n, e, terms):
+    """n * 2**e, the exact sum of terms, as far as the limits need it: an infinity, 0.0, or 1.0 with its sign."""
     if n == 0:
         return 0.0
-    return math.copysign(math.inf if _beyond(n, e) else 1.0, 1 if n > 0 else -1)
+    if n.bit_length() + e >= 1024:
+        # (at 2**1023 or more: whether sum() of the terms is infinite)
+        from .summary import _LD
+        total = _LD()
+        for t in terms:
+            total = total.add(_LD.of(t))
+        # (its extended total above the largest double is infinite, though it may round to that one: weighted-limit-sum)
+        if total.exp > 0 and abs(total.num) << total.exp > _LARGEST:
+            return math.inf if total.num > 0 else -math.inf
+    return 1.0 if n > 0 else -1.0
 
 
 def weighted_mean(xs, ws):
@@ -72,8 +76,8 @@ def weighted_mean(xs, ws):
     j -= 53
     if len(over) == 2:
         return math.nan
-    top = over.pop() if over else _limit(n, i)
-    bottom = _limit(d, j)
+    top = over.pop() if over else _limit(n, i, (x * w for x, w in zip(xs, ws)))
+    bottom = _limit(d, j, ws)
     if bottom == 0.0:
         return math.copysign(math.inf, top) if top else math.nan
     if math.isinf(top) or math.isinf(bottom) or top == 0.0:
@@ -119,6 +123,21 @@ def _refuse_methods(sess, x):
             raise NotSupported("weighted.mean() with a method weighted.mean.%s of the program's own" % c)
 
 
+def _omitted(sess, w):
+    """Whether the weights weren't given: not in the call, nor in that of the function whose argument stands there by its
+    name alone (weighted-omitted-passed-on in rill-tests/stats/test_42.R)."""
+    if not isinstance(w, LazyArg):
+        return w is MISSING
+    e, frame = w.expr, sess.frame
+    while isinstance(e, _Promise):
+        if e.data is not None:
+            return False
+        if e.env is _RELEASED:
+            return isinstance(e.expr, Sym) and e.absent
+        e, frame = e.expr, e.env
+    return e is MISSING or isinstance(e, Sym) and isinstance(frame, _Frame) and sess._leads_to_missing(e.name, frame)
+
+
 def _is_missing(e):
     return e is None or e != e
 
@@ -136,16 +155,14 @@ def _equal(x):
 
 
 def weighted_mean_(sess, call, args):
-    """weighted.mean(x, w, na.rm = FALSE) of numbers and logicals."""
-    given = {}
-    for name, v in args:
-        if name not in ("x", "w", "na.rm"):
-            raise NotSupported("weighted.mean() with other arguments")
-        given[name] = v
+    """weighted.mean(x, w, ..., na.rm = FALSE) of numbers and logicals."""
+    # (what goes to ... is neither read nor used: weighted-unused in rill-tests/stats/test_42.R)
+    given = {name: v for name, v in args if name in ("x", "w", "na.rm")}
     if type(call) is not _DefaultCall:
         _refuse_methods(sess, given["x"])
     x = _vector(given["x"], "values")
-    w = force_arg(sess, given.get("w", MISSING))
+    w = given.get("w", MISSING)
+    w = MISSING if _omitted(sess, w) else force_arg(sess, w)
     if w is not MISSING:
         w = _vector(w, "weights")
         # (before na.rm and the types are looked at: weighted-errors)
@@ -164,7 +181,10 @@ def weighted_mean_(sess, call, args):
         # (na.rm = TRUE leaves two vectors without dims: weighted-shapes)
         _same_shape(x, w)
     n = len(x.data)
-    with mem.reserve(1, "double", (n if w is MISSING else 3 * n, "double")):
+    # (the pairs and the lists of doubles, and a sum for each exponent among the products, and among the weights: measured
+    # in test/rill.test.ts)
+    exponents = 110 * min(n, 2100) if w is MISSING else 200 * min(n, 4200)
+    with mem.reserve(1, "double", (n if w is MISSING else 2 * n, "double"), extra_bytes=exponents):
         if w is MISSING:
             return RVector("double", [_equal([e for e in x.data if not _is_missing(e)] if na_rm else x.data)])
         pairs = [(a, b) for a, b in zip(x.data, w.data) if b != 0 and not (na_rm and _is_missing(a))]
