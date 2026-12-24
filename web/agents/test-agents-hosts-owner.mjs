@@ -215,6 +215,11 @@ try {
     await new Promise((r) => setTimeout(r, 500));
     const k = JSON.parse((await early()) || "[]");
     ok(!HERS.test(await words()) && k.length === 1 && k[0].of === "acct-1" && k[0].text === "the vault on the right", "…nor after a reload; it stays kept for the first one", k);
+    // (the same host paired by the other account too, the same chat opened: theirs, without the first one's words)
+    await seed();
+    await P.ev(`(localStorage.setItem("sb-hosts-owner", "acct-2"), true)`);
+    await go(`&chat=${CHAT}`);
+    ok(await seen(P, `/words for the lab box/.test(document.querySelector("#editor").innerText)`) && !/vault on/.test(await box(P)) && !(await left()).drafts.includes("vault on") && JSON.parse(await early()).length === 1, "…nor where the other account has the same host and chat; still kept", { box: await box(P), early: await early() });
     // (that person again, the host paired anew)
     who = "acct-1";
     await seed();
