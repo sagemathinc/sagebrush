@@ -97,3 +97,19 @@ test("transform() of a data frame, as R", { timeout: 300000 }, () => {
     assert.ok(err.includes("doesn't support " + what), p + " " + err);
   });
 });
+
+// The left side of a pipe that is a pipe itself is its last call, `.` put in (magrittr's own nesting of a chain).
+test("rill: substitute(.) in a chain of pipes is the step before, and a call made in parentheses is refused", () => {
+  const lib = "library(dplyr, warn.conflicts = FALSE); x <- 4; ";
+  const [value, shown, first, made] = run([
+    lib + "x %>% sum(1) %>% { eval(substitute(.)) }\n",
+    lib + "x %>% sum(1) %>% { deparse(substitute(.)) }\n",
+    lib + "x %>% { deparse(substitute(.)) }\n",
+    lib + "5 %>% (quote(sum(1)))\n",
+  ]);
+  assert.deepEqual(value, ["[1] 6\n", "", 0]);
+  assert.deepEqual(shown, ['[1] "sum(., 1)"\n', "", 0]);
+  assert.deepEqual(first, ['[1] "x"\n', "", 0]);
+  assert.equal(made![2], 1);
+  assert.match(made![1], /doesn't support %>% of a call made in parentheses/);
+});

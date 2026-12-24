@@ -299,6 +299,16 @@ class Piped(_Entry):
         return "eval", self.expr, None
 
 
+class PipedCall(Lang):
+    """The left-hand side of a pipe that is a pipe itself, whose own call substitute(.) shows: x %>% sum(1) %>%
+    { substitute(.) } is sum(., 1) (dplyr 1.2.1)."""
+    __slots__ = ("shown",)
+
+    def __init__(self, fn, args, shown):
+        Lang.__init__(self, fn, args)
+        self.shown = shown
+
+
 class _DefaultCall(ShownCall):
     """A call of a builtin as a generic's default method: it doesn't look for a method of the user's again."""
     __slots__ = ()

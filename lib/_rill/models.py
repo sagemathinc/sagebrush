@@ -107,13 +107,18 @@ def _check_environment(sess, formula, fn):
         raise NotSupported("%s() of a formula made in a non-global environment" % fn)
     if made is not GLOBAL_ENV and made.frame is None:
         raise NotSupported("%s() of a formula made inside with()" % fn)
-    # (its variables are looked up where the call runs: a pipe between there and where the formula was made must not
-    # have one of them: v <- 1:4; f <- v ~ k; d %>% { v <- .$p; aggregate(f, ., sum) } takes the first v, R 4.5.3)
+    check_pipes(sess, made, fn, lambda: _looked_up(formula, fn))
+
+
+def check_pipes(sess, made, fn, looked_up):
+    """Refuse a formula whose environment, made, isn't the one looked_up()'s names are looked up in.
+    (Its variables are looked up where the call runs: a pipe between there and where the formula was made must not
+    # have one of them: v <- 1:4; f <- v ~ k; d %>% { v <- .$p; aggregate(f, ., sum) } takes the first v, R 4.5.3.)"""
     frame, names = sess.frame, None
     while frame is not made.frame:
         if frame is None:
             raise NotSupported("%s() of a formula made in another pipe" % fn)
-        names = _looked_up(formula, fn) if names is None else names
+        names = looked_up() if names is None else names
         if any(n in names for n in frame.bindings):
             raise NotSupported("%s() of a formula made outside the pipe that has its variables" % fn)
         frame = frame.parent

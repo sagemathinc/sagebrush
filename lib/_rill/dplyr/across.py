@@ -321,9 +321,10 @@ def _dots_first(sess, e, mask, call):
     return _with_x(e)
 
 
-def _dot_of_pipe(e):
+def _dot_of_pipe(e, column=".x"):
     """Whether a %>% in e has a `.` on its right that isn't the same value once it is the column: one that is an
-    argument (a %>% sum(a, 1) is sum(a, a, 1)), or any where the left side isn't the column itself."""
+    argument (a %>% sum(a, 1) is sum(a, a, 1)), or any where the left side isn't the column itself, which a formula
+    calls .x; a function(.) has no other name for it (None)."""
     if not isinstance(e, Lang):
         return False
     if _calls(e, "%>%") and len(e.args) == 2:
@@ -332,9 +333,15 @@ def _dot_of_pipe(e):
         if isinstance(left, Sym) and left.name == ".":
             return False
         direct = isinstance(right, Lang) and any(isinstance(a, Sym) and a.name == "." for _, a in right.args)
-        if direct or "." in _symbols(right) and not (isinstance(left, Sym) and left.name == ".x"):
+        if direct or "." in _symbols(right) and not (isinstance(left, Sym) and left.name == column):
             return True
-    return _dot_of_pipe(e.fn) or any(_dot_of_pipe(a) for _, a in e.args)
+    return _dot_of_pipe(e.fn, column) or any(_dot_of_pipe(a, column) for _, a in e.args)
+
+
+def _in_pipe(e, names):
+    """Whether a %>% in e has one of names, on either side."""
+    return isinstance(e, Lang) and (_calls(e, "%>%") and not names.isdisjoint(_symbols(e)) or _in_pipe(e.fn, names) or
+                                    any(_in_pipe(a, names) for _, a in e.args))
 
 
 def _verb_of(call):
@@ -408,7 +415,11 @@ def function_of(sess, e, frame, other=None, mask=None, call=None):
             raise NotSupported("$ with this name")
         if call is not None:
             e = _dots_first(sess, e, mask, call)
-            if _dot_is_column(e, mask, call) and _dot_of_pipe(e.args[1][1] if _calls(e, "function") else e.args[-1][1]):
+            body, column = (e.args[1][1], None) if _calls(e, "function") else (e.args[-1][1], ".x")
+            # (and a column named `.` is the pipe's own `.` once its name is there for .x or the function's argument, or
+            # starts one: dplyr 1.2.1, mutate(data.frame(. = 1:2), across(everything(), ~ 4 %>% {sum(.x)})) gives 4 4)
+            if _dot_is_column(e, mask, call) and _dot_of_pipe(body, column) or "." in mask.cols and _single(e) and \
+                    _in_pipe(body, {".x", "..1"} if column else {e.args[0][1].items[0][0]} - {"."}):
                 raise NotSupported("%s() of a function with %%>%% and its dot in this form" % _verb_of(call))
         if e.args and call is not None and _apart(mask, call) and _single(e):
             _mark(sess, e.args[1][1] if _calls(e, "function") else e.args[-1][1], mask)

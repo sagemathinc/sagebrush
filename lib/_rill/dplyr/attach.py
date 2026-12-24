@@ -14,11 +14,11 @@ What dplyr 1.2.1 does, observed as a black box on R 4.5.3 (rill-tests/dplyr/):
 import contextlib
 import math
 
-from ..eval import Callback, LazyArg, NotSupported, Piped, PipeFrame, RError, _InEnvironment, _Promise, _ScopedPromise
+from ..eval import Callback, LazyArg, NotSupported, Piped, PipedCall, PipeFrame, RError, _InEnvironment, _Promise, _ScopedPromise
 from ..factors import is_factor
 from .. import mem
 from ..frames import _pick_reservation, is_df, nrow_of
-from ..values import NULL, Lang, RList, RVector, Sym, lgl
+from ..values import NULL, Lang, RBuiltin, RClosure, RExpr, RList, RVector, Sym, lgl
 from ..tibble import head_tbl_df, index_tbl_df, print_tbl_df, tail_tbl_df
 from .rlang import RlangError
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
@@ -341,8 +341,6 @@ def _value(lhs):
     return lhs
 
 
-# (calls Rill evaluates among data, which it refuses in an environment that isn't the global one or a verb's)
-_AMONG_DATA = {"with", "within", "subset", "transform"}
 # (calls that change or give the environment they are written in, or keep it)
 _ENVIRONMENT = {"<-", "<<-", "=", "assign", "delayedAssign", "makeActiveBinding", "rm", "remove", "eval", "evalq", "for",
                 "environment", "ls", "get", "get0", "mget", "exists", "substitute", "missing", "function", "~", "local",
@@ -350,30 +348,13 @@ _ENVIRONMENT = {"<-", "<<-", "=", "assign", "delayedAssign", "makeActiveBinding"
 
 
 def _outside(sess, e):
-    """Whether the call e is evaluated outside the pipe's environment: it has a call of the kind above, or is itself
-    among a model formula's variables, and gives the same there, as all its calls are Rill's own and leave the
-    environment alone."""
-    found = []
-
-    def look(e):
-        if not isinstance(e, Lang):
-            return True
-        name = e.fn.name if isinstance(e.fn, Sym) else None
-        if name in _AMONG_DATA and name in sess.builtins:
-            found.append(name)
-            return look(e.args[0][1]) and not any(_reads_dot(a) for _, a in e.args[1:]) if e.args else False
-        return name in sess.builtins and name not in _ENVIRONMENT and sess._binding(name, sess.frame)[0] is None and \
-            all(look(a) for _, a in e.args)
-    return look(e) and (bool(found) or sess.data_columns is not None)
-
-
-def _reads_dot(e):
-    """Whether a function or formula in e names `.`."""
+    """Whether e, a call among a model formula's variables, gives the same outside the pipe's environment: all its calls
+    are Rill's own and leave the environment alone."""
     if not isinstance(e, Lang):
-        return False
-    if isinstance(e.fn, Sym) and e.fn.name in ("function", "~"):
-        return "." in _symbols(e) or any("." in _symbols(a) for _, a in e.args)
-    return _reads_dot(e.fn) or any(_reads_dot(a) for _, a in e.args)
+        return True
+    name = e.fn.name if isinstance(e.fn, Sym) else None
+    return name in sess.builtins and name not in _ENVIRONMENT and sess._binding(name, sess.frame)[0] is None and \
+        all(_outside(sess, a) for _, a in e.args)
 
 
 class _Inside(Lang):
@@ -386,15 +367,32 @@ def _returns(rhs):
     return isinstance(rhs, Lang) and isinstance(rhs.fn, Sym) and rhs.fn.name == "return"
 
 
-def _inside_chain(lhs):
-    """lhs, a pipe's, with its own return() marked if it is a pipe itself."""
-    if isinstance(lhs, Lang) and _inner_pipe(lhs):
-        name, rhs = lhs.args[1]
-        if isinstance(rhs, Sym) and rhs.name == "return":
-            rhs = Lang(rhs, [])
-        if _returns(rhs):
-            return Lang(lhs.fn, [lhs.args[0], (name, _Inside(rhs.fn, rhs.args))])
-    return lhs
+def _with_dot(rhs):
+    """The call rhs, a pipe's right side that isn't in parentheses, makes: with `.` first, but where it is an argument."""
+    if isinstance(rhs, Sym):
+        rhs = Lang(rhs, [])
+    if not isinstance(rhs, Lang) or isinstance(rhs.fn, Sym) and rhs.fn.name == "function":
+        raise NotSupported("this right-hand side of %>%")
+    if not any(isinstance(a, Sym) and a.name == "." for _, a in rhs.args):
+        rhs = type(rhs)(rhs.fn, [(None, Sym(".")), *rhs.args])
+    return rhs
+
+
+def _parenthesized(rhs):
+    return isinstance(rhs, Lang) and isinstance(rhs.fn, Sym) and rhs.fn.name == "("
+
+
+def _chained(lhs):
+    """lhs, a pipe's: one that is a pipe itself shows as its last call, and a return() there is marked."""
+    if not isinstance(lhs, Lang) or not _inner_pipe(lhs):
+        return lhs
+    name, rhs = lhs.args[1]
+    if _parenthesized(rhs):
+        return PipedCall(lhs.fn, lhs.args, None)
+    shown = _with_dot(rhs)
+    if _returns(shown):
+        rhs = _Inside(shown.fn, shown.args)
+    return PipedCall(lhs.fn, [lhs.args[0], (name, rhs)], shown)
 
 
 @_unevaluated
@@ -408,36 +406,50 @@ def pipe(sess, call, args):
         raise NotSupported("%>% with these arguments")
     lhs = _value(args[0][1].expr)
     rhs = args[1][1].expr
-    if isinstance(rhs, Sym) or isinstance(rhs, Lang) and isinstance(rhs.fn, Sym) and rhs.fn.name == "(":
-        rhs = Lang(rhs, [])
-    if not isinstance(rhs, Lang) or isinstance(rhs.fn, Sym) and rhs.fn.name == "function":
-        raise NotSupported("this right-hand side of %>%")
     # (among the data there: x <- 1; with(list(x = 2), x %>% c(., .)) is 2 2)
     data = sess._data() if sess.scopes or sess.data_columns is not None else None
-    if not any(isinstance(a, Sym) and a.name == "." for _, a in rhs.args):
-        rhs = type(rhs)(rhs.fn, [(None, Sym(".")), *rhs.args])
-    lhs = _inside_chain(lhs)
+    if _parenthesized(rhs):
+        return Callback(_applied(sess, call, rhs, _chained(lhs), data), preserve_visibility=True, frame_call=call)
+    rhs, lhs = _with_dot(rhs), _chained(lhs)
     if _returns(rhs) and not isinstance(rhs, _Inside):
         # (it leaves the pipe alone, dplyr 1.2.1: h <- function(x) { x %>% return(); 9 } gives 9)
         if len(rhs.args) != 1:
             raise NotSupported("%>% return() with an argument of its own")
         rhs = rhs.args[0][1]
-    if isinstance(rhs, Lang) and _outside(sess, rhs):
+    if sess.data_columns is None:
+        step = _InEnvironment(rhs, _dot_frame(sess, lhs, data), False, None)
+    elif isinstance(rhs, Lang) and _outside(sess, rhs):
         dot = Dot(Piped(lhs), sess.frame, data)
         step = Lang(_dot_replaced(rhs.fn, dot), [(n, _dot_replaced(a, dot)) for n, a in rhs.args])
     else:
-        if sess.data_columns is not None:
-            raise NotSupported("%>% in a model formula's variable")
-        frame = PipeFrame(enclosing(sess), None)
-        frame.bindings["."] = _Promise(lhs, sess.frame) if data is None else _ScopedPromise(lhs, sess.frame, data)
-        sess.note_bindings(frame.bindings)
-        step = _InEnvironment(rhs, frame, False, None)
+        raise NotSupported("%>% in a model formula's variable")
     # (visible as its call's value is: x %>% print() prints once)
     return Callback(_one(step), preserve_visibility=True, frame_call=call)
 
 
 def _one(step):
     return (yield step)
+
+
+def _dot_frame(sess, lhs, data):
+    """The pipe's own environment, with lhs as its `.`."""
+    frame = PipeFrame(enclosing(sess), None)
+    frame.bindings["."] = _Promise(lhs, sess.frame) if data is None else _ScopedPromise(lhs, sess.frame, data)
+    sess.note_bindings(frame.bindings)
+    return frame
+
+
+def _applied(sess, call, rhs, lhs, data):
+    """x %>% (e): e is evaluated where the pipe is written, before x, and the function it gives called with `.`
+    (dplyr 1.2.1: . <- 10; 5 %>% (function(x) x + .) is 15, and what e assigns stays)."""
+    f = yield rhs
+    if isinstance(f, (Lang, Sym, RExpr)):
+        raise NotSupported("%>% of a call made in parentheses")
+    if not isinstance(f, (RClosure, RBuiltin)):
+        raise RError("attempt to apply non-function", call)
+    if sess.data_columns is not None:
+        raise NotSupported("%>% in a model formula's variable")
+    return (yield _InEnvironment(Lang(f, [(None, Sym("."))]), _dot_frame(sess, lhs, data), False, None))
 
 
 def _dot_replaced(e, value):
