@@ -69,6 +69,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit; moved from admitArray (was class 2, src-10): the memory guard is admitArray's ARRAY_LIMITS line"
  },
+ "src/runtime/numpy.ts :: askedArray :: if (!Obj.isinstance(e, T.NotImplementedError) && !Obj.isinstance(e, T.AttributeError)) throw e; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a NumPy integer no double holds is a scalar to the walk for the shape, as is an object whose __array__ raises AttributeError"
+ },
  "src/runtime/numpy.ts :: axesArg :: const axes = axis.map((x) => normAxis(axisInt(x), nd)); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -139,7 +144,7 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: NumPy's intp range for the length of arange, with its ValueError on overflow"
  },
- "src/runtime/numpy.ts :: checkRagged :: function checkRagged(x: any, limit = MAX_DIMS): void { #0": {
+ "src/runtime/numpy.ts :: checkRagged :: function checkRagged(x: any, limit = MAX_DIMS, dt: DType | StrDType | ObjDType | null = null): void { #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: the dimensions NumPy looks for, those of the part assigned to or its 64, and the error NumPy raises first for the shape"
@@ -194,10 +199,10 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), past which NumPy itself refuses to make an array, with these messages (ValueError, the indexing IndexError, ndmin's ValueError, nested data's ValueError); NumPy's semantics, not a Sagebrush limit"
  },
- "src/runtime/numpy.ts :: construct :: if (!Obj.isinstance(e, T.NotImplementedError)) throw e; #0": {
+ "src/runtime/numpy.ts :: construct :: checkRagged(obj, MAX_DIMS, dt instanceof StrDType && !dt.n ? null : dt); #0": {
   "class": "none",
   "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing: with copy=False the data is only checked before NumPy's own copy error, whatever its values"
+  "reason": "matched text that refuses nothing of a cap: the dimensions NumPy looks for, those of the part assigned to or its 64, and the error NumPy raises first for the shape"
  },
  "src/runtime/numpy.ts :: constructor :: (seq.start > I64MAX) !== (last > I64MAX)) invalidIndex(); #0": {
   "class": "none",
@@ -324,6 +329,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: U64MAX and I64MIN, the uint64 and int64 ranges, past which NumPy discovers a Python int as an object; NumPy's semantics, not a Sagebrush limit"
  },
+ "src/runtime/numpy.ts :: dtypeFor :: if (!Obj.isinstance(e, T.NotImplementedError)) throw e; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a dtype not supported here gives way to the error NumPy raises first for the data's shape; what is no dtype is refused at once"
+ },
  "src/runtime/numpy.ts :: ends :: const F32_MAX = 3.4028234663852886e38; #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -388,11 +398,6 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit"
- },
- "src/runtime/numpy.ts :: intoPart :: if (part.length > 0 && !anyArray(value) && [T.ValueError, T.TypeError, T.NotImplementedError].some((t) => Obj.isinstance(e, t))) checkRagged(value, part.length); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: the dimensions NumPy looks for, those of the part assigned to or its 64, and the error NumPy raises first for the shape"
  },
  "src/runtime/numpy.ts :: itemIndex :: if (typeof x === \"bigint\" && (x > I64MAX || x < I64MIN)) raise(T.OverflowError, \"Python int too large to convert to C long\"); #0": {
   "class": "none",
@@ -574,10 +579,15 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: I64MAX, U64MAX and I64MIN, the int64 and uint64 ranges, by which NumPy discovers a Python int's dtype (int64, uint64, or past both an object array); NumPy's semantics, not a Sagebrush limit"
  },
- "src/runtime/numpy.ts :: raggedAgain :: if (RAGGED.has(e as object) || Obj.isinstance(e, T.NotImplementedError)) checkRagged(x); #0": {
+ "src/runtime/numpy.ts :: raggedAgain :: checkRagged(x, MAX_DIMS, dt); #0": {
   "class": "none",
   "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: NumPy's 64 dimensions bound the shape its error names, and a value that isn't supported here raises that error first where the data is ragged"
+  "reason": "matched text that refuses nothing of a cap: the dimensions NumPy looks for, those of the part assigned to or its 64, and the error NumPy raises first for the shape"
+ },
+ "src/runtime/numpy.ts :: raggedAgain :: if (!Obj.isinstance(e2, T.NotImplementedError)) throw e; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a dtype not supported here gives way to the error NumPy raises first for the data's shape; what is no dtype is refused at once"
  },
  "src/runtime/numpy.ts :: readSeqs :: if (depth >= MAX_DIMS) nestedTooDeep(); #0": {
   "class": "none",
@@ -834,11 +844,6 @@
   "owner": "NumPy shim",
   "reason": "During __array__ conversion, stop at NumPy's NPY_MAXDIMS or a recursive sequence and leave shape errors to dtype discovery."
  },
- "src/runtime/numpy.ts :: walk :: if (!Obj.isinstance(e2, T.NotImplementedError)) throw e2; #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "a NumPy integer no double holds counts as a scalar in the error's shape; any other error passes"
- },
  "src/runtime/numpy.ts :: walk :: if (d + v.ndim > MAX_DIMS) nestedTooDeep(); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -859,7 +864,7 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), where the admission walk meets nesting past it and raises discover's own ValueError at once; NumPy's semantics, not a Sagebrush limit"
  },
- "src/runtime/numpy.ts :: walk :: if (ragged && rank === limit && limit < MAX_DIMS) tooDeep(limit); #0": {
+ "src/runtime/numpy.ts :: walk :: if (ragged && rank === limit) tooDeep(limit); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: the dimensions NumPy looks for, those of the part assigned to or its 64, and the error NumPy raises first for the shape"

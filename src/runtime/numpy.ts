@@ -1439,8 +1439,9 @@ function checkRagged(x: any, limit = MAX_DIMS, dt: DType | StrDType | ObjDType |
   const shape: number[] = [];
   let rank = limit, ended = false, ragged = false;
   // (state: how often the walk learned something. A list met again at the same depth, having taught nothing since,
-  // teaches nothing now: so lists shared many times over, exponentially many paths, are walked once for each step)
-  let state = 0;
+  // teaches nothing now: so lists shared many times over, exponentially many paths, are walked once for each step.
+  // Only one holding another sequence is remembered, as the innermost ones, often many, multiply no paths)
+  let state = 0, seqs = 0;
   const update = (at: number, dims: number[], seq: boolean): boolean => {
     const rank0 = rank, ended0 = ended, ragged0 = ragged;
     let ok = true, n = dims.length;
@@ -1497,7 +1498,7 @@ function checkRagged(x: any, limit = MAX_DIMS, dt: DType | StrDType | ObjDType |
         }
         return void update(at, [], false);
       }
-      const seen = known.get(v);
+      const inner = ++seqs, seen = known.size > 0 ? known.get(v) : undefined;
       if (seen !== undefined && seen[at] === state) return;
       const items = list ? seqItems(v) : userSeq(v);
       if (items !== null) {
@@ -1510,7 +1511,7 @@ function checkRagged(x: any, limit = MAX_DIMS, dt: DType | StrDType | ObjDType |
           }
           for (const it of items) walk(it, at + 1);
         }
-        if (state === before) {
+        if (state === before && seqs !== inner) {
           if (seen !== undefined) seen[at] = state;
           else {
             const depths: number[] = [];
@@ -1584,6 +1585,7 @@ function dtypeFor(x: any, dtype: any): void {
   try {
     anySpec(dtype);
   } catch (e) {
+    if (!Obj.isinstance(e, T.NotImplementedError)) throw e;
     raggedAgain(x, e);
   }
 }
@@ -1593,8 +1595,9 @@ function raggedAgain(x: any, e: any, dtype: any = null): never {
     let dt: any = null;
     try {
       dt = dtype === null || dtype === undefined ? null : anySpec(dtype);
-    } catch {
-      // (refused above)
+    } catch (e2) {
+      // (what is no dtype is refused before the data is looked at)
+      if (!Obj.isinstance(e2, T.NotImplementedError)) throw e;
     }
     checkRagged(x, MAX_DIMS, dt);
   }
