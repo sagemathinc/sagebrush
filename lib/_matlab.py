@@ -3985,6 +3985,20 @@ def assign(base, path, v):
     return _asg(base, path, 0, v)
 
 
+def _selected(cur, args):
+    """how many elements x(args) = ... selects (cur None for a new variable, whose colons select one)"""
+    dims = (1, 1) if cur is None else _dims(cur)
+    n = 1
+    for k, a in enumerate(args):
+        if a is COLON:
+            n *= _prod(dims) if len(args) == 1 else _prod(dims[k:]) if k == len(args) - 1 else dims[k] if k < len(dims) else 1
+        elif class_(a) == "logical":
+            n *= int(np.count_nonzero(_arr(a)))
+        else:
+            n *= _numel(a)
+    return n
+
+
 def _new_field(name):
     """a structure field's name, checked where the field is made: a letter, then letters, digits and underscores,
     namelengthmax (2048 since R2025a) characters at most (struct's page)"""
@@ -4040,8 +4054,23 @@ def _asg(cur, path, i, v):
         return s
     if kind == "p":
         if last:
+            if type(cur) is MapObj and len(arg) == 1:
+                # (s.m(k) = v: the map takes the value, every variable holding it sees it)
+                return set1(cur, arg[0], v)
             return _assign_paren(cur, arg, v)
         # x(i).f = v, x(i){...}: the element, changed, put back
+        if type(cur) is MapObj:
+            # (s.m(k).f = v: the map's value, changed; the map itself stays)
+            if len(arg) != 1:
+                raise _err("Only one level of indexing is supported by a containers.Map.", "MATLAB:Containers:Map:OneLevel")
+            kk = cur.key(arg[0])
+            cur.put(arg[0], _asg(cp(cur.d[kk]) if kk in cur.d else None, path, i + 1, v))
+            return cur
+        if path[i + 1][0] == "f" and (cur is None or type(cur) is Struct or _isempty_double(cur)):
+            n = _selected(cur, arg)
+            if n != 1:
+                raise _err("Assigning to %d elements using a simple assignment statement is not supported. Consider using "
+                           "comma-separated list assignment." % n, "MATLAB:index:expected_one_output_for_assignment")
         try:
             inner = index(cur, arg) if cur is not None else None
         except MatlabError:
@@ -6205,6 +6234,8 @@ def isa_(x, name):
         return _cd().isa(x, n)
     if n == c:
         return True
+    if n == "handle":
+        return isinstance(x, HandleObj) or type(x) is HandleArr
     if n == "numeric":
         return c in _INTS or c in ("double", "single")
     if n == "float":
@@ -10964,6 +10995,8 @@ def cell2struct_(c, fields, dim=None):
         raise _err("cell2struct: DIM must be a valid dimension of the cell array.")
     if d[dm - 1] != len(names):
         raise _err("cell2struct: number of FIELDS does not match dimension")
+    if len(set(names)) != len(names):
+        raise _err("cell2struct: the field names must be different.")
     # the cells along dimension dm are one structure's fields; the structure array has
     # the cell array's other dimensions (a single one as a column)
     # (column-major strides: structure j's other subscripts, then field i along dm)
@@ -11415,7 +11448,7 @@ def isvalid_(x):
 @_bs("isobject")
 def isobject_(x):
     # (datetime, duration and calendarDuration are classes, not fundamental types)
-    return type(x) is Obj or type(x) is ObjArr or isinstance(x, ValueObj)
+    return type(x) is Obj or type(x) is ObjArr or type(x) is MException or type(x) is HandleArr or isinstance(x, (ValueObj, HandleObj))
 
 
 @_bs("isprop")
@@ -11477,6 +11510,8 @@ def _error_args(args):
 
 @_bi("error")
 def error_(nargout, *args):
+    if not args:
+        raise _err("Not enough input arguments.", "MATLAB:minrhs")
     ident, msg = _error_args(args)
     if not msg and not ident:
         return NOVAL
@@ -14013,7 +14048,8 @@ class MapObj(HandleObj):
             return _text(k)
         if _istext(k) or not _isnumlike(k) or _numel(k) != 1 or _arr(k).dtype.kind == "c":
             raise _err("Specified key type does not match the type expected for this container.", "MATLAB:Containers:TypeMismatch")
-        return float(_scalar(k))
+        # (every key has the map's KeyType, its page says: a key is converted before it is looked up)
+        return float(_scalar(k if self.keytype == "double" else _finish(_farr(k), self.keytype)))
 
     def get(self, k):
         kk = self.key(k)
@@ -14027,8 +14063,11 @@ class MapObj(HandleObj):
             raise _err("Specified value type does not match the type expected for this container.", "MATLAB:Containers:TypeMismatch")
         if self.valuetype not in ("any", "char") and (not _isnumlike(v) or _istext(v) or _numel(v) != 1):
             raise _err("Specified value type does not match the type expected for this container.", "MATLAB:Containers:TypeMismatch")
-        if self.valuetype == "double":
-            v = float(_scalar(v))
+        if self.valuetype in ("double", "single"):
+            # (a complex value keeps its imaginary part)
+            v = _convert(v, self.valuetype)
+        elif _arr(v).dtype.kind == "c" if self.valuetype not in ("any", "char") else False:
+            raise _err("Specified value type does not match the type expected for this container.", "MATLAB:Containers:TypeMismatch")
         elif self.valuetype == "logical":
             v = bool(_scalar(v))
         elif self.valuetype not in ("any", "char"):
@@ -14044,11 +14083,19 @@ class MapObj(HandleObj):
     def mget(self, name):
         low = name.lower()
         if low == "count":
-            return float(len(self.d))
+            # (uint64, containers.Map's page)
+            return _finish(np.array([[float(len(self.d))]]), "uint64")
         if low == "keytype":
             return Char(self.keytype)
         if low == "valuetype":
             return Char(self.valuetype)
+        # (its methods by the dot: m.keys, m.values, m.length(), m.isKey(k), m.remove(k))
+        if name in ("keys", "values"):
+            return _B[name].call(1, [self])
+        if name == "length":
+            return float(len(self.d))
+        if name in ("isKey", "remove"):
+            return Builtin(lambda nargout, *a: _B[name].call(1, [self, *a]), name)
         raise _err("Unrecognized method, property, or field '%s' for class 'containers.Map'." % name, "MATLAB:noSuchMethodOrField")
 
     def mset(self, name, value):
