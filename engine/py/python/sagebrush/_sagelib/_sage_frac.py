@@ -258,7 +258,7 @@ def _times_vector(f, v):
         # (1/x over ZZ or QQ, and v over a larger field: over that field)
         S = lift = sage_all.PolynomialRing(B, R.variable_name())
         f = FractionFieldElement(S(f._num), S(f._den))
-    elif not isinstance(f*B.one(), type(f)):
+    elif not isinstance(f*B(1), type(f)):
         return NotImplemented
     from _sage_vectors import ring_vector
     z = f - f
