@@ -362,6 +362,56 @@ def _pair(a, b, op, reverse=False):
     return S(a._p.change_ring(B)), S(b)
 
 
+def _whole_exponent(a, n):
+    """The exponent n of the fraction or the element a of a quotient ring, never truncated, as Sage: for a fraction over
+    ZZ or QQ a rational number (p/q as a pair), over another ring a number with an integer value, for an element of a
+    quotient ring an integer or a residue.
+
+    EXAMPLES::
+
+        sage: x = QQ['x'].gen(); (4/x^2)^(1/2), (1/x)^QQ(2), (8/x^3)^(-2/3)
+        (2/x, 1/x^2, 1/4*x^2)
+        sage: (1/x)^(3/2)
+        Traceback (most recent call last):
+        ...
+        ValueError: not a 2nd power
+    """
+    import operator
+    from _sage_poly import Polynomial, _int_value
+    k = _int_value(n)
+    quotient = not isinstance(a, FractionFieldElement)
+    array = type(n).__module__ == "numpy" and not isinstance(n, float)
+    if k is not None and (quotient or not array or type(n).__name__ not in ("bool", "bool_")):
+        return k
+    if quotient and type(a._S) is QuotientRing_:
+        ff = _sys.modules.get("_sage_ff")
+        if array:
+            return operator.index(n)
+        if type(n) is _F and n.denominator == 1:
+            return int(n)
+        if not (ff is not None and isinstance(n, ff.IntegerMod)):
+            _no_common_parent(a, n, "^", False)
+    if not quotient and type(a._num) is Polynomial:
+        return operator.index(n) if array and k is None else Polynomial._exponent(None if array else n)
+    finite = not quotient and type(a._num.parent().base_ring()).__name__ == "IntegerModRing_"  # (a prime field)
+    if finite and not hasattr(n, "parent"):
+        return operator.index(None if k is not None else n)
+    try:
+        k = Polynomial._exponent(None if array else n)
+    except TypeError:
+        if array or finite or isinstance(n, complex) or not isinstance(n, float) and not hasattr(n, "parent"):
+            raise
+        try:
+            k = int(_sa().ZZ(n))
+        except (TypeError, ValueError, ArithmeticError):
+            if type(n).__name__ in ("AlgebraicReal", "AlgebraicNumber"):
+                raise ValueError("Cannot coerce non-integral Algebraic Real %s to Integer" % (n,)) from None
+            k = ()
+    if type(k) is tuple:
+        raise TypeError("non-integral exponents not supported")
+    return k
+
+
 def _exact_meet(B, P):
     """The common ring of the base rings B and P (None: there is none);
     NotImplementedError for an inexact one, over which there are no
@@ -1142,7 +1192,14 @@ class FractionFieldElement:
         return NotImplemented if o is None else o / self
 
     def __pow__(self, n):
-        n = int(n)
+        n = _whole_exponent(self, n)
+        if type(n) is tuple:
+            (p, q), a = n, self
+            if not a._num:
+                if p < 0:
+                    raise ZeroDivisionError("fraction field element division by zero")
+                return a
+            return FractionFieldElement(a._num._nth_root(q), a._den._nth_root(q)) ** p
         if n and type(self._num).__name__ == "PolynomialInexact":
             a, b = (self._num, self._den) if n > 0 else (self._den, self._num)
             return a._monic_fraction(a ** abs(n), b ** abs(n))
@@ -2228,7 +2285,7 @@ class QuotientElement:
         return NotImplemented if o is None else self.__mul__(o)
 
     def __pow__(self, n, mod=None):
-        n = int(n)
+        n = _whole_exponent(self, n)
         if n < 0:
             return (~self) ** (-n)
         f = self._S._f

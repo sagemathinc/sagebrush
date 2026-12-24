@@ -5497,6 +5497,8 @@ class Polynomial_ff:
         if binary and isinstance(e, str):
             raise TypeError("an integer is required")
         try:
+            if type(e).__name__ == "ndarray":
+                raise TypeError("unable to coerce <class 'numpy.ndarray'> to an integer")  # (1.5 would be read as 1)
             e = _Integer(e)
         except TypeError:
             if binary:

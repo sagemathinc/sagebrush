@@ -1816,13 +1816,15 @@ class Polynomial:
         value is an integer), as Sage.  The exponent is classified without
         running any of its hooks; a float, a real number, a string or a
         Python Fraction is refused, as Sage refuses them.  A fractional
-        power is made for the constants 0, 1 and -1 only.
+        power needs an exact root.
 
         EXAMPLES::
 
             sage: R.<t> = ZZ[]
-            sage: (t + 1)^3, t^QQ(2)
-            (t^3 + 3*t^2 + 3*t + 1, t^2)
+            sage: (t + 1)^3, t^QQ(2), t^-1
+            (t^3 + 3*t^2 + 3*t + 1, t^2, 1/t)
+            sage: (4*t^2 + 4*t + 1)^(3/2), (-t^3)^(1/3)
+            (8*t^3 + 12*t^2 + 6*t + 1, -t)
             sage: try:
             ....:     t^1.5
             ....: except TypeError as e:
@@ -1864,7 +1866,7 @@ class Polynomial:
         if type(n) is tuple:
             return self._root_power(*n)
         if n < 0:
-            raise ValueError("negative exponent")
+            return 1 / self ** -n  # (in the fraction field)
         if n > 1 and self._c:
             if not any(self._c[:-1]):
                 return _monomial_power(self, n)
@@ -1913,9 +1915,10 @@ class Polynomial:
                 if d.get(name) is t:
                     return int.__index__(t.lift(n))
         ex = _sys.modules.get("_sage_expr")
-        if ex is not None and ex.__dict__.get("Expression") is t:
+        E = None if ex is None else ex.__dict__.get("Expression")
+        if E is not None and any(k is E for k in _type_mro(t)):  # (SR(2.0) is of a class derived from it)
             try:
-                v = t.pyobject(n)
+                v = E.pyobject(n)
             except (TypeError, ValueError):
                 v = None
             k = _int_value(v)
@@ -1927,9 +1930,9 @@ class Polynomial:
         raise TypeError("no canonical coercion of this exponent to Rational Field")
 
     def _root_power(self, p, q):
-        # self^(p/q), p/q in lowest terms with q > 1: Sage's q-th root of
-        # self to the p, made here for the constants 0, 1 and -1, as Sage
-        # (0 to a negative power and an even root of -1 are its errors)
+        # self^(p/q), p/q in lowest terms with q > 1: the q-th root of
+        # self to the p, as Sage, which has none for a polynomial that is no
+        # q-th power (0 to a negative power is an error too)
         c = self._c
         if not c:
             if p < 0:
@@ -1941,7 +1944,43 @@ class Polynomial:
             if q % 2 == 0:
                 raise ValueError("cannot take even root of negative number")
             return self if p % 2 else Polynomial(self._ring, [1])
-        raise NotImplementedError("a polynomial to a fractional power (an n-th root) is not implemented in Sagebrush")
+        r = self._nth_root(q)
+        if p > 0:
+            return r ** p
+        if len(c) == 1:
+            # (a constant's inverse is a constant: over ZZ only a unit has one)
+            if self._ring._base is ZZ:
+                raise TypeError("no conversion of this rational to integer")
+            return self._ring(1 / _sa().QQ((r ** -p)[0]))
+        return self._ring.fraction_field()(1, r ** -p)
+
+    def _nth_root(self, q):
+        # the g in this ring with g^q = self (for even q the one whose lowest coefficient is positive, as Sage), else ValueError
+        from _sage_integer import nth_root
+        c, n = self.leading_coefficient(), self.degree()
+        if c < 0 and q % 2 == 0:
+            raise ValueError("cannot take even root of negative number")
+        c = _F(c)
+        g = None
+        # (a number other than 1 and -1 is no q-th power for a q past its length in bits)
+        if n % q == 0 and all(abs(k) == 1 or q < int(k).bit_length() for k in (c.numerator, c.denominator)):
+            try:
+                c = _F(int(nth_root(int(c.numerator), q)), int(nth_root(int(c.denominator), q)))
+                g = _sa().QQ[self._ring._name]([_sa().QQ(c)])
+                for f, e in self.change_ring(QQ).squarefree_decomposition() if n else ():
+                    if f.degree() and e % q:
+                        g = None
+                        break
+                    g = g * (f.monic() ** (e // q)) if f.degree() else g
+                if g is not None and q % 2 == 0 and next(a for a in g.list() if a) < 0:
+                    g = -g
+                if g is not None and self._ring._base is ZZ:
+                    g = self._ring(g)
+            except (TypeError, ValueError):
+                g = None
+        if g is None or g ** q != self:
+            raise ValueError("not a %d%s power" % (q, {1: "st", 2: "nd", 3: "rd"}.get(q % 10 if q // 10 % 10 != 1 else 0, "th")))
+        return g
 
     def __eq__(self, other):
         try:
