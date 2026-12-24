@@ -4,6 +4,7 @@
 
 import { T, PyBytes, PyByteArray, NotImplemented, raise, typeName, tuple, typeOf, table, builtin, hooks, callObj, getattr, hasInstanceDict, isType } from "./object";
 import * as O from "./ops";
+import * as AC from "./argconv";
 import { admitHeap } from "./heap";
 import { repr } from "./format";
 import * as Ty from "./types";
@@ -284,7 +285,7 @@ newBuiltinModule("array", (m) => {
   });
   M("insert", (r: PyArray, i: any, v: any) => {
     const x = r.conv(v);
-    let j = Number(i);
+    let j = Number(AC.ssizeArg(i));
     if (j < 0) j = Math.max(0, j + r.n);
     j = Math.min(j, r.n);
     r.reserve(r.n + 1);
@@ -294,6 +295,7 @@ newBuiltinModule("array", (m) => {
     return null;
   });
   M("pop", (r: PyArray, i: any = -1) => {
+    i = AC.ssizeArg(i);
     if (r.n === 0) raise(T.IndexError, "pop from empty array");
     const j = O.seqIndex(i, r.n, "pop");
     const v = r.get(j);

@@ -345,7 +345,7 @@ def _reload(mod, path):
     names bound to its old functions.  Returns notes on what could not be
     updated."""
     with open(path) as fh:
-        src = fh.read()
+        src = fh.read().removeprefix("\ufeff")  # (a file's byte order mark, which a str source may not have)
     code = compile(src, path, "exec")
     ns = mod.__dict__
     old = dict(ns)

@@ -562,6 +562,25 @@ export function bindArgs(name: string, s: Signature, pos: any[], names: string[]
   return out;
 }
 
+// A call with keywords bound to f's signature: a compiled function's by bindArgs alone; a builtin's with its counts and
+// its required arguments checked as CPython's _PyArg_UnpackKeywords checks them, since the bound arguments go to the
+// raw function, past the positional count's check
+export function bindCall(f: any, pos: any[], names: string[], values: any[]): any[] {
+  const s = f.$sig, range = f.$argRange;
+  if (f.$defn || range === undefined) return bindArgs(f.__name__, s, pos, names, values, f.$defn ? f : undefined);
+  const self = s.args[0] === "self" ? 1 : 0, total = s.args.length;
+  const plural = (n: number) => (n === 1 ? "" : "s");
+  if (self === 1 && f.$owner !== undefined && s.vararg === null && s.kwarg === null) {
+    const given = pos.length - self + names.length, most = total - self + s.kwonly.length;
+    if (given > most) raise(T.TypeError, `${f.__name__}() takes ${range[0] === most + self ? "exactly" : "at most"} ${most} ${pos.length === self ? "keyword " : ""}argument${plural(most)} (${given} given)`);
+    const need = Math.min(s.posonly, range[0]) - self;
+    if (pos.length - self < need) raise(T.TypeError, `${f.__name__}() takes ${need === total - self ? "exactly" : "at least"} ${need} positional argument${plural(need)} (${pos.length - self} given)`);
+  }
+  const out = bindArgs(f.__name__, s, pos, names, values);
+  for (let i = self; i < range[0] && i < total; i++) if (out[i] === undefined) raise(T.TypeError, `${f.__name__}() missing required argument '${s.args[i]}' (pos ${i + 1 - self})`);
+  return out;
+}
+
 export function tooManyArgs(f: any, given: number): never {
   tooManyPositional(String(f.__qualname__), f.$sig ? f.$sig.args.length : f.length, defaultsOf(f), given);
 }
@@ -667,7 +686,7 @@ export function callKw(f: any, pos: any[], names: string[], values: any[]): any 
       return f(...pos);
     }
     if (f.$kw !== undefined) return f.$kw(pos, names, values);
-    if (f.$sig !== undefined) return (f.$raw ?? f)(...bindArgs(f.__name__, f.$sig, pos, names, values, f.$defn ? f : undefined));
+    if (f.$sig !== undefined) return (f.$raw ?? f)(...bindCall(f, pos, names, values));
     // (a builtin method by its qualified name, str.ljust(), as CPython 3.14's)
     raise(T.TypeError, `${f.$builtinMethod && f.__qualname__ ? f.__qualname__ : (f.__name__ ?? f.$name ?? f.name)}() takes no keyword arguments`);
   }
@@ -1241,7 +1260,8 @@ export function selfChecked(f: any): any {
     };
   } else if (f.$sig !== undefined) {
     c.$kw = (pos: any[], names: string[], values: any[]) => {
-      const a = bindArgs(f.__name__, f.$sig, pos, names, values);
+      if (pos.length === 0) check(undefined); // (the receiver is never a keyword)
+      const a = bindCall(f, pos, names, values);
       check(a[0]);
       if (prim && a[0] instanceof PrimBox) a[0] = a[0].$v;
       if (valueArgs) for (let i = 1; i < a.length; i++) a[i] = arg(a[i], i);
