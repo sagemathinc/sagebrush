@@ -5,7 +5,7 @@ default of object, and the values that names<- finds without names.  The names i
 """
 from .assign import names_assign
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RVector, Sym
 
 
 def _as_names(nm):
@@ -14,9 +14,10 @@ def _as_names(nm):
         # [nm-types-language]
         kind = "closure" if isinstance(nm, RClosure) else "environment"
         raise RError("cannot coerce type '%s' to vector of type 'character'" % kind)
-    if isinstance(nm, Lang) and isinstance(nm.fn, Sym) and nm.fn.name == "~":
-        # (a formula's parts [nm-types-language])
-        nm = RList([nm.fn] + [a for _, a in nm.args])
+    if isinstance(nm, RExpr) or isinstance(nm, Lang) and isinstance(nm.fn, Sym) and nm.fn.name == "~":
+        # (the parts of a formula or an expression vector as text [nm-types-language, nm-types-19])
+        from .language import as_character
+        return RVector("character", as_character(nm))
     if isinstance(nm, RList):
         from .listops import text_of
         return text_of(nm)

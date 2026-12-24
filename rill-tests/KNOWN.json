@@ -1783,22 +1783,17 @@
   "rill-tests/vec/test_902.R#nm-types-11": {
    "class": "not-implemented",
    "reason": "as.POSIXct() is not there yet (A3)",
-   "sha256": "edbfafc25a133c3115621ca3c6b8b0943d36cea7d037871b479fa032d328c824"
+   "sha256": "79e49ec6dab865067589f4f582f5835bc66c31c3604506eda5ddc6dda3537c66"
   },
   "rill-tests/vec/test_902.R#nm-types-12": {
    "class": "not-implemented",
    "reason": "as.POSIXlt() is not there yet (A3)",
-   "sha256": "358d5b2287c048322338cdf6928a5e3fe70d82b6b04689081c3596c30e4ef62b"
-  },
-  "rill-tests/vec/test_902.R#nm-types-19": {
-   "class": "not-implemented",
-   "reason": "expression() is not there yet (A3)",
-   "sha256": "8bbf7e94411e344a228117c7080c2ae2a7a3a61723be9653bbf7b71ab3786cb2"
+   "sha256": "9abdf0c240124d4cb2785d4d54e61edd3afdb76693fbeb53dccc45e4ddb4b8e2"
   },
   "rill-tests/vec/test_902.R#nm-types-20": {
    "class": "not-implemented",
    "reason": "pairlist() is not there yet (A3)",
-   "sha256": "f27ee43c70a5f005cf54f02b89e72725877e11ca89c1c8594c478cdcf274f58b"
+   "sha256": "4688c3f0867be5f62a8aa7910bcb38c72e75da6dad2b6905c8c31d23d66d8246"
   },
   "rill-tests/print/test_18312.R#negative-text-width-infinite": {
    "class": "internal-call",
