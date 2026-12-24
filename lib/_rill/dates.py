@@ -1263,15 +1263,25 @@ def summary(sess, call, args, which):
         raise _bare("comparison of these types is not implemented")
     na_rm = next((v for name, v in args if name == "na.rm"), RVector("logical", [False]))
     from . import vecops
-    from .summary import _extreme, _sum, truth
-    if truth(na_rm) is None or which == "range" and na_rm.type != "logical":
-        # (R sums a longer na.rm with the values, and names the error of one that is NA by the values' call)
+    from .summary import _extreme, _has_names, _sum, truth
+    more = None
+    if na_rm is NULL or isinstance(na_rm, RVector) and (len(na_rm.data) != 1 or _has_names(na_rm)):
+        # (na.rm = NULL, one with names or of another length is a value beside the others, or none:
+        # difftime-na-rm-with-names, difftime-na-rm-among-the-values)
+        if na_rm is not NULL and na_rm.data:
+            if na_rm.type not in ("logical", "integer", "double") or na_rm.attrs and "class" in na_rm.attrs:
+                raise NotSupported("%s() of time differences with this na.rm" % which)
+            more = RVector(na_rm.type, na_rm.data)
+        na_rm = RVector("logical", [False])
+    elif truth(na_rm) is None:
+        # (R names the error of one that is NA by the values' call)
         raise NotSupported("%s() of time differences with this na.rm" % which)
     unit = data[0][1].attrs["units"]
     if any(list(v.attrs["units"].data) != list(unit.data) for _, v in data):
         unit = chr_(["secs"])
     with mem.reserve(0, "double", *((len(v.data), "double") for _, v in data)):
-        vals = [(name, _numbers(v, unit.data[0])) for name, v in data] + [("na.rm", na_rm)]
+        vals = [(name, _numbers(v, unit.data[0])) for name, v in data] + [(None, more)] * (more is not None) \
+            + [("na.rm", na_rm)]
         if which == "range":
             out = vecops.range_(sess, call, vals)
         elif which == "sum":

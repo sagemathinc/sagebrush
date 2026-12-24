@@ -24,7 +24,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SEED = 0x52494C4C
-PARTITIONS = 4
+PARTITIONS = 8
 FLIP = {
     ast.Eq: ast.NotEq, ast.NotEq: ast.Eq,
     ast.Lt: ast.GtE, ast.LtE: ast.Gt,
