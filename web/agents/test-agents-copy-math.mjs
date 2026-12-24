@@ -87,6 +87,16 @@ try {
   r = await copied(P, all);
   ok(r.text.startsWith("browser:/a  b.md so \\(") && r.html.includes("a  b.md") && kept(r), "an address beside a formula: its text as it is, in the HTML too", r);
 
+  // (copied twice at once, the page busy between: the same, and the message is as it was)
+  {
+    const drawn = `${LAST}.innerHTML`, was = await P.ev(drawn);
+    await P.ev(`(getSelection().selectAllChildren(${LAST}), true)`);
+    const [a, b] = await P.ev(`(() => { const out = [], f = (e) => out.push(e.clipboardData.getData("text/plain") || String(getSelection())); addEventListener("copy", f); document.execCommand("copy"); document.execCommand("copy"); removeEventListener("copy", f); return out; })()`);
+    await sleep(100);
+    const now = await P.ev(drawn), sel = await P.ev(`getSelection().toString() !== "" && !getSelection().isCollapsed`);
+    ok(a === b && a.includes("\\(") && now === was && sel, "copied twice at once: the same both times, and the message is drawn as before", { a, b, now: now.slice(0, 300), was: was.slice(0, 300) });
+  }
+
   // (dragged with the mouse from or to a place inside an address, either way: all of the address)
   const drag = async (a, b) => {
     const [p, q] = await P.ev(`(() => { const root = ${LAST}; root.scrollIntoView({ block: 'center' }); getSelection().removeAllRanges(); const at = ([where, i]) => { const c = root.querySelector('.sb-chip'), own = (n) => { const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); let l = null; while (w.nextNode()) if (w.currentNode.data.includes("notes")) l = w.currentNode; return l; }; const text = where === 'chip' ? own(c) : [...root.querySelector('p').childNodes].filter((n) => n.nodeType === 3 && n.data.trim()).at(where === 'first' ? 0 : -1), r = document.createRange(), k = i < 0 ? text.length + i : i; r.setStart(text, k); r.setEnd(text, k + 1); const b = r.getBoundingClientRect(); return [i < 0 ? b.right - 1 : b.left + 1, b.top + b.height / 2]; }; return [at(${JSON.stringify(a)}), at(${JSON.stringify(b)})]; })()`);

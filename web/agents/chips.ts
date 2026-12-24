@@ -155,6 +155,7 @@ function withFormulas(s: Selection): { range: Range; math: HTMLElement[] } {
 export function installChipCopy() {
   document.addEventListener("copy", (e) => {
     const s = getSelection();
+    putBack?.(); // (copied again at once: the message as it is drawn, not what stood in for the last copy)
     if (e.defaultPrevented || !s || s.isCollapsed || !e.clipboardData) return;
     const r = s.getRangeAt(0);
     const whole = elementAt(r.commonAncestorContainer)?.closest<HTMLElement>(".sb-chip");
@@ -175,6 +176,7 @@ export function installChipCopy() {
     e.clipboardData.setData("text/plain", text);
   });
 }
+let putBack: (() => void) | null = null;
 /** The browser's own copy, as text and as HTML, with the formulas and chips as their text for the moment it takes: the
  *  words, blanks, bold and lists around them are as in any other copy. */
 function copyDrawn(s: Selection, range: Range, math: HTMLElement[]) {
@@ -190,10 +192,13 @@ function copyDrawn(s: Selection, range: Range, math: HTMLElement[]) {
   });
   s.removeAllRanges(); s.addRange(range);
   const at = s.getRangeAt(0).cloneRange();
-  setTimeout(() => {
+  const back = putBack = () => {
+    if (putBack !== back) return;
+    putBack = null;
     const same = s.rangeCount > 0 && s.getRangeAt(0).compareBoundaryPoints(Range.START_TO_START, at) === 0 && s.getRangeAt(0).compareBoundaryPoints(Range.END_TO_END, at) === 0;
     for (const { e, as, was, style } of drawn) if (as.parentNode === e) { e.replaceChildren(...was); if (style === null) e.removeAttribute("style"); else e.setAttribute("style", style); }
     // (the selection as the person made it, unless it's another by now)
     if (same && anchorNode?.isConnected && focusNode?.isConnected) s.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
-  });
+  };
+  setTimeout(back);
 }
