@@ -660,17 +660,6 @@ def _mean(sess, name, f, e, args):
     return f(sess, e, [("x", RVector("character", ["a"]))])
 
 
-def _range(sess, name, f, e, args):
-    data = [(k, v) for k, v in args if k not in ("na.rm", "finite")]
-    from .lists import unlist_
-    v = unlist_(sess, e, [("x", RList([v for _, v in data])), ("use.names", RVector("logical", [False]))])
-    if v is NULL:
-        v = RVector("double", [])
-    if not isinstance(v, RVector) or v.type == "complex":
-        raise _Keep
-    return f(sess, e, [(data[0][0], v)] + [(k, a) for k, a in args if k in ("na.rm", "finite")])
-
-
 def _cumulative(sess, name, f, e, args):
     if len(args) != 1:
         raise _Keep
@@ -1083,7 +1072,7 @@ _HANDLERS = {
     "as.logical": _as_number("logical"), "as.complex": _as_number("complex"), "as.character": _as_character,
     "as.vector": _as_vector, "paste": _paste, "paste0": _paste, "sprintf": _sprintf, "format": _format, "cat": _cat,
     "nchar": _text_first("x", True), "sum": _summary, "prod": _summary, "min": _summary, "max": _summary,
-    "any": _any_all, "all": _any_all, "mean": _mean, "range": _range, "which.max": _which_extreme,
+    "any": _any_all, "all": _any_all, "mean": _mean, "which.max": _which_extreme,
     "which.min": _which_extreme, "which": _which, "sort": _atomic_only, "median": _atomic_only, "quantile": _atomic_only,
     "sd": _spread, "var": _spread, "order": _order, "rank": _order, "diff": _diff,
     "is.na": _is_na_of, "is.nan": _no_default, "is.finite": _no_default, "is.infinite": _no_default,

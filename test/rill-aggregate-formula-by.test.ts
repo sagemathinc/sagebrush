@@ -18,13 +18,14 @@ const run = (progs: string[]) => {
 };
 const D = 'd <- data.frame(y = 1:2, g = c("a", "a")); mean <- sum; ';
 
-test("a string FUN, literal, from a variable or computed, is refused, never the builtin of that name", { timeout: 300000 }, () => {
+test("a string FUN, literal, from a variable or computed, is the caller's function of that name", { timeout: 300000 }, () => {
   const forms = ['print(aggregate(d, y ~ g, "mean"))', 'fn <- "mean"; print(aggregate(d, y ~ g, fn))',
     'print(aggregate(d, y ~ g, FUN = ("mean")))', 'print(aggregate(d, y ~ g, paste0("me", "an")))'];
+  // (R 4.5.3: 3, the user's mean being sum)
   for (const [i, [out, err, status]] of run(forms.map((f) => D + f + "\n")).entries()) {
-    assert.equal(out, "", forms[i]);
-    assert.equal(status, 1, forms[i]);
-    assert.match(err, /doesn't support aggregate\(\) of a data frame by a formula with FUN given as a string/, forms[i]);
+    assert.equal(out, "  g y\n1 a 3\n", forms[i]);
+    assert.equal(err, "", forms[i]);
+    assert.equal(status, 0, forms[i]);
   }
 });
 

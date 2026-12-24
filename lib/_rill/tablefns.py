@@ -249,7 +249,7 @@ def odd_call(sess, f, e, args):
     if known & _MATH:
         return (lambda sess, call, args: _math(sess, f, call, args)), args
     if known & {"prop.table", "proportions"}:
-        return (lambda sess, call, args: _shares(sess, f, call, args)), args
+        return (lambda sess, call, args: _shared(sess, f, call, args)), args
     if known & {"as.data.frame", "data.frame"}:
         if any(is_table(v) and "dim" not in v.attrs for _, v in args):
             raise NotSupported("a data frame of a table without its dim")
@@ -278,21 +278,11 @@ def _math(sess, f, call, args):
     return RVector(out.type, out.data, dict(x.attrs))
 
 
-def _shares(sess, f, call, args):
-    x = args[0][1]
-    if not is_table(x):
-        raise NotSupported("prop.table() by a table")
-    out = f(sess, call, [(args[0][0], bare(x))] + args[1:])
-    lead = {k: x.attrs[k] for k in ("class", "call") if k in x.attrs}
-    if len(args) > 1 and args[1][1] is not NULL and args[1][1] is not MISSING and out.type == x.type and is_array(out):
-        # (of a margin, the class after the dim when the counts were doubles: sweep()'s order, R 4.5.3)
-        rest = dict(out.attrs)
-        return RVector(out.type, out.data, {"dim": rest.pop("dim"), **lead, **rest})
-    return RVector(out.type, out.data, {**lead, **(out.attrs or {})})
-
-
 def _shared(sess, f, call, args, known=()):
-    return _shares(sess, f, call, args) if is_table(args[0][1]) else f(sess, call, args)
+    """prop.table() and proportions() of a table with other parts, or of an array: prop_table's own."""
+    if any(is_table(v) for name, v in args if name == "margin"):
+        raise NotSupported("prop.table() by a table")
+    return f(sess, call, args)
 
 
 def _which(sess, f, call, args, known=()):
@@ -862,11 +852,18 @@ def _head(sess, f, call, args, known=()):
 
 
 def _diff(sess, f, call, args, known=()):
-    b = _single(args[0][1], "diff")
-    out = _on(sess, f, call, [(args[0][0], _named(b))] + args[1:])
-    if len(out.data) < 2 or "names" not in (out.attrs or {}):
-        raise NotSupported("diff() of a table that leaves fewer than two differences")
-    return _one(b, out, True)
+    """diff() of a table of one factor: its counts' differences, a table again of the later counts' names; one alone has
+    only its name and the class, and with nothing left the class is gone too (R 4.5.3, tablediff-one-factor)."""
+    x = args[0][1]
+    if not is_table(x) or any(is_table(v) for _, v in args[1:]):
+        raise NotSupported("this call of a table")
+    if "dim" not in x.attrs or odd(x) or len(dim_of(x)) != 1 or not (one_extent(bare(x)) or not x.data):
+        raise NotSupported("diff() of this kind of table")
+    b = _named(bare(x)) if x.data else RVector(x.type, [])
+    out = _on(sess, f, call, [(args[0][0], b)] + args[1:])
+    if not out.data:
+        return out
+    return marked(out, None) if len(out.data) == 1 else _one(x, out, True)
 
 
 def _quantile(sess, f, call, args, known=()):
