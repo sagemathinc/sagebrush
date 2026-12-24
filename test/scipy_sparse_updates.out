@@ -1,0 +1,1383 @@
+edges (2, [0.0, 2.0, 3.0])
+division ('lil', 'int64', 3, None, [[0, 1], [0, 1]])
+power ('csr', 'int8', 1, True, [1, 0])
+broadcast ('coo', 'int64', 2, False, [[2, 0, 4]])
+column ValueError shape mismatch in assignment
+norm IndexError tuple index out of range
+norm-dok IndexError tuple index out of range
+norm-csr 2
+csr_array graph (2, [0.0, 2.0, 3.0])
+csr_array explicit ('csr', 'float64', 2, True, [[0.0, 5.0], [0.0, 0.0]])
+csr_array int / (False, ('csr', 'float64', 3, True, [[2.5, -1.5], [0.0, 0.5]]))
+csr_array int // TypeError unsupported operand type(s) for //: 'csr_array' and 'int'
+csr_array int * (False, ('csr', 'int64', 3, True, [[10, -6], [0, 2]]))
+csr_array int ** (False, ('csr', 'int64', 3, True, [[25, 9], [0, 1]]))
+csr_array int /= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+csr_array int //= TypeError unsupported operand type(s) for //=: 'csr_array' and 'int'
+csr_array int *= (True, ('csr', 'int64', 3, True, [[10, -6], [0, 2]]))
+csr_array int **= (False, ('csr', 'int64', 3, True, [[25, 9], [0, 1]]))
+csr_array int full dense ('csr', 'int64', 4, True, [[0, 5], [0, 0]])
+csr_array int full sparse ('csr', 'int64', 3, True, [[0, 5], [0, 0]])
+csr_array int reverse dense ('csr', 'int64', 4, True, [[5, 0], [0, 0]])
+csr_array int reverse sparse ('csr', 'int64', 3, True, [[5, 0], [0, 0]])
+csr_array int row dense ('csr', 'int64', 4, True, [[5, -3], [0, 5]])
+csr_array int row sparse ('csr', 'int64', 3, True, [[5, -3], [0, 5]])
+csr_array int column dense ('csr', 'int64', 3, True, [[5, 0], [0, 5]])
+csr_array int column sparse ('csr', 'int64', 3, True, [[5, 0], [0, 5]])
+csr_array int fancy dense ('csr', 'int64', 4, True, [[0, 0], [0, 5]])
+csr_array int fancy sparse ('csr', 'int64', 3, True, [[0, 0], [0, 5]])
+csr_array int pairs dense ('csr', 'int64', 4, True, [[5, 5], [0, 1]])
+csr_array int pairs sparse ('csr', 'int64', 3, True, [[5, 5], [0, 1]])
+csr_array int scalar dense ('csr', 'int64', 4, True, [[5, -3], [0, 1]])
+csr_array int scalar sparse ('csr', 'int64', 4, True, [[5, -3], [0, 1]])
+csr_array bool / (False, ('csr', 'float64', 3, True, [[0.5, 0.5], [0.0, 0.5]]))
+csr_array bool // TypeError unsupported operand type(s) for //: 'csr_array' and 'int'
+csr_array bool * (False, ('csr', 'int64', 3, True, [[2, 2], [0, 2]]))
+csr_array bool ** (False, ('csr', 'int8', 3, True, [[1, 1], [0, 1]]))
+csr_array bool /= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('float64') to dtype('bool') with casting rule 'same_kind'
+csr_array bool //= TypeError unsupported operand type(s) for //=: 'csr_array' and 'int'
+csr_array bool *= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('int64') to dtype('bool') with casting rule 'same_kind'
+csr_array bool **= (False, ('csr', 'int8', 3, True, [[1, 1], [0, 1]]))
+csr_array bool full dense ('csr', 'bool', 4, True, [[False, True], [False, False]])
+csr_array bool full sparse ('csr', 'bool', 3, True, [[False, True], [False, False]])
+csr_array bool reverse dense ('csr', 'bool', 4, True, [[True, False], [False, False]])
+csr_array bool reverse sparse ('csr', 'bool', 3, True, [[True, False], [False, False]])
+csr_array bool row dense ('csr', 'bool', 4, True, [[True, True], [False, True]])
+csr_array bool row sparse ('csr', 'bool', 3, True, [[True, True], [False, True]])
+csr_array bool column dense ('csr', 'bool', 3, True, [[True, False], [False, True]])
+csr_array bool column sparse ('csr', 'bool', 3, True, [[True, False], [False, True]])
+csr_array bool fancy dense ('csr', 'bool', 4, True, [[False, False], [False, True]])
+csr_array bool fancy sparse ('csr', 'bool', 3, True, [[False, False], [False, True]])
+csr_array bool pairs dense ('csr', 'bool', 4, True, [[True, True], [False, True]])
+csr_array bool pairs sparse ('csr', 'bool', 3, True, [[True, True], [False, True]])
+csr_array bool scalar dense ('csr', 'bool', 4, True, [[True, True], [False, True]])
+csr_array bool scalar sparse ('csr', 'bool', 4, True, [[True, True], [False, True]])
+csr_array float / (False, ('csr', 'float64', 3, True, [[0.5, -1.5], [0.0, 0.5]]))
+csr_array float // TypeError unsupported operand type(s) for //: 'csr_array' and 'int'
+csr_array float * (False, ('csr', 'float64', 3, True, [[2.0, -6.0], [0.0, 2.0]]))
+csr_array float ** (False, ('csr', 'float64', 3, True, [[1.0, 9.0], [0.0, 1.0]]))
+csr_array float /= (True, ('csr', 'float64', 3, True, [[0.5, -1.5], [0.0, 0.5]]))
+csr_array float //= TypeError unsupported operand type(s) for //=: 'csr_array' and 'int'
+csr_array float *= (True, ('csr', 'float64', 3, True, [[2.0, -6.0], [0.0, 2.0]]))
+csr_array float **= (False, ('csr', 'float64', 3, True, [[1.0, 9.0], [0.0, 1.0]]))
+csr_array float full dense ('csr', 'float64', 4, True, [[0.0, 1.0], [0.0, 0.0]])
+csr_array float full sparse ('csr', 'float64', 3, True, [[0.0, 1.0], [0.0, 0.0]])
+csr_array float reverse dense ('csr', 'float64', 4, True, [[1.0, 0.0], [0.0, 0.0]])
+csr_array float reverse sparse ('csr', 'float64', 3, True, [[1.0, 0.0], [0.0, 0.0]])
+csr_array float row dense ('csr', 'float64', 4, True, [[1.0, -3.0], [0.0, 1.0]])
+csr_array float row sparse ('csr', 'float64', 3, True, [[1.0, -3.0], [0.0, 1.0]])
+csr_array float column dense ('csr', 'float64', 3, True, [[1.0, 0.0], [0.0, 1.0]])
+csr_array float column sparse ('csr', 'float64', 3, True, [[1.0, 0.0], [0.0, 1.0]])
+csr_array float fancy dense ('csr', 'float64', 4, True, [[0.0, 0.0], [0.0, 1.0]])
+csr_array float fancy sparse ('csr', 'float64', 3, True, [[0.0, 0.0], [0.0, 1.0]])
+csr_array float pairs dense ('csr', 'float64', 4, True, [[1.0, 1.0], [0.0, 1.0]])
+csr_array float pairs sparse ('csr', 'float64', 3, True, [[1.0, 1.0], [0.0, 1.0]])
+csr_array float scalar dense ('csr', 'float64', 4, True, [[1.0, -3.0], [0.0, 1.0]])
+csr_array float scalar sparse ('csr', 'float64', 4, True, [[1.0, -3.0], [0.0, 1.0]])
+csr_array complex / (False, ('csr', 'complex128', 3, True, [[(2+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+csr_array complex // TypeError unsupported operand type(s) for //: 'csr_array' and 'int'
+csr_array complex * (False, ('csr', 'complex128', 3, True, [[(8+2j), (-6+0j)], [0j, (2+0j)]]))
+csr_array complex ** (False, ('csr', 'complex128', 3, True, [[(15+8j), (9+0j)], [0j, (1+0j)]]))
+csr_array complex /= (True, ('csr', 'complex128', 3, True, [[(2+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+csr_array complex //= TypeError unsupported operand type(s) for //=: 'csr_array' and 'int'
+csr_array complex *= (True, ('csr', 'complex128', 3, True, [[(8+2j), (-6+0j)], [0j, (2+0j)]]))
+csr_array complex **= (False, ('csr', 'complex128', 3, True, [[(15+8j), (9+0j)], [0j, (1+0j)]]))
+csr_array complex full dense ('csr', 'complex128', 4, True, [[0j, (4+1j)], [0j, 0j]])
+csr_array complex full sparse ('csr', 'complex128', 3, True, [[0j, (4+1j)], [0j, 0j]])
+csr_array complex reverse dense ('csr', 'complex128', 4, True, [[(4+1j), 0j], [0j, 0j]])
+csr_array complex reverse sparse ('csr', 'complex128', 3, True, [[(4+1j), 0j], [0j, 0j]])
+csr_array complex row dense ('csr', 'complex128', 4, True, [[(4+1j), (-3+0j)], [0j, (4+1j)]])
+csr_array complex row sparse ('csr', 'complex128', 3, True, [[(4+1j), (-3+0j)], [0j, (4+1j)]])
+csr_array complex column dense ('csr', 'complex128', 3, True, [[(4+1j), 0j], [0j, (4+1j)]])
+csr_array complex column sparse ('csr', 'complex128', 3, True, [[(4+1j), 0j], [0j, (4+1j)]])
+csr_array complex fancy dense ('csr', 'complex128', 4, True, [[0j, 0j], [0j, (4+1j)]])
+csr_array complex fancy sparse ('csr', 'complex128', 3, True, [[0j, 0j], [0j, (4+1j)]])
+csr_array complex pairs dense ('csr', 'complex128', 4, True, [[(4+1j), (4+1j)], [0j, (1+0j)]])
+csr_array complex pairs sparse ('csr', 'complex128', 3, True, [[(4+1j), (4+1j)], [0j, (1+0j)]])
+csr_array complex scalar dense ('csr', 'complex128', 4, True, [[(4+1j), (-3+0j)], [0j, (1+0j)]])
+csr_array complex scalar sparse ('csr', 'complex128', 4, True, [[(4+1j), (-3+0j)], [0j, (1+0j)]])
+csc_array graph (2, [0.0, 2.0, 3.0])
+csc_array explicit ('csc', 'float64', 2, True, [[0.0, 5.0], [0.0, 0.0]])
+csc_array int / (False, ('csc', 'float64', 3, True, [[1.5, -1.5], [0.0, 0.5]]))
+csc_array int // TypeError unsupported operand type(s) for //: 'csc_array' and 'int'
+csc_array int * (False, ('csc', 'int64', 3, True, [[6, -6], [0, 2]]))
+csc_array int ** (False, ('csc', 'int64', 3, True, [[9, 9], [0, 1]]))
+csc_array int /= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+csc_array int //= TypeError unsupported operand type(s) for //=: 'csc_array' and 'int'
+csc_array int *= (True, ('csc', 'int64', 3, True, [[6, -6], [0, 2]]))
+csc_array int **= (False, ('csc', 'int64', 3, True, [[9, 9], [0, 1]]))
+csc_array int full dense ('csc', 'int64', 4, True, [[0, 3], [0, 0]])
+csc_array int full sparse ('csc', 'int64', 3, True, [[0, 3], [0, 0]])
+csc_array int reverse dense ('csc', 'int64', 4, True, [[3, 0], [0, 0]])
+csc_array int reverse sparse ('csc', 'int64', 3, True, [[3, 0], [0, 0]])
+csc_array int row dense ('csc', 'int64', 4, True, [[3, -3], [0, 3]])
+csc_array int row sparse ('csc', 'int64', 3, True, [[3, -3], [0, 3]])
+csc_array int column dense ('csc', 'int64', 3, True, [[3, 0], [0, 3]])
+csc_array int column sparse ('csc', 'int64', 3, True, [[3, 0], [0, 3]])
+csc_array int fancy dense ('csc', 'int64', 4, True, [[0, 0], [0, 3]])
+csc_array int fancy sparse ('csc', 'int64', 3, True, [[0, 0], [0, 3]])
+csc_array int pairs dense ('csc', 'int64', 4, True, [[3, 3], [0, 1]])
+csc_array int pairs sparse ('csc', 'int64', 3, True, [[3, 3], [0, 1]])
+csc_array int scalar dense ('csc', 'int64', 4, True, [[3, -3], [0, 1]])
+csc_array int scalar sparse ('csc', 'int64', 4, True, [[3, -3], [0, 1]])
+csc_array bool / (False, ('csc', 'float64', 3, True, [[0.5, 0.5], [0.0, 0.5]]))
+csc_array bool // TypeError unsupported operand type(s) for //: 'csc_array' and 'int'
+csc_array bool * (False, ('csc', 'int64', 3, True, [[2, 2], [0, 2]]))
+csc_array bool ** (False, ('csc', 'int8', 3, True, [[1, 1], [0, 1]]))
+csc_array bool /= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('float64') to dtype('bool') with casting rule 'same_kind'
+csc_array bool //= TypeError unsupported operand type(s) for //=: 'csc_array' and 'int'
+csc_array bool *= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('int64') to dtype('bool') with casting rule 'same_kind'
+csc_array bool **= (False, ('csc', 'int8', 3, True, [[1, 1], [0, 1]]))
+csc_array bool full dense ('csc', 'bool', 4, True, [[False, True], [False, False]])
+csc_array bool full sparse ('csc', 'bool', 3, True, [[False, True], [False, False]])
+csc_array bool reverse dense ('csc', 'bool', 4, True, [[True, False], [False, False]])
+csc_array bool reverse sparse ('csc', 'bool', 3, True, [[True, False], [False, False]])
+csc_array bool row dense ('csc', 'bool', 4, True, [[True, True], [False, True]])
+csc_array bool row sparse ('csc', 'bool', 3, True, [[True, True], [False, True]])
+csc_array bool column dense ('csc', 'bool', 3, True, [[True, False], [False, True]])
+csc_array bool column sparse ('csc', 'bool', 3, True, [[True, False], [False, True]])
+csc_array bool fancy dense ('csc', 'bool', 4, True, [[False, False], [False, True]])
+csc_array bool fancy sparse ('csc', 'bool', 3, True, [[False, False], [False, True]])
+csc_array bool pairs dense ('csc', 'bool', 4, True, [[True, True], [False, True]])
+csc_array bool pairs sparse ('csc', 'bool', 3, True, [[True, True], [False, True]])
+csc_array bool scalar dense ('csc', 'bool', 4, True, [[True, True], [False, True]])
+csc_array bool scalar sparse ('csc', 'bool', 4, True, [[True, True], [False, True]])
+csc_array float / (False, ('csc', 'float64', 3, True, [[2.5, -1.5], [0.0, 0.5]]))
+csc_array float // TypeError unsupported operand type(s) for //: 'csc_array' and 'int'
+csc_array float * (False, ('csc', 'float64', 3, True, [[10.0, -6.0], [0.0, 2.0]]))
+csc_array float ** (False, ('csc', 'float64', 3, True, [[25.0, 9.0], [0.0, 1.0]]))
+csc_array float /= (True, ('csc', 'float64', 3, True, [[2.5, -1.5], [0.0, 0.5]]))
+csc_array float //= TypeError unsupported operand type(s) for //=: 'csc_array' and 'int'
+csc_array float *= (True, ('csc', 'float64', 3, True, [[10.0, -6.0], [0.0, 2.0]]))
+csc_array float **= (False, ('csc', 'float64', 3, True, [[25.0, 9.0], [0.0, 1.0]]))
+csc_array float full dense ('csc', 'float64', 4, True, [[0.0, 5.0], [0.0, 0.0]])
+csc_array float full sparse ('csc', 'float64', 3, True, [[0.0, 5.0], [0.0, 0.0]])
+csc_array float reverse dense ('csc', 'float64', 4, True, [[5.0, 0.0], [0.0, 0.0]])
+csc_array float reverse sparse ('csc', 'float64', 3, True, [[5.0, 0.0], [0.0, 0.0]])
+csc_array float row dense ('csc', 'float64', 4, True, [[5.0, -3.0], [0.0, 5.0]])
+csc_array float row sparse ('csc', 'float64', 3, True, [[5.0, -3.0], [0.0, 5.0]])
+csc_array float column dense ('csc', 'float64', 3, True, [[5.0, 0.0], [0.0, 5.0]])
+csc_array float column sparse ('csc', 'float64', 3, True, [[5.0, 0.0], [0.0, 5.0]])
+csc_array float fancy dense ('csc', 'float64', 4, True, [[0.0, 0.0], [0.0, 5.0]])
+csc_array float fancy sparse ('csc', 'float64', 3, True, [[0.0, 0.0], [0.0, 5.0]])
+csc_array float pairs dense ('csc', 'float64', 4, True, [[5.0, 5.0], [0.0, 1.0]])
+csc_array float pairs sparse ('csc', 'float64', 3, True, [[5.0, 5.0], [0.0, 1.0]])
+csc_array float scalar dense ('csc', 'float64', 4, True, [[5.0, -3.0], [0.0, 1.0]])
+csc_array float scalar sparse ('csc', 'float64', 4, True, [[5.0, -3.0], [0.0, 1.0]])
+csc_array complex / (False, ('csc', 'complex128', 3, True, [[(0.5+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+csc_array complex // TypeError unsupported operand type(s) for //: 'csc_array' and 'int'
+csc_array complex * (False, ('csc', 'complex128', 3, True, [[(2+2j), (-6+0j)], [0j, (2+0j)]]))
+csc_array complex ** (False, ('csc', 'complex128', 3, True, [[2j, (9+0j)], [0j, (1+0j)]]))
+csc_array complex /= (True, ('csc', 'complex128', 3, True, [[(0.5+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+csc_array complex //= TypeError unsupported operand type(s) for //=: 'csc_array' and 'int'
+csc_array complex *= (True, ('csc', 'complex128', 3, True, [[(2+2j), (-6+0j)], [0j, (2+0j)]]))
+csc_array complex **= (False, ('csc', 'complex128', 3, True, [[2j, (9+0j)], [0j, (1+0j)]]))
+csc_array complex full dense ('csc', 'complex128', 4, True, [[0j, (1+1j)], [0j, 0j]])
+csc_array complex full sparse ('csc', 'complex128', 3, True, [[0j, (1+1j)], [0j, 0j]])
+csc_array complex reverse dense ('csc', 'complex128', 4, True, [[(1+1j), 0j], [0j, 0j]])
+csc_array complex reverse sparse ('csc', 'complex128', 3, True, [[(1+1j), 0j], [0j, 0j]])
+csc_array complex row dense ('csc', 'complex128', 4, True, [[(1+1j), (-3+0j)], [0j, (1+1j)]])
+csc_array complex row sparse ('csc', 'complex128', 3, True, [[(1+1j), (-3+0j)], [0j, (1+1j)]])
+csc_array complex column dense ('csc', 'complex128', 3, True, [[(1+1j), 0j], [0j, (1+1j)]])
+csc_array complex column sparse ('csc', 'complex128', 3, True, [[(1+1j), 0j], [0j, (1+1j)]])
+csc_array complex fancy dense ('csc', 'complex128', 4, True, [[0j, 0j], [0j, (1+1j)]])
+csc_array complex fancy sparse ('csc', 'complex128', 3, True, [[0j, 0j], [0j, (1+1j)]])
+csc_array complex pairs dense ('csc', 'complex128', 4, True, [[(1+1j), (1+1j)], [0j, (1+0j)]])
+csc_array complex pairs sparse ('csc', 'complex128', 3, True, [[(1+1j), (1+1j)], [0j, (1+0j)]])
+csc_array complex scalar dense ('csc', 'complex128', 4, True, [[(1+1j), (-3+0j)], [0j, (1+0j)]])
+csc_array complex scalar sparse ('csc', 'complex128', 4, True, [[(1+1j), (-3+0j)], [0j, (1+0j)]])
+coo_array graph (2, [0.0, 2.0, 3.0])
+coo_array explicit ('coo', 'float64', 2, False, [[0.0, 5.0], [0.0, 0.0]])
+coo_array int / (False, ('coo', 'float64', 3, False, [[0.5, -1.5], [0.0, 0.5]]))
+coo_array int // TypeError unsupported operand type(s) for //: 'coo_array' and 'int'
+coo_array int * (False, ('coo', 'int64', 3, False, [[2, -6], [0, 2]]))
+coo_array int ** (False, ('coo', 'int64', 3, False, [[1, 9], [0, 1]]))
+coo_array int /= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+coo_array int //= TypeError unsupported operand type(s) for //=: 'coo_array' and 'int'
+coo_array int *= (True, ('coo', 'int64', 3, True, [[2, -6], [0, 2]]))
+coo_array int **= (False, ('coo', 'int64', 3, False, [[1, 9], [0, 1]]))
+coo_array int full dense ('coo', 'int64', 1, False, [[0, 1], [0, 0]])
+coo_array int full sparse ('coo', 'int64', 1, False, [[0, 1], [0, 0]])
+coo_array int reverse dense ('coo', 'int64', 1, False, [[1, 0], [0, 0]])
+coo_array int reverse sparse ('coo', 'int64', 1, False, [[1, 0], [0, 0]])
+coo_array int row dense ('coo', 'int64', 3, False, [[1, -3], [0, 1]])
+coo_array int row sparse ('coo', 'int64', 3, False, [[1, -3], [0, 1]])
+coo_array int column dense ('coo', 'int64', 2, False, [[1, 0], [0, 1]])
+coo_array int column sparse ('coo', 'int64', 2, False, [[1, 0], [0, 1]])
+coo_array int fancy dense ('coo', 'int64', 1, False, [[0, 0], [0, 1]])
+coo_array int fancy sparse ('coo', 'int64', 1, False, [[0, 0], [0, 1]])
+coo_array int pairs dense ('coo', 'int64', 3, False, [[1, 1], [0, 1]])
+coo_array int pairs sparse ('coo', 'int64', 3, False, [[1, 1], [0, 1]])
+coo_array int scalar dense ('coo', 'int64', 4, False, [[1, -3], [0, 1]])
+coo_array int scalar sparse ('coo', 'int64', 3, False, [[1, -3], [0, 1]])
+coo_array bool / (False, ('coo', 'float64', 3, False, [[0.5, 0.5], [0.0, 0.5]]))
+coo_array bool // TypeError unsupported operand type(s) for //: 'coo_array' and 'int'
+coo_array bool * (False, ('coo', 'int64', 3, False, [[2, 2], [0, 2]]))
+coo_array bool ** (False, ('coo', 'int8', 3, False, [[1, 1], [0, 1]]))
+coo_array bool /= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('float64') to dtype('bool') with casting rule 'same_kind'
+coo_array bool //= TypeError unsupported operand type(s) for //=: 'coo_array' and 'int'
+coo_array bool *= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('int64') to dtype('bool') with casting rule 'same_kind'
+coo_array bool **= (False, ('coo', 'int8', 3, False, [[1, 1], [0, 1]]))
+coo_array bool full dense ('coo', 'bool', 1, False, [[False, True], [False, False]])
+coo_array bool full sparse ('coo', 'bool', 1, False, [[False, True], [False, False]])
+coo_array bool reverse dense ('coo', 'bool', 1, False, [[True, False], [False, False]])
+coo_array bool reverse sparse ('coo', 'bool', 1, False, [[True, False], [False, False]])
+coo_array bool row dense ('coo', 'bool', 3, False, [[True, True], [False, True]])
+coo_array bool row sparse ('coo', 'bool', 3, False, [[True, True], [False, True]])
+coo_array bool column dense ('coo', 'bool', 2, False, [[True, False], [False, True]])
+coo_array bool column sparse ('coo', 'bool', 2, False, [[True, False], [False, True]])
+coo_array bool fancy dense ('coo', 'bool', 1, False, [[False, False], [False, True]])
+coo_array bool fancy sparse ('coo', 'bool', 1, False, [[False, False], [False, True]])
+coo_array bool pairs dense ('coo', 'bool', 3, False, [[True, True], [False, True]])
+coo_array bool pairs sparse ('coo', 'bool', 3, False, [[True, True], [False, True]])
+coo_array bool scalar dense ('coo', 'bool', 4, False, [[True, True], [False, True]])
+coo_array bool scalar sparse ('coo', 'bool', 3, False, [[True, True], [False, True]])
+coo_array float / (False, ('coo', 'float64', 3, False, [[2.0, -1.5], [0.0, 0.5]]))
+coo_array float // TypeError unsupported operand type(s) for //: 'coo_array' and 'int'
+coo_array float * (False, ('coo', 'float64', 3, False, [[8.0, -6.0], [0.0, 2.0]]))
+coo_array float ** (False, ('coo', 'float64', 3, False, [[16.0, 9.0], [0.0, 1.0]]))
+coo_array float /= (True, ('coo', 'float64', 3, True, [[2.0, -1.5], [0.0, 0.5]]))
+coo_array float //= TypeError unsupported operand type(s) for //=: 'coo_array' and 'int'
+coo_array float *= (True, ('coo', 'float64', 3, True, [[8.0, -6.0], [0.0, 2.0]]))
+coo_array float **= (False, ('coo', 'float64', 3, False, [[16.0, 9.0], [0.0, 1.0]]))
+coo_array float full dense ('coo', 'float64', 1, False, [[0.0, 4.0], [0.0, 0.0]])
+coo_array float full sparse ('coo', 'float64', 1, False, [[0.0, 4.0], [0.0, 0.0]])
+coo_array float reverse dense ('coo', 'float64', 1, False, [[4.0, 0.0], [0.0, 0.0]])
+coo_array float reverse sparse ('coo', 'float64', 1, False, [[4.0, 0.0], [0.0, 0.0]])
+coo_array float row dense ('coo', 'float64', 3, False, [[4.0, -3.0], [0.0, 4.0]])
+coo_array float row sparse ('coo', 'float64', 3, False, [[4.0, -3.0], [0.0, 4.0]])
+coo_array float column dense ('coo', 'float64', 2, False, [[4.0, 0.0], [0.0, 4.0]])
+coo_array float column sparse ('coo', 'float64', 2, False, [[4.0, 0.0], [0.0, 4.0]])
+coo_array float fancy dense ('coo', 'float64', 1, False, [[0.0, 0.0], [0.0, 4.0]])
+coo_array float fancy sparse ('coo', 'float64', 1, False, [[0.0, 0.0], [0.0, 4.0]])
+coo_array float pairs dense ('coo', 'float64', 3, False, [[4.0, 4.0], [0.0, 1.0]])
+coo_array float pairs sparse ('coo', 'float64', 3, False, [[4.0, 4.0], [0.0, 1.0]])
+coo_array float scalar dense ('coo', 'float64', 4, False, [[4.0, -3.0], [0.0, 1.0]])
+coo_array float scalar sparse ('coo', 'float64', 3, False, [[4.0, -3.0], [0.0, 1.0]])
+coo_array complex / (False, ('coo', 'complex128', 3, False, [[(1.5+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+coo_array complex // TypeError unsupported operand type(s) for //: 'coo_array' and 'int'
+coo_array complex * (False, ('coo', 'complex128', 3, False, [[(6+2j), (-6+0j)], [0j, (2+0j)]]))
+coo_array complex ** (False, ('coo', 'complex128', 3, False, [[(8+6j), (9+0j)], [0j, (1+0j)]]))
+coo_array complex /= (True, ('coo', 'complex128', 3, True, [[(1.5+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+coo_array complex //= TypeError unsupported operand type(s) for //=: 'coo_array' and 'int'
+coo_array complex *= (True, ('coo', 'complex128', 3, True, [[(6+2j), (-6+0j)], [0j, (2+0j)]]))
+coo_array complex **= (False, ('coo', 'complex128', 3, False, [[(8+6j), (9+0j)], [0j, (1+0j)]]))
+coo_array complex full dense ('coo', 'complex128', 1, False, [[0j, (3+1j)], [0j, 0j]])
+coo_array complex full sparse ('coo', 'complex128', 1, False, [[0j, (3+1j)], [0j, 0j]])
+coo_array complex reverse dense ('coo', 'complex128', 1, False, [[(3+1j), 0j], [0j, 0j]])
+coo_array complex reverse sparse ('coo', 'complex128', 1, False, [[(3+1j), 0j], [0j, 0j]])
+coo_array complex row dense ('coo', 'complex128', 3, False, [[(3+1j), (-3+0j)], [0j, (3+1j)]])
+coo_array complex row sparse ('coo', 'complex128', 3, False, [[(3+1j), (-3+0j)], [0j, (3+1j)]])
+coo_array complex column dense ('coo', 'complex128', 2, False, [[(3+1j), 0j], [0j, (3+1j)]])
+coo_array complex column sparse ('coo', 'complex128', 2, False, [[(3+1j), 0j], [0j, (3+1j)]])
+coo_array complex fancy dense ('coo', 'complex128', 1, False, [[0j, 0j], [0j, (3+1j)]])
+coo_array complex fancy sparse ('coo', 'complex128', 1, False, [[0j, 0j], [0j, (3+1j)]])
+coo_array complex pairs dense ('coo', 'complex128', 3, False, [[(3+1j), (3+1j)], [0j, (1+0j)]])
+coo_array complex pairs sparse ('coo', 'complex128', 3, False, [[(3+1j), (3+1j)], [0j, (1+0j)]])
+coo_array complex scalar dense ('coo', 'complex128', 4, False, [[(3+1j), (-3+0j)], [0j, (1+0j)]])
+coo_array complex scalar sparse ('coo', 'complex128', 3, False, [[(3+1j), (-3+0j)], [0j, (1+0j)]])
+lil_array graph (2, [0.0, 2.0, 3.0])
+lil_array explicit ('lil', 'float64', 2, None, [[0.0, 5.0], [0.0, 0.0]])
+lil_array int / (False, ('lil', 'int64', 3, None, [[0, -1], [0, 0]]))
+lil_array int // TypeError unsupported operand type(s) for //: 'lil_array' and 'int'
+lil_array int * (False, ('lil', 'int64', 3, None, [[2, -6], [0, 2]]))
+lil_array int ** (False, ('csr', 'int64', 3, True, [[1, 9], [0, 1]]))
+lil_array int /= (True, ('lil', 'int64', 3, None, [[0, -1], [0, 0]]))
+lil_array int //= TypeError unsupported operand type(s) for //=: 'lil_array' and 'int'
+lil_array int *= (True, ('lil', 'int64', 3, None, [[2, -6], [0, 2]]))
+lil_array int **= (False, ('csr', 'int64', 3, True, [[1, 9], [0, 1]]))
+lil_array int full dense ('lil', 'int64', 1, None, [[0, 1], [0, 0]])
+lil_array int full sparse ('lil', 'int64', 1, None, [[0, 1], [0, 0]])
+lil_array int reverse dense ('lil', 'int64', 1, None, [[1, 0], [0, 0]])
+lil_array int reverse sparse ('lil', 'int64', 1, None, [[1, 0], [0, 0]])
+lil_array int row dense ('lil', 'int64', 3, None, [[1, -3], [0, 1]])
+lil_array int row sparse ('lil', 'int64', 3, None, [[1, -3], [0, 1]])
+lil_array int column dense ('lil', 'int64', 2, None, [[1, 0], [0, 1]])
+lil_array int column sparse ('lil', 'int64', 2, None, [[1, 0], [0, 1]])
+lil_array int fancy dense ('lil', 'int64', 1, None, [[0, 0], [0, 1]])
+lil_array int fancy sparse ('lil', 'int64', 1, None, [[0, 0], [0, 1]])
+lil_array int pairs dense ('lil', 'int64', 3, None, [[1, 1], [0, 1]])
+lil_array int pairs sparse ('lil', 'int64', 3, None, [[1, 1], [0, 1]])
+lil_array int scalar dense ('lil', 'int64', 3, None, [[1, -3], [0, 1]])
+lil_array int scalar sparse ('lil', 'int64', 3, None, [[1, -3], [0, 1]])
+lil_array bool / (False, ('lil', 'int64', 3, None, [[0, 0], [0, 0]]))
+lil_array bool // TypeError unsupported operand type(s) for //: 'lil_array' and 'int'
+lil_array bool * (False, ('lil', 'int64', 3, None, [[2, 2], [0, 2]]))
+lil_array bool ** (False, ('csr', 'int8', 3, True, [[1, 1], [0, 1]]))
+lil_array bool /= (True, ('lil', 'bool', 3, None, [[False, False], [False, False]]))
+lil_array bool //= TypeError unsupported operand type(s) for //=: 'lil_array' and 'int'
+lil_array bool *= (True, ('lil', 'bool', 3, None, [[True, True], [False, True]]))
+lil_array bool **= (False, ('csr', 'int8', 3, True, [[1, 1], [0, 1]]))
+lil_array bool full dense ('lil', 'bool', 1, None, [[False, True], [False, False]])
+lil_array bool full sparse ('lil', 'bool', 1, None, [[False, True], [False, False]])
+lil_array bool reverse dense ('lil', 'bool', 1, None, [[True, False], [False, False]])
+lil_array bool reverse sparse ('lil', 'bool', 1, None, [[True, False], [False, False]])
+lil_array bool row dense ('lil', 'bool', 3, None, [[True, True], [False, True]])
+lil_array bool row sparse ('lil', 'bool', 3, None, [[True, True], [False, True]])
+lil_array bool column dense ('lil', 'bool', 2, None, [[True, False], [False, True]])
+lil_array bool column sparse ('lil', 'bool', 2, None, [[True, False], [False, True]])
+lil_array bool fancy dense ('lil', 'bool', 1, None, [[False, False], [False, True]])
+lil_array bool fancy sparse ('lil', 'bool', 1, None, [[False, False], [False, True]])
+lil_array bool pairs dense ('lil', 'bool', 3, None, [[True, True], [False, True]])
+lil_array bool pairs sparse ('lil', 'bool', 3, None, [[True, True], [False, True]])
+lil_array bool scalar dense ('lil', 'bool', 3, None, [[True, True], [False, True]])
+lil_array bool scalar sparse ('lil', 'bool', 3, None, [[True, True], [False, True]])
+lil_array float / (False, ('lil', 'float64', 3, None, [[1.0, -1.5], [0.0, 0.5]]))
+lil_array float // TypeError unsupported operand type(s) for //: 'lil_array' and 'int'
+lil_array float * (False, ('lil', 'float64', 3, None, [[4.0, -6.0], [0.0, 2.0]]))
+lil_array float ** (False, ('csr', 'float64', 3, True, [[4.0, 9.0], [0.0, 1.0]]))
+lil_array float /= (True, ('lil', 'float64', 3, None, [[1.0, -1.5], [0.0, 0.5]]))
+lil_array float //= TypeError unsupported operand type(s) for //=: 'lil_array' and 'int'
+lil_array float *= (True, ('lil', 'float64', 3, None, [[4.0, -6.0], [0.0, 2.0]]))
+lil_array float **= (False, ('csr', 'float64', 3, True, [[4.0, 9.0], [0.0, 1.0]]))
+lil_array float full dense ('lil', 'float64', 1, None, [[0.0, 2.0], [0.0, 0.0]])
+lil_array float full sparse ('lil', 'float64', 1, None, [[0.0, 2.0], [0.0, 0.0]])
+lil_array float reverse dense ('lil', 'float64', 1, None, [[2.0, 0.0], [0.0, 0.0]])
+lil_array float reverse sparse ('lil', 'float64', 1, None, [[2.0, 0.0], [0.0, 0.0]])
+lil_array float row dense ('lil', 'float64', 3, None, [[2.0, -3.0], [0.0, 2.0]])
+lil_array float row sparse ('lil', 'float64', 3, None, [[2.0, -3.0], [0.0, 2.0]])
+lil_array float column dense ('lil', 'float64', 2, None, [[2.0, 0.0], [0.0, 2.0]])
+lil_array float column sparse ('lil', 'float64', 2, None, [[2.0, 0.0], [0.0, 2.0]])
+lil_array float fancy dense ('lil', 'float64', 1, None, [[0.0, 0.0], [0.0, 2.0]])
+lil_array float fancy sparse ('lil', 'float64', 1, None, [[0.0, 0.0], [0.0, 2.0]])
+lil_array float pairs dense ('lil', 'float64', 3, None, [[2.0, 2.0], [0.0, 1.0]])
+lil_array float pairs sparse ('lil', 'float64', 3, None, [[2.0, 2.0], [0.0, 1.0]])
+lil_array float scalar dense ('lil', 'float64', 3, None, [[2.0, -3.0], [0.0, 1.0]])
+lil_array float scalar sparse ('lil', 'float64', 3, None, [[2.0, -3.0], [0.0, 1.0]])
+lil_array complex / (False, ('lil', 'complex128', 3, None, [[(2.5+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+lil_array complex // TypeError unsupported operand type(s) for //: 'lil_array' and 'int'
+lil_array complex * (False, ('lil', 'complex128', 3, None, [[(10+2j), (-6+0j)], [0j, (2+0j)]]))
+lil_array complex ** (False, ('csr', 'complex128', 3, True, [[(24+10j), (9+0j)], [0j, (1+0j)]]))
+lil_array complex /= (True, ('lil', 'complex128', 3, None, [[(2.5+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+lil_array complex //= TypeError unsupported operand type(s) for //=: 'lil_array' and 'int'
+lil_array complex *= (True, ('lil', 'complex128', 3, None, [[(10+2j), (-6+0j)], [0j, (2+0j)]]))
+lil_array complex **= (False, ('csr', 'complex128', 3, True, [[(24+10j), (9+0j)], [0j, (1+0j)]]))
+lil_array complex full dense ('lil', 'complex128', 1, None, [[0j, (5+1j)], [0j, 0j]])
+lil_array complex full sparse ('lil', 'complex128', 1, None, [[0j, (5+1j)], [0j, 0j]])
+lil_array complex reverse dense ('lil', 'complex128', 1, None, [[(5+1j), 0j], [0j, 0j]])
+lil_array complex reverse sparse ('lil', 'complex128', 1, None, [[(5+1j), 0j], [0j, 0j]])
+lil_array complex row dense ('lil', 'complex128', 3, None, [[(5+1j), (-3+0j)], [0j, (5+1j)]])
+lil_array complex row sparse ('lil', 'complex128', 3, None, [[(5+1j), (-3+0j)], [0j, (5+1j)]])
+lil_array complex column dense ('lil', 'complex128', 2, None, [[(5+1j), 0j], [0j, (5+1j)]])
+lil_array complex column sparse ('lil', 'complex128', 2, None, [[(5+1j), 0j], [0j, (5+1j)]])
+lil_array complex fancy dense ('lil', 'complex128', 1, None, [[0j, 0j], [0j, (5+1j)]])
+lil_array complex fancy sparse ('lil', 'complex128', 1, None, [[0j, 0j], [0j, (5+1j)]])
+lil_array complex pairs dense ('lil', 'complex128', 3, None, [[(5+1j), (5+1j)], [0j, (1+0j)]])
+lil_array complex pairs sparse ('lil', 'complex128', 3, None, [[(5+1j), (5+1j)], [0j, (1+0j)]])
+lil_array complex scalar dense ('lil', 'complex128', 3, None, [[(5+1j), (-3+0j)], [0j, (1+0j)]])
+lil_array complex scalar sparse ('lil', 'complex128', 3, None, [[(5+1j), (-3+0j)], [0j, (1+0j)]])
+dok_array graph (2, [0.0, 2.0, 3.0])
+dok_array explicit ('dok', 'float64', 1, None, [[0.0, 5.0], [0.0, 0.0]])
+dok_array int / (False, ('dok', 'int64', 3, None, [[2, -1], [0, 0]]))
+dok_array int // TypeError unsupported operand type(s) for //: 'dok_array' and 'int'
+dok_array int * (False, ('dok', 'int64', 3, None, [[10, -6], [0, 2]]))
+dok_array int ** (False, ('csr', 'int64', 3, True, [[25, 9], [0, 1]]))
+dok_array int /= (True, ('dok', 'int64', 3, None, [[2, -1], [0, 0]]))
+dok_array int //= TypeError unsupported operand type(s) for //=: 'dok_array' and 'int'
+dok_array int *= (True, ('dok', 'int64', 3, None, [[10, -6], [0, 2]]))
+dok_array int **= (False, ('csr', 'int64', 3, True, [[25, 9], [0, 1]]))
+dok_array int full dense ('dok', 'int64', 1, None, [[0, 5], [0, 0]])
+dok_array int full sparse ('dok', 'int64', 1, None, [[0, 5], [0, 0]])
+dok_array int reverse dense ('dok', 'int64', 1, None, [[5, 0], [0, 0]])
+dok_array int reverse sparse ('dok', 'int64', 1, None, [[5, 0], [0, 0]])
+dok_array int row dense ('dok', 'int64', 3, None, [[5, -3], [0, 5]])
+dok_array int row sparse ('dok', 'int64', 3, None, [[5, -3], [0, 5]])
+dok_array int column dense ('dok', 'int64', 2, None, [[5, 0], [0, 5]])
+dok_array int column sparse ('dok', 'int64', 2, None, [[5, 0], [0, 5]])
+dok_array int fancy dense ('dok', 'int64', 1, None, [[0, 0], [0, 5]])
+dok_array int fancy sparse ('dok', 'int64', 1, None, [[0, 0], [0, 5]])
+dok_array int pairs dense ('dok', 'int64', 3, None, [[5, 5], [0, 1]])
+dok_array int pairs sparse ('dok', 'int64', 3, None, [[5, 5], [0, 1]])
+dok_array int scalar dense ('dok', 'int64', 3, None, [[5, -3], [0, 1]])
+dok_array int scalar sparse ('dok', 'int64', 3, None, [[5, -3], [0, 1]])
+dok_array bool / (False, ('dok', 'int64', 3, None, [[0, 0], [0, 0]]))
+dok_array bool // TypeError unsupported operand type(s) for //: 'dok_array' and 'int'
+dok_array bool * (False, ('dok', 'int64', 3, None, [[2, 2], [0, 2]]))
+dok_array bool ** (False, ('csr', 'int8', 3, True, [[1, 1], [0, 1]]))
+dok_array bool /= (True, ('dok', 'bool', 3, None, [[True, True], [False, True]]))
+dok_array bool //= TypeError unsupported operand type(s) for //=: 'dok_array' and 'int'
+dok_array bool *= (True, ('dok', 'bool', 3, None, [[True, True], [False, True]]))
+dok_array bool **= (False, ('csr', 'int8', 3, True, [[1, 1], [0, 1]]))
+dok_array bool full dense ('dok', 'bool', 1, None, [[False, True], [False, False]])
+dok_array bool full sparse ('dok', 'bool', 1, None, [[False, True], [False, False]])
+dok_array bool reverse dense ('dok', 'bool', 1, None, [[True, False], [False, False]])
+dok_array bool reverse sparse ('dok', 'bool', 1, None, [[True, False], [False, False]])
+dok_array bool row dense ('dok', 'bool', 3, None, [[True, True], [False, True]])
+dok_array bool row sparse ('dok', 'bool', 3, None, [[True, True], [False, True]])
+dok_array bool column dense ('dok', 'bool', 2, None, [[True, False], [False, True]])
+dok_array bool column sparse ('dok', 'bool', 2, None, [[True, False], [False, True]])
+dok_array bool fancy dense ('dok', 'bool', 1, None, [[False, False], [False, True]])
+dok_array bool fancy sparse ('dok', 'bool', 1, None, [[False, False], [False, True]])
+dok_array bool pairs dense ('dok', 'bool', 3, None, [[True, True], [False, True]])
+dok_array bool pairs sparse ('dok', 'bool', 3, None, [[True, True], [False, True]])
+dok_array bool scalar dense ('dok', 'bool', 3, None, [[True, True], [False, True]])
+dok_array bool scalar sparse ('dok', 'bool', 3, None, [[True, True], [False, True]])
+dok_array float / (False, ('dok', 'float64', 3, None, [[1.0, -1.5], [0.0, 0.5]]))
+dok_array float // TypeError unsupported operand type(s) for //: 'dok_array' and 'int'
+dok_array float * (False, ('dok', 'float64', 3, None, [[4.0, -6.0], [0.0, 2.0]]))
+dok_array float ** (False, ('csr', 'float64', 3, True, [[4.0, 9.0], [0.0, 1.0]]))
+dok_array float /= (True, ('dok', 'float64', 3, None, [[1.0, -1.5], [0.0, 0.5]]))
+dok_array float //= TypeError unsupported operand type(s) for //=: 'dok_array' and 'int'
+dok_array float *= (True, ('dok', 'float64', 3, None, [[4.0, -6.0], [0.0, 2.0]]))
+dok_array float **= (False, ('csr', 'float64', 3, True, [[4.0, 9.0], [0.0, 1.0]]))
+dok_array float full dense ('dok', 'float64', 1, None, [[0.0, 2.0], [0.0, 0.0]])
+dok_array float full sparse ('dok', 'float64', 1, None, [[0.0, 2.0], [0.0, 0.0]])
+dok_array float reverse dense ('dok', 'float64', 1, None, [[2.0, 0.0], [0.0, 0.0]])
+dok_array float reverse sparse ('dok', 'float64', 1, None, [[2.0, 0.0], [0.0, 0.0]])
+dok_array float row dense ('dok', 'float64', 3, None, [[2.0, -3.0], [0.0, 2.0]])
+dok_array float row sparse ('dok', 'float64', 3, None, [[2.0, -3.0], [0.0, 2.0]])
+dok_array float column dense ('dok', 'float64', 2, None, [[2.0, 0.0], [0.0, 2.0]])
+dok_array float column sparse ('dok', 'float64', 2, None, [[2.0, 0.0], [0.0, 2.0]])
+dok_array float fancy dense ('dok', 'float64', 1, None, [[0.0, 0.0], [0.0, 2.0]])
+dok_array float fancy sparse ('dok', 'float64', 1, None, [[0.0, 0.0], [0.0, 2.0]])
+dok_array float pairs dense ('dok', 'float64', 3, None, [[2.0, 2.0], [0.0, 1.0]])
+dok_array float pairs sparse ('dok', 'float64', 3, None, [[2.0, 2.0], [0.0, 1.0]])
+dok_array float scalar dense ('dok', 'float64', 3, None, [[2.0, -3.0], [0.0, 1.0]])
+dok_array float scalar sparse ('dok', 'float64', 3, None, [[2.0, -3.0], [0.0, 1.0]])
+dok_array complex / (False, ('dok', 'complex128', 3, None, [[(1.5+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+dok_array complex // TypeError unsupported operand type(s) for //: 'dok_array' and 'int'
+dok_array complex * (False, ('dok', 'complex128', 3, None, [[(6+2j), (-6+0j)], [0j, (2+0j)]]))
+dok_array complex ** (False, ('csr', 'complex128', 3, True, [[(8+6j), (9+0j)], [0j, (1+0j)]]))
+dok_array complex /= (True, ('dok', 'complex128', 3, None, [[(1.5+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+dok_array complex //= TypeError unsupported operand type(s) for //=: 'dok_array' and 'int'
+dok_array complex *= (True, ('dok', 'complex128', 3, None, [[(6+2j), (-6+0j)], [0j, (2+0j)]]))
+dok_array complex **= (False, ('csr', 'complex128', 3, True, [[(8+6j), (9+0j)], [0j, (1+0j)]]))
+dok_array complex full dense ('dok', 'complex128', 1, None, [[0j, (3+1j)], [0j, 0j]])
+dok_array complex full sparse ('dok', 'complex128', 1, None, [[0j, (3+1j)], [0j, 0j]])
+dok_array complex reverse dense ('dok', 'complex128', 1, None, [[(3+1j), 0j], [0j, 0j]])
+dok_array complex reverse sparse ('dok', 'complex128', 1, None, [[(3+1j), 0j], [0j, 0j]])
+dok_array complex row dense ('dok', 'complex128', 3, None, [[(3+1j), (-3+0j)], [0j, (3+1j)]])
+dok_array complex row sparse ('dok', 'complex128', 3, None, [[(3+1j), (-3+0j)], [0j, (3+1j)]])
+dok_array complex column dense ('dok', 'complex128', 2, None, [[(3+1j), 0j], [0j, (3+1j)]])
+dok_array complex column sparse ('dok', 'complex128', 2, None, [[(3+1j), 0j], [0j, (3+1j)]])
+dok_array complex fancy dense ('dok', 'complex128', 1, None, [[0j, 0j], [0j, (3+1j)]])
+dok_array complex fancy sparse ('dok', 'complex128', 1, None, [[0j, 0j], [0j, (3+1j)]])
+dok_array complex pairs dense ('dok', 'complex128', 3, None, [[(3+1j), (3+1j)], [0j, (1+0j)]])
+dok_array complex pairs sparse ('dok', 'complex128', 3, None, [[(3+1j), (3+1j)], [0j, (1+0j)]])
+dok_array complex scalar dense ('dok', 'complex128', 3, None, [[(3+1j), (-3+0j)], [0j, (1+0j)]])
+dok_array complex scalar sparse ('dok', 'complex128', 3, None, [[(3+1j), (-3+0j)], [0j, (1+0j)]])
+dia_array graph TypeError 'dia_array' object does not support item assignment
+dia_array explicit TypeError 'dia_array' object does not support item assignment
+dia_array int / (False, ('dia', 'float64', 3, None, [[2.0, -1.5], [0.0, 0.5]]))
+dia_array int // TypeError unsupported operand type(s) for //: 'dia_array' and 'int'
+dia_array int * (False, ('dia', 'int64', 3, None, [[8, -6], [0, 2]]))
+dia_array int ** (False, ('dia', 'int64', 3, None, [[16, 9], [0, 1]]))
+dia_array int /= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+dia_array int //= TypeError unsupported operand type(s) for //=: 'dia_array' and 'int'
+dia_array int *= (True, ('dia', 'int64', 3, None, [[8, -6], [0, 2]]))
+dia_array int **= (False, ('dia', 'int64', 3, None, [[16, 9], [0, 1]]))
+dia_array int full dense TypeError 'dia_array' object does not support item assignment
+dia_array int full sparse TypeError 'dia_array' object does not support item assignment
+dia_array int reverse dense TypeError 'dia_array' object does not support item assignment
+dia_array int reverse sparse TypeError 'dia_array' object does not support item assignment
+dia_array int row dense TypeError 'dia_array' object does not support item assignment
+dia_array int row sparse TypeError 'dia_array' object does not support item assignment
+dia_array int column dense TypeError 'dia_array' object does not support item assignment
+dia_array int column sparse TypeError 'dia_array' object does not support item assignment
+dia_array int fancy dense TypeError 'dia_array' object does not support item assignment
+dia_array int fancy sparse TypeError 'dia_array' object does not support item assignment
+dia_array int pairs dense TypeError 'dia_array' object does not support item assignment
+dia_array int pairs sparse TypeError 'dia_array' object does not support item assignment
+dia_array int scalar dense TypeError 'dia_array' object does not support item assignment
+dia_array int scalar sparse TypeError 'dia_array' object does not support item assignment
+dia_array bool / (False, ('dia', 'float64', 3, None, [[0.5, 0.5], [0.0, 0.5]]))
+dia_array bool // TypeError unsupported operand type(s) for //: 'dia_array' and 'int'
+dia_array bool * (False, ('dia', 'int64', 3, None, [[2, 2], [0, 2]]))
+dia_array bool ** (False, ('dia', 'int8', 3, None, [[1, 1], [0, 1]]))
+dia_array bool /= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('float64') to dtype('bool') with casting rule 'same_kind'
+dia_array bool //= TypeError unsupported operand type(s) for //=: 'dia_array' and 'int'
+dia_array bool *= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('int64') to dtype('bool') with casting rule 'same_kind'
+dia_array bool **= (False, ('dia', 'int8', 3, None, [[1, 1], [0, 1]]))
+dia_array bool full dense TypeError 'dia_array' object does not support item assignment
+dia_array bool full sparse TypeError 'dia_array' object does not support item assignment
+dia_array bool reverse dense TypeError 'dia_array' object does not support item assignment
+dia_array bool reverse sparse TypeError 'dia_array' object does not support item assignment
+dia_array bool row dense TypeError 'dia_array' object does not support item assignment
+dia_array bool row sparse TypeError 'dia_array' object does not support item assignment
+dia_array bool column dense TypeError 'dia_array' object does not support item assignment
+dia_array bool column sparse TypeError 'dia_array' object does not support item assignment
+dia_array bool fancy dense TypeError 'dia_array' object does not support item assignment
+dia_array bool fancy sparse TypeError 'dia_array' object does not support item assignment
+dia_array bool pairs dense TypeError 'dia_array' object does not support item assignment
+dia_array bool pairs sparse TypeError 'dia_array' object does not support item assignment
+dia_array bool scalar dense TypeError 'dia_array' object does not support item assignment
+dia_array bool scalar sparse TypeError 'dia_array' object does not support item assignment
+dia_array float / (False, ('dia', 'float64', 3, None, [[2.0, -1.5], [0.0, 0.5]]))
+dia_array float // TypeError unsupported operand type(s) for //: 'dia_array' and 'int'
+dia_array float * (False, ('dia', 'float64', 3, None, [[8.0, -6.0], [0.0, 2.0]]))
+dia_array float ** (False, ('dia', 'float64', 3, None, [[16.0, 9.0], [0.0, 1.0]]))
+dia_array float /= (True, ('dia', 'float64', 3, None, [[2.0, -1.5], [0.0, 0.5]]))
+dia_array float //= TypeError unsupported operand type(s) for //=: 'dia_array' and 'int'
+dia_array float *= (True, ('dia', 'float64', 3, None, [[8.0, -6.0], [0.0, 2.0]]))
+dia_array float **= (False, ('dia', 'float64', 3, None, [[16.0, 9.0], [0.0, 1.0]]))
+dia_array float full dense TypeError 'dia_array' object does not support item assignment
+dia_array float full sparse TypeError 'dia_array' object does not support item assignment
+dia_array float reverse dense TypeError 'dia_array' object does not support item assignment
+dia_array float reverse sparse TypeError 'dia_array' object does not support item assignment
+dia_array float row dense TypeError 'dia_array' object does not support item assignment
+dia_array float row sparse TypeError 'dia_array' object does not support item assignment
+dia_array float column dense TypeError 'dia_array' object does not support item assignment
+dia_array float column sparse TypeError 'dia_array' object does not support item assignment
+dia_array float fancy dense TypeError 'dia_array' object does not support item assignment
+dia_array float fancy sparse TypeError 'dia_array' object does not support item assignment
+dia_array float pairs dense TypeError 'dia_array' object does not support item assignment
+dia_array float pairs sparse TypeError 'dia_array' object does not support item assignment
+dia_array float scalar dense TypeError 'dia_array' object does not support item assignment
+dia_array float scalar sparse TypeError 'dia_array' object does not support item assignment
+dia_array complex / (False, ('dia', 'complex128', 3, None, [[(0.5+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+dia_array complex // TypeError unsupported operand type(s) for //: 'dia_array' and 'int'
+dia_array complex * (False, ('dia', 'complex128', 3, None, [[(2+2j), (-6+0j)], [0j, (2+0j)]]))
+dia_array complex ** (False, ('dia', 'complex128', 3, None, [[2j, (9+0j)], [0j, (1+0j)]]))
+dia_array complex /= (True, ('dia', 'complex128', 3, None, [[(0.5+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+dia_array complex //= TypeError unsupported operand type(s) for //=: 'dia_array' and 'int'
+dia_array complex *= (True, ('dia', 'complex128', 3, None, [[(2+2j), (-6+0j)], [0j, (2+0j)]]))
+dia_array complex **= (False, ('dia', 'complex128', 3, None, [[2j, (9+0j)], [0j, (1+0j)]]))
+dia_array complex full dense TypeError 'dia_array' object does not support item assignment
+dia_array complex full sparse TypeError 'dia_array' object does not support item assignment
+dia_array complex reverse dense TypeError 'dia_array' object does not support item assignment
+dia_array complex reverse sparse TypeError 'dia_array' object does not support item assignment
+dia_array complex row dense TypeError 'dia_array' object does not support item assignment
+dia_array complex row sparse TypeError 'dia_array' object does not support item assignment
+dia_array complex column dense TypeError 'dia_array' object does not support item assignment
+dia_array complex column sparse TypeError 'dia_array' object does not support item assignment
+dia_array complex fancy dense TypeError 'dia_array' object does not support item assignment
+dia_array complex fancy sparse TypeError 'dia_array' object does not support item assignment
+dia_array complex pairs dense TypeError 'dia_array' object does not support item assignment
+dia_array complex pairs sparse TypeError 'dia_array' object does not support item assignment
+dia_array complex scalar dense TypeError 'dia_array' object does not support item assignment
+dia_array complex scalar sparse TypeError 'dia_array' object does not support item assignment
+csr_matrix graph (2, [0.0, 2.0, 3.0])
+csr_matrix explicit ('csr', 'float64', 2, True, [[0.0, 5.0], [0.0, 0.0]])
+csr_matrix int / (False, ('csr', 'float64', 3, True, [[2.5, -1.5], [0.0, 0.5]]))
+csr_matrix int // TypeError unsupported operand type(s) for //: 'csr_matrix' and 'int'
+csr_matrix int * (False, ('csr', 'int64', 3, True, [[10, -6], [0, 2]]))
+csr_matrix int ** (False, ('csr', 'int64', 3, False, [[25, -18], [0, 1]]))
+csr_matrix int /= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+csr_matrix int //= TypeError unsupported operand type(s) for //=: 'csr_matrix' and 'int'
+csr_matrix int *= (True, ('csr', 'int64', 3, True, [[10, -6], [0, 2]]))
+csr_matrix int **= (False, ('csr', 'int64', 3, False, [[25, -18], [0, 1]]))
+csr_matrix int full dense ('csr', 'int64', 4, True, [[0, 5], [0, 0]])
+csr_matrix int full sparse ('csr', 'int64', 3, True, [[0, 5], [0, 0]])
+csr_matrix int reverse dense ('csr', 'int64', 4, True, [[5, 0], [0, 0]])
+csr_matrix int reverse sparse ('csr', 'int64', 3, True, [[5, 0], [0, 0]])
+csr_matrix int row dense ('csr', 'int64', 4, True, [[5, -3], [0, 5]])
+csr_matrix int row sparse ('csr', 'int64', 3, True, [[5, -3], [0, 5]])
+csr_matrix int column dense ('csr', 'int64', 3, True, [[5, 0], [0, 5]])
+csr_matrix int column sparse ('csr', 'int64', 3, True, [[5, 0], [0, 5]])
+csr_matrix int fancy dense ('csr', 'int64', 4, True, [[0, 0], [0, 5]])
+csr_matrix int fancy sparse ('csr', 'int64', 3, True, [[0, 0], [0, 5]])
+csr_matrix int pairs dense ('csr', 'int64', 4, True, [[5, 5], [0, 1]])
+csr_matrix int pairs sparse ('csr', 'int64', 3, True, [[5, 5], [0, 1]])
+csr_matrix int scalar dense ('csr', 'int64', 4, True, [[5, -3], [0, 1]])
+csr_matrix int scalar sparse ('csr', 'int64', 4, True, [[5, -3], [0, 1]])
+csr_matrix bool / (False, ('csr', 'float64', 3, True, [[0.5, 0.5], [0.0, 0.5]]))
+csr_matrix bool // TypeError unsupported operand type(s) for //: 'csr_matrix' and 'int'
+csr_matrix bool * (False, ('csr', 'int64', 3, True, [[2, 2], [0, 2]]))
+csr_matrix bool ** (False, ('csr', 'bool', 3, False, [[True, True], [False, True]]))
+csr_matrix bool /= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('float64') to dtype('bool') with casting rule 'same_kind'
+csr_matrix bool //= TypeError unsupported operand type(s) for //=: 'csr_matrix' and 'int'
+csr_matrix bool *= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('int64') to dtype('bool') with casting rule 'same_kind'
+csr_matrix bool **= (False, ('csr', 'bool', 3, False, [[True, True], [False, True]]))
+csr_matrix bool full dense ('csr', 'bool', 4, True, [[False, True], [False, False]])
+csr_matrix bool full sparse ('csr', 'bool', 3, True, [[False, True], [False, False]])
+csr_matrix bool reverse dense ('csr', 'bool', 4, True, [[True, False], [False, False]])
+csr_matrix bool reverse sparse ('csr', 'bool', 3, True, [[True, False], [False, False]])
+csr_matrix bool row dense ('csr', 'bool', 4, True, [[True, True], [False, True]])
+csr_matrix bool row sparse ('csr', 'bool', 3, True, [[True, True], [False, True]])
+csr_matrix bool column dense ('csr', 'bool', 3, True, [[True, False], [False, True]])
+csr_matrix bool column sparse ('csr', 'bool', 3, True, [[True, False], [False, True]])
+csr_matrix bool fancy dense ('csr', 'bool', 4, True, [[False, False], [False, True]])
+csr_matrix bool fancy sparse ('csr', 'bool', 3, True, [[False, False], [False, True]])
+csr_matrix bool pairs dense ('csr', 'bool', 4, True, [[True, True], [False, True]])
+csr_matrix bool pairs sparse ('csr', 'bool', 3, True, [[True, True], [False, True]])
+csr_matrix bool scalar dense ('csr', 'bool', 4, True, [[True, True], [False, True]])
+csr_matrix bool scalar sparse ('csr', 'bool', 4, True, [[True, True], [False, True]])
+csr_matrix float / (False, ('csr', 'float64', 3, True, [[1.5, -1.5], [0.0, 0.5]]))
+csr_matrix float // TypeError unsupported operand type(s) for //: 'csr_matrix' and 'int'
+csr_matrix float * (False, ('csr', 'float64', 3, True, [[6.0, -6.0], [0.0, 2.0]]))
+csr_matrix float ** (False, ('csr', 'float64', 3, False, [[9.0, -12.0], [0.0, 1.0]]))
+csr_matrix float /= (True, ('csr', 'float64', 3, True, [[1.5, -1.5], [0.0, 0.5]]))
+csr_matrix float //= TypeError unsupported operand type(s) for //=: 'csr_matrix' and 'int'
+csr_matrix float *= (True, ('csr', 'float64', 3, True, [[6.0, -6.0], [0.0, 2.0]]))
+csr_matrix float **= (False, ('csr', 'float64', 3, False, [[9.0, -12.0], [0.0, 1.0]]))
+csr_matrix float full dense ('csr', 'float64', 4, True, [[0.0, 3.0], [0.0, 0.0]])
+csr_matrix float full sparse ('csr', 'float64', 3, True, [[0.0, 3.0], [0.0, 0.0]])
+csr_matrix float reverse dense ('csr', 'float64', 4, True, [[3.0, 0.0], [0.0, 0.0]])
+csr_matrix float reverse sparse ('csr', 'float64', 3, True, [[3.0, 0.0], [0.0, 0.0]])
+csr_matrix float row dense ('csr', 'float64', 4, True, [[3.0, -3.0], [0.0, 3.0]])
+csr_matrix float row sparse ('csr', 'float64', 3, True, [[3.0, -3.0], [0.0, 3.0]])
+csr_matrix float column dense ('csr', 'float64', 3, True, [[3.0, 0.0], [0.0, 3.0]])
+csr_matrix float column sparse ('csr', 'float64', 3, True, [[3.0, 0.0], [0.0, 3.0]])
+csr_matrix float fancy dense ('csr', 'float64', 4, True, [[0.0, 0.0], [0.0, 3.0]])
+csr_matrix float fancy sparse ('csr', 'float64', 3, True, [[0.0, 0.0], [0.0, 3.0]])
+csr_matrix float pairs dense ('csr', 'float64', 4, True, [[3.0, 3.0], [0.0, 1.0]])
+csr_matrix float pairs sparse ('csr', 'float64', 3, True, [[3.0, 3.0], [0.0, 1.0]])
+csr_matrix float scalar dense ('csr', 'float64', 4, True, [[3.0, -3.0], [0.0, 1.0]])
+csr_matrix float scalar sparse ('csr', 'float64', 4, True, [[3.0, -3.0], [0.0, 1.0]])
+csr_matrix complex / (False, ('csr', 'complex128', 3, True, [[(2.5+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+csr_matrix complex // TypeError unsupported operand type(s) for //: 'csr_matrix' and 'int'
+csr_matrix complex * (False, ('csr', 'complex128', 3, True, [[(10+2j), (-6+0j)], [0j, (2+0j)]]))
+csr_matrix complex ** (False, ('csr', 'complex128', 3, False, [[(24+10j), (-18-3j)], [0j, (1+0j)]]))
+csr_matrix complex /= (True, ('csr', 'complex128', 3, True, [[(2.5+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+csr_matrix complex //= TypeError unsupported operand type(s) for //=: 'csr_matrix' and 'int'
+csr_matrix complex *= (True, ('csr', 'complex128', 3, True, [[(10+2j), (-6+0j)], [0j, (2+0j)]]))
+csr_matrix complex **= (False, ('csr', 'complex128', 3, False, [[(24+10j), (-18-3j)], [0j, (1+0j)]]))
+csr_matrix complex full dense ('csr', 'complex128', 4, True, [[0j, (5+1j)], [0j, 0j]])
+csr_matrix complex full sparse ('csr', 'complex128', 3, True, [[0j, (5+1j)], [0j, 0j]])
+csr_matrix complex reverse dense ('csr', 'complex128', 4, True, [[(5+1j), 0j], [0j, 0j]])
+csr_matrix complex reverse sparse ('csr', 'complex128', 3, True, [[(5+1j), 0j], [0j, 0j]])
+csr_matrix complex row dense ('csr', 'complex128', 4, True, [[(5+1j), (-3+0j)], [0j, (5+1j)]])
+csr_matrix complex row sparse ('csr', 'complex128', 3, True, [[(5+1j), (-3+0j)], [0j, (5+1j)]])
+csr_matrix complex column dense ('csr', 'complex128', 3, True, [[(5+1j), 0j], [0j, (5+1j)]])
+csr_matrix complex column sparse ('csr', 'complex128', 3, True, [[(5+1j), 0j], [0j, (5+1j)]])
+csr_matrix complex fancy dense ('csr', 'complex128', 4, True, [[0j, 0j], [0j, (5+1j)]])
+csr_matrix complex fancy sparse ('csr', 'complex128', 3, True, [[0j, 0j], [0j, (5+1j)]])
+csr_matrix complex pairs dense ('csr', 'complex128', 4, True, [[(5+1j), (5+1j)], [0j, (1+0j)]])
+csr_matrix complex pairs sparse ('csr', 'complex128', 3, True, [[(5+1j), (5+1j)], [0j, (1+0j)]])
+csr_matrix complex scalar dense ('csr', 'complex128', 4, True, [[(5+1j), (-3+0j)], [0j, (1+0j)]])
+csr_matrix complex scalar sparse ('csr', 'complex128', 4, True, [[(5+1j), (-3+0j)], [0j, (1+0j)]])
+csc_matrix graph (2, [0.0, 2.0, 3.0])
+csc_matrix explicit ('csc', 'float64', 2, True, [[0.0, 5.0], [0.0, 0.0]])
+csc_matrix int / (False, ('csc', 'float64', 3, True, [[1.5, -1.5], [0.0, 0.5]]))
+csc_matrix int // TypeError unsupported operand type(s) for //: 'csc_matrix' and 'int'
+csc_matrix int * (False, ('csc', 'int64', 3, True, [[6, -6], [0, 2]]))
+csc_matrix int ** (False, ('csc', 'int64', 3, False, [[9, -12], [0, 1]]))
+csc_matrix int /= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+csc_matrix int //= TypeError unsupported operand type(s) for //=: 'csc_matrix' and 'int'
+csc_matrix int *= (True, ('csc', 'int64', 3, True, [[6, -6], [0, 2]]))
+csc_matrix int **= (False, ('csc', 'int64', 3, False, [[9, -12], [0, 1]]))
+csc_matrix int full dense ('csc', 'int64', 4, True, [[0, 3], [0, 0]])
+csc_matrix int full sparse ('csc', 'int64', 3, True, [[0, 3], [0, 0]])
+csc_matrix int reverse dense ('csc', 'int64', 4, True, [[3, 0], [0, 0]])
+csc_matrix int reverse sparse ('csc', 'int64', 3, True, [[3, 0], [0, 0]])
+csc_matrix int row dense ('csc', 'int64', 4, True, [[3, -3], [0, 3]])
+csc_matrix int row sparse ('csc', 'int64', 3, True, [[3, -3], [0, 3]])
+csc_matrix int column dense ('csc', 'int64', 3, True, [[3, 0], [0, 3]])
+csc_matrix int column sparse ('csc', 'int64', 3, True, [[3, 0], [0, 3]])
+csc_matrix int fancy dense ('csc', 'int64', 4, True, [[0, 0], [0, 3]])
+csc_matrix int fancy sparse ('csc', 'int64', 3, True, [[0, 0], [0, 3]])
+csc_matrix int pairs dense ('csc', 'int64', 4, True, [[3, 3], [0, 1]])
+csc_matrix int pairs sparse ('csc', 'int64', 3, True, [[3, 3], [0, 1]])
+csc_matrix int scalar dense ('csc', 'int64', 4, True, [[3, -3], [0, 1]])
+csc_matrix int scalar sparse ('csc', 'int64', 4, True, [[3, -3], [0, 1]])
+csc_matrix bool / (False, ('csc', 'float64', 3, True, [[0.5, 0.5], [0.0, 0.5]]))
+csc_matrix bool // TypeError unsupported operand type(s) for //: 'csc_matrix' and 'int'
+csc_matrix bool * (False, ('csc', 'int64', 3, True, [[2, 2], [0, 2]]))
+csc_matrix bool ** (False, ('csc', 'bool', 3, False, [[True, True], [False, True]]))
+csc_matrix bool /= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('float64') to dtype('bool') with casting rule 'same_kind'
+csc_matrix bool //= TypeError unsupported operand type(s) for //=: 'csc_matrix' and 'int'
+csc_matrix bool *= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('int64') to dtype('bool') with casting rule 'same_kind'
+csc_matrix bool **= (False, ('csc', 'bool', 3, False, [[True, True], [False, True]]))
+csc_matrix bool full dense ('csc', 'bool', 4, True, [[False, True], [False, False]])
+csc_matrix bool full sparse ('csc', 'bool', 3, True, [[False, True], [False, False]])
+csc_matrix bool reverse dense ('csc', 'bool', 4, True, [[True, False], [False, False]])
+csc_matrix bool reverse sparse ('csc', 'bool', 3, True, [[True, False], [False, False]])
+csc_matrix bool row dense ('csc', 'bool', 4, True, [[True, True], [False, True]])
+csc_matrix bool row sparse ('csc', 'bool', 3, True, [[True, True], [False, True]])
+csc_matrix bool column dense ('csc', 'bool', 3, True, [[True, False], [False, True]])
+csc_matrix bool column sparse ('csc', 'bool', 3, True, [[True, False], [False, True]])
+csc_matrix bool fancy dense ('csc', 'bool', 4, True, [[False, False], [False, True]])
+csc_matrix bool fancy sparse ('csc', 'bool', 3, True, [[False, False], [False, True]])
+csc_matrix bool pairs dense ('csc', 'bool', 4, True, [[True, True], [False, True]])
+csc_matrix bool pairs sparse ('csc', 'bool', 3, True, [[True, True], [False, True]])
+csc_matrix bool scalar dense ('csc', 'bool', 4, True, [[True, True], [False, True]])
+csc_matrix bool scalar sparse ('csc', 'bool', 4, True, [[True, True], [False, True]])
+csc_matrix float / (False, ('csc', 'float64', 3, True, [[2.5, -1.5], [0.0, 0.5]]))
+csc_matrix float // TypeError unsupported operand type(s) for //: 'csc_matrix' and 'int'
+csc_matrix float * (False, ('csc', 'float64', 3, True, [[10.0, -6.0], [0.0, 2.0]]))
+csc_matrix float ** (False, ('csc', 'float64', 3, False, [[25.0, -18.0], [0.0, 1.0]]))
+csc_matrix float /= (True, ('csc', 'float64', 3, True, [[2.5, -1.5], [0.0, 0.5]]))
+csc_matrix float //= TypeError unsupported operand type(s) for //=: 'csc_matrix' and 'int'
+csc_matrix float *= (True, ('csc', 'float64', 3, True, [[10.0, -6.0], [0.0, 2.0]]))
+csc_matrix float **= (False, ('csc', 'float64', 3, False, [[25.0, -18.0], [0.0, 1.0]]))
+csc_matrix float full dense ('csc', 'float64', 4, True, [[0.0, 5.0], [0.0, 0.0]])
+csc_matrix float full sparse ('csc', 'float64', 3, True, [[0.0, 5.0], [0.0, 0.0]])
+csc_matrix float reverse dense ('csc', 'float64', 4, True, [[5.0, 0.0], [0.0, 0.0]])
+csc_matrix float reverse sparse ('csc', 'float64', 3, True, [[5.0, 0.0], [0.0, 0.0]])
+csc_matrix float row dense ('csc', 'float64', 4, True, [[5.0, -3.0], [0.0, 5.0]])
+csc_matrix float row sparse ('csc', 'float64', 3, True, [[5.0, -3.0], [0.0, 5.0]])
+csc_matrix float column dense ('csc', 'float64', 3, True, [[5.0, 0.0], [0.0, 5.0]])
+csc_matrix float column sparse ('csc', 'float64', 3, True, [[5.0, 0.0], [0.0, 5.0]])
+csc_matrix float fancy dense ('csc', 'float64', 4, True, [[0.0, 0.0], [0.0, 5.0]])
+csc_matrix float fancy sparse ('csc', 'float64', 3, True, [[0.0, 0.0], [0.0, 5.0]])
+csc_matrix float pairs dense ('csc', 'float64', 4, True, [[5.0, 5.0], [0.0, 1.0]])
+csc_matrix float pairs sparse ('csc', 'float64', 3, True, [[5.0, 5.0], [0.0, 1.0]])
+csc_matrix float scalar dense ('csc', 'float64', 4, True, [[5.0, -3.0], [0.0, 1.0]])
+csc_matrix float scalar sparse ('csc', 'float64', 4, True, [[5.0, -3.0], [0.0, 1.0]])
+csc_matrix complex / (False, ('csc', 'complex128', 3, True, [[(0.5+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+csc_matrix complex // TypeError unsupported operand type(s) for //: 'csc_matrix' and 'int'
+csc_matrix complex * (False, ('csc', 'complex128', 3, True, [[(2+2j), (-6+0j)], [0j, (2+0j)]]))
+csc_matrix complex ** (False, ('csc', 'complex128', 3, False, [[2j, (-6-3j)], [0j, (1+0j)]]))
+csc_matrix complex /= (True, ('csc', 'complex128', 3, True, [[(0.5+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+csc_matrix complex //= TypeError unsupported operand type(s) for //=: 'csc_matrix' and 'int'
+csc_matrix complex *= (True, ('csc', 'complex128', 3, True, [[(2+2j), (-6+0j)], [0j, (2+0j)]]))
+csc_matrix complex **= (False, ('csc', 'complex128', 3, False, [[2j, (-6-3j)], [0j, (1+0j)]]))
+csc_matrix complex full dense ('csc', 'complex128', 4, True, [[0j, (1+1j)], [0j, 0j]])
+csc_matrix complex full sparse ('csc', 'complex128', 3, True, [[0j, (1+1j)], [0j, 0j]])
+csc_matrix complex reverse dense ('csc', 'complex128', 4, True, [[(1+1j), 0j], [0j, 0j]])
+csc_matrix complex reverse sparse ('csc', 'complex128', 3, True, [[(1+1j), 0j], [0j, 0j]])
+csc_matrix complex row dense ('csc', 'complex128', 4, True, [[(1+1j), (-3+0j)], [0j, (1+1j)]])
+csc_matrix complex row sparse ('csc', 'complex128', 3, True, [[(1+1j), (-3+0j)], [0j, (1+1j)]])
+csc_matrix complex column dense ('csc', 'complex128', 3, True, [[(1+1j), 0j], [0j, (1+1j)]])
+csc_matrix complex column sparse ('csc', 'complex128', 3, True, [[(1+1j), 0j], [0j, (1+1j)]])
+csc_matrix complex fancy dense ('csc', 'complex128', 4, True, [[0j, 0j], [0j, (1+1j)]])
+csc_matrix complex fancy sparse ('csc', 'complex128', 3, True, [[0j, 0j], [0j, (1+1j)]])
+csc_matrix complex pairs dense ('csc', 'complex128', 4, True, [[(1+1j), (1+1j)], [0j, (1+0j)]])
+csc_matrix complex pairs sparse ('csc', 'complex128', 3, True, [[(1+1j), (1+1j)], [0j, (1+0j)]])
+csc_matrix complex scalar dense ('csc', 'complex128', 4, True, [[(1+1j), (-3+0j)], [0j, (1+0j)]])
+csc_matrix complex scalar sparse ('csc', 'complex128', 4, True, [[(1+1j), (-3+0j)], [0j, (1+0j)]])
+coo_matrix graph TypeError 'coo_matrix' object does not support item assignment
+coo_matrix explicit TypeError 'coo_matrix' object does not support item assignment
+coo_matrix int / (False, ('coo', 'float64', 3, False, [[0.5, -1.5], [0.0, 0.5]]))
+coo_matrix int // TypeError unsupported operand type(s) for //: 'coo_matrix' and 'int'
+coo_matrix int * (False, ('coo', 'int64', 3, False, [[2, -6], [0, 2]]))
+coo_matrix int ** (False, ('csr', 'int64', 3, False, [[1, -6], [0, 1]]))
+coo_matrix int /= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+coo_matrix int //= TypeError unsupported operand type(s) for //=: 'coo_matrix' and 'int'
+coo_matrix int *= (True, ('coo', 'int64', 3, True, [[2, -6], [0, 2]]))
+coo_matrix int **= (False, ('csr', 'int64', 3, False, [[1, -6], [0, 1]]))
+coo_matrix int full dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix int full sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix int reverse dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix int reverse sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix int row dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix int row sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix int column dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix int column sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix int fancy dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix int fancy sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix int pairs dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix int pairs sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix int scalar dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix int scalar sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix bool / (False, ('coo', 'float64', 3, False, [[0.5, 0.5], [0.0, 0.5]]))
+coo_matrix bool // TypeError unsupported operand type(s) for //: 'coo_matrix' and 'int'
+coo_matrix bool * (False, ('coo', 'int64', 3, False, [[2, 2], [0, 2]]))
+coo_matrix bool ** (False, ('csr', 'bool', 3, False, [[True, True], [False, True]]))
+coo_matrix bool /= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('float64') to dtype('bool') with casting rule 'same_kind'
+coo_matrix bool //= TypeError unsupported operand type(s) for //=: 'coo_matrix' and 'int'
+coo_matrix bool *= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('int64') to dtype('bool') with casting rule 'same_kind'
+coo_matrix bool **= (False, ('csr', 'bool', 3, False, [[True, True], [False, True]]))
+coo_matrix bool full dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix bool full sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix bool reverse dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix bool reverse sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix bool row dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix bool row sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix bool column dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix bool column sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix bool fancy dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix bool fancy sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix bool pairs dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix bool pairs sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix bool scalar dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix bool scalar sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix float / (False, ('coo', 'float64', 3, False, [[1.5, -1.5], [0.0, 0.5]]))
+coo_matrix float // TypeError unsupported operand type(s) for //: 'coo_matrix' and 'int'
+coo_matrix float * (False, ('coo', 'float64', 3, False, [[6.0, -6.0], [0.0, 2.0]]))
+coo_matrix float ** (False, ('csr', 'float64', 3, False, [[9.0, -12.0], [0.0, 1.0]]))
+coo_matrix float /= (True, ('coo', 'float64', 3, True, [[1.5, -1.5], [0.0, 0.5]]))
+coo_matrix float //= TypeError unsupported operand type(s) for //=: 'coo_matrix' and 'int'
+coo_matrix float *= (True, ('coo', 'float64', 3, True, [[6.0, -6.0], [0.0, 2.0]]))
+coo_matrix float **= (False, ('csr', 'float64', 3, False, [[9.0, -12.0], [0.0, 1.0]]))
+coo_matrix float full dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix float full sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix float reverse dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix float reverse sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix float row dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix float row sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix float column dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix float column sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix float fancy dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix float fancy sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix float pairs dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix float pairs sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix float scalar dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix float scalar sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix complex / (False, ('coo', 'complex128', 3, False, [[(2.5+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+coo_matrix complex // TypeError unsupported operand type(s) for //: 'coo_matrix' and 'int'
+coo_matrix complex * (False, ('coo', 'complex128', 3, False, [[(10+2j), (-6+0j)], [0j, (2+0j)]]))
+coo_matrix complex ** (False, ('csr', 'complex128', 3, False, [[(24+10j), (-18-3j)], [0j, (1+0j)]]))
+coo_matrix complex /= (True, ('coo', 'complex128', 3, True, [[(2.5+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+coo_matrix complex //= TypeError unsupported operand type(s) for //=: 'coo_matrix' and 'int'
+coo_matrix complex *= (True, ('coo', 'complex128', 3, True, [[(10+2j), (-6+0j)], [0j, (2+0j)]]))
+coo_matrix complex **= (False, ('csr', 'complex128', 3, False, [[(24+10j), (-18-3j)], [0j, (1+0j)]]))
+coo_matrix complex full dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix complex full sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix complex reverse dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix complex reverse sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix complex row dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix complex row sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix complex column dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix complex column sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix complex fancy dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix complex fancy sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix complex pairs dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix complex pairs sparse TypeError 'coo_matrix' object does not support item assignment
+coo_matrix complex scalar dense TypeError 'coo_matrix' object does not support item assignment
+coo_matrix complex scalar sparse TypeError 'coo_matrix' object does not support item assignment
+lil_matrix graph (2, [0.0, 2.0, 3.0])
+lil_matrix explicit ('lil', 'float64', 2, None, [[0.0, 5.0], [0.0, 0.0]])
+lil_matrix int / (False, ('lil', 'int64', 3, None, [[1, -1], [0, 0]]))
+lil_matrix int // TypeError unsupported operand type(s) for //: 'lil_matrix' and 'int'
+lil_matrix int * (False, ('lil', 'int64', 3, None, [[6, -6], [0, 2]]))
+lil_matrix int ** (False, ('csr', 'int64', 3, False, [[9, -12], [0, 1]]))
+lil_matrix int /= (True, ('lil', 'int64', 3, None, [[1, -1], [0, 0]]))
+lil_matrix int //= TypeError unsupported operand type(s) for //=: 'lil_matrix' and 'int'
+lil_matrix int *= (True, ('lil', 'int64', 3, None, [[6, -6], [0, 2]]))
+lil_matrix int **= (False, ('csr', 'int64', 3, False, [[9, -12], [0, 1]]))
+lil_matrix int full dense ('lil', 'int64', 1, None, [[0, 3], [0, 0]])
+lil_matrix int full sparse ('lil', 'int64', 1, None, [[0, 3], [0, 0]])
+lil_matrix int reverse dense ('lil', 'int64', 1, None, [[3, 0], [0, 0]])
+lil_matrix int reverse sparse ('lil', 'int64', 1, None, [[3, 0], [0, 0]])
+lil_matrix int row dense ('lil', 'int64', 3, None, [[3, -3], [0, 3]])
+lil_matrix int row sparse ('lil', 'int64', 3, None, [[3, -3], [0, 3]])
+lil_matrix int column dense ('lil', 'int64', 2, None, [[3, 0], [0, 3]])
+lil_matrix int column sparse ('lil', 'int64', 2, None, [[3, 0], [0, 3]])
+lil_matrix int fancy dense ('lil', 'int64', 1, None, [[0, 0], [0, 3]])
+lil_matrix int fancy sparse ('lil', 'int64', 1, None, [[0, 0], [0, 3]])
+lil_matrix int pairs dense ('lil', 'int64', 3, None, [[3, 3], [0, 1]])
+lil_matrix int pairs sparse ('lil', 'int64', 3, None, [[3, 3], [0, 1]])
+lil_matrix int scalar dense ('lil', 'int64', 3, None, [[3, -3], [0, 1]])
+lil_matrix int scalar sparse ('lil', 'int64', 3, None, [[3, -3], [0, 1]])
+lil_matrix bool / (False, ('lil', 'int64', 3, None, [[0, 0], [0, 0]]))
+lil_matrix bool // TypeError unsupported operand type(s) for //: 'lil_matrix' and 'int'
+lil_matrix bool * (False, ('lil', 'int64', 3, None, [[2, 2], [0, 2]]))
+lil_matrix bool ** (False, ('csr', 'bool', 3, False, [[True, True], [False, True]]))
+lil_matrix bool /= (True, ('lil', 'bool', 3, None, [[False, False], [False, False]]))
+lil_matrix bool //= TypeError unsupported operand type(s) for //=: 'lil_matrix' and 'int'
+lil_matrix bool *= (True, ('lil', 'bool', 3, None, [[True, True], [False, True]]))
+lil_matrix bool **= (False, ('csr', 'bool', 3, False, [[True, True], [False, True]]))
+lil_matrix bool full dense ('lil', 'bool', 1, None, [[False, True], [False, False]])
+lil_matrix bool full sparse ('lil', 'bool', 1, None, [[False, True], [False, False]])
+lil_matrix bool reverse dense ('lil', 'bool', 1, None, [[True, False], [False, False]])
+lil_matrix bool reverse sparse ('lil', 'bool', 1, None, [[True, False], [False, False]])
+lil_matrix bool row dense ('lil', 'bool', 3, None, [[True, True], [False, True]])
+lil_matrix bool row sparse ('lil', 'bool', 3, None, [[True, True], [False, True]])
+lil_matrix bool column dense ('lil', 'bool', 2, None, [[True, False], [False, True]])
+lil_matrix bool column sparse ('lil', 'bool', 2, None, [[True, False], [False, True]])
+lil_matrix bool fancy dense ('lil', 'bool', 1, None, [[False, False], [False, True]])
+lil_matrix bool fancy sparse ('lil', 'bool', 1, None, [[False, False], [False, True]])
+lil_matrix bool pairs dense ('lil', 'bool', 3, None, [[True, True], [False, True]])
+lil_matrix bool pairs sparse ('lil', 'bool', 3, None, [[True, True], [False, True]])
+lil_matrix bool scalar dense ('lil', 'bool', 3, None, [[True, True], [False, True]])
+lil_matrix bool scalar sparse ('lil', 'bool', 3, None, [[True, True], [False, True]])
+lil_matrix float / (False, ('lil', 'float64', 3, None, [[2.5, -1.5], [0.0, 0.5]]))
+lil_matrix float // TypeError unsupported operand type(s) for //: 'lil_matrix' and 'int'
+lil_matrix float * (False, ('lil', 'float64', 3, None, [[10.0, -6.0], [0.0, 2.0]]))
+lil_matrix float ** (False, ('csr', 'float64', 3, False, [[25.0, -18.0], [0.0, 1.0]]))
+lil_matrix float /= (True, ('lil', 'float64', 3, None, [[2.5, -1.5], [0.0, 0.5]]))
+lil_matrix float //= TypeError unsupported operand type(s) for //=: 'lil_matrix' and 'int'
+lil_matrix float *= (True, ('lil', 'float64', 3, None, [[10.0, -6.0], [0.0, 2.0]]))
+lil_matrix float **= (False, ('csr', 'float64', 3, False, [[25.0, -18.0], [0.0, 1.0]]))
+lil_matrix float full dense ('lil', 'float64', 1, None, [[0.0, 5.0], [0.0, 0.0]])
+lil_matrix float full sparse ('lil', 'float64', 1, None, [[0.0, 5.0], [0.0, 0.0]])
+lil_matrix float reverse dense ('lil', 'float64', 1, None, [[5.0, 0.0], [0.0, 0.0]])
+lil_matrix float reverse sparse ('lil', 'float64', 1, None, [[5.0, 0.0], [0.0, 0.0]])
+lil_matrix float row dense ('lil', 'float64', 3, None, [[5.0, -3.0], [0.0, 5.0]])
+lil_matrix float row sparse ('lil', 'float64', 3, None, [[5.0, -3.0], [0.0, 5.0]])
+lil_matrix float column dense ('lil', 'float64', 2, None, [[5.0, 0.0], [0.0, 5.0]])
+lil_matrix float column sparse ('lil', 'float64', 2, None, [[5.0, 0.0], [0.0, 5.0]])
+lil_matrix float fancy dense ('lil', 'float64', 1, None, [[0.0, 0.0], [0.0, 5.0]])
+lil_matrix float fancy sparse ('lil', 'float64', 1, None, [[0.0, 0.0], [0.0, 5.0]])
+lil_matrix float pairs dense ('lil', 'float64', 3, None, [[5.0, 5.0], [0.0, 1.0]])
+lil_matrix float pairs sparse ('lil', 'float64', 3, None, [[5.0, 5.0], [0.0, 1.0]])
+lil_matrix float scalar dense ('lil', 'float64', 3, None, [[5.0, -3.0], [0.0, 1.0]])
+lil_matrix float scalar sparse ('lil', 'float64', 3, None, [[5.0, -3.0], [0.0, 1.0]])
+lil_matrix complex / (False, ('lil', 'complex128', 3, None, [[(1+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+lil_matrix complex // TypeError unsupported operand type(s) for //: 'lil_matrix' and 'int'
+lil_matrix complex * (False, ('lil', 'complex128', 3, None, [[(4+2j), (-6+0j)], [0j, (2+0j)]]))
+lil_matrix complex ** (False, ('csr', 'complex128', 3, False, [[(3+4j), (-9-3j)], [0j, (1+0j)]]))
+lil_matrix complex /= (True, ('lil', 'complex128', 3, None, [[(1+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+lil_matrix complex //= TypeError unsupported operand type(s) for //=: 'lil_matrix' and 'int'
+lil_matrix complex *= (True, ('lil', 'complex128', 3, None, [[(4+2j), (-6+0j)], [0j, (2+0j)]]))
+lil_matrix complex **= (False, ('csr', 'complex128', 3, False, [[(3+4j), (-9-3j)], [0j, (1+0j)]]))
+lil_matrix complex full dense ('lil', 'complex128', 1, None, [[0j, (2+1j)], [0j, 0j]])
+lil_matrix complex full sparse ('lil', 'complex128', 1, None, [[0j, (2+1j)], [0j, 0j]])
+lil_matrix complex reverse dense ('lil', 'complex128', 1, None, [[(2+1j), 0j], [0j, 0j]])
+lil_matrix complex reverse sparse ('lil', 'complex128', 1, None, [[(2+1j), 0j], [0j, 0j]])
+lil_matrix complex row dense ('lil', 'complex128', 3, None, [[(2+1j), (-3+0j)], [0j, (2+1j)]])
+lil_matrix complex row sparse ('lil', 'complex128', 3, None, [[(2+1j), (-3+0j)], [0j, (2+1j)]])
+lil_matrix complex column dense ('lil', 'complex128', 2, None, [[(2+1j), 0j], [0j, (2+1j)]])
+lil_matrix complex column sparse ('lil', 'complex128', 2, None, [[(2+1j), 0j], [0j, (2+1j)]])
+lil_matrix complex fancy dense ('lil', 'complex128', 1, None, [[0j, 0j], [0j, (2+1j)]])
+lil_matrix complex fancy sparse ('lil', 'complex128', 1, None, [[0j, 0j], [0j, (2+1j)]])
+lil_matrix complex pairs dense ('lil', 'complex128', 3, None, [[(2+1j), (2+1j)], [0j, (1+0j)]])
+lil_matrix complex pairs sparse ('lil', 'complex128', 3, None, [[(2+1j), (2+1j)], [0j, (1+0j)]])
+lil_matrix complex scalar dense ('lil', 'complex128', 3, None, [[(2+1j), (-3+0j)], [0j, (1+0j)]])
+lil_matrix complex scalar sparse ('lil', 'complex128', 3, None, [[(2+1j), (-3+0j)], [0j, (1+0j)]])
+dok_matrix graph (2, [0.0, 2.0, 3.0])
+dok_matrix explicit ('dok', 'float64', 1, None, [[0.0, 5.0], [0.0, 0.0]])
+dok_matrix int / (False, ('dok', 'int64', 3, None, [[0, -1], [0, 0]]))
+dok_matrix int // TypeError unsupported operand type(s) for //: 'dok_matrix' and 'int'
+dok_matrix int * (False, ('dok', 'int64', 3, None, [[2, -6], [0, 2]]))
+dok_matrix int ** (False, ('csr', 'int64', 3, False, [[1, -6], [0, 1]]))
+dok_matrix int /= (True, ('dok', 'int64', 3, None, [[0, -1], [0, 0]]))
+dok_matrix int //= TypeError unsupported operand type(s) for //=: 'dok_matrix' and 'int'
+dok_matrix int *= (True, ('dok', 'int64', 3, None, [[2, -6], [0, 2]]))
+dok_matrix int **= (False, ('csr', 'int64', 3, False, [[1, -6], [0, 1]]))
+dok_matrix int full dense ('dok', 'int64', 1, None, [[0, 1], [0, 0]])
+dok_matrix int full sparse ('dok', 'int64', 1, None, [[0, 1], [0, 0]])
+dok_matrix int reverse dense ('dok', 'int64', 1, None, [[1, 0], [0, 0]])
+dok_matrix int reverse sparse ('dok', 'int64', 1, None, [[1, 0], [0, 0]])
+dok_matrix int row dense ('dok', 'int64', 3, None, [[1, -3], [0, 1]])
+dok_matrix int row sparse ('dok', 'int64', 3, None, [[1, -3], [0, 1]])
+dok_matrix int column dense ('dok', 'int64', 2, None, [[1, 0], [0, 1]])
+dok_matrix int column sparse ('dok', 'int64', 2, None, [[1, 0], [0, 1]])
+dok_matrix int fancy dense ('dok', 'int64', 1, None, [[0, 0], [0, 1]])
+dok_matrix int fancy sparse ('dok', 'int64', 1, None, [[0, 0], [0, 1]])
+dok_matrix int pairs dense ('dok', 'int64', 3, None, [[1, 1], [0, 1]])
+dok_matrix int pairs sparse ('dok', 'int64', 3, None, [[1, 1], [0, 1]])
+dok_matrix int scalar dense ('dok', 'int64', 3, None, [[1, -3], [0, 1]])
+dok_matrix int scalar sparse ('dok', 'int64', 3, None, [[1, -3], [0, 1]])
+dok_matrix bool / (False, ('dok', 'int64', 3, None, [[0, 0], [0, 0]]))
+dok_matrix bool // TypeError unsupported operand type(s) for //: 'dok_matrix' and 'int'
+dok_matrix bool * (False, ('dok', 'int64', 3, None, [[2, 2], [0, 2]]))
+dok_matrix bool ** (False, ('csr', 'bool', 3, False, [[True, True], [False, True]]))
+dok_matrix bool /= (True, ('dok', 'bool', 3, None, [[True, True], [False, True]]))
+dok_matrix bool //= TypeError unsupported operand type(s) for //=: 'dok_matrix' and 'int'
+dok_matrix bool *= (True, ('dok', 'bool', 3, None, [[True, True], [False, True]]))
+dok_matrix bool **= (False, ('csr', 'bool', 3, False, [[True, True], [False, True]]))
+dok_matrix bool full dense ('dok', 'bool', 1, None, [[False, True], [False, False]])
+dok_matrix bool full sparse ('dok', 'bool', 1, None, [[False, True], [False, False]])
+dok_matrix bool reverse dense ('dok', 'bool', 1, None, [[True, False], [False, False]])
+dok_matrix bool reverse sparse ('dok', 'bool', 1, None, [[True, False], [False, False]])
+dok_matrix bool row dense ('dok', 'bool', 3, None, [[True, True], [False, True]])
+dok_matrix bool row sparse ('dok', 'bool', 3, None, [[True, True], [False, True]])
+dok_matrix bool column dense ('dok', 'bool', 2, None, [[True, False], [False, True]])
+dok_matrix bool column sparse ('dok', 'bool', 2, None, [[True, False], [False, True]])
+dok_matrix bool fancy dense ('dok', 'bool', 1, None, [[False, False], [False, True]])
+dok_matrix bool fancy sparse ('dok', 'bool', 1, None, [[False, False], [False, True]])
+dok_matrix bool pairs dense ('dok', 'bool', 3, None, [[True, True], [False, True]])
+dok_matrix bool pairs sparse ('dok', 'bool', 3, None, [[True, True], [False, True]])
+dok_matrix bool scalar dense ('dok', 'bool', 3, None, [[True, True], [False, True]])
+dok_matrix bool scalar sparse ('dok', 'bool', 3, None, [[True, True], [False, True]])
+dok_matrix float / (False, ('dok', 'float64', 3, None, [[1.5, -1.5], [0.0, 0.5]]))
+dok_matrix float // TypeError unsupported operand type(s) for //: 'dok_matrix' and 'int'
+dok_matrix float * (False, ('dok', 'float64', 3, None, [[6.0, -6.0], [0.0, 2.0]]))
+dok_matrix float ** (False, ('csr', 'float64', 3, False, [[9.0, -12.0], [0.0, 1.0]]))
+dok_matrix float /= (True, ('dok', 'float64', 3, None, [[1.5, -1.5], [0.0, 0.5]]))
+dok_matrix float //= TypeError unsupported operand type(s) for //=: 'dok_matrix' and 'int'
+dok_matrix float *= (True, ('dok', 'float64', 3, None, [[6.0, -6.0], [0.0, 2.0]]))
+dok_matrix float **= (False, ('csr', 'float64', 3, False, [[9.0, -12.0], [0.0, 1.0]]))
+dok_matrix float full dense ('dok', 'float64', 1, None, [[0.0, 3.0], [0.0, 0.0]])
+dok_matrix float full sparse ('dok', 'float64', 1, None, [[0.0, 3.0], [0.0, 0.0]])
+dok_matrix float reverse dense ('dok', 'float64', 1, None, [[3.0, 0.0], [0.0, 0.0]])
+dok_matrix float reverse sparse ('dok', 'float64', 1, None, [[3.0, 0.0], [0.0, 0.0]])
+dok_matrix float row dense ('dok', 'float64', 3, None, [[3.0, -3.0], [0.0, 3.0]])
+dok_matrix float row sparse ('dok', 'float64', 3, None, [[3.0, -3.0], [0.0, 3.0]])
+dok_matrix float column dense ('dok', 'float64', 2, None, [[3.0, 0.0], [0.0, 3.0]])
+dok_matrix float column sparse ('dok', 'float64', 2, None, [[3.0, 0.0], [0.0, 3.0]])
+dok_matrix float fancy dense ('dok', 'float64', 1, None, [[0.0, 0.0], [0.0, 3.0]])
+dok_matrix float fancy sparse ('dok', 'float64', 1, None, [[0.0, 0.0], [0.0, 3.0]])
+dok_matrix float pairs dense ('dok', 'float64', 3, None, [[3.0, 3.0], [0.0, 1.0]])
+dok_matrix float pairs sparse ('dok', 'float64', 3, None, [[3.0, 3.0], [0.0, 1.0]])
+dok_matrix float scalar dense ('dok', 'float64', 3, None, [[3.0, -3.0], [0.0, 1.0]])
+dok_matrix float scalar sparse ('dok', 'float64', 3, None, [[3.0, -3.0], [0.0, 1.0]])
+dok_matrix complex / (False, ('dok', 'complex128', 3, None, [[(0.5+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+dok_matrix complex // TypeError unsupported operand type(s) for //: 'dok_matrix' and 'int'
+dok_matrix complex * (False, ('dok', 'complex128', 3, None, [[(2+2j), (-6+0j)], [0j, (2+0j)]]))
+dok_matrix complex ** (False, ('csr', 'complex128', 3, False, [[2j, (-6-3j)], [0j, (1+0j)]]))
+dok_matrix complex /= (True, ('dok', 'complex128', 3, None, [[(0.5+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+dok_matrix complex //= TypeError unsupported operand type(s) for //=: 'dok_matrix' and 'int'
+dok_matrix complex *= (True, ('dok', 'complex128', 3, None, [[(2+2j), (-6+0j)], [0j, (2+0j)]]))
+dok_matrix complex **= (False, ('csr', 'complex128', 3, False, [[2j, (-6-3j)], [0j, (1+0j)]]))
+dok_matrix complex full dense ('dok', 'complex128', 1, None, [[0j, (1+1j)], [0j, 0j]])
+dok_matrix complex full sparse ('dok', 'complex128', 1, None, [[0j, (1+1j)], [0j, 0j]])
+dok_matrix complex reverse dense ('dok', 'complex128', 1, None, [[(1+1j), 0j], [0j, 0j]])
+dok_matrix complex reverse sparse ('dok', 'complex128', 1, None, [[(1+1j), 0j], [0j, 0j]])
+dok_matrix complex row dense ('dok', 'complex128', 3, None, [[(1+1j), (-3+0j)], [0j, (1+1j)]])
+dok_matrix complex row sparse ('dok', 'complex128', 3, None, [[(1+1j), (-3+0j)], [0j, (1+1j)]])
+dok_matrix complex column dense ('dok', 'complex128', 2, None, [[(1+1j), 0j], [0j, (1+1j)]])
+dok_matrix complex column sparse ('dok', 'complex128', 2, None, [[(1+1j), 0j], [0j, (1+1j)]])
+dok_matrix complex fancy dense ('dok', 'complex128', 1, None, [[0j, 0j], [0j, (1+1j)]])
+dok_matrix complex fancy sparse ('dok', 'complex128', 1, None, [[0j, 0j], [0j, (1+1j)]])
+dok_matrix complex pairs dense ('dok', 'complex128', 3, None, [[(1+1j), (1+1j)], [0j, (1+0j)]])
+dok_matrix complex pairs sparse ('dok', 'complex128', 3, None, [[(1+1j), (1+1j)], [0j, (1+0j)]])
+dok_matrix complex scalar dense ('dok', 'complex128', 3, None, [[(1+1j), (-3+0j)], [0j, (1+0j)]])
+dok_matrix complex scalar sparse ('dok', 'complex128', 3, None, [[(1+1j), (-3+0j)], [0j, (1+0j)]])
+dia_matrix graph TypeError 'dia_matrix' object does not support item assignment
+dia_matrix explicit TypeError 'dia_matrix' object does not support item assignment
+dia_matrix int / (False, ('dia', 'float64', 3, None, [[1.0, -1.5], [0.0, 0.5]]))
+dia_matrix int // TypeError unsupported operand type(s) for //: 'dia_matrix' and 'int'
+dia_matrix int * (False, ('dia', 'int64', 3, None, [[4, -6], [0, 2]]))
+dia_matrix int ** (False, ('dia', 'int64', 3, None, [[4, -9], [0, 1]]))
+dia_matrix int /= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+dia_matrix int //= TypeError unsupported operand type(s) for //=: 'dia_matrix' and 'int'
+dia_matrix int *= (True, ('dia', 'int64', 3, None, [[4, -6], [0, 2]]))
+dia_matrix int **= (False, ('dia', 'int64', 3, None, [[4, -9], [0, 1]]))
+dia_matrix int full dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix int full sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix int reverse dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix int reverse sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix int row dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix int row sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix int column dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix int column sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix int fancy dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix int fancy sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix int pairs dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix int pairs sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix int scalar dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix int scalar sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix bool / (False, ('dia', 'float64', 3, None, [[0.5, 0.5], [0.0, 0.5]]))
+dia_matrix bool // TypeError unsupported operand type(s) for //: 'dia_matrix' and 'int'
+dia_matrix bool * (False, ('dia', 'int64', 3, None, [[2, 2], [0, 2]]))
+dia_matrix bool ** (False, ('dia', 'bool', 3, None, [[True, True], [False, True]]))
+dia_matrix bool /= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('float64') to dtype('bool') with casting rule 'same_kind'
+dia_matrix bool //= TypeError unsupported operand type(s) for //=: 'dia_matrix' and 'int'
+dia_matrix bool *= UFuncTypeError Cannot cast ufunc 'multiply' output from dtype('int64') to dtype('bool') with casting rule 'same_kind'
+dia_matrix bool **= (False, ('dia', 'bool', 3, None, [[True, True], [False, True]]))
+dia_matrix bool full dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix bool full sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix bool reverse dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix bool reverse sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix bool row dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix bool row sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix bool column dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix bool column sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix bool fancy dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix bool fancy sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix bool pairs dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix bool pairs sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix bool scalar dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix bool scalar sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix float / (False, ('dia', 'float64', 3, None, [[1.5, -1.5], [0.0, 0.5]]))
+dia_matrix float // TypeError unsupported operand type(s) for //: 'dia_matrix' and 'int'
+dia_matrix float * (False, ('dia', 'float64', 3, None, [[6.0, -6.0], [0.0, 2.0]]))
+dia_matrix float ** (False, ('dia', 'float64', 3, None, [[9.0, -12.0], [0.0, 1.0]]))
+dia_matrix float /= (True, ('dia', 'float64', 3, None, [[1.5, -1.5], [0.0, 0.5]]))
+dia_matrix float //= TypeError unsupported operand type(s) for //=: 'dia_matrix' and 'int'
+dia_matrix float *= (True, ('dia', 'float64', 3, None, [[6.0, -6.0], [0.0, 2.0]]))
+dia_matrix float **= (False, ('dia', 'float64', 3, None, [[9.0, -12.0], [0.0, 1.0]]))
+dia_matrix float full dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix float full sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix float reverse dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix float reverse sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix float row dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix float row sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix float column dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix float column sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix float fancy dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix float fancy sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix float pairs dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix float pairs sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix float scalar dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix float scalar sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix complex / (False, ('dia', 'complex128', 3, None, [[(1.5+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+dia_matrix complex // TypeError unsupported operand type(s) for //: 'dia_matrix' and 'int'
+dia_matrix complex * (False, ('dia', 'complex128', 3, None, [[(6+2j), (-6+0j)], [0j, (2+0j)]]))
+dia_matrix complex ** (False, ('dia', 'complex128', 3, None, [[(8+6j), (-12-3j)], [0j, (1+0j)]]))
+dia_matrix complex /= (True, ('dia', 'complex128', 3, None, [[(1.5+0.5j), (-1.5+0j)], [0j, (0.5+0j)]]))
+dia_matrix complex //= TypeError unsupported operand type(s) for //=: 'dia_matrix' and 'int'
+dia_matrix complex *= (True, ('dia', 'complex128', 3, None, [[(6+2j), (-6+0j)], [0j, (2+0j)]]))
+dia_matrix complex **= (False, ('dia', 'complex128', 3, None, [[(8+6j), (-12-3j)], [0j, (1+0j)]]))
+dia_matrix complex full dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix complex full sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix complex reverse dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix complex reverse sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix complex row dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix complex row sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix complex column dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix complex column sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix complex fancy dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix complex fancy sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix complex pairs dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix complex pairs sparse TypeError 'dia_matrix' object does not support item assignment
+dia_matrix complex scalar dense TypeError 'dia_matrix' object does not support item assignment
+dia_matrix complex scalar sparse TypeError 'dia_matrix' object does not support item assignment
+csr_array alias ('csr', 'int64', 4, True, [[0, 1], [3, 2]])
+csr_array mask ('csr', 'float64', 1, True, [[0.0, 0.0], [2.0, 0.0]])
+csr_array outer ('csr', 'float64', 2, True, [[0.0, 1.0], [0.0, 1.0]])
+csr_array repeat ('csr', 'float64', 1, True, [[5.0, 0.0], [0.0, 0.0]])
+csr_array vector ('csr', 'float64', 2, True, [[2.0, 0.0], [2.0, 0.0]])
+csr_array clear ('csr', 'int64', 4, True, [[0, 2], [0, 4]])
+csr_array empty ValueError zero-size array to reduction operation maximum which has no identity
+csr_array complex ('csr', 'complex64', 1, True, [[(-1+0j), 0j]])
+csr_array zero ('csr', 'int64', 1, True, [[0, 0]])
+csc_array alias ('csc', 'int64', 4, True, [[0, 1], [3, 2]])
+csc_array mask ('csc', 'float64', 1, True, [[0.0, 0.0], [2.0, 0.0]])
+csc_array outer ('csc', 'float64', 2, True, [[0.0, 1.0], [0.0, 1.0]])
+csc_array repeat ('csc', 'float64', 1, True, [[5.0, 0.0], [0.0, 0.0]])
+csc_array vector ('csc', 'float64', 2, True, [[2.0, 0.0], [2.0, 0.0]])
+csc_array clear ('csc', 'int64', 4, True, [[0, 2], [0, 4]])
+csc_array empty ValueError zero-size array to reduction operation maximum which has no identity
+csc_array complex ('csc', 'complex64', 1, True, [[(-1+0j), 0j]])
+csc_array zero ('csc', 'int64', 1, True, [[0, 0]])
+coo_array alias ('coo', 'int64', 3, False, [[0, 1], [3, 2]])
+coo_array mask ('coo', 'float64', 1, False, [[0.0, 0.0], [2.0, 0.0]])
+coo_array outer ('coo', 'float64', 2, False, [[0.0, 1.0], [0.0, 1.0]])
+coo_array repeat ('coo', 'float64', 1, False, [[5.0, 0.0], [0.0, 0.0]])
+coo_array vector AttributeError module 'numpy' has no attribute 'zeroslike'
+coo_array clear ('coo', 'int64', 2, True, [[0, 2], [0, 4]])
+coo_array empty ('coo', 'float64', 0, False, [[0.0, 0.0], [0.0, 0.0]])
+coo_array complex ('coo', 'complex64', 1, False, [[(-1+0j), 0j]])
+coo_array zero ('coo', 'int64', 1, False, [[0, 0]])
+dok_array alias ('dok', 'int64', 3, None, [[0, 1], [3, 2]])
+dok_array mask ('dok', 'float64', 1, None, [[0.0, 0.0], [2.0, 0.0]])
+dok_array outer ('dok', 'float64', 2, None, [[0.0, 1.0], [0.0, 1.0]])
+dok_array repeat ('dok', 'float64', 0, None, [[0.0, 0.0], [0.0, 0.0]])
+dok_array vector ('dok', 'float64', 2, None, [[2.0, 0.0], [2.0, 0.0]])
+dok_array clear ('dok', 'int64', 2, None, [[0, 2], [0, 4]])
+dok_array empty ('dok', 'float64', 0, None, [[0.0, 0.0], [0.0, 0.0]])
+dok_array complex ('dok', 'complex64', 1, None, [[(-1+0j), 0j]])
+dok_array zero ('dok', 'int64', 1, None, [[0, 0]])
+lil_array alias ('lil', 'int64', 3, None, [[0, 1], [3, 2]])
+lil_array mask ('lil', 'float64', 1, None, [[0.0, 0.0], [2.0, 0.0]])
+lil_array outer ('lil', 'float64', 2, None, [[0.0, 1.0], [0.0, 1.0]])
+lil_array repeat ('lil', 'float64', 0, None, [[0.0, 0.0], [0.0, 0.0]])
+lil_array vector ('lil', 'float64', 2, None, [[2.0, 0.0], [2.0, 0.0]])
+lil_array clear ('lil', 'int64', 2, None, [[0, 2], [0, 4]])
+lil_array empty ('lil', 'float64', 0, None, [[0.0, 0.0], [0.0, 0.0]])
+lil_array complex ('lil', 'complex64', 1, None, [[(-1-0j), 0j]])
+lil_array zero ('lil', 'int64', 0, None, [[0, 0]])
+csr_array[1, 0] ('csr', 'int64', 2, False, [[0, 0], [0, 0]])
+csr_array[0, 0] ('csr', 'int64', 1, True, [[0, 0], [0, 0]])
+csc_array[1, 0] ('csc', 'int64', 2, False, [[0, 0], [0, 0]])
+csc_array[0, 0] ('csc', 'int64', 1, True, [[0, 0], [0, 0]])
+csr_array 1d 0 ndarray ('csr', 'int64', 3, True, [0, 2, 0])
+csr_array 1d 0 csr_array ('csr', 'int64', 3, True, [0, 2, 0])
+csr_array 1d 1 ndarray ValueError input operand has more dimensions than allowed by the axis remapping
+csr_array 1d 1 csr_array ValueError input operand has more dimensions than allowed by the axis remapping
+csr_array 1d 2 ndarray ValueError input operand has more dimensions than allowed by the axis remapping
+csr_array 1d 2 csr_array ValueError input operand has more dimensions than allowed by the axis remapping
+coo_array 1d 0 ndarray ('coo', 'int64', 1, False, [0, 2, 0])
+coo_array 1d 0 csr_array ('coo', 'int64', 1, False, [0, 2, 0])
+coo_array 1d 1 ndarray ('coo', 'int64', 1, False, [0, 2, 0])
+coo_array 1d 1 csr_array ('coo', 'int64', 1, False, [0, 2, 0])
+coo_array 1d 2 ndarray ('coo', 'int64', 1, False, [0, 2, 0])
+coo_array 1d 2 csr_array ('coo', 'int64', 1, False, [0, 2, 0])
+dok_array 1d 0 ndarray ('dok', 'int64', 1, None, [0, 2, 0])
+dok_array 1d 0 csr_array ('dok', 'int64', 1, None, [0, 2, 0])
+dok_array 1d 1 ndarray ('dok', 'int64', 1, None, [0, 2, 0])
+dok_array 1d 1 csr_array ('dok', 'int64', 1, None, [0, 2, 0])
+dok_array 1d 2 ndarray ('dok', 'int64', 1, None, [0, 2, 0])
+dok_array 1d 2 csr_array ('dok', 'int64', 1, None, [0, 2, 0])
+dense minus csr_array bool uint8 ('ndarray', 'uint8', [[4, 255], [2, 0]])
+dense minus csr_array bool int64 ('ndarray', 'int64', [[4, -1], [2, 0]])
+dense minus csr_array bool float64 ('ndarray', 'float64', [[4.0, -1.0], [2.0, 0.0]])
+dense minus csr_array int8 uint8 ('ndarray', 'int16', [[-122, -1], [2, -2]])
+dense minus csr_array int8 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus csr_array int8 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csr_array uint8 uint8 ('ndarray', 'uint8', [[134, 255], [2, 254]])
+dense minus csr_array uint8 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus csr_array uint8 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csr_array uint16 uint8 ('ndarray', 'uint16', [[65414, 65535], [2, 65534]])
+dense minus csr_array uint16 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus csr_array uint16 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csr_array uint32 uint8 ('ndarray', 'uint32', [[4294967174, 4294967295], [2, 4294967294]])
+dense minus csr_array uint32 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus csr_array uint32 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csr_array float32 uint8 ('ndarray', 'float32', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csr_array float32 int64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csr_array float32 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+zero minus csr_array ('csr', 'uint8', 2, True, [[249, 255]])
+dense minus csr_matrix bool uint8 ('matrix', 'uint8', [[4, 255], [2, 0]])
+dense minus csr_matrix bool int64 ('matrix', 'int64', [[4, -1], [2, 0]])
+dense minus csr_matrix bool float64 ('matrix', 'float64', [[4.0, -1.0], [2.0, 0.0]])
+dense minus csr_matrix int8 uint8 ('matrix', 'int16', [[-122, -1], [2, -2]])
+dense minus csr_matrix int8 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus csr_matrix int8 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csr_matrix uint8 uint8 ('matrix', 'uint8', [[134, 255], [2, 254]])
+dense minus csr_matrix uint8 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus csr_matrix uint8 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csr_matrix uint16 uint8 ('matrix', 'uint16', [[65414, 65535], [2, 65534]])
+dense minus csr_matrix uint16 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus csr_matrix uint16 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csr_matrix uint32 uint8 ('matrix', 'uint32', [[4294967174, 4294967295], [2, 4294967294]])
+dense minus csr_matrix uint32 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus csr_matrix uint32 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csr_matrix float32 uint8 ('matrix', 'float32', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csr_matrix float32 int64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csr_matrix float32 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+zero minus csr_matrix ('csr', 'uint8', 2, True, [[249, 255]])
+dense minus csc_array bool uint8 ('ndarray', 'uint8', [[4, 255], [2, 0]])
+dense minus csc_array bool int64 ('ndarray', 'int64', [[4, -1], [2, 0]])
+dense minus csc_array bool float64 ('ndarray', 'float64', [[4.0, -1.0], [2.0, 0.0]])
+dense minus csc_array int8 uint8 ('ndarray', 'int16', [[-122, -1], [2, -2]])
+dense minus csc_array int8 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus csc_array int8 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csc_array uint8 uint8 ('ndarray', 'uint8', [[134, 255], [2, 254]])
+dense minus csc_array uint8 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus csc_array uint8 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csc_array uint16 uint8 ('ndarray', 'uint16', [[65414, 65535], [2, 65534]])
+dense minus csc_array uint16 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus csc_array uint16 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csc_array uint32 uint8 ('ndarray', 'uint32', [[4294967174, 4294967295], [2, 4294967294]])
+dense minus csc_array uint32 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus csc_array uint32 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csc_array float32 uint8 ('ndarray', 'float32', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csc_array float32 int64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csc_array float32 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+zero minus csc_array ('csc', 'uint8', 2, True, [[249, 255]])
+dense minus csc_matrix bool uint8 ('matrix', 'uint8', [[4, 255], [2, 0]])
+dense minus csc_matrix bool int64 ('matrix', 'int64', [[4, -1], [2, 0]])
+dense minus csc_matrix bool float64 ('matrix', 'float64', [[4.0, -1.0], [2.0, 0.0]])
+dense minus csc_matrix int8 uint8 ('matrix', 'int16', [[-122, -1], [2, -2]])
+dense minus csc_matrix int8 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus csc_matrix int8 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csc_matrix uint8 uint8 ('matrix', 'uint8', [[134, 255], [2, 254]])
+dense minus csc_matrix uint8 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus csc_matrix uint8 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csc_matrix uint16 uint8 ('matrix', 'uint16', [[65414, 65535], [2, 65534]])
+dense minus csc_matrix uint16 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus csc_matrix uint16 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csc_matrix uint32 uint8 ('matrix', 'uint32', [[4294967174, 4294967295], [2, 4294967294]])
+dense minus csc_matrix uint32 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus csc_matrix uint32 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csc_matrix float32 uint8 ('matrix', 'float32', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csc_matrix float32 int64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus csc_matrix float32 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+zero minus csc_matrix ('csc', 'uint8', 2, True, [[249, 255]])
+dense minus coo_array bool uint8 ('ndarray', 'uint8', [[4, 255], [2, 0]])
+dense minus coo_array bool int64 ('ndarray', 'int64', [[4, -1], [2, 0]])
+dense minus coo_array bool float64 ('ndarray', 'float64', [[4.0, -1.0], [2.0, 0.0]])
+dense minus coo_array int8 uint8 ('ndarray', 'int16', [[-122, -1], [2, -2]])
+dense minus coo_array int8 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus coo_array int8 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus coo_array uint8 uint8 ('ndarray', 'uint8', [[134, 255], [2, 254]])
+dense minus coo_array uint8 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus coo_array uint8 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus coo_array uint16 uint8 ('ndarray', 'uint16', [[65414, 65535], [2, 65534]])
+dense minus coo_array uint16 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus coo_array uint16 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus coo_array uint32 uint8 ('ndarray', 'uint32', [[4294967174, 4294967295], [2, 4294967294]])
+dense minus coo_array uint32 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus coo_array uint32 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus coo_array float32 uint8 ('ndarray', 'float32', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus coo_array float32 int64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus coo_array float32 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+zero minus coo_array ('coo', 'uint8', 2, False, [[249, 255]])
+dense minus coo_matrix bool uint8 ('matrix', 'uint8', [[4, 255], [2, 0]])
+dense minus coo_matrix bool int64 ('matrix', 'int64', [[4, -1], [2, 0]])
+dense minus coo_matrix bool float64 ('matrix', 'float64', [[4.0, -1.0], [2.0, 0.0]])
+dense minus coo_matrix int8 uint8 ('matrix', 'int16', [[-122, -1], [2, -2]])
+dense minus coo_matrix int8 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus coo_matrix int8 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus coo_matrix uint8 uint8 ('matrix', 'uint8', [[134, 255], [2, 254]])
+dense minus coo_matrix uint8 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus coo_matrix uint8 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus coo_matrix uint16 uint8 ('matrix', 'uint16', [[65414, 65535], [2, 65534]])
+dense minus coo_matrix uint16 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus coo_matrix uint16 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus coo_matrix uint32 uint8 ('matrix', 'uint32', [[4294967174, 4294967295], [2, 4294967294]])
+dense minus coo_matrix uint32 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus coo_matrix uint32 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus coo_matrix float32 uint8 ('matrix', 'float32', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus coo_matrix float32 int64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus coo_matrix float32 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+zero minus coo_matrix ('coo', 'uint8', 2, False, [[249, 255]])
+dense minus lil_array bool uint8 ('ndarray', 'uint8', [[4, 255], [2, 0]])
+dense minus lil_array bool int64 ('ndarray', 'int64', [[4, -1], [2, 0]])
+dense minus lil_array bool float64 ('ndarray', 'float64', [[4.0, -1.0], [2.0, 0.0]])
+dense minus lil_array int8 uint8 ('ndarray', 'int16', [[-122, -1], [2, -2]])
+dense minus lil_array int8 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus lil_array int8 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus lil_array uint8 uint8 ('ndarray', 'uint8', [[134, 255], [2, 254]])
+dense minus lil_array uint8 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus lil_array uint8 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus lil_array uint16 uint8 ('ndarray', 'uint16', [[65414, 65535], [2, 65534]])
+dense minus lil_array uint16 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus lil_array uint16 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus lil_array uint32 uint8 ('ndarray', 'uint32', [[4294967174, 4294967295], [2, 4294967294]])
+dense minus lil_array uint32 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus lil_array uint32 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus lil_array float32 uint8 ('ndarray', 'float32', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus lil_array float32 int64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus lil_array float32 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+zero minus lil_array ('csr', 'uint8', 2, True, [[249, 255]])
+dense minus lil_matrix bool uint8 ('matrix', 'uint8', [[4, 255], [2, 0]])
+dense minus lil_matrix bool int64 ('matrix', 'int64', [[4, -1], [2, 0]])
+dense minus lil_matrix bool float64 ('matrix', 'float64', [[4.0, -1.0], [2.0, 0.0]])
+dense minus lil_matrix int8 uint8 ('matrix', 'int16', [[-122, -1], [2, -2]])
+dense minus lil_matrix int8 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus lil_matrix int8 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus lil_matrix uint8 uint8 ('matrix', 'uint8', [[134, 255], [2, 254]])
+dense minus lil_matrix uint8 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus lil_matrix uint8 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus lil_matrix uint16 uint8 ('matrix', 'uint16', [[65414, 65535], [2, 65534]])
+dense minus lil_matrix uint16 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus lil_matrix uint16 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus lil_matrix uint32 uint8 ('matrix', 'uint32', [[4294967174, 4294967295], [2, 4294967294]])
+dense minus lil_matrix uint32 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus lil_matrix uint32 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus lil_matrix float32 uint8 ('matrix', 'float32', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus lil_matrix float32 int64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus lil_matrix float32 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+zero minus lil_matrix ('csr', 'uint8', 2, True, [[249, 255]])
+dense minus dok_array bool uint8 ('ndarray', 'uint8', [[4, 255], [2, 0]])
+dense minus dok_array bool int64 ('ndarray', 'int64', [[4, -1], [2, 0]])
+dense minus dok_array bool float64 ('ndarray', 'float64', [[4.0, -1.0], [2.0, 0.0]])
+dense minus dok_array int8 uint8 ('ndarray', 'int16', [[-122, -1], [2, -2]])
+dense minus dok_array int8 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus dok_array int8 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dok_array uint8 uint8 ('ndarray', 'uint8', [[134, 255], [2, 254]])
+dense minus dok_array uint8 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus dok_array uint8 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dok_array uint16 uint8 ('ndarray', 'uint16', [[65414, 65535], [2, 65534]])
+dense minus dok_array uint16 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus dok_array uint16 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dok_array uint32 uint8 ('ndarray', 'uint32', [[4294967174, 4294967295], [2, 4294967294]])
+dense minus dok_array uint32 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus dok_array uint32 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dok_array float32 uint8 ('ndarray', 'float32', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dok_array float32 int64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dok_array float32 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+zero minus dok_array ('dok', 'uint8', 2, None, [[249, 255]])
+dense minus dok_matrix bool uint8 ('matrix', 'uint8', [[4, 255], [2, 0]])
+dense minus dok_matrix bool int64 ('matrix', 'int64', [[4, -1], [2, 0]])
+dense minus dok_matrix bool float64 ('matrix', 'float64', [[4.0, -1.0], [2.0, 0.0]])
+dense minus dok_matrix int8 uint8 ('matrix', 'int16', [[-122, -1], [2, -2]])
+dense minus dok_matrix int8 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus dok_matrix int8 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dok_matrix uint8 uint8 ('matrix', 'uint8', [[134, 255], [2, 254]])
+dense minus dok_matrix uint8 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus dok_matrix uint8 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dok_matrix uint16 uint8 ('matrix', 'uint16', [[65414, 65535], [2, 65534]])
+dense minus dok_matrix uint16 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus dok_matrix uint16 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dok_matrix uint32 uint8 ('matrix', 'uint32', [[4294967174, 4294967295], [2, 4294967294]])
+dense minus dok_matrix uint32 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus dok_matrix uint32 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dok_matrix float32 uint8 ('matrix', 'float32', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dok_matrix float32 int64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dok_matrix float32 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+zero minus dok_matrix ('dok', 'uint8', 2, None, [[249, 255]])
+dense minus dia_array bool uint8 ('ndarray', 'uint8', [[4, 255], [2, 0]])
+dense minus dia_array bool int64 ('ndarray', 'int64', [[4, -1], [2, 0]])
+dense minus dia_array bool float64 ('ndarray', 'float64', [[4.0, -1.0], [2.0, 0.0]])
+dense minus dia_array int8 uint8 ('ndarray', 'int16', [[-122, -1], [2, -2]])
+dense minus dia_array int8 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus dia_array int8 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dia_array uint8 uint8 ('ndarray', 'uint8', [[134, 255], [2, 254]])
+dense minus dia_array uint8 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus dia_array uint8 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dia_array uint16 uint8 ('ndarray', 'uint16', [[65414, 65535], [2, 65534]])
+dense minus dia_array uint16 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus dia_array uint16 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dia_array uint32 uint8 ('ndarray', 'uint32', [[4294967174, 4294967295], [2, 4294967294]])
+dense minus dia_array uint32 int64 ('ndarray', 'int64', [[-122, -1], [2, -2]])
+dense minus dia_array uint32 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dia_array float32 uint8 ('ndarray', 'float32', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dia_array float32 int64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dia_array float32 float64 ('ndarray', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+zero minus dia_array ('dia', 'uint8', 2, None, [[249, 255]])
+dense minus dia_matrix bool uint8 ('matrix', 'uint8', [[4, 255], [2, 0]])
+dense minus dia_matrix bool int64 ('matrix', 'int64', [[4, -1], [2, 0]])
+dense minus dia_matrix bool float64 ('matrix', 'float64', [[4.0, -1.0], [2.0, 0.0]])
+dense minus dia_matrix int8 uint8 ('matrix', 'int16', [[-122, -1], [2, -2]])
+dense minus dia_matrix int8 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus dia_matrix int8 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dia_matrix uint8 uint8 ('matrix', 'uint8', [[134, 255], [2, 254]])
+dense minus dia_matrix uint8 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus dia_matrix uint8 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dia_matrix uint16 uint8 ('matrix', 'uint16', [[65414, 65535], [2, 65534]])
+dense minus dia_matrix uint16 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus dia_matrix uint16 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dia_matrix uint32 uint8 ('matrix', 'uint32', [[4294967174, 4294967295], [2, 4294967294]])
+dense minus dia_matrix uint32 int64 ('matrix', 'int64', [[-122, -1], [2, -2]])
+dense minus dia_matrix uint32 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dia_matrix float32 uint8 ('matrix', 'float32', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dia_matrix float32 int64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+dense minus dia_matrix float32 float64 ('matrix', 'float64', [[-122.0, -1.0], [2.0, -2.0]])
+zero minus dia_matrix ('dia', 'uint8', 2, None, [[249, 255]])
