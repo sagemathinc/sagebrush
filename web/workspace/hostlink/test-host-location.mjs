@@ -6,15 +6,17 @@
 // restore, a folder's change told (fs.watch, this connection only), a refusal said in words, and the connection
 // dropping (offline, nothing written) and coming back (the watches made again).
 //   bun web/workspace/hostlink/test-host-location.mjs
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, utimesSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, utimesSync, statSync, truncateSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { startHost } from "../../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../../host/test/client.mjs";
 import { check, until } from "../../../host/test/kit.mjs";
-import { hostLocation, HOST_TRASH_DIR, WATCH_MAX } from "./host-location.ts";
+import { hostLocation, HOST_TRASH_DIR, READ_MAX, WATCH_MAX } from "./host-location.ts";
 import { LocationDoc } from "../location-doc.ts";
+import { download } from "../place-download.ts";
 
 const { ok, done } = check("host-location");
 // (the host's home and a folder outside it, both in one temp folder, removed at the end unless KEEP=1)
@@ -246,6 +248,44 @@ try {
   told = 0;
   ok(L.status() === "offline", "(dropped again)");
   ok(await until(() => L.status() === "online" && told > 0, 9000), "a host that can be reached again is connected again by itself (tried again after a few seconds), and told");
+
+  // ---- for a download: a file of any size in parts, and a folder as a .zip
+  {
+    const big = Buffer.alloc(3_000_001); for (let i = 0; i < big.length; i += 4) big.writeUInt32LE((i * 2654435761) >>> 0, Math.min(i, big.length - 4));
+    writeFileSync(join(home, "big.bin"), big);
+    const got = async (p, o) => { const parts = []; await L.readInParts(p, (b, size) => { parts.push(b); o?.part?.(parts.length, size); }, o); return Buffer.concat(parts); };
+    let sizes = new Set();
+    ok(big.equals(await got("/big.bin", { part: (_, s) => sizes.add(s) })) && [...sizes].join() === String(big.length), "in parts: every byte, in order, with the whole size");
+    writeFileSync(join(home, "none.txt"), "");
+    ok((await got("/none.txt")).length === 0 && (await reason(got("/not-there"))) === "not_found", "an empty file; one that isn't there is an error");
+    ok(big.equals(await got("/big.bin", { part: (n) => { if (n === 5) client.close(); } })), "the connection drops on the way: on from there once it's back, the same bytes");
+    ok((await reason(got("/big.bin", { part: (n) => { if (n === 3) writeFileSync(join(home, "big.bin"), big.subarray(1)); } }))) === "conflict", "changed on the way: an error, never half of each");
+    writeFileSync(join(home, "big.bin"), big);
+    const stop = new AbortController(); let after = 0;
+    ok((await reason(got("/big.bin", { signal: stop.signal, part: (n) => { if (n === 2) stop.abort(); if (n > 2) after++; } }))) === "stopped" && after === 0, "stopped: at once", after);
+    truncateSync(join(home, "big.bin"), READ_MAX + 1);
+    const said = await L.read("/big.bin").catch((e) => e), calls = [], call = conn.call;
+    conn.call = (m, p, ms) => { calls.push(m); return call(m, p, ms); };
+    const twice = await L.read("/big.bin").catch((e) => e);
+    conn.call = call;
+    ok(said.code === "too_large" && said.message === "too large to open here (64 MB)" && twice.code === "too_large" && !calls.includes("fs.read"), "too large to open: said with its size, and its bytes not asked for again", { said: said.message, calls });
+
+    const tree = join(home, "tree");
+    mkdirSync(join(tree, "a", "empty"), { recursive: true });
+    writeFileSync(join(tree, "a", "b.bin"), big);
+    writeFileSync(join(tree, ".hidden"), "h"); writeFileSync(join(tree, "zero"), ""); writeFileSync(join(tree, "caf\u00e9.txt"), "x\n");
+    writeFileSync(join(tree, "..\\up.txt"), "back"); writeFileSync(join(tree, "no.txt"), "secret"); chmodSync(join(tree, "no.txt"), 0);
+    symlinkSync(tree, join(tree, "round")); symlinkSync("/etc/hostname", join(tree, "out"));
+    const seen = [], z = await download(L, "/tree", true, { moved: (m) => seen.push({ ...m }) }), at = join(root, "t.zip");
+    writeFileSync(at, new Uint8Array(await z.blob.arrayBuffer()));
+    const inside = JSON.parse(execFileSync("python3", ["-I", "-c", "import zipfile,sys,json,hashlib\nz=zipfile.ZipFile(sys.argv[1])\nassert z.testzip() is None\nprint(json.dumps({i.filename:[i.file_size,hashlib.sha256(z.read(i)).hexdigest(),i.date_time[0]] for i in z.infolist()}))", at]).toString());
+    const root0 = process.getuid?.() === 0;
+    ok(z.name === "tree.zip" && Object.keys(inside).filter((x) => x !== "tree/no.txt").sort().join() === ["tree/", "tree/.hidden", "tree/.._up.txt", "tree/a/", "tree/a/b.bin", "tree/a/empty/", "tree/caf\u00e9.txt", "tree/zero"].sort().join(), "a folder's .zip: its files, hidden and empty ones too, names no unzip could take for a path elsewhere", Object.keys(inside));
+    ok(inside["tree/a/b.bin"][1] === createHash("sha256").update(big).digest("hex") && inside["tree/a/b.bin"][2] === new Date().getFullYear(), "\u2026with their bytes and times", inside["tree/a/b.bin"]);
+    ok(z.left === (root0 ? 2 : 3), "\u2026and says how many were left out: the links, and what can't be read", z.left);
+    ok(seen.at(-1).done === seen.at(-1).total - (root0 ? 0 : 1) && seen.at(-1).size >= big.length, "\u2026told how far it is", seen.at(-1));
+    ok((await reason(L.walk("/tree", { files: 3, bytes: 1e9 }))) === "too_large" && (await reason(L.walk("/tree", { files: 100, bytes: 1000 }))) === "too_large", "more files, or bytes, than one download takes: refused before any is read");
+  }
 } finally {
   clearInterval(pump);
   L.close();

@@ -9,7 +9,7 @@ import { addressOf } from "../../workspace/address";
 import { downloadButton, MIME, renderShownFile, type ShownFile } from "../../workspace/file-show";
 import { toast } from "./dom";
 import { md } from "./render";
-import { askFrame, type Released } from "./files";
+import { askFrame, filesTree, type Released } from "./files";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
 const folderOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
@@ -36,6 +36,30 @@ export function placeHead(o: { name: string; place: string; path: string; addres
 }
 /** A place's file's address, as shown and copied (null: the place has none). */
 export const placeAddress = (loc: FileLocation, path: string) => addressOf(loc, path);
+
+/** Download, for a file of a place that gives them in parts (null: it doesn't): how far it is on the button itself, and in
+ *  Files, where it's cancelled. `first`: done before it's read (what was typed, saved). */
+export function placeDownload(loc: FileLocation, path: string, first?: () => Promise<unknown>): HTMLButtonElement | null {
+  if (!loc.readInParts) return null;
+  const b = Object.assign(el("button", "host-dl", "Download"), { type: "button" });
+  b.onclick = async () => {
+    b.style.minWidth = `${b.offsetWidth}px`;
+    b.disabled = true;
+    try { await first?.(); await filesTree()?.download({ place: loc.id, path }, false, (x) => { b.textContent = `${Math.floor(100 * x)}%`; }); }
+    catch (e) { toast(`Not downloaded: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 6000); }
+    finally { b.disabled = false; b.textContent = "Download"; }
+  };
+  return b;
+}
+/** A file too large to show: said, with Download. */
+export function drawTooLarge(box: HTMLElement, loc: FileLocation, path: string, why: string) {
+  // (said already: its Download may be on its way)
+  if ((box.firstElementChild as HTMLElement | null)?.dataset.large === why) return;
+  const d = placeDownload(loc, path), p = el("div", "host-pdf");
+  p.dataset.large = why;
+  p.append(el("p", "muted place-large", `${why[0].toUpperCase()}${why.slice(1)}.`), ...(d ? [d] : []));
+  box.replaceChildren(p);
+}
 
 type FileHost = { text: () => string; flush: () => Promise<void>; leave?: () => Promise<boolean>; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
 
@@ -194,7 +218,7 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
   const draw = async () => {
     const n = ++drawing;
     let r: { bytes: Uint8Array };
-    try { r = await o.loc.read(o.path); } catch (e) { if (alive && n === drawing) { bytes = null; o.head.say(""); box.replaceChildren(el("p", "muted place-offline", `Couldn't read it: ${String((e as Error)?.message ?? e).slice(0, 200)}`)); } return; }
+    try { r = await o.loc.read(o.path); } catch (e) { if (alive && n === drawing) { bytes = null; o.head.say(""); if ((e as { code?: string })?.code === "too_large") drawTooLarge(box, o.loc, o.path, String((e as Error).message)); else box.replaceChildren(el("p", "muted place-offline", `Couldn't read it: ${String((e as Error)?.message ?? e).slice(0, 200)}`)); } return; }
     if (!alive || n !== drawing || (bytes && same(bytes, r.bytes))) return;
     bytes = r.bytes;
     const f: ShownFile = { path: o.path, name, bytes: r.bytes, mime: MIME[ext] ?? "application/octet-stream", size: r.bytes.length, mtime: 0 };

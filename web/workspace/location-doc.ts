@@ -37,7 +37,7 @@ import { copyPath } from "./copy-name";
 
 export type DocState =
   | { kind: "loading" }
-  | { kind: "gone"; why: string } // (no such file, or not text)
+  | { kind: "gone"; why: string; large?: true } // (no such file, or not text; or too large for its place to give whole)
   | { kind: "away"; why: string } // (couldn't be read: the location unreachable; Try again, or the next change)
   | { kind: "clean" } // (what's shown is what the file has)
   | { kind: "saving" }
@@ -173,7 +173,8 @@ export class LocationDoc {
     catch (e) {
       if (n !== this.readNo || !this.alive || (chosen && !chosen())) return false;
       if (missingErr(e)) { this.looked(null, asked); this.hear(); }
-      if (!missingErr(e)) this.set({ kind: "away", why: msg(e) });
+      if ((e as { code?: string })?.code === "too_large" && !this.base && !this.draft) this.set({ kind: "gone", why: msg(e), large: true });
+      else if (!missingErr(e)) this.set({ kind: "away", why: msg(e) });
       else if (this.unsaved()) { this.theirs = null; this.set({ kind: "conflict", why: "missing" }); }
       else { this.goneVersion = null; this.set({ kind: "gone", why: this.base ? "deleted or moved elsewhere" : msg(e) }); }
       this.lookAgain();
