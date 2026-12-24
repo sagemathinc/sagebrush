@@ -8910,25 +8910,79 @@ def _solve_poly_system(zs, names):
     return partial
 
 
-def _int_args(f, args):
+_INT_ALGORITHMS = ("maxima", "sympy", "giac", "libgiac", "fricas", "mathematica_free")
+
+
+def _int_options(args, kw):
+    """The arguments of integrate() after the integrand, in Sage's order:
+    the variable, the endpoints, algorithm and hold. Any other is refused."""
+    def integrate(v=None, a=None, b=None, algorithm=None, hold=False):
+        return v, a, b, algorithm, hold
+    try:
+        v, a, b, algorithm, hold = integrate(*args, **kw)
+    except TypeError as err:
+        raise TypeError(str(err).replace("_int_options.<locals>.", "")) from None
+    if algorithm is not None and algorithm not in _INT_ALGORITHMS:
+        raise ValueError("Unknown algorithm: %s" % (algorithm,))
+    return v, a, b, algorithm, hold
+
+
+def _int_args(f, v, a, b):
     """(f, variable name, a, b) from Sage's ways to ask: integrate(f, x),
     integrate(f, x, a, b), integrate(f, (x, a, b)), integrate(f)."""
     f = _expr(f)
-    a = b = None
-    if args and isinstance(args[0], (tuple, list)):
-        v, a, b = args[0]
-    elif len(args) == 3:
-        v, a, b = args
-    elif len(args) == 1:
-        v = args[0]
-    elif not args:
+    if isinstance(v, (tuple, list)) and a is None and b is None:
+        if len(v) == 1:
+            v = v[0]
+        elif len(v) == 3:
+            v, a, b = v
+        else:
+            raise TypeError("invalid input %s - please use variable, with or without two endpoints" % repr(v))
+    elif isinstance(v, (tuple, list)):
+        raise TypeError("the endpoints are given twice, or the variable is missing: %s" % repr(v))
+    if (a is None) != (b is None):
+        raise TypeError("only one endpoint was given!")
+    if v is None:
         names = f._names()
         if len(names) != 1:
             raise ValueError("specify the variable of integration")
         v = names[0]
-    else:
-        raise TypeError("integrate(f, x) or integrate(f, x, a, b)")
     return f, _var_name(v), a, b
+
+
+def _assumed_parameters(names, v):
+    """The assumed equalities a == value (or value == a) of the given names,
+    as replacements to make in this order, so that one may lead to the next
+    (a == b, b == 0); none for the integration variable v."""
+    rules = []
+    for r in _ASSUMPTIONS:
+        if not isinstance(r, Expression) or r._op()[0] != "rel:Eq":
+            continue
+        sides = [Expression(t) for t in r._op()[1:]]
+        for u, w in (sides, sides[::-1]):
+            if u._op()[0] == "symbol" and str(u) in names and v not in (str(u), *w._names()) and str(u) not in w._names():
+                rules.append((u, w))
+                break
+    return rules
+
+
+def _integrate_assumed(r, f, v, ends):
+    """The integral r of f, computed again at the assumed values of the
+    parameters when r has none there: x^(a + 1)/(a + 1) under a == -1."""
+    names = set(f._names()).union(*[e._names() for e in ends])
+    parts = [r, f] + ends
+    for u, w in _assumed_parameters(names, v):
+        try:
+            parts[1:] = [t.subs({u: w}) for t in parts[1:]]
+        except (ZeroDivisionError, ValueError):
+            return r   # (f itself has no value there)
+        try:
+            parts[0] = parts[0].subs({u: w})
+        except (ZeroDivisionError, ValueError):
+            parts[0] = None
+        if parts[0] is None or parts[0]._s in ("cu", "co"):
+            return integrate(parts[1], Expression(_sym_s(v)), *parts[2:])
+    return r
 
 
 def integrate(f, *args, **kw):
@@ -8952,14 +9006,35 @@ def integrate(f, *args, **kw):
         Traceback (most recent call last):
         ...
         ValueError: Integral is divergent.
+
+    The bounds may be given by keyword, both of them::
+
+        sage: integrate(x^2, x, a=0, b=1), integrate(x^2, x, 0, b=1)
+        (1/3, 1/3)
+        sage: integrate(x^2, x, a=0)
+        Traceback (most recent call last):
+        ...
+        TypeError: only one endpoint was given!
+
+    An assumed value of a parameter is used where the general answer has none::
+
+        sage: var('a'); assume(a == -1); integrate(x^a, x); forget()
+        a
+        log(x)
+
+    A derivative by a parameter goes under the integral sign::
+
+        sage: var('y'); integrate(sqrt(1 + y*x^4 + x^7), x).diff(y)
+        y
+        1/2*integrate(x^4/sqrt(x^7 + x^4*y + 1), x)
     """
     if _callable(f) or isinstance(f, _Piecewise):
         return f.integral(*args, **kw)
     from _sage_matrix import Vector
     if isinstance(f, Vector):
         return Vector(integrate(e, *args, **kw) for e in f)
-    hold = kw.pop("hold", False)
-    f, v, a, b = _int_args(f, args)
+    v, a, b, _, hold = _int_options(args, kw)
+    f, v, a, b = _int_args(f, v, a, b)
     if hold:
         # (the call itself, as the engine writes an integral it can't do)
         global _HELD
@@ -8967,7 +9042,8 @@ def integrate(f, *args, **kw):
         parts = [f._s, _sym_s(v)] + ([] if a is None else [_expr(a)._s, _expr(b)._s])
         return Expression("F9:integrate%d%s" % (len(parts), "".join("{%s}" % p for p in parts)))
     if a is None:
-        return _one("integrate", f._s, v)
+        r = _one("integrate", f._s, v)
+        return _integrate_assumed(r, f, v, []) if _ASSUMPTIONS else r
     a, b = _expr(a), _expr(b)
     # The two Fresnel half-line integrals are equal by rotation of the
     # Gaussian integral. A finite quadrature on a mapped tail aliases them.
@@ -8976,7 +9052,8 @@ def integrate(f, *args, **kw):
         rate = Expression(f._op()[1]) / Expression(_sym_s(v))**2
         if rate._s.startswith("n") and rate > 0:
             return (side[b._s] - side[a._s]) * (pi / (8 * rate)).sqrt()
-    return _one("integrate", f._s, v, a._s, b._s)
+    r = _one("integrate", f._s, v, a._s, b._s)
+    return _integrate_assumed(r, f, v, [a, b]) if _ASSUMPTIONS else r
 
 
 integral = integrate
@@ -9081,7 +9158,7 @@ def integrate_steps(f, *args):
         sage: integrate_steps(x*cos(x^2), x).result()  # sagebrush only
         1/2*sin(x^2)
     """
-    f, v, a, b = _int_args(f, args)
+    f, v, a, b = _int_args(f, *_int_options(args, {})[:3])
     rows = []
     rename = {}
     nice = ["u", "w", "t", "s", "r", "p", "q"]

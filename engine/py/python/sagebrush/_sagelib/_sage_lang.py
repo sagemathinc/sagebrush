@@ -2097,9 +2097,12 @@ class SymbolicFunction:
             sage: f(x) = x^2
             sage: f.integral(x), f.integral(x, 0, 3)
             (x |--> 1/3*x^3, 9)
+            sage: f.integral(x, a=0, b=3)  # sagebrush only
+            9
         """
-        from _sage_expr import integrate
-        definite = len(args) >= 3 or (args and isinstance(args[0], (tuple, list)))
+        from _sage_expr import _int_options, integrate
+        v, a = _int_options(args, kw)[:2]
+        definite = a is not None or isinstance(v, (tuple, list)) and len(v) == 3
         if self._vec:
             from _sage_matrix import Vector
             r = Vector(integrate(e, *args, **kw) for e in self._expr)

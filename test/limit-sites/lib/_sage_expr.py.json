@@ -4,6 +4,11 @@
   "owner": "symbolic engine",
   "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
  },
+ "lib/_sage_expr.py ::  :: _INT_ALGORITHMS = (\"maxima\", \"sympy\", \"giac\", \"libgiac\", \"fricas\", \"mathematica_free\") #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "The algorithm names integrate() takes, as in Sage 10.10 (any other is its ValueError); not a limit."
+ },
  "lib/_sage_expr.py ::  :: _MP_MAX_EXP = 4096 #0": {
   "class": "coverage",
   "owner": "sage kernel",
