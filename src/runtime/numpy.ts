@@ -33,6 +33,7 @@ import { zetaArray } from "./zeta";
 import * as OD from "./odeint";
 import { hyp1f1, hyperu, status as confluent } from "./hyp1f1";
 import * as RKO from "./rkode";
+import * as SG from "./signal";
 
 const { T, raise, tuple, typeName, NotImplemented } = Obj;
 
@@ -972,6 +973,11 @@ function castNum(dt: DType, v: number): number {
 }
 
 // ------------------------------------------------------------------ strided loops
+
+// Whether a is a whole dense array of dtype dt, for a loop over its data (signal.ts)
+function dense(a: any, dt: DType): a is NDArray {
+  return a instanceof NDArray && a.dt === dt && a.offset === 0 && a.isC() && a.data.length === a.size * (dt.cplx ? 2 : 1);
+}
 
 // Call f(physicalOffset, k) for every element in C order.
 function loop1(shape: number[], st: number[], off: number, f: (p: number, k: number) => void) {
@@ -10975,10 +10981,32 @@ newBuiltinModule("_numpy", (m) => {
   });
   M("__iter__", (a: NDArray) => {
     if (a.ndim === 0) raise(T.TypeError, "iteration over a 0-d array");
-    const items = new Array(a.shape[0]);
-    for (let i = 0; i < a.shape[0]; i++) items[i] = isS(a) ? strGetitem(a, i) : isO(a) ? objGetitem(a, i) : getitem(a, i);
-    return new O.ListIter(items);
+    return new ArrayIter(a);
   });
+  // (an array's iterator, Python's sequence iterator as NumPy's array_iter returns: a[i] is read when it is asked for, so
+  // a loop sees what it or anything else has written since)
+  class ArrayIter extends O.GetitemIter {
+    num: boolean;
+    constructor(a: NDArray) {
+      super(a, null);
+      this.num = !isS(a) && !isO(a);
+    }
+    $next(): any {
+      if (this.done) return Obj.DONE;
+      const a: NDArray = this.o, i = this.i;
+      // (the shape as it is now: a.shape = () leaves nothing to index, which ends it, as NumPy's IndexError does)
+      if (!(i < a.shape[0])) {
+        this.done = true;
+        // (the array let go at the end, as NumPy's iterator does)
+        this.o = null;
+        return Obj.DONE;
+      }
+      const v = this.num ? (a.shape.length === 1 ? pyScalarOf(a.dt, a.data, a.offset + i * a.strides[0]) : getitem(a, i))
+        : isS(a) ? strGetitem(a as any, i) : a.shape.length === 1 ? a.data[a.offset + i * a.strides[0]] : objGetitem(a as any, i);
+      this.i = i + 1;
+      return v;
+    }
+  }
   // (unpacking assignment from an exact 1-d real numeric ndarray of the targets' length, while ndarray's __iter__ is this
   // one: each element as that __iter__ makes it, getitem's scalar, without the item list and its iterator; the right-
   // hand side of an ODE, x, y, z = Y, #4276)
@@ -12988,6 +13016,41 @@ newBuiltinModule("_numpy", (m) => {
     }
     const out = empty(x.shape, x.dt);
     return zetaArray(x.data, q === null ? null : q.data, out.data, x.offset, q === null ? 0 : q.offset) ? out : null;
+  });
+  // The sample loops of np.convolve and scipy.signal (signal.ts), on dense arrays of one dtype from Python.
+  // (null: an empty operand, a dtype without a kernel, or integers past what a double sums exactly)
+  fn("_convolve_full", (a: NDArray, v: NDArray) => {
+    const dt = a.dt, real = dt === D.float64 || dt === D.float32, cplx = dt === D.complex128 || dt === D.complex64;
+    if (!dense(a, dt) || !dense(v, dt) || !v.size || !(real || cplx || dt.kind === "i" || dt.kind === "u")) return null;
+    if (!real && !cplx && !SG.exactProducts(a.data, v.data)) return null;
+    const out = empty([a.size + v.size - 1], dt);
+    (cplx ? SG.convolveComplex : SG.convolve)(a.data, v.data, out.data);
+    return out;
+  });
+  for (const [name, loops] of [
+    ["_lfilter", [SG.lfilter, SG.lfilterSingle, SG.lfilterComplex]],
+    ["_sosfilt", [SG.sosfilt, SG.sosfiltSingle, SG.sosfiltComplex]],
+  ] as [string, ((...xs: any[]) => void)[]][])
+    fn(name, (...xs: NDArray[]) => {
+      const x = xs[xs.length - 2], dt = x.dt, len = x.shape[x.ndim - 1];
+      const i = [D.float64, D.float32, D.complex128, D.complex64].indexOf(dt);
+      if (i < 0 || !xs.every((a) => dense(a, dt))) raise(T.TypeError, `${name} requires dense arrays of one inexact dtype`);
+      loops[Math.min(i, 2)](...xs.map((a) => a.data), len);
+      return null;
+    });
+  fn("_upfirdn_loop", (h: NDArray, x: NDArray, lead: number, n: number, up: number, down: number) => {
+    if (!cContig(h) || !cContig(x) || h.dt !== x.dt || !(x.dt.kind === "f" || x.dt.kind === "c")) raise(T.TypeError, "_upfirdn_loop requires C-contiguous arrays of one inexact dtype");
+    const out = empty([...x.shape.slice(0, -1), n], x.dt);
+    // (each one's own numbers: an array may be part of a longer one)
+    const k = x.dt.cplx ? 2 : 1, own = (a: NDArray) => a.data.subarray(k * a.offset, k * (a.offset + a.size));
+    if (out.size) SG.upfirdn(own(h), own(x), out.data, x.dt.cplx, x.shape[x.ndim - 1], lead, n, up, down);
+    return out;
+  });
+  fn("_running_median", (x: NDArray, width: number) => {
+    if (!dense(x, x.dt) || x.dt.cplx || width > x.size) raise(T.TypeError, "_running_median requires a dense real array");
+    const out = empty([x.size - width + 1], x.dt);
+    SG.runningMedian(x.data, width, out.data);
+    return out;
   });
   fn("_confluent", (name: string, a: NDArray, b: NDArray, x: NDArray) => {
     for (const col of [a, b, x]) {
