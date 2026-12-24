@@ -71,5 +71,7 @@ Z.<x,y> = PolynomialRing(ZZ, order="neglex")
 T(lambda: Z.ideal(x^2 + y^3, x*y).groebner_basis()); T(lambda: x in Z.ideal(2 + x))
 x = QQ["x,y"].gen()
 T(lambda: x.divides(RDF(2))); T(lambda: x.lcm(RDF(2))); T(lambda: x.quo_rem(RDF(2))); T(lambda: x % RDF(2)); T(lambda: x // RR(2))
-`), [...Array(9).fill("ZeroDivisionError"), "NotImplementedError", "NotImplementedError", "False", "2.0*x", "(0.5*x, 0)", "0", "0.500000000000000*x"]);
+`), [ // (a monomial with a zero divisor for its coefficient, 2 or 2*x over Z/4, is a basis, as in Sage)
+    "[2]", "False", "NotImplementedError", "[2*x]", "False", "NotImplementedError",
+    ...Array(3).fill("ZeroDivisionError"), "NotImplementedError", "NotImplementedError", "False", "2.0*x", "(0.5*x, 0)", "0", "0.500000000000000*x"]);
 });
