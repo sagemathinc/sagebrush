@@ -2020,9 +2020,9 @@ export function createNotebook(root, opts = {}) {
     const cls = cell.el.classList;
     // (a Run waiting behind another action: what the action before its own says (the one in flight: done; a reset after
     // a language switch: stale) doesn't clear its queued mark; its own action's queued, or an error (which never
-    // queues it), ends the wait, and is shown)
+    // queues it) or why it isn't run (a note), ends the wait, and is shown)
     if (cell.waitingRun) {
-      if (st.state === "stale" || st.state === "running" || st.state === "done") return;
+      if ((st.state === "stale" && !(st.why === "changed" && st.note)) || st.state === "running" || st.state === "done") return;
       cell.waitingRun = false;
     }
     clearProblem(cell);

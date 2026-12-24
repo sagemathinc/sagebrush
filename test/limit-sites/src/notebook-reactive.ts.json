@@ -4,15 +4,10 @@
   "owner": "remote compute",
   "reason": "The stale states the scheduler reports, \"budget\" among them (its automatic-run time budget); \"raised\" added, a Run all stopped below a failed R cell; \"changed\", a manual cell whose code was replaced and not run since. It refuses nothing."
  },
- "src/notebook-reactive.ts :: families :: const report = await this.execute(required, optional, budget, all, false, this.host.executeWave ? initialForget : null); #0": {
+ "src/notebook-reactive.ts :: families :: return this.withLeft(await this.execute(required, optional, budget, all, false, this.host.executeWave ? initialForget : null)); #0": {
   "class": "none",
   "owner": "remote compute",
   "reason": "The scheduler's existing automatic-run time budget, passed through a signature changed to carry a consent and the never-run cells a Run needs (pending); it refuses nothing."
- },
- "src/notebook-reactive.ts :: families :: private async execute(required: Set<string>, optional: string[], budget: number, all: boolean, followAgain = false, initialForget: { names: string[]; cells: string[] } | null = null): Promise<RunReport> { #0": {
-  "class": "none",
-  "owner": "remote compute",
-  "reason": "The scheduler's existing automatic-run time budget, passed through the wave plan's signatures and policy (the waves design r3); it refuses nothing."
  },
  "src/notebook-reactive.ts :: forgetFirst :: budget: number, all: boolean, followAgain: boolean): Promise<RunReport> { #0": {
   "class": "none",
@@ -110,5 +105,10 @@
   },
   "owner": "remote compute",
   "reason": "The scheduler's cache of run outputs: at most 5,000 entries. When it is full, the entries the action in progress doesn't use are dropped, and if every entry is in use a new output isn't kept (the remote check then refuses that send). It refuses no computation."
+ },
+ "src/notebook-reactive.ts :: withLeft :: private async execute(required: Set<string>, optional: string[], budget: number, all: boolean, followAgain = false, initialForget: { names: string[]; cells: string[] } | null = null): Promise<RunReport> { #0": {
+  "class": "none",
+  "owner": "remote compute",
+  "reason": "The scheduler's existing automatic-run time budget, passed through the wave plan's signatures and policy (the waves design r3); it refuses nothing."
  }
 }
