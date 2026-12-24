@@ -152,8 +152,13 @@ export class Editor {
     return T;
   }
   load(v: string) { this.stop(); this.spots.clear(); this.pasteBar(null); this.undos = []; this.redos = []; v = this.ends(v); this.m.T = v; this.m.a = this.m.f = v.length; this.m.pend = this.m.slot = this.m.born = this.m.rule = null; this.m.norm(); this.draw(); this.menu(null); }
-  /** Puts Markdown in place of the selection, as a paste does. */
-  insert(text: string) { if (this.ta) this.rawCut(this.m.lo, this.m.hi, text); else this.edit("paste", (m) => m.paste(text)); }
+  /** Puts Markdown in place of the selection, as a paste does; `own`: in a paragraph of its own (a picture, never in a
+   *  heading, nor after a backslash that would undo it). */
+  insert(text: string, own = false) {
+    if (!this.ta) return this.edit("paste", (m) => m.paste(text, own));
+    const { lo, hi, T } = this.m, s = T.slice(0, lo), e = T.slice(hi);
+    this.rawCut(lo, hi, own ? (!s || s.endsWith("\n\n") ? "" : s.endsWith("\n") ? "\n" : "\n\n") + text + (!e || e.startsWith("\n\n") ? "" : e.startsWith("\n") ? "\n" : "\n\n") : text);
+  }
   /** The whole text as it was changed elsewhere (an agent, the file on disk): one step, which can be undone here like any
    *  other. Never into an input method's work: when that is done. */
   setFromOutside(v: string) { if (this.comp) this.later = v; else if (v !== this.value) this.whole("outside", v, true); }
@@ -213,7 +218,7 @@ export class Editor {
   }
   moved(s, del, ins) { for (const o of this.spots) if (o.p > s) o.p = o.p >= s + del ? o.p + ins - del : s + ins; }
   time(ms) { const s = this.stats; s.last = ms; s.max = Math.max(s.max, ms); s.n++; }
-  back(from, to, undo) {
+  back(from, to, undo, quiet = false) { // (`quiet`: another change follows at once, and the page is told of the two as one)
     const u = from.pop();
     if (!u) return;
     const m = this.m, [x, y] = undo ? [u.ins, u.del] : [u.del, u.ins];
@@ -225,7 +230,9 @@ export class Editor {
     to.push(u);
     this.moved(u.s, x.length, y.length);
     this.pasteBar(null);
-    this.draw(); this.show();
+    this.draw();
+    if (quiet) return;
+    this.show();
     this.o.onChange?.(this.value); this.o.onSelect?.(this); this.menu();
   }
   /** Does what the menu's item or the key `k` says (Model.act), as one step; in the source too. */
@@ -846,7 +853,7 @@ export class Editor {
       const g = !e.shiftKey && m.f === (d > 0 ? m.ce(L) : m.cs(L)) && (L.type !== "cell" || m.leaves[L.leaf + d]?.type !== "cell") && m.slotAt(L, d);
       if (g) return this.toSlot(g);
       const p = m.step(m.f, d), at = p === m.f;
-      if (at && this.o.onEdge?.(d)) return;
+      if (at && !e.shiftKey && this.o.onEdge?.(d)) return;
       return e.shiftKey ? this.go(m.a, p) : this.go(p);
     }
     if ((k === "ArrowUp" || k === "ArrowDown") && !mod && !e.altKey && !e.ctrlKey) return this.vertical(e, k === "ArrowDown" ? 1 : -1);
@@ -930,20 +937,21 @@ export class Editor {
       const was = this.m.T, spot = this.spot();
       const md = await this.stored(new Blob([p.text], { type: "text/plain" }), { language: p.lang });
       if (redo) { // (what was pasted stays until the file is there, and if it was edited meanwhile)
-        if (md !== null && this.m.T === was && this.undos.at(-1) === p.step) { this.undo(); this.putIn(as, p, (m) => m.paste(md)); this.focus(); }
+        if (md !== null && this.m.T === was && this.undos.at(-1) === p.step) { this.back(this.undos, this.redos, true, true); this.putIn(as, p, (m) => m.paste(md), true); this.focus(); }
       } else if (md !== null) this.putAt(spot, md);
       else if (this.spots.has(spot)) this.putAt(spot, p.text); // (no file: the text itself, not nothing)
       this.spots.delete(spot);
       return;
     }
-    if (redo) { if (this.undos.at(-1) !== p.step) return this.pasteBar(null); this.undo(); }
-    this.putIn(as, p, (m) => (as === "code" ? m.pasteCode(p.text, p.lang) : m.paste(as === "rich" ? p.md : p.text)));
+    if (redo) { if (this.undos.at(-1) !== p.step) return this.pasteBar(null); this.back(this.undos, this.redos, true, true); }
+    this.putIn(as, p, (m) => (as === "code" ? m.pasteCode(p.text, p.lang) : m.paste(as === "rich" ? p.md : p.text)), redo);
     if (redo) this.focus();
   }
   // (with the step that takes it back: nothing else may be undone to put it in another way)
-  putIn(as, p, op) {
+  putIn(as, p, op, redo = false) {
     const last = this.undos.at(-1);
     this.edit("paste", op);
+    if (redo && this.undos.at(-1) === last) this.o.onChange?.(this.value); // (nothing put in: but what was there is gone)
     p.step = this.undos.at(-1);
     this.pasteBar(p.step !== last && (p.n > 1 || as === "rich" || as === "file" || p.text.length > 400) ? as : null, p);
   }
@@ -1036,7 +1044,7 @@ export class Editor {
         else if (mod && e.shiftKey && k === "m") { e.preventDefault(); this.setRaw(false); }
         else if (this.o.onKey?.(e, this)) e.preventDefault();
         else if (e.key === "Escape" && this.bar) { e.preventDefault(); this.pasteBar(null); }
-        else { const to = command(e); if (to) { e.preventDefault(); this.act(to); } }
+        else { const to = command(e), d = to ? 0 : this.rawEdge(e); if (to) { e.preventDefault(); this.act(to); } else if (d && this.o.onEdge?.(d)) e.preventDefault(); }
       };
       const files = (e, d) => { if (d?.files.length && !d.getData("text/plain")) { e.preventDefault(); keep(); this.pasted(d); } };
       ta.onpaste = (e) => files(e, e.clipboardData);
@@ -1055,6 +1063,16 @@ export class Editor {
       if (had) this.focus();
     }
     this.o.onMode?.(on);
+  }
+  // (an arrow that has nowhere to go in the source: before its start, after its end, above its first line or below its last)
+  rawEdge(e): -1 | 0 | 1 {
+    const { ta, m } = this, d = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key] as -1 | 1 | undefined, p = ta.selectionStart;
+    if (!d || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || p !== ta.selectionEnd) return 0;
+    const end = d > 0 ? m.T.length : 0;
+    if (p === end) return d;
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight" || m.T.slice(Math.min(p, end), Math.max(p, end)).includes("\n")) return 0;
+    const at = (k) => { const r = document.createRange(); r.setStart(this.hl.firstChild, k); r.collapse(true); return r.getClientRects()[0]; }, x = at(p), y = at(end);
+    return x && y && Math.abs(x.top - y.top) < x.height / 2 ? d : 0;
   }
   readRaw() {
     const { ta, m } = this;

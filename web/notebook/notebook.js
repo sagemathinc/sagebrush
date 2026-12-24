@@ -3383,6 +3383,7 @@ export function createNotebook(root, opts = {}) {
     if (trash.length > 50) trash.shift();
     if (comp?.cell === cell) closeCompleter();
     cell.el.remove();
+    dropNew(cell);
     runOver(cell); // (a deleted cell's run, queued or under way, no longer counts)
     if (active === cell) activate(null);
     if (!cells().length) addCell("", null, true);
@@ -3796,20 +3797,20 @@ export function createNotebook(root, opts = {}) {
       const b = cell.blocks, f = b?.field;
       if (!b || b.editor) continue;
       const text = cell.ta.value; // (a block left drops an empty one at its end: the text stays as it was written)
-      const on = f && document.activeElement === f, back = on && f.selectionDirection === "backward", at = on && [f.selectionStart, f.selectionEnd].map((p) => b.fieldOffset + p);
+      const at = f && document.activeElement === f && b.caretIn(text), past = b.past;
       closeBlocks(cell);
       if (cell.ta.value !== text) { setText(cell, text); cell.ta.dispatchEvent(new Event("input")); }
-      if (openBlocks(cell) && at) cell.blocks.focus({ a: at[back ? 1 : 0], f: at[back ? 0 : 1] });
+      if (openBlocks(cell, past) && at) cell.blocks.focus(at);
     }
   }
-  function openNew(cell, module) {
+  function openNew(cell, module, past) {
     // (a cell deleted, or another notebook shown: its editor listens to nothing more)
     for (const c of mdNew) if (!c.el.isConnected) closeBlocks(c);
     const b = module.open({
-      value: cell.ta.value,
+      value: cell.ta.value, past, locked,
       placeholder: "Text: Markdown, with math: $x^2$",
       onChange: (v, how) => {
-        if (locked()) { queueMicrotask(() => { if (cell.blocks === b && b.value !== cell.ta.value) b.refuse(cell.ta.value); }); return; }
+        if (locked() || how.refused) { queueMicrotask(() => { if (cell.blocks === b && b.value !== cell.ta.value) b.refuse(cell.ta.value); }); return; }
         store?.inputJournal?.typed(how, cell.id, b.editor.m.f);
         typed = true; cell.blocksText = v; setText(cell, v); cell.ta.dispatchEvent(new Event("input"));
       },
@@ -3824,9 +3825,9 @@ export function createNotebook(root, opts = {}) {
     return b;
   }
   const ensureBlocks = (cell) => (cell.type === "markdown" && !cell.el.classList.contains("rendered") && cell.el.isConnected ? openBlocks(cell) : cell.blocks);
-  function openBlocks(cell) {
+  function openBlocks(cell, past) {
     if (cell.blocks || locked()) return cell.blocks;
-    const module = newEditor(), b = module ? openNew(cell, module) : new BlockEditor(cell.ta.value, {
+    const module = newEditor(), b = module ? openNew(cell, module, past) : new BlockEditor(cell.ta.value, {
       render: (src) => renderMarkdown(src, { highlight: mdHighlight, attachments: cell.attachments, fileImage, fileFolder, pixels, remote: remotePictures(), cocalcBlobs, myst: mystFor(cell, true) }),
       typeset: (el) => typesetMath(el),
       highlight: (src) => highlightMarkdown(src, isSage()),
@@ -3837,6 +3838,12 @@ export function createNotebook(root, opts = {}) {
       // (read-only (setReadOnly, an edit lock): nothing typed is taken, the blocks shown as the cell's text again)
       onChange: (v) => {
         if (locked()) { queueMicrotask(() => { if (cell.blocks && cell.blocks.value !== cell.ta.value) cell.blocks.value = cell.ta.value; }); return; }
+        if (mdLoading && !mdModule) { // (the new editor on its way: its Undo goes back through what is typed until then)
+          const p = (b.past ??= []);
+          if (p.at(-1) !== cell.ta.value) p.push(cell.ta.value);
+          p.push(v);
+          if (p.length > 200) p.splice(0, p.length - 200);
+        }
         typed = true; cell.blocksText = v; setText(cell, v); cell.ta.dispatchEvent(new Event("input"));
       },
       onKey: (e) => mdKey(cell, e),
@@ -3849,6 +3856,8 @@ export function createNotebook(root, opts = {}) {
     cell.el.classList.add("blocks");
     return b;
   }
+  // (a cell taken off the page: its new editor listens to nothing more, its menu gone; undelete opens it again)
+  const dropNew = (cell) => { if (mdNew.has(cell)) closeBlocks(cell); };
   function closeBlocks(cell) {
     if (!cell.blocks) return;
     if (mdNew.delete(cell)) cell.blocks.destroy();
@@ -5082,6 +5091,7 @@ export function createNotebook(root, opts = {}) {
       if (keep) { dirty = true; continue; }
       if (active === c) activate(null);
       c.el.remove();
+      dropNew(c);
       runOver(c); // (a cell gone with its run queued or under way: that run no longer counts)
     }
     // kept cells go back after the cell they followed here
@@ -5208,6 +5218,7 @@ export function createNotebook(root, opts = {}) {
       if (agent) store?.inputJournal?.agent(agent, cell.id, cell.ta.value, "");
       if (active === cell) activate(null);
       cell.el.remove();
+      dropNew(cell);
       runOver(cell);
       if (cell.type === "code") removed.push(id);
     }
