@@ -1,0 +1,7 @@
+{
+ "engine/sym/src/func.rs :: formal_name :: let builtin = matches!(n, \"exp\" | \"sqrt\" | \"diff\" | \"derivative\" | \"integrate\" | \"limit\") || Fun::from_name(n).is_some(); #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "the name of the symbolic limit function, in the list of the built-in names a formal function is marked for; refuses nothing"
+ }
+}
