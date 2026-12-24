@@ -197,7 +197,7 @@ try {
 
   // ---- the same shell in another browser (stood in for at the host): one of them is in use
   {
-    const other = { id: "other", key: "other-key", got: [], notify: (m, p) => { other.got.push([m, p]); return true; }, onClose: () => {} };
+    const other = { id: "other", key: Buffer.alloc(32, 7).toString("base64url"), got: [], notify: (m, p) => { other.got.push([m, p]); return true; }, onClose: () => {} };
     const typedBy = [], input = H.terms.input;
     H.terms.input = function (v, id, data, ...r) { typedBy.push([v.id, Buffer.from(data).toString()]); return input.call(this, v, id, data, ...r); };
     const answers = () => typedBy.filter(([v, d]) => v !== "other" && /\x1b\[\d+;\d+R/.test(d)).length, size = () => { const t = H.terms.terms.get("main"); return `${t.size.cols}x${t.size.rows}`; };
@@ -256,9 +256,11 @@ try {
   await line("echo st=$KEPT.");
   ok("HT-back-same", await has(/^st=present\./m), "…the same one", await ev(text));
   await reload();
-  await until(`!!${row}`, 15000);
-  await ev(`(${row}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 100, clientY: 300 })), true)`);
-  await until(`!!${here1}`, 5000);
+  // (offered once the host is connected again)
+  for (let i = 0; i < 30 && !(await ev(`!!${here1}`)); i++) {
+    await ev(`(${row}?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 100, clientY: 300 })), true)`);
+    await sleep(400);
+  }
   await press(`(${here1}.closest('button') ?? ${here1})`);
   await until(`!!${D}?.querySelector('.ht-body')`, 15000);
   await has(/^st=present\./m);
@@ -284,7 +286,7 @@ try {
   ok("HT-new", (await pid()) !== first && (await ev(said)) === "", "New shell starts one", await ev(text));
   {
     // (End pressed on a slow link; meanwhile that shell ended and another browser started the next: that one goes on)
-    const other = { id: "other", key: "other-key", notify: () => true, onClose: () => {} }, run = () => H.terms.terms.get("main")?.run, was = run();
+    const other = { id: "other", key: Buffer.alloc(32, 7).toString("base64url"), notify: () => true, onClose: () => {} }, run = () => H.terms.terms.get("main")?.run, was = run();
     link.ms = 1200;
     await more("End this shell");
     await sleep(200);
