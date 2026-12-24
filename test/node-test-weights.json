@@ -778,6 +778,7 @@
  "dist/test/scipy-signal-backlog.test.js": 195.9,
  "dist/test/scipy-signal-ties.test.js": 23.2,
  "dist/test/scipy-signal.test.js": 173.2,
+ "dist/test/scipy-sparse-backlog.test.js": 125.6,
  "dist/test/scipy-spatial.test.js": 14.8,
  "dist/test/scipy-special.test.js": 92.8,
  "dist/test/scipy-stats-fastpath.test.js": 31.0,

@@ -243,15 +243,16 @@ export const LATEX_LAZY_CAPS = {
   //  measured + 64)
   //  71,293 / 26,959: Dec 23, turned and stretched nodes, where pos= lies on a path, xcolor's cmyk olive; a node's text
   //  measured and LaTeX's picture environment, moved here from the main group (71,229 / 26,895 measured + 64)
-  //  Dec 23: rounded corners (71,885 / 27,108 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 71949, gzip: 27172 },
+  //  Dec 23: rounded corners, styles with their own tips (74,531 / 28,420 measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 74595, gzip: 28484 },
   // (journal classes' front matter: engine/frontmatter.mjs, the worker's, fetched when a document's class is revtex,
   //  aastex or elsarticle; lazy: an article never pays for it. 8,972 / 3,498: Dec 18 2026, the review's third round:
   //  8,908 / 3,434 measured with bun 1.4.4 + 64 (the review's measurements have equalled these))
   // (Dec 22 2026: 9,399 / 3,673 measured + 64)
   //  Dec 23: IEEEtran's authors and title notes, out of the main group (12,896 / 5,026 measured + 64)
   //  Dec 24: the \footnotes of IEEEtran's one-column titles (14,155 / 5,523 measured + 64)
-  FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 14219, gzip: 5587 },
+  //  Dec 24: the title block's citations in the order it prints them (14,656 / 5,726 measured + 64)
+  FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 14720, gzip: 5790 },
   // (the math fix-ups: engine/mathfix.mjs, macros and column specifications for what KaTeX lacks, the worker's, fetched
   //  when a document has a formula KaTeX can't draw as written (Dec 18 2026, latex-math slice C): 1,518 / 732 measured
   //  + 64; lazy: a document whose formulas KaTeX draws as they are never pays for it)
@@ -264,7 +265,15 @@ export const LATEX_LAZY_CAPS = {
   //  OT1/T1/OML letters and digits; the slots' parsing, classes, series and shapes here, not in the main group): 4,372 / 1,961 measured + 64)
   //  5,390 / 2,374: Dec 20, Codex round 2 (an OT1 \mathalpha letter in a math alphabet's argument made the bare letter
   //  the alphabet draws): 5,326 / 2,310 measured + 64 (the shipped build, Bun 1.4.4; gzip by Node's zlib, as the budget test)
-  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 5390, gzip: 2374 },
+  //  7,243 / 2,844: Dec 18, the physics package's commands, \textsc, \nicefrac, \uppercase of letters and an alphabet
+  //  in another (latex-math PR 2): 7,179 / 2,780 measured + 64)
+  //  7,571 / 2,976: Dec 18, Codex round 1 on #18132 (bounded nesting, a document's own alphabet, siunitx's \qty{..},
+  //  the starred forms): 7,507 / 2,912 measured + 64)
+  //  7,663 / 3,021: Dec 18, Codex round 2 on #18132 (siunitx's \qty[options]{..}; \nicefrac's font): 7,599 / 2,957
+  //  measured + 64)
+  //  7,663 / 3,034: Dec 22, the physics fix-ups re-measured: 7,599 / 2,970 measured + 64, Node's gzip)
+  //  9,694 / 3,879: Dec 24, both together (the document's symbols and the physics fix-ups): 9,630 / 3,815 measured + 64)
+  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 9694, gzip: 3879 },
   // (geometry's options read into the document's page: engine/geometry.mjs, the worker's, fetched when a document loads
   //  geometry (#19956, moved out of the main group). 4,562 / 2,019: Dec 20 2026,
   //  4,498 raw (bun 1.4.5 build) / 1,955 gzip (Node v26 zlib, level 9) measured + 64)
@@ -332,7 +341,8 @@ export const LATEX_LAZY_CAPS = {
   //  14,749 / 5,987 measured (bun 1.4.4, Node v24's zlib), + 64)
   // (20,289 / 8,276: Dec 24 2026, natbib labels by style for a bibliography made from a .bib: 20,225 / 8,212 measured
   //  (bun 1.4.4, Node v26's zlib), + 64)
-  BIB: { label: "the LaTeX .bib chunk", raw: 20289, gzip: 8276 },
+  // (21,297 / 8,843: Dec 24 2026, the list as cited for the styles that do so: 21,233 / 8,779 measured, + 64)
+  BIB: { label: "the LaTeX .bib chunk", raw: 21297, gzip: 8843 },
   // (TeX Live's package and class names and LaTeX's documented command names, web/latex/tex-names.ts: the worker's,
   //  fetched when a document loads a package the preview doesn't list or uses a command it doesn't know; names only,
   //  with engine/classify.mjs. 96,791 / 36,027: Dec 7 2026, 96,727 / 35,963 measured, + 64)
