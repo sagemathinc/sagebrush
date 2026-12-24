@@ -321,8 +321,10 @@ try {
   await P.ev(`document.querySelector('#delegate').click()`);
   await P.until(`!!document.querySelector('dialog.sheet[open]')`);
   await shot("5-sheet");
+  const buttons = await P.ev(`[...document.querySelectorAll('dialog.sheet[open] menu button')].map((b) => getComputedStyle(b).borderRadius + ' ' + getComputedStyle(b).borderStyle)`);
+  ok(buttons.join() === "8px solid,8px solid", "the dialog's buttons: the page's own look", buttons);
   const sheet = await P.ev(`(() => { const d = document.querySelector('dialog.sheet[open]'), r = d.querySelector('#delegate-run'); return { editors: d.querySelectorAll('textarea').length, title: d.querySelector('h3').textContent, about: d.querySelector('.about').textContent, task: d.querySelector('#delegate-task').textContent, folded: !d.querySelector('details.options').open, runOff: r.disabled && !r.checked, runNote: r.closest('.field').querySelector('small').textContent, threadRuns: !!document.querySelector('.sbag-bar .chip')?.title.includes('may run code'), where: d.textContent.includes('This computer'), submit: d.querySelector('button[type=submit]').textContent }; })()`);
-  ok(sheet.editors === 0 && sheet.title === "Run this as a task?" && /in the background/.test(sheet.about) && /Your files don't change until you merge/.test(sheet.about) && sheet.task === "Tidy these notes" && sheet.submit === "Run in background", "the dialog: no editor, says it runs in the background and comes back as a proposal, names the task by its first line; Run in background", sheet);
+  ok(sheet.editors === 0 && sheet.title === "Run this as a task?" && /in the background/.test(sheet.about) && /Your files don't change until you merge/.test(sheet.about) && sheet.task === "Tidy these notes\nand number the sections." && sheet.submit === "Run in background", "the dialog: no editor, says it runs in the background and comes back as a proposal, shows the whole task; Run in background", sheet);
   ok(sheet.folded && sheet.where && sheet.threadRuns && sheet.runOff && sheet.runNote === "Running code in a delegated task isn't available yet.", "the options folded: Where (this computer) and May run code, off and disabled while running code in a task isn't available (#1612)", sheet);
   ok((await P.ev(`!document.querySelector('dialog.sheet[open] .runs-here') && !document.querySelector('dialog.sheet[open]').textContent.includes('It may run code')`)), "an agent that can't run a task's code: nothing says it may");
   await P.ev(`document.querySelector('dialog.sheet[open] button[type=submit]').click()`);
@@ -340,6 +342,11 @@ try {
   ok(start && start.title === "Tidy these notes" && start.prompt === "Tidy these notes\nand number the sections." && start.target === "local" && start.run === false && start.docs.length === 1 && start.docs[0].path === "work/notes.txt" && start.docs[0].kind === "file" && start.docs[0].content === "alpha\n", "Run in background: tasks.start with the message box's text as the task, its first line as the title, its document's text from the workspace, target local, May run code off", start);
   await P.until(`!document.querySelector('dialog.sheet[open]') && !!document.querySelector('#task-view')?.offsetParent`);
   ok((await P.ev(`document.querySelector('#task-view h2').textContent`)) === "Tidy these notes" && (await P.composer()) === "", "started: the new task's view shown, the composer emptied");
+  const askedNow = () => P.ev(`[...document.querySelectorAll('#task-view > .asked, #task-view > .turn')].map((e) => e.matches('.asked') ? e.textContent : 'TURN')`);
+  ok(JSON.stringify(await askedNow()) === JSON.stringify(["Tidy these notes\nand number the sections."]), "started: the whole request in the task's view, as typed", await askedNow());
+  // (its buttons are the page's, in the column with the rest)
+  const look = await P.ev(`(() => { const b = document.querySelector('#delegate-steer'), s = getComputedStyle(b), x = (e) => Math.round(e.getBoundingClientRect().x); return { radius: s.borderRadius, border: s.borderStyle, x: x(b), head: x(document.querySelector('#task-view .task-head')) }; })()`);
+  ok(look.radius === "8px" && look.border === "solid" && look.x === look.head, "a working task's button: the page's own look, in line with the heading", look);
 
   // ---- Stop and tell Claude… (a working task): Stop, then Resume with the person's note (tasks.stop, tasks.resume
   //      {task, note}); an empty note is said and nothing sent; an agent that refuses notes (before 0.8.13) is said so,
@@ -366,6 +373,10 @@ try {
   await P.until(`document.querySelector('#task-view .task-head .chip')?.textContent === 'Working' && document.querySelector('#task-view .steer-form').hidden`, 10000).catch(() => {});
   const sOrder = H.got.slice(s0).filter((m) => m.method === "tasks.stop" || m.method === "tasks.resume").map((m) => m.method + (m.params.note !== undefined ? ":" + m.params.note : ""));
   ok(JSON.stringify(sOrder) === JSON.stringify(["tasks.stop", "tasks.resume:Use the second dataset instead."]) && H.resumes[0].note === "Use the second dataset instead.", "Stop and send: the task stopped, then resumed with the note as typed; working again, the box closed", { order: sOrder, sv: await steerUi() });
+  H.emit(tid, { type: "turn_started" });
+  await P.until(`document.querySelectorAll('#task-view > .turn').length === 2`, 5000).catch(() => {});
+  ok(JSON.stringify(await askedNow()) === JSON.stringify(["Tidy these notes\nand number the sections.", "TURN", "Use the second dataset instead.", "TURN"]), "the note sent is in the task's view too, after the turn it stopped", await askedNow());
+  await shot("3b-asked");
   // (an agent before 0.8.13: the note refused, said, and the task, stopped, resumed without it)
   H.noNotes = true;
   await P.ev(`document.querySelector('#delegate-steer').click()`);
@@ -416,6 +427,10 @@ try {
   await P.until(`document.querySelectorAll('#tasks .task').length === ${before?.length ?? -1}`, 10000).catch(() => {});
   u = await ui();
   ok(H.grant?.delegate === true && H.changes.length > n0 && H.changes.slice(n0).every((g) => g?.delegate === true) && u.sw === "Tasks: on" && same(u.tasks, before) && u.dialogs.length === 0, "#1622: a reload of the page reconnects with Delegate on again (no confirmation, never off in between, so no task is stopped), and its tasks are listed as before", { changes: H.changes.slice(n0).map((g) => g?.delegate ?? null), before, after: u.tasks, sw: u.sw, delegate: H.grant?.delegate });
+  await P.ev(`document.querySelector('#tasks .task[data-task="${tid}"]').click()`);
+  await P.until(`document.querySelectorAll('#task-view > .turn').length === 2`, 5000).catch(() => {});
+  ok((await askedNow()).join("|") === "Tidy these notes\nand number the sections.|TURN|Use the second dataset instead.|TURN", "after a reload: what was asked is still in the task's view", await askedNow());
+  await P.ev(`document.querySelector('#task-view .task-head .link').click()`);
   await P.ev(`(localStorage.setItem('__sbnoretry', '1'), true)`);
   H.sock.close(1011, "gone");
   await P.until(`document.querySelector('#connect').textContent !== 'Connected'`, 10000);
@@ -427,13 +442,13 @@ try {
   await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000);
   ok(!(await P.ev(`document.querySelector('#tasks').classList.contains('away')`)), "#1622: connected again: the list is the agent's own again, its tasks open");
 
-  // ---- the next UI: the same switch, Task… and tasks (the list without its heading); a task opened from Home, where
+  // ---- the next UI: the same switch, Task… and tasks (the list under its heading); a task opened from Home, where
   //      the chat isn't shown: its view in the chat's place
   await P.navigate(`${site}/agents/?ui=next&chat`);
   await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000).catch(() => {});
   u = await ui();
   const heading = () => P.ev(`(() => { const h = document.querySelector('#tasks .tasks-h'); return !!h && h.offsetParent !== null; })()`);
-  ok(u.sw === "Tasks: on" && u.btn && same(u.tasks, before) && !(await heading()), "the next UI: the Tasks switch, Task… and the tasks are shown, with no Tasks heading", { u, before });
+  ok(u.sw === "Tasks: on" && u.btn && same(u.tasks, before) && (await heading()), "the next UI: the Tasks switch, Task… and the tasks are shown, under their heading", { u, before });
   await P.ev(`document.querySelector('#brand').click()`);
   await P.until(`document.body.classList.contains('file-main')`, 10000).catch(() => {});
   await P.ev(`document.querySelector('#tasks .task[data-task="${A.task}"]').click()`);
@@ -508,6 +523,44 @@ try {
   await P.navigate(`${site}/agents/?ui=classic`);
   await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000);
   ok(await heading(), "the classic page: the tasks under their heading, as before");
+
+  // ---- many finished tasks: the chats keep their room; the finished behind a line, the rest under a heading that folds
+  await P.navigate(`${site}/agents/?ui=next&chat`);
+  await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000);
+  const old = [];
+  for (let i = 1; i <= 14; i++) old.push(await H.addTask({ title: `Old task ${i}`, status: i % 2 ? "merged" : "closed" }));
+  await P.until(`document.querySelectorAll('#tasks button.task').length === ${(before?.length ?? 0) + 14}`, 10000).catch(() => {});
+  await P.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 717, deviceScaleFactor: 1, mobile: false });
+  const room = () => P.ev(`(() => { const r = (q) => { const e = document.querySelector(q); return e ? Math.round(e.getBoundingClientRect().height) : null; }; const t = document.querySelector('#threads .thread.on').getBoundingClientRect(); const at = document.elementFromPoint(t.x + 20, t.y + t.height / 2); return { threads: r('#threads'), tasks: r('#tasks'), section: r('#side-agents'), chat: !!at?.closest('#threads .thread.on'), rows: [...document.querySelectorAll('#tasks button.task')].filter((b) => b.checkVisibility()).length, line: document.querySelector('#tasks summary')?.textContent, head: document.querySelector('#tasks .tasks-h').textContent }; })()`);
+  const over = [...H.tasks.values()].filter((t) => t.status === "merged" || t.status === "closed").length;
+  const shut = await room();
+  await shot("7-many");
+  await P.ev(`document.querySelector('#tasks summary')?.click()`);
+  const opened1 = await room();
+  await shot("7-many-open");
+  ok(shut.chat && opened1.chat && opened1.threads >= 60 && opened1.tasks >= 100 && shut.line === `${over} finished` && shut.rows === H.tasks.size - over && opened1.rows === H.tasks.size, "many finished tasks: behind a line that opens, and the chats keep their room either way", { shut, opened1, over });
+  await P.ev(`document.querySelector('#tasks .tasks-h').click()`);
+  const foldedNow = await room();
+  await P.reload();
+  await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${(before?.length ?? 0) + 14}`, 20000);
+  const foldedStill = await room();
+  await P.ev(`document.querySelector('#tasks .tasks-h').click()`);
+  ok(foldedNow.rows === 0 && foldedNow.head === `Tasks (${H.tasks.size})` && foldedStill.rows === 0 && (await room()).head === "Tasks", "the Tasks heading folds its list to a line with their number, also after a reload, and opens it again", { foldedNow, foldedStill });
+  // (an open file beside the chat, the agent working: Send on the row's one line, at its right end; Task… an icon)
+  for (const path of ["/work", "/work/notes.txt"]) {
+    const q = `#side-files .ft-row[data-place="browser"][data-path="${path}"]`;
+    await P.until(`!!document.querySelector(${JSON.stringify(q)})`, 10000).catch(() => {});
+    if (!(await P.ev(`!!document.querySelector('#side-files .ft-row[data-path="/work/notes.txt"]')`)) || path !== "/work") await P.ev(`document.querySelector(${JSON.stringify(q)})?.click()`);
+  }
+  await P.until(`document.body.classList.contains('has-artifact')`, 10000).catch(() => {});
+  const rowNow = () => P.ev(`(() => { document.body.style.setProperty('--sb-side-w', '272px'); document.body.style.setProperty('--sb-pane-w', '588px'); const s = document.querySelector('#stop'); s.hidden = false; const m = document.querySelector('#send-mode'), was = m.textContent; m.textContent = 'Send now'; const r = (q) => document.querySelector(q).getBoundingClientRect(), row = r('.composer .row'), send = r('#send'), d = document.querySelector('#delegate'); const out = { width: Math.round(r('.composer').width), oneLine: Math.abs((r('#stop').y + r('#stop').height / 2) - (send.y + send.height / 2)) < 3, right: Math.round(row.right - send.right), task: Math.round(r('#delegate').width), name: d.ariaLabel }; return out; })()`);
+  const rowAt = await rowNow();
+  await shot("8-row");
+  ok(rowAt.width < 400 && rowAt.oneLine && rowAt.right === 0 && rowAt.task === 34 && rowAt.name === "Task…", "a file open and the agent working: Stop, Task… (its icon, still named) and Send on one line, Send at its right end", rowAt);
+  await P.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  for (const t of old) H.tasks.delete(t.task);
+  await P.navigate(`${site}/agents/?ui=classic`);
+  await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000);
 
   // ---- the switch off: the running tasks closed first (ticked), Delegate… disabled while it turns off, then the host told
   await P.ev(`document.querySelector('#delegate-switch').click()`);

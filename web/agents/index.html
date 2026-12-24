@@ -395,6 +395,15 @@
   .ws-error .ws-why { color: #9a5146; }
   /* (the hint, when shown, on its own line under the row, by Send: neutral, not an error; board's N-a) */
   .composer .row { flex-wrap: wrap; }
+  /* (Send at the row's right end, also where the row wraps. While the agent works Stop is there too, and beside an open
+     pane they don't all fit: Task… is then its icon alone, so that Send stays on the row, by its own menu) */
+  .composer .row #send { margin-left: auto; }
+  .composer .row #delegate { white-space: nowrap; }
+  .composer .row #delegate svg { display: none; }
+  .composer .row:has(#stop:not([hidden])) { gap: 2px; }
+  .composer .row:has(#stop:not([hidden])) #delegate:not([hidden]) { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }
+  .composer .row:has(#stop:not([hidden])) #delegate span { display: none; }
+  .composer .row:has(#stop:not([hidden])) #delegate svg { display: block; }
   #send-hint { order: 99; flex-basis: 100%; text-align: right; font-size: 12px; color: var(--muted); }
   #send-hint button { font-size: 12px; margin-left: 4px; }
   #attach-hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
@@ -576,13 +585,24 @@
   #task-view .proposal-card .done { flex: none; color: var(--muted); }
   #delegate-switch.unavailable { color: var(--muted, #6b6a63); }
   #task-view .reason, #task-view .skipped { color: var(--muted); font-size: 13px; }
-  #task-view .steer { margin: 10px 0; }
+  #task-view .steer { margin-top: 10px; margin-bottom: 10px; }
+  #task-view .asked { margin-top: 14px; }
+  #task-view .asked .bubble { white-space: pre-wrap; overflow-wrap: anywhere; }
   #task-view .steer .row { display: flex; gap: 8px; flex-wrap: wrap; }
   #task-view .steer-form textarea { width: 100%; box-sizing: border-box; margin: 6px 0; font: inherit; }
   #task-view .steer .msg:empty { display: none; }
   #task-view .msg, .delegate-dlg .msg { color: var(--bad); }
-  #tasks { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; }
-  #tasks .tasks-h { font-size: 12px; color: var(--muted); padding: 4px 9px; text-transform: uppercase; letter-spacing: .04em; }
+  /* (under the chats, never in their place: where they don't both fit, this list gives way first, down to its heading
+     and two tasks, and scrolls by itself) */
+  #tasks { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; flex: 0 1000 auto; min-height: 104px; overflow-y: auto; }
+  #tasks.folded { flex: none; min-height: 0; }
+  #tasks > * { flex: none; }
+  #tasks .list { display: flex; flex-direction: column; gap: 2px; }
+  #tasks .tasks-h { border: 0; background: none; text-align: left; cursor: pointer; font-size: 12px; color: var(--muted); padding: 4px 9px; text-transform: uppercase; letter-spacing: .04em; }
+  #tasks .tasks-h::before { content: "▾"; display: inline-block; font-size: 10px; margin-right: 6px; }
+  #tasks.folded .tasks-h::before { transform: rotate(-90deg); }
+  #tasks.folded > :not(.tasks-h) { display: none; }
+  #tasks summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 4px 9px; }
   #tasks .task { min-width: 0; max-width: 100%; gap: 6px; }
   #tasks .task .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   #tasks .away-note { margin: 0 9px 4px; font-size: 12px; color: var(--muted); }
@@ -596,7 +616,7 @@
   .delegate-dlg .x { float: right; border: 0; background: none; font-size: 20px; cursor: pointer; }
   .delegate-dlg.sheet form > label, .delegate-dlg .field { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; }
   .delegate-dlg.sheet .about { color: var(--ink); line-height: 1.45; margin: 6px 0 12px; }
-  .delegate-dlg.sheet .task-line q { display: block; padding: 6px 10px; border-left: 3px solid var(--line); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .delegate-dlg.sheet .task-line q { display: block; padding: 6px 10px; border-left: 3px solid var(--line); color: var(--muted); max-height: 6.2em; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
   .delegate-dlg.sheet .field .add { display: flex; flex-direction: row; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
   .delegate-dlg.sheet .field .add input { flex: 1; }
   .delegate-dlg.sheet details.options { margin: 8px 0; font-size: 13px; }
@@ -608,6 +628,11 @@
   .delegate-dlg .docs { margin: 0; padding-left: 18px; }
   .delegate-dlg small { color: var(--muted); }
   .delegate-dlg menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; }
+  /* (the page's own buttons, as its other dialogs have them) */
+  .delegate-dlg :is(menu, .proposal-actions, .sbpv p) button, #task-view .steer button { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  .delegate-dlg :is(menu, .proposal-actions) button.primary, #task-view .steer button.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .delegate-dlg menu button[aria-disabled="true"], #task-view .steer button[aria-disabled="true"] { opacity: .5; cursor: default; }
+  .delegate-dlg .docs .icon { border: 0; background: none; color: var(--muted); cursor: pointer; }
   .proposal-actions { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
   .proposal-actions .row { display: flex; justify-content: flex-end; gap: 8px; }
   .proposal-actions button[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
@@ -678,9 +703,9 @@
   body.ui-next nav.side .brand #brand { display: inline-block; border: 0; background: none; padding: 2px 4px; margin: 0; border-radius: 6px; cursor: pointer; color: #4a6b49; font: inherit; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
   body.ui-next nav.side .brand #brand:hover { background: rgba(0,0,0,.05); }
   body.ui-next.file-main nav.side .brand #brand { background: rgba(74,107,73,.12); }
-  /* (the header: no wordmark (the brand is the sidebar's); the chat's own ✕ while no pane is open beside it. The tasks
-     under the chats without their heading, and nothing there while there are none) */
-  body.ui-next .top .wordmark, body.ui-next #tasks[hidden], body.ui-next #tasks .tasks-h { display: none !important; }
+  /* (the header: no wordmark (the brand is the sidebar's); the chat's own ✕ while no pane is open beside it. Nothing
+     under the chats while there are no tasks) */
+  body.ui-next .top .wordmark, body.ui-next #tasks[hidden] { display: none !important; }
   .top #chat-close { display: none; }
   body.ui-next:not(.has-artifact) .top #chat-close { display: inline-block; flex: none; margin-left: 4px; }
   /* (Home with no file open: where to start) */
