@@ -4041,7 +4041,8 @@ def cs_count(pos):
 
 def _cs_none(base, path, put, ctx):
     """[base(path)] = ... where the subscripts select nothing: the container is made if there is none, with the field,
-    and the subscripts that do name positions grow it, a{1:0, 3} of a 0-by-2 a to 0-by-3, as in Octave"""
+    and the subscripts that do name positions grow it, a{1:0, 3} of a 0-by-2 a to 0-by-3, as in Octave; a logical mask
+    without a true, a{false(2,1), 3}, grows nothing"""
     prefix, subs, f = _cs_split(path)
     cur = peek(base, prefix, ctx)
     if cur is None or isinstance(cur, Undef) or _isempty_double(cur):
@@ -4055,7 +4056,7 @@ def _cs_none(base, path, put, ctx):
         base = put(base, prefix, cur) if prefix else cur
     dims = _dims(cur)
     d, vecs = _cs_indices(list(_quoted_colons(subs)), dims)
-    if len(d) == 1:
+    if len(d) == 1 or any(v.size == 0 and a is not COLON and class_(a) == "logical" and _numel(a) for v, a in zip(vecs, subs)):
         return base
     need = [max(x, int(v.max()) + 1 if v.size and a is not COLON else 0) for x, v, a in zip(d, vecs, _quoted_colons(subs))]
     if need == d and len(d) <= len(dims):

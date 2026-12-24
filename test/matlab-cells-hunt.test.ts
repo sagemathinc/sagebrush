@@ -140,3 +140,21 @@ test("arguments of permute, circshift and flip, empty arrays that do not fit, an
     "flip(\"hi\", 0)", "flip({1,2}, 0)", "flip(1:3, 1.5)",
   ]);
 });
+
+test("a mask without a true grows nothing in a list on the left, an empty list of positions lets the others grow", () => {
+  // (Octave 11.1's sizes; an assignment through () grows with either)
+  check([
+    "isequal(size(C), [2 2]) && isequal(C{1,2}, 'done')",
+    "isequal(size(a1), [2 1]) && isequal(size(a2), [2 2]) && isequal(size(b1), [2 2]) && isequal(size(b2), [2 2]) && isequal(size(c1), [2 1]) && isequal(size(c2), [3 1])",
+    "isequal(size(s1), [2 1]) && isequal(size(s2), [2 2]) && isequal(size(t1), [2 2]) && isequal(size(t2), [2 2]) && isequal([s1.f], [1 2]) && isequal([t1.f], [1 2])",
+    "isequal(size(n1), [2 2]) && isequal(size(n2), [2 2]) && isequal(size(z), [2 2])",
+    "isfield(g1, 'g') && isequal(size(g1), [2 1]) && isfield(g2, 'g') && isequal(size(g2), [2 2])",
+    "isequal(d, {1;5}) && isequal(e, {1,[];2,5})",
+  ], [], [
+    "C = {'ok';'ok'}; bad = strcmp(C, 'bad'); [C{bad,2}] = deal('retry'); C(:,end+1) = {'done'};",
+    "a1 = {1;2}; [a1{bad,2}] = deal(8); a2 = {1;2}; [a2{[],2}] = deal(8); b1 = {1;2}; b1(bad,2) = {8}; b2 = {1;2}; b2([],2) = {8}; c1 = {1;2}; [c1{3,false}] = deal(8); c2 = {1;2}; [c2{3,[]}] = deal(8);",
+    "S = struct('f', {1;2}); s1 = S; [s1(bad,2).f] = deal(8); s2 = S; [s2([],2).f] = deal(8); t1 = S; t1(bad,2) = struct('f', 8); t2 = S; t2([],2) = struct('f', 8);",
+    "n1 = [1;2]; n1(bad,2) = 8; n2 = [1;2]; n2([],2) = 8; z = {1;2}; [z{false(0,1),2}] = deal(8); g1 = S; [g1(bad,2).g] = deal(8); g2 = S; [g2([],2).g] = deal(8);",
+    "d = {1;2}; [d{[false;true],1}] = deal(5); e = {1;2}; [e{[false;true],2}] = deal(5);",
+  ]);
+});
