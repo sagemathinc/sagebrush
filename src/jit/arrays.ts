@@ -329,9 +329,11 @@ export type Gain = [short: boolean, long: boolean, stores?: "rows" | "columns"];
 export function gain(fn: Fn): Gain {
   const blocks = rpo(fn), insts = blocks.flatMap(b => b.insts), loop = blocks.some(b => b.poll);
   const kind = (i: Inst) => i.op === "callRuntime" ? (i.imm as { single?: boolean | "fast" | "slow" }).single : undefined;
+  // (without a loop, a few operations on the numbers such calls give cost less than the compiled call itself)
+  const sum = (i: Inst) => ["add", "sub", "mul", "div", "neg", "abs", "cast", "cmp"].includes(i.op) && i.ty?.k !== "arr", few = insts.filter(sum).length <= 4;
   // (of float32 and int32 too: the interpreter's loops over them are vectorized)
   const plain = (i: Inst) => i.op === "reduce" && narrow(i.args[0].ty!) ? true : i.op === "callRuntime" ? !!kind(i) || !i.args.length || i.ty?.k === "none" :
-    loop ? !["load", "store", "gather", "rng", "call"].includes(i.op) : ["const", "slice", "shape", "len", "item", "tuple"].includes(i.op);
+    loop ? !["load", "store", "gather", "rng", "call"].includes(i.op) : ["const", "slice", "shape", "len", "item", "tuple"].includes(i.op) || (few && sum(i));
   const light = (i: Inst) => plain(i) || ["load", "store", "gather"].includes(i.op), kinds = insts.filter(i => kind(i) || (i.op === "reduce" && narrow(i.args[0].ty!)));
   const stores = kinds.length > 0 && kinds.every(i => (i.imm as { store?: boolean } | undefined)?.store);
   // (columns, and arrays into 2-D ones: keeping the old values costs as much as the store, which the interpreter does
