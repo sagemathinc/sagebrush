@@ -441,3 +441,10 @@ for k, (name, _) in enumerate(over()):
         raw("%s: %s" % (name, f), lambda: reads[f](make()))
     for f in writes:
         raw("%s: %s" % (name, f), lambda: after(make, writes[f]))
+
+# a copy of a view in the other byte order holds that order's bytes, whatever writes it next
+for d in ("f8", "f4", "i4", "u2", "c16"):
+    make = lambda: np.arange(4).astype(d).view(">" + d).copy()
+    for f in ("flat = 1.5", "flat = list", "fill"):
+        if d[0] in "fc" or f != "flat = 1.5":
+            raw("view >%s copied: %s" % (d, f), lambda: after(make, writes[f] if f != "flat = list" else lambda a: setattr(a, "flat", [1, 2, 3, 4])))

@@ -1104,8 +1104,9 @@ export function ascontig(a: NDArray): NDArray {
 }
 export function copy(a: NDArray, dt: DType = a.dt): NDArray {
   // (a contiguous 1-D array in its own dtype, the common small one: its buffer's piece, bit for bit, a bool's bytes too;
-  // one over a buffer's own bytes (byteStorage), and a string or object array reaching here, are left to what follows)
-  if (dt === a.dt && a instanceof NDArray && a.shape.length === 1 && a.strides[0] === 1 && a.shape[0] > 0 && !(rawBytes && a.data.raw)) {
+  // one over a buffer's own bytes (byteStorage), a byte-swapped one, and a string or object array reaching here, are left
+  // to what follows)
+  if (dt === a.dt && dt.order !== ">" && a instanceof NDArray && a.shape.length === 1 && a.strides[0] === 1 && a.shape[0] > 0 && !(rawBytes && a.data.raw)) {
     admitArray(a.shape, dt);
     const w = dt.cplx ? 2 : 1, n = a.shape[0];
     return new NDArray(dt, a.data.slice(w * a.offset, w * (a.offset + n)), [n], [1]);
