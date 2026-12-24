@@ -135,7 +135,8 @@ export function wholeArray(kind: string, value: any, ts: Ty[]): Resolution {
     return actual && tyKey(actual) === tyKey(ty) ? unbox(tyKey(ty), r) : bail("unexpected runtime result");
   };
   const least = fn.endsWith("min");
-  return { ty, imm: (c: Ctx, a: NDArray) => {
+  // (single: the runtime's own function, which the interpreter calls as fast)
+  return { ty, imm: Object.assign((c: Ctx, a: NDArray) => {
     const n = a.size, d = a.data, wide = a.ndim === 2 ? a.shape[1] : n, step = a.strides[a.ndim - 1], down = a.ndim === 2 ? a.strides[0] : 0;
     if (!n) return truth ? fn === "all" : fn === "prod" ? 1 : bail("a reduction of an empty array");
     if (fn === "prod" || fn === "std" || fn === "var") return asked(() => ask(a));
@@ -153,7 +154,7 @@ export function wholeArray(kind: string, value: any, ts: Ty[]): Resolution {
     if (truth) return fn === "all";
     if (place) return at;
     return best === 0 ? ask(a) : t.el.rep === "i64" ? H.safe(best) : best;
-  } };
+  }, { single: ["prod", "std", "var"].includes(fn) }) };
 }
 
 /** Arrays made whole by the runtime's own function: a new one each time. */
