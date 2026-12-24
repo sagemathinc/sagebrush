@@ -116,8 +116,9 @@ try {
   await look(false);
   await sleep(1000);
   bytes = 0;
+  await ev(`(window.dispatchEvent(new Event("online")), true)`);
   await sleep(9000);
-  ok("QT-behind", bytes === 0, "in the background nothing is asked", bytes);
+  ok("QT-behind", bytes === 0, "in the background nothing is asked, also when the network comes back", bytes);
   await look(true);
   await sleep(1000);
 

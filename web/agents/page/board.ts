@@ -17,7 +17,7 @@ type View = import("../board/view").View;
 let view: View | null = null, opening: Promise<View | null> | null = null, at = "";
 const row = () => $<HTMLButtonElement>("#side-board"), root = () => $("#board-page");
 
-const boards = openBoards({ hosts: ourHosts, link: linkOf, open: (r) => openLink(r), changed: (host, thread) => { drawRow(); view?.changed(host, thread); } });
+const boards = openBoards({ hosts: ourHosts, link: linkOf, open: (r, quiet) => openLink(r, undefined, quiet), changed: (host, thread) => { drawRow(); view?.changed(host, thread); } });
 
 /** The sidebar's row: there once one of the computers has a board. */
 function drawRow() {
@@ -60,7 +60,8 @@ async function show(thread = "", push = true) {
   drawRow();
   if (push) address(!was || !!thread);
   if (!view) root().textContent = "Opening the board…";
-  boards.ensure();
+  // (the page opened at its address: nobody pressed anything)
+  boards.ensure(!push);
   const v = await load();
   if (!boardPlace.on) return;
   if (!v) { root().textContent = "The board couldn't be loaded. Check your connection, then click Board again."; return; }

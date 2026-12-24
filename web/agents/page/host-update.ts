@@ -90,7 +90,8 @@ function follow(link: HostLink) {
     const t0 = Date.now();
     for (let wait = 700; going && !link.dropped && !link.refused && !link.client && Date.now() - t0 < STOP_MS; wait = Math.min(wait * 1.5, 5000)) {
       await new Promise((r) => setTimeout(r, wait));
-      if (!going || link.dropped || link.client || (await openLink(link.record, link))) break;
+      // (let go meanwhile, as another try found: not asked again)
+      if (!going || link.dropped || link.refused || link.client || (await openLink(link.record, link, true))) break;
       if (going?.step === "away" && Date.now() - t0 > LATE_MS) { going = { ...going, step: "late" }; link.away = undefined; tell(); }
     }
     trying = false;

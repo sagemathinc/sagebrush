@@ -1,8 +1,8 @@
 // ci: web-runner-sync.1 order=62 runner=bun chrome
 // When a host that isn't reached is not tried again by the page itself, or hardly (page/host-live.ts), in headless Chromium
 // against the assembled host, through a line that can be cut: hardly in the background; never one that was forgotten; and
-// never one that let this browser go, until it's paired again (a relay that ends the connection for now is another
-// thing). On a held clock (host-line.mjs).
+// never one that let this browser go, until it's paired again or the person asks for it (a relay that ends the connection
+// for now is another thing); nor one the browser would ask the person about, unasked. On a held clock (host-line.mjs).
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-again-not.mjs
 import { check } from "../../host/test/kit.mjs";
 import { OFF, ON, withHostLine } from "./host-line.mjs";
@@ -46,11 +46,21 @@ await withHostLine(async (T) => {
   await T.pair();
   await T.load();
   await T.P.until(ON);
+  // (one of its files open beside the chat)
+  const file = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.dataset.path === "/notes.txt")`, reload = `document.querySelector(".place-reload")`;
+  await T.run(20_000, `!!${file}`);
+  await T.P.ev(`(${file}.click(), true)`);
+  await T.run(20_000, `!!${reload}`);
+  await T.P.until(`!!${reload} && !${reload}.hidden && /a note/.test(document.body.innerText)`);
   const key = T.H.transport.sessions.list().devices[0].key;
   T.H.transport.sessions.remove(key, key);
   ok(await T.seen(OFF), "let go by the host: not connected");
   let n = await poke();
   ok(n === 0, "…and never tried by itself after that, whatever happens", n);
+  // (…but what the person asks for is tried: once each time)
+  const pressed = [];
+  for (const b of [file, reload]) pressed.push(await during(async () => { await T.P.ev(`(${b}.click(), true)`); await T.run(1000); }));
+  ok(pressed.join() === "1,1", "…but once each time the person asks for one of its files, in Files or by its Reload", pressed);
   await T.load();
   await T.seen(OFF);
   n = await poke();
@@ -58,6 +68,52 @@ await withHostLine(async (T) => {
   await T.newKey(); // (a key the host let go is never taken again)
   await T.pair();
   ok(await T.P.ev(ON), "paired again, with a new key: connected");
+
+  // ---- let go while it restarts to update: the first no is the last word there too
+  await T.load();
+  await T.P.until(ON);
+  await T.run(1000);
+  T.H.transport.notify("host.status", { version: "0.1.0", status: "idle", draining: { to: "0.1.1", when: "now", waiting: 0, paused: true } });
+  await T.P.ev(`(window.__away = true)`);
+  await T.run(500);
+  T.cut(true);
+  const away = await T.seen(`!!document.querySelector("#threads .thost .conn.wait")`);
+  for (const d of T.H.transport.sessions.list().devices) T.H.transport.sessions.remove(d.key, d.key);
+  // (as the host counts them: a try may have begun before it was let go)
+  n = 0;
+  T.at.hello = (_, real) => { n++; return real(); };
+  T.cut(false);
+  await T.online();
+  await T.run(700);
+  await T.seen(OFF);
+  await T.run(60_000);
+  delete T.at.hello;
+  ok(away && n === 1 && await T.P.ev(OFF), "let go while it restarts to update: asked once, and not again", { away, n });
   ok(!T.P.errors.length, "no errors on the page", T.P.errors);
 }).catch((e) => ok(false, "stopped", String(e?.stack ?? e).slice(0, 600)));
+
+// ---- a host on this device, where the browser asks the person first whether the site may reach it
+await withHostLine(async (T) => {
+  const press = () => T.P.ev(`(document.querySelector("#threads .thost .thost-name").click(), true)`);
+  await T.may("granted");
+  await T.pair();
+  await T.may("prompt");
+  const asks = [];
+  for (const q of ["?board=", ""]) {
+    await T.load(q);
+    await T.seen(OFF);
+    await T.run(60_000);
+    asks.push((await T.tries()).length, await T.P.ev(OFF));
+  }
+  ok(asks.join() === "0,true,0,true", "a page that loads, also at the board's address, never has the browser ask about this device", asks);
+  await press();
+  ok(await T.seen(ON) && (await T.tries()).length === 1, "…until the person opens the host", await T.tries());
+  await T.may("asking");
+  await T.load();
+  await T.P.until(`__asked.length > 0`);
+  await press();
+  await T.P.ev(`__said("prompt")`);
+  ok(await T.seen(ON) && (await T.tries()).length === 1, "…also when that comes while the page's own try is under way", await T.tries());
+  ok(!T.P.errors.length, "no errors on the page there", T.P.errors);
+}, { site: "sagebrush.test" }).catch((e) => ok(false, "stopped", String(e?.stack ?? e).slice(0, 600)));
 done();

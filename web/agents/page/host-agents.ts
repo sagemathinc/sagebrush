@@ -112,12 +112,17 @@ function sync() {
     const proxy = { call: (m: string, p?: unknown, ms?: number) => (link.client ? link.client.call(m, p, ms) : Promise.resolve({ closed: { code: 1006, reason: link.down ?? "not connected" } })) };
     const l: Live = { record: r, link, chats: new HostChats(proxy, { list: () => listed(l), change: (c) => drawn(l, c), landed: (c, text) => landed(c, text) }), models: null, gen: 0, catching: null, asking: null, listed: false, known: new Set(), doubted: new Map(), off: () => {} };
     if (Array.isArray(lists[id])) l.chats.chats = lists[id].filter((c) => c && typeof c.id === "string").map((c) => ({ ...c, running: false }));
-    const onNotify = (m: string, p: unknown) => l.chats.notify(m, p), onState = () => { void catchUp(l); redraw(); }, onAnswers = () => { if (!l.catching) l.catching = l.chats.recheck().finally(() => caughtUp(l)); };
+    const onNotify = (m: string, p: unknown) => l.chats.notify(m, p), onState = () => { void catchUp(l); redraw(); }, onAnswers = () => {
+      // (also beside a catching up under way: what got no answer in it is read again now, not once it has ended)
+      const p = l.chats.recheck();
+      if (!l.catching) l.catching = p.finally(() => caughtUp(l));
+    };
     link.notify.add(onNotify); link.state.add(onState); link.tried.add(redraw); updates.told.add(redraw); link.answers.add(onAnswers);
     l.off = () => { link.notify.delete(onNotify); link.state.delete(onState); link.tried.delete(redraw); updates.told.delete(redraw); link.answers.delete(onAnswers); };
     link.busy = () => l.chats.chats.filter((c) => c.running).length;
     live.set(id, l);
-    void openLink(r, link).then(() => { void catchUp(l); redraw(); });
+    // (the page's own doing, not the person's: nothing the browser would ask about)
+    void openLink(r, link, true).then(() => { void catchUp(l); redraw(); });
   }
   if (!known) { if (changed) redraw(); return; }
   // (a host forgotten: what's kept of it here goes, its chats' drafts and pins too)
@@ -347,7 +352,8 @@ async function loadIt(l: Live, id: string) {
       if (up && id === state.current) { renderAll(); scrollToEnd(true); }
     }
   }
-  if (!(await openLink(l.record, l.link))) { redraw(); return; }
+  // (drawn by the page: a click on it has asked already (show))
+  if ((l.link.refused && !l.link.opening) || !(await openLink(l.record, l.link, true))) { redraw(); return; }
   await catchUp(l);
   await l.chats.open(id);
   if (up && id === state.current) { renderAll(); scrollToEnd(false); }
@@ -366,6 +372,9 @@ async function show(id: string) {
     setOpenArtifact(lastOpen(current()));
     save();
   }
+  // (pressed by the person: its host is reached for, if it isn't connected)
+  const l = hostOf(id);
+  if (l && !l.link.client) void openLink(l.record, l.link);
   renderAll();
   scrollToEnd(true);
 }

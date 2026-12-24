@@ -34,6 +34,10 @@ export type HostLink = {
    *  as it stops answering or does again (`quiet`) */
   readonly tried: Set<() => void>;
   opening: Promise<void> | null;
+  /** stops the attempt under way */
+  stop?: AbortController;
+  /** the last attempt was the page's own, and left out a way in that the browser would ask the person about */
+  skipped: boolean;
   /** opening it again by itself: how often it was tried since it was last open for a while, and the next time */
   tries: number;
   timer?: ReturnType<typeof setTimeout>;
@@ -83,14 +87,15 @@ const waiting = (on: boolean) => document.body.classList.toggle("hosts-ask", on)
 /** The host's link (not opened by this). */
 export function linkOf(record: HostRecord): HostLink {
   let l = links.get(record.id);
-  if (!l) { l = { record, client: null, gen: 0, notify: new Set(), state: new Set(), tried: new Set(), opening: null, tries: 0, since: 0, refused: false, quiet: false, missed: false, answers: new Set(), dropped: false }; links.set(record.id, l); }
+  if (!l) { l = { record, client: null, gen: 0, notify: new Set(), state: new Set(), tried: new Set(), opening: null, tries: 0, since: 0, refused: false, quiet: false, missed: false, answers: new Set(), dropped: false, skipped: false }; links.set(record.id, l); }
   // (paired again since: its ways in may be others)
   else if (record.paired > l.record.paired) l.record = record;
   return l;
 }
 
 /** Open the host's link if it isn't open (one attempt at a time, shared): true when it's open. `quiet`: nobody asked for
- *  it, so no way in is tried that the browser would ask the person about. */
+ *  it, so no way in is tried that the browser would ask the person about (one asked for while such an attempt is under
+ *  way goes on to that way, if need be). */
 export async function openLink(record: HostRecord, link?: HostLink, quiet = false): Promise<boolean> {
   const L = link ?? linkOf(record);
   if (L.dropped) return false;
@@ -101,8 +106,9 @@ export async function openLink(record: HostRecord, link?: HostLink, quiet = fals
     let c2: HostClient | null = null;
     const relays = await relaysFor(record.relay);
     if (L.dropped) return;
+    const stop = (L.stop = new AbortController());
     const h = await openHost(record, {
-      relays, token: hostLinkAuth.token, quiet,
+      relays, token: hostLinkAuth.token, quiet, signal: stop.signal,
       onNotify: (method, params) => each(L.notify, method, params),
       onClose: (c) => {
         if (!c2 || L.client !== c2) return;
@@ -116,15 +122,17 @@ export async function openLink(record: HostRecord, link?: HostLink, quiet = fals
       },
       onTimeout: () => { L.missed = true; void check(L); },
     });
-    if ("failed" in h) { L.down = L.away ?? h.failed; L.refused = !!h.refused; again(L); return; }
     // (forgotten while it was opening: the new connection closed at once, never kept)
-    if (L.dropped) { try { h.client.close(1000, "forgotten"); } catch {} return; }
+    if (L.dropped) { if ("client" in h) { try { h.client.close(1000, "forgotten"); } catch {} } return; }
+    L.skipped = "failed" in h && !!h.skipped;
+    if ("failed" in h) { L.down = L.away ?? h.failed; L.refused = !!h.refused; again(L); return; }
     c2 = h.client;
     L.client = h.client; L.down = undefined; L.gen++; L.since = Date.now(); L.refused = L.missed = false; clearTimeout(L.timer);
     each(L.state);
   })().finally(() => { L.opening = null; each(L.tried); });
   if (first) each(L.tried);
   await L.opening;
+  if (!first && !quiet && !L.client && L.skipped) return openLink(record, L);
   return !!L.client;
 }
 
@@ -167,7 +175,8 @@ function retry(L: HostLink) {
  *  background: soon). */
 function back() {
   for (const L of links.values()) {
-    if (L.client) { void check(L, 5000); continue; }
+    // (looked at: sooner than BEAT_MS's question gives up, for the person waits; in the background nothing is asked)
+    if (L.client) { if (looked()) void check(L, 5000); continue; }
     if (!L.gen && L.down === undefined) continue; // (not wanted yet)
     L.tries = 0;
     if (looked()) { clearTimeout(L.timer); retry(L); } else again(L);
@@ -195,6 +204,7 @@ export function dropLink(id: string) {
   links.delete(id);
   L.dropped = true;
   clearTimeout(L.timer);
+  L.stop?.abort();
   const c = L.client;
   L.client = null; L.down = "forgotten";
   each(L.state);
@@ -226,8 +236,10 @@ export function hostConn(record: HostRecord): HostConn {
     call: (m, p, ms): Promise<Reply> => (L.client ? L.client.call(m, p, ms) : Promise.resolve({ closed: { code: 1006, reason: L.down ?? "not connected" } })),
     online: () => !!L.client,
     // (this link only: one dropped (the host forgotten) is never opened again from here)
-    // (asked for by the page's own parts, over and over: never one that refused this browser)
-    ensure: async () => !L.refused && openLink(L.record, L),
+    // (asked for by the page's own parts, over and over: never one that refused this browser, but for a try the person
+    //  asked for, under way)
+    ensure: async () => (!L.refused || !!L.opening) && openLink(L.record, L, true),
+    reach: () => openLink(L.record, L),
     persists: true,
     onNotify(cb) { L.notify.add(cb); return () => void L.notify.delete(cb); },
     onState(cb) { L.state.add(cb); return () => void L.state.delete(cb); },

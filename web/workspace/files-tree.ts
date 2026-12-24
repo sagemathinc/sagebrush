@@ -107,6 +107,8 @@ export interface PlaceIO {
   place: string;
   label: string;
   live(): boolean;
+  /** asked for by the person: connected now if it isn't; whether it is (locations.ts reach) */
+  reach?(): Promise<boolean>;
   /** whether the person can change files there now (absent: yes) */
   writable?(): boolean;
   list(path: string): Promise<{ entries: Entry[]; truncated?: boolean }>;
@@ -1019,7 +1021,7 @@ export function createFiles(hooks: TreeHooks) {
     // (offline, a file that's all on this device still opens)
     if (!p || !p.io.live() && r.entry?.cached !== "all") {
       // (and it's tried now)
-      if (p) void load(r.place, parentOf(r.path), undefined, true);
+      if (p) void askAgain(r.place, parentOf(r.path));
       return hooks.toast(`${labelOf(r.place)} is offline: its files open when it's back`, { ms: 4000 });
     }
     // (a damaged or missing file: why, said; nothing opened)
@@ -1490,9 +1492,14 @@ export function createFiles(hooks: TreeHooks) {
       ] : []),
     ], "", () => focusRow(r.key));
   }
+  /** The person asks for a folder of a place that may be out of reach. */
+  async function askAgain(place: string, path: string) {
+    const io = placeOf(place)?.io;
+    return (!io?.reach || await io.reach()) && load(place, path, undefined, true);
+  }
   /** A folder listed again. */
   async function refreshFolder(r: Row) {
-    if (!(await load(r.place, r.path, undefined, true)) && r.off) hooks.toast(`${labelOf(r.place)} is still offline`, { ms: 3000 });
+    if (!(await askAgain(r.place, r.path)) && r.off) hooks.toast(`${labelOf(r.place)} is still offline`, { ms: 3000 });
   }
   /** A file changed by this page (a restore, its Undo, an agent's edit through the page): its folder listed again, if
    *  it's shown, and the editors showing it told, as for a place's own change */

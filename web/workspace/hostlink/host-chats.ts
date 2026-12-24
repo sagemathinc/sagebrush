@@ -44,8 +44,10 @@ type Conv = { thread: Thread; last: number; turnSeq: number; loading: Promise<vo
 const EVENTS_PAGE = 500;
 /** at most this many sends without an answer are remembered in a conversation */
 const PENDING_MAX = 50;
-/** how often in a row, never read whole, it's looked again on one connection */
+/** how often in a row, never read whole, a chat (or the list) is looked at again on one connection */
 const LOOKS_MAX = 3;
+/** the list among them (no chat's id) */
+const LIST = "";
 /** the agents' names, as a turn says who ran it */
 export const AGENT_NAMES: Record<AgentKind, string> = { claude: "Claude Code", codex: "Codex", open: "Open model" };
 /** the host's code for a reply too big for the connection (a page of events: asked again in smaller pages) */
@@ -141,7 +143,7 @@ export class HostChats {
     return !c || c.sending?.size ? null : { thread: c.thread, last: c.last, turnSeq: c.turnSeq };
   }
   /** One is let go: it was removed on the host. */
-  close(conversation: string) { this.convs.delete(conversation); this.pending.delete(conversation); }
+  close(conversation: string) { this.convs.delete(conversation); this.looks.delete(conversation); this.pending.delete(conversation); }
   /** The conversations opened here. */
   opened(): string[] { return [...this.convs.keys()]; }
   thread(conversation: string): Thread | undefined { return this.convs.get(conversation)?.thread; }
@@ -214,21 +216,26 @@ export class HostChats {
   }
 
   /** After the connection comes back: the list, and each open conversation's events since. */
-  async resume() { this.looks = 0; await this.look(); }
-  /** After the host answers again on the same connection, a call having got no answer: read again, as above; not over and
-   *  over, where the host is only slow. */
-  async recheck() {
-    if (this.looks >= LOOKS_MAX) return;
-    this.looks++;
-    if (await this.look()) this.looks = 0;
-  }
-  private looks = 0;
-  /** (true: all of it was read) */
-  private async look() {
-    const no = await this.refresh();
+  async resume() {
+    this.looks.clear();
+    await this.refresh();
     await Promise.all([...this.convs.keys()].map((k) => this.catchUp(k)));
-    return no === null && ![...this.convs.values()].some((c) => c.problem);
   }
+  /** After the host answers again on the same connection, a call having got no answer: read again, as above; not over and
+   *  over, where the host is only slow: each chat has its own few looks, and so has the list. What's being read already
+   *  is left to it. */
+  async recheck() {
+    const look = async (k: string, read: () => Promise<boolean>) => {
+      const n = this.looks.get(k) ?? 0;
+      if (n >= LOOKS_MAX || this.looking.has(k)) return;
+      this.looks.set(k, n + 1); this.looking.add(k);
+      try { if (await read()) this.looks.delete(k); } finally { this.looking.delete(k); }
+    };
+    await Promise.all([look(LIST, async () => (await this.refresh()) === null), ...[...this.convs].map(([k, c]) => (c.loading ? c.loading : look(k, async () => { await this.catchUp(k); return !c.problem; })))]);
+  }
+  /** (the looks so far, by chat) */
+  private looks = new Map<string, number>();
+  private looking = new Set<string>();
 
   /** A new conversation. `key`: the same one again gives the one it made, when the answer was lost on the way. */
   async create(agent: AgentKind, title = "", key?: string): Promise<{ id: string; agent: AgentKind; title: string } | { failed: string }> {
@@ -293,7 +300,7 @@ export class HostChats {
   async remove(conversation: string): Promise<string | null> {
     const r = await this.client.call("chat.remove", { conversation });
     if (!r.result) return why(r);
-    this.convs.delete(conversation);
+    this.convs.delete(conversation); this.looks.delete(conversation);
     await this.refresh();
     return null;
   }

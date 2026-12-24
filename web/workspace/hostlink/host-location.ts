@@ -22,6 +22,9 @@ export type HostConn = {
   online(): boolean;
   /** connected now, or connect (one attempt; false when the host can't be reached) */
   ensure(): Promise<boolean>;
+  /** the same, asked for by the person: also when it isn't tried by itself (it let this browser go; the browser would
+   *  ask something) */
+  reach?(): Promise<boolean>;
   onNotify(cb: (method: string, params: unknown) => void): () => void;
   /** told when the connection opens or closes */
   onState(cb: () => void): () => void;
@@ -179,6 +182,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     trashedFrom: (p) => { const at = trashId(p); return at === null ? "" : p.slice(HOST_TRASH_DIR.length + 1 + at.length).replace(/\/[^/]*$/, "") || "/"; },
     writable: () => conn.online(),
     status: (): LocationStatus => (conn.online() ? "online" : "offline"),
+    ...(conn.reach ? { reach: async () => !closed && conn.reach!() } : {}),
     onChange(cb) { listeners.add(cb); return () => void listeners.delete(cb); },
 
     async list(dir) {

@@ -239,6 +239,10 @@ const rec = hostRecords(storage)[0];
   const mine = await openHost({ ...rec, relay: undefined, port: H.loopbackPort }, { ...opts, connect: seenBy, loopback: may, quiet: true });
   ok(!!mine.client && ways.join() === "port", "…while one it won't ask about is tried", ways);
   mine.client?.close();
+  ways.length = 0;
+  // (forgotten while the browser is being asked how it stands with this device: the page's own try dials nothing)
+  const gave = new AbortController(), gone = await openHost({ ...rec, relay: undefined, port: H.loopbackPort }, { ...opts, connect: seenBy, signal: gave.signal, loopback: async () => { gave.abort(); return "granted"; }, quiet: true });
+  ok("failed" in gone && !ways.length, "a host forgotten while the page's own try is on its way: nothing is dialed", { ways, gone });
   const loop = await openHost({ ...rec, relay: undefined, port: H.loopbackPort }, opts);
   ok("client" in loop && loop.hello.result?.paired === "known", "the same device key over the host's loopback way in", loop);
   if ("client" in loop) loop.client.close();
@@ -508,7 +512,7 @@ dead.stop(true);
   //  before the second try of one that was lost while the person was asked)
   for (const [what, tries, answers] of [["before its socket", 0, ["prompt"]], ["before its second try", 1, ["prompt", "granted"]]]) {
     const here = { ...r0, relay: undefined, port: H.loopbackPort }, link = { ...readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing, relay: undefined, port: H.loopbackPort };
-    for (const [how, go] of [["opening", (o) => openHost(here, { ...so, ...o })], ["pairing", (o) => pairFromLink(link, { ...so, storage: memStorage(), ...o })]]) {
+    for (const [how, go] of [["opening", (o) => openHost(here, { ...so, ...o })], ...(tries ? [] : [["opening, by the page itself,", (o) => { let asked = false; return openHost(here, { ...so, ...o, quiet: true, loopback: async () => { if (!asked) { asked = true; await o.loopback(); } return "granted"; } }); }]]), ["pairing", (o) => pairFromLink(link, { ...so, storage: memStorage(), ...o })]]) {
       let n = 0, left = [...answers], codes = 0;
       const connect = async () => (n++, { failed: { code: 1006, reason: "", unopened: true } });
       const r = await go({ connect, onCode: () => codes++, loopback: async () => { const s = left.shift(); if (!left.length) await forgetHosts(); return s; } });

@@ -311,6 +311,21 @@ try {
   mute = true; await Mute.catchUp(conv); mute = false;
   await Mute.recheck();
   ok(!Mute.problem(conv) && users(tm).length === 2, "it answers again on the same connection: read, nothing twice", Mute.problem(conv));
+  // (each chat its own few looks, and the list its own: one that's never read costs no other its turn)
+  const two = "b".repeat(16), silent = new Set([conv]);
+  const Each = new HostChats({ call: (m, p) => Promise.resolve(silent.has(m === "chat.list" ? "list" : p.conversation) ? { timeout: true } : { result: m === "chat.events" ? { events: [ev(1, "a")].filter((x) => x.seq > p.after), last: 1 } : { chats: [{ id: two, title: "Two" }] } }) });
+  await Each.open(conv);
+  for (let i = 0; i < 4; i++) await Each.recheck();
+  silent.add(two); silent.add("list");
+  await Each.open(two); Each.chats = []; await Each.refresh();
+  silent.clear();
+  await Each.recheck();
+  ok(!Each.problem(two) && users(Each.thread(two)).length === 1, "a chat that was never read uses up its own looks, not another's", Each.problem(two));
+  ok(Each.chats.length === 1, "…nor the list's", Each.chats);
+  Each.close(conv); silent.add(conv);
+  await Each.open(conv); silent.clear();
+  await Each.recheck();
+  ok(!Each.problem(conv), "…and one let go and opened again starts afresh", Each.problem(conv));
 } finally {
   clearInterval(pump);
   client.close?.();
