@@ -1,0 +1,141 @@
+sqrt(2) | sqrt(2) | 0
+-sqrt(2) | -sqrt(2) | 0
+pi | pi | 0
+e | e | 0
+log(2) | log(2) | 0
+log(-2) | log(2) | pi
+log(1/3) | log(1/3) | 0
+log(I) | 0 | 1/2*pi
+log(1+I) | log(sqrt(2)) | 1/4*pi
+log(2*I+3) | log(sqrt(13)) | arctan(2/3)
+log(-pi) | log(pi) | pi
+sqrt(-2) | 0 | sqrt(2)
+sqrt(-pi) | 0 | sqrt(pi)
+sqrt(I) | 1/2*sqrt(2) | 1/2*sqrt(2)
+sqrt(1+I) | 1/2*sqrt(sqrt(2))*sqrt(sqrt(2) + 2) | 1/2*sqrt(sqrt(2))*sqrt(-sqrt(2) + 2)
+sqrt(3-4*I) | 2 | -1
+(-2)^(1/3) | 1/2*2^(1/3) | 1/2*sqrt(3)*2^(1/3)
+(-1)^(1/3) | 1/2 | 1/2*sqrt(3)
+(-1)^(1/4) | 1/2*sqrt(2) | 1/2*sqrt(2)
+2^(1/3) | 2^(1/3) | 0
+2^pi | 2^pi | 0
+2^I | cos(log(2)) | sin(log(2))
+(-2)^pi | 2^pi*cos(pi^2) | 2^pi*sin(pi^2)
+pi^I | cos(log(pi)) | sin(log(pi))
+I^I | e^(-1/2*pi) | 0
+(1+I)^I | cos(log(sqrt(2)))*e^(-1/4*pi) | e^(-1/4*pi)*sin(log(sqrt(2)))
+e^I | cos(1) | sin(1)
+e^(I*pi/7) | cos(1/7*pi) | sin(1/7*pi)
+e^(2*pi*I/5) | 1/4*sqrt(5) - 1/4 | 1/4*sqrt(2*sqrt(5) + 10)
+e^(sqrt(2)*I+pi) | cos(sqrt(2))*e^pi | e^pi*sin(sqrt(2))
+I+sqrt(2) | sqrt(2) | 1
+2*I*pi+1 | 1 | 2*pi
+(1+sqrt(2)*I)^2 | -1 | 2*sqrt(2)
+(sqrt(2)+I)^3 | -sqrt(2) | 5
+(1+sqrt(2)*I)^10 | -241 | -22*sqrt(2)
+1/(1+sqrt(2)*I) | 1/3 | -1/3*sqrt(2)
+1/(pi+I) | pi/(pi^2 + 1) | -1/(pi^2 + 1)
+sin(1) | sin(1) | 0
+sin(I) | 0 | sinh(1)
+sin(1+I) | cosh(1)*sin(1) | cos(1)*sinh(1)
+cos(1+I) | cos(1)*cosh(1) | -sin(1)*sinh(1)
+tan(1+I) | sin(2)/(cos(2) + cosh(2)) | sinh(2)/(cos(2) + cosh(2))
+cot(1+I) | -sin(2)/(cos(2) - cosh(2)) | sinh(2)/(cos(2) - cosh(2))
+sec(1+I) | cos(1)*cosh(1)/(cos(1)^2*cosh(1)^2 + sin(1)^2*sinh(1)^2) | sin(1)*sinh(1)/(cos(1)^2*cosh(1)^2 + sin(1)^2*sinh(1)^2)
+csc(1+I) | cosh(1)*sin(1)/(cosh(1)^2*sin(1)^2 + cos(1)^2*sinh(1)^2) | -cos(1)*sinh(1)/(cosh(1)^2*sin(1)^2 + cos(1)^2*sinh(1)^2)
+sinh(1+I) | cos(1)*sinh(1) | cosh(1)*sin(1)
+cosh(1+I) | cos(1)*cosh(1) | sin(1)*sinh(1)
+tanh(1+I) | sinh(2)/(cos(2) + cosh(2)) | sin(2)/(cos(2) + cosh(2))
+coth(1+I) | cosh(1)*sinh(1)/(sin(1)^2 + sinh(1)^2) | -cos(1)*sin(1)/(sin(1)^2 + sinh(1)^2)
+cos(sqrt(2)) | cos(sqrt(2)) | 0
+arcsin(1/3) | real_part(arcsin(1/3)) | imag_part(arcsin(1/3))
+arctan(2) | arctan(2) | 0
+arctan(1+I) | real_part(arctan(I + 1)) | imag_part(arctan(I + 1))
+arcsinh(2) | arcsinh(2) | 0
+arctanh(1/3) | 1/2*log(2) | 0
+arctanh(2/3) | 1/2*log(5) | 0
+arctanh(3) | 1/2*log(2) | 1/2*pi
+gamma(1/3) | gamma(1/3) | 0
+gamma(1+I) | real_part(gamma(I + 1)) | imag_part(gamma(I + 1))
+zeta(3) | zeta(3) | 0
+erf(1) | real_part(erf(1)) | imag_part(erf(1))
+sqrt(2)+sqrt(3) | sqrt(3) + sqrt(2) | 0
+sqrt(2)*sqrt(-3) | 0 | sqrt(3)*sqrt(2)
+log(log(2)) | log(log(2)) | 0
+cos(1)+I*sin(1) | cos(1) | sin(1)
+log(-3,2) | log(3)/log(2) | pi/log(2)
+binomial(sqrt(2),2) | 1/2*sqrt(2)*(sqrt(2) - 1) | 0
+exp(exp(I)) | cos(sin(1))*e^cos(1) | e^cos(1)*sin(sin(1))
+x | real_part(x) | imag_part(x)
+x+I | real_part(x) | imag_part(x) + 1
+I*x | -imag_part(x) | real_part(x)
+x^2 | -imag_part(x)^2 + real_part(x)^2 | 2*imag_part(x)*real_part(x)
+1/x | real_part(x)/(imag_part(x)^2 + real_part(x)^2) | -imag_part(x)/(imag_part(x)^2 + real_part(x)^2)
+sqrt(x) | sqrt(abs(x))*cos(1/2*arctan2(imag_part(x), real_part(x))) | sqrt(abs(x))*sin(1/2*arctan2(imag_part(x), real_part(x)))
+exp(x) | cos(imag_part(x))*e^real_part(x) | e^real_part(x)*sin(imag_part(x))
+sin(x) | cosh(imag_part(x))*sin(real_part(x)) | cos(real_part(x))*sinh(imag_part(x))
+cos(x) | cos(real_part(x))*cosh(imag_part(x)) | -sin(real_part(x))*sinh(imag_part(x))
+log(x) | log(abs(x)) | arctan2(imag_part(x), real_part(x))
+x*a | -imag_part(a)*imag_part(x) + real_part(a)*real_part(x) | imag_part(x)*real_part(a) + imag_part(a)*real_part(x)
+x+a | real_part(a) + real_part(x) | imag_part(a) + imag_part(x)
+b | b | 0
+b+I | b | 1
+I*b | 0 | b
+b^2 | b^2 | 0
+sqrt(b) | sqrt(abs(b))*cos(1/2*arctan2(0, b)) | sqrt(abs(b))*sin(1/2*arctan2(0, b))
+exp(b) | e^b | 0
+exp(I*b) | cos(b) | sin(b)
+log(b) | log(abs(b)) | arctan2(0, b)
+x*b | b*real_part(x) | b*imag_part(x)
+x/2+I/3 | 1/2*real_part(x) | 1/2*imag_part(x) + 1/3
+x^a | abs(x)^real_part(a)*cos(imag_part(a)*log(abs(x)) + arctan2(imag_part(x), real_part(x))*real_part(a))*e^(-arctan2(imag_part(x), real_part(x))*imag_part(a)) | abs(x)^real_part(a)*e^(-arctan2(imag_part(x), real_part(x))*imag_part(a))*sin(imag_part(a)*log(abs(x)) + arctan2(imag_part(x), real_part(x))*real_part(a))
+2^x | 2^real_part(x)*cos(imag_part(x)*log(2)) | 2^real_part(x)*sin(imag_part(x)*log(2))
+2^b | 2^b | 0
+(-2)^b | 2^b*cos(pi*b) | 2^b*sin(pi*b)
+x^(1/3) | abs(x)^(1/3)*cos(1/3*arctan2(imag_part(x), real_part(x))) | abs(x)^(1/3)*sin(1/3*arctan2(imag_part(x), real_part(x)))
+abs(x) | abs(x) | 0
+conjugate(x) | real_part(x) | -imag_part(x)
+real_part(x)*x | real_part(x)^2 | imag_part(x)*real_part(x)
+tan(x) | sin(2*real_part(x))/(cos(2*real_part(x)) + cosh(2*imag_part(x))) | sinh(2*imag_part(x))/(cos(2*real_part(x)) + cosh(2*imag_part(x)))
+cosh(x) | cos(imag_part(x))*cosh(real_part(x)) | sin(imag_part(x))*sinh(real_part(x))
+gamma(x) | real_part(gamma(x)) | imag_part(gamma(x))
+function('f')(x) | real_part(f(x)) | imag_part(f(x))
+sqrt(x^2+1) | sqrt(abs(x^2 + 1))*cos(1/2*arctan2(2*imag_part(x)*real_part(x), -imag_part(x)^2 + real_part(x)^2 + 1)) | sqrt(abs(x^2 + 1))*sin(1/2*arctan2(2*imag_part(x)*real_part(x), -imag_part(x)^2 + real_part(x)^2 + 1))
+(x+I)^2 | -imag_part(x)^2 + real_part(x)^2 - 2*imag_part(x) - 1 | 2*imag_part(x)*real_part(x) + 2*real_part(x)
+(x+I*b)*(b+I) | b*real_part(x) - b - imag_part(x) | b^2 + b*imag_part(x) + real_part(x)
+1/(x+I) | real_part(x)/((imag_part(x) + 1)^2 + real_part(x)^2) | -(imag_part(x) + 1)/((imag_part(x) + 1)^2 + real_part(x)^2)
+1/(b+I) | b/(b^2 + 1) | -1/(b^2 + 1)
+sqrt(2)*x | sqrt(2)*real_part(x) | sqrt(2)*imag_part(x)
+(b+1)*(x+I) | b*real_part(x) + real_part(x) | b*imag_part(x) + b + imag_part(x) + 1
+(b+I)^4 | b^4 - 6*b^2 + 1 | 4*b^3 - 4*b
+(b+I)^(-3) | (b^3 - 3*b)/((b^3 - 3*b)^2 + (3*b^2 - 1)^2) | -(3*b^2 - 1)/((b^3 - 3*b)^2 + (3*b^2 - 1)^2)
+1/(I*x) | -imag_part(x)/(imag_part(x)^2 + real_part(x)^2) | -real_part(x)/(imag_part(x)^2 + real_part(x)^2)
+exp(x^2) | cos(2*imag_part(x)*real_part(x))*e^(-imag_part(x)^2 + real_part(x)^2) | e^(-imag_part(x)^2 + real_part(x)^2)*sin(2*imag_part(x)*real_part(x))
+sec(x) | cos(real_part(x))*cosh(imag_part(x))/(cos(real_part(x))^2*cosh(imag_part(x))^2 + sin(real_part(x))^2*sinh(imag_part(x))^2) | sin(real_part(x))*sinh(imag_part(x))/(cos(real_part(x))^2*cosh(imag_part(x))^2 + sin(real_part(x))^2*sinh(imag_part(x))^2)
+csch(x) | cos(imag_part(x))*sinh(real_part(x))/(cosh(real_part(x))^2*sin(imag_part(x))^2 + cos(imag_part(x))^2*sinh(real_part(x))^2) | -cosh(real_part(x))*sin(imag_part(x))/(cosh(real_part(x))^2*sin(imag_part(x))^2 + cos(imag_part(x))^2*sinh(real_part(x))^2)
+conjugate(x)*x | imag_part(x)^2 + real_part(x)^2 | 0
+x^b | abs(x)^b*cos(b*arctan2(imag_part(x), real_part(x))) | abs(x)^b*sin(b*arctan2(imag_part(x), real_part(x)))
+b^x | abs(b)^real_part(x)*cos(imag_part(x)*log(abs(b)) + arctan2(0, b)*real_part(x))*e^(-arctan2(0, b)*imag_part(x)) | abs(b)^real_part(x)*e^(-arctan2(0, b)*imag_part(x))*sin(imag_part(x)*log(abs(b)) + arctan2(0, b)*real_part(x))
+I^x | cos(1/2*pi*real_part(x))*e^(-1/2*pi*imag_part(x)) | e^(-1/2*pi*imag_part(x))*sin(1/2*pi*real_part(x))
+(2+3*I)*x+(1-I)*a | imag_part(a) - 3*imag_part(x) + real_part(a) + 2*real_part(x) | imag_part(a) + 2*imag_part(x) - real_part(a) + 3*real_part(x)
+1.5*x | 1.50000000000000*real_part(x) | 1.50000000000000*imag_part(x)
+x^1.5 | abs(x)^1.50000000000000*cos(1.50000000000000*arctan2(imag_part(x), real_part(x))) | abs(x)^1.50000000000000*sin(1.50000000000000*arctan2(imag_part(x), real_part(x)))
+(x+0.5)^2 | -imag_part(x)^2 + real_part(x)^2 + 1.00000000000000*real_part(x) + 0.250000000000000 | 2*imag_part(x)*real_part(x) + 1.00000000000000*imag_part(x)
+(x+I)/(x-I) | imag_part(x)^2/(imag_part(x)^2 + real_part(x)^2 - 2*imag_part(x) + 1) + real_part(x)^2/(imag_part(x)^2 + real_part(x)^2 - 2*imag_part(x) + 1) - 1/(imag_part(x)^2 + real_part(x)^2 - 2*imag_part(x) + 1) | 2*real_part(x)/(imag_part(x)^2 + real_part(x)^2 - 2*imag_part(x) + 1)
+sqrt(2)*1.5 | 1.50000000000000*sqrt(2) | 0
+SR(CC(1,2)) | 1.00000000000000 | 2.00000000000000
+1.5*I*pi | 0.000000000000000 | 1.50000000000000*pi
+heaviside(x) | heaviside(x) | 0
+(1+I*sqrt(2))^(-3) | -5/27 | -1/27*sqrt(2)
+arctanh(2/3).real_part() 0.804718956217050 0.80471895621705018730037966661 0.80471895621705018730037966661309381976280067713425886095632
+log(2).real_part() 0.693147180559945 0.69314718055994530941723212146 0.69314718055994530941723212145817656807550013436025525412068
+sqrt(2).real_part() 1.41421356237310 1.4142135623730950488016887242 1.4142135623730950488016887242096980785696718753769480731767
+arccosh(2).real_part() 1.31695789692482 1.3169578969248167086250463473 1.3169578969248167086250463473079684440269819714675164797685
+log(-3).imag_part() 3.14159265358979 3.1415926535897932384626433833 3.1415926535897932384626433832795028841971693993751058209749
+sqrt(1+I).imag_part() 0.455089860562227 0.45508986056222734130435775782 0.45508986056222734130435775782246856962019037848315009258826
+real_part(cot(pi/3+I)) 0.203187621252617 0.20318762125261736825152089280 0.20318762125261736825152089280086329923617866553394587915760
+arctan(1+I).real_part() 1.01722196789785 1.0172219678978513677227889615 1.0172219678978513677227889615504829220635608769868365871492
+gamma(1/3).real_part() 2.67893853470775 2.6789385347077476336556929410 2.6789385347077476336556929409746776441286893779573011009504
+arcsin(1/3).real_part() 0.339836909454122 0.33983690945412193709639251339 0.33983690945412193709639251339176406638824469033245807143192
+0 pi == pi True log(3) pi
+2 4 real_part(a)

@@ -1,0 +1,17 @@
+{
+ "lib/_sage_parts.py ::  :: _MAX_POWER = 64 #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "the exponent up to which the parts of (a + b*I)^n are written out; a higher power keeps real_part(...) unevaluated, refuses nothing"
+ },
+ "lib/_sage_parts.py :: _function :: if f == \"heaviside\" or f in (\"max\", \"min\") and all(_is_real(a, sage=True) for a in args): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "the symbolic functions max and min of real arguments are real; no limit"
+ },
+ "lib/_sage_parts.py :: _power :: if abs(n) > _MAX_POWER: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a power above _MAX_POWER keeps real_part(...) unevaluated, refuses nothing"
+ }
+}

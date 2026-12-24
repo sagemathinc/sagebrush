@@ -2897,33 +2897,35 @@ Expression.__module__ = "sage.symbolic.expression"
 Expression._defined_in = "_sage_expr"
 
 def _real_imag(e, k):
-    # exact for numbers; otherwise numerical when the expression is constant
-    if e._names():
-        raise NotImplementedError("real and imaginary parts of expressions with variables")
+    """The real part (k = 0) or the imaginary part (k = 1) of e, exact: lib/_sage_parts.py."""
+    from _sage_parts import parts
+    return parts(e)[k]
+
+
+def _number_parts(e):
+    """The parts of a number of SR, each in its own real field; None for another expression."""
+    zero = Expression("n0/1;")
     r = _call("number", e._s)
-    if r[0] == "q":
-        return e if k == 0 else Expression("n0/1;")
+    if r[0] in "qm":
+        # (a rational, or a real of RealField(p): itself and an exact 0, as Sage)
+        return e, zero
     if r[0] == "z":
-        return Expression("n%s;" % r[1 + k])
-    if r[0] == "m":
-        # (a real of RealField(p): itself, or an exact 0, as Sage)
-        return e if k == 0 else Expression("n0/1;")
+        return tuple(Expression("n%s;" % q) for q in r[1:3])
     if r[0] == "w":
         # (a part of an element of ComplexField(p) is one of RealField(p);
         # with a zero imaginary part it is real, as Sage's numeric: itself
         # and the exact 0)
         parts = r[1].split("|")
         if parts[1].split(":")[1] in ("0", "-0"):
-            return e if k == 0 else Expression("n0/1;")
-        return Expression("m%s;" % parts[k])
+            return e, zero
+        return tuple(Expression("m%s;" % q) for q in parts[:2])
     if r[0] == "f" and r[3:4] in (["RDF"], ["CDF"]):
         # (a part of an element of RDF or CDF is one of RDF: SR(CDF(1, 2)).real_part() is 1.0)
-        return Expression("d%s;" % _bits(float(r[1 + k])))
-    parts = _arc_hyp_parts(e)
-    if parts is not None:
-        return parts[k]
-    c = complex(e)
-    return _expr(c.imag if k else c.real)
+        return tuple(Expression("d%s;" % _bits(float(q))) for q in r[1:3])
+    if e.is_numeric():
+        c = complex(e)
+        return _expr(c.real), _expr(c.imag) if c.imag else zero
+    return None
 
 
 def _arc_hyp_parts(e):
@@ -2944,8 +2946,10 @@ def _arc_hyp_parts(e):
     num, den = op[1][1:].rstrip(";").split("/")
     q = S.QQ(int(num)) / S.QQ(int(den))
     if op[0] == "fun:arctanh":
-        if abs(q) <= 1:
+        if abs(q) == 1:
             return None
+        if abs(q) < 1:
+            return (S.log((1 + q) / (1 - q)) / 2, Expression("n0/1;"))
         return (S.log((q + 1) / (q - 1)) / 2, (S.pi / 2) if q > 0 else (-S.pi / 2))
     if q >= 1:
         return None
