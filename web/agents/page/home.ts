@@ -16,7 +16,7 @@ import { renderAll } from "./render";
 import { current, save, session, state } from "./session";
 import { open3d, space3dHere } from "./files";
 import { openFromSide, refreshSideFiles } from "./side";
-import { delegateUi, hosts, openArtifact, setFullscreen, setOpenArtifact, workspace } from "./state";
+import { delegateTasks, delegateUi, hosts, openArtifact, setFullscreen, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 import { over } from "./left";
 import { hasUnsaved, locationArtifactId } from "./location-file";
@@ -165,25 +165,30 @@ export async function openInHome(a: Artifact) {
   if (fileMode) { setOpenArtifact(id); renderArtifacts(); }
 }
 
-// (A2: the address says the place, and Home's file: ?home[&file=<id>] or ?chat=<id>; other parameters (a test's) kept.
-//  A new place is a new history entry, so Back goes to the place before; a file within Home replaces it)
+// (A2: the address says the place, and Home's file: ?home[&file=<id>] or ?chat=<id>, with &task=<id> while a task's view
+//  is over that chat; other parameters (a test's) kept. A new place is a new history entry, so Back goes to the place
+//  before; a file within Home replaces it)
 /** The message board (board.ts), a place that lies over the others: whether it's shown; `pop`: Back or Forward went to
  *  another entry (true: it was the board's); `moved`: the place under it was drawn. */
 export const boardPlace: { on: boolean; pop: (q: URLSearchParams) => boolean; moved: () => void } = { on: startQ.has("board") && uiNext(), pop: () => false, moved: () => {} };
-const placeKey = () => (fileMode ? "home" : `chat:${state.current}`);
-export function syncPlaceUrl() {
+const TASK = " task:", taskOver = () => (fileMode ? null : delegateUi?.showing() ?? null);
+const placeKey = () => (fileMode ? "home" : `chat:${state.current}${taskOver() ? TASK + taskOver() : ""}`);
+let popping = false; // (a task's view being closed for the place Back or Forward went to: the address is that place's already)
+export function syncPlaceUrl(settled = false) {
   // (a document that is over loads afresh where the address says: it no longer moves it)
-  if (!placeReady || over) return;
+  if (!placeReady || over || popping) return;
   if (boardPlace.on) boardPlace.moved();
   // (the address is the board's while it's shown; what comes after it is a new entry)
   if (boardPlace.on) { placePushed = "board"; return; }
   const q = new URLSearchParams(location.search);
-  for (const k of ["home", "chat", "file", "new", "board"]) q.delete(k);
+  for (const k of ["home", "chat", "file", "task", "new", "board"]) q.delete(k);
   const extra = q.toString();
-  const ours = fileMode ? "home" + (openArtifact ? "&file=" + encodeURIComponent(openArtifact) : "") : "chat=" + encodeURIComponent(state.current);
+  const ours = fileMode ? "home" + (openArtifact ? "&file=" + encodeURIComponent(openArtifact) : "") : "chat=" + encodeURIComponent(state.current) + (taskOver() ? "&task=" + encodeURIComponent(taskOver()!) : "");
   const url = location.pathname + "?" + ours + (extra ? "&" + extra : "") + location.hash;
   if (url === location.pathname + location.search + location.hash) { placePushed = placeKey(); return; }
   const key = placeKey();
+  // (a task closed: on the way to another place, the chat under it is no step of its own; an entry only if it stays)
+  if (!settled && placePushed.startsWith(key + TASK)) { setTimeout(() => syncPlaceUrl(true), 300); return; }
   if (placePushed && placePushed !== key) history.pushState(history.state, "", url);
   else history.replaceState(history.state, "", url);
   placePushed = key;
@@ -192,7 +197,12 @@ function onPopState() {
   if (over) return;
   const q = new URLSearchParams(location.search);
   if (boardPlace.pop(q)) return;
+  // (a task's own entry: its view again, over the chat shown; one not listed now (the agent away): the chat it was over)
+  const task = q.get("task");
+  if (task && delegateTasks.task(task)) { placePushed = `chat:${state.current}${TASK}${task}`; delegateUi.show(task); return; }
+  const leaveTask = () => { popping = true; delegateUi.close(); popping = false; };
   if (q.has("home")) {
+    leaveTask();
     // (the entry's own file; none in it: Home with no file open. A tab closed since: Home as it was left)
     const f = q.get("file");
     void goHome(false, f ? homeTab(f) ?? undefined : null);
@@ -201,6 +211,7 @@ function onPopState() {
   const id = q.get("chat");
   // (a chat deleted since: the place shown stays, and the address says that one)
   if (!id || !session.chat(id)) { placePushed = placeKey(); syncPlaceUrl(); return; }
+  leaveTask();
   placePushed = `chat:${id}`;
   const row = [...document.querySelectorAll<HTMLButtonElement>("#threads .thread")].find((b) => b.dataset.thread === id);
   if (row) row.click();

@@ -607,8 +607,9 @@ export class DelegateTasks {
   /** The draft for this chat stopped (chat.brief_cancel): its request then ends, refused as stopped. */
   cancelBrief(conversation: string) { this.p?.notify("chat.brief_cancel", { conversation }); }
 
-  /** Start a task (tasks.start): only with the switch on, never while it turns off. */
-  async start(o: { title: string; prompt: string; docs: DelegateDoc[]; run: boolean }): Promise<string> {
+  /** Start a task (tasks.start): only with the switch on, never while it turns off. `cancel`: once it aborts, the task's
+   * id is given back as soon as the agent has answered, the list not waited for, so that cancel() can close it at once. */
+  async start(o: { title: string; prompt: string; docs: DelegateDoc[]; run: boolean; cancel?: AbortSignal }): Promise<string> {
     const s = this.state();
     if (s !== "on") throw new AgentError("forbidden", s === "turning-off" ? DELEGATE_TEXT.turningOff : DELEGATE_TEXT.off);
     const news = this.news();
@@ -617,8 +618,22 @@ export class DelegateTasks {
     if (news !== this.news()) return r.task;
     // The first listing can already be terminal. Start is our baseline even then.
     news?.seen.set(r.task, "working:0");
-    await this.refresh().catch(() => {});
+    const listed = this.refresh().catch(() => {}), c = o.cancel;
+    if (!c?.aborted) await (c ? Promise.race([listed, new Promise((f) => c.addEventListener("abort", f, { once: true }))]) : listed);
     return r.task;
+  }
+
+  /** A task cancelled while it was starting, closed for good (tasks.revoke: its turn stops, queued work is dropped). One
+   * that is over already (`final`), or that the switch's off has stopped, needs nothing more; any other failure is the
+   * caller's to say. */
+  async cancel(id: string): Promise<void> {
+    if (this.state() === "off") return;
+    try {
+      TASK_RESULTS["tasks.revoke"](await this.client().request("tasks.revoke", { task: id }));
+    } catch (e) {
+      if ((e as AgentError)?.code !== "final") throw e;
+    }
+    void this.refresh().catch(() => {});
   }
 
   /** Ask for changes (tasks.ask): the person's note, with their current versions of the task's own files (`current`),

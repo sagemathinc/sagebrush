@@ -483,6 +483,27 @@ try {
   ok(!(one in d) && d[two] === code && (await P.composer()) === "" && await available(false), "the next UI: a task started from a chat's draft clears that draft only", d);
   await toChat(two);
   ok((await P.composer()) === code && await available(true), "the next UI: the other chat's draft is back when it is shown", await P.composer());
+  // (Back and Forward: a task's view is a step of its own, over the chat it was opened over; going back adds none)
+  const step = async (n, what) => { await P.ev(`(history.go(${n}), true)`); const t = Date.now(); let at = await placeAt(); while (at.what !== what && Date.now() - t < 5000) { await sleep(50); at = await placeAt(); } await sleep(500); return placeAt(); };
+  const placeAt = async () => { const x = await P.ev(`(() => { const q = new URLSearchParams(location.search), v = document.querySelector('#task-view'); return { n: history.length, home: document.body.classList.contains('file-main'), task: v.hidden ? null : v.querySelector('h2').textContent, chat: document.querySelector('#threads .thread.on')?.dataset.thread ?? null, url: q.has('home') ? 'home' : q.has('task') ? 'task ' + q.get('task') : 'chat ' + q.get('chat') }; })()`); const what = x.home ? "home" : x.task ? "task" : x.chat === one ? "one" : x.chat === two ? "two" : "?"; return { n: x.n, what, url: x.url === `task ${A.task}` ? "task" : x.url === `chat ${one}` ? "one" : x.url === `chat ${two}` ? "two" : x.url }; };
+  const openA = `document.querySelector('#tasks .task[data-task="${A.task}"]').click()`;
+  await P.ev(`document.querySelector('#brand').click()`);
+  await P.until(`document.body.classList.contains('file-main')`);
+  await toChat(one);
+  await toChat(two);
+  const len = (await placeAt()).n;
+  await P.ev(openA);
+  const path = [await placeAt()];
+  for (const [n, what] of [[-1, "two"], [-1, "one"], [-1, "home"], [1, "one"], [1, "two"], [1, "task"], [-2, "one"], [2, "task"]]) path.push(await step(n, what));
+  ok(path.every((x) => x.n === len + 1 && x.what === x.url) && path.map((x) => x.what).join() === "task,two,one,home,one,two,task,one,task", "the next UI: Back from a task goes to the chat it was opened over, then the places before, and Forward to it again, the history as long as it was", { len, path });
+  await toChat(one);
+  await sleep(500);
+  const on = await placeAt(), backTo = await step(-1, "task");
+  await P.ev(`document.querySelector('#task-view .task-head .link').click()`);
+  await sleep(500);
+  const closed = await placeAt();
+  ok(on.n === len + 2 && on.url === "one" && backTo.what === "task" && closed.what === closed.url && closed.n === len + 2, "the next UI: a chat clicked from a task is one step, Back is the task, and Back to chats a step of its own", { len, on, backTo, closed });
+  await toChat(two);
   H.tasks.delete([...H.tasks.values()].find((t) => t.title === "Plot the zeros").task);
   await P.navigate(`${site}/agents/?ui=classic`);
   await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000);
@@ -577,38 +598,101 @@ try {
   const opened = await P.ev(`document.querySelector('#task-view')?.offsetParent && document.querySelector('#task-view h2')?.textContent`);
   const sent = H.got.findLast((m) => m.method === "tasks.start")?.params;
   ok(sent?.prompt === prompt && sent.title === prompt && listed === prompt && opened === prompt, "emoji at the boundary: full prompt and title sent, listed and opened", { listed, opened });
-  // A late start after Cancel must leave the person's next draft alone, even identical text in another chat.
-  for (const other of [false, true]) {
-    await P.ev(`document.querySelector('#task-view .task-head .link').click()`);
-    if (other) await P.ev(`document.querySelector('#note').click()`);
-    await P.draft("Original task");
-    H.hold.add("tasks.start");
+  // ---- Cancel while the task starts: none is left running, and the person's place and next draft stay as they are
+  await P.ev(`document.querySelector('#task-view .task-head .link').click()`);
+  const starts = () => H.got.filter((m) => m.method === "tasks.start").length;
+  const revoked = () => H.got.filter((m) => m.method === "tasks.revoke").map((m) => m.params.task);
+  const toastSays = () => P.ev(`document.querySelector('#toast').hidden ? '' : document.querySelector('#toast').textContent`);
+  const saidIs = async (re, ms = 5000) => { const t = Date.now(); let x = await toastSays(); while (!re.test(x) && Date.now() - t < ms) { await sleep(25); x = await toastSays(); } return x; };
+  const run = async (then = "") => {
     await P.ev(`document.querySelector('#delegate').click()`);
     await P.until(`!!document.querySelector('dialog.sheet[open]')`);
-    await P.ev(`(() => {
-      const d = document.querySelector('dialog.sheet[open]');
-      d.querySelector('#delegate-add').value = 'work/notes.txt';
-      d.querySelector('button[type=submit]').click();
-    })()`);
+    await P.ev(`(() => { const d = document.querySelector('dialog.sheet[open]'); d.querySelector('#delegate-add').value = 'work/notes.txt'; d.querySelector('button[type=submit]').click(); ${then} })()`);
+  };
+  const cancelIt = `document.querySelector('dialog.sheet[open] button[value=cancel]').click();`;
+  const placeNow = () => P.ev(`({ view: !document.querySelector('#task-view').hidden, chat: document.querySelector('#threads .thread.on')?.dataset.thread })`);
+  // (the message box's text, in place of what is there)
+  const write = async (text) => { await P.draft(""); await P.ev(`document.querySelector('#editor textarea').select()`); await P.draft(text); };
+  await write("Original task");
+  const n1 = starts();
+  await run(cancelIt);
+  await sleep(500);
+  ok(starts() === n1 && !(await placeNow()).view && (await P.composer()) === "Original task", "Cancel before the documents were read: nothing sent, the draft kept", { n1, now: starts() });
+  for (const other of [false, true]) {
+    await write("Original task");
+    H.hold.add("tasks.start");
+    await run();
     ok(await hostUntil(() => H.held.some((m) => m.method === "tasks.start")), "start is pending before Cancel");
-    await P.ev(`document.querySelector('dialog.sheet[open] button[value=cancel]').click()`);
+    if (other) await P.ev(cancelIt);
+    else for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    const saidThen = await saidIs(/^Cancelling/);
     if (other) {
       await P.ev(`document.querySelector('#new').click()`);
       await P.until(`!!document.querySelector('#editor textarea') && !document.querySelector('#editor textarea').value`);
-    } else {
-      await P.draft("");
-      await P.ev(`document.querySelector('#editor textarea').select()`);
     }
     const next = other ? "Original task" : "Unrelated unsent draft";
-    await P.draft(next);
+    await write(next);
+    const place = await placeNow(), id = H.held.find((m) => m.method === "tasks.start").id, r0 = revoked().length;
     H.hold.delete("tasks.start");
     H.release();
-    // (shown, not only there: the view hidden since the last task still has its title, the same one)
-    await P.until(`!document.querySelector('#task-view').hidden && document.querySelector('#task-view h2')?.textContent === 'Original task'`);
-    ok((await P.composer()) === next, "late start preserves the draft after Cancel in " + (other ? "another chat" : "this chat"));
+    await hostUntil(() => revoked().length > r0, 5000);
+    // (the agent's answer once more: an answer to nothing now)
+    const task = [...H.tasks.values()].findLast((t) => t.title === "Original task");
+    H.sock.send(JSON.stringify({ jsonrpc: "2.0", id, result: { task: task.task, base: task.base, seq: 0 } }));
+    const saidAfter = await saidIs(/^Cancelled/);
+    await sleep(300);
+    const at = await placeNow(), name = (other ? "Cancel, then another chat" : "Escape, then this chat") + ": a late start ";
+    ok(revoked().slice(r0).join() === task.task && task.status === "closed", name + "is closed at the agent, once", { status: task.status, revoked: revoked().slice(r0) });
+    ok(saidThen === "Cancelling “Original task”…" && saidAfter === "Cancelled. “Original task” had already reached the agent: it's stopped there.", name + "is said in words", { saidThen, saidAfter });
+    ok((await P.composer()) === next && !at.view && at.chat === place.chat, name + "leaves the person's draft and place alone", { place, at });
+  }
+  // (the same task run again while the cancelled one is still unanswered: only the first is closed)
+  H.hold.add("tasks.start");
+  await run();
+  await hostUntil(() => H.held.length === 1);
+  await P.ev(cancelIt);
+  await run();
+  await hostUntil(() => H.held.length === 2);
+  const r1 = revoked().length;
+  H.hold.delete("tasks.start");
+  H.release();
+  await P.until(`!document.querySelector('dialog.sheet[open]') && !document.querySelector('#task-view').hidden`, 5000).catch(() => {});
+  await hostUntil(() => revoked().length > r1, 5000);
+  await sleep(300);
+  const pair = [...H.tasks.values()].filter((t) => t.title === "Original task").slice(-2);
+  ok(pair.map((t) => t.status).join() === "closed,working" && (await P.ev(`document.querySelector('#tasks .task.on')?.dataset.task`)) === pair[1].task && (await P.composer()) === "", "cancelled and run again meanwhile: the first closed, the second running and shown", pair.map((t) => t.status));
+  await P.ev(`document.querySelector('#task-view .task-head .link')?.click()`);
+  // (the agent can't close it: said, with what stops it)
+  await write("Original task");
+  H.hold.add("tasks.start");
+  H.fail.set("tasks.revoke", "busy");
+  await run();
+  await hostUntil(() => H.held.length === 1);
+  await P.ev(cancelIt);
+  H.hold.delete("tasks.start");
+  H.release();
+  const saidNot = await saidIs(/couldn't be stopped/);
+  ok(/^“Original task” had already reached the agent, and couldn't be stopped: busy\. Turning Tasks off stops it\.$/.test(saidNot), "a cancelled task the agent didn't close: said, with what stops it", saidNot);
+  H.fail.clear();
+  // (the connection ended before any answer: whether it started isn't known, and that is what's said, cancelled or not)
+  for (const cancelled of [true, false]) {
+    H.hold.add("tasks.start");
+    await run();
+    await hostUntil(() => H.held.length === 1);
+    if (cancelled) await P.ev(cancelIt);
+    await P.ev(`(localStorage.setItem('__sbnoretry', '1'), true)`);
+    H.sock.close(1011, "gone");
+    const words = cancelled ? await saidIs(/may have started/) : await P.until(`/may have started/.test(document.querySelector('dialog.sheet[open] .msg')?.textContent ?? '')`, 5000).then(() => P.ev(`document.querySelector('dialog.sheet[open] .msg').textContent`), () => null);
+    ok(words === (cancelled ? "The agent didn't answer, so “Original task” may have started before you cancelled. If it's listed under the chats, turning Tasks off stops it." : "The agent didn't answer, so the task may have started all the same. Look for it under the chats before you run it again."), (cancelled ? "cancelled, and " : "") + "never answered: said that it may have started", words);
+    ok((await P.composer()) === "Original task", "never answered: the draft kept");
+    if (!cancelled) await P.ev(cancelIt);
+    H.hold.clear();
+    H.held.length = 0;
+    await P.ev(`(localStorage.removeItem('__sbnoretry'), true)`);
+    await P.ev(`document.querySelector('#conn-act')?.click()`);
+    await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelector('#delegate-switch')?.textContent === 'Tasks: on'`, 20000);
   }
   // The page hook supplies context to Pair, while the person's bubble stays as typed.
-  await P.ev(`document.querySelector('#task-view .task-head .link').click()`);
   await P.ev(`document.querySelector('#send').click()`);
   await hostUntil(() => H.got.some(m => m.method === "chat.message"));
   const message = H.got.findLast(m => m.method === "chat.message")?.params;

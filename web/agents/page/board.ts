@@ -45,7 +45,7 @@ async function load(): Promise<View | null> {
 function address(push: boolean) {
   if (over) return; // (as home.ts's: a document that is over no longer moves the address)
   const q = new URLSearchParams(location.search);
-  for (const k of ["home", "chat", "file", "new", "board"]) q.delete(k);
+  for (const k of ["home", "chat", "file", "task", "new", "board"]) q.delete(k);
   const extra = q.toString(), url = `${location.pathname}?board${at ? `=${encodeURIComponent(at).replace("%2F", "/")}` : ""}${extra ? `&${extra}` : ""}${location.hash}`;
   if (url === location.pathname + location.search + location.hash) return;
   if (push) history.pushState(history.state, "", url); else history.replaceState(history.state, "", url);
@@ -87,7 +87,7 @@ export function mountBoardPlace() {
   row().onclick = () => { if (boardPlace.on && !at) document.body.classList.remove("nav-open"); else void show(); };
   // (whatever opens a chat or a file from the sidebar leaves the board, also the one that is shown behind it)
   $("nav.side").addEventListener("click", (e) => {
-    if (boardPlace.on && (e.target as Element).closest?.("#brand, #new, #threads .thread, #threads .asks-row, #side-files .ft-row:not(.ft-dir)")) hide(false);
+    if (boardPlace.on && (e.target as Element).closest?.("#brand, #new, #threads .thread, #threads .asks-row, #tasks .task, #side-files .ft-row:not(.ft-dir)")) hide(false);
   }, true);
   const sync = () => boards.sync();
   onOurs.add(sync);

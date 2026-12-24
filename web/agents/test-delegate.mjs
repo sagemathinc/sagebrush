@@ -217,6 +217,41 @@ ok(f0.length === 0 && H.grant.delegate === undefined && working.includes(busy.ta
 P.revoke();
 H.stop();
 
+// ---- a start cancelled: its id comes with the agent's answer, a list still unanswered not waited for, and it is
+//      closed there; one over already is no failure, any other refusal is said
+{
+  const H = delegateHost(), D = new DelegateTasks({ changed: () => {} }), P = pairWith(H);
+  D.attach(P);
+  await P.paired();
+  await P.allow({ folders: ["/"], write: true, expires: null }, false);
+  D.turnOn();
+  await until(() => H.grant?.delegate === true);
+  await D.refresh();
+  const c = new AbortController(), revokes = () => sentTasks(H).filter((m) => m.method === "tasks.revoke");
+  H.hold.add("tasks.list");
+  const starting = D.start({ title: "Cancelled", prompt: "p", docs: [], run: false, cancel: c.signal });
+  await until(() => H.held.some((m) => m.method === "tasks.list"));
+  c.abort();
+  const cid = await Promise.race([starting, sleep(1500).then(() => null)]);
+  ok(cid !== null && H.tasks.get(cid)?.title === "Cancelled", "a start cancelled while the list is read: its id at once", cid);
+  H.hold.clear();
+  H.release();
+  if (cid) {
+    await D.cancel(cid);
+    ok(revokes().at(-1)?.params.task === cid && H.tasks.get(cid).status === "closed", "cancel: tasks.revoke for that task, closed at the agent");
+    H.fail.set("tasks.revoke", "final");
+    const over = await why(D.cancel(cid));
+    H.fail.set("tasks.revoke", "busy");
+    const busy = await why(D.cancel(cid));
+    H.fail.clear();
+    ok(over === "resolved" && busy === "busy", "cancel: a task over already is no failure; a refusal is given to the caller", { over, busy });
+    D.turnOff([]);
+    await until(() => D.state() === "off");
+    ok((await why(D.cancel(cid))) === "resolved" && revokes().length === 3, "cancel with the switch off since: the off has stopped it, nothing sent");
+  }
+  H.stop();
+}
+
 // ---- a disconnect during the off: the off ends, the revokes reported; a new pairing starts with the switch off
 {
   const H2 = delegateHost();
