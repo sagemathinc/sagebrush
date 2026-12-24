@@ -8,7 +8,7 @@ import collections
 
 from . import mem
 from .collate import key
-from .eval import DATASETS, PLAIN, Callback, EnvFrame, LazyArg, NotSupported, RError, _Frame, _Promise, _missing_error, plain_call
+from .eval import DATASETS, PLAIN, Callback, EnvFrame, LazyArg, MaskScope, NotSupported, RError, _Frame, _Promise, _missing_error, plain_call
 from .r_names import NAMES
 from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, INNER, MISSING, NULL, ExitFunction, HiddenCall, Lang, PathFrame,
                      check_name,
@@ -286,8 +286,11 @@ def _name(v, call, what):
     return v.data[0], len(v.data) > 1
 
 
-def _current(sess, what):
-    """The environment a call runs in: a function's frame, local()'s, or None for the global one."""
+def _current(sess, what, calls=False):
+    """The environment a call runs in: a function's frame, local()'s, or None for the global one.  calls: whether the
+    answer has with()'s own functions in it, which R counts for with(NULL, ...) too."""
+    if calls and sess.scopes:
+        raise NotSupported("%s inside with() or a dplyr verb" % what)
     if sess._own_scopes():
         raise NotSupported("%s inside with() without envir" % what)
     if sess.data_columns is not None:
@@ -1137,7 +1140,7 @@ def parent_frame(sess, call, args):
         n = int(x)
         if n < 1:
             raise RError("invalid 'n' value", call)
-    frame = ancestor(sess, _current(sess, "parent.frame()"), n)
+    frame = ancestor(sess, _current(sess, "parent.frame()", True), n)
     # (lapply's own: for eval() to read variables through, what else it is given to refuses it, _frame)
     return REnv(frame) if isinstance(frame, HiddenFrame) else _env(frame)
 
@@ -1197,7 +1200,8 @@ def data_around(konts, i):
 
 
 def nargs(sess, call, args):
-    frame = sess.frame
+    # (NA in a dplyr verb, dplyr 1.2.1: h <- function(a) mutate(d, z = nargs()); h(1))
+    frame = None if sess.scopes and type(sess.scopes[-1][0]) is MaskScope else _current(sess, "nargs()", True)
     if sess._in_eval():
         # (R counts eval()'s own)
         raise NotSupported("nargs() in eval")

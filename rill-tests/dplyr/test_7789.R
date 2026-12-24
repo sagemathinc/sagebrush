@@ -212,3 +212,115 @@ suppressPackageStartupMessages(library(dplyr))
 d <- data.frame(v = 4:1)
 j <- function() { v <- 1:4; f <- function(x) { x[1] <- 5L; v[1] <<- 77L; x }; r <- mutate(d, z = f(v)); print(r); v }
 j()
+#-- scope-missing-assigned
+library(dplyr, warn.conflicts = FALSE)
+h <- function(q) mutate(data.frame(x=1),z={q <- 2;missing(q)})$z
+h(3)
+#-- scope-missing-assigned-column
+library(dplyr, warn.conflicts = FALSE)
+mutate(data.frame(x=1),z={x <- 2;missing(x)})$z
+#-- scope-missing-assigned-each
+library(dplyr, warn.conflicts = FALSE)
+mutate(data.frame(x=1),z={w <- 2;missing(w)},u={w <- 1;missing(w)})
+#-- scope-missing-assigned-one-group
+library(dplyr, warn.conflicts = FALSE)
+tryCatch(mutate(group_by(data.frame(x=1:2,g=1:2),g),z={if(x[1]==1)w <- 2;missing(w)}), error = function(e) cat("error\n"))
+#-- scope-missing-assigned-part
+library(dplyr, warn.conflicts = FALSE)
+mutate(data.frame(x=1),z={x[1] <- 5;missing(x)})$z
+#-- scope-missing-assigned-argument
+library(dplyr, warn.conflicts = FALSE)
+f <- function(x)x
+mutate(data.frame(x=1),z={w <- 1;f(missing(w))})$z
+#-- scope-missing-data-pronoun
+library(dplyr, warn.conflicts = FALSE)
+mutate(data.frame(y=1),z=missing(.data))$z
+#-- scope-missing-null-refused
+library(dplyr, warn.conflicts = FALSE)
+tryCatch(mutate(data.frame(y=1),z=with(NULL,missing(y)))$z, error = function(e) cat("error\n"))
+#-- scope-pipe-dots-function
+library(dplyr, warn.conflicts = FALSE)
+f <- function(a,b)a+b
+x <- 1
+mutate(data.frame(x=2:3),z=x %>% f(.,.))$z
+#-- scope-pipe-dots-builtin
+library(dplyr, warn.conflicts = FALSE)
+x <- 1;with(list(x=2),x %>% c(.,.))
+#-- scope-pipe-dots-three
+library(dplyr, warn.conflicts = FALSE)
+x <- 1;mutate(data.frame(x=2:3,w=1),z=x %>% paste(.,w,.))$z
+#-- scope-pipe-dots-inside-call
+library(dplyr, warn.conflicts = FALSE)
+x <- 1;mutate(data.frame(x=2:3),z=x %>% ifelse(.>2,.,0))$z
+#-- scope-pipe-dots-late
+library(dplyr, warn.conflicts = FALSE)
+x <- 1;f <- function(a,b)function()b;with(list(x=2),{g <- x %>% f(.,.);g()})
+#-- scope-pipe-dots-once
+library(dplyr, warn.conflicts = FALSE)
+f <- function(a,b)a;n <- 0;g <- function(){n <<- n+1;n};with(list(k=1),g() %>% f(.,.));n
+#-- scope-super-assign-argument
+library(dplyr, warn.conflicts = FALSE)
+f <- function(x)x
+h <- function(k)mutate(data.frame(v=1),z=f({k <<- 8;k}))$z
+k <- 1
+c(h(3),k)
+#-- scope-super-assign-direct
+library(dplyr, warn.conflicts = FALSE)
+h <- function(k)mutate(data.frame(v=1),z={k <<- 8;k})$z;k <- 1;c(h(3),k)
+#-- scope-super-assign-new
+library(dplyr, warn.conflicts = FALSE)
+k <- 1;h <- function(k){mutate(data.frame(v=1),z={u <- 1;u <<- 8;1});exists("u",inherits=FALSE)}
+h(3);u
+#-- scope-super-assign-nested
+library(dplyr, warn.conflicts = FALSE)
+h <- function(k){g <- function()mutate(data.frame(v=1),z={k <<- 8;k})$z;c(g(),k)};k <- 1;c(h(3),k)
+#-- scope-super-assign-groups
+library(dplyr, warn.conflicts = FALSE)
+h <- function(k)summarise(group_by(data.frame(v=1:3,g=c(1,1,2)),g),z={k <<- k+1;k})$z;k <- 1;h(3);k
+#-- scope-super-assign-forwarded
+library(dplyr, warn.conflicts = FALSE)
+b <- function(d,...)mutate(d,...);h <- function(k)c(b(data.frame(v=1),z={k <<- 8;k})$z,k);k <- 1;c(h(3),k)
+#-- scope-super-assign-with-inside
+library(dplyr, warn.conflicts = FALSE)
+mutate(data.frame(x=1),z={w <- 2;with(list(b=1),w <<- 5);w})$z
+#-- scope-super-assign-groups-kept
+library(dplyr, warn.conflicts = FALSE)
+h <- function(){n <- 0;r <- mutate(group_by(data.frame(x=1:3,g=1:3),g),z={n <<- n+1;n});c(r$z,n)};h();exists("n")
+#-- scope-super-assign-column-refused
+library(dplyr, warn.conflicts = FALSE)
+v <- 1
+h <- function() {
+  v <- 2
+  mutate(data.frame(v = 1), z = { v <<- 8; v })$z
+}
+tryCatch(h(), error = function(e) cat("error\n"))
+v
+#-- scope-env-pronoun-forwarded-refused
+library(dplyr, warn.conflicts = FALSE)
+h <- function(d,...)mutate(d,...)
+.env <- list(y=9)
+with(list(y=2),h(data.frame(y=1),z=.env$y))$z
+#-- scope-env-pronoun-refused
+library(dplyr, warn.conflicts = FALSE)
+.env <- list(y=9);y <- 2;mutate(data.frame(y=1),z=.env$y)$z
+#-- scope-env-pronoun-assigned
+library(dplyr, warn.conflicts = FALSE)
+y <- 3;mutate(data.frame(y=1),z={.env <- list(y=9);.env$y})$z
+#-- scope-env-pronoun-column
+library(dplyr, warn.conflicts = FALSE)
+y <- 3;mutate(data.frame(.env=1,y=2),z=.env)$z
+#-- scope-nargs-in-function
+library(dplyr, warn.conflicts = FALSE)
+h <- function(a)mutate(data.frame(v=1),z=nargs())$z
+h(1)
+#-- scope-late-return-mutate
+library(dplyr, warn.conflicts = FALSE)
+f <- function(x)function()x
+with(list(y=2),{g <- f(return(y));mutate(data.frame(a=1),z=g());9})
+#-- scope-late-break-mutate
+library(dplyr, warn.conflicts = FALSE)
+f <- function(x)function()x
+with(list(y=2),{g <- f(break);for(i in 1:3)mutate(data.frame(a=1),z=g());i})
+#-- scope-late-break-mutate-with
+library(dplyr, warn.conflicts = FALSE)
+f <- function(x)function()x;with(list(y=2),{g <- f(break);for(i in 1:3)mutate(data.frame(a=1),z=with(list(),g()));i})

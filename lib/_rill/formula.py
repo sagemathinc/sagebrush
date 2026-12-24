@@ -56,8 +56,7 @@ def mark_with(sess, f):
         # implemented; model evaluation must not silently fall back to globals.
         return Lang(f.fn, f.args, {**f.attrs, ".Environment": LEXICAL_ENV})
     if sess.scopes and is_formula(f):
-        from .withdata import own_scopes
-        if own_scopes(sess):
+        if sess._own_scopes():
             return Lang(f.fn, f.args, {**f.attrs, ".Environment": WITH_ENV})
     return f
 

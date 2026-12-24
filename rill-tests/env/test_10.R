@@ -438,3 +438,118 @@ tryCatch(with(NULL, break), error = function(e) cat(conditionMessage(e), "\n"))
 f <- function(x) x; with(NULL, f(break))
 #-- scope-null-late-break
 F <- function(x) function() x; h <- F(break); with(NULL, { for (i in 1:3) h(); i })
+#-- scope-method-beside-function-next
+library(dplyr, warn.conflicts = FALSE)
+o <- structure(1,class="a")
+mean.a <- function(x,...)NextMethod()
+mean.default <- function(x,...)7
+with(list(fn=sum),mean(o))
+#-- scope-method-beside-function-use
+g <- function(x)UseMethod("g");g.default <- function(x)3;with(list(fn=sum),g(1))
+#-- scope-method-beside-function-both
+g <- function(x)UseMethod("g");g.numeric <- function(x)NextMethod();g.default <- function(x)3;with(list(fn=sum),g(1))
+#-- scope-method-among-data-refused
+o <- structure(1,class="a");mean.a <- function(x,...)NextMethod();mean.default <- function(x,...)7;with(list(mean.default=function(x,...)8),mean(o))
+#-- scope-null-parent-frame-refused
+library(dplyr, warn.conflicts = FALSE)
+with(NULL,assign("zz",7,envir=parent.frame()))
+exists("zz",inherits=FALSE)
+#-- scope-null-nframe-refused
+library(dplyr, warn.conflicts = FALSE)
+with(NULL,sys.nframe())
+#-- scope-null-eval-parent-refused
+with(NULL,eval.parent(quote({zz <- 5})));exists("zz",inherits=FALSE)
+#-- scope-nargs-with-refused
+library(dplyr, warn.conflicts = FALSE)
+with(list(x=2),nargs())
+#-- scope-on-exit-with-refused
+with(list(a=1),on.exit(print(a)));2
+#-- scope-late-return-two-with
+library(dplyr, warn.conflicts = FALSE)
+f <- function(x)function()x
+with(list(y=2),{g <- f(return(y));with(list(),g());9})
+#-- scope-late-break-two-with
+library(dplyr, warn.conflicts = FALSE)
+f <- function(x)function()x
+with(list(y=2),{g <- f(break);for(i in 1:3)with(list(),g());i})
+#-- scope-late-next-two-with
+library(dplyr, warn.conflicts = FALSE)
+f <- function(x)function()x
+with(list(y=2),{g <- f(next);n <- 0;for(i in 1:3){with(list(),g());n <- n+1};c(i,n)})
+#-- scope-late-return-null
+library(dplyr, warn.conflicts = FALSE)
+f <- function(x)function()x
+h <- with(NULL,f(return(7)));with(NULL,h())
+#-- scope-late-return-null-in-with
+library(dplyr, warn.conflicts = FALSE)
+f <- function(x)function()x
+with(list(y=2),{g <- f(return(y));with(NULL,g());9})
+#-- scope-late-return-global-in-with
+library(dplyr, warn.conflicts = FALSE)
+f <- function(x)function()x
+g <- f(return(3))
+with(list(),g())
+#-- scope-late-return-global-in-null
+f <- function(x)function()x;g <- f(return(3));with(NULL,g());4
+#-- scope-late-return-global-in-null-twice
+f <- function(x)function()x;g <- f(return(3));with(NULL,with(NULL,g())+1);4
+#-- scope-late-return-global-through-with
+f <- function(x)function()x;g <- f(return(3));with(NULL,{with(list(),g());8});4
+#-- scope-late-return-with-null-in-with
+f <- function(x)function()x;with(list(y=2),{g <- f(return(y));with(list(),with(NULL,g()));9})
+#-- scope-late-return-finally
+f <- function(x)function()x;with(list(y=2),{g <- f(return(y));with(list(),tryCatch(g(),finally=cat("fin\n")));9})
+#-- scope-null-return-in-loop
+with(NULL,{for(i in 1:3)return(i);9})
+#-- scope-late-break-two-with-block
+f <- function(x)function()x;with(list(y=2),{g <- f(break);for(i in 1:3)with(list(),{g();1});i})
+#-- scope-late-break-inner-loop-only
+f <- function(x)function()x;with(list(y=2),{g <- f(break);with(list(),for(i in 1:3)g());9})
+#-- scope-late-break-inner-and-outer-loop
+f <- function(x)function()x;with(list(y=2),{g <- f(break);for(i in 1:3)with(list(),for(j in 1:3)g());c(i)})
+#-- scope-late-break-inner-of-two
+f <- function(x)function()x;with(list(y=2),{g <- f(break);n <- 0;for(i in 1:3){for(j in 1:3){with(list(),g());n <- n+1};n <- n+10};c(i,j,n)})
+#-- scope-late-break-repeat
+f <- function(x)function()x;with(list(y=2),{g <- f(break);repeat with(list(),g());9})
+#-- scope-late-break-null-loop-outside
+f <- function(x)function()x;h <- with(NULL,f(break));for(i in 1:3)h();i
+#-- scope-formula-missing
+library(dplyr, warn.conflicts = FALSE)
+f <- function(x)x
+err <- function(e)TRUE
+model.frame(~f(tryCatch(missing(y),error=err)),data.frame(y=1))[[1]]
+#-- scope-formula-missing-bare
+model.frame(~missing(y),data.frame(y=1))[[1]]
+#-- scope-formula-missing-null
+f <- function(x)x;model.frame(~f(with(NULL,missing(y))),data.frame(y=1))[[1]]
+#-- scope-formula-return-refused
+model.frame(~return(list(y)),data.frame(y=1))[[1]]
+#-- scope-missing-quoted-name
+library(dplyr, warn.conflicts = FALSE)
+f <- function(x)x
+with(list(y=2),f(missing("absent")))
+#-- scope-missing-quoted-name-blank
+P <- function(e)cat(conditionMessage(e),"\n")
+f <- function(x)x;tryCatch(with(list(y=2),f(missing("a b"))),error=P)
+#-- scope-missing-quoted-name-top
+P <- function(e)cat(conditionMessage(e),"\n")
+f <- function(x)x;tryCatch(missing("absent"),error=P)
+#-- scope-late-return-subset
+library(dplyr, warn.conflicts = FALSE)
+f <- function(x)function()x
+with(list(y=2),{g <- f(return(y));subset(data.frame(a=1),g());9})
+#-- scope-late-return-transform
+library(dplyr, warn.conflicts = FALSE)
+f <- function(x)function()x
+with(list(y=2),{g <- f(return(y));transform(data.frame(a=1),b=g());9})
+#-- scope-null-return-in-null-loop
+for(i in 1:3)with(NULL,{for(j in 1:3)return(j);9});i
+#-- scope-late-return-eval-null
+f <- function(x)function()x
+g <- f(return(3))
+eval(quote(with(NULL,g())))
+4
+#-- scope-late-return-eval-null-ends
+f <- function(x)function()x;g <- f(return(3));eval(quote({with(NULL,g());5}));4
+#-- scope-callback-return
+sapply(list(list(a=1),list(a=2)),with,return(a))

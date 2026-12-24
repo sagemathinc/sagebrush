@@ -22,7 +22,7 @@ import contextlib
 import re
 
 from ..eval import (EMPTY_DOT, MISSING, UNFORCED, NotSupported, RError, _DataPromise, _dot_index, _Entry, _Literal,
-                    _LoopJump, _Promise, _ReturnJump, ended, still_there)
+                    _LoopJump, _Promise, _ReturnJump, _ScopedPromise, MaskScope, ended, still_there)
 from ..deparse import deparse, deparse_lines
 from ..fmt import DEPARSE_CUTOFF, deparse_symbol, syntactic
 from ..values import NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
@@ -55,7 +55,21 @@ class Mask:
         scope[".data"] = RList([self.cols[k] for k in self.order],
                                {"names": RVector("character", list(self.order)),
                                 "class": RVector("character", [PRONOUN_CLASS])})
-        return scope
+        if ".env" not in scope:
+            scope[".env"] = _Promise(ENV_PRONOUN, None)
+        return MaskScope(scope)
+
+
+class _EnvPronoun(_Entry):
+    """.env, the variables outside the data: it hides a variable of this name (dplyr 1.2.1: .env <- list(y = 9); y <- 2;
+    mutate(data.frame(y = 1), z = .env$y) gives 2), as a column of this name hides it."""
+    __slots__ = ()
+
+    def enter(self, sess, konts):
+        raise NotSupported("dplyr's .env pronoun")
+
+
+ENV_PRONOUN = _EnvPronoun()
 
 
 def _pronoun_index(e):
@@ -72,9 +86,21 @@ def _pronoun_index(e):
 PRONOUN_CLASS = "rlang_data_pronoun"
 
 
-class Dot(_Promise):
-    """The pipe's `.`: lhs as one promise (attach.py's pipe), shown as `.` wherever an argument is deparsed."""
+class Dot(_ScopedPromise):
+    """The pipe's `.`: lhs (a _Piped) as one promise (attach.py's pipe), which sees the data around the pipe, shown
+    as `.` wherever an argument is deparsed."""
     __slots__ = ()
+
+
+class _Piped(_Entry):
+    """lhs, not to be read as the argument's own code."""
+    __slots__ = ("expr",)
+
+    def __init__(self, expr):
+        self.expr = expr
+
+    def enter(self, sess, konts):
+        return "eval", self.expr, None
 
 
 class Quosure(_Entry):

@@ -14,7 +14,7 @@ What dplyr 1.2.1 does, observed as a black box on R 4.5.3 (rill-tests/dplyr/):
 import contextlib
 import math
 
-from ..eval import Callback, LazyArg, NotSupported, RError, _InEnvironment
+from ..eval import Callback, LazyArg, NotSupported, RError
 from ..factors import is_factor
 from .. import mem
 from ..frames import _pick_reservation, is_df, nrow_of
@@ -22,7 +22,7 @@ from ..values import NULL, Lang, RList, RVector, Sym, lgl
 from ..tibble import head_tbl_df, index_tbl_df, print_tbl_df, tail_tbl_df
 from .rlang import RlangError
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import Dot, Mask, Quosure, column_name, evaluate, pronoun_get, quosures
+from .mask import Dot, Mask, Quosure, _Piped, column_name, evaluate, pronoun_get, quosures
 from .tidyselect import SelectError, select_columns
 
 
@@ -308,8 +308,10 @@ def _pipe(sess, call, args):
     if nested or len(dots) > 1:
         # (`.` is one promise in magrittr, evaluated at most once and only if used, however often it appears; one
         # inside an argument's own call is lhs too: c(1, 2) %>% sum(length(.)) is sum(c(1, 2), 2).  The promise
-        # runs in the caller's environment, never a verb's data mask.)
-        dot = Dot(_InEnvironment(lhs, sess.frame), sess.frame)
+        # runs where the pipe is written, among the data there: dplyr 1.2.1, x <- 1; with(list(x = 2), x %>% c(., .)) is
+        # 2 2.)
+        data = sess._data() if sess.scopes or sess.data_columns is not None else None
+        dot = Dot(_Piped(lhs), sess.frame, data)
         args = [(n, _dot_replaced(a, dot)) for n, a in rhs.args]
         return (yield Lang(_dot_replaced(rhs.fn, dot), args if dots else [(None, dot)] + args))
     if dots:

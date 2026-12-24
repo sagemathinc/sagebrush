@@ -207,6 +207,21 @@ class NullScope(dict):
     what is assigned there is assigned in it (Session._own_scopes()).  It stays empty."""
 
 
+class MaskScope(dict):
+    """A dplyr verb's scope: its columns, and above them what its expression has assigned (made), which alone is the
+    environment's own (dplyr 1.2.1: mutate(d, z = missing(x)) is an error for a column x, FALSE after x <- 1)."""
+    __slots__ = ("columns", "made")
+
+    def __init__(self, columns):
+        dict.__init__(self, columns)
+        self.columns = columns
+        self.made = {".data"} if ".env" in columns and not isinstance(columns[".env"], _Promise) else {".data", ".env"}
+
+    def __setitem__(self, name, value):
+        self.made.add(name)
+        dict.__setitem__(self, name, value)
+
+
 def ended(entry, columns=False):
     """entry (of Session.scopes) is left by its evaluation: a promise that kept it is forced under whatever runs then.
     columns: a dplyr verb's, which R's own changes from one evaluation to the next."""
@@ -243,7 +258,7 @@ class _Exits(collections.deque):
 
 
 class _ReturnJump(Exception):
-    # the innermost data (an entry of Session.scopes) among which the return() is written
+    # the data (an entry of Session.scopes) in whose environment the return() is written, whose with() alone it ends
     written = None
 
     def __init__(self, frame, value, visible):
@@ -560,6 +575,7 @@ state.x77 sunspot.m2014 sunspot.month sunspot.year sunspots swiss treering trees
 
 class Session:
     """One Rill session: its global variables, options and pending warnings."""
+    data_left = False       # (whether a function has been called among data: s3._target_among)
     eval_used = False       # (whether an eval() has run: _in_eval)
     digits_set = False      # (whether digits or scipen has been other than 7 and 0 anywhere: language.as_name)
 
@@ -660,11 +676,21 @@ class Session:
         if not superassign:
             (own[-1] if own else self.globals)[name] = val
             return
-        for scope in reversed(own[:-1]):
-            if name in scope:
+        for i in range(len(own) - 1, -1, -1):
+            scope = own[i]
+            if type(scope) is MaskScope and name in scope.columns and (i == len(own) - 1 or name not in scope.made):
+                # (dplyr 1.2.1: mutate(d, v = { v <<- 1; v }) is an error, "unused argument")
+                raise NotSupported("<<- to a column of a dplyr verb's data")
+            if i < len(own) - 1 and name in scope:
                 scope[name] = val
                 return
-        home = None if own and name in self.globals else self._past_global(name)
+        if self.frame is not None:
+            # (a dplyr verb's in a function: h <- function(k) { mutate(d, z = { k <<- 8; 1 }); k }; h(3) is 8)
+            home = self.home(name, self.frame)
+            if home is not None:
+                home.missing.discard(name)
+        else:
+            home = None if own and name in self.globals else self._past_global(name)
         (self.globals if home is None else home.bindings)[name] = val
 
     def _own_scopes(self):
@@ -1057,7 +1083,7 @@ class Session:
                         self.visible = True
                     self.depth -= 1
                 except _ReturnJump as jump:
-                    i = self._landing(konts, jump.frame)
+                    i = self._landing(konts, jump.frame) if jump.written is None else None
                     if i is not None:
                         mode, expr, val = self._transfer(jump, i, None, konts)
                     elif self._eval_level == 1:
@@ -1313,6 +1339,7 @@ class Session:
         if data is not None:
             still_there(data)
         konts.append(("environment", self.frame, self.scopes, self.data_columns, UNFORCED, None))
+        self.data_left = True
         self.scopes, self.data_columns = data or ([], None)
         self.depth += 1
 
@@ -2053,7 +2080,7 @@ class Session:
                     uncalled = True
         if closure is not None and not uncalled and scopes and scopes[-1][1] == len(self.stacks) - 1:
             from .withdata import no_jump_through
-            if no_jump_through(self, scopes[-1]):
+            if no_jump_through(self, scopes[-1], variables):
                 raise RError("no loop for break/next, jumping to top level", closure)
         if self._eval_level > 1:
             return self._transfer(_LoopJump(call, jump, (closure, sequence, opaque, uncalled, crossed)), 0, _ONWARD, konts)

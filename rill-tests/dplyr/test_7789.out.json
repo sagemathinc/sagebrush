@@ -245,6 +245,192 @@
    "status": 0,
    "stderr": "",
    "stdout": "  v z\n1 4 5\n2 3 3\n3 2 2\n4 1 1\n[1] 77  2  3  4\n"
+  },
+  {
+   "id": "scope-missing-assigned",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "scope-missing-assigned-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "scope-missing-assigned-each",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x     z     u\n1 1 FALSE FALSE\n"
+  },
+  {
+   "id": "scope-missing-assigned-one-group",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error\n"
+  },
+  {
+   "id": "scope-missing-assigned-part",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "scope-missing-assigned-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "scope-missing-data-pronoun",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "scope-missing-null-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error\n"
+  },
+  {
+   "id": "scope-pipe-dots-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 6\n"
+  },
+  {
+   "id": "scope-pipe-dots-builtin",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2\n"
+  },
+  {
+   "id": "scope-pipe-dots-three",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2 1 2\" \"3 1 3\"\n"
+  },
+  {
+   "id": "scope-pipe-dots-inside-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 3\n"
+  },
+  {
+   "id": "scope-pipe-dots-late",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "scope-pipe-dots-once",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "scope-super-assign-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8 1\n"
+  },
+  {
+   "id": "scope-super-assign-direct",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8 1\n"
+  },
+  {
+   "id": "scope-super-assign-new",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] 8\n"
+  },
+  {
+   "id": "scope-super-assign-nested",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8 8 1\n"
+  },
+  {
+   "id": "scope-super-assign-groups",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 5\n[1] 1\n"
+  },
+  {
+   "id": "scope-super-assign-forwarded",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8 8 1\n"
+  },
+  {
+   "id": "scope-super-assign-with-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "scope-super-assign-groups-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 3\n[1] TRUE\n"
+  },
+  {
+   "id": "scope-super-assign-column-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error\n[1] 1\n"
+  },
+  {
+   "id": "scope-env-pronoun-forwarded-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "scope-env-pronoun-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "scope-env-pronoun-assigned",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n"
+  },
+  {
+   "id": "scope-env-pronoun-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "scope-nargs-in-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "scope-late-return-mutate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "scope-late-break-mutate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "scope-late-break-mutate-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
   }
  ],
  "file": "rill-tests/dplyr/test_7789.R",

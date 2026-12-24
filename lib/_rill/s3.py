@@ -66,18 +66,21 @@ def caller_of(sess, frame):
         for i in range(len(konts) - 1, -1, -1):
             k = konts[i]
             if k[0] in ("closure", "closure_exit") and k[1] is frame:
-                _no_functions(konts, i)
                 return k[2]
     raise NotSupported("a method called from a function that has returned")
 
 
-def _no_functions(konts, i):
-    """Refuse a method looked for from where the function whose entry is konts[i] was called, among with()'s data, if
-    data has functions: R would find a method there (find_method)."""
-    from .envs import data_around
-    scopes, columns = data_around(konts, i) or ((), None)
-    if any(isinstance(v, (RClosure, RBuiltin)) for d in (*(scope for scope, _ in scopes), columns or {}) for v in d.values()):
-        raise NotSupported("a method called beside functions among with()'s data")
+def _target_among(sess, *args):
+    """_target(), of a call in a function: a method by that name among with()'s data, which R finds where the call or
+    one around it was made among data, is refused (find_method)."""
+    saved = sess.scopes
+    if sess.data_left:
+        sess.scopes = saved + [entry for konts in sess.stacks for k in konts if k[0] == "environment"
+                               for entry in (*k[2], *([[k[3], 0]] if k[3] else ()))]
+    try:
+        return _target(sess, *args)
+    finally:
+        sess.scopes = saved
 
 
 def find_method(sess, name, frame):
@@ -472,7 +475,7 @@ def use_method(sess, call):
     # (an argument given as nothing, f(, 2), is R's empty symbol: f.name's or f.default's, R 4.5.3)
     classes = ["name"] if obj is MISSING else dispatch_class(obj)
     where = caller_of(sess, frame)
-    found = _target(sess, generic, classes, where)
+    found = _target_among(sess, generic, classes, where)
     if found is None:
         shown = "c('%s')" % "', '".join(classes) if len(classes) > 1 else classes[0]
         raise RError("no applicable method for '%s' applied to an object of class \"%s\"" % (generic, shown), call)
@@ -486,10 +489,6 @@ def next_method(sess, call):
     m = getattr(frame, "s3", None)
     if m is None or m.generic is None:
         raise NotSupported("NextMethod() in a function that UseMethod() didn't call")
-    for konts in sess.stacks:
-        for i, k in enumerate(konts):
-            if k[0] in ("closure", "closure_exit") and k[1] is frame:
-                _no_functions(konts, i)
     actuals = [(t, a if a is MISSING or f is None else _Promise(sym(f), frame))
                for (t, a), f in zip(frame.actuals, frame.plan)]
     extra = list(call.args)
@@ -517,10 +516,10 @@ def next_method(sess, call):
     rest = m.classes[1:]
     if type(m) is _InsideMethod and "condition" in rest:
         own = rest.index("condition")
-        found = _target(sess, m.generic, rest[:own], None, grouped)
+        found = _target_among(sess, m.generic, rest[:own], None, grouped)
         found = found[:2] + (found[2] + rest[own:],) if found is not None and found[2] else (RBuiltin(m.generic), m.generic, [])
     else:
-        found = _target(sess, m.generic, rest, m.frame, grouped)
+        found = _target_among(sess, m.generic, rest, m.frame, grouped)
         if m.generic in ("conditionMessage", "conditionCall") and "condition" not in rest and found is not None and \
                 isinstance(found[0], RBuiltin) and found[0].name == found[1]:
             # (R's own is a method for a "condition", not a default)
