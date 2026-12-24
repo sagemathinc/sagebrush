@@ -896,6 +896,13 @@ def _complexified(R):
     return R if k[0] else sa.ComplexField(k[2])
 
 
+def _other_polynomials(R):
+    """Whether R is a polynomial ring, or the fraction field of one, that _vector_pushout doesn't model."""
+    import _sage_matrix
+    A = R.ring() if type(R).__name__ == "_FractionField" else R
+    return type(A).__name__ in ("PolynomialRingInexact", "PolynomialRing_ff_", "PolynomialRing_padic_", "_TowerRing") and not _sage_matrix._poly_base(R)
+
+
 def _vector_pushout(R, S):
     """The ring in which vectors over R and over S meet (their sum, product
     and cross product lie over it), as Sage's coercion finds it; None when
@@ -1667,6 +1674,11 @@ def _coerced_eq(x, y):
         return all(_sage_matrix._mp()._equal_beside_symbolic(u, v) for u, v in zip(_entries(rows), _entries(b[2])))
     if _symbolic_several(R) and "_TowerRing" in (type(_numerators(R)).__name__, type(_numerators(b[1])).__name__):
         return _sage_matrix._mp()._equal_over_symbolic(R, b[1], zip(_entries(rows), _entries(b[2])))
+    if kind == "vector" and any(type(_numerators(S)).__name__ == "PolynomialRing_padic_" or getattr(S, "_laurent", False) for S in (R, b[1])):
+        # (p-adic polynomials and Laurent series, which _compare_over doesn't model: the entries' own
+        # comparison, a fraction with denominator 1 as its numerator)
+        flat = lambda x: x.numerator() if type(x).__name__ == "FractionFieldElement" and x.denominator() == 1 else x
+        return all(bool(flat(u) == flat(v)) for u, v in zip(_entries(rows), _entries(b[2])))
     try:
         P, field = _compare_over(R, b[1])
     except NotImplementedError:

@@ -591,6 +591,9 @@ def from_symbolic(e, B):
             return B(from_symbolic(e.numerator(), P)) / B(from_symbolic(d, P))
     series = isinstance(B, _s.SeriesRing_)
     if not (series or _is_poly_ring(B) or type(B).__name__ == "_TowerRing"):
+        if not set(e._names()) <= set(_letters(B)):
+            # (the x of QQ[x]/(x^2 + 1), whose elements are written in i, is not one of them)
+            raise TypeError("unable to convert %s to an element of %r" % (e, B))
         try:
             return B(e)
         except TypeError:
@@ -615,9 +618,25 @@ def from_symbolic(e, B):
             for i, name in enumerate(names):
                 terms = {m[:i] + (j,) + m[i + 1:]: c for m, a in terms.items() for j, c in enumerate(_in_powers(a, name, B))}
         return B({m: from_symbolic(c, k) for m, c in terms.items()})
-    cs = [e] if _s._symbolic_base(B) else _in_powers(e, names[0], B)
+    try:
+        cs = [e] if _s._symbolic_base(B) else _in_powers(e, names[0], B)
+    except TypeError:
+        if not series:
+            raise
+        # (a quotient that is a polynomial, (t^2 - 1)/(t - 1) is t + 1, or the polynomial ring's error)
+        return B(_s._sa().PolynomialRing(k, names[0])(e))
     cs = [from_symbolic(c, k) for c in cs]
     return _s.Series(B, 0, cs, None) if series else B(cs)
+
+
+def _letters(R):
+    """The variables a ring's elements are written in, those of its coefficients included; () for a ring of numbers."""
+    if not (hasattr(R, "variable_names") or hasattr(R, "variable_name")):
+        return ()
+    k = R.base_ring() if hasattr(R, "base_ring") else R  # (none over Zp and Qp)
+    if type(k).__name__ == "_FractionField":
+        k = k.ring()
+    return _s._names(R) + (() if k is R else _letters(k))
 
 
 def _in_powers(e, name, B):

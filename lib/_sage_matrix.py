@@ -5271,6 +5271,14 @@ def vector(*args):
         return v
     if ring is sa.SR:
         entries = [_sr_entry(x) for x in entries]
+    elif ring is not None and any(type(x).__name__ == "Expression" for x in entries):
+        # (converted, or refused, by the ring that was asked for: vector(QQ, [w]) kept the symbol)
+        try:
+            v = Vector(_norm(ring(x)) if ring is sa.QQ or ring is sa.ZZ else ring(x) for x in entries)
+        except TypeError:
+            raise TypeError("unable to convert the entries %r to elements of %r" % (entries, ring))
+        v._ring = ring
+        return v
     elif ring is None and any(_is_sr_scalar(x) for x in entries):
         # (an element of a number field, or a polynomial, beside symbolic entries: in SR, by the field's embedding)
         entries = [_mp()._symbolic_polynomial(x) for x in entries]
