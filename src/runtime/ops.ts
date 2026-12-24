@@ -662,12 +662,15 @@ function addSlow(a: any, b: any): any {
 }
 
 export function concatBytes(a: PyBytes, b: any): PyBytes {
-  const bb = bufferOf(b);
-  if (bb === undefined) raise(T.TypeError, `can't concat ${typeName(b)} to ${typeName(a)}`);
-  const r = new Uint8Array(a.n + bb.length);
-  r.set(a.a.subarray(0, a.n), 0);
-  r.set(bb, a.n);
-  return a instanceof PyByteArray ? new PyByteArray(r) : new PyBytes(r);
+  const got = takeOrNone(b) ?? raise(T.TypeError, `can't concat ${typeName(b)} to ${typeName(a)}`);
+  try {
+    const r = new Uint8Array(a.n + got[0].length);
+    r.set(a.a.subarray(0, a.n), 0);
+    r.set(got[0], a.n);
+    return a instanceof PyByteArray ? new PyByteArray(r) : new PyBytes(r);
+  } finally {
+    got[1]();
+  }
 }
 
 export function sub(a: any, b: any): any {
@@ -1583,6 +1586,15 @@ export function arrContains(c: any[], x: any): boolean {
 // (types.ts's: a PyObject_GetBuffer of any exporter, as [its bytes, its release], undefined for what is none; apart: one
 // whose bytes are not together is copied, not refused)
 export const bytesHooks: { take: (x: any, apart?: boolean) => [Uint8Array, () => void] | undefined; cleared: (e: any) => boolean } = { take: () => undefined, cleared: () => false };
+// (take, where CPython puts an error of its own in place of whatever PyObject_GetBuffer raised)
+export function takeOrNone(x: any): [Uint8Array, () => void] | undefined {
+  try {
+    return bytesHooks.take(x);
+  } catch (e: any) {
+    if (!bytesHooks.cleared(e)) throw e;
+    return undefined;
+  }
+}
 const holds = (c: PyBytes, b: Uint8Array): boolean => Buffer.from(c.a.buffer, c.a.byteOffset, c.n).includes(Buffer.from(b.buffer, b.byteOffset, b.length));
 // (CPython's _Py_bytes_contains: an int, or an object whose __index__ gives one, is a byte; anything else, one whose
 // __index__ raises too, a buffer)
@@ -3202,7 +3214,7 @@ export function seqIndexRaw(i: any, what: string): number {
     j = typeof v === "bigint" ? hugeIndex(v, i, what) : v;
   } else {
     const f = special(i, "__index__");
-    if (f === undefined) raise(T.TypeError, what === "string" ? `string indices must be integers, not '${typeName(i)}'` : `${what} indices must be integers or slices, not ${typeName(i)}`);
+    if (f === undefined) raise(T.TypeError, what === "string" ? `string indices must be integers, not '${typeName(i)}'` : `${what === "range object" ? "range" : what} indices must be integers or slices, not ${typeName(i)}`);
     const r = intResult("__index__", f(i));
     j = typeof r === "bigint" ? hugeIndex(r, i, what) : r;
   }
@@ -3246,7 +3258,8 @@ export function arrGet(o: any[], k: any): any {
       for (let i = 0, j = start; i < n; i++, j += step) r[i] = o[j];
       return (o as any).$t === true ? tuple(r) : r;
     }
-    return o[seqIndex(k, o.length, (o as any).$t === true ? "tuple" : "list")];
+    const what = (o as any).$t === true ? "tuple" : "list";
+    return o[seqIndexIn(seqIndexRaw(k, what), o.length, what)];
   }
 }
 export function dictGetitem(o: PyDict, k: any): any {
@@ -3311,7 +3324,7 @@ function getitemSlow(o: any, k: any): any {
   if (o instanceof PyBytes) {
     if (typeof k === "number" && k >= 0 && k < o.n && isInt(k)) return o.a[k];
     if (k instanceof PySlice) {
-      const [start, step, n] = sliceIndices(k, o.n);
+      const [start, step, n] = sliceIndices(k, () => o.n);
       const r = new Uint8Array(n);
       for (let i = 0, j = start; i < n; i++, j += step) r[i] = o.a[j];
       return o instanceof PyByteArray ? new PyByteArray(r) : new PyBytes(r);
@@ -3372,8 +3385,8 @@ export function byteValue(v: any): number {
 function bytearraySetSlice(o: PyByteArray, k: PySlice, v: any) {
   // (otherwise bytearray(v), as CPython's: each item converted as the iteration yields it, so a bad item raises
   // before the iterator's later error)
-  // (the slice itself first)
-  if (!(v instanceof PyByteArray)) sliceIndices(k, o.n);
+  // (the slice itself first; read again, as CPython's, when v is made a bytearray of its own: anything but another one)
+  let at = sliceIndices(k, () => o.n);
   const refuse = () => raise(T.TypeError, "can assign only bytes, buffers, or iterables of ints in range(0, 256)");
   if (ndarrayBytes.of?.(v, true) !== undefined) refuse(); // (NumPy's arrays are numbers here, and refused)
   if (typeof v === "string" || v instanceof StrLayout) refuse();
@@ -3389,7 +3402,8 @@ function bytearraySetSlice(o: PyByteArray, k: PySlice, v: any) {
     for (let x = it.$next(); x !== DONE; x = it.$next()) out.push(byteValue(x));
     src = Uint8Array.from(out);
   }
-  const [start, step, n] = sliceIndices(k, o.n);
+  if (v === o || !(v instanceof PyByteArray)) at = sliceIndices(k, () => o.n);
+  const [start, step, n] = at;
   if (step === 1) {
     if (src.length !== n) checkResizable(o);
     const r = new Uint8Array(o.n - n + src.length);
@@ -3401,7 +3415,7 @@ function bytearraySetSlice(o: PyByteArray, k: PySlice, v: any) {
     return;
   }
   // (an extended slice given nothing is deleted)
-  if (src.length === 0) return bytearrayDel(o, k);
+  if (src.length === 0) return deleteBytes(o, start, step, n);
   if (src.length !== n) raise(T.ValueError, `attempt to assign bytes of size ${src.length} to extended slice of size ${n}`);
   const a = o.a;
   for (let i = 0, j = start; i < n; i++, j += step) a[j] = src[i];
@@ -3506,43 +3520,37 @@ export function delitem(o: any, k: any): void {
   }
   raise(T.TypeError, `'${typeName(o)}' object does not support item deletion`);
 }
+// (the n bytes of a slice deleted)
+function deleteBytes(o: PyByteArray, start: number, step: number, n: number): void {
+  // (an extended slice is refused under an export even when it is empty, as CPython's; a linear one only
+  // when it deletes something)
+  if (step !== 1) checkResizable(o);
+  if (n === 0) return;
+  checkResizable(o);
+  const r = new Uint8Array(o.n - n);
+  if (step === 1) {
+    r.set(o.a.subarray(0, start), 0);
+    r.set(o.a.subarray(start + n, o.n), start);
+  } else {
+    // (the kept bytes, in order: i is deleted when (i - start) / step is an integer q in [0, n), either sign
+    // of step; no set of the deleted indices)
+    for (let i = 0, j = 0; i < o.n; i++) {
+      const d = i - start;
+      const q = d / step;
+      if (d % step === 0 && q >= 0 && q < n) continue;
+      r[j++] = o.a[i];
+    }
+  }
+  o.a = r;
+  o.n = r.length;
+}
 // del b[k] of a bytearray, an index or a slice (CPython's bytearray_ass_subscript with no value): a deletion
 // re-sizes, so an export of the buffer refuses it (BufferError); deleting nothing doesn't
 export function bytearrayDel(o: PyByteArray, k: any): void {
   if (k instanceof PySlice) {
-    // (the slice's step, start and stop converted first, each a user __index__ that may re-size o, as
-    // PySlice_Unpack; then adjusted to o's length as it is now, PySlice_AdjustIndices)
-    const step = k.step === null ? 1 : sliceIndex(k.step, 1);
-    if (step === 0) raise(T.ValueError, "slice step cannot be zero");
-    const start0 = k.start === null ? null : sliceIndex(k.start, 0);
-    const stop0 = k.stop === null ? null : sliceIndex(k.stop, 0);
-    const len = o.n;
-    const lo = step < 0 ? -1 : 0, hi = step < 0 ? len - 1 : len;
-    const fix = (v: number | null, dflt: number) => (v === null ? dflt : v < 0 ? Math.max(v + len, lo) : Math.min(v, hi));
-    const start = fix(start0, step < 0 ? hi : lo), stop = fix(stop0, step < 0 ? lo : hi);
-    const n = (step > 0 ? start < stop : start > stop) ? Math.floor((stop - start - (step > 0 ? 1 : -1)) / step) + 1 : 0;
-    // (an extended slice is refused under an export even when it is empty, as CPython's; a linear one only
-    // when it deletes something)
-    if (step !== 1) checkResizable(o);
-    if (n === 0) return;
-    checkResizable(o);
-    const r = new Uint8Array(o.n - n);
-    if (step === 1) {
-      r.set(o.a.subarray(0, start), 0);
-      r.set(o.a.subarray(start + n, o.n), start);
-    } else {
-      // (the kept bytes, in order: i is deleted when (i - start) / step is an integer q in [0, n), either sign
-      // of step; no set of the deleted indices)
-      for (let i = 0, j = 0; i < o.n; i++) {
-        const d = i - start;
-        const q = d / step;
-        if (d % step === 0 && q >= 0 && q < n) continue;
-        r[j++] = o.a[i];
-      }
-    }
-    o.a = r;
-    o.n = r.length;
-    return;
+    // (each of the slice's parts a user __index__ that may re-size o: adjusted to o's length after them)
+    const [start, step, n] = sliceIndices(k, () => o.n);
+    return deleteBytes(o, start, step, n);
   }
   // (the index converted first, a user __index__ that may re-size o; then checked against o's length now)
   const i = seqIndexIn(seqIndexRaw(k, "bytearray"), o.n, "bytearray");

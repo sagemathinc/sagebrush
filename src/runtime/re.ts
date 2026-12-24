@@ -685,11 +685,16 @@ export class PyPattern {
   // bytes-like object"; then it must be the pattern's kind)
   str(x: any): string {
     const text = typeof x === "string" ? x : x instanceof StrLayout ? (x.$v as string) : undefined;
-    const b = text === undefined ? O.bufferOf(x) : undefined;
-    if (text === undefined && b === undefined) raise(T.TypeError, `expected string or bytes-like object, got '${typeName(x)}'`);
-    if (this.isBytes) {
-      if (text !== undefined) raise(T.TypeError, "cannot use a bytes pattern on a string-like object");
-      return Buffer.from(b!).toString("latin1");
+    const got = text === undefined ? O.takeOrNone(x) : undefined;
+    if (text === undefined && got === undefined) raise(T.TypeError, `expected string or bytes-like object, got '${typeName(x)}'`);
+    try {
+      if (this.isBytes) {
+        if (text !== undefined) raise(T.TypeError, "cannot use a bytes pattern on a string-like object");
+        const b = got![0];
+        return Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
+      }
+    } finally {
+      got?.[1]();
     }
     if (text === undefined) raise(T.TypeError, "cannot use a string pattern on a bytes-like object");
     return text!;
@@ -1118,8 +1123,7 @@ function scan(p: PyPattern, s: string, from: number, each: (m: RegExpExecArray) 
   }
 }
 
-function allMatches(p: PyPattern, string: any, pos: any = 0, endpos: any = undefined): PyMatch[] {
-  const s0 = p.str(string);
+function allMatches(p: PyPattern, string: any, pos: any = 0, endpos: any = undefined, s0 = p.str(string)): PyMatch[] {
   const [ps, e] = bounds(s0, pos, endpos);
   const s = s0.slice(0, e);
   const out: PyMatch[] = [];
@@ -1222,7 +1226,7 @@ newBuiltinModule("re", (mod) => {
     if (n < 0) return [p.out(s)];
     const out: any[] = [];
     let last = 0, k = 0;
-    for (const m of allMatches(p, string)) {
+    for (const m of allMatches(p, string, 0, undefined, s)) {
       if (n > 0 && k >= n) break;
       out.push(p.out(s.slice(last, m.m.index)));
       for (let g = 1; g <= p.groups; g++) out.push(m.group(g));

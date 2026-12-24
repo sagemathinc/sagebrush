@@ -199,6 +199,22 @@ M("__len__", (m: PyMemoryView) => {
   if (m.zeroDim) raise(T.TypeError, "0-dim memory has no length");
   return m.n;
 });
+// (a key of a one-dimensional view that is no slice, as CPython's memory_subscript: an index, or a tuple of one)
+function itemKey(m: PyMemoryView, k: any, multiSlice: string): number {
+  const isIndex = (x: any): boolean => O.isPyInt(x) || Ty.lookupDunder(x, "__index__") !== undefined;
+  if (Array.isArray(k) && isinstance(k, T.tuple)) {
+    if (k.every(isIndex)) {
+      if (k.length === 0) raise(T.NotImplementedError, "sub-views are not implemented");
+      if (k.length > 1) raise(T.TypeError, `cannot index 1-dimension view with ${k.length}-element tuple`);
+      k = k[0];
+    } else if (k.every((x) => x instanceof O.PySlice)) raise(T.NotImplementedError, multiSlice);
+  }
+  if (!isIndex(k)) raise(T.TypeError, "memoryview: invalid slice key");
+  let i = O.seqIndexRaw(k, "memoryview");
+  if (i < 0) i += m.n;
+  if (i < 0 || i >= m.n) raise(T.IndexError, "index out of bounds on dimension 1");
+  return i;
+}
 M("__getitem__", (m: PyMemoryView, k: any) => {
   m.raw();
   if (m.zeroDim) return k === Ellipsis ? m : zeroDimKey(k) ? m.get(0) : zeroDimIndex();
@@ -206,11 +222,7 @@ M("__getitem__", (m: PyMemoryView, k: any) => {
     const [start, step, n] = O.sliceIndices(k, m.n);
     return share(m, new PyMemoryView(m.obj, m.fmt, m.itemsize, m.offset(start), n, m.step * step, m.readonly));
   }
-  if (!O.isPyInt(k) && Ty.lookupDunder(k, "__index__") === undefined) raise(T.TypeError, "memoryview: invalid slice key");
-  let i = O.seqIndexRaw(k, "memoryview");
-  if (i < 0) i += m.n;
-  if (i < 0 || i >= m.n) raise(T.IndexError, "index out of bounds on dimension 1");
-  return m.get(i);
+  return m.get(itemKey(m, k, "multi-dimensional slicing is not implemented"));
 });
 // (deletion never re-sizes a view: refused, a released view's ValueError first, as CPython's memory_ass_sub)
 M("__delitem__", (m: PyMemoryView, _k: any) => {
@@ -233,10 +245,7 @@ M("__setitem__", (m: PyMemoryView, k: any, v: any) => {
     for (let i = 0, j = start; i < n; i++, j += step) m.set(j, items[i]);
     return null;
   }
-  let i = O.seqIndexRaw(k, "memoryview");
-  if (i < 0) i += m.n;
-  if (i < 0 || i >= m.n) raise(T.IndexError, "index out of bounds on dimension 1");
-  m.set(i, v);
+  m.set(itemKey(m, k, "memoryview slice assignments are currently restricted to ndim = 1"), v);
   return null;
 });
 M("__iter__", (m: PyMemoryView) => (m.zeroDim ? zeroDimIndex() : new O.ListIter(m.items())));

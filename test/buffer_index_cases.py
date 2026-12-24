@@ -1,0 +1,301 @@
+# Slices whose __index__ answers differently each time or changes the sequence, released memoryviews given to whatever
+# takes a buffer, and the texts of a wrong index. Recorded with CPython 3.14: python3 -I test/buffer_index_cases.py
+import array
+import binascii
+import collections
+import hashlib
+import io
+import itertools
+import re
+import struct
+import zlib
+
+
+def show(what, f):
+    try:
+        r = ascii(f())
+    except Exception as e:
+        r = type(e).__name__ + " " + ascii(str(e))
+    print(what, "->", r)
+
+
+class Steps:
+    """__index__ gives the next of the values, and is counted"""
+
+    def __init__(self, *values):
+        self.values = itertools.chain(values, itertools.repeat(values[-1]))
+        self.calls = 0
+
+    def __index__(self):
+        self.calls += 1
+        return next(self.values)
+
+
+class Resizing:
+    def __init__(self, value, do):
+        self.value = value
+        self.do = do
+
+    def __index__(self):
+        self.do()
+        return self.value
+
+
+SEQS = [
+    ("bytearray", lambda: bytearray(b"abcdefgh")),
+    ("list", lambda: list("abcdefgh")),
+    ("array", lambda: array.array("b", b"abcdefgh")),
+    ("bytes", lambda: b"abcdefgh"),
+    ("str", lambda: "abcdefgh"),
+    ("tuple", lambda: tuple("abcdefgh")),
+    ("range", lambda: range(8)),
+    ("memoryview", lambda: memoryview(bytearray(b"abcdefgh"))),
+]
+EMPTY = {"bytearray": b"", "list": [], "array": array.array("b"), "memoryview": b""}
+SOME = {"bytearray": b"XY", "list": ["X", "Y"], "array": array.array("b", b"XY"), "memoryview": b"XY"}
+SLICES = [
+    ("step 2,1", lambda: (None, None, Steps(2, 1))),
+    ("step 1,2", lambda: (None, None, Steps(1, 2))),
+    ("step -1,1", lambda: (None, None, Steps(-1, 1))),
+    ("step 3,0", lambda: (None, None, Steps(3, 0))),
+    ("step 0,1", lambda: (None, None, Steps(0, 1))),
+    ("start 2,6", lambda: (Steps(2, 6), None, None)),
+    ("stop 2,6", lambda: (None, Steps(2, 6), None)),
+    ("start -2,0", lambda: (Steps(-2, 0), None, None)),
+    ("all", lambda: (Steps(1, 0), Steps(5, 8), Steps(2, 1))),
+    ("two by four", lambda: (Steps(0, 1), Steps(4, 8), Steps(2, 1))),
+]
+
+
+def plain(o):
+    return bytes(o) if isinstance(o, memoryview) else o
+
+
+for name, make in SEQS:
+    for label, parts in SLICES:
+
+        def run(act):
+            o, p = make(), parts()
+            try:
+                r = act(o, slice(*p))
+            except Exception as e:
+                r = type(e).__name__ + " " + str(e)
+            return plain(r), plain(o), [x.calls for x in p if x is not None]
+
+        show(f"{name} get {label}", lambda: run(lambda o, s: o[s]))
+        if name in EMPTY:
+            show(f"{name} del {label}", lambda: run(lambda o, s: o.__delitem__(s)))
+            show(f"{name} set empty {label}", lambda: run(lambda o, s: o.__setitem__(s, EMPTY[name])))
+            show(f"{name} set some {label}", lambda: run(lambda o, s: o.__setitem__(s, SOME[name])))
+            if name != "memoryview":
+                show(f"{name} set itself {label}", lambda: run(lambda o, s: o.__setitem__(s, o)))
+
+# the sequence emptied or grown by the slice's own __index__
+for name, make in SEQS[:3]:
+    for change in ("clear", "grow"):
+        for at in range(3):
+            for act in ("get", "del", "set empty", "set some"):
+
+                def go():
+                    o = make()
+                    do = (lambda: o.__delitem__(slice(None))) if change == "clear" else (lambda: o.extend(SOME[name]))
+                    p = [1, 7, 2]
+                    p[at] = Resizing(p[at], do)
+                    s = slice(*p)
+                    try:
+                        if act == "get":
+                            r = o[s]
+                        elif act == "del":
+                            r = o.__delitem__(s)
+                        else:
+                            r = o.__setitem__(s, (EMPTY if act == "set empty" else SOME)[name])
+                    except Exception as e:
+                        r = type(e).__name__ + " " + str(e)
+                    return r, o
+
+                show(f"{name} {change} at {at} {act}", go)
+
+    # and by an index
+    for change in ("clear", "grow"):
+        for i in (7, 9, -1):
+            for act in ("get", "set", "del", "pop"):
+
+                def one():
+                    o = make()
+                    do = (lambda: o.__delitem__(slice(None))) if change == "clear" else (lambda: o.extend(SOME[name]))
+                    k = Resizing(i, do)
+                    try:
+                        r = o[k] if act == "get" else o.__setitem__(k, o[0]) if act == "set" else o.__delitem__(k) if act == "del" else o.pop(k)
+                    except Exception as e:
+                        r = type(e).__name__ + " " + str(e)
+                    return r, o
+
+                show(f"{name} {change} index {i} {act}", one)
+
+# an iterator given as the value
+show("bytearray set iterator", lambda: (b := bytearray(b"abcd"), b.__setitem__(slice(None, None, Steps(2, 1)), iter([1, 2])))[0])
+show("bytearray set empty iterator", lambda: (b := bytearray(b"abcd"), b.__setitem__(slice(None, None, Steps(2, 1)), iter([])))[0])
+
+
+def released():
+    v = memoryview(b"x")
+    v.release()
+    return v
+
+
+R = released()
+W = memoryview(bytearray(b"x"))
+W.release()
+for name, f in [
+    ("in bytes", lambda: R in b"abc"),
+    ("in bytearray", lambda: R in bytearray(b"abc")),
+    ("bytes", lambda: bytes(R)),
+    ("bytearray", lambda: bytearray(R)),
+    ("memoryview", lambda: memoryview(R)),
+    ("+ bytes", lambda: b"a" + R),
+    ("bytearray +", lambda: bytearray(b"a") + R),
+    ("bytearray +=", lambda: bytearray(b"a").__iadd__(R)),
+    ("bytearray extend", lambda: bytearray(b"a").extend(R)),
+    ("bytearray slice", lambda: bytearray(b"a").__setitem__(slice(None), R)),
+    ("bytearray step slice", lambda: bytearray(b"a").__setitem__(slice(None, None, 2), R)),
+    ("memoryview slice", lambda: memoryview(bytearray(b"a")).__setitem__(slice(None), R)),
+    ("join", lambda: b",".join([b"a", R])),
+    ("join by", lambda: b"".join([R])),
+    ("find", lambda: b"abc".find(R)),
+    ("rfind", lambda: b"abc".rfind(R)),
+    ("index", lambda: b"abc".index(R)),
+    ("count", lambda: b"abc".count(R)),
+    ("replace", lambda: b"abc".replace(R, b"")),
+    ("replace by", lambda: b"abc".replace(b"a", R)),
+    ("split", lambda: b"abc".split(R)),
+    ("rsplit", lambda: b"abc".rsplit(R)),
+    ("strip", lambda: b"abc".strip(R)),
+    ("lstrip", lambda: b"abc".lstrip(R)),
+    ("partition", lambda: b"abc".partition(R)),
+    ("rpartition", lambda: b"abc".rpartition(R)),
+    ("startswith", lambda: b"abc".startswith(R)),
+    ("startswith tuple", lambda: b"abc".startswith((R,))),
+    ("endswith", lambda: b"abc".endswith(R)),
+    ("removeprefix", lambda: b"abc".removeprefix(R)),
+    ("removesuffix", lambda: b"abc".removesuffix(R)),
+    ("translate", lambda: b"abc".translate(R)),
+    ("translate delete", lambda: b"abc".translate(None, R)),
+    ("maketrans", lambda: bytes.maketrans(R, R)),
+    ("== bytes", lambda: b"x" == R),
+    ("== bytearray", lambda: bytearray(b"x") == R),
+    ("< bytes", lambda: b"x" < R),
+    ("== itself", lambda: R == R),
+    ("str", lambda: str(R, "ascii")),
+    ("int", lambda: int(R)),
+    ("float", lambda: float(R)),
+    ("fromhex", lambda: bytes.fromhex(R)),
+    ("int.from_bytes", lambda: int.from_bytes(R, "big")),
+    ("% s", lambda: b"%s" % R),
+    ("% b", lambda: b"%b" % R),
+    ("eval", lambda: eval(R)),
+    ("compile", lambda: compile(R, "f", "eval")),
+    ("struct unpack", lambda: struct.unpack("b", R)),
+    ("struct unpack_from", lambda: struct.unpack_from("b", R)),
+    ("struct iter_unpack", lambda: struct.iter_unpack("b", R)),
+    ("struct pack", lambda: struct.pack("1s", R)),
+    ("struct pack_into", lambda: struct.pack_into("b", W, 0, 1)),
+    ("array", lambda: array.array("b", R)),
+    ("array frombytes", lambda: array.array("b").frombytes(R)),
+    ("BytesIO", lambda: io.BytesIO(R)),
+    ("BytesIO write", lambda: io.BytesIO().write(R)),
+    ("zlib.crc32", lambda: zlib.crc32(R)),
+    ("zlib.compress", lambda: zlib.compress(R)),
+    ("binascii.hexlify", lambda: binascii.hexlify(R)),
+    ("hashlib", lambda: hashlib.sha256(R)),
+    ("re.sub", lambda: re.sub(b"a", b"b", R)),
+    ("re.sub by", lambda: re.sub(b"a", R, b"a")),
+    ("re.match", lambda: re.match(b"a", R)),
+    ("list", lambda: list(R)),
+    ("len", lambda: len(R)),
+    ("x in", lambda: 1 in R),
+    ("hash", lambda: hash(R)),
+    ("tobytes", lambda: R.tobytes()),
+    ("hex", lambda: R.hex()),
+    ("[0]", lambda: R[0]),
+    ("[:]", lambda: R[:]),
+    ("cast", lambda: R.cast("B")),
+]:
+    show("released " + name, f)
+
+
+
+class B:
+    """a Python class that gives a buffer, and counts its release"""
+
+    def __init__(self, data):
+        self.data = data
+        self.released = 0
+
+    def __buffer__(self, flags):
+        return memoryview(self.data)
+
+    def __release_buffer__(self, view):
+        self.released += 1
+
+
+class Bad:
+    def __buffer__(self, flags):
+        raise KeyError("no buffer")
+
+
+V = memoryview(b"abcd")[::2]
+for kind, make in [("bytearray", lambda: bytearray(b"b")), ("view", lambda: memoryview(b"b")), ("array", lambda: array.array("b", b"b")), ("class", lambda: B(b"b")), ("strided", lambda: V), ("bad", Bad), ("str", lambda: "b"), ("float", lambda: 1.5), ("None", lambda: None)]:
+    for name, f in [
+        ("in", lambda x: x in b"abc"),
+        ("+", lambda x: b"a" + x),
+        ("bytearray +", lambda x: bytearray(b"a") + x),
+        ("bytearray +=", lambda x: bytearray(b"a").__iadd__(x)),
+        ("%s", lambda x: b"<%s>" % x),
+        ("%b", lambda x: b"<%5b>" % (x,)),
+        ("str", lambda x: str(x, "ascii")),
+        ("find", lambda x: b"abc".find(x)),
+        ("rfind", lambda x: b"abc".rfind(x)),
+        ("index", lambda x: b"abc".index(x)),
+        ("rindex", lambda x: b"abc".rindex(x)),
+        ("count", lambda x: b"abc".count(x)),
+        ("split", lambda x: b"abc".split(x)),
+        ("rsplit", lambda x: b"abc".rsplit(x, 1)),
+        ("strip", lambda x: b"bab".strip(x)),
+        ("partition", lambda x: b"abc".partition(x)),
+        ("bytearray partition", lambda x: bytearray(b"abc").partition(x)),
+        ("rpartition", lambda x: b"abc".rpartition(x)),
+        ("no partition", lambda x: b"xyz".partition(x)),
+        ("re.sub", lambda x: re.sub(b"b", b"c", x)),
+        ("re.findall", lambda x: re.findall("b", x)),
+        ("re.split", lambda x: re.split(b"c", x)),
+        ("replace", lambda x: b"abc".replace(b"b", x)),
+        ("removeprefix", lambda x: b"bc".removeprefix(x)),
+        ("join", lambda x: b"-".join([x, x])),
+        ("slice", lambda x: (b := bytearray(b"xyz"), b.__setitem__(slice(1), x))[0]),
+    ]:
+
+        def go():
+            x = make()
+            try:
+                r = f(x)
+            except Exception as e:
+                r = type(e).__name__ + " " + str(e)
+            if type(r) is tuple:
+                r = [(type(p).__name__, bytes(p)) for p in r] if type(x) is not B else [bytes(p) for p in (r[0], r[2])]
+            return r, getattr(x, "released", None) if type(x) is B else None
+
+        show(f"{kind} {name}", go)
+
+# a strided view, which is no contiguous buffer
+S = memoryview(b"abcd")[::2]
+for name, f in [("in bytes", lambda: S in b"xacx"), ("in bytearray", lambda: S in bytearray(b"xx")), ("find", lambda: b"ac".find(S)), ("join", lambda: b"-".join([S, S])), ("+", lambda: b"a" + S), ("bytes", lambda: bytes(S))]:
+    show("strided " + name, f)
+
+# the wrong type of index
+for name, make in SEQS + [("deque", lambda: collections.deque("abc")), ("dict", dict)]:
+    for k in (1.0, "a", None, (1, 2), (), (1,), (1.0,), (slice(1),), 99, -99, 2**70):
+        for label, f in [("get", lambda: make()[k]), ("set", lambda: make().__setitem__(k, 1)), ("del", lambda: make().__delitem__(k))]:
+            if label == "get" or name in ("bytearray", "list", "array", "memoryview", "deque"):
+                show(f"{name} {label} [{k!r}]", f)
+    show(f"{name} slice of floats", lambda: make()[1.0:2])
+    show(f"{name} slice step 0", lambda: make()[::0])

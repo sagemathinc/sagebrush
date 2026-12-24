@@ -749,7 +749,7 @@ function sourceOf(src: any, fn: string, filename = "<string>"): [string, string]
   if (buf !== undefined) nul(buf.includes(0));
   if (buf !== undefined) return [bytesSource(buf, filename), "<string>"];
   if (src instanceof Obj.StrLayout) src = src.$v; // (a str subclass: its own characters)
-  if (typeof src !== "string") raise(T.TypeError, `${fn}() arg 1 must be a string, bytes or code object`);
+  if (typeof src !== "string") raise(T.TypeError, `${fn}() arg 1 must be a string, bytes or ${fn === "compile" ? "AST" : "code"} object`);
   // (its UTF-8, as CPython's tokenizer reads it: a lone surrogate's UnicodeEncodeError, before a NUL's refusal)
   if (/\p{Surrogate}/u.test(src)) Ty.encode(src, "utf-8");
   nul(src.includes("\0"));

@@ -2513,9 +2513,12 @@ const S = builtinType("str", [object], (x: any = "", encoding: any = undefined, 
     const err = errors === undefined ? "strict" : strOf(errors, "errors");
     if (x instanceof PyBytes) return decode(x, enc, err);
     if (typeof unbox(x) === "string") raise(T.TypeError, "decoding str is not supported");
-    const b = O.bufferOf(x);
-    if (b === undefined) raise(T.TypeError, `decoding to str: need a bytes-like object, ${typeName(x)} found`);
-    return decode(new PyBytes(b.slice()), enc, err);
+    const got = O.takeOrNone(x) ?? raise(T.TypeError, `decoding to str: need a bytes-like object, ${typeName(x)} found`);
+    try {
+      return decode(new PyBytes(got[0].slice()), enc, err);
+    } finally {
+      got[1]();
+    }
   }
   // (a __str__ returning a str subclass instance gives that instance, as
   // CPython's PyObject_Str; str's own __str__ gives an exact copy)
@@ -4519,7 +4522,7 @@ O.bytesHooks.take = (x, apart = false) => {
   const t = typeOf(x);
   if (t === bytesType || t === bytearray) return [x.a.subarray(0, x.n), NO_RELEASE];
   if (!isBuffer(x)) return undefined;
-  const refuse = () => raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
+  const refuse = () => (typeOf(x) === T.memoryview && x.released ? raise(T.ValueError, "operation forbidden on released memoryview object") : raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous"));
   const copied = (v: any): [Uint8Array, () => void] => [O.bufferOf(v)!.slice(), NO_RELEASE];
   if (!pyExporter(x)) return simpleBuffer(x) ?? plainBuffer(x) ?? (apart ? copied(x) : refuse());
   // (through a memoryview: a Python __buffer__'s own errors, and its release)
@@ -5349,12 +5352,17 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
               else if (k === "t") out[i] = AC.cIntArg(a);
               else if (k === "p") out[i] = O.truth(a);
               else if (k === "c") out[i] = String.fromCharCode(AC.byteCharArg(name, `argument ${i + 1}`, a));
-              else {
+              else if (a instanceof PyBytes) {
                 out[i] = AC.bufferArg(a);
                 if (a instanceof PyByteArray) {
                   a.$exports++;
                   held.push(a);
-                } else if (!(a instanceof PyBytes)) copied = true;
+                }
+              } else {
+                const b = O.bytesHooks.take(a, Cls !== PyBytes && (name === "partition" || name === "rpartition")); // (these two make a bytearray of it)
+                out[i] = b === undefined ? AC.bufferArg(a) : b[0].slice();
+                b?.[1]();
+                copied = true;
               }
             };
             for (let i = 0; i < args.length; i++) if (!(kinds[i] ?? "").endsWith("!")) one(i);
@@ -5365,7 +5373,10 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
           }
           // (a bytes object past Py_ssize_t's limit: CPython's _PyBytes_FromSize)
           if (Cls === PyBytes && kinds[0] === "i" && name !== "split" && name !== "rsplit" && out[0] !== undefined && BigInt(out[0]) > 2n ** 63n - 34n) raise(T.OverflowError, "byte string is too large");
-          return run(self, out);
+          const r = run(self, out);
+          // (a bytes' separator given back is the object itself, of whatever type)
+          if (Cls === PyBytes && (name === "partition" || name === "rpartition") && r[1].n > 0) return tuple([r[0], args[0], r[2]]);
+          return r;
         }
         // (find, rfind, index, rindex and count: start and end first, each
         // converted once, as slice indices, then the subject: an int byte or
@@ -5379,9 +5390,9 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
             if (!(v >= 0 && v < 256)) raise(T.ValueError, "byte must be in range(0, 256)");
             sub = String.fromCharCode(v);
           } else {
-            const b = typeof a === "string" ? undefined : O.bufferOf(a);
-            if (b === undefined) raise(T.TypeError, `argument should be integer or bytes-like object, not '${typeName(a)}'`);
-            sub = latinOf(b);
+            const b = O.bytesHooks.take(a) ?? raise(T.TypeError, `argument should be integer or bytes-like object, not '${typeName(a)}'`);
+            sub = latinOf(b[0]);
+            b[1]();
           }
           // (one byte looked for forward: searched in the receiver's bytes between start and end, not in a latin-1
           // copy of all of it, so a scan of a large buffer a line at a time, as BufferedReader.readline's, is linear)

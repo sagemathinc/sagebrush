@@ -40,6 +40,15 @@ def _slice_index(v):
     return _index(v)
 
 
+def _ass_index(i):
+    # (the index of an assignment or a deletion, PyObject_SetItem's: its own
+    # errors for a type without __index__ and for an int past ssize_t)
+    j = _index(i)
+    if not -(2**63) <= j < 2**63:
+        raise OverflowError("cannot fit '%s' into an index-sized integer" % type(i).__name__)
+    return j
+
+
 def _dlen(d):
     # (a deque's own length, never a subclass's __len__, as CPython's)
     return len(d._l) + len(d._r)
@@ -246,7 +255,7 @@ class deque:
         return self._get(deque._index(self, i))
 
     def __setitem__(self, i, v):
-        i = deque._index(self, i)
+        i = deque._index(self, _ass_index(i))
         nl = len(self._l)
         if i < nl:
             self._l[nl - 1 - i] = v
@@ -254,7 +263,7 @@ class deque:
             self._r[i - nl] = v
 
     def __delitem__(self, i):
-        i = deque._index(self, i)
+        i = deque._index(self, _ass_index(i))
         items = self._items()
         del items[i]
         self._set(items)

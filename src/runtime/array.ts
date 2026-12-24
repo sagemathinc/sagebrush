@@ -97,6 +97,11 @@ export class PyArray {
   }
 }
 
+// (the index converted, a user __index__ that may re-size the array, then checked against its length now)
+function arrayIndex(o: PyArray, k: any, what: string): number {
+  if (!O.isPyInt(k) && Ty.lookupDunder(k, "__index__") === undefined) raise(T.TypeError, "array indices must be integers");
+  return O.seqIndexIn(O.seqIndexRaw(k, what), o.n, what);
+}
 export function arrayGetitem(o: PyArray, k: any): any {
   if (typeof k === "number" && k >= 0 && k < o.n && Number.isInteger(k)) return o.get(k);
   if (k instanceof O.PySlice) {
@@ -109,18 +114,22 @@ export function arrayGetitem(o: PyArray, k: any): any {
     r.n = n;
     return r;
   }
-  return o.get(O.seqIndex(k, o.n, "array"));
+  return o.get(arrayIndex(o, k, "array"));
 }
 
 export function arraySetitem(o: PyArray, k: any, v: any): void {
   if (typeof k === "number" && k >= 0 && k < o.n && Number.isInteger(k)) {
-    o.a[k] = o.conv(v);
+    const x = o.conv(v);
+    o.a[k] = x;
     return;
   }
   if (k instanceof O.PySlice) {
+    // (the slice first; read again, as CPython's, when the array is given to itself)
+    let at = O.sliceIndices(k, () => o.n);
     if (!(v instanceof PyArray) || v.tc !== o.tc) raise(T.TypeError, `can only assign array (not "${typeName(v)}") to array slice`);
     const src = v.a.slice(0, v.n);
-    const [start, step, n] = O.sliceIndices(k, () => o.n);
+    if (v === o) at = O.sliceIndices(k, () => o.n);
+    const [start, step, n] = at;
     // (an empty array into an extended slice deletes it, as CPython's array_ass_subscr)
     if (step !== 1 && src.length === 0) return deleteExtended(o, start, step, n);
     if (step === 1) {
@@ -135,7 +144,9 @@ export function arraySetitem(o: PyArray, k: any, v: any): void {
     for (let i = 0, j = start; i < n; i++, j += step) o.a[j] = src[i];
     return;
   }
-  o.a[O.seqIndex(k, o.n, "array assignment")] = o.conv(v);
+  // (o.a read last: either conversion may re-size the array, which may move it)
+  const j = arrayIndex(o, k, "array assignment"), x = o.conv(v);
+  o.a[j] = x;
 }
 
 // (an extended slice's n elements deleted: each kept element moved down in order, as stored; i is deleted when
@@ -164,7 +175,7 @@ export function arrayDelitem(o: PyArray, k: any): void {
     }
     return deleteExtended(o, start, step, n);
   }
-  const j = O.seqIndex(k, o.n, "array assignment");
+  const j = arrayIndex(o, k, "array assignment");
   o.a.copyWithin(j, j + 1, o.n);
   o.n--;
 }

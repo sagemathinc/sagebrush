@@ -1,0 +1,928 @@
+bytearray get step 2,1 -> (bytearray(b'aceg'), bytearray(b'abcdefgh'), [1])
+bytearray del step 2,1 -> (None, bytearray(b'bdfh'), [1])
+bytearray set empty step 2,1 -> (None, bytearray(b''), [2])
+bytearray set some step 2,1 -> (None, bytearray(b'XY'), [2])
+bytearray set itself step 2,1 -> (None, bytearray(b'abcdefgh'), [2])
+bytearray get step 1,2 -> (bytearray(b'abcdefgh'), bytearray(b'abcdefgh'), [1])
+bytearray del step 1,2 -> (None, bytearray(b''), [1])
+bytearray set empty step 1,2 -> (None, bytearray(b'bdfh'), [2])
+bytearray set some step 1,2 -> ('ValueError attempt to assign bytes of size 2 to extended slice of size 4', bytearray(b'abcdefgh'), [2])
+bytearray set itself step 1,2 -> ('ValueError attempt to assign bytes of size 8 to extended slice of size 4', bytearray(b'abcdefgh'), [2])
+bytearray get step -1,1 -> (bytearray(b'hgfedcba'), bytearray(b'abcdefgh'), [1])
+bytearray del step -1,1 -> (None, bytearray(b''), [1])
+bytearray set empty step -1,1 -> (None, bytearray(b''), [2])
+bytearray set some step -1,1 -> (None, bytearray(b'XY'), [2])
+bytearray set itself step -1,1 -> (None, bytearray(b'abcdefgh'), [2])
+bytearray get step 3,0 -> (bytearray(b'adg'), bytearray(b'abcdefgh'), [1])
+bytearray del step 3,0 -> (None, bytearray(b'bcefh'), [1])
+bytearray set empty step 3,0 -> ('ValueError slice step cannot be zero', bytearray(b'abcdefgh'), [2])
+bytearray set some step 3,0 -> ('ValueError slice step cannot be zero', bytearray(b'abcdefgh'), [2])
+bytearray set itself step 3,0 -> ('ValueError slice step cannot be zero', bytearray(b'abcdefgh'), [2])
+bytearray get step 0,1 -> ('ValueError slice step cannot be zero', bytearray(b'abcdefgh'), [1])
+bytearray del step 0,1 -> ('ValueError slice step cannot be zero', bytearray(b'abcdefgh'), [1])
+bytearray set empty step 0,1 -> ('ValueError slice step cannot be zero', bytearray(b'abcdefgh'), [1])
+bytearray set some step 0,1 -> ('ValueError slice step cannot be zero', bytearray(b'abcdefgh'), [1])
+bytearray set itself step 0,1 -> ('ValueError slice step cannot be zero', bytearray(b'abcdefgh'), [1])
+bytearray get start 2,6 -> (bytearray(b'cdefgh'), bytearray(b'abcdefgh'), [1])
+bytearray del start 2,6 -> (None, bytearray(b'ab'), [1])
+bytearray set empty start 2,6 -> (None, bytearray(b'abcdef'), [2])
+bytearray set some start 2,6 -> (None, bytearray(b'abcdefXY'), [2])
+bytearray set itself start 2,6 -> (None, bytearray(b'abcdefabcdefgh'), [2])
+bytearray get stop 2,6 -> (bytearray(b'ab'), bytearray(b'abcdefgh'), [1])
+bytearray del stop 2,6 -> (None, bytearray(b'cdefgh'), [1])
+bytearray set empty stop 2,6 -> (None, bytearray(b'gh'), [2])
+bytearray set some stop 2,6 -> (None, bytearray(b'XYgh'), [2])
+bytearray set itself stop 2,6 -> (None, bytearray(b'abcdefghgh'), [2])
+bytearray get start -2,0 -> (bytearray(b'gh'), bytearray(b'abcdefgh'), [1])
+bytearray del start -2,0 -> (None, bytearray(b'abcdef'), [1])
+bytearray set empty start -2,0 -> (None, bytearray(b''), [2])
+bytearray set some start -2,0 -> (None, bytearray(b'XY'), [2])
+bytearray set itself start -2,0 -> (None, bytearray(b'abcdefgh'), [2])
+bytearray get all -> (bytearray(b'bd'), bytearray(b'abcdefgh'), [1, 1, 1])
+bytearray del all -> (None, bytearray(b'acefgh'), [1, 1, 1])
+bytearray set empty all -> (None, bytearray(b''), [2, 2, 2])
+bytearray set some all -> (None, bytearray(b'XY'), [2, 2, 2])
+bytearray set itself all -> (None, bytearray(b'abcdefgh'), [2, 2, 2])
+bytearray get two by four -> (bytearray(b'ac'), bytearray(b'abcdefgh'), [1, 1, 1])
+bytearray del two by four -> (None, bytearray(b'bdefgh'), [1, 1, 1])
+bytearray set empty two by four -> (None, bytearray(b'a'), [2, 2, 2])
+bytearray set some two by four -> (None, bytearray(b'aXY'), [2, 2, 2])
+bytearray set itself two by four -> (None, bytearray(b'aabcdefgh'), [2, 2, 2])
+list get step 2,1 -> (['a', 'c', 'e', 'g'], ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list del step 2,1 -> (None, ['b', 'd', 'f', 'h'], [1])
+list set empty step 2,1 -> ('ValueError attempt to assign sequence of size 0 to extended slice of size 4', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list set some step 2,1 -> ('ValueError attempt to assign sequence of size 2 to extended slice of size 4', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list set itself step 2,1 -> ('ValueError attempt to assign sequence of size 8 to extended slice of size 4', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list get step 1,2 -> (['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list del step 1,2 -> (None, [], [1])
+list set empty step 1,2 -> (None, [], [1])
+list set some step 1,2 -> (None, ['X', 'Y'], [1])
+list set itself step 1,2 -> (None, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list get step -1,1 -> (['h', 'g', 'f', 'e', 'd', 'c', 'b', 'a'], ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list del step -1,1 -> (None, [], [1])
+list set empty step -1,1 -> ('ValueError attempt to assign sequence of size 0 to extended slice of size 8', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list set some step -1,1 -> ('ValueError attempt to assign sequence of size 2 to extended slice of size 8', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list set itself step -1,1 -> (None, ['h', 'g', 'f', 'e', 'd', 'c', 'b', 'a'], [1])
+list get step 3,0 -> (['a', 'd', 'g'], ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list del step 3,0 -> (None, ['b', 'c', 'e', 'f', 'h'], [1])
+list set empty step 3,0 -> ('ValueError attempt to assign sequence of size 0 to extended slice of size 3', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list set some step 3,0 -> ('ValueError attempt to assign sequence of size 2 to extended slice of size 3', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list set itself step 3,0 -> ('ValueError attempt to assign sequence of size 8 to extended slice of size 3', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list get step 0,1 -> ('ValueError slice step cannot be zero', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list del step 0,1 -> ('ValueError slice step cannot be zero', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list set empty step 0,1 -> ('ValueError slice step cannot be zero', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list set some step 0,1 -> ('ValueError slice step cannot be zero', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list set itself step 0,1 -> ('ValueError slice step cannot be zero', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list get start 2,6 -> (['c', 'd', 'e', 'f', 'g', 'h'], ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list del start 2,6 -> (None, ['a', 'b'], [1])
+list set empty start 2,6 -> (None, ['a', 'b'], [1])
+list set some start 2,6 -> (None, ['a', 'b', 'X', 'Y'], [1])
+list set itself start 2,6 -> (None, ['a', 'b', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list get stop 2,6 -> (['a', 'b'], ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list del stop 2,6 -> (None, ['c', 'd', 'e', 'f', 'g', 'h'], [1])
+list set empty stop 2,6 -> (None, ['c', 'd', 'e', 'f', 'g', 'h'], [1])
+list set some stop 2,6 -> (None, ['X', 'Y', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list set itself stop 2,6 -> (None, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list get start -2,0 -> (['g', 'h'], ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list del start -2,0 -> (None, ['a', 'b', 'c', 'd', 'e', 'f'], [1])
+list set empty start -2,0 -> (None, ['a', 'b', 'c', 'd', 'e', 'f'], [1])
+list set some start -2,0 -> (None, ['a', 'b', 'c', 'd', 'e', 'f', 'X', 'Y'], [1])
+list set itself start -2,0 -> (None, ['a', 'b', 'c', 'd', 'e', 'f', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1])
+list get all -> (['b', 'd'], ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1, 1, 1])
+list del all -> (None, ['a', 'c', 'e', 'f', 'g', 'h'], [1, 1, 1])
+list set empty all -> ('ValueError attempt to assign sequence of size 0 to extended slice of size 2', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1, 1, 1])
+list set some all -> (None, ['a', 'X', 'c', 'Y', 'e', 'f', 'g', 'h'], [1, 1, 1])
+list set itself all -> ('ValueError attempt to assign sequence of size 8 to extended slice of size 2', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1, 1, 1])
+list get two by four -> (['a', 'c'], ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1, 1, 1])
+list del two by four -> (None, ['b', 'd', 'e', 'f', 'g', 'h'], [1, 1, 1])
+list set empty two by four -> ('ValueError attempt to assign sequence of size 0 to extended slice of size 2', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1, 1, 1])
+list set some two by four -> (None, ['X', 'b', 'Y', 'd', 'e', 'f', 'g', 'h'], [1, 1, 1])
+list set itself two by four -> ('ValueError attempt to assign sequence of size 8 to extended slice of size 2', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], [1, 1, 1])
+array get step 2,1 -> (array('b', [97, 99, 101, 103]), array('b', [97, 98, 99, 100, 101, 102, 103, 104]), [1])
+array del step 2,1 -> (None, array('b', [98, 100, 102, 104]), [1])
+array set empty step 2,1 -> (None, array('b', [98, 100, 102, 104]), [1])
+array set some step 2,1 -> ('ValueError attempt to assign array of size 2 to extended slice of size 4', array('b', [97, 98, 99, 100, 101, 102, 103, 104]), [1])
+array set itself step 2,1 -> (None, array('b', [97, 98, 99, 100, 101, 102, 103, 104]), [2])
+array get step 1,2 -> (array('b', [97, 98, 99, 100, 101, 102, 103, 104]), array('b', [97, 98, 99, 100, 101, 102, 103, 104]), [1])
+array del step 1,2 -> (None, array('b'), [1])
+array set empty step 1,2 -> (None, array('b'), [1])
+array set some step 1,2 -> (None, array('b', [88, 89]), [1])
+array set itself step 1,2 -> ('ValueError attempt to assign array of size 8 to extended slice of size 4', array('b', [97, 98, 99, 100, 101, 102, 103, 104]), [2])
+array get step -1,1 -> (array('b', [104, 103, 102, 101, 100, 99, 98, 97]), array('b', [97, 98, 99, 100, 101, 102, 103, 104]), [1])
+array del step -1,1 -> (None, array('b'), [1])
+array set empty step -1,1 -> (None, array('b'), [1])
+array set some step -1,1 -> ('ValueError attempt to assign array of size 2 to extended slice of size 8', array('b', [97, 98, 99, 100, 101, 102, 103, 104]), [1])
+array set itself step -1,1 -> (None, array('b', [97, 98, 99, 100, 101, 102, 103, 104]), [2])
+array get step 3,0 -> (array('b', [97, 100, 103]), array('b', [97, 98, 99, 100, 101, 102, 103, 104]), [1])
+array del step 3,0 -> (None, array('b', [98, 99, 101, 102, 104]), [1])
+array set empty step 3,0 -> (None, array('b', [98, 99, 101, 102, 104]), [1])
+array set some step 3,0 -> ('ValueError attempt to assign array of size 2 to extended slice of size 3', array('b', [97, 98, 99, 100, 101, 102, 103, 104]), [1])
+array set itself step 3,0 -> ('ValueError slice step cannot be zero', array('b', [97, 98, 99, 100, 101, 102, 103, 104]), [2])
+array get step 0,1 -> ('ValueError slice step cannot be zero', array('b', [97, 98, 99, 100, 101, 102, 103, 104]), [1])
+array del step 0,1 -> ('ValueError slice step cannot be zero', array('b', [97, 98, 99, 100, 101, 102, 103, 104]), [1])
+array set empty step 0,1 -> ('ValueError slice step cannot be zero', array('b', [97, 98, 99, 100, 101, 102, 103, 104]), [1])
+array set some step 0,1 -> ('ValueError slice step cannot be zero', array('b', [97, 98, 99, 100, 101, 102, 103, 104]), [1])
+array set itself step 0,1 -> ('ValueError slice step cannot be zero', array('b', [97, 98, 99, 100, 101, 102, 103, 104]), [1])
+array get start 2,6 -> (array('b', [99, 100, 101, 102, 103, 104]), array('b', [97, 98, 99, 100, 101, 102, 103, 104]), [1])
+array del start 2,6 -> (None, array('b', [97, 98]), [1])
+array set empty start 2,6 -> (None, array('b', [97, 98]), [1])
+array set some start 2,6 -> (None, array('b', [97, 98, 88, 89]), [1])
+array set itself start 2,6 -> (None, array('b', [97, 98, 99, 100, 101, 102, 97, 98, 99, 100, 101, 102, 103, 104]), [2])
+array get stop 2,6 -> (array('b', [97, 98]), array('b', [97, 98, 99, 100, 101, 102, 103, 104]), [1])
+array del stop 2,6 -> (None, array('b', [99, 100, 101, 102, 103, 104]), [1])
+array set empty stop 2,6 -> (None, array('b', [99, 100, 101, 102, 103, 104]), [1])
+array set some stop 2,6 -> (None, array('b', [88, 89, 99, 100, 101, 102, 103, 104]), [1])
+array set itself stop 2,6 -> (None, array('b', [97, 98, 99, 100, 101, 102, 103, 104, 103, 104]), [2])
+array get start -2,0 -> (array('b', [103, 104]), array('b', [97, 98, 99, 100, 101, 102, 103, 104]), [1])
+array del start -2,0 -> (None, array('b', [97, 98, 99, 100, 101, 102]), [1])
+array set empty start -2,0 -> (None, array('b', [97, 98, 99, 100, 101, 102]), [1])
+array set some start -2,0 -> (None, array('b', [97, 98, 99, 100, 101, 102, 88, 89]), [1])
+array set itself start -2,0 -> (None, array('b', [97, 98, 99, 100, 101, 102, 103, 104]), [2])
+array get all -> (array('b', [98, 100]), array('b', [97, 98, 99, 100, 101, 102, 103, 104]), [1, 1, 1])
+array del all -> (None, array('b', [97, 99, 101, 102, 103, 104]), [1, 1, 1])
+array set empty all -> (None, array('b', [97, 99, 101, 102, 103, 104]), [1, 1, 1])
+array set some all -> (None, array('b', [97, 88, 99, 89, 101, 102, 103, 104]), [1, 1, 1])
+array set itself all -> (None, array('b', [97, 98, 99, 100, 101, 102, 103, 104]), [2, 2, 2])
+array get two by four -> (array('b', [97, 99]), array('b', [97, 98, 99, 100, 101, 102, 103, 104]), [1, 1, 1])
+array del two by four -> (None, array('b', [98, 100, 101, 102, 103, 104]), [1, 1, 1])
+array set empty two by four -> (None, array('b', [98, 100, 101, 102, 103, 104]), [1, 1, 1])
+array set some two by four -> (None, array('b', [88, 98, 89, 100, 101, 102, 103, 104]), [1, 1, 1])
+array set itself two by four -> (None, array('b', [97, 97, 98, 99, 100, 101, 102, 103, 104]), [2, 2, 2])
+bytes get step 2,1 -> (b'aceg', b'abcdefgh', [1])
+bytes get step 1,2 -> (b'abcdefgh', b'abcdefgh', [1])
+bytes get step -1,1 -> (b'hgfedcba', b'abcdefgh', [1])
+bytes get step 3,0 -> (b'adg', b'abcdefgh', [1])
+bytes get step 0,1 -> ('ValueError slice step cannot be zero', b'abcdefgh', [1])
+bytes get start 2,6 -> (b'cdefgh', b'abcdefgh', [1])
+bytes get stop 2,6 -> (b'ab', b'abcdefgh', [1])
+bytes get start -2,0 -> (b'gh', b'abcdefgh', [1])
+bytes get all -> (b'bd', b'abcdefgh', [1, 1, 1])
+bytes get two by four -> (b'ac', b'abcdefgh', [1, 1, 1])
+str get step 2,1 -> ('aceg', 'abcdefgh', [1])
+str get step 1,2 -> ('abcdefgh', 'abcdefgh', [1])
+str get step -1,1 -> ('hgfedcba', 'abcdefgh', [1])
+str get step 3,0 -> ('adg', 'abcdefgh', [1])
+str get step 0,1 -> ('ValueError slice step cannot be zero', 'abcdefgh', [1])
+str get start 2,6 -> ('cdefgh', 'abcdefgh', [1])
+str get stop 2,6 -> ('ab', 'abcdefgh', [1])
+str get start -2,0 -> ('gh', 'abcdefgh', [1])
+str get all -> ('bd', 'abcdefgh', [1, 1, 1])
+str get two by four -> ('ac', 'abcdefgh', [1, 1, 1])
+tuple get step 2,1 -> (('a', 'c', 'e', 'g'), ('a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'), [1])
+tuple get step 1,2 -> (('a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'), ('a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'), [1])
+tuple get step -1,1 -> (('h', 'g', 'f', 'e', 'd', 'c', 'b', 'a'), ('a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'), [1])
+tuple get step 3,0 -> (('a', 'd', 'g'), ('a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'), [1])
+tuple get step 0,1 -> ('ValueError slice step cannot be zero', ('a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'), [1])
+tuple get start 2,6 -> (('c', 'd', 'e', 'f', 'g', 'h'), ('a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'), [1])
+tuple get stop 2,6 -> (('a', 'b'), ('a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'), [1])
+tuple get start -2,0 -> (('g', 'h'), ('a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'), [1])
+tuple get all -> (('b', 'd'), ('a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'), [1, 1, 1])
+tuple get two by four -> (('a', 'c'), ('a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'), [1, 1, 1])
+range get step 2,1 -> (range(0, 8, 2), range(0, 8), [1])
+range get step 1,2 -> (range(0, 8), range(0, 8), [1])
+range get step -1,1 -> (range(7, -1, -1), range(0, 8), [1])
+range get step 3,0 -> (range(0, 8, 3), range(0, 8), [1])
+range get step 0,1 -> ('ValueError slice step cannot be zero', range(0, 8), [1])
+range get start 2,6 -> (range(2, 8), range(0, 8), [1])
+range get stop 2,6 -> (range(0, 2), range(0, 8), [1])
+range get start -2,0 -> (range(6, 8), range(0, 8), [1])
+range get all -> (range(1, 5, 2), range(0, 8), [1, 1, 1])
+range get two by four -> (range(0, 4, 2), range(0, 8), [1, 1, 1])
+memoryview get step 2,1 -> (b'aceg', b'abcdefgh', [1])
+memoryview del step 2,1 -> ('TypeError cannot delete memory', b'abcdefgh', [0])
+memoryview set empty step 2,1 -> ('ValueError memoryview assignment: lvalue and rvalue have different structures', b'abcdefgh', [1])
+memoryview set some step 2,1 -> ('ValueError memoryview assignment: lvalue and rvalue have different structures', b'abcdefgh', [1])
+memoryview get step 1,2 -> (b'abcdefgh', b'abcdefgh', [1])
+memoryview del step 1,2 -> ('TypeError cannot delete memory', b'abcdefgh', [0])
+memoryview set empty step 1,2 -> ('ValueError memoryview assignment: lvalue and rvalue have different structures', b'abcdefgh', [1])
+memoryview set some step 1,2 -> ('ValueError memoryview assignment: lvalue and rvalue have different structures', b'abcdefgh', [1])
+memoryview get step -1,1 -> (b'hgfedcba', b'abcdefgh', [1])
+memoryview del step -1,1 -> ('TypeError cannot delete memory', b'abcdefgh', [0])
+memoryview set empty step -1,1 -> ('ValueError memoryview assignment: lvalue and rvalue have different structures', b'abcdefgh', [1])
+memoryview set some step -1,1 -> ('ValueError memoryview assignment: lvalue and rvalue have different structures', b'abcdefgh', [1])
+memoryview get step 3,0 -> (b'adg', b'abcdefgh', [1])
+memoryview del step 3,0 -> ('TypeError cannot delete memory', b'abcdefgh', [0])
+memoryview set empty step 3,0 -> ('ValueError memoryview assignment: lvalue and rvalue have different structures', b'abcdefgh', [1])
+memoryview set some step 3,0 -> ('ValueError memoryview assignment: lvalue and rvalue have different structures', b'abcdefgh', [1])
+memoryview get step 0,1 -> ('ValueError slice step cannot be zero', b'abcdefgh', [1])
+memoryview del step 0,1 -> ('TypeError cannot delete memory', b'abcdefgh', [0])
+memoryview set empty step 0,1 -> ('ValueError slice step cannot be zero', b'abcdefgh', [1])
+memoryview set some step 0,1 -> ('ValueError slice step cannot be zero', b'abcdefgh', [1])
+memoryview get start 2,6 -> (b'cdefgh', b'abcdefgh', [1])
+memoryview del start 2,6 -> ('TypeError cannot delete memory', b'abcdefgh', [0])
+memoryview set empty start 2,6 -> ('ValueError memoryview assignment: lvalue and rvalue have different structures', b'abcdefgh', [1])
+memoryview set some start 2,6 -> ('ValueError memoryview assignment: lvalue and rvalue have different structures', b'abcdefgh', [1])
+memoryview get stop 2,6 -> (b'ab', b'abcdefgh', [1])
+memoryview del stop 2,6 -> ('TypeError cannot delete memory', b'abcdefgh', [0])
+memoryview set empty stop 2,6 -> ('ValueError memoryview assignment: lvalue and rvalue have different structures', b'abcdefgh', [1])
+memoryview set some stop 2,6 -> (None, b'XYcdefgh', [1])
+memoryview get start -2,0 -> (b'gh', b'abcdefgh', [1])
+memoryview del start -2,0 -> ('TypeError cannot delete memory', b'abcdefgh', [0])
+memoryview set empty start -2,0 -> ('ValueError memoryview assignment: lvalue and rvalue have different structures', b'abcdefgh', [1])
+memoryview set some start -2,0 -> (None, b'abcdefXY', [1])
+memoryview get all -> (b'bd', b'abcdefgh', [1, 1, 1])
+memoryview del all -> ('TypeError cannot delete memory', b'abcdefgh', [0, 0, 0])
+memoryview set empty all -> ('ValueError memoryview assignment: lvalue and rvalue have different structures', b'abcdefgh', [1, 1, 1])
+memoryview set some all -> (None, b'aXcYefgh', [1, 1, 1])
+memoryview get two by four -> (b'ac', b'abcdefgh', [1, 1, 1])
+memoryview del two by four -> ('TypeError cannot delete memory', b'abcdefgh', [0, 0, 0])
+memoryview set empty two by four -> ('ValueError memoryview assignment: lvalue and rvalue have different structures', b'abcdefgh', [1, 1, 1])
+memoryview set some two by four -> (None, b'XbYdefgh', [1, 1, 1])
+bytearray clear at 0 get -> (bytearray(b''), bytearray(b''))
+bytearray clear at 0 del -> (None, bytearray(b''))
+bytearray clear at 0 set empty -> (None, bytearray(b''))
+bytearray clear at 0 set some -> ('ValueError attempt to assign bytes of size 2 to extended slice of size 0', bytearray(b''))
+bytearray clear at 1 get -> (bytearray(b''), bytearray(b''))
+bytearray clear at 1 del -> (None, bytearray(b''))
+bytearray clear at 1 set empty -> (None, bytearray(b''))
+bytearray clear at 1 set some -> ('ValueError attempt to assign bytes of size 2 to extended slice of size 0', bytearray(b''))
+bytearray clear at 2 get -> (bytearray(b''), bytearray(b''))
+bytearray clear at 2 del -> (None, bytearray(b''))
+bytearray clear at 2 set empty -> (None, bytearray(b''))
+bytearray clear at 2 set some -> ('ValueError attempt to assign bytes of size 2 to extended slice of size 0', bytearray(b''))
+bytearray grow at 0 get -> (bytearray(b'bdf'), bytearray(b'abcdefghXY'))
+bytearray grow at 0 del -> (None, bytearray(b'aceghXY'))
+bytearray grow at 0 set empty -> (None, bytearray(b'aceghXYXY'))
+bytearray grow at 0 set some -> ('ValueError attempt to assign bytes of size 2 to extended slice of size 3', bytearray(b'abcdefghXYXY'))
+bytearray grow at 1 get -> (bytearray(b'bdf'), bytearray(b'abcdefghXY'))
+bytearray grow at 1 del -> (None, bytearray(b'aceghXY'))
+bytearray grow at 1 set empty -> (None, bytearray(b'aceghXYXY'))
+bytearray grow at 1 set some -> ('ValueError attempt to assign bytes of size 2 to extended slice of size 3', bytearray(b'abcdefghXYXY'))
+bytearray grow at 2 get -> (bytearray(b'bdf'), bytearray(b'abcdefghXY'))
+bytearray grow at 2 del -> (None, bytearray(b'aceghXY'))
+bytearray grow at 2 set empty -> (None, bytearray(b'aceghXYXY'))
+bytearray grow at 2 set some -> ('ValueError attempt to assign bytes of size 2 to extended slice of size 3', bytearray(b'abcdefghXYXY'))
+bytearray clear index 7 get -> ('IndexError bytearray index out of range', bytearray(b''))
+bytearray clear index 7 set -> ('IndexError bytearray index out of range', bytearray(b''))
+bytearray clear index 7 del -> ('IndexError bytearray index out of range', bytearray(b''))
+bytearray clear index 7 pop -> ('IndexError pop from empty bytearray', bytearray(b''))
+bytearray clear index 9 get -> ('IndexError bytearray index out of range', bytearray(b''))
+bytearray clear index 9 set -> ('IndexError bytearray index out of range', bytearray(b''))
+bytearray clear index 9 del -> ('IndexError bytearray index out of range', bytearray(b''))
+bytearray clear index 9 pop -> ('IndexError pop from empty bytearray', bytearray(b''))
+bytearray clear index -1 get -> ('IndexError bytearray index out of range', bytearray(b''))
+bytearray clear index -1 set -> ('IndexError bytearray index out of range', bytearray(b''))
+bytearray clear index -1 del -> ('IndexError bytearray index out of range', bytearray(b''))
+bytearray clear index -1 pop -> ('IndexError pop from empty bytearray', bytearray(b''))
+bytearray grow index 7 get -> (104, bytearray(b'abcdefghXY'))
+bytearray grow index 7 set -> (None, bytearray(b'abcdefgaXY'))
+bytearray grow index 7 del -> (None, bytearray(b'abcdefgXY'))
+bytearray grow index 7 pop -> (104, bytearray(b'abcdefgXY'))
+bytearray grow index 9 get -> (89, bytearray(b'abcdefghXY'))
+bytearray grow index 9 set -> (None, bytearray(b'abcdefghXa'))
+bytearray grow index 9 del -> (None, bytearray(b'abcdefghX'))
+bytearray grow index 9 pop -> (89, bytearray(b'abcdefghX'))
+bytearray grow index -1 get -> (89, bytearray(b'abcdefghXY'))
+bytearray grow index -1 set -> (None, bytearray(b'abcdefghXa'))
+bytearray grow index -1 del -> (None, bytearray(b'abcdefghX'))
+bytearray grow index -1 pop -> (89, bytearray(b'abcdefghX'))
+list clear at 0 get -> ([], [])
+list clear at 0 del -> (None, [])
+list clear at 0 set empty -> (None, [])
+list clear at 0 set some -> ('ValueError attempt to assign sequence of size 2 to extended slice of size 0', [])
+list clear at 1 get -> ([], [])
+list clear at 1 del -> (None, [])
+list clear at 1 set empty -> (None, [])
+list clear at 1 set some -> ('ValueError attempt to assign sequence of size 2 to extended slice of size 0', [])
+list clear at 2 get -> ([], [])
+list clear at 2 del -> (None, [])
+list clear at 2 set empty -> (None, [])
+list clear at 2 set some -> ('ValueError attempt to assign sequence of size 2 to extended slice of size 0', [])
+list grow at 0 get -> (['b', 'd', 'f'], ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'X', 'Y'])
+list grow at 0 del -> (None, ['a', 'c', 'e', 'g', 'h', 'X', 'Y'])
+list grow at 0 set empty -> ('ValueError attempt to assign sequence of size 0 to extended slice of size 3', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'X', 'Y'])
+list grow at 0 set some -> ('ValueError attempt to assign sequence of size 2 to extended slice of size 3', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'X', 'Y'])
+list grow at 1 get -> (['b', 'd', 'f'], ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'X', 'Y'])
+list grow at 1 del -> (None, ['a', 'c', 'e', 'g', 'h', 'X', 'Y'])
+list grow at 1 set empty -> ('ValueError attempt to assign sequence of size 0 to extended slice of size 3', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'X', 'Y'])
+list grow at 1 set some -> ('ValueError attempt to assign sequence of size 2 to extended slice of size 3', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'X', 'Y'])
+list grow at 2 get -> (['b', 'd', 'f'], ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'X', 'Y'])
+list grow at 2 del -> (None, ['a', 'c', 'e', 'g', 'h', 'X', 'Y'])
+list grow at 2 set empty -> ('ValueError attempt to assign sequence of size 0 to extended slice of size 3', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'X', 'Y'])
+list grow at 2 set some -> ('ValueError attempt to assign sequence of size 2 to extended slice of size 3', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'X', 'Y'])
+list clear index 7 get -> ('IndexError list index out of range', [])
+list clear index 7 set -> ('IndexError list assignment index out of range', [])
+list clear index 7 del -> ('IndexError list assignment index out of range', [])
+list clear index 7 pop -> ('IndexError pop from empty list', [])
+list clear index 9 get -> ('IndexError list index out of range', [])
+list clear index 9 set -> ('IndexError list assignment index out of range', [])
+list clear index 9 del -> ('IndexError list assignment index out of range', [])
+list clear index 9 pop -> ('IndexError pop from empty list', [])
+list clear index -1 get -> ('IndexError list index out of range', [])
+list clear index -1 set -> ('IndexError list assignment index out of range', [])
+list clear index -1 del -> ('IndexError list assignment index out of range', [])
+list clear index -1 pop -> ('IndexError pop from empty list', [])
+list grow index 7 get -> ('h', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'X', 'Y'])
+list grow index 7 set -> (None, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'a', 'X', 'Y'])
+list grow index 7 del -> (None, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'X', 'Y'])
+list grow index 7 pop -> ('h', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'X', 'Y'])
+list grow index 9 get -> ('Y', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'X', 'Y'])
+list grow index 9 set -> (None, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'X', 'a'])
+list grow index 9 del -> (None, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'X'])
+list grow index 9 pop -> ('Y', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'X'])
+list grow index -1 get -> ('Y', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'X', 'Y'])
+list grow index -1 set -> (None, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'X', 'a'])
+list grow index -1 del -> (None, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'X'])
+list grow index -1 pop -> ('Y', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'X'])
+array clear at 0 get -> (array('b'), array('b'))
+array clear at 0 del -> (None, array('b'))
+array clear at 0 set empty -> (None, array('b'))
+array clear at 0 set some -> ('ValueError attempt to assign array of size 2 to extended slice of size 0', array('b'))
+array clear at 1 get -> (array('b'), array('b'))
+array clear at 1 del -> (None, array('b'))
+array clear at 1 set empty -> (None, array('b'))
+array clear at 1 set some -> ('ValueError attempt to assign array of size 2 to extended slice of size 0', array('b'))
+array clear at 2 get -> (array('b'), array('b'))
+array clear at 2 del -> (None, array('b'))
+array clear at 2 set empty -> (None, array('b'))
+array clear at 2 set some -> ('ValueError attempt to assign array of size 2 to extended slice of size 0', array('b'))
+array grow at 0 get -> (array('b', [98, 100, 102]), array('b', [97, 98, 99, 100, 101, 102, 103, 104, 88, 89]))
+array grow at 0 del -> (None, array('b', [97, 99, 101, 103, 104, 88, 89]))
+array grow at 0 set empty -> (None, array('b', [97, 99, 101, 103, 104, 88, 89]))
+array grow at 0 set some -> ('ValueError attempt to assign array of size 2 to extended slice of size 3', array('b', [97, 98, 99, 100, 101, 102, 103, 104, 88, 89]))
+array grow at 1 get -> (array('b', [98, 100, 102]), array('b', [97, 98, 99, 100, 101, 102, 103, 104, 88, 89]))
+array grow at 1 del -> (None, array('b', [97, 99, 101, 103, 104, 88, 89]))
+array grow at 1 set empty -> (None, array('b', [97, 99, 101, 103, 104, 88, 89]))
+array grow at 1 set some -> ('ValueError attempt to assign array of size 2 to extended slice of size 3', array('b', [97, 98, 99, 100, 101, 102, 103, 104, 88, 89]))
+array grow at 2 get -> (array('b', [98, 100, 102]), array('b', [97, 98, 99, 100, 101, 102, 103, 104, 88, 89]))
+array grow at 2 del -> (None, array('b', [97, 99, 101, 103, 104, 88, 89]))
+array grow at 2 set empty -> (None, array('b', [97, 99, 101, 103, 104, 88, 89]))
+array grow at 2 set some -> ('ValueError attempt to assign array of size 2 to extended slice of size 3', array('b', [97, 98, 99, 100, 101, 102, 103, 104, 88, 89]))
+array clear index 7 get -> ('IndexError array index out of range', array('b'))
+array clear index 7 set -> ('IndexError array assignment index out of range', array('b'))
+array clear index 7 del -> ('IndexError array assignment index out of range', array('b'))
+array clear index 7 pop -> ('IndexError pop from empty array', array('b'))
+array clear index 9 get -> ('IndexError array index out of range', array('b'))
+array clear index 9 set -> ('IndexError array assignment index out of range', array('b'))
+array clear index 9 del -> ('IndexError array assignment index out of range', array('b'))
+array clear index 9 pop -> ('IndexError pop from empty array', array('b'))
+array clear index -1 get -> ('IndexError array index out of range', array('b'))
+array clear index -1 set -> ('IndexError array assignment index out of range', array('b'))
+array clear index -1 del -> ('IndexError array assignment index out of range', array('b'))
+array clear index -1 pop -> ('IndexError pop from empty array', array('b'))
+array grow index 7 get -> (104, array('b', [97, 98, 99, 100, 101, 102, 103, 104, 88, 89]))
+array grow index 7 set -> (None, array('b', [97, 98, 99, 100, 101, 102, 103, 97, 88, 89]))
+array grow index 7 del -> (None, array('b', [97, 98, 99, 100, 101, 102, 103, 88, 89]))
+array grow index 7 pop -> (104, array('b', [97, 98, 99, 100, 101, 102, 103, 88, 89]))
+array grow index 9 get -> (89, array('b', [97, 98, 99, 100, 101, 102, 103, 104, 88, 89]))
+array grow index 9 set -> (None, array('b', [97, 98, 99, 100, 101, 102, 103, 104, 88, 97]))
+array grow index 9 del -> (None, array('b', [97, 98, 99, 100, 101, 102, 103, 104, 88]))
+array grow index 9 pop -> (89, array('b', [97, 98, 99, 100, 101, 102, 103, 104, 88]))
+array grow index -1 get -> (89, array('b', [97, 98, 99, 100, 101, 102, 103, 104, 88, 89]))
+array grow index -1 set -> (None, array('b', [97, 98, 99, 100, 101, 102, 103, 104, 88, 97]))
+array grow index -1 del -> (None, array('b', [97, 98, 99, 100, 101, 102, 103, 104, 88]))
+array grow index -1 pop -> (89, array('b', [97, 98, 99, 100, 101, 102, 103, 104, 88]))
+bytearray set iterator -> bytearray(b'\x01\x02')
+bytearray set empty iterator -> bytearray(b'')
+released in bytes -> ValueError 'operation forbidden on released memoryview object'
+released in bytearray -> ValueError 'operation forbidden on released memoryview object'
+released bytes -> ValueError 'operation forbidden on released memoryview object'
+released bytearray -> ValueError 'operation forbidden on released memoryview object'
+released memoryview -> ValueError 'operation forbidden on released memoryview object'
+released + bytes -> TypeError "can't concat memoryview to bytes"
+released bytearray + -> TypeError "can't concat memoryview to bytearray"
+released bytearray += -> TypeError "can't concat memoryview to bytearray"
+released bytearray extend -> TypeError "can't set bytearray slice from memoryview"
+released bytearray slice -> ValueError 'operation forbidden on released memoryview object'
+released bytearray step slice -> ValueError 'operation forbidden on released memoryview object'
+released memoryview slice -> ValueError 'operation forbidden on released memoryview object'
+released join -> TypeError 'sequence item 1: expected a bytes-like object, memoryview found'
+released join by -> TypeError 'sequence item 0: expected a bytes-like object, memoryview found'
+released find -> ValueError 'operation forbidden on released memoryview object'
+released rfind -> ValueError 'operation forbidden on released memoryview object'
+released index -> ValueError 'operation forbidden on released memoryview object'
+released count -> ValueError 'operation forbidden on released memoryview object'
+released replace -> ValueError 'operation forbidden on released memoryview object'
+released replace by -> ValueError 'operation forbidden on released memoryview object'
+released split -> ValueError 'operation forbidden on released memoryview object'
+released rsplit -> ValueError 'operation forbidden on released memoryview object'
+released strip -> ValueError 'operation forbidden on released memoryview object'
+released lstrip -> ValueError 'operation forbidden on released memoryview object'
+released partition -> ValueError 'operation forbidden on released memoryview object'
+released rpartition -> ValueError 'operation forbidden on released memoryview object'
+released startswith -> ValueError 'operation forbidden on released memoryview object'
+released startswith tuple -> ValueError 'operation forbidden on released memoryview object'
+released endswith -> ValueError 'operation forbidden on released memoryview object'
+released removeprefix -> ValueError 'operation forbidden on released memoryview object'
+released removesuffix -> ValueError 'operation forbidden on released memoryview object'
+released translate -> ValueError 'operation forbidden on released memoryview object'
+released translate delete -> ValueError 'operation forbidden on released memoryview object'
+released maketrans -> ValueError 'operation forbidden on released memoryview object'
+released == bytes -> False
+released == bytearray -> False
+released < bytes -> TypeError "'<' not supported between instances of 'bytes' and 'memoryview'"
+released == itself -> True
+released str -> TypeError 'decoding to str: need a bytes-like object, memoryview found'
+released int -> TypeError "int() argument must be a string, a bytes-like object or a real number, not 'memoryview'"
+released float -> TypeError "float() argument must be a string or a real number, not 'memoryview'"
+released fromhex -> ValueError 'operation forbidden on released memoryview object'
+released int.from_bytes -> ValueError 'operation forbidden on released memoryview object'
+released % s -> ValueError 'operation forbidden on released memoryview object'
+released % b -> ValueError 'operation forbidden on released memoryview object'
+released eval -> TypeError 'eval() arg 1 must be a string, bytes or code object'
+released compile -> TypeError 'compile() arg 1 must be a string, bytes or AST object'
+released struct unpack -> ValueError 'operation forbidden on released memoryview object'
+released struct unpack_from -> ValueError 'operation forbidden on released memoryview object'
+released struct iter_unpack -> ValueError 'operation forbidden on released memoryview object'
+released struct pack -> error "argument for 's' must be a bytes object"
+released struct pack_into -> TypeError 'argument must be read-write bytes-like object, not memoryview'
+released array -> ValueError 'operation forbidden on released memoryview object'
+released array frombytes -> ValueError 'operation forbidden on released memoryview object'
+released BytesIO -> ValueError 'operation forbidden on released memoryview object'
+released BytesIO write -> ValueError 'operation forbidden on released memoryview object'
+released zlib.crc32 -> ValueError 'operation forbidden on released memoryview object'
+released zlib.compress -> ValueError 'operation forbidden on released memoryview object'
+released binascii.hexlify -> ValueError 'operation forbidden on released memoryview object'
+released hashlib -> ValueError 'operation forbidden on released memoryview object'
+released re.sub -> TypeError "expected string or bytes-like object, got 'memoryview'"
+released re.sub by -> ValueError 'operation forbidden on released memoryview object'
+released re.match -> TypeError "expected string or bytes-like object, got 'memoryview'"
+released list -> ValueError 'operation forbidden on released memoryview object'
+released len -> ValueError 'operation forbidden on released memoryview object'
+released x in -> ValueError 'operation forbidden on released memoryview object'
+released hash -> ValueError 'operation forbidden on released memoryview object'
+released tobytes -> ValueError 'operation forbidden on released memoryview object'
+released hex -> ValueError 'operation forbidden on released memoryview object'
+released [0] -> ValueError 'operation forbidden on released memoryview object'
+released [:] -> ValueError 'operation forbidden on released memoryview object'
+released cast -> ValueError 'operation forbidden on released memoryview object'
+bytearray in -> (True, None)
+bytearray + -> (b'ab', None)
+bytearray bytearray + -> (bytearray(b'ab'), None)
+bytearray bytearray += -> (bytearray(b'ab'), None)
+bytearray %s -> (b'<b>', None)
+bytearray %b -> (b'<    b>', None)
+bytearray str -> ('b', None)
+bytearray find -> (1, None)
+bytearray rfind -> (1, None)
+bytearray index -> (1, None)
+bytearray rindex -> (1, None)
+bytearray count -> (1, None)
+bytearray split -> ([b'a', b'c'], None)
+bytearray rsplit -> ([b'a', b'c'], None)
+bytearray strip -> (b'a', None)
+bytearray partition -> ([('bytes', b'a'), ('bytearray', b'b'), ('bytes', b'c')], None)
+bytearray bytearray partition -> ([('bytearray', b'a'), ('bytearray', b'b'), ('bytearray', b'c')], None)
+bytearray rpartition -> ([('bytes', b'a'), ('bytearray', b'b'), ('bytes', b'c')], None)
+bytearray no partition -> ([('bytes', b'xyz'), ('bytes', b''), ('bytes', b'')], None)
+bytearray re.sub -> (b'c', None)
+bytearray re.findall -> ('TypeError cannot use a string pattern on a bytes-like object', None)
+bytearray re.split -> ([b'b'], None)
+bytearray replace -> (b'abc', None)
+bytearray removeprefix -> (b'c', None)
+bytearray join -> (b'b-b', None)
+bytearray slice -> (bytearray(b'byz'), None)
+view in -> (True, None)
+view + -> (b'ab', None)
+view bytearray + -> (bytearray(b'ab'), None)
+view bytearray += -> (bytearray(b'ab'), None)
+view %s -> (b'<b>', None)
+view %b -> (b'<    b>', None)
+view str -> ('b', None)
+view find -> (1, None)
+view rfind -> (1, None)
+view index -> (1, None)
+view rindex -> (1, None)
+view count -> (1, None)
+view split -> ([b'a', b'c'], None)
+view rsplit -> ([b'a', b'c'], None)
+view strip -> (b'a', None)
+view partition -> ([('bytes', b'a'), ('memoryview', b'b'), ('bytes', b'c')], None)
+view bytearray partition -> ([('bytearray', b'a'), ('bytearray', b'b'), ('bytearray', b'c')], None)
+view rpartition -> ([('bytes', b'a'), ('memoryview', b'b'), ('bytes', b'c')], None)
+view no partition -> ([('bytes', b'xyz'), ('bytes', b''), ('bytes', b'')], None)
+view re.sub -> (b'c', None)
+view re.findall -> ('TypeError cannot use a string pattern on a bytes-like object', None)
+view re.split -> ([b'b'], None)
+view replace -> (b'abc', None)
+view removeprefix -> (b'c', None)
+view join -> (b'b-b', None)
+view slice -> (bytearray(b'byz'), None)
+array in -> (True, None)
+array + -> (b'ab', None)
+array bytearray + -> (bytearray(b'ab'), None)
+array bytearray += -> (bytearray(b'ab'), None)
+array %s -> (b'<b>', None)
+array %b -> (b'<    b>', None)
+array str -> ('b', None)
+array find -> (1, None)
+array rfind -> (1, None)
+array index -> (1, None)
+array rindex -> (1, None)
+array count -> (1, None)
+array split -> ([b'a', b'c'], None)
+array rsplit -> ([b'a', b'c'], None)
+array strip -> (b'a', None)
+array partition -> ([('bytes', b'a'), ('array', b'b'), ('bytes', b'c')], None)
+array bytearray partition -> ([('bytearray', b'a'), ('bytearray', b'b'), ('bytearray', b'c')], None)
+array rpartition -> ([('bytes', b'a'), ('array', b'b'), ('bytes', b'c')], None)
+array no partition -> ([('bytes', b'xyz'), ('bytes', b''), ('bytes', b'')], None)
+array re.sub -> (b'c', None)
+array re.findall -> ('TypeError cannot use a string pattern on a bytes-like object', None)
+array re.split -> ([b'b'], None)
+array replace -> (b'abc', None)
+array removeprefix -> (b'c', None)
+array join -> (b'b-b', None)
+array slice -> (bytearray(b'byz'), None)
+class in -> (True, 1)
+class + -> (b'ab', 1)
+class bytearray + -> (bytearray(b'ab'), 1)
+class bytearray += -> (bytearray(b'ab'), 1)
+class %s -> (b'<b>', 1)
+class %b -> (b'<    b>', 1)
+class str -> ('b', 1)
+class find -> (1, 1)
+class rfind -> (1, 1)
+class index -> (1, 1)
+class rindex -> (1, 1)
+class count -> (1, 1)
+class split -> ([b'a', b'c'], 1)
+class rsplit -> ([b'a', b'c'], 1)
+class strip -> (b'a', 1)
+class partition -> ([b'a', b'c'], 1)
+class bytearray partition -> ([b'a', b'c'], 1)
+class rpartition -> ([b'a', b'c'], 1)
+class no partition -> ([b'xyz', b''], 1)
+class re.sub -> (b'c', 1)
+class re.findall -> ('TypeError cannot use a string pattern on a bytes-like object', 1)
+class re.split -> ([b'b'], 1)
+class replace -> (b'abc', 1)
+class removeprefix -> (b'c', 1)
+class join -> (b'b-b', 2)
+class slice -> (bytearray(b'byz'), 1)
+strided in -> ('BufferError memoryview: underlying buffer is not C-contiguous', None)
+strided + -> ("TypeError can't concat memoryview to bytes", None)
+strided bytearray + -> ("TypeError can't concat memoryview to bytearray", None)
+strided bytearray += -> ("TypeError can't concat memoryview to bytearray", None)
+strided %s -> (b'<ac>', None)
+strided %b -> (b'<   ac>', None)
+strided str -> ('TypeError decoding to str: need a bytes-like object, memoryview found', None)
+strided find -> ('BufferError memoryview: underlying buffer is not C-contiguous', None)
+strided rfind -> ('BufferError memoryview: underlying buffer is not C-contiguous', None)
+strided index -> ('BufferError memoryview: underlying buffer is not C-contiguous', None)
+strided rindex -> ('BufferError memoryview: underlying buffer is not C-contiguous', None)
+strided count -> ('BufferError memoryview: underlying buffer is not C-contiguous', None)
+strided split -> ('BufferError memoryview: underlying buffer is not C-contiguous', None)
+strided rsplit -> ('BufferError memoryview: underlying buffer is not C-contiguous', None)
+strided strip -> ('BufferError memoryview: underlying buffer is not C-contiguous', None)
+strided partition -> ('BufferError memoryview: underlying buffer is not C-contiguous', None)
+strided bytearray partition -> ([('bytearray', b'abc'), ('bytearray', b''), ('bytearray', b'')], None)
+strided rpartition -> ('BufferError memoryview: underlying buffer is not C-contiguous', None)
+strided no partition -> ('BufferError memoryview: underlying buffer is not C-contiguous', None)
+strided re.sub -> ("TypeError expected string or bytes-like object, got 'memoryview'", None)
+strided re.findall -> ("TypeError expected string or bytes-like object, got 'memoryview'", None)
+strided re.split -> ("TypeError expected string or bytes-like object, got 'memoryview'", None)
+strided replace -> ('BufferError memoryview: underlying buffer is not C-contiguous', None)
+strided removeprefix -> ('BufferError memoryview: underlying buffer is not C-contiguous', None)
+strided join -> ('TypeError sequence item 0: expected a bytes-like object, memoryview found', None)
+strided slice -> (bytearray(b'acyz'), None)
+bad in -> ("KeyError 'no buffer'", None)
+bad + -> ("TypeError can't concat Bad to bytes", None)
+bad bytearray + -> ("TypeError can't concat Bad to bytearray", None)
+bad bytearray += -> ("TypeError can't concat Bad to bytearray", None)
+bad %s -> ("KeyError 'no buffer'", None)
+bad %b -> ("KeyError 'no buffer'", None)
+bad str -> ('TypeError decoding to str: need a bytes-like object, Bad found', None)
+bad find -> ("KeyError 'no buffer'", None)
+bad rfind -> ("KeyError 'no buffer'", None)
+bad index -> ("KeyError 'no buffer'", None)
+bad rindex -> ("KeyError 'no buffer'", None)
+bad count -> ("KeyError 'no buffer'", None)
+bad split -> ("KeyError 'no buffer'", None)
+bad rsplit -> ("KeyError 'no buffer'", None)
+bad strip -> ("KeyError 'no buffer'", None)
+bad partition -> ("KeyError 'no buffer'", None)
+bad bytearray partition -> ("KeyError 'no buffer'", None)
+bad rpartition -> ("KeyError 'no buffer'", None)
+bad no partition -> ("KeyError 'no buffer'", None)
+bad re.sub -> ("TypeError expected string or bytes-like object, got 'Bad'", None)
+bad re.findall -> ("TypeError expected string or bytes-like object, got 'Bad'", None)
+bad re.split -> ("TypeError expected string or bytes-like object, got 'Bad'", None)
+bad replace -> ("KeyError 'no buffer'", None)
+bad removeprefix -> ("KeyError 'no buffer'", None)
+bad join -> ('TypeError sequence item 0: expected a bytes-like object, Bad found', None)
+bad slice -> ("KeyError 'no buffer'", None)
+str in -> ("TypeError a bytes-like object is required, not 'str'", None)
+str + -> ("TypeError can't concat str to bytes", None)
+str bytearray + -> ("TypeError can't concat str to bytearray", None)
+str bytearray += -> ("TypeError can't concat str to bytearray", None)
+str %s -> ("TypeError %b requires a bytes-like object, or an object that implements __bytes__, not 'str'", None)
+str %b -> ("TypeError %b requires a bytes-like object, or an object that implements __bytes__, not 'str'", None)
+str str -> ('TypeError decoding str is not supported', None)
+str find -> ("TypeError argument should be integer or bytes-like object, not 'str'", None)
+str rfind -> ("TypeError argument should be integer or bytes-like object, not 'str'", None)
+str index -> ("TypeError argument should be integer or bytes-like object, not 'str'", None)
+str rindex -> ("TypeError argument should be integer or bytes-like object, not 'str'", None)
+str count -> ("TypeError argument should be integer or bytes-like object, not 'str'", None)
+str split -> ("TypeError a bytes-like object is required, not 'str'", None)
+str rsplit -> ("TypeError a bytes-like object is required, not 'str'", None)
+str strip -> ("TypeError a bytes-like object is required, not 'str'", None)
+str partition -> ("TypeError a bytes-like object is required, not 'str'", None)
+str bytearray partition -> ("TypeError a bytes-like object is required, not 'str'", None)
+str rpartition -> ("TypeError a bytes-like object is required, not 'str'", None)
+str no partition -> ("TypeError a bytes-like object is required, not 'str'", None)
+str re.sub -> ('TypeError cannot use a bytes pattern on a string-like object', None)
+str re.findall -> (['b'], None)
+str re.split -> ('TypeError cannot use a bytes pattern on a string-like object', None)
+str replace -> ("TypeError a bytes-like object is required, not 'str'", None)
+str removeprefix -> ("TypeError a bytes-like object is required, not 'str'", None)
+str join -> ('TypeError sequence item 0: expected a bytes-like object, str found', None)
+str slice -> ('TypeError can assign only bytes, buffers, or iterables of ints in range(0, 256)', None)
+float in -> ("TypeError a bytes-like object is required, not 'float'", None)
+float + -> ("TypeError can't concat float to bytes", None)
+float bytearray + -> ("TypeError can't concat float to bytearray", None)
+float bytearray += -> ("TypeError can't concat float to bytearray", None)
+float %s -> ("TypeError %b requires a bytes-like object, or an object that implements __bytes__, not 'float'", None)
+float %b -> ("TypeError %b requires a bytes-like object, or an object that implements __bytes__, not 'float'", None)
+float str -> ('TypeError decoding to str: need a bytes-like object, float found', None)
+float find -> ("TypeError argument should be integer or bytes-like object, not 'float'", None)
+float rfind -> ("TypeError argument should be integer or bytes-like object, not 'float'", None)
+float index -> ("TypeError argument should be integer or bytes-like object, not 'float'", None)
+float rindex -> ("TypeError argument should be integer or bytes-like object, not 'float'", None)
+float count -> ("TypeError argument should be integer or bytes-like object, not 'float'", None)
+float split -> ("TypeError a bytes-like object is required, not 'float'", None)
+float rsplit -> ("TypeError a bytes-like object is required, not 'float'", None)
+float strip -> ("TypeError a bytes-like object is required, not 'float'", None)
+float partition -> ("TypeError a bytes-like object is required, not 'float'", None)
+float bytearray partition -> ("TypeError a bytes-like object is required, not 'float'", None)
+float rpartition -> ("TypeError a bytes-like object is required, not 'float'", None)
+float no partition -> ("TypeError a bytes-like object is required, not 'float'", None)
+float re.sub -> ("TypeError expected string or bytes-like object, got 'float'", None)
+float re.findall -> ("TypeError expected string or bytes-like object, got 'float'", None)
+float re.split -> ("TypeError expected string or bytes-like object, got 'float'", None)
+float replace -> ("TypeError a bytes-like object is required, not 'float'", None)
+float removeprefix -> ("TypeError a bytes-like object is required, not 'float'", None)
+float join -> ('TypeError sequence item 0: expected a bytes-like object, float found', None)
+float slice -> ('TypeError can assign only bytes, buffers, or iterables of ints in range(0, 256)', None)
+None in -> ("TypeError a bytes-like object is required, not 'NoneType'", None)
+None + -> ("TypeError can't concat NoneType to bytes", None)
+None bytearray + -> ("TypeError can't concat NoneType to bytearray", None)
+None bytearray += -> ("TypeError can't concat NoneType to bytearray", None)
+None %s -> ("TypeError %b requires a bytes-like object, or an object that implements __bytes__, not 'NoneType'", None)
+None %b -> ("TypeError %b requires a bytes-like object, or an object that implements __bytes__, not 'NoneType'", None)
+None str -> ('TypeError decoding to str: need a bytes-like object, NoneType found', None)
+None find -> ("TypeError argument should be integer or bytes-like object, not 'NoneType'", None)
+None rfind -> ("TypeError argument should be integer or bytes-like object, not 'NoneType'", None)
+None index -> ("TypeError argument should be integer or bytes-like object, not 'NoneType'", None)
+None rindex -> ("TypeError argument should be integer or bytes-like object, not 'NoneType'", None)
+None count -> ("TypeError argument should be integer or bytes-like object, not 'NoneType'", None)
+None split -> ([b'abc'], None)
+None rsplit -> ([b'abc'], None)
+None strip -> (b'bab', None)
+None partition -> ("TypeError a bytes-like object is required, not 'NoneType'", None)
+None bytearray partition -> ("TypeError a bytes-like object is required, not 'NoneType'", None)
+None rpartition -> ("TypeError a bytes-like object is required, not 'NoneType'", None)
+None no partition -> ("TypeError a bytes-like object is required, not 'NoneType'", None)
+None re.sub -> ("TypeError expected string or bytes-like object, got 'NoneType'", None)
+None re.findall -> ("TypeError expected string or bytes-like object, got 'NoneType'", None)
+None re.split -> ("TypeError expected string or bytes-like object, got 'NoneType'", None)
+None replace -> ("TypeError a bytes-like object is required, not 'NoneType'", None)
+None removeprefix -> ("TypeError a bytes-like object is required, not 'NoneType'", None)
+None join -> ('TypeError sequence item 0: expected a bytes-like object, NoneType found', None)
+None slice -> ("TypeError cannot convert 'NoneType' object to bytearray", None)
+strided in bytes -> BufferError 'memoryview: underlying buffer is not C-contiguous'
+strided in bytearray -> BufferError 'memoryview: underlying buffer is not C-contiguous'
+strided find -> BufferError 'memoryview: underlying buffer is not C-contiguous'
+strided join -> TypeError 'sequence item 0: expected a bytes-like object, memoryview found'
+strided + -> TypeError "can't concat memoryview to bytes"
+strided bytes -> b'ac'
+bytearray get [1.0] -> TypeError 'bytearray indices must be integers or slices, not float'
+bytearray set [1.0] -> TypeError 'bytearray indices must be integers or slices, not float'
+bytearray del [1.0] -> TypeError 'bytearray indices must be integers or slices, not float'
+bytearray get ['a'] -> TypeError 'bytearray indices must be integers or slices, not str'
+bytearray set ['a'] -> TypeError 'bytearray indices must be integers or slices, not str'
+bytearray del ['a'] -> TypeError 'bytearray indices must be integers or slices, not str'
+bytearray get [None] -> TypeError 'bytearray indices must be integers or slices, not NoneType'
+bytearray set [None] -> TypeError 'bytearray indices must be integers or slices, not NoneType'
+bytearray del [None] -> TypeError 'bytearray indices must be integers or slices, not NoneType'
+bytearray get [(1, 2)] -> TypeError 'bytearray indices must be integers or slices, not tuple'
+bytearray set [(1, 2)] -> TypeError 'bytearray indices must be integers or slices, not tuple'
+bytearray del [(1, 2)] -> TypeError 'bytearray indices must be integers or slices, not tuple'
+bytearray get [()] -> TypeError 'bytearray indices must be integers or slices, not tuple'
+bytearray set [()] -> TypeError 'bytearray indices must be integers or slices, not tuple'
+bytearray del [()] -> TypeError 'bytearray indices must be integers or slices, not tuple'
+bytearray get [(1,)] -> TypeError 'bytearray indices must be integers or slices, not tuple'
+bytearray set [(1,)] -> TypeError 'bytearray indices must be integers or slices, not tuple'
+bytearray del [(1,)] -> TypeError 'bytearray indices must be integers or slices, not tuple'
+bytearray get [(1.0,)] -> TypeError 'bytearray indices must be integers or slices, not tuple'
+bytearray set [(1.0,)] -> TypeError 'bytearray indices must be integers or slices, not tuple'
+bytearray del [(1.0,)] -> TypeError 'bytearray indices must be integers or slices, not tuple'
+bytearray get [(slice(None, 1, None),)] -> TypeError 'bytearray indices must be integers or slices, not tuple'
+bytearray set [(slice(None, 1, None),)] -> TypeError 'bytearray indices must be integers or slices, not tuple'
+bytearray del [(slice(None, 1, None),)] -> TypeError 'bytearray indices must be integers or slices, not tuple'
+bytearray get [99] -> IndexError 'bytearray index out of range'
+bytearray set [99] -> IndexError 'bytearray index out of range'
+bytearray del [99] -> IndexError 'bytearray index out of range'
+bytearray get [-99] -> IndexError 'bytearray index out of range'
+bytearray set [-99] -> IndexError 'bytearray index out of range'
+bytearray del [-99] -> IndexError 'bytearray index out of range'
+bytearray get [1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
+bytearray set [1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
+bytearray del [1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
+bytearray slice of floats -> TypeError 'slice indices must be integers or None or have an __index__ method'
+bytearray slice step 0 -> ValueError 'slice step cannot be zero'
+list get [1.0] -> TypeError 'list indices must be integers or slices, not float'
+list set [1.0] -> TypeError 'list indices must be integers or slices, not float'
+list del [1.0] -> TypeError 'list indices must be integers or slices, not float'
+list get ['a'] -> TypeError 'list indices must be integers or slices, not str'
+list set ['a'] -> TypeError 'list indices must be integers or slices, not str'
+list del ['a'] -> TypeError 'list indices must be integers or slices, not str'
+list get [None] -> TypeError 'list indices must be integers or slices, not NoneType'
+list set [None] -> TypeError 'list indices must be integers or slices, not NoneType'
+list del [None] -> TypeError 'list indices must be integers or slices, not NoneType'
+list get [(1, 2)] -> TypeError 'list indices must be integers or slices, not tuple'
+list set [(1, 2)] -> TypeError 'list indices must be integers or slices, not tuple'
+list del [(1, 2)] -> TypeError 'list indices must be integers or slices, not tuple'
+list get [()] -> TypeError 'list indices must be integers or slices, not tuple'
+list set [()] -> TypeError 'list indices must be integers or slices, not tuple'
+list del [()] -> TypeError 'list indices must be integers or slices, not tuple'
+list get [(1,)] -> TypeError 'list indices must be integers or slices, not tuple'
+list set [(1,)] -> TypeError 'list indices must be integers or slices, not tuple'
+list del [(1,)] -> TypeError 'list indices must be integers or slices, not tuple'
+list get [(1.0,)] -> TypeError 'list indices must be integers or slices, not tuple'
+list set [(1.0,)] -> TypeError 'list indices must be integers or slices, not tuple'
+list del [(1.0,)] -> TypeError 'list indices must be integers or slices, not tuple'
+list get [(slice(None, 1, None),)] -> TypeError 'list indices must be integers or slices, not tuple'
+list set [(slice(None, 1, None),)] -> TypeError 'list indices must be integers or slices, not tuple'
+list del [(slice(None, 1, None),)] -> TypeError 'list indices must be integers or slices, not tuple'
+list get [99] -> IndexError 'list index out of range'
+list set [99] -> IndexError 'list assignment index out of range'
+list del [99] -> IndexError 'list assignment index out of range'
+list get [-99] -> IndexError 'list index out of range'
+list set [-99] -> IndexError 'list assignment index out of range'
+list del [-99] -> IndexError 'list assignment index out of range'
+list get [1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
+list set [1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
+list del [1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
+list slice of floats -> TypeError 'slice indices must be integers or None or have an __index__ method'
+list slice step 0 -> ValueError 'slice step cannot be zero'
+array get [1.0] -> TypeError 'array indices must be integers'
+array set [1.0] -> TypeError 'array indices must be integers'
+array del [1.0] -> TypeError 'array indices must be integers'
+array get ['a'] -> TypeError 'array indices must be integers'
+array set ['a'] -> TypeError 'array indices must be integers'
+array del ['a'] -> TypeError 'array indices must be integers'
+array get [None] -> TypeError 'array indices must be integers'
+array set [None] -> TypeError 'array indices must be integers'
+array del [None] -> TypeError 'array indices must be integers'
+array get [(1, 2)] -> TypeError 'array indices must be integers'
+array set [(1, 2)] -> TypeError 'array indices must be integers'
+array del [(1, 2)] -> TypeError 'array indices must be integers'
+array get [()] -> TypeError 'array indices must be integers'
+array set [()] -> TypeError 'array indices must be integers'
+array del [()] -> TypeError 'array indices must be integers'
+array get [(1,)] -> TypeError 'array indices must be integers'
+array set [(1,)] -> TypeError 'array indices must be integers'
+array del [(1,)] -> TypeError 'array indices must be integers'
+array get [(1.0,)] -> TypeError 'array indices must be integers'
+array set [(1.0,)] -> TypeError 'array indices must be integers'
+array del [(1.0,)] -> TypeError 'array indices must be integers'
+array get [(slice(None, 1, None),)] -> TypeError 'array indices must be integers'
+array set [(slice(None, 1, None),)] -> TypeError 'array indices must be integers'
+array del [(slice(None, 1, None),)] -> TypeError 'array indices must be integers'
+array get [99] -> IndexError 'array index out of range'
+array set [99] -> IndexError 'array assignment index out of range'
+array del [99] -> IndexError 'array assignment index out of range'
+array get [-99] -> IndexError 'array index out of range'
+array set [-99] -> IndexError 'array assignment index out of range'
+array del [-99] -> IndexError 'array assignment index out of range'
+array get [1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
+array set [1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
+array del [1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
+array slice of floats -> TypeError 'slice indices must be integers or None or have an __index__ method'
+array slice step 0 -> ValueError 'slice step cannot be zero'
+bytes get [1.0] -> TypeError 'byte indices must be integers or slices, not float'
+bytes get ['a'] -> TypeError 'byte indices must be integers or slices, not str'
+bytes get [None] -> TypeError 'byte indices must be integers or slices, not NoneType'
+bytes get [(1, 2)] -> TypeError 'byte indices must be integers or slices, not tuple'
+bytes get [()] -> TypeError 'byte indices must be integers or slices, not tuple'
+bytes get [(1,)] -> TypeError 'byte indices must be integers or slices, not tuple'
+bytes get [(1.0,)] -> TypeError 'byte indices must be integers or slices, not tuple'
+bytes get [(slice(None, 1, None),)] -> TypeError 'byte indices must be integers or slices, not tuple'
+bytes get [99] -> IndexError 'index out of range'
+bytes get [-99] -> IndexError 'index out of range'
+bytes get [1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
+bytes slice of floats -> TypeError 'slice indices must be integers or None or have an __index__ method'
+bytes slice step 0 -> ValueError 'slice step cannot be zero'
+str get [1.0] -> TypeError "string indices must be integers, not 'float'"
+str get ['a'] -> TypeError "string indices must be integers, not 'str'"
+str get [None] -> TypeError "string indices must be integers, not 'NoneType'"
+str get [(1, 2)] -> TypeError "string indices must be integers, not 'tuple'"
+str get [()] -> TypeError "string indices must be integers, not 'tuple'"
+str get [(1,)] -> TypeError "string indices must be integers, not 'tuple'"
+str get [(1.0,)] -> TypeError "string indices must be integers, not 'tuple'"
+str get [(slice(None, 1, None),)] -> TypeError "string indices must be integers, not 'tuple'"
+str get [99] -> IndexError 'string index out of range'
+str get [-99] -> IndexError 'string index out of range'
+str get [1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
+str slice of floats -> TypeError 'slice indices must be integers or None or have an __index__ method'
+str slice step 0 -> ValueError 'slice step cannot be zero'
+tuple get [1.0] -> TypeError 'tuple indices must be integers or slices, not float'
+tuple get ['a'] -> TypeError 'tuple indices must be integers or slices, not str'
+tuple get [None] -> TypeError 'tuple indices must be integers or slices, not NoneType'
+tuple get [(1, 2)] -> TypeError 'tuple indices must be integers or slices, not tuple'
+tuple get [()] -> TypeError 'tuple indices must be integers or slices, not tuple'
+tuple get [(1,)] -> TypeError 'tuple indices must be integers or slices, not tuple'
+tuple get [(1.0,)] -> TypeError 'tuple indices must be integers or slices, not tuple'
+tuple get [(slice(None, 1, None),)] -> TypeError 'tuple indices must be integers or slices, not tuple'
+tuple get [99] -> IndexError 'tuple index out of range'
+tuple get [-99] -> IndexError 'tuple index out of range'
+tuple get [1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
+tuple slice of floats -> TypeError 'slice indices must be integers or None or have an __index__ method'
+tuple slice step 0 -> ValueError 'slice step cannot be zero'
+range get [1.0] -> TypeError 'range indices must be integers or slices, not float'
+range get ['a'] -> TypeError 'range indices must be integers or slices, not str'
+range get [None] -> TypeError 'range indices must be integers or slices, not NoneType'
+range get [(1, 2)] -> TypeError 'range indices must be integers or slices, not tuple'
+range get [()] -> TypeError 'range indices must be integers or slices, not tuple'
+range get [(1,)] -> TypeError 'range indices must be integers or slices, not tuple'
+range get [(1.0,)] -> TypeError 'range indices must be integers or slices, not tuple'
+range get [(slice(None, 1, None),)] -> TypeError 'range indices must be integers or slices, not tuple'
+range get [99] -> IndexError 'range object index out of range'
+range get [-99] -> IndexError 'range object index out of range'
+range get [1180591620717411303424] -> IndexError 'range object index out of range'
+range slice of floats -> TypeError 'slice indices must be integers or None or have an __index__ method'
+range slice step 0 -> ValueError 'slice step cannot be zero'
+memoryview get [1.0] -> TypeError 'memoryview: invalid slice key'
+memoryview set [1.0] -> TypeError 'memoryview: invalid slice key'
+memoryview del [1.0] -> TypeError 'cannot delete memory'
+memoryview get ['a'] -> TypeError 'memoryview: invalid slice key'
+memoryview set ['a'] -> TypeError 'memoryview: invalid slice key'
+memoryview del ['a'] -> TypeError 'cannot delete memory'
+memoryview get [None] -> TypeError 'memoryview: invalid slice key'
+memoryview set [None] -> TypeError 'memoryview: invalid slice key'
+memoryview del [None] -> TypeError 'cannot delete memory'
+memoryview get [(1, 2)] -> TypeError 'cannot index 1-dimension view with 2-element tuple'
+memoryview set [(1, 2)] -> TypeError 'cannot index 1-dimension view with 2-element tuple'
+memoryview del [(1, 2)] -> TypeError 'cannot delete memory'
+memoryview get [()] -> NotImplementedError 'sub-views are not implemented'
+memoryview set [()] -> NotImplementedError 'sub-views are not implemented'
+memoryview del [()] -> TypeError 'cannot delete memory'
+memoryview get [(1,)] -> 98
+memoryview set [(1,)] -> None
+memoryview del [(1,)] -> TypeError 'cannot delete memory'
+memoryview get [(1.0,)] -> TypeError 'memoryview: invalid slice key'
+memoryview set [(1.0,)] -> TypeError 'memoryview: invalid slice key'
+memoryview del [(1.0,)] -> TypeError 'cannot delete memory'
+memoryview get [(slice(None, 1, None),)] -> NotImplementedError 'multi-dimensional slicing is not implemented'
+memoryview set [(slice(None, 1, None),)] -> NotImplementedError 'memoryview slice assignments are currently restricted to ndim = 1'
+memoryview del [(slice(None, 1, None),)] -> TypeError 'cannot delete memory'
+memoryview get [99] -> IndexError 'index out of bounds on dimension 1'
+memoryview set [99] -> IndexError 'index out of bounds on dimension 1'
+memoryview del [99] -> TypeError 'cannot delete memory'
+memoryview get [-99] -> IndexError 'index out of bounds on dimension 1'
+memoryview set [-99] -> IndexError 'index out of bounds on dimension 1'
+memoryview del [-99] -> TypeError 'cannot delete memory'
+memoryview get [1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
+memoryview set [1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
+memoryview del [1180591620717411303424] -> TypeError 'cannot delete memory'
+memoryview slice of floats -> TypeError 'slice indices must be integers or None or have an __index__ method'
+memoryview slice step 0 -> ValueError 'slice step cannot be zero'
+deque get [1.0] -> TypeError "sequence index must be integer, not 'float'"
+deque set [1.0] -> TypeError "'float' object cannot be interpreted as an integer"
+deque del [1.0] -> TypeError "'float' object cannot be interpreted as an integer"
+deque get ['a'] -> TypeError "sequence index must be integer, not 'str'"
+deque set ['a'] -> TypeError "'str' object cannot be interpreted as an integer"
+deque del ['a'] -> TypeError "'str' object cannot be interpreted as an integer"
+deque get [None] -> TypeError "sequence index must be integer, not 'NoneType'"
+deque set [None] -> TypeError "'NoneType' object cannot be interpreted as an integer"
+deque del [None] -> TypeError "'NoneType' object cannot be interpreted as an integer"
+deque get [(1, 2)] -> TypeError "sequence index must be integer, not 'tuple'"
+deque set [(1, 2)] -> TypeError "'tuple' object cannot be interpreted as an integer"
+deque del [(1, 2)] -> TypeError "'tuple' object cannot be interpreted as an integer"
+deque get [()] -> TypeError "sequence index must be integer, not 'tuple'"
+deque set [()] -> TypeError "'tuple' object cannot be interpreted as an integer"
+deque del [()] -> TypeError "'tuple' object cannot be interpreted as an integer"
+deque get [(1,)] -> TypeError "sequence index must be integer, not 'tuple'"
+deque set [(1,)] -> TypeError "'tuple' object cannot be interpreted as an integer"
+deque del [(1,)] -> TypeError "'tuple' object cannot be interpreted as an integer"
+deque get [(1.0,)] -> TypeError "sequence index must be integer, not 'tuple'"
+deque set [(1.0,)] -> TypeError "'tuple' object cannot be interpreted as an integer"
+deque del [(1.0,)] -> TypeError "'tuple' object cannot be interpreted as an integer"
+deque get [(slice(None, 1, None),)] -> TypeError "sequence index must be integer, not 'tuple'"
+deque set [(slice(None, 1, None),)] -> TypeError "'tuple' object cannot be interpreted as an integer"
+deque del [(slice(None, 1, None),)] -> TypeError "'tuple' object cannot be interpreted as an integer"
+deque get [99] -> IndexError 'deque index out of range'
+deque set [99] -> IndexError 'deque index out of range'
+deque del [99] -> IndexError 'deque index out of range'
+deque get [-99] -> IndexError 'deque index out of range'
+deque set [-99] -> IndexError 'deque index out of range'
+deque del [-99] -> IndexError 'deque index out of range'
+deque get [1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
+deque set [1180591620717411303424] -> OverflowError "cannot fit 'int' into an index-sized integer"
+deque del [1180591620717411303424] -> OverflowError "cannot fit 'int' into an index-sized integer"
+deque slice of floats -> TypeError "sequence index must be integer, not 'slice'"
+deque slice step 0 -> TypeError "sequence index must be integer, not 'slice'"
+dict get [1.0] -> KeyError '1.0'
+dict get ['a'] -> KeyError "'a'"
+dict get [None] -> KeyError 'None'
+dict get [(1, 2)] -> KeyError '(1, 2)'
+dict get [()] -> KeyError '()'
+dict get [(1,)] -> KeyError '(1,)'
+dict get [(1.0,)] -> KeyError '(1.0,)'
+dict get [(slice(None, 1, None),)] -> KeyError '(slice(None, 1, None),)'
+dict get [99] -> KeyError '99'
+dict get [-99] -> KeyError '-99'
+dict get [1180591620717411303424] -> KeyError '1180591620717411303424'
+dict slice of floats -> KeyError 'slice(1.0, 2, None)'
+dict slice step 0 -> KeyError 'slice(None, None, 0)'
