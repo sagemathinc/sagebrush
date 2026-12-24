@@ -5,8 +5,8 @@ cyclotomic fields.  Values, errors and printing are the same whenever this loads
 from fractions import Fraction as _F
 
 from _sage_nf import (NumberField_absolute, NumberFieldElement, CyclotomicField, _RationalValue, _cyclo_maps, _cyclo_order,
-                      _cyclotomic, _inexact_number, _is_algebraic, _is_expression, _is_rational_polynomial, _nf_embedded,
-                      _prime_divisors, _refuse_inexact, _sa)
+                      _cyclotomic, _cyclotomic_coordinates, _inexact_number, _is_algebraic, _is_expression, _is_rational_polynomial,
+                      _nf_embedded, _prime_divisors, _refuse_inexact, _sa)
 
 _RATIONAL_KINDS = ("FractionFieldElement", "MFraction")
 
@@ -122,6 +122,8 @@ def _hash(x):
     """The hash of an irrational element x: equal elements of different cyclotomic fields hash alike, by their
     coordinates in the smallest cyclotomic field holding them (Sage's zeta9^3 and zeta3 are equal with different
     hashes, audit B1356), and a + b*i as the built-in a + b*I it equals (I in {j} for j^2 = -1, as in Sage)."""
+    if hasattr(x._K, "_cyclotomic_order") and _cyclo_order(x._K) is None:
+        return hash(_cyclotomic_coordinates(x))  # (Magma mode's cyclotomic fields)
     g = _gaussian_of(x)
     if g is not None:
         from _sage_expr import _gaussian_hash
