@@ -91,8 +91,7 @@ function mulmod(a: number, b: number, m: number): number {
 function powmod(a: number, k: number, m: number): number {
   if (k < 0 || m < 1 || m > 4294967296) return NaN;
   let r = 1 % m;
-  a %= m;
-  if (a < 0) a += m;
+  a = modulo(a, m);
   for (; k > 0; k = Math.floor(k / 2)) {
     if (k % 2) r = mulmod(r, a, m);
     a = mulmod(a, a, m);
@@ -180,12 +179,6 @@ export function sageCall(name: string, value: any, ts: Ty[]): Resolution {
   };
   call.kernel = KERNELS[`${name}/${ts.length}`];
   return { ty: inQQ ? QQ_INT : ty, imm: call };
-}
-
-/** The end of [a..b] or srange(a, b): a whole Rational too. The integers of the list are a, a + 1, ... all the same. */
-export function rangeEnd(ts: Ty[]): Resolution {
-  if (!integral(ts[0]) || /bool/.test(tyKey(ts[0]))) return refuse("this end of a list of integers");
-  return { op: "cast", ty: PY_INT };
 }
 
 /** ZZ(x), Integer(x) and QQ(x) of an integral x: the same number, of the other type. */

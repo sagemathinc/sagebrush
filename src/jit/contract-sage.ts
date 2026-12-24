@@ -14,10 +14,10 @@ export const integral = (t: Ty) => members(t).length > 0 && members(t).every(m =
 /** The flavor of an operation written in Sage source: there / of two ints is exact, and ^ of an int to a negative one. */
 export const inSage = (i: Inst) => i.flavor === "sage" || i.flavor === "sage inplace";
 
-/** The type of `i` where its operands are integral and one is a Rational, or its / is Sage's. */
+/** The type of `i` for one pair of its operands' types. */
 function rule(i: Inst, a: ScalarTy, b?: ScalarTy): Ty {
   const q = a.box === "qq" || b?.box === "qq";
-  if (!q && !(i.op === "div" && inSage(i))) return PYTHON.result(i, b ? [a, b] : [a]);
+  if (!q && !(i.op === "div" && inSage(i) && integral(a) && integral(b!))) return PYTHON.result(i, b ? [a, b] : [a]);
   switch (i.op) {
     // (// in QQ, a field, is the exact quotient)
     case "add": case "sub": case "mul": case "div": case "fdiv": case "neg": case "abs":
@@ -32,9 +32,11 @@ export const SAGE: Contract = {
   name: "sage",
   join: PYTHON.join,
   result(i: Inst, args: Ty[]): Ty {
-    if (!args.some(hasRational) && !(i.op === "div" && inSage(i) && args.every(integral))) return PYTHON.result(i, args);
     if (i.op === "tuple") return PYTHON.result(i, args);
-    if (args.length > 2 || !args.every(integral)) return refuse(`${i.op} of a Rational and another kind of number`);
+    if (args.some(hasRational)) {
+      if (args.length > 2 || !args.every(integral)) return refuse(`${i.op} of a Rational and another kind of number`);
+    } else if (i.op !== "div" || !inSage(i) || !args.every(t => members(t).length > 0)) return PYTHON.result(i, args);
+    // (each pair of types has its own: x/2 is exact on the path where x is an int, whatever it is on another)
     if (i.op === "pow") {
       const e = i.args[1] as Inst;
       if (e.op !== "const" || !(Number(e.imm) >= 0)) return refuse("a power of a Rational with an exponent that is not a constant");

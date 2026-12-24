@@ -214,7 +214,9 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
           const wide = slow ? a.filter(x => members(x).some(m => m.rep === "int")).map(x => `typeof ${name(x)} === "bigint"`) : [];
           const skip = wide.length ? `${wide.join(" || ")} ? NaN : ` : "";
           const off = direct.normal ? `!(Math.abs(${v}) >= 2.2250738585072014e-308 && ${v} - ${v} === 0)` : `!(${v} - ${v} === 0)`;
-          return [`${v} = ${skip}${konst(direct.kernel)}(${a.map(num).join(", ")});`, `if (${off}) ${v} = ${konst(direct)}(c, ${xs});`];
+          // (a kernel's zero may be negative: an int's never is)
+          const zero = holdsInt(i) ? " + 0" : "";
+          return [`${v} = ${skip}${konst(direct.kernel)}(${a.map(num).join(", ")})${zero};`, `if (${off}) ${v} = ${konst(direct)}(c, ${xs});`];
         }
         const owned = i.op === "call" && a.length === 1 && plan.fused.get(a[0] as Inst)?.reuse;
         const target = i.imm === SELF ? fname + "$jit" : konst(i.imm);

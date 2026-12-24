@@ -9,7 +9,7 @@ import { bail, type Ctx } from "./rt";
 import { R } from "../runtime/index";
 import { SELF } from "./emit-js";
 import { SAGE, QQ_INT, hasRational, inSage, integral } from "./contract-sage";
-import { convert, isList, listed, power, quotient, rangeEnd, sageCall } from "./sage";
+import { convert, isList, listed, power, quotient, sageCall } from "./sage";
 import { arrayOp, pythonIndex, runtimeCall, randomDraw, copied } from "./python-ops";
 
 export type Def = Extract<Stmt, { k: "FunctionDef" }>;
@@ -313,8 +313,7 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
     }
     if (method) return null;
     if ((name === "srange" || name === "xsrange") && e.args.length >= 1 && e.args.length <= 3) {
-      const xs = e.args.map(expr), stop = Math.min(xs.length - 1, 1);
-      xs[stop] = deferQ([xs[stop]], rangeEnd);
+      const xs = e.args.map(expr);
       return { bounds: xs.length === 1 ? [constant(0), xs[0], constant(1)] : [xs[0], xs[1], xs[2] ?? constant(1)] };
     }
     if (name !== "ellipsis_range" && name !== "ellipsis_iter") return null;
@@ -322,7 +321,7 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
     const at = e.args.length - 2, dots = e.args[at];
     if ((at !== 1 && at !== 2) || dots.k !== "Name" || dots.id !== "Ellipsis" || resolve(dots).value !== R.builtins.Ellipsis) return refuse("this list of integers");
     const xs = [...e.args.slice(0, at), e.args[at + 1]].map(expr);
-    const last = deferQ([xs[at]], rangeEnd);
+    const last = xs[at];
     if (at === 1) return { bounds: [xs[0], bin("+", last, constant(1)), constant(1)] };
     const step = bin("-", xs[1], xs[0]);
     return { bounds: [xs[0], choose(cmp(">", step, constant(0)), () => bin("+", last, constant(1)), () => bin("-", last, constant(1))), step] };

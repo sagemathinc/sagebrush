@@ -113,8 +113,10 @@ test("loops over Sage's lists of integers", async () => {
     for (const args of ["10, 3, 0", "3, 10, 2", "0, 0, 0", "-4, 5, -7", "5, 4, -6"]) if (over !== "srange(x, y, z)" || !args.endsWith(" 0")) rows.push([loop(over), args]);
   for (const over of ["prime_range(x)", "prime_range(y, x)", "divisors(x)", "prime_divisors(x)", "x.divisors()", "x.digits()", "x.digits(3)", "x.bits()", "x.prime_divisors()"])
     for (const args of ["60, 7, 0", "1, 1, 0", "2^53+2^50, 2^53+2^50-1, 0", "-12, 3, 0"]) if (!(over.startsWith("prime_range") && args.startsWith("2^"))) rows.push([loop(over), args]);
-  rows.push([loop("[1..x]"), "10, 0, 0", "compile"], [loop("x.digits()"), "123, 0, 0", "compile"], [loop("[1..x]"), "10/2, 0, 0", "compile"], [loop("[1..x/2]"), "10, 0, 0", "compile"], [loop("[1..x/2]"), "11, 0, 0", "undo"], [loop("srange(x/2)"), "10, 0, 0", "compile"],
-    [loop("srange(1, x)"), "10/2, 0, 0", "compile"], [loop("[x..7]"), "10/5, 0, 0", "refuse"], [loop("srange(x, 7)"), "10/5, 0, 0", "refuse"], [loop("[1, x..7]"), "10/5, 0, 0", "refuse"], [loop("[1, 3..x]"), "14/2, 0, 0", "compile"], [loop("[1..x, step=2]"), "10, 0, 0", "refuse"],
+  rows.push([loop("[1..x]"), "10, 0, 0", "compile"], [loop("x.digits()"), "123, 0, 0", "compile"], [loop("[1..floor(x/2)]"), "11, 0, 0", "compile"],
+    // (a Rational end makes every element a Rational: the interpreter's)
+    [loop("[1..x]"), "10/2, 0, 0", "refuse"], [loop("[1..x/2]"), "10, 0, 0", "refuse"], [loop("srange(x/2)"), "10, 0, 0", "refuse"],
+    [loop("srange(1, x)"), "10/2, 0, 0", "refuse"], [loop("[x..7]"), "10/5, 0, 0", "refuse"], [loop("srange(x, 7)"), "10/5, 0, 0", "refuse"], [loop("[1, x..7]"), "10/5, 0, 0", "refuse"], [loop("[1, 3..x]"), "14/2, 0, 0", "refuse"], [loop("[1..x, step=2]"), "10, 0, 0", "refuse"],
     [loop("prime_range(x)"), "100, 0, 0", "compile"], ["v = prime_range(x)\nreturn len(v)", "10, 0, 0", "refuse"], [loop("divisors(x)"), "0, 0, 0"],
     ["for k in [1..x]:\n    for j in [k..x]:\n        if gcd(j, k) > y: break\n        z += j\n    else: z *= 2\nreturn z", "9, 2, 1", "compile"],
     ["n = x\nwhile n != 1: n = n/2 if n % 2 == 0 else 3*n + 1\nreturn n", "27, 0, 0", "compile"], ["n = x\nwhile n != 1: n = n/2 if n % 2 == 0 else 3*n + 1\nreturn n, y", "2^90-1, 0, 0", "wide"],
@@ -214,4 +216,80 @@ test("random programs of integers, with helpers that return tuples", async () =>
     if (always === "True") assert.ok(count.compile > total && count.wide > total / 5, JSON.stringify(count));
   }
   (importModule("_njit") as any).always(true);
+});
+
+// Variables that are an int, a float, a bool or a Rational on different paths, and results whose sign of zero is seen.
+function mixed(n: number, first: number): string {
+  let seed = 0x71c3 + first;
+  const pick = <T>(xs: T[]) => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return xs[Math.floor(seed * xs.length / 2 ** 32)];
+  };
+  // An integer of integers: often 0, and by each kernel that could give -0.
+  const int = (): string => {
+    const a = pick(["x", "n", "i", "-x", "x*i", "-i"]), m = pick(["2", "3", "-2", "8"]);
+    return pick([`power_mod(${a}, i, ${pick(["1", "2", "3", "8"])})`, `(${a}) % ${m}`, `(${a}) // ${m}`, `(${a})*0`, `0*(${a})`, `-(${a})`, `gcd(${a}, ${m})`, `lcm(${a}, 0)`, `floor((${a})/${m})`, `ceil((${a})/${m})`, `int((${a})/${m})`,
+      `kronecker(${a}, 2)`, `abs(${a})`, `(${a})^${pick(["1", "2", "3"])}`, `ZZ(${a})`, `ZZ(i).quo_rem(3)[1]`, `ZZ(${a}).powermod(2, 3)`, `valuation(i, 2)`, `inverse_mod(i, 1)`, `(${a}) - (${a})`]);
+  };
+  const num = (): string => pick([() => "v", () => "v", () => "w", () => `v ${pick(["+", "-", "*"])} ${pick(["i", "1", "w", "0", "x"])}`, () => `v/${pick(["1", "2", "-2", "3"])}`, () => `${pick(["0", "6", "i"])}/v`, () => "-v", () => "abs(v)", () => "2*v/2", () => `(v/2)*${pick(["2", "4", "2^60"])}`, int])();
+  const change = () => pick([() => "float(i)", () => "float(v)", () => "v/1", () => "v/2", () => "i/1", () => "i", () => "x", () => "-float(0)", () => "0", () => "w", () => pick(["i > 2", "v == 0", "w", "i", "float(x)"]), () => "float(i)/2", int, int])();
+  const seen = () => pick([() => `math.copysign(1, ${num()})`, () => `math.copysign(1, ${int()})`, () => `math.copysign(1, ${int()} + 0*v)`, () => `math.atan2(${int()}, -1)`, () => `1/float(${int()})`, () => `1/(${num()})`, () => `(${num()} ${pick(["==", "<", ">="])} ${num()})`, () => `float(${num()})`, num, int])();
+  const out: string[] = [];
+  for (let k = first; k < first + n; k++) {
+    const lines = ["@njit", `def m${k}(x, n):`, "    i = 1", `    v = ${pick(["3", "x", "n", "x/1", "0", "float(3)/2", pick(["x > 0", "x", "3"])])}`, `    w = ${pick(["x", "2", "n", "float(0)"])}`, `    r = ${pick(["0", "0", "float(0)"])}`];
+    const inner = [`if ${pick(["i > 1", "i % 2 == 0", "x > i", "v == 0", "n < 0"])}: ${pick(["v", "v", "w"])} = ${change()}`];
+    if (pick([true, false, false])) inner.push(`else: v = ${change()}`);
+    if (pick([true, false, false])) inner.push("v, w = w, v");
+    inner.push(`r ${pick(["+=", "+=", "-=", "="])} ${seen()}`);
+    if (pick([true, true, true, false])) lines.push(`    for i in ${pick(["[1..3]", "range(n)", "srange(1, 5)", "[1..n]", "[2, 1..-2]"])}:`, ...inner.map(l => "        " + l));
+    else lines.push(...inner.map(l => "    " + l));
+    lines.push(`    return ${pick([() => "r", () => "r", () => "v/2", () => "v", () => "r, i", num, seen, () => `${num()} == ${num()}`])()}`);
+    out.push(lines.join("\n"), `cases.append((m${k}, (${pick(["0", "1", "-2", "2", "-3", "5", "2^53-1", "-2^60", "4/2"])}, ${pick(["0", "1", "2", "3", "4", "-1"])})))`);
+  }
+  return out.join("\n") + "\n";
+}
+test("random programs whose variables change type, and the sign of a zero", async () => {
+  // The two programs of a review: x/2 with x an int here and a float elsewhere, and a power's zero.
+  const m = await moduleOf(`
+@njit
+def f(n):
+    x = 3
+    for i in range(n):
+        if i > 1:
+            x = float(i)
+    return (x/2)*2^60 + 1 == 3*2^59
+@njit
+def g(n):
+    x = 4
+    if n: x = 4.0
+    return x/2
+@njit
+def h(a):
+    r = 0
+    for i in [1..3]:
+        r += math.copysign(1, power_mod(a, i, 2)) + 1/float(1 + a.powermod(i, 2))
+    return r
+`);
+  for (const [f, ...args] of [["f", 1], ["f", 4], ["g", 0], ["g", 1], ["h", -2], ["h", -3]] as [string, ...number[]][]) compare(m, m[f], args, f + args);
+  assert.equal(m.run(m.f, [1], true), "bool:False");
+  assert.equal(m.run(m.h, [-2], true), "float:6.0");
+  const total = process.env.JIT_LONG ? 20000 : 1000;
+  const count: Record<string, number> = { compile: 0, undo: 0, refuse: 0, wide: 0 };
+  let wrong = 0;
+  for (let k = 0; k < total; k += 200) {
+    const source = mixed(200, k), mod = await moduleOf(source);
+    for (const [f, args] of mod.cases) for (let again = 0; again < 2; again++) {
+      try {
+        const r = compare(mod, f, args, f.__name__);
+        count[r.how]++;
+        if (r.wide) count.wide++;
+        if (r.how !== "compile" && process.env.JIT_WHY) console.log("WHY", r.how, repr(mod._njit.signatures(f)));
+      } catch (e) {
+        if (++wrong <= 5) console.error(String((e as Error).message).split("\n").slice(0, 8).join("\n"), source.split("@njit\n").find(x => x.startsWith(`def ${f.__name__}(`)));
+      }
+    }
+  }
+  console.log(`mixed types, ${total} of 2 calls: ${JSON.stringify(count)}`);
+  assert.equal(wrong, 0, wrong + " wrong answers");
+  assert.ok(count.compile > total / 2, JSON.stringify(count));
 });
