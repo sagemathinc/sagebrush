@@ -9,7 +9,7 @@ export interface Spec {
   code?: Compiled;
   reason?: string;
   /** Where compiling gains nothing (arrays.ts): then only compiled code calls the compiled function. */
-  gain?: [short: boolean, long: boolean];
+  gain?: import("./arrays").Gain;
   /** How often this signature was compiled again, as a name was bound to something else. */
   again?: number;
   /** Rollbacks since the last compiled call that answered, and the calls left to the interpreter after many. */

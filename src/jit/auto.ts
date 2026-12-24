@@ -126,11 +126,14 @@ export class Hot {
 /** Where a report is kept: set where there is a disk (src/compile.ts). It returns what to tell the person. */
 export const keep: { report: ((text: string) => string) | null } = { report: null };
 export const problems: string[] = [];
-const all: WeakRef<Hot>[] = [];
-export const watched = () => all.map(r => r.deref()).filter((h): h is Hot => h !== undefined);
+const all = new Set<WeakRef<Hot>>();
+const remove = new FinalizationRegistry<WeakRef<Hot>>(ref => all.delete(ref));
+export const watched = () => [...all].map(r => r.deref()).filter((h): h is Hot => h !== undefined);
 
 R.hot = (f: any) => {
   const h = new Hot(f);
   f.$hot = h;
-  all.push(new WeakRef(h));
+  const ref = new WeakRef(h);
+  all.add(ref);
+  remove.register(h, ref);
 };

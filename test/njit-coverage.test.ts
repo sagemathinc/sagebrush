@@ -42,7 +42,7 @@ test("one operation on whole arrays is never slower for being marked, alone or i
   for (const kind of [[], ["--float32"]]) {
     const out = execFileSync(process.execPath, ["dist/src/cli.js", "bench/njit/array_ops.py", "--check", ...kind], { encoding: "utf8" });
     const rows = out.trim().split("\n");
-    assert.equal(rows.length, 144, out);
+    assert.equal(rows.length, 180, out);
     assert.deepEqual(rows.filter(r => !r.includes(" same fine ")), [], kind[0]);
   }
 });

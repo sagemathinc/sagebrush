@@ -859,6 +859,55 @@ eight: 0 compiled calls, 1 call as ordinary Python, 0 undone
   (array(float64, 2d), array(float64, 1d)): runs as ordinary Python. It would not be faster compiled: it only does array operations, one at a time`);
 });
 
+test("stores into columns, steps and whole 2-D arrays: undone in a rollback, and left to the interpreter where compiling them gains nothing", () => {
+  assert.deepEqual(py(`
+import numpy as np, _njit
+STORES = ["A[:, j] = 0.5", "A[:, j] = b", "A[:, -1 - j] = A[:, j]", "A[j::3, ::2] = 1.5", "A[::-2, j] = 2.5", "A[:, j:j + 2] = 3.5", "A[::-1, :3] = A[:, :3]", "A[:] = B", "A[:] = j", "A[1:3] = B[2:4]", "A[j] = B[j]"]
+def values(n, m, order):
+    A = np.array(np.arange(float(n * m)).reshape(n, m), order=order)
+    return A, np.array(A[::-1] + 0.25, order=order), np.arange(float(n)) + 0.125
+bad = []
+for k, store in enumerate(STORES):
+    # (the loop over elements makes it worth compiling; the last line may fail, and undoes all)
+    space = {"np": np}
+    exec(f"""def f(A, B, b, at):
+    t = 0.0
+    for j in range(4):
+        {store}
+        for i in range(A.shape[0]): t += A[i, 1] * b[i]
+    A[at, 0] = 9.0
+    return t""", space)
+    f = space["f"]
+    g = _njit.dispatcher(f)
+    for n, m, order in (2000, 6, "C"), (2000, 6, "F"), (6, 2000, "C"), (7, 5, "C"):
+        for at in 0, n:
+            out = []
+            for h in f, g:
+                args = values(n, m, order)
+                try: r = h(*args, at)
+                except IndexError as e: r = str(e)
+                out.append((r, [x.tobytes() for x in args]))
+            if out[0] != out[1]: bad.append((store, n, m, order, at))
+    compiled, _, undone = _njit.stats(g)
+    if compiled < 4 or undone < 4: bad.append((store, _njit.stats(g), _njit.signatures(g)))
+print(bad)
+def alone(A, b):
+    for j in range(A.shape[1]): A[:, j] = b
+def number(A, b):
+    for j in range(A.shape[1]):
+        t = 0.0
+        for k in range(50): t = t * 0.5 + k
+        A[:, j] = t
+for f in alone, number:
+    g = _njit.dispatcher(f)
+    for n in 20, 5000: g(np.zeros((n, 4)), np.ones(n))
+    print(_njit.stats(g)[0], _njit.signatures(g)[0][1:])
+`), `[]
+0 (False, 'It would not be faster compiled: it only does array operations, one at a time')
+1 (True, 'None, except with arrays of more than 500 rows or 1000 columns, where it would not be faster')
+`);
+});
+
 test("a function that always rolls back stops being tried, and is tried again now and then", () => {
   assert.deepEqual(regression(`
 @njit
