@@ -11,7 +11,7 @@ Each builtin is called as f(session, call, args), args being (formal or name, va
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, has_class, unmatched, user_marked
+from .values import MISSING, NULL, UNKNOWN_FIELD, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RVector, Sym, has_class, unmatched, user_marked
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -34,13 +34,15 @@ def plain(v):
 
 def _only_names(v, what, simple_list=False):
     """Refused unless v has no attributes but names; with simple_list, R's classes in PLAIN_CLASSES are accepted
-    too: their $ and [[ are a plain list's, an element with no class of its own; so is warnings()'s value, whose
-    $ and [[ extract a plain list element."""
+    too: their $ and [[ are a plain list's, an element with no class of its own; so are warnings()'s value and a
+    condition, whose $ and [[ extract a plain list element."""
     if v.attrs and set(v.attrs) != {"names"}:
         cls = v.attrs.get("class")
+        if simple_list and cls is not None and "condition" in cls.data:
+            return
         if simple_list and set(v.attrs) == {"names", "class"} and cls is not None and list(cls.data) in PLAIN_CLASSES:
             return
-        if simple_list and cls is not None and list(cls.data) == ["warnings"]:
+        if simple_list and cls is not None and list(cls.data) in (["warnings"], ["restart"]):
             return
         if simple_list:
             # (a list with attributes or a class of the user's own, plan80 family 4: its $ and [[ are a plain list's
@@ -59,7 +61,7 @@ def list_(sess, call, args):
     with mem.reserve(n, "list", *([(n, "character")] if named else [])):
         data = [v for _, v in args]
         for v in data:
-            if not (v is NULL or isinstance(v, (RVector, RList, RClosure, RBuiltin, Lang, Sym))):
+            if not (v is NULL or isinstance(v, (RVector, RList, RClosure, RBuiltin, Lang, Sym, RExpr))):
                 raise NotSupported("a list of this kind of value")
         if not named:
             return RList(data)
@@ -101,6 +103,15 @@ def index_list(x, i, call):
 def double_bracket(sess, call, args):
     """x[[i]] (and x[[i, exact = FALSE]]): one element, by a single position or name, of a list or an atomic
     vector; R 4.5.3's errors and NULLs (rill-tests/list/)."""
+    if all(name == "exact" for name, _ in args[1:]) and not (args and (args[0][0] == "exact" or not isinstance(
+            args[0][1], Lang) and "class" in (getattr(args[0][1], "attrs", None) or ()))):
+        # (`[[` called by its name with no subscript, not even an empty one, R 4.5.3)
+        raise RError("no index specified", call)
+    if isinstance(args[0][1], (RClosure, RBuiltin)):
+        if len(args) > 1 and sum(name != "exact" for name, _ in args) != 2:
+            raise NotSupported("[[ of a function with these arguments")
+        from .callfns import not_subsettable
+        raise not_subsettable(sess, args[0][1], call)
     exact = True
     rest = []
     for name, v in args:
@@ -120,7 +131,7 @@ def double_bracket(sess, call, args):
     if len(rest) > 2 and exact and isinstance(rest[0], RVector) and rest[0].attrs and "dim" in rest[0].attrs:
         from .tablefns import one_cell
         return one_cell(rest[0], rest[1:], call)
-    if rest[1:] in ([], [MISSING]) and "class" not in (getattr(rest[0], "attrs", None) or ()) and not isinstance(rest[0], REnv):
+    if rest[1:] == [MISSING] and "class" not in (getattr(rest[0], "attrs", None) or ()) and not isinstance(rest[0], REnv):
         raise RError("missing subscript", call)
     if len(rest) != 2 or rest[1] is MISSING:
         raise NotSupported("[[ with %s" % ("no subscript" if len(rest) < 2 else "several dimensions"))
@@ -179,24 +190,32 @@ def _call_part(x, i, call):
         raise NotSupported("[[ on a call with this subscript")
     k = int(e)
     if k < 0:
-        if i.type == "integer":
-            raise NotSupported("[[ on a call with a negative integer subscript")
-        raise RError("invalid negative subscript in get1index <real>", call)
+        if i.type == "integer" and (len(x.args) != 1 or k < -2):
+            raise RError("attempt to select %s than one element in integerOneIndex" % ("more" if x.args else "less"), call)
+        if len(x.args) != 1 or k < -2:
+            raise RError("invalid negative subscript in get1index <real>", call)
+        # (of two parts, the one that isn't dropped)
+        k += 3
     if k == 0:
         raise RError("attempt to select less than one element in %s"
                      % ("integerOneIndex" if i.type == "integer" else "get1index <real>"), call)
     if k > 1 + len(x.args):
         raise RError("subscript out of bounds", call)
     part = x.fn if k == 1 else x.args[k - 2][1]
-    if part is MISSING:
-        raise NotSupported("[[ of a call's empty argument")
     return part
+
+
+def _known(v):
+    """v, unless it is a field of an error of R's own whose value Rill doesn't know: that is refused."""
+    if v is UNKNOWN_FIELD:
+        raise NotSupported("this field of an error of R's own")
+    return v
 
 
 def _element(x, k):
     """x's element k: a list's value itself, or an atomic vector's element as a length-one vector (no names)."""
     if isinstance(x, RList):
-        return x.data[k]
+        return _known(x.data[k])
     return RVector(x.type, [x.data[k]])
 
 
@@ -225,7 +244,7 @@ def dollar_list(x, call):
         x = without_dim(x)
     cls = x.attrs.get("class") if x.attrs else None
     if not (cls is not None and set(x.attrs) <= {"names", "class"} and
-            set(cls.data) <= {"lm", "summary.lm", "qr", "eigen", "summary.table"}):
+            set(getattr(cls.data, "known", cls.data)) <= {"lm", "summary.lm", "qr", "eigen", "summary.table"}):
         _only_names(x, "$", simple_list=True)
     f = call.args[1][1]
     if isinstance(f, Sym):
@@ -240,7 +259,7 @@ def dollar_list(x, call):
         # (an NA name reads as "NA" here, unlike in [[, R 4.5.3)
         names = ["NA" if nm is None else nm for nm in names]
     pos = _match_name(names, name, False)
-    return NULL if pos is None else x.data[pos]
+    return NULL if pos is None else _known(x.data[pos])
 
 
 # ---------------------------------------------------------------- unlist

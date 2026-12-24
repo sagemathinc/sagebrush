@@ -18,7 +18,7 @@ Where R's error names a call inside its own code, the error here names none ("Er
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, ShownCall, Sym, cplx_parts, has_class
+from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, RExpr, RList, RPairlist, RVector, ShownCall, Sym, cplx_parts, has_class
 
 # (an element's text made from its parts: refused past this many, a list shared many times over deparses to more)
 _PARTS = 100000
@@ -85,7 +85,7 @@ def _deparsed(v, budget):
             put("NULL")
         elif isinstance(v, Sym):
             put(fmt.deparse_symbol(v.name))
-        elif isinstance(v, RList) and _plain(v):
+        elif type(v) is RList and _plain(v):
             budget[0] -= len(v.data) + 1
             if budget[0] < 0:
                 raise _Keep
@@ -158,11 +158,13 @@ def element_text(v, budget):
         e = v.data[0]
         return e if v.type == "character" else "NA" if e is None else _single(e, v.type)
     if isinstance(v, Sym):
-        return v.name
-    if isinstance(v, Lang) and v.attrs is None:
-        lines = fmt.deparse_lines(v, cutoff=_LINE)
-        if len(lines) == 1:
-            return lines[0]
+        # (as deparse() writes it: "`+`", "`a b`", R 4.5.3)
+        return fmt.deparse_symbol(v.name)
+    if v is MISSING:
+        return ""
+    if isinstance(v, (Lang, RExpr, RPairlist)):
+        from .language import part_text
+        return part_text(v, "list")
     return _deparsed(v, budget)
 
 
@@ -185,7 +187,8 @@ def numbers_of(sess, x, to, call=None, names=False):
     from .access import _to
     for v in x.data:
         if not isinstance(v, (RVector, RList)) or len(v.data) > 1:
-            raise RError("'list' object cannot be coerced to type '%s'" % to, call)
+            raise RError("'%s' object cannot be coerced to type '%s'" % (
+                "pairlist" if isinstance(x, RPairlist) else "list", to), call)
     n = len(x.data)
     with mem.reserve(n, to):
         out = []
@@ -261,14 +264,16 @@ def _is_time(v):
 
 def _within(sess, e, run):
     """run()'s value, its errors and warnings those of code inside one of R's methods: given by their message alone."""
-    before = len(sess.warnings)
-    try:
-        return run()
-    except RError as err:
-        err.call, err.frames, err.bare = None, None, True
-        raise
-    finally:
-        sess.warnings[before:] = [(None if c is e else c, m) for c, m in sess.warnings[before:]]
+    from .errors import signalled_after
+    with signalled_after(sess):
+        before = len(sess.warnings)
+        try:
+            return run()
+        except RError as err:
+            err.call, err.frames, err.bare = None, None, True
+            raise
+        finally:
+            sess.warnings[before:] = [(None if c is e else c, m) for c, m in sess.warnings[before:]]
 
 
 def _compare(sess, name, f, e, args):
@@ -300,20 +305,22 @@ def _compare(sess, name, f, e, args):
         if uneven:
             sess.warn(longer, e)
         raise RError("comparison of these types is not implemented", e)
-    x = a if other is b else b
-    at = len(sess.warnings)
-    try:
-        v = text_of(x, True) if other.type == "character" else numbers_of(sess, x, other.type, names=True)
-    except RError:
-        if uneven:
-            sess.warnings.insert(at, (e, longer))
-        raise
-    mid = len(sess.warnings)
-    r = f(sess, e, [(args[0][0], v), args[1]] if x is a else [args[0], (args[1][0], v)])
-    if mid > at and len(sess.warnings) > mid:
-        # (R warns of the lengths first, then of each element)
-        sess.warnings[at:] = sess.warnings[mid:] + sess.warnings[at:mid]
-    return r
+    from .errors import signalled_after
+    with signalled_after(sess):
+        x = a if other is b else b
+        at = len(sess.warnings)
+        try:
+            v = text_of(x, True) if other.type == "character" else numbers_of(sess, x, other.type, names=True)
+        except RError:
+            if uneven:
+                sess.warnings.insert(at, (e, longer))
+            raise
+        mid = len(sess.warnings)
+        r = f(sess, e, [(args[0][0], v), args[1]] if x is a else [args[0], (args[1][0], v)])
+        if mid > at and len(sess.warnings) > mid:
+            # (R warns of the lengths first, then of each element)
+            sess.warnings[at:] = sess.warnings[mid:] + sess.warnings[at:mid]
+        return r
 
 
 def _arithmetic(sess, name, f, e, args):
@@ -974,7 +981,7 @@ _by_function = {}
 
 def _named(e, run):
     """run()'s value, its errors named as a builtin's are (eval.Session._apply)."""
-    from .eval import _alias_frames, _as_method
+    from .errors import _alias_frames, _as_method
     try:
         return run()
     except RError as err:
@@ -999,7 +1006,7 @@ def operand(sess, name, f, e, args, before, refusal):
                 if g is not None:
                     _by_function[id(g)] = k
             name = _by_function.get(id(f))
-    if type(args[0][1]) is not RList and isinstance(args[0][1], RList):
+    if type(args[0][1]) not in (RList, RPairlist) and isinstance(args[0][1], RList):
         from .framecol import apply
         v = _named(e, lambda: apply(sess, name, f, e, args))
         if v is None:
