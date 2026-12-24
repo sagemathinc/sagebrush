@@ -405,7 +405,7 @@ def _name_of(sess, arg):
     expression's text (data(paste0("ca", "rs")) looks for a set of that name); through f(...) the caller's
     expression."""
     from .eval import LazyArg, _Promise
-    from .fmt import deparse
+    from .deparse import deparse
     from .values import Sym
     expr = arg.expr if isinstance(arg, LazyArg) else arg
     while isinstance(expr, _Promise):

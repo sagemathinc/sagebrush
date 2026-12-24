@@ -72,7 +72,9 @@ def _parallel(name, better):
             if not _plain(v) or v.type not in ("logical", "integer", "double"):
                 raise NotSupported("%s() of this kind of value" % name)
         if any(not v.data for v in xs):
-            return RVector("double" if any(v.type == "double" for v in xs) else "integer", [])
+            # (the first argument's shape or names, when it is as empty: R 4.5.3)
+            return RVector("double" if any(v.type == "double" for v in xs) else "integer", [],
+                           dict(xs[0].attrs) if xs[0].attrs and not xs[0].data else None)
         n = max(len(v.data) for v in xs)
         if any(n % len(v.data) for v in xs):
             sess.warn("an argument will be fractionally recycled", call)

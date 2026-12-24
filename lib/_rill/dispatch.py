@@ -4,7 +4,7 @@ dispatch does for these generics.  Base R's own classes stay in Rill's own code;
 up here, so a session that loads no package never reaches past the first test.
 """
 
-from .values import Lang, sym
+from .values import Lang, RList, sym
 
 
 def method_for(sess, generic, value):
@@ -73,6 +73,21 @@ def refuse_own_method(sess, generic, classes, outside=False):
             if find_method(sess, name, None if outside else sess.frame) is not None:
                 from .eval import NotSupported
                 raise NotSupported("calling %s as the program defines it" % name)
+
+
+def refuse_own_default(sess, generic, x):
+    """Refuse generic(x) of a built-in kind of value where the program defines the method R would run for it: its class
+    attribute's, else those of its implicit class (?class: matrix, array, then integer or double and numeric, or its
+    type), or the default one (rill-tests/table/test_14.R own-implicit-refused)."""
+    attrs = getattr(x, "attrs", None) or {}
+    if "class" in attrs:
+        classes = list(attrs["class"].data)
+    else:
+        n = len(attrs["dim"].data) if "dim" in attrs else 0
+        kind = getattr(x, "type", None) or ("list" if isinstance(x, RList) else "")
+        classes = (["matrix"] if n == 2 else []) + (["array"] if n else []) + [kind] + (
+            ["numeric"] if kind in ("integer", "double") else [])
+    refuse_own_method(sess, generic, classes + ["default"])
 
 
 OPS = frozenset("+ - * / ^ %% %/% == != < <= > >= & | !".split())

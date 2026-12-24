@@ -28,9 +28,9 @@ const factories: Record<string, (m: any) => void> = Object.create(null);
 // before an import returns it (raises to refuse: src/compile.ts).
 export const loader: {
   load: (name: string) => any | null;
-  exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean }) => any;
+  exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean; optimize?: number; future?: boolean }) => any;
   graded: (name: string, m: any) => void;
-  astTree: (src: string, filename: string, mode: "exec" | "eval") => any;
+  astTree: (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number) => any;
   resource: (path: string) => string | null;
   resourceNames: (dir: string) => string[] | null;
   nsPath: (m: any) => any;
@@ -330,9 +330,9 @@ newBuiltinModule("_pyjs_import", (m) => {
 // lib/ast.py's parser: CPython's AST of a str source, each node a tuple (its class name, a dict of its fields and
 // positions), or the SyntaxError compile() gives
 newBuiltinModule("_pyjs_ast", (m) => {
-  m.tree = builtin((src: any, filename: any, mode: any) => {
-    if (typeof src !== "string" || typeof filename !== "string" || (mode !== "exec" && mode !== "eval")) raise(T.TypeError, "tree(source: str, filename: str, mode: 'exec' or 'eval')");
-    return loader.astTree(src, filename, mode);
+  m.tree = builtin((src: any, filename: any, mode: any, version: any) => {
+    if (typeof src !== "string" || typeof filename !== "string" || typeof version !== "number" || !["exec", "eval", "single", "func_type"].includes(mode)) raise(T.TypeError, "tree(source: str, filename: str, mode: 'exec', 'eval', 'single' or 'func_type', feature_version: int)");
+    return loader.astTree(src, filename, mode, version < 0 ? undefined : version);
   }, "tree");
 });
 
@@ -1144,6 +1144,21 @@ newBuiltinModule("_time", (m) => {
 
 // ------------------------------------------------------------------ math
 
+// Installed by engine.ts, which itself imports this module: the engine's gcd,
+// or null where Euclid is to do it.
+export const mathHooks: { gcd?: (a: bigint, b: bigint) => bigint | null } = {};
+// Warm Node 24.21 / wasm, median of five batches over 32 seeded random pairs
+// per size, including hex and JSON: Euclid and the engine tie from 256 to 288
+// bits (18/17 us at 288); take the clear win at 320 (20/13 us), requiring
+// both operands to be at least that wide.
+// (After one remainder, and more while they differ much in length: most
+// large gcds are settled there, and the engine's time and memory follow
+// the longer operand.)
+// (An engine not loaded yet is worth loading only later: engine.ts.)
+const GCD_MIN = 1n << 319n;
+// (below this, no difference in length is worth measuring)
+const GCD_NEAR = 1n << 1024n;
+
 newBuiltinModule("math", (m) => {
   // (PyFloat_AsDouble, Ty.asDouble: an int subclass's __float__ too)
   const F = (x: any): number => {
@@ -1502,8 +1517,21 @@ newBuiltinModule("math", (m) => {
   const gcd2 = (a: bigint, b: bigint): bigint => {
     a = a < 0n ? -a : a;
     b = b < 0n ? -b : b;
-    while (b) [a, b] = [b, a % b];
+    for (let k = 1; b; k++) {
+      if ((k & 255) === 0) O.pollInterrupt();
+      [a, b] = [b, a % b];
+    }
     return a;
+  };
+  const gcdLarge = (a: bigint, b: bigint): bigint => {
+    if (a < b) [a, b] = [b, a];
+    for (;;) {
+      [a, b] = [b, a % b];
+      if (b < GCD_MIN) return gcd2(a, b);
+      // (as close as 3 to 2)
+      if (a < GCD_NEAR || 3 * O.bitLength(b) >= 2 * O.bitLength(a)) break;
+    }
+    return mathHooks.gcd?.(a, b) ?? gcd2(a, b);
   };
   // (each also as an array of its arguments, for gcd(*xs) of any length: BIG_CALL)
   // (streamed, no mapped copy, and Stop polled over a long list)
@@ -1511,7 +1539,9 @@ newBuiltinModule("math", (m) => {
     let g = 0n;
     for (let i = 0; i < xs.length; i++) {
       if ((i & 1023) === 1023) O.pollInterrupt();
-      g = gcd2(g, bigOf(xs[i]));
+      const x = bigOf(xs[i]);
+      const b = x < 0n ? -x : x;
+      g = g >= GCD_MIN && b >= GCD_MIN && g !== b ? gcdLarge(g, b) : gcd2(g, b);
     }
     return O.normBig(g);
   };

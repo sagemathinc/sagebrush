@@ -1,14 +1,15 @@
-"""Rill's function-call frames as values (R-80): sys.nframe, and the tail calls Tailcall and
-Exec, as R 4.5.3 gives them (rill-tests/closures/test_7.R).
+"""Rill's function-call frames as values (R-80): sys.nframe, sys.on.exit, identity, callCC, and the tail
+calls Tailcall and Exec, as R 4.5.3 gives them (rill-tests/closures/test_7.R to test_11.R).
 
 sys.nframe() counts R's frames from the evaluator's continuation stacks.  A builtin that is a closure in R has
 frames of its own there, which Rill doesn't make: the ones counted below were each recorded from R as a black box, by
 what a function called through them answers; through any other, the number is refused, never guessed."""
 
 from .envs import _current, _frame
-from .eval import (SYNTAX_CALLS, Callback, NotSupported, RError, _AliasCall, _later, _Literal,
-                   _missing_error, _Promise, UNFORCED)
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RVector, Sym, chr_, sym
+from .eval import (SYNTAX_CALLS, Callback, NotSupported, RError, _AliasCall, _InEnvironment, _Literal,
+                   _missing_error, _Promise, _ReturnJump, UNFORCED)
+from .values import (HIDDEN, HIDDEN_CALL, MISSING, NULL, ExitFunction, Lang, RBuiltin, RClosure, REnv, RVector, Sym,
+                     chr_, sym)
 
 # the closures of R's that force any argument of theirs in their own frame (R 4.5.3: h <- function() sys.nframe();
 # paste(h(), sep = "") is 2)
@@ -30,11 +31,8 @@ NAMED_FRAMES = frozenset(("apply", "lapply", "sapply", "vapply", "Map", "mapply"
                           "stopifnot", "message", "identical", "ifelse", "match.arg"))
 # (of these, the ones that force an argument under other frames than they call their function: match.fun's)
 APPLIES = frozenset(("apply", "lapply", "sapply", "vapply", "Map", "mapply", "isFALSE"))
-# the evaluator's own handlers: tryCatch()'s frames around expr, those its handler function is called from, and the
-# one its error = argument is evaluated in; and Recall()'s own, left by a tail call (invocation)
-HANDLER_FRAMES = {"catching": 4, "catch_error": 4, "handler": 3, "error_handler": 1, "recall": 1}
 # the functions the evaluator runs itself, no value of which Rill has
-EVALUATED = SYNTAX_CALLS | {"missing", "on.exit", "Recall", "tryCatch", "match.arg", "match.call"}
+EVALUATED = SYNTAX_CALLS | {"missing", "on.exit", "Recall", "match.arg", "match.call"}
 
 
 def _unknown(what):
@@ -47,9 +45,8 @@ def _callback_frames(callback, below):
         if below[0] == "promise" and callback.frame_call is None:
             raise _unknown("an argument of this builtin")
         return callback.depth
-    if callback.frame_names and callback.frame_names[0] == "try":
-        # (its handler's frames too, tries.py)
-        return len(callback.frame_names)
+    if callback.frame_call is HIDDEN_CALL:
+        raise _unknown("callCC()")
     name = getattr(callback.frame_call and callback.frame_call.fn, "name", None)
     if name not in NAMED_FRAMES or not callback.frame_names:
         raise _unknown("%s()" % name if name else "this builtin")
@@ -94,7 +91,8 @@ def _frames(sess, konts, i):
         return _argument_frames(sess, k)
     if k[0] == "repl":
         return _replacement_frames(sess, k)
-    return HANDLER_FRAMES.get(k[0], 0)
+    # (Recall()'s own, left by a tail call: invocation)
+    return 1 if k[0] == "recall" else 0
 
 
 def _running(sess, frame):
@@ -113,6 +111,8 @@ def nframe(sess, call, args):
     """sys.nframe(): the number of the frame it is evaluated in, a promise's being its own function's; 0 at top
     level, and in a frame that has returned (R 4.5.3)."""
     frame = _current(sess, "sys.nframe()")
+    if sess._in_eval():
+        raise NotSupported("sys.nframe() in eval")
     at = _running(sess, frame) if frame is not None else None
     if at is None:
         return RVector("integer", [0])
@@ -122,6 +122,70 @@ def nframe(sess, call, args):
         raise _unknown("a builtin's own evaluation of an argument")
     konts = sess.stacks[0]
     return RVector("integer", [sum(_frames(sess, konts, j) for j in range(i + 1))])
+
+
+def on_exit(sess, call, args):
+    """sys.on.exit(): the expressions on.exit() has registered in the function it is evaluated in, a promise's being
+    its own function's: the one as it is, several in a {, none (or in local()) NULL."""
+    frame = _current(sess, "sys.on.exit()")
+    if sess._in_eval():
+        raise NotSupported("sys.on.exit() in eval")
+    exits = frame.exits if frame is not None else ()
+    if not exits:
+        return NULL
+    return exits[0] if len(exits) == 1 else Lang(sym("{"), [(None, e) for e in exits])
+
+
+def identity(sess, call, args):
+    """identity(x): x, as visible as it is, forced in identity's own frame."""
+    return Callback(_identity(call, args), preserve_visibility=True, frame_call=call, frame_names=("identity",),
+                    depth=1)
+
+
+def _identity(call, args):
+    if not args:
+        err = RError('argument "x" is missing, with no default', call)
+        err.frames = ["identity"]
+        raise err
+    return (yield args[0][1].expr)
+
+
+# ---------------------------------------------------------------- callCC
+
+def callcc(sess, call, args):
+    """callCC(f): f called with an exit function, whose call ends callCC() with its argument's value, from however
+    deep.  How R calls f isn't modelled: what would name that call, or list its frame, is refused (HIDDEN)."""
+    return Callback(_callcc(sess, args), preserve_visibility=True, frame_call=HIDDEN_CALL, frame_names=(HIDDEN,))
+
+
+def _callcc(sess, args):
+    if not args:
+        raise NotSupported("callCC() without a function")
+    f = yield args[0][1].expr
+    if not isinstance(f, (RClosure, RBuiltin)):
+        raise NotSupported("callCC() of anything but a function")
+    leaving = ExitFunction()
+    return (yield _InEnvironment(Callback.call(f, [(None, leaving)], shown=HIDDEN_CALL), _current(sess, "callCC()"),
+                                 leaving))
+
+
+def leave(sess, target, call, args):
+    """The call of a callCC()'s exit function."""
+    if len(args) != 1 or args[0][0] is not None or args[0][1] is MISSING:
+        raise NotSupported("calling %s with anything but one unnamed argument" % target.name)
+    return Callback(_leave(sess, target, call, args[0][1]), frame_call=HIDDEN_CALL, frame_names=(HIDDEN,))
+
+
+def _leave(sess, target, call, arg):
+    value = yield arg
+    if target.used:
+        # (R 4.5.3's warning at each call after the first, under the call as written; a builtin's own call isn't shown)
+        written = isinstance(call.fn, (Sym, Lang)) and getattr(call, "shown", None) is None
+        sess.warn("restarting interrupted promise evaluation", call if written else HIDDEN_CALL)
+    target.used = True
+    if all(sess._landing(konts, target) is None for konts in sess.stacks):
+        raise RError("no function to return from, jumping to top level", HIDDEN_CALL)
+    raise _ReturnJump(target, value, True)
 
 
 # ---------------------------------------------------------------- Tailcall and Exec
@@ -158,6 +222,8 @@ def invocation(sess, e, konts):
     target, call = e.target, e.call
     if not e.tail:
         return sess._invoke(target, call, konts)
+    if isinstance(target, ExitFunction):
+        raise NotSupported("a tail call of " + target.name)
     konts.pop()[1].steps.close()
     size = len(konts) + 1
     i = _ends(konts)
@@ -178,7 +244,7 @@ def invocation(sess, e, konts):
             konts.append(("recall",))
     if e.frame is not back and not (ends and konts and konts[-1][0] == "environment"):
         # (the frame to go on in; one that is already there does for a chain of tail calls)
-        konts.append(("environment", back, sess.scopes, sess.data_columns, UNFORCED))
+        konts.append(("environment", back, sess.scopes, sess.data_columns, UNFORCED, None))
     sess.frame = e.frame
     sess.depth += len(konts) - size
     if target is None:
@@ -212,7 +278,8 @@ def _function_named(sess, name, frame, call):
     if name in EVALUATED:
         return None
     if name not in sess.builtins and name != "ifelse":
-        raise RError('could not find function "%s"' % name + _later(name), call)
+        from .errors import _lacking
+        raise _lacking('could not find function "%s"' % name, name, call)
     return RBuiltin(name)
 
 
@@ -286,4 +353,4 @@ def _exec(sess, call, args):
     return (yield _Invocation(target, expr, frame, True))
 
 
-ENTRIES = {"sys.nframe": nframe, "Tailcall": tailcall, "Exec": exec_}
+ENTRIES = {"sys.nframe": nframe, "sys.on.exit": on_exit, "identity": identity, "callCC": callcc, "Tailcall": tailcall, "Exec": exec_}

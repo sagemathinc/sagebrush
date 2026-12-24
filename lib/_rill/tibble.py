@@ -578,7 +578,7 @@ def _kept_tibble(sess, call, args, tail):
         out = (frames.tail if tail else frames.head)(sess, call, [(None, x)] + [(None, v) for v in n_arg])
         # (a grouped tibble stays grouped even here: its groups decide what summarise() gives)
         return _regrouped(x, out) if grouped else out
-    n = frames._head_n([(None, x)] + [(None, v) for v in n_arg], call)
+    n = frames._head_n([(None, x)] + [(None, v) for v in n_arg], call)[0]
     total = frames.nrow_of(x)
     k = frames._head_count(n, total, tail)
     from .dplyr.frame import take, tibble_of

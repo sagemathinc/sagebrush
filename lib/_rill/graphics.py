@@ -219,7 +219,7 @@ def _marking(draw):
             if getattr(sess, "graphics_open", False) and str(e.message).startswith(_DEVICE_ERRORS):
                 sess.graphics_failed = True
             raise
-    run.__name__, run.__doc__ = draw.__name__, draw.__doc__
+    run.__name__ = draw.__name__
     return run
 
 

@@ -312,15 +312,22 @@ for out, err, *second in json.loads(sys.argv[2]):
     ["", "checking Error in inner(zz) : bad\nCalls: foo -> inner\nExecution halted\n", "checking Error: bad\nExecution halted\n"],
     ["", "Warning message:\nIn inner(zz) : one\ntwo\n", "Warning message:\none\ntwo \n"],
     // (the program's names in another call; R's assignment to a copy, where the program assigns nothing)
-    ["", 'Error in foo("x", 1 + 3) : bad\n', 'Error in foo("x", 1 + 3) : bad\n'],
+    ["", 'Error in foo("x", 1 + 3) : bad\n', "Error: bad\n"],
     ["", "Error in foo(inner) : bad\n", "Error: bad\n"], ["", "Error in x + 2i : bad\n", "Error: bad\n"],
     ["", "Error in `names<-`(`*tmp*`, value = zz) : bad\nCalls: foo\n", "Error: bad\n"],
+    // (a warning at once; more than ten warnings, which R only counts; a report after an unfinished line and one after an error)
+    ["", "Warning in inner(zz) : bad\nWarning in inner(zz) :\n  worse\n", "Warning: bad\nWarning: worse\n"],
+    ["", "There were 12 warnings (use warnings() to see them)\n", "There were 12 warnings (use warnings() to see them)\n"],
+    ["", "checking Warning message:\nIn inner(zz) : bad\n", "checking Warning message:\nbad \n"],
+    ["", "Error in inner(zz) : bad\nIn addition: Warning messages:\n1: In inner(zz) : one\n2: In inner(zz) : two\n", "Error: bad\nIn addition: Warning messages:\n1: one \n2: two \n"],
     ["In data : missing\n", "", "In data : missing\n"],
     // (a help page: its topic and package)
     ["[1] 1\nsolve     package:base     R Documentation\n\n_\bA\n\n     text\n", "", "[1] 1\n[help page: solve, package base]\n"],
     ["Help files with alias or title matching \u2018solve\u2019 using fuzzy\nmatching:\n\nu::v   W\n", "", "[help search: solve]\n"],
   ];
-  const refused: [string, string][] = [["_\bU_\bs_\ba_\bg_\be:\n", ""], ["Vignettes in package u:\n", ""], ["inner(FUN = u, ..., SIMPLIFY = FALSE)\n", ""], ["<bytecode: 0x1>\n", ""], ["<simpleError in inner(zz): bad>\n", ""], ["Error in inner(zz) : bad\n", ""]];
+  const refused: [string, string][] = [["_\bU_\bs_\ba_\bg_\be:\n", ""], ["Vignettes in package u:\n", ""], ["inner(FUN = u, ..., SIMPLIFY = FALSE)\n", ""], ["<bytecode: 0x1>\n", ""], ["<simpleError in inner(zz): bad>\n", ""], ["Error in inner(zz) : bad\n", ""],
+    // (warnings' headers that no masking reached: a report or an immediate header in printed output, or one after an unfinished line)
+    ["Warning message:\nIn inner(zz) : bad\n", ""], ["Warning messages:\n1: In foo(\"x\", 1 + (0+2i)) : fine\n2: In inner(zz) :\n  bad\n", ""], ["", "checking Warning in inner(zz) : bad\n"]];
   // (a help page in a case whose last call doesn't ask for one: what the case prints after it would be lost)
   const page = "solve     package:base     R Documentation\n\n[1] 42\n";
   const b = copyCorpus();
@@ -359,7 +366,11 @@ t('3 -> y','Error in q[1] <- 3 : m\\n','Error: m\\n')
 for m in ('Backtrace:\\n  step','Warning messages:\\nnone','Error in inner(zz) : own','Warning in inner(zz) : own','Warning message:\\nIn inner(zz) : own'):
     t('message("%s")'%m.replace('\\n','\\\\n'),m+'\\n',m+'\\n',False)
 t('d()','Error in \`d()\`:\\n! bad\\nBacktrace:\\n    x\\n 1. inner(zz)\\nExecution halted\\n','Error in \`d()\`:\\n! bad\\nExecution halted\\n')
-t('message(paste0("Back", "trace:"), " step")','Backtrace:\\n  step\\n','Backtrace:\\n  step\\n',False)
+t('message(paste0("Back", "trace:"), " step")','Backtrace:\\n  step\\n','Backtrace:\\n  step\\n',False,True)
+t('t2(d, z = 1)','Warning message:\\nbad \\nBacktrace:\\n 1. inner(zz)\\n','Warning message:\\nbad \\nBacktrace:\\n 1. inner(zz)\\n',False,True)
+t('d <- foo(g = 1:2); t2(d, z = 1:3)','Error in foo(list(g = 1:2), z = 1:3) : m\\n','Error: m\\n')
+t('d <- foo(g = 1:2); do.call(foo, list(d, 3))','Error in foo(list(g = 1:2), 3) : m\\n','Error in foo(list(g = 1:2), 3) : m\\n')
+t('foo(1, t = "\\\\u2003")','Error in foo(1, t = " ") : m\\n','Error in foo(1, t = " ") : m\\n')
 t('message("Backtrace"); d()','Backtrace\\nError in \`d()\`:\\n! bad\\nBacktrace:\\n 1. inner(zz)\\n','Backtrace\\nError in \`d()\`:\\n! bad\\nBacktrace:\\n 1. inner(zz)\\n',src=True)
 t('cat("Error in", "u : "); foo()','Error in inner(zz) : m\\n','Error in inner(zz) : m\\n',src=True)
 t('message("Warning message:"); foo()','Warning message:\\nWarning message:\\nIn inner(zz) : m\\n','Warning message:\\nWarning message:\\nIn inner(zz) : m\\n',False,True)
@@ -371,6 +382,22 @@ for c,o,w,l in (('??"a b"','Help files with alias or title matching \\u2018a\\nb
   ('?solve; 42','solve   package:base   R Documentation\\n\\nx\\n[1] 42\\n','[help page: solve, package base]\\n',False),('x <- 1\\nhelp(solve)\\n# end\\n','solve   package:base   R Documentation\\n','[help page: solve, package base]\\n',True)):
     if P(o)!=w or run._help_last(c)!=l: bad+=1; print('BAD',c,repr(P(o)),run._help_last(c))
 if not run.shows_page('\\t\\tInformation on package \\u2018u\\u2019\\n'): bad+=1; print('BAD info')
+# (calls R writes from the program's: a pipe's, a method's beside a call of the method, and values in another spelling)
+t('x |> foo()','Warning message:\\nIn foo(x) : m\\n','Warning message:\\nIn foo(x) : m\\n',False)
+t('print.u(1); print(y)','Warning message:\\nIn print.u(y) : m\\n','Warning message:\\nIn print.u(y) : m\\n',False)
+t('foo("x"); label <- "do.call"','Warning message:\\nIn foo(1) : m\\n','Warning message:\\nm \\n',False)
+t('do.call(foo, list(1)); foo(2)','Warning message:\\nIn foo(1) : m\\n','Warning message:\\nIn foo(1) : m\\n',False)
+for w,h in (('"\\\\u0061}"','"a}"'),('"\\\\U00002003"','"\\u2003"'),('"\\\\x61"','"a"'),('"\\\\141"','"a"'),('"\\\\u{61}"','"a"'),('"\\\\u000a"','"\\\\n"'),('0x1p-1','0.5'),('0x1.8p1','3'),('0x10L','16L'),('1e400','Inf')):
+    t('foo(%s)'%w,'Warning message:\\nIn foo(%s) : m\\n'%h,'Warning message:\\nIn foo(%s) : m\\n'%h,False)
+# (what the last check finds: a header past a message's line that looks like a report's end, one after an unfinished
+# word, one in printed output, a backtrace there, and last.warning's calls)
+for c,o,e in (('message("Warning message:"); foo()','','Warning message:\\nWarning messages:\\n1: oops\\nError occurred \\n2: In inner(zz) : m\\n'),
+  ('foo()','','checkingWarning in inner(zz) : m\\n'),('foo(1); w <- warnings; print(w())','Warning message:\\nIn foo(numeric(0), a = FALSE) : m\\n',''),
+  ('cat("Back", "trace:")','Backtrace:\\n  step\\n',''),('foo(1); print(last.warning[[1]])','foo(numeric(0), a = FALSE)\\n','')):
+    if not run.shows_r_source(c,o,e): bad+=1; print('BAD accepted',c)
+# (the calls that messages of R's name, read with conditionMessage(e); another call there is refused)
+for c,want in (('is.list(x)',False),('is.list(val)',False),('is.numeric(m)',False),('length(m)',False),('inner(zz)',True)):
+    if run.shows_r_source('tryCatch(foo(1), error = function(e) cat(conditionMessage(e)))',c+' is not TRUE')!=want: bad+=1; print('BAD',c)
 print('bad',bad)
 `;
   const r = spawnSync("python3", ["-I", "-B", "-c", src, root], { encoding: "utf8", timeout: 60000 });
