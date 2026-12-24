@@ -329,6 +329,44 @@ g.__SAGEBRUSH_TZDATA__ = (zone: string): Uint8Array | null => {
   return pack.files.slice(at, at + length); // (a copy: the caller's to change)
 };
 
+/** The URLs of the chunks holding these library files that are not here yet. */
+export function chunkUrls(paths: readonly string[]): string[] {
+  const groups = [...new Set(paths.map((p) => M.files[p]))];
+  return groups.flatMap((group) => (["src", "pre"] as Kind[]).flatMap((kind) => {
+    const ref = M.chunks[group]?.[kind], key = group + "." + kind;
+    return (ref && !installed.has(key) && aheadTried.get(key) !== null && chunkUrl(ref.file)) || [];
+  }));
+}
+
+/** Fetch the chunks holding these library files, ahead of the import that needs them: "here" (nothing to fetch),
+ * "fetched", or "failed" (some sources couldn't be had, or a checked chunk isn't this build's; an import then fetches
+ * them itself). Compiled code that couldn't be had is done without, and is not asked for again. */
+const aheadTried = new Map<string, Promise<void> | null>(); // (null: over)
+export async function prefetchFiles(paths: readonly string[], fetchBytes: (url: string) => Promise<ArrayBuffer | Uint8Array>): Promise<"here" | "fetched" | "failed"> {
+  let got: "here" | "fetched" = "here";
+  for (const group of new Set(paths.map((p) => M.files[p]))) {
+    for (const kind of ["src", "pre"] as Kind[]) {
+      const ref = M.chunks[group]?.[kind], key = group + "." + kind;
+      if (!ref || installed.has(key)) continue;
+      // (asked again while an earlier request's fetch, which a Stop gave up, is still on its way: that one is awaited)
+      let p = aheadTried.get(key);
+      if (p === null) continue;
+      got = "fetched";
+      if (!p) {
+        p = (async () => {
+          const url = chunkUrl(ref.file);
+          const bytes = url === null ? null : await fetchBytes(url);
+          if (bytes && !installed.has(key) && (await digestHex(bytes)) === ref.sha256) install(group, kind, bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
+        })().catch(() => {}).then(() => void aheadTried.set(key, null));
+        aheadTried.set(key, p);
+      }
+      await p;
+    }
+    if (!installed.has(group + ".src")) return "failed";
+  }
+  return got;
+}
+
 const MODE_NAMES: Record<string, string> = { sage: "Sage", matlab: "MATLAB", magma: "Magma", r: "R" };
 // (a mode's groups, by the name its library's groups go by: R's interpreter is lib/_rill, the "rill" groups)
 const MODE_GROUPS: Record<string, string> = { r: "rill" };

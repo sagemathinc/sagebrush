@@ -37,13 +37,26 @@ impl Pattern {
         if array.iter().any(|v| !v.is_finite() || *v < 0.0) {
             return None;
         }
-        let array: Vec<f64> = array.iter().map(|&v| v as f64).collect();
+        Pattern::start(array.iter().map(|&v| v as f64).collect(), offset as f64)
+    }
+
+    /// The pattern as it is `along` further on.
+    pub fn later(&self, along: f64) -> Option<Pattern> {
+        let phase = self.array[..=self.first_index].iter().sum::<f64>() - self.first_len;
+        Pattern::start(self.array.clone(), phase + along)
+    }
+
+    pub fn period(&self) -> f64 {
+        self.array.iter().sum()
+    }
+
+    fn start(array: Vec<f64>, offset: f64) -> Option<Pattern> {
         let period: f64 = array.iter().sum();
         if !(period > 0.0 && period.is_finite()) {
             return None;
         }
         // the offset wrapped into [0, period); a negative one counts back
-        let mut phase = offset as f64;
+        let mut phase = offset;
         if phase < 0.0 {
             phase = -phase;
             if phase > period {
@@ -72,20 +85,20 @@ impl Pattern {
 }
 
 #[derive(Clone, Copy)]
-enum Seg {
+pub enum Seg {
     Line([P; 2]),
     Quad([P; 3]),
     Cubic([P; 4]),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-struct P(f64, f64);
+pub struct P(pub f64, pub f64);
 
 impl P {
     fn of(p: Point) -> P {
         P(p.x as f64, p.y as f64)
     }
-    fn dist(self, o: P) -> f64 {
+    pub fn dist(self, o: P) -> f64 {
         (self.0 - o.0).hypot(self.1 - o.1)
     }
     /// A quadratic piece's midpoint, from its control point (self) and its
@@ -112,7 +125,7 @@ fn blossom3(p: &[P; 4], u: f64, v: f64, w: f64) -> P {
 }
 
 impl Seg {
-    fn at(&self, t: f64) -> P {
+    pub fn at(&self, t: f64) -> P {
         match self {
             Seg::Line(p) => {
                 if t == 1.0 {
@@ -123,6 +136,57 @@ impl Seg {
             }
             Seg::Quad(p) => blossom2(p, t, t),
             Seg::Cubic(p) => blossom3(p, t, t, t),
+        }
+    }
+
+    /// Its points: the ends, and a curve's control points between them.
+    pub fn points(&self) -> &[P] {
+        match self {
+            Seg::Line(p) => p,
+            Seg::Quad(p) => p,
+            Seg::Cubic(p) => p,
+        }
+    }
+
+    pub fn end(&self) -> P {
+        match self {
+            Seg::Line([.., p]) | Seg::Quad([.., p]) | Seg::Cubic([.., p]) => *p,
+        }
+    }
+
+    pub fn map(&self, f: &impl Fn(P) -> P) -> Seg {
+        match self {
+            Seg::Line(p) => Seg::Line(p.map(f)),
+            Seg::Quad(p) => Seg::Quad(p.map(f)),
+            Seg::Cubic(p) => Seg::Cubic(p.map(f)),
+        }
+    }
+
+    /// Its two halves, whose outer ends are exactly its own: a t near 1 can't tell apart the points of a curve that
+    /// comes from very far away.
+    pub fn halves(&self) -> (Seg, Seg) {
+        let mid = |a: P, b: P| P((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+        match *self {
+            Seg::Line([a, b]) => (Seg::Line([a, mid(a, b)]), Seg::Line([mid(a, b), b])),
+            Seg::Quad([a, b, c]) => {
+                let (p, q) = (mid(a, b), mid(b, c));
+                (Seg::Quad([a, p, mid(p, q)]), Seg::Quad([mid(p, q), q, c]))
+            }
+            Seg::Cubic([a, b, c, d]) => {
+                let (p, q, r) = (mid(a, b), mid(b, c), mid(c, d));
+                let (u, v) = (mid(p, q), mid(q, r));
+                (Seg::Cubic([a, p, u, mid(u, v)]), Seg::Cubic([mid(u, v), v, r, d]))
+            }
+        }
+    }
+
+    /// The whole segment, after the path's current point.
+    pub fn add_to(&self, pb: &mut PathBuilder) {
+        let f = |q: P| (q.0 as f32, q.1 as f32);
+        match *self {
+            Seg::Line([_, p]) => pb.line_to(f(p).0, f(p).1),
+            Seg::Quad([_, p, q]) => pb.quad_to(f(p).0, f(p).1, f(q).0, f(q).1),
+            Seg::Cubic([_, p, q, r]) => pb.cubic_to(f(p).0, f(p).1, f(q).0, f(q).1, f(r).0, f(r).1),
         }
     }
 
@@ -159,7 +223,7 @@ impl Seg {
     /// largest coordinate difference: a quadratic's midpoint against its
     /// chord's; a cubic's two inner control points against the chord's
     /// thirds.
-    fn flat(&self, t0: f64, t1: f64, tol: f64) -> bool {
+    pub fn flat(&self, t0: f64, t1: f64, tol: f64) -> bool {
         let far = |p: P, q: P| (p.0 - q.0).abs().max((p.1 - q.1).abs()) > tol;
         match self {
             Seg::Line(_) => true,
@@ -177,7 +241,7 @@ impl Seg {
 
 /// A measured contour: its segments, and in `marks` the distance along it at
 /// the end of each piece measured (segment, t at the piece's end, distance).
-struct Contour {
+pub struct Contour {
     segs: Vec<Seg>,
     marks: Vec<(usize, f64, f64)>,
     length: f64,
@@ -188,10 +252,10 @@ struct Contour {
 /// 2^-20, the resolution tiny-skia measures curves to (its t is 30 bits and
 /// a span stops being split below 2^10 of them).  A numerical floor, not a
 /// limit on the drawing: each curve is at most 2^20 pieces.
-const MIN_SPAN: f64 = 1.0 / (1u32 << 20) as f64;
+pub const MIN_SPAN: f64 = 1.0 / (1u32 << 20) as f64;
 
 impl Contour {
-    fn measure(segs: Vec<Seg>, closed: bool, tol: f64) -> Contour {
+    pub fn measure(segs: Vec<Seg>, closed: bool, tol: f64) -> Contour {
         let mut marks = vec![];
         let mut d = 0.0f64;
         let mut stack: Vec<(f64, f64)> = vec![];
@@ -255,7 +319,7 @@ impl Contour {
 
 /// The path's contours, each as its segments of nonzero length (a close
 /// adds the line back to the contour's start).
-fn contours(path: &Path) -> Vec<(Vec<Seg>, bool)> {
+pub fn contours(path: &Path) -> Vec<(Vec<Seg>, bool)> {
     let mut out = vec![];
     let (mut segs, mut closed) = (vec![], false);
     let (mut start, mut last) = (P(0.0, 0.0), P(0.0, 0.0));
@@ -316,18 +380,17 @@ pub fn dash(path: &Path, pat: &Pattern, res_scale: f32) -> Result<Option<Path>, 
     let tol = 0.5 / (res_scale as f64).max(f64::MIN_POSITIVE);
     let mut pb = PathBuilder::new();
     for (segs, closed) in contours(path) {
-        let c = Contour::measure(segs, closed, tol);
-        if !c.length.is_finite() || c.marks.is_empty() {
-            continue;
-        }
-        dash_contour(&c, pat, 0.0, &mut pb)?;
+        dash_contour(&Contour::measure(segs, closed, tol), pat, 0.0, &mut pb)?;
     }
     Ok(pb.finish())
 }
 
 /// One contour's dashes, the pattern starting at distance `from` (0; a
 /// test starts it further on).
-fn dash_contour(c: &Contour, pat: &Pattern, from: f64, pb: &mut PathBuilder) -> Result<(), Fail> {
+pub fn dash_contour(c: &Contour, pat: &Pattern, from: f64, pb: &mut PathBuilder) -> Result<(), Fail> {
+    if !c.length.is_finite() || c.marks.is_empty() {
+        return Ok(());
+    }
     let n = pat.array.len();
     let mut skip_first = c.closed;
     let mut added = false;
