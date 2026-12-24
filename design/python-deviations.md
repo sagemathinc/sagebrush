@@ -216,6 +216,20 @@ or written.
 
 Ruling: December 11, 2026 (audit B1532 P1 #6).  Pinned by `test/python-deviations.test.ts`.
 
+A method that holds a buffer only while it runs (`replace`, `join`, `translate`, `maketrans`, `find`, `re.sub`, a
+memoryview's slice assignment) does count it, as CPython does: a re-size from a callback meanwhile is a `BufferError`.
+
+## `bytes.partition` gives back the separator itself, a Python class's too
+
+Python's documentation: "Split the sequence at the first occurrence of *sep*, and return a 3-tuple containing the part
+before the separator, the separator itself or its bytearray copy, and the part after the separator."  For a separator
+whose class has its own `__buffer__` in Python, CPython 3.14 gives an internal `_buffer_wrapper` object, which has no
+use of its own; Sagebrush gives the separator.  `rpartition` likewise.
+
+| Input | CPython 3.14.10 | Sagebrush |
+|---|---|---|
+| `b'xaby'.partition(s)[1]`, `s` an object whose `__buffer__` gives `memoryview(b'ab')` | `<_buffer_wrapper object at 0x...>` | `s` |
+
 ## A file not yet closed shows what it holds before its file is opened for reading
 
 CPython's reference counting closes a file object as soon as its last reference goes, so

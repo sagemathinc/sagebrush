@@ -77,6 +77,10 @@ test("a memoryview never pins a bytearray's size: held views and with blocks ali
   assert.equal(run("b = bytearray(b'abcdef')\nwith memoryview(b) as m:\n    del b[2:]\n    try: m[5]\n    except BufferError: print('BufferError')\nb = bytearray(b'ab')\nm = memoryview(b)\nb.extend(b'cd')\nprint(len(m), m[1], bytes(m))"), "BufferError\n2 98 b'ab'");
 });
 
+test("bytes.partition gives back the separator itself, an object with its own __buffer__ too", () => {
+  assert.equal(run("class S:\n    def __buffer__(self, flags): return memoryview(b'ab')\ns = S()\nfor r in (b'xaby'.partition(s), b'xaby'.rpartition(s)):\n    print(r[0], r[1] is s, r[2])"), "b'x' True b'y'\nb'x' True b'y'");
+});
+
 test("drawing an infinite hist bar adds no 'invalid value encountered in dot' warning (Matplotlib 3.11.1 adds one); as steps, Matplotlib's", () => {
   const prog = (kw: string) => `import warnings\nimport matplotlib.pyplot as plt\nwith warnings.catch_warnings(record=True) as w:\n    warnings.simplefilter('always')\n    plt.hist([0., 1.], bins=[0, 4e-309, 1], density=True${kw})\nprint([str(c.message) for c in w])`;
   // (the deviation: Matplotlib 3.11.1 prints ['overflow encountered in divide', 'invalid value encountered in dot'])

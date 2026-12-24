@@ -2208,26 +2208,17 @@ export function intCall(x: any = undefined, base: any = undefined): any {
   if (x instanceof FloatBox) return intCall(x.v === 0 ? 0 : x.v);
   // (a bytes or bytearray subclass's own __int__ or __index__ goes first, below)
   if (typeof x === "string" || (x instanceof PyBytes && lookupType(typeOf(x), "__int__") === undefined && lookupType(typeOf(x), "__index__") === undefined)) return intCall(x, 10);
-  // (a view of its bytes, not a copy; the error shows them as bytes, as
+  for (const name of ["__int__", "__index__"]) if (lookupType(typeOf(x), name) !== undefined) return O.intResult(name, O.lookupSpecial(x, name)(x));
+  // (a str subclass's text, then a buffer, read in place and held while it is; the error shows its bytes as bytes, as
   // CPython's)
-  const view = x instanceof PyBytes ? undefined : O.bufferViewOf(x);
-  if (view !== undefined) return intFromText(view, 10);
-  for (const name of ["__int__", "__index__", "__trunc__"]) {
-    const f = lookupType(typeOf(x), name);
-    if (f !== undefined) {
-      if (name !== "__trunc__") return O.intResult(name, O.lookupSpecial(x, name)(x));
-      const r = f(x);
-      if (!O.isPyInt(r) && !(r instanceof PrimBox && isinstance(r, int))) raise(T.TypeError, `${name}() returned non-int (type ${typeName(r)})`);
-      return typeof r === "boolean" ? +r : unbox(r);
-    }
-  }
-  // (a str subclass's text, then a Python class's buffer)
   if (x instanceof StrLayout) return intCall(x, 10);
   const got = O.takeOrNone(x);
   if (got !== undefined) {
-    const text = got[0].slice();
-    got[1]();
-    return intFromText(text, 10);
+    try {
+      return intFromText(got[0], 10);
+    } finally {
+      got[1]();
+    }
   }
   raise(T.TypeError, `int() argument must be a string, a bytes-like object or a real number, not '${typeName(x)}'`);
 }
@@ -2358,19 +2349,19 @@ export function floatCall(x: any = 0): any {
   const v = floatCallSafe(x) ?? O.fv(x);
   if (v !== undefined) return O.mkfloat(v);
   if (x instanceof StrLayout) return floatCall(x.$v);
-  let bytes = O.bufferViewOf(x);
-  // (a Python class's buffer, its __buffer__'s memoryview, as CPython's PyObject_GetBuffer)
-  // (one that cannot give its buffer is no buffer: the TypeError below, as CPython's)
-  if (bytes === undefined && pyExporter(x) && O.ndarrayBytes.of?.(x, true) === undefined) {
-    const got = O.takeOrNone(x);
-    bytes = got?.[0].slice();
-    got?.[1]();
-  }
-  if (bytes !== undefined) {
-    const text = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length).toString("latin1");
-    const literal = /[^\x00-\x7f]/.test(text) ? undefined : parseFloatLiteral(text);
-    if (literal === undefined) raise(T.ValueError, `could not convert string to float: ${repr(x)}`);
-    return O.mkfloat(literal);
+  // (a bytes or bytearray, a subclass's too, as it is; else a buffer, a Python class's __buffer__ too, as CPython's
+  // PyObject_GetBuffer: one that cannot give it is no buffer, the TypeError below)
+  const got: [Uint8Array, () => void] | undefined =
+    x instanceof PyBytes ? [x.a.subarray(0, x.n), NO_RELEASE] : pyExporter(x) && O.ndarrayBytes.of?.(x, true) !== undefined ? undefined : O.takeOrNone(x);
+  if (got !== undefined) {
+    try {
+      const text = Buffer.from(got[0].buffer, got[0].byteOffset, got[0].length).toString("latin1");
+      const literal = /[^\x00-\x7f]/.test(text) ? undefined : parseFloatLiteral(text);
+      if (literal === undefined) raise(T.ValueError, `could not convert string to float: ${repr(x)}`);
+      return O.mkfloat(literal);
+    } finally {
+      got[1]();
+    }
   }
   raise(T.TypeError, `float() argument must be a string or a real number, not '${typeName(x)}'`);
 }
@@ -2517,7 +2508,8 @@ const S = builtinType("str", [object], (x: any = "", encoding: any = undefined, 
     };
     const enc = encoding === undefined ? "utf-8" : strOf(encoding, "encoding");
     const err = errors === undefined ? "strict" : strOf(errors, "errors");
-    if (x instanceof PyBytes) return decode(x, enc, err);
+    // (a bytes as it is, a bytearray subclass's by its own __buffer__)
+    if (x instanceof PyBytes && !(x instanceof PyByteArray && pyExporter(x))) return decode(x, enc, err);
     if (typeof unbox(x) === "string") raise(T.TypeError, "decoding str is not supported");
     const got = O.takeOrNone(x) ?? raise(T.TypeError, `decoding to str: need a bytes-like object, ${typeName(x)} found`);
     try {
@@ -4404,16 +4396,24 @@ for (const bt of [bytesType, bytearray]) {
   // None, delete a buffer, each C-contiguous (a strided memoryview is
   // CPython's BufferError); the result the receiver's base type (an exact
   // bytes left as it was is itself); CPython's argument messages
-  const contiguous = (x: any): Uint8Array => {
+  // (each buffer held until the result is made, then released in order)
+  const contiguous = (x: any, held: (() => void)[]): Uint8Array => {
     const b = O.bytesHooks.take(x);
     if (b === undefined) return AC.bufferArg(x);
-    const r = b[0].slice();
-    b[1]();
-    return r;
+    held.push(b[1]);
+    return b[0];
   };
-  // (bytes.translate reads a bytes object, a subclass's too, as it is, never by its __buffer__)
-  const readable = (x: any): Uint8Array => (bt === bytesType && ownBytes(x) ? x.a.subarray(0, x.n) : contiguous(x));
-  const translate = (b: PyBytes, table: any, del: any) => {
+  const withHeld = <R>(run: (held: (() => void)[]) => R): R => {
+    const held: (() => void)[] = [];
+    try {
+      return run(held);
+    } finally {
+      releaseAll(held);
+    }
+  };
+  const translate = (b: PyBytes, table: any, del: any) => withHeld((held) => {
+    // (bytes.translate reads a bytes object, a subclass's too, as it is, never by its __buffer__)
+    const readable = (x: any): Uint8Array => (bt === bytesType && ownBytes(x) ? x.a.subarray(0, x.n) : contiguous(x, held));
     const t = table === null ? null : readable(table);
     if (t !== null && t.length !== 256) raise(T.ValueError, "translation table must be 256 characters long");
     const drop = new Uint8Array(256);
@@ -4432,7 +4432,7 @@ for (const bt of [bytesType, bytearray]) {
     }
     if (same && typeOf(b) === bytesType) return b;
     return bt === bytearray ? new PyByteArray(out.slice(0, n)) : new PyBytes(out.slice(0, n));
-  };
+  });
   const arity = (k: number) => {
     if (k === 0) raise(T.TypeError, "translate() takes at least 1 positional argument (0 given)");
     if (k > 2) raise(T.TypeError, `translate() takes at most 2 arguments (${k} given)`);
@@ -4456,12 +4456,14 @@ for (const bt of [bytesType, bytearray]) {
   // frm's bytes to to's, a bytes for either type
   const mk: any = pyfn((...a: any[]) => {
     if (a.length !== 2) raise(T.TypeError, `maketrans expected 2 arguments, got ${a.length}`);
-    const frm = contiguous(a[0]), to = contiguous(a[1]);
-    if (frm.length !== to.length) raise(T.ValueError, "maketrans arguments must have same length");
-    const out = new Uint8Array(256);
-    for (let i = 0; i < 256; i++) out[i] = i;
-    for (let i = 0; i < frm.length; i++) out[frm[i]] = to[i];
-    return new PyBytes(out);
+    return withHeld((held) => {
+      const frm = contiguous(a[0], held), to = contiguous(a[1], held);
+      if (frm.length !== to.length) raise(T.ValueError, "maketrans arguments must have same length");
+      const out = new Uint8Array(256);
+      for (let i = 0; i < 256; i++) out[i] = i;
+      for (let i = 0; i < frm.length; i++) out[frm[i]] = to[i];
+      return new PyBytes(out);
+    });
   }, "maketrans");
   mk.__qualname__ = `${bt.$name}.maketrans`;
   mk.$builtinMethod = true;
@@ -4490,6 +4492,31 @@ for (const bt of [bytesType, bytearray]) {
 // contiguous memoryview refused with no release, as slot_bf_getbuffer; else contiguous (a strided or released
 // memoryview: none); any failure none, its error cleared, as bytearray_richcompare clears it
 const NO_RELEASE = () => {};
+// (the memory of x held where it is until the release, as a Py_buffer holds it: a bytearray or array, x itself or the
+// one a memoryview is of, is not re-sized meanwhile, and the view not released)
+const pin = (x: any): (() => void) => {
+  const view = typeOf(x) === T.memoryview ? x : undefined, of = view === undefined ? x : view.obj;
+  const o = of instanceof PyByteArray || (O.arrayHooks.cls !== null && of instanceof O.arrayHooks.cls) ? of : undefined;
+  if (view === undefined && o === undefined) return NO_RELEASE;
+  if (view !== undefined) view.$exports++;
+  if (o !== undefined) o.$exports++;
+  return () => {
+    if (view !== undefined) view.$exports--;
+    if (o !== undefined) o.$exports--;
+  };
+};
+// (every buffer held released in the order taken, one whose release fails with a KeyboardInterrupt or a Stop too)
+const releaseAll = (held: (() => void)[]): void => {
+  let failed: { e: any } | null = null;
+  for (const release of held) {
+    try {
+      release();
+    } catch (e) {
+      failed ??= { e };
+    }
+  }
+  if (failed !== null) throw failed.e;
+};
 // (a Python exception from __release_buffer__ is CPython's unraisable one: reported there, the result kept; a
 // KeyboardInterrupt, a Stop, and a runtime fault or limit go on, as bytes.fromhex's)
 const keptThroughRelease = (e: any) => e !== null && typeof e === "object" && isinstance(e, T.BaseException) && !isinstance(e, T.KeyboardInterrupt);
@@ -4498,14 +4525,9 @@ function simpleBuffer(s: any): [Uint8Array, () => void] | undefined {
   const raw = O.ndarrayBytes.of?.(s, true);
   if (raw !== undefined) return raw === null ? undefined : [raw, NO_RELEASE];
   if (!pyExporter(s)) {
-    // (a bytearray's export held until released, as bytearray_getbuffer counts it: not re-sized meanwhile)
-    if (s instanceof PyByteArray) {
-      s.$exports++;
-      return [s.a.subarray(0, s.n), () => void s.$exports--];
-    }
-    if (s instanceof PyBytes) return [s.a.subarray(0, s.n), NO_RELEASE];
+    if (s instanceof PyBytes) return [s.a.subarray(0, s.n), pin(s)];
     const v = O.bufferViewOf(s);
-    return v === undefined ? undefined : [v, NO_RELEASE];
+    return v === undefined ? undefined : [v, pin(s)];
   }
   try {
     return exportedBuffer(s);
@@ -4521,7 +4543,9 @@ function exportedBuffer(s: any): [Uint8Array, () => void] {
   const view = O.lookupSpecial(s, "__buffer__")(s, 0);
   if (typeOf(view) !== T.memoryview) raise(T.TypeError, "__buffer__ returned non-memoryview object");
   const buf: Uint8Array = O.bufferViewOf(view) ?? notContiguous(view);
+  const unpin = pin(view);
   const release = () => {
+    unpin();
     // (a class statement's own __release_buffer__ only, as the join's: bytearray's built-in one is for a direct call)
     const rel = lookupType(typeOf(s), "__release_buffer__");
     if (rel === undefined || rel === lookupType(bytearray, "__release_buffer__")) return;
@@ -4542,9 +4566,10 @@ const plainBuffer = (s: any): [Uint8Array, () => void] | undefined => {
   return b === undefined ? undefined : [b, NO_RELEASE];
 };
 O.bytesHooks.cleared = (e) => keptThroughRelease(e);
+O.bytesHooks.pin = pin;
 O.bytesHooks.take = (x, apart = false) => {
   const t = typeOf(x);
-  if (t === bytesType || t === bytearray) return [x.a.subarray(0, x.n), NO_RELEASE];
+  if (t === bytesType || t === bytearray) return [x.a.subarray(0, x.n), pin(x)];
   if (!isBuffer(x)) return undefined;
   const copied = (v: any): [Uint8Array, () => void] => [O.bufferOf(v)!.slice(), NO_RELEASE];
   const raw = O.ndarrayBytes.of?.(x, true);
@@ -4559,7 +4584,10 @@ O.bytesHooks.take = (x, apart = false) => {
   // (through a memoryview: a Python __buffer__'s own errors, and its release)
   const m = callObj(T.memoryview, [x]), release = () => void callObj(getattr(m, "release"), []);
   const b = O.bufferViewOf(m);
-  if (b !== undefined) return [b, release];
+  if (b !== undefined) {
+    const unpin = pin(m);
+    return [b, () => (unpin(), release())];
+  }
   const c = copied(m);
   release();
   return c;
@@ -5321,31 +5349,49 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
       };
       const m = function (self: PyBytes, ...args: any[]) {
         // (each item bytes-like: a memoryview too)
-        if (name === "join") return back(f(latin(self), (plainList(args[0]) ? args[0] : joinItems(args[0])).map((v: any, i: number) => {
-          const t = typeOf(v);
-          if (t === bytesType || t === bytearray) return latin(v);
-          const b = O.whileHeld(self, () => (isBuffer(v) ? simpleBuffer(v) ?? plainBuffer(v) : undefined));
-          if (b === undefined) raise(T.TypeError, `sequence item ${i}: expected a bytes-like object, ${typeName(v)} found`);
-          const s = latinOf(b[0]);
-          b[1]();
-          return s;
-        })), Cls);
+        // (every item's buffer taken, then all read, then all released, as CPython's; the receiver held throughout)
+        if (name === "join") return O.whileHeld(self, () => {
+          const items = plainList(args[0]) ? args[0].slice() : joinItems(args[0]), parts: string[] = new Array(items.length);
+          const held: (() => void)[] = [], late: [number, Uint8Array][] = [];
+          try {
+            for (let i = 0; i < items.length; i++) {
+              const v = items[i];
+              if (typeOf(v) === bytesType) {
+                parts[i] = latin(v);
+                continue;
+              }
+              const b = isBuffer(v) ? simpleBuffer(v) ?? plainBuffer(v) : undefined;
+              if (b === undefined) raise(T.TypeError, `sequence item ${i}: expected a bytes-like object, ${typeName(v)} found`);
+              held.push(b[1]);
+              late.push([i, b[0]]);
+            }
+            for (const [i, b] of late) parts[i] = latinOf(b);
+            return back(f(latin(self), parts), Cls);
+          } finally {
+            releaseAll(held);
+          }
+        });
         // (bytes' startswith and endswith: a bytes-like object or a tuple of
         // them, each checked only when reached, with CPython's messages)
         if (name === "startswith" || name === "endswith") {
-          const bytesLike = (x: any, item: boolean): string | undefined => {
-            // (a bytes object, a subclass's too, as it is; a TypeError from another's buffer is that of no buffer)
-            if (ownBytes(x)) return latinOf(x.a.subarray(0, x.n));
-            let b: [Uint8Array, () => void] | undefined;
-            try {
-              b = O.whileHeld(self, () => O.bytesHooks.take(x));
-            } catch (e: any) {
-              if (item || !isinstance(toPyExc(e), T.TypeError)) throw e;
-            }
-            if (b === undefined) return undefined;
-            const t = latinOf(b[0]);
-            b[1]();
-            return t;
+          const matches = (x: any, item: boolean): boolean | undefined => {
+            // (a bytes object, a subclass's too, as it is; a TypeError from another's buffer is that of no buffer; the
+            // buffer held while it is compared)
+            if (ownBytes(x)) return f(latin(self), latinOf(x.a.subarray(0, x.n)), ...rest);
+            return O.whileHeld(self, () => {
+              let b: [Uint8Array, () => void] | undefined;
+              try {
+                b = O.bytesHooks.take(x);
+              } catch (e: any) {
+                if (item || !isinstance(toPyExc(e), T.TypeError)) throw e;
+              }
+              if (b === undefined) return undefined;
+              try {
+                return f(latin(self), latinOf(b[0]), ...rest);
+              } finally {
+                b[1]();
+              }
+            });
           };
           // (start and end converted once, first, as for str: plain numbers
           // after that, which str's method takes as they are)
@@ -5353,30 +5399,25 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
           const rest = raw.map((v) => (v === undefined || v === null ? v : O.sliceIndex(v, 0)));
           if (isinstance(x, T.tuple)) {
             for (const p of x as any[]) {
-              const t = bytesLike(p, true);
+              const t = matches(p, true);
               if (t === undefined) raise(T.TypeError, `a bytes-like object is required, not '${typeName(p)}'`);
-              if (f(latin(self), t, ...rest)) return true;
+              if (t) return true;
             }
             return false;
           }
-          const t = bytesLike(x, false);
-          if (t === undefined) raise(T.TypeError, `${name} first arg must be bytes or a tuple of bytes, not ${typeName(x)}`);
-          return f(latin(self), t, ...rest);
+          return matches(x, false) ?? raise(T.TypeError, `${name} first arg must be bytes or a tuple of bytes, not ${typeName(x)}`);
         }
         // (each argument converted as CPython's clinic does, whether or not
         // it is needed: bytes-like ones through the buffer protocol, a
         // fill byte, None where it means the default; the correctness review A08, A09)
         const kinds = BYTES_ARGS[name];
         if (kinds !== undefined) {
-          // (a bytes-like argument held as its live view, a bytearray's
-          // export counted, until every argument is converted: a later
-          // __index__ may write into it, not resize it, as CPython's Py_buffer)
-          // (a memoryview's or array's bytes are a copy, with no export
-          // held: one taken before an argument whose conversion runs Python
-          // code, which could write into or release its exporter, is
-          // refused, never an answer from the copy, the correctness review CORR-3C7-5)
+          // (a bytes-like argument held as its live view until the result is made, and released then, in the arguments'
+          // order: a later __index__ may write into it, not resize it, as CPython's Py_buffer)
+          // (a NumPy array's bytes are a copy: one taken before an argument whose conversion runs Python code, which
+          // could write into it, is refused, never an answer from the copy, the correctness review CORR-3C7-5)
           const out = args.slice();
-          const held: any[] = [];
+          const held: (() => void)[] = [];
           let copied = false;
           // (an int or int subclass is taken by its value, a builtin
           // buffer by its bytes: only another object's __index__ or
@@ -5387,36 +5428,38 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
             const one = (i: number) => {
               const a = args[i], k = (kinds[i] ?? "*").replace("!", "");
               if (a === undefined || k === "*" || (k === "b?" && a === null)) return;
-              if (copied && runsCode(a, k)) raise(T.NotImplementedError, `${typeName(self)}.${name}() with a memoryview or array argument before one converted by Python code is not supported yet`);
+              if (copied && runsCode(a, k)) raise(T.NotImplementedError, `${typeName(self)}.${name}() with a NumPy array argument before one converted by Python code is not supported yet`);
               if (k === "i") out[i] = AC.ssizeArg(a);
               else if (k === "t") out[i] = AC.cIntArg(a);
               else if (k === "p") out[i] = O.truth(a);
               else if (k === "c") out[i] = String.fromCharCode(AC.byteCharArg(name, `argument ${i + 1}`, a));
-              else if (a instanceof PyBytes && !pyExporter(a)) {
-                out[i] = AC.bufferArg(a);
-                if (a instanceof PyByteArray) {
-                  a.$exports++;
-                  held.push(a);
+              else if (ownBytes(a) && !pyExporter(a)) out[i] = AC.bufferArg(a);
+              else {
+                const own = kinds[i].endsWith("!") ? self : null, whole = Cls !== PyBytes && (name === "partition" || name === "rpartition"); // (these two make a bytearray of it)
+                const b = O.whileHeld(own, () => O.bytesHooks.take(a, whole));
+                if (b === undefined) out[i] = AC.bufferArg(a);
+                else if (whole) {
+                  out[i] = b[0].slice();
+                  b[1]();
+                } else {
+                  out[i] = b[0];
+                  held[i] = own === null ? b[1] : () => O.whileHeld(own, b[1]);
+                  copied ||= O.ndarrayBytes.of?.(a, true) !== undefined;
                 }
-              } else {
-                const b = O.whileHeld(kinds[i].endsWith("!") ? self : null, () => O.bytesHooks.take(a, Cls !== PyBytes && (name === "partition" || name === "rpartition"))); // (these two make a bytearray of it)
-                out[i] = b === undefined ? AC.bufferArg(a) : b[0].slice();
-                b?.[1]();
-                copied = true;
               }
             };
             for (let i = 0; i < args.length; i++) if (!(kinds[i] ?? "").endsWith("!")) one(i);
             for (let i = 0; i < args.length; i++) if ((kinds[i] ?? "").endsWith("!")) one(i);
             for (let i = 0; i < out.length; i++) if (out[i] instanceof Uint8Array) out[i] = latinOf(out[i]);
+            // (a bytes object past Py_ssize_t's limit: CPython's _PyBytes_FromSize)
+            if (Cls === PyBytes && kinds[0] === "i" && name !== "split" && name !== "rsplit" && out[0] !== undefined && BigInt(out[0]) > 2n ** 63n - 34n) raise(T.OverflowError, "byte string is too large");
+            const r = run(self, out);
+            // (a bytes' separator given back is the object itself, of whatever type)
+            if (Cls === PyBytes && (name === "partition" || name === "rpartition") && r[1].n > 0) return tuple([r[0], args[0], r[2]]);
+            return r;
           } finally {
-            for (const a of held) a.$exports--;
+            releaseAll(held.filter((r) => r !== undefined));
           }
-          // (a bytes object past Py_ssize_t's limit: CPython's _PyBytes_FromSize)
-          if (Cls === PyBytes && kinds[0] === "i" && name !== "split" && name !== "rsplit" && out[0] !== undefined && BigInt(out[0]) > 2n ** 63n - 34n) raise(T.OverflowError, "byte string is too large");
-          const r = run(self, out);
-          // (a bytes' separator given back is the object itself, of whatever type)
-          if (Cls === PyBytes && (name === "partition" || name === "rpartition") && r[1].n > 0) return tuple([r[0], args[0], r[2]]);
-          return r;
         }
         // (find, rfind, index, rindex and count: start and end first, each
         // converted once, as slice indices, then the subject: an int byte or
@@ -5424,34 +5467,37 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
         if (intArg) {
           const idx = args.slice(1).map((a) => (a === undefined ? a : O.sliceIndexExact(a)));
           const a = args[0];
-          let sub: string;
-          if (O.isPyInt(a)) {
-            const v = Number(a);
-            if (!(v >= 0 && v < 256)) raise(T.ValueError, "byte must be in range(0, 256)");
-            sub = String.fromCharCode(v);
-          } else {
-            const b = O.whileHeld(self, () => O.bytesHooks.take(a)) ?? raise(T.TypeError, `argument should be integer or bytes-like object, not '${typeName(a)}'`);
-            sub = latinOf(b[0]);
-            b[1]();
-          }
-          // (one byte looked for forward: searched in the receiver's bytes between start and end, not in a latin-1
-          // copy of all of it, so a scan of a large buffer a line at a time, as BufferedReader.readline's, is linear)
-          if (sub.length === 1 && (name === "find" || name === "index")) {
-            const n = self.n;
-            let a = O.sliceIndex(idx[0], 0), e = O.sliceIndex(idx[1], n);
-            if (a < 0) a = Math.max(0, a + n);
-            if (e < 0) e = Math.max(0, e + n);
-            e = Math.min(e, n);
-            const j = a < e ? self.a.subarray(a, e).indexOf(sub.charCodeAt(0)) : -1;
-            if (j < 0 && name === "index") raise(T.ValueError, "subsection not found");
-            return j < 0 ? -1 : j + a;
-          }
-          if (name === "index" || name === "rindex") {
-            const j = S.$dict.get(name === "index" ? "find" : "rfind")(latin(self), sub, ...idx);
-            if (j < 0) raise(T.ValueError, "subsection not found");
-            return j;
-          }
-          return f(latin(self), sub, ...idx);
+          const search = (sub: string): any => {
+            // (one byte looked for forward: searched in the receiver's bytes between start and end, not in a latin-1
+            // copy of all of it, so a scan of a large buffer a line at a time, as BufferedReader.readline's, is linear)
+            if (sub.length === 1 && (name === "find" || name === "index")) {
+              const n = self.n;
+              let a = O.sliceIndex(idx[0], 0), e = O.sliceIndex(idx[1], n);
+              if (a < 0) a = Math.max(0, a + n);
+              if (e < 0) e = Math.max(0, e + n);
+              e = Math.min(e, n);
+              const j = a < e ? self.a.subarray(a, e).indexOf(sub.charCodeAt(0)) : -1;
+              if (j < 0 && name === "index") raise(T.ValueError, "subsection not found");
+              return j < 0 ? -1 : j + a;
+            }
+            if (name === "index" || name === "rindex") {
+              const j = S.$dict.get(name === "index" ? "find" : "rfind")(latin(self), sub, ...idx);
+              if (j < 0) raise(T.ValueError, "subsection not found");
+              return j;
+            }
+            return f(latin(self), sub, ...idx);
+          };
+          if (!O.isPyInt(a)) return O.whileHeld(self, () => {
+            const b = O.bytesHooks.take(a) ?? raise(T.TypeError, `argument should be integer or bytes-like object, not '${typeName(a)}'`);
+            try {
+              return search(latinOf(b[0]));
+            } finally {
+              b[1]();
+            }
+          });
+          const v = Number(a);
+          if (!(v >= 0 && v < 256)) raise(T.ValueError, "byte must be in range(0, 256)");
+          return search(String.fromCharCode(v));
         }
         const conv = args.map((a, i) => {
           // (find, rfind, index, rindex and count: after the subject, start

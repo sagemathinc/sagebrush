@@ -427,9 +427,8 @@ OPERATIONS = [
     "b.count(x,1)",
 ]
 # (CPython puts the bytes of the first after a length read too early; Sagebrush lets a bytearray be re-sized under a
-# memoryview (design/python-deviations.md); CPython asks re.sub's strided template once more, and maketrans releases its
-# two buffers after taking both)
-SKIPPED = {("b.maketrans(x,x)", "flags"), ("b.extend(x)", "grow"), ("memoryview(b).__setitem__(slice(1),x)", "grow"), ("memoryview(b).__setitem__(slice(1),x)", "clear"), ("re.sub(b'b',x,b'b')", "strided")}
+# memoryview (design/python-deviations.md); CPython asks re.sub's strided template once more)
+SKIPPED = {("b.extend(x)", "grow"), ("memoryview(b).__setitem__(slice(1),x)", "grow"), ("memoryview(b).__setitem__(slice(1),x)", "clear"), ("re.sub(b'b',x,b'b')", "strided")}
 for T in (bytearray, bytes):
     for op in OPERATIONS:
         for kind, new in [("grow", lambda b: Hook(lambda: b.extend(b"XYZ"))), ("clear", lambda b: Hook(lambda: b.clear())), ("simple", lambda b: Simple()), ("flags", lambda b: Flags()), ("strided", lambda b: Strided())]:
@@ -552,3 +551,273 @@ for f in (int, float, complex, lambda x: int(x, 16), lambda x: int(x, 0), lambda
     for T in (PlainBytes, BytesInt, BytesIndex, BytesBuffer):
         for v in (b"5", b"x"):
             show(f"{getattr(f, '__name__', '')} {T.__name__} {v!r}", lambda: f(T(v)) if f is not hash else None)
+
+
+# each buffer held from its taking to the result, which reads it as it is then; the order of takings and releases
+class Logged:
+    def __init__(self, name, data, on_get=None, on_release=None):
+        self.name, self.data, self.on_get, self.on_release = name, bytearray(data), on_get, on_release
+
+    def __buffer__(self, flags):
+        LOG.append("get " + self.name)
+        if self.on_get:
+            self.on_get()
+        return memoryview(self.data)
+
+    def __release_buffer__(self, view):
+        LOG.append("release " + self.name)
+        if self.on_release:
+            self.on_release()
+        self.data[:] = b"?" * len(self.data)
+
+
+def logged(what, f):
+    LOG.clear()
+    show(what, lambda: (f(), list(LOG)))
+    show(what + " log", lambda: list(LOG))
+
+
+LOG = []
+FULL = bytes(range(256))
+for T in (bytes, bytearray):
+    r = T(b"abcab")
+    n = T.__name__
+    logged(f"{n} translate", lambda: r.translate(Logged("table", FULL), Logged("delete", b"b")))
+    logged(f"{n} translate short", lambda: r.translate(Logged("table", b"x"), Logged("delete", b"b")))
+    logged(f"{n} translate bad", lambda: r.translate(Logged("table", FULL), 5))
+    logged(f"{n} translate late", lambda: r.translate(t := Logged("table", FULL), Logged("delete", b"b", lambda: t.data.__setitem__(97, 65))))
+    logged(f"{n} maketrans", lambda: r.maketrans(Logged("from", b"a"), Logged("to", b"b"))[90:100])
+    logged(f"{n} maketrans late", lambda: r.maketrans(x := Logged("from", b"a"), Logged("to", b"b", lambda: x.data.__setitem__(0, 98)))[90:100])
+    logged(f"{n} maketrans bad", lambda: r.maketrans(Logged("from", b"a"), 5))
+    logged(f"{n} maketrans lengths", lambda: r.maketrans(Logged("from", b"a"), Logged("to", b"")))
+    logged(f"{n} join", lambda: r.join([Logged("1", b"x"), b"q", Logged("2", b"y"), bytearray(b"z")]))
+    logged(f"{n} join late", lambda: r.join([x := Logged("1", b"x"), Logged("2", b"y", lambda: x.data.__setitem__(0, 98))]))
+    logged(f"{n} join bad", lambda: r.join([Logged("1", b"x"), 5, Logged("2", b"y")]))
+    for name in ("replace", "strip", "split", "rsplit", "removeprefix", "removesuffix", "find", "rfind", "index", "count", "startswith", "endswith"):
+        rest = (b"_",) if name == "replace" else ()
+        logged(f"{n} {name}", lambda: getattr(r, name)(Logged("1", b"ab"), *rest))
+        logged(f"{n} {name} absent", lambda: getattr(r, name)(Logged("1", b"zz"), *rest))
+    logged(f"{n} replace two", lambda: r.replace(Logged("old", b"a"), Logged("new", b"z"), 1))
+    logged(f"{n} replace bad", lambda: r.replace(Logged("old", b"a"), 5, 1))
+    logged(f"{n} replace late", lambda: r.replace(x := Logged("old", b"a"), Logged("new", b"z", lambda: x.data.__setitem__(0, 98)), 1))
+    logged(f"{n} startswith tuple", lambda: r.startswith((Logged("1", b"x"), Logged("2", b"a"), Logged("3", b"a"))))
+    logged(f"{n} partition", lambda: r.partition(Logged("1", b"b"))[::2])
+    logged(f"{n} in", lambda: Logged("1", b"b") in r)
+    logged(f"{n} add", lambda: r + Logged("1", b"b"))
+    # a later argument that writes into, re-sizes or releases an earlier one
+    for kind, new in (("bytearray", lambda: bytearray(b"a")), ("memoryview", lambda: memoryview(bytearray(b"a"))), ("array", lambda: array.array("b", b"a")), ("array view", lambda: memoryview(array.array("b", b"a"))), ("subclass", lambda: Logged("x", b"a"))):
+        for do in ("write", "resize", "release"):
+            for place in (0, 1):
+                x = new()
+                base = getattr(x, "obj", getattr(x, "data", x))
+
+                def act():
+                    if do == "write":
+                        base[0] = 98
+                    elif do == "resize":
+                        base.append(99) if hasattr(base, "append") else None
+                    elif isinstance(x, memoryview):
+                        x.release()
+
+                args = [b"a", b"-"]
+                args[place] = x
+                logged(f"{n} replace {kind} {do} {place}", lambda: r.replace(*args, Resizing(5, act)))
+                # (a view kept, which CPython counts and Sagebrush does not: design/python-deviations.md)
+                if do == "write" or not isinstance(x, memoryview):
+                    logged(f"{n} replace {kind} {do} {place} after", lambda: (act(), len(base)))
+
+b = bytearray(b"abc")
+show("join holds the receiver", lambda: b.join(b.extend(b"x") or b"q" for i in range(2)))
+show("join released it", lambda: b.extend(b"x") or b)
+
+
+# re.sub: the count, the template, the subject held through every callback, and only then the pieces joined
+class Count:
+    def __index__(self):
+        LOG.append("count")
+        return 0
+
+
+logged("sub order", lambda: re.compile(b"a").sub(Logged("template", b"x"), Logged("subject", b"aba"), count=Count()))
+logged("sub callback", lambda: re.sub(b"a", lambda m: LOG.append("call") or Logged("piece", b"q"), Logged("subject", b"aba")))
+logged("sub callback error", lambda: re.sub(b"a", lambda m: 1 // 0, Logged("subject", b"aba")))
+show("sub errors", lambda: re.compile(b"a").sub(5, 5))
+show("sub errors template", lambda: re.compile(b"a").sub("x", 5))
+show("sub errors group", lambda: re.compile(b"a").sub(b"\\5", 5))
+for name, do in (("append", lambda: b.append(1)), ("clear", lambda: b.clear())):
+    b = bytearray(b"aba")
+    show(f"sub {name}", lambda: re.sub(b"a", lambda m: do(), b))
+    show(f"sub {name} mapped", lambda: re.sub(b"a", lambda m: do(), memoryview(b)))
+    show(f"sub {name} after", lambda: (b.append(1), b))
+m = memoryview(bytearray(b"aba"))
+show("sub release", lambda: re.sub(b"a", lambda k: m.release(), m))
+show("sub release after", lambda: m.release())
+
+
+# memoryviews: the shape, the items and the bytes
+class View:
+    def __init__(self, view):
+        self.view = view
+
+    def __buffer__(self, flags):
+        LOG.append("get")
+        return self.view
+
+    def __release_buffer__(self, view):
+        LOG.append("release")
+
+
+class Tuple(tuple):
+    def __index__(self):
+        return 1
+
+
+scalar = memoryview(b"a").cast("B", [])
+nan = array.array("d", [float("nan"), 1.0])
+half = memoryview(b"\0<\0|\0~").cast("e")
+views = [("a", memoryview(b"a")), ("scalar", scalar), ("ab", memoryview(b"ab")), ("signed", memoryview(b"a").cast("b")), ("char", memoryview(b"a").cast("c")), ("bool", memoryview(b"a").cast("?")), ("true", memoryview(b"\1").cast("?")), ("nan", memoryview(nan)), ("half", half), ("halves", memoryview(array.array("d", [1.0, float("inf")]))), ("half two", half[:2]), ("array", array.array("B", b"a")), ("bytearray", bytearray(b"a")), ("back", memoryview(b"ba")[::-1]), ("ints", memoryview(array.array("i", [1, 2]))), ("shorts", memoryview(array.array("h", [1, 2])))]
+for n, x in views:
+    if isinstance(x, memoryview):
+        show(f"view {n} shape", lambda: (memoryview(View(x)).shape, memoryview(View(x)).ndim, memoryview(View(x)).tolist() if n != "nan" else None))
+        logged(f"view {n} equal", lambda: [(k, x == y, x != y, x == View(memoryview(y))) for k, y in views])
+        w = memoryview(bytearray(b"zz"))
+        logged(f"view {n} assigned", lambda: (w.__setitem__(slice(0, 1), x), bytes(w)))
+        logged(f"view {n} assigned by its class", lambda: (w.__setitem__(slice(0, 1), View(x)), bytes(w)))
+gone = memoryview(b"a")
+gone.release()
+logged("released equal", lambda: (gone == gone, gone == View(scalar), gone != 5, memoryview(b"a") == gone))
+logged("released set", lambda: gone.__setitem__(slice(None), View(scalar)))
+show("tuple key", lambda: (memoryview(b"abc")[Tuple((0,))], (w := memoryview(bytearray(3))).__setitem__(Tuple((0,)), 7), bytes(w)))
+show("tuple keys", lambda: memoryview(b"abc")[Tuple((0, 1, 2))])
+w = memoryview(bytearray(6)).cast("e")
+for v in (1.5, -0.0, 65504, 65520, 1e9, "a", 10**400, float("nan"), float("-inf"), 2**-24, 2**-26, Steps(2)):
+    show(f"half set {v if not isinstance(v, Steps) else 'index'}", lambda: (w.__setitem__(1, v), bytes(w)))
+# (a float's bits, a signaling NaN's too, go as they are)
+bits = array.array("Q", [0x7FF0000000000001, 0xFFF8000000000123, 0x3FF0000000000000])
+source = memoryview(bits).cast("B").cast("d")
+target = array.array("d", [0.0] * 3)
+memoryview(target)[:] = source
+show("bits", lambda: [hex(v) for v in array.array("Q", target.tobytes())])
+memoryview(target)[::-1] = source
+show("bits reversed", lambda: [hex(v) for v in array.array("Q", target.tobytes())])
+w = memoryview(bytearray(b"\2\3")).cast("?")
+w[:] = memoryview(b"\5\6").cast("?")
+show("bools", lambda: bytes(w))
+w = memoryview(bytearray(b"abcdef"))
+w[1:] = w[:-1]
+show("overlap", lambda: bytes(w))
+w[::2] = w[::-2]
+show("overlap strides", lambda: bytes(w))
+base = bytearray(b"ab")
+logged("slice order", lambda: (memoryview(bytearray(b"zz")).__setitem__(slice(Resizing(0, lambda: LOG.append("index")), None), Logged("source", b"ab"))))
+show("source re-sized", lambda: memoryview(bytearray(b"zz")).__setitem__(slice(Resizing(0, lambda: base.append(1)), None), base))
+source = memoryview(b"ab")
+show("source released", lambda: memoryview(bytearray(b"zz")).__setitem__(slice(Resizing(0, source.release), None), source))
+w = memoryview(bytearray(b"zz"))
+show("target released", lambda: w.__setitem__(slice(Resizing(0, w.release), None), b"ab"))
+w = memoryview(bytearray(b"zz"))
+show("target released by the value", lambda: w.__setitem__(0, Resizing(5, w.release)))
+
+
+# array items: append, insert and extend convert twice, the second to be stored; the index of insert first
+class Twice:
+    def __init__(self, *values, do=None):
+        self.values, self.do, self.calls = list(values), do, 0
+
+    def __index__(self):
+        self.calls += 1
+        LOG.append("value")
+        if self.do:
+            self.do(self.calls)
+        v = self.values[min(self.calls, len(self.values)) - 1]
+        if isinstance(v, Exception):
+            raise v
+        return v
+
+
+class TwiceFloat(Twice):
+    __float__ = lambda self: float(self.__index__())
+
+
+for tc in "bBhiIlLqQfd":
+    a = array.array(tc, [1, 2, 3])
+    for name, f in (("append", lambda v: a.append(v)), ("insert", lambda v: a.insert(1, v)), ("insert end", lambda v: a.insert(99, v)), ("insert back", lambda v: a.insert(-1, v)), ("extend", lambda v: a.extend([v])), ("extend iterator", lambda v: a.extend(iter([v]))), ("fromlist", lambda v: a.fromlist([v])), ("item", lambda v: a.__setitem__(0, v))):
+        logged(f"array {tc} {name}", lambda: (f(TwiceFloat(5, 6)), a))
+        logged(f"array {tc} {name} bad", lambda: (f("x"), a))
+        show(f"array {tc} {name} bad after", lambda: a)
+    for name, f in (("list", lambda v: array.array(tc, [v])), ("tuple", lambda v: array.array(tc, (v,))), ("iterator", lambda v: array.array(tc, iter([v]))), ("dict", lambda v: array.array(tc, {v: 1}))):
+        logged(f"array {tc} from {name}", lambda: f(TwiceFloat(5, 6)))
+a = array.array("i", [1, 2, 3])
+logged("insert order", lambda: (a.insert(Resizing(1, lambda: LOG.append("index")), Twice(7)), a))
+logged("insert bad order", lambda: a.insert("x", Twice(7)))
+logged("insert range", lambda: (a.insert(0, Twice(1, 2**40)), a))
+show("insert range after", lambda: (len(a), a[1:]))
+a = array.array("i", [1, 2, 3, 4])
+show("insert popping", lambda: (a.insert(1, Twice(7, do=lambda k: a.pop() if k == 2 else None)), a))
+a = array.array("i", [1, 2, 3, 4])
+show("insert cut", lambda: (a.insert(3, Twice(7, do=lambda k: a.__delitem__(slice(1, None)) if k == 2 else None)), a))
+show("insert cut after", lambda: a)
+a = array.array("i", [1, 2, 3, 4])
+show("insert grown", lambda: (a.insert(1, Twice(7, do=lambda k: a.extend([8, 9]) if k == 1 else None)), a))
+a = array.array("i", [1, 2, 3, 4])
+show("append grown", lambda: (a.append(Twice(7, do=lambda k: a.extend([8, 9]) if k == 1 else None)), a))
+show("append grown after", lambda: a)
+
+
+# a subclass's own __buffer__, everywhere a buffer is read
+class OwnArray(array.array):
+    def __buffer__(self, flags):
+        return memoryview(b"9")
+
+
+class OwnBytearray(bytearray):
+    def __buffer__(self, flags):
+        return memoryview(b"9")
+
+
+class OwnBytes(bytes):
+    def __buffer__(self, flags):
+        return memoryview(b"9")
+
+
+for x in (OwnArray("b", b"5"), OwnBytearray(b"5"), OwnBytes(b"5")):
+    n = type(x).__name__
+    for name, f in (("int", int), ("float", float), ("str", lambda x: str(x, "ascii")), ("bytes", bytes), ("bytearray", bytearray), ("equal 9", lambda x: memoryview(b"9") == x), ("equal 5", lambda x: memoryview(b"5") == x), ("assigned", lambda x: ((w := memoryview(bytearray(1))).__setitem__(slice(None), x), bytes(w))), ("join", lambda x: b"-".join([x, x])), ("find", lambda x: b"59".find(x)), ("startswith", lambda x: b"59".startswith(x)), ("replace", lambda x: b"59".replace(x, b"-")), ("translate", lambda x: b"59".translate(None, x))):
+        show(f"{n} {name}", lambda: f(x))
+
+
+# int() of what has several ways: __int__, __index__, a str's or buffer's text; never __trunc__ before them
+class TruncStr(str):
+    def __trunc__(self):
+        return 4
+
+
+class TruncArray(array.array):
+    def __trunc__(self):
+        return 4
+
+
+class OnlyTrunc:
+    def __trunc__(self):
+        return 4
+
+
+class IndexArray(array.array):
+    def __index__(self):
+        return 6
+
+
+class IntArray(IndexArray):
+    def __int__(self):
+        return 8
+
+
+for f in (int, float):
+    show(f"{f.__name__} ways", lambda: f(TruncStr("9")))
+    show(f"{f.__name__} ways none", lambda: f(OnlyTrunc()))
+    show(f"{f.__name__} ways array", lambda: f(TruncArray("b", b"9")))
+    show(f"{f.__name__} ways index", lambda: f(IndexArray("b", b"9")))
+    show(f"{f.__name__} ways int", lambda: f(IntArray("b", b"9")))
+    logged(f"{f.__name__} logged", lambda: f(Logged("text", b" 12 ")))
+    show(f"{f.__name__} strided", lambda: f(memoryview(b"1_2_")[::2]))
+    show(f"{f.__name__} released", lambda: f(gone))

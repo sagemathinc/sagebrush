@@ -1589,7 +1589,12 @@ export function arrContains(c: any[], x: any): boolean {
 }
 // (types.ts's: a PyObject_GetBuffer of any exporter, as [its bytes, its release], undefined for what is none; apart: one
 // whose bytes are not together is copied, not refused)
-export const bytesHooks: { take: (x: any, apart?: boolean) => [Uint8Array, () => void] | undefined; cleared: (e: any) => boolean } = { take: () => undefined, cleared: () => false };
+// (pin: x's memory held where it is until the release)
+export const bytesHooks: { take: (x: any, apart?: boolean) => [Uint8Array, () => void] | undefined; cleared: (e: any) => boolean; pin: (x: any) => () => void } = {
+  take: () => undefined,
+  cleared: () => false,
+  pin: () => () => {},
+};
 // (f run while b, when it is a bytearray, may not be re-sized: a buffer's own code run in the middle of b's method)
 export function whileHeld<R>(b: any, f: () => R): R {
   if (!(b instanceof PyByteArray)) return f();
