@@ -89,8 +89,8 @@ try {
     }
     await sleep(300);
   };
-  /** A message sent through the composer (the editor focused, the text typed, Ctrl+Enter), and its turn waited out. */
-  const say = async (text, wait) => {
+  /** Words typed in the composer (the editor focused), not sent. */
+  const typed = async (text) => {
     if (!(await ev(`!!document.querySelector('#editor textarea')`))) {
       const [x, y] = await ev(`(() => { const r = document.querySelector('#editor .mb-block').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
@@ -98,6 +98,10 @@ try {
     await until(`!!document.querySelector('#editor textarea')`);
     await ev(`document.querySelector('#editor textarea').focus()`);
     await send("Input.insertText", { text });
+  };
+  /** A message sent through the composer (Shift+Enter), and its turn waited out. */
+  const say = async (text, wait) => {
+    await typed(text);
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 8, windowsVirtualKeyCode: 13 });
     await until(wait, 30000);
     await sleep(500); // (the chats' save, 300 ms after the last change)
@@ -453,6 +457,8 @@ try {
       const was = await ev(`location.search`);
       await click("#new");
       await until(`!document.body.classList.contains('file-main') && /[?&]chat=/.test(location.search) && location.search !== ${JSON.stringify(was)}`, 5000);
+      // (words in its box: an empty chat is listed only while it's shown)
+      await typed("words");
       return ev(`new URLSearchParams(location.search).get('chat')`);
     };
     const older = await newChat(), gone = await newChat();
@@ -543,6 +549,7 @@ try {
   //  screen); the place menu's "3D view"; a newer build said by the side panel's toggles; the chats read early
   {
     await fresh(1600, { query: "&ui=next&chat" });
+    await typed("words");
     await ev(`(document.getElementById('new').click(), true)`);
     await until(`document.querySelectorAll('#threads .trow').length >= 2`, 5000);
     await sleep(300);

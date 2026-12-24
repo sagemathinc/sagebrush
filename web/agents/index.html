@@ -659,6 +659,24 @@
      on this browser's GPU, a turn's speeds and cost), so the classic page draws as it did ==== */
   details.tool pre.in { margin: 0; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--code); color: inherit; max-height: 220px; overflow: auto; white-space: pre-wrap; font-size: 13px; }
   details.tool pre.in:last-child { border-radius: 0 0 8px 8px; }
+  /* (tool calls: one that's over is a quiet line of text, several one after the other a line of steps that opens to them;
+     the colours are for one that runs or failed) */
+  body.ui-next details.tool.ok { color: inherit; font-weight: inherit; }
+  body.ui-next details.tool summary > .spinner, body.ui-next details.tool summary > .bad, body.ui-next details.tool .ti { width: 14px; height: auto; flex: none; text-align: center; }
+  body.ui-next details.tool summary > .spinner { width: 12px; height: 12px; margin: 0 1px; }
+  body.ui-next details.tool:not(.running, [open]) { border-color: transparent; background: none; color: var(--muted); font-size: 13px; margin-block: 0; }
+  body.ui-next details.tool:not(.running, [open]) summary { padding: 2px 0; }
+  body.ui-next details.tool:not(.running, [open]) .meta { margin-left: 0; }
+  body.ui-next details.tool:not(.running, [open]) summary code { background: none; padding: 0; }
+  body.ui-next details.tool:not(.running, [open]) summary:hover, details.steps > summary:hover { color: var(--ink); }
+  body.ui-next details.tool.error .meta { color: var(--bad); }
+  details.steps { margin: 4px 0; font-size: 13px; }
+  details.steps > summary { cursor: pointer; color: var(--muted); padding: 2px 0; width: fit-content; list-style: none; }
+  details.steps > summary::-webkit-details-marker { display: none; }
+  details.steps > summary::before { content: "▸"; display: inline-block; width: 14px; margin-right: 8px; text-align: center; }
+  details.steps[open] > summary::before { content: "▾"; }
+  details.steps > summary .bad { font-weight: inherit; }
+  details.steps > details { margin-left: 22px; }
   .model-prep { margin: 6px 0 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 13.5px; }
   .model-prep .prep-line { display: flex; align-items: flex-start; gap: 7px; }
   .model-prep .prep-line .spinner { flex: none; margin-top: 3px; }
