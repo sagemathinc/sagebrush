@@ -74,7 +74,7 @@ class _FractionField(_ParentMethods):
             sage: R.<x> = QQ[]; F = R.fraction_field(); F(x, x^2)
             1/x
             sage: y, w = SR.var('x, w'); F(y - 1/y), F(x)*w, F(1/x) == w
-            ((x^2 - 1)/x, w*x, 1/x == w)
+            ((x^2 - 1)/x, w*x, (1/x) == w)
             sage: F(w)
             Traceback (most recent call last):
             ...
