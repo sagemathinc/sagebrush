@@ -4,7 +4,7 @@ substitution. Loaded on first use by _sage_matrix, _sage_matrix_sr and
 _sage_ffmat."""
 import functools as _ft
 from _sage_matrix import (Matrix, SeriesVector, Vector, _AmbientOther, _F, _POLYNOMIALS, _bounded_list, _ffmat, _inexact_parent, _is_ffvector, _is_sr_scalar, _loose_matrix,
-                          _poly_base, _poly_scalar, _polynomials_ring, _sa, _scalar_field, _shape, _vector_dim)
+                          _poly_base, _poly_scalar, _polynomials_ring, _sa, _scalar_field, _series_entry, _shape, _vector_dim)
 
 
 def _poly_action(v, scalar, divide=False):
@@ -154,6 +154,8 @@ def _converted(P, x):
         sage: X = SR['X, Y'].gen(0); m = matrix([[X, 1]]); m[0, 1] = SR.var('a'); m
         [X a]
     """
+    if type(P).__name__ == "SeriesRing_":
+        return _series_entry(P, x, True)
     f = _ffmat()
     if f._symbolic_several(P) and f._meet_ring(P, f._scalar_parent(x) or P) == P:
         return _into(P, x)
@@ -169,7 +171,34 @@ def _slice_entries(v, P, i, x):
     return x if P is None else [_converted(P, a) for a in x]
 
 
-def _dict_entries(d):
+def _vector_arguments(args):
+    """vector's arguments with a degree after the ring, or with a dict of
+    entries, as (ring, entries) or (entries,).
+
+    EXAMPLES::
+
+        sage: vector(GF(2), 5, {2: 1}), vector(QQ, 2, [1, 2])
+        ((0, 0, 1, 0, 0), (1, 2))
+        sage: vector(QQ, 3, [1, 2])
+        Traceback (most recent call last):
+        ...
+        ValueError: incompatible degrees in vector constructor
+    """
+    rest, entries, n = list(args[:-1]), args[-1], None
+    if len(rest) == 2 and isinstance(rest[1], int):
+        n = _vector_dim(rest.pop())
+    if len(rest) > 1 or rest and isinstance(rest[0], (int, list, tuple, dict)):
+        raise TypeError("vector() takes a ring, a degree and the entries")
+    if isinstance(entries, dict):
+        entries = _dict_entries(entries, n)
+    elif n is not None:
+        entries = _bounded_list(entries)
+        if len(entries) != n:
+            raise ValueError("incompatible degrees in vector constructor")
+    return (*rest, entries)
+
+
+def _dict_entries(d, degree=None):
     """The entries of vector(d) for a dict d of the nonzero ones by position.
 
     EXAMPLES::
@@ -178,6 +207,10 @@ def _dict_entries(d):
         ((1/2, 0, 0, 2), (0, 7), ())
     """
     n = max([_vector_dim(i) for i in d], default=-1) + 1
+    if degree is not None:
+        if n > degree:
+            raise ValueError("incompatible degrees in vector constructor")
+        n = degree
     _shape(1, n)
     return [d.get(i, 0) for i in range(n)]
 

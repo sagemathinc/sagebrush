@@ -2206,6 +2206,8 @@ class FFVector:
         return P is not None and _ring_class(P) is None
 
     def __mul__(self, o):
+        if type(o).__name__ == "Series" and len(self):
+            return o._times_vector(self)
         if _nf_base(self._base):
             import _sage_matrix
             if _sage_matrix._poly_scalar(o):

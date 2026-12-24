@@ -3105,6 +3105,32 @@ class Series:
         return s
 
 
+def _times_vector(a, v):
+    """a*v for a series a and a vector v, over the ring where the two meet:
+    every entry goes into it first, so that a 0 stays exactly 0; None for a
+    vector whose own arithmetic decides (empty, symbolic or of polynomials).
+
+    EXAMPLES::
+
+        sage: t = PowerSeriesRing(QQ, 't').gen(); v = (t + O(t^3))*vector([1, 0]); v, v[1] + t^4
+        ((t + O(t^3), 0), t^4)
+        sage: v = PowerSeriesRing(GF(5), 't').gen()*vector([1, 2]); v[1] = 5; v
+        (t, 0)
+    """
+    if not len(v):
+        return None
+    if type(v).__name__ == "FFVector":
+        B, C = v.base_ring(), a._R._base
+        if C is not _sa().ZZ and B.characteristic() != C.characteristic():
+            raise TypeError("unsupported operand parent(s) for *: '%r' and '%r'" % (a._R, v.parent()))
+    elif v._ring not in (None, _sa().ZZ, _sa().QQ) or any(not isinstance(x, (int, _F, Series)) and type(x).__name__ != "Rational" for x in v):
+        return None
+    return _sa().vector([a*(x if isinstance(x, Series) else (a + x).parent()(x)) for x in v])
+
+
+Series._times_vector = _times_vector
+
+
 def _beside_vector(name, f):
     """The method f of a series beside a vector, whose entries are no
     coefficients (t*vector([1, 2]) was t + 2*t^2): the vector's own
@@ -3118,11 +3144,9 @@ def _beside_vector(name, f):
     """
     def g(self, o):
         kind = type(o).__name__
-        if kind == "FFVector" and len(o) and name in ("__mul__", "__rmul__"):
-            B, C = o.base_ring(), self._R._base
-            if C is not _sa().ZZ and B.characteristic() != C.characteristic():
-                raise TypeError("unsupported operand parent(s) for *: '%r' and '%r'" % (self._R, o.parent()))
-            return _sa().vector([f(self, x) for x in o])
+        if kind in ("Vector", "FFVector") and name in ("__mul__", "__rmul__"):
+            w = _times_vector(self, o)
+            return NotImplemented if w is None else w
         return NotImplemented if kind in ("Vector", "SeriesVector", "FFVector") else f(self, o)
     g.__name__, g.__doc__, g.__wrapped__ = f.__name__, f.__doc__, f
     return g

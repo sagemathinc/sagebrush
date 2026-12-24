@@ -475,7 +475,7 @@ class Vector(list):
             ...
             TypeError: Unable to coerce a to a rational
         """
-        P = _polynomials_ring(self) if type(self) is Vector else None
+        P = (_polynomials_ring(self) or any(type(a).__name__ == "Series" for a in self) and _mp()._series_ring(self) or None) if type(self) is Vector else None
         list.__setitem__(self, i, _mp()._slice_entries(self, P, i, x) if isinstance(i, slice) else x if P is None else _mp()._converted(P, x))
 
     # in place: the vector operations, giving a new vector as in Sage, never list concatenation or repetition
@@ -596,6 +596,10 @@ class Vector(list):
         # expression. Keep its comparison operators for vector constraints.
         if hasattr(type(other), "_milp_vector_product"):
             return other._milp_vector_product(self)
+        if type(other).__name__ == "Series":
+            w = other._times_vector(self)
+            if w is not None:
+                return w
         # (over SR, as a vector of polynomials is: entry by entry)
         poly = _poly_scalar(other) and self.base_ring() is not _sa().SR
         if poly:
@@ -4980,9 +4984,9 @@ def vector(*args, **kwds):
     if set(kwds) - {"sparse"}:
         # (sparse=True gives the same entries, sagebrush's vectors being dense)
         raise TypeError("vector() got an unexpected keyword argument %r" % min(set(kwds) - {"sparse"}))
-    if args and isinstance(args[-1], dict):
-        # (the nonzero entries by position, never the positions themselves)
-        args = args[:-1] + (_mp()._dict_entries(args[-1]),)
+    if args and (isinstance(args[-1], dict) or len(args) > 2 or len(args) == 2 and isinstance(args[0], int)):
+        # (the nonzero entries by position, never the positions themselves; a degree)
+        args = _mp()._vector_arguments(args)
     nf = _sys.modules.get("_sage_nf")
     if len(args) == 1 and nf is not None and (isinstance(args[0], nf.NumberFieldElement) or nf._is_tower_element(args[0])):
         return args[0].vector()

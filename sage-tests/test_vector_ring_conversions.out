@@ -151,3 +151,352 @@ beside (1) in Ambient free module of rank 1 over the principal ideal domain Powe
 beside (1, 2) in Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over Finite Field of size 5 (1, 2) in Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over Finite Field of size 5 refused refused refused refused refused False False True
 beside (t, 1) in Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over Finite Field of size 5 (t, 1) in Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over Finite Field of size 5 refused refused refused refused refused False False True
 beside (1, 2) in Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over Finite Field of size 5 (1, 2) in Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over Finite Field of size 5 refused refused refused refused refused False False True
+degree (0, 0, 1, 0, 0) (0, 0, 1, 0, 0) True True True
+degree (1, 0, 0) (1, 0, 0) True True True
+degree (0, 0, 0) (0, 0, 0) True True True
+degree (1, 2, 3) (1, 2, 3) True True True
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree (0, 0, 1, 0, 0) (0, 0, 1, 0, 0) True True True
+degree (1, 0, 0) (1, 0, 0) True True True
+degree (0, 0, 0) (0, 0, 0) True True True
+degree (1, 2, 3) (1, 2, 3) True True True
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree (0, 0, 1, 0, 0) (0, 0, 1, 0, 0) True True True
+degree (1, 0, 0) (1, 0, 0) True True True
+degree (0, 0, 0) (0, 0, 0) True True True
+degree (1, 0, 1) (1, 0, 1) True True True
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree (0, 0, 1, 0, 0) (0, 0, 1, 0, 0) True True True
+degree (1, 0, 0) (1, 0, 0) True True True
+degree (0, 0, 0) (0, 0, 0) True True True
+degree (1, 2, 3) (1, 2, 3) True True True
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree (0, 0, 1, 0, 0) (0, 0, 1, 0, 0) True True True
+degree (1, 0, 0) (1, 0, 0) True True True
+degree (0, 0, 0) (0, 0, 0) True True True
+degree (1, 0, 1) (1, 0, 1) True True True
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree (0, 0, 1, 0, 0) (0, 0, 1, 0, 0) True True True
+degree (1, 0, 0) (1, 0, 0) True True True
+degree (0, 0, 0) (0, 0, 0) True True True
+degree (1, 2, 3) (1, 2, 3) True True True
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree (0, 0, 1, 0, 0) (0, 0, 1, 0, 0) True True True
+degree (1, 0, 0) (1, 0, 0) True True True
+degree (0, 0, 0) (0, 0, 0) True True True
+degree (1, 2, 3) (1, 2, 3) True True True
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree (0.000000000000000, 0.000000000000000, 1.00000000000000, 0.000000000000000, 0.000000000000000) (0.000000000000000, 0.000000000000000, 1.00000000000000, 0.000000000000000, 0.000000000000000) True True True
+degree (1.00000000000000, 0.000000000000000, 0.000000000000000) (1.00000000000000, 0.000000000000000, 0.000000000000000) True True True
+degree (0.000000000000000, 0.000000000000000, 0.000000000000000) (0.000000000000000, 0.000000000000000, 0.000000000000000) True True True
+degree (1.00000000000000, 2.00000000000000, 3.00000000000000) (1.00000000000000, 2.00000000000000, 3.00000000000000) True True True
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree (0, 0, 1, 0, 0) (0, 0, 1, 0, 0) True True True
+degree (1, 0, 0) (1, 0, 0) True True True
+degree (0, 0, 0) (0, 0, 0) True True True
+degree (1, 2, 3) (1, 2, 3) True True True
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree (0, 0, 1, 0, 0) (0, 0, 1, 0, 0) True True True
+degree (1, 0, 0) (1, 0, 0) True True True
+degree (0, 0, 0) (0, 0, 0) True True True
+degree (1, 2, 3) (1, 2, 3) True True True
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree (0, 0, 1, 0, 0) (0, 0, 1, 0, 0) True True True
+degree (1, 0, 0) (1, 0, 0) True True True
+degree (0, 0, 0) (0, 0, 0) True True True
+degree (1, 2, 3) (1, 2, 3) True True True
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree (0, 0, 1, 0, 0) (0, 0, 1, 0, 0) True True True
+degree (1, 0, 0) (1, 0, 0) True True True
+degree (0, 0, 0) (0, 0, 0) True True True
+degree (1, 2, 3) (1, 2, 3) True True True
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree (0, 0, 1, 0, 0) (0, 0, 1, 0, 0) True True True
+degree (1, 0, 0) (1, 0, 0) True True True
+degree (0, 0, 0) (0, 0, 0) True True True
+degree (1, 2, 3) (1, 2, 3) True True True
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree (0, 0, 1, 0, 0) (0, 0, 1, 0, 0) True True True
+degree (1, 0, 0) (1, 0, 0) True True True
+degree (0, 0, 0) (0, 0, 0) True True True
+degree (1, 2, 3) (1, 2, 3) True True True
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree refused
+degree (0, c)
+degree refused
+degree refused
+exact (t + O(t^3), 0) (t + O(t^3), 0) (t + O(t^3), t^4) False False True
+exact (0, t^5 + O(t^7)) (0, t^5 + O(t^7)) (0, t^4 + t^5 + O(t^7)) False False True
+exact (0, 2*t + O(t^3)) (0, 2*t + O(t^3)) (0, 2*t + O(t^3)) False False True
+exact (1/2*t + O(t^3), 0) (1/2*t + O(t^3), 0) (1/2*t + O(t^3), t^4) False False True
+exact (c*t + O(t^3), 0) (c*t + O(t^3), 0) (c*t + O(t^3), t^4) False False True
+exact (1 + t + O(t^2), 0) (1 + t + O(t^2), 0) (1 + t + O(t^2), t^4) False False True
+exact (0, t^4 + t^5 + O(t^6)) (0, t^4 + t^5 + O(t^6)) (0, 2*t^4 + t^5 + O(t^6)) False False True
+exact (0, 2 + 2*t + O(t^2)) (0, 2 + 2*t + O(t^2)) (0, 2 + 2*t + O(t^2)) False False True
+exact (1/2 + 1/2*t + O(t^2), 0) (1/2 + 1/2*t + O(t^2), 0) (1/2 + 1/2*t + O(t^2), t^4) False False True
+exact (c + c*t + O(t^2), 0) (c + c*t + O(t^2), 0) (c + c*t + O(t^2), t^4) False False True
+exact (O(t^2), 0) (O(t^2), 0) (O(t^2), t^4) False False True
+exact (0, O(t^6)) (0, O(t^6)) (0, t^4 + O(t^6)) False False True
+exact (0, O(t^2)) (0, O(t^2)) (0, O(t^2)) True True True
+exact (O(t^2), 0) (O(t^2), 0) (O(t^2), t^4) False False True
+exact (O(t^2), 0) (O(t^2), 0) (O(t^2), t^4) False False True
+exact (t, 0) (t, 0) (t, t^4) False False True
+exact (0, t^5) (0, t^5) (0, t^4 + t^5) False False True
+exact (0, 2*t) (0, 2*t) (0, 2*t + t^4) False False True
+exact (1/2*t, 0) (1/2*t, 0) (1/2*t, t^4) False False True
+exact (c*t, 0) (c*t, 0) (c*t, t^4) False False True
+exact (0, 0) (0, 0) (0, t^4) False False True
+exact (0, 0) (0, 0) (0, t^4) False False True
+exact (0, 0) (0, 0) (0, t^4) False False True
+exact (0, 0) (0, 0) (0, t^4) False False True
+exact (0, 0) (0, 0) (0, t^4) False False True
+assigned entry (t, 5) False (2*t, 10) (3*t, 15) True
+assigned entry (t, t^2 + O(t^4)) False (2*t, 2*t^2 + O(t^4)) (3*t, 3*t^2 + O(t^4)) True
+assigned entry (t, 0) True (2*t, 0) (3*t, 0) True
+assigned entry (10, t) (20, 2*t) [True, True]
+assigned entry (t, 5) False (2*t, 10) (3*t, 15) True
+assigned entry (t, t^2 + O(t^4)) False (2*t, 2*t^2 + O(t^4)) (3*t, 3*t^2 + O(t^4)) True
+assigned entry (t, 0) True (2*t, 0) (3*t, 0) True
+assigned entry (10, t) (20, 2*t) [True, True]
+assigned entry (t, 5) False (2*t, 10) (3*t, 15) True
+assigned entry (t, t^2 + O(t^4)) False (2*t, 2*t^2 + O(t^4)) (3*t, 3*t^2 + O(t^4)) True
+assigned entry (t, 0) True (2*t, 0) (3*t, 0) True
+assigned entry (10, t) (20, 2*t) [True, True]
+assigned entry (2*t, 5) False (4*t, 10) (6*t, 15) True
+assigned entry (2*t, t^2 + O(t^4)) False (4*t, 2*t^2 + O(t^4)) (6*t, 3*t^2 + O(t^4)) True
+assigned entry (2*t, 0) True (4*t, 0) (6*t, 0) True
+assigned entry (10, t) (20, 2*t) [True, True]
+assigned entry (1 + t, 5) False (2 + 2*t, 10) (3 + 3*t, 15) True
+assigned entry (1 + t, t^2 + O(t^4)) False (2 + 2*t, 2*t^2 + O(t^4)) (3 + 3*t, 3*t^2 + O(t^4)) True
+assigned entry (1 + t, 0) True (2 + 2*t, 0) (3 + 3*t, 0) True
+assigned entry (10, t) (20, 2*t) [True, True]
+exact (t + O(t^3), 0) (t + O(t^3), 0) (t + O(t^3), t^4) False False True
+exact (0, t^5 + O(t^7)) (0, t^5 + O(t^7)) (0, t^4 + t^5 + O(t^7)) False False True
+exact (0, 2*t + O(t^3)) (0, 2*t + O(t^3)) (0, 2*t + O(t^3)) False False True
+exact (t + O(t^3), 0) (t + O(t^3), 0) (t + O(t^3), t^4) False False True
+exact (1 + t + O(t^2), 0) (1 + t + O(t^2), 0) (1 + t + O(t^2), t^4) False False True
+exact (0, t^4 + t^5 + O(t^6)) (0, t^4 + t^5 + O(t^6)) (0, 2*t^4 + t^5 + O(t^6)) False False True
+exact (0, 2 + 2*t + O(t^2)) (0, 2 + 2*t + O(t^2)) (0, 2 + 2*t + O(t^2)) False False True
+exact (1 + t + O(t^2), 0) (1 + t + O(t^2), 0) (1 + t + O(t^2), t^4) False False True
+exact (O(t^2), 0) (O(t^2), 0) (O(t^2), t^4) False False True
+exact (0, O(t^6)) (0, O(t^6)) (0, t^4 + O(t^6)) False False True
+exact (0, O(t^2)) (0, O(t^2)) (0, O(t^2)) True True True
+exact (O(t^2), 0) (O(t^2), 0) (O(t^2), t^4) False False True
+exact (t, 0) (t, 0) (t, t^4) False False True
+exact (0, t^5) (0, t^5) (0, t^4 + t^5) False False True
+exact (0, 2*t) (0, 2*t) (0, 2*t + t^4) False False True
+exact (t, 0) (t, 0) (t, t^4) False False True
+exact (0, 0) (0, 0) (0, t^4) False False True
+exact (0, 0) (0, 0) (0, t^4) False False True
+exact (0, 0) (0, 0) (0, t^4) False False True
+exact (0, 0) (0, 0) (0, t^4) False False True
+assigned entry (t, 5) False (2*t, 10) (3*t, 15) True
+assigned entry (t, t^2 + O(t^4)) False (2*t, 2*t^2 + O(t^4)) (3*t, 3*t^2 + O(t^4)) True
+assigned entry (t, 0) True (2*t, 0) (3*t, 0) True
+assigned entry (10, t) (20, 2*t) [True, True]
+assigned entry (t, 5) False (2*t, 10) (3*t, 15) True
+assigned entry (t, t^2 + O(t^4)) False (2*t, 2*t^2 + O(t^4)) (3*t, 3*t^2 + O(t^4)) True
+assigned entry (t, 0) True (2*t, 0) (3*t, 0) True
+assigned entry (10, t) (20, 2*t) [True, True]
+assigned entry (t, 5) False (2*t, 10) (3*t, 15) True
+assigned entry (t, t^2 + O(t^4)) False (2*t, 2*t^2 + O(t^4)) (3*t, 3*t^2 + O(t^4)) True
+assigned entry (t, 0) True (2*t, 0) (3*t, 0) True
+assigned entry (10, t) (20, 2*t) [True, True]
+assigned entry (2*t, 5) False (4*t, 10) (6*t, 15) True
+assigned entry (2*t, t^2 + O(t^4)) False (4*t, 2*t^2 + O(t^4)) (6*t, 3*t^2 + O(t^4)) True
+assigned entry (2*t, 0) True (4*t, 0) (6*t, 0) True
+assigned entry (10, t) (20, 2*t) [True, True]
+assigned entry (1 + t, 5) False (2 + 2*t, 10) (3 + 3*t, 15) True
+assigned entry (1 + t, t^2 + O(t^4)) False (2 + 2*t, 2*t^2 + O(t^4)) (3 + 3*t, 3*t^2 + O(t^4)) True
+assigned entry (1 + t, 0) True (2 + 2*t, 0) (3 + 3*t, 0) True
+assigned entry (10, t) (20, 2*t) [True, True]
+assigned entry (t, 0) True (2*t, 0) (3*t, 0) True
+assigned entry (t, t^2 + O(t^4)) False (2*t, 2*t^2 + O(t^4)) (3*t, 3*t^2 + O(t^4)) True
+assigned entry (t, 0) True (2*t, 0) (3*t, 0) True
+assigned entry (0, t) (0, 2*t) [True, True]
+exact (t + O(t^3), 0) (t + O(t^3), 0) (t + O(t^3), t^4) False False True
+exact (0, t^5 + O(t^7)) (0, t^5 + O(t^7)) (0, t^4 + t^5 + O(t^7)) False False True
+exact (0, 2*t + O(t^3)) (0, 2*t + O(t^3)) (0, 2*t + O(t^3)) False False True
+exact (1/2*t + O(t^3), 0) (1/2*t + O(t^3), 0) (1/2*t + O(t^3), t^4) False False True
+exact (c*t + O(t^3), 0) (c*t + O(t^3), 0) (c*t + O(t^3), t^4) False False True
+exact (1 + t + O(t^2), 0) (1 + t + O(t^2), 0) (1 + t + O(t^2), t^4) False False True
+exact (0, t^4 + t^5 + O(t^6)) (0, t^4 + t^5 + O(t^6)) (0, 2*t^4 + t^5 + O(t^6)) False False True
+exact (0, 2 + 2*t + O(t^2)) (0, 2 + 2*t + O(t^2)) (0, 2 + 2*t + O(t^2)) False False True
+exact (1/2 + 1/2*t + O(t^2), 0) (1/2 + 1/2*t + O(t^2), 0) (1/2 + 1/2*t + O(t^2), t^4) False False True
+exact (c + c*t + O(t^2), 0) (c + c*t + O(t^2), 0) (c + c*t + O(t^2), t^4) False False True
+exact (O(t^2), 0) (O(t^2), 0) (O(t^2), t^4) False False True
+exact (0, O(t^6)) (0, O(t^6)) (0, t^4 + O(t^6)) False False True
+exact (0, O(t^2)) (0, O(t^2)) (0, O(t^2)) True True True
+exact (O(t^2), 0) (O(t^2), 0) (O(t^2), t^4) False False True
+exact (O(t^2), 0) (O(t^2), 0) (O(t^2), t^4) False False True
+exact (t, 0) (t, 0) (t, t^4) False False True
+exact (0, t^5) (0, t^5) (0, t^4 + t^5) False False True
+exact (0, 2*t) (0, 2*t) (0, 2*t + t^4) False False True
+exact (1/2*t, 0) (1/2*t, 0) (1/2*t, t^4) False False True
+exact (c*t, 0) (c*t, 0) (c*t, t^4) False False True
+exact (0, 0) (0, 0) (0, t^4) False False True
+exact (0, 0) (0, 0) (0, t^4) False False True
+exact (0, 0) (0, 0) (0, t^4) False False True
+exact (0, 0) (0, 0) (0, t^4) False False True
+exact (0, 0) (0, 0) (0, t^4) False False True
+assigned entry (t, 5) False (2*t, 10) (3*t, 15) True
+assigned entry (t, t^2 + O(t^4)) False (2*t, 2*t^2 + O(t^4)) (3*t, 3*t^2 + O(t^4)) True
+assigned entry (t, 0) True (2*t, 0) (3*t, 0) True
+assigned entry (10, t) (20, 2*t) [True, True]
+assigned entry (t, 5) False (2*t, 10) (3*t, 15) True
+assigned entry (t, t^2 + O(t^4)) False (2*t, 2*t^2 + O(t^4)) (3*t, 3*t^2 + O(t^4)) True
+assigned entry (t, 0) True (2*t, 0) (3*t, 0) True
+assigned entry (10, t) (20, 2*t) [True, True]
+assigned entry (t, 5) False (2*t, 10) (3*t, 15) True
+assigned entry (t, t^2 + O(t^4)) False (2*t, 2*t^2 + O(t^4)) (3*t, 3*t^2 + O(t^4)) True
+assigned entry (t, 0) True (2*t, 0) (3*t, 0) True
+assigned entry (10, t) (20, 2*t) [True, True]
+assigned entry (2*t, 5) False (4*t, 10) (6*t, 15) True
+assigned entry (2*t, t^2 + O(t^4)) False (4*t, 2*t^2 + O(t^4)) (6*t, 3*t^2 + O(t^4)) True
+assigned entry (2*t, 0) True (4*t, 0) (6*t, 0) True
+assigned entry (10, t) (20, 2*t) [True, True]
+assigned entry (1 + t, 5) False (2 + 2*t, 10) (3 + 3*t, 15) True
+assigned entry (1 + t, t^2 + O(t^4)) False (2 + 2*t, 2*t^2 + O(t^4)) (3 + 3*t, 3*t^2 + O(t^4)) True
+assigned entry (1 + t, 0) True (2 + 2*t, 0) (3 + 3*t, 0) True
+assigned entry (10, t) (20, 2*t) [True, True]
+exact (t + O(t^3), 0) (t + O(t^3), 0) (t + O(t^3), t^4) False False True
+exact (0, t^5 + O(t^7)) (0, t^5 + O(t^7)) (0, t^4 + t^5 + O(t^7)) False False True
+exact (0, 2*t + O(t^3)) (0, 2*t + O(t^3)) (0, 2*t + O(t^3)) False False True
+exact (t + O(t^3), 0) (t + O(t^3), 0) (t + O(t^3), t^4) False False True
+exact (1 + t + O(t^2), 0) (1 + t + O(t^2), 0) (1 + t + O(t^2), t^4) False False True
+exact (0, t^4 + t^5 + O(t^6)) (0, t^4 + t^5 + O(t^6)) (0, 2*t^4 + t^5 + O(t^6)) False False True
+exact (0, 2 + 2*t + O(t^2)) (0, 2 + 2*t + O(t^2)) (0, 2 + 2*t + O(t^2)) False False True
+exact (1 + t + O(t^2), 0) (1 + t + O(t^2), 0) (1 + t + O(t^2), t^4) False False True
+exact (O(t^2), 0) (O(t^2), 0) (O(t^2), t^4) False False True
+exact (0, O(t^6)) (0, O(t^6)) (0, t^4 + O(t^6)) False False True
+exact (0, O(t^2)) (0, O(t^2)) (0, O(t^2)) True True True
+exact (O(t^2), 0) (O(t^2), 0) (O(t^2), t^4) False False True
+exact (t, 0) (t, 0) (t, t^4) False False True
+exact (0, t^5) (0, t^5) (0, t^4 + t^5) False False True
+exact (0, 2*t) (0, 2*t) (0, 2*t + t^4) False False True
+exact (t, 0) (t, 0) (t, t^4) False False True
+exact (0, 0) (0, 0) (0, t^4) False False True
+exact (0, 0) (0, 0) (0, t^4) False False True
+exact (0, 0) (0, 0) (0, t^4) False False True
+exact (0, 0) (0, 0) (0, t^4) False False True
+assigned entry (t, 0) True (2*t, 0) (3*t, 0) True
+assigned entry (t, t^2 + O(t^4)) False (2*t, 2*t^2 + O(t^4)) (3*t, 3*t^2 + O(t^4)) True
+assigned entry (t, 0) True (2*t, 0) (3*t, 0) True
+assigned entry (0, t) (0, 2*t) [True, True]
+assigned entry (t, 0) True (2*t, 0) (3*t, 0) True
+assigned entry (t, t^2 + O(t^4)) False (2*t, 2*t^2 + O(t^4)) (3*t, 3*t^2 + O(t^4)) True
+assigned entry (t, 0) True (2*t, 0) (3*t, 0) True
+assigned entry (0, t) (0, 2*t) [True, True]
+assigned entry (t, 0) True (2*t, 0) (3*t, 0) True
+assigned entry (t, t^2 + O(t^4)) False (2*t, 2*t^2 + O(t^4)) (3*t, 3*t^2 + O(t^4)) True
+assigned entry (t, 0) True (2*t, 0) (3*t, 0) True
+assigned entry (0, t) (0, 2*t) [True, True]
+assigned entry (2*t, 0) True (4*t, 0) (t, 0) True
+assigned entry (2*t, t^2 + O(t^4)) False (4*t, 2*t^2 + O(t^4)) (t, 3*t^2 + O(t^4)) True
+assigned entry (2*t, 0) True (4*t, 0) (t, 0) True
+assigned entry (0, t) (0, 2*t) [True, True]
+assigned entry (1 + t, 0) True (2 + 2*t, 0) (3 + 3*t, 0) True
+assigned entry (1 + t, t^2 + O(t^4)) False (2 + 2*t, 2*t^2 + O(t^4)) (3 + 3*t, 3*t^2 + O(t^4)) True
+assigned entry (1 + t, 0) True (2 + 2*t, 0) (3 + 3*t, 0) True
+assigned entry (0, t) (0, 2*t) [True, True]
+assigned entry (t, 0) True (2*t, 0) (3*t, 0) True
+assigned entry (t, t^2 + O(t^4)) False (2*t, 2*t^2 + O(t^4)) (3*t, 3*t^2 + O(t^4)) True
+assigned entry (t, 0) True (2*t, 0) (3*t, 0) True
+assigned entry (0, t) (0, 2*t) [True, True]

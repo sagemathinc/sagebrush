@@ -58,6 +58,7 @@ if __name__ == "__main__":
     # (the methods were wrapped when the module was read)
     rewrap = ("\nfor k, g in list(mod.Series.__dict__.items()):\n    if hasattr(g, '__wrapped__'):\n"
               "        setattr(mod.Series, k, mod._beside_vector(k, g.__wrapped__))")
+    times = "\nmod.Series._times_vector = mod._times_vector"
     check("vector_ring_conversions", [
         ("symbols", fault("matrix.vector", "_sage_ffmat._poly_ring(ring) or ring not in (sa.ZZ, sa.QQ, sa.SR) and any(_is_sr_scalar(x) for x in entries)",
                           "_sage_ffmat._poly_ring(ring) and not any(_is_sr_scalar(x) for x in entries)")),
@@ -70,6 +71,12 @@ if __name__ == "__main__":
         ("positions", fault("matrix_poly._dict_entries", "default=-1) + 1", "default=-1) + 2")),
         ("slice", fault("matrix_poly._slice_entries", "if len(x) != len(range(*i.indices(len(v)))):", "if False:")),
         ("beside", fault("series._beside_vector", 'kind in ("Vector", "SeriesVector", "FFVector")', "False") + rewrap),
-        ("beside", fault("series._beside_vector", "len(o) and name in", "False and name in") + rewrap),
-        ("beside", fault("series._beside_vector", "B.characteristic() != C.characteristic()", "False") + rewrap),
+        ("beside", fault("series._times_vector", "B.characteristic() != C.characteristic()", "False")),
+        ("exact", fault("series._times_vector", "a*(x if isinstance(x, Series) else (a + x).parent()(x))", "a*x") + times),
+        ("assigned entry", fault("matrix.Vector.__setitem__", "_mp()._series_ring(self) or None", "None")),
+        ("degree", fault("matrix.vector", "len(args) > 2", "False")),
+        ("degree", fault("matrix.vector", "len(args) == 2 and isinstance(args[0], int)", "False")),
+        ("degree", fault("matrix_poly._vector_arguments", "_dict_entries(entries, n)", "_dict_entries(entries)")),
+        ("degree", fault("matrix_poly._vector_arguments", "if len(entries) != n:", "if False:")),
+        ("degree", fault("matrix_poly._dict_entries", "if n > degree:", "if False:")),
     ])
