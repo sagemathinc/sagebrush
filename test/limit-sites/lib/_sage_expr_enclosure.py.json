@@ -1,0 +1,32 @@
+{
+ "lib/_sage_expr_enclosure.py :: _EnclosureConstant._approximation :: except (_NoForm, TypeError, ValueError, NotImplementedError, ZeroDivisionError, OverflowError): #0": {
+  "class": "none",
+  "owner": "Sage interval and ball arithmetic",
+  "reason": "the approximation is then the middle of the enclosure"
+ },
+ "lib/_sage_expr_enclosure.py :: _EnclosureConstant._elementary :: raise NotImplementedError(\"%s of an enclosure has no certified value in sagebrush yet\" % name) #0": {
+  "class": "coverage",
+  "owner": "Sage interval and ball arithmetic",
+  "reason": "a function that the interval and ball fields don't have (arctan or floor of RIF(pi) + sqrt(2)): refused; sin, cos, tan, exp, log, sqrt and abs are answered"
+ },
+ "lib/_sage_expr_enclosure.py :: _EnclosureExpression._combine :: raise NotImplementedError(\"non-integral exponents not supported\") #0": {
+  "class": "coverage",
+  "owner": "Sage interval and ball arithmetic",
+  "reason": "A symbolic Gaussian base rejects an enclosure exponent even at a nonzero integer point."
+ },
+ "lib/_sage_expr_enclosure.py :: _EnclosureExpression._s :: raise NotImplementedError(\"a non-point enclosure as a symbolic coefficient\") #0": {
+  "class": "coverage",
+  "owner": "Sage interval and ball arithmetic",
+  "reason": "The symbolic engine cannot serialize an enclosure as an exact coefficient unless it is a finite point."
+ },
+ "lib/_sage_expr_enclosure.py :: _around :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage interval and ball arithmetic",
+  "reason": "a symbolic constant that is not real has no value in a real interval or ball field: it is converted to the complex field of the same precision instead; a second refusal is passed on"
+ },
+ "lib/_sage_expr_enclosure.py :: _shape :: except (_NoForm, TypeError, ValueError, NotImplementedError, ZeroDivisionError, OverflowError): #0": {
+  "class": "none",
+  "owner": "Sage interval and ball arithmetic",
+  "reason": "an expression whose kept form has no value (a constant the engine cannot sign) is approximated by the middle of its enclosure"
+ }
+}

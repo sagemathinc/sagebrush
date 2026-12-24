@@ -1,0 +1,782 @@
+RIF(pi) ~ QQbar(2).sqrt() False True False True False True | True False True False False True | 3.141592653589794? 1.414213562373095? 3.141592653589794? 1.414213562373095?
+RIF(pi) ~ QQbar(2) False True False True False True | True False True False False True | 3.141592653589794? 2 3.141592653589794? 2
+RIF(pi) ~ AA(2).sqrt() False True False True False True | True False True False False True | 3.141592653589794? 1.414213562373095? 3.141592653589794? 1.414213562373095?
+RIF(pi) ~ AA(2) False True False True False True | True False True False False True | 3.141592653589794? 2 3.141592653589794? 2
+RIF(pi) ~ QQbar(-1).sqrt() False True False True False True | True False True False False True | 3.141592653589794? I 3.141592653589794? I
+RIF(pi) ~ 1 + I in QQbar False True False True False True | True False True False False True | 3.141592653589794? I + 1 3.141592653589794? I + 1
+RIF(pi) ~ a in K TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF(pi) ~ K(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF(pi) ~ b in L TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF(pi) ~ L(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF(pi) ~ i in M TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF(pi) ~ M(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF(pi) ~ c in P TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF(1, 2) ~ QQbar(2).sqrt() False False False False False False | False False False False False False | 2.? 2.? 1.414213562373095? 1.414213562373095?
+RIF(1, 2) ~ QQbar(2) False False True False False False | False False False True False False | 2.? 2.? 2 2
+RIF(1, 2) ~ AA(2).sqrt() False False False False False False | False False False False False False | 2.? 2.? 1.414213562373095? 1.414213562373095?
+RIF(1, 2) ~ AA(2) False False True False False False | False False False True False False | 2.? 2.? 2 2
+RIF(1, 2) ~ QQbar(-1).sqrt() False True False True False True | True False True False False True | 2.? I 2.? I
+RIF(1, 2) ~ 1 + I in QQbar False False False False False True | False False False False False True | 2.? 2.? I + 1 I + 1
+RIF(1, 2) ~ a in K TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF(1, 2) ~ K(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF(1, 2) ~ b in L TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF(1, 2) ~ L(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF(1, 2) ~ i in M TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF(1, 2) ~ M(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF(1, 2) ~ c in P TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF(2) ~ QQbar(2).sqrt() False True False True False True | True False True False False True | 2 1.414213562373095? 2 1.414213562373095?
+RIF(2) ~ QQbar(2) False False True True True False | False False True True True False | 2 2 2 2
+RIF(2) ~ AA(2).sqrt() False True False True False True | True False True False False True | 2 1.414213562373095? 2 1.414213562373095?
+RIF(2) ~ AA(2) False False True True True False | False False True True True False | 2 2 2 2
+RIF(2) ~ QQbar(-1).sqrt() False True False True False True | True False True False False True | 2 I 2 I
+RIF(2) ~ 1 + I in QQbar False True False True False True | True False True False False True | 2 I + 1 2 I + 1
+RIF(2) ~ a in K TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF(2) ~ K(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF(2) ~ b in L TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF(2) ~ L(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF(2) ~ i in M TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF(2) ~ M(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF(2) ~ c in P TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF100(pi) ~ QQbar(2).sqrt() False True False True False True | True False True False False True | 3.14159265358979323846264338328? 1.414213562373095? 3.14159265358979323846264338328? 1.414213562373095?
+RIF100(pi) ~ QQbar(2) False True False True False True | True False True False False True | 3.14159265358979323846264338328? 2 3.14159265358979323846264338328? 2
+RIF100(pi) ~ AA(2).sqrt() False True False True False True | True False True False False True | 3.14159265358979323846264338328? 1.414213562373095? 3.14159265358979323846264338328? 1.414213562373095?
+RIF100(pi) ~ AA(2) False True False True False True | True False True False False True | 3.14159265358979323846264338328? 2 3.14159265358979323846264338328? 2
+RIF100(pi) ~ QQbar(-1).sqrt() False True False True False True | True False True False False True | 3.14159265358979323846264338328? I 3.14159265358979323846264338328? I
+RIF100(pi) ~ 1 + I in QQbar False True False True False True | True False True False False True | 3.14159265358979323846264338328? I + 1 3.14159265358979323846264338328? I + 1
+RIF100(pi) ~ a in K TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF100(pi) ~ K(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF100(pi) ~ b in L TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF100(pi) ~ L(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF100(pi) ~ i in M TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF100(pi) ~ M(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF100(pi) ~ c in P TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF30(1, 2) ~ QQbar(2).sqrt() False False False False False False | False False False False False False | 2.? 2.? 1.414213562373095? 1.414213562373095?
+RIF30(1, 2) ~ QQbar(2) False False True False False False | False False False True False False | 2.? 2.? 2 2
+RIF30(1, 2) ~ AA(2).sqrt() False False False False False False | False False False False False False | 2.? 2.? 1.414213562373095? 1.414213562373095?
+RIF30(1, 2) ~ AA(2) False False True False False False | False False False True False False | 2.? 2.? 2 2
+RIF30(1, 2) ~ QQbar(-1).sqrt() False True False True False True | True False True False False True | 2.? I 2.? I
+RIF30(1, 2) ~ 1 + I in QQbar False False False False False True | False False False False False True | 2.? 2.? I + 1 I + 1
+RIF30(1, 2) ~ a in K TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF30(1, 2) ~ K(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF30(1, 2) ~ b in L TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF30(1, 2) ~ L(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF30(1, 2) ~ i in M TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF30(1, 2) ~ M(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RIF30(1, 2) ~ c in P TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RBF(3) ~ QQbar(2).sqrt() False True False True False True | True False True False False True | 3.000000000000000 1.414213562373095? 3.000000000000000 1.414213562373095?
+RBF(3) ~ QQbar(2) False True False True False True | True False True False False True | 3.000000000000000 2 3.000000000000000 2
+RBF(3) ~ AA(2).sqrt() False True False True False True | True False True False False True | 3.000000000000000 1.414213562373095? 3.000000000000000 1.414213562373095?
+RBF(3) ~ AA(2) False True False True False True | True False True False False True | 3.000000000000000 2 3.000000000000000 2
+RBF(3) ~ QQbar(-1).sqrt() TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RBF(3) ~ 1 + I in QQbar TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RBF(3) ~ a in K TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RBF(3) ~ K(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RBF(3) ~ b in L TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RBF(3) ~ L(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RBF(3) ~ i in M TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RBF(3) ~ M(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RBF(3) ~ c in P TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RBF(1.5, 0.5) ~ QQbar(2).sqrt() False False False False False False | False False False False False False | [+/- 2.01] [+/- 2.01] 1.414213562373095? 1.414213562373095?
+RBF(1.5, 0.5) ~ QQbar(2) False False False False False False | False False False False False False | [+/- 2.01] [+/- 2.01] 2 2
+RBF(1.5, 0.5) ~ AA(2).sqrt() False False False False False False | False False False False False False | [+/- 2.01] [+/- 2.01] 1.414213562373095? 1.414213562373095?
+RBF(1.5, 0.5) ~ AA(2) False False False False False False | False False False False False False | [+/- 2.01] [+/- 2.01] 2 2
+RBF(1.5, 0.5) ~ QQbar(-1).sqrt() TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RBF(1.5, 0.5) ~ 1 + I in QQbar TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RBF(1.5, 0.5) ~ a in K TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RBF(1.5, 0.5) ~ K(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RBF(1.5, 0.5) ~ b in L TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RBF(1.5, 0.5) ~ L(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RBF(1.5, 0.5) ~ i in M TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RBF(1.5, 0.5) ~ M(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RBF(1.5, 0.5) ~ c in P TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RB100(2) ~ QQbar(2).sqrt() False True False True False True | True False True False False True | 2.000000000000000000000000000000 1.414213562373095? 2.000000000000000000000000000000 1.414213562373095?
+RB100(2) ~ QQbar(2) False False True True True False | False False True True True False | 2.000000000000000000000000000000 2.000000000000000000000000000000 2 2
+RB100(2) ~ AA(2).sqrt() False True False True False True | True False True False False True | 2.000000000000000000000000000000 1.414213562373095? 2.000000000000000000000000000000 1.414213562373095?
+RB100(2) ~ AA(2) False False True True True False | False False True True True False | 2.000000000000000000000000000000 2.000000000000000000000000000000 2 2
+RB100(2) ~ QQbar(-1).sqrt() TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RB100(2) ~ 1 + I in QQbar TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RB100(2) ~ a in K TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RB100(2) ~ K(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RB100(2) ~ b in L TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RB100(2) ~ L(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RB100(2) ~ i in M TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RB100(2) ~ M(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+RB100(2) ~ c in P TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CIF(2) ~ QQbar(2).sqrt() False True False True False True | True False True False False True | 2 1.414213562373095? 2 1.414213562373095?
+CIF(2) ~ QQbar(2) False False True True True False | False False True True True False | 2 2 2 2
+CIF(2) ~ AA(2).sqrt() False True False True False True | True False True False False True | 2 1.414213562373095? 2 1.414213562373095?
+CIF(2) ~ AA(2) False False True True True False | False False True True True False | 2 2 2 2
+CIF(2) ~ QQbar(-1).sqrt() False True False True False True | True False True False False True | 2 I 2 I
+CIF(2) ~ 1 + I in QQbar False True False True False True | True False True False False True | 2 I + 1 2 I + 1
+CIF(2) ~ a in K TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CIF(2) ~ K(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CIF(2) ~ b in L TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CIF(2) ~ L(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CIF(2) ~ i in M TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CIF(2) ~ M(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CIF(2) ~ c in P TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CIF(1, 1) ~ QQbar(2).sqrt() True False True False False True | False True False True False True | 1.414213562373095? 1 + 1*I 1.414213562373095? 1 + 1*I
+CIF(1, 1) ~ QQbar(2) True False True False False True | False True False True False True | 2 1 + 1*I 2 1 + 1*I
+CIF(1, 1) ~ AA(2).sqrt() True False True False False True | False True False True False True | 1.414213562373095? 1 + 1*I 1.414213562373095? 1 + 1*I
+CIF(1, 1) ~ AA(2) True False True False False True | False True False True False True | 2 1 + 1*I 2 1 + 1*I
+CIF(1, 1) ~ QQbar(-1).sqrt() False True False True False True | True False True False False True | 1 + 1*I I 1 + 1*I I
+CIF(1, 1) ~ 1 + I in QQbar False False True True True False | False False True True True False | 1 + 1*I 1 + 1*I I + 1 I + 1
+CIF(1, 1) ~ a in K TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CIF(1, 1) ~ K(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CIF(1, 1) ~ b in L TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CIF(1, 1) ~ L(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CIF(1, 1) ~ i in M TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CIF(1, 1) ~ M(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CIF(1, 1) ~ c in P TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CBF(2) ~ QQbar(2).sqrt() TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CBF(2) ~ QQbar(2) TypeError TypeError TypeError TypeError True False | TypeError TypeError TypeError TypeError True False | TypeError TypeError TypeError TypeError
+CBF(2) ~ AA(2).sqrt() TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CBF(2) ~ AA(2) TypeError TypeError TypeError TypeError True False | TypeError TypeError TypeError TypeError True False | TypeError TypeError TypeError TypeError
+CBF(2) ~ QQbar(-1).sqrt() TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CBF(2) ~ 1 + I in QQbar TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CBF(2) ~ a in K TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CBF(2) ~ K(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CBF(2) ~ b in L TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CBF(2) ~ L(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CBF(2) ~ i in M TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CBF(2) ~ M(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CBF(2) ~ c in P TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CBF(1, 1) ~ QQbar(2).sqrt() TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CBF(1, 1) ~ QQbar(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CBF(1, 1) ~ AA(2).sqrt() TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CBF(1, 1) ~ AA(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CBF(1, 1) ~ QQbar(-1).sqrt() TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CBF(1, 1) ~ 1 + I in QQbar TypeError TypeError TypeError TypeError True False | TypeError TypeError TypeError TypeError True False | TypeError TypeError TypeError TypeError
+CBF(1, 1) ~ a in K TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CBF(1, 1) ~ K(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CBF(1, 1) ~ b in L TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CBF(1, 1) ~ L(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CBF(1, 1) ~ i in M TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CBF(1, 1) ~ M(2) TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+CBF(1, 1) ~ c in P TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError False True | TypeError TypeError TypeError TypeError
+1 + 1*I 1 + 1*I False False True True True False
+1 + 1*I 1 + 2*I True False True False False True
+1 + 1*I 1 + 2.?*I False False True False False False
+1 + 1*I 1 + 3.?*I True False True False False True
+1 + 1*I 2 + 1*I True False True False False True
+1 + 1*I 2.? + 1*I False False False False False False
+1 + 1*I 2.? + 2*I False False False False False True
+1 + 1*I 3.? True False True False False True
+1 + 1*I 2.? False False False False False True
+1 + 1*I 3 + 2.?*I True False True False False True
+1 + 1*I 2 True False True False False True
+1 + 1*I 2.? False False False False False True
+1 + 1*I 3.? True False True False False True
+1 + 1*I 1 False True False True False True
+1 + 1*I 3 True False True False False True
+1 + 1*I 1 + 2*I True False True False False True
+1 + 1*I 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+1 + 1*I 2.000000000000000 TypeError TypeError TypeError TypeError False True
+1 + 1*I [+/- 2.01] TypeError TypeError TypeError TypeError False True
+1 + 1*I 1 False True False True False True
+1 + 1*I 2 True False True False False True
+1 + 1*I 3/2 True False True False False True
+1 + 1*I 1.732050807568878? True False True False False True
+1 + 1*I [-infinity .. 1.0000000000000000] False False False False False True
+1 + 1*I [1.0000000000000000 .. +infinity] + 1*I False False False False False False
+1 + 2*I 1 + 1*I False True False True False True
+1 + 2*I 1 + 2*I False False True True True False
+1 + 2*I 1 + 2.?*I False False False True False False
+1 + 2*I 1 + 3.?*I False False True False False False
+1 + 2*I 2 + 1*I True False True False False True
+1 + 2*I 2.? + 1*I False False False False False True
+1 + 2*I 2.? + 2*I False False False False False False
+1 + 2*I 3.? True False True False False True
+1 + 2*I 2.? False False False False False True
+1 + 2*I 3 + 2.?*I True False True False False True
+1 + 2*I 2 True False True False False True
+1 + 2*I 2.? False False False False False True
+1 + 2*I 3.? True False True False False True
+1 + 2*I 1 False True False True False True
+1 + 2*I 3 True False True False False True
+1 + 2*I 1 + 2*I False False True True True False
+1 + 2*I 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+1 + 2*I 2.000000000000000 TypeError TypeError TypeError TypeError False True
+1 + 2*I [+/- 2.01] TypeError TypeError TypeError TypeError False True
+1 + 2*I 1 False True False True False True
+1 + 2*I 2 True False True False False True
+1 + 2*I 3/2 True False True False False True
+1 + 2*I 1.732050807568878? True False True False False True
+1 + 2*I [-infinity .. 1.0000000000000000] False False False False False True
+1 + 2*I [1.0000000000000000 .. +infinity] + 1*I False False False False False True
+1 + 2.?*I 1 + 1*I False False False True False False
+1 + 2.?*I 1 + 2*I False False True False False False
+1 + 2.?*I 1 + 2.?*I False False False False False False
+1 + 2.?*I 1 + 3.?*I False False True False False False
+1 + 2.?*I 2 + 1*I True False True False False True
+1 + 2.?*I 2.? + 1*I False False False False False False
+1 + 2.?*I 2.? + 2*I False False False False False False
+1 + 2.?*I 3.? True False True False False True
+1 + 2.?*I 2.? False False False False False True
+1 + 2.?*I 3 + 2.?*I True False True False False True
+1 + 2.?*I 2 True False True False False True
+1 + 2.?*I 2.? False False False False False True
+1 + 2.?*I 3.? True False True False False True
+1 + 2.?*I 1 False True False True False True
+1 + 2.?*I 3 True False True False False True
+1 + 2.?*I 1 + 2*I False False True False False False
+1 + 2.?*I 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+1 + 2.?*I 2.000000000000000 TypeError TypeError TypeError TypeError False True
+1 + 2.?*I [+/- 2.01] TypeError TypeError TypeError TypeError False True
+1 + 2.?*I 1 False True False True False True
+1 + 2.?*I 2 True False True False False True
+1 + 2.?*I 3/2 True False True False False True
+1 + 2.?*I 1.732050807568878? True False True False False True
+1 + 2.?*I [-infinity .. 1.0000000000000000] False False False False False True
+1 + 2.?*I [1.0000000000000000 .. +infinity] + 1*I False False False False False False
+1 + 3.?*I 1 + 1*I False True False True False True
+1 + 3.?*I 1 + 2*I False False False True False False
+1 + 3.?*I 1 + 2.?*I False False False True False False
+1 + 3.?*I 1 + 3.?*I False False False False False False
+1 + 3.?*I 2 + 1*I True False True False False True
+1 + 3.?*I 2.? + 1*I False False False False False True
+1 + 3.?*I 2.? + 2*I False False False False False False
+1 + 3.?*I 3.? True False True False False True
+1 + 3.?*I 2.? False False False False False True
+1 + 3.?*I 3 + 2.?*I True False True False False True
+1 + 3.?*I 2 True False True False False True
+1 + 3.?*I 2.? False False False False False True
+1 + 3.?*I 3.? True False True False False True
+1 + 3.?*I 1 False True False True False True
+1 + 3.?*I 3 True False True False False True
+1 + 3.?*I 1 + 2*I False False False True False False
+1 + 3.?*I 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+1 + 3.?*I 2.000000000000000 TypeError TypeError TypeError TypeError False True
+1 + 3.?*I [+/- 2.01] TypeError TypeError TypeError TypeError False True
+1 + 3.?*I 1 False True False True False True
+1 + 3.?*I 2 True False True False False True
+1 + 3.?*I 3/2 True False True False False True
+1 + 3.?*I 1.732050807568878? True False True False False True
+1 + 3.?*I [-infinity .. 1.0000000000000000] False False False False False True
+1 + 3.?*I [1.0000000000000000 .. +infinity] + 1*I False False False False False True
+2 + 1*I 1 + 1*I False True False True False True
+2 + 1*I 1 + 2*I False True False True False True
+2 + 1*I 1 + 2.?*I False True False True False True
+2 + 1*I 1 + 3.?*I False True False True False True
+2 + 1*I 2 + 1*I False False True True True False
+2 + 1*I 2.? + 1*I False False False False False False
+2 + 1*I 2.? + 2*I False False False False False True
+2 + 1*I 3.? False False False False False True
+2 + 1*I 2.? False False False False False True
+2 + 1*I 3 + 2.?*I True False True False False True
+2 + 1*I 2 False True False True False True
+2 + 1*I 2.? False False False False False True
+2 + 1*I 3.? False False False False False True
+2 + 1*I 1 False True False True False True
+2 + 1*I 3 True False True False False True
+2 + 1*I 1 + 2*I False True False True False True
+2 + 1*I 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+2 + 1*I 2.000000000000000 TypeError TypeError TypeError TypeError False True
+2 + 1*I [+/- 2.01] TypeError TypeError TypeError TypeError False True
+2 + 1*I 1 False True False True False True
+2 + 1*I 2 False True False True False True
+2 + 1*I 3/2 False True False True False True
+2 + 1*I 1.732050807568878? False True False True False True
+2 + 1*I [-infinity .. 1.0000000000000000] False True False True False True
+2 + 1*I [1.0000000000000000 .. +infinity] + 1*I False False False False False False
+2.? + 1*I 1 + 1*I False False False False False False
+2.? + 1*I 1 + 2*I False False False False False True
+2.? + 1*I 1 + 2.?*I False False False False False False
+2.? + 1*I 1 + 3.?*I False False False False False True
+2.? + 1*I 2 + 1*I False False False False False False
+2.? + 1*I 2.? + 1*I False False False False False False
+2.? + 1*I 2.? + 2*I False False False False False True
+2.? + 1*I 3.? False False False False False True
+2.? + 1*I 2.? False False False False False True
+2.? + 1*I 3 + 2.?*I True False True False False True
+2.? + 1*I 2 False False False False False True
+2.? + 1*I 2.? False False False False False True
+2.? + 1*I 3.? False False False False False True
+2.? + 1*I 1 False False False False False True
+2.? + 1*I 3 True False True False False True
+2.? + 1*I 1 + 2*I False False False False False True
+2.? + 1*I 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+2.? + 1*I 2.000000000000000 TypeError TypeError TypeError TypeError False True
+2.? + 1*I [+/- 2.01] TypeError TypeError TypeError TypeError False True
+2.? + 1*I 1 False False False False False True
+2.? + 1*I 2 False False False False False True
+2.? + 1*I 3/2 False False False False False True
+2.? + 1*I 1.732050807568878? False False False False False True
+2.? + 1*I [-infinity .. 1.0000000000000000] False False False False False True
+2.? + 1*I [1.0000000000000000 .. +infinity] + 1*I False False False False False False
+2.? + 2*I 1 + 1*I False False False False False True
+2.? + 2*I 1 + 2*I False False False False False False
+2.? + 2*I 1 + 2.?*I False False False False False False
+2.? + 2*I 1 + 3.?*I False False False False False False
+2.? + 2*I 2 + 1*I False False False False False True
+2.? + 2*I 2.? + 1*I False False False False False True
+2.? + 2*I 2.? + 2*I False False False False False False
+2.? + 2*I 3.? False False False False False True
+2.? + 2*I 2.? False False False False False True
+2.? + 2*I 3 + 2.?*I True False True False False True
+2.? + 2*I 2 False False False False False True
+2.? + 2*I 2.? False False False False False True
+2.? + 2*I 3.? False False False False False True
+2.? + 2*I 1 False False False False False True
+2.? + 2*I 3 True False True False False True
+2.? + 2*I 1 + 2*I False False False False False False
+2.? + 2*I 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+2.? + 2*I 2.000000000000000 TypeError TypeError TypeError TypeError False True
+2.? + 2*I [+/- 2.01] TypeError TypeError TypeError TypeError False True
+2.? + 2*I 1 False False False False False True
+2.? + 2*I 2 False False False False False True
+2.? + 2*I 3/2 False False False False False True
+2.? + 2*I 1.732050807568878? False False False False False True
+2.? + 2*I [-infinity .. 1.0000000000000000] False False False False False True
+2.? + 2*I [1.0000000000000000 .. +infinity] + 1*I False False False False False True
+3.? 1 + 1*I False True False True False True
+3.? 1 + 2*I False True False True False True
+3.? 1 + 2.?*I False True False True False True
+3.? 1 + 3.?*I False True False True False True
+3.? 2 + 1*I False False False False False True
+3.? 2.? + 1*I False False False False False True
+3.? 2.? + 2*I False False False False False True
+3.? 3.? False False False False False False
+3.? 2.? False False False False False False
+3.? 3 + 2.?*I False False False False False True
+3.? 2 False False False False False False
+3.? 2.? False False False False False False
+3.? 3.? False False False False False False
+3.? 1 False True False True False True
+3.? 3 False False False False False False
+3.? 1 + 2*I False True False True False True
+3.? 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+3.? 2.000000000000000 TypeError TypeError TypeError TypeError False True
+3.? [+/- 2.01] TypeError TypeError TypeError TypeError False True
+3.? 1 False True False True False True
+3.? 2 False False False False False False
+3.? 3/2 False True False True False True
+3.? 1.732050807568878? False True False True False True
+3.? [-infinity .. 1.0000000000000000] False True False True False True
+3.? [1.0000000000000000 .. +infinity] + 1*I False False False False False True
+2.? 1 + 1*I False False False False False True
+2.? 1 + 2*I False False False False False True
+2.? 1 + 2.?*I False False False False False True
+2.? 1 + 3.?*I False False False False False True
+2.? 2 + 1*I False False False False False True
+2.? 2.? + 1*I False False False False False True
+2.? 2.? + 2*I False False False False False True
+2.? 3.? False False False False False False
+2.? 2.? False False False False False False
+2.? 3 + 2.?*I True False True False False True
+2.? 2 False False False False False False
+2.? 2.? False False False False False False
+2.? 3.? False False False False False False
+2.? 1 False False False False False False
+2.? 3 True False True False False True
+2.? 1 + 2*I False False False False False True
+2.? 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+2.? 2.000000000000000 TypeError TypeError TypeError TypeError False True
+2.? [+/- 2.01] TypeError TypeError TypeError TypeError False True
+2.? 1 False False False False False False
+2.? 2 False False False False False False
+2.? 3/2 False False False False False False
+2.? 1.732050807568878? False False False False False False
+2.? [-infinity .. 1.0000000000000000] False False False False False False
+2.? [1.0000000000000000 .. +infinity] + 1*I False False False False False True
+3 + 2.?*I 1 + 1*I False True False True False True
+3 + 2.?*I 1 + 2*I False True False True False True
+3 + 2.?*I 1 + 2.?*I False True False True False True
+3 + 2.?*I 1 + 3.?*I False True False True False True
+3 + 2.?*I 2 + 1*I False True False True False True
+3 + 2.?*I 2.? + 1*I False True False True False True
+3 + 2.?*I 2.? + 2*I False True False True False True
+3 + 2.?*I 3.? False False False False False True
+3 + 2.?*I 2.? False True False True False True
+3 + 2.?*I 3 + 2.?*I False False False False False False
+3 + 2.?*I 2 False True False True False True
+3 + 2.?*I 2.? False True False True False True
+3 + 2.?*I 3.? False False False False False True
+3 + 2.?*I 1 False True False True False True
+3 + 2.?*I 3 False True False True False True
+3 + 2.?*I 1 + 2*I False True False True False True
+3 + 2.?*I 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+3 + 2.?*I 2.000000000000000 TypeError TypeError TypeError TypeError False True
+3 + 2.?*I [+/- 2.01] TypeError TypeError TypeError TypeError False True
+3 + 2.?*I 1 False True False True False True
+3 + 2.?*I 2 False True False True False True
+3 + 2.?*I 3/2 False True False True False True
+3 + 2.?*I 1.732050807568878? False True False True False True
+3 + 2.?*I [-infinity .. 1.0000000000000000] False True False True False True
+3 + 2.?*I [1.0000000000000000 .. +infinity] + 1*I False False False False False False
+2 1 + 1*I False True False True False True
+2 1 + 2*I False True False True False True
+2 1 + 2.?*I False True False True False True
+2 1 + 3.?*I False True False True False True
+2 2 + 1*I True False True False False True
+2 2.? + 1*I False False False False False True
+2 2.? + 2*I False False False False False True
+2 3.? False False False False False False
+2 2.? False False False False False False
+2 3 + 2.?*I True False True False False True
+2 2 False False True True True False
+2 2.? False False False False False False
+2 3.? False False False False False False
+2 1 False True False True False True
+2 3 True False True False False True
+2 1 + 2*I False True False True False True
+2 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+2 2.000000000000000 TypeError TypeError TypeError TypeError False True
+2 [+/- 2.01] TypeError TypeError TypeError TypeError False True
+2 1 False True False True False True
+2 2 False False True True True False
+2 3/2 False True False True False True
+2 1.732050807568878? False True False True False True
+2 [-infinity .. 1.0000000000000000] False True False True False True
+2 [1.0000000000000000 .. +infinity] + 1*I False False False False False True
+2.? 1 + 1*I False False False False False True
+2.? 1 + 2*I False False False False False True
+2.? 1 + 2.?*I False False False False False True
+2.? 1 + 3.?*I False False False False False True
+2.? 2 + 1*I False False False False False True
+2.? 2.? + 1*I False False False False False True
+2.? 2.? + 2*I False False False False False True
+2.? 3.? False False False False False False
+2.? 2.? False False False False False False
+2.? 3 + 2.?*I True False True False False True
+2.? 2 False False False False False False
+2.? 2.? False False False False False False
+2.? 3.? False False True False False False
+2.? 1 False False False True False False
+2.? 3 True False True False False True
+2.? 1 + 2*I False False False False False True
+2.? 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+2.? 2.000000000000000 TypeError TypeError TypeError TypeError False True
+2.? [+/- 2.01] TypeError TypeError TypeError TypeError False True
+2.? 1 False False False True False False
+2.? 2 False False True False False False
+2.? 3/2 False False False False False False
+2.? 1.732050807568878? False False False False False False
+2.? [-infinity .. 1.0000000000000000] False False False True False False
+2.? [1.0000000000000000 .. +infinity] + 1*I False False False False False True
+3.? 1 + 1*I False True False True False True
+3.? 1 + 2*I False True False True False True
+3.? 1 + 2.?*I False True False True False True
+3.? 1 + 3.?*I False True False True False True
+3.? 2 + 1*I False False False False False True
+3.? 2.? + 1*I False False False False False True
+3.? 2.? + 2*I False False False False False True
+3.? 3.? False False False False False False
+3.? 2.? False False False False False False
+3.? 3 + 2.?*I False False False False False True
+3.? 2 False False False False False False
+3.? 2.? False False False True False False
+3.? 3.? False False False False False False
+3.? 1 False True False True False True
+3.? 3 False False True False False False
+3.? 1 + 2*I False True False True False True
+3.? 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+3.? 2.000000000000000 TypeError TypeError TypeError TypeError False True
+3.? [+/- 2.01] TypeError TypeError TypeError TypeError False True
+3.? 1 False True False True False True
+3.? 2 False False False True False False
+3.? 3/2 False True False True False True
+3.? 1.732050807568878? False True False True False True
+3.? [-infinity .. 1.0000000000000000] False True False True False True
+3.? [1.0000000000000000 .. +infinity] + 1*I False False False False False True
+1 1 + 1*I True False True False False True
+1 1 + 2*I True False True False False True
+1 1 + 2.?*I True False True False False True
+1 1 + 3.?*I True False True False False True
+1 2 + 1*I True False True False False True
+1 2.? + 1*I False False False False False True
+1 2.? + 2*I False False False False False True
+1 3.? True False True False False True
+1 2.? False False False False False False
+1 3 + 2.?*I True False True False False True
+1 2 True False True False False True
+1 2.? False False True False False False
+1 3.? True False True False False True
+1 1 False False True True True False
+1 3 True False True False False True
+1 1 + 2*I True False True False False True
+1 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+1 2.000000000000000 TypeError TypeError TypeError TypeError False True
+1 [+/- 2.01] TypeError TypeError TypeError TypeError False True
+1 1 False False True True True False
+1 2 True False True False False True
+1 3/2 True False True False False True
+1 1.732050807568878? True False True False False True
+1 [-infinity .. 1.0000000000000000] False False False True False False
+1 [1.0000000000000000 .. +infinity] + 1*I False False False False False True
+3 1 + 1*I False True False True False True
+3 1 + 2*I False True False True False True
+3 1 + 2.?*I False True False True False True
+3 1 + 3.?*I False True False True False True
+3 2 + 1*I False True False True False True
+3 2.? + 1*I False True False True False True
+3 2.? + 2*I False True False True False True
+3 3.? False False False False False False
+3 2.? False True False True False True
+3 3 + 2.?*I True False True False False True
+3 2 False True False True False True
+3 2.? False True False True False True
+3 3.? False False False True False False
+3 1 False True False True False True
+3 3 False False True True True False
+3 1 + 2*I False True False True False True
+3 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+3 2.000000000000000 TypeError TypeError TypeError TypeError False True
+3 [+/- 2.01] TypeError TypeError TypeError TypeError False True
+3 1 False True False True False True
+3 2 False True False True False True
+3 3/2 False True False True False True
+3 1.732050807568878? False True False True False True
+3 [-infinity .. 1.0000000000000000] False True False True False True
+3 [1.0000000000000000 .. +infinity] + 1*I False False False False False True
+1 + 2*I 1 + 1*I False True False True False True
+1 + 2*I 1 + 2*I False False True True True False
+1 + 2*I 1 + 2.?*I False False False True False False
+1 + 2*I 1 + 3.?*I False False True False False False
+1 + 2*I 2 + 1*I True False True False False True
+1 + 2*I 2.? + 1*I False False False False False True
+1 + 2*I 2.? + 2*I False False False False False False
+1 + 2*I 3.? True False True False False True
+1 + 2*I 2.? False False False False False True
+1 + 2*I 3 + 2.?*I True False True False False True
+1 + 2*I 2 True False True False False True
+1 + 2*I 2.? False False False False False True
+1 + 2*I 3.? True False True False False True
+1 + 2*I 1 False True False True False True
+1 + 2*I 3 True False True False False True
+1 + 2*I 1 + 2*I False False True True True False
+1 + 2*I 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+1 + 2*I 2.000000000000000 TypeError TypeError TypeError TypeError False True
+1 + 2*I [+/- 2.01] TypeError TypeError TypeError TypeError False True
+1 + 2*I 1 False True False True False True
+1 + 2*I 2 True False True False False True
+1 + 2*I 3/2 True False True False False True
+1 + 2*I 1.732050807568878? True False True False False True
+1 + 2*I [-infinity .. 1.0000000000000000] False False False False False True
+1 + 2*I [1.0000000000000000 .. +infinity] + 1*I False False False False False True
+1.000000000000000 + 1.000000000000000*I 1 + 1*I TypeError TypeError TypeError TypeError False True
+1.000000000000000 + 1.000000000000000*I 1 + 2*I TypeError TypeError TypeError TypeError False True
+1.000000000000000 + 1.000000000000000*I 1 + 2.?*I TypeError TypeError TypeError TypeError False True
+1.000000000000000 + 1.000000000000000*I 1 + 3.?*I TypeError TypeError TypeError TypeError False True
+1.000000000000000 + 1.000000000000000*I 2 + 1*I TypeError TypeError TypeError TypeError False True
+1.000000000000000 + 1.000000000000000*I 2.? + 1*I TypeError TypeError TypeError TypeError False True
+1.000000000000000 + 1.000000000000000*I 2.? + 2*I TypeError TypeError TypeError TypeError False True
+1.000000000000000 + 1.000000000000000*I 3.? TypeError TypeError TypeError TypeError False True
+1.000000000000000 + 1.000000000000000*I 2.? TypeError TypeError TypeError TypeError False True
+1.000000000000000 + 1.000000000000000*I 3 + 2.?*I TypeError TypeError TypeError TypeError False True
+1.000000000000000 + 1.000000000000000*I 2 TypeError TypeError TypeError TypeError False True
+1.000000000000000 + 1.000000000000000*I 2.? TypeError TypeError TypeError TypeError False True
+1.000000000000000 + 1.000000000000000*I 3.? TypeError TypeError TypeError TypeError False True
+1.000000000000000 + 1.000000000000000*I 1 TypeError TypeError TypeError TypeError False True
+1.000000000000000 + 1.000000000000000*I 3 TypeError TypeError TypeError TypeError False True
+1.000000000000000 + 1.000000000000000*I 1 + 2*I TypeError TypeError TypeError TypeError False True
+1.000000000000000 + 1.000000000000000*I 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError True False
+1.000000000000000 + 1.000000000000000*I 2.000000000000000 TypeError TypeError TypeError TypeError False True
+1.000000000000000 + 1.000000000000000*I [+/- 2.01] TypeError TypeError TypeError TypeError False True
+1.000000000000000 + 1.000000000000000*I 1 TypeError TypeError TypeError TypeError False True
+1.000000000000000 + 1.000000000000000*I 2 TypeError TypeError TypeError TypeError False True
+1.000000000000000 + 1.000000000000000*I 3/2 TypeError TypeError TypeError TypeError False True
+1.000000000000000 + 1.000000000000000*I 1.732050807568878? TypeError TypeError TypeError TypeError False True
+1.000000000000000 + 1.000000000000000*I [-infinity .. 1.0000000000000000] TypeError TypeError TypeError TypeError False True
+1.000000000000000 + 1.000000000000000*I [1.0000000000000000 .. +infinity] + 1*I TypeError TypeError TypeError TypeError False True
+2.000000000000000 1 + 1*I TypeError TypeError TypeError TypeError False True
+2.000000000000000 1 + 2*I TypeError TypeError TypeError TypeError False True
+2.000000000000000 1 + 2.?*I TypeError TypeError TypeError TypeError False True
+2.000000000000000 1 + 3.?*I TypeError TypeError TypeError TypeError False True
+2.000000000000000 2 + 1*I TypeError TypeError TypeError TypeError False True
+2.000000000000000 2.? + 1*I TypeError TypeError TypeError TypeError False True
+2.000000000000000 2.? + 2*I TypeError TypeError TypeError TypeError False True
+2.000000000000000 3.? TypeError TypeError TypeError TypeError False True
+2.000000000000000 2.? TypeError TypeError TypeError TypeError False True
+2.000000000000000 3 + 2.?*I TypeError TypeError TypeError TypeError False True
+2.000000000000000 2 TypeError TypeError TypeError TypeError False True
+2.000000000000000 2.? TypeError TypeError TypeError TypeError False True
+2.000000000000000 3.? TypeError TypeError TypeError TypeError False True
+2.000000000000000 1 TypeError TypeError TypeError TypeError False True
+2.000000000000000 3 TypeError TypeError TypeError TypeError False True
+2.000000000000000 1 + 2*I TypeError TypeError TypeError TypeError False True
+2.000000000000000 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+2.000000000000000 2.000000000000000 False False True True True False
+2.000000000000000 [+/- 2.01] False False False False False False
+2.000000000000000 1 False True False True False True
+2.000000000000000 2 False False True True True False
+2.000000000000000 3/2 False True False True False True
+2.000000000000000 1.732050807568878? False True False True False True
+2.000000000000000 [-infinity .. 1.0000000000000000] TypeError TypeError TypeError TypeError False True
+2.000000000000000 [1.0000000000000000 .. +infinity] + 1*I TypeError TypeError TypeError TypeError False True
+[+/- 2.01] 1 + 1*I TypeError TypeError TypeError TypeError False True
+[+/- 2.01] 1 + 2*I TypeError TypeError TypeError TypeError False True
+[+/- 2.01] 1 + 2.?*I TypeError TypeError TypeError TypeError False True
+[+/- 2.01] 1 + 3.?*I TypeError TypeError TypeError TypeError False True
+[+/- 2.01] 2 + 1*I TypeError TypeError TypeError TypeError False True
+[+/- 2.01] 2.? + 1*I TypeError TypeError TypeError TypeError False True
+[+/- 2.01] 2.? + 2*I TypeError TypeError TypeError TypeError False True
+[+/- 2.01] 3.? TypeError TypeError TypeError TypeError False True
+[+/- 2.01] 2.? TypeError TypeError TypeError TypeError False True
+[+/- 2.01] 3 + 2.?*I TypeError TypeError TypeError TypeError False True
+[+/- 2.01] 2 TypeError TypeError TypeError TypeError False True
+[+/- 2.01] 2.? TypeError TypeError TypeError TypeError False True
+[+/- 2.01] 3.? TypeError TypeError TypeError TypeError False True
+[+/- 2.01] 1 TypeError TypeError TypeError TypeError False True
+[+/- 2.01] 3 TypeError TypeError TypeError TypeError False True
+[+/- 2.01] 1 + 2*I TypeError TypeError TypeError TypeError False True
+[+/- 2.01] 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+[+/- 2.01] 2.000000000000000 False False False False False False
+[+/- 2.01] [+/- 2.01] False False False False False False
+[+/- 2.01] 1 False False False False False False
+[+/- 2.01] 2 False False False False False False
+[+/- 2.01] 3/2 False False False False False False
+[+/- 2.01] 1.732050807568878? False False False False False False
+[+/- 2.01] [-infinity .. 1.0000000000000000] TypeError TypeError TypeError TypeError False True
+[+/- 2.01] [1.0000000000000000 .. +infinity] + 1*I TypeError TypeError TypeError TypeError False True
+1 1 + 1*I True False True False False True
+1 1 + 2*I True False True False False True
+1 1 + 2.?*I True False True False False True
+1 1 + 3.?*I True False True False False True
+1 2 + 1*I True False True False False True
+1 2.? + 1*I False False False False False True
+1 2.? + 2*I False False False False False True
+1 3.? True False True False False True
+1 2.? False False False False False False
+1 3 + 2.?*I True False True False False True
+1 2 True False True False False True
+1 2.? False False True False False False
+1 3.? True False True False False True
+1 1 False False True True True False
+1 3 True False True False False True
+1 1 + 2*I True False True False False True
+1 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+1 2.000000000000000 True False True False False True
+1 [+/- 2.01] False False False False False False
+1 1 False False True True True False
+1 2 True False True False False True
+1 3/2 True False True False False True
+1 1.732050807568878? True False True False False True
+1 [-infinity .. 1.0000000000000000] False False False True False False
+1 [1.0000000000000000 .. +infinity] + 1*I False False False False False True
+2 1 + 1*I False True False True False True
+2 1 + 2*I False True False True False True
+2 1 + 2.?*I False True False True False True
+2 1 + 3.?*I False True False True False True
+2 2 + 1*I True False True False False True
+2 2.? + 1*I False False False False False True
+2 2.? + 2*I False False False False False True
+2 3.? False False False False False False
+2 2.? False False False False False False
+2 3 + 2.?*I True False True False False True
+2 2 False False True True True False
+2 2.? False False False True False False
+2 3.? False False True False False False
+2 1 False True False True False True
+2 3 True False True False False True
+2 1 + 2*I False True False True False True
+2 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+2 2.000000000000000 False False True True True False
+2 [+/- 2.01] False False False False False False
+2 1 False True False True False True
+2 2 False False True True True False
+2 3/2 False True False True False True
+2 1.732050807568878? False True False True False True
+2 [-infinity .. 1.0000000000000000] False True False True False True
+2 [1.0000000000000000 .. +infinity] + 1*I False False False False False True
+3/2 1 + 1*I False True False True False True
+3/2 1 + 2*I False True False True False True
+3/2 1 + 2.?*I False True False True False True
+3/2 1 + 3.?*I False True False True False True
+3/2 2 + 1*I True False True False False True
+3/2 2.? + 1*I False False False False False True
+3/2 2.? + 2*I False False False False False True
+3/2 3.? True False True False False True
+3/2 2.? False False False False False False
+3/2 3 + 2.?*I True False True False False True
+3/2 2 True False True False False True
+3/2 2.? False False False False False False
+3/2 3.? True False True False False True
+3/2 1 False True False True False True
+3/2 3 True False True False False True
+3/2 1 + 2*I False True False True False True
+3/2 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+3/2 2.000000000000000 True False True False False True
+3/2 [+/- 2.01] False False False False False False
+3/2 1 False True False True False True
+3/2 2 True False True False False True
+3/2 3/2 False False True True True False
+3/2 1.732050807568878? True False True False False True
+3/2 [-infinity .. 1.0000000000000000] False True False True False True
+3/2 [1.0000000000000000 .. +infinity] + 1*I False False False False False True
+1.732050807568878? 1 + 1*I False True False True False True
+1.732050807568878? 1 + 2*I False True False True False True
+1.732050807568878? 1 + 2.?*I False True False True False True
+1.732050807568878? 1 + 3.?*I False True False True False True
+1.732050807568878? 2 + 1*I True False True False False True
+1.732050807568878? 2.? + 1*I False False False False False True
+1.732050807568878? 2.? + 2*I False False False False False True
+1.732050807568878? 3.? True False True False False True
+1.732050807568878? 2.? False False False False False False
+1.732050807568878? 3 + 2.?*I True False True False False True
+1.732050807568878? 2 True False True False False True
+1.732050807568878? 2.? False False False False False False
+1.732050807568878? 3.? True False True False False True
+1.732050807568878? 1 False True False True False True
+1.732050807568878? 3 True False True False False True
+1.732050807568878? 1 + 2*I False True False True False True
+1.732050807568878? 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+1.732050807568878? 2.000000000000000 True False True False False True
+1.732050807568878? [+/- 2.01] False False False False False False
+1.732050807568878? 1 False True False True False True
+1.732050807568878? 2 True False True False False True
+1.732050807568878? 3/2 False True False True False True
+1.732050807568878? 1.732050807568878? False False True True True False
+1.732050807568878? [-infinity .. 1.0000000000000000] False True False True False True
+1.732050807568878? [1.0000000000000000 .. +infinity] + 1*I False False False False False True
+[-infinity .. 1.0000000000000000] 1 + 1*I False False False False False True
+[-infinity .. 1.0000000000000000] 1 + 2*I False False False False False True
+[-infinity .. 1.0000000000000000] 1 + 2.?*I False False False False False True
+[-infinity .. 1.0000000000000000] 1 + 3.?*I False False False False False True
+[-infinity .. 1.0000000000000000] 2 + 1*I True False True False False True
+[-infinity .. 1.0000000000000000] 2.? + 1*I False False False False False True
+[-infinity .. 1.0000000000000000] 2.? + 2*I False False False False False True
+[-infinity .. 1.0000000000000000] 3.? True False True False False True
+[-infinity .. 1.0000000000000000] 2.? False False False False False False
+[-infinity .. 1.0000000000000000] 3 + 2.?*I True False True False False True
+[-infinity .. 1.0000000000000000] 2 True False True False False True
+[-infinity .. 1.0000000000000000] 2.? False False True False False False
+[-infinity .. 1.0000000000000000] 3.? True False True False False True
+[-infinity .. 1.0000000000000000] 1 False False True False False False
+[-infinity .. 1.0000000000000000] 3 True False True False False True
+[-infinity .. 1.0000000000000000] 1 + 2*I False False False False False True
+[-infinity .. 1.0000000000000000] 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+[-infinity .. 1.0000000000000000] 2.000000000000000 TypeError TypeError TypeError TypeError False True
+[-infinity .. 1.0000000000000000] [+/- 2.01] TypeError TypeError TypeError TypeError False True
+[-infinity .. 1.0000000000000000] 1 False False True False False False
+[-infinity .. 1.0000000000000000] 2 True False True False False True
+[-infinity .. 1.0000000000000000] 3/2 True False True False False True
+[-infinity .. 1.0000000000000000] 1.732050807568878? True False True False False True
+[-infinity .. 1.0000000000000000] [-infinity .. 1.0000000000000000] False False False False False False
+[-infinity .. 1.0000000000000000] [1.0000000000000000 .. +infinity] + 1*I False False False False False True
+[1.0000000000000000 .. +infinity] + 1*I 1 + 1*I False False False False False False
+[1.0000000000000000 .. +infinity] + 1*I 1 + 2*I False False False False False True
+[1.0000000000000000 .. +infinity] + 1*I 1 + 2.?*I False False False False False False
+[1.0000000000000000 .. +infinity] + 1*I 1 + 3.?*I False False False False False True
+[1.0000000000000000 .. +infinity] + 1*I 2 + 1*I False False False False False False
+[1.0000000000000000 .. +infinity] + 1*I 2.? + 1*I False False False False False False
+[1.0000000000000000 .. +infinity] + 1*I 2.? + 2*I False False False False False True
+[1.0000000000000000 .. +infinity] + 1*I 3.? False False False False False True
+[1.0000000000000000 .. +infinity] + 1*I 2.? False False False False False True
+[1.0000000000000000 .. +infinity] + 1*I 3 + 2.?*I False False False False False False
+[1.0000000000000000 .. +infinity] + 1*I 2 False False False False False True
+[1.0000000000000000 .. +infinity] + 1*I 2.? False False False False False True
+[1.0000000000000000 .. +infinity] + 1*I 3.? False False False False False True
+[1.0000000000000000 .. +infinity] + 1*I 1 False False False False False True
+[1.0000000000000000 .. +infinity] + 1*I 3 False False False False False True
+[1.0000000000000000 .. +infinity] + 1*I 1 + 2*I False False False False False True
+[1.0000000000000000 .. +infinity] + 1*I 1.000000000000000 + 1.000000000000000*I TypeError TypeError TypeError TypeError False True
+[1.0000000000000000 .. +infinity] + 1*I 2.000000000000000 TypeError TypeError TypeError TypeError False True
+[1.0000000000000000 .. +infinity] + 1*I [+/- 2.01] TypeError TypeError TypeError TypeError False True
+[1.0000000000000000 .. +infinity] + 1*I 1 False False False False False True
+[1.0000000000000000 .. +infinity] + 1*I 2 False False False False False True
+[1.0000000000000000 .. +infinity] + 1*I 3/2 False False False False False True
+[1.0000000000000000 .. +infinity] + 1*I 1.732050807568878? False False False False False True
+[1.0000000000000000 .. +infinity] + 1*I [-infinity .. 1.0000000000000000] False False False False False True
+[1.0000000000000000 .. +infinity] + 1*I [1.0000000000000000 .. +infinity] + 1*I False False False False False False
+[0, 1/2, 1 + 2*I, 1 + 3*I, 1.414213562373095?, 2 + 1*I] 2 + 1*I [I, 1.414213562373095?, 3.141592653589794?]

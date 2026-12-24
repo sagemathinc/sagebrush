@@ -13,6 +13,7 @@ import re as _re
 from fractions import Fraction as _Fraction
 import sys as _sys
 import _display_budget
+from _sage_real import _Enclosure, _EnclosureAtom
 from _display_budget import _charge
 
 try:  # the CPython package
@@ -302,6 +303,9 @@ def _expr(v):
     """v as an Expression (SR(v)); TypeError if it has no symbolic form."""
     if isinstance(v, Expression):
         return v
+    if isinstance(v, _Enclosure):
+        from _sage_expr_enclosure import _EnclosureExpression
+        return _EnclosureExpression(v)
     if isinstance(v, str):
         # (Python's whitespace is a space here, as in Sage: U+001C-U+001F and U+00A0 too)
         e = Expression(_call("parse", v if v.isprintable() else "".join([" " if c.isspace() else c for c in v]))[0])
@@ -1033,6 +1037,19 @@ class Expression:
     def _bin(self, op, other, rev=False):
         if type(other).__name__ == "_TowerPolynomial" and other.base_ring() is SR_parent:
             return NotImplemented
+        if isinstance(other, _Enclosure) and self is I:
+            # The distinguished imaginary unit promotes to the complex
+            # field. Explicit SR(I) participates as a symbolic constant.
+            if op != "pow":
+                return NotImplemented
+            from _sage_expr_enclosure import _enclosure_power
+            a, b = other._pair(self)
+            return _enclosure_power(a, b) if rev else _enclosure_power(b, a)
+        if op == "pow" and isinstance(other, _Enclosure):
+            from _sage_expr_enclosure import _Bare
+            return _Bare(other)._bin(op, self, not rev)
+        if isinstance(other, (_Enclosure, _EnclosureAtom)):
+            return _expr(other)._bin(op, self, not rev)
         if type(other).__name__ == "PolynomialInexact" and self._s == "z0/1;1/1;":
             # (I with a polynomial over an inexact field is over its complex field:
             # I*t in RR[t] is in CC[t], as Sage)
@@ -1093,6 +1110,11 @@ class Expression:
     # --- relations: x == 2 is an equation; bool() decides it
     def _rel(self, op, other, left=False):
         """The relation self op other (other op self if left)."""
+        if isinstance(other, _Enclosure) and self is I:
+            return NotImplemented
+        if isinstance(other, (_Enclosure, _EnclosureAtom)):
+            from _sage_expr_enclosure import _EnclosureRelation
+            return _EnclosureRelation(op, _expr(other), self) if left else _EnclosureRelation(op, self, _expr(other))
         if op not in ("==", "!=") and _algebraic(other) and (not other._is_real() or _nonreal_algebraic(self)):
             # (an order with a non-real element of QQbar, on either side, is
             # QQbar's own, as before it converted: SR(2) > QQbar(I) and
@@ -3623,6 +3645,8 @@ class _SymbolicRing:
             sage: SR(AA(2).sqrt()*AA['a,b'].gen())
             1.414213562373095?*a
         """
+        if v is I:
+            return Expression(v._s)
         # A decimal literal keeps its digits for subsequent conversion to QQ.
         if type(v) is complex or (isinstance(v, float) and type(v).__name__ == "_RealLiteral"):
             return _ObjectExpression(v)
@@ -5921,13 +5945,18 @@ def _function(name, numeric=None, cnumeric=None):
             if cc:
                 return _cc_function(name, args, r)
             return r
-        if len(args) == 1 and not kw and type(args[0]).__name__ in ("RealNumberMP", "ComplexNumberMP"):
+        if len(args) == 1 and not kw and type(args[0]).__name__ in (
+                "RealNumberMP", "ComplexNumberMP", "RealIntervalElement", "RealBall", "_ComplexInterval", "_ComplexBall"):
             # an element of RealField(p) alone: its own method, in its field
             # or its complex field, as Sage (log(RealField(100)(-2)) is
             # ComplexField(100)'s), not the symbolic ring's
             h = getattr(args[0], name, None)
             if h is not None:
                 return h()
+        if len(args) == 1 and not kw and isinstance(args[0], _EnclosureAtom):
+            v = args[0]._elementary(name)
+            if v is not None:
+                return v
         try:
             ss = [_expr(a)._s for a in args]
         except TypeError:
@@ -6927,6 +6956,8 @@ def log(v, b=None, base=None):
         b = base
     if b is None:
         return _log1(v)
+    if type(v).__name__ == "RealIntervalElement":
+        return v.log(b)
     if isinstance(v, int) and isinstance(b, int) and v > 0 and b > 1:
         # exact when v is a power of b (Sage: log(8, 2) = 3)
         k, t = 0, 1

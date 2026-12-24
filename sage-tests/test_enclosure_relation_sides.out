@@ -1,0 +1,375 @@
+True True True True
+0 == 2 | 2 == 0 | False False
+0 != 2 | 2 != 0 | True True
+0 < 2 | 2 < 0 | True False
+0 <= 2 | 2 <= 0 | True False
+0 > 2 | 2 > 0 | False True
+0 >= 2 | 2 >= 0 | False True
+1 == 2 | 2 == 1 | False False
+1 != 2 | 2 != 1 | True True
+1 < 2 | 2 < 1 | True False
+1 <= 2 | 2 <= 1 | True False
+1 > 2 | 2 > 1 | False True
+1 >= 2 | 2 >= 1 | False True
+2 == 2 | 2 == 2 | True True
+2 != 2 | 2 != 2 | False False
+2 < 2 | 2 < 2 | False False
+2 <= 2 | 2 <= 2 | True True
+2 > 2 | 2 > 2 | False False
+2 >= 2 | 2 >= 2 | True True
+3 == 2 | 2 == 3 | False False
+3 != 2 | 2 != 3 | True True
+3 < 2 | 2 < 3 | False True
+3 <= 2 | 2 <= 3 | False True
+3 > 2 | 2 > 3 | True False
+3 >= 2 | 2 >= 3 | True False
+(5/2) == 2 | 2 == (5/2) | False False
+(5/2) != 2 | 2 != (5/2) | True True
+(5/2) < 2 | 2 < (5/2) | False True
+(5/2) <= 2 | 2 <= (5/2) | False True
+(5/2) > 2 | 2 > (5/2) | True False
+(5/2) >= 2 | 2 >= (5/2) | True False
+2.00000000000000 == 2 | 2 == 2.00000000000000 | TypeError TypeError
+2.00000000000000 != 2 | 2 != 2.00000000000000 | TypeError TypeError
+2.00000000000000 < 2 | 2 < 2.00000000000000 | TypeError TypeError
+2.00000000000000 <= 2 | 2 <= 2.00000000000000 | TypeError TypeError
+2.00000000000000 > 2 | 2 > 2.00000000000000 | TypeError TypeError
+2.00000000000000 >= 2 | 2 >= 2.00000000000000 | TypeError TypeError
+pi == 2 | 2 == pi | False False
+pi != 2 | 2 != pi | True True
+pi < 2 | 2 < pi | False True
+pi <= 2 | 2 <= pi | False True
+pi > 2 | 2 > pi | True False
+pi >= 2 | 2 >= pi | True False
+sqrt(2) == 2 | 2 == sqrt(2) | False False
+sqrt(2) != 2 | 2 != sqrt(2) | True True
+sqrt(2) < 2 | 2 < sqrt(2) | True False
+sqrt(2) <= 2 | 2 <= sqrt(2) | True False
+sqrt(2) > 2 | 2 > sqrt(2) | False True
+sqrt(2) >= 2 | 2 >= sqrt(2) | False True
+0 == 4.? | 4.? == 0 | False False
+0 != 4.? | 4.? != 0 | True True
+0 < 4.? | 4.? < 0 | True False
+0 <= 4.? | 4.? <= 0 | True False
+0 > 4.? | 4.? > 0 | False True
+0 >= 4.? | 4.? >= 0 | False True
+1 == 4.? | 4.? == 1 | False False
+1 != 4.? | 4.? != 1 | True True
+1 < 4.? | 4.? < 1 | True False
+1 <= 4.? | 4.? <= 1 | True False
+1 > 4.? | 4.? > 1 | False True
+1 >= 4.? | 4.? >= 1 | False True
+2 == 4.? | 4.? == 2 | False False
+2 != 4.? | 4.? != 2 | True True
+2 < 4.? | 4.? < 2 | True False
+2 <= 4.? | 4.? <= 2 | True False
+2 > 4.? | 4.? > 2 | False True
+2 >= 4.? | 4.? >= 2 | False True
+3 == 4.? | 4.? == 3 | TypeError TypeError
+3 != 4.? | 4.? != 3 | True True
+3 < 4.? | 4.? < 3 | TypeError False
+3 <= 4.? | 4.? <= 3 | True TypeError
+3 > 4.? | 4.? > 3 | False TypeError
+3 >= 4.? | 4.? >= 3 | TypeError True
+(5/2) == 4.? | 4.? == (5/2) | False False
+(5/2) != 4.? | 4.? != (5/2) | True True
+(5/2) < 4.? | 4.? < (5/2) | True False
+(5/2) <= 4.? | 4.? <= (5/2) | True False
+(5/2) > 4.? | 4.? > (5/2) | False True
+(5/2) >= 4.? | 4.? >= (5/2) | False True
+2.00000000000000 == 4.? | 4.? == 2.00000000000000 | TypeError TypeError
+2.00000000000000 != 4.? | 4.? != 2.00000000000000 | TypeError TypeError
+2.00000000000000 < 4.? | 4.? < 2.00000000000000 | TypeError TypeError
+2.00000000000000 <= 4.? | 4.? <= 2.00000000000000 | TypeError TypeError
+2.00000000000000 > 4.? | 4.? > 2.00000000000000 | TypeError TypeError
+2.00000000000000 >= 4.? | 4.? >= 2.00000000000000 | TypeError TypeError
+pi == 4.? | 4.? == pi | TypeError TypeError
+pi != 4.? | 4.? != pi | TypeError TypeError
+pi < 4.? | 4.? < pi | TypeError TypeError
+pi <= 4.? | 4.? <= pi | TypeError TypeError
+pi > 4.? | 4.? > pi | TypeError TypeError
+pi >= 4.? | 4.? >= pi | TypeError TypeError
+sqrt(2) == 4.? | 4.? == sqrt(2) | False False
+sqrt(2) != 4.? | 4.? != sqrt(2) | True True
+sqrt(2) < 4.? | 4.? < sqrt(2) | True False
+sqrt(2) <= 4.? | 4.? <= sqrt(2) | True False
+sqrt(2) > 4.? | 4.? > sqrt(2) | False True
+sqrt(2) >= 4.? | 4.? >= sqrt(2) | False True
+0 == 2.000000000000000 | 2.000000000000000 == 0 | False False
+0 != 2.000000000000000 | 2.000000000000000 != 0 | True True
+0 < 2.000000000000000 | 2.000000000000000 < 0 | True False
+0 <= 2.000000000000000 | 2.000000000000000 <= 0 | True False
+0 > 2.000000000000000 | 2.000000000000000 > 0 | False True
+0 >= 2.000000000000000 | 2.000000000000000 >= 0 | False True
+1 == 2.000000000000000 | 2.000000000000000 == 1 | False False
+1 != 2.000000000000000 | 2.000000000000000 != 1 | True True
+1 < 2.000000000000000 | 2.000000000000000 < 1 | True False
+1 <= 2.000000000000000 | 2.000000000000000 <= 1 | True False
+1 > 2.000000000000000 | 2.000000000000000 > 1 | False True
+1 >= 2.000000000000000 | 2.000000000000000 >= 1 | False True
+2 == 2.000000000000000 | 2.000000000000000 == 2 | True True
+2 != 2.000000000000000 | 2.000000000000000 != 2 | False False
+2 < 2.000000000000000 | 2.000000000000000 < 2 | False False
+2 <= 2.000000000000000 | 2.000000000000000 <= 2 | True True
+2 > 2.000000000000000 | 2.000000000000000 > 2 | False False
+2 >= 2.000000000000000 | 2.000000000000000 >= 2 | True True
+3 == 2.000000000000000 | 2.000000000000000 == 3 | False False
+3 != 2.000000000000000 | 2.000000000000000 != 3 | True True
+3 < 2.000000000000000 | 2.000000000000000 < 3 | False True
+3 <= 2.000000000000000 | 2.000000000000000 <= 3 | False True
+3 > 2.000000000000000 | 2.000000000000000 > 3 | True False
+3 >= 2.000000000000000 | 2.000000000000000 >= 3 | True False
+(5/2) == 2.000000000000000 | 2.000000000000000 == (5/2) | False False
+(5/2) != 2.000000000000000 | 2.000000000000000 != (5/2) | True True
+(5/2) < 2.000000000000000 | 2.000000000000000 < (5/2) | False True
+(5/2) <= 2.000000000000000 | 2.000000000000000 <= (5/2) | False True
+(5/2) > 2.000000000000000 | 2.000000000000000 > (5/2) | True False
+(5/2) >= 2.000000000000000 | 2.000000000000000 >= (5/2) | True False
+2.00000000000000 == 2.000000000000000 | 2.000000000000000 == 2.00000000000000 | TypeError TypeError
+2.00000000000000 != 2.000000000000000 | 2.000000000000000 != 2.00000000000000 | TypeError TypeError
+2.00000000000000 < 2.000000000000000 | 2.000000000000000 < 2.00000000000000 | TypeError TypeError
+2.00000000000000 <= 2.000000000000000 | 2.000000000000000 <= 2.00000000000000 | TypeError TypeError
+2.00000000000000 > 2.000000000000000 | 2.000000000000000 > 2.00000000000000 | TypeError TypeError
+2.00000000000000 >= 2.000000000000000 | 2.000000000000000 >= 2.00000000000000 | TypeError TypeError
+pi == 2.000000000000000 | 2.000000000000000 == pi | False False
+pi != 2.000000000000000 | 2.000000000000000 != pi | True True
+pi < 2.000000000000000 | 2.000000000000000 < pi | False True
+pi <= 2.000000000000000 | 2.000000000000000 <= pi | False True
+pi > 2.000000000000000 | 2.000000000000000 > pi | True False
+pi >= 2.000000000000000 | 2.000000000000000 >= pi | True False
+sqrt(2) == 2.000000000000000 | 2.000000000000000 == sqrt(2) | False False
+sqrt(2) != 2.000000000000000 | 2.000000000000000 != sqrt(2) | True True
+sqrt(2) < 2.000000000000000 | 2.000000000000000 < sqrt(2) | True False
+sqrt(2) <= 2.000000000000000 | 2.000000000000000 <= sqrt(2) | True False
+sqrt(2) > 2.000000000000000 | 2.000000000000000 > sqrt(2) | False True
+sqrt(2) >= 2.000000000000000 | 2.000000000000000 >= sqrt(2) | False True
+0 == ([+/- 4.01]) | ([+/- 4.01]) == 0 | False False
+0 != ([+/- 4.01]) | ([+/- 4.01]) != 0 | True True
+0 < ([+/- 4.01]) | ([+/- 4.01]) < 0 | True False
+0 <= ([+/- 4.01]) | ([+/- 4.01]) <= 0 | True False
+0 > ([+/- 4.01]) | ([+/- 4.01]) > 0 | False True
+0 >= ([+/- 4.01]) | ([+/- 4.01]) >= 0 | False True
+1 == ([+/- 4.01]) | ([+/- 4.01]) == 1 | False False
+1 != ([+/- 4.01]) | ([+/- 4.01]) != 1 | True True
+1 < ([+/- 4.01]) | ([+/- 4.01]) < 1 | True False
+1 <= ([+/- 4.01]) | ([+/- 4.01]) <= 1 | True False
+1 > ([+/- 4.01]) | ([+/- 4.01]) > 1 | False True
+1 >= ([+/- 4.01]) | ([+/- 4.01]) >= 1 | False True
+2 == ([+/- 4.01]) | ([+/- 4.01]) == 2 | False False
+2 != ([+/- 4.01]) | ([+/- 4.01]) != 2 | True True
+2 < ([+/- 4.01]) | ([+/- 4.01]) < 2 | True False
+2 <= ([+/- 4.01]) | ([+/- 4.01]) <= 2 | True False
+2 > ([+/- 4.01]) | ([+/- 4.01]) > 2 | False True
+2 >= ([+/- 4.01]) | ([+/- 4.01]) >= 2 | False True
+3 == ([+/- 4.01]) | ([+/- 4.01]) == 3 | TypeError TypeError
+3 != ([+/- 4.01]) | ([+/- 4.01]) != 3 | True True
+3 < ([+/- 4.01]) | ([+/- 4.01]) < 3 | TypeError TypeError
+3 <= ([+/- 4.01]) | ([+/- 4.01]) <= 3 | TypeError TypeError
+3 > ([+/- 4.01]) | ([+/- 4.01]) > 3 | TypeError TypeError
+3 >= ([+/- 4.01]) | ([+/- 4.01]) >= 3 | TypeError TypeError
+(5/2) == ([+/- 4.01]) | ([+/- 4.01]) == (5/2) | False False
+(5/2) != ([+/- 4.01]) | ([+/- 4.01]) != (5/2) | True True
+(5/2) < ([+/- 4.01]) | ([+/- 4.01]) < (5/2) | True False
+(5/2) <= ([+/- 4.01]) | ([+/- 4.01]) <= (5/2) | True False
+(5/2) > ([+/- 4.01]) | ([+/- 4.01]) > (5/2) | False True
+(5/2) >= ([+/- 4.01]) | ([+/- 4.01]) >= (5/2) | False True
+2.00000000000000 == ([+/- 4.01]) | ([+/- 4.01]) == 2.00000000000000 | TypeError TypeError
+2.00000000000000 != ([+/- 4.01]) | ([+/- 4.01]) != 2.00000000000000 | TypeError TypeError
+2.00000000000000 < ([+/- 4.01]) | ([+/- 4.01]) < 2.00000000000000 | TypeError TypeError
+2.00000000000000 <= ([+/- 4.01]) | ([+/- 4.01]) <= 2.00000000000000 | TypeError TypeError
+2.00000000000000 > ([+/- 4.01]) | ([+/- 4.01]) > 2.00000000000000 | TypeError TypeError
+2.00000000000000 >= ([+/- 4.01]) | ([+/- 4.01]) >= 2.00000000000000 | TypeError TypeError
+pi == ([+/- 4.01]) | ([+/- 4.01]) == pi | TypeError TypeError
+pi != ([+/- 4.01]) | ([+/- 4.01]) != pi | TypeError TypeError
+pi < ([+/- 4.01]) | ([+/- 4.01]) < pi | TypeError TypeError
+pi <= ([+/- 4.01]) | ([+/- 4.01]) <= pi | TypeError TypeError
+pi > ([+/- 4.01]) | ([+/- 4.01]) > pi | TypeError TypeError
+pi >= ([+/- 4.01]) | ([+/- 4.01]) >= pi | TypeError TypeError
+sqrt(2) == ([+/- 4.01]) | ([+/- 4.01]) == sqrt(2) | False False
+sqrt(2) != ([+/- 4.01]) | ([+/- 4.01]) != sqrt(2) | True True
+sqrt(2) < ([+/- 4.01]) | ([+/- 4.01]) < sqrt(2) | True False
+sqrt(2) <= ([+/- 4.01]) | ([+/- 4.01]) <= sqrt(2) | True False
+sqrt(2) > ([+/- 4.01]) | ([+/- 4.01]) > sqrt(2) | False True
+sqrt(2) >= ([+/- 4.01]) | ([+/- 4.01]) >= sqrt(2) | False True
+0 == 2 | 2 == 0 | False False
+0 != 2 | 2 != 0 | True True
+0 < 2 | 2 < 0 | True False
+0 <= 2 | 2 <= 0 | True False
+0 > 2 | 2 > 0 | False True
+0 >= 2 | 2 >= 0 | False True
+1 == 2 | 2 == 1 | False False
+1 != 2 | 2 != 1 | True True
+1 < 2 | 2 < 1 | True False
+1 <= 2 | 2 <= 1 | True False
+1 > 2 | 2 > 1 | False True
+1 >= 2 | 2 >= 1 | False True
+2 == 2 | 2 == 2 | True True
+2 != 2 | 2 != 2 | False False
+2 < 2 | 2 < 2 | False False
+2 <= 2 | 2 <= 2 | True True
+2 > 2 | 2 > 2 | False False
+2 >= 2 | 2 >= 2 | True True
+3 == 2 | 2 == 3 | False False
+3 != 2 | 2 != 3 | True True
+3 < 2 | 2 < 3 | False True
+3 <= 2 | 2 <= 3 | False True
+3 > 2 | 2 > 3 | True False
+3 >= 2 | 2 >= 3 | True False
+(5/2) == 2 | 2 == (5/2) | False False
+(5/2) != 2 | 2 != (5/2) | True True
+(5/2) < 2 | 2 < (5/2) | False True
+(5/2) <= 2 | 2 <= (5/2) | False True
+(5/2) > 2 | 2 > (5/2) | True False
+(5/2) >= 2 | 2 >= (5/2) | True False
+2.00000000000000 == 2 | 2 == 2.00000000000000 | TypeError TypeError
+2.00000000000000 != 2 | 2 != 2.00000000000000 | TypeError TypeError
+2.00000000000000 < 2 | 2 < 2.00000000000000 | TypeError TypeError
+2.00000000000000 <= 2 | 2 <= 2.00000000000000 | TypeError TypeError
+2.00000000000000 > 2 | 2 > 2.00000000000000 | TypeError TypeError
+2.00000000000000 >= 2 | 2 >= 2.00000000000000 | TypeError TypeError
+pi == 2 | 2 == pi | False False
+pi != 2 | 2 != pi | True True
+pi < 2 | 2 < pi | False True
+pi <= 2 | 2 <= pi | False True
+pi > 2 | 2 > pi | True False
+pi >= 2 | 2 >= pi | True False
+sqrt(2) == 2 | 2 == sqrt(2) | False False
+sqrt(2) != 2 | 2 != sqrt(2) | True True
+sqrt(2) < 2 | 2 < sqrt(2) | True False
+sqrt(2) <= 2 | 2 <= sqrt(2) | True False
+sqrt(2) > 2 | 2 > sqrt(2) | False True
+sqrt(2) >= 2 | 2 >= sqrt(2) | False True
+0 == 4.? | 4.? == 0 | False False
+0 != 4.? | 4.? != 0 | True True
+0 < 4.? | 4.? < 0 | True False
+0 <= 4.? | 4.? <= 0 | True False
+0 > 4.? | 4.? > 0 | False True
+0 >= 4.? | 4.? >= 0 | False True
+1 == 4.? | 4.? == 1 | False False
+1 != 4.? | 4.? != 1 | True True
+1 < 4.? | 4.? < 1 | True False
+1 <= 4.? | 4.? <= 1 | True False
+1 > 4.? | 4.? > 1 | False True
+1 >= 4.? | 4.? >= 1 | False True
+2 == 4.? | 4.? == 2 | False False
+2 != 4.? | 4.? != 2 | True True
+2 < 4.? | 4.? < 2 | True False
+2 <= 4.? | 4.? <= 2 | True False
+2 > 4.? | 4.? > 2 | False True
+2 >= 4.? | 4.? >= 2 | False True
+3 == 4.? | 4.? == 3 | TypeError TypeError
+3 != 4.? | 4.? != 3 | True True
+3 < 4.? | 4.? < 3 | TypeError False
+3 <= 4.? | 4.? <= 3 | True TypeError
+3 > 4.? | 4.? > 3 | False TypeError
+3 >= 4.? | 4.? >= 3 | TypeError True
+(5/2) == 4.? | 4.? == (5/2) | False False
+(5/2) != 4.? | 4.? != (5/2) | True True
+(5/2) < 4.? | 4.? < (5/2) | True False
+(5/2) <= 4.? | 4.? <= (5/2) | True False
+(5/2) > 4.? | 4.? > (5/2) | False True
+(5/2) >= 4.? | 4.? >= (5/2) | False True
+2.00000000000000 == 4.? | 4.? == 2.00000000000000 | TypeError TypeError
+2.00000000000000 != 4.? | 4.? != 2.00000000000000 | TypeError TypeError
+2.00000000000000 < 4.? | 4.? < 2.00000000000000 | TypeError TypeError
+2.00000000000000 <= 4.? | 4.? <= 2.00000000000000 | TypeError TypeError
+2.00000000000000 > 4.? | 4.? > 2.00000000000000 | TypeError TypeError
+2.00000000000000 >= 4.? | 4.? >= 2.00000000000000 | TypeError TypeError
+pi == 4.? | 4.? == pi | TypeError TypeError
+pi != 4.? | 4.? != pi | TypeError TypeError
+pi < 4.? | 4.? < pi | TypeError TypeError
+pi <= 4.? | 4.? <= pi | TypeError TypeError
+pi > 4.? | 4.? > pi | TypeError TypeError
+pi >= 4.? | 4.? >= pi | TypeError TypeError
+sqrt(2) == 4.? | 4.? == sqrt(2) | False False
+sqrt(2) != 4.? | 4.? != sqrt(2) | True True
+sqrt(2) < 4.? | 4.? < sqrt(2) | True False
+sqrt(2) <= 4.? | 4.? <= sqrt(2) | True False
+sqrt(2) > 4.? | 4.? > sqrt(2) | False True
+sqrt(2) >= 4.? | 4.? >= sqrt(2) | False True
+0 == 2.000000000000000 | 2.000000000000000 == 0 | False False
+0 != 2.000000000000000 | 2.000000000000000 != 0 | True True
+0 < 2.000000000000000 | 2.000000000000000 < 0 | TypeError TypeError
+0 <= 2.000000000000000 | 2.000000000000000 <= 0 | TypeError TypeError
+0 > 2.000000000000000 | 2.000000000000000 > 0 | TypeError TypeError
+0 >= 2.000000000000000 | 2.000000000000000 >= 0 | TypeError TypeError
+1 == 2.000000000000000 | 2.000000000000000 == 1 | False False
+1 != 2.000000000000000 | 2.000000000000000 != 1 | True True
+1 < 2.000000000000000 | 2.000000000000000 < 1 | TypeError TypeError
+1 <= 2.000000000000000 | 2.000000000000000 <= 1 | TypeError TypeError
+1 > 2.000000000000000 | 2.000000000000000 > 1 | TypeError TypeError
+1 >= 2.000000000000000 | 2.000000000000000 >= 1 | TypeError TypeError
+2 == 2.000000000000000 | 2.000000000000000 == 2 | True True
+2 != 2.000000000000000 | 2.000000000000000 != 2 | False False
+2 < 2.000000000000000 | 2.000000000000000 < 2 | TypeError TypeError
+2 <= 2.000000000000000 | 2.000000000000000 <= 2 | TypeError TypeError
+2 > 2.000000000000000 | 2.000000000000000 > 2 | TypeError TypeError
+2 >= 2.000000000000000 | 2.000000000000000 >= 2 | TypeError TypeError
+3 == 2.000000000000000 | 2.000000000000000 == 3 | False False
+3 != 2.000000000000000 | 2.000000000000000 != 3 | True True
+3 < 2.000000000000000 | 2.000000000000000 < 3 | TypeError TypeError
+3 <= 2.000000000000000 | 2.000000000000000 <= 3 | TypeError TypeError
+3 > 2.000000000000000 | 2.000000000000000 > 3 | TypeError TypeError
+3 >= 2.000000000000000 | 2.000000000000000 >= 3 | TypeError TypeError
+(5/2) == 2.000000000000000 | 2.000000000000000 == (5/2) | False False
+(5/2) != 2.000000000000000 | 2.000000000000000 != (5/2) | True True
+(5/2) < 2.000000000000000 | 2.000000000000000 < (5/2) | TypeError TypeError
+(5/2) <= 2.000000000000000 | 2.000000000000000 <= (5/2) | TypeError TypeError
+(5/2) > 2.000000000000000 | 2.000000000000000 > (5/2) | TypeError TypeError
+(5/2) >= 2.000000000000000 | 2.000000000000000 >= (5/2) | TypeError TypeError
+2.00000000000000 == 2.000000000000000 | 2.000000000000000 == 2.00000000000000 | TypeError TypeError
+2.00000000000000 != 2.000000000000000 | 2.000000000000000 != 2.00000000000000 | TypeError TypeError
+2.00000000000000 < 2.000000000000000 | 2.000000000000000 < 2.00000000000000 | TypeError TypeError
+2.00000000000000 <= 2.000000000000000 | 2.000000000000000 <= 2.00000000000000 | TypeError TypeError
+2.00000000000000 > 2.000000000000000 | 2.000000000000000 > 2.00000000000000 | TypeError TypeError
+2.00000000000000 >= 2.000000000000000 | 2.000000000000000 >= 2.00000000000000 | TypeError TypeError
+pi == 2.000000000000000 | 2.000000000000000 == pi | False False
+pi != 2.000000000000000 | 2.000000000000000 != pi | True True
+pi < 2.000000000000000 | 2.000000000000000 < pi | False True
+pi <= 2.000000000000000 | 2.000000000000000 <= pi | False True
+pi > 2.000000000000000 | 2.000000000000000 > pi | True False
+pi >= 2.000000000000000 | 2.000000000000000 >= pi | True False
+0 == ([+/- 4.01]) | ([+/- 4.01]) == 0 | False False
+0 != ([+/- 4.01]) | ([+/- 4.01]) != 0 | True True
+0 < ([+/- 4.01]) | ([+/- 4.01]) < 0 | TypeError TypeError
+0 <= ([+/- 4.01]) | ([+/- 4.01]) <= 0 | TypeError TypeError
+0 > ([+/- 4.01]) | ([+/- 4.01]) > 0 | TypeError TypeError
+0 >= ([+/- 4.01]) | ([+/- 4.01]) >= 0 | TypeError TypeError
+1 == ([+/- 4.01]) | ([+/- 4.01]) == 1 | False False
+1 != ([+/- 4.01]) | ([+/- 4.01]) != 1 | True True
+1 < ([+/- 4.01]) | ([+/- 4.01]) < 1 | TypeError TypeError
+1 <= ([+/- 4.01]) | ([+/- 4.01]) <= 1 | TypeError TypeError
+1 > ([+/- 4.01]) | ([+/- 4.01]) > 1 | TypeError TypeError
+1 >= ([+/- 4.01]) | ([+/- 4.01]) >= 1 | TypeError TypeError
+2 == ([+/- 4.01]) | ([+/- 4.01]) == 2 | False False
+2 != ([+/- 4.01]) | ([+/- 4.01]) != 2 | True True
+2 < ([+/- 4.01]) | ([+/- 4.01]) < 2 | TypeError TypeError
+2 <= ([+/- 4.01]) | ([+/- 4.01]) <= 2 | TypeError TypeError
+2 > ([+/- 4.01]) | ([+/- 4.01]) > 2 | TypeError TypeError
+2 >= ([+/- 4.01]) | ([+/- 4.01]) >= 2 | TypeError TypeError
+3 == ([+/- 4.01]) | ([+/- 4.01]) == 3 | TypeError TypeError
+3 != ([+/- 4.01]) | ([+/- 4.01]) != 3 | True True
+3 < ([+/- 4.01]) | ([+/- 4.01]) < 3 | TypeError TypeError
+3 <= ([+/- 4.01]) | ([+/- 4.01]) <= 3 | TypeError TypeError
+3 > ([+/- 4.01]) | ([+/- 4.01]) > 3 | TypeError TypeError
+3 >= ([+/- 4.01]) | ([+/- 4.01]) >= 3 | TypeError TypeError
+(5/2) == ([+/- 4.01]) | ([+/- 4.01]) == (5/2) | False False
+(5/2) != ([+/- 4.01]) | ([+/- 4.01]) != (5/2) | True True
+(5/2) < ([+/- 4.01]) | ([+/- 4.01]) < (5/2) | TypeError TypeError
+(5/2) <= ([+/- 4.01]) | ([+/- 4.01]) <= (5/2) | TypeError TypeError
+(5/2) > ([+/- 4.01]) | ([+/- 4.01]) > (5/2) | TypeError TypeError
+(5/2) >= ([+/- 4.01]) | ([+/- 4.01]) >= (5/2) | TypeError TypeError
+2.00000000000000 == ([+/- 4.01]) | ([+/- 4.01]) == 2.00000000000000 | TypeError TypeError
+2.00000000000000 != ([+/- 4.01]) | ([+/- 4.01]) != 2.00000000000000 | TypeError TypeError
+2.00000000000000 < ([+/- 4.01]) | ([+/- 4.01]) < 2.00000000000000 | TypeError TypeError
+2.00000000000000 <= ([+/- 4.01]) | ([+/- 4.01]) <= 2.00000000000000 | TypeError TypeError
+2.00000000000000 > ([+/- 4.01]) | ([+/- 4.01]) > 2.00000000000000 | TypeError TypeError
+2.00000000000000 >= ([+/- 4.01]) | ([+/- 4.01]) >= 2.00000000000000 | TypeError TypeError
+pi == ([+/- 4.01]) | ([+/- 4.01]) == pi | TypeError TypeError
+pi != ([+/- 4.01]) | ([+/- 4.01]) != pi | TypeError TypeError
+pi < ([+/- 4.01]) | ([+/- 4.01]) < pi | TypeError TypeError
+pi <= ([+/- 4.01]) | ([+/- 4.01]) <= pi | TypeError TypeError
+pi > ([+/- 4.01]) | ([+/- 4.01]) > pi | TypeError TypeError
+pi >= ([+/- 4.01]) | ([+/- 4.01]) >= pi | TypeError TypeError
+2 3 True
+2 x + 3 True False

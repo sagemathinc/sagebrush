@@ -54,6 +54,12 @@ __all__ = [
     "NumberField",
     "QuadraticField",
     "CyclotomicField",
+    "RealBallField",
+    "ComplexBallField",
+    "ComplexIntervalField",
+    "RBF",
+    "CBF",
+    "CIF",
     "QQbar",
     "AA",
     "RealField",
@@ -666,9 +672,17 @@ def norm(x):
 
         sage: norm(vector([3, 4])), norm(3 + 4*I)
         (5, 25)
+
+    A complex ball too, where Sage has no norm::
+
+        sage: norm(CBF(3, 4)), norm(CBF(0, 1))  # sagebrush only (Sage: AttributeError)
+        (25.00000000000000, 1.000000000000000)
     """
     if hasattr(x, "norm"):
         return x.norm()
+    from _sage_balls import ComplexEnclosure as _C
+    if isinstance(x, _C):
+        return x._norm()
     if isinstance(x, complex):
         return x.real ** 2 + x.imag ** 2
     try:
@@ -2797,6 +2811,8 @@ def n(x, prec=None, digits=None, algorithm=None):
         sage: N(exp(I), 100)
         0.54030230586813971740093660744 + 0.84147098480789650665250232163*I
     """
+    if getattr(x, "_is_enclosure", False):
+        return x.n(prec, digits)
     if prec is not None or digits is not None:
         import _sage_real
         # (the precision as given goes to N, which names it in a refusal:

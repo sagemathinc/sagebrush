@@ -49,6 +49,11 @@
   "owner": "real/complex arithmetic",
   "row": "inv-17"
  },
+ "lib/_sage_real.py :: RealIntervalElement.__contains__ :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage interval and ball arithmetic",
+  "reason": "Handle a failed membership conversion"
+ },
  "lib/_sage_real.py :: RealNumberMP.__float__ :: r = float(\"inf\") if mode != \"Z\" else _sys.float_info.max #0": {
   "class": "none",
   "owner": "real/complex arithmetic",

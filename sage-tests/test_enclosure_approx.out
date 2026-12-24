@@ -1,0 +1,835 @@
+RIF pi n 3.14159265358979 Real Field with 53 bits of precision
+RIF pi n20 3.1416 Real Field with 20 bits of precision
+RIF pi n60 TypeError
+RIF pi n90 TypeError
+RIF pi n200 TypeError
+RIF pi d20 TypeError
+RIF pi N 3.14159265358979 Real Field with 53 bits of precision
+RIF pi N80 TypeError
+RIF pi Nd20 TypeError
+RIF pi RR 3.14159265358979 Real Field with 53 bits of precision
+RIF pi R80 3.1415926535897933380426 Real Field with 80 bits of precision
+RIF pi CC 3.14159265358979 Complex Field with 53 bits of precision
+RIF pi C80 3.1415926535897933380426 Complex Field with 80 bits of precision
+RIF pi float 3.141592653589793 <class 'float'>
+RIF pi RDF 3.141592653589793 Real Double Field
+RIF pi CDF 3.141592653589793 Complex Double Field
+RIF pi complex (3.141592653589793+0j) <class 'complex'>
+RIF 3 n 3.00000000000000 Real Field with 53 bits of precision
+RIF 3 n20 3.0000 Real Field with 20 bits of precision
+RIF 3 n60 3.0000000000000000 Real Field with 60 bits of precision
+RIF 3 n90 3.0000000000000000000000000 Real Field with 90 bits of precision
+RIF 3 n200 3.0000000000000000000000000000000000000000000000000000000000 Real Field with 200 bits of precision
+RIF 3 d20 3.0000000000000000000 Real Field with 70 bits of precision
+RIF 3 N 3.00000000000000 Real Field with 53 bits of precision
+RIF 3 N80 3.0000000000000000000000 Real Field with 80 bits of precision
+RIF 3 Nd20 3.0000000000000000000 Real Field with 70 bits of precision
+RIF 3 RR 3.00000000000000 Real Field with 53 bits of precision
+RIF 3 R80 3.0000000000000000000000 Real Field with 80 bits of precision
+RIF 3 CC 3.00000000000000 Complex Field with 53 bits of precision
+RIF 3 C80 3.0000000000000000000000 Complex Field with 80 bits of precision
+RIF 3 float 3.0 <class 'float'>
+RIF 3 RDF 3.0 Real Double Field
+RIF 3 CDF 3.0 Complex Double Field
+RIF 3 complex (3+0j) <class 'complex'>
+RIF SR n 0.333333333333333 Real Field with 53 bits of precision
+RIF SR n20 0.33333 Real Field with 20 bits of precision
+RIF SR n60 0.33333333333333334 Real Field with 60 bits of precision
+RIF SR n90 0.33333333333333334258519187 Real Field with 90 bits of precision
+RIF SR n200 0.33333333333333334258519187187630450353026390075683593750000 Real Field with 200 bits of precision
+RIF SR d20 0.33333333333333334259 Real Field with 70 bits of precision
+RIF SR N 0.333333333333333 Real Field with 53 bits of precision
+RIF SR N80 0.33333333333333334258519 Real Field with 80 bits of precision
+RIF SR Nd20 0.33333333333333334259 Real Field with 70 bits of precision
+RIF SR RR 0.333333333333333 Real Field with 53 bits of precision
+RIF SR R80 0.33333333333333334258519 Real Field with 80 bits of precision
+RIF SR CC 0.333333333333333 Complex Field with 53 bits of precision
+RIF SR C80 0.33333333333333334258519 Complex Field with 80 bits of precision
+RIF SR float 0.33333333333333337 <class 'float'>
+RIF SR RDF 0.33333333333333337 Real Double Field
+RIF SR CDF 0.33333333333333337 Complex Double Field
+RIF SR complex (0.33333333333333337+0j) <class 'complex'>
+RIF100 pi n 3.14159265358979 Real Field with 53 bits of precision
+RIF100 pi n20 3.1416 Real Field with 20 bits of precision
+RIF100 pi n60 3.1415926535897932 Real Field with 60 bits of precision
+RIF100 pi n90 3.1415926535897932384626434 Real Field with 90 bits of precision
+RIF100 pi n200 TypeError
+RIF100 pi d20 3.1415926535897932385 Real Field with 70 bits of precision
+RIF100 pi N 3.14159265358979 Real Field with 53 bits of precision
+RIF100 pi N80 3.1415926535897932384626 Real Field with 80 bits of precision
+RIF100 pi Nd20 3.1415926535897932385 Real Field with 70 bits of precision
+RIF100 pi RR 3.14159265358979 Real Field with 53 bits of precision
+RIF100 pi R80 3.1415926535897932384626 Real Field with 80 bits of precision
+RIF100 pi CC 3.14159265358979 Complex Field with 53 bits of precision
+RIF100 pi C80 3.1415926535897932384626 Complex Field with 80 bits of precision
+RIF100 pi float 3.141592653589793 <class 'float'>
+RIF100 pi RDF 3.141592653589793 Real Double Field
+RIF100 pi CDF 3.141592653589793 Complex Double Field
+RIF100 pi complex (3.141592653589793+0j) <class 'complex'>
+RIF100 3 n 3.00000000000000 Real Field with 53 bits of precision
+RIF100 3 n20 3.0000 Real Field with 20 bits of precision
+RIF100 3 n60 3.0000000000000000 Real Field with 60 bits of precision
+RIF100 3 n90 3.0000000000000000000000000 Real Field with 90 bits of precision
+RIF100 3 n200 3.0000000000000000000000000000000000000000000000000000000000 Real Field with 200 bits of precision
+RIF100 3 d20 3.0000000000000000000 Real Field with 70 bits of precision
+RIF100 3 N 3.00000000000000 Real Field with 53 bits of precision
+RIF100 3 N80 3.0000000000000000000000 Real Field with 80 bits of precision
+RIF100 3 Nd20 3.0000000000000000000 Real Field with 70 bits of precision
+RIF100 3 RR 3.00000000000000 Real Field with 53 bits of precision
+RIF100 3 R80 3.0000000000000000000000 Real Field with 80 bits of precision
+RIF100 3 CC 3.00000000000000 Complex Field with 53 bits of precision
+RIF100 3 C80 3.0000000000000000000000 Complex Field with 80 bits of precision
+RIF100 3 float 3.0 <class 'float'>
+RIF100 3 RDF 3.0 Real Double Field
+RIF100 3 CDF 3.0 Complex Double Field
+RIF100 3 complex (3+0j) <class 'complex'>
+RIF100 SR n 0.333333333333333 Real Field with 53 bits of precision
+RIF100 SR n20 0.33333 Real Field with 20 bits of precision
+RIF100 SR n60 0.33333333333333333 Real Field with 60 bits of precision
+RIF100 SR n90 0.33333333333333333333333333 Real Field with 90 bits of precision
+RIF100 SR n200 0.33333333333333333333333333333326759492456491568288235595289 Real Field with 200 bits of precision
+RIF100 SR d20 0.33333333333333333333 Real Field with 70 bits of precision
+RIF100 SR N 0.333333333333333 Real Field with 53 bits of precision
+RIF100 SR N80 0.33333333333333333333333 Real Field with 80 bits of precision
+RIF100 SR Nd20 0.33333333333333333333 Real Field with 70 bits of precision
+RIF100 SR RR 0.333333333333333 Real Field with 53 bits of precision
+RIF100 SR R80 0.33333333333333333333333 Real Field with 80 bits of precision
+RIF100 SR CC 0.333333333333333 Complex Field with 53 bits of precision
+RIF100 SR C80 0.33333333333333333333333 Complex Field with 80 bits of precision
+RIF100 SR float 0.3333333333333333 <class 'float'>
+RIF100 SR RDF 0.3333333333333333 Real Double Field
+RIF100 SR CDF 0.3333333333333333 Complex Double Field
+RIF100 SR complex (0.3333333333333333+0j) <class 'complex'>
+RIF100 pi+sqrt(2) n 4.55580621596289 Real Field with 53 bits of precision
+RIF100 pi+sqrt(2) n20 4.5558 Real Field with 20 bits of precision
+RIF100 pi+sqrt(2) n60 4.5558062159628883 Real Field with 60 bits of precision
+RIF100 pi+sqrt(2) n90 4.5558062159628882872643321 Real Field with 90 bits of precision
+RIF100 pi+sqrt(2) d20 4.5558062159628882873 Real Field with 70 bits of precision
+RIF100 pi+sqrt(2) N 4.55580621596289 Real Field with 53 bits of precision
+RIF100 pi+sqrt(2) N80 4.5558062159628882872643 Real Field with 80 bits of precision
+RIF100 pi+sqrt(2) Nd20 4.5558062159628882873 Real Field with 70 bits of precision
+RIF100 pi+sqrt(2) RR 4.55580621596289 Real Field with 53 bits of precision
+RIF100 pi+sqrt(2) R80 4.5558062159628882872643 Real Field with 80 bits of precision
+RIF100 pi+sqrt(2) CC 4.55580621596289 Complex Field with 53 bits of precision
+RIF100 pi+sqrt(2) C80 4.5558062159628882872643 Complex Field with 80 bits of precision
+RIF100 pi+sqrt(2) float 4.555806215962888 <class 'float'>
+RIF100 pi+sqrt(2) RDF 4.555806215962888 Real Double Field
+RIF100 pi+sqrt(2) CDF 4.555806215962888 Complex Double Field
+RIF100 pi+sqrt(2) complex (4.555806215962888+0j) <class 'complex'>
+RIF100 - n -4.55580621596289 Real Field with 53 bits of precision
+RIF100 - n20 -4.5558 Real Field with 20 bits of precision
+RIF100 - n60 -4.5558062159628883 Real Field with 60 bits of precision
+RIF100 - n90 -4.5558062159628882872643321 Real Field with 90 bits of precision
+RIF100 - d20 -4.5558062159628882873 Real Field with 70 bits of precision
+RIF100 - N -4.55580621596289 Real Field with 53 bits of precision
+RIF100 - N80 -4.5558062159628882872643 Real Field with 80 bits of precision
+RIF100 - Nd20 -4.5558062159628882873 Real Field with 70 bits of precision
+RIF100 - RR -4.55580621596289 Real Field with 53 bits of precision
+RIF100 - R80 -4.5558062159628882872643 Real Field with 80 bits of precision
+RIF100 - CC -4.55580621596289 Complex Field with 53 bits of precision
+RIF100 - C80 -4.5558062159628882872643 Complex Field with 80 bits of precision
+RIF100 - float -4.555806215962888 <class 'float'>
+RIF100 - RDF -4.555806215962888 Real Double Field
+RIF100 - CDF -4.555806215962888 Complex Double Field
+RIF100 - complex (-4.555806215962888+0j) <class 'complex'>
+RIF100 * n 0.471404520791032 Real Field with 53 bits of precision
+RIF100 * n20 0.47140 Real Field with 20 bits of precision
+RIF100 * n60 0.47140452079103168 Real Field with 60 bits of precision
+RIF100 * n90 0.47140452079103168293389624 Real Field with 90 bits of precision
+RIF100 * d20 0.47140452079103168293 Real Field with 70 bits of precision
+RIF100 * N 0.471404520791032 Real Field with 53 bits of precision
+RIF100 * N80 0.47140452079103168293390 Real Field with 80 bits of precision
+RIF100 * Nd20 0.47140452079103168293 Real Field with 70 bits of precision
+RIF100 * RR 0.471404520791032 Real Field with 53 bits of precision
+RIF100 * R80 0.47140452079103168293390 Real Field with 80 bits of precision
+RIF100 * CC 0.471404520791032 Complex Field with 53 bits of precision
+RIF100 * C80 0.47140452079103168293390 Complex Field with 80 bits of precision
+RIF100 * float 0.4714045207910317 <class 'float'>
+RIF100 * RDF 0.4714045207910317 Real Double Field
+RIF100 * CDF 0.4714045207910317 Complex Double Field
+RIF100 * complex (0.4714045207910317+0j) <class 'complex'>
+RIF100 / n 0.471404520791032 Real Field with 53 bits of precision
+RIF100 / n20 0.47140 Real Field with 20 bits of precision
+RIF100 / n60 0.47140452079103168 Real Field with 60 bits of precision
+RIF100 / n90 0.47140452079103168293389624 Real Field with 90 bits of precision
+RIF100 / d20 0.47140452079103168293 Real Field with 70 bits of precision
+RIF100 / N 0.471404520791032 Real Field with 53 bits of precision
+RIF100 / N80 0.47140452079103168293390 Real Field with 80 bits of precision
+RIF100 / Nd20 0.47140452079103168293 Real Field with 70 bits of precision
+RIF100 / RR 0.471404520791032 Real Field with 53 bits of precision
+RIF100 / R80 0.47140452079103168293390 Real Field with 80 bits of precision
+RIF100 / CC 0.471404520791032 Complex Field with 53 bits of precision
+RIF100 / C80 0.47140452079103168293390 Complex Field with 80 bits of precision
+RIF100 / float 0.4714045207910317 <class 'float'>
+RIF100 / RDF 0.4714045207910317 Real Double Field
+RIF100 / CDF 0.4714045207910317 Complex Double Field
+RIF100 / complex (0.4714045207910317+0j) <class 'complex'>
+RIF150 pi n 3.14159265358979 Real Field with 53 bits of precision
+RIF150 pi n20 3.1416 Real Field with 20 bits of precision
+RIF150 pi n60 3.1415926535897932 Real Field with 60 bits of precision
+RIF150 pi n90 3.1415926535897932384626434 Real Field with 90 bits of precision
+RIF150 pi n200 TypeError
+RIF150 pi d20 3.1415926535897932385 Real Field with 70 bits of precision
+RIF150 pi N 3.14159265358979 Real Field with 53 bits of precision
+RIF150 pi N80 3.1415926535897932384626 Real Field with 80 bits of precision
+RIF150 pi Nd20 3.1415926535897932385 Real Field with 70 bits of precision
+RIF150 pi RR 3.14159265358979 Real Field with 53 bits of precision
+RIF150 pi R80 3.1415926535897932384626 Real Field with 80 bits of precision
+RIF150 pi CC 3.14159265358979 Complex Field with 53 bits of precision
+RIF150 pi C80 3.1415926535897932384626 Complex Field with 80 bits of precision
+RIF150 pi float 3.141592653589793 <class 'float'>
+RIF150 pi RDF 3.141592653589793 Real Double Field
+RIF150 pi CDF 3.141592653589793 Complex Double Field
+RIF150 pi complex (3.141592653589793+0j) <class 'complex'>
+RIF150 3 n 3.00000000000000 Real Field with 53 bits of precision
+RIF150 3 n20 3.0000 Real Field with 20 bits of precision
+RIF150 3 n60 3.0000000000000000 Real Field with 60 bits of precision
+RIF150 3 n90 3.0000000000000000000000000 Real Field with 90 bits of precision
+RIF150 3 n200 3.0000000000000000000000000000000000000000000000000000000000 Real Field with 200 bits of precision
+RIF150 3 d20 3.0000000000000000000 Real Field with 70 bits of precision
+RIF150 3 N 3.00000000000000 Real Field with 53 bits of precision
+RIF150 3 N80 3.0000000000000000000000 Real Field with 80 bits of precision
+RIF150 3 Nd20 3.0000000000000000000 Real Field with 70 bits of precision
+RIF150 3 RR 3.00000000000000 Real Field with 53 bits of precision
+RIF150 3 R80 3.0000000000000000000000 Real Field with 80 bits of precision
+RIF150 3 CC 3.00000000000000 Complex Field with 53 bits of precision
+RIF150 3 C80 3.0000000000000000000000 Complex Field with 80 bits of precision
+RIF150 3 float 3.0 <class 'float'>
+RIF150 3 RDF 3.0 Real Double Field
+RIF150 3 CDF 3.0 Complex Double Field
+RIF150 3 complex (3+0j) <class 'complex'>
+RIF150 SR n 0.333333333333333 Real Field with 53 bits of precision
+RIF150 SR n20 0.33333 Real Field with 20 bits of precision
+RIF150 SR n60 0.33333333333333333 Real Field with 60 bits of precision
+RIF150 SR n90 0.33333333333333333333333333 Real Field with 90 bits of precision
+RIF150 SR n200 0.33333333333333333333333333333333333333333333327494589731980 Real Field with 200 bits of precision
+RIF150 SR d20 0.33333333333333333333 Real Field with 70 bits of precision
+RIF150 SR N 0.333333333333333 Real Field with 53 bits of precision
+RIF150 SR N80 0.33333333333333333333333 Real Field with 80 bits of precision
+RIF150 SR Nd20 0.33333333333333333333 Real Field with 70 bits of precision
+RIF150 SR RR 0.333333333333333 Real Field with 53 bits of precision
+RIF150 SR R80 0.33333333333333333333333 Real Field with 80 bits of precision
+RIF150 SR CC 0.333333333333333 Complex Field with 53 bits of precision
+RIF150 SR C80 0.33333333333333333333333 Complex Field with 80 bits of precision
+RIF150 SR float 0.3333333333333333 <class 'float'>
+RIF150 SR RDF 0.3333333333333333 Real Double Field
+RIF150 SR CDF 0.3333333333333333 Complex Double Field
+RIF150 SR complex (0.3333333333333333+0j) <class 'complex'>
+RIF150 pi+sqrt(2) n 4.55580621596289 Real Field with 53 bits of precision
+RIF150 pi+sqrt(2) n20 4.5558 Real Field with 20 bits of precision
+RIF150 pi+sqrt(2) n60 4.5558062159628883 Real Field with 60 bits of precision
+RIF150 pi+sqrt(2) n90 4.5558062159628882872643321 Real Field with 90 bits of precision
+RIF150 pi+sqrt(2) d20 4.5558062159628882873 Real Field with 70 bits of precision
+RIF150 pi+sqrt(2) N 4.55580621596289 Real Field with 53 bits of precision
+RIF150 pi+sqrt(2) N80 4.5558062159628882872643 Real Field with 80 bits of precision
+RIF150 pi+sqrt(2) Nd20 4.5558062159628882873 Real Field with 70 bits of precision
+RIF150 pi+sqrt(2) RR 4.55580621596289 Real Field with 53 bits of precision
+RIF150 pi+sqrt(2) R80 4.5558062159628882872643 Real Field with 80 bits of precision
+RIF150 pi+sqrt(2) CC 4.55580621596289 Complex Field with 53 bits of precision
+RIF150 pi+sqrt(2) C80 4.5558062159628882872643 Complex Field with 80 bits of precision
+RIF150 pi+sqrt(2) float 4.555806215962888 <class 'float'>
+RIF150 pi+sqrt(2) RDF 4.555806215962888 Real Double Field
+RIF150 pi+sqrt(2) CDF 4.555806215962888 Complex Double Field
+RIF150 pi+sqrt(2) complex (4.555806215962888+0j) <class 'complex'>
+RIF150 - n -4.55580621596289 Real Field with 53 bits of precision
+RIF150 - n20 -4.5558 Real Field with 20 bits of precision
+RIF150 - n60 -4.5558062159628883 Real Field with 60 bits of precision
+RIF150 - n90 -4.5558062159628882872643321 Real Field with 90 bits of precision
+RIF150 - d20 -4.5558062159628882873 Real Field with 70 bits of precision
+RIF150 - N -4.55580621596289 Real Field with 53 bits of precision
+RIF150 - N80 -4.5558062159628882872643 Real Field with 80 bits of precision
+RIF150 - Nd20 -4.5558062159628882873 Real Field with 70 bits of precision
+RIF150 - RR -4.55580621596289 Real Field with 53 bits of precision
+RIF150 - R80 -4.5558062159628882872643 Real Field with 80 bits of precision
+RIF150 - CC -4.55580621596289 Complex Field with 53 bits of precision
+RIF150 - C80 -4.5558062159628882872643 Complex Field with 80 bits of precision
+RIF150 - float -4.555806215962888 <class 'float'>
+RIF150 - RDF -4.555806215962888 Real Double Field
+RIF150 - CDF -4.555806215962888 Complex Double Field
+RIF150 - complex (-4.555806215962888+0j) <class 'complex'>
+RIF150 * n 0.471404520791032 Real Field with 53 bits of precision
+RIF150 * n20 0.47140 Real Field with 20 bits of precision
+RIF150 * n60 0.47140452079103168 Real Field with 60 bits of precision
+RIF150 * n90 0.47140452079103168293389624 Real Field with 90 bits of precision
+RIF150 * d20 0.47140452079103168293 Real Field with 70 bits of precision
+RIF150 * N 0.471404520791032 Real Field with 53 bits of precision
+RIF150 * N80 0.47140452079103168293390 Real Field with 80 bits of precision
+RIF150 * Nd20 0.47140452079103168293 Real Field with 70 bits of precision
+RIF150 * RR 0.471404520791032 Real Field with 53 bits of precision
+RIF150 * R80 0.47140452079103168293390 Real Field with 80 bits of precision
+RIF150 * CC 0.471404520791032 Complex Field with 53 bits of precision
+RIF150 * C80 0.47140452079103168293390 Complex Field with 80 bits of precision
+RIF150 * float 0.4714045207910317 <class 'float'>
+RIF150 * RDF 0.4714045207910317 Real Double Field
+RIF150 * CDF 0.4714045207910317 Complex Double Field
+RIF150 * complex (0.4714045207910317+0j) <class 'complex'>
+RIF150 / n 0.471404520791032 Real Field with 53 bits of precision
+RIF150 / n20 0.47140 Real Field with 20 bits of precision
+RIF150 / n60 0.47140452079103168 Real Field with 60 bits of precision
+RIF150 / n90 0.47140452079103168293389624 Real Field with 90 bits of precision
+RIF150 / d20 0.47140452079103168293 Real Field with 70 bits of precision
+RIF150 / N 0.471404520791032 Real Field with 53 bits of precision
+RIF150 / N80 0.47140452079103168293390 Real Field with 80 bits of precision
+RIF150 / Nd20 0.47140452079103168293 Real Field with 70 bits of precision
+RIF150 / RR 0.471404520791032 Real Field with 53 bits of precision
+RIF150 / R80 0.47140452079103168293390 Real Field with 80 bits of precision
+RIF150 / CC 0.471404520791032 Complex Field with 53 bits of precision
+RIF150 / C80 0.47140452079103168293390 Complex Field with 80 bits of precision
+RIF150 / float 0.4714045207910317 <class 'float'>
+RIF150 / RDF 0.4714045207910317 Real Double Field
+RIF150 / CDF 0.4714045207910317 Complex Double Field
+RIF150 / complex (0.4714045207910317+0j) <class 'complex'>
+RBF pi n 3.14159265358979 Real Field with 53 bits of precision
+RBF pi n20 3.1416 Real Field with 20 bits of precision
+RBF pi n60 3.1415926535897931 Real Field with 60 bits of precision
+RBF pi n90 3.1415926535897931159979635 Real Field with 90 bits of precision
+RBF pi n200 3.1415926535897931159979634685441851615905761718750000000000 Real Field with 200 bits of precision
+RBF pi d20 3.1415926535897931160 Real Field with 70 bits of precision
+RBF pi N 3.14159265358979 Real Field with 53 bits of precision
+RBF pi N80 3.1415926535897931159980 Real Field with 80 bits of precision
+RBF pi Nd20 3.1415926535897931160 Real Field with 70 bits of precision
+RBF pi RR 3.14159265358979 Real Field with 53 bits of precision
+RBF pi R80 3.1415926535897931159980 Real Field with 80 bits of precision
+RBF pi CC 3.14159265358979 Complex Field with 53 bits of precision
+RBF pi C80 3.1415926535897931159980 Complex Field with 80 bits of precision
+RBF pi float 3.141592653589793 <class 'float'>
+RBF pi RDF 3.141592653589793 Real Double Field
+RBF pi CDF 3.141592653589793 Complex Double Field
+RBF pi complex (3.141592653589793+0j) <class 'complex'>
+RBF 3 n 3.00000000000000 Real Field with 53 bits of precision
+RBF 3 n20 3.0000 Real Field with 20 bits of precision
+RBF 3 n60 3.0000000000000000 Real Field with 60 bits of precision
+RBF 3 n90 3.0000000000000000000000000 Real Field with 90 bits of precision
+RBF 3 n200 3.0000000000000000000000000000000000000000000000000000000000 Real Field with 200 bits of precision
+RBF 3 d20 3.0000000000000000000 Real Field with 70 bits of precision
+RBF 3 N 3.00000000000000 Real Field with 53 bits of precision
+RBF 3 N80 3.0000000000000000000000 Real Field with 80 bits of precision
+RBF 3 Nd20 3.0000000000000000000 Real Field with 70 bits of precision
+RBF 3 RR 3.00000000000000 Real Field with 53 bits of precision
+RBF 3 R80 3.0000000000000000000000 Real Field with 80 bits of precision
+RBF 3 CC 3.00000000000000 Complex Field with 53 bits of precision
+RBF 3 C80 3.0000000000000000000000 Complex Field with 80 bits of precision
+RBF 3 float 3.0 <class 'float'>
+RBF 3 RDF 3.0 Real Double Field
+RBF 3 CDF 3.0 Complex Double Field
+RBF 3 complex (3+0j) <class 'complex'>
+RBF SR n 0.333333333333333 Real Field with 53 bits of precision
+RBF SR n20 0.33333 Real Field with 20 bits of precision
+RBF SR n60 0.33333333333333331 Real Field with 60 bits of precision
+RBF SR n90 0.33333333333333331482961626 Real Field with 90 bits of precision
+RBF SR n200 0.33333333333333331482961625624739099293947219848632812500000 Real Field with 200 bits of precision
+RBF SR d20 0.33333333333333331483 Real Field with 70 bits of precision
+RBF SR N 0.333333333333333 Real Field with 53 bits of precision
+RBF SR N80 0.33333333333333331482962 Real Field with 80 bits of precision
+RBF SR Nd20 0.33333333333333331483 Real Field with 70 bits of precision
+RBF SR RR 0.333333333333333 Real Field with 53 bits of precision
+RBF SR R80 0.33333333333333331482962 Real Field with 80 bits of precision
+RBF SR CC 0.333333333333333 Complex Field with 53 bits of precision
+RBF SR C80 0.33333333333333331482962 Complex Field with 80 bits of precision
+RBF SR float 0.3333333333333333 <class 'float'>
+RBF SR RDF 0.3333333333333333 Real Double Field
+RBF SR CDF 0.3333333333333333 Complex Double Field
+RBF SR complex (0.3333333333333333+0j) <class 'complex'>
+RBF100 pi n 3.14159265358979 Real Field with 53 bits of precision
+RBF100 pi n20 3.1416 Real Field with 20 bits of precision
+RBF100 pi n60 3.1415926535897932 Real Field with 60 bits of precision
+RBF100 pi n90 3.1415926535897932384626434 Real Field with 90 bits of precision
+RBF100 pi n200 3.1415926535897932384626433832793333156439620213822266469456 Real Field with 200 bits of precision
+RBF100 pi d20 3.1415926535897932385 Real Field with 70 bits of precision
+RBF100 pi N 3.14159265358979 Real Field with 53 bits of precision
+RBF100 pi N80 3.1415926535897932384626 Real Field with 80 bits of precision
+RBF100 pi Nd20 3.1415926535897932385 Real Field with 70 bits of precision
+RBF100 pi RR 3.14159265358979 Real Field with 53 bits of precision
+RBF100 pi R80 3.1415926535897932384626 Real Field with 80 bits of precision
+RBF100 pi CC 3.14159265358979 Complex Field with 53 bits of precision
+RBF100 pi C80 3.1415926535897932384626 Complex Field with 80 bits of precision
+RBF100 pi float 3.141592653589793 <class 'float'>
+RBF100 pi RDF 3.141592653589793 Real Double Field
+RBF100 pi CDF 3.141592653589793 Complex Double Field
+RBF100 pi complex (3.141592653589793+0j) <class 'complex'>
+RBF100 3 n 3.00000000000000 Real Field with 53 bits of precision
+RBF100 3 n20 3.0000 Real Field with 20 bits of precision
+RBF100 3 n60 3.0000000000000000 Real Field with 60 bits of precision
+RBF100 3 n90 3.0000000000000000000000000 Real Field with 90 bits of precision
+RBF100 3 n200 3.0000000000000000000000000000000000000000000000000000000000 Real Field with 200 bits of precision
+RBF100 3 d20 3.0000000000000000000 Real Field with 70 bits of precision
+RBF100 3 N 3.00000000000000 Real Field with 53 bits of precision
+RBF100 3 N80 3.0000000000000000000000 Real Field with 80 bits of precision
+RBF100 3 Nd20 3.0000000000000000000 Real Field with 70 bits of precision
+RBF100 3 RR 3.00000000000000 Real Field with 53 bits of precision
+RBF100 3 R80 3.0000000000000000000000 Real Field with 80 bits of precision
+RBF100 3 CC 3.00000000000000 Complex Field with 53 bits of precision
+RBF100 3 C80 3.0000000000000000000000 Complex Field with 80 bits of precision
+RBF100 3 float 3.0 <class 'float'>
+RBF100 3 RDF 3.0 Real Double Field
+RBF100 3 CDF 3.0 Complex Double Field
+RBF100 3 complex (3+0j) <class 'complex'>
+RBF100 SR n 0.333333333333333 Real Field with 53 bits of precision
+RBF100 SR n20 0.33333 Real Field with 20 bits of precision
+RBF100 SR n60 0.33333333333333333 Real Field with 60 bits of precision
+RBF100 SR n90 0.33333333333333333333333333 Real Field with 90 bits of precision
+RBF100 SR n200 0.33333333333333333333333333333307037969825966273152942381157 Real Field with 200 bits of precision
+RBF100 SR d20 0.33333333333333333333 Real Field with 70 bits of precision
+RBF100 SR N 0.333333333333333 Real Field with 53 bits of precision
+RBF100 SR N80 0.33333333333333333333333 Real Field with 80 bits of precision
+RBF100 SR Nd20 0.33333333333333333333 Real Field with 70 bits of precision
+RBF100 SR RR 0.333333333333333 Real Field with 53 bits of precision
+RBF100 SR R80 0.33333333333333333333333 Real Field with 80 bits of precision
+RBF100 SR CC 0.333333333333333 Complex Field with 53 bits of precision
+RBF100 SR C80 0.33333333333333333333333 Complex Field with 80 bits of precision
+RBF100 SR float 0.3333333333333333 <class 'float'>
+RBF100 SR RDF 0.3333333333333333 Real Double Field
+RBF100 SR CDF 0.3333333333333333 Complex Double Field
+RBF100 SR complex (0.3333333333333333+0j) <class 'complex'>
+RBF100 pi+sqrt(2) n 4.55580621596289 Real Field with 53 bits of precision
+RBF100 pi+sqrt(2) n20 4.5558 Real Field with 20 bits of precision
+RBF100 pi+sqrt(2) n60 4.5558062159628883 Real Field with 60 bits of precision
+RBF100 pi+sqrt(2) n90 4.5558062159628882872643321 Real Field with 90 bits of precision
+RBF100 pi+sqrt(2) d20 4.5558062159628882873 Real Field with 70 bits of precision
+RBF100 pi+sqrt(2) N 4.55580621596289 Real Field with 53 bits of precision
+RBF100 pi+sqrt(2) N80 4.5558062159628882872643 Real Field with 80 bits of precision
+RBF100 pi+sqrt(2) Nd20 4.5558062159628882873 Real Field with 70 bits of precision
+RBF100 pi+sqrt(2) RR 4.55580621596289 Real Field with 53 bits of precision
+RBF100 pi+sqrt(2) R80 4.5558062159628882872643 Real Field with 80 bits of precision
+RBF100 pi+sqrt(2) CC 4.55580621596289 Complex Field with 53 bits of precision
+RBF100 pi+sqrt(2) C80 4.5558062159628882872643 Complex Field with 80 bits of precision
+RBF100 pi+sqrt(2) float 4.555806215962888 <class 'float'>
+RBF100 pi+sqrt(2) RDF 4.555806215962888 Real Double Field
+RBF100 pi+sqrt(2) CDF 4.555806215962888 Complex Double Field
+RBF100 pi+sqrt(2) complex (4.555806215962888+0j) <class 'complex'>
+RBF100 - n -4.55580621596289 Real Field with 53 bits of precision
+RBF100 - n20 -4.5558 Real Field with 20 bits of precision
+RBF100 - n60 -4.5558062159628883 Real Field with 60 bits of precision
+RBF100 - n90 -4.5558062159628882872643321 Real Field with 90 bits of precision
+RBF100 - d20 -4.5558062159628882873 Real Field with 70 bits of precision
+RBF100 - N -4.55580621596289 Real Field with 53 bits of precision
+RBF100 - N80 -4.5558062159628882872643 Real Field with 80 bits of precision
+RBF100 - Nd20 -4.5558062159628882873 Real Field with 70 bits of precision
+RBF100 - RR -4.55580621596289 Real Field with 53 bits of precision
+RBF100 - R80 -4.5558062159628882872643 Real Field with 80 bits of precision
+RBF100 - CC -4.55580621596289 Complex Field with 53 bits of precision
+RBF100 - C80 -4.5558062159628882872643 Complex Field with 80 bits of precision
+RBF100 - float -4.555806215962888 <class 'float'>
+RBF100 - RDF -4.555806215962888 Real Double Field
+RBF100 - CDF -4.555806215962888 Complex Double Field
+RBF100 - complex (-4.555806215962888+0j) <class 'complex'>
+RBF100 * n 0.471404520791032 Real Field with 53 bits of precision
+RBF100 * n20 0.47140 Real Field with 20 bits of precision
+RBF100 * n60 0.47140452079103168 Real Field with 60 bits of precision
+RBF100 * n90 0.47140452079103168293389624 Real Field with 90 bits of precision
+RBF100 * d20 0.47140452079103168293 Real Field with 70 bits of precision
+RBF100 * N 0.471404520791032 Real Field with 53 bits of precision
+RBF100 * N80 0.47140452079103168293390 Real Field with 80 bits of precision
+RBF100 * Nd20 0.47140452079103168293 Real Field with 70 bits of precision
+RBF100 * RR 0.471404520791032 Real Field with 53 bits of precision
+RBF100 * R80 0.47140452079103168293390 Real Field with 80 bits of precision
+RBF100 * CC 0.471404520791032 Complex Field with 53 bits of precision
+RBF100 * C80 0.47140452079103168293390 Complex Field with 80 bits of precision
+RBF100 * float 0.4714045207910317 <class 'float'>
+RBF100 * RDF 0.4714045207910317 Real Double Field
+RBF100 * CDF 0.4714045207910317 Complex Double Field
+RBF100 * complex (0.4714045207910317+0j) <class 'complex'>
+RBF100 / n 0.471404520791032 Real Field with 53 bits of precision
+RBF100 / n20 0.47140 Real Field with 20 bits of precision
+RBF100 / n60 0.47140452079103168 Real Field with 60 bits of precision
+RBF100 / n90 0.47140452079103168293389624 Real Field with 90 bits of precision
+RBF100 / d20 0.47140452079103168293 Real Field with 70 bits of precision
+RBF100 / N 0.471404520791032 Real Field with 53 bits of precision
+RBF100 / N80 0.47140452079103168293390 Real Field with 80 bits of precision
+RBF100 / Nd20 0.47140452079103168293 Real Field with 70 bits of precision
+RBF100 / RR 0.471404520791032 Real Field with 53 bits of precision
+RBF100 / R80 0.47140452079103168293390 Real Field with 80 bits of precision
+RBF100 / CC 0.471404520791032 Complex Field with 53 bits of precision
+RBF100 / C80 0.47140452079103168293390 Complex Field with 80 bits of precision
+RBF100 / float 0.4714045207910317 <class 'float'>
+RBF100 / RDF 0.4714045207910317 Real Double Field
+RBF100 / CDF 0.4714045207910317 Complex Double Field
+RBF100 / complex (0.4714045207910317+0j) <class 'complex'>
+CIF pi n 3.14159265358979 Real Field with 53 bits of precision
+CIF pi n20 3.1416 Real Field with 20 bits of precision
+CIF pi n60 TypeError
+CIF pi n90 TypeError
+CIF pi n200 TypeError
+CIF pi d20 TypeError
+CIF pi N 3.14159265358979 Real Field with 53 bits of precision
+CIF pi N80 TypeError
+CIF pi Nd20 TypeError
+CIF pi RR 3.14159265358979 Real Field with 53 bits of precision
+CIF pi R80 3.1415926535897933380426 Real Field with 80 bits of precision
+CIF pi CC 3.14159265358979 Complex Field with 53 bits of precision
+CIF pi C80 3.1415926535897933380426 Complex Field with 80 bits of precision
+CIF pi float 3.141592653589793 <class 'float'>
+CIF pi RDF 3.141592653589793 Real Double Field
+CIF pi CDF 3.141592653589793 Complex Double Field
+CIF pi complex (3.141592653589793+0j) <class 'complex'>
+CIF 3 n 3.00000000000000 Real Field with 53 bits of precision
+CIF 3 n20 3.0000 Real Field with 20 bits of precision
+CIF 3 n60 3.0000000000000000 Real Field with 60 bits of precision
+CIF 3 n90 3.0000000000000000000000000 Real Field with 90 bits of precision
+CIF 3 n200 3.0000000000000000000000000000000000000000000000000000000000 Real Field with 200 bits of precision
+CIF 3 d20 3.0000000000000000000 Real Field with 70 bits of precision
+CIF 3 N 3.00000000000000 Real Field with 53 bits of precision
+CIF 3 N80 3.0000000000000000000000 Real Field with 80 bits of precision
+CIF 3 Nd20 3.0000000000000000000 Real Field with 70 bits of precision
+CIF 3 RR 3.00000000000000 Real Field with 53 bits of precision
+CIF 3 R80 3.0000000000000000000000 Real Field with 80 bits of precision
+CIF 3 CC 3.00000000000000 Complex Field with 53 bits of precision
+CIF 3 C80 3.0000000000000000000000 Complex Field with 80 bits of precision
+CIF 3 float 3.0 <class 'float'>
+CIF 3 RDF 3.0 Real Double Field
+CIF 3 CDF 3.0 Complex Double Field
+CIF 3 complex (3+0j) <class 'complex'>
+CIF SR n 0.333333333333333 Real Field with 53 bits of precision
+CIF SR n20 0.33333 Real Field with 20 bits of precision
+CIF SR n60 0.33333333333333334 Real Field with 60 bits of precision
+CIF SR n90 0.33333333333333334258519187 Real Field with 90 bits of precision
+CIF SR n200 0.33333333333333334258519187187630450353026390075683593750000 Real Field with 200 bits of precision
+CIF SR d20 0.33333333333333334259 Real Field with 70 bits of precision
+CIF SR N 0.333333333333333 Real Field with 53 bits of precision
+CIF SR N80 0.33333333333333334258519 Real Field with 80 bits of precision
+CIF SR Nd20 0.33333333333333334259 Real Field with 70 bits of precision
+CIF SR RR 0.333333333333333 Real Field with 53 bits of precision
+CIF SR R80 0.33333333333333334258519 Real Field with 80 bits of precision
+CIF SR CC 0.333333333333333 Complex Field with 53 bits of precision
+CIF SR C80 0.33333333333333334258519 Complex Field with 80 bits of precision
+CIF SR float 0.33333333333333337 <class 'float'>
+CIF SR RDF 0.33333333333333337 Real Double Field
+CIF SR CDF 0.33333333333333337 Complex Double Field
+CIF SR complex (0.33333333333333337+0j) <class 'complex'>
+CIF100 pi n 3.14159265358979 Real Field with 53 bits of precision
+CIF100 pi n20 3.1416 Real Field with 20 bits of precision
+CIF100 pi n60 3.1415926535897932 Real Field with 60 bits of precision
+CIF100 pi n90 3.1415926535897932384626434 Real Field with 90 bits of precision
+CIF100 pi n200 TypeError
+CIF100 pi d20 3.1415926535897932385 Real Field with 70 bits of precision
+CIF100 pi N 3.14159265358979 Real Field with 53 bits of precision
+CIF100 pi N80 3.1415926535897932384626 Real Field with 80 bits of precision
+CIF100 pi Nd20 3.1415926535897932385 Real Field with 70 bits of precision
+CIF100 pi RR 3.14159265358979 Real Field with 53 bits of precision
+CIF100 pi R80 3.1415926535897932384626 Real Field with 80 bits of precision
+CIF100 pi CC 3.14159265358979 Complex Field with 53 bits of precision
+CIF100 pi C80 3.1415926535897932384626 Complex Field with 80 bits of precision
+CIF100 pi float 3.141592653589793 <class 'float'>
+CIF100 pi RDF 3.141592653589793 Real Double Field
+CIF100 pi CDF 3.141592653589793 Complex Double Field
+CIF100 pi complex (3.141592653589793+0j) <class 'complex'>
+CIF100 3 n 3.00000000000000 Real Field with 53 bits of precision
+CIF100 3 n20 3.0000 Real Field with 20 bits of precision
+CIF100 3 n60 3.0000000000000000 Real Field with 60 bits of precision
+CIF100 3 n90 3.0000000000000000000000000 Real Field with 90 bits of precision
+CIF100 3 n200 3.0000000000000000000000000000000000000000000000000000000000 Real Field with 200 bits of precision
+CIF100 3 d20 3.0000000000000000000 Real Field with 70 bits of precision
+CIF100 3 N 3.00000000000000 Real Field with 53 bits of precision
+CIF100 3 N80 3.0000000000000000000000 Real Field with 80 bits of precision
+CIF100 3 Nd20 3.0000000000000000000 Real Field with 70 bits of precision
+CIF100 3 RR 3.00000000000000 Real Field with 53 bits of precision
+CIF100 3 R80 3.0000000000000000000000 Real Field with 80 bits of precision
+CIF100 3 CC 3.00000000000000 Complex Field with 53 bits of precision
+CIF100 3 C80 3.0000000000000000000000 Complex Field with 80 bits of precision
+CIF100 3 float 3.0 <class 'float'>
+CIF100 3 RDF 3.0 Real Double Field
+CIF100 3 CDF 3.0 Complex Double Field
+CIF100 3 complex (3+0j) <class 'complex'>
+CIF100 SR n 0.333333333333333 Real Field with 53 bits of precision
+CIF100 SR n20 0.33333 Real Field with 20 bits of precision
+CIF100 SR n60 0.33333333333333333 Real Field with 60 bits of precision
+CIF100 SR n90 0.33333333333333333333333333 Real Field with 90 bits of precision
+CIF100 SR n200 0.33333333333333333333333333333326759492456491568288235595289 Real Field with 200 bits of precision
+CIF100 SR d20 0.33333333333333333333 Real Field with 70 bits of precision
+CIF100 SR N 0.333333333333333 Real Field with 53 bits of precision
+CIF100 SR N80 0.33333333333333333333333 Real Field with 80 bits of precision
+CIF100 SR Nd20 0.33333333333333333333 Real Field with 70 bits of precision
+CIF100 SR RR 0.333333333333333 Real Field with 53 bits of precision
+CIF100 SR R80 0.33333333333333333333333 Real Field with 80 bits of precision
+CIF100 SR CC 0.333333333333333 Complex Field with 53 bits of precision
+CIF100 SR C80 0.33333333333333333333333 Complex Field with 80 bits of precision
+CIF100 SR float 0.3333333333333333 <class 'float'>
+CIF100 SR RDF 0.3333333333333333 Real Double Field
+CIF100 SR CDF 0.3333333333333333 Complex Double Field
+CIF100 SR complex (0.3333333333333333+0j) <class 'complex'>
+CIF100 pi+sqrt(2) n 4.55580621596289 Real Field with 53 bits of precision
+CIF100 pi+sqrt(2) n20 4.5558 Real Field with 20 bits of precision
+CIF100 pi+sqrt(2) n60 4.5558062159628883 Real Field with 60 bits of precision
+CIF100 pi+sqrt(2) n90 4.5558062159628882872643321 Real Field with 90 bits of precision
+CIF100 pi+sqrt(2) d20 4.5558062159628882873 Real Field with 70 bits of precision
+CIF100 pi+sqrt(2) N 4.55580621596289 Real Field with 53 bits of precision
+CIF100 pi+sqrt(2) N80 4.5558062159628882872643 Real Field with 80 bits of precision
+CIF100 pi+sqrt(2) Nd20 4.5558062159628882873 Real Field with 70 bits of precision
+CIF100 pi+sqrt(2) RR 4.55580621596289 Real Field with 53 bits of precision
+CIF100 pi+sqrt(2) R80 4.5558062159628882872643 Real Field with 80 bits of precision
+CIF100 pi+sqrt(2) CC 4.55580621596289 Complex Field with 53 bits of precision
+CIF100 pi+sqrt(2) C80 4.5558062159628882872643 Complex Field with 80 bits of precision
+CIF100 pi+sqrt(2) float 4.555806215962888 <class 'float'>
+CIF100 pi+sqrt(2) RDF 4.555806215962888 Real Double Field
+CIF100 pi+sqrt(2) CDF 4.555806215962888 Complex Double Field
+CIF100 pi+sqrt(2) complex (4.555806215962888+0j) <class 'complex'>
+CIF100 - n -4.55580621596289 Real Field with 53 bits of precision
+CIF100 - n20 -4.5558 Real Field with 20 bits of precision
+CIF100 - n60 -4.5558062159628883 Real Field with 60 bits of precision
+CIF100 - n90 -4.5558062159628882872643321 Real Field with 90 bits of precision
+CIF100 - d20 -4.5558062159628882873 Real Field with 70 bits of precision
+CIF100 - N -4.55580621596289 Real Field with 53 bits of precision
+CIF100 - N80 -4.5558062159628882872643 Real Field with 80 bits of precision
+CIF100 - Nd20 -4.5558062159628882873 Real Field with 70 bits of precision
+CIF100 - RR -4.55580621596289 Real Field with 53 bits of precision
+CIF100 - R80 -4.5558062159628882872643 Real Field with 80 bits of precision
+CIF100 - CC -4.55580621596289 Complex Field with 53 bits of precision
+CIF100 - C80 -4.5558062159628882872643 Complex Field with 80 bits of precision
+CIF100 - float -4.555806215962888 <class 'float'>
+CIF100 - RDF -4.555806215962888 Real Double Field
+CIF100 - CDF -4.555806215962888 Complex Double Field
+CIF100 - complex (-4.555806215962888+0j) <class 'complex'>
+CIF100 * n 0.471404520791032 Real Field with 53 bits of precision
+CIF100 * n20 0.47140 Real Field with 20 bits of precision
+CIF100 * n60 0.47140452079103168 Real Field with 60 bits of precision
+CIF100 * n90 0.47140452079103168293389624 Real Field with 90 bits of precision
+CIF100 * d20 0.47140452079103168293 Real Field with 70 bits of precision
+CIF100 * N 0.471404520791032 Real Field with 53 bits of precision
+CIF100 * N80 0.47140452079103168293390 Real Field with 80 bits of precision
+CIF100 * Nd20 0.47140452079103168293 Real Field with 70 bits of precision
+CIF100 * RR 0.471404520791032 Real Field with 53 bits of precision
+CIF100 * R80 0.47140452079103168293390 Real Field with 80 bits of precision
+CIF100 * CC 0.471404520791032 Complex Field with 53 bits of precision
+CIF100 * C80 0.47140452079103168293390 Complex Field with 80 bits of precision
+CIF100 * float 0.4714045207910317 <class 'float'>
+CIF100 * RDF 0.4714045207910317 Real Double Field
+CIF100 * CDF 0.4714045207910317 Complex Double Field
+CIF100 * complex (0.4714045207910317+0j) <class 'complex'>
+CIF100 / n 0.471404520791032 Real Field with 53 bits of precision
+CIF100 / n20 0.47140 Real Field with 20 bits of precision
+CIF100 / n60 0.47140452079103168 Real Field with 60 bits of precision
+CIF100 / n90 0.47140452079103168293389624 Real Field with 90 bits of precision
+CIF100 / d20 0.47140452079103168293 Real Field with 70 bits of precision
+CIF100 / N 0.471404520791032 Real Field with 53 bits of precision
+CIF100 / N80 0.47140452079103168293390 Real Field with 80 bits of precision
+CIF100 / Nd20 0.47140452079103168293 Real Field with 70 bits of precision
+CIF100 / RR 0.471404520791032 Real Field with 53 bits of precision
+CIF100 / R80 0.47140452079103168293390 Real Field with 80 bits of precision
+CIF100 / CC 0.471404520791032 Complex Field with 53 bits of precision
+CIF100 / C80 0.47140452079103168293390 Complex Field with 80 bits of precision
+CIF100 / float 0.4714045207910317 <class 'float'>
+CIF100 / RDF 0.4714045207910317 Real Double Field
+CIF100 / CDF 0.4714045207910317 Complex Double Field
+CIF100 / complex (0.4714045207910317+0j) <class 'complex'>
+CBF pi n 3.14159265358979 Real Field with 53 bits of precision
+CBF pi n20 3.1416 Real Field with 20 bits of precision
+CBF pi n60 3.1415926535897931 Real Field with 60 bits of precision
+CBF pi n90 3.1415926535897931159979635 Real Field with 90 bits of precision
+CBF pi n200 3.1415926535897931159979634685441851615905761718750000000000 Real Field with 200 bits of precision
+CBF pi d20 3.1415926535897931160 Real Field with 70 bits of precision
+CBF pi N 3.14159265358979 Real Field with 53 bits of precision
+CBF pi N80 3.1415926535897931159980 Real Field with 80 bits of precision
+CBF pi Nd20 3.1415926535897931160 Real Field with 70 bits of precision
+CBF pi RR 3.14159265358979 Real Field with 53 bits of precision
+CBF pi R80 3.1415926535897931159980 Real Field with 80 bits of precision
+CBF pi CC 3.14159265358979 Complex Field with 53 bits of precision
+CBF pi C80 3.1415926535897931159980 Complex Field with 80 bits of precision
+CBF pi float 3.141592653589793 <class 'float'>
+CBF pi RDF 3.141592653589793 Real Double Field
+CBF pi CDF 3.141592653589793 Complex Double Field
+CBF pi complex (3.141592653589793+0j) <class 'complex'>
+CBF 3 n 3.00000000000000 Real Field with 53 bits of precision
+CBF 3 n20 3.0000 Real Field with 20 bits of precision
+CBF 3 n60 3.0000000000000000 Real Field with 60 bits of precision
+CBF 3 n90 3.0000000000000000000000000 Real Field with 90 bits of precision
+CBF 3 n200 3.0000000000000000000000000000000000000000000000000000000000 Real Field with 200 bits of precision
+CBF 3 d20 3.0000000000000000000 Real Field with 70 bits of precision
+CBF 3 N 3.00000000000000 Real Field with 53 bits of precision
+CBF 3 N80 3.0000000000000000000000 Real Field with 80 bits of precision
+CBF 3 Nd20 3.0000000000000000000 Real Field with 70 bits of precision
+CBF 3 RR 3.00000000000000 Real Field with 53 bits of precision
+CBF 3 R80 3.0000000000000000000000 Real Field with 80 bits of precision
+CBF 3 CC 3.00000000000000 Complex Field with 53 bits of precision
+CBF 3 C80 3.0000000000000000000000 Complex Field with 80 bits of precision
+CBF 3 float 3.0 <class 'float'>
+CBF 3 RDF 3.0 Real Double Field
+CBF 3 CDF 3.0 Complex Double Field
+CBF 3 complex (3+0j) <class 'complex'>
+CBF SR n 0.333333333333333 Real Field with 53 bits of precision
+CBF SR n20 0.33333 Real Field with 20 bits of precision
+CBF SR n60 0.33333333333333331 Real Field with 60 bits of precision
+CBF SR n90 0.33333333333333331482961626 Real Field with 90 bits of precision
+CBF SR n200 0.33333333333333331482961625624739099293947219848632812500000 Real Field with 200 bits of precision
+CBF SR d20 0.33333333333333331483 Real Field with 70 bits of precision
+CBF SR N 0.333333333333333 Real Field with 53 bits of precision
+CBF SR N80 0.33333333333333331482962 Real Field with 80 bits of precision
+CBF SR Nd20 0.33333333333333331483 Real Field with 70 bits of precision
+CBF SR RR 0.333333333333333 Real Field with 53 bits of precision
+CBF SR R80 0.33333333333333331482962 Real Field with 80 bits of precision
+CBF SR CC 0.333333333333333 Complex Field with 53 bits of precision
+CBF SR C80 0.33333333333333331482962 Complex Field with 80 bits of precision
+CBF SR float 0.3333333333333333 <class 'float'>
+CBF SR RDF 0.3333333333333333 Real Double Field
+CBF SR CDF 0.3333333333333333 Complex Double Field
+CBF SR complex (0.3333333333333333+0j) <class 'complex'>
+CBF100 pi n 3.14159265358979 Real Field with 53 bits of precision
+CBF100 pi n20 3.1416 Real Field with 20 bits of precision
+CBF100 pi n60 3.1415926535897932 Real Field with 60 bits of precision
+CBF100 pi n90 3.1415926535897932384626434 Real Field with 90 bits of precision
+CBF100 pi n200 3.1415926535897932384626433832793333156439620213822266469456 Real Field with 200 bits of precision
+CBF100 pi d20 3.1415926535897932385 Real Field with 70 bits of precision
+CBF100 pi N 3.14159265358979 Real Field with 53 bits of precision
+CBF100 pi N80 3.1415926535897932384626 Real Field with 80 bits of precision
+CBF100 pi Nd20 3.1415926535897932385 Real Field with 70 bits of precision
+CBF100 pi RR 3.14159265358979 Real Field with 53 bits of precision
+CBF100 pi R80 3.1415926535897932384626 Real Field with 80 bits of precision
+CBF100 pi CC 3.14159265358979 Complex Field with 53 bits of precision
+CBF100 pi C80 3.1415926535897932384626 Complex Field with 80 bits of precision
+CBF100 pi float 3.141592653589793 <class 'float'>
+CBF100 pi RDF 3.141592653589793 Real Double Field
+CBF100 pi CDF 3.141592653589793 Complex Double Field
+CBF100 pi complex (3.141592653589793+0j) <class 'complex'>
+CBF100 3 n 3.00000000000000 Real Field with 53 bits of precision
+CBF100 3 n20 3.0000 Real Field with 20 bits of precision
+CBF100 3 n60 3.0000000000000000 Real Field with 60 bits of precision
+CBF100 3 n90 3.0000000000000000000000000 Real Field with 90 bits of precision
+CBF100 3 n200 3.0000000000000000000000000000000000000000000000000000000000 Real Field with 200 bits of precision
+CBF100 3 d20 3.0000000000000000000 Real Field with 70 bits of precision
+CBF100 3 N 3.00000000000000 Real Field with 53 bits of precision
+CBF100 3 N80 3.0000000000000000000000 Real Field with 80 bits of precision
+CBF100 3 Nd20 3.0000000000000000000 Real Field with 70 bits of precision
+CBF100 3 RR 3.00000000000000 Real Field with 53 bits of precision
+CBF100 3 R80 3.0000000000000000000000 Real Field with 80 bits of precision
+CBF100 3 CC 3.00000000000000 Complex Field with 53 bits of precision
+CBF100 3 C80 3.0000000000000000000000 Complex Field with 80 bits of precision
+CBF100 3 float 3.0 <class 'float'>
+CBF100 3 RDF 3.0 Real Double Field
+CBF100 3 CDF 3.0 Complex Double Field
+CBF100 3 complex (3+0j) <class 'complex'>
+CBF100 SR n 0.333333333333333 Real Field with 53 bits of precision
+CBF100 SR n20 0.33333 Real Field with 20 bits of precision
+CBF100 SR n60 0.33333333333333333 Real Field with 60 bits of precision
+CBF100 SR n90 0.33333333333333333333333333 Real Field with 90 bits of precision
+CBF100 SR n200 0.33333333333333333333333333333307037969825966273152942381157 Real Field with 200 bits of precision
+CBF100 SR d20 0.33333333333333333333 Real Field with 70 bits of precision
+CBF100 SR N 0.333333333333333 Real Field with 53 bits of precision
+CBF100 SR N80 0.33333333333333333333333 Real Field with 80 bits of precision
+CBF100 SR Nd20 0.33333333333333333333 Real Field with 70 bits of precision
+CBF100 SR RR 0.333333333333333 Real Field with 53 bits of precision
+CBF100 SR R80 0.33333333333333333333333 Real Field with 80 bits of precision
+CBF100 SR CC 0.333333333333333 Complex Field with 53 bits of precision
+CBF100 SR C80 0.33333333333333333333333 Complex Field with 80 bits of precision
+CBF100 SR float 0.3333333333333333 <class 'float'>
+CBF100 SR RDF 0.3333333333333333 Real Double Field
+CBF100 SR CDF 0.3333333333333333 Complex Double Field
+CBF100 SR complex (0.3333333333333333+0j) <class 'complex'>
+CBF100 pi+sqrt(2) n 4.55580621596289 Real Field with 53 bits of precision
+CBF100 pi+sqrt(2) n20 4.5558 Real Field with 20 bits of precision
+CBF100 pi+sqrt(2) n60 4.5558062159628883 Real Field with 60 bits of precision
+CBF100 pi+sqrt(2) n90 4.5558062159628882872643321 Real Field with 90 bits of precision
+CBF100 pi+sqrt(2) d20 4.5558062159628882873 Real Field with 70 bits of precision
+CBF100 pi+sqrt(2) N 4.55580621596289 Real Field with 53 bits of precision
+CBF100 pi+sqrt(2) N80 4.5558062159628882872643 Real Field with 80 bits of precision
+CBF100 pi+sqrt(2) Nd20 4.5558062159628882873 Real Field with 70 bits of precision
+CBF100 pi+sqrt(2) RR 4.55580621596289 Real Field with 53 bits of precision
+CBF100 pi+sqrt(2) R80 4.5558062159628882872643 Real Field with 80 bits of precision
+CBF100 pi+sqrt(2) CC 4.55580621596289 Complex Field with 53 bits of precision
+CBF100 pi+sqrt(2) C80 4.5558062159628882872643 Complex Field with 80 bits of precision
+CBF100 pi+sqrt(2) float 4.555806215962888 <class 'float'>
+CBF100 pi+sqrt(2) RDF 4.555806215962888 Real Double Field
+CBF100 pi+sqrt(2) CDF 4.555806215962888 Complex Double Field
+CBF100 pi+sqrt(2) complex (4.555806215962888+0j) <class 'complex'>
+CBF100 - n -4.55580621596289 Real Field with 53 bits of precision
+CBF100 - n20 -4.5558 Real Field with 20 bits of precision
+CBF100 - n60 -4.5558062159628883 Real Field with 60 bits of precision
+CBF100 - n90 -4.5558062159628882872643321 Real Field with 90 bits of precision
+CBF100 - d20 -4.5558062159628882873 Real Field with 70 bits of precision
+CBF100 - N -4.55580621596289 Real Field with 53 bits of precision
+CBF100 - N80 -4.5558062159628882872643 Real Field with 80 bits of precision
+CBF100 - Nd20 -4.5558062159628882873 Real Field with 70 bits of precision
+CBF100 - RR -4.55580621596289 Real Field with 53 bits of precision
+CBF100 - R80 -4.5558062159628882872643 Real Field with 80 bits of precision
+CBF100 - CC -4.55580621596289 Complex Field with 53 bits of precision
+CBF100 - C80 -4.5558062159628882872643 Complex Field with 80 bits of precision
+CBF100 - float -4.555806215962888 <class 'float'>
+CBF100 - RDF -4.555806215962888 Real Double Field
+CBF100 - CDF -4.555806215962888 Complex Double Field
+CBF100 - complex (-4.555806215962888+0j) <class 'complex'>
+CBF100 * n 0.471404520791032 Real Field with 53 bits of precision
+CBF100 * n20 0.47140 Real Field with 20 bits of precision
+CBF100 * n60 0.47140452079103168 Real Field with 60 bits of precision
+CBF100 * n90 0.47140452079103168293389624 Real Field with 90 bits of precision
+CBF100 * d20 0.47140452079103168293 Real Field with 70 bits of precision
+CBF100 * N 0.471404520791032 Real Field with 53 bits of precision
+CBF100 * N80 0.47140452079103168293390 Real Field with 80 bits of precision
+CBF100 * Nd20 0.47140452079103168293 Real Field with 70 bits of precision
+CBF100 * RR 0.471404520791032 Real Field with 53 bits of precision
+CBF100 * R80 0.47140452079103168293390 Real Field with 80 bits of precision
+CBF100 * CC 0.471404520791032 Complex Field with 53 bits of precision
+CBF100 * C80 0.47140452079103168293390 Complex Field with 80 bits of precision
+CBF100 * float 0.4714045207910317 <class 'float'>
+CBF100 * RDF 0.4714045207910317 Real Double Field
+CBF100 * CDF 0.4714045207910317 Complex Double Field
+CBF100 * complex (0.4714045207910317+0j) <class 'complex'>
+CBF100 / n 0.471404520791032 Real Field with 53 bits of precision
+CBF100 / n20 0.47140 Real Field with 20 bits of precision
+CBF100 / n60 0.47140452079103168 Real Field with 60 bits of precision
+CBF100 / n90 0.47140452079103168293389624 Real Field with 90 bits of precision
+CBF100 / d20 0.47140452079103168293 Real Field with 70 bits of precision
+CBF100 / N 0.471404520791032 Real Field with 53 bits of precision
+CBF100 / N80 0.47140452079103168293390 Real Field with 80 bits of precision
+CBF100 / Nd20 0.47140452079103168293 Real Field with 70 bits of precision
+CBF100 / RR 0.471404520791032 Real Field with 53 bits of precision
+CBF100 / R80 0.47140452079103168293390 Real Field with 80 bits of precision
+CBF100 / CC 0.471404520791032 Complex Field with 53 bits of precision
+CBF100 / C80 0.47140452079103168293390 Complex Field with 80 bits of precision
+CBF100 / float 0.4714045207910317 <class 'float'>
+CBF100 / RDF 0.4714045207910317 Real Double Field
+CBF100 / CDF 0.4714045207910317 Complex Double Field
+CBF100 / complex (0.4714045207910317+0j) <class 'complex'>
+outside []
+n 1.50000000000000 Real Field with 53 bits of precision
+RR 1.50000000000000 Real Field with 53 bits of precision
+CC 1.50000000000000 Complex Field with 53 bits of precision
+float 1.5 <class 'float'>
+n 0.000000000000000 Real Field with 53 bits of precision
+RR 0.000000000000000 Real Field with 53 bits of precision
+CC 0.000000000000000 Complex Field with 53 bits of precision
+float 0.0 <class 'float'>
+n 0.000000000000000 Real Field with 53 bits of precision
+RR 0.000000000000000 Real Field with 53 bits of precision
+CC 0.000000000000000 Complex Field with 53 bits of precision
+float 0.0 <class 'float'>
+n NaN Real Field with 53 bits of precision
+RR NaN Real Field with 53 bits of precision
+CC NaN Complex Field with 53 bits of precision
+float nan <class 'float'>
+n +infinity Real Field with 53 bits of precision
+RR +infinity Real Field with 53 bits of precision
+CC +infinity Complex Field with 53 bits of precision
+float inf <class 'float'>
+n 0.000000000000000 Real Field with 53 bits of precision
+RR 0.000000000000000 Real Field with 53 bits of precision
+CC 0.000000000000000 Complex Field with 53 bits of precision
+float 0.0 <class 'float'>
+n 1.50000000000000 + 3.50000000000000*I Complex Field with 53 bits of precision
+RR TypeError
+CC 1.50000000000000 + 3.50000000000000*I Complex Field with 53 bits of precision
+float TypeError
+n 1.00000000000000 Real Field with 53 bits of precision
+RR 1.00000000000000 Real Field with 53 bits of precision
+CC 1.00000000000000 Complex Field with 53 bits of precision
+float 1.0 <class 'float'>
+n 1.00000000000000 + 2.00000000000000*I Complex Field with 53 bits of precision
+RR TypeError
+CC 1.00000000000000 + 2.00000000000000*I Complex Field with 53 bits of precision
+float TypeError
+n 3.41421356237309 Real Field with 53 bits of precision
+RR 3.41421356237309 Real Field with 53 bits of precision
+CC 3.41421356237309 Complex Field with 53 bits of precision
+float 3.414213562373095 <class 'float'>
+n 1.00000000000000e400 Real Field with 53 bits of precision
+RR 1.00000000000000e400 Real Field with 53 bits of precision
+CC NotImplementedError
+float inf <class 'float'>
+n 7.36215182902286e-332 Real Field with 53 bits of precision
+RR 7.36215182902286e-332 Real Field with 53 bits of precision
+CC NotImplementedError
+float 0.0 <class 'float'>
+other False <class 'bool'>
+other False <class 'bool'>
+other TypeError
+other ValueError
+other 3.14159265358979323846264338328 Real Field with 103 bits of precision
+other 3.1415926535897931159979634685 Real Field with 100 bits of precision
+other 1.50000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 Real Field with 300 bits of precision

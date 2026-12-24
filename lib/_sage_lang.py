@@ -1834,6 +1834,8 @@ class _RealField(_ParentMethods):
         return RealNumber(_r.uniform(float(min), float(max)))
 
     def __contains__(self, x):
+        if getattr(x, "_is_enclosure", False):
+            return False
         try:
             float(x)
             return True
