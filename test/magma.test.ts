@@ -72,9 +72,9 @@ test("a notebook or kernel cell (no recovery) still stops at its first error, an
   assert.doesNotMatch(undeclared.stdout, /\n2\n/);
   // one of Magma's intrinsics that Sagebrush lacks: said so, also when a
   // function reads it (where the function reads it), and never run
-  const lacking = run("function f(E) return HyperellipticCurve(E); end function;\nf(1);\n");
+  const lacking = run("function f(E) return K3Surface(E); end function;\nf(1);\n");
   assert.equal(lacking.status, 1);
-  assert.match(lacking.stdout, /^\nIn file "<cell>", line 1, column 22:\n>> function f\(E\) return HyperellipticCurve\(E\); end function;\n {24}\^\nUser error: 'HyperellipticCurve' is a Magma intrinsic not implemented in Sagebrush\n$/);
+  assert.match(lacking.stdout, /^\nIn file "<cell>", line 1, column 22:\n>> function f\(E\) return K3Surface\(E\); end function;\n {24}\^\nUser error: 'K3Surface' is a Magma intrinsic not implemented in Sagebrush\n$/);
   const runtime = run("1;\nerror \"stop\";\n2;\n");
   assert.equal(runtime.status, 1);
   assert.equal(runtime.stdout, "1\nRuntime error: stop\n");
@@ -2162,7 +2162,7 @@ test("an intrinsic Sagebrush lacks, captured by a function, never acts as a valu
   const cli = join(__dirname, "..", "src", "cli.js");
   const names: string[] = JSON.parse(spawnSync(process.execPath, [cli, "-c", "import json, _magma_docsearch as D; print(json.dumps(D.bound_names()))"], { encoding: "utf8" }).stdout);
   assert.ok(names.length > 100);
-  const X = "HyperellipticCurve";
+  const X = "K3Surface";
   // (each use in a function of its own, called; a marker before each)
   const uses = [
     ...names.flatMap((n) => [`${n}(${X})`, `${n}(1, ${X})`]),

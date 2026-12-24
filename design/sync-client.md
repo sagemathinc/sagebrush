@@ -121,7 +121,8 @@ Its test vectors are JSON, so the server's adoption of it (the auth agent, later
   - Nothing is made again before the log is read to its end. A write that comes in it later, made from the text here, came back as a copy of its own, so the older text goes, whichever page of the log each is in.
   - A folder another device made again and then deleted is made again only with something in it that no device had: under its own identity, so it is there once.
   - A device whose bytes are older than the text deleted doesn't make it again. The file stays deleted until a device that has the text connects.
-  - What was in Trash as it was deleted goes, and so does what the person here has put in Trash since.
+  - What was in Trash as it was deleted goes, and so does what the person here has put in Trash since. But what the person here has brought back by a `restore` the server hasn't had yet, or had only after the deletion, counts as in place: it stays, and is made again. So does what was in Trash with it, wherever it has been moved here since. A rename alone brings nothing back: what is only renamed goes, once that rename is echoed. An unchanged save says nothing either way, since it is never sent. What was to be made again but was put in Trash here first goes too, once that removal is echoed.
+  - One read of the log may hold the deletion and this device's own ops around it. Their records leave the outbox as the read comes, but it is applied in pages, so until its own page each such op still counts as an intent here, in the view and in a large move's or deletion's replay (kept beside its marker).
 
 **The connection:**
 - one same-origin WebSocket to `/api/sync/v1/account`, authenticated by sharing's session cookie (`__Host-sb_session`);

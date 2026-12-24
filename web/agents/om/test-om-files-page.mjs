@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=23 runner=bun chrome
+// ci: web-runner-sync.1 order=41 runner=bun chrome
 // The next UI's open models with their file tools, in the Agents page (om/file-tools.ts, page/open-models.ts), against
 // a stand-in for OpenRouter on this computer that calls the tools: a read by address (its row in the turn, the file's
 // text back to the model); an edit with a stale revision refused, the file unchanged; a notebook written as Markdown
