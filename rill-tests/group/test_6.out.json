@@ -209,6 +209,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "  Group.1 Group.2 Group.3   x\n1       b       1   FALSE 3-8\n2       a       2   FALSE   5\n3       a       1    TRUE 2-7\n4       b       2    TRUE 1-6\n"
+  },
+  {
+   "id": "a28-missing-in-second",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 Group.2   x\n1       2       a   3\n2       1       b 4-6\n3       2       b 1-5\n"
+  },
+  {
+   "id": "a28-missing-in-last-of-three",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 Group.2 Group.3   x\n1       2       a   FALSE   3\n2       1       b    TRUE   4\n3       2       b    TRUE 1-5\n"
   }
  ],
  "file": "rill-tests/group/test_6.R",

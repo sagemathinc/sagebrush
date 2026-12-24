@@ -135,3 +135,7 @@ f <- function(z, ...) tryCatch(print(z), error = function(e, ...) cat(conditionM
 f(aggregate(y ~ g, d, NULL)); f(aggregate(y ~ g, d, list(1))); f(aggregate(y ~ g, d, c("sum", "mean"))); f(aggregate(y ~ g, d, "x y"))
 #-- three-vectors-in-order
 aggregate(1:8, list(c("b", "a", "b", NA, "a", "b", "a", "b"), c(2, 1, 1, 1, 2, 2, 1, 1), c(TRUE, TRUE, FALSE, TRUE, FALSE, TRUE, TRUE, FALSE)), paste, collapse = "-")
+#-- a28-missing-in-second
+aggregate(1:6, list(c(2, 1, 2, 1, 2, 1), c("b", NA, "a", "b", "b", "b")), paste, collapse = "-")
+#-- a28-missing-in-last-of-three
+aggregate(1:6, list(c(2, 1, 2, 1, 2, 1), c("b", "a", "a", "b", "b", "b"), c(TRUE, NA, FALSE, TRUE, TRUE, NA)), paste, collapse = "-")
