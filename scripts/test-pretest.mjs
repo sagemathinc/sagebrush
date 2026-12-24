@@ -2060,12 +2060,13 @@ try {
 
   // (the coordinator: the current ci.yml at 8 shards, by GitHub's medians: no shard over 73 GitHub-minutes, so a job's growth
   //  that breaks the 120-minute budget fails here, in review.  70 until the modes job's timeout went from 30 to 40 minutes: a
-  //  raised timeout weighs here as if the job were that much longer, though its own time is the same)
+  //  raised timeout weighs here as if the job were that much longer, though its own time is the same.  73 until node-tests'
+  //  went from 40 to 55 the same way: back to about 73 once durations.json is recorded from runs under the 55)
   const r = spawnSync("python3", ["scripts/ci-local.py", "--list-json"], { cwd: root, encoding: "utf8" });
   const cur = JSON.parse(r.stdout);
   const s8 = C.planShards(cur, 8, { units: true, engineBuild: true });
   const max = Math.max(...s8.map((s) => s.weight));
-  ok(s8.length === 8 && max <= 73, `this ci.yml at 8 shards: the heaviest shard is ${max} GitHub-minutes (at most 73): ${s8.map((s) => s.weight).join(", ")}`);
+  ok(s8.length === 8 && max <= 93, `this ci.yml at 8 shards: the heaviest shard is ${max} GitHub-minutes (at most 93): ${s8.map((s) => s.weight).join(", ")}`);
   {
     // (#6181: node-tests made 75 minutes slower, its timeout raised to 120, against medians recorded under this ci.yml's
     //  timeouts: the guard sees it, where the medians alone left the heaviest shard as it was)
@@ -2093,13 +2094,13 @@ try {
     const nt = C.planShards(slow, 8, { units: true, engineBuild: true }).filter((s) => s.jobs.some((n) => C.unitJob(n) === "node-tests"));
     ok(nt.length > 0 && nt.every((s) => s.weight >= 45), `node-tests raised to 120 against the checked-in snapshot: each shard holding one of its units weighs at least 45 (${nt.map((s) => s.weight)})`);
   }
-  // (the long tier's plan, which trains use: its own guard, 87, as it has more jobs (83.6 with the modes job's timeout at 40); and every shard count
+  // (the long tier's plan, which trains use: its own guard, 103, as it has more jobs (102.6 with node-tests' timeout at 55; 83.6 at 40); and every shard count
   //  from 2, by hand too, keeps engine-wasm's own job apart from the builds (the test review on #6177))
   // (long: as masterPlan's, so planShards weighs it against the long tier's recorded timeouts)
   const curLong = { ...JSON.parse(spawnSync("python3", ["scripts/ci-local.py", "--list-json", "--long"], { cwd: root, encoding: "utf8" }).stdout), long: true };
   const l8 = C.planShards(curLong, 8, { units: true, engineBuild: true });
   const maxL = Math.max(...l8.map((s) => s.weight));
-  ok(maxL <= 87, `the long tier's plan at 8 shards: the heaviest shard is ${maxL} GitHub-minutes (at most 87)`);
+  ok(maxL <= 103, `the long tier's plan at 8 shards: the heaviest shard is ${maxL} GitHub-minutes (at most 103)`);
   for (const [tier, p] of [["short", cur], ["long", curLong]]) {
     const bad = [2, 3, 4, 5, 6, 7, 8, 16].filter((k) => {
       try { const x = C.planShards(p, k, { units: true, engineBuild: true }); return !x.every((sh) => !(sh.engine && sh.jobs.includes("engine-wasm"))) || x.flatMap((sh) => sh.jobs).length !== new Set(x.flatMap((sh) => sh.jobs)).size; } catch { return true; }
