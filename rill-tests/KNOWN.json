@@ -2510,11 +2510,6 @@
    "reason": "a function of dplyr that Rill doesn't have yet; refused by its name (phase D)",
    "sha256": "f43d2d81febdd5a750009ca13d9fe84d7047577d4a671feec745f68a626a23a4"
   },
-  "rill-tests/dplyr/test_7795.R#later-across-in-summarise": {
-   "class": "not-implemented",
-   "reason": "a function of dplyr that Rill doesn't have yet; refused by its name (phase D)",
-   "sha256": "e17d0d56e606323eb281bbd4e6507025931640b2479aeed52a54c851d36bbef9"
-  },
   "rill-tests/dplyr/test_7795.R#later-case-when-in-mutate": {
    "class": "not-implemented",
    "reason": "a function of dplyr that Rill doesn't have yet; refused by its name (phase D)",
@@ -2524,11 +2519,6 @@
    "class": "not-implemented",
    "reason": "a function of dplyr that Rill doesn't have yet; refused by its name (phase D)",
    "sha256": "d5a4658b3a7d28fda831a8649c30eedacaced1489c1c5db568fbb95391dfcab8"
-  },
-  "rill-tests/dplyr/test_7795.R#later-own-function-in-verb": {
-   "class": "not-implemented",
-   "reason": "the program's own function called inside a dplyr verb; refused (phase D)",
-   "sha256": "5bd942a058cfa77b3ec6581c7fd3c64dd0efe12771a0d402a5712549af68680c"
   },
   "rill-tests/vec/test_3.R#mean-two-pass": {
    "class": "r-inexact",
@@ -2684,6 +2674,16 @@
    "class": "r-inexact",
    "reason": "R leaves out y's row whose key is an incomparable value only as the type of x's key; Rill adds it as a row without a match, as ?merge says (design/rill.md section 14)",
    "sha256": "6b9577f38c2379b7a0b679f0ccd87640e22f7038de37ee283b57999be57ad0fd"
+  },
+  "rill-tests/arith/test_32.R#long-number-sample": {
+   "class": "not-implemented",
+   "reason": "sample() of a number written in a string of more than 400 characters: refused in words, since R's nearest double there isn't known beyond the lengths compared (A3: random numbers)",
+   "sha256": "cd810ada405b36010cf945cb66314bef034a264f58899e2f8a344de3a74595f5"
+  },
+  "rill-tests/closures/test_6.R#empty-named-first-library": {
+   "class": "not-implemented",
+   "reason": "library(package = , stats), a package argument that is named and left empty: refused in words since library() was written anew from its help page, which doesn't say what it does (A3: packages)",
+   "sha256": "1926be5f0b4d60eee82c0b02b83327e414454cfefaccf8b9ca27a14c2eca8912"
   }
  },
  "format": 1
