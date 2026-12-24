@@ -82,13 +82,15 @@ class Natbib {
     this.natBare = { ...nat, ...(rev && set && !rmp && num ? { aysep: " " } : {}) }; this.natSets = new Map();
     if (!br && !semi && !comma && !sup && !aas && !set && this.cls !== "elsarticle") Object.assign(nat, STYLES[doc.style]);
     nat.ay = !nat.numbers && doc.ay; this.natBase = nat;
+    // (for a .bbl made from a .bib, bib.ts: the style that ran, AASTeX's own where none did, and whether by number)
+    this.natFor = { style: doc.style || (/^aastex(?:631|701)$/.test(this.cls) ? "aasjournal" : ""), numbers: num || sup };
   }
   // (natbib's \setcitestyle, \bibpunct and \citestyle, those in force at a place (demo-machine.mjs's ns), over the options'
   //  punctuation, as pdflatex sets them: each \setcitestyle item changes its own part, spelled exactly (" comma" after a
   //  space is none); \bibpunct's six and \citestyle's change all, a \citestyle natbib doesn't know nothing. on: its group is
   //  open; after it, LaTeX keeps what open=, close= and the separators' items, \bibpunct and \citestyle set, and
   //  forgets round, comma and the like, and numbers or authors: but \cite is still \citep's or \citet's as the last
-  //  \bibpunct or \citestyle said (flip), and the next \setcitestyle goes back to it. Once super,
+  //  \bibpunct or \citestyle said (flip), and the next \setcitestyle, or \begin{document}, goes back to it. Once super,
   //  \citeyearpar has no brackets, whatever comes next (once);
   //  a list labelled "1." stays so (dot))
   natSet(ns) {
@@ -96,7 +98,7 @@ class Natbib {
     const ops = JSON.parse(ns).map(([on, x]) => [on, ...JSON.parse(x)]), base = ops.some((o) => !o[2]) ? this.natBare : this.natBase, text = (s) => this.labelHtml(s, true);
     n = { ...base };
     let [open, close] = (base.sup ? base.supBr : base.br) || ["", ""], sep = base.sup ? base.supSep : base.sep, { aysep, yy, note } = base, mode = base.sup ? "s" : base.numbers ? "n" : "a", last = mode, sup = base.sup;
-    for (const [on, cmd, , o, a, ...more] of ops) {
+    for (const [on, cmd, doc, o, a, ...more] of ops) {
       if (cmd === "bibpunct") { [open, close, sep] = [a, more[0], more[1]].map(text); last = /^[ns]$/.test(more[2]) ? more[2] : "a"; [aysep, yy] = more.slice(3).map(text); note = o === null ? ", " : text(o); }
       else if (cmd === "citestyle") {
         const S = CITESTYLES[a]; if (!S) continue;
@@ -109,7 +111,7 @@ class Natbib {
         else if (x === "comma") sep = ","; else if (x === "semicolon" || x === "colon") sep = ";";
         else if (v) { if (v[1] === "open") open = t; else if (v[1] === "close") close = t; else if (v[1] === "citesep") sep = t; else if (v[1] === "aysep") aysep = t; else if (v[1] === "yysep") yy = t; else note = t; }
       }
-      if (on) { mode = last; sup ||= mode === "s"; }
+      if (on || !doc) { mode = last; sup ||= mode === "s"; }
     }
     Object.assign(n, { br: [open, close], supBr: open || close ? [open, close] : "", sep: spaced(sep), supSep: sep.trimEnd(), aysep: spaced(aysep), yy, note, sup: mode === "s", numbers: mode !== "a", flip: (mode === "a") !== (last === "a"), once: sup });
     n.ay = !n.numbers && this.natScan().ay;
@@ -162,16 +164,16 @@ class Natbib {
     if (r.cmd === "cite" && this.nat.flip && r.opt == null && r.pre == null) r = { ...r, cmd: "citet" };
     if (this.nat.sup) return this.natSup(r, plain);
     const link = (b) => (plain ? htmlPlain(b.lab) : '<a href="#' + b.id + '">' + b.lab + "</a>"), found = this.natFound(r);
-    const note = this.postNote(r, plain), sep = plain ? this.nat.sep : esc(this.nat.sep), pre = this.preNote(r, plain), [bo, bc] = NAMED.has(r.cmd) ? ["", ""] : [...this.nat.br].map((c) => (plain ? c : esc(c)));
+    const note = this.postNote(r, plain), sep = plain ? this.nat.sep : esc(this.nat.sep), yy = spaced(plain ? this.nat.yy : esc(this.nat.yy)), pre = this.preNote(r, plain), [bo, bc] = NAMED.has(r.cmd) ? ["", ""] : [...this.nat.br].map((c) => (plain ? c : esc(c)));
     if (r.cmd !== "citet" && r.cmd !== "citealt") return bo + pre + this.natNums(found, link, plain).join(sep) + note + bc;
-    return this.natGroups(r, found).map((g, n, gs) => (g.items.length ? (plain ? htmlPlain(g.au) : g.au) + " " + bo + g.items.map((b) => pre + link(b)).join(", ") : this.citeMiss(g.k, plain)) + (n === gs.length - 1 ? note : "") + (g.items.length ? bc : "")).join(sep);
+    return this.natGroups(r, found).map((g, n, gs) => (g.items.length ? (plain ? htmlPlain(g.au) : g.au) + " " + bo + g.items.map((b) => pre + link(b)).join(yy) : this.citeMiss(g.k, plain)) + (n === gs.length - 1 ? note : "") + (g.items.length ? bc : "")).join(sep);
   }
   // (natbib's super, as pdflatex sets it: \citep's numbers raised, "See²;¹", its notes on the line, "see¹ p. 2"; \citet's
   //  authors with theirs, "Ann¹; Bob²", one author's in a row together, "Ann¹,⁴", the note before at each number and the
   //  note after last, "Ann see¹, p. 7"; "," between under comma or numbers; brackets only if asked for, raised too. In
   //  math ("tex") the raised part is TeX's own, between TAG_MARKs, as a \tag's)
   natSup(r, plain) {
-    const supSep = plain ? this.nat.supSep : esc(this.nat.supSep), supBr = NAMED.has(r.cmd) ? "" : this.nat.supBr, found = this.natFound(r);
+    const yy = plain ? this.nat.yy : esc(this.nat.yy), supSep = plain ? this.nat.supSep : esc(this.nat.supSep), supBr = NAMED.has(r.cmd) ? "" : this.nat.supBr, found = this.natFound(r);
     const up = (h) => (h === "" ? "" : plain === "tex" ? TAG_MARK + "$^{" + h.replace(/[{}]/g, "\\$&") + "}$" + TAG_MARK : plain ? h : "<sup>" + h + "</sup>");
     const link = (b) => (plain ? htmlPlain(b.lab) : '<a href="#' + b.id + '">' + b.lab + "</a>");
     const [bo, bc] = supBr ? [...supBr].map((c) => (plain ? c : esc(c))) : ["", ""], pre = this.preNote(r, plain);
@@ -181,7 +183,7 @@ class Natbib {
       if (!g.items.length) return this.citeMiss(g.k, plain) + note;
       const who = plain ? htmlPlain(g.au) : g.au, end = g.items.length - 1;
       // (a bracket raised with the number beside it, or alone where a note comes between)
-      return who + (pre ? " " + up(bo) : "") + g.items.map((b, i) => pre + up((i === 0 && !pre ? bo : "") + link(b) + (i === end && !note ? bc : ""))).join(pre ? ", " : ",") + (note ? note + up(bc) : "");
+      return who + (pre ? " " + up(bo) : "") + g.items.map((b, i) => pre + up((i === 0 && !pre ? bo : "") + link(b) + (i === end && !note ? bc : ""))).join(pre ? spaced(yy) : yy.trimEnd()) + (note ? note + up(bc) : "");
     }).join(spaced(supSep));
   }
   // (a part of a label as a link to its entry, without the label's own links, \href's: HTML has none inside another)

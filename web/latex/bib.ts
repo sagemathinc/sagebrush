@@ -167,52 +167,24 @@ export function bibNames(texts: string[]): string[] {
   return out;
 }
 
-/** Whether `at` is in a group of its own, "{\setcitestyle{numbers} ...}", whose end takes the setting back: the brace
- * open there isn't a command's argument, \AtBeginDocument{...}'s. */
-function inGroup(t: string, at: number): boolean {
-  for (let i = at - 1, d = 0; i >= 0 && i > at - 10000; i--) {
-    if (t[i - 1] === "\\") continue;
-    if (t[i] === "}") d++;
-    else if (t[i] === "{" && d-- === 0) return !/[A-Za-z\]}]$/.test(t.slice(Math.max(0, i - 1), i));
-  }
-  return false;
-}
-
-/** The author-year labels a document's \bibliographystyle writes, where natbib reads them: natbib loaded by \usepackage
- * or \RequirePackage, or by the classes that cite authors and years with it themselves (aastex631 and 701, whose own style
- * is aasjournal, and elsarticle's [authoryear]). `numbers`: natbib's own option asks for numbers, or the last \setcitestyle, \bibpunct or \citestyle that
- * says does. Any other style's list is numbered, plain's; so is one cited by number in a way the preview doesn't follow
- * (\PassOptionsToPackage, a class's option or a numeric class), whose labels would be shown as authors. */
-export function bblStyle(texts: string[]): { style: LabelStyle; numbers: boolean } | undefined {
-  let name: string | undefined, nat = false, aas = false, numbers = false, elsAy = false, set: boolean | undefined, last: boolean | undefined;
-  const num = (o: string) => o.split(",").some((x) => /^\s*(?:numbers|super)\s*$/.test(x));
+/** natbib's part in a .bbl, as far as the texts show it: null without natbib, else the style their \bibliographystyle names
+ * and whether natbib is to cite by number (its options, the class's, the class). Only the first render's: what that render
+ * found (Cited's `nat`: the commands that ran, macros included) is used after it, inputs.ts renderInputs. */
+export function natGuess(texts: string[]): { style: string; numbers: boolean } | null {
+  let style = "", nat = false, opt = "";
   // (each pattern's gaps bounded: this runs on whatever text is there)
   for (const t of texts.map((x) => uncomment(x).replace(/\\verb\*?([^A-Za-z\s*])[^\n]{0,300}?\1/g, ""))) {
-    name ??= /\\bibliographystyle\s{0,20}\{\s{0,20}([^{}\s]{0,200})\s{0,20}\}/.exec(t)?.[1];
-    // (a class of the document's own: its natbib isn't one the preview marks)
-    if (!/\\ProvidesClass\b/.test(t)) for (const m of t.matchAll(/\\(?:usepackage|RequirePackage)\s{0,20}(?:\[([^\[\]]{0,1000})\]\s{0,20})?\{([^{}]{0,2000})\}/g)) if (m[2].split(",").some((x) => x.trim() === "natbib")) {
-      if (numbers && !num(m[1] ?? "")) return undefined;
-      nat = true; numbers ||= num(m[1] ?? "");
-    }
-    for (const m of t.matchAll(/\\PassOptionsToPackage\s{0,20}\{([^{}]{0,1000})\}\s{0,20}\{\s{0,20}natbib\s{0,20}\}/g)) if (num(m[1])) return undefined;
-    // (the last one that says: authors and years, or numbers. elsarticle's \biboptions only adds: its authoryear always wins)
-    if (/\\biboptions\s{0,20}\{(?:[^{}]{0,500},)?\s{0,20}authoryear\s{0,20}[,}]/.test(t)) elsAy = true;
-    for (const m of t.matchAll(/\\(?:setcitestyle\s{0,20}\{((?:[^{}]|\{[^{}]{0,50}\}){0,1000})\}|citestyle\s{0,20}\{([^{}]{0,100})\}|bibpunct\s{0,20}(?:\[[^\[\]]{0,100}\]\s{0,20})?(?:\{[^{}]{0,20}\}\s{0,20}){3}\{([^{}]{0,20})\})/g)) {
-      const own = inGroup(t, m.index);
-      // (after its group's end, \bibpunct's and \citestyle's still count, from the next of these commands on; natbib.mjs)
-      if (own && m[1] !== undefined) continue;
-      if (m[1] !== undefined) { for (const x of m[1].split(",")) if (/^(?:numbers|super|authoryear)$/.test(x)) last = x !== "authoryear"; }
-      else if (m[2] !== undefined) { if (/^(?:plain|abbrv|unsrt|alpha|cospar|esa|nature)$/.test(m[2])) last = true; else if (/^(?:(?:plain|abbrv|unsrt)nat|agu|egu|agsm|dcu|kluwer|named|aa|chicago|nlinproc)$/.test(m[2])) last = false; else continue; }
-      else last = /^[ns]$/.test(m[3]);
-      if (!own) set = last;
-    }
-    const cls = /\\documentclass\s{0,20}(?:\[([^\[\]]{0,2000})\]\s{0,20})?\{\s{0,20}([\w-]{1,100})\s{0,20}\}/.exec(t), co = cls?.[1] ?? "", c = cls?.[2] ?? "";
-    if (num(co) || /^(?:acmart|achemso)$/.test(c) || (/^revtex4/.test(c) && !/\brmp\b/.test(co)) || (c === "elsarticle" && (!(elsAy || set === false || /\bauthoryear\b/.test(co)) || /\bnonatbib\b/.test(co)))) return undefined;
-    if (/^aastex(?:631|701)$/.test(c)) nat = aas = true;
-    if (c === "elsarticle") nat = true;
+    style ||= /\\bibliographystyle\s{0,20}\{\s{0,20}([^{}\s]{0,200})\s{0,20}\}/.exec(t)?.[1] ?? "";
+    for (const m of t.matchAll(/\\(?:usepackage|RequirePackage)\s{0,20}(?:\[([^\[\]]{0,1000})\]\s{0,20})?\{([^{}]{0,2000})\}/g)) if (!nat && m[2].split(",").some((x) => x.trim() === "natbib")) { nat = true; opt += "," + (m[1] ?? ""); }
+    const [, co = "", c = ""] = /\\documentclass\s{0,20}(?:\[([^\[\]]{0,2000})\]\s{0,20})?\{\s{0,20}([\w-]{1,100})\s{0,20}\}/.exec(t) ?? [];
+    if (/^aastex(?:631|701)$/.test(c)) { nat = true; style ||= "aasjournal"; }
+    if (c === "elsarticle" && !/\bnonatbib\b/.test(co)) { nat = true; opt += ",numbers"; }
+    if (/^revtex4-[12]$/.test(c) && !/\brmp\b/.test(co)) opt += ",numbers";
+    opt += "," + co;
+    if (/\\setcitestyle\s{0,20}\{[^{}]{0,200}\b(?:numbers|super)\b/.test(t)) opt += ",numbers";
   }
-  const style = nat ? labelStyle(name?.replace(/\.bst$/, "") ?? (aas ? "aasjournal" : "")) : undefined;
-  return style && { style, numbers: set ?? numbers };
+  const has = (o: string) => opt.split(",").some((x) => x.trim() === o);
+  return nat ? { style, numbers: !has("authoryear") && (has("numbers") || has("super")) } : null;
 }
 
 /** The thebibliography for `bibs` (the .bib texts, in \bibliography's order) and the keys cited: the entries BibTeX
@@ -256,13 +228,14 @@ export function bibToBbl(bibs: string[], cited: Cited, style?: LabelStyle, numbe
  * `read` (undefined for one not read; `crlfEnd`: its bytes end with CRLF, which its text, LF only, doesn't show): null if
  * none is. inputs.ts's engineInputs takes it as its `makeBbl`. */
 // (allAt: with all (\\nocite{*}), how many of keys come before it; none, all of them)
-export type Cited = { all: boolean; keys: string[]; over?: boolean; allAt?: number };
-/** `cited`: the keys a render cited (render.mjs's cites, \cite's through macros included), else those the texts show. */
+export type Cited = { all: boolean; keys: string[]; over?: boolean; allAt?: number; nat?: { style: string; numbers: boolean } | null };
+/** `cited`: the keys a render cited (render.mjs's cites, \cite's through macros included), and natbib's style there, else those the texts show. */
 export function bblFor(texts: string[], read: (name: string) => string | { text: string; crlfEnd?: boolean } | undefined, cited?: Cited): { bbl: string; cited: Cited } | null {
   // (a final CRLF put back: BibTeX reads the LF after the last CR as a line of its own, so the CR's line isn't the last;
   //  a text alone is what a worker from before #5734 reads, still open when this chunk is fetched after a deploy)
   const bibs = bibNames(texts).map(read).filter((k) => k !== undefined).map((k) => typeof k === "string" ? k : k.crlfEnd ? k.text.replace(/\n$/, "\r\n") : k.text);
-  const c = cited ?? citedKeys(texts);
-  const ay = bblStyle(texts);
-  return bibs.length ? { bbl: bibToBbl(bibs, c, ay?.style, ay?.numbers), cited: c } : null;
+  // (natbib's part: the render's, not known before its chunk is there)
+  const nat = cited?.nat !== undefined ? cited.nat : natGuess(texts), c = { ...(cited ?? citedKeys(texts)), nat };
+  const style = nat ? labelStyle(nat.style.replace(/\.bst$/, "")) : undefined;
+  return bibs.length ? { bbl: bibToBbl(bibs, c, style, nat?.numbers), cited: c } : null;
 }
