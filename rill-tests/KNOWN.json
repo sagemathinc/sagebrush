@@ -1400,11 +1400,6 @@
    "reason": "zapsmall() of a data frame: refused (B)",
    "sha256": "23b6ec0659b081ff62dc50ac81b29aa496f7b1b0f4ba77146a6b23218d8e7df2"
   },
-  "rill-tests/group/test_5.R#ave-recycling-warnings": {
-   "class": "not-implemented",
-   "reason": "withCallingHandlers() (B)",
-   "sha256": "6120a006aa8f5faae89ede18a723e6ad581806f6c1eeb98204d7bc86ec0636e0"
-  },
   "rill-tests/env/test_10.R#with-an-element-named-like-syntax": {
    "class": "not-implemented",
    "reason": "with() of data with a function named like syntax: refused (B)",
