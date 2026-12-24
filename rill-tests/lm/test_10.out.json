@@ -1,0 +1,85 @@
+{
+ "cases": [
+  {
+   "id": "explained-intercept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "                        value     numdf     dendf \n0.4846522 0.3558152 3.7617477 1.0000000 4.0000000 \n"
+  },
+  {
+   "id": "explained-origin",
+   "status": 0,
+   "stderr": "",
+   "stdout": "                           value      numdf      dendf \n 0.8262414  0.7914897 23.7755587  1.0000000  5.0000000 \n"
+  },
+  {
+   "id": "explained-two-predictors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "                           value      numdf      dendf \n 0.1559445 -0.2660832  0.3695125  2.0000000  4.0000000 \n"
+  },
+  {
+   "id": "explained-two-predictors-origin",
+   "status": 0,
+   "stderr": "",
+   "stdout": "                        value     numdf     dendf \n0.6945665 0.5723931 5.6850879 2.0000000 5.0000000 \n"
+  },
+  {
+   "id": "explained-aliased",
+   "status": 0,
+   "stderr": "",
+   "stdout": "                        value     numdf     dendf \n0.4846522 0.3558152 3.7617477 1.0000000 4.0000000 \n"
+  },
+  {
+   "id": "explained-saturated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] NaN\nvalue numdf dendf \n  NaN     1     0 \n"
+  },
+  {
+   "id": "explained-saturated-origin",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] NaN\nvalue numdf dendf \n  NaN     1     0 \n"
+  },
+  {
+   "id": "explained-zero-response",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NaN\n[1] NaN\nvalue numdf dendf \n  NaN     1     2 \n"
+  },
+  {
+   "id": "explained-nothing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] -0.3333333\nvalue numdf dendf \n    0     1     3 \n"
+  },
+  {
+   "id": "explained-all",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(lm(y ~ x + 0)) :\n  essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] 1\n[1] 1\nvalue numdf dendf \n  Inf     1     3 \n"
+  },
+  {
+   "id": "explained-near-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.0849028 0.1061290\n   value    numdf    dendf \n47112692        1        4 \n"
+  },
+  {
+   "id": "explained-large-scale",
+   "status": 0,
+   "stderr": "",
+   "stdout": "                        value     numdf     dendf \n0.4846522 0.3558152 3.7617477 1.0000000 4.0000000 \n"
+  },
+  {
+   "id": "explained-constant-response",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.4875549\n[1] 0.3167399\n[1] 2.854286\n[1] TRUE\n"
+  }
+ ],
+ "file": "rill-tests/lm/test_10.R",
+ "format": "rill-out",
+ "v": 1
+}
