@@ -192,6 +192,29 @@ test("text joined with datetimes: weekdays alone are refused, fractions kept, re
   ]);
 });
 
+test("text with a fraction of a second that the display format lacks: the ordinary error, joined, assigned or converted", () => {
+  const setup = "t = datetime(2025,12,30,'Format','dd.MM.yyyy HH:mm:ss'); s = '31.12.2025 13:20:45.125';";
+  const error = "Could not recognize the date/time format of '31.12.2025 13:20:45.125': give it, as in 'InputFormat','dd.MM.uuuu HH:mm'.";
+  assert.deepEqual(lines([
+    setup,
+    "try, x = [t,s], catch e, disp(e.message), disp(e.identifier), end",
+    "try, t(2) = s, catch e, disp(e.message), end",
+    "try, x = datetime(s,'Format','dd.MM.yyyy HH:mm:ss'), catch e, disp(e.message), end",
+    "try, x = [t,[\"31.12.2025 13:20:45\",string(s)]], catch e, disp(e.message), end",
+    "x = [t,'31.12.2025 13:20:45']; disp(x(2))",
+    "x = datetime(s,'InputFormat','dd.MM.yyyy HH:mm:ss.SSS'); disp(second(x))",
+    "try, x = datetime('bad','Format','yyyy-MM-dd HH:mm:ss.SSS'), catch e, disp(e.message), end",
+    "try, x = datetime([\"11/05/2016\",\"bad\"],'Format','dd/MM/yyyy'), catch e, disp(e.message), end",
+    "try, x = datetime([\"11/05/2016\",\"bad\"]), catch e, disp(e.message), end",
+  ].join("\n")), [
+    error, "MATLAB:datetime:UnrecognizedDateStringSuggestLocale", error, error, error,
+    "31.12.2025 13:20:45", "45.1250",
+    "Could not recognize the date/time format of 'bad': give it, as in 'InputFormat','dd.MM.uuuu HH:mm'.",
+    "Could not recognize the date/time format of 'bad': give it, as in 'InputFormat','dd.MM.uuuu HH:mm'.",
+    "Could not tell the month from the day in '11/05/2016': give the format, as in 'InputFormat','MM/dd/uuuu'.",
+  ]);
+});
+
 test("the pages of an N-D string array show tabs as arrows, a page of one string too", () => {
   const code = "a = reshape(compose([\"a\\tb\" \"c\\td\"]),1,1,2)\nb = reshape(compose([\"a\\tb\" \"c\" \"d\" \"e\"]),1,2,2)";
   assert.deepEqual(lines(code, { SAGEBRUSH_MATLAB_DISPLAY: "doc" }), [

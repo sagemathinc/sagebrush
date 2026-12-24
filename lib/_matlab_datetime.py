@@ -449,7 +449,7 @@ def _datetime_text(v, infmt, opts, fmt, keep):
             raise _err("Locale '%s' is not supported in Sagebrush: only English locales ('en_US', 'system')." % loc)
     known = [k for k, t in enumerate(texts) if t is not None and t.strip() and t.strip().lower() != "nat"]
     out = np.full(len(texts), np.nan)
-    used = infmt
+    used, reads = infmt, []
     formats = (infmt,) if infmt is not None else _AUTO_FORMATS
     if infmt is None and fmt is not None:
         # (a display format is tried first, datetime's page; one that cannot be read is for display only)
@@ -463,6 +463,7 @@ def _datetime_text(v, infmt, opts, fmt, keep):
         pattern, groups = _input_pattern(f, infmt is None and (k > 0 or f != fmt))
         got = [_read_input(pattern, groups, texts[j], pivot, today) for j in known]
         used = f
+        reads.append(got)
         if None not in got or infmt is not None:
             break
     if known:
@@ -472,11 +473,10 @@ def _datetime_text(v, infmt, opts, fmt, keep):
         if infmt is None and None in got:
             import re as _re
             # (the text to name: the first one that the format reading the most of them doesn't read)
-            reads = [[_read_input(p, g, texts[j], pivot, today) for j in known] for p, g in (_input_pattern(f, True) for f in formats)]
             bad = texts[known[min(reads, key=lambda x: x.count(None)).index(None)]]
-            if _re.fullmatch(r"\s*\d{1,2}/\d{1,2}/(\d{2}|\d{4})(\D.*)?", texts[known[0]]):
+            if _re.fullmatch(r"\s*\d{1,2}/\d{1,2}/(\d{2}|\d{4})(\D.*)?", bad):
                 raise _err("Could not tell the month from the day in '%s': give the format, as in 'InputFormat','MM/dd/uuuu'."
-                           % texts[known[0]], "MATLAB:datetime:UnrecognizedDateStringSuggestLocale")
+                           % bad, "MATLAB:datetime:UnrecognizedDateStringSuggestLocale")
             raise _err("Could not recognize the date/time format of '%s': give it, as in 'InputFormat','dd.MM.uuuu HH:mm'." % bad,
                        "MATLAB:datetime:UnrecognizedDateStringSuggestLocale")
         out[known] = [np.nan if x is None else x for x in got]
