@@ -7,8 +7,9 @@ import { execFileSync } from "node:child_process";
 const cli = (...args: string[]) =>
   execFileSync(process.execPath, [__dirname + "/../src/cli.js", ...args], { encoding: "utf8", maxBuffer: 1 << 24 });
 
-// A time is measured beside a fixed loop run just before and just after it, some 10 ms on an idle machine: on a busy one
-// both take longer. timed(f) gives f's value, its milliseconds and the loop's.
+// A time is measured beside a fixed loop run just before and just after it, some 10 to 16 ms on an idle machine: on a busy
+// one both take longer. timed(f) gives f's value, its milliseconds and the faster loop's: what slows only one of the two
+// loops isn't there the whole time.
 const TIMED = [
   "import time",
   "def loop():",
@@ -17,21 +18,47 @@ const TIMED = [
   "    return time.time() - t",
   "def timed(f):",
   "    before = loop(); t = time.time(); x = f(); t = time.time() - t",
-  "    return x, round(1000*t, 3), round(1000*max(before, loop()), 3)",
+  "    return x, round(1000*t, 3), round(1000*min(before, loop()), 3)",
 ];
 type Time = { what: string; ms: number; loop: number; limit: number };
-/** Each time under its limit: in milliseconds where the loop takes 10, as many times more where it takes longer. What is too
- * slow is measured again, up to four times in all, and fails when it is so each time. */
+/** Whether a time is under its limit. The limit holds as it is until the loop takes 20 ms, twice an idle machine's; from
+ * there it grows with the loop, to four times at most. So a slowdown to more than the limit fails on an idle machine, and
+ * on a busy one that slows the work and the loop alike. */
+const under = (r: Time) => r.ms < r.limit * Math.min(4, Math.max(1, r.loop / 20));
+/** Each time under its limit. What is too slow is measured again, up to four times in all, and fails when it is so each time. */
 function inTime(measure: () => Time[]) {
   let late: string[] = [];
   const said: string[] = [];
   for (let i = 0; i < 4 && (i === 0 || late.length); i++) {
-    const slow = measure().filter(r => !(r.ms < r.limit * Math.max(1, r.loop / 10)));
+    const slow = measure().filter(r => !under(r));
     late = slow.map(r => r.what).filter(w => i === 0 || late.includes(w));
     said.push(slow.map(r => `${r.what} took ${r.ms} ms, the loop ${r.loop} ms`).join(", "));
   }
   assert.ok(!late.length, `slower each time: ${late.join(", ")} (${said.join("; ")})`);
 }
+/** the limit of the first expansion of weight 2 and level 389, some 150 ms */
+const EXPAND_389 = 750;
+
+test("the time limits: a slowdown that stays is refused, idle or busy; a busy machine alone is not", () => {
+  const expand = (ms: number, loop: number) => under({ what: "", limit: EXPAND_389, ms, loop });
+  // (measured with 0.8 s added to the expansion: 1040.9 ms beside a loop of 16.2)
+  assert.deepEqual([expand(1040.9, 16.155), expand(889, 16), expand(192, 16)], [false, false, true]);
+  // (the work and the loop slowed alike, up to 20 times)
+  for (const busy of [1, 1.5, 2, 3, 5, 10, 20]) assert.deepEqual([expand(142 * busy, 10 * busy), expand(942 * busy, 10 * busy)], [true, false], `${busy} times slower`);
+  // The same with a real slowdown, as much work as 80 of the loops (some 0.8 s) in each expansion.
+  const code = [
+    ...TIMED,
+    "a = CuspForms(389).basis()",
+    "x, *t = timed(lambda: (a[0].q_expansion(34), [loop() for i in range(80)])); print(*t)",
+  ].join("\n");
+  let runs = 0;
+  assert.throws(() => inTime(() => {
+    runs++;
+    const [ms, loop] = cli("--sage", "-c", code).trim().split(" ").map(Number);
+    return [{ what: "expand 389", limit: EXPAND_389, ms, loop }];
+  }), /slower each time: expand 389/);
+  assert.equal(runs, 4);
+});
 
 test("modular symbols: signed relations, rational coordinates and proven polynomials", () => {
   // Sage 10.10. T_3 at level 13 needs denominators and is immutable. At level 2, U_2
@@ -231,7 +258,7 @@ test("first cusp bases, expansions and plus cuspidal submodule", () => {
   ].join("\n");
   const labels = ["basis 389", "basis weight 24", "precision 300", "cuspidal 389", "T3", "expand 389", "expand weight 24"];
   // (an eager basis is caught by the "lazy" row instead)
-  const limits = [90, 36, 150, 360, 180, 750, 120];
+  const limits = [90, 36, 150, 360, 180, EXPAND_389, 120];
   inTime(() => {
     const rows = cli("--sage", "-c", code).trim().split("\n");
     const times = rows.splice(0, 7).map(row => row.split(" ").map(Number));
