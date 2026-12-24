@@ -31,6 +31,9 @@ __all__ = [
     "MathieuGroup",
     "PSL",
     "PGL",
+    "ClassFunction",
+    "QuaternionGroup",
+    "DiCyclicGroup",
     "KleinFourGroup",
     "TransitiveGroup",
     "TransitiveGroups",
@@ -2331,7 +2334,8 @@ def Integer(x=0, base=0):
     integral and a rational a whole number (Integer(3.5) and Integer(1/2)
     are TypeErrors: int() would truncate them); a string (or bytes) is read
     as Sage reads it, underscores and spaces ignored, in base 0 (a 0x, 0o or
-    0b prefix, else decimal) or a base from 2 to 36; None is 0.
+    0b prefix, else decimal) or a base from 2 to 36; None is 0.  A list or
+    tuple is read as digits, lowest first, in any base above 1.
 
     EXAMPLES::
 
@@ -2339,6 +2343,8 @@ def Integer(x=0, base=0):
         (7, 123456789012345678901234567890, 1180591620717411303424)
         sage: Integer('-0x1f'), Integer('ff', 16), Integer('1_000'), Integer(4/2), Integer(None)
         (-31, 255, 1000, 2, 0)
+        sage: Integer([1, 2, 3], 10), ZZ((1, 0, 1), 2)  # digits, lowest first
+        (321, 5)
         sage: Integer(3.5)
         Traceback (most recent call last):
         ...
@@ -2351,6 +2357,70 @@ def Integer(x=0, base=0):
     return _int_value(x, base)
 
 
+def _own_class(T):
+    """Whether T is a class of this library: defined in one of its modules, not a user's
+    class whose __module__ only looks like one."""
+    import sys as _sys
+    m = _sys.modules.get(T.__module__) if isinstance(T.__module__, str) else None
+    if m is None or not hasattr(m, T.__qualname__.split(".")[0]):
+        return False
+    def folder(f):
+        return str(f).replace("\\", "/").rpartition("/")[0]
+    here = _sys.modules[_own_class.__module__]
+    return (T.__module__.rpartition(".")[2].startswith(("_sage", "sage_"))
+            and folder(getattr(m, "__file__", "")) == folder(getattr(here, "__file__", "")))
+
+
+def _own_sequence(T):
+    """Whether T is, or extends, one of this library's list and tuple classes that aren't lists in Sage (vectors,
+    factorizations, continued fractions, ...)."""
+    return any(issubclass(C, (list, tuple)) and C.__name__ not in ("_Sequence", "_Basis") and _own_class(C)
+               for C in T.__mro__ if C is not list and C is not tuple)
+
+
+def _digit(d):
+    """A digit, or a base, as Sage's ZZ(d) converts it.  Stricter than ZZ(d) here, which also takes what int() reads:
+    a Decimal, a Fraction, NumPy's other floats and arrays, and an object with only __int__ or __index__ are refused."""
+    T = type(d)
+    if T is int:
+        return d
+    if any(C.__module__ == "numpy" and C.__name__ in ("ndarray", "bool", "bool_", "float16", "float32", "longdouble", "complexfloating")
+           for C in T.__mro__) or not (d is None or hasattr(d, "_integer_")
+                                       or isinstance(d, (int, float, str, bytes, _sage_ff_mod().IntegerMod)) or _own_class(T)):
+        raise TypeError("unable to coerce %s to an integer" % T)
+    try:
+        n = ZZ(d)
+        if isinstance(n, int):
+            return n
+    except OverflowError:
+        if isinstance(d, float):
+            raise
+    raise TypeError("unable to coerce %s to an integer" % T)
+
+
+def _digit_base(base, T):
+    """The base of a list of digits: compared with 1 as it is, then converted, as Sage does."""
+    try:
+        above = bool(base > 1)
+    except TypeError:
+        # (a number of this library without an order, as Sage's p-adic numbers have)
+        if base is None or not _own_class(type(base)):
+            raise
+        above = _digit(base) > 1
+    if not above:
+        raise TypeError("unable to coerce %s to an integer" % T)
+    return _digit(base)
+
+
+def _from_digits(v, b):
+    """sum v[i] b^i (neighbours joined in pairs, so a long list isn't quadratic)."""
+    while len(v) > 1:
+        v = [v[i] + v[i + 1]*b if i + 1 < len(v) else v[i] for i in range(0, len(v), 2)]
+        if len(v) > 1:
+            b *= b
+    return v[0] if v else 0
+
+
 def _int_value(x=0, base=0):
     """Integer(x, base) as a Python int (also CPython's Integer class's)."""
     if type(x) is int:
@@ -2359,6 +2429,11 @@ def _int_value(x=0, base=0):
         x = x.decode()
     if isinstance(x, str):
         return _integer_from_str(x, _int_base(base))
+    if type(x) in (list, tuple) or isinstance(x, (list, tuple)) and not hasattr(x, "_integer_") and not _own_sequence(type(x)):
+        # (the digits, lowest first, read by index, as Sage does)
+        b = base if type(base) is int and base > 1 else _digit_base(base, type(x))
+        items = x if type(x) in (list, tuple) else (x[i] for i in range(len(x)))
+        return _from_digits([d if type(d) is int else _digit(d) for d in items], b)
     if x is None:
         return 0
     if isinstance(x, bool):
@@ -2377,6 +2452,11 @@ def _int_value(x=0, base=0):
         if x.denominator != 1:
             raise TypeError("no conversion of this rational to integer")
         return int(x.numerator)
+    if hasattr(x, "_integer_"):
+        n = x._integer_(ZZ)
+        if not isinstance(n, int):
+            raise TypeError("Cannot convert %s to sage.rings.integer.Integer" % type(n).__name__)
+        return n
     if __import__("_sage_real")._is_algebraic(x):
         # (an algebraic integer that is rational, or Sage's ValueError: int() truncated AA(3/2) to 1, audit B1876)
         if x._is_rational() and x._q().denominator == 1:
@@ -2389,7 +2469,8 @@ def _int_value(x=0, base=0):
     if hasattr(x, "_is_rational"):
         # (an element of a number field: K(1/2) is refused, where int() truncates it)
         return int(x._integer_())
-    if not isinstance(x, (bytearray, memoryview)):  # (int() reads those; Sage refuses them)
+    # (int() reads bytearrays, and truncates a Decimal; Sage refuses them)
+    if not isinstance(x, (bytearray, memoryview)) and not any(c.__module__ == "decimal" for c in type(x).__mro__):
         try:
             return int(x)
         except TypeError:
@@ -2614,7 +2695,8 @@ def numerator(x):
         sage: numerator(6/4), numerator(5)
         (3, 5)
     """
-    return x.numerator
+    r = x.numerator
+    return r() if callable(r) else r
 
 
 def denominator(x):
@@ -2625,7 +2707,8 @@ def denominator(x):
         sage: denominator(6/4), denominator(5)
         (2, 1)
     """
-    return x.denominator
+    r = x.denominator
+    return r() if callable(r) else r
 
 
 def n(x, prec=None, digits=None, algorithm=None):
@@ -3225,17 +3308,19 @@ def prime_divisors(n):
 prime_factors = prime_divisors
 
 
-def _padic_left(a, b):
-    """a compared with b, a p-adic element (by its class, not its class's
-    name), with a on the left: -1, 0 or 1; None when b is no p-adic or a
-    is not its scalar.  (The p-adics are a class only once loaded.)"""
+def _scalar_cmp_left(a, b):
+    """Compare a scalar on the left of a number field or p-adic element.
+    Return None for ordinary reflected dispatch."""
+    nf = _sys_limit.modules.get("_sage_nf")
+    if nf is not None and isinstance(b, nf.NumberFieldElement):
+        return b._cmp_scalar_left(a)
     m = _sys_limit.modules.get("_sage_padic")
     if m is not None and type(b) is m.pAdicCappedRelativeElement:
         return b._cmp_scalar_left(a)
     return None
 
 
-def _padic_rational_cmp(name, op):
+def _scalar_rational_cmp(name, op):
     # a rational on the left of a p-adic comparison: Sage answers by the
     # operand order at unequal precisions, so the p-adic is asked with the
     # rational first (in pyjs an Integer is Python's int, and stays
@@ -3244,7 +3329,7 @@ def _padic_rational_cmp(name, op):
     base = getattr(Rational, name)
 
     def f(self, b):
-        c = _padic_left(self, b)
+        c = _scalar_cmp_left(self, b)
         if c is not None:
             return op(c, 0)
         return base(self, b)
@@ -3254,7 +3339,7 @@ def _padic_rational_cmp(name, op):
 
 import operator as _op_cmp
 for _n, _o in (("__lt__", _op_cmp.lt), ("__le__", _op_cmp.le), ("__gt__", _op_cmp.gt), ("__ge__", _op_cmp.ge)):
-    setattr(Rational, _n, _padic_rational_cmp(_n, _o))
+    setattr(Rational, _n, _scalar_rational_cmp(_n, _o))
 del _n, _o
 
 class Primes:

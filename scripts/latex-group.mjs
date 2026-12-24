@@ -20,6 +20,7 @@ export const LATEX_LAZY = {
   EXAM: "dist/sagebrush-latex-exam.js",
   FIGURES: "dist/sagebrush-latex-figures.js",
   BOXES: "dist/sagebrush-latex-boxes.js",
+  MATH: "dist/sagebrush-latex-math.js",
   FRONTMATTER: "dist/sagebrush-latex-frontmatter.js",
   GEOMETRY: "dist/sagebrush-latex-geometry.js",
   JOURNALS: "dist/sagebrush-latex-journals.js",
@@ -155,7 +156,12 @@ export const LATEX_LAZY_CAPS = {
   //  71,755 / 24,480, + 64)
   // (71,996 / 24,544: Dec 16 2026, #16907 the Agents page's composer and steering in agent-chat: CI's 71,932 / 24,527 on
   //  train auto-1216-0909, + 64; was 71,819 / 24,544)
-  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 71996, gzip: 24544 },
+  // (71,996 / 24,576: Dec 21 2026, the agent link ignoring a query that carries a host's pairing fields (a review fix in
+  //  the page side of host pairing): CI's 71,978 / 24,550; the gzip cap raised by the coordinator's ruling on that PR)
+  // (72,448 / 24,788: Dec 23 2026, #9987 Delegate: why it's missing, the remembered choice in the Allow dialog, titles cut
+  //  on whole characters (Intl.Segmenter where available) and the pinned Allow and Cancel; measured on a fresh build of the
+  //  head merged with master 54f4079c with bun 1.4.4: 72,384 / 24,724, + 64; was 71,996 / 24,576)
+  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 72448, gzip: 24788 },
   // (the agent tools' work: web/latex/tools.ts, latex_check's report and latex_render's pictures, on an agent's first call)
   // (16,546 / 6,950: Nov 11 2026: latex_build's own code (build.ts, the
   //  engine driven from a snapshot, and the pages' fit) here, out of the eager group, its shared rules handed in by the
@@ -243,7 +249,17 @@ export const LATEX_LAZY_CAPS = {
   //  aastex or elsarticle; lazy: an article never pays for it. 8,972 / 3,498: Dec 18 2026, the review's third round:
   //  8,908 / 3,434 measured with bun 1.4.4 + 64 (the review's measurements have equalled these))
   // (Dec 22 2026: 9,399 / 3,673 measured + 64)
-  FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 9463, gzip: 3737 },
+  //  Dec 23: IEEEtran's authors and title notes, out of the main group (12,896 / 5,026 measured + 64)
+  FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 12960, gzip: 5090 },
+  // (the math fix-ups: engine/mathfix.mjs, macros and column specifications for what KaTeX lacks, the worker's, fetched
+  //  when a document has a formula KaTeX can't draw as written (Dec 18 2026, latex-math slice C): 1,518 / 732 measured
+  //  + 64; lazy: a document whose formulas KaTeX draws as they are never pays for it)
+  //  3,313 / 1,489: Dec 18, the Codex review's fixes (only what keeps a formula's meaning, bounded repeats, the
+  //  document's own commands, \ensuremath in text, the double-struck digits): 3,249 / 1,425 measured + 64)
+  //  3,363 / 1,511: Dec 18, Codex round 2 (an \ensuremath in nested text once; \cmidrule a \relax): 3,299 / 1,447
+  //  measured + 64)
+  //  3,363 / 1,521: Dec 22, gzip by Node's zlib, as the budget test measures (1,457 + 64; 1,447 was Bun's)
+  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 3363, gzip: 1521 },
   // (geometry's options read into the document's page: engine/geometry.mjs, the worker's, fetched when a document loads
   //  geometry (#19956, moved out of the main group). 4,562 / 2,019: Dec 20 2026,
   //  4,498 raw (bun 1.4.5 build) / 1,955 gzip (Node v26 zlib, level 9) measured + 64)
@@ -266,10 +282,9 @@ export const LATEX_LAZY_CAPS = {
   //  Dec 23, as the final build measures it (17,159 / 7,251 measured + 64)
   DOCNAMES: { label: "the LaTeX document names chunk", raw: 17223, gzip: 7315 },
   // (natbib's citations: engine/natbib.mjs, the worker's, fetched when a document loads natbib (#22269, its numeric ones
-  //  moved out of the main group). Dec 22 2026: 7,316 B / 3,342 B (Node v26's zlib,
+  //  moved out of the main group). Dec 23 2026: 8,324 B / 3,706 B (Node v24's zlib,
   //  level 9) measured + 64)
-  // (Dec 22 2026: 7,391 / 3,362 measured + 64)
-  NATBIB: { label: "the LaTeX natbib chunk", raw: 7523, gzip: 3467 },
+  NATBIB: { label: "the LaTeX natbib chunk", raw: 8388, gzip: 3770 },
   // (cleveref's and \nameref's texts, engine/refnames.mjs, and how code items are shown, engine/sageshow.mjs, moved out of the
   //  main group; TikZ's node text and the picture environment moved to the figures' chunk. Dec 22 2026: measured + 64)
   REFNAMES: { label: "the LaTeX reference names chunk", raw: 3359, gzip: 1650 },

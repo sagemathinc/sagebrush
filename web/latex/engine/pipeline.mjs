@@ -114,11 +114,18 @@ function has(text, begin) {
   }
   return false;
 }
+/** The same for the math fix-ups (engine/mathfix.mjs): a result that needs them (needMath), after every chunk that can make a formula. */
+export const withMath = async (r, load, again) => (r.needMath ? withChunk(r, "The math fix-ups", "mathfix", load, again) : r);
+// (a document whose text uses a command or column specification the fix-ups are for: their chunk fetched before its
+//  first render, as a declared beamer class is, so its formulas aren't drawn red first; any other is needMath's, after
+//  one render. A cheap look, not a parse: a match in a comment only fetches it early)
+const MATH_FIX = /\\(?:ensuremath|mathds|mathbbm|Tilde|normalfont|xspace|intertext|shortintertext|toprule|midrule|bottomrule)(?![A-Za-z@])|\\mbox\s*\{[^}]*\$|\\begin\s*\{array\}\s*\{[^}]*[@!<>*]/;
+export const declaresMath = (text) => MATH_FIX.test(text);
 /** The same for journal classes' front matter (engine/frontmatter.mjs): a result that needs it (needFrontmatter). */
 export const withFrontmatter = async (r, load, again) => (r.needFrontmatter ? withChunk(r, "The journal class's title block", "frontmatter", load, again) : r);
 // (a document whose \documentclass is one of those classes: the chunk fetched before its first render, as beamer's is)
 //  (comments dropped first: a commented-out \documentclass declares nothing)
-export const declaresFrontmatter = (text) => /\\documentclass\s*(?:\[[^\]]*\])?\s*\{\s*(?:revtex4-[12]|aastex\d*|elsarticle)\s*\}/.test(text.slice(0, 20000).replace(/(^|[^\\])((?:\\\\)*)%.*$/gm, "$1$2"));
+export const declaresFrontmatter = (text) => /\\documentclass\s*(?:\[[^\]]*\])?\s*\{\s*(?:revtex4-[12]|aastex\d*|elsarticle|IEEEtran)\s*\}/.test(text.slice(0, 20000).replace(/(^|[^\\])((?:\\\\)*)%.*$/gm, "$1$2"));
 /** The same for PythonTeX's results pass (engine/pythontex.mjs): a result that needs it (needPy). */
 export const withPythontex = async (r, load, again) => (r.needPy ? withChunk(r, "PythonTeX's results", "pythontex", load, again) : r);
 // (a chunk that failed to load: its notice at the front and its problem, once, on this result and on every result the
@@ -143,8 +150,8 @@ async function withChunk(r, what, kind, load, again) {
 }
 /** Every chunk a result needs, in the one order that loses nothing: beamer's (the class decides the rest), a journal
  *  class's front matter (the class decides it; it makes no result or picture), algorithms (definitions can change the items), PythonTeX's results pass (a result can make a table or a picture), exam's questions, boxes, the tables', then the
- *  figures' (TikZ's drawing; nothing it draws makes a result or a class). Each loads once and renders the same text
- *  again (again()); a failed one's notice stays on what follows. */
+ *  figures' (TikZ's drawing; nothing it draws makes a result or a class), natbib's, the references' names, then the math fix-ups', then geometry's
+ *  and the journals'. Each loads once and renders the same text again (again()); a failed one's notice stays on what follows. */
 // (whether the document needs the names chunk, docnames.mjs: it uses \figurename or its like or \sectionautorefname, loads
 //  babel, gives the caption package a name=, or has \autoref and a name of its own, hyperref's next choice: \lemmaname)
 const DOC_NAME = /^(?:(?:contents|ref|bib|figure|table|part|chapter|appendix|abstract|proof|listfigure|listtable|index)name|.+autorefname)$/;
@@ -161,6 +168,7 @@ export async function withChunks(r, {
   geometry,
   journals,
   docnames,
+  math,
   natbib,
   sageshow,
   refnames,
@@ -183,6 +191,8 @@ export async function withChunks(r, {
   if (r && r.needFigures) r = await withFigures(r, figures, again);
   if (r && r.needNatbib && natbib) r = await withNatbib(r, natbib, again);
   if (r && r.needRefNames && refnames) r = await withChunk(r, "The references' names", "refnames", refnames, again);
+  // (the math fix-ups after those: a formula another chunk's code makes is fixed too, and they make nothing the others need)
+  if (r && r.needMath && math) r = await withMath(r, math, again);
   // (geometry's and the journals' text last: neither changes anything the others decide)
   if (r && r.needGeometry && geometry) r = await withGeometry(r, geometry, again);
   return r && r.needJournals && journals ? withJournals(r, journals, again) : r;
@@ -328,6 +338,7 @@ export class Engine {
       needGeometry: !!out.needGeometry,
       needJournals: !!out.needJournals,
       needDocNames: wantsNames(res.intern, events, [...files.values()]),
+      needMath: !!out.needMath,
       needNatbib: !!out.needNatbib,
       needRefNames: !!out.needRefNames,
       needSageShow: !!out.needSageShow,
