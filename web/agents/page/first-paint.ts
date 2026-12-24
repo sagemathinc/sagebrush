@@ -176,9 +176,14 @@ let drew = false;
 /** The page's first drawing, before anything it waits for (its files, its agents): the chat list and the chat. */
 export function firstDraw() {
   if (!F?.next || !uiNext()) {
-    // (the classic page after all: nothing of the first paint stays in it)
+    // (the classic page after all: nothing of the first paint stays in it, its layout neither)
     if (F) { F.over = true; held = false; F.box?.remove(); for (const n of document.querySelectorAll("#log > .first-was")) n.remove(); }
-    if (F?.next) for (const id of ["side-board", "side-memory"]) $(`#${id}`).hidden = true;
+    if (F?.next) {
+      document.body.classList.remove("file-main", "home-empty", "board-on", "has-artifact", "fullscreen", "first-chat");
+      for (const id of ["side-board", "side-memory"]) $(`#${id}`).hidden = true;
+    }
+    // (nor a record: where no choice of UI is kept, first-paint.js takes one for the next UI's)
+    if (!uiNext()) drop();
     return;
   }
   ids = state.threads.map((t) => t.id); // (those the record may name: one deleted from here on is at once in none)

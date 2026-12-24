@@ -330,10 +330,18 @@ try {
   // ---- the first paint is the next UI's and the page then the classic one: its own box and chat, nothing over them
   {
     await A.go(URL_("gamma"), REAL); await sleep(1500);
+    const kept = await record(A);
     const { identifier } = await A.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return k === "sb-ui" ? (document.readyState === "loading" ? "next" : "classic") : get.call(this, k); }; }` });
     let had = false;
     await reload(A, { path: "/agents/?chat=gamma&speed=20", meanwhile: async () => { had = await A.ev(`!!document.querySelector("#first-box") && !!document.querySelector(".first-was")`); } });
     ok("FP-classic", had && await A.ev(`document.body.classList.contains("ui-classic") && document.querySelector("#side-board").hidden && document.querySelector("#side-memory").hidden && !document.querySelector("#first-box, .first-was") && !!document.querySelector("#editor .mb")?.getClientRects().length`), "the classic page after all: nothing of the first paint over it", { had, n: await A.ev(`[document.body.className, document.querySelectorAll("#log > .turn").length, !!document.querySelector("#first-box")]`) });
+    ok("FP-classic-record", (await record(A)) === null, "…and it keeps no record, which would lay the next page out as the next UI's");
+    // (Home, as the first paint laid it out, its Board row shown: the classic page has none, its chat and header are there)
+    await A.ev(`(localStorage.setItem("sb-first-paint-v1", ${JSON.stringify(JSON.stringify({ ...JSON.parse(kept), board: true }))}), true)`);
+    let home = false;
+    await reload(A, { path: "/agents/?speed=20", meanwhile: async () => { home = await A.ev(`document.body.classList.contains("file-main") && !document.querySelector("#side-board").hidden`); } });
+    const left = await A.ev(`({ body: document.body.className, board: document.querySelector("#side-board").hidden, header: !!document.querySelector("#connect").getClientRects().length, log: !!document.querySelector("#log").getClientRects().length })`);
+    ok("FP-classic-home", home && !/file-main|home-empty|board-on|first/.test(left.body) && left.board && left.header && left.log, "…nor is Home's layout left, which hides the classic page's header", { home, left });
     await A.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   }
 
