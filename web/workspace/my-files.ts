@@ -28,6 +28,7 @@ import { CloudClient, CloudError } from "./cloud-client";
 import type { Core, Repo } from "./cloud-core";
 import { VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
 import { passphraseProblem } from "./cloud-mount";
+import { type Folder, withFolder } from "./global-folder";
 import { myFilesFiles, identOf, DRIVE_FOLDER } from "./my-files-ws";
 import { readMyFiles, updateMyFiles, ownersOf, claimFor, type MyFilesBinding } from "./my-files-bind";
 import { accountStill, awayFrom, forgetAway, setFilesBound, signedInHere, signedInSince, unreadSince, PASS_PREFIX, SIGNED_IN_KEY, UNREAD_KEY } from "./signed-in";
@@ -122,6 +123,8 @@ export type MyFilesHost = {
   /** files made here from this time on are the account's, while it stays signed in here (the page's load, when the
    *  account it read is the one that was signed in before it loaded); the start by default */
   since?: number;
+  /** the files My files has that aren't the workspace's (global-folder.ts) */
+  folder?: Folder;
 };
 
 const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
@@ -443,13 +446,14 @@ export class MyFiles {
   // ---- the sync, this tab's or another's
   private attach(vid: string, repo: Repo | null) {
     const { ws } = this.h;
-    const files = myFilesFiles(ws, { scope: vid, owned: (entries) => this.owned(entries), adopt: (e) => this.adopt(e), away: (at) => awayFrom(this.me, at), disown: (e) => this.disown(e), ...(this.store ? { store: this.store } : {}) });
+    const files = withFolder(myFilesFiles(ws, { scope: vid, owned: (entries) => this.owned(entries), adopt: (e) => this.adopt(e), away: (at) => awayFrom(this.me, at), disown: (e) => this.disown(e), ...(this.store ? { store: this.store } : {}) }), this.h.folder);
     const sync = new VolumeSync(files, { vid, client: this.client, device: this.h.device, ...(repo ? { repo } : {}), ...(this.store ? { store: this.store } : {}), ...(this.h.hooks ? { hooks: this.h.hooks } : {}) });
     this.sync = sync;
     this.set({ vid, state: repo ? "syncing" : "locked" });
     sync.onState((s) => { this.syncState = s; this.onSyncState(s); });
     const unwatch = ws.watch(() => { this.recount(); if (this.view.holder) this.kick(MY_FILES.settleMs); });
     this.timers.push(unwatch);
+    if (this.h.folder) this.timers.push(this.h.folder.watch(() => { this.recount(); if (this.view.holder) this.kick(MY_FILES.settleMs); }));
     // (other tabs: the holder's state, and flush requests)
     if (typeof BroadcastChannel === "function") {
       this.ch = new BroadcastChannel("sagebrush-myfiles:" + ws.ws.name);

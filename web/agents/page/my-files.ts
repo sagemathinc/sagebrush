@@ -6,6 +6,7 @@
 // edits, then My files' changes; and what it counts as not in Cloud yet.
 import type { MyFiles, MyFilesView } from "../../workspace/my-files";
 import { SyncOwner } from "../../workspace/sync-owner";
+import { globalFolder, unsentGlobal } from "./global";
 import { hosts, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 import { signedInHere, unreadSince } from "../../workspace/signed-in";
@@ -39,7 +40,7 @@ const flushOpen = () => Promise.all([...hosts.values()].map((h) => Promise.resol
 //  still isn't in Cloud, counted)
 (globalThis as { __sbAccountHooks?: unknown }).__sbAccountHooks = {
   flush: async () => { await flushOpen(); if (mf) await mf.flush(8000); },
-  unsent: async () => (mf ? mf.pendingNow() : 0),
+  unsent: async () => (mf ? mf.pendingNow() : unsentGlobal()),
   close: () => { mf?.stop(); workspace?.close(); },
   unsaved: () => [...hosts.values()].filter((h) => { try { return !!h.unsaved?.(); } catch { return false; } }).length,
 };
@@ -59,8 +60,8 @@ function maybeStart() {
   const ws = workspace, who = account;
   starting = true;
   const at = accountHash(who).then((h) => (h === signedInAtLoad && signedInHere() === h ? loadedAt : Date.now()), () => Date.now());
-  Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [{ bootMyFiles(ws: unknown, o: { account: string; since?: number; nudgeWorkspaceSync?: () => void }): MyFiles }, number]) => {
-    mf = m.bootMyFiles(ws, { account: who, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off") });
+  Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [{ bootMyFiles(ws: unknown, o: { account: string; since?: number; nudgeWorkspaceSync?: () => void; folder?: unknown }): MyFiles }, number]) => {
+    mf = m.bootMyFiles(ws, { account: who, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off"), folder: globalFolder });
     mf.onChange((v) => {
       view = v.state === "unavailable" ? null : v;
       for (const f of [...subs]) try { f(); } catch (e) { console.warn("my files:", e); }

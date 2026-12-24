@@ -110,6 +110,8 @@ export function trustedKeys(roots: Iterable<string>, all: Iterable<Kept>): Set<s
   return now;
 }
 
+/** The agent a version is by, or whose words it has; none: the person's own. */
+const writer = (r: Rec): Said | undefined => (isSigned(r.by) ? (r.data as { author?: Said }).author : r.by);
 /** Whether two records are by the same agent, as their places say. */
 const sameAgent = (a: Rec["by"], b: Rec["by"]) => !isSigned(a) && !isSigned(b) && a.host === b.host && a.conversation === b.conversation;
 /** The version of a note that is current in this copy: the person's latest, if they have one; else its agent's latest (the
@@ -157,8 +159,9 @@ export function notesOf(records: Iterable<Kept>): Map<string, Note> {
   for (const n of [...out.values()].sort((a, b) => a.created - b.created || (a.id < b.id ? -1 : 1))) {
     const old = n.replaces && n.replaces !== n.id ? out.get(n.replaces) : undefined;
     if (!old || old.superseded_by || old.kind !== n.kind || n.superseded_by === old.id) continue;
-    const c = cur.get(n.id)!, o = cur.get(old.id)!;
-    if (c.person ? n.provenance === "confirmed" || (c.rec.data as NoteData).confirmed : !o.person && !n.claims && sameAgent(c.rec.by, o.rec.by)) old.superseded_by = n.id;
+    const c = cur.get(n.id)!, o = cur.get(old.id)!, by = writer(c.rec), was = writer(o.rec);
+    // (pinned or put away by the person since, it's still that agent's)
+    if ((c.person && n.provenance === "confirmed") || (!n.claims && !old.claims && old.provenance !== "confirmed" && !old.pinned && !old.approved && by && was && sameAgent(by, was))) old.superseded_by = n.id;
   }
   return out;
 }
@@ -175,7 +178,5 @@ export function dataOf(n: Note, person: boolean, author?: Said): NoteData {
 /** The agent a note is by, as its records say; none when it's the person's own. */
 export function agentOf(l: Kept[]): Said | undefined {
   const c = currentOf(l);
-  if (!c) return undefined;
-  if (!isSigned(c.rec.by)) return c.rec.by;
-  return (c.rec.data as unknown as NoteData).author;
+  return c && writer(c.rec);
 }

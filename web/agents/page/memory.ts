@@ -7,8 +7,9 @@ import { openMemory } from "../memory/data";
 import type { UserEntry } from "../../workspace/agent-chat/events";
 import { toast } from "./dom";
 import { hooks } from "./hooks";
-import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
-import { hostAgents } from "./state";
+import { onOurs, openLink } from "./host-live";
+import { GLOBAL, heldHere, withGlobal } from "./global";
+import { ownCode, strangers } from "./global-trust";
 import { uiNext } from "./ui-flag";
 
 type Mod = typeof import("../memory/view");
@@ -18,7 +19,7 @@ let view: View | null = null, opening: Promise<View | null> | null = null;
 async function load(): Promise<View | null> {
   if (view) return view;
   opening ??= (import(new URL("./memory.js", import.meta.url).href) as Promise<Mod>).then((m) => {
-    const memory = openMemory({ hosts: ourHosts, link: linkOf, open: (r) => openLink(r), changed: () => view?.changed() });
+    const memory = openMemory({ hosts: withGlobal.hosts, link: withGlobal.link, open: (r) => withGlobal.open(r, openLink), changed: () => view?.changed(), hide: heldHere, extra: strangers, foot: ownCode });
     const sync = () => memory.sync();
     onOurs.add(sync);
     window.addEventListener(HOSTS_CHANGED, sync);
@@ -40,9 +41,9 @@ export async function openMemoryWindow(where?: Parameters<View["open"]>[0]) {
 if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener(HOSTS_FORGOTTEN, () => { forgotten++; });
   hooks.hostPanel.push({ label: "Memory…", run: (id) => void openMemoryWindow({ host: id }) });
+  hooks.sideMenuItems.push({ label: "Memory…", run: () => void openMemoryWindow() });
   hooks.entryNode.push((node, thread, e) => {
-    const host = hostAgents?.about(thread.id)?.host;
-    if (!host) return;
+    const host = GLOBAL;
     if (e.kind === "user") { if (node.matches(".user")) remember(node, host, e); return; }
     // (what they said while a turn ran is shown inside it)
     for (const el of node.querySelectorAll<HTMLElement>(".inline-steer[data-steer]")) {
@@ -52,7 +53,7 @@ if (typeof window !== "undefined" && uiNext()) {
   });
   const remember = (node: HTMLElement, host: string, e: UserEntry) => {
     if (e.marker || e.mode === "note") return;
-    const b = Object.assign(document.createElement("button"), { type: "button", className: "copy-msg remember-msg", textContent: "Remember", title: "Keep this, or the part of it you selected, for the agents there" });
+    const b = Object.assign(document.createElement("button"), { type: "button", className: "copy-msg remember-msg", textContent: "Remember", title: "Keep this, or the part of it you selected, for your agents" });
     const selected = () => { const s = getSelection(), r = s?.rangeCount ? s.getRangeAt(0) : null; return r && node.contains(r.commonAncestorContainer) ? s!.toString().trim() : ""; };
     // (a pointer's press takes the selection away: read before; pressed from the keyboard, it's there still)
     let part: string | null = null;

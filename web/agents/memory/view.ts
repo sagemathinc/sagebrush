@@ -51,7 +51,7 @@ export function mountMemory(o: ViewOptions): View {
     if (memory.get(host)?.log) void memory.log(host);
     draw();
   }
-  const scopeWords = (h: Host, s: string) => (s === "global" ? "every computer" : s === "host" ? h.name : s.startsWith("group:") ? `group ${s.slice(6)} on ${h.name}` : s);
+  const scopeWords = (h: Host, s: string) => (s === "global" ? "every agent on every host" : s === "host" ? h.name : s.startsWith("group:") ? `group ${s.slice(6)} on ${h.name}` : s);
   const who = (n: Note) => (n.untrusted ? "not written by its host" : n.author.by === "person" ? "you" : n.from ? `@${n.from}` : "an agent");
   const field = (label: string, input: HTMLElement) => el("label", "mem-field", {}, el("span", "", {}, label), input);
 
@@ -152,7 +152,7 @@ export function mountMemory(o: ViewOptions): View {
     // (words already begun are kept: they're put after)
     const was = fresh(host);
     if (was && text && was.body !== text) was.body = was.body ? `${was.body}\n\n${text}` : text;
-    else if (!was) drafts.set(`new ${host}`, { description: first.length > 200 ? cut(first, 160) : first, body: first === text && first.length <= 200 ? "" : text, kind: "decision", scope: "host", replaces: "" });
+    else if (!was) drafts.set(`new ${host}`, { description: first.length > 200 ? cut(first, 160) : first, body: first === text && first.length <= 200 ? "" : text, kind: "decision", scope: host === "global" ? "global" : "host", replaces: "" });
     freshOn = host; edits = "new"; opened = "";
     void groups(host);
   }
@@ -161,7 +161,7 @@ export function mountMemory(o: ViewOptions): View {
     const d = fresh();
     if (!d || host === freshOn) return;
     if (fresh(host)) said = `This is what you began for ${memory.get(host)?.name}. The other is still there, for ${memory.get(freshOn)?.name}.`;
-    else { drafts.delete(`new ${freshOn}`); drafts.set(`new ${host}`, Object.assign(d, { scope: "host", replaces: "" })); said = ""; }
+    else { drafts.delete(`new ${freshOn}`); drafts.set(`new ${host}`, Object.assign(d, { scope: host === "global" ? "global" : "host", replaces: "" })); said = ""; }
     freshOn = host;
     void groups(host);
   }
@@ -193,8 +193,8 @@ export function mountMemory(o: ViewOptions): View {
     return el("section", "mem-new", {}, ...words("new", d),
       el("div", "mem-picks", {},
         field("What it is", pick("kind new", d.kind!, [["decision", "A decision of mine"], ["profile", "About me"], ["fact", "A fact"]], (v) => { d.kind = v; })),
-        (hosts.length > 1 || old) && field("Computer", pick("host new", h.id, hosts.map((x) => [x.id, x.has === false ? `${x.name} (needs an update)` : x.name]), moveTo)),
-        field("For", pick("scope new", d.scope!, [["host", `Every agent on ${h.name}`], ...groupsThere.map((t): [string, string] => [`group:${t}`, `Group ${t}`]), ...(was ? [[d.scope!, `Group ${was} (no agent is in it now)`] as [string, string]] : [])], (v) => { d.scope = v; })),
+        h.id !== "global" && (hosts.length > 2 || old) && field("Host", pick("host new", h.id, hosts.filter((x) => x.id !== "global").map((x) => [x.id, x.has === false ? `${x.name} (needs an update)` : x.name]), moveTo)),
+        field("For", pick("scope new", d.scope!, h.id === "global" ? [["global", "Every agent on every host"], ...hosts.filter((x) => x.id !== "global" && x.has).map((x): [string, string] => [`to ${x.id}`, `Every agent on ${x.name}`])] : [...(memory.get("global") ? [["to global", "Every agent on every host"] as [string, string]] : []), ["host", `Every agent on ${h.name}`], ...groupsThere.map((t): [string, string] => [`group:${t}`, `Group ${t}`]), ...(was ? [[d.scope!, `Group ${was} (no agent is in it now)`] as [string, string]] : [])], (v) => { if (v.startsWith("to ")) moveTo(v.slice(3)); else d.scope = v; })),
         mine.length > 0 && field("Instead of", pick("replaces new", d.replaces!, [["", "Nothing: it's new"], ...mine.map((n): [string, string] => [n.id, written(cut(n.description, 80)).map((x) => x.text).join("")])], (v) => { d.replaces = v; }))),
       el("div", "mem-acts", {}, button("Remember", "keep new", save, "btn primary", { disabled: old || saving }), button("Throw away", "drop new", () => { drafts.delete(key); edits = ""; draw(); }, "btn", { disabled: saving })));
   }
@@ -242,11 +242,12 @@ export function mountMemory(o: ViewOptions): View {
       el("div", "mem-acts", {}, !fresh(next) && button("Remember something…", "new", () => begin(next)),
         ...begun.map((h) => button(`Go on with what you began${hosts.length > 1 ? ` for ${h.name}` : ""}`, `go ${h.id}`, () => begin(h.id))),
         button("What changed", "log", () => { log = true; said = ""; more = SHOWN; logged.clear(); readLogs(); draw(); win.top(); })),
-      ...say,
+      ...say, ...memory.extra(),
       asks.length > 0 && el("section", "", {}, el("h4", "", {}, "Waiting for you"), ...asks.map(({ h, n }) => row(h, n))),
       rest.length > 0 && el("section", "", {}, asks.length > 0 && el("h4", "", {}, "Kept"), ...rest.slice(0, more).map(({ h, n }) => row(h, n))),
       showMore(rest.length),
       !all.length && hosts.some((h) => h.has) && el("p", "mem-none", {}, query || kind || only ? "No note matches." : "No notes yet. Agents keep them as they work; Remember on one of your messages keeps your own words."),
+      ...memory.foot(),
     ];
   }
 

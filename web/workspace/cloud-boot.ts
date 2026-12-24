@@ -261,10 +261,11 @@ export async function bootCloud(ws: Workspace, o: { search: string; device?: str
 /** My files for the signed-in account (my-files.ts), on the Agents page's next UI: the account's own volume, this
  *  browser's workspace as its copy. Started here, in the Cloud chunk, so the core and the sync load only where it's
  *  used; the page shows its view (page/my-files.ts). */
-export function bootMyFiles(ws: Workspace, o: { account: string; since?: number; nudgeWorkspaceSync?: () => void; device?: string }): MyFiles {
+export function bootMyFiles(ws: Workspace, o: { account: string; since?: number; nudgeWorkspaceSync?: () => void; device?: string; folder?: MyFilesHost["folder"] }): MyFiles {
   const host: MyFilesHost = {
     ws, account: o.account, core: CORE, device: o.device ?? deviceName(), ...(o.since !== undefined ? { since: o.since } : {}),
     askPassphrase: (q) => askPassphrase(q, { make: "Choose a passphrase for My files", open: "Unlock My files" }),
+    ...(o.folder ? { folder: o.folder } : {}),
     ...(o.nudgeWorkspaceSync ? { nudgeWorkspaceSync: o.nudgeWorkspaceSync } : {}),
     session: (() => { try { return sessionStorage; } catch { return null; } })(),
   };

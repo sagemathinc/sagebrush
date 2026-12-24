@@ -28,6 +28,9 @@ export const DEVICE_DB = "sagebrush-host-device-v1";
  *  the Agents page's lists, pins and last choices (agents/page/host-agents.ts), the new chat not written in yet in
  *  sessionStorage. The chats themselves are on the hosts. */
 export const HOST_CHATS_DB = "sagebrush-host-chats-v1";
+/** This browser's copy of what all the person's agents share (agents/global/db.ts), and the chats in which the person
+ *  turned that off (agents/page/global.ts). */
+export const GLOBAL_DB = "sagebrush-global-v1", CHAT_MEMORY_OFF = "sb-chat-memory-off-v1";
 export const HOST_CHAT_LISTS = "sb-host-chat-lists-v1", HOST_CHAT_PINS = "sb-host-chat-pins-v1", HOST_CHAT_CHOICE = "sb-host-chat-choice-v1", HOST_DRAFT = "sb-host-draft-v1";
 /** The messages to the hosts' chats that got no answer before their page went, with their ids (host-agents.ts). */
 export const HOST_SENT = "sb-host-sent-v1";
@@ -224,8 +227,8 @@ export const deleteDb = (name: string, sure = false): Promise<boolean> => within
   } catch { done(false); }
 }), 3000, false);
 
-/** The key and the copies of the chats: true when both are known to be gone (`sure`, as for deleteDb). */
-const deleteAll = async (sure = false) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure)])).every(Boolean);
+/** The keys, the copies of the chats and of the global records: true when all are known to be gone (`sure`, as for deleteDb). */
+const deleteAll = async (sure = false) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure), deleteDb(GLOBAL_DB, sure)])).every(Boolean);
 
 /** This tab's part at once, and the other tabs told: `id`, the account that is signed in now (none: a sign-out). */
 function forgetNow(id?: string) {

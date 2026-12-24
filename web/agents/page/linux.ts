@@ -19,6 +19,7 @@ import { agentRuns } from "./agent-pane";
 import { personName } from "./account";
 import { toast } from "./dom";
 import { renderHeader } from "./header";
+import { globalCall, globalContext, globalForget, globalGiven, globalInstruction, isGlobalTool } from "./global";
 import { linuxAgents, readsWide } from "./linux-frame";
 import { openLocationFile } from "./location-file";
 import { renderComposer } from "./render";
@@ -30,6 +31,7 @@ import { chooseOpenModel, hasOpenModel, runCellsHere, stopOpenModel } from "./op
 import { uiNext } from "./ui-flag";
 import { PI_MARK, PI_TITLE } from "../../workspace/agent-chat/pi-mark";
 import type { Thread } from "../../workspace/agent-chat/events";
+import type { LocalTurn } from "../../workspace/agent-chat/session";
 import type { OMThread } from "../om/label";
 
 // ---------------------------------------------------------------------------
@@ -46,6 +48,8 @@ import type { OMThread } from "../om/label";
 //     its outputs saved there; a script in the page's sandbox; a LaTeX build, nothing written);
 //   - the pictures of the person's message, sent with it (message-pictures.ts): this browser's attachments that message
 //     names, and no others, drawn again by this page;
+//   - the memory and the board all the person's agents share (page/global.ts), unless turned off for the chat: read, and
+//     written as an agent's, never as the person's;
 //   - nothing else: no workspace verbs (the prototype's workspace_*), no host terminal, no keys, no Cloud writes.
 const NAMES: Record<string, string> = { "agent:claude-in-browser": "Claude in your browser", "agent:codex-in-browser": "Codex in your browser" };
 // (each chat's revisions read, by its agent: a change only on a version it read, a read in one turn serving the next)
@@ -91,6 +95,7 @@ export async function frameCall(c: FrameCall, signal: AbortSignal): Promise<Tool
     const t = JSON.stringify(r?.result ?? null);
     return text(t.length > RUN_OUT ? JSON.stringify({ cut: true, result: t.slice(0, RUN_OUT) }) : t);
   }
+  if (isGlobalTool(c.name)) return globalCall(c);
   if (!FILE_TOOLS.some((t) => t.name === c.name)) return text(`no tool ${c.name}`, true);
   const out = await fileTools(filesFor(c)).call(c.name, c.args, signal);
   const imgs = (out.images ?? []).flatMap((u) => { const m = /^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/]+=*)$/.exec(u); return m ? [{ type: "image" as const, data: m[2], mimeType: m[1] as "image/png" | "image/jpeg" }] : []; });
@@ -116,7 +121,7 @@ export async function offerLinuxClaude(): Promise<void> {
   const origin = linuxOrigin();
   if (!origin) return offerProto(); // (this preview: the prototype's client, served beside the page)
   try {
-    setLinuxClaude(linuxAgents({ origin, grant: linuxGrant, call: frameCall, pictures: picturesOf, say: (t) => toast(t, 8000) }));
+    setLinuxClaude(linuxAgents({ origin, grant: linuxGrant, call: frameCall, pictures: picturesOf, more: globalContext, given: globalGiven, afresh: globalForget, say: (t) => toast(t, 8000) }));
     renderComposer();
     renderHeader(); // (after the composer: its placeholder names the agent, "Message Codex…")
   } catch (e) {
@@ -124,6 +129,29 @@ export async function offerLinuxClaude(): Promise<void> {
   }
 }
 
+/** That client's agents, given the person's memory with their messages: it takes a prompt only, so the message waits for it. */
+function withMemory(c: NonNullable<typeof linuxClaude>): NonNullable<typeof linuxClaude> {
+  return {
+    ...c,
+    clear(chat) { globalForget(chat); c.clear(chat); },
+    turn(prompt, emit, chat) {
+      let inner: LocalTurn | null = null, over = false, end!: () => void;
+      const done = new Promise<void>((r) => (end = r));
+      void globalContext(chat, prompt).then((more) => {
+        if (over) return;
+        inner = c.turn(prompt + more, emit, chat);
+        globalGiven(chat, true);
+        void inner.done.then(end, end);
+      });
+      return {
+        interrupt() { if (inner) return inner.interrupt(); if (over) return; over = true; globalGiven(chat, false); emit({ type: "turn_started" }); emit({ type: "turn_finished", outcome: "interrupted" }); end(); },
+        answer: (...a: Parameters<LocalTurn["answer"]>) => inner?.answer(...a),
+        steer: (text: string) => (inner as { steer?: (t: string) => boolean } | null)?.steer?.(text) ?? false,
+        done,
+      } as LocalTurn;
+    },
+  };
+}
 let protoAsked = false;
 async function offerProto(): Promise<void> {
   if (protoAsked) return;
@@ -131,15 +159,15 @@ async function offerProto(): Promise<void> {
   try {
     const m = await import(/* @vite-ignore */ new URL("/linux-proto/client.mjs", location.href).href);
     m.offer({
-      ready: (c: typeof linuxClaude) => { setLinuxClaude(c); renderComposer(); renderHeader(); },
+      ready: (c: typeof linuxClaude) => { setLinuxClaude(c && withMemory(c)); renderComposer(); renderHeader(); },
       workspace: (actor: string) => (workspace && /^agent:(claude|codex)-in-browser$/.test(actor) ? workspace.forAgent(actor) : null),
       run: (actor: string, method: string, params: unknown) => linuxRun(actor, method, params, current().id, new AbortController().signal),
       // (the page's file tools by address, and the lines about them, as the frame's grant gives them)
       tools: (actor: string) => (NAMES[actor] ? {
-        list: linuxGrant().tools.filter((t) => FILE_TOOLS.some((f) => f.name === t.name)),
+        list: linuxGrant().tools.filter((t) => FILE_TOOLS.some((f) => f.name === t.name) || isGlobalTool(t.name)),
         call: (name: string, args: Record<string, unknown>) => frameCall({ actor, chat: current().id, name, args } as FrameCall, new AbortController().signal),
       } : null),
-      instructions: () => FILES_INSTRUCTION,
+      instructions: () => `${FILES_INSTRUCTION}${globalInstruction()}`,
     });
   } catch (e) {
     protoAsked = false;

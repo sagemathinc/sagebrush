@@ -1,0 +1,139 @@
+// The page's copy of the global records (host/src/global/records.ts has the rules, host/docs/global.md the design): what
+// the person's agents share across their hosts and with the agents in this page. Kept in this browser (db.ts); given to
+// and taken from each host the page is connected to (carry.ts), and My files (folder.ts).
+//   - Whose word: this browser's own signatures, and those of a browser the person vouched for here (`vouch`), are the
+//     person's. No host's word makes a record theirs.
+//   - Changes go one after another (`turn`), so a version's number is one above what is here as it's made.
+import { sha256 } from "@noble/hashes/sha2.js";
+import { hasCredential } from "../../../host/src/secrets";
+import { check, COPY_BYTES, COPY_MAX, isSigned, type Kept, nextN, type Rec, type Said, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX } from "../../../host/src/global/records";
+import { signedBy, type SignKey } from "../../workspace/hostlink/sign-key";
+
+/** A record as it's kept: when it came; from: the host it came from, or "cloud"; none: made in this browser. shard: the
+ *  file in My files that has it. there: some host has it too. */
+export type Row = { id: string; rec: Rec; got: number; from?: string; shard?: string; there?: true };
+export type Shard = { name: string; text: string; sha: string; own?: true };
+export type Db = {
+  /** the records, and this browser's id (made once) */
+  load(): Promise<{ rows: Row[]; id: string }>;
+  put(rows: Row[], shards?: Shard[], gone?: string): Promise<void>;
+  shards(): Promise<Shard[]>;
+};
+export type Gave = { took: string[]; had: number; refused: { at: number; id?: string; why: string; /** later, it may be taken */ later?: true }[] };
+/** What one host may put here that nobody signed: in an hour, and in all. */
+export const HOST_HOUR = 1000, HOST_ALL = 4000;
+
+const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+const enc = new TextEncoder();
+export const hashOf = (s: string | Uint8Array) => hex(sha256(typeof s === "string" ? enc.encode(s) : s));
+export const idOf = (r: Rec) => hashOf(textOf(r)).slice(0, 40);
+/** A browser's code, shown in both of the person's browsers so that they can compare them. */
+export const codeOf = (key: string) => hashOf(key).slice(0, 8).replace(/(.{4})/, "$1 ");
+
+export type CopyOptions = { db: Db; signer: () => Promise<SignKey>; now?: () => number; /** another tab is told */ tell?: (ids: string[]) => void; verify?: typeof signedBy };
+export async function openCopy(o: CopyOptions) {
+  const now = o.now ?? Date.now, verify = o.verify ?? signedBy;
+  const all = new Map<string, Kept>(), rows = new Map<string, Row>(), about = new Map<string, Kept[]>(), listeners = new Set<(ids: string[]) => void>();
+  let bytes = 0, rev = 0, keys = new Set<string>(), over = false, queue: Promise<unknown> = Promise.resolve();
+  const key = await o.signer(), { rows: had, id: me } = await o.db.load();
+
+  function hold(r: Row) {
+    if (!all.has(r.id)) { bytes += JSON.stringify(r.rec).length; }
+    const k: Kept = { id: r.id, rec: r.rec, person: isSigned(r.rec.by) && keys.has(r.rec.by.key), ...(r.from ? { from: r.from } : {}) };
+    rows.set(r.id, r);
+    all.set(r.id, k);
+    const l = about.get(r.rec.of) ?? [];
+    about.set(r.rec.of, [...l.filter((x) => x.id !== r.id), k]);
+  }
+  /** Whose word is the person's, looked at again when a browser was vouched for, or no longer. */
+  function settle() {
+    const next = trustedKeys([key.key], all.values());
+    if (next.size === keys.size && [...next].every((x) => keys.has(x))) return;
+    keys = next;
+    for (const r of rows.values()) hold(r);
+  }
+  const tell = (ids: string[], elsewhere = true) => { rev++; if (elsewhere && ids.length) o.tell?.(ids); for (const f of [...listeners]) { try { f(ids); } catch (e) { console.warn("global:", e); } } };
+  for (const r of had) if (check(r.rec, now()).ok) hold(r);
+  settle();
+
+  function full(r: Rec, from: string | undefined): { why: string; later?: true } | null {
+    if (all.size >= COPY_MAX || bytes >= COPY_BYTES) return { why: "this browser holds the records it can" };
+    if (isSigned(r.by) && keys.has(r.by.key)) return null;
+    if ((about.get(r.of) ?? []).filter((k) => !k.person).length >= (r.kind === "note" ? VERSIONS_MAX : THREAD_MAX)) return { why: "there are too many versions of that already" };
+    if (!from || from === "cloud") return null;
+    let n = 0, hour = 0;
+    const since = now() - 3_600_000;
+    for (const x of rows.values()) if (x.from === from && !all.get(x.id)!.person) { n++; if (x.got > since) hour++; }
+    return n >= HOST_ALL ? { why: "that host gave as many as it may" } : hour >= HOST_HOUR ? { why: "that host gave as many as it may in an hour", later: true } : null;
+  }
+  /** One thing after another; nothing more once this copy is over (signed out). */
+  function turn<T>(run: () => Promise<T>): Promise<T> {
+    const p = queue.then(() => { if (over) throw new Error("signed out"); return run(); });
+    queue = p.catch(() => {});
+    return p;
+  }
+  async function take(list: unknown[], from: string, shard?: string): Promise<Gave> {
+    const got: Gave = { took: [], had: 0, refused: [] }, add: Row[] = [], marked: Row[] = [];
+    for (const [at, x] of list.entries()) {
+      const c = check(x, now());
+      if (!c.ok) { got.refused.push({ at, why: (c as { why: string }).why }); continue; }
+      const id = idOf(c.rec), was = rows.get(id);
+      if (was) {
+        got.had++;
+        if (shard && !was.shard) marked.push({ ...was, shard });
+        else if (from !== "cloud" && !was.there) marked.push({ ...was, there: true });
+        continue;
+      }
+      if (isSigned(c.rec.by) && !(await verify(c.rec.by.key, c.rec.sig!, textOf(c.rec)))) { got.refused.push({ at, id, why: "its signature is wrong" }); continue; }
+      const no = hasCredential(JSON.stringify(c.rec)) ? { why: "it contains what looks like a credential" } : full(c.rec, from);
+      if (no) { got.refused.push({ at, id, ...no }); continue; }
+      const r: Row = { id, rec: c.rec, got: now(), from, ...(shard ? { shard } : {}), ...(from !== "cloud" ? { there: true as const } : {}) };
+      // (held at once, so the limits count it; kept together, below)
+      hold(r); add.push(r); got.took.push(id);
+    }
+    if (over) throw new Error("signed out");
+    if (add.length || marked.length) await o.db.put([...add, ...marked]);
+    for (const r of marked) rows.set(r.id, r);
+    settle();
+    if (add.length) tell(got.took);
+    return got;
+  }
+  /** Inside a turn: a new record, by the person (signed) or an agent of this page. */
+  async function make(kind: Rec["kind"], of: string, data: object, by: "person" | Omit<Said, "host" | "name">): Promise<Kept> {
+    const person = by === "person", l = about.get(of) ?? [];
+    const rec: Rec = JSON.parse(JSON.stringify({ v: 1, kind, of, n: nextN(l, person), at: Math.max(now(), ...(person ? l.filter((k) => k.person).map((k) => k.rec.at + 1) : [])), by: person ? { key: key.key } : { host: me, name: "the browser page", ...by }, data }));
+    if (person) rec.sig = await key.sign(textOf(rec));
+    const c = check(rec, now()), no = c.ok ? full(rec, undefined) : { why: (c as { why: string }).why };
+    if (no) throw new Error(no.why);
+    if (over) throw new Error("signed out");
+    const r: Row = { id: idOf(rec), rec, got: now() };
+    await o.db.put([r]);
+    hold(r); settle(); tell([r.id]);
+    return all.get(r.id)!;
+  }
+  return {
+    me, key: key.key, code: codeOf(key.key),
+    get rev() { return rev; },
+    turn, make,
+    /** Records from a host (its id) or from My files ("cloud", with the file's name). */
+    add: (list: unknown[], from: string, shard?: string) => turn(() => take(list, from, shard)),
+    all: () => all.values(), of: (x: string): Kept[] => about.get(x) ?? [], get: (id: string) => all.get(id), ids: () => [...all.keys()].sort(), rows: () => rows.values(),
+    digest: () => hashOf([...all.keys()].sort().join("\n")),
+    /** what's marked on kept records (which file has them, that a host has them) */
+    mark: (list: Row[], shards?: Shard[], gone?: string) => turn(async () => { await o.db.put(list, shards, gone); for (const r of list) if (rows.has(r.id)) rows.set(r.id, r); }),
+    /** another tab wrote these */
+    heard: (list: Row[]) => { if (over) return; const news = list.filter((r) => check(r.rec, now()).ok); for (const r of news) hold(r); settle(); if (news.length) tell(news.map((r) => r.id), false); },
+    /** The browsers this one doesn't know whose records are here, which only the person can tell. */
+    strangers(): { key: string; code: string; count: number; last: number }[] {
+      const by = new Map<string, { count: number; last: number }>();
+      for (const k of all.values()) if (isSigned(k.rec.by) && !k.person && k.rec.kind !== "browser") { const x = by.get(k.rec.by.key) ?? { count: 0, last: 0 }; by.set(k.rec.by.key, { count: x.count + 1, last: Math.max(x.last, k.rec.at) }); }
+      for (const x of by.keys()) if ((about.get(x) ?? []).some((k) => k.person && k.rec.kind === "browser")) by.delete(x);
+      return [...by].map(([key, x]) => ({ key, code: codeOf(key), ...x }));
+    },
+    /** The person says whether another browser is theirs. */
+    vouch: (key: string, mine: boolean) => turn(() => make("browser", key, { mine }, "person")),
+    onChange: (f: (ids: string[]) => void) => { listeners.add(f); return () => void listeners.delete(f); },
+    stop: () => { over = true; listeners.clear(); },
+  };
+}
+export type Copy = Awaited<ReturnType<typeof openCopy>>;

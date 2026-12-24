@@ -55,9 +55,11 @@ export function waits(h: Host, n: Note): "confirm" | "approve" | null {
   return ((n.kind === "decision" || n.kind === "profile") && n.provenance !== "confirmed") || (old && !old.superseded_by) ? "confirm" : null;
 }
 
-export function openMemory(o: Computers & { changed: () => void }) {
+/** hide: a note another place in the list shows (a global one, which every host has) */
+export function openMemory(o: Computers & { changed: () => void; hide?: (n: Note) => boolean; /** more for the top of the list */ extra?: () => HTMLElement[]; /** and for its foot */ foot?: () => HTMLElement[] }) {
   type Mine = { h: Host; link: HostLink; gen: number; off: () => void; asking?: Promise<void>; late: Map<string, Note> };
   const all = new Map<string, Mine>(), call = asker(o);
+  if (o.hide) { const say = o.changed; o = { ...o, changed: () => { for (const [id, m] of all) if (id !== "global") for (const n of m.h.notes.values()) if (o.hide!(n)) m.h.notes.delete(n.id); say(); } }; }
   function load(id: string): Promise<void> {
     const m = all.get(id), c = m?.link.client;
     if (!m || !c) return Promise.resolve();
@@ -119,6 +121,6 @@ export function openMemory(o: Computers & { changed: () => void }) {
     }
     o.changed();
   }
-  return { sync, load, log, took, call, all: () => [...all.values()].map((m) => m.h), get: (id: string) => all.get(id)?.h, stop: () => { for (const m of all.values()) m.off(); all.clear(); } };
+  return { extra: () => o.extra?.() ?? [], foot: () => o.foot?.() ?? [], sync, load, log, took, call, all: () => [...all.values()].map((m) => m.h), get: (id: string) => all.get(id)?.h, stop: () => { for (const m of all.values()) m.off(); all.clear(); } };
 }
 export type Memory = ReturnType<typeof openMemory>;

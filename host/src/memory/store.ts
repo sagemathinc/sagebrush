@@ -41,11 +41,9 @@ export const NOTE_SOFT = 4000, RATE_SOFT = 30, RATE_HARD = 120, SCOPE_SOFT = 500
 const LOG_MAX = 2000, LOG_BYTES = 4 * 1024 * 1024, EDITS_MAX = 20;
 /** notes kept at most (an agent's write past it is refused; the person's too, past NOTES_MAX + 1000) */
 export const NOTES_MAX = 5000;
-/** notes in one import */
-export const IMPORT_MAX = 200;
 
 /** A brief's fingerprint: its description and text, hashed. An approved brief whose text no longer matches isn't given. */
-export const fingerprint = (n: { description: string; body: string }) => createHash("sha256").update(`${n.description}\n${n.body}`).digest("hex");
+export const fingerprint = (n: { description: string; body: string }) => createHash("sha256").update(fingerprintOf(n)).digest("hex");
 /** Whether a note's words look like a credential. */
 export const hasSecret = (n: Partial<Note>, known: readonly string[] = []) => hasCredential(JSON.stringify([n.description ?? "", n.body ?? "", n.name ?? "", n.triggers ?? [], n.checks ?? [], n.pr ?? null]), known) || hasCredential(`${n.description ?? ""}\n${n.body ?? ""}`, known);
 

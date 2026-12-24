@@ -52,6 +52,10 @@ export const SCOPE_RE = /^(global|host|group:[a-z0-9][a-z0-9_-]{0,39})$/;
 export const BRIEF_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const NOTE_MAX = 16_000, DESC_MAX = 200;
 export const TRIGGERS_MAX = 10;
+/** notes in one import */
+export const IMPORT_MAX = 200;
+/** The text whose hash is a brief's fingerprint. */
+export const fingerprintOf = (n: { description: string; body: string }) => `${n.description}\n${n.body}`;
 /** the standing part's budgets: the person's profile notes, and their decisions and pinned notes */
 export const PROFILE_BUDGET = 1500, STANDING_BUDGET = 8000;
 /** the index a conversation starts with, in characters, and one line of it; and the whole index, asked for */

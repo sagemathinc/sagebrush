@@ -5,6 +5,7 @@ import type { ToolGrant, ToolSchema } from "../../workspace/agent-frame-host";
 import type { Grant } from "../../workspace/agent-grant";
 import type { PairState, RunSide } from "../../workspace/agent-pair";
 import { FILE_TOOLS, FILES_INSTRUCTION } from "../om/file-tools";
+import { globalInstruction, globalTools } from "./global";
 
 export const RUN_TOOLS: ToolSchema[] = [
   { name: "run_notebook", description: "Run a notebook in this browser (its path, /x.ipynb or browser:/x.ipynb), cell by cell, in the notebook beside the chat (opened there if it isn't): its outputs are shown and saved, and returned here.", inputSchema: { type: "object", properties: { path: { type: "string" }, timeout_s: { type: "integer", minimum: 1, maximum: 600 } }, required: ["path"], additionalProperties: false } },
@@ -16,7 +17,7 @@ export const RUN_INSTRUCTION = "Run what you make with run_notebook (a notebook)
 /** The grant, as the frame lists it to the guest's MCP servers. */
 export function linuxGrant(): ToolGrant {
   const tools: ToolSchema[] = FILE_TOOLS.map((t) => ({ name: t.name, description: t.doc, inputSchema: { type: "object", properties: t.args, required: t.required, additionalProperties: false } }));
-  return { tools: [...tools, ...RUN_TOOLS], instructions: `${FILES_INSTRUCTION} ${RUN_INSTRUCTION}` };
+  return { tools: [...tools, ...RUN_TOOLS, ...globalTools()], instructions: `${FILES_INSTRUCTION} ${RUN_INSTRUCTION}${globalInstruction()}` };
 }
 /** The places an agent in the browser may read for a chat (William, Dec 21: "My files by default"): this browser's own
  *  files only, unless the person turned on "also read my computers and Cloud" for that chat. Reads are the real bound on
