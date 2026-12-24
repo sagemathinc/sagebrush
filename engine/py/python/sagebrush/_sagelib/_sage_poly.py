@@ -2077,6 +2077,8 @@ class Polynomial:
             sage: f = x^2 + 1
             sage: f(3), f(1/2), f(x + 1)
             (10, 5/4, x^2 + 2*x + 2)
+            sage: L.<w> = LaurentSeriesRing(QQ); f(w^-2 + O(w^-1))
+            w^-4 + O(w^-3)
             sage: ZZ['x']([1, 10])(GF(7)(2)), f(GF(7)(2))
             Traceback (most recent call last):
             ...
@@ -2152,8 +2154,13 @@ class Polynomial:
                 # of the coefficients' ring and the argument's, as Sage's: R(0)(x)
                 # is R's zero, not a scalar)
                 return c0 * v ** 0
-        r = 0
-        for a in reversed(self._c):
+        c, r = self._c, 0
+        if c and type(v).__name__ == "Series":
+            # (from the leading coefficient: 0*(w^-2 + O(w^-1)) is O(w^-1), not 0; the coefficients as
+            # elements of their ring: over QQ, a series over ZZ gives one over QQ, as Sage's)
+            c = [self._out(a) for a in c]
+            r = c.pop()
+        for a in reversed(c):
             r = r * v + a
         return self._out(_norm(r)) if isinstance(r, (int, _F)) else r
 

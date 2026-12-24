@@ -5714,6 +5714,8 @@ class Polynomial_ff:
 
             sage: R.<x> = GF(7)[]; (x^2 + 1)(3), (x^2 + 1)(x + 1)
             (3, x^2 + 2*x + 2)
+            sage: L.<w> = LaurentSeriesRing(GF(7)); (x^2 + 1)(w^-2 + O(w^-1))
+            w^-4 + O(w^-3)
             sage: R(3)(1/2)
             Traceback (most recent call last):
             ...
@@ -5735,7 +5737,10 @@ class Polynomial_ff:
             x, r = _sage_mpoly._value_over(self._ring._base, x)
         if r is None:
             r = self._ring._base.zero() if not isinstance(x, Polynomial_ff) else Polynomial_ff(x._ring, [])
-        for c in reversed(self._c):
+        cs = list(self._c)
+        if cs and type(x).__name__ == "Series":
+            r = cs.pop()  # (0*(w^-2 + O(w^-1)) is O(w^-1), not 0)
+        for c in reversed(cs):
             r = r * x + c
         return r
 
