@@ -262,7 +262,9 @@ def common_ring(A, B, nested=False):
         return None
     if type(A).__name__ == type(B).__name__ == "IntegerModRing_":
         g = gcd(int(A.characteristic()), int(B.characteristic()))
-        return None if g == 1 else A if g == A.characteristic() else B if g == B.characteristic() else _s._sa().Zmod(g)
+        fits = [R for R in (A, B) if g == R.characteristic()]
+        # (GF(7) before Z/7, its equal as a ring)
+        return None if g == 1 else next((R for R in fits if R._is_gf), fits[0]) if fits else _s._sa().Zmod(g)
     for P, C in ((A, B), (B, A)):
         if type(P).__name__ == "FiniteField_ext" and type(C).__name__ == "IntegerModRing_":
             return P if int(C.characteristic()) % int(P.characteristic()) == 0 else None
