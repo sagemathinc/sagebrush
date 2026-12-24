@@ -1,0 +1,79 @@
+{
+ "cases": [
+  {
+   "id": "values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n[1] 1\n[1] 1\nNULL\n[[1]]\n[1] 1\n\n[[2]]\n[1] \"a\"\n\na b \n1 2 \n[1] 3\n[1] 5\n[1] 2\n[1] TRUE\n[1] TRUE\n[1] 4\n"
+  },
+  {
+   "id": "visibility",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 3\n[1] 3\n"
+  },
+  {
+   "id": "from-nested-functions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] \"passed\"\nin\n[1] 5\n[1] \"unused\"\n[1] \"b\"\n[1] 3\n[1] \"end\"\n"
+  },
+  {
+   "id": "from-the-apply-functions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 3\n[1] 1\n[1] \"m\"\n[1] \"v\"\n[1] 3\n[1] \"f\"\n[1] 4\n[1] 4\n[1] \"odd\"  \"even\" \"odd\"  \"even\"\n"
+  },
+  {
+   "id": "from-expressions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 1\n[1] TRUE\n[1] 4\n[1] 4\n[1] 1\n[1] 4\n[1] 4\n[1] FALSE\n[1] 4\n[1] \"b\"\n[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "nested-callcc",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"o\"\n[1] \"i!\"\n"
+  },
+  {
+   "id": "exit-expressions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "bye\n[1] 7\nh\nh2\n[1] 7\nh\n[1] 1\ni 1 \ni 2 \n[1] 2\nh\n[1] 1\na\nn\n[1] 1\n"
+  },
+  {
+   "id": "exit-expressions-that-jump",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n[1] 4\n[1] \"late\"\n"
+  },
+  {
+   "id": "trycatch",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n[1] 4\nfin\n[1] 1\nin\nout\n[1] 1\nit 1 \nit 2 \n[1] 2\n[1] \"after\"\n[1] \"boom\"\n"
+  },
+  {
+   "id": "called-twice",
+   "status": 0,
+   "stderr": "Warning message:\nIn k(9) : restarting interrupted promise evaluation\nWarning message:\nIn k(2) : restarting interrupted promise evaluation\n",
+   "stdout": "[1] 9\n[1] 2\n"
+  },
+  {
+   "id": "called-after-it-returned",
+   "status": 0,
+   "stderr": "Warning message:\nIn kk(1) : restarting interrupted promise evaluation\n",
+   "stdout": "[1] \"function\"\n[1] \"no function to return from, jumping to top level\"\n[1] \"no function to return from, jumping to top level\"\n[1] 0\n[1] \"no function to return from, jumping to top level\"\n[1] \"still here\"\n"
+  },
+  {
+   "id": "other-functions-warnings",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In log(-1) : NaNs produced\n2: In h() : w1\nWarning message:\nNAs introduced by coercion \n",
+   "stdout": "[1] 1\n[1] 1\n[1] NA\n"
+  }
+ ],
+ "file": "rill-tests/closures/test_11.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -9,14 +9,14 @@ import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 
 // (ES modules the browser loads; copies for node, in a directory of ES modules)
-// (laid out as in the repository: ipynb.js imports ../../src/m-file.ts)
+// (laid out as in the repository: ipynb.js imports ../../src/m-file.ts and exact-json.ts)
 const root = mkdtempSync(join(tmpdir(), "sb-ipynb-"));
 const tmp = join(root, "web", "notebook");
 mkdirSync(tmp, { recursive: true });
 mkdirSync(join(root, "src"));
 writeFileSync(join(root, "package.json"), '{"type": "module"}');
 for (const f of ["ipynb.js", "nbformat.js", "marimo.js"]) copyFileSync(new URL("./notebook/" + f, import.meta.url), join(tmp, f));
-copyFileSync(new URL("../src/m-file.ts", import.meta.url), join(root, "src", "m-file.ts"));
+for (const f of ["m-file.ts", "exact-json.ts"]) copyFileSync(new URL("../src/" + f, import.meta.url), join(root, "src", f));
 const { fromFile, toIpynb, toScript, scriptFile, LINK_MODES, linkMode } = await import(pathToFileURL(join(tmp, "ipynb.js")));
 
 const original = {
