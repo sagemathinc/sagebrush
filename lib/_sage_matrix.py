@@ -5499,8 +5499,7 @@ def _over_both(A, B, rows, ncols):
     """The matrix of rows computed from the matrices A and B: over the ring
     of both, its entries as they are where A or B holds polynomials."""
     base = A._same(B)
-    loose = _ffmat()._nf()._loose
-    if base is _sa().SR and (loose(A) or loose(B)):
+    if base is _sa().SR and any(map(_ffmat()._nf()._loose, (A, B))):
         return _loose_matrix(rows, ncols)
     return Matrix(base, rows, ncols)
 
