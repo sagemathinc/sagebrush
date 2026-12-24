@@ -1,0 +1,199 @@
+{
+ "cases": [
+  {
+   "id": "sapply-simplify-na-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \n     [,1] [,2]\n[1,]    1    2\n[2,]    1    1\n     [,1] [,2]\n[1,]    1    1\n[2,]    2    2\nmissing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "sapply-simplify-one-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n[1] 1 2\n[1] 1 2\n[1] 1 2\n[[1]]\n[1] 1\n\n[[2]]\n[1] 1 2\n\n[[1]]\nNULL\n\n[[2]]\nNULL\n\n"
+  },
+  {
+   "id": "sapply-simplify-several",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'length = 2' in coercion to 'logical(1)' \n'length = 3' in coercion to 'logical(1)' \n'length = 2' in coercion to 'logical(1)' \n[[1]]\nf(a)\n\n[[2]]\nf(a)\n\n"
+  },
+  {
+   "id": "sapply-simplify-shape",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 2\n[1] 1 2 2\n[1] 1 2 2\n[1] 1 2 2\n[1] 1 2 2\n[1] 1 2 2\n[1] 1 2 2\n[1] 2 2\n[1] 2 2\n[1] 2 2\n[1] 2 2\n[1] 2 2\n[1] 2 2\n[1] 2 2\n[1] 2 2\ncomparison (==) is possible only for atomic and list types \ncomparison (==) is possible only for atomic and list types \ncharacter string is not in a standard unambiguous format \n"
+  },
+  {
+   "id": "sapply-simplify-false-attributes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1 1\n\n[[2]]\n[1] 2 1\n\n"
+  },
+  {
+   "id": "sapply-simplify-array-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 1\n[[1]]\nNULL\n\n$C\n[1] \"p\" \"q\"\n\n[[3]]\n[1] \"a\"\n\n"
+  },
+  {
+   "id": "sapply-classed-results",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] \"k\"  \"k\" \n[2,] \"l\"  \"l\" \nx.k y.k \n  u   u \nLevels: u\n[1] \"1\" \"u\"\n     [,1] [,2]\n[1,] \"1\"  \"u\" \n[2,] \"2\"  \"v\" \n  [,1] [,2]\na    1    1\nb    2    2\n"
+  },
+  {
+   "id": "sapply-list-beside-symbol",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"double\"\n$x\n[1] 1\n\n$b\n[1] 2\n\n[1] \"x.k\" \"b\"  \n[1] \"expression\"\n[1] \"expression\"\n"
+  },
+  {
+   "id": "element-names-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE\n[1]  TRUE FALSE\n[1] NA     \"b.NA\"\n"
+  },
+  {
+   "id": "matrix-as-input",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4\na b \n1 1 \nNULL\na b \n1 2 \n[1]  1  3  6 10\n"
+  },
+  {
+   "id": "vapply-no-elements-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"a\" \"b\"\n\n[[2]]\nNULL\n\n[[1]]\nNULL\n\n[[2]]\nNULL\n\nNULL\n"
+  },
+  {
+   "id": "reduce-factor-na-level",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n[1] \"x\" NA \n[1]  1 NA\n[1] 1 1\n[1] 1 1\n"
+  },
+  {
+   "id": "factor-attribute-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"levels\" \"names\"  \"class\" \n[1] \"levels\" \"names\"  \"class\" \n[1] \"levels\" \"class\"  \"names\" \n"
+  },
+  {
+   "id": "reduce-expression-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\" NA\n[1] \"\" \"\"\n[1] \"\"   \"nm\"\nNULL\n"
+  },
+  {
+   "id": "reduce-list-beside-symbol",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"double\"\n[1] \"x\" \"\" \n[1] \"double\"\n[1] \"list\"\n[1] \"double\"\nNULL\n[1] \"list\"\n[1] \"\"  \"k\"\nNULL\n[1] \"\"   \"nm\"\n"
+  },
+  {
+   "id": "reduce-empty-inputs",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n[1] 5\nNULL\n[1] 3\n"
+  },
+  {
+   "id": "filter-matrix-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b \n2 \ncharacter(0)\n[1] \"a\" \"b\" NA  NA \nNULL\n"
+  },
+  {
+   "id": "outer-matrix-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE\n[1] \"a\" \"b\"\n[1] TRUE TRUE\n"
+  },
+  {
+   "id": "outer-names-without-elements",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nNULL\n\n[[2]]\nNULL\n\n[[3]]\nNULL\n\nNULL\n[[1]]\nNULL\n\n[[2]]\nNULL\n\n[[3]]\n[1] \"x\"\n\n"
+  },
+  {
+   "id": "outer-empty-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 2 1\n0 0 2 0 \n[1] 0 2 2\n0 0 0 2 \n[1] 2 0 2\n0 0 0 2 \n[1] 1 2 0 2\n0 0 2 0 \n$R\nNULL\n\n$C\n[1] \"p\" \"q\"\n\n[[3]]\nNULL\n\ndims [product 0] do not match the length of object [1] \nattempt to set an attribute on NULL \nnon-conformable arrays \n"
+  },
+  {
+   "id": "outer-empty-extra-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    6\n     [,1]\n[1,]    6\n     [,1]\n[1,] TRUE\nargument \"k\" is missing, with no default \n     [,1]\n[1,]    5\n     [,1]\n[1,]    3\nTRUE \nTRUE \n"
+  },
+  {
+   "id": "apply-no-cells-titles",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\n[1] 0 0\n2 \ncharacter(0)\n$C\nNULL\n\n$R\nNULL\n\n[1] \"character\"\ninteger(0)\nNULL\np q \n0 0 \n"
+  },
+  {
+   "id": "apply-no-cells-array",
+   "status": 0,
+   "stderr": "",
+   "stdout": "2 2 2 \ninteger(0)\n0 2 \n0 2 \n[1] 1 1\n2 0 \n[1] 0 2\nnumeric(0)\n"
+  },
+  {
+   "id": "apply-factor-results",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \nk k \nLevels: k\n     a   b  \n[1,] \"k\" \"k\"\n[2,] \"l\" \"l\"\n  [,1] [,2]\na \"k\"  \"k\" \nb \"k\"  \"k\" \n[1] 2 2 2\n[1] \"character\"\na b \n1 5 \n     [,1] [,2]\n[1,] \"k\"  \"k\" \n[2,] \"l\"  \"l\" \n[1] k k\nLevels: k\n     [,1] [,2]\n[1,] \"k\"  \"k\" \n[2,] \"k\"  \"k\" \n"
+  },
+  {
+   "id": "apply-matrix-results",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2 2\n[1] 1 1 2 2 3 3 4 4\n[[1]]\n[1] \"g\" \"h\"\n\n[[2]]\nNULL\n\n[[3]]\nNULL\n\n  [,1] [,2]\ng    1    1\nh    2    2\n"
+  },
+  {
+   "id": "apply-array-list-results",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 7\n\n[[2]]\n[1] 5\n\n[[1]]\n[[1]][[1]]\n[1] 5\n\n\n[[2]]\n[1] 7\n\ninteger(0)\n[1] 2 2\n[1] \"list\"\n[1] \"double\"\n[1] \"list\"\n"
+  },
+  {
+   "id": "missing-function-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'3' is not a function, character or symbol \n'3' is not a function, character or symbol \n'3' is not a function, character or symbol \nobject 'nofun' of mode 'function' was not found \nargument \"FUN\" is missing, with no default \nargument \"FUN\" is missing, with no default \nargument \"FUN\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-after-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "F\nargument \"X\" is missing, with no default \nF\nX\nargument \"FUN.VALUE\" is missing, with no default \nargument \"X\" is missing, with no default \nF\nargument \"env\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-margin",
+   "status": 0,
+   "stderr": "",
+   "stdout": "TRUE \nargument \"MARGIN\" is missing, with no default \nF\nS\nargument \"X\" is missing, with no default \n"
+  },
+  {
+   "id": "empty-formal-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[[2]]\n[1] 3\n\n[[3]]\n[1] 6\n\n[1] 10 11 13 16\n[1] 1 3 6\nargument \"f\" is missing, with no default \na b \n1 1 \nargument \"FUN.VALUE\" is missing, with no default \nargument \"FUN\" is missing, with no default \nargument \"MARGIN\" is missing, with no default \n[1] 4 6\nargument \"x\" is missing, with no default \nargument \"args\" is missing, with no default \n[1] 3\n[1] 1 3 6\n"
+  },
+  {
+   "id": "empty-dots-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6 7 8\n[1] 6 7 8\n[1] TRUE TRUE TRUE\n[1] 6 7 8\n[1]  9 11\nTRUE \nargument is missing, with no default \n"
+  },
+  {
+   "id": "vapply-attribute-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\n$names\ncharacter(0)\n\n[1] 1 1\n[1] 1 1\na b \n1 1 \nNULL\n[[1]]\n[1] \"u\" \"v\"\n\n[[2]]\nNULL\n\n$names\ncharacter(0)\n\n"
+  }
+ ],
+ "file": "rill-tests/apply/test_43.R",
+ "format": "rill-out",
+ "v": 1
+}

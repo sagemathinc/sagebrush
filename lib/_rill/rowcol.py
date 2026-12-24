@@ -2,8 +2,8 @@
 forms and dimnames<-, as R 4.5.3 gives them (black-box: the oracle's outputs only). A first-use module: Rill's start doesn't carry
 it (base._lazy).
 - The sums are extended-precision (summary._LD, as sum()'s): colSums(m) is sum() of each column; a mean is that
-  sum divided by n in extended precision and rounded once, without mean()'s second pass (R 4.5.3: colMeans of
-  c(7, -2^66 * 1.36, 2^66 * 1.36) is 8/3, where mean() gives 16/3).
+  sum divided by n in extended precision and rounded once, not mean()'s (R 4.5.3: colMeans of
+  c(7, -2^66 * 1.36, 2^66 * 1.36) is 8/3; mean() is 16/3 there and 7/3 here, design/rill.md 14).
 - The result is a double vector named by the columns (or by the rows: a matrix's row names, a data frame's own row
   names; automatic ones name nothing). na.rm drops NA and NaN; with nothing left a sum is 0 and a mean NaN.
 - A data frame is taken as as.matrix() takes it: every column logical, integer or double, else "'x' must be

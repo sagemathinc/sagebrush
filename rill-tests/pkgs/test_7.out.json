@@ -1,0 +1,421 @@
+{
+ "cases": [
+  {
+   "id": "library-missing-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"there is no package called ‘nopkg’\"\n[1] \"packageNotFoundError\" \"error\"                \"condition\"           \n[1] \"not found\"\n"
+  },
+  {
+   "id": "library-invalid-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"simpleError\"          \"error\"                \"condition\"           \n[4] \"invalid package name\"\n[1] \"simpleError\"                   \"error\"                        \n[3] \"condition\"                     \"'package' must be of length 1\"\n"
+  },
+  {
+   "id": "library-missing-calling-then-try",
+   "status": 0,
+   "stderr": "",
+   "stdout": "saw there is no package called ‘nopkg’ \n[1] \"try-error\"\nError in library(nopkg) : there is no package called ‘nopkg’\n"
+  },
+  {
+   "id": "library-missing-try",
+   "status": 0,
+   "stderr": "Error in library(p, character.only = TRUE) : \n  there is no package called ‘nopkg’\n",
+   "stdout": "[1] \"after\"\n"
+  },
+  {
+   "id": "library-missing-uncaught-calling",
+   "status": 1,
+   "stderr": "Error in library(nopkg) : there is no package called ‘nopkg’\nCalls: withCallingHandlers -> library\nExecution halted\n",
+   "stdout": "saw it\n"
+  },
+  {
+   "id": "library-missing-finally-and-on-exit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "exit\nhandler\nfinally\n"
+  },
+  {
+   "id": "require-missing-warning-caught",
+   "status": 0,
+   "stderr": "Loading required package: nopkg\n",
+   "stdout": "[1] \"simpleWarning\"                      \"warning\"                           \n[3] \"condition\"                          \"there is no package called ‘nopkg’\"\n"
+  },
+  {
+   "id": "require-missing-warning-muffled",
+   "status": 0,
+   "stderr": "Loading required package: nopkg\n",
+   "stdout": "W there is no package called ‘nopkg’ \n[1] FALSE\n"
+  },
+  {
+   "id": "require-missing-warning-seen",
+   "status": 0,
+   "stderr": "Loading required package: nopkg\nWarning message:\nthere is no package called ‘nopkg’ \n",
+   "stdout": "W\n[1] FALSE\n"
+  },
+  {
+   "id": "require-missing-suppressed",
+   "status": 0,
+   "stderr": "Loading required package: nopkg\n",
+   "stdout": "none\n[1] FALSE\n"
+  },
+  {
+   "id": "require-missing-both-suppressed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "require-missing-handler-fails",
+   "status": 0,
+   "stderr": "Loading required package: nopkg\n",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "require-missing-no-error",
+   "status": 0,
+   "stderr": "Loading required package: nopkg\nWarning message:\nthere is no package called ‘nopkg’ \n",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "require-missing-no-error-to-leave-for",
+   "status": 0,
+   "stderr": "Loading required package: nopkg\nWarning message:\nthere is no package called ‘nopkg’ \n",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "require-invalid-no-error-outside",
+   "status": 0,
+   "stderr": "Loading required package: \nFailed with error:  ‘invalid package name’\nLoading required package: \nFailed with error:  ‘invalid package name’\n",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "require-several-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"the condition has length > 1\"\n"
+  },
+  {
+   "id": "library-logical-return-warning-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"simpleWarning\"                      \"warning\"                           \n[3] \"condition\"                          \"there is no package called ‘nopkg’\"\n"
+  },
+  {
+   "id": "library-logical-return-error-stays",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "conflicts-error-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "conflicts-error-calling-sees-it-attached",
+   "status": 0,
+   "stderr": "",
+   "stdout": "package:dplyr \npackage:stats \n"
+  },
+  {
+   "id": "conflicts-error-try",
+   "status": 0,
+   "stderr": "Error in library(dplyr, warn.conflicts = stop(\"a\")) : a\n",
+   "stdout": "[1] \"package:stats\"\n"
+  },
+  {
+   "id": "conflicts-error-on-exit-order",
+   "status": 0,
+   "stderr": "Loading required package: dplyr\nFailed with error:  ‘x’\n",
+   "stdout": "at exit: package:dplyr \n[1] FALSE\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "conflicts-error-require-not-seen-outside",
+   "status": 0,
+   "stderr": "Loading required package: dplyr\nFailed with error:  ‘a’\nLoading required package: dplyr\nFailed with error:  ‘a’\n",
+   "stdout": "[1] FALSE\n[1] \"package:stats\"\n[1] FALSE\n"
+  },
+  {
+   "id": "conflicts-warning-left",
+   "status": 0,
+   "stderr": "Loading required package: dplyr\n",
+   "stdout": "[1] \"w\"\n[1] \"package:stats\"\n[1] \"w\"\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "conflicts-warning-muffled",
+   "status": 0,
+   "stderr": "",
+   "stdout": "W\n[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "conflicts-restart",
+   "status": 0,
+   "stderr": "Loading required package: dplyr\n",
+   "stdout": "[1] 3\n[1] \"package:stats\"\n[1] 4\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "conflicts-return",
+   "status": 0,
+   "stderr": "Loading required package: dplyr\n",
+   "stdout": "package:stats \n[1] \"ret\"\n[1] \"ret\"\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "conflicts-break",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 \n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "conflicts-break-require",
+   "status": 0,
+   "stderr": "Loading required package: dplyr\n",
+   "stdout": "1 \n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "conflicts-handlers-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "conflicts-signalled-error",
+   "status": 0,
+   "stderr": "Loading required package: dplyr\nFailed with error:  ‘obj’\nLoading required package: dplyr\nFailed with error:  ‘obj’\n",
+   "stdout": "[1] FALSE\n[1] FALSE\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "conflicts-own-condition-left",
+   "status": 0,
+   "stderr": "Loading required package: dplyr\n",
+   "stdout": "[1] \"own\"\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "failed-own-method",
+   "status": 0,
+   "stderr": "Loading required package: dplyr\nFailed with error:  ‘mine’\nLoading required package: \nFailed with error:  ‘mine’\nLoading required package: dplyr\nFailed with error:  ‘mine’\n",
+   "stdout": "[1] FALSE\n[1] FALSE\n[1] FALSE\n"
+  },
+  {
+   "id": "failed-with-warnings-before",
+   "status": 0,
+   "stderr": "Loading required package: dplyr\nFailed with error:  ‘x’\nIn addition: Warning message:\nw \n",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "conflicts-frames",
+   "status": 0,
+   "stderr": "Loading required package: dplyr\n",
+   "stdout": "frame 7 \n"
+  },
+  {
+   "id": "suppress-startup-handlers-outside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "suppress-startup-exit-outside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "suppress-startup-error-caught",
+   "status": 0,
+   "stderr": "Loading required package: nopkg\nWarning message:\nthere is no package called ‘nopkg’ \n",
+   "stdout": "[1] \"there is no package called ‘nopkg’\"\n"
+  },
+  {
+   "id": "suppress-startup-try",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": ""
+  },
+  {
+   "id": "suppress-startup-return",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "suppress-startup-plain-message",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"hi\\n\"\n"
+  },
+  {
+   "id": "suppress-startup-library-in-a-handler-outside",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\nWarning message:\nw \n",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "suppress-startup-library-in-a-handler-inside",
+   "status": 0,
+   "stderr": "Warning message:\nw \n",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "suppress-startup-library-after-leaving",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "suppress-startup-library-after-leaving-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "suppress-startup-twice",
+   "status": 0,
+   "stderr": "Warning message:\nw \n",
+   "stdout": ""
+  },
+  {
+   "id": "suppress-startup-on-exit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "other-handlers-around",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "message-handler-nothing-to-say",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:dplyr\"  \"package:tibble\"\n"
+  },
+  {
+   "id": "library-package-expression-fails",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"p\"\n[1] \"p\"\n"
+  },
+  {
+   "id": "own-startup-plain",
+   "status": 0,
+   "stderr": "own\n",
+   "stdout": "goes on\nNULL\n"
+  },
+  {
+   "id": "own-startup-without-message",
+   "status": 0,
+   "stderr": "own\n",
+   "stdout": "goes on\n"
+  },
+  {
+   "id": "own-startup-class-later",
+   "status": 0,
+   "stderr": "",
+   "stdout": "goes on\n"
+  },
+  {
+   "id": "own-startup-calling-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "M\ngoes on\n"
+  },
+  {
+   "id": "own-startup-calling-inside-its-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "M\ngoes on\n"
+  },
+  {
+   "id": "own-startup-calling-outside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "goes on\n"
+  },
+  {
+   "id": "own-startup-exiting",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"left\"\n[1] 1\n"
+  },
+  {
+   "id": "own-startup-other-handlers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "goes on\n"
+  },
+  {
+   "id": "own-startup-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "in f\nexit\n[1] 7\nin f\nexit\nin f\nexit\n[1] 7 7\n"
+  },
+  {
+   "id": "own-startup-in-a-handler",
+   "status": 0,
+   "stderr": "own\nWarning message:\nw \nWarning message:\nv \n",
+   "stdout": ""
+  },
+  {
+   "id": "own-startup-twice",
+   "status": 0,
+   "stderr": "own\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "own-startup-signal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "goes on\nNULL\n"
+  },
+  {
+   "id": "own-startup-signal-without-message",
+   "status": 0,
+   "stderr": "",
+   "stdout": "M\ngoes on\n"
+  },
+  {
+   "id": "own-startup-signal-handlers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "M\n[1] 5\n[1] \"left\"\n[1] \"left\"\n"
+  },
+  {
+   "id": "own-startup-signal-in-a-message-handler",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "own-startup-warning",
+   "status": 0,
+   "stderr": "",
+   "stdout": "W\ngoes on\n"
+  },
+  {
+   "id": "own-startup-warning-reported",
+   "status": 0,
+   "stderr": "Warning message:\nown\n \n",
+   "stdout": "goes on\n"
+  },
+  {
+   "id": "own-startup-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"left\"\n"
+  },
+  {
+   "id": "own-startup-own-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "asked\n"
+  }
+ ],
+ "file": "rill-tests/pkgs/test_7.R",
+ "format": "rill-out",
+ "v": 1
+}
