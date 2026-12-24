@@ -288,9 +288,9 @@ export const LATEX_LAZY_CAPS = {
   //  Dec 23, as the final build measures it (17,159 / 7,251 measured + 64)
   DOCNAMES: { label: "the LaTeX document names chunk", raw: 17223, gzip: 7315 },
   // (natbib's citations: engine/natbib.mjs, the worker's, fetched when a document loads natbib (#22269, its numeric ones
-  //  moved out of the main group). Dec 23 2026: 8,324 B / 3,706 B (Node v24's zlib,
+  //  moved out of the main group). Dec 24 2026: 8,502 B / 3,774 B (Node v26's zlib,
   //  level 9) measured + 64)
-  NATBIB: { label: "the LaTeX natbib chunk", raw: 8388, gzip: 3770 },
+  NATBIB: { label: "the LaTeX natbib chunk", raw: 8566, gzip: 3838 },
   // (cleveref's and \nameref's texts, engine/refnames.mjs, and how code items are shown, engine/sageshow.mjs, moved out of the
   //  main group; TikZ's node text and the picture environment moved to the figures' chunk. Dec 22 2026: measured + 64)
   REFNAMES: { label: "the LaTeX reference names chunk", raw: 3359, gzip: 1650 },
@@ -329,7 +329,9 @@ export const LATEX_LAZY_CAPS = {
   //  (an @string's boundary spaces kept, and the stop after a .bib's last line), + 64)
   // (14,813 / 6,051: Dec 23 2026, @preamble's text, keys with parentheses and quoted values with a line starting "@":
   //  14,749 / 5,987 measured (bun 1.4.4, Node v24's zlib), + 64)
-  BIB: { label: "the LaTeX .bib chunk", raw: 14813, gzip: 6051 },
+  // (20,289 / 8,276: Dec 24 2026, natbib labels by style for a bibliography made from a .bib: 20,225 / 8,212 measured
+  //  (bun 1.4.4, Node v26's zlib), + 64)
+  BIB: { label: "the LaTeX .bib chunk", raw: 20289, gzip: 8276 },
   // (TeX Live's package and class names and LaTeX's documented command names, web/latex/tex-names.ts: the worker's,
   //  fetched when a document loads a package the preview doesn't list or uses a command it doesn't know; names only,
   //  with engine/classify.mjs. 96,791 / 36,027: Dec 7 2026, 96,727 / 35,963 measured, + 64)
