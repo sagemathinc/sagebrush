@@ -2695,6 +2695,21 @@
    "reason": "log P(X = 0) = size * log(1/2) = -1.2461e308 is above p, so the quantile is 0; R gives NaN (design/rill.md section 14)",
    "sha256": "cd1e08737d8c2b02ecdbb5546c96352f721d5d8e2372c85d24bd92c106209173"
   },
+  "rill-tests/quant/test_3.R#quant-26": {
+   "class": "r-inexact",
+   "reason": "the tail's second term decides, and the least count is exact; R's qbinom gives 0 for the second call (design/rill.md section 14)",
+   "sha256": "d8ce6e6f0011f7716f42e60a0259daeebfde7c71b19e6378dd817364d428c498"
+  },
+  "rill-tests/quant/test_3.R#quant-27": {
+   "class": "r-inexact",
+   "reason": "last places of qnorm of a log probability: within 2.6 units of the exact quantiles here, as in design/rill.md section 14",
+   "sha256": "f6f820f75d220fa31854ee738844ddbed8800346bd1aaf65283455817949be2f"
+  },
+  "rill-tests/quant/test_3.R#quant-28": {
+   "class": "r-inexact",
+   "reason": "the quantile of the double log(0.5) is 2.9e-17, not 0, so an infinite sd makes it infinite; R gives NaN (design/rill.md section 14)",
+   "sha256": "c6593e7de9fba7f781763a3737cd6f7242904067d8d238c640979351d14da561"
+  },
   "rill-tests/distributions/test_40.R#d40-pexp-tiny": {
    "class": "r-inexact",
    "reason": "exactly -921.03403719761827, -743.84034555273458, -1488.8801438427625, -725.31430429312439; rate * x is below 2^-1022 and has lost digits in R (design/rill.md section 14)",
