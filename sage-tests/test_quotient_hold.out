@@ -999,6 +999,8 @@ erasures None -> ValueError
 static None -> ValueError
 errors and erasures -> ValueError
 transmit 1/2 -> TypeError
+transmit errors 1/2 -> TypeError
+transmit erasures 3/2 -> TypeError
 transmit -> 4
 subfield GF(2) -> 4
 subfield GF(4) -> 2

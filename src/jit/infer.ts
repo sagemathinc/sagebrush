@@ -24,6 +24,9 @@ export interface Contract {
   join(a: Ty, b: Ty): Ty;
 }
 
+/** A contract whose result may be null: not known yet, as a recursive call's is until a return is typed. */
+export type Rules = Omit<Contract, "result"> & { result(inst: Inst, args: Ty[]): Ty | null };
+
 // (widening, design/jit.md §3.1: the lattice's only unbounded directions are tuples and unions)
 export const MAX_TUPLE_DEPTH = 4, MAX_TUPLE_WIDTH = 16, MAX_UNION = 8;
 /** `t` widened: a tuple nested deeper than 4 or wider than 16, or a union of more than 8 members, is opaque. */
@@ -66,7 +69,7 @@ export const MAX_ROUNDS = 1000;
  * Fills every value's type, the function's return type and each block parameter's, in place; throws a Refusal where
  * the contract refuses.  Values the lowering already typed (parameters, constants) keep their types.
  */
-export function infer(fn: Fn, contract: Contract): void {
+export function infer(fn: Fn, contract: Rules & { deferred?: { has(i: Inst): boolean } }): void {
   const order = rpo(fn);
   const known = (v: Value): Ty | null => v.ty;
   let ret: Ty | null = null;
@@ -84,11 +87,12 @@ export function infer(fn: Fn, contract: Contract): void {
       for (const inst of b.insts) {
         const args = inst.args.map(known);
         if (args.some((t) => t === null)) continue;
-        if (inst.op === "const" || inst.op === "cast") {
+        if (inst.op === "const" || (inst.op === "cast" && !contract.deferred?.has(inst))) {
           if (inst.ty === null) refuse(`a ${inst.op} without its type`);
           continue;
         }
-        set(inst, widen(contract.result(inst, args as Ty[])));
+        const t = contract.result(inst, args as Ty[]);
+        if (t !== null) set(inst, widen(t));
       }
       flow(b, (target, args) => {
         target.params.forEach((p, i) => {
@@ -101,7 +105,7 @@ export function infer(fn: Fn, contract: Contract): void {
         const t: Ty | null = term.value === null ? { k: "none" } : term.value.ty;
         if (t !== null) {
           const r = meet(ret, t);
-          if (ret === null || tyKey(ret) !== tyKey(r)) { ret = r; changed = true; }
+          if (ret === null || tyKey(ret) !== tyKey(r)) { fn.ret = ret = r; changed = true; }
         }
       }
     }
