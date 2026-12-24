@@ -9,21 +9,22 @@
 export const BROKER_WAIT_MS = 600000;
 
 /** A fetch through the broker `ctrl`/`chunk`, asked of the page by `post`: `ctrl` [0] answered, [1] 1 = bytes (else
- * failed), [2] this piece's length, [3] the file's. Returns the file's bytes for a URL, or throws. */
-export function brokerFetcher(ctrl: Int32Array, chunk: Uint8Array, post: (m: unknown) => void, waitMs = BROKER_WAIT_MS): (url: string) => Uint8Array {
+ * failed; 3 = failed, and the piece is the reason, as text), [2] this piece's length, [3] the file's. Returns the file's bytes for a URL, or throws. `again`: the first
+ * answer had the wrong bytes (web/lib-lazy.ts fetchChecked), so the page asks the server past the browser's cache. */
+export function brokerFetcher(ctrl: Int32Array, chunk: Uint8Array, post: (m: unknown) => void, waitMs = BROKER_WAIT_MS): (url: string, again?: boolean) => Uint8Array {
   let lost: string | null = null;
-  return (url) => {
+  return (url, again = false) => {
     if (lost) throw new Error(`could not fetch ${url}: the page stopped answering (${lost}); restart the interpreter`);
     const parts: Uint8Array[] = [];
     let off = 0, total = 0;
     do {
       Atomics.store(ctrl, 0, 0);
-      post({ brokerFetch: url, offset: off });
+      post({ brokerFetch: url, offset: off, ...(again && off === 0 ? { again: true } : {}) });
       if (Atomics.wait(ctrl, 0, 0, waitMs) === "timed-out") {
         lost = `no answer for ${url} in ${waitMs / 1000} s`;
         throw new Error(`could not fetch ${url}: the page did not answer in ${waitMs / 1000} s`);
       }
-      if (ctrl[1] !== 1) throw new Error("could not fetch " + url);
+      if (ctrl[1] !== 1) throw new Error("could not fetch " + url + (ctrl[1] === 3 ? ": " + new TextDecoder().decode(chunk.slice(0, ctrl[2])) : ""));
       const n = ctrl[2];
       total = ctrl[3];
       parts.push(chunk.slice(0, n));
