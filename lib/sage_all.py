@@ -240,6 +240,12 @@ __all__ = [
     "catalan_number",
     "IntegerListsLex",
     "attrcall",
+    "Arrangements",
+    "cartesian_product",
+    "FiniteEnumeratedSet",
+    "Family",
+    "IntegerRange",
+    "NonNegativeIntegers",
     "Partition",
     "Partitions",
     "Compositions",
@@ -6659,6 +6665,7 @@ def _load_file(path, g):
     ext = os.path.splitext(path)[1]
     if ext in (".pyx", ".spyx"):
         raise NotImplementedError("load() of a Cython file (%s) is not available in Sagebrush" % ext)
+    # (UTF-8 text, a coding declaration a comment, as Sage's load() reads a file)
     with open(path) as fh:
         src = fh.read()
     if ext == ".sage":
@@ -6835,8 +6842,8 @@ def restore(vars=None):
         True
     """
     import sys
-    from _sage_lazy import _restore
-    _restore(sys._getframe(1).f_globals, vars)
+    from _sage_lazy import _restore, _user_globals
+    _restore(_user_globals(sys._getframe(1)), vars)
 
 
 def reset(vars=None, attached=False):
@@ -6852,8 +6859,8 @@ def reset(vars=None, attached=False):
         I
     """
     import sys
-    from _sage_lazy import _restore
-    ns = sys._getframe(1).f_globals
+    from _sage_lazy import _restore, _user_globals
+    ns = _user_globals(sys._getframe(1))
     if vars is None:
         keep = {"quit", "exit", "sage_mode", "DIR", "DATA", "base64"}
         for name in list(ns):
