@@ -4,7 +4,7 @@ fmt.py hands out its names and keeps the text of a symbol, a string and a number
 import itertools
 
 from . import mem
-from .fmt import EMPTY, UNSHOWN, _element, deparse_symbol, escape_string, syntactic, width
+from .fmt import EMPTY, UNSHOWN, _element, deparse_symbol, escape_string, raw_name, syntactic, width
 from .values import (MISSING, NULL, ExitFunction, Formals, HiddenCall, Lang, Missing, Placeholder, RClosure, REnv,
                      RExpr, RList, ShownCall, Sym, RVector)
 
@@ -166,6 +166,10 @@ class _Style:
 
     def tag(self, name):
         return deparse_symbol(name) if self.backtick or syntactic(name) else '"' + escape_string(name) + '"'
+
+    def name(self, name):
+        """A vector's or a list's name before its element."""
+        return raw_name(name, "`" if self.backtick else '"')
 
 
 def warning_call(e):
@@ -433,7 +437,7 @@ def _data_parts(v, data, attrs, names, style):
                     if i:
                         parts += [", ", ELEMENT]
                     if tags is not None and tags[i]:
-                        parts += [style.tag(tags[i]), " = "]
+                        parts += [style.name(tags[i]), " = "]
                     # (an integer NA beside others is NA, a real one too)
                     if x is None and (style.text or bare and v.type != "complex"):
                         parts.append("NA")
@@ -449,7 +453,7 @@ def _data_parts(v, data, attrs, names, style):
                 # (a list's line may break before its first element too, R 4.5.3)
                 parts += [", ", BREAK] if i else [BREAK]
                 if tags is not None and tags[i]:
-                    parts += [style.tag(tags[i]), " = "]
+                    parts += [style.name(tags[i]), " = "]
                 parts.append(x)
             parts += [END, ")"]
     if names is not None and tags is None:

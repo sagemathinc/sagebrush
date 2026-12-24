@@ -26,7 +26,7 @@ STRINGS_ONLY = frozenset(("toupper", "tolower", "casefold", "strtrim", "trimws",
 PLAIN = frozenset((
     "[[", "==", "!=", "<", ">", "<=", ">=", "%in%", "match", "is.na", "nchar", "as.character", "as.vector", "as.numeric",
     "as.integer", "as.logical", "paste", "paste0", "order", "duplicated", "unique", "rep", "sum", "max", "min", "any",
-    "all", "which", "cat", "table", "factor", "format", "strsplit", "startsWith", "endsWith", "seq_along", "dim", "nrow",
+    "all", "which", "cat", "table", "format", "strsplit", "startsWith", "endsWith", "seq_along", "dim", "nrow",
     "ncol", "rownames", "colnames", "dimnames", "union", "setdiff", "intersect", "is.element", "as.list",
     "lengths", "grepl", "sprintf", "cbind", "rbind", "mean"))
 # (the value is the first argument, not the one matched to x)
@@ -82,7 +82,8 @@ def _first(name, args):
 def apply(sess, f, name, args, e):
     """Builtin name of args, one of them of class "noquote": the arguments to give it, or its value (None: neither,
     the value is treated as one with a class of the user's own)."""
-    if name == "noquote":
+    if name in ("noquote", "factor", "ordered"):
+        # (factor() compares a value of this class by its text: rill-tests/fac/test_906.R, F-noquote-by-text)
         return args
     if name not in KEEPS and name not in PLAIN:
         return None

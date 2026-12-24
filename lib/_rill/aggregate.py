@@ -49,7 +49,7 @@ _ALONE = {"attr", "cbind", "cbind.data.frame", "data.frame", "delayedAssign", "e
 # (the arguments these miss first, in R's order: apply.py looks for them as it goes, where the signature names none)
 _REQUIRED = {"apply": ("FUN", "X", "MARGIN"), "lapply": ("X", "FUN"), "sapply": ("X", "FUN"),
              "vapply": ("X", "FUN", "FUN.VALUE"), "eapply": ("env", "FUN"), "Reduce": ("f", "x"), "Filter": ("f", "x"),
-             "do.call": ("what", "args")}
+             "do.call": ("what", "args"), "gl": ("n", "k")}
 # the arguments of FUN that R evaluates, when given, before the error that a later one is missing, in this order;
 # every function not listed evaluates none (measured with an effect in each argument of the 54 functions that need more
 # than one: fun-with-a-missing-argument, the-arguments-before-a-missing-one)
