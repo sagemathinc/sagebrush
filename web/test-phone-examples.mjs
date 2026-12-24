@@ -117,7 +117,7 @@ try {
   ws.close();
   chrome.kill();
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 ok(errors.length === 0, "no exceptions on the page: " + J(errors.slice(0, 3)));
 console.log(`${checks - fails.length}/${checks} checks passed`);
