@@ -29,7 +29,7 @@ let meAnswer = null;
 const asked = [], dialed = [];
 let signedIn = false, acct = "acct-1", logouts = 0, logoutFails = false;
 // (a sign-out on its way: `logoutWait` held, the site hasn't done it yet; `logoutLate` held, it has, and hasn't said so)
-let logoutWait = null, logoutLate = null;
+let logoutWait = null, logoutLate = null, failLate = false; // (`failLate`: it fails, once it's let go)
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (r) => {
   const path = new URL(r.url).pathname;
   if (path === "/entry.js") return new Response(js, { headers: { "content-type": "text/javascript" } });
@@ -37,7 +37,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (r) => {
   if (path === "/api/share/me") asked.push(r.url);
   if (path === "/api/share/me" && meAnswer) return meAnswer();
   if (path === "/api/share/me") return signedIn ? Response.json({ account_id: acct, name: "Ada", email: "ada@example.com", usage: 0, limits: null }) : new Response("{}", { status: 401 });
-  if (path === "/auth/logout" && r.method === "POST") { logouts++; if (logoutFails) return new Response("no", { status: 503 }); await logoutWait; signedIn = false; await logoutLate; return Response.json({}); }
+  if (path === "/auth/logout" && r.method === "POST") { logouts++; if (logoutFails) return new Response("no", { status: 503 }); const w = logoutWait, late = logoutLate; await w; if (failLate) return new Response("no", { status: 503 }); signedIn = false; await late; return Response.json({}); }
   return new Response(html, { headers: { "content-type": "text/html" } });
 } });
 const site = `http://127.0.0.1:${server.port}`;
@@ -435,6 +435,96 @@ try {
         // (heard in the moment between keeping whose they are and going on)
         const between = await P.ev(`(async () => { const real = navigator.locks.request.bind(navigator.locks); let n = 0; navigator.locks.request = async (...a) => { const r = await real(...a); if (!n++) window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-forget", newValue: "out ${t0} e acct-1" })); return r; }; try { return [...(await h.seen("acct-1")), n]; } finally { delete navigator.locks.request; } })()`);
         ok(between.join() === "in,acct-1,0,2", "E-20: …heard as this tab has just kept whose they are: the site is asked again", between);
+      }
+      // (what a sign-out takes is by what the site says once it has answered, not by whose it was: the same person may have
+      //  signed in again, or somebody paired while signed out. `T`: a second tab, opened while the first signs out)
+      const here = async (P) => ({ owner: await owner(P), hosts: await P.ev(`h.records().length`), key: await P.ev(`t.kept().then((k) => !!k)`), begun: await P.ev(`localStorage.getItem("sb-hosts-leaving")`) });
+      const is = (x, own, n) => x.owner === own && x.hosts === n && x.key === (n > 0) && x.begun === null;
+      const second = async () => { const T = await B.tab(); await go(T, site + "/agents/"); return T; };
+      const theirs = (T) => seen(T, `localStorage.getItem("sb-hosts-owner") === "acct-1" && !h.asking()`, 5000);
+      // (a page whose databases' deletions wait for letGo())
+      const HELD = `{ const real = indexedDB.deleteDatabase.bind(indexedDB), q = []; let hold = true; indexedDB.deleteDatabase = (n) => { if (!hold) return real(n); const r = {}; q.push(() => { const o = real(n); o.onsuccess = () => r.onsuccess?.(); o.onerror = () => r.onerror?.(); }); return r; }; window.holds = () => q.length; window.letGo = () => { hold = false; for (const f of q.splice(0)) f(); return true; }; }`;
+      const over = async (P, left) => { await left(); await seen(P, `!h.asking()`, 5000); await new Promise((r) => setTimeout(r, 1500)); };
+      {
+        const P = await begin(), [p, done] = wait(); logoutLate = p; const left = await leave(P); await until(() => !signedIn, 5000);
+        signedIn = true; const T = await second(), paired = (await theirs(T)) && (await pairIn(T)), k = await T.ev(`h.publicKey()`);
+        done(); await over(P, left); const now = await here(T);
+        ok(paired && is(now, "acct-1", 1) && (await T.ev(`h.publicKey()`)) === k, "E-21: signed in again as the same person, and paired, before the sign-out's answer came: the host and its key stay", now);
+      }
+      {
+        const P = await begin(), [p, done] = wait(), [q, sent] = wait(); logoutWait = p; logoutLate = q; const left = await leave(P);
+        const T = await second(), had = await theirs(T); done(); await until(() => !signedIn, 5000);
+        const paired = await pairIn(T), k = await T.ev(`h.publicKey()`);
+        sent(); await over(P, left); const now = await here(T);
+        ok(had && paired && is(now, null, 1) && (await T.ev(`h.publicKey()`)) === k, "E-22: paired while signed out, before the sign-out's answer came, in a tab that knew who was signed in: nobody's yet, and it stays", now);
+      }
+      {
+        const P = await begin(), [p, done] = wait(); logoutWait = p; const left = await leave(P);
+        const T = await second(), paired = (await theirs(T)) && (await pairIn(T)); failLate = true; done(); await over(P, left); failLate = false;
+        const now = await here(T);
+        ok(paired && signedIn && is(now, "acct-1", 1), "E-23: the sign-out fails: what was paired meanwhile stays", now);
+      }
+      {
+        const P = await begin(); await P.ev(`h.plant(${JSON.stringify({ id: H2.keys.id, name: "box two", key: "A".repeat(43), port: 9, paired: 1 })})`);
+        // (the account changes, and the last one's key takes its time to go)
+        acct = "acct-2"; const n = P.loads; await P.send("Page.addScriptToEvaluateOnNewDocument", { source: HELD });
+        await P.send("Page.reload", {}); await settle(P, n); await seen(P, `!!document.querySelector(".sbacct-btn")`, 5000);
+        const was = await owner(P), [p, done] = wait(); logoutWait = p; const left = await leave(P);
+        await P.ev(`letGo()`); const changed = await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-2"`, 10_000);
+        const m = P.loads; done(); await until(() => P.loads > m, 15_000); await P.ev(`letGo()`); await over(P, left); const now = await here(P);
+        ok(was === "acct-1" && changed && is(now, null, 0), "E-24: signed out as the account was changing: whose the hosts were is gone, the new one's too", { was, changed, now });
+      }
+      {
+        const P = await begin(), T = await second(); await theirs(T); await seen(T, `!!document.querySelector(".sbacct-btn")`, 5000);
+        const [p, fail] = wait(); logoutWait = p; failLate = true; const leftP = await leave(P);
+        const [q, done] = wait(); logoutWait = q; const first = await leave(T);
+        fail(); await leftP(); const back = await theirs(P);
+        failLate = false; done(); await over(T, first); const now = await here(P);
+        ok(back && !signedIn && is(now, null, 0), "E-25: two tabs sign out, the first fails and the second doesn't: whose the hosts were is gone", { back, now });
+      }
+      // (paired meanwhile in a tab that has closed since; then also with the tab that signed out closed, before the answer)
+      for (const [n, gone] of [[1, false], [2, true]]) {
+        const P = await begin(), [p, done] = wait(); logoutWait = p; const left = await leave(P);
+        const T = await second(), paired = (await theirs(T)) && (await pairIn(T)); let Q = P;
+        if (gone) { Q = await B.tab(); await alone(Q); done(); await until(() => !signedIn, 5000); await go(Q, site + "/agents/"); await over(Q, async () => {}); }
+        else { await alone(P); done(); await over(P, left); }
+        const now = await here(Q);
+        ok(paired && is(now, null, 0), `E-26.${n}: paired as the sign-out was under way, ${gone ? "and every tab closed by its end: the next page finishes it" : "in a tab closed since"}: the host, its key and whose it was are gone`, now);
+      }
+      // (…and with the keys' deletion not answered: not over, and the next page goes on)
+      {
+        const P = await begin(), [p, done] = wait(); logoutWait = p; const left = await leave(P);
+        const T = await second(), paired = (await theirs(T)) && (await pairIn(T)); await alone(P); await P.ev(`o.stall()`);
+        const n = P.loads; done(); await until(() => P.loads > n, 20_000); await over(P, left); const now = await here(P);
+        ok(paired && is(now, null, 0), "E-26.3: …the key's deletion unanswered as the sign-out ends: the page after it finishes", now);
+      }
+      // (begun by a tab that has closed, and the same person is signed in: under way a while, then taken to have failed, so
+      //  their sign-in ending by itself later takes nothing)
+      {
+        const P = await begin(); await pairIn(P); const begun = (ago) => P.ev(`localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now() - ${ago}, of: "acct-1" }))`);
+        const look = async () => { await reload(P); await over(P, async () => {}); return here(P); };
+        await begun(0); const young = await look(); await begun(61_000); const old = await look(); signedIn = false; const out = await look();
+        ok(!!young.begun && young.hosts === 1 && is(old, "acct-1", 1) && is(out, "acct-1", 1), "E-27: a sign-out begun that nothing came of, the same person signed in: over after a minute, and signed out later by itself, their hosts stay", { young, old, out });
+      }
+      // (…and paired before the site had said who is signed in, so with no owner kept; then it's somebody else)
+      {
+        const P = await begin(); await pairIn(P); await P.ev(`localStorage.removeItem("sb-hosts-owner"); localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "acct-1" }))`);
+        acct = "acct-2"; await reload(P); await over(P, async () => {}); const now = await here(P);
+        ok(is(now, "acct-2", 0), "E-28: a sign-out begun, and somebody else signed in: what was paired since goes, though nobody was kept as its owner", now);
+      }
+      // (a host written by a tab that hadn't heard yet, as the keys are going)
+      {
+        const P = await begin(), T = await second(); await theirs(T); signedIn = false;
+        await P.ev(`localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "acct-1" }))`);
+        const n = P.loads; await P.send("Page.addScriptToEvaluateOnNewDocument", { source: HELD }); await P.send("Page.reload", {}); await settle(P, n);
+        const held = await seen(P, `holds() > 0`, 5000); await T.ev(`h.plant(${JSON.stringify({ id: H2.keys.id, name: "box two", key: "A".repeat(43), port: 9, paired: 1 })})`);
+        await P.ev(`letGo()`); await over(P, async () => {}); const now = await here(P);
+        ok(held && is(now, null, 0), "E-29: a host written while the keys are being deleted: it goes too", now);
+      }
+      // (a tab that was asleep hears of an old sign-out: the same person has signed in again since)
+      {
+        const P = await begin(), t = Date.now(), now = await P.ev(`(window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-forget", newValue: "out ${t - 60_000} ${t - 30_000}-x acct-1" })), localStorage.getItem("sb-hosts-owner"))`);
+        ok(now === "acct-1", "E-30: an old sign-out heard late: whose the hosts are now stays", now);
       }
       signedIn = true;
     }

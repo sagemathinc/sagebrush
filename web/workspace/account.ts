@@ -307,7 +307,7 @@ const SITE_KEY_DB = "sagebrush-site-key-v1";
  *  open host connection in every tab of this site), so the next person to sign in here can't reach them; then the
  *  server's sign-out, the site keys, and the reload. */
 async function signOut(): Promise<void> {
-  await forgetHosts(() => fetch(SIGN_OUT_URL, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}" }));
+  await forgetHosts(() => fetch(SIGN_OUT_URL, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}" }), askSite);
   await deleteDb(SITE_KEY_DB);
   location.reload();
 }

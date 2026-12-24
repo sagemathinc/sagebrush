@@ -8,9 +8,18 @@
 //   taken away again: never from the records' absence, which isn't a sign-out): each drops its
 //   links, and a connection still getting ready when it heard opens no socket. What it wrote in the moment between the
 //   forgetting and hearing of it (a record, a new key) it takes back then (undoOnForget).
-// - The site is asked to sign out after that, and till it has, it still says who is signed in, to any tab that asks. Once
-//   it has answered (signedOut), what it said of that person meanwhile goes too, in every tab, and an answer still on its
-//   way counts for nothing.
+// - The site is asked to sign out after that, and till it has, it still says who is signed in, to any tab that asks, and
+//   hosts can be paired. An account's id doesn't tell that sign-in from the same person's next one; what the site says
+//   once it has answered does. So a sign-out begun is kept (LEAVING_KEY: since when, and whose the hosts were), and ends
+//   with the first of these (settled, ownerSeen), in whichever tab, also one loaded after the first has closed:
+//     the site says          what is here now (kept or paired since the sign-out began)
+//     nobody is signed in    goes, all of it, whoever's: records, keys, copies, owner
+//     the same person        stays: the sign-out failed, or they are signed in again. (Asked before the sign-out's own
+//                            answer it may still be under way: it stays begun, a minute at most)
+//     somebody else          goes, as at any change of account; what they pair after that is theirs
+//     no answer              stays, and so does the sign-out begun: the next answer says
+//   It is over only once the keys are known to be gone: till then the next page starts again. What is paired after that,
+//   signed out, is nobody's yet, and stays. An answer still on its way as it ends counts for nothing.
 // - A sign-in that ended by itself (expired, or ended on the server) isn't a sign-out: the same person usually comes
 //   back, and their hosts stay. So this browser keeps whose they are (OWNER_KEY, the account's id), and forgets them as
 //   soon as the site says that somebody else is signed in (askOwner, from ../account.ts):
@@ -112,6 +121,10 @@ export const FORGET_CHANNEL = "sagebrush-hosts-forget";
 export const FORGET_MARK = "sb-hosts-forget";
 /** The localStorage key with the id of the account these hosts are of: the last one seen signed in here. */
 export const OWNER_KEY = "sb-hosts-owner";
+/** The localStorage key of a sign-out that has begun and isn't known to be over: {at, of}, when, and the account these
+ *  hosts were of ("" if not known). */
+const LEAVING_KEY = "sb-hosts-leaving", LEAVING_MS = 60_000;
+type Leaving = { at: number; of: string };
 /** Dispatched on window once this tab has dropped its host links, for whatever shows the hosts. Its detail is "other"
  *  when that was because another account is signed in here now (ownerSeen), else "signed out". */
 export const HOSTS_FORGOTTEN = "sb-hosts-forgotten";
@@ -130,7 +143,7 @@ type Links = { open: Set<() => void>; undo: (() => unknown)[]; epoch: number; li
   named?: string;
   /** the last words of other tabs' that were heard (each comes twice, by the channel and by the storage) */
   words: string[];
-  /** how many sign-outs are known to be done (signedOut) */
+  /** how many sign-outs are known to be over (settled, signedOut) */
   outs: number;
   /** who this tab last kept as the hosts' owner, or found kept, and when */
   kept?: { id: string; at: number } };
@@ -179,8 +192,8 @@ function dropLinks(heard = false, why: "signed out" | "other" = "signed out") {
 /** Another tab forgot the hosts, and says why in `word` (forgetNow): a sign-out, or an account that is signed in now. */
 function heard(word: unknown) {
   if (/^(other|forget|out) /.test(String(word))) { if (links.words.includes(String(word))) return; links.words = [...links.words.slice(-7), String(word)]; }
-  const done = /^out (\d+) \S+ (.*)$/s.exec(String(word));
-  if (done) return signedOut(done[2], Number(done[1]), true);
+  const done = /^out (\d+) (\S+) (.*)$/s.exec(String(word));
+  if (done) return signedOut(done[3], Number(done[1]), parseInt(done[2]));
   const id = /^other \S+ (.*)$/s.exec(String(word))?.[1];
   // (this tab's own account, and this tab already knows it: what's here is that person's)
   if (id && id === links.me) return;
@@ -190,15 +203,17 @@ function heard(word: unknown) {
   dropLinks(true, id === "" || (id !== undefined && (links.asking || id === links.said)) ? "other" : "signed out");
 }
 
-/** The site has answered the sign-out of `id`, begun at `from`. Till then it still said that they're signed in, so each
- *  tab that took its word since drops what came of it; an answer on its way is asked for again (stamp). Nothing else is
- *  touched: somebody else may have signed in and paired by now. */
-function signedOut(id: string, from: number, heard = false) {
+/** Another tab says that the sign-out begun at `from` is over: nobody is signed in. An answer on its way here is asked for
+ *  again (stamp), and what this tab kept of `id` since, just after that tab forgot everything, is taken back. (Not when
+ *  that was said a while ago, to a tab that was asleep: the owner here may be a newer sign-in's.) */
+function signedOut(id: string, from: number, when: number) {
   links.outs++;
   if (links.kept?.id !== id || links.kept.at < from) return;
   links.kept = undefined;
-  if (ownerNow() === id) try { localStorage.removeItem(OWNER_KEY); } catch {}
-  dropLinks(heard);
+  if (Date.now() - when > 5000) return dropLinks(true);
+  if (ownerNow() !== id) return;
+  try { localStorage.removeItem(OWNER_KEY); } catch {}
+  dropLinks(true);
 }
 
 function listen() {
@@ -240,15 +255,16 @@ export const deleteDb = (name: string, sure = false): Promise<boolean> => within
 /** The key and the copies of the chats: true when both are known to be gone (`sure`, as for deleteDb). */
 const deleteAll = async (sure = false) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure)])).every(Boolean);
 
-/** This tab's part at once, and the other tabs told: `id`, the account that is signed in now (none: a sign-out). */
+/** This tab's part at once, and the other tabs told: `id`, the account that is signed in now (none: a sign-out; "":
+ *  nobody, for what is about to be paired here, which goes on). */
 function forgetNow(id?: string) {
-  const other = id !== undefined;
+  const other = id !== undefined, out = !id && (!other || !!leaving());
   // (the records first, so whatever shows the hosts, told by dropLinks, finds none)
   try { localStorage.removeItem(HOSTS_KEY); } catch {}
   forgetKept();
   for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE, HOST_SENT, HOST_ANSWERS]) { try { localStorage.removeItem(k); } catch {} }
   try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); } catch {}
-  if (!other) for (const k of [OWNER_KEY, HOST_EARLY]) { try { localStorage.removeItem(k); } catch {} }
+  if (out) for (const k of [OWNER_KEY, HOST_EARLY]) { try { localStorage.removeItem(k); } catch {} }
   dropLinks(false, other ? "other" : "signed out");
   const when = `${Date.now()}-${Math.random()}`;
   tell(other ? `other ${when} ${id}` : `forget ${when}`);
@@ -265,29 +281,59 @@ function tell(word: string) {
  * before the page reloads. All but the key's deletion is done as this returns its promise, which settles in a few
  * seconds at most. Never throws; safe with nothing paired, and when called again.
  * `ask` asks the site to sign out: at once, not after the key's deletion, which a browser's storage can leave unanswered.
- * Once that has ended, well or not, what the site said of this person meanwhile goes too (one it didn't sign out after
- * all is the owner again as a page loads).
+ * Once that has ended, well or not, `read` asks it who is signed in now: that says what becomes of what was kept and
+ * paired here meanwhile (at the top).
  */
-export async function forgetHosts(ask?: () => Promise<unknown>): Promise<void> {
-  const id = ownerNow() ?? links.said, from = Date.now();
+export async function forgetHosts(ask?: () => Promise<unknown>, read?: () => Promise<Answer>): Promise<void> {
+  const from = Date.now(), before = leaving();
+  if (ask) try { localStorage.setItem(LEAVING_KEY, JSON.stringify({ at: from, of: ownerNow() ?? links.said ?? before?.of ?? "" })); } catch {}
   forgetNow();
   const gone = deleteAll();
   if (ask) {
     try { await ask(); } catch {}
-    if (id) {
-      // (also what a tab closed since had kept)
-      if (ownerNow() === id) try { localStorage.removeItem(OWNER_KEY); } catch {}
-      signedOut(id, from);
-      tell(`out ${from} ${Math.random()} ${id}`);
+    for (let i = 0; read && i < 4; i++) {
+      const at = stamp(), a = await read().catch((): Answer => ({ state: "none" })), p = leaving();
+      if (a.state === "out" && (await settled(at, from)) === "changed") continue;
+      // (the same person: this sign-out is over, not one begun since in another tab. Somebody else: ownerSeen's)
+      if (a.state === "in" && p?.at === from && p.of === a.id) stay();
+      break;
     }
   }
   await gone;
 }
 
+function leaving(): Leaving | null {
+  try { const v = JSON.parse(localStorage.getItem(LEAVING_KEY) ?? "null"); return v && typeof v.at === "number" && typeof v.of === "string" ? v : null; } catch { return null; }
+}
+const stay = () => { try { localStorage.removeItem(LEAVING_KEY); } catch {} };
+
+/** The site says, asked at `at`, that nobody is signed in, and a sign-out had begun (here, at `from`; else in another tab
+ *  or a page before): all that is here goes, and the sign-out is over once the keys are known to be gone. As ownerSeen:
+ *  false when they aren't, "changed" when the answer is out of date. */
+const settled = (at: string, from?: number) => inTurn(async (): Promise<boolean | "changed"> => {
+  if (stamp() !== at) return "changed";
+  const p = leaving(), was = ownerNow();
+  // (another tab has done it: what is here now was paired since)
+  if (p || (from !== undefined && was !== null)) {
+    // (from here on nobody's, till the keys are gone)
+    if (!p) try { localStorage.setItem(LEAVING_KEY, JSON.stringify({ at: from, of: was })); } catch {}
+    if (was !== null || hostsHere()) forgetNow(from === undefined ? "" : undefined);
+    const now = stamp();
+    if (!(await deleteAll(true))) return false;
+    if (stamp() !== now) return "changed";
+    stay();
+  }
+  links.outs++;
+  tell(`out ${from ?? p?.at ?? Date.now()} ${Date.now()}-${Math.random()} ${was ?? p?.of ?? ""}`);
+  return true;
+});
+
 /** The id of the account this browser's hosts are of, as last known. */
 export const ownerNow = (): string | null => { try { return localStorage.getItem(OWNER_KEY); } catch { return null; } };
-/** What an answer is good for: no sign-out heard, or known to be done, and the same owner kept, since it was asked for. */
-const stamp = () => `${links.epoch}.${links.outs} ${ownerNow()}`;
+const hostsHere = (): string => { try { return localStorage.getItem(HOSTS_KEY) ?? ""; } catch { return ""; } };
+/** What an answer is good for: no sign-out heard, or known to be over, and the same owner and hosts here, since it was
+ *  asked for. */
+const stamp = () => `${links.epoch}.${links.outs} ${ownerNow()} ${hostsHere()}`;
 links.loaded ??= stamp();
 
 /** One tab at a time changes the owner, where the browser has locks. False when its turn doesn't come. */
@@ -303,17 +349,19 @@ async function inTurn<T>(run: () => Promise<T>): Promise<T | false> {
  *  old key's deletion isn't confirmed; "changed" when the answer is out of date. */
 const ownerSeen = (id: string, at: string) => inTurn(async (): Promise<boolean | "changed"> => {
   if (stamp() !== at) return "changed";
-  const was = ownerNow(), mine = () => { links.kept = { id, at: Date.now() }; return true; };
-  if (was === id) return mine();
-  if (was !== null) {
+  // (a sign-out begun: whose the hosts were, till it's over)
+  const p = leaving(), kept = ownerNow(), was = kept ?? (p?.of || null), other = was !== null && was !== id;
+  if (other) {
     forgetNow(id);
     const now = stamp();
     if (!(await deleteAll(true))) return false;
     if (stamp() !== now) return "changed";
   }
   // (a full storage: the last one's id goes all the same, and the hosts are the first account's seen after)
-  try { localStorage.removeItem(OWNER_KEY); localStorage.setItem(OWNER_KEY, id); } catch {}
-  return mine();
+  if (kept !== id) try { localStorage.removeItem(OWNER_KEY); localStorage.setItem(OWNER_KEY, id); } catch {}
+  if (p && (other || Date.now() - p.at > LEAVING_MS)) stay();
+  links.kept = { id, at: Date.now() };
+  return true;
 });
 
 /** Nobody is signed in, and a host is about to be paired: with none kept, the last account's id goes first (and its key),
@@ -343,6 +391,12 @@ async function settle(read: () => Promise<Answer>, first?: Promise<Answer>): Pro
     me = id || me;
     if (a.state !== "none") links.said = id || undefined;
     if (stamp() === at) {
+      // (a sign-out that isn't known to be over: it is)
+      if (a.state === "out" && leaving()) {
+        const r = await settled(at);
+        if (!r) return "unsure";
+        if (r === "changed") { at = stamp(); continue; }
+      }
       if (!id) { if (a.state === "out") links.me = undefined; return a.state === "out" ? "out" : "none"; }
       let r = await ownerSeen(id, at);
       // (a sign-out heard in the moment since: asked again)
