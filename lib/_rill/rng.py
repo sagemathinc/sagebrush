@@ -27,7 +27,7 @@ other kinds (RNGkind, set.seed(kind =) and a .Random.seed of another kind's code
 
 import math
 
-from .eval import (EMPTY_DOT, PLAIN, UNFORCED, Callback, Caught, NotSupported, RError, _aliased, _Promise, plain_call,
+from .eval import (EMPTY_DOT, PLAIN, UNFORCED, Callback, Catching, Caught, NotSupported, RError, _aliased, _Promise, plain_call,
                    plain_error)
 from .frames import is_df
 from .summary import truth
@@ -569,16 +569,25 @@ _NO_DOUBLE = "'list' object cannot be coerced to type 'double'"
 _COERCIONS = ("NAs introduced by coercion", "imaginary parts discarded in coercion")
 
 
+def _caught(run, target, *operands):
+    """Steps: a built-in function's value for these values, or a Caught with its error."""
+    from .conditions import Handler, established
+    token = object()
+    call = Callback.call(RBuiltin(target), [(None, v) for v in operands])
+    return (yield from established(run.sess, [Handler("error", None, token)], Catching(call, token)))
+
+
 def _operator(run, op, *operands):
     """Steps: Rill's own operator on values, its error shown without a call (s28, s48, s50, s59); but what the elements
     of a list give when they are read as numbers names sample.int()'s call (sample-size-list-calls)."""
     warnings = run.sess.warnings
     before = len(warnings)
-    v = yield Callback.catching(Callback.call(RBuiltin(op), [(None, _operand(v)) for v in operands]))
+    v = yield from _caught(run, op, *[_operand(v) for v in operands])
     if not run.inner:
         warnings[before:] = [(run.call if m in _COERCIONS else c, m) for c, m in warnings[before:]]
     if isinstance(v, Caught):
-        raise run.error(v.message) if v.message == _NO_DOUBLE else plain_error(v.message)
+        message = v.error.message
+        raise run.error(message) if message == _NO_DOUBLE else plain_error(message)
     return v
 
 
@@ -880,9 +889,9 @@ def _elements(run, x, idx):
             raise NotSupported("sample() with a method for [ inside a function")
     if "AsIs" in _class_of(x) and "factor" in _class_of(x):
         raise NotSupported("sample() of a factor in I()")
-    v = yield Callback.catching(Callback.call(RBuiltin("["), [(None, x), (None, idx)]))
+    v = yield from _caught(run, "[", x, idx)
     if isinstance(v, Caught):
-        raise plain_error(v.message)
+        raise plain_error(v.error.message)
     return v
 
 
