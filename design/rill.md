@@ -238,6 +238,16 @@ function the verb is called in; .env, which hides a variable of that name in a v
 within() and transform() in a function find the data's variables first, then the function's own; Recall(), match.call(),
 UseMethod() and match.arg() without choices, which there don't see the function, are refused.
 
+An expression of with(), subset(), within() or transform() that makes a function or asks for its environment (local(),
+eval(), environment(), get(), get0(), mget(), exists(), assign(), ls()) is evaluated as eval() evaluates one in a list: in
+an environment of the data's variables over the current one, which a function made there keeps (withdata.own_environment,
+evalenv.among).  The others are evaluated over the data (Session.scopes).  In a dplyr verb both are refused.  A function's
+own `...` handed to one of the four is the expression as first written, evaluated among the data and then in that function;
+through lapply()'s or sapply()'s own arguments it is refused, but for the cases with() and transform() have at top level.
+An error in such an expression is shown by its message, and under a call only where the program wrote one.
+
+A return() of the environment local() is called from, evaluated late inside local(), ends local() with its value.
+
 Code evaluated in an attached object's environment finds names past it as R does, never in the global environment:
 where Rill's lookup, along the whole search path, may find a name R's wouldn't, it is refused, and once the object is
 detached only base's names are past it (base_names.py).  <<- and assign(inherits = TRUE)

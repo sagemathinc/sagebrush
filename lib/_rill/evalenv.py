@@ -227,6 +227,14 @@ def _run(sess, expr, frame, data, call):
         return (yield Callback.in_environment(expr, env, returns=True, context=EvalContext(frame, call)))
 
 
+def among(sess, expr, data, frames):
+    """The Callback evaluating expr in an environment of data over the current one, under frames, R's functions on the
+    "Calls:" line: with()."""
+    callback = Callback(None, preserve_visibility=True, frame_call=PLAIN, frame_names=frames, depth=len(frames))
+    callback.steps = _run(sess, expr, sess.frame, None if data is NULL else data, PLAIN)
+    return callback
+
+
 def eval_(sess, call, args):
     return _forced(sess, call, args, _eval)
 

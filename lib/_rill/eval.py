@@ -484,11 +484,12 @@ class Callback:
     function's name by default, an empty tuple for hidden frames).  depth: the number of R's frames what it yields
     runs under, where frame_names doesn't tell (sysframes.py).  jump_call: the builtin's call where it isn't
     frame_call, which a break or next in what its yields evaluate crosses.  inline: whether what it evaluates is
-    compiled with the code around it (local() without envir, jumps._compiled)."""
-    __slots__ = ("steps", "preserve_visibility", "frame_call", "frame_names", "depth", "jump_call", "inline")
+    compiled with the code around it (local() without envir, jumps._compiled).  ends: the environment whose return()
+    ends it with the value: local()'s caller's (env/test_15.R local-late-return)."""
+    __slots__ = ("steps", "preserve_visibility", "frame_call", "frame_names", "depth", "jump_call", "inline", "ends")
 
     def __init__(self, steps, preserve_visibility=False, frame_call=None, frame_names=None, depth=None, jump_call=None,
-                 inline=False):
+                 inline=False, ends=UNFORCED):
         self.steps = steps
         self.preserve_visibility = preserve_visibility
         self.frame_call = frame_call
@@ -496,6 +497,7 @@ class Callback:
         self.depth = depth
         self.jump_call = jump_call
         self.inline = inline
+        self.ends = ends
 
     @staticmethod
     def call(target, args, shown=None, values=False, written=()):
@@ -1231,7 +1233,8 @@ class Session:
         for i in range(len(konts) - 1, -1, -1):
             k = konts[i]
             if (k[0] in ("closure", "closure_exit") and k[1] is frame
-                    or k[0] == "environment" and k[4] is frame or k[0] == "eval_exit" and k[1][4] is frame):
+                    or k[0] == "environment" and k[4] is frame or k[0] == "eval_exit" and k[1][4] is frame
+                    or k[0] == "callback" and k[1].ends is frame):
                 return i
         return None
 

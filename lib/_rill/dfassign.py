@@ -465,9 +465,9 @@ def within(sess, call, args):
     """within(data, expr) at top level: expr evaluated with data's columns as variables, then the data with the
     variables as they are: changed ones in place, removed ones (rm(), or NULL) gone, new ones added, the last made
     first.  Of a data frame each new value is recycled to its rows; an error inside is refused."""
-    from .withdata import _jumps, _match_expr, _scope
+    from .withdata import Enclosed, _jumps, _match_expr, _scope, forwarded, own_environment, relay
     data = next((v for k, v in args if k == "data"), None)
-    expr = _match_expr(call, [(k, v.expr) for k, v in args if isinstance(v, LazyArg)])
+    expr = _match_expr(call, [(k, forwarded(sess, call, v.expr)) for k, v in args if isinstance(v, LazyArg)])
     frame = isinstance(data, RList) and is_df(data)
     if data is None or expr is None or not isinstance(data, RList) or \
             not frame and set(data.attrs or ()) != {"names"} or frame and set(data.attrs) - {"names", "class", "row.names", *CARRIED}:
@@ -483,13 +483,21 @@ def within(sess, call, args):
     n = nrow_of(data) if frame else 0
     before = len(sess.warnings)
     with mem.reserve(len(data.data), "character"):
-        scope = WithinScope(_scope(data))
+        scope, enclosed = WithinScope(_scope(data)), own_environment(sess, expr)
         sess.note_bindings(scope)
         sess.scopes.append([scope, len(sess.stacks)])
         try:
-            sess.evaluate(expr)
-        except (RError, _LoopJump):
-            raise NotSupported("an error inside within()")
+            if enclosed:
+                with Enclosed(sess, data) as made_in:
+                    sess.evaluate(expr)
+                scope = made_in.bindings
+            else:
+                sess.evaluate(expr)
+        except _LoopJump:
+            raise NotSupported("return, break or next inside within()")
+        except RError as err:
+            relay(sess, err, ("within", "within.data.frame" if frame else "within.list", "eval", "eval"))
+            raise
         finally:
             ended(sess.scopes.pop())
     sess.warnings[before:] = [(None if c is WithinScope.eval_call else c, m) for c, m in sess.warnings[before:]]

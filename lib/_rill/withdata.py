@@ -128,7 +128,10 @@ def no_jump_through(sess, entry, variables):
     an argument of (R 4.5.3, "Error in f(break) :").  A dplyr verb's lets one written outside it through, and with()'s
     one written among the data variables (an entry too) around it, to a loop there."""
     from .dplyr.mask import MASKS
-    if variables is not entry and _loop_among(sess, variables):
+    if variables is not entry and (_loop_among(sess, variables) or variables is None and type(entry[0]) is dict and
+                                      _loop_around(sess, entry[1])):
+        # (written where there is no data, in the environment of a loop around with(): for (i in 1:3) { h <- F(break);
+        # with(list(x = 4), h()) } ends the loop, R 4.5.3)
         return False
     if type(entry[0]) is NullScope or any(e is entry for e in MASKS):
         return not _loop_around(sess, entry[1])
@@ -162,6 +165,20 @@ def _scope(data):
 
 # (the variables of R's functions that call a callback, which its expression would see: lapply(d, with, X) gives lapply's)
 _CALLER_NAMES = frozenset(("X", "FUN", "FUN.VALUE", "USE.NAMES", "simplify", "i", "..."))
+
+
+def forwarded(sess, call, expr):
+    """expr, an argument unevaluated: where a function of the user's hands on its own `...` in the call it wrote, f <-
+    function(d, ...) subset(d, ...), the expression as it was first written, which R evaluates among the data and then
+    where subset() is called, never where it was written (env/test_13.R)."""
+    shown = getattr(call, "shown", None)
+    if not isinstance(expr, _Promise) or shown is None or not any(
+            isinstance(a, Sym) and a.name == "..." for _, a in shown.args) or not any(
+            v is expr for _, v in sess._dots(sess.frame) or ()):
+        return expr
+    while isinstance(expr, _Promise):
+        expr = expr.expr
+    return expr
 
 
 def _own_expression(sess, expr, data, what):
@@ -223,6 +240,78 @@ def _match_expr(call, rest):
     return unnamed[0] if unnamed else None
 
 
+def relay(sess, err, own):
+    """err, raised by an expression among data evaluated under own, R's functions there: with the frames of R's "Calls:"
+    line, and its call.  One without a call of its own is shown by its message alone where R's call is one of its own
+    code (stop() directly in with()'s expression: env/test_14.R)."""
+    if err.outside and err.call is None and err.message.startswith("object '"):
+        return
+    pending = getattr(err, "pending", None) or ()
+    frames = list(own) + _closure_frames(sess, pending)
+    if err.no_call or err.callless:
+        pass
+    elif err.call is None:
+        err.call = PLAIN
+    elif err.frames is None:
+        # (Rill leaves frames unset where R's only frame is the call's function: a closure is one, a
+        # primitive none, and a function that isn't found none)
+        name = getattr(err.call.fn, "name", None)
+        if name not in PRIMITIVES and not hasattr(err, "unused") and not err.message.startswith(
+                "could not find function") and not any(
+                c is err.call or getattr(c, "written", None) is err.call for c in pending):
+            # (a stop() in an argument is under the call it is the argument of, pending already)
+            frames.append(name)
+    frames += list(err.frames or ())
+    from .errors import frame_names
+    outer, whole = frame_names(sess, sess.stacks[-1])
+    # (under suppressWarnings() and in a running handler R's line stops above with(): call_context)
+    frames = outer if whole else outer + frames
+    from .errors import _calls_line
+    if _calls_line(frames) is None:
+        raise NotSupported("an already shortened \"Calls:\" line inside with()")
+    err.frames = tuple(frames)
+    err.pending = None
+
+
+# (calls that make or ask for the environment they are evaluated in)
+_ENVIRONMENT = frozenset(("function", "local", "eval", "evalq", "environment", "get", "get0", "mget", "exists",
+                          "assign", "ls"))
+# (and those that ask for the function they are in, which there is one of R's own: refused as before)
+_FUNCTION = frozenset(("parent.frame", "sys.call", "sys.function", "sys.nframe", "sys.frame", "sys.frames", "sys.calls",
+                       "sys.parent", "sys.parents", "sys.on.exit", "match.call", "match.arg", "nargs", "on.exit", "eval.parent", "Recall",
+                       "UseMethod", "NextMethod", "standardGeneric"))
+
+
+def own_environment(sess, expr):
+    """Whether expr, an expression among data, is evaluated in an environment of its own, as eval() of a list does
+    (evalenv.py), not over the data as Session.scopes: where it makes a function or asks for its environment."""
+    if not isinstance(expr, Lang) or sess.data_columns is not None or sess._own_scopes():
+        return False
+    from .evalenv import _names_used
+    names = _names_used(expr)
+    return not _ENVIRONMENT.isdisjoint(names) and _FUNCTION.isdisjoint(names)
+
+
+class Enclosed:
+    """An environment of data's variables over the current one (evalenv._bound) as the current one, while an expression
+    that own_environment() names is evaluated: subset(), within() and transform()."""
+    __slots__ = ("sess", "data", "held")
+
+    def __init__(self, sess, data):
+        self.sess, self.data = sess, data
+
+    def __enter__(self):
+        from .evalenv import _bound
+        sess = self.sess
+        self.held = sess.frame, sess.scopes, sess.data_columns
+        sess.eval_used = True
+        sess.frame, sess.scopes, sess.data_columns = _bound(sess, sess.frame, self.data), [], None
+        return sess.frame
+
+    def __exit__(self, *error):
+        self.sess.frame, self.sess.scopes, self.sess.data_columns = self.held
+
+
 def with_(sess, call, args):
     data = None
     rest = []
@@ -230,11 +319,14 @@ def with_(sess, call, args):
         if name == "data":
             data = v
         elif isinstance(v, LazyArg):
-            rest.append((name, v.expr))
+            rest.append((name, forwarded(sess, call, v.expr)))
     expr = _match_expr(call, rest)
     if data is None:
         raise NotSupported("with() without data")
     given, expr = expr, _own_expression(sess, expr, data, "with")
+    if expr is given and (data is NULL or isinstance(data, RList)) and own_environment(sess, expr):
+        from .evalenv import among
+        return among(sess, expr, data, FRAMES)
     # (its environment: a name and a binding per element of data, the vectors themselves shared, never copied;
     # reserved while expr runs, as it lives that long)
     with mem.reserve(len(data.data) if isinstance(data, RList) else 0, "character"):
@@ -267,7 +359,8 @@ def with_(sess, call, args):
             # (R's frames begin with the callback's: lapply -> FUN -> with.default)
             raise NotSupported("an error inside with() called by lapply() or another function's callback")
         except _LoopJump as jump:
-            if jump.scope[1] is not entry and _loop_among(sess, jump.scope[1]):
+            if jump.scope[1] is not entry and (_loop_among(sess, jump.scope[1]) or jump.scope[1] is None and not null and
+                                                 _loop_around(sess, len(sess.stacks))):
                 raise
             if isinstance(scope, NullScope) and _loop_around(sess, len(sess.stacks)):
                 # (evaluated in the loop's own environment: R 4.5.3, for (i in 1:3) with(NULL, break) ends the loop)
@@ -279,36 +372,7 @@ def with_(sess, call, args):
             err.frames = FRAMES
             raise err
         except RError as err:
-            if err.outside and err.call is None and err.message.startswith("object '"):
-                raise
-            pending = getattr(err, "pending", None) or ()
-            frames = list(FRAMES) + _closure_frames(sess, pending)
-            if err.no_call or err.callless:
-                pass
-            elif err.call is None:
-                if not err.message.startswith("object '"):
-                    raise NotSupported("this error inside with()")
-                err.call = PLAIN
-            elif err.frames is None:
-                # (Rill leaves frames unset where R's only frame is the call's function: a closure is one, a
-                # primitive none, and a function that isn't found none)
-                name = getattr(err.call.fn, "name", None)
-                if name not in PRIMITIVES and not hasattr(err, "unused") and not err.message.startswith(
-                        "could not find function") and not any(
-                        c is err.call or getattr(c, "written", None) is err.call for c in pending):
-                    # (a stop() in an argument is under the call it is the argument of, pending already)
-                    frames.append(name)
-            frames += list(err.frames or ())
-            if len(sess.stacks) == 1 and (sess.handlers or sess.restarts):
-                from .errors import frame_names
-                outer, whole = frame_names(sess, sess.stacks[0])
-                # (under suppressWarnings() and in a running handler R's line stops above with(): call_context)
-                frames = outer if whole else outer + frames
-            from .errors import _calls_line
-            if _calls_line(frames) is None:
-                raise NotSupported("an already shortened \"Calls:\" line inside with()")
-            err.frames = tuple(frames)
-            err.pending = None
+            relay(sess, err, FRAMES)
             raise
         finally:
             if null:
@@ -358,7 +422,7 @@ def transform_(sess, call, args):
         raise NotSupported("transform() without data")
     if not is_df(data):
         raise NotSupported("transform() of something other than a data frame")
-    dots = [(n, v.expr if isinstance(v, LazyArg) else v) for n, v in args if n != "_data"]
+    dots = [(n, forwarded(sess, call, v.expr) if isinstance(v, LazyArg) else v) for n, v in args if n != "_data"]
     given, dots = dots, [(n, _own_expression(sess, e, data, "transform")) for n, e in dots]
     alone = any(a is not b for (_, a), (_, b) in zip(given, dots))
     names = list(data.attrs["names"].data)
@@ -375,10 +439,16 @@ def transform_(sess, call, args):
     with mem.reserve(len(data.data), "character"):
         scope = TransformScope(_scope(data))
         try:
-            with _DataScope(sess, scope, alone):
+            with Enclosed(sess, data) if not alone and any(own_environment(sess, e) for _, e in dots) else \
+                    _DataScope(sess, scope, alone):
                 values = [(tag, sess.evaluate(e) if not isinstance(e, (RVector, RList)) else e) for tag, e in dots]
-        except (RError, _LoopJump):
-            raise NotSupported("an error inside transform()")
+        except _LoopJump:
+            raise NotSupported("return, break or next inside transform()")
+        except RError as err:
+            if alone:
+                raise NotSupported("an error inside transform() called by lapply() or another function's callback")
+            relay(sess, err, ("transform", "transform.data.frame", "eval", "eval"))
+            raise
     cols, cnames, added, gone = list(data.data), list(names), [], set()
     for tag, v in values:
         if tag in cnames and v is NULL:

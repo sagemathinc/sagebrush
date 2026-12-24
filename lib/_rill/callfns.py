@@ -470,7 +470,7 @@ def closure_special(sess, name, call, konts):
     if not isinstance(arg, Sym):
         raise RError("invalid use of 'missing'", call)
     # (the name as it is: missing("a b") and missing(`a b`) too, R 4.5.3)
-    unfound = "'missing(%s)' did not find an argument" % arg.name
+    unfound = "'missing(%s)' did not find an argument" % ("..." if _dot_index(arg.name) is not None else arg.name)
     own = sess._own_scopes()
     if own or sess.data_columns is not None:
         # (among data the environment is the data's, whose variables aren't missing, R 4.5.3: with(list(y = 1),
@@ -496,7 +496,8 @@ def closure_special(sess, name, call, konts):
         raise RError(unfound)
     if arg.name not in frame.bindings and not (frame.dots is not None and
                                               (arg.name == "..." or _dot_index(arg.name) is not None)):
-        raise RError("'missing' can only be used for arguments", call)
+        # (named by the function's own call, R 4.5.3: f <- function() missing(zz); f() is "Error in f() :")
+        raise RError(unfound)
     sess.depth -= 1
     sess.visible = True
     return "return", None, lgl([sess._is_missing(arg.name, frame)])

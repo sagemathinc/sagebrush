@@ -2265,25 +2265,10 @@
    "reason": "an argument written in a dplyr verb and evaluated in a later expression or group, for which R uses the columns of that time (A4; refused in words, never a wrong value)",
    "sha256": "e6085b632a842aeb2ffea52834189b509078108ac3aa25fab72abcfac1090f5b"
   },
-  "rill-tests/env/test_10.R#scope-quote-eval": {
-   "class": "not-implemented",
-   "reason": "eval(quote(x)) inside with(), whose environment would be the data's own (A4; refused in words, never a wrong value)",
-   "sha256": "cfd7676db99349c1cb8dc760d7ae86e0eb4f57b93d454911d3f4c06e79fefb47"
-  },
   "rill-tests/env/test_10.R#scope-parent-frame": {
    "class": "not-implemented",
    "reason": "parent.frame() of a function called inside with(), the data's own environment (A4; refused in words, never a wrong value)",
    "sha256": "163a4f29d06b8ad0e93f217367198333a83ba2e0fb6aecaf5cb0fe9fb5707faa"
-  },
-  "rill-tests/env/test_10.R#scope-closure-made-inside": {
-   "class": "not-implemented",
-   "reason": "a function made inside with(), whose environment is the data's own (A4; refused in words, never a wrong value)",
-   "sha256": "800f0ad0deb78de85e69551ae250870c956ddefd7abcb43f233dae9f915431dc"
-  },
-  "rill-tests/env/test_10.R#scope-data-environment": {
-   "class": "not-implemented",
-   "reason": "environment() inside with(), the data's own environment (A4; refused in words, never the global one)",
-   "sha256": "e5f1212172fefc7c4c7d8a63daa0070d00d17c9c6d36213ecdd2882365f7cf50"
   },
   "rill-tests/env/test_10.R#scope-method-among-data-refused": {
    "class": "not-implemented",
@@ -2319,11 +2304,6 @@
    "class": "not-implemented",
    "reason": "return() in a model formula's variable, whose value R takes for all the variables (A4; refused in words, never a wrong value)",
    "sha256": "217432d34ad88b4a7905ffd3c7dea5e2897e7055b5be7bc3d286eab2e31e0822"
-  },
-  "rill-tests/dplyr/test_7789.R#scope-missing-null-refused": {
-   "class": "not-implemented",
-   "reason": "missing() of a column inside with(NULL, ...) in a dplyr verb, an error in R too (A4; refused in words, never a wrong value)",
-   "sha256": "41a590873bc2f439e9e3814dcc8a85faf1b75bd47b41aa22e10d2084a47cfa3a"
   },
   "rill-tests/dplyr/test_7789.R#scope-super-assign-column-refused": {
    "class": "not-implemented",

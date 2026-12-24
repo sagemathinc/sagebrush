@@ -1,0 +1,673 @@
+{
+ "cases": [
+  {
+   "id": "data-env-within-closure",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 2\n2 2 3\n3 3 4\n"
+  },
+  {
+   "id": "data-env-within-sapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a  c  b\n1 1 11 10\n2 2 21 20\n3 3 31 30\n"
+  },
+  {
+   "id": "data-env-transform-sapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a  b  c\n1 1 10 11\n2 2 20 12\n3 3 30 13\n"
+  },
+  {
+   "id": "data-env-subset-sapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n2 2\n3 3\n"
+  },
+  {
+   "id": "data-env-select-sapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  b\n1 4\n2 5\n3 6\n"
+  },
+  {
+   "id": "data-env-subset-eval-get",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  b\n2 5\n3 6\n"
+  },
+  {
+   "id": "data-env-subset-eval-quoted",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n2 2\n3 3\n"
+  },
+  {
+   "id": "data-env-subset-get",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n3 3\n"
+  },
+  {
+   "id": "data-env-within-environment",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n1 1\n2 2\n3 3\n"
+  },
+  {
+   "id": "data-env-within-super",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n1 2\n2 4\n3 6\n"
+  },
+  {
+   "id": "data-env-within-local-of-closure",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 9\n2 2 9\n3 3 9\n[1] 0\n"
+  },
+  {
+   "id": "data-env-within-later-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a y x\n1 1 1 1\n2 2 2 2\n3 3 3 3\n"
+  },
+  {
+   "id": "data-env-within-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a z\n1 1 2\n2 2 4\n3 3 6\n"
+  },
+  {
+   "id": "data-env-within-assign-loop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a q p n\n1 1 1 1 q\n2 2 2 2 q\n3 3 3 3 q\n"
+  },
+  {
+   "id": "data-env-within-mapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b m\n1 1 3 3\n2 2 2 2\n3 3 1 3\n"
+  },
+  {
+   "id": "data-env-tapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": " x  y \n10  4 \n"
+  },
+  {
+   "id": "data-env-split-sapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y \n2 1 \n"
+  },
+  {
+   "id": "data-env-map",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$x\n[1] \"x 1\"\n\n$y\n[1] \"y 2\"\n\n$x\n[1] \"x 3\"\n\n"
+  },
+  {
+   "id": "data-env-closure-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "data-env-counter",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2\n[1] FALSE\n"
+  },
+  {
+   "id": "data-env-warning-in-closure",
+   "status": 0,
+   "stderr": "Warning message:\nIn g(1) : careful\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "data-env-stop-in-closure",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"big\"\n"
+  },
+  {
+   "id": "data-env-nested",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 30 60\n"
+  },
+  {
+   "id": "data-env-nested-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42 84\n[1] 5\n"
+  },
+  {
+   "id": "data-env-super-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n"
+  },
+  {
+   "id": "data-env-super-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n[1] 1\n"
+  },
+  {
+   "id": "data-env-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n[1] 3\n"
+  },
+  {
+   "id": "data-env-null-in-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3\n"
+  },
+  {
+   "id": "data-env-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 12\n[1] \"a\"\n"
+  },
+  {
+   "id": "data-env-ls-mget",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 1 2 3\n\n$b\n[1] 4 5 6\n\n"
+  },
+  {
+   "id": "data-env-sapply-get",
+   "status": 0,
+   "stderr": "",
+   "stdout": " a  b \n 6 15 \n"
+  },
+  {
+   "id": "data-env-exists",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] \"\"\n"
+  },
+  {
+   "id": "data-env-reduce",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   1  -3 -12\n"
+  },
+  {
+   "id": "data-env-filter",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3\n"
+  },
+  {
+   "id": "data-env-call-at-once",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 4\n"
+  },
+  {
+   "id": "data-env-lambda",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 4\n"
+  },
+  {
+   "id": "data-env-on-exit-around",
+   "status": 0,
+   "stderr": "",
+   "stdout": "bye\n[1] 1 2 3\n"
+  },
+  {
+   "id": "data-env-loop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "data-env-return",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "data-env-function-named-sum",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "data-env-column-named-t",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6 7 8\n"
+  },
+  {
+   "id": "data-env-columns-named-t-f",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    0    0\n[2,]    1    1\n"
+  },
+  {
+   "id": "data-env-vapply-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 5\n[1] 2 5\n"
+  },
+  {
+   "id": "data-env-dots-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 5 6\n"
+  },
+  {
+   "id": "data-env-function-passed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 6 9\n"
+  },
+  {
+   "id": "data-env-names-shared",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 6 9\n     [,1] [,2] [,3]\n[1,] 1000 2000 3000\n[2,] 1000 2000 3000\n[3,] 1000 2000 3000\n"
+  },
+  {
+   "id": "data-env-closures-made",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 12\n"
+  },
+  {
+   "id": "data-env-visible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "hi\n[1] 1 2 3\n[1] 3\n"
+  },
+  {
+   "id": "data-env-repeated-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "data-env-replacement",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 100   2   3\n"
+  },
+  {
+   "id": "data-dots-within",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 2\n2 2 3\n"
+  },
+  {
+   "id": "data-dots-within-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 2\n2 2 3\n[1] FALSE\n"
+  },
+  {
+   "id": "data-dots-subset-select",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  b\n2 5\n3 6\n"
+  },
+  {
+   "id": "data-dots-select-only",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n1 1\n2 2\n3 3\n"
+  },
+  {
+   "id": "data-dots-subset-drop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 6\n"
+  },
+  {
+   "id": "data-dots-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 9\n"
+  },
+  {
+   "id": "data-dots-vector-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 9\n"
+  },
+  {
+   "id": "data-dots-local-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n2 2\n3 3\n"
+  },
+  {
+   "id": "data-dots-caller-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n3 3\n"
+  },
+  {
+   "id": "data-dots-caller-local-unseen",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error\nNULL\n"
+  },
+  {
+   "id": "data-dots-twice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n2 2\n3 3\n"
+  },
+  {
+   "id": "data-dots-all",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n2 2\n3 3\n"
+  },
+  {
+   "id": "data-dots-transform",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b c\n1 1 2 5\n2 2 4 5\n3 3 6 5\n"
+  },
+  {
+   "id": "data-dots-transform-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n1 2\n2 4\n3 6\n"
+  },
+  {
+   "id": "data-dots-transform-more",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b z\n1 1 2 1\n2 2 4 1\n3 3 6 1\n"
+  },
+  {
+   "id": "data-dots-transform-none",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a z\n1 1 1\n2 2 1\n3 3 1\n"
+  },
+  {
+   "id": "data-dots-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "data-dots-with-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "data-dots-with-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  5 10 15\n"
+  },
+  {
+   "id": "data-dots-forced-before",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n2 2\n3 3\n"
+  },
+  {
+   "id": "data-dots-lapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n  a\n2 2\n3 3\n\n"
+  },
+  {
+   "id": "data-dots-lapply-closure",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n  a\n2 2\n3 3\n\n[[2]]\n  a\n1 5\n2 6\n\n"
+  },
+  {
+   "id": "data-dots-lapply-handed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n  a\n2 2\n3 3\n\n[[2]]\n  a\n1 5\n2 6\n\n"
+  },
+  {
+   "id": "data-dots-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n1 1\n3 3\n"
+  },
+  {
+   "id": "data-dots-none",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n1 1\n2 2\n3 3\n  a\n1 1\n2 2\n3 3\n"
+  },
+  {
+   "id": "data-dots-among-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n2 2\n3 3\n"
+  },
+  {
+   "id": "data-dots-among-data-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n2 2\n3 3\n"
+  },
+  {
+   "id": "data-dots-once",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x  a b\n1 1 1\n2 2 2\n3 3 3\n"
+  },
+  {
+   "id": "data-dots-symbol",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n3 3\n"
+  },
+  {
+   "id": "data-dots-mtcars",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n[1] 7\n"
+  },
+  {
+   "id": "data-dots-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n2 2\n3 3\n"
+  },
+  {
+   "id": "data-dots-next-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n2 2\n3 3\n"
+  },
+  {
+   "id": "data-dots-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ x: num 1\n $ y: num 2\n"
+  },
+  {
+   "id": "data-dots-list-changes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ x: num 3\n $ y: num 2\n[1] 50\n"
+  },
+  {
+   "id": "data-dots-within-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n  a b\n1 1 2\n2 2 3\n"
+  },
+  {
+   "id": "missing-unfound-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'missing(zz)' did not find an argument\"\n"
+  },
+  {
+   "id": "missing-unfound-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'missing(zz)' did not find an argument\"\n"
+  },
+  {
+   "id": "missing-unfound-shown",
+   "status": 1,
+   "stderr": "Error in f() : 'missing(zz)' did not find an argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "missing-unfound-outer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'missing(x)' did not find an argument\"\n"
+  },
+  {
+   "id": "missing-unfound-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] \"'missing(...)' did not find an argument\"\n"
+  },
+  {
+   "id": "missing-unfound-dot-index",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'missing(...)' did not find an argument\"\n"
+  },
+  {
+   "id": "local-late-return",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n"
+  },
+  {
+   "id": "local-late-return-block",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 102\n"
+  },
+  {
+   "id": "local-late-return-eval",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "local-late-return-twice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 102\n"
+  },
+  {
+   "id": "local-late-return-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 105\n"
+  },
+  {
+   "id": "local-late-return-through-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "local-late-return-envir",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 102\n"
+  },
+  {
+   "id": "local-late-return-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 4\n"
+  },
+  {
+   "id": "local-late-return-direct",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n"
+  },
+  {
+   "id": "local-late-return-in-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "data-loop-around-next",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "data-loop-around-next-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "data-loop-around-break",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "data-loop-around-written-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no loop for break/next, jumping to top level\"\n"
+  },
+  {
+   "id": "data-loop-around-made-before",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no loop for break/next, jumping to top level\"\n"
+  },
+  {
+   "id": "data-loop-around-nested",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "data-loop-around-sapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "data-loop-around-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "data-loop-around-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "data-env-dplyr-cause",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error\n"
+  }
+ ],
+ "file": "rill-tests/env/test_15.R",
+ "format": "rill-out",
+ "v": 1
+}

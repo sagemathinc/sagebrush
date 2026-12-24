@@ -231,7 +231,7 @@ def returned(sess, e, val, konts):
         context = False
     for k in _outward(sess, len(konts)):
         if (k[1] if k[0] in ("closure", "closure_exit") else k[4] if k[0] == "environment" else
-                k[1][4] if k[0] == "eval_exit" else UNFORCED) is sess.frame:
+                k[1][4] if k[0] == "eval_exit" else k[1].ends if k[0] == "callback" else UNFORCED) is sess.frame:
             raise jump
     from .withdata import NULLS
     if (sess.frame, None) in NULLS:

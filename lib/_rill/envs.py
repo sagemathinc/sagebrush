@@ -804,7 +804,7 @@ def local(sess, call, args):
     if expr is None:
         raise NotSupported("local() without an expression")
     envir = _arg(args, "envir")
-    callback = Callback(None, preserve_visibility=True, jump_call=call, inline=envir is None)
+    callback = Callback(None, preserve_visibility=True, jump_call=call, inline=envir is None, ends=sess.frame)
     callback.steps = _local(sess, callback, call, expr.expr, envir)
     if envir is None:
         _set_local_call(callback)
