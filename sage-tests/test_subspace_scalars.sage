@@ -63,3 +63,7 @@ for g in (lambda: operator.iadd(u, [3]), lambda: operator.iadd(u, vector([1, 2, 
 for N in (matrix(ZZ, [[1, 2, 3]]), matrix(QQ, [[1, 2, 3]]), matrix(GF(7), [[1, 2, 3]]), matrix(K, [[1, a, 3]])):
     u, v = N.right_kernel().basis()
     print([w.parent().dimension() for w in (2*u, u + v, 2*u - v, v - 2*u, (u + v) + v, -(u - v)*2, (2*u + 0) - v, 2*u + vector([1, 2, 3]))])
+# a Sequence keeps the elements of one space as they are
+for A in (QQ, GF(7), SR, R, R.fraction_field(), K):
+    u, v = vector(A, [1, 2]), vector(A, [3, 4]); s = Sequence([u, v])
+    print(s, s[1] is v, s.universe() == v.parent(), Sequence([u, v, vector(A, [1, 2, 3])]).universe() == u.parent())

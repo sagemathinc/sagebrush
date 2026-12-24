@@ -59,7 +59,8 @@ def _universe(items):
         v = parent(items[i])
         if v is SR and not getattr(items[i], "_gaussian", False):
             symbolic = True
-        if u is v:
+        # (equal spaces need not be one object: no element changes, as in Sage)
+        if u is v or type(u) is type(v) and u == v:
             continue
         common = _common_parent(u, v, symbolic)
         if common is None:
@@ -106,7 +107,9 @@ class Sequence_generic(list):
         # The class itself is also a displayable value, never a list.
         self._display_as_list = True
         self._cr_str = cr if cr_str is None else cr_str
-        list.__init__(self, [x if type(x) is universe else universe(x) for x in items] if check else items)
+        # (a vector of the universe stays itself, as in Sage)
+        list.__init__(self, [x if type(x) is universe or getattr(type(x), "_sb_vector", False) and x.parent() == universe
+                             else universe(x) for x in items] if check else items)
 
     def universe(self):
         return self._universe
