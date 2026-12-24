@@ -1,0 +1,535 @@
+{
+ "cases": [
+  {
+   "id": "attached-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "attached-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "attached-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "attached-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\nattr(,\"class\")\n[1] \"zz\"\n"
+  },
+  {
+   "id": "attached-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "in d\n[1] 1\nattr(,\"class\")\n[1] \"zz\"\n"
+  },
+  {
+   "id": "attached-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Number of cases in table: 3 \nNumber of factors: 1 \n"
+  },
+  {
+   "id": "attached-7",
+   "status": 1,
+   "stderr": "Error in h(1) : could not find function \"h\"\nCalls: evalq -> evalq\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "attached-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "attached-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "later\n[1] 3\n"
+  },
+  {
+   "id": "attached-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n[1] 1\n"
+  },
+  {
+   "id": "attached-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "attached-12",
+   "status": 1,
+   "stderr": "Error in f(structure(1, class = \"zz\")) : could not find function \"f\"\nCalls: evalq -> evalq\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "attached-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"none\"\n"
+  },
+  {
+   "id": "attached-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"def\"\n"
+  },
+  {
+   "id": "attached-15",
+   "status": 1,
+   "stderr": "Error in h(structure(1, class = \"zz\")) : could not find function \"h\"\nCalls: evalq -> evalq\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "attached-16",
+   "status": 1,
+   "stderr": "Error in h(1) : could not find function \"h\"\nCalls: evalq -> evalq\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "attached-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "attached-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "attached-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n[1] \"1\"\n"
+  },
+  {
+   "id": "attached-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "zz\n"
+  },
+  {
+   "id": "attached-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n"
+  },
+  {
+   "id": "attached-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 42\n"
+  },
+  {
+   "id": "attached-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "attached-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 2 3\n"
+  },
+  {
+   "id": "attached-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"summaryDefault\" \"table\"         \n"
+  },
+  {
+   "id": "attached-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "attached-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "attached-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "attached-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "attached-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.5\nmine\n"
+  },
+  {
+   "id": "attached-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\n"
+  },
+  {
+   "id": "attached-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"m\"\n"
+  },
+  {
+   "id": "attached-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1 2\n"
+  },
+  {
+   "id": "attached-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[1] \"L\"\n"
+  },
+  {
+   "id": "attached-35",
+   "status": 1,
+   "stderr": "Error in h(structure(1, class = \"zz\")) : could not find function \"h\"\nCalls: evalq -> evalq\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "attached-36",
+   "status": 1,
+   "stderr": "Error in h(structure(1, class = c(\"a\", \"b\"))) : \n  could not find function \"h\"\nCalls: evalq -> evalq\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "attached-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"none\"\n[1] \"none\"\n"
+  },
+  {
+   "id": "attached-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"none\"\n[1] \"none\"\n"
+  },
+  {
+   "id": "attached-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"none\"\n"
+  },
+  {
+   "id": "attached-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"none\"\n"
+  },
+  {
+   "id": "attached-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"none\"\n"
+  },
+  {
+   "id": "attached-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"none\"\n"
+  },
+  {
+   "id": "attached-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "yy\n[1] 1\nattr(,\"class\")\n[1] \"yy\" \"zz\"\n"
+  },
+  {
+   "id": "attached-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"none\"\n"
+  },
+  {
+   "id": "attached-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\nattr(,\"class\")\n[1] \"zz\"\n"
+  },
+  {
+   "id": "attached-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "zz\n[[1]]\nNULL\n\n[1] 1\nattr(,\"class\")\n[1] \"zz\"\n[1] 1\nattr(,\"class\")\n[1] \"zz\"\n"
+  },
+  {
+   "id": "attached-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n[1] 1\n[[1]]\n[1] 42\n\n"
+  },
+  {
+   "id": "attached-48",
+   "status": 1,
+   "stderr": "Error: subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "attached-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nzz\n\n"
+  },
+  {
+   "id": "attached-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n1 1\n[1] \"1\"\n"
+  },
+  {
+   "id": "attached-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] 2\n[1] 4\n"
+  },
+  {
+   "id": "attached-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a \n1 \n[1] 2\n[1] 1\n"
+  },
+  {
+   "id": "attached-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"table\"\n\n1 \n2 \n"
+  },
+  {
+   "id": "attached-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 3\n[1] NA\n"
+  },
+  {
+   "id": "attached-55",
+   "status": 0,
+   "stderr": "The following object is masked _by_ .GlobalEnv:\n\n    h\n\n",
+   "stdout": "[1] \"none\"\n[1] \"def\"\n"
+  },
+  {
+   "id": "attached-56",
+   "status": 0,
+   "stderr": "The following object is masked _by_ .GlobalEnv:\n\n    h\n\n",
+   "stdout": "[1] \"none\"\n"
+  },
+  {
+   "id": "attached-57",
+   "status": 0,
+   "stderr": "The following object is masked _by_ .GlobalEnv:\n\n    h\n\n",
+   "stdout": "[1] \"def d\"\n"
+  },
+  {
+   "id": "attached-58",
+   "status": 0,
+   "stderr": "The following object is masked _by_ .GlobalEnv:\n\n    h\n\n",
+   "stdout": "[1] \"none\"\n"
+  },
+  {
+   "id": "attached-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"none\"\n[1] \"none\"\n"
+  },
+  {
+   "id": "attached-60",
+   "status": 0,
+   "stderr": "The following object is masked _by_ .GlobalEnv:\n\n    h\n\n",
+   "stdout": "[1] \"none\"\n[1] \"none\"\n"
+  },
+  {
+   "id": "callback-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "callback-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n[1] 42\n"
+  },
+  {
+   "id": "callback-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "callback-4",
+   "status": 1,
+   "stderr": "Error in UseMethod(\"h\") : \n  no applicable method for 'h' applied to an object of class \"zz\"\nCalls: f -> sapply -> lapply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "attached-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "attached-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mean\"\n[1] 1\n"
+  },
+  {
+   "id": "attached-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\nattr(,\"class\")\n[1] \"zz\"\n[1] 1\nattr(,\"class\")\n[1] \"zz\"\n"
+  },
+  {
+   "id": "attached-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\ndef\n[1] \"1\"\n[1] \"summaryDefault\" \"table\"         \n"
+  },
+  {
+   "id": "attached-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n1 1\ndf\n[1] a\nLevels: a\n"
+  },
+  {
+   "id": "attached-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "zz d\n[1] \"fmt d\"\n[1] \"sum d\"\n[1] 1\nattr(,\"class\")\n[1] \"zz\"\n"
+  },
+  {
+   "id": "attached-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "num d\n[1] 1\n[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "attached-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\nattr(,\"class\")\n[1] \"zz\"\n[1] 1\nattr(,\"class\")\n[1] \"zz\"\nzz e\n[1] 1\nattr(,\"class\")\n[1] \"zz\"\n"
+  },
+  {
+   "id": "callback-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "callback-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"plus\"\n     [,1] [,2]\n[1,]    2    3\n[2,]    3    4\n"
+  },
+  {
+   "id": "callback-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] \"gsub\"\n"
+  },
+  {
+   "id": "callback-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[1] \"dl\"\n"
+  },
+  {
+   "id": "callback-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] \"gmean\"\n"
+  },
+  {
+   "id": "callback-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"cc\"\n[1] \"cc\"\n"
+  },
+  {
+   "id": "callback-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n     [,1]\n[1,]    1\n[2,]    2\n"
+  },
+  {
+   "id": "callback-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "callback-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n[1] \"gch\"\n"
+  },
+  {
+   "id": "callback-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[[1]]\n[1] \"gun\"\n\n"
+  },
+  {
+   "id": "callback-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n1 \n2 \n"
+  },
+  {
+   "id": "callback-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] \"mt\"\n[1] 2\n"
+  },
+  {
+   "id": "callback-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    2\n[2,]    1\n[[1]]\nNULL\n\n"
+  },
+  {
+   "id": "callback-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"matrix\" \"array\" \n[1] \"gs\"\n"
+  },
+  {
+   "id": "callback-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 1 2\n"
+  },
+  {
+   "id": "callback-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n"
+  }
+ ],
+ "file": "rill-tests/env/test_20.R",
+ "format": "rill-out",
+ "v": 1
+}

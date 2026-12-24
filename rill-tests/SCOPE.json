@@ -475,6 +475,7 @@
   "rill-tests/stats/test_41.R",
   "rill-tests/stats/test_42.R",
   "rill-tests/env/test_12.R",
+  "rill-tests/env/test_20.R",
   "rill-tests/fac/test_16.R",
   "rill-tests/fac/test_17.R",
   "rill-tests/fac/test_18.R",

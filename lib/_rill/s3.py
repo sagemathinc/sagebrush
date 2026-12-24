@@ -87,21 +87,37 @@ def _among(sess, find, *args):
         sess.scopes = saved
 
 
+def _past_of(frame):
+    """The end of an attached object's environment on the way out from frame (envs._PastFrame), or None."""
+    while frame is not None and getattr(frame, "past", None) is None:
+        frame = getattr(frame, "parent", None)
+    return frame
+
+
 def find_method(sess, name, frame, data=True):
-    """The function bound to name from frame outwards, or None: not one attach()ed (R 4.5.3 passes it over).  data:
-    whether the call is written where with()'s data is seen; a function of R's called there doesn't see it."""
+    """The function bound to name from frame outwards, or None: not one attach()ed (R 4.5.3 passes it over), but from
+    an attached object's environment one of an entry past it, and none of the global environment (rill-tests/env/
+    test_20.R).  data: whether the call is written where with()'s data is seen; a function of R's called there doesn't
+    see it."""
     if data and any(isinstance(scope.get(name), (RClosure, RBuiltin)) for scope, _ in sess.scopes):
         # (R would find it there: with(list(length.foo = sum), length(x)))
         raise NotSupported("the method %s() among with()'s data" % name)
+    past = _past_of(frame)
     while True:
         f, owner = sess._binding(name, frame)
         if isinstance(f, _Promise):
             f = sess.evaluate(f)
         if isinstance(f, (RClosure, RBuiltin)):
             return f
-        if owner is None:
-            return None
+        if owner is None or owner is past:
+            break
         frame = owner.parent
+    for f in () if past is None else past.beyond(name):
+        if isinstance(f, _Promise):
+            f = sess.evaluate(f)
+        if isinstance(f, (RClosure, RBuiltin)):
+            return f
+    return None
 
 
 def _given(frame):
@@ -206,11 +222,12 @@ def _of_class(sess, generic, c, frame, grouped=True, data=True):
     return None
 
 
-def _users(sess, generic, v, inside=False):
+def _users(sess, generic, v, inside=False, called=False):
     """The user's method of a builtin generic for v's class: (function, its name, the classes from it on), or None.
     inside: called by a function of R's, which doesn't see the methods defined in the function that called it (R 4.5.3:
-    f <- function() { print.foo <- ...; lapply(list(x), print) })."""
-    frame = None if inside else sess.frame
+    f <- function() { print.foo <- ...; lapply(list(x), print) }).  called: so called, for a generic whose methods of
+    the program's come first there too (sapply(list(x), length), rill-tests/env/test_20.R)."""
+    frame = None if inside or called else sess.frame
     from .attrs import _rs_class
     if not user_marked(v) or "class" not in v.attrs:
         return shown_method(sess, generic, v, inside) if generic in SHOWN and v is not MISSING else None
@@ -220,7 +237,7 @@ def _users(sess, generic, v, inside=False):
     for i, c in enumerate(classes):
         if inside and generic in SHOWN and c in _RS_METHODS[generic]:
             return None
-        found = _of_class(sess, generic, c, frame, data=not inside)
+        found = _of_class(sess, generic, c, frame, data=not (inside or called))
         if found is not None:
             if passed is not None:
                 raise NotSupported("%s() of a %s that is also a %s" % (generic, passed, c))
@@ -415,7 +432,8 @@ def builtin_method(sess, name, e, args):
         return None
     inside = False
     if GROUP.get(name) == "Ops":
-        found = [_users(sess, name, v) for _, v in args[:2]]
+        called = len(e.args) == len(args) and _from_inside(e, 0)
+        found = [_users(sess, name, v, called=called) for _, v in args[:2]]
         if len(found) == 2 and found[0] and found[1] and found[0][0] is not found[1][0]:
             # (R 4.5.3 warns "Incompatible methods" and uses neither)
             raise NotSupported("%s of two values with different methods of the user's own" % name)
@@ -429,8 +447,12 @@ def builtin_method(sess, name, e, args):
             own = e.args[at][1] if len(e.args) == len(args) else None
             if type(own) is not _Literal or own.value is not v:
                 return None
+        called = len(e.args) == len(args) and _from_inside(e, at)
         inside = name in SHOWN
-        found = _users(sess, name, v, inside)
+        if inside and not called and _past_of(sess.frame) is not None:
+            # (lazy_method() looked where the program's call finds one, which isn't in the global environment)
+            return None
+        found = _users(sess, name, v, inside, called)
     if found is None:
         return None
     call, actuals = _call(name, e, found[1]), _actuals(sess, e, args)
@@ -497,8 +519,9 @@ def lazy_method(sess, name, e, at, x):
         return None
     if name == "sort" and "decreasing" in match(e, GENERICS["sort"], "sort"):
         return None
-    inside = name in SHOWN and _from_inside(e, at)
-    found = _users(sess, name, x, inside)
+    called = _from_inside(e, at)
+    inside = name in SHOWN and called
+    found = _users(sess, name, x, inside, called)
     if found is None:
         return None
     own = e.args[at][1]
