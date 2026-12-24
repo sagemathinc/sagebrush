@@ -5980,7 +5980,7 @@ def _in(x, s, pos=None, op="in"):
     if isinstance(s, (MSeq, MSet)) and (_int(x) or _is_ff(x) or isinstance(x, (_smat.Matrix, _MFFMat))):
         U = _fixed_universe(s)
         if isinstance(U, (_smat.MatrixSpace_, _MFFMatSpace)):
-            r = _matalg().contains(x, s, U)
+            r = _matalg().contains(x, s, U, op, pos)
             if r is not None:
                 return r
     if isinstance(s, (MSeq, MSet)) and (_is_perm_group(s.universe) or isinstance(x, _MPerm)):
@@ -12650,7 +12650,35 @@ def IsZero(x):
         return not x.cs
     if isinstance(x, _MResElt):
         return x.v == 0
+    if isinstance(x, _MVector):
+        return not any(x)
+    if isinstance(x, _MFFVec):
+        return not any(x.v)
+    if isinstance(x, _MFFMat):
+        return not any(v for row in x.M._rows for v in row)
+    if isinstance(x, (MSeq, MRange)):
+        # (a sequence when its elements all are, an empty one too)
+        for v in x:
+            if isinstance(v, (bool, str, MSet, MTuple)) or _is_struct(v) or _is_ring(v):
+                raise MagmaError("Operation not defined on elements of type %s." % _type_of(v), "'IsZero'", True, _call_pos("IsZero"))
+            if not IsZero(v):
+                return False
+        return True
+    _elements_only("IsZero", x)
     return x == 0
+
+
+def _elements_only(name, x):
+    """Magma's Bad argument types for a collection, a ring or a space, where `name` asks about an element."""
+    if isinstance(x, (MSet, MTuple, MList, _MVectorSpace, _MFFMatSpace, _MFFVecSpace, _MModSpace)) or _is_struct(x) or _is_ring(x):
+        raise _bad_types(name, (x,), _call_pos(name))
+
+
+def _one_by_one(name, x):
+    """Magma's error for a vector (a matrix of one row) or matrix that isn't square, where `name` compares with the identity."""
+    m, n = (1, len(x.v if isinstance(x, _MFFVec) else x)) if isinstance(x, (_MVector, _MFFVec)) else (x.nrows(), x.ncols())
+    if m != n:
+        raise MagmaError("Argument 1 is not square", "'%s'" % name, True, _call_pos(name))
 
 
 def IsOne(x):
@@ -12659,6 +12687,15 @@ def IsOne(x):
         return len(x.cs) == 1 and x.cs[0] == 1
     if isinstance(x, _MResElt):
         return x.v == 1 % x.R.m
+    if isinstance(x, (_MVector, _MFFVec, _smat.Matrix, _MFFMat)):
+        _one_by_one("IsOne", x)
+        if isinstance(x, _MFFMat):
+            return x.M == x.M ** 0
+        if isinstance(x, (_MVector, _MFFVec)):
+            return (x.v if isinstance(x, _MFFVec) else x)[0] == 1
+    if isinstance(x, (MSeq, MRange)):
+        raise _bad_types("IsOne", (x,), _call_pos("IsOne"))
+    _elements_only("IsOne", x)
     return x == 1
 
 
@@ -16933,10 +16970,9 @@ _FF_SIGS = {
     "InsertBlock": lambda a: len(a) == 4 and _M2(a[:2]),
     "Roots": lambda a: (1 <= len(a) <= 2 and isinstance(a[0], _MFFPoly) and (len(a) == 1 or _held(1) is None)) or None,
     "Quotrem": _ff_poly_or_scalars, "Resultant": lambda a: len(a) == 2 and _ff_poly_or_scalars(a),
-    # (of a matrix, or of a sequence of them, Magma has these: refused in words)
     "IsMinusOne": _P1,
-    "IsZero": lambda a: _P1(a) or (None if any(isinstance(x, _FFLIN + (MSeq, MTuple)) for x in a) else False),
-    "IsOne": lambda a: _P1(a) or (None if any(isinstance(x, _FFLIN + (MSeq, MTuple)) for x in a) else False),
+    "IsZero": lambda a: _P1(a) or len(a) == 1 and isinstance(a[0], _FFLIN + (MSeq,)),
+    "IsOne": lambda a: _P1(a) or len(a) == 1 and isinstance(a[0], _FFLIN),
     "Characteristic": lambda a: (len(a) == 1 and isinstance(a[0], _MFFPolyRing)) or None,
     "FieldOfFractions": lambda a: len(a) == 1 and isinstance(a[0], _MFFPolyRing),
     "AssignNames": lambda a: len(a) == 2 and isinstance(a[0], _MFFPolyRing),

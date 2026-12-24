@@ -5,7 +5,7 @@ without one does not hold it."""
 
 from _magma import (MRange, MSeq, MSet, MagmaError, Parent, _Fraction, _MFFMat, _MFFMatSpace, _MFinField,
                     _MMatrix, _MModMat, _NOINF, _QQ, _UNDEF, _UNIVERSE_FAIL, _ZZ, _admit_matrix_lifts,
-                    _as_inferred, _cmpeq, _collection_universe, _common_algebra, _ffm_like, _ffm_scalar,
+                    _as_inferred, _cmpeq, _collection_universe, _common_algebra, _ff_into, _ffm_like, _ffm_scalar,
                     _ffwrap, _first_defined, _fixed_universe, _int, _is_ff, _is_matrix_algebra, _key, _m_num,
                     _matrix_algebra, _matrix_coerce, _matrix_space_data, _members, _provenance, _sa,
                     _set_kind, _smat)
@@ -190,7 +190,7 @@ def order(a, b):
     return (u > v) - (u < v)
 
 
-def contains(x, s, U):
+def contains(x, s, U, op="in", pos=None):
     """x in s, a sequence or set over the matrix space U: x a scalar or a
     matrix.  None where the elements are compared as they are."""
     if _int(x) or _is_ff(x):
@@ -211,6 +211,21 @@ def contains(x, s, U):
                 y = _matrix_coerce(U, x) if x.base_ring() is _sa.ZZ and not isinstance(x, _MModMat) else None
             if y is not None:
                 return y in s if isinstance(s, MSet) else any(_cmpeq(y, z) for z in s)
+    if isinstance(U, _MFFMatSpace) and isinstance(x, _MFFMat):
+        # (over two fields of one characteristic: x's entries go into the
+        # collection's field by value, and a matrix that doesn't go in is not
+        # there, as Magma: F.1 of GF(9) is in no collection over GF(3))
+        F, m, n = _matrix_space_data(U)
+        if x.F is not F and (x.nrows(), x.ncols()) == (m, n):
+            if x.F.p != F.p:
+                raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
+            rows, paid = [], [0]
+            for row in x.M._rows:
+                rows.append([_ff_into(F, v, paid) for v in row])
+                if any(v is None for v in rows[-1]):
+                    return False
+            y = _MFFMat(F, type(x.M)(F.K, rows))
+            return y in s if isinstance(s, MSet) else any(_cmpeq(y, z) for z in s)
     return None
 
 
