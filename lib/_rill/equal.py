@@ -40,8 +40,8 @@ Memory (design section 8.5): the comparisons stream over the vectors without cop
 are reserved before they are built.
 """
 
+import itertools
 import math
-from itertools import islice
 
 from . import fmt, mem
 from .eval import NotSupported, RError
@@ -354,7 +354,7 @@ def _identical(x, y):
         if not todo:
             if not later:
                 return True
-            todo.extend(islice(later[-1][1], _BLOCK))
+            todo.extend(itertools.islice(later[-1][1], _BLOCK))
             if todo:
                 todo.reverse()
             else:
