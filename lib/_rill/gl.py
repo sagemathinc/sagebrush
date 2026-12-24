@@ -198,12 +198,18 @@ def _gl(sess, call, args):
     size = _whole(size, "a length")
     # (without levels k isn't used)
     group = _whole(y, "k", LARGEST_K) if count else 0
-    levels = None
+    levels, texts = None, 0
     if "labels" in given:
         labels = yield from value(given["labels"], "gl")
-        # (the strings, and the set that finds a repeated one)
-        with mem.reserve(2 * len(getattr(labels, "data", ())), "character",
-                         extra_bytes=mem.text_extra(labels) if isinstance(labels, RVector) else 0):
+        # (the strings, and the set that finds a repeated one; the texts made from other values are kept)
+        m, made = len(getattr(labels, "data", ())), 0
+        if isinstance(labels, RVector):
+            texts = mem.text_extra(labels)
+        elif isinstance(labels, (RList, RExpr, Lang)):
+            from .listops import text_room
+            texts, made = text_room(labels)
+            m = 1 + len(labels.args) if isinstance(labels, Lang) else m
+        with mem.reserve(2 * m, "character", extra_bytes=texts + made):
             levels = list(_levels(sess, labels, call))
             _refuse_repeated(levels, call)
     ordered = "ordered" in given and _ordered((yield from value(given["ordered"], "gl")), call)
@@ -218,7 +224,7 @@ def _gl(sess, call, args):
     parts.sort(reverse=True)
     # (a code's integer is made once and shared by its elements, which hold references; an integer in a list takes 40
     # bytes on the host, more than mem.ELEMENT_BYTES has for an R integer, so these are reserved as doubles)
-    with mem.reserve(*parts[0], parts[1], (used, "double")):
+    with mem.reserve(*parts[0], parts[1], (used, "double"), extra_bytes=texts):
         if levels is None:
             levels = [str(j) for j in range(1, count + 1)]     # [labels-default]
         code = list(range(1, used + 1))

@@ -174,11 +174,9 @@ def _reservation(n, x, levels, labels, exclude):
             else:
                 held += 32 * m
         elif isinstance(v, (RList, RExpr, Lang)):
-            from .listops import _room
-            data = v.data if not isinstance(v, Lang) else ()
+            from .listops import text_room
             tables.append(m)
-            held += m * mem.ELEMENT_BYTES["character"] + (
-                _room(v, True) if any(len(getattr(e, "data", "")) != 1 for e in data) else 0)
+            held += m * mem.ELEMENT_BYTES["character"] + sum(text_room(v))
     # (the levels, repeated ones too: lists of them, of their labels, and the tables of codes, places and own levels)
     k = d[id(x)] if own else _count(levels)
     # (a label for each level, or one that is numbered)
@@ -213,8 +211,8 @@ def _label_bytes(v):
         from .listops import strings_of
         texts = strings_of(v)
     elif isinstance(v, RList):
-        from .listops import _room
-        return _room(v, True)
+        from .listops import text_room
+        return text_room(v)[0]
     else:
         return mem.ELEMENT_BYTES["character"] + mem.text_extra(v) if isinstance(v, RVector) else 0
     return max((len(t) if t.isascii() else 4 * len(t) for t in texts if t is not None), default=0)

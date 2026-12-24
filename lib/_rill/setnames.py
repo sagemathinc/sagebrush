@@ -3,9 +3,15 @@
 In every recorded case of R 4.5.3 the value is the one names<- gives, so assign.names_assign makes it; here are the
 default of object, and the values that names<- finds without names.  The names in brackets are recorded cases.
 """
+from . import mem
 from .assign import names_assign
 from .eval import NotSupported, RError
 from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RVector, Sym
+
+
+def _made_text(nm):
+    """Whether nm is a list, an expression vector or a formula, whose parts are written as text."""
+    return isinstance(nm, (RExpr, RList)) or isinstance(nm, Lang) and isinstance(nm.fn, Sym) and nm.fn.name == "~"
 
 
 def _as_names(nm):
@@ -14,7 +20,7 @@ def _as_names(nm):
         # [nm-types-language]
         kind = "closure" if isinstance(nm, RClosure) else "environment"
         raise RError("cannot coerce type '%s' to vector of type 'character'" % kind)
-    if isinstance(nm, (RExpr, RList)) or isinstance(nm, Lang) and isinstance(nm.fn, Sym) and nm.fn.name == "~":
+    if _made_text(nm):
         # (the parts of a formula or an expression vector as text [nm-types-language, nm-types-19])
         from .listops import strings_of
         return RVector("character", strings_of(nm))
@@ -41,7 +47,12 @@ def set_names(sess, call, args):
     if isinstance(x, Lang):
         raise NotSupported("setNames() of a call")
     # (names<-'s errors come without a call: rill-tests/vec/test_10.R setnames-4)
-    return names_assign(sess, None, [("x", x), ("value", _as_names(nm))])
+    if not _made_text(nm):
+        return names_assign(sess, None, [("x", x), ("value", _as_names(nm))])
+    from .listops import text_room
+    # (the names' text stays while the value is made)
+    with mem.hold(sum(text_room(nm))):
+        return names_assign(sess, None, [("x", x), ("value", _as_names(nm))])
 
 
 ENTRIES = {"setNames": set_names}

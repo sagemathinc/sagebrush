@@ -1459,7 +1459,12 @@ for before, code in [
         ('d <- as.Date(setNames(1:4000, paste0("n", 1:4000)))', 'x <- as.list(d)'),
         ('d <- 1:40000', 'x <- as.list(d)'),
         ('d <- list(1:40000, 1:40000)', 'x <- duplicated(d)'),
-        ('d <- list(1:40000 + 0.5)', 'x <- as.character(d)')]:
+        ('d <- list(1:40000 + 0.5)', 'x <- as.character(d)'),
+        # (one element that is itself a list: its text counts, not its length)
+        ('d <- list(list(rep(strrep("x", 200), 5000)))', 'x <- as.character(d)'),
+        ('d <- list(data.frame(a = rep(strrep("x", 200), 5000)))', 'x <- setNames(1, d)'),
+        ('d <- list(data.frame(a = rep(strrep("x", 200), 5000)))', 'x <- gl(1, 1, labels = d)'),
+        ('d <- 1; for (i in 1:6000) d <- list(d)', 'x <- as.character(d)')]:
     # (run once unmeasured: a module's first use is no part of it)
     run(before)
     run(code)
@@ -1487,7 +1492,7 @@ print(json.dumps(out))
   const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stderr);
   const got = Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!));
-  assert.equal(got.length, 8);
+  assert.equal(got.length, 12);
   for (const [code, [peak, reserved, refused, built, open]] of got) {
     assert.ok(peak > 400000, `${code}: the measure saw the result (${peak})`);
     assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
