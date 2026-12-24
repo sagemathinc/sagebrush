@@ -7741,6 +7741,60 @@ print(json.dumps([out, at, past, kat, kpast]))
     1, "refused", 1, "refused"]);
 });
 
+// (use = "pairwise.complete.obs" works in two parts, the columns without a missing value and the other pairs: their
+// estimates are added, and a call over the minute is refused before either part computes anything)
+test("cor() of a matrix with some missing values is refused by the time of both its parts, before it computes", () => {
+  const got = py(`
+import json
+import _rill.stats as S
+from _rill.eval import NotSupported, Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+def run(code):
+    for e in parse(code):
+        s.evaluate(e)
+kernels = {n: getattr(S, n) for n in ("_correlations", "_pair_value", "_ranks")}
+def started(*a, **k):
+    raise ZeroDivisionError
+def begins(code):
+    """Whether the call gets as far as to compute."""
+    for n in kernels:
+        setattr(S, n, started)
+    try:
+        run(code)
+    except NotSupported:
+        return "refused"
+    except ZeroDivisionError:
+        return "computes"
+    finally:
+        for n, f in kernels.items():
+            setattr(S, n, f)
+out = []
+run("m <- matrix(1:1000000, 10000)")
+for k in (32, 33, 34, 40):
+    run("m[1, 1:%d] <- NA" % k)
+    out.append(begins('cor(m, use = "pairwise")'))
+run("x <- matrix(rep(1:2, 272500), 1000); x[1, 501:545] <- NA")
+out.append(begins('cor(x, use = "p")'))
+# (a small matrix computed at a limit of just its estimate, and refused just under it)
+run("d <- matrix((1:120 * 7) %% 31, 20); d[3, 5:6] <- NA")
+n, columns = 20, [[float(v) for v in s.globals["d"].data[j * 20:(j + 1) * 20]] for j in range(4)]
+for method, more in (("pearson", 0), ("spearman", 11 * n * S.PAIR_RANK_SECONDS), ("kendall", S._kendall_seconds(n, 21))):
+    part = columns if method == "pearson" else [S._ranks(c) for c in columns]
+    pairs = 21 if method == "kendall" else 11
+    whole = 0 if method == "kendall" else S._exact_seconds(n, 4, 10, max(S._exponents(c)[1] for c in part))
+    both = pairs * (S.PAIR_SECONDS + n * S.PAIR_NUMBER_SECONDS) + more + whole
+    for limit in (both * 1.0001, both * 0.9999):
+        S.EXACT_SECONDS = limit
+        out.append(begins('cor(d, use = "p", method = "%s")' % method))
+    S.EXACT_SECONDS = both * 1.0001
+    run('r <- cor(d, use = "p", method = "%s")' % method)
+    out.append(len(s.globals["r"].data))
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, ["computes", "refused", "refused", "refused", "refused", ...Array(3).fill(["computes", "refused", 36]).flat()]);
+});
+
 // (the checks for missing observations read a matrix's or data frame's storage in place: a 70,000-row or a
 // 70,000-column input, all NA or all complete, allocates nothing per row or per column, and 70,000 complete columns'
 // matrix is refused before it is made; measured with tracemalloc around cor's and cov's check alone)

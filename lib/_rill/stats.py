@@ -798,18 +798,25 @@ def _pairwise_matrix(sess, call, x, method, cor):
         whole = [not any(map(_missing, c)) for c in columns]
         out, constant = [None] * (nc * nc), 0
         good = [j for j in range(nc) if whole[j]] if method != "kendall" else []
+        k = len(good)
+        # (the time of both parts, the columns without a missing value and the other pairs, before either is computed)
+        left = nc * (nc + 1) // 2 - k * (k + 1) // 2
+        seconds = left * (PAIR_SECONDS + nr * PAIR_NUMBER_SECONDS) + (
+            _kendall_seconds(nr, left) if method == "kendall" else
+            left * nr * PAIR_RANK_SECONDS if method == "spearman" else 0)
+        if good and nr > 1:
+            # (the ranks' integers are as wide as the least and the greatest rank say, each the mean of its ties')
+            shapes = [_exponents([(c.count(min(c)) + 1) / 2, nr - (c.count(max(c)) - 1) / 2] if method == "spearman" else c)
+                      for c in (columns[j] for j in good)]
+            seconds += _exact_seconds(nr, k, k * (k + 1) // 2, max([s[1] for s in shapes if s], default=1))
+        _in_time("%s()" % ("cor" if cor else "cov"), seconds)
         if good:
             # (the columns without a missing value: the same rows for each pair of them)
-            k = len(good)
             values = _correlations([_ranks(columns[j]) if method == "spearman" else columns[j] for j in good], cor, True)
             for a, i in enumerate(good):
                 for b, j in enumerate(good):
                     out[i + j * nc] = values[a + b * k]
                     constant += a <= b and values[a + b * k] is None and nr > 1
-        left = nc * (nc + 1) // 2 - len(good) * (len(good) + 1) // 2
-        _in_time("%s()" % ("cor" if cor else "cov"), left * (PAIR_SECONDS + nr * PAIR_NUMBER_SECONDS) +
-                 (_kendall_seconds(nr, left) if method == "kendall" else
-                  left * nr * PAIR_RANK_SECONDS if method == "spearman" else 0))
         for i in range(nc):
             for j in range(i, nc):
                 if good and whole[i] and whole[j]:
