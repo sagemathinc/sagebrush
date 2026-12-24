@@ -3,7 +3,8 @@
 // emphasis), whatever Marked's own rules make of the text around it. They are found in one pass over the text, whose
 // tables hold only the places of delimiters: never a search of the rest of the text at each of them, nor a table as
 // long as the text. Where its blocks are (code, a list's items, a table's rows) is what Marked's own lexer says.
-import { Lexer, type Token, type Tokens } from "marked";
+import type { Token, Tokens } from "marked";
+import { newLexer } from "./markdown-lexer";
 
 /** What the pass reads: a string (the tests count the reads of one). */
 export type Source = Pick<string, "length" | "charCodeAt" | "indexOf" | "slice">;
@@ -327,7 +328,7 @@ const BLOCK = 0, ROW = 1, HARD_CELL = 2, MAYBE_CELL = 3, FENCED = 4, AS_WRITTEN 
 export function blocksOf(s: string): Numbers | null {
   if (!/\n|```|~~~| {4}|\t/.test(s)) return null;
   let tokens: Token[];
-  const lexer = new Lexer({ gfm: true, breaks: false });
+  const lexer = newLexer({ gfm: true, breaks: false });
   // (a second definition of a link has no token: here none is a second)
   lexer.tokens.links = new Proxy({}, { get: () => undefined });
   try { tokens = lexer.blockTokens(s, []); } catch { return null; }

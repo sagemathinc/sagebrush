@@ -1,0 +1,7 @@
+{
+ "lib/_matlab_fileio.py :: sscanf_ :: raise _err(\"Too many output arguments.\", \"MATLAB:maxlhs\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "matched text that refuses nothing of a cap: MATLAB's own output-arity error (MATLAB:maxlhs) for more than sscanf's four outputs"
+ }
+}

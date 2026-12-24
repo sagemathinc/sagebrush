@@ -1,0 +1,1705 @@
+x^2 + x & x^2 + x : 0
+x^2 + x & x + 1 : 0
+x^2 + x & x^2 + 3 : 12
+x^2 + x & x + 2 : 2
+x^2 + x & x^3 + x^2 + 1 : 1
+x^2 + x & 3 : 9
+x^2 + x & 1 : 1
+x^2 + x & 0 : 0
+x + 1 & x^2 + x : 0
+x + 1 & x + 1 : 0
+x + 1 & x^2 + 3 : 4
+x + 1 & x + 2 : 1
+x + 1 & x^3 + x^2 + 1 : 1
+x + 1 & 3 : 3
+x + 1 & 1 : 1
+x + 1 & 0 : 0
+x^2 + 3 & x^2 + x : 12
+x^2 + 3 & x + 1 : 4
+x^2 + 3 & x^2 + 3 : 0
+x^2 + 3 & x + 2 : 7
+x^2 + 3 & x^3 + x^2 + 1 : 31
+x^2 + 3 & 3 : 9
+x^2 + 3 & 1 : 1
+x^2 + 3 & 0 : 0
+x + 2 & x^2 + x : 2
+x + 2 & x + 1 : -1
+x + 2 & x^2 + 3 : 7
+x + 2 & x + 2 : 0
+x + 2 & x^3 + x^2 + 1 : -3
+x + 2 & 3 : 3
+x + 2 & 1 : 1
+x + 2 & 0 : 0
+x^3 + x^2 + 1 & x^2 + x : 1
+x^3 + x^2 + 1 & x + 1 : -1
+x^3 + x^2 + 1 & x^2 + 3 : 31
+x^3 + x^2 + 1 & x + 2 : 3
+x^3 + x^2 + 1 & x^3 + x^2 + 1 : 0
+x^3 + x^2 + 1 & 3 : 27
+x^3 + x^2 + 1 & 1 : 1
+x^3 + x^2 + 1 & 0 : 0
+3 & x^2 + x : 9
+3 & x + 1 : 3
+3 & x^2 + 3 : 9
+3 & x + 2 : 3
+3 & x^3 + x^2 + 1 : 27
+3 & 3 : 1
+3 & 1 : 1
+3 & 0 : 0
+1 & x^2 + x : 1
+1 & x + 1 : 1
+1 & x^2 + 3 : 1
+1 & x + 2 : 1
+1 & x^3 + x^2 + 1 : 1
+1 & 3 : 1
+1 & 1 : 1
+1 & 0 : 0
+0 & x^2 + x : 0
+0 & x + 1 : 0
+0 & x^2 + 3 : 0
+0 & x + 2 : 0
+0 & x^3 + x^2 + 1 : 0
+0 & 3 : 0
+0 & 1 : 0
+0 & 0 : 0
+('homogenize', x^2 + x + 1, 0) 3*x^2 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', x^2 + x + 1, 1) TypeError Variable index 1 must be < parent(self).ngens().
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', x^2 + x + 1, 'x') 3*x^2 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', x^2 + x + 1, 't') x^2 + x*t + t^2 | Multivariate Polynomial Ring in x, t over Rational Field
+('homogenize', x^2 + x + 1) x^2 + x*h + h^2 | Multivariate Polynomial Ring in x, h over Rational Field
+('homogenize', x^2 + 3*x, 0) 4*x^2 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', x^2 + 3*x, 1) TypeError Variable index 1 must be < parent(self).ngens().
+('homogenize', x^2 + 3*x, x) 4*x^2 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', x^2 + 3*x, x) 4*x^2 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', x^2 + 3*x, 'x') 4*x^2 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', x^2 + 3*x, 't') x^2 + 3*x*t | Multivariate Polynomial Ring in x, t over Rational Field
+('homogenize', x^2 + 3*x) x^2 + 3*x*h | Multivariate Polynomial Ring in x, h over Rational Field
+('homogenize', x^2 + x + 1, 0) 3*x^2 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', x^2 + x + 1, 1) TypeError Variable index 1 must be < parent(self).ngens().
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', x^2 + x + 1, 'x') 3*x^2 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', x^2 + x + 1, 't') x^2 + x*t + t^2 | Multivariate Polynomial Ring in x, t over Rational Field
+('homogenize', x^2 + x + 1) x^2 + x*h + h^2 | Multivariate Polynomial Ring in x, h over Rational Field
+('homogenize', x^2, 0) x^2 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', x^2, 1) x^2 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', x^2, x) x^2 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', x^2, x) x^2 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', x^2, 'x') x^2 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', x^2, 't') x^2 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', x^2) x^2 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', 3, 0) 3 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', 3, 1) 3 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', 3, x) 3 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', 3, x) 3 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', 3, 'x') 3 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', 3, 't') 3 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', 3) 3 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', 0, 0) 0 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', 0, 1) 0 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', 0, x) 0 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', 0, x) 0 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', 0, 'x') 0 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', 0, 't') 0 | Multivariate Polynomial Ring in x over Rational Field
+('homogenize', 0) 0 | Multivariate Polynomial Ring in x over Rational Field
+x^2 + y & x^2 + y : 0
+x^2 + y & x + 1 : y + 1
+x^2 + y & y^2 + 3 : y^4 + 6*y^2 + 9
+x^2 + y & y + 2 : y^2 + 4*y + 4
+x^2 + y & y^3 + y^2 + 1 : y^6 + 2*y^5 + y^4 + 2*y^3 + 2*y^2 + 1
+x^2 + y & 3 : 9
+x^2 + y & 1 : 1
+x^2 + y & 0 : 0
+x + 1 & x^2 + y : y + 1
+x + 1 & x + 1 : 0
+x + 1 & y^2 + 3 : y^2 + 3
+x + 1 & y + 2 : y + 2
+x + 1 & y^3 + y^2 + 1 : y^3 + y^2 + 1
+x + 1 & 3 : 3
+x + 1 & 1 : 1
+x + 1 & 0 : 0
+y^2 + 3 & x^2 + y : y^4 + 6*y^2 + 9
+y^2 + 3 & x + 1 : y^2 + 3
+y^2 + 3 & y^2 + 3 : 1
+y^2 + 3 & y + 2 : 1
+y^2 + 3 & y^3 + y^2 + 1 : 1
+y^2 + 3 & 3 : 1
+y^2 + 3 & 1 : 1
+y^2 + 3 & 0 : 0
+y + 2 & x^2 + y : y^2 + 4*y + 4
+y + 2 & x + 1 : y + 2
+y + 2 & y^2 + 3 : 1
+y + 2 & y + 2 : 1
+y + 2 & y^3 + y^2 + 1 : 1
+y + 2 & 3 : 1
+y + 2 & 1 : 1
+y + 2 & 0 : 0
+y^3 + y^2 + 1 & x^2 + y : y^6 + 2*y^5 + y^4 + 2*y^3 + 2*y^2 + 1
+y^3 + y^2 + 1 & x + 1 : y^3 + y^2 + 1
+y^3 + y^2 + 1 & y^2 + 3 : 1
+y^3 + y^2 + 1 & y + 2 : 1
+y^3 + y^2 + 1 & y^3 + y^2 + 1 : 1
+y^3 + y^2 + 1 & 3 : 1
+y^3 + y^2 + 1 & 1 : 1
+y^3 + y^2 + 1 & 0 : 0
+3 & x^2 + y : 9
+3 & x + 1 : 3
+3 & y^2 + 3 : 1
+3 & y + 2 : 1
+3 & y^3 + y^2 + 1 : 1
+3 & 3 : 1
+3 & 1 : 1
+3 & 0 : 0
+1 & x^2 + y : 1
+1 & x + 1 : 1
+1 & y^2 + 3 : 1
+1 & y + 2 : 1
+1 & y^3 + y^2 + 1 : 1
+1 & 3 : 1
+1 & 1 : 1
+1 & 0 : 0
+0 & x^2 + y : 0
+0 & x + 1 : 0
+0 & y^2 + 3 : 0
+0 & y + 2 : 0
+0 & y^3 + y^2 + 1 : 0
+0 & 3 : 0
+0 & 1 : 0
+0 & 0 : 0
+('homogenize', x^2 + y + 1, 0) 2*x^2 + x*y | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', x^2 + y + 1, 1) x^2 + 2*y^2 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', x^2 + y + 1, x) 2*x^2 + x*y | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', x^2 + y + 1, y) x^2 + 2*y^2 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', x^2 + y + 1, 'y') x^2 + 2*y^2 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', x^2 + y + 1, 't') x^2 + y*t + t^2 | Multivariate Polynomial Ring in x, y, t over Rational Field
+('homogenize', x^2 + y + 1) x^2 + y*h + h^2 | Multivariate Polynomial Ring in x, y, h over Rational Field
+('homogenize', y^2 + 3*x, 0) 3*x^2 + y^2 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', y^2 + 3*x, 1) 3*x*y + y^2 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', y^2 + 3*x, x) 3*x^2 + y^2 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', y^2 + 3*x, y) 3*x*y + y^2 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', y^2 + 3*x, 'y') 3*x*y + y^2 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', y^2 + 3*x, 't') y^2 + 3*x*t | Multivariate Polynomial Ring in x, y, t over Rational Field
+('homogenize', y^2 + 3*x) y^2 + 3*x*h | Multivariate Polynomial Ring in x, y, h over Rational Field
+('homogenize', x^2 + x + 1, 0) 3*x^2 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', x^2 + x + 1, 1) x^2 + x*y + y^2 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', x^2 + x + 1, y) x^2 + x*y + y^2 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', x^2 + x + 1, 'y') x^2 + x*y + y^2 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', x^2 + x + 1, 't') x^2 + x*t + t^2 | Multivariate Polynomial Ring in x, y, t over Rational Field
+('homogenize', x^2 + x + 1) x^2 + x*h + h^2 | Multivariate Polynomial Ring in x, y, h over Rational Field
+('homogenize', x*y, 0) x*y | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', x*y, 1) x*y | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', x*y, x) x*y | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', x*y, y) x*y | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', x*y, 'y') x*y | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', x*y, 't') x*y | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', x*y) x*y | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', 3, 0) 3 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', 3, 1) 3 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', 3, x) 3 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', 3, y) 3 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', 3, 'y') 3 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', 3, 't') 3 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', 3) 3 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', 0, 0) 0 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', 0, 1) 0 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', 0, x) 0 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', 0, y) 0 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', 0, 'y') 0 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', 0, 't') 0 | Multivariate Polynomial Ring in x, y over Rational Field
+('homogenize', 0) 0 | Multivariate Polynomial Ring in x, y over Rational Field
+y^2 + x & y^2 + x : 0
+y^2 + x & y + 1 : x + 1
+y^2 + x & x^2 + 3 : x^4 + 6*x^2 + 9
+y^2 + x & x + 2 : x^2 + 4*x + 4
+y^2 + x & x^3 + x^2 + 1 : x^6 + 2*x^5 + x^4 + 2*x^3 + 2*x^2 + 1
+y^2 + x & 3 : 9
+y^2 + x & 1 : 1
+y^2 + x & 0 : 0
+y + 1 & y^2 + x : x + 1
+y + 1 & y + 1 : 0
+y + 1 & x^2 + 3 : x^2 + 3
+y + 1 & x + 2 : x + 2
+y + 1 & x^3 + x^2 + 1 : x^3 + x^2 + 1
+y + 1 & 3 : 3
+y + 1 & 1 : 1
+y + 1 & 0 : 0
+x^2 + 3 & y^2 + x : x^4 + 6*x^2 + 9
+x^2 + 3 & y + 1 : x^2 + 3
+x^2 + 3 & x^2 + 3 : 1
+x^2 + 3 & x + 2 : 1
+x^2 + 3 & x^3 + x^2 + 1 : 1
+x^2 + 3 & 3 : 1
+x^2 + 3 & 1 : 1
+x^2 + 3 & 0 : 0
+x + 2 & y^2 + x : x^2 + 4*x + 4
+x + 2 & y + 1 : x + 2
+x + 2 & x^2 + 3 : 1
+x + 2 & x + 2 : 1
+x + 2 & x^3 + x^2 + 1 : 1
+x + 2 & 3 : 1
+x + 2 & 1 : 1
+x + 2 & 0 : 0
+x^3 + x^2 + 1 & y^2 + x : x^6 + 2*x^5 + x^4 + 2*x^3 + 2*x^2 + 1
+x^3 + x^2 + 1 & y + 1 : x^3 + x^2 + 1
+x^3 + x^2 + 1 & x^2 + 3 : 1
+x^3 + x^2 + 1 & x + 2 : 1
+x^3 + x^2 + 1 & x^3 + x^2 + 1 : 1
+x^3 + x^2 + 1 & 3 : 1
+x^3 + x^2 + 1 & 1 : 1
+x^3 + x^2 + 1 & 0 : 0
+3 & y^2 + x : 9
+3 & y + 1 : 3
+3 & x^2 + 3 : 1
+3 & x + 2 : 1
+3 & x^3 + x^2 + 1 : 1
+3 & 3 : 1
+3 & 1 : 1
+3 & 0 : 0
+1 & y^2 + x : 1
+1 & y + 1 : 1
+1 & x^2 + 3 : 1
+1 & x + 2 : 1
+1 & x^3 + x^2 + 1 : 1
+1 & 3 : 1
+1 & 1 : 1
+1 & 0 : 0
+0 & y^2 + x : 0
+0 & y + 1 : 0
+0 & x^2 + 3 : 0
+0 & x + 2 : 0
+0 & x^3 + x^2 + 1 : 0
+0 & 3 : 0
+0 & 1 : 0
+0 & 0 : 0
+('homogenize', y^2 + x + 1, 0) 2*y^2 + y*x | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', y^2 + x + 1, 1) y^2 + 2*x^2 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', y^2 + x + 1, y) 2*y^2 + y*x | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', y^2 + x + 1, x) y^2 + 2*x^2 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', y^2 + x + 1, 'x') y^2 + 2*x^2 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', y^2 + x + 1, 't') y^2 + x*t + t^2 | Multivariate Polynomial Ring in y, x, t over Rational Field
+('homogenize', y^2 + x + 1) y^2 + x*h + h^2 | Multivariate Polynomial Ring in y, x, h over Rational Field
+('homogenize', x^2 + 3*y, 0) 3*y^2 + x^2 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', x^2 + 3*y, 1) 3*y*x + x^2 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', x^2 + 3*y, y) 3*y^2 + x^2 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', x^2 + 3*y, x) 3*y*x + x^2 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', x^2 + 3*y, 'x') 3*y*x + x^2 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', x^2 + 3*y, 't') x^2 + 3*y*t | Multivariate Polynomial Ring in y, x, t over Rational Field
+('homogenize', x^2 + 3*y) x^2 + 3*y*h | Multivariate Polynomial Ring in y, x, h over Rational Field
+('homogenize', y^2 + y + 1, 0) 3*y^2 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', y^2 + y + 1, 1) y^2 + y*x + x^2 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', y^2 + y + 1, y) 3*y^2 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', y^2 + y + 1, x) y^2 + y*x + x^2 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', y^2 + y + 1, 'x') y^2 + y*x + x^2 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', y^2 + y + 1, 't') y^2 + y*t + t^2 | Multivariate Polynomial Ring in y, x, t over Rational Field
+('homogenize', y^2 + y + 1) y^2 + y*h + h^2 | Multivariate Polynomial Ring in y, x, h over Rational Field
+('homogenize', y*x, 0) y*x | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', y*x, 1) y*x | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', y*x, y) y*x | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', y*x, x) y*x | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', y*x, 'x') y*x | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', y*x, 't') y*x | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', y*x) y*x | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', 3, 0) 3 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', 3, 1) 3 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', 3, y) 3 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', 3, x) 3 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', 3, 'x') 3 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', 3, 't') 3 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', 3) 3 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', 0, 0) 0 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', 0, 1) 0 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', 0, y) 0 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', 0, x) 0 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', 0, 'x') 0 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', 0, 't') 0 | Multivariate Polynomial Ring in y, x over Rational Field
+('homogenize', 0) 0 | Multivariate Polynomial Ring in y, x over Rational Field
+x^2 + z & x^2 + z : 0
+x^2 + z & x + 1 : z + 1
+x^2 + z & z^2 + 3 : z^4 + 6*z^2 + 9
+x^2 + z & z + 2 : z^2 + 4*z + 4
+x^2 + z & y^3 + y*z + 1 : y^6 + 2*y^4*z + y^2*z^2 + 2*y^3 + 2*y*z + 1
+x^2 + z & 3 : 9
+x^2 + z & 1 : 1
+x^2 + z & 0 : 0
+x + 1 & x^2 + z : z + 1
+x + 1 & x + 1 : 0
+x + 1 & z^2 + 3 : z^2 + 3
+x + 1 & z + 2 : z + 2
+x + 1 & y^3 + y*z + 1 : y^3 + y*z + 1
+x + 1 & 3 : 3
+x + 1 & 1 : 1
+x + 1 & 0 : 0
+z^2 + 3 & x^2 + z : z^4 + 6*z^2 + 9
+z^2 + 3 & x + 1 : z^2 + 3
+z^2 + 3 & z^2 + 3 : 1
+z^2 + 3 & z + 2 : 1
+z^2 + 3 & y^3 + y*z + 1 : 1
+z^2 + 3 & 3 : 1
+z^2 + 3 & 1 : 1
+z^2 + 3 & 0 : 0
+z + 2 & x^2 + z : z^2 + 4*z + 4
+z + 2 & x + 1 : z + 2
+z + 2 & z^2 + 3 : 1
+z + 2 & z + 2 : 1
+z + 2 & y^3 + y*z + 1 : 1
+z + 2 & 3 : 1
+z + 2 & 1 : 1
+z + 2 & 0 : 0
+y^3 + y*z + 1 & x^2 + z : y^6 + 2*y^4*z + y^2*z^2 + 2*y^3 + 2*y*z + 1
+y^3 + y*z + 1 & x + 1 : y^3 + y*z + 1
+y^3 + y*z + 1 & z^2 + 3 : 1
+y^3 + y*z + 1 & z + 2 : 1
+y^3 + y*z + 1 & y^3 + y*z + 1 : 1
+y^3 + y*z + 1 & 3 : 1
+y^3 + y*z + 1 & 1 : 1
+y^3 + y*z + 1 & 0 : 0
+3 & x^2 + z : 9
+3 & x + 1 : 3
+3 & z^2 + 3 : 1
+3 & z + 2 : 1
+3 & y^3 + y*z + 1 : 1
+3 & 3 : 1
+3 & 1 : 1
+3 & 0 : 0
+1 & x^2 + z : 1
+1 & x + 1 : 1
+1 & z^2 + 3 : 1
+1 & z + 2 : 1
+1 & y^3 + y*z + 1 : 1
+1 & 3 : 1
+1 & 1 : 1
+1 & 0 : 0
+0 & x^2 + z : 0
+0 & x + 1 : 0
+0 & z^2 + 3 : 0
+0 & z + 2 : 0
+0 & y^3 + y*z + 1 : 0
+0 & 3 : 0
+0 & 1 : 0
+0 & 0 : 0
+('homogenize', x^2 + z + 1, 0) 2*x^2 + x*z | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', x^2 + z + 1, 1) x^2 + y^2 + y*z | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', x^2 + z + 1, x) 2*x^2 + x*z | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', x^2 + z + 1, z) x^2 + 2*z^2 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', x^2 + z + 1, 'z') x^2 + 2*z^2 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', x^2 + z + 1, 't') x^2 + z*t + t^2 | Multivariate Polynomial Ring in x, y, z, t over Rational Field
+('homogenize', x^2 + z + 1) x^2 + z*h + h^2 | Multivariate Polynomial Ring in x, y, z, h over Rational Field
+('homogenize', z^2 + 3*x, 0) 3*x^2 + z^2 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', z^2 + 3*x, 1) 3*x*y + z^2 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', z^2 + 3*x, x) 3*x^2 + z^2 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', z^2 + 3*x, z) 3*x*z + z^2 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', z^2 + 3*x, 'z') 3*x*z + z^2 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', z^2 + 3*x, 't') z^2 + 3*x*t | Multivariate Polynomial Ring in x, y, z, t over Rational Field
+('homogenize', z^2 + 3*x) z^2 + 3*x*h | Multivariate Polynomial Ring in x, y, z, h over Rational Field
+('homogenize', x^2 + x + 1, 0) 3*x^2 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', x^2 + x + 1, 1) x^2 + x*y + y^2 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', x^2 + x + 1, z) x^2 + x*z + z^2 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', x^2 + x + 1, 'z') x^2 + x*z + z^2 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', x^2 + x + 1, 't') x^2 + x*t + t^2 | Multivariate Polynomial Ring in x, y, z, t over Rational Field
+('homogenize', x^2 + x + 1) x^2 + x*h + h^2 | Multivariate Polynomial Ring in x, y, z, h over Rational Field
+('homogenize', x*z, 0) x*z | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', x*z, 1) x*z | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', x*z, x) x*z | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', x*z, z) x*z | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', x*z, 'z') x*z | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', x*z, 't') x*z | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', x*z) x*z | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', 3, 0) 3 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', 3, 1) 3 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', 3, x) 3 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', 3, z) 3 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', 3, 'z') 3 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', 3, 't') 3 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', 3) 3 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', 0, 0) 0 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', 0, 1) 0 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', 0, x) 0 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', 0, z) 0 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', 0, 'z') 0 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', 0, 't') 0 | Multivariate Polynomial Ring in x, y, z over Rational Field
+('homogenize', 0) 0 | Multivariate Polynomial Ring in x, y, z over Rational Field
+x^2 + x & x^2 + x : 0
+x^2 + x & x + 1 : 0
+x^2 + x & x^2 + 3 : 12
+x^2 + x & x + 2 : 2
+x^2 + x & x^3 + x^2 + 1 : 1
+x^2 + x & 3 : 9
+x^2 + x & 1 : 1
+x^2 + x & 0 : 0
+x + 1 & x^2 + x : 0
+x + 1 & x + 1 : 0
+x + 1 & x^2 + 3 : 4
+x + 1 & x + 2 : 1
+x + 1 & x^3 + x^2 + 1 : 1
+x + 1 & 3 : 3
+x + 1 & 1 : 1
+x + 1 & 0 : 0
+x^2 + 3 & x^2 + x : 12
+x^2 + 3 & x + 1 : 4
+x^2 + 3 & x^2 + 3 : 0
+x^2 + 3 & x + 2 : 7
+x^2 + 3 & x^3 + x^2 + 1 : 31
+x^2 + 3 & 3 : 9
+x^2 + 3 & 1 : 1
+x^2 + 3 & 0 : 0
+x + 2 & x^2 + x : 2
+x + 2 & x + 1 : -1
+x + 2 & x^2 + 3 : 7
+x + 2 & x + 2 : 0
+x + 2 & x^3 + x^2 + 1 : -3
+x + 2 & 3 : 3
+x + 2 & 1 : 1
+x + 2 & 0 : 0
+x^3 + x^2 + 1 & x^2 + x : 1
+x^3 + x^2 + 1 & x + 1 : -1
+x^3 + x^2 + 1 & x^2 + 3 : 31
+x^3 + x^2 + 1 & x + 2 : 3
+x^3 + x^2 + 1 & x^3 + x^2 + 1 : 0
+x^3 + x^2 + 1 & 3 : 27
+x^3 + x^2 + 1 & 1 : 1
+x^3 + x^2 + 1 & 0 : 0
+3 & x^2 + x : 9
+3 & x + 1 : 3
+3 & x^2 + 3 : 9
+3 & x + 2 : 3
+3 & x^3 + x^2 + 1 : 27
+3 & 3 : 1
+3 & 1 : 1
+3 & 0 : 0
+1 & x^2 + x : 1
+1 & x + 1 : 1
+1 & x^2 + 3 : 1
+1 & x + 2 : 1
+1 & x^3 + x^2 + 1 : 1
+1 & 3 : 1
+1 & 1 : 1
+1 & 0 : 0
+0 & x^2 + x : 0
+0 & x + 1 : 0
+0 & x^2 + 3 : 0
+0 & x + 2 : 0
+0 & x^3 + x^2 + 1 : 0
+0 & 3 : 0
+0 & 1 : 0
+0 & 0 : 0
+('homogenize', x^2 + x + 1, 0) 3*x^2 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', x^2 + x + 1, 1) TypeError Variable index 1 must be < parent(self).ngens().
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', x^2 + x + 1, 'x') 3*x^2 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', x^2 + x + 1, 't') x^2 + x*t + t^2 | Multivariate Polynomial Ring in x, t over Integer Ring
+('homogenize', x^2 + x + 1) x^2 + x*h + h^2 | Multivariate Polynomial Ring in x, h over Integer Ring
+('homogenize', x^2 + 3*x, 0) 4*x^2 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', x^2 + 3*x, 1) TypeError Variable index 1 must be < parent(self).ngens().
+('homogenize', x^2 + 3*x, x) 4*x^2 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', x^2 + 3*x, x) 4*x^2 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', x^2 + 3*x, 'x') 4*x^2 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', x^2 + 3*x, 't') x^2 + 3*x*t | Multivariate Polynomial Ring in x, t over Integer Ring
+('homogenize', x^2 + 3*x) x^2 + 3*x*h | Multivariate Polynomial Ring in x, h over Integer Ring
+('homogenize', x^2 + x + 1, 0) 3*x^2 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', x^2 + x + 1, 1) TypeError Variable index 1 must be < parent(self).ngens().
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', x^2 + x + 1, 'x') 3*x^2 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', x^2 + x + 1, 't') x^2 + x*t + t^2 | Multivariate Polynomial Ring in x, t over Integer Ring
+('homogenize', x^2 + x + 1) x^2 + x*h + h^2 | Multivariate Polynomial Ring in x, h over Integer Ring
+('homogenize', x^2, 0) x^2 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', x^2, 1) x^2 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', x^2, x) x^2 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', x^2, x) x^2 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', x^2, 'x') x^2 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', x^2, 't') x^2 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', x^2) x^2 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', 3, 0) 3 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', 3, 1) 3 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', 3, x) 3 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', 3, x) 3 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', 3, 'x') 3 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', 3, 't') 3 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', 3) 3 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', 0, 0) 0 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', 0, 1) 0 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', 0, x) 0 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', 0, x) 0 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', 0, 'x') 0 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', 0, 't') 0 | Multivariate Polynomial Ring in x over Integer Ring
+('homogenize', 0) 0 | Multivariate Polynomial Ring in x over Integer Ring
+x^2 + y & x^2 + y : 0
+x^2 + y & x + 1 : y + 1
+x^2 + y & y^2 + 3 : y^4 + 6*y^2 + 9
+x^2 + y & y + 2 : y^2 + 4*y + 4
+x^2 + y & y^3 + y^2 + 1 : y^6 + 2*y^5 + y^4 + 2*y^3 + 2*y^2 + 1
+x^2 + y & 3 : 9
+x^2 + y & 1 : 1
+x^2 + y & 0 : 0
+x + 1 & x^2 + y : y + 1
+x + 1 & x + 1 : 0
+x + 1 & y^2 + 3 : y^2 + 3
+x + 1 & y + 2 : y + 2
+x + 1 & y^3 + y^2 + 1 : y^3 + y^2 + 1
+x + 1 & 3 : 3
+x + 1 & 1 : 1
+x + 1 & 0 : 0
+y^2 + 3 & x^2 + y : y^4 + 6*y^2 + 9
+y^2 + 3 & x + 1 : y^2 + 3
+y^2 + 3 & y^2 + 3 : 1
+y^2 + 3 & y + 2 : 1
+y^2 + 3 & y^3 + y^2 + 1 : 1
+y^2 + 3 & 3 : 1
+y^2 + 3 & 1 : 1
+y^2 + 3 & 0 : 0
+y + 2 & x^2 + y : y^2 + 4*y + 4
+y + 2 & x + 1 : y + 2
+y + 2 & y^2 + 3 : 1
+y + 2 & y + 2 : 1
+y + 2 & y^3 + y^2 + 1 : 1
+y + 2 & 3 : 1
+y + 2 & 1 : 1
+y + 2 & 0 : 0
+y^3 + y^2 + 1 & x^2 + y : y^6 + 2*y^5 + y^4 + 2*y^3 + 2*y^2 + 1
+y^3 + y^2 + 1 & x + 1 : y^3 + y^2 + 1
+y^3 + y^2 + 1 & y^2 + 3 : 1
+y^3 + y^2 + 1 & y + 2 : 1
+y^3 + y^2 + 1 & y^3 + y^2 + 1 : 1
+y^3 + y^2 + 1 & 3 : 1
+y^3 + y^2 + 1 & 1 : 1
+y^3 + y^2 + 1 & 0 : 0
+3 & x^2 + y : 9
+3 & x + 1 : 3
+3 & y^2 + 3 : 1
+3 & y + 2 : 1
+3 & y^3 + y^2 + 1 : 1
+3 & 3 : 1
+3 & 1 : 1
+3 & 0 : 0
+1 & x^2 + y : 1
+1 & x + 1 : 1
+1 & y^2 + 3 : 1
+1 & y + 2 : 1
+1 & y^3 + y^2 + 1 : 1
+1 & 3 : 1
+1 & 1 : 1
+1 & 0 : 0
+0 & x^2 + y : 0
+0 & x + 1 : 0
+0 & y^2 + 3 : 0
+0 & y + 2 : 0
+0 & y^3 + y^2 + 1 : 0
+0 & 3 : 0
+0 & 1 : 0
+0 & 0 : 0
+('homogenize', x^2 + y + 1, 0) 2*x^2 + x*y | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', x^2 + y + 1, 1) x^2 + 2*y^2 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', x^2 + y + 1, x) 2*x^2 + x*y | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', x^2 + y + 1, y) x^2 + 2*y^2 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', x^2 + y + 1, 'y') x^2 + 2*y^2 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', x^2 + y + 1, 't') x^2 + y*t + t^2 | Multivariate Polynomial Ring in x, y, t over Integer Ring
+('homogenize', x^2 + y + 1) x^2 + y*h + h^2 | Multivariate Polynomial Ring in x, y, h over Integer Ring
+('homogenize', y^2 + 3*x, 0) 3*x^2 + y^2 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', y^2 + 3*x, 1) 3*x*y + y^2 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', y^2 + 3*x, x) 3*x^2 + y^2 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', y^2 + 3*x, y) 3*x*y + y^2 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', y^2 + 3*x, 'y') 3*x*y + y^2 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', y^2 + 3*x, 't') y^2 + 3*x*t | Multivariate Polynomial Ring in x, y, t over Integer Ring
+('homogenize', y^2 + 3*x) y^2 + 3*x*h | Multivariate Polynomial Ring in x, y, h over Integer Ring
+('homogenize', x^2 + x + 1, 0) 3*x^2 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', x^2 + x + 1, 1) x^2 + x*y + y^2 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', x^2 + x + 1, y) x^2 + x*y + y^2 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', x^2 + x + 1, 'y') x^2 + x*y + y^2 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', x^2 + x + 1, 't') x^2 + x*t + t^2 | Multivariate Polynomial Ring in x, y, t over Integer Ring
+('homogenize', x^2 + x + 1) x^2 + x*h + h^2 | Multivariate Polynomial Ring in x, y, h over Integer Ring
+('homogenize', x*y, 0) x*y | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', x*y, 1) x*y | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', x*y, x) x*y | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', x*y, y) x*y | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', x*y, 'y') x*y | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', x*y, 't') x*y | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', x*y) x*y | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', 3, 0) 3 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', 3, 1) 3 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', 3, x) 3 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', 3, y) 3 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', 3, 'y') 3 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', 3, 't') 3 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', 3) 3 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', 0, 0) 0 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', 0, 1) 0 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', 0, x) 0 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', 0, y) 0 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', 0, 'y') 0 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', 0, 't') 0 | Multivariate Polynomial Ring in x, y over Integer Ring
+('homogenize', 0) 0 | Multivariate Polynomial Ring in x, y over Integer Ring
+y^2 + x & y^2 + x : 0
+y^2 + x & y + 1 : x + 1
+y^2 + x & x^2 + 3 : x^4 + 6*x^2 + 9
+y^2 + x & x + 2 : x^2 + 4*x + 4
+y^2 + x & x^3 + x^2 + 1 : x^6 + 2*x^5 + x^4 + 2*x^3 + 2*x^2 + 1
+y^2 + x & 3 : 9
+y^2 + x & 1 : 1
+y^2 + x & 0 : 0
+y + 1 & y^2 + x : x + 1
+y + 1 & y + 1 : 0
+y + 1 & x^2 + 3 : x^2 + 3
+y + 1 & x + 2 : x + 2
+y + 1 & x^3 + x^2 + 1 : x^3 + x^2 + 1
+y + 1 & 3 : 3
+y + 1 & 1 : 1
+y + 1 & 0 : 0
+x^2 + 3 & y^2 + x : x^4 + 6*x^2 + 9
+x^2 + 3 & y + 1 : x^2 + 3
+x^2 + 3 & x^2 + 3 : 1
+x^2 + 3 & x + 2 : 1
+x^2 + 3 & x^3 + x^2 + 1 : 1
+x^2 + 3 & 3 : 1
+x^2 + 3 & 1 : 1
+x^2 + 3 & 0 : 0
+x + 2 & y^2 + x : x^2 + 4*x + 4
+x + 2 & y + 1 : x + 2
+x + 2 & x^2 + 3 : 1
+x + 2 & x + 2 : 1
+x + 2 & x^3 + x^2 + 1 : 1
+x + 2 & 3 : 1
+x + 2 & 1 : 1
+x + 2 & 0 : 0
+x^3 + x^2 + 1 & y^2 + x : x^6 + 2*x^5 + x^4 + 2*x^3 + 2*x^2 + 1
+x^3 + x^2 + 1 & y + 1 : x^3 + x^2 + 1
+x^3 + x^2 + 1 & x^2 + 3 : 1
+x^3 + x^2 + 1 & x + 2 : 1
+x^3 + x^2 + 1 & x^3 + x^2 + 1 : 1
+x^3 + x^2 + 1 & 3 : 1
+x^3 + x^2 + 1 & 1 : 1
+x^3 + x^2 + 1 & 0 : 0
+3 & y^2 + x : 9
+3 & y + 1 : 3
+3 & x^2 + 3 : 1
+3 & x + 2 : 1
+3 & x^3 + x^2 + 1 : 1
+3 & 3 : 1
+3 & 1 : 1
+3 & 0 : 0
+1 & y^2 + x : 1
+1 & y + 1 : 1
+1 & x^2 + 3 : 1
+1 & x + 2 : 1
+1 & x^3 + x^2 + 1 : 1
+1 & 3 : 1
+1 & 1 : 1
+1 & 0 : 0
+0 & y^2 + x : 0
+0 & y + 1 : 0
+0 & x^2 + 3 : 0
+0 & x + 2 : 0
+0 & x^3 + x^2 + 1 : 0
+0 & 3 : 0
+0 & 1 : 0
+0 & 0 : 0
+('homogenize', y^2 + x + 1, 0) 2*y^2 + y*x | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', y^2 + x + 1, 1) y^2 + 2*x^2 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', y^2 + x + 1, y) 2*y^2 + y*x | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', y^2 + x + 1, x) y^2 + 2*x^2 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', y^2 + x + 1, 'x') y^2 + 2*x^2 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', y^2 + x + 1, 't') y^2 + x*t + t^2 | Multivariate Polynomial Ring in y, x, t over Integer Ring
+('homogenize', y^2 + x + 1) y^2 + x*h + h^2 | Multivariate Polynomial Ring in y, x, h over Integer Ring
+('homogenize', x^2 + 3*y, 0) 3*y^2 + x^2 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', x^2 + 3*y, 1) 3*y*x + x^2 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', x^2 + 3*y, y) 3*y^2 + x^2 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', x^2 + 3*y, x) 3*y*x + x^2 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', x^2 + 3*y, 'x') 3*y*x + x^2 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', x^2 + 3*y, 't') x^2 + 3*y*t | Multivariate Polynomial Ring in y, x, t over Integer Ring
+('homogenize', x^2 + 3*y) x^2 + 3*y*h | Multivariate Polynomial Ring in y, x, h over Integer Ring
+('homogenize', y^2 + y + 1, 0) 3*y^2 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', y^2 + y + 1, 1) y^2 + y*x + x^2 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', y^2 + y + 1, y) 3*y^2 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', y^2 + y + 1, x) y^2 + y*x + x^2 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', y^2 + y + 1, 'x') y^2 + y*x + x^2 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', y^2 + y + 1, 't') y^2 + y*t + t^2 | Multivariate Polynomial Ring in y, x, t over Integer Ring
+('homogenize', y^2 + y + 1) y^2 + y*h + h^2 | Multivariate Polynomial Ring in y, x, h over Integer Ring
+('homogenize', y*x, 0) y*x | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', y*x, 1) y*x | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', y*x, y) y*x | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', y*x, x) y*x | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', y*x, 'x') y*x | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', y*x, 't') y*x | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', y*x) y*x | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', 3, 0) 3 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', 3, 1) 3 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', 3, y) 3 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', 3, x) 3 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', 3, 'x') 3 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', 3, 't') 3 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', 3) 3 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', 0, 0) 0 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', 0, 1) 0 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', 0, y) 0 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', 0, x) 0 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', 0, 'x') 0 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', 0, 't') 0 | Multivariate Polynomial Ring in y, x over Integer Ring
+('homogenize', 0) 0 | Multivariate Polynomial Ring in y, x over Integer Ring
+x^2 + z & x^2 + z : 0
+x^2 + z & x + 1 : z + 1
+x^2 + z & z^2 + 3 : z^4 + 6*z^2 + 9
+x^2 + z & z + 2 : z^2 + 4*z + 4
+x^2 + z & y^3 + y*z + 1 : y^6 + 2*y^4*z + y^2*z^2 + 2*y^3 + 2*y*z + 1
+x^2 + z & 3 : 9
+x^2 + z & 1 : 1
+x^2 + z & 0 : 0
+x + 1 & x^2 + z : z + 1
+x + 1 & x + 1 : 0
+x + 1 & z^2 + 3 : z^2 + 3
+x + 1 & z + 2 : z + 2
+x + 1 & y^3 + y*z + 1 : y^3 + y*z + 1
+x + 1 & 3 : 3
+x + 1 & 1 : 1
+x + 1 & 0 : 0
+z^2 + 3 & x^2 + z : z^4 + 6*z^2 + 9
+z^2 + 3 & x + 1 : z^2 + 3
+z^2 + 3 & z^2 + 3 : 1
+z^2 + 3 & z + 2 : 1
+z^2 + 3 & y^3 + y*z + 1 : 1
+z^2 + 3 & 3 : 1
+z^2 + 3 & 1 : 1
+z^2 + 3 & 0 : 0
+z + 2 & x^2 + z : z^2 + 4*z + 4
+z + 2 & x + 1 : z + 2
+z + 2 & z^2 + 3 : 1
+z + 2 & z + 2 : 1
+z + 2 & y^3 + y*z + 1 : 1
+z + 2 & 3 : 1
+z + 2 & 1 : 1
+z + 2 & 0 : 0
+y^3 + y*z + 1 & x^2 + z : y^6 + 2*y^4*z + y^2*z^2 + 2*y^3 + 2*y*z + 1
+y^3 + y*z + 1 & x + 1 : y^3 + y*z + 1
+y^3 + y*z + 1 & z^2 + 3 : 1
+y^3 + y*z + 1 & z + 2 : 1
+y^3 + y*z + 1 & y^3 + y*z + 1 : 1
+y^3 + y*z + 1 & 3 : 1
+y^3 + y*z + 1 & 1 : 1
+y^3 + y*z + 1 & 0 : 0
+3 & x^2 + z : 9
+3 & x + 1 : 3
+3 & z^2 + 3 : 1
+3 & z + 2 : 1
+3 & y^3 + y*z + 1 : 1
+3 & 3 : 1
+3 & 1 : 1
+3 & 0 : 0
+1 & x^2 + z : 1
+1 & x + 1 : 1
+1 & z^2 + 3 : 1
+1 & z + 2 : 1
+1 & y^3 + y*z + 1 : 1
+1 & 3 : 1
+1 & 1 : 1
+1 & 0 : 0
+0 & x^2 + z : 0
+0 & x + 1 : 0
+0 & z^2 + 3 : 0
+0 & z + 2 : 0
+0 & y^3 + y*z + 1 : 0
+0 & 3 : 0
+0 & 1 : 0
+0 & 0 : 0
+('homogenize', x^2 + z + 1, 0) 2*x^2 + x*z | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', x^2 + z + 1, 1) x^2 + y^2 + y*z | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', x^2 + z + 1, x) 2*x^2 + x*z | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', x^2 + z + 1, z) x^2 + 2*z^2 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', x^2 + z + 1, 'z') x^2 + 2*z^2 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', x^2 + z + 1, 't') x^2 + z*t + t^2 | Multivariate Polynomial Ring in x, y, z, t over Integer Ring
+('homogenize', x^2 + z + 1) x^2 + z*h + h^2 | Multivariate Polynomial Ring in x, y, z, h over Integer Ring
+('homogenize', z^2 + 3*x, 0) 3*x^2 + z^2 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', z^2 + 3*x, 1) 3*x*y + z^2 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', z^2 + 3*x, x) 3*x^2 + z^2 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', z^2 + 3*x, z) 3*x*z + z^2 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', z^2 + 3*x, 'z') 3*x*z + z^2 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', z^2 + 3*x, 't') z^2 + 3*x*t | Multivariate Polynomial Ring in x, y, z, t over Integer Ring
+('homogenize', z^2 + 3*x) z^2 + 3*x*h | Multivariate Polynomial Ring in x, y, z, h over Integer Ring
+('homogenize', x^2 + x + 1, 0) 3*x^2 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', x^2 + x + 1, 1) x^2 + x*y + y^2 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', x^2 + x + 1, z) x^2 + x*z + z^2 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', x^2 + x + 1, 'z') x^2 + x*z + z^2 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', x^2 + x + 1, 't') x^2 + x*t + t^2 | Multivariate Polynomial Ring in x, y, z, t over Integer Ring
+('homogenize', x^2 + x + 1) x^2 + x*h + h^2 | Multivariate Polynomial Ring in x, y, z, h over Integer Ring
+('homogenize', x*z, 0) x*z | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', x*z, 1) x*z | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', x*z, x) x*z | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', x*z, z) x*z | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', x*z, 'z') x*z | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', x*z, 't') x*z | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', x*z) x*z | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', 3, 0) 3 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', 3, 1) 3 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', 3, x) 3 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', 3, z) 3 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', 3, 'z') 3 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', 3, 't') 3 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', 3) 3 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', 0, 0) 0 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', 0, 1) 0 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', 0, x) 0 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', 0, z) 0 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', 0, 'z') 0 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', 0, 't') 0 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+('homogenize', 0) 0 | Multivariate Polynomial Ring in x, y, z over Integer Ring
+x^2 + x & x^2 + x : 0
+x^2 + x & x + 1 : 0
+x^2 + x & x^2 + 3 : -2
+x^2 + x & x + 2 : 2
+x^2 + x & x^3 + x^2 + 1 : 1
+x^2 + x & 3 : 2
+x^2 + x & 1 : 1
+x^2 + x & 0 : 0
+x + 1 & x^2 + x : 0
+x + 1 & x + 1 : 0
+x + 1 & x^2 + 3 : -3
+x + 1 & x + 2 : 1
+x + 1 & x^3 + x^2 + 1 : 1
+x + 1 & 3 : 3
+x + 1 & 1 : 1
+x + 1 & 0 : 0
+x^2 + 3 & x^2 + x : -2
+x^2 + 3 & x + 1 : -3
+x^2 + 3 & x^2 + 3 : 0
+x^2 + 3 & x + 2 : 0
+x^2 + 3 & x^3 + x^2 + 1 : 3
+x^2 + 3 & 3 : 2
+x^2 + 3 & 1 : 1
+x^2 + 3 & 0 : 0
+x + 2 & x^2 + x : 2
+x + 2 & x + 1 : -1
+x + 2 & x^2 + 3 : 0
+x + 2 & x + 2 : 0
+x + 2 & x^3 + x^2 + 1 : -3
+x + 2 & 3 : 3
+x + 2 & 1 : 1
+x + 2 & 0 : 0
+x^3 + x^2 + 1 & x^2 + x : 1
+x^3 + x^2 + 1 & x + 1 : -1
+x^3 + x^2 + 1 & x^2 + 3 : 3
+x^3 + x^2 + 1 & x + 2 : 3
+x^3 + x^2 + 1 & x^3 + x^2 + 1 : 0
+x^3 + x^2 + 1 & 3 : -1
+x^3 + x^2 + 1 & 1 : 1
+x^3 + x^2 + 1 & 0 : 0
+3 & x^2 + x : 2
+3 & x + 1 : 3
+3 & x^2 + 3 : 2
+3 & x + 2 : 3
+3 & x^3 + x^2 + 1 : -1
+3 & 3 : 1
+3 & 1 : 1
+3 & 0 : 0
+1 & x^2 + x : 1
+1 & x + 1 : 1
+1 & x^2 + 3 : 1
+1 & x + 2 : 1
+1 & x^3 + x^2 + 1 : 1
+1 & 3 : 1
+1 & 1 : 1
+1 & 0 : 0
+0 & x^2 + x : 0
+0 & x + 1 : 0
+0 & x^2 + 3 : 0
+0 & x + 2 : 0
+0 & x^3 + x^2 + 1 : 0
+0 & 3 : 0
+0 & 1 : 0
+0 & 0 : 0
+('homogenize', x^2 + x + 1, 0) 3*x^2 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', x^2 + x + 1, 1) TypeError Variable index 1 must be < parent(self).ngens().
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', x^2 + x + 1, 'x') 3*x^2 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', x^2 + x + 1, 't') x^2 + x*t + t^2 | Multivariate Polynomial Ring in x, t over Finite Field of size 7
+('homogenize', x^2 + x + 1) x^2 + x*h + h^2 | Multivariate Polynomial Ring in x, h over Finite Field of size 7
+('homogenize', x^2 + 3*x, 0) -3*x^2 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', x^2 + 3*x, 1) TypeError Variable index 1 must be < parent(self).ngens().
+('homogenize', x^2 + 3*x, x) -3*x^2 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', x^2 + 3*x, x) -3*x^2 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', x^2 + 3*x, 'x') -3*x^2 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', x^2 + 3*x, 't') x^2 + 3*x*t | Multivariate Polynomial Ring in x, t over Finite Field of size 7
+('homogenize', x^2 + 3*x) x^2 + 3*x*h | Multivariate Polynomial Ring in x, h over Finite Field of size 7
+('homogenize', x^2 + x + 1, 0) 3*x^2 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', x^2 + x + 1, 1) TypeError Variable index 1 must be < parent(self).ngens().
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', x^2 + x + 1, 'x') 3*x^2 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', x^2 + x + 1, 't') x^2 + x*t + t^2 | Multivariate Polynomial Ring in x, t over Finite Field of size 7
+('homogenize', x^2 + x + 1) x^2 + x*h + h^2 | Multivariate Polynomial Ring in x, h over Finite Field of size 7
+('homogenize', x^2, 0) x^2 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', x^2, 1) x^2 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', x^2, x) x^2 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', x^2, x) x^2 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', x^2, 'x') x^2 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', x^2, 't') x^2 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', x^2) x^2 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', 3, 0) 3 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', 3, 1) 3 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', 3, x) 3 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', 3, x) 3 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', 3, 'x') 3 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', 3, 't') 3 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', 3) 3 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', 0, 0) 0 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', 0, 1) 0 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', 0, x) 0 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', 0, x) 0 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', 0, 'x') 0 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', 0, 't') 0 | Multivariate Polynomial Ring in x over Finite Field of size 7
+('homogenize', 0) 0 | Multivariate Polynomial Ring in x over Finite Field of size 7
+x^2 + y & x^2 + y : 0
+x^2 + y & x + 1 : y + 1
+x^2 + y & y^2 + 3 : y^4 - y^2 + 2
+x^2 + y & y + 2 : y^2 - 3*y - 3
+x^2 + y & y^3 + y^2 + 1 : y^6 + 2*y^5 + y^4 + 2*y^3 + 2*y^2 + 1
+x^2 + y & 3 : 2
+x^2 + y & 1 : 1
+x^2 + y & 0 : 0
+x + 1 & x^2 + y : y + 1
+x + 1 & x + 1 : 0
+x + 1 & y^2 + 3 : y^2 + 3
+x + 1 & y + 2 : y + 2
+x + 1 & y^3 + y^2 + 1 : y^3 + y^2 + 1
+x + 1 & 3 : 3
+x + 1 & 1 : 1
+x + 1 & 0 : 0
+y^2 + 3 & x^2 + y : y^4 - y^2 + 2
+y^2 + 3 & x + 1 : y^2 + 3
+y^2 + 3 & y^2 + 3 : 1
+y^2 + 3 & y + 2 : 1
+y^2 + 3 & y^3 + y^2 + 1 : 1
+y^2 + 3 & 3 : 1
+y^2 + 3 & 1 : 1
+y^2 + 3 & 0 : 0
+y + 2 & x^2 + y : y^2 - 3*y - 3
+y + 2 & x + 1 : y + 2
+y + 2 & y^2 + 3 : 1
+y + 2 & y + 2 : 1
+y + 2 & y^3 + y^2 + 1 : 1
+y + 2 & 3 : 1
+y + 2 & 1 : 1
+y + 2 & 0 : 0
+y^3 + y^2 + 1 & x^2 + y : y^6 + 2*y^5 + y^4 + 2*y^3 + 2*y^2 + 1
+y^3 + y^2 + 1 & x + 1 : y^3 + y^2 + 1
+y^3 + y^2 + 1 & y^2 + 3 : 1
+y^3 + y^2 + 1 & y + 2 : 1
+y^3 + y^2 + 1 & y^3 + y^2 + 1 : 1
+y^3 + y^2 + 1 & 3 : 1
+y^3 + y^2 + 1 & 1 : 1
+y^3 + y^2 + 1 & 0 : 0
+3 & x^2 + y : 2
+3 & x + 1 : 3
+3 & y^2 + 3 : 1
+3 & y + 2 : 1
+3 & y^3 + y^2 + 1 : 1
+3 & 3 : 1
+3 & 1 : 1
+3 & 0 : 0
+1 & x^2 + y : 1
+1 & x + 1 : 1
+1 & y^2 + 3 : 1
+1 & y + 2 : 1
+1 & y^3 + y^2 + 1 : 1
+1 & 3 : 1
+1 & 1 : 1
+1 & 0 : 0
+0 & x^2 + y : 0
+0 & x + 1 : 0
+0 & y^2 + 3 : 0
+0 & y + 2 : 0
+0 & y^3 + y^2 + 1 : 0
+0 & 3 : 0
+0 & 1 : 0
+0 & 0 : 0
+('homogenize', x^2 + y + 1, 0) 2*x^2 + x*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', x^2 + y + 1, 1) x^2 + 2*y^2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', x^2 + y + 1, x) 2*x^2 + x*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', x^2 + y + 1, y) x^2 + 2*y^2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', x^2 + y + 1, 'y') x^2 + 2*y^2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', x^2 + y + 1, 't') x^2 + y*t + t^2 | Multivariate Polynomial Ring in x, y, t over Finite Field of size 7
+('homogenize', x^2 + y + 1) x^2 + y*h + h^2 | Multivariate Polynomial Ring in x, y, h over Finite Field of size 7
+('homogenize', y^2 + 3*x, 0) 3*x^2 + y^2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', y^2 + 3*x, 1) 3*x*y + y^2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', y^2 + 3*x, x) 3*x^2 + y^2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', y^2 + 3*x, y) 3*x*y + y^2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', y^2 + 3*x, 'y') 3*x*y + y^2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', y^2 + 3*x, 't') y^2 + 3*x*t | Multivariate Polynomial Ring in x, y, t over Finite Field of size 7
+('homogenize', y^2 + 3*x) y^2 + 3*x*h | Multivariate Polynomial Ring in x, y, h over Finite Field of size 7
+('homogenize', x^2 + x + 1, 0) 3*x^2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', x^2 + x + 1, 1) x^2 + x*y + y^2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', x^2 + x + 1, y) x^2 + x*y + y^2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', x^2 + x + 1, 'y') x^2 + x*y + y^2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', x^2 + x + 1, 't') x^2 + x*t + t^2 | Multivariate Polynomial Ring in x, y, t over Finite Field of size 7
+('homogenize', x^2 + x + 1) x^2 + x*h + h^2 | Multivariate Polynomial Ring in x, y, h over Finite Field of size 7
+('homogenize', x*y, 0) x*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', x*y, 1) x*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', x*y, x) x*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', x*y, y) x*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', x*y, 'y') x*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', x*y, 't') x*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', x*y) x*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', 3, 0) 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', 3, 1) 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', 3, x) 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', 3, y) 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', 3, 'y') 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', 3, 't') 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', 3) 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', 0, 0) 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', 0, 1) 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', 0, x) 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', 0, y) 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', 0, 'y') 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', 0, 't') 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+('homogenize', 0) 0 | Multivariate Polynomial Ring in x, y over Finite Field of size 7
+y^2 + x & y^2 + x : 0
+y^2 + x & y + 1 : x + 1
+y^2 + x & x^2 + 3 : x^4 - x^2 + 2
+y^2 + x & x + 2 : x^2 - 3*x - 3
+y^2 + x & x^3 + x^2 + 1 : x^6 + 2*x^5 + x^4 + 2*x^3 + 2*x^2 + 1
+y^2 + x & 3 : 2
+y^2 + x & 1 : 1
+y^2 + x & 0 : 0
+y + 1 & y^2 + x : x + 1
+y + 1 & y + 1 : 0
+y + 1 & x^2 + 3 : x^2 + 3
+y + 1 & x + 2 : x + 2
+y + 1 & x^3 + x^2 + 1 : x^3 + x^2 + 1
+y + 1 & 3 : 3
+y + 1 & 1 : 1
+y + 1 & 0 : 0
+x^2 + 3 & y^2 + x : x^4 - x^2 + 2
+x^2 + 3 & y + 1 : x^2 + 3
+x^2 + 3 & x^2 + 3 : 1
+x^2 + 3 & x + 2 : 1
+x^2 + 3 & x^3 + x^2 + 1 : 1
+x^2 + 3 & 3 : 1
+x^2 + 3 & 1 : 1
+x^2 + 3 & 0 : 0
+x + 2 & y^2 + x : x^2 - 3*x - 3
+x + 2 & y + 1 : x + 2
+x + 2 & x^2 + 3 : 1
+x + 2 & x + 2 : 1
+x + 2 & x^3 + x^2 + 1 : 1
+x + 2 & 3 : 1
+x + 2 & 1 : 1
+x + 2 & 0 : 0
+x^3 + x^2 + 1 & y^2 + x : x^6 + 2*x^5 + x^4 + 2*x^3 + 2*x^2 + 1
+x^3 + x^2 + 1 & y + 1 : x^3 + x^2 + 1
+x^3 + x^2 + 1 & x^2 + 3 : 1
+x^3 + x^2 + 1 & x + 2 : 1
+x^3 + x^2 + 1 & x^3 + x^2 + 1 : 1
+x^3 + x^2 + 1 & 3 : 1
+x^3 + x^2 + 1 & 1 : 1
+x^3 + x^2 + 1 & 0 : 0
+3 & y^2 + x : 2
+3 & y + 1 : 3
+3 & x^2 + 3 : 1
+3 & x + 2 : 1
+3 & x^3 + x^2 + 1 : 1
+3 & 3 : 1
+3 & 1 : 1
+3 & 0 : 0
+1 & y^2 + x : 1
+1 & y + 1 : 1
+1 & x^2 + 3 : 1
+1 & x + 2 : 1
+1 & x^3 + x^2 + 1 : 1
+1 & 3 : 1
+1 & 1 : 1
+1 & 0 : 0
+0 & y^2 + x : 0
+0 & y + 1 : 0
+0 & x^2 + 3 : 0
+0 & x + 2 : 0
+0 & x^3 + x^2 + 1 : 0
+0 & 3 : 0
+0 & 1 : 0
+0 & 0 : 0
+('homogenize', y^2 + x + 1, 0) 2*y^2 + y*x | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', y^2 + x + 1, 1) y^2 + 2*x^2 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', y^2 + x + 1, y) 2*y^2 + y*x | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', y^2 + x + 1, x) y^2 + 2*x^2 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', y^2 + x + 1, 'x') y^2 + 2*x^2 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', y^2 + x + 1, 't') y^2 + x*t + t^2 | Multivariate Polynomial Ring in y, x, t over Finite Field of size 7
+('homogenize', y^2 + x + 1) y^2 + x*h + h^2 | Multivariate Polynomial Ring in y, x, h over Finite Field of size 7
+('homogenize', x^2 + 3*y, 0) 3*y^2 + x^2 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', x^2 + 3*y, 1) 3*y*x + x^2 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', x^2 + 3*y, y) 3*y^2 + x^2 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', x^2 + 3*y, x) 3*y*x + x^2 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', x^2 + 3*y, 'x') 3*y*x + x^2 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', x^2 + 3*y, 't') x^2 + 3*y*t | Multivariate Polynomial Ring in y, x, t over Finite Field of size 7
+('homogenize', x^2 + 3*y) x^2 + 3*y*h | Multivariate Polynomial Ring in y, x, h over Finite Field of size 7
+('homogenize', y^2 + y + 1, 0) 3*y^2 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', y^2 + y + 1, 1) y^2 + y*x + x^2 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', y^2 + y + 1, y) 3*y^2 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', y^2 + y + 1, x) y^2 + y*x + x^2 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', y^2 + y + 1, 'x') y^2 + y*x + x^2 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', y^2 + y + 1, 't') y^2 + y*t + t^2 | Multivariate Polynomial Ring in y, x, t over Finite Field of size 7
+('homogenize', y^2 + y + 1) y^2 + y*h + h^2 | Multivariate Polynomial Ring in y, x, h over Finite Field of size 7
+('homogenize', y*x, 0) y*x | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', y*x, 1) y*x | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', y*x, y) y*x | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', y*x, x) y*x | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', y*x, 'x') y*x | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', y*x, 't') y*x | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', y*x) y*x | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', 3, 0) 3 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', 3, 1) 3 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', 3, y) 3 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', 3, x) 3 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', 3, 'x') 3 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', 3, 't') 3 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', 3) 3 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', 0, 0) 0 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', 0, 1) 0 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', 0, y) 0 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', 0, x) 0 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', 0, 'x') 0 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', 0, 't') 0 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+('homogenize', 0) 0 | Multivariate Polynomial Ring in y, x over Finite Field of size 7
+x^2 + z & x^2 + z : 0
+x^2 + z & x + 1 : z + 1
+x^2 + z & z^2 + 3 : z^4 - z^2 + 2
+x^2 + z & z + 2 : z^2 - 3*z - 3
+x^2 + z & y^3 + y*z + 1 : y^6 + 2*y^4*z + y^2*z^2 + 2*y^3 + 2*y*z + 1
+x^2 + z & 3 : 2
+x^2 + z & 1 : 1
+x^2 + z & 0 : 0
+x + 1 & x^2 + z : z + 1
+x + 1 & x + 1 : 0
+x + 1 & z^2 + 3 : z^2 + 3
+x + 1 & z + 2 : z + 2
+x + 1 & y^3 + y*z + 1 : y^3 + y*z + 1
+x + 1 & 3 : 3
+x + 1 & 1 : 1
+x + 1 & 0 : 0
+z^2 + 3 & x^2 + z : z^4 - z^2 + 2
+z^2 + 3 & x + 1 : z^2 + 3
+z^2 + 3 & z^2 + 3 : 1
+z^2 + 3 & z + 2 : 1
+z^2 + 3 & y^3 + y*z + 1 : 1
+z^2 + 3 & 3 : 1
+z^2 + 3 & 1 : 1
+z^2 + 3 & 0 : 0
+z + 2 & x^2 + z : z^2 - 3*z - 3
+z + 2 & x + 1 : z + 2
+z + 2 & z^2 + 3 : 1
+z + 2 & z + 2 : 1
+z + 2 & y^3 + y*z + 1 : 1
+z + 2 & 3 : 1
+z + 2 & 1 : 1
+z + 2 & 0 : 0
+y^3 + y*z + 1 & x^2 + z : y^6 + 2*y^4*z + y^2*z^2 + 2*y^3 + 2*y*z + 1
+y^3 + y*z + 1 & x + 1 : y^3 + y*z + 1
+y^3 + y*z + 1 & z^2 + 3 : 1
+y^3 + y*z + 1 & z + 2 : 1
+y^3 + y*z + 1 & y^3 + y*z + 1 : 1
+y^3 + y*z + 1 & 3 : 1
+y^3 + y*z + 1 & 1 : 1
+y^3 + y*z + 1 & 0 : 0
+3 & x^2 + z : 2
+3 & x + 1 : 3
+3 & z^2 + 3 : 1
+3 & z + 2 : 1
+3 & y^3 + y*z + 1 : 1
+3 & 3 : 1
+3 & 1 : 1
+3 & 0 : 0
+1 & x^2 + z : 1
+1 & x + 1 : 1
+1 & z^2 + 3 : 1
+1 & z + 2 : 1
+1 & y^3 + y*z + 1 : 1
+1 & 3 : 1
+1 & 1 : 1
+1 & 0 : 0
+0 & x^2 + z : 0
+0 & x + 1 : 0
+0 & z^2 + 3 : 0
+0 & z + 2 : 0
+0 & y^3 + y*z + 1 : 0
+0 & 3 : 0
+0 & 1 : 0
+0 & 0 : 0
+('homogenize', x^2 + z + 1, 0) 2*x^2 + x*z | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', x^2 + z + 1, 1) x^2 + y^2 + y*z | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', x^2 + z + 1, x) 2*x^2 + x*z | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', x^2 + z + 1, z) x^2 + 2*z^2 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', x^2 + z + 1, 'z') x^2 + 2*z^2 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', x^2 + z + 1, 't') x^2 + z*t + t^2 | Multivariate Polynomial Ring in x, y, z, t over Finite Field of size 7
+('homogenize', x^2 + z + 1) x^2 + z*h + h^2 | Multivariate Polynomial Ring in x, y, z, h over Finite Field of size 7
+('homogenize', z^2 + 3*x, 0) 3*x^2 + z^2 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', z^2 + 3*x, 1) 3*x*y + z^2 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', z^2 + 3*x, x) 3*x^2 + z^2 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', z^2 + 3*x, z) 3*x*z + z^2 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', z^2 + 3*x, 'z') 3*x*z + z^2 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', z^2 + 3*x, 't') z^2 + 3*x*t | Multivariate Polynomial Ring in x, y, z, t over Finite Field of size 7
+('homogenize', z^2 + 3*x) z^2 + 3*x*h | Multivariate Polynomial Ring in x, y, z, h over Finite Field of size 7
+('homogenize', x^2 + x + 1, 0) 3*x^2 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', x^2 + x + 1, 1) x^2 + x*y + y^2 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', x^2 + x + 1, z) x^2 + x*z + z^2 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', x^2 + x + 1, 'z') x^2 + x*z + z^2 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', x^2 + x + 1, 't') x^2 + x*t + t^2 | Multivariate Polynomial Ring in x, y, z, t over Finite Field of size 7
+('homogenize', x^2 + x + 1) x^2 + x*h + h^2 | Multivariate Polynomial Ring in x, y, z, h over Finite Field of size 7
+('homogenize', x*z, 0) x*z | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', x*z, 1) x*z | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', x*z, x) x*z | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', x*z, z) x*z | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', x*z, 'z') x*z | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', x*z, 't') x*z | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', x*z) x*z | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', 3, 0) 3 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', 3, 1) 3 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', 3, x) 3 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', 3, z) 3 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', 3, 'z') 3 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', 3, 't') 3 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', 3) 3 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', 0, 0) 0 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', 0, 1) 0 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', 0, x) 0 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', 0, z) 0 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', 0, 'z') 0 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', 0, 't') 0 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+('homogenize', 0) 0 | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+x^2 + x & x^2 + x : 0
+x^2 + x & x + 1 : 0
+x^2 + x & x^2 + 3 : -2
+x^2 + x & x + 2 : 2
+x^2 + x & x^3 + x^2 + 1 : 1
+x^2 + x & 3 : 2
+x^2 + x & 1 : 1
+x^2 + x & 0 : 0
+x + 1 & x^2 + x : 0
+x + 1 & x + 1 : 0
+x + 1 & x^2 + 3 : -3
+x + 1 & x + 2 : 1
+x + 1 & x^3 + x^2 + 1 : 1
+x + 1 & 3 : 3
+x + 1 & 1 : 1
+x + 1 & 0 : 0
+x^2 + 3 & x^2 + x : -2
+x^2 + 3 & x + 1 : -3
+x^2 + 3 & x^2 + 3 : 0
+x^2 + 3 & x + 2 : 0
+x^2 + 3 & x^3 + x^2 + 1 : 3
+x^2 + 3 & 3 : 2
+x^2 + 3 & 1 : 1
+x^2 + 3 & 0 : 0
+x + 2 & x^2 + x : 2
+x + 2 & x + 1 : -1
+x + 2 & x^2 + 3 : 0
+x + 2 & x + 2 : 0
+x + 2 & x^3 + x^2 + 1 : -3
+x + 2 & 3 : 3
+x + 2 & 1 : 1
+x + 2 & 0 : 0
+x^3 + x^2 + 1 & x^2 + x : 1
+x^3 + x^2 + 1 & x + 1 : -1
+x^3 + x^2 + 1 & x^2 + 3 : 3
+x^3 + x^2 + 1 & x + 2 : 3
+x^3 + x^2 + 1 & x^3 + x^2 + 1 : 0
+x^3 + x^2 + 1 & 3 : -1
+x^3 + x^2 + 1 & 1 : 1
+x^3 + x^2 + 1 & 0 : 0
+3 & x^2 + x : 2
+3 & x + 1 : 3
+3 & x^2 + 3 : 2
+3 & x + 2 : 3
+3 & x^3 + x^2 + 1 : -1
+3 & 3 : 1
+3 & 1 : 1
+3 & 0 : 0
+1 & x^2 + x : 1
+1 & x + 1 : 1
+1 & x^2 + 3 : 1
+1 & x + 2 : 1
+1 & x^3 + x^2 + 1 : 1
+1 & 3 : 1
+1 & 1 : 1
+1 & 0 : 0
+0 & x^2 + x : 0
+0 & x + 1 : 0
+0 & x^2 + 3 : 0
+0 & x + 2 : 0
+0 & x^3 + x^2 + 1 : 0
+0 & 3 : 0
+0 & 1 : 0
+0 & 0 : 0
+('homogenize', x^2 + x + 1, 0) 3*x^2 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1, 1) TypeError Variable index 1 must be < parent(self).ngens().
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1, 'x') 3*x^2 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1, 't') x^2 + x*t + t^2 | Multivariate Polynomial Ring in x, t over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1) x^2 + x*h + h^2 | Multivariate Polynomial Ring in x, h over Finite Field in a of size 7^2
+('homogenize', x^2 + 3*x, 0) -3*x^2 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', x^2 + 3*x, 1) TypeError Variable index 1 must be < parent(self).ngens().
+('homogenize', x^2 + 3*x, x) -3*x^2 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', x^2 + 3*x, x) -3*x^2 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', x^2 + 3*x, 'x') -3*x^2 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', x^2 + 3*x, 't') x^2 + 3*x*t | Multivariate Polynomial Ring in x, t over Finite Field in a of size 7^2
+('homogenize', x^2 + 3*x) x^2 + 3*x*h | Multivariate Polynomial Ring in x, h over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1, 0) 3*x^2 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1, 1) TypeError Variable index 1 must be < parent(self).ngens().
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1, 'x') 3*x^2 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1, 't') x^2 + x*t + t^2 | Multivariate Polynomial Ring in x, t over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1) x^2 + x*h + h^2 | Multivariate Polynomial Ring in x, h over Finite Field in a of size 7^2
+('homogenize', x^2, 0) x^2 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', x^2, 1) x^2 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', x^2, x) x^2 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', x^2, x) x^2 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', x^2, 'x') x^2 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', x^2, 't') x^2 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', x^2) x^2 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', 3, 0) 3 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', 3, 1) 3 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', 3, x) 3 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', 3, x) 3 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', 3, 'x') 3 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', 3, 't') 3 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', 3) 3 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', 0, 0) 0 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', 0, 1) 0 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', 0, x) 0 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', 0, x) 0 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', 0, 'x') 0 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', 0, 't') 0 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+('homogenize', 0) 0 | Multivariate Polynomial Ring in x over Finite Field in a of size 7^2
+x^2 + y & x^2 + y : 0
+x^2 + y & x + 1 : y + 1
+x^2 + y & y^2 + 3 : y^4 - y^2 + 2
+x^2 + y & y + 2 : y^2 - 3*y - 3
+x^2 + y & y^3 + y^2 + 1 : y^6 + 2*y^5 + y^4 + 2*y^3 + 2*y^2 + 1
+x^2 + y & 3 : 2
+x^2 + y & 1 : 1
+x^2 + y & 0 : 0
+x + 1 & x^2 + y : y + 1
+x + 1 & x + 1 : 0
+x + 1 & y^2 + 3 : y^2 + 3
+x + 1 & y + 2 : y + 2
+x + 1 & y^3 + y^2 + 1 : y^3 + y^2 + 1
+x + 1 & 3 : 3
+x + 1 & 1 : 1
+x + 1 & 0 : 0
+y^2 + 3 & x^2 + y : y^4 - y^2 + 2
+y^2 + 3 & x + 1 : y^2 + 3
+y^2 + 3 & y^2 + 3 : 1
+y^2 + 3 & y + 2 : 1
+y^2 + 3 & y^3 + y^2 + 1 : 1
+y^2 + 3 & 3 : 1
+y^2 + 3 & 1 : 1
+y^2 + 3 & 0 : 0
+y + 2 & x^2 + y : y^2 - 3*y - 3
+y + 2 & x + 1 : y + 2
+y + 2 & y^2 + 3 : 1
+y + 2 & y + 2 : 1
+y + 2 & y^3 + y^2 + 1 : 1
+y + 2 & 3 : 1
+y + 2 & 1 : 1
+y + 2 & 0 : 0
+y^3 + y^2 + 1 & x^2 + y : y^6 + 2*y^5 + y^4 + 2*y^3 + 2*y^2 + 1
+y^3 + y^2 + 1 & x + 1 : y^3 + y^2 + 1
+y^3 + y^2 + 1 & y^2 + 3 : 1
+y^3 + y^2 + 1 & y + 2 : 1
+y^3 + y^2 + 1 & y^3 + y^2 + 1 : 1
+y^3 + y^2 + 1 & 3 : 1
+y^3 + y^2 + 1 & 1 : 1
+y^3 + y^2 + 1 & 0 : 0
+3 & x^2 + y : 2
+3 & x + 1 : 3
+3 & y^2 + 3 : 1
+3 & y + 2 : 1
+3 & y^3 + y^2 + 1 : 1
+3 & 3 : 1
+3 & 1 : 1
+3 & 0 : 0
+1 & x^2 + y : 1
+1 & x + 1 : 1
+1 & y^2 + 3 : 1
+1 & y + 2 : 1
+1 & y^3 + y^2 + 1 : 1
+1 & 3 : 1
+1 & 1 : 1
+1 & 0 : 0
+0 & x^2 + y : 0
+0 & x + 1 : 0
+0 & y^2 + 3 : 0
+0 & y + 2 : 0
+0 & y^3 + y^2 + 1 : 0
+0 & 3 : 0
+0 & 1 : 0
+0 & 0 : 0
+('homogenize', x^2 + y + 1, 0) 2*x^2 + x*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', x^2 + y + 1, 1) x^2 + 2*y^2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', x^2 + y + 1, x) 2*x^2 + x*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', x^2 + y + 1, y) x^2 + 2*y^2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', x^2 + y + 1, 'y') x^2 + 2*y^2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', x^2 + y + 1, 't') x^2 + y*t + t^2 | Multivariate Polynomial Ring in x, y, t over Finite Field in a of size 7^2
+('homogenize', x^2 + y + 1) x^2 + y*h + h^2 | Multivariate Polynomial Ring in x, y, h over Finite Field in a of size 7^2
+('homogenize', y^2 + 3*x, 0) 3*x^2 + y^2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', y^2 + 3*x, 1) 3*x*y + y^2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', y^2 + 3*x, x) 3*x^2 + y^2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', y^2 + 3*x, y) 3*x*y + y^2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', y^2 + 3*x, 'y') 3*x*y + y^2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', y^2 + 3*x, 't') y^2 + 3*x*t | Multivariate Polynomial Ring in x, y, t over Finite Field in a of size 7^2
+('homogenize', y^2 + 3*x) y^2 + 3*x*h | Multivariate Polynomial Ring in x, y, h over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1, 0) 3*x^2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1, 1) x^2 + x*y + y^2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1, y) x^2 + x*y + y^2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1, 'y') x^2 + x*y + y^2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1, 't') x^2 + x*t + t^2 | Multivariate Polynomial Ring in x, y, t over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1) x^2 + x*h + h^2 | Multivariate Polynomial Ring in x, y, h over Finite Field in a of size 7^2
+('homogenize', x*y, 0) x*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', x*y, 1) x*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', x*y, x) x*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', x*y, y) x*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', x*y, 'y') x*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', x*y, 't') x*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', x*y) x*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', 3, 0) 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', 3, 1) 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', 3, x) 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', 3, y) 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', 3, 'y') 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', 3, 't') 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', 3) 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', 0, 0) 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', 0, 1) 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', 0, x) 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', 0, y) 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', 0, 'y') 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', 0, 't') 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+('homogenize', 0) 0 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2
+y^2 + x & y^2 + x : 0
+y^2 + x & y + 1 : x + 1
+y^2 + x & x^2 + 3 : x^4 - x^2 + 2
+y^2 + x & x + 2 : x^2 - 3*x - 3
+y^2 + x & x^3 + x^2 + 1 : x^6 + 2*x^5 + x^4 + 2*x^3 + 2*x^2 + 1
+y^2 + x & 3 : 2
+y^2 + x & 1 : 1
+y^2 + x & 0 : 0
+y + 1 & y^2 + x : x + 1
+y + 1 & y + 1 : 0
+y + 1 & x^2 + 3 : x^2 + 3
+y + 1 & x + 2 : x + 2
+y + 1 & x^3 + x^2 + 1 : x^3 + x^2 + 1
+y + 1 & 3 : 3
+y + 1 & 1 : 1
+y + 1 & 0 : 0
+x^2 + 3 & y^2 + x : x^4 - x^2 + 2
+x^2 + 3 & y + 1 : x^2 + 3
+x^2 + 3 & x^2 + 3 : 1
+x^2 + 3 & x + 2 : 1
+x^2 + 3 & x^3 + x^2 + 1 : 1
+x^2 + 3 & 3 : 1
+x^2 + 3 & 1 : 1
+x^2 + 3 & 0 : 0
+x + 2 & y^2 + x : x^2 - 3*x - 3
+x + 2 & y + 1 : x + 2
+x + 2 & x^2 + 3 : 1
+x + 2 & x + 2 : 1
+x + 2 & x^3 + x^2 + 1 : 1
+x + 2 & 3 : 1
+x + 2 & 1 : 1
+x + 2 & 0 : 0
+x^3 + x^2 + 1 & y^2 + x : x^6 + 2*x^5 + x^4 + 2*x^3 + 2*x^2 + 1
+x^3 + x^2 + 1 & y + 1 : x^3 + x^2 + 1
+x^3 + x^2 + 1 & x^2 + 3 : 1
+x^3 + x^2 + 1 & x + 2 : 1
+x^3 + x^2 + 1 & x^3 + x^2 + 1 : 1
+x^3 + x^2 + 1 & 3 : 1
+x^3 + x^2 + 1 & 1 : 1
+x^3 + x^2 + 1 & 0 : 0
+3 & y^2 + x : 2
+3 & y + 1 : 3
+3 & x^2 + 3 : 1
+3 & x + 2 : 1
+3 & x^3 + x^2 + 1 : 1
+3 & 3 : 1
+3 & 1 : 1
+3 & 0 : 0
+1 & y^2 + x : 1
+1 & y + 1 : 1
+1 & x^2 + 3 : 1
+1 & x + 2 : 1
+1 & x^3 + x^2 + 1 : 1
+1 & 3 : 1
+1 & 1 : 1
+1 & 0 : 0
+0 & y^2 + x : 0
+0 & y + 1 : 0
+0 & x^2 + 3 : 0
+0 & x + 2 : 0
+0 & x^3 + x^2 + 1 : 0
+0 & 3 : 0
+0 & 1 : 0
+0 & 0 : 0
+('homogenize', y^2 + x + 1, 0) 2*y^2 + y*x | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', y^2 + x + 1, 1) y^2 + 2*x^2 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', y^2 + x + 1, y) 2*y^2 + y*x | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', y^2 + x + 1, x) y^2 + 2*x^2 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', y^2 + x + 1, 'x') y^2 + 2*x^2 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', y^2 + x + 1, 't') y^2 + x*t + t^2 | Multivariate Polynomial Ring in y, x, t over Finite Field in a of size 7^2
+('homogenize', y^2 + x + 1) y^2 + x*h + h^2 | Multivariate Polynomial Ring in y, x, h over Finite Field in a of size 7^2
+('homogenize', x^2 + 3*y, 0) 3*y^2 + x^2 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', x^2 + 3*y, 1) 3*y*x + x^2 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', x^2 + 3*y, y) 3*y^2 + x^2 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', x^2 + 3*y, x) 3*y*x + x^2 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', x^2 + 3*y, 'x') 3*y*x + x^2 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', x^2 + 3*y, 't') x^2 + 3*y*t | Multivariate Polynomial Ring in y, x, t over Finite Field in a of size 7^2
+('homogenize', x^2 + 3*y) x^2 + 3*y*h | Multivariate Polynomial Ring in y, x, h over Finite Field in a of size 7^2
+('homogenize', y^2 + y + 1, 0) 3*y^2 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', y^2 + y + 1, 1) y^2 + y*x + x^2 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', y^2 + y + 1, y) 3*y^2 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', y^2 + y + 1, x) y^2 + y*x + x^2 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', y^2 + y + 1, 'x') y^2 + y*x + x^2 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', y^2 + y + 1, 't') y^2 + y*t + t^2 | Multivariate Polynomial Ring in y, x, t over Finite Field in a of size 7^2
+('homogenize', y^2 + y + 1) y^2 + y*h + h^2 | Multivariate Polynomial Ring in y, x, h over Finite Field in a of size 7^2
+('homogenize', y*x, 0) y*x | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', y*x, 1) y*x | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', y*x, y) y*x | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', y*x, x) y*x | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', y*x, 'x') y*x | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', y*x, 't') y*x | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', y*x) y*x | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', 3, 0) 3 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', 3, 1) 3 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', 3, y) 3 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', 3, x) 3 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', 3, 'x') 3 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', 3, 't') 3 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', 3) 3 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', 0, 0) 0 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', 0, 1) 0 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', 0, y) 0 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', 0, x) 0 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', 0, 'x') 0 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', 0, 't') 0 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+('homogenize', 0) 0 | Multivariate Polynomial Ring in y, x over Finite Field in a of size 7^2
+x^2 + z & x^2 + z : 0
+x^2 + z & x + 1 : z + 1
+x^2 + z & z^2 + 3 : z^4 - z^2 + 2
+x^2 + z & z + 2 : z^2 - 3*z - 3
+x^2 + z & y^3 + y*z + 1 : y^6 + 2*y^4*z + y^2*z^2 + 2*y^3 + 2*y*z + 1
+x^2 + z & 3 : 2
+x^2 + z & 1 : 1
+x^2 + z & 0 : 0
+x + 1 & x^2 + z : z + 1
+x + 1 & x + 1 : 0
+x + 1 & z^2 + 3 : z^2 + 3
+x + 1 & z + 2 : z + 2
+x + 1 & y^3 + y*z + 1 : y^3 + y*z + 1
+x + 1 & 3 : 3
+x + 1 & 1 : 1
+x + 1 & 0 : 0
+z^2 + 3 & x^2 + z : z^4 - z^2 + 2
+z^2 + 3 & x + 1 : z^2 + 3
+z^2 + 3 & z^2 + 3 : 1
+z^2 + 3 & z + 2 : 1
+z^2 + 3 & y^3 + y*z + 1 : 1
+z^2 + 3 & 3 : 1
+z^2 + 3 & 1 : 1
+z^2 + 3 & 0 : 0
+z + 2 & x^2 + z : z^2 - 3*z - 3
+z + 2 & x + 1 : z + 2
+z + 2 & z^2 + 3 : 1
+z + 2 & z + 2 : 1
+z + 2 & y^3 + y*z + 1 : 1
+z + 2 & 3 : 1
+z + 2 & 1 : 1
+z + 2 & 0 : 0
+y^3 + y*z + 1 & x^2 + z : y^6 + 2*y^4*z + y^2*z^2 + 2*y^3 + 2*y*z + 1
+y^3 + y*z + 1 & x + 1 : y^3 + y*z + 1
+y^3 + y*z + 1 & z^2 + 3 : 1
+y^3 + y*z + 1 & z + 2 : 1
+y^3 + y*z + 1 & y^3 + y*z + 1 : 1
+y^3 + y*z + 1 & 3 : 1
+y^3 + y*z + 1 & 1 : 1
+y^3 + y*z + 1 & 0 : 0
+3 & x^2 + z : 2
+3 & x + 1 : 3
+3 & z^2 + 3 : 1
+3 & z + 2 : 1
+3 & y^3 + y*z + 1 : 1
+3 & 3 : 1
+3 & 1 : 1
+3 & 0 : 0
+1 & x^2 + z : 1
+1 & x + 1 : 1
+1 & z^2 + 3 : 1
+1 & z + 2 : 1
+1 & y^3 + y*z + 1 : 1
+1 & 3 : 1
+1 & 1 : 1
+1 & 0 : 0
+0 & x^2 + z : 0
+0 & x + 1 : 0
+0 & z^2 + 3 : 0
+0 & z + 2 : 0
+0 & y^3 + y*z + 1 : 0
+0 & 3 : 0
+0 & 1 : 0
+0 & 0 : 0
+('homogenize', x^2 + z + 1, 0) 2*x^2 + x*z | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', x^2 + z + 1, 1) x^2 + y^2 + y*z | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', x^2 + z + 1, x) 2*x^2 + x*z | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', x^2 + z + 1, z) x^2 + 2*z^2 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', x^2 + z + 1, 'z') x^2 + 2*z^2 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', x^2 + z + 1, 't') x^2 + z*t + t^2 | Multivariate Polynomial Ring in x, y, z, t over Finite Field in a of size 7^2
+('homogenize', x^2 + z + 1) x^2 + z*h + h^2 | Multivariate Polynomial Ring in x, y, z, h over Finite Field in a of size 7^2
+('homogenize', z^2 + 3*x, 0) 3*x^2 + z^2 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', z^2 + 3*x, 1) 3*x*y + z^2 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', z^2 + 3*x, x) 3*x^2 + z^2 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', z^2 + 3*x, z) 3*x*z + z^2 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', z^2 + 3*x, 'z') 3*x*z + z^2 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', z^2 + 3*x, 't') z^2 + 3*x*t | Multivariate Polynomial Ring in x, y, z, t over Finite Field in a of size 7^2
+('homogenize', z^2 + 3*x) z^2 + 3*x*h | Multivariate Polynomial Ring in x, y, z, h over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1, 0) 3*x^2 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1, 1) x^2 + x*y + y^2 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1, x) 3*x^2 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1, z) x^2 + x*z + z^2 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1, 'z') x^2 + x*z + z^2 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1, 't') x^2 + x*t + t^2 | Multivariate Polynomial Ring in x, y, z, t over Finite Field in a of size 7^2
+('homogenize', x^2 + x + 1) x^2 + x*h + h^2 | Multivariate Polynomial Ring in x, y, z, h over Finite Field in a of size 7^2
+('homogenize', x*z, 0) x*z | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', x*z, 1) x*z | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', x*z, x) x*z | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', x*z, z) x*z | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', x*z, 'z') x*z | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', x*z, 't') x*z | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', x*z) x*z | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', 3, 0) 3 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', 3, 1) 3 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', 3, x) 3 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', 3, z) 3 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', 3, 'z') 3 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', 3, 't') 3 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', 3) 3 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', 0, 0) 0 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', 0, 1) 0 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', 0, x) 0 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', 0, z) 0 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', 0, 'z') 0 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', 0, 't') 0 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', 0) 0 | Multivariate Polynomial Ring in x, y, z over Finite Field in a of size 7^2
+('homogenize', 2) TypeError Variable index 2 must be < parent(self).ngens().
+('homogenize', -1) TypeError Variable index -1 must be < parent(self).ngens().
+('homogenize', 1/2) TypeError Parameter var must be either a variable, a string or an integer.
+('homogenize', None) TypeError Parameter var must be either a variable, a string or an integer.
+lex y + 1 | Multivariate Polynomial Ring in x, y over Rational Field
+univariate 3 | Univariate Polynomial Ring in x over Rational Field
+univariate 0 | Univariate Polynomial Ring in x over Rational Field
+univariate u^2 + 1 | Univariate Polynomial Ring in u over Rational Field
+univariate v | Univariate Polynomial Ring in v over Rational Field

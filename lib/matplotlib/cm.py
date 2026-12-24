@@ -82,7 +82,8 @@ class ScalarMappable:
 
     def set_array(self, A):
         import numpy as np
-        self._A = A
+        # (a copy, as matplotlib's: an array changed later leaves the one set)
+        self._A = A if A is None else np.array(A)
         if A is not None and (self.norm.vmin is None or self.norm.vmax is None):
             # (the norm's own autoscaling, from the finite values: a LogNorm's from the positive ones)
             full = np.asarray(A)
@@ -123,12 +124,40 @@ class ScalarMappable:
             cmap = rcParams["image.cmap"]
         self.cmap = cmap if isinstance(cmap, Colormap) else Colormap(cmap)
 
-    def to_rgba(self, x, alpha=None):
+    def to_rgba(self, x, alpha=None, bytes=False, norm=True):
         # (through the norm, which autoscales from x where its bounds are missing, as matplotlib's: a LogNorm's
         # map, a BoundaryNorm's indices)
         import numpy as np
         # (x as an array, as matplotlib's ma.asarray: a custom norm is given an array, not a list)
-        return self.cmap(self.norm(np.asarray(x)), alpha=alpha)
+        if isinstance(x, np.ndarray) and x.ndim == 3:
+            return self._image_rgba(x, alpha, bytes, norm)
+        x = np.asarray(x)
+        return self.cmap(self.norm(x) if norm else x, alpha=alpha, bytes=bytes)
+
+    @staticmethod
+    def _image_rgba(x, alpha, bytes, norm):
+        # (an (M, N, 3) or (M, N, 4) array is colors already: matplotlib's Colorizer._pass_image_data)
+        import numpy as np
+        if x.shape[2] not in (3, 4):
+            raise ValueError("Third dimension must be 3 or 4")
+        if x.shape[2] == 3:
+            alpha = 1 if alpha is None else alpha
+            rgba = np.empty(x.shape[:2] + (4,), dtype=x.dtype)
+            rgba[:, :, :3] = x
+            rgba[:, :, 3] = np.uint8(alpha * 255) if x.dtype == np.uint8 else alpha
+        else:
+            rgba = x
+        if rgba.dtype.kind == "f":
+            bad = np.isnan(x).any(axis=2)
+            if bad.any():
+                rgba = rgba.copy()
+                rgba[bad, :] = 0
+            if norm and (rgba.max() > 1 or rgba.min() < 0):
+                raise ValueError("Floating point image RGB values must be in the [0,1] range")
+            return (rgba * 255).astype(np.uint8) if bytes else rgba
+        if rgba.dtype != np.uint8:
+            raise ValueError("Image RGB array must be uint8 or floating point; found %s" % rgba.dtype)
+        return rgba if bytes else rgba.astype(np.float32) / 255
 
 
 def get_cmap(name=None, lut=None):

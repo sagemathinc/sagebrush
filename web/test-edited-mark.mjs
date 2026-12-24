@@ -43,6 +43,11 @@ try {
   await until(ready);
   await ev(`document.querySelector('#filebtn').click(); document.querySelector('[data-f="new"]').click(); true`);
   await until("sagebrush.kernel.ready && sagebrush.notebook.cells().length === 1", 15000);
+  // (New asked for three times at once: the first give way, and leave no error in the browser's console, #15399)
+  await ev(`(() => { window.__rejected = []; addEventListener("unhandledrejection", (e) => { if (!e.defaultPrevented) window.__rejected.push(String(e.reason?.message ?? e.reason)); }); const b = document.querySelector('[data-f="new"]'); for (let i = 0; i < 3; i++) b.click(); return 1; })()`);
+  await sleep(1500);
+  await until("sagebrush.kernel.ready && sagebrush.notebook.cells().length === 1", 15000);
+  ok((await ev("window.__rejected.join()")) === "", "File → New three times at once: no error left over: " + (await ev("window.__rejected.join()")));
   await ev("sagebrush.notebook.setReactive(false); 1");
   ok(!(await ev("sagebrush.notebook.reactiveOn")), "the reactive notebook is off");
 

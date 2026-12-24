@@ -27,7 +27,7 @@ const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch:
   return new Response(a.body, { status: a.status, headers });
 } });
 const origin = `http://127.0.0.1:${site.port}`;
-const HOST = { id: "abcdefghijklmnopqrstuvwxyz", name: "lab box", key: "A".repeat(43), port: 9, paired: 1 };
+const HOST = { id: "abcdefghijklmnopqrstuvwxyz", name: "lab box", key: "CQ" + "A".repeat(41), port: 9, paired: 1 };
 const DLG = `document.querySelector("dialog.sb-hosts-dlg[open]")`;
 const seen = async (P, expr, ms = 10_000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
 
@@ -76,7 +76,157 @@ try {
     ok(await seen(P, `${DLG}?.querySelector(".sb-yes")?.textContent === "Try again" && localStorage.getItem("sb-hosts-owner") === "acct-2"`, 20_000) && (await kept()).hosts === 0, `${ui}: …then goes on (no host answers here), the first person's host forgotten`, await kept());
     ok(P.errors.length === 0, `${ui}: no exceptions on the page`, P.errors);
     await P.ev(`(localStorage.clear(), true)`);
+    // (this tab knows who it is: left open, it would show and dial the hosts seeded for the next cases)
+    await P.send("Page.navigate", { url: "about:blank" });
   }
+
+  // The next UI shows a host's chats and files too, as this browser kept them: whose they are comes first there as well.
+  const P = await B.tab();
+  let dials = 0;
+  const host = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => { dials++; return new Response("", { status: 404 }); } });
+  const H = { ...HOST, port: host.port }, CHAT = "abcdefghijklmnop", NEW = `host-${Date.now().toString(36)}-abcdefgh`;
+  const go = async (q = "") => {
+    const n = P.loads;
+    await P.send("Page.navigate", { url: `${origin}/agents/?ui=next&n=${Math.random()}${q}` });
+    for (const t = Date.now(); P.loads === n && Date.now() - t < 20_000; ) await new Promise((r) => setTimeout(r, 50));
+    await P.until(`document.readyState === "complete" && !!document.querySelector("#editor .mb") && document.querySelector("#side-agents .thread")`, 20_000).catch(() => {});
+  };
+  // (its chat list, pin, draft, a copy of the chat, a tab of one of its files in Home, a new chat not made there yet)
+  // (from an address of this site with no page: the Agents page left behind would write its own as it goes)
+  const seed = async () => { await P.send("Page.navigate", { url: `${origin}/none-${Math.random()}` }); await P.until(`!document.querySelector("#editor") && location.pathname.startsWith("/none-")`); return P.ev(`(async () => {
+    const set = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+    set("sb-hosts-v1", ${JSON.stringify([H])}); localStorage.setItem("sb-hosts-owner", "acct-1");
+    set("sb-host-chat-lists-v1", { ${H.id}: [{ id: "${CHAT}", title: "Quiet moduli", agent: "claude", created: 1, updated: 2, last: 1, questions: [{ id: "q1", text: "Which vault first?", at: 3 }] }] });
+    set("sb-host-answers-v1", { "${CHAT}/q1": { text: "the vault on the left", at: 3 } });
+    set("sb-host-chat-pins-v1", { ${CHAT}: true });
+    set("sagebrush-agents-drafts-v1", { ...JSON.parse(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "{}"), ${CHAT}: "words for the lab box" });
+    const id = "machine:${H.id}:/secret-plan.txt";
+    set("sb-home-tabs-v1", { tabs: [{ id, kind: "code", title: "secret-plan.txt", path: "/secret-plan.txt", location: "machine:${H.id}" }], open: id });
+    set("sb-files-v1", { lists: { ["machine:${H.id}\\u0000/"]: { at: 1, entries: [{ name: "secret-plan.txt", kind: "file", size: 1 }] } } });
+    set("sb-files-open-v1", ["machine:${H.id}\\u0000/", "browser\\u0000/"]); set("sb-files-recent-v1", ["lab-box:/secret-plan.txt", "browser:/mine.txt"]); set("sb-files-seen-v1", ["machine:${H.id}", "browser"]);
+    sessionStorage.setItem("sb-host-draft-v1", JSON.stringify([{ id: "${NEW}", host: "${H.id}", key: "k1", choice: { agent: "claude" }, artifacts: [], title: "A new one" }]));
+    await new Promise((ok) => { const r = indexedDB.open("sagebrush-host-chats-v1", 1); r.onupgradeneeded = () => { for (const s of ["chats", "seen"]) r.result.createObjectStore(s, { keyPath: ["host", "chat"] }); }; r.onsuccess = () => { r.result.close(); ok(); }; });
+    return true;
+  })()`); };
+  const left = () => P.ev(`(async () => ({ answers: localStorage.getItem("sb-host-answers-v1") ?? "", lists: localStorage.getItem("sb-host-chat-lists-v1") ?? "", pins: localStorage.getItem("sb-host-chat-pins-v1") ?? "", drafts: localStorage.getItem("sagebrush-agents-drafts-v1") ?? "", tabs: localStorage.getItem("sb-home-tabs-v1") ?? "", tree: ["sb-files-v1", "sb-files-open-v1", "sb-files-seen-v1", "sb-files-recent-v1"].map((k) => localStorage.getItem(k)).join(), fresh: sessionStorage.getItem("sb-host-draft-v1") ?? "", dbs: (await indexedDB.databases()).map((d) => d.name).join() }))()`);
+  // (what a person can see: words in elements that are shown)
+  const words = () => P.ev(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let s = ""; for (let n; (n = w.nextNode()); ) if (n.parentElement.checkVisibility({ visibilityProperty: true })) s += n.data + "\\n"; return s + (document.querySelector("#editor")?.innerText ?? ""); })()`);
+  const HERS = /lab box|vault|Waiting for you|Quiet moduli|secret-plan|A new one/;
+  who = "acct-1"; held = null;
+  await go();
+  for (const [q, what] of [["", "the page"], [`&chat=${CHAT}`, "the address of a chat there"], ["&home", "Home"]]) {
+    who = "acct-1"; held = null;
+    await seed();
+    let answer; held = new Promise((r) => { answer = r; });
+    who = "acct-2"; dials = 0;
+    await go(q);
+    await new Promise((r) => setTimeout(r, 700));
+    const w = await words();
+    ok(!HERS.test(w) && dials === 0, `somebody else signed in, the site's answer on its way, ${what}: nothing of the host is shown, and it isn't dialed`, { dials, w: HERS.exec(w)?.[0] });
+    answer();
+    ok(await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-2"`), `…${what}: the answer comes`);
+    await new Promise((r) => setTimeout(r, 300));
+    const l = await left(), x = await words();
+    ok(!HERS.test(x) && dials === 0, `…${what}: nor after it`, { dials, w: HERS.exec(x)?.[0] });
+    ok(!l.answers.includes(CHAT) && !l.lists.includes(CHAT) && !l.pins.includes(CHAT) && !l.drafts.includes("lab box") && !l.tabs.includes("secret-plan") && !/secret|abcdefghijklmnopqrstuvwxyz/.test(l.tree) && l.tree.includes("browser:/mine.txt") && !l.fresh.includes(NEW) && !l.dbs.includes("sagebrush-host-chats-v1"), `…${what}: and what this browser kept of its chats and files is gone`, l);
+  }
+  // (the same person: their hosts as they were, once the site has said so, at the chat the address names)
+  who = "acct-1"; held = null;
+  await seed();
+  {
+    let answer; held = new Promise((r) => { answer = r; });
+    dials = 0;
+    await go(`&chat=${CHAT}`);
+    await new Promise((r) => setTimeout(r, 500));
+    const blank = await P.ev(`getComputedStyle(document.querySelector("#log")).visibility`), at = await P.ev(`new URLSearchParams(location.search).get("chat")`), n = await P.ev(`history.length`);
+    ok(blank === "hidden" && at === CHAT, "the person who paired it, at a chat there, the answer on its way: its place is blank, the address still its", { blank, at });
+    // (the page loaded again meanwhile: the new chat not made there yet is still kept)
+    await go(`&chat=${CHAT}`);
+    ok((await left()).fresh.includes(NEW), "…the page loaded again before the answer: a new chat not made there yet is kept");
+    const m = await P.ev(`history.length`);
+    answer();
+    ok(await seen(P, `!document.body.classList.contains("host-opening") && /Quiet moduli/.test(document.querySelector("#side-agents").textContent) && new URLSearchParams(location.search).get("chat") === "${CHAT}"`), "…then that chat is shown, and the host's section with it", { cls: await P.ev(`document.body.className`), at: await P.ev(`location.search`), n, m });
+    ok(await seen(P, `/words for the lab box/.test(document.querySelector("#editor").innerText)`) && (await P.ev(`getComputedStyle(document.querySelector("#log")).visibility`)) === "visible", "…with what was typed for it", await P.ev(`document.querySelector("#editor").innerText`));
+    ok(/A new one/.test(await P.ev(`document.querySelector("#side-agents").textContent`)) && (await P.ev(`history.length`)) === m, "…the new chat too; no step added to the browser's history", await P.ev(`history.length`));
+    const t = Date.now(); while (!dials && Date.now() - t < 5000) await new Promise((r) => setTimeout(r, 50));
+    ok(dials > 0, "…and only then the host is dialed", dials);
+  }
+  // What's typed in a chat there before the site has said who is signed in, its tab then closed: kept for the account
+  // these hosts are of, beside the draft it had; never shown before that is known, nor to anybody else.
+  const box = (T) => T.ev(`document.querySelector("#editor").innerText.trim().replace(/\\s*\\n\\s*/g, "|")`), early = () => P.ev(`localStorage.getItem("sb-host-early-v1") ?? ""`);
+  const typed = async (text, then = async () => {}) => {
+    const T = await B.tab();
+    await T.send("Page.navigate", { url: `${origin}/agents/?ui=next&n=${Math.random()}&chat=${CHAT}` });
+    await T.until(`document.readyState === "complete" && document.body.classList.contains("host-opening") && !!document.querySelector("#editor .mb")`, 20_000);
+    await T.ev(`(document.querySelector("#editor .mb-block")?.click(), document.querySelector("#editor textarea")?.focus(), true)`);
+    await T.send("Input.insertText", { text });
+    await new Promise((r) => setTimeout(r, 750));
+    // (all that's in the box, as it's being written)
+    const shown = await T.ev(`[...document.querySelectorAll("#editor textarea")].map((t) => t.value).join("|")`);
+    await then(T);
+    await B.send("Target.closeTarget", { targetId: T.targetId });
+    return shown;
+  };
+  const hold = () => { let answer; held = new Promise((r) => { answer = r; }); return () => { held = null; answer(); }; };
+  {
+    who = "acct-1"; held = null;
+    await seed();
+    let answer = hold();
+    const first = await typed("Please check the table");
+    ok(first === "Please check the table", "typed there before the answer, the tab closed", first);
+    const second = await typed("and the figure");
+    ok(second === "and the figure", "…in a tab opened after it, still no answer: what was typed before isn't shown, as it isn't known whose it is", second);
+    const k = JSON.parse((await early()) || "[]");
+    ok(k.length === 2 && k.every((e) => e.of === "acct-1" && e.chat === CHAT) && (await left()).drafts.includes('"words for the lab box"'), "…both kept, marked with the account the hosts are of; the draft as it was", k);
+    await go(`&chat=${CHAT}`);
+    answer();
+    const all = "words for the lab box|Please check the table|and the figure";
+    ok(await seen(P, `document.querySelector("#editor").innerText.trim().replace(/\\s*\\n\\s*/g, "|") === ${JSON.stringify(all)}`), "…the same account: after the draft it had, in the order they were typed", await box(P));
+    ok((await early()) === "" && (await left()).drafts.includes("words for the lab box\\n\\nPlease check the table\\n\\nand the figure"), "…its draft from now on, kept once", { early: await early(), drafts: (await left()).drafts });
+    await go(`&chat=${CHAT}`);
+    ok(await seen(P, `document.querySelector("#editor").innerText.trim().replace(/\\s*\\n\\s*/g, "|") === ${JSON.stringify(all)}`), "…and after a reload, once", await box(P));
+    // (the answer comes with the tab still open; and at another page than the chat's)
+    await seed();
+    answer = hold();
+    await typed("while it is open", async (T) => { answer(); ok(await seen(T, `/words for the lab box\\s+while it is open/.test(document.querySelector("#editor").innerText)`), "the answer comes in the tab they were typed in: after the draft", await box(T)); });
+    ok((await early()) === "", "…and kept once", await early());
+    await seed();
+    answer = hold();
+    await typed("seen from elsewhere");
+    answer();
+    await go();
+    ok(await seen(P, `(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "").includes("words for the lab box\\\\n\\\\nseen from elsewhere") && !localStorage.getItem("sb-host-early-v1")`), "the page opened at another chat: that chat's draft has them", (await left()).drafts);
+  }
+  {
+    who = "acct-1"; held = null;
+    await seed();
+    let answer = hold();
+    await typed("the vault on the right");
+    who = "acct-2";
+    await go(`&chat=${CHAT}`);
+    await new Promise((r) => setTimeout(r, 500));
+    const before = await words();
+    answer();
+    ok(await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-2"`), "another account signs in");
+    await new Promise((r) => setTimeout(r, 500));
+    ok(!HERS.test(before) && !HERS.test(await words()) && !(await left()).drafts.includes("vault"), "…what was typed is never shown to it, before the answer or after");
+    await go(`&chat=${CHAT}`);
+    await new Promise((r) => setTimeout(r, 500));
+    const k = JSON.parse((await early()) || "[]");
+    ok(!HERS.test(await words()) && k.length === 1 && k[0].of === "acct-1" && k[0].text === "the vault on the right", "…nor after a reload; it stays kept for the first one", k);
+    // (that person again, the host paired anew)
+    who = "acct-1";
+    await seed();
+    await go(`&chat=${CHAT}`);
+    ok(await seen(P, `/words for the lab box\\s+the vault on the right/.test(document.querySelector("#editor").innerText)`) && (await early()) === "", "…who gets it back", await box(P));
+  }
+  // (the site gives no answer: this browser's hosts are shown all the same)
+  held = Promise.reject(new Error("no answer")); held.catch(() => {});
+  await go();
+  ok(await seen(P, `/Quiet moduli/.test(document.querySelector("#side-agents").textContent)`), "the site can't say who is signed in: the hosts are shown as before");
+  held = null;
+  ok(P.errors.length === 0, "no exceptions on the page", P.errors);
+  host.stop(true);
 } finally {
   await B.close();
   site.stop(true);
