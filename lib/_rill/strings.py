@@ -939,6 +939,20 @@ def format_(sess, call, args):
     if isinstance(x, RVector) and has_class(x, "summaryDefault"):
         from .dispatch import refuse_own_method
         refuse_own_method(sess, "format", x.attrs["class"].data)
+        from .stats import refuse_own_shown
+        refuse_own_shown(sess, x, "format")
+        if has_class(x, "Date"):
+            # (whatever the other arguments, a pattern too: "cx1-date-format")
+            from .stats import check_date_digits, date_strings
+            digits = _arg(args, "digits")
+            if digits is MISSING and sum(name is None for name, _ in call.args) > 1:
+                # (its second argument is digits, format.default's is trim)
+                digits = _arg(args, "trim")
+            check_date_digits(sess, digits)
+            return date_strings(sess, x)
+        if has_class(x, "difftime"):
+            from .stats import format_time_summary
+            return format_time_summary(sess, x, args)
     if has_class(x, "Date"):
         cls = list(x.attrs["class"].data)
         if "AsIs" in cls and cls.index("AsIs") < cls.index("Date"):

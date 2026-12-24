@@ -88,6 +88,29 @@ def refuse_any_method(sess, v):
             refuse_own_method(sess, g, [*v.attrs["class"].data, "default"])
 
 
+# (what R gives for a table without a dim as for the named vector it is, and what Rill's own functions don't give as R
+# does, checked on reversed summaries of text and with missing values: "r8-rev-uses")
+REVERSED_BARE = frozenset(("mode", "nchar", "quantile", "scale", "storage.mode", "strsplit", "as.vector", "attr",
+                           "duplicated", "table", "unique", "$", "gsub", "sub", "grepl", "regexpr", "regmatches",
+                           "lengths", "as.name"))
+REVERSED_BARE_TEXT = frozenset(("+", "-", "*", "/", "^", "%%", "%/%", "median", "crossprod"))
+# (what gives a table without a dim its class back, and what sees the named vector it is, whatever its values:
+# "r9-rev-kept", "r9-rev-bare")
+_DIMLESS_KEPT = frozenset(("diff", "pmin", "pmax", "quantile", "setNames", "unname", "names<-", "zapsmall", "na.omit",
+                           "t", "tail", "median"))
+_DIMLESS_BARE = frozenset(("all.equal", "complete.cases", "cor", "duplicated", "findInterval", "mode", "storage.mode",
+                           "nchar", "scale", "table", "unique"))
+_REVERSED_NOT = frozenset(("median", "crossprod", "tcrossprod"))
+_REVERSED_NOT_TEXT = frozenset(("tolower", "toupper", "trimws", "substr", "substring", "casefold", "gsub",
+                                "sub"))
+
+
+def refuse_reversed(name, v):
+    """Refuses a function known to differ from R's on a table of text or with missing values that has no dim."""
+    if name in (_REVERSED_NOT_TEXT if v.type == "character" else _REVERSED_NOT) or name == "median" and len(v.data) % 2:
+        raise NotSupported("%s() of a table without its dim" % name)
+
+
 def call_of(sess, f, e, args, table):
     """The function and arguments eval._apply() calls for f and args, one of which is a table (table) or an array of
     three dimensions or more."""
@@ -96,6 +119,21 @@ def call_of(sess, f, e, args, table):
         for _, v in args:
             if is_table(v):
                 refuse_any_method(sess, v)
+        # (attr(x, "class") is the table's own)
+        first = next((v for _, v in args if is_table(v) and "dim" not in v.attrs), None)
+        if first is not None:
+            holes = any(e is None or e != e for e in first.data)
+            if known & _DIMLESS_KEPT and args[0][1] is first and not (
+                    "median" in known and (holes or first.type == "character")):
+                return (lambda sess, call, args: _dimless(sess, f, call, args, known)), args
+            if known & _DIMLESS_BARE or known & {"pmin", "pmax"} and not args[0][1].attrs and not holes or \
+                    "attr<-" in known and args[-1][1] is NULL and getattr(args[1][1], "data", None) == ["class"]:
+                return f, [(k, bare(v)) for k, v in args]
+        if first is not None and (
+                known & REVERSED_BARE or first.type == "character" and known & REVERSED_BARE_TEXT) and (
+                first.type == "character" or None in first.data or any(x != x for x in first.data)) and not (
+                "attr" in known and getattr(args[-1][1], "data", None) == ["class"]):
+            return f, [(k, bare(v)) for k, v in args]
     if not known & _WITH_NAMES and any(is_array(v) and "names" in v.attrs and len(dim_of(v)) != 1 for _, v in args):
         # (names(x) <- v of two dimensions or more: names beside the dimnames, which some of R's functions keep)
         raise NotSupported("this call of an array with names of its own")
@@ -120,6 +158,23 @@ def call_of(sess, f, e, args, table):
         name = e.fn.name if isinstance(e.fn, Sym) else None
         raise NotSupported("%s of %s" % ("%s()" % name if name else "this call", "a table" if table else "an array"))
     return (lambda sess, call, args: _guarded(handler, sess, f, call, args, known)), args
+
+
+def _dimless(sess, f, call, args, known):
+    """What _DIMLESS_KEPT's functions give for a table without a dim: the named vector's result, a table again.  tail()
+    gives all of it, whatever its n ("r9-rev-tail"), median() a table where one element is the median."""
+    x = args[0][1]
+    if "tail" in known:
+        return x
+    if "quantile" in known and any(name == "names" for name, _ in args):
+        raise NotSupported("quantile(names =) of a table")
+    out = _on(sess, f, call, [(k, bare(v)) for k, v in args])
+    if "median" in known and len(x.data) % 2 == 0:
+        return out
+    attrs = dict(out.attrs or {})
+    action = {k: attrs.pop(k) for k in ("na.action",) if k in attrs}
+    lead = {"class": TABLE} if known & {"pmin", "pmax"} else {}
+    return RVector(out.type, out.data, {**lead, **attrs, "class": TABLE, **action})
 
 
 _running = []

@@ -11,6 +11,7 @@ An lm object is a list as R's: coefficients, residuals, effects, rank, fitted.va
 the decomposition, qraux, pivot, tol, rank), df.residual, call and terms, class "lm".
 """
 
+import itertools
 import math
 
 from . import fmt, mem
@@ -175,6 +176,9 @@ def lm(sess, call, args):
         raise NotSupported("lm() with '.' in the formula")
     if data is not None and not (isinstance(data, RList) and "data.frame" in _class_of(data)):
         raise NotSupported("lm(data =) other than a data frame")
+    from .stats import refuse_own
+    # (R asks for the names of the variables' frame: "r9-own-lm")
+    refuse_own(sess, ["names.default", "names.data.frame"], "lm()")
     terms = terms_formula(formula, False, call)
     _check_lookup(sess, formula, terms, data)
     values, exprs, labels, attrs, nv, p = _design(sess, terms, data, call)
@@ -293,6 +297,8 @@ def _div(a, b):
 # values: R 4.5.3's switch is between shares of 9.9999999999999991e-31 and 1.0000000000000001e-30, whatever the scale and
 # mean of f and the rank, with an intercept, without one and with weights: rill-tests/lm/test_3.R and test_4.R, perfect-*)
 PERFECT_FIT = 1e-30
+# below this a double has fewer than 35 bits, too few for the digits that are printed of a quotient
+FEW_BITS = 2.0 ** -1040
 
 
 def _exact_squares(v, centered):
@@ -345,9 +351,48 @@ def _explained(fitted, resid, rank, df, intercept):
             _nearest(ess * df, rss * (rank - intercept)))
 
 
-def summary_lm(sess, obj, call=None):
+def _correlations(cov, resvar, inverse):
+    """The correlations of cov, by columns: each covariance over the product of the two deviations.  Where these lie
+    beyond the doubles' range the residuals' variance counts too: the plain formula, each covariance times that variance
+    over the product of the two standard errors, gives R's zeros, -Inf and NaN ("r8-lm-scales"); a number so small that
+    it has lost digits is refused, as its last bits show in the quotient, and so is a covariance that rounding alone
+    makes 0 or not, over a product of 0.  inverse: R's inverse, cov's root."""
+    n = range(len(cov))
+    dev = [math.sqrt(cov[i][i]) for i in n]
+    scaled = [[c * resvar for c in row] for row in cov]
+    se = [math.sqrt(scaled[i][i]) for i in n]
+
+    def parts():
+        return (abs(e) for i in n for j in n for e in (cov[i][j], scaled[i][j], se[i] * se[j]))
+    if resvar and all(e == 0 or FEW_BITS <= e < math.inf for e in parts()) and all(dev) and all(se):
+        return [1.0 if i == j else cov[i][j] / (dev[i] * dev[j]) for j in n for i in n]
+    if not resvar:
+        # (a perfect fit's: rounding alone leaves its residuals 0)
+        if all(e == 0 or FEW_BITS <= abs(e) < math.inf for row in cov for e in row) and all(dev):
+            return [1.0 if i == j else cov[i][j] / (dev[i] * dev[j]) for j in n for i in n]
+        raise NotSupported("the correlations of a perfect fit with predictors of this size")
+    # (with one variance past the range and another below it, the inverse's own steps decide between 0 and NaN)
+    ends = [scaled[i][i] for i in n]
+    if any(0 < e < FEW_BITS for e in itertools.chain((resvar,), parts())) or 0 in ends and math.inf in ends:
+        raise NotSupported("the correlations of coefficients at the limit of the numbers' range")
+    # (the roots' rows, each to its own scale)
+    sizes = [max(map(abs, row)) for row in inverse]
+    units = [[e / size if size else 0.0 for e in row] for row, size in zip(inverse, sizes)]
+    out = []
+    for j in n:
+        for i in n:
+            c, p = scaled[i][j], se[i] * se[j]
+            if not p and abs(sum(map(float.__mul__, units[i], units[j]))) < 1e-10:
+                raise NotSupported("the correlation of these coefficients, 0 but for rounding")
+            whole = c == c and p == p and abs(c) < math.inf and 0 < p < math.inf
+            out.append(1.0 if i == j and whole else c / p if p else math.nan if c == 0 or c != c else
+                       math.copysign(math.inf, c))
+    return out
+
+
+def summary_lm(sess, obj, call=None, symbolic=None):
     """summary.lm: the residuals, the coefficient table, sigma, R-squared and the F statistic, as a list of class
-    "summary.lm"."""
+    "summary.lm".  symbolic: symbolic.cor's value where correlation = TRUE asks for the coefficients' correlations."""
     qrl = _get(obj, "qr")
     n, p = (_get(qrl, "qr").attrs["dim"].data)
     rank = _get(obj, "rank").data[0]
@@ -361,7 +406,7 @@ def summary_lm(sess, obj, call=None):
     terms = _get(obj, "terms")
     intercept = terms.attrs["intercept"].data[0]
     rdf = n - rank
-    with mem.reserve(0, "double", (rank * rank + 6 * p + 2 * n, "double")):
+    with mem.reserve(0, "double", (rank * rank * (2 if symbolic is None else 3) + 6 * p + 2 * n, "double")):
         rss = _ld_sum(e * e for e in resid.data)
         resvar = rss / rdf if rdf else math.nan
         # ((R'R)^-1 from R's inverse, in the pivoted order)
@@ -404,13 +449,32 @@ def summary_lm(sess, obj, call=None):
              ("aliased", aliased), ("sigma", RVector("double", [math.sqrt(resvar)])),
              ("df", RVector("integer", [rank, rdf, p])),
              ("r.squared", RVector("double", [r2])), ("adj.r.squared", RVector("double", [adj]))]
-    if fstat is not None:
+    if fstat is None:
+        # (the two in the other order for a model without predictors: "cx1-lm-names")
+        pairs[-2:] = reversed(pairs[-2:])
+    else:
         pairs.append(("fstatistic", RVector("double", [fstat, float(numdf), float(rdf)],
                                             {"names": RVector("character", ["value", "numdf", "dendf"])})))
     kept_names = RVector("character", rows)
     pairs.append(("cov.unscaled", RVector("double", [cov[i][j] for j in range(rank) for i in range(rank)],
                                           {"dim": RVector("integer", [rank, rank]),
                                            "dimnames": RList([kept_names, kept_names])})))
+    if symbolic is not None:
+        # (help(summary.lm): the correlations that belong to cov.unscaled, each covariance over the product of the two
+        # deviations: they are there for a perfect fit too, "s-lm-perfect-correlation".  NaN where there is no such
+        # variance, "s2-lm-correlation-no-df", or it is 0 in any arithmetic: a response that is all 0,
+        # "s2-lm-correlation-zero-response", or residuals whose squares are too small for a double,
+        # "s6-lm-correlation-underflow".  Of another response, residuals of 0 are an accident of rounding, which R's
+        # needn't share: "s2-lm-correlation-constant-response")
+        none = not rdf or resvar == 0 and (any(resid.data) or not any(fit.data))
+        # (R's inverse and the covariances, held still, then those times the variance, the roots' rows and the result)
+        with mem.reserve(rank * rank, "double", (3 * rank * rank, "double")):
+            cor = [math.nan] * (rank * rank) if none else _correlations(cov, resvar, Rinv)
+        pairs.append(("correlation", RVector("double", cor, {"dim": RVector("integer", [rank, rank]),
+                                                             "dimnames": RList([kept_names, kept_names])})))
+        if symbolic is not NULL:
+            # (NULL leaves no component: "r8-lm-symbolic")
+            pairs.append(("symbolic.cor", symbolic))
     na = _get(obj, "na.action")
     if na is not NULL:
         pairs.append(("na.action", na))
@@ -424,22 +488,81 @@ def _formatC(x, d):
     return ("%.*g" % (d, x)).rjust(d + 1)
 
 
+def _digits_given(sess, a, stage):
+    """digits = of print() for a linear model's summary as a number, read where the residuals' quartiles ("quartiles"),
+    all of the residuals ("residuals") or, without any, the coefficients ("coefficients") are printed first: what isn't
+    1 to 22 is an error there, after the output before it ("s5-lm-digits-errors", "s5-lm-digits-few")."""
+    from .base import _digits_integer, _print_error
+    from .stats import _is_data_frame, _own_arithmetic
+    kind = a.type if isinstance(a, RVector) else "function" if a is not NULL else None
+    empty = a is NULL or isinstance(a, (RVector, RList)) and not a.data
+    if a is NULL and stage != "quartiles" or _is_factor(a) or _is_data_frame(a) and not empty or \
+            isinstance(a, RVector) and _own_arithmetic(sess, a):
+        raise NotSupported("print(digits =) of the summary() of a linear model, this value")
+    if isinstance(a, RVector) and len(a.data) > 1 and kind not in ("character", "complex") and \
+            1 <= (_digits_integer(a)[0] or 0) <= 22:
+        # (R shows some of the numbers with one and some with the other, then ends in an error:
+        # "s5-lm-digits-several-refused")
+        raise NotSupported("print(digits =) of the summary() of a linear model, several numbers")
+    if stage != "residuals":
+        if empty and stage == "quartiles" and kind != "character" and (not isinstance(a, RList) or _is_data_frame(a)):
+            raise RError("invalid 'digits'", PLAIN)
+        if kind in ("character", "function"):
+            raise RError("non-numeric argument to binary operator" if not _is_data_frame(a) else
+                         "invalid 'type' (list) of argument", PLAIN)
+        if kind == "complex":
+            raise RError("invalid 'type' (complex) of argument", PLAIN)
+    k, warning = _digits_integer(a)
+    if warning:
+        sess.warn(warning, PLAIN)
+    if k is None or not 1 <= k <= 22:
+        k = -2 ** 31 if k is None else k
+        if stage == "coefficients":
+            raise RError("invalid value %d for 'digits' argument" % k, PLAIN)
+        raise _print_error("invalid printing digits %d" % k, PLAIN)
+    return k if kind in ("character", "complex") else float(a.data[0])
+
+
 def print_summary_lm(sess, v, digits=None):
-    """print.summary.lm, digits = max(3, digits - 3) by default, with the stars as options(show.signif.stars)."""
+    """print.summary.lm, digits = max(3, digits - 3) by default, with the stars as options(show.signif.stars).  digits:
+    the value given, not checked yet.  A fraction of a digit counts where numbers are rounded, to the nearest as in
+    signif(), and is cut off where they are shown ("s-lm-digits", "s5-lm-digits-fraction"); a class counts for nothing
+    ("s5-lm-digits-class")."""
     from . import coefmat
-    from .stats import _quantiles, signif_digits, zapsmall
+    from .stats import _quantiles, _whole_places, refuse_own, signif_digits, zapsmall
     write = sess.write_out
-    d = max(3, sess.options["digits"] - 3) if digits is None else digits
+    cor = _get(v, "correlation")
+    related = cor is not NULL and len(cor.data) > 1
+    symbolic = _get(v, "symbolic.cor")
+    # (only a logical value asks for symbols, the others print the numbers: "r8-lm-symbolic")
+    logical = isinstance(symbolic, RVector) and symbolic.type == "logical"
+    if related and logical and symbolic.data == [True]:
+        raise NotSupported("printing the summary() of a linear model with symbolic.cor = TRUE")
     scipen = sess.options["scipen"]
-    opts = fmt.Options(d, scipen, sess.options["width"])
-    write("\nCall:\n" + fmt.deparse(_get(v, "call")) + "\n\n")
     resid = _get(v, "residuals")
     rank, rdf, p = _get(v, "df").data
+    # (the quartiles of more than 5 residual degrees of freedom are quantile()'s, which sorts: "r8-own-lm-quartiles")
+    refuse_own(sess, [*("%s.%s" % (g, k) for g in ("quantile", "sort") for k in ("numeric", "double") if rdf > 5),
+                      "as.matrix.matrix", *(["print.noquote"] if cor is not NULL else [])],
+               "print() of the summary() of a linear model")
+    # (read before anything is written: what is refused here writes nothing)
+    failed, exact = None, max(3, sess.options["digits"] - 3)
+    if digits is not None:
+        try:
+            exact = _digits_given(sess, digits, "quartiles" if rdf > 5 else "residuals" if rdf > 0 else "coefficients")
+        except RError as error:
+            failed = error
+    d = int(exact)
+    opts = fmt.Options(d, scipen, sess.options["width"])
+    write("\nCall:\n" + fmt.deparse(_get(v, "call")) + "\n\n")
     write("Residuals:\n")
+    if failed and rdf > 0:
+        raise failed
     # (5 or fewer residual degrees of freedom show every residual, 6 their quartiles: rill-tests/lm/test_3.R, lm-rdf-*)
     if rdf > 5:
-        q = _quantiles(sess, list(resid.data), [0.0, 0.25, 0.5, 0.75, 1.0], False, 7, None)
-        q = zapsmall(q, d + 1)
+        with mem.reserve(5, "double", (len(resid.data), "double")):
+            q = _quantiles(sess, list(resid.data), [0.0, 0.25, 0.5, 0.75, 1.0], False, 7, None)
+        q = zapsmall(q, _whole_places(q, exact) + 1)
         fmt._print_named(fmt.format_real(q, d, scipen), ["Min", "1Q", "Median", "3Q", "Max"], write, opts)
     elif rdf > 0:
         fmt._print_named(fmt.format_real(resid.data, d, scipen), resid.attrs["names"].data, write, opts)
@@ -466,13 +589,20 @@ def print_summary_lm(sess, v, digits=None):
             "dimnames": RList([RVector("character", allnames), table.attrs["dimnames"].data[1]])})
     else:
         write("\nCoefficients:\n")
+    if failed:
+        raise failed
+    if digits is not None and isinstance(digits, RVector) and digits.type in ("character", "complex"):
+        # (few residuals are printed with these, the coefficients aren't: "s5-lm-digits-few")
+        raise RError("non-numeric argument to binary operator" if digits.type == "character" else
+                     "invalid 'type' (complex) of argument", PLAIN)
     coefmat.print_coefmat(sess, Lang(sym("printCoefmat"), []), [
-        ("x", table), ("digits", RVector("double", [float(d)])), ("signif.stars", RVector("logical", [bool(sess.options["show.signif.stars"])])),
+        ("x", table), ("digits", RVector("double", [float(exact)])),
+        ("signif.stars", RVector("logical", [bool(sess.options["show.signif.stars"])])),
         ("na.print", RVector("character", ["NA"]))])
     sigma = _get(v, "sigma").data[0]
     # (rounded to the summary's digits, then shown with options(digits): rill-tests/lm/test_3.R, lm-sigma-digits)
     write("\nResidual standard error: %s on %d degrees of freedom\n"
-          % (fmt.format_real([signif_digits(sigma, d)], sess.options["digits"], scipen)[0], rdf))
+          % (fmt.format_real([signif_digits(sigma, math.floor(exact + 0.5))], sess.options["digits"], scipen)[0], rdf))
     na = _get(v, "na.action")
     deleted = 0 if na is NULL else len(na.data)
     if deleted:
@@ -483,10 +613,42 @@ def print_summary_lm(sess, v, digits=None):
         # (the F test's p-value, computed for the print as R does, not kept in the summary)
         fv, numdf, dendf = fs.data
         pf = _tail(sess, "F", fv, numdf, dendf) if fv == fv else math.nan
+        shown = "NA"
+        if pf == pf:
+            shown = coefmat._p_strings(sess, [pf], exact, coefmat.DOUBLE_EPS, "", scipen, ".")[0].strip()
         write("Multiple R-squared:  %s,\tAdjusted R-squared:  %s \nF-statistic: %s on %d and %d DF,  p-value: %s\n"
               % (_formatC(r2, d), _formatC(adj, d), _formatC(fs.data[0], d), fs.data[1], fs.data[2],
-                 "NA" if pf != pf else coefmat._p_strings(sess, [pf], d, coefmat.DOUBLE_EPS, "", scipen, ".")[0].strip()))
+                 shown))
     write("\n")
+    if related:
+        if logical and symbolic.data != [False]:
+            # (an error after the heading: "r8-lm-symbolic-errors")
+            write("Correlation of Coefficients:\n")
+            raise RError("missing value where TRUE/FALSE needed" if len(symbolic.data) < 2 else
+                         "'length = %d' in coercion to 'logical(1)'" % len(symbolic.data), PLAIN)
+        _print_correlation(sess, cor)
+
+
+def _print_correlation(sess, cor):
+    """The coefficients' correlations below the diagonal, with two decimals whatever the digits ("cx1-lm-correlation"),
+    without the first row and the last column, which have none."""
+    from .stats import round_digits
+    n = cor.attrs["dim"].data[0]
+    with mem.reserve(n * n, "character", (n * n, "character")):
+        # (0.00 for -0.0025: the sign goes with the rounding, "cx1-lm-correlation-zero")
+        strs = ["NaN" if e != e else "Inf" if e == math.inf else "-Inf" if e == -math.inf else
+                "%.2f" % (round_digits(e, 2) + 0.0) for e in cor.data]
+        # (one format for the matrix: a minus sign anywhere is a column in every number)
+        w = max(map(len, strs))
+        cells = [strs[j * n + i].rjust(w) if i > j else "" for j in range(n - 1) for i in range(1, n)]
+        rows, cols = (d.data for d in cor.attrs["dimnames"].data)
+        sess.write_out("Correlation of Coefficients:\n")
+        from .base import print_value
+        print_value(sess, RVector("character", cells, {
+            "dim": RVector("integer", [n - 1, n - 1]),
+            "dimnames": RList([RVector("character", list(rows[1:])), RVector("character", list(cols[:-1]))]),
+            "class": RVector("character", ["noquote"])}))
+    sess.write_out("\n")
 
 
 ENTRIES = {"lm": lm}

@@ -1291,6 +1291,31 @@ print(json.dumps(r))
     "no figure": [1, true], nested: [[false, false, false], [true, true, true]], alone: [false, 0], open: 0 });
 });
 
+test("summary() of a large matrix: its columns' copy stays reserved while they are summed up", () => {
+  const got = py(`
+import json
+import _capacity, _rill
+from _rill import mem, stats
+free, inner = [1 << 40], stats.summary
+_capacity.effective_guard_bytes = lambda rec: free[0]
+def capped(allowed):
+    def run(*args):
+        free[0], mem._reading[1] = allowed, None
+        try:
+            return inner(*args)
+        finally:
+            free[0], mem._reading[1] = 1 << 40, None
+    return run
+out = []
+for allowed in (1800000, 1 << 40):
+    stats.summary = stats.ENTRIES["summary"] = capped(allowed)
+    r = _rill.run_cases([["a", "m <- matrix(1:200000, 20000, 10); print(dim(summary(m)))"]])[0]
+    out.append([r["stdout"], r["stderr"][:29]])
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, [["", "Error: cannot allocate vector"], ["[1]  6 10\n", ""]]);
+});
+
 // print(max =) of a matrix, with or without element names, that max doesn't shorten prints as without it
 // (R 4.5.3: the matrix, then attr(,"names") and the names); one max shortens is still refused.
 test("print(max =) of a named matrix it doesn't shorten prints the matrix and its names", () => {
@@ -4115,8 +4140,9 @@ cases = {
   "IQR(z)": 64 + 50 * 64,
   "mad(z)": 64 + 50 * 64,
   "summary(z)": 7 * 64 + 50 * 64 + 7 * 136,
-  # (summary of a data frame: one column's copy as floats at a time, and nine cell strings a column)
-  "summary(dz)": 50 * 64 + 9 * 136,
+  # (summary of a data frame: one column's copy as floats at a time, nine cells a column as text and with
+  # their labels, its seven numbers, and room for 24 characters a cell, the longest twice)
+  "summary(dz)": 50 * 64 + 2 * 9 * 136 + 7 * 64 + 24 * 4 * 10,
   # (cor and cov: the result, and both vectors' copies as floats and exact integers)
   "cor(x, z)": 64 + 100 * 88,
   "cov(x, z)": 64 + 100 * 88,

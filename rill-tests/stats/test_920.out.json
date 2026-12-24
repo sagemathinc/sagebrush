@@ -1,0 +1,307 @@
+{
+ "cases": [
+  {
+   "id": "r8-matrix-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6 2\n       V1             V2      \n Min.   :1.00   Min.   :3.00  \n 1st Qu.:1.25   1st Qu.:3.25  \n Median :1.50   Median :3.50  \n Mean   :1.50   Mean   :3.50  \n 3rd Qu.:1.75   3rd Qu.:3.75  \n Max.   :2.00   Max.   :4.00  \n       p             q      \n Min.   :1.0   Min.   :3.0  \n 1st Qu.:1.2   1st Qu.:3.2  \n Median :1.5   Median :3.5  \n Mean   :1.5   Mean   :3.5  \n 3rd Qu.:1.8   3rd Qu.:3.8  \n Max.   :2.0   Max.   :4.0  \n"
+  },
+  {
+   "id": "r8-lm-scales",
+   "status": 0,
+   "stderr": "",
+   "stdout": "            (Intercept)   x\n(Intercept)           1   0\nx                     0 NaN\n            (Intercept)   x\n(Intercept)           1   0\nx                     0 NaN\n            (Intercept)   x\n(Intercept)           1   0\nx                     0 NaN\n            (Intercept)         x\n(Intercept)    1.000000 -0.904534\nx             -0.904534  1.000000\n            (Intercept)         x\n(Intercept)    1.000000 -0.904534\nx             -0.904534  1.000000\n            (Intercept)         x\n(Intercept)    1.000000 -0.904534\nx             -0.904534  1.000000\n            (Intercept)         x\n(Intercept)    1.000000 -0.904534\nx             -0.904534  1.000000\n            (Intercept)    x\n(Intercept)           1 -Inf\nx                  -Inf  NaN\n            (Intercept)    x\n(Intercept)           1 -Inf\nx                  -Inf  NaN\n            (Intercept)    x\n(Intercept)           1 -Inf\nx                  -Inf  NaN\n            (Intercept)   x\n(Intercept)         NaN NaN\nx                   NaN NaN\n            (Intercept)   x\n(Intercept)         NaN NaN\nx                   NaN NaN\n            (Intercept)         x\n(Intercept)    1.000000 -0.904534\nx             -0.904534  1.000000\n            (Intercept)         x\n(Intercept)    1.000000 -0.904534\nx             -0.904534  1.000000\n            (Intercept)         x\n(Intercept)    1.000000 -0.904534\nx             -0.904534  1.000000\n            (Intercept)   x\n(Intercept)         NaN NaN\nx                   NaN NaN\n            (Intercept)   x\n(Intercept)         NaN NaN\nx                   NaN NaN\n            (Intercept)   x\n(Intercept)         NaN NaN\nx                   NaN NaN\n            (Intercept)   x\n(Intercept)           1 NaN\nx                   NaN NaN\n            (Intercept)   x\n(Intercept)           1   0\nx                     0 NaN\n            (Intercept)    x\n(Intercept)           1 -Inf\nx                  -Inf  NaN\n            (Intercept)    x\n(Intercept)           1 -Inf\nx                  -Inf  NaN\n            (Intercept)   x\n(Intercept)         NaN NaN\nx                   NaN NaN\n"
+  },
+  {
+   "id": "r8-lm-scales-two",
+   "status": 0,
+   "stderr": "",
+   "stdout": "            (Intercept)   u          v\n(Intercept)   1.0000000   0 -0.3558562\nu             0.0000000 NaN  0.0000000\nv            -0.3558562   0  1.0000000\n            (Intercept)   u          v\n(Intercept)   1.0000000   0 -0.3558562\nu             0.0000000 NaN  0.0000000\nv            -0.3558562   0  1.0000000\n            (Intercept)   u          v\n(Intercept)   1.0000000   0 -0.3558562\nu             0.0000000 NaN  0.0000000\nv            -0.3558562   0  1.0000000\n            (Intercept)          u          v\n(Intercept)   1.0000000 -0.6598698 -0.3558562\nu            -0.6598698  1.0000000 -0.3534925\nv            -0.3558562 -0.3534925  1.0000000\n            (Intercept)          u          v\n(Intercept)   1.0000000 -0.6598698 -0.3558562\nu            -0.6598698  1.0000000 -0.3534925\nv            -0.3558562 -0.3534925  1.0000000\n            (Intercept)          u          v\n(Intercept)   1.0000000 -0.6598698 -0.3558562\nu            -0.6598698  1.0000000 -0.3534925\nv            -0.3558562 -0.3534925  1.0000000\n            (Intercept)          u          v\n(Intercept)   1.0000000 -0.6598698 -0.3558562\nu            -0.6598698  1.0000000 -0.3534925\nv            -0.3558562 -0.3534925  1.0000000\n            (Intercept)          u          v\n(Intercept)   1.0000000 -0.6598698 -0.3558562\nu            -0.6598698  1.0000000 -0.3534925\nv            -0.3558562 -0.3534925  1.0000000\n            (Intercept)          u          v\n(Intercept)   1.0000000 -0.6598698 -0.3558562\nu            -0.6598698  1.0000000 -0.3534925\nv            -0.3558562 -0.3534925  1.0000000\n            (Intercept)    u          v\n(Intercept)   1.0000000 -Inf -0.3558562\nu                  -Inf  NaN       -Inf\nv            -0.3558562 -Inf  1.0000000\n            (Intercept)    u          v\n(Intercept)   1.0000000 -Inf -0.3558562\nu                  -Inf  NaN       -Inf\nv            -0.3558562 -Inf  1.0000000\n            (Intercept)    u          v\n(Intercept)   1.0000000 -Inf -0.3558562\nu                  -Inf  NaN       -Inf\nv            -0.3558562 -Inf  1.0000000\n"
+  },
+  {
+   "id": "r8-lm-scales-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n   1    2    3    4 \n 0.4 -1.2  1.2 -0.4 \n\nCoefficients:\n              Estimate Std. Error t value Pr(>|t|)    \n(Intercept)  1.000e+00  1.549e+00   0.645    0.585    \nx           6.000e-171  0.000e+00     Inf   <2e-16 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 1.265 on 2 degrees of freedom\nMultiple R-squared:   0.36,\tAdjusted R-squared:   0.04 \nF-statistic: 1.125 on 1 and 2 DF,  p-value: 0.4\n\nCorrelation of Coefficients:\n  (Intercept)\nx -Inf       \n\n"
+  },
+  {
+   "id": "r8-lm-scales-few-bits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "            (Intercept)          x\n(Intercept)   1.0000000 -0.9049366\nx            -0.9049366  1.0000000\n"
+  },
+  {
+   "id": "r8-lm-scales-few-bits-response",
+   "status": 0,
+   "stderr": "",
+   "stdout": "            (Intercept)          x\n(Intercept)   1.0000000 -0.9056291\nx            -0.9056291  1.0000000\n"
+  },
+  {
+   "id": "r8-lm-scales-centred",
+   "status": 0,
+   "stderr": "",
+   "stdout": "            (Intercept)   x\n(Intercept)           1 NaN\nx                   NaN NaN\n"
+  },
+  {
+   "id": "r8-lm-scales-both-ends",
+   "status": 0,
+   "stderr": "",
+   "stdout": "            (Intercept)   x    z\n(Intercept)           1 NaN -Inf\nx                   NaN NaN  NaN\nz                  -Inf NaN  NaN\n"
+  },
+  {
+   "id": "r8-maxsum-huge",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Error: result would be too long a vector \nError: result would be too long a vector \nError: result would be too long a vector \nError: result would be too long a vector \nError: result would be too long a vector \nError: result would be too long a vector \nError: result would be too long a vector \nError: result would be too long a vector \nError: result would be too long a vector \nError: result would be too long a vector \nError: result would be too long a vector \n1 2 3 \n1 1 1 \n1 \n1 \n"
+  },
+  {
+   "id": "r8-maxsum-huge-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"cannot allocate vector of si\"\n"
+  },
+  {
+   "id": "r8-maxsum-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 2 3 \n1 1 1 \n1 2 3 \n1 1 1 \nError: NA/NaN argument \ninteger(0)\nError: NA/NaN argument \n"
+  },
+  {
+   "id": "r8-maxsum-list-past",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.factor(...) : NAs introduced by coercion to integer range\nWarning message:\nIn summary.factor(...) : NAs introduced by coercion to integer range\nWarning message:\nIn summary.factor(...) : NAs introduced by coercion to integer range\n",
+   "stdout": "Error: missing value where TRUE/FALSE needed \nError: missing value where TRUE/FALSE needed \nError: missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "r8-maxsum-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Error: invalid comparison with complex values \nError: invalid comparison with complex values \nError: invalid comparison with complex values \nError: invalid comparison with complex values \nError: the condition has length > 1 \nError: argument is of length zero \n"
+  },
+  {
+   "id": "r8-time-unnamed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in days\n                              NA's \n  NA   NA   NA  NaN   NA   NA    2 \nTime differences in mins\n                              NA's \n   1    1    1    1    1    1    1 \nTime differences in hours\n                                     NA's \n1.000 1.375 1.750 1.750 2.125 2.500     1 \nTime differences in days\n[1] 1.00 1.25 1.50 1.50 1.75 2.00\n"
+  },
+  {
+   "id": "r8-time-format",
+   "status": 0,
+   "stderr": "",
+   "stdout": "         Min.       1st Qu.        Median          Mean       3rd Qu. \n\"1.000 hours\" \"1.392 hours\" \"1.784 hours\" \"1.784 hours\" \"2.175 hours\" \n         Max.          NA's \n\"2.567 hours\"           \"1\" \n       Min.     1st Qu.      Median        Mean     3rd Qu.        Max. \n\"1.0 hours\" \"1.4 hours\" \"1.8 hours\" \"1.8 hours\" \"2.2 hours\" \"2.6 hours\" \n       NA's \n        \"1\" \n         Min.       1st Qu.        Median          Mean       3rd Qu. \n\"1.000 hours\" \"1.392 hours\" \"1.784 hours\" \"1.784 hours\" \"2.175 hours\" \n         Max.          NA's \n\"2.567 hours\"           \"1\" \n         Min.       1st Qu.        Median          Mean       3rd Qu. \n\"1.000 hours\" \"1.392 hours\" \"1.784 hours\" \"1.784 hours\" \"2.175 hours\" \n         Max.          NA's \n\"2.567 hours\"           \"1\" \n                                                                      \n\"1.000 hours\" \"1.392 hours\" \"1.784 hours\" \"1.784 hours\" \"2.175 hours\" \n                       NA's \n\"2.567 hours\"           \"1\" \n    Min.  1st Qu.   Median     Mean  3rd Qu.     Max.     NA's \n\"1 days\" \"1 days\" \"1 days\" \"1 days\" \"1 days\" \"1 days\"      \"1\" \n       Min.     1st Qu.      Median        Mean     3rd Qu.        Max. \n\" NA hours\" \" NA hours\" \" NA hours\" \"NaN hours\" \" NA hours\" \" NA hours\" \n       NA's \n        \"2\" \n             Min.           1st Qu.            Median              Mean \n\"1.000e-10 hours\" \"6.418e-01 hours\" \"1.284e+00 hours\" \"1.284e+00 hours\" \n          3rd Qu.              Max.              NA's \n\"1.925e+00 hours\" \"2.567e+00 hours\"               \"1\" \n       Min.     1st Qu.      Median        Mean     3rd Qu.        Max. \n\"1.00 days\" \"1.25 days\" \"1.50 days\" \"1.50 days\" \"1.75 days\" \"2.00 days\" \n"
+  },
+  {
+   "id": "r8-attr-nas",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1 2 3\nattr(,\"NAs\")\n[1] 1\n[1] 2\n$NAs\n[1] 1\n\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n$NAs\n[1] 2\n\n[[1]]\n[1] 1\n\nattr(,\"NAs\")\n[1] \"a\"\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\nattr(,\"NAs\")\n[1] 1\n[1]  1 NA\nattr(,\"NAs\")\n[1] 2\n"
+  },
+  {
+   "id": "r8-attr-nas-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in days\n[1] 1 2 3\nattr(,\"NAs\")\n[1] 1\n"
+  },
+  {
+   "id": "r8-own-attribute",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6 2\n       V1             V2      \n Min.   :1.00   Min.   :3.00  \n 1st Qu.:1.25   1st Qu.:3.25  \n Median :1.50   Median :3.50  \n Mean   :1.50   Mean   :3.50  \n 3rd Qu.:1.75   3rd Qu.:3.75  \n Max.   :2.00   Max.   :4.00  \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n   Mode   FALSE    TRUE \nlogical       1       1 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.00    1.25    1.50    1.50    1.75    2.00 \n   Length     Class      Mode \n        2 character character \n"
+  },
+  {
+   "id": "r8-rev-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"TRUE\" \"Mode\"\n[1] 2\n   TRUE    Mode \n      1 logical \n[1] \"NA's\"    \"Max.\"    \"3rd Qu.\" \"Mean\"    \"Median\"  \"1st Qu.\" \"Min.\"   \n[1] 7\n   NA's    Max. 3rd Qu.    Mean  Median 1st Qu.    Min. \n      1                                                 \n[1] \"Mode\"   \"Class\"  \"Length\"\n[1] 3\n     Mode     Class    Length \ncharacter character         2 \n[1] \"NA's\"    \"Max.\"    \"3rd Qu.\" \"Mean\"    \"Median\"  \"1st Qu.\" \"Min.\"   \n[1] 7\n   NA's    Max. 3rd Qu.    Mean  Median 1st Qu.    Min. \n      1       1       1       1       1       1       1 \n[1] \"table\"\n$names\n[1] \"TRUE\" \"Mode\"\n\n$class\n[1] \"table\"\n\n   Mode    TRUE \nlogical       1 \nTRUE \n   1 \n[[1]]\n   TRUE    Mode \n      1 logical \n\n"
+  },
+  {
+   "id": "r8-rev-uses",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"       \"logical\"\n TRUE  Mode \nFALSE FALSE \n     TRUE      Mode \n\"1      \" \"logical\" \n[1] \"1\"       \"logical\"\n[1] \"1\"\nTRUE Mode \n   1    7 \n[1] \"character\"\n     n       v\n1 TRUE       1\n2 Mode logical\n TRUE  Mode \n TRUE FALSE \n[1] \"1\"       \"logical\"\n[1] FALSE FALSE\nnamed character(0)\n     TRUE      Mode           \n      \"1\" \"logical\"       \"a\" \n[1]   1  NA  NA NaN  NA  NA  NA\n   NA's    Max. 3rd Qu.    Mean  Median 1st Qu.    Min. \n  FALSE    TRUE    TRUE    TRUE    TRUE    TRUE    TRUE \n   NA's    Max. 3rd Qu.    Mean  Median 1st Qu.    Min. \n  \"  1\"   \" NA\"   \" NA\"   \"NaN\"   \" NA\"   \" NA\"   \" NA\" \n[1] \"1\"   \"NA\"  \"NA\"  \"NaN\" \"NA\"  \"NA\"  \"NA\" \n[1] 1\n   NA's    Max. 3rd Qu.    Mean  Median 1st Qu.    Min. \n      1      NA      NA       3      NA      NA      NA \n[1] \"numeric\"\n        n   v\n1    NA's   1\n2    Max.  NA\n3 3rd Qu.  NA\n4    Mean NaN\n5  Median  NA\n6 1st Qu.  NA\n7    Min.  NA\n   NA's    Max. 3rd Qu.    Mean  Median 1st Qu.    Min. \n   TRUE      NA      NA      NA      NA      NA      NA \n[1]   1  NA NaN\n[1] FALSE FALSE  TRUE FALSE  TRUE  TRUE  TRUE\nnamed character(0)\n   NA's    Max. 3rd Qu.    Mean  Median 1st Qu.    Min.         \n    \"1\"      NA      NA   \"NaN\"      NA      NA      NA     \"a\" \n"
+  },
+  {
+   "id": "r8-digits-asis",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.8     2.5     2.5     3.2     4.0 \n        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"1970-01-02\" \"1970-01-02\" \"1970-01-03\" \"1970-01-03\" \"1970-01-03\" \"1970-01-04\" \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.00    1.75    2.50    2.50    3.20    4.00 \nTime differences in days\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.8     2.5     2.5     3.2     4.0 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n                                                \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      1       2       2       2       3       4 \n       a      \n Min.   :1.0  \n 1st Qu.:1.8  \n Median :2.5  \n Mean   :2.5  \n 3rd Qu.:3.2  \n Max.   :4.0  \n[1] \"summaryDefault\" \"table\"         \n"
+  },
+  {
+   "id": "r8-own-length-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 2\n f     g    \n 1:1   1:1  \n 2:1   2:1  \n 3:1   3:1  \n1 2 3 \n1 1 1 \n[1] 6 2\n"
+  },
+  {
+   "id": "r8-own-length-numbers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r8-own-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r8-own-factor-levels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\" \"c\"\n"
+  },
+  {
+   "id": "r8-own-factor-is-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r8-own-factor-as-integer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r8-own-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r8-own-array",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r8-own-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r8-own-passed-over",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.00    1.75    2.50    2.50    3.25    4.00 \n[1] \"1\" \"2\" \"3\"\n[1] 6 2\n[1] \"summaryDefault\" \"Date\"          \n"
+  },
+  {
+   "id": "r8-own-rev",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r8-own-lm-mean",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.9993276\n"
+  },
+  {
+   "id": "r8-own-lm-quartiles",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n   Min     1Q Median     3Q    Max \n     1      2      3      4      5 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)   1.7500     1.1396   1.536    0.176\nx             0.1667     0.2257   0.739    0.488\n\nResidual standard error: 1.462 on 6 degrees of freedom\nMultiple R-squared:  0.08333,\tAdjusted R-squared:  -0.06944 \nF-statistic: 0.5455 on 1 and 6 DF,  p-value: 0.4881\n\n"
+  },
+  {
+   "id": "r8-own-lm-quartiles-sort",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n   Min     1Q Median     3Q    Max \n  1.00   2.75   4.50     NA     NA \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)   1.7500     1.1396   1.536    0.176\nx             0.1667     0.2257   0.739    0.488\n\nResidual standard error: 1.462 on 6 degrees of freedom\nMultiple R-squared:  0.08333,\tAdjusted R-squared:  -0.06944 \nF-statistic: 0.5455 on 1 and 6 DF,  p-value: 0.4881\n\n"
+  },
+  {
+   "id": "r8-own-lm-few",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n   1    2    3    4 \n-0.9  1.7 -0.7 -0.1 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)   1.5000     1.7748   0.845    0.487\nx             0.4000     0.6481   0.617    0.600\n\nResidual standard error: 1.449 on 2 degrees of freedom\nMultiple R-squared:   0.16,\tAdjusted R-squared:  -0.26 \nF-statistic: 0.381 on 1 and 2 DF,  p-value: 0.6\n\nCorrelation of Coefficients:\n  (Intercept)\nx -0.91      \n\n"
+  },
+  {
+   "id": "r8-lm-symbolic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n   1    2    3    4 \n-0.9  1.7 -0.7 -0.1 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)   1.5000     1.7748   0.845    0.487\nx             0.4000     0.6481   0.617    0.600\n\nResidual standard error: 1.449 on 2 degrees of freedom\nMultiple R-squared:   0.16,\tAdjusted R-squared:  -0.26 \nF-statistic: 0.381 on 1 and 2 DF,  p-value: 0.6\n\nCorrelation of Coefficients:\n  (Intercept)\nx -0.91      \n\n[1] TRUE\n\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n   1    2    3    4 \n-0.9  1.7 -0.7 -0.1 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)   1.5000     1.7748   0.845    0.487\nx             0.4000     0.6481   0.617    0.600\n\nResidual standard error: 1.449 on 2 degrees of freedom\nMultiple R-squared:   0.16,\tAdjusted R-squared:  -0.26 \nF-statistic: 0.381 on 1 and 2 DF,  p-value: 0.6\n\nCorrelation of Coefficients:\n  (Intercept)\nx -0.91      \n\n[1] TRUE\n\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n   1    2    3    4 \n-0.9  1.7 -0.7 -0.1 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)   1.5000     1.7748   0.845    0.487\nx             0.4000     0.6481   0.617    0.600\n\nResidual standard error: 1.449 on 2 degrees of freedom\nMultiple R-squared:   0.16,\tAdjusted R-squared:  -0.26 \nF-statistic: 0.381 on 1 and 2 DF,  p-value: 0.6\n\nCorrelation of Coefficients:\n  (Intercept)\nx -0.91      \n\n[1] TRUE\n\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n   1    2    3    4 \n-0.9  1.7 -0.7 -0.1 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)   1.5000     1.7748   0.845    0.487\nx             0.4000     0.6481   0.617    0.600\n\nResidual standard error: 1.449 on 2 degrees of freedom\nMultiple R-squared:   0.16,\tAdjusted R-squared:  -0.26 \nF-statistic: 0.381 on 1 and 2 DF,  p-value: 0.6\n\nCorrelation of Coefficients:\n  (Intercept)\nx -0.91      \n\n[1] TRUE\n\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n   1    2    3    4 \n-0.9  1.7 -0.7 -0.1 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)   1.5000     1.7748   0.845    0.487\nx             0.4000     0.6481   0.617    0.600\n\nResidual standard error: 1.449 on 2 degrees of freedom\nMultiple R-squared:   0.16,\tAdjusted R-squared:  -0.26 \nF-statistic: 0.381 on 1 and 2 DF,  p-value: 0.6\n\nCorrelation of Coefficients:\n  (Intercept)\nx -0.91      \n\n[1] TRUE\n\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n   1    2    3    4 \n-0.9  1.7 -0.7 -0.1 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)   1.5000     1.7748   0.845    0.487\nx             0.4000     0.6481   0.617    0.600\n\nResidual standard error: 1.449 on 2 degrees of freedom\nMultiple R-squared:   0.16,\tAdjusted R-squared:  -0.26 \nF-statistic: 0.381 on 1 and 2 DF,  p-value: 0.6\n\nCorrelation of Coefficients:\n  (Intercept)\nx -0.91      \n\n[1] TRUE\n\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n   1    2    3    4 \n-0.9  1.7 -0.7 -0.1 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)   1.5000     1.7748   0.845    0.487\nx             0.4000     0.6481   0.617    0.600\n\nResidual standard error: 1.449 on 2 degrees of freedom\nMultiple R-squared:   0.16,\tAdjusted R-squared:  -0.26 \nF-statistic: 0.381 on 1 and 2 DF,  p-value: 0.6\n\nCorrelation of Coefficients:\n  (Intercept)\nx -0.91      \n\n[1] TRUE\n\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n   1    2    3    4 \n-0.9  1.7 -0.7 -0.1 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)   1.5000     1.7748   0.845    0.487\nx             0.4000     0.6481   0.617    0.600\n\nResidual standard error: 1.449 on 2 degrees of freedom\nMultiple R-squared:   0.16,\tAdjusted R-squared:  -0.26 \nF-statistic: 0.381 on 1 and 2 DF,  p-value: 0.6\n\nCorrelation of Coefficients:\n  (Intercept)\nx -0.91      \n\n[1] TRUE\n\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n   1    2    3    4 \n-0.9  1.7 -0.7 -0.1 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)   1.5000     1.7748   0.845    0.487\nx             0.4000     0.6481   0.617    0.600\n\nResidual standard error: 1.449 on 2 degrees of freedom\nMultiple R-squared:   0.16,\tAdjusted R-squared:  -0.26 \nF-statistic: 0.381 on 1 and 2 DF,  p-value: 0.6\n\nCorrelation of Coefficients:\n  (Intercept)\nx -0.91      \n\n[1] TRUE\n\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n   1    2    3    4 \n-0.9  1.7 -0.7 -0.1 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)   1.5000     1.7748   0.845    0.487\nx             0.4000     0.6481   0.617    0.600\n\nResidual standard error: 1.449 on 2 degrees of freedom\nMultiple R-squared:   0.16,\tAdjusted R-squared:  -0.26 \nF-statistic: 0.381 on 1 and 2 DF,  p-value: 0.6\n\nCorrelation of Coefficients:\n  (Intercept)\nx -0.91      \n\n[1] TRUE\n\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n   1    2    3    4 \n-0.9  1.7 -0.7 -0.1 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)   1.5000     1.7748   0.845    0.487\nx             0.4000     0.6481   0.617    0.600\n\nResidual standard error: 1.449 on 2 degrees of freedom\nMultiple R-squared:   0.16,\tAdjusted R-squared:  -0.26 \nF-statistic: 0.381 on 1 and 2 DF,  p-value: 0.6\n\nCorrelation of Coefficients:\n  (Intercept)\nx -0.91      \n\n[1] TRUE\n\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n   1    2    3    4 \n-0.9  1.7 -0.7 -0.1 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)   1.5000     1.7748   0.845    0.487\nx             0.4000     0.6481   0.617    0.600\n\nResidual standard error: 1.449 on 2 degrees of freedom\nMultiple R-squared:   0.16,\tAdjusted R-squared:  -0.26 \nF-statistic: 0.381 on 1 and 2 DF,  p-value: 0.6\n\nCorrelation of Coefficients:\n  (Intercept)\nx -0.91      \n\n"
+  },
+  {
+   "id": "r8-lm-symbolic-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n   1    2    3    4 \n-0.9  1.7 -0.7 -0.1 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)   1.5000     1.7748   0.845    0.487\nx             0.4000     0.6481   0.617    0.600\n\nResidual standard error: 1.449 on 2 degrees of freedom\nMultiple R-squared:   0.16,\tAdjusted R-squared:  -0.26 \nF-statistic: 0.381 on 1 and 2 DF,  p-value: 0.6\n\nCorrelation of Coefficients:\nError: missing value where TRUE/FALSE needed \n\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n   1    2    3    4 \n-0.9  1.7 -0.7 -0.1 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)   1.5000     1.7748   0.845    0.487\nx             0.4000     0.6481   0.617    0.600\n\nResidual standard error: 1.449 on 2 degrees of freedom\nMultiple R-squared:   0.16,\tAdjusted R-squared:  -0.26 \nF-statistic: 0.381 on 1 and 2 DF,  p-value: 0.6\n\nCorrelation of Coefficients:\nError: 'length = 2' in coercion to 'logical(1)' \n\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n   1    2    3    4 \n-0.9  1.7 -0.7 -0.1 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)   1.5000     1.7748   0.845    0.487\nx             0.4000     0.6481   0.617    0.600\n\nResidual standard error: 1.449 on 2 degrees of freedom\nMultiple R-squared:   0.16,\tAdjusted R-squared:  -0.26 \nF-statistic: 0.381 on 1 and 2 DF,  p-value: 0.6\n\nCorrelation of Coefficients:\nError: missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "r8-type-classes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Error: 'type' must be an integer in 1..9 \nError: 'type' must be an integer in 1..9 \nError: 'type' must be an integer in 1..9 \nError: 'type' must be an integer in 1..9 \n1 2 3 \n1 1 1 \n   Mode    TRUE \nlogical       1 \nError: 'type' must be an integer in 1..9 \nError: 'type' must be an integer in 1..9 \nError: 'type' must be an integer in 1..9 \nError: 'type' must be an integer in 1..9 \nError: 'type' must be an integer in 1..9 \n1 2 3 \n1 1 1 \n   Mode    TRUE \nlogical       1 \nError: 'type' must be an integer in 1..9 \nError: 'type' must be an integer in 1..9 \nError: 'type' must be an integer in 1..9 \nError: 'type' must be an integer in 1..9 \nError: 'type' must be an integer in 1..9 \n1 2 3 \n1 1 1 \n   Mode    TRUE \nlogical       1 \nError: 'type' must be an integer in 1..9 \nError: 'type' must be an integer in 1..9 \nError: 'type' must be an integer in 1..9 \nError: 'type' must be an integer in 1..9 \nError: 'type' must be an integer in 1..9 \n1 2 3 \n1 1 1 \n   Mode    TRUE \nlogical       1 \nError: 'type' must be an integer in 1..9 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.0     2.0     2.5     3.0     4.0 \n       V1            V2     \n Min.   :1.0   Min.   :3.0  \n 1st Qu.:1.0   1st Qu.:3.0  \n Median :1.0   Median :3.0  \n Mean   :1.5   Mean   :3.5  \n 3rd Qu.:2.0   3rd Qu.:4.0  \n Max.   :2.0   Max.   :4.0  \n"
+  },
+  {
+   "id": "r8-print-gap",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min.   1st Qu.    Median      Mean   3rd Qu.      Max.      NA's   \n    1.0       1.5       2.0       2.0       2.5       3.0         1   \n   Mode      TRUE   \nlogical         1   \n   Min.1st Qu. Median   Mean3rd Qu.   Max.\n    1.0    1.5    2.0    2.0    2.5    3.0\n   Length      Class       Mode  \n        2  character  character  \n"
+  },
+  {
+   "id": "r8-matrix-large",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       V1              V2              V3              V4       \n Min.   :    1   Min.   :20001   Min.   :40001   Min.   :60001  \n 1st Qu.: 5001   1st Qu.:25001   1st Qu.:45001   1st Qu.:65001  \n Median :10000   Median :30000   Median :50000   Median :70000  \n Mean   :10000   Mean   :30000   Mean   :50000   Mean   :70000  \n 3rd Qu.:15000   3rd Qu.:35000   3rd Qu.:55000   3rd Qu.:75000  \n Max.   :20000   Max.   :40000   Max.   :60000   Max.   :80000  \n       V5               V6               V7               V8        \n Min.   : 80001   Min.   :100001   Min.   :120001   Min.   :140001  \n 1st Qu.: 85001   1st Qu.:105001   1st Qu.:125001   1st Qu.:145001  \n Median : 90000   Median :110000   Median :130000   Median :150000  \n Mean   : 90000   Mean   :110000   Mean   :130000   Mean   :150000  \n 3rd Qu.: 95000   3rd Qu.:115000   3rd Qu.:135000   3rd Qu.:155000  \n Max.   :100000   Max.   :120000   Max.   :140000   Max.   :160000  \n       V9              V10        \n Min.   :160001   Min.   :180001  \n 1st Qu.:165001   1st Qu.:185001  \n Median :170000   Median :190000  \n Mean   :170000   Mean   :190000  \n 3rd Qu.:175000   3rd Qu.:195000  \n Max.   :180000   Max.   :200000  \n"
+  },
+  {
+   "id": "r8-lm-print-correlation",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ wt, data = mtcars)\n\nResiduals:\n    Min      1Q  Median      3Q     Max \n-4.5432 -2.3647 -0.1252  1.4096  6.8727 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)    \n(Intercept)  37.2851     1.8776  19.858  < 2e-16 ***\nwt           -5.3445     0.5591  -9.559 1.29e-10 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 3.046 on 30 degrees of freedom\nMultiple R-squared:  0.7528,\tAdjusted R-squared:  0.7446 \nF-statistic: 91.38 on 1 and 30 DF,  p-value: 1.294e-10\n\nCorrelation of Coefficients:\n   (Intercept)\nwt -0.96      \n\n\nCall:\nlm(formula = mpg ~ wt, data = mtcars)\n\nResiduals:\n    Min      1Q  Median      3Q     Max \n-4.5432 -2.3647 -0.1252  1.4096  6.8727 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)    \n(Intercept)  37.2851     1.8776  19.858  < 2e-16 ***\nwt           -5.3445     0.5591  -9.559 1.29e-10 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 3.046 on 30 degrees of freedom\nMultiple R-squared:  0.7528,\tAdjusted R-squared:  0.7446 \nF-statistic: 91.38 on 1 and 30 DF,  p-value: 1.294e-10\n\nCorrelation of Coefficients:\n   (Intercept)\nwt -0.96      \n\n"
+  },
+  {
+   "id": "r8-frame-twelve",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       p              big           \n Min.   :0.000   Min.   :6.022e+35  \n 1st Qu.:0.000   1st Qu.:7.500e+39  \n Median :0.020   Median :1.500e+40  \n Mean   :0.135   Mean   :8.000e+40  \n 3rd Qu.:0.155   3rd Qu.:1.200e+41  \n Max.   :0.500   Max.   :2.250e+41  \n                 NA's   :1          \n       x           \n Min.   : 0.0e+00  \n 1st Qu.: 0.0e+00  \n Median :1.1e+150  \n Mean   :2.5e+299  \n 3rd Qu.:2.5e+299  \n Max.   :1.0e+300  \n"
+  },
+  {
+   "id": "r8-frame-twelve-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x                    \n Min.   :1.23456789000e-15  \n 1st Qu.:2.01759259175e-14  \n Median :3.91172839450e-14  \n Mean   :3.91172839450e-14  \n 3rd Qu.:5.80586419725e-14  \n Max.   :7.70000000000e-14  \n"
+  },
+  {
+   "id": "r8-frame-twelve-tie-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x             \n Min.   :2.344e-250  \n 1st Qu.:2.344e-250  \n Median :2.344e-250  \n Mean   :2.344e-250  \n 3rd Qu.:2.344e-250  \n Max.   :2.344e-250  \n"
+  },
+  {
+   "id": "r9-digits-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       a                    b               \n Min.   :1.5000e-20   Min.   :6.022140e+35  \n 1st Qu.:2.0625e-20   1st Qu.:2.251506e+38  \n Median :4.6875e-20   Median :7.650000e+39  \n Mean   :1.0375e-19   Mean   :6.007515e+40  \n 3rd Qu.:1.3000e-19   3rd Qu.:6.750000e+40  \n Max.   :3.0625e-19   Max.   :2.250000e+41  \n       a                  b            \n Min.   :1.234568   Min.   :   0.0010  \n 1st Qu.:1.617284   1st Qu.:  10.0005  \n Median :2.000000   Median :  20.0000  \n Mean   :2.244856   Mean   :1006.6670  \n 3rd Qu.:2.750000   3rd Qu.:1510.0000  \n Max.   :3.500000   Max.   :3000.0000  \n       a             \n Min.   :1.5000e-20  \n 1st Qu.:2.0625e-20  \n Median :4.6875e-20  \n Mean   :1.0375e-19  \n 3rd Qu.:1.3000e-19  \n Max.   :3.0625e-19  \n"
+  },
+  {
+   "id": "r9-digits-null-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       b                 \n Min.   :-4.823540e-242  \n 1st Qu.:-3.911607e-242  \n Median : 6.124550e-243  \n Mean   : 1.052540e-242  \n 3rd Qu.: 5.576602e-242  \n Max.   : 7.808790e-242  \n"
+  },
+  {
+   "id": "r9-digits-null-six-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       b               \n Min.   :5.00571e-302  \n 1st Qu.:5.00571e-302  \n Median :5.00571e-302  \n Mean   :5.00571e-302  \n 3rd Qu.:5.00571e-302  \n Max.   :5.00571e-302  \n"
+  },
+  {
+   "id": "r9-digits-null-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"1.5000e-20\" \"1.8750e-20\" \"2.2500e-20\" \"3.6250e-20\" \"4.6875e-20\" \"7.1250e-20\" \n      Min.    1st Qu.     Median       Mean    3rd Qu.       Max. \n\"1.234568\" \"1.617284\" \"2.000000\" \"2.244856\" \"2.750000\" \"3.500000\" \n"
+  },
+  {
+   "id": "r9-digits-null-vector-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "            Min.          1st Qu.           Median             Mean \n\"-4.770343e-166\" \"-2.230831e-166\" \"-9.494963e-167\" \"-1.525404e-166\" \n         3rd Qu.             Max. \n\"-2.440688e-167\" \" 5.677200e-167\" \n"
+  }
+ ],
+ "file": "rill-tests/stats/test_920.R",
+ "format": "rill-out",
+ "v": 1
+}

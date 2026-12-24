@@ -352,6 +352,18 @@ def is_plain(call):
     return isinstance(call, PlainCall) or isinstance(getattr(call, "shown", None), PlainCall)
 
 
+# (the first argument of the calls an apply function or aggregate() makes: FUN(X[[i]], ...))
+X_I = Lang(sym("[["), [(None, sym("X")), (None, sym("i"))])
+
+
+def user_call(call):
+    """The call an error's or a warning's header names in place of one R's own code makes (a method's, a group's):
+    the program's own call of the function as written, or none where another function made it, of X[[i]] (sapply's) or
+    of values (do.call's, Map's)."""
+    shown = getattr(call, "shown", None) or call
+    return PLAIN if any(a is X_I or isinstance(a, _Literal) for _, a in shown.args) else call
+
+
 def method_call(call, method):
     """The method's call R names, with the arguments as the call was written (R 4.5.3: f <- function(...) mean(...);
     f("a") warns in mean.default(...), lapply(list("a"), mean) in mean.default(X[[i]], ...)); none for a call Rill
@@ -2398,6 +2410,9 @@ class Session:
                         from .tablefns import call_of
                         f, args = call_of(self, f, e, args, True)
                         break
+            elif type(v) is RVector and v.type == "character" and v.attrs and has_class(v, "Date"):
+                # (summary(as.Date(0) + 1i): a Date's summary made of text, "cx1-date-complex")
+                check_date_text(name, args)
             elif type(v) is RVector and v.attrs and ("scaled:center" in v.attrs or "scaled:scale" in v.attrs):
                 from .tablefns import scaled_call
                 f, args = scaled_call(self, f, args)
@@ -2740,6 +2755,39 @@ def as_name(v):
 _ARRAY_OPS = frozenset(("+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|"))
 _ARRAY_GUARDED = _ARRAY_OPS
 # (the operators whose number of arguments language.wrong_count() checks)
+# (what takes a Date's summary made of text, checked beside R with some 2,000 calls: as any argument, or as the first
+# only; the functions of patterns have it as their text: "s5-date-text-uses")
+_TAKES_DATE_TEXT = frozenset((
+    "+ - * / ^ %% == != < > <= >= paste paste0 cat list c max sum prod identical message sprintf [ attr inherits "
+    "print length names class typeof is.na as.numeric as.double as.integer is.numeric format invisible is.null "
+    "dim seq_along").split())
+_TAKES_DATE_TEXT_FIRST = frozenset((
+    "round unlist rev nchar is.character is.list is.vector mode storage.mode unique anyNA setNames months "
+    "weekdays as.Date rep rep_len writeLines startsWith endsWith as.logical is.factor duplicated $ identity mean "
+    "is.logical is.double is.integer is.complex is.function is.data.frame is.matrix is.array nrow ncol NROW NCOL "
+    "nlevels levels is.nan is.finite as.complex oldClass isTRUE unname order strsplit is.environment <- unclass "
+    "switch rownames colnames dimnames do.call formatC").split())
+_DATE_TEXT_PLACE = {"gsub": 2, "sub": 2, "grepl": 1, "grep": 1, "chartr": 2}
+
+
+def check_date_text(name, args):
+    """Refuses a function not checked with a Date's summary made of text: never a host error."""
+    at = [i for i, (_, u) in enumerate(args) if type(u) is RVector and u.type == "character" and has_class(u, "Date")]
+    if name in _TAKES_DATE_TEXT:
+        # (c() of Dates is of numbers, and a factor comes before the Date in an operator's error)
+        fine = not (name == "c" and has_class(args[0][1], "Date") or len(args) == 2 and
+                    any(isinstance(u, RVector) and u.attrs and "levels" in u.attrs for _, u in args) and
+                    name in ("+", "-", "*", "/", "^", "%%"))
+    else:
+        fine = at == [_DATE_TEXT_PLACE.get(name, 0)] and (name in _TAKES_DATE_TEXT_FIRST or name in _DATE_TEXT_PLACE)
+        if fine and name in ("round", "rep_len") and len(args) > 1:
+            fine = isinstance(args[1][1], RVector) and len(args[1][1].data) > 0
+    if not fine:
+        raise NotSupported("%s() of this summary of a Date" % (name or "this call"))
+    if name == "-" and len(args) == 2 and all(has_class(u, "Date") for _, u in args):
+        raise RError("non-numeric argument to binary operator", PLAIN)
+
+
 _COUNTED = frozenset(("+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|", "%*%", "%in%"))
 
 

@@ -32,7 +32,7 @@ grouping variables (the `~ 1` form) or without response columns.
 import math
 
 from . import mem
-from .eval import PLAIN, LazyArg, NotSupported, RError, Shortened, force_arg, method_call, plain_error
+from .eval import PLAIN, X_I, LazyArg, NotSupported, RError, Shortened, force_arg, method_call, plain_error
 from .values import MISSING, NULL, Lang, MadeCall, RList, RVector, Sym, sym
 
 # a column's results take the highest of their types
@@ -452,8 +452,7 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra, simplified):
     sig = sess.formals.get(name)
     if name in _REQUIRED:
         sig = Closure(*sig.formals, required=_REQUIRED[name])
-    xi = Lang(sym("[["), [(None, sym("X")), (None, sym("i"))])
-    fun_call = Lang(sym("FUN"), [(None, xi), (None, sym("..."))])
+    fun_call = Lang(sym("FUN"), [(None, X_I), (None, sym("..."))])
     as_call = MadeCall(sym(name), fun_call.args)
     runs, given = range(len(extra)) if name != "warning" else (), ()
     early = False
@@ -461,7 +460,7 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra, simplified):
         # (before an error in the arguments' names or number R evaluates those without a place alone, or, for a function
         # not written in R, all: fun-with-arguments-too-many)
         try:
-            given = match(Lang(sym(name), [(None, xi)] + extra), sig, name)
+            given = match(Lang(sym(name), [(None, X_I)] + extra), sig, name)
         except Unused as err:
             if name in _ODD_UNUSED and len(extra) > 1:
                 raise NotSupported("aggregate(FUN = %s) with these arguments" % name)
@@ -498,7 +497,7 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra, simplified):
             _whole(sess, extra[i][1], fun_call)
     plan = None
     if sig is not None:
-        probe = Lang(sym(name), [(None, xi)] + [(n, v) for n, v in extra])
+        probe = Lang(sym(name), [(None, X_I)] + [(n, v) for n, v in extra])
         try:
             plan = match(probe, sig, name)
         except RError as err:

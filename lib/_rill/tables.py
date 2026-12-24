@@ -148,8 +148,13 @@ def check_builtin(sess, f, e, args, v):
         return True
     if "dim" not in v.attrs:
         # (one that has lost its dim: which methods R looks for then isn't recorded, so any is refused)
-        from .tablefns import refuse_any_method
+        from .tablefns import REVERSED_BARE, REVERSED_BARE_TEXT, refuse_any_method, refuse_reversed
         refuse_any_method(sess, v)
+        if v.type == "character" or None in v.data or any(x != x for x in v.data):
+            # (a summary's text or missing values, reversed: "r8-rev-uses")
+            refuse_reversed(name, v)
+            if name in REVERSED_BARE or v.type == "character" and name in REVERSED_BARE_TEXT:
+                return True
         return not known or v.type != "character"
     if len(args) == 1:
         direct = True
@@ -609,12 +614,13 @@ def print_table(sess, v, opts, max_print=None, gap=1, right=None, na=None, cells
             raise NotSupported("printing this kind of table with these arguments")
         _print_named(sess, v, opts, gap)
         return
-    if v.attrs.keys() == {"dim", "class"} and len(v.attrs["dim"].data) == 1:
+    if v.attrs.keys() == {"class"} or v.attrs.keys() == {"dim", "class"} and len(v.attrs["dim"].data) == 1:
+        # (without names too: "r9-rev-kept")
         from .base import print_value
         if v.type == "character" or any(e is None or e != e for e in v.data) or not v.data or gap != 1 or \
                 right is not None or na is not None or cells is not None:
             raise NotSupported("printing this kind of table")
-        print_value(sess, RVector(v.type, v.data, {"dim": v.attrs["dim"]}), opts.digits)
+        print_value(sess, RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k == "dim"}), opts.digits)
         return
     text = v.type == "character"
     left = right is False or text or v.type == "logical" and right is None

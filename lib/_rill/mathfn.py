@@ -496,6 +496,11 @@ def _signif1(x, d):
         if d >= 14 and _short(x, 13):
             return x
         raise NotSupported("signif() to 14 or more digits, or of a number below 1e-10 or from 1e20 up")
+    return _by_power(x, d)
+
+
+def _by_power(x, d):
+    """x to d significant digits, x no 0 and between 1e-10 and 1e20."""
     # x times or over a power of ten, rounded to a whole number, and back. Where the next digit is a 5 it shows that the
     # product decides, not the exact value of the double: signif(0.45, 1) is 0.4 and signif(0.35, 1) 0.4
     # ("signif-near-tie-above", "signif-near-tie-below"; exactly 0.5 and 0.3). A tie: "signif-exact-tie"

@@ -265,6 +265,501 @@
    "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",
    "sha256": "354002fee075484bc8874189647a89061a87a81430ecf5fc48d0ef916814674e"
   },
+  "rill-tests/stats/test_4.R#sdf-twice-formal-order": {
+   "class": "internal-call",
+   "reason": "R's header or its \"Calls:\" line names functions of its own; Rill names the call the program wrote, the message the same (design/rill.md §14)",
+   "sha256": "6f97d00682ec721653164dd0eb80c6991512d5d21cc69c711b1e556f65e48651"
+  },
+  "rill-tests/stats/test_4.R#factor-maxsum-twice-partial": {
+   "class": "internal-call",
+   "reason": "R's header or its \"Calls:\" line names functions of its own; Rill names the call the program wrote, the message the same (design/rill.md §14)",
+   "sha256": "a74ab1d5d5fe8d2e52b55bae2e4278d0108172945a98b0878d40b005cc23f594"
+  },
+  "rill-tests/stats/test_4.R#sdf-digits-twice": {
+   "class": "internal-call",
+   "reason": "R's header or its \"Calls:\" line names functions of its own; Rill names the call the program wrote, the message the same (design/rill.md §14)",
+   "sha256": "4da0d25f3ee36f0fed993892421ee2e9fdb281486778f2142ad6e280545bfca2"
+  },
+  "rill-tests/stats/test_4.R#sdf-twelve-digits-small": {
+   "class": "not-implemented",
+   "reason": "a data frame's summary of numbers below 1e-11 or from 1e34 up, where R's last bits decide the text: refused (A3)",
+   "sha256": "266344b36bb3ad05bbbec141616b059c6c323dc04b4992e382f613ba7cfc944a"
+  },
+  "rill-tests/stats/test_906.R#sum-default-digits-last-bits": {
+   "class": "r-inexact",
+   "reason": "summary(digits = 22): the last bits differ from R's as those of signif(x, 22) do (design/rill.md section 14)",
+   "sha256": "3164a57ece7909ac98aa880b8170fb6437e7cf706efff35c225fba6bd322d924"
+  },
+  "rill-tests/stats/test_907.R#sum-default-digits-16": {
+   "class": "r-inexact",
+   "reason": "the last bits of a number rounded to 16 digits or more: Rill gives the double nearest to the decimal (design/rill.md section 14)",
+   "sha256": "3d56c2950ae01a063a36c571f7d7f620c0b7309d98ead6437b1fdca937a5b7b3"
+  },
+  "rill-tests/stats/test_913.R#cx1-lm-correlation-last-bits": {
+   "class": "r-inexact",
+   "reason": "the last bits of the correlations differ from R's, printed at 17 digits (design/rill.md section 14)",
+   "sha256": "ce1e786d4e16eb8878c69bfbe2200ff24751ffc096458ce9f2760ca332712f3f"
+  },
+  "rill-tests/stats/test_913.R#sum4-digits-fifteen-last-bit": {
+   "class": "r-inexact",
+   "reason": "the last bit of a number rounded to 14 or 15 digits (design/rill.md section 14)",
+   "sha256": "437069ac4cfe3f1d975e8a9e215c31a9e3bff142ab9541da80da21b11b964128"
+  },
+  "rill-tests/stats/test_913.R#cx1-lm-symbolic-refused": {
+   "class": "not-implemented",
+   "reason": "printing the summary() of a linear model with symbolic.cor = TRUE: refused (A3)",
+   "sha256": "3bda7c00b95bbc766fe07dabe5ea97cad0dbe7f74c084a4c31ae3055cf8d4cb0"
+  },
+  "rill-tests/stats/test_915.R#s-date-digits-22": {
+   "class": "r-inexact",
+   "reason": "summary(digits = 22) of a Date: the last bit of the rounding crosses midnight in R (design/rill.md section 14)",
+   "sha256": "2dbf7514998a29fb0c08d10f10cdc5bfc52ce585f60815e1d8a6c7a2e474a0a0"
+  },
+  "rill-tests/stats/test_915.R#s5-tiny-tie": {
+   "class": "r-inexact",
+   "reason": "format() of a summary of subnormal numbers: the last digit at a decimal tie (design/rill.md section 14)",
+   "sha256": "dcf31c82241ca2aaf867088207e81d54dbbbf57c248de9a626ce8abee9348388"
+  },
+  "rill-tests/stats/test_915.R#s5-lm-digits-several-refused": {
+   "class": "not-implemented",
+   "reason": "print(digits =) of the summary() of a linear model, several numbers: refused (A3)",
+   "sha256": "fafe61318f945411b93c8d9f4899cd56c0a8c6263449f5f9a95fd5de25775b26"
+  },
+  "rill-tests/stats/test_915.R#s5-date-text-refused": {
+   "class": "not-implemented",
+   "reason": "toupper() of a complex Date's summary: refused, as every function not checked with it (A3)",
+   "sha256": "c7c299dbd1199bd270e860e56d32948c3090d02510147b290a874d8a7e66a9d6"
+  },
+  "rill-tests/stats/test_915.R#s5-signif-outside-ties": {
+   "class": "r-inexact",
+   "reason": "summary(digits =) of numbers below 1e-10 or from 1e20: the last digit at a decimal tie (design/rill.md section 14)",
+   "sha256": "b2b4dedaa40dff8073c9283697a927836a9244afd0d0c70a1e26c4ed097ffdb3"
+  },
+  "rill-tests/stats/test_916.R#s2-lm-correlation-constant-response": {
+   "class": "r-inexact",
+   "reason": "correlations of a perfect fit whose residuals are exactly 0 in R by rounding: R NaN (design/rill.md section 14)",
+   "sha256": "8d0e02a8bab8fa5b547296ae03842bd3c6715f69be356aac6fd37f528d327c32"
+  },
+  "rill-tests/stats/test_917.R#t2-summary-signif-outside": {
+   "class": "r-inexact",
+   "reason": "summary() rounding with a power of ten above 10^22, at a decimal tie: the last digit kept (design/rill.md)",
+   "sha256": "fa4d017e3353675f99bb1a073c48512ab200999a565a2e582991b3714d5023de"
+  },
+  "rill-tests/stats/test_918.R#s3-signif-beside-power": {
+   "class": "r-inexact",
+   "reason": "summary() rounding with a power of ten above 10^22, or a few bits from a power of ten: the last bits or digit (design/rill.md)",
+   "sha256": "9f41dc169da789204642aadeea7ad4daa3a8a6a0b6c1c8c704090b55ad3897d8"
+  },
+  "rill-tests/stats/test_918.R#s3-signif-power-23": {
+   "class": "r-inexact",
+   "reason": "summary() rounding with a power of ten above 10^22, or a few bits from a power of ten: the last bits or digit (design/rill.md)",
+   "sha256": "ec8bb2f7802f2773af0eb988ce12cc9c900a8f63c686399e4c970221dd83a4b3"
+  },
+  "rill-tests/stats/test_918.R#own-methods-matrix-refused": {
+   "class": "not-implemented",
+   "reason": "summary() of a matrix whose columns the program has a method of its own for: refused by name (A3: S3 methods)",
+   "sha256": "5c05fbd960c8b5f6791a47239e4c699ba267cc78db699b62d9178bc8d61c6e8a"
+  },
+  "rill-tests/stats/test_918.R#s7-signif-beyond-frame": {
+   "class": "not-implemented",
+   "reason": "a data frame's summary of numbers below 1e-11 or from 1e34 up, where R's last bits decide the text: refused (A3)",
+   "sha256": "266344b36bb3ad05bbbec141616b059c6c323dc04b4992e382f613ba7cfc944a"
+  },
+  "rill-tests/stats/test_918.R#s7-signif-beyond": {
+   "class": "r-inexact",
+   "reason": "summary() rounding with a power of ten above 10^22, at a decimal tie: the last digit kept (design/rill.md)",
+   "sha256": "094768f84fa33c2e81b3f5a9cdefd27139e1b79bc96779a20d07d625bbbfe9ed"
+  },
+  "rill-tests/stats/test_919.R#s4-own-mean-matrix": {
+   "class": "not-implemented",
+   "reason": "summary() where the program has its own mean(), quantile(), sort(), length() or levels() method for a basic type: refused (A3)",
+   "sha256": "2e8d39cfccdccc22df98cac93adcc6d92b9dae23f2df506590e302ac33f147c8"
+  },
+  "rill-tests/stats/test_919.R#s4-own-quantile-matrix": {
+   "class": "not-implemented",
+   "reason": "summary() where the program has its own mean(), quantile(), sort(), length() or levels() method for a basic type: refused (A3)",
+   "sha256": "3611862a79909f7baf8b2a928ad3c66c15e8bb4892dad3fef2211369f2402ab7"
+  },
+  "rill-tests/stats/test_919.R#s4-own-mean-difftime-frame": {
+   "class": "not-implemented",
+   "reason": "summary() where the program has its own mean(), quantile(), sort(), length() or levels() method for a basic type: refused (A3)",
+   "sha256": "63a7261bea6c5f8e17b4d023b5a5b457077b40c2e53d0c8e69534b0149df6c31"
+  },
+  "rill-tests/stats/test_919.R#s4-own-sort-matrix": {
+   "class": "not-implemented",
+   "reason": "summary() where the program has its own mean(), quantile(), sort(), length() or levels() method for a basic type: refused (A3)",
+   "sha256": "c234abf7d6759dd71a1036fb7b887c28156cd070406ebaa897cbdb00ec550103"
+  },
+  "rill-tests/stats/test_919.R#s4-own-length-matrix": {
+   "class": "not-implemented",
+   "reason": "summary() where the program has its own mean(), quantile(), sort(), length() or levels() method for a basic type: refused (A3)",
+   "sha256": "bbba7c6d57d7d773eb766a391d22552adabe7a1cf0b02f6cfc72ad9b8a8c2cb5"
+  },
+  "rill-tests/stats/test_919.R#s4-own-levels-logical-matrix": {
+   "class": "not-implemented",
+   "reason": "summary() where the program has its own mean(), quantile(), sort(), length() or levels() method for a basic type: refused (A3)",
+   "sha256": "d0407936895fd73a052ed732a6ae2e240fe14957676118cc4632d07f76e8a34d"
+  },
+  "rill-tests/stats/test_919.R#s4-own-mean-vector": {
+   "class": "not-implemented",
+   "reason": "summary() where the program has its own mean(), quantile(), sort(), length() or levels() method for a basic type: refused (A3)",
+   "sha256": "ae73e8a92152f609f4dd9a322f33939f99b235d53d02e3aa2eb9325490c5530e"
+  },
+  "rill-tests/stats/test_919.R#s4-row-lm-constant-as-written": {
+   "class": "not-implemented",
+   "reason": "lm() of a transformed term: refused (A3)",
+   "sha256": "252c099a29cf06d0245eb72aafd6fb16b4d9faf6aa4b479b1aa06974953c0bcb"
+  },
+  "rill-tests/stats/test_919.R#s4-row-lm-constant-variables": {
+   "class": "r-inexact",
+   "reason": "R's residuals of a fit perfect on paper are 0 or about 1e-16 by rounding (design/rill.md section 14)",
+   "sha256": "1dbd89e96ccddfafafcbc316f3eab4ead358f784244f6ad2bebf798cd6441f8e"
+  },
+  "rill-tests/stats/test_919.R#s4-own-length-table": {
+   "class": "not-implemented",
+   "reason": "summary() where the program has its own mean(), quantile(), sort(), length() or levels() method for a basic type: refused (A3)",
+   "sha256": "4942c107f70c2acd542e5af58f0c4b8adcf0b4dae4505008bc54b2522e3e86d1"
+  },
+  "rill-tests/stats/test_919.R#s4-own-length-summary": {
+   "class": "not-implemented",
+   "reason": "summary() where the program has its own mean(), quantile(), sort(), length() or levels() method for a basic type: refused (A3)",
+   "sha256": "236f7cf6f8255a76e81d4c3b101130438311020ae036584562e120775c3534ba"
+  },
+  "rill-tests/stats/test_920.R#r8-lm-scales-few-bits": {
+   "class": "not-implemented",
+   "reason": "the correlations of coefficients at the limit of the numbers' range: refused (A3)",
+   "sha256": "108a684fe82db529306076e1bee3985630e6fac8c33b44a14b8872f936288bd6"
+  },
+  "rill-tests/stats/test_920.R#r8-lm-scales-few-bits-response": {
+   "class": "not-implemented",
+   "reason": "the correlations of coefficients at the limit of the numbers' range: refused (A3)",
+   "sha256": "108a684fe82db529306076e1bee3985630e6fac8c33b44a14b8872f936288bd6"
+  },
+  "rill-tests/stats/test_920.R#r8-lm-scales-centred": {
+   "class": "not-implemented",
+   "reason": "the correlation of these coefficients, 0 but for rounding: refused (A3)",
+   "sha256": "5e0f84f6e5ba8c59561b444f065b3d9e562a29bfb50ac7ff3ec9c6b131e835db"
+  },
+  "rill-tests/stats/test_920.R#r8-lm-scales-both-ends": {
+   "class": "not-implemented",
+   "reason": "the correlations of coefficients at the limit of the numbers' range: refused (A3)",
+   "sha256": "108a684fe82db529306076e1bee3985630e6fac8c33b44a14b8872f936288bd6"
+  },
+  "rill-tests/stats/test_920.R#r8-maxsum-huge-refused": {
+   "class": "not-implemented",
+   "reason": "summary(maxsum =) of this size: refused (A3)",
+   "sha256": "043e6732c6444e2f2243093eeb75e6eff05242b65bbb8b68f1cae5d33f62a902"
+  },
+  "rill-tests/stats/test_920.R#r8-attr-nas-refused": {
+   "class": "not-implemented",
+   "reason": "an attribute of the user's on a difftime: refused (A3)",
+   "sha256": "8c77e115131373b5c6a7aa291275c01b18039f3b545c32bf0c64b32c8c8eca90"
+  },
+  "rill-tests/stats/test_920.R#r8-own-length-numbers": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own length.table(): refused (A3)",
+   "sha256": "4942c107f70c2acd542e5af58f0c4b8adcf0b4dae4505008bc54b2522e3e86d1"
+  },
+  "rill-tests/stats/test_920.R#r8-own-factor": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own length.factor(): refused (A3)",
+   "sha256": "2847c9ec7d0a80e4c5e8a6456025fe3a2f2556d6f95376e7065a36dc67ce802d"
+  },
+  "rill-tests/stats/test_920.R#r8-own-factor-levels": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own levels.ordered(): refused (A3)",
+   "sha256": "b99f820ca4c2ca7be278159d9720516e4c772e4fd2a2e15ed8f0b8b3006e4540"
+  },
+  "rill-tests/stats/test_920.R#r8-own-factor-is-na": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own is.na.factor(): refused (A3)",
+   "sha256": "4c89385c93e01221be1839fc08e6043c7578833b09b1d765bf8a524bae9c84ae"
+  },
+  "rill-tests/stats/test_920.R#r8-own-factor-as-integer": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own as.integer.factor(): refused (A3)",
+   "sha256": "8650bbe0e2dc2db377725cfa30e33df43d1a1c39e12ecedc6a6f6c2755adb3e9"
+  },
+  "rill-tests/stats/test_920.R#r8-own-logical": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own is.na.factor(): refused (A3)",
+   "sha256": "4c89385c93e01221be1839fc08e6043c7578833b09b1d765bf8a524bae9c84ae"
+  },
+  "rill-tests/stats/test_920.R#r8-own-array": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own mean.array(): refused (A3)",
+   "sha256": "9d5802d605e57b604d361006d8a952dcc0825e6e52124a70738e23f0099d571f"
+  },
+  "rill-tests/stats/test_920.R#r8-own-names": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own names.table(): refused (A3)",
+   "sha256": "00391b139675185fce06097412c8f1cc24978f47d17418a07784c0b0acc6e72f"
+  },
+  "rill-tests/stats/test_920.R#r8-own-rev": {
+   "class": "not-implemented",
+   "reason": "rev() of a summary with the program's own length.table(): refused (A3)",
+   "sha256": "3acf3fc7de5a89917d7d8529cdf4058ac200c02949af5fcea1e69b6239bc9f0a"
+  },
+  "rill-tests/stats/test_920.R#r8-own-lm-mean": {
+   "class": "not-implemented",
+   "reason": "summary() of a linear model with the program's own mean.numeric(): refused (A3)",
+   "sha256": "c881fa8a285f432a22809b92841d0164d285e50ae798c3930f60cf40e4541461"
+  },
+  "rill-tests/stats/test_920.R#r8-own-lm-quartiles": {
+   "class": "not-implemented",
+   "reason": "print() of the summary() of a linear model with the program's own quantile.numeric(): refused (A3)",
+   "sha256": "f281108a3daa00ef95c8b3f438d3ae80509dd07b489fa66b3ee664fdf456676a"
+  },
+  "rill-tests/stats/test_920.R#r8-own-lm-quartiles-sort": {
+   "class": "not-implemented",
+   "reason": "print() of the summary() of a linear model with the program's own sort.numeric(): refused (A3)",
+   "sha256": "de91bc035162c9d9fc7e99cdd78ebfa1e17a8a0c026df370ef5454b2b807167f"
+  },
+  "rill-tests/stats/test_920.R#r8-frame-twelve-refused": {
+   "class": "not-implemented",
+   "reason": "a data frame's summary of numbers below 1e-11 or from 1e34 up, where R's last bits decide the text: refused (A3)",
+   "sha256": "266344b36bb3ad05bbbec141616b059c6c323dc04b4992e382f613ba7cfc944a"
+  },
+  "rill-tests/stats/test_920.R#r8-frame-twelve-tie-refused": {
+   "class": "not-implemented",
+   "reason": "a data frame's summary of numbers below 1e-11 or from 1e34 up, where R's last bits decide the text: refused (A3)",
+   "sha256": "31881e53d38201a2835a0964365422a321d1e26bb939276a8c8866dc1498c69e"
+  },
+  "rill-tests/stats/test_920.R#r8-maxsum-list-past": {
+   "class": "not-implemented",
+   "reason": "summary(maxsum =) a list with a number past the integers, whose warning holds the call: refused (A3)",
+   "sha256": "02edb312a02334aebca6df383572c2dde754bd5e0a48b42142c596ce57e5775f"
+  },
+  "rill-tests/stats/test_920.R#r9-digits-null-refused": {
+   "class": "not-implemented",
+   "reason": "format() of a summary of numbers so small or large that R's last bits decide the last digit shown: refused (A3)",
+   "sha256": "31881e53d38201a2835a0964365422a321d1e26bb939276a8c8866dc1498c69e"
+  },
+  "rill-tests/stats/test_920.R#r9-digits-null-six-refused": {
+   "class": "not-implemented",
+   "reason": "format() of a summary of numbers so small or large that R's last bits decide the last digit shown: refused (A3)",
+   "sha256": "31881e53d38201a2835a0964365422a321d1e26bb939276a8c8866dc1498c69e"
+  },
+  "rill-tests/stats/test_920.R#r9-digits-null-vector-refused": {
+   "class": "not-implemented",
+   "reason": "format() of a summary of numbers so small or large that R's last bits decide the last digit shown: refused (A3)",
+   "sha256": "31881e53d38201a2835a0964365422a321d1e26bb939276a8c8866dc1498c69e"
+  },
+  "rill-tests/stats/test_921.R#r9-rev-str": {
+   "class": "not-implemented",
+   "reason": "str() of this kind of table: refused (A3)",
+   "sha256": "8ac45d5af0f226694ae8c366b4ba23fa6fe492ac2ef1938b76178684f18f9a39"
+  },
+  "rill-tests/stats/test_921.R#r9-rev-frame": {
+   "class": "not-implemented",
+   "reason": "a data frame of a table without its dim: refused (A3)",
+   "sha256": "28daaf7613cb590d1f934cdb74720d6add2d7bff231b883e3cf1b589c47a6cdd"
+  },
+  "rill-tests/stats/test_921.R#r9-rev-summary": {
+   "class": "not-implemented",
+   "reason": "summary() of this kind of table: refused (A3)",
+   "sha256": "805adad8c5d1b7389beaa0b5b99b36c7b4ced38d09b0b8abd756c42d08299d5e"
+  },
+  "rill-tests/stats/test_921.R#r9-rev-split": {
+   "class": "not-implemented",
+   "reason": "split() of this kind of value: refused (A3)",
+   "sha256": "d86f4f81fd92ef18c9aaba1639b6fdedfef801898dfd33a4a61de9672c207871"
+  },
+  "rill-tests/stats/test_921.R#r9-rev-noquote": {
+   "class": "not-implemented",
+   "reason": "noquote() of a list or of a value with a class or attributes of its own: refused (A3)",
+   "sha256": "8fdfba0318a885a66d90dadef8e0eb368ef94313b7baa5363130c5d85d965d1a"
+  },
+  "rill-tests/stats/test_921.R#r9-own-dim-matrix": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own dim.default(): refused (A3)",
+   "sha256": "ded2c52c43fc7b701d9160b13b954d131554fe350822ffb995696d5b5804b23b"
+  },
+  "rill-tests/stats/test_921.R#r9-own-dim-date-na": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own dim.table(): refused (A3)",
+   "sha256": "796e65d0077c1c78f11dcf19a69f0366a9645880c78db366cbb6c987743d925b"
+  },
+  "rill-tests/stats/test_921.R#r9-own-dim-date-frame": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own dim.Date(): refused (A3)",
+   "sha256": "da0940290771fd1e70b30af79f4121f29773789dd4d2cdcbb3d047ef29ede97e"
+  },
+  "rill-tests/stats/test_921.R#r9-own-isna-matrix": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own is.na.default(): refused (A3)",
+   "sha256": "ab8d7b586b2b3d8342b35080ca85c3df6111c773ccc9fd586dd6aa87a53c85bc"
+  },
+  "rill-tests/stats/test_921.R#r9-own-unique-numbers": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own unique.numeric(): refused (A3)",
+   "sha256": "523534314585c3883572967f5734b61ab34513bed290c869ff82672fd7743e34"
+  },
+  "rill-tests/stats/test_921.R#r9-own-unique-logical": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own unique.logical(): refused (A3)",
+   "sha256": "052a0db38f0b1dd7d252ff5ea07e004a903e188d79cbb6992a60f429db394e53"
+  },
+  "rill-tests/stats/test_921.R#r9-own-names-date-frame": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own names.table(): refused (A3)",
+   "sha256": "00391b139675185fce06097412c8f1cc24978f47d17418a07784c0b0acc6e72f"
+  },
+  "rill-tests/stats/test_921.R#r9-own-names-date": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own names.default(): refused (A3)",
+   "sha256": "2138ffde375c2f10795c340dd6fe3b69b80e51238dd2acb6235e459ee809bf8c"
+  },
+  "rill-tests/stats/test_921.R#r9-own-dimnames-factor": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own dimnames.table(): refused (A3)",
+   "sha256": "d4f6e019814943ef6ea65bca9044d9fec160249215eefad753a8e1f34a98e61a"
+  },
+  "rill-tests/stats/test_921.R#r9-own-dimnames-logical": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own dimnames.default(): refused (A3)",
+   "sha256": "605df07ba0e0356154d8e066c1a4fff7d032511ad099b2b3e88e503b3b4d527b"
+  },
+  "rill-tests/stats/test_921.R#r9-own-seq-numbers": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own seq.numeric(): refused (A3)",
+   "sha256": "58c72adb500cf99835d9c1a67e61c32fb6f74035ff9c7b5667622b4309f33901"
+  },
+  "rill-tests/stats/test_921.R#r9-own-c-factor": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own c.table(): refused (A3)",
+   "sha256": "004ec295e49c6bbe054f42da61b9f36856d32d8359b126a70d8912e3508c125b"
+  },
+  "rill-tests/stats/test_921.R#r9-own-math-matrix": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own Math.table(): refused (A3)",
+   "sha256": "24f460584cabb9059d66c147f0b4ca30b9aa7d59483006d1bca46d0448e2c1a9"
+  },
+  "rill-tests/stats/test_921.R#r9-own-asvector-na": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own as.vector.table(): refused (A3)",
+   "sha256": "e7636fb9286be79dc620259a56774a4f69e0d948ec22190cd0d97532ac268186"
+  },
+  "rill-tests/stats/test_921.R#r9-own-isnumeric-text": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own is.numeric.summaryDefault(): refused (A3)",
+   "sha256": "260c43dedd1c95f0b3ef61c13185d9c2673477f9edd3cac98c31da0c15c29492"
+  },
+  "rill-tests/stats/test_921.R#r9-own-round-all-na": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own round.table(): refused (A3)",
+   "sha256": "1390e8ec6dd41c3da6ca6866e318d6c62a7c5d7dca8b49d879814be782acb738"
+  },
+  "rill-tests/stats/test_921.R#r9-own-length-no-column": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own length.default(): refused (A3)",
+   "sha256": "bbba7c6d57d7d773eb766a391d22552adabe7a1cf0b02f6cfc72ad9b8a8c2cb5"
+  },
+  "rill-tests/stats/test_921.R#r9-own-index-date-na": {
+   "class": "not-implemented",
+   "reason": "summary() with the program's own [.default(): refused (A3)",
+   "sha256": "fdbbd5cf573ea1e1bd17e29b1327b5c6eef79ab44bb2ba0f0f267b049420ecfc"
+  },
+  "rill-tests/stats/test_921.R#r9-own-lm-index": {
+   "class": "not-implemented",
+   "reason": "summary() of a linear model with the program's own [.lm(): refused (A3)",
+   "sha256": "3b25a74b4096f7bc241f89220b55b552c9a844f640eddb6b069fb44ac17007a5"
+  },
+  "rill-tests/stats/test_921.R#r9-own-lm": {
+   "class": "not-implemented",
+   "reason": "lm() with the program's own names.default(): refused (A3)",
+   "sha256": "217daf998a1b26fb59459d5d47758a3e4f96374abc896e1cf96e3adf95aa3fde"
+  },
+  "rill-tests/stats/test_921.R#r10-own-frame-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls in summary(): refused (A3)",
+   "sha256": "daf496ba577d56b514dea8bd8a5fbac32dbe859c585f21bfe5bfb73978614333"
+  },
+  "rill-tests/stats/test_921.R#r10-own-frame-abs-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls in summary(): refused (A3)",
+   "sha256": "d2f151b84932abd5a24b195c998fd3542954e705d71071e872efbbe20a19db49"
+  },
+  "rill-tests/stats/test_921.R#r10-own-frame-print-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "564adb8d56fb0b06f763060f9fbfd679101e5b6ab7975a611c29a07f1abd77d8"
+  },
+  "rill-tests/stats/test_921.R#r10-own-print-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "9ee1e26e8ec81ddc25c0ff97bde2ac78ddbff49df005c08fa49b8b4f6f810648"
+  },
+  "rill-tests/stats/test_921.R#r10-own-format-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "684bb528165028202b61632e763ddd3643e5f53502f086f11212398f090f974c"
+  },
+  "rill-tests/stats/test_921.R#r10-own-rev-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "5ce7c092877c1d5a39294ebae95baa886b6049030ea7aa8c5f97c54e95209ca0"
+  },
+  "rill-tests/stats/test_921.R#r11-own-finite-print-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "cc2ba4cb26aae73b2ea8898e629dc0a88a668b4b19a2189d8d13b7eb5376a154"
+  },
+  "rill-tests/stats/test_921.R#r11-own-finite-format-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "7fc308a55902e419e6b15e2120f72226c1dce8b21df1d2e1cccf2a404e5886ed"
+  },
+  "rill-tests/stats/test_921.R#r11-own-assign-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "646e98dd2090ed89f16d877db3f924042d8605d0f204e464553977c2957f66bd"
+  },
+  "rill-tests/stats/test_921.R#r11-own-abs-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "ce7c2713d985f95c1107d8225a8f4b50d3bc60e7688f615286ffe4cd29181d7f"
+  },
+  "rill-tests/stats/test_921.R#r11-own-length-difftime-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "3b38b0550c6ac77622efcbe489700731990d2a9b4eb26546735f0a9ec63dc85c"
+  },
+  "rill-tests/stats/test_921.R#r11-own-frame-assign-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls in summary(): refused (A3)",
+   "sha256": "beec37950673d37991865dccd25a83545a0308e90d8e685aa351410a73bea655"
+  },
+  "rill-tests/stats/test_921.R#r12-own-rev-local-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "5ce7c092877c1d5a39294ebae95baa886b6049030ea7aa8c5f97c54e95209ca0"
+  },
+  "rill-tests/stats/test_921.R#r12-own-rev-print-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "564adb8d56fb0b06f763060f9fbfd679101e5b6ab7975a611c29a07f1abd77d8"
+  },
+  "rill-tests/stats/test_921.R#r12-own-count-print-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "39680cdb5f1a6d96038b44efc83ea10202f3b1ad10a63b28782fcf5178a85502"
+  },
+  "rill-tests/stats/test_921.R#r12-own-difftime-format-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "eb3b329b3b075c97e49024a7e66dc036fe28068e43a820420fb9167d31350afd"
+  },
+  "rill-tests/stats/test_921.R#r12-own-difftime-names-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "69de79eb1d66bf4009d0a566a8889bcb22d445a0655b282231935d9c5b51dbfa"
+  },
+  "rill-tests/stats/test_921.R#r12-own-date-names-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "b0765d0a3fc5f7dc39d91cfad152fe7604318517990b2ed7b52e02518818fb27"
+  },
   "rill-tests/vec/test_4.R#match-incomparables": {
    "class": "r-inexact",
    "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",
@@ -684,11 +1179,6 @@
    "class": "not-implemented",
    "reason": "rep(length.out =) and rep(each =) of an empty table: refused (R 4.5.3 gives NAs) (A3: table methods)",
    "sha256": "6755491ae98428d82c21a09e0751fc928703670aac84a203ce8b808969e774f9"
-  },
-  "rill-tests/table/test_12.R#lost-dim-tail-refused": {
-   "class": "not-implemented",
-   "reason": "tail() of a table that lost its dim (R 4.5.3 prints all of it for n = 1): refused (A3: table methods)",
-   "sha256": "9e1d244829d00567901e13c550d3e7a5dde84716a5173fba1a3fed55fd983730"
   },
   "rill-tests/table/test_12.R#sweep-empty-refused": {
    "class": "not-implemented",
@@ -1460,45 +1950,20 @@
    "reason": "digits = of a summary's print() or a data frame's summary() that isn't one number from 1 to 22 (A3: statistics)",
    "sha256": "5775bc0bf4ea86bd8ce3b1bab131560d6da5c20a2a4232efcb54d1e2a73b25d6"
   },
-  "rill-tests/stats/test_6.R#stats-sum-print-digits-zero": {
-   "class": "not-implemented",
-   "reason": "digits = of a summary's print() or a data frame's summary() that isn't one number from 1 to 22 (A3: statistics)",
-   "sha256": "5775bc0bf4ea86bd8ce3b1bab131560d6da5c20a2a4232efcb54d1e2a73b25d6"
-  },
-  "rill-tests/stats/test_6.R#stats-sum-frame-digits-zero": {
-   "class": "not-implemented",
-   "reason": "digits = of a summary's print() or a data frame's summary() that isn't one number from 1 to 22 (A3: statistics)",
-   "sha256": "620e92cd28a146b34058110c712a90153472a7618d0692c2715708b91d4d0939"
-  },
-  "rill-tests/stats/test_6.R#stats-sum-own-table-digits": {
-   "class": "not-implemented",
-   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
-   "sha256": "8d268baf6238c1fd370d247a00562f5b65670f45d64bf4122ab54911445f841e"
-  },
   "rill-tests/stats/test_6.R#stats-sum-print-digits-fraction-refused": {
-   "class": "not-implemented",
-   "reason": "print(digits =) of a summary where R reads more than the first whole number (A3: statistics)",
-   "sha256": "5775bc0bf4ea86bd8ce3b1bab131560d6da5c20a2a4232efcb54d1e2a73b25d6"
-  },
-  "rill-tests/stats/test_6.R#stats-sum-print-digits-fraction-one": {
-   "class": "not-implemented",
-   "reason": "print(digits =) of a summary where R reads more than the first whole number (A3: statistics)",
-   "sha256": "5775bc0bf4ea86bd8ce3b1bab131560d6da5c20a2a4232efcb54d1e2a73b25d6"
-  },
-  "rill-tests/stats/test_6.R#stats-sum-frame-digits-fraction": {
    "class": "not-implemented",
    "reason": "print(digits =) of a summary where R reads more than the first whole number (A3: statistics)",
    "sha256": "5775bc0bf4ea86bd8ce3b1bab131560d6da5c20a2a4232efcb54d1e2a73b25d6"
   },
   "rill-tests/stats/test_6.R#stats-sum-print-digits-factor": {
    "class": "not-implemented",
-   "reason": "digits = a factor for a summary: R's values are missing (A3: statistics)",
-   "sha256": "5775bc0bf4ea86bd8ce3b1bab131560d6da5c20a2a4232efcb54d1e2a73b25d6"
+   "reason": "digits = of a summary's print() or a data frame's summary() that isn't one number from 1 to 22 (A3: statistics)",
+   "sha256": "9b7b3b7f9597259f0460e5d60684799f7f2d8c52b2c39cec4155a11d4e5921c3"
   },
   "rill-tests/stats/test_6.R#stats-sum-frame-digits-factor": {
    "class": "not-implemented",
-   "reason": "digits = a factor for a summary: R's values are missing (A3: statistics)",
-   "sha256": "5775bc0bf4ea86bd8ce3b1bab131560d6da5c20a2a4232efcb54d1e2a73b25d6"
+   "reason": "digits = of a summary's print() or a data frame's summary() that isn't one number from 1 to 22 (A3: statistics)",
+   "sha256": "9b7b3b7f9597259f0460e5d60684799f7f2d8c52b2c39cec4155a11d4e5921c3"
   },
   "rill-tests/stats/test_6.R#stats-sum-digits-integer-limit": {
    "class": "not-implemented",
@@ -3168,7 +3633,7 @@
   "rill-tests/s3/test_3.R#reach-summary-integer-38-refused": {
    "class": "not-implemented",
    "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
-   "sha256": "05108f6bf646f8f9a41615a138c5289e4e07e20891942f1e0c1682aefc19c389"
+   "sha256": "e42c8cf487fbbce28ba9267853f27151de6beb5f8197b43216eaecd1bb76d9ef"
   },
   "rill-tests/s3/test_3.R#reach-format-integer-39-refused": {
    "class": "not-implemented",
@@ -3219,11 +3684,6 @@
    "class": "not-implemented",
    "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
    "sha256": "b7e9f30f4a5308bf7205c60bf48a540f9c92bd68b1d7477334bb36c853a04b18"
-  },
-  "rill-tests/s3/test_3.R#reach-summary-array-56-refused": {
-   "class": "not-implemented",
-   "reason": "a method of the program's own that Rill doesn't use as R does here: refused by name, never passed over (A3: S3 methods; design/rill.md section 14)",
-   "sha256": "05108f6bf646f8f9a41615a138c5289e4e07e20891942f1e0c1682aefc19c389"
   },
   "rill-tests/s3/test_3.R#reach-format-numeric-61-refused": {
    "class": "not-implemented",

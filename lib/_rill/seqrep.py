@@ -194,6 +194,21 @@ def rev(sess, call, args):
         # (an empty x is returned as it is, its attributes kept: rev(matrix(logical(0), 0, 1)) is a 0 x 1 matrix,
         # R 4.5.3)
         return x
+    if has_class(x, "summaryDefault"):
+        # (rev() asks for its length, a dim and the elements: "r8-own-rev", "r10-own-rev"; a method of its own is seen in
+        # the function that calls it too: "r12-own-rev-local")
+        from .dispatch import refuse_own_method
+        from .stats import refuse_own
+        kinds = (*x.attrs["class"].data, "default")
+        refuse_own_method(sess, "rev", kinds)
+        refuse_own(sess, [g + "." + k for g in ("length", "dim") for k in kinds] +
+                   ["[.default", "[.summaryDefault"], "rev() of a summary")
+    if has_class(x, "summaryDefault") and "table" in x.attrs["class"].data:
+        # (what is left is a table without a dim, which prints text without quotes and an NA as a blank: "r8-rev-text",
+        # "r9-rev-class")
+        with mem.reserve(len(x.data), x.type, (len(x.data), "character")):
+            names = {"names": RVector("character", x.attrs["names"].data[::-1])} if "names" in x.attrs else {}
+            return RVector(x.type, x.data[::-1], {**names, "class": RVector("character", ["table"])})
     nm = _names(x)
     extra = ([(len(x.data), "character")] if nm is not None else []) + _factor_extra(x)
     with mem.reserve(len(x.data), x.type, *extra):

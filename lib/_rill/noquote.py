@@ -58,6 +58,10 @@ def _noquote(sess, call, args):
                 and len(right.data) == 1 and right.data[0] is not None and right.data[0] == right.data[0]):
             raise NotSupported("noquote(right =) other than TRUE or FALSE")
         named = bool(right.data[0])
+    if isinstance(x, RVector) and x.type == "character" and x.attrs and x.attrs.keys() == {"names", "class"} and \
+            x.attrs["class"].data == ["table"]:
+        # (a reversed summary's text, as its named vector: "r8-rev-uses")
+        x = _bare(x)
     if not isinstance(x, RVector) or x.attrs and x.attrs.keys() - PLAIN_ATTRS:
         raise NotSupported("noquote() of a list or of a value with a class or attributes of its own")
     return _with_class(x, RVector("character", ["noquote"], {"names": chr_(["right"])} if named else None))

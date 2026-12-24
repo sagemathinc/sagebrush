@@ -368,7 +368,9 @@ def unclass(sess, call, args):
     x = _checked_value(x, "unclass()")
     if not x.attrs or "class" not in x.attrs:
         return x
-    if any(_rs_class(c) for c in _classes(x)) and _classes(x) not in (["factor"], ["proc_time"]):
+    # (a Date's summary made of text is the text: "s5-date-text-uses")
+    if any(_rs_class(c) for c in _classes(x)) and _classes(x) not in (["factor"], ["proc_time"]) and not (
+            x.type == "character" and _classes(x) == ["summaryDefault", "Date"]):
         raise NotSupported("unclass() of a %s" % _classes(x)[0])
     attrs = dict(x.attrs)
     del attrs["class"]
