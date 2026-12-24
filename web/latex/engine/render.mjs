@@ -1624,12 +1624,11 @@ class Renderer {
     if (m.size) list.push([level, m]);
     return h;
   }
-  // (tocdepth as the class sets it, unless the document does: LaTeX's lists of figures and tables go by it too; llncs's
-  //  is 0, no sections and no figures, and its parts are listed at any depth)
-  tocDepth() { const d = this.tocdepth ?? tocDepthOf(this.cls); return this.cls === "llncs" && d < 0 ? 0 : d; }
+  // (tocdepth as the class sets it, unless the document does: LaTeX's lists of figures and tables go by it too)
+  tocDepth() { return this.tocdepth ?? tocDepthOf(this.cls); }
   // (the least tocdepth a heading is listed at, or, for no heading, a caption: in the AMS classes and acmart a \paragraph
-  //  with the \subsubsections; memoir's captions and mnras's sections at any)
-  listLevel(h) { const c = this.cls, a = /^(ams|acmart)/.test(c), l = SEC_LEVEL[h]; return l === undefined ? (c === "memoir" ? -1 : a || /^tufte/.test(c) ? 0 : 1) : c === "mnras" && l === 1 ? -1 : a ? Math.min(l, 3) : l; }
+  //  with the \subsubsections; at any: memoir's captions, llncs's parts and chapters, mnras's and IEEEtran's parts and sections, REVTeX's to \subsubsection)
+  listLevel(h) { const c = this.cls, a = /^(ams|acmart)/.test(c), l = SEC_LEVEL[h]; return l === undefined ? (c === "memoir" ? -Infinity : a || /^tufte/.test(c) ? 0 : 1) : l < (/^revtex4/.test(c) ? 4 : /^(mnras|IEEEtran)$/.test(c) ? 2 : c === "llncs" ? 1 : -1) ? -Infinity : a ? Math.min(l, 3) : l; }
   // (such lists' citations go here, those at most `depth` deep: with the title's, before the keys cited after)
   citeHere(list, depth = this.tocDepth()) { const q = this.cites.seq; q.set("\n" + q.size, [list, depth]); }
   // (the keys in the order LaTeX's last run writes them, and where \nocite{*} comes among them, as BibTeX adds the .bib's

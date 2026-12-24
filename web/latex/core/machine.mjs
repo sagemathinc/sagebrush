@@ -486,6 +486,26 @@ export class Machine {
   }
 
   // ---------------- numbers
+  // (e-TeX's \numexpr where a number is read: + - * / and parentheses, a quotient rounded to the nearest, a half away
+  //  from 0, x*y/z with the whole product; a \relax after it is part of it. Past TeX's numbers, or /0: said, and 0)
+  numExpr(depth) {
+    const op = () => { let t; do t = this.nextX(); while (t === SPACE_TOK); return t; }, is = (t, c) => t === mkChar(CAT.OTHER, c);
+    const fit = (v) => { if (v >= -2147483647n && v <= 2147483647n) return v; bad = true; return 0n; };
+    const div = (a, b) => { if (!b) { bad = true; return 0n; } const n = a < 0n ? -a : a, d = b < 0n ? -b : b, q = (2n * n + d) / (2n * d); return fit(a < 0n === b < 0n ? q : -q); };
+    const factor = () => { const t = op(); if (is(t, 40) && depth < 200) { const v = this.numExpr(depth + 1); bad ||= v === null; return BigInt(v ?? 0); } if (t !== null) this.back(t); return BigInt(this.scanInt()); };
+    let bad = false, sum = 0n, neg = false, t;
+    do {
+      let v = factor();
+      for (t = op(); is(t, 42) || is(t, 47);) {
+        const f = factor(), times = is(t, 42); t = op();
+        if (times && is(t, 47)) { v = div(v * f, factor()); t = op(); } else v = times ? fit(v * f) : div(v, f);
+      }
+      sum = fit(neg ? sum - v : sum + v); neg = is(t, 45);
+    } while (neg || is(t, 43));
+    if (depth ? !is(t, 41) : !(t !== null && isCs(t) && this.intern.name(t) === "relax")) { if (depth) this.d("E-MISSING-NUMBER"); if (t !== null) this.back(t); }
+    if (bad && !depth) this.d("E-NUMBER-TOO-BIG");
+    return bad ? (depth ? null : 0) : Number(sum);
+  }
   scanInt() {
     let sign = 1, t;
     for (;;) { t = this.nextX(); if (t === null) return 0; if (t === SPACE_TOK) continue; if (t === mkChar(CAT.OTHER, 45)) { sign = -sign; continue; } if (t === mkChar(CAT.OTHER, 43)) continue; break; }
@@ -499,6 +519,7 @@ export class Machine {
       // (\spacefactor read: TeX sets it after every character, which the preview doesn't follow, so a read (\ifnum
       //  \spacefactor>\@m, \number\spacefactor) is said where it is, never a silently chosen branch)
       if (m && m.type === "prim" && m.name === "spacefactor") { this.emit(t); return sign * INT_PAR_DEFAULT.spacefactor; }
+      if (!m && this.intern.name(t) === "numexpr") return sign * this.numExpr(0);
       this.d("E-MISSING-NUMBER"); this.back(t); return 0;
     }
     const c = codeOf(t);
