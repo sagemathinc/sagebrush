@@ -552,10 +552,5 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "matrix() keywords and nrows=/ncols= forms not modelled: an unsupported feature, not a cap"
- },
- "lib/_sage_matrix.py :: vector :: raise NotImplementedError(\"vector of a dict is not available in sagebrush yet\") #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "vector() of a dict of positions is not modelled: an unsupported feature, not a cap"
  }
 }
