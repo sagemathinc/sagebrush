@@ -156,18 +156,18 @@ export const URL_PACKAGES = [[/^hyperref$/, BOTH, ["url"]], [/^doi$/, BOTH, ["hy
 //  "already defined" error of its own; loading replaces the others, as pdflatex's \meaning shows)
 const OWNED = ("amsmath eqref/natbib citep citet/cleveref cref Cref/nameref nameref/hyperref !autoref hyperlink hypertarget/needspace !needspace !Needspace/" +
   "listings !lstinline/fancyvrb Verb DefineShortVerb UndefineShortVerb/minted mintinline/shortvrb MakeShortVerb DeleteShortVerb/tcolorbox tcbuselibrary/" +
-  "pythontex !py !pyc !pys !pyb printpythontex/import !import !subimport !inputfrom !subinputfrom !includefrom !subincludefrom/subfiles !subfile").split("/").map((x) => x.split(" "));
+  "pythontex !py !pyc !pys !pyb printpythontex/import !import !subimport !inputfrom !subinputfrom !includefrom !subincludefrom/subfiles !subfile/hyperlink hyperlink/Cref !Cref").split("/").map((x) => x.split(" "));
 // (who else loads each, as pdflatex reports \ifdefined of the names just after loading it (TeX Live 2025): classes, then
 //  packages, "names>loads>options:adds", or removes, "-", the last one given deciding; "@": loaded at \begin{document}.
-//  Here, not asked of implied.mjs, which the main group doesn't have)
+//  Here, not asked of implied.mjs, which the main group doesn't have. memoir has a \hyperlink of its own, and provides \Cref)
 const OWNERS = ("ams(art|book|proc)>amsmath>nomath:-amsmath/beamer>amsmath hyperref>noamsthm:-amsmath/" +
   "acmart>amsmath natbib hyperref>natbib=false:-natbib>natbib|natbib=true:natbib/revtex4-[12]>natbib>amsmath:amsmath/" +
   "elsarticle>natbib>nonatbib:-natbib/mnras>hyperref>usenatbib:natbib/achemso|emulateapj|har2nat>natbib/aastex\\d+|tufte-.*>natbib hyperref/" +
   "jmlr>amsmath natbib hyperref/aomart|cas-[ds]c>amsmath hyperref/amsdtx|ltxdoc>doc/l3doc>amsmath hyperref fancyvrb shortvrb/" +
-  "memoir>nameref needspace shortvrb/subfiles>import/apa7|powerdot|attachfile|bookmark|doi|footnotebackref|pdfcomment>hyperref/" +
+  "memoir>nameref needspace shortvrb hyperlink @Cref/subfiles>import/apa7|powerdot|attachfile|bookmark|doi|footnotebackref|pdfcomment>hyperref/" +
   "yathesis|mathtools|auto(break|num)|breqn|chemformula|empheq|glossaries(-extra)?|kpfonts|mhchem|nccmath|new[pt]xmath|physics>amsmath/hyperref>nameref/" +
   "biblatex>>natbib=false:-natbib>natbib|natbib=true:natbib/fvextra|fancyvrb-ex|minted|pythontex>fancyvrb/" +
-  "listingsutf8|pythonhighlight|showexpl>listings/mdframed>needspace/doc>shortvrb @hyperref>nohyperref|hyperref=false:-@hyperref/" +
+  "listingsutf8|pythonhighlight|showexpl>listings/mdframed>needspace/doc>shortvrb @hyperref>nohyperref(=true)?|hyperref=false:-@hyperref>hyperref(=true)?|nohyperref=false:@hyperref/" +
   "tcolorbox>>most|all:amsmath listings>many|theorems:amsmath>listings|listingsutf8|documentation:listings>all|minted:minted>all|documentation:hyperref").split("/").map((x) => x.split(">"));
 export function setLocalSty(on) { LOCAL_STY = !!on; STY_READ = []; }
 export function localStyRead() { return STY_READ.slice(); }
@@ -505,15 +505,15 @@ export class Machine extends CoreMachine {
   // (a class or package loaded: the names of OWNED it brings, each owner once ("own:x"), so a document's \renewcommand
   //  after it stays when another package loads the same one again)
   //  (its options as LaTeX gives them: a \PassOptionsTo...'s before its own, macros in them expanded; tcolorbox and doc
-  //   read the class's too, biblatex doesn't)
+  //   read the class's too, biblatex doesn't; doc loaded again, by a class and then the document, reads the new ones alone)
   loadOwned(name, own = null) {
     if (!name) return;
-    const is = (re, x) => new RegExp("^(" + re + ")$").test(x), kept = (k) => this.getS("opt:" + k)?.data ?? [], k = "own:" + name;
-    const [, base = "", ...byOpt] = OWNERS.find((x) => is(x[0], name)) ?? [], on = new Set(base.split(" "));
+    const is = (re, x) => new RegExp("^(" + re + ")$").test(x), k = "own:" + name, again = name === "doc" && this.getS(k), kept = (k) => (!again && this.getS("opt:" + k)?.data) || [];
+    const [, base = "", ...byOpt] = OWNERS.find((x) => is(x[0], name)) ?? [], on = new Set(again ? [] : base.split(" "));
     if (byOpt.length) for (const x of [...(name === "biblatex" ? [] : kept("cls")), ...kept("pkg:" + name), ...this.optList(own, true)]) {
       this.charge(1);
       const o = this.toks2str(x).replace(/[\s{}]/g, "");
-      for (const b of byOpt) { const [re, adds] = b.split(":"); if (is(re, o)) for (const p of adds.split(" ")) p[0] === "-" ? on.delete(p.slice(1)) : on.add(p); }
+      for (const b of byOpt) { const [re, adds] = b.split(":"); if (is(re, o)) for (let p of adds.split(" ")) p[0] !== "-" ? on.add(p) : on.delete(p = p.slice(1)) || (p[0] === "@" && this.setS("own:" + p, undefined, true)); }
     }
     for (const p of on) this.loadOwned(p);
     if (this.getS(k)) return;
@@ -1026,7 +1026,7 @@ export class Machine extends CoreMachine {
         if (g?.env === env) { g.raw = raw; if (f?.path === this.mainPath) { g.bm = { k: "bpos", at: f.line === null ? f.pos : f.lineStart ?? 0, ep: POS_EPOCH }; this.mark(g.bm); } }
       }
       if (CELL_ENVS.test(env) && this.getS("m:" + env) === undefined) { this.beginGroup("cell"); const g = this.top(); g.at = this.ev.length; g.env = env; }
-      if (env === "document") { this.setS("sb:indoc", 1, true); if (this.getS("own:@hyperref")) this.loadOwned("hyperref"); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body);
+      if (env === "document") { this.setS("sb:indoc", 1, true); for (const p of ["hyperref", "Cref"]) if (this.getS("own:@" + p)) this.loadOwned(p); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body);
         // (beamer's \titlepage prints the date too; elsewhere the name is only an environment's)
         if (this.getS("sb:cls") === "beamer" && this.getS("m:titlepage") === undefined) this.letTo(this.csTok("titlepage"), this.csTok("sb@titlepage"), true); }
       DOC_NAMES?.begun(this, env);
@@ -1134,7 +1134,7 @@ export class Machine extends CoreMachine {
       const own = /^(book|amsbook|memoir|scrbook)$/.test(cls) ? ["frontmatter", "mainmatter", "backmatter"] : [];
       if (cls === "memoir") own.push("setsecnumdepth", "maxsecnumdepth");
       for (const nm of own) this.defineMacro(nm, meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@" + nm)], long: false, prot: false }), true);
-      this.loadOwned(this.toks2str(this.expanded(rt)).trim(), opt);
+      { const c = this.toks2str(this.expanded(rt)).trim(); this.loadOwned(c === "subfiles" ? "import" : c, opt); }   // (the class subfiles has no \subfile, the package has)
       { const u = urlOwners(URL_CLASSES, cls); if (u) this.defineUrl(u); this.urlLoads(URL_CLASSES, cls); }
       DOC_NAMES?.cls(this, cls, opt ? this.toks2str(opt) : "");
       // (a class not TeX Live's: asked of the host by its file name, as \input asks; marked for latex check only when the
@@ -1831,7 +1831,7 @@ export class Machine extends CoreMachine {
     });
     // (OWNED's names, taken out of the names every document has)
     this.lent = new Map();
-    for (const [, ...l] of OWNED) for (const x of l) { const nm = x.replace("!", ""), k = "m:" + nm; this.lent.set(nm, this.A.get(k)); this.A = this.A.delete(k); }
+    for (const [, ...l] of OWNED) for (const x of l) { const nm = x.replace("!", ""), k = "m:" + nm; if (!this.lent.has(nm)) this.lent.set(nm, this.A.get(k)); this.A = this.A.delete(k); }
     // (the classes that make "|" (and l3doc also '"') short verbatim at \begin{document})
     P.shortVerbAtBegin = (cls) => { for (const ch of SHORTVERB_CLASSES.get(cls) ?? "") shortVerb(this, ch.codePointAt(0)); };
   }
