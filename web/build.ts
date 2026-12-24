@@ -62,6 +62,7 @@ const LATEX_BUNDLES = [
   ["comments.ts", "sagebrush-latex-comments.js"],
   ["doc.ts", "sagebrush-latex-doc.js"],
   ["engine/docnames.mjs", "sagebrush-latex-docnames.js"],
+  ["engine/exam.mjs", "sagebrush-latex-exam.js"],
   ["engine/figures.mjs", "sagebrush-latex-figures.js"],
   ["engine/frontmatter.mjs", "sagebrush-latex-frontmatter.js"],
   ["engine/geometry.mjs", "sagebrush-latex-geometry.js"],
@@ -212,6 +213,12 @@ ${await mat.outputs[0].text()}
 return exports.deflate;
 })({})`;
   library = libChunks(lib, recordings, buildId, readPackages(join(here, "..")));
+  // Include the JIT in the broker allowlist, engine, app and offline lists
+  // through the same file map as library chunks, outside all mode starts.
+  const { jitChunk } = await import("./jit-chunk.mts");
+  const jit = await jitChunk();
+  library.manifest.jit = jit.ref;
+  library.chunks.set(jit.ref.file, jit.bytes);
   const list = runnerFetchList(engineSha256, rasterSha256, ndSha256, mpSha256, skltreeSha256, library.chunks.keys(), tz.ref);
   writeFileSync(join(DIST, "runner-fetch.json"), JSON.stringify(list) + "\n");
   // (the isolated output renderer, OUT-ISO phase 1: its packaged form is every bundle's __SB_OUTPUT_SHELL__, and its
@@ -313,12 +320,18 @@ const result = await Bun.build(<any>{
       name: "node-shims",
       setup(build) {
         build.onResolve({ filter: /^(node:)?(fs|vm|path|os|crypto)$/ }, (args) => ({ path: join(here, "shims", shims[args.path.replace(/^node:/, "")]) }));
+        build.onResolve({ filter: /^\.\/load$/ }, (args) => {
+          if (args.importer.endsWith("/jit/dispatch.ts")) return { path: join(here, "jit-load.ts") };
+        });
         build.onResolve({ filter: /^pako\/lib\/deflate$/ }, () => ({ path: join(here, "shims", "deflate.ts") }));
         build.onResolve({ filter: /unames\.gen$/ }, () => ({ path: join(here, "shims", "unames.ts") }));
       },
     },
   ],
 });
+for (const f of Object.keys(result.metafile.inputs)) {
+  if (/(^|\/)jit\/(?!dispatch\.ts$|state\.ts$)/.test(f)) throw new Error(`compiler linked into worker: ${f}`);
+}
 // The console (xterm.js), loaded only when it is opened.
 const consoleResult = await Bun.build(<any>{
   metafile: true,
@@ -543,7 +556,7 @@ if (LATEX) {
   // the agent tools' work, tools.ts, a third, fetched on an agent's first latex_check or latex_render; the presenter,
   // present.ts, a fourth, fetched when Present is pressed; and beamer's code, engine/beamer.mjs, the worker's, fetched
   // when a document first needs it: the class beamer, or an overlay command; TikZ's drawing, engine/figures.mjs, the worker's too,
-  // fetched when a document has a tikzpicture; the tables', engine/tables.mjs, when it has a table; algorithms.mjs on a pseudocode or algorithm package; the math fix-ups,
+  // fetched when a document has a tikzpicture; the tables', engine/tables.mjs, when it has a table; algorithms.mjs on a pseudocode or algorithm package; exam.mjs for the exam class; the math fix-ups,
   // engine/mathfix.mjs, when it has a formula KaTeX can't draw as written; PythonTeX's results pass,
   // engine/pythontex.mjs, the worker's too, fetched when a document has a PythonTeX result to read back; a .bib's
   // reading, bib.ts, the worker's too, fetched when a document has a .bib read)

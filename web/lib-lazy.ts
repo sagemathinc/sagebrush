@@ -21,7 +21,7 @@
 // __SAGEBRUSH_PACKAGES__ when it is loaded.
 import { sha256Hex } from "../src/runtime/sha256";
 import { retrySync } from "./fetch-retry";
-import type { LibManifest } from "./lib-chunks.mts";
+import type { ChunkRef, LibManifest } from "./lib-chunks.mts";
 
 declare const __SB_LIB__: LibManifest;
 const g = globalThis as any;
@@ -165,6 +165,25 @@ function fetchOnce(url: string): Uint8Array {
   return new Uint8Array(x.response);
 }
 
+function checkedBytes(ref: ChunkRef): Uint8Array {
+  const url = chunkUrl(ref.file);
+  if (url === null) throw new Error("not in this file's engine");
+  const bytes = fetchSync(url);
+  if (sha256Hex(bytes) !== ref.sha256) throw new Error("not the chunk this worker was built with");
+  return bytes;
+}
+
+// Offline only when the browser says so: an online failure never says "offline".
+function missing(group: string, file: string, e: any, item = M.items?.[group] ?? group) {
+  const offline = navigator.onLine === false;
+  const what = item.startsWith("pkg-") ? `The package ${item.slice(4)}` : `The ${ITEM_NAMES[item] ?? item} (${group})`;
+  try {
+    onMissing?.({ code: offline ? "SB_OFFLINE_MISSING" : "SB_FETCH_FAILED", item, group, offline, ...(typeof e?.status === "number" ? { status: e.status } : {}) });
+  } catch {}
+  return offline ? `${what} is not on this device and this device is offline. Storage → Offline lists what is downloaded`
+    : `Could not fetch the Python library's ${group} modules (${file}: ${e?.message ?? e})`;
+}
+
 // A group, now: its sources (or an error saying why not), and its compiled
 // code if it can have it
 function loadSync(group: string) {
@@ -172,22 +191,32 @@ function loadSync(group: string) {
     const ref = M.chunks[group]?.[kind];
     if (!ref || installed.has(group + "." + kind)) continue;
     try {
-      const url = chunkUrl(ref.file);
-      if (url === null) throw new Error("not in this file's engine");
-      const bytes = fetchSync(url);
-      if (sha256Hex(bytes) !== ref.sha256) throw new Error("not the chunk this worker was built with");
-      install(group, kind, bytes);
-    } catch (e: any) {
-      if (kind !== "src") continue;
-      // (offline only when the browser says so: an online failure never says "offline")
-      const offline = navigator.onLine === false, item = M.items?.[group] ?? group;
-      const what = item.startsWith("pkg-") ? `The package ${item.slice(4)}` : `The ${ITEM_NAMES[item] ?? item} (${group})`;
-      try {
-        onMissing?.({ code: offline ? "SB_OFFLINE_MISSING" : "SB_FETCH_FAILED", item, group, offline, ...(typeof e?.status === "number" ? { status: e.status } : {}) });
-      } catch {}
-      if (offline) throw new Error(`${what} is not on this device and this device is offline. Storage → Offline lists what is downloaded`);
-      throw new Error(`Could not fetch the Python library's ${group} modules (${ref.file}: ${e?.message ?? e})`);
+      install(group, kind, checkedBytes(ref));
+    } catch (e) {
+      if (kind === "src") throw new Error(missing(group, ref.file, e));
     }
+  }
+}
+
+// Called once per worker, by the dispatcher. Only the pinned bytes may
+// supply code. The strict factory has private exports and no require.
+export function loadJit(host: typeof import("./jit-host")): typeof import("../src/jit/compiler") | null {
+  const ref = M.jit;
+  if (!ref) return null;
+  try {
+    const code = JSON.parse(new TextDecoder().decode(checkedBytes(ref)));
+    const factory = new Function("jitHost", `"use strict"; const module = { exports: {} };
+${code}
+return module.exports;`);
+    const compiler = factory(host);
+    if (!g.__SB_FILES__) {
+      try { onInstalled?.(ref.file); } catch {}
+    }
+    return compiler;
+  } catch (e) {
+    const why = missing("mod-jit", ref.file, e, "modules");
+    try { host.R.stderr.write(`JIT unavailable, running interpreted. ${why}\n`); } catch {}
+    return null;
   }
 }
 
