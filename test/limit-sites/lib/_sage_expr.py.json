@@ -788,6 +788,31 @@
   "owner": "Sage-mode symbolic sums",
   "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
  },
+ "lib/_sage_expr.py :: _ball :: except (NotImplementedError, MemoryError, ValueError, ArithmeticError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "an enclosure past the engine's budget: undecided, the callers go on to the other tests"
+ },
+ "lib/_sage_expr.py :: _deeper :: def _deeper(s, limit): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "tells the callers how deeply a constant is nested (the engine's stack ends between 1000 and 2000 levels); refuses nothing itself: _sage_parts.constant_part does"
+ },
+ "lib/_sage_expr.py :: _deeper :: \"\"\"Whether the expression with the wire form s is nested deeper than limit levels (each operand is in braces).\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "tells the callers how deeply a constant is nested (the engine's stack ends between 1000 and 2000 levels); refuses nothing itself: _sage_parts.constant_part does"
+ },
+ "lib/_sage_expr.py :: _deeper :: if s.count(\"{\") <= limit: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "tells the callers how deeply a constant is nested (the engine's stack ends between 1000 and 2000 levels); refuses nothing itself: _sage_parts.constant_part does"
+ },
+ "lib/_sage_expr.py :: _deeper :: if depth > limit: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "tells the callers how deeply a constant is nested (the engine's stack ends between 1000 and 2000 levels); refuses nothing itself: _sage_parts.constant_part does"
+ },
  "lib/_sage_expr.py :: Expression._maxima_ :: def _maxima_(self): #0": {
   "class": "none",
   "owner": "Sage symbolic ring",
