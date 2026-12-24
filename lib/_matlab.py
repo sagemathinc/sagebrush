@@ -12259,7 +12259,8 @@ _bitop("bitxor", lambda a, b: a ^ b)
 
 def _ws_vars(ns):
     out = []
-    for k, v in ns.items():
+    # (all at once: an iterator over a module's names counts them at every step)
+    for k, v in list(ns.items()):
         if k.startswith("_") and not k.startswith("_k_"):
             continue
         if isinstance(v, Undef) or type(v) is Function or foreign(v):

@@ -96,6 +96,8 @@ class Fn {
 // One level of the generated code's indentation: none, since every byte of the precompiled library is downloaded
 // and nothing reads JS columns (tracebacks map by line, the lineMap).  "  " makes the output readable when debugging.
 const PAD = "";
+// The hoisted constants of a module's own code that are JS constants; the rest are elements of $KA (hoist)
+const MODULE_SITES = 4096;
 
 export interface Compiled {
   code: string;
@@ -107,6 +109,7 @@ export class Emitter {
   indent = 0;
   line = 1;
   hoisted: string[] = [];
+  private moduleSites = 0;
   // (whether a class body reads a global through $M)
   private usesM = false;
   private counter = 0;
@@ -134,7 +137,15 @@ export class Emitter {
     this.fn.inUse.push(t);
     return t;
   }
+  // (the module's own code is one JS function, and an engine gives each constant only that function uses a slot of its
+  // stack frame: V8 refused to enter a script of about 700 long lines, whose 120,000 call sites filled the stack. The
+  // ones past a bound are in an array)
   hoist(expr: string): string {
+    if (this.fn.parent === null && ++this.moduleSites > MODULE_SITES) {
+      const name = `$KA[${this.moduleSites - MODULE_SITES - 1}]`;
+      this.hoisted.push(`${this.moduleSites === MODULE_SITES + 1 ? "const $KA = []; " : ""}${name} = ${expr};`);
+      return name;
+    }
     const name = "$K" + this.hoisted.length;
     this.hoisted.push(`const ${name} = ${expr};`);
     return name;
