@@ -335,12 +335,13 @@ async function signOut(): Promise<void> {
   const forgotten = forgetHosts();
   try { await fetch(SIGN_OUT_URL, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}" }); } catch {}
   await forgotten;
-  await leaveHere();
-}
-/** What this browser does once signed out: its site keys go, and the page loads again. */
-async function leaveHere(): Promise<void> {
   await deleteDb(SITE_KEY_DB);
   location.reload();
+}
+/** What this browser forgets once signed out: its paired hosts (as above), and its site keys. */
+async function forgetHere(): Promise<void> {
+  await forgetHosts();
+  await deleteDb(SITE_KEY_DB);
 }
 
 /** "Sign out everywhere…": its dialog (sign-out-everywhere.ts), in the chunk that also has the account's keys. */
@@ -351,5 +352,5 @@ async function everywhere(account: string, at: { parent: HTMLElement; returnFocu
   } catch {
     return alert("Sign out everywhere didn't load, so nothing was signed out. Check your connection and try again.");
   }
-  if (at.parent.isConnected) m.openSignOutEverywhere({ account, leave, signedOut: leaveHere, dialog: (title, mayClose) => accountDialog(title, at, mayClose) });
+  if (at.parent.isConnected) m.openSignOutEverywhere({ account, leave, forget: forgetHere, signedOut: async () => { await forgetHere(); location.reload(); }, dialog: (title, mayClose) => accountDialog(title, at, mayClose) });
 }

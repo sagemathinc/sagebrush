@@ -7,6 +7,7 @@
 //   - ticked, they go first: if one can't be removed, nobody is signed out, the dialog names it, and the person can try
 //     again or go on without it; when what happened isn't known, it says that;
 //   - and it goes on saying so until the key chain has been read again, whatever the person chooses meanwhile;
+//   - this browser's paired hosts are forgotten once it is signed out, as with Sign out, and not before;
 //   - Stop, a page that must keep its edits, a server that fails: nothing is signed out that isn't said to be;
 //   - a browser that isn't one of the account's devices, or a key chain that can't be read: no list, and it says so.
 //   CHROME=google-chrome node web/cloud/sync/test-sign-out-everywhere-page.mjs        (SHOTS=dir: also some states as PNGs)
@@ -27,11 +28,11 @@ const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const build = (file) => execFileSync("bun", ["build", file, "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
 
-// (accounts with encrypted sync: each may have four device setups at once, so there are four; one without; a bystander)
-const A = "c4c4c4c4-0021-4c4c-8c4c-c4c4c4c4c421", A2 = "c4c4c4c4-0024-4c4c-8c4c-c4c4c4c4c424", A3 = "c4c4c4c4-0025-4c4c-8c4c-c4c4c4c4c425", A4 = "c4c4c4c4-0026-4c4c-8c4c-c4c4c4c4c426", PLAIN = "c4c4c4c4-0022-4c4c-8c4c-c4c4c4c4c422", OTHER = "c4c4c4c4-0023-4c4c-8c4c-c4c4c4c4c423";
+// (accounts with encrypted sync: each may have four device setups at once, so there are five; one without; a bystander)
+const A = "c4c4c4c4-0021-4c4c-8c4c-c4c4c4c4c421", A2 = "c4c4c4c4-0024-4c4c-8c4c-c4c4c4c4c424", A3 = "c4c4c4c4-0025-4c4c-8c4c-c4c4c4c4c425", A4 = "c4c4c4c4-0026-4c4c-8c4c-c4c4c4c4c426", A5 = "c4c4c4c4-0027-4c4c-8c4c-c4c4c4c4c427", PLAIN = "c4c4c4c4-0022-4c4c-8c4c-c4c4c4c4c422", OTHER = "c4c4c4c4-0023-4c4c-8c4c-c4c4c4c4c423";
 const hashOf = (account) => createHash("sha256").update("sagebrush-account\n" + account).digest("hex");
 const rate = (ns) => ({ namespace_id: ns, simple: { limit: 1_000_000, period: 60 } });
-const h = await startCloud({ accounts: [A, A2, A3, A4, PLAIN, OTHER], cloud: true, bindings: { SYNC_E2E: "1", CLOUD_CLI: "1", CLOUD_CLI_JOIN: "1", AUTH_PROVIDER: "workos", SIGN_OUT_EVERYWHERE: "1" }, limits: { CLOUD_DEVICE_IP: rate("71303"), CLOUD_DEVICE_FAIL: rate("71304") } });
+const h = await startCloud({ accounts: [A, A2, A3, A4, A5, PLAIN, OTHER], cloud: true, bindings: { SYNC_E2E: "1", CLOUD_CLI: "1", CLOUD_CLI_JOIN: "1", AUTH_PROVIDER: "workos", SIGN_OUT_EVERYWHERE: "1" }, limits: { CLOUD_DEVICE_IP: rate("71303"), CLOUD_DEVICE_FAIL: rate("71304") } });
 const { ask, terminal } = startTerminal(h);
 
 const dir = mkdtempSync(join(tmpdir(), "sb-sign-out-")), entry = join(dir, "entry.ts");
@@ -62,6 +63,8 @@ const server = createServer(async (req, res) => {
   if (post && (isChain || u.pathname.startsWith("/auth/"))) log.push(u.pathname);
   const send = () => h.fetchAt(h.url, u.pathname + u.search, { method: req.method, headers: { ...(cookie ? { cookie } : {}), origin: h.url, ...(req.headers["content-type"] ? { "content-type": req.headers["content-type"] } : {}) }, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) });
   const said = isChain ? await (post ? lie.chainPost : lie.chainGet)?.(send) : u.pathname === "/auth/logout-everywhere" ? await lie.sign?.() : null;
+  // (an answer of the server's own, given later)
+  if (typeof said === "object" && said) return res.writeHead(said.status, { "content-type": "application/json" }).end(await said.text());
   if (said) return res.writeHead(said, { "content-type": "application/json" }).end(said === 200 ? `{"entries":[]}` : `{"error":"no"}`);
   const r = await send();
   let body = await r.text();
@@ -93,6 +96,9 @@ const menu = async () => { await P.ev(`(document.querySelector(".sbacct-btn").cl
 const dialog = async (settled = true) => { await menu(); await P.ev(`click(${J(ITEM)})`); await P.until(settled ? `idle()` : `!!dlg()`, 15000); return look(); };
 const look = () => P.ev(`look()`);
 const reloaded = async (click) => { await P.ev(`(window.before = true)`); await P.ev(click); await P.until(`window.ready === true && !window.before && !!document.querySelector("a.sbacct-in")`, 20000); };
+/** This browser paired with a host: a record, the device key's database and the site keys'; and what is left of them */
+const pair = () => P.ev(`(async () => { localStorage.setItem("sb-hosts-v1", '[{"id":"h"}]'); for (const n of ["sagebrush-host-device-v1", "sagebrush-site-key-v1"]) await new Promise((r) => { const q = indexedDB.open(n); q.onsuccess = () => { q.result.close(); r(); }; }); return true; })()`);
+const paired = () => P.ev(`(async () => { const n = (await indexedDB.databases()).map((d) => d.name); return [localStorage.getItem("sb-hosts-v1") !== null, n.includes("sagebrush-host-device-v1"), n.includes("sagebrush-site-key-v1")]; })()`);
 const both = async (s) => [await signedIn(s.mine), await signedIn(s.second)];
 const shot = async (name) => { if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, name + ".png"), Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
 try {
@@ -130,13 +136,17 @@ try {
     await P.until(`T.saved === 1 && idle()`, 10000);
     ok(!log.length && J(await both(s)) === J([true, true]) && (await P.ev(`T.stayed`)) === 0, "the page can't save its edits yet: nothing is asked of the server");
     await P.ev(`(T.save = true, true)`);
+    await pair();
     lie.sign = () => 503;
     await P.ev(`click(${J(EVERY)})`);
     await P.until(`idle() && dlg().innerText.includes(W.POST_FAILED)`, 10000);
     ok(J(await both(s)) === J([true, true]) && !(await P.ev(`!!document.querySelector("a.sbacct-in")`)), "the server couldn't: the dialog stays, and says that it didn't finish");
+    ok(J(await paired()) === J([true, true, true]), "and this browser's paired hosts stay, as it is still signed in", await paired());
     lie.sign = () => 401;
     await P.ev(`click(${J(EVERY)})`);
     ok(await P.until(`idle() && dlg().innerText.includes(W.POST_SIGNED_OUT)`, 10000).then(() => true, () => false), "signed out here already: it doesn't claim that the others are");
+    ok(J(await paired()) === J([false, false, false]), "and its paired hosts are forgotten", await paired());
+    await pair();
     let go;
     lie.sign = () => new Promise((r) => { go = () => r(null); });
     await P.ev(`click(${J(EVERY)})`);
@@ -149,6 +159,7 @@ try {
     go();
     await P.until(`window.ready === true && !!document.querySelector("a.sbacct-in")`, 20000);
     ok(J(await both(s)) === J([false, false]), "and it goes through once the server can");
+    ok(J(await paired()) === J([false, false, false]), "this browser's paired hosts are forgotten with it, as with Sign out", await paired());
   }
 
   // ---- another account signed in to this browser since the page loaded (in another tab)
@@ -244,8 +255,12 @@ try {
     const w = await look();
     ok(w.box === false && w.text.includes(W.STAY) && !w.text.includes(W.DEVICES_OUT) && w.names[0] === left, "without it, and the sign-out fails: the device is said to stay signed in", w);
     await P.ev(`(dlg().querySelector("input").click(), true)`);
-    lie.chainPost = null;
     await P.ev(`click(${J(EVERY)})`);
+    await P.until(`idle() && dlg().innerText.includes("Still signed in")`, 20000);
+    const again = await look();
+    ok(again.text.includes(`${await words("stillIn", [left])} ${W.MAYBE_BROWSERS}`) && !again.text.includes(W.NOBODY_YET), "refused again, after a sign-out that didn't finish: it doesn't say that the browsers are still signed in", again);
+    lie.chainPost = null;
+    await P.ev(`click("Try again")`);
     await P.until(`idle() && dlg().innerText.includes(W.DEVICES_OUT)`, 20000);
     const x = await look();
     ok(!x.names.length && x.text.includes(W.POST_FAILED) && J(await access()) === J(["removed", "removed"]) && J(await both(s)) === J([true, true]), "the device goes, the sign-out fails again: both are said", x);
@@ -411,6 +426,30 @@ try {
     slow = await device(SLOW);
     await reloaded(`click("Try again")`);
     ok((await slow.access()) === "removed" && J(await both(s)) === J([false, false]), "Try again: one added meanwhile goes too, then the browsers");
+  }
+
+  // ---- one that another of the person's devices removed meanwhile counts as signed out
+  {
+    await keysFor(A5);
+    await open(A5);
+    [build1, slow] = [await device(BUILD), await device(SLOW)];
+    await dialog();
+    await P.ev(`(dlg().querySelector("input").click(), true)`);
+    // (between the first removal and the second: the other one is removed too, by the account's keys apart from the
+    //  dialog. The second removal's own reading of the chain finds that, and the reading after it is lost)
+    let first = true, reads = 0;
+    lie.chainPost = async (send) => {
+      if (!first) return null;
+      first = false;
+      const r = await send();
+      await P.ev(`(async () => { const K = await import("/sagebrush-e2e.js"), k = await K.DeviceKeys.load(e2eAccountOf(${J(hashA)})); for (const d of await k.devices()) if (d.device.kind === "cli") await k.removeDevice(d.device.id); return true; })()`);
+      lie.chainGet = () => (reads++ ? 500 : null);
+      return r;
+    };
+    await P.ev(`click(${J(EVERY)})`);
+    await P.until(`idle() && dlg().innerText.includes("It isn't known")`, 20000);
+    const v = await look();
+    ok(reads === 2 && v.text.includes(await words("unsure", [])) && v.text.includes(W.MAYBE_ANY) && !v.names.length && J(await access()) === J(["removed", "removed"]), "one that another device removed meanwhile isn't among those it isn't sure of", { v, reads });
   }
 
   // ---- another account signed in here by now, with the devices to go too: before the first removal, and after the last

@@ -53,7 +53,9 @@ export type SignOutHost = {
   /** runs `go` once the page's pending edits are saved, or not at all; `go` says whether the page is being left (if not,
    *  what was put away to leave it comes back) */
   leave(go: () => Promise<boolean>): Promise<void>;
-  /** what this browser does once it is signed out */
+  /** what this browser forgets once it is signed out (its paired hosts too, as with Sign out), without leaving the page */
+  forget(): Promise<void>;
+  /** what this browser does once it is signed out: forgets that, and loads the page again */
   signedOut(): Promise<void>;
 };
 type Cli = { id: string; name: string };
@@ -122,7 +124,7 @@ async function remove(keys: Keys, ids: string[] | "all", stop: () => boolean, sh
  *  (signed out, or in to another one, in another tab), in words; else null. */
 async function notSignedIn(account: string): Promise<string | null> {
   try {
-    const r = await fetch(WHO_URL, { credentials: "same-origin", signal: AbortSignal.timeout(WHO_MS) });
+    const r = await fetch(WHO_URL, { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(WHO_MS) });
     if (r.status === 401) return POST_SIGNED_OUT;
     const id = r.ok ? ((await r.json()) as { account_id?: unknown } | null)?.account_id : null;
     return typeof id === "string" && id !== account ? POST_OTHER : null;
@@ -285,6 +287,8 @@ export function openSignOutEverywhere(host: SignOutHost): HTMLDialogElement {
           await host.signedOut();
           return true;
         }
+        // (signed out here already, by an earlier try whose answer was lost, say: forgotten here all the same)
+        if (r?.status === 401) await host.forget();
         say((out ? DEVICES_OUT + " " : "") + (r?.status === 401 ? POST_SIGNED_OUT : r?.status === 409 ? POST_OTHER : POST_FAILED), true);
         return false;
       });
