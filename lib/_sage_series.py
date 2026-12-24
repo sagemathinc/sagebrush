@@ -3105,6 +3105,34 @@ class Series:
         return s
 
 
+def _beside_vector(name, f):
+    """The method f of a series beside a vector, whose entries are no
+    coefficients (t*vector([1, 2]) was t + 2*t^2): the vector's own
+    arithmetic, or that of its entries in a finite or a number field.
+
+    EXAMPLES::
+
+        sage: t = PowerSeriesRing(GF(5), 't').gen()
+        sage: t*vector([1, 2]), vector(GF(5), [1, 2])*t, t == vector([0, 1])
+        ((t, 2*t), (t, 2*t), False)
+    """
+    def g(self, o):
+        kind = type(o).__name__
+        if kind == "FFVector" and len(o) and name in ("__mul__", "__rmul__"):
+            B, C = o.base_ring(), self._R._base
+            if C is not _sa().ZZ and B.characteristic() != C.characteristic():
+                raise TypeError("unsupported operand parent(s) for *: '%r' and '%r'" % (self._R, o.parent()))
+            return _sa().vector([f(self, x) for x in o])
+        return NotImplemented if kind in ("Vector", "SeriesVector", "FFVector") else f(self, o)
+    g.__name__, g.__doc__, g.__wrapped__ = f.__name__, f.__doc__, f
+    return g
+
+
+for _k in ("__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", "__truediv__", "__rtruediv__", "__eq__", "__ne__"):
+    if _k in Series.__dict__:
+        setattr(Series, _k, _beside_vector(_k, Series.__dict__[_k]))
+
+
 def _point_base(x):
     """The ring of coefficients of the point x of a series: a series', a polynomial's, a number's own
     ring; None for anything else."""

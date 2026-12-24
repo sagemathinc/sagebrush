@@ -55,6 +55,9 @@ if __name__ == "__main__":
         ("explicit field", fault("matrix.vector", "v = Vector([ring(x) for x in entries])", "v = Vector(entries)")),
         ("symbolic number", fault("frac.FractionFieldElement._coerce", "isinstance(o, _sa()._Expr)", "False")),
     ])
+    # (the methods were wrapped when the module was read)
+    rewrap = ("\nfor k, g in list(mod.Series.__dict__.items()):\n    if hasattr(g, '__wrapped__'):\n"
+              "        setattr(mod.Series, k, mod._beside_vector(k, g.__wrapped__))")
     check("vector_ring_conversions", [
         ("symbols", fault("matrix.vector", "_sage_ffmat._poly_ring(ring) or ring not in (sa.ZZ, sa.QQ, sa.SR) and any(_is_sr_scalar(x) for x in entries)",
                           "_sage_ffmat._poly_ring(ring) and not any(_is_sr_scalar(x) for x in entries)")),
@@ -66,4 +69,7 @@ if __name__ == "__main__":
         ("positions", fault("matrix_poly._dict_entries", "d.get(i, 0) for i in range(n)", "x for x in d")),
         ("positions", fault("matrix_poly._dict_entries", "default=-1) + 1", "default=-1) + 2")),
         ("slice", fault("matrix_poly._slice_entries", "if len(x) != len(range(*i.indices(len(v)))):", "if False:")),
+        ("beside", fault("series._beside_vector", 'kind in ("Vector", "SeriesVector", "FFVector")', "False") + rewrap),
+        ("beside", fault("series._beside_vector", "len(o) and name in", "False and name in") + rewrap),
+        ("beside", fault("series._beside_vector", "B.characteristic() != C.characteristic()", "False") + rewrap),
     ])

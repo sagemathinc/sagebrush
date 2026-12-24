@@ -35,3 +35,20 @@ for e in ([5], [5,6,7]):
     except (IndexError, ValueError):
         print("slice", "refused", v)
 v[0:2] = [5,6]; print("slice", v)
+
+# A power series beside a vector: the entries are no coefficients.
+def result(f):
+    try:
+        r = f()
+        return "%s in %s" % (r, parent(r))
+    except (TypeError, ZeroDivisionError):
+        return "refused"
+
+K = QuadraticField(2,'c')
+for S in (PowerSeriesRing(QQ,'t'), PowerSeriesRing(ZZ,'t'), LaurentSeriesRing(QQ,'t'), PowerSeriesRing(GF(5),'t')):
+    t = S.gen()
+    for a in (t, 1+t+O(t^4), S(1)):
+        for v in (vector([1]), vector([1,2]), vector([t,1])) + ((vector(GF(5),[1,2]),) if S.base_ring() is not QQ else (vector(QQ,[1,1/2]), vector(K,[1,2]), vector(K,[K.gen(),2]))):
+            print("beside", result(lambda: a*v), result(lambda: v*a), result(lambda: a/v), result(lambda: a+v), result(lambda: v+a), result(lambda: a-v), result(lambda: v-a), a == v, v == a, a != v)
+    if S.base_ring() is QQ:
+        print("beside", result(lambda: t*vector(GF(5),[1,2])))

@@ -138,5 +138,10 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "an unsupported case, not a cap: K[['x', 'y']] is a multivariate power series ring in Sage; refused here rather than a ring in x alone (the extra names were dropped before)"
+ },
+ "lib/_sage_series.py :: _beside_vector.g :: raise TypeError(\"unsupported operand parent(s) for *: '%r' and '%r'\" % (self._R, o.parent())) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a power series and a vector whose rings don't meet have no product, as Sage; not a cap"
  }
 }
