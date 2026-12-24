@@ -854,6 +854,15 @@ def _define_top(g, name, f):
         c.value = f
 
 
+def _fill_forward(c, f, pos=None):
+    """The value f of g := f, where c is what g held: an unresolved
+    forward's cell takes it, and can take only a function."""
+    if isinstance(c, _Cell) and c.value is None and f is not _NOVAL:
+        if not isinstance(f, _CALLABLE_TYPES):
+            raise MagmaError("Forward declared variable must be resolved to a user program", ":=", False, pos)
+        c.value = f
+
+
 # ------------------------------------------------------------------ collections
 
 class MSeq(list):

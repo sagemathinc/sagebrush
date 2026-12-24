@@ -571,8 +571,8 @@ class Parser {
   // around it breaks again, until the target's body, which takes it
   // (break, or continue).  `escapes`: the targets outside a loop that a jump
   // inside it is going to; `target`: whether a jump goes to this loop (it
-  // then starts with _mlb = None).
-  loops: { v: string | null; id: number; mark: number; ind: string; escapes: Set<number>; target: boolean }[] = [];
+  // then starts with _mlb = None); `goesOn`: whether a plain continue goes on with it.
+  loops: { v: string | null; id: number; mark: number; ind: string; escapes: Set<number>; target: boolean; goesOn: boolean }[] = [];
   loopIds = 0;
   // The variables of the for loops whose bodies are being parsed (enterBody), innermost last (a function's body
   // starts its own), each with its Python name: a loop's variable is the loop's own, so that a parameter, a reference
@@ -584,7 +584,7 @@ class Parser {
   }
   // (after: emitted once the loop is left, before a jump to a loop around it goes on)
   loop(v: string | null, emitHead: () => void, body: () => void, after?: () => void) {
-    const L = { v, id: ++this.loopIds, mark: this.out.length, ind: this.ind, escapes: new Set<number>(), target: false };
+    const L = { v, id: ++this.loopIds, mark: this.out.length, ind: this.ind, escapes: new Set<number>(), target: false, goesOn: false };
     emitHead();
     this.loops.push(L);
     try {
@@ -617,7 +617,10 @@ class Parser {
       this.expect(";");
       // (outside a loop, or in a function's body outside its loops: Magma rejects the statement, in its words)
       if (!this.loops.length) this.reject(w, `A '${word}' can only be used inside a loop`);
-      else this.emit(word);
+      else {
+        if (word === "continue") this.loops[this.loops.length - 1].goesOn = true;
+        this.emit(word);
+      }
       return;
     }
     const t = this.next();
@@ -1411,12 +1414,26 @@ class Parser {
     return { kind: "attr", code, line: t.line, col: t.col };
   }
 
-  store(t: Target, val: string, cat = false) {
+  store(t: Target, val: string, cat = false, fn = false) {
     if (t.kind === "name") {
       this.declareGlobal(t.py, t.tok);
       // the name lets structures print as Magma does (2*C.1 = 0)
       const name = t.name ? `, ${JSON.stringify(t.name)}` : "";
+      // g := val also defines g where a forward declared it in this scope, as function g does: val, which must be a
+      // function, fills g's cell.  At the top level the forward can be from an earlier input: a function written
+      // there (fn) looks for the cell in the name, before it is assigned.
+      const fw = this.forwards.get(t.py);
+      const at = t.tok ? `, (${t.tok.line}, ${t.tok.col})` : "";
+      let cell = "";
+      if (fn && this.scopeId === 0) this.emit(`${(cell = this.fresh())} = globals().get(${JSON.stringify(t.py)})`);
+      else if (fw?.scope === this.scopeId) {
+        const v = this.fresh();
+        this.emit(`${v} = ${val}`);
+        this.emit(`_m._fill_forward(${fw.cell}, ${v}${at})`);
+        val = v;
+      }
       this.emit(`${t.py} = _m._own(${val}${name}${cat ? ", cat=True" : ""})`);
+      if (cell) this.emit(`_m._fill_forward(${cell}, ${t.py})`);
     } else if (t.kind === "path") {
       const p0 = t.path![0];
       this.declareGlobal(t.py, p0.kind === "idx" ? p0.tok : ({ line: p0.line, col: p0.col } as Tok), "p");
@@ -1475,13 +1492,14 @@ class Parser {
       return;
     }
     // (h := function(u) ... end function, or func< >: Magma names the function h, as its frames show it)
-    if (lhs.length === 1 && lhs[0].kind === "name" && lhs[0].name && (this.at("function") || this.at("procedure") || this.at("func")))
+    const fn = this.at("function") || this.at("procedure") || this.at("func");
+    if (lhs.length === 1 && lhs[0].kind === "name" && lhs[0].name && fn)
       this.fnLabel = { i: this.i, name: lhs[0].name };
     const e = this.expr(); // (not a statement's call: a reference in it, z := P(~x), is refused, args' caller)
     this.fnLabel = null;
     this.expect(";");
     if (lhs.length === 1) {
-      this.store(lhs[0], `_m._first(${this.all(e)})`);
+      this.store(lhs[0], `_m._first(${this.all(e)})`, false, fn);
       return;
     }
     const tmp = this.fresh();
@@ -1643,18 +1661,31 @@ class Parser {
     this.expect(";");
   }
 
+  /** repeat ... until c: the check of c ends the loop's body. A `continue` goes on with that check (it can end the
+   * loop), so in a loop that has one the check comes first in the Python body, from the second time round:
+   * Python's continue, and the end of the body, both reach it there. */
   repeatStmt() {
     const at = this.peek();
     this.expect("repeat");
     this.loop(null, () => this.emit("while True:"), () => this.block(() => {
+      const top = this.out.length, loop = this.loops[this.loops.length - 1];
       this.statements(["until"]);
       this.expect("until");
-      const c = this.expr();
-      this.expect(";");
-      // (in a function, an error in the until condition is said at the repeat, as Magma's frames)
-      if (this.fns.length) this.emit(`_mpos = (${at.line}, ${at.col})`);
-      this.emit(`if _m._bool(${c}):`);
-      this.block(() => this.emit("break"));
+      const check = () => {
+        const c = this.expr();
+        this.expect(";");
+        // (in a function, an error in the until condition is said at the repeat, as Magma's frames)
+        if (this.fns.length) this.emit(`_mpos = (${at.line}, ${at.col})`);
+        this.emit(`if _m._bool(${c}):`);
+        this.block(() => this.emit("break"));
+      };
+      if (!loop.goesOn) return check();
+      const again = this.fresh(), end = this.out.length;
+      this.emit(`if ${again}:`);
+      this.block(check);
+      this.emit(`${again} = True`);
+      this.out.splice(top, 0, ...this.out.splice(end));
+      this.out.splice(loop.mark, 0, `${loop.ind}${again} = False`);
     }));
   }
 
