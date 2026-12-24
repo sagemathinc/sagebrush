@@ -1606,7 +1606,8 @@ def upfirdn(h, x, up=1, down=1, axis=-1, mode="constant", cval=0):
     # leaves zeros. Only an output longer than its due gets there.
     used = min(n, -(-(x.shape[-1] + taps - 1) * up // down))
     h = h.astype(dtype)
-    if x.dtype != dtype:
+    converted = x.dtype != dtype
+    if converted:
         x = x.astype(dtype)
     out = None
     size = n * _prod(lead)
@@ -1624,9 +1625,10 @@ def upfirdn(h, x, up=1, down=1, axis=-1, mode="constant", cval=0):
             return out[0]
         out = out.reshape(lead + (n,))
     else:
-        out = np.zeros(lead + (n,), dtype=dtype)
+        # (the filter and the signal converted, and the results once more if their axes move back)
+        held = len(h) + (x.size if converted else 0) + (size if x.ndim > 1 and axis % x.ndim != x.ndim - 1 else 0)
         with np.errstate(all="ignore"):
-            _upfirdn(h, x, up, down, mode, cval, taps, out[..., :used])
+            out = _upfirdn(h, x, up, down, mode, cval, taps, n, used, held)
     return np.ascontiguousarray(np.moveaxis(out, -1, axis)) if out.ndim > 1 else out
 
 
@@ -1759,31 +1761,48 @@ def _upfirdn_single(h, x, up, down, mode, cval, n, taps, right, whole):
     return [total[i * n : (i + 1) * n] for i in range(len(rows))]
 
 
-def _upfirdn(h, x, up, down, mode, cval, taps, out):
+def _upfirdn(h, x, up, down, mode, cval, taps, n, used, held):
     # Output i sums the taps of one phase of h against as many consecutive
     # samples, the earliest first; the last taps of a short phase are zeros.
+    # Outputs from used on are zeros. held: the numbers the caller holds.
+    rows, n_x = x.shape[:-1], x.shape[-1]
+    count = _prod(rows)
+    left, right = taps - 1, max((used - 1) * down // up - n_x + 1, 0)
+    direct = used * down + taps * up < 2**53 and (mode != "constant" or cval != 0 or bool(np.all(np.isfinite(h))))
+    copied = left or right or not x.flags.c_contiguous
+    held += taps * up + count * (n + (n_x + left + right if copied else 0) + (used if used < n else 0))
+    # (NumPy's loop: the samples, the coefficients and the products of one tap, and three index arrays)
+    _admit_work(
+        held * h.itemsize if direct else (held + (2 * count + 1) * used) * h.itemsize + 24 * used,
+        "scipy.signal.upfirdn",
+    )
     phases = np.zeros(taps * up, dtype=h.dtype)
     phases[: len(h)] = h
-    n, n_x = out.shape[-1], x.shape[-1]
-    if (n * down + taps * up) < 2**53 and (mode != "constant" or cval != 0 or np.all(np.isfinite(h))):
-        x = _extend(x, taps - 1, max((n - 1) * down // up - n_x + 1, 0), mode, cval)
-        out[...] = _upfirdn_loop(phases, np.ascontiguousarray(x), taps - 1, n, up, down)
-        return
+    x = _extend(x, left, right, mode, cval)
+    if direct:
+        sums = _upfirdn_loop(phases, np.ascontiguousarray(x), left, used, up, down)
+        if used == n:
+            return sums
+    whole = np.zeros(rows + (n,), dtype=h.dtype)
+    out = whole[..., :used]
+    if direct:
+        out[...] = sums
+        return whole
     phases = phases.reshape(taps, up)[::-1]
-    position = np.arange(n) * down
+    position = np.arange(used) * down
     end, phase = position // up, position % up
-    x = _extend(x, taps - 1, max(int(end[-1]) - n_x + 1, 0), mode, cval)
     # Zeros before the signal are left out while its samples last: they would
     # turn an infinite coefficient into a NaN.
     skip = mode == "constant" and cval == 0 and not np.all(np.isfinite(h))
     for k in range(taps):
         if up == 1:
-            term = _product(x[..., k : k + (n - 1) * down + 1 : down], phases[k, :1])
+            term = _product(x[..., k : k + (used - 1) * down + 1 : down], phases[k, :1])
         else:
             term = _product(x[..., end + k], phases[k, phase])
         if skip:
             term = np.where((end + k < taps - 1) & (end < n_x), 0, term)
         out += term
+    return whole
 
 
 def convolve1d(x, coeffs, axis, mode, cval=0):

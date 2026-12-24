@@ -87,15 +87,33 @@ for dtype in ("f", "d", "i4"):
         same(("medfilt", dtype, n, k), s.medfilt(x, k), [sorted(padded[i:i + k].tolist())[k // 2] for i in range(n)])
 for dtype in "fdFD":
     for taps, up, down in ((1, 1, 1), (5, 2, 3), (8, 3, 1), (6, 1, 4), (3, 7, 2)):
-        h, x = data(taps, dtype), data(11, dtype)
-        stuffed = np.zeros(10 * up + 1, dtype)
-        stuffed[::up] = x
-        want = []
-        for i in range(0, 10 * up + taps, down):
-            total = h.dtype.type(0)
-            for j in range(11):
-                if 0 <= i - j * up < taps:
-                    total += h[i - j * up] * x[j]
-            want.append(total)
-        same(("upfirdn", dtype, taps, up, down), s.upfirdn(h, x, up, down), want)
+        for n in (11, 2100):  # (lists, and the typed loop)
+            h, x = data(taps, dtype), data(n, dtype)
+            want = []
+            for i in range(0, (n - 1) * up + taps, down):
+                total = h.dtype.type(0)
+                for j in range(max((i - taps) // up, 0), min(i // up + 1, n)):
+                    if 0 <= i - j * up < taps:
+                        total += h[i - j * up] * x[j]
+                want.append(total)
+            same(("upfirdn", dtype, taps, up, down, n), s.upfirdn(h, x, up, down), want)
+# Contiguous arrays that are part of a longer one: its start, its middle and its end
+for dtype in "fdFD":
+    whole = data(4000, dtype)
+    for name, part in (("start", whole[:3000]), ("middle", whole[500:3500]), ("end", whole[1:])):
+        for grid in (False, True):
+            x = part.reshape(2, -1)[1:] if grid and len(part) % 2 == 0 else part
+            y, h = x.copy(), np.concatenate((data(2, dtype), data(3, dtype)))
+            z = data(4, dtype)[1:2]
+            sos = np.array([[0, 0, 0, 0, 0, 0], [.5, .25, 1, 1, .5, .25]])[1:].astype(dtype)
+            for tag, f in (
+                ("upfirdn", lambda v, h: s.upfirdn(h, v, 2, 3)), ("upfirdn one tap", lambda v, h: s.upfirdn(h[:1], v)),
+                ("upfirdn repeat", lambda v, h: s.upfirdn(h[:2], v, 2)), ("upfirdn axis", lambda v, h: s.upfirdn(h[:1], v, axis=0)),
+                ("upfirdn mode", lambda v, h: s.upfirdn(h, v, 3, 2, mode="edge")), ("resample_poly", lambda v, h: s.resample_poly(v, 2, 3)),
+                ("lfilter", lambda v, h: s.lfilter(h[:2], h[2:] / 9, v)), ("lfilter FIR", lambda v, h: s.lfilter(h, h[:1], v)),
+                ("lfilter state", lambda v, h: s.lfilter(h[:2], h[2:] / 9, v.ravel(), zi=z)[1]),
+                ("sosfilt", lambda v, h: s.sosfilt(sos, v)), ("convolve", lambda v, h: np.convolve(v.ravel(), h)),
+                ("medfilt", lambda v, h: s.medfilt(v.real, (1,) * (v.ndim - 1) + (3,))), ("medfilt 1", lambda v, h: s.medfilt(v.real.ravel(), 1)),
+            ):
+                same(("part", tag, dtype, name, grid), f(x, h[1:4]), f(y, h[1:4].copy()))
 print("done")

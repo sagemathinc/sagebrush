@@ -93,11 +93,16 @@ test("the filters and np.convolve admit their working memory before they allocat
   await session.handle({ id: 1, code: `
 import numpy as np
 from scipy import signal
-x = np.ones(1000)
+x, y = np.ones(1000), np.ones(5000)
 CALLS = {
     "lfilter": lambda: signal.lfilter([1.], [1., .5, .25], x),
     "lfilter columns": lambda: signal.lfilter([1.], [1., 0., 0., 0., 0.], np.ones((300, 1)), axis=0),
     "lfilter FIR": lambda: signal.lfilter([1., 2., 3.], [1.], x),
+    "upfirdn": lambda: signal.upfirdn([1., 2., 3.], x),
+    "upfirdn down": lambda: signal.upfirdn([1.], y, down=2),
+    "upfirdn int": lambda: signal.upfirdn([1.], np.ones(5000, np.int64), up=2),
+    "upfirdn columns": lambda: signal.upfirdn([1.], np.ones((3000, 2)), axis=0),
+    "upfirdn inf": lambda: signal.upfirdn([np.inf], y),
     "medfilt": lambda: signal.medfilt(np.ones(1001, np.int8), 1001),
     "sosfilt": lambda: signal.sosfilt(np.ones((100, 6)), np.ones(1)),
     "convolve": lambda: np.convolve(x, [1.]),
@@ -117,15 +122,20 @@ def attempt(name):
       ["lfilter", (1000 + 2 + 4 * 3) * 8], // the signal, two states, the coefficients
       ["lfilter columns", (2 * (300 + 4) + 4 * 5) * 8], // both again, in the results' order
       ["lfilter FIR", (1000 + 2 + 4 * 1003 + 4 * 3) * 8], // and one row's convolution
+      ["upfirdn", (1004 + 1002 + 3 + 3) * 8], // the signal, two samples past each end; the results; the filter, twice
+      ["upfirdn down", (2500 + 1 + 1) * 8], // the signal as it is
+      ["upfirdn int", (5000 + 9999 + 1 + 2) * 8], // the signal converted; two phases
+      ["upfirdn columns", (3 * 6000 + 1 + 1) * 8], // the signal in rows, the results, those in columns
+      ["upfirdn inf", (5000 + 1 + 1 + 3 * 5000 + 3 * 5000) * 8], // NumPy's loop: a tap's products, three indices
       ["medfilt", 3 * 1001 + 16 * 1001], // the padded signal, the results, the window's heap
       ["sosfilt", (1 + 2 * 200 + 600) * 8], // the signal, the states twice, the sections
       ["convolve", 2 * 1001 * 8],
     ] as [string, number][]) {
       const where = name === "convolve" ? "numpy\\.convolve" : "scipy\\.signal\\." + name.split(" ")[0];
       ARRAY_LIMITS.bytes = need - 1;
-      assert.match(Obj.callObj(attempt, [name]), new RegExp("^" + where + " needs .* of working memory"));
+      assert.match(Obj.callObj(attempt, [name]), new RegExp("^" + where + " needs .* of working memory"), name);
       ARRAY_LIMITS.bytes = need;
-      assert.equal(Obj.callObj(attempt, [name]), "ok");
+      assert.equal(Obj.callObj(attempt, [name]), "ok", name);
     }
   } finally {
     ARRAY_LIMITS.bytes = saved;
