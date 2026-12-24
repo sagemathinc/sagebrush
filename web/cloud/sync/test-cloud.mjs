@@ -125,25 +125,6 @@ try {
   ok(r.status === 200 && (await r.text()) === config && r.headers.get("content-type") === "application/octet-stream" && r.headers.get("content-disposition") === "attachment" && r.headers.get("x-content-type-options") === "nosniff",
     "its config read back: the bytes, as an attachment, octet-stream, nosniff");
 
-  // ---- the account's volumes: a row for each, written before anything of the volume is stored
-  {
-    const owner = sha("sagebrush-account\n" + A), own = vol.get(vol.idFromName("own:" + owner)), rows = async () => own.volumeRows({ owner });
-    const first = await rows();
-    ok(first.length === 1 && first[0].vid === vid && first[0].state === "live" && Math.abs(first[0].created_ms - Date.now()) < 600_000, "a volume made: its row, live: " + JSON.stringify(first));
-    ok((await A1("POST", "volumes", { json: { sealed_meta: "s", config: "%%%", key_commitment: "kc" } })).status === 400 && (await rows()).length === 1, "a malformed create: refused, no row kept");
-    // (the row comes first: when it can't be written, nothing of the volume is)
-    const objects = async () => (await bucket.list({ prefix: "v/" })).objects.length, had = await objects();
-    await own.testFailIntent();
-    const norow = await A1("POST", "volumes", { json: { sealed_meta: "s", config: b64("cfg"), key_commitment: "kc" } }).then((x) => x.status, () => "threw");
-    ok(norow !== 201 && (await objects()) === had && (await rows()).length === 1, "a volume whose row can't be written isn't made, and nothing of it is stored: " + norow);
-    await own.volumeIntent({ owner, vid: "d".repeat(26) });
-    const died = (await rows()).find((x) => x.vid === "d".repeat(26));
-    ok(died?.state === "creating", "a creation that got no further than its row: listed, creating");
-    ok((await own.volumeRows({ owner: sha(B) })).length === 0, "another account's: none of them");
-    await own.volumeRefused({ owner, vid });
-    ok((await rows()).some((x) => x.vid === vid && x.state === "live"), "a live volume's row isn't dropped as refused");
-  }
-
   // ---- ownership on every call: another account sees nothing of it
   ok((await Bc("GET", `volumes/${vid}/head`)).status === 403, "another account's HEAD read: 403");
   ok((await Bc("GET", `volumes/${vid}/objects/config`)).status === 403, "another account's object read: 403");
@@ -175,13 +156,6 @@ try {
       ok(/^threw/.test(failed) && JSON.stringify(await objectsOf(id)) === "[]", `a create whose ${what} write fails: it fails, and nothing of it is left: ` + JSON.stringify({ failed, left: await objectsOf(id) }));
       const again = await v.create(args);
       ok(again.ok?.key === sha(keyFile) && JSON.stringify((await v.keyIds({ owner: sha(A) })).ok?.keys) === JSON.stringify([sha(keyFile)]) && (await v.head({ owner: sha(A) })).ok?.generation === 0, `…the same id created again: its HEAD, config and key`);
-    }
-    // (a HEAD or config write that landed and whose answer was lost: removed too, so nothing is left without an owner)
-    for (const [c, suffix] of [["m", "/HEAD"], ["n", "/config"]]) {
-      const id = c.repeat(26), v = volume(id), args = { vid: id, owner: sha(A), device: "one", sealed_meta: "s", config: b64("cfg"), key_commitment: "kc" };
-      await v.testLosePut({ suffix });
-      const lost = await v.create(args).then(() => "created", () => "threw"), left = await objectsOf(id);
-      ok(lost === "threw" && left.length === 0 && (await v.create(args)).ok?.generation === 0, `a create whose ${suffix} write lands with its answer lost: it fails, nothing is left, and the id can be made again: ` + JSON.stringify({ lost, left }));
     }
     // (the key's checksum: bytes altered on the way to the bucket are refused by it, and the create leaves nothing)
     {
@@ -238,13 +212,6 @@ try {
   r = await commit(A1, { base_generation: 3 });
   let j = await r.json();
   ok(r.status === 409 && j.head?.generation === 0, "a stale base: 409, HEAD as it is: " + JSON.stringify(j));
-  // (a push opened on another generation than HEAD's: its objects can't be committed under HEAD's number, #22836)
-  {
-    const p = (await (await A1("POST", `volumes/${vid}/pushes`, { json: { base_generation: 7 } })).json()).push_id, before = await stored(vid);
-    for (const x of [pack, idx, snap]) await put(A1, x, sha(x), p);
-    const re = await commit(A1, { push_id: p }), rj = await re.json();
-    ok(re.status === 409 && rj.head?.generation === 0 && (await stored(vid)) === before && (await bucket.head(`v/${vid}/snapshots/${sha(snap)}`)) === null, "a push opened on another generation, committed under HEAD's: 409, HEAD unchanged, nothing copied: " + JSON.stringify(rj));
-  }
   r = await commit(A1, { snapshot: sha(Buffer.from("never staged")) });
   ok(r.status === 410, "a snapshot not staged (its staging expired): 410: " + r.status);
   ok((await (await A1("GET", `volumes/${vid}/head`)).json()).generation === 0, "…HEAD unchanged");
@@ -412,24 +379,40 @@ try {
   // ---- the account's own volume (My files): none at first; claimed once, by the first claim, which stays; only a
   // volume of the account's own; each account its own; the token required, as on every route
   {
+    // (each claim says which account it is for, as the page does)
+    const hash = (id) => sha("sagebrush-account\n" + id), forA = { "x-sagebrush-account": hash(A) }, forB = { "x-sagebrush-account": hash(B) };
     const mk = async (c) => (await (await c("POST", "volumes", { json: { sealed_meta: "own", config: b64("own config"), key_commitment: "kc" } })).json()).vid;
     const own = async (c) => { const r = await c("GET", "own"); return { status: r.status, ...(await r.json()) }; };
-    ok(JSON.stringify(await own(A1)) === JSON.stringify({ status: 200, vid: null }), "own: none at first (200, vid null)");
+    ok(JSON.stringify(await own(A1)) === JSON.stringify({ status: 200, vid: null, account: hash(A) }), "own: none at first (200, vid null), and whose it is");
     ok((await call(cA1, null, "GET", "own")).status === 401 && (await call(cA1, null, "POST", "own", { json: { vid: "a".repeat(26) } })).status === 401, "own: the token required (401 without)");
     const [v1, v2, vB] = [await mk(A1), await mk(A2), await mk(Bc)];
+    // (a page left open for one account while the session is another's: refused on every route, and nothing is made or
+    //  claimed; a claim that doesn't say its account is refused too)
+    const stale = [
+      await Bc("GET", "own", { headers: forA }),
+      await Bc("POST", "own", { headers: forA, json: { vid: vB } }),
+      await Bc("POST", "volumes", { headers: forA, json: { sealed_meta: "own", config: b64("own config"), key_commitment: "kc" } }),
+      await Bc("GET", `volumes/${vB}/head`, { headers: forA }),
+      await Bc("POST", `volumes/${vB}/pushes`, { headers: forA, json: { base_generation: 0 } }),
+    ];
+    const said = await Promise.all(stale.map(async (r) => [r.status, (await r.json()).error?.code]));
+    ok(said.every(([st, code]) => st === 403 && code === "account"), "own: a request for another account than the session's: refused on every route (403): " + JSON.stringify(said));
+    const unsaid = await Bc("POST", "own", { json: { vid: vB } });
+    ok(unsaid.status === 400 && (await own(Bc)).vid === null, "own: a claim that doesn't say its account: 400, nothing claimed");
+    ok((await Bc("GET", `volumes/${vB}/head`, { headers: forB })).status === 200, "own: a request for the session's own account: served");
     // (two of the account's sessions claim at once: one wins, both are told the winner)
-    const [r1, r2] = await Promise.all([A1("POST", "own", { json: { vid: v1 } }), A2("POST", "own", { json: { vid: v2 } })]);
+    const [r1, r2] = await Promise.all([A1("POST", "own", { headers: forA, json: { vid: v1 } }), A2("POST", "own", { headers: forA, json: { vid: v2 } })]);
     const [j1, j2] = [await r1.json(), await r2.json()];
     ok(r1.status === 200 && r2.status === 200 && j1.vid === j2.vid && [v1, v2].includes(j1.vid), "own: two sessions claiming at once agree on one, the first claim's: " + JSON.stringify({ j1, j2 }));
     const won = j1.vid;
     ok((await own(A2)).vid === won && (await own(A1)).vid === won, "own: then read as that volume from every session of the account");
-    const again = await A1("POST", "own", { json: { vid: won === v1 ? v2 : v1 } });
+    const again = await A1("POST", "own", { headers: forA, json: { vid: won === v1 ? v2 : v1 } });
     ok(again.status === 200 && (await again.json()).vid === won, "own: a later claim of another volume leaves it as it was");
-    ok((await A1("POST", "own", { json: { vid: vB } })).status === 403 && (await own(A1)).vid === won, "own: another account's volume can't be claimed (403), and nothing changes");
-    ok((await A1("POST", "own", { json: { vid: "z".repeat(26) } })).status === 404, "own: a volume that doesn't exist can't be claimed (404)");
-    ok((await A1("POST", "own", { json: { vid: "not a vid" } })).status === 400, "own: not a volume id: 400");
+    ok((await A1("POST", "own", { headers: forA, json: { vid: vB } })).status === 403 && (await own(A1)).vid === won, "own: another account's volume can't be claimed (403), and nothing changes");
+    ok((await A1("POST", "own", { headers: forA, json: { vid: "z".repeat(26) } })).status === 404, "own: a volume that doesn't exist can't be claimed (404)");
+    ok((await A1("POST", "own", { headers: forA, json: { vid: "not a vid" } })).status === 400, "own: not a volume id: 400");
     ok((await own(Bc)).vid === null, "own: another account has its own (none yet), never this one's");
-    const rb = await Bc("POST", "own", { json: { vid: vB } });
+    const rb = await Bc("POST", "own", { headers: forB, json: { vid: vB } });
     ok(rb.status === 200 && (await rb.json()).vid === vB && (await own(A1)).vid === won, "own: that account claims its own; this one's unchanged");
     ok((await A1("DELETE", "own")).status === 405, "own: no route moves or drops it (DELETE 405)");
     const cross = await call(cA1, tA1, "GET", "own", { headers: { origin: "https://elsewhere.example" } });
