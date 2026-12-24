@@ -5076,7 +5076,7 @@ def _cat_containers(parts, dim, kind):
     if kind is Struct:
         return Struct(flat, shape, list(parts[0].fields))
     if kind is StrArr:
-        return _strarr(flat, shape)
+        return StrArr(flat, shape)
     return Cell(flat, shape)
 
 

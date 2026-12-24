@@ -85,9 +85,11 @@ test("height, width and the string functions of maps, sparse matrices and string
     "isStringScalar(s) && ischar(convertStringsToChars(s)) && isStringScalar(j) && isStringScalar(g) && isStringScalar(d) && isStringScalar([\"a\" strings(1,0)])",
     "iscell(convertCharsToStrings({C})) && isequal(convertCharsToStrings({'a', ''}), [\"a\" \"\"])",
     "contains(split, 'missing string')",
+    "isequal(cat(3, strings(0), \"red\"), \"red\") && isStringScalar(cat(3, strings(0), \"red\")) && isStringScalar(cat(4, \"red\")) && isequal(size(labels), [1 1 2]) && labels(2) == \"blue\"",
   ], ["matches(C, \"abcd\")", "contains(C, 'a')"], [
     "M = containers.Map({'a','b'}, [1 2]); S = sparse(1000000, 100000); C = reshape('abcd', 1, 2, 2);",
     "s = \"abc\"; s([]) = []; j = [strings(0,1); \"x\"]; g = strings(0); g(1) = \"y\"; d = [\"p\" \"q\"]; d(1) = [];",
     "try, strsplit(\"a\", string(missing)); catch e, split = e.message; end",
+    "labels = strings(0); for label = [\"red\" \"blue\"], labels = cat(3, labels, label); end",
   ]);
 });
