@@ -334,6 +334,14 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
   - an integer combined with a double is the integer class, with values
     rounded half away from zero and saturated;
   - single with double is single;
+  - the numerical functions follow the same rule where their pages state no class for the result:
+    toeplitz, hankel (integers too), vander, polyder, polyvalm, mkpp, ppval, spline, pchip, cond, condest, normest,
+    sqrtm, logm, funm and linsolve compute single input in double and round the result; the nearly singular warning
+    of `\`, `/` and inv takes `eps('single')` for it. The rank of a rectangular single matrix in `\` and `/`: the QR
+    leaves out a column whose distance from the span of the columns chosen before it is at most
+    `eps('single')/2*(norm(a_k) + sum |c_j| norm(a_j))`, with c its combination of them. That is the most by which
+    rounding its entries to single can move a dependent column, whatever the number of rows, so rounded dependent
+    columns get coefficient 0 and long fits such as `single([ones(10000,1) x])\y` keep their intercept;
   - assigning into an array keeps the array's class, except an empty `[]`,
     which takes the class of the value;
   - concatenation takes the leftmost integer class, then char, then single;

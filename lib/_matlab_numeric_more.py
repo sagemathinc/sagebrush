@@ -102,7 +102,7 @@ def cumtrapz_(*args):
         raise _err("Dimension argument must be a positive integer scalar within indexing range.", "MATLAB:getdimarg:invalidDim")
     single = _m.class_(y) == "single" or (x is not None and _m.class_(x) == "single")
     Y = _mat(y)
-    cplx = Y.dtype.kind == "c"
+    cplx = Y.dtype.kind == "c" or x is not None and _arr(x).dtype.kind == "c"
     Y = Y.astype((np.complex64 if cplx else np.float32) if single else (np.complex128 if cplx else np.float64))
     if dim > 2:
         Q = np.zeros(Y.shape, dtype=Y.dtype)
@@ -120,7 +120,7 @@ def cumtrapz_(*args):
             pair = dx * pair
         Q[1:] = np.cumsum(pair, axis=0, dtype=A.dtype)
         if x is not None and _m._numel(x) == 1:
-            Q = (A.dtype.type(_scalar(x)) * Q).astype(A.dtype)
+            Q = (A.dtype.type(_arr(x).reshape(-1)[0]) * Q).astype(A.dtype)
     Q = Q if dim == 1 else Q.T
     return _m._finish(_m._contig(Q.T), "single") if single else _unmat(Q)
 
@@ -161,13 +161,15 @@ def unwrap_(p, tol=None, dim=None):
 def rref_(nargout, a, tol=None):
     """R = rref(A), R = rref(A, tol), [R, p] = rref(A): the reduced row echelon form by Gauss-Jordan
     elimination with partial pivoting; a column whose largest remaining magnitude is at most tol (by default
-    max(size(A))*eps*norm(A, inf)) is taken as zero. p: the pivot columns, a row vector."""
+    max(size(A))*eps*norm(A, inf)) is taken as zero. p: the pivot columns, a row vector. The page doesn't say what
+    a NaN gives; here it is never taken for a zero: the largest number is the pivot, a column that has a NaN and no
+    number above tol has the NaN as its pivot, and NaNs stay out of the default tol."""
     cls = _floating(a, "rref")
     A = _mat(a).astype(np.complex128 if _arr(a).dtype.kind == "c" else np.float64)
     m, n = A.shape
     if tol is None:
         eps = 2.0 ** -23 if cls == "single" else 2.0 ** -52
-        tol = max(m, n) * eps * (float(np.max(np.sum(np.abs(A), axis=1))) if A.size else 0.0)
+        tol = max(m, n) * eps * (float(np.max(np.sum(np.where(np.isnan(A), 0, np.abs(A)), axis=1))) if A.size else 0.0)
     else:
         tol = float(_scalar(tol))
     piv = []
@@ -175,7 +177,11 @@ def rref_(nargout, a, tol=None):
     while i < m and j < n:
         col = np.abs(A[i:, j])
         k = int(np.argmax(col))
-        if not col[k] > tol:
+        if col[k] != col[k]:
+            # (argmax finds a NaN first: the largest number instead, if one is above tol)
+            q = int(np.argmax(np.where(np.isnan(col), -1.0, col)))
+            k = q if col[q] > tol else k
+        elif not col[k] > tol:
             A[i:, j] = 0
             j += 1
             continue
@@ -187,6 +193,12 @@ def rref_(nargout, a, tol=None):
         for r in range(m):
             if r != i:
                 A[r, j:] = A[r, j:] - A[r, j] * A[i, j:]
+        if A.dtype.kind == "c":
+            # (the pivot column is a column of the identity, exactly, as p/p = 1 makes a real one: a complex p/p may
+            # round; a NaN stays)
+            for r in range(m):
+                if A[r, j] == A[r, j]:
+                    A[r, j] = r == i
         i += 1
         j += 1
     R = _m._finish(_m._contig(A.T), cls)

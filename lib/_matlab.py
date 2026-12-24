@@ -1224,14 +1224,21 @@ def _rcond_estimate(A):
     return min(float(rc), 1.0)
 
 
-def _rcond_warn(rc):
+# (eps and eps('single'))
+_EPS, _EPS_SINGLE = 2.0 ** -52, 2.0 ** -23
+
+
+def _rcond_warn(rc, eps=_EPS):
     """MATLAB's warning for an estimated rcond between 0 and eps (mldivide's page: "When rcond is between 0
-    and eps, MATLAB issues a nearly singular warning")"""
-    if 0 < rc < 2.220446049250313e-16:
+    and eps, MATLAB issues a nearly singular warning"), or 0 ("When rcond is equal to 0, the singular warning
+    appears"); eps is that of the matrix's class"""
+    if rc == 0:
+        warning_("Matrix is singular to working precision.", "MATLAB:singularMatrix")
+    elif 0 < rc < eps:
         warning_("Matrix is close to singular or badly scaled. Results may be inaccurate. RCOND =  %e." % rc, "MATLAB:nearlySingularMatrix")
 
 
-def _rcond_warning(A, Ainv=None):
+def _rcond_warning(A, Ainv=None, eps=_EPS):
     """the warning when A is close to singular: the estimated rcond
     (_rcond_estimate) between 0 and eps, the threshold MATLAB's mldivide
     documentation states ("When rcond is between 0 and eps, MATLAB issues a
@@ -1239,7 +1246,7 @@ def _rcond_warning(A, Ainv=None):
     n = A.shape[0]
     if n == 0 or n > 500:
         return
-    _rcond_warn(_rcond_estimate(A))
+    _rcond_warn(_rcond_estimate(A), eps)
 
 
 def _lu_solve_through(A, B, report=False):
@@ -1335,18 +1342,19 @@ def _svals(M):
     return _scale2(s, -k) if k else s
 
 
-def _solve(A, B):
+def _solve(A, B, eps=_EPS, near=False):
     """A \\ B for MATLAB-oriented numpy matrices: square ones by LU with
-    MATLAB's warnings (its results when singular), others by least squares"""
+    MATLAB's warnings (its results when singular), others by least squares;
+    eps is that of the operands' class, for the warnings; near says that A is single, for the rank of _qr_solve"""
     m, n = A.shape
     if B.shape[0] != m:
         raise _err("Matrix dimensions must agree.", "MATLAB:dimagree")
     if not (A.size and B.size and np.all(np.isfinite(A)) and (_extreme(A) or _extreme(B))):
-        return _solve1(A, B)
+        return _solve1(A, B, 0, eps, near)
     # (values near the ends of the double range: a right-hand side whose solution comes out Inf or NaN is solved again,
     # by itself, with A and it scaled by powers of two; every other solution is kept, as scaling could round A's
     # smallest values, unless the elimination overflowed without a trace: 1/Inf is 0)
-    X, notes = _held(_solve1, A, B)
+    X, notes = _held(_solve1, A, B, 0, eps, near)
     ka = _extreme(A)
     As = _scale2(A, ka)
     groups = {}
@@ -1357,7 +1365,7 @@ def _solve(A, B):
                 groups.setdefault(kb, []).append(j)
     more, again = [], False
     for kb, js in groups.items():
-        Y, w = _held(_solve1, As, _scale2(B[:, js], kb), ka)
+        Y, w = _held(_solve1, As, _scale2(B[:, js], kb), ka, eps, near)
         Y = _scale2(Y, ka - kb)
         if Y.dtype != X.dtype:
             X = X.astype(np.result_type(X.dtype, Y.dtype))
@@ -1376,7 +1384,7 @@ def _solves(A, X, B):
         return bool(np.all(np.abs(A @ X - B) <= 1e-6 * (np.abs(A) @ np.abs(X) + np.abs(B))))
 
 
-def _solve1(A, B, ka=0):
+def _solve1(A, B, ka=0, eps=_EPS, near=False):
     """_solve, of an A already scaled by 2^ka"""
     m, n = A.shape
     if m == n and n > 0 and A.dtype == np.float64 and B.dtype == np.float64:
@@ -1391,8 +1399,7 @@ def _solve1(A, B, ka=0):
         B2 = B.reshape((m, -1))
         X, code, _col, _shape, rc = _nplinalg.mldivide(A, B2)
         if code == 1 or code == 4:
-            if code == 4:
-                _rcond_warn(rc)
+            _rcond_warn(rc, eps)
             return X.reshape(B.shape)
         if code == 2:
             warning_("Matrix is singular to working precision.", "MATLAB:singularMatrix")
@@ -1411,7 +1418,7 @@ def _solve1(A, B, ka=0):
             # largest |d_i|, ||A^-1||_1 the reciprocal of the smallest)
             ad = np.abs(d)
             with np.errstate(all="ignore"):
-                _rcond_warn(float(np.min(ad) / np.max(ad)))
+                _rcond_warn(float(np.min(ad) / np.max(ad)), eps)
         return X
     if m == n:
         if A.dtype.kind == "c" or B.dtype.kind == "c":
@@ -1421,18 +1428,18 @@ def _solve1(A, B, ka=0):
                 warning_("Matrix is singular to working precision.", "MATLAB:singularMatrix")
             elif A.dtype.kind == "c":
                 if n <= 500:
-                    _rcond_warning(A, _lu_solve_through(A, np.eye(n)))
+                    _rcond_warning(A, _lu_solve_through(A, np.eye(n)), eps)
             else:
-                _rcond_warning(A)
+                _rcond_warning(A, None, eps)
             return X
         try:
             X = np.linalg.solve(A, B)
         except np.linalg.LinAlgError:
             warning_("Matrix is singular to working precision.", "MATLAB:singularMatrix")
             return _lu_solve_through(A, B)
-        _rcond_warning(A)
+        _rcond_warning(A, None, eps)
         return X
-    return _qr_solve(A, B, ka)
+    return _qr_solve(A, B, ka, near)
 
 
 # LAPACK's safe minimum over eps (dlamch('S') / dlamch('E')), and its reciprocal
@@ -1451,7 +1458,7 @@ def _col_norms(M):
     return s * np.sqrt(np.sum((a / t.reshape((1, -1))) ** 2, axis=0))
 
 
-def _qr_solve(A, B, ka=0):
+def _qr_solve(A, B, ka=0, near=False):
     """A \\ B for a rectangular A: Householder QR with column pivoting
     (Golub and Van Loan, "Matrix Computations", 5.4.1; the reflectors with
     LAPACK's dlarfg conventions), and the basic solution, the free variables
@@ -1460,7 +1467,15 @@ def _qr_solve(A, B, ka=0):
     implementation; they are not documented, but three published examples'
     "Rank deficient" warnings print exactly this tolerance (ones(3) by QR,
     [1 2]/[1 0; 2 0; 1 0], and magic(8)'s first six columns), and the
-    latter two's published solutions are the basic ones Sagebrush gives"""
+    latter two's published solutions are the basic ones Sagebrush gives.
+
+    near: A's values are single, a[j] = t[j] + e[j] with |e[j]| <= u |a[j]| in each entry, u = eps('single')/2, and the
+    elimination is in double. If the exact column t[k] is the combination sum c[j] t[j] of the columns chosen before,
+    then a[k] - sum c[j] a[j] = e[k] - sum c[j] e[j], so a[k]'s distance from their span, its norm below row j here,
+    is at most u (|a[k]| + sum |c[j]| |a[j]|), in 2-norms of A's own columns: neither the number of rows nor the
+    largest column enters. A column within that can't be told from a dependent one: it is left out, its variable 0,
+    and the others go on. Any other column is independent of them, as the ones of a straight-line fit through 10000
+    points are, however long and large their neighbours. Double's own cutoff holds too"""
     m, n = A.shape
     cplx = A.dtype.kind == "c" or B.dtype.kind == "c"
     dt = np.complex128 if cplx else np.float64
@@ -1473,12 +1488,39 @@ def _qr_solve(A, B, ka=0):
     perm = np.arange(n)
     k = min(m, n)
     norms = _col_norms(R)
+    r = None
+    if near:
+        # (own: the columns' norms; C: each column's combination of the chosen ones; out: the columns left out)
+        own, C, out, tol, most = norms.copy(), np.zeros((k, n), dtype=dt), np.zeros(n, dtype=bool), 0.0, 0.0
     for j in range(k):
+        if near:
+            if j:
+                c = R[j - 1, j:] / R[j - 1, j - 1]
+                C[:j - 1, j:] -= np.outer(C[:j - 1, j - 1], c)
+                C[j - 1, j:] = c
+            most = most or max(m, n) * _EPS * float(np.max(norms))
+            cut = _EPS_SINGLE / 2 * (own[j:] + own[:j] @ np.abs(C[:j, j:]))
+            while not np.all(out[j:]):
+                left = np.where(out[j:], -1.0, norms[j:])
+                q = int(np.argmax(left >= float(np.max(left)) * (1 - 1e-12)))
+                if left[q] > cut[q] and left[q] > most:
+                    break
+                out[j + q] = True
+                tol = max(tol, float(cut[q]), most)
+            else:
+                r = j
+                break
+            if q:
+                q += j
+                for M in (R, C):
+                    M[:, [j, q]] = M[:, [q, j]]
+                for v in (perm, norms, own, out):
+                    v[[j, q]] = v[[q, j]]
         # (the remaining column of largest norm first; norms within 1e-12 relative of the
         # largest count as tied, and the first is taken, as LAPACK's idamax takes the first
         # maximum: columns of equal norm in exact arithmetic, such as magic(8)'s fifth and
         # sixth after two steps, must not be told apart by rounding in hypot)
-        if j < n - 1:
+        elif j < n - 1:
             mx = float(np.max(norms[j:]))
             q = j + int(np.argmax(norms[j:] >= mx * (1 - 1e-12)))
             if q != j:
@@ -1489,6 +1531,8 @@ def _qr_solve(A, B, ka=0):
         alpha = x[0]
         xnorm = float(_col_norms(x[1:].reshape((-1, 1)))[0]) if x.size > 1 else 0.0
         if xnorm == 0 and (not cplx or alpha.imag == 0):
+            if near:
+                norms[j + 1:] = _col_norms(R[j + 1:, j + 1:])
             continue
         beta = -_math.copysign(_math.hypot(abs(alpha), xnorm), alpha.real)
         knt = 0
@@ -1512,9 +1556,12 @@ def _qr_solve(A, B, ka=0):
         R[j + 1:, j] = 0
         if j + 1 < n:
             norms[j + 1:] = _col_norms(R[j + 1:, j + 1:])
-    d = np.abs(np.diag(R[:k, :k])) if k else np.zeros(0)
-    tol = max(m, n) * 2.220446049250313e-16 * (float(d[0]) if d.size else 0.0)
-    r = int(np.sum(d > tol))
+    if near:
+        r = k if r is None else r
+    else:
+        d = np.abs(np.diag(R[:k, :k])) if k else np.zeros(0)
+        tol = max(m, n) * _EPS * (float(d[0]) if d.size else 0.0)
+        r = int(np.sum(d > tol))
     if r < min(m, n):
         # (two spaces before tol's value, as the published examples show: tol =  1.332268e-15)
         warning_("Rank deficient, rank = %d, tol =  %e." % (r, _math.ldexp(tol, -ka)))
@@ -1554,7 +1601,7 @@ def mldivide(a, b):
         return _elementwise(b, a, _div, "mldivide")
     cls = _arith_class(a, b, "mldivide")
     _whole_only(cls, "mldivide")
-    return _finish(_farr(_unmat(_solve(_mat(a), _mat(b)))), cls)
+    return _finish(_farr(_unmat(_solve(_mat(a), _mat(b), _EPS_SINGLE if cls == "single" else _EPS, class_(a) == "single"))), cls)
 
 
 def mrdivide(a, b):
@@ -1574,7 +1621,7 @@ def mrdivide(a, b):
     B = _mat(b)
     if A.shape[1] != B.shape[1]:
         raise _err("Matrix dimensions must agree.", "MATLAB:dimagree")
-    return _finish(_farr(_unmat(_solve(B.T, A.T).T)), cls)
+    return _finish(_farr(_unmat(_solve(B.T, A.T, _EPS_SINGLE if cls == "single" else _EPS, class_(b) == "single").T)), cls)
 
 
 def mpower(a, b):
@@ -8343,7 +8390,9 @@ def _fft_call1(x, args, inverse, name):
     if not inverse and A.dtype.kind != "c":
         r = _conj_symmetric(r, ax)
     if class_(x) == "single":
-        return _canon(r.astype(np.complex64))
+        # (real when no imaginary part is left, as _box makes doubles)
+        r = r.astype(np.complex64)
+        return _finish(r, "single")
     return _box(_contig(r))
 
 
@@ -9323,6 +9372,9 @@ def diag_(x, k=0.0):
     k = _int_arg(k)
     # (every class keeps its class, logical and char included: diag only moves elements)
     M = _mat_kept(x)
+    if M.shape == (0, 0):
+        # (diag([]) is [], as its page says)
+        return _unmat_like(M, x)
     if M.shape[0] == 1 or M.shape[1] == 1:
         v = M.reshape(-1)
         n = v.size + abs(k)
@@ -9353,7 +9405,8 @@ def trace_(x):
     M = _mat(x)
     _square(M)
     s = sum(M[i, i] for i in range(min(M.shape)))
-    return complex(s) if M.dtype.kind == "c" else float(s)
+    # (sum(diag(A)): real when the sum has no imaginary part)
+    return complex(s) if M.dtype.kind == "c" and s.imag != 0 else float(s.real)
 
 
 @_bi("ndgrid")
@@ -9401,14 +9454,15 @@ def inv_(x):
     if M.size > 1 and not np.all(np.isfinite(M)):
         raise _err(_NONFINITE_SOLVE % "inv")
     k = _extreme(M) if M.size > 1 else 0
+    eps = _EPS_SINGLE if class_(x) == "single" else _EPS
     if not k:
-        return _unmat(_inv1(M))
+        return _unmat(_inv1(M, eps))
     # (values near the ends of the double range: again, scaled by a power of two, when the inverse isn't finite or the
     # elimination overflowed, as in _solve)
-    Mi, notes = _held(_inv1, M)
+    Mi, notes = _held(_inv1, M, eps)
     done = np.all(np.isfinite(Mi))
     if not done or k < 0 and not _solves(_scale2(M, k), _scale2(Mi, -k), np.eye(M.shape[0])):
-        S, more = _held(_inv1, _scale2(M, k))
+        S, more = _held(_inv1, _scale2(M, k), eps)
         S = _scale2(S, k)
         if _better(S, Mi):
             Mi, notes = S, more
@@ -9416,7 +9470,7 @@ def inv_(x):
     return _unmat(Mi)
 
 
-def _inv1(M):
+def _inv1(M, eps=_EPS):
     """a finite square matrix' inverse, with its warnings"""
     try:
         if M.dtype.kind == "c" and M.size:
@@ -9432,7 +9486,7 @@ def _inv1(M):
             # (a zero scalar: 1/x, whose sign follows the zero's)
             return np.full(M.shape, _math.copysign(_math.inf, float(M[0, 0].real)), dtype=M.dtype)
         return np.full(M.shape, np.inf)
-    _rcond_warning(M, Mi)
+    _rcond_warning(M, Mi, eps)
     return Mi
 
 
@@ -9651,11 +9705,19 @@ def poly_(r):
     v = _farr(r).reshape(-1)
     if not _isvec(r) and _numel(r) > 1:
         v = np.linalg._eigvals(_mat(r))
-    c = np.array([1.0 + 0j])
+    # (in real arithmetic for real roots, the leading 1 never multiplied: poly([1 NaN]) is [1 NaN NaN], poly(Inf) [1 -Inf])
+    c = np.ones(1, dtype=v.dtype)
     for z in v:
-        c = np.concatenate([c, [0]]) - z * np.concatenate([[0], c])
-    if not np.any(np.imag(c)):
-        c = np.real(c)
+        t = z * c
+        c = np.concatenate([c, np.zeros(1, dtype=v.dtype)])
+        c[1:] -= t
+    if v.dtype.kind == "c":
+        # (roots in conjugate pairs, and a real matrix's eigenvalues, make a real polynomial: the imaginary parts left
+        # are rounding)
+        up = sorted((z.real, z.imag) for z in v.tolist() if z.imag > 0)
+        down = sorted((z.real, -z.imag) for z in v.tolist() if not z.imag >= 0)
+        if up == down or not _isvec(r) and _arr(r).dtype.kind != "c":
+            c = np.real(c)
     return _box(_contig(c.reshape((-1, 1))))
 
 
@@ -14834,7 +14896,7 @@ def _keep_single(name, data=(0,), keep=()):
 
 # (the data arguments only: options such as norm(x, p), var(x, w, dim), ifft(x, n, dim),
 # svd(A, 0), pinv(A, tol) and dot(a, b, dim) do not decide the class)
-for _n in ("inv", "norm", "real", "imag", "conj", "angle", "trace", "ifft"):
+for _n in ("inv", "norm", "real", "imag", "conj", "angle", "trace", "ifft", "cond"):
     _keep_single(_n)
 # (var's and std's weight w is data, as Octave has it, var([1 3], single(0)) being single; their dim
 # is not)

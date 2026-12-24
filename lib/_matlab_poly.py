@@ -539,6 +539,11 @@ def histc_n(nargout, x, edges, *rest):
     return [counts, _box(_m._contig(ind))]
 
 
+def _spacing(x):
+    """a scalar spacing's value, real or complex"""
+    return _farr(x).reshape(-1).tolist()[0] if _isnumlike(x) and _m._arr(x).dtype.kind == "c" else _scalar(x)
+
+
 @_bs("trapz")
 def trapz_n(*args):
     """trapz(Y), trapz(X, Y), trapz(Y, dim), trapz(X, Y, dim): the trapezoidal rule along dim
@@ -580,7 +585,7 @@ def trapz_n(*args):
             with np.errstate(over="ignore", invalid="ignore"):
                 q = np.sum(A[1:] + A[:-1], axis=0) / 2
             if x is not None:
-                q = _scalar(x) * q
+                q = _spacing(x) * q
         else:
             dx = np.diff(_farr(x).reshape(-1)).reshape((-1, 1))
             with np.errstate(over="ignore", invalid="ignore"):
@@ -610,7 +615,7 @@ def _trapz_single(A, x, n, ys, xs):
         # (d times the halved sum, trapz(Y): MathWorks' trapz page makes trapz(X, Y) X*trapz(Y)
         # for a scalar X, finite where d times the sum would overflow, and nonzero where d / 2
         # would underflow)
-        return half if x is None else R(_scalar(x) * half)
+        return half if x is None else R(_spacing(x) * half)
     dx = np.diff(_farr(x).reshape(-1)).reshape((-1, 1))
     if xs:
         dx = R(dx)
@@ -806,6 +811,11 @@ def _hermite(x, y, d, q, k=None):
         k = min(max(k, 0), n - 2)
     h = x[k + 1] - x[k]
     t = (q - x[k]) / h
+    if t < 0 or t > 1:
+        # (outside the piece: in powers of t, whose coefficients are 0 for a piece that is a straight line; the basis
+        # below has terms that grow as t^3 and cancel)
+        s = (y[k + 1] - y[k]) / h
+        return (((d[k] - s) + (d[k + 1] - s)) * h * t + (2 * (s - d[k]) + (s - d[k + 1])) * h) * t * t + d[k] * h * t + y[k]
     h00 = (1 + 2 * t) * (1 - t) ** 2
     h10 = t * (1 - t) ** 2
     h01 = t * t * (3 - 2 * t)
