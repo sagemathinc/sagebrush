@@ -49,9 +49,11 @@ export function typeset(el: Element, thread?: Thread) {
 // (a message's code blocks in colour, up to CODE_COLOR_MAX characters each: a longer one, re-rendered as it streams,
 //  stays plain)
 const CODE_COLOR_MAX = 64 * 1024;
-export function md(src: string): string {
-  return markdown(src, { texParens: true, remote: "click", highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
+export function md(src: string, lines = false): string {
+  return markdown(src, { texParens: true, lines, remote: "click", highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
 }
+/** …and a person's message, its lines as they wrote them. */
+export const mdMine = (src: string) => md(src, true);
 
 // (a picture of another site in it is a button: a click loads it, wherever on the page it's drawn)
 if (typeof document !== "undefined") document.addEventListener("click", loadRemotePicture, true);
@@ -169,14 +171,14 @@ function unsentOf(e: UserEntry): Unsent {
   return { waitsFor: w?.agent, to: session.sendsTo(t, e), ...(may ? { send: () => void session.sendUnsent(t, e.id), remove: () => session.removeUnsent(t, e.id) } : {}) };
 }
 function userNode(e: UserEntry): HTMLElement {
-  return e.marker ? viewUserNode(e, md) : withCopy(viewUserNode(e, md, unsentOf(e)), () => userMarkdown(e));
+  return e.marker ? viewUserNode(e, mdMine) : withCopy(viewUserNode(e, mdMine, unsentOf(e)), () => userMarkdown(e));
 }
 
 function turnNode(thread: Thread, turn: Turn): HTMLElement {
   const node = viewTurnNode(thread, turn, {
     answer: (att, approve, turnId, instance) => answer(thread, att, approve, turnId, instance),
     openArtifact: (id) => { setOpenArtifact(id); fileOpened(thread, id); renderArtifacts(); },
-    md,
+    md, mdMine,
     ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),
     ...(uiNext() ? { next: true, retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other) } : {}),
   });

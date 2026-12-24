@@ -478,6 +478,7 @@ try {
   d = await kept();
   ok(!(one in d) && d[two] === code && (await P.composer()) === "" && await available(false), "the next UI: a task started from a chat's draft clears that draft only", d);
   await toChat(two);
+  await P.ev(`document.querySelector('#editor .mb-block')?.click()`); // (as it's written, not as it's drawn: its lines are)
   ok((await P.composer()) === code && await available(true), "the next UI: the other chat's draft is back when it is shown", await P.composer());
   H.tasks.delete([...H.tasks.values()].find((t) => t.title === "Plot the zeros").task);
   await P.navigate(`${site}/agents/?ui=classic`);

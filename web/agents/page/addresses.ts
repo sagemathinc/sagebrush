@@ -16,7 +16,7 @@ import { filesTree } from "./files";
 import { paneOf } from "./home";
 import { hooks } from "./hooks";
 import { openLocationFile } from "./location-file";
-import { md } from "./render";
+import { mdMine } from "./render";
 import { closedOf } from "./pane";
 import { openFromSide, sideShows } from "./side";
 import { openInto, stillThere } from "./tabs";
@@ -39,7 +39,7 @@ export const chipPlaces: ChipPlaces = {
 };
 
 /** The composer's blocks, drawn: Markdown with its addresses as chips. */
-export const composerRender = (src: string) => chipHtml(md(src), chipPlaces);
+export const composerRender = (src: string) => chipHtml(mdMine(src), chipPlaces);
 /** The composer's field, highlighted as it's typed: Markdown's, with each address marked. */
 export const composerHighlight = (src: string) => markAddresses(highlightMarkdown(src, false), chipPlaces);
 
