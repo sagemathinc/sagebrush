@@ -193,6 +193,7 @@ test("NumPy, pandas and Matplotlib: answers the definition decides, or that depe
   const out = run(PANDAS + [
     "print(np.fft.irfft(np.array([7+0j])[:0], n=4).tolist(), np.fft.irfft(np.array([9+0j])[:0], n=4).tolist())",
     "print(np.power(-0.0, 0.5), np.power([-0., -0.], [.5, .5]).tolist(), np.power([-0., -0.], .5).tolist())",
+    "print(np.unique([1., 1., 0., -0.]).tolist(), np.intersect1d([1., 1., 0., -0.], ['-0.0']).tolist())",
     "s = pd.Series([1, 2]); g = s.groupby([0, 1]); s.loc[2] = 3",
     "print(g.sum().tolist(), g.size().tolist(), [x.tolist() for _, x in g])",
     "import matplotlib; matplotlib.use('agg'); import matplotlib.pyplot as plt",
@@ -204,6 +205,7 @@ test("NumPy, pandas and Matplotlib: answers the definition decides, or that depe
   assert.deepEqual(out, [
     "[0.0, 0.0, 0.0, 0.0] [0.0, 0.0, 0.0, 0.0]", // NumPy: 1.75 four times, 2.25 four times
     "0.0 [0.0, 0.0] [-0.0, -0.0]", // NumPy: -0.0 first, then the same
+    "[0.0, 1.0] []", // NumPy: [-0.0, 1.0] ['-0.0'] with AVX2, the same as here without
     "[1, 2] [1, 1] [[1], [2]]", // pandas: [1, 5], then the same
     "[1.0, 0.0, 4.0, 3.0]", // Matplotlib: [0, 1, 3, 4] with AVX2 or AVX-512
   ]);
