@@ -1174,9 +1174,11 @@ def _takes_values(v, other):
 
 
 def _variables(R):
-    """The names of the variables of a ring of polynomials, fractions or series."""
+    """The names of the variables of a ring of polynomials, fractions or series (none for a ring of numbers)."""
     R = R.ring() if type(R).__name__ == "_FractionField" else R
-    return set(map(str, R.variable_names() if hasattr(R, "variable_names") else [R.variable_name()]))
+    if hasattr(R, "variable_names"):
+        return set(map(str, R.variable_names()))
+    return {str(R.variable_name())} if hasattr(R, "variable_name") else set()
 
 
 def _of_polynomials(v):
