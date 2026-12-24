@@ -47,10 +47,12 @@ type Cache = Texts & { used: number };
 /** the searches of one agent that may wait for its last one */
 const WAITING = 8;
 
+/** Every kind of line break a "\n", invisible characters dropped. */
+const visible = (s: string) => s.replace(/\r\n?|[\u0085\u2028\u2029\v\f]/g, "\n").replace(INVISIBLE, "");
 /** Untrusted text made plain: every kind of line break a "\n", invisible characters dropped (so none can hide a
  *  credential), then every credential replaced, the whole text at once (before anything cuts it). */
 export function cleanText(s: string, known: readonly string[] = []): string {
-  return scrubCredentials(s.replace(/\r\n?|[\u0085\u2028\u2029\v\f]/g, "\n").replace(INVISIBLE, ""), known);
+  return scrubCredentials(visible(s), known);
 }
 /** Plain text as quoted lines: every line after "> ". */
 const quoteClean = (s: string) => s.split("\n").map((l) => "> " + l).join("\n");
@@ -152,20 +154,21 @@ export function openXchat(o: { dir: string; chats: Chats; index?: () => ChatInde
   }
 
   /** Texts that contain the query (any case), newest first, at most `max`; bounded in time. `include`: the chats. What
-   *  looks like a credential is no part of a text here, nor is one this host knows (`kn`): neither is found. */
+   *  looks like a credential is no part of a text here, nor is one this host knows (`kn`): neither is found. A text found
+   *  holds the query as it's shown too (cleanText). */
   function scan(query: string, include: string[], max: number, kn: readonly string[]): Scan | Promise<Scan> {
-    const qt = query.trim(), re = new RegExp(qt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu"), index = o.index?.();
-    const also = (shown: string) => !kn.length || re.test(scrubCredentials(shown, kn));
+    const of = (s: string) => new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu"), index = o.index?.();
+    const qt = query.trim(), raw = of(qt), q = visible(qt), re = of(q), also = (text: string) => !!q && re.test(cleanText(text, kn));
     if (index) {
       const may = new Set(include);
-      return index.texts(qt, (c) => may.has(c), max, also).then((r) => ({ hits: r.hits.map(({ conversation, ...x }) => ({ chat: conversation, x })), more: r.more, stopped: r.whole ? "" : "stopped before the oldest", unread: r.unread, re, n: qt.length }));
+      return index.texts(qt, (c) => may.has(c), max, also).then((r) => ({ hits: r.hits.map(({ conversation, ...x }) => ({ chat: conversation, x })), more: r.more, stopped: r.whole ? "" : "stopped before the oldest", unread: r.unread, re, n: q.length }));
     }
-    const steps = scanAll(re, qt.length, include, max, also);
+    const steps = scanAll(raw, re, q.length, include, max, also);
     // (no index here: at once. While there will be one, a step at a time, with the host's other work between)
     if (!o.index) for (;;) { const s = steps.next(); if (s.done) return s.value; }
     return (async () => { for (;;) { const s = steps.next(); if (s.done) return s.value; await new Promise((r) => setTimeout(r)); } })();
   }
-  function* scanAll(re: RegExp, n: number, include: string[], max: number, also: (shown: string) => boolean): Generator<void, Scan> {
+  function* scanAll(raw: RegExp, re: RegExp, n: number, include: string[], max: number, also: (text: string) => boolean): Generator<void, Scan> {
     const hits: { chat: string; x: Text }[] = [], unread: string[] = [], deadline = now() + SEARCH_MS;
     let searched = 0, timedOut = false;
     for (const c of include) {
@@ -180,7 +183,7 @@ export function openXchat(o: { dir: string; chats: Chats; index?: () => ChatInde
       } while (!r.complete && now() <= deadline);
       searched++;
       if (!r.complete) timedOut = true;
-      for (const x of r.texts) if (re.test(shownOf(x)) && also(shownOf(x))) hits.push({ chat: c, x });
+      for (const x of r.texts) if (raw.test(shownOf(x)) && also(x.text)) hits.push({ chat: c, x });
       if (!r.complete) break;
       yield;
     }
