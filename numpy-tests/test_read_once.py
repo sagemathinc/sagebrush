@@ -193,3 +193,35 @@ print(np.eye(5, 3, k=4, order="F").tolist())
 for d in (object, "O", "object", np.object_, np.dtype(object)):
     show(("arange", str(d)), lambda: [(np.arange(*a, dtype=d).tolist(), np.arange(*a, dtype=d).dtype) for a in ((3,), (1, 4), (1, 9, 3), (0.5, 3))])
 show("eye beyond", lambda: [np.eye(5, 3, k=k, order="F").tolist() for k in (3, 4, -5)])
+
+
+class Big(int):
+    pass
+
+
+for v in (Big(2 ** 70), Big(-2 ** 70), Big(2 ** 63), Big(300), Big(-1)):
+    for t in ("i1", "u1", "i4", "i8", "f4", "c16", "?", object) + (("u8",) if v != -1 else ()):
+        show(("full of an int subclass", int(v), str(t)), lambda: (np.full(2, v, t).tolist(), np.full((), v, t).tolist()))
+        show(("full, empty", int(v), str(t)), lambda: np.full((0, 2), v, t).shape)
+        show(("full_like", int(v), str(t)), lambda: np.full_like([1, 2], v, dtype=t).tolist())
+
+
+class Endless:
+    # (its len() ends in a RecursionError, which NumPy lets through; any other error makes it one object)
+    def __init__(self, error):
+        self.error = error
+
+    def __len__(self):
+        raise self.error("len")
+
+    def __getitem__(self, i):
+        raise IndexError(i)
+
+
+for e in (RecursionError, MemoryError, ValueError, KeyError):
+    show(("len", e.__name__), lambda: np.array(Endless(e), object).shape)
+    show(("len in a list", e.__name__), lambda: np.array([Endless(e)], object).shape)
+    show(("len in an assignment", e.__name__), lambda: np.zeros(2).__setitem__(slice(None), [1, Endless(e)]))
+    if e in (RecursionError, MemoryError):
+        show(("len as an operand", e.__name__), lambda: np.arange(2) + [1, Endless(e)])
+    show(("len as an item", e.__name__), lambda: np.zeros(2, object).__setitem__(slice(None), [1, Endless(e)]))
