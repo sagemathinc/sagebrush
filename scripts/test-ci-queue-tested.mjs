@@ -211,7 +211,7 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
       assert.deepEqual(AFFECTED.filter((j) => run.has(j)), pinned, `${files.join()}: ${mode}, a pull request runs its affected examples, web-browser and engine-cpython jobs`);
     }
     assert.equal(on.pr_light, "true", files.join());
-    // (checks and size-base where checks would have run anyway; a Rust-only change never ran them and still doesn't)
+    // (checks and size-base where checks would have run anyway: a Rust-only change too, whose growth size-totals measures)
     const checks = [off.node, off.web, off.size_inputs].includes("true");
     // (and node-tests, with the former engine-node: every pull request, light or not; William, Dec 2 2026; and the
     // census job, in seconds with no build, the same way: the coordinator, Dec 3 2026)
