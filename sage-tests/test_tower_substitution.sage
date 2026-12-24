@@ -45,3 +45,15 @@ def ring(f):
 for f in [x*y*z, x*y + z, z*x - y]:
     for a in [(u, M, w), (u, w, M), (w, u, M), (M, u, w), (u, N, w), (N, M, w), (u, 1/2, L), (N, u, L), (w, H, v), (u, M, t), (g, M, w), (M, N, 2*u)]:
         ring(lambda: f(*a)); ring(lambda: f.subs(x=a[0], y=a[1], z=a[2]))
+
+# a fraction, a symbolic value or a polynomial over polynomials beside a matrix and polynomials
+f = x*y*z; I2 = matrix(SR, 2, [sqrt(2), 1, 0, 1]); W = matrix([[1/v, v], [v, 1]]); qq = SR.var('q'); X, Y, Z = ZZ['x,y,z'].gens(); y1 = GF(7)['y'].gen(); y2 = GF(7)['y']['z'](y1)
+def rows(f):
+    try: r = f(); print(str(r.list()), "|", parent(r[0,0]))
+    except Exception as e: print("ERR", type(e).__name__)
+rows(lambda: f.subs(z=1/x, y=M)); rows(lambda: f(u/v, M, v)); print(f(u/v, M, v)[0,0] == u, f(u/v, M, v)[0,0].subs(v=2)); rows(lambda: f(1/t, M, t))
+for c in (sqrt(2), pi, qq):
+    rows(lambda: f.subs(x=c, y=M)); rows(lambda: f(u, M, c)); rows(lambda: f(c, u, M))
+print(bool(f.subs(x=I, y=M)[1,1] == 4*I*z), bool(f(u, M, I)[0,0] == I*u), bool(f(I, u, M)[0,0] == I*u))
+rows(lambda: f(u, I2, 2)); rows(lambda: f(I2, u, v)); rows(lambda: f(W, v, 1)); rows(lambda: f(1, u, W))
+T = GF(7)['z,t,x'].gen(1); rows(lambda: (X*Y*Z)(T, M, y1)); rows(lambda: (X*Y*Z)(T, M, y2)); rows(lambda: (X*Y*Z).subs(z=y2, y=M)); rows(lambda: (X*Y*Z).subs(z=H, y=matrix(GF(5), 2, [1, 2, 3, 4])))

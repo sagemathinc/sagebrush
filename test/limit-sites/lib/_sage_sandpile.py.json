@@ -1,0 +1,10 @@
+{
+ "lib/_sage_sandpile.py :: Sandpile.__init__ :: raise NotImplementedError(\"don't know how to represent weights for a multigraph\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_sandpile.py :: _weight :: raise NotImplementedError(\"a sandpile with a weight that is no integer is not supported in Sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ }
+}

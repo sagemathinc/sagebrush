@@ -261,3 +261,25 @@ ERR TypeError
 ERR TypeError
 [u, 4*u - v, 6*u - 1, 8*u] | Multivariate Polynomial Ring in u, v over Rational Field
 [u, 4*u - v, 6*u - 1, 8*u] | Multivariate Polynomial Ring in u, v over Rational Field
+[1, 2, 3, 4] | Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+[u, 2*u, 3*u, 4*u] | Fraction Field of Multivariate Polynomial Ring in u, v over Rational Field
+True u
+[1, 2, 3, 4] | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+[sqrt(2)*z, 2*sqrt(2)*z, 3*sqrt(2)*z, 4*sqrt(2)*z] | Symbolic Ring
+[sqrt(2)*u, 2*sqrt(2)*u, 3*sqrt(2)*u, 4*sqrt(2)*u] | Symbolic Ring
+[sqrt(2)*u, 2*sqrt(2)*u, 3*sqrt(2)*u, 4*sqrt(2)*u] | Symbolic Ring
+[pi*z, 2*pi*z, 3*pi*z, 4*pi*z] | Symbolic Ring
+[pi*u, 2*pi*u, 3*pi*u, 4*pi*u] | Symbolic Ring
+[pi*u, 2*pi*u, 3*pi*u, 4*pi*u] | Symbolic Ring
+[q*z, 2*q*z, 3*q*z, 4*q*z] | Symbolic Ring
+[q*u, 2*q*u, 3*q*u, 4*q*u] | Symbolic Ring
+[q*u, 2*q*u, 3*q*u, 4*q*u] | Symbolic Ring
+True True True
+[2*sqrt(2)*u, 2*u, 0, 2*u] | Symbolic Ring
+[sqrt(2)*u*v, u*v, 0, u*v] | Symbolic Ring
+[1, v^2, v^2, v] | Fraction Field of Multivariate Polynomial Ring in u, v over Rational Field
+[u/v, u*v, u*v, u] | Fraction Field of Multivariate Polynomial Ring in u, v over Rational Field
+ERR TypeError
+[y*t, 2*y*t, 3*y*t, 4*y*t] | Multivariate Polynomial Ring in z, t, x over Univariate Polynomial Ring in y over Finite Field of size 7
+[x*y, 2*x*y, 3*x*y, -3*x*y] | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+ERR TypeError

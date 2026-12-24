@@ -967,6 +967,9 @@ class MPolynomialRing_(_ParentMethods):
                 return self(cs[0] if cs else 0)
             raise TypeError("cannot convert %r into %r" % (x, self))
         if hasattr(x, "_s") and hasattr(x, "_op"):
+            if self._base is _sa().SR:
+                # (the symbol t is a constant of SR['t, u'], not its variable)
+                return MPolynomial(self, {(0,) * self._n: x})
             # a symbolic expression in the variables
             return _eval_string(self, repr(x))
         if isinstance(x, MFraction):
@@ -1485,7 +1488,8 @@ def _common_ring(R, S):
     multi = isinstance(S, MPolynomialRing_)
     a, b = tuple(R._names), tuple(S._names) if multi else (str(S.variable_name()),)
     C = _float_base(A, B, _common_base(A, B), a, b if multi else ())
-    if C is None or C is _sa().SR:
+    SR = _sa().SR
+    if C is None or C is SR and A is not SR and B is not SR:
         T = None
     elif C == A and set(b) <= set(a):
         T = R
@@ -1681,8 +1685,19 @@ _ARITHMETIC = ("+", "-", "*", "/")
 
 def _symbolic(f, o):
     """(f, o) in the symbolic ring, for a polynomial or a fraction f and an expression o; None where f
-    has no image there (characteristic p)."""
+    has no image there (characteristic p).  Over SR the expression is a constant of f's ring.
+
+    EXAMPLES::
+
+        sage: T, U = SR['t, u'].gens(); a = SR.var('a')
+        sage: (a*T).parent() is T.parent(), (a/T).parent(), (a*T + 1).subs(t=U)
+        (True, Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring, a*u + 1)
+    """
     SR = _sa().SR
+    R = f._num._ring if isinstance(f, MFraction) else f._ring
+    if R._base is SR:
+        c = MPolynomial(R, {(0,) * R._n: o})
+        return f, c if isinstance(f, MPolynomial) else MFraction(c, R.one(), False)
     try:
         if isinstance(f, MFraction):
             return (None if f._num._ring.characteristic() else (SR(f._num) / SR(f._den), o))
@@ -1795,6 +1810,8 @@ class MPolynomial:
     """
 
     __slots__ = ("_ring", "_dd", "_lt", "_b")
+
+    _sb_ring_element = True  # (an entry of a matrix, never one of its rows)
 
     def __init__(self, ring, d):
         dom = ring._dom
@@ -2274,7 +2291,7 @@ class MPolynomial:
         R = self._ring
         dom = R._dom
         names = R._names
-        cx = dom.generic and _kind(R._base) in ("complex", "QQbar", "CIF", "adic")
+        cx = dom.generic and (_kind(R._base) in ("complex", "QQbar", "CIF", "adic") or R._base is _sa().SR)
         out = []
         signed = dom.generic and (_ring_kind(dom.base) in ("real", "complex") or type(dom.base).__name__ in ("_AlgebraicField", "_AlgebraicRealField"))
         complexes = signed and (_ring_kind(dom.base) == "complex" or type(dom.base).__name__ == "_AlgebraicField")
@@ -2300,7 +2317,7 @@ class MPolynomial:
             a = dom._neg(c) if neg else c
             cs = dom._repr(a)
             if cx:
-                # (a complex or an algebraic constant term bare, with its sign)
+                # (a complex, algebraic or symbolic constant term bare, with its sign)
                 if not mono and not neg and cs.startswith("-"):
                     neg, cs = True, cs[1:]
                 elif mono and c == -dom.one:
@@ -4103,10 +4120,14 @@ def _is_matrix(x):
 def _with_matrices(f, vals):
     """The values, some of them matrices, over one ring of coefficients: a
     matrix has polynomial entries if a variable or a polynomial remains, in
-    the ring where all the polynomials meet, those in the matrices too."""
+    the ring where all the polynomials meet, those in the matrices too.
+    Values with a fraction, a symbolic one or a
+    polynomial over polynomials among them are left as they are."""
     from _sage_ffmat import FFMatrix
     B = f._ring._base
     used = [i for i in range(len(vals)) if any(e[i] for e in f._d)]
+    if B is _sa().SR or any(_fraction_or_symbolic(vals[i]) or type(vals[i]).__name__ == "_TowerPolynomial" for i in used):
+        return vals
     if not any(isinstance(vals[i], MPolynomial) for i in used):
         # (matrices and numbers: their own arithmetic, but 1/2 is 3 modulo 5)
         reduces = lambda v: _is_matrix(v) and v.base_ring() is _sa().QQ and _ring_kind(B) in ("mod", "ff") and B.is_field()
@@ -4123,7 +4144,7 @@ def _with_matrices(f, vals):
         P = Q.base_ring() if Q is not None else v.base_ring() if _is_matrix(v) else _sa().parent(v)
         if P is B or type(v) is int:
             continue
-        if _is_matrix(v) and P is _sa().QQ and _ring_kind(B) in ("mod", "ff") and B.is_field():
+        if _is_matrix(v) and P is _sa().QQ and B is f._ring._base and _ring_kind(B) in ("mod", "ff") and B.is_field():
             continue  # (1/2 is 3 modulo 5: a coefficient acts on the matrix)
         if _is_matrix(v) and _ring_kind(P) in ("real", "complex") and _ring_kind(B) in ("real", "complex"):
             # (polynomial entries use a double field only when both do)
@@ -4136,17 +4157,27 @@ def _with_matrices(f, vals):
             raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (B, _parent_text(v)))
         B = C
     S = S if S.base_ring() is B else S.change_ring(B)
-    vals = list(vals)
-    for i in used:
-        v = vals[i]
-        if _is_matrix(v):
-            _admit_conversion(v.nrows() * v.ncols(), S)
-            if _polynomial_ring_of(v) is None:
-                v = v if v.base_ring() is B else v.change_ring(B)
-            vals[i] = FFMatrix(S, [[_into(S, a) if _univariate_ring(a) is not None or isinstance(a, MPolynomial) else S(a) for a in r] for r in v.rows()], v.ncols())
-        elif isinstance(v, MPolynomial) or _polynomial_ring_of(v) is not None:
-            vals[i] = _into(S, v)
-    return vals
+    out = list(vals)
+    try:
+        for i in used:
+            v = vals[i]
+            if _is_matrix(v):
+                _admit_conversion(v.nrows() * v.ncols(), S)
+                if _polynomial_ring_of(v) is None:
+                    v = v if v.base_ring() is B else v.change_ring(B)
+                out[i] = FFMatrix(S, [[_into(S, a) if _univariate_ring(a) is not None or isinstance(a, MPolynomial) else S(a) for a in r] for r in v.rows()], v.ncols())
+            elif isinstance(v, MPolynomial) or _polynomial_ring_of(v) is not None:
+                out[i] = _into(S, v)
+    except TypeError:
+        return vals  # (y of GF(7)['y']['z'] beside GF(7)['z,t,x']: the operations find the ring)
+    return out
+
+
+def _fraction_or_symbolic(v):
+    """Whether v, or an entry of the matrix v, is a fraction of polynomials or an element of SR."""
+    if _is_matrix(v):
+        return any(_fraction_or_symbolic(a) for r in v.rows() for a in r) or _polynomial_ring_of(v) is None and v.base_ring() is _sa().SR
+    return _is_fraction(v) or type(v).__name__ == "Expression"
 
 
 def _polynomial_ring_of(v):

@@ -2,7 +2,8 @@
 // arguments. No user callbacks, out=, or warnings before a possible rollback.
 import * as Obj from "../runtime/object";
 import * as O from "../runtime/ops";
-import { NDArray, empty, admitWork } from "../runtime/numpy";
+import { mathKernels } from "../runtime/modules";
+import { NDArray, empty, admitWork, jitSupport } from "../runtime/numpy";
 import { MT19937, maskedBounded, mask32 } from "../runtime/numpy_random";
 import { type Ty, type Inst, type Value, type Op, type Block, arr, tyKey } from "./ir";
 import { PYTHON, PY_BOOL, PY_FLOAT, PY_INT, NP_BOOL, NP_FLOAT, NP_INT } from "./contract-python";
@@ -27,7 +28,7 @@ export function pythonIndex(args: Value[], ts: Ty[], slices: boolean[]): Resolut
   let j = 1;
   for (const slice of slices) for (let k = 0; k < (slice ? 3 : 1); k++) {
     const t = ts[j++];
-    if (!(slice && t.k === "none") && tyKey(t) !== "int:py") refuse("non-integer index");
+    if (!(slice && t.k === "none") && !["int:py", "i64:np"].includes(tyKey(t))) refuse("non-integer index");
   }
   // The runtime constructs the actual view, including offsets and negative
   // strides. Nothing in the IR materialises or copies it.
@@ -38,29 +39,78 @@ export function pythonIndex(args: Value[], ts: Ty[], slices: boolean[]): Resolut
   } };
 }
 
+const NS = jitSupport();
+type Kernel = (...xs: number[]) => number | boolean;
+/**
+ * A call into the runtime on boxed values. Compiled code tries `kernel` first, the same function on plain numbers. If
+ * its result is not finite (with `normal`, or is zero or subnormal, where NumPy can warn) the boxed call answers:
+ * it raises, warns or rolls back. `union` permits arguments whose tag does not matter.
+ */
+export type Direct = ((c: Ctx, ...xs: any[]) => any) & { kernel?: Kernel; normal?: boolean; union?: boolean };
+const MATH_INT = new Set(["gcd", "lcm", "isqrt", "factorial", "comb", "perm"]);
+// (hypot of any number of arguments: its kernel is for two)
+const MATH_FLOAT = new Set(["hypot", "remainder", "nextafter", "ulp", "ldexp", "fma"]);
+const UFUNCS: Record<string, string> = { sqrt: "sqrt", abs: "absolute", floor: "floor", ceil: "ceil", exp: "exp", log: "log", sin: "sin",
+  cos: "cos", tan: "tan", arcsin: "arcsin", arccos: "arccos", arctan: "arctan", sinh: "sinh", cosh: "cosh", tanh: "tanh",
+  log2: "log2", log10: "log10", log1p: "log1p", expm1: "expm1", exp2: "exp2", cbrt: "cbrt" };
+const gcd = (a: number, b: number) => {
+  a = Math.abs(a);
+  b = Math.abs(b);
+  while (b) [a, b] = [b, a % b];
+  return a;
+};
+// np.copy keeps the order of a transposed array, a.copy() does not.
+export function copied(value: any, t: Ty): Resolution {
+  if (t.k !== "arr") return refuse("np.copy of a number");
+  return t.rank === 1 ? { op: "copy", ty: t, imm: undefined } :
+    { ty: t, imm: (_: Ctx, a: NDArray) => a.isC() ? H.copy(a) : Obj.callObj(value, [a]) };
+}
 export function runtimeCall(kind: string, value: any, ts: Ty[]): Resolution {
   if (kind === "np.sqrt" && ts.length === 1 && ts[0].k === "arr") return arrayOp("sqrt", ts);
   if (kind === "np.sort" && ts.length === 1 && ts[0].k === "arr" && ts[0].rank === 1)
     return { ty: ts[0], imm: (_: Ctx, a: NDArray) => Obj.callObj(value, [a]) };
+  // (a float has no method sqrt)
+  if (kind.startsWith("method.")) return refuse("the method " + kind.slice(7));
   const math = kind.startsWith("math.");
   const fn = kind.split(".")[1];
-  if (!math && !["np.sqrt", "np.abs", "np.floor", "np.ceil", "np.exp", "np.log", "np.sin", "np.cos",
-    "np.isnan", "np.isinf", "np.isfinite"].includes(kind)) return refuse("calling " + kind);
-  if (!ts.every(t => t.k === "scalar") || (!math && ts.length !== 1)) return refuse("arguments to " + kind);
-  const test = ["isnan", "isinf", "isfinite"].includes(fn);
-  const ty = test ? (math ? PY_BOOL : NP_BOOL) : math ? PY_FLOAT :
-    ["abs", "floor", "ceil"].includes(fn) && (ts[0] as any).rep !== "f64" ? NP_INT : NP_FLOAT;
-  return { ty, imm: (_: Ctx, ...xs: any[]) => {
+  const key = `${fn}/${ts.length}`;
+  const tests: Record<string, Kernel> = { isnan: x => x !== x, isinf: x => x === Infinity || x === -Infinity, isfinite: x => x - x === 0 };
+  const test = Object.hasOwn(tests, fn);
+  const int = math && MATH_INT.has(fn);
+  if (math ? !test && !int && !mathKernels.has(key) && !MATH_FLOAT.has(fn) : !test && !Object.hasOwn(UFUNCS, fn))
+    return refuse("calling " + kind);
+  // A union's members are all numbers here (or all bools), and these
+  // functions take each as a float: its tag does not matter.
+  const float = (t: Ty) => t.k === "scalar" ? t.rep === "f64" : t.k === "union" && t.members.every(m => m.rep === "f64");
+  const exact = ["abs", "floor", "ceil"].includes(fn);
+  const bool = (t: Ty) => (t.k === "union" ? t.members : [t]).some(m => m.k === "scalar" && m.rep === "bool");
+  if (!ts.every(t => t.k === "scalar" || (t.k === "union" && !int && (math || !bool(t)) && (!exact || float(t)))) || (!math && ts.length !== 1))
+    return refuse("arguments to " + kind);
+  const ty = test ? (math ? PY_BOOL : NP_BOOL) : int ? PY_INT : math ? PY_FLOAT :
+    exact && !float(ts[0]) ? NP_INT : NP_FLOAT;
+  const as = ts.map(t => t.k !== "union" ? t : math ? PY_FLOAT : NP_FLOAT);
+  const call: Direct = (_: Ctx, ...xs: any[]) => {
+    xs.forEach((x, k) => { if (ts[k].k === "union" && typeof x === "bigint") bail("a wide integer argument"); });
     if (!math) {
       const x = xs[0];
-      if (!Number.isFinite(x) || (fn === "log" && x <= 0) || (fn === "sqrt" && x < 0) ||
+      if (!Number.isFinite(x) || (fn.startsWith("log") && x <= 0) || (fn === "sqrt" && x < 0) ||
           (fn === "exp" && !Number.isFinite(Math.exp(x)))) bail("possible ufunc warning");
     }
-    const r = Obj.callObj(value, xs.map((x, k) => box(ts[k], x)));
+    const r = Obj.callObj(value, xs.map((x, k) => box(as[k], x)));
+    if (int && typeof r === "bigint") return r;
     const actual = typeOf(r);
     if (!actual || tyKey(actual) !== tyKey(ty)) return bail("unexpected runtime result");
     return unbox(tyKey(ty), r);
-  } };
+  };
+  call.union = true;
+  if (test) call.kernel = ts.length === 1 ? tests[fn] : undefined;
+  else if (math) call.kernel = fn === "gcd" && ts.length === 2 && ts.every(t => t.k === "scalar" && t.rep !== "f64") ? gcd : int ? undefined : mathKernels.get(key);
+  // An integer argument goes through NumPy's casts first, except to sqrt.
+  else if (ts.every(float) || (fn === "sqrt" && !ts.some(bool))) {
+    call.kernel = fn === "sqrt" ? Math.sqrt : fn === "abs" ? Math.abs : NS.unary(UFUNCS[fn]);
+    call.normal = true;
+  }
+  return { ty, imm: call };
 }
 
 function generator(c: Ctx, state: any): MT19937 {
@@ -253,7 +303,8 @@ export function arrayOp(op: string, ts: Ty[]): Resolution {
   const fn = ops[op] ?? refuse("array " + op);
   return { op: ts.length === 2 ? "broadcast" : "callRuntime", ty: arr(el, rank), imm: (c: Ctx, ...xs: any[]) => {
     const shape = xs.map(x => x instanceof NDArray ? x.shape : []).reduce(H.bshape);
-    const out = H.alloc(tyKey(el), shape);
+    const turned = H.columns(shape, xs.filter(x => x instanceof NDArray));
+    const out = turned ? H.turned(H.alloc(tyKey(el), [shape[1], shape[0]])) : H.alloc(tyKey(el), shape);
     const readers = xs.map((x, k) => {
       const int = operands[k].rep === "i64" || operands[k].rep === "int";
       if (!(x instanceof NDArray)) {
@@ -272,7 +323,7 @@ export function arrayOp(op: string, ts: Ty[]): Resolution {
       if ((k & 0xffff) === 0 && INTR[0] & 17) H.intr(c);
       const i = Math.floor(k / width), j = k % width;
       const v = fn(readers[0](i, j), readers[1]?.(i, j));
-      out.data[k] = el === NP_INT ? H.safe(v) : H.F(v);
+      out.data[turned ? j * shape[0] + i : k] = el === NP_INT ? H.safe(v) : H.F(v);
     }
     return out;
   } };

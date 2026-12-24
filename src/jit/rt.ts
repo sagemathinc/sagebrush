@@ -50,12 +50,14 @@ export interface Ctx {
   intr: boolean;
   /** The tag (a type key) of a union-typed return value. */
   rk: string;
-  /** Original Python objects alongside unboxed arguments and results. */
-  originals?: any[];
-  original?: any;
   bigints: number;
+  /** When the first of them came, if `timed`. */
+  timed: boolean;
+  since: number;
 }
-export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, gens: null, intr: false, rk: "", bigints: 0 });
+/** One operation past 2**53 more. */
+const wider = (c: Ctx) => { if (c.bigints++ === 0 && c.timed) c.since = performance.now(); };
+export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, gens: null, intr: false, rk: "", bigints: 0, timed: false, since: 0 });
 
 export function rollback(c: Ctx): void {
   if (c.snaps !== null) for (const [d, copy] of c.snaps) d.set(copy);
@@ -164,11 +166,9 @@ export function unbox(k: string, x: any): any {
 /**
  * A compiled value of type `t` as the interpreter holds it (design/jit.md §2.1, re-boxing at every exit): an int is
  * never -0; a float is the runtime's (a FloatBox when integral or -0).  A union's value is boxed by its tag `k`.
+ * Numbers and tuples are new objects, whatever the interpreter would have shared; arrays are the arrays themselves.
  */
-export function box(t: Ty, v: any, k = "", original?: any, tuples?: Map<any, any>): any {
-  // A tuple instruction builds a plain array of origins. A Python tuple
-  // passed straight through already has its tuple marker and is reused.
-  if (original !== undefined && (t.k !== "tuple" || original.$t)) return original;
+export function box(t: Ty, v: any, k = "", tuples?: Map<any, any>): any {
   switch (t.k) {
     case "scalar":
       return boxScalar(tyKey(t), v);
@@ -180,8 +180,8 @@ export function box(t: Ty, v: any, k = "", original?: any, tuples?: Map<any, any
       tuples ??= new Map();
       if (tuples.has(v)) return tuples.get(v);
       const result = Obj.tuple(t.els.map((e, i) => e.k === "union"
-        ? box(e, v[i][0], v[i][1], original?.[i], tuples)
-        : box(e, v[i], "", original?.[i], tuples)));
+        ? box(e, v[i][0], v[i][1], tuples)
+        : box(e, v[i], "", tuples)));
       tuples.set(v, result);
       return result;
     }
@@ -228,7 +228,12 @@ export const H = {
   // Integer continuation. Operands can be from either copy, including
   // constants and values that dominated the failing instruction.
   wide(c: Ctx, op: string, a: number | bigint, b: number | bigint) {
-    c.bigints++;
+    if (typeof a === "number" && typeof b === "number") {
+      const r = op === "add" ? a + b : op === "sub" ? a - b : op === "mul" ? a * b : Infinity;
+      if (r <= SAFE && r >= -SAFE) return r + 0;
+      if (b !== 0 && (op === "mod" || op === "fdiv")) return op === "mod" ? O.mod(a, b) : O.floordiv(a, b);
+    }
+    wider(c);
     const x = BigInt(a), y = BigInt(b);
     switch (op) {
       case "add": return O.normBig(x + y);
@@ -242,7 +247,7 @@ export const H = {
   },
   power(c: Ctx, x: number | bigint, y: number | bigint) {
     const r = O.pow(x, y);
-    if (typeof r === "bigint") c.bigints++;
+    if (typeof r === "bigint") wider(c);
     c.rk = y < 0 ? "f64:py" : "int:py";
     return r instanceof Obj.FloatBox ? r.v : r;
   },
@@ -255,8 +260,17 @@ export const H = {
     if (typeof x === "bigint" && (numpy || !Number.isFinite(Number(x)))) bail("wide integer comparison");
     return x;
   },
-  bitArg(x: number | bigint): number {
-    return typeof x === "bigint" ? bail("a bitwise operation past 32 bits") : x;
+  wideBit(c: Ctx, op: string, a: number | bigint, b: number | bigint) {
+    if ((op === "shl" || op === "shr") && b < 0) return bail("a negative shift count");
+    const r = op === "band" ? O.and(a, b) : op === "bor" ? O.or(a, b) : op === "bxor" ? O.xor(a, b) :
+      op === "shl" ? O.lshift(a, b) : O.rshift(a, b);
+    if (typeof r === "bigint") wider(c);
+    return r;
+  },
+  /** a << b, past the exact range only as large as it is: compiled code then does it again on integers. */
+  shiftUp(a: number, b: number): number {
+    if (b < 0) return bail("a negative shift count");
+    return a === 0 ? 0 : a * 2 ** b;
   },
   intDiv(a: any, b: any): number {
     if (b === 0) return bail("float division by zero");
@@ -284,6 +298,7 @@ export const H = {
     return b === 0 ? bail("integer division by zero") : O.floordiv(a, b);
   },
   imod(a: number, b: number): number {
+    if (a >= 0 && b > 0) return a % b;
     return b === 0 ? bail("integer modulo by zero") : O.mod(a, b);
   },
 
@@ -291,10 +306,14 @@ export const H = {
   inv(a: number): number {
     return H.ia(0 - a, -1);
   },
-  // the bitwise operations on ints: JS's are 32-bit, so only operands within int32 are answered here
+  // The bitwise operations on ints. JS's are 32-bit: two halves past that, the high one with the sign.
   bit(op: string, a: number, b: number): number {
-    if ((a | 0) !== a || (b | 0) !== b) bail("a bitwise operation past 32 bits");
-    return op === "band" ? a & b : op === "bor" ? a | b : a ^ b;
+    if ((a | 0) === a && (b | 0) === b) return op === "band" ? a & b : op === "bor" ? a | b : a ^ b;
+    const x = Math.floor(a / 4294967296), y = Math.floor(b / 4294967296);
+    const hi = op === "band" ? x & y : op === "bor" ? x | y : x ^ y;
+    const lo = op === "band" ? a & b : op === "bor" ? a | b : a ^ b;
+    // (exact, down to -2**53, which the emitted check sends on to integers)
+    return hi * 4294967296 + (lo >>> 0);
   },
   shl(a: number, b: number): number {
     if (b < 0) bail("a negative shift count");
@@ -404,8 +423,32 @@ export const H = {
     a.data.fill(1);
     return a;
   },
+  boxed: boxScalar,
   copy(a: NDArray): NDArray {
     return ndCopy(a);
+  },
+  /**
+   * Whether NumPy's iterator runs down the columns of these operands: it then keeps their result in column order, and
+   * a later sum adds in that order (numpy.ts iterAxisOrder, for two axes).
+   */
+  columns(shape: number[], xs: NDArray[]): boolean {
+    let down = false;
+    if (shape.length === 2) for (const x of xs) {
+      const across = x.shape[x.ndim - 1] === 1 ? 0 : Math.abs(x.strides[x.ndim - 1]);
+      const below = x.ndim < 2 || x.shape[0] === 1 ? 0 : Math.abs(x.strides[0]);
+      if (!across || !below) continue;
+      if (across <= below) return false;
+      down = true;
+    }
+    return down;
+  },
+  /** Its elements follow each other in memory, by rows or by columns: a sum of it runs through memory. */
+  packed: (a: NDArray): boolean => a.isC() || (a.ndim === 2 && a.strides[0] === 1 && a.strides[1] === a.shape[0]),
+  /** An array allocated with its axes exchanged, as one in column order. */
+  turned(a: NDArray): NDArray {
+    a.shape.reverse();
+    a.strides.reverse();
+    return a;
   },
   /** The shape two operands broadcast to (NumPy's rule), or a deopt where NumPy raises. */
   bshape(a: number[], b: number[]): number[] {
@@ -419,10 +462,24 @@ export const H = {
   },
   /** A contiguous sum with a float64 accumulator (including integer means): the runtime's pairwise sum, in its order. */
   sumF(a: NDArray): number {
-    if (!a.isC()) bail("a strided sum");
+    if (!(a.ndim === 1 && a.strides[0] > 0) && !H.packed(a)) bail("a strided sum");
     // (0 + the pairwise sum, as the interpreter's fold from 0: pairwise starts from -0, so an empty or all -0.0 array
     //  would give -0.0 where NumPy gives 0.0)
-    return 0 + NS.pairwise(a.data, a.offset, a.size, 1);
+    const r = 0 + NS.pairwise(a.data, a.offset, a.size, a.ndim === 1 ? a.strides[0] : 1);
+    if (r - r !== 0) H.warns(a);
+    return r;
+  },
+  /** A sum that is not finite: where NumPy warns, or raises under np.errstate, the interpreter does. */
+  warns(a: NDArray): void {
+    const d = a.data, step = a.ndim === 1 ? a.strides[0] : 1;
+    let most = 0, up = false, down = false;
+    for (let k = 0, p = a.offset; k < a.size; k++, p += step) {
+      const x = d[p];
+      if (x === Infinity) up = true;
+      else if (x === -Infinity) down = true;
+      else if (Math.abs(x) > most) most = Math.abs(x);
+    }
+    if ((up && down) || most * a.size > 1e308) bail("a sum that overflows, or of both infinities");
   },
   meanF(a: NDArray): number {
     const n = a.size;
@@ -430,7 +487,7 @@ export const H = {
   },
   /** np.sum of an int64 or bool array, exact within ±(2^53-1); Stop polled every 2^16 elements. */
   sumI(c: Ctx, a: NDArray): number {
-    if (!a.isC()) bail("a strided sum");
+    if (!H.packed(a)) bail("a strided sum");
     const d = a.data, o = a.offset, n = a.size;
     let r = 0;
     for (let k = 0; k < n; k++) {
