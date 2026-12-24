@@ -590,6 +590,16 @@
    "reason": "formatC(format = \"fg\") of a number inside the strips where R changes sides without a plain bound is refused (A3)",
    "sha256": "f14b515666be8a01dcf637dd936abfe12b506657a5abfa0562ce4517d6ef1f05"
   },
+  "rill-tests/print/test_912.R#f6-interval-scipen-error": {
+   "class": "not-implemented",
+   "reason": "formatC(big.interval =) as a double under a low scipen, an error in R: refused in words (A3)",
+   "sha256": "a6f48eb13fe042c990847cb98e1fe0056a425d4db6b18e94242da3dd8e7be181"
+  },
+  "rill-tests/print/test_912.R#f6-added-error": {
+   "class": "not-implemented",
+   "reason": "formatC() with more than 255 characters added to one number, an error in R: refused in words (A3)",
+   "sha256": "db3f999aba6ddb2d5f9c89868c4772c87ac0b9be5ca67d626b98b7f48a9328e5"
+  },
   "rill-tests/vec/test_4.R#match-incomparables": {
    "class": "r-inexact",
    "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",

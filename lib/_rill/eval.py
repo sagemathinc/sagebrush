@@ -76,7 +76,7 @@ FILE_ORDER = {"writeLines": ("text", "con", "sep"), "readLines": ("con", "n", "o
 HELP_FORMS = {"help", "?", "example", "demo", "help.start", "help.search"}
 # (array(, 2) is array(NA, 2), setNames(, x) is setNames(x, x), and subset(d, , b) leaves the condition out: R 4.5.3)
 EMPTY_ARGS = {"[", "[[", "outer", "%o%", "list", "library", "require", "array", "gl", "setNames", "subset", "expression",
-              "alist", "write.table", "write.csv", "write.csv2", "sample",
+              "alist", "write.table", "write.csv", "write.csv2", "sample", "formatC",
               "sample.int"} | _T_F_DISTRIBUTIONS | HELP_FORMS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the

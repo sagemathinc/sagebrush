@@ -12,9 +12,10 @@ from .access import _parse_number, _shape, _to
 from .collate import compare
 from .eval import NotSupported, RError, _condition, plain_error
 from .factors import _malformed, is_factor, labels_of, levels_of
+from .fmt import format_real
 from .frames import is_df
 from .strings import CHAR_BYTES, _arg, _built, _columns, _padded
-from .values import MISSING, NULL, PartNA, RList, RVector, Sym, has_class, user_marked
+from .values import MISSING, NULL, Lang, PartNA, RBuiltin, RClosure, RList, RVector, Sym, has_class, user_marked
 from .vecops import _match_arg
 
 INT_MAX = 2147483647
@@ -185,9 +186,10 @@ def _list_numbers(v, what, sess):
     """The elements of a list as 32-bit integers, None for NA and what has no single value, with a warning for each that
     is lost (f5-list-warnings, f5-digits-list-whole)."""
     for e in v.data:
-        if not (e is NULL or isinstance(e, (RVector, RList))):
+        if not (e is NULL or isinstance(e, (RVector, RList, Sym, RClosure, RBuiltin)) or
+                isinstance(e, Lang) and not getattr(e, "attrs", None)):
             raise NotSupported("formatC(%s =) of a list with this kind of value" % what)
-        if e is NULL or len(e.data) > 1:
+        if not isinstance(e, (RVector, RList)) or len(e.data) > 1:  # (f6-list-kinds)
             raise plain_error("'list' object cannot be coerced to type 'integer'")  # (before any warning)
     # (64 bytes for a warning that the session keeps)
     with mem.reserve(len(v.data), "integer", (len(v.data), "list"), extra_bytes=64 * len(v.data)):
@@ -221,6 +223,8 @@ def _as_word(v, what):
         return v.name
     if isinstance(v, RList):
         v = v.data[0]
+        if isinstance(v, Sym) and what != "flag":
+            return v.name  # (f6-symbol-in-list)
         if not isinstance(v, RVector) or len(v.data) != 1:
             return None
         # (labels and a class don't count in a list: list(factor("0")) is 1, f4-factor-list)
@@ -270,12 +274,30 @@ def _missing(v, i=0):
     return e is None or type(e) is PartNA
 
 
-def _flag(v, call):
+def _zero_flag(v, sess):
+    """Whether v's number 0 is the flag "0": a double is its text, "0e+00" from scipen = -5 down, and a number with
+    a name in a list is none (f6-flag-scipen, f6-flag-named)."""
+    if isinstance(v, RList):
+        named = not is_df(v) and "names" in (v.data[0].attrs or {})
+        v = v.data[0]
+        if named and v.type in ("integer", "double"):
+            return False
+    return v.type != "double" or _double_as_text(0.0, sess) == "0"
+
+
+def _double_as_text(e, sess):
+    """The double e as R makes it a string, to compare it with one: options(scipen) counts."""
+    return format_real((e,), 15, sess.options["scipen"])[0]
+
+
+def _flag(v, sess, call):
     if v is MISSING:
         return ""
     if v is NULL or isinstance(v, (RVector, RList)) and len(v.data) != 1:
         raise RError("'flag' must be a character string", call)
     s = _as_word(v, "flag")
+    if s == "0" and not isinstance(v, Sym) and not _zero_flag(v, sess):
+        s = None
     if s is None or s.strip("0+- #'I"):
         raise RError("'flag' should contain only characters from [0+- #'I]", call)
     return s
@@ -427,9 +449,16 @@ def _digits(v, form, sess, call, stuck=None):
     in_list = isinstance(v, RList)  # (compared as its whole number, then no number to calculate with: f4-digits-list)
     e = (_truth_of if in_list else _compared)(v, "digits", sess)
     limit = 324 if form == "f" else 50  # (the help page; u-digits-limit, f-digits-inf)
+    # (beside a text or a level the limit is a text too: 324 is "3.24e+02" from scipen = -6 down, 50 always "50",
+    # f6-digits-scipen)
+    shown = _double_as_text(324.0, sess) if form == "f" else "50"
     if is_factor(v) and e > 0:
-        if str(limit) not in v.attrs["levels"].data:
+        levels = v.attrs["levels"].data
+        if shown not in levels:
             raise plain_error(_NO_TRUTH)
+        if e > levels.index(shown) + 1:
+            sess.warn("'digits' reduced to %d" % limit, call)  # (f6-digits-ordered)
+            return limit, None
         raise NotSupported("formatC(digits =) of an ordered factor with the levels 0 and %d" % limit)
     # (a text is compared as text: "a" and "6" come after "50", "-3" and "" before "0", "3" lies between them)
     is_text = isinstance(e, str)
@@ -437,7 +466,7 @@ def _digits(v, form, sess, call, stuck=None):
         return C_DIGITS, None
     if in_list:
         e = _over_limit(v, form, sess)
-    if compare(e, str(limit)) > 0 if is_text else e > limit:
+    if compare(e, shown) > 0 if is_text else e > limit:
         sess.warn("'digits' reduced to %d" % limit, call)
         return limit, None
     return (0, "text") if is_text or in_list else (int(e), stuck)
@@ -495,6 +524,7 @@ def _text_width(width, sess):
         e = _compared(width, "width", sess)
         if _before_zero(e):
             raise plain_error("invalid argument to unary operator")  # (" 5", "-6", "(5", "": e-width-string-x)
+        _no_minus(width, e)
         if is_df(width):
             raise plain_error("invalid 'width' argument")  # (f5-width-frame-strings)
         w, warning = _whole(e)
@@ -504,6 +534,14 @@ def _text_width(width, sess):
             raise plain_error("invalid 'width' argument")
         return abs(w), not isinstance(e, str) and e < 0
     return w, False
+
+
+def _no_minus(width, e):
+    """R's error for a date below 0 where it takes the width without its sign (f6-width-date)."""
+    v = width.data[0] if is_df(width) else width
+    if _dated(v) and e < 0:
+        raise plain_error('unary - is not defined for "Date" objects' if has_class(v, "Date") else
+                          'unary \'-\' is not defined for "POSIXt" objects')
 
 
 def _numbers_together(sess, call, x, width):
@@ -523,7 +561,10 @@ def _numbers_together(sess, call, x, width):
 # ---------------------------------------------------------------- formatC
 
 def formatC(sess, call, args):
+    args = [(name, v) for name, v in args if v is not MISSING]  # (an empty argument is one left out: f6-empty)
     x = _arg(args, "x")
+    if x is MISSING:
+        raise RError('argument "x" is missing, with no default', call)
     for name, v in args:
         # (numbers keep an attribute of the caller's own, strings only names and dim, and the other arguments are read
         # without theirs: f4-own-attributes. Marks and a class of the caller's own, which may have methods, are refused)
@@ -532,7 +573,7 @@ def formatC(sess, call, args):
     attrs = getattr(x, "attrs", None) or {}
     if "class" in attrs and not isinstance(x, RVector):
         sess.warn("class of 'x' was discarded", call)
-    flag = _flag(_arg(args, "flag"), call)
+    flag = _flag(_arg(args, "flag"), sess, call)
     if x is NULL or _length(sess, call, x) == 0:
         return RVector("character", [])
     mode, given = _mode(_arg(args, "mode"), sess, call), _arg(args, "format")
@@ -581,7 +622,6 @@ def _sized(sess, call, args, x, form, width, flag, attrs):
 def _length(sess, call, x):
     if isinstance(x, (RVector, RList)):
         return len(x.data)
-    from .values import RBuiltin, RClosure
     if isinstance(x, (RClosure, RBuiltin)):
         return 1
     from .access import length_
@@ -642,14 +682,15 @@ def _sizes(sess, call, x, form, digits, width):
         w, warning = _whole(e)
     if stuck == "frame":
         raise NotSupported("formatC(digits =) of a data frame")  # (R pads with odd blanks, g5-digits-data-frame-*)
+    if x.type == "complex" and form in ("f", "fg") and not (stuck and (width is NULL or width is MISSING)):
+        # (before digits in words, unless the width is taken from them: f6-complex-words)
+        if warning:
+            sess.warn(warning)
+        raise plain_error("invalid comparison with complex values")
     if stuck:
         if warning:
             sess.warn(warning)
         raise plain_error("non-numeric argument to binary operator")
-    if x.type == "complex" and form in ("f", "fg"):
-        if warning:
-            sess.warn(warning)
-        raise plain_error("invalid comparison with complex values")
     if warning:
         sess.warn(warning)  # (R's two conversions warn one by one, w-word, f4-width-complex)
         sess.warn(warning)
@@ -659,8 +700,9 @@ def _sizes(sess, call, x, form, digits, width):
         raise RError("unsupported type ", call)
     if w == 0:
         raise RError("width cannot be zero", call)  # (0.5 and "00" too, and digits = 0: fmtc-18312-*)
-    if (by_kind or _before_zero(e)) and not all(v is not None and math.isfinite(v) for v in x.data):
-        if not by_kind:
+    if (by_kind or _before_zero(e) or _dated(width)) and not all(v is not None and math.isfinite(v) for v in x.data):
+        _no_minus(width, e)
+        if _before_zero(e):
             raise plain_error("invalid argument to unary operator")  # (width = "-6" beside NA or Inf, e-words-width)
         _compared(width, "width", sess)
     return prec, w
@@ -672,9 +714,9 @@ def _sizes(sess, call, x, form, digits, width):
 _WIDTHS = ("common", "individual", "none")
 # the widest interval recorded (mk-interval-wide: 100; e-interval-one: 60); wider ones are refused
 _LONGEST_INTERVAL = 100
-# with more groups of digits than this in one number R stops with an error (256 groups of 1, 2, 3 and 5 digits are good,
-# one digit more is not: mk-groups-256 has the good side); refused
-_MOST_GROUPS = 256
+# with more characters than this added to one number R stops with an error for preserve.width = "individual"; "common"
+# and "none" have no limit (f6-added-*: marks of 1 to 4 characters); refused
+_MOST_ADDED = 255
 _KIND = "invalid argument type"
 _KIND_ALONE = "invalid 'y' type in 'x || y'"
 
@@ -796,7 +838,7 @@ def _literal(mark):
     return re.sub(r"\\(.?)", r"\1", mark, flags=re.S)
 
 
-def _interval(args, name, due, call):
+def _interval(args, name, due, call, sess):
     """An interval: a whole number from 1; a negative one marks every digit (b-interval-neg, e-random-18) and is
     returned as 0. due: some number has digits to group there."""
     v = _arg(args, name, MISSING)
@@ -809,15 +851,23 @@ def _interval(args, name, due, call):
             raise RError("non-numeric argument to binary operator", call)       # (b-interval-string)
         if v.type in ("integer", "double") and x is not None and x == x and x != 0 and abs(x) <= _LONGEST_INTERVAL \
                 and x == int(x):
+            # (a double is an error in R, whatever the numbers, where this scipen writes the number after it with an
+            # exponent: 9 and 19 at -4, not 10: f6-interval-scipen; for a negative one that isn't recorded)
+            if v.type == "double" and "e" in _number_text(RVector("double", [abs(x) + 1]), call, sess):
+                raise NotSupported("formatC(%s = ) as a double, not an integer, under so low a scipen" % name)
             return max(0, int(x))
     raise NotSupported("formatC(%s = ) other than a whole number from 1 to %d" % (name, _LONGEST_INTERVAL))
 
 
 def _plain_mark(v):
-    """TRUE or a whole number whose text is its digits: what is recorded of marks that aren't strings is 1 and TRUE."""
-    x = v.data[0]
-    return not v.attrs and (v.type == "logical" and x is True
-                            or v.type in ("integer", "double") and x is not None and 1 <= x < 1e5 and x == int(x))
+    """Whether small.mark or decimal.mark is TRUE or a positive number: others aren't recorded (f6-mark-scipen)."""
+    return not v.attrs and v.type in ("logical", "integer", "double") and _finite(v.data[0]) and v.data[0] > 0
+
+
+def _number_text(v, call, sess):
+    """The one number or logical of v as as.character() writes it, by options(scipen) if it is a double
+    (f6-mark-scipen)."""
+    return _to(RVector(v.type, v.data), "character", call, sess)[0]
 
 
 class _Marks:
@@ -858,10 +908,10 @@ class _Marks:
             except RError as e:
                 raise RError(e.message, call) from None
         if self.big:
-            self.big_step = _interval(args, "big.interval", any(map(_finite, data)), call)
+            self.big_step = _interval(args, "big.interval", any(map(_finite, data)), call, sess)
         if self.small:
             self.small_step = _interval(args, "small.interval", any(_finite(v) and v != int(v) for v in data),
-                                        call)
+                                        call, sess)
         if not plain:
             if not isinstance(self.big, str):
                 raise NotSupported("formatC() with a big.mark that isn't a string and this drop0trailing")
@@ -892,7 +942,7 @@ class _Marks:
             elif n == 1 and name != "big.mark" and _plain_mark(v):
                 # (written as as.character() has it: b-mark-num, b-mark-true, b-decimal-num)
                 odd.append(name)
-                marks.append("TRUE" if v.type == "logical" else str(int(v.data[0])))
+                marks.append(_number_text(v, self.call, self.sess))
             else:
                 raise NotSupported("formatC(%s = ) other than a string" % name)
             # (beside a mark other than the default, decimal.mark = "" and big.mark = "." too, no case settles it)
@@ -929,8 +979,6 @@ class _Marks:
         """One number's text, None for a zero shown as NA; room: its length without marks."""
         before, sign, whole, point, decimals, exponent, after = parts
         if self.changed:
-            if room > _MOST_GROUPS:
-                self._check_groups(whole, decimals, exponent[2:])
             if self.big and point:
                 whole = self._big(whole, "", before + sign)[0]
             elif self.big:
@@ -958,17 +1006,13 @@ class _Marks:
                     return None
         self.grown += len(text) > room
         if self.keep == "individual" and len(text) > room:
+            if len(text) - room > _MOST_ADDED:
+                raise NotSupported(
+                    'formatC(preserve.width = "individual") with more than %d characters added to a number' % _MOST_ADDED)
             # (blanks in front make room for the marks, a blank for the sign too: fmtc-17230-grouping-space)
             blanks = len(text) - len(text.lstrip(" "))
             text = text[min(blanks, len(text) - room):]
         return text
-
-    def _check_groups(self, whole, decimals, power):
-        digits = len(whole) / (self.big_step or 1) if self.big else 0
-        if self.small:
-            digits += math.ceil(len(decimals) / (self.small_step or 1)) + len(power)
-        if math.ceil(digits) > _MOST_GROUPS:
-            raise NotSupported("formatC() with more than %d groups of digits in a number" % _MOST_GROUPS)
 
     def _big(self, whole, exponent, around):
         """The whole digits with big marks, and an exponent that follows them without a point: its digits are
