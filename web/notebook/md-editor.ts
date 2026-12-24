@@ -51,13 +51,21 @@ function seen(root: Element): Seen[] {
 }
 const pointAt = (x: number, y: number): [Node, number] | null => { const d = document as any, p = d.caretPositionFromPoint?.(x, y), r = p ? null : d.caretRangeFromPoint?.(x, y), n = p?.offsetNode ?? r?.startContainer; return n ? [n, p ? p.offset : r.startOffset] : null; };
 /** A point of a text as it is shown, to have the caret there once the editor is in its place (its blocks may be laid out
- *  otherwise): the letter it is before, or after (and how many spaces after). null: not on its text. */
+ *  otherwise): the letter it is before, or after (and how many spaces are between). null: not on its text. */
 export type Spot = { text: string; i: number; before: boolean; more: number };
 export function spotIn(shown: Element, x: number, y: number): Spot | null {
   const at = pointAt(x, y);
   if (!at || !shown.contains(at[0])) return null;
   const [n, off] = at, all = seen(shown), text = all.map((t) => t.c).join(""), i = all.findIndex((t) => t.node === n && t.off >= off);
-  if (i >= 0) return { text, i, before: true, more: 0 };
+  // (at a space: by the letter on its own side of it, so that a word's end isn't the next word's start)
+  if (i > 0 && all[i].off > off && all[i - 1].node === n) return { text, i: i - 1, before: false, more: off - all[i - 1].off - 1 };
+  if (i >= 0) return { text, i, before: true, more: all[i].off - off };
+  // (only spaces there, as between two bold words)
+  if (n.nodeType === 3 && !all.some((t) => t.node === n)) {
+    const next = all.findIndex((t) => n.compareDocumentPosition(t.node) & Node.DOCUMENT_POSITION_FOLLOWING), last = (next < 0 ? all.length : next) - 1;
+    if (last >= 0 && (off === 0 || next < 0) && !all[last].node.contains(n)) return { text, i: last, before: false, more: 0 };
+    if (next >= 0) return { text, i: next, before: true, more: 0 };
+  }
   const j = all.findLastIndex((t) => t.node === n || (t.c === "\ufffc" && t.node.contains(n)));
   return j < 0 ? null : { text, i: j, before: false, more: all[j].node === n && n.nodeType === 3 ? Math.max(0, off - all[j].off - 1) : 0 };
 }
@@ -185,7 +193,7 @@ export function open(o: Parts) {
           for (let q = T.indexOf(w); q >= 0; q = T.indexOf(w, q + 1)) if (k < 0 || Math.abs(q + i - s - i) < Math.abs(k - i)) k = q + i - s;
           if (k >= 0) break;
         }
-        if (k >= 0) { const { node, off } = all[k]; return ed.go(ed.place(node, before ? off : node.nodeType === 3 ? Math.min(off + 1 + more, (node as Text).length) : 1)); }
+        if (k >= 0) { const { node, off } = all[k]; return ed.go(ed.place(node, before ? Math.max(0, off - more) : node.nodeType === 3 ? Math.min(off + 1 + more, (node as Text).length) : 1)); }
       }
       const p = pointAt(where.x, where.y);
       if (p && ed.c.contains(p[0])) ed.go(ed.place(...p)); else ed.focus("end");

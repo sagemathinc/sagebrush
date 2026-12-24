@@ -115,6 +115,18 @@ try {
     const t = (await node("a")).text; eq("clicked in the middle of the last word, under " + JSON.stringify(before.slice(0, 12)), t, before + "\n\nlaXst");
   }
   await one("~~~\nabc def\n~~~\n\nlast"); await twice(await word("abc")); await inNew(); await press("~X"); await sleep(30); eq("...in the code", /a[X]?b?X?c def/.test(await ev(() => document.querySelector(".board-editing .me pre").textContent)), true); await press("Escape"); await left();
+  // ...and at a word's edges, before and after a space, at a line's end: on the side of the space that was clicked
+  const at = async (w, side) => { const q = await word(w); await pg.mouse.click(side < 0 ? q.x + 0.6 : q.x + q.w - 0.6 + (side > 1 ? 1.4 : 0), q.y + q.h / 2, { clickCount: 2 }); await inNew(); await sleep(60); };
+  const S = "Buy apple today", cases = [[S, "Buy", -1, "XBuy apple today"], [S, "Buy", 1, "BuyX apple today"], [S, "apple", -1, "Buy Xapple today"], [S, "apple", 1, "Buy appleX today"], [S, "today", -1, "Buy apple Xtoday"], [S, "today", 1, "Buy apple todayX"],
+    ["one two\nthree four", "two", 1, "one twoX\nthree four"], ["one two\nthree four", "three", -1, "one two\nXthree four"], ["~~~\nabc\n~~~\n\n" + S, "apple", 1, "~~~\nabc\n~~~\n\nBuy appleX today"], ["~~~\nabc\n~~~\n\n" + S, "today", -1, "~~~\nabc\n~~~\n\nBuy apple Xtoday"],
+    ["- Buy apple\n- today now", "apple", 1, "- Buy appleX\n- today now"], ["Buy **apple** today", "apple", 2, /^Buy \*\*apple(X\*\*|\*\*X) today$/], ["Buy **apple** today", "today", -1, "Buy **apple** Xtoday"], ["Buy **apple** today", "Buy", 1, "BuyX **apple** today"],
+    ["~~~\nabc\n~~~\n\n**red** **blue**", "red", 2, /\*\*red(X\*\*|\*\*X) \*\*blue\*\*$/], ["~~~\nabc\n~~~\n\n**red** **blue**", "blue", -1, /\*\*red\*\* (X\*\*|\*\*X)blue\*\*$/]];
+  for (const [text, w, side, want] of cases) {
+    await one(text); await at(w, side); await press("~X", "Escape"); await left(); const t = (await node("a")).text;
+    eq(`clicked at the ${side < 0 ? "start" : "end"} of ${JSON.stringify(w)} in ${JSON.stringify(text)}`, want instanceof RegExp ? want.test(t) || t : t, want instanceof RegExp ? true : want);
+  }
+  await one("Buy apples today"); await at("apples", 1); await press("Backspace", "Escape"); await left(); eq("Backspace at a word's end takes its last letter", (await node("a")).text, S);
+  await one(S); await ev(() => { const b = window.board; b.setCamera({ z: 1.5, x: -60, y: -90 }); b.render(); return 1; }); await sleep(300); await at("apple", 1); await press("~s", "Escape"); await left(); eq("a word's end on a zoomed board", (await node("a")).text, "Buy apples today");
   // the source view: one text, its colored copy exactly under it
   await one("simple\n\n" + "some words ".repeat(12)); await twice(await word("simple")); await inNew(); await press("Control+Shift+m"); await sleep(80);
   eq("its source: one readable text, the caret at it", await ev(() => { const t = document.querySelector(".board-editing .me-rawt"), l = document.querySelector(".board-editing .me-rawh"), a = getComputedStyle(t), b = getComputedStyle(l), p = t.getBoundingClientRect(), q = l.getBoundingClientRect();
