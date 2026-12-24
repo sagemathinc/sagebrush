@@ -163,15 +163,6 @@ def _converted(P, x):
     return P(x)
 
 
-def _slice_entries(v, P, i, x):
-    """The entries x for the slice i of the vector v, over the ring of
-    polynomials P if v has one; as many as they replace."""
-    x = x if isinstance(x, (list, tuple)) else _bounded_list(x)
-    if len(x) != len(range(*i.indices(len(v)))):
-        raise IndexError("slice assignment would change dimension")
-    return x if P is None else [_converted(P, a) for a in x]
-
-
 def _vector_arguments(args):
     """vector's arguments with a degree after the ring, or with a dict of
     entries, as (ring, entries) or (entries,).

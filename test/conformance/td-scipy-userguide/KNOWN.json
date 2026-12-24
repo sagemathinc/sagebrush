@@ -95,18 +95,6 @@
         "warnings": []
       }
     },
-    "optimize-root": {
-      "reason": "Missing scipy.optimize.root.",
-      "observed": {
-        "error": {
-          "class": "ImportError",
-          "message": "cannot import name 'root' from 'scipy.optimize': scipy.optimize.root is not in Sagebrush yet (to find what is: sagebrush --search root --mode python, or the search box)",
-          "phase": "setup"
-        },
-        "id": "optimize-root",
-        "warnings": []
-      }
-    },
     "optimize-linprog-infeasible": {
       "reason": "Missing scipy.optimize.linprog.",
       "observed": {
