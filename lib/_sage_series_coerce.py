@@ -35,7 +35,10 @@ def _polynomials(P):
 
 
 def _vars(P):
-    """The variables of a polynomial ring or its fraction field, () for other rings."""
+    """The variables of a polynomial ring or its fraction field, or of a ring of series and its
+    coefficients, () for other rings."""
+    if _s._series_base(P):
+        return (P._name,) + _vars(P._base)
     return _s._names(P._R if _is_fraction_field(P) else P) if _polynomials(P) else ()
 
 
@@ -216,8 +219,10 @@ def common_ring(A, B, nested=False):
     """The common ring of two coefficient rings: QQ and RR meet in RR, QQ
     and ZZ['a'] in QQ['a'], QQ['a'] and QQ['b'] nowhere (None).  nested:
     for the coefficients of polynomials, which convert by no embedding."""
-    if A is B or A == B:
+    if _s._same_ring(A, B):
         return A
+    if _s._series_base(A) or _s._series_base(B):
+        return _common_series_ring(A, B)
     if _is_fraction_field(A) or _is_fraction_field(B):
         for P, C in ((A, B),) if _is_fraction_field(A) else ((B, A),):
             if C is _s._sa().QQ and P._R.base_ring() is _s._sa().ZZ:
@@ -277,6 +282,62 @@ def common_ring(A, B, nested=False):
     return A if T == A else B if T == B else T
 
 
+def coerces(A, B):
+    """Whether A is a coefficient ring that B contains, by the common ring of the two."""
+    try:
+        T = common_ring(A, B)
+    except (Undecided, NotImplementedError):
+        return False
+    return T is not None and _s._same_ring(T, B)
+
+
+def _series_over(P, base, laurent):
+    """The series ring P with other coefficients, a Laurent series ring if asked; P when it has them."""
+    if _s._same_ring(base, P._base) and laurent == P._laurent:
+        return P
+    return (_s.LaurentSeriesRing if laurent else _s.PowerSeriesRing)(base, P._name, P._dp, sparse=P._sparse)
+
+
+def _common_series_ring(A, B):
+    """common_ring where A or B is a ring of series: in the same variable, over the common ring of
+    the coefficients; a ring of numbers, or one in the coefficients' own variables, meets the
+    coefficients.  QQ[[s]] and RR meet in RR[[s]], QQ[[s]] and QQ['a'] nowhere.
+
+    EXAMPLES::
+
+        sage: S.<s> = QQ[[]]; R.<y> = PowerSeriesRing(S); f = R([s, 1], 3)
+        sage: f + 0.5, f*QQ['s'].gen(), f + 1/QQ['s'].gen()
+        (0.500000000000000 + 1.00000000000000*s + 1.00000000000000*y + O(y^3), s^2 + s*y + O(y^3), s^-1 + s + y + O(y^3))
+        sage: for g in (QQ['a'].gen(), PowerSeriesRing(QQ['a'], 'y')([QQ['a'].gen()])):
+        ....:     try: print(f + g)
+        ....:     except TypeError: print('TypeError')
+        TypeError
+        TypeError
+    """
+    if _s._series_base(A) and _s._series_base(B) and A._name == B._name:
+        if A._laurent == B._laurent:
+            T = common_ring(A._base, B._base)
+        else:
+            T = _laurent_common_ring(A._base, B._base) if A._laurent else _laurent_common_ring(B._base, A._base)
+        P = B if T is not None and _s._same_ring(T, B._base) else A
+        return None if T is None else _series_over(P, T, A._laurent or B._laurent)
+    for P, C in ((A, B), (B, A)):
+        if not _s._series_base(P):
+            continue
+        if _polynomials(C) and _vars(C) == (P._name,) and P._name not in _vars(P._base):
+            N = C._R if _is_fraction_field(C) else C
+            T = common_ring(P._base, N.base_ring())
+            if N is not C and T is not None:
+                T = _s._frac(T)
+                if _is_poly_ring(T):
+                    raise NotImplementedError("the fraction field of %s is not available in sagebrush yet" % (T,))
+            return None if T is None else _series_over(P, T, P._laurent or N is not C)
+        if set(_vars(C)) <= set(_vars(P._base)):
+            T = common_ring(P._base, C)
+            return None if T is None else _series_over(P, T, P._laurent)
+    return None
+
+
 def _laurent_common_ring(L, W):
     """The common ring for a Laurent series ring over L and a power series ring over W, as Sage's
     coercion finds it: with polynomials in L or W only when it is L, or the two have the same
@@ -288,7 +349,7 @@ def _laurent_common_ring(L, W):
         T = common_ring(L, W)
     except NotImplementedError:
         return None
-    return T if T == L else None
+    return T if T is not None and _s._same_ring(T, L) else None
 
 
 def _series_and_others(R, N):
@@ -330,7 +391,7 @@ def target(R, o):
             T = common_ring(B, P)
         elif _is_poly_ring(B) and _kind(B.base_ring()) != "inexact" and N is P and type(N).__name__ not in ("PolynomialRingInexact", "PolynomialRing_padic_"):
             raise Undecided  # (Series._poly_target)
-        elif _polynomials(B) and set(_s._names(N)) <= set(_vars(B)):
+        elif (_polynomials(B) or _s._series_base(B)) and set(_s._names(N)) <= set(_vars(B)):
             T = common_ring(B, P)  # (1/a times a series over QQ['a'] is over its fraction field)
         elif _s._names(N) == (R._name,) and type(N).__name__ != "MPolynomialRing_":
             if _s._is_padic(B) and _s._is_padic(N.base_ring()):
@@ -356,7 +417,7 @@ def target(R, o):
                 laurent = True
             elif laurent and _is_poly_ring(B) and T != B:
                 T = None
-        elif not _polynomials(B) and _kind(B) is None:
+        elif not _polynomials(B) and not _s._series_base(B) and _kind(B) is None:
             raise Undecided
         elif _series_and_others(R, N) and common_ring(B, N.base_ring()) is not None:
             raise NotImplementedError("polynomials over %s are not available in sagebrush yet" % (R,))
@@ -364,7 +425,7 @@ def target(R, o):
             T = None  # (another variable: x*y was x^2)
     if T is None:
         raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, P))
-    return B if T == B else T, laurent
+    return B if _s._same_ring(T, B) else T, laurent
 
 
 def scalar_kind(o, B):
@@ -423,7 +484,6 @@ def equal(f, o):
     if _s._is_padic(f._R._base) and isinstance(o, _s.Series) and _s._is_padic(o._R._base) and o._R._base.prime() != f._R._base.prime():
         return False
     try:
-        f._check_var(o, "==")
         if type(o).__name__ == "MPolynomial" and _series_and_others(f._R, o.parent()):
             return _equal_polynomial(f, o)
         lifted = f._lift_base(o, "+")

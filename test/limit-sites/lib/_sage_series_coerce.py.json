@@ -1,4 +1,9 @@
 {
+ "lib/_sage_series_coerce.py :: _common_series_ring :: raise NotImplementedError(\"the fraction field of %s is not available in sagebrush yet\" % (T,)) #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "a common ring that is a fraction field not available here: a missing feature, no size bound"
+ },
  "lib/_sage_series_coerce.py :: _differ :: except (TypeError, ValueError, ArithmeticError, AttributeError, NotImplementedError): #0": {
   "class": "none",
   "owner": "sage kernel",
@@ -38,6 +43,11 @@
   "class": "none",
   "owner": "sage kernel",
   "reason": "rational coefficients are tried in the other number field, else the error is raised again; refuses nothing for size"
+ },
+ "lib/_sage_series_coerce.py :: coerces :: except (Undecided, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "no common ring decided here: the ring is taken not to coerce, and the caller answers; refuses nothing for size"
  },
  "lib/_sage_series_coerce.py :: common_ring :: raise NotImplementedError(\"the fraction field of %s is not available in sagebrush yet\" % (T,)) #0": {
   "class": "coverage",
