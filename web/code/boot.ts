@@ -57,7 +57,9 @@ export async function codeBoot(ws: Workspace | null, open: (e: Entry, how: "here
   // (the page module, from the site's root, where this page is: a variable, so the bundler leaves it to the browser)
   const page = new URL("/sagebrush-code.js", location.href).href;
   // (a file opened from the page (a copy) is the code page's, the rest (a notebook, a board) the notebook page's)
-  const go = (e: Entry, how: "here" | "tab") => { if (e.kind !== "file") open(e, how); else g.__sbCode(e, how === "tab"); };
+  // (a .tex in the LaTeX editor where it is on (its hook, web/latex/boot.ts __sbTex, which leaves this page by its save
+  //  path, index.html __sbLeaveTo): a gallery's LaTeX copy, #18168)
+  const go = (e: Entry, how: "here" | "tab") => { if (e.kind !== "file") open(e, how); else if (!g.__sbTex?.(e, how === "tab")) g.__sbCode(e, how === "tab"); };
   await (await import(page)).mount(root, { ws, fid, open: go, openFiles: () => openFilesDialog(ws, go), examples: () => openGallery(ws, (e) => go(e, "here")), renderFileMenu, agent, navigate: (to: string) => navigate(to, true) });
   return true;
 }
