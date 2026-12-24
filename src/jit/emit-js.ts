@@ -405,7 +405,10 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
         return refuse(`np.${how} of an array of ${arr.el.rep}`);
       }
       case "tuple":
-        return [`${v} = [${a.map(x => isU(x) ? `[${name(x)}, ${tag(x)}]` : name(x)).join(", ")}];`];
+        if (!a.some(x => tyOf(x).k === "scalar" && /^f/.test((tyOf(x) as { rep: string }).rep)))
+          return [`${v} = [${a.map(x => isU(x) ? `[${name(x)}, ${tag(x)}]` : name(x)).join(", ")}];`];
+        // (an array that has held an object keeps a NaN's bits; one of nothing but floats need not)
+        return [`${v} = [${a.map(() => "null").join(", ")}];`, ...a.map((x, k) => `${v}[${k}] = ${isU(x) ? `[${name(x)}, ${tag(x)}]` : name(x)};`)];
       case "item":
         if (isU(i)) refuse("item with a union type");
         return [`${v} = ${name(a[0])}[${Number(i.imm)}];`];
@@ -608,12 +611,14 @@ export function invoke(comp: Compiled, args: any[], counters?: { bigints: number
   // (it can be undone after its last store: exactNaN, a check, wide.ts)
   if (start || counters?.exact) c.deep = true;
   try {
-    const { keys, run } = comp, xs: any[] = [];
+    // (the context first: an array of nothing but floats need not keep a NaN's bits)
+    const { keys, run } = comp, all: any[] = [c];
     for (let k = 0; k < keys.length; k++) {
       const x = args[k], key = keys[k];
-      xs.push(key === null ? unboxValue(comp.fn.params[k].ty!, x, comp.exactInts) : typeof x === "bigint" && comp.exactInts ? x : unbox(key, x));
+      all.push(key === null ? unboxValue(comp.fn.params[k].ty!, x, comp.exactInts) : typeof x === "bigint" && comp.exactInts ? x : unbox(key, x));
     }
-    const r = xs.length === 1 ? run(c, xs[0]) : xs.length === 2 ? run(c, xs[0], xs[1]) : run(c, ...xs);
+    const xs = all.length === 2 || all.length === 3 ? all : all.slice(1);
+    const r = all.length === 2 ? run(c, all[1]) : all.length === 3 ? run(c, all[1], all[2]) : run(c, ...xs);
     if (counters?.exact) exactNaN(comp.fn, r, c.rk, args);
     if (spec && !always.on && (c.bigints || start)) {
       const end = start && performance.now();
