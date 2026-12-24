@@ -108,7 +108,8 @@ class ArrayIter {
     return DONE;
   }
 }
-Ty.iteratorType("arrayiterator", ArrayIter).$module = "array";
+// (its module in the dict: the type itself stays immutable, as builtin types are)
+Ty.iteratorType("arrayiterator", ArrayIter).$dict.set("__module__", "array");
 
 export function arrayGetitem(o: PyArray, k: any): any {
   if (typeof k === "number" && k >= 0 && k < o.n && Number.isInteger(k)) return o.get(k);
