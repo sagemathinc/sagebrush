@@ -1977,6 +1977,12 @@ class Expression:
         v = _py_number(self._s)
         if isinstance(v, int):
             return v
+        if v is not None and _inexact(v):
+            # (SR(2.0) is 2, as in Sage)
+            try:
+                return __import__("sage_all")._int_value(v)
+            except (TypeError, ValueError, OverflowError):
+                pass
         raise TypeError("unable to convert %s to an integer" % self)
 
     def _rational_(self):
