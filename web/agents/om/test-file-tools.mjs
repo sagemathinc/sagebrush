@@ -168,7 +168,7 @@ const j = JSON.parse(M.now("/nb.ipynb"));
 ok(!r.isError && j.cells[2].source.join("") === "print(3)" && j.cells[1].outputs?.length === 1 && j.cells[1].id === "c1" && !j.cells[2].outputs?.length && j.metadata.kernelspec.name === "python3", "an edit of one code cell: written as the notebook's JSON, the unchanged cell's outputs kept, the changed one's dropped, its kernel kept", { r: r.text, cells: j.cells.map((c) => [c.id, c.outputs?.length]) });
 ok(/notebook_check/.test(r.text), "…and the agent is told to check it", r.text);
 r = await call("notebook_check", { path: "lite:/nb.ipynb" });
-ok(!r.isError && /3 cells \(1 Markdown, 2 code; code cells aren't run here\)/.test(r.text) && /cell 1 \(Markdown\): ok/.test(r.text) && /no problems found/.test(r.text), "notebook_check: a good notebook", r.text);
+ok(!r.isError && /3 cells \(1 Markdown, 2 code; code cells aren't run here, so its code is unchecked\)/.test(r.text) && /cell 1 \(Markdown\): ok/.test(r.text) && /no problems found/.test(r.text), "notebook_check: a good notebook", r.text);
 // (the lost escape: \f of \frac written through JSON as a form feed, the backslash gone)
 const bad = JSON.parse(M.now("/nb.ipynb")); bad.cells[0].source = ["Its rank $r$ and $\frac{N_p}{p}$ and \\n done."];
 M.theirs("/nb.ipynb", JSON.stringify(bad));
@@ -259,17 +259,17 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
   ok(!q.isError && tj.cells.length === 3 && tj.cells[0].source.join("") === "Write a cell like this:\n```{code-cell} python\nx = 1\n```\n+++\nDONE" && tj.cells[1].source.join("") === "<!-- sagebrush-output (read only):\nnot really an output\n-->\nstill mine" && tj.cells[2].source.join("") === "keep_me = 1" && tj.cells[2].outputs?.length === 1, "(i) the {code-cell} example stays in its Markdown cell, and (ii) the comment-like line and the code cell after it are kept, outputs too", { q: q.text, cells: tj.cells.map((c) => [c.cell_type, c.source.join("")]) });
   // (a Markdown cell with a fence left open: the plain form would read the code cell after it into it; refused, never
   //  cells lost)
-  const BC = stand("m2", { name: "lite2" }, { "/c.ipynb": NB2([{ cell_type: "markdown", id: "m1", metadata: {}, source: ["An open fence:\n", "```python\n", "x = 1"] }, { cell_type: "code", id: "c2", metadata: {}, source: ["y = 2"], outputs: [], execution_count: null }]) });
+  const BC = stand("m2", { name: "second" }, { "/c.ipynb": NB2([{ cell_type: "markdown", id: "m1", metadata: {}, source: ["An open fence:\n", "```python\n", "x = 1"] }, { cell_type: "code", id: "c2", metadata: {}, source: ["y = 2"], outputs: [], execution_count: null }]) });
   const TC = fileTools({ ...AS, locations: () => [BC], writeHosts: () => true });
-  q = await TC.call("read", { path: "lite2:/c.ipynb" });
+  q = await TC.call("read", { path: "second:/c.ipynb" });
   ok(q.isError && /can't be shown in the plain form/.test(q.text), "a notebook the plain form can't give back exactly: read refuses it, saying why", q.text);
-  q = await TC.call("edit", { path: "lite2:/c.ipynb", old_string: "y = 2", new_string: "y = 3", expected_revision: "sha256:" + (await sha(enc.encode(BC.now("/c.ipynb")))).slice(0, 16) });
+  q = await TC.call("edit", { path: "second:/c.ipynb", old_string: "y = 2", new_string: "y = 3", expected_revision: "sha256:" + (await sha(enc.encode(BC.now("/c.ipynb")))).slice(0, 16) });
   ok(q.isError && /can't be shown in the plain form/.test(q.text) && JSON.parse(BC.now("/c.ipynb")).cells.length === 2, "…and it's never changed through it", q.text);
   // (a code cell holding the read-only comment's start: escaped in a code cell too, so it's given back exactly)
-  const BK = stand("m3", { name: "lite3" }, { "/k.ipynb": NB2([{ cell_type: "code", id: "c1", metadata: {}, source: ["s = '''\n", "<!-- sagebrush-output\n", "-->\n", "'''"], outputs: [], execution_count: null }, { cell_type: "code", id: "c2", metadata: {}, source: ["y = 2"], outputs: [{ output_type: "stream", name: "stdout", text: ["2\n"] }], execution_count: 1 }]) });
+  const BK = stand("m3", { name: "third" }, { "/k.ipynb": NB2([{ cell_type: "code", id: "c1", metadata: {}, source: ["s = '''\n", "<!-- sagebrush-output\n", "-->\n", "'''"], outputs: [], execution_count: null }, { cell_type: "code", id: "c2", metadata: {}, source: ["y = 2"], outputs: [{ output_type: "stream", name: "stdout", text: ["2\n"] }], execution_count: 1 }]) });
   const TK = fileTools({ ...AS, locations: () => [BK], writeHosts: () => true });
-  q = await TK.call("read", { path: "lite3:/k.ipynb" });
-  q = await TK.call("edit", { path: "lite3:/k.ipynb", old_string: "s = ", new_string: "t = ", expected_revision: revOf(q.text) });
+  q = await TK.call("read", { path: "third:/k.ipynb" });
+  q = await TK.call("edit", { path: "third:/k.ipynb", old_string: "s = ", new_string: "t = ", expected_revision: revOf(q.text) });
   const kj = JSON.parse(BK.now("/k.ipynb"));
   ok(!q.isError && kj.cells.length === 2 && kj.cells[0].source.join("") === "t = '''\n<!-- sagebrush-output\n-->\n'''" && kj.cells[1].outputs.length === 1, "a code cell's line starting the read-only comment is escaped too: the cell and the one after it kept", { q: q.text, cells: kj.cells.map((c) => c.source.join("")) });
 }
@@ -1015,7 +1015,23 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
   const r = await t.call("notebook_check", { path: "browser:/n.ipynb" });
   ok(given.join("|") === "1/0|x = 2" && /2 cells \(0 Markdown, 2 code; code cells run on a copy: 1 failed\)/.test(r.text) && /code cell 1: ZeroDivisionError: division by zero/.test(r.text) && L.now("/n.ipynb") === NB, "N2: notebook_check runs the code cells in order and says which failed; the notebook unchanged", r.text);
   const none = await fileTools({ ...AS, locations: () => [L], runCells: async () => null }).call("notebook_check", { path: "browser:/n.ipynb" });
-  ok(/code cells aren't run here/.test(none.text), "N2: a runner that can't run here: said so", none.text);
+  ok(/code cells aren't run here, so its code is unchecked/.test(none.text), "N2: a runner that can't run here: said so", none.text);
+  // (a notebook set to another runtime: never run in Sagebrush's Python, and the answer says why)
+  given.length = 0;
+  const C = stand("c", { name: "browser" }, { "/c.ipynb": JSON.stringify({ ...JSON.parse(NB), metadata: { kernelspec: { name: "python3", language: "python" }, sagebrush: { mode: "cpython" } } }) }, { kind: "browser" });
+  const std = await fileTools({ ...AS, locations: () => [C], runCells: async (cells) => { given.push(...cells); return cells.map(() => ({ ok: true })); } }).call("notebook_check", { path: "browser:/c.ipynb" });
+  ok(!given.length && /code cells NOT run: the notebook is set to standard Python \(CPython\).*unchecked/.test(std.text), "N2: a notebook set to standard Python: not run, and why", std.text);
+}
+// volumes names the places this chat may not read, and how the person opens them to it
+{
+  const L = stand("b", { name: "browser" }, {}, { kind: "browser" });
+  const v = (closed) => fileTools({ ...AS, locations: () => [L], closed }).call("volumes", {}).then((r) => r.text);
+  const shut = await v(() => ({ labels: ["lite", "My \"x\"\nfiles"], how: "The person can." }));
+  ok(/\nNot open to this chat: "lite", .*\. The person can\.$/.test(shut) && shut.split("\n").filter((l) => /^Not open/.test(l)).length === 1 && !/\nfiles/.test(shut), "volumes: the places not open to this chat, on one line", shut);
+  // (the characters that break a line though JSON leaves them as they are)
+  const seps = await v(() => ({ labels: ["A\u2028B", "A\u2029B", "A\u0085B"], how: "The person can." }));
+  ok(seps.endsWith('\nNot open to this chat: "A\\u2028B", "A\\u2029B", "A\\u0085B". The person can.') && !/[\u0085\u2028\u2029]/.test(seps), "volumes: a label with a Unicode line separator stays on that line, the separator escaped", seps);
+  ok(!/Not open/.test(await v(() => ({ labels: [], how: "x" }))) && !/Not open/.test(await v(undefined)), "volumes: nothing said where nothing is closed");
 }
 
 console.log(`\n${checks - fails}/${checks} passed`);

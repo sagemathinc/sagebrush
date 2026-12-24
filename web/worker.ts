@@ -64,7 +64,7 @@ wasmAsset("SKLTREE", __SB_SKLTREE_HASH__);
 // (the build's id, version and notices; the library itself is fetched in
 // chunks, web/lib-lazy.ts, which must come before src/compile)
 import "../build/cli/lib-meta.gen.js";
-import { onChunkInstalled, onOfflineMissing, prefetchMode } from "./lib-lazy";
+import { chunkUrls, onChunkInstalled, onOfflineMissing, prefetchFiles, prefetchMode } from "./lib-lazy";
 import { fetchMoving } from "./stall-fetch.js";
 import { __hooks, load as loadFiles, mount, mediate, put as putFile, scratch, setWritable, startIn } from "./shims/fs";
 import { relayChannel } from "./file-relay";
@@ -236,10 +236,10 @@ const BROKERED = !!(globalThis as any).__SB_BROKERED__;
 let brokerSet: () => void = () => {};
 const brokered = new Promise<void>((r) => (brokerSet = r));
 let ctrl: Int32Array | null = null, chunk: Uint8Array | null = null;
-let viaBroker: ((url: string) => Uint8Array) | null = null;
-function fetchSync(url: string): Uint8Array {
+let viaBroker: ((url: string, again?: boolean) => Uint8Array) | null = null;
+function fetchSync(url: string, again = false): Uint8Array {
   if (!viaBroker) throw new Error("no broker");
-  return viaBroker(url);
+  return viaBroker(url, again);
 }
 function setBroker(b: { ctrl: SharedArrayBuffer; data: SharedArrayBuffer }) {
   ctrl = new Int32Array(b.ctrl);
@@ -426,6 +426,16 @@ self.onmessage = async (ev: MessageEvent) => {
         return postMessage({ id: m.id, done: true, ms: 0, error: true });
       }
     } else p.catch(() => {});
+  }
+  if (m.warm !== undefined && m.ahead === true && mode) {
+    // (the page is idle: the next module's files are fetched in one request and imported in the next, so a cell run
+    // meanwhile goes first; without them nothing is imported here, never by the import's own synchronous fetch. In the
+    // runner a fetch holds this worker, so the page is told the files first, `need`, and has them when it asks again,
+    // `got`: web/notebook/runner-worker.js early)
+    const need = BROKERED && m.got !== true ? chunkUrls(session.aheadFiles(mode)) : [];
+    if (need.length) return postMessage({ id: m.id, warmed: mode, ahead: 1, need, mode, modeReady: true });
+    const got = await prefetchFiles(session.aheadFiles(mode), fetchBytes);
+    if (got !== "here") return postMessage({ id: m.id, warmed: got === "fetched" ? mode : null, ahead: got === "fetched" ? 1 : 0, mode, modeReady: true });
   }
   if (m.code !== undefined) {
     // (inside a project, its folders can change between runs, elsewhere: the import search lists them again)

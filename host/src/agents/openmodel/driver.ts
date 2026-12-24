@@ -27,6 +27,8 @@ export type OpenModelOptions = {
   dir(chat: string): string;
   /** the conversation's tools for a model (strict or not; the reaches the person allowed it), and what it's told of them */
   tools(chat: string, strict: boolean, m: ModelEntry): { tools: Tools; specs: ToolSpec[] };
+  /** the kept session was cut to its latest part: `left`, what the next turn starts from */
+  onTrim?: (chat: string, left: string) => void;
   /** the host's standing instructions to its agents, or what makes them for a model with these tools */
   standing: string | ((tools: ReadonlySet<string>) => string);
   hostName: string;
@@ -127,8 +129,10 @@ export class OpenModelDriver {
     const f = this.file(chat), tmp = `${f}.${process.pid}.part`;
     mkdirSync(join(this.o.dir(chat), "agent"), { recursive: true, mode: 0o700 });
     // (scrubbed of keys as everything shown is: what it keeps is what a later model is given)
-    writeFileSync(tmp, this.scrub(JSON.stringify({ v: SESSION_FORMAT, model, messages: trimSession(messages) })), { mode: 0o600 });
+    const kept = trimSession(messages);
+    writeFileSync(tmp, this.scrub(JSON.stringify({ v: SESSION_FORMAT, model, messages: kept })), { mode: 0o600 });
     renameSync(tmp, f);
+    if (kept !== messages) try { this.o.onTrim?.(chat, JSON.stringify(kept)); } catch {}
   }
   private scrub(s: string) { return scrub(s, [...this.o.models.keys(), ...(this.o.secrets?.() ?? [])]); }
 
@@ -145,7 +149,7 @@ export class OpenModelDriver {
     for (const t of [...this.live]) { t.dropped = true; t.ac.abort(); t.end("interrupted"); }
   }
 
-  turn(chat: string, turnId: string, prompt: string, emit0: Emit, _account?: unknown, _anew?: () => string): Turn {
+  turn(chat: string, turnId: string, prompt: string, emit0: Emit, _account?: unknown, _anew?: () => string, handing?: () => void): Turn {
     const ac = new AbortController();
     const steers: Steer[] = [];
     let finish!: (o: string) => void, began = false;
@@ -178,7 +182,7 @@ export class OpenModelDriver {
       began = true;
       emit({ type: "turn_started" });
       this.unwinding.add(t);
-      void this.run(chat, turnId, prompt, emit, t, steers, this.o.opts(chat).model).catch((e) => t.end("error", "open_model", errText(e))).finally(() => { this.unwinding.delete(t); freeSlot(); });
+      void this.run(chat, turnId, prompt, emit, t, steers, this.o.opts(chat).model, handing).catch((e) => t.end("error", "open_model", errText(e))).finally(() => { this.unwinding.delete(t); freeSlot(); });
     };
     if (before) void before.then(begin, begin); else begin();
     return {
@@ -192,7 +196,7 @@ export class OpenModelDriver {
     };
   }
 
-  private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: Steer[], modelId?: string): Promise<void> {
+  private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: Steer[], modelId?: string, handing?: () => void): Promise<void> {
     // (steers taken into the next request: the model has them once it answers that one)
     let went: Steer[] = [];
     const take = () => { const l = steers.splice(0); went.push(...l); return l.map((x) => x.text); };
@@ -246,6 +250,7 @@ export class OpenModelDriver {
     // (the web search allowance is the turn's, whatever runs it takes)
     spec.webTurn();
     let text = handover + prompt;
+    handing?.();
     try {
       for (;;) {
         runs++;
