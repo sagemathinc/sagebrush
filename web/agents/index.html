@@ -272,8 +272,10 @@
   /* (its Copy and Remember in a line of their own under it: over it they hid a short message's words. The line is the
      message's own space, so the pointer on its way there doesn't leave it; and where they always show, they stay clear
      of the answer's Copy) */
-  .user:has(> .copy-msg) { padding-bottom: 24px; margin-bottom: 0; }
-  .user > .copy-msg { top: auto; bottom: 0; }
+  .user:has(> .copy-msg) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; justify-items: end; margin-bottom: 0; }
+  .user > * { grid-column: 1 / -1; }
+  .user > .copy-msg { position: static; grid-column: 3; order: 2; margin: 3px 0 0 6px; }
+  .user > .remember-msg { grid-column: 2; order: 1; }
   @media (hover: none) { .user:has(> .copy-msg) { margin-bottom: 6px; } }
   .user.note .bubble { background: transparent; border: 1px dashed #c9c5b8; }
   .user.queued .bubble { opacity: .75; }
@@ -884,7 +886,6 @@
   #activity-strip { display: flex; align-items: center; gap: 10px; max-width: 760px; margin: 0 auto 8px; padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 14px; }
   #activity-strip > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   #activity-strip > button { flex: none; font: inherit; font-size: 13px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; cursor: pointer; }
-  .remember-msg { right: 52px; } .user:hover > .remember-msg { opacity: 1; }
   #activity-btn:focus-visible, #activity-strip > button:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
 </style>
 </head>

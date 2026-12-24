@@ -204,18 +204,28 @@ try {
 
   // ---- one of their messages
   await seen(`!!document.querySelector("#log .user .remember-msg")`);
-  // (whether its buttons show, and lie over its words, each other, or the answer's Copy)
-  const places = () => ev(`(() => { const u = document.querySelector("#log .user"), b = [...u.querySelectorAll(":scope > .copy-msg")], r = (e) => e.getBoundingClientRect(), over = (x, y) => r(x).left < r(y).right && r(y).left < r(x).right && r(x).top < r(y).bottom && r(y).top < r(x).bottom; return { n: b.length, shown: b.every((x) => getComputedStyle(x).opacity > 0.7), over: b.some((x) => over(x, u.querySelector(".bubble")) || over(x, document.querySelector("#log .turn > .copy-msg"))) || over(b[0], b[1]) }; })()`);
+  // (whether its buttons show, and lie over anything else of it, each other, or the answer's Copy)
+  const places = (first = 'document.querySelector("#log .user")') => ev(`(() => { const u = ${first}, b = [...u.querySelectorAll(":scope > .copy-msg")], r = (e) => e.getBoundingClientRect(), over = (x, y) => r(x).left < r(y).right && r(y).left < r(x).right && r(x).top < r(y).bottom && r(y).top < r(x).bottom, rest = [...u.children].filter((x) => !b.includes(x)); return { n: b.length, rest: rest.length, shown: b.map((x) => Number(getComputedStyle(x).opacity)), over: b.some((x) => rest.concat(...document.querySelectorAll("#log .turn > .copy-msg")).some((y) => over(x, y))) || over(b[0], b[1]) }; })()`);
   const point = async (q) => { const p = await at(q); await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p[0], y: p[1] }); };
-  await point("#log .user .bubble"); await sleep(100);
-  const beside = await places(); await point("#log .user .remember-msg");
-  ok("M-place", beside.n === 2 && beside.shown && !beside.over && (await places()).shown, "the pointer on a short message: Remember and Copy cover none of its words, and stay as it goes to them", beside);
+  // (headless Chromium is a touch screen to CSS, (hover: none): those rules are off while the mouse's are checked)
+  const noTouch = (on) => ev(`(() => { let n = 0; for (const x of document.styleSheets) for (const r of x.cssRules) if (r instanceof CSSMediaRule && /copy-msg/.test(r.cssText) && (${on} ? /hover: none/.test(r.media.mediaText) : r.media.mediaText === "not all")) { r.media.mediaText = ${on} ? "not all" : "(hover: none)"; n++; } return n; })()`);
+  // (as with a browser's smallest font set to so much)
+  const fonts = (px) => ev(`(() => { document.getElementById("big-fonts")?.remove(); if (${px}) { const s = document.createElement("style"); s.id = "big-fonts"; s.textContent = "#log * { font-size: ${px}px !important; }"; document.head.append(s); } return true; })()`);
+  const off = await noTouch(true); await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 }); await sleep(100);
+  const away = await places(); await point("#log .user .bubble"); await sleep(100);
+  const beside = await places(); await point("#log .user .remember-msg"); await sleep(100);
+  const there = await places();
+  ok("M-place", off > 0 && away.shown.join() === "0,0" && beside.shown.join() === "1,1" && !beside.over && there.shown.join() === "1,1", "the pointer on a short message: Remember and Copy show, cover none of its words, and stay as it goes to them", [off, away, beside, there]);
   await shot("remember-place");
-  await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 }); await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 2, mobile: true }); await sleep(300);
-  const touch = await places();
-  ok("M-place-phone", await ev(`matchMedia("(hover: none)").matches`) && touch.shown && !touch.over, "on a phone, where they always show, neither", touch);
+  await fonts(24); const big = await places(); await fonts(0);
+  ok("M-place-fonts", big.n === 2 && !big.over, "nor with larger letters", big);
+  await noTouch(false);
+  const phone = async (on) => { await send("Emulation.setTouchEmulationEnabled", on ? { enabled: true, maxTouchPoints: 1 } : { enabled: false }); if (on) await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 2, mobile: true }); else await wide(); await sleep(300); };
+  await phone(true);
+  const touch = await places(); await fonts(20); const touch20 = await places(); await fonts(24); const touch24 = await places(); await fonts(0);
+  ok("M-place-phone", await ev(`matchMedia("(hover: none)").matches`) && [touch, touch20, touch24].every((x) => x.n === 2 && x.shown.every((o) => o > 0.7) && !x.over), "on a phone, where they always show, neither, with larger letters too", [touch, touch20, touch24]);
   await shot("remember-phone", 390, 780, true);
-  await send("Emulation.setTouchEmulationEnabled", { enabled: false }); await wide(); await sleep(200);
+  await phone(false);
   await mouse("#log .user .remember-msg");
   ok("M-remember", await seen(`document.querySelector(${JSON.stringify(key("line new"))})?.value === "echo hello"`), "Remember on a message: its words are ready to keep", await body());
   await ev(`(() => { const e = document.querySelector(${JSON.stringify(key("line new"))}); e.focus(); e.select(); })()`); await send("Input.insertText", { text: "Say hello first" });
@@ -336,6 +346,9 @@ try {
     for (let i = 0; i < 200 && H.chats.get(helper.id).running; i++) await sleep(50);
     await say("slow keep just these words"); await sleep(300); await say("and never on a Sunday", true);
     ok("M-steer", await seen(`!!${mine("never on a Sunday")}?.closest(".inline-steer")`), "one said while a turn runs has Remember too", await text("#log"));
+    // (what became of it is said under it, and its buttons are under that)
+    await phone(true); const said1 = await places(`${mine("never on a Sunday")}.closest(".user")`); await fonts(24); const said2 = await places(`${mine("never on a Sunday")}.closest(".user")`); await shot("remember-steer", 390, 780, true); await fonts(0); await phone(false);
+    ok("M-place-steer", [said1, said2].every((x) => x.n === 2 && x.rest === 2 && !x.over), "its buttons leave what became of it readable, with larger letters too", [said1, said2]);
     await ev(`(() => { const t = ${mine("just these")}.closest(".user").querySelector(".bubble"), w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT).nextNode(), r = document.createRange(), i = w.data.indexOf("just"); r.setStart(w, i); r.setEnd(w, i + 4); getSelection().removeAllRanges(); getSelection().addRange(r); ${mine("just these")}.focus(); })()`);
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
     ok("M-key", await seen(`document.querySelector(${JSON.stringify(key("line new"))})?.value === "just"`), "Remember pressed from the keyboard: the part selected", await value("line new"));
