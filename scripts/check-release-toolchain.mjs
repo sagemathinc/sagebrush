@@ -189,10 +189,12 @@ export const STEP_REVIEWED = {
     "the cloud-prod.yml deploy, cf deploy of the site and files Workers: set -o pipefail, a for loop, echo to $RUNNER_TEMP/step, rm/mkdir/cp of the artifact's output into each Worker's .cloudflare, npx cf deploy --prebuilt (the lockfile's cf) logged to $RUNNER_TEMP, node deploy/scan-log.mjs, tail",
   "f538f1cac39a5e68560427ded42ff0e5ad56c3d57e03312d82d482466ab77282":
     "the cloud-prod.yml deploy, verify: echo to $RUNNER_TEMP/step, sleep, node deploy/prod.mjs verify (GETs of PROD)",
-  "459bfa399124290ef14f32dd87f8a416d7214a1af458d3f6ba101467f358c34d":
-    "the cloud-prod.yml deploy, the success record: echo to $RUNNER_TEMP/step, node deploy/prod.mjs payload to $RUNNER_TEMP/payload.json, record.mjs success",
-  "8e02c5c0a8a02883c6555b2c6666a9f3ac6fc449429b2587735927edcd508e19":
-    "the cloud-prod.yml deploy, the failure record: cat in $( ), node deploy/prod.mjs failure to $RUNNER_TEMP/payload.json, record.mjs failure, issue.mjs",
+  "6e7dc3c303d8c0986e2d0831bbb8c53fa4e9a69996e84786ff8798c5f256bfef":
+    "the cloud-prod.yml deploy, the success record: echo to $RUNNER_TEMP/step, node deploy/prod.mjs payload to $RUNNER_TEMP/payload.json, record.mjs success, echo to $RUNNER_TEMP/step again",
+  "e3b81087e6f7ecfea9989159485b407e4ade5aa87ed59372ddbf0d87bfe6905d":
+    "the cloud-prod.yml deploy, the site's list of deploys: node deploy/site-changes.mjs prod (GETs of GitHub's API, SQL to PROD's D1 over Cloudflare's; installs and runs nothing)",
+  "14129e456cf2cf665c57123605647bf7287bb78ed19abb70afadfef9a6a9ea04":
+    "the cloud-prod.yml deploy, the failure record: cat in $( ), [ ] to exit 0 once the deploy is recorded, node deploy/prod.mjs failure to $RUNNER_TEMP/payload.json, record.mjs failure, issue.mjs",
 };
 // commands that neither run another program nor fetch or write anything, nor change the shell's own state or the
 // clock, nor hand off to a pager or helper (date, which can set the clock, and diff, whose --paginate runs pr, are
@@ -235,7 +237,7 @@ export const ENV_REVIEWED = {
   RECORD_ENV: "the deployment environment record.mjs writes to (prod-site in cloud-prod.yml)",
   COMMIT: "the cloud-prod.yml: the commit promoted, read by its own steps; the D1 migrations steps (both workflows): the commit deployed, named in the refusal when d1-migrate.mjs is missing",
   DEV_RUN: "the cloud-prod.yml: DEV's deploy run that built the artifact, read by its own steps",
-  CLOUDFLARE_API_TOKEN: "the cf CLI's and dev-state.mjs's Cloudflare credential (the Environment's Worker token; PROD's D1 token in cloud-prod.yml's D1 migrations step)",
+  CLOUDFLARE_API_TOKEN: "the cf CLI's and dev-state.mjs's Cloudflare credential (the Environment's Worker token; PROD's D1 token in cloud-prod.yml's D1 migrations step and its list of deploys)",
   CLOUDFLARE_ACCOUNT_ID: "the cf CLI's and dev-state.mjs's Cloudflare account",
   DEV_AUTH_TOKEN: "a DEV Worker secret: write-secrets.mjs puts it in cf's --secrets-file; the DEV size probe and purge canary sign in with it",
   SESSION_KEY: "a DEV Worker secret, read by write-secrets.mjs",
