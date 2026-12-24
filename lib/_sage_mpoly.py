@@ -4835,7 +4835,16 @@ class _FractionField:
         """
         R = self._R
         if isinstance(num, MFraction) and den is None:
-            return num
+            S = num._num._ring
+            if S is R or S == R:
+                return num
+            try:
+                n, d = R(num._num), R(num._den)
+            except (TypeError, ValueError):
+                return num  # (x/2 over QQ into Frac(ZZ[x, y]))
+            if not d:
+                raise ZeroDivisionError("the denominator of %r is zero in %r" % (num, self))
+            return MFraction(n, d)
         # an explicit conversion, as R(f): F(x, z) is z/z for x in ZZ[x, y]
         # and F = Frac(QQ[z, x]), as in Sage (a polynomial of another ring
         # was kept with its exponents unconverted; arithmetic, x/z, converts

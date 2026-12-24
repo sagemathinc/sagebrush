@@ -75,3 +75,25 @@ for f in (lambda: matrix([[1/z, 1], [1, z]]).echelon_form(), lambda: matrix([[z,
           lambda: block_matrix([[matrix([[G]]), matrix([[PowerSeriesRing(QQ, 't').gen()]])]]), lambda: matrix([[G]]).stack(matrix([[W]])), lambda: block_matrix([[matrix([[x]]), Frac(QQ['x'])(1/x)]]), lambda: block_diagonal_matrix(*[matrix([[z]])]*4)):
     print(shown(f))
 print(block_matrix([[matrix([[x]]), W]]), block_diagonal_matrix(matrix([[W]]), matrix([[x]])).list())
+# an entry that is set is converted into the matrix's ring, or refused: the ring stays
+R = QQ['x']; x = R.gen(); Q2 = QQ['X,Y']; X, Y = Q2.gens(); F = GF(5)['x,y']; kx = K['x'].gen(); U, V = K['X,Y'].gens()
+for M in (lambda: matrix(R, [[0, x], [x, x]]), lambda: matrix(R, [[0, 1], [1, 1]]), lambda: zero_matrix(R, 2), lambda: matrix(ZZ['x'], [[0, 1], [1, 2]]), lambda: matrix(Q2, [[X, Y], [1, X]]), lambda: identity_matrix(F, 2), lambda: matrix(Frac(R), [[1/x, 1], [1, x]]), lambda: A.change_ring(R)):
+    for v in (QQ['y'].gen(), x, ZZ['x'].gen(), 3, 1/2, K(2), 1.5, SR(2), pi, I, 1/x, a):
+        def assigned():
+            N = M(); N[0, 0] = v
+            return N
+        print(shown(assigned))
+def ranked():
+    N = matrix(R, [[0, x], [x, x]]); N[0, 0] = QQ['y'].gen()
+    return N.base_ring() == R, N.det(), N.rank()
+print(ranked())
+# polynomials beside SR, numbers of a fixed precision and AA; K[x] to QQ[x]; fractions over GF(5) beside a rational number
+S = matrix(SR, [[1, 2], [0, 1]]); m = matrix([[U, 1], [2, U + 1]]); w5 = Frac(GF(5)['x'])(1); P.<S1,S2> = SR[]; p, q = QQ['p,q'].gens(); r2 = AA(2).sqrt()
+for f in (lambda: S + m, lambda: m - S, lambda: m*S, lambda: S*vector([U, 1]), lambda: S.solve_right(vector([U, 1])), lambda: S.solve_right(m), lambda: S.augment(m), lambda: S*matrix([[1/X, 1], [1, X]]),
+          lambda: matrix([[kx, kx^2], [1, kx]]).change_ring(R), lambda: matrix([[kx, 1/kx]]).change_ring(Frac(R)), lambda: matrix([[a*kx, 1]]).change_ring(R), lambda: matrix([[1/X, 1]]).change_ring(Frac(K['X,Y'])),
+          lambda: matrix([[w5, QQ(2)]]), lambda: matrix([[S1, S2]]), lambda: matrix([[p, q], [1, 2]])*r2, lambda: r2*matrix([[p, q], [1, 2]]), lambda: matrix(R, 0, 2, []).transpose()):
+    print(shown(f))
+for B in (vector(RDF, [2, 1]), vector(RR, [2, 1]), vector(AA, [2, 1])):
+    s = matrix([[X, 1], [0, 1]]).solve_right(B)
+    print(s[0].numerator()/s[0].denominator() == 1/X if B.base_ring() is AA else len(s), s[1])
+print([bool(v == I) for v in (U, p, p + 2, p - p, kx)], [bool(I == v) for v in (U, p)], p + 2 != I, bool(K(2)*U^0 == SR(2)))

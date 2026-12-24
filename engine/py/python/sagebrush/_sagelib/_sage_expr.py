@@ -1145,6 +1145,13 @@ class Expression:
         return r
 
     # --- relations: x == 2 is an equation; bool() decides it
+    def _is_constant_of(self, p):
+        """Whether the polynomial p is a constant equal to this a + b*I."""
+        if type(p).__name__ != "MPolynomial" or p.degree() > 0:
+            return False
+        c = p.constant_coefficient()
+        return type(c).__name__ == "NumberFieldElement" and bool(c == self)
+
     def _rel(self, op, other, left=False):
         """The relation self op other (other op self if left)."""
         if op not in ("==", "!=") and _algebraic(other) and (not other._is_real() or _nonreal_algebraic(self)):
@@ -1158,8 +1165,10 @@ class Expression:
             c = _cc_of_nonreal_number(self)
             if c is not None:
                 return (c == complex(other)) == (op == "==")
-        if op in ("==", "!=") and type(other).__name__ == "Polynomial_ff" and other._over_residues():
-            return op == "!="
+        if op in ("==", "!=") and (type(other).__name__ == "Polynomial_ff" and other._over_residues()
+                                   or type(other).__name__ == "MPolynomial" and self._s[:1] == "z"):
+            # (a + b*I is no polynomial over QQ; it is a constant one over a field with it)
+            return self._is_constant_of(other) == (op == "==")
         try:
             o = _to_s(other)
         except NotImplementedError:
@@ -1173,7 +1182,7 @@ class Expression:
             # An element of a number field without an embedding is not in SR,
             # nor is a polynomial or a fraction over a ring where 1 + ... + 1 = 0.
             if op in ("==", "!=") and (hasattr(other, "_K") or getattr(other, "_sb_ring_element", False)
-                                       and other.parent().characteristic()):
+                                       and (other.parent().characteristic() or type(other).__name__ in ("MPolynomial", "MFraction"))):
                 return op == "!="
             raise
         if o is None:
@@ -3716,6 +3725,16 @@ class _SymbolicRing:
 
     def __contains__(self, x):
         return _member(self, x)
+
+    def characteristic(self):
+        """0.
+
+        EXAMPLES::
+
+            sage: SR.characteristic()
+            0
+        """
+        return _sa().Integer(0) if "_sa" in globals() else 0
 
     def is_integral_domain(self, proof=True):
         """Whether SR is a domain.

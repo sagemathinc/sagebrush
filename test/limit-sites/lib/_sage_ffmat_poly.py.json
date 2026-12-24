@@ -147,5 +147,20 @@
   "class": "coverage",
   "owner": "matrices over polynomial rings",
   "reason": "the solution over the fraction field isn't in lowest terms, so whether it is in the ring isn't known"
+ },
+ "lib/_sage_ffmat_poly.py :: _meeting :: except NotImplementedError: #1": {
+  "class": "coverage",
+  "owner": "matrices over polynomial rings",
+  "reason": "the fractions of polynomials over RDF or CDF are not a ring here: the entries' own operations answer, or refuse by name"
+ },
+ "lib/_sage_ffmat_poly.py :: _met :: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "matrices over polynomial rings",
+  "reason": "where the entries' products with an algebraic number are not known, the caller refuses the pair as before"
+ },
+ "lib/_sage_ffmat_poly.py :: _numeric_solve :: raise NotImplementedError(\"solving a system over %r and %r is not available in sagebrush yet\" % (M.base_ring(), B)) #0": {
+  "class": "coverage",
+  "owner": "matrices over polynomial rings",
+  "reason": "elimination over the fractions of polynomials with irrational algebraic coefficients is not implemented"
  }
 }

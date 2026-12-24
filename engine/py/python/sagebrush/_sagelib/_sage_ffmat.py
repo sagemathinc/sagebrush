@@ -2866,7 +2866,14 @@ class FFMatrix:
     def _entry(self, x):
         if x is None and isinstance(self._base, (_ff.IntegerModRing_, _ff.FiniteField_ext)):
             return self._base(0)
-        return self._base(x)
+        try:
+            return self._base(x)
+        except TypeError:
+            if isinstance(x, str) or not _has_variables(self._base) or _characteristic(self._base):
+                raise
+            # (K(2), AA(2) and a constant polynomial of another ring are numbers of the base ring here)
+            from _sage_ffmat_poly import _over_polynomials
+            return self._base(_over_polynomials(self._base, [[x]], 1)._rows[0][0])
 
     def set_immutable(self):
         """Make the matrix immutable (an entry can no longer be set), as Sage's.
@@ -3843,6 +3850,16 @@ class FFMatrix:
         if not extend and _has_variables(self._base) and (isinstance(b, (FFMatrix, Matrix)) or _vec_base(b) is not None) and not _poly_fraction(self._base):
             from _sage_ffmat_poly import _solve_in_ring
             return _solve_in_ring(self, b, check)
+        from _sage_matrix import _of_polynomials
+        if (isinstance(b, Matrix) or type(b).__name__ == "Vector") and b.base_ring() is _sa().SR and not _of_polynomials(b) and _has_variables(self._base) and not _characteristic(self._base):
+            from _sage_ffmat_poly import _symbolic
+            return _symbolic(self).solve_right(_symbolic(b), check)
+        if (_qq_mpoly(self._base) or _poly_fraction(self._base) and _qq_mpoly(self._base.ring())) and (
+                isinstance(b, (FFMatrix, Matrix)) or _vec_base(b) is not None or type(b).__name__ == "Vector") and _ring_class(b.base_ring()) in ("num", "AA", "QQbar"):
+            from _sage_ffmat_poly import _numeric_solve
+            X = _numeric_solve(self, b, check)
+            if X is not None:
+                return X
         if _prime_poly(self._base) or _poly_fraction(self._base):
             from _sage_ffmat_poly import _check_poly_rhs, _poly_solve_right
             _check_poly_rhs(self, b)

@@ -300,6 +300,39 @@ def _constant_solve(M, b, check=True):
     return _held_vector(P, [r[0] for r in X]) if vector else _held(P, X, len(rhs[0]))
 
 
+def _symbolic(z):
+    """The matrix or vector z over SR."""
+    from _sage_matrix import Matrix
+    SR = _sa().SR
+    if hasattr(z, "_rows"):
+        return Matrix(SR, [[SR(x) for x in r] for r in z._rows], z.ncols())
+    return _held_vector(SR, [SR(x) for x in z])
+
+
+def _numeric_solve(M, b, check):
+    """M x = b for M over QQ[x, y, ...] or its fractions and b over RR, CC, RDF, CDF, AA or QQbar: by the symbolic
+    elimination, or over QQ for algebraic numbers that are rational.  None where the two don't meet.
+
+    EXAMPLES::
+
+        sage: X, Y = QQ['x,y'].gens(); M = matrix([[X, 1], [0, 1]])
+        sage: M.solve_right(vector(AA, [2, 1])), M.solve_right(vector(QQ, [2, 1]))
+        ((1/x, 1), (1/x, 1))
+    """
+    import _sage_qqbar as qb
+    from _sage_matrix import _inexact_parent
+    sa, B = _sa(), b.base_ring()
+    if B in (qb.AA, qb.QQbar):
+        rows = b._rows if hasattr(b, "_rows") else [list(b)]
+        if not all(isinstance(x, (int, _F)) or x._is_rational() for r in rows for x in r):
+            raise NotImplementedError("solving a system over %r and %r is not available in sagebrush yet" % (M.base_ring(), B))
+        rows = [[sa.QQ(x) for x in r] for r in rows]
+        return M.solve_right(sa.matrix(sa.QQ, len(rows), b.ncols(), [x for r in rows for x in r]) if hasattr(b, "_rows") else sa.vector(sa.QQ, rows[0]), check)
+    if B is sa.SR or _inexact_parent(B(0)) is None:
+        return None
+    return _symbolic(M).solve_right(_symbolic(b), check)
+
+
 def _refuse_unrelated(M, b):
     """Sage's TypeError when the polynomials in M and in the right side b are of rings that don't meet (QQ[z] and
     QQ[x, y]): the symbolic elimination joined them."""
@@ -345,7 +378,9 @@ def _solve_in_ring(M, b, check=True, P=None):
         P = met[0]
         if S is sa.SR:
             return M.solve_right(b, check)
-        if P is None or P is sa.SR:
+        if P is sa.SR:
+            return M.solve_right(_symbolic(b), check)
+        if P is None:
             raise NotImplementedError("solving a system over %r and %r is not available in sagebrush yet" % (M.base_ring(), S))
     if not _poly_base(P) and not hasattr(P, "variable_name") or _is_fraction_ring(P):
         return M.solve_right(b, check)
@@ -860,6 +895,9 @@ def _meeting(R, S):
     if found is None:
         return False
     if found is NotImplemented:
+        SR = _sa().SR
+        if SR in (R, S) and "_TowerRing" not in (type(R).__name__, type(S).__name__):
+            return SR, SR, SR  # (polynomials over a number field, by its embedding)
         G, H = _ground(R), _ground(S)
         p, q = (0 if T is _sa().SR else _characteristic(T) for T in (G, H))
         if p != q and (math.gcd(p, q) < 2 or 0 in (p, q) and (G if q else H) is not _sa().ZZ):
@@ -882,7 +920,10 @@ def _meeting(R, S):
         except (NotImplementedError, TypeError):
             return unknown
     Q = P.ring() if type(P).__name__ == "_FractionField" else P
-    P = (P if P is not Q else Q.fraction_field()) if fractions else Q
+    try:
+        P = (P if P is not Q else Q.fraction_field()) if fractions else Q
+    except NotImplementedError:
+        return unknown  # (over RDF: the entries' own operations)
 
     def polynomial(d):
         if len(names) > 1:
@@ -1050,7 +1091,15 @@ def _over_polynomials(R, rows, n):
     B, QQ = Q.base_ring(), _sa().QQ
     rational, p = B is _sa().ZZ or B is QQ, _characteristic(B)
 
+    def rationals(p):
+        return Q([QQ(c) for c in p.list()])
+
     def into(x):
+        if rational and Q.ngens() == 1 and _ring_class(getattr(getattr(x, "parent", int)(), "base_ring", int)()) == "nf" and _has_variables(x.parent()):
+            # (from K[x] by the coefficients, which must be rational)
+            n, d = (x.numerator(), x.denominator()) if _fraction_entry(x) else (x, None)
+            if hasattr(n, "list") and n.parent().variable_name() == Q.variable_name():
+                return R(rationals(n)) if d is None else R(rationals(n), rationals(d)) if Q is not R else R(rationals(n) / rationals(d))
         if _prime_poly(getattr(x, "_ring", None)):
             x = Q([c.lift() for c in x.list()])
         elif not isinstance(x, (int, _F)) and hasattr(x, "parent") and not (
@@ -1111,6 +1160,13 @@ def _met(x, R, y, S, op):
     scalar = not a or not b
     if met is False:
         if scalar:
+            import _sage_qqbar as qb
+            if op in ("*", "/") and (S if a else R) in (qb.AA, qb.QQbar):
+                # (no action of the ring, but the entries' own products: those of QQ[p, q] with AA are over AA[p, q])
+                try:
+                    return _entry_by_entry(x, y, op, R, S, None)
+                except NotImplementedError:
+                    pass
             return None
         raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (
             "*" if op in ("dot", "cross") else op, *((R, S) if op in ("dot", "cross") else (x.parent(), y.parent()))))

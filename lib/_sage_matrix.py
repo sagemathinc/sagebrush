@@ -1641,6 +1641,9 @@ class Matrix:
             R, S = _ring_of_entries(self, True), getattr(self, "_over", None)
             if S is not None and (not self._rows or not self._nc or R is not None and type(S).__name__ == "_FractionField" and S.ring() == R):
                 return S
+            if R is None and type(S).__name__ == "_FractionField" and all(
+                    isinstance(x, (int, _F)) or hasattr(x, "parent") and x.parent() in (S, S.ring()) for r in self._rows for x in r):
+                return S
             return R or self._base
         return self._base
 
@@ -1875,18 +1878,17 @@ class Matrix:
                     raise TypeError("positive characteristic not allowed in symbolic computations")
                 from _sage_expr import _ObjectExpression
                 return _ObjectExpression(x)
-            if type(x) is not bool and isinstance(x, (int, _F)):
-                P = _finite_ring_of_entries(self._rows)
-                if P is not None:
-                    return P(x)
-            elif type(x).__name__ in ("FractionFieldElement", "MFraction"):
-                P = _ring_of_entries(self)
-                if P is not None:
-                    # (a fraction in a matrix of polynomials: the polynomial it equals, or an error, as Sage)
-                    try:
-                        return P(x)
-                    except (TypeError, ValueError, ArithmeticError):
-                        raise TypeError("unable to convert %s to an element of %r" % (x, P)) from None
+            # (a matrix of polynomials stays one: y of QQ['y'] is x in QQ['x'], pi and 1/x are refused, as Sage)
+            P = getattr(self, "_over", None) or self.base_ring()
+            if P is not sa.SR and _ffmat()._has_variables(P):
+                self._over = P
+                if getattr(x, "_ring", None) is P and _is_polynomial(x):
+                    return x
+                from _sage_ffmat_poly import _over_polynomials
+                try:
+                    return _over_polynomials(P, [[x]], 1)._rows[0][0]
+                except (TypeError, ValueError, ArithmeticError):
+                    raise TypeError("unable to convert %s to an element of %r" % (x, P)) from None
             return sa.SR(x)
         if self._base is sa.QQ or self._base is sa.ZZ:
             if isinstance(x, str):
@@ -2142,7 +2144,10 @@ class Matrix:
             [3 6], True
             )
         """
-        return Matrix(self._base, self._raw_columns(), self.nrows())
+        T = Matrix(self._base, self._raw_columns(), self.nrows())
+        if getattr(self, "_over", None) is not None:
+            T._over = self._over
+        return T
 
     T = property(transpose)
 
@@ -3044,6 +3049,9 @@ class Matrix:
             if P is not None or self._base is not _sa().SR and (_of_polynomials(B) or _ffmat()._has_variables(B.base_ring())):
                 from _sage_ffmat_poly import _solve_in_ring
                 return _solve_in_ring(self, B, check, P)
+        if self._base is _sa().SR and (_is_ffvector(B) or _of_polynomials(B)) and self.base_ring() is _sa().SR:
+            from _sage_ffmat_poly import _symbolic
+            B = _symbolic(B)
         if self._base is _sa().SR and (isinstance(B, Vector) or _is_ffvector(B) or hasattr(B, "_rows")) and self._mpolys() is not None:
             from _sage_ffmat_poly import _mpoly_solve
             X = _mpoly_solve(self, B, check)
@@ -5230,6 +5238,7 @@ def _inferred_field(rows):
         parent = _sage_ffmat._scalar_parent(x)
         if parent is None:
             raise TypeError("unable to find a common ring for all elements")
+        before = base
         try:
             base = _sage_ffmat._vector_pushout(base, parent)
         except NotImplementedError:
@@ -5244,7 +5253,12 @@ def _inferred_field(rows):
                 return _algebraic_field(rows)  # (the entries as they are, or _met_entries)
             base = met[0]
         if base is None:
-            raise TypeError("unable to find a common ring for all elements")
+            # (1/x over GF(5) and an element of QQ: over Frac(GF(5)[x]))
+            from _sage_ffmat_poly import _meeting
+            met = polynomials and _meeting(before, parent)
+            if not met or met is NotImplemented or not _sage_ffmat._matrix_base(met[0]):
+                raise TypeError("unable to find a common ring for all elements")
+            base = met[0]
     return base
 
 
