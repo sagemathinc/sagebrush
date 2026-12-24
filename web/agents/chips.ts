@@ -46,7 +46,7 @@ export function chipFor(a: Address, p: ChipPlaces, written?: string): HTMLElemen
   c.tabIndex = 0;
   const name = a.path.split("/").pop() || "/";
   const ic = el("span", "chip-ic");
-  ic.append(icon(a.place === CLOUD ? "cloud" : fileIcon(name)));
+  ic.append(icon(a.place === CLOUD ? "mine" : fileIcon(name)));
   c.append(ic, el("b", "chip-name", name));
   if (a.lines) c.append(el("span", "chip-lines", `:${a.lines[0]}${a.lines[1] !== a.lines[0] ? `-${a.lines[1]}` : ""}`));
   c.append(el("span", "chip-place", p.label(a.place)), el("span", "chip-dir", folderText(a, p)));
