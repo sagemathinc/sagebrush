@@ -4,7 +4,7 @@ _magma imports this module when a collection first holds a matrix, so a session
 without one does not hold it."""
 
 from _magma import (MRange, MSeq, MSet, MagmaError, Parent, _Fraction, _MFFMat, _MFFMatSpace, _MFinField,
-                    _MMatrix, _MModMat, _NOINF, _QQ, _UNDEF, _UNIVERSE_FAIL, _ZZ, _admit_matrix_lifts,
+                    _MMatrix, _MModMat, _MODULE_MATS, _NOINF, _QQ, _UNDEF, _UNIVERSE_FAIL, _ZZ, _admit_matrix_lifts,
                     _as_inferred, _cmpeq, _collection_universe, _common_algebra, _ffm_like, _ffm_scalar,
                     _ffwrap, _first_defined, _fixed_universe, _int, _is_ff, _is_matrix_algebra, _key, _m_num,
                     _matrix_algebra, _matrix_coerce, _matrix_space_data, _members, _provenance, _sa,
@@ -34,7 +34,7 @@ def literal_parent(items, kind, pos):
                 if c.is_square() and _is_ff(x) and _ffm_scalar(c.F, x) is not None:
                     continue
                 raise MagmaError("No valid universe containing all elements", where, True, pos)
-        return Parent(c) if c.is_square() else _NOINF
+        return Parent(c) if c.is_square() and not isinstance(c, _MODULE_MATS) else _NOINF
     if c.is_square() and not isinstance(c, _MModMat):
         U = Parent(c)
         for x in items:
