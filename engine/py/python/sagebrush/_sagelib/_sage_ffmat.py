@@ -305,6 +305,23 @@ def _meet(a, b):
     return F
 
 
+def _algebraic_meet(a, b):
+    """AA or QQbar where a number field with an embedding meets one of them
+    (a real embedding for AA), None for other rings.
+
+    EXAMPLES::
+
+        sage: a = QuadraticField(2, 'a').gen(); q = QQbar(sqrt(2))
+        sage: matrix([[a, 1]])*matrix([[q], [1]]), matrix([[q, 1]])*matrix([[a], [1]])
+        ([3.000000000000000?], [3.000000000000000?])
+    """
+    qb = _sys.modules.get("_sage_qqbar")
+    if qb is None or not _nf_ring(a) and not _nf_ring(b):
+        return None
+    E = b if _nf_ring(a) else a
+    return _vector_pushout(a, b) if E is qb.AA or E is qb.QQbar else None
+
+
 def _numerical_pair(a, b):
     """Whether a and b are two different numerical fields (RDF, CDF, RR, CC,
     RealField(p), ComplexField(p))."""
@@ -2942,7 +2959,7 @@ class FFMatrix:
         non-overlapping or empty product of matrices over QQ(sqrt2) and
         QQ(sqrt3) was a zero matrix, and AA + QQbar was over AA, the left
         operand's field (astra's CORR-ABC-1/2)."""
-        F = _meet(self._base, o._base)
+        F = _meet(self._base, o._base) or _algebraic_meet(self._base, o._base)
         if F is None:
             raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self.parent(), o.parent()))
         return (self if self._base is F else FFMatrix(F, self._rows, self._ncols)), (o if o._base is F else FFMatrix(F, o._rows, o._ncols))

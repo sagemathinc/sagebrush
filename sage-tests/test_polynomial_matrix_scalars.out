@@ -1,0 +1,937 @@
+('3 in GF(7)', 'x', 'k*v') | [3*x + 3, 3]
+('3 in GF(7)', 'x', 'v*k') | [3*x + 3, 3]
+('3 in GF(7)', 'x', 'v + k') | TypeError
+('3 in GF(7)', 'x', 'k*M') | [3*x, 3, 0, 3*x]
+('3 in GF(7)', 'x', 'M*k') | [3*x, 3, 0, 3*x]
+('3 in GF(7)', 'x', 'M + k') | x + 3
+('3 in GF(7)', 'x', 'k + M') | x + 3
+('3 in GF(7)', 'x', 'M - k') | x + 4
+('3 in GF(7)', 'x', 'k - M') | 6*x + 3
+('3 in GF(7)', 'x', '2 x 3') | TypeError
+('3 in GF(7)', 'x', 'v/k') | [5*x + 5, 5]
+('3 in GF(7)', 'x', 'M/k') | [5*x, 5]
+('3 in GF(7)', 'u', 'k*v') | [3*x + 3, 3]
+('3 in GF(7)', 'u', 'v*k') | [3*x + 3, 3]
+('3 in GF(7)', 'u', 'v + k') | TypeError
+('3 in GF(7)', 'u', 'k*M') | [3*x, 3, 0, 3*x]
+('3 in GF(7)', 'u', 'M*k') | [3*x, 3, 0, 3*x]
+('3 in GF(7)', 'u', 'M + k') | x + 3
+('3 in GF(7)', 'u', 'k + M') | x + 3
+('3 in GF(7)', 'u', 'M - k') | x - 3
+('3 in GF(7)', 'u', 'k - M') | -x + 3
+('3 in GF(7)', 'u', '2 x 3') | TypeError
+('3 in GF(7)', 'u', 'v/k') | [-2*x - 2, -2]
+('3 in GF(7)', 'u', 'M/k') | [-2*x, -2]
+('3 in GF(7)', '1/v', 'k*v') | [(3*y + 3)/y, 3]
+('3 in GF(7)', '1/v', 'v*k') | [(3*y + 3)/y, 3]
+('3 in GF(7)', '1/v', 'v + k') | TypeError
+('3 in GF(7)', '1/v', 'k*M') | [3/y, 3, 0, 3/y]
+('3 in GF(7)', '1/v', 'M*k') | [3/y, 3, 0, 3/y]
+('3 in GF(7)', '1/v', 'M + k') | (3*y + 1)/y
+('3 in GF(7)', '1/v', 'k + M') | (3*y + 1)/y
+('3 in GF(7)', '1/v', 'M - k') | (-3*y + 1)/y
+('3 in GF(7)', '1/v', 'k - M') | (3*y - 1)/y
+('3 in GF(7)', '1/v', '2 x 3') | TypeError
+('3 in GF(7)', '1/v', 'v/k') | [(-2*y - 2)/y, -2]
+('3 in GF(7)', '1/v', 'M/k') | [(-2)/y, -2]
+('3 in GF(7)', '1/x', 'k*v') | [(3*x + 3)/x, 3]
+('3 in GF(7)', '1/x', 'v*k') | [(3*x + 3)/x, 3]
+('3 in GF(7)', '1/x', 'v + k') | TypeError
+('3 in GF(7)', '1/x', 'k*M') | [3/x, 3, 0, 3/x]
+('3 in GF(7)', '1/x', 'M*k') | [3/x, 3, 0, 3/x]
+('3 in GF(7)', '1/x', 'M + k') | (3*x + 1)/x
+('3 in GF(7)', '1/x', 'k + M') | (3*x + 1)/x
+('3 in GF(7)', '1/x', 'M - k') | (4*x + 1)/x
+('3 in GF(7)', '1/x', 'k - M') | (3*x + 6)/x
+('3 in GF(7)', '1/x', '2 x 3') | TypeError
+('3 in GF(7)', '1/x', 'v/k') | [(5*x + 5)/x, 5]
+('3 in GF(7)', '1/x', 'M/k') | [5/x, 5]
+('3 in GF(7)', 'r', 'k*v') | TypeError
+('3 in GF(7)', 'r', 'v*k') | TypeError
+('3 in GF(7)', 'r', 'v + k') | TypeError
+('3 in GF(7)', 'r', 'k*M') | TypeError
+('3 in GF(7)', 'r', 'M*k') | TypeError
+('3 in GF(7)', 'r', 'M + k') | TypeError
+('3 in GF(7)', 'r', 'k + M') | TypeError
+('3 in GF(7)', 'r', 'M - k') | TypeError
+('3 in GF(7)', 'r', 'k - M') | TypeError
+('3 in GF(7)', 'r', '2 x 3') | TypeError
+('3 in GF(7)', 'r', 'v/k') | TypeError
+('3 in GF(7)', 'r', 'M/k') | TypeError
+('3 in GF(7)', 't', 'k*v') | TypeError
+('3 in GF(7)', 't', 'v*k') | TypeError
+('3 in GF(7)', 't', 'v + k') | TypeError
+('3 in GF(7)', 't', 'k*M') | TypeError
+('3 in GF(7)', 't', 'M*k') | TypeError
+('3 in GF(7)', 't', 'M + k') | TypeError
+('3 in GF(7)', 't', 'k + M') | TypeError
+('3 in GF(7)', 't', 'M - k') | TypeError
+('3 in GF(7)', 't', 'k - M') | TypeError
+('3 in GF(7)', 't', '2 x 3') | TypeError
+('3 in GF(7)', 't', 'v/k') | TypeError
+('3 in GF(7)', 't', 'M/k') | TypeError
+('3 in GF(7)', 'X', 'k*v') | [3*x + 3, 3]
+('3 in GF(7)', 'X', 'v*k') | [3*x + 3, 3]
+('3 in GF(7)', 'X', 'v + k') | TypeError
+('3 in GF(7)', 'X', 'k*M') | [3*x, 3, 0, 3*x]
+('3 in GF(7)', 'X', 'M*k') | [3*x, 3, 0, 3*x]
+('3 in GF(7)', 'X', 'M + k') | x + 3
+('3 in GF(7)', 'X', 'k + M') | x + 3
+('3 in GF(7)', 'X', 'M - k') | x - 3
+('3 in GF(7)', 'X', 'k - M') | -x + 3
+('3 in GF(7)', 'X', '2 x 3') | TypeError
+('3 in GF(7)', 'X', 'v/k') | [-2*x - 2, -2]
+('3 in GF(7)', 'X', 'M/k') | [-2*x, -2]
+('3 in GF(7)', 'z', 'k*v') | [3*x + 3, 3]
+('3 in GF(7)', 'z', 'v*k') | [3*x + 3, 3]
+('3 in GF(7)', 'z', 'v + k') | TypeError
+('3 in GF(7)', 'z', 'k*M') | [3*x, 3, 0, 3*x]
+('3 in GF(7)', 'z', 'M*k') | [3*x, 3, 0, 3*x]
+('3 in GF(7)', 'z', 'M + k') | x + 3
+('3 in GF(7)', 'z', 'k + M') | x + 3
+('3 in GF(7)', 'z', 'M - k') | x + 4
+('3 in GF(7)', 'z', 'k - M') | 6*x + 3
+('3 in GF(7)', 'z', '2 x 3') | TypeError
+('3 in GF(7)', 'z', 'v/k') | [5*x + 5, 5]
+('3 in GF(7)', 'z', 'M/k') | [5*x, 5]
+('3 in GF(7)', 'q', 'k*v') | [3*x + 3, 3]
+('3 in GF(7)', 'q', 'v*k') | [3*x + 3, 3]
+('3 in GF(7)', 'q', 'v + k') | TypeError
+('3 in GF(7)', 'q', 'k*M') | [3*x, 3, 0, 3*x]
+('3 in GF(7)', 'q', 'M*k') | [3*x, 3, 0, 3*x]
+('3 in GF(7)', 'q', 'M + k') | TypeError
+('3 in GF(7)', 'q', 'k + M') | TypeError
+('3 in GF(7)', 'q', 'M - k') | TypeError
+('3 in GF(7)', 'q', 'k - M') | TypeError
+('3 in GF(7)', 'q', '2 x 3') | TypeError
+('3 in GF(7)', 'q', 'v/k') | [5*x + 5, 5]
+('3 in GF(7)', 'q', 'M/k') | [5*x, 5]
+('3 in GF(7)', 'a*x', 'k*v') | TypeError
+('3 in GF(7)', 'a*x', 'v*k') | TypeError
+('3 in GF(7)', 'a*x', 'v + k') | TypeError
+('3 in GF(7)', 'a*x', 'k*M') | TypeError
+('3 in GF(7)', 'a*x', 'M*k') | TypeError
+('3 in GF(7)', 'a*x', 'M + k') | TypeError
+('3 in GF(7)', 'a*x', 'k + M') | TypeError
+('3 in GF(7)', 'a*x', 'M - k') | TypeError
+('3 in GF(7)', 'a*x', 'k - M') | TypeError
+('3 in GF(7)', 'a*x', '2 x 3') | TypeError
+('3 in GF(7)', 'a*x', 'v/k') | TypeError
+('3 in GF(7)', 'a*x', 'M/k') | TypeError
+('3 in GF(7)', '1/z', 'k*v') | [(3*x + 3)/x, 3]
+('3 in GF(7)', '1/z', 'v*k') | [(3*x + 3)/x, 3]
+('3 in GF(7)', '1/z', 'v + k') | TypeError
+('3 in GF(7)', '1/z', 'k*M') | [3/x, 3, 0, 3/x]
+('3 in GF(7)', '1/z', 'M*k') | [3/x, 3, 0, 3/x]
+('3 in GF(7)', '1/z', 'M + k') | (3*x + 1)/x
+('3 in GF(7)', '1/z', 'k + M') | (3*x + 1)/x
+('3 in GF(7)', '1/z', 'M - k') | (4*x + 1)/x
+('3 in GF(7)', '1/z', 'k - M') | (3*x + 6)/x
+('3 in GF(7)', '1/z', '2 x 3') | TypeError
+('3 in GF(7)', '1/z', 'v/k') | [(5*x + 5)/x, 5]
+('3 in GF(7)', '1/z', 'M/k') | [5/x, 5]
+('3 in GF(7)', '1/Y', 'k*v') | [(3*y + 3)/y, 3]
+('3 in GF(7)', '1/Y', 'v*k') | [(3*y + 3)/y, 3]
+('3 in GF(7)', '1/Y', 'v + k') | TypeError
+('3 in GF(7)', '1/Y', 'k*M') | [3/y, 3, 0, 3/y]
+('3 in GF(7)', '1/Y', 'M*k') | [3/y, 3, 0, 3/y]
+('3 in GF(7)', '1/Y', 'M + k') | (3*y + 1)/y
+('3 in GF(7)', '1/Y', 'k + M') | (3*y + 1)/y
+('3 in GF(7)', '1/Y', 'M - k') | (-3*y + 1)/y
+('3 in GF(7)', '1/Y', 'k - M') | (3*y - 1)/y
+('3 in GF(7)', '1/Y', '2 x 3') | TypeError
+('3 in GF(7)', '1/Y', 'v/k') | [(-2*y - 2)/y, -2]
+('3 in GF(7)', '1/Y', 'M/k') | [(-2)/y, -2]
+('0 in GF(7)', 'x', 'k*v') | [0, 0]
+('0 in GF(7)', 'x', 'v*k') | [0, 0]
+('0 in GF(7)', 'x', 'v + k') | TypeError
+('0 in GF(7)', 'x', 'k*M') | [0, 0, 0, 0]
+('0 in GF(7)', 'x', 'M*k') | [0, 0, 0, 0]
+('0 in GF(7)', 'x', 'M + k') | x
+('0 in GF(7)', 'x', 'k + M') | x
+('0 in GF(7)', 'x', 'M - k') | x
+('0 in GF(7)', 'x', 'k - M') | 6*x
+('0 in GF(7)', 'x', '2 x 3') | TypeError
+('0 in GF(7)', 'x', 'v/k') | ZeroDivisionError
+('0 in GF(7)', 'x', 'M/k') | ZeroDivisionError
+('0 in GF(7)', 'u', 'k*v') | [0, 0]
+('0 in GF(7)', 'u', 'v*k') | [0, 0]
+('0 in GF(7)', 'u', 'v + k') | TypeError
+('0 in GF(7)', 'u', 'k*M') | [0, 0, 0, 0]
+('0 in GF(7)', 'u', 'M*k') | [0, 0, 0, 0]
+('0 in GF(7)', 'u', 'M + k') | x
+('0 in GF(7)', 'u', 'k + M') | x
+('0 in GF(7)', 'u', 'M - k') | x
+('0 in GF(7)', 'u', 'k - M') | -x
+('0 in GF(7)', 'u', '2 x 3') | TypeError
+('0 in GF(7)', 'u', 'v/k') | ZeroDivisionError
+('0 in GF(7)', 'u', 'M/k') | ZeroDivisionError
+('0 in GF(7)', '1/v', 'k*v') | [0, 0]
+('0 in GF(7)', '1/v', 'v*k') | [0, 0]
+('0 in GF(7)', '1/v', 'v + k') | TypeError
+('0 in GF(7)', '1/v', 'k*M') | [0, 0, 0, 0]
+('0 in GF(7)', '1/v', 'M*k') | [0, 0, 0, 0]
+('0 in GF(7)', '1/v', 'M + k') | 1/y
+('0 in GF(7)', '1/v', 'k + M') | 1/y
+('0 in GF(7)', '1/v', 'M - k') | 1/y
+('0 in GF(7)', '1/v', 'k - M') | (-1)/y
+('0 in GF(7)', '1/v', '2 x 3') | TypeError
+('0 in GF(7)', '1/v', 'v/k') | ZeroDivisionError
+('0 in GF(7)', '1/v', 'M/k') | ZeroDivisionError
+('0 in GF(7)', '1/x', 'k*v') | [0, 0]
+('0 in GF(7)', '1/x', 'v*k') | [0, 0]
+('0 in GF(7)', '1/x', 'v + k') | TypeError
+('0 in GF(7)', '1/x', 'k*M') | [0, 0, 0, 0]
+('0 in GF(7)', '1/x', 'M*k') | [0, 0, 0, 0]
+('0 in GF(7)', '1/x', 'M + k') | 1/x
+('0 in GF(7)', '1/x', 'k + M') | 1/x
+('0 in GF(7)', '1/x', 'M - k') | 1/x
+('0 in GF(7)', '1/x', 'k - M') | 6/x
+('0 in GF(7)', '1/x', '2 x 3') | TypeError
+('0 in GF(7)', '1/x', 'v/k') | ZeroDivisionError
+('0 in GF(7)', '1/x', 'M/k') | ZeroDivisionError
+('0 in GF(7)', 'r', 'k*v') | TypeError
+('0 in GF(7)', 'r', 'v*k') | TypeError
+('0 in GF(7)', 'r', 'v + k') | TypeError
+('0 in GF(7)', 'r', 'k*M') | TypeError
+('0 in GF(7)', 'r', 'M*k') | TypeError
+('0 in GF(7)', 'r', 'M + k') | TypeError
+('0 in GF(7)', 'r', 'k + M') | TypeError
+('0 in GF(7)', 'r', 'M - k') | TypeError
+('0 in GF(7)', 'r', 'k - M') | TypeError
+('0 in GF(7)', 'r', '2 x 3') | TypeError
+('0 in GF(7)', 'r', 'v/k') | ZeroDivisionError
+('0 in GF(7)', 'r', 'M/k') | TypeError
+('0 in GF(7)', 't', 'k*v') | TypeError
+('0 in GF(7)', 't', 'v*k') | TypeError
+('0 in GF(7)', 't', 'v + k') | TypeError
+('0 in GF(7)', 't', 'k*M') | TypeError
+('0 in GF(7)', 't', 'M*k') | TypeError
+('0 in GF(7)', 't', 'M + k') | TypeError
+('0 in GF(7)', 't', 'k + M') | TypeError
+('0 in GF(7)', 't', 'M - k') | TypeError
+('0 in GF(7)', 't', 'k - M') | TypeError
+('0 in GF(7)', 't', '2 x 3') | TypeError
+('0 in GF(7)', 't', 'v/k') | ZeroDivisionError
+('0 in GF(7)', 't', 'M/k') | TypeError
+('0 in GF(7)', 'X', 'k*v') | [0, 0]
+('0 in GF(7)', 'X', 'v*k') | [0, 0]
+('0 in GF(7)', 'X', 'v + k') | TypeError
+('0 in GF(7)', 'X', 'k*M') | [0, 0, 0, 0]
+('0 in GF(7)', 'X', 'M*k') | [0, 0, 0, 0]
+('0 in GF(7)', 'X', 'M + k') | x
+('0 in GF(7)', 'X', 'k + M') | x
+('0 in GF(7)', 'X', 'M - k') | x
+('0 in GF(7)', 'X', 'k - M') | -x
+('0 in GF(7)', 'X', '2 x 3') | TypeError
+('0 in GF(7)', 'X', 'v/k') | ZeroDivisionError
+('0 in GF(7)', 'X', 'M/k') | ZeroDivisionError
+('0 in GF(7)', 'z', 'k*v') | [0, 0]
+('0 in GF(7)', 'z', 'v*k') | [0, 0]
+('0 in GF(7)', 'z', 'v + k') | TypeError
+('0 in GF(7)', 'z', 'k*M') | [0, 0, 0, 0]
+('0 in GF(7)', 'z', 'M*k') | [0, 0, 0, 0]
+('0 in GF(7)', 'z', 'M + k') | x
+('0 in GF(7)', 'z', 'k + M') | x
+('0 in GF(7)', 'z', 'M - k') | x
+('0 in GF(7)', 'z', 'k - M') | 6*x
+('0 in GF(7)', 'z', '2 x 3') | TypeError
+('0 in GF(7)', 'z', 'v/k') | ZeroDivisionError
+('0 in GF(7)', 'z', 'M/k') | ZeroDivisionError
+('0 in GF(7)', 'q', 'k*v') | [0, 0]
+('0 in GF(7)', 'q', 'v*k') | [0, 0]
+('0 in GF(7)', 'q', 'v + k') | TypeError
+('0 in GF(7)', 'q', 'k*M') | [0, 0, 0, 0]
+('0 in GF(7)', 'q', 'M*k') | [0, 0, 0, 0]
+('0 in GF(7)', 'q', 'M + k') | TypeError
+('0 in GF(7)', 'q', 'k + M') | TypeError
+('0 in GF(7)', 'q', 'M - k') | TypeError
+('0 in GF(7)', 'q', 'k - M') | TypeError
+('0 in GF(7)', 'q', '2 x 3') | TypeError
+('0 in GF(7)', 'q', 'v/k') | ZeroDivisionError
+('0 in GF(7)', 'q', 'M/k') | ZeroDivisionError
+('0 in GF(7)', 'a*x', 'k*v') | TypeError
+('0 in GF(7)', 'a*x', 'v*k') | TypeError
+('0 in GF(7)', 'a*x', 'v + k') | TypeError
+('0 in GF(7)', 'a*x', 'k*M') | TypeError
+('0 in GF(7)', 'a*x', 'M*k') | TypeError
+('0 in GF(7)', 'a*x', 'M + k') | TypeError
+('0 in GF(7)', 'a*x', 'k + M') | TypeError
+('0 in GF(7)', 'a*x', 'M - k') | TypeError
+('0 in GF(7)', 'a*x', 'k - M') | TypeError
+('0 in GF(7)', 'a*x', '2 x 3') | TypeError
+('0 in GF(7)', 'a*x', 'v/k') | ZeroDivisionError
+('0 in GF(7)', 'a*x', 'M/k') | TypeError
+('0 in GF(7)', '1/z', 'k*v') | [0, 0]
+('0 in GF(7)', '1/z', 'v*k') | [0, 0]
+('0 in GF(7)', '1/z', 'v + k') | TypeError
+('0 in GF(7)', '1/z', 'k*M') | [0, 0, 0, 0]
+('0 in GF(7)', '1/z', 'M*k') | [0, 0, 0, 0]
+('0 in GF(7)', '1/z', 'M + k') | 1/x
+('0 in GF(7)', '1/z', 'k + M') | 1/x
+('0 in GF(7)', '1/z', 'M - k') | 1/x
+('0 in GF(7)', '1/z', 'k - M') | 6/x
+('0 in GF(7)', '1/z', '2 x 3') | TypeError
+('0 in GF(7)', '1/z', 'v/k') | ZeroDivisionError
+('0 in GF(7)', '1/z', 'M/k') | ZeroDivisionError
+('0 in GF(7)', '1/Y', 'k*v') | [0, 0]
+('0 in GF(7)', '1/Y', 'v*k') | [0, 0]
+('0 in GF(7)', '1/Y', 'v + k') | TypeError
+('0 in GF(7)', '1/Y', 'k*M') | [0, 0, 0, 0]
+('0 in GF(7)', '1/Y', 'M*k') | [0, 0, 0, 0]
+('0 in GF(7)', '1/Y', 'M + k') | 1/y
+('0 in GF(7)', '1/Y', 'k + M') | 1/y
+('0 in GF(7)', '1/Y', 'M - k') | 1/y
+('0 in GF(7)', '1/Y', 'k - M') | (-1)/y
+('0 in GF(7)', '1/Y', '2 x 3') | TypeError
+('0 in GF(7)', '1/Y', 'v/k') | ZeroDivisionError
+('0 in GF(7)', '1/Y', 'M/k') | ZeroDivisionError
+('c', 'x', 'k*v') | TypeError
+('c', 'x', 'v*k') | TypeError
+('c', 'x', 'v + k') | TypeError
+('c', 'x', 'k*M') | TypeError
+('c', 'x', 'M*k') | TypeError
+('c', 'x', 'M + k') | TypeError
+('c', 'x', 'k + M') | TypeError
+('c', 'x', 'M - k') | TypeError
+('c', 'x', 'k - M') | TypeError
+('c', 'x', '2 x 3') | TypeError
+('c', 'x', 'v/k') | TypeError
+('c', 'x', 'M/k') | TypeError
+('c', 'u', 'k*v') | TypeError
+('c', 'u', 'v*k') | TypeError
+('c', 'u', 'v + k') | TypeError
+('c', 'u', 'k*M') | TypeError
+('c', 'u', 'M*k') | TypeError
+('c', 'u', 'M + k') | TypeError
+('c', 'u', 'k + M') | TypeError
+('c', 'u', 'M - k') | TypeError
+('c', 'u', 'k - M') | TypeError
+('c', 'u', '2 x 3') | TypeError
+('c', 'u', 'v/k') | TypeError
+('c', 'u', 'M/k') | TypeError
+('c', '1/v', 'k*v') | TypeError
+('c', '1/v', 'v*k') | TypeError
+('c', '1/v', 'v + k') | TypeError
+('c', '1/v', 'k*M') | TypeError
+('c', '1/v', 'M*k') | TypeError
+('c', '1/v', 'M + k') | TypeError
+('c', '1/v', 'k + M') | TypeError
+('c', '1/v', 'M - k') | TypeError
+('c', '1/v', 'k - M') | TypeError
+('c', '1/v', '2 x 3') | TypeError
+('c', '1/v', 'v/k') | TypeError
+('c', '1/v', 'M/k') | TypeError
+('c', '1/x', 'k*v') | TypeError
+('c', '1/x', 'v*k') | TypeError
+('c', '1/x', 'v + k') | TypeError
+('c', '1/x', 'k*M') | TypeError
+('c', '1/x', 'M*k') | TypeError
+('c', '1/x', 'M + k') | TypeError
+('c', '1/x', 'k + M') | TypeError
+('c', '1/x', 'M - k') | TypeError
+('c', '1/x', 'k - M') | TypeError
+('c', '1/x', '2 x 3') | TypeError
+('c', '1/x', 'v/k') | TypeError
+('c', '1/x', 'M/k') | TypeError
+('c', 'r', 'k*v') | [c*x + c, c]
+('c', 'r', 'v*k') | [c*x + c, c]
+('c', 'r', 'v + k') | TypeError
+('c', 'r', 'k*M') | [c*x, c, 0, c*x]
+('c', 'r', 'M*k') | [c*x, c, 0, c*x]
+('c', 'r', 'M + k') | x + c
+('c', 'r', 'k + M') | x + c
+('c', 'r', 'M - k') | x + c
+('c', 'r', 'k - M') | x + c
+('c', 'r', '2 x 3') | TypeError
+('c', 'r', 'v/k') | [(c + 1)*x + c + 1, c + 1]
+('c', 'r', 'M/k') | [(c + 1)*x, c + 1]
+('c', 't', 'k*v') | [c*x + c, c]
+('c', 't', 'v*k') | [c*x + c, c]
+('c', 't', 'v + k') | TypeError
+('c', 't', 'k*M') | [c*x, c, 0, c*x]
+('c', 't', 'M*k') | [c*x, c, 0, c*x]
+('c', 't', 'M + k') | x + c
+('c', 't', 'k + M') | x + c
+('c', 't', 'M - k') | x + c
+('c', 't', 'k - M') | x + c
+('c', 't', '2 x 3') | TypeError
+('c', 't', 'v/k') | [(c + 1)*x + c + 1, c + 1]
+('c', 't', 'M/k') | [(c + 1)*x, c + 1]
+('c', 'X', 'k*v') | [c*x + c, c]
+('c', 'X', 'v*k') | [c*x + c, c]
+('c', 'X', 'v + k') | TypeError
+('c', 'X', 'k*M') | [c*x, c, 0, c*x]
+('c', 'X', 'M*k') | [c*x, c, 0, c*x]
+('c', 'X', 'M + k') | x + c
+('c', 'X', 'k + M') | x + c
+('c', 'X', 'M - k') | x + c
+('c', 'X', 'k - M') | x + c
+('c', 'X', '2 x 3') | TypeError
+('c', 'X', 'v/k') | [(c + 1)*x + (c + 1), (c + 1)]
+('c', 'X', 'M/k') | [(c + 1)*x, (c + 1)]
+('c', 'z', 'k*v') | [c*x + c, c]
+('c', 'z', 'v*k') | [c*x + c, c]
+('c', 'z', 'v + k') | TypeError
+('c', 'z', 'k*M') | [c*x, c, 0, c*x]
+('c', 'z', 'M*k') | [c*x, c, 0, c*x]
+('c', 'z', 'M + k') | x + c
+('c', 'z', 'k + M') | x + c
+('c', 'z', 'M - k') | x + c
+('c', 'z', 'k - M') | x + c
+('c', 'z', '2 x 3') | TypeError
+('c', 'z', 'v/k') | [(c + 1)*x + c + 1, c + 1]
+('c', 'z', 'M/k') | [(c + 1)*x, c + 1]
+('c', 'q', 'k*v') | [c*x + c, c]
+('c', 'q', 'v*k') | [c*x + c, c]
+('c', 'q', 'v + k') | TypeError
+('c', 'q', '2 x 3') | TypeError
+('c', 'a*x', 'k*v') | TypeError
+('c', 'a*x', 'v*k') | TypeError
+('c', 'a*x', 'v + k') | TypeError
+('c', 'a*x', 'k*M') | TypeError
+('c', 'a*x', 'M*k') | TypeError
+('c', 'a*x', 'M + k') | TypeError
+('c', 'a*x', 'k + M') | TypeError
+('c', 'a*x', 'M - k') | TypeError
+('c', 'a*x', 'k - M') | TypeError
+('c', 'a*x', '2 x 3') | TypeError
+('c', 'a*x', 'v/k') | TypeError
+('c', 'a*x', 'M/k') | TypeError
+('c', '1/z', 'k*v') | [(c*x + c)/x, c]
+('c', '1/z', 'v*k') | [(c*x + c)/x, c]
+('c', '1/z', 'v + k') | TypeError
+('c', '1/z', 'k*M') | [c/x, c, 0, c/x]
+('c', '1/z', 'M*k') | [c/x, c, 0, c/x]
+('c', '1/z', 'M + k') | (c*x + 1)/x
+('c', '1/z', 'k + M') | (c*x + 1)/x
+('c', '1/z', 'M - k') | (c*x + 1)/x
+('c', '1/z', 'k - M') | (c*x + 1)/x
+('c', '1/z', '2 x 3') | TypeError
+('c', '1/z', 'v/k') | [((c + 1)*x + c + 1)/x, c + 1]
+('c', '1/z', 'M/k') | [(c + 1)/x, c + 1]
+('c', '1/Y', 'k*v') | [(c*y + c)/y, c]
+('c', '1/Y', 'v*k') | [(c*y + c)/y, c]
+('c', '1/Y', 'v + k') | TypeError
+('c', '1/Y', 'k*M') | [c/y, c, 0, c/y]
+('c', '1/Y', 'M*k') | [c/y, c, 0, c/y]
+('c', '1/Y', 'M + k') | (c*y + 1)/y
+('c', '1/Y', 'k + M') | (c*y + 1)/y
+('c', '1/Y', 'M - k') | (c*y + 1)/y
+('c', '1/Y', 'k - M') | (c*y + 1)/y
+('c', '1/Y', '2 x 3') | TypeError
+('c', '1/Y', 'v/k') | [((c + 1)*y + (c + 1))/y, (c + 1)]
+('c', '1/Y', 'M/k') | [((c + 1))/y, (c + 1)]
+('2 mod 6', 'x', 'k*v') | TypeError
+('2 mod 6', 'x', 'v*k') | TypeError
+('2 mod 6', 'x', 'v + k') | TypeError
+('2 mod 6', 'x', 'k*M') | TypeError
+('2 mod 6', 'x', 'M*k') | TypeError
+('2 mod 6', 'x', 'M + k') | TypeError
+('2 mod 6', 'x', 'k + M') | TypeError
+('2 mod 6', 'x', 'M - k') | TypeError
+('2 mod 6', 'x', 'k - M') | TypeError
+('2 mod 6', 'x', '2 x 3') | TypeError
+('2 mod 6', 'u', 'k*v') | TypeError
+('2 mod 6', 'u', 'v*k') | TypeError
+('2 mod 6', 'u', 'v + k') | TypeError
+('2 mod 6', 'u', 'k*M') | TypeError
+('2 mod 6', 'u', 'M*k') | TypeError
+('2 mod 6', 'u', 'M + k') | TypeError
+('2 mod 6', 'u', 'k + M') | TypeError
+('2 mod 6', 'u', 'M - k') | TypeError
+('2 mod 6', 'u', 'k - M') | TypeError
+('2 mod 6', 'u', '2 x 3') | TypeError
+('2 mod 6', '1/v', 'k*v') | TypeError
+('2 mod 6', '1/v', 'v*k') | TypeError
+('2 mod 6', '1/v', 'v + k') | TypeError
+('2 mod 6', '1/v', 'k*M') | TypeError
+('2 mod 6', '1/v', 'M*k') | TypeError
+('2 mod 6', '1/v', 'M + k') | TypeError
+('2 mod 6', '1/v', 'k + M') | TypeError
+('2 mod 6', '1/v', 'M - k') | TypeError
+('2 mod 6', '1/v', 'k - M') | TypeError
+('2 mod 6', '1/v', '2 x 3') | TypeError
+('2 mod 6', '1/x', 'k*v') | TypeError
+('2 mod 6', '1/x', 'v*k') | TypeError
+('2 mod 6', '1/x', 'v + k') | TypeError
+('2 mod 6', '1/x', 'k*M') | TypeError
+('2 mod 6', '1/x', 'M*k') | TypeError
+('2 mod 6', '1/x', 'M + k') | TypeError
+('2 mod 6', '1/x', 'k + M') | TypeError
+('2 mod 6', '1/x', 'M - k') | TypeError
+('2 mod 6', '1/x', 'k - M') | TypeError
+('2 mod 6', '1/x', '2 x 3') | TypeError
+('2 mod 6', 'r', 'k*v') | [2*x + 2, 2]
+('2 mod 6', 'r', 'v*k') | [2*x + 2, 2]
+('2 mod 6', 'r', 'v + k') | TypeError
+('2 mod 6', 'r', 'k*M') | [2*x, 2, 0, 2*x]
+('2 mod 6', 'r', 'M*k') | [2*x, 2, 0, 2*x]
+('2 mod 6', 'r', 'M + k') | x + 2
+('2 mod 6', 'r', 'k + M') | x + 2
+('2 mod 6', 'r', 'M - k') | x + 4
+('2 mod 6', 'r', 'k - M') | 5*x + 2
+('2 mod 6', 'r', '2 x 3') | TypeError
+('2 mod 6', 't', 'k*v') | [0, 0]
+('2 mod 6', 't', 'v*k') | [0, 0]
+('2 mod 6', 't', 'v + k') | TypeError
+('2 mod 6', 't', 'k*M') | [0, 0, 0, 0]
+('2 mod 6', 't', 'M*k') | [0, 0, 0, 0]
+('2 mod 6', 't', 'M + k') | x
+('2 mod 6', 't', 'k + M') | x
+('2 mod 6', 't', 'M - k') | x
+('2 mod 6', 't', 'k - M') | x
+('2 mod 6', 't', '2 x 3') | TypeError
+('2 mod 6', 'X', 'k*v') | [2*x + 2, 2]
+('2 mod 6', 'X', 'v*k') | [2*x + 2, 2]
+('2 mod 6', 'X', 'v + k') | TypeError
+('2 mod 6', 'X', 'k*M') | [2*x, 2, 0, 2*x]
+('2 mod 6', 'X', 'M*k') | [2*x, 2, 0, 2*x]
+('2 mod 6', 'X', 'M + k') | x + 2
+('2 mod 6', 'X', 'k + M') | x + 2
+('2 mod 6', 'X', 'M - k') | x + 4
+('2 mod 6', 'X', 'k - M') | 5*x + 2
+('2 mod 6', 'X', '2 x 3') | TypeError
+('2 mod 6', 'z', 'k*v') | [2*x + 2, 2]
+('2 mod 6', 'z', 'v*k') | [2*x + 2, 2]
+('2 mod 6', 'z', 'v + k') | TypeError
+('2 mod 6', 'z', 'k*M') | [2*x, 2, 0, 2*x]
+('2 mod 6', 'z', 'M*k') | [2*x, 2, 0, 2*x]
+('2 mod 6', 'z', 'M + k') | x + 2
+('2 mod 6', 'z', 'k + M') | x + 2
+('2 mod 6', 'z', 'M - k') | x + 4
+('2 mod 6', 'z', 'k - M') | 5*x + 2
+('2 mod 6', 'z', '2 x 3') | TypeError
+('2 mod 6', 'q', 'k*v') | TypeError
+('2 mod 6', 'q', 'v*k') | TypeError
+('2 mod 6', 'q', 'v + k') | TypeError
+('2 mod 6', 'q', 'k*M') | TypeError
+('2 mod 6', 'q', 'M*k') | TypeError
+('2 mod 6', 'q', 'M + k') | TypeError
+('2 mod 6', 'q', 'k + M') | TypeError
+('2 mod 6', 'q', 'M - k') | TypeError
+('2 mod 6', 'q', 'k - M') | TypeError
+('2 mod 6', 'q', '2 x 3') | TypeError
+('2 mod 6', 'a*x', 'k*v') | TypeError
+('2 mod 6', 'a*x', 'v*k') | TypeError
+('2 mod 6', 'a*x', 'v + k') | TypeError
+('2 mod 6', 'a*x', 'k*M') | TypeError
+('2 mod 6', 'a*x', 'M*k') | TypeError
+('2 mod 6', 'a*x', 'M + k') | TypeError
+('2 mod 6', 'a*x', 'k + M') | TypeError
+('2 mod 6', 'a*x', 'M - k') | TypeError
+('2 mod 6', 'a*x', 'k - M') | TypeError
+('2 mod 6', 'a*x', '2 x 3') | TypeError
+('2 mod 6', '1/z', 'k*v') | TypeError
+('2 mod 6', '1/z', 'v*k') | TypeError
+('2 mod 6', '1/z', 'v + k') | TypeError
+('2 mod 6', '1/z', 'k*M') | TypeError
+('2 mod 6', '1/z', 'M*k') | TypeError
+('2 mod 6', '1/z', 'M + k') | TypeError
+('2 mod 6', '1/z', 'k + M') | TypeError
+('2 mod 6', '1/z', 'M - k') | TypeError
+('2 mod 6', '1/z', 'k - M') | TypeError
+('2 mod 6', '1/z', '2 x 3') | TypeError
+('2 mod 6', '1/Y', 'k*v') | TypeError
+('2 mod 6', '1/Y', 'v*k') | TypeError
+('2 mod 6', '1/Y', 'v + k') | TypeError
+('2 mod 6', '1/Y', 'k*M') | TypeError
+('2 mod 6', '1/Y', 'M*k') | TypeError
+('2 mod 6', '1/Y', 'M + k') | TypeError
+('2 mod 6', '1/Y', 'k + M') | TypeError
+('2 mod 6', '1/Y', 'M - k') | TypeError
+('2 mod 6', '1/Y', 'k - M') | TypeError
+('2 mod 6', '1/Y', '2 x 3') | TypeError
+('5 mod 6', 'x', 'k*v') | TypeError
+('5 mod 6', 'x', 'v*k') | TypeError
+('5 mod 6', 'x', 'v + k') | TypeError
+('5 mod 6', 'x', 'k*M') | TypeError
+('5 mod 6', 'x', 'M*k') | TypeError
+('5 mod 6', 'x', 'M + k') | TypeError
+('5 mod 6', 'x', 'k + M') | TypeError
+('5 mod 6', 'x', 'M - k') | TypeError
+('5 mod 6', 'x', 'k - M') | TypeError
+('5 mod 6', 'x', '2 x 3') | TypeError
+('5 mod 6', 'u', 'k*v') | TypeError
+('5 mod 6', 'u', 'v*k') | TypeError
+('5 mod 6', 'u', 'v + k') | TypeError
+('5 mod 6', 'u', 'k*M') | TypeError
+('5 mod 6', 'u', 'M*k') | TypeError
+('5 mod 6', 'u', 'M + k') | TypeError
+('5 mod 6', 'u', 'k + M') | TypeError
+('5 mod 6', 'u', 'M - k') | TypeError
+('5 mod 6', 'u', 'k - M') | TypeError
+('5 mod 6', 'u', '2 x 3') | TypeError
+('5 mod 6', '1/v', 'k*v') | TypeError
+('5 mod 6', '1/v', 'v*k') | TypeError
+('5 mod 6', '1/v', 'v + k') | TypeError
+('5 mod 6', '1/v', 'k*M') | TypeError
+('5 mod 6', '1/v', 'M*k') | TypeError
+('5 mod 6', '1/v', 'M + k') | TypeError
+('5 mod 6', '1/v', 'k + M') | TypeError
+('5 mod 6', '1/v', 'M - k') | TypeError
+('5 mod 6', '1/v', 'k - M') | TypeError
+('5 mod 6', '1/v', '2 x 3') | TypeError
+('5 mod 6', '1/x', 'k*v') | TypeError
+('5 mod 6', '1/x', 'v*k') | TypeError
+('5 mod 6', '1/x', 'v + k') | TypeError
+('5 mod 6', '1/x', 'k*M') | TypeError
+('5 mod 6', '1/x', 'M*k') | TypeError
+('5 mod 6', '1/x', 'M + k') | TypeError
+('5 mod 6', '1/x', 'k + M') | TypeError
+('5 mod 6', '1/x', 'M - k') | TypeError
+('5 mod 6', '1/x', 'k - M') | TypeError
+('5 mod 6', '1/x', '2 x 3') | TypeError
+('5 mod 6', 'r', 'k*v') | [5*x + 5, 5]
+('5 mod 6', 'r', 'v*k') | [5*x + 5, 5]
+('5 mod 6', 'r', 'v + k') | TypeError
+('5 mod 6', 'r', 'k*M') | [5*x, 5, 0, 5*x]
+('5 mod 6', 'r', 'M*k') | [5*x, 5, 0, 5*x]
+('5 mod 6', 'r', 'M + k') | x + 5
+('5 mod 6', 'r', 'k + M') | x + 5
+('5 mod 6', 'r', 'M - k') | x + 1
+('5 mod 6', 'r', 'k - M') | 5*x + 5
+('5 mod 6', 'r', '2 x 3') | TypeError
+('5 mod 6', 't', 'k*v') | [x + 1, 1]
+('5 mod 6', 't', 'v*k') | [x + 1, 1]
+('5 mod 6', 't', 'v + k') | TypeError
+('5 mod 6', 't', 'k*M') | [x, 1, 0, x]
+('5 mod 6', 't', 'M*k') | [x, 1, 0, x]
+('5 mod 6', 't', 'M + k') | x + 1
+('5 mod 6', 't', 'k + M') | x + 1
+('5 mod 6', 't', 'M - k') | x + 1
+('5 mod 6', 't', 'k - M') | x + 1
+('5 mod 6', 't', '2 x 3') | TypeError
+('5 mod 6', 'X', 'k*v') | [5*x + 5, 5]
+('5 mod 6', 'X', 'v*k') | [5*x + 5, 5]
+('5 mod 6', 'X', 'v + k') | TypeError
+('5 mod 6', 'X', 'k*M') | [5*x, 5, 0, 5*x]
+('5 mod 6', 'X', 'M*k') | [5*x, 5, 0, 5*x]
+('5 mod 6', 'X', 'M + k') | x + 5
+('5 mod 6', 'X', 'k + M') | x + 5
+('5 mod 6', 'X', 'M - k') | x + 1
+('5 mod 6', 'X', 'k - M') | 5*x + 5
+('5 mod 6', 'X', '2 x 3') | TypeError
+('5 mod 6', 'z', 'k*v') | [5*x + 5, 5]
+('5 mod 6', 'z', 'v*k') | [5*x + 5, 5]
+('5 mod 6', 'z', 'v + k') | TypeError
+('5 mod 6', 'z', 'k*M') | [5*x, 5, 0, 5*x]
+('5 mod 6', 'z', 'M*k') | [5*x, 5, 0, 5*x]
+('5 mod 6', 'z', 'M + k') | x + 5
+('5 mod 6', 'z', 'k + M') | x + 5
+('5 mod 6', 'z', 'M - k') | x + 1
+('5 mod 6', 'z', 'k - M') | 5*x + 5
+('5 mod 6', 'z', '2 x 3') | TypeError
+('5 mod 6', 'q', 'k*v') | TypeError
+('5 mod 6', 'q', 'v*k') | TypeError
+('5 mod 6', 'q', 'v + k') | TypeError
+('5 mod 6', 'q', 'k*M') | TypeError
+('5 mod 6', 'q', 'M*k') | TypeError
+('5 mod 6', 'q', 'M + k') | TypeError
+('5 mod 6', 'q', 'k + M') | TypeError
+('5 mod 6', 'q', 'M - k') | TypeError
+('5 mod 6', 'q', 'k - M') | TypeError
+('5 mod 6', 'q', '2 x 3') | TypeError
+('5 mod 6', 'a*x', 'k*v') | TypeError
+('5 mod 6', 'a*x', 'v*k') | TypeError
+('5 mod 6', 'a*x', 'v + k') | TypeError
+('5 mod 6', 'a*x', 'k*M') | TypeError
+('5 mod 6', 'a*x', 'M*k') | TypeError
+('5 mod 6', 'a*x', 'M + k') | TypeError
+('5 mod 6', 'a*x', 'k + M') | TypeError
+('5 mod 6', 'a*x', 'M - k') | TypeError
+('5 mod 6', 'a*x', 'k - M') | TypeError
+('5 mod 6', 'a*x', '2 x 3') | TypeError
+('5 mod 6', '1/z', 'k*v') | TypeError
+('5 mod 6', '1/z', 'v*k') | TypeError
+('5 mod 6', '1/z', 'v + k') | TypeError
+('5 mod 6', '1/z', 'k*M') | TypeError
+('5 mod 6', '1/z', 'M*k') | TypeError
+('5 mod 6', '1/z', 'M + k') | TypeError
+('5 mod 6', '1/z', 'k + M') | TypeError
+('5 mod 6', '1/z', 'M - k') | TypeError
+('5 mod 6', '1/z', 'k - M') | TypeError
+('5 mod 6', '1/z', '2 x 3') | TypeError
+('5 mod 6', '1/Y', 'k*v') | TypeError
+('5 mod 6', '1/Y', 'v*k') | TypeError
+('5 mod 6', '1/Y', 'v + k') | TypeError
+('5 mod 6', '1/Y', 'k*M') | TypeError
+('5 mod 6', '1/Y', 'M*k') | TypeError
+('5 mod 6', '1/Y', 'M + k') | TypeError
+('5 mod 6', '1/Y', 'k + M') | TypeError
+('5 mod 6', '1/Y', 'M - k') | TypeError
+('5 mod 6', '1/Y', 'k - M') | TypeError
+('5 mod 6', '1/Y', '2 x 3') | TypeError
+('d', 'x', 'k*v') | [d*x + d, d]
+('d', 'x', 'v*k') | [d*x + d, d]
+('d', 'x', 'v + k') | TypeError
+('d', 'x', 'k*M') | [d*x, d, 0, d*x]
+('d', 'x', 'M*k') | [d*x, d, 0, d*x]
+('d', 'x', 'M + k') | x + d
+('d', 'x', 'k + M') | x + d
+('d', 'x', 'M - k') | x + 6*d
+('d', 'x', 'k - M') | 6*x + d
+('d', 'x', '2 x 3') | TypeError
+('d', 'x', 'v/k') | [(2*d + 5)*x + 2*d + 5, 2*d + 5]
+('d', 'x', 'M/k') | [(2*d + 5)*x, 2*d + 5]
+('d', 'u', 'k*v') | [d*x + d, d]
+('d', 'u', 'v*k') | [d*x + d, d]
+('d', 'u', 'v + k') | TypeError
+('d', 'u', 'k*M') | [d*x, d, 0, d*x]
+('d', 'u', 'M*k') | [d*x, d, 0, d*x]
+('d', 'u', 'M + k') | x + d
+('d', 'u', 'k + M') | x + d
+('d', 'u', 'M - k') | x + (-d)
+('d', 'u', 'k - M') | -x + d
+('d', 'u', '2 x 3') | TypeError
+('d', 'u', 'v/k') | [(2*d - 2)*x + (2*d - 2), (2*d - 2)]
+('d', 'u', 'M/k') | [(2*d - 2)*x, (2*d - 2)]
+('d', '1/v', 'k*v') | [(d*y + d)/y, d]
+('d', '1/v', 'v*k') | [(d*y + d)/y, d]
+('d', '1/v', 'v + k') | TypeError
+('d', '1/v', 'k*M') | [d/y, d, 0, d/y]
+('d', '1/v', 'M*k') | [d/y, d, 0, d/y]
+('d', '1/v', 'M + k') | (d*y + 1)/y
+('d', '1/v', 'k + M') | (d*y + 1)/y
+('d', '1/v', 'M - k') | ((-d)*y + 1)/y
+('d', '1/v', 'k - M') | (d*y - 1)/y
+('d', '1/v', '2 x 3') | TypeError
+('d', '1/v', 'v/k') | [((2*d - 2)*y + (2*d - 2))/y, (2*d - 2)]
+('d', '1/v', 'M/k') | [((2*d - 2))/y, (2*d - 2)]
+('d', '1/x', 'k*v') | [(d*x + d)/x, d]
+('d', '1/x', 'v*k') | [(d*x + d)/x, d]
+('d', '1/x', 'v + k') | TypeError
+('d', '1/x', 'k*M') | [d/x, d, 0, d/x]
+('d', '1/x', 'M*k') | [d/x, d, 0, d/x]
+('d', '1/x', 'M + k') | (d*x + 1)/x
+('d', '1/x', 'k + M') | (d*x + 1)/x
+('d', '1/x', 'M - k') | (6*d*x + 1)/x
+('d', '1/x', 'k - M') | (d*x + 6)/x
+('d', '1/x', '2 x 3') | TypeError
+('d', '1/x', 'v/k') | [((2*d + 5)*x + 2*d + 5)/x, 2*d + 5]
+('d', '1/x', 'M/k') | [(2*d + 5)/x, 2*d + 5]
+('d', 'r', 'k*v') | TypeError
+('d', 'r', 'v*k') | TypeError
+('d', 'r', 'v + k') | TypeError
+('d', 'r', 'k*M') | TypeError
+('d', 'r', 'M*k') | TypeError
+('d', 'r', 'M + k') | TypeError
+('d', 'r', 'k + M') | TypeError
+('d', 'r', 'M - k') | TypeError
+('d', 'r', 'k - M') | TypeError
+('d', 'r', '2 x 3') | TypeError
+('d', 'r', 'v/k') | TypeError
+('d', 'r', 'M/k') | TypeError
+('d', 't', 'k*v') | TypeError
+('d', 't', 'v*k') | TypeError
+('d', 't', 'v + k') | TypeError
+('d', 't', 'k*M') | TypeError
+('d', 't', 'M*k') | TypeError
+('d', 't', 'M + k') | TypeError
+('d', 't', 'k + M') | TypeError
+('d', 't', 'M - k') | TypeError
+('d', 't', 'k - M') | TypeError
+('d', 't', '2 x 3') | TypeError
+('d', 't', 'v/k') | TypeError
+('d', 't', 'M/k') | TypeError
+('d', 'X', 'k*v') | [d*x + d, d]
+('d', 'X', 'v*k') | [d*x + d, d]
+('d', 'X', 'v + k') | TypeError
+('d', 'X', 'k*M') | [d*x, d, 0, d*x]
+('d', 'X', 'M*k') | [d*x, d, 0, d*x]
+('d', 'X', 'M + k') | x + d
+('d', 'X', 'k + M') | x + d
+('d', 'X', 'M - k') | x + (-d)
+('d', 'X', 'k - M') | -x + d
+('d', 'X', '2 x 3') | TypeError
+('d', 'X', 'v/k') | [(2*d - 2)*x + (2*d - 2), (2*d - 2)]
+('d', 'X', 'M/k') | [(2*d - 2)*x, (2*d - 2)]
+('d', 'z', 'k*v') | [d*x + d, d]
+('d', 'z', 'v*k') | [d*x + d, d]
+('d', 'z', 'v + k') | TypeError
+('d', 'z', 'k*M') | [d*x, d, 0, d*x]
+('d', 'z', 'M*k') | [d*x, d, 0, d*x]
+('d', 'z', 'M + k') | x + d
+('d', 'z', 'k + M') | x + d
+('d', 'z', 'M - k') | x + 6*d
+('d', 'z', 'k - M') | 6*x + d
+('d', 'z', '2 x 3') | TypeError
+('d', 'z', 'v/k') | [(2*d + 5)*x + 2*d + 5, 2*d + 5]
+('d', 'z', 'M/k') | [(2*d + 5)*x, 2*d + 5]
+('d', 'q', 'k*v') | [d*x + d, d]
+('d', 'q', 'v*k') | [d*x + d, d]
+('d', 'q', 'v + k') | TypeError
+('d', 'q', 'k*M') | [d*x, d, 0, d*x]
+('d', 'q', 'M*k') | [d*x, d, 0, d*x]
+('d', 'q', 'M + k') | TypeError
+('d', 'q', 'k + M') | TypeError
+('d', 'q', 'M - k') | TypeError
+('d', 'q', 'k - M') | TypeError
+('d', 'q', '2 x 3') | TypeError
+('d', 'q', 'v/k') | [(2*d + 5)*x + 2*d + 5, 2*d + 5]
+('d', 'q', 'M/k') | [(2*d + 5)*x, 2*d + 5]
+('d', 'a*x', 'k*v') | TypeError
+('d', 'a*x', 'v*k') | TypeError
+('d', 'a*x', 'v + k') | TypeError
+('d', 'a*x', 'k*M') | TypeError
+('d', 'a*x', 'M*k') | TypeError
+('d', 'a*x', 'M + k') | TypeError
+('d', 'a*x', 'k + M') | TypeError
+('d', 'a*x', 'M - k') | TypeError
+('d', 'a*x', 'k - M') | TypeError
+('d', 'a*x', '2 x 3') | TypeError
+('d', 'a*x', 'v/k') | TypeError
+('d', 'a*x', 'M/k') | TypeError
+('d', '1/z', 'k*v') | [(d*x + d)/x, d]
+('d', '1/z', 'v*k') | [(d*x + d)/x, d]
+('d', '1/z', 'v + k') | TypeError
+('d', '1/z', 'k*M') | [d/x, d, 0, d/x]
+('d', '1/z', 'M*k') | [d/x, d, 0, d/x]
+('d', '1/z', 'M + k') | (d*x + 1)/x
+('d', '1/z', 'k + M') | (d*x + 1)/x
+('d', '1/z', 'M - k') | (6*d*x + 1)/x
+('d', '1/z', 'k - M') | (d*x + 6)/x
+('d', '1/z', '2 x 3') | TypeError
+('d', '1/z', 'v/k') | [((2*d + 5)*x + 2*d + 5)/x, 2*d + 5]
+('d', '1/z', 'M/k') | [(2*d + 5)/x, 2*d + 5]
+('d', '1/Y', 'k*v') | [(d*y + d)/y, d]
+('d', '1/Y', 'v*k') | [(d*y + d)/y, d]
+('d', '1/Y', 'v + k') | TypeError
+('d', '1/Y', 'k*M') | [d/y, d, 0, d/y]
+('d', '1/Y', 'M*k') | [d/y, d, 0, d/y]
+('d', '1/Y', 'M + k') | (d*y + 1)/y
+('d', '1/Y', 'k + M') | (d*y + 1)/y
+('d', '1/Y', 'M - k') | ((-d)*y + 1)/y
+('d', '1/Y', 'k - M') | (d*y - 1)/y
+('d', '1/Y', '2 x 3') | TypeError
+('d', '1/Y', 'v/k') | [((2*d - 2)*y + (2*d - 2))/y, (2*d - 2)]
+('d', '1/Y', 'M/k') | [((2*d - 2))/y, (2*d - 2)]
+('3 in GF(7)', 'SR') | TypeError
+('3 in GF(7)', 'SR matrix') | TypeError
+('3 in GF(7)', 'SR numbers') | TypeError
+('3 in GF(7)', 'SR vector') | TypeError
+('0 in GF(7)', 'SR') | TypeError
+('0 in GF(7)', 'SR matrix') | TypeError
+('0 in GF(7)', 'SR numbers') | TypeError
+('0 in GF(7)', 'SR vector') | TypeError
+('c', 'SR') | TypeError
+('c', 'SR matrix') | TypeError
+('c', 'SR numbers') | TypeError
+('c', 'SR vector') | TypeError
+('2 mod 6', 'SR') | TypeError
+('2 mod 6', 'SR matrix') | TypeError
+('2 mod 6', 'SR numbers') | TypeError
+('2 mod 6', 'SR vector') | TypeError
+('5 mod 6', 'SR') | TypeError
+('5 mod 6', 'SR matrix') | TypeError
+('5 mod 6', 'SR numbers') | TypeError
+('5 mod 6', 'SR vector') | TypeError
+('d', 'SR') | TypeError
+('d', 'SR matrix') | TypeError
+('d', 'SR numbers') | TypeError
+('d', 'SR vector') | TypeError
+('a', 'QQbar', '*') | (Algebraic Field, True)
+('QQbar', 'a', '*') | (Algebraic Field, True)
+('a', 'QQbar', '+') | (Algebraic Field, True)
+('QQbar', 'a', '+') | (Algebraic Field, True)
+('a', 'QQbar', '-') | (Algebraic Field, True)
+('QQbar', 'a', '-') | (Algebraic Field, True)
+('a', 'QQbar', 'v') | (Algebraic Field, True)
+('a', 'AA', '*') | (Algebraic Real Field, True)
+('AA', 'a', '*') | (Algebraic Real Field, True)
+('a', 'AA', '+') | (Algebraic Real Field, True)
+('AA', 'a', '+') | (Algebraic Real Field, True)
+('a', 'AA', '-') | (Algebraic Real Field, True)
+('AA', 'a', '-') | (Algebraic Real Field, True)
+('a', 'AA', 'v') | (Algebraic Real Field, True)
+('a', 'I', '*') | (Algebraic Field, True)
+('I', 'a', '*') | (Algebraic Field, True)
+('a', 'I', '+') | (Algebraic Field, True)
+('I', 'a', '+') | (Algebraic Field, True)
+('a', 'I', '-') | (Algebraic Field, True)
+('I', 'a', '-') | (Algebraic Field, True)
+('a', 'I', 'v') | (Algebraic Field, True)
+('i', 'QQbar', '*') | (Algebraic Field, True)
+('QQbar', 'i', '*') | (Algebraic Field, True)
+('i', 'QQbar', '+') | (Algebraic Field, True)
+('QQbar', 'i', '+') | (Algebraic Field, True)
+('i', 'QQbar', '-') | (Algebraic Field, True)
+('QQbar', 'i', '-') | (Algebraic Field, True)
+('i', 'QQbar', 'v') | (Algebraic Field, True)
+('i', 'AA', '*') | TypeError
+('AA', 'i', '*') | TypeError
+('i', 'AA', '+') | TypeError
+('AA', 'i', '+') | TypeError
+('i', 'AA', '-') | TypeError
+('AA', 'i', '-') | TypeError
+('i', 'AA', 'v') | TypeError
+('i', 'I', '*') | (Algebraic Field, True)
+('I', 'i', '*') | (Algebraic Field, True)
+('i', 'I', '+') | (Algebraic Field, True)
+('I', 'i', '+') | (Algebraic Field, True)
+('i', 'I', '-') | (Algebraic Field, True)
+('I', 'i', '-') | (Algebraic Field, True)
+('i', 'I', 'v') | (Algebraic Field, True)
+('w', 'QQbar', '*') | (Algebraic Field, True)
+('QQbar', 'w', '*') | (Algebraic Field, True)
+('w', 'QQbar', '+') | (Algebraic Field, True)
+('QQbar', 'w', '+') | (Algebraic Field, True)
+('w', 'QQbar', '-') | (Algebraic Field, True)
+('QQbar', 'w', '-') | (Algebraic Field, True)
+('w', 'QQbar', 'v') | (Algebraic Field, True)
+('w', 'AA', '*') | TypeError
+('AA', 'w', '*') | TypeError
+('w', 'AA', '+') | TypeError
+('AA', 'w', '+') | TypeError
+('w', 'AA', '-') | TypeError
+('AA', 'w', '-') | TypeError
+('w', 'AA', 'v') | TypeError
+('w', 'I', '*') | (Algebraic Field, True)
+('I', 'w', '*') | (Algebraic Field, True)
+('w', 'I', '+') | (Algebraic Field, True)
+('I', 'w', '+') | (Algebraic Field, True)
+('w', 'I', '-') | (Algebraic Field, True)
+('I', 'w', '-') | (Algebraic Field, True)
+('w', 'I', 'v') | (Algebraic Field, True)
+('t', 'QQbar', '*') | (Algebraic Field, True)
+('QQbar', 't', '*') | (Algebraic Field, True)
+('t', 'QQbar', '+') | (Algebraic Field, True)
+('QQbar', 't', '+') | (Algebraic Field, True)
+('t', 'QQbar', '-') | (Algebraic Field, True)
+('QQbar', 't', '-') | (Algebraic Field, True)
+('t', 'QQbar', 'v') | (Algebraic Field, True)
+('t', 'AA', '*') | (Algebraic Real Field, True)
+('AA', 't', '*') | (Algebraic Real Field, True)
+('t', 'AA', '+') | (Algebraic Real Field, True)
+('AA', 't', '+') | (Algebraic Real Field, True)
+('t', 'AA', '-') | (Algebraic Real Field, True)
+('AA', 't', '-') | (Algebraic Real Field, True)
+('t', 'AA', 'v') | (Algebraic Real Field, True)
+('t', 'I', '*') | (Algebraic Field, True)
+('I', 't', '*') | (Algebraic Field, True)
+('t', 'I', '+') | (Algebraic Field, True)
+('I', 't', '+') | (Algebraic Field, True)
+('t', 'I', '-') | (Algebraic Field, True)
+('I', 't', '-') | (Algebraic Field, True)
+('t', 'I', 'v') | (Algebraic Field, True)
+('b', 'QQbar', '*') | TypeError
+('QQbar', 'b', '*') | TypeError
+('b', 'QQbar', '+') | TypeError
+('QQbar', 'b', '+') | TypeError
+('b', 'QQbar', '-') | TypeError
+('QQbar', 'b', '-') | TypeError
+('b', 'QQbar', 'v') | TypeError
+('b', 'AA', '*') | TypeError
+('AA', 'b', '*') | TypeError
+('b', 'AA', '+') | TypeError
+('AA', 'b', '+') | TypeError
+('b', 'AA', '-') | TypeError
+('AA', 'b', '-') | TypeError
+('b', 'AA', 'v') | TypeError
+('b', 'I', '*') | TypeError
+('I', 'b', '*') | TypeError
+('b', 'I', '+') | TypeError
+('I', 'b', '+') | TypeError
+('b', 'I', '-') | TypeError
+('I', 'b', '-') | TypeError
+('b', 'I', 'v') | TypeError

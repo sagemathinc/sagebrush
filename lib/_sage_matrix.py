@@ -442,6 +442,13 @@ def _residue_divide(M, c, left=False):
     return M.solve_left(C) if left else C.solve_left(M)
 
 
+def _loose_residue(x, c):
+    """Whether x is a vector or matrix of polynomials (_loose) and c a
+    residue or an element of a finite field."""
+    ff = _ffmat()
+    return not isinstance(c, (int, _F)) and bool(ff._mod_ring(ff._scalar_parent(c))) and ff._nf()._loose(x)
+
+
 @_meet_symbolic
 class Vector(list):
     """A row of a matrix, printed as Sage prints vectors: (1, 2, 3).
@@ -605,8 +612,8 @@ class Vector(list):
         """This vector over the ring where it meets the scalar c (Matrix's
         _over_scalar)."""
         P = _ffmat()._scalar_ring(self.base_ring(), c, op)
-        if P is None:
-            return None
+        if P is None or P is False and _ffmat()._nf()._loose(self):
+            return None  # (polynomials, for which SR stands: entry by entry)
         if P is False:
             pair = (_sa().parent(c), self.parent()) if left else (self.parent(), _sa().parent(c))
             raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % ((op,) + pair))
@@ -711,6 +718,8 @@ class Vector(list):
         L = self._over_scalar(other, "/")
         if L is not None:
             return L / other
+        if _loose_residue(self, other):
+            return self * (1 / other)
         w = _scale_poly_vector(self, other, divide=True)
         if w is not None:
             return w
@@ -2360,7 +2369,12 @@ class Matrix:
             return self * (1 / other)
         A = self._over_scalar(other, "/")
         # (an element of a finite field: the matrix over its field, as Sage's M/GF(7)(3))
-        return NotImplemented if A is None else A / other
+        if A is None:
+            if not _loose_residue(self, other):
+                return NotImplemented
+            self * other  # (a TypeError where the two have no common ring)
+            return self * (1 / other)
+        return A / other
 
     def __rtruediv__(self, other):
         """A number over a square matrix: X with X*M = c times the identity,
@@ -2418,12 +2432,32 @@ class Matrix:
         QQbar), else None; Sage's TypeError where the two do not meet (the
         products, elements of GF(7), were labelled as a matrix over QQ)."""
         P = _ffmat()._scalar_ring(self._base, c, op)
-        if P is None:
-            return None
+        if P is None or P is False and _ffmat()._nf()._loose(self):
+            return None  # (polynomials, for which SR stands: entry by entry)
         if P is False:
             pair = (_sa().parent(c), self.parent()) if left else (self.parent(), _sa().parent(c))
             raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % ((op,) + pair))
         return self.change_ring(P)
+
+    def _plus_residue(self, c, op="+"):
+        """This matrix of polynomials plus (or minus) c times the identity,
+        c a residue or an element of a finite field; NotImplemented for any
+        other matrix or c.
+
+        EXAMPLES::
+
+            sage: x = GF(7)['x'].gen(); M = matrix([[x, 1], [0, x]]); k = GF(7)(3)
+            sage: M + k, k - M, M/k
+            (
+            [x + 3     1]  [6*x + 3       6]  [5*x   5]
+            [    0 x + 3], [      0 6*x + 3], [  0 5*x]
+            )
+        """
+        if not _loose_residue(self, c) or not self.is_square():
+            return NotImplemented
+        d = c if op == "+" else -c
+        return Matrix(self._base, [[a + (d if i == j else 0*d) for j, a in enumerate(r)] for i, r in enumerate(self._rows)],
+                      self.ncols())
 
     def _scalar_matrix(self, c, op):
         """c times the identity, for M + c, c - M and the like (Sage reads
@@ -2481,7 +2515,7 @@ class Matrix:
         if isinstance(other, (int, _F)) or _is_sr_scalar(other):
             return self + self._scalar_matrix(int(other) if isinstance(other, bool) else other, "+")
         if not isinstance(other, Matrix):
-            return NotImplemented
+            return self._plus_residue(other)
         self._same_shape(other, "+")
         return Matrix(self._same(other), [[a + b for a, b in zip(r, s)] for r, s in zip(self._rows, other._rows)], self.ncols())
 
@@ -2492,7 +2526,7 @@ class Matrix:
             return other + L
         if isinstance(other, (int, _F)) or _is_sr_scalar(other):
             return self._scalar_matrix(int(other) if isinstance(other, bool) else other, "+") + self
-        return NotImplemented
+        return self._plus_residue(other)
 
     def __sub__(self, other):
         other = self._sr_number(other)
@@ -2508,7 +2542,7 @@ class Matrix:
         if isinstance(other, (int, _F)) or _is_sr_scalar(other):
             return self - self._scalar_matrix(int(other) if isinstance(other, bool) else other, "-")
         if not isinstance(other, Matrix):
-            return NotImplemented
+            return self._plus_residue(other, "-")
         self._same_shape(other, "-")
         return Matrix(self._same(other), [[a - b for a, b in zip(r, s)] for r, s in zip(self._rows, other._rows)], self.ncols())
 
@@ -2519,7 +2553,7 @@ class Matrix:
             return other - L
         if isinstance(other, (int, _F)) or _is_sr_scalar(other):
             return self._scalar_matrix(int(other) if isinstance(other, bool) else other, "-") - self
-        return NotImplemented
+        return (-self)._plus_residue(other)
 
     def __neg__(self):
         return Matrix(self._base, [[-a for a in r] for r in self._rows], self.ncols())

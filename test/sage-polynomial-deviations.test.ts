@@ -53,6 +53,17 @@ print(t*W(1/5), W(1/5)*t == t*W(1/5), S(3) + W(1), (S(3) + W(1)).base_ring(), U(
 try: print(U(1) + W(1))
 except TypeError: print("TypeError")
 x = RR['x,y'].gen(0); print(1.5 % x, s + u/v, s*(u/v), (u/v)/s, ((u/v)/s)*s == u/v)
+A = ZZ['x,y']; B = QQ['x,y']; C = GF(7)['x,y']; x, y = A.gens()
+I = A.ideal(2*x, 3*y); J = B.ideal(B.gen(0), B.gen(1)); L = C.ideal(C.gen(0) + 1)
+print((I*J).ring() is B, (J*I).ring() is B, I*J == J*I, (I*J).gens())
+print((I*L).ring() is C, (L*I).ring() is C, I*L == L*I, (I*L).gens())
+x = ZZ['x'].gen(); M = matrix([[x, 1]]); c = GF(4, 'c').gen(); q = QQ['x'].gen()
+print((M/Zmod(6)(5)).list(), (vector([x, 1])/Zmod(6)(5)).list(), (M/Zmod(6)(5))*Zmod(6)(5) == M*Zmod(6)(1))
+try: print(M/Zmod(6)(2))
+except ZeroDivisionError: print("ZeroDivisionError")
+print((c*matrix([[q, 1], [0, q]])).list(), (c*vector([q, 1])).list())
+D = matrix([[s]]); H = matrix([[1/q]]); m = block_matrix([[D, H]])
+print(m.list(), m[0, 0] + m[0, 1] == (s*q + 1)/q, block_matrix([[H, D]]).list(), block_diagonal_matrix(D, H).list(), block_diagonal_matrix(H, D).list())
 `], { encoding: "utf8", timeout: 120000 });
   assert.deepEqual(output.trim().split("\n"), [
     "1/3*s -1/3*s + 1 True",
@@ -87,5 +98,11 @@ x = RR['x,y'].gen(0); print(1.5 % x, s + u/v, s*(u/v), (u/v)/s, ((u/v)/s)*s == u
     "1/5*t True 4 Rational Field False True",
     "TypeError",
     "1.50000000000000 (u + s*v)/v s*u/v u/(s*v) True",
+    "True True True [2*x^2, 2*x*y, 3*x*y, 3*y^2]",
+    "True True True [2*x^2 + 2*x, 3*x*y + 3*y]",
+    "[5*x, 5] [5*x, 5] True",
+    "ZeroDivisionError",
+    "[c*x, c, 0, c*x] [c*x, c]",
+    "[s, 1/x] True [1/x, s] [s, 0, 0, 1/x] [1/x, 0, 0, s]",
   ]);
 });
