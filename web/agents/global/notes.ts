@@ -3,7 +3,7 @@
 // memory window's verbs, answered here as a host answers them. For the agents in this page: tools.ts.
 //   - The person's word is signed here, by what they press in the page; an agent's never is.
 //   - Undo needs no log of its own: the versions of a note are all here, and one is put back as a new version.
-import { fingerprintOf, IMPORT_MAX, type Note, NOTE_MAX, oneLine, openReader, OWN_WORD, type R, SCOPE_RE, triggersOf, wordsOf } from "../../../host/src/memory/read";
+import { fingerprintOf, IMPORT_MAX, lineKey, markedIn, type Note, NOTE_MAX, oneLine, openReader, OWN_WORD, type R, SCOPE_RE, triggersOf, wordsOf } from "../../../host/src/memory/read";
 import { agentOf, currentOf, dataOf, isSigned, type Kept, type NoteData, notesOf, type Said } from "../../../host/src/global/records";
 import { hasCredential } from "../../../host/src/secrets";
 import { type Copy, hashOf } from "./copy";
@@ -55,7 +55,7 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
   });
 
   /** (what the person read is what they change) */
-  const at = (id: unknown, version: unknown): Note => {
+  const noteAt = (id: unknown, version: unknown): Note => {
     const n = all().get(String(id));
     if (!n) throw new Error(`no note ${String(id).slice(0, 40)}`);
     if (version !== undefined && version !== n.version) throw new Error(`the note changed since it was shown (version ${n.version}, not ${String(version).slice(0, 20)}): look again`);
@@ -64,7 +64,7 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
   const guarded = <T>(run: () => Promise<R<T>>): Promise<R<T>> => copy.turn(async () => { try { return await run(); } catch (e) { return no((e as Error).message); } });
 
   const edit = (p: Record<string, unknown>) => guarded<{ note: Note; warn?: string }>(async () => {
-    const n = at(p.id, p.version), next: Note = { ...n };
+    const n = noteAt(p.id, p.version), next: Note = { ...n };
     if (p.description !== undefined) { if (typeof p.description !== "string" || !oneLine(p.description)) return no("a one-line description is required"); next.description = oneLine(p.description).slice(0, 200); }
     if (p.body !== undefined) { if (typeof p.body !== "string") return no("body is text"); next.body = p.body.trim(); }
     if (p.triggers !== undefined) { if (n.kind !== "lesson") return no("triggers are for lessons"); next.triggers = triggersOf(p.triggers); }
@@ -75,7 +75,7 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
     return r.ok && n.approved ? { ...r, warn: "its text changed, so its approval no longer matches: agents don't get it until you approve it again" } : r;
   });
   const change = (p: Record<string, unknown>) => guarded<{ note: Note }>(async () => {
-    const n = at(p.id, p.version), next: Note = { ...n }, old = n.replaces ? all().get(n.replaces) : undefined, waits = !!old && !old.superseded_by;
+    const n = noteAt(p.id, p.version), next: Note = { ...n }, old = n.replaces ? all().get(n.replaces) : undefined, waits = !!old && !old.superseded_by;
     if (p.confirm === true && !OWN_WORD(n.kind) && !waits && !n.claims) return no("only a decision or profile note, or a new version waiting to replace another, is confirmed");
     if (p.approve !== undefined && n.kind !== "brief") return no("only a brief is approved");
     if (p.pinned !== undefined) next.pinned = p.pinned === true;
@@ -87,16 +87,22 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
   });
   /** An agent puts away a note its own conversation wrote. */
   const archive = (id: string, who: { conversation: string }) => guarded<{ note: Note }>(async () => {
-    const n = at(id, undefined), l = copy.of(n.id), by = currentOf(l)!.rec.by;
+    const n = noteAt(id, undefined), l = copy.of(n.id), by = currentOf(l)!.rec.by;
     if (isSigned(by) || by.says) return no("a note the person wrote, confirmed or pinned is theirs to change");
     if (by.host !== copy.me || by.conversation !== who.conversation) return no(`an agent archives only notes its own conversation wrote; ${n.id} is another conversation's`);
     return tried(() => copy.make("note", n.id, dataOf({ ...n, archived: true }, false), who));
   });
 
-  /** Notes from a file, as a host's memory.import has it: nobody's word yet, and undone (put away) as one. */
-  const importNotes = (list: unknown[]) => copy.turn(async () => {
-    const made: string[] = [], refused: { at: number; why: string }[] = [], t = now();
+  /** Notes from a file, as a host's memory.import has them (host/src/memory/store.ts): nobody's word yet, but for those the
+   *  file marks as the person's when they say, as they upload it, that its marks hold (`confirmed`: signed here, by that
+   *  press); and undone (put away) as one. entry: an earlier part of the same upload had that one. */
+  const importNotes = (list: unknown[], opts: { confirmed?: boolean; entry?: string } = {}) => copy.turn(async () => {
+    const refused: { at: number; why: string }[] = [], there = new Map<string, Note[]>(), making = new Map<string, { at: number; own: boolean; make: Parameters<Copy["makeAll"]>[0][number] }>(), confirm = new Map<string, Note>();
+    const put = (n: Note) => { const k = lineKey(n), l = there.get(k); if (l) l.push(n); else there.set(k, [n]); };
+    for (const n of all().values()) if (!n.archived && !n.superseded_by) put(n);
+    const go = /^import-(\d{13})$/.exec(opts.entry ?? ""), before = go ? Number(go[1]) : 0, t = before && [...all().values()].some((n) => n.imported && n.created === before) ? before : now();
     let same = 0;
+    const file: Said = { host: copy.me, name: "the browser page" };
     for (const [at, x] of list.entries()) {
       const bad = (why: string) => { refused.push({ at, why }); };
       if (at >= IMPORT_MAX) { bad(`at most ${IMPORT_MAX} notes at a time`); continue; }
@@ -104,17 +110,33 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
       const i = x as Record<string, unknown>, w = wordsOf(i);
       if (!w.ok) { bad((w as { why: string }).why); continue; }
       if (i.scope !== undefined && !(typeof i.scope === "string" && SCOPE_RE.test(i.scope))) { bad("scope is global, host or group:<tag>"); continue; }
-      if (w.kind === "handoff") { bad("a handoff is between two agents: it isn't imported"); continue; }
-      if (hasCredential(JSON.stringify([w.description, w.body, w.name, w.triggers]))) { bad(SECRET); continue; }
-      const there = [...all().values()].filter((n) => n.kind === w.kind && !n.archived && !n.superseded_by && n.description.toLowerCase() === w.description.toLowerCase());
-      if (there.some((n) => n.description === w.description && n.body === w.body)) { same++; continue; }
-      if (there.length) { bad(`there's a note with the same line and other words, ${there[0].id}`); continue; }
-      if (all().size >= NOTES_MAX) { bad(`memory holds ${all().size} notes, its limit`); continue; }
-      const id = newId(t);
-      // (unsigned, though the person pressed: a file's words aren't theirs until they confirm them)
-      try { await copy.make("note", id, { kind: w.kind, description: w.description, body: w.body, created: t, imported: true, ...(w.triggers.length ? { triggers: w.triggers } : {}), ...(w.name ? { name: w.name } : {}) } satisfies NoteData, {}); made.push(id); } catch (e) { bad(`it couldn't be kept: ${(e as Error).message}`); }
+      const { kind, description, body, triggers, name } = w, own = opts.confirmed === true && markedIn(i);
+      if (kind === "handoff") { bad("a handoff is between two agents: it isn't imported"); continue; }
+      if (hasCredential(JSON.stringify([description, body, name, triggers]))) { bad(SECRET); continue; }
+      const l = there.get(lineKey({ kind, scope: "global", description })) ?? [], twin = l.find((n) => n.description === description && n.body === body);
+      if (twin) { same++; const m = making.get(twin.id); if (own && !m && waitsFor(twin)) confirm.set(twin.id, twin); continue; }
+      if (l.length) { bad(`there's a note with the same line and other words, ${l[0].id}`); continue; }
+      if (all().size + making.size >= NOTES_MAX) { bad(`memory holds ${all().size + making.size} notes, its limit`); continue; }
+      const id = newId(t), data: NoteData = { kind, description, body, created: t, imported: true, ...(triggers.length ? { triggers } : {}), ...(name ? { name } : {}), ...(!own ? {} : { author: file, ...(kind === "brief" ? { approved: hashOf(fingerprintOf({ description, body })) } : { confirmed: true }) }) };
+      making.set(id, { at, own, make: { kind: "note", of: id, data, by: own ? "person" : {} } });
+      put({ id, kind, scope: "global", description, body } as Note);
     }
-    return { made, same, refused, ...(made.length ? { entry: `import-${t}` } : {}) };
+    const made: string[] = [], list1 = [...making], got = await copy.makeAll([...list1.map(([, m]) => m.make), ...[...confirm.values()].map(vouched)]);
+    let confirmed = 0;
+    got.forEach((r, i) => { const m = list1[i]; if ("why" in r) { if (m) refused.push({ at: m[1].at, why: `it couldn't be kept: ${r.why}` }); } else { if (m) made.push(m[0]); if (!m || m[1].own) confirmed++; } });
+    refused.sort((a, b) => a.at - b.at);
+    return { made, same, confirmed, refused, ...(made.length || t === before ? { entry: `import-${t}` } : {}) };
+  });
+  /** Whether a note is one the person can confirm (a brief: approve), and hasn't. */
+  const waitsFor = (n: Note) => !n.archived && !n.superseded_by && (n.kind === "brief" ? n.approved?.fingerprint !== hashOf(fingerprintOf(n)) : (OWN_WORD(n.kind) && n.provenance !== "confirmed") || !!n.claims);
+  const vouched = (n: Note) => ({ kind: "note" as const, of: n.id, data: dataOf(n.kind === "brief" ? { ...n, approved: { fingerprint: hashOf(fingerprintOf(n)), at: now() } } : { ...n, provenance: "confirmed" }, true, authorOf(copy.of(n.id))), by: "person" as const });
+  /** Many at once are the person's word, each as they were shown it. */
+  const confirmAll = (list: { id?: unknown; version?: unknown }[]) => copy.turn(async () => {
+    const refused: { at: number; why: string }[] = [], ok = new Map<string, { at: number; n: Note }>();
+    list.forEach((x, at) => { try { if (at >= IMPORT_MAX) throw new Error(`at most ${IMPORT_MAX} notes at a time`); if (!x || x.version === undefined) throw new Error("version: the note as you were shown it"); const n = noteAt(x.id, x.version); if (!waitsFor(n)) throw new Error("nothing changed"); ok.set(n.id, { at, n }); } catch (e) { refused.push({ at, why: (e as Error).message }); } });
+    const l = [...ok], got = await copy.makeAll(l.map(([, x]) => vouched(x.n))), confirmed: string[] = [];
+    got.forEach((r, i) => { if ("why" in r) refused.push({ at: l[i][1].at, why: `it couldn't be kept: ${r.why}` }); else confirmed.push(l[i][0]); });
+    return { confirmed, refused };
   });
 
   /** What the person changed in notes' words, from the versions there are: oldest first. */
@@ -138,9 +160,12 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
     const e = changes().find((x) => x.id === id);
     if (!e) return no("there's no such change");
     if (e.action === "import") {
-      const l = e.changes.map((c) => c.after!).filter((n) => !n.archived && !currentOf(copy.of(n.id))!.person);
+      // (as it came: its one version, or none the person made since)
+      const l = e.changes.map((c) => c.after!).filter((n) => !n.archived && (copy.of(n.id).length === 1 || !currentOf(copy.of(n.id))!.person));
       if (!l.length) return no("every note of it was changed or put away since");
-      for (const n of l) { const r = await tried(() => copy.make("note", n.id, dataOf({ ...n, archived: true }, false), {})); if (!r.ok) return r; }
+      const r = await copy.makeAll(l.map((n) => { const own = currentOf(copy.of(n.id))!.person; return { kind: "note", of: n.id, data: dataOf({ ...n, archived: true }, own, own ? authorOf(copy.of(n.id)) : undefined), by: own ? "person" : {} }; }));
+      const bad = r.find((x) => "why" in x) as { why: string } | undefined;
+      if (bad) return no(`it couldn't be kept: ${bad.why}`);
       return { ok: true, entry: { id: e.id } };
     }
     const n = all().get(e.changes[0].id)!, { before, after } = e.changes[0];
@@ -148,6 +173,6 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
     const r = await tried(() => sign({ ...n, description: before!.description, body: before!.body }));
     return r.ok ? { ok: true, entry: { id: currentOf(copy.of(n.id))!.id } } : r;
   });
-  return { ...reader, all, get: (id: string) => all().get(id), write, edit, change, archive, importNotes, changes, undo };
+  return { ...reader, all, get: (id: string) => all().get(id), write, edit, change, archive, importNotes, confirmAll, changes, undo };
 }
 export type Notes = ReturnType<typeof openNotes>;

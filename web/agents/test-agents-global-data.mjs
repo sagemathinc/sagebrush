@@ -2,7 +2,7 @@
 // The page's part of the global memory (web/agents/global/) without a browser: its copy with a store in memory, against
 // two assembled hosts that never talk to each other, and My files' sync with a volume in memory. What one host's agent or
 // the person writes reaches the other through the page; whose word it is; what a host that lies or floods can put here; the
-// rules for this page's agents; what a message is given; the board, for the person and for them; an import; two browsers of one person's with one drive.
+// rules for this page's agents; what a message is given; a large file uploaded, its marks held or not; the board, for the person and for them; an import; two browsers of one person's with one drive.
 //   bun web/agents/test-agents-global-data.mjs
 import { webcrypto } from "node:crypto";
 import { join } from "node:path";
@@ -11,6 +11,7 @@ import { textOf } from "../../host/src/global/records.ts";
 import { idOf as hostId } from "../../host/src/global/store.ts";
 import { newDevice, pairedClient } from "../../host/test/client.mjs";
 import { check, tempHome } from "../../host/test/kit.mjs";
+import { confirmAll, importAll, marked } from "./memory/bulk.ts";
 import { withFolder } from "../workspace/global-folder.ts";
 import { openBoard } from "./global/board.ts";
 import { openCarry } from "./global/carry.ts";
@@ -233,6 +234,54 @@ try {
     const t1 = (await P.call("board.thread", { thread: w.thread.id })).result;
     ok(t1.posts[0].holds && typeof t1.posts[0].seen?.of === "number" && typeof (await P.call("board.reach", { scope: "global" })).result.agents === "number", "how many have it, and whom it would reach, are the hosts' answers together", t1.posts[0]);
     ok((await P.call("board.withdraw", { post: w.post.id })).result && (await settle(), !/From the person, [^]*No long jobs/.test(H1.board.forTurn("eeeeeeeeeeeeeeee", all))), "withdrawn: on the hosts too");
+  }
+  // ---- a file of 2,500 notes, on a host over its channel
+  // ---- a file's marks, when the person says as they upload it that they hold
+  {
+    const many = (name, n, k) => Array.from({ length: n }, (_, i) => ({ kind: i < k ? "decision" : "lesson", scope: "host", description: `${name} ${i}`, body: "b".repeat(300), ...(i < k ? { provenance: "confirmed" } : {}), id: "x", version: 4, pinned: true }));
+    const ask = (m, p, ms) => p1.client.call(m, p, ms).then((r) => (r.error ? { no: r.error.message } : { ok: r.result })), of = (l) => l.filter((n) => n.provenance === "confirmed").length, here = (name) => H1.memory.all().filter((n) => n.description.startsWith(`${name} `));
+    ok(marked(many("a", 2500, 300)) === 300 && marked([{ kind: "lesson", confirmed: true }, { kind: "decision", confirmed: "yes" }, { kind: "brief", approved: { at: 1 } }, null, 5]) === 1, "how many a file marks, for the words beside the choice");
+    const no = await importAll(ask, many("Plain", 2500, 300));
+    ok(no.made === 2500 && no.confirmed === 0 && !no.refused.length && here("Plain").length === 2500 && !of(here("Plain")) && !here("Plain").some((n) => n.pinned), "2,500 notes at once, 300 marked confirmed, the choice not made: nothing is confirmed", { ...no, refused: no.refused.slice(0, 2) });
+    const t0 = Date.now(), un = await p1.client.call("memory.undo", { entry: no.entry }, 60000);
+    ok(!un.error && here("Plain").every((n) => n.archived), `…and one undo puts all of them away (${Date.now() - t0} ms)`, un.error);
+    const t1 = Date.now(), yes = await importAll(ask, many("Marked", 2500, 300), { confirmed: true });
+    ok(yes.made === 2500 && yes.confirmed === 300 && of(here("Marked")) === 300 && here("Marked").every((n) => n.imported && !n.pinned && n.author.by === "agent"), `the choice made: those 300 are the person's word, no others, and none is pinned (${Date.now() - t1} ms)`, { ...yes, refused: yes.refused.slice(0, 2) });
+    const twice = await importAll(ask, many("Marked", 2500, 300), { confirmed: true });
+    ok(twice.made === 0 && twice.same === 2500 && twice.confirmed === 0, "the same file again: nothing is made twice");
+    await importAll(ask, many("Later", 40, 30));
+    const late = await importAll(ask, many("Later", 40, 30), { confirmed: true });
+    ok(late.same === 40 && late.confirmed === 30 && of(here("Later")) === 30, "uploaded without the choice, then with it: those that waited are confirmed", late);
+    await importAll(ask, many("Bulk", 450, 420));
+    const wait = here("Bulk").filter((n) => n.kind === "decision").map(({ id, version }) => ({ id, version }));
+    H1.memory.edit(wait[7].id, { body: "changed since" });
+    const bulk = await confirmAll(ask, wait);
+    ok(bulk.confirmed === 419 && bulk.refused === 1 && H1.memory.get(wait[7].id).provenance === "relayed", "420 that wait, confirmed at once: all but the one that changed since it was shown", bulk);
+    const g = await importAll(ask, [{ kind: "decision", scope: "global", description: "For all, from a file", confirmed: true }, { kind: "brief", name: "how-to", description: "A brief", body: "x", approved: { fingerprint: "f", at: 1 } }], { confirmed: true });
+    ok(g.made === 2 && g.confirmed === 1 && H1.memory.all().find((n) => n.description === "For all, from a file").provenance === "relayed" && H1.memory.brief("how-to", new Set(["host"])).ok, "a brief the file marks: approved; one for every host is confirmed in the page alone", g);
+    const alone = (m, p) => H1.transport.verbs.dispatch(m, p, { peer: { id: "script", kind: "cli" } });
+    ok((await alone("memory.import", { notes: many("Script", 1, 1), confirmed: true })).error && (await alone("memory.confirm", { notes: wait.slice(7, 8) })).error && !here("Script").length, "asked by anything but a paired device: refused");
+    ok((await p1.client.call("memory.import", { notes: many("x", 1, 1), confirmed: "yes" })).error && (await p1.client.call("memory.confirm", { notes: Array(201).fill(wait[0]) })).error && !H1.tools?.list?.().some((x) => /import|confirm/.test(x.name)), "…and by no agent: no tool of theirs does it");
+  }
+  // ---- …and in the page's own, for every host
+  {
+    const Q = await browser(), ask = (m, p) => Q.call(m, p).then((r) => (r.error ? { no: r.error.message } : { ok: r.result })), G1 = new Set(["global"]);
+    const many = (name, n, k) => Array.from({ length: n }, (_, i) => ({ kind: i < k ? "decision" : "fact", scope: "host", description: `${name} ${i}`, body: "b".repeat(300), ...(i < k ? { provenance: "confirmed" } : {}), pinned: true })), here = (name) => [...Q.notes.all().values()].filter((n) => n.description.startsWith(`${name} `)), of = (l) => l.filter((n) => n.provenance === "confirmed").length;
+    const no = await importAll(ask, many("Plain", 2500, 300), { scope: "global" });
+    ok(no.made === 2500 && !no.confirmed && !of(here("Plain")) && !Q.notes.standing(G1), "2,500 notes for every host, the choice not made: none is confirmed", { ...no, refused: no.refused.slice(0, 2) });
+    ok((await Q.call("memory.undo", { entry: no.entry })).result && here("Plain").every((n) => n.archived), "…one undo puts them away");
+    const t1 = Date.now(), yes = await importAll(ask, many("Marked", 2500, 300), { scope: "global", confirmed: true });
+    ok(yes.made === 2500 && yes.confirmed === 300 && of(here("Marked")) === 300 && [...Q.copy.all()].filter((k) => k.rec.sig).length === 300 && here("Marked").every((n) => n.imported && !n.pinned && n.author.by === "agent"), `the choice made: 300 signed as the person's, no others (${Date.now() - t1} ms)`, { ...yes, refused: yes.refused.slice(0, 2) });
+    const wait = (await importAll(ask, many("Bulk", 450, 420), { scope: "global" }), here("Bulk").filter((n) => n.kind === "decision").map(({ id, version }) => ({ id, version })));
+    await Q.call("memory.edit", { id: wait[7].id, body: "else" }); await Q.call("memory.change", { id: wait[8].id, archived: true });
+    const bulk = await confirmAll(ask, wait);
+    ok(bulk.confirmed === 418 && bulk.refused === 2, "420 that wait, confirmed at once: but for those that changed since they were shown", bulk);
+    const u = await Q.call("memory.undo", { entry: yes.entry });
+    ok(u.result && here("Marked").every((n) => n.archived), "an upload whose marks held is undone as one too", u.error);
+    for (const n of ["memory_import", "memory_confirm", "memory.import"]) ok((await Q.tools.call("chat-1", n, { notes: many("Agent", 1, 1), confirmed: true })).isError, `an agent has no ${n}`);
+    const w = await Q.tools.call("chat-1", "memory_write", { kind: "decision", description: "Agent 1", confirmed: true, provenance: "confirmed", imported: true });
+    ok(!w.isError && !of(here("Agent")) && !here("Agent")[0].imported, "…and what it writes marked so isn't, nor among the uploaded ones");
+    Q.copy.stop();
   }
   P.carry.stop();
 } catch (e) { ok(false, `the hosts' part: ${e.stack}`); }

@@ -53,6 +53,13 @@ export const BRIEF_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const NOTE_MAX = 16_000, DESC_MAX = 200;
 export const TRIGGERS_MAX = 10;
 /** notes in one import */
+/** Whether a note in a file is marked as the person's word there: a decision or profile they confirmed, a brief they
+ *  approved. It means nothing by itself: only the person says, as they upload the file, that its marks hold here. */
+export function markedIn(x: Record<string, unknown>): boolean {
+  return x.kind === "brief" ? x.confirmed === true || !!x.approved : OWN_WORD(String(x.kind)) && (x.confirmed === true || x.provenance === "confirmed");
+}
+/** What one is told apart by among the notes there are: its kind, scope and line. */
+export const lineKey = (n: { kind: string; scope: string; description: string }) => `${n.kind}\n${n.scope}\n${n.description.toLowerCase()}`;
 export const IMPORT_MAX = 200;
 /** The text whose hash is a brief's fingerprint. */
 export const fingerprintOf = (n: { description: string; body: string }) => `${n.description}\n${n.body}`;

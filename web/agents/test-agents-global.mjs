@@ -244,6 +244,21 @@ try {
   await mouse(key("close")); await until(`!document.querySelector("dialog.win")`);
   await answered();
 
+  // ================= notes uploaded, confirmed at once
+  await told("an upload");
+  await H1.memory.importNotes(Array.from({ length: 230 }, (_, i) => ({ kind: "decision", description: `Rule ${i}`, provenance: "confirmed" })));
+  const held = () => H1.memory.all().filter((n) => /^Rule \d/.test(n.description) && n.provenance === "confirmed").length;
+  await openMem();
+  ok("G-uploads", await seen(`/200 uploaded notes wait for you to confirm/.test(document.querySelector("dialog.win .win-body").innerText)`) && held() === 0, "uploaded notes that wait: one line for all of them", (await text(D)).slice(0, 600));
+  await sleep(300); await mouse(key("uploads ask"));
+  ok("G-uploads-ask", await seen(`/Agents will take all 200 as your word/.test(document.querySelector("dialog.win .win-body").innerText)`) && held() === 0, "…what it means is said first");
+  await ev(`(document.querySelector(${JSON.stringify(key("uploads yes"))}).click(), true)`); await sleep(500);
+  ok("G-uploads-script", held() === 0, "…a script's click confirms none");
+  await mouse(key("uploads yes"));
+  ok("G-uploads-yes", await soon(() => held() === 200) && await seen(`!document.querySelector("dialog.win .mem-uploads")`), "…the person's confirms them all", [held(), (await text(D)).slice(0, 400)]);
+  await mouse(key("close")); await until(`!document.querySelector("dialog.win")`);
+  await answered();
+
   // ================= signed out
   ok("G-page", exceptions.length === 0, "nothing of it threw on the page", exceptions);
   await openMem(); await until(`/quokka/.test(document.querySelector("dialog.win .win-body").innerText)`);

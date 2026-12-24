@@ -59,7 +59,9 @@ export function waits(h: Host, n: Note): "confirm" | "approve" | null {
 export function openMemory(o: Computers & { changed: () => void; hide?: (n: Note) => boolean; /** more for the top of the list */ extra?: () => HTMLElement[]; /** and for its foot */ foot?: () => HTMLElement[] }) {
   type Mine = { h: Host; link: HostLink; gen: number; off: () => void; asking?: Promise<void>; late: Map<string, Note> };
   const all = new Map<string, Mine>(), call = asker(o);
-  if (o.hide) { const say = o.changed; o = { ...o, changed: () => { for (const [id, m] of all) if (id !== "global") for (const n of m.h.notes.values()) if (o.hide!(n)) m.h.notes.delete(n.id); say(); } }; }
+  // (many notes changed at once are drawn together)
+  let due: ReturnType<typeof setTimeout> | undefined;
+  if (o.hide) { const say = o.changed; o = { ...o, changed: () => (due ??= setTimeout(() => { due = undefined; for (const [id, m] of all) if (id !== "global") for (const n of m.h.notes.values()) if (o.hide!(n)) m.h.notes.delete(n.id); say(); }, 30)) }; }
   function load(id: string): Promise<void> {
     const m = all.get(id), c = m?.link.client;
     if (!m || !c) return Promise.resolve();

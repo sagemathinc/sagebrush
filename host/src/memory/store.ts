@@ -32,7 +32,7 @@ import { join } from "node:path";
 import { type Check, type CheckResult, type Checker, checkKey, renderCheck, validateCheck, validateChecks } from "../checks/checks.ts";
 import { readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
 import { hasCredential } from "../secrets.ts";
-import { BRIEF_NAME, DESC_MAX, fingerprintOf, HANDLE_RE, ID_RE, IMPORT_MAX, type Kind, KINDS, type LogEntry, type Note, NOTE_MAX, oneLine, openReader, OWN_WORD, type R, SCOPE_RE, TRIGGERS_MAX, triggersOf, type Who, wordsOf } from "./read.ts";
+import { BRIEF_NAME, DESC_MAX, fingerprintOf, HANDLE_RE, ID_RE, IMPORT_MAX, type Kind, KINDS, lineKey, type LogEntry, markedIn, type Note, NOTE_MAX, oneLine, openReader, OWN_WORD, type R, SCOPE_RE, TRIGGERS_MAX, triggersOf, type Who, wordsOf } from "./read.ts";
 
 export * from "./read.ts";
 
@@ -203,9 +203,11 @@ export function openMemory(o: MemoryOptions) {
     for (let i = out.length - 1; i >= 0; i--) { bytes += JSON.stringify(out[i]).length; if (bytes > LOG_BYTES && keep) break; keep++; }
     return out.slice(out.length - keep);
   }
+  /** (a note in the log without its text, where there are many) */
+  const bare = (n: Note): Note => ({ ...n, body: "" });
   /** Rewrites the person makes (an edit, an undo), as one entry in the change log. Each note's file is written, then
    *  the entry; if the entry can't be written, the notes are put back as they were. */
-  function apply(e: Omit<LogEntry, "id" | "at">): R<{ entry: LogEntry }> {
+  function apply(e: Omit<LogEntry, "id" | "at">, lean = false): R<{ entry: LogEntry }> {
     if (e.key && (undoneKeys.has(e.key) || history.some((x) => x.key === e.key && x.undone))) return { ok: false, why: "the person undid this once: it isn't done again" };
     for (const c of e.changes) if (c.after && hasSecret(c.after, o.known?.() ?? [])) return { ok: false, why: `it would keep what looks like a credential in ${c.id}; notes never hold secrets` };
     // (a rewrite made from a note that has changed since (another edit came first) would overwrite that change)
@@ -213,7 +215,7 @@ export function openMemory(o: MemoryOptions) {
     const done: { id: string; before: Note | null }[] = [];
     try {
       for (const c of e.changes) { if (c.after) { save(c.after); done.push({ id: c.id, before: c.before }); } }
-      const entry: LogEntry = { id: `c-${randomBytes(6).toString("hex")}`, at: now(), ...e };
+      const entry: LogEntry = { id: `c-${randomBytes(6).toString("hex")}`, at: now(), ...e, ...(lean ? { changes: e.changes.map((c) => ({ id: c.id, before: c.before && bare(c.before), after: c.after && bare(c.after) })) } : {}) };
       const next = trimLog([...history, entry]);
       writeState(logPath, LOG_FORMAT, next);
       history = next;
@@ -381,7 +383,7 @@ export function openMemory(o: MemoryOptions) {
       const cur = notes.get(c.id) ?? null;
       return { id: c.id, before: cur, after: { ...c.before!, version: Math.max(cur?.version ?? 0, c.before!.version) + 1, updated: now() } };
     });
-    const r = apply({ action: "undo", summary: `undid: ${e.summary}`, changes, undoes: e.id });
+    const r = apply({ action: "undo", summary: `undid: ${e.summary}`, changes, undoes: e.id }, !!put);
     if (!r.ok) return r;
     // (the undone mark: kept in the log; if it can't be written, the undo stands and the entry stays undoable-looking,
     //  but its notes no longer match, so a second undo is refused)
@@ -393,12 +395,17 @@ export function openMemory(o: MemoryOptions) {
 
   /** (notes for every host and this host's own are counted apart) */
   function heldIn(scope: string): number { let n = 0; for (const x of notes.values()) if ((x.scope === "global") === (scope === "global")) n++; return n; }
-  /** Notes from a file the person chose. What a file says of who confirmed, approved or pinned a note isn't the person
-   *  saying it: each is kept as nobody's word yet, with a mark that it came from a file. One that is there already is
-   *  skipped, and all that were made are undone (put away) by one undo. */
-  function importNotes(list: unknown[]): { made: string[]; same: number; refused: { at: number; why: string }[]; entry?: string } {
-    const made: Note[] = [], refused: { at: number; why: string }[] = [];
-    let same = 0;
+  /** Notes from a file the person chose. What a file says of who confirmed or approved a note is the person's word only
+   *  if they say so as they upload it (`confirmed`, which only the verb gives, for a paired device): else each is kept as
+   *  nobody's word yet. Either way it's marked as from a file. One that is there already is skipped (and confirmed, if
+   *  that is what they said and it waits). All that were made are undone (put away) by one undo; `entry`: they go on with
+   *  an upload whose earlier part had that one. A note for every host is confirmed in the page, never by one host. */
+  function importNotes(list: unknown[], opts: { confirmed?: boolean; entry?: string } = {}): { made: string[]; same: number; confirmed: number; refused: { at: number; why: string }[]; entry?: string } {
+    const made: Note[] = [], refused: { at: number; why: string }[] = [], there = new Map<string, Note[]>();
+    const put = (n: Note) => { const k = lineKey(n), l = there.get(k); if (l) l.push(n); else there.set(k, [n]); };
+    for (const n of notes.values()) if (!n.archived && !n.superseded_by) put(n);
+    let same = 0, confirmed = 0;
+    const held = { global: heldIn("global"), here: heldIn("host") };
     list.slice(0, IMPORT_MAX).forEach((x, at) => {
       const no = (why: string) => { refused.push({ at, why }); };
       if (!x || typeof x !== "object" || Array.isArray(x)) return no("not a note");
@@ -406,26 +413,28 @@ export function openMemory(o: MemoryOptions) {
       if (!w.ok) return no(w.why);
       if (typeof scope !== "string" || !SCOPE_RE.test(scope)) return no("scope is global, host or group:<tag>");
       if (w.kind === "handoff") return no("a handoff is between two agents: it isn't imported");
-      const { kind, description, body, triggers, name } = w;
+      const { kind, description, body, triggers, name } = w, own = opts.confirmed === true && scope !== "global" && markedIn(i), count = scope === "global" ? "global" : "here";
       if (hasSecret({ description, body, name, triggers }, o.known?.() ?? [])) return no("it contains what looks like a credential (a key or token); notes never hold secrets");
-      const there = [...notes.values()].filter((n) => n.kind === kind && n.scope === scope && !n.archived && !n.superseded_by && n.description.toLowerCase() === description.toLowerCase());
-      if (there.some((n) => n.description === description && n.body === body)) { same++; return; }
-      if (there.length) return no(`there's a note with the same line and other words, ${there[0].id}`);
-      if (heldIn(scope) >= NOTES_MAX) return no(`memory holds ${heldIn(scope)} notes, its limit`);
+      const l = there.get(lineKey({ kind, scope, description })) ?? [], twin = l.find((n) => n.description === description && n.body === body);
+      if (twin) { same++; if (own && !made.some((n) => n.id === twin.id) && change(twin.id, kind === "brief" ? { approve: true } : { confirm: true }, { by: "person" }).ok) confirmed++; return; }
+      if (l.length) return no(`there's a note with the same line and other words, ${l[0].id}`);
+      if (held[count] >= NOTES_MAX) return no(`memory holds ${held[count]} notes, its limit`);
       const t = now();
-      const n: Note = { id: newId(), kind, scope, description, body, created: t, updated: t, version: 1, author: { by: "agent", host: o.host }, imported: true, provenance: OWN_WORD(kind) ? "relayed" : "agent", ...(name ? { name } : {}), ...(triggers.length ? { triggers } : {}) };
+      const n: Note = { id: newId(), kind, scope, description, body, created: t, updated: t, version: 1, author: { by: "agent", host: o.host }, imported: true, provenance: !OWN_WORD(kind) ? "agent" : own ? "confirmed" : "relayed", ...(name ? { name } : {}), ...(triggers.length ? { triggers } : {}), ...(own && kind === "brief" ? { approved: { fingerprint: fingerprint({ description, body }), at: t } } : {}) };
       try { save(n); } catch (e) { return no(`it couldn't be saved: ${(e as Error).message}`); }
-      made.push(n);
+      made.push(n); put(n); held[count]++; if (own) confirmed++;
     });
     for (let at = IMPORT_MAX; at < list.length; at++) refused.push({ at, why: `at most ${IMPORT_MAX} notes at a time` });
-    let entry: string | undefined;
+    const was = opts.entry === undefined ? undefined : history.find((e) => e.id === opts.entry && e.action === "import" && !e.undone);
+    let entry = was?.id;
     // (without the notes' texts, which are in their files: a large import doesn't push every older change out of the log)
     if (made.length) {
-      const e: LogEntry = { id: `c-${randomBytes(6).toString("hex")}`, at: now(), action: "import", summary: `imported ${made.length} ${made.length === 1 ? "note" : "notes"} from a file`, changes: made.map((n) => ({ id: n.id, before: null, after: { ...n, body: "" } })) };
-      try { const next = trimLog([...history, e]); writeState(logPath, LOG_FORMAT, next); history = next; entry = e.id; } catch (err) { log(`[memory] an import wasn't written to the log, so it can't be undone at once: ${(err as Error).message}`); }
+      const changes = [...(was?.changes ?? []), ...made.map((n) => ({ id: n.id, before: null, after: bare(n) }))];
+      const e: LogEntry = { id: was?.id ?? `c-${randomBytes(6).toString("hex")}`, at: now(), action: "import", summary: `imported ${changes.length} ${changes.length === 1 ? "note" : "notes"} from a file`, changes };
+      try { const next = trimLog([...history.filter((x) => x !== was), e]); writeState(logPath, LOG_FORMAT, next); history = next; entry = e.id; } catch (err) { log(`[memory] an import wasn't written to the log, so it can't be undone at once: ${(err as Error).message}`); }
     }
     for (const n of made) tell(n);
-    return { made: made.map((n) => n.id), same, refused, ...(entry ? { entry } : {}) };
+    return { made: made.map((n) => n.id), same, confirmed, refused, ...(entry ? { entry } : {}) };
   }
 
   /** A global note as the records say it is (global/memory.ts), which decide everything about it: kept as this host's

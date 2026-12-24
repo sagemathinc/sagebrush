@@ -3,13 +3,14 @@
 // messages in a chat there, or on the part of it they selected.
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, HOSTS_KEY } from "../../workspace/hostlink/sign-out";
-import { openMemory } from "../memory/data";
+import { type Memory, openMemory } from "../memory/data";
 import type { UserEntry } from "../../workspace/agent-chat/events";
 import { toast } from "./dom";
 import { hooks } from "./hooks";
 import { onOurs, openLink } from "./host-live";
 import { GLOBAL, heldHere, withGlobal } from "./global";
 import { ownCode, strangers } from "./global-trust";
+import { openUploads } from "./memory-uploads";
 import { uiNext } from "./ui-flag";
 
 type Mod = typeof import("../memory/view");
@@ -19,7 +20,8 @@ let view: View | null = null, opening: Promise<View | null> | null = null;
 async function load(): Promise<View | null> {
   if (view) return view;
   opening ??= (import(new URL("./memory.js", import.meta.url).href) as Promise<Mod>).then((m) => {
-    const memory = openMemory({ hosts: withGlobal.hosts, link: withGlobal.link, open: (r) => withGlobal.open(r, openLink), changed: () => view?.changed(), hide: heldHere, extra: strangers, foot: ownCode });
+    const uploads = openUploads(() => memory, () => view?.changed());
+    const memory: Memory = openMemory({ hosts: withGlobal.hosts, link: withGlobal.link, open: (r) => withGlobal.open(r, openLink), changed: () => view?.changed(), hide: heldHere, extra: () => [...strangers(), ...uploads()], foot: ownCode });
     const sync = () => memory.sync();
     onOurs.add(sync);
     window.addEventListener(HOSTS_CHANGED, sync);
