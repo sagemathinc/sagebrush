@@ -47,6 +47,8 @@ export type AdminOptions = {
   notebooks?: () => number;
   notebooksMs?: number;
   updater: Updater | null;
+  /** how many terminals run (term/terms.ts): a restart ends them */
+  terminals?: () => number;
   /** a new pairing link (main.ts), or null while the host isn't up */
   pair?: () => PairAnswer | null;
   /** its loopback port */
@@ -78,12 +80,13 @@ export function startAdmin(o: AdminOptions) {
   const waits = () => ({ waiting: o.chats.busy(), ...(notebooks() ? { notebooks: notebooks() } : {}) });
 
   const status = () => {
-    const n = readNote(o.dir);
+    const n = readNote(o.dir), terminals = o.terminals?.() ?? 0;
     return {
       version: o.version, dir: o.dir, pid: process.pid, service, installed: isInstalled(o.dir),
       ...(notebooks() ? { notebooks: notebooks() } : {}),
       ...(o.updater ? o.updater.snapshot() : { status: "no updates (not installed from a release)", url: false }),
       ...(upgrading ? { draining: { to: upgrading.to, when: upgrading.drain.when, waiting: o.chats.busy(), paused: !!o.chats.paused } } : {}),
+      ...(terminals ? { terminals } : {}),
       ...(n && Date.now() - n.at < NOTE_MS ? { note: n } : {}),
     };
   };

@@ -448,10 +448,15 @@ const B2 = await again(D2);
 
 // ================= a second host: its shell ends with no page there, and it stops right after a shell was ended
 {
-  const H2 = startHost({ dir: join(home, "h2"), name: "Box 2", work: join(home, "work"), home, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
+  const H2 = startHost({ dir: join(home, "h2"), name: "Box 2", work: join(home, "work"), home, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, release: { version: "1.2.3", keys: [], service: false, exit: () => {} }, log: () => {} });
   const at2 = { url: `ws://127.0.0.1:${H2.transport.loopbackPort}/sagebrush`, hostId: H2.transport.keys.id, hostKey: H2.transport.keys.noise.raw }, D = newDevice();
   const C1 = (await pairedClient({ ...at2, device: D }, { kind: "browser", code: H2.pairingLink().code })).client;
+  const count = async (c) => { const r = (await c.call("host.status", {})).result; return r && ("terminals" in r ? r.terminals : "none"); }, n0 = await count(C1);
   const o = await C1.call("term.open", { id: "main", ...S });
+  await C1.call("term.open", { id: "f", ...S, cwd: home });
+  const n2 = await count(C1);
+  await C1.call("term.end", { id: "f" });
+  ok(n0 === "none" && n2 === 2 && (await count(C1)) === 1, "the host's status says how many run, and nothing when none does", { n0, n2 });
   await type(C1, "main", "head -c 500000 /dev/zero | tr '\\0' z; echo by''e; exit 5\n");
   await until(() => H2.terms.terms.get("main")?.over);
   await sleep(100);
