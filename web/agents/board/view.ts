@@ -518,25 +518,38 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     if (x.holds && draft(`${p.host}/${p.id}/${x.id}/text`)) edit(p, x, c, false);
     return c;
   }
+  /** A post as its host has it now, wherever in its thread it is and whether or not it still holds. */
+  async function postNow(p: Pane, id: string): Promise<Post | undefined> {
+    for (let q: { before?: string; max: number } = { max: 100 }; ; ) {
+      const r = await boards.call<{ posts: Post[]; more: boolean }>(p.host, "board.thread", { thread: p.id, ...q });
+      if (!("ok" in r)) return undefined;
+      const x = r.ok.posts.find((y) => y.id === id);
+      if (x || !r.ok.more || !r.ok.posts.length) return x;
+      q = { before: r.ok.posts[0].id, max: 500 };
+    }
+  }
   function edit(p: Pane, x: Post, c: HTMLElement, focus = true) {
     p.editing.add(x.id);
     const key = `${p.host}/${p.id}/${x.id}/`, clear = () => { for (const k of ["text", "until", "to", "was"]) draft(key + k, ""); };
     // (begun before it was changed elsewhere: what it says now is shown, as saving replaces that)
-    const was = draft(key + "was"), since = el("div", "since", { hidden: true });
-    const text = el("textarea", "", { rows: 4, "aria-label": "The instruction", value: draft(key + "text") || x.text }), until = el("input", "", { type: "date", "aria-label": "Holds until (optional)", value: draft(key + "until") || dateOf(x.until) }), whose = () => whom(p.host, () => x.scope!, x.to ?? [], () => keep(), key + "to");
+    const was = draft(key + "was"), ends = draft(key + "until"), since = el("div", "since", { hidden: true });
+    const text = el("textarea", "", { rows: 4, "aria-label": "The instruction", value: draft(key + "text") || x.text }), until = el("input", "", { type: "date", "aria-label": "Holds until (optional)", value: ends === "none" ? "" : ends || dateOf(x.until) }), whose = () => whom(p.host, () => x.scope!, x.to ?? [], () => keep(), key + "to");
     let who = whose(), from = 0;
-    const keep = () => { draft(key + "text", text.value); draft(key + "until", until.value === dateOf(x.until) ? "" : until.value); if (!draft(key + "was")) draft(key + "was", String(x.version)); };
+    const same = (a: string[] = [], b: string[] = []) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+    // (its box has each line's end as \n: a text that differs in those alone isn't changed)
+    const typed = () => text.value !== x.text.replace(/\r\n?/g, "\n");
+    // (only what differs is a change: whom it's for or its date put back is as nobody touched it. "none": the date taken out)
+    const keep = () => { draft(key + "text", text.value); draft(key + "until", until.value === dateOf(x.until) ? "" : until.value || "none"); if (same(who.to(), x.to)) draft(key + "to", ""); if (!draft(key + "was")) draft(key + "was", String(x.version)); };
     text.oninput = () => { keep(); grow(text); }; until.onchange = until.oninput = keep;
     const stop = () => { clear(); p.editing.delete(x.id); cards.delete(x.id); drawPosts(p); };
     const no = button("Cancel", () => { if (performance.now() >= from) stop(); }), yes = button("Save", () => save(), "btn primary");
     /** Both texts, and whose stays: the person's choice. */
     const ask = () => { since.replaceChildren(el("p", "seen", {}, "It was changed since you began this. It says now:"), el("div", "text words", {}, x.reads ?? x.text)); since.hidden = false; no.textContent = "Keep theirs"; yes.textContent = "Keep mine (replace theirs)"; };
-    const same = (a: string[] = [], b: string[] = []) => JSON.stringify(a) === JSON.stringify(b);
     const save = async () => {
       // (the second click of a double click on Save is no answer to the question that came up there)
       if (performance.now() < from) return;
       const to = who.to(), d = dateOf(x.until);
-      const what = { ...(text.value !== x.text ? { text: text.value } : {}), ...(!same(to, x.to) ? { to } : {}), ...(until.value !== d ? { until: until.value ? endOf(until.value) : null } : {}) };
+      const what = { ...(typed() ? { text: text.value } : {}), ...(!same(to, x.to) ? { to } : {}), ...(until.value !== d ? { until: until.value ? endOf(until.value) : null } : {}) };
       if (!Object.keys(what).length) { stop(); return; }
       let now = undefined as Post | undefined;
       const sent = await act(p, c, async () => {
@@ -544,11 +557,12 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
         if (mine === undefined) return call(rest);
         const r = await call({ ...what, seen: x.text });
         if ("ok" in r || r.unsure) return r;
-        // (refused: it may read differently now; or an older host, which doesn't take `seen`: the page compares, just before)
-        const older = r.no === "there's no field seen", m = await boards.call<{ posts: Post[] }>(p.host, "board.mine");
-        if (!("ok" in m)) return older ? { no: m.no } : r;
-        now = m.ok.posts.find((y) => y.id === x.id) ?? p.all.find((y) => y.id === x.id);
-        if (!now || now.text === x.text) return older ? call(what) : r;
+        // (refused: it may read differently now; or an older host, which doesn't take `seen`: the page compares, just before.
+        //  Never with what the page has: that may be as old as what the change was begun from)
+        const older = r.no === "there's no field seen", m = await postNow(p, x.id);
+        if (!m) return { no: "Not saved: what it says now couldn't be read, so whether it was changed elsewhere isn't known. What you typed is kept." };
+        now = m;
+        if (now.text === x.text) return older ? call(what) : r;
         // (these very words are there: saved by a call whose answer was lost)
         if (now.text === mine) return Object.keys(rest).length ? call(rest) : { ok: {} };
         return { no: "Not saved: it was changed elsewhere since you began this. What you typed is kept." };
@@ -562,7 +576,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       if (kept) { draft(key + "to", ""); const w = whose(); who.el.replaceWith(w.el); who = w; }
       keep(); ask(); from = performance.now() + 600;
     };
-    text.onkeydown = (e) => { if (send(e)) { e.preventDefault(); if (!e.repeat) void save(); } else if (e.key === "Escape") { e.stopPropagation(); if (text.value === x.text) stop(); } };
+    text.onkeydown = (e) => { if (send(e)) { e.preventDefault(); if (!e.repeat) void save(); } else if (e.key === "Escape") { e.stopPropagation(); if (!typed()) stop(); } };
     c.replaceChildren(el("div", "by", {}, el("b", "", {}, "Change your instruction")), since, text, el("div", "opts", {}, who.el, el("label", "", {}, "Until ", until)), el("div", "acts", {}, el("span", "grow"), no, yes));
     if (was && was !== String(x.version)) ask();
     if (focus) { grow(text); text.focus(); } else requestAnimationFrame(() => grow(text));
