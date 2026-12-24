@@ -1744,17 +1744,16 @@ test("data frames, cor(), cov() and var() refuse what they don't follow R in", (
 });
 
 // setNames() (lib/_rill/setnames.py): what it refuses rather than answer differently from R 4.5.3
-test("setNames() of a matrix, and the names it refuses", () => {
+test("setNames() of a matrix, and the names it can't take", () => {
   // (R 4.5.3: rill-tests/vec/test_901.R, object-matrix)
   const m = rill("setNames(matrix(1:4, 2), letters[1:4])", ROOT);
   assert.equal(m.stdout, '     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\nattr(,"names")\n[1] "a" "b" "c" "d"\n', m.stderr);
-  for (const [src, what] of [
-    ["setNames(1:2, mean)", "setNames\\(nm =\\) of this kind of value"],
-  ]) {
+  // (r4-setnames-function-kinds: R's text, by what R has the function as)
+  for (const [src, kind] of [["setNames(1:2, mean)", "closure"], ["setNames(1:2, sum)", "builtin"]]) {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
-    assert.match(r.stderr, new RegExp(`^Error: Sagebrush's R doesn't support ${what} yet\n$`), src);
+    assert.equal(r.stderr, `Error: cannot coerce type '${kind}' to vector of type 'character'\n`, src);
   }
 });
 
