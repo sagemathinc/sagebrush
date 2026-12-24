@@ -125,6 +125,7 @@ class TermOrder:
 
     def __init__(self, name="degrevlex", n=0):
         if isinstance(name, TermOrder):
+            self._weights = name._weights
             name = name._name
         name = str(name)
         if name not in _ORDER_NAMES:
@@ -135,12 +136,17 @@ class TermOrder:
             w = list(n) if isinstance(n, (list, tuple)) else None
             if w is None or any(int(t) != 1 for t in w):
                 raise NotImplementedError("weighted term orders are not implemented")
+            self._weights = tuple(int(t) for t in w)
         self._given = name
         self._name = _ORDER_NAMES[name]
         self.key = _order_key(self._name)
         self.flat = _flat_key(self._name)
 
+    _weights = None  # (of a weighted order: all 1 here)
+
     def __repr__(self):
+        if self._weights is not None:
+            return "Weighted degree reverse lexicographic term order with weights %r" % (self._weights,)
         return _ORDER_REPR[self._name]
 
     def name(self):
@@ -154,7 +160,7 @@ class TermOrder:
         return self._given
 
     def __eq__(self, o):
-        return isinstance(o, TermOrder) and o._name == self._name
+        return isinstance(o, TermOrder) and o._name == self._name and o._weights == self._weights
 
     def __hash__(self):
         return hash(self._name)
@@ -255,9 +261,22 @@ class _Dom:
     def _conv(self, x):
         """A raw coefficient from a base ring element (or int/rational)."""
         if self.p is not None:
+            if type(x).__name__ in ("AlgebraicReal", "AlgebraicNumber", "NumberFieldElement"):
+                x = _sa().QQ(x)  # (AA(1/2) was 0 in GF(7)[x, y])
             if isinstance(x, _F) or type(x).__name__ == "Rational":
                 x = _F(x)
                 return (x.numerator * pow(x.denominator, -1, self.p)) % self.p
+            if type(x) is int:
+                return x % self.p
+            if isinstance(x, float) or _inexact_number(x):
+                # a real number only by its integer (0.5 was 0 in GF(7)[x, y])
+                try:
+                    n = int(x)
+                except (TypeError, ValueError, OverflowError):
+                    raise TypeError(_NO_MAPPING) from None
+                if n != x:
+                    raise TypeError(_NO_MAPPING)
+                return n % self.p
             return int(x) % self.p
         if self.generic:
             return self.base(x)
@@ -274,7 +293,7 @@ class _Dom:
             return self.base(c)
         if self.generic:
             return c
-        if c.denominator == 1:
+        if self.base is _sa().ZZ:
             return _sa().Integer(c.numerator)
         return _sa().Rational._from_coprime_ints(c.numerator, c.denominator)
 
@@ -373,7 +392,7 @@ def MPolynomialRing(base, n=None, names=None, order="degrevlex"):
     if n is not None and len(names) != n:
         raise IndexError("the number of names must equal the number of generators")
     o = TermOrder(order)
-    key = (id(base), names, o._name)
+    key = (id(base), names, o._name, o._weights)
     if key not in _RINGS:
         _RINGS[key] = MPolynomialRing_(base, names, o)
     return _RINGS[key]
@@ -625,8 +644,18 @@ class MPolynomialRing_(_ParentMethods):
 
             sage: R.<x,y> = QQ[]; R.monomial(2, 1)
             x^2*y
+            sage: R.monomial(-1, 0)
+            Traceback (most recent call last):
+            ...
+            OverflowError: can't convert negative value to unsigned long
         """
-        return MPolynomial(self, {tuple(int(e) for e in exponents): self._dom.one})
+        from _sage_poly import _dict_int
+        if len(exponents) != self._n:
+            raise TypeError("tuple key must have same length as ngens")
+        e = tuple(t if type(t) is int else _dict_int(t) for t in exponents)
+        if any(t < 0 for t in e):
+            raise OverflowError("can't convert negative value to unsigned long")
+        return MPolynomial(self, {e: self._dom.one})
 
     def change_ring(self, base_ring=None, names=None, order=None):
         """The ring with another base ring, names or order.
@@ -1022,6 +1051,27 @@ def _by_name(R, f):
     return R(f)
 
 
+def _inexact_number(x):
+    """Whether x is a real or complex number of some precision (a decimal of
+    16 digits is no Python float).
+
+    EXAMPLES::
+
+        sage: R = GF(7)['x,y']; R(3.0), R(RealField(100)(9))
+        (3, 2)
+        sage: for c in (0.5, 0.3333333333333333, 3.141592653589793, RealField(100)(1/2), CC(1/2)):
+        ....:     try: print(R(c))
+        ....:     except TypeError: print('TypeError')
+        TypeError
+        TypeError
+        TypeError
+        TypeError
+        TypeError
+    """
+    from _sage_matrix import _inexact_parent
+    return _inexact_parent(x) is not None
+
+
 _NO_MAPPING = "Could not find a mapping of the passed element to this ring."
 
 
@@ -1055,6 +1105,14 @@ def _lift_named(R, names, base, terms, balanced):
                 v -= p
             d[key] = d.get(key, _F(0)) + v
     return MPolynomial(R, d)
+
+
+def _coerced(R, f):
+    """f in R by coercion; a TypeError when there is none (R(f) converts)."""
+    g = R.zero()._coerce(f)
+    if g is None:
+        raise TypeError("no canonical coercion from %s to %s" % (_sa().parent(f), R))
+    return g
 
 
 def _map_vars(f, R, convert=False):
@@ -1234,7 +1292,7 @@ class MPolynomial:
             sage: R.<x,y> = QQ[]; (2*x*y + 1).dict()
             {(0, 0): 1, (1, 1): 2}
         """
-        out = self._scalar
+        out = self._ring._dom._out
         return {e: out(c) for e, c in self._terms()}
 
     def exponents(self, as_ETuples=True):
@@ -1265,7 +1323,7 @@ class MPolynomial:
             sage: R.<x,y> = QQ[]; (2*x^2 + 3*x*y + 1).coefficients()
             [2, 3, 1]
         """
-        out = self._scalar
+        out = self._ring._dom._out
         return [out(c) for _, c in self._terms()]
 
     def number_of_terms(self):
@@ -1281,7 +1339,7 @@ class MPolynomial:
     hamming_weight = number_of_terms
 
     def __iter__(self):
-        out = self._scalar
+        out = self._ring._dom._out
         return iter([(out(c), self._mono(e)) for e, c in self._terms()])
 
     def __len__(self):
@@ -1368,8 +1426,8 @@ class MPolynomial:
             0
         """
         if not self._d:
-            return self._scalar(self._ring._dom.zero)
-        return self._scalar(self._leading()[1])
+            return self._ring._dom._out(self._ring._dom.zero)
+        return self._ring._dom._out(self._leading()[1])
 
     def leading_coefficient(self):
         """The leading coefficient (lc); the zero polynomial has none.
@@ -1427,7 +1485,7 @@ class MPolynomial:
             7
         """
         dom = self._ring._dom
-        return self._scalar(self._d.get((0,) * self._ring._n, dom.zero))
+        return self._ring._dom._out(self._d.get((0,) * self._ring._n, dom.zero))
 
     def is_constant(self):
         """Whether the polynomial is a constant.
@@ -1564,7 +1622,7 @@ class MPolynomial:
             raise TypeError("mon must have same parent as self.")
         if not mon._d:
             raise ValueError("mon must not be equal to 0")
-        return self._scalar(self._d.get(mon._leading()[0], dom.zero))
+        return self._ring._dom._out(self._d.get(mon._leading()[0], dom.zero))
 
     # ---- printing
     def __repr__(self):
@@ -1694,7 +1752,7 @@ class MPolynomial:
             if P is not None and _may_coerce(P, R._base):
                 return _constant(R, o)
             A = _scalars_of(o)
-            if A is not None and (A is P or not _may_coerce(A, R._base)):
+            if A is not None and (A is P or not _may_coerce(A, R._base)) or _other_variable(P, R):
                 return None
         try:
             return R(o)
@@ -1719,7 +1777,10 @@ class MPolynomial:
                 return None if f is None or g is None else (f, g)
             A = _sa().QQ if isinstance(o, _F) else _scalars_of(o)
             scalar = isinstance(o, _F) or A is _parent_of(o)
-            A = _larger_base(R._base, A, scalar)
+            if not scalar and _other_variable(_parent_of(o), R):
+                return None
+            # (a polynomial in one variable meets the ring as a scalar does)
+            A = _larger_base(R._base, A, scalar or _kind(R._base) is not None)
             if A is None:
                 return None
             S = R.change_ring(A)
@@ -1727,18 +1788,22 @@ class MPolynomial:
         except (TypeError, ValueError, AttributeError, NotImplementedError):
             return None
 
-    def _over_finite(self, o):
-        """(self, o) over GF(q), for self over QQ and a divisor o in
+    def _over_finite(self, o, divisor=True):
+        """(self, o) over GF(q), for self over QQ and o in GF(q), which acts
+        on it (x*GF(7)(2) is 2*x, x + GF(7)(2) a TypeError), or a divisor in
         GF(q)[x], or a fraction of its elements, x the first variable of
         self's ring; None otherwise.  Sage divides them (and only divides:
         x + o and x*o are TypeErrors) though QQ does not coerce into GF(q);
         1/7 has no image in GF(7): ZeroDivisionError."""
         R = self._ring
-        if R._base is not _sa().QQ or type(o).__name__ not in ("Polynomial_ff", "FractionFieldElement"):
+        if R._base is not _sa().QQ or isinstance(o, MPolynomial):
             return None
-        P = o.parent()
-        K = P.base_ring()
-        if _kind(K) not in ("mod", "ff") or not K.is_field() or str(P.gen()) != R._names[0]:
+        P = _parent_of(o)
+        scalar = _ring_kind(P) in ("mod", "ff")
+        if not scalar and (divisor is False or type(o).__name__ not in ("Polynomial_ff", "FractionFieldElement")):
+            return None
+        K = P if scalar else P.base_ring()
+        if _kind(K) not in ("mod", "ff") or not K.is_field() or not scalar and str(P.gen()) != R._names[0]:
             return None
         S = R.change_ring(K)
         try:
@@ -1747,7 +1812,7 @@ class MPolynomial:
             raise ZeroDivisionError("inverse of Mod(0, %d) does not exist" % int(K.characteristic())) from None
         if type(o).__name__ == "FractionFieldElement":
             return num * S(o.denominator()), S(o.numerator())
-        return num, S(o)
+        return num, _constant(S, o) if scalar else S(o)
 
     def _pair(self, o):
         """self and o in their common ring; TypeError when there is none."""
@@ -1810,7 +1875,7 @@ class MPolynomial:
             return NotImplemented
         o0, o = o, self._coerce(o)
         if o is None:
-            p = self._over_larger(o0)
+            p = self._over_larger(o0) or self._over_finite(o0, False)
             return p[0] * p[1] if p is not None else NotImplemented
         if self._fast(o, 64):
             if self._ring._engine in ("ext", "nf"):
@@ -2001,10 +2066,15 @@ class MPolynomial:
 
             sage: R.<x,y> = QQ[]; (x + y).divides(x^2 - y^2)
             True
+            sage: S.<x,y> = Zmod(4)[]; (2*x).divides(2*x*y), (2*x).divides(x)
+            (True, False)
         """
         f, g = self._pair(other)
         if not f._d:
             return not g._d
+        if f._ring._dom.generic and _ring_kind(f._ring._base) == "mod":
+            import _sage_mpoly_more
+            return _sage_mpoly_more.divides(f, g)
         return _exact_div(g, f) is not None
 
     def __eq__(self, o):
@@ -2048,13 +2118,17 @@ class MPolynomial:
         coefficients when both polynomials have the monomial, else by the
         sign of the one there (balanced residues in GF(p))."""
         f, g = self._pair(o)
-        dom = f._ring._dom
-        nf = _is_number_field(f._ring._base)
-        if dom.generic and not dom._ext() and not nf:
+        dom, B = f._ring._dom, f._ring._base
+        nf = _is_number_field(B)
+        # (Zmod(7) too: only GF(7) has balanced residues)
+        n = int(B.characteristic()) if _ring_kind(B) == "mod" and not getattr(B, "_is_gf", False) else 0
+        if dom.generic and not dom._ext() and not nf and not n:
             a, b = f._cmp_key(), g._cmp_key()
             return (a > b) - (a < b)
-        # (in a number field only a rational number can be negative)
-        neg = (lambda c: not any(c._c[1:]) and c._c[0] < 0) if nf else dom._is_negative
+        # (in a number field only a rational number can be negative, in Z/n
+        # the residues above n/2 for n a power of 2)
+        neg = ((lambda c: n & (n - 1) == 0 and 2 * int(c) > n) if n else
+               (lambda c: not any(c._c[1:]) and c._c[0] < 0) if nf else dom._is_negative)
         for e in sorted(f._d.keys() | g._d.keys(), key=f._ring._key, reverse=True):
             a, b = f._d.get(e), g._d.get(e)
             if a is None:
@@ -2062,7 +2136,9 @@ class MPolynomial:
             if b is None:
                 return -1 if neg(a) else 1
             if a != b:
-                if dom.generic:
+                if n:
+                    a, b = int(a), int(b)
+                elif dom.generic:
                     # (as polynomials in the generator: by degree, then from
                     # the leading coefficient down, a total order.  Sage
                     # stops at equal leading coefficients, where both f < g
@@ -2483,7 +2559,7 @@ class MPolynomial:
         g = _F(0)
         for c in self._d.values():
             g = _F(math.gcd(g.numerator * c.denominator, c.numerator * g.denominator), g.denominator * c.denominator)
-        return self._scalar(g)
+        return self._ring._dom._out(g)
 
     def _generic_content(self):
         # over other fields 1, but the gcd of integers written in RR, RDF,
@@ -2523,13 +2599,16 @@ class MPolynomial:
             sage: (u+v).reduce([u+v, u+z*v]), u.reduce([z*u+z*v, u+z*v])
             (0, -v)
         """
+        R = self._ring
         if isinstance(I, MPolynomialIdeal):
+            if I._ring != R:
+                # (the ideal its generators make in self's ring)
+                I = MPolynomialIdeal(R, [_coerced(R, g) for g in I._gens])
             return I.reduce(self)
-        G = [self._coerce(g) for g in I]
+        G = [_coerced(R, g) for g in I]
         G = [g for g in G if g._d]
         # Generator sequences and plain lists follow the same rules.
         # AA and QQbar use the supplied order throughout.
-        R = self._ring
         if R._dom.generic and not R._dom._ext():
             return _divide(self, G, False)[1]
         G = _ordered_divisors(G, R)
@@ -2665,15 +2744,6 @@ class MPolynomial:
         i = _leading_variable(variable) if variable is not None else 0
         return _resultant(f, g, i)
 
-    @property
-    def _scalar(self):
-        """The map from raw coefficients to elements of the base ring itself
-        (2 in QQ rather than in ZZ)."""
-        if self._ring._base is not _sa().QQ:
-            return self._ring._dom._out
-        make = _sa().Rational._from_coprime_ints
-        return lambda c: make(c.numerator, c.denominator)
-
     def discriminant(self, variable):
         """Discriminant in one variable, retaining the multivariate parent.
 
@@ -2715,6 +2785,12 @@ class MPolynomial:
 
     def __invert__(self):
         return 1 / self
+
+
+def _other_variable(P, R):
+    """Whether P is a univariate polynomial ring in a variable R has not:
+    even its constants do not meet R's elements (QQ['w'](3) + x)."""
+    return "PolynomialRing" in type(P).__name__ and str(P.gen()) not in R._names
 
 
 def _parent_of(o):
@@ -2787,7 +2863,8 @@ def _join(B, A, scalar=False):
         m, n = int(A.characteristic()), int(B.characteristic())
         if a == b == "mod":
             g = math.gcd(m, n)
-            return None if g == 1 else B if g == n else A if g == m else _sa().Zmod(g)
+            # (Zmod(7) meets GF(7) in the field)
+            return None if g == 1 else B if g == n and (m != n or not getattr(A, "_is_gf", False)) else A if g == m else _sa().Zmod(g)
         if a == b:
             return None
         return (B if b == "ff" else A) if (m % n if b == "ff" else n % m) == 0 else None
@@ -2972,7 +3049,7 @@ def _common_ring(R, S):
     coercing into R; None if there is none.  Beside a coercion Sage merges
     the lists of names, if the common names are in the same order and only
     one list has others between any two of them (ZZ[x, y] and QQ[z, x] meet
-    in QQ[z, x, y]; [x, y] and [x, z] do not)."""
+    in QQ[z, x, y]; [x, y] and [x, z] do not), and the term orders agree."""
     if _ring_coerces(R, S) or _ring_kind(S._base) is None and _may_coerce(R, S._base) or _rational_constants(R, S):
         return S
     if _rational_constants(S, R):
@@ -2989,10 +3066,13 @@ def _common_ring(R, S):
         names += a[i:k] + b[j:l] + (() if v is None else (v,))
         i, j = k + 1, l + 1
     base = _join(R._base, S._base)
-    if base is None:
+    if base is None or R._order != S._order:
         return None
-    if names == a or names == b:
-        return (R if names == a else S).change_ring(base)
+    if _ring_kind(R._base) in ("real", "complex") and _ring_kind(S._base) in ("real", "complex"):
+        # (over RDF or CDF only when the ring with all the variables is, or
+        # both: RR[x, y, z] and RDF[x, y] meet over RR)
+        left = names == a or names != b and "Double" not in type(R._base).__name__
+        base = _join(R._base, S._base, True) if left else _join(S._base, R._base, True)
     return _sa().PolynomialRing(base, names)
 
 
@@ -4178,7 +4258,7 @@ class MPolyFactorization(_FactorizationOrder, list):
             v = _F(self._unit)
             for f, e in self:
                 v *= _F(f) ** e
-            return self._ring._dom._out(v)
+            return _sa().Integer(v.numerator) if v.denominator == 1 else _sa().QQ(v)
         v = self._ring(self._unit)
         p = self._ring._dom.p
         for f, e in self:
@@ -5308,6 +5388,9 @@ def groebner_basis(F, R):
         used = [i for e in lms for i, k in enumerate(e) if k]
         if all(map(any, lms)) and len(used) == len(set(used)):
             return _reduce_basis(F, R)
+    if not R._order.is_global():
+        import _sage_mpoly_more
+        return _sage_mpoly_more.standard_basis(F, R)
     # over QQ the engine checks its basis exactly unless proof.polynomial()
     # is off (Sage's proof flags)
     from _sage_lang import proof
@@ -5407,6 +5490,13 @@ def _reduce_basis(G, R):
     return out
 
 
+# The names groebner_basis takes: the reduced basis is unique, so each gives
+# the one computed here.
+_GB_ALGORITHMS = frozenset((
+    None, "", "libsingular", "toy", "singular", "singular:std", "singular:stdhilb", "singular:stdfglm", "singular:slimgb", "singular:groebner",
+    "libsingular:std", "libsingular:slimgb", "libsingular:stdhilb", "libsingular:stdfglm", "libsingular:groebner",
+    "toy:buchberger", "toy:buchberger2", "toy:d_basis", "macaulay2", "macaulay2:gb", "macaulay2:f4", "macaulay2:mgb",
+    "magma", "magma:GroebnerBasis", "giac", "giac:gbasis", "msolve", "mathematica", "ginv", "ginv:TQ", "ginv:TQBlockHigh"))
 def _least_cover(sets):
     """The size of a smallest set that meets every one of the sets: branch
     on the elements of a smallest set not yet met, keeping the best size."""
@@ -5573,7 +5663,7 @@ class MPolynomialIdeal:
         return R
 
     def groebner_basis(self, algorithm=None, deg_bound=None, mult_bound=None, prot=False, *args, **kwds):
-        """The reduced Groebner basis (over a field; for ZZ, over QQ), by
+        """The reduced Groebner basis (over ZZ the strong one, _sage_mpoly_more.int_basis), by
         decreasing leading monomial as Sage lists it.
 
         EXAMPLES::
@@ -5615,6 +5705,11 @@ class MPolynomialIdeal:
             sage: len(B), B[-1].degree(), B[0].lm()
             (7, 64, x0)
         """
+        # (a system's name in any case, one of its algorithms only as it is)
+        if algorithm not in _GB_ALGORITHMS and not (isinstance(algorithm, str) and ":" not in algorithm and algorithm.lower() in _GB_ALGORITHMS):
+            raise NameError("Algorithm '%s' unknown." % (algorithm,))
+        if deg_bound is not None or mult_bound is not None:
+            raise NotImplementedError("groebner_basis with deg_bound or mult_bound (a truncated basis) is not available in sagebrush yet")
         G = self._groebner()
         # (the zero ideal's basis is [0], as Sage's)
         return G if len(G) else PolynomialSequence(self._ring, [self._ring.zero()])
@@ -5626,10 +5721,11 @@ class MPolynomialIdeal:
         # review's G2; a proven one serves both)
         from _sage_lang import proof
         if self._gb is None or (proof.polynomial() and not self._gb_proven):
-            S = self._field_ring()
-            G = groebner_basis([MPolynomial(S, g._d) for g in self._gens], S)
-            if S is not self._ring:
-                G = [MPolynomial(self._ring, _primitive_int(g)._d) for g in G]
+            if self._ring._base is _sa().ZZ:
+                import _sage_mpoly_more
+                G = _sage_mpoly_more.int_basis(self._gens, self._ring)
+            else:
+                G = groebner_basis(self._gens, self._ring)
             self._gb = PolynomialSequence(self._ring, G)
             self._gb_proven = bool(proof.polynomial())
         return self._gb
@@ -5643,6 +5739,10 @@ class MPolynomialIdeal:
             True
         """
         G = self._groebner()
+        if self._ring._base is _sa().ZZ:
+            # (the leading coefficients too: 2*x, 3*y miss x*y)
+            mine = [g._leading() for g in self._gens if g._d]
+            return all(any(_divides_e(m, e) and c % b == 0 for m, b in mine) for e, c in (g._leading() for g in G))
         lms = [g._leading()[0] for g in G]
         mine = [g._leading()[0] for g in self._gens if g._d]
         return all(any(_divides_e(m, e) for m in mine) for e in lms)
@@ -5658,9 +5758,23 @@ class MPolynomialIdeal:
             x*y + x
         """
         R = self._ring
-        f = R(f)
-        self._over_field("reduce")
+        f = _coerced(R, f) if callable(getattr(f, "parent", None)) else R(f)
         G = self._groebner()
+        if R._base is _sa().ZZ:
+            if not R._order.is_global():
+                return self._residue(f)
+            # (as f.reduce(G): a coefficient within half the leading one
+            # stays, -x modulo 2*x too; _residue has the unique remainder)
+            return f.reduce(G)
+        return _divide(f, list(G))[1]
+
+    def _residue(self, f):
+        """The normal form of f, an element of the ring: the same one for
+        every element of a residue class."""
+        G = self._groebner()
+        if self._ring._base is _sa().ZZ:
+            import _sage_mpoly_more
+            return _sage_mpoly_more.int_normal_form(f, G)
         return _divide(f, list(G))[1]
 
     def change_ring(self, base):
@@ -5688,12 +5802,10 @@ class MPolynomialIdeal:
         return MPolynomialIdeal(S, [MPolynomial(S, {e: S._dom._conv(c) for e, c in g._d.items()}) for g in self._gens])
 
     def _over_field(self, what):
-        """Normal forms, membership, equality and elimination need a basis
-        over the coefficient ring: over ZZ the basis over QQ answers for the
-        ideal over QQ (x was in (2 x) over ZZ, and (2 x) == (x): the
-        systematic review's GB-F4).  Refused until bases over ZZ exist."""
+        """Dimension, elimination and the like are written for a coefficient
+        field: over ZZ they are refused."""
         if self._ring._base is _sa().ZZ:
-            raise NotImplementedError("%s for an ideal over ZZ (Groebner bases over ZZ are not implemented; change_ring(QQ) gives the ideal over QQ)" % what)
+            raise NotImplementedError("%s for an ideal over ZZ (change_ring(QQ) gives the ideal over QQ)" % what)
 
     normal_form = reduce
 
@@ -5702,7 +5814,15 @@ class MPolynomialIdeal:
             f = self._ring(f)
         except (TypeError, ValueError):
             return False
-        return not self.reduce(f)._d
+        if not self._ring._order.is_global() and self._ring._base is not _sa().ZZ:
+            # (membership in the localization at the origin)
+            import _sage_mpoly_more
+            G = list(self._groebner())
+            D = None
+            if self._ring._order._name in _sage_mpoly_more._DEGREE_FIRST:
+                D = _sage_mpoly_more._high_degree([g._leading()[0] for g in G], self._ring)
+            return not _sage_mpoly_more.normal_form(f, G, D)._d
+        return not self._residue(f)._d
 
     def __eq__(self, o):
         """Equality of ideals, by their reduced Groebner bases.  An element
@@ -5725,10 +5845,14 @@ class MPolynomialIdeal:
             o = self._ring.ideal(f)
         if o._ring != self._ring:
             return False
-        self._over_field("ideal equality")
+        if not self._ring._order.is_global():
+            # (a standard basis in a local order is not unique)
+            return all(g in o for g in self._gens) and all(g in self for g in o._gens)
         return list(self._groebner()) == list(o._groebner())
 
     def __hash__(self):
+        if not self._ring._order.is_global():
+            return hash(tuple(g._leading()[0] for g in self._groebner()))
         return hash(tuple(self._groebner()))
 
     def __le__(self, o):
@@ -5790,7 +5914,6 @@ class MPolynomialIdeal:
             sage: R.<x,y> = QQ[]; R.ideal(x, x + 1).is_one()
             True
         """
-        self._over_field("is_one")
         return 1 in self
 
     def dimension(self, singular=None):
@@ -5822,6 +5945,10 @@ class MPolynomialIdeal:
             6
         """
         self._over_field("vector_space_dimension")
+        d = self.dimension()
+        if d != 0:
+            # (the unit ideal; an ideal of positive dimension)
+            return _sa().Integer(0) if d < 0 else _sa().infinity
         return _sa().Integer(len(self.normal_basis()))
 
     def normal_basis(self, _limit=None):
@@ -7240,7 +7367,7 @@ class QuotientRing_:
             raise ValueError("the number of names must equal the number of generators")
         # (the elements are printed as polynomials in these names)
         self._show = MPolynomialRing_(R._base, names, R._order)
-        I.groebner_basis()  # (refused here over ZZ: no bases over ZZ yet)
+        I.groebner_basis()
 
     def __repr__(self):
         return "Quotient of %r by the ideal (%s)" % (self._R, ", ".join(repr(g) for g in self._I._gens))
@@ -7260,7 +7387,7 @@ class QuotientRing_:
         elif self._R._base.characteristic() and getattr(x, "parent", None) and x.parent() is _sa().QQ \
                 and x.denominator() % self._R._base.characteristic() == 0:
             raise ZeroDivisionError("%s has no image in %r" % (x, self._R._base))
-        return QuotientRingElement(self, self._I.reduce(self._R(x)))
+        return QuotientRingElement(self, self._I._residue(self._R(x)))
 
     def ideal(self, *gens):
         """The ideal generated by the elements."""
@@ -7308,7 +7435,7 @@ class QuotientRing_:
     def _maps_to(self, Q):
         """Whether the canonical map R/I -> R/J exists: I inside J."""
         J = Q._I
-        return self._cover_compatible(Q) and all(not J.reduce(Q._take(g))._d for g in self._I._gens)
+        return self._cover_compatible(Q) and all(not J._residue(Q._take(g))._d for g in self._I._gens)
 
     def _common(self, Q):
         """The parent where an element of self and one of Q meet, through
@@ -7340,7 +7467,7 @@ class QuotientRing_:
         # the last variable most significant)
         key = lambda g: max((sum(e), tuple(reversed(e))) for e in g._d) if g._d else (-1, ())
         J = MPolynomialIdeal(R, sorted(gens, key=key, reverse=True))
-        if not J.reduce(R(1))._d:
+        if not J._residue(R(1))._d:
             P = None
         else:
             # (with the names both quotients share: R/(x^2) and R/(y^2) named
@@ -7356,7 +7483,7 @@ class QuotientRing_:
         one) under the canonical map."""
         if a._Q is self:
             return a
-        return QuotientRingElement(self, self._I.reduce(self._take(a._f)))
+        return QuotientRingElement(self, self._I._residue(self._take(a._f)))
 
     def gens(self):
         return tuple(self(g) for g in self._R.gens())
