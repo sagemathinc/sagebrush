@@ -1139,6 +1139,9 @@ class IntegerMod:
             if na % nb == 0:
                 return self._v % nb == b._v
             return False
+        if type(b) in (float, complex):
+            # (a Python float or complex is in no ring with a residue: only the zeros are equal, as in Sage)
+            return b == 0 and not self
         if _inexact(b) is not None:
             return refuse_inexact(self, b, "==")
         try:
@@ -3299,6 +3302,9 @@ class FiniteFieldElement:
             except TypeError:
                 return False
             return a._c == b._c
+        if type(b) in (float, complex):
+            # (a Python float or complex is in no ring with a residue: only the zeros are equal, as in Sage)
+            return b == 0 and not self
         if _inexact(b) is not None:
             return refuse_inexact(self, b, "==")
         try:

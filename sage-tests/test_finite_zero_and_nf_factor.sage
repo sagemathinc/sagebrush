@@ -14,3 +14,8 @@ for K in (QuadraticField(-1, 'I'), QuadraticField(2, 'b'), CyclotomicField(5), N
     for F in (lambda g: 2*g + a, lambda g: g^2 + 1, lambda g: g^2 - 2, lambda g: (g - a)^3*(g + 1), lambda g: 3*g^3 - 6, lambda g: g^4 + g^3 + g^2 + g + 1, lambda g: g^5, lambda g: (g^2 - a)*(g^2 + a), lambda g: a*g^2/3 - a/3, lambda g: (g^2 + g + 1)^2*(g - 1/2)):
         f = F(g).factor()
         print(f, '|', prod(p^e for p, e in f)*f.unit() == F(g), sorted((p.degree(), e) for p, e in f) == sorted((p.degree(), e) for p, e in F(u).factor()))
+
+# elements of a finite ring: only the zero equals 0.0 and 0j, in both orders
+for S in (GF(5), GF(2), GF(25, 'a'), Zmod(6), GF(next_prime(2^70)), GF(101^2, 'a')):
+    z, o = S(0), S(1)
+    print(S, [z == t for t in (float(0), float(-0.0), complex(0), float(5), float('nan'), RDF(0), CC(0))], [t == z for t in (float(0), complex(0), float(6))], [z != t for t in (float(0), complex(0), float(1))], [o == t for t in (float(1), float(0), complex(1), complex(0))], z in [float(0)], hash(z) == hash(float(0)))

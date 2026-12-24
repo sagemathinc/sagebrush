@@ -70,3 +70,9 @@ g^5 | True True
 (g^2 + (-c)) * (g^2 + c) | True True
 ((1/3*c)) * (g - 1) * (g + 1) | True True
 (g - 1/2) * (g^2 + g + 1)^2 | True True
+Finite Field of size 5 [True, True, True, False, False, False, False] [True, True, False] [False, False, True] [False, False, False, False] True True
+Finite Field of size 2 [True, True, True, False, False, False, False] [True, True, False] [False, False, True] [False, False, False, False] True True
+Finite Field in a of size 5^2 [True, True, True, False, False, False, False] [True, True, False] [False, False, True] [False, False, False, False] True True
+Ring of integers modulo 6 [True, True, True, False, False, False, False] [True, True, False] [False, False, True] [False, False, False, False] True True
+Finite Field of size 1180591620717411303449 [True, True, True, False, False, False, False] [True, True, False] [False, False, True] [False, False, False, False] True True
+Finite Field in a of size 101^2 [True, True, True, False, False, False, False] [True, True, False] [False, False, True] [False, False, False, False] True True
