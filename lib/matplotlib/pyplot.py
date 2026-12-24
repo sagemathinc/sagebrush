@@ -188,7 +188,7 @@ def _style_cycles(kw):
 def _hist_bottom(bottom, nb):
     """hist's bottom= as one height a bin: 0 without one, one number for all, or one each"""
     if bottom is None:
-        return [0] * nb
+        return [0.0] * nb
     vals = _list(bottom) if hasattr(bottom, "__len__") else [bottom]
     if len(vals) not in (1, nb):
         raise ValueError("operands could not be broadcast together with shapes (%d,) (%d,) " % (nb, len(vals)))
@@ -4935,6 +4935,13 @@ class Axes:
         if color is None:
             return [_color_spec(self._color()) for _ in builtin_range(nx)]
         cols = _rgba_rows(color)
+        # (a "none" stays no color whatever the alpha, as bar's here)
+        if _none_color(color):
+            cols = ["none"]
+        elif not isinstance(color, str):
+            given = color.tolist() if hasattr(color, "tolist") else list(color)
+            if len(given) == len(cols):
+                cols = ["none" if _none_color(g) else c for g, c in zip(given, cols)]
         if len(cols) == 1:
             try:
                 _to_rgba(color)
