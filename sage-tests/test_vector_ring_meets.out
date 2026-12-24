@@ -91,4 +91,7 @@ x | Symbolic Ring
 [t 2] | Symbolic Ring
 (u, 2) | Multivariate Polynomial Ring in u, v over Rational Field
 (1, 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Finite Field in c of size 5^2
-2*s
+2*s True
+(s, 1) | Symbolic Ring
+TypeError
+TypeError

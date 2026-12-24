@@ -13,4 +13,7 @@ The values are equal unless noted.
 | `vector(SR['s'], ...)` with `vector(RR['t'], [t, 1])` | `t` | `1.00000000000000*t`, as `SR(RR['t'].gen())` prints here |
 | `vector(QQ['t'], [t, 2]).row()` (and `column()`) | base ring `QQ['t']` | the same entries; the matrix reports the Symbolic Ring, as every matrix of polynomials does here |
 | `vector(QQ['u,v'], [u, 2])(t=3)`, a variable the ring doesn't have | `KeyError` | the vector unchanged, as for one variable |
-| `max` of polynomials over SR whose coefficients aren't in order for Sage's `<` | `ValueError` for `s` and `2*s` | decided where the expressions' order is known |
+| `s < 2*s` for polynomials over SR | the relation `1 < 2` | its truth, `True`; `max` and `sorted` are the same |
+| `vector(SR, [SR['s'].gen(), 1])` | `TypeError` | `(s, 1)`, with the variable `s` |
+| `vector(QQ['u,v'], [t, 1])` | `(0, 1)` | `TypeError`: `t` isn't 0 |
+| `vector(ZZ['t'], [z, 1])`, `z` the variable of `QQ['t']['z']` | `(t, 1)` | `TypeError`: `z` isn't `t` |

@@ -1579,7 +1579,8 @@ def pushout(R, S):
 def _polynomial_order(a, b):
     """-1, 0 or 1 for the polynomials or fractions a and b (b may be a number), in the ring where they meet, None when
     there is none: by the degree, then by the coefficients from the leading one down; fractions by the products with
-    the other denominator, as Sage. ValueError when two symbolic coefficients can't be compared.
+    the other denominator, as Sage. NaN, for which every test is False, when two symbolic coefficients can't be
+    compared: Sage's relation between them isn't true either.
 
     EXAMPLES::
 
@@ -1587,6 +1588,8 @@ def _polynomial_order(a, b):
         ([3, -t + 1, t, -t^2, t^2], t, True)
         sage: F = Frac(QQ['t']); 1/F(t) < F(t), F(t) < F(1), sorted([GF(5)['t'](4), GF(5)['t'](2)])
         (True, False, [2, 4])
+        sage: s = SR['s'].gen(); max(s, x*s), max(s, 2*s)
+        (s, 2*s)
     """
     import _sage_matrix_sr as m
     from _sage_ffmat import _scalar_parent
@@ -1631,7 +1634,7 @@ def _polynomial_order(a, b):
         if type(x).__name__ != "Expression" or bool(x > y):
             return 1
         break
-    raise ValueError("the order of %s and %s is not known" % (a, b))
+    return float("nan")
 
 
 def polynomial_order():

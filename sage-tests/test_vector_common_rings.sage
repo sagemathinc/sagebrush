@@ -46,6 +46,18 @@ show(lambda: vector(F, C), lambda: vector(QQ, C), lambda: vector(RR, A), lambda:
 show(lambda: vector(R, [t, 2]).change_ring(QQ), lambda: vector(SR, [1/x]).change_ring(Frac(QQ['x'])), lambda: vector(Frac(QQ['x']), [1/x]))
 show(lambda: vector(SR, [1/x]).apply_map(Frac(QQ['x'])), lambda: vector(SR, [SR(0.5)]).change_ring(QQ), lambda: vector(QQ, [SR(0.5)]))
 show(lambda: vector([1, 2]).apply_map(lambda z: z*t), lambda: vector(R, [1, 2]).apply_map(lambda z: QQ(z)), lambda: B.apply_map(lambda z: w), lambda: A.apply_map(lambda z: x))
+# (into a ring over SR a polynomial over other numbers is a constant; between rings over SR, and from them, variables go by name, or by
+# position where the names differ: the entry, its successor, whether it is the target's first variable)
+for G, K in ((R, SR['t']), (R, SR['x,y']), (P, SR['u,v']), (P, SR['x,y']), (W, SR['t']), (W, SR['w']), (SR['t'], R), (SR['x'], SR['x,y']), (SR['x,y'], SR['x']),
+             (SR['x,y'], SR['t']), (SR['x,y'], P), (SR['u,v'], QQ['v,u']), (SR['x'], T), (SR['x'], QQ['x,y']), (P, QQ['v,u']), (P, Frac(SR['x,y'])),
+             (Frac(SR['u,v']), Frac(P)), (Frac(SR['u,v']), P), (Frac(SR['x,y']), P), (Frac(P), SR['u,v']), (Frac(R), T), (Frac(R), SR['t'])):
+    g = G(G.gens()[0])
+    print(short(G), '->', short(K), end=': ')
+    try:
+        v = vector(K, [g, g + 1])
+        print(v, v[0] == K(K.gens()[0]))
+    except (TypeError, ValueError) as e:
+        print(type(e).__name__)
 
 # values of the variables
 show(lambda: C(t=2), lambda: C.subs(t=2), lambda: vector(T, [w, 2])(t=2), lambda: vector(T, [w, 2]).subs(t=2), lambda: vector(P, P.gens())(u=1, v=2), lambda: vector(Frac(R), [1/t, 1])(t=RR(2)))

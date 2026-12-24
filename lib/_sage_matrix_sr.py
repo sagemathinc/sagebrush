@@ -860,7 +860,13 @@ def _to(R, x, mapped=False):
         sage: from _sage_matrix_sr import _to
         sage: _to(GF(5), GF(5)['t'](2)), _to(RR, QQ['t'](2)), _to(Frac(QQ['x']), (x + 1)/x), _to(QQ, SR(0.5))
         (2, 2.00000000000000, (x + 1)/x, 1/2)
+        sage: a = _to(SR['s'], QQ['t']['w'].gen()); a, a.degree(), _to(QQ['t'], SR['t'].gen()/2), _to(GF(5)['t'], Frac(QQ['t'])(QQ['t'].gen()))
+        (w, 0, 1/2*t, t)
     """
+    if _polylike(x) and _parts(R)[2]:
+        y = _recast(R, x)
+        if y is not None:
+            return y
     try:
         return R(x)
     except (TypeError, ValueError) as e:
@@ -883,6 +889,48 @@ def _to(R, x, mapped=False):
     if y is x or _polylike(y):
         raise error
     return R(y)
+
+
+def _recast(R, x):
+    """The polynomial or fraction x converted to the ring R of such, where the ring itself has no answer or a wrong
+    one: into a ring over SR as a constant, from one over SR by its coefficients; else None."""
+    S, sr = x.parent(), _sa().SR
+    if S is R or S == R:
+        return None
+    f, A, names, B = _parts(R)
+    g, C, c, _ = _parts(S)
+    if _root(R) is sr and _root(S) is not sr:
+        return None if _characteristic(S) else _into(R, x)
+    refused = TypeError("no conversion of %s in %s to %s" % (x, S, R))
+    if g:
+        if _characteristic(S) and not _characteristic(R):
+            return None
+        if not f and type(C).__name__ == "MPolynomialRing_" and set(c) != set(names):
+            raise refused
+        n, d = _to(A, x._num), _to(A, x._den)
+        return R(n) / R(d) if f else n if d == 1 else None
+    if _root(S) is not sr:
+        return None
+    if f:
+        return R(_to(A, x))
+    many = type(x).__name__ == "MPolynomial"
+    terms = list(x._d.items()) if many else [((i,), k) for i, k in enumerate(x.list()) if k]
+    used = {n for e, _ in terms for n, i in zip(c, e) if i}
+    gens = list(A.gens()) if type(A).__name__ == "MPolynomialRing_" else [A.gen()]
+    if set(c) != set(names) and len(c) == len(names) and many == (type(A).__name__ == "MPolynomialRing_"):
+        place = dict(zip(c, gens))  # (the other names' variables in their order)
+    elif used <= set(names):
+        place = dict(zip(names, gens))
+    else:
+        raise refused
+    out = A(0)
+    for e, k in terms:
+        term = A(_to(B, k))
+        for n, i in zip(c, e):
+            if i:
+                term = term * place[n] ** int(i)
+        out = out + term
+    return out
 
 
 def _mapped(v, phi, R):

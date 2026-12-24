@@ -156,6 +156,28 @@ TypeError | (3*t) in Frac Ut/F5 | (3*t) in Ut/F5 | (1, 2) in Ut/QQ | (1, 2) in F
 TypeError | (1/x) in Frac Ux/QQ | (1/x) in Frac Ux/QQ
 (1/x) in Frac Ux/QQ | (1/2) in QQ | (1/2) in QQ
 (t, 2*t) in Ut/QQ | (1, 2) in QQ | (t, t) in Ut/F5 | (x, x) in SR
+Ut/QQ -> Ut/SR: (t, t + 1) False
+Ut/QQ -> Mx, y/SR: (t, t + 1) False
+Mu, v/QQ -> Mu, v/SR: (u, u + 1) False
+Mu, v/QQ -> Mx, y/SR: (u, u + 1) False
+Uw/Ut/QQ -> Ut/SR: (w, w + 1) False
+Uw/Ut/QQ -> Uw/SR: (w, w + 1) False
+Ut/SR -> Ut/QQ: (t, t + 1) True
+Ux/SR -> Mx, y/SR: (x, x + 1) True
+Mx, y/SR -> Ux/SR: (x, x + 1) True
+Mx, y/SR -> Ut/SR: TypeError
+Mx, y/SR -> Mu, v/QQ: (u, u + 1) True
+Mu, v/SR -> Mv, u/QQ: (u, u + 1) False
+Ux/SR -> Ut/F5: (t, t + 1) True
+Ux/SR -> Mx, y/QQ: (x, x + 1) True
+Mu, v/QQ -> Mv, u/QQ: (u, u + 1) False
+Mu, v/QQ -> Frac Mx, y/SR: (u, u + 1) False
+Frac Mu, v/SR -> Frac Mu, v/QQ: (u, u + 1) True
+Frac Mu, v/SR -> Mu, v/QQ: (u, u + 1) True
+Frac Mx, y/SR -> Mu, v/QQ: TypeError
+Frac Mu, v/QQ -> Mu, v/SR: (u, u + 1) False
+Frac Ut/QQ -> Ut/F5: (t, t + 1) True
+Frac Ut/QQ -> Ut/SR: (t, t + 1) False
 (1, 2) in F5 | (1, 2) in Ut/F5 | (2, 2) in F5 | (2, 2) in Ut/F5 | (1, 2) in Mu, v/QQ | (0.500000000000000, 1.00000000000000) in RR
 1 2 [1, 2] t^2 - 1 [3, t, 2*t] 1/t
 True True True True True True True
