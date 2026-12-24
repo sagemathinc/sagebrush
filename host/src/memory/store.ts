@@ -261,7 +261,7 @@ export function openMemory(o: MemoryOptions) {
     if (old && (old.kind !== kind || old.scope !== scope)) return { ok: false, why: `a new version keeps its note's kind and scope (${old.kind}, ${old.scope})` };
     const priv = input.private === true || !!old?.private;
     // (what other hosts wrote for every host never uses up this host's own room)
-    const held = [...notes.values()].filter((x) => (x.scope === "global") === (scope === "global")).length;
+    const held = heldIn(scope);
     if (held >= NOTES_MAX + (who.by === "person" ? 1000 : 0)) return { ok: false, why: `memory holds ${held} notes, its limit; archive or replace some first` };
     const dup = [...notes.values()].find((x) => x.kind === kind && x.scope === scope && !x.archived && !x.superseded_by && x.description.toLowerCase() === description.toLowerCase() && x.to === to && x.id !== replaces);
     if (dup) return { ok: false, why: `that's already kept as ${dup.id}; to change it, write it again with replaces: "${dup.id}"` };
@@ -393,6 +393,8 @@ export function openMemory(o: MemoryOptions) {
     return r;
   }
 
+  /** (notes for every host and this host's own are counted apart) */
+  function heldIn(scope: string): number { let n = 0; for (const x of notes.values()) if ((x.scope === "global") === (scope === "global")) n++; return n; }
   /** Notes from a file the person chose. What a file says of who confirmed, approved or pinned a note isn't the person
    *  saying it: each is kept as nobody's word yet, with a mark that it came from a file. One that is there already is
    *  skipped, and all that were made are undone (put away) by one undo. */
@@ -411,7 +413,7 @@ export function openMemory(o: MemoryOptions) {
       const there = [...notes.values()].filter((n) => n.kind === kind && n.scope === scope && !n.archived && !n.superseded_by && n.description.toLowerCase() === description.toLowerCase());
       if (there.some((n) => n.description === description && n.body === body)) { same++; return; }
       if (there.length) return no(`there's a note with the same line and other words, ${there[0].id}`);
-      if (notes.size >= NOTES_MAX) return no(`memory holds ${notes.size} notes, its limit`);
+      if (heldIn(scope) >= NOTES_MAX) return no(`memory holds ${heldIn(scope)} notes, its limit`);
       const t = now();
       const n: Note = { id: newId(), kind, scope, description, body, created: t, updated: t, version: 1, author: { by: "agent", host: o.host }, imported: true, provenance: OWN_WORD(kind) ? "relayed" : "agent", ...(name ? { name } : {}), ...(triggers.length ? { triggers } : {}) };
       try { save(n); } catch (e) { return no(`it couldn't be saved: ${(e as Error).message}`); }

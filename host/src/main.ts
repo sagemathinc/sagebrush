@@ -431,7 +431,7 @@ export function startHost(o: HostOptions) {
   garden.start();
   updater?.start(o.release?.checkAfterMs ?? 60_000);
   return {
-    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, board, checker, messages: messages!, xchat: xchat!, watches: watches!, sensors: sensors!, clones, garden, models, place: place!, files: files!, kernels: kernels!, terms: terms!,
+    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, global, board, checker, messages: messages!, xchat: xchat!, watches: watches!, sensors: sensors!, clones, garden, models, place: place!, files: files!, kernels: kernels!, terms: terms!,
     /** A one-time pairing link for this terminal only. */
     pairingLink: () => pairingLink(t),
     stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); terms?.stop(); kernels?.stopAll(); t.stop(); files?.stop(); c.stopAll(); endpoint.stop(); },
