@@ -269,6 +269,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: U64MAX and I64MIN, the uint64 and int64 ranges, past which NumPy discovers a Python int as an object; NumPy's semantics, not a Sagebrush limit"
  },
+ "src/runtime/numpy.ts :: ends :: const F32_MAX = 3.4028234663852886e38; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "refuses nothing: the largest float32, past which np.array's fast path for a flat list steps aside (null) and the general path converts"
+ },
  "src/runtime/numpy.ts :: ends :: if (depth + r.shape.length > MAX_DIMS) nestedTooDeep(); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -313,6 +318,16 @@
   "class": "coverage",
   "owner": "NumPy shim",
   "reason": "An integer address cannot identify managed storage."
+  },
+ "src/runtime/numpy.ts :: flatFloat32 :: : !(v instanceof Obj.FloatBox && Obj.typeOf(v) === T.float && Math.abs(v.v) <= F32_MAX)) return null; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a number out of float32's range is left to the general path, which answers as NumPy"
+ },
+ "src/runtime/numpy.ts :: flatFloat32 :: if (typeof v === \"number\" ? Number.isInteger(v) || !(Math.abs(v) <= F32_MAX) #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a number out of float32's range is left to the general path, which answers as NumPy"
  },
  "src/runtime/numpy.ts :: flatFromPy :: if ((t !== T.list && t !== T.tuple) || n === 0 || n > ARRAY_LIMITS.elements || 8 * n > ARRAY_LIMITS.bytes) return null; #0": {
   "class": "none",
@@ -324,7 +339,7 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
  },
- "src/runtime/numpy.ts :: getitem :: && a.shape[0] <= Number.MAX_SAFE_INTEGER && key.size > 0 && key.ndim > 0 && (key.ndim === 1 || key.isC())) { #0": {
+ "src/runtime/numpy.ts :: gather :: && a.shape[0] <= Number.MAX_SAFE_INTEGER && key.size > 0 && key.ndim > 0 && (key.ndim === 1 || key.isC())) { #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) keeps a 1-D gather's fast path to axes a double counts exactly; longer ones take the general (exact BigInt) path, the same values"
@@ -818,6 +833,16 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: argmax, the reduction's name"
+ },
+ "src/runtime/numpy.ts :: loopArray :: if (!Obj.isinstance(e, T.NotImplementedError)) throw e; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "Catches the refusal of a 64-bit integer no double holds, to move its bytes instead; refuses nothing itself."
+ },
+ "src/runtime/numpy.ts :: keepWide :: if (!Obj.isinstance(refusal, T.NotImplementedError)) throw refusal; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "Catches the refusal of a 64-bit integer no double holds, to move its bytes instead; refuses nothing itself."
  },
  "src/runtime/numpy.ts :: swappedStorage :: raise(T.NotImplementedError, \"ndarray.view of a native int64 or uint64 array in the other byte order is not supported yet (astype gives a converted copy)\"); #0": {
   "class": "coverage",

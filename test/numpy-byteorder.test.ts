@@ -279,7 +279,7 @@ test("views of a buffer's array made again and again keep nothing of the ones be
   const held = (n: number) => Number(execFileSync(process.execPath, ["-e", `
 require("v8").setFlagsFromString("--expose-gc");
 const gc = require("vm").runInNewContext("gc");
-process.argv.splice(1, process.argv.length, "node", ${JSON.stringify(__dirname + "/../src/cli.js")}, "-c", ${JSON.stringify(`
+process.argv.splice(1, process.argv.length, ${JSON.stringify(__dirname + "/../src/cli.js")}, "-c", ${JSON.stringify(`
 import numpy as np
 v = np.frombuffer(bytearray(8), '<i4')
 for i in range(${n}): v = v.view('>i4').view('<i4')

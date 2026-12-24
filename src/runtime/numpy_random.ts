@@ -721,6 +721,11 @@ newBuiltinModule("_nprandom", (m) => {
       const rng = high - (endpoint ? 0 : 1) - low;
       if (rng >= 0 && rng <= 0xffffffff) return low + (lemire ? lemireBounded(g, rng) : maskedBounded(g, rng));
     }
+    if (name === "int64" && !only && Array.isArray(size) && Number.isSafeInteger(low) && Number.isSafeInteger(high)) {
+      // (an int64 array of draws in a range of 32 bits, at once)
+      const rng = high - (endpoint ? 0 : 1) - low;
+      if (rng >= 0 && rng <= 0xffffffff) return fill(size, "int64", () => low + (lemire ? lemireBounded(g, rng) : maskedBounded(g, rng)), g, lemire ? 4 : 3, low, rng);
+    }
     const dt = toDtype(name), bits = dt.kind === "b" ? 1 : dt.itemsize * 8;
     const span = 1n << BigInt(bits), lower = dt.kind === "i" ? -(span >> 1n) : 0n;
     const adjust = endpoint ? 0n : 1n;
@@ -840,9 +845,18 @@ newBuiltinModule("_nprandom", (m) => {
     // (float and complex storage moved as its raw words, so every bit is kept, a signalling NaN's too (a float32 read
     // as a JS number is quieted): float32 one Uint32 an element, float64 two, a complex number twice its part's;
     // integer and bool storage holds no NaN and moves as numbers, exactly)
-    const n = x.shape[0], o = x.offset, st = x.strides[0];
-    const [d, words]: [any, number] = x instanceof NDArray ? rawWords(x.dt, x.data) : [x.data, 1];
-    const w = x instanceof NDArray && x.dt.cplx ? 2 * words : words;
+    const n = x.shape[0], o = x.offset, st = x.strides[0], raw = x.data;
+    const fl = x instanceof NDArray && (x.dt.kind === "f" || x.dt.kind === "c");
+    let d: any = raw, w = x instanceof NDArray && x.dt.cplx ? 2 : 1;
+    if (fl && raw instanceof Float32Array) d = new Uint32Array(raw.buffer, raw.byteOffset, raw.length);
+    else if (fl && raw instanceof Float64Array) {
+      d = new Uint32Array(raw.buffer, raw.byteOffset, 2 * raw.length);
+      w *= 2;
+    } else if (x instanceof NDArray && raw.raw) {
+      const [words, each] = rawWords(x.dt, raw);
+      d = words;
+      w *= each;
+    }
     const swaps = () => {
       for (let i = n - 1; i >= 1; i--) {
         const j = lemire ? lemireBounded(g, i) : randomInterval(g, i);
@@ -856,7 +870,7 @@ newBuiltinModule("_nprandom", (m) => {
       }
     };
     // (64-bit integers in a buffer's bytes: exactly, whatever they are)
-    if (x instanceof NDArray && x.data.raw) moved(swaps);
+    if (x instanceof NDArray && raw.raw) moved(swaps);
     else swaps();
     return true;
   });
