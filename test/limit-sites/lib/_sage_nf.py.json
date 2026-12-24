@@ -9,6 +9,11 @@
   "owner": "number fields",
   "reason": "Sage's universal cyclotomic field, a different object that is not implemented (it was a field \"of order 0 and degree 1\"); refuses nothing for size"
  },
+ "lib/_sage_nf.py :: NumberFieldElement.__ne__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "An element with no form in radicals: != then compares the values, as == does."
+ },
  "lib/_sage_nf.py :: NumberFieldElement.__pow__ :: raise NotImplementedError(\"matrix exponents are unavailable\") #0": {
   "class": "coverage",
   "owner": "number fields",

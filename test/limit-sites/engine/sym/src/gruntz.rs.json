@@ -1,0 +1,62 @@
+{
+ "engine/sym/src/gruntz.rs ::  :: const MAX_DEPTH: u32 = 40; #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "The nesting of limits inside limits; past it the method gives no answer and the older rules answer or refuse, never a wrong value."
+ },
+ "engine/sym/src/gruntz.rs ::  :: const MAX_POWER: i64 = 1000; #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "The highest power of a sum the method expands; past it the method gives no answer and the older rules answer or refuse."
+ },
+ "engine/sym/src/gruntz.rs ::  :: const MAX_SIMPLIFIED: f64 = 16.0; #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "The highest power of a sum a coefficient is simplified with; past it the coefficient is kept as it is, and its sign is certified where it matters."
+ },
+ "engine/sym/src/gruntz.rs ::  :: const MAX_SIZE: usize = 400; #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "The size of an expression handled, a count and not a time; past it the method gives no answer and the older rules answer or refuse."
+ },
+ "engine/sym/src/gruntz.rs ::  :: const MAX_STEPS: u32 = 20_000; #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "The steps of one limit, a count and not a time, so that the same limit always has the same answer; past it the method gives no answer."
+ },
+ "engine/sym/src/gruntz.rs ::  :: use crate::limit::Dir; #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "Not a limit on size: the word is the mathematical limit."
+ },
+ "engine/sym/src/gruntz.rs :: coeff :: if has_const(c, &|n| high_power(n, MAX_SIMPLIFIED)) { #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "The highest power of a sum a coefficient is simplified with; past it the coefficient is kept as it is, and its sign is certified where it matters."
+ },
+ "engine/sym/src/gruntz.rs :: lead :: if self.depth >= MAX_DEPTH { #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "The nesting of limits inside limits; past it the method gives no answer and the older rules answer or refuse, never a wrong value."
+ },
+ "engine/sym/src/gruntz.rs :: one_sided :: let t = fresh(\"__limit_u\", &avoid); #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "Not a limit on size: the word is the mathematical limit."
+ },
+ "engine/sym/src/gruntz.rs :: real_constants :: !high_power(e, MAX_POWER as f64) && e.children().iter().all(real_constants) #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "The highest power of a sum the method expands; past it the method gives no answer and the older rules answer or refuse."
+ },
+ "engine/sym/src/gruntz.rs :: series :: let y = sym(&fresh(\"__limit_y\", &free_symbols(e))); #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "Not a limit on size: the word is the mathematical limit."
+ },
+ "engine/sym/src/gruntz.rs :: tick :: if self.steps > MAX_STEPS || size(e) > MAX_SIZE { #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "The size of an expression handled, a count and not a time; past it the method gives no answer and the older rules answer or refuse."
+ }
+}
