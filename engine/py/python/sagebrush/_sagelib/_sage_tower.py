@@ -348,6 +348,8 @@ class _TowerPolynomial:
         return self
 
     def __add__(self, other):
+        if type(other).__name__ == "Series":
+            return NotImplemented  # (a series over this ring: y*t)
         a, b = self._pair(other)
         if not isinstance(a, _TowerPolynomial):
             return a + b
@@ -362,6 +364,8 @@ class _TowerPolynomial:
         return (-self) + other
 
     def __mul__(self, other):
+        if type(other).__name__ == "Series":
+            return NotImplemented  # (a series over this ring: y*t)
         a, b = self._pair(other)
         if not isinstance(a, _TowerPolynomial):
             return a * b
@@ -486,6 +490,8 @@ class _TowerPolynomial:
         return self.quo_rem(other)[0]
 
     def __truediv__(self, other):
+        if type(other).__name__ == "Series":
+            return NotImplemented  # (a series over this ring: y*t)
         a, b = self._pair(other)
         if not isinstance(a, _TowerPolynomial):
             return a / b

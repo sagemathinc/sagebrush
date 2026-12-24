@@ -218,6 +218,16 @@ def common_ring(A, B, nested=False):
     for the coefficients of polynomials, which convert by no embedding."""
     if A is B or A == B:
         return A
+    if (_s._tower(A) or _s._tower(B)) and not any(_is_fraction_field(C) and _s._tower(C._R) for C in (A, B)):
+        P, C = (A, B) if _s._tower(A) else (B, A)
+        k, names = P.base_ring(), _s._names(P)
+        if _s._names(C) == names if _s._tower(C) or _is_poly_ring(C) else False:
+            T = common_ring(k, C.base_ring(), True)
+        elif _s._tower(C) or _is_poly_ring(C) and not set(_s._names(C)) <= set(_vars(k)):
+            raise Undecided
+        else:
+            T = common_ring(k, C, True)  # (a constant)
+        return T if T is None else P if T == k else _s._sa().PolynomialRing(T, *names)
     if _is_fraction_field(A) or _is_fraction_field(B):
         for P, C in ((A, B),) if _is_fraction_field(A) else ((B, A),):
             if C is _s._sa().QQ and P._R.base_ring() is _s._sa().ZZ:
@@ -313,11 +323,12 @@ def target(R, o):
         P = _s._inexact_parent(o) or o.parent()
         N = P._R if _is_fraction_field(P) else P
         own = N is P and _is_poly_ring(N) and _s._names(N) == (R._name,)
-        if _s._tower(B) and (own or _s._finite_scalar_ring(o) is not None or N is P and _is_poly_ring(N)
-                             and set(_s._names(N)) <= set(_vars(B.base_ring())) - {R._name, *_s._names(B)}):
-            # (a constant: ZZ['x']['y'] with GF(5)(1) or a polynomial in x; or a polynomial in the series variable)
-            k = common_ring(B.base_ring(), N.base_ring() if own else P, True)
-            T = None if k is None else B if k == B.base_ring() else _s._sa().PolynomialRing(k, *_s._names(B))
+        if _s._tower(B) and _is_fraction_field(P) and N == B:
+            T = P  # (1/y)
+        elif _s._tower(B) and (own or _s._finite_scalar_ring(o) is not None or _is_poly_ring(N)
+                               and set(_s._names(N)) <= set(_vars(B.base_ring())) - {R._name, *_s._names(B)}):
+            # (a constant: ZZ['x']['y'] with GF(5)(1), a polynomial in x or 1/x; or a polynomial in the series variable)
+            T = common_ring(B, N.base_ring() if own else P, True)
             if own and laurent and T is not B:
                 T = None
         elif _s._tower(B) and N is P and _is_poly_ring(N) and set(_s._names(N)) <= {*_vars(B.base_ring()), *_s._names(B)} and len(_s._names(N)) > 1:
@@ -657,3 +668,22 @@ def _in_powers(e, name, B):
         return e.list(name)
     except ValueError:
         raise TypeError("unable to convert %s to an element of %r" % (e, B)) from None
+
+
+def tower_inverse(B, o):
+    """1/o in Sage's ring of the quotients by o of a series over B = ZZ['x']['y']: over QQ['x']['y'] for a
+    number, over the fractions in x for a polynomial in x; None for the others, in the fraction field of B."""
+    k, bottom = B.base_ring(), B
+    while hasattr(bottom, "base_ring") and (_s._tower(bottom) or _polynomials(bottom)):
+        bottom = bottom.ring() if _is_fraction_field(bottom) else bottom.base_ring()
+    P = None if isinstance(o, int) else o.parent()
+    if P is None or P is bottom or _kind(P) is not None:
+        K = _s._frac(bottom)
+    elif P == k or _is_poly_ring(P) and set(_s._names(P)) <= set(_vars(k)) and P != B:
+        K = _s._frac(k)
+    else:
+        return None
+    c = K(o)
+    if _s._is_zero(c):
+        raise ZeroDivisionError("division by zero")
+    return common_ring(B, K)(K(1) / c)

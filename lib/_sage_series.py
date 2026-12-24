@@ -224,7 +224,8 @@ class SeriesRing_(_ParentMethods):
             # (a number of the base RR['a']: a coefficient over it times the number's
             # inverse, as Sage's series over RR['a'] divided by RR(1.5))
             return a / b[0]
-        return a / b
+        # (1/(1 + x*y - x*y), a unit of ZZ['x']['y']: in the ring, not its fraction field)
+        return self._base(a / b) if _tower(self._base) else a / b
 
     def __repr__(self):
         return "%s%s Series Ring in %s over %r" % ("Sparse " if self._sparse else "", "Laurent" if self._laurent else "Power", self._name, self._base)
@@ -559,7 +560,7 @@ def _coerces_into(x, B):
         return False
     if P is B or P == B:
         return True
-    if _tower(B) and not B._symbolic and _poly_elt(x) and not set(_names(P)) & set(_names(B)):
+    if _tower(B) and _poly_elt(x) and not set(_names(P)) & set(_names(B)):
         return _coerces_base(x, B.base_ring())  # (x in ZZ['x']['y'])
     try:
         # (its variables among B's: QQ['y'] into QQ['x,y'])
@@ -905,7 +906,7 @@ def _frac(B):
         # (a ring without one, as polynomials over a number field here: itself; its units
         # divide in it, and a non-unit is refused as before)
         return B.fraction_field() if hasattr(B, "fraction_field") else B
-    return B
+    return B.fraction_field() if _tower(B) else B
 
 
 def _poly_elt(o):
@@ -929,7 +930,7 @@ def _poly_base(B):
 
 def _tower(B):
     """Whether B is a polynomial ring over polynomials or their fractions, ZZ['x']['y']."""
-    return type(B).__name__ == "_TowerRing"
+    return type(B).__name__ == "_TowerRing" and not B._symbolic
 
 
 def _composite(B):
@@ -967,6 +968,9 @@ def _is_unit(c, B):
     if _poly_base(B) or type(B).__name__.startswith(("PolynomialRing", "MPolynomialRing")):
         # (over an inexact field too: a + 1 in RR['a'] was taken for a unit, and the division never ended)
         return _poly_unit(c, B)
+    if _tower(B):
+        c = B(c)
+        return c.degree() == 0 and _is_unit(c[0], B.base_ring())
     if not _is_domain(B) and hasattr(c, "is_unit"):
         return bool(c.is_unit())  # (2 is no unit of Zmod(4))
     return not _is_zero(c)
@@ -988,6 +992,11 @@ def _exact_quo(x, c, B):
         except Exception:
             return None
         return q if _is_zero(r) else None
+    if _tower(B):
+        try:
+            return B(x / c)
+        except (TypeError, ValueError, ArithmeticError):
+            return None
     return x / c
 
 
@@ -1730,6 +1739,9 @@ class Series:
             if _finite_base(B) and (rational or o.denominator != 1):
                 # (1/2 converts to GF(7), but QQ does not coerce into it: as for GF(7)(3)*(1/2) and polynomials)
                 raise TypeError("unsupported operand parent(s): '%r' and 'Rational Field'" % (self._R,))
+            if rational and _tower(B):
+                from _sage_series_coerce import common_ring
+                return common_ring(B, _sa().QQ), self._R._laurent
             # (an element of QQ, integral or not, moves ZZ to QQ and Zp to Qp)
             return (_frac(B), self._R._laurent) if rational and (B is _sa().ZZ or _is_padic(B)) else None
         if isinstance(o, int) or (isinstance(o, Series) and o._R._base is B and o._R._laurent == self._R._laurent):
@@ -2193,6 +2205,12 @@ class Series:
             lifted = self._lift_base(o, "/")
             if lifted._R._laurent != self._R._laurent or lifted._R._base is not B and lifted._R._base is not _frac(B):
                 return lifted.__truediv__(o)
+        if _tower(B) and scalar:
+            from _sage_series_coerce import tower_inverse
+            c = tower_inverse(B, o)
+            if c is not None:
+                s = self._over(c.parent())
+                return Series(s._R, s._v, [x * c for x in s._c], s._prec)
         F = _frac(B)
         if _poly_base(B) and not isinstance(o, Series):
             # the common parent first (Sage: x/(1/2) over ZZ[x] is in QQ[x][[x]]; a

@@ -178,3 +178,44 @@ t(lambda: PowerSeriesRing(GF(5)['x']['y'], 't').gen() + QQ['x'].gen())
     "TypeError",
   ]);
 });
+
+// (the coefficients lie in the ring the series says it is over: t/x was over ZZ['x']['y'] with the coefficient 1/x)
+test("quotients of series over ZZ['x']['y'], and the rings of their coefficients, as Sage 10.10", () => {
+  const out = sage(`
+A = PowerSeriesRing(ZZ['x']['y'], 't'); t = A.gen(); x = ZZ['x'].gen(); y = A.base_ring().gen(); u = LaurentSeriesRing(ZZ['x']['y'], 't').gen()
+def go(f):
+    try:
+        q = f(); print(q, "|", q.base_ring(), "|", parent(q[1]) == q.base_ring())
+    except Exception as e:
+        print(type(e).__name__, e)
+go(lambda: t/x)
+go(lambda: t/GF(5)(2))
+go(lambda: t/2)
+go(lambda: t*(1/2))
+go(lambda: t/y)
+go(lambda: y*t/(x + y))
+go(lambda: t*(1/x) + 1/x)
+go(lambda: PowerSeriesRing(QQ['x']['y'], 't').gen()/x)
+go(lambda: t/(1 + x*t + O(t^3)))
+go(lambda: 1/(x + t))
+go(lambda: 1/(y + t))
+go(lambda: u/(x*u))
+print(t/x in A, t/y in A, t/2 in A, (t/x)*x == t, t/2 == t*(1/2), (t/x).base_ring() == (t*(1/x)).base_ring())
+`);
+  const U = "Univariate Polynomial Ring in", F = "Fraction Field of";
+  assert.deepEqual(out.trim().split("\n"), [
+    `1/x*t | ${U} y over ${F} ${U} x over Integer Ring | True`,
+    `3*t | ${U} y over ${U} x over Finite Field of size 5 | True`,
+    `1/2*t | ${U} y over ${U} x over Rational Field | True`,
+    `1/2*t | ${U} y over ${U} x over Rational Field | True`,
+    `1/y*t | ${F} ${U} y over ${U} x over Integer Ring | True`,
+    `(y/(y + x))*t | ${F} ${U} y over ${U} x over Integer Ring | True`,
+    `1/x + 1/x*t | ${U} y over ${F} ${U} x over Integer Ring | True`,
+    `1/x*t | ${U} y over ${F} ${U} x over Rational Field | True`,
+    `t - x*t^2 + x^2*t^3 + O(t^4) | ${U} y over ${U} x over Integer Ring | True`,
+    "ValueError constant term x is not a unit",
+    "ValueError constant term y is not a unit",
+    "ArithmeticError division not defined",
+    "False False False True True True",
+  ]);
+});
