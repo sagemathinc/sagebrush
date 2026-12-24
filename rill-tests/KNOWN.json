@@ -3767,37 +3767,37 @@
   },
   "rill-tests/df/test_90.R#df90-var-own-format": {
    "class": "not-implemented",
-   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (refused, never ignored)",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
    "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
   },
   "rill-tests/df/test_90.R#df90-var-own-format-y": {
    "class": "not-implemented",
-   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (refused, never ignored)",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
    "sha256": "404c9e9140b5918dc5be58c48a6c97409eaff9f6521d50766dea1d040a1717fd"
   },
   "rill-tests/df/test_90.R#df90-var-own-format-factor": {
    "class": "not-implemented",
-   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (refused, never ignored)",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
    "sha256": "9a2110711de65a670242cc44bd910d81196eb1dd9bd4be096741f7276924d634"
   },
   "rill-tests/df/test_90.R#df90-as-matrix-own-format": {
    "class": "not-implemented",
-   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (refused, never ignored)",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
    "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
   },
   "rill-tests/df/test_90.R#df90-t-own-format": {
    "class": "not-implemented",
-   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (refused, never ignored)",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
    "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
   },
   "rill-tests/df/test_90.R#df90-apply-own-format": {
    "class": "not-implemented",
-   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (refused, never ignored)",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
    "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
   },
   "rill-tests/df/test_90.R#df90-index-own-format": {
    "class": "not-implemented",
-   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (refused, never ignored)",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
    "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
   },
   "rill-tests/stats/test_3.R#cor-extended-precision": {
