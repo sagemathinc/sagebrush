@@ -1,0 +1,121 @@
+{
+ "cases": [
+  {
+   "id": "own-function-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  cyl      mpg\n1   4 26.66364\n2   6 19.74286\n3   8 15.10000\n"
+  },
+  {
+   "id": "own-function-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  cyl    x\n1   4 12.5\n2   6  3.6\n3   8  8.8\n"
+  },
+  {
+   "id": "own-function-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  cyl     mpg.m     mpg.s\n1   4 26.663636  4.509828\n2   6 19.742857  1.453567\n3   8 15.100000  2.560048\n"
+  },
+  {
+   "id": "own-function-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x\n1       1 3\n2       2 7\n"
+  },
+  {
+   "id": "own-function-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  cyl am  mpg    hp\n1   4  0 22.9  84.7\n2   6  0 19.1 115.2\n3   8  0 15.1 194.2\n4   4  1 28.1  81.9\n5   6  1 20.6 131.7\n6   8  1 15.4 299.5\n"
+  },
+  {
+   "id": "own-function-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  cyl gear\n1   4    3\n2   6    3\n3   8    2\n"
+  },
+  {
+   "id": "own-function-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Species Sepal.Length Sepal.Width Petal.Length Petal.Width\n1     setosa          5.0         3.4         1.50         0.2\n2 versicolor          5.9         2.8         4.35         1.3\n3  virginica          6.5         3.0         5.55         2.0\n"
+  },
+  {
+   "id": "what-a-function-sees-of-its-frames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x\n1       1 7\n2       2 7\n  g x\n1 1 7\n2 2 7\n  g x\n1 1 6\n2 2 6\n  g x\n1 1 3\n2 2 3\n"
+  },
+  {
+   "id": "its-caller-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 1 3\n2 2 3\n"
+  },
+  {
+   "id": "one-row-of-a-matrix-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"g\" \"x\"\n[1] 2 2\n[1] 3 8\n  g x.a x.b\n1 1   3   5\n[1] 2\n  g x.a x.b\n2 2   8   8\n1 1   3   5\n  g x.a x.b\n1 1   3   5\n2 2   8   8\n     a b\n[1,] 3 5\n[2,] 8 8\n  g x.a x.b\n2 2   8   8\n  g x.a x.b\n1 1   3   5\n  g w.a w.b\n1 1   3   5\n2 2   8   8\n'data.frame':\t2 obs. of  2 variables:\n $ g: num  1 2\n $ w: num [1:2, 1:2] 3 8 5 8\n  ..- attr(*, \"dimnames\")=List of 2\n  .. ..$ : NULL\n  .. ..$ : chr [1:2] \"a\" \"b\"\n"
+  },
+  {
+   "id": "builtins-of-several-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.1 x.2\n1 1   3   5\n2 2   8   8\n  g x.0% x.25% x.50% x.75% x.100%\n1 1  3.0   3.5   4.0   4.5    5.0\n2 2  8.0   8.0   8.0   8.0    8.0\n  g x.Min. x.1st Qu. x.Median x.Mean x.3rd Qu. x.Max.\n1 1    3.0       3.5      4.0    4.0       4.5    5.0\n2 2    8.0       8.0      8.0    8.0       8.0    8.0\n"
+  },
+  {
+   "id": "errors-and-warnings-of-its-own",
+   "status": 0,
+   "stderr": "",
+   "stdout": "bad \ncareful \ncareful \n  g x\n1 1 1\n2 2 1\nargument \"p\" is missing, with no default \n"
+  },
+  {
+   "id": "merge-with-a-matrix-column-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.a x.b\n1 1   3   5\n2 2   8   8\n"
+  },
+  {
+   "id": "a-shared-class-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g   x\n1 a 1-3\n2 b   2\n"
+  },
+  {
+   "id": "a-shared-class-with-a-method-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n"
+  },
+  {
+   "id": "a-class-without-a-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n  g x\n1 a 4\n2 b 2\n"
+  },
+  {
+   "id": "frames-as-results",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"k\" \"k\"\n[1] 4\n  g x\n1 a 4\n2 b 2\n'data.frame':\t2 obs. of  2 variables:\n $ g: chr  \"a\" \"b\"\n $ x:List of 2\n  ..$ k: int 4\n  ..$ k: int 2\n  g x\n2 b 2\n[1] \"a\" \"a\"\n  g x\n1 a 4\n2 b 2\n"
+  },
+  {
+   "id": "a-cbind-of-the-programs-own-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  h cbind(x, y)\n1 1           6\n2 2           9\n"
+  },
+  {
+   "id": "lm-of-a-matrix-column-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "(Intercept)          x1          x2 \n   1.102732   -0.044794    0.039474 \n"
+  }
+ ],
+ "file": "rill-tests/df/test_90.R",
+ "format": "rill-out",
+ "v": 1
+}

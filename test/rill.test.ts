@@ -1042,16 +1042,16 @@ test("a Date's empty replacement matches value and x by name as R's method, or r
   }
 });
 
-// (the automatic Codex review of #3580 at 165286b7) aggregate() of a vector or by a formula never takes a global
-// function named as one of R's for R's own: R's own array() gives an array, which is refused
-test("aggregate() with FUN = \"array\" shadowed globally is refused, not the global function's value", () => {
-  for (const call of ['aggregate(1:2, list(g = 1:2), FUN = "array")',
-                      'aggregate(y ~ g, data.frame(y = 1:2, g = 1:2), FUN = "array")']) {
+// (the automatic Codex review of #3580 at 165286b7) array() and is.array() are found from R's namespace by
+// aggregate()'s default and formula methods, not a global binding of the same name
+test("aggregate() with FUN = \"array\" shadowed globally calls R's own array(), not the global function", () => {
+  // (R 4.5.3: a list column of the groups' values, where the global sum would give 3 and 3)
+  for (const call of ['aggregate(1:3, list(g = c(1, 1, 2)), FUN = "array")',
+                      'aggregate(x ~ g, data.frame(x = 1:3, g = c(1, 1, 2)), FUN = "array")']) {
     const src = "`array` <- sum; " + call;
     const r = rill(src, ROOT);
-    assert.equal(r.status, 1, src);
-    assert.equal(r.stdout, "", src);
-    assert.match(r.stderr, /doesn't support aggregate\(\) whose FUN returns other than one value yet/, src);
+    assert.equal(r.stderr, "", src);
+    assert.equal(r.stdout, "  g    x\n1 1 1, 2\n2 2    3\n", src);
   }
 });
 
@@ -4221,9 +4221,10 @@ cases = {
   # groups' starts, an index each; the vector's codes and its tables of distinct values, aggregate.TABLE_ROW_BYTES
   # a row), then, the larger, FUN's results: 50 groups of one row, each result's value (at most a string), its
   # coerced copy (at most a double) and three slots, the sorted rows and starts still held, one group's rows of the
-  # widest column, and the grouping column)
-  "aggregate(x, list(j), length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 32 + 50 * 32,
-  "aggregate(z ~ j, FUN = length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 64 + 50 * 32,
+  # widest column, and the grouping column,
+  # and aggregate.RESULT_BYTES for the value FUN returns)
+  "aggregate(x, list(j), length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 32 + 50 * 32 + 50 * 256,
+  "aggregate(z ~ j, FUN = length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 64 + 50 * 32 + 50 * 256,
   # (merge: two columns' plan, a slot and merge._PLAN_BYTES each, no new names; the 100 rows of both sides: their key
   # columns, the keys and the joined texts at a string each, and 6 integers a row; then the result, 50 rows of at most
   # two columns, the key column twice, 5 integers a row, and two strings for each of the two columns)
@@ -6021,6 +6022,33 @@ print(json.dumps([[max(held[k]) - base, reserved[k], len(held[k])] for k in (1, 
     assert.ok(samples > 0, `aggregate step ${step + 1}: sampled`);
     assert.ok(held <= reserved, `aggregate step ${step + 1}: held ${held} bytes, reserved ${reserved}`);
   }
+});
+
+// (Codex on #23862) the values of a function of the program's own are kept until the last group's: 32 of 20,000 integers
+// are refused under a 2 MiB allowance, in a list too; one vector they all share counts once; nothing stays reserved
+test("§8.5: aggregate() reserves the values of a function of the program's own while it keeps them", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+real, out = mem._allowance, []
+for fun, limit in (("rep(v, 20000)", 2), ("rep(v, 20000)", 1024), ("list(rep(v, 20000))", 2), ("k", 4)):
+    s = Session(lambda t: None, lambda t: None)
+    s.evaluate(parse("k <- rep(1L, 20000)")[0])
+    mem._reading[1] = None
+    mem._allowance = lambda: ((limit << 20) - mem.open_bytes(), None)
+    try:
+        s.evaluate(parse("aggregate(1:32, list(1:32), function(v) %s, simplify = FALSE)" % fun)[0])
+        r = "ok"
+    except Exception as e:
+        r = type(e).__name__
+    finally:
+        mem._allowance = real
+    out.append([r, mem.open_bytes()])
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, [["SagebrushMemoryError", 0], ["ok", 0], ["SagebrushMemoryError", 0], ["ok", 0]]);
 });
 
 // (review of aggregate()) long string results: 1,000 of 8,192 characters, each kept until its column is made, stay
