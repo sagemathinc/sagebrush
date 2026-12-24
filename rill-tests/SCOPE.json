@@ -280,6 +280,7 @@
   "rill-tests/arith/test_31.R",
   "rill-tests/math/test_31.R",
   "rill-tests/print/test_31.R",
+  "rill-tests/print/test_32.R",
   "rill-tests/print/test_71.R",
   "rill-tests/formula/test_22751.R",
   "rill-tests/math/test_22751.R",
