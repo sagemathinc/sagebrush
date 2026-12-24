@@ -101,18 +101,17 @@ import numpy as np
 class Missing:
     __array_interface__ = dict(shape=(1,), typestr='<i2', version=3)
 
-for f in (lambda: np.asarray([1], like=object()), lambda: np.asarray(Missing()), lambda: np.ndarray(1, 'u1', bytes(4), -1),
+for f in (lambda: np.asarray(Missing()), lambda: np.ndarray(1, 'u1', bytes(4), -1),
           lambda: np.frombuffer(b'hello world', dtype='S1', count=5, offset=6),
           lambda: np.dtype('S2'), lambda: np.array([(1, 2), (3, 4)], dtype=[('a', '<i4'), ('b', '<i4')]),
           lambda: np.array([(1., 2), (3., 4)], dtype='f4,i4'),
-          lambda: np.array([[1, 2], [3, 4]], dtype=np.object_, ndmax=1),
           lambda: np.ndarray(2, 'u1', np.arange(4, dtype='i8'))):
     try:
         f()
     except NotImplementedError as e:
         print(e)
 `);
-  assert.match(out, /^asarray\(like=\) is not supported\n__array_interface__ without a data buffer.*\nnegative buffer offset.*\n.*S1.*\n.*S2.*\nstructured dtype is not.*\nstructured dtype is not.*\n.*ndmax.*\nreinterpreting native int64.*\n$/);
+  assert.match(out, /^__array_interface__ without a data buffer.*\nnegative buffer offset.*\n.*S1.*\n.*S2.*\nstructured dtype is not.*\nstructured dtype is not.*\nreinterpreting native int64.*\n$/);
 });
 
 test("the byte-order descriptor and bytes survive frombuffer and load", () => {

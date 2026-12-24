@@ -2382,10 +2382,12 @@ function hasItem(v: any, is: (x: any) => boolean): boolean {
 const isNpComplex = (v: any): boolean => Obj.typeOf(v).$mro.some((c: any) => c.$name === "complexfloating" && c.$dict.get("__module__") === "numpy");
 // (an object that is no number, no sequence and no array: read once, by int(), float() or complex(), into the dtype)
 function otherObject(v: any): boolean {
+  if (v instanceof Obj.FloatBox || v instanceof NDArray) return false;
   return v !== null && typeof v === "object" && !isSeq(v) && !anyArray(v) && !strLike(v) && !(v instanceof Obj.PyBytes) && !(v instanceof PyComplex)
     && pyScalar(v, true) === null && sageArray(v) === null && !hasArrayProtocol(v) && bufferItems(v) === null;
 }
 function fillValue(dt: DType, v: any): NDArray {
+  if (dt.kind === "f" && (typeof v === "number" || (v instanceof Obj.FloatBox && Obj.typeOf(v) === T.float))) return operand(v).arr;
   if (strLike(v) || (v instanceof StrArray && v.ndim === 0)) {
     return dt.kind === "b" ? fromPy(O.truth(v instanceof StrArray ? v.data[v.offset] : v), dt) : fromPy(v, dt, undefined, true);
   }
@@ -4015,6 +4017,8 @@ function setitem(a: NDArray, key: any, value: any) {
   let src: NDArray | null = null, skip = false;
   const conv = (view: boolean): NDArray => {
     if (src !== null) return src;
+    // (a float into a float array: nothing below applies to it)
+    if (a.dt.kind === "f" && (typeof value === "number" || (value instanceof Obj.FloatBox && Obj.typeOf(value) === T.float))) return (src = operand(value).arr);
     // (text into numbers: each parsed, as float(), int() or complex() reads it)
     if (value instanceof Obj.PyBytes && !(value instanceof Obj.PyByteArray)) return (src = packed(a.dt, value));
     if (a.dt.kind === "f" || a.dt.cplx) pastDouble(value);
@@ -4060,6 +4064,8 @@ function setitem(a: NDArray, key: any, value: any) {
   }
   if ("view" in r) {
     const part = r.view, given = value;
+    // (a number or an array holds no lists to look into)
+    if (typeof value === "number" || value instanceof Obj.FloatBox || value instanceof NDArray) return assign(part, viewValueCheck(part.shape, conv(true)));
     return intoPart(part.shape, given, a.dt, () => assign(part, viewValueCheck(part.shape, conv(true))));
   }
   const tmp = empty(r.shape, a.dt);
@@ -12212,14 +12218,14 @@ newBuiltinModule("_numpy", (m) => {
   // array and asarray share the copy rules. A dtype conversion requires
   // storage, while a matching input can be reused when copy is None or False.
   function construct(obj: any, dtype: any, copyKw: any, order: string) {
+    // (an array asked for as it is)
+    if (obj instanceof NDArray && copyKw === null && order === "K" && (dtype === null || dtype === obj.dt) && !isComputed(obj)) return obj;
     conversion = ++conversions;
     // (a list or tuple of numbers into a numeric dtype or none given, the common small call: nothing below applies to it)
     if ((dtype === null || dtype instanceof DType) && (copyKw === null || copyKw === true) && (Obj.typeOf(obj) === T.list || Obj.typeOf(obj) === T.tuple)) {
       const flat = flatFromPy(obj, dtype);
       if (flat !== null) return flat;
     }
-    // (an array asked for as it is)
-    if (obj instanceof NDArray && copyKw === null && order === "K" && (dtype === null || dtype === obj.dt) && !isComputed(obj)) return obj;
     if (typeof Obj.unbox(copyKw) === "string") raise(T.ValueError, "strings are not allowed for 'copy' keyword. Use True/False/None instead.");
     let mode = copyKw === null ? null : O.truth(copyKw);
     if (obj instanceof FlatIter) return arrayFromArray(flatArray(obj), dtype, mode === false ? false : null, order);
