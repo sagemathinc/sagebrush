@@ -201,6 +201,15 @@ const B2 = await again(D2);
   const big = b64("y".repeat(64 << 10)), ins = [];
   for (let i = 0; i < 20; i++) ins.push(await A.call("term.input", { id: "n0", data: big }));
   ok(ins.filter((r) => r.result).length <= 16 && why(ins.at(-1)) === "busy", "typing into a program that doesn't read: at most 1 MiB waits, then refused", ins.filter((r) => r.result).length);
+  // (typing with its place: refused, then sent again; what went in order isn't typed before what was refused)
+  const at = (c, id, from, text, src = "p1") => c.call("term.input", { id, src, from, data: b64(text) });
+  ok(why(await at(A, "n0", 0, "y".repeat(100))) === "busy" && why(await at(A, "n0", 100, "")) === "busy", "after a refusal, what comes later in the same typing is refused too");
+  await type(A, "n1", "stty raw -echo; echo go''on; head -c 12 > once.txt; echo al''l\n");
+  const s1 = screen(A, "n1");
+  await until(() => s1.text().includes("goon"));
+  const rs1 = [await at(A, "n1", 0, "abcd"), await at(A, "n1", 0, "abcd"), await at(A, "n1", 2, "cdef"), await at(A, "n1", 7, "h"), await at(A, "n1", 6, "gh"), await at(A, "n1", 0, "WXYZ", "p2")];
+  ok(await until(() => s1.text().includes("all")) && readFileSync(join(home, "once.txt"), "utf8") === "abcdefghWXYZ" && rs1.map((r) => r.result?.typed ?? why(r)).join() === "4,4,6,busy,8,4", "typing sent again after a lost answer goes in once, in its place; another page's is its own", rs1);
+  ok((await A.call("term.input", { id: "n1", data: "", src: "p1" })).error?.code === ERR.BAD_PARAMS, "a name for the typing without a place in it: refused");
   for (let i = 0; i < OWN_MAX; i++) await A.call("term.close", { id: `n${i}` });
   ok((await A.call("term.list", {})).result.terminals.length === 1, "closed ones are gone at once");
 }
