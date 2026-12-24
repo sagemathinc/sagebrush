@@ -1227,7 +1227,11 @@ def levels_assign(sess, call, args):
         levels = list(dict.fromkeys(s for s in names if s is not None))
         at = {s: k + 1 for k, s in enumerate(levels)}
         new = [None if s is None else at[s] for s in names]
-        return make([None if c is None else new[c - 1] for c in x.data], levels, has_class(x, "ordered"), names_of(x))
+        out = make([None if c is None else new[c - 1] for c in x.data], levels, has_class(x, "ordered"), names_of(x))
+        if set(out.attrs) == set(x.attrs):
+            # (in x's order: apply/test_44.R outer-factor-assigned)
+            out.attrs = {k: out.attrs[k] for k in x.attrs}
+        return out
 
 
 def _levels_from_list(x, old, value):

@@ -1275,7 +1275,11 @@ class Session:
             raise RError("%s used in an incorrect context, no ... to look in" % name)
         if not 0 < index <= len(dots):
             raise RError("the ... list contains fewer than %d element%s" % (index, "" if index == 1 else "s"))
-        return dots[index - 1][1]
+        value = dots[index - 1][1]
+        if type(value) is _Promise and value.expr is EMPTY_DOT:
+            # (an empty argument a builtin passed on: apply/test_44.R empty-dot-by-number)
+            raise _missing_error(name)
+        return value
 
     def _expand_dots(self, args, builtin=False):
         occurrences = 0
@@ -1823,6 +1827,9 @@ class Session:
         # (`:` evaluates its arguments in order and stops at an empty one, then checks their count: R 4.5.3,
         # `:`(cat("A"), , 3) prints A and is "argument 2 is empty"; the builtin and the "args" step do both)
         colon = name == ":" and f is self.builtins.get(":")
+        if any(type(v) is _Promise and v.expr is EMPTY_DOT for _, v in args):
+            from .callfns import passed_empty
+            e, args = passed_empty(self, name, e, args)
         for _, v in args:
             if v is MISSING and name not in EMPTY_ARGS and name not in APPLY_FAMILY and not colon:
                 raise NotSupported("an empty argument")

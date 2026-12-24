@@ -2,9 +2,10 @@
 empty arguments (args.py), and the text of an "unused argument" error."""
 
 from . import mem
-from .args import Closure, match
-from .eval import (EMPTY_DOT, PRIMITIVES_WITH_CLOSURE_MATCHING, _T_F_DISTRIBUTIONS, Callback, EnvFrame, NotSupported,
-                   RError, ValuesCall, _AliasCall, _condition, _dot_index, _Exits, _Literal, _Promise)
+from .args import Closure, Primitive, match
+from .eval import (APPLY_FAMILY, EMPTY_DOT, PRIMITIVES_WITH_CLOSURE_MATCHING, SUBSCRIPTS, UNFORCED, _T_F_DISTRIBUTIONS,
+                   Callback, EnvFrame, NotSupported, RError, ValuesCall, _AliasCall, _condition, _dot_index, _Exits,
+                   _Literal, _Promise)
 from .values import MISSING, NULL, HiddenCall, Lang, RClosure, RList, RVector, ShownCall, Sym, lgl, sym
 
 # (the builtins a named empty first argument may be replaced in, setNames(object = , 1:2, "a"): none dispatches on it or
@@ -14,6 +15,14 @@ EMPTY_FIRST = {"array", "outer", "setNames", "library", "require"} | _T_F_DISTRI
 COUNT_ARGS = {"diag", "seq"}
 # (the primitives that match as closures do here too, R 4.5.3: f <- function(...) round(...); f(1.23, digits = , 1) is 1.2)
 MATCH_EMPTY = {"log", "rep", "round", "signif"}
+# (the builtins without formals here, and those with a `...` or more after the first, that read every argument
+# they are given: apply/test_44.R builtin-empty-evaluated)
+EVALUATE_EMPTY = {"c", "+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|", "!", ":", "attr",
+                  "sprintf", "structure"}
+
+# (these do something else with one, which isn't fitted: seq() and diag() count it, the others' formals here aren't all of R's
+# or miss it later)
+REFUSE_EMPTY = COUNT_ARGS | {"all.equal", "levels", "prettyNum"}
 
 
 # ---------------------------------------------------------------- arguments
@@ -120,6 +129,51 @@ def left_out(name, e, args, plan):
     shown = e.shown if isinstance(e, (ShownCall, _AliasCall)) and e.shown is not None else e
     call = _AliasCall(name, args, e.alias, shown) if isinstance(e, _AliasCall) else ShownCall(e.fn, args, shown)
     return call, args, [plan[i] for i in keep]
+
+
+def passed_empty(sess, name, e, args):
+    """The call and arguments of builtin `name` where a function calling it on parts of a value passed it an empty argument
+    of its own (sapply(x, `[`, , 1)): what the call written out with it does (apply/test_44.R builtin-empty-*)."""
+    empty = [type(v) is _Promise and v.expr is EMPTY_DOT for _, v in args]
+    sig = Closure("x", "table") if name == "%in%" else sess.formals.get(name)
+    if name in SUBSCRIPTS:
+        # (a subscript that takes everything, builtin-empty-subscript)
+        args = [(tag, MISSING if gone else v) for (tag, v), gone in zip(args, empty)]
+    elif name in APPLY_FAMILY:
+        args = [(tag, EMPTY_DOT if gone else v) for (tag, v), gone in zip(args, empty)]
+    elif name in REFUSE_EMPTY:
+        raise NotSupported("%s() with an empty argument passed on" % name)
+    elif name in EVALUATE_EMPTY:
+        return e, args
+    elif name in PRIMITIVES_WITH_CLOSURE_MATCHING and name not in MATCH_EMPTY or not isinstance(sig, Closure):
+        if sig is None:
+            raise NotSupported("%s() with an empty argument passed on" % name)
+        if isinstance(sig, Primitive) or name in ("crossprod", "tcrossprod"):
+            # (before the number of arguments is looked at, but once those written before it are evaluated,
+            # builtin-empty-evaluated)
+            if any(type(v) is _Promise and v.value is UNFORCED and not isinstance(v.expr, RVector)
+                   for _, v in args[:empty.index(True)]):
+                raise NotSupported("%s() with an empty argument passed on after others" % name)
+            raise RError("argument is missing, with no default", e)
+        return e, args
+    else:
+        try:
+            plan = match(e, sig, name)
+        except RError:
+            return e, args  # (the caller's own matching raises it)
+        keep = []
+        for i, gone in enumerate(empty):
+            if gone and plan[i] is None and sig.formals[0] != "...":
+                # (one for the `...` of a function that has a first argument of its own may never be read; head() and
+                # tail() have their n there, builtin-empty-head)
+                if name not in ("head", "tail") or args[i][0] not in (None, "n") or i + 1 < len(args):
+                    raise NotSupported("%s() with an empty argument passed on" % name)
+            elif not gone or plan[i] in (None, sig.formals[0]):
+                keep.append(i)
+        # (one for a formal is left out, and the others keep the formals they matched, builtin-empty-formal)
+        args = [(args[i][0] if plan[i] is None or not any(empty[:i]) else plan[i], args[i][1]) for i in keep]
+    shown = e.shown if isinstance(e, (ShownCall, _AliasCall)) and e.shown is not None else e
+    return (_AliasCall(name, args, e.alias, shown) if isinstance(e, _AliasCall) else ShownCall(e.fn, args, shown)), args
 
 
 def named_empty(name, e, sig, args, plan):

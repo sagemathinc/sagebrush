@@ -1523,9 +1523,13 @@ def _outer_closure(sess, target, x, y, xs, ys, extra, xn, yn, whole):
         if formal in whole:
             # (apply/test_43.R outer-empty-matrix)
             return whole[formal]
-        attrs = {k: a for k, a in v.attrs.items() if k != "names"} if v.attrs else {}
-        if v.attrs and "names" in v.attrs:
-            attrs["names"] = RVector("character", [v.attrs["names"].data[i] for i in at()])
+        # (the names, then the class, before a factor's levels: apply/test_44.R outer-attribute-order-factors)
+        attrs = dict(v.attrs or {})
+        if "names" in attrs:
+            attrs["names"] = RVector("character", [attrs["names"].data[i] for i in at()])
+        if "class" in attrs and nx * ny:
+            own = ("names", "class")
+            attrs = {k: attrs[k] for k in (*(k for k in own if k in attrs), *(k for k in attrs if k not in own))}
         return RVector(v.type, [v.data[i] for i in at()], attrs or None)
     with mem.reserve(nx * ny, xs.type, (nx * ny, ys.type), *((nx * ny, "character") for n in (xn, yn) if n is not None)):
         args = [(None, extended("X", xs, x, lambda: (i for j in range(ny) for i in range(nx)))),

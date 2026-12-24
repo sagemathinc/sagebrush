@@ -149,9 +149,10 @@ def _kept_attrs(x, names, grown):
             out[k] = v
     if names is not None and "names" not in out:
         out["names"] = names
-        if has_class(x, "factor"):
-            # (between the levels and the class, R 4.5.3)
-            out["class"] = out.pop("class")
+    if has_class(x, "factor"):
+        # (after the levels, and names it didn't have, R 4.5.3; after the levels too where the class came first:
+        # apply/test_44.R outer-factor-assigned)
+        out["class"] = out.pop("class")
     return out or None
 
 

@@ -5,7 +5,7 @@ import math
 
 from . import fmt, mem
 from .args import Closure, match
-from .eval import PLAIN, Callback, NotSupported, QuotedCode, RError, _Literal, _Promise, _aliased, _condition, plain_call
+from .eval import EMPTY_DOT, PLAIN, Callback, NotSupported, QuotedCode, RError, _Frame, _Literal, _Promise, _aliased, _condition, plain_call
 from .lists import RANK, _element, names_of, plain
 from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, RVector, ShownCall, Sym, chr_, has_class, lgl, sym, unmatched
 
@@ -85,6 +85,14 @@ def _args(args, formals):
         else:
             rest.append((tag, value))
     return named, rest
+
+
+def _absent(sess, value):
+    """Whether value, a builtin's argument, is only a formal of the caller's that was itself left out, which counts as left
+    out too (apply/test_44.R reduce-init-left-out)."""
+    if not isinstance(value, _Promise) or not isinstance(value.expr, Sym) or not isinstance(value.env, _Frame):
+        return False
+    return sess._leads_to_missing(value.expr.name, value.env)
 
 
 def _given(vals, formal, call):
@@ -389,20 +397,21 @@ def _merged(values):
 def _opened(values, names):
     """values of length one, not all atomic, joined: a list's or an expression's element, anything else itself, a vector
     without its attributes; an expression vector if one of them is an expression, else a list (apply/test_43.R
-    reduce-list-beside-symbol, sapply-list-beside-symbol, reduce-expression-names)."""
+    reduce-list-beside-symbol, sapply-list-beside-symbol, reduce-expression-names; an environment of one variable stays itself:
+    apply/test_44.R sapply-environment-beside-*)."""
     with mem.reserve(len(values), "list"):
         parts = [RVector(v.type, v.data) if isinstance(v, RVector) else v.data[0] if isinstance(v, (RList, RExpr)) else v
                  for v in values]
         return (RExpr if any(isinstance(v, RExpr) for v in values) else RList)(parts, _names(names))
 
 
-def _simplify(result, scalar_names=True):
+def _simplify(sess, result, scalar_names=True):
     from .base import coerce_elt
     n = len(result)
-    if not n or any(isinstance(v, REnv) for v in result.data):
+    if not n:
         return result
     names = names_of(result)
-    if scalar_names and not all(isinstance(v, RVector) for v in result.data) and all(_length(None, v) == 1 for v in result.data):
+    if scalar_names and not all(isinstance(v, RVector) for v in result.data) and all(_length(sess, v) == 1 for v in result.data):
         return _opened(result.data, _scalar_names(result, names))
     first = result.data[0]
     if not isinstance(first, (RVector, RList)):
@@ -417,7 +426,11 @@ def _simplify(result, scalar_names=True):
         if all(has_class(v, "factor") for v in result.data):
             if scalar_names or names is None:
                 return _joined_factors(result.data, names)
-            # (apply() names them last: apply/test_43.R factor-attribute-order)
+            if any(_own_names(v) is not None for v in result.data):
+                # (names of the results' own come before the class, though apply()'s replace them: apply/test_44.R
+                # apply-factor-own-names)
+                return _joined_factors(result.data, names)
+            # (else apply() names them last: apply/test_43.R factor-attribute-order)
             out = _joined_factors(result.data)
             out.attrs["names"] = names
             return out
@@ -436,7 +449,7 @@ def _simplify(result, scalar_names=True):
         return _make(out_type, data, width, n, rows, names)
 
 
-def _simplify_apply(result):
+def _simplify_apply(sess, result):
     """apply()'s own simplification, which isn't sapply()'s (R 4.5.3, rill-tests/apply/test_2.R).  A list as
     the first result keeps every result as it is, whatever the others are: apply(matrix(1:2, 2), 1, function(r)
     list(s = sum(r))) is a list of two lists.  Results all of length 0 are combined, without names: NULL for NULLs,
@@ -454,17 +467,22 @@ def _simplify_apply(result):
             raise NotSupported("simplifying these list results")
         if sizes != {1}:
             return result
-    if all(v is NULL or isinstance(v, (RVector, RList)) and not len(v) for v in result.data):
-        if any(isinstance(v, RList) for v in result.data):
+    if (first is NULL or isinstance(first, RVector)) and all(
+            v is NULL or isinstance(v, (RVector, RList, REnv)) and not _length(sess, v) for v in result.data):
+        if not any(isinstance(v, REnv) for v in result.data) and any(isinstance(v, RList) for v in result.data):
             return RList([])
         kinds = [v for v in result.data if v is not NULL]
         if kinds and len(kinds) == n and all(has_class(v, "factor") for v in kinds):
             return _joined_factors(kinds)
+        if any(isinstance(v, REnv) for v in result.data):
+            # (an environment without variables is one of them, and is all that is left, under no name:
+            # apply/test_44.R apply-empty-environment)
+            return RList([v for v in result.data if isinstance(v, REnv)])
         return RVector(max((v.type for v in kinds), key=RANK.__getitem__), []) if kinds else NULL
-    if isinstance(first, (RVector, Sym)) and not all(isinstance(v, RVector) for v in result.data) and not any(
-            isinstance(v, REnv) for v in result.data) and all(_length(None, v) == 1 for v in result.data):
+    # (an environment counts its variables, and is itself: apply/test_44.R apply-environment-beside)
+    if isinstance(first, (RVector, Sym)) and not all(isinstance(v, RVector) for v in result.data) and all(_length(sess, v) == 1 for v in result.data):
         return _opened(result.data, names_of(result))
-    return _simplify(result, scalar_names=False)
+    return _simplify(sess, result, scalar_names=False)
 
 
 def _iterate(sess, call, args, name, callback=None):
@@ -473,16 +491,18 @@ def _iterate(sess, call, args, name, callback=None):
     # (FUN is looked up before X is missed, X read before FUN.VALUE is: apply/test_43.R missing-*)
     target = yield from _target(sess, _given(vals, "FUN", call), call)
     given = yield from _force(_given(vals, "X", call), call)
-    x = _data(given, name)
-    n = len(x)
-    names = names_of(x)
     if name == "vapply":
+        # (missed whatever X is, and looked at before X is: apply/test_44.R vapply-value-missing-*, vapply-value-first)
         template = yield from _force(_given(vals, "FUN.VALUE", call), call)
         use_names = _first_true((yield from _force(vals["USE.NAMES"], call))) if "USE.NAMES" in vals else True
         # (both arguments are read before either is looked at, FUN.VALUE first: apply/test_42.R vapply-order,
         # vapply-template-before-use-names)
         if template is NULL or isinstance(template, (RClosure, RBuiltin, REnv, Lang, Sym)):
             raise RError("'FUN.VALUE' must be a vector", call)
+    x = _data(given, name)
+    n = len(x)
+    names = names_of(x)
+    if name == "vapply":
         if use_names is None:
             raise RError("invalid 'USE.NAMES' value", call)
         if not use_names:
@@ -511,8 +531,8 @@ def _iterate(sess, call, args, name, callback=None):
             if "simplify" in vals:
                 vals["simplify"] = yield from _force_unheaded(callback, vals["simplify"], "simplify")
         result = RList(data, _names(names))
-        if name == "sapply" and _simplify_flag(vals, "simplify", result):
-            return _simplified(result, vals.get("simplify"))
+        if name == "sapply" and _simplify_flag(sess, vals, "simplify", result):
+            return _simplified(sess, result, vals.get("simplify"))
         return result
 
 
@@ -544,20 +564,20 @@ def _one_shape(result):
     return shapes[0] if shapes and all(d == shapes[0] for d in shapes) else None
 
 
-def _same_length(result):
+def _same_length(sess, result):
     """Whether the results have one length and it is above 1: only then does it matter how simplify = asks (apply/test_43.R
-    sapply-simplify-one-value)."""
-    lengths = {1 if isinstance(v, REnv) else _length(None, v) for v in result.data}
+    sapply-simplify-one-value), an environment's being the number of its variables (apply/test_44.R sapply-environments-*)."""
+    lengths = {_length(sess, v) for v in result.data}
     return len(lengths) == 1 and max(lengths) > 1
 
 
-def _simplified(result, how):
+def _simplified(sess, result, how):
     """sapply()'s and mapply()'s value: with simplify = "array", results that are matrices or arrays of one shape are
     laid one after another along a new last dimension, under the first one's dimnames and the results' names; anything
     else is simplified as with TRUE (R 4.5.3, rill-tests/apply/test_9.R)."""
-    out = _simplify(result)
+    out = _simplify(sess, result)
     shape = _one_shape(result)
-    if how is None or shape is None or not _same_length(result) or _is_array(how) != [True] or not isinstance(out, RVector):
+    if how is None or shape is None or not _same_length(sess, result) or _is_array(how) != [True] or not isinstance(out, RVector):
         return out
     n, names, given = len(result), names_of(result), result.data[0].attrs.get("dimnames")
     new = {"dim": RVector("integer", shape + [n])}
@@ -569,7 +589,7 @@ def _simplified(result, how):
     return RVector(out.type, out.data, new)
 
 
-def _simplify_flag(vals, key, result):
+def _simplify_flag(sess, vals, key, result):
     """Whether sapply() and mapply() simplify: unless told a single FALSE, whatever its attributes.  Results of one length
     above 1 have the value compared with "array": several values are an error, NA and no value are one where the results
     are arrays of one shape (apply/test_43.R sapply-simplify-*)."""
@@ -579,7 +599,7 @@ def _simplify_flag(vals, key, result):
     if isinstance(value, RVector) and value.type == "logical" and len(value.data) == 1 and value.data[0] is not None and \
             not value.data[0]:
         return False
-    if _same_length(result):
+    if _same_length(sess, result):
         flags = _is_array(value)
         if len(flags) > 1:
             raise RError("'length = %d' in coercion to 'logical(1)'" % len(flags), PLAIN)
@@ -789,7 +809,7 @@ def _multi(sess, call, args, map_only, callback=None):
             with mem.reserve(n, "character"):
                 names = chr_(list(names.data) + [None] * (n - len(names)))
         result = RList(data, _names(names))
-        return _simplified(result, vals.get("SIMPLIFY")) if not map_only and _simplify_flag(vals, "SIMPLIFY", result) else result
+        return _simplified(sess, result, vals.get("SIMPLIFY")) if not map_only and _simplify_flag(sess, vals, "SIMPLIFY", result) else result
 
 
 def mapply(sess, call, args):
@@ -988,6 +1008,8 @@ def _length(sess, v):
 def _reduce(sess, call, vals, callback):
     # (R 4.5.3's order: x; an empty x is init, or NULL, before f is looked up (Reduce(3, list()) is NULL); then f;
     # with init accumulate, right and init, without it right and then accumulate, each tested as it is forced)
+    if "init" in vals and _absent(sess, vals["init"]):
+        del vals["init"]
     x = yield from _force(vals["x"], call)
     if "f" not in vals and _length(sess, x):
         # (missed once x is read, and only if x has elements: apply/test_42.R reduce-missing)
@@ -1051,7 +1073,7 @@ def _reduce(sess, call, vals, callback):
             if all(isinstance(v, RVector) for v in totals):
                 # (factors stay one factor; a factor among other values counts by its codes: apply/test_42.R
                 # reduce-factor-paste-accumulate)
-                return _simplify(result)
+                return _simplify(sess, result)
             return _opened(totals, names)
         return result
 
@@ -1162,8 +1184,9 @@ def _apply(sess, call, vals, extra):
             x = as_matrix(sess, x)
     if not (isinstance(x, RVector) and x.attrs and "dim" in x.attrs):
         # (X is looked at before MARGIN is read: apply/test_42.R apply-no-dim-before-margin)
-        if isinstance(x, RList):
+        if isinstance(x, RList) and x.attrs and ("dim" in x.attrs or "class" in x.attrs):
             raise NotSupported("apply on this kind of array")
+        # (of a plain list too: apply/test_44.R apply-list-no-dim)
         raise RError("dim(X) must have a positive length", call)
     margin = yield from _force(_given(vals, "MARGIN", call), call)
     shape = dims(x)
@@ -1206,12 +1229,13 @@ def _apply(sess, call, vals, extra):
         simplified = setting is None or isinstance(setting, RVector) and setting.type == "logical" and (len(setting.data) == 1 and list(setting.data) == [True])
         result = RList(out, _names(names))
         if simplified:
-            result = _simplify_apply(result)
-            if len(margin) == 2 and has_class(result, "factor"):
-                # (an array of the labels: apply/test_43.R apply-factor-results)
+            result = _simplify_apply(sess, result)
+            if len(margin) == 2 and has_class(result, "factor") and len(result):
+                # (an array of the labels: apply/test_43.R apply-factor-results; without elements the factor itself:
+                # apply/test_44.R apply-empty-factors)
                 from .factors import labels_of
                 result = chr_(labels_of(result))
-            if result is NULL or not len(result):
+            if result is NULL or len(result) < n:
                 # (nothing is left for the dimensions of x: apply(m, 1:2, function(e) NULL) is NULL too)
                 return result
         if len(margin) == 2:
@@ -1229,12 +1253,13 @@ def _apply(sess, call, vals, extra):
                 return RVector(result.type, result.data, attrs)
             if len(result) != n or shape_of:
                 raise NotSupported("apply across both margins with non-scalar callback results")
-            if isinstance(result, RList):
+            if isinstance(result, (RList, RExpr)):
                 nr, nc, dn = (rows, cols, (rn, cn)) if margin.data[0] == 1 else (cols, rows, (cn, rn))
                 attrs = {"dim": RVector("integer", [nr, nc])}
                 if keep or any(v is not None for v in dn):
                     attrs["dimnames"] = RList([NULL if v is None else v for v in dn])
-                return RList(result.data, attrs)
+                # (an expression stays one: apply/test_44.R apply-expression-cells)
+                return type(result)(result.data, attrs)
             if margin.data[0] == 1:
                 return _make(result.type, result.data, rows, cols, rn, cn, keep)
             return _make(result.type, result.data, cols, rows, cn, rn, keep)
@@ -1280,7 +1305,9 @@ def ifelse(sess, call):
     sig = Closure("test", "yes", "no")
     args = sess._expand_dots(call.args)
     args, plan = supplied(args, match(Lang(call.fn, args), sig, "ifelse"))
-    vals = {formal: value for (_, value), formal in zip(args, plan)}
+    # (an empty argument passed on by sapply() and the like is one left out: apply/test_44.R builtin-empty-required)
+    vals = {formal: value for (_, value), formal in zip(args, plan)
+            if not (isinstance(value, _Promise) and value.expr is EMPTY_DOT)}
     if vals.get("test", MISSING) is MISSING:
         raise RError('argument "test" is missing, with no default', call)
     test = yield vals["test"]

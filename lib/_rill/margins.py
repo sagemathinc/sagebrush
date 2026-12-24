@@ -342,8 +342,8 @@ def apply_array(sess, call, x, margin, target, extra, simplify, shown, written):
             # each, some in lists, joined: apply/test_43.R apply-array-list-results)
             names = labels[keep[0]] if len(keep) == 1 else NULL
             result = RList(out, {"names": names} if names is not NULL else None)
-            result = _simplify_apply(result) if simplify else result
-            if len(keep) == 1 or result is NULL or not len(result):
+            result = _simplify_apply(sess, result) if simplify else result
+            if len(keep) == 1 or result is NULL or len(result) < n:
                 return result
             attrs = shaped(x.type, [], x, keep).attrs
             return RList(result.data, attrs) if isinstance(result, RList) else RExpr(result.data, attrs)
@@ -353,7 +353,7 @@ def apply_array(sess, call, x, margin, target, extra, simplify, shown, written):
         kind = "character" if all(has_class(v, "factor") for v in out) else max((v.type for v in out), key=RANK.__getitem__)
         with mem.reserve(n * size, kind):
             if size == 1 and len(keep) == 1 and all(has_class(v, "factor") for v in out):
-                return _simplify_apply(RList(out, None if labels[keep[0]] is NULL else {"names": labels[keep[0]]}))
+                return _simplify_apply(sess, RList(out, None if labels[keep[0]] is NULL else {"names": labels[keep[0]]}))
             out = _merged(out)
             data = [coerce_elt(e, v.type, kind) for v in out for e in v.data]
             if size == 1:
