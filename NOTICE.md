@@ -449,6 +449,12 @@ and list-of-lists operations in `lib/scipy/sparse/_arrays.py` adapt SciPy
 1.18.1's `sparse/linalg/_dsolve/linsolve.py` and `sparse/_lil.py`. The
 ordering and numerical factorization routines are independent implementations.
 
+The operators of `lib/scipy/sparse/_arrays.py` (operand checks, broadcasting,
+result classes and messages), its reductions, diagonal updates and resizing
+adapt SciPy 1.18.1's `sparse/_base.py`, `_data.py`, `_compressed.py`,
+`_coo.py`, `_dia.py`, `_dok.py`, `_bsr.py`, `_index.py` and `_sputils.py`, and
+`lib/scipy/sparse/linalg/_operator.py` adapts `sparse/linalg/_interface.py`.
+
 The filters, filter design, windows, splines, linear systems, waveforms
 and spectral analysis in `lib/scipy/signal` adapt SciPy 1.18.1's
 `scipy/signal` Python modules, identified at the top of each file.
@@ -681,6 +687,10 @@ and `_ksstats.py`, with the one-sided tail following XSF's
 The warning defaults follow
 `_warnings_errors.py` and the discrete quantile search in `lib/scipy/stats.py`
 adapts `_drv2_ppfsingle` from `_distn_infrastructure.py`.
+
+`brentq`, `brenth` and `ridder` in `lib/scipy/optimize.py` take the steps of
+SciPy 1.18.1's `scipy/optimize/Zeros/brentq.c`, `brenth.c` and `ridder.c` (in
+Python, with the absolute value `ridder.c` leaves out of its tolerance).
 
 `lib/scipy/optimize.py` is SciPy 1.18's `scipy/optimize` code, docstrings
 removed and adapted to Sagebrush's NumPy (no array-API layer, dense finite
@@ -958,6 +968,46 @@ INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
 LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE
 OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
+```
+
+### ipywidgets (BSD 3-Clause)
+
+`lib/ipywidgets`' selection widgets (Dropdown, RadioButtons, ToggleButtons,
+Select, SelectionSlider, SelectMultiple, SelectionRangeSlider) port ipywidgets
+8.1.8's `_Selection`, `_MultipleSelection` and `_MultipleSelectionNonempty`
+(`ipywidgets/widgets/widget_selection.py`): `_exhaust_iterable`,
+`_make_options`, and its rules for options, value, index and label.
+`test/fixtures/ipywidgets-selection-oracle.json` holds ipywidgets 8.1.8's own
+traces of generated programs, made by `test/ipywidgets_selection_oracle.py`.
+
+```
+Copyright (c) 2015 Project Jupyter Contributors
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ### seaborn (BSD 3-Clause)
