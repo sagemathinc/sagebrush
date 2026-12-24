@@ -1,0 +1,35 @@
+differences at oo
+0
+1/2
+0
+log(2)
+1
++Infinity
+0
+1/2
++Infinity
+0
+1
+1
+hyperbolic functions
+1/2 1 -1 log(2)
+bounded terms beside unbounded ones
++Infinity 1 1 2/3
+square roots from the left
+-1 -1 -1
+True True
+jumps from one side
+1 2 2 3
+1 -1 -1 0
+exponentials of 1/x
+1 1/3 1
+poles of gamma
++Infinity 1 -1
+derivatives by their definition
+sqrt(x) True
+log(x) True
+1/sqrt(x) True
+sqrt(2*x + 1) True
+x^(5/2) True
+integrals that end in such a limit
+1/2*log(3) log(2) 2
