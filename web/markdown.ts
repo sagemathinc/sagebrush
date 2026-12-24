@@ -7,6 +7,7 @@
 // attachments (attachment:name), as in Jupyter.
 import { decodeHTMLAttribute } from "entities/decode";
 import type { PixelBudget } from "./image-size";
+import { lheading, newLexer } from "./markdown-lexer";
 import { masked } from "./markdown-scan";
 import { Marked, Tokenizer, type Token, type Tokens } from "marked";
 import { cocalcBlobMarkup, cocalcBlobSrc, isCocalcBlob, markdownLink, remotePicture, safeHtml, safeImage } from "./safe-html";
@@ -75,6 +76,7 @@ export function render(src: string, opts: Options = {}): string {
   let quotes = 0, bounded = false;
   md.use({
     tokenizer: {
+      lheading,
       blockquote(src: string) {
         quotes++;
         try {
@@ -160,13 +162,13 @@ export function render(src: string, opts: Options = {}): string {
   const shown = (html: string) => (math ? math.page(html) : html), text = math?.text ?? src;
   let tokens;
   try {
-    tokens = md.lexer(text);
+    tokens = newLexer(md.defaults).lex(text);
   } catch (e) {
     if (!tooDeep(e)) throw e;
     bounded = true;
     quotes = 0;
     try {
-      tokens = md.lexer(text);
+      tokens = newLexer(md.defaults).lex(text);
     } catch (e2) {
       if (!tooDeep(e2)) throw e2;
       return refused();
@@ -189,11 +191,12 @@ export function render(src: string, opts: Options = {}): string {
  * rename rather than leave an image pointing at the wrong attachment. */
 export function renameAttachmentRefs(src: string, renames: Record<string, string>): string | null {
   const md = new Marked({ gfm: true, breaks: false });
+  md.use({ tokenizer: { lheading } });
   // (the text as render has Marked read it, its equations hidden; `origin`: a place in it, in `src`)
   const math = masked(src, {}), text = math?.text ?? src;
   const written = (s: string) => (math ? math.written(s) : s), origin = (p: number) => (math ? math.origin(p) : p);
   let tokens: Token[];
-  try { tokens = md.lexer(text); } catch { return null; }
+  try { tokens = newLexer(md.defaults).lex(text); } catch { return null; }
   const fresh = (href: string | undefined | null) => {
     const m = /^attachment:(.+)$/.exec((href ?? "").trim());
     return m && Object.hasOwn(renames, m[1]) ? renames[m[1]] : null;
@@ -278,7 +281,7 @@ export function renameAttachmentRefs(src: string, renames: Record<string, string
   //  reference now resolves to its new name; anything else refuses)
   let after: Token[];
   const mathAfter = masked(out, {}), writtenAfter = (s: string) => (mathAfter ? mathAfter.written(s) : s);
-  try { after = md.lexer(mathAfter?.text ?? out); } catch { return null; }
+  try { after = newLexer(md.defaults).lex(mathAfter?.text ?? out); } catch { return null; }
   const imgSrcs = (raw: string) => [...raw.matchAll(TAG)].filter((m) => !m[0].startsWith("<!--") && m[1] !== "/" && m[2].toLowerCase() === "img")
     .map((m) => { for (const a of (m[3] ?? "").matchAll(ATTR)) if (a[1].toLowerCase() === "src") return decodeEntities(a[2] === undefined ? "" : a[2][0] === '"' || a[2][0] === "'" ? a[2].slice(1, -1) : a[2]); return null; });
   const shape = (list: Token[], renamed: boolean, acc: string[] = []): string[] => {
