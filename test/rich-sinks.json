@@ -88,7 +88,7 @@
    "owner": "phase-2",
    "role": "agent-text"
   },
-  "web/notebook/notebook.js :: outputText :: parts.push(`[interact ${it?.name ?? \"\"} id=${ids ? el.dataset.key : \"\"} values=${JSON.stringify(it?.values ?? {})}]\\n` + outputText(el.querySelector(\".iout\"), htmlMax, ids, room)); #0": {
+  "web/notebook/notebook.js :: outputText :: parts.push(`[interact ${it?.name ?? \"\"} id=${ids ? el.dataset.key : \"\"} values=${JSON.stringify(shown)}]\\n` + outputText(el.querySelector(\".iout\"), htmlMax, ids, room)); #0": {
    "owner": "phase-2",
    "role": "agent-text"
   },
@@ -147,6 +147,10 @@
   "web/notebook/gradescope/render.ts :: cellSources :: if (outputs) for (const k of c.out.children as HTMLCollectionOf<HTMLElement>) { #0": {
    "owner": "phase-4",
    "role": "print"
+  },
+  "web/notebook/notebook.js :: clear :: const deferClear = !viaWave && !!runK?.reactive?.widgetDriven?.has(cell.id) && cell.out.childNodes.length > 0; #0": {
+   "owner": "phase-2",
+   "role": "host"
   },
   "web/fallback/octave-checks.mjs :: request :: const before = b.out.textContent.trim(); #0": {
    "owner": "phase-2",
@@ -426,6 +430,20 @@
    "owner": "host"
   },
   "web/notebook/notebook.js :: appendHtml :: el.innerHTML = safe ?? safeHtml(b[\"text/html\"], { remote: false, pixels }); #0": {
+   "kind": "rich",
+   "owner": "phase-2",
+   "readers": [
+    "web/notebook/notebook.js :: outputText",
+    "web/notebook/notebook.js :: pictures",
+    "web/notebook/notebook.js :: recountPictures",
+    "web/notebook/notebook.js :: whole",
+    "web/notebook/notebook.js :: applyEdits",
+    "web/index.html :: result",
+    "web/index.html :: until",
+    "web/board/code.ts :: text"
+   ]
+  },
+  "web/notebook/notebook.js :: set :: d.innerHTML = safeHtml(String(c.value ?? \"\"), { remote: false, pixels: null }); #0": {
    "kind": "rich",
    "owner": "phase-2",
    "readers": [
@@ -1035,7 +1053,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/workspace/agent-chat/view.ts :: turnNode :: div.innerHTML = `<div class=\"who\"><span class=\"avatar\" data-agent=\"${kind}\"${kind === \"open\" ? ` title=\"${PI_TITLE}\"` : \"\"}>${kind === \"open\" ? PI_MARK : \"✳\"}</span>${esc(name)}${tag ? \" \" + tag : \"\"}</div>${info ? `<div class=\"who-info\">${esc(info)}</div>` : \"\"}${parts.join(\"\")}${status}${retryLine}`; #0": {
+  "web/workspace/agent-chat/view.ts :: k :: div.innerHTML = `<div class=\"who\"><span class=\"avatar\" data-agent=\"${kind}\"${kind === \"open\" ? ` title=\"${PI_TITLE}\"` : \"\"}>${kind === \"open\" ? PI_MARK : \"✳\"}</span>${esc(name)}${tag ? \" \" + tag : \"\"}</div>${info ? `<div class=\"who-info\">${esc(info)}</div>` : \"\"}${parts.join(\"\")}${status}${retryLine}`; #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -1090,6 +1108,10 @@
    "owner": "host"
   },
   "web/agents/page/questions.ts :: draw :: ask.innerHTML = `<div class=\"board-text\">${md(b.q.text)}</div>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/board.ts :: load :: markdown: (e, text) => { e.innerHTML = md(text); for (const x of e.querySelectorAll(\"[style]\")) x.removeAttribute(\"style\"); typeset(e); }, #0": {
    "kind": "host",
    "owner": "host"
   },

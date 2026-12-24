@@ -187,8 +187,12 @@ for (const s of ["9007199254740993", "1e400", "NaN", 'a "NaN" b', "\\", '\\"', "
   const list = Array(20000).fill(1), base = open(nb(`{"output_type":"display_data","metadata":{},"data":{"x":${J(list)}}}`)), out = base.cells[0].outputs[0], plain = toIpynb(base);
   for (const numbers of [Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`["data",${" ".repeat(i)}"x"]`, J(list)])), "x".repeat(1e5)]) {
     out.metadata = { sagebrush: { numbers } };
-    const s = performance.now(), w = toIpynb(base), ms = performance.now() - s;
-    check(w === plain && ms < 1500, "a great many notes that aren't ours: soon done", ms);
+    // (counted, not timed: each note looked at has its path read)
+    const parse = JSON.parse;
+    let read = 0, w;
+    JSON.parse = (text, ...more) => { if (Object.hasOwn(numbers, text)) read++; return parse(text, ...more); };
+    try { w = toIpynb(base); } finally { JSON.parse = parse; }
+    check(w === plain && read > 0 && read <= 101, "a great many notes that aren't ours: a hundred and one looked at, at most", read);
   }
   // (the notebook's own numbers, once for the export, not once for each cell)
   const big = open(nb("").replace("NaN", `NaN, ${J("x".repeat(50))}`)), md = big.metadata;
