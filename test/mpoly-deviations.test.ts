@@ -59,7 +59,7 @@ x = PolynomialRing(ZZ, "x,y", order="neglex").gen(); print(x < 1, x < 1/2, x - 1
 `), ["True True True"]);
 });
 
-test("local bases with a leading coefficient that is no unit, or inhomogeneous over ZZ: refused; division by an inexact constant", () => {
+test("local bases with a leading coefficient that is no unit: refused; inhomogeneous ones over ZZ as Sage; division by an inexact constant", () => {
   assert.deepEqual(sage(`
 def T(f):
     try: print(f())
@@ -71,5 +71,5 @@ Z.<x,y> = PolynomialRing(ZZ, order="neglex")
 T(lambda: Z.ideal(x^2 + y^3, x*y).groebner_basis()); T(lambda: x in Z.ideal(2 + x))
 x = QQ["x,y"].gen()
 T(lambda: x.divides(RDF(2))); T(lambda: x.lcm(RDF(2))); T(lambda: x.quo_rem(RDF(2))); T(lambda: x % RDF(2)); T(lambda: x // RR(2))
-`), [...Array(9).fill("ZeroDivisionError"), "NotImplementedError", "NotImplementedError", "False", "2.0*x", "(0.5*x, 0)", "0", "0.500000000000000*x"]);
+`), [...Array(9).fill("ZeroDivisionError"), "[y^3 + x^2, x*y, x^3]", "False", "False", "2.0*x", "(0.5*x, 0)", "0", "0.500000000000000*x"]);
 });
