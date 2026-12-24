@@ -10,7 +10,7 @@ import * as O from "../runtime/ops";
 import { R } from "../runtime/index";
 import { SELF } from "./emit-js";
 import { SAGE, QQ_INT, hasRational, inSage, integral } from "./contract-sage";
-import { convert, isList, listed, power, quotient, sageCall } from "./sage";
+import { convert, isIntMethod, isList, listed, power, quotient, sageCall } from "./sage";
 import { elementwise, storing, wholeArrays, product, norm, alongAxis, extreme } from "./arrays";
 import { pythonIndex, runtimeCall, randomDraw, distribution, reseed, wholeArray, makeArray, fillArray, reshaped, flatElement, rounded, copied,
   DRAWS, MAKERS, REDUCTIONS } from "./python-ops";
@@ -38,7 +38,6 @@ const EXPRESSIONS: Record<string, string> = { List: "lists are", Comp: "comprehe
   FString: "f-strings are", Lambda: "a lambda is", Slice: "a slice is", Starred: "* arguments are", NamedExpr: ":= is", Await: "await is" };
 const STATEMENTS: Record<string, string> = { Try: "try is", With: "with is", FunctionDef: "a function inside the function is", ClassDef: "a class is",
   Import: "an import is", ImportFrom: "an import is", Delete: "del is", Global: "global is", Nonlocal: "nonlocal is", Match: "match is" };
-const ARRAY_METHODS = ["copy", "sum", "mean", "ravel", "flatten", ...REDUCTIONS];
 const spell = (e: Expr): string => e.k === "Name" ? e.id : e.k === "Attribute" ? `${spell(e.value)}.${e.attr}` : "(...)";
 
 function bindings(body: Stmt[], names = new Set<string>()) {
@@ -307,14 +306,14 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
     const inner = e.args.length === 1 && !kw ? e.args[0] : null;
     if (["sage.floor", "sage.ceil", "int"].includes(kind) && inner?.k === "BinOp" && inner.op === "sage/")
       return deferQ([expr(inner.left), expr(inner.right)], ts => quotient(sage || "int", ts));
-    const xs = method ? [expr(f.value), ...e.args.map(expr)] : e.args.map(expr);
+    const ofInt = method && !kw && isIntMethod(f.attr);
+    const xs = method ? [f.value, ...(ofInt ? e.args : [])].map(expr) : e.args.map(expr);
     if (sage) {
       if (kw) refuse(`a keyword argument of ${sage} is not supported`);
       if (["ZZ", "Integer", "QQ", "floor", "ceil"].includes(sage)) return deferQ(xs, ts => convert(sage, ts));
       return deferQ(xs, ts => sageCall(sage, value, ts));
     }
-    // (a method of an int, unless arrays have one of this name)
-    if (method && !kw && (e.args.length || !ARRAY_METHODS.includes(f.attr))) return defer(xs, ts =>
+    if (ofInt) return defer(xs, ts =>
       tyKey(ts[0]) === "int:py" ? sageCall(f.attr, null, ts) : e.args.length ? refuse(`these arguments of ${spell(f)} are not supported`) : runtimeCall(kind, value, ts));
     if (kind === "np.random.seed" || DRAWS.includes(kind.slice(10))) {
       if (kw && kind === "np.random.seed") refuse("a keyword argument of np.random.seed is not supported");

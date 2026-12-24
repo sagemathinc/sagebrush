@@ -255,8 +255,7 @@ export function distribution(kind: string, value: any, ts: Ty[], sized: boolean)
   const most = fn === "normal" || fn === "uniform" ? 2 : fn === "exponential" ? 1 : 0;
   if (!state || params.length > most || !params.every(element) || (sized && (tyKey(ts[ts.length - 1]) !== "int:py" || fn === "randn")))
     return refuse(`these arguments of ${kind} are not supported`);
-  const np = fn !== "normal" && params.some(t => t.k === "scalar" && t.box === "np");
-  const ty = sized ? arr(NP_FLOAT, 1) : np ? NP_FLOAT : PY_FLOAT;
+  const ty = sized ? arr(NP_FLOAT, 1) : PY_FLOAT;
   return { ty, imm: (c: Ctx, ...xs: any[]) => {
     generator(c, state);
     const args = boxes(ts, xs), n = args.length - 1;
