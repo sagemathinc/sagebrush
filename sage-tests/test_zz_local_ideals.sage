@@ -19,5 +19,9 @@ print("--- inclusion of ideals of two rings (an equal ideal over QQ gave True or
 R.<x,y> = ZZ[]; S = PolynomialRing(QQ, 'x,y'); a, b = S.gens(); I = R.ideal(2*x)
 for n, J in (("2a", S.ideal(2*a)), ("a", S.ideal(a)), ("a+1/2", S.ideal(a + 1/2))):
     T(n + " <=", lambda: J <= I); T(n + " >=", lambda: I <= J); T(n + " ==", lambda: (J == I, I == J))
-T("lex <=", lambda: (I <= PolynomialRing(ZZ, 'x,y', order='lex').ideal(2*x), PolynomialRing(ZZ, 'x,y', order='deglex').ideal(x) <= R.ideal(x)))
+T("lex <=", lambda: (I <= PolynomialRing(ZZ, 'x,y', order='lex').ideal(2*x), PolynomialRing(ZZ, 'x,y', order='deglex').ideal(x) <= R.ideal(x), PolynomialRing(ZZ, 'x,y', order='neglex').ideal(x) <= R.ideal(x)))
 T("S <= S", lambda: (S.ideal(2*a) <= S.ideal(a), S.ideal(a) <= S.ideal(2*a), R.ideal(2*x) <= R.ideal(x), R.ideal(x) <= R.ideal(2*x)))
+for B in (ZZ, QQ, GF(5)):
+    for o in ("neglex", "negdegrevlex", "negdeglex"):
+        R = PolynomialRing(B, 'x,y'); S = PolynomialRing(B, 'x,y', order=o); x, y = R.gens(); u, v = S.gens()
+        print(B, o, "global and local", [S.ideal(u) <= R.ideal(x), R.ideal(x^2) <= S.ideal(u), R.ideal(y) <= S.ideal(u), R.ideal(0) <= S.ideal(u), S.ideal(u + v^2, v + u^2) <= R.ideal(x, y), R.ideal(x, y) <= S.ideal(u + v^2, v + u^2)])

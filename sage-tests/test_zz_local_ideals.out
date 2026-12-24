@@ -211,5 +211,14 @@ a == => (False, False)
 a+1/2 <= => TypeError
 a+1/2 >= => TypeError
 a+1/2 == => (False, False)
-lex <= => (True, True)
+lex <= => (True, True, True)
 S <= S => (True, True, True, False)
+Integer Ring neglex global and local [True, True, False, True, True, False]
+Integer Ring negdegrevlex global and local [True, True, False, True, True, False]
+Integer Ring negdeglex global and local [True, True, False, True, True, False]
+Rational Field neglex global and local [True, True, False, True, True, False]
+Rational Field negdegrevlex global and local [True, True, False, True, True, False]
+Rational Field negdeglex global and local [True, True, False, True, True, False]
+Finite Field of size 5 neglex global and local [True, True, False, True, True, False]
+Finite Field of size 5 negdegrevlex global and local [True, True, False, True, True, False]
+Finite Field of size 5 negdeglex global and local [True, True, False, True, True, False]

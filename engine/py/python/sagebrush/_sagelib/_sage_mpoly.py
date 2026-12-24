@@ -5840,9 +5840,11 @@ class MPolynomialIdeal:
                 # don't matter)
                 raise TypeError("ideals of %r and %r are not compared by inclusion" % (A, B))
             if A._order.is_global() != B._order.is_global():
-                # (an ideal of the polynomials and one of their localization: (x, y) is in (x + y^2, y + x^2)
-                # there and not among the polynomials, which vanish at (-1, -1) too)
-                raise TypeError("an ideal of %r and one of %r, a local term order, are not compared by inclusion" % (A, B) if B._order.is_global() is False else "an ideal of %r, a local term order, and one of %r are not compared by inclusion" % (A, B))
+                # (an ideal of the polynomials and one of their localization: compared as the ideals their
+                # generators make among the polynomials, as Sage; whatever was computed before.  (x, y) is in
+                # (x + y^2, y + x^2) in the localization, not among the polynomials, which vanish at (-1, -1) too)
+                P = MPolynomialRing(A._base, None, tuple(A._names), "degrevlex")
+                return MPolynomialIdeal(P, [MPolynomial(P, g._d) for g in self._gens]) <= MPolynomialIdeal(P, [MPolynomial(P, g._d) for g in o._gens])
         return all(g in o for g in self._gens)
 
     def _here(self, J):

@@ -646,8 +646,13 @@ def _local_int_basis(F, R):
                 h = {m: a}
             if len(h) < len(f):
                 M[i], more = (m, a, h), True
-    M.sort(key=lambda t: key(t[0]), reverse=True)
-    return [_m.MPolynomial(R, {e: R._dom._conv(c) for e, c in f.items()}) for _, _, f in M]
+    out = [_m.MPolynomial(R, {e: R._dom._conv(c) for e, c in f.items()}) for _, _, f in M]
+    if R._order._name in _DEGREE_FIRST and all(a == 1 for _, a, _ in M) and _high_degree([m for m, _, _ in M], R) is not None:
+        # (leading coefficients 1 and a power of each variable among the leading terms: every monomial of degree D
+        # is in the ideal, by Nakayama's lemma as over a field, so the tails reduce as there)
+        out = _reduce_tails(out, R)
+    out.sort(key=lambda g: key(g._leading()[0]), reverse=True)
+    return out
 
 
 def int_basis(F, R):
