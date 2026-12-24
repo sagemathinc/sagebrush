@@ -25,7 +25,7 @@ import { join, resolve, sep } from "node:path";
 import { accountChoice } from "./agents/accounts.ts";
 import { modelChoices } from "./agents/models.ts";
 import { agentEnv } from "./agents/turn.ts";
-import { agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOptions, type ChatAgent } from "./agents/programs.ts";
+import { AGENT_KINDS, agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOptions, type ChatAgent } from "./agents/programs.ts";
 import { Chats } from "./chats/chats.ts";
 import { claudeMcpConfig, codexMcpEnv, codexMcpOverrides, defaultServer, type ServerCommand } from "./tools/agent-config.ts";
 import { registerChatTools } from "./tools/chat-tools.ts";
@@ -300,7 +300,7 @@ export function startHost(o: HostOptions) {
     files = registerFsVerbs(verbs, { place, placeName, log });
     registerFileTools(tools, { place, placeName });
     // (the person's terminals, for their paired browsers only: no agent's tool opens one)
-    terms = new Terms({ place, log });
+    terms = new Terms({ place, log, signIn: (a, id) => (AGENT_KINDS.includes(a as AgentKind) ? accounts.signIn(a as AgentKind, id) : null), signInEnded: (a, id) => void accounts.refresh(a as AgentKind, id) });
     registerTermVerbs(verbs, terms);
     const ch = chats;
     messages = openMessages({ dir: join(o.dir, "messages"), chats, log, known: knownSecrets, alert: (conv, text) => { try { ch.notice(conv, text); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); } } });

@@ -70,7 +70,7 @@ const why = (r) => r.error?.data?.reason;
   ok((await Promise.all([{ id: "../x" }, { id: "" }, { id: "a/b" }, { id: "x".repeat(41) }, { cols: 9 }, { cols: 501 }, { rows: 2 }, { rows: 1.5 }, { cwd: "proj" }, { cwd: "/a\u0007" }].map((x) => refused("term.open", { id: "t", ...S, ...x })))).every(Boolean), "a bad id, size or folder: refused");
   ok(await refused("term.input", { id: "main", data: "A" }) && await refused("term.input", { id: "main", data: b64("x".repeat((64 << 10) + 1)) }), "input that isn't base64, or over 64 KiB: refused");
   const s = await A.call("term.open", { id: "si", ...S, signIn: { agent: "claude", id: "a" } });
-  ok(why(s) === "unsupported", "a sign-in on a host that has none to give: refused, said plainly", s);
+  ok(why(s) === "refused", "a sign-in of a program the host was given, which isn't its to change: refused, said plainly", s);
   ok((await A.call("term.list", {})).result?.terminals.length === 0, "none of these started anything");
 }
 

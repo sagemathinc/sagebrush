@@ -70,7 +70,7 @@ try {
     if (!/hostSignIn: ?null/.test(js)) { await send("Fetch.continueRequest", { requestId: p.requestId }); return; }
     filled++;
     const headers = p.responseHeaders.filter((h) => !/^content-(length|encoding)$/i.test(h.name));
-    await send("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: p.responseStatusCode, responseHeaders: headers, body: Buffer.from(js.replace(/hostSignIn: ?null/, "get hostSignIn(){return window.__sbHostSignIn??null}")).toString("base64") });
+    await send("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: p.responseStatusCode, responseHeaders: headers, body: Buffer.from(js.replace(/hostSignIn: ?null/, "get hostSignIn(){return window.__sbHostSignIn??null},set hostSignIn(f){}")).toString("base64") });
   };
   await send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/*.js*", requestStage: "Response" }] });
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });

@@ -1,0 +1,164 @@
+// ci: web-artifacts.2 order=42 runner=bun chrome
+// Signing a host's Claude Code or Codex in from the Agents page, the whole way in headless Chromium against the assembled
+// host: Sign in… on the host's page opens the program's own sign-in in a terminal there (page/host-accounts.ts,
+// page/host-term.ts, host/src/agents/accounts.ts, host/src/term/terms.ts); the code pasted; the list then says who; one
+// that's given up, one stopped, and one still running after a reload. The programs are stand-ins on the PATH.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-signin.mjs
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { devtoolsPort, startServe } from "../test-port.mjs";
+import { startHost } from "../../host/src/main.ts";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0, checks = 0;
+const ok = (id, cond, msg, detail) => {
+  checks++;
+  if (!cond) fails++;
+  console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 400) : ""}`);
+};
+
+let server;
+const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+const origin = `http://127.0.0.1:${port}`;
+const profile = mkdtempSync(join(tmpdir(), "sb-agents-hostsi-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+
+const home = mkdtempSync(join(tmpdir(), "sb-agents-sihome-")), bin = join(home, "bin"), own = join(home, "own");
+for (const d of [bin, own]) mkdirSync(d);
+const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
+Object.assign(process.env, { SHELL: "/bin/sh", PS1: "$ ", STUB_LOG: join(home, "stub.log"), CLAUDE_CONFIG_DIR: own });
+// (a stand-in for Claude Code: signed in where its folder has a file "secret"; its sign-in asks for a code, and takes "good")
+const SECRET = "sk-canary-0123456789abcdef";
+writeFileSync(join(bin, "claude"), `#!/bin/sh
+D="$CLAUDE_CONFIG_DIR"
+if [ "$1 $2" = "auth status" ]; then
+  if [ -e "$D/secret" ]; then echo '{"loggedIn":true,"email":"person@example.com","subscriptionType":"max"}'; exit 0; fi
+  echo '{"loggedIn":false}'; exit 1
+fi
+if [ "$1 $2 $3" = "auth login --claudeai" ]; then
+  echo "Open https://example.com/sign-in-here"; printf "Paste the code: "; read code
+  [ "$code" = good ] || { echo "Wrong code"; exit 1; }
+  echo ${SECRET} > "$D/secret"; echo "Done"; exit 0
+fi
+exec ${join(STUBS, "claude")} "$@"
+`, { mode: 0o755 });
+writeFileSync(join(bin, "codex"), `#!/bin/sh\nexec ${join(STUBS, "codex")} "$@"\n`, { mode: 0o755 });
+const logs = [];
+const H = startHost({ dir: join(home, ".host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, port: 0, programs: { which: (n) => join(bin, n), platform: "none-none" }, log: (s) => logs.push(s) });
+
+let code = 1;
+try {
+  const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
+  let targets;
+  for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
+  const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await new Promise((r) => (cdp.onopen = r));
+  let n = 0;
+  const waiting = new Map();
+  let exceptions = [];
+  cdp.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
+    else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    // (the page's "leave this page?" on a reload: counted, and accepted)
+    else if (m.method === "Page.javascriptDialogOpening") { cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } })); }
+  };
+  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
+  await send("Runtime.enable");
+  await send("Page.enable");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+  const go = async (url) => {
+    await send("Page.navigate", { url });
+    await sleep(300);
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
+    await sleep(300);
+  };
+  globalThis.look = () => ev(`[document.body.innerText.slice(0, 1500), document.querySelector('dialog[open]')?.innerText ?? '', document.querySelector('#host-term')?.innerText ?? ''].join(' -- ')`);
+
+  const D = "document.querySelector('#host-term')";
+  const text = `[...document.querySelectorAll('#host-term .ht-body:not([hidden]) .xterm-rows > div')].map((r) => r.textContent.replace(/\\u00a0/g, " ").trimEnd()).join("\\n")`;
+  const has = (re, ms) => seen(`${re}.test(${text})`, ms);
+  const said = `${D}?.querySelector('.ht-say')?.textContent ?? ""`;
+  const press = (sel) => ev(`(${sel}.click(), true)`);
+  const btn = (words, at = "document") => `[...${at}.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(words)} && b.offsetParent !== null)`;
+  const key = async (k, code, n) => { for (const t of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type: t, key: k, code, windowsVirtualKeyCode: n, ...(t === "keyDown" && k === "Enter" ? { text: "\r" } : {}) }); };
+  const type = async (s) => { await send("Input.insertText", { text: s }); };
+  const line = async (s) => { await type(s); await key("Enter", "Enter", 13); };
+  const more = async (words) => { await press(`${D}.querySelector('.ht-more')`); await until(`!!${btn(words, D)}`, 3000); await press(btn(words, D)); };
+  await go(`${origin}/agents/?speed=20&setup=1`);
+  await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), true)`);
+  exceptions = [];
+  await go(`${origin}/agents/?speed=19#${H.transport.pairing().query}`);
+  await until(`!!document.querySelector('dialog[open] .sb-yes')`);
+  await press(`document.querySelector('dialog[open] .sb-yes')`);
+  const heading = `document.querySelector('#threads .thost[data-key="host:${H.transport.keys.id}"] .thost-name')`, P = `document.querySelector("dialog.host-page-dlg[open]")`;
+  await until(`!!document.querySelector("#threads .thost .conn.on")`);
+  const page = async () => { if (!(await ev(`!!${P}`))) await press(heading); await until(`!!${P}?.querySelector(".si-more")`); };
+  const row = (key) => `(${P}?.querySelector('.si-more[data-key="${key}"]')?.closest(".si-row")?.innerText ?? "")`;
+  const signIn = async (key) => { await page(); await until(`!!${P}.querySelector('.si-more[data-key="${key}"]')`); await press(`${P}.querySelector('.si-more[data-key="${key}"]')`); await until(`!!${btn("Sign in…", P)}`, 5000); await press(btn("Sign in…", P)); };
+  // (what a click there would reach: a dialog over it would take it)
+  const reached = () => seen(`(() => { const r = ${D}?.querySelector('.ht-body:not([hidden])')?.getBoundingClientRect(); return !!r && !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('#host-term'); })()`);
+
+  // ---- signed in
+  await signIn("claude/default");
+  ok("HS-opens", await has(/Paste the code:/, 15000) && await reached(), "Sign in… opens the program's own sign-in in a terminal, in front of all else", await ev(text));
+  ok("HS-tab", await ev(`${D}.querySelector('.ht-tab').textContent === "Sign in: default" && document.activeElement === ${D}.querySelector('.ht-body:not([hidden]) textarea')`), "its tab says which, and it has the keyboard");
+  await line("good");
+  ok("HS-done", await seen(`/^Signed in\\./.test(${said})`), "the code pasted: it says so", await ev(said));
+  await page();
+  ok("HS-who", await seen(`/person@example\\.com, max/.test(${row("claude/default")})`) && existsSync(join(own, "secret")), "the host's list says who, without being asked again", await ev(row("claude/default")));
+
+  // ---- one added (its sign-in opens by itself), its code wrong, then right
+  await press(btn("Add a sign-in", P));
+  await until(`!!${P}.querySelector('[data-key="add-name"]')`);
+  await ev(`(${P}.querySelector('[data-key="add-name"]').focus(), true)`);
+  await line("work");
+  await until(`${D}.querySelector(".ht-tab[aria-selected=true]")?.textContent === "Sign in: work"`);
+  await has(/Paste the code:/, 15000);
+  await line("bad");
+  ok("HS-wrong", await seen(`/ended without signing in \\(1\\)/.test(${said})`), "a wrong code: it ended without signing in", await ev(said));
+  await signIn("claude/work");
+  await has(/Paste the code: *$/m, 15000);
+  // ---- a reload in the middle
+  await ev(`(window.before = 1, true)`);
+  await send("Page.reload");
+  await until(`window.before === undefined && document.readyState === "complete" && !!document.querySelector("#threads .thost .conn.on")`);
+  await signIn("claude/work");
+  ok("HS-reload", await has(/Paste the code:/, 15000) && H.terms.list({ key: "" }).filter((t) => t.kind === "sign-in").length === 1, "a reload in the middle: Sign in… goes on with the same one", await ev(text));
+  await line("good");
+  await seen(`/^Signed in\\./.test(${said})`);
+  await page();
+  ok("HS-second", await seen(`/person@example\\.com, max/.test(${row("claude/work")})`), "…and it signs that one in", await ev(row("claude/work")));
+
+  // ---- stopped
+  await press(btn("Add a sign-in", P));
+  await until(`!!${P}.querySelector('[data-key="add-name"]')`);
+  await ev(`(${P}.querySelector('[data-key="add-name"]').focus(), true)`);
+  await line("third");
+  await until(`${D}.querySelector(".ht-tab[aria-selected=true]")?.textContent === "Sign in: third"`);
+  await has(/Paste the code:/, 15000);
+  await more("Stop the sign-in");
+  for (let i = 0; i < 100 && H.terms.list({ key: "" }).length; i++) await sleep(50);
+  ok("HS-stop", H.terms.list({ key: "" }).length === 0 && await ev(`!${D}.innerText.includes("third")`), "Stop the sign-in ends it on the host, and its tab goes");
+
+  const seenAll = await ev(`document.documentElement.outerHTML + JSON.stringify(localStorage) + JSON.stringify(sessionStorage)`);
+  ok("HS-secret", !seenAll.includes(SECRET) && !logs.join().includes(SECRET) && !/sign-in-here|good|Paste/.test(logs.join()), "the credential is in no page, and it and what was typed in no log");
+  ok("HS-errors", exceptions.length === 0, "no error in the page", exceptions);
+  code = fails ? 1 : 0;
+} catch (e) {
+  console.log(String(e?.stack ?? e));
+  try { console.log("shown:", await globalThis.look?.()); } catch {}
+  code = 1;
+} finally {
+  console.log(fails || code ? `host sign-in page: ${fails} of ${checks} FAILED${code && !fails ? " (stopped early)" : ""}` : `host sign-in page: all ${checks} passed`);
+  H.stop(); chrome.kill(); server.kill();
+  for (const d of [home, profile]) rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  process.exit(code);
+}

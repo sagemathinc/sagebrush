@@ -420,7 +420,11 @@ export function openShellIn(place: string, path: string) {
 }
 
 if (typeof window !== "undefined" && uiNext()) {
-  hooks.hostSignIn = (host, which, done) => void theDock().open(host, { signIn: which }, `Sign in: ${which.id}`, done);
+  hooks.hostSignIn = (host, which, done) => {
+    // (pressed in the host's page, a dialog in front of all else: the terminal would open behind it)
+    for (const d of document.querySelectorAll<HTMLDialogElement>("dialog.host-page-dlg[open]")) d.close();
+    void theDock().open(host, { signIn: which }, `Sign in: ${which.id}`, done);
+  };
   // (in a host chat's header: its host's shell, shown or hidden)
   hooks.start.push(({ headerTools }) => {
     const b = el("button", { type: "button", className: "ghost ht-open", hidden: true }, icon());
