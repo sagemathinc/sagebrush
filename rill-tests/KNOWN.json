@@ -365,6 +365,31 @@
    "reason": "factor(nmax =) of complex numbers with NA or NaN, where it matters how they are counted: refused (A3)",
    "sha256": "ad0f07a56ed2c0f776aaeb07f0914fdc228259372f07f4a5bd0ea291a64389c7"
   },
+  "rill-tests/fac/test_912.R#t-factor-attributes": {
+   "class": "not-implemented",
+   "reason": "factor() of a value with attributes other than names is refused",
+   "sha256": "c853f696836c3707e29209975649bbfa83bbbbb54144a55a769867daef7a25ef"
+  },
+  "rill-tests/fac/test_912.R#t-factor-index-attributes": {
+   "class": "not-implemented",
+   "reason": "setting the attribute \"contrasts\" of a factor is refused",
+   "sha256": "41369eb56121b3a7dfb4df3bcd1367b8dca7cb8386ae2539e929329aa2947e6c"
+  },
+  "rill-tests/fac/test_912.R#t-factor-drop-attributes": {
+   "class": "not-implemented",
+   "reason": "setting the attribute \"contrasts\" of a factor is refused",
+   "sha256": "41369eb56121b3a7dfb4df3bcd1367b8dca7cb8386ae2539e929329aa2947e6c"
+  },
+  "rill-tests/fac/test_912.R#t2-factor-empty-subscript": {
+   "class": "not-implemented",
+   "reason": "structure() of codes with the class \"factor\" given before the levels is refused",
+   "sha256": "2e4f6329079b6d46d473480889b5ef4bdaee497fc92e1e01e466a5067d6e90ce"
+  },
+  "rill-tests/fac/test_912.R#t2-factor-empty-subscript-more": {
+   "class": "not-implemented",
+   "reason": "structure() of codes with the class \"factor\" given before the levels is refused",
+   "sha256": "2e4f6329079b6d46d473480889b5ef4bdaee497fc92e1e01e466a5067d6e90ce"
+  },
   "rill-tests/fuzz/test_2.R#fuzz-14678-match-complex-na-one-incomparable": {
    "class": "r-inexact",
    "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",
