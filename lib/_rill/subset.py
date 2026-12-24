@@ -24,7 +24,7 @@ elements shared with x, is reserved before it is built.
 """
 
 from . import mem
-from .eval import NESTED_TOO_DEEPLY, PLAIN, LazyArg, NotSupported, RError, _LoopJump, _Promise
+from .eval import NESTED_TOO_DEEPLY, PLAIN, LazyArg, NotSupported, RError, _LoopJump, _Promise, ended
 from .values import MISSING, Lang, RVector, sym
 
 _DF_FORMALS = ("subset", "select", "drop")
@@ -107,9 +107,10 @@ def _evaluate(sess, expr, scope):
     """expr's value, evaluated in scope (None: as an ordinary argument); an error or a jump inside is refused."""
     if isinstance(expr, RVector):
         return expr
+    konts = sess.stacks[-1]
     if scope is not None:
         sess.note_bindings(scope)
-        sess.scopes.append((scope, len(sess.stacks)))
+        sess.scopes.append([scope, len(sess.stacks)])
     try:
         return sess.evaluate(expr)
     except (RError, _LoopJump) as err:
@@ -119,10 +120,12 @@ def _evaluate(sess, expr, scope):
     except RecursionError:
         # (each subset() evaluates its condition by a nested evaluation: hundreds of subset() calls nested in
         # one another's conditions are refused, never a host exception)
+        from .jumps import abandon
+        abandon(sess, konts)
         raise NotSupported("subset() nested this deeply")
     finally:
         if scope is not None:
-            sess.scopes.pop()
+            ended(sess.scopes.pop())
 
 
 def _not_logical(call, method):

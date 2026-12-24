@@ -71,6 +71,18 @@
    "status": 1,
    "stderr": "Error in seq.default(1, 2, by = as.Date(1), length.out = 2) : \n  too many arguments\nCalls: seq -> seq.default\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "mean-date",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2020-01-02\"\n[1] NA\n[1] \"2020-01-02\"\n[1] \"NaN\"\n[1] \"2020-01-02\"\n[1] \"Date\"\n[1] \"double\"\n[1] \"2020-01-03\"\n"
+  },
+  {
+   "id": "mean-difftime",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 3 days\n[1] \"difftime\"\nTime difference of 3 days\n"
   }
  ],
  "file": "rill-tests/dates/test_2.R",

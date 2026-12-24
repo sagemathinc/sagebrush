@@ -27,8 +27,8 @@ from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, format_, letters
                       pretty_num, sprintf, startsWith, substr, substring, tolower, toupper, trimws)
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
-from .eval import Callback, LazyArg, NotSupported, RError, Shortened, condition_message, stop
-from .values import GLOBAL_ENV, MATCH_ATTRS, MISSING, NULL, PLAIN_ATTRS, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym, unmatched, user_marked, written_args
+from .eval import Callback, LazyArg, NotSupported, RError, Shortened
+from .values import GLOBAL_ENV, MISSING, MATCH_ATTRS, NULL, PLAIN_ATTRS, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym, unmatched, user_marked, written_args
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -700,6 +700,8 @@ def _logical_data(v):
 def logic(sess, call, args):
     op = call.fn.name
     if op == "!":
+        if len(args) != 1:
+            raise RError("%d arguments passed to '!' which requires 1" % len(args), call)
         if args[0][1] is NULL:
             raise RError("invalid argument type", call)
         x = _vec(args[0][1])
@@ -999,6 +1001,11 @@ def print_(sess, call, args):
     if len(args) > 1 and any(name == "x" and has_class(a, "noquote") for name, a in args):
         from .noquote import print_args
         args = print_args(call, args)
+    if len(args) > 1 and any(name == "x" and has_class(a, "summaryDefault") for name, a in args):
+        given = dict(args)
+        if "digits" in given and isinstance(given["x"], RVector):
+            from .stats import print_digits
+            print_digits(sess, given["x"], given["digits"])
     date = any(name == "x" and has_class(a, "Date") for name, a in args)
     if date:
         from .dates import print_args
@@ -1172,20 +1179,8 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         print_formula(sess, v)
         return
     if isinstance(v, REnv):
-        from .values import PathFrame, SpecialFrame
-        if isinstance(v.frame, PathFrame):
-            # (R prints its attributes too, the directory the package is installed in among them)
-            raise NotSupported("printing a package's environment")
-        if isinstance(v.frame, SpecialFrame):
-            # (base's environment and the empty one, R 4.5.3: <environment: base>)
-            sess.write_out("<environment: %s>\n" % v.frame.name)
-            return
-        if v.frame is not None:
-            raise NotSupported("printing a local environment")
-        if v is not GLOBAL_ENV:
-            # (with()'s environment: R prints its address, which differs from run to run)
-            raise NotSupported("printing an environment made by with()")
-        sess.write_out("<environment: R_GlobalEnv>\n")
+        from .envs import print_environment
+        print_environment(sess, v)
         return
     if isinstance(v, RClosure):
         if v.enclosing is not None:
@@ -1195,7 +1190,7 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
     if isinstance(v, RBuiltin):
         raise NotSupported("printing an installed function")
     if is_language(v):
-        sess.write_out(fmt.deparse(v, sess.options["scipen"]) + "\n")
+        sess.write_out("\n".join(lines_of(sess, v)) + "\n")
         return
     opts = fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
                        sess.options["width"] if width is None else width)
@@ -1227,7 +1222,7 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
             from .tables import print_table
         print_table(sess, v, opts, limit, gap, right, na)
         return
-    if type(v) is not RList and isinstance(v, RList):
+    if type(v) not in (RList, RPairlist) and isinstance(v, RList):
         from .framecol import shown
         v = shown(sess, v)
     if isinstance(v, (RVector, RList)) and v.attrs and "dim" in v.attrs and (isinstance(v, RList) or "call" in v.attrs):
@@ -1243,6 +1238,14 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
             frames.print_df(v, sess.write_out, opts, omitted, bool(quote), right is not False)
         return
     quote_given, quote = quote, quote is not False
+    if isinstance(v, RList) and v.attrs and "class" in v.attrs and list(v.attrs["class"].data) == ["restart"]:
+        from .conditions import shown_restart
+        sess.write_out(shown_restart(v))
+        return
+    if _is_condition(v):
+        from .conditions import shown
+        sess.write_out(shown(sess, v))
+        return
     if isinstance(v, RList) and v.attrs and "class" in v.attrs and "warnings" in v.attrs["class"].data:
         from .warnings import print_warnings
         print_warnings(sess, v)
@@ -1366,6 +1369,10 @@ def _print_classed(sess, v, digits, right=None):
     """A classed vector without a print method of its own: the vector with its names, then attr(,"class"); an AsIs
     vector without it."""
     cls = list(v.attrs["class"].data)
+    if cls == ["try-error"] and set(v.attrs) == {"class", "condition"}:
+        from .conditions import print_try_error
+        print_try_error(sess, v, digits)
+        return
     if set(v.attrs) - {"names", "class"} or not (cls == ["AsIs"] or (len(cls) == 1 and cls[0] in PRINTED_CLASSES)):
         raise NotSupported("printing this value")
     plain = RVector(v.type, v.data, {"names": v.attrs["names"]} if "names" in v.attrs else None)
@@ -1434,6 +1441,12 @@ def _print_factor(sess, v, opts, right=False):
         fmt.print_factor(labels, line, ordered, names.data if names is not None else None, sess.write_out, opts, right)
 
 
+def lines_of(sess, v):
+    """v's deparse as lines, refused where it can't be shown."""
+    from .language import lines
+    return lines(sess, v)
+
+
 def _own_print(e):
     """Whether e, a list's element, prints by the print method of its class, or as code: print(e)'s output."""
     from .eval import is_language
@@ -1485,6 +1498,9 @@ def _print_list(sess, v, opts, limit, right=False, given=(None,) * 5):
                 stack.append((e, t))
             elif isinstance(e, RClosure) and e.enclosing is None:
                 pass
+            elif e is MISSING or isinstance(e, (Sym, RExpr)) or isinstance(e, Lang) and (
+                    e.attrs is None or set(e.attrs) == {"class", ".Environment"} and e.attrs[".Environment"] is GLOBAL_ENV):
+                lines_of(sess, e)
             elif e is not NULL and not _printable_list_leaf(e):
                 raise NotSupported("printing a list holding this value")
             elif e is not NULL:
@@ -1508,6 +1524,10 @@ def _shown_elements(x, limit):
     """How many elements print() shows of a list: max.print, where it has more than one element more (R 4.5.3)."""
     n = len(x.data)
     return limit if n > limit + 1 else n
+
+
+def _is_condition(v):
+    return isinstance(v, RList) and v.attrs and "class" in v.attrs and "condition" in v.attrs["class"].data
 
 
 def _printable_list_leaf(v):
@@ -1637,18 +1657,6 @@ def _print_need(v):
 ESCAPE_BOUND = 10
 
 
-def identity(sess, call, args):
-    """identity(x): x, evaluated last as R's own does, so what x's evaluation leaves visible or hidden stays so:
-    identity(print(1)) prints once, identity(cat("a\\n")) shows no NULL (R 4.5.3)."""
-    x = args[0][1]
-    if not isinstance(x, LazyArg):
-        return x
-
-    def steps():
-        return (yield x.expr)
-    return Callback(steps(), preserve_visibility=True, frame_call=call, frame_names=("identity",))
-
-
 def invisible(sess, call, args):
     v = args[0][1] if args else NULL
     sess.visible = False
@@ -1754,7 +1762,9 @@ def _cat(sess, args, sep):
                 elif v.type == "double":
                     # (each number at the session's digits and scipen, R 4.5.3: options(digits = 3); cat(pi) is 3.14,
                     # options(scipen = 1); cat(1e5) is 100000)
-                    out.append(fmt.format_real1(e, fmt.real_layout([e], sess.options["digits"], sess.options["scipen"])))
+                    # and in its own field, a column wider when it rounds up to a power of ten from 1e28 on
+                    # (rill-tests/print/test_34.R)
+                    out.append(fmt.format_real((e,), sess.options["digits"], sess.options["scipen"])[0])
                 elif v.type == "logical":
                     out.append("TRUE" if e else "FALSE")
                 else:
@@ -1823,6 +1833,13 @@ def _preflight_plot(call, plan):
 def _preflight_connection(call, plan, sess):
     # Refuse unsupported options before evaluating the path or any other argument.
     from .conns import preflight
+    if call.fn.name in ("write.csv", "write.csv2"):
+        from .args import match
+        from .writetab import CSV_FORMALS
+        try:
+            plan = match(call, CSV_FORMALS, call.fn.name)
+        except RError:
+            return    # (nothing is opened: the call itself gives this error, after row.names is read)
     preflight(call, plan, sess)
 
 
@@ -1844,6 +1861,9 @@ PREFLIGHT["file.remove"] = _preflight_connection
 PREFLIGHT["unlink"] = _preflight_connection
 PREFLIGHT["readLines"] = _preflight_connection
 PREFLIGHT["writeLines"] = _preflight_connection
+PREFLIGHT["write.table"] = _preflight_connection
+PREFLIGHT["write.csv"] = _preflight_connection
+PREFLIGHT["write.csv2"] = _preflight_connection
 PREFLIGHT["plot"] = _preflight_plot
 PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
@@ -1851,17 +1871,6 @@ PREFLIGHT["options"] = _preflight_options
 PREFLIGHT["warning"] = _preflight_warning
 
 
-def _preflight_index(call, plan):
-    # (x[..., drop = a, drop = b]: a factor's `[.factor` matches its formals before any argument runs, so R's
-    # matching error comes first and neither drop = is evaluated; a vector's `[` evaluates both.  Which one applies
-    # is known only once x is evaluated, so a repeated drop = whose value could have an effect or an error is
-    # refused before anything runs; constants come out the same either way: the #8347 TESTS round)
-    drops = [v for name, v in call.args[1:] if name == "drop"]
-    if len(drops) > 1 and any(isinstance(v, (Lang, Sym)) for v in drops):
-        raise NotSupported("drop = given more than once, not as constants")
-
-
-PREFLIGHT["["] = _preflight_index
 PREFLIGHT["format.pval"] = _preflight_coefmat
 PREFLIGHT["printCoefmat"] = _preflight_coefmat
 
@@ -1912,7 +1921,7 @@ PREFLIGHT["strsplit"] = _preflight_pattern
 
 def _lazy(module, name):
     """The builtin `name` of a rill-more module, imported at its first call."""
-    def run(sess, call, args):
+    def load():
         if module == "mat":
             from .mat import ENTRIES
         elif module == "arrays":
@@ -1973,6 +1982,8 @@ def _lazy(module, name):
             from .combn import ENTRIES
         elif module == "everyday":
             from .everyday import ENTRIES
+        elif module == "writetab":
+            from .writetab import ENTRIES
         elif module == "runs":
             from .runs import ENTRIES
         elif module == "setops":
@@ -1985,6 +1996,10 @@ def _lazy(module, name):
             from .messages import ENTRIES
         elif module == "tries":
             from .tries import ENTRIES
+        elif module == "errors":
+            from .errors import ENTRIES
+        elif module == "conditions":
+            from .conditions import ENTRIES
         elif module == "assertions":
             from .assertions import ENTRIES
         elif module == "mathfn":
@@ -2017,6 +2032,10 @@ def _lazy(module, name):
             from .envs import ENTRIES
         elif module == "sysframes":
             from .sysframes import ENTRIES
+        elif module == "language":
+            from .language import ENTRIES
+        elif module == "evalenv":
+            from .evalenv import ENTRIES
         elif module == "helpstub":
             from .helpstub import ENTRIES
         elif module == "datasets":
@@ -2039,7 +2058,12 @@ def _lazy(module, name):
             from .group import ENTRIES
         else:
             from .dist import ENTRIES
-        return ENTRIES[name](sess, call, args)
+        return ENTRIES[name]
+
+    def run(sess, call, args):
+        return load()(sess, call, args)
+    # (Session._apply calls the function itself, a host frame less for each evaluation nested in its arguments)
+    run.load = load
     return run
 
 
@@ -2080,7 +2104,7 @@ polygon_g = _lazy("graphics", "polygon")
 curve_g = _lazy("graphics", "curve")
 # (R-80 family 6: hist(), barplot(), boxplot(); graphics.py)
 hist_g = _lazy("graphics", "hist")
-barplot_g = _lazy("graphics", "barplot")
+barplot_g = _lazy("plots", "barplot")
 boxplot_g = _lazy("graphics", "boxplot")
 legend_g = _lazy("plots", "legend")
 layout_g = _lazy("graphics", "layout")
@@ -2119,6 +2143,10 @@ combn_ = _lazy("combn", "combn")
 make_names_ = _lazy("everyday", "make.names")
 file_path_ = _lazy("everyday", "file.path")
 modify_list_ = _lazy("everyday", "modifyList")
+# (writetab.py, loaded at the first call)
+write_table_ = _lazy("writetab", "write.table")
+write_csv_ = _lazy("writetab", "write.csv")
+write_csv2_ = _lazy("writetab", "write.csv2")
 # (runs.py, loaded at the first call)
 rle_ = _lazy("runs", "rle")
 inverse_rle_ = _lazy("runs", "inverse.rle")
@@ -2384,8 +2412,41 @@ add_na_ = _lazy("group", "addNA")
 levels_assign_ = _lazy("group", "levels<-")
 # (function-call frames: sysframes.py)
 sys_nframe_ = _lazy("sysframes", "sys.nframe")
+sys_on_exit_ = _lazy("sysframes", "sys.on.exit")
+identity_ = _lazy("sysframes", "identity")
+callCC_ = _lazy("sysframes", "callCC")
 Tailcall_ = _lazy("sysframes", "Tailcall")
 Exec_ = _lazy("sysframes", "Exec")
+eval_ = _lazy("evalenv", "eval")
+evalq_ = _lazy("evalenv", "evalq")
+eval_parent_ = _lazy("evalenv", "eval.parent")
+# (language objects: language.py)
+substitute_ = _lazy("language", "substitute")
+bquote_ = _lazy("language", "bquote")
+deparse_ = _lazy("language", "deparse")
+deparse1_ = _lazy("language", "deparse1")
+expression_ = _lazy("language", "expression")
+alist_ = _lazy("language", "alist")
+as_name_ = _lazy("language", "as.name")
+as_symbol_ = _lazy("language", "as.symbol")
+call_ = _lazy("language", "call")
+as_call_ = _lazy("language", "as.call")
+as_expression_ = _lazy("language", "as.expression")
+parse_ = _lazy("language", "parse")
+str2lang_ = _lazy("language", "str2lang")
+str2expression_ = _lazy("language", "str2expression")
+body_ = _lazy("language", "body")
+formals_ = _lazy("language", "formals")
+args_l_ = _lazy("language", "args")
+mode_l_ = _lazy("language", "mode")
+storage_mode_ = _lazy("language", "storage.mode")
+all_names_ = _lazy("language", "all.names")
+is_call_ = _lazy("language", "is.call")
+is_name_ = _lazy("language", "is.name")
+is_symbol_ = _lazy("language", "is.symbol")
+is_expression_ = _lazy("language", "is.expression")
+is_language_ = _lazy("language", "is.language")
+is_pairlist_ = _lazy("language", "is.pairlist")
 
 
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
@@ -2577,13 +2638,13 @@ FORMALS = {
     "t": Closure("x", required=("x",)),
     "message": Closure(DOTS, "domain", "appendLF"),
     "try": Closure("expr", "silent", "outFile"),
+    "tryCatch": Closure("expr", DOTS, "finally"),
     "stopifnot": Closure(DOTS, "exprs", "exprObject", "local"),
     "colSums": Closure("x", "na.rm", "dims", required=("x",)),
     "colMeans": Closure("x", "na.rm", "dims", required=("x",)),
     "rowSums": Closure("x", "na.rm", "dims", required=("x",)),
     "rowMeans": Closure("x", "na.rm", "dims", required=("x",)),
     "row.names": Closure("x", required=("x",)),
-    "identity": Closure("x", required=("x",)),
     "colnames": Closure("x", "do.NULL", "prefix", required=("x",)),
     "rownames": Closure("x", "do.NULL", "prefix", required=("x",)),
     "crossprod": Closure("x", "y", required=("x",)),
@@ -2610,6 +2671,11 @@ FORMALS = {
     "setNames": Closure("object", "nm", required=("nm",)),
     "file.path": Closure(DOTS, "fsep"),
     "rle": Closure("x", required=("x",)),
+    # (x's lack is an error where it is read, after quote: onneed.py)
+    "write.table": Closure("x", "file", "append", "quote", "sep", "eol", "na", "dec", "row.names", "col.names", "qmethod",
+                           "fileEncoding"),
+    # (they match their arguments themselves, after row.names is read: writetab.py, CSV_FORMALS)
+    **dict.fromkeys(("write.csv", "write.csv2"), Closure(DOTS)),
     "inverse.rle": Closure("x", DOTS, required=("x",)),
     # (a missing one is an error only where it is read, after those before it: onneed.py)
     "row": Closure("x", "as.factor"),
@@ -2720,8 +2786,30 @@ FORMALS["parent.env"] = Closure("env", required=("env",))
 FORMALS["topenv"] = Closure("envir", "matchThisEnv")
 FORMALS["parent.frame"] = Closure("n")
 FORMALS["as.list"] = Closure("x", DOTS, required=("x",))
+FORMALS["eval"] = Closure("expr", "envir", "enclos", required=("expr",))
+FORMALS["evalq"] = Closure("expr", "envir", "enclos")
+FORMALS["eval.parent"] = Closure("expr", "n")
+FORMALS["substitute"] = Closure("expr", "env")
+FORMALS["bquote"] = Closure("expr", "where", "splice")
+FORMALS["deparse"] = Closure("expr", "width.cutoff", "backtick", "control", "nlines", required=("expr",))
+FORMALS["deparse1"] = Closure("expr", "collapse", "width.cutoff", "backtick", "control", "nlines", required=("expr",))
+for _f in ("as.name", "as.symbol", "mode", "storage.mode"):
+    FORMALS[_f] = Closure("x", required=("x",))
+for _f in ("as.call", "is.call", "is.name", "is.symbol", "is.expression", "is.language", "is.pairlist"):
+    FORMALS[_f] = Primitive("x")
+FORMALS["as.expression"] = Closure("x", DOTS, required=("x",))
+FORMALS["parse"] = Closure("file", "n", "text", "prompt", "keep.source", "srcfile", "encoding")
+FORMALS["str2lang"] = Closure("s", required=("s",))
+FORMALS["str2expression"] = Closure("text", required=("text",))
+FORMALS["body"] = Closure("fun")
+FORMALS["formals"] = Closure("fun", "envir")
+FORMALS["args"] = Closure("name", required=("name",))
+FORMALS["all.names"] = Closure("expr", "functions", "max.names", "unique", required=("expr",))
 FORMALS["eapply"] = Closure("env", "FUN", DOTS, "all.names", "USE.NAMES", required=("env", "FUN"))
 FORMALS["sys.nframe"] = Closure()
+FORMALS["sys.on.exit"] = Closure()
+FORMALS["identity"] = Closure("x")
+FORMALS["callCC"] = Closure("f")
 FORMALS["Tailcall"] = Closure(DOTS)
 FORMALS["Exec"] = Closure("expr", "envir")
 FORMALS["Im"] = Primitive("z")
@@ -2823,8 +2911,40 @@ BUILTINS["nargs"] = nargs_
 BUILTINS["as.list"] = as_list_
 BUILTINS["eapply"] = eapply_
 BUILTINS["sys.nframe"] = sys_nframe_
+BUILTINS["sys.on.exit"] = sys_on_exit_
+BUILTINS["identity"] = identity_
+BUILTINS["callCC"] = callCC_
 BUILTINS["Tailcall"] = Tailcall_
 BUILTINS["Exec"] = Exec_
+BUILTINS["eval"] = eval_
+BUILTINS["evalq"] = evalq_
+BUILTINS["eval.parent"] = eval_parent_
+BUILTINS["substitute"] = substitute_
+BUILTINS["bquote"] = bquote_
+BUILTINS["deparse"] = deparse_
+BUILTINS["deparse1"] = deparse1_
+BUILTINS["expression"] = expression_
+BUILTINS["alist"] = alist_
+BUILTINS["as.name"] = as_name_
+BUILTINS["as.symbol"] = as_symbol_
+BUILTINS["call"] = call_
+BUILTINS["as.call"] = as_call_
+BUILTINS["as.expression"] = as_expression_
+BUILTINS["parse"] = parse_
+BUILTINS["str2lang"] = str2lang_
+BUILTINS["str2expression"] = str2expression_
+BUILTINS["body"] = body_
+BUILTINS["formals"] = formals_
+BUILTINS["args"] = args_l_
+BUILTINS["mode"] = mode_l_
+BUILTINS["storage.mode"] = storage_mode_
+BUILTINS["all.names"] = all_names_
+BUILTINS["is.call"] = is_call_
+BUILTINS["is.name"] = is_name_
+BUILTINS["is.symbol"] = is_symbol_
+BUILTINS["is.expression"] = is_expression_
+BUILTINS["is.language"] = is_language_
+BUILTINS["is.pairlist"] = is_pairlist_
 # (R's packages: one registry, packages.py; library() and require() read their package unevaluated)
 library_ = _lazy("library", "library")
 require_ = _lazy("library", "require")
@@ -2839,12 +2959,15 @@ BUILTINS["search"] = search
 attach_ = _lazy("searchpath", "attach")
 detach_ = _lazy("searchpath", "detach")
 searchpaths_ = _lazy("searchpath", "searchpaths")
+find_ = _lazy("searchpath", "find")
 BUILTINS["attach"] = attach_
 BUILTINS["detach"] = detach_
 BUILTINS["searchpaths"] = searchpaths_
+BUILTINS["find"] = find_
 FORMALS["attach"] = Closure("what", "pos", "name", "warn.conflicts")
 FORMALS["detach"] = Closure("name", "pos", "unload", "character.only", "force")
 FORMALS["searchpaths"] = Closure()
+FORMALS["find"] = Closure("what", "mode", "numeric", "simple.words")
 BUILTINS["suppressPackageStartupMessages"] = suppress_startup_
 FORMALS["library"] = Closure("package", "help", "pos", "lib.loc", "character.only", "logical.return", "warn.conflicts",
                              "quietly", "verbose", "mask.ok", "exclude", "include.only", "attach.required")
@@ -2952,6 +3075,9 @@ BUILTINS["make.names"] = make_names_
 BUILTINS["file.path"] = file_path_
 BUILTINS["modifyList"] = modify_list_
 BUILTINS["rle"] = rle_
+BUILTINS["write.table"] = write_table_
+BUILTINS["write.csv"] = write_csv_
+BUILTINS["write.csv2"] = write_csv2_
 BUILTINS["inverse.rle"] = inverse_rle_
 BUILTINS["union"] = union_
 BUILTINS["setdiff"] = setdiff_
@@ -2968,7 +3094,6 @@ BUILTINS["rownames"] = rownames_
 BUILTINS["colnames<-"] = colnames_assign_
 BUILTINS["rownames<-"] = rownames_assign_
 BUILTINS["row.names"] = row_names_
-BUILTINS["identity"] = identity
 BUILTINS["row.names<-"] = row_names_assign_
 BUILTINS["%o%"] = outer_op_
 BUILTINS["median"] = median_
@@ -3306,6 +3431,10 @@ def typeof_(sess, call, args):
         return RVector("character", [x.type])
     if isinstance(x, (RClosure, RList)):
         return RVector("character", [x.type])
+    if isinstance(x, RExpr):
+        return RVector("character", ["expression"])
+    if x is MISSING:
+        return RVector("character", ["symbol"])
     if isinstance(x, Lang):
         return RVector("character", ["language"])
     if isinstance(x, Sym):
@@ -3409,11 +3538,50 @@ BUILTINS["Map"] = map_
 BUILTINS["Reduce"] = reduce_
 BUILTINS["Filter"] = filter_
 BUILTINS["do.call"] = do_call_
-FORMALS["conditionMessage"] = Closure("c", required=("c",))
-BUILTINS["conditionMessage"] = condition_message
-BUILTINS["stop"] = stop
-FORMALS["warning"] = Closure(DOTS, "call.", "immediate.", "noBreaks.", "domain")
+# (conditions.py: conditions, their handlers and restarts)
+tryCatch_ = _lazy("conditions", "tryCatch")
+BUILTINS["tryCatch"] = tryCatch_
+conditionMessage_ = _lazy("conditions", "conditionMessage")
+BUILTINS["conditionMessage"] = conditionMessage_
+conditionCall_ = _lazy("conditions", "conditionCall")
+BUILTINS["conditionCall"] = conditionCall_
+simpleCondition_ = _lazy("conditions", "simpleCondition")
+BUILTINS["simpleCondition"] = simpleCondition_
+simpleError_ = _lazy("conditions", "simpleError")
+BUILTINS["simpleError"] = simpleError_
+simpleWarning_ = _lazy("conditions", "simpleWarning")
+BUILTINS["simpleWarning"] = simpleWarning_
+simpleMessage_ = _lazy("conditions", "simpleMessage")
+BUILTINS["simpleMessage"] = simpleMessage_
+errorCondition_ = _lazy("conditions", "errorCondition")
+BUILTINS["errorCondition"] = errorCondition_
+warningCondition_ = _lazy("conditions", "warningCondition")
+BUILTINS["warningCondition"] = warningCondition_
+signalCondition_ = _lazy("conditions", "signalCondition")
+BUILTINS["signalCondition"] = signalCondition_
+stop_ = _lazy("errors", "stop")
+BUILTINS["stop"] = stop_
+withCallingHandlers_ = _lazy("conditions", "withCallingHandlers")
+BUILTINS["withCallingHandlers"] = withCallingHandlers_
+withRestarts_ = _lazy("conditions", "withRestarts")
+BUILTINS["withRestarts"] = withRestarts_
+computeRestarts_ = _lazy("conditions", "computeRestarts")
+BUILTINS["computeRestarts"] = computeRestarts_
+invokeRestart_ = _lazy("conditions", "invokeRestart")
+BUILTINS["invokeRestart"] = invokeRestart_
+geterrmessage_ = _lazy("conditions", "geterrmessage")
+BUILTINS["geterrmessage"] = geterrmessage_
+FORMALS["conditionMessage"] = FORMALS["conditionCall"] = Closure("c", required=("c",))
+for _f in ("simpleCondition", "simpleError", "simpleWarning", "simpleMessage"):
+    FORMALS[_f] = Closure("message", "call")
+FORMALS["errorCondition"] = FORMALS["warningCondition"] = Closure("message", DOTS, "class", "call")
+FORMALS["signalCondition"] = Closure("cond", required=("cond",))
+FORMALS["withCallingHandlers"] = FORMALS["withRestarts"] = Closure("expr", DOTS)
+FORMALS["computeRestarts"] = Closure("cond")
+FORMALS["invokeRestart"] = Closure("r", DOTS, required=("r",))
+FORMALS["geterrmessage"] = Closure()
 FORMALS["stop"] = Closure(DOTS, "call.", "domain")
+FORMALS["warning"] = Closure(DOTS, "call.", "immediate.", "noBreaks.", "domain")
 FORMALS["suppressWarnings"] = Closure("expr", "classes", required=("expr",))
 FORMALS["warnings"] = Closure(DOTS)
 BUILTINS["warning"] = warning_
@@ -3493,7 +3661,7 @@ ARRAY_BUILTINS = frozenset((
     "min", "max", "mean", "is.numeric", "is.integer", "is.double", "is.character", "is.logical", "array", "names",
     "==", "!=", "<", ">", "<=", ">=", "!", "nrow", "ncol", "any", "all", "as.numeric", "as.double", "as.integer",
     "as.logical", "as.character", "which.max", "which.min", "seq_along", "isTRUE", "isFALSE", "paste", "invisible",
-    "toupper", "order", "median", "names<-", "rev", "as.vector", "union", "setdiff",
+    "barplot", "toupper", "order", "median", "names<-", "rev", "as.vector", "union", "setdiff",
     "intersect", "is.element", "noquote", "[", "upper.tri", "lower.tri", "row", "col", "rle", "str", "identity"))
 
 METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),

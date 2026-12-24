@@ -20,7 +20,7 @@ import re
 
 from . import fmt, mem
 from .eval import PLAIN, NotSupported, RError
-from .values import MISSING, NULL, RVector, cplx_na, has_class
+from .values import MISSING, NULL, RList, RVector, cplx_na, has_class
 
 # the bytes reserved for each character of a string built here, as for the names c() builds (base.py): a string's
 # character takes up to 4 bytes in the host
@@ -33,6 +33,11 @@ def _as_chars(v, what):
     if v is NULL:
         return []
     if not isinstance(v, RVector):
+        if what != "nchar()" and isinstance(v, RList) and v.attrs and "class" in v.attrs and \
+                "condition" in v.attrs["class"].data:
+            # (as.character() dispatches: a condition's text, conditions.py)
+            from .conditions import as_text
+            return [as_text(v)]
         raise NotSupported("%s of this kind of value" % what)
     if v.type == "character":
         return v.data
@@ -854,6 +859,14 @@ def _group_digits(s, mark):
     return s[:first] + "".join(mark + s[i:i + 3] for i in range(first, b, 3)) + s[b:]
 
 
+def _refuse_near_half(vals, digits, shown):
+    """Refuses numbers so close to half a unit that R's rounding isn't known (fmt.half_unit_choices), where shown, what
+    is seen of a layout made with one way to round them, isn't the same for all."""
+    ways = fmt.half_unit_choices(vals, digits)
+    if ways is None or len({shown(kept) for kept in ways}) > 1:
+        raise NotSupported("big.mark with a number this close to half a unit of its last digit, this large or small")
+
+
 def pretty_num(sess, call, args):
     if any(name not in ("x", "big.mark") for name, _ in args):
         raise NotSupported("prettyNum() with additional decoration controls")
@@ -862,11 +875,17 @@ def pretty_num(sess, call, args):
         raise NotSupported("prettyNum() of this kind of value")
     mark = _big_mark(args, "prettyNum", call)
     digits, scipen = sess.options["digits"], sess.options["scipen"]
+    if mark and x.type == "double":
+        for v in x.data:
+            # (each in its own layout)
+            _refuse_near_half((v,), digits, lambda kept: fmt._layout_widths((v,), digits, scipen, kept))
 
     def raw(i):
         v = x.data[i]
-        layout = fmt.real_layout((v,), digits, scipen) if x.type == "double" else ("f", 0)
-        return _group_digits(fmt.format_real1(v, layout), mark)
+        # (each number in its own field, a column wider when it rounds up to a power of ten from 1e28 on: R 4.5.3,
+        # prettyNum(9.9999999e29, big.mark = ",") at options(scipen = 100), rill-tests/print/test_34.R)
+        text = fmt.format_real((v,), digits, scipen)[0] if x.type == "double" else fmt.format_real1(v, ("f", 0))
+        return _group_digits(text, mark)
     return _formatted_strings(x, raw, 0, False, True)
 
 
@@ -912,6 +931,8 @@ def _scipen(v, sess, call):
 
 def format_(sess, call, args):
     x = _arg(args, "x")
+    if _arg(args, "digits") is not MISSING:
+        sess.digits_set = True
     if isinstance(x, RVector) and has_class(x, "summaryDefault"):
         from .dispatch import refuse_own_method
         refuse_own_method(sess, "format", x.attrs["class"].data)
@@ -1065,6 +1086,24 @@ def _format(sess, call, args):
     mark = _big_mark(args, "format", call)
     if mark and x.type not in ("double", "integer"):
         raise NotSupported("format(big.mark =) of non-numeric values")
+    if mark and x.type == "double":
+        def shown(kept):
+            (how, places), sci, fixed = fmt._layout_widths(x.data, digits, scipen, kept)
+            if how == "f":
+                more = max(places, nsmall)
+                sci, places = fixed + (more + 1 if more else 0) - (places + 1 if places else 0), more
+            return how, places, None if trim else max(width, sci)
+        _refuse_near_half(x.data, digits, shown)
+    if mark and not trim:
+        # (the strings are padded to their common width, or to width =, and then the marks go in: all come out wider by
+        # the most marks any of them gets, R 4.5.3: format(1234L, width = 5, big.mark = ",") is " 1,234", and
+        # format(c(99999.5, 20.62), digits = 4, big.mark = ",") " 99,999.50" "     20.62"; with trim = TRUE, width = 5
+        # it is "1,234"; rill-tests/print/test_33.R)
+        marks = 0
+        for e in x.data:
+            s = raw(e)
+            width, marks = max(width, len(s)), max(marks, len(_group_digits(s, mark)) - len(s))
+        width, field_width = max(width, field_width) + marks, 0
     return _formatted_strings(x, lambda i: _group_digits(raw(x.data[i]), mark),
                               max(width, field_width) if not trim else width,
                               x.type == "character", trim)

@@ -319,9 +319,13 @@ def scaled_call(sess, f, args):
     """The call of a builtin with scale()'s value, a matrix with its centers and scales as attributes: most of R's
     functions drop them, arithmetic and t() keep them."""
     known = _known(sess, f)
-    if "[" in known and sum(name != "drop" for name, _ in args) <= 2 and all(
-            v is MISSING for name, v in args[1:] if name != "drop"):
-        # (x[]: x itself)
+    subs = list(args[1:]) if "[" in known else []
+    first = next((k for k, (name, _) in enumerate(subs) if name == "drop"), None)
+    if first is not None:
+        # (a second drop = is a subscript: drop-forwarded-scaled)
+        del subs[first]
+    if "[" in known and len(subs) <= 1 and all(v is MISSING for _, v in subs):
+        # (x[], x[, drop = FALSE], x[drop = FALSE, drop = ]: x itself)
         return (lambda sess, call, args: args[0][1]), args
     if known & {"[", "[["} or known & _UNSCALED:
         return f, [(name, unscaled(v)) for name, v in args]
@@ -387,6 +391,9 @@ def _index(sess, f, call, args, known=()):
     x = args[0][1]
     table = is_table(x)
     b = bare(x)
+    if table and sum(name == "drop" for name, _ in args[1:]) > 1:
+        # (a table's drop = is given once, whatever the subscripts: drop-table)
+        raise RError('formal argument "drop" matched by multiple actual arguments')
     if not is_array(x) and not table:
         return _on(sess, f, call, [(name, _flat(bare(v))) for name, v in args])
     if table and not is_array(x):

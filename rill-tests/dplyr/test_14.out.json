@@ -107,6 +107,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 3000\nCan't select columns past the end.\nℹ Locations 3, 4, 5, …, 9998, and 9999 don't exist.\nℹ There are only 2 columns. \nNULL\n"
+  },
+  {
+   "id": "case-when-in-across",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 3 × 3\n# Groups:   g [2]\n  g         x     y\n  <chr> <int> <int>\n1 u         0     0\n2 v         0     1\n3 u         2     2\n  g  x  y\n1 u  1  8\n2 v NA 10\n3 u  6 12\n# A tibble: 2 × 3\n  g         x     y\n  <chr> <dbl> <dbl>\n1 u         4    10\n2 v         0     5\n  g x y\n1 u 3 6\nℹ In argument: `across(x, ~case_when(.x > 2 ~ \"a\", TRUE ~ 1))`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error in `case_when()`:\n! Can't combine `..1 (right)` <character> and `..2 (right)` <double>. \nℹ In argument: `across(x, ~case_when(.x ~ \"a\"))`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error in `case_when()`:\n! `..1 (left)` must be a logical vector, not a double vector. \nℹ In argument: `across(x, ~case_when(.x > nope ~ \"a\"))`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error in `case_when()`:\n! Failed to evaluate the left-hand side of formula 1.\nCaused by error:\n! object 'nope' not found \n  g  x y x_l x_r x_n\n1 u  1 4  NA   1   1\n2 v NA 5   1  NA   2\n3 u  3 6  NA   2   3\n"
   }
  ],
  "file": "rill-tests/dplyr/test_14.R",

@@ -14,7 +14,7 @@ import math
 import re
 
 from ..eval import NotSupported, RError
-from ..fmt import deparse
+from ..deparse import deparse
 from ..rregex import translate
 from ..values import NULL, Lang, RBuiltin, RClosure, RVector, Sym
 from .mask import MASKS, Quosure, argument_text, caused, enclosing, failing_call, in_argument, written_in
@@ -124,7 +124,7 @@ def positions(sess, e, names):
     n = len(names)
     if isinstance(e, Quosure):
         # (a caller's selection: its helpers' arguments are the caller's variables, never columns)
-        with written_in(sess, e.env):
+        with written_in(sess, e.env, e.data):
             return positions(sess, e.expr, names)
     if e is NULL:
         return []

@@ -4,7 +4,10 @@
 // wrong rate, or writes in M1 fails here.
 //   bun web/cocalc/test-store.mjs
 import { toIpynb } from "../notebook/ipynb.js";
+import { fakeSession } from "./fake-session.js";
 import { Drafts, SESSION_MARKER, draftKey } from "./drafts.js";
+import { TYPING_MS, wireEntryWrites } from "./entry-writes.js";
+import { openSession, RENEW_LEAD_MS } from "./session.js";
 import { CocalcProjectStore, CHECK_HIDDEN_MS, CHECK_VISIBLE_MS, MAX_NOTEBOOK_BYTES, MIN_WRITE_GAP_MS as MIN_GAP } from "./store.js";
 
 let checks = 0;
@@ -387,6 +390,16 @@ for (const poll of [false, true]) {
     "last_saved: keep the stamp at exactly the byte limit");
   const over = source(room + 1);
   ok(stamp(over) === over, "last_saved: skip the stamp one byte beyond the limit");
+  t.store.close();
+}
+// (a file with NaN in it, #2891: opened, saved with an edit and the stamp, and opened again)
+{
+  const t = await open(nb("x = 1").replace('"metadata": {}', '"metadata": {"k": NaN, "n": 12345678901234567891}'), { writes: true });
+  t.s.projectId = "p"; t.s.account = { account_id: "a", name: "A" };
+  const doc = await t.store.load().catch(() => null);
+  ok(doc?.cells?.[0]?.code === "x = 1", "a file with NaN: opened");
+  if (doc) { doc.cells[0].code = "x = 2"; t.store.markEdited(); await t.store.save(doc); }
+  ok(t.p.count("write") === 1 && /"k": NaN,\s*"n": 12345678901234567891\b/.test(t.p.text) && /x = 2/.test(t.p.text) && /"last_saved"/.test(t.p.text) && !/"numbers"/.test(t.p.text), "a file with NaN: saved with it", t.p.text.slice(0, 200));
   t.store.close();
 }
 // The stamp is part of a real save only. A clock change alone never makes another write.
@@ -1822,6 +1835,208 @@ for (const access of ["reconnect", "reconnect with poll", "caps only"]) {
   ok(blocked && p.writes.length === 1 && await cleanAfterSave(t), "#16583 a current lapse still waits for reconnect");
   store.close();
 }
+// #17691: the real session over the same project. The timer's renew takes write access away at 5 s, and a poll's expired
+// token renews at 10 s and gives it back, with no reconnect; the call held since before then is refused only after that.
+// Only the session sees the order. (access: each renew's caps.write; null: the renew names no caps)
+async function renewedSession({ access = [false, true], load = true } = {}) {
+  const p = project(nb("x = 1")), c = clock(), kv = memKv(), hub = { renews: 0, dead: false };
+  const caps = [true, ...access];
+  const send = (name) => (...a) => p.files[name](...a);
+  const { files, session: s } = await openSession({
+    hub: "https://cocalc.test", location: { hash: "#code=C1&project=p1&path=hw%2Flab1.ipynb", pathname: "/", search: "" },
+    history: { replaceState() {} }, storage: { getItem: () => null, setItem() {}, removeItem() {} },
+    channel: () => ({ postMessage() {}, close() {} }), openWindow: () => null,
+    now: c.env.now, setTimer: c.env.setTimeout, clearTimer: c.env.clearTimeout,
+    connect: () => ({ close() {}, read: send("read"), versions: send("versions"), writeIfUnchanged: send("writeIfUnchanged") }),
+    fetch: async (url) => {
+      if (url.endsWith("/renew")) {
+        hub.renews++;
+        if (hub.dead) return { ok: false, status: 401, json: async () => ({ code: "SID_DEAD" }) };
+      }
+      const write = caps.length ? caps.shift() : null;
+      return { ok: true, status: 200, json: async () => ({ token: `t${hub.renews}`, exp: c.now + RENEW_LEAD_MS + (caps.length ? 5000 : 900_000),
+        sid: "sid", project: { id: "p1", title: "Lab" }, account: { account_id: "a1", name: "Student" },
+        host: { id: "host-a", connect_url: "https://host-a.cocalc.test" }, path: "hw/lab1.ipynb", ...(write === null ? {} : { caps: { write } }) }) };
+    },
+  });
+  const lapses = []; s.on("authLapse", (e) => lapses.push(e));
+  const drafts = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "t1", now: () => c.now });
+  const store = new CocalcProjectStore({ files, session: s, path: "hw/lab1.ipynb", env: c.env, drafts, writes: true });
+  if (load) await store.load();
+  const settle = async () => { for (let i = 0; i < 5; i++) await c.settle(); };
+  // (an edit whose write (or the read verifying it) is on the wire, unanswered: `release()` delivers its refusal)
+  const hold = async (method, code) => {
+    let release;
+    if (method === "read") p.fail.write = [{ err: { code: "OFFLINE" } }];
+    else release = delayReply(p, method, code);
+    store.markEdited();
+    const save = Promise.allSettled([store.save(docOf("mine"))]);
+    await settle();
+    if (method === "read") { release = delayReply(p, method, code); await c.advance(1000); }
+    return { save, release: async () => { release(); await settle(); } };
+  };
+  // (past both renews, the store polling after each)
+  const renewal = async (n) => {
+    if (n === 2) p.fail.versions = [{ code: "TOKEN_EXPIRED" }];
+    await c.advance(n * 5000 - c.now); await settle(); await store.check(); await settle();
+  };
+  const renewals = async () => { await renewal(1); await renewal(2); };
+  return { p, c, kv, s, hub, lapses, drafts, store, settle, hold, renewal, renewals, confirmUnchanged: true };
+}
+for (const method of ["writeIfUnchanged", "read"]) for (const code of ["AUTH_LAPSED", "ARCHIVED"]) {
+  for (const access of [[false, true], [true, true], [null, null]]) {
+    const t = await renewedSession({ access }), { p, c, s, store, hub } = t;
+    const { release } = await t.hold(method, code);
+    await t.renewals();
+    const held = hub.renews === 2 && s.caps.write && !!store.inflight && !p.writes.length;
+    await release(); await c.advance(60_000); await t.settle();
+    ok(held && !t.lapses.length && !s.lapsed && !store.paused && p.writes.length === 1 && p.text.includes('"mine"') && await cleanAfterSave(t),
+      `#17691 a stale ${code} (${method}, ${access[0] === null ? "renews naming no caps" : access[0] ? "access kept" : "access lost and back"}) never lapses the session: verified again, saved once`);
+    store.close();
+  }
+  // Reload discarded the edit: the stale refusal leaves the page clean, and a later edit saves.
+  {
+    const t = await renewedSession(), { p, c, s, store } = t;
+    const { release } = await t.hold(method, code);
+    p.edit(nb("outside")); await store.check();
+    await t.renewal(1);
+    const chosen = store.reload();
+    await t.renewal(2);
+    await release(); await c.advance(60_000); await t.settle();
+    const clean = chosen?.cells[0].code === "outside" && !t.lapses.length && !store.paused && store.state === "clean" &&
+      !store.unsynced() && p.text === nb("outside") && !p.writes.length;
+    store.markEdited(); void store.save(docOf("next")); await c.advance(MIN_GAP); await t.settle();
+    ok(clean && p.writes.length === 1 && p.text.includes('"next"') && s.caps.write, `#17691 Reload, then a stale ${code} (${method}): clean, and a later edit saves`);
+    store.close();
+  }
+  // The file changed meanwhile, and a newer edit was made: asked, nothing written over it, the newest edit kept.
+  {
+    const t = await renewedSession(), { p, c, store } = t;
+    const { release } = await t.hold(method, code);
+    await t.renewals();
+    store.markEdited(); void store.save(docOf("newer")).catch(() => {});
+    p.edit(nb("outside"));
+    await release(); await c.advance(60_000); await t.settle();
+    const asked = store.state === "diskChanged" && p.text === nb("outside") && !p.writes.length && store.newestOwn().cells[0].code === "newer";
+    void store.overwrite(store.newestOwn()); await c.advance(MIN_GAP); await t.settle();
+    ok(asked && p.writes.length === 1 && p.text.includes('"newer"'), `#17691 a stale ${code} (${method}) after an outside change: asked first, the newest edit kept`);
+    store.close();
+  }
+  // Refusals that are current: the session lapses and saving pauses, the edit kept.
+  for (const what of ["no renew since", "access still lost", "sent after the renews", "still true on the retry"]) {
+    const t = await renewedSession(), { p, c, s, store } = t;
+    if (what === "sent after the renews") await t.renewals();
+    const { release } = await t.hold(method, code);
+    if (what === "access still lost") await c.advance(5000 - c.now);
+    if (what === "still true on the retry") {
+      await t.renewals();
+      const refused = async () => { throw { code }; };
+      p.files.read = refused; p.files.versions = refused; p.files.writeIfUnchanged = refused;
+    }
+    await t.settle(); await release();
+    // (a read is asked again at once by the session, a write only by the store, after its backoff)
+    const at = t.lapses.length, late = what === "still true on the retry" && method !== "read";
+    await c.advance(60_000); await t.settle();
+    ok(at === (late ? 0 : 1) && t.lapses.length === 1 && s.lapsed && store.paused && store.unsynced() &&
+      !p.writes.length && store.newestOwn().cells[0].code === "mine", `#17691 a current ${code} (${method}, ${what}) lapses: paused, the edit kept`);
+    store.close();
+  }
+}
+// (a stale placement's own renew refused: the renew was sent last, so its refusal is current, whatever renews came before)
+{
+  const t = await renewedSession(), { p, s, store, hub } = t;
+  const { release } = await t.hold("writeIfUnchanged", "TOKEN_EXPIRED");
+  await t.renewals();
+  hub.dead = true;
+  await release(); await t.settle();
+  ok(t.lapses.length === 1 && t.lapses[0].reason === "SID_DEAD" && s.lapsed && store.paused && !p.writes.length && store.unsynced(), "#17691 a call's own renew refused after earlier renews: lapsed");
+  store.close();
+}
+
+// The first open: nothing retries it, so a stale refusal of its version check or its read is asked again by the session.
+for (const method of ["versions", "read"]) for (const code of ["NOT_COLLABORATOR", "ARCHIVED"]) for (const still of [false, true]) {
+  const t = await renewedSession({ access: [null], load: false }), { p, c, s, store } = t;
+  const release = delayReply(p, method, code);
+  const loading = store.load();
+  await t.settle(); await c.advance(5000); await t.settle();
+  if (still) p.files[method] = async () => { throw { code }; };
+  release(); await t.settle();
+  const doc = await loading;
+  if (still) {
+    ok(t.hub.renews === 1 && t.lapses.length === 1 && t.lapses[0].reason === code && s.lapseReason === code && store.state === "refused" && store.isPlaceholder(doc),
+      `#17691 first open, ${method} refused ${code} again when asked again: lapsed, with its reason`);
+  } else {
+    const opened = t.hub.renews === 1 && doc.cells[0].code === "x = 1" && store.state === "clean" && !t.lapses.length;
+    p.edit(nb("outside")); await c.advance(CHECK_VISIBLE_MS); await t.settle();
+    ok(opened && store.diskText === nb("outside"), `#17691 first open, a stale ${code} (${method}): the file opens, and is checked from then on`);
+  }
+  store.close();
+}
+
+// #22267: a save refused for an expired token, which the session renews and sends again, after Reload discarded its edit
+// and the file went back to the very version the edit was based on, so the write's own check would pass.
+for (const code of ["TOKEN_EXPIRED", "PLACEMENT_STALE"]) for (const discard of [true, false]) {
+  const t = await renewedSession({ access: [true, true] }), { p, c, s, store } = t, base = p.text;
+  const { release } = await t.hold("writeIfUnchanged", code), sent = p.count("write");
+  if (discard) {
+    p.edit(nb("outside")); await store.check(); await t.settle();
+    store.reload(); await t.settle();
+    p.edit(base);
+  }
+  await release(); await t.settle();
+  const resent = p.count("write") - sent;
+  await c.advance(60_000); await store.check(); await t.settle();
+  if (!discard) ok(resent === 1 && p.writes.length === 1 && p.text.includes('"mine"'), `#22267 a save refused ${code} is sent again and lands`, { resent, writes: p.writes.length });
+  else {
+    const kept = !resent && !p.writes.length && p.text === base && !store.unsynced() && !t.lapses.length;
+    store.markEdited(); void store.save(docOf("next")); await c.advance(MIN_GAP); await t.settle();
+    ok(kept && p.writes.length === 1 && p.text.includes('"next"') && s.caps.write, `#22267 Reload, the file back as it was, then ${code}: the discarded edit is never sent again, and a later edit saves`, { resent, kept, writes: p.writes.length });
+  }
+  store.close();
+}
+// #17692: Reload while typing (undone before its save) or a run is under way, and access back before that ends. The
+// page's own wiring and dialog; the end of the typing or the run is all that is left to say "clean".
+const tinyDoc = () => {
+  const make = (tag) => { const el = { tag, children: [], textContent: "", setAttribute() {},
+    append(...xs) { for (const x of xs) { x.parent = el; el.children.push(x); } },
+    remove() { const xs = el.parent?.children; if (xs?.includes(el)) xs.splice(xs.indexOf(el), 1); } }; return el; };
+  return { createElement: make };
+};
+const allEls = (el) => [el, ...el.children.flatMap(allEls)];
+for (const why of ["typing", "run"]) for (const access of ["caps only", "reconnect"]) for (const first of ["reply", why]) {
+  const t = await writableStore(), { store, p, s, c, drafts, kv } = t;
+  const on = {}, doc = tinyDoc(), root = doc.createElement("div");
+  const page = { doc: docOf("discarded"), store, on: (ev, f) => { on[ev] = f; return () => {}; }, snapshot: () => page.doc, applyRemote: (d) => { page.doc = d; } };
+  const off = wireEntryWrites({ store, notebook: page, root, doc, timers: c.env });
+  const release = delayReply(p, "writeIfUnchanged", "AUTH_LAPSED");
+  on.change();
+  const save = Promise.allSettled([store.save(page.doc)]);
+  await c.settle();
+  if (why === "typing") on.dirty(); else on.running(true, store);
+  if (access === "caps only") { s.caps.write = false; await store.check(); } else reconnect(s, false);
+  p.edit(nb("outside")); await store.check();
+  await allEls(root).find((b) => b.textContent.startsWith("Reload")).onclick();
+  if (access === "caps only") { s.caps.write = true; await store.check(); } else reconnect(s, true);
+  const counted = store.unsynced() && store.state === "dirty";
+  const end = async () => { if (why === "run") on.running(false, store); await c.advance(TYPING_MS); };
+  if (first === "reply") { release(); await c.settle(); await end(); } else { await end(); release(); await c.settle(); }
+  const atOnce = store.state;
+  await c.advance(60_000); await drafts.queue;
+  ok(counted && atOnce === "clean" && store.state === "clean" && !store.unsynced() && p.text === nb("outside") && !p.writes.length &&
+    page.doc.cells[0].code === "outside" && !(await kv.get(drafts.key)) && readOnlyRefusal((await pending(c, save))[0]),
+    `#17692 Reload, access back (${access}), then the ${why} ends, ${first} first: clean`);
+  off(); store.close();
+}
+// (an edit not saved yet stays "dirty" when typing or a run ends; a closed store says nothing)
+{
+  const { store, states } = await writableStore();
+  store.runStarted(); store.markTyping(true); store.markEdited();
+  store.markTyping(false); store.runEnded();
+  const n = states.length;
+  ok(store.state === "dirty" && store.unsynced(), "#17692 an unsaved edit stays dirty when typing and a run end");
+  store.discardUnsaved(); store.close(); store.markTyping(false);
+  ok(states.length === n && store.state === "dirty", "#17692 a closed store tells its listeners nothing");
+}
 // The session opens read-only and later becomes writable, without browser drafts.
 {
   const { store, p, s, c } = await open(undefined, { writes: true, write: false });
@@ -1890,6 +2105,596 @@ for (const stamped of [false, true]) {
   const back = await t.store.load();
   ok(phRefused && t.p.writes.length === 1 && t.p.text.includes("x = 3") && !/Can't open/.test(t.p.text) && back.cells[0].code === "x = 3", `a placeholder kept while refused (${stamped ? "stamped" : "unstamped"}) is never the reconnect's resumed write: ` + JSON.stringify({ phRefused, writes: t.p.writes.length, back: back.cells[0].code }));
   t.store.close(); bad.store.close();
+}
+
+// #14003: a failed open's refusal, asked to be saved or queued with nothing changed on it, leaves nothing unsaved: the file
+// opened next is clean, and a later open shows the file as it is then. An edit made on the refusal still counts
+for (const how of ["save", "noteQueued"]) for (const bad of ["invalid", "missing", "read error"]) for (const write of [true, false]) {
+  const say = `#14003 ${bad}, ${how}, writes ${write ? "on" : "off"}`, rest = write ? "clean" : "readOnly";
+  const keep = (store, doc) => (how === "save" ? store.save(doc).catch(() => {}) : store.noteQueued(doc));
+  const fail = async (t) => {
+    if (bad === "invalid") t.p.edit("{bad"); else if (bad === "missing") t.p.missing = true; else t.p.fail.read = [new Error("x")];
+    return t.store.load();
+  };
+  for (const undone of [false, true]) {
+    const t = await open(nb("first"), { write, writes: write }), ph = await fail(t);
+    if (undone) { t.store.markEdited(); await keep(t.store, { ...ph, name: "Renamed" }); }
+    const edited = t.store.unsynced();
+    t.store.markEdited(); await keep(t.store, structuredClone(ph));
+    t.p.missing = false; t.p.edit(nb("second"));
+    const shown = await t.store.load(), state = t.store.state, unsynced = t.store.unsynced();
+    const push = await Promise.race([t.store.push().then(() => "ok", (e) => e.code), t.c.settle().then(t.c.settle)]);
+    const cleared = await t.store.clearOrigin().then(() => "ok", (e) => e.code);
+    t.p.edit(nb("third"));
+    const later = await t.store.load();
+    ok(edited === undone && shown.cells[0].code === "second" && state === rest && !unsynced && push === "ok" && cleared === "ok" && later.cells[0].code === "third" && !t.p.count("write"),
+      `${say}${undone ? ", an edit undone" : ""}: ` + JSON.stringify({ edited, shown: shown.cells[0].code, state, unsynced, push, cleared, later: later.cells[0].code }));
+    t.store.close();
+  }
+  const t = await open(nb("first"), { write, writes: write }), ph = await fail(t);
+  t.store.markEdited(); await keep(t.store, { ...ph, cells: [...ph.cells, { id: "n1", type: "code", code: "typed" }] });
+  t.p.missing = false; t.p.edit(nb("second")); const shown = await t.store.load();
+  const code = await t.store.clearOrigin().then(() => "ok", (e) => e.code);
+  // (read-only and the file gone: the page's edits are locked, and none is kept, as before)
+  if (write || bad !== "missing") ok(shown.cells[0].code === "second" && code === "UNSYNCED" && t.store.refusedDoc?.cells[1]?.code === "typed" && !t.p.count("write"), `${say}: a cell typed on the refusal is kept, and sign-out asks: ` + code);
+  t.store.close();
+}
+// ... and never hides a real edit refused meanwhile (a save of the last visit's document, late), nor a queued one
+for (const late of ["save", "noteQueued"]) {
+  const t = await open(nb("first"), { writes: true });
+  t.p.edit("{bad"); const ph = await t.store.load();
+  t.store.markEdited();
+  if (late === "save") await t.store.save(docOf("mine")).catch(() => {}); else t.store.noteQueued(docOf("mine"));
+  await t.store.save(structuredClone(ph)).catch(() => {});
+  ok(t.store.unsynced() && t.store.savedGen < t.store.editGen, `#14003: a real edit (${late}) before the refusal's own save stays unsynced`);
+  t.store.close();
+}
+
+// ... nor does an older snapshot of the refusal, asked for again late, hide an edit typed on it since (with or without a
+// second failed open between, whose own reason can differ), nor does one saved after a failed open that kept that edit
+for (const write of [true, false]) for (const again of [false, true]) for (const how of ["save", "noteQueued"]) {
+  const t = await open(nb("first"), { write, writes: write });
+  t.p.edit("{bad"); const ph = await t.store.load(), old = structuredClone(ph), s1 = t.store.stamp();
+  t.store.markEdited(); await t.store.save(old, { stamp: s1 }).catch(() => {});
+  if (again) { t.p.fail.read = [new Error("x")]; await t.store.load(); }
+  const typed = { ...ph, cells: [...ph.cells, { id: "n1", type: "code", code: "typed" }] };
+  t.store.markEdited(); if (how === "save") await t.store.save(typed, { stamp: t.store.stamp() }).catch(() => {}); else t.store.noteQueued(typed, t.store.stamp());
+  await t.store.save(old, { stamp: write ? t.store.stamp() : s1 }).catch(() => {});
+  ok(t.store.unsynced() && (t.store.queuedDoc ?? t.store.refusedDoc)?.cells[1]?.code === "typed", `#14003, writes ${write ? "on" : "off"}: a late older refusal never hides a cell typed since (${how}${again ? ", after a second failed open" : ""})`);
+  t.store.close();
+}
+for (const extra of ["doc", "cell"]) {
+  const t = await open(nb("first"), { writes: true });
+  t.p.edit("{bad"); const ph = await t.store.load();
+  t.store.markEdited();
+  await t.store.save(extra === "doc" ? { ...ph, autorun: false } : { ...ph, cells: [{ ...ph.cells[0], metadata: { tags: ["mine"] } }] }).catch(() => {});
+  ok(t.store.unsynced() && t.store.refusedDoc, `#14003: a ${extra}'s setting changed on the refusal is kept as an edit`);
+  t.store.close();
+}
+// ... an edit kept through a second failed open isn't forgotten by the new refusal's own save; and one saved late, for
+// the first failure's reason, is nothing unsaved
+{
+  const t = await open(nb("first"), { writes: true });
+  t.p.edit("{bad"); const ph = await t.store.load();
+  t.store.markEdited(); await t.store.save({ ...ph, name: "Mine" }).catch(() => {});
+  t.p.fail.read = [new Error("x")]; const ph2 = await t.store.load();
+  await t.store.save(ph2).catch(() => {});
+  ok(t.store.unsynced(), "#14003: an edit unsaved when the file failed to open again stays unsynced");
+  t.store.close();
+  const u = await open(nb("first"), { writes: true });
+  u.p.edit("{bad"); const first = await u.store.load();
+  u.p.fail.read = [new Error("x")]; await u.store.load();
+  u.store.markEdited(); await u.store.save(first).catch(() => {});
+  ok(!u.store.unsynced(), "#14003: the first failure's refusal, saved after the second, leaves nothing unsaved");
+  u.store.close();
+}
+
+// ... and read-only, a setting changed on the refusal of a file that's gone never stops the file, once back, being followed
+{
+  const t = await open(nb("first"), { write: false, writes: false });
+  t.p.missing = true; const ph = await t.store.load();
+  await t.store.save({ ...ph, autorun: "always" }).catch(() => {});
+  t.p.missing = false; t.p.edit(nb("second")); await t.store.check();
+  const seen = [t.docs.at(-1)?.cells[0].code];
+  for (const x of ["third", "fourth"]) { t.p.edit(nb(x)); seen.push((await t.store.load()).cells[0].code); }
+  ok(seen.join() === "second,third,fourth" && t.store.state === "readOnly" && !t.store.asking && !t.store.unsynced(), "#14003, read-only: the file is followed again: " + seen);
+  t.store.close();
+}
+// a document made while a file couldn't be opened (the refusal's own cell deleted, or a cell typed just before the open
+// failed) is never written over the file unasked: it is drafted, the next open shows it, and the page is asked
+for (const bad of ["invalid", "missing", "read error"]) for (const answer of ["Reload", "Overwrite"]) for (const undone of [false, true]) {
+  const kv = memKv(), t = await openWithDrafts(kv, "t1", nb("first"), { writes: true }), say = `${bad}, ${answer}${undone ? ", the refusal's own save after it" : ""}`;
+  if (bad === "invalid") t.p.edit("{bad"); else if (bad === "missing") t.p.missing = true; else t.p.fail.read = [new Error("x")];
+  const ph = await t.store.load();
+  t.store.markEdited();
+  const saved = await t.store.save(docOf("typed")).then((r) => r, (e) => (e.refused ? "refused" : e.code));
+  await t.c.settle();
+  const draft = (await kv.get(t.drafts.key))?.doc.cells[0].code;
+  if (undone) { t.store.markEdited(); await t.store.save(structuredClone(ph)).catch(() => {}); ok(t.store.heldEdits(), `made on a refusal (${say}): a reconnect never reads over it`); }
+  t.p.missing = false; if (bad === "invalid") t.p.edit(nb("first"));
+  const shown = await t.store.load(); await t.c.advance(MIN_GAP * 2);
+  const wrote = t.p.count("write");
+  ok(saved === "refused" && draft === "typed" && shown.cells[0].code === "typed" && t.store.state === "diskChanged" && !wrote && t.store.unsynced(), `made on a refusal (${say}): refused, drafted, shown, asked, not written: ` + JSON.stringify({ saved, draft, shown: shown.cells[0].code, state: t.store.state, wrote }));
+  if (answer === "Reload") ok(t.store.reload()?.cells[0].code === "first" && t.store.state === "clean" && !t.store.unsynced(), `made on a refusal (${say}): the file, nothing unsaved`);
+  else { const p = t.store.overwrite(docOf("typed")); await t.c.advance(MIN_GAP); ok(await p === "saved" && t.p.text.includes("typed") && !t.store.unsynced(), `made on a refusal (${say}): written when chosen`); }
+  t.store.markEdited(); const next = t.store.save(docOf("later")); await t.c.advance(MIN_GAP);
+  ok(await next === "saved" && t.p.text.includes("later"), `made on a refusal (${say}): later edits save again`);
+  t.store.close();
+}
+// the file gone and back unchanged, seen by a check: shown again, or, with an edit made meanwhile, left for the next open
+for (const edited of [false, true]) {
+  const t = await open(nb("first"), { writes: true });
+  t.p.missing = true; await t.store.load();
+  if (edited) { t.store.markEdited(); await t.store.save(docOf("typed")).catch(() => {}); }
+  t.p.missing = false; await t.store.check(); await t.c.advance(MIN_GAP * 2);
+  ok(!t.p.count("write") && (edited ? t.store.state === "missing" && !t.docs.length && (await t.store.load()).cells[0].code === "typed" && t.store.state === "diskChanged"
+    : t.store.state === "clean" && t.docs.at(-1)?.cells[0].code === "first"), `the file back under its refusal${edited ? ", edited" : ""}: ${t.store.state}, ${t.p.count("write")} writes`);
+  t.store.close();
+}
+
+// ... an unedited copy of the refusal counts for nothing but the edits undone on it, so a late one never hides the edits
+// of the notebook shown since: they are written
+for (const how of ["save", "noteQueued"]) {
+  const t = await open(nb("first"), { writes: true });
+  t.p.missing = true; const ph = await t.store.load();
+  t.p.missing = false; t.p.edit(nb("second")); await t.store.check();
+  const shown = t.docs.at(-1)?.cells[0].code;
+  t.store.markEdited();
+  if (how === "save") await t.store.save(ph).catch(() => {}); else t.store.noteQueued(ph);
+  const before = t.store.unsynced(), saved = t.store.save(docOf("mine")).catch((e) => e.message);
+  await t.c.advance(MIN_GAP); const answer = await saved;
+  ok(shown === "second" && before && answer === "saved" && t.p.writes.length === 1 && t.p.text.includes("mine") && !t.store.unsynced(),
+    `#14003: a late refusal (${how}) after the file was shown again: the next edit is written: ` + JSON.stringify({ shown, before, answer, writes: t.p.writes.length }));
+  t.store.close();
+}
+// ... nor does it, or an edited one, take the place of a real edit refused here, nor an unedited one that of an edit kept
+// from an earlier failed open: a reconnect still finds it held
+for (const how of ["save", "noteQueued"]) for (const first of ["mine", "mine, refusal renamed", "refusal renamed"]) {
+  const t = await open(nb("first"), { writes: true }), stamp = t.store.stamp(); // (of the last visit's document)
+  t.p.edit("{bad"); let ph = await t.store.load();
+  t.store.markEdited();
+  const keep = (doc) => (how === "save" ? t.store.save(doc).catch(() => {}) : t.store.noteQueued(doc));
+  if (first.startsWith("mine")) await t.store.save(docOf("mine"), how === "save" ? { stamp } : null).catch(() => {});
+  if (first.endsWith("renamed")) { await keep({ ...ph, name: "Renamed" }); ph = await t.store.load(); }
+  await keep(structuredClone(ph));
+  t.p.edit(nb("second")); t.s.emit("reconnected"); await t.c.settle();
+  const kept = first.startsWith("mine") ? t.store.refusedDoc?.cells[0].code === "mine" : t.store.refusedDoc?.name === "Renamed";
+  const code = await t.store.clearOrigin().then(() => "ok", (e) => e.code);
+  ok(t.store.heldEdits() && kept && code === "UNSYNCED", `#14003: ${first}, then the unedited refusal (${how}): the edit is still held: ` + JSON.stringify({ held: t.store.heldEdits(), kept, code }));
+  t.store.close();
+}
+// ... but one typed in the refusal's place and undone lets a reconnect read the file (#7736), while sign-out still asks
+{
+  const t = await open("{bad", { writes: true }), ph = t.doc;
+  t.store.markEdited(); await t.store.save(docOf("mine")).catch(() => {}); const typed = t.store.heldEdits();
+  t.store.markEdited(); await t.store.save(structuredClone(ph)).catch(() => {}); const undone = t.store.heldEdits(), unsynced = t.store.unsynced();
+  t.store.markEdited(); await t.store.save({ ...ph, name: "Renamed" }).catch(() => {});
+  ok(typed && !undone && unsynced && t.store.heldEdits() && t.store.refusedDoc?.name === "Renamed", "#14003: a document typed in the refusal's place, then undone, isn't held; the next edit is: " + JSON.stringify({ typed, undone, unsynced, held: t.store.heldEdits() }));
+  t.store.close();
+}
+// ... an earlier failed open's, saved late, undoes no edit of the one shown now
+{
+  const t = await open(nb("first"), { writes: true });
+  t.p.edit("{bad"); const ph = await t.store.load();
+  t.p.missing = true; const now = await t.store.load();
+  t.store.markEdited(); await t.store.save({ ...now, name: "Renamed" }).catch(() => {});
+  await t.store.save(ph).catch(() => {});
+  ok(t.store.refusedDoc?.name === "Renamed" && t.store.unsynced(), "#14003: the first failure's refusal, saved late, keeps an edit of the second's");
+  t.store.close();
+}
+// ... nor does an edit of the second's, undone again, drop one kept from the first
+{
+  const t = await open(nb("first"), { writes: true });
+  t.p.edit("{bad"); const ph = await t.store.load();
+  t.store.markEdited(); await t.store.save({ ...ph, name: "Renamed" }).catch(() => {});
+  const again = await t.store.load();
+  t.store.markEdited(); await t.store.save({ ...again, name: "Other" }).catch(() => {});
+  const newest = t.store.refusedDoc?.name;
+  t.store.markEdited(); await t.store.save(again).catch(() => {});
+  ok(newest === "Other" && t.store.refusedDoc?.name === "Renamed" && t.store.heldEdits() && t.store.unsynced(), "#14003: an edit of the second refusal, undone, leaves the first's held: " + JSON.stringify({ newest, then: t.store.refusedDoc?.name }));
+  t.store.close();
+}
+// ... and an edit kept while a reconnect's read was out leaves nothing once undone, whatever the new refusal says
+{
+  const t = await open("{bad", { writes: true }), ph = t.doc, typed = { ...ph, name: "Renamed" };
+  t.p.missing = true; t.store.discardUnsaved();
+  t.store.loadGuard = () => typed;
+  const p = t.store.load(); t.store.markEdited(); const shown = await p, held = t.store.heldEdits() && t.store.unsynced();
+  t.store.markEdited(); await t.store.save(ph).catch(() => {});
+  ok(shown.name === "Renamed" && held && !t.store.heldEdits() && !t.store.unsynced(), "#14003: an edit kept during the read, undone, leaves nothing unsaved: " + JSON.stringify({ shown: shown.name, held, then: t.store.unsynced() }));
+  t.store.close();
+}
+// ... it settles only the edits it was taken after: one made since, its own snapshot still to come, stays unsaved
+for (const write of [true, false]) {
+  const t = await open(nb("first"), { write, writes: write });
+  t.p.edit("{bad"); const ph = await t.store.load();
+  t.store.markEdited(); const stamp = t.store.stamp(); t.store.noteQueued(ph, stamp);
+  const undone = !t.store.unsynced();
+  t.store.markEdited(); await t.store.save(ph, { stamp }).catch(() => {});
+  const code = await t.store.clearOrigin().then(() => "ok", (e) => e.code), unsynced = t.store.unsynced();
+  await t.store.save(structuredClone(ph), { stamp: t.store.stamp() }).catch(() => {});
+  ok(undone && unsynced && code === "UNSYNCED" && !t.store.unsynced(), `#14003, writes ${write ? "on" : "off"}: an edit made after the refusal's snapshot stays unsaved until its own: ` + JSON.stringify({ undone, unsynced, code, then: t.store.unsynced() }));
+  t.store.close();
+}
+// ... nor does an older snapshot of it, saved again late, undo an edit made since: a document typed in its place, or a cell
+// added to it, whether or not the snapshot came with a stamp
+for (const write of [true, false]) for (const how of ["stamped", "unstamped"]) {
+  const t = await open(nb("first"), { write, writes: write });
+  t.p.edit("{bad"); const ph = await t.store.load(), old = structuredClone(ph), stamp = t.store.stamp();
+  if (how === "stamped") t.store.noteQueued(old, stamp); else await t.store.save(old).catch(() => {});
+  t.store.markEdited();
+  await t.store.save(how === "stamped" ? docOf("mine") : { ...ph, cells: [...ph.cells, ...docOf("mine").cells] }, { stamp: t.store.stamp() }).catch(() => {});
+  if (how === "stamped") await t.store.save(old, { stamp }).catch(() => {}); else t.store.noteQueued(old);
+  const held = t.store.heldEdits(), kept = t.store.refusedDoc?.cells.at(-1).code;
+  t.p.edit(nb("second")); t.s.emit("reconnected"); await t.c.settle();
+  const code = await t.store.clearOrigin().then(() => "ok", (e) => e.code);
+  ok(held && kept === "mine" && t.store.heldEdits() && t.store.unsynced() && code === "UNSYNCED", `#14003, writes ${write ? "on" : "off"}: an older snapshot of the refusal (${how}) saved again leaves a newer edit held: ` + JSON.stringify({ held, kept, code }));
+  t.store.close();
+}
+// ... unedited is the very text shown, not one another file's refusal could have
+{
+  const t = await open(nb("first"), { writes: true, size: 51 * 2 ** 20 }), ph = t.doc;
+  const edited = structuredClone(ph); edited.cells[0].code = edited.cells[0].code.replace("51 MB", "52 MB");
+  t.store.markEdited(); await t.store.save(edited).catch(() => {});
+  const code = await t.store.clearOrigin().then(() => "ok", (e) => e.code);
+  ok(/51 MB/.test(ph.cells[0].code) && t.store.refusedDoc?.cells[0].code.includes("52 MB") && code === "UNSYNCED", "#14003: the size changed in the refusal's text is an edit, kept: " + code);
+  t.store.close();
+}
+// ... with writes off, a setting changed on it is held too, so a reconnect says so and never reads over it; undone, not
+for (const how of ["save", "noteQueued"]) {
+  const t = await open("{bad", { write: false, writes: false }), ph = t.doc;
+  const keep = (doc) => (how === "save" ? t.store.save(doc).catch(() => {}) : t.store.noteQueued(doc));
+  await keep({ ...ph, autorun: "always" });
+  t.p.edit(nb("second")); t.s.emit("reconnected"); await t.c.settle();
+  const held = t.store.heldEdits(), kept = (t.store.queuedDoc ?? t.store.refusedDoc)?.autorun;
+  await keep(structuredClone(ph));
+  ok(held && kept === "always" && !t.store.heldEdits() && !t.store.unsynced(), `#14003, writes off: a setting changed on the refusal (${how}) is held until undone: ` + JSON.stringify({ held, kept, then: t.store.heldEdits() }));
+  t.store.close();
+}
+// ... with writes off, one asked for again after the file opened is never what a later open shows
+{
+  const t = await open(nb("first"), { write: false, writes: false });
+  t.p.edit("{bad"); const ph = await t.store.load(); await t.store.save(ph).catch(() => {});
+  t.p.edit(nb("second")); await t.store.load();
+  t.store.noteQueued(ph); await t.store.save(ph).catch(() => {});
+  t.p.edit(nb("third")); const later = await t.store.load();
+  ok(later.cells[0].code === "third" && !t.store.heldEdits() && !t.store.unsynced(), "#14003, writes off: a late refusal never comes back: " + later.cells[0].code);
+  t.store.close();
+}
+// ... and a question asked only because of an edit undone since ends with it: the file is followed, at the next open or check
+for (const held of [false, true]) for (const next of ["load", "check"]) {
+  const t = await open(nb("first"), { writes: true });
+  t.p.missing = true; const ph = await t.store.load();
+  t.store.markEdited(); await t.store.save({ ...ph, name: "Renamed" }).catch(() => {});
+  t.p.missing = false; t.p.edit(nb("second")); await t.store.check();
+  const asked = t.store.asking; if (held) t.store.hold();
+  t.store.markEdited(); await t.store.save(ph).catch(() => {});
+  const see = async () => { if (next === "load") return (await t.store.load()).cells[0].code; await t.c.advance(CHECK_VISIBLE_MS); return t.docs.at(-1)?.cells[0].code; };
+  const seen = [await see()]; t.p.edit(nb("third")); seen.push(await see());
+  ok(asked === "diskChanged" && seen.join() === "second,third" && t.store.state === "clean" && !t.store.asking && !t.store.unsynced(), `#14003: an edit undone after the question (${held ? "held, " : ""}${next}): ` + JSON.stringify({ asked, seen, state: t.store.state }));
+  t.store.close();
+}
+
+// ... whatever happens meanwhile: a lapse, a save queued or still to come, a write pending when the read failed
+for (const how of ["lapse", "lapse in a check", "queued", "queued, then saved late", "queued, then refused", "typed while the read is out"]) {
+  const t = await openWithDrafts(memKv(), "t1", nb("first"), { writes: true }), st = t.store;
+  const d = docOf("typed"), stamp = st.stamp();
+  if (how === "typed while the read is out") {
+    const g = gated(), r = t.p.files.read; let hold = true;
+    t.p.files.read = async (...a) => { if (hold) { hold = false; await g.gate; throw new Error("offline"); } return r(...a); };
+    const l = st.load(); await t.c.settle(); t.p.files.writeIfUnchanged = ((w) => async (...a) => { await t.c.settle(); return w(...a); })(t.p.files.writeIfUnchanged);
+    st.lastWrite = t.c.now; // (inside the write gap, so the save is still pending when the read fails)
+    st.markEdited(); st.save(d, { stamp }).catch(() => {}); g.release(); await l;
+  } else {
+    if (how.startsWith("lapse")) t.p.missing = true; else t.p.edit("{bad");
+    await st.load();
+    if (!how.startsWith("queued")) st.markEdited();
+    if (how.startsWith("queued")) st.noteQueued(d, stamp); else await st.save(d, { stamp }).catch(() => {});
+    if (how === "queued, then refused") await st.save(d, { stamp }).catch(() => {});
+    if (how === "lapse") t.s.emit("authLapse");
+    if (how === "lapse in a check") { t.p.fail.versions = [Object.assign(new Error("lapsed"), { code: "AUTH_LAPSED" })]; await st.check(); }
+    t.p.missing = false; if (how.startsWith("queued")) t.p.edit(nb("new on disk"));
+    if (how.startsWith("lapse")) { t.s.emit("reconnected"); ok(st.state === "missing" && /isn't in the project/.test(st.problem), `made on a refusal (${how}): reconnected, the refusal stands until the file opens: ${st.state}`); await t.c.settle(); }
+  }
+  await t.c.advance(60_000);
+  const quiet = t.p.count("write"), shown = (await st.load()).cells[0].code, state = st.state;
+  if (how === "queued, then saved late") await st.save(d, { stamp }).catch(() => {});
+  await t.c.advance(MIN_GAP * 2);
+  const unasked = t.p.count("write");
+  const p = st.overwrite(docOf("typed")); await t.c.advance(MIN_GAP); const over = await p;
+  st.markEdited(); const next = st.save(docOf("later")); await t.c.advance(MIN_GAP);
+  ok(!quiet && !unasked && shown === "typed" && state === "diskChanged" && over === "saved" && await next === "saved" && t.p.text.includes("later") && !st.unsynced(),
+    `made on a refusal (${how}): shown, asked, never written unasked, and saving goes on: ` + JSON.stringify({ quiet, unasked, shown, state, over, unsynced: st.unsynced() }));
+  st.close();
+}
+// the file gone and back changed under its refusal (moved too: the page is asked), then edits save again
+for (const moved of [false, true]) {
+  const t = await openWithDrafts(memKv(), "t1", nb("first"), { writes: true }), st = t.store;
+  t.p.missing = true; await st.load();
+  if (moved) { t.s.rev = "r2"; t.s.emit("placementChanged"); await t.c.settle(); }
+  t.p.missing = false; t.p.edit(nb("second")); await st.check();
+  const asked = st.state, doc = moved ? st.reload() : t.docs.at(-1);
+  st.markEdited(); const p = st.save(docOf("mine")); p.catch(() => {}); await t.c.advance(MIN_GAP);
+  ok(asked === (moved ? "diskChanged" : "clean") && doc?.cells[0].code === "second" && t.p.text.includes("mine") && !st.unsynced(), `the file back changed under its refusal${moved ? ", moved" : ""}: ${asked}, and edits save again`);
+  st.close();
+}
+// access lost while the refusal is shown: the edit is shown and asked about, Overwrite refused until access is back
+{
+  const kv = memKv(), t = await openWithDrafts(kv, "t1", nb("first"), { writes: true }), st = t.store;
+  t.p.edit("{bad"); await st.load();
+  st.markEdited(); await st.save(docOf("typed")).catch(() => {}); await t.c.settle();
+  t.s.caps.write = false; t.p.edit(nb("mended"));
+  const shown = (await st.load()).cells[0].code;
+  const locked = await st.overwrite(docOf("typed")).then(() => "written", () => "refused"), draft = (await kv.get(t.drafts.key))?.doc.cells[0].code;
+  t.s.caps.write = true; await t.c.advance(60_000);
+  const unasked = t.p.count("write"), p = st.overwrite(docOf("typed")); await t.c.advance(MIN_GAP);
+  ok(shown === "typed" && locked === "refused" && draft === "typed" && !unasked && await p === "saved" && t.p.text.includes("typed") && !st.unsynced(), `access lost under a refusal: ${shown}, ${locked}, ${unasked} writes unasked`);
+  st.close();
+}
+// a reopen while an edit is still going out: the edit stays shown, whether the read, or the write, is the slow one
+{
+  const t = await openWithDrafts(memKv(), "t1", nb("first"), { writes: true }), st = t.store, g = gated(), r = t.p.files.read;
+  t.p.files.read = async (...a) => { await g.gate; return r(...a); };
+  const l = st.load(); await t.c.settle();
+  st.lastWrite = t.c.now; st.markEdited(); const p = st.save(docOf("typed")); await t.c.settle();
+  g.release(); const shown = (await l).cells[0].code; await t.c.advance(MIN_GAP);
+  ok(shown === "typed" && await p === "saved" && t.p.text.includes("typed") && !st.unsynced(), `typed while a reopen's read is out: ${shown} stays shown, and is saved`);
+  st.close();
+}
+{
+  const t = await openWithDrafts(memKv(), "t1", nb("first"), { writes: true }), st = t.store, g = gated(), w = t.p.files.writeIfUnchanged;
+  t.p.files.writeIfUnchanged = async (...a) => { await g.gate; return w(...a); };
+  st.markEdited(); st.save(docOf("typed")).catch(() => {}); await t.c.settle();
+  // (the load that found the file gone began before the edit)
+  t.p.missing = true; st.refuse("lab1", "this file isn't in the project (deleted or renamed?)", "missing"); t.p.missing = false;
+  const shown = (await st.load()).cells[0].code, state = st.state;
+  g.release(); await t.c.advance(MIN_GAP);
+  ok(shown === "typed" && state === "diskChanged", `a write on the wire when the open failed: ${shown}, ${state}`);
+  st.close();
+}
+// a write waiting when the open fails, access lost, a change outside, access back: asked, never written over it
+{
+  const t = await openWithDrafts(memKv(), "t1", nb("first"), { writes: true }), st = t.store, g = gated(), r = t.p.files.read;
+  t.p.files.read = async () => { await g.gate; throw new Error("offline"); };
+  const l = st.load(); await t.c.settle();
+  st.lastWrite = t.c.now; st.markEdited(); st.save(docOf("typed")).catch(() => {}); g.release(); await l;
+  t.p.files.read = r; t.s.caps.write = false; await st.check(); t.p.edit(nb("outside"));
+  const shown = (await st.load()).cells[0].code; await st.check();
+  t.s.caps.write = true; await t.c.advance(60_000);
+  const again = (await st.load()).cells[0].code;
+  ok(shown === "typed" && again === "typed" && st.asking && t.p.text === nb("outside"), `a write waiting, access lost and back: ${shown}, ${again}, ${st.state}, the outside change kept`);
+  st.close();
+}
+// ... and in random orders (seeded): what is made while the refusal is shown is written only by Overwrite, the newest edit is always in the file or
+// shown by the next open, and the store never sticks
+{
+  const bad = [];
+  for (let seed = 1; seed <= 400; seed++) {
+    let z = seed * 0x9e3779b9;
+    const rnd = (n) => { z = Math.imul(z ^ (z >>> 15), z | 1); z ^= z + Math.imul(z ^ (z >>> 7), z | 61); return ((z ^ (z >>> 14)) >>> 0) % n; };
+    const t = await openWithDrafts(memKv(), "t1", nb("first"), { writes: true }), st = t.store, log = [];
+    let latest = null, n = 0, away = false, wrote = false, chosen = false;
+    const made = new Set(), typed = () => { latest = "e" + ++n; chosen = false; if (st.placeholderShown) made.add(latest); };
+    const w0 = t.p.files.writeIfUnchanged, r0 = t.p.files.read, held = [], wait = async (k) => { const h = held.find((x) => x[0] === k); if (h) await h[1].gate; };
+    const w = async (...a) => { await wait("write"); const r = await w0(...a); await wait("write"); return r; };
+    t.p.files.read = async (...a) => { await wait("read"); return r0(...a); };
+    // (an edit that reached the file is safe, whatever is written there from outside after it)
+    t.p.files.writeIfUnchanged = async (...a) => { const x = JSON.parse(new TextDecoder().decode(a[1])).cells[0].source; wrote ||= made.has([x].flat().join("")) && !chosen; const r = await w(...a); if (latest && new TextDecoder().decode(a[1]).includes(`"${latest}"`)) latest = null; return r; };
+    const answer = async () => {
+      if (!st.asking) return;
+      if (rnd(2)) { if (st.reload()) latest = null; } else { const o = st.newestOwn(); if (o) { chosen = true; const p = st.overwrite(structuredClone(o)).catch(() => {}); await t.c.advance(MIN_GAP); void p; } }
+    };
+    const acts = {
+      type: async () => { typed(); st.markEdited(); st.save(docOf(latest), { stamp: st.stamp() }).catch(() => {}); await t.c.settle(); },
+      queue: async () => { typed(); const d = docOf(latest), stamp = st.stamp(); st.markEdited(); st.noteQueued(d, stamp); if (rnd(2)) st.save(d, { stamp }).catch(() => {}); },
+      undo: async () => { if (st.placeholderShown) { st.markEdited(); await st.save(JSON.parse(st.placeholderText)).catch(() => {}); } },
+      gone: async () => { t.p.missing = true; }, back: async () => { t.p.missing = false; },
+      damage: async () => { t.p.edit("{bad"); }, outside: async () => { t.p.edit(nb("o" + ++n)); },
+      fail: async () => { t.p.fail.read = [new Error("offline")]; }, load: async () => { const p = st.load(); await t.c.settle(); if (!held.length) await p; else p.catch(() => {}); },
+      lapse: async () => { if (!away) { away = true; t.s.emit("authLapse"); } }, reconnect: async () => { if (away) { away = false; t.s.emit("reconnected"); await t.c.settle(); } },
+      archived: async () => { t.p.fail.write = [{ err: Object.assign(new Error("archived"), { code: "ARCHIVED" }) }]; },
+      access: async () => { t.s.caps.write = !t.s.caps.write; },
+      hold: async () => { held.push([rnd(2) ? "write" : "read", gated()]); }, release: async () => { for (const [, g] of held.splice(0)) g.release(); await t.c.settle(); },
+      move: async () => { t.s.rev = "r" + ++n; t.s.emit("placementChanged"); await t.c.settle(); }, cancel: async () => { if (st.asking) st.hold(); },
+      check: async () => { const p = st.check(); await t.c.settle(); if (!held.length) await p; }, wait: async () => { await t.c.advance(11_000); }, answer,
+    };
+    const names = Object.keys(acts);
+    try {
+      for (let i = 0; i < 14; i++) { const a = names[rnd(names.length)]; log.push(a); await acts[a](); }
+      t.s.caps.write = true; await acts.release();
+      // (a reconnect at the end always: an archived project's saves resume only then)
+      t.p.missing = false; t.p.fail.read = []; t.p.fail.write = []; if (t.p.text === "{bad") t.p.edit(nb("mended"));
+      await t.c.settle(); away = true; await acts.reconnect();
+      await t.c.advance(40_000);
+      const shown = (await st.load()).cells[0].code;
+      const kept = latest === null || shown === latest || t.p.text.includes(`"${latest}"`);
+      if (st.asking) { const p = st.overwrite(docOf("answer")).catch(() => {}); await t.c.advance(MIN_GAP * 2); void p; }
+      st.markEdited(); st.save(docOf("final")).catch(() => {}); await t.c.advance(40_000);
+      if (wrote || !kept || !t.p.text.includes("final") || st.unsynced()) bad.push({ seed, wrote, kept, latest, shown, state: st.state, unsynced: st.unsynced(), log: log.join(" ") });
+    } catch (e) { bad.push({ seed, error: String(e?.stack ?? e).slice(0, 200), log: log.join(" ") }); }
+    st.close();
+  }
+  ok(!bad.length, `random orders around a failed open: ${bad.length} of 400 failed, first ${JSON.stringify(bad.slice(0, 3))}`);
+}
+
+// ---- the page's side of a reopen, as web/notebook/notebook.js attach() does it with this file still shown: the text shown stays
+// editable while the read is out, what is typed is saved 500 ms after the last change (`flush` here), and what the load
+// gives then replaces the editor's text
+const editorOf = (st, doc) => {
+  let unsent = false;
+  const e = { get text() { return e.doc.cells.map((c) => c.code).join("|"); }, doc,
+    type: (d) => { e.doc = structuredClone(d); unsent = true; st.markTyping(true); },
+    flush: () => { if (!unsent) return; unsent = false; st.markEdited(); st.markTyping(false); st.save(structuredClone(e.doc), { stamp: st.stamp() }).catch(() => {}); },
+    attach: async () => { e.flush(); const d = await st.load(); e.flush(); e.doc = d; } };
+  st.onHandOver?.(e.flush);
+  // (applyRemote merges: a cell of the file's the editor doesn't have is added)
+  st.subscribe((d) => { const ids = new Set(d.cells.map((c) => c.id)); e.doc = { ...d, cells: [...(unsent || st.unsynced() ? e.doc.cells.filter((c) => !ids.has(c.id)) : []), ...d.cells] }; });
+  return e;
+};
+const cellDoc = (code) => ({ name: "lab1", mode: "python", cells: [{ id: "t1", type: "code", code }] });
+// (holds the next call of a verb; its answer is the disk as it was when it was made)
+const holdNext = (p, verb) => { const g = gated(), f = p.files[verb]; p.files[verb] = async (...a) => { p.files[verb] = f; const x = f(...a).then((v) => ({ v }), (e) => ({ e })); await g.gate; const { v, e } = await x; if (e) throw e; return v; }; return g; };
+const sourcesOf = (text) => JSON.parse(text).cells.map((c) => [c.source].flat().join(""));
+const overwriteAs = async (t, e) => { const p = t.store.overwrite(structuredClone(e.doc)).then((r) => r, (x) => x.code ?? x.message); await t.c.advance(MIN_GAP); return p; };
+// typed over the note while a check's read is out, then checked again: the last visit's text is never put into it
+{
+  const t = await openWithDrafts(memKv(), "t1", nb("x = 1"), { writes: true }), e = editorOf(t.store, t.doc);
+  t.p.missing = true; await e.attach();
+  t.p.missing = false; t.p.edit(nb("outside"));
+  const g = holdNext(t.p, "read"), c = t.store.check(); await t.c.settle();
+  e.type(cellDoc("typed")); e.flush(); g.release(); await c; await t.store.check();
+  const text = e.text, asked = t.store.state, over = await overwriteAs(t, e);
+  ok(text === "typed" && asked === "diskChanged" && over === "saved" && sourcesOf(t.p.text).join() === "typed" && !t.store.unsynced(), "typed under a refusal while a check reads: only what was typed is shown and written: " + JSON.stringify({ text, asked, over, file: sourcesOf(t.p.text) }));
+  t.store.close();
+}
+// typed, and typed again, while a reopen's read is out, none or one of them saved yet: the newest is shown, drafted, and
+// asked about; nothing is written unasked, and Overwrite writes the newest
+for (const saved of [false, true]) for (const verb of ["versions", "read"]) {
+  const kv = memKv(), t = await openWithDrafts(kv, "t1", nb("x = 1"), { writes: true }), e = editorOf(t.store, t.doc);
+  t.p.missing = true; await e.attach();
+  if (saved) { e.type(cellDoc("typed")); e.flush(); }
+  t.p.missing = false; t.p.edit(nb("outside"));
+  const g = holdNext(t.p, verb), a = e.attach(); await t.c.settle();
+  e.type(cellDoc("newest")); g.release(); await a; await t.c.advance(MIN_GAP * 2);
+  const text = e.text, draft = (await kv.get(t.drafts.key))?.doc.cells[0].code, asked = t.store.state, quiet = t.p.text === nb("outside"), over = await overwriteAs(t, e);
+  ok(text === "newest" && draft === "newest" && asked === "diskChanged" && quiet && over === "saved" && sourcesOf(t.p.text).join() === "newest" && !t.store.unsynced(),
+    `typed inside the autosave's delay while a reopen's ${verb} is out${saved ? ", over a kept edit" : ""}: ` + JSON.stringify({ text, draft, asked, quiet, over, file: sourcesOf(t.p.text) }));
+  t.store.close();
+}
+// typed while a reopen of a readable file reads: stays shown whether its save landed, was refused, or is still to come
+for (const how of ["landed", "refused", "not saved yet"]) {
+  const kv = memKv(), t = await openWithDrafts(kv, "t1", nb("x = 1"), { writes: true }), e = editorOf(t.store, t.doc);
+  const g = holdNext(t.p, "read"), a = e.attach(); await t.c.settle();
+  if (how === "refused") t.s.caps.write = false;
+  e.type(cellDoc("typed")); if (how !== "not saved yet") e.flush();
+  await t.c.settle(); const landed = t.p.text.includes("typed");
+  g.release(); await a;
+  const text = e.text, draft = (await kv.get(t.drafts.key))?.doc.cells[0].code; await t.c.advance(MIN_GAP * 2);
+  // (access back: the next change is saved, as ever)
+  if (how === "refused") { t.s.caps.write = true; e.type(e.doc); e.flush(); }
+  await t.c.advance(60_000);
+  ok(landed === (how === "landed") && text === "typed" && e.text === "typed" && (how !== "refused" || draft === "typed") && sourcesOf(t.p.text).join() === "typed" && t.store.state === "clean" && !t.store.unsynced(),
+    `typed while a readable file reopens, its save ${how}: ` + JSON.stringify({ landed, text, draft, file: sourcesOf(t.p.text), then: t.store.state }));
+  t.store.close();
+}
+// ... and the same with a question already open, the reopen checking the file again
+{
+  const t = await openWithDrafts(memKv(), "t1", nb("x = 1"), { writes: true }), e = editorOf(t.store, t.doc);
+  e.type(cellDoc("typed")); t.p.edit(nb("outside")); await t.store.check(); e.flush();
+  const asked = t.store.state, g = holdNext(t.p, "versions"), a = e.attach(); await t.c.settle();
+  e.type(cellDoc("newest")); g.release(); await a;
+  const text = e.text, over = await overwriteAs(t, e);
+  ok(asked === "diskChanged" && text === "newest" && over === "saved" && sourcesOf(t.p.text).join() === "newest" && !t.store.unsynced(), "typed while a reopen checks a question again: " + JSON.stringify({ asked, text, over, file: sourcesOf(t.p.text) }));
+  t.store.close();
+}
+// a check's read answered in the same instant as the open that failed: the page shows the note, so what is typed on it is kept
+// and asked about, never written over the file as an ordinary edit
+{
+  const t = await openWithDrafts(memKv(), "t1", nb("x = 1"), { writes: true }), e = editorOf(t.store, t.doc);
+  t.p.edit(nb("outside"));
+  const checks = holdNext(t.p, "read"), c = t.store.check(); await t.c.settle();
+  t.p.fail.read = [new Error("offline")];
+  const opens = holdNext(t.p, "read"), a = e.attach(); await t.c.settle();
+  opens.release(); checks.release(); await Promise.all([a, c]);
+  const note = /Can't open/.test(e.text); e.type(cellDoc("typed")); e.flush(); await t.c.advance(MIN_GAP * 2);
+  const quiet = t.p.text === nb("outside"); await e.attach();
+  ok(note && quiet && e.text === "typed" && t.store.state === "diskChanged", "typed on the note after a check answered with the failed open: asked, not written: " + JSON.stringify({ note, quiet, text: e.text, state: t.store.state, file: sourcesOf(t.p.text) }));
+  t.store.close();
+}
+// typed on the notebook just before its reopen failed, no drafts: the note saved as it is later undoes nothing of that edit
+{
+  const t = await open(nb("x = 1"), { writes: true }), e = editorOf(t.store, t.doc);
+  t.p.edit("{bad");
+  const g = holdNext(t.p, "read"), a = e.attach(); await t.c.settle();
+  e.type(cellDoc("typed")); g.release(); await a;
+  const note = /Can't open/.test(e.text); await t.store.save(structuredClone(e.doc), { stamp: t.store.stamp() }).catch(() => {});
+  const held = t.store.heldEdits(); t.p.edit(nb("outside")); await e.attach();
+  ok(note && held && e.text === "typed" && t.store.state === "diskChanged", "typed just before a reopen failed, the note then saved as it is: the edit is still held: " + JSON.stringify({ note, held, text: e.text, state: t.store.state }));
+  t.store.close();
+}
+// the note's own text replaced, no cell added: a document like any other, its cell the same one (one id) in the editor,
+// the draft and the file
+for (const answer of ["Overwrite", "Reload"]) for (const beside of [false, true]) {
+  const kv = memKv(), t = await openWithDrafts(kv, "t1", nb("x = 1"), { writes: true }), e = editorOf(t.store, t.doc);
+  t.p.missing = true; await e.attach();
+  const note = e.doc.cells[0].id;
+  e.type({ ...e.doc, cells: [{ ...e.doc.cells[0], code: "typed" }, ...(beside ? [{ id: "n1", type: "code", code: "more" }] : [])] }); e.flush(); await t.c.settle();
+  const draft = JSON.stringify((await kv.get(t.drafts.key))?.doc ?? null), want = beside ? "typed|more" : "typed";
+  t.p.missing = false; await e.attach(); await t.c.advance(MIN_GAP * 2);
+  const text = e.text, asked = t.store.state, wrote = t.p.count("write");
+  if (answer === "Reload") { const d = t.store.reload(); ok(d?.cells[0].code === "x = 1" && !t.store.unsynced(), `the note's text replaced${beside ? ", a cell beside it" : ""}: Reload shows the file, nothing unsaved`); } else await overwriteAs(t, e);
+  ok(draft.includes("typed") && draft.includes(note) && e.doc.cells[0].id === note && text === want && asked === "diskChanged" && !wrote && (answer === "Reload" || (sourcesOf(t.p.text).join("|") === want && JSON.parse(t.p.text).cells[0].id === note && !t.store.unsynced())),
+    `the note's text replaced${beside ? ", a cell beside it" : ""} (${answer}): drafted, shown and asked: ` + JSON.stringify({ draft: draft.length, text, asked, wrote, file: sourcesOf(t.p.text) }));
+  t.store.close();
+}
+// ... and that cell is the person's from then on: emptied, or with the note's words in it, it is saved like any other, and an
+// edit from outside is followed. The note itself, asked to be saved late, is still never written, and the next note's cell is
+// another one
+for (const how of ["check", "reopen"]) for (const outside of [false, true]) {
+  const t = await openWithDrafts(memKv(), "t1", nb("x = 1"), { writes: true }), e = editorOf(t.store);
+  t.p.missing = true; await e.attach();
+  const note = structuredClone(e.doc), id = note.cells[0].id, put = async (code) => { e.type({ ...e.doc, cells: [{ ...e.doc.cells[0], code }] }); e.flush(); await t.c.advance(MIN_GAP * 2); };
+  await put("typed"); t.p.missing = false; t.p.edit(nb("outside"));
+  await (how === "check" ? t.store.check() : e.attach());
+  const over = await overwriteAs(t, e), seen = [], see = () => { const c = JSON.parse(t.p.text).cells; seen.push(c.length === 1 && e.doc.cells.length === 1 && c[0].id === id && e.doc.cells[0].id === id && [c[0].source].flat().join("") === e.text && !t.store.unsynced() ? e.text : { file: c, editor: e.doc.cells }); };
+  see();
+  if (outside) { const f = JSON.parse(t.p.text); f.cells[0].source = "next"; t.p.edit(JSON.stringify(f)); await t.store.check(); await t.c.advance(MIN_GAP * 2); see(); }
+  await put(""); see(); await put("Can't open it"); see();
+  const late = await t.store.save(note).catch((x) => x.message), copy = await t.store.saveAsCopy(note).catch((x) => x.message); await t.c.advance(MIN_GAP * 2); see();
+  ok(over === "saved" && JSON.stringify(seen) === JSON.stringify(["typed", ...(outside ? ["next"] : []), "", "Can't open it", "Can't open it"]) && late !== "saved" && !/my copy/.test(copy), `the note's cell after Overwrite (asked by a ${how}${outside ? ", then edited outside" : ""}): one cell, one id, every edit saved: ` + JSON.stringify({ over, seen, late, copy }));
+  t.p.missing = true; await e.attach();
+  ok(/Can't open/.test(e.text) && e.doc.cells[0].id !== id, `the next note after it (${how}${outside ? ", edited outside" : ""}) has a cell of its own`);
+  t.store.close();
+}
+// ... changed only in part, or emptied, it is still the note: never written
+for (const code of [(c) => c + " and mine", (c) => c.replace("Can't open", "Could open"), () => ""]) {
+  const t = await openWithDrafts(memKv(), "t1", nb("x = 1"), { writes: true });
+  t.p.missing = true; const ph = await t.store.load(), d = { ...ph, cells: [{ ...ph.cells[0], code: code(ph.cells[0].code) }] };
+  t.store.markEdited(); const saved = await t.store.save(d).catch((e) => e.refused), over = await t.store.overwrite(d).catch((e) => e.refused);
+  ok(saved === true && over === true && t.store.unsynced() && !t.p.count("write"), "the note changed in part is kept, never written: " + JSON.stringify(d.cells[0].code.slice(-20)));
+  t.store.close();
+}
+// the file back unchanged under its refusal, whatever form its versions have (the fake session's read gives a string)
+for (const texts of [false, true]) {
+  const f = fakeSession({ projectId: "p", files: { "hw/lab1.ipynb": nb("x = 1") } }), c = clock();
+  const read = texts ? f.files.read : async (p) => { const r = await f.files.read(p); return { ...r, version: (await f.files.versions([p]))[0] }; };
+  const st = new CocalcProjectStore({ files: { ...f.files, read }, session: f.session, path: "hw/lab1.ipynb", env: c.env, writes: true }), e = editorOf(st, await st.load());
+  const was = f.disk.get("hw/lab1.ipynb"); f.disk.delete("hw/lab1.ipynb"); await e.attach();
+  const note = /Can't open/.test(e.text); f.touch("hw/lab1.ipynb", was.bytes);
+  await st.check(); await st.check();
+  ok(note && e.text === "x = 1" && st.state === "clean" && !st.unsynced(), `the file back with the same text (${texts ? "string" : "structured"} versions): shown again: ${st.state}`);
+  // (and gone while the file itself is shown, an edit waiting: sent once it is back)
+  f.disk.delete("hw/lab1.ipynb"); await st.check(); e.type(cellDoc("mine")); e.flush();
+  const gone = st.state; f.touch("hw/lab1.ipynb", was.bytes); await st.check(); await c.advance(MIN_GAP);
+  for (let i = 0; i < 50 && st.unsynced(); i++) await new Promise((r) => setTimeout(r, 2));
+  ok(gone === "missing" && !st.unsynced() && sourcesOf(new TextDecoder().decode((await f.files.read("hw/lab1.ipynb")).bytes)).join() === "mine", `the file back with the same text (${texts ? "string" : "structured"} versions): the waiting edit is saved: ${st.state}`);
+  st.close();
+}
+// a write still out when the file couldn't be opened, landed after a reopen asked: Reload never gives the text it replaced
+for (const checked of [false, true]) {
+  const t = await openWithDrafts(memKv(), "t1", nb("x = 1"), { writes: true }), e = editorOf(t.store, t.doc), w = t.p.files.writeIfUnchanged, g = gated();
+  t.p.files.writeIfUnchanged = async (...a) => { await g.gate; return w(...a); };
+  t.p.fail.versions = [new Error("offline")]; const a = e.attach(); e.type(cellDoc("typed")); e.flush(); await a; // (the save just before the failure)
+  if (!t.store.inflight) { t.store.close(); ok(false, "no write out"); continue; }
+  await e.attach(); const asked = t.store.state, text = e.text, later = holdNext(t.p, "versions");
+  g.release(); await t.c.settle(); if (checked) { later.release(); await t.c.advance(10); await t.c.settle(); }
+  const d = t.store.reload(), gave = d?.cells[0].code ?? null; if (d) e.doc = d;
+  const at = { state: t.store.state, asking: t.store.asking }; later.release(); await t.c.advance(CHECK_VISIBLE_MS);
+  ok(asked === "diskChanged" && text === "typed" && gave !== "x = 1" && e.text === "typed" && t.p.text.includes("typed") && t.store.state === "clean" && !t.store.asking && !t.store.unsynced(),
+    `Reload after an outstanding write landed (${checked ? "checked since" : "its check still out"}): ` + JSON.stringify({ asked, text, gave, then: e.text, at }));
+  t.store.close();
+}
+// a moved file changed and back under its refusal, asked about, then reopened: shown, the question over, and edits save
+{
+  const t = await openWithDrafts(memKv(), "t1", nb("x = 1"), { writes: true }), e = editorOf(t.store, t.doc);
+  t.p.missing = true; await e.attach();
+  t.s.rev = "r2"; t.s.emit("placementChanged"); await t.c.settle();
+  t.p.missing = false; t.p.edit(nb("second")); await t.store.check();
+  const asked = t.store.state; await e.attach();
+  const text = e.text, asking = t.store.asking;
+  e.type(cellDoc("mine")); e.flush(); await t.c.advance(CHECK_VISIBLE_MS * 2);
+  ok(asked === "diskChanged" && text === "second" && !asking && sourcesOf(t.p.text).join() === "mine" && t.store.state === "clean" && !t.store.unsynced(), "a moved file reopened after its question: no question left behind, edits save: " + JSON.stringify({ asked, text, asking, state: t.store.state }));
+  t.store.close();
 }
 
 // 1: edits made while a write is out, saved one after another as the notebook does: the newest reaches the file

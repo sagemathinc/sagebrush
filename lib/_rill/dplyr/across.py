@@ -16,12 +16,13 @@ import contextlib
 import re
 
 from .. import mem
+from ..errors import stop_call
 from ..eval import Callback, EnvFrame, LazyArg, NotSupported, RError, _Promise
 from ..fmt import deparse_symbol
 from ..frames import is_df, nrow_of
 from ..values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
 from ..withdata import PRIMITIVES
-from .mask import (ACTIVE, ColumnFrame, PLANS, Quosure, _call_text, _calls, _symbols, caused, column_frame, enclosing,
+from .mask import (ACTIVE, CHOOSING, ColumnFrame, PLANS, SIZES, Quosure, _call_text, _calls, _symbols, caused, column_frame, enclosing,
                    inner_group, jumps, outside, written_in)
 from .frame import classed, columns, take, tibble_of
 from .rlang import OUTSIDE, RlangError
@@ -106,7 +107,7 @@ def select_picks(sess, mask, expr):
 
     def look(e, within):
         if isinstance(e, Quosure):
-            with written_in(sess, e.env):
+            with written_in(sess, e.env, e.data):
                 look(e.expr, within)
             return
         if not isinstance(e, Lang) or isinstance(e.fn, Sym) and e.fn.name in ("function", "~", "quote"):
@@ -179,6 +180,8 @@ def _apart(mask, call):
 def _current(call, fn):
     if not ACTIVE or ACTIVE[-1] is None:
         raise RlangError(OUTSIDE, call, "across" if fn.startswith("if_") else fn)
+    if SIZES and SIZES[-1] is CHOOSING:
+        raise NotSupported("%s() in where()'s function" % fn)
     return ACTIVE[-1]
 
 
@@ -233,7 +236,54 @@ def _data_of_column(e):
                                     _mentions(e, {"cur_column"}) or any(_data_of_column(a) for _, a in e.args))
 
 
-def _inline(e, mask):
+# (functions that read an argument as it is written, or look a variable up by its name: R puts the column's own name for
+# .x there, dplyr 1.2.1: across(x, ~ deparse(substitute(.x))) is "x", and across(x, ~ exists(".x")) FALSE)
+_READ_WRITTEN = {"substitute", "quote", "bquote", "expression", "alist", "eval", "evalq", "with", "within", "subset",
+                 "transform", "data.frame", "tibble", "~"}
+_LOOK_UP = {"exists", "get", "get0", "mget"}
+
+
+def _by_name(sess, e, params):
+    """Whether e, the body of a function written in the call, shows the name of its argument, one of params: refused."""
+    if not isinstance(e, Lang):
+        return False
+    fn = e.fn.name if isinstance(e.fn, Sym) else None
+    if _calls(e, "function"):
+        return _by_name(sess, e.args[1][1], params)
+    args = [a for _, a in e.args]
+    if fn is not None and fn.split("::")[-1] == "case_when" and not isinstance(sess._binding(fn, sess.frame)[0], RClosure):
+        # (it computes its formulas' two sides, rill-tests/dplyr/test_12.R's case-when-in-verbs)
+        args = [s for a in args for s in ([b for _, b in a.args] if _calls(a, "~") else [a])]
+    if fn == "ls":
+        return True
+    if fn in ("data.frame", "tibble"):
+        if any(n is None and isinstance(a, Sym) and a.name in params for n, a in e.args):
+            return True
+    elif fn in _READ_WRITTEN and any(_symbols(a) & params for a in args) or fn in ("eval", "evalq"):
+        return True
+    if fn in _LOOK_UP:
+        texts = [a.data[0] for a in args if isinstance(a, RVector) and a.type == "character" and a.data]
+        if params & set(texts) or not texts and not any(_mentions(a, {"cur_column"}) for a in args):
+            return True
+    if fn in ("dimnames", "colnames", "rownames") and any(_labelled(a, params) for a in args):
+        return True
+    if fn is not None and any(isinstance(a, Sym) and a.name in params for a in args):
+        # (a function of the program's that reads its arguments as written)
+        f = sess._binding(fn, sess.frame)[0]
+        if isinstance(f, RClosure) and _symbols(f.definition.args[1][1]) & {"substitute", "match.call", "sys." + "call"}:
+            return True
+    return any(_by_name(sess, a, params) for a in [e.fn] + args)
+
+
+def _labelled(e, params):
+    """Whether e has a call that names its result by an argument as written: cbind(.x), table(.x)."""
+    return isinstance(e, Lang) and (
+        isinstance(e.fn, Sym) and e.fn.name in ("cbind", "rbind", "table") and
+        any(n is None and isinstance(a, Sym) and a.name in params for n, a in e.args)
+        or any(_labelled(a, params) for _, a in e.args))
+
+
+def _inline(sess, e, mask):
     """e, a function written in the call, refused where R's rewriting of it shows."""
     body = e.args[1][1] if _calls(e, "function") else e.args[-1][1] if e.args else None
     if _mentions(body, _OF_THE_CALL) or _data_of_column(body):
@@ -243,6 +293,11 @@ def _inline(e, mask):
         raise NotSupported("across() of a function that assigns its argument and reads a column by its name")
     if _single(e) and _own_selection(body, params):
         raise NotSupported("a selection by the function's own argument in across()")
+    if _by_name(sess, body, params):
+        raise NotSupported("a function in across() that shows its argument's name")
+    if len(_symbols(body) & params) > 1 and any(name in params for name in _assigned(body, params)):
+        # (.x and . are one variable in R: across(x, ~ { .x <- .x * 2; . }))
+        raise NotSupported("across() of a formula that assigns .x and reads it by another name")
     for name in _assigned(body, params):
         if name in mask.cols and name not in params:
             raise NotSupported("assigning a column's name in across()'s function")
@@ -251,8 +306,12 @@ def _inline(e, mask):
 def _single(e):
     """Whether e, written in the call, is one that dplyr computes as part of the verb's argument: a formula, or a
     function of one parameter (1.2.1: with u <- "x", in across(x, function(v, u = "y") sum(pick(all_of(u)))) and in
-    across(x, function(v, ...) { u <- "y"; sum(pick(all_of(u))) }) the selection reads the function's u)."""
-    return not _calls(e, "function") or len(e.args[0][1].items) == 1
+    across(x, function(v, ...) { u <- "y"; sum(pick(all_of(u))) }) the selection reads the function's u).  One whose
+    body has the name return anywhere, in a function inside it or in quote() too, is called as it stands (1.2.1:
+    across(x, function(v) { u <- "y"; return(sum(pick(all_of(u)))) }) sums y)."""
+    if "return" in _symbols(e.args[-1][1] if _calls(e, "~") else e.args[1][1]):
+        return False
+    return _calls(e, "~") or len(e.args[0][1].items) == 1 or any(e.args[0] is made.args[0] for made in _LAMBDA.values())
 
 
 def _lambda(sess, body, frame, form="function(..., .x = ..1, .y = ..2, . = ..1) NULL"):
@@ -277,7 +336,7 @@ def function_of(sess, e, frame, other=None, mask=None, call=None):
     while _calls(e, "(") and len(e.args) == 1:
         e = e.args[0][1]
     if mask is not None and (_calls(e, "~") or _calls(e, "function")):
-        _inline(e, mask)
+        _inline(sess, e, mask)
         if e.args and call is not None and _apart(mask, call) and _single(e):
             _mark(sess, e.args[1][1] if _calls(e, "function") else e.args[-1][1], mask)
     if _calls(e, "~") and "~" not in sess.shadowed:
@@ -465,13 +524,14 @@ def _own(sess, err, call, f):
             isinstance(err.call, Lang) and \
             getattr(err.call.fn, "name", None) == f.name:
         return True
-    return err.call is None or err.call is call or err.call is sess.stop_call() or \
+    return err.call is None or err.call is call or err.call is stop_call(sess) or \
         isinstance(err.call, Lang) and isinstance(err.call.fn, (RClosure, RBuiltin))
 
 
 def predicate(sess, f, column):
     """f(column) for where(): an error of f's own is predicate()'s, tidyselect 1.2.1."""
     call = Callback.call(f, [(None, column)])
+    SIZES.append(CHOOSING)
     try:
         return call_function(sess, f, (), call)
     except RError as err:
@@ -480,6 +540,8 @@ def predicate(sess, f, column):
         if err.call is not None and _own(sess, err, call, f):
             err.call = Lang(Sym("predicate"), [])
         raise
+    finally:
+        SIZES.pop()
 
 
 def _with_column(e, body, names, col):
@@ -523,7 +585,8 @@ def _computed(sess, fn, col, value, f, name, apart):
         raise failed
     except RError as err:
         own = _own(sess, err, call, f)
-        inline = apart and isinstance(f, RClosure) and isinstance(f.enclosing, ColumnFrame)
+        # (a function that dplyr calls as it stands shows its own code)
+        inline = apart and isinstance(f, RClosure) and isinstance(f.enclosing, ColumnFrame) and _single(f.definition)
         if inline and "stopifnot" in _symbols(f.definition.args[1][1]):
             # (its message shows its condition with the column's name in it)
             raise NotSupported("an error in across()'s function with stopifnot()")
@@ -665,6 +728,8 @@ def where_(sess, call, args):
 def cur_column_(sess, call, args):
     if args:
         raise NotSupported("cur_column() with arguments")
+    if SIZES and SIZES[-1] is CHOOSING:
+        raise NotSupported("cur_column() in where()'s function")
     if not _COLUMN or _COLUMN[-1] is None:
         text = "Must only be used inside `across()`."
         raise RError(text, Lang(Sym("cur_column"), [])) if ACTIVE else RlangError(text, call, "cur_column")
@@ -680,7 +745,7 @@ def _grouped(fn):
         for name, a in args:
             if name is None:
                 rest.append(a)
-            elif name in formals + ((".x",) if fn == "group_walk" else ()) and name not in given:
+            elif name in formals and name not in given:
                 given[name] = a
             else:
                 raise NotSupported("%s(%s =)" % (fn, name))
@@ -692,16 +757,17 @@ def _grouped(fn):
         data = (yield data.expr) if isinstance(data, LazyArg) else data
         if not is_df(data):
             raise NotSupported("%s() of something other than a data frame" % fn)
+        f = function_of(sess, given[".f"].expr, enclosing(sess))
+        if not _takes_two(f):
+            raise RError("`.f` must accept at least two arguments.\n\u2139 You can use `...` to absorb unused "
+                         "components.")
+        # (asked for after .f: group-keep-after-the-function)
         keep = False
         if ".keep" in given:
             v = yield given[".keep"].expr
             if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None):
                 raise NotSupported("%s(.keep =) other than TRUE or FALSE" % fn)
             keep = v.data[0]
-        f = function_of(sess, given[".f"].expr, enclosing(sess))
-        if not _takes_two(f):
-            raise RError("`.f` must accept at least two arguments.\n\u2139 You can use `...` to absorb unused "
-                         "components.")
         out = _modify(sess, call, fn, data, f, keep)
         # (group_walk() gives its data invisibly)
         sess.visible = fn != "group_walk"

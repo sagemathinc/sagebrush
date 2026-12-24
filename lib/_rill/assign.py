@@ -211,6 +211,10 @@ def _method_context(x, double):
 
 def subassign(sess, call, args, double=False):
     """`[<-`(x, i, value) (`double`: for `[[<-`, whose methods' warnings name it)."""
+    if len(args) < 2:
+        if args and getattr(args[0][1], "attrs", None) and "class" in args[0][1].attrs:
+            raise NotSupported("[<- of a classed value with no value")
+        raise RError("SubAssignArgs: invalid number of arguments", call)
     x = args[0][1]
     if len(args) > 3 or isinstance(x, RList) and x.attrs and "class" in x.attrs and not double:
         from . import dfassign
@@ -221,6 +225,9 @@ def subassign(sess, call, args, double=False):
     # (x[] <- v: no subscript, all of x)
     i = args[1][1] if len(args) == 3 else MISSING
     raw = args[-1][1]
+    if not double and any(name == "drop" for name, _ in args[1:-1]) and has_class(x, "difftime"):
+        # (its method has no drop =, unlike the other classes': t[drop = 1] <- 9 is R's error)
+        raise NotSupported("[<- of a difftime with drop =")
     by_name = isinstance(call, Lang) and isinstance(call.fn, Sym) and call.fn.name in ("[<-", "[[<-")
     if not double and has_class(args[0][1], "Date") and \
             (raw is NULL or (isinstance(raw, (RVector, RList)) and not raw.data)):
@@ -415,6 +422,9 @@ def _as_text(value):
 def names_assign(sess, call, args):
     """`names<-`(x, value): of an atomic vector or a list (a data frame too), by the same rules, R 4.5.3 (x <-
     list(1, 2); names(x) <- c("", "x") prints [[1]] and $x)."""
+    if len(args) != 2:
+        from .language import count_error
+        raise count_error("names<-", len(args), call)
     x, value = args[0][1], args[1][1]
     if not isinstance(x, (RVector, RList)):
         raise NotSupported("names<- of this kind of value")

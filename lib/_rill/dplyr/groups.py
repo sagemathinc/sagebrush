@@ -16,11 +16,12 @@ n_distinct().  What dplyr 1.2.1 does, observed as a black box on R 4.5.3 (rill-t
 from .. import mem
 from ..eval import NotSupported, RError
 from ..factors import is_factor
-from ..fmt import deparse, format_real
+from ..deparse import deparse
+from ..fmt import format_real
 from ..frames import is_df, nrow_of
 from ..values import NULL, Lang, RList, RVector, lgl
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import (SIZES, Mask, Quosure, _symbols, argument_error, argument_text, column_name, evaluate, in_groups, planned,
+from .mask import (CHOOSING, SIZES, Mask, Quosure, _symbols, argument_error, argument_text, column_name, evaluate, in_groups, planned,
                    pronoun_name)
 from .rlang import OUTSIDE, RlangError
 
@@ -508,6 +509,9 @@ def n_(sess, call, args):
         raise RError("unused argument (%s)" % deparse(args[0][1]), call)
     if not SIZES or SIZES[-1] is None:
         raise RlangError(OUTSIDE, call, "n")
+    if SIZES[-1] is CHOOSING:
+        # (dplyr 1.2.1 has no group yet then: where-function-of-the-group)
+        raise NotSupported("n() in where()'s function")
     return RVector("integer", [SIZES[-1]])
 
 
@@ -615,7 +619,7 @@ def _regroup_message(sess, names, kept):
              _wrap_info('Use `summarise(.groups = "drop_last")` to silence this message.', width),
              _wrap_info("Use `summarise(.by = %s)` for per-operation grouping (`?dplyr::dplyr_by`) instead." % by,
                         width)]
-    sess.write_err("\n".join(lines) + "\n")
+    sess.write_message("\n".join(lines) + "\n")
 
 
 def summarise_steps(sess, call, args):
@@ -780,8 +784,8 @@ def _count_name(sess, col, names, verb):
     while col in names:
         col += "n"
     if col != "n":
-        sess.write_err("Storing counts in `%s`, as `n` already present in input\n"
-                       "ℹ Use `name = \"new_name\"` to pick a new name.\n" % col)
+        sess.write_message("Storing counts in `%s`, as `n` already present in input\n"
+                           "ℹ Use `name = \"new_name\"` to pick a new name.\n" % col)
     return col
 
 

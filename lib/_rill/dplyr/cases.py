@@ -11,13 +11,14 @@ between(), row_number(), min_rank(), dense_rank(), percent_rank() and cume_dist(
 import math
 
 from .. import mem
+from ..deparse import deparse
+from ..errors import stop_call
 from ..eval import LazyArg, NotSupported, RError, _Promise
 from ..factors import is_factor
-from ..fmt import deparse
 from ..frames import is_df
 from ..values import NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
 from .groups import _sort_key
-from .mask import SIZES
+from .mask import CHOOSING, SIZES
 from .rlang import OUTSIDE, RlangError
 
 _RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3}
@@ -217,7 +218,7 @@ def _side(sess, e, side, i, call):
     except RlangError as err:
         raise NotSupported("a dplyr error inside case_when()")
     except RError as err:
-        own = err.call is None or err.call is sess.stop_call()
+        own = err.call is None or err.call is stop_call(sess)
         if not own:
             from .mask import _call_text
             where = " in `%s`" % _call_text(err.call)
@@ -516,6 +517,8 @@ def _ranks(fn, kind, give):
         if fn == "row_number" and not args:
             if not SIZES or SIZES[-1] is None:
                 raise RlangError(OUTSIDE, call, fn)
+            if SIZES[-1] is CHOOSING:
+                raise NotSupported("row_number() in where()'s function")
             return RVector("integer", list(range(1, SIZES[-1] + 1)))
         x = _bound(args, ("x",), call, fn, 1)["x"]
         _null_in_verb(fn, x)

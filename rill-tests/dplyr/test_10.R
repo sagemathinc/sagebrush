@@ -429,3 +429,46 @@ d <- data.frame(x = 1:3, y = 4:6)
 r <- "x"
 mutate(d, across(x, ~ local({ r <- "y"; sum(pick(all_of(r))) })))
 mutate(d, across(x, ~ sum(pick(all_of(r)))))
+#-- selection-in-a-function-with-return
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = 4:6)
+cols <- c("x", "y")
+mutate(d, across(all_of(cols), function(v) { cols <- setdiff(cols, cur_column()); return(v - rowMeans(pick(all_of(cols)))) }))
+u <- "x"
+mutate(d, across(x, function(v) { u <- "y"; return(sum(pick(all_of(u)))) }))$x
+mutate(d, across(x, function(v) { u <- "y"; sum(pick(all_of(u))) }))$x
+mutate(d, across(x, function(v) { u <- "y"; if (v[1] > 0) { return(sum(pick(all_of(u)))) } else return(0) }))$x
+mutate(d, across(x, function(v) { u <- "y"; if (FALSE) return(0); sum(pick(all_of(u))) }))$x
+mutate(d, across(x, function(v) { u <- "y"; { return(sum(pick(all_of(u)))) } }))$x
+mutate(d, across(x, function(v) { u <- "y"; for (i in 1:2) return(sum(pick(all_of(u)))) }))$x
+mutate(d, across(x, ~ { u <- "y"; return(sum(pick(all_of(u)))) }))$x
+mutate(d, across(x, list(a = \(v) { u <- "y"; return(sum(pick(all_of(u)))) }, b = \(v) { u <- "y"; sum(pick(all_of(u))) })))
+summarise(group_by(d, g = c(1, 1, 2)), across(x, function(v) { u <- "y"; return(sum(pick(all_of(u)))) }))$x
+filter(d, if_any(c(x, y), function(v) { u <- "y"; return(v > min(pick(all_of(u)))) }))
+mutate(d, u = "y", across(x, function(v) return(sum(pick(all_of(u))))))$x
+mutate(d, across(y, function(x) return(sum(pick(x)))))$y
+#-- the-name-return-anywhere-in-an-across-function
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = 4:6)
+u <- "x"
+mutate(d, across(x, function(v) { u <- "y"; k <- sapply(1, function(i) return(i)); k * sum(pick(all_of(u))) }))$x
+mutate(d, across(x, function(v) { u <- "y"; k <- local({ return(1) }); k * sum(pick(all_of(u))) }))$x
+mutate(d, across(x, function(v) { u <- "y"; k <- quote(return(1)); sum(pick(all_of(u))) }))$x
+mutate(d, across(x, function(v) { u <- "y"; k <- ~ return(1); sum(pick(all_of(u))) }))$x
+mutate(d, across(x, function(v) { u <- "y"; return <- 1; sum(pick(all_of(u))) }))$x
+mutate(d, across(x, function(v) { u <- "y"; k <- "return"; sum(pick(all_of(u))) }))$x
+#-- errors-of-a-function-dplyr-calls-as-it-stands
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = 4:6)
+t <- function(e) cat(tryCatch({ e; "" }, error = function(e) conditionMessage(e)), "\n")
+t(mutate(d, across(x, function(v) v + "a")))
+t(mutate(d, across(x, function(v) return(v + "a"))))
+t(mutate(d, across(x, function(v, w) v + "a")))
+t(mutate(d, across(x, ~ return(.x + "a"))))
+t(mutate(d, across(x, function(v) return(stop("a")))))
+t(filter(d, if_any(x, function(v) v + "a")))
+t(filter(d, if_any(x, function(v) return(v + "a"))))
+t(filter(d, if_any(x, function(v) stop("a"))))
+t(filter(d, if_any(x, function(v) return(stop("a")))))
+t(filter(d, if_any(x, function(v, w) stop("a"))))
+t(filter(d, if_any(x, function(v) return(stopifnot(v > 5)))))

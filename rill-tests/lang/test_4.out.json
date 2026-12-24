@@ -1,0 +1,457 @@
+{
+ "cases": [
+  {
+   "id": "values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 5\n[1] \"a\"\nNULL\n[1] 2\n[1] 3\n"
+  },
+  {
+   "id": "expression-last",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 2\nNULL\n[1] 2\n"
+  },
+  {
+   "id": "expression-visible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 2\n"
+  },
+  {
+   "id": "visible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 3\n"
+  },
+  {
+   "id": "parse-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\nNULL\n[1] 6\n[1] 16\n[1] 25\n"
+  },
+  {
+   "id": "nested",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 3\n[1] 3\n"
+  },
+  {
+   "id": "substitute-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 13\n[1]  5 10 15\n"
+  },
+  {
+   "id": "substitute-own-scope",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 101\n"
+  },
+  {
+   "id": "subset-like",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n3 3\n4 4\n"
+  },
+  {
+   "id": "with-like",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "environment",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10\n[1] 6\n[1] FALSE\n"
+  },
+  {
+   "id": "list-assign-lost",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] FALSE\n[1] 8\n[1] FALSE\n"
+  },
+  {
+   "id": "data-frame-assign-lost",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n1 1\n2 2\n3 3\n  a\n1 2\n2 4\n3 6\n"
+  },
+  {
+   "id": "null-envir",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n[1] 1\n"
+  },
+  {
+   "id": "superassign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n[1] 0\n[1] 2\n"
+  },
+  {
+   "id": "local-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n[1] 0\n[1]  1 10  3\n[1] 1 2 3\n"
+  },
+  {
+   "id": "closure-keeps-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 11\n[1] 11\n[1] 1\n[1] 2\n"
+  },
+  {
+   "id": "names-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"y\" \"z\" \"b\" \"a\" \"c\"\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "repeated-and-unnamed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 3\n[1] 1 2\n[1] 20\n"
+  },
+  {
+   "id": "enclos",
+   "status": 1,
+   "stderr": "Error in eval(quote(y), globalenv(), e) : object 'y' not found\nCalls: eval -> eval\nExecution halted\n",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "frame-number",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 3 2\n"
+  },
+  {
+   "id": "frame-number-far",
+   "status": 1,
+   "stderr": "Error in eval(quote(x), 9) : not that many frames on the stack\nCalls: h -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "argument-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "e v n run\nv n run\n"
+  },
+  {
+   "id": "envir-character",
+   "status": 1,
+   "stderr": "Error in eval(quote(x), \"a\") : \n  invalid 'envir' argument of type 'character'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "envir-logical",
+   "status": 1,
+   "stderr": "Error in eval(quote(x), TRUE) : \n  invalid 'envir' argument of type 'logical'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "envir-two-numbers",
+   "status": 1,
+   "stderr": "Error in eval(quote(x), c(1, 2)) : numeric 'envir' arg not of length one\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "envir-na",
+   "status": 1,
+   "stderr": "Error in eval(quote(x), NA_integer_) : \n  invalid 'envir' argument of type 'integer'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "envir-symbol",
+   "status": 1,
+   "stderr": "Error in eval(quote(1), quote(a)) : \n  invalid 'envir' argument of type 'symbol'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "enclos-list",
+   "status": 1,
+   "stderr": "Error in eval(quote(x + y), list(x = 1), enclos = list(y = 2)) : \n  invalid 'enclos' argument of type 'NULL'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "expr-missing",
+   "status": 1,
+   "stderr": "Error in eval() : argument \"expr\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "unused-argument",
+   "status": 1,
+   "stderr": "Error in eval(quote(a), list(a = 1), globalenv(), 5) : \n  unused argument (5)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "missing-variable",
+   "status": 1,
+   "stderr": "Error in eval(quote(nosuch)) : object 'nosuch' not found\nCalls: eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "missing-variable-list",
+   "status": 1,
+   "stderr": "Error in eval(quote(nosuch), list(a = 1)) : object 'nosuch' not found\nCalls: h -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "missing-variable-argument",
+   "status": 1,
+   "stderr": "Error in h() : object 'nosuch' not found\nCalls: h -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "missing-variable-inner",
+   "status": 1,
+   "stderr": "Error in eval(quote(g(nosuch))) : object 'nosuch' not found\nCalls: h -> eval -> eval -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "missing-function",
+   "status": 1,
+   "stderr": "Error in nofun(1) : could not find function \"nofun\"\nCalls: eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "missing-formal",
+   "status": 1,
+   "stderr": "Error in eval(quote(x)) : argument \"x\" is missing, with no default\nCalls: h -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop",
+   "status": 1,
+   "stderr": "Error in eval(e) : boom\nCalls: h -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-argument",
+   "status": 1,
+   "stderr": "Error in eval(1, stop(\"x\")) : x\nCalls: h -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-alias",
+   "status": 1,
+   "stderr": "Error in e(quote(stop(\"a\"))) : a\nCalls: e -> e\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-deep",
+   "status": 1,
+   "stderr": "Error in eval(quote(stop(\"deep\"))) : deep\nCalls: f1 ... eval -> eval -> f2 -> eval -> eval -> f3 -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "primitive-error",
+   "status": 1,
+   "stderr": "Error in 1 + \"a\" : non-numeric argument to binary operator\nCalls: eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "warning",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In h() : one\n2: In eval(quote(warning(\"two\"))) : two\n3: In log(-1) : NaNs produced\n4: In eval(quote(as.integer(\"a\"))) : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"boom\"\n[1] \"got b\"\nError in 1 + \"a\" : non-numeric argument to binary operator\n"
+  },
+  {
+   "id": "return",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 5\n[1] 11\n"
+  },
+  {
+   "id": "return-promise",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "break-next",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 3\n1 2 [1] 2\n"
+  },
+  {
+   "id": "break-other-environment",
+   "status": 1,
+   "stderr": "Error in eval(quote(break), list(a = 1)) : \n  no loop for break/next, jumping to top level\nCalls: h -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "break-no-loop",
+   "status": 1,
+   "stderr": "Error in eval(e) : no loop for break/next, jumping to top level\nCalls: h -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "break-in-sequence",
+   "status": 1,
+   "stderr": "Error in eval(quote(break)) : \n  no loop for break/next, jumping to top level\nCalls: h -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "loop-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 4\n[1] 250000\n"
+  },
+  {
+   "id": "on-exit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "body\nbye\nafter\nh\nbody\n1 bye\n[1] 1\n"
+  },
+  {
+   "id": "on-exit-error",
+   "status": 1,
+   "stderr": "Error in eval(quote({ : x\nCalls: eval -> eval\nExecution halted\n",
+   "stdout": "bye\n"
+  },
+  {
+   "id": "on-exit-jumps",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\nbye bye bye [1] 3\n"
+  },
+  {
+   "id": "parent-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "environment-in-eval",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE\n"
+  },
+  {
+   "id": "match-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n[1] FALSE\n"
+  },
+  {
+   "id": "missing-not-argument",
+   "status": 1,
+   "stderr": "Error in eval(quote(missing(x)), list(a = 1)) : \n  'missing(x)' did not find an argument\nCalls: h -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "recall",
+   "status": 1,
+   "stderr": "Error in Recall(n - 1) : 'Recall' called from outside a closure\nCalls: h -> eval -> eval -> Recall\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "promises",
+   "status": 0,
+   "stderr": "",
+   "stdout": "forced\n[1] 4\n[1] 4\nforced\n[1] 4\n[1] 4\n"
+  },
+  {
+   "id": "dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n[1] 5\n[1] 6\n"
+  },
+  {
+   "id": "evalq",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n[1] 2\n[1] 4\n[1] 7\n"
+  },
+  {
+   "id": "evalq-error",
+   "status": 1,
+   "stderr": "Error in evalq(nosuch) : object 'nosuch' not found\nCalls: h -> evalq -> evalq\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "evalq-missing",
+   "status": 1,
+   "stderr": "Error in evalq() : argument is missing, with no default\nCalls: evalq -> evalq\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "eval-parent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 7\n[1] 100\n"
+  },
+  {
+   "id": "eval-parent-n",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "eval-parent-swap",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 1\n"
+  },
+  {
+   "id": "apply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 6\n[1]  6 10\n[[1]]\n[1] 10\n\n[[2]]\n[1] 20\n\n"
+  },
+  {
+   "id": "constructed-calls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n[1] 7\n[1] 11\n"
+  },
+  {
+   "id": "in-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n[1] 4\n[1] 2\n"
+  },
+  {
+   "id": "deep",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"done\"\n[1] 1\n"
+  },
+  {
+   "id": "infinite-recursion",
+   "status": 1,
+   "stderr": "Error: evaluation nested too deeply: infinite recursion / options(expressions=)?\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "infinite-recursion-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "deep\ndeep\n[1] 2\n"
+  },
+  {
+   "id": "syntax-shadowed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] \"mine\"\n"
+  }
+ ],
+ "file": "rill-tests/lang/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}

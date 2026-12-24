@@ -871,8 +871,8 @@ try {
       }
     }
     await ev(`(() => { const nb = sagebrush.notebook; if (window.__gsStoreA) Object.defineProperty(nb, "store", window.__gsStoreA); else delete nb.store; nb.saved = window.__gsSavedA; return 1; })()`);
-    // (the same through the notebook's own save queue and stores: A's write held, then B's queued behind it, C shown; A's
-    // times out, then B's times out too or is written. saved() names only A, the first left that failed, to both
+    // (the same through the notebook's own save queue and stores: A's write held, then B's (each notebook's its own), C shown;
+    // A's times out, then B's times out too or is written. saved() names only A, the first left that failed, to both
     // templates: A's says A's timeout, B's its own timeout, or Saved when B's outline was written)
     const docOfName = (n) => ({ ...notebook({}), name: `Homework ${n}` });
     await ev(`(() => {
@@ -895,7 +895,7 @@ try {
         await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
       }
       await ev(`(async () => { await sagebrush.notebook.attach(window.__gsMk("qC", ${JSON.stringify(docOfName("C"))})); return 1; })()`);
-      await ev(`(async () => { const s = window.__gsStores; s.qB.mode = ${bOk ? `"ok"` : `"fail"`}; s.qA.release("fail"); await sagebrush.notebook.saved().catch(() => {}); await new Promise((r) => setTimeout(r, 50)); return 1; })()`);
+      await ev(`(async () => { const s = window.__gsStores; s.qA.release("fail"); s.qB.release(${bOk ? `"ok"` : `"fail"`}); await sagebrush.notebook.saved().catch(() => {}); await new Promise((r) => setTimeout(r, 50)); return 1; })()`);
       for (const n of ["A", "B"]) {
         await ev(`(async () => { await sagebrush.notebook.attach(window.__gsStores.q${n}); return 1; })()`);
         await openT();
@@ -941,7 +941,8 @@ try {
     const docA = { ...notebook(outline([1, 2, 1])), name: "Homework A" }, docB = { ...notebook(outline([4, 4, 4], "a4")), name: "Homework B" };
     await ev(`(() => {
       window.__gsRs = {};
-      window.__gsMkR = (id, doc) => (window.__gsRs[id] = { id, readOnly: false, doc, hold: false, held: [], subs: new Set(),
+      // (as a browser's store, whose saves are applied to the notebook shown when they land: it opens before they do)
+      window.__gsMkR = (id, doc) => (window.__gsRs[id] = { id, appliesSaves: true, readOnly: false, doc, hold: false, held: [], subs: new Set(),
         load() { return JSON.parse(JSON.stringify(this.doc)); },
         subscribe(f) { this.subs.add(f); return () => this.subs.delete(f); },
         save(d) {

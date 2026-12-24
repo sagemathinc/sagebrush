@@ -339,6 +339,20 @@ _AUTO_FORMATS = ("uuuu-MM-dd HH:mm:ss", "uuuu-MM-dd HH:mm", "uuuu-MM-dd", "uuuu-
                  "uuuu/MM/dd")
 
 
+def _slash_formats(texts):
+    """the formats of dates such as 12/25/2024, if their numbers show the order: one past 12 is a day, and all the texts
+    are in one order; () when the month and the day could be exchanged"""
+    import re as _re
+    m = [_re.fullmatch(r"(\d{1,2})/(\d{1,2})/\d{4}(\s.*)?", t.strip()) for t in texts]
+    if not m or None in m:
+        return ()
+    first, second = (any(int(x.group(k)) > 12 for x in m) for k in (1, 2))
+    if first == second:
+        return ()
+    day = "dd/MM/uuuu" if first else "MM/dd/uuuu"
+    return tuple(day + t for t in ("", " HH:mm:ss", " HH:mm", " hh:mm:ss a", " hh:mm a"))
+
+
 def _input_pattern(fmt, fraction):
     """the regular expression that reads text in an input format, and the field of each of its groups"""
     import re as _re
@@ -448,6 +462,8 @@ def _datetime_text(v, infmt, opts, fmt, keep):
     out = np.full(len(texts), np.nan)
     used = infmt
     formats = (infmt,) if infmt is not None else _AUTO_FORMATS
+    if infmt is None:
+        formats += _slash_formats([texts[k] for k in known])
     if infmt is None and fmt is not None:
         # (a display format is tried first, datetime's page; one that cannot be read is for display only)
         try:
@@ -455,9 +471,10 @@ def _datetime_text(v, infmt, opts, fmt, keep):
             formats = (fmt,) + formats
         except _m.MatlabError:
             pass
-    for f in formats:
-        pattern, groups = _input_pattern(f, infmt is None and f != fmt)
-        got = [_read_input(pattern, groups, texts[k], pivot, today) for k in known]
+    for k, f in enumerate(formats):
+        # (the format asked for is read as it is written; the automatic ones allow a fraction, also the one equal to it)
+        pattern, groups = _input_pattern(f, infmt is None and (k > 0 or f != fmt))
+        got = [_read_input(pattern, groups, texts[j], pivot, today) for j in known]
         used = f
         if None not in got or infmt is not None:
             break
@@ -474,10 +491,10 @@ def _datetime_text(v, infmt, opts, fmt, keep):
             raise _err("Could not recognize the date/time format of '%s': give it, as in 'InputFormat','dd.MM.uuuu HH:mm'." % bad,
                        "MATLAB:datetime:UnrecognizedDateStringSuggestLocale")
         out[known] = [np.nan if x is None else x for x in got]
-        if infmt is None and f != fmt and f.endswith("ss"):
-            # (the format read has as many digits of a second as the text with the most)
-            most = max(len(t.strip().partition(".")[2]) for t in (texts[k] for k in known))
-            used = f + "." * (most > 0) + "S" * most
+        if infmt is None and f != fmt and "ss" in f:
+            # (the format read has as many digits of a second as the text with the most; AM or PM may follow them)
+            most = max(len(texts[j].partition(".")[2].rstrip(" \tAPMapm")) for j in known)
+            used = f.replace("ss", "ss" + "." * (most > 0) + "S" * most)
     timed = any(c is not None and c in "HhmsS" for c, _ in _tokens(used))
     return Datetime(out, shape, used if keep and known else fmt, not timed)
 
