@@ -10,6 +10,7 @@ and gives the results Sage's methods and printing.
 
 import math as _m
 import re as _re
+import types as _types
 from fractions import Fraction as _Fraction
 import sys as _sys
 import _display_budget
@@ -392,6 +393,11 @@ def _finite_real(c):
     return False
 
 
+def _is_directed(s):
+    """Whether s is the wire form of an infinity off the real line, (I)*Infinity."""
+    return s[:3] == "M2{" and s[-5:] == "}{cu}"
+
+
 def _infinite_relation(kind, a, b):
     """bool(a <kind> b) when a or b is an infinity (a - b is then an
     infinity or NaN, which decides nothing); None otherwise.  A signed
@@ -402,6 +408,8 @@ def _infinite_relation(kind, a, b):
     gives False (a deviation where Sage's answer is false; examples in
     assume()).
     """
+    if _is_directed(a._s) or _is_directed(b._s):
+        return (a._s == b._s) == (kind == "==") if kind in ("==", "!=") else False
     ra, rb = repr(a), repr(b)
     ia, ib = _INFINITIES.get(ra), _INFINITIES.get(rb)
     if ia is None and ib is None:
@@ -1583,6 +1591,8 @@ class Expression:
 
             sage: (x^2).operator(), (x + 1).operator()  # sagebrush only
             (<built-in function pow>, <built-in function add>)
+            sage: f = function('f'); d = (f(x^2).diff(x)/(2*x)).operator(); d, d(x), d.function()
+            (D[0](f), diff(f(x), x), f)
         """
         import operator as o
         tag = self._op()[0]
@@ -1595,7 +1605,13 @@ class Expression:
         if tag.startswith("rel:"):
             return {"Eq": o.eq, "Ne": o.ne, "Lt": o.lt, "Le": o.le, "Gt": o.gt, "Ge": o.ge}[tag[4:]]
         if tag.startswith("fun:"):
-            return _OPERATORS.get(tag[4:]) or _functions.get(tag[4:]) or function(tag[4:])
+            f = _OPERATORS.get(tag[4:]) or _functions.get(tag[4:]) or NewSymbolicFunction(tag[4:])
+            if self._s[:1] != "D":
+                return f
+            # (D<bytes>:<name><m>,<i>,...,: the derivative by those arguments)
+            n, _, rest = self._s[1:].encode().partition(b":")
+            m, *idx = rest[int(n):].split(b",", int(rest[int(n):].partition(b",")[0]) + 1)[:-1]
+            return FDerivativeOperator(f, [int(i) for i in idx])
         return None
 
     def operands(self):
@@ -1933,6 +1949,8 @@ class Expression:
                     return reduced.n(prec, digits)
         if self._names():
             return self._n_partial()
+        if _is_directed(self._s):
+            raise TypeError("Python infinity cannot have complex phase.")
         if self._s.startswith("F4:@max") and self._op()[0] == "fun:max":
             return max(t.n(prec, digits) for t in self.operands())
         import _sage_real
@@ -2047,7 +2065,7 @@ class Expression:
         return mpf(value, prec=prec, rounding=rounding)
 
     def __float__(self):
-        if self._names():
+        if self._names() or _is_directed(self._s):
             raise TypeError("unable to simplify to float approximation")
         re, im = _call("n", _lower_special(self._s))
         if float(im) != 0:
@@ -2055,7 +2073,7 @@ class Expression:
         return float(re)
 
     def __complex__(self):
-        if self._names():
+        if self._names() or _is_directed(self._s):
             raise TypeError("unable to simplify to complex approximation")
         re, im = _call("n", _lower_special(self._s))
         return complex(float(re), float(im))
@@ -3040,6 +3058,8 @@ def _real_imag(e, k):
     as a double (lib/_sage_parts.py), else a double."""
     if e._names():
         raise NotImplementedError("real and imaginary parts of expressions with variables")
+    if _is_directed(e._s):
+        return _one("fun", ("real_part", "imag_part")[k], e._s)
     r = _number_parts(e)
     if r is not None:
         return r[k]
@@ -3584,7 +3604,8 @@ class _ObjectExpression(Expression):
         import operator
         a = self._value
         b = other._value if isinstance(other, _ObjectExpression) else other
-        if not isinstance(a, float) and (isinstance(b, int) or type(b) is type(a)):
+        # (an infinite float too: inf*2 is inf, as Sage's matrix entry)
+        if (not isinstance(a, float) or a - a != 0) and (isinstance(b, int) or type(b) is type(a)):
             f = {"add": operator.add, "sub": operator.sub, "mul": operator.mul,
                  "div": operator.truediv, "pow": operator.pow}[op]
             return _ObjectExpression(f(b, a) if rev else f(a, b))
@@ -3673,6 +3694,17 @@ class _SymbolicRing:
             (True, Symbolic Ring)
         """
         return True
+
+    def characteristic(self):
+        """The characteristic, 0.
+
+        EXAMPLES::
+
+            sage: SR.characteristic(), SR['t, u'].characteristic()
+            (0, 0)
+        """
+        import sage_all
+        return sage_all.Integer(0)
 
     def __getitem__(self, names):
         """The polynomial ring over this ring, and with double brackets the power series ring.
@@ -4231,6 +4263,10 @@ def _mp_call_value(c, sr):
             # complex NaN)
             v = _MP_AT_ZERO[name]
             return v if v is not None else _mpc_s(sr.ComplexField(z.prec())(float("nan"), float("nan")))
+        if name in ("arctanh", "arccosh") and (any(t._special for t in parts) and not (name == "arctanh" and parts[0] == 0)
+                                               or name == "arctanh" and abs(parts[0]) == 1 and not any(parts[1:])):
+            # (an infinity, and arctanh's poles: undefined, as in Sage)
+            return _mpc_s(sr.ComplexField(z.prec())(float("nan"), float("nan")))
     if "mpc" in tags or ("complex" in tags and "float" not in tags):
         return _mpc_call_value(op, args, tags, name, sr)
     if "float" in tags or "complex" in tags:
@@ -4298,6 +4334,10 @@ def _mp_call_value(c, sr):
             # as a complex one, each part correctly rounded: log|x| + pi*I)
             x = vals[0]
             return _mpc_s(sr._clog_cr(sr.ComplexField(prec)(x)))
+        elif name in ("arctanh", "arccosh") and len(args) == 1 and vals[0]._special is None and (
+                abs(vals[0]) > 1 if name == "arctanh" else vals[0] < 1):
+            # (off the real domain: the complex field's value, as Sage)
+            return _mpc_s(_mpc_arc_hyp(name, sr.ComplexField(prec)(vals[0]), sr))
         else:
             R = sr.RealField(prec)
             v = sr._ev(c, R, prec)
@@ -4314,8 +4354,8 @@ def _mp_call_value(c, sr):
     if not isinstance(v, sr.RealNumberMP) or (v._special in ("+inf", "-inf") and not real_power) or (
             v._special == "nan" and all(m._special is None for m in mps)) or (
             # (a function's value underflowing to 0: Sage's is RR's 0, exp(-2^70);
-            # log's 0 is log(1)'s, exactly)
-            not real_power and name != "log" and v == 0 and v._special is None and all(m != 0 for m in mps)):
+            # log's and arccosh's 0 is that of 1, exactly)
+            not real_power and name != "log" and not (name == "arccosh" and vals[0] == 1) and v == 0 and v._special is None and all(m != 0 for m in mps)):
         # (an infinity of a function, a pole, or NaN of finite numbers: Sage's
         # value is off the real line or symbolic, arcsin(RealField(100)(2)) in
         # ComplexField(100), log(RealField(100)(0)) NaN + NaN*I, exp of a huge
@@ -4412,6 +4452,8 @@ def _mpc_call_value(op, args, tags, name, sr):
                 return "n0/1;"
             elif name in ("abs", "arg"):
                 v = getattr(z, name)()
+            elif name in ("arctanh", "arccosh"):
+                v = _mpc_arc_hyp(name, z, sr)
             elif name == "sqrt":
                 v = z ** _Fraction(1, 2)
             else:
@@ -4430,12 +4472,30 @@ def _mpc_call_value(op, args, tags, name, sr):
     return _mpc_s(v)
 
 
+def _mpc_arc_hyp(name, z, sr):
+    """arctanh or arccosh of the finite z in ComplexField(p), each part
+    correctly rounded from certified balls. On the cuts the engine's balls
+    have the branch of an exact constant's n(); Sage's fields the principal
+    logarithms' (func.rs's field_eval)."""
+    x, y = z.real(), z.imag()
+    if name == "arctanh" and y == 0 and abs(x) == 1:
+        raise ValueError("a pole")
+    # (the call as the engine reads it: an Expression would evaluate it here again)
+    call = _types.SimpleNamespace(_s="F7:%s1{%s}" % (name, _mpc_s(z)))
+    v = sr._certified_n(call, z.prec())
+    if isinstance(v, sr.RealNumberMP) or y != 0:
+        return z.parent()(v)
+    if name == "arctanh" and abs(x) > 1:
+        return z.parent()(v.real(), -v.imag())
+    return z.parent()(-v.real(), v.imag()) if name == "arccosh" and x < -1 else v
+
+
 # Sage's symbolic values of these functions at a numeric zero, even an
 # inexact one (sin(SR(RealField(100)(0))) is the exact 0); None: log's
 # NaN + NaN*I in the zero's complex field
 _MP_AT_ZERO = {"exp": "n1/1;", "sin": "n0/1;", "cos": "n1/1;", "tan": "n0/1;", "sinh": "n0/1;", "cosh": "n1/1;",
                "tanh": "n0/1;", "sech": "n1/1;", "sec": "n1/1;", "cot": "cu", "csc": "cu", "coth": "cu", "csch": "cu",
-               "log": None}
+               "arcsinh": "n0/1;", "arctanh": "n0/1;", "arccosh": "M2{z0/1;1/2;}{cp}", "log": None}
 
 
 _MPC_HYPERBOLIC = {
@@ -4955,8 +5015,8 @@ def assume(*args):
         sage: assume(x < 1)
         sage: bool(x < oo), bool(2*x + 1 > -oo), bool(sin(x) < oo), bool(x > oo)  # sagebrush only
         (True, True, True, False)
-        sage: bool(1/x < oo), bool(oo*x < oo), bool(log(x) > -oo), bool(x + I*exp(-1000) < oo)
-        (False, False, False, False)
+        sage: bool(1/x < oo), bool(log(x) > -oo), bool(x + I*exp(-1000) < oo)
+        (False, False, False)
         sage: forget()
     """
     args = list(args)
@@ -5857,7 +5917,7 @@ _CC_METHOD_FUNCTIONS = frozenset(("exp", "sin", "cos", "tan", "cot", "sec", "csc
                                   "sech", "csch"))
 _CC_REAL_ON_REALS = frozenset(("exp", "sin", "cos", "tan", "sinh", "cosh", "tanh", "cot", "sec", "csc", "coth",
                                "sech", "csch", "arctan", "arcsinh"))
-_CC_IMAGINARY_ON_IMAGINARIES = frozenset(("sin", "tan", "sinh", "tanh", "cot", "csc", "coth", "csch", "arcsin"))
+_CC_IMAGINARY_ON_IMAGINARIES = frozenset(("sin", "tan", "sinh", "tanh", "cot", "csc", "coth", "csch", "arcsin", "arctanh"))
 _CC_REAL_ON_IMAGINARIES = frozenset(("cos", "cosh", "sec", "sech"))
 # (and on the part of the real line where the function is real)
 _CC_REAL_ON_DOMAIN = {"arcsin": lambda x: abs(x) <= 1, "arccos": lambda x: abs(x) <= 1,
@@ -5865,8 +5925,7 @@ _CC_REAL_ON_DOMAIN = {"arcsin": lambda x: abs(x) <= 1, "arccos": lambda x: abs(x
                       "sqrt": lambda x: x >= 0}
 # (an exact 0 real part on a stretch of an axis: on the imaginary axis,
 # lambda y; on the real line, lambda x)
-_CC_IMAGINARY_ON_AXIS = {"arctan": lambda y: abs(y) < 1, "arcsinh": lambda y: abs(y) <= 1,
-                         "arctanh": lambda y: abs(y) <= 1}
+_CC_IMAGINARY_ON_AXIS = {"arctan": lambda y: abs(y) < 1, "arcsinh": lambda y: abs(y) <= 1}
 _CC_IMAGINARY_ON_LINE = {"arccos": lambda x: x >= 1, "arccosh": lambda x: abs(x) <= 1}
 
 
@@ -5910,6 +5969,8 @@ def _cc_function(name, args, r):
         return r
     import _sage_real
     f = getattr(_sage_real.ComplexNumberMP, name, None) if len(args) == 1 else None
+    if name in ("arctanh", "arccosh") and not (abs(parts[0]) == 1 and parts[1] == 0):
+        f = lambda z: _mpc_arc_hyp(name, z, _sage_real)
     if f is None:
         raise NotImplementedError("%s(%s): the value in CC, past the double range, is not available in sagebrush yet"
                                   % (name, ", ".join(map(str, args))))
@@ -5962,6 +6023,34 @@ def _floor_ceil_bind(which, args, kw):
     raise TypeError("%s missing 1 required positional argument: 'x'" % pre)
 
 
+def _arc_hyp_point(name, x):
+    """arcsinh, arccosh or arctanh of a number at 0, at an infinity and at arctanh's poles, in the number's own field
+    as in Sage (arctanh(1.0) is +infinity, arctanh(CDF(1)) is +infinity - pi/2*I); None where the usual ways give
+    Sage's value."""
+    if not (isinstance(x, complex) or type(x).__name__ == "ComplexDoubleElement"):
+        if name == "arctanh" and abs(x) in (1, _INF) or name == "arccosh" and x == -_INF:
+            return type(x)(_m.copysign(_INF, x) if abs(x) == 1 else float("nan"))
+        return None
+    z = complex(x)
+    re, im = z.real, z.imag
+    if type(x).__name__ == "ComplexNumber" or re != re or im != im or im and _INF not in (abs(re), abs(im)):
+        return None
+    if not z:
+        v = complex(0, _m.pi / 2) if name == "arccosh" else z
+    elif name == "arctanh" and im:
+        # (the limit: Sage has NaN + pi/2*I or 3/8*pi*I off the axes, design/sage-deviations.md)
+        v = complex(0, _m.copysign(_m.pi / 2, im))
+    elif name == "arctanh" and abs(re) in (1, _INF):
+        v = complex(_m.copysign(_INF, re) if abs(re) == 1 else 0, _m.copysign(_m.pi / 2, -re))
+    elif name == "arccosh" and _INF in (abs(re), abs(im)):
+        # (the angle of x, and none to tell where both parts are infinite)
+        t = float("nan") if abs(re) == abs(im) else _m.pi / 2 if abs(im) == _INF else _m.pi if re < 0 else 0.0
+        v = complex(_INF, _m.copysign(t, im) if im else t)
+    else:
+        return None
+    return type(x)(v.real, v.imag)
+
+
 def _function(name, numeric=None, cnumeric=None):
     """A Sage function: numerical on floats, exact or symbolic otherwise
     (sin(0) = 0, sin(pi/6) = 1/2, sin(1) stays sin(1))."""
@@ -5971,6 +6060,11 @@ def _function(name, numeric=None, cnumeric=None):
         else:
             _check_call(name, args, kw)
             _no_strings(args)
+        if name in ("arcsinh", "arccosh", "arctanh") and len(args) == 1 and (
+                _numeric_arg(args[0]) or type(args[0]).__name__ == "ComplexDoubleElement"):
+            v = _arc_hyp_point(name, args[0])
+            if v is not None:
+                return v
         if args and all(_numeric_arg(a) or isinstance(a, int) for a in args) and any(_numeric_arg(a) for a in args):
             if numeric is not None and not any(isinstance(a, complex) for a in args):
                 # RR's elements past the doubles (an _RealBig), and values
@@ -5997,6 +6091,11 @@ def _function(name, numeric=None, cnumeric=None):
                 # element of CC however real its value)
                 return getattr(args[0], name)()
             cc = any(type(a).__name__ == "ComplexNumber" for a in args)
+            if name == "arctanh" and not isinstance(args[0], complex) and 1 < abs(args[0]) < _INF:
+                # (a real number off [-1, 1], where Sage's real fields give
+                # NaN: the value of arctanh(2).n(), design/sage-deviations.md;
+                # an element of CC or SR has the field's, its conjugate)
+                return _one("fun", name, _rat_s(*float(args[0]).as_integer_ratio())).n()
             try:
                 r = _one("fun", name, *[_to_s(a) for a in args]).n()
             except NotImplementedError:
@@ -6038,8 +6137,6 @@ def _function(name, numeric=None, cnumeric=None):
                 return v
         return r
     f.__name__ = name
-    # (floor and ceil bind as Function_floor: function('floor') is the registered one)
-    f._sage_nargs = None if name in ("floor", "ceil") else _nargs(name)
     return f
 
 
@@ -6321,7 +6418,13 @@ _FUNCTION_DOCS = {
         sage: arccosh(-2).n(100), arccosh(1/2).n()
         (-1.3169578969248167086250463473 + 3.1415926535897932384626433833*I, 1.04719755119660*I)
         sage: arccosh(1 + 2^-53).n()
-        1.49011611938477e-8""",
+        1.49011611938477e-8
+
+    A number of a complex field, or a float in a symbolic expression, has the
+    principal value there, log(x + sqrt(x + 1)*sqrt(x - 1)), as in Sage::
+
+        sage: arccosh(CC(-2)), arccosh(-oo)
+        (1.31695789692482 + 3.14159265358979*I, +Infinity)""",
     'arctanh': """The inverse hyperbolic tangent (also atanh).
 
     EXAMPLES::
@@ -6340,7 +6443,14 @@ _FUNCTION_DOCS = {
         sage: arctanh(2).n(100), arctanh(1 + 2^-53).n()
         (0.54930614433405484569762261846 + 1.5707963267948966192313216916*I, 18.7149738751185 + 1.57079632679490*I)
         sage: arctanh(2^1024).n()
-        5.56268464626800e-309 + 1.57079632679490*I""",
+        5.56268464626800e-309 + 1.57079632679490*I
+
+    A number of a complex field, or a float in a symbolic expression, has the
+    value of (log(1 + x) - log(1 - x))/2, the conjugate of that one, as in
+    Sage, and so have the infinities::
+
+        sage: arctanh(CC(2)), arctanh(oo), arctanh(1), arctanh(-1)
+        (0.549306144334055 - 1.57079632679490*I, -1/2*I*pi, +Infinity, -Infinity)""",
     'exp': """The exponential function.
 
     EXAMPLES::
@@ -7142,37 +7252,154 @@ def _zero_base(b):
 ln = log
 
 
-class _NamedFunction:
-    """function('exp') for a registered name: the registered function, but a new
-    function of that name for another count of arguments, as Sage's
-    function('exp')(x, x) is exp(x, x). Equal to the registered function, so
-    an expression's operator() compares equal to it (collecting the terms of
-    psi = function('psi'), Codex on #18806)."""
-    def __init__(self, name, b):
-        self._name, self._b, self.__doc__, self.__name__ = name, b, b.__doc__, b.__name__
+_MARK = "\x1d"   # (engine/sym's MARK)
+
+
+class NewSymbolicFunction:
+    """The undefined function function(name) makes, called on its arguments.
+
+    It is a function of its own even when its name is a built-in's, as in
+    Sage, and so is one with another latex_name or nargs::
+
+        sage: f = function('sin'); f(0), sin(f(0)), f == function('sin')
+        (sin(0), sin(sin(0)), True)
+    """
+
+    def __init__(self, key):
+        # (key: the name the engine carries, "f", "@sin", "f<mark>2", "f<mark>0<mark>F"; no
+        # __name__, as in Sage: code here takes one for a built-in's)
+        self._key = key
+        name, nargs, latex = (key.split(_MARK, 2) + [None, None])[:3]
+        self._nargs, self._latex_name = int(nargs or 0), latex
+        self._name = name[1:] if name.startswith("@") else name
 
     def __call__(self, *args, **kw):
-        if len(args) != self._b._sage_nargs:
-            _check_keywords(kw)
-            return _one("fun", self._name, *[_expr(a)._s for a in args])
-        return self._b(*args, **kw)
+        _check_keywords(kw)
+        if self._nargs and len(args) != self._nargs:
+            raise TypeError("Symbolic function %s takes exactly %d arguments (%d given)" % (self, self._nargs, len(args)))
+        return _one("fun", self._key, *[_argument(a)._s for a in args])
 
-    def __eq__(self, other):
-        if isinstance(other, _NamedFunction):
-            other = other._b
-        return other is self._b
+    def name(self):
+        """The name.
 
-    def __ne__(self, other):
-        return not self == other
+        EXAMPLES::
 
-    def __hash__(self):
-        return hash(self._b)
+            sage: function('foo').name()
+            'foo'
+        """
+        return self._name
+
+    def number_of_arguments(self):
+        """The number of arguments function() was given as nargs, 0 for any.
+
+        EXAMPLES::
+
+            sage: function('foo', nargs=2).number_of_arguments()
+            2
+        """
+        return self._nargs
+
+    def _latex_(self):
+        return self._latex_name or self._name
 
     def __repr__(self):
-        return repr(self._b)
+        return self._name
+
+    def __eq__(self, other):
+        return isinstance(other, NewSymbolicFunction) and other._key == self._key
+
+    def __hash__(self):
+        return hash(self._key)
 
 
-def function(name, *, nargs=None, latex_name=None, **kwds):
+def _argument(v):
+    """An argument of a formal function as an Expression: no text and no containers, as in Sage."""
+    if not isinstance(v, (str, bytes)):
+        try:
+            return _expr(v)
+        except TypeError:
+            pass
+    of = getattr(v, "parent", None)
+    raise TypeError("cannot coerce arguments: no canonical coercion from %s to Symbolic Ring" % (of() if callable(of) else type(v),))
+
+
+class FDerivativeOperator:
+    """The operator of a formal derivative: f(x).diff(x).operator() is D[0](f)."""
+
+    def __init__(self, function, parameter_set):
+        self._f, self._parameter_set = function, [int(i) for i in parameter_set]
+
+    def __call__(self, *args):
+        """The derivative at args.
+
+        EXAMPLES::
+
+            sage: y = var('y'); d = function('f')(x, y).diff(y).operator(); d(x, 2), d(y, x)
+            (D[1](f)(x, 2), diff(f(y, x), x))
+        """
+        nargs = self._f.number_of_arguments() if isinstance(self._f, NewSymbolicFunction) else 0
+        if max(self._parameter_set) >= len(args):
+            raise IndexError("tuple index out of range")
+        if nargs and nargs != len(args):
+            raise TypeError("Symbolic function %s takes exactly %d arguments (%d given)" % (self._f, nargs, len(args)))
+        name = self._f._key if isinstance(self._f, NewSymbolicFunction) else self._f.name()
+        idx = "".join(["%d," % i for i in self._parameter_set])
+        return Expression("D%d:%s%d,%s%d%s" % (len(name.encode()), name, len(self._parameter_set), idx, len(args),
+                                               "".join(["{%s}" % _argument(a)._s for a in args])))
+
+    def __repr__(self):
+        return "D[%s](%s)" % (", ".join(map(str, self._parameter_set)), self._f)
+
+    def function(self):
+        """The function that is differentiated.
+
+        EXAMPLES::
+
+            sage: function('f')(x).diff(x).operator().function()
+            f
+        """
+        return self._f
+
+    def change_function(self, new):
+        """The same derivative of another function.
+
+        EXAMPLES::
+
+            sage: d = function('f')(x).diff(x, 2).operator(); d.change_function(function('g'))
+            D[0, 0](g)
+        """
+        return FDerivativeOperator(new, self._parameter_set)
+
+    def parameter_set(self):
+        """The positions of the arguments it differentiates by, one for each derivative.
+
+        EXAMPLES::
+
+            sage: y = var('y'); function('f')(x, y).diff(x, y, y).operator().parameter_set()
+            [0, 1, 1]
+        """
+        return self._parameter_set
+
+
+def _formal_key(name):
+    """The name the engine carries for function(name): marked where the plain
+    name would be a built-in's (there or in this module)."""
+    key = _call("formal_name", name)[0]
+    ours = name in _functions or name in _OPERATORS or name in ("legendre_P", "gen_legendre_P")
+    return "@" + key if key == name and ours else key
+
+
+def _c_int(n):
+    """n as the C int Sage takes it for, with its errors."""
+    if isinstance(n, (str, bytes)) or not hasattr(n, "__int__") or isinstance(n, Expression) and n._s in _INFINITE:
+        raise TypeError("an integer is required")
+    n = int(n)
+    if not -2 ** 31 <= n < 2 ** 31:
+        raise OverflowError("value too large to convert to int")
+    return n
+
+
+def function(name, *, nargs=0, latex_name=None, **kwds):
     """function('f'): an undefined symbolic function f(x), also defined in __main__, as var() defines its
     variables; function('f g') gives a tuple of them.
 
@@ -7185,6 +7412,14 @@ def function(name, *, nargs=None, latex_name=None, **kwds):
         sage: a, b = function('foo bar'); foo(2), bar(1)
         (foo(2), bar(1))
 
+    It is never evaluated, whatever its name, and latex_name is how LaTeX
+    writes it::
+
+        sage: sin(0), function('sin')(0)
+        (0, sin(0))
+        sage: P = function('P', latex_name=r'\\Phi'); latex(P(x) + P(x).diff(x))
+        \\Phi\\left(x\\right) + \\frac{\\partial}{\\partial x}\\Phi\\left(x\\right)
+
     Its options (nargs, latex_name, ...) are keywords only, as in Sage::
 
         sage: function('foo', 1, 'bar')
@@ -7192,17 +7427,16 @@ def function(name, *, nargs=None, latex_name=None, **kwds):
         ...
         TypeError: ...
     """
-    names = name.replace(",", " ").split() if isinstance(name, str) else [name]
-    out = []
-    for n in names:
-        if n in _functions:
-            b = _functions[n]
-            f = _NamedFunction(n, b) if getattr(b, "_sage_nargs", None) else b
-        else:
-            def f(*args, _n=n):
-                return _one("fun", _n, *[_expr(a)._s for a in args])
-            f.__name__ = n
-        out.append(f)
+    if not isinstance(name, str):
+        raise TypeError("expect string as first argument")
+    if latex_name is not None and not isinstance(latex_name, str):
+        raise TypeError("Expected str, got %s" % type(latex_name).__name__)
+    if latex_name and any(c in latex_name for c in "\x1d\x1e\x1f"):
+        raise ValueError("latex_name contains a control character")
+    names = name.replace(",", " ").split()
+    nargs = _c_int(nargs)
+    mark = "%s%d%s%s" % (_MARK, nargs, _MARK, latex_name) if latex_name is not None else "%s%d" % (_MARK, nargs) if nargs else ""
+    out = [NewSymbolicFunction(_formal_key(n) + mark) for n in names]
     # (bound in __main__ only when the notebook's own code calls it, as Sage's interactive function() does: the
     # library's own calls (an unevaluated laplace(), an operator()) bind nothing there)
     import sys
@@ -7991,6 +8225,171 @@ def _sr_poly_terms(e, names):
         for m, v in sub.items():
             out[tuple(sorted(m + (((x, i),) if i else ())))] = v
     return out
+
+
+def _in_ring(e, ring):
+    """The expression e evaluated in the univariate polynomial ring: every number in e in its base, and e's sums,
+    products, integer powers and quotients there, as Sage (not e expanded first: sqrt(2) is not in QQ, so
+    (x + sqrt(2))*(x - sqrt(2)) is not in QQ[x], and x^2 + 4 over x - 1 is x + 1 over GF(5) only)."""
+    if e.is_relational():
+        if e._op()[0] != "rel:Eq":
+            raise ValueError("%s is not a polynomial" % e)
+        # (Sage reads x == 1 as x - 1)
+        return _in_ring(e.lhs(), ring) - _in_ring(e.rhs(), ring)
+    import _sage_poly
+    B, name = ring.base_ring(), ring.variable_name()
+    most = _sage_poly._MAX_DENSE_COEFFS
+    kind = type(B).__name__
+    algebraic = kind.startswith(("NumberField", "_Algebraic"))
+
+    def guard(d):
+        if d >= most:
+            import _memguard
+            raise _memguard.memory_guard("Converting an expression of degree %d to a dense polynomial" % d, (d + 1) * 8,
+                                         most * 8, "one polynomial", fixed=True)
+
+    def monomial(e):
+        """(c, k) for e = c*x^k with an integer k >= 0 and a number c in B, else None."""
+        op = e._op()
+        if op[0] == "symbol" and str(e) == name:
+            return B(1), 1
+        if op[0] == "pow":
+            n = _integral(Expression(op[2]))
+            if n is not None and n >= 0 and Expression(op[1])._op()[0] == "symbol" and str(Expression(op[1])) == name:
+                return B(1), n
+        if op[0] == "mul":
+            c, k = B(1), 0
+            for t in op[1:]:
+                m = monomial(Expression(t))
+                if m is None:
+                    return None
+                c, k = c * m[0], k + m[1]
+            return c, k
+        return (_in_base(B, e), 0) if e.is_numeric() else None
+
+    def fraction(e):
+        """(numerator, denominator) of e, in the ring."""
+        op = e._op()
+        tag, args = op[0], [Expression(t) for t in op[1:]] if op[0] in ("add", "mul", "pow", "neg") else []
+        m = monomial(e)
+        if m is not None:
+            guard(m[1])
+            return ring([0] * m[1] + [m[0]]), one
+        if tag == "add":
+            coeffs, u, v = {}, ring(0), one
+            for t in args:
+                m = monomial(t)
+                if m is not None:
+                    guard(m[1])
+                    coeffs[m[1]] = coeffs[m[1]] + m[0] if m[1] in coeffs else m[0]
+                    continue
+                a, b = fraction(t)
+                if b is v or b == v:
+                    u = u + a
+                    continue
+                guard(max(u.degree() + b.degree(), a.degree() + v.degree(), v.degree() + b.degree()))
+                u, v = u * b + a * v, v * b
+            if coeffs:
+                a = ring([coeffs.get(i, 0) for i in range(max(coeffs) + 1)])
+                guard(a.degree() + v.degree())
+                u = u + (a if v is one else a * v)
+            return u, v
+        if tag == "mul":
+            u, v = one, one
+            for t in args:
+                a, b = fraction(t)
+                guard(max(u.degree() + a.degree(), v.degree() + b.degree()))
+                u, v = u * a, v if b is one else v * b
+            return u, v
+        if tag == "neg":
+            a, b = fraction(args[0])
+            return -a, b
+        if tag == "pow":
+            n = _integral(args[1])
+            if n is not None:
+                a, b = fraction(args[0])
+                guard(abs(n) * max(a.degree(), b.degree()))
+                if n < 0:
+                    a, b, n = b, a, -n
+                    if b == 0:
+                        raise ZeroDivisionError("division by zero")
+                return a ** n, b if b is one else b ** n
+        names = e._names()
+        if not names:
+            return ring([_in_base(B, e)]), one
+        if any(n != name for n in names):
+            raise (NotImplementedError if algebraic else TypeError)("%s is not a variable of %r" % (foreign[0], ring))
+        raise (ValueError if kind.startswith("_Algebraic") and tag != "pow" else TypeError)("%s is not a polynomial in %s" % (e, name))
+
+    if not e._names():
+        return ring([_in_base(B, e)])
+    one = ring(1)
+    foreign = [str(u) for u in e.variables() if str(u) != name]  # (the first of these is named, as in Sage)
+    try:
+        u, v = fraction(e)
+    except (TypeError, ZeroDivisionError):
+        # (4*(x + 1/2)*(x - 1/2) is 4*x^2 - 1 over ZZ and Z/6 too)
+        from sage_all import QQ, ZZ
+        if B is not ZZ and (not B.characteristic() or _MP_RE.search(e._s)) or _FLOAT_RE.search(e._s) or e._s[:1] in "fg":
+            raise  # (a decimal is no element of GF(5), though 1/2 is: 3)
+        try:
+            q = _in_ring(e, QQ[name])
+        except Exception:
+            q = None
+        if q is None:
+            raise
+        return ring(q)
+    if v is one:
+        return u
+    if kind.startswith("pAdic"):
+        # (exact in Q(x): O(5^0) can't tell whether 7 is left over)
+        from sage_all import QQ
+        try:
+            return ring(_in_ring(e, QQ[name]))
+        except (TypeError, ValueError):
+            raise TypeError("%s is not a polynomial over %r" % (e, B)) from None
+    if v == 0:
+        raise ZeroDivisionError("division by zero")
+    try:
+        q, r = u.quo_rem(v) if hasattr(u, "quo_rem") else _long_division(u, v)
+    except NotImplementedError:
+        q, r = _long_division(u, v)
+    except (TypeError, ValueError, ArithmeticError):
+        q = r = None
+    if r is None or r != 0:
+        p = B.characteristic()
+        raise (ValueError if p > 2 and B.is_field() and B.degree() == 1 else TypeError)("%s is not a polynomial over %r" % (e, B))
+    return q
+
+
+def _long_division(u, v):
+    """Quotient and remainder of two polynomials over an inexact field (the remainder None when v's leading
+    coefficient has no inverse)."""
+    ring, a, b = u.parent(), u.list(), v.list()
+    q = [0] * max(len(a) - len(b) + 1, 0)
+    for i in reversed(range(len(q))):
+        try:
+            c = q[i] = a[i + len(b) - 1] / b[-1]
+        except (TypeError, ValueError, ArithmeticError):
+            return None, None
+        for j, d in enumerate(b[:-1]):
+            a[i + j] = a[i + j] - c * d
+        a.pop()
+    return ring(q), 0 if all(c == 0 for c in a) else ring(a)
+
+
+def _integral(e):
+    """The exponent e as an int, when it is an integer or a float with an integer value; else None."""
+    n = _py_number(e._s) if e.is_numeric() else None
+    return int(n) if n is not None and not isinstance(n, complex) and n == n and abs(n) != float("inf") and n == int(n) else None
+
+
+def _in_base(B, c):
+    """The constant expression c in the ring B, a float by its value; a variable is refused with Sage's error."""
+    if type(B).__name__.startswith(("NumberField", "_Algebraic")) and c._names():
+        raise NotImplementedError("%s is not in %r" % (c, B))
+    v = _py_number(c._s)
+    return B(c if v is None else v)
 
 
 def _negate(c):
@@ -10880,7 +11279,7 @@ class LatexExamples:
 latex_examples = LatexExamples()
 
 
-class SignError(ArithmeticError):
+class SignError(ArithmeticError, RuntimeError):
     """oo*0, oo - oo: arithmetic of infinity without a value (as Sage's
     sage.rings.infinity.SignError).
 

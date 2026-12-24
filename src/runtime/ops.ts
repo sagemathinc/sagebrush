@@ -3208,24 +3208,24 @@ export function seqIndexRaw(i: any, what: string): number {
   let j: number;
   if (typeof i === "number" && isInt(i)) j = i;
   else if (typeof i === "boolean") j = +i;
-  else if (typeof i === "bigint") j = i < 0n ? -Infinity : Infinity;
+  else if (typeof i === "bigint") j = hugeIndex(i, i, what);
   else if (i instanceof PrimBox && typeOf(i).$mro.includes(T.int) && shimName(i, "int") === null) {
     // (an int subclass: its own value, as O.index)
     const v = i.$v;
-    j = typeof v === "bigint" ? (v < 0n ? -Infinity : Infinity) : v;
+    j = typeof v === "bigint" ? hugeIndex(v, i, what) : v;
   } else {
     const f = special(i, "__index__");
     if (f === undefined) raise(T.TypeError, what === "string" ? `string indices must be integers, not '${typeName(i)}'` : `${what} indices must be integers or slices, not ${typeName(i)}`);
     const r = intResult("__index__", f(i));
-    j = typeof r === "bigint" ? (r < 0n ? -Infinity : Infinity) : r;
+    j = typeof r === "bigint" ? hugeIndex(r, i, what) : r;
   }
-  // (past Py_ssize_t's 2**63 - 1, or this side of it where no sequence reaches)
-  if ((j === Infinity || j === -Infinity) && pastSsize(i)) raise(T.IndexError, `cannot fit '${typeName(i)}' into an index-sized integer`);
   return j;
 }
-function pastSsize(i: any): boolean {
-  const v = BigInt(index(i));
-  return v > 9223372036854775807n || v < -9223372036854775808n;
+// (an index past 2^53: out of any sequence's range; past a C ssize_t CPython's PyNumber_AsSsize_t refuses it first, by
+// its type's name, but for a range's, which takes any int)
+function hugeIndex(v: bigint, i: any, what: string): number {
+  if ((v > 9223372036854775807n || v < -9223372036854775808n) && what !== "range object") raise(T.IndexError, `cannot fit '${typeName(i)}' into an index-sized integer`);
+  return v < 0n ? -Infinity : Infinity;
 }
 
 function strGetitemPairs(o: string, p: SP.Pos, k: any): string {

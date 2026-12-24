@@ -161,7 +161,9 @@ export const LATEX_LAZY_CAPS = {
   // (72,448 / 24,788: Dec 23 2026, #9987 Delegate: why it's missing, the remembered choice in the Allow dialog, titles cut
   //  on whole characters (Intl.Segmenter where available) and the pinned Allow and Cancel; measured on a fresh build of the
   //  head merged with master 54f4079c with bun 1.4.4: 72,384 / 24,724, + 64; was 71,996 / 24,576)
-  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 72448, gzip: 24788 },
+  // (72,715 / 24,876: Dec 24 2026, a page kept by the browser as another opens: its pairing let go of as it's left and
+  //  taken again as it's shown (agent-pair.ts, agent-ui.ts). Measured on master bb263dc0 with it: 72,651 / 24,812, + 64)
+  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 72715, gzip: 24876 },
   // (the agent tools' work: web/latex/tools.ts, latex_check's report and latex_render's pictures, on an agent's first call)
   // (16,546 / 6,950: Nov 11 2026: latex_build's own code (build.ts, the
   //  engine driven from a snapshot, and the pages' fit) here, out of the eager group, its shared rules handed in by the
@@ -241,8 +243,8 @@ export const LATEX_LAZY_CAPS = {
   //  measured + 64)
   //  71,293 / 26,959: Dec 23, turned and stretched nodes, where pos= lies on a path, xcolor's cmyk olive; a node's text
   //  measured and LaTeX's picture environment, moved here from the main group (71,229 / 26,895 measured + 64)
-  //  Dec 23: rounded corners (71,885 / 27,108 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 71949, gzip: 27172 },
+  //  Dec 23: rounded corners, styles with their own tips (74,531 / 28,420 measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 74595, gzip: 28484 },
   // (journal classes' front matter: engine/frontmatter.mjs, the worker's, fetched when a document's class is revtex,
   //  aastex or elsarticle; lazy: an article never pays for it. 8,972 / 3,498: Dec 18 2026, the review's third round:
   //  8,908 / 3,434 measured with bun 1.4.4 + 64 (the review's measurements have equalled these))
@@ -262,7 +264,15 @@ export const LATEX_LAZY_CAPS = {
   //  OT1/T1/OML letters and digits; the slots' parsing, classes, series and shapes here, not in the main group): 4,372 / 1,961 measured + 64)
   //  5,390 / 2,374: Dec 20, Codex round 2 (an OT1 \mathalpha letter in a math alphabet's argument made the bare letter
   //  the alphabet draws): 5,326 / 2,310 measured + 64 (the shipped build, Bun 1.4.4; gzip by Node's zlib, as the budget test)
-  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 5390, gzip: 2374 },
+  //  7,243 / 2,844: Dec 18, the physics package's commands, \textsc, \nicefrac, \uppercase of letters and an alphabet
+  //  in another (latex-math PR 2): 7,179 / 2,780 measured + 64)
+  //  7,571 / 2,976: Dec 18, Codex round 1 on #18132 (bounded nesting, a document's own alphabet, siunitx's \qty{..},
+  //  the starred forms): 7,507 / 2,912 measured + 64)
+  //  7,663 / 3,021: Dec 18, Codex round 2 on #18132 (siunitx's \qty[options]{..}; \nicefrac's font): 7,599 / 2,957
+  //  measured + 64)
+  //  7,663 / 3,034: Dec 22, the physics fix-ups re-measured: 7,599 / 2,970 measured + 64, Node's gzip)
+  //  9,694 / 3,879: Dec 24, both together (the document's symbols and the physics fix-ups): 9,630 / 3,815 measured + 64)
+  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 9694, gzip: 3879 },
   // (geometry's options read into the document's page: engine/geometry.mjs, the worker's, fetched when a document loads
   //  geometry (#19956, moved out of the main group). 4,562 / 2,019: Dec 20 2026,
   //  4,498 raw (bun 1.4.5 build) / 1,955 gzip (Node v26 zlib, level 9) measured + 64)
