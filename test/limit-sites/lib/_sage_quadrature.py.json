@@ -9,7 +9,7 @@
   "owner": "Sage numerics",
   "reason": "The subdivision count and convergence thresholds are quadrature parameters."
  },
- "lib/_sage_quadrature.py :: _adaptive :: if not extrapolate and limit > 1 and math.isinf(area): #0": {
+ "lib/_sage_quadrature.py :: _adaptive :: if not extrapolate and limit > 1 and not math.isfinite(area): #0": {
   "class": "none",
   "owner": "Sage numerics",
   "reason": "Quadrature arguments, their reference types and convergence tests."

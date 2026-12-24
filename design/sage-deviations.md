@@ -712,6 +712,12 @@ Ruling: December 22, 2026 (Sagebrush may be better than Sage). Pinned by `test/s
 | `codes.BCHCode(F, 8, 2, primitive_root=a) == codes.BCHCode(F, 8, 3, primitive_root=a)` over `F.<a> = GF(9)` | `True` | `False` | Their dimensions are 7 and 6, in Sage too |
 | `R.vector_form_of_matrix(matrix(F, 1, 0)).base_ring()` for a rank metric code `R` over `F = GF(4, 'a')` | `Integer Ring` | `Finite Field in a of size 2^2` | The vector is in $F^0$, over $F$, as it is over $F$ for every matrix with columns |
 | `(RR(-2)^RR(0.5)).imag().sign_mantissa_exponent()` | `(1, 6369051672525772, -52)` | `(1, 6369051672525773, -52)` | $\sqrt 2 \cdot 2^{52} = 6369051672525772.5\ldots$, so the second is nearer; Sage's own `RR(2).sqrt()` has it |
+| `assume(a == 0); integral(exp(a*x), x)` | `e^(a*x)/a` | `x` | Under the assumption the integrand is 1, and Sage's answer divides by 0 (`cos(a*x)` too) |
+| `assume(a == b); integral(1/((x - a)*(x - b)), x)` | `log(-a + x)/(a - b) - log(-b + x)/(a - b)` | `1/(b - x)` | The integrand is $1/(x-b)^2$ there, and Sage's answer divides by 0 |
+| `f(x) = x^2; f.integral(x, a=0, b=1)` | `TypeError` | `1/3` | Sage takes both bounds by keyword for `(x^2).integral(x, a=0, b=1)`, and by position for `f` |
+| `N(integral(1/sqrt(sin(x)), x, 0, 1))` | `2.0348052978696725` | `2.0348053192075...` | $\int_0^1 dx/\sqrt{\sin x} = 2.03480531920757\ldots$; one adaptive rule loses digits at a singular end |
+| `N(integral(1/(1 + (x - 1000)^4)/(1 + log(x)), x, 1, oo))` | `2.2344166484561563e-09` | `0.28091937172...` | The peak at 1000 has area $\pi/\sqrt 2/(1 + \log 1000) \approx 0.281$; one adaptive rule passes over it |
+| `N(integrate(exp(-x^2)*log(x), x, 4, oo))` | `1.9333882383505243e-08` | `1.93338823005500...e-08` | The integral is $1.933388230055007\ldots \cdot 10^{-8}$; one adaptive rule on the half line stops after 8 digits |
 
 In one more case both answers are right: over `GF(9, 'a')` with modulus $x^2 + 1$, `multiplicative_generator()` is
 `2*a + 2` in Sage and `a + 1` in Sagebrush. Each has order 8, and a generator isn't unique.

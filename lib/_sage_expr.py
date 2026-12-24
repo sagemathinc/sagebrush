@@ -9022,6 +9022,13 @@ def integrate(f, *args, **kw):
         a
         log(x)
 
+    Without a closed form, N finds a narrow peak far from 0, of area
+    pi/sqrt(2)/(1 + log(1000)) here::
+
+        sage: v = N(integrate(1/(1 + (x - 1000)^4)/(1 + log(x)), x, 1, oo))  # sagebrush only
+        sage: abs(v - 0.280919371725) < 1e-9  # sagebrush only
+        True
+
     A derivative by a parameter goes under the integral sign::
 
         sage: var('y'); integrate(sqrt(1 + y*x^4 + x^7), x).diff(y)
@@ -9334,8 +9341,41 @@ def _integral_value(f, x, a, b, bits):
                         return CC(z) if z.imag else _real(z.real)
     # N returns a machine float even for explicit precision requests.
     # Unlike numerical_integral, it has no error channel for a failed run.
-    from _sage_quadrature import _integrate
-    return _integrate(_integrand(f, None), a, b, 1e-6, 1e-6, 87, 6, "qag", checked=True)
+    from _sage_quadrature import _integrate, _confirmed
+    g = _integrand(f, None)
+    if not callable(g):
+        if not _m.isfinite(b - a):
+            raise ValueError("Integral is divergent.")
+        return g * (b - a)
+    value = _integrate(g, a, b, 1e-6, 1e-6, 87, 6, "qag", checked=True)
+    return _confirmed(g, a, b, value, _special_points(f, x))
+
+
+def _special_points(f, x):
+    """Where f may have a narrow peak or a kink: the zeros of its linear
+    subexpressions and the vertices of its quadratic ones, as doubles."""
+    points, seen, todo = set(), set(), [f]
+    while todo:
+        t = todo.pop()
+        if t._s in seen or not t._names():
+            continue
+        seen.add(t._s)
+        op = t._op()
+        if op[0] == "symbol":
+            points.add(0.0)
+            continue
+        todo.extend(Expression(s) for s in op[1:])
+        if op[0] not in ("add", "mul", "pow"):
+            continue
+        d = t.diff(x)
+        if d._names():
+            t, d = d, d.diff(x)
+        if not d._names() and not d.is_trivial_zero():
+            try:
+                points.add(float(-t.subs({x: 0}) / d))
+            except (ArithmeticError, TypeError, ValueError):
+                pass
+    return sorted(p for p in points if _m.isfinite(p))
 
 
 def _quadratic_tail(rate, a, b, sine):

@@ -1,0 +1,61 @@
+both 1/3
+second 1/3
+variable 2
+tuple by name 1/3
+tuple of one 1/3*x^3
+method 1/3
+method 2 1/3
+parameter 1/2*y^3
+constant (10, 2*y)
+divergent ValueError
+vector (1/2, 1/3)
+vector method (1/2, 1/3)
+hold integrate(x^2, x, 0, 1)
+none 1/3*x^3
+positional (1/3, 1/3, 1/3, 1/3)
+algorithms [1/3*x^3, 1/3*x^3, 1/3*x^3]
+only a TypeError
+only b TypeError
+only a, method TypeError
+b is None TypeError
+a twice TypeError
+b twice TypeError
+tuple and bounds TypeError
+tuple of two TypeError
+tuple of four TypeError
+unknown keyword TypeError
+unknown keyword, method TypeError
+unknown keyword, vector TypeError
+unknown algorithm ValueError
+unknown algorithm, definite ValueError
+polynomial TypeError
+by a parameter integrate(diff(f(x, y), y), x)
+twice integrate(diff(f(x, y), y, y), x)
+mixed (diff(f(x, y), y), diff(f(x, y), y), f(x, y))
+absent (0, 0)
+factor 1/2*integrate(x^4/sqrt(x^7 + x^4*y + 1), x)
+chain y*integrate(x^4/sqrt(x^7 + x^4*y^2 + 1), x)
+binomial (diff(binomial(x, t), x), diff(binomial(x, t), t), diff(binomial(x, t), x, x), diff(binomial(x, t), x, t))
+binomial, chain (2*x*D[0](binomial)(x^2, t), 2*D[0](binomial)(2*x, x) + D[1](binomial)(2*x, x), D[1](binomial)(5, x))
+binomial, integer x - 1/2
+a == -1 (log(x), log(x + 1))
+-1 == a log(x)
+a == 1 log(x)
+a == 0 -1/x
+a == b True
+a == b == 0 x^(a + 1)/(a + 1) + x^(b + 1)/(b + 1)
+a limit 0
+a == 2 (1/2*a*x^2, x^(a + 1)/(a + 1), e^a/a - 1/a)
+sin(5x)^4 cos(x)^2 0.211757303656
+cos(6x)^4 sin(x)^2 0.0497130585267
+over a period 3/16*pi
+a phase 1/2*x*cos(b) - 1/4*sin(b + 2*x)
+0/0 [1.892166140734366, 2.114501750751457, 0.972770752471038]
+log(0) (-3.999594826341035, (-1.9997974131705174, nan))
+no value ((nan, nan), (nan, nan))
+off the midpoint (2.5514960471698775, 2.8327296588080727e-14)
+peak 1.5554357049
+singular end ['1.3110287771', '1.4021821053', '1.9177273103']
+smooth 1.0894294132
+tail 0.90640247706
+substituted 1.4807045216

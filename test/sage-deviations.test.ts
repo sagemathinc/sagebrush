@@ -204,3 +204,18 @@ test("characteristic 2, codes, and predicates Sage 10.10 doesn't decide", () => 
   assert.deepEqual(out, [...sagebrush, "True 7 6", "8", "True"]);
   assert.ok(sagebrush.every((l, i) => l !== sage[i]));
 });
+
+test("integrals at assumed values, bounds by keyword, and N past a singular end and a narrow peak", () => {
+  const src = [
+    "var('a b')",
+    "assume(a == 0); print(integral(exp(a*x), x), integral(cos(a*x), x)); forget()",
+    "assume(a == b); print(integral(1/((x - a)*(x - b)), x)); forget()",
+    "f(x) = x^2; print(f.integral(x, a=0, b=1))",
+    "print('%.12g' % N(integral(1/sqrt(sin(x)), x, 0, 1)))",
+    "print('%.8g' % N(integral(1/(1 + (x - 1000)^4)/(1 + log(x)), x, 1, oo)))",
+    "print('%.12g' % N(integrate(exp(-x^2)*log(x), x, 4, oo)))",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  // Sage 10.10: e^(a*x)/a sin(a*x)/a; log(-a + x)/(a - b) - log(-b + x)/(a - b); TypeError; 2.03480529787; 2.2344166e-09; 1.93338823835e-08
+  assert.deepEqual(out, ["x x", "1/(b - x)", "1/3", "2.03480531921", "0.28091937", "1.93338823006e-08"]);
+});

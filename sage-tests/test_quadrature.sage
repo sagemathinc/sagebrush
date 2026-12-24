@@ -143,4 +143,5 @@ row('tail cancellation', lambda: moment_value(integrate(exp(-x^2)*log(x), x, 9, 
                                              137, lambda v: 0 < v < 1e-35, digits=40))
 
 # Sage leaves this half-line integral unevaluated and returns a machine float.
-row('held Gaussian tail', lambda: N(integrate(exp(-x^2)*log(x), x, 4, oo), prec=100))
+# (8 digits: its later ones are not the integral's)
+row('held Gaussian tail', lambda: '%.8g' % N(integrate(exp(-x^2)*log(x), x, 4, oo), prec=100))
