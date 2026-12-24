@@ -5,7 +5,7 @@
 //
 // - A note's text may be an agent's: it's text, never markup, and what doesn't show in it is written out. What puts it in
 //   every agent's instructions (confirm, approve, pin) is pressed under the whole of it, by the person and not a script:
-//   it's shown as Markdown, and as it's written too where that says more than what is seen.
+//   it's shown as Markdown, and as it's written too where the two differ in anything.
 // - What is confirmed, approved or changed is the version that is read here: one that changed since is said, not done.
 // - Words being typed stay till they're kept or thrown away: through a change of the list, a save under way, the window
 //   closed (the note's line says that they wait) and the page loaded again: they're in the tab's storage, which has of a
@@ -35,16 +35,17 @@ const FIELDS = ["description", "body"] as const;
 /** a note's words as its computer keeps them */
 const kept = (f: (typeof FIELDS)[number], s: string) => (f === "body" ? s : s.replace(/\s+/g, " ")).trim();
 const SHOWN = 200, RECENT = 7 * 86_400_000;
-/** Whether Markdown says more than its drawing `e` shows: a tag or a character by its number, a formula (which can hold
- *  what isn't seen), or any word that isn't there (a comment, where a link leads). */
+/** Whether Markdown says anything but what its drawing `e` shows, character for character, spaces aside. Of what is
+ *  written only the marks of a heading, an item, bold and code may be missing there, each where it's drawn so; anything
+ *  else (a link's address, a comment, a formula, another number before an item) is a difference. */
 function saysMore(text: string, e: HTMLElement): boolean {
-  if (/<[a-z!/?]|&#?\w+;/i.test(text)) return true;
-  const seen = e.cloneNode(true) as HTMLElement;
-  for (const x of seen.querySelectorAll(".math, .katex")) x.remove();
-  const left = new Map<string, number>(), of = (s: string) => s.match(/[\p{L}\p{N}]+/gu) ?? [];
-  // (a list's numbers are drawn, not in its text)
-  for (const w of of(seen.textContent ?? "")) left.set(w, (left.get(w) ?? 0) + 1);
-  return of(text.replace(/^\s*\d+[.)]\s/gm, "")).some((w) => { const n = left.get(w) ?? 0; left.set(w, n - 1); return n < 1; });
+  const seen = e.cloneNode(true) as HTMLElement, bare = (s: string) => s.replace(/\s+/g, "");
+  for (const l of seen.querySelectorAll("ol, ul")) [...l.children].forEach((x, i) => x.prepend(l.tagName === "OL" ? `${((l as HTMLOListElement).start ?? 1) + i}.` : "\u2022"));
+  for (const x of seen.querySelectorAll("strong")) { x.prepend("\ue000"); x.append("\ue000"); }
+  for (const x of seen.querySelectorAll("code")) if (!x.closest("pre")) { x.prepend("\ue001"); x.append("\ue001"); }
+  for (const x of seen.querySelectorAll("h1, h2, h3, h4, h5, h6")) x.prepend("\ue002".repeat(Number(x.tagName[1])));
+  const said = text.split("\n").map((l) => l.replace(/^#{1,6}(?= )/, (m) => "\ue002".repeat(m.length)).replace(/^\s*[-*+](?= )/, "\u2022")).join("\n").replace(/\*\*/g, "\ue000").replace(/`/g, "\ue001");
+  return bare(seen.textContent ?? "") !== bare(said);
 }
 /** The first line of what was begun, to know it by. */
 const firstLine = (d: Words) => cut(written((d.description.trim() || d.body.trim()).split("\n")[0]).map((x) => x.text).join("") || "nothing yet", 60);
@@ -69,8 +70,8 @@ export function mountMemory(o: ViewOptions): View {
   function keep(key: string) {
     if (!memory.get(hostIn(key))) return;
     const d = drafts.get(key), all = stored();
-    // (of a note's change only the fields that aren't the note's own, or, while a save is under way, won't be once it's done)
-    const typed = (f: (typeof FIELDS)[number]) => d![f] !== d!.base![f] || (!!d!.sent && d![f] !== d!.sent[f]);
+    // (of a note's change only the fields that aren't the note's own, or, while a save is under way, won't be once it's done, or may not be, as no answer came)
+    const sent = d?.sent ?? d?.maybe, typed = (f: (typeof FIELDS)[number]) => d![f] !== d!.base![f] || (!!sent && d![f] !== sent[f]);
     const mine = !d ? null : key.startsWith("new ") ? (d.description.trim() || d.body.trim() ? { description: d.description, body: d.body, kind: d.kind, scope: d.scope, replaces: d.replaces } : null) : FIELDS.some(typed) ? { ...Object.fromEntries(FIELDS.filter(typed).map((f) => [f, d[f]])), v: d.v } : null;
     if (mine) all[key] = mine; else delete all[key];
     const text = JSON.stringify(all);
@@ -106,21 +107,23 @@ export function mountMemory(o: ViewOptions): View {
     if (!memory.get(host)) said = ""; else if ("ok" in r) said = await done(r.ok); else { said = /changed since it was shown/.test(r.no) ? "It was changed meanwhile, so nothing was done: read it as it is now, then press again." : r.no; if (r.unsure) void memory.load(host); }
     if (memory.get(host)?.log) void memory.log(host);
     draw();
+    return r;
   }
   const scopeWords = (h: Host, s: string) => (s === "global" ? "every host" : s === "host" ? h.name : s.startsWith("group:") ? `group ${s.slice(6)} on ${h.name}` : s);
   const who = (n: Note) => (n.untrusted ? "not written by its host" : n.author.by === "person" ? "you" : n.from ? `@${n.from}` : "an agent");
   const field = (label: string, input: HTMLElement) => el("label", "mem-field", {}, el("span", "", {}, label), input);
 
-  /** (a pin of these only puts them first in the list: agents are given them by other rules) */
-  const TOP = new Set(["brief", "handoff"]);
+  /** Whether a pin only puts a note first in the list, as agents are given it, or not, by another rule: a brief once it's
+   *  approved, what's about the person and their decisions once they're confirmed. */
+  const top = (n: Note) => n.kind === "brief" || n.kind === "handoff" || n.kind === "profile" || (n.kind === "decision" && n.provenance === "confirmed");
   /** What a pin does, by what the computer puts in its agents' instructions (host/src/memory/store.ts, standingPart). */
-  const pinned = (n: Note) => (n.kind === "brief" ? "It's at the top of this list now. Agents are given a brief once you approve it." : n.kind === "handoff" ? "It's at the top of this list now." : n.kind === "profile" && n.provenance !== "confirmed" ? "It's at the top of this list now. Agents are always given it once you confirm it." : "The agents it's for are always given it now, in their instructions, while there's room. Others they look up when they need them.");
+  const pinned = (n: Note) => (n.kind === "brief" ? "It's at the top of this list now. Agents are given a brief once you approve it." : n.kind === "profile" && n.provenance !== "confirmed" ? "It's at the top of this list now. Agents are always given it once you confirm it." : n.kind === "handoff" ? "It's at the top of this list now." : top(n) ? "It's at the top of this list now. Agents are always given it, as you confirmed it, while there's room." : "The agents it's for are always given it now, in their instructions, while there's room. Others they look up when they need them.");
 
   // ---- a note
-  function noteText(key: string, n: Note): Kid[] {
+  function noteText(key: string, n: Note, asks: boolean): HTMLElement[] {
     const e = el("div", "mem-md board-text", { tabIndex: 0, "data-scroll": `body ${key}`, "data-key": `body ${key}`, role: "region", "aria-label": "The note" });
     o.markdown(e, written(n.body).map((x) => x.text).join(""));
-    return [e, ...(n.author.by !== "person" && saysMore(n.body, e) ? [el("p", "mem-none", {}, "As it's written, which is what agents are given:"), el("div", "mem-text", { tabIndex: 0, "data-scroll": `source ${key}`, "data-key": `source ${key}`, role: "region", "aria-label": "The note as it's written" }, ...whole([["", n.body]]))] : [])];
+    return [e, ...((asks || n.author.by !== "person") && saysMore(n.body, e) ? [el("p", "mem-none", {}, "As it's written, which is what agents are given:"), el("div", "mem-text", { tabIndex: 0, "data-scroll": `source ${key}`, "data-key": `source ${key}`, role: "region", "aria-label": "The note as it's written" }, ...whole([["", n.body]]))] : [])];
   }
   function words(key: string, d: Draft): HTMLElement[] {
     const line = el("input", "", { type: "text", value: d.description, maxLength: 200, "data-key": `line ${key}` }), ed = writer(key, d), hidden = written(d.body).filter((x) => x.hidden).length;
@@ -163,23 +166,26 @@ export function mountMemory(o: ViewOptions): View {
   function beside(key: string, d: Draft, n: Note) {
     // (back after the page was loaded again; the note changed since: whether in those words isn't known, so both are shown)
     if (!d.base) for (const f of FIELDS) if (d[f] === undefined) d[f] = n[f]; else if (d.v !== undefined && d.v !== n.version && kept(f, d[f]) !== n[f]) d.theirs = { ...d.theirs, [f]: n[f] };
-    const base = (d.base ??= { description: n.description, body: n.body }), was = { ...base };
+    const first = !d.base, base = (d.base ??= { description: n.description, body: n.body }), was = { ...base }, sent = d.sent ?? d.maybe;
     for (const f of FIELDS) {
       if (n[f] === base[f]) continue;
       // (put back to the older words while a save is under way: typed, all the same)
-      if (d[f] === base[f] && (!d.sent || d.sent[f] === d[f])) d[f] = n[f];
+      if (d[f] === base[f] && (!sent || sent[f] === d[f])) d[f] = n[f];
       else if (kept(f, d[f]) === n[f]) delete d.theirs?.[f];
-      else if (!d.sent || kept(f, d.sent[f]) !== n[f]) d.theirs = { ...d.theirs, [f]: n[f] };
+      else if (!sent || kept(f, sent[f]) !== n[f]) d.theirs = { ...d.theirs, [f]: n[f] };
       base[f] = n[f];
     }
+    // (the note as it is after that save, or another's change: no more to wait for)
+    if (FIELDS.some((f) => base[f] !== was[f])) d.maybe = undefined;
     // (the version stays the older one while both are shown: loaded again, the page shows both again)
     if (d.v !== n.version && !d.sent && !FIELDS.some((f) => d.theirs?.[f] !== undefined)) { d.v = n.version; keep(key); }
     // (a field that's the note's own again isn't kept as typed)
-    else if (FIELDS.some((f) => base[f] !== was[f])) keep(key);
+    else if (first || FIELDS.some((f) => base[f] !== was[f])) keep(key);
   }
-  const differs = (d: Draft, n: Note) => FIELDS.some((f) => kept(f, d[f]) !== n[f]);
+  const changes = (f: (typeof FIELDS)[number], d: Draft, n: Note) => kept(f, d[f]) !== n[f] || (!!d.maybe && kept(f, d[f]) !== kept(f, d.maybe[f]));
+  const differs = (d: Draft, n: Note) => FIELDS.some((f) => changes(f, d, n));
   /** What a note's line says beside its words. */
-  const facts = (h: Host, n: Note, mine: boolean) => [mine && "your change isn't saved", n.pinned && (TOP.has(n.kind) ? "at the top" : "always given"), replaced(h, n) ? "replaced" : n.archived && "hidden from agents", memory.all().length > 1 && h.name, ago(n.updated)].filter(Boolean).join(" · ");
+  const facts = (h: Host, n: Note, mine: boolean) => [mine && "your change isn't saved", n.pinned && (top(n) ? "at the top" : current(h, n) && "always given"), replaced(h, n) ? "replaced" : n.archived && "hidden from agents", memory.all().length > 1 && h.name, ago(n.updated)].filter(Boolean).join(" · ");
   /** Whether a change of the person's to a note waits to be saved. */
   function yours(key: string, n: Note): boolean {
     const d = drafts.get(key);
@@ -191,7 +197,7 @@ export function mountMemory(o: ViewOptions): View {
     const sent = d.sent!, more = FIELDS.some((f) => d[f] !== sent[f]);
     for (const f of FIELDS) if (d[f] === sent[f]) d[f] = n[f];
     d.base = { description: n.description, body: n.body }; d.v = n.version;
-    d.sent = d.theirs = undefined;
+    d.sent = d.theirs = d.maybe = undefined;
     return !more;
   }
   function row(h: Host, n: Note): HTMLElement {
@@ -204,7 +210,7 @@ export function mountMemory(o: ViewOptions): View {
     if (d) {
       box.append(...words(key, d), el("div", "mem-acts", {},
         button("Save", `save ${key}`, () => {
-          const patch = Object.fromEntries(FIELDS.filter((f) => kept(f, d[f]) !== n[f]).map((f) => [f, d[f].trim()]));
+          const patch = Object.fromEntries(FIELDS.filter((f) => changes(f, d, n)).map((f) => [f, d[f].trim()]));
           if (!Object.keys(patch).length) { drafts.delete(key); keep(key); edits = ""; return draw(); }
           if (!d.description.trim()) { said = "Say it in one line first."; return draw(); }
           d.sent = { description: d.description, body: d.body };
@@ -215,7 +221,7 @@ export function mountMemory(o: ViewOptions): View {
             keep(key);
             if (all) { if (opened === key && edits === "note") edits = ""; } else return "Saved, but for what you typed since: save that too.";
             return `Saved.${r.warn ? ` ${r.warn[0].toUpperCase()}${r.warn.slice(1)}.` : ""}`;
-          }, n.version).finally(() => { d.sent = undefined; if (drafts.get(key) === d) keep(key); });
+          }, n.version).then((r) => { if (r && "no" in r && r.unsure) d.maybe = d.sent; }).finally(() => { d.sent = undefined; if (drafts.get(key) === d) keep(key); });
         }, "btn primary", { disabled: !h.on || busy.has(`save ${key}`) }),
         button("Cancel", `cancel ${key}`, () => { drafts.delete(key); keep(key); edits = ""; draw(); }, "btn", { disabled: busy.has(`save ${key}`) })));
       return el("div", "mem-open", {}, head, box);
@@ -228,15 +234,15 @@ export function mountMemory(o: ViewOptions): View {
       n.untrusted ? el("p", "", {}, `${h.name} didn't write this file: something else on it did. Agents don't take it as your word.`) : "",
       wait === "confirm" ? el("p", "", {}, ...(before && !before.superseded_by ? ["An agent wants this to replace “", cut(before.description, 100), "”. That one holds until you confirm this."] : ["An agent says you said this. Confirm it, and agents there follow it as your word."]).flatMap((x) => whole([["", x]]))) : wait === "approve" ? el("p", "", {}, n.approved ? "Its words changed since you approved it: agents aren't given it until you approve it as it is now." : "Agents aren't given this brief until you approve it as it is.") : "",
       hidden ? el("p", "", {}, "Characters in it that don't show are written out here, like U+202E.") : "",
-      ...(n.body ? noteText(key, n) : []),
+      ...(n.body ? noteText(key, n, !!wait) : []),
       el("div", "mem-facts", {}, ...whole([["", about]])),
       el("div", "mem-acts", {},
         wait === "confirm" && change("Confirm", { confirm: true }, "Confirmed: agents there follow it as your word.", "btn primary", true),
         wait === "approve" && change("Approve", { approve: true }, "Approved.", "btn primary", true),
         n.kind === "brief" && now && approvedNow(n) && change("Take back the approval", { approve: false }, "Agents aren't given it any more."),
         (now || mine) && button(mine ? "Continue editing" : "Edit", `edit ${key}`, () => { if (!drafts.has(key)) drafts.set(key, { description: n.description, body: n.body }); edits = "note"; draw(); win.find(`[data-key="line ${CSS.escape(key)}"]`)?.focus(); }, "btn", { disabled: !h.on }),
-        now && !n.untrusted && change(TOP.has(n.kind) ? (n.pinned ? "Not at the top" : "Keep at the top") : n.pinned ? "Don't always give" : "Always give to agents", { pinned: !n.pinned }, n.pinned ? (TOP.has(n.kind) ? "It's in its place by date again." : "Agents look it up when they need it, as the others.") : pinned(n), "btn", !n.pinned),
-        !n.superseded_by && change(n.archived ? "Show to agents again" : "Hide from agents", { archived: !n.archived }, n.archived ? "Agents see it again." : "Hidden: no agent sees it. It isn't deleted: tick “Also replaced and hidden” to find it.")));
+        now && !n.untrusted && change(top(n) ? (n.pinned ? "Not at the top" : "Keep at the top") : n.pinned ? "Don't always give" : "Always give to agents", { pinned: !n.pinned }, n.pinned ? (top(n) ? "It's in its place by date again." : "Agents look it up when they need it, as the others.") : pinned(n), "btn", !n.pinned),
+        !n.superseded_by && change(n.archived ? "Show to agents again" : "Hide from agents", { archived: !n.archived }, n.archived ? "Agents find it again." : "Hidden: agents aren't given it and don't find it. It isn't deleted: tick “Also replaced and hidden” to find it.")));
     return el("div", "mem-open", {}, head, box);
   }
 
@@ -324,8 +330,17 @@ export function mountMemory(o: ViewOptions): View {
   }
   /** The notes as a file of the person's own: a backup, or to take to another site. Everything of them, the replaced and
    *  hidden too, each with its host; `recent`: what was made or changed in the last week. */
-  function download(recent: boolean) {
-    const hosts = memory.all().filter((h) => !only || h.id === only), since = Date.now() - RECENT, not = hosts.filter((h) => !h.has).map((h) => h.name), old = hosts.filter((h) => h.has && (!h.on || h.failed)).map((h) => h.name);
+  async function download(recent: boolean) {
+    const which = () => memory.all().filter((h) => !only || h.id === only), what = recent ? "download recent" : "download all";
+    // (one whose notes are being read, as just after it was away: with those)
+    if (busy.has(what)) return;
+    const reading = which().filter((h) => h.reading);
+    if (reading.length) {
+      busy.add(what); said = `Reading ${reading.map((h) => h.name).join(", ")}…`; draw();
+      await Promise.race([Promise.all(reading.map((h) => memory.load(h.id))), new Promise((r) => setTimeout(r, 20_000))]);
+      busy.delete(what);
+    }
+    const all = which(), not = all.filter((h) => !h.has).map((h) => h.name), hosts = all.filter((h) => h.has), since = Date.now() - RECENT, old = hosts.filter((h) => !h.on || h.failed || h.reading).map((h) => h.name);
     const notes = hosts.flatMap((h) => [...h.notes.values()].filter((n) => !recent || n.updated >= since).sort((a, b) => b.updated - a.updated).map(({ asApproved: _, ...n }) => ({ on: h.name, ...n })));
     const day = new Date(), two = (x: number) => String(x).padStart(2, "0"), name = `memory-${recent ? "recent-" : ""}${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}.json`;
     const stay = notes.filter((n) => n.private).length, missing = `${not.length ? ` Not in it, as their notes couldn't be read: ${not.join(", ")}.` : ""}${old.length ? ` As they last were: ${old.join(", ")}.` : ""}`;
