@@ -81,6 +81,7 @@ const LATEX_BUNDLES = [
   ["run-core.mjs", "sagebrush-latex-run.js"],
   ["share.ts", "sagebrush-latex-share.js"],
   ["engine/tables.mjs", "sagebrush-latex-tables.js"],
+  ["engine/lengths.mjs", "sagebrush-latex-lengths.js"],
   ["tools.ts", "sagebrush-latex-tools.js"],
   ["view.ts", "sagebrush-latex-view.js"],
   ["worker.ts", "sagebrush-latex-worker.js"],
@@ -559,7 +560,7 @@ if (LATEX) {
   // the agent tools' work, tools.ts, a third, fetched on an agent's first latex_check or latex_render; the presenter,
   // present.ts, a fourth, fetched when Present is pressed; and beamer's code, engine/beamer.mjs, the worker's, fetched
   // when a document first needs it: the class beamer, or an overlay command; TikZ's drawing, engine/figures.mjs, the worker's too,
-  // fetched when a document has a tikzpicture; the tables', engine/tables.mjs, when it has a table; algorithms.mjs on a pseudocode or algorithm package; exam.mjs for the exam class; the math fix-ups,
+  // fetched when a document has a tikzpicture; the tables', engine/tables.mjs, when it has a table; the lengths', engine/lengths.mjs, when it has lengths of its own; algorithms.mjs on a pseudocode or algorithm package; exam.mjs for the exam class; the math fix-ups,
   // engine/mathfix.mjs, when it has a formula KaTeX can't draw as written; PythonTeX's results pass,
   // engine/pythontex.mjs, the worker's too, fetched when a document has a PythonTeX result to read back; a .bib's
   // reading, bib.ts, the worker's too, fetched when a document has a .bib read)
