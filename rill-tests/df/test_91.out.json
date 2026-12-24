@@ -55,7 +55,7 @@
    "stdout": "  g  y\n1 a  7\n2 b 14\n  g  y\n1 a  7\n2 b 14\n"
   },
   {
-   "id": "subset-without-data-by-strings-refused",
+   "id": "subset-without-data-by-strings",
    "status": 1,
    "stderr": "Error: no rows to aggregate\nExecution halted\n",
    "stdout": ""
@@ -125,6 +125,72 @@
    "status": 0,
    "stderr": "",
    "stdout": "  c        x\n1 4 26.66364\n2 6 19.74286\n3 8 15.10000\n"
+  },
+  {
+   "id": "subset-strings-and-variables-from-elsewhere",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 1 1\nsubscript out of bounds \n  g y w\n1 1 1 1\n  g y\n1 1 1\n2 2 4\n  g y\n1 2 4\n  g y\n1 1 1\n2 2 3\n  g y\n1 1 5\n"
+  },
+  {
+   "id": "subset-strings-without-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 1 1\n2 2 6\n  g q y\n1 1 2 2\n  g y\n1 2 3\n"
+  },
+  {
+   "id": "subset-before-na-action",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 1 1\nsubset \nobject 'nosuch' not found \nna.action \nvariable lengths differ (found for 'g') \ninvalid subscript type 'builtin' \n  g y\n1 1 1\n2 2 3\n"
+  },
+  {
+   "id": "names-of-the-response-for-fun",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g    y\n1 1 a, c\n2 2    d\n  h k.p k.q\n1 1   3   1\n2 2   2   7\n  h k.q k.p\n1 1   1   3\n2 2   2   7\n  h k.q k.p\n1 1   1   3\n2 2   2   7\n  h k.p k.q\n1 1   3   4\n2 2   2   9\n  h k.1 k.2\n1 1   1   3\n2 2   2   7\n  h k\n1 1 1\n2 2 2\n  h   k.p   k.q\n1 1 FALSE FALSE\n2 2 FALSE FALSE\n  h k\n1 1 4\n2 2 9\n  h k.1 k.2\n1 1   p   p\n2 2   r   r\n  w s.u s.v\n1 1   1   2\n  w s.u s.v\n1 1   X  YY\n  w   l.i   l.j\n1 1  TRUE FALSE\n'data.frame':\t2 obs. of  2 variables:\n $ h: num  1 2\n $ k: int [1:2, 1:2] 3 2 1 7\n  ..- attr(*, \"dimnames\")=List of 2\n  .. ..$ : NULL\n  .. ..$ : chr [1:2] \"p\" \"q\"\n  h k.1 k.2\n1 1   3   1\n2 2   2   7\n"
+  },
+  {
+   "id": "names-of-the-response-dropped",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g    y    g\n1 1 NULL NULL\n2 2 NULL NULL\n  g    y    z\n1 1 TRUE TRUE\n2 2 TRUE TRUE\n  Group.1    x\n1       1 NULL\n2       2 NULL\n  g    y\n1 1 NULL\n2 2 NULL\n  g    y\n1 1 1, 2\n2 2    3\n"
+  },
+  {
+   "id": "subset-with-the-formula-anywhere",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 1 2\n2 2 7\n  g y\n1 1 2\n2 2 7\n  g y z\n1 1 2 2\n2 2 7 7\n  g y\n1 1 3\n2 2 7\n"
+  },
+  {
+   "id": "by-a-formula-and-a-subset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "..1 used in an incorrect context, no ... to look in \n..3 used in an incorrect context, no ... to look in \n..1 used in an incorrect context, no ... to look in \nobject 'nosuch' not found \n  g y\n1 1 2\n  g y\n1 1 2\n  g y\n1 1 5\n  g y\n1 1 5\nobject 'y' not found \n..1 used in an incorrect context, no ... to look in \n"
+  },
+  {
+   "id": "by-a-formula-and-a-subset-uncaught",
+   "status": 1,
+   "stderr": "Error: ..1 used in an incorrect context, no ... to look in\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "subset-of-large-numbers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 1 1\nno rows to aggregate \n  g y\n1 1 3\n2 2 3\n  g y\n1 1 2\n2 2 3\nonly 0's may be mixed with negative subscripts \nonly 0's may be mixed with negative subscripts \n  g y\n1 1 2\n  g y\n1 1 3\n  g y\n1 1 3\n2 2 3\nno rows to aggregate \n"
+  },
+  {
+   "id": "subset-of-large-numbers-and-several-variables-refused",
+   "status": 0,
+   "stderr": "Warning message:\nNAs introduced by coercion to integer range \n",
+   "stdout": "  g y z\n1 1 1 1\n"
+  },
+  {
+   "id": "subset-by-a-part-of-a-response-name-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  c(1, 1) y\n1       1 1\n"
   }
  ],
  "file": "rill-tests/df/test_91.R",

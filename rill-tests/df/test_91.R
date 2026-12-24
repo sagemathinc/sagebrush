@@ -39,7 +39,7 @@ f <- function(d) { s <- c(FALSE, FALSE, TRUE, TRUE); aggregate(F, d, sum, subset
 f <- function(F, d) aggregate(F, d, sum, subset = y > 1 & g != "a"); f(y ~ g, data.frame(y = 1:4, g = c("a", "b", "a", "b")))
 #-- subset-without-data
 y <- 5:8; g <- c("a", "b", "a", "b"); aggregate(y ~ g, FUN = sum, subset = y > 5); aggregate(y ~ g, FUN = sum, subset = -1)
-#-- subset-without-data-by-strings-refused
+#-- subset-without-data-by-strings
 y <- 5:8; g <- c("a", "b", "a", "b"); aggregate(y ~ g, FUN = sum, subset = "a")
 #-- subset-by-a-part-of-a-row-name-refused
 aggregate(mpg ~ cyl, mtcars, mean, subset = "Fiat 12")
@@ -66,3 +66,29 @@ d <- data.frame(y = 1:4, f = factor(c("a", "b", "a", "b"), levels = c("b", "a", 
 d <- data.frame(y = 1:6, g = c("a", "b"), h = c("p", "p", "q")); aggregate(y ~ g, d, range, subset = y > 1); aggregate(y ~ g, d, sum, subset = y > 1, simplify = FALSE); aggregate(log(y) ~ g + h, d, sum, subset = y %in% 2:5); aggregate(y ~ g, d, function(v) c(n = length(v), s = sum(v)), subset = y > 1)
 #-- subset-given-to-the-other-methods
 aggregate(mtcars$mpg, by = list(c = mtcars$cyl), FUN = mean, subset = mtcars$am == 1)
+#-- subset-strings-and-variables-from-elsewhere
+m <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n")); d <- data.frame(z = 1:3); y <- 1:2; g <- 1:2; m(aggregate(y ~ g, d, sum, subset = c("1", "3"))); m(aggregate(cbind(y, w = y) ~ g, d, sum, subset = c("1", "3"))); m(aggregate(cbind(y, w = y) ~ g, d, sum, subset = c("1", "zz")))
+y <- 1:4; g <- c(1, 1, 2, 2); aggregate(y ~ g, d, sum, subset = c("1", "4")); rownames(d) <- c("a", "b", "c"); aggregate(y ~ g, d, sum, subset = c("a", "4")); y <- c(u = 1, v = 2, w = 3); g <- c(1, 1, 2); aggregate(y ~ g, d, sum, subset = c("a", "c", "u"))
+d <- data.frame(y = 1:4, g = 1)[c(2, 4, 1), ]; aggregate(y ~ g, d, sum, subset = c("1", "4", "3", NA))
+#-- subset-strings-without-data
+y <- c(a = 1, b = 2, c = 3); g <- c(1, 1, 2); aggregate(y ~ g, FUN = sum, subset = c("a", "c", "c")); aggregate(cbind(q = 1:3, y) ~ g, FUN = sum, subset = c("b", "zz")); y <- 1:3; names(g) <- c("a", "b", "c"); aggregate(y ~ g, FUN = sum, subset = c("a", "3", "03"))
+#-- subset-before-na-action
+m <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n")); d <- data.frame(y = c(1, NA, 3), g = c(1, 1, 2)); i <- 1; aggregate(y ~ g, d, sum, subset = i, na.action = { i <- 3; NULL }); m(aggregate(y ~ g, d, sum, subset = stop("subset"), na.action = stop("na.action"))); m(aggregate(nosuch ~ g, d, sum, subset = stop("subset"), na.action = stop("na.action"))); m(aggregate(y ~ g, d, sum, subset = list(1), na.action = stop("na.action"))); z <- 1:2; m(aggregate(z ~ g, d, sum, subset = list(1))); m(aggregate(y ~ g, d, sum, subset = sum)); k <- na.omit; aggregate(y ~ g, d, sum, na.action = k)
+#-- names-of-the-response-for-fun
+y <- c(a = 1, b = NA, c = 3, d = 2); g <- c(1, 1, 1, 2); k <- c(p = 3L, q = 1L, r = 2L, s = 7L); h <- c(1, 1, 2, 2); aggregate(y ~ g, FUN = names); aggregate(k ~ h, FUN = identity); aggregate(k ~ h, FUN = sort); aggregate(k ~ h, FUN = rev, subset = c("s", "p", "r", "q")); aggregate(k ~ h, FUN = cumsum); aggregate(k ~ h, FUN = range); aggregate(k ~ h, FUN = which.max); aggregate(k ~ h, FUN = is.na); aggregate(k ~ h, FUN = sum); aggregate(k ~ h, FUN = names, subset = c(1, 1, 3, 3))
+s <- c(u = "x", v = "yy"); w <- c(1, 1); l <- c(i = TRUE, j = FALSE); aggregate(s ~ w, FUN = nchar); aggregate(s ~ w, FUN = toupper); aggregate(l ~ w, FUN = c); str(aggregate(k ~ h, FUN = identity)); f <- function(...) aggregate(k ~ h, FUN = paste, ...); f(sep = "z")
+#-- names-of-the-response-dropped
+y <- c(a = 1, b = 2, c = 3); g <- c(1, 1, 2); aggregate(cbind(y, g) ~ g, FUN = names); aggregate(cbind(y, z = y) ~ g, FUN = function(v) is.null(names(v))); aggregate(y, list(g), names); d <- data.frame(g = g); d$y <- y; aggregate(y ~ g, d, names); aggregate(d["y"], d["g"], identity)
+#-- subset-with-the-formula-anywhere
+f <- function() { y <- 1:4; g <- c(1, 1, 2, 2); s <- y > 1; print(aggregate(FUN = sum, x = y ~ g, subset = s)); print(aggregate((y ~ g), FUN = sum, subset = s)); print(aggregate(subset = s, ((cbind(y, z = y) ~ g)), FUN = sum)); aggregate(data.frame(a = 1:4), by = y ~ g, sum) }; f()
+#-- by-a-formula-and-a-subset
+m <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n")); d <- data.frame(y = 1:3, g = 1); m(aggregate(d, by = y ~ g, sum, subset = y > 1)); m(aggregate(d, by = y ~ g, sum, na.rm = TRUE, na.action = na.omit, subset = 1:2)); m(aggregate(d, by = y ~ g, sum, subset = NULL)); m(aggregate(d, by = nosuch ~ g, sum, subset = y > 1)); aggregate(d, by = y ~ g, sum, subset = 2); aggregate(d, y ~ g, sum, na.rm = TRUE, subset = "2")
+f <- function(...) aggregate(d, y ~ g, sum, ...); f(subset = 2:3); f(subset = -1); m(f(subset = y > 1)); f <- function(s) aggregate(d, y ~ g, sum, subset = s); m(f(2:3))
+#-- by-a-formula-and-a-subset-uncaught
+aggregate(data.frame(y = 1:3, g = 1), by = y ~ g, sum, subset = y > 1)
+#-- subset-of-large-numbers
+m <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n")); d <- data.frame(y = 1:3, g = c(1, 1, 2)); s <- function(i) m(aggregate(y ~ g, d, sum, subset = i)); s(c(1, 2147483648)); s(1e10); s(-1e10); s(c(-1, -1e10)); s(c(-1, -Inf)); s(c(-1e10, 2)); s(c(-Inf, 2)); s(c(1, NaN, Inf, 2)); s(c(-3e9, 0)); s(2147483647)
+#-- subset-of-large-numbers-and-several-variables-refused
+aggregate(cbind(y, z = y) ~ g, data.frame(y = 1:3, g = c(1, 1, 2)), sum, subset = c(1, 3e9))
+#-- subset-by-a-part-of-a-response-name-refused
+y <- c(alpha = 1, beta = 2); aggregate(y ~ c(1, 1), FUN = sum, subset = "alp")

@@ -3950,11 +3950,6 @@
    "reason": "aggregate(subset =) of a function's variable with a formula made elsewhere (B)",
    "sha256": "ab7e1530a0f80360b4275ed5a80da221f19942d342f833a7c6d61028d6a226ae"
   },
-  "rill-tests/df/test_91.R#subset-without-data-by-strings-refused": {
-   "class": "not-implemented",
-   "reason": "aggregate(subset =) by strings without data (B)",
-   "sha256": "b44813f9ad0760ab3aae08e22e9f273181d46fda750072cc06e219a19682ecca"
-  },
   "rill-tests/df/test_91.R#subset-by-a-part-of-a-row-name-refused": {
    "class": "not-implemented",
    "reason": "aggregate(subset =) by a part of a row's name (B)",
@@ -4094,6 +4089,16 @@
    "class": "not-implemented",
    "reason": "a formula made in a function, whose variables R finds there (B)",
    "sha256": "4c46e1fff4db4c8c44ebf996f9de9b03d5d2dc792a7db9af8f35f276252c02c1"
+  },
+  "rill-tests/df/test_91.R#subset-of-large-numbers-and-several-variables-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate(cbind(...) ~ g, subset =) by a row number past the integers, where R warns too: refused (B)",
+   "sha256": "d9a1a5eb9642467e1fed29a41ba09300b6d92d75a2c059cf851d808da2d84ff9"
+  },
+  "rill-tests/df/test_91.R#subset-by-a-part-of-a-response-name-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate(subset =) by a part of a name of the response: refused (B)",
+   "sha256": "12ef5ef0ccd2365a64c9e9c14fbc4bb0dc35d7dad655fc6f91e2192d086e596d"
   }
  },
  "format": 1
