@@ -146,7 +146,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
 
   // (the messages in, one at a time: message 2 needs one more WebCrypto step before the core may read it)
   let queue: Promise<void> = Promise.resolve();
-  // (the messages heard, and the calls without an answer yet, with their size)
+  // (the messages heard; and the calls that may still be on their way out, with their size)
   let heard = 0;
   const out = new Map<number, number>();
   ws.onopen = () => {
@@ -171,6 +171,8 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
         const text = ch.open(b);
         if (text === null) return;
         const m = JSON.parse(text);
+        // (what goes out arrives in order: with an answer to one, all sent before it have, also those no longer waited for)
+        if (typeof m?.id === "number") for (const id of [...out.keys()]) if (id <= m.id) out.delete(id);
         if (m && typeof m === "object" && m.id !== undefined && waiting.has(m.id)) { const f = waiting.get(m.id)!; waiting.delete(m.id); f(m); }
         else if (m && typeof m.method === "string" && m.id === undefined) { try { o.onNotify?.(m.method, m.params); } catch {} }
       } catch {
@@ -203,9 +205,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
           id = ++n;
           // (until this stops waiting, in the host's time: what's left of `ms`, from now)
           const by = beat && { e: beat.e, t: Math.floor(beat.t + since(beat.came).least + ms - since(began).most - MARGIN_MS) };
-          const mine = id;
           waiting.set(id, (r) => {
-            out.delete(mine);
             const e = r.error;
             if (e?.code !== LATE) { if (method === "hello" || method === "ping") learn((r.result as { beat?: unknown } | undefined)?.beat); done(r); return; }
             learn((e.data as { beat?: unknown } | undefined)?.beat);

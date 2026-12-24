@@ -6,20 +6,23 @@
 //   - one the person takes back never runs, whenever it's delivered;
 //   - one sent twice runs once;
 //   - what comes after the page stopped waiting isn't done, also when this device or the host slept, or a clock was set;
-//   - a host from before all this: the same, but for what only a newer host can promise.
+//   - all of it also when the page is loaded again at any moment, or another connection brings the message;
+//   - a host from before all this: nothing is sent to it again by itself; the same, but for what only a newer host can promise.
 //   bun web/workspace/hostlink/test-host-frozen.mjs
 import { createServer, connect as dialTcp } from "node:net";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startHost } from "../../../host/src/main.ts";
 import { check, tempHome, until } from "../../../host/test/kit.mjs";
 import { deviceKey } from "./device-key.ts";
 import { b64u, clocks, connectHost, hello, OLD_MS } from "./host-client.ts";
-import { HostChats, RESEND_MS } from "./host-chats.ts";
+import { HostChats, RESEND_MS, UNSURE_CHARS, UNSURE_MAX } from "./host-chats.ts";
 
 const { ok, done } = check("host-frozen");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const home = tempHome(), STUBS = new URL("../../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
+process.env.STUB_HOLD = join(home, "hold");
 const H = startHost({ dir: join(home, "state"), name: "test host", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
 const store = (() => { let k; return { get: async () => k, put: async (p) => (k ? "exists" : ((k = p), "put")), clear: async () => { k = undefined; } }; })();
 const device = await deviceKey(store);
@@ -43,18 +46,18 @@ const at = { host: H.transport.keys.id, key: b64u(H.transport.keys.noise.raw), w
 /** A page: its chats over whichever connection it has now, as the page's link gives them (host-live.ts). `ms`: how long
  *  it waits for a message's answer; `old`: the host gives no time and knows no chat.cancel, as before this. */
 let codes = [H.pairingLink().code];
-async function page({ ms = 1500, old = false, on = {} } = {}) {
-  const P = { client: null, calls: [], took: [], line: null };
+async function page({ ms = 1500, old = false, on = {}, kept } = {}) {
+  const P = { client: null, calls: [], took: [], boxed: [], line: null, old };
   P.caller = {
     call: async (m, p, t) => {
       if (!P.client) return { closed: { code: 1006, reason: "not connected" }, unsent: true };
       P.calls.push([m, p?.id]);
-      if (old && m === "chat.cancel") return { error: { code: -32601, message: "no such method" } };
+      if (P.old && m === "chat.cancel") return { error: { code: -32601, message: "no such method" } };
       return P.client.call(m, p, m === "chat.send" ? ms : t);
     },
-    get dated() { return !old && !!P.client?.dated; },
+    get dated() { return !P.old && !!P.client?.dated; },
   };
-  P.chats = new HostChats(P.caller, { landed: (_c, t) => P.took.push(["landed", t]), unsent: (_c, t) => P.took.push(["unsent", t]), begun: (_c, t) => P.took.push(["begun", t]), ...on });
+  P.chats = new HostChats(P.caller, { landed: (_c, t) => P.took.push(["landed", t]), unsent: (_c, t) => P.took.push(["unsent", t]), begun: (_c, t) => P.took.push(["begun", t]), old: (_c, t) => P.took.push(["old", t]), back: (_c, t) => P.boxed.push(t), ...on });
   P.open = async () => {
     const up = await connectHost(at, { device, onNotify: (m, p) => P.chats.notify(m, p), onClose: () => { P.client = null; } });
     if (!up.client) throw new Error(`no connection: ${JSON.stringify(up)}`);
@@ -63,10 +66,18 @@ async function page({ ms = 1500, old = false, on = {} } = {}) {
     P.client = up.client; P.line = lines.at(-1);
   };
   P.drop = () => { P.client?.close(4408, "it stopped answering"); P.client = null; };
-  await P.open();
-  await P.chats.refresh();
+  if (!kept) { await P.open(); await P.chats.refresh(); }
   return P;
 }
+/** The page loaded again, not connected yet: another, with what the first kept at that moment (page/host-agents.ts). */
+async function reloaded(P) {
+  const kept = structuredClone([...P.chats.unansweredAll(), ...P.chats.takenAll().map((x) => ({ ...x, taken: true }))]), Q = await page({ kept });
+  P.drop();
+  for (const x of kept) if (x.taken) Q.chats.keepTaken(x.conversation, x.text, x.id, x.told); else Q.chats.unanswered(x.conversation, x.text, x.id, x.at, x.steer, x.passed);
+  return Object.assign(Q, { kept });
+}
+/** the messages the host's log says were taken back */
+const withdrawals = (id) => H.chats.get(id).after(0, 1e6).filter((e) => e.method === "chat.receipt" && e.params.reason === "withdrawn").map((e) => e.params.id);
 const said = (id) => H.chats.get(id).after(0, 1e6).filter((e) => e.method === "chat.message").map((e) => e.params.text);
 /** how many turns ran */
 const turnsIn = (id) => H.chats.get(id).after(0, 1e6).filter((e) => e.method === "turn.event" && e.params.event.type === "turn_started").length;
@@ -187,6 +198,131 @@ try {
     ok((await again)?.state === "started" && !box(P) && said(c.id).join() === "once more", "…and it runs, once", box(P));
     await idle(c.id); P.drop();
   }
+  // ---- the page loaded again at a certain moment: what it kept is what it goes on with
+  // (while the host is being told that one was taken back)
+  {
+    const P = await page(), c = await P.chats.create("claude"); await P.chats.open(c.id);
+    P.line.freeze();
+    const r = await P.chats.send(c.id, "loaded again"), old = P.line;
+    void P.chats.takeBack(c.id, r.id);
+    await sleep(200);
+    ok(box(P) === "" && P.boxed.join() === "loaded again", "taken back: its words are the person's at once, before the host has answered", P.boxed);
+    const Q = await reloaded(P);
+    ok(Q.kept.length === 1 && Q.kept[0].taken && Q.kept[0].id === r.id, "loaded again while the host is being told: one record, of one taken back", Q.kept);
+    await Q.open(); Q.calls.length = 0;
+    await Q.chats.open(c.id); await Q.chats.resume(); old.thaw(); await sleep(400);
+    ok(Q.calls.find(([m]) => /^chat\.(send|cancel)$/.test(m))?.[0] === "chat.cancel" && !said(c.id).length && withdrawals(c.id).join() === r.id && !Q.chats.takenAll().length, "…the host is told then, and it never runs", { calls: Q.calls, said: said(c.id) });
+    Q.drop();
+  }
+  // (one without an answer, and the next on its way)
+  {
+    const P = await page({ ms: 700 }), c = await P.chats.create("claude"); await P.chats.open(c.id);
+    P.line.freeze();
+    await P.chats.send(c.id, "step one");
+    void P.chats.send(c.id, "step two");
+    await sleep(100);
+    const Q = await reloaded(P);
+    ok(Q.kept.map((x) => x.text).join() === "step one,step two", "loaded again with one unanswered and the next on its way: kept in the order they were sent", Q.kept);
+    await Q.open(); await Q.chats.open(c.id); await Q.chats.resume();
+    ok(await until(() => said(c.id).length === 2, 5000) && said(c.id).join() === "step one,step two", "…and they go in that order", said(c.id));
+    await idle(c.id); Q.drop();
+  }
+  // (…the first of them too old to go by itself)
+  {
+    const P = await page(), c = await P.chats.create("claude"); await P.chats.open(c.id);
+    P.chats.unanswered(c.id, "step one", "m-s1", Date.now() - RESEND_MS - 1); P.chats.unanswered(c.id, "step two", "m-s2", Date.now());
+    await P.chats.catchUp(c.id); await sleep(200);
+    ok(P.boxed.join() === "step one,step two" && !said(c.id).length && !P.chats.takenAll().length, "one given back: the one after it doesn't go without it", [P.boxed, said(c.id)]);
+    P.drop();
+  }
+  // (…or the second one is there already, in time by the frozen line)
+  for (const again of [false, true]) {
+    const P = await page({ ms: 2500 }), c = await P.chats.create("claude"); await P.chats.open(c.id);
+    P.line.freeze();
+    await P.chats.send(c.id, "step one");
+    P.line.thaw(); await sleep(200); // (it comes too late)
+    if (again) await P.chats.send(c.id, "step two"); else { P.line.freeze(); void P.chats.send(c.id, "step two"); await sleep(100); }
+    const old = P.line, Q = await reloaded(P);
+    old.thaw(); await until(() => said(c.id).length, 3000);
+    await Q.open(); await Q.chats.open(c.id); await Q.chats.resume(); await sleep(200);
+    ok(said(c.id).join() === "step two" && Q.boxed.join() === "step one" && !Q.chats.takenAll().length, `one unanswered, the next there already${again ? " before the page was loaded again" : ""}: the first isn't run after it, it's given back`, [said(c.id), Q.boxed]);
+    await idle(c.id); Q.drop();
+  }
+  // (guidance for the running turn, on its way)
+  for (const over of [false, true]) {
+    const P = await page(), c = await P.chats.create("claude"), hold = `held ${over}`; await P.chats.open(c.id);
+    writeFileSync(process.env.STUB_HOLD, hold);
+    await P.chats.send(c.id, hold);
+    await until(() => turnsIn(c.id) === 1 && P.chats.thread(c.id).entries.some((e) => e.kind === "turn" && e.state === "running"), 5000);
+    P.line.freeze();
+    void P.chats.send(c.id, "this way", { steer: true });
+    await sleep(100);
+    const Q = await reloaded(P);
+    if (over) { rmSync(process.env.STUB_HOLD); await idle(c.id); }
+    await Q.open(); const t = await Q.chats.open(c.id); await Q.chats.resume(); await sleep(300);
+    if (over) ok(!said(c.id).includes("this way") && Q.boxed.join() === "this way" && box(Q) === "unsent:this way" && turnsIn(c.id) === 1, "…that turn ended meanwhile: it's given back, not run as a turn of its own", [said(c.id), Q.boxed]);
+    else ok(user(t, "this way")[0]?.receipt === "delivered" && turnsIn(c.id) === 1, "loaded again with guidance for the running turn on its way: it goes into that turn", user(t, "this way"));
+    rmSync(process.env.STUB_HOLD, { force: true });
+    await idle(c.id); await sleep(100);
+    ok(turnsIn(c.id) === 1, "…one turn in all", turnsIn(c.id));
+    Q.drop();
+  }
+  // ---- a second connection (another tab, another device) brings the message, waiting behind a turn, after it was taken back here
+  {
+    const P = await page(), Q = await page(), c = await P.chats.create("claude"); await P.chats.open(c.id);
+    P.line.freeze();
+    const r = await P.chats.send(c.id, "brought by another");
+    P.drop();
+    ok((await P.chats.takeBack(c.id, r.id))?.was === "later", "(taken back while nothing can be reached)");
+    writeFileSync(process.env.STUB_HOLD, "held for the queue");
+    await Q.caller.call("chat.send", { conversation: c.id, id: "m-held", text: "held for the queue" });
+    const q = await Q.caller.call("chat.send", { conversation: c.id, id: r.id, text: "brought by another" });
+    ok(q.result?.state === "queued", "(it waits behind a turn, by another connection)", q);
+    await P.open();
+    const real = P.client;
+    P.client = { ...real, dated: true, call: (m, p, ms) => (m === "chat.cancel" ? Promise.resolve({ timeout: true }) : real.call(m, p, ms)) };
+    await P.chats.resume(); await sleep(100);
+    ok(P.chats.takenAll().map((x) => x.id).join() === r.id && !box(P), "the host's log has it, and the host hasn't answered: it's still taken back, and its words stay in the box", [P.chats.takenAll(), box(P)]);
+    P.drop(); await P.open(); await P.chats.resume();
+    ok(await until(() => withdrawals(c.id).join() === r.id, 3000) && !P.chats.takenAll().length, "…connected again, the host is told: it's withdrawn", withdrawals(c.id));
+    rmSync(process.env.STUB_HOLD); await idle(c.id); await sleep(200);
+    ok(turnsIn(c.id) === 1 && !box(P) && !user(P.chats.thread(c.id), "brought by another").length, "…it never ran, its words stay in the box, and it isn't in the chat", [turnsIn(c.id), box(P)]);
+    P.drop(); Q.drop();
+  }
+  // ---- it ran, and only its answer was lost; the host takes nothing new now, and says so when it's sent again
+  {
+    const P = await page(), c = await P.chats.create("claude"), t = await P.chats.open(c.id), real = P.client;
+    let deaf = true;
+    P.client = { ...real, dated: true, call: async (m, p, ms) => { const r = await real.call(m, p, ms); return deaf && m !== "chat.list" ? { timeout: true } : r; } };
+    const say = P.chats.notify.bind(P.chats); P.chats.notify = () => {};
+    const r = await P.chats.send(c.id, "ran unheard");
+    await idle(c.id);
+    H.chats.paused = "this host is being updated";
+    P.client = { ...P.client, call: async (m, p, ms) => { const x = await real.call(m, p, ms); return deaf && m !== "chat.send" ? { timeout: true } : x; } };
+    const again = await P.chats.sendAgain(c.id, r.id); await sleep(200);
+    ok("unsure" in again && again.refused && /being updated/.test(again.unsure) && P.chats.inDoubt(c.id, r.id) && user(t, "ran unheard")[0]?.doubt && !P.boxed.length && !box(P), "sent again and refused: whether the host has it still isn't known, and it isn't said not to be sent", [again, P.boxed]);
+    deaf = false; P.chats.notify = say;
+    await P.chats.catchUp(c.id);
+    ok(!P.chats.unansweredAll().length && user(t, "ran unheard").length === 1 && !user(t, "ran unheard")[0].doubt && !P.boxed.length && turnsIn(c.id) === 1, "…the host's log says: it's there", [P.boxed, box(P)]);
+    // (one that never came: refused, and not in the log)
+    P.client = real;
+    P.chats.unanswered(c.id, "never came", "m-nc", Date.now());
+    await P.chats.sendAgain(c.id, "m-nc");
+    ok(await until(() => withdrawals(c.id).includes("m-nc"), 3000) && P.boxed.join() === "never came" && !user(t, "never came").length, "…one that isn't in the log is given back, and the host told never to run it", P.boxed);
+    H.chats.paused = null;
+    P.drop();
+  }
+  // ---- more without an answer than can be kept: the next isn't sent, and each one shown can still be taken back
+  {
+    const P = await page(), c = await P.chats.create("claude"), t = await P.chats.open(c.id), real = P.client;
+    P.client = { ...real, call: async (m, p, ms) => (m === "chat.send" ? { timeout: true } : real.call(m, p, ms)) };
+    const all = [];
+    for (let i = 0; i <= UNSURE_MAX; i++) all.push(await P.chats.send(c.id, `n${i}`));
+    ok(all.slice(0, -1).every((r) => "unsure" in r) && /no answer/.test(all.at(-1).failed) && t.entries.filter((e) => e.doubt).length === UNSURE_MAX, "so many without an answer: one more isn't sent, and that's said", all.at(-1));
+    ok((await P.chats.takeBack(c.id, all[0].id))?.was === "back" && t.entries.filter((e) => e.doubt).every((e) => P.chats.inDoubt(c.id, e.id)), "…each one shown can be taken back, the first too");
+    ok("unsure" in await P.chats.send(c.id, "room again") && "failed" in await P.chats.send(c.id, "x".repeat(UNSURE_CHARS)), "…then there's room for one, but not for one that's too long to be kept with them");
+    P.drop();
+  }
   // ---- this device's clocks: asleep, or set: a call may be refused and goes once more, and is never late unseen
   {
     const P = await page({ ms: 1500 }), c = await P.chats.create("claude");
@@ -237,7 +373,27 @@ try {
     ok(!box(P) && user(t, "of an older host")[0]?.doubt === true, "an older host: one that isn't in its log stays in doubt, for it may still come", box(P));
     const b = await P.chats.takeBack(c.id, "m-before");
     ok(b?.was === "old" && P.calls.some(([m]) => m === "chat.cancel"), "…taken back: the host is asked all the same, and the person told it may still run", b);
-    P.chats.unanswered(c.id, "again", "m-again", Date.now() - RESEND_MS - 1);
+    // (a moment ago, over a connection that froze: nothing goes there by itself)
+    P.line.freeze();
+    const u = await P.chats.send(c.id, "just now");
+    P.drop(); await P.open(); P.calls.length = 0;
+    await P.chats.resume(); await P.chats.catchUp(c.id); await sleep(200);
+    ok("unsure" in u && !P.calls.some(([m]) => m === "chat.send") && P.chats.inDoubt(c.id, u.id) && user(t, "just now")[0]?.doubt === true && !box(P) && !said(c.id).length, "…one from a moment ago isn't sent again by itself: in doubt, in sight", { calls: P.calls, said: said(c.id) });
+    ok((await P.chats.sendAgain(c.id, u.id))?.state === "started" && said(c.id).join() === "just now", "…it goes when the person says so");
+    await idle(c.id);
+    // (taken back while it's away: once it's there, the person hears that it can't, once; and that it ran after all)
+    P.line.freeze();
+    const w = await P.chats.send(c.id, "back, too late"); P.drop();
+    ok((await P.chats.takeBack(c.id, w.id))?.was === "later", "(taken back while an older host is away)");
+    await P.open(); await P.chats.resume(); await P.chats.resume();
+    ok(box(P) === "old:back, too late", "…it's there again: the person is told, once, that it may still run", box(P));
+    const R = await reloaded(P); R.old = true; await R.open(); await R.chats.open(c.id); await R.chats.resume();
+    ok(!box(R) && R.chats.takenAll().length === 2, "…and not again after the page is loaded again", box(R));
+    await R.client.call("chat.send", { conversation: c.id, id: w.id, text: "back, too late" });
+    ok(await until(() => box(R) === "landed:back, too late,begun:back, too late", 3000) && user(R.chats.thread(c.id), "back, too late").length === 1, "…it comes after all: the person is told it had begun, it's in the chat, and its words leave the box", box(R));
+    await idle(c.id); R.chats.close(c.id);
+    R.drop(); await P.open();
+    P.chats.unanswered(c.id, "again", "m-again", Date.now() - RESEND_MS - 1); await P.chats.open(c.id);
     const s = await P.chats.sendAgain(c.id, "m-again");
     ok(s?.state && user(t, "again").length === 1, "…another sent again by the person: with its own id", s);
     P.drop();
@@ -250,6 +406,18 @@ try {
     const t0 = Date.now();
     ok(await P.client.alive(500) === false && Date.now() - t0 < 1500, "a frozen connection is found out", Date.now() - t0);
     P.drop();
+    // (a big call given up on counts as on its way until something sent after it, or it, is answered)
+    const Q = await page(), c = await Q.chats.create("claude");
+    Q.line.freeze();
+    const big = await Q.client.call("chat.send", { conversation: c.id, id: "m-big", text: "x".repeat(60_000) }, 300);
+    const t1 = Date.now(), slow = await Q.client.alive(200), took = Date.now() - t1;
+    ok(big.timeout && !slow && took > 1000, "…a slow line is given the time for what's still on its way", took);
+    Q.line.thaw();
+    ok(await Q.client.alive(3000), "(it answers again)");
+    Q.line.freeze();
+    const t2 = Date.now();
+    ok(await Q.client.alive(200) === false && Date.now() - t2 < 700, "…and no longer once it has arrived, though nobody waited for its answer", Date.now() - t2);
+    Q.drop();
   }
 } finally { proxy.close(); H.stop(); }
 done();

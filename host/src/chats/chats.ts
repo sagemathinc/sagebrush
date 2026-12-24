@@ -407,14 +407,10 @@ export class Chats {
     no();
     return "withdrawn";
   }
-  /** the messages taken back, the latest few thousand: one that comes after is refused. (Their receipts are in the logs:
-   *  read again at the start, as another page of the person's may still have one to send.) */
+  /** the messages taken back: one that comes after, however much later, is refused. (Their receipts are in the logs, as the
+   *  messages are: read again at the start, as another page of the person's may still have one to send.) */
   private withdrawn = new Set<string>();
-  private keepOut(chat: string, id: string) {
-    const k = `${chat}\0${id}`;
-    this.withdrawn.delete(k); this.withdrawn.add(k);
-    if (this.withdrawn.size > 5000) this.withdrawn.delete(this.withdrawn.values().next().value!);
-  }
+  private keepOut(chat: string, id: string) { this.withdrawn.add(`${chat}\0${id}`); }
 
   /** The person's answer to one question: a message that says which one it answers, into the running turn if that takes
    *  it, else like any message. "closed": that question was answered or dismissed already (on another device, say), and

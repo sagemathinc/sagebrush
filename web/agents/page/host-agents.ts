@@ -12,7 +12,7 @@
 import type { Thread } from "../../workspace/agent-chat/events";
 import { type Artifact, newThread, runningTurn, type UserEntry } from "../../workspace/agent-chat/events";
 import type { RemoteChat } from "../../workspace/agent-chat/session";
-import { AGENT_NAMES, HostChats, inShort, questionsOf, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
+import { AGENT_NAMES, HostChats, inShort, questionsOf, toldWords, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
 import { chatCache, keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { hostRecords, HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
 import { forgetKept, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_SENT, HOSTS_FORGOTTEN, ownerSettled, isHostChat, isNewHostChat, linkEpoch, newHostChat } from "../../workspace/hostlink/sign-out";
@@ -108,7 +108,7 @@ function sync() {
     changed = true;
     const link = linkOf(r);
     const proxy = callerOf(link);
-    const l: Live = { record: r, link, chats: new HostChats(proxy, { list: () => listed(l), change: (c) => drawn(l, c), landed: (c, text) => landed(c, text), unsent: (c, text) => { back(c, text, ++sends); toast(`Your message never reached ${r.name}: it's back in its chat's box.`, 8000); }, begun: () => toast(`${r.name} had started on the message you took back before it heard of it. Stop ends it.`, 8000) }), models: null, gen: 0, catching: null, asking: null, listed: false, known: new Set(), doubted: new Map(), off: () => {} };
+    const l: Live = { record: r, link, chats: new HostChats(proxy, { list: () => listed(l), change: (c) => drawn(l, c), landed: (c, text) => landed(c, text), back: (c, text) => back(c, text, ++sends), unsent: () => toast(`Your message never reached ${r.name}: it's back in its chat's box.`, 8000), begun: () => toast(toldWords(r.name, "begun"), 8000), old: () => toast(toldWords(r.name, "old"), 8000) }), models: null, gen: 0, catching: null, asking: null, listed: false, known: new Set(), doubted: new Map(), off: () => {} };
     if (Array.isArray(lists[id])) l.chats.chats = lists[id].filter((c) => c && typeof c.id === "string").map((c) => ({ ...c, running: false }));
     const onNotify = (m: string, p: unknown) => l.chats.notify(m, p), onState = () => { void catchUp(l); redraw(); };
     link.notify.add(onNotify); link.state.add(onState); link.tried.add(redraw);
@@ -389,12 +389,13 @@ function submit(id: string, text: string, mode: UserEntry["mode"]): boolean {
   const d = drafts.get(id), l = d ? live.get(d.host) : hostOf(id);
   if (!l) return false;
   if (d?.making) { toast(`The chat is still being made on ${l.record.name}: send this once it is.`, 4000); return false; }
-  // (nor while it's still read what the host has since the last message without an answer: that one may be in the box)
-  if (!l.link.client || (!d && l.chats.waitsForAnswer(id) && (l.catching || l.gen !== l.link.gen || loads.has(id)))) { void once(l, id, text, mode); return false; }
+  // (nor while it's still read what the host has since the last message without an answer: that one may be in the box; nor
+  //  while the host is being told of one taken back, which may have begun)
+  if (!l.link.client || (!d && (l.chats.telling(id) || (l.chats.waitsForAnswer(id) && (l.catching || l.gen !== l.link.gen || loads.has(id)))))) { void once(l, id, text, mode); return false; }
   if (d) { void first(d, text); return true; }
   // (the id it goes with, known here: after a reload it's how the message is recognised if the host has it)
   const mid = l.chats.idFor(id, text), at = ++sends;
-  const free = hold(id, text, mid);
+  const free = hold(id, text, mid, mode === "steer");
   came.delete(id); // (what was in the box has gone with it)
   void (async () => {
     const failed = (why: string) => { back(id, text, at); toast(`Not sent: ${why}`, 6000); };
@@ -408,15 +409,11 @@ function submit(id: string, text: string, mode: UserEntry["mode"]): boolean {
   })().finally(free);
   return true;
 }
-/** The person takes back a message that got no answer: its words are in the box again, and its host never runs it (it's
- *  told now, or first of all once it can be). */
-async function takeBack(l: Live, id: string, mid: string) {
-  const r = await l.chats.takeBack(id, mid), host = l.record.name;
-  if (!r) return;
-  if (r.was === "begun") { toast(`${host} has started on it already. Stop ends it.`, 6000); return; }
-  back(id, r.text, ++sends);
-  toast(r.was === "back" ? `Taken back: ${host} won't run it.` : r.was === "later" ? `Taken back: ${host} hears of it before anything else once it's connected.` : `${host} runs an older host program, which can't take a message back: it may still run it.`, 6000);
-}
+/** The person takes back a message that got no answer: its words are in the box again at once, and its host never runs it
+ *  (it's told now, or first of all once it can be). */
+async function takeBack(l: Live, id: string, mid: string) { const r = await l.chats.takeBack(id, mid); if (r) toast(toldWords(l.record.name, r.was), 6000); }
+/** …or sends it again. (Refused: why; it stays there while the host's log is read.) */
+async function sendAgain(l: Live, id: string, mid: string) { const r = await l.chats.sendAgain(id, mid); if (r && "refused" in r) toast(`Not sent again: ${r.unsure}`, 6000); }
 /** chats whose message waits for their host's connection */
 const waits = new Set<string>();
 /** A message to a host that isn't connected: it stays in the box while the host is reached, and goes then if it's still
@@ -426,10 +423,11 @@ async function once(l: Live, id: string, text: string, mode: UserEntry["mode"]) 
   waits.add(id);
   arrived.delete(id);
   if (!l.link.client) toast(`Connecting to ${l.record.name}: your message goes once it's reached.`, 4000);
-  const ok = await ensure(l).then(async (o) => { if (o) await loads.get(id); return o; }).finally(() => waits.delete(id));
+  const ok = await ensure(l).then(async (o) => { if (o) await Promise.all([loads.get(id), l.chats.telling(id)]); return o; }).finally(() => waits.delete(id));
   if (!ok) return;
   // (one in the box is there after all, and was added to on its own line: the person decides, for it has run already)
   const had = arrived.get(id);
+  if (had !== undefined && !unsentIn(id).trim()) return; // (that was all of it)
   if (had !== undefined && unsentIn(id).includes(had)) { toast("The message before this one had arrived after all, so this wasn't sent yet: it still has those words in it.", 8000); return; }
   if (state.current === id && !fileMode && editor.value.trim() === text) sendNow(mode);
   else toast(`${l.record.name} is connected. Your message to it hasn't been sent: it's in its chat's box.`, 6000);
@@ -471,14 +469,14 @@ function landed(id: string, text: string) {
   if (k >= 0) setUnsent(id, [have.slice(0, Math.max(0, k - 2)), have.slice(k + text.length + 2)].filter((x) => x.trim()).join("\n\n"));
 }
 /** messages on their way: until the host has said it has one, it's kept if the page goes */
-const held = new Set<{ id: string; text: string; mid: string; at: number }>();
-function hold(id: string, text: string, mid: string) { const x = { id, text, mid, at: sends }; held.add(x); return () => void held.delete(x); }
+const held = new Set<{ id: string; text: string; mid: string; at: number; steer: boolean }>();
+function hold(id: string, text: string, mid: string, steer = false) { const x = { id, text, mid, at: sends, steer }; held.add(x); return () => void held.delete(x); }
 /** `alone`: its chat's draft was too long to keep it */
-type Sent = { host: string; chat: string; id: string; text: string; at: number; alone?: true; /** it's shown in the chat, in doubt: when it was sent */ doubt?: number; steer?: true; /** the person took it back, and its host hasn't said it knows */ taken?: true };
+type Sent = { host: string; chat: string; id: string; text: string; at: number; alone?: true; /** it's shown in the chat, in doubt: when it was sent */ doubt?: number; steer?: true; /** one sent after it is there */ passed?: true; /** the person took it back, and its host hasn't said it knows */ taken?: true; /** …for it's too old to, and the person was told */ told?: true };
 /** The page goes: what's on its way is in its chat after, in doubt, for whether the host has it isn't known (a new chat's
  *  first message: in its box); with its id, as are the ones that got no answer, so one the host has is recognised then,
- *  and one sent again runs once; and the ones taken back. Bounded: the
- *  latest 50, of the last week, 512 KiB in all. */
+ *  and one sent again runs once; and the ones taken back. Each once, in the order they were sent. All of those (the chats
+ *  bound them), and of the ones in a box the latest 50, 512 KiB in all; another tab's, of the last week. */
 function keepSent() {
   // (signed out, or every host forgotten, in another tab: nothing of them is written again)
   if (!hostRecords().length) { try { localStorage.removeItem(HOST_SENT); } catch {} return; }
@@ -488,18 +486,25 @@ function keepSent() {
   for (const x of [...held].sort((a, b) => a.at - b.at)) if (drafts.has(nowId(x.id)) && still(hostOf(nowId(x.id)) ?? live.get(drafts.get(x.id)?.host ?? ""))) back(x.id, x.text, x.at);
   for (const [host, l] of live) {
     if (!still(l)) continue;
-    for (const x of held) { const chat = nowId(x.id); if (!drafts.has(chat) && hostOf(chat) === l) mine.push({ host, chat, id: x.mid, text: x.text, at, doubt: at }); }
-    for (const x of l.chats.unansweredAll()) mine.push({ host, chat: x.conversation, id: x.id, text: x.text, at, ...(x.at === undefined ? {} : { doubt: x.at }), ...(x.steer ? { steer: true as const } : {}) });
-    for (const x of l.chats.takenAll()) mine.push({ host, chat: x.conversation, id: x.id, text: x.text, at, taken: true });
+    for (const x of l.chats.unansweredAll()) mine.push({ host, chat: x.conversation, id: x.id, text: x.text, at, ...(x.at === undefined ? {} : { doubt: x.at }), ...(x.steer ? { steer: true as const } : {}), ...(x.passed ? { passed: true as const } : {}) });
+    for (const x of l.chats.takenAll()) mine.push({ host, chat: x.conversation, id: x.id, text: x.text, at, taken: true, ...(x.told ? { told: true as const } : {}) });
+    // (and those that hadn't come so far as to be sent)
+    for (const x of held) { const chat = nowId(x.id); if (!drafts.has(chat) && hostOf(chat) === l && !mine.some((m) => m.id === x.mid)) mine.push({ host, chat, id: x.mid, text: x.text, at, doubt: at, ...(x.steer ? { steer: true as const } : {}) }); }
   }
-  const others = (() => { const v = readJson<Sent[]>(HOST_SENT, []); return Array.isArray(v) ? v : []; })().filter((x) => x && at - x.at < 7 * 86_400_000 && !known.has(x.id) && !mine.some((m) => m.id === x.id));
+  const kept = (() => { const v = readJson<Sent[]>(HOST_SENT, []); return Array.isArray(v) ? v : []; })().filter((x) => x && at - x.at < 7 * 86_400_000);
+  const others = kept.filter((x) => !known.has(x.id) && !mine.some((m) => m.id === x.id));
+  // (taken back in another tab: so it is, whatever this one knows of it)
+  for (const x of mine) if (x.doubt !== undefined && kept.some((k) => k.id === x.id && k.taken)) { delete x.doubt; x.taken = true; }
   const drafted = readDrafts();
   for (const x of mine) if (x.doubt === undefined && unsentIn(x.chat).includes(x.text) && !(drafted[x.chat] ?? "").includes(x.text)) x.alone = true;
-  let room = 512 * 1024;
-  const all = [...others, ...mine].slice(-50).reverse().filter((x) => (room -= JSON.stringify(x).length) > 0).reverse();
+  const unsure = (x: Sent) => x.doubt !== undefined || x.taken, size = (x: Sent) => JSON.stringify(x).length, l = [...others, ...mine], sure = l.filter(unsure);
+  let room = 512 * 1024 - sure.reduce((n, x) => n + size(x), 0);
+  const all = [...sure, ...l.filter((x) => !unsure(x)).slice(-50).reverse().filter((x) => (room -= size(x)) > 0).reverse()];
+  // (this page may be shown again, and they be settled then)
+  for (const x of mine) known.add(x.id);
   if (all.length) writeJson(HOST_SENT, all); else try { localStorage.removeItem(HOST_SENT); } catch {}
 }
-/** the kept ones this page knows of: its hosts' chats have them, each until it's answered */
+/** the kept ones this page knows of, its own too: its hosts' chats have them, each until it's answered */
 const known = new Set<string>();
 function restoreSent() {
   const v = readJson<Sent[]>(HOST_SENT, []);
@@ -507,8 +512,8 @@ function restoreSent() {
     const l = typeof x?.host === "string" ? live.get(x.host) : undefined;
     if (!l || typeof x.chat !== "string" || typeof x.id !== "string" || typeof x.text !== "string" || known.has(x.id)) continue;
     known.add(x.id);
-    if (x.taken) l.chats.keepTaken(x.chat, x.text, x.id);
-    else l.chats.unanswered(x.chat, x.text, x.id, typeof x.doubt === "number" ? x.doubt : undefined, x.steer);
+    if (x.taken) l.chats.keepTaken(x.chat, x.text, x.id, x.told);
+    else l.chats.unanswered(x.chat, x.text, x.id, typeof x.doubt === "number" ? x.doubt : undefined, x.steer, x.passed);
     if (x.alone) { const have = unsentIn(x.chat); if (!have.includes(x.text)) setUnsent(x.chat, have.trim() ? `${have}\n\n${x.text}` : x.text); }
   }
 }
@@ -737,7 +742,7 @@ const hostAgents: import("./state").HostAgents = {
   doubt(id, mid) {
     const l = hostOf(id);
     if (!l) return undefined;
-    return { host: l.record.name, back: () => void takeBack(l, id, mid), ...(l.link.client && !l.catching ? { again: () => void l.chats.sendAgain(id, mid) } : {}) };
+    return { host: l.record.name, back: () => void takeBack(l, id, mid), ...(l.link.client && !l.catching ? { again: () => void sendAgain(l, id, mid) } : {}) };
   },
   label(id) {
     const d = drafts.get(id), l = d ? live.get(d.host) : hostOf(id);

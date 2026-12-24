@@ -55,9 +55,9 @@ person has long been told that it got no answer and has done something else. Two
   paused from outside stops both of the host's clocks, so the host can't tell, and a call that lay in its connection
   meanwhile is taken as if no time had passed.
 - **`chat.cancel {conversation, id}`** takes a message back: `withdrawn`, and it never runs, whether it was waiting or
-  hasn't come yet; or `started`, when it has begun already. A withdrawn message that comes after all is answered
-  `withdrawn`, also after the host was started again: a `dropped` receipt with the reason `withdrawn` is in the log for
-  each, whether or not its message ever came, and tells the person's other pages not to send it again.
+  hasn't come yet; or `started`, when it has begun already. A withdrawn message that comes after all, however much
+  later, is answered `withdrawn`, also after the host was started again: a `dropped` receipt with the reason `withdrawn`
+  is in the log for each, whether or not its message ever came, and tells the person's other pages not to send it again.
 
 ## Messages and turns
 

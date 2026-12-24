@@ -114,5 +114,19 @@ try {
   }
   const fine = await c9.call("chat.send", { conversation: chat, id: "m-9", text: "a new one" });
   ok(fine.result?.state === "started", "…and any other runs", fine);
+  // …and after thousands of others, in this run of the host and the next
+  await until(() => H.chats.list().find((x) => x.id === chat)?.running === false, 20_000);
+  await c9.call("chat.cancel", { conversation: chat, id: "m-first" });
+  const l = H.chats.get(chat), append = l.append.bind(l);
+  // (as they are, but for the wait for the disk with each)
+  l.append = (method, params) => append(method, params);
+  for (let i = 0; i < 6000; i++) H.chats.withdraw(chat, `m-many-${i}`);
+  l.append = append;
+  const first = await c9.call("chat.send", { conversation: chat, id: "m-first", text: "long ago" });
+  H.stop();
+  H = start();
+  const { client: c10 } = await pairedClient({ url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device }, { kind: "browser" });
+  const second = await c10.call("chat.send", { conversation: chat, id: "m-first", text: "long ago" });
+  ok(first.result?.state === "withdrawn" && second.result?.state === "withdrawn", "one taken back before thousands of others is still taken back, in the host's next run too", [first, second]);
 } finally { H.stop(); }
 done();

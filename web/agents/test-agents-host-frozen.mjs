@@ -4,16 +4,19 @@
 // through a line that can be frozen and let go. The message stays in its chat, in doubt, with Take back; it's never said
 // not to be sent; the page finds the connection dead, opens another, and the message runs once; one taken back never
 // runs, though the page was loaded again meanwhile and the frozen line delivers it; one on its way as the page is loaded
-// again runs once.
+// again runs once, in its order, guidance in the turn it was for; and a host from before all this is sent nothing again by
+// itself, and says it can't take a message back.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-frozen.mjs
 import { spawn } from "node:child_process";
 import { connect as dialTcp, createServer } from "node:net";
-import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { Beats } from "../../host/src/beat.ts";
 import { startHost } from "../../host/src/main.ts";
+import { VerbTable } from "../../host/src/verbs.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -35,6 +38,7 @@ const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sand
 const home = mkdtempSync(join(tmpdir(), "sb-agents-hfrozen-"));
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
+process.env.STUB_HOLD = join(home, "hold");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
 let H = startHost({ ...hostOpts, port: 0 });
 
@@ -168,6 +172,96 @@ try {
   ok("HZ-reload-doubt", await seen(inDoubt("over a reload"), 8000) && !/over a reload/.test(await ev(inBox)), "on its way as the page is loaded again: in the chat, in doubt", { log: await ev(log), box: await ev(inBox) });
   thaw();
   ok("HZ-reload-once", await seen(turns(4), 60000) && (await sleep(800), once("over a reload") === 1) && (await ev(`[...document.querySelectorAll("#log .user")].filter((x) => x.innerText.includes("over a reload")).length`)) === 1, "…connected again: it ran once, and is there once", said(A));
+
+  // ---- taken back, and the page loaded again before the host could be told
+  const withdrawn = () => H.chats.get(A).after(0, 1e6).filter((e) => e.method === "chat.receipt" && e.params.reason === "withdrawn").length;
+  const count = () => H.chats.get(A).after(0, 1e6).filter((e) => e.method === "turn.event" && e.params.event.type === "turn_started").length;
+  const settled = () => until(turns(count()), 20000).then(() => sleep(300));
+  const connected = () => until(`!!document.querySelector("#threads .thost .conn.on")`, 60000);
+  for (const [ms, lost] of [[200, true], [2500, false]]) {
+    const words = `taken back, gone after ${ms}`, before = withdrawn(), n = count(), how = `${ms} ms after, the frozen line ${lost ? "losing" : "delivering"} what it had`;
+    frozen = true;
+    await say(words);
+    await until(inDoubt(words), 20000);
+    await press(words, "Take back");
+    await sleep(ms);
+    if (lost) held.splice(0);
+    await go(`${origin}/agents/?speed=20&chat=${A}`);
+    const kept = await ev(`localStorage.getItem("sb-host-sent-v1") ?? ""`);
+    ok("HZ-gone-box", await seen(`${inBox}.includes(${JSON.stringify(words)}) && !${row(words)}`, 5000), `taken back, and the page loaded again ${how}: its words are in the box, and it's not in the chat`, { box: await ev(inBox), kept });
+    thaw(); await connected(); await sleep(1500);
+    ok("HZ-gone-never", !once(words) && withdrawn() === before + 1 && (await ev(inBox)).includes(words), "…connected again: the host is told, it never runs, and its words stay", { said: said(A), kept, withdrawn: withdrawn() });
+    await box(); await enter();
+    ok("HZ-gone-again", await seen(turns(n + 1), 15000) && once(words) === 1, "…sent now, it runs", said(A));
+  }
+  // ---- one without an answer and the next on its way, as the page is loaded again
+  frozen = true;
+  await say("step one");
+  await until(inDoubt("step one"), 20000);
+  await say("step two");
+  await sleep(300);
+  // (the page may have found the line dead by now: then it's in the box, not on its way)
+  const went = await ev(`!!${row("step two")}`);
+  held.splice(0); // (that line never delivers anything: the second would still be in time)
+  await go(`${origin}/agents/?speed=20&chat=${A}`);
+  thaw(); await connected();
+  { const t0 = Date.now(); while (!(once("step one") && (!went || once("step two"))) && Date.now() - t0 < 20000) await sleep(100); }
+  await settled();
+  ok("HZ-order", went ? said(A).slice(-2).join() === "step one,step two" : said(A).at(-1) === "step one" && /step two/.test(await ev(inBox)), `one unanswered and the next ${went ? "on its way" : "in the box"} as the page is loaded again: ${went ? "both go, in the order they were sent" : "the first goes, the next stays there"}`, { went, said: said(A), box: await ev(inBox) });
+  if (!went) { const n = count(); await box(); await enter(); await until(turns(n + 1), 15000); }
+  // ---- guidance for the running turn on its way, as the page is loaded again
+  {
+    writeFileSync(process.env.STUB_HOLD, "a long one");
+    await say("a long one");
+    await until(`document.querySelector("#send").textContent === "Steer"`, 10000);
+    const n0 = count();
+    frozen = true;
+    await type("go this way"); await click("#send");
+    await sleep(400);
+    held.splice(0); // (that line never delivers it)
+    await go(`${origin}/agents/?speed=20&chat=${A}`);
+    thaw(); await connected();
+    const t0 = Date.now(); while (!once("go this way") && Date.now() - t0 < 20000) await sleep(100);
+    await sleep(500);
+    const ev1 = H.chats.get(A).after(0, 1e6), id = ev1.findLast((e) => e.method === "chat.message" && e.params.text === "go this way")?.params.id;
+    ok("HZ-steer", ev1.some((e) => e.method === "chat.receipt" && e.params.id === id && e.params.state === "delivered"), "guidance on its way as the page is loaded again: it goes into the turn it was for", ev1.slice(-6));
+    rmSync(process.env.STUB_HOLD);
+    await settled();
+    ok("HZ-steer-one", count() === n0 && once("go this way") === 1, "…and never runs as a turn of its own", { turns: count(), n0, said: said(A) });
+  }
+
+  // ---- a host from before calls had a time and could be taken back
+  {
+    const now = Beats.prototype.now, late = Beats.prototype.late, call = VerbTable.prototype.call;
+    Beats.prototype.now = () => undefined; Beats.prototype.late = () => false;
+    VerbTable.prototype.call = function (name, ...a) { return call.call(this, name === "chat.cancel" ? "chat.no-such" : name, ...a); };
+    await ev(`(window.__told = [], new MutationObserver(() => { for (const m of document.body.innerText.matchAll(/[^\\n]*(older host program|already started on)[^\\n]*/g)) if (!window.__told.includes(m[0])) window.__told.push(m[0]); }).observe(document.body, { childList: true, subtree: true, characterData: true }), true)`);
+    frozen = true;
+    await say("to an older one");
+    await until(inDoubt("to an older one"), 20000);
+    await until(`!document.querySelector("#threads .thost .conn.on")`, 15000);
+    held.splice(0); // (that line never delivers anything)
+    thaw(); await connected(); await sleep(2500);
+    ok("HZ-old-stays", !once("to an older one") && await ev(inDoubt("to an older one")), "an older host, connected again: nothing is sent again by itself, and the message stays in doubt", { said: said(A), row: await ev(`${row("to an older one")}?.innerText`) });
+    await press("to an older one", "Send again");
+    const t0 = Date.now(); while (!once("to an older one") && Date.now() - t0 < 10000) await sleep(100);
+    await settled();
+    ok("HZ-old-again", once("to an older one") === 1 && !(await ev(inDoubt("to an older one"))), "…it goes when the person says so, once", said(A));
+    frozen = true;
+    await say("back from an older one");
+    await until(inDoubt("back from an older one"), 20000);
+    await press("back from an older one", "Take back");
+    await until(`!document.querySelector("#threads .thost .conn.on")`, 15000);
+    held.splice(0);
+    thaw(); await connected();
+    ok("HZ-old-told", await seen(`window.__told.some((x) => /lab box runs an older host program.*may still run/.test(x))`, 8000) && /back from an older one/.test(await ev(inBox)), "taken back while an older host was away: once it's there, the person is told that it may still run", await ev(`window.__told`));
+    // (and it comes)
+    const mid = JSON.parse(await ev(`(dispatchEvent(new Event("pagehide")), localStorage.getItem("sb-host-sent-v1") ?? "[]")`)).find((x) => x.text === "back from an older one")?.id;
+    H.chats.send(A, { id: mid, text: "back from an older one" });
+    ok("HZ-old-ran", await seen(`window.__told.some((x) => /already started on the message you took back/.test(x)) && !!${row("back from an older one")} && !/back from an older one/.test(${inBox})`, 8000), "…and when it does run, they're told that too: it's in the chat, and no longer in the box", { told: await ev(`window.__told`), box: await ev(inBox), mid });
+    await settled();
+    Object.assign(Beats.prototype, { now, late }); VerbTable.prototype.call = call;
+  }
   ok("HZ-errors", !exceptions.length, "no errors on the page", exceptions);
   code = fails ? 1 : 0;
 } catch (e) {
