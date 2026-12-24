@@ -9,7 +9,7 @@ import type { Memory, Note } from "../memory/store.ts";
 import { agentOf, currentOf, dataOf, notesOf, type Said } from "./records.ts";
 import type { Global } from "./store.ts";
 
-export function bridgeMemory(o: { global: Global; memory: Memory; /** this host's id and name */ me: () => Said; handleOf?: (conversation: string) => string | undefined; log?: (s: string) => void }) {
+export function bridgeMemory(o: { global: Global; memory: Memory; /** this host's id and name */ me: () => Said; log?: (s: string) => void }) {
   const { global, memory } = o, log = o.log ?? (() => {});
   let adopting = false;
   const mine = (n: Note) => n.scope === "global" && !n.private && !n.untrusted && n.kind !== "handoff";
@@ -34,9 +34,9 @@ export function bridgeMemory(o: { global: Global; memory: Memory; /** this host'
     if (!mine(n)) return;
     const l = global.of(n.id), cur = currentOf(l), data = dataOf(n, false);
     if (cur && JSON.stringify(dataOf(notesOf(l).get(n.id)!, false)) === JSON.stringify(data)) return;
-    const was = agentOf(l), conv = n.source?.conversation, handle = conv ? o.handleOf?.(conv) : undefined, me = o.me();
-    const by: Said = was && was.host === me.host ? was : { ...me, ...(conv && /^[\w.-]{1,100}$/.test(conv) ? { conversation: conv } : {}), ...(handle ? { handle } : {}) };
-    global.make("note", n.id, data, n.author.by === "person" || vouched(n) ? { ...by, says: "person" } : by);
+    const was = agentOf(l), conv = n.source?.conversation, me = o.me();
+    const by: Said = was && was.host === me.host ? was : { ...me, ...(conv && /^[\w.-]{1,100}$/.test(conv) ? { conversation: conv } : {}), ...(n.from ? { handle: n.from } : {}) };
+    global.make("note", n.id, data, n.author.by === "person" || vouched(n) ? { ...by, says: "person" } : by, n.updated);
   }
   memory.onChange((n) => { if (adopting || !mine(n)) return; put(n); sync(); });
   global.onChange((came) => { if (came.some((k) => k.rec.kind === "note" || k.rec.kind === "browser" || k.person)) sync(); });

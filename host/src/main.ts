@@ -326,7 +326,7 @@ export function startHost(o: HostOptions) {
     messages = openMessages({ dir: join(o.dir, "messages"), chats, log, known: knownSecrets, alert: (conv, text) => { try { ch.notice(conv, text); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); } } });
     const msgs = messages;
     registerMemoryTools(tools, memory, checker, (chat) => messages!.handleOf(chat), scopesOf, (chat) => (watches!.files(chat) === "host" ? paths : undefined), (chat) => chats!.openModelsOf(chat) !== null);
-    const globalNotes = bridgeMemory({ global, memory, me: globalMe, handleOf: (chat) => messages?.handleOf(chat), log });
+    const globalNotes = bridgeMemory({ global, memory, me: globalMe, log });
     registerMemoryVerbs(verbs, memory, globalNotes.signed);
     registerGlobalVerbs(verbs, { global, sessions: () => transport!.sessions, host: () => ({ id: globalKeys.id, name: o.name }) });
     registerMessageTools(tools, messages);

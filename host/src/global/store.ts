@@ -106,8 +106,8 @@ export function openGlobal(o: GlobalOptions) {
     return got;
   }
   /** A record made here, by an agent of this host's (or this host's word that the person said it). */
-  function make(kind: Rec["kind"], of: string, data: object, by: Said): Kept | null {
-    const rec: Rec = { v: 1, kind, of, n: nextN(about.get(of) ?? [], false), at: now(), by, data: data as Record<string, unknown> };
+  function make(kind: Rec["kind"], of: string, data: object, by: Said, at = now()): Kept | null {
+    const rec: Rec = { v: 1, kind, of, n: nextN(about.get(of) ?? [], false), at, by, data: data as Record<string, unknown> };
     const c = check(JSON.parse(JSON.stringify(rec)), now()), why = c.ok ? full(c.rec, 0) : c.why;
     if (!c.ok || why) { log(`[global] a ${kind} of ${of} stays on this host: ${why}`); return null; }
     const k: Kept = { id: idOf(c.rec), rec: c.rec, person: false };
