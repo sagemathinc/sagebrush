@@ -134,6 +134,11 @@
   "owner": "Sage kernel",
   "reason": "Unsupported parent or enumeration, independent of size"
  },
+ "lib/_sage_ffmat.py :: FFVector.__delitem__ :: raise NotImplementedError(\"Subscript deletion not supported by FFVector\") #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Sage's own NotImplementedError for del v[i]: a vector has a fixed length, whatever its size"
+ },
  "lib/_sage_ffmat.py :: FFVector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), _sa().parent(o))) #0": {
   "class": "none",
   "owner": "pcimc quick wins 3",
@@ -354,6 +359,16 @@
   },
   "owner": "Sage kernel"
  },
+ "lib/_sage_ffmat.py :: _coerced_eq :: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "entries of different degrees are unequal in every common ring; otherwise the refusal stands; not a cap"
+ },
+ "lib/_sage_ffmat.py :: _compare_over :: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "fractions whose field isn't available are compared by their numerators and denominators; not a cap"
+ },
  "lib/_sage_ffmat.py :: _engine_echelon_prime :: if not isinstance(base, _ff.IntegerModRing_) or not (0 < nrows <= _ENGINE_ECHELON_MAX_DIM and 0 < ncols <= _ENGINE_ECHELON_MAX_DIM): #0": {
   "class": "1+3",
   "owner": "engine web + finite-field matrices",
@@ -368,6 +383,11 @@
   "class": "2",
   "owner": "linear algebra/runtime memory",
   "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _entries_meet :: except (TypeError, ValueError, AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "no common ring for two entries of a vector: its base ring stands, nothing is refused"
  },
  "lib/_sage_ffmat.py :: _heap_budget :: (lib/_capacity.py) where there is one, else _heap_limit().\"\"\" #0": {
   "class": "2",
@@ -389,11 +409,31 @@
   "owner": "linear algebra/runtime memory",
   "row": "inv-6"
  },
+ "lib/_sage_ffmat.py :: _meet_nested :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "polynomials over polynomials beside a ring in other variables, or fractions of them beside polynomials in several: Sage nests or flattens them in a ring sagebrush has not; missing, not a cap"
+ },
+ "lib/_sage_ffmat.py :: _meet_nested :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) #1": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "polynomials over polynomials beside a ring in other variables, or fractions of them beside polynomials in several: Sage nests or flattens them in a ring sagebrush has not; missing, not a cap"
+ },
+ "lib/_sage_ffmat.py :: _meet_nested :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) #2": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "polynomials over polynomials beside a ring in other variables, or fractions of them beside polynomials in several: Sage nests or flattens them in a ring sagebrush has not; missing, not a cap"
+ },
+ "lib/_sage_ffmat.py :: _meet_rings_over_sr :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "polynomials over SR in several variables beside those in one: Sage nests them, which has no ring here; not a cap"
+ },
  "lib/_sage_ffmat.py :: _mul_bin :: (_mul_wide_route). Else None, below the threshold without importing #0": {
   "class": "none",
   "owner": "linear algebra/runtime memory",
   "reason": "the wide product's choice of route: past n's size, the frame, the host's budget or its crossover the memory-admitted loop runs, as before the route; refuses nothing"
-  },
+ },
  "lib/_sage_ffmat.py :: _poly_meet :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -403,6 +443,11 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "A polynomial ring that has no fraction field here, whatever the size."
+ },
+ "lib/_sage_ffmat.py :: _poly_meet :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) #2": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "fractions in one variable beside polynomials in several: the ring Sage uses there (polynomials over the fractions) is not available; not a cap"
  },
  "lib/_sage_ffmat.py :: _refusal :: \"\"\"A guard's refusal: its text, with the enforced cap of this operation #0": {
   "class": "2",
