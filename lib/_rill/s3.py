@@ -34,7 +34,7 @@ The evaluator enters a method through _Method (methcall.py), which carries what 
 """
 
 from .args import Closure, match
-from .eval import (EMPTY_DOT, Callback, NotSupported, PlainCall, RError, ValuesCall, _DefaultCall, _Frame, _Literal,
+from .eval import (EMPTY_DOT, Callback, NotSupported, PlainCall, RError, ValuesCall, _AliasCall, _DefaultCall, _Frame, _Literal,
                    UNFORCED, _Promise)
 from .errors import _alias_frames, _as_method
 from .marks import CONDITION_CLASSES, R_METHOD_CLASSES
@@ -89,7 +89,7 @@ def _among(sess, find, *args):
 
 def _past_of(frame):
     """The end of an attached object's environment on the way out from frame (envs._PastFrame), or None."""
-    while frame is not None and getattr(frame, "past", None) is None:
+    while frame is not None and not hasattr(frame, "beyond"):
         frame = getattr(frame, "parent", None)
     return frame
 
@@ -179,6 +179,9 @@ GENERICS = {n: Closure(*f.split()) for n, f in (
 LAZY = (frozenset(GENERICS) - {"as.vector", "unlist"}) | {"[", "[[", "rep"}
 # the ones whose method's value always prints: the primitives, and these functions
 VISIBLE = (DISPATCHES - frozenset(GENERICS)) | {"as.vector", "unlist", "cbind", "rbind"}
+# the ones that call the method from a frame of their own (of all the generics here, by what each one's method finds with
+# get("y", parent.frame()), R 4.5.3)
+WITHIN = frozenset(("as.vector", "cbind", "rbind", "unlist"))
 # the ones that aren't on the "Calls:" line
 UNFRAMED = frozenset(GROUP) | {"Arg", "Conj", "Im", "Mod", "Re", "crossprod", "tcrossprod"}
 # the primitives whose method takes more arguments than the builtin's own (length(f, 3) is length's own error, "2
@@ -227,6 +230,7 @@ def _users(sess, generic, v, inside=False, called=False):
     inside: called by a function of R's, which doesn't see the methods defined in the function that called it (R 4.5.3:
     f <- function() { print.foo <- ...; lapply(list(x), print) }).  called: so called, for a generic whose methods of
     the program's come first there too (sapply(list(x), length), rill-tests/env/test_20.R)."""
+    called = called or generic in WITHIN
     frame = None if inside or called else sess.frame
     from .attrs import _rs_class
     if not user_marked(v) or "class" not in v.attrs:
@@ -246,11 +250,19 @@ def _users(sess, generic, v, inside=False, called=False):
             # (R's own method for c comes before those of the classes after it; rle()'s value has one for print alone)
             passed = c
     # (then the user's own default, R 4.5.3: c.default <- function(...) "D"; an operator's and a group's have none)
-    f = None if inside or generic in GROUP or passed is not None else \
-        find_method(sess, generic + ".default", frame)
+    # (R's own default comes first where one of its functions calls)
+    f = None if inside or called and generic in DEFAULTED or generic in GROUP or passed is not None else \
+        find_method(sess, generic + ".default", frame, not called)
     return None if f is None else (f, generic + ".default", [])
 
 
+# the generics with a default method of R's, which a function of R's calling them finds before one of the program's (seen
+# for each of DISPATCHES: lapply(list(v), mean) beside a mean.default() that marks that it ran, R 4.5.3)
+DEFAULTED = frozenset(("aggregate", "all.equal", "as.Date", "as.character", "as.list", "barplot", "boxplot", "chol", "cut",
+                       "diff", "duplicated", "format", "formula", "head", "hist", "labels", "levels", "lines", "mean",
+                       "median", "merge", "model.frame", "model.matrix", "plot", "points", "pretty", "print", "quantile",
+                       "range", "rev", "seq", "solve", "sort", "str", "subset", "summary", "t", "tail", "terms", "text",
+                       "transform", "unique", "weighted.mean", "with"))
 # the generics whose methods of the program's for a class of R's, and for a basic type, are used too, and the classes R
 # has a method of its own for (rill-tests/s3/test_3.R; the names of R's functions: r_names.py, marks.py).  A program's
 # method comes first where the program calls the generic; a function of R's calling it (lapply(x, print), print() of a
@@ -402,13 +414,14 @@ def _inner(call):
     return PlainCall(call.fn, call.args)
 
 
-def _entered(sess, name, e, found, call, actuals, via=None, inside=False):
+def _entered(sess, name, e, found, call, actuals, via=None, inside=False, called=False):
     """The _Method for the method _users found."""
     f, _, classes = found
     if via is None:
         via = () if name in UNFRAMED else (getattr(e, "alias", None) or name,)
-    m = _Method(f, call, actuals, name, classes, None if inside else sess.frame, via, name in VISIBLE)
-    m.inside = inside and name in SHOWN
+    called = called or name in WITHIN
+    m = _Method(f, call, actuals, name, classes, None if inside or called else sess.frame, via, name in VISIBLE)
+    m.inside = inside and name in SHOWN or called and name in DEFAULTED
     return m
 
 
@@ -432,7 +445,7 @@ def builtin_method(sess, name, e, args):
         return None
     inside = False
     if GROUP.get(name) == "Ops":
-        called = len(e.args) == len(args) and _from_inside(e, 0)
+        called = _from_inside(e, 0, args)
         found = [_users(sess, name, v, called=called) for _, v in args[:2]]
         if len(found) == 2 and found[0] and found[1] and found[0][0] is not found[1][0]:
             # (R 4.5.3 warns "Incompatible methods" and uses neither)
@@ -447,7 +460,7 @@ def builtin_method(sess, name, e, args):
             own = e.args[at][1] if len(e.args) == len(args) else None
             if type(own) is not _Literal or own.value is not v:
                 return None
-        called = len(e.args) == len(args) and _from_inside(e, at)
+        called = _from_inside(e, at, args)
         inside = name in SHOWN
         if inside and not called and _past_of(sess.frame) is not None:
             # (lazy_method() looked where the program's call finds one, which isn't in the global environment)
@@ -463,7 +476,8 @@ def builtin_method(sess, name, e, args):
         # (the name after $ is given as a string)
         from .eval import _dollar_name
         field = chr_([_dollar_name(e.args[1][1])])
-        return _entered(sess, name, e, found, call, [actuals[0], (None, _forced(field, sess.frame, field))])
+        return _entered(sess, name, e, found, call, [actuals[0], (None, _forced(field, sess.frame, field))],
+                        called=called)
     if name in ("as.vector", "unlist"):
         # (each passes its own formals on, their defaults too, R 4.5.3: as.vector.foo(x, mode) gets mode "any")
         given = dict(zip(match(e, GENERICS[name], name), actuals))
@@ -472,7 +486,7 @@ def builtin_method(sess, name, e, args):
             v = chr_(["any"]) if formal == "mode" else lgl([True])
             out.append((None, given[formal][1] if formal in given else _forced(v, sess.frame, v)))
         return _entered(sess, name, e, found, _inner(Lang(sym(found[1]), [(None, sym(n)) for n in GENERICS[name].formals])),
-                        out, (getattr(e, "alias", None) or name, name))
+                        out, (getattr(e, "alias", None) or name, name), called=called)
     if GROUP.get(name) == "Summary":
         # (na.rm comes last, FALSE when it wasn't given: max.foo(1, na.rm = FALSE))
         no = lgl([False])
@@ -493,7 +507,7 @@ def builtin_method(sess, name, e, args):
         _sort_checked(e, args)
     if GROUP.get(name) == "Summary" or name in ("round", "signif"):
         call = values_call(found[1], [(t, a if a is MISSING else _Literal(a.value)) for t, a in actuals])
-    return _entered(sess, name, e, found, call, actuals, inside=inside)
+    return _entered(sess, name, e, found, call, actuals, inside=inside, called=called)
 
 
 def _sort_checked(e, args):
@@ -506,10 +520,15 @@ def _sort_checked(e, args):
         raise NotSupported("sort() of a value with a method of the user's own with these arguments")
 
 
-def _from_inside(e, at):
+def _from_inside(e, at, args=None):
     """Whether call e, whose argument at a method is looked for by, is made by a function of R's, as lapply()'s of its
-    FUN; do.call()'s counts as the program's own (R 4.5.3)."""
-    return bool(e.args) and type(e.args[at][1]) is _Literal and not isinstance(e, ValuesCall) and not getattr(e, "values", False)
+    FUN; do.call()'s counts as the program's own (R 4.5.3).  args: e's evaluated ones."""
+    if not e.args or isinstance(e, ValuesCall) or getattr(e, "values", False):
+        return False
+    if isinstance(e, _AliasCall) and any(type(a) is _Literal for _, a in e.args):
+        # (the argument may be one passed on: sapply(1:2, mean, x = z))
+        return True
+    return (args is None or len(e.args) == len(args)) and type(e.args[at][1]) is _Literal
 
 
 def lazy_method(sess, name, e, at, x):
@@ -531,11 +550,11 @@ def lazy_method(sess, name, e, at, x):
         # (deparse.level comes first when it was given, R 4.5.3)
         actuals.sort(key=lambda a: a[0] != "deparse.level")
         return _entered(sess, name, e, found, _inner(Lang(sym(name), [(None, sym("deparse.level")), (None, sym("..."))])),
-                        actuals)
+                        actuals, called=called)
     if len(actuals) == 1 and name in ("[", "[[") and not _dotted(written_args(e)):
         # (f[] has an empty index, two arguments; f[...] with nothing in ... has one, R 4.5.3)
         actuals.append((None, MISSING))
-    return _entered(sess, name, e, found, _call(name, e, found[1]), actuals, inside=inside)
+    return _entered(sess, name, e, found, _call(name, e, found[1]), actuals, inside=inside, called=called)
 
 
 def _dotted(args):

@@ -180,7 +180,10 @@ class _PastFrame(EnvFrame):
 
     def beyond(self, name):
         """name's values in the entries past the attached object, nearest first: where R looks for a method."""
-        return [bindings[name] for bindings in _beyond_maps(self.sess, self.frame) if name in bindings]
+        # (one at a time: a promise forced for one may remove the next)
+        for bindings in _beyond_maps(self.sess, self.frame):
+            if name in bindings:
+                yield bindings[name]
 
 
 def _beyond_maps(sess, frame):

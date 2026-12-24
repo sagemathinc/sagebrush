@@ -174,3 +174,69 @@ f <- function() { summary.zz <- function(object, ...) "s"; sapply(list(structure
 f <- function() { length.zz <- function(x) 42L; e <- list2env(list(a = structure(1, class = "zz"))); c(eapply(e, length)$a, rapply(list(structure(1, class = "zz")), length), Map(length, list(structure(1, class = "zz")))[[1]], apply(matrix(1:2, 1), 1, length)) }; print(f())
 #-- callback-20
 f <- function() { length.zz <- function(x) 42L; k <- length; sapply(list(structure(1, class = "zz")), k) }; print(f()); f <- function() { length.zz <- function(x) 42L; sapply(list(structure(1, class = "zz")), "length") }; print(f())
+#-- from-r-1
+sapply(expression(length(structure(1,class="zz"))),eval); length.zz<-function(x) 5L; sapply(expression(length(structure(1,class="zz"))),eval)
+#-- from-r-2
+length.a <- function(x) NextMethod(); length.b <- function(x) 9L; attach(list(z=structure(1,class=c("a","b")))); evalq(sapply(list(z),length),as.environment(2))
+#-- from-r-3
+mean.default <- function(x,...) 91; f <- function(){mean.zz <- function(x,...) mean(unclass(x)); sapply(list(structure(1:3,class="zz")),mean)}; f()
+#-- from-r-4
+mean.zz <- function(x,...) 9; f <- function(){mean.zz <- function(x,...) 42; sapply(1:2,mean,x=structure(1,class="zz"))}; f()
+#-- from-r-5
+mean.zz <- function(x,...) 9; z<-structure(1,class="zz"); f <- function(){mean.zz <- function(x,...) 42; c(lapply(1:2,mean,x=z)[[1]],vapply(1:2,mean,1,x=z),do.call(mean,list(x=z)),mean(x=z),(mean)(z),sapply(list(z),mean))}; f()
+#-- from-r-6
+length.zz <- function(x) 9L; z<-structure(1,class="zz"); f <- function(){length.zz <- function(x) 42L; g<-function(...) length(...); c((length)(z),g(z),Map(length,list(z))[[1]],mapply(length,list(z)),Reduce(function(a,b) length(b),list(1,z)))}; f()
+#-- from-r-7
+mean.default <- function(x,...) 91; z<-structure(1:3,class="zz"); mean(z); sapply(list(z),mean); do.call(mean,list(z)); mean.zz<-function(x,...) NextMethod(); mean(z); sapply(list(z),mean); do.call(mean,list(z))
+#-- from-r-8
+length.default <- function(x) 91L; z<-structure(1:3,class="zz"); length(z); sapply(list(z),length); length.zz<-function(x) NextMethod(); length(z); sapply(list(z),length)
+#-- from-r-9
+median.default <- function(x,na.rm=FALSE,...) 91; z<-structure(1:3,class="zz"); median(z); sapply(list(z),median)
+#-- from-r-10
+rev.default <- function(x) 91; sort.default <- function(x,decreasing=FALSE,...) 92; unique.default <- function(x,...) 93; z<-structure(1:3,class="zz"); f<-function() c(sapply(list(z),rev),sapply(list(z),sort),sapply(list(z),unique)); rev(z); f()
+#-- from-r-11
+f <- function(){length.a <- function(x) NextMethod(); length.b <- function(x) 7L; z<-structure(1,class=c("a","b")); c(length(z),do.call(length,list(z)),sapply(list(z),length))}; f()
+#-- from-r-12
+length.b <- function(x) 9L; f <- function(){length.b <- function(x) 7L; z<-structure(1,class=c("a","b")); c(length(z),sapply(list(z),length))}; length.a <- function(x) NextMethod(); f()
+#-- from-r-13
+mean.a <- function(x,...) NextMethod(); mean.b <- function(x,...) 9; f <- function(){mean.b <- function(x,...) 7; z<-structure(1,class=c("a","b")); c(mean(z),sapply(list(z),mean),do.call(mean,list(z)))}; f()
+#-- from-r-14
+Ops.a <- function(e1,e2) 5; f <- function(){Ops.a <- function(e1,e2) 6; z<-structure(1,class="a"); c(z+1,sapply(list(z),"+",1),sapply(1,"+",z),Reduce("+",list(z,1)),outer(1,1,function(i,j) z+1))}; f()
+#-- from-r-15
+as.character.zz <- function(x,...) "g"; f <- function(){as.character.zz <- function(x,...) "l"; z<-structure(1,class="zz"); c(as.character(z),sapply(list(z),as.character),sapply(1,as.character,x=z))}; f()
+#-- from-r-16
+rep.zz <- function(x,...) 1; f <- function(){rep.zz <- function(x,...) 2; z<-structure(1,class="zz"); c(rep(z,2),sapply(list(z),rep,2),sapply(2,rep,x=z))}; f()
+#-- from-r-17
+print.zz <- function(x,...) cat("g\n"); f <- function(){print.zz <- function(x,...) cat("l\n"); z<-structure(1,class="zz"); invisible(lapply(1:2,print,x=z)); print(z)}; f()
+#-- from-r-18
+summary.zz <- function(object,...) 1; f <- function(){summary.zz <- function(object,...) 2; z<-structure(1,class="zz"); c(sapply(1,summary,object=z),summary(z),sapply(list(z),summary))}; f()
+#-- from-r-19
+attach(list(length.zz=function(x) 9L)); b<-as.environment(2); attach(list(a=1)); delayedAssign("length.zz",{rm(length.zz,envir=b); 0},assign.env=as.environment(2)); attach(list(z=structure(1,class="zz"))); evalq(length(z),as.environment(2))
+#-- from-r-21
+max.zz <- function(...,na.rm) 9; f <- function(){max.zz <- function(...,na.rm) 42; z<-structure(1,class="zz"); c(max(z),sapply(list(z),max),sapply(list(z),max,3),sapply(list(1),max,z))}; f()
+#-- from-r-22
+unlist.zz <- function(x,...) 9; "$.zz" <- function(x,name) 8; f <- function(){unlist.zz <- function(x,...) 42; "[[.zz"<-function(x,i) 4; z<-structure(list(a=1),class="zz"); c(unlist(z),sapply(list(z),unlist),sapply(list(z),"[[",1))}; f()
+#-- from-r-23
+mean.zz <- function(x,...) 9; f <- function(){mean.zz <- function(x,...) 42; z<-structure(1,class="zz"); mm<-mean; c(mm(z),sapply(1:2,function(i,...) mean(...),x=z),sapply(1,mm,x=z))}; f()
+#-- from-r-24
+length.zz <- function(x) 5L; sapply(expression(sapply(list(structure(1,class="zz")),length)),eval); sapply(expression(mean(structure(4,class="zz"))),eval)
+#-- from-r-25
+all.equal.default <- function(target,...) "mine"; format.zz<-function(x,...) "F"; z<-structure(1,class="zz"); sapply(list(z),all.equal,z); f<-function(){format.zz<-function(x,...) "L"; c(format(z),sapply(list(z),format),sapply(1,format,x=z))}; f()
+#-- from-r-26
+z<-structure(1:3,class="zz"); mean.default<-function(x,...) 91; mean.zz<-function(x,...) {cat("zz "); NextMethod()}; mean(z); do.call(mean,list(z))
+#-- from-r-27
+z<-structure(list(a=1,b=2),class="zz"); str.default<-function(object,...) cat("mine\n"); str(z); head.default<-function(x,...) "h"; head(z); quantile.default<-function(x,...) "q"; quantile(z)
+#-- from-r-28
+mean.zz <- function(x,...) 9; z<-structure(1,class="zz"); f <- function(){mean.zz <- function(x,...) 42; vapply(1:2,mean,1,x=z)}; f(); g<-function(){mean.zz <- function(x,...) 42; Map(mean,1,x=list(z))[[1]]}; g()
+#-- from-r-29
+length.default <- function(x) 91L; z<-structure(1:3,class="zz"); f<-function(){length.default <- function(x) 92L; c(length(z),sapply(list(z),length))}; f()
+#-- from-r-30
+as.vector.zz <- function(x,mode) 9; f <- function(){as.vector.zz <- function(x,mode) 42; z<-structure(1,class="zz"); as.vector(z)}; f(); cbind.zz <- function(...) 9; f <- function(){cbind.zz <- function(...) 42; rbind.zz<-function(...) 43; z<-structure(1,class="zz"); cbind(z,2)}; f()
+#-- from-r-31
+f <- function(){unlist.zz <- function(x,...) 42; z<-structure(list(a=1),class="zz"); is.list(z); unlist(list(b=2))}; f(); unlist.a <- function(x,...) NextMethod(); unlist.b <- function(x,...) 9; f <- function(){unlist.b <- function(x,...) 42; unlist(structure(list(1),class=c("a","b")))}; f()
+#-- from-r-32
+unlist.zz <- function(x,...) 9; attach(list(z=structure(list(1),class="zz"))); evalq(unlist(z),as.environment(2))
+#-- from-r-33
+with(list(unlist.zz=function(x,...) 3,z=structure(list(1),class="zz")),{is.function(unlist.zz)}); unlist.zz <- function(x,...) 9; with(list(z=structure(list(1),class="zz")),unlist(z))
+#-- from-r-34
+unlist.zz <- function(x,...) 9; z<-structure(list(1),class="zz"); f<-function(){unlist.zz <- function(x,...) 42; do.call(unlist,list(z))}; f()

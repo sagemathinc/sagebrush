@@ -240,7 +240,8 @@ Code evaluated in an attached object's environment finds names past it as R does
 where Rill's lookup, along the whole search path, may find a name R's wouldn't, it is refused, and once the object is
 detached only base's names are past it (base_names.py).  A method is looked for the same way (s3.find_method): in the
 object, then in the entries past it, never among the global environment's; a function of R's called there, sapply() of
-its FUN, finds the global environment's and not the object's (rill-tests/env/test_20.R).  <<- and assign(inherits = TRUE)
+its FUN, finds the global environment's and not the object's, and R's own registered default (mean(), sort(), head())
+before a default the program wrote there (rill-tests/env/test_20.R).  <<- and assign(inherits = TRUE)
 past the global environment change the first attached object's copy that has the name (Session._past_global); a
 package's and base's names are locked.  A call that finds
 a name bound to a promise there forces it, and a function there named as syntax ("(", "if") is the one called.
