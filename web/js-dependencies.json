@@ -92,6 +92,15 @@
    ]
   },
   {
+   "name": "@noble/hashes",
+   "version": "1.8.0",
+   "license": "MIT",
+   "path": "node_modules/.pnpm/@noble+hashes@1.8.0/node_modules/@noble/hashes",
+   "in": [
+    "the Agents page's global memory (agents/global.js)"
+   ]
+  },
+  {
    "name": "@preact/signals-core",
    "version": "1.14.4",
    "license": "MIT",
