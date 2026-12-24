@@ -53,10 +53,15 @@ export type HostAgents = {
   remote(t: { id: string }): import("../../workspace/agent-chat/session").RemoteChat | null;
   /** its agent and host in words, for the header, the composer and Stop, and how the host is reached */
   label(id: string): { agent: string; model: string; host: string; state: "on" | "wait" | "" } | null;
+  /** the computer a chat is on, by its id, with its name and its agent's as that computer lists it */
+  about(id: string): { host: string; title: string; agent: string } | null;
+  /** the chats with a turn running, on the computers connected now */
+  running(): { id: string; title: string; agent: string; host: string }[];
   /** its agent, model and thinking level, chosen in a dialog */
   settings(id: string): void;
-  /** the chat list's sections: each host's chats (`row` draws one), and how many hosts there are */
-  hosts(): { id: string; name: string; state: "on" | "wait" | "off"; words: string; chats: { id: string; title: string; pinned?: boolean; running: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
+  /** the chat list's sections: each host's chats (`row` draws one), and how many hosts there are; `update`: a version of
+   *  its own that can be installed there now */
+  hosts(): { id: string; name: string; state: "on" | "wait" | "off"; words: string; update?: string; chats: { id: string; title: string; pinned?: boolean; running: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
   open(id: string): void;
   /** the chat shown with its agent's questions beside it, at `question` */
   answer(id: string, question?: string): void;

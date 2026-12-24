@@ -230,7 +230,7 @@
     "examples": [],
     "differs": [],
     "status": "absent",
-    "alternative": "Check the arguments in code: nargin, isnumeric, ischar and error with a message; validatestring is not available either.",
+    "alternative": "Check the arguments in code: nargin, isnumeric, ischar and error with a message; validatestring completes text to one of a list of values.",
     "tags": [
       "language-dynamic"
     ]
