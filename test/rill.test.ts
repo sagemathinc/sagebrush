@@ -646,6 +646,21 @@ test("match.call() refuses the calls whose R form Rill doesn't make, never shows
   }
 });
 
+test("as.factor() and formatC() refuse what R answers in a way that isn't known", () => {
+  for (const [src, what] of [
+    ['f <- factor(c("b", "a")); unique.factor <- function(x, ...) x[1]; as.ordered(f)', "factor() with the program's own unique.factor()"],
+    ['f <- factor(c("b", "a")); levels.factor <- function(x) c("x", "y"); as.ordered(f)', "factor() with the program's own levels.factor()"],
+    ['x <- as.Date(c("2020-01-01", "2020-01-02")); unique.Date <- function(x, ...) x[1]; as.factor(x)',
+     "factor() with the program's own unique.Date()"],
+    ['formatC(1:2, digits = array(3))', "formatC() with an array of one value as digits"],
+  ]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.ok(r.stderr.startsWith(`Error: Sagebrush's R doesn't support ${what} yet`), src + r.stderr);
+  }
+});
+
 test("a builtin refuses a named empty argument R would dispatch on or count", () => {
   // (R 4.5.3 dispatches on the empty argument, and nargs() counts it: format(x = , factor("a")) is "1", diag(x = , 3)
   // 1 by 1)

@@ -83,6 +83,54 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] v\nLevels: u v\n[1] v\nLevels: u v\n[1] \"incorrect number of subscripts\"\n[1] \"invalid subscript type 'closure'\"\n"
+  },
+  {
+   "id": "af-element-exact-twice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"incorrect number of subscripts\"\n[1] \"incorrect number of subscripts\"\n[1] \"incorrect number of subscripts\"\n[1] x\nLevels: x y\n"
+  },
+  {
+   "id": "af-simplify-levels-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] <NA> <NA>\nLevels: x y\n"
+  },
+  {
+   "id": "af-factor-own-unique-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\"\n[1]  1 NA\n"
+  },
+  {
+   "id": "af-factor-own-levels-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] <NA> <NA>\nLevels: x y\n"
+  },
+  {
+   "id": "af-factor-own-names-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"m\" \"n\"\n"
+  },
+  {
+   "id": "af-factor-own-date-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1 NA\n"
+  },
+  {
+   "id": "af-factor-own-passed-over",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] b a\nLevels: a b\n[1] 2 1 2\nLevels: 1 2\n[1] <NA> a   \nLevels: a\n"
+  },
+  {
+   "id": "af-condition-environment",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"the condition has length > 1\"\n[1] \"argument is of length zero\"\n[1] \"the condition has length > 1\"\n[1] \"argument is not interpretable as logical\"\nargument is of length zero \nargument is not interpretable as logical \nthe condition has length > 1 \n"
   }
  ],
  "file": "rill-tests/fac/test_914.R",

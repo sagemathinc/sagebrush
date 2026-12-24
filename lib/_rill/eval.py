@@ -1011,7 +1011,7 @@ class Session:
                             continue
                     elif kind == "if":
                         _, e = k
-                        index = 1 if _condition(val, e) else 2
+                        index = 1 if _condition(val, e, self) else 2
                         if index >= len(e.args):
                             val, self.visible = NULL, index == 1
                         else:
@@ -1038,7 +1038,7 @@ class Session:
                             continue
                     elif kind == "while_condition":
                         _, e = k
-                        if _condition(val, e):
+                        if _condition(val, e, self):
                             konts.append(("while_body", e))
                             expr, mode = _control_arg(e, 1), "eval"
                             continue
@@ -2518,12 +2518,12 @@ def _dot_index(name):
     return None
 
 
-def _condition(v, call):
+def _condition(v, call, sess=None):
     size = len(v) if isinstance(v, (RVector, RList, RExpr)) else 1
     if isinstance(v, REnv):
         # (its bindings are counted: r4-environment-condition)
         from .envs import size_of
-        size = size_of(v)
+        size = size_of(sess, v)
     if v is NULL or not size:
         raise RError("argument is of length zero", call)
     if size > 1 or isinstance(v, Lang) and v.args:

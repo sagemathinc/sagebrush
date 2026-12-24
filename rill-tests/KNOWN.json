@@ -545,6 +545,31 @@
    "reason": "[[ of a factor with a named argument other than exact, two subscripts or a function as subscript: refused (A3)",
    "sha256": "b39215be273bcd4cfb8b3ddd9fc0bce73cdd5d7f93e02fb7e9c519292b40df9f"
   },
+  "rill-tests/fac/test_914.R#af-simplify-levels-refused": {
+   "class": "not-implemented",
+   "reason": "sapply() over a factor with a levels method of the program's own: refused (A3)",
+   "sha256": "6e5c0fed452c090b9fc2e8d2b5c303b7e6f02f04e8266e4099451ed5fb16c727"
+  },
+  "rill-tests/fac/test_914.R#af-factor-own-unique-refused": {
+   "class": "not-implemented",
+   "reason": "factor() with a method of the program's own that R calls: refused (A3)",
+   "sha256": "dfcc5c82d0ac33865d41d33d4a554b7c1d9ed3c4e7bdd34cb93d7b3a595d3eac"
+  },
+  "rill-tests/fac/test_914.R#af-factor-own-levels-refused": {
+   "class": "not-implemented",
+   "reason": "factor() with a method of the program's own that R calls: refused (A3)",
+   "sha256": "c5793dc27ad7912b605f3a90c06414b2a1d9b7bf156563e97cc66387d88c9b92"
+  },
+  "rill-tests/fac/test_914.R#af-factor-own-names-refused": {
+   "class": "not-implemented",
+   "reason": "factor() with a method of the program's own that R calls: refused (A3)",
+   "sha256": "e14d7454fd9c92b3d580cc42baf26da086256843d489fb31aa112697692723f9"
+  },
+  "rill-tests/fac/test_914.R#af-factor-own-date-refused": {
+   "class": "not-implemented",
+   "reason": "factor() with a method of the program's own that R calls: refused (A3)",
+   "sha256": "c80e14f757cd59316185bd893deefb957ee5ed85ba5f2a060892f15080fd70eb"
+  },
   "rill-tests/fuzz/test_2.R#fuzz-14678-match-complex-na-one-incomparable": {
    "class": "r-inexact",
    "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",

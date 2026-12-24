@@ -1457,12 +1457,15 @@ def env_names(sess, x):
         return RVector("character", order(sess, frame, True, "names()"))
 
 
-def size_of(x):
-    """The bindings of an environment that is a condition."""
-    if x is GLOBAL_ENV:
+def size_of(sess, x):
+    """The bindings of an environment that is a condition (sess None: the global one's aren't known)."""
+    if x is GLOBAL_ENV and sess is None:
         raise NotSupported("the global environment as a condition")
-    frame = _frame(None, x, None, "length()")
-    return len(names_of(frame, _bindings(None, frame, "length()")))
+    frame = _frame(sess, x, None, "length()")
+    if isinstance(frame, SpecialFrame) and frame is not EMPTY_ENV.frame:
+        # (base's and the packages' have many: r4-environment-condition-global)
+        return 2
+    return len(names_of(frame, _bindings(sess, frame, "length()")))
 
 
 def env_length(sess, x):

@@ -25,3 +25,7 @@ x <- c(1, 5, 9, 12, 20); print(formatC(table(cut(x, c(0, 10, 20))), width = 4));
 print(formatC(array(1:8, c(2, 2, 2)), width = 3)); print(formatC(table(c(1, 2), c(1, 1), c("a", "b")), flag = "0", width = 2))
 #-- af-formatc-array-other-arguments
 print(formatC(1:3, width = array(c(3, 5, 4)))); print(formatC(c(a = 1, b = 2), digits = table(c(1, 1, 1)), format = "f"))
+#-- af-formatc-arrays-of-one
+print(formatC(1, digits = array(3))); print(formatC(1:2, width = array(3))); print(formatC(1:2, digits = matrix(3))); print(formatC(c("a", "b"), width = array(5))); print(formatC(1:2, flag = array("0"), width = 5))
+#-- af-formatc-array-width
+print(formatC(1:3, width = array(c(3, 5, 4))))

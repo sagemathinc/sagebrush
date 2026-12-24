@@ -147,7 +147,9 @@ def _factor_elements(sess, x, caller):
     from .factors import _malformed
     from .lengths import _method
     # (R asks the program's methods of these, for the class and .default: af-own-methods)
-    if any(_method(sess, generic, x) for generic in ("as.list", "length", "names", "[[")):
+    # (the two that put factors together again ask for the levels too: af-simplify-levels)
+    more = ("levels",) if caller in ("sapply", "mapply") else ()
+    if any(_method(sess, generic, x) for generic in ("as.list", "length", "names", "[[", *more)):
         raise NotSupported("%s() over a factor with a method of the program's own for it" % caller)
     if list(x.attrs["class"].data) not in (["factor"], ["ordered", "factor"]) or _malformed(x):
         raise NotSupported("%s() over a factor of this kind" % caller)

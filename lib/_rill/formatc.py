@@ -612,6 +612,10 @@ def _numbers(sess, call, args, x, form, width, flag, attrs):
 
 def _sized(sess, call, args, x, form, width, flag, attrs):
     """formatC() of x in the type that `form` writes."""
+    given = _arg(args, "digits")
+    if len(x.data) > 1 and isinstance(given, RVector) and _has_dim(given) and len(given.attrs["dim"].data) == 1 == len(given.data):
+        # (R warns that one value of an array is used for all: af-formatc-digits-of-one-refused)
+        raise NotSupported("formatC() with an array of one value as digits")
     digits, w = _sizes(sess, call, x, form, _arg(args, "digits"), width)
     if isinstance(width, RVector) and width.type == "complex":
         args = [(name, RVector("integer", [w]) if name == "width" else v) for name, v in args]

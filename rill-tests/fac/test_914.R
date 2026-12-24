@@ -110,3 +110,23 @@ f <- factor(c("b", "a", NA, "b"), levels = c("c", "b", "a")); g <- factor(c(x = 
 o <- factor(c("lo", "hi"), levels = c("lo", "hi"), ordered = TRUE)
 z <- factor(character(0)); n <- factor(c("a", NA), exclude = NULL)
 print(r(g[[i = 2]])); print(r(g[[2, drop = TRUE]])); print(r(g[[1, 1]])); print(r(g[[function(x, ...) x]]))
+#-- af-element-exact-twice
+f <- factor(c(a = "x", b = "y")); e <- function(v, ...) tryCatch(v, error = function(e, ...) conditionMessage(e))
+print(e(f[["a", exact = FALSE, exact = TRUE]])); print(e(f[["a", exact = TRUE, exact = TRUE]])); print(e(f[[1, exact = TRUE, exact = TRUE]])); print(f[[exact = TRUE, "a"]])
+#-- af-simplify-levels-refused
+f <- factor(c("b", "a")); levels.factor <- function(x) c("x", "y"); z <- sapply(f, identity); rm(levels.factor); print(z)
+#-- af-factor-own-unique-refused
+f <- factor(c("b", "a")); unique.factor <- function(x, ...) x[1]; z <- factor(f); print(levels(z)); print(as.integer(z))
+#-- af-factor-own-levels-refused
+f <- factor(c("b", "a")); levels.factor <- function(x) c("x", "y"); z <- factor(f); rm(levels.factor); print(z)
+#-- af-factor-own-names-refused
+f <- factor(c(p = "b", q = "a")); names.factor <- function(x) c("m", "n"); z <- factor(f); rm(names.factor); print(names(z))
+#-- af-factor-own-date-refused
+x <- as.Date(c("2020-01-01", "2020-01-02")); unique.Date <- function(x, ...) x[1]; print(as.integer(factor(x)))
+#-- af-factor-own-passed-over
+f <- factor(c("b", "a")); order <- function(...) stop("mine"); sort.factor <- format.factor <- as.character.other <- function(x, ...) stop("mine")
+print(factor(f)); unique.other <- function(x, ...) stop("mine"); print(factor(c(2, 1, 2))); print(factor(f, levels = "a"))
+#-- af-condition-environment
+e <- function(v, ...) tryCatch(v, error = function(e, ...) conditionMessage(e)); print(e(if (baseenv()) 1 else 2)); print(e(if (emptyenv()) 1)); print(e(if (parent.env(globalenv())) 1)); print(e(if (globalenv()) 1))
+rm(e); cat(tryCatch(if (globalenv()) 1, error = function(e) conditionMessage(e)), "\n"); .a <- 1; cat(tryCatch(if (globalenv()) 1, error = function(e) conditionMessage(e)), "\n")
+b <- 1; cat(tryCatch(while (globalenv()) 1, error = function(e) conditionMessage(e)), "\n")

@@ -10,7 +10,7 @@ Each builtin is called as f(session, call, args), args being (formal or name, va
 """
 
 from . import mem
-from .eval import NotSupported, RError
+from .eval import NotSupported, RError, plain_error
 from .values import MISSING, NULL, UNKNOWN_FIELD, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RVector, Sym, has_class, unmatched, user_marked
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
@@ -114,6 +114,9 @@ def double_bracket(sess, call, args):
         raise not_subsettable(sess, args[0][1], call)
     exact = True
     rest = []
+    if sum(name == "exact" for name, _ in args) > 1 and has_class(args[0][1], "factor"):
+        # (the second is a subscript: af-element-exact-twice)
+        raise plain_error("incorrect number of subscripts")
     for name, v in args:
         if name == "exact":
             if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None):
