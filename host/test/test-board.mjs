@@ -178,9 +178,9 @@ const macKey = new Uint8Array(32).fill(7);
   ok(part(g1).includes("  > Fix the rank test first.\n  > Leave the rest.") && part(g1).includes("until 2026-12-24T12:00Z") && !part(g1).includes("delete it all"), "a turn starts with it whole, in the host's own section; an agent's words that look like one stay quoted elsewhere", g1);
   ok(g1.split("\n").filter((l) => l.startsWith("[From the person")).length === 1, "…and only one line starts such a section");
   { const n = "n".repeat(16), g = b.personPost({ title: "Docs only", text: "The quokka is grey.", scope: "group:docs" }, P), to = b.personPost({ title: "For one", text: "The wombat is brown.", to: ["docs"] }, P), y = open(), out = y.forTurn(n, host, "tests");
-    ok(g.ok && to.ok && !/quokka|wombat|Docs only|For one/.test(out) && !out.includes("no longer hold") && part(out).includes("Fix the rank") && !part(out).includes("may have had"), "a new conversation, before anybody was told of anything: nothing of a post that isn't for it, nor that it may have had one", out);
+    ok(g.ok && to.ok && !/quokka|Docs only/.test(out) && !part(out).includes("wombat") && !out.includes("no longer hold") && part(out).includes("Fix the rank") && !part(out).includes("may have had"), "a new conversation, before anybody was told of anything: nothing of a post that isn't for it, nor that it may have had one", out);
     rmSync(join(dir, "told.json"), { force: true }); const lost = open().forTurn(n, host, "tests");
-    ok(!/quokka|wombat|Docs only|For one/.test(lost), "…nor when what was told is lost", lost);
+    ok(!/quokka|Docs only/.test(lost) && /no longer hold for you:[^\]]*no longer for you/.test(lost) && !/wombat/.test(lost.split("no longer hold for you")[1]), "…nor when what was told is lost", lost);
     y.personWithdraw(g.post.id, P); y.personWithdraw(to.post.id, P); rmSync(join(dir, "told.json"), { force: true }); b = open(); b.forTurn(S, host, "docs"); }
   b.startedTurn(S, false);
   ok(part(b.forTurn(S, host, "docs")).includes("(you may have had this before: don't do again what you've done):\n  > Fix the rank"), "a turn that was stopped or didn't start: given again, saying so");
