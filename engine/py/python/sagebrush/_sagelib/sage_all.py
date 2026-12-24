@@ -5961,12 +5961,6 @@ def continued_fraction(x, value=None):
         if q is None:
             return c
         x = q
-    elif type(x).__name__ in ("AlgebraicReal", "AlgebraicNumber"):
-        from _sage_qqbar import AA
-        x = AA(x)
-        if not x._is_rational():
-            return _ContinuedFractionReal(x)
-        x = QQ(x._q())
     elif not isinstance(x, (int, _Fraction)):
         from _sage_real import _simplest_real
         v = RealNumber(x) if type(x) is float or type(x).__name__ == "RealDoubleElement" else x
@@ -6322,11 +6316,10 @@ class _ContinuedFractionReal(_CFOrder):
     def _algebraic(self):
         # (the number in AA, its minimal polynomial's coefficients), or None
         if not hasattr(self, "_aa"):
-            if not hasattr(self._x, "_s"):
-                # (an element of AA)
+            if type(self._x).__name__ == "AlgebraicReal":
                 self._aa = (self._x, [_Fraction(c) for c in self._x.minpoly().list()])
                 return self._aa
-            if len(self._x._s) > _CF_MAX_EXPR_CHARS:
+            if hasattr(self._x, "_s") and len(self._x._s) > _CF_MAX_EXPR_CHARS:
                 raise NotImplementedError("the continued fraction of an expression of more than %d characters" % _CF_MAX_EXPR_CHARS)
             from _sage_qqbar import AA
             try:

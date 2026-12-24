@@ -1591,9 +1591,10 @@ class Series:
         if _names(P) != (self._R._name,):
             return True
         # (in the series variable: GF(5)[t] has no map to QQ[[t]], nor QQ[t]
-        # to GF(5)[[t]], while ZZ[t] maps to both)
+        # to GF(5)[[t]], while ZZ[t] maps to both and Z/8[t] to Z/4[[t]])
         k = P.base_ring()
-        return k is not _sa().ZZ and _characteristic(k) != _characteristic(B) and not over_p(k)
+        p, q = _characteristic(k), _characteristic(B)
+        return k is not _sa().ZZ and p != q and not (p and q and p % q == 0) and not over_p(k)
 
     def _lift_base(self, o, op=None):
         """self, moved to the common parent Sage uses with o when that
@@ -2057,9 +2058,6 @@ class Series:
         o2 = self._coerce(o)
         if o2 is None:
             return NotImplemented
-        if not isinstance(o, Series) and _poly_elt(o) and type(B).__name__ == "IntegerModRing_" and not B.is_field():
-            # (Z/6[t] has no fraction field, where Sage divides by a polynomial)
-            raise TypeError("self must be an integral domain")
         if not o2._c:
             raise ZeroDivisionError("Can't divide by something indistinguishable from 0")
         if o2._R._laurent and not self._R._laurent:
