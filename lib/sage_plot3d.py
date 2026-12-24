@@ -700,28 +700,37 @@ _uid = 0
 def viewer_html(scene_json, svg, title, standalone=False, full=False):
     """HTML showing a scene in the 3D viewer (embedded), over its SVG
     (shown when scripts or WebGL are unavailable).  full: fill the window
-    (a standalone page like k3d's snapshots).
+    (a standalone page like k3d's snapshots).  A standalone page states its
+    page policy: the viewer's script, by its hash, inline styles, and the
+    viewer's pictures of the scene (blob:).  Its scene is a block of data,
+    so that the script is the same in every page.
 
     EXAMPLES::
 
         sage: from sage_plot3d import viewer_html  # sagebrush only
         sage: viewer_html('{}', '<svg/>', 'scene').startswith('<')  # sagebrush only
         True
+        sage: 'Content-Security-Policy' in viewer_html('{}', '<svg/>', 'scene', standalone=True)  # sagebrush only
+        True
     """
-    from _viewer3d import VIEWER_JS
+    from _viewer3d import VIEWER_JS, PAGE_JS, PAGE_HASH
     global _uid
     _uid += 1
     uid = "sb3d-%d-%d" % (_uid, abs(hash(title)) % 100000)
     style = "width:100%" if full else "max-width:640px"
-    body = ('<div id="%s" class="sb3d" style="%s">%s</div>'
+    if standalone:
+        return ('<!DOCTYPE html><html><head><meta charset="utf-8">'
+                "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src '%s'; "
+                "style-src 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'\">"
+                '<meta name="viewport" content="width=device-width">'
+                '<title>%s</title></head><body style="font-family:system-ui,sans-serif;margin:0;padding:8px">'
+                '<div id="%s" class="sb3d" style="%s">%s</div>'
+                '<script type="application/json" class="sb3d-scene">%s</script><script>%s%s</script></body></html>') % (
+                    PAGE_HASH, _esc(title[:80]), uid, style, svg, scene_json.replace("<", "\\u003c"), VIEWER_JS, PAGE_JS)
+    return ('<div id="%s" class="sb3d" style="%s">%s</div>'
             '<script>(function(){if(!window.SagebrushViewer3d){%s}'
             'window.SagebrushViewer3d.mount(document.getElementById("%s"),%s);})();</script>') % (
                 uid, style, svg, VIEWER_JS, uid, scene_json.replace("</", "<\\/"))
-    if standalone:
-        return ('<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
-                '<title>%s</title></head><body style="font-family:system-ui,sans-serif;margin:0;padding:8px">%s</body></html>') % (
-                    _esc(title[:80]), body)
-    return body
 
 
 # Jupyter front ends cap a cell's output (CoCalc at 1 MB), so a bigger scene

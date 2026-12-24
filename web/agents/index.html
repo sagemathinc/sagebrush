@@ -69,6 +69,7 @@
   #threads .tcount { font-size: 12px; padding: 0 6px; }
   #threads .tnew-host { flex: none; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ink); font: inherit; font-size: 15px; line-height: 20px; width: 26px; padding: 0; cursor: pointer; }
   #threads .tnew-host:hover { background: #e8e5db; }
+  #threads .thost-upd { flex: none; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; padding: 3px 7px; cursor: pointer; } #threads .thost-upd:hover { color: var(--ink); text-decoration: underline; }
   #threads .thost button:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; border-radius: 6px; }
   #threads .tnone { font-size: 13px; color: var(--muted); padding: 2px 9px 6px 22px; }
   .thread .twait { flex: none; width: 17px; height: 17px; border-radius: 50%; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; line-height: 17px; text-align: center; }
@@ -106,6 +107,7 @@
   #ask-drawer .ask-opts { display: flex; flex-direction: column; gap: 5px; margin: 8px 0; } #ask-drawer .ask-opts[hidden] { display: none; }
   #ask-drawer .ask-opt { display: flex; flex-direction: column; text-align: left; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; padding: 6px 10px; cursor: pointer; }
   #ask-drawer .ask-opt b { font-weight: 550; } #ask-drawer .ask-opt span { color: var(--muted); font-size: 13px; }
+  #ask-drawer mark.unseen { background: #fbe3a4; color: #5c3b00; border-radius: 3px; padding: 0 2px; font-weight: 600; font-size: 12px; }
   #ask-drawer .ask-opt:hover { background: var(--side); }
   #ask-drawer .ask-opt[aria-pressed="true"] { border-color: var(--accent2); box-shadow: 0 0 0 1px var(--accent2) inset; background: #eef4ee; }
   #ask-drawer .ask-box { position: relative; border: 1px solid #d5d1c4; border-radius: 10px; padding: 6px 10px; background: var(--card); cursor: text; }
@@ -126,6 +128,13 @@
   .new-menu button span { font-size: 12px; color: var(--muted); }
   #host-ask { display: flex; flex-direction: column; gap: 2px; margin: 0 0 8px; padding: 8px 12px; border: 1px solid #e5b567; border-radius: 10px; background: var(--card); overflow-wrap: anywhere; max-height: 30vh; overflow-y: auto; }
   dialog.host-page-dlg .host-dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 12px 0 16px; } dialog.host-page-dlg dt { color: var(--muted); } dialog.host-page-dlg dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+  /* (a host's version and its updates, page/host-update.ts: on its page, and in "Your hosts") */
+  .host-ver { font-size: 13px; outline: none; } .host-ver .host-ver-text { overflow-wrap: anywhere; }
+  .host-ver-acts button { border: 0; background: transparent; color: var(--accent2, #4a6b49); font: inherit; padding: 0 0 0 10px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; } .host-ver-acts button.primary { font-weight: 600; }
+  .host-ver.asks { display: flex; flex-direction: column; gap: 6px; } .host-ver.asks .host-ver-text { font-weight: 600; } .host-ver.asks .host-ver-more { margin: 0; } .host-ver.asks .host-ver-acts { order: 1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+  .host-ver.asks .host-ver-acts button { border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; padding: 5px 11px; text-decoration: none; } .host-ver.asks .host-ver-acts button.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+  .host-ver-more { margin-top: 2px; overflow-wrap: anywhere; } .host-ver details { margin-top: 4px; } .host-ver summary { cursor: pointer; color: var(--muted); } .host-ver details p { margin: 6px 0; }
+  dialog.host-page-dlg .host-ver { margin: 0 0 16px; } .arts-item .host-ver { margin-top: 3px; }
   dialog.host-page-dlg .row, dialog.host-chat-dlg .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
   dialog.host-page-dlg .row button, dialog.host-chat-dlg .row button { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
   dialog.host-page-dlg .row button.primary, dialog.host-chat-dlg .row button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -391,6 +400,7 @@
   #send[aria-disabled="true"] { opacity: .45; cursor: default; }
   .ws-error { background: #fdecea; border-bottom: 1px solid #f0b7ae; font-size: 13px; padding: 6px 14px; color: #7a2418; flex: none; }
   .ws-error[hidden] { display: none; }
+  .ws-error.wait { background: #eef2f7; border-bottom-color: #cfd8e3; color: #33475b; }
   .ws-error button { font-size: 12px; margin-left: 6px; }
   .ws-error .ws-why { color: #9a5146; }
   /* (the hint, when shown, on its own line under the row, by Send: neutral, not an error; board's N-a) */
@@ -593,6 +603,13 @@
   .delegate-dlg.proposal { width: min(900px, 95vw); max-width: 95vw; max-height: 90vh; overflow: auto; }
   .delegate-dlg .x { float: right; border: 0; background: none; font-size: 20px; cursor: pointer; }
   .delegate-dlg.sheet form > label, .delegate-dlg .field { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; }
+  .delegate-dlg.sheet .about { color: var(--ink); line-height: 1.45; margin: 6px 0 12px; }
+  .delegate-dlg.sheet .task-line q { display: block; padding: 6px 10px; border-left: 3px solid var(--line); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .delegate-dlg.sheet .field .add { display: flex; flex-direction: row; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .delegate-dlg.sheet .field .add input { flex: 1; }
+  .delegate-dlg.sheet details.options { margin: 8px 0; font-size: 13px; }
+  .delegate-dlg.sheet ul.docs:empty::before { content: "None yet: open a file in the pane, or add one below."; color: var(--muted); font-size: 13px; }
+  .delegate-dlg.sheet details.options summary { cursor: pointer; color: var(--muted); }
   .delegate-dlg textarea, .delegate-dlg input:not([type]) { font: inherit; padding: 6px 8px; border: 1px solid #d5d1c4; border-radius: 8px; }
   .delegate-dlg .docs { margin: 0; padding-left: 18px; }
   .delegate-dlg small { color: var(--muted); }
@@ -654,6 +671,7 @@
   .model-prep .prep-line small { color: var(--muted); }
   .model-prep progress { display: block; width: 100%; height: 6px; margin-top: 7px; accent-color: var(--accent2); }
   .model-prep.ready { padding: 0; border: 0; background: none; color: var(--muted); font-size: 13px; }
+  .model-prep.stopped { color: var(--muted); }
   .model-prep.failed { color: var(--bad); border-color: var(--bad); }
   .status .speed, .status .cost { white-space: nowrap; }
   /* ==== end of the next UI's chat view ==== */
@@ -882,6 +900,7 @@
 </style>
 </head>
 <body class="agents-host">
+<div class="ws-error" id="older-copy" role="alert" hidden></div>
 <!-- (the next UI's Home layout before anything draws, where the address will open on Home (page/home.ts startHome, by
      page/ui-flag.ts's choice): no flash of the chat first) -->
 <script>try { const q = new URLSearchParams(location.search), u = q.get("ui"); let next = u === "next"; if (u !== "classic" && !next) { try { next = localStorage.getItem("sb-ui") === "next"; } catch {} } if (next) { document.body.classList.add("ui-next"); if (q.has("home") || !(q.has("chat") || q.has("new") || q.has("pair"))) document.body.classList.add("file-main", "home-empty"); } } catch {}</script>

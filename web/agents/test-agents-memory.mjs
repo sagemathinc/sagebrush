@@ -243,11 +243,15 @@ try {
     await press("approve");
     ok("M-unseen", await said(/changed meanwhile/) && !(await note(b)).approved && await has(D + ".mem-text", /unseen version/), "a brief changed as Approve is pressed: not approved, and shown as it is now", await body());
     // (a computer that takes no version)
-    let older = 0;
-    before["memory.change"] = (raw) => { if (raw.version !== undefined) { older++; return { error: { code: -32602, message: "there's no field version" } }; } if (raw.approve) { edit(b, { body: "unseen again" }); } };
+    const asked = [], none = (raw) => { asked.push(raw.version); return raw.version === undefined ? undefined : { error: { code: -32602, message: "there's no field version" } }; };
+    before["memory.change"] = before["memory.edit"] = none;
+    const was = JSON.stringify(await note(b)), old = /^lab box runs an older host program[^]*nothing was changed/;
     await press("approve");
-    ok("M-unseen-old", await said(/so it isn't approved/) && older === 1 && !(await note(b)).approved, "…on an older computer too", await text(D));
-    delete before["memory.change"];
+    ok("M-unseen-old", await said(old) && JSON.stringify(await note(b)) === was, "an older computer: not approved, and said to need an update", await text(D));
+    await press("pinned"); const pin = await said(old);
+    await press(`edit ${ID}/${b}`); await type("text ", "Words of mine"); await press("save");
+    ok("M-edit-old", pin && await said(old) && JSON.stringify(await note(b)) === was && await value("text ") === "Words of mine" && asked.length === 3 && asked.every((v) => v !== undefined), "nor pinned or edited; the words typed stay, and nothing is asked without the version read", [asked, await text(D)]);
+    await press("cancel"); delete before["memory.change"]; delete before["memory.edit"];
     await press("approve"); await said(/^Approved/);
     edit(b, { body: "A later version." });
     ok("M-stale", await has(D + ".mem-more", /changed since you approved it/) && await seen(`!!document.querySelector(${JSON.stringify(key("approve"))})?.matches(".primary")`), "an approved brief edited since waits for the person again", await body());
@@ -268,6 +272,15 @@ try {
     ok("M-beside", await seen(`document.querySelector(${JSON.stringify(key("text "))}).value === "Edited elsewhere"`) && await value("line ") === "A new title", "changed elsewhere while the title is typed: the rest is as it is now, the title stays");
     await press("save"); await said(/^Saved/);
     ok("M-both-edits", (({ description, body }) => description === "A new title" && body === "Edited elsewhere")(await note(n)), "saved: both changes", await note(n));
+    // (put back to what it said before, while the save is under way: an edit not saved yet)
+    await press(`edit ${ID}/${n}`); await type("line ", "A new title today");
+    before["memory.edit"] = async () => { delete before["memory.edit"]; await type("line ", "A new title"); };
+    await press("save");
+    ok("M-typed-back", await said(/^Saved, but for what you typed since/) && await value("line ") === "A new title" && (await note(n)).description === "A new title today", "put back to the older words while it's being saved: it stays open, with them", await body());
+    await sleep(400);
+    ok("M-typed-back-stays", await value("line ") === "A new title", "and still, once the computer's own word of the change is in");
+    await press("save");
+    ok("M-typed-back-saved", await said(/^Saved\./) && (await note(n)).description === "A new title", "saved then", await note(n));
     await press(`edit ${ID}/${n}`); await type("text ", "Mine");
     before["memory.edit"] = () => { delete before["memory.edit"]; edit(n, { body: "Theirs" }); };
     await press("save");

@@ -182,6 +182,8 @@ def _minor(base, M, rows, cols):
 
 
 def Minors(A, k):
+    """The k by k minors in Magma 2.18-5's order: the last columns first, and
+    for each choice of columns the last rows first."""
     base, M = _matrix_data("Minors", A)
     m, n = M.nrows(), M.ncols()
     if not _int(k) or not 1 <= k <= min(m, n):
@@ -190,9 +192,8 @@ def Minors(A, k):
     if count > _COLLECT_MAX:
         raise _collect_refusal()
     _matrix_admit(count * k ** 3, base, "Minors", "'Minors'")
-    return MSeq((_minor(base, M, rows, cols)
-                 for rows in _itertools.combinations(range(m), k)
-                 for cols in _itertools.combinations(range(n), k)), _base_ring("BaseRing", A))
+    choices = [list(_itertools.combinations(range(d), k))[::-1] for d in (m, n)]
+    return MSeq((_minor(base, M, rows, cols) for cols in choices[1] for rows in choices[0]), _base_ring("BaseRing", A))
 
 
 def Adjoint(A):
