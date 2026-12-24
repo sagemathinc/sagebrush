@@ -143,6 +143,18 @@
    "status": 0,
    "stderr": "Warning message:\nfirst element used of 'length.out' argument \nWarning message:\nfirst element used of 'length.out' argument \n",
    "stdout": "[1] \"attempt to replicate an object of type 'closure'\"\n[1] \"attempt to replicate an object of type 'builtin'\"\n[1] \"attempt to replicate an object of type 'special'\"\n[1] \"attempt to replicate an object of type 'closure'\"\n[1] \"attempt to replicate an object of type 'builtin'\"\n"
+  },
+  {
+   "id": "t4-header-in-sapply",
+   "status": 1,
+   "stderr": "Error in `[.default`(X[[i]], ...) : incorrect number of dimensions\nCalls: sapply -> lapply -> FUN -> [.factor -> NextMethod\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "t4-header-in-lapply",
+   "status": 1,
+   "stderr": "Error in `[.default`(x, 1, 2) : incorrect number of dimensions\nCalls: lapply -> FUN -> [ -> [.factor -> NextMethod\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/fac/test_913.R",
