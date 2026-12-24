@@ -2103,7 +2103,7 @@
   "rill-tests/lm/test_5.R#perfect-spread-overflow-origin": {
    "class": "r-inexact",
    "reason": "an exact fit: the residuals are 0, R has rounding noise whose squares overflow (documented deviation, design/rill.md section 14)",
-   "sha256": "b1f63a4b21b5ffb4f6e1f1c8b3e45468b4a09991c438a3a17d5920724660383d"
+   "sha256": "46f08706e1985f0a3deb785b70676fe3513c8931de268297bbbcb1cbc61952c7"
   },
   "rill-tests/lm/test_6.R#lm-qr-noise-zero": {
    "class": "r-inexact",
@@ -3954,6 +3954,71 @@
    "class": "not-implemented",
    "reason": "the scipen that counts for min() after options() and a function that calls itself (B)",
    "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
+  },
+  "rill-tests/lm/test_5.R#perfect-both-infinite": {
+   "class": "r-inexact",
+   "reason": "R's R squared and F are NaN for a response near 1e200, whose squares overflow; Rill's are finite, the exact ones of its fitted values and residuals (documented deviation, design/rill.md section 14)",
+   "sha256": "3e924e026c6a06fb9a0a7142b5117dcaf87b594d04c17d1c96117b4b5276c5f5"
+  },
+  "rill-tests/lm/test_5.R#perfect-spread-overflow": {
+   "class": "r-inexact",
+   "reason": "R's R squared and F are NaN for a response near 1e200, whose squares overflow; Rill's are finite, the exact ones of its fitted values and residuals (documented deviation, design/rill.md section 14)",
+   "sha256": "237a46242befa5f79142ed664a983e9888d49927a1affdb6da70e11021798b0f"
+  },
+  "rill-tests/lm/test_5.R#perfect-spread-overflow-rough": {
+   "class": "r-inexact",
+   "reason": "R's R squared and F are NaN for a response near 1e200, whose squares overflow; Rill's are finite, the exact ones of its fitted values and residuals (documented deviation, design/rill.md section 14)",
+   "sha256": "de35366690f266d49b7af865ce31c145a089e294a34f0612037b6862b20da5a2"
+  },
+  "rill-tests/lm/test_10.R#explained-constant-response": {
+   "class": "r-inexact",
+   "reason": "a constant response: residuals and spread are exactly 0, so R squared and F are 0 / 0, NaN; R shows rounding noise (design/rill.md section 14)",
+   "sha256": "d9d0a3843d1d3f262aead51b6684538362037fe9f9335a5bc1776367b1912484"
+  },
+  "rill-tests/stats/test_41.R#weighted-cancelling-products": {
+   "class": "r-inexact",
+   "reason": "products that cancel: Rill rounds the exact mean once, 1/3; R loses the 1 beside 1e20 (documented deviation, design/rill.md section 14)",
+   "sha256": "ef57629d271688fb172dc5d73d89282530837b9ce0c896e8c25bcd5576de1826"
+  },
+  "rill-tests/stats/test_41.R#weighted-own-methods": {
+   "class": "not-implemented",
+   "reason": "a program's own method of weighted.mean() for a value without a class attribute is refused (A3)",
+   "sha256": "07dd19fc06bc081482b61292fe18dce208b457472cb083a0fa822c12f820286d"
+  },
+  "rill-tests/stats/test_41.R#weighted-own-methods-matrix": {
+   "class": "not-implemented",
+   "reason": "a program's own method of weighted.mean() for a value without a class attribute is refused (A3)",
+   "sha256": "d56357de7e37891fc29b1bb22a3e2ca48837aae296276853a00993b008d6c109"
+  },
+  "rill-tests/stats/test_41.R#weighted-own-methods-default": {
+   "class": "not-implemented",
+   "reason": "a program's own method of weighted.mean() for a value without a class attribute is refused (A3)",
+   "sha256": "6490e8a0a3d61b1ac0266dd517a364046b394f2c960e6fb5470221cc590fb948"
+  },
+  "rill-tests/stats/test_41.R#weighted-na-rm-na": {
+   "class": "not-implemented",
+   "reason": "weighted.mean() with an na.rm other than TRUE or FALSE is refused (A3)",
+   "sha256": "763cc6c17665259f2b4f69ae071d885f6a1537038d7a2626bb837d595a3fb701"
+  },
+  "rill-tests/stats/test_41.R#weighted-na-rm-one": {
+   "class": "not-implemented",
+   "reason": "weighted.mean() with an na.rm other than TRUE or FALSE is refused (A3)",
+   "sha256": "763cc6c17665259f2b4f69ae071d885f6a1537038d7a2626bb837d595a3fb701"
+  },
+  "rill-tests/stats/test_41.R#weighted-na-rm-null": {
+   "class": "not-implemented",
+   "reason": "weighted.mean() with an na.rm other than TRUE or FALSE is refused (A3)",
+   "sha256": "763cc6c17665259f2b4f69ae071d885f6a1537038d7a2626bb837d595a3fb701"
+  },
+  "rill-tests/stats/test_41.R#weighted-missing-weight-nan": {
+   "class": "not-implemented",
+   "reason": "weighted.mean() with a missing weight beside NaN or infinite values is refused (A3)",
+   "sha256": "44f3fb9e955ed92731d49d66570231d63b9e658472a6e3a82b99407b256e93dd"
+  },
+  "rill-tests/stats/test_41.R#weighted-missing-weight-inf": {
+   "class": "not-implemented",
+   "reason": "weighted.mean() with a missing weight beside NaN or infinite values is refused (A3)",
+   "sha256": "44f3fb9e955ed92731d49d66570231d63b9e658472a6e3a82b99407b256e93dd"
   }
  },
  "format": 1

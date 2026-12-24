@@ -3454,6 +3454,141 @@ test("lm() refuses a logical predictor", () => {
   }
 });
 
+// The residuals of a least squares fit are orthogonal to the fitted values, so the model's sum of squares is both the
+// fitted values' about their mean and the total less the residuals'.  In doubles the two part: a rounding error e in the
+// fitted values moves the first by up to 2 |e| times the root of the (small) model sum, the second by up to 2 |e| times
+// the root of the (large) residual sum.  At an R squared of 1e-11 the difference keeps some 4 digits, the sum 10
+// (_explained in lib/_rill/lm.py).  The reference is the exact least squares fit of the same doubles.
+test("summary() of an lm() fit keeps a tiny R squared: the model's sum of squares is the fitted values' own", () => {
+  const src = `
+import json, sys
+sys.path.insert(0, "lib")
+from fractions import Fraction
+import _rill
+x = [(-1.0) ** k for k in range(12)]
+y = [5 + 3 * e + 1e-5 * a for a, e in zip(x, [1, -1, -1, 1] * 3)]
+c = lambda v: "c(%s)" % ", ".join(map(repr, v))
+r = _rill.run_cases([["a", "x <- %s; y <- %s; s <- summary(lm(y ~ x)); cat(sprintf('%%.17g', c(s$r.squared, s$adj.r.squared, s$fstatistic[[1]])))" % (c(x), c(y))]])[0]
+assert r["status"] == 0, r["stderr"]
+X, Y, n = list(map(Fraction, x)), list(map(Fraction, y)), 12
+mx, my = sum(X) / n, sum(Y) / n
+model = sum((a - mx) * (b - my) for a, b in zip(X, Y)) ** 2 / sum((a - mx) ** 2 for a in X)
+total = sum((b - my) ** 2 for b in Y)
+rest = total - model
+exact = [model / total, 1 - rest * (n - 1) / (total * (n - 2)), model * (n - 2) / rest]
+print(json.dumps([float(exact[0])] + [float(abs(Fraction(float(g)) / e - 1)) for g, e in zip(r["stdout"].split(), exact, strict=True)]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [size, r2, adjusted, f] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.ok(size > 1e-12 && size < 1e-10, `the exact R squared is ${size}`);
+  assert.ok(r2 < 1e-8, `R squared is off by ${r2} of itself`);
+  assert.ok(adjusted < 1e-14, `the adjusted R squared is off by ${adjusted} of itself`);
+  assert.ok(f < 1e-8, `F is off by ${f} of itself`);
+});
+
+// (the three numbers are the doubles nearest their exact values for the fitted values and residuals the fit gives:
+// _explained in lib/_rill/lm.py, design/rill.md section 14)
+test("summary() of an lm() fit: R squared, adjusted R squared and F are correctly rounded", () => {
+  const src = `
+import random, sys
+sys.path.insert(0, "lib")
+from fractions import Fraction
+import _rill
+rnd = random.Random(2)
+c = lambda v: "c(%s)" % ", ".join(map(repr, v))
+fits, programs = [], []
+for k in range(60):
+    n, scale = rnd.randint(4, 12), 10.0 ** rnd.choice([0, 0, 3, -5, 100, -100, 200, -200])
+    x, y = [rnd.uniform(-5, 5) for _ in range(n)], [scale * rnd.gauss(0, 1) for _ in range(n)]
+    origin = k % 3 == 0
+    fits.append((n, origin))
+    programs.append([str(k), "x <- %s; y <- %s; m <- lm(y ~ %sx); s <- summary(m); cat(sprintf('%%.17g', c(s$r.squared, s$adj.r.squared, s$fstatistic[[1]], m$fitted.values, m$residuals)))" % (c(x), c(y), "0 + " if origin else "")])
+for (n, origin), r in zip(fits, _rill.run_cases(programs), strict=True):
+    assert r["status"] == 0, r["stderr"]
+    v = list(map(float, r["stdout"].split()))
+    f, e = list(map(Fraction, v[3:3 + n])), list(map(Fraction, v[3 + n:]))
+    mean = 0 if origin else sum(f) / n
+    model, rest = sum((a - mean) ** 2 for a in f), sum(a * a for a in e)
+    left = n - (1 if origin else 2)
+    r2 = model / (model + rest)
+    want = [r2, 1 - (1 - r2) * Fraction(n - (0 if origin else 1), left), model * left / rest]
+    assert v[:3] == list(map(float, want)), (n, origin, v[:3], list(map(float, want)))
+print("ok")
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "ok\n");
+});
+
+// (review of #23808) each exponent among the products and the weights has a sum of its own, a dictionary's entry: with
+// every exponent of the doubles there the peak stays within what weighted.mean() reserved
+test("§8.5: weighted.mean() reserves its peak, sums by exponent included (measured)", () => {
+  const src = `
+import sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem, weighted
+from _rill.eval import Session
+from _rill.parse import parse
+from _rill.values import RVector
+s = Session(lambda t: None, lambda t: None)
+powers = [2.0 ** e for e in range(-1074, 1023)]
+calls = {w: parse(w)[0] for w in ("weighted.mean(x, w)", "weighted.mean(x)")}
+kept, real = [], mem.reserve
+def reserve(*a, **k):
+    kept.append(real(*a, **k))
+    return kept[-1]
+def run(n, call):
+    more = powers + [2 * p for p in powers]
+    s.globals["x"] = RVector("double", [powers[i % len(powers)] for i in range(n)])
+    s.globals["w"] = RVector("double", [more[i % len(more)] for i in range(n)])
+    kept.clear()
+    tracemalloc.start()
+    s.evaluate(calls[call])
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    return peak, max(r.nbytes for r in kept)
+mem.reserve = reserve
+for call in calls:
+    run(30000, call)
+    for n in (300, 1000, 2100, 4200, 5500, 20000):
+        peak, held = run(n, call)
+        assert peak <= held + 16384, (call, n, peak, held)
+print("ok")
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "ok\n");
+});
+
+// weighted.mean() is the double nearest the exact mean of its doubles (lib/_rill/weighted.py): random lists, wide ranges
+// among them, against rational arithmetic
+test("weighted.mean() is the exact mean, rounded once", () => {
+  const src = `
+import random, sys
+sys.path.insert(0, "lib")
+from fractions import Fraction
+from _rill.weighted import weighted_mean
+rnd = random.Random(1)
+kinds = [lambda: rnd.uniform(-1, 1), lambda: float(rnd.randint(-5, 5)), lambda: rnd.gauss(0, 1) * 10.0 ** rnd.randint(-150, 150),
+         lambda: rnd.randint(-9, 9) * 5e-324, lambda: rnd.choice([0.1, 0.2, 0.3, -0.3])]
+done = 0
+for _ in range(3000):
+    f, g, k = rnd.choice(kinds), rnd.choice(kinds), rnd.randint(1, 12)
+    xs, ws = [f() for _ in range(k)], [g() for _ in range(k)]
+    top = sum((Fraction(x) * Fraction(w) for x, w in zip(xs, ws)), Fraction(0))
+    total = sum(map(Fraction, ws))
+    if not top or not total or any(abs(x * w) == float("inf") for x, w in zip(xs, ws)):
+        continue
+    assert weighted_mean(xs, ws) == float(top / total), (xs, ws)
+    done += 1
+print(done)
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(Number(r.stdout) > 2000, r.stdout);
+});
+
 // (review of lm) the design matrix is built inside lm's reservation, never before it: on a 3000-row fit the
 // measured peak, the design, the QR's working copy and the fit included, stays within what was reserved
 test("§8.5: lm() builds its design inside its reservation (measured)", () => {
