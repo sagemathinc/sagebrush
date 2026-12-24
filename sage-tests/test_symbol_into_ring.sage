@@ -141,3 +141,14 @@ for n, B in (('QQ', QQ), ('ZZ', ZZ), ('K', K), ('AA', AA), ('RR', RR), ('RealFie
                  ('v + u', lambda: v + u), ('v - u', lambda: v - u), ('v*u', lambda: v*u), ('g*v', lambda: g*v), ('3*v', lambda: 3*v), ('-v', lambda: -v), ('v == 0', lambda: v == 0), ('v - v == 0', lambda: v - v == 0)):
         if (n, m) != ('QQ[s]', 'g*v'):
             show(f'vectors over {n}[t]: {m}', f)
+
+# vectors over two rings: equality is decided by the rings, not by coercing one vector's entries into the other's
+t = SR.var('t')
+v = vector(RR['t'], [t, 1]); w = vector(QQ['t'].fraction_field(), [t, 1])
+print(v == w, w == v, v != w)
+for R in (GF(5)['t'], GF(5)['t'].fraction_field(), Zmod(6)['t']):
+    v = vector(R, [1, 0])
+    print(v == vector(QQ, [6, 0]), vector(QQ, [6, 0]) == v, v == vector(QQ, [1, 0]), v != vector(QQ, [6, 0]))
+for R in (QQ['t'], QQ['t'].fraction_field(), ZZ['t']):
+    v = vector(R, [t, 1]); w = vector(Zp(5, 4)['t'], [t, 1])
+    print(v == w, w == v)

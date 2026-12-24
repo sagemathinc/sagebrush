@@ -1658,9 +1658,11 @@ def _coerced_eq(x, y):
         return all(_sage_matrix._mp()._equal_beside_symbolic(u, v) for u, v in zip(_entries(rows), _entries(b[2])))
     if _symbolic_several(R) and "_TowerRing" in (type(_numerators(R)).__name__, type(_numerators(b[1])).__name__):
         return _sage_matrix._mp()._equal_over_symbolic(R, b[1], zip(_entries(rows), _entries(b[2])))
-    if kind == "vector" and (_other_polynomials(R) or _other_polynomials(b[1])):
-        # (the entries' own comparison: vector(RR['t'], [t, 1]) beside a vector whose ring was read off its entries)
-        return all(bool(u == v) for u, v in zip(_entries(rows), _entries(b[2])))
+    if kind == "vector" and any(type(_numerators(S)).__name__ == "PolynomialRing_padic_" for S in (R, b[1])):
+        # (p-adic polynomials, which _compare_over doesn't model: the entries' own comparison, a fraction
+        # with denominator 1 as its numerator)
+        flat = lambda x: x.numerator() if type(x).__name__ == "FractionFieldElement" and x.denominator() == 1 else x
+        return all(bool(flat(u) == flat(v)) for u, v in zip(_entries(rows), _entries(b[2])))
     try:
         P, field = _compare_over(R, b[1])
     except NotImplementedError:

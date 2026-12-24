@@ -1464,3 +1464,10 @@ vectors over QQ[s][t]: 3*v -> (3*t, 3)
 vectors over QQ[s][t]: -v -> (-t, -1)
 vectors over QQ[s][t]: v == 0 -> False
 vectors over QQ[s][t]: v - v == 0 -> True
+True True False
+False False False True
+True True True False
+False False False True
+True True
+True True
+True True
