@@ -17,7 +17,9 @@ for V in (GF(5)^2, RR^2, matrix(GF(5), [[1, 2]]).row_space(), matrix(K, [[1, a]]
     except ValueError as e: print('ValueError')
     print(V.gen(0) == V.basis()[0], len({V.gen(0), V.basis()[0]}))
 # a list of another length: Sage's message depends on the field
-for B in (GF(7), GF(2147483629), GF(2147483659), GF(9, 'a'), Zmod(6)):
-    V = B^3; S = V.subspace([[1, 1, 0]]) if B.is_field() else V
-    try: S([1])
-    except TypeError as e: print(B, e)
+for B in (GF(7), GF(2147483629), GF(2147483647), GF(2147483659), GF(9, 'a'), Zmod(6), Zmod(2^31 - 2), Zmod(2^31)):
+    V = B^3
+    for S in ((V, V.subspace([[1, 1, 0]])) if B.is_field() else (V,)):
+        for X in ([1], (1, 2), [1, 2, 3, 4], vector(QQ, [1, 2])):
+            try: S(X)
+            except TypeError as e: print(B, S is V, len(X), e)

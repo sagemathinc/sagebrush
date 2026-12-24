@@ -4507,6 +4507,13 @@ class FFVectorSpace:
             return "Ambient free module of rank %d over %r" % (self._n, self._base)
         return "Vector space of dimension %d over %r" % (self._n, self._base)
 
+    def _wrong_length(self):
+        # (Sage's message depends on how it stores the entries: integers modulo n < 2^31 - 1 or not)
+        c = self._base.characteristic()
+        if 0 < c < 2**31 - 1 and self._base.order() == c:
+            return TypeError("x must be a list of the right length")
+        return TypeError("entries must be a list of length %d" % self._n)
+
     def __call__(self, x=0):
         """A vector from entries.
 
@@ -4524,13 +4531,13 @@ class FFVectorSpace:
             # Sage's error for a wrong one first, for a vector over QQ, a
             # range or a list subclass too, the correctness review's CORR-4E2-1)
             if len(x) != self._n:
-                raise TypeError("entries must be a list of length %d" % self._n)
+                raise self._wrong_length()
             _admit_vector(self._base, self._n)
         else:
             _admit_vector(self._base, self._n, 2)
         v = FFVector(self._base, _bounded_list(x, self._n))
         if len(v) != self._n:
-            raise TypeError("entries must be a list of length %d" % self._n)
+            raise self._wrong_length()
         return v
 
     def _basis_rows(self):
@@ -4979,11 +4986,6 @@ class FFSubspace(FFVectorSpace):
             ...
             TypeError: element [1, 0, 0] is not in free module
         """
-        if hasattr(x, "__len__") and len(x) != self._n:
-            c = self._base.characteristic()
-            if 0 < c < 2**31 and self._base.order() == c:
-                # (Sage's message where the entries are machine integers)
-                raise TypeError("x must be a list of the right length")
         v = FFVectorSpace.__call__(self, x)
         if any(v) and not self._spans([v]):
             raise TypeError("element %r is not in free module" % (list(v),))

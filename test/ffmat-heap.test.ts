@@ -121,7 +121,7 @@ test("a vector over a field too big for a 96 MiB heap is refused before it is bu
   assert.equal(lines.length, VECTORS.length + 6, r.stdout);
   for (const l of lines.slice(0, VECTORS.length + 1)) assert.match(l, REFUSED("vector "), l);
   // (a list, a vector over QQ, a range, a list and a tuple subclass: the correctness review's CORR-4E2-1)
-  for (const l of lines.slice(VECTORS.length + 1)) assert.equal(l, "TypeError entries must be a list of length 300000");
+  for (const l of lines.slice(VECTORS.length + 1)) assert.equal(l, "TypeError x must be a list of the right length");
   const d = run([], VECTORS.map((c) => `print(len(${c}))\n`).join(""));
   assert.equal(d.status, 0, d.stderr);
   assert.equal(d.stdout, "200000\n50000\n200000\n300000\n");

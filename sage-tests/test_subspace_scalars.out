@@ -16,8 +16,55 @@ True 1
 [True, True, True]
 ValueError
 True 1
-Finite Field of size 7 x must be a list of the right length
-Finite Field of size 2147483629 x must be a list of the right length
-Finite Field of size 2147483659 entries must be a list of length 3
-Finite Field in a of size 3^2 entries must be a list of length 3
-Ring of integers modulo 6 x must be a list of the right length
+Finite Field of size 7 True 1 x must be a list of the right length
+Finite Field of size 7 True 2 x must be a list of the right length
+Finite Field of size 7 True 4 x must be a list of the right length
+Finite Field of size 7 True 2 x must be a list of the right length
+Finite Field of size 7 False 1 x must be a list of the right length
+Finite Field of size 7 False 2 x must be a list of the right length
+Finite Field of size 7 False 4 x must be a list of the right length
+Finite Field of size 7 False 2 x must be a list of the right length
+Finite Field of size 2147483629 True 1 x must be a list of the right length
+Finite Field of size 2147483629 True 2 x must be a list of the right length
+Finite Field of size 2147483629 True 4 x must be a list of the right length
+Finite Field of size 2147483629 True 2 x must be a list of the right length
+Finite Field of size 2147483629 False 1 x must be a list of the right length
+Finite Field of size 2147483629 False 2 x must be a list of the right length
+Finite Field of size 2147483629 False 4 x must be a list of the right length
+Finite Field of size 2147483629 False 2 x must be a list of the right length
+Finite Field of size 2147483647 True 1 entries must be a list of length 3
+Finite Field of size 2147483647 True 2 entries must be a list of length 3
+Finite Field of size 2147483647 True 4 entries must be a list of length 3
+Finite Field of size 2147483647 True 2 entries must be a list of length 3
+Finite Field of size 2147483647 False 1 entries must be a list of length 3
+Finite Field of size 2147483647 False 2 entries must be a list of length 3
+Finite Field of size 2147483647 False 4 entries must be a list of length 3
+Finite Field of size 2147483647 False 2 entries must be a list of length 3
+Finite Field of size 2147483659 True 1 entries must be a list of length 3
+Finite Field of size 2147483659 True 2 entries must be a list of length 3
+Finite Field of size 2147483659 True 4 entries must be a list of length 3
+Finite Field of size 2147483659 True 2 entries must be a list of length 3
+Finite Field of size 2147483659 False 1 entries must be a list of length 3
+Finite Field of size 2147483659 False 2 entries must be a list of length 3
+Finite Field of size 2147483659 False 4 entries must be a list of length 3
+Finite Field of size 2147483659 False 2 entries must be a list of length 3
+Finite Field in a of size 3^2 True 1 entries must be a list of length 3
+Finite Field in a of size 3^2 True 2 entries must be a list of length 3
+Finite Field in a of size 3^2 True 4 entries must be a list of length 3
+Finite Field in a of size 3^2 True 2 entries must be a list of length 3
+Finite Field in a of size 3^2 False 1 entries must be a list of length 3
+Finite Field in a of size 3^2 False 2 entries must be a list of length 3
+Finite Field in a of size 3^2 False 4 entries must be a list of length 3
+Finite Field in a of size 3^2 False 2 entries must be a list of length 3
+Ring of integers modulo 6 True 1 x must be a list of the right length
+Ring of integers modulo 6 True 2 x must be a list of the right length
+Ring of integers modulo 6 True 4 x must be a list of the right length
+Ring of integers modulo 6 True 2 x must be a list of the right length
+Ring of integers modulo 2147483646 True 1 x must be a list of the right length
+Ring of integers modulo 2147483646 True 2 x must be a list of the right length
+Ring of integers modulo 2147483646 True 4 x must be a list of the right length
+Ring of integers modulo 2147483646 True 2 x must be a list of the right length
+Ring of integers modulo 2147483648 True 1 entries must be a list of length 3
+Ring of integers modulo 2147483648 True 2 entries must be a list of length 3
+Ring of integers modulo 2147483648 True 4 entries must be a list of length 3
+Ring of integers modulo 2147483648 True 2 entries must be a list of length 3
