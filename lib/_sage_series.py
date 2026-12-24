@@ -3119,11 +3119,7 @@ def _times_vector(a, v):
     """
     if not len(v):
         return None
-    if type(v).__name__ == "FFVector":
-        B, C = v.base_ring(), a._R._base
-        if C is not _sa().ZZ and B.characteristic() != C.characteristic():
-            raise TypeError("unsupported operand parent(s) for *: '%r' and '%r'" % (a._R, v.parent()))
-    elif v._ring not in (None, _sa().ZZ, _sa().QQ) or any(not isinstance(x, (int, _F, Series)) and type(x).__name__ != "Rational" for x in v):
+    if type(v).__name__ != "FFVector" and (v._ring not in (None, _sa().ZZ, _sa().QQ) or any(not isinstance(x, (int, _F, Series)) and type(x).__name__ != "Rational" for x in v)):
         return None
     return _sa().vector([a*(x if isinstance(x, Series) else (a + x).parent()(x)) for x in v])
 
