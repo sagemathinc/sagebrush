@@ -130,6 +130,8 @@ export interface BlockEditorOptions {
   /** Keep empty blocks (blank lines) where Enter makes them, rather than dropping them: the agents page's composer,
    *  where space between parts of a message is wanted while writing it (William, Dec 15) */
   keepEmpty?: boolean;
+  /** Ctrl/Cmd+A selects the whole text, not the block's alone: it's one field, as its Markdown, until it's left */
+  selectsAll?: boolean;
   /** after every change of the text */
   onChange?: (value: string) => void;
   /** a key in the block being written, before the editor's own: true if the host took it (a notebook's Shift+Enter) */
@@ -342,7 +344,24 @@ export class BlockEditor {
     this.input();
   }
 
+  /** The whole text in the field, selected: what's typed, cut or copied then is all of it. */
+  private selectAll() {
+    if (this.blocks.length > 1) {
+      const v = this.value;
+      // (the others taken from around the field, which stays where it is: its focus isn't lost)
+      for (const x of this.views) if (x !== this.box) x.remove();
+      this.blocks = [{ src: v, sep: "" }];
+      this.views = [this.box];
+      this.active = 0;
+      this.offset = undefined;
+      this.ta.value = v;
+      this.paint();
+    }
+    this.ta.select();
+  }
+
   private key(e: KeyboardEvent) {
+    if (this.o.selectsAll && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && !e.isComposing && e.key.toLowerCase() === "a") { e.preventDefault(); this.selectAll(); return; }
     if (e.isComposing || this.o.onKey?.(e) || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
     const ta = this.ta, s = ta.selectionStart, end = ta.selectionEnd, n = ta.value.length, i = this.active;
     const none = s === end;
