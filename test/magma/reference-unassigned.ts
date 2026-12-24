@@ -32,3 +32,10 @@ test("a reference argument a failed witness search leaves without a value is una
   assert.match(out, /Runtime error: Variable 'z' has not been initialized/);
   assert.ok(out.endsWith("\n4\n"), out);
 });
+
+test("a value parameter refuses a reference argument before the procedure runs, and the variable stays unassigned", () => {
+  const out = run("procedure N(x) print 8; end procedure;\nN(~u);\nassigned u;\nv := 2; N(~v);\nv;\nN(v);\n");
+  assert.equal(out.match(/Argument 1 must be a value \(not a variable\s+reference\)/g)?.length, 2, out);
+  assert.match(out, /^false$/m);
+  assert.equal(out.match(/^8$/gm)?.length, 1, out);
+});
