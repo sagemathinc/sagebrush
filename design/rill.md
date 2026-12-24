@@ -244,7 +244,9 @@ an environment of the data's variables over the current one, which a function ma
 evalenv.among).  The others are evaluated over the data (Session.scopes).  In a dplyr verb both are refused.  A function's
 own `...` handed to one of the four is the expression as first written, evaluated among the data and then in that function;
 through lapply()'s or sapply()'s own arguments it is refused, but for the cases with() and transform() have at top level.
-An error in such an expression is shown by its message, and under a call only where the program wrote one.
+An error in such an expression is shown by its message, and under a call only where the program wrote one; its "Calls:"
+line names subset(), within() or transform() and the program's functions, none of R's own functions between them, which R's
+line lists.
 
 A return() of the environment local() is called from, evaluated late inside local(), ends local() with its value.
 

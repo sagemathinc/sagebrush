@@ -103,9 +103,8 @@ def _jumps(e):
     return False
 
 
-def _evaluate(sess, expr, scope, frames=("subset", "subset.data.frame", "eval", "eval")):
-    """expr's value, evaluated in scope (None: as an ordinary argument) under frames, R's functions on the "Calls:"
-    line; a jump inside is refused."""
+def _evaluate(sess, expr, scope):
+    """expr's value, evaluated in scope (None: as an ordinary argument); a jump inside is refused."""
     from .withdata import Enclosed, own_environment, relay
     if isinstance(expr, RVector):
         return expr
@@ -123,7 +122,7 @@ def _evaluate(sess, expr, scope, frames=("subset", "subset.data.frame", "eval", 
     except RError as err:
         if err.args[0] == NESTED_TOO_DEEPLY:
             raise NotSupported("subset() nested this deeply")
-        relay(sess, err, frames)
+        relay(sess, err, ("subset",))
         raise
     except RecursionError:
         # (each subset() evaluates its condition by a nested evaluation: hundreds of subset() calls nested in
@@ -168,8 +167,7 @@ def _frame(sess, call, x, got):
                     nl[name] = RVector("integer", [k + 1])
             cols = _evaluate(sess, got["select"], nl)
             del nl
-        drop = RVector("logical", [False]) if "drop" not in got else _evaluate(
-            sess, got["drop"], None, ("subset", "subset.data.frame", "[", "[.data.frame"))
+        drop = _evaluate(sess, got["drop"], None) if "drop" in got else RVector("logical", [False])
     # (a missing condition or select is R's TRUE, which makes a frame's automatic row names explicit: rowMeans()
     # of the result is named "1", "2", ...; only an empty dimension leaves its index out, as TRUE would select a
     # row or column that isn't there: subset(d[0]) is 3 x 0, subset(d[FALSE, ]) 0 x 2)
@@ -193,7 +191,7 @@ def _vector(sess, call, x, got):
         raise NotSupported("subset() of this kind of value")
     if "subset" not in got:
         raise NotSupported("subset() of a vector without a condition")
-    e = _evaluate(sess, got["subset"], None, ("subset", "subset.default"))
+    e = _evaluate(sess, got["subset"], None)
     if not _logical(e):
         raise _not_logical(call, "subset.default")
     if len(e.data) != len(x.data):

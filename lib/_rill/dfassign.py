@@ -496,7 +496,7 @@ def within(sess, call, args):
         except _LoopJump:
             raise NotSupported("return, break or next inside within()")
         except RError as err:
-            relay(sess, err, ("within", "within.data.frame" if frame else "within.list", "eval", "eval"))
+            relay(sess, err, ("within",))
             raise
         finally:
             ended(sess.scopes.pop())

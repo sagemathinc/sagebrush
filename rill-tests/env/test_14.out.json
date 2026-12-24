@@ -1,256 +1,274 @@
 {
  "cases": [
   {
-   "id": "data-error-subset",
+   "id": "data-error-subset-line",
    "status": 1,
    "stderr": "Error in g(a) : bad\nCalls: subset -> subset.data.frame -> eval -> eval -> g\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "data-error-subset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-subset-function",
-   "status": 1,
-   "stderr": "Error in g(a) : bad\nCalls: f ... h -> subset -> subset.data.frame -> eval -> eval -> g\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-subset-argument",
-   "status": 1,
-   "stderr": "Error in mean(stop(\"no\")) : no\nCalls: subset -> subset.data.frame -> eval -> eval -> mean\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\"\n"
   },
   {
    "id": "data-error-subset-arith",
-   "status": 1,
-   "stderr": "Error in sum(\"a\") : invalid 'type' (character) of argument\nCalls: subset -> subset.data.frame -> eval -> eval\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'type' (character) of argument\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-subset-nofun",
-   "status": 1,
-   "stderr": "Error in nofun(a) : could not find function \"nofun\"\nCalls: subset -> subset.data.frame -> eval -> eval\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"could not find function \\\"nofun\\\"\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-subset-closure",
-   "status": 1,
-   "stderr": "Error in g(z) : bad\nCalls: subset ... subset.data.frame -> eval -> eval -> <Anonymous> -> g\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-subset-select",
-   "status": 1,
-   "stderr": "Error in g(a) : bad\nCalls: subset -> subset.data.frame -> eval -> eval -> g\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-subset-select-function",
-   "status": 1,
-   "stderr": "Error in g(a) : bad\nCalls: f ... h -> subset -> subset.data.frame -> eval -> eval -> g\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-subset-select-argument",
-   "status": 1,
-   "stderr": "Error in mean(stop(\"no\")) : no\nCalls: subset -> subset.data.frame -> eval -> eval -> mean\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\"\n"
   },
   {
    "id": "data-error-subset-select-arith",
-   "status": 1,
-   "stderr": "Error in sum(\"a\") : invalid 'type' (character) of argument\nCalls: subset -> subset.data.frame -> eval -> eval\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'type' (character) of argument\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-subset-select-nofun",
-   "status": 1,
-   "stderr": "Error in nofun(a) : could not find function \"nofun\"\nCalls: subset -> subset.data.frame -> eval -> eval\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"could not find function \\\"nofun\\\"\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-subset-select-closure",
-   "status": 1,
-   "stderr": "Error in g(z) : bad\nCalls: subset ... subset.data.frame -> eval -> eval -> <Anonymous> -> g\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-subset-drop",
-   "status": 1,
-   "stderr": "Error in g(1) : bad\nCalls: subset -> subset.data.frame -> [ -> [.data.frame -> g\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-subset-drop-function",
-   "status": 1,
-   "stderr": "Error in g(1) : bad\nCalls: f ... subset -> subset.data.frame -> [ -> [.data.frame -> g\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-subset-drop-argument",
-   "status": 1,
-   "stderr": "Error in mean(stop(\"no\")) : no\nCalls: subset -> subset.data.frame -> [ -> [.data.frame -> mean\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\"\n"
   },
   {
    "id": "data-error-subset-drop-arith",
-   "status": 1,
-   "stderr": "Error in sum(\"a\") : invalid 'type' (character) of argument\nCalls: subset -> subset.data.frame -> [ -> [.data.frame\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'type' (character) of argument\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-subset-drop-nofun",
-   "status": 1,
-   "stderr": "Error in nofun(1) : could not find function \"nofun\"\nCalls: subset -> subset.data.frame -> [ -> [.data.frame\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"could not find function \\\"nofun\\\"\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-subset-drop-closure",
-   "status": 1,
-   "stderr": "Error in g(z) : bad\nCalls: subset ... subset.data.frame -> [ -> [.data.frame -> <Anonymous> -> g\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-subset-vector",
-   "status": 1,
-   "stderr": "Error in g(1) : bad\nCalls: subset -> subset.default -> g\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-subset-vector-function",
-   "status": 1,
-   "stderr": "Error in g(1) : bad\nCalls: f -> h -> subset -> subset.default -> g\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-subset-vector-argument",
-   "status": 1,
-   "stderr": "Error in mean(stop(\"no\")) : no\nCalls: subset -> subset.default -> mean\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\"\n"
   },
   {
    "id": "data-error-subset-vector-arith",
-   "status": 1,
-   "stderr": "Error in sum(\"a\") : invalid 'type' (character) of argument\nCalls: subset -> subset.default\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'type' (character) of argument\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-subset-vector-nofun",
-   "status": 1,
-   "stderr": "Error in nofun(1) : could not find function \"nofun\"\nCalls: subset -> subset.default\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"could not find function \\\"nofun\\\"\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-subset-vector-closure",
-   "status": 1,
-   "stderr": "Error in g(z) : bad\nCalls: subset -> subset.default -> <Anonymous> -> g\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
   },
   {
-   "id": "data-error-within",
+   "id": "data-error-within-line",
    "status": 1,
    "stderr": "Error in g(a) : bad\nCalls: within -> within.data.frame -> eval -> eval -> g\nExecution halted\n",
    "stdout": ""
   },
   {
+   "id": "data-error-within",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
    "id": "data-error-within-function",
-   "status": 1,
-   "stderr": "Error in g(a) : bad\nCalls: f ... h -> within -> within.data.frame -> eval -> eval -> g\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-within-argument",
-   "status": 1,
-   "stderr": "Error in mean(stop(\"no\")) : no\nCalls: within -> within.data.frame -> eval -> eval -> mean\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\"\n"
   },
   {
    "id": "data-error-within-arith",
-   "status": 1,
-   "stderr": "Error in sum(\"a\") : invalid 'type' (character) of argument\nCalls: within -> within.data.frame -> eval -> eval\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'type' (character) of argument\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-within-nofun",
-   "status": 1,
-   "stderr": "Error in nofun(a) : could not find function \"nofun\"\nCalls: within -> within.data.frame -> eval -> eval\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"could not find function \\\"nofun\\\"\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-within-closure",
-   "status": 1,
-   "stderr": "Error in g(z) : bad\nCalls: within ... within.data.frame -> eval -> eval -> <Anonymous> -> g\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-within-list",
-   "status": 1,
-   "stderr": "Error in g(a) : bad\nCalls: within -> within.list -> eval -> eval -> g\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-within-list-function",
-   "status": 1,
-   "stderr": "Error in g(a) : bad\nCalls: f -> h -> within -> within.list -> eval -> eval -> g\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-within-list-argument",
-   "status": 1,
-   "stderr": "Error in mean(stop(\"no\")) : no\nCalls: within -> within.list -> eval -> eval -> mean\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\"\n"
   },
   {
    "id": "data-error-within-list-arith",
-   "status": 1,
-   "stderr": "Error in sum(\"a\") : invalid 'type' (character) of argument\nCalls: within -> within.list -> eval -> eval\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'type' (character) of argument\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-within-list-nofun",
-   "status": 1,
-   "stderr": "Error in nofun(a) : could not find function \"nofun\"\nCalls: within -> within.list -> eval -> eval\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"could not find function \\\"nofun\\\"\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-within-list-closure",
-   "status": 1,
-   "stderr": "Error in g(z) : bad\nCalls: within -> within.list -> eval -> eval -> <Anonymous> -> g\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
   },
   {
-   "id": "data-error-transform",
+   "id": "data-error-transform-line",
    "status": 1,
    "stderr": "Error in g(a) : bad\nCalls: transform -> transform.data.frame -> eval -> eval -> g\nExecution halted\n",
    "stdout": ""
   },
   {
+   "id": "data-error-transform",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
+  },
+  {
    "id": "data-error-transform-function",
-   "status": 1,
-   "stderr": "Error in g(a) : bad\nCalls: f ... transform -> transform.data.frame -> eval -> eval -> g\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-transform-argument",
-   "status": 1,
-   "stderr": "Error in mean(stop(\"no\")) : no\nCalls: transform -> transform.data.frame -> eval -> eval -> mean\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\"\n"
   },
   {
    "id": "data-error-transform-arith",
-   "status": 1,
-   "stderr": "Error in sum(\"a\") : invalid 'type' (character) of argument\nCalls: transform -> transform.data.frame -> eval -> eval\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'type' (character) of argument\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-transform-nofun",
-   "status": 1,
-   "stderr": "Error in nofun(a) : could not find function \"nofun\"\nCalls: transform -> transform.data.frame -> eval -> eval\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"could not find function \\\"nofun\\\"\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-transform-closure",
-   "status": 1,
-   "stderr": "Error in g(z) : bad\nCalls: transform ... transform.data.frame -> eval -> eval -> <Anonymous> -> g\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-caught-stop",
@@ -278,15 +296,15 @@
   },
   {
    "id": "data-error-with-function",
-   "status": 1,
-   "stderr": "Error in g(a) : bad\nCalls: h -> f -> with -> with.default -> eval -> eval -> g\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-with-with",
-   "status": 1,
-   "stderr": "Error in g(q) : bad\nCalls: h ... eval -> k -> with -> with.default -> eval -> eval -> g\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] TRUE\n"
   },
   {
    "id": "data-error-goes-on",

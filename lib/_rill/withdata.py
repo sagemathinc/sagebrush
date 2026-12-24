@@ -447,7 +447,7 @@ def transform_(sess, call, args):
         except RError as err:
             if alone:
                 raise NotSupported("an error inside transform() called by lapply() or another function's callback")
-            relay(sess, err, ("transform", "transform.data.frame", "eval", "eval"))
+            relay(sess, err, ("transform",))
             raise
     cols, cnames, added, gone = list(data.data), list(names), [], set()
     for tag, v in values:
