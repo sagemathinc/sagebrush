@@ -3799,6 +3799,13 @@ class _SymbolicRing:
         return sage_all.Integer(0)
 
     def __getitem__(self, names):
+        """The polynomial ring over this ring, and with double brackets the power series ring.
+
+        EXAMPLES::
+
+            sage: SR['y'], SR[['y']]
+            (Univariate Polynomial Ring in y over Symbolic Ring, Power Series Ring in y over Symbolic Ring)
+        """
         import _sage_poly
         return _sage_poly._bracket_ring(self, names)
 
