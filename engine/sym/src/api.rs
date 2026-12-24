@@ -534,21 +534,21 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
         }
         // calculus
         "diff" => one_(crate::diff::diff_n(&d(arg(0)), arg(1), a.get(2).map_or(1, |s| crate::diff::derivative_count(&crate::parse::parse(s))))),
-        "expand" => one_(crate::expand::expand(&d(arg(0)))),
-        "factor" => one_(crate::simplify::factor(&d(arg(0)))),
-        "simplify_rational" => one_(crate::simplify::simplify_rational(&d(arg(0)))),
-        "simplify_trig" => one_(crate::simplify::simplify_trig(&d(arg(0)))),
-        "expand_trig" => one_(crate::rewrite::expand_trig(&d(arg(0)))),
-        "reduce_trig" => one_(crate::rewrite::reduce_trig(&d(arg(0)))),
+        "expand" => one_(crate::infarith::kept(&d(arg(0)), crate::expand::expand)),
+        "factor" => one_(crate::infarith::kept(&d(arg(0)), crate::simplify::factor)),
+        "simplify_rational" => one_(crate::infarith::kept(&d(arg(0)), crate::simplify::simplify_rational)),
+        "simplify_trig" => one_(crate::infarith::kept(&d(arg(0)), crate::simplify::simplify_trig)),
+        "expand_trig" => one_(crate::infarith::kept(&d(arg(0)), crate::rewrite::expand_trig)),
+        "reduce_trig" => one_(crate::infarith::kept(&d(arg(0)), crate::rewrite::reduce_trig)),
         "expand_log" => one_(crate::rewrite::expand_log(&d(arg(0)), a.get(1).copied() != Some("powers"))),
-        "simplify_log" => one_(crate::rewrite::simplify_log(&d(arg(0)))),
-        "canonicalize_radical" => one_(crate::rewrite::canonicalize_radical(&d(arg(0)))),
-        "simplify_factorial" => one_(crate::rewrite::simplify_factorial(&d(arg(0)))),
+        "simplify_log" => one_(crate::infarith::kept(&d(arg(0)), crate::rewrite::simplify_log)),
+        "canonicalize_radical" => one_(crate::infarith::kept(&d(arg(0)), crate::rewrite::canonicalize_radical)),
+        "simplify_factorial" => one_(crate::infarith::kept(&d(arg(0)), crate::rewrite::simplify_factorial)),
         "partial_fraction" => match crate::rewrite::partial_fraction(&d(arg(0)), arg(1)) {
             Some(r) => one_(r),
             None => crate::err::not_implemented("partial_fraction: only rational functions with rational coefficients are implemented in sagebrush yet"),
         },
-        "simplify_full" => one_(crate::simplify::simplify_full(&d(arg(0)))),
+        "simplify_full" => one_(crate::infarith::kept(&d(arg(0)), crate::simplify::simplify_full)),
         "together" => {
             let (n, q) = crate::simplify::together(&d(arg(0)));
             one_(div(&crate::expand::expand(&n), &crate::expand::expand(&q)))
@@ -628,8 +628,11 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
             Some(c) => c.iter().map(encode).collect(),
             None => crate::err::value_error("not a polynomial"),
         },
-        "numerator" => one_(numer_denom(&d(arg(0))).0),
-        "denominator" => one_(numer_denom(&d(arg(0))).1),
+        "numerator" => one_(crate::infarith::kept(&d(arg(0)), |e| numer_denom(e).0)),
+        "denominator" => {
+            let e = d(arg(0));
+            one_(if crate::infarith::directed(&e).is_some() { one() } else { numer_denom(&e).1 })
+        }
         // the certified sign of a real constant: "1", "-1", "0", or "" if not established
         "const_sign" => {
             let e = d(arg(0));

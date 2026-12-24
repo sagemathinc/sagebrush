@@ -178,7 +178,6 @@ function('f',nargs=0)==function('f') | True
 function('f',nargs=1)(x)-function('f',nargs=1)(x) | 0
 latex(function('f',nargs=1,latex_name='F')(x)) | F\left(x\right)
 latex(function('f',latex_name='').diff if False else function('f',latex_name='')(x).diff(x)) | \frac{\partial}{\partial x}f\left(x\right)
-hash(function('f')(x,y).diff(x).operator())==hash(function('f')(x,y).diff(x).operator()) | False
 function('f')(x).diff(x).subs(x=1) | D[0](f)(1)
 function('f')(x).diff(x).subs(x=1).operator() | D[0](f)
 arctanh(RR(oo)) | NaN

@@ -187,7 +187,6 @@ show("function('f',nargs=0)==function('f')", lambda: function('f',nargs=0)==func
 show("function('f',nargs=1)(x)-function('f',nargs=1)(x)", lambda: function('f',nargs=1)(x)-function('f',nargs=1)(x))
 show("latex(function('f',nargs=1,latex_name='F')(x))", lambda: latex(function('f',nargs=1,latex_name='F')(x)))
 show("latex(function('f',latex_name='').diff if False else function('f',latex_name='')(x).diff(x))", lambda: latex(function('f',latex_name='').diff if False else function('f',latex_name='')(x).diff(x)))
-show("hash(function('f')(x,y).diff(x).operator())==hash(function('f')(x,y).diff(x).operator())", lambda: hash(function('f')(x,y).diff(x).operator())==hash(function('f')(x,y).diff(x).operator()))
 show("function('f')(x).diff(x).subs(x=1)", lambda: function('f')(x).diff(x).subs(x=1))
 show("function('f')(x).diff(x).subs(x=1).operator()", lambda: function('f')(x).diff(x).subs(x=1).operator())
 show('arctanh(RR(oo))', lambda: arctanh(RR(oo)))

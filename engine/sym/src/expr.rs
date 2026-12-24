@@ -312,6 +312,9 @@ impl Node {
 
 /// Rebuild e with new children, simplifying.
 pub fn rebuild(e: &Expr, ch: Vec<Expr>) -> Expr {
+    if matches!(e.kind, Kind::Add(_) | Kind::Mul(_) | Kind::Pow(..)) && ch.iter().any(|c| crate::infarith::directed(c).is_some()) {
+        return crate::infarith::refold(e, &ch);
+    }
     match &e.kind {
         Kind::Add(_) => add(ch),
         Kind::Mul(_) => mul(ch),
@@ -325,7 +328,8 @@ pub fn rebuild(e: &Expr, ch: Vec<Expr>) -> Expr {
 /// Apply f to every child and rebuild.
 pub fn map(e: &Expr, f: &mut dyn FnMut(&Expr) -> Expr) -> Expr {
     let ch = e.children();
-    if ch.is_empty() {
+    // (an infinity off the real line has no operands)
+    if ch.is_empty() || crate::infarith::directed(e).is_some() {
         return e.clone();
     }
     let new: Vec<Expr> = ch.iter().map(|c| f(c)).collect();

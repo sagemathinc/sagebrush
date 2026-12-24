@@ -89,7 +89,11 @@ fn unit(e: &Expr) -> Expr {
                 let up = num_traits::Signed::is_positive(im);
                 if up { i() } else { neg(&i()) }
             } else {
-                mul2(&rest, &pow(&qnum(re * re + im * im), &qnum(crate::num::Q::new((-1).into(), 2.into()))))
+                // (one form for a direction: 1/sqrt(p/q) is sqrt(p*q)/p)
+                let n = re * re + im * im;
+                let (p, q) = (n.numer().clone(), n.denom().clone());
+                let root = pow(&qnum(crate::num::Q::from_integer(&p * &q)), &qnum(crate::num::Q::new(1.into(), 2.into())));
+                mul2(&mul2(&rest, &qnum(crate::num::Q::new(1.into(), p))), &root)
             }
         }
         Some(Num::Float(re, im, k)) => {
@@ -97,7 +101,18 @@ fn unit(e: &Expr) -> Expr {
             num(Num::fl(re / h, im / h, *k))
         }
         _ => {
-            // (a power of I and the like has absolute value 1 already)
+            // (a sum up to a positive number: the first term's coefficient is 1 or -1, or has the part 1 or -1)
+            let rest = match &rest.kind {
+                Kind::Add(v) => match split_coeff(&v[0]).0 {
+                    Num::Exact(re, im) => {
+                        let c = if num_traits::Zero::is_zero(&re) { im } else { re };
+                        let c = qnum(num_traits::Signed::abs(&c).recip());
+                        add(v.iter().map(|t| mul2(t, &c)).collect())
+                    }
+                    _ => rest,
+                },
+                _ => rest,
+            };
             mul2(&rest, &pow(&fun1(Fun::Abs, &rest), &int(-1)))
         }
     };
@@ -219,15 +234,27 @@ pub fn minus(e: &Expr) -> Expr {
 /// real_part, imag_part and conjugate of an infinity off the real line.
 pub fn part(f: &Fun, e: &Expr) -> Option<Expr> {
     let d = directed(e)?;
-    if *f == Fun::Conjugate {
-        return Some(infinite(Dir::To(fun1(Fun::Conjugate, d))));
-    }
     // (the part of a product with positive factors is the part of the rest)
     let (s, rest) = turn(d);
+    if *f == Fun::Conjugate {
+        let c = unit(&constant_part(f, &rest).unwrap_or_else(|| fun1(Fun::Conjugate, &rest)));
+        return Some(infinite(Dir::To(if s < 0 { neg(&c) } else { c })));
+    }
     let p = match rest.as_num() {
         Some(_) => fun1(f.clone(), &rest),
         // I*x + y with real constants x and y: the sum's own parts
-        None => constant_part(f, &rest)?,
+        None => match constant_part(f, &rest) {
+            Some(p) => p,
+            None => {
+                // (a part far from 0 has the sign of its approximation; sqrt(I))
+                let (x, y) = crate::eval::to_c64(&rest)?;
+                let (p, size) = (if *f == Fun::ImagPart { y } else { x }, x.hypot(y));
+                if !(p.abs() > 1e-6 * size && size.is_finite()) {
+                    return None;
+                }
+                int(if p > 0.0 { 1 } else { -1 })
+            }
+        },
     };
     if p.is_zero() {
         return Some(zero());
@@ -250,4 +277,79 @@ fn constant_part(f: &Fun, e: &Expr) -> Option<Expr> {
         out.push(mul2(&fun1(f.clone(), &num(c)), &rest));
     }
     Some(add(out))
+}
+
+/// Whether e has an infinity off the real line in it.
+fn has_directed(e: &Expr) -> bool {
+    directed(e).is_some() || e.children().iter().any(has_directed)
+}
+
+/// f(e) with every infinity off the real line in e kept as it is: a rewriting
+/// rule would take [direction, Infinity] for a product.
+pub fn kept(e: &Expr, f: impl Fn(&Expr) -> Expr) -> Expr {
+    if directed(e).is_some() {
+        return e.clone();
+    }
+    if !has_directed(e) {
+        return f(e);
+    }
+    let (mut avoid, mut found) = (free_symbols(e), vec![]);
+    let hidden = hide(e, &mut avoid, &mut found);
+    let back: Vec<(Expr, Expr)> = found.into_iter().map(|(d, s)| (s, d)).collect();
+    subs(&f(&hidden), &back)
+}
+
+/// e with a new symbol for each infinity off the real line.
+fn hide(e: &Expr, avoid: &mut Vec<String>, found: &mut Vec<(Expr, Expr)>) -> Expr {
+    if directed(e).is_some() {
+        if let Some((_, s)) = found.iter().find(|(d, _)| d == e) {
+            return s.clone();
+        }
+        let name = fresh("inf", avoid);
+        avoid.push(name.clone());
+        found.push((e.clone(), sym(&name)));
+        return sym(&name);
+    }
+    map(e, &mut |c| hide(c, avoid, found))
+}
+
+/// The sum, product or power e with new operands ch, some of them infinities
+/// off the real line.
+pub fn refold(e: &Expr, ch: &[Expr]) -> Expr {
+    let two = |op: &str, a: &Expr, b: &Expr| {
+        arith(op, a, b).unwrap_or_else(|| match op {
+            "add" => add2(a, b),
+            "mul" => mul2(a, b),
+            _ => pow(a, b),
+        })
+    };
+    let op = match &e.kind {
+        Kind::Add(_) => "add",
+        Kind::Mul(_) => "mul",
+        _ => return two("pow", &ch[0], &ch[1]),
+    };
+    ch[1..].iter().fold(ch[0].clone(), |a, b| two(op, &a, b))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_direction_has_one_form_and_rewriting_keeps_it() {
+        let turned = |d: &Expr| arith("mul", d, &infinity()).unwrap();
+        let w = turned(&add2(&one(), &i()));
+        for c in [int(2), pi(), pow(&int(2), &qnum(crate::num::Q::new(1.into(), 2.into())))] {
+            assert_eq!(arith("mul", &c, &w), Some(w.clone()));
+        }
+        let e = add2(&one(), &mul2(&i(), &pi()));
+        assert_eq!(turned(&e), turned(&add2(&int(3), &mul2(&mul2(&int(3), &i()), &pi()))));
+        for z in [w.clone(), turned(&i()), turned(&e)] {
+            assert_eq!(kept(&z, crate::expand::expand), z);
+            let f = fun1(Fun::User("f".into()), &z);
+            assert_eq!(kept(&add2(&f, &one()), crate::expand::expand), add2(&f, &one()));
+            assert_eq!(subs(&add2(&sym("x"), &one()), &[(sym("x"), z.clone())]), z);
+            assert_eq!(part(&Fun::Conjugate, &part(&Fun::Conjugate, &z).unwrap()), Some(z));
+        }
+    }
 }
