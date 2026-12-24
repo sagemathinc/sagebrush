@@ -1,0 +1,127 @@
+{
+ "cases": [
+  {
+   "id": "lm12-subset-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ wt + hp, data = mtcars, subset = cyl == 4)\n\nCoefficients:\n(Intercept)           wt           hp  \n   45.83607     -5.11506     -0.09053  \n\n\nCall:\nlm(formula = mpg ~ wt + hp, data = mtcars, subset = cyl == 4)\n\nResiduals:\n    Min      1Q  Median      3Q     Max \n-2.9464 -2.5658 -0.3488  2.1045  3.7918 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)    \n(Intercept) 45.83607    4.78694   9.575 1.17e-05 ***\nwt          -5.11506    1.60247  -3.192   0.0128 *  \nhp          -0.09053    0.04360  -2.076   0.0715 .  \n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 2.849 on 8 degrees of freedom\nMultiple R-squared:  0.6807,\tAdjusted R-squared:  0.6009 \nF-statistic: 8.528 on 2 and 8 DF,  p-value: 0.01039\n\n    Datsun 710      Merc 240D       Merc 230       Fiat 128    Honda Civic \n    -2.7501432      0.4936326      1.6764120      3.7918278     -2.4678578 \nToyota Corolla  Toyota Corona      Fiat X1-9  Porsche 914-2   Lotus Europa \n     3.3343033     -2.9463522     -2.6636637     -0.6519078      2.5325360 \n    Volvo 142E \n    -0.3487869 \n[1] 8\n            mpg   wt hp\nDatsun 710 22.8 2.32 93\nMerc 240D  24.4 3.19 62\nMerc 230   22.8 3.15 95\n"
+  },
+  {
+   "id": "lm12-subset-numbers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "         3          4          5          6          7 \n-0.4418605  1.3255814 -0.9069767 -0.3720930  0.3953488 \n         2          3          5          6          7          8 \n 1.0423729 -0.9237288 -0.8559322  0.2118644  1.2457627 -0.7203390 \n    8     1   1.1     3   1.2 \n 0.15  0.15  0.15 -0.60  0.15 \n  y x\n2 3 2\n3 2 3\n4 5 4\n5 4 5\n6 7 7\n"
+  },
+  {
+   "id": "lm12-subset-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ wt, data = mtcars, subset = c(\"Fiat 128\", \n    \"Merc 230\", \"Volvo 142E\", \"Fiat 128\"))\n\nCoefficients:\n(Intercept)           wt  \n      57.36       -11.66  \n\n  Fiat 128   Merc 230 Volvo 142E Fiat 128.1 \n 0.6908402  2.1658775 -3.5475580  0.6908402 \n"
+  },
+  {
+   "id": "lm12-subset-recycled",
+   "status": 0,
+   "stderr": "",
+   "stdout": "         1          3          4          6          7 \n 0.2771084 -0.9879518  0.8795181 -0.5180723  0.3493976 \n\nCall:\nlm(formula = y ~ x, data = d, subset = NULL)\n\nCoefficients:\n(Intercept)            x  \n     0.2484       0.9490  \n\n"
+  },
+  {
+   "id": "lm12-subset-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x, data = d, subset = g == 1)\n\nResiduals:\n       1        2        6        7        8 \n-0.56391  0.51880 -0.06767  1.01504 -0.90226 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)   \n(Intercept)   0.6466     0.7794   0.830  0.46761   \nx             0.9173     0.1235   7.425  0.00506 **\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 0.9011 on 3 degrees of freedom\n  (2 observations deleted due to missingness)\nMultiple R-squared:  0.9484,\tAdjusted R-squared:  0.9312 \nF-statistic: 55.13 on 1 and 3 DF,  p-value: 0.005056\n\n 3 NA \n 3  4 \nattr(,\"class\")\n[1] \"omit\"\n         1          2          6          7 \n-0.4054054  0.5675676 -0.5675676  0.4054054 \n 3 NA \n 3  4 \nattr(,\"class\")\n[1] \"omit\"\n"
+  },
+  {
+   "id": "lm12-subset-vectors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   a    b    c    d    e \n-0.4  0.8 -1.0  1.2 -0.6 \n   1    2    3    4    5 \n-0.4  0.8 -1.0  1.2 -0.6 \n   y x\n3  2 3\n4  5 4\n5  4 5\n6 90 7\n"
+  },
+  {
+   "id": "lm12-subset-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0 (non-NA) cases\"\n[1] \"0 (non-NA) cases\"\n[1] \"0 (non-NA) cases\"\n[1] \"only 0's may be mixed with negative subscripts\"\n[1] \"invalid subscript type 'list'\"\n"
+  },
+  {
+   "id": "lm12-weights",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ wt, data = mtcars, weights = hp)\n\nCoefficients:\n(Intercept)           wt  \n     34.005       -4.569  \n\n\nCall:\nlm(formula = mpg ~ wt, data = mtcars, weights = hp)\n\nWeighted Residuals:\n    Min      1Q  Median      3Q     Max \n-60.471 -14.328   4.983  23.195  77.578 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)    \n(Intercept)   34.005      1.995  17.047  < 2e-16 ***\nwt            -4.569      0.549  -8.322 2.74e-09 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 35.42 on 30 degrees of freedom\nMultiple R-squared:  0.6977,\tAdjusted R-squared:  0.6876 \nF-statistic: 69.25 on 1 and 30 DF,  p-value: 2.743e-09\n\n [1] \"coefficients\"  \"residuals\"     \"fitted.values\" \"effects\"      \n [5] \"weights\"       \"rank\"          \"assign\"        \"qr\"           \n [9] \"df.residual\"   \"xlevels\"       \"call\"          \"terms\"        \n[13] \"model\"        \n [1] \"call\"          \"terms\"         \"weights\"       \"residuals\"    \n [5] \"coefficients\"  \"aliased\"       \"sigma\"         \"df\"           \n [9] \"r.squared\"     \"adj.r.squared\" \"fstatistic\"    \"cov.unscaled\" \n[1] 110 110  93 110 175 105\n        Mazda RX4     Mazda RX4 Wag        Datsun 710    Hornet 4 Drive \n       -1.0345819         0.1304563        -0.6052151         2.0838406 \nHornet Sportabout           Valiant \n        0.4118155        -0.0968090 \n        Mazda RX4     Mazda RX4 Wag        Datsun 710    Hornet 4 Drive \n       -10.850787          1.368237         -5.836483         21.855504 \nHornet Sportabout           Valiant \n         5.447806         -0.991997 \n               mpg    wt (weights)\nMazda RX4     21.0 2.620       110\nMazda RX4 Wag 21.0 2.875       110\nDatsun 710    22.8 2.320        93\n"
+  },
+  {
+   "id": "lm12-weights-definition",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] 0.7736067\n   value    numdf    dendf \n13.66837  1.00000  4.00000 \n"
+  },
+  {
+   "id": "lm12-weights-counts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x, data = d, weights = k)\n\nCoefficients:\n(Intercept)            x  \n     0.7177       0.6048  \n\n[1] \"integer\"\n\nCall:\nlm(formula = y ~ x, data = d[rep(1:5, k), ])\n\nCoefficients:\n(Intercept)            x  \n     0.7177       0.6048  \n\n[1] 3\n"
+  },
+  {
+   "id": "lm12-weights-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          1           2           3           4           5           6 \n 0.04258675  0.90182965 -0.83892744  1.22031546 -1.22044164  0.29804416 \n          7           8           9          10 \n 0.85728707 -1.38347003  2.07577287 -2.40574132 \n        1         2         3         4         5         6         7         8 \n 1.157413  2.198170  3.238927  4.279685  5.320442  7.401956  8.442713  9.483470 \n        9        10 \n10.524227 12.605741 \n[1] 6\n[1] 8\n[1] 8 2\n\nCall:\nlm(formula = y ~ x, data = d, weights = w)\n\nWeighted Residuals:\n     Min       1Q   Median       3Q      Max \n-2.40574 -0.62920  0.02129  0.72168  2.93559 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)    \n(Intercept)   0.1167     1.0700   0.109   0.9167    \nx             1.0408     0.1633   6.375   0.0007 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 1.917 on 6 degrees of freedom\nMultiple R-squared:  0.8714,\tAdjusted R-squared:  0.8499 \nF-statistic: 40.64 on 1 and 6 DF,  p-value: 7e-04\n\n[1] 2 6 2\n [1] 1.0 2.0 1.0 0.5 3.0 1.0 0.0 0.0 2.0 1.0\n\nCall:\nlm(formula = y ~ 1, data = d, weights = w)\n\nWeighted Residuals:\n    Min      1Q  Median      3Q     Max \n-4.7087 -3.4147 -0.1445  1.3435  9.4629 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)   \n(Intercept)    5.909      1.459    4.05  0.00487 **\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 4.947 on 7 degrees of freedom\n\n\nCall:\nlm(formula = y ~ 0 + x, data = d, subset = x > 2, weights = w)\n\nWeighted Residuals:\n      3       4       5       6       7       8       9      10 \n-0.7423  0.9265 -1.9695  0.3680  0.0000  0.0000  3.0063 -2.3691 \n\nCoefficients:\n  Estimate Std. Error t value Pr(>|t|)    \nx  1.04742    0.09098   11.51 8.67e-05 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 2.004 on 5 degrees of freedom\nMultiple R-squared:  0.9636,\tAdjusted R-squared:  0.9564 \nF-statistic: 132.5 on 1 and 5 DF,  p-value: 8.67e-05\n\n"
+  },
+  {
+   "id": "lm12-equal-weights",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x, data = d, weights = rep(2, 6))\n\nResiduals:\n      1       2       3       4       5       6 \n-0.2424  1.0506 -1.3334  1.6567 -1.7173  0.5859 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)  \n(Intercept)   0.3857     0.9130   0.422   0.6944  \nx             0.9857     0.2193   4.495   0.0109 *\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 1.498 on 4 degrees of freedom\nMultiple R-squared:  0.8347,\tAdjusted R-squared:  0.7934 \nF-statistic:  20.2 on 1 and 4 DF,  p-value: 0.01087\n\n"
+  },
+  {
+   "id": "lm12-weights-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 1 1\n2 5 \n2 5 \nattr(,\"class\")\n[1] \"omit\"\n\nCall:\nlm(formula = y ~ x, data = d, weights = w)\n\nWeighted Residuals:\n      1       3       4       6 \n 0.2978 -1.0056  1.2845 -0.1602 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)  \n(Intercept)  -0.2023     1.0723  -0.189   0.8678  \nx             1.1044     0.2552   4.328   0.0495 *\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 1.178 on 2 degrees of freedom\n  (2 observations deleted due to missingness)\nMultiple R-squared:  0.9035,\tAdjusted R-squared:  0.8553 \nF-statistic: 18.73 on 1 and 2 DF,  p-value: 0.04946\n\n"
+  },
+  {
+   "id": "lm12-weights-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing or negative weights not allowed\"\n[1] \"'weights' must be a numeric vector\"\n[1] \"'weights' must be a numeric vector\"\n[1] \"'weights' must be a numeric vector\"\n[1] \"variable lengths differ (found for '(weights)')\"\n[1] \"invalid type (list) for variable '(weights)'\"\n[1] \"NA/NaN/Inf in 'x'\"\n[1] \"0 (non-NA) cases\"\n[1] \"'weights' must be a numeric vector\"\n[1] \"variable lengths differ (found for '(weights)')\"\n[1] 1\n"
+  },
+  {
+   "id": "lm12-weights-infinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "         1          2          3          4          5 \n-0.1428571       -Inf -0.5714286  1.7142857 -0.5000000 \n(Intercept)           x \n  0.5285714   0.8142857 \n"
+  },
+  {
+   "id": "lm12-both",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ wt + qsec, data = mtcars, subset = cyl > 4, \n    weights = 1/hp)\n\nCoefficients:\n(Intercept)           wt         qsec  \n    19.3182      -3.6169       0.6293  \n\n\nCall:\nlm(formula = mpg ~ wt + qsec, data = mtcars, subset = cyl > 4, \n    weights = 1/hp)\n\nWeighted Residuals:\n     Min       1Q   Median       3Q      Max \n-0.21073 -0.11671 -0.03243  0.07627  0.24738 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)    \n(Intercept)  19.3182     4.8564   3.978 0.000882 ***\nwt           -3.6169     0.5399  -6.699 2.78e-06 ***\nqsec          0.6293     0.2704   2.327 0.031829 *  \n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 0.1357 on 18 degrees of freedom\nMultiple R-squared:  0.7221,\tAdjusted R-squared:  0.6912 \nF-statistic: 23.39 on 2 and 18 DF,  p-value: 9.887e-06\n\n[1] 110 110  93 110 175 105 245  62  95\n"
+  },
+  {
+   "id": "lm12-in-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ wt, data = d, subset = cyl == k)\n\nCoefficients:\n(Intercept)           wt  \n      28.41        -2.78  \n\n\nCall:\nlm(formula = b ~ a, weights = w)\n\nCoefficients:\n(Intercept)            a  \n     0.4000       0.9429  \n\n                 [,1]      [,2]      [,3]\n(Intercept) 39.571196 28.408845 23.868029\nwt          -5.647025 -2.780106 -2.192438\n\nCall:\nlm(formula = mpg ~ wt, subset = gear == 4, weights = hp)\n\nCoefficients:\n(Intercept)           wt  \n     41.947       -6.805  \n\n"
+  },
+  {
+   "id": "lm12-formula-elsewhere",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "lm12-weights-all-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA NA\n"
+  },
+  {
+   "id": "lm12-weights-classed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "(Intercept)           x \n  0.2142857   0.9107143 \n"
+  }
+ ],
+ "file": "rill-tests/lm/test_12.R",
+ "format": "rill-out",
+ "v": 1
+}

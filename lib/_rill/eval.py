@@ -102,6 +102,8 @@ LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime":
                 "xtabs": {"subset", "na.action"}, "ftable": {"subset"},
                 # (x, w, na.rm, however the call is written: stats/test_41 weighted-argument-order)
                 "weighted.mean": {"w", "na.rm"},
+                # (looked up in data first, and after the formula's variables: lm/test_11.R)
+                "lm": {"subset", "weights", "offset"},
                 # (read in an order of its own, or never: df/test_89.R merge-reads-*)
                 "merge": {"y", "by", "by.x", "by.y", "all", "all.x", "all.y", "sort", "suffixes", "no.dups", "incomparables"},
                 # (what is only drawn is never read with plot = FALSE, R 4.5.3: plots.py, graphics.py;

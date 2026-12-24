@@ -2075,6 +2075,36 @@
    "reason": "lm() with a coefficient past the largest double beside others: refused (A3, design/rill.md)",
    "sha256": "f8545c0a76e1e6d312540f4d42808d6afe1347bfd6039102a0ee25e1608978b8"
   },
+  "rill-tests/lm/test_11.R#lm11-offset-column": {
+   "class": "not-implemented",
+   "reason": "lm(offset =) (A3: linear models; refused in words, not as a missing object)",
+   "sha256": "991f6e4b60419e2da50ea835a855bd726a0b361fa3f6f1b12ca5fdd455d2e9ba"
+  },
+  "rill-tests/lm/test_12.R#lm12-formula-elsewhere": {
+   "class": "not-implemented",
+   "reason": "lm() in a function, of a formula made elsewhere, with variables data doesn't have (A3: linear models; refused)",
+   "sha256": "a11d90094d02988767a8c061f91d98923ee60b7f47264449ddccae7fb77c4bc9"
+  },
+  "rill-tests/lm/test_12.R#lm12-weights-all-zero": {
+   "class": "not-implemented",
+   "reason": "lm() with weights that are all 0 (A3: linear models; refused)",
+   "sha256": "bdd0ab44b506b2faab5efcbee1c9aba229530a2b9c7771dee0d05e1f277b6262"
+  },
+  "rill-tests/lm/test_12.R#lm12-weights-classed": {
+   "class": "not-implemented",
+   "reason": "lm() with weights that have a class or dimensions (A3: linear models; refused)",
+   "sha256": "44c64b5137554effeb4ed247497883e6b7645130c19c7d2458a64e41a42728e6"
+  },
+  "rill-tests/lm/test_13.R#lm13-other-values": {
+   "class": "not-implemented",
+   "reason": "print(signif.stars =) with a value other than TRUE or FALSE, or of something other than a summary of lm() (A3: linear models; refused)",
+   "sha256": "b6e823e22cd2ee14d5f254f73d59bfbd200d3aa97484a7c3e1a0ca477555db55"
+  },
+  "rill-tests/lm/test_13.R#lm13-other-class": {
+   "class": "not-implemented",
+   "reason": "print(signif.stars =) with a value other than TRUE or FALSE, or of something other than a summary of lm() (A3: linear models; refused)",
+   "sha256": "25c4520e21616b8f7fcc266c12742ba0dbb562de32c4d812194c75a89e4a14e5"
+  },
   "rill-tests/stats/test_5.R#lm-zero-column": {
    "class": "lapack-rounding",
    "reason": "a residual that is 0 in exact arithmetic: 0 here, 2.22e-16 in R (design/rill.md section 14)",

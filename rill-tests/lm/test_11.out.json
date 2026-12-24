@@ -1,0 +1,55 @@
+{
+ "cases": [
+  {
+   "id": "lm11-subset-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ wt, data = mtcars, subset = cyl == 4)\n\nCoefficients:\n(Intercept)           wt  \n     39.571       -5.647  \n\n"
+  },
+  {
+   "id": "lm11-weights-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ wt, data = mtcars, weights = hp)\n\nCoefficients:\n(Intercept)           wt  \n     34.005       -4.569  \n\n"
+  },
+  {
+   "id": "lm11-offset-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ wt, data = mtcars, offset = hp/100)\n\nCoefficients:\n(Intercept)           wt  \n     37.303       -5.806  \n\n"
+  },
+  {
+   "id": "lm11-subset-position",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ wt, data = mtcars, subset = cyl %in% c(4, \n    6))\n\nCoefficients:\n(Intercept)           wt  \n      40.85        -6.47  \n\n"
+  },
+  {
+   "id": "lm11-weights-in-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "lm11-subset-shadowed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n"
+  },
+  {
+   "id": "lm11-absent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"object 'zzz' not found\"\n[1] \"object 'zzz' not found\"\n[1] \"object 'zzz' not found\"\n[1] \"object 'zzz' not found\"\n[1] \"object 'zzz' not found\"\n[1] \"object 'zzz' not found\"\n[1] \"argument \\\"w\\\" is missing, with no default\"\n[1] \"object 'hp' not found\"\n"
+  },
+  {
+   "id": "lm11-read-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"w\"\n[1] \"o\"\n[1] \"s\"\n"
+  }
+ ],
+ "file": "rill-tests/lm/test_11.R",
+ "format": "rill-out",
+ "v": 1
+}

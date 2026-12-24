@@ -931,6 +931,10 @@ def print_(sess, call, args):
         if "digits" in given and isinstance(given["x"], RVector):
             from .stats import print_digits
             print_digits(sess, given["x"], given["digits"])
+    marks = {name: a for name, a in args if name in SUMMARY_PRINT}
+    if marks:
+        from .lm import print_args
+        args, marks = print_args(args, marks)
     date = any(name == "x" and has_class(a, "Date") for name, a in args)
     if date:
         from .dates import print_args
@@ -998,6 +1002,11 @@ def print_(sess, call, args):
     if quote is not None or right is not None:
         from .tables import check_print_args
         check_print_args(v, quote, right, date, table)
+    if marks:
+        from .lm import print_marked
+        print_marked(sess, v, digits, marks)
+        sess.visible = False
+        return v
     steps = _print(sess, v, digits, width, max_print, gap, quote, args, right, na)
     if steps is not None:
         from .printing import called
@@ -1746,13 +1755,17 @@ def _preflight_cat(call, plan, sess):
             raise NotSupported("cat(%s =)" % formal)
 
 
+# (what only print() of a summary.lm reads: lm.print_args)
+SUMMARY_PRINT = ("signif.stars", "signif.legend", "concise")
+
+
 def _preflight_print(call, plan):
     # (R dispatches print on x and reaches print.default, which evaluates digits = before it finds x missing:
     # rill-tests/access/#print-missing-x-first; Rill's print has no dispatch yet, so it refuses first, astra's R1)
     if "x" not in plan:
         raise NotSupported("print() without x")
     for formal, (name, _) in zip(plan, call.args):
-        if formal is None and name not in ("right", "print.gap", "na.print", "zero.print"):
+        if formal is None and name not in ("right", "print.gap", "na.print", "zero.print") + SUMMARY_PRINT:
             raise NotSupported("print(%s =)" % name if name else "extra print() arguments")
 
 
