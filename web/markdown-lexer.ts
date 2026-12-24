@@ -30,7 +30,9 @@ class RunLexer extends Lexer {
 
 const HEAD = String.raw`((?:.|\n(?!`, BLANK = String.raw`\s*?\n|`, TAIL = String.raw`))+?)\n {0,3}(=+|-+) *(?:\n+|$)`;
 type Rules = Tokenizer["rules"];
-const known = new Map<RegExp, Rules>();
+// (of its rules, those for blocks and the common ones; the ones inside a line stay each lexer's own: they differ where
+// line breaks are kept)
+const known = new Map<RegExp, Pick<Rules, "block" | "other">>();
 // (by the rule: how it is read in a list item, and elsewhere)
 const readings = new Map<RegExp, { item: Underlined; other: Underlined }>();
 
@@ -41,7 +43,7 @@ function rulesOf(rules: Rules): Rules {
   let r = known.get(was);
   if (!r) {
     const s = was.source, i = s.indexOf(HEAD + BLANK), sticky = `${was.flags}y`;
-    r = rules;
+    r = { block: rules.block, other: rules.other };
     // (else the rule isn't written as this file knows it: Marked's as they are)
     if (i > 0 && s.endsWith(TAIL)) {
       const ends = s.slice(i + HEAD.length + BLANK.length, -TAIL.length), end = String.raw`[ \t]*\n|` + ends;
@@ -53,7 +55,6 @@ function rulesOf(rules: Rules): Rules {
         other: { rule: lheading, line: /[^\n]*/y, underline: /\n {0,3}(?:=+|-+)[ \t]*(?:\n|$)/y, end: new RegExp(`(?:${end})`, sticky) },
       });
       r = {
-        ...rules,
         block: { ...rules.block, lheading, heading: /^ {0,3}(#{1,6})(?=[^\S\u2028\u2029]|$)([^\n]*)(?:\n+|$)/ },
         // (a line of a quote's paragraph without its ">" is no underline)
         other: { ...rules.other, blockquoteSetextReplace: /\n {0,3}((?:=+|-+)[ \t]*)(?=\n|$)/g },
@@ -61,7 +62,7 @@ function rulesOf(rules: Rules): Rules {
     }
     known.set(was, r);
   }
-  return r;
+  return { ...rules, ...r };
 }
 const at = (re: RegExp, s: string, i: number) => ((re.lastIndex = i), re.test(s));
 const readingOf = (t: Tokenizer) => readings.get(t.rules.block.lheading)?.[t.lexer.state.top ? "other" : "item"];
