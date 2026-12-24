@@ -10,7 +10,6 @@ import * as Obj from "../runtime/object";
 import { NDArray } from "../runtime/numpy";
 import { autos, newDispatcher, type Dispatcher } from "./state";
 import type { Held } from "./emit-js";
-import { settle } from "./wide";
 import type * as Jit from "./compiler";
 
 /** Milliseconds in the interpreter before a function is hot. */
@@ -82,7 +81,7 @@ export class Hot {
   leave() {
     const ms = this.start && performance.now() - this.start;
     this.ms += ms;
-    if (this.again) settle(this.again.s, this.again.ms, ms);
+    this.again?.(ms);
     this.again = undefined;
     this.start = 0;
     this.on = this.differs === null;
