@@ -277,6 +277,18 @@ def _loggamma_c(z):
     return _lgamma_stirling(w) - shift
 
 
+# MATLAB's fdlibm kernel expands about 1 and 2, avoiding the cancellation
+# in Python's Lanczos formula near either zero. Keep math.lgamma elsewhere
+# (and for standalone probes under CPython).
+_lgamma_near = getattr(_math, "_libm_lgamma", _math.lgamma)
+
+
+def _lgamma(x):
+    if 0.875 <= x <= 1.125 or 1.875 <= x <= 2.125:
+        return _lgamma_near(x)
+    return _math.lgamma(x)
+
+
 def loggamma(z):
     """log Gamma(z), the principal branch (continuous in the plane cut along
     the negative real axis, as scipy.special.loggamma and mpmath.loggamma),
@@ -308,7 +320,7 @@ def _loggamma1(z):
         return _loggamma_c(z)
     if z > 0:
         try:
-            return _math.lgamma(z)
+            return _lgamma(z)
         except OverflowError:
             # (log Gamma(x) beyond the doubles, x near 2^1024 / 709: inf, as Gamma's is)
             return _math.inf
@@ -863,6 +875,25 @@ def zeta(s):
     return _elementwise(_modulus_within("zeta", _zeta1, 0), s)
 
 
+def zetac(x):
+    """zeta(x) - 1 for real x: from x = 1/2 up the sum over k >= 2 itself by Euler-Maclaurin (DLMF 25.2.9), so it
+    keeps its relative accuracy as it goes to 0 like 2^-x; below, zeta(x) - 1, which near its zeros at negative x
+    (-18.0677..., ...) keeps only zeta's absolute accuracy.  0 at +inf, PoleError at 1"""
+    return _elementwise(_zetac1, x)
+
+
+def _zetac1(x):
+    if _isnan(x):
+        return x
+    if x == _math.inf:
+        return 0.0
+    if x == 1:
+        raise PoleError("zeta has a pole at 1")
+    if x < 0.5:
+        return _zeta1(x) - 1.0
+    return _math.fsum(k ** -x for k in range(2, 20)) + _em_tail(x, 0.0, 20)
+
+
 def _hurwitz1(s, a):
     if _isnan(s) or _isnan(a):
         return _nan_like(s)
@@ -962,9 +993,12 @@ def _betaln_pos(a, b):
         m = max(0, int(_math.ceil(_STIRLING_R - b)))
         shift = _math.fsum(_math.log1p(a / (b + j)) for j in range(m))
         b += m
-        return (_math.lgamma(a) + shift - (b - 0.5) * _math.log1p(a / b) - a * _math.log(a + b) + a
+        return (_lgamma(a) + shift - (b - 0.5) * _math.log1p(a / b) - a * _math.log(a + b) + a
                 + _stirling_mu(b) - _stirling_mu(a + b))
-    return _math.lgamma(a) + _math.lgamma(b) - _math.lgamma(a + b)
+    # Near (1, 1) even the rounding of a + b can be as large as log B.
+    if 0.875 <= a <= b <= 1.125:
+        return _lgamma(a) + _lgamma(b) - _lgamma_sum(*_two_sum(a, b))[0]
+    return _lgamma(a) + _lgamma(b) - _lgamma(a + b)
 
 
 def _is_nonpos_int(x):
@@ -1020,10 +1054,10 @@ def _lgamma_sum(s, e):
     pole psi is as large as 1/|s + n| and e alone moved B(-0.0037, -8.9968)
     by 1.3e-13"""
     if s > 0:
-        return _math.lgamma(s) + (e * _psi1(s) if e else 0.0), 1.0
+        return _lgamma(s) + (e * _psi1(s) if e else 0.0), 1.0
     ss = _sinpi_sum(s, e)
     q, eq = _two_sum(1.0, -s)
-    lq = _math.lgamma(q) + ((eq - e) * _psi1(q) if eq != e else 0.0)
+    lq = _lgamma(q) + ((eq - e) * _psi1(q) if eq != e else 0.0)
     return _math.log(_PI) - _math.log(abs(ss)) - lq, (1.0 if ss > 0 else -1.0)
 
 
@@ -1072,7 +1106,7 @@ def _betaln_signed(a, b):
         for v in (a, b):
             if v < 0 and int(_math.floor(v)) % 2:
                 sign = -sign
-        return _math.lgamma(a) + _math.lgamma(b) - ls, sign
+        return _lgamma(a) + _lgamma(b) - ls, sign
     sa = _sinpi(a)
     p, ep = _two_sum(1.0, -a)  # (1 - a = p + ep)
     if b > 0:
@@ -1081,9 +1115,9 @@ def _betaln_signed(a, b):
             # log Gamma(b) - log Gamma(b + a) by Stirling with the exact offset)
             sign = -1.0 if int(_math.floor(a)) % 2 else 1.0
             if b >= R and s >= R:
-                return _math.lgamma(a) + _lgamma_diff(b, a), sign
+                return _lgamma(a) + _lgamma_diff(b, a), sign
             ls, ssign = _lgamma_sum(s, e)
-            return _math.lgamma(a) + _math.lgamma(b) - ls, sign * ssign
+            return _lgamma(a) + _lgamma(b) - ls, sign * ssign
         if s > 0:
             lb = _betaln_pos_off(p, ep, s, e)
             return _math.log(_PI) - _math.log(abs(sa)) - _math.log(b) - lb, (1.0 if sa > 0 else -1.0)
@@ -1182,8 +1216,8 @@ def betaln(a, b):
 
 def _log1pmx(t):
     """log(1 + t) - t, with full relative accuracy near 0 (its series,
-    sum_{n >= 2} (-1)^(n+1) t^n / n, for |t| < 1/4)"""
-    if abs(t) >= 0.25:
+    sum_{n >= 2} (-1)^(n+1) t^n / n, for |t| < 1/2)"""
+    if abs(t) >= 0.5:
         return _math.log1p(t) - t
     s = 0.0
     p = t
@@ -1194,6 +1228,93 @@ def _log1pmx(t):
         if abs(term) <= 1e-18 * abs(s):
             break
     return s
+
+
+def _gamma_frac(x, xe=0.0):
+    """Gamma(x + xe) for x > 0, not far above 330, and |xe| at most about a unit of x, as (m, k) for m 2^k: the math
+    library's to 170, the recurrence DLMF 5.5.1 above (where Gamma leaves the doubles), and xe to first order"""
+    if x < 1e-300:
+        # (Gamma overflows for subnormal arguments: it is 1/x there, to the last place)
+        m, k = _math.frexp(x + xe)
+        return 1.0 / m, -k
+    n = int(x) - 139 if x > 170 else 0
+    m, k = _math.frexp(_math.gamma(x - n))
+    for j in range(n, 0, -1):
+        m, i = _math.frexp(m * (x - j))
+        k += i
+    if xe:
+        m *= 1.0 + xe * _psi1(x)
+    return m, k
+
+
+def _sinpi_over_pi(x, e):
+    # (x itself where pi x would round as a subnormal)
+    return x if abs(x) < 1e-290 else _sinpi_sum(x, e) / _PI
+
+
+def _gamma_quot_frac(a, ae, d, de):
+    """Gamma(a + ae + d + de) / Gamma(a + ae) as (m, k) for m 2^k, a and a + d >= 15, ae and de at most about a unit
+    of a and d: Stirling's series (DLMF 5.11.1) with its large terms combined, b^d exp(a (log(1 + d/a) - d/a)
+    - log(1 + d/a)/2 + mu(b) - mu(a)) for b = a + d.  The offset d enters exactly, b^d is one power (e^(d log b) would
+    round |d log b| times larger), and log(1 + t) - t is formed without its cancellation"""
+    b, be = _two_sum(a, d)
+    t = d / a
+    lt = _math.log1p(t)
+    lb = _math.log(b)
+    E = a * _log1pmx(t) - 0.5 * lt + _stirling_mu(b) - _stirling_mu(a)
+    # (what a, d and the rounded b leave out, to first order)
+    E += d * (be / b) + de * lb + ae * lt
+    s = d * lb + E
+    if abs(s) > 1100:
+        return (_math.inf if s > 0 else 0.0), 0
+    # (the n-th root's two factors, each well inside the doubles, their product perhaps not, then the n-th power)
+    n = 1
+    while abs(d / n * lb) > 700 or abs(E / n) > 700:
+        n *= 2
+    (x, i), (y, j) = _math.frexp(b ** (d / n)), _math.frexp(_math.exp(E / n))
+    return (x * y) ** n, (i + j) * n
+
+
+def _gamma_quot(q, qe, d, de, p, pe, s):
+    """s Gamma(p + pe) / Gamma(q + qe) for p, q > 0, where p + pe = q + qe + d + de"""
+    if q >= _STIRLING_R and p >= _STIRLING_R and (abs(d) <= 0.25 * q or p > 330 or q > 330):
+        m, k = _gamma_quot_frac(q, qe, d, de)
+        return _ldexp_inf(s * m, k)
+    if p > 330 or q > 330:
+        # (Gamma(330) is past 1e690, and s with the other Gamma within 1e-324 .. 1e324)
+        return _math.copysign(_math.inf if p > q else 0.0, s)
+    (x, i), (y, j) = _gamma_frac(p, pe), _gamma_frac(q, qe)
+    sm, sk = _math.frexp(s)
+    return _ldexp_inf(sm * x / y, i - j + sk)
+
+
+def poch_frac(a, m):
+    """Pochhammer's (a)_m = Gamma(a + m) / Gamma(a) (DLMF 5.2.5) for finite real a and a finite m that is not an
+    integer, neither a nor the exact a + m a pole: never a difference of two log Gammas, whose rounding grows with
+    their size (1e-11 relative at (1e4, 0.5)).  With a and a + m from 15 up, and near each other or past 330,
+    Stirling's series with its large terms combined; else the quotient of the Gamma functions themselves; negative ones by the reflection DLMF 5.5.3.  The
+    rounding of a + m is carried throughout"""
+    b, be = _two_sum(a, m)
+    if a > 0 and b > 0:
+        return _gamma_quot(a, 0.0, m, 0.0, b, be, 1.0)
+    p, pe = _two_sum(1.0, -a)
+    q, qe = _two_sum(1.0, -b)
+    qe -= be
+    if a < 0 and b < 0:
+        # (Gamma(b)/Gamma(a) = sin(pi a)/sin(pi b) Gamma(1 - a)/Gamma(1 - b), and (1 - b) + m = 1 - a)
+        return _gamma_quot(q, qe, m, 0.0, p, pe, _sinpi_over_pi(a, 0.0) / _sinpi_over_pi(b, be))
+    # (one negative: Gamma(b) Gamma(1 - a) sin(pi a)/pi, or its like for 1/Gamma(a); past 330 the product is beyond
+    # the doubles, |sin| being above 1e-324 beside a Gamma past 1e690)
+    if a < 0:
+        s, u, ue, v, ve, sign = _sinpi_over_pi(a, 0.0), p, pe, b, be, 1
+    else:
+        s, u, ue, v, ve, sign = _sinpi_over_pi(b, be), q, qe, a, 0.0, -1
+    if u > 330 or v > 330:
+        return _math.copysign(_math.inf if sign > 0 else 0.0, s)
+    (x, i), (y, j) = _gamma_frac(u, ue), _gamma_frac(v, ve)
+    sm, sk = _math.frexp(s)
+    z = sm * x * y
+    return _ldexp_inf(z, i + j + sk) if sign > 0 else _ldexp_inf(1 / z, -i - j - sk)
 
 
 def _lgamma1p(a):
@@ -1250,37 +1371,44 @@ def _gammainc_series(a, x):
 
 
 def _gammainc_cf(a, x):
-    """F with Gamma(a, x) = x^a e^-x F, so that Q(a, x) = a D F: Legendre's
-    continued fraction (DLMF 8.9.2) in its even contraction, F =
-    1/(x + 1 - a - 1 (1 - a)/(x + 3 - a - 2 (2 - a)/(x + 5 - a - ...))), by
-    the modified Lentz algorithm (Thompson and Barnett, J. Comput. Phys. 64,
-    1986)"""
-    tiny = 1e-300
-    b = x + 1 - a
-    c = 1 / tiny
-    d = 1 / b if b != 0 else 1 / tiny
-    h = d
-    n = 0
-    while True:
-        n += 1
-        an = -n * (n - a)
-        b += 2
-        d = an * d + b
-        if abs(d) < tiny:
-            d = tiny
-        c = b + an / c
-        if abs(c) < tiny:
-            c = tiny
-        d = 1 / d
-        delta = d * c
-        h *= delta
-        if not _math.isfinite(h):
-            # (n (n - a) overflows for a near the largest doubles: refused at once)
-            raise NotCovered("gammainc: the continued fraction overflowed at a = %r, x = %r" % (a, x))
-        if abs(delta - 1) <= 1e-16:
-            return h
-        if n > 100000:
+    """F(a, x) = x^-a e^x Gamma(a, x) for a > 0, x > 1.5, x >= a - 1, by Legendre's continued fraction
+    F = 1/(b_0 - c_1/(b_1 - c_2/(b_2 - ...))),  b_n = x + 2n + 1 - a,  c_n = n (n - a)   (DLMF 8.9.2, A&S 6.5.31)."""
+    w = x - a
+    # Pass 1, forward: how many terms.  With A_n = b_n A_(n-1) - c_n A_(n-2), A_(-1) = 0, A_0 = 1 (DLMF 3.10.5) and
+    # r = A_n/A_(n-1), the change of 1/F at step n is d = |c_1 ... c_n/(A_(n-1) A_n)| in modulus (determinant formula).
+    # What follows step n is d |T/(r - T)|, T = c_(n+1)/(b_(n+1) - ...): at most d while n + 1 <= a, where T <= 0,
+    # and at most d v/(r - v), v = n + 1 - a, afterwards, where 0 <= T <= v < r.
+    b = r = w + 3.0
+    d = abs(1.0 - a) / r
+    # 1/F >= b_0 for a >= 1, 1/F > 0.7 b_0 for a < 1 and x > 1.5 (what is taken from b_0 is at most (1 - a)/(x + 1)), and
+    # 1/F > sqrt(x)/2; the factor is 2^-57
+    tol = 6.9e-18 * max(w + 1.0, 0.5 * _math.sqrt(x))
+    n = 1.0
+    if d > tol or d * (2.0 - a) > tol * (r - 2.0 + a):
+        while n < 100000.0:
+            n += 1.0
+            b += 2.0
+            u = n * (n - a) / r
+            r = b - u
+            if not r < _math.inf:
+                # (n (n - a) overflows for a near the largest doubles: refused at once)
+                raise NotCovered("gammainc: the continued fraction overflowed at a = %r, x = %r" % (a, x))
+            d *= abs(u) / r
+            if d <= tol:
+                v = n + 1.0 - a
+                if v <= 0.0 or d * v <= tol * (r - v):
+                    break
+        else:
             raise NotCovered("gammainc: the continued fraction did not converge at a = %r, x = %r" % (a, x))
+    # Pass 2, backward: R_N = b_N,  R_(n-1) = b_(n-1) - c_n/R_n,  down to R_1.  Nothing cancels: c_n < 0 for n < a,
+    # and R_n >= x + n for n > a - 1.
+    r = w + (2.0 * n + 1.0)
+    w -= 1.0
+    while n > 1.0:
+        r = w + (n + n) - n * (n - a) / r
+        n -= 1.0
+    # 1/F = b_0 - c_1/R_1
+    return 1.0 / (x - a + (1.0 - (1.0 - a) / r))
 
 
 def _gammainc_q_small(a, x):

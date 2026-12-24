@@ -88,6 +88,8 @@ export const floorKey = (ns: string) => `sync:${ns}:floor`;
 export const journalPrefix = (ns: string, gen: number) => `${ns}#reissue#${gen}`;
 const echoId = (dseq: number) => "e:" + String(dseq).padStart(16, "0");
 const isEcho = (id: string) => id.startsWith("e:");
+/** A record of the drain's own, of a place (sync-outbox.ts JPlace): not of an entry. */
+const isPlace = (id: string) => id.startsWith("t:");
 const META = "meta";
 const cut = (at: string) => REBUILD.cut?.(at);
 const bump = (p: Pass, k: keyof NonNullable<Pass["pages"]>) => {
@@ -323,7 +325,7 @@ export async function captureStep(w: Workspace, ns: string): Promise<boolean> {
       for (const r of recs) {
         if (n.requests > REBUILD.requests - 40) break;
         last = r.id;
-        if (isEcho(r.id) || r.sent) continue;
+        if (isEcho(r.id) || isPlace(r.id) || r.sent) continue;
         await captureId(tx, ns, active, jp, r.id, r.kind, n);
         p.captured = true;
       }
@@ -550,6 +552,9 @@ export async function retireStep(w: Workspace, ns: string): Promise<boolean> {
       if (st.acceptedTip?.dseq === rec.dseq) delete st.acceptedTip;
       delete st.held;
       delete st.successor;
+      delete st.fromTrash;
+      delete st.again;
+      delete st.goes;
       delete st.unsent;
       if (p.W1 !== undefined) st.cutoff = Math.max(st.cutoff ?? 0, p.W1);
       putPending(tx, pd, ns, st, scanned);

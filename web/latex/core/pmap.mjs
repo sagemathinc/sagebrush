@@ -3,7 +3,7 @@
 // first decided by the aggregate hash (two 32-bit lanes), then optionally by a full
 // structural comparison (used by the replay=cold check on a sample).
 //
-// Keys are strings. Values must carry a numeric hash: either a number, or an object
+// Keys are strings. Values must carry a numeric hash: a number, a string (hashed here), or an object
 // with an integer field `vh` (computed once when the value is created).
 
 const BITS = 5, WIDTH = 32, MASK = 31;

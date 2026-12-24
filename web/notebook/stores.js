@@ -18,6 +18,7 @@
 // edits, and no write is lost to a stale one (the systematic review's
 // R2-DOC-F1).  A save without baseRev is written as it is.
 import { noteToken, HIST_STORES } from "../history/tokens";
+import { knocking } from "../board/idb-open";
 
 // The record to write for doc over cur (the stored one), or null on a conflict.
 function revise(cur, doc) {
@@ -134,7 +135,7 @@ function primaryDb(name) {
   if (!p) {
     p = new Promise((ok, no) => {
       let absent = false;
-      const r = indexedDB.open(name);
+      const r = knocking(name, indexedDB.open(name));
       r.onupgradeneeded = () => { absent = true; r.transaction.abort(); };
       r.onsuccess = () => {
         const db = r.result;
@@ -417,7 +418,7 @@ function open(name, stores, onVersionChange, version = undefined) {
   return new Promise((resolve) => {
     try {
       let blocked = false;
-      const r = version === undefined ? indexedDB.open(name) : indexedDB.open(name, version);
+      const r = knocking(name, version === undefined ? indexedDB.open(name) : indexedDB.open(name, version));
       r.onupgradeneeded = () => {
         for (const [store, opts] of Object.entries(stores)) if (!r.result.objectStoreNames.contains(store)) r.result.createObjectStore(store, opts ?? undefined);
       };
@@ -431,7 +432,11 @@ function open(name, stores, onVersionChange, version = undefined) {
           resolve(open(name, stores, onVersionChange, db.version + 1));
           return;
         }
-        db.onversionchange = () => { db.close(); onVersionChange?.(); };
+        // (a promise it gives is waited for: what must be in place before another tab's deletion goes on)
+        db.onversionchange = () => {
+          const held = onVersionChange?.(), close = () => db.close();
+          if (held?.then) held.then(close, close); else close();
+        };
         resolve(db);
       };
       r.onerror = () => resolve(null);
@@ -520,6 +525,8 @@ function getChannel() {
 
 const retiredConnections = new WeakSet();
 export class IdbStore {
+  /** A save that lands is told to every store of the notebook (subscribe), this page's too, and checked by revision. */
+  get appliesSaves() { return true; }
   /** @param db an IndexedDB database from openDb(); @param id the notebook's id; @param initial its document if it is new;
    * `opts.journal`: the journal's store (web/notebook/journal.js), whose every save carries the journal's {j, hash}
    * and is written only in the phase "journal" (plan-sync-slice2-client r4 §1a, r9 §3.1a's T2) */
@@ -553,8 +560,9 @@ export class IdbStore {
   }
   /** Empty Trash takes the workspace lock exclusively. Keep it shared from the existence check
    * through the update, including a detached writer's recovery. Other writers can share it, so
-   * still compare and swap against the revision that supplied the document. */
-  updateExisting(change, { patches = null, recover = null } = {}) {
+   * still compare and swap against the revision that supplied the document. `turn`: the save's, if it was queued
+   * (the journal store's queued). */
+  updateExisting(change, { patches = null, recover = null, turn = null } = {}) {
     return underLock(false, async () => {
       let current = await this.loadRecord();
       if (!current) return { removed: true };
@@ -566,7 +574,7 @@ export class IdbStore {
         if (recover) current = await recover();
         const doc = change(current);
         if (!doc) return { conflict: current };
-        return await this.save({ ...doc, baseRev: current.rev ?? 0 }, { lockHeld: true });
+        return await this.save({ ...doc, baseRev: current.rev ?? 0 }, { lockHeld: true, ...(turn ? { turn } : {}) });
       } finally {
         lockedUpdates.delete(this);
         if (patches) lockedUpdates.delete(patches);
@@ -578,7 +586,8 @@ export class IdbStore {
    * instead of j: the stored j kept (a save whose T1 was refused, 2c-1d-iii §1); `unjournaled`: the record's mark
    * (true or "too-large"), written with it, or none; `at` with `proof`: the versions the record's value is (its base's
    * proof, web/journal/store.js), written with it, or none (a value no version holds); `from` with `proof`, a marked
-   * record's: the versions its value was merged with (its base's proof). */
+   * record's: the versions its value was merged with (its base's proof).  `opts.committed(rev)`: called as the write
+   * commits, before any other store or tab is told of it and before any read that finds it resolves. */
   async save(doc, opts = {}) {
     if (!this.db) return "not saved: this browser has no storage";
     if (retiredConnections.has(this.db)) return "not saved: notebook storage changed, reload this page";
@@ -635,7 +644,7 @@ export class IdbStore {
           noteToken(tx, { ident: this.id, rev: rec.rev, kind: "notebook", chain: null }).catch(() => { try { tx.abort(); } catch {} });
         }
       };
-      tx.oncomplete = () => resolve(result);
+      tx.oncomplete = () => { resolve(result); if (result?.rec) opts.committed?.(result.rec.rev); };
       tx.onerror = () => reject(tx.error);
       // (stopped without a request's error (out of room at its commit, or a handler that threw): not saved, said, never
       // a save left waiting (2c-1d-iii D1))
@@ -682,6 +691,7 @@ const releases = globalThis[Symbol.for("sagebrush.historyReleases")] ??= { from:
 function getHistoryChannel() {
   if (!historyChannel && typeof BroadcastChannel === "function") {
     historyChannel = new BroadcastChannel("sagebrush-history");
+    historyChannel.unref?.(); // (Node's and Bun's: a test's process isn't kept alive by it)
     historyChannel.onmessage = (ev) => { if (ev.data?.from !== (ev.data?.acked ? releases.from : tabId)) for (const f of historySubs) f(ev.data); };
   }
   return historyChannel;
@@ -692,6 +702,46 @@ export function tellHistory(id, env) {
   const m = { from: tabId, id, env };
   getHistoryChannel()?.postMessage(m);
   for (const f of historySubs) try { f(m); } catch (e) { console.warn("history:", e); }
+}
+// (TimeTravel's Clear, told in this tab too: a copy of the versions held elsewhere, a sign-out's say, goes with them)
+const clearedHere = new Set();
+/** `f(id)` when a history is cleared, in any tab. Returns off(). */
+export function onHistoryCleared(f) {
+  const g = (m) => { if (m.clear) f(m.id); };
+  getHistoryChannel();
+  historySubs.add(g); clearedHere.add(g);
+  return () => { historySubs.delete(g); clearedHere.delete(g); };
+}
+// A CoCalc project's version is marked, beside its row and in the same transaction, until it is in the project:
+// {nb: UNSAVED + id, time, owner: {project, account}}. Sign-out reads only the marks, which are few, to know what it
+// would delete (#22262). A mark left behind costs a look at the project, never a version.
+const UNSAVED = "unsaved:";
+/** The histories in `db` with a marked version, all their versions with them: [{id, marks: [{time, owner}], envs}]. */
+export function unsavedHistories(db) {
+  return new Promise((ok, no) => {
+    const tx = db.transaction("history", "readonly"), st = tx.objectStore("history"), found = new Map();
+    const marks = st.getAll(IDBKeyRange.bound([UNSAVED, ""], [UNSAVED + "\uffff", ""]));
+    marks.onsuccess = () => {
+      for (const { nb, time, owner } of marks.result) {
+        const id = nb.slice(UNSAVED.length);
+        if (!found.has(id)) {
+          const h = { id, marks: [], envs: [] }, rows = st.getAll(IDBKeyRange.bound([id, ""], [id, "\uffff"]));
+          rows.onsuccess = () => { h.envs = rows.result.map((r) => r.env); };
+          found.set(id, h);
+        }
+        found.get(id).marks.push({ time, owner });
+      }
+    };
+    tx.oncomplete = () => ok([...found.values()]);
+    tx.onabort = () => no(tx.error ?? new Error("the history couldn't be read"));
+  });
+}
+/** unsavedHistories of this browser, over a connection of its own (the page's may be closed by now). */
+export async function readUnsavedHistories() {
+  if (!globalThis.indexedDB) return [];
+  const db = await openHistoryDb();
+  if (!db) throw new Error("the history couldn't be opened");
+  try { return await unsavedHistories(db); } finally { db.close(); }
 }
 /** Debt released by an ack of history `id` (a drop: null): told to every writer sharing the budget, in every
  * tab.  No `env`: never a patch to the history's subscribers.  Wait for this tab's writers. */
@@ -708,6 +758,8 @@ export class IdbPatchStore {
   constructor(db, id, opts = {}) {
     this.db = db; this.id = admitId(id); this.owned = !db || ownedByWorkspace(db.name, id);
     this.journal = opts.journal ?? null; this.t1s = new Map();
+    // (`opts.owner()`: the {project, account} a version made now is to be saved for, null for none: UNSAVED above)
+    this.owner = opts.owner ?? null;
     // (`opts.followPhase`, for a writer whose saves are the same before and after the journal's activation (boards'
     // TimeTravel until 2c-1b, plan-sync-slice2-client r4 §2): its phase is the fence's when it was first read,
     // "journal" or "ok", and stays that: a store bound before the activation is refused after it, as any other)
@@ -796,7 +848,15 @@ export class IdbPatchStore {
       tx.onabort = () => reject(tx.error ?? new Error("history acknowledgement stopped"));
     });
   }
-  range() { return IDBKeyRange.bound([this.id, ""], [this.id, "\uffff"]); }
+  range(id = this.id) { return IDBKeyRange.bound([id, ""], [id, "\uffff"]); }
+  /** The versions in `ids` (a Set) are in the project: their marks go (after any append still queued). */
+  saved(ids) {
+    if (!this.db || !this.owner) return;
+    this.queue(() => idb(this.db, "history", "readwrite", (st) => {
+      const r = st.getAllKeys(this.range(UNSAVED + this.id));
+      r.onsuccess = () => { for (const k of r.result) if (ids.has(k[1])) st.delete(k); };
+    })).catch(() => {});
+  }
   /** The latest version's id stored here (any tab's; the journal's own patches, which aren't versions, passed
    * over), or null (S6: the state before an agent's change, not kept again when it is that version's). */
   async latestVersionTime() {
@@ -855,7 +915,7 @@ export class IdbPatchStore {
     // check before the walk stays as a defence)
     const text = writeJson(inert.snap);
     if (text.length !== inert.size) return false;
-    const time = env.time, intent = this.intent;
+    const time = env.time, intent = this.intent, owner = this.owner?.() ?? null;
     env = undefined;
     let size = 0;
     if (this.owned) {
@@ -900,6 +960,7 @@ export class IdbPatchStore {
           if (refused) { out = { refused }; return this.stopped(f.result?.fence); }
           const put = () => {
             st.put({ nb: this.id, time: env.time, env });
+            if (owner) st.put({ nb: UNSAVED + this.id, time: env.time, owner });
             out = { kept: true };
           };
           // The ready editor and a loader can both offer this save before
@@ -1006,7 +1067,11 @@ export class IdbPatchStore {
       if (d?.ctl.signal.aborted) return;
       if (notWriter()) throw new Error(NOT);
       const released = await this.deleteAllowed(opts, d ?? false, dropping);
-      if (tell) getHistoryChannel()?.postMessage({ from: tabId, id: this.id, clear: true });
+      if (tell) {
+        const m = { from: tabId, id: this.id, clear: true };
+        getHistoryChannel()?.postMessage(m);
+        for (const f of clearedHere) f(m);
+      }
       return released;
     }).then(async (released) => {
       // (after commit, outside the lock and the queue: a rebuilding history can itself await the queue)
@@ -1038,6 +1103,7 @@ export class IdbPatchStore {
         refused = this.owned ? fenceRefusal(f.result?.fence, this.fence, this.phase) : null;
         if (refused) return;
         st.delete(this.range());
+        st.delete(this.range(UNSAVED + this.id));
         // (a journal store's drop takes the document's journal rows with it, charges and all, or nothing goes; a clear
         // keeps them: its jseq only ever rises)
         if (this.journal && dropping) this.journal.drop(st).then((freed) => { released = freed; }, (e) => {

@@ -391,12 +391,12 @@ class _Gen:
     """A root of g pinned by one of its disjoint certified disks z."""
     __slots__ = ("g", "z", "digits", "civ", "real", "_cache", "combined", "phase")
 
-    def __init__(self, g, z, digits=40):
+    def __init__(self, g, z, digits=40, phase=None):
         self.g = g
         # (made by _combine, for an operation on numbers of different
         # fields: these cost several times a root's memory, _heap_units)
         self.combined = False
-        self.phase = None
+        self.phase = phase  # (t for the root of unity e^(2 pi i t), before _display asks for more digits)
         self.z = z
         self.digits = digits
         self.real = z[1] == 0
@@ -406,6 +406,8 @@ class _Gen:
     def _disk(self, digits):
         if digits <= self.digits:
             return self.z
+        if digits not in self._cache and self.phase is not None and len(self.g) > 3:
+            self._cache[digits] = _unity_disk(self.phase, digits)
         if digits not in self._cache:
             # The disk of this same root must meet its original disk.
             hits = [r for r in _roots(self.g, digits) if _meets(r, self.z)]
@@ -466,6 +468,8 @@ def _is_pure_imaginary(g, gen):
     exactly 0: then g(-x) = +-g(x), so -conj(z) is a root too, and it is the
     same root (identified exactly: a real part of 10^-41 is not 0, the
     systematic review's ROOT-F1)."""
+    if gen.phase is not None:
+        return gen.phase.denominator == 4
     if any(g[i] for i in range(len(g)) if (i % 2) != ((len(g) - 1) % 2)):
         return False
 
@@ -596,6 +600,9 @@ class _AlgebraicField(_ParentMethods):
         """
         if self._real and type(x) is AlgebraicReal:
             return x  # (an element of AA itself, not a copy, as QQbar's)
+        if type(x).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement") and x._is_rational():
+            # (a rational element converts from any field; it coerces from one with an embedding)
+            x = _F(x._rational_())
         a = _convert(x)
         if self._real:
             if not a._is_real():
@@ -687,10 +694,9 @@ class _AlgebraicField(_ParentMethods):
         """
         from _sage_nf import NumberField_absolute
         if isinstance(S, NumberField_absolute):
-            emb, n = getattr(S, "_emb", None), getattr(S, "_cyclotomic_order", None)
-            if emb is None and n is None:
-                return False
-            return self is QQbar or (n is not None and n <= 2) or (n is None and "I" not in str(emb))
+            from _sage_series_coerce import _embedded_real
+            real = _embedded_real(S)
+            return real is not None and (self is QQbar or real)
         return _ParentMethods.has_coerce_map_from(self, S)
 
     def base_ring(self):
@@ -793,7 +799,7 @@ class AlgebraicNumber:
         (x^2 - 2, True)
     """
 
-    __slots__ = ("_gen", "_c", "_civ", "_gauss", "_explicit_unit")
+    __slots__ = ("_gen", "_c", "_interval", "_gauss", "_explicit_unit")
 
     def __init__(self, gen, c, civ=None, gauss=False):
         if gen is not None and len(_trim(c)) <= 1:
@@ -803,10 +809,19 @@ class AlgebraicNumber:
         self._civ = civ
         self._gauss = gauss
         self._explicit_unit = False
-        if civ is None:
-            self._civ = self._embed()
 
     # ---- structure
+    @property
+    def _civ(self):
+        # (made when it is asked for: n products of intervals, 0.3 seconds in Q(zeta_256))
+        if self._interval is None:
+            self._interval = self._embed()
+        return self._interval
+
+    @_civ.setter
+    def _civ(self, civ):
+        self._interval = civ
+
     def _q(self):
         """The rational value (gen None)."""
         return self._c[0] if self._c else _F(0)
@@ -826,10 +841,36 @@ class AlgebraicNumber:
         # 0 at a fixed precision (I / 10^100) is not 0
         if self._c == [0, 1]:
             return False  # the generator itself, isolated off the real axis
+        _, im, err = self._ball(20)
+        if abs(im) > err:
+            return False  # (certified: the exact test takes seconds in Q(zeta_101))
         return self._exact_is_real()
 
     def _exact_is_real(self):
+        g = self._gen
+        if g is not None and g.phase is not None and g.g[-1] == 1:
+            # (c(1/z) = c(z), in the coordinates on the powers of the root of unity z)
+            return self._unity_part(1) == 0
         return self == self.conjugate()
+
+    def _unity_part(self, i):
+        """The real (i = 0) or imaginary (i = 1) part of c(z), z a primitive n-th root of unity, where that is
+        rational; None where it is not."""
+        from _sage_nf import _more
+        n = self._gen.phase.denominator
+        c, D = _more()._over_denominator(self._c)
+        s = -1 if i else 1
+        t = _more()._cyclo_fold([(k, a) for k, a in enumerate(c)] + [(-k % n, s * a) for k, a in enumerate(c)], n)
+        if not any(t):
+            return _F(0)
+        if i:
+            if n % 4:
+                return None  # (I is not in the field)
+            t = _more()._cyclo_fold([((k - n // 4) % n, a) for k, a in enumerate(t)], n)
+        if any(t[1:]):
+            return None
+        # (z^(n/4) is I or -I)
+        return _F(t[0], 2 * D) * (-1 if i and (self._gen.phase * n) % 4 == 3 else 1)
 
     def _embed(self):
         """The display interval of c(z): Horner on the generator's interval."""
@@ -900,6 +941,8 @@ class AlgebraicNumber:
         if self._gen is None:
             return (self._q(), _F(0), _F(0))
         zr, zi, delta = self._gen._disk(digits)
+        if self._gen.phase is not None and len(self._c) > 4:
+            return self._unity_ball(zr, zi, delta)
         re, im = _F(0), _F(0)
         for c in reversed(self._c):
             re, im = re * zr - im * zi + c, re * zi + im * zr
@@ -909,6 +952,23 @@ class AlgebraicNumber:
             err += k * abs(self._c[k]) * delta * rk
             rk *= r
         return (re, im, err)
+
+    def _unity_ball(self, zr, zi, delta):
+        """_ball for a root of unity z, with |z - zr - zi I| <= delta: Horner's rule in integers over 2^w.
+
+        With A the sum of the integers |a_k|, a_k = D c_k, every partial sum is at most A + 1 in size.  A step
+        adds (A + 1) (delta + 2^(1-w)) for the error of z and 2^(1-w) for the roundings, and multiplies the
+        error before it by 1 + delta + 2^(1-w): at most 2 in all n steps."""
+        from _sage_nf import _more
+        a, D = _more()._over_denominator(self._c)
+        n, A = len(a), sum(abs(k) for k in a)
+        w = (_F(1) / delta).numerator.bit_length() + n.bit_length() + 8
+        x, y = (zr.numerator << w) // zr.denominator, (zi.numerator << w) // zi.denominator
+        re = im = 0
+        for k in reversed(a):
+            re, im = (re * x - im * y >> w) + (k << w), re * y + im * x >> w
+        err = 2 * n * (A + 2) * (delta + _F(4, 1 << w))
+        return _F(re, D << w), _F(im, D << w), err / D
 
     def _complex(self):
         re, im = self._rounded(float, 53)
@@ -946,6 +1006,10 @@ class AlgebraicNumber:
                     continue
                 if not tried[i] and d >= 4 * d0:
                     tried[i] = True
+                    if self._gen.phase is not None and self._gen.g[-1] == 1:
+                        exact[i] = self._unity_part(i)
+                        ok = ok and exact[i] is not None
+                        continue
                     w = self.real() if i == 0 else self.imag()
                     m = w._minpoly_coeffs()
                     if len(m) == 2:
@@ -1032,12 +1096,47 @@ class AlgebraicNumber:
         # only an element of QQbar itself makes the result one)
         if type(self) is AlgebraicReal and type(c) is not AlgebraicReal and c._gen is None:
             return AlgebraicReal(None, list(c._c), c._civ)
+        if type(self) is AlgebraicReal and type(o).__name__ == "NumberFieldElement" and o._K._real_embedding():
+            return AlgebraicReal(c._gen, list(c._c), c._civ)  # (AA(2) + a for a in QuadraticField(5) is in AA)
         return c
 
     def _result_type(self, o):
         return AlgebraicReal if type(self) is AlgebraicReal and type(o) is AlgebraicReal else AlgebraicNumber
 
+    def _inexact_symbolic(self, o, op, rev):
+        """self op o (o op self when rev) for an inexact number o of SR, as
+        Sage's SR(self) op o: rounded to o's field, except that adding or
+        subtracting an inexact zero leaves self exact; else NotImplemented.
+
+        TESTS::
+
+            sage: s = AA(2).sqrt(); A = matrix(SR, [[s, 0], [2, s]]); B = matrix(RR, [[0, 1], [0, 0]])
+            sage: (A + B).rank(), (B + A).rank(), (A + zero_matrix(RR, 2))[0, 0]^2 == 2, (A - B)[0, 0]
+            (1, 1, True, 1.414213562373095?)
+        """
+        if type(o).__name__ != "Expression":
+            return NotImplemented
+        try:
+            v = o.pyobject()
+        except TypeError:
+            return NotImplemented
+        from _sage_matrix import _inexact_parent, _ffmat, _sa
+        P = _inexact_parent(v)
+        if P is None:
+            return NotImplemented
+        if not v:
+            if op in "+-":
+                return -self if rev and op == "-" else self
+            if op == "/" and not rev:
+                raise ZeroDivisionError("symbolic division by zero")
+        P = _ffmat()._meet_ring(self.parent(), P)
+        a, b = (P(v), P(self)) if rev else (P(self), P(v))
+        return _sa().SR(a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else a / b)
+
     def _binop(self, o, op, rev=False):
+        r = self._inexact_symbolic(o, op, rev)
+        if r is not NotImplemented:
+            return r
         o = self._coerce(o)
         if o is None:
             return NotImplemented
@@ -1244,10 +1343,14 @@ class AlgebraicNumber:
             digits *= 2
         raise ArithmeticError("comparison did not converge")
 
-    def __lt__(self, o): return NotImplemented if _symbolic(o) else self._cmp(o) < 0
-    def __le__(self, o): return NotImplemented if _symbolic(o) else self._cmp(o) <= 0
-    def __gt__(self, o): return NotImplemented if _symbolic(o) else self._cmp(o) > 0
-    def __ge__(self, o): return NotImplemented if _symbolic(o) else self._cmp(o) >= 0
+    def _foreign(self, o):
+        # (a symbolic expression, or what is no algebraic number: it has its say, an array one answer for each value)
+        return _symbolic(o) or self._coerce(o) is None
+
+    def __lt__(self, o): return NotImplemented if self._foreign(o) else self._cmp(o) < 0
+    def __le__(self, o): return NotImplemented if self._foreign(o) else self._cmp(o) <= 0
+    def __gt__(self, o): return NotImplemented if self._foreign(o) else self._cmp(o) > 0
+    def __ge__(self, o): return NotImplemented if self._foreign(o) else self._cmp(o) >= 0
 
     # ---- conversions
     def __float__(self):
@@ -1405,6 +1508,12 @@ class AlgebraicNumber:
         civ = _CIv(self._civ.re, -self._civ.im)
         if self._gauss:
             return self._new(self._gen, [self._c[0] if self._c else 0, -(self._c[1] if len(self._c) > 1 else 0)], civ, True)
+
+        if self._gen.phase is not None and self._gen.g[-1] == 1:
+            from _sage_nf import _more
+            n = self._gen.phase.denominator
+            c, D = _more()._over_denominator(self._c)
+            return self._new(self._gen, [_F(a, D) for a in _more()._cyclo_fold([(-k % n, a) for k, a in enumerate(c)], n)], civ)
 
         # In a cyclotomic field complex conjugation sends z to 1/z.
         # Reciprocity alone does not imply |z| = 1: identify both roots
@@ -1712,12 +1821,26 @@ def _int_root(n, k):
     return None
 
 
+def _unity_disk(phase, digits):
+    """A disk of radius 10^-digits (of 1/n^2, if that is less) around e^(2 pi i phase): the other n-th roots of
+    unity are 4/n away or more."""
+    digits = max(digits, 2 * len(str(phase.denominator)))
+    R = _sa().RealField(4 * digits + 40)  # (an ulp is less than 10^-(digits + 10))
+    t = 2 * R.pi() * _sa().QQ(phase)
+    return _F(t.cos().exact_rational()), _F(t.sin().exact_rational()), _F(1, 10 ** digits)
+
+
 def _root_of_unity(n):
     """e^(2 pi i/n), in QQbar."""
     if n <= 2:
         return AlgebraicNumber(None, [_F(1 if n == 1 else -1)], _civ_rational(_F(1 if n == 1 else -1)))
     from _sage_poly import _admit_terms
     _admit_terms(n + 1, "The polynomial for a root of unity")
+    if n not in (3, 4, 6):
+        # (its polynomial and its place are known: no root to look for among phi(n) ones, 3 seconds for n = 101)
+        from _sage_nf import _cyclotomic
+        gen = _Gen([int(c) for c in _cyclotomic(n)], _unity_disk(_F(1, n), 60), 60, _F(1, n))
+        return AlgebraicNumber(gen, [0, 1], gen.civ)
     z = _root_near(_factor([-1] + [0] * (n - 1) + [1]), AlgebraicNumber)
     z._gen.phase = _F(1, n)
     return z
@@ -2072,9 +2195,38 @@ def _from_expr(e):
 
 
 def _from_nf_element(x):
+    """The element x of a number field by the field's embedding (QuadraticField(D), CyclotomicField(n));
+    TypeError without one.
+
+    EXAMPLES::
+
+        sage: K.<a> = QuadraticField(2); AA(a + 1), QQbar(CyclotomicField(4).gen()), a*AA(3)
+        (2.414213562373095?, I, 4.242640687119285?)
+    """
+    import _sage_nf
     K = x.parent()
-    f = _primitive(K._poly) if hasattr(K, "_poly") else None
-    raise TypeError("Illegal initializer for algebraic number")
+    if not _sage_nf._nf_embedded(K):
+        raise TypeError("Illegal initializer for algebraic number")
+    if x._is_rational():
+        return AlgebraicNumber(None, [x._c[0]], None)
+    n = _sage_nf._cyclo_order(K)
+    if K._n == 2:
+        return _from_expr(_sa().SR(x))
+    if n is None:
+        return _embed_nf(K._to_user(x._c), K._chosen_root())
+    z = K.__dict__.get("_zeta")
+    if z is None:
+        z = K._zeta = _root_of_unity(n)
+    if z._gen is not None and z._c == [0, 1] and len(z._gen.g) == K._n + 1:
+        # (the generator itself: the coordinates are the element's own)
+        c = [_F(a) for a in x._c]
+        while not c[-1]:
+            c.pop()
+        return AlgebraicNumber(z._gen, c)
+    r = AlgebraicNumber(None, [0], None)
+    for c in reversed(x._c):
+        r = r * z + AlgebraicNumber(None, [c], None)
+    return r
 
 
 # ------------------------------------------------------------------ linear algebra over Q[z]/(g)
@@ -2175,8 +2327,7 @@ def _roots_of(f_int, T=AlgebraicNumber, digits=40):
     rs, d = _sorted_roots(f_int, digits)
     phases = _unity_phases(f_int, rs)
     for z in rs:
-        gen = _Gen(list(f_int), z, d)
-        gen.phase = phases.get(z)
+        gen = _Gen(list(f_int), z, d, phases.get(z))
         out.append(T(gen, [0, 1], gen.civ))
     return out
 

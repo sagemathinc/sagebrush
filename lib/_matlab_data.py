@@ -506,13 +506,80 @@ def _missing_admit(A, what, axis, *others, fill=True, slices=False, extra=0):
                     "%s of %d elements" % (what, _m._numel(A)))
 
 
+def _cellstr(A):
+    """whether A is a cell array of character vectors"""
+    return type(A) is _m.Cell and all(type(e) is _m.Char for e in A.a)
+
+
+def _mask(flags, A):
+    """one flag for each of A's elements, column-major, as a logical matrix of A's size (_md's layout)"""
+    return np.transpose(np.array(flags, dtype=bool).reshape(_m._stored(_m._dims(A))))
+
+
 def _standard_missing(A):
-    """where A holds MATLAB's standard missing value: NaN in double and single (a complex value with a NaN part);
-    integer, logical and char data have none"""
+    """where A holds its class's standard missing value: NaN in double and single (a complex value with a NaN part), NaT
+    and NaN in datetimes and durations, <missing> in strings and '' in a cell array of character vectors; other
+    classes have none"""
+    t = type(A)
+    if t is _m.Str or t is _m.StrArr:
+        return _mask([s is None for s in _m._strings_of(A)], A)
+    if t is _m.Cell and _cellstr(A):
+        return _mask([_m._numel(e) == 0 for e in A.a], A)
+    if isinstance(A, _m.ValueObj) and hasattr(A, "missing"):
+        return _mask(np.asarray(A.missing()).reshape(-1), A)
     if _m.class_(A) in ("double", "single"):
         M = _md(A)
         return np.isnan(M.real) | (np.isnan(M.imag) if np.iscomplexobj(M) else False)
-    return np.zeros(_md(A).shape if _m._isnumlike(A) else np.transpose(np.array(_m._arr(A))).shape, dtype=bool)
+    return _mask([False] * _m._numel(A), A)
+
+
+def _is_text(v):
+    return type(v) in (_m.Char, _m.Str, _m.StrArr) or _cellstr(v)
+
+
+def _missing_mask(A, ind, name):
+    """where A holds one of the indicators ind, which replace the standard missing values (missing among them stands for
+    these), as ismissing's page pairs them: numbers with numbers, one of the two double or both of one class, text with
+    text, other classes with their own"""
+    if _m._numel(ind) > 1 and sum(1 for k in _m._dims(ind) if k != 1) > 1:
+        raise _err("%s: the missing-value indicator must be a scalar or a vector." % name)
+    if type(ind) is _m.Missing:
+        return _standard_missing(A)
+    if type(ind) is _m.Cell and not _cellstr(ind):
+        raise _err("%s: a cell array of indicators of several classes applies to tables, which Sagebrush does not have; "
+                   "give an array." % name)
+    t, ci, ca = type(A), _m.class_(ind), _m.class_(A)
+    out = None
+    if t is _m.Str or t is _m.StrArr or (t is _m.Cell and _cellstr(A) and A.a):
+        if _is_text(ind):
+            keys = set(_m._text(e) for e in ind.a) if type(ind) is _m.Cell else set(_m._strings_of(ind))
+            own = [_m._text(e) for e in A.a] if t is _m.Cell else _m._strings_of(A)
+            out = [s in keys for s in own]
+    elif t is _m.Char:
+        if type(ind) is _m.Char:
+            keys = set(ind.text())
+            out = [c in keys for c in A.text()]
+    elif isinstance(A, _m.ValueObj):
+        if type(ind) is type(A) and A.a.ndim == 1:
+            out = np.isin(A.a, ind.a) | (np.isnan(A.a) & bool(np.any(np.isnan(ind.a))))
+        elif type(ind) is type(A):
+            # (calendar durations: rows of months, days and milliseconds, equal in all three; a missing one is NaN)
+            gone = A.missing()
+            out = gone & bool(np.any(ind.missing()))
+            for k in ind.a[~ind.missing()]:
+                out = out | (A.a == k).all(axis=1)
+    elif _m._isnumlike(A) and not _is_text(ind) and _m._isnumlike(ind):
+        if ca == ci or ci == "double" and ca != "logical" or ca == "double":
+            M, K = _md(A), _m._arr(ind).reshape(-1)
+            out = np.zeros(M.shape, dtype=bool)
+            for k in K:
+                out |= np.isnan(M) if k != k else M == k
+            return out
+    elif not _m._numel(A):
+        out = []
+    if out is None:
+        raise _err("%s: indicators of class %s cannot be compared with data of class %s." % (name, ci, ca))
+    return _mask(out, A)
 
 
 def _missing_locations(A, loc):
@@ -531,12 +598,66 @@ def _take_slices(A, keep, axis):
     return _m.index(A, idx)
 
 
+@_bi("missing")
+def missing_(nargout, *args):
+    """missing: a missing value, which becomes NaN, NaT or <missing> where it is assigned or joined"""
+    if args:
+        raise _err("Too many input arguments.", "MATLAB:maxrhs")
+    return _m.Missing((1, 1))
+
+
+@_bi("ismissing")
+def ismissing_(nargout, *args):
+    """TF = ismissing(A), ismissing(A, indicator): where A holds its class's missing value, or an indicator"""
+    if not 1 <= len(args) <= 2:
+        raise _err("Not enough input arguments." if not args else
+                   "ismissing: the arguments are the data and the indicators; options apply to tables, which Sagebrush does not have.")
+    mask = _standard_missing(args[0]) if len(args) == 1 else _missing_mask(args[0], args[1], "ismissing")
+    return _m._box(np.transpose(mask))
+
+
+@_bi("anymissing")
+def anymissing_(nargout, *args):
+    """anymissing(A): whether A holds a missing value of its class"""
+    if len(args) != 1:
+        raise _err("Not enough input arguments." if not args else "Too many input arguments.")
+    return bool(np.any(_standard_missing(args[0])))
+
+
+@_bi("standardizeMissing")
+def standardizeMissing_(nargout, *args):
+    """B = standardizeMissing(A, indicator): A with the elements equal to an indicator replaced by its class's missing
+    value; char data, whose class has none, unchanged"""
+    if len(args) != 2:
+        raise _err("Not enough input arguments." if len(args) < 2 else
+                   "standardizeMissing: options apply to tables, which Sagebrush does not have.")
+    A = args[0]
+    cls = _m.class_(A)
+    if not (cls in ("double", "single", "char", "string") or _cellstr(A) or isinstance(A, _m.ValueObj)):
+        raise _err("standardizeMissing: data of class %s has no missing value." % cls)
+    at = np.transpose(_missing_mask(A, args[1], "standardizeMissing")).reshape(-1)
+    if cls == "char" or not at.any():
+        return _m.cp(A)
+    if cls == "string":
+        return _m._strarr([None if g else s for s, g in zip(_m._strings_of(A), at.tolist())], _m._dims(A))
+    if cls == "cell":
+        return _m.Cell([_m.Char("") if g else _m.cp(e) for e, g in zip(A.a, at.tolist())], A.shape)
+    if isinstance(A, _m.ValueObj):
+        B = A.copy()
+        B.a[at] = A.fill
+        return B
+    B = np.array(_m._arr(A))
+    B[at.reshape(B.shape)] = np.nan
+    return _m._box(B)
+
+
 @_bi("rmmissing")
 def rmmissing_(nargout, A, *args):
     """[R, TF] = rmmissing(A, dim, 'MinNumMissing', n, 'MissingLocations', L): A without the entries (a vector) or the
     slices along dim (the first dimension not 1 by default: a matrix's rows) that hold at least n missing values (1
     by default), as MATLAB's rmmissing page describes; missing is NaN in double and single data (a complex value with
-    a NaN part), or MissingLocations' true entries; TF marks the slices removed"""
+    a NaN part), NaT, a missing string and '' in a cell array of character vectors, or MissingLocations' true entries;
+    TF marks the slices removed"""
     args = list(args)
     dim = None
     if args and not _istext(args[0]):
@@ -558,8 +679,8 @@ def rmmissing_(nargout, A, *args):
                 raise _err("MinNumMissing must be a nonnegative integer scalar.")
         else:
             loc = val
-    if not (_m._isnumlike(A) or _m.class_(A) == "char"):
-        raise _err("rmmissing: the data must be numeric, logical or char in Sagebrush.")
+    if not (_m._isnumlike(A) or _m.class_(A) in ("char", "string", "cell") or isinstance(A, _m.ValueObj)):
+        raise _err("rmmissing: data of class %s is not supported in Sagebrush." % _m.class_(A))
     if dim is not None:
         # (a dimension past A's last is 1, as every one after it is: the first of them stands for all, so that a huge
         # dim costs nothing)
@@ -581,8 +702,8 @@ def rmmissing_(nargout, A, *args):
     return [R, _m._box(np.transpose(removed.reshape(tuple(tf_shape))))]
 
 
-_FILL_METHODS = ("constant", "previous", "next", "nearest", "linear", "spline", "pchip", "mean", "median", "mode",
-                 "movmean", "movmedian")
+_FILL_METHODS = ("constant", "previous", "next", "nearest", "linear", "spline", "pchip", "makima", "mean", "median",
+                 "mode", "movmean", "movmedian")
 
 
 def _part(v, k):
@@ -663,7 +784,7 @@ def _fill_vector(x, miss, t, method, param, endv, maxgap):
         vals = next_v
     elif method == "nearest":
         vals = nearest()
-    elif method in ("linear", "spline", "pchip"):
+    elif method in ("linear", "spline", "pchip", "makima"):
         vals = interp(method)
     elif method in ("mean", "median", "mode"):
         kv = x[ki]
@@ -701,7 +822,7 @@ def fillmissing_(nargout, A, *args):
     """[F, TF] = fillmissing(A, method), fillmissing(A, 'constant', v), fillmissing(A, movmethod, window), with dim
     and 'EndValues', 'MaxGap', 'SamplePoints' and 'MissingLocations': A's missing values (NaN in double and single
     data) filled along dim (the first dimension not 1 by default) by the method, as MATLAB's fillmissing page
-    describes: 'previous', 'next', 'nearest', 'linear', 'spline', 'pchip', 'mean', 'median', 'mode', a constant (one
+    describes: 'previous', 'next', 'nearest', 'linear', 'spline', 'pchip', 'makima', 'mean', 'median', 'mode', a constant (one
     for all, or one per vector), or a moving mean or median of the known values; the leading and trailing ones by
     the method ('extrap', the default) or by EndValues ('previous', 'next', 'nearest', 'none' or a value); gaps
     wider than MaxGap left; TF marks the entries filled"""
@@ -709,13 +830,11 @@ def fillmissing_(nargout, A, *args):
     if not args or not _istext(args[0]):
         raise _err("fillmissing: give the fill method, as in fillmissing(A, 'linear').")
     method = _text(args.pop(0)).lower()
-    if method == "makima":
-        raise _err("fillmissing: the 'makima' method is not supported in Sagebrush; 'pchip' and 'spline' are.")
     if method in ("knn",):
         raise _err("fillmissing: the 'knn' method is not supported in Sagebrush.")
     if method not in _FILL_METHODS:
         raise _err("fillmissing: the method must be 'constant', 'previous', 'next', 'nearest', 'linear', 'spline', "
-                   "'pchip', 'mean', 'median', 'mode', 'movmean' or 'movmedian'.")
+                   "'pchip', 'makima', 'mean', 'median', 'mode', 'movmean' or 'movmedian'.")
     param = None
     if method == "constant" or method in ("movmean", "movmedian"):
         if not args or _istext(args[0]):
@@ -842,7 +961,12 @@ def _quantiles(S, p):
     t = n * p + 0.5  # (the 1-based position)
     lo = np.clip(np.floor(t).astype(np.int64), 1, n - 1)
     f = np.clip(t - lo, 0.0, 1.0)
-    return S[lo - 1] + f * (S[lo] - S[lo - 1])
+    a, b = S[lo - 1], S[lo]
+    with np.errstate(over="ignore", invalid="ignore"):
+        r = np.minimum(a + f * (b - a), b)
+        r = np.where(np.isfinite(r), r, (1 - f) * a + f * b)
+    # (at a value, that value: the largest is the last quantile, unrounded)
+    return np.where((f == 0) | (a == b), a, np.where(f == 1, b, r))
 
 
 def _quantile_impl(x, p, rest, scale, fname):
@@ -919,6 +1043,9 @@ def _window(k):
     raise _err("Window length must be a finite, positive scalar or a 2-element vector of nonnegative values.")
 
 
+_NAN_FLAGS = ("includenan", "includemissing", "omitnan", "omitmissing")
+
+
 def _mov_args(args, fname, takes_w):
     """(w, axis or None, omitnan, endpoints) from a moving statistic's options"""
     args = list(args)
@@ -933,11 +1060,11 @@ def _mov_args(args, fname, takes_w):
         a = args.pop(0)
         if _istext(a):
             s = _text(a).lower()
-            if s in ("includenan", "omitnan"):
+            if s in _NAN_FLAGS:
                 if pairs:
                     raise _err("NaN condition must come before parameter name and value pairs.",
                                "MATLAB:movfun:nanFlagAfterPairs")
-                omit = s == "omitnan"
+                omit = s in ("omitnan", "omitmissing")
             elif s == "endpoints":
                 pairs = True
                 if not args:
@@ -1754,8 +1881,8 @@ def _smooth_args(args):
     axis, method, given, omit, sf, degree = None, "movmean", None, True, None, None
     if args and not _istext(args[0]):
         axis = _dim_value(args.pop(0))
-    if args and _istext(args[0]) and _text(args[0]).lower() not in ("includenan", "omitnan", "smoothingfactor",
-                                                                      "samplepoints", "degree"):
+    if args and _istext(args[0]) and _text(args[0]).lower() not in _NAN_FLAGS + ("smoothingfactor", "samplepoints",
+                                                                                   "degree"):
         method = _text(args.pop(0)).lower()
         if method not in _SMOOTH_METHODS:
             raise _err("Smoothing method must be 'movmean', 'movmedian', 'gaussian', 'lowess', 'loess', 'rlowess', "
@@ -1767,8 +1894,8 @@ def _smooth_args(args):
         if not _istext(a):
             raise _err("smoothdata: the window length comes right after the method.")
         s = _text(a).lower()
-        if s in ("includenan", "omitnan"):
-            omit = s == "omitnan"
+        if s in _NAN_FLAGS:
+            omit = s in ("omitnan", "omitmissing")
             continue
         if s not in ("smoothingfactor", "degree", "samplepoints"):
             raise _err("smoothdata: the option '%s' is not supported in Sagebrush." % _text(a))

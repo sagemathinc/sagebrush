@@ -12,7 +12,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hasSite, siteDir } from "./site-dir.mts";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
-import { examplesDocumentPolicy, examplesFilePolicy, examplesPolicy, fallbackPolicy, frameOptions, framePolicy, ghPolicy, machinePagePolicy, pagePolicy, runnerPolicy, shellWorkerPolicy, spacePolicy } from "./csp-policy.mts";
+import { agentsPagePolicy, examplesDocumentPolicy, examplesFilePolicy, examplesPolicy, fallbackPolicy, frameOptions, framePolicy, ghPolicy, inlineScripts, machinePagePolicy, pagePolicy, runnerPolicy, shellWorkerPolicy, spacePolicy } from "./csp-policy.mts";
 import { FILES_RUNNER_SCRIPT } from "./notebook/files-runner.js";
 import { fileURLToPath } from "node:url";
 
@@ -30,14 +30,7 @@ function pages(dir: string, rel = ""): string[] {
 
 // The hashes of a page's inline scripts (data blocks, such as JSON-LD, never run).
 export function scriptHashes(html: string): string[] {
-  const out: string[] = [];
-  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
-    if (/\bsrc\s*=/i.test(m[1])) continue;
-    const type = /\btype\s*=\s*["']?([^"'\s>]+)/i.exec(m[1])?.[1].toLowerCase();
-    if (type && !["module", "text/javascript", "application/javascript"].includes(type)) continue;
-    out.push(`'sha256-${createHash("sha256").update(m[2]).digest("base64")}'`);
-  }
-  return out;
+  return inlineScripts(html).map((s) => `'sha256-${createHash("sha256").update(s).digest("base64")}'`);
 }
 
 // (the runner's files-mode frame's one script: a frame's policy allows it, files-runner.js)
@@ -100,7 +93,7 @@ export function headersFor(dir: string, shellHashes: string[] = []): string {
     if (gallery.length && g.patterns[0].localeCompare(gallery[0][0]) > 0) rules.push(...gallery.splice(0));
     const runner = g.patterns[0] === "/runner/*" || g.patterns[0] === "/engine/*" || g.patterns[0] === "/fallback/*";
     const hashes = [...new Set([...g.hashes, ...(runner ? [] : shellHashes)])].sort();
-    for (const pattern of g.patterns) rules.push([pattern, (g.patterns[0] === "/fallback/*" ? fallbackPolicy : runner ? runnerPolicy : g.patterns[0] === "/frame/*" ? (h: string[]) => framePolicy(h, runnerScriptHash) : g.patterns[0] === "/agents/*" ? (h: string[]) => machinePagePolicy(h, "'none'") : g.patterns[0] === "/space/*" ? spacePolicy : g.patterns[0] === "/" ? machinePagePolicy : pagePolicy)(hashes)]);
+    for (const pattern of g.patterns) rules.push([pattern, (g.patterns[0] === "/fallback/*" ? fallbackPolicy : runner ? runnerPolicy : g.patterns[0] === "/frame/*" ? (h: string[]) => framePolicy(h, runnerScriptHash) : g.patterns[0] === "/agents/*" ? agentsPagePolicy : g.patterns[0] === "/space/*" ? spacePolicy : g.patterns[0] === "/" ? machinePagePolicy : pagePolicy)(hashes)]);
   }
   rules.push(...gallery);
   // every page: exactly one policy, allowing each of its scripts
