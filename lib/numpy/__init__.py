@@ -11007,8 +11007,18 @@ intersect1d = _keeps_matrix(intersect1d, lambda r, args, kw: _no_matrix(
 trapezoid = _keeps_matrix(trapezoid, lambda r, args, kw: _no_matrix("trapezoid (with x)") if _argument(
     args, kw, 1, "x") is not None else _along(3, -1)(r, args, kw))
 _AxisConcatenator.__getitem__ = _keeps_matrix(_AxisConcatenator.__getitem__, nested=True)
-vectorize.__call__ = _keeps_matrix(vectorize.__call__, lambda r, args, kw: tuple([
-    _as_matrix(x) if x.ndim >= 2 else x for x in r]) if isinstance(r, tuple) else _as_matrix(r) if getattr(r, "ndim", 0) >= 2 else r)
+def _vectorize_keeps(call):
+    # (an excluded argument reaches the function as it is, a matrix too, and doesn't make the result one)
+    def __call__(self, *args, **kwargs):
+        over = [v for i, v in enumerate(args) if i not in self.excluded] + [v for n, v in kwargs.items() if n not in self.excluded]
+        r = call(self, *args, **kwargs)
+        if not _builtins.any(isinstance(v, _matrix_type) for v in over):
+            return r
+        return tuple([_as_matrix(x) if x.ndim >= 2 else x for x in r]) if isinstance(r, tuple) else _as_matrix(r) if r.ndim >= 2 else r
+    return __call__
+
+
+vectorize.__call__ = _vectorize_keeps(vectorize.__call__)
 del _n
 
 # (so that `from numpy import *` gives polynomial, dtypes and matrix too, as NumPy's does: the public names, and the
