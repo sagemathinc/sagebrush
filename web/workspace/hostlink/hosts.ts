@@ -100,6 +100,7 @@ export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResu
   if (p.relay && !allowedRelay(p.relay, o.relays)) return { ok: false, message: `This page doesn't use the relay ${p.relay}. Pair from the host's own site, or on this computer.` };
   const cant = cantPair(p, storage);
   if (cant) return { ok: false, message: cant };
+  const known = hostRecords(storage).find((x) => x.id === p.host);
   const signedOut: PairResult = { ok: false, message: "Signed out while pairing, so this browser didn't pair with the host." };
   // (stopped already: no key is looked for, or made)
   if (o.signal?.aborted) return { ok: false, message: "Pairing was cancelled." };
