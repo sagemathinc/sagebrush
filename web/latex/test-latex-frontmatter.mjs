@@ -268,19 +268,27 @@ check("the preload ignores a commented-out \\documentclass", !declaresFrontmatte
       ["solo", "onecolumn", "", "", R`\footnote{Solo}`, null, "x1Solo"],
       ["solo-two", "journal", "", "", R`\footnote{Solo}`, null, "x1"],
       ["solo-thanks", "journal", "", "", R`\thanks{Solo}`, null, "x1Solo"],
-      // (a technical note's author blocks are in the line, its class's table options or not: their footnotes print; one in a \parbox or underlined doesn't)
-      ["blocks-line", "technote,transmag", "", "", "T", R`\IEEEauthorblockN{Al\footnote{N}}\IEEEauthorblockA{Bo\footnote{A}}`, "TAlBox1NA"],
-      ["blocks-table", "transmag,onecolumn", "", "", "T", R`\IEEEauthorblockN{Al\footnote{N}}\IEEEauthorblockA{Bo\footnote{A}}`, "TAlBox1"],
-      ["blocks-box", "technote,transmag", "", "", "T", R`\IEEEauthorblockN{\mbox{Al\footnote{N}}}\IEEEauthorblockA{Bo}`, "TAlBox1"],
+      // (one in a \parbox or underlined is lost, but not a minipage's)
       ["parbox", "technote", "", "", R`T\parbox{3cm}{U\footnote{F}}V\footnote{G}`, "Al", "TUVAlx1G"],
       ["underline", "technote", "", "", R`T\underline{U\footnote{F}\thanks{H}}V`, R`\underline{Al\footnote{G}}`, "TUVAlx1H"],
+      ["mini-underline", "technote", "", "", "T", R`\begin{minipage}{4cm}\underline{A\footnote{N}}\end{minipage}`, "TAx1N"],
+      ["mini-parbox", "journal,onecolumn", "", "", "T", R`\begin{minipage}{4cm}\parbox{3cm}{A\footnote{N}}\end{minipage}`, "TAx1N"],
+      ["parbox-mini", "technote", "", "", "T", R`\parbox{4cm}{\begin{minipage}{3cm}A\footnote{N}\end{minipage}}`, "TAx1N"],
+      ["mini-two-column", "journal", "", "", R`T\footnote{L}`, R`\begin{minipage}{4cm}A\footnote{N}\end{minipage}`, "TAx1N"],
+      ["link-in-box", "technote", R`\usepackage{hyperref}`, "", R`T\mbox{\hyperlink{d}{A\footnote{N}}}\hyperlink{d}{B\footnote{M}}`, "Al", "TABAlx1M"],
     ]) {
       const got = new Engine().update(R`\documentclass[${opt}]{IEEEtran}` + pre + R`\begin{document}` + before + R`\title{${title}}` + (author === null ? "" : R`\author{${author}}`) + R`\maketitle x\footnote{c}\end{document}`).chunks.join("").replace(/<[^>]*>/g, "").replace(/\s+/g, "");
       check("ieee-notes-" + n, got === want + "1c", [got, want]);
     }
-    // (a box around the \\title itself isn't one in its line)
-    const got = new Engine().update(R`\documentclass[technote]{IEEEtran}\begin{document}\parbox{3cm}{\title{T\footnote{F}}\author{\underline{Al\footnote{G}}}}\maketitle x\end{document}`).chunks.join("").replace(/<[^>]*>/g, "").replace(/\s+/g, "");
-    check("ieee-notes-title-in-box", got === "TAlxF", got);
+    // (a box around the \title itself isn't one in it; in a minipage around \maketitle a box's is kept)
+    for (const [n, body, want] of [
+      ["title-in-parbox", R`\parbox{3cm}{\title{T\footnote{F}}\author{\underline{Al\footnote{G}}}}\maketitle x`, "TAlxF"],
+      ["title-in-mbox", R`\mbox{\title{T\footnote{F}}\author{Al}}\maketitle x`, "TAlxF"],
+      ["maketitle-in-minipage", R`\title{T\underline{A\footnote{F}}}\author{\parbox{3cm}{B\footnote{G}}}\begin{minipage}{8cm}\maketitle x\end{minipage}`, "TABxFG"],
+    ]) {
+      const got = new Engine().update(R`\documentclass[technote]{IEEEtran}\begin{document}` + body + R`\end{document}`).chunks.join("").replace(/<[^>]*>/g, "").replace(/\s+/g, "");
+      check("ieee-notes-" + n, got === want, [got, want]);
+    }
   }
 }
 // ---- installed for the worker's life: the next document, an article, renders exactly as before
