@@ -498,6 +498,20 @@ class Vector(list):
             _different_degrees(self, other, "+")
         return _over_qq(Vector(_norm(a + b) for a, b in zip(self, other)), self, other)
 
+    def __iadd__(self, other):
+        """v += w is v = v + w, a new vector (a list's += appended w's
+        entries, to every name of v).
+
+        EXAMPLES::
+
+            sage: v = vector([1, 2]); w = v; v += vector([3, 4]); v *= 2; v, w
+            ((8, 12), (1, 2))
+        """
+        return self + other
+
+    def __imul__(self, other):
+        return self * other
+
     def __sub__(self, other):
         if _poly_scalar(other):
             return NotImplemented
