@@ -296,6 +296,8 @@ server.stdout.on("data", (d) => (log += d));
 server.stderr.on("data", (d) => (log += d));
 for (let i = 0; i < STARTS && !/Serving/.test(log) && !ended(server); i++) await new Promise((r) => setTimeout(r, 100));
 ok(/Serving/.test(log), "the server starts");
+/** what `check` says of this machine's disk: why it can't be compared, or null */
+let cannotCompare: string | null = null;
 {
   const ck = run("check", "--data", dir, "--share", share);
   ok(ck.status === 0 && /different hostnames/.test(ck.stdout) && /every migration recorded/.test(ck.stdout), "check passes on the running site (origins, migrations, no drift)");
@@ -303,6 +305,9 @@ ok(/Serving/.test(log), "the server starts");
     // (whether a kill while writing needs a reboot: every data directory is tried, as serve would)
     const says = (r: { status: number | null; stdout: string }) => [r.status, /^note this disk can.*$/m.exec(r.stdout)?.[0] ?? ""] as const;
     const can = says(ck), told: string[] = [];
+    cannotCompare = /^note this disk can't be compared \((.*)\): a server killed/.exec(can[1])?.[1] ?? null;
+    ok(can[1] !== "" && (cannotCompare === null) === /can be compared/.test(can[1]), "check says whether this disk can be compared: " + can[1]);
+    if (process.env.RUNNER_ENVIRONMENT === "github-hosted") ok(cannotCompare === null, "…on a GitHub machine it can");
     // (once the server is idle: a record it can't write while its folder is closed would, rightly, end it)
     const idle = () => JSON.parse(readFileSync(join(dir, "state", "disk-state.json"), "utf8")).state === "clean";
     for (let i = 0; i < 200 && !idle(); i++) await new Promise((r) => setTimeout(r, 100));
@@ -477,9 +482,11 @@ await exitOf(server3);
   await a.exited;
   ok(lstatSync(join(dir, "control.sock")).isSocket(), "(a killed server left its control socket's file)");
   // (killed while its disk-state record was armed: in the same boot the next start compares every file with the disk,
-  // checks every database, and serves: disk-gate.ts)
+  // checks every database, and serves: disk-gate.ts.  Where check said that this disk can't be compared, it is refused)
   const same = await start();
-  ok(/files \(\d+ MB\) are on the disk as written, and every database passed integrity_check/.test(same.log()) && /Serving/.test(same.log()) && /admin@example.org\tadmin/.test(run("admin", "--data", dir, "list").stdout), "after a SIGKILL while armed, a start in the same boot compares the disk, checks and serves");
+  if (cannotCompare === null)
+    ok(/files \(\d+ MB\) are on the disk as written, and every database passed integrity_check/.test(same.log()) && /Serving/.test(same.log()) && /admin@example.org\tadmin/.test(run("admin", "--data", dir, "list").stdout), "after a SIGKILL while armed, a start in the same boot compares the disk, checks and serves");
+  else ok(!/Serving/.test(same.log()) && same.log().includes(`The disk couldn't be compared without a reboot: ${cannotCompare}.`) && ended(same.sv), `after a SIGKILL while armed, a start in the same boot is refused, for this disk can't be compared (${cannotCompare})`);
   same.sv.kill("SIGTERM");
   await same.exited;
   // (a disk error seen: refused in the same boot; after a reboot (a new boot id, tests only) checked, and it serves)
