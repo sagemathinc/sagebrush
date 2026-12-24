@@ -795,7 +795,9 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       const b = checkBatch(m);
       const out = await this.batch(att, dev, b, fgenOf(m.fgen, b));
       send(ws, { t: "ack", req, batch: ackBatch(out) });
-      if (out.new > 0) this.changed(ws, m.doc as string, out.head, dev);
+      // (told for a resend with nothing new too: the first send may have been stored with its answer lost, and then
+      // nobody was told of it.  One that was told costs the others one empty pull)
+      this.changed(ws, m.doc as string, out.head, dev);
     } else if (t === "pull") {
       fields(m, PULL_FIELDS, "pull");
       if (!isDocId(m.doc) || !isNat(m.epoch) || !isNat(m.after) || (has(m, "limit") && !isNat(m.limit))) throw new SyncError("invalid", "pull");
@@ -1706,7 +1708,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       // (the document socket's session and its end, as that socket last checked them: the forward is fenced and ends
       // with it, as an account socket's is, S07)
       const out = await this.batch({ account: a.account, session: a.session, expires: a.expires, checked: Date.now(), release }, a.device, b, fgenOf(a.batch.fgen, b), "doc");
-      if (out.new > 0) this.changed(null, b.doc, out.head, a.device);
+      // (for a resend with nothing new too, as an account socket's batch)
+      this.changed(null, b.doc, out.head, a.device);
       return out;
     }).catch((e) => { const r = floorResult(e); if (r) return r; throw e; });
   }
@@ -2850,6 +2853,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
           // (a creation whose answer was lost, and that never made the document: its row goes, so a later batch makes it)
           if (info.exists === false) this.sql.exec("DELETE FROM docs WHERE doc = ? AND bytes = 0 AND head_seq = 0 AND total_rev = 0", doc);
         });
+        // (a write whose answer was lost, and that its device may never send again, may be in this head: nobody was told)
+        if (info.exists !== false && info.head.seq > 0) this.changed(null, doc, info.head, "");
       } catch {
         this.sql.exec("UPDATE batch_holds SET due = ? WHERE doc = ? AND due <= ?", Date.now() + this.backoff(1), doc, now);
       }
