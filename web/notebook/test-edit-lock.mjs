@@ -195,7 +195,7 @@ try {
   server?.stop(true);
   await sleep(100);
   rmSync(site, { recursive: true, force: true });
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 console.log(fails.length ? `${fails.length} of ${checks} failed:\n  ${fails.join("\n  ")}` : `${checks}/${checks} passed`);
 process.exit(fails.length ? 1 : 0);

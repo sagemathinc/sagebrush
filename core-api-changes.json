@@ -928,6 +928,14 @@
    "new": "(self, vertices=, labels=, sort=, key=, ignore_direction=, sort_vertices=)",
    "reason": "Sage 10.10's own signature",
    "pr": 22961
+  },
+  {
+   "name": "numpy.vectorize",
+   "kind": true,
+   "old": "(function)",
+   "new": "(class)",
+   "reason": "NumPy's vectorize is a class (NumPy 2.5.1), with the signature (pyfunc=, otypes=, doc=, excluded=, cache=, signature=) and the attributes pyfunc, otypes, excluded, signature and cache. The recorded function ignored excluded and signature, so a call that gave them had a wrong answer. Calls with pyfunc and otypes, by place or by keyword, keep their meaning.",
+   "pr": 23785
   }
  ]
 }
