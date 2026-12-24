@@ -64,6 +64,8 @@ class RunawayArg extends Error { constructor(text) { super("runaway argument"); 
 const L = true, S = false;
 // (secnumdepth and tocdepth by class, as TeX Live 2025's classes set them)
 export const depthOf = (cls) => (/^(book|report|scrbook|scrreprt)$/.test(cls) ? 2 : cls === "memoir" ? 1 : 3);
+// (tocdepth where it differs: llncs lists no sections and no figures; the AMS classes', acmart's and mnras's are lower)
+export const tocDepthOf = (cls) => (cls === "llncs" ? 0 : /^(amsproc|amsbook)$/.test(cls) ? 1 : /^(amsart|acmart|mnras)$/.test(cls) ? 2 : depthOf(cls));
 // (the classes with chapters: amsbook's secnumdepth is 3 all the same)
 export const hasChapters = (cls) => depthOf(cls) < 3 || cls === "amsbook";
 // (the classes whose parts are numbered 1, 2; the others' I, II)
@@ -211,6 +213,7 @@ const specAt = (g) => +/^tabular[*xy]/.test(g.env);
 const TEXT_CELLS = /^(?:tabular|longtable$)/;
 // (environments that begin a paragraph or a display of their own: a formula left open before one ends there)
 const NOT_IN_MATH = /^(?:itemize|enumerate|description|center|quote|quotation|verse|flushleft|flushright|(?:figure|table|equation|align|alignat|flalign|gather|multline|eqnarray)\*?)$/;
+const LISTS = new Set(["tableofcontents", "listoffigures", "listoftables"]);
 const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote", "mpfootnote"]);
 const LEVELS = [...SECTIONS];   // (part, level -1, first)
 export const KOMA = /^scr(book|reprt|artcl)$/;
@@ -322,7 +325,10 @@ export class Machine extends CoreMachine {
   }
   regSet(n, v, global) { this.columnCounter(n); return super.regSet(n, v, global); }
   // (\numberwithin is seen here, not defined, so \ifdefined still says whether amsmath is loaded: seen: sb@numberwithin's own)
-  emit(t, seen) { if (t === this.nwTok && !seen) { this.pushList([this.csTok("sb@numberwithin")]); return; } if (isCs(t)) { const nm = this.intern.name(t); if ((nm === "title" || nm === "date") && this.titleField(t, nm)) return; } this.put(t); }
+  emit(t, seen) { if (t === this.nwTok && !seen) { this.pushList([this.csTok("sb@numberwithin")]); return; } if (isCs(t)) { const nm = this.intern.name(t); if ((nm === "title" || nm === "date") && this.titleField(t, nm)) return; if (LISTS.has(nm)) this.listDepth(); } this.put(t); }
+  // (tocdepth as a list of contents, figures or tables reads it, however it was set (\stepcounter, \c@tocdepth=1 in a
+  //  group): passed on unless the renderer has it)
+  listDepth() { const r = this.counterReg("tocdepth"), v = r < 0 ? 3 : this.regGet(r); if (v !== (this.getS("sb:tocd") ?? 3)) { this.setS("sb:tocd", v, true); this.mark({ k: "ctr", name: "tocdepth", v }); } }
   // (a table's or an alignment's cell is a group too: ended, and the next begun, at an & and a \\ of its own; so is a
   //  \substack's or a \shortstack's row, whose braces are the group here. \centering and the like make \\ a line of the
   //  cell's own text, to the cell's end or \arraybackslash)
@@ -1204,8 +1210,8 @@ export class Machine extends CoreMachine {
       }
       if (cls === "beamer") this.setS("m:column", this.getS("m:sb@column"), true);
       // (the class's secnumdepth and tocdepth, as TeX Live's classes set them: book, report and KOMA's two 2, memoir 1, the
-      //  rest (article) 3; so an \addtocounter on them starts from the class's value)
-      { const d = depthOf(cls); for (const c of ["secnumdepth", "tocdepth"]) { const r = this.counterReg(c); if (r >= 0) this.regSet(r, d, true); } }
+      //  rest (article) 3, llncs's tocdepth 0; so an \addtocounter on them starts from the class's value)
+      { const d = depthOf(cls); for (const c of ["secnumdepth", "tocdepth"]) { const r = this.counterReg(c); if (r >= 0) this.regSet(r, c === "tocdepth" ? tocDepthOf(cls) : d, true); } this.setS("sb:tocd", tocDepthOf(cls), true); }
       this.pushArg(cls);
       coreClass.call(this, t);
       // (LaTeX's numbering of headings: each level's \the<counter> its parent's and its own, a book's sections within
@@ -1766,6 +1772,7 @@ export class Machine extends CoreMachine {
         this.pushArg(name); f.call(this, t);
         // (of a counter the renderer steps where the machine doesn't, a theorem's within the equations or an align's rows, or a title's notes: what was added)
         const add = (nm === "addtocounter" && STEP_FOLLOWED.has(name)) || undefined;
+        if (name === "tocdepth") this.setS("sb:tocd", this.regGet(r), true);
         this.mark({ k: "ctr", name, v: this.regGet(r) - (add ? was : 0), add });
       });
     }
