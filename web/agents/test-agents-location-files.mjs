@@ -499,6 +499,62 @@ try {
   const chosen = await ev(`(() => { const t = ${FIELD}; return t.value.slice(t.selectionStart, t.selectionEnd); })()`);
   ok("LF-caret-selection", chosen === "one", "what was selected is still selected", chosen);
   await shut("/z.py");
+  // (words put in at the edge of what's selected aren't selected; a place beside a name, and one at a line's start, though
+  //  the line changed too)
+  for (const [id, text, sel, theirs, key, want] of [
+    ["selection", "pick one now\n", [5, 8], "pick just one now\n", "two", "pick just two now\n"],
+    ["name", "x=foo+y\n", [5, 5], "total=foo+bar\n", "s", "total=foos+bar\n"],
+    ["line-start", "x = 1\ny = 2\n", [0, 0], "import os\nx = 5\ny = 2\n", "my_", "import os\nmy_x = 5\ny = 2\n"],
+  ]) for (const p of ["/z.py", "/z.md"]) {
+    await writeIn(p, text, text.split("\n")[0]);
+    await ev(`(${FIELD}.setSelectionRange(${sel}), window.__testLoc.theirs("${p}", ${JSON.stringify(theirs)}), true)`);
+    await sleep(400);
+    await send("Input.insertText", { text: key });
+    await settle(`window.__testLoc.files.get("${p}").t === ${JSON.stringify(want)} && ${label} === "Saved"`, 3000);
+    ok(`LF-place-${id}-${p.slice(3)}`, (await fileText(p)) === want, "changed around where the next key goes: it goes there, and nothing of theirs is lost", await fileText(p));
+    await shut(p);
+  }
+  // (an input method composing: what it has written so far isn't kept beside what it ends with)
+  for (const p of ["/z.py", "/z.md"]) {
+    const start = "start\nmiddle\nwrite here:\n\nend\n", want = start.replace("start", "new start").replace("here:", "here:你好");
+    await writeIn(p, start, "write here:");
+    await send("Input.imeSetComposition", { text: "ni", selectionStart: 2, selectionEnd: 2 });
+    await ev(`(window.__testLoc.theirs("${p}", window.__testLoc.files.get("${p}").t.replace("start", "new start")), true)`);
+    await sleep(1000);
+    await send("Input.imeSetComposition", { text: "nihao", selectionStart: 5, selectionEnd: 5 });
+    await sleep(200);
+    await send("Input.insertText", { text: "你好" });
+    await settle(`window.__testLoc.files.get("${p}").t === ${JSON.stringify(want)} && ${label} === "Saved"`, 5000);
+    const shows = await ev(`document.querySelector("#artifacts").contains(${FIELD}) && ${FIELD}.value.includes("write here:你好") && document.activeElement === ${FIELD}`);
+    ok(`LF-ime-${p.slice(3)}`, (await fileText(p)) === want && shows, "a change elsewhere while an input method composes: both are there, once", { file: await fileText(p), shows });
+    await shut(p);
+  }
+  // (the item being written taken out there: leaving its place writes nothing)
+  for (const [id, text, at, theirs] of [["middle", "- one\n- two\n- three\n", "two", "- one\n- three\n"], ["last", "- one\n- two\n", "two", "- one\n"], ["first", "- one\n- two\n", "one", "- two\n"], ["paragraph", "a\n\n\nbb\n\nc\n", "bb", "a\n\n\nc\n"]]) {
+    await writeIn("/z.md", text, at);
+    await ev(`(window.__testLoc.theirs("/z.md", ${JSON.stringify(theirs)}), true)`);
+    await sleep(300);
+    const empty = await ev(`${FIELD}.value`);
+    await ev(`(${FIELD}.blur(), true)`);
+    await sleep(1100);
+    ok("LF-gone-" + id, empty === "" && (await fileText("/z.md")) === theirs && (await ev(label)) === "Saved", "the block being written taken out elsewhere, then left: nothing is written", { empty, file: await fileText("/z.md") });
+    await shut("/z.md");
+  }
+  // (between two words, or at a new line of the last block, not saved yet: the file ends as it did)
+  for (const [id, text, after, first, next, want] of [
+    ["space", "first\n\nlast\n", "last", " ", "word", "FIRST\n\nlast word\n"],
+    ["line", "first\n\nlast\n\n", "last", "\n", "word", "FIRST\n\nlast\nword\n\n"],
+    ["no-end", "first\n\nlast", "last", " ", "word", "FIRST\n\nlast word"],
+  ]) {
+    await writeIn("/z.md", text, after);
+    await send("Input.insertText", { text: first });
+    await ev(`(window.__testLoc.theirs("/z.md", window.__testLoc.files.get("/z.md").t.replace("first", "FIRST")), true)`);
+    await settle(`window.__testLoc.files.get("/z.md").t.startsWith("FIRST\\n\\nlast" + ${JSON.stringify(first)}) && ${label} === "Saved"`, 3000);
+    await send("Input.insertText", { text: next });
+    await settle(`window.__testLoc.files.get("/z.md").t === ${JSON.stringify(want)} && ${label} === "Saved"`, 3000);
+    ok("LF-end-" + id, (await fileText("/z.md")) === want, "changed elsewhere in the middle of typing at the end: the text ends as it did", await fileText("/z.md"));
+    await shut("/z.md");
+  }
   // (another writer, once a second, while the person types without a pause: never saved yet when it writes)
   for (const [id, p, text] of [["md", "/w.md", "tick 0\n\nhere:\n\nlast\n"], ["code", "/w.py", "# tick 0\n\nhere = 1\n\nlast = 2\n"]]) {
     const after = id === "md" ? "here:" : "here = 1";

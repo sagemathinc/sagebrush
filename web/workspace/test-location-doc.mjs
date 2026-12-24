@@ -7,6 +7,7 @@
 //   bun web/workspace/test-location-doc.mjs
 import { LocationDoc } from "./location-doc.ts";
 import { mergeText, resolveText } from "./review/merge3.ts";
+import { placesIn } from "./text-place.ts";
 
 let fails = 0, checks = 0;
 const ok = (cond, what, detail) => { checks++; if (!cond) { fails++; console.log("FAIL " + what + (detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 300) : "")); } else console.log("ok   " + what); };
@@ -236,6 +237,73 @@ const until = async (f, ms = 2000) => { const t = Date.now(); while (Date.now() 
   await L.theirs("/mg.txt", "one, theirs\ntwo\n3\nfour\n");
   ok(await until(() => d.state().kind === "conflict") && L.now("/mg.txt") === "one, theirs\ntwo\n3\nfour\n" && d.text() === "one, again\ntwo\n3\nfour\n", "the same line changed on both sides: asked, theirs untouched, the person's text kept", d.state());
   d.dispose();
+}
+// 15c. a view that merges, and a write that landed without its answer: what's there may have in it what the person has
+//      undone since, so with another's change there too they're asked, nothing merged
+{
+  const merge = (b, m, t) => { const r = mergeText(b, m, t); return r.conflicts ? null : resolveText(r, {}); };
+  for (const [what, mine, told] of [["and more typed", "a\nb\nc\nd\nE\n", false], ["and more typed, told of theirs", "a\nb\nc\nd\nE\n", true], ["nothing else typed", "a\nb\nc\nd\ne\n", false]]) {
+    const L = stand({ "/un.txt": "a\nb\nc\nd\ne\n" }), write = L.writeIfUnchanged, shown = [];
+    const d = new LocationDoc(L, "/un.txt", { text: (t) => shown.push(t), state: () => {}, merge });
+    await until(() => d.state().kind === "clean");
+    L.quiet = true;
+    L.writeIfUnchanged = async (...a) => { await write(...a); throw Object.assign(new Error("no answer"), { code: "offline" }); };
+    d.edit("A\nb\nc\nd\ne\n"); await d.save();
+    L.writeIfUnchanged = write;
+    d.edit(mine);
+    L.quiet = !told;
+    await L.theirs("/un.txt", "A\nb\nC\nd\ne\n");
+    L.quiet = false;
+    if (!told) await d.save();
+    ok(await until(() => d.state().kind === "conflict") && L.now("/un.txt") === "A\nb\nC\nd\ne\n" && d.text() === mine && shown.length === 1, `an unanswered write undone since (${what}), and theirs beside it: asked, what was undone isn't brought back`, { st: d.state(), file: L.now("/un.txt"), text: d.text() });
+    d.dispose();
+  }
+}
+// 15d. while an input method composes in the view, no text is given to it; what came meanwhile is once it's done
+{
+  const merge = (b, m, t) => { const r = mergeText(b, m, t); return r.conflicts ? null : resolveText(r, {}); };
+  const L = stand({ "/im.txt": "one\ntwo\nthree\n" }), shown = [];
+  let composing = false;
+  const d = new LocationDoc(L, "/im.txt", { text: (t) => shown.push(t), state: () => {}, merge, composing: () => composing });
+  await until(() => d.state().kind === "clean");
+  composing = true;
+  d.edit("one\ntwo\nthree ni\n");
+  await L.theirs("/im.txt", "1\ntwo\nthree\n");
+  await d.save(); // (the save that waited for a pause meets it too)
+  await sleep(30);
+  const during = [shown.length, L.now("/im.txt"), d.text(), d.state().kind];
+  d.edit("one\ntwo\nthree 你\n"); composing = false; d.lookAgain();
+  ok(await until(() => L.now("/im.txt") === "1\ntwo\nthree 你\n" && d.state().kind === "clean") && shown.at(-1) === "1\ntwo\nthree 你\n" && during.join("|") === ["1", "1\ntwo\nthree\n", "one\ntwo\nthree ni\n", "saving"].join("|"), "a change elsewhere while an input method composes: merged and shown once it's done", { during, file: L.now("/im.txt"), shown });
+  composing = true;
+  await L.theirs("/im.txt", "1\n2\nthree 你\n"); await sleep(20);
+  const held = shown.length;
+  composing = false; d.lookAgain();
+  ok(await until(() => shown.at(-1) === "1\n2\nthree 你\n") && held === 2, "…so is one with nothing unsaved", { held, shown });
+  d.dispose();
+}
+// 15e. where the caret and a selection are in a text changed elsewhere (| the caret, [ ] a selection)
+{
+  const caret = (a, b) => { const k = a.indexOf("|"), at = placesIn(a.replace("|", ""), b).at(k); return b.slice(0, at) + "|" + b.slice(at); };
+  const range = (a, b) => { const s = a.indexOf("["), e = a.indexOf("]") - 1, r = placesIn(a.replace(/[[\]]/g, ""), b).range(s, e); return b.slice(0, r[0]) + "[" + b.slice(...r) + "]" + b.slice(r[1]); };
+  for (const [f, what, a, want] of [
+    [caret, "beside a name that stays, all around it changed", "x=foo|+y", "total=foo|+bar"],
+    [caret, "within a name", "x=fo|o+y", "total=fo|o+bar"],
+    [caret, "at the start of a line that changed, a line put in above", "|x = 1\ny = 2\n", "import os\n|x = 5\ny = 2\n"],
+    [caret, "…and its first name with it", "|x = 1\ny = 2\n", "import os\n|z = 5\ny = 2\n"],
+    [caret, "…before its first word", "def f():\n    |a(1)\n", "def f():\n    b(2)\n    |a(3)\n"],
+    [caret, "…in the middle of the text, two lines", "a\n|x = 1\n", "a\nb\nc\n|x = 2\n"],
+    [caret, "…that begins as the next one does", "|import a1\n", "import os\n|import a2\n"],
+    [caret, "at the end of a line, one put in below", "x = 1|\n", "y = 1|\nz = 2\n"],
+    [caret, "at the text's end, a line added after it", "a\nb|", "a\nb|\nc"],
+    [caret, "in a word put into two lines", "one two thr|ee four", "one two\nthr|ee five"],
+    [range, "words put in before it", "pick [one] now", "pick just [one] now"],
+    [range, "words put in after it", "pick [one] now", "pick [one] only now"],
+    [range, "words put in within it", "pick [one now]", "pick [one just now]"],
+    [range, "signs put in around it", "f([x])", "f(g([x]), y)"],
+    [range, "its line's start, a line put in above", "[x] = 1\n", "import os\n[x] = 2\n"],
+    [range, "all of it replaced: a caret after that", "pick [one] now", "pick two[] now"],
+    [range, "taken out", "pick [one ]now", "pick []now"],
+  ]) { const got = f(a, want.replace(/[|[\]]/g, "")); ok(got === want, `where it is then, ${f === caret ? "the caret" : "a selection"}: ${what}`, { got, want }); }
 }
 // 16. a copy's name never over another file
 {
