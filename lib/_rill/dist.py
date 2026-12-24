@@ -454,7 +454,7 @@ _CENTRE = [(-1) ** n / (2 ** n * math.factorial(n) * (2 * n + 1)) for n in range
 
 def _qnorm_log(p, lower):
     """The standard normal quantile of a probability given by its natural log, -Inf < p < 0: z with log P(Z <= z) = p, or
-    log P(Z > z) = p when not lower.  The largest error found against mpmath is 2.4 units in the last place, just below
+    log P(Z > z) = p when not lower.  The largest error found against mpmath is 2.51 units in the last place, just below
     z = 1; no proven bound."""
     # q = e^p - 1/2 = (e^(p + log 2) - 1) / 2 is near 0 where z is, and must be good relative to its own size: s + e = p + log 2,
     # s rounded and e what that took (as in _half_z_squared), and expm1(s + e) = expm1(s) + e exp(s).  Next to -log 2 the sum s
@@ -519,8 +519,9 @@ def qnorm(p, mu, sigma, lower, log_p):
     d = sigma * z
     if math.isinf(d) and sigma != INF:
         # (|sd z| < 2^1025 wherever the sum is a double, as |mean| < 2^1024: a quarter of each is a double, exact at this size, and
-        # the two roundings stay the same: test_40.R, d40-qnorm-far-mean)
-        return 4.0 * (mu / 4 + sigma / 4 * z)
+        # the two roundings stay the same: test_40.R, d40-qnorm-far-mean.  An infinite mean is the sum, though the quarter of
+        # |sd z| can be past the doubles too: d40-qnorm-infinite-mean-far)
+        return mu if math.isinf(mu) else 4.0 * (mu / 4 + sigma / 4 * z)
     return mu + d
 
 

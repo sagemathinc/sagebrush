@@ -89,6 +89,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] NaN Inf Inf\n[1] Inf Inf\n[1] NaN\n"
+  },
+  {
+   "id": "d40-qnorm-infinite-mean-far",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  NaN  Inf -Inf  NaN  NaN\n"
   }
  ],
  "file": "rill-tests/distributions/test_40.R",

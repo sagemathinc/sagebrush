@@ -35,3 +35,6 @@ sprintf("%.17g", pexp(2^-511, c(2^-511, 2^-510), log.p = TRUE)); pexp(5, 0, log.
 #-- d40-qnorm-infinite-mean
 # (an infinite mean stays, whether or not sd z alone is past the doubles)
 suppressWarnings(qnorm(c(1e-5, 0.3, 0.99999), Inf, 1e308)); qnorm(c(1e-5, 0.99999), Inf, 1); suppressWarnings(qnorm(0.99999, -Inf, 1e308))
+#-- d40-qnorm-infinite-mean-far
+# (a quarter of sd z is past the doubles too)
+suppressWarnings(c(qnorm(c(1e-300, 1 - 1e-16), Inf, 1.7e308), qnorm(c(1e-300, 1 - 1e-16), -Inf, 1.7e308), qnorm(-700, Inf, 1.7e308, log.p = TRUE)))
