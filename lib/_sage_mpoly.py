@@ -1666,6 +1666,12 @@ def _fraction_operands(F, o, strict=False):
 _ARITHMETIC = ("+", "-", "*", "/")
 
 
+def _over_symbols(f):
+    """Whether f is a polynomial or a fraction in several variables over SR."""
+    R = f._ring if isinstance(f, MPolynomial) else f._num._ring if isinstance(f, MFraction) else None
+    return R is not None and R._base is _sa().SR
+
+
 def _over_symbol_field(f):
     """Whether f is a polynomial or a fraction in several variables over Frac(SR[x])."""
     R = f._ring if isinstance(f, MPolynomial) else f._num._ring if isinstance(f, MFraction) else None
@@ -1676,6 +1682,10 @@ def _symbolic(f, o):
     """(f, o) in the symbolic ring, for a polynomial or a fraction f and an expression o; None where f
     has no image there (characteristic p)."""
     SR = _sa().SR
+    R = f._num._ring if isinstance(f, MFraction) else f._ring
+    if R._base is SR and type(o).__name__ == "Expression":
+        c = R({(0,) * R._n: o})  # (a coefficient of SR[x, y])
+        return f, MFraction(c, R.one(), False) if isinstance(f, MFraction) else c
     try:
         if isinstance(f, MFraction):
             return (None if f._num._ring.characteristic() else (SR(f._num) / SR(f._den), o))
@@ -2339,10 +2349,13 @@ class MPolynomial:
         t = _frac_more()._over_symbol_field(self, o) if _over_symbol_field(self) or _over_symbol_field(o) else None
         if t is not None:
             pass
-        elif op in _ARITHMETIC and type(o).__name__ == "Expression":
+        elif type(o).__name__ == "Expression" and (op in _ARITHMETIC or _over_symbols(self)):
             t = _symbolic(self, o)
         elif type(o).__name__ == "FractionFieldElement" and o._num.parent().base_ring() is _sa().SR:
             t = _frac_more()._symbolic_fraction(self, o, op)
+        elif _over_symbols(self) != _over_symbols(o) and (isinstance(o, (MPolynomial, MFraction)) or _over_symbols(self) and (
+                _univariate_ring(o) is not None or _is_fraction(o))):
+            t = _frac_more()._symbol_constant(self, o)
         elif op == "*" or op == "/" and not reflected:
             t = _frac_more()._scaled(self, o)
         if t is None:
@@ -5778,10 +5791,13 @@ class MFraction:
         t = _frac_more()._over_symbol_field(self, o) if _over_symbol_field(self) or _over_symbol_field(o) else None
         if t is not None:
             pass
-        elif op in _ARITHMETIC and type(o).__name__ == "Expression":
+        elif type(o).__name__ == "Expression" and (op in _ARITHMETIC or _over_symbols(self)):
             t = _symbolic(self, o)
         elif type(o).__name__ == "FractionFieldElement" and o._num.parent().base_ring() is _sa().SR:
             t = _frac_more()._symbolic_fraction(self, o, op)
+        elif _over_symbols(self) != _over_symbols(o) and (isinstance(o, (MPolynomial, MFraction)) or _over_symbols(self) and (
+                _univariate_ring(o) is not None or _is_fraction(o))):
+            t = _frac_more()._symbol_constant(self, o)
         elif isinstance(o, MPolynomial) and _nested(o._ring._base):
             t = _over_base(o, self)  # (a coefficient of o)
             t = t and (t[1], t[0])
@@ -5862,10 +5878,11 @@ class MFraction:
         return MFraction(self._num ** n, self._den ** n, False)
 
     def __eq__(self, o):
-        if type(o).__name__ == "FractionFieldElement" and type(o._num).__name__ == "_TowerPolynomial" and not o._num.parent()._symbolic:
-            return o == self
-        if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner != self._num.parent():
-            return o == self
+        if not _over_symbol_field(self):
+            if type(o).__name__ == "FractionFieldElement" and type(o._num).__name__ == "_TowerPolynomial" and not o._num.parent()._symbolic:
+                return o == self
+            if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner != self._num.parent():
+                return o == self
         t = self._pair(o, "==")
         if t is None:
             return NotImplemented

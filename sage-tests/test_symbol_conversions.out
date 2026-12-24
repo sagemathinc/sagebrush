@@ -1,0 +1,313 @@
+S(Y) -> TypeError
+S(Y + p) -> TypeError
+S(Y/(Y + p)) -> TypeError
+S(1/Y) -> TypeError
+S(Y^2 + 1/X) -> TypeError
+S(X/(Y + 1)) -> TypeError
+S(T(3)) -> 3 0
+S(T(X)) -> x 1
+S(K(1/X)) -> TypeError
+S(T(p)) -> p 0
+S(X) -> x 1
+S(1/X) -> TypeError
+S(y) -> x 1
+S(1/y) -> TypeError
+S(y/(y + p)) -> TypeError
+S(w) -> y 0
+S(1/w) -> 1/y 0
+S(w/(w + q)) -> y/(x + y) 0
+S(t) -> y 0
+S(1/t) -> 1/y 0
+S(q) -> x 0
+S(1/q) -> 1/x 0
+S(u) -> x 1
+S(v) -> TypeError
+S(u/v) -> TypeError
+S(a) -> x 0
+S(b) -> y 0
+S(a/b) -> x/y 0
+F(Y) -> TypeError
+F(Y + p) -> TypeError
+F(Y/(Y + p)) -> TypeError
+F(1/Y) -> TypeError
+F(Y^2 + 1/X) -> TypeError
+F(X/(Y + 1)) -> TypeError
+F(T(3)) -> 3 (0, 0)
+F(T(X)) -> x (1, 0)
+F(K(1/X)) -> 1/x (0, 1)
+F(T(p)) -> p (0, 0)
+F(X) -> x (1, 0)
+F(1/X) -> 1/x (0, 1)
+F(y) -> x (1, 0)
+F(1/y) -> 1/x (0, 1)
+F(y/(y + p)) -> x/(x + p) (1, 1)
+F(w) -> y (0, 0)
+F(1/w) -> 1/y (0, 0)
+F(w/(w + q)) -> y/(x + y) (0, 0)
+F(t) -> y (0, 0)
+F(1/t) -> 1/y (0, 0)
+F(q) -> x (0, 0)
+F(1/q) -> 1/x (0, 0)
+F(u) -> x (1, 0)
+F(v) -> TypeError
+F(u/v) -> TypeError
+F(a) -> x (0, 0)
+F(b) -> y (0, 0)
+F(a/b) -> x/y (0, 0)
+Sy(Y) -> y 1
+Sy(Y + p) -> y + p 1
+Sy(Y/(Y + p)) -> TypeError
+Sy(1/Y) -> TypeError
+Sy(Y^2 + 1/X) -> TypeError
+Sy(X/(Y + 1)) -> TypeError
+Sy(T(3)) -> 3 0
+Sy(T(X)) -> TypeError
+Sy(K(1/X)) -> TypeError
+Sy(T(p)) -> p 0
+Sy(X) -> y 1
+Sy(1/X) -> TypeError
+Sy(y) -> y 1
+Sy(1/y) -> TypeError
+Sy(y/(y + p)) -> TypeError
+Sy(w) -> y 0
+Sy(1/w) -> 1/y 0
+Sy(w/(w + q)) -> y/(x + y) 0
+Sy(t) -> y 0
+Sy(1/t) -> 1/y 0
+Sy(q) -> x 0
+Sy(1/q) -> 1/x 0
+Sy(u) -> TypeError
+Sy(v) -> y 1
+Sy(u/v) -> TypeError
+Sy(a) -> x 0
+Sy(b) -> y 0
+Sy(a/b) -> x/y 0
+Frac(Sy)(Y) -> y (1, 0)
+Frac(Sy)(Y + p) -> y + p (1, 0)
+Frac(Sy)(Y/(Y + p)) -> y/(y + p) (1, 1)
+Frac(Sy)(1/Y) -> 1/y (0, 1)
+Frac(Sy)(Y^2 + 1/X) -> TypeError
+Frac(Sy)(X/(Y + 1)) -> TypeError
+Frac(Sy)(T(3)) -> 3 (0, 0)
+Frac(Sy)(T(X)) -> TypeError
+Frac(Sy)(K(1/X)) -> TypeError
+Frac(Sy)(T(p)) -> p (0, 0)
+Frac(Sy)(X) -> y (1, 0)
+Frac(Sy)(1/X) -> 1/y (0, 1)
+Frac(Sy)(y) -> y (1, 0)
+Frac(Sy)(1/y) -> 1/y (0, 1)
+Frac(Sy)(y/(y + p)) -> y/(y + p) (1, 1)
+Frac(Sy)(w) -> y (0, 0)
+Frac(Sy)(1/w) -> 1/y (0, 0)
+Frac(Sy)(w/(w + q)) -> y/(x + y) (0, 0)
+Frac(Sy)(t) -> y (0, 0)
+Frac(Sy)(1/t) -> 1/y (0, 0)
+Frac(Sy)(q) -> x (0, 0)
+Frac(Sy)(1/q) -> 1/x (0, 0)
+Frac(Sy)(u) -> TypeError
+Frac(Sy)(v) -> y (1, 0)
+Frac(Sy)(u/v) -> TypeError
+Frac(Sy)(a) -> x (0, 0)
+Frac(Sy)(b) -> y (0, 0)
+Frac(Sy)(a/b) -> x/y (0, 0)
+SR[z](Y) -> z 1
+SR[z](Y + p) -> z + p 1
+SR[z](Y/(Y + p)) -> TypeError
+SR[z](1/Y) -> TypeError
+SR[z](Y^2 + 1/X) -> TypeError
+SR[z](X/(Y + 1)) -> TypeError
+SR[z](T(3)) -> 3 0
+SR[z](T(X)) -> TypeError
+SR[z](K(1/X)) -> TypeError
+SR[z](T(p)) -> p 0
+SR[z](X) -> z 1
+SR[z](1/X) -> TypeError
+SR[z](y) -> z 1
+SR[z](1/y) -> TypeError
+SR[z](y/(y + p)) -> TypeError
+SR[z](w) -> y 0
+SR[z](1/w) -> 1/y 0
+SR[z](w/(w + q)) -> y/(x + y) 0
+SR[z](t) -> y 0
+SR[z](1/t) -> 1/y 0
+SR[z](q) -> x 0
+SR[z](1/q) -> 1/x 0
+SR[z](u) -> TypeError
+SR[z](v) -> TypeError
+SR[z](u/v) -> TypeError
+SR[z](a) -> x 0
+SR[z](b) -> y 0
+SR[z](a/b) -> x/y 0
+Frac(SR[z])(Y) -> z (1, 0)
+Frac(SR[z])(Y + p) -> z + p (1, 0)
+Frac(SR[z])(Y/(Y + p)) -> z/(z + p) (1, 1)
+Frac(SR[z])(1/Y) -> 1/z (0, 1)
+Frac(SR[z])(Y^2 + 1/X) -> TypeError
+Frac(SR[z])(X/(Y + 1)) -> TypeError
+Frac(SR[z])(T(3)) -> 3 (0, 0)
+Frac(SR[z])(T(X)) -> TypeError
+Frac(SR[z])(K(1/X)) -> TypeError
+Frac(SR[z])(T(p)) -> p (0, 0)
+Frac(SR[z])(X) -> z (1, 0)
+Frac(SR[z])(1/X) -> 1/z (0, 1)
+Frac(SR[z])(y) -> z (1, 0)
+Frac(SR[z])(1/y) -> 1/z (0, 1)
+Frac(SR[z])(y/(y + p)) -> z/(z + p) (1, 1)
+Frac(SR[z])(w) -> y (0, 0)
+Frac(SR[z])(1/w) -> 1/y (0, 0)
+Frac(SR[z])(w/(w + q)) -> y/(x + y) (0, 0)
+Frac(SR[z])(t) -> y (0, 0)
+Frac(SR[z])(1/t) -> 1/y (0, 0)
+Frac(SR[z])(q) -> x (0, 0)
+Frac(SR[z])(1/q) -> 1/x (0, 0)
+Frac(SR[z])(u) -> TypeError
+Frac(SR[z])(v) -> TypeError
+Frac(SR[z])(u/v) -> TypeError
+Frac(SR[z])(a) -> x (0, 0)
+Frac(SR[z])(b) -> y (0, 0)
+Frac(SR[z])(a/b) -> x/y (0, 0)
+K(Y) -> y (1, 0)
+K(Y + p) -> y + p (1, 0)
+K(Y/(Y + p)) -> y/(y + p) (1, 1)
+K(1/Y) -> 1/y (0, 1)
+K(Y^2 + 1/X) -> y^2 + 1/x (2, 0)
+K(X/(Y + 1)) -> x/(y + 1) (0, 1)
+K(T(3)) -> 3 (0, 0)
+K(T(X)) -> x (0, 0)
+K(K(1/X)) -> 1/x (0, 0)
+K(T(p)) -> p (0, 0)
+K(X) -> x (0, 0)
+K(1/X) -> 1/x (0, 0)
+K(y) -> y (1, 0)
+K(1/y) -> 1/y (0, 1)
+K(y/(y + p)) -> y/(y + p) (1, 1)
+K(w) -> y (0, 0)
+K(1/w) -> 1/y (0, 0)
+K(w/(w + q)) -> y/(x + y) (0, 0)
+K(t) -> y (0, 0)
+K(1/t) -> 1/y (0, 0)
+K(q) -> x (0, 0)
+K(1/q) -> 1/x (0, 0)
+K(u) -> x (0, 0)
+K(v) -> y (1, 0)
+K(u/v) -> x/y (0, 1)
+K(a) -> x (0, 0)
+K(b) -> y (0, 0)
+K(a/b) -> x/y (0, 0)
+T(Y) -> y [1] True
+T(Y + p) -> y + p [0, 1] True
+T(Y/(Y + p)) -> TypeError
+T(1/Y) -> TypeError
+T(Y^2 + 1/X) -> y^2 + 1/x [0, 2] True
+T(X/(Y + 1)) -> TypeError
+T(T(3)) -> 3 [0] True
+T(T(X)) -> x [0] True
+T(K(1/X)) -> 1/x [0] True
+T(T(p)) -> p [0] True
+T(X) -> x [0] True
+T(1/X) -> 1/x [0] True
+T(y) -> y [1] True
+T(1/y) -> TypeError
+T(y/(y + p)) -> TypeError
+T(w) -> y [0] True
+T(1/w) -> 1/y [0] True
+T(w/(w + q)) -> y/(x + y) [0] True
+T(t) -> y [0] True
+T(1/t) -> 1/y [0] True
+T(q) -> x [0] True
+T(1/q) -> 1/x [0] True
+T(u) -> x [0] True
+T(v) -> y [1] True
+T(u/v) -> TypeError
+T(a) -> x [0] True
+T(b) -> y [0] True
+T(a/b) -> x/y [0] True
+X | Y | [True, True, True, True, True, True, True, True] True True True
+X | Y + p | [True, True, True, True, True, True, True, True] True True True
+X | 1/Y | [True, True, True, True, True, True, True, True] True False True
+X | 1/(Y + 1/X) | [True, True, True, True, True, True, True, True] True False True
+X | T(X) | [True, True, True, True, True, True, True, True] True True True
+1/X | Y | [True, True, True, True, True, True, True, True] True True True
+1/X | Y + p | [True, True, True, True, True, True, True, True] True True True
+1/X | 1/Y | [True, True, True, True, True, True, True, True] True False True
+1/X | 1/(Y + 1/X) | [True, True, True, True, True, True, True, True] True False True
+1/X | T(X) | [True, True, True, True, True, True, True, True] True True True
+X + p | Y | [True, True, True, True, True, True, True, True] True True True
+X + p | Y + p | [True, True, True, True, True, True, True, True] True True True
+X + p | 1/Y | [True, True, True, True, True, True, True, True] True False True
+X + p | 1/(Y + 1/X) | [True, True, True, True, True, True, True, True] True False True
+X + p | T(X) | [True, True, True, True, True, True, True, True] True True True
+X/(X + p) | Y | [True, True, True, True, True, True, True, True] True True True
+X/(X + p) | Y + p | [True, True, True, True, True, True, True, True] True True True
+X/(X + p) | 1/Y | [True, True, True, True, True, True, True, True] True False True
+X/(X + p) | 1/(Y + 1/X) | [True, True, True, True, True, True, True, True] True False True
+X/(X + p) | T(X) | [True, True, True, True, True, True, True, True] True True True
+S(3) | Y | [True, True, True, True, True, True, True, True] True True True
+S(3) | Y + p | [True, True, True, True, True, True, True, True] True True True
+S(3) | 1/Y | [True, True, True, True, True, True, True, True] True False True
+S(3) | 1/(Y + 1/X) | [True, True, True, True, True, True, True, True] True False True
+S(3) | T(X) | [True, True, True, True, True, True, True, True] True True True
+QQ x,y g G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+QQ x,y g 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+QQ x,y g Y [True, True, True, True, True, True, True, True] Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+QQ x,y h G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+QQ x,y h 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+QQ x,y h Y [True, True, True, True, True, True, True, True] Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+QQ x,y g/h G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+QQ x,y g/h 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+QQ x,y g/h Y [True, True, True, True, True, True, True, True] Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+QQ x,y g + h G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+QQ x,y g + h 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+QQ x,y g + h Y [True, True, True, True, True, True, True, True] Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+QQ y,x g G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+QQ y,x g 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+QQ y,x g Y [True, True, True, True, True, True, True, True] Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+QQ y,x h G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+QQ y,x h 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+QQ y,x h Y [True, True, True, True, True, True, True, True] Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+QQ y,x g/h G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+QQ y,x g/h 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+QQ y,x g/h Y [True, True, True, True, True, True, True, True] Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+QQ y,x g + h G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+QQ y,x g + h 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+QQ y,x g + h Y [True, True, True, True, True, True, True, True] Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ x,y g G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ x,y g 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ x,y g Y [True, True, True, True, True, True, True, True] Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ x,y h G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ x,y h 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ x,y h Y [True, True, True, True, True, True, True, True] Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ x,y g/h G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ x,y g/h 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ x,y g/h Y [True, True, True, True, True, True, True, True] Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ x,y g + h G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ x,y g + h 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ x,y g + h Y [True, True, True, True, True, True, True, True] Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ y,x g G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ y,x g 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ y,x g Y [True, True, True, True, True, True, True, True] Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ y,x h G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ y,x h 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ y,x h Y [True, True, True, True, True, True, True, True] Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ y,x g/h G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ y,x g/h 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ y,x g/h Y [True, True, True, True, True, True, True, True] Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ y,x g + h G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ y,x g + h 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+ZZ y,x g + h Y [True, True, True, True, True, True, True, True] Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+SR x,y g G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+SR x,y g 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+SR x,y h G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+SR x,y h 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+SR x,y g/h G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+SR x,y g/h 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+SR x,y g + h G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+SR x,y g + h 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+SR y,x g G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+SR y,x g 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+SR y,x h G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+SR y,x h 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+SR y,x g/h G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+SR y,x g/h 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+SR y,x g + h G [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+SR y,x g + h 1/Y [True, True, True, True, True, True, True, True] Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring

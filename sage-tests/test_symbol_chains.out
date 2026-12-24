@@ -1,0 +1,18 @@
+x + True 1 y:yyyyyyy x/y:yyyyyyy F:yyyyyyy X:yyyyyyy p:yyyyyyy 1/W:yyyyyyy q:yyyyyyy
+x - True 1 y:yyyyyyy x/y:yyyyyyy F:yyyyyyy X:yyyyyyy p:yyyyyyy 1/W:yyyyyyy q:yyyyyyy
+x * True 1 y:yyyyyyy x/y:yyyyyyy F:yyyyyyy X:yyyyyyy p:yyyyyyy 1/W:yyyyyyy q:yyyyyyy
+x/y + True 1 y:yyyyyyy x/y:yyyyyyy F:yyyyyyy X:yyyyyyy p:yyyyyyy 1/W:yyyyyyy q:yyyyyyy
+x/y - True 1 y:yyyyyyy x/y:yyyyyyy F:yyyyyyy X:yyyyyyy p:yyyyyyy 1/W:yyyyyyy q:yyyyyyy
+x/y * True 1 y:yyyyyyy x/y:yyyyyyy F:yyyyyyy X:yyyyyyy p:yyyyyyy 1/W:yyyyyyy q:yyyyyyy
+y + 1/x + True 1 y:yyyyyyy x/y:yyyyyyy F:yyyyyyy X:yyyyyyy p:yyyyyyy 1/W:yyyyyyy q:yyyyyyy
+y + 1/x - True 1 y:yyyyyyy x/y:yyyyyyy F:yyyyyyy X:yyyyyyy p:yyyyyyy 1/W:yyyyyyy q:yyyyyyy
+y + 1/x * True 1 y:yyyyyyy x/y:yyyyyyy F:yyyyyyy X:yyyyyyy p:yyyyyyy 1/W:yyyyyyy q:yyyyyyy
+True True True False False True
+y*z + True 1 x:yyyyyyy y/z:yyyyyyy F:yyyyyyy X:yyyyyyy p:yyyyyyy W:yyyyyyy q:yyyyyyy
+y*z - True 1 x:yyyyyyy y/z:yyyyyyy F:yyyyyyy X:yyyyyyy p:yyyyyyy W:yyyyyyy q:yyyyyyy
+y*z * True 1 x:yyyyyyy y/z:yyyyyyy F:yyyyyyy X:yyyyyyy p:yyyyyyy W:yyyyyyy q:yyyyyyy
+y/z + True 1 x:yyyyyyy y/z:yyyyyyy F:yyyyyyy X:yyyyyyy p:yyyyyyy W:yyyyyyy q:yyyyyyy
+y/z - True 1 x:yyyyyyy y/z:yyyyyyy F:yyyyyyy X:yyyyyyy p:yyyyyyy W:yyyyyyy q:yyyyyyy
+y/z * True 1 x:yyyyyyy y/z:yyyyyyy F:yyyyyyy X:yyyyyyy p:yyyyyyy W:yyyyyyy q:yyyyyyy
+0 Multivariate Polynomial Ring in y, z over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring True True True True
+x^2 x*y x^2 0 True x + x False 1 False True True

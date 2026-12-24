@@ -106,10 +106,11 @@ def mfraction_reduce(num, den):
     R = num._ring
     dom = R._dom
     zz = R._base is _sa().ZZ
-    g = _gcd_shown(num, den)
+    own = _nested(R._base)
+    # (over Frac(SR[x]) no gcd, as in Sage: SR isn't exact, and unreduced coefficients grow without bound in one)
+    g = R.one() if own and own[1] and own[0].base_ring() is _sa().SR else _gcd_shown(num, den)
     if (g != 1) if zz else not g.is_constant():
         num, den = _exact_div(num, g), _exact_div(den, g)
-    own = _nested(R._base)
     if own and not own[1]:
         # (over QQ[t], no field: the coefficients' common divisor too, and only a unit moves up)
         A, cs = R._base, list(den._d.values()) + list(num._d.values())
@@ -366,7 +367,7 @@ def _over_symbol_field(f, o):
             if g.parent() == F:
                 return T(g)
             n, d = into(g.numerator()), into(g.denominator())
-            return n and d and T.fraction_field()(n, d) if d is not False else False
+            return False if n is False or d is False else T.fraction_field()(n, d)
         P = g.parent() if callable(getattr(g, "parent", None)) else None
         if P == T or P == F.ring():
             return g if P == T else T(F(g))
@@ -375,7 +376,7 @@ def _over_symbol_field(f, o):
         if P.characteristic() if P.base_ring() is not SR else not {x, *T._names}.issuperset(map(str, P.variable_names())):
             return False
         if P.base_ring() is not SR:
-            return T(F(SR(g))) if P.base_ring() != F else T({tuple(k if n == str(P.variable_name()) else 0 for n in T._names): c
+            return T(F(_expression(g))) if P.base_ring() != F else T({tuple(k if n == str(P.variable_name()) else 0 for n in T._names): c
                                                              for k, c in enumerate(g.list())})
         r = T.zero()
         for e, c in g.dict().items():
@@ -394,9 +395,200 @@ def _over_symbol_field(f, o):
     return f, g
 
 
-def _into_tower(f, T, reorder=False):
+def _over_sr(P):
+    """Whether P, a ring of polynomials or fractions, has SR as its innermost ring of coefficients."""
+    from _sage_mpoly import _sa
+    SR = _sa().SR
+    while P is not SR:
+        try:
+            P = P.ring() if hasattr(P, "ring") else P.base_ring()
+        except (AttributeError, TypeError):
+            return False
+        if P is None or not hasattr(P, "variable_names"):
+            return P is SR
+    return True
+
+
+def _expression(x):
+    """x, a polynomial or a fraction over no symbols, in SR: its variables are symbols.
+
+    EXAMPLES::
+
+        sage: w = QQ['x'].fraction_field()['y'].gen(); x = SR['x'].gen(); x + 1/w, (x + 1/w).degree()
+        (x + 1/y, 1)
+    """
+    import _sage_mpoly as M
+    SR = M._sa().SR
+    if M._is_fraction(x):
+        return _expression(x.numerator()) / _expression(x.denominator())
+    if type(x).__name__ == "_TowerPolynomial":
+        y = SR.var(str(x.variable_name()))
+        return sum((_expression(c) * y ** k for k, c in x.dict().items()), SR(0))
+    return SR(x)
+
+
+def _symbol_constant(f, o):
+    """(f, o), one of them a polynomial or a fraction in several variables over SR and the other over no symbols: a
+    constant there, its variables symbols (as in Sage).  None in characteristic p, and for an o over symbols.
+
+    EXAMPLES::
+
+        sage: u, v = SR['x,y'].gens(); q, r = QQ['x,y'].gens(); u - q, u == q, u/v + q/r, q*u == u*q
+        (x - x, False, (y*x + x*y)/(y*y), True)
+    """
+    import _sage_mpoly as M
+    if not M._over_symbols(f):
+        t = _symbol_constant(o, f)
+        return t and (t[1], t[0])
+    if o.parent().characteristic() or _over_sr(o.parent()):
+        return None
+    return M._symbolic(f, _expression(o))
+
+
+def _equal_symbols(f, o):
+    """f == o for f over Frac(SR[x])[y] and o a polynomial or a fraction in several variables: both in the ring of
+    all of them over Frac(SR[x]), a variable the one of its name.
+
+    EXAMPLES::
+
+        sage: F = 1/SR['x'].gen(); u, v = SR['x,y'].gens(); s, t = SR['y,x'].gens(); a, b, c = SR['x,y,z'].gens()
+        sage: v + F == v + 1/u, v + 1/u == v + F, v + F == s + 1/t, 1/(v + F) == 1/(b + 1/a), v + F == QQ['x,y'].gen(1)
+        (True, True, True, True, False)
+    """
+    import _sage_mpoly as M
+    if M._over_symbol_field(o):
+        return o == f
+    T = f.parent()
+    T = T.ring() if hasattr(T, "ring") else T
+    S = o.parent()
+    S = S.ring() if hasattr(S, "ring") else S
+    if not _over_sr(S):
+        return not S.characteristic() and T.fraction_field()(f) == T.fraction_field()(o)
+    t = _several_symbols(T, S, f, o)
+    return t is not None and t[0] == t[1]
+
+
+def _several_symbols(T, S, f, o):
+    """(f, o) for f over T = Frac(SR[x])[y] and o over S, a ring in several variables over SR, in the ring of all of
+    them over Frac(SR[x]); None if they don't meet."""
+    x, y = str(T._inner.variable_name()), str(T.variable_name())
+    names = [y] + [n for n in map(str, S.variable_names()) if n not in (x, y)]
+    if len(names) == 1:
+        names.append(next(n for n in (y + "0", y + "1") if n != x))  # (a ring in several variables)
+    import _sage_mpoly as M
+    one = M._sa().PolynomialRing(T.base_ring(), names).one()
+    a, b = _over_symbol_field(one, f), _over_symbol_field(one, o)
+    return (a[1], b[1]) if a and b else None
+
+
+def _from_symbols(R, x):
+    """x, a polynomial or a fraction, in R, a ring of polynomials over SR or over Frac(SR[x]), by Sage's three rules;
+    None if x is neither.  What isn't over SR maps to SR, and is a constant of R with its variables symbols.  A ring
+    built on R, or on its field of fractions, gives its constants only.  Any other is read coefficient by coefficient.
+
+    EXAMPLES::
+
+        sage: S = SR['x']; F = S.fraction_field(); T = F['y']; x, y = S.gen(), T.gen()
+        sage: T(x), T(x).degree(), S(T(x)), F(T(1/x)), S(QQ['y'].gen()).degree(), SR['z'](x)
+        (x, 0, x, 1/x, 0, z)
+        sage: F(y/(y + 1))
+        Traceback (most recent call last):
+        ...
+        TypeError: y is not a constant polynomial
+    """
+    import _sage_mpoly as M
+    SR = M._sa().SR
+    fraction = M._is_fraction(x)
+    if not fraction and not isinstance(x, M.MPolynomial) and type(x).__name__ != "_TowerPolynomial" and M._univariate_ring(x) is None:
+        return None
+    P, B = x.parent(), R.base_ring()
+    if P is R:
+        return None
+    if not _over_sr(P):
+        if P.characteristic():
+            return None
+        return R([B(_expression(x))])
+    if P == B or P == getattr(R, "_inner", None):
+        return R([B(x)])
+    if fraction:
+        if x.denominator() != 1:
+            raise TypeError("denominator must be a unit")
+        return R(x.numerator())
+    if isinstance(x, M.MPolynomial):
+        v = [str(R.variable_name())] + ([] if B is SR else [str(R._inner.variable_name())])
+        c = {}
+        for e, k in x.dict().items():
+            m = dict(zip(map(str, P.variable_names()), e))
+            for n, i in m.items():
+                if i and n not in v:
+                    raise TypeError("%s is not a constant polynomial" % n)
+            c.setdefault(m.get(v[0], 0), {})[m.get(v[1], 0) if len(v) > 1 else 0] = k
+        return R({i: d[0] if B is SR else B(R._inner(d)) for i, d in c.items()})
+    C = P.base_ring()
+    if C is not SR and (C == R or C.ring() == R):
+        return R(_constant(x))
+    return R([B(_constant(c)) for c in x.list()] if B is SR else [B(c) for c in x.list()])
+
+
+def _into_symbol_fractions(F, x):
+    """x in F, the field of fractions of a ring R as in _from_symbols; None if x is no polynomial and no fraction.
+
+    EXAMPLES::
+
+        sage: F = SR['x'].fraction_field(); T = F['y']; F(T.fraction_field()(1/SR['x'].gen())), F(1/SR['z'].gen())
+        (1/x, 1/x)
+    """
+    import _sage_mpoly as M
+    R = F.ring()
+    P = getattr(x, "parent", lambda: None)()
+    if type(x).__name__ == "_TowerPolynomial" and P.base_ring() == F:
+        return _constant(x)
+    if not M._is_fraction(x) or not _over_sr(P) or P == R.base_ring():
+        t = _from_symbols(R, x)
+        return None if t is None else F._quotient(t, R(1))
+    n, d = F(x.numerator()), F(x.denominator())
+    if not d:
+        raise ZeroDivisionError("the denominator of %r is zero in %r" % (x, F))
+    return n / d
+
+
+def _beside_symbols(K, b):
+    """b, a polynomial or a fraction in several variables, in K, Frac(SR[x])[y] or its field, if its ring maps there: every
+    ring that maps to SR, and those over SR in x and y only; else None.
+
+    EXAMPLES::
+
+        sage: X = SR['x'].gen(); Y = X.parent().fraction_field()['y'].gen(); u, v = QQ['x,y'].gens(); s, t = SR['y,x'].gens()
+        sage: u/Y, s/Y == 1, t*Y == X*Y
+        (x/y, True, True)
+        sage: SR['y,z'].gen(0) + 1/Y
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for +: ...
+    """
+    P, T = b.parent(), K.ring() if hasattr(K, "ring") else K
+    P = P.ring() if hasattr(P, "ring") else P
+    names = {str(T.variable_name()), str(T._inner.variable_name())}
+    if not names.issuperset(map(str, P.variable_names())) if _over_sr(P) else P.characteristic():
+        return None
+    return K(b)
+
+
+def _constant(x):
+    """The constant x is, for x a polynomial or a fraction over SR; x itself for an element of SR."""
+    if type(x).__name__ == "FractionFieldElement":
+        n, d = _constant(x.numerator()), _constant(x.denominator())
+        return n if d == 1 else n / d
+    if type(x).__name__ == "_TowerPolynomial":
+        if x.degree() > 0:
+            raise TypeError("%s is not a constant polynomial" % (x,))
+        return x[0]
+    return x
+
+
+def _into_tower(f, T):
     """f, a polynomial or a fraction over SR in x and more variables, in the ring T of the others over Frac(SR[x])
-    or in its field of fractions; None if T has other variables, or the same in another order unless reorder.
+    or in its field of fractions; None if T has other variables.
 
     EXAMPLES::
 
@@ -405,12 +597,12 @@ def _into_tower(f, T, reorder=False):
     """
     from _sage_mpoly import MFraction, _sa
     if isinstance(f, MFraction):
-        n, d = _into_tower(f._num, T, reorder), _into_tower(f._den, T, reorder)
+        n, d = _into_tower(f._num, T), _into_tower(f._den, T)
         return None if n is None else T.fraction_field()(n, d)
     R, F = f._ring, T.base_ring()
     X = F.ring()
     names = (str(X.variable_name()),) + tuple(map(str, T.variable_names()))
-    if R._base is not _sa().SR or X.base_ring() is not R._base or (sorted(R._names) != sorted(names) if reorder else R._names != names):
+    if R._base is not _sa().SR or X.base_ring() is not R._base or R._names != names:
         return None
     r = T.zero()
     y = dict(zip(names, [T(F.gen())] + list(T.gens())))
