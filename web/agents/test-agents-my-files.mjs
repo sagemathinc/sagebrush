@@ -16,6 +16,8 @@
 //     text is kept as a copy beside the file, and goes up with the account's other changes;
 //   - the account's lookup failing (503) as the page loads, a file made offline: once back online the account is read
 //     again, My files starts by itself and the file goes up;
+//   - the memory and the board for every agent: made on one device, on the other once synced, the person's word there once
+//     they say that browser is theirs; not among the files shown; gone from the browser at Sign out;
 //   - Not now on the notice, then another file held back: the notice is back.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=chromium node web/agents/test-agents-my-files.mjs
 import { existsSync } from "node:fs";
@@ -111,6 +113,19 @@ try {
   const got = [await get(b, "/before.txt"), await get(b, "/offline.txt")];
   ok(J(got) === J(["here before My files", "made offline on the Agents page"]), "b: both files are there", got);
 
+  // ---- the memory and the board for every agent (page/global.ts): in My files, so the same in both browsers
+  // (the page's own code, once more on its storage, as another tab has it)
+  const G = async (P, run) => P.ev(`(async () => { const g = window.__g ??= await (await import("/agents/global.js")).openGlobal(); ${run} })()`);
+  const nid = await G(a, `await g.call("board.post", { title: "Quiet hours", text: "No restarts" }); return (await g.call("memory.write", { kind: "decision", description: "Tabs, never spaces" })).result.note.id;`);
+  await b.until(`(async () => { const g = window.__g ??= await (await import("/agents/global.js")).openGlobal(); return !!g.notes.get(${J(nid)}); })()`, 40000);
+  const g1 = await G(b, `const m = (await g.call("board.mine", {})).result.posts, s = g.copy.strangers(); return { note: g.notes.get(${J(nid)}).provenance, standing: g.notes.standing(new Set(["global"])), post: m.map((x) => [x.text, x.doubt, x.holds]), codes: s.map((x) => x.code) };`);
+  const codeA = await G(a, `return g.copy.code;`);
+  ok(g1.note === "relayed" && !g1.standing.includes("Tabs") && J(g1.post) === J([["No restarts", true, false]]) && J(g1.codes) === J([codeA]), "b: a decision and a post made on a are there, waiting: b doesn't know that browser yet, and shows the code a shows", [g1, codeA]);
+  const g2 = await G(b, `await g.copy.vouch(g.copy.strangers()[0].key, true); return { standing: g.notes.standing(new Set(["global"])), post: (await g.call("board.mine", {})).result.posts.map((x) => x.holds), left: g.copy.strangers().length };`);
+  ok(g2.standing.includes("Tabs, never spaces") && J(g2.post) === "[true]" && g2.left === 0, "b: once the person says that browser is theirs, both are their word", g2);
+  const listed = await a.ev(`${W}.list("/").then((l) => l.map((e) => e.path ?? e.name))`);
+  ok(!listed.some((x) => /sagebrush/.test(x)) && !/\.sagebrush/.test(await a.ev(`document.querySelector("#side-files-body").textContent`)), "a: the files they're kept in don't show among the person's", listed);
+
   // ---- sign out with a change not in Cloud yet: asked; staying keeps the page and the change
   await offline(a, true);
   await a.until(`navigator.onLine === false`);
@@ -188,6 +203,9 @@ try {
     const KEPT = `${W}.list("/").then(async (l) => { for (const e of l) { const p = e.path ?? "/" + e.name; if (/stale/.test(p) && p !== "/stale.txt" && new TextDecoder().decode((await ${W}.read(p)).content) === "first version plus my edit") return p; } return null; })`;
     const copy = (await quiet(b.until(`${KEPT}.then((p) => !!p)`, 30000))) !== null ? await b.ev(KEPT) : null;
     ok(!!copy && (await get(b, "/stale.txt")) === "changed elsewhere", "a: Sign out with an open file's edit that couldn't be saved (changed elsewhere meanwhile): kept as a copy beside it, which the other device has, and nothing written over", { copy, stale: await get(b, "/stale.txt") });
+    await quiet(a.until(`document.readyState === "complete"`, 20000));
+    const left = await quiet(a.ev(`(async () => { for (let i = 0; i < 40; i++) { const db = (await indexedDB.databases()).find((x) => x.name === "sagebrush-global-v1"); if (!db) return 0; const n = await new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onsuccess = () => { const d = q.result; if (!d.objectStoreNames.contains("records")) { d.close(); return r(0); } const c = d.transaction("records").objectStore("records").count(); c.onsuccess = () => { d.close(); r(c.result); }; }; q.onerror = () => r(-1); }); if (n === 0) return 0; await new Promise((r) => setTimeout(r, 250)); } return "still there"; })()`));
+    ok(left === 0, "a: signed out: this browser's copy of the memory and the board is gone", left);
   }
 } catch (e) {
   console.error(e);

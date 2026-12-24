@@ -381,7 +381,7 @@ try {
   ok("B-form-off", (await val(`${FORM} select[aria-label=Computer]`)) === ID2 && (await val(WORDS)) === "Clean the bench." && await ev(`[...document.querySelectorAll(${JSON.stringify(FORM + " button")})].find((b) => b.textContent === "Post").disabled`), "a form for a computer that's off stays for that one, and can't be posted to another by itself", await text(FORM));
   ok("B-errors", exceptions.length === 0, "no error in the page", exceptions);
   await ev(`(() => { localStorage.removeItem("sb-hosts-v1"); dispatchEvent(new Event("sb-hosts-forgotten")); return true; })()`);
-  ok("B-out", await seen(`!document.body.classList.contains("board-on") && document.querySelector("#side-board").hidden && !/tonight|gcd|rank test/.test(document.querySelector("#board-page").textContent)`, 5000), "signed out: nothing of the boards is left on the page", await ev(`document.querySelector("#board-page").textContent`));
+  ok("B-out", await seen(`!document.body.classList.contains("board-on") && !document.querySelector("#side-board .bcount").textContent && !/tonight|gcd|rank test/.test(document.querySelector("#board-page").textContent)`, 5000), "signed out: nothing of the boards is left on the page", await ev(`document.querySelector("#board-page").textContent`));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;

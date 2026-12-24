@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { textOf } from "../../host/src/global/records.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -130,6 +131,8 @@ try {
     const r = JSON.parse(await fe(`JSON.stringify(__f.seen.find((m) => m.result?.id === ${id}).result)`));
     return { text: r.content[0].text, isError: !!r.isError };
   };
+  /** what stands as the person's own word for the agent in the page */
+  const told2 = async () => (await tool("memory_index", {})).text.split("Notes (quoted")[0];
   const idIn = (r) => /[a-z0-9]{6,12}-[0-9a-f]{8}/.exec(r.text)?.[0];
 
   // ================= no host
@@ -227,6 +230,17 @@ try {
   ok("G-instr", /From the person, on the message board[^]*No restarts after nine/.test(p7), "…and to the agent in the page", p7);
   await answered();
 
+  // ================= another browser of the person's (its records come with a host)
+  const ek = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]), b64 = (x) => Buffer.from(x).toString("base64url"), at = Date.now();
+  const rec = { v: 1, kind: "note", of: `${at.toString(36)}-0badcafe`, n: 1, at, by: { key: b64(await crypto.subtle.exportKey("raw", ek.publicKey)) }, data: { kind: "decision", description: "Ask before a force push", body: "", created: at, confirmed: true } };
+  rec.sig = b64(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, ek.privateKey, Buffer.from(textOf(rec))));
+  await H1.global.add([rec], "elsewhere");
+  await openMem();
+  ok("G-stranger", await seen(`/Another browser signed something here as you[^]*It's my browser/.test(document.querySelector("dialog.win .win-body").innerText)`) && !(await told2()).includes("force push"), "signed by a browser nobody here knows: asked about, and no agent's instruction", await text(D));
+  await mouse(key("browser true"));
+  ok("G-vouched", await soon(async () => (await told2()).includes("Ask before a force push")) && await soon(() => [H1, H2].every((h) => h.memory.standing(S).includes("Ask before a force push"))) && await seen(`!document.querySelector("dialog.win .mem-browser")`), "one press, and it's the person's here and on both hosts", await text(D));
+  await mouse(key("close")); await until(`!document.querySelector("dialog.win")`);
+
   // ================= signed out
   ok("G-page", exceptions.length === 0, "nothing of it threw on the page", exceptions);
   await openMem(); await until(`/quokka/.test(document.querySelector("dialog.win .win-body").innerText)`);
@@ -234,6 +248,8 @@ try {
   ok("G-out", await seen(`!/quokka|Fridays|zebra/.test(document.querySelector("dialog.win")?.innerText ?? "")`), "signed out in another tab: nothing of it is left on the page", await text(D));
   await sleep(2500);
   ok("G-gone", await ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onsuccess = () => { const d = q.result; if (!d.objectStoreNames.contains("records")) { d.close(); return r(0); } const c = d.transaction("records").objectStore("records").count(); c.onsuccess = () => { d.close(); r(c.result); }; }; q.onerror = () => r(-1); })`) === 0, "…nor in this browser's storage, also once it's open again");
+  await ev(`(document.querySelector("dialog.win")?.close(), document.querySelector("#side-board").click(), true)`); await seen(`/Nothing on the board yet/.test(document.querySelector("#board-page").innerText)`, 5000);
+  ok("G-out-board", !/heron|Quiet hours/.test(await bt()) && /Nothing on the board yet/.test(await bt()), "…and the Board is empty", await bt());
 
   console.log(fails ? `${fails} of ${checks} FAILED` : `all ${checks} pass`);
   code = fails ? 1 : 0;
