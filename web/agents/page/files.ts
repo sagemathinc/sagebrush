@@ -397,7 +397,7 @@ type TreeOpen = { openEntry: (e: Entry, how: "here" | "tab", tab?: TabHow, into?
 let tree: Files | null = null;
 /** The tree, once mounted (tests and later slices: its search, the shown row). */
 export const filesTree = () => tree;
-const placeIcon = (loc: FileLocation) => (loc.kind === "browser" ? "💻" : loc.kind === CLOUD_PLACE ? "☁" : "🖥");
+const placeIcon = (loc: FileLocation) => (loc.kind === "browser" ? "laptop" : loc.kind === CLOUD_PLACE ? "mine" : "computer");
 // (a place's line: whether it's live, and whether the person changes files there from here)
 function placeLine(loc: FileLocation): string {
   const st = loc.status();
@@ -406,6 +406,8 @@ function placeLine(loc: FileLocation): string {
   if (loc.kind === "browser") return loc.writable() ? "on this device" : "read only (its storage needs attention)";
   return loc.writable() ? "connected" : "read only here";
 }
+/** the lines that say a place is as it should be: a dot is enough */
+const QUIET = new Set(["connected", "on this device"]);
 // (the tree's messages: the page's toast, with Undo where what was done can be undone, as the prototype's)
 const treeToast = (text: string, o: { ms?: number; undo?: () => unknown; near?: boolean } = {}) => toast(text, o.ms ?? 2500, o.undo ? { label: "Undo", run: o.undo } : undefined, o.near);
 /** The 3D view (web/workspace/space3d.ts, a chunk of its own, /sagebrush-space3d.js, fetched at the first 3D action) of
@@ -429,7 +431,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   if (!locations().some((l) => l.id === "browser")) registerLocation(browserLocation(ws, "This browser"));
   const ios = new WeakMap<FileLocation, PlaceIO>();
   const ioOf = (loc: FileLocation) => { let io = ios.get(loc); if (!io) ios.set(loc, (io = placeIOOf(loc, loc.kind === "browser" ? { maxBytes: LIMITS.maxFileBytes } : {}))); return io; };
-  const places = (): TreePlace[] => locations().map((loc) => ({ place: loc.id, label: loc.label, io: ioOf(loc), state: loc.status() === "online" ? "connected" : "offline", line: placeLine(loc), icon: placeIcon(loc), writable: loc.writable(), kind: loc.kind }));
+  const places = (): TreePlace[] => locations().map((loc) => ({ place: loc.id, label: loc.label, io: ioOf(loc), state: loc.status() === "online" ? "connected" : "offline", line: placeLine(loc), quiet: QUIET.has(placeLine(loc)), icon: placeIcon(loc), writable: loc.writable(), kind: loc.kind }));
   // (an artifact's file as the tree names it: a place's own, or this browser's)
   // (a moved file's view: what it hasn't written goes to the one opened for it now; this browser's own Markdown and code
   //  view keeps what a refused save left as a copy, as its close does)

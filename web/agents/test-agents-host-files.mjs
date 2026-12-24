@@ -79,7 +79,8 @@ try {
   const ROWS = "#side-files-body .ft-row:not(.ft-place):not(.ft-trashrow):not(.ft-note)";
   const row = (name, loc = LOC) => `[...document.querySelectorAll(${JSON.stringify(ROWS)})].find((r) => r.dataset.place === ${JSON.stringify(loc)} && r.dataset.path.split("/").pop() === ${JSON.stringify(name.replace(/\/$/, ""))})`;
   const place = `[...document.querySelectorAll("#side-files-body .ft-row.ft-place")].find((r) => r.dataset.place === ${JSON.stringify(LOC)})`;
-  const says = (word) => `/${word}/.test(${place}?.textContent ?? "")`;
+  // (its line, or, when all is as it should be, its dot: the words are the dot's title)
+  const says = (word) => `/${word}/.test((${place}?.textContent ?? "") + (${place}?.querySelector(".ft-dot")?.title ?? ""))`;
   const names = (loc = LOC) => ev(`[...document.querySelectorAll(${JSON.stringify(ROWS)})].filter((r) => r.dataset.place === ${JSON.stringify(loc)}).map((r) => r.dataset.path.split("/").pop())`);
   const press = (sel) => ev(`(${sel}.click(), true)`);
 
