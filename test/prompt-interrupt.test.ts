@@ -280,13 +280,14 @@ test("-i: Ctrl-C reaches the program, then the prompt, with the program's names"
 // A MATLAB script loaded with -i, then a loop at the MATLAB prompt that never calls the engine: Ctrl-C at the terminal,
 // or SIGINT from elsewhere (kill -INT), stops it, and the script's variables are still there.
 for (const how of ["Ctrl-C", "kill -INT"] as const) {
-  test(`MATLAB, -i a script, a loop at the prompt: ${how} gives the prompt back, the script's variables kept`, { skip: !hasScript && "no script(1)", timeout: 90000 }, async () => {
+  test(`MATLAB, -i a script, a loop at the prompt: ${how} gives the prompt back, the script's variables kept`, { skip: !hasScript && "no script(1)", timeout: 120000 }, async () => {
     const dir = mkdtempSync(join(tmpdir(), "sb-prompt-int-"));
     try {
       const f = join(dir, "setup.m");
       writeFileSync(f, "sentinel = 4242;\n");
       const r = await prompt(["--matlab", "-q", "-i", f], [
-        { until: />> $/, ms: 30000 },
+        // (the MATLAB runtime and the script load first: past 30 s once on a loaded runner, and the Ctrl-C then stopped the loading)
+        { until: />> $/, ms: 60000 },
         { send: "while true; spin=1; end\r" },
         { wait: 1500 },
         how === "Ctrl-C" ? { press: true } : { signal: "SIGINT" },
