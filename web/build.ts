@@ -1101,11 +1101,13 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   // (the relays the page may reach hosts through: the same exact origins the page's policy names, and the hosts on which
   //  its own origin's relay is one too (DEV's), csp-policy.mts)
   const { RELAY_ORIGINS, RELAY_SELF_HOSTS } = await import("./csp-policy.mts");
+  // (where "Add a host" installs a host from; not set: the page says hosts can't be added from it)
+  const { hostReleasesFrom } = await import("./workspace/hostlink/install-line.ts");
   // (the page's build id (agents/page/page-version.ts): a placeholder in agents.js, then the hash of the page's own files
   //  (agents.js with the placeholder, index.html, chats-early.js) in its place and in build.json beside it, so an open
   //  page can tell a newer one is there; the same sources, the same id)
   const PAGE_BUILD_TOKEN = "sbpagebuild00000";
-  const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "page.ts")], outdir: join(DIST, "agents"), naming: "agents.js", target: "browser", format: "esm", minify: true, define: { ...LATEX_DEFINE, ...SPACE_DEFINE, __SB_PAGE_BUILD__: JSON.stringify(PAGE_BUILD_TOKEN), __SB_RELAYS__: JSON.stringify(RELAY_ORIGINS), __SB_RELAY_SELF_HOSTS__: JSON.stringify(RELAY_SELF_HOSTS) } });
+  const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "page.ts")], outdir: join(DIST, "agents"), naming: "agents.js", target: "browser", format: "esm", minify: true, define: { ...LATEX_DEFINE, ...SPACE_DEFINE, __SB_PAGE_BUILD__: JSON.stringify(PAGE_BUILD_TOKEN), __SB_RELAYS__: JSON.stringify(RELAY_ORIGINS), __SB_RELAY_SELF_HOSTS__: JSON.stringify(RELAY_SELF_HOSTS), __SB_HOST_RELEASE__: JSON.stringify(hostReleasesFrom(process.env.SAGEBRUSH_HOST_RELEASE)) } });
   if (!r.success) {
     for (const l of r.logs) console.error(l);
     process.exit(1);

@@ -6,6 +6,7 @@
 // forgetHosts closing every open connection (and a pairing under way keeping nothing).
 //   bun web/workspace/hostlink/test-hostlink.mjs
 import { x25519 } from "@noble/curves/ed25519.js";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tokenHash, TOKENS } from "../../../host/src/relay/admission.ts";
 import { pairingQuery, pairingUrl } from "../../../host/src/link/pair-link.ts";
@@ -18,6 +19,9 @@ import { ASK_MS, b64u, connectHost, hello, socketUrl } from "./host-client.ts";
 import { askNote, loopbackState, whyNot } from "./loopback.ts";
 import { forgetHost, hostRecords, openHost, pairFromLink } from "./hosts.ts";
 import { forgetHosts, linkEpoch } from "./sign-out.ts";
+import { hostReleasesFrom, installLine, maySite, releaseFolder } from "./install-line.ts";
+import { compare, losses, plain, readStatus, troubleWords, versionWords } from "./host-update.ts";
+import { runOptions } from "../../../host/src/options.ts";
 import { allowedRelay, ownRelay, pageRelays, readPairing, relayAddress, scrubbed, siteServesRelay } from "./pair-url.ts";
 
 const { ok, done } = check("hostlink");
@@ -44,6 +48,45 @@ const rejects = async (p) => { try { await p; return false; } catch { return tru
   try { await deviceKey(empty); } catch (e) { msg = e.message; }
   crypto.subtle.generateKey = real;
   ok(/can't hold a Sagebrush device key/.test(msg) && (await empty.get()) === undefined, "without WebCrypto X25519: a plain failure, and no fallback key kept", msg);
+}
+
+// ---- the line that installs a host (install-line.ts), as a shell reads it and the host's own options take it
+{
+  const bin = tempHome();
+  writeFileSync(join(bin, "curl"), `#!/bin/sh\necho "$@" > "${bin}/got"\necho 'for a in "$@"; do printf "%s\\n" "$a"; done'\n`, { mode: 0o755 });
+  const sh = (line) => { const r = Bun.spawnSync(["/bin/sh", "-c", line], { env: { PATH: `${bin}:/usr/bin:/bin` }, cwd: bin }); return { args: r.stdout.toString().split("\n").slice(0, -1), err: r.stderr.toString(), curl: readFileSync(join(bin, "got"), "utf8").trim() }; };
+  const line = installLine("https://get.example/host/dev", { site: "https://sage.example", relay: "wss://sage.example/relay" }), r = sh(line);
+  const o = runOptions(r.args.slice(1));
+  ok(r.curl === "-fsSL https://get.example/host/dev/install.sh" && r.args[0] === "https://get.example/host/dev" && o.relay === "wss://sage.example/relay" && o.site === "https://sage.example" && o.origins.join() === "https://sage.example", "the install line: the release folder, and the relay, site and origin as the host's options take them", { line, r, o });
+  ok(sh(installLine("https://get.example/host/dev")).args.length === 1, "…over a host that's there: no options, so it keeps its own");
+  const evil = "wss://x/'; touch pwned; '$(touch pwned)`touch pwned`&& [a]*\nz", e = sh(installLine("https://get.example/a", { site: "http://[::1]:80", relay: evil }));
+  ok(e.args.join("\n") === ["https://get.example/a", "--relay", evil, "--site", "http://[::1]:80", "--origin", "http://[::1]:80"].join("\n") && !existsSync(join(bin, "pwned")), "…every word quoted: a shell runs nothing of it", e);
+  const list = hostReleasesFrom("dev.example=https://get.example/host/dev/, https://get.example/host/stable");
+  const on = (l, origin) => releaseFolder(l, new URL(origin));
+  ok(on(list, "https://dev.example") === "https://get.example/host/dev" && on(list, "https://example.org") === "https://get.example/host/stable" && on(hostReleasesFrom("dev.example=https://get.example/x"), "https://example.org") === null && on([], "https://dev.example") === null, "the build's setting: a site's own folder first, then every site's; else none", list);
+  ok(on(hostReleasesFrom("/agent-host"), "https://sage.example") === "https://sage.example/agent-host" && on(hostReleasesFrom("/agent-host"), "http://sage.example") === null, "a path: the site's own copy, over https: only (install.sh takes nothing else)");
+  const bad = ["http://get.example/x", "https://get.example/a b", "https://get.example/$(x)", "https://u:p@get.example/", "https://get.example/x?y", "/a/../b", "//get.example/x", "ftp://x/y", "a b=https://get.example", "x=", "get.example"].filter((v) => { try { hostReleasesFrom(v); return true; } catch { return false; } });
+  ok(bad.length === 0 && hostReleasesFrom(undefined).length === 0 && hostReleasesFrom(" ").length === 0, "a setting that isn't one fails the build; none is none", bad);
+  ok(maySite("https://a.example") && maySite("http://127.0.0.1:8000") && maySite("http://sb.localhost:1") && !maySite("http://10.0.0.5:8000") && !maySite("null"), "only a site a host's pairing link may open");
+}
+
+// ---- what a host says of its version (host-update.ts)
+{
+  const S = (x) => versionWords(readStatus({ version: "0.1.3", status: "up to date", service: true, installed: true, url: true, ...x }));
+  ok(compare("0.1.9", "0.1.10") < 0 && compare("0.1.0-dev", "0.1.0") < 0 && compare("0.1.3", "0.1.3") === 0, "versions compare by number");
+  ok(S({}).text === "0.1.3, up to date" && S({}).check && S({ status: "ready 0.1.4", ready: "0.1.4" }).text === "0.1.3 · 0.1.4 is ready" && S({ status: "downloading 0.1.4" }).text === "0.1.3, downloading 0.1.4…", "a host's version, in a few words");
+  ok(S({ status: "error HTTP 500", ready: "0.1.4" }).ready === "0.1.4" && S({ ready: "0.1.2" }).ready === undefined && S({ ready: "0.1.3" }).ready === undefined, "one downloaded before a failed look is still there to install; one not newer never is");
+  ok(S({ status: "no updates (not installed from a release)", url: false }).hand && S({ service: false }).hand && S({ installed: false, ready: "0.1.4" }).ready === undefined, "a host that can't replace itself is updated by hand");
+  // (the updater's own words for each failure, host/src/release/upgrade.ts)
+  const words = [["the manifest expired 2026-01-01T00:00:00Z (an old release replayed, or updates frozen)", /past its date/], ["the manifest's signature doesn't match an accepted release key", /isn't signed/], ["the key statement isn't signed by the recovery key", /isn't signed/], ["this host has no release key built in", /isn't signed/],
+    ["the manifest is for the dev channel, not this host's stable", /another channel/], ["0.1.4 has no build for darwin-x64", /no program for that computer/], ["0.1.4 is already here (bin/current or bin/previous) with other bytes than the release's: not replaced", /number of one/],
+    ["ENOSPC: no space left on device, write", /disk is full/], ["sagebrush-host-linux-x64's sha256 is aaaa…, not the manifest's bbbb…", /threw it away/], ["manifest.json: HTTP 404", /couldn't download/], ["the download stalled", /couldn't download/], ["Unable to connect. Is the computer able to access the url?", /couldn't download/], ["the manifest isn't JSON", /failed/]].filter(([w, re]) => !re.test(troubleWords(w)));
+  ok(words.length === 0, "each of the updater's failures in plain words", words);
+  ok([null, 5, "x", [], {}, { version: 3 }, { version: "1" }, { version: "0.1.3\n" }].every((x) => readStatus(x) === null) && readStatus({ version: "0.1.3", draining: { to: "x" }, note: "x", turns: -1 }).draining === undefined, "what isn't a host's status isn't read as one");
+  const D = (d) => readStatus({ version: "0.1.3", draining: { to: "0.1.4", ...d } }).draining;
+  ok(D({}).paused && D({ paused: true }).paused && !D({ paused: false }).paused && readStatus({ version: "0.1.3", notebooks: -1, terminals: "2" }).notebooks === undefined, "a host that waits for its turns takes no messages, unless it says it still does");
+  ok(losses({}) === null && losses({ turns: 1 }).now === "stops 1 running turn" && losses({ turns: 2, notebooks: 1, terminals: 3 }).there === "2 running turns, 1 notebook with variables and 3 open terminals" && losses({ turns: 2, notebooks: 1, terminals: 3 }).now === "stops 2 running turns, loses 1 notebook's variables and ends 3 terminals", "what a restart would cut short, in words", losses({ turns: 2, notebooks: 1, terminals: 3 }));
+  ok(plain("a\u202eb\n\tc\u0000d") === "a b c d" && [...plain("x".repeat(1e6), 50)].length === 50 && plain({}) === "", "a host's text: one line, cut short, no control or direction characters");
 }
 
 // ---- the pairing link: the fragment, never the query

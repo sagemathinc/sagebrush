@@ -1,6 +1,6 @@
 // Upgrading the running host, and its status: from the command line on this computer (`sagebrush-host upgrade`,
-// `rollback`: service.ts) through a local admin endpoint, and from the person's paired devices (the host.status and
-// host.upgrade verbs, for the page's "Restart to update").
+// `rollback`: service.ts) through a local admin endpoint, and from the person's paired devices (the host.status,
+// host.check and host.upgrade verbs, for the page's "Update").
 //   - The endpoint is a Unix socket in a folder only this user can enter (ask.ts says where, and what the command line
 //     checks before it trusts it): never a TCP port, which another user could take while this host restarts. Its path and
 //     a token new at each start are in <dir>/state/admin.json (0600); every call carries the token (compared in constant
@@ -82,7 +82,7 @@ export function startAdmin(o: AdminOptions) {
   const status = () => {
     const n = readNote(o.dir), terminals = o.terminals?.() ?? 0;
     return {
-      version: o.version, dir: o.dir, pid: process.pid, service, installed: isInstalled(o.dir),
+      version: o.version, dir: o.dir, pid: process.pid, service, installed: isInstalled(o.dir), turns: o.chats.busy(),
       ...(notebooks() ? { notebooks: notebooks() } : {}),
       ...(o.updater ? o.updater.snapshot() : { status: "no updates (not installed from a release)", url: false }),
       ...(upgrading ? { draining: { to: upgrading.to, when: upgrading.drain.when, waiting: o.chats.busy(), paused: !!o.chats.paused } } : {}),
@@ -149,6 +149,8 @@ export function startAdmin(o: AdminOptions) {
     // (and looked at again after it: what follows, to the exit, leaves no gap for a notebook's run)
     const drained = async () => {
       let res = await drain.wait();
+      // (the page hears that no turn is waited for any more, so it knows why its connection then drops)
+      if (res !== "cancelled") changed();
       do { await new Promise((ok) => setTimeout(ok, 250)); if (drain.isCancelled) res = "cancelled"; } while (res !== "cancelled" && !hurry && busy());
       return res;
     };
@@ -201,7 +203,7 @@ export function startAdmin(o: AdminOptions) {
       let body: any = {};
       try { const t = await req.text(); body = t.length > 4096 ? {} : t ? JSON.parse(t) : {}; } catch {}
       // (started and turns: for an install over this host; a host without them is from before it could be asked to restart)
-      if (path === "/admin/status") return Response.json({ ...status(), started, turns: o.chats.busy(), ...(o.port?.() ? { port: o.port() } : {}), ...(o.waiting ? { waiting: o.waiting } : {}) });
+      if (path === "/admin/status") return Response.json({ ...status(), started, ...(o.port?.() ? { port: o.port() } : {}), ...(o.waiting ? { waiting: o.waiting } : {}) });
       if (path === "/admin/pair") {
         const p = o.pair?.();
         if (!p) return new Response("not up yet", { status: 503 });
@@ -209,7 +211,7 @@ export function startAdmin(o: AdminOptions) {
         return Response.json(p);
       }
       if (path === "/admin/restart") return Response.json(upgrade({ when: body?.when, install: String(body?.to ?? "") }));
-      if (path === "/admin/check") { await o.updater?.check(); return Response.json({ ...status(), started, turns: o.chats.busy() }); }
+      if (path === "/admin/check") { await o.updater?.check(); return Response.json({ ...status(), started }); }
       if (path === "/admin/upgrade") return Response.json(upgrade({ when: body?.when, rollback: body?.rollback === true, cancel: body?.cancel === true }));
       return new Response("not found", { status: 404 });
     },
@@ -266,6 +268,8 @@ export function startAdmin(o: AdminOptions) {
   return {
     socket,
     status,
+    /** Look for a new version now: answered at once ("checking"), and what comes of it is told as the status changes. */
+    check() { void o.updater?.check(); return status(); },
     upgrade,
     get upgrading() { return upgrading ? { to: upgrading.to, when: upgrading.drain.when } : null; },
     /** whether `sagebrush-host upgrade` reaches this host (its admin file is this one's) */
