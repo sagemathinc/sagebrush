@@ -59,3 +59,36 @@ singular end ['1.3110287771', '1.4021821053', '1.9177273103']
 smooth 1.0894294132
 tail 0.90640247706
 substituted 1.4807045216
+None TypeError
+None in a tuple TypeError
+None alone TypeError
+no variable TypeError
+function (1/3, 1/3, 1/3, x |--> 1/3*x^3)
+function, one bound by keyword TypeError
+function, algorithm by position TypeError
+function, hold by position TypeError
+maxima and hold (1/3, 1/3, 1/3*x^3)
+maxima and hold, divergent ValueError
+None and hold integrate(x^2, x, 0, 1)
+fricas TypeError
+a list TypeError
+one bound, unknown algorithm TypeError
+tuple of two, unknown algorithm TypeError
+two bounds, unknown algorithm ValueError
+a == b, b == -1 (log(x), 2*log(x))
+b == -1, a == b (log(x), 2*log(x))
+three log(x)
+a + 1 == 0 (log(x), log(2))
+0 == a + 1 (log(x), log(2))
+2*a == -2 (log(x), log(2))
+a == -1.00000000000000 (log(x), log(2))
+a + b == -1 log(x)
+2*a + 1 log(x)
+bounds (log(2), c*log(2))
+bounds, divergent ValueError
+bounds, divergent with a factor ValueError
+other parameters c*log(x)
+used after forget() 0.25
+on a background ['2.00018128', '1.99981872', '0.0001812804954', '5.841652265']
+a tail ['0.785398163', '0.889562414']
+constants [NaN, inf, -inf, 6.0]

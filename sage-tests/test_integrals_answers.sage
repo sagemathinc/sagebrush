@@ -94,3 +94,47 @@ row('smooth', lambda: near(integral(sqrt(1 + x^4), x, 0, 1)))
 row('tail', lambda: near(integral(exp(-x^4), x, 0, oo)))
 G = integral(sqrt(a + x^4), x, 0, 1)
 row('substituted', lambda: near(G.subs(a=2)))
+
+# the variable and the bounds: neither left out, nor None, nor completed for a function
+row('None', lambda: integral(x^2, None, 0, 1))
+row('None in a tuple', lambda: integral(x^2, (None, 0, 1)))
+row('None alone', lambda: integral(x^2, None))
+row('no variable', lambda: integral(x^2, a=0, b=1))
+g(x) = x^2
+row('function', lambda: (g.integral(x, 0, 1), g.integral((x, 0, 1)), g.integral(x, 0, 1, algorithm='maxima'), g.integral(x, None, None)))
+row('function, one bound by keyword', lambda: g.integral(x, 0, b=1))
+row('function, algorithm by position', lambda: g.integral(x, 0, 1, 'maxima'))
+row('function, hold by position', lambda: g.integral(x, 0, 1, None, True))
+# algorithm: hold does nothing beside it, its error comes after the bounds'
+row('maxima and hold', lambda: (integral(x^2, x, 0, 1, 'maxima', True), integral(x^2, x, 0, 1, 'sympy', True), integral(x^2, x, algorithm='maxima', hold=True)))
+row('maxima and hold, divergent', lambda: integral(1/x, x, 0, 1, 'maxima', True))
+row('None and hold', lambda: integral(x^2, x, 0, 1, None, True))
+row('fricas', lambda: integral(x^2, x, 0, 1, 'fricas'))
+row('a list', lambda: integral(x^2, x, 0, 1, []))
+row('one bound, unknown algorithm', lambda: integral(x^2, x, a=0, algorithm='nonsense'))
+row('tuple of two, unknown algorithm', lambda: integral(x^2, (x, 0), algorithm='nonsense'))
+row('two bounds, unknown algorithm', lambda: integral(x^2, (x, 0), 0, 1, algorithm='nonsense'))
+
+# assumed equalities in any order and form, and between bounds
+def given(rs, g):
+    assume(*rs)
+    return g()
+var('c')
+row('a == b, b == -1', lambda: given([a == b, b == -1], lambda: (integral(x^a, x), integral(x^a + x^b, x))))
+row('b == -1, a == b', lambda: given([b == -1, a == b], lambda: (integral(x^a, x), integral(x^a + x^b, x))))
+row('three', lambda: given([b == c, c == -1, a == b], lambda: integral(x^a, x)))
+for r in (a + 1 == 0, 0 == a + 1, 2*a == -2, a == -1.0):
+    row(r, lambda: given([r], lambda: (integral(x^a, x), integral(x^a, x, 1, 2))))
+row('a + b == -1', lambda: given([a + b == -1], lambda: integral(x^(a + b), x)))
+row('2*a + 1', lambda: given([a == -1], lambda: integral(x^(2*a + 1), x)))
+row('bounds', lambda: given([a == -1], lambda: (integral(x^a, x, a=1, b=2), integral(c*x^a, x, 1, 2))))
+row('bounds, divergent', lambda: given([a == -1], lambda: integral(x^a, x, 0, 1)))
+row('bounds, divergent with a factor', lambda: given([a == -1], lambda: integral(c*x^a, x, 0, 1)))
+row('other parameters', lambda: given([a == -1, c == 3], lambda: integral(c*x^a, x)))
+H = given([a == 2], lambda: integral(x^a, x, 0, 1)); forget()
+row('used after forget()', lambda: near(H.subs(a=3)))
+
+# N with a peak or a dip on a background, tails, and constants
+row('on a background', lambda: [near(integral(e, x, 0, 1, hold=True), 10) for e in (2 + exp(-(10000*x - 5000)^4), 2 - exp(-(10000*x - 5000)^4), exp(-(10000*x - 5000)^4), 5 + cos(x) + exp(-(10000*x - 5000)^4))])
+row('a tail', lambda: [near(integral(e, x, 1, oo, hold=True), 9) for e in (1/(1 + x^2), 1/(1 + x^2) + 1/(1 + (30*(x - 3))^2))])
+row('constants', lambda: [N(integral(e, x, 0, oo, hold=True)) for e in (0, 2, -2)] + [N(integral(2, x, 0, 3, hold=True))])

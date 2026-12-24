@@ -8915,33 +8915,51 @@ _INT_ALGORITHMS = ("maxima", "sympy", "giac", "libgiac", "fricas", "mathematica_
 
 def _int_options(args, kw):
     """The arguments of integrate() after the integrand, in Sage's order:
-    the variable, the endpoints, algorithm and hold. Any other is refused."""
+    the variable, the endpoints, algorithm and hold. Any other is refused,
+    and so are bounds without a variable."""
     def integrate(v=None, a=None, b=None, algorithm=None, hold=False):
         return v, a, b, algorithm, hold
     try:
         v, a, b, algorithm, hold = integrate(*args, **kw)
     except TypeError as err:
         raise TypeError(str(err).replace("_int_options.<locals>.", "")) from None
-    if algorithm is not None and algorithm not in _INT_ALGORITHMS:
-        raise ValueError("Unknown algorithm: %s" % (algorithm,))
+    if (a is None) != (b is None):
+        raise TypeError("only one endpoint was given!")
+    if v is None and (args or a is not None):
+        raise TypeError("no variable of integration: None")
     return v, a, b, algorithm, hold
+
+
+def _int_algorithm(name, args, kw):
+    """Check the algorithm of integrate(). All of them are Sagebrush's own
+    integrator. The two that need another program are taken where they
+    always were, by keyword and beside bounds by position."""
+    if name is None:
+        return
+    hash(name)
+    if name not in _INT_ALGORITHMS:
+        raise ValueError("Unknown algorithm: %s" % (name,))
+    if name in ("fricas", "mathematica_free") and (len(args) > 3 or kw.get("a") is not None or kw.get("b") is not None):
+        raise TypeError("the algorithm %s is not available" % name)
 
 
 def _int_args(f, v, a, b):
     """(f, variable name, a, b) from Sage's ways to ask: integrate(f, x),
     integrate(f, x, a, b), integrate(f, (x, a, b)), integrate(f)."""
     f = _expr(f)
-    if isinstance(v, (tuple, list)) and a is None and b is None:
+    if isinstance(v, (tuple, list)):
+        if a is not None:
+            raise TypeError("the endpoints are given twice, or the variable is missing: %s" % repr(v))
         if len(v) == 1:
             v = v[0]
         elif len(v) == 3:
             v, a, b = v
         else:
             raise TypeError("invalid input %s - please use variable, with or without two endpoints" % repr(v))
-    elif isinstance(v, (tuple, list)):
-        raise TypeError("the endpoints are given twice, or the variable is missing: %s" % repr(v))
-    if (a is None) != (b is None):
-        raise TypeError("only one endpoint was given!")
+        if v is None:
+            raise TypeError("no variable of integration: None")
+        if (a is None) != (b is None):
+            raise TypeError("only one endpoint was given!")
     if v is None:
         names = f._names()
         if len(names) != 1:
@@ -8950,39 +8968,116 @@ def _int_args(f, v, a, b):
     return f, _var_name(v), a, b
 
 
-def _assumed_parameters(names, v):
-    """The assumed equalities a == value (or value == a) of the given names,
-    as replacements to make in this order, so that one may lead to the next
-    (a == b, b == 0); none for the integration variable v."""
-    rules = []
-    for r in _ASSUMPTIONS:
-        if not isinstance(r, Expression) or r._op()[0] != "rel:Eq":
-            continue
-        sides = [Expression(t) for t in r._op()[1:]]
-        for u, w in (sides, sides[::-1]):
-            if u._op()[0] == "symbol" and str(u) in names and v not in (str(u), *w._names()) and str(u) not in w._names():
-                rules.append((u, w))
+def _solved_assumptions(equations, v):
+    """{symbol: value} from equations lhs == rhs, each linear in a symbol with
+    a numerical coefficient; no value names a solved symbol, so the order of
+    the equations does not matter. An equation in the variable v, or with no
+    such symbol, is left out."""
+    out = {}
+    for sides in equations:
+        try:
+            sides = [t.subs(out) for t in sides] if out else sides
+            e = sides[0] - sides[1]
+            names = e._names()
+            if not names or v in names:
+                continue
+            first = [str(t) for t in sides if t._op()[0] == "symbol"]
+            for n in first + [n for n in names if n not in first]:
+                u = Expression(_sym_s(n))
+                slope = e.diff(u)
+                if slope._names() or slope.is_trivial_zero():
+                    continue
+                value = sides[1 - [str(t) for t in sides].index(n)] if n in first else (-e.subs({u: 0}) / slope).expand()
+                if n in value._names():
+                    continue
+                if not value._names() and "." in str(value) and float(value).is_integer():
+                    value = _expr(int(float(value)))   # (-1.0 is -1, as in Sage)
+                out = {k: t.subs({u: value}) for k, t in out.items()}
+                out[u] = value
                 break
-    return rules
+        except (ArithmeticError, RuntimeError, TypeError, ValueError):
+            continue
+    return out
+
+
+def _at_values(r, values):
+    """The integral r at the given values of its parameters, or None where it
+    has none: x^(a + 1)/(a + 1) at a = -1."""
+    try:
+        r = r.subs(values)
+    except (ArithmeticError, ValueError):
+        return None
+    except (RuntimeError, TypeError):
+        return r   # (not shown to have none)
+    return None if r._s in ("cu", "co") else r
 
 
 def _integrate_assumed(r, f, v, ends):
     """The integral r of f, computed again at the assumed values of the
-    parameters when r has none there: x^(a + 1)/(a + 1) under a == -1."""
-    names = set(f._names()).union(*[e._names() for e in ends])
-    parts = [r, f] + ends
-    for u, w in _assumed_parameters(names, v):
+    parameters when it has none there: x^(a + 1)/(a + 1) under a == -1. An
+    unevaluated definite integral is computed again when the antiderivative
+    has none there; at other values it keeps its parameters."""
+    equations = [[Expression(t) for t in q._op()[1:]] for q in _ASSUMPTIONS
+                 if isinstance(q, Expression) and q._op()[0] == "rel:Eq"]
+    while equations:
+        # (those that reach the integrand's names, through others or at once)
+        names = set(f._names()).union(*[e._names() for e in ends])
+        linked, size = names - {v}, -1
+        named = [(q, set(q[0]._names()).union(q[1]._names())) for q in equations]
+        while size != len(linked):
+            size = len(linked)
+            linked = linked.union(*[u for _, u in named if u & linked])
+        equations = [q for q, u in named if u & linked]
+        values = _solved_assumptions(equations, v)
+        if not any(str(u) in names for u in values):
+            return r
+        general = r
+        if ends and "integrate" in r._s:
+            general = _integral(f, v, [])
+        if _at_values(general, values) is not None:
+            return r
+        # (only the equations it takes: the other parameters keep their names)
+        need = list(equations)
+        for q in equations:
+            rest = [t for t in need if t is not q]
+            if _at_values(general, _solved_assumptions(rest, v)) is None:
+                need = rest
+        values = _solved_assumptions(need, v)
         try:
-            parts[1:] = [t.subs({u: w}) for t in parts[1:]]
-        except (ZeroDivisionError, ValueError):
+            parts = [t.subs(values) for t in [f] + ends]
+        except (ArithmeticError, ValueError):
             return r   # (f itself has no value there)
+        if all(t._s == u._s for t, u in zip(parts, [f] + ends)):
+            return r
+        f, ends = parts[0], parts[1:]
+        # (a constant factor c in front: the engine leaves c/x between bounds)
+        c, g = _expr(1), f
+        if ends and f._op()[0] == "mul":
+            c, g = _expr(1), _expr(1)
+            for t in f.operands():
+                c, g = (c, g * t) if v in t._names() else (c * t, g)
         try:
-            parts[0] = parts[0].subs({u: w})
-        except (ZeroDivisionError, ValueError):
-            parts[0] = None
-        if parts[0] is None or parts[0]._s in ("cu", "co"):
-            return integrate(parts[1], Expression(_sym_s(v)), *parts[2:])
+            r = c * _integral(g, v, ends)
+        except ValueError:
+            if not set(g._names()) - {v} and not any(t._names() for t in ends):
+                raise   # (divergent)
+            return r
     return r
+
+
+def _integral(f, v, ends):
+    """The integral of f, over v or between the two ends."""
+    if not ends:
+        return _one("integrate", f._s, v)
+    a, b = ends
+    # The two Fresnel half-line integrals are equal by rotation of the
+    # Gaussian integral. A finite quadrature on a mapped tail aliases them.
+    side = {"c-": -1, "n0/1;": 0, "c+": 1}
+    if a._s in side and b._s in side and f._op()[0] in ("fun:sin", "fun:cos"):
+        rate = Expression(f._op()[1]) / Expression(_sym_s(v))**2
+        if rate._s.startswith("n") and rate > 0:
+            return (side[b._s] - side[a._s]) * (pi / (8 * rate)).sqrt()
+    return _one("integrate", f._s, v, a._s, b._s)
 
 
 def integrate(f, *args, **kw):
@@ -9040,27 +9135,31 @@ def integrate(f, *args, **kw):
     from _sage_matrix import Vector
     if isinstance(f, Vector):
         return Vector(integrate(e, *args, **kw) for e in f)
-    v, a, b, _, hold = _int_options(args, kw)
+    v, a, b, algorithm, hold = _int_options(args, kw)
+    if a is not None:   # (Sage's order of the errors)
+        _int_algorithm(algorithm, args, kw)
     f, v, a, b = _int_args(f, v, a, b)
-    if hold:
-        # (the call itself, as the engine writes an integral it can't do)
-        global _HELD
-        _HELD = True
-        parts = [f._s, _sym_s(v)] + ([] if a is None else [_expr(a)._s, _expr(b)._s])
-        return Expression("F9:integrate%d%s" % (len(parts), "".join("{%s}" % p for p in parts)))
-    if a is None:
-        r = _one("integrate", f._s, v)
-        return _integrate_assumed(r, f, v, []) if _ASSUMPTIONS else r
-    a, b = _expr(a), _expr(b)
-    # The two Fresnel half-line integrals are equal by rotation of the
-    # Gaussian integral. A finite quadrature on a mapped tail aliases them.
-    side = {"c-": -1, "n0/1;": 0, "c+": 1}
-    if a._s in side and b._s in side and f._op()[0] in ("fun:sin", "fun:cos"):
-        rate = Expression(f._op()[1]) / Expression(_sym_s(v))**2
-        if rate._s.startswith("n") and rate > 0:
-            return (side[b._s] - side[a._s]) * (pi / (8 * rate)).sqrt()
-    r = _one("integrate", f._s, v, a._s, b._s)
-    return _integrate_assumed(r, f, v, [a, b]) if _ASSUMPTIONS else r
+    _int_algorithm(algorithm, args, kw)
+    ends = [] if a is None else [_expr(a), _expr(b)]
+    if hold and algorithm not in ("maxima", "sympy"):
+        return _held_integral(f, v, ends)
+    try:
+        r = _integral(f, v, ends)
+        return _integrate_assumed(r, f, v, ends) if _ASSUMPTIONS else r
+    except ValueError:
+        # (Sage: hold has no effect beside these algorithms. SymPy's answer
+        # for a divergent integral is not an error.)
+        if hold and algorithm == "sympy":
+            return _held_integral(f, v, ends)
+        raise
+
+
+def _held_integral(f, v, ends):
+    """The call itself, as the engine writes an integral it can't do."""
+    global _HELD
+    _HELD = True
+    parts = [f._s, _sym_s(v)] + [e._s for e in ends]
+    return Expression("F9:integrate%d%s" % (len(parts), "".join("{%s}" % p for p in parts)))
 
 
 integral = integrate
@@ -9344,11 +9443,11 @@ def _integral_value(f, x, a, b, bits):
     from _sage_quadrature import _integrate, _confirmed
     g = _integrand(f, None)
     if not callable(g):
-        if not _m.isfinite(b - a):
-            raise ValueError("Integral is divergent.")
-        return g * (b - a)
-    value = _integrate(g, a, b, 1e-6, 1e-6, 87, 6, "qag", checked=True)
-    return _confirmed(g, a, b, value, _special_points(f, x))
+        value = g * (b - a)
+        return _real(value) if value != value else value   # (0 on an unbounded interval is NaN)
+    ends = []
+    value = _integrate(g, a, b, 1e-6, 1e-6, 87, 6, "qag", checked=True, ends=ends)
+    return _confirmed(g, a, b, value, _special_points(f, x), ends)
 
 
 def _special_points(f, x):

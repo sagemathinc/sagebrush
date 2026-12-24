@@ -553,6 +553,11 @@
   "owner": "Sage numerics",
   "reason": "Brent solver arguments and validation."
  },
+ "lib/_sage_expr.py :: integrate :: if hold and algorithm not in (\"maxima\", \"sympy\"): #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "The algorithm names beside which hold has no effect, as in Sage 10.10; not a limit."
+ },
  "lib/_sage_expr.py :: inverse_laplace :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Sage kernel",

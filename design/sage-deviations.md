@@ -715,6 +715,7 @@ Ruling: December 22, 2026 (Sagebrush may be better than Sage). Pinned by `test/s
 | `assume(a == 0); integral(exp(a*x), x)` | `e^(a*x)/a` | `x` | Under the assumption the integrand is 1, and Sage's answer divides by 0 (`cos(a*x)` too) |
 | `assume(a == b); integral(1/((x - a)*(x - b)), x)` | `log(-a + x)/(a - b) - log(-b + x)/(a - b)` | `1/(b - x)` | The integrand is $1/(x-b)^2$ there, and Sage's answer divides by 0 |
 | `f(x) = x^2; f.integral(x, a=0, b=1)` | `TypeError` | `1/3` | Sage takes both bounds by keyword for `(x^2).integral(x, a=0, b=1)`, and by position for `f` |
+| `integral(1/x, x, 0, 1, 'sympy', True)` | `+Infinity` | `integrate(1/x, x, 0, 1)` | SymPy's answer for a divergent integral. Sagebrush has one integrator under every algorithm name, and leaves the held integral here |
 | `N(integral(1/sqrt(sin(x)), x, 0, 1))` | `2.0348052978696725` | `2.0348053192075...` | $\int_0^1 dx/\sqrt{\sin x} = 2.03480531920757\ldots$; one adaptive rule loses digits at a singular end |
 | `N(integral(1/(1 + (x - 1000)^4)/(1 + log(x)), x, 1, oo))` | `2.2344166484561563e-09` | `0.28091937172...` | The peak at 1000 has area $\pi/\sqrt 2/(1 + \log 1000) \approx 0.281$; one adaptive rule passes over it |
 | `N(integrate(exp(-x^2)*log(x), x, 4, oo))` | `1.9333882383505243e-08` | `1.93338823005500...e-08` | The integral is $1.933388230055007\ldots \cdot 10^{-8}$; one adaptive rule on the half line stops after 8 digits |
