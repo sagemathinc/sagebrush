@@ -2350,6 +2350,10 @@
    "decision": "internal",
    "why": "returns its argument (sysframes.py): no host effect"
   },
+  "builtin:force": {
+   "decision": "internal",
+   "why": "returns its argument (sysframes.py): no host effect"
+  },
   "builtin:callCC": {
    "decision": "internal",
    "why": "calls an R function through the evaluator, which gates it as any call, and unwinds R calls: no host effect of its own"
