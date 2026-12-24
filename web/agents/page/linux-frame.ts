@@ -12,6 +12,7 @@
 import { hostFrame, okArg, okChat, type AgentId, type CodexModel, type FrameCall, type FrameHost, type ToolGrant, type ToolResult } from "../../workspace/agent-frame-host";
 import type { Draft as ChatDraft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
+import type { MessagePictures } from "../../workspace/message-pictures";
 
 export type LinuxAgents = {
   agentOf(chat: string): { name: string; short: string } | null;
@@ -28,6 +29,8 @@ export type LinuxFrameDeps = {
   origin: string;
   grant(): ToolGrant;
   call(c: FrameCall, signal: AbortSignal): Promise<ToolResult>;
+  /** the pictures a message of the person's shows, being read (null: it shows none), to go with it */
+  pictures?(message: string): Promise<MessagePictures> | null;
   /** a chat on one of the person's hosts has its own terminal: true if the page opened it instead */
   terminal?(): boolean;
   /** a short notice to the person */
@@ -258,6 +261,8 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       //  another chat's later choice never changes it)
       putChat(id, c);
       const h = ensure();
+      // (its pictures: those of the person's own message, never of a conversation given before it, below)
+      const pictures = d.pictures?.(prompt) ?? null;
       // (a clear the frame hasn't had: first, on the same port as the turn)
       const forgot = c.forget;
       if (forgot !== undefined) h.clear(id);
@@ -272,7 +277,8 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
         putChat(id, k);
       };
       const model = c.agent === "claude" ? claudeModel(c.model) : okArg(c.model) && codexModels.some((m) => m.slug === c.model) ? c.model! : "";
-      return h.turn({ chat: id, agent: c.agent, model, effort: okArg(c.effort) ? c.effort! : "", prompt }, emit as (d: Record<string, unknown> & { type: string }) => void, accepted) as LocalTurn;
+      const t = h.turn({ chat: id, agent: c.agent, model, effort: okArg(c.effort) ? c.effort! : "", prompt, pictures }, emit as (d: Record<string, unknown> & { type: string }) => void, accepted);
+      return { ...t, steer: (text) => t.steer(text, d.pictures?.(text) ?? null) } as LocalTurn;
     },
     choose,
     showChat: (id) => drawOptions(id),
