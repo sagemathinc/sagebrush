@@ -128,7 +128,8 @@ export interface BlockEditorOptions {
   highlight?: (src: string) => string;
   placeholder?: string;
   /** Keep empty blocks (blank lines) where Enter makes them, rather than dropping them: the agents page's composer,
-   *  where space between parts of a message is wanted while writing it (William, Dec 15) */
+   *  where space between parts of a message is wanted while writing it (William, Dec 15). The line breaks its text ends
+   *  with stay too: what comes next goes on a new line. */
   keepEmpty?: boolean;
   /** after every change of the text */
   onChange?: (value: string) => void;
@@ -194,7 +195,13 @@ export class BlockEditor {
   set value(v: string) {
     this.active = -1;
     this.blocks = splitOne(v);
+    this.keepEnd(this.blocks, v);
     this.renderAll();
+  }
+  // the line breaks at a text's end, kept in its last block (keepEmpty)
+  private keepEnd(blocks: Block[], text: string) {
+    const last = blocks.at(-1), end = /(?:\n[ \t]*)+$/.exec(text)?.[0];
+    if (this.o.keepEmpty && end && last?.src.trim() && !last.src.endsWith(end)) last.src += end;
   }
   /** The textarea of the block being written, if any. */
   get field(): HTMLTextAreaElement | null { return this.active >= 0 ? this.ta : null; }
@@ -273,6 +280,7 @@ export class BlockEditor {
     this.active = -1;
     const b = this.blocks[i], parts = splitBlocks(b.src);
     if (parts.length) parts[parts.length - 1].sep = b.sep;
+    if (!b.sep) this.keepEnd(parts, b.src);
     // (an empty block goes, unless it is the only one)
     const now = parts.length || this.blocks.length === 1 || this.o.keepEmpty ? (parts.length ? parts : [{ src: "", sep: b.sep }]) : [];
     this.blocks.splice(i, 1, ...now);

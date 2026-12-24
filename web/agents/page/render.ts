@@ -1,5 +1,6 @@
 // The Agents page (web/agents/page.ts): drawing the chat.
 import { render as markdown } from "../../markdown";
+import { keepRemotePictures, loadRemotePicture } from "../../safe-html";
 import { colorBlock } from "../code-color";
 import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import { userNode as viewUserNode, turnNode as viewTurnNode, type Unsent } from "../../workspace/agent-chat/view";
@@ -53,6 +54,9 @@ export function md(src: string): string {
 
 /** A turn asks something still: whether it can be answered in this tab may change as another tab opens or goes. */
 const asks = (t: Turn) => !t.outcome && !t.away && Object.values(t.attention).some((a) => a.state === "open");
+
+// (a picture of another site in it is a button: a click loads it, wherever on the page it's drawn)
+if (typeof document !== "undefined") document.addEventListener("click", loadRemotePicture, true);
 
 let headerFor = "";
 export function renderAll() {
@@ -113,7 +117,7 @@ export function renderThread() {
       made = true;
       const node = entry.kind === "user" ? userNode(entry) : turnNode(thread, entry);
       for (const f of hooks.entryNode) f(node, thread, entry);
-      if (r) r.node.replaceWith(node);
+      if (r) { keepRemotePictures(r.node, node); r.node.replaceWith(node); }
       r = { node, key };
       rendered.set(eid, r);
     }
