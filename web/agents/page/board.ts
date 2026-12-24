@@ -59,6 +59,7 @@ async function show(thread = "", push = true) {
   document.body.classList.remove("nav-open");
   drawRow();
   if (push) address(!was || !!thread);
+  syncPlaceUrl(); // (the place now: what comes after it is a step of its own, whatever was shown before)
   if (!view) root().textContent = "Opening the board…";
   boards.ensure();
   const v = await load();

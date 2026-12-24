@@ -544,20 +544,21 @@ try {
   const closed = await placeAt();
   ok(on.n === len + 2 && on.url === "one" && backTo.what === "task" && closed.what === closed.url && closed.n === len + 2, "the next UI: a chat clicked from a task is one step, Back is the task, and Back to chats a step of its own", { len, on, backTo, closed });
   ok(closed.what === "two" && (await P.composer()) === code, "the next UI: …and it's the chat the task was opened over, with its draft", closed);
-  // (the board over a task, and the chat under both clicked: Back is the board, then the task)
-  {
-    await toChat(two); await P.ev(openA); await sleep(500);
+  // (the board, and the chat under it clicked, with a task over that chat and without: Back is the board, at once or later,
+  //  then what was there before it)
+  for (const [over, wait] of [["task", 800], ["task", 0], ["two", 800], ["two", 0]]) {
+    await toChat(one); await toChat(two); if (over === "task") await P.ev(openA); await sleep(500);
     const n0 = (await placeAt()).n;
     await P.ev(`document.querySelector('#side-board').click()`);
-    await P.until(`document.body.classList.contains('board-on')`); await sleep(500);
+    await P.until(`document.body.classList.contains('board-on')`); await sleep(300);
     const atBoard = await P.ev(`location.search`);
     await P.ev(`document.querySelector('#threads .thread[data-thread="${two}"]').click()`);
-    await P.until(`!document.body.classList.contains('board-on')`); await sleep(800);
-    const chat = await placeAt();
+    await P.until(`!document.body.classList.contains('board-on')`); await sleep(wait);
+    const chat = wait ? await placeAt() : null;
     await P.ev(`(history.back(), true)`);
     const board = await P.until(`document.body.classList.contains('board-on') && /[?&]board/.test(location.search)`, 5000).then(() => true, () => false);
-    const task = await step(-1, "task");
-    ok(/[?&]board/.test(atBoard) && chat.what === "two" && chat.url === "two" && chat.n === n0 + 2 && board && task.url === "task", "the next UI: a task, the board, and the chat under both clicked: Back is the board, then the task", { n0, atBoard, chat, board, task });
+    const before = await step(-1, over);
+    ok(/[?&]board/.test(atBoard) && (!chat || (chat.what === "two" && chat.url === "two" && chat.n === n0 + 2)) && board && before.url === over, `the next UI: ${over === "task" ? "a task" : "a chat"}, the board, and the chat under it clicked: Back ${wait ? "" : "at once "}is the board, then ${over === "task" ? "the task" : "the chat"}`, { n0, atBoard, chat, board, before });
     await step(2, "two");
   }
   // (a page loaded there, by a reload or Back from another page: the task again, once the agent has listed it)
