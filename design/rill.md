@@ -270,7 +270,7 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   | calls and frames (`match.arg`, `match.call`, `on.exit`, `sys.*`, `Tailcall`, `Exec`): `_rill/callfns.py`, `_rill/sysframes.py` | `rill-calls` |
   | calls, symbols and expressions as values, `eval()`; errors, warnings and messages, their handlers and their calls' text: `_rill/language.py`, `evalenv.py`, `conditions.py`, `errors.py`, `deparse.py`, `jumps.py`, `messages.py`, `tries.py`, `warnings.py` | `rill-language` |
   | lists as operands and as data frame columns: `_rill/listops.py`, `_rill/framecol.py`, `_rill/listassign.py` | `rill-lists` |
-  | everyday functions, each at its first call (`union`, `noquote`, `combn`, `rle`, `row`): `_rill/combn.py`, `_rill/everyday.py`, `_rill/noquote.py`, `_rill/onneed.py`, `_rill/runs.py`, `_rill/setops.py`, `_rill/tri.py` | `rill-everyday` |
+  | everyday functions, each at its first call (`union`, `noquote`, `combn`, `rle`, `row`, `write.csv`): `_rill/combn.py`, `_rill/everyday.py`, `_rill/noquote.py`, `_rill/onneed.py`, `_rill/runs.py`, `_rill/setops.py`, `_rill/tri.py`, `_rill/writetab.py` | `rill-everyday` |
   | any other `_rill/**` | `rill-more` |
 
 - **Offline ownership.** `web/offline-inventory.mts` `MODES` gains `{ id: "rill", title: "R (Rill)", prefix: "rill", needs: ["python"] }`. Because every Rill group is named with the `rill-` prefix, the Rill item owns them all, and none falls into "Other Python modules". If a measured start closure turns out to import scientific modules, `needs` names them, and the PR says why.
@@ -490,6 +490,12 @@ Rill reaches files only through Sagebrush's Python file layer, so the existing p
   - reads: `read.csv`, `read.table`, `readLines`, `scan`, `file.exists`, `list.files`, `readRDS`;
   - writes: `write.csv`, `writeLines`, `cat(file =)`, `sink`, `saveRDS`, `file.remove`, `file.rename`, `dir.create`, `png()`/`svg()`/`pdf()` devices.
 - Every notebook starts with file changes off, including the person's own (#822). Rill's first write raises the page's "wants to change your files" bar exactly as Python's does. Until the person allows changes, the R call fails with R's own write error.
+- `write.table`, `write.csv` and `write.csv2` write through the same connection layer as `cat(file =)`, and open, empty and fill the file where R does:
+  - Everything that can be checked before the file is opened is: `qmethod`, `quote`, the data, `row.names`, `col.names`, `file`, `fileEncoding` and `append`. An error in one of them leaves the file as it was.
+  - Then the file is opened, so an error in `sep` or `eol` leaves it empty, and one in `na` or `dec` leaves the header alone, as in R.
+  - The rows are built in full before they are written, so they are never written in part.
+  - A size Rill refuses is refused before the file is opened where `sep`, `eol` and `na` are known without running anything (a constant or a variable), and otherwise where they are read.
+  - One difference is kept: Rill writes the header at once, while R may still hold it in the connection's buffer when `na` or `dec` is evaluated. Only an argument that reads the same file sees that; the file is the same afterwards.
 - `file.rename` is a true rename through workspace ops, as Python's is.
 - `setwd` is limited to the document's workspace.
 
@@ -624,6 +630,7 @@ R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single sourc
 | `cat()` to a file its own arguments read, or whose arguments fail (R-80 #9) | `writeLines("keep", "x"); try(cat("a", stop("no"), file = "x")); readLines("x")` | `character(0)` (emptied before the arguments run) | `"keep"` |
 | `cat()` and `writeLines()` to a path that can't be opened (R-80 #9): the error comes when the output is ready, after all arguments ran | `tryCatch(writeLines("a", "/no/dir/x", sep = {cat("S"); "\n"}), error = function(e) 0)` | prints nothing, `0` | prints `S`, `0` |
 | A connection's output seen before it is closed (R-80 #9) | `f <- file("x", "w"); writeLines("a", f); readLines("x")` | `character(0)` (still in R's buffer) | `"a"` |
+| `write.table()` and its relatives, a refusal for lack of memory where `sep`, `na` or `eol` is an expression still to be computed (#23373): it can come after the file was opened, as an error in that expression does in R too. With a constant or a variable there, the refusal comes before | `writeLines("old", "x"); write.table(d, "x", eol = strrep("\n", 1000))`, with more text in `d` than there is room for | writes the table | refused; `x` then holds the header line alone |
 
 In the binomial and Poisson row, R's tail probability at the jump is 15 ulps above a high-precision (200-bit) reference value (`0x1.203af9ee75622p-49` against `...613`), and that is enough for its quantile search to land one step away; the other named cases are 143 ulps off (R's `ppois` at a mean of 1e-300). Reproducing those values would need R's implementation, which the clean room rules out. Rill's binomial and Poisson tails are within an ulp or two of the reference, so a quantile exactly at a jump may differ from R's by one step. Near 1, where R's upper tails are rounded twice in a way that recorded values settle, `qbinom` follows R.
 

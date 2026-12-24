@@ -2613,6 +2613,30 @@
   "host:os.rmdir": {
    "decision": "gated",
    "why": "the session's own temporary directory, at exit, only if it is still the one the session made"
+  },
+  "builtin:write.table": {
+   "decision": "gated",
+   "why": "session output, or gated writes to one regular file through conns.py, rechecking the destination"
+  },
+  "preflight:write.table": {
+   "decision": "gated",
+   "why": "refuse unsupported arguments and literal destinations before evaluation, using Python metadata checks"
+  },
+  "builtin:write.csv": {
+   "decision": "gated",
+   "why": "session output, or gated writes to one regular file through conns.py, rechecking the destination"
+  },
+  "preflight:write.csv": {
+   "decision": "gated",
+   "why": "refuse unsupported arguments and literal destinations before evaluation, using Python metadata checks"
+  },
+  "builtin:write.csv2": {
+   "decision": "gated",
+   "why": "session output, or gated writes to one regular file through conns.py, rechecking the destination"
+  },
+  "preflight:write.csv2": {
+   "decision": "gated",
+   "why": "refuse unsupported arguments and literal destinations before evaluation, using Python metadata checks"
   }
  }
 }
