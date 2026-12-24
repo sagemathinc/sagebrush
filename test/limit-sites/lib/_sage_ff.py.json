@@ -29,6 +29,11 @@
   "owner": "finite fields + configuration",
   "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
  },
+ "lib/_sage_ff.py ::  :: _ENGINE_RESULTANT_MAX = ((1 << 28) - 100) // 16 #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Select the binary route within the SBW1 frame. Larger inputs retain the Python algorithm."
+ },
  "lib/_sage_ff.py ::  :: _SQRT_ALL_MAX = 1 << 22 #0": {
   "class": "coverage",
   "owner": "Sage finite rings",
@@ -38,11 +43,6 @@
   "class": "none",
   "owner": "Sage finite rings",
   "reason": "routing only: up to 2^12 combinations of local roots are compared for the least root modulo a composite, past that sqrt() returns another valid root (design/sage-deviations.md); refuses nothing"
- },
- "lib/_sage_ff.py ::  :: _ENGINE_RESULTANT_MAX = ((1 << 28) - 100) // 16 #0": {
-  "class": "none",
-  "owner": "univariate polynomials (engine)",
-  "reason": "Select the binary route within the SBW1 frame. Larger inputs retain the Python algorithm."
  },
  "lib/_sage_ff.py ::  :: import _limits #0": {
   "class": "3",
@@ -99,10 +99,20 @@
   "owner": "finite fields and polynomials",
   "reason": "Doctest output for incompatible polynomial and rational parents. No size restriction."
  },
+ "lib/_sage_ff.py :: Polynomial_ff.__floordiv__ :: raise TypeError(\"unsupported operand parent(s) for //: '%r' and '%r'\" % ((P, P) if P is not None else (self._ring, b.parent()))) #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "floor division by a power or Laurent series: Sage 10.10 raises this TypeError; refuses nothing for size"
+ },
  "lib/_sage_ff.py :: Polynomial_ff.__truediv__ :: raise TypeError(\"unsupported operand type(s) for /: '%s' and '%s'\" % #0": {
   "class": "none",
   "owner": "finite fields + configuration",
   "reason": "Incompatible operands for polynomial arithmetic, independent of input size."
+ },
+ "lib/_sage_ff.py :: Polynomial_ff._common :: raise NotImplementedError(\"this operation on a polynomial and a %s\" % type(b).__name__) #0": {
+  "class": "coverage",
+  "owner": "finite fields + configuration",
+  "reason": "gcd, lcm and xgcd of a polynomial with a power series or a fraction in the same variable: series rings have no gcd here yet; refuses nothing for size"
  },
  "lib/_sage_ff.py :: Polynomial_ff._finite_order :: raise NotImplementedError(\"this polynomial algorithm requires a finite field\") #0": {
   "class": "coverage",
@@ -122,6 +132,11 @@
   "class": "none",
   "owner": "finite fields + configuration",
   "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
+ },
+ "lib/_sage_ff.py :: Polynomial_ff._pair :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, left, right)) #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "Operands with no common parent (a series in another variable, or no p-adic scalar), independent of input size."
  },
  "lib/_sage_ff.py :: Polynomial_ff._pair :: raise TypeError(\"unsupported operand type(s) for %s: '%s' and '%s'\" % (op, left, right)) #0": {
   "class": "none",
@@ -171,6 +186,66 @@
  "lib/_sage_ff.py :: Polynomial_ff.splitting_field :: most EMBED_MAX elements (ff.embed_max, unlimited by default) checked on #0": {
   "class": "none",
   "owner": "finite fields + configuration"
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.subresultants :: except (AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "a field without a degree counts as degree 1 in the memory estimate; refuses nothing"
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.subresultants :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "univariate polynomials (engine)",
+  "reason": "Admit the triangular output, working space and transport against the polynomial or heap share."
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.subresultants :: if need > limit: #1": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "univariate polynomials (engine)",
+  "reason": "Admit the triangular output, working space and transport against the polynomial or heap share."
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.subresultants :: if p and m + 1 <= _ENGINE_RESULTANT_MAX: #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Select the SBW1 path or keep the field recurrence in Python."
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.subresultants :: limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "univariate polynomials (engine)",
+  "reason": "Admit the triangular output, working space and transport against the polynomial or heap share."
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.subresultants :: raise _memguard.memory_guard(\"Polynomial subresultants\", need, limit, \"one polynomial computation\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "univariate polynomials (engine)",
+  "reason": "Admit the triangular output, working space and transport against the polynomial or heap share."
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.subresultants :: raise _memguard.memory_guard(\"Polynomial subresultants\", need, limit, \"one polynomial computation\") #1": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "univariate polynomials (engine)",
+  "reason": "Admit the triangular output, working space and transport against the polynomial or heap share."
  },
  "lib/_sage_ff.py :: _eval_str.dec :: _DEC_EXP_MAX // 2, \"a decimal in a polynomial string\", fixed=True) #0": {
   "class": "2",
@@ -229,6 +304,11 @@
  "lib/_sage_ff.py :: _ff_subfields :: refuse = lambda: NotImplementedError(\"subfields of %r are not supported yet (computed here only for fields of at most %s elements%s)\" % (self, S.embed_max_text(), S.work_clause())) #0": {
   "class": "3",
   "owner": "finite fields + configuration"
+ },
+ "lib/_sage_ff.py :: _foreign_series :: TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in y over Finite Field of size 5' and 'Power Series Ring in t over Finite Field of size 5' #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "Operands with no common parent (a series in another variable, or no p-adic scalar), independent of input size."
  },
  "lib/_sage_ff.py :: _sqrt_mod_all :: if count <= _SQRT_LEAST_MAX: #0": {
   "class": "none",

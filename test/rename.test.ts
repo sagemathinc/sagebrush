@@ -145,6 +145,14 @@ test("review cases: compound statements, class attributes, x += 1, Sage var (REA
   });
   // x += 1: the new x starts from the old one
   assert.deepEqual(q(["x = 1", "x += 1", "print(x)"], "x"), { c1: "x\u02b92 = x; x\u02b92 += 1", c2: "print(x\u02b92)" });
+  // var('x,') gives a tuple of one
+  assert.equal(q(["x = 1", "x = 2\nvar('x,')\nprint(x)"], "x", "sage")?.c1, "x\u02b92 = 2\nx\u02b92, = SR.var('x,')\nprint(x\u02b92)");
+  // Windows line ends: renamed as with Unix ones (#6408)
+  for (const c of ["x=var('x')\nvar('x')", "x = (var('x')) # a note\nvar('x')\nx + 1", "x = 2\nx"]) {
+    const lf = q(["x=1", c, "print(x)"], "x", "sage");
+    assert.ok(lf?.c1);
+    assert.deepEqual(q(["x=1", c.replaceAll("\n", "\r\n"), "print(x)"], "x", "sage"), { ...lf, c1: lf.c1.replaceAll("\n", "\r\n") });
+  }
   // Sage: x = var('x') redefining x does not set the first x
   assert.deepEqual(q(["x = 123", "print(x)", "x = var('x')", "print(x)"], "x", "sage"), { c2: "x\u02b92 = SR.var('x')", c3: "print(x\u02b92)" });
 });
@@ -829,6 +837,13 @@ test("an annotation in a class body is read when asked for, from the class's nam
   // (where the body may ask for them before or after, through the def's name otherwise, locals() or a decorator:
   // refused (`h = g` then `C.h.__annotations__` reads 3, which the module's name would not))
   assert.equal(run(["x=1", "x=2", "class C:\n    def g(self) -> x: pass\n    h = g\n    x=3\nprint(C.h.__annotations__['return'], x)"]), null);
+  // (bound the same at the def and at the class's end, not where they are asked for)
+  assert.equal(run(["x=1", "x=2", "debug=False\nclass C:\n    def g(self) -> x: pass\n    x=3\n    if not debug: a=g.__annotations__\n    del x\nprint(C.g.__annotations__['return'], x)"]), null);
+  // (asked for only maybe, or later: refused too, #15416)
+  for (const ask of ["if debug: print(g.__annotations__)", "debug and print(g.__annotations__)", "print(g.__annotations__) if debug else 0", "f = lambda: g.__annotations__", "for i in []: g.__annotations__", "0 < debug < len(g.__annotations__)", "[g.__annotations__ for i in []]", "print((x := 4), g.__annotations__)"])
+    assert.equal(run(["x=1", "x=2", `debug=False\nclass C:\n    def g(self) -> x: pass\n    ${ask}\n    x=3\nprint(C.g.__annotations__['return'], x)`]), null, ask);
+  for (const ask of ["a = g.__annotations__ and 1", "if g.__annotations__: pass", "assert g.__annotations__", "for i in g.__annotations__: pass"])
+    assert.notEqual(run(["x=1", "x=2", `class C:\n    def g(self) -> x: pass\n    ${ask}\n    x=3\nprint(x)`]), null, ask);
   assert.equal(run(["x=1", "x=2", "class C:\n    def g(self) -> x: pass\n    print(len(locals()))\n    x=3\nprint(x)"]), null);
   assert.equal(run(["x=1", "x=2", "class C:\n    @staticmethod\n    def g() -> x: pass\n    x=3\nprint(C.g.__annotations__['return'], x)"]), null);
 });

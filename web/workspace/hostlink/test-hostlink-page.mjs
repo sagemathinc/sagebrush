@@ -1,0 +1,660 @@
+// ci: web-runner order=610 runner=bun chrome
+// The page's side of P1 in headless Chromium, with real WebCrypto and IndexedDB: this browser's device key kept
+// non-extractable across loads (exportKey of its private half fails, and no fallback), the Agents page's pairing link
+// taken out of the address bar at once with the person asked first and told where a link may come from, a link with
+// its pairing in the query refused, and pairing from the page through the relay program to a real host. Signing out
+// (the account menu's Sign out) forgets this browser's hosts: the records, the device key and every open host link, in
+// this tab and the site's others; signed in again, no hosts, and the old record can't reach the host. Pairings and
+// connections under way at a sign-out stop there: no socket, no new key, no dialog left to press; and two tabs' first
+// pairings at once aren't a sign-out.
+//   CHROME=google-chrome bun web/workspace/hostlink/test-hostlink-page.mjs
+import { connect as tcp, createServer } from "node:net";
+import { join } from "node:path";
+import { browser } from "../../agents/a14-cases.mjs";
+import { pairingUrl } from "../../../host/src/link/pair-link.ts";
+import { startTransport } from "../../../host/src/transport.ts";
+import { VerbTable } from "../../../host/src/verbs.ts";
+import { check, cleanup, freePort, spawnTracked, tempHome, until } from "../../../host/test/kit.mjs";
+
+const here = new URL(".", import.meta.url).pathname;
+const { ok, done } = check("hostlink-page");
+const entry = join(here, "test-hostlink-page-entry.ts");
+const built = await Bun.build({ entrypoints: [entry], target: "browser", format: "esm", define: { __SB_RELAYS__: "[]" } });
+if (!built.success) throw new Error("the test entry didn't build: " + built.logs.join("\n"));
+const js = await built.outputs[0].text();
+const html = `<!doctype html><html><head></head><body><div class="top"><span class="top-actions"></span><span id="acct"></span></div><div id="toast" hidden></div><script type="module" src="/entry.js"></script></body></html>`;
+// (the site's account: signed in or out, and its sign-out, as the account menu (../account.ts) asks them)
+// (`meAnswer`: the site's own answer about itself instead, and what the page dials at its origin: self-hosted sites, S- below)
+let meAnswer = null;
+const asked = [], dialed = [];
+let signedIn = false, acct = "acct-1", logouts = 0, logoutFails = false;
+const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => {
+  const path = new URL(r.url).pathname;
+  if (path === "/entry.js") return new Response(js, { headers: { "content-type": "text/javascript" } });
+  if (r.headers.get("upgrade")) { dialed.push(r.url); return new Response("no", { status: 503 }); }
+  if (path === "/api/share/me") asked.push(r.url);
+  if (path === "/api/share/me" && meAnswer) return meAnswer();
+  if (path === "/api/share/me") return signedIn ? Response.json({ account_id: acct, name: "Ada", email: "ada@example.com", usage: 0, limits: null }) : new Response("{}", { status: 401 });
+  if (path === "/auth/logout" && r.method === "POST") { logouts++; if (logoutFails) return new Response("no", { status: 503 }); signedIn = false; return Response.json({}); }
+  return new Response(html, { headers: { "content-type": "text/html" } });
+} });
+const site = `http://127.0.0.1:${server.port}`;
+
+// (a relay program, open: the page's sign-in token for a hosted relay comes with that relay; a host linked to it)
+const home = tempHome();
+const rport = await freePort();
+const front = `ws://127.0.0.1:${rport}`;
+const out = [];
+const relay = spawnTracked(process.execPath, [new URL("../../../host/src/relay/main.ts", import.meta.url).pathname, "--port", String(rport), "--origin", front, "--open"], { stdio: ["ignore", "pipe", "pipe"] });
+relay.stdout.on("data", (b) => out.push(String(b)));
+relay.stderr.on("data", (b) => out.push(String(b)));
+ok(await until(() => out.join("").includes("listening"), 10_000), "the relay program starts", out.join(""));
+const H = startTransport({ stateDir: join(home, "state"), verbs: new VerbTable(), host: { name: "lab box" }, relay: { url: front }, log: () => {} });
+ok(await until(() => H.link.up, 10_000), "the host registers at the relay");
+
+// (a second host, for two pairings at once)
+const H2 = startTransport({ stateDir: join(home, "state2"), verbs: new VerbTable(), host: { name: "box two" }, relay: { url: front }, log: () => {} });
+ok(await until(() => H2.link.up, 10_000), "a second host registers at the relay");
+
+// (the same page as a public site has it: Chrome takes this server's address for a public one, so it guards the way to
+//  this device; a host on this device only)
+const pub = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => fetch(site + new URL(r.url).pathname) });
+const pubSite = `http://page.test:${pub.port}`;
+const L = startTransport({ stateDir: join(home, "local"), verbs: new VerbTable(), host: { name: "desk box" }, loopback: { port: await freePort(), origins: [pubSite] }, log: () => {} });
+
+const B = await browser({ args: [`--ip-address-space-overrides=127.0.0.1:${pub.port}=public`, "--host-resolver-rules=MAP page.test 127.0.0.1", `--unsafely-treat-insecure-origin-as-secure=${pubSite}`] });
+const settle = async (P, before) => { for (const t = Date.now(); P.loads === before && Date.now() - t < 10000; ) await new Promise((r) => setTimeout(r, 50)); await P.until(`window.ready === true`, 10000); };
+const go = async (P, url) => { const n = P.loads; await P.send("Page.navigate", { url }); await settle(P, n); };
+// (until resolves to the time it took, 0 when at once, and throws on timeout: as a yes or no)
+const seen = async (P, expr, ms) => { try { await P.until(expr, ms); return true; } catch { return false; } };
+const err = (P, expr) => P.ev(`(async () => { try { await (${expr}); return null; } catch (e) { return String(e?.message ?? e); } })()`);
+try {
+  // ---- the device key, in IndexedDB
+  {
+    const P = await B.tab(); await go(P, site + "/");
+    const a = await P.ev(`t.deviceKey().then((d) => [...d.publicRaw].join(","))`);
+    const kept = await P.ev(`t.kept()`);
+    ok(kept?.extractable === false && kept.alg === "X25519", "K-1: the device key is WebCrypto X25519, non-extractable, kept in IndexedDB", kept);
+    ok(/./.test(await err(P, `t.kept().then(() => t.exportPrivate("pkcs8"))`) ?? "") && /./.test(await err(P, `t.exportPrivate("jwk")`) ?? "") && /./.test(await err(P, `t.exportPrivate("raw")`) ?? ""), "K-2: exportKey of its private half fails (pkcs8, jwk, raw)");
+    await go(P, site + "/");
+    ok((await P.ev(`t.deviceKey().then((d) => [...d.publicRaw].join(","))`)) === a && a.split(",").length === 32, "K-3: the same key after a reload");
+    ok((await P.ev(`JSON.stringify(Object.keys(localStorage)).includes("x25519") || JSON.stringify(Object.values(localStorage)).length > 4000`)) === false, "K-4: nothing of the key in localStorage");
+    const noFallback = await P.ev(`t.withoutX25519()`);
+    ok(/can't hold a Sagebrush device key/.test(noFallback?.message ?? "") && noFallback.kept === false, "K-5: without WebCrypto X25519, a plain failure and no key kept", noFallback);
+  }
+  // ---- a link with the pairing in its query: refused, and taken out of the address bar
+  {
+    const P = await B.tab();
+    await go(P, `${site}/agents/?host=abcdefghijklmnopqrstuvwxyz&key=${"A".repeat(43)}&pair=ABCDEFGHIJKLMNOPQRSTUVWXYZ&relay=${encodeURIComponent(front)}`);
+    ok(await seen(P, `!!document.querySelector("dialog.sb-hosts-dlg[open]")`, 5000), "L-1: a link with its pairing in the query: a dialog");
+    const d = await P.ev(`({ text: document.querySelector("dialog.sb-hosts-dlg").textContent, href: location.href })`);
+    ok(/can't be used/.test(d.text) && /servers can log/.test(d.text) && !/pair=|key=|host=/.test(d.href), "L-1: …saying it can't be used, and why; the fields gone from the address bar", d);
+    ok((await P.ev(`JSON.stringify(t.pairLink())`)) === "null", "C1: …and the agent link's reader (the older Connect dialog's) takes nothing from it: no code to fill in");
+  }
+  // ---- a pairing link opened in a tab already on the page (only the fragment changes)
+  {
+    const P = await B.tab();
+    await go(P, `${site}/agents/`);
+    const { query, code } = H.pairing();
+    await P.ev(`location.hash = ${JSON.stringify(query)}`);
+    ok(await seen(P, `!!document.querySelector("dialog.sb-hosts-dlg[open]")`, 5000), "C2: a pairing link opened in a tab already on the page: the person is asked");
+    const href = await P.ev(`location.href`);
+    ok(!href.includes(code) && !/pair=|key=/.test(href), "C2: …and the code is out of the address bar", href);
+    await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-no").click()`);
+  }
+  // ---- a host on this device: the browser's permission for it (Local Network Access)
+  {
+    const DLG = `document.querySelector("dialog.sb-hosts-dlg[open]")`;
+    const permit = (setting) => B.send("Browser.setPermission", { origin: pubSite, permission: { name: "loopback-network" }, setting });
+    const open = async (query, at = pubSite) => { const P = await B.tab(); await go(P, `${at}/agents/#${query}`); await P.until(`!!${DLG}`, 5000); return P; };
+    const press = async (P) => { await P.ev(`${DLG}.querySelector(".sb-yes").click()`); await P.until(`!${DLG} || ${DLG}.querySelector(".sb-yes").textContent === "Try again"`, 10_000); return P.ev(`${DLG}?.querySelector(".sb-hosts-msg").textContent ?? "paired"`); };
+    const note = (P) => P.ev(`${DLG}.querySelector(".sb-hosts-ask")?.textContent ?? ""`);
+    const { query, code } = L.pairing();
+    const P = await open(query);
+    const d = await P.ev(`(() => { const d = ${DLG}, bold = [...d.querySelectorAll("b")]; return { bold: bold.map((b) => b.textContent), after: !!(bold[0].compareDocumentPosition(d.querySelector(".sb-hosts-ask")) & 4) }; })()`);
+    ok(/^Your browser may ask .*Choose Allow/.test(await note(P)), "N-1: a link to this device: told, before Pair, that the browser may ask", await note(P));
+    ok(d.bold.length === 1 && /^Only use a pairing link/.test(d.bold[0]) && d.after, "N-2: the warning about links stays first and the only bold text", d);
+    const kept = await P.ev(`JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state, location.href, document.documentElement.outerHTML])`);
+    ok(!kept.includes(code) && L.sessions.list().devices.length === 0, "N-3: the code is nowhere in the page, its address or its storage, and nothing is dialed yet");
+    // (headless Chrome answers its own question with a lasting no, so each answer is set here, and one browser that
+    //  doesn't know the permission's name, as others may not)
+    await permit("denied");
+    await P.ev(`(window.realQuery = navigator.permissions.query, navigator.permissions.query = () => { throw new TypeError("unknown name"); }, true)`);
+    const unsaid = await press(P);
+    ok(/^The host couldn't be reached\./.test(unsaid) && /may not be running, it may not accept this site, or your browser may not be letting/.test(unsaid) && !/is blocking/.test(unsaid), "N-4: a browser that can't say why: couldn't be reached, and what it may be", unsaid);
+    await P.ev(`(navigator.permissions.query = window.realQuery, true)`);
+    const denied = await press(P);
+    ok(/is blocking this site/.test(denied) && /Apps on device/.test(denied) && L.sessions.list().devices.length === 0, "N-5: denied in Chrome: the page says it's blocked and where to allow it", denied);
+    await permit("granted");
+    const yes = await press(P);
+    ok(yes === "paired" && L.sessions.list().devices.length === 1, "N-6: allowed, then Try again: paired, with no reload", yes);
+    await permit("denied");
+    await P.ev(`localStorage.setItem("sb-hosts-preview", "1"); window.hooksRun(); document.getElementById("sb-hosts-btn").click(); ${DLG}.querySelector(".sb-forget").click()`);
+    ok(await seen(P, `/Your browser is blocking this site/.test(document.getElementById("toast").textContent)`, 10_000), "N-7: Forget while it's denied: says the browser is blocking it", await P.ev(`document.getElementById("toast").textContent`));
+    ok((await note(await open(H.pairing().query, site))) === "" && (await note(await open(query, site))) === "", "N-8: on a page served from this device: nothing, as Chrome never asks there");
+    const q = new URLSearchParams(query); q.set("relay", "wss://relay.example");
+    const both = await note(await open(q));
+    q.delete("port");
+    ok(/^If the relay can't be reached/.test(both) && (await note(await open(q))) === "", "N-9: a remote relay and this device: only if the relay can't be reached; a remote relay only: nothing", both);
+    ok(P.errors.length === 0, "N-10: no exceptions on the page", P.errors);
+
+    // (stopping: a way to the host that takes the connection and holds what the host answers, or everything)
+    await permit("granted");
+    let hold = "all", asked = 0, release = () => {};
+    const socks = new Set();
+    const gate = createServer((c) => {
+      const up = tcp(L.loopbackPort, "127.0.0.1"); let n = 0; const late = [];
+      socks.add(c); c.on("close", () => { socks.delete(c); up.destroy(); }); c.on("error", () => {}); up.on("error", () => {}); up.on("close", () => c.destroy());
+      release = () => { hold = "none"; for (const b of late.splice(0)) c.write(b); };
+      c.on("data", (b) => { asked++; if (hold === "all") return; if (++n === 3 && hold === "hello") hold = "answers"; up.write(b); });
+      up.on("data", (b) => (hold === "answers" ? late.push(b) : c.write(b)));
+    });
+    await new Promise((r) => gate.listen(0, "127.0.0.1", r));
+    const gated = () => { const q = new URLSearchParams(L.pairing().query); q.set("port", String(gate.address().port)); return q; };
+    const devices = () => L.sessions.list().devices.length;
+    const n0 = devices();
+    const busy = async (how) => { hold = how; asked = 0; const T = await open(gated());
+      // (a browser new to the host: its own key, so a pairing would show there. The tab before may have the old one's
+      //  database open for a moment more: the deletion waits for that)
+      await T.ev(`new Promise((r, no) => { localStorage.clear(); const d = indexedDB.deleteDatabase("sagebrush-host-device-v1"); d.onsuccess = r; d.onerror = no; }).then(() => { ${DLG}.querySelector(".sb-yes").click(); })`);
+      await until(() => asked > 0, 5000); return T; };
+    for (const [n, how, stop] of [["N-11", "Cancel", (T) => T.ev(`${DLG}.querySelector(".sb-no").click()`)], ["N-12", "Escape", (T) => T.key("Escape")]]) {
+      const T = await busy("all");
+      await stop(T);
+      const closed = await seen(T, `!document.querySelector("dialog.sb-hosts-dlg")`, 3000);
+      ok(closed && await until(() => socks.size === 0, 3000) && devices() === n0 && (await T.ev(`localStorage.getItem("sb-hosts-v1")`)) === null, `${n}: ${how} while waiting: the dialog goes, its socket is closed, nothing is paired`, { closed, socks: socks.size });
+    }
+    // (Chrome holds a dialog's close event back while its tab is hidden: here it never comes, and the host answers right after)
+    for (const [n, how, stop] of [["N-16", "Cancel", (T) => T.ev(`${DLG}.querySelector(".sb-no").click()`)], ["N-17", "Escape", (T) => T.key("Escape")]]) {
+      const T = await busy("all");
+      await T.ev(`addEventListener("close", (e) => e.stopImmediatePropagation(), true)`);
+      await stop(T);
+      ok(await until(() => socks.size === 0, 3000) && devices() === n0 && (await T.ev(`localStorage.getItem("sb-hosts-v1")`)) === null, `${n}: ${how}, with the dialog's close event held back: the connection is stopped at once all the same`, { socks: socks.size });
+    }
+    const T = await busy("hello");
+    ok(await until(() => hold === "answers", 5000) && await until(() => devices() === n0 + 1, 5000), "C7: the code is sent, and the host's answer is on its way");
+    ok(await T.ev(`${DLG}.querySelector(".sb-no").disabled`), "C7: …from then on Cancel can't be pressed (the pairing is under way at the host)");
+    for (let i = 0; i < 3; i++) { await T.key("Escape"); await new Promise((r) => setTimeout(r, 150)); }
+    ok(await T.ev(`!!${DLG} && ${DLG}.querySelector(".sb-yes").textContent === "Pairing…"`), "N-13: …and Escape, pressed again and again, doesn't leave it running out of sight");
+    release();
+    ok(await seen(T, `!document.querySelector("dialog.sb-hosts-dlg") && /Paired with/.test(document.getElementById("toast").textContent)`, 5000) && await T.ev(`!!localStorage.getItem("sb-hosts-v1")`), "N-14: …it ends as it should: paired, the dialog gone, and said");
+    ok(T.errors.length === 0, "N-15: no exceptions on the page", T.errors);
+    gate.close();
+  }
+  // ---- pairing from the page: asked first, told where a link may come from
+  {
+    const P = await B.tab();
+    const { query, code } = H.pairing();
+    const link = pairingUrl(site, query);
+    await go(P, link);
+    ok(await seen(P, `!!document.querySelector("dialog.sb-hosts-dlg[open]")`, 5000), "P-1: a pairing link: the person is asked first");
+    const d = await P.ev(`({ text: document.querySelector("dialog.sb-hosts-dlg").textContent, href: location.href, kept: localStorage.getItem("sb-hosts-v1") })`);
+    ok(!d.href.includes(code) && !/pair=|key=/.test(d.href), "P-2: the code left the address bar before anything else (as the page loaded)", d.href);
+    ok(/only use a pairing link from your host's own terminal or panel/i.test(d.text) && /never use one that someone sent you/i.test(d.text), "P-3: the dialog says a pairing link comes only from the host's own terminal or panel", d.text);
+    ok(d.kept === null, "P-4: nothing paired before the person says so");
+    await P.ev(`document.querySelector("dialog.sb-hosts-dlg .sb-yes").click()`);
+    ok(await seen(P, `!!localStorage.getItem("sb-hosts-v1")`, 10_000), "P-5: Pair: the page pairs through the relay with the host's code");
+    const rec = await P.ev(`JSON.parse(localStorage.getItem("sb-hosts-v1"))[0]`);
+    ok(rec?.name === "lab box" && rec.id === H.keys.id && rec.relay === front && !JSON.stringify(rec).includes(code), "P-6: the host kept by its name, its pinned key and relay, no code or secret", rec);
+    const listed = H.sessions.list().devices;
+    ok(listed.length === 1 && listed[0].kind === "browser" && /on Linux|Chrome/.test(listed[0].name), "P-7: the host lists one browser device, by a name the person can tell apart", listed);
+    await P.ev(`localStorage.setItem("sb-hosts-preview", "1"); window.hooksRun()`);
+    await P.ev(`document.getElementById("sb-hosts-btn").click()`);
+    ok(await seen(P, `[...document.querySelectorAll("dialog.sb-hosts-dlg[open] .arts-item")].some((x) => /lab box/.test(x.textContent))`, 5000), "P-8: with the preview on, Hosts lists the host");
+    await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-forget").click()`);
+    ok(await seen(P, `JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length === 0`, 10_000) && await until(() => H.sessions.list().devices.length === 0, 5000), "P-9: Forget: the host drops this browser's key, and the page forgets the host");
+    ok(await seen(P, `!document.querySelector("dialog.sb-hosts-dlg[open] .arts-item")`, 5000), "C9: …and the list shows it gone");
+    ok(P.errors.length === 0, "C9: no exceptions on the page through pairing and Forget", P.errors);
+  }
+  // ---- signing out forgets this browser's hosts, in every tab
+  {
+    signedIn = true;
+    const A = await B.tab();
+    // (a new device key first: Forget above had the host drop this one, and a dropped key is refused from then on)
+    await go(A, site + "/agents/"); await A.ev(`h.resetKey()`);
+    await go(A, pairingUrl(site, H.pairing().query));
+    ok(await seen(A, `!!document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes")`, 5000), "S-0: signed in, a pairing link: the person is asked");
+    await A.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes").click()`);
+    ok(await seen(A, `h.records().length === 1`, 10_000), "S-0: …and pairs with the host", await A.ev(`document.querySelector("dialog.sb-hosts-dlg .sb-hosts-msg")?.textContent`));
+    const old = await A.ev(`h.records()[0]`), key = await A.ev(`h.publicKey()`);
+    const before = H.sessions.list().devices.length;
+    // (a second tab of the site, with a link to the host open and its Hosts list showing)
+    const T = await B.tab(); await go(T, site + "/agents/");
+    ok((await A.ev(`h.open()`))?.open === 1 && (await T.ev(`h.open()`))?.open === 1, "S-0: a link to the host open in this tab and in a second tab");
+    await T.ev(`localStorage.setItem("sb-hosts-preview", "1"); window.hooksRun(); document.getElementById("sb-hosts-btn").click()`);
+    ok(await seen(T, `[...document.querySelectorAll("dialog.sb-hosts-dlg[open] .arts-item")].some((x) => /lab box/.test(x.textContent))`, 5000), "S-0: …whose Hosts list shows it");
+    // (Sign out, from the account menu)
+    ok(await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000), "S-1: the account menu, signed in");
+    const n = A.loads;
+    await A.ev(`(() => { document.querySelector(".sbacct-btn").click(); [...document.querySelectorAll(".sbacct-menu [role=menuitem]")].find((b) => b.textContent === "Sign out").click(); })()`);
+    await settle(A, n);
+    ok(logouts === 1 && A.loads > n, "S-1: Sign out asks the server to sign out, and the page reloads", { logouts });
+    const after = await A.ev(`(async () => ({ kept: localStorage.getItem("sb-hosts-v1"), records: h.records().length, db: await h.hasDeviceDb() }))()`);
+    ok(after.kept === null && after.records === 0 && after.db === false, "S-2: signed out, this browser keeps no host records (no pinned host keys) and no device key", after);
+    // (the second tab: its link closed, its list emptied, by the sign-out in the first)
+    ok(await seen(T, `h.ended()[0]?.reason === "signed out"`, 5000), "S-3: the second tab's open link to the host is closed", await T.ev(`h.ended()`));
+    ok(await seen(T, `!document.querySelector("dialog.sb-hosts-dlg[open] .arts-item") && /isn't paired/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000), "S-3: …and its Hosts list shows no hosts");
+    ok((await T.ev(`h.records().length`)) === 0, "S-3: …and it finds no records either");
+    // (signed in again: no hosts)
+    signedIn = true;
+    const m = A.loads; await A.send("Page.reload", {}); await settle(A, m);
+    ok(await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000), "S-4: signed in again");
+    await A.ev(`localStorage.setItem("sb-hosts-preview", "1"); window.hooksRun(); document.getElementById("sb-hosts-btn").click()`);
+    ok(await seen(A, `/isn't paired with any host/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000) && (await A.ev(`h.records().length`)) === 0, "S-4: …and the Hosts list shows no hosts");
+    // (even with the old record put back, as someone who copied it might: this browser's key is a new one, and the
+    //  host refuses it)
+    ok((await A.ev(`h.plant(${JSON.stringify(old)})`)) === true, "S-5: the old record put back by hand");
+    const again = await A.ev(`h.open()`);
+    ok(again?.failed && (await A.ev(`h.publicKey()`)) !== key && H.sessions.list().devices.length === before, "S-5: …can't reach the host: this browser's device key is new, and the host doesn't know it", again);
+    await A.ev(`h.forget()`);
+    ok(A.errors.length === 0 && T.errors.length === 0, "S-6: no exceptions in either tab through the sign-out", [A.errors, T.errors]);
+  }
+  // ---- a sign-in that ends by itself, and then somebody else signs in here (ownerSeen)
+  {
+    const YES = `document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes")`, owner = (P) => P.ev(`localStorage.getItem("sb-hosts-owner")`);
+    const reload = async (P) => { const n = P.loads; await P.send("Page.reload", {}); await settle(P, n); };
+    const list = async (P) => { await P.ev(`localStorage.setItem("sb-hosts-preview", "1"); window.hooksRun(); document.getElementById("sb-hosts-btn").click()`); };
+    signedIn = true; acct = "acct-1";
+    const A = await B.tab(); await go(A, pairingUrl(site, H.pairing().query));
+    await seen(A, `!!${YES}`, 5000); await A.ev(`${YES}.click()`);
+    ok(await seen(A, `h.records().length === 1`, 10_000) && (await owner(A)) === "acct-1", "E-1: signed in and paired: this browser keeps whose hosts these are", await owner(A));
+    const key = await A.ev(`h.publicKey()`), same = async (what) => {
+      await reload(A); await new Promise((r) => setTimeout(r, 300));
+      const r = await A.ev(`(async () => ({ n: h.records().length, key: (await h.publicKey()) === ${JSON.stringify(key)}, epoch: h.epoch() }))()`);
+      ok(r.n === 1 && r.key && r.epoch === 0 && (await owner(A)) === "acct-1", `E-1: ${what}: the hosts stay`, r);
+    };
+    signedIn = false; await same("the sign-in ended by itself");
+    meAnswer = () => new Response("no", { status: 503 }); await same("the site gives no answer");
+    meAnswer = null; signedIn = true; await same("the same person signed in again");
+    // (somebody else: this tab still open, its link to the host too)
+    ok((await A.ev(`h.open()`))?.open === 1, "E-2: a link to the host open in the first person's tab");
+    acct = "acct-2";
+    let answer; meAnswer = async () => { await new Promise((r) => { answer = r; }); return Response.json({ account_id: acct, name: "Bob", email: "bob@example.com", usage: 0, limits: null }); };
+    const T = await B.tab(), n0 = H.sessions.list().devices.length; await go(T, pairingUrl(site, H.pairing().query));
+    ok(await seen(T, `!!${YES}`, 5000), "E-2: somebody else opens their own pairing link here, the site's answer on its way: asked");
+    await T.ev(`${YES}.click()`);
+    await list(T);
+    await new Promise((r) => setTimeout(r, 500));
+    const wait = await T.ev(`({ lists: [...document.querySelectorAll("dialog.sb-hosts-dlg .sb-hosts-list")].map((x) => x.textContent).join(), items: document.querySelectorAll("dialog.sb-hosts-dlg .arts-item").length })`);
+    ok(/Looking/.test(wait.lists) && wait.items === 0 && H.sessions.list().devices.length === n0, "E-2: …until it comes, no host is shown and nothing is paired", wait);
+    answer();
+    ok(await seen(T, `h.records().length === 1`, 10_000) && await until(() => H.sessions.list().devices.length === n0 + 1, 5000) && (await T.ev(`h.publicKey()`)) !== key, "E-2: …then the first person's hosts and key are gone, and the new person's pairing goes on, with a key of its own", await T.ev(`document.querySelector("dialog.sb-hosts-dlg .sb-hosts-msg")?.textContent`));
+    ok(await seen(A, `h.ended()[0]?.reason === "signed out"`, 5000), "E-2: …and the first person's open link is closed in their tab", await A.ev(`h.ended()`));
+    ok(await seen(T, `localStorage.getItem("sb-hosts-owner") === "acct-2"`, 5000), "E-2: …the hosts here are the second person's now", await owner(T));
+    ok(await seen(T, `document.querySelectorAll("dialog.sb-hosts-dlg[open] .arts-item").length <= 1`, 5000) && T.errors.length === 0, "E-2: no exceptions", T.errors);
+    meAnswer = null;
+    await reload(T); await new Promise((r) => setTimeout(r, 300));
+    ok((await T.ev(`h.records().length`)) === 1 && (await T.ev(`h.epoch()`)) === 0, "E-3: loaded again: they stay");
+    // (paired before this browser kept whose they are)
+    await T.ev(`localStorage.removeItem("sb-hosts-owner")`); await reload(T);
+    ok(await seen(T, `localStorage.getItem("sb-hosts-owner") === "acct-2"`, 5000) && (await T.ev(`h.records().length`)) === 1, "E-4: hosts from before this: the account's that is signed in");
+    // (a page closed while the key was being deleted: the next one starts over)
+    await T.ev(`localStorage.setItem("sb-hosts-owner", "acct-1")`); await reload(T);
+    ok(await seen(T, `h.records().length === 0 && localStorage.getItem("sb-hosts-owner") === "acct-2"`, 5000) && (await T.ev(`h.hasDeviceDb()`)) === false, "E-5: another person's: forgotten as the page loads, the key too");
+    const slow = await T.ev(`h.seen("acct-3")`);
+    ok(slow.join() === "unsure,acct-2,0", "E-5: …and they're the new person's only once the key is known to be gone", slow);
+    await T.ev(`h.forget()`);
+    ok((await owner(T)) === null, "E-6: a sign-out forgets whose they were too");
+    // (each answer says who was signed in as it was asked for; the first `n` of them held back until let go)
+    const holds = (n) => { const free = []; meAnswer = async () => { const id = acct, inn = signedIn; if (free.length < n) await new Promise((r) => { free.push(r); }); return inn ? Response.json({ account_id: id, name: id, email: "", usage: 0, limits: null }) : new Response("{}", { status: 401 }); }; return free; };
+    const pairIn = async (P) => { await P.ev(`location.hash = ${JSON.stringify(H.pairing().query)}`); await seen(P, `!!${YES}`, 5000); await P.ev(`${YES}.click()`); return seen(P, `h.records().length === 1`, 10_000); };
+    // (the tabs of the parts before go first: one with its hosts shown asks the site again at a sign-out, and on a slow
+    //  machine its answer would come after `own` is set here, and make the hosts the signed-in person's)
+    const alone = async (P) => {
+      const others = async () => (await B.send("Target.getTargets")).targetInfos.filter((t) => t.type === "page" && t.targetId !== P.targetId);
+      for (const t of await others()) await B.send("Target.closeTarget", { targetId: t.targetId });
+      if (!(await until(async () => (await others()).length === 0, 10_000))) throw new Error("the tabs of the parts before don't close");
+    };
+    const fresh = async (own) => { meAnswer = null; const P = await B.tab(); await alone(P); await go(P, site + "/agents/"); await P.ev(`h.forget()`); await P.ev(`h.resetKey()`); if (own) await P.ev(`localStorage.setItem("sb-hosts-owner", "${own}")`); return P; };
+    // (a late answer, after somebody else signed in and paired in another tab; and after a sign-out)
+    {
+      const C = await fresh("acct-1");
+      acct = "acct-2"; signedIn = true; const free = holds(1);
+      const L = await B.tab(); await go(L, site + "/agents/"); await until(() => free.length === 1, 5000);
+      acct = "acct-3"; await reload(C);
+      ok(await seen(C, `localStorage.getItem("sb-hosts-owner") === "acct-3"`, 5000) && await pairIn(C), "E-7: a third person signs in and pairs while an answer about the second is on its way", await owner(C));
+      const k = await C.ev(`h.publicKey()`);
+      free[0](); await new Promise((r) => setTimeout(r, 1500));
+      ok((await owner(C)) === "acct-3" && (await C.ev(`h.records().length`)) === 1 && (await C.ev(`h.publicKey()`)) === k, "E-7: …which changes nothing when it comes: their host and key stay", await owner(C));
+      const late = holds(1), n = L.loads; await L.send("Page.reload", {}); await settle(L, n); await until(() => late.length === 1, 5000);
+      signedIn = false; await C.ev(`h.forget()`); late[0](); await new Promise((r) => setTimeout(r, 1000));
+      ok((await owner(C)) === null, "E-7: …nor, after a sign-out, brings back whose the hosts were", await owner(C));
+    }
+    // (two tabs of the new person: the second one's answer comes first, Pair pressed in the first)
+    {
+      const P0 = await fresh("acct-1"); await P0.ev(`h.plant(${JSON.stringify({ id: H2.keys.id, name: "box two", key: "A".repeat(43), port: 9, paired: 1 })})`);
+      const X = await B.tab(); acct = "acct-1"; signedIn = true; await go(X, pairingUrl(site, H2.pairing().query)); await seen(X, `!!${YES}`, 5000); await new Promise((r) => setTimeout(r, 500));
+      acct = "acct-2"; const free = holds(1);
+      const T1 = await B.tab(); await go(T1, pairingUrl(site, H.pairing().query)); await until(() => free.length === 1, 5000);
+      await seen(T1, `!!${YES}`, 5000); await T1.ev(`${YES}.click()`);
+      const T2 = await B.tab(); await go(T2, site + "/agents/");
+      ok(await seen(T2, `localStorage.getItem("sb-hosts-owner") === "acct-2" && h.records().length === 0`, 5000), "E-8: a new person's second tab hears first who they are, and the last one's hosts go");
+      ok(await seen(X, `!document.querySelector("dialog.sb-hosts-dlg")`, 5000), "E-8: …the last person's own pairing link, left open in a tab, goes too");
+      await new Promise((r) => setTimeout(r, 300)); free[0]();
+      ok(await seen(T1, `h.records().length === 1 && h.records()[0].name === "lab box"`, 10_000), "E-8: …and the pairing under way in their first tab goes on", await T1.ev(`document.querySelector("dialog.sb-hosts-dlg .sb-hosts-msg")?.textContent ?? document.getElementById("toast").textContent`));
+      await new Promise((r) => setTimeout(r, 1300));
+      ok((await T1.ev(`h.records().length`)) === 1 && [T1, T2, X].every((t) => t.errors.length === 0), "E-8: …and stays; no exceptions", [T1.errors, T2.errors, X.errors]);
+    }
+    // (paired while signed out, with none kept: the next account's to sign in)
+    {
+      const P = await fresh("acct-1"); signedIn = false; await P.ev(`h.publicKey()`); await reload(P);
+      ok(await pairIn(P) && (await owner(P)) === null, "E-9: paired while signed out, none of the last person's hosts left: nobody's yet", await owner(P));
+      const k = await P.ev(`h.publicKey()`);
+      signedIn = true; acct = "acct-2"; await reload(P);
+      ok(await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-2"`, 5000) && (await P.ev(`h.records().length`)) === 1 && (await P.ev(`h.publicKey()`)) === k, "E-9: …and the first account's seen signed in after", await owner(P));
+    }
+    // (the same, in a page open since before the sign-in ended, and a second link open in another tab)
+    {
+      const P = await fresh("acct-1"); acct = "acct-1"; signedIn = true; await P.ev(`h.publicKey()`); await reload(P);
+      ok(await seen(P, `!!document.querySelector(".sbacct-btn")`, 5000), "E-11: signed in, no host paired");
+      signedIn = false; const Q = await B.tab(); await go(Q, pairingUrl(site, H2.pairing().query)); await seen(Q, `!!${YES}`, 5000);
+      ok(await pairIn(P) && (await owner(P)) === null, "E-11: …the sign-in ends, and a host is paired in the page still open: nobody's yet", await owner(P));
+      const k = await P.ev(`h.publicKey()`); await Q.ev(`${YES}?.click()`);
+      ok(await seen(Q, `h.records().length === 2`, 10_000), "E-11: …the second link's dialog is still there, and pairs too", await Q.ev(`document.getElementById("toast").textContent`));
+      signedIn = true; acct = "acct-2"; await reload(Q);
+      ok(await seen(Q, `localStorage.getItem("sb-hosts-owner") === "acct-2"`, 5000) && (await Q.ev(`h.records().length`)) === 2 && (await Q.ev(`h.publicKey()`)) === k, "E-11: …both are the first account's seen signed in after", await owner(Q));
+      // (and somebody else signed in while a link of this person's is open in a page of theirs)
+      await P.ev(`h.forget()`); acct = "acct-1"; await reload(P); await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-1"`, 5000);
+      await P.ev(`location.hash = ${JSON.stringify(H.pairing().query)}`); await seen(P, `!!${YES}`, 5000);
+      acct = "acct-2"; const n1 = H.sessions.list().devices.length; await P.ev(`${YES}.click()`);
+      ok(await seen(P, `!document.querySelector("dialog.sb-hosts-dlg[open]")`, 5000) && (await P.ev(`h.records().length`)) === 0 && H.sessions.list().devices.length === n1, "E-12: somebody else is signed in by the time Pair is pressed: the link isn't theirs, and goes", await P.ev(`document.querySelector("dialog.sb-hosts-dlg .sb-hosts-msg")?.textContent`));
+    }
+    // (the old key's database in use in another tab: not the new person's until it's really gone)
+    {
+      const K = await fresh("acct-1"); acct = "acct-1"; await K.ev(`h.publicKey()`); await K.ev(`h.hold()`);
+      acct = "acct-2"; const P = await B.tab(); await go(P, pairingUrl(site, H.pairing().query)); await seen(P, `!!${YES}`, 5000); await P.ev(`${YES}.click()`);
+      ok(await seen(P, `/couldn't make sure whose/.test(document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-msg")?.textContent ?? "")`, 20_000) && (await owner(P)) === "acct-1", "E-10: the last person's key can't be deleted yet: nothing is paired, and the hosts aren't the new person's", await owner(P));
+      // (another tab says the same account is signed in now, as this one has stopped asking for the moment: no sign-out)
+      const tells = (word) => K.ev(`(new BroadcastChannel("sagebrush-hosts-forget").postMessage(${JSON.stringify(word)}), true)`);
+      await P.ev(`(document.getElementById("toast").textContent = "", true)`); await tells("other 1-0.1 acct-2");
+      ok(!(await until(() => P.ev(`!${YES}`), 1000)) && (await P.ev(`document.getElementById("toast").textContent`)) === "", "E-10: …another tab of the new person's says so too: their link stays", await P.ev(`document.getElementById("toast").textContent`));
+      await K.ev(`h.release()`); await P.ev(`${YES}.click()`);
+      ok(await seen(P, `h.records().length === 1 && localStorage.getItem("sb-hosts-owner") === "acct-2"`, 10_000), "E-10: …tried again once it can: they are, and it's paired", await P.ev(`document.querySelector("dialog.sb-hosts-dlg .sb-hosts-msg")?.textContent`));
+      await P.ev(`h.forget()`);
+      // (…but a third person's name, or a sign-out, takes a link of the person's before)
+      await K.ev(`h.resetKey()`); await K.ev(`localStorage.setItem("sb-hosts-owner", "acct-1")`); await K.ev(`h.publicKey()`);
+      for (const [n, word, what] of [[2, "other 2-0.2 acct-3", "somebody else is signed in now"], [3, "forget 3-0.3", "a sign-out"]]) {
+        await K.ev(`h.hold()`); const T = await B.tab(); await go(T, pairingUrl(site, H.pairing().query)); await seen(T, `!!${YES}`, 5000); await T.ev(`${YES}.click()`);
+        const had = await seen(T, `/couldn't make sure whose/.test(document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-msg")?.textContent ?? "")`, 20_000);
+        const state = () => T.ev(`({ message: document.querySelector("dialog.sb-hosts-dlg .sb-hosts-msg")?.textContent ?? null, toast: document.getElementById("toast").textContent, owner: localStorage.getItem("sb-hosts-owner"), hosts: h.records().length })`);
+        const before = await state(); await tells(word);
+        const gone = await seen(T, `!document.querySelector("dialog.sb-hosts-dlg")`, 10_000);
+        ok(had && gone, `E-10: …told there ${n === 2 ? "that " : "was "}${what}: the link goes`, { had, before, gone, after: await state() });
+        await K.ev(`h.release()`);
+      }
+    }
+    // (a link kept so, "Try again" shown, is still that person's alone: somebody else signed in by the time it's pressed)
+    {
+      const UNSETTLED = `/couldn't make sure whose/.test(document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-msg")?.textContent ?? "")`;
+      const kept = async (query) => {
+        const K = await fresh("acct-1"); signedIn = true; acct = "acct-2"; await K.ev(`h.publicKey()`); await K.ev(`h.hold()`);
+        const P = await B.tab(); await go(P, pairingUrl(site, query)); await seen(P, `!!${YES}`, 5000); await P.ev(`${YES}.click()`);
+        const had = await seen(P, UNSETTLED, 20_000); await K.ev(`h.release()`);
+        return { P, had };
+      };
+      // (`theirs`: another tab of the second person's makes the hosts theirs first; `says`: the third person's own tab
+      //  comes up while this one asks; `none`: and the site has no answer for this one)
+      for (const [n, theirs, says, none, what] of [[1, true, false, false, "after another tab of the person's own"], [2, true, true, false, "…heard from that one's tab as the site is asked"], [3, false, true, false, "with no tab of the person's own between"], [4, false, true, true, "…the site not answering this tab"]]) {
+        const { P, had } = await kept(H.pairing().query), n0 = H.sessions.list().devices.length;
+        if (theirs) { const T = await B.tab(); await go(T, site + "/agents/"); await seen(T, `localStorage.getItem("sb-hosts-owner") === "acct-2"`, 5000); await new Promise((r) => setTimeout(r, 300)); }
+        const open = await P.ev(`!!${YES}`);
+        acct = "acct-3";
+        if (!says) await P.ev(`${YES}.click()`);
+        else {
+          let free = null;
+          meAnswer = async () => { const id = acct; if (!free) { await new Promise((r) => { free = r; }); if (none) return new Response("no", { status: 503 }); } return Response.json({ account_id: id, name: id, email: "", usage: 0, limits: null }); };
+          await P.ev(`${YES}.click()`); await until(() => !!free, 5000);
+          const C = await B.tab(); await go(C, site + "/agents/"); await seen(C, `localStorage.getItem("sb-hosts-owner") === "acct-3"`, 5000); await new Promise((r) => setTimeout(r, 300));
+          free();
+        }
+        const gone = await seen(P, `!document.querySelector("dialog.sb-hosts-dlg")`, 8000); await new Promise((r) => setTimeout(r, 300)); meAnswer = null;
+        ok(had && open && gone && (await P.ev(`h.records().length`)) === 0 && H.sessions.list().devices.length === n0, `E-13.${n}: a kept link, and somebody else signed in, ${what}: it goes, and nothing is paired`, { had, open, gone, devices: H.sessions.list().devices.length - n0, records: await P.ev(`h.records().length`) });
+      }
+      // (the person's own tab heard while the site is asked whether it serves the link's relay: the pairing goes on)
+      const q = new URLSearchParams(H.pairing().query); q.set("relay", `${site.replace("http:", "ws:")}/relay`);
+      const { P, had } = await kept(String(q)); let free = null, at = 0; dialed.length = 0;
+      const mine = () => new Response(JSON.stringify({ account_id: "acct-2", name: "Ada", email: "", usage: 0, limits: null, relay: "self" }), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+      meAnswer = async () => { const i = at++; if (i === 0) return new Response("no", { status: 503 }); if (i === 1) await new Promise((r) => { free = r; }); return mine(); };
+      await P.ev(`${YES}.click()`); const waits = await until(() => !!free, 5000);
+      const T = await B.tab(); await go(T, site + "/agents/"); await seen(T, `localStorage.getItem("sb-hosts-owner") === "acct-2"`, 5000); await new Promise((r) => setTimeout(r, 300));
+      free?.();
+      ok(had && waits && await seen(P, `${YES} && !${YES}.disabled && ${YES}.textContent === "Try again"`, 15_000) && dialed.length > 0, "E-14: a kept link, and another tab of the person's own heard as the site is asked for its relay: the relay is dialed, and Pair can be pressed again", { had, waits, dialed: dialed.length, yes: await P.ev(`${YES}?.textContent`) });
+      meAnswer = null; dialed.length = 0; asked.length = 0; await P.ev(`h.forget()`);
+    }
+    meAnswer = null; acct = "acct-1"; signedIn = false;
+  }
+  // ---- forgetHosts in a tab: its own open links closed; nothing paired, or twice: safe
+  {
+    const P = await B.tab(); await go(P, site + "/agents/");
+    const { query } = H.pairing();
+    const paired = await P.ev(`(async () => { location.hash = ${JSON.stringify(query)}; for (let i = 0; i < 100 && !document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes"); i++) await new Promise((r) => setTimeout(r, 50)); document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes").click(); for (let i = 0; i < 200 && !h.records().length; i++) await new Promise((r) => setTimeout(r, 50)); return h.records().length; })()`);
+    ok(paired === 1 && (await P.ev(`h.open()`))?.open === 1, "F-1: paired again, a link open in this tab");
+    const e0 = await P.ev(`h.epoch()`);
+    await P.ev(`h.forget()`);
+    const r = await P.ev(`(async () => ({ ended: h.ended(), records: h.records().length, kept: localStorage.getItem("sb-hosts-v1"), db: await h.hasDeviceDb(), epoch: h.epoch() }))()`);
+    ok(r.ended[0]?.reason === "signed out" && r.records === 0 && r.kept === null && r.db === false && r.epoch > e0, "F-1: forgetHosts closes this tab's own link, and forgets the records and the device key", r);
+    const twice = await P.ev(`(async () => { try { await h.forget(); await h.forget(); return { ok: true, records: h.records().length, db: await h.hasDeviceDb() }; } catch (e) { return { ok: false, e: String(e) }; } })()`);
+    ok(twice.ok && twice.records === 0 && twice.db === false && P.errors.length === 0, "F-2: with nothing paired, and called again: nothing thrown, nothing left", twice);
+  }
+  const signOut = (P) => P.ev(`(() => { document.querySelector(".sbacct-btn").click(); [...document.querySelectorAll(".sbacct-menu [role=menuitem]")].find((b) => b.textContent === "Sign out").click(); })()`);
+  // ---- two tabs, each pairing a first host at once: neither is a sign-out
+  {
+    const A = await B.tab(); await go(A, site + "/agents/"); await A.ev(`h.forget()`);
+    const T = await B.tab(); await go(T, site + "/agents/");
+    const e0 = await A.ev(`h.epoch()`);
+    await A.ev(`o.pair("one", ${JSON.stringify(pairingUrl(site, H.pairing().query))}, true)`);
+    await T.ev(`o.pair("two", ${JSON.stringify(pairingUrl(site, H2.pairing().query))}, false)`);
+    ok(await seen(T, `o.result("two")?.ok === true`, 10_000), "T-1: a first pairing held in one tab, another host paired in a second", await T.ev(`o.result("two")`));
+    // (what the second tab stored has reached the first, and so has any word of a sign-out)
+    ok(await seen(A, `h.records().length === 1`, 5000), "T-1: …which the first tab sees");
+    await A.ev(`o.free()`);
+    ok(await seen(A, `o.result("one") !== null`, 10_000) && (await A.ev(`o.result("one").ok`)) === true, "T-1: …and the first pairing finishes too: nobody signed out", await A.ev(`o.result("one")`));
+    const both = [await A.ev(`h.records().length`), await seen(T, `h.records().length === 2`, 5000), (await A.ev(`h.epoch()`)) === e0];
+    ok(both[0] === 2 && both[1] && both[2], "T-1: both hosts kept, and no sign-out heard", both);
+    // (the records gone from the storage isn't itself a sign-out)
+    const kept = await T.ev(`localStorage.getItem("sb-hosts-v1")`);
+    await T.ev(`localStorage.removeItem("sb-hosts-v1")`);
+    ok(await seen(A, `h.records().length === 0`, 5000), "T-1: the records taken out of the storage by hand");
+    await new Promise((r) => setTimeout(r, 200));
+    ok((await A.ev(`h.epoch()`)) === e0, "T-1: …isn't heard as a sign-out");
+    await T.ev(`localStorage.setItem("sb-hosts-v1", ${JSON.stringify(kept)})`);
+    ok(await seen(A, `h.records().length === 2`, 5000), "T-1: …and they're put back");
+    // (another tab's sign-out heard after this tab's writes, as when they land just after it forgot: they're taken back)
+    await T.ev(`o.hear()`);
+    ok(await seen(T, `h.records().length === 1 && h.records()[0].name === "lab box"`, 5000), "T-2: a sign-out heard late: the record this tab wrote goes, and no other tab's", await T.ev(`h.records()`));
+    await A.ev(`o.hear()`);
+    ok(await seen(A, `h.records().length === 0`, 5000), "T-2: …and the first tab's own");
+    const e3 = await T.ev(`h.epoch()`); await A.ev(`h.forget()`); await seen(T, `h.epoch() > ${e3}`, 5000);
+    await T.ev(`o.pair("three", ${JSON.stringify(pairingUrl(site, H2.pairing().query))}, false)`);
+    ok(await seen(T, `o.result("three")?.ok === true`, 10_000) && (await T.ev(`h.hasDeviceDb()`)) === true, "T-3: a first pairing makes a device key", await T.ev(`o.result("three")`));
+    await T.ev(`o.hear()`);
+    ok(await seen(T, `t.kept().then((k) => k === null && h.records().length === 0)`, 5000), "T-3: …which goes with its record when a sign-out is heard late");
+    // (a tab that made a key, asleep through another tab's sign-out and awake again as a new host is being paired there)
+    await A.ev(`h.forget()`);
+    await T.ev(`o.pair("old", ${JSON.stringify(pairingUrl(site, H2.pairing().query))}, false)`);
+    ok(await seen(T, `o.result("old")?.ok === true`, 10_000), "T-5: a tab makes the device key", await T.ev(`o.result("old")`));
+    const eT = await T.ev(`h.epoch()`);
+    await A.ev(`h.forget()`);
+    await A.ev(`o.pair("new", ${JSON.stringify(pairingUrl(site, H.pairing().query))}, true)`);
+    ok(await seen(T, `h.epoch() > ${eT}`, 5000) && await seen(A, `t.kept().then((k) => k !== null)`, 900), "T-5: signed out in another, where a new pairing has its key and waits for its relay");
+    await new Promise((r) => setTimeout(r, 1500)); // (past the moment the first tab takes back what it wrote)
+    await A.ev(`o.free()`);
+    ok(await seen(A, `o.result("new")?.ok === true && h.records().length === 1`, 10_000) && (await A.ev(`h.open()`))?.open >= 1, "T-5: the new pairing keeps its key, and the host is reached with it", await A.ev(`h.open()`));
+    ok(A.errors.length === 0 && T.errors.length === 0, "T-3, T-5: no exceptions in either tab", [A.errors, T.errors]);
+  }
+  // ---- a tab that has no BroadcastChannel hears a sign-out too, with nothing paired to see removed
+  {
+    const T = await B.tab();
+    await T.send("Page.addScriptToEvaluateOnNewDocument", { source: "delete window.BroadcastChannel;" });
+    await go(T, site + "/agents/");
+    const A = await B.tab(); await go(A, site + "/agents/");
+    await A.ev(`localStorage.removeItem("sb-hosts-v1")`);
+    ok(await seen(T, `localStorage.getItem("sb-hosts-v1") === null`, 5000), "T-4: nothing paired");
+    await new Promise((r) => setTimeout(r, 200));
+    const e0 = await T.ev(`h.epoch()`);
+    ok((await T.ev(`typeof BroadcastChannel`)) === "undefined", "T-4: …and a tab without BroadcastChannel");
+    await A.ev(`h.forget()`);
+    ok(await seen(T, `h.epoch() > ${e0}`, 5000), "T-4: …hears a sign-out from the storage");
+    // (a word that comes twice, by the channel and by the storage, is one sign-out; the next word another)
+    const e1 = await A.ev(`h.epoch()`), hear = (w) => A.ev(`(window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-forget", newValue: ${JSON.stringify(w)} })), h.epoch())`);
+    const said = [await hear("forget 1-a"), await hear("forget 1-a"), await hear("forget 1-b")].map((e) => e - e1);
+    ok(said.join() === "1,1,2", "T-4: …a sign-out heard twice is heard once", said);
+    ok((await A.ev(`Object.keys(localStorage).filter((k) => /^sb-hosts/.test(k) && k !== "sb-hosts-preview").length`)) === 0, "T-4: …which leaves nothing there", await A.ev(`Object.keys(localStorage)`));
+  }
+  // ---- Sign out where the browser never answers a deletion: the server is asked all the same
+  {
+    signedIn = true; logoutFails = false;
+    const A = await B.tab(); await go(A, site + "/agents/"); await A.ev(`h.forget().then(() => h.resetKey())`);
+    await A.ev(`o.pair("a", ${JSON.stringify(pairingUrl(site, H.pairing().query))}, false)`);
+    ok(await seen(A, `o.result("a")?.ok === true`, 10_000) && (await A.ev(`h.open()`))?.open === 1 && await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000), "W-1: signed in, a host paired, a link to it open", await A.ev(`o.result("a")`));
+    const n = A.loads, l0 = logouts;
+    await A.ev(`o.stall()`); await signOut(A);
+    ok(await until(() => logouts === l0 + 1, 2000), "W-1: Sign out asks the server at once, though a deletion gets no answer");
+    ok(await until(() => A.loads > n, 12_000), "W-1: …and the page reloads");
+    await A.until(`window.ready === true`, 10_000);
+    ok((await A.ev(`sessionStorage.getItem("asked")`)) === JSON.stringify({ records: 0, ended: ["signed out"] }), "W-1: …the host records and the open link gone before the server was asked", await A.ev(`sessionStorage.getItem("asked")`));
+    await A.ev(`h.forget()`);
+  }
+  // ---- a sign-out while a connection or a first pairing is getting ready
+  {
+    const P = await B.tab(); await go(P, site + "/agents/");
+    await P.ev(`h.publicKey()`);
+    const rec = { id: H.keys.id, name: "lab box", key: new URLSearchParams(H.pairing().query).get("key"), port: 9, paired: 1 };
+    const c = await P.ev(`o.openThenForget(${JSON.stringify(rec)})`);
+    ok(c.sockets === 0 && c.result.failed === "signed out", "O-1: a sign-out while a connection looks up this browser's key: no socket opened", c);
+    const link = pairingUrl(site, H.pairing().query);
+    for (const [when, how] of [[0, "at once"], ["making", "as the device key is being made"]]) {
+      const r = await P.ev(`o.pairThenForget(${JSON.stringify(link)}, ${JSON.stringify(when)})`);
+      ok(r.result.ok === false && /Signed out while pairing/.test(r.result.message) && r.records === 0 && r.db === false, `O-2: a browser's first pairing, signed out ${how}: no device key made, no record`, r);
+    }
+    const left = [];
+    for (let ms = 1; ms <= 12; ms++) { const r = await P.ev(`o.pairThenForget(${JSON.stringify(link)}, ${ms})`); if (r.records || r.db) left.push({ ms, ...r }); }
+    ok(left.length === 0, "O-2: …nor signed out 1 to 12 ms in, wherever that falls", left);
+    ok(P.errors.length === 0, "O-2: no exceptions", P.errors);
+  }
+  // ---- pairing dialogs open at a sign-out in another tab: gone, whether asked about or under way
+  for (const fails of [false, true]) {
+    const say = fails ? "D-2 (the server's sign-out fails)" : "D-1";
+    signedIn = true; logoutFails = fails;
+    const n0 = H.sessions.list().devices.length;
+    const A = await B.tab(); await go(A, site + "/agents/");
+    ok(await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000), `${say}: signed in`);
+    await A.ev(`h.forget()`); await A.ev(`h.plant(${JSON.stringify({ id: H2.keys.id, name: "box two", key: "A".repeat(43), port: 9, paired: 1 })})`);
+    const T = await B.tab(); await go(T, pairingUrl(site, H.pairing().query));
+    const U = await B.tab(); await go(U, pairingUrl(site, H.pairing().query));
+    const asks = `!!document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes")`;
+    ok(await seen(T, asks, 5000) && await seen(U, asks, 5000), `${say}: two other tabs each ask about a pairing link`);
+    await U.ev(`(() => { o.holdRelay(); document.querySelector("dialog.sb-hosts-dlg .sb-yes").click(); })()`);
+    const n = A.loads, l0 = logouts;
+    await signOut(A); await settle(A, n);
+    ok(logouts === l0 + 1, `${say}: signed out in the first tab`);
+    ok(await seen(T, `!document.querySelector("dialog.sb-hosts-dlg")`, 5000), `${say}: the untouched dialog is gone, its link with it`);
+    ok(await seen(U, `!document.querySelector("dialog.sb-hosts-dlg")`, 5000), `${say}: …and the one under way`);
+    ok(/Sign out was chosen/.test(await U.ev(`document.getElementById("toast").textContent`)), `${say}: …saying why`, await U.ev(`document.getElementById("toast").textContent`));
+    // (a key whose write fell just after the sign-out is taken back a second later; a database left behind empty holds nothing)
+    await U.ev(`o.free()`); await new Promise((r) => setTimeout(r, 1500));
+    const left = await U.ev(`(async () => ({ dialogs: document.querySelectorAll("dialog").length, records: h.records().length, key: await t.kept() }))()`);
+    ok(left.dialogs === 0 && left.records === 0 && left.key === null && H.sessions.list().devices.length === n0, `${say}: …with nothing to try again, no record, no key, and the host never given the code`, left);
+    // (what the first tab shows after its reload is what is so: the account as the server has it, and no hosts)
+    const who = fails ? ".sbacct-btn" : ".sbacct-in";
+    ok(await seen(A, `!!document.querySelector("${who}")`, 5000), `${say}: the page shows the account ${fails ? "still signed in" : "signed out"}`);
+    await A.ev(`localStorage.setItem("sb-hosts-preview", "1"); window.hooksRun(); document.getElementById("sb-hosts-btn").click()`);
+    ok(await seen(A, `/isn't paired with any host/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000) && (await A.ev(`localStorage.getItem("sb-hosts-v1")`)) === null && (await A.ev(`t.kept()`)) === null, `${say}: …and no hosts, every record and the key gone`);
+    ok([A, T, U].every((x) => x.errors.length === 0), `${say}: no exceptions in any tab`, [A.errors, T.errors, U.errors]);
+  }
+  // ---- a self-hosted site's own relay: only when the site says so, and the link out of the address bar meanwhile
+  {
+    const { query, code } = H.pairing();
+    const link = (relay) => { const q = new URLSearchParams(query); q.set("relay", relay); return `${site}/agents/#${q}`; };
+    const own = `${site.replace("http:", "ws:")}/relay`;
+    const says = (body) => async () => new Response(JSON.stringify(body), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    // (the page's account menu asks the site once as the page opens: not counted. Pair takes the answer of a question
+    //  that's still open rather than ask again, so what's counted after this starts once the page has read that one)
+    const open = async (relay, read = true) => { asked.length = 0; const P = await B.tab(); await go(P, link(relay)); await P.until(`!!document.querySelector("dialog.sb-hosts-dlg[open]")`, 5000); await until(() => asked.length > 0, 5000); if (read) { await P.until(`!h.asking()`, 5000); asked.length = 0; } return P; };
+    const press = (P) => P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes").click()`);
+    const back = (P) => seen(P, `document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes").textContent === "Try again"`, 10_000);
+    // (Pair while the page's own first question is open: one answer for who is signed in, and what it says of a relay is
+    //  never taken for the answer to the question about the relay)
+    {
+      const open1 = [];
+      meAnswer = async () => { await new Promise((r) => open1.push(r)); return says({ account_id: "a", relay: "self" })(); };
+      const P = await open(own, false);
+      await press(P);
+      ok(asked.length === 1 && !(await until(() => asked.length > 1 || dialed.length > 0, 500)), "S-0: Pair while the page still asks who is signed in: that answer is waited for, not asked for twice", { asked, dialed });
+      open1[0]();
+      ok(await until(() => asked.length === 2, 5000) && !(await until(() => dialed.length > 0, 500)), "S-0: …then the site is asked about its relay, and nothing is dialed before that answer", { asked, dialed });
+      open1[1]();
+      ok(await until(() => dialed.length > 0, 5000), "S-0: …the yes: the page dials", dialed);
+      await back(P);
+      dialed.length = 0;
+    }
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    // (as the page opens, and first when Pair is pressed: who is signed in, answered at once; the next is for the relay)
+    let quick = 2;
+    meAnswer = async () => { if (quick-- <= 0) await gate; return says({ account_id: "a", relay: "self" })(); };
+    const P = await open(own);
+    await press(P);
+    ok(await until(() => asked.length === 2, 5000), "S-1: a link naming the site's own relay: the site is asked whether it serves one");
+    const w = await P.ev(`({ href: location.href, all: JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state, document.cookie]), yes: document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes").textContent })`);
+    ok(!w.href.includes(code) && !/pair=|key=/.test(w.href) && !w.all.includes(code), "S-2: while the answer is on its way, the code is neither in the address bar nor stored", w);
+    ok(w.yes === "Pairing…" && dialed.length === 0, "S-3: …no answer yet isn't a no, and nothing is dialed", { w, dialed });
+    release();
+    ok(await until(() => dialed.length > 0, 5000) && dialed.every((u) => u.startsWith(`${site}/relay/v1/connect?host=`)), "S-4: the late yes: the page dials its own origin plus /relay", dialed);
+    await back(P);
+    ok(!(await P.ev(`JSON.stringify([{ ...localStorage }, { ...sessionStorage }])`)).includes("self"), "S-5: the site's answer isn't kept in the browser");
+    for (const [what, a] of [["no field", says({ account_id: "a" })], ["another value", says({ relay: "wss://evil.example" })], ["an HTML page", async () => new Response("<h1>hi</h1>", { headers: { "content-type": "text/html", "cache-control": "no-store" } })], ["an error", async () => new Response("no", { status: 500 })]]) {
+      meAnswer = a; dialed.length = 0; asked.length = 0;
+      await press(P);
+      await until(() => asked.length === 2, 5000);
+      ok(await back(P) && asked.length === 2 && dialed.length === 0, `S-6: asked again, and the site answers with ${what}: its own origin is refused, nothing dialed`, { asked, dialed });
+    }
+    meAnswer = says({ relay: "self" }); dialed.length = 0; asked.length = 0;
+    for (const r of [own + "2", site.replace("http:", "ws:"), "wss://evil.example/relay"]) {
+      const T = await open(r);
+      await press(T);
+      ok(await back(T) && dialed.length === 0 && asked.length === 1, `S-7: another relay (${r.replace(/:\d+/, "")}) is refused, whatever the site says`, { dialed, asked });
+    }
+    // (Pair on such a link, and while the site is asked: a sign-out in another tab, or Cancel)
+    for (const how of ["a sign-out in another tab", "Cancel"]) {
+      const A = await B.tab(); await go(A, site + "/agents/"); await A.ev(`h.forget()`);
+      meAnswer = says({ relay: "self" });
+      const T = await open(own);
+      let go2, first = true; meAnswer = async () => { if (first) { first = false; return says({ relay: "self" })(); } await new Promise((r) => { go2 = r; }); return says({ relay: "self" })(); };
+      dialed.length = 0;
+      await press(T);
+      ok(await until(() => asked.length === 2 && go2, 5000), `S-9: Pair by the site's own relay, the site asked (${how})`);
+      await (how === "Cancel" ? T.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-no").click()`) : A.ev(`h.forget()`));
+      await seen(T, `!document.querySelector("dialog.sb-hosts-dlg")`, 5000);
+      go2(); await new Promise((r) => setTimeout(r, 1500));
+      const left = async () => T.ev(`(async () => ({ key: (await h.hasDeviceDb()) ? await t.kept() : null, records: h.records().length, dialogs: document.querySelectorAll("dialog").length }))()`);
+      const a = await left(); meAnswer = null;
+      const m = T.loads; await T.send("Page.reload", {}); await settle(T, m);
+      const b = await left();
+      ok(dialed.length === 0 && [a, b].every((x) => x.key === null && x.records === 0 && x.dialogs === 0) && T.errors.length === 0, `S-9: …${how}: nothing dialed, and no key or record, then or after a reload`, { a, b, dialed });
+    }
+    meAnswer = says({ relay: "self" });
+    // (Forget on a host reached by the site's own relay, and a sign-out while the site is asked)
+    {
+      const T = await B.tab(); await go(T, site + "/agents/");
+      const p = new URLSearchParams(query);
+      ok(await T.ev(`h.plant(${JSON.stringify({ id: p.get("host"), key: p.get("key"), name: "own", relay: own, paired: 1 })})`), "S-8: a host remembered by the site's own relay");
+      let let_; meAnswer = async () => { await new Promise((r) => { let_ = r; }); return says({ relay: "self" })(); };
+      await T.ev(`localStorage.setItem("sb-hosts-preview", "1"); window.hooksRun(); document.getElementById("sb-hosts-btn").click()`);
+      asked.length = 0; dialed.length = 0;
+      await T.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-forget").click()`);
+      await until(() => asked.length === 1 && let_, 5000);
+      await T.ev(`h.forget()`); let_(); await new Promise((r) => setTimeout(r, 500));
+      ok(dialed.length === 0 && !(await T.ev(`h.hasDeviceDb()`)) && (await T.ev(`h.records().length`)) === 0, "S-8: …Forget, then a sign-out while the site is asked: nothing dialed, no device key made", dialed);
+    }
+  }
+} finally {
+  await B.close();
+  server.stop(true);
+  pub.stop(true);
+  L.stop();
+  H.stop(); H2.stop();
+  relay.kill();
+  cleanup();
+}
+done();

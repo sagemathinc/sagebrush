@@ -858,6 +858,62 @@
    "new": "(self, by_weight=, weight_function=, check_weight=, solver=, verbose=, use_edge_labels=, **kwds=)",
    "reason": "Sage 10.10's order of arguments, probed: minimum_outdegree_orientation(True, lambda e: 1) takes the function as the weight function, which was silently read as the solver. use_edge_labels stays as a keyword.",
    "pr": 22914
+  },
+  {
+   "name": "matplotlib.gridspec.GridSpec.subplots",
+   "old": "(self, **kw=)",
+   "new": "(self, *, sharex=, sharey=, squeeze=, subplot_kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): keywords only, and an unknown one is a TypeError; **kw took and ignored it.",
+   "pr": 22848
+  },
+  {
+   "name": "matplotlib.gridspec.GridSpec.update",
+   "old": "(self, **kw=)",
+   "new": "(self, *, left=, bottom=, right=, top=, wspace=, hspace=)",
+   "reason": "Matplotlib's own signature (3.11.1): keywords only, and an unknown one is a TypeError; **kw took and ignored it.",
+   "pr": 22848
+  },
+  {
+   "name": "matplotlib.gridspec.GridSpecFromSubplotSpec.subplots",
+   "old": "(self, **kw=)",
+   "new": "(self, *, sharex=, sharey=, squeeze=, subplot_kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): keywords only, and an unknown one is a TypeError; **kw took and ignored it.",
+   "pr": 22848
+  },
+  {
+   "name": "matplotlib.gridspec.SubplotSpec.get_position",
+   "old": "(self, fig=)",
+   "new": "(self, figure)",
+   "reason": "Matplotlib's own signature (3.11.1): the parameter's name is figure.",
+   "pr": 22848
+  },
+  {
+   "name": "matplotlib.pyplot.Figure.add_subplot",
+   "old": "(self, nrows=, ncols=, index=, **kw=)",
+   "new": "(self, *args=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): *args, for (rows, columns, index), a three-digit number, a SubplotSpec or an Axes.",
+   "pr": 22848
+  },
+  {
+   "name": "matplotlib.pyplot.figure",
+   "old": "(num=, figsize=, dpi=, facecolor=, **kw=)",
+   "new": "(num=, figsize=, dpi=, facecolor=, *, clear=, **kw=)",
+   "reason": "clear is Matplotlib's own parameter (3.11.1); **kw took and ignored it.",
+   "pr": 22848
+  },
+  {
+   "name": "matplotlib.pyplot.subplot",
+   "old": "(nrows=, ncols=, index=, **kw=)",
+   "new": "(*args=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): *args, as for Figure.add_subplot.",
+   "pr": 22848
+  },
+  {
+   "name": "matplotlib.pyplot.subplots",
+   "old": "(nrows=, ncols=, figsize=, sharex=, sharey=, squeeze=, dpi=, facecolor=, **kw=)",
+   "new": "(nrows=, ncols=, figsize=, sharex=, sharey=, squeeze=, dpi=, facecolor=, *, width_ratios=, height_ratios=, subplot_kw=, gridspec_kw=, num=, clear=, **kw=)",
+   "reason": "width_ratios, height_ratios, subplot_kw, gridspec_kw, num and clear are Matplotlib's own keywords (3.11.1); **kw took them before.",
+   "pr": 22848
   }
  ]
 }

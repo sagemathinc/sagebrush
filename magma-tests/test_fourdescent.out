@@ -1,0 +1,5 @@
+Hyperelliptic Curve defined by y^2 = x^4 + 4*x + 4 over Rational Field
+SeqEnum 1 Crv
+[ 1, 1, 0, 2, 0, 2 ]
+Hyperelliptic Curve defined by y^2 = 1/3*x^4 + x - 1 over Rational Field
+Hyperelliptic Curve defined by y^2 = -x^4 + 1 over Rational Field

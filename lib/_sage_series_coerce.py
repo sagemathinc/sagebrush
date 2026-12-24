@@ -262,7 +262,9 @@ def common_ring(A, B, nested=False):
         return None
     if type(A).__name__ == type(B).__name__ == "IntegerModRing_":
         g = gcd(int(A.characteristic()), int(B.characteristic()))
-        return None if g == 1 else A if g == A.characteristic() else B if g == B.characteristic() else _s._sa().Zmod(g)
+        fits = [R for R in (A, B) if g == R.characteristic()]
+        # (GF(7) before Z/7, its equal as a ring)
+        return None if g == 1 else next((R for R in fits if R._is_gf), fits[0]) if fits else _s._sa().Zmod(g)
     for P, C in ((A, B), (B, A)):
         if type(P).__name__ == "FiniteField_ext" and type(C).__name__ == "IntegerModRing_":
             return P if int(C.characteristic()) % int(P.characteristic()) == 0 else None
@@ -569,3 +571,62 @@ def _far(a, b):
         return abs(x - y) > 1e-6 * (r + s)
     except (TypeError, ValueError, ArithmeticError, AttributeError, NotImplementedError):
         return False
+
+
+def from_symbolic(e, B):
+    """The symbolic expression e as an element of B, as Sage converts it: a polynomial or series
+    ring takes its own variable first and has its base convert the coefficients, so q*t in
+    QQ['t'][[q]] is t*q, and a variable that no ring on the way has is refused (a TypeError; it was
+    read as the ring's own). Over the symbolic ring every expression is a constant."""
+    if type(B).__name__ == "_SymbolicRing":
+        return B(e)
+    if _is_fraction_field(B):
+        P = B._R
+        if _s._symbolic_base(B):
+            return B(from_symbolic(e, P))
+        try:
+            return B(from_symbolic(e, P))
+        except TypeError:
+            d = e.denominator()
+            if not d._names():
+                raise
+            return B(from_symbolic(e.numerator(), P)) / B(from_symbolic(d, P))
+    series = isinstance(B, _s.SeriesRing_)
+    if not (series or _is_poly_ring(B) or type(B).__name__ == "_TowerRing"):
+        try:
+            return B(e)
+        except TypeError:
+            if e._names():
+                raise
+            return B(_s._sa().QQ(e))  # (GF(9)(SR(1/2)) goes by QQ)
+    k = B.base_ring()
+    names = _s._names(B)
+    own = type(e).__name__ == "_SeriesExpr" and series and str(e._var) == names[0] and e._at.is_trivial_zero()
+    if own and not (B._laurent and _s._symbolic_base(B)) or type(e).__name__ == "_SeriesExpr" and not _s._symbolic_base(B):
+        # (a truncated series in the ring's variable, by its coefficients and with its precision; over
+        # the symbolic ring a Laurent series ring takes it as one coefficient, as Sage does)
+        if not own:
+            raise TypeError("unable to convert %s to an element of %r" % (e, B))
+        N, cs = e._laurent()
+        if N and not B._laurent:
+            raise ValueError("cannot return dense coefficient list with negative valuation")
+        return _s.Series(B, -N, [from_symbolic(c, k) for c in cs], e._order)
+    if len(names) > 1:
+        terms = {(0,) * len(names): e}
+        if not _s._symbolic_base(B):
+            for i, name in enumerate(names):
+                terms = {m[:i] + (j,) + m[i + 1:]: c for m, a in terms.items() for j, c in enumerate(_in_powers(a, name, B))}
+        return B({m: from_symbolic(c, k) for m, c in terms.items()})
+    cs = [e] if _s._symbolic_base(B) else _in_powers(e, names[0], B)
+    cs = [from_symbolic(c, k) for c in cs]
+    return _s.Series(B, 0, cs, None) if series else B(cs)
+
+
+def _in_powers(e, name, B):
+    """The coefficients of e as a polynomial in the variable called name, a TypeError if it isn't one."""
+    if name not in e._names():
+        return [e]
+    try:
+        return e.list(name)
+    except ValueError:
+        raise TypeError("unable to convert %s to an element of %r" % (e, B)) from None
