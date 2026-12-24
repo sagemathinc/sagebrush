@@ -29,6 +29,7 @@ import * as RK from "./rk";
 import { ctrlCTakenCount, takeCtrlC } from "./interrupt";
 import { zetaArray } from "./zeta";
 import * as OD from "./odeint";
+import { hyp1f1, hyperu, status as confluent } from "./hyp1f1";
 import * as RKO from "./rkode";
 import * as SG from "./signal";
 
@@ -12454,6 +12455,29 @@ newBuiltinModule("_numpy", (m) => {
     if (!dense(x, x.dt) || x.dt.cplx || width > x.size) raise(T.TypeError, "_running_median requires a dense real array");
     const out = empty([x.size - width + 1], x.dt);
     SG.runningMedian(x.data, width, out.data);
+    return out;
+  });
+  fn("_confluent", (name: string, a: NDArray, b: NDArray, x: NDArray) => {
+    for (const col of [a, b, x]) {
+      if (!(col instanceof NDArray) || col.ndim !== 1 || !cContig(col) ||
+          (col.dt !== D.float64 && col.dt !== D.float32) || col.dt !== a.dt || col.size !== a.size) return null;
+    }
+    const out = empty(a.shape, a.dt);
+    const f = name === "hyp1f1" ? hyp1f1 : hyperu;
+    for (let i = 0; i < a.size; ++i) {
+      // One element takes from under a microsecond to some 45 milliseconds.
+      // Fifty thousand steps take a few.
+      if (confluent.slow || confluent.steps > 50000 || (i & 1023) === 1023) {
+        O.pollInterrupt();
+        confluent.slow = false;
+        confluent.steps = 0;
+      }
+      const av = a.data[a.offset + i], bv = b.data[b.offset + i], xv = x.data[x.offset + i];
+      const y = f(av, bv, xv);
+      if (Number.isNaN(y) && Number.isFinite(av) && Number.isFinite(bv) && Number.isFinite(xv) &&
+          (f === hyp1f1 || xv >= 0)) return i; // (refused: the facade names it)
+      out.data[i] = y;
+    }
     return out;
   });
   // (scipy.integrate's Runge-Kutta arithmetic, native and bit-identical to its Python loops; rk.ts, #4220)
