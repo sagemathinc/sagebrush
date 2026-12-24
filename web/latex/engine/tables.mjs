@@ -134,8 +134,8 @@ export function install(proto, { esc, Flow, CAT, isCs, catOf }) {
     //  on each side, leave; beside a column as wide as its text not known, { own: 1 })
     const em = this.fontEm?.(ctx) ?? 1, pad = (c) => (c.padL ? 0 : 0.5 * em) + (c.padR ? 0 : 0.5 * em), all = (cs, k) => cs.reduce((a, c) => a + (c.bw?.[k] || 0), 0);
     const ps = cols.filter((c) => !c.x), known = ps.every((c) => c.w && c.bw) && slots.every((s) => s.col || (s.sep === "" && !s.nodes)), padP = ps.reduce((a, c) => a + pad(c), 0);
-    const pts = (x, e = 0) => 345 * (x.line || x.own || 0) + (x.pt || 0) + 12 * ((x.em || 0) + e);
-    // (a column's part of a table W wide, exact on article's 345pt line, and the width left in it)
+    const lineW = this.textPt?.() ?? 345, pts = (x, e = 0) => lineW * (x.line || x.own || 0) + (x.pt || 0) + 12 * ((x.em || 0) + e);
+    // (a column's part of a table W wide, exact on article's 345pt line or a slide's, and the width left in it)
     const part = (c, W) => { const q = pts(c.bw, pad(c)) / pts(W); c.w = (100 * q).toFixed(2) + "%"; c.bw = { line: q * (W.line || 0), own: q * (W.own || 0), pt: q * (W.pt || 0), em: q * (W.em || 0) - pad(c) }; c.part = true; };
     // (the lengths' code asked for, so the table is the same whether or not an earlier document brought it)
     if (this.lenNames.size && !this.fontEm && cols.some((c) => c.w)) this.needLengths = true;

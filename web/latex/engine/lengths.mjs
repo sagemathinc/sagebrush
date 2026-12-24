@@ -37,7 +37,7 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
     const digits = (k) => { let s = "", dot = false; for (; ; k++) { const c = tok(k); if (c && /^\d$/.test(c)) s += c; else if (!dot && (c === "." || c === ",")) { dot = true; s += "."; } else break; } return [k, s === "" ? null : Math.min(1e6, parseFloat(s) || 0)]; };
     const value = (nm) => {
       if (nm === "\\textheight") return { page: 1 };
-      const x = LINE.test(nm) ? ctx?.boxw ?? { line: 1 } : R.lenOf(nm, ctx);
+      const x = LINE.test(nm) ? ctx?.boxw ?? { line: 1 } : R.paperLen?.(nm) ?? R.lenOf(nm, ctx);
       return x ?? (LENGTHS.has(nm.slice(1)) ? { bad: nm.slice(1), reg: true } : null);
     };
     // (each: [the index after it, its value], or null where there is none)
@@ -129,7 +129,8 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
   proto.len = function (t, ctx) {
     if (t.length > 200) return null;
     const T = t.match(/\\[A-Za-z@]+|\s+|[^]/gu) ?? [], s = this.scan((k) => (/^\s/.test(T[k] ?? "") ? " " : T[k]), ctx), e = s.expr(0, true, 1);
-    return e && s.sp(e[0]) >= T.length ? e[1] : null;
+    let k = e && s.sp(e[0]); if (e && T[k] === "\\relax") k = s.sp(k + 1);
+    return e && k >= T.length ? e[1] : null;
   };
   // (an argument's text for CSS: of a named length or a sum, its parts')
   proto.dimText = function (s, ctx, abs) {
@@ -140,12 +141,13 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
     return /^\s*[-+]?[\d.]+\s*\\(?!(?:textwidth|linewidth|columnwidth|hsize|textheight)(?![A-Za-z@]))/.test(s) ? null : cssDim(s);
   };
   // (a line's share: of the box the text is in, whose width is boxw, or pctw for a box that isn't the line (\makebox's);
-  //  boxes as wide as their text (pctw "none"), where CSS has no share, and heights: against article's 345pt)
+  //  boxes as wide as their text (pctw "none"), where CSS has no share, and heights: against article's 345pt, or a slide's text)
   //  (a box in a column whose width isn't known, beside columns as wide as their text: its part of that column, own; the
   //   outermost line's share there is against 345pt)
   proto.css = function (x, ctx, abs) {
+    const W = this.textPt?.() ?? 345;
     let line = x.line || 0, pt = x.pt || 0, em = x.em || 0; const b = ctx?.pctw ?? ctx?.boxw ?? { line: 1 }, own = x.own && b.own && !abs, q = own ? x.own / b.own : line / b.line;
-    if (own) { pt += 345 * line; line = 0; } else if ((x.own || line) && (abs || typeof b === "string" || !b.line)) { pt += 345 * (line + (x.own || 0)); line = 0; }
+    if (own) { pt += W * line; line = 0; } else if ((x.own || line) && (abs || typeof b === "string" || !b.line)) { pt += W * (line + (x.own || 0)); line = 0; }
     if (own || line) { pt -= q * (b.pt || 0); em -= q * (b.em || 0); line = q; }
     em /= this.fontEm(ctx); if (Math.abs(em) < 5e-4) em = 0;
     const lone = Math.abs(pt) < 0.005 && !em && !x.page, at = (v, m) => Math.max(-m, Math.min(m, v));
