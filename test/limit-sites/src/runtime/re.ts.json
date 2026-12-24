@@ -1,4 +1,9 @@
 {
+ "src/runtime/re.ts ::  :: const MAXGROUPS = 1073741823; // (_sre.MAXGROUPS) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own limits and error texts (_sre.MAXGROUPS, str.format's recursion depth, an unsupported format character), which match its results; nothing Sagebrush can't do is refused"
+ },
  "src/runtime/re.ts ::  :: const MAXREPEAT = 4294967295; #0": {
   "class": "coverage",
   "owner": "pyjs regex",
@@ -18,6 +23,11 @@
   "class": "coverage",
   "owner": "pyjs regex",
   "row": "src-9"
+ },
+ "src/runtime/re.ts :: octal :: if (k >= MAXGROUPS) terr(`invalid group reference ${BigInt(name)}`, n + 1); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own limits and error texts (_sre.MAXGROUPS, str.format's recursion depth, an unsupported format character), which match its results; nothing Sagebrush can't do is refused"
  },
  "src/runtime/re.ts :: split :: const n = ssize(maxsplit); #0": {
   "class": "none",
