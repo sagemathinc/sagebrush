@@ -3794,6 +3794,166 @@
    "class": "r-inexact",
    "reason": "c(1e308, 5e-324, 1, 2): R's sd() is Inf and cor(x, x) NaN; Rill's are the doubles nearest to the exact values (design/rill.md section 14, cor)",
    "sha256": "03c684d9526a18573a0d3444fffdbf2433e16b785fde8eb094ac8cb13dbeb3ae"
+  },
+  "rill-tests/group/test_6.R#ag2-by-name-na": {
+   "class": "not-implemented",
+   "reason": "aggregate() by a list with a name that is NA (B)",
+   "sha256": "5b44b73bdc0b042c722e59cd70857a6ad83a01dcdaaae7bccac1606437b52591"
+  },
+  "rill-tests/group/test_6.R#formula-by-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate() of a formula with by = (B)",
+   "sha256": "55990aa47d70cf130f27bc379c793566854076e1d7ec85de6fcfb9cc3a7a9dc2"
+  },
+  "rill-tests/group/test_6.R#drop-false-with-an-empty-group": {
+   "class": "not-implemented",
+   "reason": "aggregate(drop = FALSE) where a combination of the grouping values has no row (B)",
+   "sha256": "3e567ff28f5dbc0ab06a1ada5532bb639b39bb10aad343cf256fb248c56a0c62"
+  },
+  "rill-tests/group/test_6.R#drop-false-with-an-empty-level": {
+   "class": "not-implemented",
+   "reason": "aggregate(drop = FALSE) where a combination of the grouping values has no row (B)",
+   "sha256": "3e567ff28f5dbc0ab06a1ada5532bb639b39bb10aad343cf256fb248c56a0c62"
+  },
+  "rill-tests/group/test_6.R#dot-and-a-repeated-name-on-the-left": {
+   "class": "not-implemented",
+   "reason": "aggregate() of a formula with `.` where a column named on the left is repeated (B)",
+   "sha256": "d06869dc3f6da6e8cdf34c4df36bb7422ecaa9077ff3cdc6c7f2aa7b7f1f42c0"
+  },
+  "rill-tests/group/test_6.R#fun-identity": {
+   "class": "not-implemented",
+   "reason": "aggregate() whose FUN returns other than one value (B)",
+   "sha256": "f5599d1bb4bc92058a4ac3c132936248d038ccad5f1606e2df7e3065146b4450"
+  },
+  "rill-tests/group/test_6.R#lapply-without-its-function": {
+   "class": "internal-call",
+   "reason": "the \"Calls:\" line goes on inside R's own function, where Rill's ends at FUN; the message and header are R's (design/rill.md §14)",
+   "sha256": "e02d09e65084d09720f59446ce22511c8788e3679698d3fef2d0bcccfd6c5dbc"
+  },
+  "rill-tests/vec/test_84.R#text-after-str": {
+   "class": "not-implemented",
+   "reason": "max() or min() of a number and a string after options(digits =), str() or format(digits =): R writes the number under the options of the last print (B)",
+   "sha256": "23adf801f09372c80a7a6527bd759d9c851d0dd0127bf754463184c60b6d3613"
+  },
+  "rill-tests/vec/test_84.R#text-after-format": {
+   "class": "not-implemented",
+   "reason": "max() or min() of a number and a string after options(digits =), str() or format(digits =): R writes the number under the options of the last print (B)",
+   "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
+  },
+  "rill-tests/vec/test_84.R#text-after-options-and-paste": {
+   "class": "not-implemented",
+   "reason": "paste() after options() decides the digits (B)",
+   "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
+  },
+  "rill-tests/group/test_6.R#whose-function-modifyList": {
+   "class": "not-implemented",
+   "reason": "the error of a FUN that takes a list (B)",
+   "sha256": "f5599d1bb4bc92058a4ac3c132936248d038ccad5f1606e2df7e3065146b4450"
+  },
+  "rill-tests/group/test_6.R#whose-function-str": {
+   "class": "not-implemented",
+   "reason": "a FUN that gives NULL (B)",
+   "sha256": "6e2126c05fcb418e2c83cd7166c0501333a167a293bf827fc3521e82cd14075c"
+  },
+  "rill-tests/group/test_6.R#fun-local": {
+   "class": "not-implemented",
+   "reason": "a FUN that evaluates its argument as written (B)",
+   "sha256": "5856c721f39eab5dd92ec3bb1e1de0320e0c207ddd4a0f6a28a2113e9db9bf8d"
+  },
+  "rill-tests/group/test_6.R#fun-local-of-the-program": {
+   "class": "not-implemented",
+   "reason": "a FUN that evaluates its argument as written (B)",
+   "sha256": "5856c721f39eab5dd92ec3bb1e1de0320e0c207ddd4a0f6a28a2113e9db9bf8d"
+  },
+  "rill-tests/group/test_6.R#fun-gsub-with-another-argument": {
+   "class": "internal-call",
+   "reason": "the \"Calls:\" line goes on inside R's own function, where Rill's ends at FUN; the message and header are R's (design/rill.md §14)",
+   "sha256": "c1ca413110d1de1f0b038429eec3fe8e04eefe7ad3cb66dc82d9cf61a391a0f9"
+  },
+  "rill-tests/group/test_6.R#fun-vapply-with-another-argument": {
+   "class": "not-implemented",
+   "reason": "aggregate() with a FUN that lacks an argument besides those given (B)",
+   "sha256": "312e27400b1a8307d5d879e4eabf035ac660d02402a95f91cb58350786c04125"
+  },
+  "rill-tests/group/test_6.R#fun-evalq-with-another-argument": {
+   "class": "not-implemented",
+   "reason": "aggregate(FUN = evalq) with other arguments (B)",
+   "sha256": "157c5258ab227dd103b152ade658c311833d1dfa8be4c62999ff9d1fa3aa722a"
+  },
+  "rill-tests/group/test_6.R#fun-attr-with-another-argument": {
+   "class": "not-implemented",
+   "reason": "aggregate(FUN = attr) with other arguments (B)",
+   "sha256": "384a975af942151c7b7860ace40323d1467b5e90674b1eefdae2be6fc90b09ef"
+  },
+  "rill-tests/group/test_6.R#fun-cbind-with-another-argument": {
+   "class": "not-implemented",
+   "reason": "aggregate() whose FUN gives several values (B)",
+   "sha256": "1bb089003215f7bb4d28802dec710e2323b9e423a52a654443e6de464a2fb7e5"
+  },
+  "rill-tests/vec/test_84.R#text-after-a-cat-that-failed": {
+   "class": "not-implemented",
+   "reason": "max() of a string and a number after options() without a print (B)",
+   "sha256": "17c4d20f533f171ea1bd159dba741ed070e854b0db9d088294de5b348ab5fd1c"
+  },
+  "rill-tests/group/test_6.R#fun-merge-uncaught": {
+   "class": "internal-call",
+   "reason": "the \"Calls:\" line goes on inside R's own function, where Rill's ends at FUN; the message and header are R's (design/rill.md §14)",
+   "sha256": "9c955025447da900d0bc0a54b6f31cd384593d4ef8de6bc8aabc9e8f17cfcf87"
+  },
+  "rill-tests/vec/test_84.R#text-right-after-options-and-what-writes": {
+   "class": "not-implemented",
+   "reason": "max() of a string and a number after options() and a function that may have written a value: the digits it uses are not known (B)",
+   "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
+  },
+  "rill-tests/group/test_6.R#difftime-of-a-flag": {
+   "class": "not-implemented",
+   "reason": "difftime() of a logical vector without its second argument in aggregate() (B)",
+   "sha256": "96b50270430f71af68ec88acb2dc93e2bc82e5ed056c00651a5065d3f967c610"
+  },
+  "rill-tests/group/test_6.R#factor-without-an-argument": {
+   "class": "not-implemented",
+   "reason": "a function without all its arguments for a factor in aggregate() (B)",
+   "sha256": "a06730853c0fa24c6387ced9029ce9382d490543e86913c7e81fcca04ee55d35"
+  },
+  "rill-tests/group/test_6.R#sweep-by-a-name": {
+   "class": "not-implemented",
+   "reason": "sweep() by a name and without STATS in aggregate() (B)",
+   "sha256": "b1d52714e9576b79d1ccc1c908fc2e79370e52496b294ceb0448b864d1c32a14"
+  },
+  "rill-tests/group/test_6.R#findinterval-with-two-flags": {
+   "class": "not-implemented",
+   "reason": "findInterval() without vec and a wrong checkSorted in aggregate() (B)",
+   "sha256": "b8489addb8c0ba8b9d43f6c135c930323226a12c93c38227ce8f65141dc4f14d"
+  },
+  "rill-tests/vec/test_84.R#text-after-options-and-a-loop": {
+   "class": "not-implemented",
+   "reason": "the digits that count for max() after options() and a loop (B)",
+   "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
+  },
+  "rill-tests/vec/test_84.R#text-after-options-and-as-character": {
+   "class": "not-implemented",
+   "reason": "max() of a number and a string after options(digits =): whether the new digits count depends on what R has run since (B)",
+   "sha256": "252334a867379851f06813e10e78fc80f569b3ae6deb686a017d567ce7c2e006"
+  },
+  "rill-tests/vec/test_84.R#text-after-options-refused": {
+   "class": "not-implemented",
+   "reason": "the digits that count for max() after options(digits =) (B)",
+   "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
+  },
+  "rill-tests/vec/test_84.R#text-right-after-options": {
+   "class": "not-implemented",
+   "reason": "the digits that count for max() right after options(digits =) or (scipen =) (B)",
+   "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
+  },
+  "rill-tests/vec/test_84.R#text-after-options-and-a-function-called-twice": {
+   "class": "not-implemented",
+   "reason": "the digits that count for max() after options() and a function called twice, which R then compiles (B)",
+   "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
+  },
+  "rill-tests/vec/test_84.R#text-after-options-and-a-function-that-calls-itself": {
+   "class": "not-implemented",
+   "reason": "the scipen that counts for min() after options() and a function that calls itself (B)",
+   "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
   }
  },
  "format": 1
