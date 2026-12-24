@@ -788,6 +788,24 @@ class _SRFractions:
         # (over QQ(I) a multivariate ring in one variable can't factor yet)
         self.ring = _sa().PolynomialRing(self.field, max(len(atoms), 2), "g")
         self.gens = dict(zip([t._s for t in self.atoms], self.ring.gens()))
+        self.sums = {}
+
+    def covers(self, t):
+        """Whether the rational form t can be read with these generators."""
+        pending = [t]
+        while pending:
+            t = pending.pop()
+            op = t._op()[0]
+            if op in ("add", "mul"):
+                pending.extend(t.operands())
+            elif op == "pow" and isinstance(_sr_rational(t.operands()[1]), int):
+                pending.append(t.operands()[0])
+            elif op == "complex":
+                if not self.gaussian:
+                    return False
+            elif t._s not in self.gens and not isinstance(_sr_rational(t), (int, _F)):
+                return False
+        return True
 
     def _parts(self, c):
         """The rational coefficients of a constant c (of 1, and of I)."""
@@ -819,9 +837,12 @@ class _SRFractions:
             if c == 0 and n < 0:
                 raise ZeroDivisionError("division by zero")
             return c ** n, {p: k * n for p, k in powers.items()}
-        values = [self.value(u) for u in t.operands()]
         if op == "add":
-            return self._sum(values, reduced)
+            key = t._s, reduced
+            if key not in self.sums:
+                self.sums[key] = self._sum([self.value(u) for u in t.operands()], reduced)
+            return self.sums[key]
+        values = [self.value(u) for u in t.operands()]
         c, powers = self.number(1), {}
         for d, other in values:
             c *= d
@@ -849,7 +870,9 @@ class _SRFractions:
         powers = dict(least)
         if reduced:
             total, content = self._normalized(total)
-            for p, n in [] if total.is_constant() else total.factor():
+            degree = max(sum(e) for e in total.dict())
+            # (a polynomial of degree 1 is irreducible)
+            for p, n in [(total, 1)][:degree] if degree < 2 else total.factor():
                 p, u = self._normalized(p)
                 powers[p] = powers.get(p, 0) + n
             # (the product of the normalized factors is normalized)
@@ -893,23 +916,102 @@ class _SRFractions:
         return d
 
 
-def _sr_associated(a, b, integral=False):
-    """Whether a/b is a constant in QQ or QQ(I) (an integer if integral)."""
+def _sr_ratio(a, b, known=None):
+    """The rational coefficients of a/b (of 1, and of I) if it is a constant
+    in QQ or QQ(I), else None.
+
+    known: (fractions, replace), to use the factors already found there."""
+    t = fractions = None
+    if known is not None:
+        t = (a / b).subs(known[1])
+        if known[0].covers(t):
+            fractions = known[0]
+    if fractions is None:
+        t = _sr_rational_form(a / b)[0]
+        fractions = _SRFractions([t])
+    c, powers = fractions.value(t)
+    return None if powers else fractions._parts(c)
+
+
+def _sr_associated(a, b, integral=False, known=None, strict=False):
+    """Whether a/b is a constant in QQ or QQ(I). If integral, one that is
+    rational, or rational times I, is also an integer (times I); if strict,
+    every constant is one with integer parts."""
     if a._s == b._s:
         return True
-    t = _sr_rational_form(a / b)[0]
-    fractions = _SRFractions([t])
-    c, powers = fractions.value(t)
-    return not powers and (not integral or all(q.denominator == 1 for q in fractions._parts(c)))
+    parts = _sr_ratio(a, b, known)
+    if parts is None or not integral:
+        return parts is not None
+    if len(parts) == 2 and all(parts) and not strict:
+        return True
+    return all(q.denominator == 1 for q in parts)
 
 
-def _sr_written_denominator(x, den):
+def _sr_constants(x):
+    """(whether I occurs in x, whether a root of a number does)"""
+    gaussian = root = False
+    pending = [x]
+    while pending:
+        t = pending.pop()
+        op = t._op()[0]
+        if op == "complex":
+            gaussian = True
+        elif op in ("add", "mul", "pow"):
+            pending.extend(t.operands())
+            if op == "pow" and not t.variables():
+                root = True
+    return gaussian, root
+
+
+def _sr_coefficients(x):
+    """The numbers (re, im) in front of the terms of the expanded x."""
+    x = x.expand()
+    out = []
+    for t in x.operands() if x._op()[0] == "add" else [x]:
+        c = _F(1), _F(0)
+        for u in t.operands() if t._op()[0] == "mul" else [t]:
+            q = _sr_rational(u)
+            if isinstance(q, (int, _F)):
+                c = c[0] * q, c[1] * q
+            elif u._op()[0] == "complex":
+                a, b = _F(_sr_rational(u.real_part())), _F(_sr_rational(u.imag_part()))
+                c = c[0] * a - c[1] * b, c[0] * b + c[1] * a
+        out.append(c)
+    return out
+
+
+def _sr_written_denominator(x, den, roots=False):
     """The denominator den of x in the form that Sage prints when the terms
-    of x have polynomial denominators. The caller compares the values."""
+    of x have polynomial denominators. The caller compares the values.
+
+    roots: whether a root occurs in any of several entries. The factors with
+    I that are kept as written could then not be compared between entries."""
     fraction, restore = _sr_rational_form(x)
+    gaussian, root = _sr_constants(x)
+    gaussian = gaussian and not roots
     factored = fraction.factor().denominator()
-    if _sr_associated(factored.subs(restore), den, integral=True):
+    if _sr_associated(factored.subs(restore), den, integral=True, strict=roots):
         den = factored
+    elif (gaussian or root) and den._op()[0] == "add":
+        # A sum inside a power or product, such as 1/(sqrt(2)/x - 1).
+        simplified = fraction.simplify_rational()
+        factored = simplified.factor().denominator()
+        if factored._op()[0] == "add" and str(factored).startswith("-"):
+            factored = (-factored).expand()  # x - 1, not -x + 1
+        ratio = _sr_ratio(factored.subs(restore), den)
+        if ratio in ([1], [-1], [1, 0], [-1, 0]):
+            den = factored
+        elif gaussian and ratio is not None:
+            # I cancels if it is in every term of the numerator and of the
+            # denominator, and so does a common integer, but not against a
+            # numerator of one term if the denominator has an I.
+            above, below = _sr_coefficients(simplified.numerator()), _sr_coefficients(factored)
+            if any(re for re, im in above + below):
+                parts = [q for c in above + below for q in c]
+                n = _math.gcd(*[q.numerator for q in parts]) if all(q.denominator == 1 for q in parts) else 1
+                if n > 1 and (len(above) > 1 or not any(im for re, im in below)):
+                    factored = (factored / n).expand()
+                den = factored
     # Keep a common denominator in its original form, e.g. x^2 - 1.
     if fraction._op()[0] == "add":
         raw = _sa().SR(1)
@@ -917,7 +1019,7 @@ def _sr_written_denominator(x, den):
             raw = _sr_lcm(raw, term.denominator(), entry=True)
         scale = _sr_rational((raw / den).factor())
         if isinstance(scale, (int, _F)):
-            if scale == 1:
+            if scale == 1 or scale == -1 and gaussian:
                 den = raw
             else:
                 if raw._op()[0] == "add":
@@ -927,6 +1029,8 @@ def _sr_written_denominator(x, den):
                     numerator = (fraction * raw).factor().expand()
                     if numerator._op()[0] == "add" and raw._op()[0] != "add":
                         den = raw
+        elif gaussian and _sr_associated(raw.subs(restore), den.subs(restore), integral=True):
+            den = raw  # (they differ by a factor with I)
     else:
         raw = fraction.denominator()
         if raw._s != den._s and raw._op()[0] == "add":
@@ -941,16 +1045,40 @@ def _sr_written_denominator(x, den):
     return den.subs(restore)
 
 
-def _sr_den_factors(d):
-    """Integer content and powers of the irreducible factors of d."""
+def _sr_den_factors(d, known=None):
+    """Integer content and powers of the irreducible factors of d.
+
+    known: a dict to keep the factors of each part of a product, which is
+    factored part by part: together they were expanded, 2^n terms for n."""
     form, restore = _sr_rational_form(d)
-    f = form.factor()
+    parts = [form]
+    if form._op()[0] == "mul" and not any(_sr_constants(form)):
+        parts = form.operands()
+    known = {} if known is None else known
     content, powers = 1, {}
+    for part in parts:
+        key = part.subs(restore)._s
+        if key not in known:
+            known[key] = _sr_factors(part, restore)
+        n, factors = known[key]
+        content *= n
+        for t, k in factors.items():
+            powers[t] = powers.get(t, 0) + k
+    if content.denominator == 1:
+        content = int(content)
+    else:
+        content, powers = 1, {_sa().SR(_sa().QQ(content)): 1, **powers}
+    return content, powers, {restore.get(v, v) for v in form.variables()}
+
+
+def _sr_factors(form, restore):
+    f = form.factor()
+    content, powers = _F(1), {}
     for t in f.operands() if f._op()[0] == "mul" else [f]:
         t = t.subs(restore)
         n = _sr_rational(t)
-        if isinstance(n, int):
-            content = n
+        if isinstance(n, (int, _F)):
+            content = _F(n)
             continue
         if t._op()[0] == "pow":
             base, p = t.operands()
@@ -959,7 +1087,7 @@ def _sr_den_factors(d):
                 powers[base] = exponent
                 continue
         powers[t] = 1
-    return content, powers, {restore.get(v, v) for v in form.variables()}
+    return content, powers
 
 
 def _sr_sum_content(d, factors, shared, common, entry, initial=None):
@@ -998,15 +1126,15 @@ def _sr_sum_content(d, factors, shared, common, entry, initial=None):
     return abs(c) if isinstance(c, int) and c else common
 
 
-def _sr_lcm(d, den, entry=False, initial=None):
+def _sr_lcm(d, den, entry=False, initial=None, known=None):
     """Combine denominators, using polynomial cofactors within a sum."""
     one = _sa().SR(1)
     if d._s == one._s:
         return den
     if den._s == one._s or d._s == den._s:
         return d
-    a, left, vars_d = _sr_den_factors(d)
-    b, right, vars_den = _sr_den_factors(den)
+    a, left, vars_d = _sr_den_factors(d, known)
+    b, right, vars_den = _sr_den_factors(den, known)
     # An integer does not divide a sum in the symbolic gcd, even when
     # it divides every coefficient. Two sums in the same variables can
     # share content, and proportional sums keep the latter representative.
@@ -1119,18 +1247,26 @@ def common_denominator(entries):
     one = d = _sa().SR(1)
     initial = None
     content, powers = 1, {}
+    known, parts = {}, {}
+    several = roots and len({x._s for x in entries}) > 1
+    values = fractions, dict(replace)
     for x, form in zip(entries, forms):
-        n, factors = value = fractions.denominator(form)
-        den = fractions.expression(value, restore)
-        written = _sr_written_denominator(x, den) if factors else den
-        if _sr_associated(written, den, integral=True):
-            den = written
+        if x._s not in known:
+            n, factors = value = fractions.denominator(form)
+            den = fractions.expression(value, restore)
+            written = _sr_written_denominator(x, den, several) if factors else den
+            if _sr_associated(written, den, integral=True, known=values, strict=several):
+                den = written
+            known[x._s] = n, factors, den
+        n, factors, den = known[x._s]
         content = _math.lcm(content, n)
         for p, k in factors.items():
             powers[p] = max(k, powers.get(p, 0))
-        written = _sr_lcm(d, den, initial=initial)
+        written = _sr_lcm(d, den, initial=initial, known=parts)
         least = fractions.expression((content, powers), restore)
-        d = written if roots or _sr_associated(written, least) else least
+        d = written if roots or _sr_associated(written, least, known=values) else least
         if initial is None and d._s != one._s:
             initial = d
+    if fractions.gaussian and not roots and d._op()[0] == "mul" and str(d).startswith("-"):
+        d = -d
     return d
