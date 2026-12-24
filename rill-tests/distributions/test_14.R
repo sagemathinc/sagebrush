@@ -14,11 +14,17 @@ qexp(c(-744, -745, -746, -800), 1, log.p = TRUE); qexp(-1000, 1e-30, log.p = TRU
 sprintf("%.17g", dexp(c(7.4e-298, 7.6e-298), 1e300))
 #-- d14-dexp-normal
 dexp(c(1e-298, 6.9e-298), 1e300); dexp(1, c(700, 800))
+#-- d14-dexp-overflow
+# (rate x is past the doubles, or its error would be)
+dexp(c(1e200, 0.5, 1e160, 1e-200, 1e308), c(1e200, 2, 1e165, 1e200, 1e308)); dexp(1e200, 1e200, log = TRUE)
 #-- d14-dexp-least-rate
 dexp(1, 5e-324); dexp(1, 1e-300)
 #-- d14-dexp-log
 # (rate x is near log(rate))
 sprintf("%.17g", dexp(c(0.34, 0.14531800680373108), c(1.48, 1.1885380511944255), log = TRUE))
+#-- d14-dexp-log-one
+# (rate next to 1 and x next to the zero: about the cube of rate - 1 in the first)
+sprintf("%.17g", dexp(c(2.2204460492503123e-16, 2^-30), 1 + c(2^-52, 2^-30), log = TRUE))
 #-- d14-dexp-log-apart
 dexp(c(0.01, 3), 1.48, log = TRUE); dexp(2, 0.5, log = TRUE)
 #-- d14-qunif-far

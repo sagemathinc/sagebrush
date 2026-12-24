@@ -1788,7 +1788,7 @@
   "rill-tests/distributions/test_14.R#d14-dexp-log": {
    "class": "r-inexact",
    "reason": "exact -0.111157912223976347 and 8.04284576736393003e-6 (mpmath): R's second is 5e-11 of its size off",
-   "sha256": "5b32e36eec86e0b0cd76270815984b365b1c94e279d7c66fccc76c7e57f142f3"
+   "sha256": "ca6616911a1da7ea0a1d0f6e286baafe7e4dc56e1f1fb1237a2d229d670c0fff"
   },
   "rill-tests/distributions/test_14.R#d14-qunif-far": {
    "class": "r-inexact",
@@ -1804,6 +1804,11 @@
    "class": "r-inexact",
    "reason": "exact 3.39933353027997462e-135 (mpmath); R gives 0",
    "sha256": "e06bbaf3514997dae00573b31c34e3ab8bc183fd293346c4a460ac174045fff2"
+  },
+  "rill-tests/distributions/test_14.R#d14-dexp-log-one": {
+   "class": "r-inexact",
+   "reason": "exact 2.00706811296523272e-47 and -1.3010426067133408e-18 (mpmath); R gives 7.3955709864469857e-32 and -4.3368086899420177e-19",
+   "sha256": "ff1976bdafb6647038f3da7e8baf9b7d2153b8600d2fff0f529cbecc65eabd97"
   }
  },
  "format": 1
