@@ -1,0 +1,289 @@
+{
+ "cases": [
+  {
+   "id": "boxplot-numbers-1-to-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 3 3 3 3 3 | 3 3 | 1 |  \n2 1.5 1.5 2.25 3 3 | 0.5741569 3.925843 | 2 |  \n3 1.5 2.25 3 5.5 8 | 0.03530637 5.964694 | 3 |  \n4 1.5 1.75 2.5 5.5 8 | -0.4625 5.4625 | 4 |  \n5 1.5 2 3 8 9.25 | -1.239585 7.239585 | 5 |  \n6 1.5 2 3.5 8 9.25 | -0.3701938 7.370194 | 6 |  \n7 1.5 2.5 4 7.5 9.25 | 1.014081 6.985919 | 7 |  \n8 1.5 2.5 5.5 8.625 9.25 | 2.078487 8.921513 | 8 | 30 \n9 -6 2 4 8 9.25 | 0.84 7.16 | 9 | 30 \n"
+  },
+  {
+   "id": "boxplot-numbers-ties",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 1 1 1 1 | 1 1 |  \n1 1 1.5 2 2 | 0.71 2.29 |  \n5 5 5 5 5 | 5 5 | 0 9 \n3 3 3 3 3 | 3 3 |  \n1 2 3 3 3 | 2.402816 3.597184 | 10 \n"
+  },
+  {
+   "id": "boxplot-numbers-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 2 3 3.5 4 | 1.63168 4.36832 | 3 |  \n2 2 3.5 5 5 | 0.1483139 6.851686 | 2 |  \nNA NA NA NA NA | NA NA | 0 |  \n"
+  },
+  {
+   "id": "boxplot-numbers-inf",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 1.5 2.5 Inf Inf | -Inf Inf | 4 |  \n1 1 2 3 4 | 0.586805 3.413195 | 5 | -Inf \n-Inf -Inf 1.5 Inf Inf | -Inf Inf | 4 |  \n"
+  },
+  {
+   "id": "boxplot-numbers-range",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0 1 3.5 6 8.5 30 | 3.61806 8.38194 |  \n0.5 1 3.5 6 8.5 9 | 3.61806 8.38194 | 14 30 \n1 1 3.5 6 8.5 9 | 3.61806 8.38194 | 14 30 \n1.4 1 3.5 6 8.5 14 | 3.61806 8.38194 | 30 \n1.5 1 3.5 6 8.5 14 | 3.61806 8.38194 | 30 \n1.6 1 3.5 6 8.5 14 | 3.61806 8.38194 | 30 \n4 1 3.5 6 8.5 14 | 3.61806 8.38194 | 30 \n"
+  },
+  {
+   "id": "boxplot-numbers-default-range",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 3 5 7 12.0001 |  \n0 1 3 6.995 9.99 0 1 3 7.005 10.01 |  \n0 2 3 4 7 0 2 3 4 4 | 7.0001 \n"
+  },
+  {
+   "id": "boxplot-numbers-empty",
+   "status": 1,
+   "stderr": "Error in boxplot.default(a = 1:3, b = numeric(0), plot = FALSE) : \n  argument \"x\" is missing, with no default\nCalls: boxplot -> boxplot.default\nExecution halted\n",
+   "stdout": "$stats\n     [,1]\n[1,]   NA\n[2,]   NA\n[3,]   NA\n[4,]   NA\n[5,]   NA\n\n$n\n[1] 0\n\n$conf\n     [,1]\n[1,]   NA\n[2,]   NA\n\n$out\nnumeric(0)\n\n$group\nnumeric(0)\n\n$names\n[1] \"1\"\n\n"
+  },
+  {
+   "id": "box-default-range",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n[1] 7.0000001\n"
+  },
+  {
+   "id": "box-largest-integer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1073741823\n"
+  },
+  {
+   "id": "box-largest-double",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8.98846567431158e+307\n"
+  },
+  {
+   "id": "boxplot-formula-data-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'data' must be a data.frame, environment, or list \nerror: 'data' must be a data.frame, environment, or list \nerror: 'data' must be a data.frame, environment, or list \n"
+  },
+  {
+   "id": "plot-formula-caller-subset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.84 6.16 1.84 6.16\n"
+  },
+  {
+   "id": "plot-formula-assign-in-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -0.24  6.24 -0.36  9.36\n"
+  },
+  {
+   "id": "boxplot-formula-variable-kind",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid type (closure) for variable 'mean' \nerror: invalid type (list) for variable 'l' \nerror: invalid type (builtin) for variable 'sum' \nerror: invalid type (NULL) for variable 'n' \n"
+  },
+  {
+   "id": "formula-lengths-differ",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: variable lengths differ (found for 'g') \nerror: variable lengths differ (found for 'g') \n"
+  },
+  {
+   "id": "formula-lengths-differ-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: variable lengths differ (found for 'factor(g)') \nerror: variable lengths differ (found for 'factor(`a b`)') \n"
+  },
+  {
+   "id": "boxplot-subset-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2\n"
+  },
+  {
+   "id": "boxplot-subset-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid subscript type 'list' \n"
+  },
+  {
+   "id": "boxplot-subset-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid subscript type 'complex' \n"
+  },
+  {
+   "id": "boxplot-subset-mixed-signs",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: only 0's may be mixed with negative subscripts \n"
+  },
+  {
+   "id": "boxplot-subset-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0 2 | NA 2.5 \n1 1 | 2 1 \n2 1 | 5 4 \n0 2 | NA 2.5 \n0 3 | NA 1 \n2 2 | 2 1 \n6 6 | 5 2.5 \n0 0 | NA NA \n"
+  },
+  {
+   "id": "plot-subset-missing-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.88 4.12 3.96 5.04\n"
+  },
+  {
+   "id": "plot-subset-other-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.568  1.432 -0.400 10.400\n[1]  0.568  1.432 -0.400 10.400\n[1]  0.568  1.432 -0.400 10.400\n[1]  0.568  1.432 -1.080  1.080\n"
+  },
+  {
+   "id": "boxplot-formula-outlier-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": " t \n50 \n"
+  },
+  {
+   "id": "boxplot-formula-group-nan",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] \"1\"\n"
+  },
+  {
+   "id": "boxplot-argument-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "subset xlab ylab main [1] 2 2\n"
+  },
+  {
+   "id": "plot-argument-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "main ylab subset "
+  },
+  {
+   "id": "points-x-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x col x col x col "
+  },
+  {
+   "id": "boxplot-formula-given-as-x",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'formula' missing or incorrect \n"
+  },
+  {
+   "id": "boxplot-formula-incorrect",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'formula' missing or incorrect \nerror: 'formula' missing or incorrect \n"
+  },
+  {
+   "id": "boxplot-formula-by-name-beside-x",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "boxplot-formula-beside-another",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.5 3.5\n"
+  },
+  {
+   "id": "boxplot-pars-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.42 2.58 0.80 6.20\n"
+  },
+  {
+   "id": "boxplot-pars-null-given",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.46 1.54 0.92 3.08\n"
+  },
+  {
+   "id": "plot-factor-lengths",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: variable lengths differ (found for 'x') \n"
+  },
+  {
+   "id": "plot-factor-legend-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n"
+  },
+  {
+   "id": "plot-subset-not-given",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  40.68 346.32   9.46  34.84\n[1]  0.38  3.62  9.46 34.84\n[1] 0.380 3.620 4.156 8.044\n"
+  },
+  {
+   "id": "plot-subset-default-not-given",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.88  4.12 -0.96 51.96\n[1]  0.88  4.12 -0.96 51.96\n[1]  0.88  4.12 -0.96 51.96\n[1]  0.88  4.12 -0.96 51.96\n[1] 0.96 2.04 0.96 2.04\n"
+  },
+  {
+   "id": "plot-subset-not-given-stops",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: argument \"keep\" is missing, with no default \nerror: argument \"keep\" is missing, with no default \nerror: argument \"keep\" is missing, with no default \nerror: argument \"keep\" is missing, with no default \nerror: argument \"keep\" is missing, with no default \n"
+  },
+  {
+   "id": "plot-callback-subset-in-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1.92  4.08  0.08 51.92\n"
+  },
+  {
+   "id": "colour-number-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.46 1.54 0.88 4.12\nerror: invalid color name '-1' \nerror: invalid color name ' 2' \n"
+  },
+  {
+   "id": "boxplot-formula-error-header",
+   "status": 1,
+   "stderr": "Error: object 'nosuch' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-formula-error-header",
+   "status": 1,
+   "stderr": "Error: object 'nosuch' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-subset-default-names-itself",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.88  4.12 -0.96 51.96\n[1] 0.96 2.04 0.96 2.04\n[1]  0.88  4.12 -0.96 51.96\n[1] 0.96 2.04 0.96 2.04\n[1]  0.88  4.12 -0.96 51.96\n"
+  },
+  {
+   "id": "plot-subset-default-passed-on",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.88  4.12 -0.96 51.96\n[1]  0.88  4.12 -0.96 51.96\n[1] 0.96 2.04 0.96 2.04\n[1]  0.88  4.12 -0.96 51.96\n[1] 0.96 2.04 0.96 2.04\n[1]  0.88  4.12 -0.96 51.96\n[1] 0.96 2.04 0.96 2.04\n"
+  },
+  {
+   "id": "plot-subset-default-stops",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: promise already under evaluation: recursive default argument reference or earlier problems? \nerror: promise already under evaluation: recursive default argument reference or earlier problems? \nerror: promise already under evaluation: recursive default argument reference or earlier problems? \nerror: promise already under evaluation: recursive default argument reference or earlier problems? \nerror: promise already under evaluation: recursive default argument reference or earlier problems? \n"
+  },
+  {
+   "id": "plot-subset-outer-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.96 2.04 0.96 2.04\nerror: the ... list contains fewer than 1 element \n"
+  }
+ ],
+ "file": "rill-tests/graphics/test_12.R",
+ "format": "rill-out",
+ "v": 1
+}
