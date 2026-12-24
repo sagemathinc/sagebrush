@@ -282,3 +282,13 @@ for a in (3.0, -2.5, RDF(3), CC(3), CC(1, 2), RealField(100)(3), 0.0):
     for name, w in (("AA(7)", AA(7)), ("QuadraticField(2)(7)", QuadraticField(2)(7)), ("RR(1)", RR(1)), ("7", 7)):
         for k in (0, 1, 2):
             refuse("power_mod of %s, exponent %s, modulo %s" % (a, k, name), lambda: power_mod(a, k, w))
+# p-adic numbers: the digits below the valuation of the modulus. (Other numbers with a field of their own: refused, or a unit.)
+for a in (Zp(7)(3), Zp(7)(7), Zp(5)(2), Qp(5)(3), Qp(5)(1/5)):
+    for name, w in (("7", 7), ("1", 1), ("-7", -7), ("49", 49), ("7/1", 7/1), ("1/1", 1/1), ("Zp(7)(7)", Zp(7)(7)), ("Qp(5)(7)", Qp(5)(7))):
+        refuse("powers of %s in %s modulo %s" % (a, a.parent(), name), lambda: [power_mod(a, k, w) for k in (0, 1, 5)])
+for a in (Zp(7)(3), QQbar(3), RDF(4), CC(4)):
+    for name, w in (("7", 7), ("1", 1), ("7/1", 7/1), ("7/2", 7/2), ("I", I)):
+        refuse("the inverse of %s in %s modulo %s" % (a, a.parent(), name), lambda: inverse_mod(a, w))
+for w in (Zp(7)(7), Qp(5)(7), AA(7), QQbar(7)):
+    refuse("powers of integers and fractions modulo %s in %s" % (w, w.parent()), lambda: [power_mod(3, k, w) for k in (0, 1, 2)])
+    refuse("a negative power of 3.0 modulo %s in %s" % (w, w.parent()), lambda: power_mod(3.0, -2, w))

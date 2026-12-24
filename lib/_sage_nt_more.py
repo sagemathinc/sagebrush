@@ -264,6 +264,28 @@ def _is_padic(a):
     return type(a).__name__.startswith("pAdic")
 
 
+def _padic_power_mod(a, k, m):
+    # The digits of a^k below the valuation of m, a rational or p-adic number.
+    if k == -1 and isinstance(m, _Fraction) and m != 1:
+        return ~a
+    if isinstance(m, _Fraction):
+        a = a.parent().fraction_field()(a)
+    m = m if _is_padic(m) else a.parent()(m)
+    if m == 1:
+        return a.parent()(0)
+    if k < 0:
+        raise TypeError("power_mod: a negative exponent for %s modulo %s" % (a, m))
+    b = a % m
+    r = b.parent()(1)
+    while k:
+        if k & 1:
+            r = r * b % m
+        k >>= 1
+        if k:
+            b = b * b % m
+    return r
+
+
 def _own_pow(a):
     # numbers whose own pow(a, k, m) answers: p-adic, algebraic and complex ones, and RDF
     return (type(a).__name__ in _COMPLEX or _real_kind(a) == "rdf" or __import__("_sage_real")._is_algebraic(a) or _is_padic(a))
@@ -272,6 +294,14 @@ def _own_pow(a):
 def _inverse_mod_general(a, m):
     # inverse_mod beyond a pair of ints with a nonzero modulus.
     if _own_pow(a):
+        if _is_modulus_one(m):
+            return a.parent()(1)
+        if type(a).__name__ not in _COMPLEX and not _is_padic(a) and a and m and (
+                isinstance(m, _Fraction) or type(m).__name__ == "NumberFieldElement"
+                or isinstance(m, _Expr) and m._op()[0] == "complex"):
+            return a.parent()(1) / a
+        if isinstance(m, int) or _is_padic(a) and _is_padic(m):
+            _no_parent(a, m)
         return pow(a, -1, m)
     if isinstance(a, _Expr):
         return pow(a, -1, m)   # (as before, a TypeError)
@@ -367,7 +397,11 @@ def power_mod(a, k, m):
         raise TypeError("power_mod: unsupported base of type %s" % type(a).__name__)
     if not m:
         raise ZeroDivisionError("modulus must be nonzero")
-    if _own_pow(a) and type(a).__name__ not in _COMPLEX and _real_kind(a) != "rdf" or _is_padic(m):
+    if _is_padic(a) and (isinstance(m, (int, _Fraction)) or _is_padic(m)):
+        return _padic_power_mod(a, k, m)
+    if isinstance(a, int) and _is_padic(m):
+        return _padic_power_mod(m.parent()(a), k, m)
+    if _own_pow(a) and type(a).__name__ not in _COMPLEX and _real_kind(a) != "rdf" or _is_padic(m) and isinstance(a, _Fraction):
         return pow(a, k, m)
     k = _proved_integer(k)
     if isinstance(m, IntegerMod) and isinstance(a, int):
