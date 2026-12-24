@@ -418,3 +418,11 @@ SR Laurent truncated [1 + (t)*q + (1/2*t^2)*q^2 + (1/6*t^3)*q^3 + Order(q^4), 0,
 SR[t] times truncated [0, 1 + (t)*q + (1/2*t^2)*q^2 + (1/6*t^3)*q^3 + Order(q^4), 0]
 SR[t] times truncated [0, 1 + (t)*q + (1/2*t^2)*q^2 + (1/6*t^3)*q^3 + Order(q^4), 0]
 SR[t] Laurent truncated [1 + (t)*q + (1/2*t^2)*q^2 + (1/6*t^3)*q^3 + Order(q^4), 0, 0]
+QQ negative powers ValueError
+QQ[t] negative powers ValueError
+SR negative powers ValueError
+SR[t] negative powers ValueError
+SR[t,u] negative powers ValueError
+SR[[t]] negative powers ValueError
+SR(t) negative powers ValueError
+QQ Laurent negative powers q^-1 + q + O(q^3)

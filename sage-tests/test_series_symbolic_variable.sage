@@ -114,3 +114,9 @@ for name, B in (("SR", SR), ("SR[t]", SR['t'])):
         g = ring(B, 'q').gen()
         check(name + " times truncated", lambda: [(g*s)[i] for i in range(3)])
     check(name + " Laurent truncated", lambda: [LaurentSeriesRing(B, 'q')(s)[i] for i in range(3)])
+
+# with negative powers it is no power series
+s = (1/Q + Q).series(Q, 3)
+for name, B in (("QQ", QQ), ("QQ[t]", QQ['t']), ("SR", SR), ("SR[t]", SR['t']), ("SR[t,u]", SR['t,u']), ("SR[[t]]", PowerSeriesRing(SR, 't')), ("SR(t)", Frac(SR['t']))):
+    check(name + " negative powers", lambda: PowerSeriesRing(B, 'q')(s).list())
+check("QQ Laurent negative powers", lambda: LaurentSeriesRing(QQ, 'q')(s))

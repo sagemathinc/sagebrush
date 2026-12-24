@@ -602,15 +602,13 @@ def from_symbolic(e, B):
     own = type(e).__name__ == "_SeriesExpr" and series and str(e._var) == names[0] and e._at.is_trivial_zero()
     if own and not (B._laurent and _s._symbolic_base(B)) or type(e).__name__ == "_SeriesExpr" and not _s._symbolic_base(B):
         # (a truncated series in the ring's variable, by its coefficients and with its precision; over
-        # the symbolic ring a Laurent series ring takes it as one coefficient, and so does a power
-        # series ring one with negative powers, as in Sage)
+        # the symbolic ring a Laurent series ring takes it as one coefficient, as Sage does)
         if not own:
             raise TypeError("unable to convert %s to an element of %r" % (e, B))
         N, cs = e._laurent()
-        if not N or B._laurent:
-            return _s.Series(B, -N, [from_symbolic(c, k) for c in cs], e._order)
-        if not _s._symbolic_base(B):
-            raise TypeError("self is not a power series")
+        if N and not B._laurent:
+            raise ValueError("cannot return dense coefficient list with negative valuation")
+        return _s.Series(B, -N, [from_symbolic(c, k) for c in cs], e._order)
     if len(names) > 1:
         terms = {(0,) * len(names): e}
         if not _s._symbolic_base(B):
