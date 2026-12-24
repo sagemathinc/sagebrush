@@ -9,8 +9,8 @@ called first, for a class R gives a value itself too (coef.list, residuals.lm).
 """
 
 from .args import Closure, match
-from .eval import Callback, LazyArg, NotSupported, RError, _condition, _DefaultCall, force_arg
-from .values import MISSING, NULL, RBuiltin, REnv, RList, RVector
+from .eval import Callback, LazyArg, NotSupported, RError, _condition, _DefaultCall, _Promise, force_arg
+from .values import MISSING, NULL, RBuiltin, RClosure, REnv, RList, RVector
 
 # the classes R 4.5.3 has a method of its own for, by generic (their names as .S3methods() lists them); Rill has lm's
 # alone, and an lm's coefficients and fitted values are any object's (help(coef): "for the default (used for lm, etc)")
@@ -36,11 +36,10 @@ def _component(sess, obj, name, call):
     "mp-two-longer")."""
     from .access import dollar
     from .lists import _match_name, names_of
-    from .values import Lang, sym, user_marked
-    if user_marked(obj):
-        from .s3 import _users
-        if _users(sess, "$", obj) is not None:
-            raise NotSupported("the parts of an object with a method for $ of the user's own")
+    from .values import Lang, sym
+    if getattr(obj, "attrs", None) and "class" in obj.attrs:
+        # (`$` looks only at a class that was given, and then at $.default: "mp3-dollar-list", "mp3-dollar-default-refused")
+        _no_method(sess, "$", obj, default=True)
     if isinstance(obj, RList) and "row.names" not in (obj.attrs or {}):
         names = names_of(obj)
         at = None if names is None else _match_name(names.data, name, False)
@@ -67,13 +66,18 @@ def _plain(v, what):
 
 # ---------------------------------------------------------------- the rows na.exclude dropped
 
-def _no_method(sess, generic, v, last):
-    """Refuse a method of the user's for one of v's classes before the class last, whose method is R's own."""
-    from .s3 import dispatch_class, find_method
-    for c in dispatch_class(v):
+def _no_method(sess, generic, v, last=None, default=False):
+    """Refuse a method of the user's for one of v's classes before the class last, whose method is R's own.  R's own
+    functions find it only where it is bound in the global environment: not in the function that called coef() or around
+    it, nor in what is attached ("mp3-naresid-local", "mp3-naresid-global-refused", "mp3-naresid-attached")."""
+    from .s3 import dispatch_class
+    for c in dispatch_class(v) + ["default"] * default:
         if c == last:
             return
-        if find_method(sess, "%s.%s" % (generic, c), sess.frame) is not None:
+        f = sess._binding("%s.%s" % (generic, c), None)[0]
+        if isinstance(f, _Promise):
+            f = sess.evaluate(f)
+        if isinstance(f, (RClosure, RBuiltin)):
             raise NotSupported("the method %s.%s() of the user's own" % (generic, c))
 
 
@@ -222,17 +226,31 @@ _DEFAULTS = {"coef": _coef, "fitted": _fitted, "residuals": _residuals, "devianc
 def _own_or_users(sess, generic, call, args, obj):
     """The user's method for obj, to enter; or the class R's own method is for, None for the default."""
     from . import s3
-    default = type(call) is _DefaultCall
+    if type(call) is _DefaultCall:
+        # (NextMethod() has been through the user's methods, s3._target; which of R's own comes next goes by the class the
+        # object had when the first method was called, wherever "lm" is in it, and not by what a method has made of the
+        # object since: "mp3-next-after-lm-refused", "mp3-next-changed", "mp-users-lm-next")
+        c = call.classes[0] if call.classes else None
+        return c if c is not None and has_own(generic, c) else None
     classes = s3.dispatch_class(obj)
     for i, c in enumerate(classes):
-        # (NextMethod() has been through the user's methods: s3._target)
-        f = None if default else s3.find_method(sess, "%s.%s" % (generic, c), sess.frame)
+        f = _users(sess, "%s.%s" % (generic, c))
         if f is not None:
             return _enter(sess, generic, c, f, classes[i:], call, args)
         if has_own(generic, c):
             return c
-    f = None if default else s3.find_method(sess, generic + ".default", sess.frame)
+    f = _users(sess, generic + ".default")
     return None if f is None else _enter(sess, generic, "default", f, [], call, args)
+
+
+def _users(sess, name):
+    """The user's method of that name where the generic was called, or around it; R doesn't find one that is only
+    attached ("mp3-attached-method")."""
+    from . import s3
+    f = s3.find_method(sess, name, sess.frame)
+    if f is None or sess._binding(name, sess.frame)[0] is None:
+        return None
+    return f
 
 
 def _enter(sess, generic, cls, f, classes, call, args):

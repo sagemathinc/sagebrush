@@ -1,4 +1,5 @@
 # Rill corpus: coef(), fitted(), residuals(), deviance() and their other names.
+# coef(), fitted(), residuals(), deviance() and their other names (lib/_rill/modelparts.py)
 #-- mp-lm-parts
 m <- lm(mpg ~ wt, data = mtcars)
 coef(m); coefficients(m)
@@ -192,7 +193,7 @@ b <- lm(y ~ x, data = data.frame(x = c(1, 2, 3, 4), y = c(2.1, 3.9, 6.2, 7.8)))
 b$weights <- c(1, 2, 0, 1); deviance(b); residuals(b, "response"); residuals(b, "pearson")
 #-- mp-partial-refused
 residuals(lm(y ~ x, data = data.frame(x = c(1, 2, 3, 4), y = c(2.1, 3.9, 6.2, 7.8))), type = "partial")
-#-- mp-users-lm-next-refused
+#-- mp-users-lm-next
 residuals.lm <- function(object, ...) NextMethod()
 head(residuals(lm(mpg ~ wt, data = mtcars)), 2)
 #-- mp-inherits-refused
@@ -274,3 +275,63 @@ residuals(lm(y ~ x, data = d))
 #-- mp-users-napredict-refused
 napredict.NULL <- function(omit, x, ...) 7
 fitted(lm(mpg ~ wt, data = mtcars))
+#-- mp3-naresid-local
+d <- data.frame(x = c(1, 2, 3, 4, NA, 6), y = c(2.1, NA, 6.2, 7.8, 10.1, 12.2)); m <- lm(y ~ x, data = d); n7 <- function(omit, x, ...) 7
+h <- function(m) { naresid.omit <- n7; length(resid(m)) }; h(m)
+h <- function(m) { naresid.omit <- n7; g <- function() deviance(m); g() }; h(m)
+h <- function(m, naresid.omit) length(resid(m)); h(m, n7)
+h <- function(m) { napredict.omit <- n7; length(fitted(m)) }; h(m)
+h <- function(m) { napredict.NULL <- n7; naresid.NULL <- n7; c(length(fitted(m)), length(resid(m))) }; h(lm(mpg ~ wt, data = mtcars))
+local({ naresid.omit <- n7; length(resid(m)) })
+#-- mp3-naresid-removed
+d <- data.frame(x = c(1, 2, 3, 4, NA, 6), y = c(2.1, NA, 6.2, 7.8, 10.1, 12.2)); m <- lm(y ~ x, data = d); n7 <- function(omit, x, ...) 7
+naresid.omit <- n7; rm(naresid.omit); length(resid(m)); naresid.omit <- 5; length(resid(m))
+#-- mp3-naresid-attached
+d <- data.frame(x = c(1, 2, 3, 4, NA, 6), y = c(2.1, NA, 6.2, 7.8, 10.1, 12.2)); m <- lm(y ~ x, data = d); n7 <- function(omit, x, ...) 7
+attach(list(naresid.omit = n7), name = "own"); length(resid(m)); detach("own")
+#-- mp3-naresid-global-refused
+d <- data.frame(x = c(1, 2, 3, 4, NA, 6), y = c(2.1, NA, 6.2, 7.8, 10.1, 12.2)); m <- lm(y ~ x, data = d); n7 <- function(omit, x, ...) 7
+naresid.omit <- n7; h <- function(m) { naresid.omit <- 5; length(resid(m)) }; h(m)
+#-- mp3-naresid-superassigned-refused
+d <- data.frame(x = c(1, 2, 3, 4, NA, 6), y = c(2.1, NA, 6.2, 7.8, 10.1, 12.2)); m <- lm(y ~ x, data = d); n7 <- function(omit, x, ...) 7
+h <- function() naresid.omit <<- n7; h(); length(resid(m))
+#-- mp3-attached-method
+o <- structure(list(coefficients = 1), class = "mine")
+attach(list(coef.mine = function(object, ...) "attached"), name = "own"); coef(o); f <- function() coef(o); f(); detach("own")
+#-- mp3-dollar-local
+o <- structure(list(coefficients = 1, deviance = 4), class = "mine")
+h <- function(o) { `$.mine` <- function(x, name) "own"; list(coef(o), deviance(o), o$coefficients) }; h(o)
+#-- mp3-dollar-list
+`$.list` <- function(x, name) "own"; coef(list(coefficients = 1))
+#-- mp3-dollar-lm-refused
+m <- lm(y ~ x, data = data.frame(x = c(1, 2, 3, 4), y = c(2.1, 3.9, 6.2, 7.8)))
+`$.lm` <- function(x, name) 100; coef(m)
+#-- mp3-dollar-default-refused
+m <- lm(y ~ x, data = data.frame(x = c(1, 2, 3, 4), y = c(2.1, 3.9, 6.2, 7.8)))
+`$.default` <- function(x, name) 100; coef(m)
+#-- mp3-residuals-local-refused
+m <- lm(y ~ x, data = data.frame(x = c(1, 2, 3, 4), y = c(2.1, 3.9, 6.2, 7.8)))
+class(m) <- c("big", "lm")
+h <- function(m) { residuals.big <- function(object, ...) 100; deviance(m) }; h(m)
+#-- mp3-residuals-global-refused
+m <- lm(y ~ x, data = data.frame(x = c(1, 2, 3, 4), y = c(2.1, 3.9, 6.2, 7.8)))
+class(m) <- c("big", "lm")
+residuals.big <- function(object, ...) 100; h <- function(m) deviance(m); h(m)
+#-- mp3-next-lm
+m <- lm(y ~ x, data = data.frame(x = c(1, 2, 3, 4), y = c(2.1, 3.9, 6.2, 7.8)))
+deviance.lm <- function(object, ...) { cat("own\n"); NextMethod() }; residuals.lm <- function(object, ...) 10 * NextMethod()
+deviance(m); residuals(m); residuals(m, type = "zz")
+deviance.lm <- function(object, ...) sum(residuals(object)^2); deviance(m)
+#-- mp3-next-after-lm-refused
+m <- lm(y ~ x, data = data.frame(x = c(1, 2, 3, 4), y = c(2.1, 3.9, 6.2, 7.8)))
+z <- m; class(z) <- c("lm", "zz"); deviance.lm <- function(object, ...) NextMethod(); residuals.lm <- function(object, ...) NextMethod()
+deviance(z); residuals(z, type = "zz"); deviance.zz <- function(object, ...) { cat("zz\n"); NextMethod() }; deviance(z)
+class(z) <- c("a", "lm", "zz"); deviance(z); class(z) <- c("zz", "lm"); deviance(z)
+rm(deviance.lm); deviance(z); class(z) <- c("lm", "zz"); deviance(z)
+#-- mp3-next-changed
+o <- structure(list(residuals = c(1, 2), deviance = 4), class = c("a", "b"))
+deviance.a <- function(object, ...) { object <- lm(mpg ~ wt, data = mtcars); NextMethod() }; is.null(deviance(o))
+residuals.a <- function(object, ...) { object <- list(residuals = 3); NextMethod() }; residuals(o, type = "zz")
+#-- mp3-next-unclassed-refused
+z <- lm(mpg ~ wt, data = mtcars); class(z) <- c("a", "lm")
+deviance.a <- function(object, ...) { object <- list(residuals = c(1, 3), deviance = 5); NextMethod() }; deviance(z)

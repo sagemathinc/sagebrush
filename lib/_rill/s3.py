@@ -781,10 +781,6 @@ def next_method(sess, call):
                 isinstance(found[0], RBuiltin) and found[0].name == found[1]:
             # (R's own is a method for a "condition", not a default)
             found = None
-        if m.generic in ("residuals", "deviance") and not rest and m.classes[:1] == ["lm"] and found is not None and \
-                type(found[0]) is RBuiltin and found[1] == m.generic:
-            # (R's default for an lm, which the builtin would take for its own method's)
-            raise NotSupported("NextMethod() in %s.lm() of the user's own" % m.generic)
     if found is None:
         err = RError("no method to invoke", call)
         err.frames = ["NextMethod"]

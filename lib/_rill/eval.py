@@ -288,8 +288,9 @@ _SHOWN = frozenset(("print", "format", "summary"))
 
 
 class _DefaultCall(ShownCall):
-    """A call of a builtin as a generic's default method: it doesn't look for a method of the user's again."""
-    __slots__ = ()
+    """A call of a builtin as a generic's default method: it doesn't look for a method of the user's again.  classes: the
+    object's classes from the one whose method it stands for on, [] for the default (methcall._Method.classes)."""
+    __slots__ = ("classes",)
 
 
 class _Exits(collections.deque):

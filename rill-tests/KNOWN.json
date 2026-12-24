@@ -285,11 +285,6 @@
    "reason": "residuals(type = \"partial\"): refused (A4)",
    "sha256": "cc12230ef94049078cfa55fda75020c13ba6acf30e97b402c09dc79cbd91744a"
   },
-  "rill-tests/lm/test_901.R#mp-users-lm-next-refused": {
-   "class": "not-implemented",
-   "reason": "NextMethod() in the user's own residuals.lm(): refused (A4)",
-   "sha256": "ba0077c1ea6a2206f453cf8d15e712a7ab9ba7119326cb987244fc305c5c602e"
-  },
   "rill-tests/lm/test_901.R#mp-inherits-refused": {
    "class": "not-implemented",
    "reason": "setting a class before \"lm\": refused (A4)",
@@ -303,7 +298,7 @@
   "rill-tests/lm/test_901.R#mp-users-dollar-refused": {
    "class": "not-implemented",
    "reason": "the parts of an object with a user's own $ method: refused (A4)",
-   "sha256": "bf133c5de5346e109b8f119d410cc15321e7f947f8ee9ddb993e4218bc766bc3"
+   "sha256": "91f7bfccb0f78d7c7a6d3cab06b2b1fe2a3bcc79e688614701358631bbcbcbc3"
   },
   "rill-tests/lm/test_901.R#mp2-exclude-odd-refused": {
    "class": "not-implemented",
@@ -334,6 +329,46 @@
    "class": "not-implemented",
    "reason": "a user's own napredict method: refused (A4)",
    "sha256": "21e6135a198d8a5a1f643cff7cad23e61980c30fe15f67a2d8878e19680fc2e0"
+  },
+  "rill-tests/lm/test_901.R#mp3-naresid-global-refused": {
+   "class": "not-implemented",
+   "reason": "a user's own naresid method: refused (A4)",
+   "sha256": "60ff56b7185e84e67cbbac8ba1774c36323b4686db32baa7bfe3a8fcec1ede5b"
+  },
+  "rill-tests/lm/test_901.R#mp3-next-after-lm-refused": {
+   "class": "not-implemented",
+   "reason": "setting a class after \"lm\": refused (A4)",
+   "sha256": "0789b9575ad6911d2862a2eb9ed0294e03bc2e6d95f3ebc19d78c215bf5eeccd"
+  },
+  "rill-tests/lm/test_901.R#mp3-naresid-superassigned-refused": {
+   "class": "not-implemented",
+   "reason": "a user's own naresid method: refused (A4)",
+   "sha256": "60ff56b7185e84e67cbbac8ba1774c36323b4686db32baa7bfe3a8fcec1ede5b"
+  },
+  "rill-tests/lm/test_901.R#mp3-next-unclassed-refused": {
+   "class": "not-implemented",
+   "reason": "setting a class before \"lm\": refused (A4)",
+   "sha256": "565bf8ab35ef167c0cc746e28b4563a46999a03e1b3cf4b9af9baa233a3afeda"
+  },
+  "rill-tests/lm/test_901.R#mp3-dollar-lm-refused": {
+   "class": "not-implemented",
+   "reason": "the parts of an object with a user's own $ method: refused (A4)",
+   "sha256": "b04d59eed1d955e7fa6069e3e1b981df54e39e46394a026e86a2c8bf2404b723"
+  },
+  "rill-tests/lm/test_901.R#mp3-dollar-default-refused": {
+   "class": "not-implemented",
+   "reason": "the parts of an object with a user's own $ method: refused (A4)",
+   "sha256": "783415f127ad5ab0f54c213b352ae9f32df0260fed81cf80a396fb9bc7cc72ee"
+  },
+  "rill-tests/lm/test_901.R#mp3-residuals-local-refused": {
+   "class": "not-implemented",
+   "reason": "setting a class before \"lm\": refused (A4)",
+   "sha256": "57c1075c1194cd8bcbd78ab717e0d83eb6a72360ba8a3fef2e46ae473c91cf1c"
+  },
+  "rill-tests/lm/test_901.R#mp3-residuals-global-refused": {
+   "class": "not-implemented",
+   "reason": "setting a class before \"lm\": refused (A4)",
+   "sha256": "57c1075c1194cd8bcbd78ab717e0d83eb6a72360ba8a3fef2e46ae473c91cf1c"
   },
   "rill-tests/vec/test_4.R#match-incomparables": {
    "class": "r-inexact",
