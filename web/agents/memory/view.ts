@@ -14,9 +14,13 @@ import { cut, el, type Kid, makeWindow, type Props, when, ago, whole, written } 
 import type { Answer } from "../window/computers";
 import { approvedNow, current, type Entry, type Host, type Memory, type Note, replaced, waits } from "./data";
 import css from "./memory.css" with { type: "text" };
+import { Editor } from "../../mdedit/editor";
+import { fromHtml } from "../../mdedit/from-html";
+import editorCss from "../../mdedit/editor.css" with { type: "text" };
 
 export type ViewOptions = { memory: Memory; /** the key of the tab's storage for what's typed and not saved */ drafts: string;
-  /** an agent's Markdown into an element: cleaned, no picture fetched, nothing of its own look */ markdown: (e: HTMLElement, text: string) => void };
+  /** an agent's Markdown into an element: cleaned, no picture fetched, nothing of its own look */ markdown: (e: HTMLElement, text: string) => void;
+  /** the formulas in it (.math[data-tex]) drawn */ typeset: (e: Element) => void };
 /** Words of the person's to keep: from a message of theirs, or none yet. */
 export type Fresh = { host: string; text: string };
 export type View = { open(where?: { host?: string; fresh?: Fresh }): void; changed(): void; gone(): void };
@@ -49,7 +53,7 @@ const DRAFT_MAX = 64 * 1024, DRAFTS_MAX = 256 * 1024;
 
 export function mountMemory(o: ViewOptions): View {
   const { memory } = o;
-  if (!document.getElementById("memory-css")) document.head.append(el("style", "", { id: "memory-css" }, css));
+  if (!document.getElementById("memory-css")) document.head.append(el("style", "", { id: "memory-css" }, editorCss + css));
   let query = "", kind = "", only = "", old = false, opened = "", edits: "note" | "new" | "" = "", log = false, said = "", more = SHOWN, freshOn = "";
   /** what's typed: a note's new words by "<computer>/<id>", a new one's by "new <computer>" */
   const drafts = new Map<string, Draft>(), busy = new Set<string>(), tags = new Map<string, string[]>(), asking = new Set<string>(), logged = new Set<string>();
@@ -115,12 +119,42 @@ export function mountMemory(o: ViewOptions): View {
     return [e, ...(n.author.by !== "person" && saysMore(n.body, e) ? [el("p", "mem-none", {}, "As it's written, which is what agents are given:"), el("div", "mem-text", { tabIndex: 0, "data-scroll": `source ${key}`, "data-key": `source ${key}`, role: "region", "aria-label": "The note as it's written" }, ...whole([["", n.body]]))] : [])];
   }
   function words(key: string, d: Draft): HTMLElement[] {
-    const line = el("input", "", { type: "text", value: d.description, maxLength: 200, "data-key": `line ${key}` }), text = el("textarea", "", { value: d.body, rows: 7, "data-key": `text ${key}`, "data-scroll": `text ${key}` });
+    const line = el("input", "", { type: "text", value: d.description, maxLength: 200, "data-key": `line ${key}` }), ed = writer(key, d), hidden = written(d.body).filter((x) => x.hidden).length;
     const theirs = (f: (typeof FIELDS)[number]) => (d.theirs?.[f] === undefined ? [] : [el("div", "mem-theirs", {}, el("p", "", {}, "Changed elsewhere meanwhile. Save puts yours in its place:"), el("div", "mem-text", { tabIndex: 0, "data-scroll": `theirs ${f} ${key}` }, ...whole([["", d.theirs[f]!]])))]);
     const at = key === "new" ? `new ${freshOn}` : key;
-    line.oninput = () => { d.description = line.value; keep(at); }; text.oninput = () => { d.body = text.value; keep(at); };
-    return [field("In one line", line), ...theirs("description"), field("The rest", text), ...theirs("body")];
+    line.oninput = () => { d.description = line.value; keep(at); };
+    const raw = button(ed.ta ? "Show it drawn" : "Show the Markdown", `raw ${key}`, () => { ed.setRaw(!ed.ta); ed.focus(); raw.textContent = ed.ta ? "Show it drawn" : "Show the Markdown"; }, "");
+    return [field("In one line", line), ...theirs("description"),
+      el("div", "mem-field mem-write", {}, el("div", "mem-head", {}, el("span", "", {}, "The rest"), raw), ed.el),
+      hidden > 0 && el("p", "mem-none", {}, `${hidden === 1 ? "A character" : `${hidden} characters`} in it ${hidden === 1 ? "doesn't" : "don't"} show here. Cancel to see where: the note has them written out.`), ...theirs("body")].filter((x): x is HTMLElement => !!x);
   }
+  /** The Markdown editor of a draft's text: one for each draft, there through every drawing of the window, so that its caret
+   *  and what can be undone stay. `key`: whose words they are now (words for a new note become a change to it). */
+  const writers = new Map<Draft, { ed: Editor; key: string; d: Draft }>();
+  function writer(key: string, d: Draft): Editor {
+    let w = writers.get(d);
+    if (!w) {
+      const its = { key, d } as { ed: Editor; key: string; d: Draft };
+      its.ed = new Editor(document.createDocumentFragment() as unknown as Element, {
+        value: d.body, label: "The rest", breaks: true, fromHtml,
+        onChange: (v) => { its.d.body = v; keep(its.key === "new" ? `new ${freshOn}` : its.key); },
+        // (where Tab indents, the way out by keyboard is Escape, then Tab: that Escape doesn't close the window)
+        onKey: (e, ed) => e.key === "Escape" && !ed.leave && !ed.ta && (/^(code|cell)$/.test(ed.m.leafAt(ed.m.f).type) || ed.m.items().length > 0) && (ed.leave = true),
+        onMode: () => named(its),
+        math: (tex, display, into) => { into.append(el("span", display ? "math display" : "math", { "data-tex": tex }, tex)); o.typeset(into); },
+      });
+      writers.set(d, (w = its));
+    }
+    w.key = key;
+    named(w);
+    // (changed elsewhere, or as it was saved: the caret stays at its words)
+    if (w.ed.value !== d.body) w.ed.setFromOutside(d.body);
+    return w.ed;
+  }
+  /** What the window knows its box by: its caret and its place come back after a drawing. */
+  function named({ ed, key }: { ed: Editor; key: string }) { (ed.ta ?? ed.c).dataset.key = `text ${key}`; ed.el.dataset.scroll = `text ${key}`; }
+  /** The editors of words that were saved or dropped are over. */
+  function sweep() { const live = new Set(drafts.values()); for (const [d, w] of writers) if (!live.has(d)) { w.ed.destroy(); writers.delete(d); } }
   /** What a note says now, beside the words being typed for it. */
   function beside(key: string, d: Draft, n: Note) {
     // (back after the page was loaded again; the note changed since: whether in those words isn't known, so both are shown)
@@ -247,7 +281,10 @@ export function mountMemory(o: ViewOptions): View {
         if (all) return `Kept on ${h.name}.${r.warn ? ` Note: ${r.warn}.` : ""}`;
         // (typed while it was being kept: a change to the note it is now)
         const id = `${h.id}/${r.note.id}`;
-        drafts.set(id, { description: d.description, body: d.body, base: d.base, v: r.note.version });
+        const more: Draft = { description: d.description, body: d.body, base: d.base, v: r.note.version }, w = writers.get(d);
+        drafts.set(id, more);
+        // (in the same box, where the caret may be)
+        if (w) { writers.delete(d); w.d = more; w.key = id; writers.set(more, w); }
         keep(id);
         if (here) { edits = "note"; opened = id; query = kind = ""; if (only !== h.id) only = ""; }
         return `Kept on ${h.name}, but for what you typed since: save that too.`;
@@ -345,7 +382,13 @@ export function mountMemory(o: ViewOptions): View {
       memory.all().map((h) => [h.id, h.name, h.on, h.has, h.failed, h.logFailed, h.log?.map((e) => [e.id, e.undone]), [...h.notes.values()].map((n) => `${n.id} ${n.version}`)])]); },
     title: () => (log || edits === "new" ? [button("‹ All", "all", () => { log = false; edits = ""; said = ""; more = SHOWN; draw(); win.find("[data-key='find']")?.focus(); }, "win-back", { "aria-label": "All notes" }), el("span", "", {}, log ? "What changed" : "Remember")] : ["Memory"]),
     body, said: () => said,
-    closed: () => { said = ""; },
+    drawn: (was) => {
+      // (typed on while a new note was being kept: it's a change to that note now, and the caret goes along)
+      const m = /^(text|line) new$/.exec(was ?? "");
+      if (m && edits === "note") { const e = win.find(`[data-key="${m[1]} ${CSS.escape(opened)}"]`); if (e && document.activeElement !== e) { e.focus({ preventScroll: true }); if (e instanceof HTMLInputElement) e.setSelectionRange(e.value.length, e.value.length); } }
+      sweep();
+    },
+    closed: () => { said = ""; sweep(); },
   });
   const draw = win.draw;
   /** What changed, asked of each computer once it's there (and once again after it was away). */
@@ -359,6 +402,6 @@ export function mountMemory(o: ViewOptions): View {
       if (w?.fresh) win.find('[data-key="line new"]')?.focus();
     },
     changed() { left(); if (log) readLogs(); draw(); },
-    gone() { drafts.clear(); unkept.clear(); guard(); drawnHosts = []; tags.clear(); logged.clear(); opened = query = said = ""; edits = ""; win.close(); },
+    gone() { drafts.clear(); sweep(); unkept.clear(); guard(); drawnHosts = []; tags.clear(); logged.clear(); opened = query = said = ""; edits = ""; win.close(); },
   };
 }

@@ -33,3 +33,9 @@
 @media (max-width: 600px) { .win .mem-row { flex-wrap: wrap; min-height: 40px; } .win .mem-t { flex-basis: 60%; } .win .mem-when { max-width: 100%; margin-left: 72px; } .win .mem-more { padding-left: 0; } }
 .win .mem-md { max-height: 50vh; overflow: auto; overflow-wrap: anywhere; margin: 2px 0 6px; }
 .win .mem-md > :first-child { margin-top: 0; } .win .mem-md > :last-child { margin-bottom: 0; }
+.win .mem-head { display: flex; align-items: baseline; justify-content: space-between; color: var(--muted); font-size: 13px; margin-bottom: 3px; }
+.win .mem-head button { border: 0; background: none; padding: 0 2px; color: inherit; font: inherit; }
+.win .mem-head button:hover { color: var(--ink); text-decoration: underline; }
+.win .mem-write .me { box-sizing: border-box; min-height: 9em; max-height: 45vh; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); --fg: var(--ink); --dim: var(--muted); --dim2: var(--muted); }
+.win .mem-write .me-on { outline: 2px solid var(--accent); outline-offset: -1px; }
+.win .mem-write .me-c { min-height: 7.5em; }

@@ -29,6 +29,7 @@ async function load(): Promise<View | null> {
     return (view = m.mountMemory({ memory, drafts: NOTE_DRAFTS,
       // (as the board's posts: an agent's Markdown cleaned, no picture fetched by itself, and nothing of a look of its own)
       markdown: (e, text) => { e.innerHTML = md(text); for (const x of e.querySelectorAll("[style]")) x.removeAttribute("style"); typeset(e); },
+      typeset: (e) => typeset(e),
     }));
   }, () => { opening = null; return null; });
   return opening;
