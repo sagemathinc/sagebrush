@@ -1770,9 +1770,13 @@ def hist_(nargout, args):
     lo, hi = (min(finite), max(finite)) if finite else (0.0, 1.0)
     if len(args) > 1 and _m._numel(args[1]) > 1:
         centers = _vec(args[1])
+        if not all(a < b for a, b in zip(centers, centers[1:])):
+            raise _m._err("hist: the bin centers must be increasing.")
         edges = [-math.inf] + [(a + b) / 2 for a, b in zip(centers, centers[1:])] + [math.inf]
     else:
         n = int(_f(args[1])) if len(args) > 1 else 10
+        if n < 1:
+            raise _m._err("hist: the number of bins must be a positive integer.")
         if lo == hi:
             lo, hi = lo - n / 2, hi + n / 2
         w = (hi - lo) / n
@@ -1781,8 +1785,8 @@ def hist_(nargout, args):
     inner = np.array(edges[1:-1])
     counts = np.zeros((len(cols), len(centers)))
     for row, c in zip(counts, cols):
-        c = np.array([v for v in c if v == v])
-        np.add.at(row, np.searchsorted(inner, c, side="right"), 1.0)
+        c = np.array(c, dtype=np.float64)
+        row[:] = np.bincount(np.searchsorted(inner, c[c == c], side="right"), minlength=len(centers))
     if nargout >= 1:
         many = len(cols) > 1
         N = _m._box(counts if many else counts.reshape((-1, 1)))

@@ -45,3 +45,9 @@ refused
 refused
 refused
 refused
+logical 1x3 [false false false]
+char 1x2 ['ab']
+char 1x1 ['a']
+refused
+refused
+double 1x3 [1 2 2]

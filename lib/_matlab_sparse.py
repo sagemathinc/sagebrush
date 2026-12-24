@@ -1212,6 +1212,8 @@ _SPARSE_OUT = {
     "sortrows": (0,), "repelem": (0,), "fftshift": (0,), "ifftshift": (0,), "bounds": (0, 1),
     "inv": (0,), "lu": (0, 1, 2), "chol": (0,), "qr": (0, 1),
 }
+# (those whose later arguments are counts, a dimension or columns)
+_DATA_ONLY = {"sortrows", "repelem", "fftshift", "ifftshift", "bounds"}
 _SPARSE_OUT_FN = {}
 
 
@@ -1257,6 +1259,8 @@ def _sparse_out(name):
             keep = (1,)  # ([C, R] = qr(S, B): C = Q'*B is full for a full B)
         multi = type(r) is list
         outs = r if multi else [r]
+        if name in _DATA_ONLY and type(args[0]) is not Sparse:
+            keep = ()  # (a sparse count, dimension or column beside full data)
         outs = [from_full(o) if k in keep and _m._isnumlike(o) and _m.class_(o) in ("double", "single", "logical")
                 and len(_m._dims(o)) == 2 else o for k, o in enumerate(outs)]
         return outs if multi else outs[0]

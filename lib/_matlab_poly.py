@@ -22,7 +22,7 @@ _SINGLE_STEPS_WORK = 20_000_000
 def nchoosek_(n, k):
     kcls = class_(k)
     k = _m._int_arg(k)
-    if _numel(n) == 1:
+    if _numel(n) == 1 and type(n) is not Char:
         ncls = class_(n)
         # (the classes first: an error that depends on them only comes before any work)
         if ncls != kcls and "double" not in (ncls, kcls):

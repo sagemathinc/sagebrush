@@ -50,6 +50,12 @@ try
 catch
   fprintf('refused\n');
 end
+% full data with a sparse count or dimension stays full; char kept; hist's arguments
+show([issparse(repelem([1 2 3], sparse([1 0 2]))) issparse(fftshift([1 2 3 4], sparse(2))) issparse(sortrows([3 0; 1 2], sparse(1)))]);
+[i, j, v] = find('ab'); show(v); show(nchoosek('a', 1));
+refused(@() numel(hist([1 2 3 4], -2)));
+refused(@() numel(hist([1 2 3 4], [3 2 1])));
+show(hist([1 2 2 5 NaN Inf], [1 2 3]));
 function refused(f)
   try
     f(); fprintf('answered\n');
