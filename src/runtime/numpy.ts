@@ -839,19 +839,7 @@ let foreignBools = false;
 // bytes: sort, take, where and concatenate read a itself). Any other array is a itself. The copy is laid out as a, so
 // a result in a's order is as before. It is for reading alone: never a view, a target or what a function returns.
 function loopArray(a: NDArray): NDArray {
-  if (!moving || !isRawWide(a)) return nativeArray(a);
-  const old = moving;
-  moving = false;
-  try {
-    return nativeArray(a);
-  } catch (e) {
-    if (!Obj.isinstance(e, T.NotImplementedError)) throw e;
-    return a;
-  } finally {
-    moving = old;
-  }
-}
-function nativeArray(a: NDArray): NDArray {
+  if (moving && isRawWide(a)) return nativeOrSelf(a);
   const dt = a.dt;
   if (dt.kind === "b") {
     if (!foreignBools) return a;
@@ -888,6 +876,18 @@ function compactCopy(a: NDArray, dt: DType, read: (out: any, p: number, step: nu
   const out = empty([size], dt);
   eachRun(a, (p, step, n, q) => read(out.data, p, step, n, q));
   return new NDArray(dt, out.data, a.shape.slice(), strides, offset);
+}
+// (loopArray while moving: a itself where an integer of it is one no double holds)
+function nativeOrSelf(a: NDArray): NDArray {
+  moving = false;
+  try {
+    return loopArray(a);
+  } catch (e) {
+    if (!Obj.isinstance(e, T.NotImplementedError)) throw e;
+    return a;
+  } finally {
+    moving = true;
+  }
 }
 // (the same for a function whose result keeps its operand's bytes and dtype, a swapped one's byte order too: only the
 // 64-bit integers in the machine's order, read in bulk)
@@ -3500,19 +3500,17 @@ function indexKey(key: any): any {
   return Array.isArray(key) && (key as any).$t && key.some((k) => k instanceof FlatIter) ? tuple(key.map((k) => (k instanceof FlatIter ? indexKey(k) : k))) : key;
 }
 
-function getitem(a: NDArray, key: any): any {
+function getitem(a: NDArray, key: any, tried = false): any {
   // a[i] on a 1-D array
   if (typeof key === "number" && a.ndim === 1 && Number.isInteger(key)) {
     const n = a.shape[0];
     const i = key < 0 ? key + n : key;
     if (i >= 0 && i < n) return pyScalarOf(a.dt, a.data, a.offset + i * a.strides[0]);
   }
+  if (!tried && isRawWide(a)) return keepWide([a], () => getitem(a, key, true));
   // (a[idx,] is a[idx])
   if (Array.isArray(key) && (key as any).$t && key.length === 1 && key[0] instanceof NDArray && key[0].ndim > 0) key = key[0];
   key = indexKey(key);
-  return isRawWide(a) ? keepWide([a], () => gather(a, key)) : gather(a, key);
-}
-function gather(a: NDArray, key: any): any {
   // (as many elements read as a has, or near: 64-bit integers in a buffer's bytes in bulk)
   if (rawBytes && key instanceof NDArray && key.size * 8 >= a.size) a = wideArray(a);
   // a[idx] on a 1-D array with an integer index array (a resampling loop's gather): each index wrapped once and
