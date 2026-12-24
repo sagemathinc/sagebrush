@@ -154,6 +154,9 @@ export interface BlockEditorOptions {
   /** Ctrl/Cmd+A selects the whole text, not the block's alone: all of it is one field, as its Markdown, while some of it
    *  is selected. Undo and Redo are the whole text's then too, over all its blocks. (With keepEmpty) */
   selectsAll?: boolean;
+  /** Its name: then it's a named text field, reached with Tab, also while nothing of it is being written in (its
+   *  textarea is there only then) */
+  label?: string;
   /** after every change of the text */
   onChange?: (value: string) => void;
   /** a key in the block being written, before the editor's own: true if the host took it (a notebook's Shift+Enter) */
@@ -184,6 +187,7 @@ export class BlockEditor {
     this.pre.setAttribute("aria-hidden", "true");
     this.ta.rows = 1;
     this.ta.spellcheck = true;
+    if (o.label) this.ta.setAttribute("aria-label", o.label);
     this.box.append(this.pre, this.ta);
     this.ta.addEventListener("input", (e) => { this.typed((e as InputEvent).inputType ?? ""); this.input(); });
     // (Undo from the browser's own menu)
@@ -227,7 +231,15 @@ export class BlockEditor {
       const v = (e.target as Element).closest?.(".mb-block") as HTMLElement | null, i = v ? this.views.indexOf(v) : -1;
       if (i >= 0) this.activate(i, { x: e.clientX, y: e.clientY });
     });
+    // (reached with the keyboard: written in at its end; a press goes on to its click, which puts the caret there)
+    this.el.addEventListener("focus", () => { if (!this.pressed) this.focus(); });
     this.renderAll();
+  }
+
+  /** With a name, the whole is the text field while none of it is written in; then its textarea is (and Shift+Tab leaves it). */
+  private atRest(on: boolean) {
+    if (!this.o.label) return;
+    for (const [k, v] of [["tabindex", "0"], ["role", "textbox"], ["aria-multiline", "true"], ["aria-label", this.o.label]]) if (on) this.el.setAttribute(k, v); else this.el.removeAttribute(k);
   }
 
   /** The Markdown. */
@@ -333,6 +345,7 @@ export class BlockEditor {
   private renderAll() {
     this.views = this.blocks.map((b) => this.view(b));
     this.el.replaceChildren(...this.views);
+    this.atRest(true);
   }
   /** A new placeholder (the chat names its agent, "Message Codex…"): kept for later renders, and shown now on the empty
    *  block and in the box being written in. */
@@ -370,6 +383,7 @@ export class BlockEditor {
       this.views[i] = this.box;
       this.ta.placeholder = this.blocks.length === 1 ? this.o.placeholder ?? "" : "";
       this.paint();
+      this.atRest(false);
     }
     this.ta.focus({ preventScroll: true });
     const k = typeof caret === "number" ? Math.min(caret, this.ta.value.length) : this.caretAt(caret.x, caret.y) ?? this.ta.value.length;
@@ -398,6 +412,7 @@ export class BlockEditor {
     const views = now.map((p) => this.view(p));
     this.views[i].replaceWith(...views);
     this.views.splice(i, 1, ...views);
+    this.atRest(true);
     if (now.length !== 1) this.o.onChange?.(this.value);
     return keep > i ? keep + now.length - 1 : keep;
   }

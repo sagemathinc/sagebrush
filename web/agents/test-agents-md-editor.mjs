@@ -71,6 +71,17 @@ try {
   await press(P, "z", CTRL, "KeyZ");
   ok((await draft(P, id)) === "", "Ctrl+Z doesn't bring back what was sent", await draft(P, id));
 
+  // ---- the keyboard alone: Tab leaves the box, Shift+Tab goes back into it; before the editor is there too
+  { const into = `!!document.activeElement.closest("#editor")`, tab = (mods) => press(P, "Tab", mods, "Tab", 9);
+    await type(P, "kept words"); await tab(0); await sleep(150);
+    const out = await P.ev(into); await tab(SHIFT); await sleep(150);
+    ok(!out && (await P.ev(into)) && (await P.ev(`document.activeElement.getAttribute("role") + " " + document.activeElement.getAttribute("aria-label")`)) === "textbox Message", "Tab leaves the editor, Shift+Tab goes back into it", { out });
+    await sleep(500); await P.reload(); await sleep(1300);
+    const plain = !(await shown(P));
+    await P.ev(`(document.querySelector("#attach-add").focus(), true)`); await sleep(150); await tab(SHIFT); await sleep(150);
+    ok(plain && (await until(P, into, 3000)), "…and into the box that's there before the editor is", { plain, at: await P.ev(`document.activeElement.outerHTML.slice(0, 200)`) });
+  }
+
   // ---- Enter is a new line; a list goes on
   id = await fresh(P);
   await type(P, "- one"); await press(P, "Enter"); await type(P, "two");

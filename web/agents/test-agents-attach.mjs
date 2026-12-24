@@ -418,6 +418,36 @@ try {
   ok(see[0] === "TEXTAREA" && see[1] < see[4] && see[2] <= see[4] + 4, "T16b: eight pictures in a small window: the box being written in is in sight", see);
   await P.send("Emulation.clearDeviceMetricsOverride");
 
+  // ---- T17: the keyboard alone: out of the box with Tab, back in with Shift+Tab, at the end of what's written; out of
+  //      focus it's still a named text field; and a press on another paragraph puts the caret in that one
+  const id17k = await fresh(P, "first words");
+  await P.ev(`document.querySelector('#editor textarea').focus()`);
+  await P.send("Input.insertText", { text: "\n\nlast words" });
+  const at17k = () => P.ev(`(() => { const t = document.activeElement; return { box: !!t.closest('#editor'), text: t.value ?? null, caret: t.selectionStart ?? null, id: t.id }; })()`);
+  const field17k = async () => { const { nodes } = await P.send("Accessibility.getFullAXTree"); return nodes.filter((x) => !x.ignored && x.role?.value === "textbox" && x.name?.value === "Message").length; };
+  const in17k = await field17k();
+  await P.key("Tab");
+  await sleep(200);
+  const out17k = await at17k(), named17k = await field17k();
+  await P.key("Tab", { modifiers: 8 });
+  await sleep(200);
+  const back17k = await at17k();
+  await P.send("Input.insertText", { text: "!" });
+  await sleep(500);
+  ok(!out17k.box && back17k.box && back17k.text === "last words" && back17k.caret === 10 && (await draftOfChat(P, id17k)) === "first words\n\nlast words!", "T17: Tab leaves the message box and Shift+Tab goes back into it, the caret at its end", { out17k, back17k, draft: await draftOfChat(P, id17k) });
+  ok(in17k === 1 && named17k === 1, "T17: …one text field named Message to a screen reader, written in or not", { in17k, named17k });
+  await P.key("Tab", { modifiers: 8 });
+  await sleep(200);
+  const before17k = await at17k();
+  ok(!before17k.box, "T17: …and Shift+Tab in it goes on to what's before it", before17k);
+  const p17k = await P.ev(`(() => { const r = document.querySelector('#editor .mb-block').getBoundingClientRect(); return [r.x + 2, r.y + r.height / 2]; })()`);
+  await P.send("Input.dispatchMouseEvent", { type: "mousePressed", x: p17k[0], y: p17k[1], button: "left", clickCount: 1 });
+  await sleep(100);
+  await P.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: p17k[0], y: p17k[1], button: "left", clickCount: 1 });
+  await sleep(200);
+  const press17k = await at17k();
+  ok(press17k.text === "first words" && press17k.caret === 0, "T17: …a click on another paragraph still writes there, where it was", press17k);
+
   // ---- T12: the workspace's own limit (a folder of 10,000 entries): the attachment is refused by it, nothing added
   const id12 = await fresh(P, "full");
   const filled = await P.ev(`(async () => {

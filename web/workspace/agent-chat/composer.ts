@@ -72,6 +72,7 @@ export function mountComposer(h: ComposerHooks): MessageBox & { swap(make: (p: B
     placeholder,
     keepEmpty: true,
     selectsAll: true,
+    label: "Message",
     onChange: typed,
     onKey: key,
   });
