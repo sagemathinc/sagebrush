@@ -200,7 +200,7 @@ try {
   ok(d15 === "my pasted\ntext words" && (await draftOfChat(P, id15)) === "my own words", "T15: a paste over words, then Undo: the words are there again", [d15, await draftOfChat(P, id15)]);
 
   // ---- T16: Ctrl+A in the box takes the whole message, over all its paragraphs, and Undo brings it back
-  const id16 = await fresh(P, "one");
+  const id16a = await fresh(P, "one");
   await P.ev(`document.querySelector('#editor textarea').focus()`);
   await P.send("Input.insertText", { text: "\n\ntwo\n\n- three" });
   await P.ev(`document.activeElement.blur()`);
@@ -208,13 +208,13 @@ try {
   await P.ev(`document.querySelectorAll('#editor .mb-block')[1].click()`);
   const blocks16 = await P.ev(`document.querySelectorAll('#editor .mb > *').length`);
   for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 });
-  const s16 = await P.ev(`(() => { const t = document.activeElement; return t?.matches?.('#editor textarea') ? t.value.slice(t.selectionStart, t.selectionEnd) : null; })()`);
+  const s16a = await P.ev(`(() => { const t = document.activeElement; return t?.matches?.('#editor textarea') ? t.value.slice(t.selectionStart, t.selectionEnd) : null; })()`);
   await P.send("Input.insertText", { text: "other" });
   await sleep(500);
-  const d16 = await draftOfChat(P, id16);
+  const d16a = await draftOfChat(P, id16a);
   await P.ev(`document.execCommand("undo")`);
   await sleep(500);
-  ok(blocks16 === 3 && s16 === "one\n\ntwo\n\n- three" && d16 === "other" && (await draftOfChat(P, id16)) === s16, "T16: Ctrl+A selects the whole message, what is typed takes its place, and Undo brings it back", { blocks16, s16, d16, now: await draftOfChat(P, id16) });
+  ok(blocks16 === 3 && s16a === "one\n\ntwo\n\n- three" && d16a === "other" && (await draftOfChat(P, id16a)) === s16a, "T16: Ctrl+A selects the whole message, what is typed takes its place, and Undo brings it back", { blocks16, s16a, d16a, now: await draftOfChat(P, id16a) });
 
   // (one step for each paste, one for what's typed after it; a long one at once)
   const box15 = () => P.ev(`document.querySelector('#editor textarea')?.value`), id15b = await fresh(P);
