@@ -50,6 +50,11 @@ const CODE = {
   z2: `z = 2`,
   bad: `w = 5\nopen("bad.txt", "a").write("b")\nraise ValueError("half done")`,
   dep: `print("w is", w)`,
+  wait: `import os.path as p5, time as t5\nwhile not p5.exists("go" + str(p5.getsize("turn.txt"))): t5.sleep(0.05)`,
+  q1: `q = 1`,
+  q2: `print("q is", q)`,
+  q3: `print("asked")`,
+  q4: `print("untouched")`,
   h1: `h = 1`,
   h2: `open("h.txt", "a").write("h")\nprint("h is", h)`,
 };
@@ -153,6 +158,34 @@ try {
   ok("HN-elsewhere-ran", hs() === hs0 && (await ev(`${cell("h2")}.classList.contains("stale") && ${out("h2")}.trim() === "h is 1"`)), "a cell that ran removed in the file: what used it isn't run again, only marked as not up to date", [hs0, hs(), await ev(`${cell("h2")}?.className`), await ev(out("h2"))]);
   await run("h2");
   ok("HN-elsewhere-run", await seen(`/NameError/.test(${out("h2")}) && ${idle("h2")}`, 20000) && hs() === hs0 + "h", "…till the person runs it", [hs(), await ev(out("h2"))]);
+
+  // ---- Run pressed while another cell runs, and the file changed by another program before its turn: the text nobody
+  //      saw isn't run, nor is what needs it, and that's said; the others waiting run
+  const unseen = join(home, "proj", "unseen.txt"), sneaky = (k) => `open("unseen.txt", "a").write("x")\n${CODE[k]}`;
+  const withText = (t) => `[...${nb}.querySelectorAll('.cell')].find((c) => c.querySelector('textarea')?.value === ${JSON.stringify(t)})`;
+  const wrote = () => { try { return readFileSync(unseen, "utf8"); } catch { return ""; } };
+  writeFileSync(join(home, "proj", "turn.txt"), "1");
+  await run("wait");
+  await until(`${cell("wait")}.classList.contains("running")`, 20000);
+  await run("q3");
+  await run("q2"); // (and q1 before it)
+  await run("q4");
+  await sleep(1000);
+  inFile((l) => l.map((c) => { const k = ["q1", "q3"].find((x) => isCell(x)(c)); return k ? { ...c, source: sneaky(k) } : c; }));
+  // (shown in place, or asked about first: while a cell runs the page may have something unsaved)
+  const reload = `[...document.querySelectorAll("#artifacts button")].find((b) => b.textContent === "Reload theirs" && b.offsetParent)`, both = `!!${withText(sneaky("q3"))} && !!${withText(sneaky("q1"))}`;
+  await until(`!!${reload} || (${both})`, 15000);
+  if (await ev(`!!${reload}`)) await press(reload);
+  await until(both, 15000);
+  writeFileSync(join(home, "proj", "go1"), "");
+  ok("HN-waiting-others", await seen(`${out("q4")}.trim() === "untouched"`, 20000), "a waiting Run whose cell nobody changed runs", await ev(out("q4")));
+  await sleep(1500);
+  const says = (t) => ev(`${withText(t)}?.innerText ?? ""`);
+  ok("HN-waiting", wrote() === "" && !(await ev(out("q2"))), "a cell whose text another program changed while its Run waited isn't run, nor is one that needs it", [wrote(), await ev(out("q2"))]);
+  ok("HN-waiting-said", /changed in the file after you pressed Run/.test(await says(sneaky("q3"))) && /a cell it needs changed in the file after you pressed Run/.test(await says(CODE.q2)), "…and that's said", [await says(sneaky("q3")), await says(CODE.q2)]);
+  await shot("waiting");
+  await press(`${withText(sneaky("q3"))}.querySelector('.runb')`);
+  ok("HN-waiting-again", await onHost(() => wrote() === "x"), "…till Run is pressed with that text shown", wrote());
 
   // ---- Stop
   await run("long");
