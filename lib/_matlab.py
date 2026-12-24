@@ -155,6 +155,9 @@ def _undefined_message(name):
 
 
 def _undefined(name):
+    if not name:
+        # (a variable without a name: an argument that an anonymous function's call left out)
+        return missing_arg()
     return MatlabError(_undefined_message(name), "MATLAB:UndefinedFunction")
 
 
@@ -559,7 +562,7 @@ def _dims(v):
     if t is Sparse:
         return (v.m, v.n)
     if isinstance(v, Undef):
-        raise _undefined(v.name or "?")
+        raise _undefined(v.name)
     if isinstance(v, ValueObj):
         return v.shape
     return (1, 1)
@@ -579,6 +582,8 @@ def _numel(v):
         return v.m * v.n
     if isinstance(v, ValueObj):
         return len(v.a)
+    if type(v) is Undef:
+        raise _undefined(v.name)
     return 1
 
 
@@ -3118,6 +3123,10 @@ def paren(obj, args, nargout=1):
                     return x
                 return _box1(x, obj)
     if t is Builtin or t is Function or t is Anon or t is Handle:
+        for a in args:
+            if type(a) is Undef:
+                # (the arguments are evaluated before any call: isempty(x), like f(x), of an x with no value is an error)
+                raise _undefined(a.name)
         r = obj.call(nargout, args)
         if nargout == 1 and r is NOVAL:
             raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
@@ -3209,6 +3218,13 @@ def inargs(a, names, varargin, name):
 def varargin_(a, n):
     # (no more arguments: a 0-by-0 cell array, as MATLAB's)
     return Cell(list(a[n:]), (1, len(a) - n)) if len(a) > n else Cell([], (0, 0))
+
+
+def given(v):
+    """v, a variable read before what follows it runs (src/matlab.ts): an error when it has no value"""
+    if type(v) is Undef:
+        raise _undefined(v.name)
+    return v
 
 
 def missing_arg():
@@ -12032,6 +12048,8 @@ def ws_call(name, ns, args, nargout, decl=None, pv=None, prompt=False):
     asked for (x = save) is MATLAB's error, raised before the call for those with no
     outputs at all, as MATLAB's, so nothing is written or cleared (_ws_call, after a program's own file of the
     name, which may give one)"""
+    for a in args:
+        given(a)
     if prompt and name == "clear" and [_text(a) for a in args] in (["all"], ["-all"]) and "all" not in _ws_vars(ns) and ws_own(name, pv) is None:
         # (at the prompt, a cell's own code, clear all clears the import list too)
         _base_imports.clear()
@@ -12256,6 +12274,8 @@ _PYKW = set(("False None True and as assert async await break class continue def
 
 def case_match(v, c):
     """whether switch value v matches case value c (a cell: any of its elements)"""
+    if type(c) is Undef:
+        raise _undefined(c.name)
     if type(c) is Cell:
         for e in c.a:
             if case_match(v, e):
@@ -14078,6 +14098,7 @@ class MapObj(HandleObj):
         self.valuetype = valuetype
 
     def key(self, k):
+        given(k)
         if self.keytype == "char":
             if not _istext(k) or type(k) is StrArr:
                 raise _err("Specified key type does not match the type expected for this container.", "MATLAB:Containers:TypeMismatch")
